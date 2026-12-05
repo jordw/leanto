@@ -307,6 +307,11 @@ impl Cmd {
 
 /// Lean: `Fixtures.TreeRec.BTree.size` (Fixtures/TreeRec.lean:17)
 pub fn b_tree_size(x: BTree) -> Nat {
+    b_tree_size_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.BTree.size.loop` (Fixtures/TreeRec.lean:17)
+pub(crate) fn b_tree_size_loop(x: BTree) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut b_tree_stack: List<BTree> = List::new();
     let mut nat_stack: List<Nat> = List::new();
@@ -359,8 +364,27 @@ pub fn b_tree_size(x: BTree) -> Nat {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.BTree.size.rec` (Fixtures/TreeRec.lean:17)
+pub(crate) fn b_tree_size_rec(x: BTree, depth: usize) -> Nat {
+    match x {
+        BTree::Leaf => Nat::from(0),
+        BTree::Node { l, r, .. } => {
+            let l = *l;
+            let r = *r;
+            let size = if depth < 200 { b_tree_size_rec(l, depth + 1) } else { b_tree_size_loop(l) };
+            let size2 = if depth < 200 { b_tree_size_rec(r, depth + 1) } else { b_tree_size_loop(r) };
+            size + 1 + size2
+        }
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.BTree.sum` (Fixtures/TreeRec.lean:22)
 pub fn b_tree_sum(x: BTree) -> Nat {
+    b_tree_sum_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.BTree.sum.loop` (Fixtures/TreeRec.lean:22)
+pub(crate) fn b_tree_sum_loop(x: BTree) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut b_tree_stack: List<BTree> = List::new();
     let mut nat_stack: List<Nat> = List::new();
@@ -417,8 +441,27 @@ pub fn b_tree_sum(x: BTree) -> Nat {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.BTree.sum.rec` (Fixtures/TreeRec.lean:22)
+pub(crate) fn b_tree_sum_rec(x: BTree, depth: usize) -> Nat {
+    match x {
+        BTree::Leaf => Nat::from(0),
+        BTree::Node { l, v, r } => {
+            let l = *l;
+            let r = *r;
+            let sum = if depth < 200 { b_tree_sum_rec(l, depth + 1) } else { b_tree_sum_loop(l) };
+            let sum2 = if depth < 200 { b_tree_sum_rec(r, depth + 1) } else { b_tree_sum_loop(r) };
+            sum + v + sum2
+        }
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.BTree.depth` (Fixtures/TreeRec.lean:27)
 pub fn b_tree_depth(x: BTree) -> Nat {
+    b_tree_depth_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.BTree.depth.loop` (Fixtures/TreeRec.lean:27)
+pub(crate) fn b_tree_depth_loop(x: BTree) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut b_tree_stack: List<BTree> = List::new();
     let mut nat_stack: List<Nat> = List::new();
@@ -472,8 +515,28 @@ pub fn b_tree_depth(x: BTree) -> Nat {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.BTree.depth.rec` (Fixtures/TreeRec.lean:27)
+pub(crate) fn b_tree_depth_rec(x: BTree, depth: usize) -> Nat {
+    let y = match x {
+        BTree::Leaf => return Nat::from(0),
+        BTree::Node { l, r, .. } => {
+            let l = *l;
+            let r = *r;
+            let x3 = if depth < 200 { b_tree_depth_rec(l, depth + 1) } else { b_tree_depth_loop(l) };
+            let x4 = if depth < 200 { b_tree_depth_rec(r, depth + 1) } else { b_tree_depth_loop(r) };
+            if x3 <= x4 { x4 } else { x3 }
+        }
+    };
+    y + 1
+}
+
 /// Lean: `Fixtures.TreeRec.BTree.mirror` (Fixtures/TreeRec.lean:32)
 pub fn b_tree_mirror(x: BTree) -> BTree {
+    b_tree_mirror_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.BTree.mirror.loop` (Fixtures/TreeRec.lean:32)
+pub(crate) fn b_tree_mirror_loop(x: BTree) -> BTree {
     let mut frames: List<u64> = List::new();
     let mut b_tree_stack: List<BTree> = List::new();
     let mut nat_stack: List<Nat> = List::new();
@@ -530,8 +593,27 @@ pub fn b_tree_mirror(x: BTree) -> BTree {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.BTree.mirror.rec` (Fixtures/TreeRec.lean:32)
+pub(crate) fn b_tree_mirror_rec(x: BTree, depth: usize) -> BTree {
+    match x {
+        BTree::Leaf => BTree::Leaf,
+        BTree::Node { l, v, r } => {
+            let l = *l;
+            let r = *r;
+            let mirror = if depth < 200 { b_tree_mirror_rec(r, depth + 1) } else { b_tree_mirror_loop(r) };
+            let mirror2 = if depth < 200 { b_tree_mirror_rec(l, depth + 1) } else { b_tree_mirror_loop(l) };
+            BTree::Node { l: Box::new(mirror), v, r: Box::new(mirror2) }
+        }
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.BTree.capped` (Fixtures/TreeRec.lean:37)
 pub fn b_tree_capped(cap: Nat, x: BTree) -> Nat {
+    b_tree_capped_rec(cap, x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.BTree.capped.loop` (Fixtures/TreeRec.lean:37)
+pub(crate) fn b_tree_capped_loop(cap: Nat, x: BTree) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut b_tree_stack: List<BTree> = List::new();
     let mut nat_stack: List<Nat> = List::new();
@@ -604,8 +686,30 @@ pub fn b_tree_capped(cap: Nat, x: BTree) -> Nat {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.BTree.capped.rec` (Fixtures/TreeRec.lean:37)
+pub(crate) fn b_tree_capped_rec(cap: Nat, x: BTree, depth: usize) -> Nat {
+    match x {
+        BTree::Leaf => Nat::from(1),
+        BTree::Node { l, v, r } => {
+            let l = *l;
+            let r = *r;
+            let a = if depth < 200 { b_tree_capped_rec(cap.clone(), l, depth + 1) } else { b_tree_capped_loop(cap.clone(), l) };
+            let x3 = &a + v;
+            if cap < x3 { a } else {
+                let capped = if depth < 200 { b_tree_capped_rec(cap, r, depth + 1) } else { b_tree_capped_loop(cap, r) };
+                x3 + capped
+            }
+        }
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.BTree.balancedLabels` (Fixtures/TreeRec.lean:45)
 pub fn b_tree_balanced_labels(x: BTree) -> (Nat, List<Nat>) {
+    b_tree_balanced_labels_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.BTree.balancedLabels.loop` (Fixtures/TreeRec.lean:45)
+pub(crate) fn b_tree_balanced_labels_loop(x: BTree) -> (Nat, List<Nat>) {
     let mut frames: List<u64> = List::new();
     let mut b_tree_stack: List<BTree> = List::new();
     let mut pair_stack: List<(Nat, List<Nat>)> = List::new();
@@ -674,6 +778,27 @@ pub fn b_tree_balanced_labels(x: BTree) -> (Nat, List<Nat>) {
                 frames = frames.pop();
                 continue;
             }
+        }
+    }
+}
+
+/// Lean: `Fixtures.TreeRec.BTree.balancedLabels.rec` (Fixtures/TreeRec.lean:45)
+pub(crate) fn b_tree_balanced_labels_rec(x: BTree, depth: usize) -> (Nat, List<Nat>) {
+    match x {
+        BTree::Leaf => (Nat::from(0), List::new()),
+        BTree::Node { l, v, r } => {
+            let l = *l;
+            let r = *r;
+            let x5 = if depth < 200 { b_tree_balanced_labels_rec(l, depth + 1) } else { b_tree_balanced_labels_loop(l) };
+            let fst = x5.0.clone();
+            let snd = x5.1;
+            let x6 = if depth < 200 { b_tree_balanced_labels_rec(r, depth + 1) } else { b_tree_balanced_labels_loop(r) };
+            let fst2 = x6.0.clone();
+            let snd2 = x6.1;
+            let x9 = &fst + 1 + &fst2;
+            let x13 = fst % 2 == 0;
+            let y = if x13 { fst2 % 2 == 0 } else { x13 };
+            if y { (x9, List::cons(v, snd2)) } else { (x9, snd) }
         }
     }
 }
@@ -857,6 +982,11 @@ pub fn peano_of_nat(mut x: Nat) -> Peano {
 
 /// Lean: `Fixtures.TreeRec.Peano.fib` (Fixtures/TreeRec.lean:90)
 pub fn peano_fib(x: Peano) -> Nat {
+    peano_fib_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.Peano.fib.loop` (Fixtures/TreeRec.lean:90)
+pub(crate) fn peano_fib_loop(x: Peano) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut peano_stack: List<Peano> = List::new();
     let mut nat_stack: List<Nat> = List::new();
@@ -918,6 +1048,25 @@ pub fn peano_fib(x: Peano) -> Nat {
                 pc = frames.last().unwrap();
                 frames = frames.pop();
                 continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.TreeRec.Peano.fib.rec` (Fixtures/TreeRec.lean:90)
+pub(crate) fn peano_fib_rec(x: Peano, depth: usize) -> Nat {
+    match x {
+        Peano::Z => Nat::from(0),
+        Peano::S { p } => {
+            let p = *p;
+            match p.clone() {
+                Peano::Z => Nat::from(1),
+                Peano::S { p: p2 } => {
+                    let p2 = *p2;
+                    let fib_ = if depth < 200 { peano_fib_rec(p2, depth + 1) } else { peano_fib_loop(p2) };
+                    let fib2 = if depth < 200 { peano_fib_rec(p, depth + 1) } else { peano_fib_loop(p) };
+                    fib_ + fib2
+                }
             }
         }
     }
@@ -985,6 +1134,11 @@ pub fn is_odd(x: Nat) -> bool {
 
 /// Lean: `Fixtures.TreeRec.evenSum` (Fixtures/TreeRec.lean:109)
 pub fn even_sum(x: Nat) -> Nat {
+    even_sum_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.evenSum.loop` (Fixtures/TreeRec.lean:109)
+pub(crate) fn even_sum_loop(x: Nat) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut nat_stack: List<Nat> = List::new();
     let mut nat_list_stack: List<List<Nat>> = List::new();
@@ -1047,8 +1201,22 @@ pub fn even_sum(x: Nat) -> Nat {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.evenSum.rec` (Fixtures/TreeRec.lean:109)
+pub(crate) fn even_sum_rec(x: Nat, depth: usize) -> Nat {
+    if x == 0 { Nat::from(0) } else {
+        let n = x - 1;
+        let odd_words_ = if depth < 200 { odd_words_rec(n.clone(), depth + 1) } else { odd_words_loop(n.clone()) };
+        n + 1 + odd_words_.length()
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.oddWords` (Fixtures/TreeRec.lean:113)
 pub fn odd_words(x: Nat) -> List<Nat> {
+    odd_words_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.oddWords.loop` (Fixtures/TreeRec.lean:113)
+pub(crate) fn odd_words_loop(x: Nat) -> List<Nat> {
     let mut frames: List<u64> = List::new();
     let mut nat_stack: List<Nat> = List::new();
     let mut nat_list_stack: List<List<Nat>> = List::new();
@@ -1111,8 +1279,22 @@ pub fn odd_words(x: Nat) -> List<Nat> {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.oddWords.rec` (Fixtures/TreeRec.lean:113)
+pub(crate) fn odd_words_rec(x: Nat, depth: usize) -> List<Nat> {
+    if x == 0 { List::new() } else {
+        let n = x - 1;
+        let even_sum_ = if depth < 200 { even_sum_rec(n.clone(), depth + 1) } else { even_sum_loop(n.clone()) };
+        List::cons(even_sum_ % 10, List::cons(n, List::new()))
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.Term.eval` (Fixtures/TreeRec.lean:135)
 pub fn term_eval(env: List<(String, Int)>, x: Term) -> Int {
+    term_eval_rec(env, x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.Term.eval.loop` (Fixtures/TreeRec.lean:135)
+pub(crate) fn term_eval_loop(env: List<(String, Int)>, x: Term) -> Int {
     let mut frames: List<u64> = List::new();
     let mut cmd_stack: List<Cmd> = List::new();
     let mut pair_list_stack: List<List<(String, Int)>> = List::new();
@@ -1313,8 +1495,42 @@ pub fn term_eval(env: List<(String, Int)>, x: Term) -> Int {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.Term.eval.rec` (Fixtures/TreeRec.lean:135)
+pub(crate) fn term_eval_rec(env: List<(String, Int)>, x: Term, depth: usize) -> Int {
+    match x {
+        Term::Num { n } => n,
+        Term::Var { x: x4 } => {
+            let x9 = env.find(|x5| x5.0 == x4).map(|x2| x2.1);
+            x9.unwrap_or(Int::from(0))
+        }
+        Term::Add { a, b } => {
+            let a = *a;
+            let b = *b;
+            let eval4 = if depth < 200 { term_eval_rec(env.clone(), a, depth + 1) } else { term_eval_loop(env.clone(), a) };
+            let eval5 = if depth < 200 { term_eval_rec(env, b, depth + 1) } else { term_eval_loop(env, b) };
+            eval4 + eval5
+        }
+        Term::Neg { a: a2 } => {
+            let a2 = *a2;
+            let eval6 = if depth < 200 { term_eval_rec(env, a2, depth + 1) } else { term_eval_loop(env, a2) };
+            -eval6
+        }
+        Term::Seq { s, body } => {
+            let s = *s;
+            let body = *body;
+            let exec2 = if depth < 200 { cmd_exec_rec(env, s, depth + 1) } else { cmd_exec_loop(env, s) };
+            if depth < 200 { term_eval_rec(exec2, body, depth + 1) } else { term_eval_loop(exec2, body) }
+        }
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.Cmd.exec` (Fixtures/TreeRec.lean:142)
 pub fn cmd_exec(env: List<(String, Int)>, x: Cmd) -> List<(String, Int)> {
+    cmd_exec_rec(env, x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.Cmd.exec.loop` (Fixtures/TreeRec.lean:142)
+pub(crate) fn cmd_exec_loop(env: List<(String, Int)>, x: Cmd) -> List<(String, Int)> {
     let mut frames: List<u64> = List::new();
     let mut cmd_stack: List<Cmd> = List::new();
     let mut pair_list_stack: List<List<(String, Int)>> = List::new();
@@ -1503,8 +1719,41 @@ pub fn cmd_exec(env: List<(String, Int)>, x: Cmd) -> List<(String, Int)> {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.Cmd.exec.rec` (Fixtures/TreeRec.lean:142)
+pub(crate) fn cmd_exec_rec(env: List<(String, Int)>, x: Cmd, depth: usize) -> List<(String, Int)> {
+    let x2 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };
+    match x {
+        Cmd::Set { x: x3, t } => {
+            let t = *t;
+            let eval2 = if depth < 200 { term_eval_rec(env.clone(), t, depth + 1) } else { term_eval_loop(env.clone(), t) };
+            List::cons((x3.clone(), eval2), env.filter(|x4| !(x2.beq)(x4.0, x3.clone())))
+        }
+        Cmd::IfPos { c, t: t2, e } => {
+            let c = *c;
+            let t2 = *t2;
+            let e = *e;
+            let eval3 = if depth < 200 { term_eval_rec(env.clone(), c, depth + 1) } else { term_eval_loop(env.clone(), c) };
+            if 0 < eval3 {
+                if depth < 200 { cmd_exec_rec(env, t2, depth + 1) } else { cmd_exec_loop(env, t2) }
+            } else if depth < 200 { cmd_exec_rec(env, e, depth + 1) } else { cmd_exec_loop(env, e) }
+        }
+        Cmd::Both { a, b } => {
+            let a = *a;
+            let b = *b;
+            let exec = if depth < 200 { cmd_exec_rec(env, a, depth + 1) } else { cmd_exec_loop(env, a) };
+            if depth < 200 { cmd_exec_rec(exec, b, depth + 1) } else { cmd_exec_loop(exec, b) }
+        }
+        Cmd::Skip => env,
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.Term.size` (Fixtures/TreeRec.lean:152)
 pub fn term_size(x: Term) -> Nat {
+    term_size_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.Term.size.loop` (Fixtures/TreeRec.lean:152)
+pub(crate) fn term_size_loop(x: Term) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut cmd_stack: List<Cmd> = List::new();
     let mut term_stack: List<Term> = List::new();
@@ -1705,8 +1954,39 @@ pub fn term_size(x: Term) -> Nat {
     }
 }
 
+/// Lean: `Fixtures.TreeRec.Term.size.rec` (Fixtures/TreeRec.lean:152)
+pub(crate) fn term_size_rec(x: Term, depth: usize) -> Nat {
+    match x {
+        Term::Add { a, b } => {
+            let a = *a;
+            let b = *b;
+            let size7 = if depth < 200 { term_size_rec(a, depth + 1) } else { term_size_loop(a) };
+            let size8 = if depth < 200 { term_size_rec(b, depth + 1) } else { term_size_loop(b) };
+            size7 + size8 + 1
+        }
+        Term::Neg { a: a2 } => {
+            let a2 = *a2;
+            let size9 = if depth < 200 { term_size_rec(a2, depth + 1) } else { term_size_loop(a2) };
+            size9 + 1
+        }
+        Term::Seq { s, body } => {
+            let s = *s;
+            let body = *body;
+            let size10 = if depth < 200 { cmd_size_rec(s, depth + 1) } else { cmd_size_loop(s) };
+            let size11 = if depth < 200 { term_size_rec(body, depth + 1) } else { term_size_loop(body) };
+            size10 + size11 + 1
+        }
+        _ => Nat::from(1),
+    }
+}
+
 /// Lean: `Fixtures.TreeRec.Cmd.size` (Fixtures/TreeRec.lean:158)
 pub fn cmd_size(x: Cmd) -> Nat {
+    cmd_size_rec(x, 0)
+}
+
+/// Lean: `Fixtures.TreeRec.Cmd.size.loop` (Fixtures/TreeRec.lean:158)
+pub(crate) fn cmd_size_loop(x: Cmd) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut cmd_stack: List<Cmd> = List::new();
     let mut term_stack: List<Term> = List::new();
@@ -1904,6 +2184,34 @@ pub fn cmd_size(x: Cmd) -> Nat {
                 continue;
             }
         }
+    }
+}
+
+/// Lean: `Fixtures.TreeRec.Cmd.size.rec` (Fixtures/TreeRec.lean:158)
+pub(crate) fn cmd_size_rec(x: Cmd, depth: usize) -> Nat {
+    match x {
+        Cmd::Set { t, .. } => {
+            let t = *t;
+            let size = if depth < 200 { term_size_rec(t, depth + 1) } else { term_size_loop(t) };
+            size + 1
+        }
+        Cmd::IfPos { c, t: t2, e } => {
+            let c = *c;
+            let t2 = *t2;
+            let e = *e;
+            let size2 = if depth < 200 { term_size_rec(c, depth + 1) } else { term_size_loop(c) };
+            let size3 = if depth < 200 { cmd_size_rec(t2, depth + 1) } else { cmd_size_loop(t2) };
+            let size4 = if depth < 200 { cmd_size_rec(e, depth + 1) } else { cmd_size_loop(e) };
+            size2 + size3 + size4 + 1
+        }
+        Cmd::Both { a, b } => {
+            let a = *a;
+            let b = *b;
+            let size5 = if depth < 200 { cmd_size_rec(a, depth + 1) } else { cmd_size_loop(a) };
+            let size6 = if depth < 200 { cmd_size_rec(b, depth + 1) } else { cmd_size_loop(b) };
+            size5 + size6 + 1
+        }
+        Cmd::Skip => Nat::from(1),
     }
 }
 

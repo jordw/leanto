@@ -49,8 +49,173 @@ module Fixtures
 
     module_function
 
+    # Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:112)
+    def value_sum_spec_0_for_in_loop(as2, as_, b)
+      frames = Leanto::Rt.stack_new
+      value_stack = Leanto::Rt.stack_new
+      int_stack = Leanto::Rt.stack_new
+      value_list_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_new
+      value_list_stack = Leanto::Rt.stack_push(value_list_stack, as2)
+      value_list_stack = Leanto::Rt.stack_push(value_list_stack, as_)
+      int_stack = Leanto::Rt.stack_push(int_stack, b)
+      pc = 2
+      while true
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(value_stack)
+          value_stack = Leanto::Rt.stack_pop(value_stack)
+          case x2
+          when Value::Num
+            n2 = x2.n
+            if frames.empty?
+              return n2
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, n2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Value::Arr
+            xs2 = x2.xs
+            s2 = 0
+            x4 = xs2
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, x4)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, x4)
+            int_stack = Leanto::Rt.stack_push(int_stack, s2)
+            pc = 2
+            next
+          when Value::Obj
+            kvs2 = x2.kvs
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, kvs2)
+            pc = 1
+            next
+          else
+            if frames.empty?
+              return 0
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          end
+        elsif pc == 1
+          x5 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if x5.empty?
+            if frames.empty?
+              return 0
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x5[0]
+            tail2 = x5.drop(1)
+            snd2 = head2[1]
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            value_stack = Leanto::Rt.stack_push(value_stack, snd2)
+            pc = 0
+            next
+          end
+        elsif pc == 2
+          b2 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          as_2 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          as3 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          if as_2.empty?
+            if frames.empty?
+              return b2
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, b2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head3 = as_2[0]
+            tail3 = as_2.drop(1)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, as3)
+            int_stack = Leanto::Rt.stack_push(int_stack, b2)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, tail3)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            value_stack = Leanto::Rt.stack_push(value_stack, head3)
+            pc = 0
+            next
+          end
+        elsif pc == 3
+          sum5 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          tail4 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, sum5)
+          frames = Leanto::Rt.stack_push(frames, 5)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, tail4)
+          pc = 1
+          next
+        elsif pc == 4
+          sum6 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          tail5 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          b3 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          as4 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_push(value_list_stack, as4)
+          value_list_stack = Leanto::Rt.stack_push(value_list_stack, tail5)
+          int_stack = Leanto::Rt.stack_push(int_stack, b3 + sum6)
+          pc = 2
+          next
+        else
+          sum_pairs4 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          sum7 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          if frames.empty?
+            return sum7 + sum_pairs4
+          else
+            int_stack = Leanto::Rt.stack_push(int_stack, sum7 + sum_pairs4)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:112)
+    def value_sum_spec_0_for_in_loop2(as2, as_, b, depth)
+      if as_.empty?
+        b
+      else
+        head = as_[0]
+        tail = as_.drop(1)
+        if depth < 200
+          sum2 = value_sum_rec(head, depth + 1)
+        else
+          sum2 = value_sum_loop(head)
+        end
+        if depth < 200
+          value_sum_spec_0_for_in_loop2(as2, tail, b + sum2, depth + 1)
+        else
+          value_sum_spec_0_for_in_loop(as2, tail, b + sum2)
+        end
+      end
+    end
+
     # Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)
     def tree_size(x)
+      tree_size_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:59)
+    def tree_size_loop(x)
       frames = Leanto::Rt.stack_new
       tree_stack = Leanto::Rt.stack_new
       tree_list_stack = Leanto::Rt.stack_new
@@ -128,8 +293,27 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:59)
+    def tree_size_rec(x, depth)
+      case x
+      when Tree::Node
+        children = x.children
+        if depth < 200
+          size_list = tree_size_list_rec(children, depth + 1)
+        else
+          size_list = tree_size_list_loop(children)
+        end
+        1 + size_list
+      end
+    end
+
     # Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)
     def tree_size_list(x)
+      tree_size_list_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:62)
+    def tree_size_list_loop(x)
       frames = Leanto::Rt.stack_new
       tree_stack = Leanto::Rt.stack_new
       tree_list_stack = Leanto::Rt.stack_new
@@ -204,6 +388,27 @@ module Fixtures
             next
           end
         end
+      end
+    end
+
+    # Lean: `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:62)
+    def tree_size_list_rec(x, depth)
+      if x.empty?
+        0
+      else
+        head = x[0]
+        tail = x.drop(1)
+        if depth < 200
+          size = tree_size_rec(head, depth + 1)
+        else
+          size = tree_size_loop(head)
+        end
+        if depth < 200
+          size_list2 = tree_size_list_rec(tail, depth + 1)
+        else
+          size_list2 = tree_size_list_loop(tail)
+        end
+        size + size_list2
       end
     end
 
@@ -359,6 +564,11 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)
     def value_sum(x)
+      value_sum_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:112)
+    def value_sum_loop(x)
       frames = Leanto::Rt.stack_new
       value_stack = Leanto::Rt.stack_new
       int_stack = Leanto::Rt.stack_new
@@ -495,8 +705,40 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:112)
+    def value_sum_rec(x, depth)
+      case x
+      when Value::Num
+        n = x.n
+        n
+      when Value::Arr
+        xs = x.xs
+        s = 0
+        x3 = xs
+        if depth < 200
+          value_sum_spec_0_for_in_loop2(x3, x3, s, depth + 1)
+        else
+          value_sum_spec_0_for_in_loop(x3, x3, s)
+        end
+      when Value::Obj
+        kvs = x.kvs
+        if depth < 200
+          value_sum_pairs_rec(kvs, depth + 1)
+        else
+          value_sum_pairs_loop(kvs)
+        end
+      else
+        0
+      end
+    end
+
     # Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)
     def value_sum_pairs(x)
+      value_sum_pairs_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:122)
+    def value_sum_pairs_loop(x)
       frames = Leanto::Rt.stack_new
       value_stack = Leanto::Rt.stack_new
       int_stack = Leanto::Rt.stack_new
@@ -633,6 +875,28 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:122)
+    def value_sum_pairs_rec(x, depth)
+      if x.empty?
+        0
+      else
+        head = x[0]
+        tail = x.drop(1)
+        snd = head[1]
+        if depth < 200
+          sum = value_sum_rec(snd, depth + 1)
+        else
+          sum = value_sum_loop(snd)
+        end
+        if depth < 200
+          sum_pairs = value_sum_pairs_rec(tail, depth + 1)
+        else
+          sum_pairs = value_sum_pairs_loop(tail)
+        end
+        sum + sum_pairs
+      end
+    end
+
     # Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)
     def value_sample(x)
       n_stack = Leanto::Rt.stack_new
@@ -676,6 +940,11 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)
     def expr_eval(env, x)
+      expr_eval_rec(env, x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:142)
+    def expr_eval_loop(env, x)
       frames = Leanto::Rt.stack_new
       expr_stack = Leanto::Rt.stack_new
       pair_list_stack = Leanto::Rt.stack_new
@@ -915,8 +1184,72 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:142)
+    def expr_eval_rec(env, x, depth)
+      case x
+      when Expr::Lit
+        n = x.n
+        n
+      when Expr::Var
+        x4 = x.x
+        x9 = env.find { |x5| x5[0] == x4 }&.then { |x2| x2[1] }
+        if x9.nil?
+          0
+        else
+          val = x9
+          val
+        end
+      when Expr::Add
+        a = x.a
+        b = x.b
+        if depth < 200
+          eval2 = expr_eval_rec(env, a, depth + 1)
+        else
+          eval2 = expr_eval_loop(env, a)
+        end
+        if depth < 200
+          eval3 = expr_eval_rec(env, b, depth + 1)
+        else
+          eval3 = expr_eval_loop(env, b)
+        end
+        eval2 + eval3
+      when Expr::Mul
+        a2 = x.a
+        b2 = x.b
+        if depth < 200
+          eval4 = expr_eval_rec(env, a2, depth + 1)
+        else
+          eval4 = expr_eval_loop(env, a2)
+        end
+        if depth < 200
+          eval5 = expr_eval_rec(env, b2, depth + 1)
+        else
+          eval5 = expr_eval_loop(env, b2)
+        end
+        eval4 * eval5
+      when Expr::Block
+        body = x.body
+        result = x.result
+        if depth < 200
+          exec_list = stmt_exec_list_rec(env, body, depth + 1)
+        else
+          exec_list = stmt_exec_list_loop(env, body)
+        end
+        if depth < 200
+          expr_eval_rec(exec_list, result, depth + 1)
+        else
+          expr_eval_loop(exec_list, result)
+        end
+      end
+    end
+
     # Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)
     def stmt_exec(env, x)
+      stmt_exec_rec(env, x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:149)
+    def stmt_exec_loop(env, x)
       frames = Leanto::Rt.stack_new
       expr_stack = Leanto::Rt.stack_new
       pair_list_stack = Leanto::Rt.stack_new
@@ -1148,8 +1481,50 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:149)
+    def stmt_exec_rec(env, x, depth)
+      case x
+      when Stmt::Assign
+        x2 = x.x
+        e = x.e
+        if depth < 200
+          eval6 = expr_eval_rec(env, e, depth + 1)
+        else
+          eval6 = expr_eval_loop(env, e)
+        end
+        [[x2, eval6], *env]
+      when Stmt::IfPos
+        cond = x.cond
+        then_s = x.then_s
+        else_s = x.else_s
+        if depth < 200
+          eval7 = expr_eval_rec(env, cond, depth + 1)
+        else
+          eval7 = expr_eval_loop(env, cond)
+        end
+        if 0 < eval7
+          if depth < 200
+            stmt_exec_list_rec(env, then_s, depth + 1)
+          else
+            stmt_exec_list_loop(env, then_s)
+          end
+        elsif depth < 200
+          stmt_exec_list_rec(env, else_s, depth + 1)
+        else
+          stmt_exec_list_loop(env, else_s)
+        end
+      when Stmt::Skip
+        env
+      end
+    end
+
     # Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)
     def stmt_exec_list(env, x)
+      stmt_exec_list_rec(env, x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:154)
+    def stmt_exec_list_loop(env, x)
       frames = Leanto::Rt.stack_new
       expr_stack = Leanto::Rt.stack_new
       pair_list_stack = Leanto::Rt.stack_new
@@ -1381,8 +1756,33 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:154)
+    def stmt_exec_list_rec(env, x, depth)
+      if x.empty?
+        env
+      else
+        head = x[0]
+        tail = x.drop(1)
+        if depth < 200
+          exec = stmt_exec_rec(env, head, depth + 1)
+        else
+          exec = stmt_exec_loop(env, head)
+        end
+        if depth < 200
+          stmt_exec_list_rec(exec, tail, depth + 1)
+        else
+          stmt_exec_list_loop(exec, tail)
+        end
+      end
+    end
+
     # Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)
     def expr_render(x)
+      expr_render_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:161)
+    def expr_render_loop(x)
       frames = Leanto::Rt.stack_new
       expr_stack = Leanto::Rt.stack_new
       str_stack = Leanto::Rt.stack_new
@@ -1643,8 +2043,67 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:161)
+    def expr_render_rec(x, depth)
+      case x
+      when Expr::Lit
+        n = x.n
+        n.to_s
+      when Expr::Var
+        x3 = x.x
+        x3
+      when Expr::Add
+        a = x.a
+        b = x.b
+        if depth < 200
+          render = expr_render_rec(a, depth + 1)
+        else
+          render = expr_render_loop(a)
+        end
+        if depth < 200
+          render2 = expr_render_rec(b, depth + 1)
+        else
+          render2 = expr_render_loop(b)
+        end
+        "(" + render + " + " + render2 + ")"
+      when Expr::Mul
+        a2 = x.a
+        b2 = x.b
+        if depth < 200
+          render3 = expr_render_rec(a2, depth + 1)
+        else
+          render3 = expr_render_loop(a2)
+        end
+        if depth < 200
+          render4 = expr_render_rec(b2, depth + 1)
+        else
+          render4 = expr_render_loop(b2)
+        end
+        render3 + " * " + render4
+      when Expr::Block
+        body = x.body
+        result = x.result
+        if depth < 200
+          render_list = stmt_render_list_rec(body, depth + 1)
+        else
+          render_list = stmt_render_list_loop(body)
+        end
+        if depth < 200
+          render5 = expr_render_rec(result, depth + 1)
+        else
+          render5 = expr_render_loop(result)
+        end
+        "{ " + render_list + render5 + " }"
+      end
+    end
+
     # Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)
     def stmt_render(x)
+      stmt_render_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:168)
+    def stmt_render_loop(x)
       frames = Leanto::Rt.stack_new
       expr_stack = Leanto::Rt.stack_new
       str_stack = Leanto::Rt.stack_new
@@ -1905,8 +2364,50 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:168)
+    def stmt_render_rec(x, depth)
+      case x
+      when Stmt::Assign
+        x2 = x.x
+        e = x.e
+        if depth < 200
+          render6 = expr_render_rec(e, depth + 1)
+        else
+          render6 = expr_render_loop(e)
+        end
+        x2 + " := " + render6
+      when Stmt::IfPos
+        cond = x.cond
+        then_s = x.then_s
+        else_s = x.else_s
+        if depth < 200
+          render7 = expr_render_rec(cond, depth + 1)
+        else
+          render7 = expr_render_loop(cond)
+        end
+        if depth < 200
+          render_list2 = stmt_render_list_rec(then_s, depth + 1)
+        else
+          render_list2 = stmt_render_list_loop(then_s)
+        end
+        if depth < 200
+          render_list3 = stmt_render_list_rec(else_s, depth + 1)
+        else
+          render_list3 = stmt_render_list_loop(else_s)
+        end
+        "if " + render7 + " { " + render_list2 + "} else { " + render_list3 + "}"
+      when Stmt::Skip
+        "skip"
+      end
+    end
+
     # Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)
     def stmt_render_list(x)
+      stmt_render_list_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:172)
+    def stmt_render_list_loop(x)
       frames = Leanto::Rt.stack_new
       expr_stack = Leanto::Rt.stack_new
       str_stack = Leanto::Rt.stack_new
@@ -2167,6 +2668,27 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:172)
+    def stmt_render_list_rec(x, depth)
+      if x.empty?
+        ""
+      else
+        head = x[0]
+        tail = x.drop(1)
+        if depth < 200
+          render8 = stmt_render_rec(head, depth + 1)
+        else
+          render8 = stmt_render_loop(head)
+        end
+        if depth < 200
+          render_list4 = stmt_render_list_rec(tail, depth + 1)
+        else
+          render_list4 = stmt_render_list_loop(tail)
+        end
+        render8 + "; " + render_list4
+      end
+    end
+
     # Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)
     def expr_chain(n)
       assigns = (0...n).to_a.map(&->(i) {
@@ -2183,6 +2705,11 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
     def even_of_nat(x)
+      even_of_nat_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:186)
+    def even_of_nat_loop(x)
       frames = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
       even_stack = Leanto::Rt.stack_new
@@ -2256,8 +2783,28 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:186)
+    def even_of_nat_rec(x, depth)
+      if x == 0
+        Even::Zero.new
+      else
+        n = Leanto::Rt.nat_sub(x, 1)
+        if depth < 200
+          of_nat = odd_of_nat_rec(n, depth + 1)
+        else
+          of_nat = odd_of_nat_loop(n)
+        end
+        Even::Succ.new(o: of_nat)
+      end
+    end
+
     # Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
     def odd_of_nat(x)
+      odd_of_nat_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:189)
+    def odd_of_nat_loop(x)
       frames = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
       even_stack = Leanto::Rt.stack_new
@@ -2333,8 +2880,32 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:189)
+    def odd_of_nat_rec(x, depth)
+      if x == 0
+        Odd::Succ.new(e: Even::Zero.new, alt: nil)
+      else
+        n = Leanto::Rt.nat_sub(x, 1)
+        if depth < 200
+          x5 = even_of_nat_rec(n, depth + 1)
+        else
+          x5 = even_of_nat_loop(n)
+        end
+        if Leanto::Rt.nat_mod(n, 3) == 0
+          Odd::Succ.new(e: x5, alt: Even::Zero.new)
+        else
+          Odd::Succ.new(e: x5, alt: nil)
+        end
+      end
+    end
+
     # Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)
     def even_count(x)
+      even_count_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:195)
+    def even_count_loop(x)
       frames = Leanto::Rt.stack_new
       even_stack = Leanto::Rt.stack_new
       pair_stack = Leanto::Rt.stack_new
@@ -2413,8 +2984,31 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:195)
+    def even_count_rec(x, depth)
+      case x
+      when Even::Zero
+        [1, 0]
+      when Even::Succ
+        o = x.o
+        if depth < 200
+          x5 = odd_count_rec(o, depth + 1)
+        else
+          x5 = odd_count_loop(o)
+        end
+        fst = x5[0]
+        snd = x5[1]
+        [fst + 1, snd]
+      end
+    end
+
     # Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)
     def odd_count(x)
+      odd_count_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:199)
+    def odd_count_loop(x)
       frames = Leanto::Rt.stack_new
       even_stack = Leanto::Rt.stack_new
       pair_stack = Leanto::Rt.stack_new
@@ -2490,6 +3084,28 @@ module Fixtures
             next
           end
         end
+      end
+    end
+
+    # Lean: `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:199)
+    def odd_count_rec(x, depth)
+      case x
+      when Odd::Succ
+        e = x.e
+        alt = x.alt
+        if depth < 200
+          x2 = even_count_rec(e, depth + 1)
+        else
+          x2 = even_count_loop(e)
+        end
+        fst = x2[0]
+        snd = x2[1]
+        if !alt.nil?
+          y = 1
+        else
+          y = 0
+        end
+        [fst + 1, snd + y]
       end
     end
 
@@ -2767,5 +3383,7 @@ module Fixtures
         end
       )
     end
+
+    private_class_method :value_sum_spec_0_for_in_loop, :value_sum_spec_0_for_in_loop2, :tree_size_loop, :tree_size_rec, :tree_size_list_loop, :tree_size_list_rec, :value_sum_loop, :value_sum_rec, :value_sum_pairs_loop, :value_sum_pairs_rec, :expr_eval_loop, :expr_eval_rec, :stmt_exec_loop, :stmt_exec_rec, :stmt_exec_list_loop, :stmt_exec_list_rec, :expr_render_loop, :expr_render_rec, :stmt_render_loop, :stmt_render_rec, :stmt_render_list_loop, :stmt_render_list_rec, :even_of_nat_loop, :even_of_nat_rec, :odd_of_nat_loop, :odd_of_nat_rec, :even_count_loop, :even_count_rec, :odd_count_loop, :odd_count_rec
   end
 end

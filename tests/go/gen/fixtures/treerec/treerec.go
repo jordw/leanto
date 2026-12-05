@@ -306,6 +306,11 @@ func CmdCodec() rt.Codec[Cmd] {
 
 // BTreeSize is Lean's `Fixtures.TreeRec.BTree.size` (Fixtures/TreeRec.lean:17).
 func BTreeSize(x BTree) rt.Nat {
+	return bTreeSizeRec(x, 0)
+}
+
+// bTreeSizeLoop is Lean's `Fixtures.TreeRec.BTree.size.loop` (Fixtures/TreeRec.lean:17).
+func bTreeSizeLoop(x BTree) rt.Nat {
 	frames := []uint64{}
 	bTreeStack := []BTree{}
 	natStack := []rt.Nat{}
@@ -360,8 +365,39 @@ func BTreeSize(x BTree) rt.Nat {
 	}
 }
 
+// bTreeSizeRec is Lean's `Fixtures.TreeRec.BTree.size.rec` (Fixtures/TreeRec.lean:17).
+func bTreeSizeRec(x BTree, depth int) rt.Nat {
+	switch x := x.(type) {
+	case BTreeLeaf:
+		return rt.NatOf(0)
+	case BTreeNode:
+		l := x.L
+		r := x.R
+		var size rt.Nat
+		if depth < 200 {
+			size = bTreeSizeRec(l, depth+1)
+		} else {
+			size = bTreeSizeLoop(l)
+		}
+		var size2 rt.Nat
+		if depth < 200 {
+			size2 = bTreeSizeRec(r, depth+1)
+		} else {
+			size2 = bTreeSizeLoop(r)
+		}
+		return size.Add(rt.NatOf(1)).Add(size2)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // BTreeSum is Lean's `Fixtures.TreeRec.BTree.sum` (Fixtures/TreeRec.lean:22).
 func BTreeSum(x BTree) rt.Nat {
+	return bTreeSumRec(x, 0)
+}
+
+// bTreeSumLoop is Lean's `Fixtures.TreeRec.BTree.sum.loop` (Fixtures/TreeRec.lean:22).
+func bTreeSumLoop(x BTree) rt.Nat {
 	frames := []uint64{}
 	bTreeStack := []BTree{}
 	natStack := []rt.Nat{}
@@ -423,8 +459,40 @@ func BTreeSum(x BTree) rt.Nat {
 	}
 }
 
+// bTreeSumRec is Lean's `Fixtures.TreeRec.BTree.sum.rec` (Fixtures/TreeRec.lean:22).
+func bTreeSumRec(x BTree, depth int) rt.Nat {
+	switch x := x.(type) {
+	case BTreeLeaf:
+		return rt.NatOf(0)
+	case BTreeNode:
+		l := x.L
+		v := x.V
+		r := x.R
+		var sum rt.Nat
+		if depth < 200 {
+			sum = bTreeSumRec(l, depth+1)
+		} else {
+			sum = bTreeSumLoop(l)
+		}
+		var sum2 rt.Nat
+		if depth < 200 {
+			sum2 = bTreeSumRec(r, depth+1)
+		} else {
+			sum2 = bTreeSumLoop(r)
+		}
+		return sum.Add(v).Add(sum2)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // BTreeDepth is Lean's `Fixtures.TreeRec.BTree.depth` (Fixtures/TreeRec.lean:27).
 func BTreeDepth(x BTree) rt.Nat {
+	return bTreeDepthRec(x, 0)
+}
+
+// bTreeDepthLoop is Lean's `Fixtures.TreeRec.BTree.depth.loop` (Fixtures/TreeRec.lean:27).
+func bTreeDepthLoop(x BTree) rt.Nat {
 	frames := []uint64{}
 	bTreeStack := []BTree{}
 	natStack := []rt.Nat{}
@@ -485,8 +553,45 @@ func BTreeDepth(x BTree) rt.Nat {
 	}
 }
 
+// bTreeDepthRec is Lean's `Fixtures.TreeRec.BTree.depth.rec` (Fixtures/TreeRec.lean:27).
+func bTreeDepthRec(x BTree, depth int) rt.Nat {
+	var y rt.Nat
+	switch x := x.(type) {
+	case BTreeLeaf:
+		return rt.NatOf(0)
+	case BTreeNode:
+		l := x.L
+		r := x.R
+		var x3 rt.Nat
+		if depth < 200 {
+			x3 = bTreeDepthRec(l, depth+1)
+		} else {
+			x3 = bTreeDepthLoop(l)
+		}
+		var x4 rt.Nat
+		if depth < 200 {
+			x4 = bTreeDepthRec(r, depth+1)
+		} else {
+			x4 = bTreeDepthLoop(r)
+		}
+		if x3.Le(x4) {
+			y = x4
+		} else {
+			y = x3
+		}
+	default:
+		panic(rt.ErrUnreachable)
+	}
+	return y.Add(rt.NatOf(1))
+}
+
 // BTreeMirror is Lean's `Fixtures.TreeRec.BTree.mirror` (Fixtures/TreeRec.lean:32).
 func BTreeMirror(x BTree) BTree {
+	return bTreeMirrorRec(x, 0)
+}
+
+// bTreeMirrorLoop is Lean's `Fixtures.TreeRec.BTree.mirror.loop` (Fixtures/TreeRec.lean:32).
+func bTreeMirrorLoop(x BTree) BTree {
 	frames := []uint64{}
 	bTreeStack := []BTree{}
 	natStack := []rt.Nat{}
@@ -548,8 +653,40 @@ func BTreeMirror(x BTree) BTree {
 	}
 }
 
+// bTreeMirrorRec is Lean's `Fixtures.TreeRec.BTree.mirror.rec` (Fixtures/TreeRec.lean:32).
+func bTreeMirrorRec(x BTree, depth int) BTree {
+	switch v2 := x.(type) {
+	case BTreeLeaf:
+		return x
+	case BTreeNode:
+		l := v2.L
+		v := v2.V
+		r := v2.R
+		var mirror BTree
+		if depth < 200 {
+			mirror = bTreeMirrorRec(r, depth+1)
+		} else {
+			mirror = bTreeMirrorLoop(r)
+		}
+		var mirror2 BTree
+		if depth < 200 {
+			mirror2 = bTreeMirrorRec(l, depth+1)
+		} else {
+			mirror2 = bTreeMirrorLoop(l)
+		}
+		return BTreeNode{L: mirror, V: v, R: mirror2}
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // BTreeCapped is Lean's `Fixtures.TreeRec.BTree.capped` (Fixtures/TreeRec.lean:37).
 func BTreeCapped(cap_ rt.Nat, x BTree) rt.Nat {
+	return bTreeCappedRec(cap_, x, 0)
+}
+
+// bTreeCappedLoop is Lean's `Fixtures.TreeRec.BTree.capped.loop` (Fixtures/TreeRec.lean:37).
+func bTreeCappedLoop(cap_ rt.Nat, x BTree) rt.Nat {
 	frames := []uint64{}
 	bTreeStack := []BTree{}
 	natStack := []rt.Nat{}
@@ -626,8 +763,44 @@ func BTreeCapped(cap_ rt.Nat, x BTree) rt.Nat {
 	}
 }
 
+// bTreeCappedRec is Lean's `Fixtures.TreeRec.BTree.capped.rec` (Fixtures/TreeRec.lean:37).
+func bTreeCappedRec(cap_ rt.Nat, x BTree, depth int) rt.Nat {
+	switch x := x.(type) {
+	case BTreeLeaf:
+		return rt.NatOf(1)
+	case BTreeNode:
+		l := x.L
+		v := x.V
+		r := x.R
+		var a rt.Nat
+		if depth < 200 {
+			a = bTreeCappedRec(cap_, l, depth+1)
+		} else {
+			a = bTreeCappedLoop(cap_, l)
+		}
+		x3 := a.Add(v)
+		if cap_.Lt(x3) {
+			return a
+		}
+		var capped rt.Nat
+		if depth < 200 {
+			capped = bTreeCappedRec(cap_, r, depth+1)
+		} else {
+			capped = bTreeCappedLoop(cap_, r)
+		}
+		return x3.Add(capped)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // BTreeBalancedLabels is Lean's `Fixtures.TreeRec.BTree.balancedLabels` (Fixtures/TreeRec.lean:45).
 func BTreeBalancedLabels(x BTree) rt.Pair[rt.Nat, []rt.Nat] {
+	return bTreeBalancedLabelsRec(x, 0)
+}
+
+// bTreeBalancedLabelsLoop is Lean's `Fixtures.TreeRec.BTree.balancedLabels.loop` (Fixtures/TreeRec.lean:45).
+func bTreeBalancedLabelsLoop(x BTree) rt.Pair[rt.Nat, []rt.Nat] {
 	frames := []uint64{}
 	bTreeStack := []BTree{}
 	pairStack := []rt.Pair[rt.Nat, []rt.Nat]{}
@@ -712,6 +885,48 @@ func BTreeBalancedLabels(x BTree) rt.Pair[rt.Nat, []rt.Nat] {
 		pairStack = rt.StackPush(pairStack, rt.PairOf(x16, snd7))
 		pc = rt.StackTop(frames)
 		frames = rt.StackPop(frames)
+	}
+}
+
+// bTreeBalancedLabelsRec is Lean's `Fixtures.TreeRec.BTree.balancedLabels.rec` (Fixtures/TreeRec.lean:45).
+func bTreeBalancedLabelsRec(x BTree, depth int) rt.Pair[rt.Nat, []rt.Nat] {
+	switch x := x.(type) {
+	case BTreeLeaf:
+		return rt.PairOf(rt.NatOf(0), []rt.Nat{})
+	case BTreeNode:
+		l := x.L
+		v := x.V
+		r := x.R
+		var x5 rt.Pair[rt.Nat, []rt.Nat]
+		if depth < 200 {
+			x5 = bTreeBalancedLabelsRec(l, depth+1)
+		} else {
+			x5 = bTreeBalancedLabelsLoop(l)
+		}
+		fst := x5.Fst
+		snd := x5.Snd
+		var x6 rt.Pair[rt.Nat, []rt.Nat]
+		if depth < 200 {
+			x6 = bTreeBalancedLabelsRec(r, depth+1)
+		} else {
+			x6 = bTreeBalancedLabelsLoop(r)
+		}
+		fst2 := x6.Fst
+		snd2 := x6.Snd
+		x9 := fst.Add(rt.NatOf(1)).Add(fst2)
+		var y bool
+		x13 := fst.Mod(rt.NatOf(2)).IsZero()
+		if x13 {
+			y = fst2.Mod(rt.NatOf(2)).IsZero()
+		} else {
+			y = x13
+		}
+		if y {
+			return rt.PairOf(x9, rt.Cons(v, snd2))
+		}
+		return rt.PairOf(x9, snd)
+	default:
+		panic(rt.ErrUnreachable)
 	}
 }
 
@@ -868,6 +1083,11 @@ func PeanoOfNat(x rt.Nat) Peano {
 
 // PeanoFib is Lean's `Fixtures.TreeRec.Peano.fib` (Fixtures/TreeRec.lean:90).
 func PeanoFib(x Peano) rt.Nat {
+	return peanoFibRec(x, 0)
+}
+
+// peanoFibLoop is Lean's `Fixtures.TreeRec.Peano.fib.loop` (Fixtures/TreeRec.lean:90).
+func peanoFibLoop(x Peano) rt.Nat {
 	frames := []uint64{}
 	peanoStack := []Peano{}
 	natStack := []rt.Nat{}
@@ -935,6 +1155,39 @@ func PeanoFib(x Peano) rt.Nat {
 	}
 }
 
+// peanoFibRec is Lean's `Fixtures.TreeRec.Peano.fib.rec` (Fixtures/TreeRec.lean:90).
+func peanoFibRec(x Peano, depth int) rt.Nat {
+	switch x := x.(type) {
+	case PeanoZ:
+		return rt.NatOf(0)
+	case PeanoS:
+		p := x.P
+		switch v := p.(type) {
+		case PeanoZ:
+			return rt.NatOf(1)
+		case PeanoS:
+			p2 := v.P
+			var fib rt.Nat
+			if depth < 200 {
+				fib = peanoFibRec(p2, depth+1)
+			} else {
+				fib = peanoFibLoop(p2)
+			}
+			var fib2 rt.Nat
+			if depth < 200 {
+				fib2 = peanoFibRec(p, depth+1)
+			} else {
+				fib2 = peanoFibLoop(p)
+			}
+			return fib.Add(fib2)
+		default:
+			panic(rt.ErrUnreachable)
+		}
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // IsEven is Lean's `Fixtures.TreeRec.isEven` (Fixtures/TreeRec.lean:99).
 func IsEven(x rt.Nat) bool {
 	natStack := []rt.Nat{}
@@ -993,6 +1246,11 @@ func IsOdd(x rt.Nat) bool {
 
 // EvenSum is Lean's `Fixtures.TreeRec.evenSum` (Fixtures/TreeRec.lean:109).
 func EvenSum(x rt.Nat) rt.Nat {
+	return evenSumRec(x, 0)
+}
+
+// evenSumLoop is Lean's `Fixtures.TreeRec.evenSum.loop` (Fixtures/TreeRec.lean:109).
+func evenSumLoop(x rt.Nat) rt.Nat {
 	frames := []uint64{}
 	natStack := []rt.Nat{}
 	natListStack := [][]rt.Nat{}
@@ -1057,8 +1315,28 @@ func EvenSum(x rt.Nat) rt.Nat {
 	}
 }
 
+// evenSumRec is Lean's `Fixtures.TreeRec.evenSum.rec` (Fixtures/TreeRec.lean:109).
+func evenSumRec(x rt.Nat, depth int) rt.Nat {
+	if x.IsZero() {
+		return rt.NatOf(0)
+	}
+	n := x.Sub(rt.NatOf(1))
+	var oddWords []rt.Nat
+	if depth < 200 {
+		oddWords = oddWordsRec(n, depth+1)
+	} else {
+		oddWords = oddWordsLoop(n)
+	}
+	return n.Add(rt.NatOf(1)).Add(rt.Len(oddWords))
+}
+
 // OddWords is Lean's `Fixtures.TreeRec.oddWords` (Fixtures/TreeRec.lean:113).
 func OddWords(x rt.Nat) []rt.Nat {
+	return oddWordsRec(x, 0)
+}
+
+// oddWordsLoop is Lean's `Fixtures.TreeRec.oddWords.loop` (Fixtures/TreeRec.lean:113).
+func oddWordsLoop(x rt.Nat) []rt.Nat {
 	frames := []uint64{}
 	natStack := []rt.Nat{}
 	natListStack := [][]rt.Nat{}
@@ -1123,8 +1401,33 @@ func OddWords(x rt.Nat) []rt.Nat {
 	}
 }
 
+// oddWordsRec is Lean's `Fixtures.TreeRec.oddWords.rec` (Fixtures/TreeRec.lean:113).
+func oddWordsRec(x rt.Nat, depth int) []rt.Nat {
+	if x.IsZero() {
+		return nil
+	}
+	n := x.Sub(rt.NatOf(1))
+	var evenSum rt.Nat
+	if depth < 200 {
+		evenSum = evenSumRec(n, depth+1)
+	} else {
+		evenSum = evenSumLoop(n)
+	}
+	return []rt.Nat{evenSum.Mod(rt.NatOf(10)), n}
+}
+
 // TermEval is Lean's `Fixtures.TreeRec.Term.eval` (Fixtures/TreeRec.lean:135).
 func TermEval(env []rt.Pair[string, rt.Int], x Term) rt.Int {
+	return termEvalRec(env, x, 0)
+}
+
+// TermEvalOwned is Lean's `Fixtures.TreeRec.Term.eval.owned` (Fixtures/TreeRec.lean:135).
+func TermEvalOwned(env []rt.Pair[string, rt.Int], x Term) rt.Int {
+	return termEvalRecOwned(env, x, 0)
+}
+
+// termEvalLoop is Lean's `Fixtures.TreeRec.Term.eval.loop` (Fixtures/TreeRec.lean:135).
+func termEvalLoop(env []rt.Pair[string, rt.Int], x Term) rt.Int {
 	frames := []uint64{}
 	cmdStack := []Cmd{}
 	pairListStack := [][]rt.Pair[string, rt.Int]{}
@@ -1349,8 +1652,135 @@ func TermEval(env []rt.Pair[string, rt.Int], x Term) rt.Int {
 	}
 }
 
+// termEvalRec is Lean's `Fixtures.TreeRec.Term.eval.rec` (Fixtures/TreeRec.lean:135).
+func termEvalRec(env []rt.Pair[string, rt.Int], x Term, depth int) rt.Int {
+	switch x := x.(type) {
+	case TermNum:
+		n := x.N
+		return n
+	case TermVar:
+		x4 := x.X
+		x9 := rt.OptionMap(rt.Find(env, func(x5 rt.Pair[string, rt.Int]) bool {
+			return x5.Fst == x4
+		}), func(x2 rt.Pair[string, rt.Int]) rt.Int {
+			return x2.Snd
+		})
+		if x9.IsNone() {
+			return rt.IntOf(0)
+		}
+		val := x9.Value()
+		return val
+	case TermAdd:
+		a := x.A
+		b := x.B
+		var eval4 rt.Int
+		if depth < 200 {
+			eval4 = termEvalRec(env, a, depth+1)
+		} else {
+			eval4 = termEvalLoop(env, a)
+		}
+		var eval5 rt.Int
+		if depth < 200 {
+			eval5 = termEvalRec(env, b, depth+1)
+		} else {
+			eval5 = termEvalLoop(env, b)
+		}
+		return eval4.Add(eval5)
+	case TermNeg:
+		a2 := x.A
+		var eval6 rt.Int
+		if depth < 200 {
+			eval6 = termEvalRec(env, a2, depth+1)
+		} else {
+			eval6 = termEvalLoop(env, a2)
+		}
+		return eval6.Neg()
+	case TermSeq:
+		s := x.S
+		body := x.Body
+		var exec2 []rt.Pair[string, rt.Int]
+		if depth < 200 {
+			exec2 = cmdExecRec(env, s, depth+1)
+		} else {
+			exec2 = cmdExecLoop(env, s)
+		}
+		if depth < 200 {
+			return termEvalRec(exec2, body, depth+1)
+		}
+		return termEvalLoop(exec2, body)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
+// termEvalRecOwned is Lean's `Fixtures.TreeRec.Term.eval.rec.owned` (Fixtures/TreeRec.lean:135).
+func termEvalRecOwned(env []rt.Pair[string, rt.Int], x Term, depth int) rt.Int {
+	switch x := x.(type) {
+	case TermNum:
+		n := x.N
+		return n
+	case TermVar:
+		x4 := x.X
+		x9 := rt.OptionMap(rt.Find(env, func(x5 rt.Pair[string, rt.Int]) bool {
+			return x5.Fst == x4
+		}), func(x2 rt.Pair[string, rt.Int]) rt.Int {
+			return x2.Snd
+		})
+		if x9.IsNone() {
+			return rt.IntOf(0)
+		}
+		val := x9.Value()
+		return val
+	case TermAdd:
+		a := x.A
+		b := x.B
+		var eval4 rt.Int
+		if depth < 200 {
+			eval4 = termEvalRec(env, a, depth+1)
+		} else {
+			eval4 = termEvalLoop(env, a)
+		}
+		var eval5 rt.Int
+		if depth < 200 {
+			eval5 = termEvalRec(env, b, depth+1)
+		} else {
+			eval5 = termEvalLoop(env, b)
+		}
+		return eval4.Add(eval5)
+	case TermNeg:
+		a2 := x.A
+		var eval6 rt.Int
+		if depth < 200 {
+			eval6 = termEvalRecOwned(env, a2, depth+1)
+		} else {
+			eval6 = termEvalLoop(env, a2)
+		}
+		return eval6.Neg()
+	case TermSeq:
+		s := x.S
+		body := x.Body
+		var exec2 []rt.Pair[string, rt.Int]
+		if depth < 200 {
+			exec2 = cmdExecRecOwned(env, s, depth+1)
+		} else {
+			exec2 = cmdExecLoop(env, s)
+		}
+		if depth < 200 {
+			return termEvalRec(exec2, body, depth+1)
+		}
+		return termEvalLoop(exec2, body)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // CmdExec is Lean's `Fixtures.TreeRec.Cmd.exec` (Fixtures/TreeRec.lean:142).
 func CmdExec(env []rt.Pair[string, rt.Int], x Cmd) []rt.Pair[string, rt.Int] {
+	return cmdExecRec(env, x, 0)
+}
+
+// cmdExecLoop is Lean's `Fixtures.TreeRec.Cmd.exec.loop` (Fixtures/TreeRec.lean:142).
+func cmdExecLoop(env []rt.Pair[string, rt.Int], x Cmd) []rt.Pair[string, rt.Int] {
 	frames := []uint64{}
 	cmdStack := []Cmd{}
 	pairListStack := [][]rt.Pair[string, rt.Int]{}
@@ -1568,8 +1998,129 @@ func CmdExec(env []rt.Pair[string, rt.Int], x Cmd) []rt.Pair[string, rt.Int] {
 	}
 }
 
+// cmdExecRec is Lean's `Fixtures.TreeRec.Cmd.exec.rec` (Fixtures/TreeRec.lean:142).
+func cmdExecRec(env []rt.Pair[string, rt.Int], x Cmd, depth int) []rt.Pair[string, rt.Int] {
+	x2 := lean.BEq[string]{Beq: func(a string, b string) bool {
+		return a == b
+	}}
+	switch x := x.(type) {
+	case CmdSet:
+		x3 := x.X
+		t := x.T
+		var eval2 rt.Int
+		if depth < 200 {
+			eval2 = termEvalRec(env, t, depth+1)
+		} else {
+			eval2 = termEvalLoop(env, t)
+		}
+		return rt.Cons(rt.PairOf(x3, eval2), rt.Filter(env, func(x4 rt.Pair[string, rt.Int]) bool {
+			return !x2.Beq(x4.Fst, x3)
+		}))
+	case CmdIfPos:
+		c := x.C
+		t2 := x.T
+		e := x.E
+		var eval3 rt.Int
+		if depth < 200 {
+			eval3 = termEvalRec(env, c, depth+1)
+		} else {
+			eval3 = termEvalLoop(env, c)
+		}
+		if rt.IntOf(0).Lt(eval3) {
+			if depth < 200 {
+				return cmdExecRec(env, t2, depth+1)
+			}
+			return cmdExecLoop(env, t2)
+		}
+		if depth < 200 {
+			return cmdExecRec(env, e, depth+1)
+		}
+		return cmdExecLoop(env, e)
+	case CmdBoth:
+		a := x.A
+		b := x.B
+		var exec []rt.Pair[string, rt.Int]
+		if depth < 200 {
+			exec = cmdExecRec(env, a, depth+1)
+		} else {
+			exec = cmdExecLoop(env, a)
+		}
+		if depth < 200 {
+			return cmdExecRec(exec, b, depth+1)
+		}
+		return cmdExecLoop(exec, b)
+	case CmdSkip:
+		return env
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
+// cmdExecRecOwned is Lean's `Fixtures.TreeRec.Cmd.exec.rec.owned` (Fixtures/TreeRec.lean:142).
+func cmdExecRecOwned(env []rt.Pair[string, rt.Int], x Cmd, depth int) []rt.Pair[string, rt.Int] {
+	x2 := lean.BEq[string]{Beq: func(a string, b string) bool {
+		return a == b
+	}}
+	switch x := x.(type) {
+	case CmdSet:
+		x3 := x.X
+		t := x.T
+		var eval2 rt.Int
+		if depth < 200 {
+			eval2 = termEvalRec(env, t, depth+1)
+		} else {
+			eval2 = termEvalLoop(env, t)
+		}
+		return rt.Cons(rt.PairOf(x3, eval2), rt.Filter(env, func(x4 rt.Pair[string, rt.Int]) bool {
+			return !x2.Beq(x4.Fst, x3)
+		}))
+	case CmdIfPos:
+		c := x.C
+		t2 := x.T
+		e := x.E
+		var eval3 rt.Int
+		if depth < 200 {
+			eval3 = termEvalRec(env, c, depth+1)
+		} else {
+			eval3 = termEvalLoop(env, c)
+		}
+		if rt.IntOf(0).Lt(eval3) {
+			if depth < 200 {
+				return cmdExecRec(env, t2, depth+1)
+			}
+			return cmdExecLoop(env, t2)
+		}
+		if depth < 200 {
+			return cmdExecRec(env, e, depth+1)
+		}
+		return cmdExecLoop(env, e)
+	case CmdBoth:
+		a := x.A
+		b := x.B
+		var exec []rt.Pair[string, rt.Int]
+		if depth < 200 {
+			exec = cmdExecRecOwned(env, a, depth+1)
+		} else {
+			exec = cmdExecLoop(env, a)
+		}
+		if depth < 200 {
+			return cmdExecRec(exec, b, depth+1)
+		}
+		return cmdExecLoop(exec, b)
+	case CmdSkip:
+		return env
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // TermSize is Lean's `Fixtures.TreeRec.Term.size` (Fixtures/TreeRec.lean:152).
 func TermSize(x Term) rt.Nat {
+	return termSizeRec(x, 0)
+}
+
+// termSizeLoop is Lean's `Fixtures.TreeRec.Term.size.loop` (Fixtures/TreeRec.lean:152).
+func termSizeLoop(x Term) rt.Nat {
 	frames := []uint64{}
 	cmdStack := []Cmd{}
 	termStack := []Term{}
@@ -1790,8 +2341,62 @@ func TermSize(x Term) rt.Nat {
 	}
 }
 
+// termSizeRec is Lean's `Fixtures.TreeRec.Term.size.rec` (Fixtures/TreeRec.lean:152).
+func termSizeRec(x Term, depth int) rt.Nat {
+	switch x := x.(type) {
+	case TermAdd:
+		a := x.A
+		b := x.B
+		var size7 rt.Nat
+		if depth < 200 {
+			size7 = termSizeRec(a, depth+1)
+		} else {
+			size7 = termSizeLoop(a)
+		}
+		var size8 rt.Nat
+		if depth < 200 {
+			size8 = termSizeRec(b, depth+1)
+		} else {
+			size8 = termSizeLoop(b)
+		}
+		return size7.Add(size8).Add(rt.NatOf(1))
+	case TermNeg:
+		a2 := x.A
+		var size9 rt.Nat
+		if depth < 200 {
+			size9 = termSizeRec(a2, depth+1)
+		} else {
+			size9 = termSizeLoop(a2)
+		}
+		return size9.Add(rt.NatOf(1))
+	case TermSeq:
+		s := x.S
+		body := x.Body
+		var size10 rt.Nat
+		if depth < 200 {
+			size10 = cmdSizeRec(s, depth+1)
+		} else {
+			size10 = cmdSizeLoop(s)
+		}
+		var size11 rt.Nat
+		if depth < 200 {
+			size11 = termSizeRec(body, depth+1)
+		} else {
+			size11 = termSizeLoop(body)
+		}
+		return size10.Add(size11).Add(rt.NatOf(1))
+	default:
+		return rt.NatOf(1)
+	}
+}
+
 // CmdSize is Lean's `Fixtures.TreeRec.Cmd.size` (Fixtures/TreeRec.lean:158).
 func CmdSize(x Cmd) rt.Nat {
+	return cmdSizeRec(x, 0)
+}
+
+// cmdSizeLoop is Lean's `Fixtures.TreeRec.Cmd.size.loop` (Fixtures/TreeRec.lean:158).
+func cmdSizeLoop(x Cmd) rt.Nat {
 	frames := []uint64{}
 	cmdStack := []Cmd{}
 	termStack := []Term{}
@@ -2012,6 +2617,64 @@ func CmdSize(x Cmd) rt.Nat {
 	}
 }
 
+// cmdSizeRec is Lean's `Fixtures.TreeRec.Cmd.size.rec` (Fixtures/TreeRec.lean:158).
+func cmdSizeRec(x Cmd, depth int) rt.Nat {
+	switch x := x.(type) {
+	case CmdSet:
+		t := x.T
+		var size rt.Nat
+		if depth < 200 {
+			size = termSizeRec(t, depth+1)
+		} else {
+			size = termSizeLoop(t)
+		}
+		return size.Add(rt.NatOf(1))
+	case CmdIfPos:
+		c := x.C
+		t2 := x.T
+		e := x.E
+		var size2 rt.Nat
+		if depth < 200 {
+			size2 = termSizeRec(c, depth+1)
+		} else {
+			size2 = termSizeLoop(c)
+		}
+		var size3 rt.Nat
+		if depth < 200 {
+			size3 = cmdSizeRec(t2, depth+1)
+		} else {
+			size3 = cmdSizeLoop(t2)
+		}
+		var size4 rt.Nat
+		if depth < 200 {
+			size4 = cmdSizeRec(e, depth+1)
+		} else {
+			size4 = cmdSizeLoop(e)
+		}
+		return size2.Add(size3).Add(size4).Add(rt.NatOf(1))
+	case CmdBoth:
+		a := x.A
+		b := x.B
+		var size5 rt.Nat
+		if depth < 200 {
+			size5 = cmdSizeRec(a, depth+1)
+		} else {
+			size5 = cmdSizeLoop(a)
+		}
+		var size6 rt.Nat
+		if depth < 200 {
+			size6 = cmdSizeRec(b, depth+1)
+		} else {
+			size6 = cmdSizeLoop(b)
+		}
+		return size5.Add(size6).Add(rt.NatOf(1))
+	case CmdSkip:
+		return rt.NatOf(1)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // TermSumTo is Lean's `Fixtures.TreeRec.Term.sumTo` (Fixtures/TreeRec.lean:165).
 func TermSumTo(x rt.Nat) Term {
 	nStack := []rt.Nat{}
@@ -2190,15 +2853,15 @@ func RunRec(which string, n rt.Nat) string {
 	}
 	if which == "sumTo" {
 		t := TermSumTo(n)
-		return "eval=" + TermEval(nil, t).String() + " size=" + TermSize(t).String()
+		return "eval=" + TermEvalOwned([]rt.Pair[string, rt.Int]{}, t).String() + " size=" + TermSize(t).String()
 	}
 	if which == "leftSum" {
 		t2 := TermLeftSum(n)
-		return "eval=" + TermEval(nil, t2).String() + " size=" + TermSize(t2).String()
+		return "eval=" + TermEvalOwned([]rt.Pair[string, rt.Int]{}, t2).String() + " size=" + TermSize(t2).String()
 	}
 	if which == "cmds" {
 		t3 := TermNestedCmds(n)
-		return "eval=" + TermEval(nil, t3).String() + " size=" + TermSize(t3).String()
+		return "eval=" + TermEvalOwned([]rt.Pair[string, rt.Int]{}, t3).String() + " size=" + TermSize(t3).String()
 	}
 	return "unknown"
 }

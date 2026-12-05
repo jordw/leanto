@@ -25,6 +25,11 @@ export type Cmd =
 
 /** Lean: `Fixtures.TreeRec.BTree.size` (Fixtures/TreeRec.lean:17) */
 export function BTree_size(x: BTree): bigint {
+  return BTree_size_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.BTree.size.loop` (Fixtures/TreeRec.lean:17) */
+function BTree_size_loop(x: BTree): bigint {
   let frames: readonly number[] = rt.stackNew();
   let bTreeStack: readonly BTree[] = rt.stackNew();
   let natStack: readonly bigint[] = rt.stackNew();
@@ -82,8 +87,39 @@ export function BTree_size(x: BTree): bigint {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.BTree.size.rec` (Fixtures/TreeRec.lean:17) */
+function BTree_size_rec(x: BTree, depth: number): bigint {
+  switch (x.tag) {
+    case "leaf": {
+      return 0n;
+    }
+    case "node": {
+      const l = x.l;
+      const r = x.r;
+      let size: bigint;
+      if (depth < 200) {
+        size = BTree_size_rec(l, depth + 1);
+      } else {
+        size = BTree_size_loop(l);
+      }
+      let size2: bigint;
+      if (depth < 200) {
+        size2 = BTree_size_rec(r, depth + 1);
+      } else {
+        size2 = BTree_size_loop(r);
+      }
+      return size + 1n + size2;
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.BTree.sum` (Fixtures/TreeRec.lean:22) */
 export function BTree_sum(x: BTree): bigint {
+  return BTree_sum_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.BTree.sum.loop` (Fixtures/TreeRec.lean:22) */
+function BTree_sum_loop(x: BTree): bigint {
   let frames: readonly number[] = rt.stackNew();
   let bTreeStack: readonly BTree[] = rt.stackNew();
   let natStack: readonly bigint[] = rt.stackNew();
@@ -148,8 +184,40 @@ export function BTree_sum(x: BTree): bigint {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.BTree.sum.rec` (Fixtures/TreeRec.lean:22) */
+function BTree_sum_rec(x: BTree, depth: number): bigint {
+  switch (x.tag) {
+    case "leaf": {
+      return 0n;
+    }
+    case "node": {
+      const l = x.l;
+      const v = x.v;
+      const r = x.r;
+      let sum: bigint;
+      if (depth < 200) {
+        sum = BTree_sum_rec(l, depth + 1);
+      } else {
+        sum = BTree_sum_loop(l);
+      }
+      let sum2: bigint;
+      if (depth < 200) {
+        sum2 = BTree_sum_rec(r, depth + 1);
+      } else {
+        sum2 = BTree_sum_loop(r);
+      }
+      return sum + v + sum2;
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.BTree.depth` (Fixtures/TreeRec.lean:27) */
 export function BTree_depth(x: BTree): bigint {
+  return BTree_depth_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.BTree.depth.loop` (Fixtures/TreeRec.lean:27) */
+function BTree_depth_loop(x: BTree): bigint {
   let frames: readonly number[] = rt.stackNew();
   let bTreeStack: readonly BTree[] = rt.stackNew();
   let natStack: readonly bigint[] = rt.stackNew();
@@ -213,8 +281,46 @@ export function BTree_depth(x: BTree): bigint {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.BTree.depth.rec` (Fixtures/TreeRec.lean:27) */
+function BTree_depth_rec(x: BTree, depth: number): bigint {
+  let y: bigint;
+  switch (x.tag) {
+    case "leaf": {
+      return 0n;
+    }
+    case "node": {
+      const l = x.l;
+      const r = x.r;
+      let x3: bigint;
+      if (depth < 200) {
+        x3 = BTree_depth_rec(l, depth + 1);
+      } else {
+        x3 = BTree_depth_loop(l);
+      }
+      let x4: bigint;
+      if (depth < 200) {
+        x4 = BTree_depth_rec(r, depth + 1);
+      } else {
+        x4 = BTree_depth_loop(r);
+      }
+      if (x3 <= x4) {
+        y = x4;
+      } else {
+        y = x3;
+      }
+      break;
+    }
+  }
+  return y + 1n;
+}
+
 /** Lean: `Fixtures.TreeRec.BTree.mirror` (Fixtures/TreeRec.lean:32) */
 export function BTree_mirror(x: BTree): BTree {
+  return BTree_mirror_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.BTree.mirror.loop` (Fixtures/TreeRec.lean:32) */
+function BTree_mirror_loop(x: BTree): BTree {
   let frames: readonly number[] = rt.stackNew();
   let bTreeStack: readonly BTree[] = rt.stackNew();
   let natStack: readonly bigint[] = rt.stackNew();
@@ -279,8 +385,40 @@ export function BTree_mirror(x: BTree): BTree {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.BTree.mirror.rec` (Fixtures/TreeRec.lean:32) */
+function BTree_mirror_rec(x: BTree, depth: number): BTree {
+  switch (x.tag) {
+    case "leaf": {
+      return x;
+    }
+    case "node": {
+      const l = x.l;
+      const v = x.v;
+      const r = x.r;
+      let mirror: BTree;
+      if (depth < 200) {
+        mirror = BTree_mirror_rec(r, depth + 1);
+      } else {
+        mirror = BTree_mirror_loop(r);
+      }
+      let mirror2: BTree;
+      if (depth < 200) {
+        mirror2 = BTree_mirror_rec(l, depth + 1);
+      } else {
+        mirror2 = BTree_mirror_loop(l);
+      }
+      return { tag: "node", l: mirror, v, r: mirror2 };
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.BTree.capped` (Fixtures/TreeRec.lean:37) */
 export function BTree_capped(cap: bigint, x: BTree): bigint {
+  return BTree_capped_rec(cap, x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.BTree.capped.loop` (Fixtures/TreeRec.lean:37) */
+function BTree_capped_loop(cap: bigint, x: BTree): bigint {
   let frames: readonly number[] = rt.stackNew();
   let bTreeStack: readonly BTree[] = rt.stackNew();
   let natStack: readonly bigint[] = rt.stackNew();
@@ -362,8 +500,45 @@ export function BTree_capped(cap: bigint, x: BTree): bigint {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.BTree.capped.rec` (Fixtures/TreeRec.lean:37) */
+function BTree_capped_rec(cap: bigint, x: BTree, depth: number): bigint {
+  switch (x.tag) {
+    case "leaf": {
+      return 1n;
+    }
+    case "node": {
+      const l = x.l;
+      const v = x.v;
+      const r = x.r;
+      let a: bigint;
+      if (depth < 200) {
+        a = BTree_capped_rec(cap, l, depth + 1);
+      } else {
+        a = BTree_capped_loop(cap, l);
+      }
+      const x3 = a + v;
+      if (cap < x3) {
+        return a;
+      } else {
+        let capped: bigint;
+        if (depth < 200) {
+          capped = BTree_capped_rec(cap, r, depth + 1);
+        } else {
+          capped = BTree_capped_loop(cap, r);
+        }
+        return x3 + capped;
+      }
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.BTree.balancedLabels` (Fixtures/TreeRec.lean:45) */
 export function BTree_balancedLabels(x: BTree): readonly [bigint, readonly bigint[]] {
+  return BTree_balancedLabels_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.BTree.balancedLabels.loop` (Fixtures/TreeRec.lean:45) */
+function BTree_balancedLabels_loop(x: BTree): readonly [bigint, readonly bigint[]] {
   let frames: readonly number[] = rt.stackNew();
   let bTreeStack: readonly BTree[] = rt.stackNew();
   let pairStack: ReadonlyArray<readonly [bigint, readonly bigint[]]> = rt.stackNew();
@@ -449,6 +624,49 @@ export function BTree_balancedLabels(x: BTree): readonly [bigint, readonly bigin
         pc = rt.stackTop(frames);
         frames = rt.stackPop(frames);
         continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.TreeRec.BTree.balancedLabels.rec` (Fixtures/TreeRec.lean:45) */
+function BTree_balancedLabels_rec(x: BTree, depth: number): readonly [bigint, readonly bigint[]] {
+  switch (x.tag) {
+    case "leaf": {
+      return [0n, []] as const;
+    }
+    case "node": {
+      const l = x.l;
+      const v = x.v;
+      const r = x.r;
+      let x5: readonly [bigint, readonly bigint[]];
+      if (depth < 200) {
+        x5 = BTree_balancedLabels_rec(l, depth + 1);
+      } else {
+        x5 = BTree_balancedLabels_loop(l);
+      }
+      const fst = x5[0];
+      const snd = x5[1];
+      let x6: readonly [bigint, readonly bigint[]];
+      if (depth < 200) {
+        x6 = BTree_balancedLabels_rec(r, depth + 1);
+      } else {
+        x6 = BTree_balancedLabels_loop(r);
+      }
+      const fst2 = x6[0];
+      const snd2 = x6[1];
+      const x9 = fst + 1n + fst2;
+      let y: boolean;
+      const x13 = rt.natMod(fst, 2n) === 0n;
+      if (x13) {
+        y = rt.natMod(fst2, 2n) === 0n;
+      } else {
+        y = x13;
+      }
+      if (y) {
+        return [x9, [v, ...snd2]] as const;
+      } else {
+        return [x9, snd] as const;
       }
     }
   }
@@ -626,6 +844,11 @@ export function Peano_ofNat(x: bigint): Peano {
 
 /** Lean: `Fixtures.TreeRec.Peano.fib` (Fixtures/TreeRec.lean:90) */
 export function Peano_fib(x: Peano): bigint {
+  return Peano_fib_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.Peano.fib.loop` (Fixtures/TreeRec.lean:90) */
+function Peano_fib_loop(x: Peano): bigint {
   let frames: readonly number[] = rt.stackNew();
   let peanoStack: readonly Peano[] = rt.stackNew();
   let natStack: readonly bigint[] = rt.stackNew();
@@ -697,6 +920,39 @@ export function Peano_fib(x: Peano): bigint {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.Peano.fib.rec` (Fixtures/TreeRec.lean:90) */
+function Peano_fib_rec(x: Peano, depth: number): bigint {
+  switch (x.tag) {
+    case "z": {
+      return 0n;
+    }
+    case "s": {
+      const p = x.p;
+      switch (p.tag) {
+        case "z": {
+          return 1n;
+        }
+        case "s": {
+          const p2 = p.p;
+          let fib: bigint;
+          if (depth < 200) {
+            fib = Peano_fib_rec(p2, depth + 1);
+          } else {
+            fib = Peano_fib_loop(p2);
+          }
+          let fib2: bigint;
+          if (depth < 200) {
+            fib2 = Peano_fib_rec(p, depth + 1);
+          } else {
+            fib2 = Peano_fib_loop(p);
+          }
+          return fib + fib2;
+        }
+      }
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.isEven` (Fixtures/TreeRec.lean:99) */
 export function isEven(x: bigint): boolean {
   let natStack: readonly bigint[] = rt.stackNew();
@@ -763,6 +1019,11 @@ export function isOdd(x: bigint): boolean {
 
 /** Lean: `Fixtures.TreeRec.evenSum` (Fixtures/TreeRec.lean:109) */
 export function evenSum(x: bigint): bigint {
+  return evenSum_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.evenSum.loop` (Fixtures/TreeRec.lean:109) */
+function evenSum_loop(x: bigint): bigint {
   let frames: readonly number[] = rt.stackNew();
   let natStack: readonly bigint[] = rt.stackNew();
   let natListStack: ReadonlyArray<readonly bigint[]> = rt.stackNew();
@@ -831,8 +1092,29 @@ export function evenSum(x: bigint): bigint {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.evenSum.rec` (Fixtures/TreeRec.lean:109) */
+function evenSum_rec(x: bigint, depth: number): bigint {
+  if (x === 0n) {
+    return 0n;
+  } else {
+    const n = rt.natSub(x, 1n);
+    let oddWords: readonly bigint[];
+    if (depth < 200) {
+      oddWords = oddWords_rec(n, depth + 1);
+    } else {
+      oddWords = oddWords_loop(n);
+    }
+    return n + 1n + BigInt(oddWords.length);
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.oddWords` (Fixtures/TreeRec.lean:113) */
 export function oddWords(x: bigint): readonly bigint[] {
+  return oddWords_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.oddWords.loop` (Fixtures/TreeRec.lean:113) */
+function oddWords_loop(x: bigint): readonly bigint[] {
   let frames: readonly number[] = rt.stackNew();
   let natStack: readonly bigint[] = rt.stackNew();
   let natListStack: ReadonlyArray<readonly bigint[]> = rt.stackNew();
@@ -901,8 +1183,34 @@ export function oddWords(x: bigint): readonly bigint[] {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.oddWords.rec` (Fixtures/TreeRec.lean:113) */
+function oddWords_rec(x: bigint, depth: number): readonly bigint[] {
+  if (x === 0n) {
+    return [];
+  } else {
+    const n = rt.natSub(x, 1n);
+    let evenSum: bigint;
+    if (depth < 200) {
+      evenSum = evenSum_rec(n, depth + 1);
+    } else {
+      evenSum = evenSum_loop(n);
+    }
+    return [rt.natMod(evenSum, 10n), n];
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.Term.eval` (Fixtures/TreeRec.lean:135) */
 export function Term_eval(env: ReadonlyArray<readonly [string, bigint]>, x: Term): bigint {
+  return Term_eval_rec(env, x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.Term.eval.owned` (Fixtures/TreeRec.lean:135) */
+/** @internal */ export function Term_eval_owned(env: ReadonlyArray<readonly [string, bigint]>, x: Term): bigint {
+  return Term_eval_rec_owned(env, x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.Term.eval.loop` (Fixtures/TreeRec.lean:135) */
+function Term_eval_loop(env: ReadonlyArray<readonly [string, bigint]>, x: Term): bigint {
   let frames: readonly number[] = rt.stackNew();
   let cmdStack: readonly Cmd[] = rt.stackNew();
   let pairListStack: ReadonlyArray<ReadonlyArray<readonly [string, bigint]>> = rt.stackNew();
@@ -1126,8 +1434,137 @@ export function Term_eval(env: ReadonlyArray<readonly [string, bigint]>, x: Term
   }
 }
 
+/** Lean: `Fixtures.TreeRec.Term.eval.rec` (Fixtures/TreeRec.lean:135) */
+function Term_eval_rec(env: ReadonlyArray<readonly [string, bigint]>, x: Term, depth: number): bigint {
+  switch (x.tag) {
+    case "num": {
+      const n = x.n;
+      return n;
+    }
+    case "var": {
+      const x4 = x.x;
+      const x9 = rt.optionMap((x2: readonly [string, bigint]): bigint => x2[1], env.find((x5: readonly [string, bigint]): boolean => x5[0] === x4) ?? null);
+      if (x9 === null) {
+        return 0n;
+      } else {
+        const val = x9;
+        return val;
+      }
+    }
+    case "add": {
+      const a = x.a;
+      const b = x.b;
+      let eval4: bigint;
+      if (depth < 200) {
+        eval4 = Term_eval_rec(env, a, depth + 1);
+      } else {
+        eval4 = Term_eval_loop(env, a);
+      }
+      let eval5: bigint;
+      if (depth < 200) {
+        eval5 = Term_eval_rec(env, b, depth + 1);
+      } else {
+        eval5 = Term_eval_loop(env, b);
+      }
+      return eval4 + eval5;
+    }
+    case "neg": {
+      const a2 = x.a;
+      let eval6: bigint;
+      if (depth < 200) {
+        eval6 = Term_eval_rec(env, a2, depth + 1);
+      } else {
+        eval6 = Term_eval_loop(env, a2);
+      }
+      return -eval6;
+    }
+    case "seq": {
+      const s = x.s;
+      const body = x.body;
+      let exec2: ReadonlyArray<readonly [string, bigint]>;
+      if (depth < 200) {
+        exec2 = Cmd_exec_rec(env, s, depth + 1);
+      } else {
+        exec2 = Cmd_exec_loop(env, s);
+      }
+      if (depth < 200) {
+        return Term_eval_rec(exec2, body, depth + 1);
+      } else {
+        return Term_eval_loop(exec2, body);
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.TreeRec.Term.eval.rec.owned` (Fixtures/TreeRec.lean:135) */
+function Term_eval_rec_owned(env: ReadonlyArray<readonly [string, bigint]>, x: Term, depth: number): bigint {
+  switch (x.tag) {
+    case "num": {
+      const n = x.n;
+      return n;
+    }
+    case "var": {
+      const x4 = x.x;
+      const x9 = rt.optionMap((x2: readonly [string, bigint]): bigint => x2[1], env.find((x5: readonly [string, bigint]): boolean => x5[0] === x4) ?? null);
+      if (x9 === null) {
+        return 0n;
+      } else {
+        const val = x9;
+        return val;
+      }
+    }
+    case "add": {
+      const a = x.a;
+      const b = x.b;
+      let eval4: bigint;
+      if (depth < 200) {
+        eval4 = Term_eval_rec(env, a, depth + 1);
+      } else {
+        eval4 = Term_eval_loop(env, a);
+      }
+      let eval5: bigint;
+      if (depth < 200) {
+        eval5 = Term_eval_rec(env, b, depth + 1);
+      } else {
+        eval5 = Term_eval_loop(env, b);
+      }
+      return eval4 + eval5;
+    }
+    case "neg": {
+      const a2 = x.a;
+      let eval6: bigint;
+      if (depth < 200) {
+        eval6 = Term_eval_rec_owned(env, a2, depth + 1);
+      } else {
+        eval6 = Term_eval_loop(env, a2);
+      }
+      return -eval6;
+    }
+    case "seq": {
+      const s = x.s;
+      const body = x.body;
+      let exec2: ReadonlyArray<readonly [string, bigint]>;
+      if (depth < 200) {
+        exec2 = Cmd_exec_rec_owned(env, s, depth + 1);
+      } else {
+        exec2 = Cmd_exec_loop(env, s);
+      }
+      if (depth < 200) {
+        return Term_eval_rec(exec2, body, depth + 1);
+      } else {
+        return Term_eval_loop(exec2, body);
+      }
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.Cmd.exec` (Fixtures/TreeRec.lean:142) */
 export function Cmd_exec(env: ReadonlyArray<readonly [string, bigint]>, x: Cmd): ReadonlyArray<readonly [string, bigint]> {
+  return Cmd_exec_rec(env, x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.Cmd.exec.loop` (Fixtures/TreeRec.lean:142) */
+function Cmd_exec_loop(env: ReadonlyArray<readonly [string, bigint]>, x: Cmd): ReadonlyArray<readonly [string, bigint]> {
   let frames: readonly number[] = rt.stackNew();
   let cmdStack: readonly Cmd[] = rt.stackNew();
   let pairListStack: ReadonlyArray<ReadonlyArray<readonly [string, bigint]>> = rt.stackNew();
@@ -1339,8 +1776,129 @@ export function Cmd_exec(env: ReadonlyArray<readonly [string, bigint]>, x: Cmd):
   }
 }
 
+/** Lean: `Fixtures.TreeRec.Cmd.exec.rec` (Fixtures/TreeRec.lean:142) */
+function Cmd_exec_rec(env: ReadonlyArray<readonly [string, bigint]>, x: Cmd, depth: number): ReadonlyArray<readonly [string, bigint]> {
+  const x2: BEq<string> = { beq: (a: string, b: string): boolean => a === b };
+  switch (x.tag) {
+    case "set": {
+      const x3 = x.x;
+      const t = x.t;
+      let eval2: bigint;
+      if (depth < 200) {
+        eval2 = Term_eval_rec(env, t, depth + 1);
+      } else {
+        eval2 = Term_eval_loop(env, t);
+      }
+      return [[x3, eval2] as const, ...env.filter((x4: readonly [string, bigint]): boolean => !x2.beq(x4[0], x3))];
+    }
+    case "ifPos": {
+      const c = x.c;
+      const t2 = x.t;
+      const e = x.e;
+      let eval3: bigint;
+      if (depth < 200) {
+        eval3 = Term_eval_rec(env, c, depth + 1);
+      } else {
+        eval3 = Term_eval_loop(env, c);
+      }
+      if (0n < eval3) {
+        if (depth < 200) {
+          return Cmd_exec_rec(env, t2, depth + 1);
+        } else {
+          return Cmd_exec_loop(env, t2);
+        }
+      } else if (depth < 200) {
+        return Cmd_exec_rec(env, e, depth + 1);
+      } else {
+        return Cmd_exec_loop(env, e);
+      }
+    }
+    case "both": {
+      const a = x.a;
+      const b = x.b;
+      let exec: ReadonlyArray<readonly [string, bigint]>;
+      if (depth < 200) {
+        exec = Cmd_exec_rec(env, a, depth + 1);
+      } else {
+        exec = Cmd_exec_loop(env, a);
+      }
+      if (depth < 200) {
+        return Cmd_exec_rec(exec, b, depth + 1);
+      } else {
+        return Cmd_exec_loop(exec, b);
+      }
+    }
+    case "skip": {
+      return env;
+    }
+  }
+}
+
+/** Lean: `Fixtures.TreeRec.Cmd.exec.rec.owned` (Fixtures/TreeRec.lean:142) */
+function Cmd_exec_rec_owned(env: ReadonlyArray<readonly [string, bigint]>, x: Cmd, depth: number): ReadonlyArray<readonly [string, bigint]> {
+  const x2: BEq<string> = { beq: (a: string, b: string): boolean => a === b };
+  switch (x.tag) {
+    case "set": {
+      const x3 = x.x;
+      const t = x.t;
+      let eval2: bigint;
+      if (depth < 200) {
+        eval2 = Term_eval_rec(env, t, depth + 1);
+      } else {
+        eval2 = Term_eval_loop(env, t);
+      }
+      return [[x3, eval2] as const, ...env.filter((x4: readonly [string, bigint]): boolean => !x2.beq(x4[0], x3))];
+    }
+    case "ifPos": {
+      const c = x.c;
+      const t2 = x.t;
+      const e = x.e;
+      let eval3: bigint;
+      if (depth < 200) {
+        eval3 = Term_eval_rec(env, c, depth + 1);
+      } else {
+        eval3 = Term_eval_loop(env, c);
+      }
+      if (0n < eval3) {
+        if (depth < 200) {
+          return Cmd_exec_rec(env, t2, depth + 1);
+        } else {
+          return Cmd_exec_loop(env, t2);
+        }
+      } else if (depth < 200) {
+        return Cmd_exec_rec(env, e, depth + 1);
+      } else {
+        return Cmd_exec_loop(env, e);
+      }
+    }
+    case "both": {
+      const a = x.a;
+      const b = x.b;
+      let exec: ReadonlyArray<readonly [string, bigint]>;
+      if (depth < 200) {
+        exec = Cmd_exec_rec_owned(env, a, depth + 1);
+      } else {
+        exec = Cmd_exec_loop(env, a);
+      }
+      if (depth < 200) {
+        return Cmd_exec_rec(exec, b, depth + 1);
+      } else {
+        return Cmd_exec_loop(exec, b);
+      }
+    }
+    case "skip": {
+      return env;
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.Term.size` (Fixtures/TreeRec.lean:152) */
 export function Term_size(x: Term): bigint {
+  return Term_size_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.Term.size.loop` (Fixtures/TreeRec.lean:152) */
+function Term_size_loop(x: Term): bigint {
   let frames: readonly number[] = rt.stackNew();
   let cmdStack: readonly Cmd[] = rt.stackNew();
   let termStack: readonly Term[] = rt.stackNew();
@@ -1566,8 +2124,66 @@ export function Term_size(x: Term): bigint {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.Term.size.rec` (Fixtures/TreeRec.lean:152) */
+function Term_size_rec(x: Term, depth: number): bigint {
+  switch (x.tag) {
+    case "add": {
+      const a = x.a;
+      const b = x.b;
+      let size7: bigint;
+      if (depth < 200) {
+        size7 = Term_size_rec(a, depth + 1);
+      } else {
+        size7 = Term_size_loop(a);
+      }
+      let size8: bigint;
+      if (depth < 200) {
+        size8 = Term_size_rec(b, depth + 1);
+      } else {
+        size8 = Term_size_loop(b);
+      }
+      return size7 + size8 + 1n;
+    }
+    case "neg": {
+      const a2 = x.a;
+      let size9: bigint;
+      if (depth < 200) {
+        size9 = Term_size_rec(a2, depth + 1);
+      } else {
+        size9 = Term_size_loop(a2);
+      }
+      return size9 + 1n;
+    }
+    case "seq": {
+      const s = x.s;
+      const body = x.body;
+      let size10: bigint;
+      if (depth < 200) {
+        size10 = Cmd_size_rec(s, depth + 1);
+      } else {
+        size10 = Cmd_size_loop(s);
+      }
+      let size11: bigint;
+      if (depth < 200) {
+        size11 = Term_size_rec(body, depth + 1);
+      } else {
+        size11 = Term_size_loop(body);
+      }
+      return size10 + size11 + 1n;
+    }
+    default: {
+      return 1n;
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.Cmd.size` (Fixtures/TreeRec.lean:158) */
 export function Cmd_size(x: Cmd): bigint {
+  return Cmd_size_rec(x, 0);
+}
+
+/** Lean: `Fixtures.TreeRec.Cmd.size.loop` (Fixtures/TreeRec.lean:158) */
+function Cmd_size_loop(x: Cmd): bigint {
   let frames: readonly number[] = rt.stackNew();
   let cmdStack: readonly Cmd[] = rt.stackNew();
   let termStack: readonly Term[] = rt.stackNew();
@@ -1793,6 +2409,66 @@ export function Cmd_size(x: Cmd): bigint {
   }
 }
 
+/** Lean: `Fixtures.TreeRec.Cmd.size.rec` (Fixtures/TreeRec.lean:158) */
+function Cmd_size_rec(x: Cmd, depth: number): bigint {
+  switch (x.tag) {
+    case "set": {
+      const t = x.t;
+      let size: bigint;
+      if (depth < 200) {
+        size = Term_size_rec(t, depth + 1);
+      } else {
+        size = Term_size_loop(t);
+      }
+      return size + 1n;
+    }
+    case "ifPos": {
+      const c = x.c;
+      const t2 = x.t;
+      const e = x.e;
+      let size2: bigint;
+      if (depth < 200) {
+        size2 = Term_size_rec(c, depth + 1);
+      } else {
+        size2 = Term_size_loop(c);
+      }
+      let size3: bigint;
+      if (depth < 200) {
+        size3 = Cmd_size_rec(t2, depth + 1);
+      } else {
+        size3 = Cmd_size_loop(t2);
+      }
+      let size4: bigint;
+      if (depth < 200) {
+        size4 = Cmd_size_rec(e, depth + 1);
+      } else {
+        size4 = Cmd_size_loop(e);
+      }
+      return size2 + size3 + size4 + 1n;
+    }
+    case "both": {
+      const a = x.a;
+      const b = x.b;
+      let size5: bigint;
+      if (depth < 200) {
+        size5 = Cmd_size_rec(a, depth + 1);
+      } else {
+        size5 = Cmd_size_loop(a);
+      }
+      let size6: bigint;
+      if (depth < 200) {
+        size6 = Cmd_size_rec(b, depth + 1);
+      } else {
+        size6 = Cmd_size_loop(b);
+      }
+      return size5 + size6 + 1n;
+    }
+    case "skip": {
+      return 1n;
+    }
+  }
+}
+
 /** Lean: `Fixtures.TreeRec.Term.sumTo` (Fixtures/TreeRec.lean:165) */
 export function Term_sumTo(x: bigint): Term {
   let nStack: readonly bigint[] = rt.stackNew();
@@ -1975,13 +2651,13 @@ export function runRec(which: string, n: bigint): string {
     return "sum=" + String(evenSum(n)) + " words=" + List_toString(instToStringNat(), oddWords(n));
   } else if (which === "sumTo") {
     const t = Term_sumTo(n);
-    return "eval=" + String(Term_eval([], t)) + " size=" + String(Term_size(t));
+    return "eval=" + String(Term_eval_owned([], t)) + " size=" + String(Term_size(t));
   } else if (which === "leftSum") {
     const t2 = Term_leftSum(n);
-    return "eval=" + String(Term_eval([], t2)) + " size=" + String(Term_size(t2));
+    return "eval=" + String(Term_eval_owned([], t2)) + " size=" + String(Term_size(t2));
   } else if (which === "cmds") {
     const t3 = Term_nestedCmds(n);
-    return "eval=" + String(Term_eval([], t3)) + " size=" + String(Term_size(t3));
+    return "eval=" + String(Term_eval_owned([], t3)) + " size=" + String(Term_size(t3));
   } else {
     return "unknown";
   }

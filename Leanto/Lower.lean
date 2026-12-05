@@ -2564,12 +2564,19 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
 
 /-- The module that defines `n`. -/
 partial def moduleOf (env : Environment) (n : Name) : Name :=
-  match specTarget? n with
-  | some g => moduleOf env g
-  | none =>
-    match env.getModuleIdxFor? n with
-    | some idx => env.header.moduleNames[idx.toNat]!
-    | none => env.mainModule
+  match n with
+  -- `f.loop` and `f.rec` (Leanto/Machine.lean) are where `f` is
+  | .str p s =>
+    if (s == "loop" || s == "rec") && (env.find? n).isNone then moduleOf env p else byName
+  | _ => byName
+where
+  byName : Name :=
+    match specTarget? n with
+    | some g => moduleOf env g
+    | none =>
+      match env.getModuleIdxFor? n with
+      | some idx => env.header.moduleNames[idx.toNat]!
+      | none => env.mainModule
 
 /-- An error's message on one line per paragraph (no wrapping at 120 columns). -/
 def errorText (e : Exception) : CoreM String := do
@@ -2673,6 +2680,7 @@ def machinePass : M Unit := do
     return false
   let mayBeDeep (f : IR.FnDecl) : Bool := f.params.any fun (_, t) => t.names.any recursive
   let mut out := fns
+  let mut extra : Array IR.FnDecl := #[]
   for comp in sccs fns.size succ do
     let group := comp.map (fns[·]!)
     let isM (g : Name) := group.any (·.name == g)
@@ -2691,10 +2699,15 @@ def machinePass : M Unit := do
     let members := group.map fun f =>
       let (body, tys) := plainOf f
       ({ name := f.name, typeParams := f.typeParams, params := f.params, ret := f.ret, body, tys } : IR.Machine.Member)
-    if let some bodies := IR.Machine.transform members then
-      for (i, b) in comp.toList.zip bodies.toList do
-        out := out.set! i { out[i]! with body := b }
-  set { (← get) with fns := out }
+    if let some outs := IR.Machine.transform members then
+      for (i, o) in comp.toList.zip outs.toList do
+        let f := out[i]!
+        out := out.set! i { f with body := o.body }
+        if let some (loop, depth, recBody) := o.hybrid then
+          extra := extra.push { f with name := f.name.str "loop", body := loop, exported := false }
+          extra := extra.push { f with name := f.name.str "rec", body := recBody, exported := false,
+                                       params := f.params ++ [(depth, .index)] }
+  set { (← get) with fns := out ++ extra }
 
 mutual
 partial def callsExpr (acc : NameSet) : IR.Expr → NameSet
@@ -3010,6 +3023,10 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
   let lib := libraryModule env
   let modIdx (n : Name) : Nat := (env.getModuleIdxFor? n).map (·.toNat) |>.getD 0
   let line (n : Name) : CoreM Nat := do
+    -- `f.loop` and `f.rec` (Leanto/Machine.lean): after `f`
+    let n := match n with
+      | .str p s => if (s == "loop" || s == "rec") && (env.find? n).isNone then p else n
+      | n => n
     return (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0
   let key (n : Name) : CoreM (Nat × Nat) := do
     return (if lib n == `Lean then modIdx n else 0, ← line n)

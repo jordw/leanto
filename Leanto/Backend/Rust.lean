@@ -849,7 +849,7 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | _ => return none
   | "&lam", [_, l] => typeOf l
   | "stack_push", _ | "stack_pop", _ => t0
-  | "n53_eq", _ | "n53_lt", _ | "n53_le", _ | "i53_eq", _ | "i53_lt", _ | "i53_le", _ => return some .bool
+  | "n53_eq", _ | "n53_lt", _ | "n53_le", _ | "i53_eq", _ | "i53_lt", _ | "i53_le", _ | "index_lt", _ => return some .bool
   | "n53_lit", _ | "n53_of_nat", _ | "n53_add", _ | "n53_sub", _ | "n53_mul", _ | "n53_div", _
   | "n53_mod", _ | "n53_min", _ | "n53_max", _ | "i53_to_n53", _ => return some (.bounded false)
   | "i53_lit", _ | "i53_of_int", _ | "i53_of_nat", _ | "i53_add", _ | "i53_sub", _ | "i53_mul", _ | "i53_div", _
@@ -1493,6 +1493,7 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "bool_not", [a] => return (s!"!{← v a Ty.bool 17}", 17)
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← v i Ty.index 14} + {← v k Ty.index 15}", 14)
+  | "index_lt", [i, k] => return (s!"{← v i Ty.index 10} < {← v k Ty.index 10}", 9)
   | "list_done", [xs, i] => return (s!"{← v i Ty.index 10} >= {← pl xs}.len()", 9)
   | "list_at", [xs, i] =>
     let s := s!"{← pl xs}[{← v i Ty.index 0}]"

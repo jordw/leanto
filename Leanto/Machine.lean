@@ -504,13 +504,13 @@ partial def dropUnusedDeclares (b : List Stmt) : List Stmt :=
   go b
 
 /-- Member `entry` of the group as a machine (see the module doc). -/
-def machine (members : Array Member) (entry : Nat) : Option (List Stmt) := Id.run do
+def machine (members : Array Member) (entry : Nat) : Option (List Stmt × Bool) := Id.run do
   let names := members.toList.flatMap fun m =>
     m.params.map (·.1) ++ (localsOfBlock #[] m.body).toList
   let e := members[entry]!
   let tys := e.params.foldl (fun a (p, t) => a.insert p t) e.tys
   let st : GState := { used := names.foldl (·.insert ·) {}, tys }
-  let go : GM (List Stmt) := do
+  let go : GM (List Stmt × Bool) := do
     let frames ← fresh "frames"
     let pc ← fresh "pc"
     let st0 ← get
@@ -554,7 +554,7 @@ def machine (members : Array Member) (entry : Nat) : Option (List Stmt) := Id.ru
     let stacks := (← get).stacks.toList.map fun (t, n) => Stmt.var_ n (.list t) (.prim "stack_new" [])
     let frames := if c.noFrames then [] else [Stmt.var_ frames (.list (.bounded false)) (.prim "stack_new" [])]
     let pc := if c.single then [] else [Stmt.var_ pc (.bounded false) (lit entry)]
-    return frames ++ stacks ++ args ++ pc ++ [.loop dispatch]
+    return (frames ++ stacks ++ args ++ pc ++ [.loop dispatch], !c.noFrames)
   let (body, st) := go.run st
   return if st.ok then some body else none
 
@@ -574,9 +574,53 @@ def prepare (members : Array Member) : Option (Array Member) := Id.run do
     out := out.push { m with body, tys := st.tys }
   return some out
 
+/-! ### Shallow calls stay calls -/
+
+/-- How deep the host's stack may go in a group before a call hands its
+subtree to the loop: far below Python's limit of 1,000 frames, and deep
+enough that a balanced tree never gets there. -/
+def hostDepth : Nat := 200
+
+/-- How a member of the group is generated. -/
+structure Out where
+  /-- The member's own body. -/
+  body : List Stmt
+  /-- The loop (named `name.loop`) and the depth-counting recursion (named
+  `name.rec`, with one more parameter, the depth), when the member calls
+  itself through the host's stack below `hostDepth` (`none`: `body` is the
+  loop itself). -/
+  hybrid : Option (List Stmt × String × List Stmt) := none
+
+/-- A member's body with every call `g a` of the group as
+`if depth < hostDepth then g.rec a (depth + 1) else g.loop a`. -/
+partial def viaDepth (isM : Name → Bool) (recOf loopOf : Name → Name) (depth : String) :
+    List Stmt → List Stmt
+  | [] => []
+  | s :: rest =>
+    let shallow := Expr.prim "index_lt" [.var depth, .lit (.nat hostDepth)]
+    let deeper := Expr.prim "index_add" [.var depth, .lit (.nat 1)]
+    let go := viaDepth isM recOf loopOf depth
+    let s' : List Stmt := match s with
+      | .let_ r t (.call g as) =>
+        if isM g then
+          [.declare r t, .if_ shallow [.assign [(r, .call (recOf g) (as ++ [deeper]))]]
+            [.assign [(r, .call (loopOf g) as)]]]
+        else [s]
+      | .return_ (.call g as) =>
+        if isM g then
+          [.if_ shallow [.return_ (.call (recOf g) (as ++ [deeper]))] [.return_ (.call (loopOf g) as)]]
+        else [s]
+      | .if_ c t e => [.if_ c (go t) (go e)]
+      | .match_ sc ty arms d => [.match_ sc ty (arms.map fun (.mk c bs b) => .mk c bs (go b)) (d.map go)]
+      | s => [s]
+    s' ++ go rest
+
 /-- The group `members` (a strongly connected component of the call graph,
-in a fixed order), each as a machine; `none` if this pass cannot handle it. -/
-def transform (members : Array Member) : Option (Array (List Stmt)) := do
+in a fixed order), or `none` if this pass cannot handle it. A group whose
+calls are all tail calls is a loop outright (it is cheaper than the calls);
+otherwise each member runs its own recursive code while the recursion is
+shallow and the loop below `hostDepth` (`Out`). -/
+def transform (members : Array Member) : Option (Array Out) := do
   -- every member generic over the same type parameters, or none
   let tps := members[0]!.typeParams
   guard (members.all (·.typeParams == tps))
@@ -586,8 +630,17 @@ def transform (members : Array Member) : Option (Array (List Stmt)) := do
     guard (!m.params.any (captured.contains ·.1))
     guard (!m.body.any (· matches .loop _))
   let ms ← prepare members
+  let isM (g : Name) := members.any (·.name == g)
+  let recOf (g : Name) : Name := g.str "rec"
+  let loopOf (g : Name) : Name := g.str "loop"
   members.size.fold (init := some #[]) fun i _ acc => do
     let acc ← acc
-    return acc.push (← machine ms i)
+    let (loop, frames) ← machine ms i
+    if !frames then return acc.push { body := loop }
+    let m := ms[i]!
+    let taken := m.params.map (·.1) ++ (localsOfBlock #[] m.body).toList
+    let depth := (["depth", "depth2", "depth3", "depth4"].find? (!taken.contains ·)).getD "depthN"
+    let wrapper := [Stmt.return_ (.call (recOf m.name) (m.params.map (.var ·.1) ++ [.prim "index_zero" []]))]
+    return acc.push { body := wrapper, hybrid := some (loop, depth, viaDepth isM recOf loopOf depth m.body) }
 
 end Leanto.IR.Machine

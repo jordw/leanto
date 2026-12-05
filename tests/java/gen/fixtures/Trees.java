@@ -421,8 +421,175 @@ public final class Trees {
     }
   }
 
+  /** Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:112) */
+  private static BigInteger Value_sum_spec_0_forInLoop(List<Value> as2, List<Value> as_, BigInteger b) {
+    List<Long> frames = Rt.stackNew();
+    List<Value> valueStack = Rt.stackNew();
+    List<BigInteger> intStack = Rt.stackNew();
+    List<List<Value>> valueListStack = Rt.stackNew();
+    List<List<Pair<String, Value>>> pairListStack = Rt.stackNew();
+    valueListStack = Rt.stackPush(valueListStack, as2);
+    valueListStack = Rt.stackPush(valueListStack, as_);
+    intStack = Rt.stackPush(intStack, b);
+    long pc = 2L;
+    while (true) {
+      if (pc == 0L) {
+        Value x2 = Rt.stackTop(valueStack);
+        valueStack = Rt.stackPop(valueStack);
+        switch (x2) {
+          case Value.Num(var n2) -> {
+            if (frames.isEmpty()) {
+              return n2;
+            } else {
+              intStack = Rt.stackPush(intStack, n2);
+              pc = Rt.stackTop(frames);
+              frames = Rt.stackPop(frames);
+              continue;
+            }
+          }
+          case Value.Arr(var xs2) -> {
+            BigInteger s2 = BigInteger.ZERO;
+            List<Value> x4 = xs2;
+            valueListStack = Rt.stackPush(valueListStack, x4);
+            valueListStack = Rt.stackPush(valueListStack, x4);
+            intStack = Rt.stackPush(intStack, s2);
+            pc = 2L;
+            continue;
+          }
+          case Value.Obj(var kvs2) -> {
+            pairListStack = Rt.stackPush(pairListStack, kvs2);
+            pc = 1L;
+            continue;
+          }
+          default -> {
+            if (frames.isEmpty()) {
+              return BigInteger.ZERO;
+            } else {
+              intStack = Rt.stackPush(intStack, BigInteger.ZERO);
+              pc = Rt.stackTop(frames);
+              frames = Rt.stackPop(frames);
+              continue;
+            }
+          }
+        }
+      } else if (pc == 1L) {
+        List<Pair<String, Value>> x5 = Rt.stackTop(pairListStack);
+        pairListStack = Rt.stackPop(pairListStack);
+        if (x5.isEmpty()) {
+          if (frames.isEmpty()) {
+            return BigInteger.ZERO;
+          } else {
+            intStack = Rt.stackPush(intStack, BigInteger.ZERO);
+            pc = Rt.stackTop(frames);
+            frames = Rt.stackPop(frames);
+            continue;
+          }
+        } else {
+          Pair<String, Value> head2 = x5.getFirst();
+          List<Pair<String, Value>> tail2 = x5.subList(1, x5.size());
+          Value snd2 = head2.snd();
+          pairListStack = Rt.stackPush(pairListStack, tail2);
+          frames = Rt.stackPush(frames, 3L);
+          valueStack = Rt.stackPush(valueStack, snd2);
+          pc = 0L;
+          continue;
+        }
+      } else if (pc == 2L) {
+        BigInteger b2 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        List<Value> as_2 = Rt.stackTop(valueListStack);
+        valueListStack = Rt.stackPop(valueListStack);
+        List<Value> as3 = Rt.stackTop(valueListStack);
+        valueListStack = Rt.stackPop(valueListStack);
+        if (as_2.isEmpty()) {
+          if (frames.isEmpty()) {
+            return b2;
+          } else {
+            intStack = Rt.stackPush(intStack, b2);
+            pc = Rt.stackTop(frames);
+            frames = Rt.stackPop(frames);
+            continue;
+          }
+        } else {
+          Value head3 = as_2.getFirst();
+          List<Value> tail3 = as_2.subList(1, as_2.size());
+          valueListStack = Rt.stackPush(valueListStack, as3);
+          intStack = Rt.stackPush(intStack, b2);
+          valueListStack = Rt.stackPush(valueListStack, tail3);
+          frames = Rt.stackPush(frames, 4L);
+          valueStack = Rt.stackPush(valueStack, head3);
+          pc = 0L;
+          continue;
+        }
+      } else if (pc == 3L) {
+        BigInteger sum5 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        List<Pair<String, Value>> tail4 = Rt.stackTop(pairListStack);
+        pairListStack = Rt.stackPop(pairListStack);
+        intStack = Rt.stackPush(intStack, sum5);
+        frames = Rt.stackPush(frames, 5L);
+        pairListStack = Rt.stackPush(pairListStack, tail4);
+        pc = 1L;
+        continue;
+      } else if (pc == 4L) {
+        BigInteger sum6 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        List<Value> tail5 = Rt.stackTop(valueListStack);
+        valueListStack = Rt.stackPop(valueListStack);
+        BigInteger b3 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        List<Value> as4 = Rt.stackTop(valueListStack);
+        valueListStack = Rt.stackPop(valueListStack);
+        valueListStack = Rt.stackPush(valueListStack, as4);
+        valueListStack = Rt.stackPush(valueListStack, tail5);
+        intStack = Rt.stackPush(intStack, b3.add(sum6));
+        pc = 2L;
+        continue;
+      } else {
+        BigInteger sumPairs4 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        BigInteger sum7 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        if (frames.isEmpty()) {
+          return sum7.add(sumPairs4);
+        } else {
+          intStack = Rt.stackPush(intStack, sum7.add(sumPairs4));
+          pc = Rt.stackTop(frames);
+          frames = Rt.stackPop(frames);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:112) */
+  private static BigInteger Value_sum_spec_0_forInLoop2(List<Value> as2, List<Value> as_, BigInteger b, int depth) {
+    if (as_.isEmpty()) {
+      return b;
+    } else {
+      Value head = as_.getFirst();
+      List<Value> tail = as_.subList(1, as_.size());
+      BigInteger sum2;
+      if (depth < 200) {
+        sum2 = Value_sum_rec(head, depth + 1);
+      } else {
+        sum2 = Value_sum_loop(head);
+      }
+      if (depth < 200) {
+        return Value_sum_spec_0_forInLoop2(as2, tail, b.add(sum2), depth + 1);
+      } else {
+        return Value_sum_spec_0_forInLoop(as2, tail, b.add(sum2));
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59) */
   public static BigInteger Tree_size(Tree x) {
+    return Tree_size_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:59) */
+  private static BigInteger Tree_size_loop(Tree x) {
     List<Long> frames = Rt.stackNew();
     List<Tree> treeStack = Rt.stackNew();
     List<List<Tree>> treeListStack = Rt.stackNew();
@@ -500,8 +667,28 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:59) */
+  private static BigInteger Tree_size_rec(Tree x, int depth) {
+    switch (x) {
+      case Tree.Node(_, var children) -> {
+        BigInteger sizeList;
+        if (depth < 200) {
+          sizeList = Tree_sizeList_rec(children, depth + 1);
+        } else {
+          sizeList = Tree_sizeList_loop(children);
+        }
+        return BigInteger.ONE.add(sizeList);
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62) */
   public static BigInteger Tree_sizeList(List<Tree> x) {
+    return Tree_sizeList_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:62) */
+  private static BigInteger Tree_sizeList_loop(List<Tree> x) {
     List<Long> frames = Rt.stackNew();
     List<Tree> treeStack = Rt.stackNew();
     List<List<Tree>> treeListStack = Rt.stackNew();
@@ -576,6 +763,29 @@ public final class Trees {
           continue;
         }
       }
+    }
+  }
+
+  /** Lean: `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:62) */
+  private static BigInteger Tree_sizeList_rec(List<Tree> x, int depth) {
+    if (x.isEmpty()) {
+      return BigInteger.ZERO;
+    } else {
+      Tree head = x.getFirst();
+      List<Tree> tail = x.subList(1, x.size());
+      BigInteger size;
+      if (depth < 200) {
+        size = Tree_size_rec(head, depth + 1);
+      } else {
+        size = Tree_size_loop(head);
+      }
+      BigInteger sizeList2;
+      if (depth < 200) {
+        sizeList2 = Tree_sizeList_rec(tail, depth + 1);
+      } else {
+        sizeList2 = Tree_sizeList_loop(tail);
+      }
+      return size.add(sizeList2);
     }
   }
 
@@ -729,6 +939,11 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112) */
   public static BigInteger Value_sum(Value x) {
+    return Value_sum_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:112) */
+  private static BigInteger Value_sum_loop(Value x) {
     List<Long> frames = Rt.stackNew();
     List<Value> valueStack = Rt.stackNew();
     List<BigInteger> intStack = Rt.stackNew();
@@ -866,8 +1081,41 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:112) */
+  private static BigInteger Value_sum_rec(Value x, int depth) {
+    switch (x) {
+      case Value.Num(var n) -> {
+        return n;
+      }
+      case Value.Arr(var xs) -> {
+        BigInteger s = BigInteger.ZERO;
+        List<Value> x3 = xs;
+        if (depth < 200) {
+          return Value_sum_spec_0_forInLoop2(x3, x3, s, depth + 1);
+        } else {
+          return Value_sum_spec_0_forInLoop(x3, x3, s);
+        }
+      }
+      case Value.Obj(var kvs) -> {
+        if (depth < 200) {
+          return Value_sumPairs_rec(kvs, depth + 1);
+        } else {
+          return Value_sumPairs_loop(kvs);
+        }
+      }
+      default -> {
+        return BigInteger.ZERO;
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122) */
   public static BigInteger Value_sumPairs(List<Pair<String, Value>> x) {
+    return Value_sumPairs_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:122) */
+  private static BigInteger Value_sumPairs_loop(List<Pair<String, Value>> x) {
     List<Long> frames = Rt.stackNew();
     List<Value> valueStack = Rt.stackNew();
     List<BigInteger> intStack = Rt.stackNew();
@@ -1005,6 +1253,30 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:122) */
+  private static BigInteger Value_sumPairs_rec(List<Pair<String, Value>> x, int depth) {
+    if (x.isEmpty()) {
+      return BigInteger.ZERO;
+    } else {
+      Pair<String, Value> head = x.getFirst();
+      List<Pair<String, Value>> tail = x.subList(1, x.size());
+      Value snd = head.snd();
+      BigInteger sum;
+      if (depth < 200) {
+        sum = Value_sum_rec(snd, depth + 1);
+      } else {
+        sum = Value_sum_loop(snd);
+      }
+      BigInteger sumPairs;
+      if (depth < 200) {
+        sumPairs = Value_sumPairs_rec(tail, depth + 1);
+      } else {
+        sumPairs = Value_sumPairs_loop(tail);
+      }
+      return sum.add(sumPairs);
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127) */
   public static Value Value_sample(BigInteger x) {
     List<BigInteger> nStack = Rt.stackNew();
@@ -1049,6 +1321,11 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142) */
   public static BigInteger Expr_eval(List<Pair<String, BigInteger>> env, Expr x) {
+    return Expr_eval_rec(env, x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:142) */
+  private static BigInteger Expr_eval_loop(List<Pair<String, BigInteger>> env, Expr x) {
     List<Long> frames = Rt.stackNew();
     List<Expr> exprStack = Rt.stackNew();
     List<List<Pair<String, BigInteger>>> pairListStack = Rt.stackNew();
@@ -1283,8 +1560,74 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:142) */
+  private static BigInteger Expr_eval_rec(List<Pair<String, BigInteger>> env, Expr x, int depth) {
+    switch (x) {
+      case Expr.Lit(var n) -> {
+        return n;
+      }
+      case Expr.Var(var x4) -> {
+        Optional<BigInteger> x9 = Rt.find(env, (Pair<String, BigInteger> x5) -> x5.fst().equals(x4)).map((Pair<String, BigInteger> x2) -> x2.snd());
+        if (x9.isEmpty()) {
+          return BigInteger.ZERO;
+        } else {
+          BigInteger val = x9.get();
+          return val;
+        }
+      }
+      case Expr.Add(var a, var b) -> {
+        BigInteger eval2;
+        if (depth < 200) {
+          eval2 = Expr_eval_rec(env, a, depth + 1);
+        } else {
+          eval2 = Expr_eval_loop(env, a);
+        }
+        BigInteger eval3;
+        if (depth < 200) {
+          eval3 = Expr_eval_rec(env, b, depth + 1);
+        } else {
+          eval3 = Expr_eval_loop(env, b);
+        }
+        return eval2.add(eval3);
+      }
+      case Expr.Mul(var a2, var b2) -> {
+        BigInteger eval4;
+        if (depth < 200) {
+          eval4 = Expr_eval_rec(env, a2, depth + 1);
+        } else {
+          eval4 = Expr_eval_loop(env, a2);
+        }
+        BigInteger eval5;
+        if (depth < 200) {
+          eval5 = Expr_eval_rec(env, b2, depth + 1);
+        } else {
+          eval5 = Expr_eval_loop(env, b2);
+        }
+        return eval4.multiply(eval5);
+      }
+      case Expr.Block(var body, var result) -> {
+        List<Pair<String, BigInteger>> execList;
+        if (depth < 200) {
+          execList = Stmt_execList_rec(env, body, depth + 1);
+        } else {
+          execList = Stmt_execList_loop(env, body);
+        }
+        if (depth < 200) {
+          return Expr_eval_rec(execList, result, depth + 1);
+        } else {
+          return Expr_eval_loop(execList, result);
+        }
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149) */
   public static List<Pair<String, BigInteger>> Stmt_exec(List<Pair<String, BigInteger>> env, Stmt x) {
+    return Stmt_exec_rec(env, x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:149) */
+  private static List<Pair<String, BigInteger>> Stmt_exec_loop(List<Pair<String, BigInteger>> env, Stmt x) {
     List<Long> frames = Rt.stackNew();
     List<Expr> exprStack = Rt.stackNew();
     List<List<Pair<String, BigInteger>>> pairListStack = Rt.stackNew();
@@ -1511,8 +1854,50 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:149) */
+  private static List<Pair<String, BigInteger>> Stmt_exec_rec(List<Pair<String, BigInteger>> env, Stmt x, int depth) {
+    switch (x) {
+      case Stmt.Assign(var x2, var e) -> {
+        BigInteger eval6;
+        if (depth < 200) {
+          eval6 = Expr_eval_rec(env, e, depth + 1);
+        } else {
+          eval6 = Expr_eval_loop(env, e);
+        }
+        return Rt.cons(new Pair<>(x2, eval6), env);
+      }
+      case Stmt.IfPos(var cond, var thenS, var elseS) -> {
+        BigInteger eval7;
+        if (depth < 200) {
+          eval7 = Expr_eval_rec(env, cond, depth + 1);
+        } else {
+          eval7 = Expr_eval_loop(env, cond);
+        }
+        if (BigInteger.ZERO.compareTo(eval7) < 0) {
+          if (depth < 200) {
+            return Stmt_execList_rec(env, thenS, depth + 1);
+          } else {
+            return Stmt_execList_loop(env, thenS);
+          }
+        } else if (depth < 200) {
+          return Stmt_execList_rec(env, elseS, depth + 1);
+        } else {
+          return Stmt_execList_loop(env, elseS);
+        }
+      }
+      case Stmt.Skip() -> {
+        return env;
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154) */
   public static List<Pair<String, BigInteger>> Stmt_execList(List<Pair<String, BigInteger>> env, List<Stmt> x) {
+    return Stmt_execList_rec(env, x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:154) */
+  private static List<Pair<String, BigInteger>> Stmt_execList_loop(List<Pair<String, BigInteger>> env, List<Stmt> x) {
     List<Long> frames = Rt.stackNew();
     List<Expr> exprStack = Rt.stackNew();
     List<List<Pair<String, BigInteger>>> pairListStack = Rt.stackNew();
@@ -1739,8 +2124,34 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:154) */
+  private static List<Pair<String, BigInteger>> Stmt_execList_rec(List<Pair<String, BigInteger>> env, List<Stmt> x, int depth) {
+    if (x.isEmpty()) {
+      return env;
+    } else {
+      Stmt head = x.getFirst();
+      List<Stmt> tail = x.subList(1, x.size());
+      List<Pair<String, BigInteger>> exec;
+      if (depth < 200) {
+        exec = Stmt_exec_rec(env, head, depth + 1);
+      } else {
+        exec = Stmt_exec_loop(env, head);
+      }
+      if (depth < 200) {
+        return Stmt_execList_rec(exec, tail, depth + 1);
+      } else {
+        return Stmt_execList_loop(exec, tail);
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161) */
   public static String Expr_render(Expr x) {
+    return Expr_render_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:161) */
+  private static String Expr_render_loop(Expr x) {
     List<Long> frames = Rt.stackNew();
     List<Expr> exprStack = Rt.stackNew();
     List<String> strStack = Rt.stackNew();
@@ -1996,8 +2407,70 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:161) */
+  private static String Expr_render_rec(Expr x, int depth) {
+    switch (x) {
+      case Expr.Lit(var n) -> {
+        return n.toString();
+      }
+      case Expr.Var(var x3) -> {
+        return x3;
+      }
+      case Expr.Add(var a, var b) -> {
+        String render;
+        if (depth < 200) {
+          render = Expr_render_rec(a, depth + 1);
+        } else {
+          render = Expr_render_loop(a);
+        }
+        String render2;
+        if (depth < 200) {
+          render2 = Expr_render_rec(b, depth + 1);
+        } else {
+          render2 = Expr_render_loop(b);
+        }
+        return "(" + render + " + " + render2 + ")";
+      }
+      case Expr.Mul(var a2, var b2) -> {
+        String render3;
+        if (depth < 200) {
+          render3 = Expr_render_rec(a2, depth + 1);
+        } else {
+          render3 = Expr_render_loop(a2);
+        }
+        String render4;
+        if (depth < 200) {
+          render4 = Expr_render_rec(b2, depth + 1);
+        } else {
+          render4 = Expr_render_loop(b2);
+        }
+        return render3 + " * " + render4;
+      }
+      case Expr.Block(var body, var result) -> {
+        String renderList;
+        if (depth < 200) {
+          renderList = Stmt_renderList_rec(body, depth + 1);
+        } else {
+          renderList = Stmt_renderList_loop(body);
+        }
+        String render5;
+        if (depth < 200) {
+          render5 = Expr_render_rec(result, depth + 1);
+        } else {
+          render5 = Expr_render_loop(result);
+        }
+        return "{ " + renderList + render5 + " }";
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168) */
   public static String Stmt_render(Stmt x) {
+    return Stmt_render_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:168) */
+  private static String Stmt_render_loop(Stmt x) {
     List<Long> frames = Rt.stackNew();
     List<Expr> exprStack = Rt.stackNew();
     List<String> strStack = Rt.stackNew();
@@ -2253,8 +2726,52 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:168) */
+  private static String Stmt_render_rec(Stmt x, int depth) {
+    switch (x) {
+      case Stmt.Assign(var x2, var e) -> {
+        String render6;
+        if (depth < 200) {
+          render6 = Expr_render_rec(e, depth + 1);
+        } else {
+          render6 = Expr_render_loop(e);
+        }
+        return x2 + " := " + render6;
+      }
+      case Stmt.IfPos(var cond, var thenS, var elseS) -> {
+        String render7;
+        if (depth < 200) {
+          render7 = Expr_render_rec(cond, depth + 1);
+        } else {
+          render7 = Expr_render_loop(cond);
+        }
+        String renderList2;
+        if (depth < 200) {
+          renderList2 = Stmt_renderList_rec(thenS, depth + 1);
+        } else {
+          renderList2 = Stmt_renderList_loop(thenS);
+        }
+        String renderList3;
+        if (depth < 200) {
+          renderList3 = Stmt_renderList_rec(elseS, depth + 1);
+        } else {
+          renderList3 = Stmt_renderList_loop(elseS);
+        }
+        return "if " + render7 + " { " + renderList2 + "} else { " + renderList3 + "}";
+      }
+      case Stmt.Skip() -> {
+        return "skip";
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172) */
   public static String Stmt_renderList(List<Stmt> x) {
+    return Stmt_renderList_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:172) */
+  private static String Stmt_renderList_loop(List<Stmt> x) {
     List<Long> frames = Rt.stackNew();
     List<Expr> exprStack = Rt.stackNew();
     List<String> strStack = Rt.stackNew();
@@ -2510,6 +3027,29 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:172) */
+  private static String Stmt_renderList_rec(List<Stmt> x, int depth) {
+    if (x.isEmpty()) {
+      return "";
+    } else {
+      Stmt head = x.getFirst();
+      List<Stmt> tail = x.subList(1, x.size());
+      String render8;
+      if (depth < 200) {
+        render8 = Stmt_render_rec(head, depth + 1);
+      } else {
+        render8 = Stmt_render_loop(head);
+      }
+      String renderList4;
+      if (depth < 200) {
+        renderList4 = Stmt_renderList_rec(tail, depth + 1);
+      } else {
+        renderList4 = Stmt_renderList_loop(tail);
+      }
+      return render8 + "; " + renderList4;
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177) */
   public static Expr Expr_chain(BigInteger n) {
     List<Stmt> assigns = Rt.map(Rt.range(n), (BigInteger i) -> {
@@ -2526,6 +3066,11 @@ public final class Trees {
 
   /** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186) */
   public static Even Even_ofNat(BigInteger x) {
+    return Even_ofNat_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:186) */
+  private static Even Even_ofNat_loop(BigInteger x) {
     List<Long> frames = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
     List<Even> evenStack = Rt.stackNew();
@@ -2599,8 +3144,29 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:186) */
+  private static Even Even_ofNat_rec(BigInteger x, int depth) {
+    if (x.equals(BigInteger.ZERO)) {
+      return new Even.Zero();
+    } else {
+      BigInteger n = Rt.natSub(x, BigInteger.ONE);
+      Odd ofNat;
+      if (depth < 200) {
+        ofNat = Odd_ofNat_rec(n, depth + 1);
+      } else {
+        ofNat = Odd_ofNat_loop(n);
+      }
+      return new Even.Succ(ofNat);
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189) */
   public static Odd Odd_ofNat(BigInteger x) {
+    return Odd_ofNat_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:189) */
+  private static Odd Odd_ofNat_loop(BigInteger x) {
     List<Long> frames = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
     List<Even> evenStack = Rt.stackNew();
@@ -2676,8 +3242,33 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:189) */
+  private static Odd Odd_ofNat_rec(BigInteger x, int depth) {
+    if (x.equals(BigInteger.ZERO)) {
+      return new Odd.Succ(new Even.Zero(), Optional.empty());
+    } else {
+      BigInteger n = Rt.natSub(x, BigInteger.ONE);
+      Even x5;
+      if (depth < 200) {
+        x5 = Even_ofNat_rec(n, depth + 1);
+      } else {
+        x5 = Even_ofNat_loop(n);
+      }
+      if (Rt.natMod(n, BigInteger.valueOf(3)).equals(BigInteger.ZERO)) {
+        return new Odd.Succ(x5, Optional.of(new Even.Zero()));
+      } else {
+        return new Odd.Succ(x5, Optional.empty());
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195) */
   public static Pair<BigInteger, BigInteger> Even_count(Even x) {
+    return Even_count_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:195) */
+  private static Pair<BigInteger, BigInteger> Even_count_loop(Even x) {
     List<Long> frames = Rt.stackNew();
     List<Even> evenStack = Rt.stackNew();
     List<Pair<BigInteger, BigInteger>> pairStack = Rt.stackNew();
@@ -2757,8 +3348,33 @@ public final class Trees {
     }
   }
 
+  /** Lean: `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:195) */
+  private static Pair<BigInteger, BigInteger> Even_count_rec(Even x, int depth) {
+    switch (x) {
+      case Even.Zero() -> {
+        return new Pair<>(BigInteger.ONE, BigInteger.ZERO);
+      }
+      case Even.Succ(var o) -> {
+        Pair<BigInteger, BigInteger> x5;
+        if (depth < 200) {
+          x5 = Odd_count_rec(o, depth + 1);
+        } else {
+          x5 = Odd_count_loop(o);
+        }
+        BigInteger fst = x5.fst();
+        BigInteger snd = x5.snd();
+        return new Pair<>(fst.add(BigInteger.ONE), snd);
+      }
+    }
+  }
+
   /** Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199) */
   public static Pair<BigInteger, BigInteger> Odd_count(Odd x) {
+    return Odd_count_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:199) */
+  private static Pair<BigInteger, BigInteger> Odd_count_loop(Odd x) {
     List<Long> frames = Rt.stackNew();
     List<Even> evenStack = Rt.stackNew();
     List<Pair<BigInteger, BigInteger>> pairStack = Rt.stackNew();
@@ -2834,6 +3450,29 @@ public final class Trees {
           frames = Rt.stackPop(frames);
           continue;
         }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:199) */
+  private static Pair<BigInteger, BigInteger> Odd_count_rec(Odd x, int depth) {
+    switch (x) {
+      case Odd.Succ(var e, var alt) -> {
+        Pair<BigInteger, BigInteger> x2;
+        if (depth < 200) {
+          x2 = Even_count_rec(e, depth + 1);
+        } else {
+          x2 = Even_count_loop(e);
+        }
+        BigInteger fst = x2.fst();
+        BigInteger snd = x2.snd();
+        BigInteger y;
+        if (alt.isPresent()) {
+          y = BigInteger.ONE;
+        } else {
+          y = BigInteger.ZERO;
+        }
+        return new Pair<>(fst.add(BigInteger.ONE), snd.add(y));
       }
     }
   }

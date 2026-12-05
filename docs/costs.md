@@ -69,7 +69,7 @@ which the benchmarks cannot resolve.
 | `list_dropn` (`List.drop`) | O(k): walks to the rest, shares it | O(n − k): `slice` copies | O(1): a shared slice | O(n − k): a tuple slice | O(1): `subList` | O(1): a slice | O(k) unique, O(n) shared | TS, Python | `perf.dropLoop` |
 | `list_take`, `array_extract` | O(k) | O(k) | O(1) shared, O(k) | O(k) | O(1) view | O(1) slice | O(k) | — | |
 | `list_drop` (what is left of a list walked by index: a loop's result) | O(1): the current cell | O(n − i): `slice` | O(1): shared | O(n − i) | O(1): `subList` | O(1) | O(i) unique, O(n) shared | TS, Python | `perf.loopRest` |
-| `list_at`, `list_done`, `index_zero`, `index_add` (a list walked by index) | O(1) per step (the next cell) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `list_at`, `list_done`, `index_zero`, `index_add` (a list walked by index), `index_lt` (the depth of a recursion that hands deep calls to a loop: Leanto/Machine.lean) | O(1) per step (the next cell) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `array_get`, `array_get_d`, `list_get_bang` | O(1) array, O(k) list | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `list_head`, `list_head_d`, `list_head_boxed`, `list_is_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `list_length`, `array_size`, `list_last`, `list_last_boxed` | O(n) list, O(1) array | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |

@@ -457,8 +457,167 @@ func ChainCodec() rt.Codec[Chain] {
 	}
 }
 
+// valueSumSpec0ForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:112).
+func valueSumSpec0ForInLoop(as2 []Value, as_ []Value, b rt.Int) rt.Int {
+	frames := []uint64{}
+	valueStack := []Value{}
+	intStack := []rt.Int{}
+	valueListStack := [][]Value{}
+	pairListStack := [][]rt.Pair[string, Value]{}
+	valueListStack = rt.StackPush(valueListStack, as2)
+	valueListStack = rt.StackPush(valueListStack, as_)
+	intStack = rt.StackPush(intStack, b)
+	pc := uint64(2)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(valueStack)
+			valueStack = rt.StackPop(valueStack)
+			switch x2 := x2.(type) {
+			case ValueNum:
+				n2 := x2.N
+				if len(frames) == 0 {
+					return n2
+				}
+				intStack = rt.StackPush(intStack, n2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ValueArr:
+				xs2 := x2.Xs
+				s2 := rt.IntOf(0)
+				x4 := xs2
+				valueListStack = rt.StackPush(valueListStack, x4)
+				valueListStack = rt.StackPush(valueListStack, x4)
+				intStack = rt.StackPush(intStack, s2)
+				pc = uint64(2)
+				continue
+			case ValueObj:
+				kvs2 := x2.Kvs
+				pairListStack = rt.StackPush(pairListStack, kvs2)
+				pc = uint64(1)
+				continue
+			default:
+				if len(frames) == 0 {
+					return rt.IntOf(0)
+				}
+				intStack = rt.StackPush(intStack, rt.IntOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+		}
+		if pc == uint64(1) {
+			x5 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if len(x5) == 0 {
+				if len(frames) == 0 {
+					return rt.IntOf(0)
+				}
+				intStack = rt.StackPush(intStack, rt.IntOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x5[0]
+			tail2 := x5[1:]
+			snd2 := head2.Snd
+			pairListStack = rt.StackPush(pairListStack, tail2)
+			frames = rt.StackPush(frames, uint64(3))
+			valueStack = rt.StackPush(valueStack, snd2)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(2) {
+			b2 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			as_2 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			as3 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			if len(as_2) == 0 {
+				if len(frames) == 0 {
+					return b2
+				}
+				intStack = rt.StackPush(intStack, b2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head3 := as_2[0]
+			tail3 := as_2[1:]
+			valueListStack = rt.StackPush(valueListStack, as3)
+			intStack = rt.StackPush(intStack, b2)
+			valueListStack = rt.StackPush(valueListStack, tail3)
+			frames = rt.StackPush(frames, uint64(4))
+			valueStack = rt.StackPush(valueStack, head3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(3) {
+			sum5 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			tail4 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, sum5)
+			frames = rt.StackPush(frames, uint64(5))
+			pairListStack = rt.StackPush(pairListStack, tail4)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(4) {
+			sum6 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			tail5 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			b3 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			as4 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			valueListStack = rt.StackPush(valueListStack, as4)
+			valueListStack = rt.StackPush(valueListStack, tail5)
+			intStack = rt.StackPush(intStack, b3.Add(sum6))
+			pc = uint64(2)
+			continue
+		}
+		sumPairs4 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		sum7 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		if len(frames) == 0 {
+			return sum7.Add(sumPairs4)
+		}
+		intStack = rt.StackPush(intStack, sum7.Add(sumPairs4))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
+	}
+}
+
+// valueSumSpec0ForInLoop2 is Lean's `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:112).
+func valueSumSpec0ForInLoop2(as2 []Value, as_ []Value, b rt.Int, depth int) rt.Int {
+	if len(as_) == 0 {
+		return b
+	}
+	head := as_[0]
+	tail := as_[1:]
+	var sum2 rt.Int
+	if depth < 200 {
+		sum2 = valueSumRec(head, depth+1)
+	} else {
+		sum2 = valueSumLoop(head)
+	}
+	if depth < 200 {
+		return valueSumSpec0ForInLoop2(as2, tail, b.Add(sum2), depth+1)
+	}
+	return valueSumSpec0ForInLoop(as2, tail, b.Add(sum2))
+}
+
 // TreeSize is Lean's `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59).
 func TreeSize(x Tree) rt.Nat {
+	return treeSizeRec(x, 0)
+}
+
+// treeSizeLoop is Lean's `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:59).
+func treeSizeLoop(x Tree) rt.Nat {
 	frames := []uint64{}
 	treeStack := []Tree{}
 	treeListStack := [][]Tree{}
@@ -535,8 +694,30 @@ func TreeSize(x Tree) rt.Nat {
 	}
 }
 
+// treeSizeRec is Lean's `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:59).
+func treeSizeRec(x Tree, depth int) rt.Nat {
+	switch x := x.(type) {
+	case TreeNode:
+		children := x.Children
+		var sizeList rt.Nat
+		if depth < 200 {
+			sizeList = treeSizeListRec(children, depth+1)
+		} else {
+			sizeList = treeSizeListLoop(children)
+		}
+		return rt.NatOf(1).Add(sizeList)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // TreeSizeList is Lean's `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62).
 func TreeSizeList(x []Tree) rt.Nat {
+	return treeSizeListRec(x, 0)
+}
+
+// treeSizeListLoop is Lean's `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:62).
+func treeSizeListLoop(x []Tree) rt.Nat {
 	frames := []uint64{}
 	treeStack := []Tree{}
 	treeListStack := [][]Tree{}
@@ -611,6 +792,28 @@ func TreeSizeList(x []Tree) rt.Nat {
 		pc = rt.StackTop(frames)
 		frames = rt.StackPop(frames)
 	}
+}
+
+// treeSizeListRec is Lean's `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:62).
+func treeSizeListRec(x []Tree, depth int) rt.Nat {
+	if len(x) == 0 {
+		return rt.NatOf(0)
+	}
+	head := x[0]
+	tail := x[1:]
+	var size rt.Nat
+	if depth < 200 {
+		size = treeSizeRec(head, depth+1)
+	} else {
+		size = treeSizeLoop(head)
+	}
+	var sizeList2 rt.Nat
+	if depth < 200 {
+		sizeList2 = treeSizeListRec(tail, depth+1)
+	} else {
+		sizeList2 = treeSizeListLoop(tail)
+	}
+	return size.Add(sizeList2)
 }
 
 // TreeLabels is Lean's `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:67).
@@ -775,6 +978,11 @@ func ValueRenderPairs(x []rt.Pair[string, Value]) []string {
 
 // ValueSum is Lean's `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112).
 func ValueSum(x Value) rt.Int {
+	return valueSumRec(x, 0)
+}
+
+// valueSumLoop is Lean's `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:112).
+func valueSumLoop(x Value) rt.Int {
 	frames := []uint64{}
 	valueStack := []Value{}
 	intStack := []rt.Int{}
@@ -906,8 +1114,38 @@ func ValueSum(x Value) rt.Int {
 	}
 }
 
+// valueSumRec is Lean's `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:112).
+func valueSumRec(x Value, depth int) rt.Int {
+	switch x := x.(type) {
+	case ValueNum:
+		n := x.N
+		return n
+	case ValueArr:
+		xs := x.Xs
+		s := rt.IntOf(0)
+		x3 := xs
+		if depth < 200 {
+			return valueSumSpec0ForInLoop2(x3, x3, s, depth+1)
+		}
+		return valueSumSpec0ForInLoop(x3, x3, s)
+	case ValueObj:
+		kvs := x.Kvs
+		if depth < 200 {
+			return valueSumPairsRec(kvs, depth+1)
+		}
+		return valueSumPairsLoop(kvs)
+	default:
+		return rt.IntOf(0)
+	}
+}
+
 // ValueSumPairs is Lean's `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122).
 func ValueSumPairs(x []rt.Pair[string, Value]) rt.Int {
+	return valueSumPairsRec(x, 0)
+}
+
+// valueSumPairsLoop is Lean's `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:122).
+func valueSumPairsLoop(x []rt.Pair[string, Value]) rt.Int {
 	frames := []uint64{}
 	valueStack := []Value{}
 	intStack := []rt.Int{}
@@ -1039,6 +1277,29 @@ func ValueSumPairs(x []rt.Pair[string, Value]) rt.Int {
 	}
 }
 
+// valueSumPairsRec is Lean's `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:122).
+func valueSumPairsRec(x []rt.Pair[string, Value], depth int) rt.Int {
+	if len(x) == 0 {
+		return rt.IntOf(0)
+	}
+	head := x[0]
+	tail := x[1:]
+	snd := head.Snd
+	var sum rt.Int
+	if depth < 200 {
+		sum = valueSumRec(snd, depth+1)
+	} else {
+		sum = valueSumLoop(snd)
+	}
+	var sumPairs rt.Int
+	if depth < 200 {
+		sumPairs = valueSumPairsRec(tail, depth+1)
+	} else {
+		sumPairs = valueSumPairsLoop(tail)
+	}
+	return sum.Add(sumPairs)
+}
+
 // ValueSample is Lean's `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127).
 func ValueSample(x rt.Nat) Value {
 	nStack := []rt.Nat{}
@@ -1082,6 +1343,11 @@ func ValueGet(v Value, k string) rt.Option[Value] {
 
 // ExprEval is Lean's `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142).
 func ExprEval(env []rt.Pair[string, rt.Int], x Expr) rt.Int {
+	return exprEvalRec(env, x, 0)
+}
+
+// exprEvalLoop is Lean's `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:142).
+func exprEvalLoop(env []rt.Pair[string, rt.Int], x Expr) rt.Int {
 	frames := []uint64{}
 	exprStack := []Expr{}
 	pairListStack := [][]rt.Pair[string, rt.Int]{}
@@ -1328,8 +1594,81 @@ func ExprEval(env []rt.Pair[string, rt.Int], x Expr) rt.Int {
 	}
 }
 
+// exprEvalRec is Lean's `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:142).
+func exprEvalRec(env []rt.Pair[string, rt.Int], x Expr, depth int) rt.Int {
+	switch x := x.(type) {
+	case ExprLit:
+		n := x.N
+		return n
+	case ExprVar:
+		x4 := x.X
+		x9 := rt.OptionMap(rt.Find(env, func(x5 rt.Pair[string, rt.Int]) bool {
+			return x5.Fst == x4
+		}), func(x2 rt.Pair[string, rt.Int]) rt.Int {
+			return x2.Snd
+		})
+		if x9.IsNone() {
+			return rt.IntOf(0)
+		}
+		val := x9.Value()
+		return val
+	case ExprAdd:
+		a := x.A
+		b := x.B
+		var eval2 rt.Int
+		if depth < 200 {
+			eval2 = exprEvalRec(env, a, depth+1)
+		} else {
+			eval2 = exprEvalLoop(env, a)
+		}
+		var eval3 rt.Int
+		if depth < 200 {
+			eval3 = exprEvalRec(env, b, depth+1)
+		} else {
+			eval3 = exprEvalLoop(env, b)
+		}
+		return eval2.Add(eval3)
+	case ExprMul:
+		a2 := x.A
+		b2 := x.B
+		var eval4 rt.Int
+		if depth < 200 {
+			eval4 = exprEvalRec(env, a2, depth+1)
+		} else {
+			eval4 = exprEvalLoop(env, a2)
+		}
+		var eval5 rt.Int
+		if depth < 200 {
+			eval5 = exprEvalRec(env, b2, depth+1)
+		} else {
+			eval5 = exprEvalLoop(env, b2)
+		}
+		return eval4.Mul(eval5)
+	case ExprBlock:
+		body := x.Body
+		result := x.Result
+		var execList []rt.Pair[string, rt.Int]
+		if depth < 200 {
+			execList = stmtExecListRec(env, body, depth+1)
+		} else {
+			execList = stmtExecListLoop(env, body)
+		}
+		if depth < 200 {
+			return exprEvalRec(execList, result, depth+1)
+		}
+		return exprEvalLoop(execList, result)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // StmtExec is Lean's `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149).
 func StmtExec(env []rt.Pair[string, rt.Int], x Stmt) []rt.Pair[string, rt.Int] {
+	return stmtExecRec(env, x, 0)
+}
+
+// stmtExecLoop is Lean's `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:149).
+func stmtExecLoop(env []rt.Pair[string, rt.Int], x Stmt) []rt.Pair[string, rt.Int] {
 	frames := []uint64{}
 	exprStack := []Expr{}
 	pairListStack := [][]rt.Pair[string, rt.Int]{}
@@ -1570,8 +1909,53 @@ func StmtExec(env []rt.Pair[string, rt.Int], x Stmt) []rt.Pair[string, rt.Int] {
 	}
 }
 
+// stmtExecRec is Lean's `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:149).
+func stmtExecRec(env []rt.Pair[string, rt.Int], x Stmt, depth int) []rt.Pair[string, rt.Int] {
+	switch x := x.(type) {
+	case StmtAssign:
+		x2 := x.X
+		e := x.E
+		var eval6 rt.Int
+		if depth < 200 {
+			eval6 = exprEvalRec(env, e, depth+1)
+		} else {
+			eval6 = exprEvalLoop(env, e)
+		}
+		return rt.Cons(rt.PairOf(x2, eval6), env)
+	case StmtIfPos:
+		cond := x.Cond
+		thenS := x.ThenS
+		elseS := x.ElseS
+		var eval7 rt.Int
+		if depth < 200 {
+			eval7 = exprEvalRec(env, cond, depth+1)
+		} else {
+			eval7 = exprEvalLoop(env, cond)
+		}
+		if rt.IntOf(0).Lt(eval7) {
+			if depth < 200 {
+				return stmtExecListRec(env, thenS, depth+1)
+			}
+			return stmtExecListLoop(env, thenS)
+		}
+		if depth < 200 {
+			return stmtExecListRec(env, elseS, depth+1)
+		}
+		return stmtExecListLoop(env, elseS)
+	case StmtSkip:
+		return env
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // StmtExecList is Lean's `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154).
 func StmtExecList(env []rt.Pair[string, rt.Int], x []Stmt) []rt.Pair[string, rt.Int] {
+	return stmtExecListRec(env, x, 0)
+}
+
+// stmtExecListLoop is Lean's `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:154).
+func stmtExecListLoop(env []rt.Pair[string, rt.Int], x []Stmt) []rt.Pair[string, rt.Int] {
 	frames := []uint64{}
 	exprStack := []Expr{}
 	pairListStack := [][]rt.Pair[string, rt.Int]{}
@@ -1812,8 +2196,32 @@ func StmtExecList(env []rt.Pair[string, rt.Int], x []Stmt) []rt.Pair[string, rt.
 	}
 }
 
+// stmtExecListRec is Lean's `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:154).
+func stmtExecListRec(env []rt.Pair[string, rt.Int], x []Stmt, depth int) []rt.Pair[string, rt.Int] {
+	if len(x) == 0 {
+		return env
+	}
+	head := x[0]
+	tail := x[1:]
+	var exec []rt.Pair[string, rt.Int]
+	if depth < 200 {
+		exec = stmtExecRec(env, head, depth+1)
+	} else {
+		exec = stmtExecLoop(env, head)
+	}
+	if depth < 200 {
+		return stmtExecListRec(exec, tail, depth+1)
+	}
+	return stmtExecListLoop(exec, tail)
+}
+
 // ExprRender is Lean's `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161).
 func ExprRender(x Expr) string {
+	return exprRenderRec(x, 0)
+}
+
+// exprRenderLoop is Lean's `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:161).
+func exprRenderLoop(x Expr) string {
 	frames := []uint64{}
 	exprStack := []Expr{}
 	strStack := []string{}
@@ -2078,8 +2486,75 @@ func ExprRender(x Expr) string {
 	}
 }
 
+// exprRenderRec is Lean's `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:161).
+func exprRenderRec(x Expr, depth int) string {
+	switch x := x.(type) {
+	case ExprLit:
+		n := x.N
+		return n.String()
+	case ExprVar:
+		x3 := x.X
+		return x3
+	case ExprAdd:
+		a := x.A
+		b := x.B
+		var render string
+		if depth < 200 {
+			render = exprRenderRec(a, depth+1)
+		} else {
+			render = exprRenderLoop(a)
+		}
+		var render2 string
+		if depth < 200 {
+			render2 = exprRenderRec(b, depth+1)
+		} else {
+			render2 = exprRenderLoop(b)
+		}
+		return "(" + render + " + " + render2 + ")"
+	case ExprMul:
+		a2 := x.A
+		b2 := x.B
+		var render3 string
+		if depth < 200 {
+			render3 = exprRenderRec(a2, depth+1)
+		} else {
+			render3 = exprRenderLoop(a2)
+		}
+		var render4 string
+		if depth < 200 {
+			render4 = exprRenderRec(b2, depth+1)
+		} else {
+			render4 = exprRenderLoop(b2)
+		}
+		return render3 + " * " + render4
+	case ExprBlock:
+		body := x.Body
+		result := x.Result
+		var renderList string
+		if depth < 200 {
+			renderList = stmtRenderListRec(body, depth+1)
+		} else {
+			renderList = stmtRenderListLoop(body)
+		}
+		var render5 string
+		if depth < 200 {
+			render5 = exprRenderRec(result, depth+1)
+		} else {
+			render5 = exprRenderLoop(result)
+		}
+		return "{ " + renderList + render5 + " }"
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // StmtRender is Lean's `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168).
 func StmtRender(x Stmt) string {
+	return stmtRenderRec(x, 0)
+}
+
+// stmtRenderLoop is Lean's `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:168).
+func stmtRenderLoop(x Stmt) string {
 	frames := []uint64{}
 	exprStack := []Expr{}
 	strStack := []string{}
@@ -2344,8 +2819,56 @@ func StmtRender(x Stmt) string {
 	}
 }
 
+// stmtRenderRec is Lean's `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:168).
+func stmtRenderRec(x Stmt, depth int) string {
+	switch x := x.(type) {
+	case StmtAssign:
+		x2 := x.X
+		e := x.E
+		var render6 string
+		if depth < 200 {
+			render6 = exprRenderRec(e, depth+1)
+		} else {
+			render6 = exprRenderLoop(e)
+		}
+		return x2 + " := " + render6
+	case StmtIfPos:
+		cond := x.Cond
+		thenS := x.ThenS
+		elseS := x.ElseS
+		var render7 string
+		if depth < 200 {
+			render7 = exprRenderRec(cond, depth+1)
+		} else {
+			render7 = exprRenderLoop(cond)
+		}
+		var renderList2 string
+		if depth < 200 {
+			renderList2 = stmtRenderListRec(thenS, depth+1)
+		} else {
+			renderList2 = stmtRenderListLoop(thenS)
+		}
+		var renderList3 string
+		if depth < 200 {
+			renderList3 = stmtRenderListRec(elseS, depth+1)
+		} else {
+			renderList3 = stmtRenderListLoop(elseS)
+		}
+		return "if " + render7 + " { " + renderList2 + "} else { " + renderList3 + "}"
+	case StmtSkip:
+		return "skip"
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // StmtRenderList is Lean's `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172).
 func StmtRenderList(x []Stmt) string {
+	return stmtRenderListRec(x, 0)
+}
+
+// stmtRenderListLoop is Lean's `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:172).
+func stmtRenderListLoop(x []Stmt) string {
 	frames := []uint64{}
 	exprStack := []Expr{}
 	strStack := []string{}
@@ -2610,6 +3133,28 @@ func StmtRenderList(x []Stmt) string {
 	}
 }
 
+// stmtRenderListRec is Lean's `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:172).
+func stmtRenderListRec(x []Stmt, depth int) string {
+	if len(x) == 0 {
+		return ""
+	}
+	head := x[0]
+	tail := x[1:]
+	var render8 string
+	if depth < 200 {
+		render8 = stmtRenderRec(head, depth+1)
+	} else {
+		render8 = stmtRenderLoop(head)
+	}
+	var renderList4 string
+	if depth < 200 {
+		renderList4 = stmtRenderListRec(tail, depth+1)
+	} else {
+		renderList4 = stmtRenderListLoop(tail)
+	}
+	return render8 + "; " + renderList4
+}
+
 // ExprChain is Lean's `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177).
 func ExprChain(n rt.Nat) Expr {
 	assigns := rt.Map(rt.Range(n), func(i rt.Nat) Stmt {
@@ -2625,6 +3170,11 @@ func ExprChain(n rt.Nat) Expr {
 
 // EvenOfNat is Lean's `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186).
 func EvenOfNat(x rt.Nat) Even {
+	return evenOfNatRec(x, 0)
+}
+
+// evenOfNatLoop is Lean's `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:186).
+func evenOfNatLoop(x rt.Nat) Even {
 	frames := []uint64{}
 	natStack := []rt.Nat{}
 	evenStack := []Even{}
@@ -2693,8 +3243,28 @@ func EvenOfNat(x rt.Nat) Even {
 	}
 }
 
+// evenOfNatRec is Lean's `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:186).
+func evenOfNatRec(x rt.Nat, depth int) Even {
+	if x.IsZero() {
+		return EvenZero{}
+	}
+	n := x.Sub(rt.NatOf(1))
+	var ofNat Odd
+	if depth < 200 {
+		ofNat = oddOfNatRec(n, depth+1)
+	} else {
+		ofNat = oddOfNatLoop(n)
+	}
+	return EvenSucc{O: ofNat}
+}
+
 // OddOfNat is Lean's `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189).
 func OddOfNat(x rt.Nat) Odd {
+	return oddOfNatRec(x, 0)
+}
+
+// oddOfNatLoop is Lean's `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:189).
+func oddOfNatLoop(x rt.Nat) Odd {
 	frames := []uint64{}
 	natStack := []rt.Nat{}
 	evenStack := []Even{}
@@ -2766,8 +3336,31 @@ func OddOfNat(x rt.Nat) Odd {
 	}
 }
 
+// oddOfNatRec is Lean's `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:189).
+func oddOfNatRec(x rt.Nat, depth int) Odd {
+	if x.IsZero() {
+		return OddSucc{E: EvenZero{}, Alt: rt.None[Even]()}
+	}
+	n := x.Sub(rt.NatOf(1))
+	var x5 Even
+	if depth < 200 {
+		x5 = evenOfNatRec(n, depth+1)
+	} else {
+		x5 = evenOfNatLoop(n)
+	}
+	if n.Mod(rt.NatOf(3)).IsZero() {
+		return OddSucc{E: x5, Alt: rt.Some(Even(EvenZero{}))}
+	}
+	return OddSucc{E: x5, Alt: rt.None[Even]()}
+}
+
 // EvenCount is Lean's `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195).
 func EvenCount(x Even) rt.Pair[rt.Nat, rt.Nat] {
+	return evenCountRec(x, 0)
+}
+
+// evenCountLoop is Lean's `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:195).
+func evenCountLoop(x Even) rt.Pair[rt.Nat, rt.Nat] {
 	frames := []uint64{}
 	evenStack := []Even{}
 	pairStack := []rt.Pair[rt.Nat, rt.Nat]{}
@@ -2848,8 +3441,34 @@ func EvenCount(x Even) rt.Pair[rt.Nat, rt.Nat] {
 	}
 }
 
+// evenCountRec is Lean's `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:195).
+func evenCountRec(x Even, depth int) rt.Pair[rt.Nat, rt.Nat] {
+	switch x := x.(type) {
+	case EvenZero:
+		return rt.PairOf(rt.NatOf(1), rt.NatOf(0))
+	case EvenSucc:
+		o := x.O
+		var x5 rt.Pair[rt.Nat, rt.Nat]
+		if depth < 200 {
+			x5 = oddCountRec(o, depth+1)
+		} else {
+			x5 = oddCountLoop(o)
+		}
+		fst := x5.Fst
+		snd := x5.Snd
+		return rt.PairOf(fst.Add(rt.NatOf(1)), snd)
+	default:
+		panic(rt.ErrUnreachable)
+	}
+}
+
 // OddCount is Lean's `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199).
 func OddCount(x Odd) rt.Pair[rt.Nat, rt.Nat] {
+	return oddCountRec(x, 0)
+}
+
+// oddCountLoop is Lean's `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:199).
+func oddCountLoop(x Odd) rt.Pair[rt.Nat, rt.Nat] {
 	frames := []uint64{}
 	evenStack := []Even{}
 	pairStack := []rt.Pair[rt.Nat, rt.Nat]{}
@@ -2927,6 +3546,32 @@ func OddCount(x Odd) rt.Pair[rt.Nat, rt.Nat] {
 		pairStack = rt.StackPush(pairStack, rt.PairOf(fst5.Add(rt.NatOf(1)), snd5.Add(y3)))
 		pc = rt.StackTop(frames)
 		frames = rt.StackPop(frames)
+	}
+}
+
+// oddCountRec is Lean's `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:199).
+func oddCountRec(x Odd, depth int) rt.Pair[rt.Nat, rt.Nat] {
+	switch x := x.(type) {
+	case OddSucc:
+		e := x.E
+		alt := x.Alt
+		var x2 rt.Pair[rt.Nat, rt.Nat]
+		if depth < 200 {
+			x2 = evenCountRec(e, depth+1)
+		} else {
+			x2 = evenCountLoop(e)
+		}
+		fst := x2.Fst
+		snd := x2.Snd
+		var y rt.Nat
+		if alt.IsSome() {
+			y = rt.NatOf(1)
+		} else {
+			y = rt.NatOf(0)
+		}
+		return rt.PairOf(fst.Add(rt.NatOf(1)), snd.Add(y))
+	default:
+		panic(rt.ErrUnreachable)
 	}
 }
 

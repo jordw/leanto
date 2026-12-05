@@ -96,6 +96,11 @@ type Cmd = Set | IfPos | Both | Skip
 
 def b_tree_size(x: BTree) -> int:
     """Lean: `Fixtures.TreeRec.BTree.size` (Fixtures/TreeRec.lean:17)."""
+    return _b_tree_size_rec(x, 0)
+
+
+def _b_tree_size_loop(x: BTree) -> int:
+    """Lean: `Fixtures.TreeRec.BTree.size.loop` (Fixtures/TreeRec.lean:17)."""
     frames: tuple[int, ...] = rt.stack_new()
     b_tree_stack: tuple[BTree, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
@@ -144,8 +149,32 @@ def b_tree_size(x: BTree) -> int:
                 continue
 
 
+def _b_tree_size_rec(x: BTree, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.BTree.size.rec` (Fixtures/TreeRec.lean:17)."""
+    match x:
+        case Leaf():
+            return 0
+        case Node(l=l, r=r):
+            size: int
+            if depth < 200:
+                size = _b_tree_size_rec(l, depth + 1)
+            else:
+                size = _b_tree_size_loop(l)
+            size2: int
+            if depth < 200:
+                size2 = _b_tree_size_rec(r, depth + 1)
+            else:
+                size2 = _b_tree_size_loop(r)
+            return size + 1 + size2
+
+
 def b_tree_sum(x: BTree) -> int:
     """Lean: `Fixtures.TreeRec.BTree.sum` (Fixtures/TreeRec.lean:22)."""
+    return _b_tree_sum_rec(x, 0)
+
+
+def _b_tree_sum_loop(x: BTree) -> int:
+    """Lean: `Fixtures.TreeRec.BTree.sum.loop` (Fixtures/TreeRec.lean:22)."""
     frames: tuple[int, ...] = rt.stack_new()
     b_tree_stack: tuple[BTree, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
@@ -200,8 +229,32 @@ def b_tree_sum(x: BTree) -> int:
                 continue
 
 
+def _b_tree_sum_rec(x: BTree, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.BTree.sum.rec` (Fixtures/TreeRec.lean:22)."""
+    match x:
+        case Leaf():
+            return 0
+        case Node(l=l, v=v, r=r):
+            sum_: int
+            if depth < 200:
+                sum_ = _b_tree_sum_rec(l, depth + 1)
+            else:
+                sum_ = _b_tree_sum_loop(l)
+            sum2: int
+            if depth < 200:
+                sum2 = _b_tree_sum_rec(r, depth + 1)
+            else:
+                sum2 = _b_tree_sum_loop(r)
+            return sum_ + v + sum2
+
+
 def b_tree_depth(x: BTree) -> int:
     """Lean: `Fixtures.TreeRec.BTree.depth` (Fixtures/TreeRec.lean:27)."""
+    return _b_tree_depth_rec(x, 0)
+
+
+def _b_tree_depth_loop(x: BTree) -> int:
+    """Lean: `Fixtures.TreeRec.BTree.depth.loop` (Fixtures/TreeRec.lean:27)."""
     frames: tuple[int, ...] = rt.stack_new()
     b_tree_stack: tuple[BTree, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
@@ -255,8 +308,37 @@ def b_tree_depth(x: BTree) -> int:
                 continue
 
 
+def _b_tree_depth_rec(x: BTree, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.BTree.depth.rec` (Fixtures/TreeRec.lean:27)."""
+    y: int
+    match x:
+        case Leaf():
+            return 0
+        case Node(l=l, r=r):
+            x3: int
+            if depth < 200:
+                x3 = _b_tree_depth_rec(l, depth + 1)
+            else:
+                x3 = _b_tree_depth_loop(l)
+            x4: int
+            if depth < 200:
+                x4 = _b_tree_depth_rec(r, depth + 1)
+            else:
+                x4 = _b_tree_depth_loop(r)
+            if x3 <= x4:
+                y = x4
+            else:
+                y = x3
+    return y + 1
+
+
 def b_tree_mirror(x: BTree) -> BTree:
     """Lean: `Fixtures.TreeRec.BTree.mirror` (Fixtures/TreeRec.lean:32)."""
+    return _b_tree_mirror_rec(x, 0)
+
+
+def _b_tree_mirror_loop(x: BTree) -> BTree:
+    """Lean: `Fixtures.TreeRec.BTree.mirror.loop` (Fixtures/TreeRec.lean:32)."""
     frames: tuple[int, ...] = rt.stack_new()
     b_tree_stack: tuple[BTree, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
@@ -311,8 +393,32 @@ def b_tree_mirror(x: BTree) -> BTree:
                 continue
 
 
+def _b_tree_mirror_rec(x: BTree, depth: int) -> BTree:
+    """Lean: `Fixtures.TreeRec.BTree.mirror.rec` (Fixtures/TreeRec.lean:32)."""
+    match x:
+        case Leaf():
+            return x
+        case Node(l=l, v=v, r=r):
+            mirror: BTree
+            if depth < 200:
+                mirror = _b_tree_mirror_rec(r, depth + 1)
+            else:
+                mirror = _b_tree_mirror_loop(r)
+            mirror2: BTree
+            if depth < 200:
+                mirror2 = _b_tree_mirror_rec(l, depth + 1)
+            else:
+                mirror2 = _b_tree_mirror_loop(l)
+            return Node(l=mirror, v=v, r=mirror2)
+
+
 def b_tree_capped(cap: int, x: BTree) -> int:
     """Lean: `Fixtures.TreeRec.BTree.capped` (Fixtures/TreeRec.lean:37)."""
+    return _b_tree_capped_rec(cap, x, 0)
+
+
+def _b_tree_capped_loop(cap: int, x: BTree) -> int:
+    """Lean: `Fixtures.TreeRec.BTree.capped.loop` (Fixtures/TreeRec.lean:37)."""
     frames: tuple[int, ...] = rt.stack_new()
     b_tree_stack: tuple[BTree, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
@@ -382,8 +488,36 @@ def b_tree_capped(cap: int, x: BTree) -> int:
                 continue
 
 
+def _b_tree_capped_rec(cap: int, x: BTree, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.BTree.capped.rec` (Fixtures/TreeRec.lean:37)."""
+    match x:
+        case Leaf():
+            return 1
+        case Node(l=l, v=v, r=r):
+            a: int
+            if depth < 200:
+                a = _b_tree_capped_rec(cap, l, depth + 1)
+            else:
+                a = _b_tree_capped_loop(cap, l)
+            x3 = a + v
+            if cap < x3:
+                return a
+            else:
+                capped: int
+                if depth < 200:
+                    capped = _b_tree_capped_rec(cap, r, depth + 1)
+                else:
+                    capped = _b_tree_capped_loop(cap, r)
+                return x3 + capped
+
+
 def b_tree_balanced_labels(x: BTree) -> tuple[int, tuple[int, ...]]:
     """Lean: `Fixtures.TreeRec.BTree.balancedLabels` (Fixtures/TreeRec.lean:45)."""
+    return _b_tree_balanced_labels_rec(x, 0)
+
+
+def _b_tree_balanced_labels_loop(x: BTree) -> tuple[int, tuple[int, ...]]:
+    """Lean: `Fixtures.TreeRec.BTree.balancedLabels.loop` (Fixtures/TreeRec.lean:45)."""
     frames: tuple[int, ...] = rt.stack_new()
     b_tree_stack: tuple[BTree, ...] = rt.stack_new()
     pair_stack: tuple[tuple[int, tuple[int, ...]], ...] = rt.stack_new()
@@ -460,6 +594,39 @@ def b_tree_balanced_labels(x: BTree) -> tuple[int, tuple[int, ...]]:
                 pc = rt.stack_top(frames)
                 frames = rt.stack_pop(frames)
                 continue
+
+
+def _b_tree_balanced_labels_rec(x: BTree, depth: int) -> tuple[int, tuple[int, ...]]:
+    """Lean: `Fixtures.TreeRec.BTree.balancedLabels.rec` (Fixtures/TreeRec.lean:45)."""
+    match x:
+        case Leaf():
+            return (0, ())
+        case Node(l=l, v=v, r=r):
+            x5: tuple[int, tuple[int, ...]]
+            if depth < 200:
+                x5 = _b_tree_balanced_labels_rec(l, depth + 1)
+            else:
+                x5 = _b_tree_balanced_labels_loop(l)
+            fst = x5[0]
+            snd = x5[1]
+            x6: tuple[int, tuple[int, ...]]
+            if depth < 200:
+                x6 = _b_tree_balanced_labels_rec(r, depth + 1)
+            else:
+                x6 = _b_tree_balanced_labels_loop(r)
+            fst2 = x6[0]
+            snd2 = x6[1]
+            x9 = fst + 1 + fst2
+            y: bool
+            x13 = rt.nat_mod(fst, 2) == 0
+            if x13:
+                y = rt.nat_mod(fst2, 2) == 0
+            else:
+                y = x13
+            if y:
+                return (x9, rt.list_cons(v, snd2))
+            else:
+                return (x9, snd)
 
 
 def b_tree_left_path(x: int) -> BTree:
@@ -613,6 +780,11 @@ def peano_of_nat(x: int) -> Peano:
 
 def peano_fib(x: Peano) -> int:
     """Lean: `Fixtures.TreeRec.Peano.fib` (Fixtures/TreeRec.lean:90)."""
+    return _peano_fib_rec(x, 0)
+
+
+def _peano_fib_loop(x: Peano) -> int:
+    """Lean: `Fixtures.TreeRec.Peano.fib.loop` (Fixtures/TreeRec.lean:90)."""
     frames: tuple[int, ...] = rt.stack_new()
     peano_stack: tuple[Peano, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
@@ -669,6 +841,29 @@ def peano_fib(x: Peano) -> int:
                 pc = rt.stack_top(frames)
                 frames = rt.stack_pop(frames)
                 continue
+
+
+def _peano_fib_rec(x: Peano, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.Peano.fib.rec` (Fixtures/TreeRec.lean:90)."""
+    match x:
+        case Z():
+            return 0
+        case S(p=p):
+            match p:
+                case Z():
+                    return 1
+                case S(p=p2):
+                    fib_: int
+                    if depth < 200:
+                        fib_ = _peano_fib_rec(p2, depth + 1)
+                    else:
+                        fib_ = _peano_fib_loop(p2)
+                    fib2: int
+                    if depth < 200:
+                        fib2 = _peano_fib_rec(p, depth + 1)
+                    else:
+                        fib2 = _peano_fib_loop(p)
+                    return fib_ + fib2
 
 
 def is_even(x: int) -> bool:
@@ -729,6 +924,11 @@ def is_odd(x: int) -> bool:
 
 def even_sum(x: int) -> int:
     """Lean: `Fixtures.TreeRec.evenSum` (Fixtures/TreeRec.lean:109)."""
+    return _even_sum_rec(x, 0)
+
+
+def _even_sum_loop(x: int) -> int:
+    """Lean: `Fixtures.TreeRec.evenSum.loop` (Fixtures/TreeRec.lean:109)."""
     frames: tuple[int, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
     nat_list_stack: tuple[tuple[int, ...], ...] = rt.stack_new()
@@ -791,8 +991,27 @@ def even_sum(x: int) -> int:
             continue
 
 
+def _even_sum_rec(x: int, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.evenSum.rec` (Fixtures/TreeRec.lean:109)."""
+    if x == 0:
+        return 0
+    else:
+        n = rt.nat_sub(x, 1)
+        odd_words_: tuple[int, ...]
+        if depth < 200:
+            odd_words_ = _odd_words_rec(n, depth + 1)
+        else:
+            odd_words_ = _odd_words_loop(n)
+        return n + 1 + len(odd_words_)
+
+
 def odd_words(x: int) -> tuple[int, ...]:
     """Lean: `Fixtures.TreeRec.oddWords` (Fixtures/TreeRec.lean:113)."""
+    return _odd_words_rec(x, 0)
+
+
+def _odd_words_loop(x: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.TreeRec.oddWords.loop` (Fixtures/TreeRec.lean:113)."""
     frames: tuple[int, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
     nat_list_stack: tuple[tuple[int, ...], ...] = rt.stack_new()
@@ -855,8 +1074,27 @@ def odd_words(x: int) -> tuple[int, ...]:
                 continue
 
 
+def _odd_words_rec(x: int, depth: int) -> tuple[int, ...]:
+    """Lean: `Fixtures.TreeRec.oddWords.rec` (Fixtures/TreeRec.lean:113)."""
+    if x == 0:
+        return ()
+    else:
+        n = rt.nat_sub(x, 1)
+        even_sum_: int
+        if depth < 200:
+            even_sum_ = _even_sum_rec(n, depth + 1)
+        else:
+            even_sum_ = _even_sum_loop(n)
+        return rt.list_cons(rt.nat_mod(even_sum_, 10), rt.list_cons(n, ()))
+
+
 def term_eval(env: tuple[tuple[str, int], ...], x: Term) -> int:
     """Lean: `Fixtures.TreeRec.Term.eval` (Fixtures/TreeRec.lean:135)."""
+    return _term_eval_rec(env, x, 0)
+
+
+def _term_eval_loop(env: tuple[tuple[str, int], ...], x: Term) -> int:
+    """Lean: `Fixtures.TreeRec.Term.eval.loop` (Fixtures/TreeRec.lean:135)."""
     frames: tuple[int, ...] = rt.stack_new()
     cmd_stack: tuple[Cmd, ...] = rt.stack_new()
     pair_list_stack: tuple[tuple[tuple[str, int], ...], ...] = rt.stack_new()
@@ -1046,8 +1284,56 @@ def term_eval(env: tuple[tuple[str, int], ...], x: Term) -> int:
                 continue
 
 
+def _term_eval_rec(env: tuple[tuple[str, int], ...], x: Term, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.Term.eval.rec` (Fixtures/TreeRec.lean:135)."""
+    match x:
+        case Num(n=n):
+            return n
+        case Var(x=x4):
+            x9 = rt.option_map(lambda x2: x2[1], next((x5 for x5 in env if x5[0] == x4), None))
+            if x9 is None:
+                return 0
+            else:
+                val = x9
+                return val
+        case Add(a=a, b=b):
+            eval4: int
+            if depth < 200:
+                eval4 = _term_eval_rec(env, a, depth + 1)
+            else:
+                eval4 = _term_eval_loop(env, a)
+            eval5: int
+            if depth < 200:
+                eval5 = _term_eval_rec(env, b, depth + 1)
+            else:
+                eval5 = _term_eval_loop(env, b)
+            return eval4 + eval5
+        case Neg(a=a2):
+            eval6: int
+            if depth < 200:
+                eval6 = _term_eval_rec(env, a2, depth + 1)
+            else:
+                eval6 = _term_eval_loop(env, a2)
+            return -eval6
+        case Seq(s=s, body=body):
+            exec2: tuple[tuple[str, int], ...]
+            if depth < 200:
+                exec2 = _cmd_exec_rec(env, s, depth + 1)
+            else:
+                exec2 = _cmd_exec_loop(env, s)
+            if depth < 200:
+                return _term_eval_rec(exec2, body, depth + 1)
+            else:
+                return _term_eval_loop(exec2, body)
+
+
 def cmd_exec(env: tuple[tuple[str, int], ...], x: Cmd) -> tuple[tuple[str, int], ...]:
     """Lean: `Fixtures.TreeRec.Cmd.exec` (Fixtures/TreeRec.lean:142)."""
+    return _cmd_exec_rec(env, x, 0)
+
+
+def _cmd_exec_loop(env: tuple[tuple[str, int], ...], x: Cmd) -> tuple[tuple[str, int], ...]:
+    """Lean: `Fixtures.TreeRec.Cmd.exec.loop` (Fixtures/TreeRec.lean:142)."""
     frames: tuple[int, ...] = rt.stack_new()
     cmd_stack: tuple[Cmd, ...] = rt.stack_new()
     pair_list_stack: tuple[tuple[tuple[str, int], ...], ...] = rt.stack_new()
@@ -1228,8 +1514,53 @@ def cmd_exec(env: tuple[tuple[str, int], ...], x: Cmd) -> tuple[tuple[str, int],
             continue
 
 
+def _cmd_exec_rec(env: tuple[tuple[str, int], ...], x: Cmd, depth: int) -> tuple[tuple[str, int], ...]:
+    """Lean: `Fixtures.TreeRec.Cmd.exec.rec` (Fixtures/TreeRec.lean:142)."""
+    x2: BEq[str] = BEq(beq=lambda a, b: a == b)
+    match x:
+        case Set(x=x3, t=t):
+            eval2: int
+            if depth < 200:
+                eval2 = _term_eval_rec(env, t, depth + 1)
+            else:
+                eval2 = _term_eval_loop(env, t)
+            return rt.list_cons((x3, eval2), tuple(x4 for x4 in env if not x2.beq(x4[0], x3)))
+        case IfPos(c=c, t=t2, e=e):
+            eval3: int
+            if depth < 200:
+                eval3 = _term_eval_rec(env, c, depth + 1)
+            else:
+                eval3 = _term_eval_loop(env, c)
+            if 0 < eval3:
+                if depth < 200:
+                    return _cmd_exec_rec(env, t2, depth + 1)
+                else:
+                    return _cmd_exec_loop(env, t2)
+            elif depth < 200:
+                return _cmd_exec_rec(env, e, depth + 1)
+            else:
+                return _cmd_exec_loop(env, e)
+        case Both(a=a, b=b):
+            exec_: tuple[tuple[str, int], ...]
+            if depth < 200:
+                exec_ = _cmd_exec_rec(env, a, depth + 1)
+            else:
+                exec_ = _cmd_exec_loop(env, a)
+            if depth < 200:
+                return _cmd_exec_rec(exec_, b, depth + 1)
+            else:
+                return _cmd_exec_loop(exec_, b)
+        case Skip():
+            return env
+
+
 def term_size(x: Term) -> int:
     """Lean: `Fixtures.TreeRec.Term.size` (Fixtures/TreeRec.lean:152)."""
+    return _term_size_rec(x, 0)
+
+
+def _term_size_loop(x: Term) -> int:
+    """Lean: `Fixtures.TreeRec.Term.size.loop` (Fixtures/TreeRec.lean:152)."""
     frames: tuple[int, ...] = rt.stack_new()
     cmd_stack: tuple[Cmd, ...] = rt.stack_new()
     term_stack: tuple[Term, ...] = rt.stack_new()
@@ -1424,8 +1755,51 @@ def term_size(x: Term) -> int:
                 continue
 
 
+def _term_size_rec(x: Term, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.Term.size.rec` (Fixtures/TreeRec.lean:152)."""
+    match x:
+        case Add(a=a, b=b):
+            size7: int
+            if depth < 200:
+                size7 = _term_size_rec(a, depth + 1)
+            else:
+                size7 = _term_size_loop(a)
+            size8: int
+            if depth < 200:
+                size8 = _term_size_rec(b, depth + 1)
+            else:
+                size8 = _term_size_loop(b)
+            return size7 + size8 + 1
+        case Neg(a=a2):
+            size9: int
+            if depth < 200:
+                size9 = _term_size_rec(a2, depth + 1)
+            else:
+                size9 = _term_size_loop(a2)
+            return size9 + 1
+        case Seq(s=s, body=body):
+            size10: int
+            if depth < 200:
+                size10 = _cmd_size_rec(s, depth + 1)
+            else:
+                size10 = _cmd_size_loop(s)
+            size11: int
+            if depth < 200:
+                size11 = _term_size_rec(body, depth + 1)
+            else:
+                size11 = _term_size_loop(body)
+            return size10 + size11 + 1
+        case _:
+            return 1
+
+
 def cmd_size(x: Cmd) -> int:
     """Lean: `Fixtures.TreeRec.Cmd.size` (Fixtures/TreeRec.lean:158)."""
+    return _cmd_size_rec(x, 0)
+
+
+def _cmd_size_loop(x: Cmd) -> int:
+    """Lean: `Fixtures.TreeRec.Cmd.size.loop` (Fixtures/TreeRec.lean:158)."""
     frames: tuple[int, ...] = rt.stack_new()
     cmd_stack: tuple[Cmd, ...] = rt.stack_new()
     term_stack: tuple[Term, ...] = rt.stack_new()
@@ -1618,6 +1992,49 @@ def cmd_size(x: Cmd) -> int:
                 pc = rt.stack_top(frames)
                 frames = rt.stack_pop(frames)
                 continue
+
+
+def _cmd_size_rec(x: Cmd, depth: int) -> int:
+    """Lean: `Fixtures.TreeRec.Cmd.size.rec` (Fixtures/TreeRec.lean:158)."""
+    match x:
+        case Set(t=t):
+            size: int
+            if depth < 200:
+                size = _term_size_rec(t, depth + 1)
+            else:
+                size = _term_size_loop(t)
+            return size + 1
+        case IfPos(c=c, t=t2, e=e):
+            size2: int
+            if depth < 200:
+                size2 = _term_size_rec(c, depth + 1)
+            else:
+                size2 = _term_size_loop(c)
+            size3: int
+            if depth < 200:
+                size3 = _cmd_size_rec(t2, depth + 1)
+            else:
+                size3 = _cmd_size_loop(t2)
+            size4: int
+            if depth < 200:
+                size4 = _cmd_size_rec(e, depth + 1)
+            else:
+                size4 = _cmd_size_loop(e)
+            return size2 + size3 + size4 + 1
+        case Both(a=a, b=b):
+            size5: int
+            if depth < 200:
+                size5 = _cmd_size_rec(a, depth + 1)
+            else:
+                size5 = _cmd_size_loop(a)
+            size6: int
+            if depth < 200:
+                size6 = _cmd_size_rec(b, depth + 1)
+            else:
+                size6 = _cmd_size_loop(b)
+            return size5 + size6 + 1
+        case Skip():
+            return 1
 
 
 def term_sum_to(x: int) -> Term:

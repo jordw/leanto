@@ -45,9 +45,9 @@ module Fixtures
             y = 0
           end
         elsif w == "evalDeep"
-          return Leanto::Rt.int_to_nat(Fixtures::TreeRec.term_eval([], Fixtures::TreeRec.term_sum_to(n)))
+          return Leanto::Rt.int_to_nat(Fixtures::TreeRec.term_eval_owned([], Fixtures::TreeRec.term_sum_to(n)))
         elsif w == "evalSmall"
-          return (0...(n >> 2)).to_a.reduce(0) { |acc, i| acc + Fixtures::TreeRec.term_eval([], Fixtures::TreeRec.term_left_sum(Leanto::Rt.nat_mod(i, 4))).abs }
+          return (0...(n >> 2)).to_a.reduce(0) { |acc, i| acc + Fixtures::TreeRec.term_eval_owned([], Fixtures::TreeRec.term_left_sum(Leanto::Rt.nat_mod(i, 4))).abs }
         else
           return 0
         end

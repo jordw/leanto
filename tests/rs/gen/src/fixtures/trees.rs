@@ -474,8 +474,152 @@ impl Chain {
     }
 }
 
+/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:112)
+pub(crate) fn value_sum_spec_0_for_in_loop(as2: List<Value>, as_: List<Value>, b: Int) -> Int {
+    let mut frames: List<u64> = List::new();
+    let mut value_stack: List<Value> = List::new();
+    let mut int_stack: List<Int> = List::new();
+    let mut value_list_stack: List<List<Value>> = List::new();
+    let mut pair_list_stack: List<List<(String, Value)>> = List::new();
+    value_list_stack = value_list_stack.push(as2);
+    value_list_stack = value_list_stack.push(as_);
+    int_stack = int_stack.push(b);
+    let mut pc = 2u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = value_stack.take_last();
+            match x2 {
+                Value::Num { n: n2 } => {
+                    if frames.is_empty() {
+                        return n2;
+                    } else {
+                        int_stack = int_stack.push(n2);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Value::Arr { xs: xs2 } => {
+                    let s2 = Int::from(0);
+                    let x4 = xs2;
+                    value_list_stack = value_list_stack.push(x4.clone());
+                    value_list_stack = value_list_stack.push(x4);
+                    int_stack = int_stack.push(s2);
+                    pc = 2u64;
+                    continue;
+                }
+                Value::Obj { kvs: kvs2 } => {
+                    pair_list_stack = pair_list_stack.push(kvs2);
+                    pc = 1u64;
+                    continue;
+                }
+                _ => {
+                    if frames.is_empty() {
+                        return Int::from(0);
+                    } else {
+                        int_stack = int_stack.push(Int::from(0));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+            }
+        } else if pc == 1u64 {
+            let x5 = pair_list_stack.take_last();
+            if x5.is_empty() {
+                if frames.is_empty() {
+                    return Int::from(0);
+                } else {
+                    int_stack = int_stack.push(Int::from(0));
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x5[0].clone();
+                let tail2 = x5.skip(1);
+                pair_list_stack = pair_list_stack.push(tail2);
+                frames = frames.push(3u64);
+                value_stack = value_stack.push(head2.1);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 2u64 {
+            let b2 = int_stack.take_last();
+            let as_2 = value_list_stack.take_last();
+            let as3 = value_list_stack.take_last();
+            if as_2.is_empty() {
+                if frames.is_empty() {
+                    return b2;
+                } else {
+                    int_stack = int_stack.push(b2);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head3 = as_2[0].clone();
+                let tail3 = as_2.skip(1);
+                value_list_stack = value_list_stack.push(as3);
+                int_stack = int_stack.push(b2);
+                value_list_stack = value_list_stack.push(tail3);
+                frames = frames.push(4u64);
+                value_stack = value_stack.push(head3);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 3u64 {
+            let sum5 = int_stack.take_last();
+            let tail4 = pair_list_stack.take_last();
+            int_stack = int_stack.push(sum5);
+            frames = frames.push(5u64);
+            pair_list_stack = pair_list_stack.push(tail4);
+            pc = 1u64;
+            continue;
+        } else if pc == 4u64 {
+            let sum6 = int_stack.take_last();
+            let tail5 = value_list_stack.take_last();
+            let b3 = int_stack.take_last();
+            let as4 = value_list_stack.take_last();
+            value_list_stack = value_list_stack.push(as4);
+            value_list_stack = value_list_stack.push(tail5);
+            int_stack = int_stack.push(b3 + sum6);
+            pc = 2u64;
+            continue;
+        } else {
+            let sum_pairs4 = int_stack.take_last();
+            let sum7_ = int_stack.take_last();
+            if frames.is_empty() {
+                return sum7_ + sum_pairs4;
+            } else {
+                int_stack = int_stack.push(sum7_ + sum_pairs4);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:112)
+pub(crate) fn value_sum_spec_0_for_in_loop2(as2: List<Value>, as_: List<Value>, b: Int, depth: usize) -> Int {
+    if as_.is_empty() { b } else {
+        let head = as_[0].clone();
+        let tail = as_.skip(1);
+        let sum2 = if depth < 200 { value_sum_rec(head, depth + 1) } else { value_sum_loop(head) };
+        if depth < 200 {
+            value_sum_spec_0_for_in_loop2(as2, tail, b + sum2, depth + 1)
+        } else { value_sum_spec_0_for_in_loop(as2, tail, b + sum2) }
+    }
+}
+
 /// Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)
 pub fn tree_size(x: Tree) -> Nat {
+    tree_size_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:59)
+pub(crate) fn tree_size_loop(x: Tree) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut tree_stack: List<Tree> = List::new();
     let mut tree_list_stack: List<List<Tree>> = List::new();
@@ -546,8 +690,23 @@ pub fn tree_size(x: Tree) -> Nat {
     }
 }
 
+/// Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:59)
+pub(crate) fn tree_size_rec(x: Tree, depth: usize) -> Nat {
+    match x {
+        Tree::Node { children, .. } => {
+            let size_list = if depth < 200 { tree_size_list_rec(children, depth + 1) } else { tree_size_list_loop(children) };
+            1 + size_list
+        }
+    }
+}
+
 /// Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)
 pub fn tree_size_list(x: List<Tree>) -> Nat {
+    tree_size_list_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:62)
+pub(crate) fn tree_size_list_loop(x: List<Tree>) -> Nat {
     let mut frames: List<u64> = List::new();
     let mut tree_stack: List<Tree> = List::new();
     let mut tree_list_stack: List<List<Tree>> = List::new();
@@ -615,6 +774,17 @@ pub fn tree_size_list(x: List<Tree>) -> Nat {
                 continue;
             }
         }
+    }
+}
+
+/// Lean: `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:62)
+pub(crate) fn tree_size_list_rec(x: List<Tree>, depth: usize) -> Nat {
+    if x.is_empty() { Nat::from(0) } else {
+        let head = x[0].clone();
+        let tail = x.skip(1);
+        let size = if depth < 200 { tree_size_rec(head, depth + 1) } else { tree_size_loop(head) };
+        let size_list2 = if depth < 200 { tree_size_list_rec(tail, depth + 1) } else { tree_size_list_loop(tail) };
+        size + size_list2
     }
 }
 
@@ -741,6 +911,11 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
 
 /// Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)
 pub fn value_sum(x: Value) -> Int {
+    value_sum_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:112)
+pub(crate) fn value_sum_loop(x: Value) -> Int {
     let mut frames: List<u64> = List::new();
     let mut value_stack: List<Value> = List::new();
     let mut int_stack: List<Int> = List::new();
@@ -864,8 +1039,29 @@ pub fn value_sum(x: Value) -> Int {
     }
 }
 
+/// Lean: `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:112)
+pub(crate) fn value_sum_rec(x: Value, depth: usize) -> Int {
+    match x {
+        Value::Num { n } => n,
+        Value::Arr { xs } => {
+            let s = Int::from(0);
+            let x3 = xs;
+            if depth < 200 { value_sum_spec_0_for_in_loop2(x3.clone(), x3, s, depth + 1) } else { value_sum_spec_0_for_in_loop(x3.clone(), x3, s) }
+        }
+        Value::Obj { kvs } => {
+            if depth < 200 { value_sum_pairs_rec(kvs, depth + 1) } else { value_sum_pairs_loop(kvs) }
+        }
+        _ => Int::from(0),
+    }
+}
+
 /// Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)
 pub fn value_sum_pairs(x: List<(String, Value)>) -> Int {
+    value_sum_pairs_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:122)
+pub(crate) fn value_sum_pairs_loop(x: List<(String, Value)>) -> Int {
     let mut frames: List<u64> = List::new();
     let mut value_stack: List<Value> = List::new();
     let mut int_stack: List<Int> = List::new();
@@ -989,6 +1185,17 @@ pub fn value_sum_pairs(x: List<(String, Value)>) -> Int {
     }
 }
 
+/// Lean: `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:122)
+pub(crate) fn value_sum_pairs_rec(x: List<(String, Value)>, depth: usize) -> Int {
+    if x.is_empty() { Int::from(0) } else {
+        let head = x[0].clone();
+        let tail = x.skip(1);
+        let sum = if depth < 200 { value_sum_rec(head.1, depth + 1) } else { value_sum_loop(head.1) };
+        let sum_pairs = if depth < 200 { value_sum_pairs_rec(tail, depth + 1) } else { value_sum_pairs_loop(tail) };
+        sum + sum_pairs
+    }
+}
+
 /// Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)
 pub fn value_sample(mut x: Nat) -> Value {
     let mut n_stack: List<Nat> = List::new();
@@ -1031,6 +1238,11 @@ pub fn value_get_(v: Value, k: String) -> Option<Value> {
 
 /// Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)
 pub fn expr_eval(env: List<(String, Int)>, x: Expr) -> Int {
+    expr_eval_rec(env, x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:142)
+pub(crate) fn expr_eval_loop(env: List<(String, Int)>, x: Expr) -> Int {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
     let mut pair_list_stack: List<List<(String, Int)>> = List::new();
@@ -1245,8 +1457,43 @@ pub fn expr_eval(env: List<(String, Int)>, x: Expr) -> Int {
     }
 }
 
+/// Lean: `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:142)
+pub(crate) fn expr_eval_rec(env: List<(String, Int)>, x: Expr, depth: usize) -> Int {
+    match x {
+        Expr::Lit { n } => n,
+        Expr::Var { x: x4 } => {
+            let x9 = env.find(|x5| x5.0 == x4).map(|x2| x2.1);
+            x9.unwrap_or(Int::from(0))
+        }
+        Expr::Add { a, b } => {
+            let a = *a;
+            let b = *b;
+            let eval2 = if depth < 200 { expr_eval_rec(env.clone(), a, depth + 1) } else { expr_eval_loop(env.clone(), a) };
+            let eval3 = if depth < 200 { expr_eval_rec(env, b, depth + 1) } else { expr_eval_loop(env, b) };
+            eval2 + eval3
+        }
+        Expr::Mul { a: a2, b: b2 } => {
+            let a2 = *a2;
+            let b2 = *b2;
+            let eval4 = if depth < 200 { expr_eval_rec(env.clone(), a2, depth + 1) } else { expr_eval_loop(env.clone(), a2) };
+            let eval5 = if depth < 200 { expr_eval_rec(env, b2, depth + 1) } else { expr_eval_loop(env, b2) };
+            eval4 * eval5
+        }
+        Expr::Block { body, result } => {
+            let result = *result;
+            let exec_list = if depth < 200 { stmt_exec_list_rec(env, body, depth + 1) } else { stmt_exec_list_loop(env, body) };
+            if depth < 200 { expr_eval_rec(exec_list, result, depth + 1) } else { expr_eval_loop(exec_list, result) }
+        }
+    }
+}
+
 /// Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)
 pub fn stmt_exec(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
+    stmt_exec_rec(env, x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:149)
+pub(crate) fn stmt_exec_loop(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
     let mut pair_list_stack: List<List<(String, Int)>> = List::new();
@@ -1453,8 +1700,30 @@ pub fn stmt_exec(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
     }
 }
 
+/// Lean: `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:149)
+pub(crate) fn stmt_exec_rec(env: List<(String, Int)>, x: Stmt, depth: usize) -> List<(String, Int)> {
+    match x {
+        Stmt::Assign { x: x2, e } => {
+            let eval6 = if depth < 200 { expr_eval_rec(env.clone(), e, depth + 1) } else { expr_eval_loop(env.clone(), e) };
+            List::cons((x2, eval6), env)
+        }
+        Stmt::IfPos { cond, then_s, else_s } => {
+            let eval7 = if depth < 200 { expr_eval_rec(env.clone(), cond, depth + 1) } else { expr_eval_loop(env.clone(), cond) };
+            if 0 < eval7 {
+                if depth < 200 { stmt_exec_list_rec(env, then_s, depth + 1) } else { stmt_exec_list_loop(env, then_s) }
+            } else if depth < 200 { stmt_exec_list_rec(env, else_s, depth + 1) } else { stmt_exec_list_loop(env, else_s) }
+        }
+        Stmt::Skip => env,
+    }
+}
+
 /// Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)
 pub fn stmt_exec_list(env: List<(String, Int)>, x: List<Stmt>) -> List<(String, Int)> {
+    stmt_exec_list_rec(env, x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:154)
+pub(crate) fn stmt_exec_list_loop(env: List<(String, Int)>, x: List<Stmt>) -> List<(String, Int)> {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
     let mut pair_list_stack: List<List<(String, Int)>> = List::new();
@@ -1661,8 +1930,23 @@ pub fn stmt_exec_list(env: List<(String, Int)>, x: List<Stmt>) -> List<(String, 
     }
 }
 
+/// Lean: `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:154)
+pub(crate) fn stmt_exec_list_rec(env: List<(String, Int)>, x: List<Stmt>, depth: usize) -> List<(String, Int)> {
+    if x.is_empty() { env } else {
+        let head = x[0].clone();
+        let tail = x.skip(1);
+        let exec = if depth < 200 { stmt_exec_rec(env, head, depth + 1) } else { stmt_exec_loop(env, head) };
+        if depth < 200 { stmt_exec_list_rec(exec, tail, depth + 1) } else { stmt_exec_list_loop(exec, tail) }
+    }
+}
+
 /// Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)
 pub fn expr_render(x: Expr) -> String {
+    expr_render_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:161)
+pub(crate) fn expr_render_loop(x: Expr) -> String {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
     let mut str_stack: List<String> = List::new();
@@ -1893,8 +2177,41 @@ pub fn expr_render(x: Expr) -> String {
     }
 }
 
+/// Lean: `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:161)
+pub(crate) fn expr_render_rec(x: Expr, depth: usize) -> String {
+    match x {
+        Expr::Lit { n } => n.to_string(),
+        Expr::Var { x: x3 } => x3,
+        Expr::Add { a, b } => {
+            let a = *a;
+            let b = *b;
+            let render = if depth < 200 { expr_render_rec(a, depth + 1) } else { expr_render_loop(a) };
+            let render2 = if depth < 200 { expr_render_rec(b, depth + 1) } else { expr_render_loop(b) };
+            String::from("(") + &render + " + " + &render2 + ")"
+        }
+        Expr::Mul { a: a2, b: b2 } => {
+            let a2 = *a2;
+            let b2 = *b2;
+            let render3 = if depth < 200 { expr_render_rec(a2, depth + 1) } else { expr_render_loop(a2) };
+            let render4 = if depth < 200 { expr_render_rec(b2, depth + 1) } else { expr_render_loop(b2) };
+            render3 + " * " + &render4
+        }
+        Expr::Block { body, result } => {
+            let result = *result;
+            let render_list = if depth < 200 { stmt_render_list_rec(body, depth + 1) } else { stmt_render_list_loop(body) };
+            let render5 = if depth < 200 { expr_render_rec(result, depth + 1) } else { expr_render_loop(result) };
+            String::from("{ ") + &render_list + &render5 + " }"
+        }
+    }
+}
+
 /// Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)
 pub fn stmt_render(x: Stmt) -> String {
+    stmt_render_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:168)
+pub(crate) fn stmt_render_loop(x: Stmt) -> String {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
     let mut str_stack: List<String> = List::new();
@@ -2125,8 +2442,30 @@ pub fn stmt_render(x: Stmt) -> String {
     }
 }
 
+/// Lean: `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:168)
+pub(crate) fn stmt_render_rec(x: Stmt, depth: usize) -> String {
+    match x {
+        Stmt::Assign { x: x2, e } => {
+            let render6 = if depth < 200 { expr_render_rec(e, depth + 1) } else { expr_render_loop(e) };
+            x2 + " := " + &render6
+        }
+        Stmt::IfPos { cond, then_s, else_s } => {
+            let render7 = if depth < 200 { expr_render_rec(cond, depth + 1) } else { expr_render_loop(cond) };
+            let render_list2 = if depth < 200 { stmt_render_list_rec(then_s, depth + 1) } else { stmt_render_list_loop(then_s) };
+            let render_list3 = if depth < 200 { stmt_render_list_rec(else_s, depth + 1) } else { stmt_render_list_loop(else_s) };
+            String::from("if ") + &render7 + " { " + &render_list2 + "} else { " + &render_list3 + "}"
+        }
+        Stmt::Skip => String::from("skip"),
+    }
+}
+
 /// Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)
 pub fn stmt_render_list(x: List<Stmt>) -> String {
+    stmt_render_list_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:172)
+pub(crate) fn stmt_render_list_loop(x: List<Stmt>) -> String {
     let mut frames: List<u64> = List::new();
     let mut expr_stack: List<Expr> = List::new();
     let mut str_stack: List<String> = List::new();
@@ -2357,6 +2696,17 @@ pub fn stmt_render_list(x: List<Stmt>) -> String {
     }
 }
 
+/// Lean: `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:172)
+pub(crate) fn stmt_render_list_rec(x: List<Stmt>, depth: usize) -> String {
+    if x.is_empty() { String::from("") } else {
+        let head = x[0].clone();
+        let tail = x.skip(1);
+        let render8 = if depth < 200 { stmt_render_rec(head, depth + 1) } else { stmt_render_loop(head) };
+        let render_list4 = if depth < 200 { stmt_render_list_rec(tail, depth + 1) } else { stmt_render_list_loop(tail) };
+        render8 + "; " + &render_list4
+    }
+}
+
 /// Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)
 pub fn expr_chain(n: Nat) -> Expr {
     let assigns = List::range(&n).map(|i| {
@@ -2387,6 +2737,11 @@ pub fn expr_chain(n: Nat) -> Expr {
 
 /// Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
 pub fn even_of_nat(x: Nat) -> Even {
+    even_of_nat_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:186)
+pub(crate) fn even_of_nat_loop(x: Nat) -> Even {
     let mut frames: List<u64> = List::new();
     let mut nat_stack: List<Nat> = List::new();
     let mut even_stack: List<Even> = List::new();
@@ -2455,8 +2810,22 @@ pub fn even_of_nat(x: Nat) -> Even {
     }
 }
 
+/// Lean: `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:186)
+pub(crate) fn even_of_nat_rec(x: Nat, depth: usize) -> Even {
+    if x == 0 { Even::Zero } else {
+        let n = x - 1;
+        let of_nat = if depth < 200 { odd_of_nat_rec(n, depth + 1) } else { odd_of_nat_loop(n) };
+        Even::Succ { o: Box::new(of_nat) }
+    }
+}
+
 /// Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
 pub fn odd_of_nat(x: Nat) -> Odd {
+    odd_of_nat_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:189)
+pub(crate) fn odd_of_nat_loop(x: Nat) -> Odd {
     let mut frames: List<u64> = List::new();
     let mut nat_stack: List<Nat> = List::new();
     let mut even_stack: List<Even> = List::new();
@@ -2527,8 +2896,24 @@ pub fn odd_of_nat(x: Nat) -> Odd {
     }
 }
 
+/// Lean: `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:189)
+pub(crate) fn odd_of_nat_rec(x: Nat, depth: usize) -> Odd {
+    if x == 0 { Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) } } else {
+        let n = x - 1;
+        let x5 = if depth < 200 { even_of_nat_rec(n.clone(), depth + 1) } else { even_of_nat_loop(n.clone()) };
+        if n % 3 == 0 {
+            Odd::Succ { e: Box::new(x5), alt: Box::new(Some(Even::Zero)) }
+        } else { Odd::Succ { e: Box::new(x5), alt: Box::new(None) } }
+    }
+}
+
 /// Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)
 pub fn even_count(x: Even) -> (Nat, Nat) {
+    even_count_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:195)
+pub(crate) fn even_count_loop(x: Even) -> (Nat, Nat) {
     let mut frames: List<u64> = List::new();
     let mut even_stack: List<Even> = List::new();
     let mut pair_stack: List<(Nat, Nat)> = List::new();
@@ -2597,8 +2982,27 @@ pub fn even_count(x: Even) -> (Nat, Nat) {
     }
 }
 
+/// Lean: `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:195)
+pub(crate) fn even_count_rec(x: Even, depth: usize) -> (Nat, Nat) {
+    match x {
+        Even::Zero => (Nat::from(1), Nat::from(0)),
+        Even::Succ { o } => {
+            let o = *o;
+            let x5 = if depth < 200 { odd_count_rec(o, depth + 1) } else { odd_count_loop(o) };
+            let fst = x5.0.clone();
+            let snd = x5.1;
+            (fst + 1, snd)
+        }
+    }
+}
+
 /// Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)
 pub fn odd_count(x: Odd) -> (Nat, Nat) {
+    odd_count_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:199)
+pub(crate) fn odd_count_loop(x: Odd) -> (Nat, Nat) {
     let mut frames: List<u64> = List::new();
     let mut even_stack: List<Even> = List::new();
     let mut pair_stack: List<(Nat, Nat)> = List::new();
@@ -2663,6 +3067,21 @@ pub fn odd_count(x: Odd) -> (Nat, Nat) {
                 frames = frames.pop();
                 continue;
             }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:199)
+pub(crate) fn odd_count_rec(x: Odd, depth: usize) -> (Nat, Nat) {
+    match x {
+        Odd::Succ { e, alt } => {
+            let e = *e;
+            let alt = *alt;
+            let x2 = if depth < 200 { even_count_rec(e, depth + 1) } else { even_count_loop(e) };
+            let fst = x2.0.clone();
+            let snd = x2.1;
+            let y = if alt.is_some() { Nat::from(1) } else { Nat::from(0) };
+            (fst + 1, snd + y)
         }
     }
 }

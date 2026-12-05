@@ -36,6 +36,11 @@ module Fixtures
 
     # Lean: `Fixtures.TreeRec.BTree.size` (Fixtures/TreeRec.lean:17)
     def b_tree_size(x)
+      b_tree_size_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.BTree.size.loop` (Fixtures/TreeRec.lean:17)
+    def b_tree_size_loop(x)
       frames = Leanto::Rt.stack_new
       b_tree_stack = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
@@ -91,8 +96,35 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.BTree.size.rec` (Fixtures/TreeRec.lean:17)
+    def b_tree_size_rec(x, depth)
+      case x
+      when BTree::Leaf
+        0
+      when BTree::Node
+        l = x.l
+        r = x.r
+        if depth < 200
+          size = b_tree_size_rec(l, depth + 1)
+        else
+          size = b_tree_size_loop(l)
+        end
+        if depth < 200
+          size2 = b_tree_size_rec(r, depth + 1)
+        else
+          size2 = b_tree_size_loop(r)
+        end
+        size + 1 + size2
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.BTree.sum` (Fixtures/TreeRec.lean:22)
     def b_tree_sum(x)
+      b_tree_sum_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.BTree.sum.loop` (Fixtures/TreeRec.lean:22)
+    def b_tree_sum_loop(x)
       frames = Leanto::Rt.stack_new
       b_tree_stack = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
@@ -155,8 +187,36 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.BTree.sum.rec` (Fixtures/TreeRec.lean:22)
+    def b_tree_sum_rec(x, depth)
+      case x
+      when BTree::Leaf
+        0
+      when BTree::Node
+        l = x.l
+        v = x.v
+        r = x.r
+        if depth < 200
+          sum = b_tree_sum_rec(l, depth + 1)
+        else
+          sum = b_tree_sum_loop(l)
+        end
+        if depth < 200
+          sum2 = b_tree_sum_rec(r, depth + 1)
+        else
+          sum2 = b_tree_sum_loop(r)
+        end
+        sum + v + sum2
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.BTree.depth` (Fixtures/TreeRec.lean:27)
     def b_tree_depth(x)
+      b_tree_depth_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.BTree.depth.loop` (Fixtures/TreeRec.lean:27)
+    def b_tree_depth_loop(x)
       frames = Leanto::Rt.stack_new
       b_tree_stack = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
@@ -217,8 +277,40 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.BTree.depth.rec` (Fixtures/TreeRec.lean:27)
+    def b_tree_depth_rec(x, depth)
+      case x
+      when BTree::Leaf
+        return 0
+      when BTree::Node
+        l = x.l
+        r = x.r
+        if depth < 200
+          x3 = b_tree_depth_rec(l, depth + 1)
+        else
+          x3 = b_tree_depth_loop(l)
+        end
+        if depth < 200
+          x4 = b_tree_depth_rec(r, depth + 1)
+        else
+          x4 = b_tree_depth_loop(r)
+        end
+        if x3 <= x4
+          y = x4
+        else
+          y = x3
+        end
+      end
+      y + 1
+    end
+
     # Lean: `Fixtures.TreeRec.BTree.mirror` (Fixtures/TreeRec.lean:32)
     def b_tree_mirror(x)
+      b_tree_mirror_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.BTree.mirror.loop` (Fixtures/TreeRec.lean:32)
+    def b_tree_mirror_loop(x)
       frames = Leanto::Rt.stack_new
       b_tree_stack = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
@@ -281,8 +373,36 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.BTree.mirror.rec` (Fixtures/TreeRec.lean:32)
+    def b_tree_mirror_rec(x, depth)
+      case x
+      when BTree::Leaf
+        x
+      when BTree::Node
+        l = x.l
+        v = x.v
+        r = x.r
+        if depth < 200
+          mirror = b_tree_mirror_rec(r, depth + 1)
+        else
+          mirror = b_tree_mirror_loop(r)
+        end
+        if depth < 200
+          mirror2 = b_tree_mirror_rec(l, depth + 1)
+        else
+          mirror2 = b_tree_mirror_loop(l)
+        end
+        BTree::Node.new(l: mirror, v:, r: mirror2)
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.BTree.capped` (Fixtures/TreeRec.lean:37)
     def b_tree_capped(cap, x)
+      b_tree_capped_rec(cap, x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.BTree.capped.loop` (Fixtures/TreeRec.lean:37)
+    def b_tree_capped_loop(cap, x)
       frames = Leanto::Rt.stack_new
       b_tree_stack = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
@@ -362,8 +482,41 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.BTree.capped.rec` (Fixtures/TreeRec.lean:37)
+    def b_tree_capped_rec(cap, x, depth)
+      case x
+      when BTree::Leaf
+        1
+      when BTree::Node
+        l = x.l
+        v = x.v
+        r = x.r
+        if depth < 200
+          a = b_tree_capped_rec(cap, l, depth + 1)
+        else
+          a = b_tree_capped_loop(cap, l)
+        end
+        x3 = a + v
+        if cap < x3
+          a
+        else
+          if depth < 200
+            capped = b_tree_capped_rec(cap, r, depth + 1)
+          else
+            capped = b_tree_capped_loop(cap, r)
+          end
+          x3 + capped
+        end
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.BTree.balancedLabels` (Fixtures/TreeRec.lean:45)
     def b_tree_balanced_labels(x)
+      b_tree_balanced_labels_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.BTree.balancedLabels.loop` (Fixtures/TreeRec.lean:45)
+    def b_tree_balanced_labels_loop(x)
       frames = Leanto::Rt.stack_new
       b_tree_stack = Leanto::Rt.stack_new
       pair_stack = Leanto::Rt.stack_new
@@ -447,6 +600,44 @@ module Fixtures
             frames = Leanto::Rt.stack_pop(frames)
             next
           end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.TreeRec.BTree.balancedLabels.rec` (Fixtures/TreeRec.lean:45)
+    def b_tree_balanced_labels_rec(x, depth)
+      case x
+      when BTree::Leaf
+        [0, []]
+      when BTree::Node
+        l = x.l
+        v = x.v
+        r = x.r
+        if depth < 200
+          x5 = b_tree_balanced_labels_rec(l, depth + 1)
+        else
+          x5 = b_tree_balanced_labels_loop(l)
+        end
+        fst = x5[0]
+        snd = x5[1]
+        if depth < 200
+          x6 = b_tree_balanced_labels_rec(r, depth + 1)
+        else
+          x6 = b_tree_balanced_labels_loop(r)
+        end
+        fst2 = x6[0]
+        snd2 = x6[1]
+        x9 = fst + 1 + fst2
+        x13 = Leanto::Rt.nat_mod(fst, 2) == 0
+        if x13
+          y = Leanto::Rt.nat_mod(fst2, 2) == 0
+        else
+          y = x13
+        end
+        if y
+          [x9, [v, *snd2]]
+        else
+          [x9, snd]
         end
       end
     end
@@ -623,6 +814,11 @@ module Fixtures
 
     # Lean: `Fixtures.TreeRec.Peano.fib` (Fixtures/TreeRec.lean:90)
     def peano_fib(x)
+      peano_fib_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.Peano.fib.loop` (Fixtures/TreeRec.lean:90)
+    def peano_fib_loop(x)
       frames = Leanto::Rt.stack_new
       peano_stack = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
@@ -686,6 +882,33 @@ module Fixtures
             frames = Leanto::Rt.stack_pop(frames)
             next
           end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.TreeRec.Peano.fib.rec` (Fixtures/TreeRec.lean:90)
+    def peano_fib_rec(x, depth)
+      case x
+      when Peano::Z
+        0
+      when Peano::S
+        p = x.p
+        case p
+        when Peano::Z
+          1
+        when Peano::S
+          p2 = p.p
+          if depth < 200
+            fib = peano_fib_rec(p2, depth + 1)
+          else
+            fib = peano_fib_loop(p2)
+          end
+          if depth < 200
+            fib2 = peano_fib_rec(p, depth + 1)
+          else
+            fib2 = peano_fib_loop(p)
+          end
+          fib + fib2
         end
       end
     end
@@ -756,6 +979,11 @@ module Fixtures
 
     # Lean: `Fixtures.TreeRec.evenSum` (Fixtures/TreeRec.lean:109)
     def even_sum(x)
+      even_sum_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.evenSum.loop` (Fixtures/TreeRec.lean:109)
+    def even_sum_loop(x)
       frames = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
       nat_list_stack = Leanto::Rt.stack_new
@@ -824,8 +1052,28 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.evenSum.rec` (Fixtures/TreeRec.lean:109)
+    def even_sum_rec(x, depth)
+      if x == 0
+        0
+      else
+        n = Leanto::Rt.nat_sub(x, 1)
+        if depth < 200
+          odd_words = odd_words_rec(n, depth + 1)
+        else
+          odd_words = odd_words_loop(n)
+        end
+        n + 1 + odd_words.length
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.oddWords` (Fixtures/TreeRec.lean:113)
     def odd_words(x)
+      odd_words_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.oddWords.loop` (Fixtures/TreeRec.lean:113)
+    def odd_words_loop(x)
       frames = Leanto::Rt.stack_new
       nat_stack = Leanto::Rt.stack_new
       nat_list_stack = Leanto::Rt.stack_new
@@ -894,8 +1142,33 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.oddWords.rec` (Fixtures/TreeRec.lean:113)
+    def odd_words_rec(x, depth)
+      if x == 0
+        []
+      else
+        n = Leanto::Rt.nat_sub(x, 1)
+        if depth < 200
+          even_sum = even_sum_rec(n, depth + 1)
+        else
+          even_sum = even_sum_loop(n)
+        end
+        [Leanto::Rt.nat_mod(even_sum, 10), *[n, *[]]]
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.Term.eval` (Fixtures/TreeRec.lean:135)
     def term_eval(env, x)
+      term_eval_rec(env, x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.Term.eval.owned` (Fixtures/TreeRec.lean:135)
+    def term_eval_owned(env, x)
+      term_eval_rec_owned(env, x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.Term.eval.loop` (Fixtures/TreeRec.lean:135)
+    def term_eval_loop(env, x)
       frames = Leanto::Rt.stack_new
       cmd_stack = Leanto::Rt.stack_new
       pair_list_stack = Leanto::Rt.stack_new
@@ -1110,8 +1383,119 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.Term.eval.rec` (Fixtures/TreeRec.lean:135)
+    def term_eval_rec(env, x, depth)
+      case x
+      when Term::Num
+        n = x.n
+        n
+      when Term::Var
+        x4 = x.x
+        x9 = env.find { |x5| x5[0] == x4 }&.then { |x2| x2[1] }
+        if x9.nil?
+          0
+        else
+          val = x9
+          val
+        end
+      when Term::Add
+        a = x.a
+        b = x.b
+        if depth < 200
+          eval4 = term_eval_rec(env, a, depth + 1)
+        else
+          eval4 = term_eval_loop(env, a)
+        end
+        if depth < 200
+          eval5 = term_eval_rec(env, b, depth + 1)
+        else
+          eval5 = term_eval_loop(env, b)
+        end
+        eval4 + eval5
+      when Term::Neg
+        a2 = x.a
+        if depth < 200
+          eval6 = term_eval_rec(env, a2, depth + 1)
+        else
+          eval6 = term_eval_loop(env, a2)
+        end
+        -eval6
+      when Term::Seq
+        s = x.s
+        body = x.body
+        if depth < 200
+          exec2 = cmd_exec_rec(env, s, depth + 1)
+        else
+          exec2 = cmd_exec_loop(env, s)
+        end
+        if depth < 200
+          term_eval_rec(exec2, body, depth + 1)
+        else
+          term_eval_loop(exec2, body)
+        end
+      end
+    end
+
+    # Lean: `Fixtures.TreeRec.Term.eval.rec.owned` (Fixtures/TreeRec.lean:135)
+    def term_eval_rec_owned(env, x, depth)
+      case x
+      when Term::Num
+        n = x.n
+        n
+      when Term::Var
+        x4 = x.x
+        x9 = env.find { |x5| x5[0] == x4 }&.then { |x2| x2[1] }
+        if x9.nil?
+          0
+        else
+          val = x9
+          val
+        end
+      when Term::Add
+        a = x.a
+        b = x.b
+        if depth < 200
+          eval4 = term_eval_rec(env, a, depth + 1)
+        else
+          eval4 = term_eval_loop(env, a)
+        end
+        if depth < 200
+          eval5 = term_eval_rec(env, b, depth + 1)
+        else
+          eval5 = term_eval_loop(env, b)
+        end
+        eval4 + eval5
+      when Term::Neg
+        a2 = x.a
+        if depth < 200
+          eval6 = term_eval_rec_owned(env, a2, depth + 1)
+        else
+          eval6 = term_eval_loop(env, a2)
+        end
+        -eval6
+      when Term::Seq
+        s = x.s
+        body = x.body
+        if depth < 200
+          exec2 = cmd_exec_rec_owned(env, s, depth + 1)
+        else
+          exec2 = cmd_exec_loop(env, s)
+        end
+        if depth < 200
+          term_eval_rec(exec2, body, depth + 1)
+        else
+          term_eval_loop(exec2, body)
+        end
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.Cmd.exec` (Fixtures/TreeRec.lean:142)
     def cmd_exec(env, x)
+      cmd_exec_rec(env, x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.Cmd.exec.loop` (Fixtures/TreeRec.lean:142)
+    def cmd_exec_loop(env, x)
       frames = Leanto::Rt.stack_new
       cmd_stack = Leanto::Rt.stack_new
       pair_list_stack = Leanto::Rt.stack_new
@@ -1314,8 +1698,115 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.Cmd.exec.rec` (Fixtures/TreeRec.lean:142)
+    def cmd_exec_rec(env, x, depth)
+      x2 = Lean::BEq.new(beq: ->(a, b) { a == b })
+      case x
+      when Cmd::Set
+        x3 = x.x
+        t = x.t
+        if depth < 200
+          eval2 = term_eval_rec(env, t, depth + 1)
+        else
+          eval2 = term_eval_loop(env, t)
+        end
+        [[x3, eval2], *env.select { |x4| !x2.beq.(x4[0], x3) }]
+      when Cmd::IfPos
+        c = x.c
+        t2 = x.t
+        e = x.e
+        if depth < 200
+          eval3 = term_eval_rec(env, c, depth + 1)
+        else
+          eval3 = term_eval_loop(env, c)
+        end
+        if 0 < eval3
+          if depth < 200
+            cmd_exec_rec(env, t2, depth + 1)
+          else
+            cmd_exec_loop(env, t2)
+          end
+        elsif depth < 200
+          cmd_exec_rec(env, e, depth + 1)
+        else
+          cmd_exec_loop(env, e)
+        end
+      when Cmd::Both
+        a = x.a
+        b = x.b
+        if depth < 200
+          exec = cmd_exec_rec(env, a, depth + 1)
+        else
+          exec = cmd_exec_loop(env, a)
+        end
+        if depth < 200
+          cmd_exec_rec(exec, b, depth + 1)
+        else
+          cmd_exec_loop(exec, b)
+        end
+      when Cmd::Skip
+        env
+      end
+    end
+
+    # Lean: `Fixtures.TreeRec.Cmd.exec.rec.owned` (Fixtures/TreeRec.lean:142)
+    def cmd_exec_rec_owned(env, x, depth)
+      x2 = Lean::BEq.new(beq: ->(a, b) { a == b })
+      case x
+      when Cmd::Set
+        x3 = x.x
+        t = x.t
+        if depth < 200
+          eval2 = term_eval_rec(env, t, depth + 1)
+        else
+          eval2 = term_eval_loop(env, t)
+        end
+        [[x3, eval2], *env.select { |x4| !x2.beq.(x4[0], x3) }]
+      when Cmd::IfPos
+        c = x.c
+        t2 = x.t
+        e = x.e
+        if depth < 200
+          eval3 = term_eval_rec(env, c, depth + 1)
+        else
+          eval3 = term_eval_loop(env, c)
+        end
+        if 0 < eval3
+          if depth < 200
+            cmd_exec_rec(env, t2, depth + 1)
+          else
+            cmd_exec_loop(env, t2)
+          end
+        elsif depth < 200
+          cmd_exec_rec(env, e, depth + 1)
+        else
+          cmd_exec_loop(env, e)
+        end
+      when Cmd::Both
+        a = x.a
+        b = x.b
+        if depth < 200
+          exec = cmd_exec_rec_owned(env, a, depth + 1)
+        else
+          exec = cmd_exec_loop(env, a)
+        end
+        if depth < 200
+          cmd_exec_rec(exec, b, depth + 1)
+        else
+          cmd_exec_loop(exec, b)
+        end
+      when Cmd::Skip
+        env
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.Term.size` (Fixtures/TreeRec.lean:152)
     def term_size(x)
+      term_size_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.Term.size.loop` (Fixtures/TreeRec.lean:152)
+    def term_size_loop(x)
       frames = Leanto::Rt.stack_new
       cmd_stack = Leanto::Rt.stack_new
       term_stack = Leanto::Rt.stack_new
@@ -1533,8 +2024,57 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.Term.size.rec` (Fixtures/TreeRec.lean:152)
+    def term_size_rec(x, depth)
+      case x
+      when Term::Add
+        a = x.a
+        b = x.b
+        if depth < 200
+          size7 = term_size_rec(a, depth + 1)
+        else
+          size7 = term_size_loop(a)
+        end
+        if depth < 200
+          size8 = term_size_rec(b, depth + 1)
+        else
+          size8 = term_size_loop(b)
+        end
+        size7 + size8 + 1
+      when Term::Neg
+        a2 = x.a
+        if depth < 200
+          size9 = term_size_rec(a2, depth + 1)
+        else
+          size9 = term_size_loop(a2)
+        end
+        size9 + 1
+      when Term::Seq
+        s = x.s
+        body = x.body
+        if depth < 200
+          size10 = cmd_size_rec(s, depth + 1)
+        else
+          size10 = cmd_size_loop(s)
+        end
+        if depth < 200
+          size11 = term_size_rec(body, depth + 1)
+        else
+          size11 = term_size_loop(body)
+        end
+        size10 + size11 + 1
+      else
+        1
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.Cmd.size` (Fixtures/TreeRec.lean:158)
     def cmd_size(x)
+      cmd_size_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.TreeRec.Cmd.size.loop` (Fixtures/TreeRec.lean:158)
+    def cmd_size_loop(x)
       frames = Leanto::Rt.stack_new
       cmd_stack = Leanto::Rt.stack_new
       term_stack = Leanto::Rt.stack_new
@@ -1752,6 +2292,56 @@ module Fixtures
       end
     end
 
+    # Lean: `Fixtures.TreeRec.Cmd.size.rec` (Fixtures/TreeRec.lean:158)
+    def cmd_size_rec(x, depth)
+      case x
+      when Cmd::Set
+        t = x.t
+        if depth < 200
+          size = term_size_rec(t, depth + 1)
+        else
+          size = term_size_loop(t)
+        end
+        size + 1
+      when Cmd::IfPos
+        c = x.c
+        t2 = x.t
+        e = x.e
+        if depth < 200
+          size2 = term_size_rec(c, depth + 1)
+        else
+          size2 = term_size_loop(c)
+        end
+        if depth < 200
+          size3 = cmd_size_rec(t2, depth + 1)
+        else
+          size3 = cmd_size_loop(t2)
+        end
+        if depth < 200
+          size4 = cmd_size_rec(e, depth + 1)
+        else
+          size4 = cmd_size_loop(e)
+        end
+        size2 + size3 + size4 + 1
+      when Cmd::Both
+        a = x.a
+        b = x.b
+        if depth < 200
+          size5 = cmd_size_rec(a, depth + 1)
+        else
+          size5 = cmd_size_loop(a)
+        end
+        if depth < 200
+          size6 = cmd_size_rec(b, depth + 1)
+        else
+          size6 = cmd_size_loop(b)
+        end
+        size5 + size6 + 1
+      when Cmd::Skip
+        1
+      end
+    end
+
     # Lean: `Fixtures.TreeRec.Term.sumTo` (Fixtures/TreeRec.lean:165)
     def term_sum_to(x)
       n_stack = Leanto::Rt.stack_new
@@ -1932,13 +2522,13 @@ module Fixtures
         "sum=" + even_sum(n).to_s + " words=" + Lean.list_to_string(Lean.inst_to_string_nat(), odd_words(n))
       elsif which == "sumTo"
         t = term_sum_to(n)
-        "eval=" + term_eval([], t).to_s + " size=" + term_size(t).to_s
+        "eval=" + term_eval_owned([], t).to_s + " size=" + term_size(t).to_s
       elsif which == "leftSum"
         t2 = term_left_sum(n)
-        "eval=" + term_eval([], t2).to_s + " size=" + term_size(t2).to_s
+        "eval=" + term_eval_owned([], t2).to_s + " size=" + term_size(t2).to_s
       elsif which == "cmds"
         t3 = term_nested_cmds(n)
-        "eval=" + term_eval([], t3).to_s + " size=" + term_size(t3).to_s
+        "eval=" + term_eval_owned([], t3).to_s + " size=" + term_size(t3).to_s
       else
         "unknown"
       end
@@ -2076,6 +2666,6 @@ module Fixtures
       )
     end
 
-    private_class_method :term_nested_cmds_cmd_nest
+    private_class_method :b_tree_size_loop, :b_tree_size_rec, :b_tree_sum_loop, :b_tree_sum_rec, :b_tree_depth_loop, :b_tree_depth_rec, :b_tree_mirror_loop, :b_tree_mirror_rec, :b_tree_capped_loop, :b_tree_capped_rec, :b_tree_balanced_labels_loop, :b_tree_balanced_labels_rec, :peano_fib_loop, :peano_fib_rec, :even_sum_loop, :even_sum_rec, :odd_words_loop, :odd_words_rec, :term_eval_loop, :term_eval_rec, :term_eval_rec_owned, :cmd_exec_loop, :cmd_exec_rec, :cmd_exec_rec_owned, :term_size_loop, :term_size_rec, :cmd_size_loop, :cmd_size_rec, :term_nested_cmds_cmd_nest
   end
 end

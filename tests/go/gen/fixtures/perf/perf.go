@@ -61,10 +61,10 @@ func recBench(w string, n rt.Nat) rt.Nat {
 			y = rt.NatOf(0)
 		}
 	} else if w == "evalDeep" {
-		return treerec.TermEval(nil, treerec.TermSumTo(n)).ToNat()
+		return treerec.TermEvalOwned([]rt.Pair[string, rt.Int]{}, treerec.TermSumTo(n)).ToNat()
 	} else if w == "evalSmall" {
 		return rt.Foldl(rt.Range(n.Shr(rt.NatOf(2))), rt.NatOf(0), func(acc rt.Nat, i rt.Nat) rt.Nat {
-			return acc.Add(treerec.TermEval(nil, treerec.TermLeftSum(i.Mod(rt.NatOf(4)))).NatAbs())
+			return acc.Add(treerec.TermEvalOwned([]rt.Pair[string, rt.Int]{}, treerec.TermLeftSum(i.Mod(rt.NatOf(4)))).NatAbs())
 		})
 	} else {
 		return rt.NatOf(0)

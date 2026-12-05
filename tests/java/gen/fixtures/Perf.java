@@ -52,9 +52,9 @@ public final class Perf {
           y = BigInteger.ZERO;
         }
       } else if (w.equals("evalDeep")) {
-        return TreeRec.Term_eval(List.of(), TreeRec.Term_sumTo(n)).max(BigInteger.ZERO);
+        return TreeRec.Term_eval_owned(Rt.own(List.of()), TreeRec.Term_sumTo(n)).max(BigInteger.ZERO);
       } else if (w.equals("evalSmall")) {
-        return Rt.foldl(Rt.range(n.shiftRight(2)), BigInteger.ZERO, (BigInteger acc, BigInteger i) -> acc.add(TreeRec.Term_eval(List.of(), TreeRec.Term_leftSum(Rt.natMod(i, BigInteger.valueOf(4)))).abs()));
+        return Rt.foldl(Rt.range(n.shiftRight(2)), BigInteger.ZERO, (BigInteger acc, BigInteger i) -> acc.add(TreeRec.Term_eval_owned(Rt.own(List.of()), TreeRec.Term_leftSum(Rt.natMod(i, BigInteger.valueOf(4)))).abs()));
       } else {
         return BigInteger.ZERO;
       }

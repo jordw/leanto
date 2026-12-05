@@ -278,6 +278,11 @@ public final class TreeRec {
 
   /** Lean: `Fixtures.TreeRec.BTree.size` (Fixtures/TreeRec.lean:17) */
   public static BigInteger BTree_size(BTree x) {
+    return BTree_size_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.BTree.size.loop` (Fixtures/TreeRec.lean:17) */
+  private static BigInteger BTree_size_loop(BTree x) {
     List<Long> frames = Rt.stackNew();
     List<BTree> bTreeStack = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
@@ -333,8 +338,37 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.BTree.size.rec` (Fixtures/TreeRec.lean:17) */
+  private static BigInteger BTree_size_rec(BTree x, int depth) {
+    switch (x) {
+      case BTree.Leaf() -> {
+        return BigInteger.ZERO;
+      }
+      case BTree.Node(var l, _, var r) -> {
+        BigInteger size;
+        if (depth < 200) {
+          size = BTree_size_rec(l, depth + 1);
+        } else {
+          size = BTree_size_loop(l);
+        }
+        BigInteger size2;
+        if (depth < 200) {
+          size2 = BTree_size_rec(r, depth + 1);
+        } else {
+          size2 = BTree_size_loop(r);
+        }
+        return size.add(BigInteger.ONE).add(size2);
+      }
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.BTree.sum` (Fixtures/TreeRec.lean:22) */
   public static BigInteger BTree_sum(BTree x) {
+    return BTree_sum_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.BTree.sum.loop` (Fixtures/TreeRec.lean:22) */
+  private static BigInteger BTree_sum_loop(BTree x) {
     List<Long> frames = Rt.stackNew();
     List<BTree> bTreeStack = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
@@ -396,8 +430,37 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.BTree.sum.rec` (Fixtures/TreeRec.lean:22) */
+  private static BigInteger BTree_sum_rec(BTree x, int depth) {
+    switch (x) {
+      case BTree.Leaf() -> {
+        return BigInteger.ZERO;
+      }
+      case BTree.Node(var l, var v, var r) -> {
+        BigInteger sum;
+        if (depth < 200) {
+          sum = BTree_sum_rec(l, depth + 1);
+        } else {
+          sum = BTree_sum_loop(l);
+        }
+        BigInteger sum2;
+        if (depth < 200) {
+          sum2 = BTree_sum_rec(r, depth + 1);
+        } else {
+          sum2 = BTree_sum_loop(r);
+        }
+        return sum.add(v).add(sum2);
+      }
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.BTree.depth` (Fixtures/TreeRec.lean:27) */
   public static BigInteger BTree_depth(BTree x) {
+    return BTree_depth_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.BTree.depth.loop` (Fixtures/TreeRec.lean:27) */
+  private static BigInteger BTree_depth_loop(BTree x) {
     List<Long> frames = Rt.stackNew();
     List<BTree> bTreeStack = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
@@ -459,8 +522,43 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.BTree.depth.rec` (Fixtures/TreeRec.lean:27) */
+  private static BigInteger BTree_depth_rec(BTree x, int depth) {
+    BigInteger y;
+    switch (x) {
+      case BTree.Leaf() -> {
+        return BigInteger.ZERO;
+      }
+      case BTree.Node(var l, _, var r) -> {
+        BigInteger x3;
+        if (depth < 200) {
+          x3 = BTree_depth_rec(l, depth + 1);
+        } else {
+          x3 = BTree_depth_loop(l);
+        }
+        BigInteger x4;
+        if (depth < 200) {
+          x4 = BTree_depth_rec(r, depth + 1);
+        } else {
+          x4 = BTree_depth_loop(r);
+        }
+        if (x3.compareTo(x4) <= 0) {
+          y = x4;
+        } else {
+          y = x3;
+        }
+      }
+    }
+    return y.add(BigInteger.ONE);
+  }
+
   /** Lean: `Fixtures.TreeRec.BTree.mirror` (Fixtures/TreeRec.lean:32) */
   public static BTree BTree_mirror(BTree x) {
+    return BTree_mirror_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.BTree.mirror.loop` (Fixtures/TreeRec.lean:32) */
+  private static BTree BTree_mirror_loop(BTree x) {
     List<Long> frames = Rt.stackNew();
     List<BTree> bTreeStack = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
@@ -522,8 +620,37 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.BTree.mirror.rec` (Fixtures/TreeRec.lean:32) */
+  private static BTree BTree_mirror_rec(BTree x, int depth) {
+    switch (x) {
+      case BTree.Leaf() -> {
+        return x;
+      }
+      case BTree.Node(var l, var v, var r) -> {
+        BTree mirror;
+        if (depth < 200) {
+          mirror = BTree_mirror_rec(r, depth + 1);
+        } else {
+          mirror = BTree_mirror_loop(r);
+        }
+        BTree mirror2;
+        if (depth < 200) {
+          mirror2 = BTree_mirror_rec(l, depth + 1);
+        } else {
+          mirror2 = BTree_mirror_loop(l);
+        }
+        return new BTree.Node(mirror, v, mirror2);
+      }
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.BTree.capped` (Fixtures/TreeRec.lean:37) */
   public static BigInteger BTree_capped(BigInteger cap, BTree x) {
+    return BTree_capped_rec(cap, x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.BTree.capped.loop` (Fixtures/TreeRec.lean:37) */
+  private static BigInteger BTree_capped_loop(BigInteger cap, BTree x) {
     List<Long> frames = Rt.stackNew();
     List<BTree> bTreeStack = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
@@ -602,8 +729,42 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.BTree.capped.rec` (Fixtures/TreeRec.lean:37) */
+  private static BigInteger BTree_capped_rec(BigInteger cap, BTree x, int depth) {
+    switch (x) {
+      case BTree.Leaf() -> {
+        return BigInteger.ONE;
+      }
+      case BTree.Node(var l, var v, var r) -> {
+        BigInteger a;
+        if (depth < 200) {
+          a = BTree_capped_rec(cap, l, depth + 1);
+        } else {
+          a = BTree_capped_loop(cap, l);
+        }
+        BigInteger x3 = a.add(v);
+        if (cap.compareTo(x3) < 0) {
+          return a;
+        } else {
+          BigInteger capped;
+          if (depth < 200) {
+            capped = BTree_capped_rec(cap, r, depth + 1);
+          } else {
+            capped = BTree_capped_loop(cap, r);
+          }
+          return x3.add(capped);
+        }
+      }
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.BTree.balancedLabels` (Fixtures/TreeRec.lean:45) */
   public static Pair<BigInteger, List<BigInteger>> BTree_balancedLabels(BTree x) {
+    return BTree_balancedLabels_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.BTree.balancedLabels.loop` (Fixtures/TreeRec.lean:45) */
+  private static Pair<BigInteger, List<BigInteger>> BTree_balancedLabels_loop(BTree x) {
     List<Long> frames = Rt.stackNew();
     List<BTree> bTreeStack = Rt.stackNew();
     List<Pair<BigInteger, List<BigInteger>>> pairStack = Rt.stackNew();
@@ -686,6 +847,46 @@ public final class TreeRec {
           pc = Rt.stackTop(frames);
           frames = Rt.stackPop(frames);
           continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.TreeRec.BTree.balancedLabels.rec` (Fixtures/TreeRec.lean:45) */
+  private static Pair<BigInteger, List<BigInteger>> BTree_balancedLabels_rec(BTree x, int depth) {
+    switch (x) {
+      case BTree.Leaf() -> {
+        return new Pair<>(BigInteger.ZERO, List.of());
+      }
+      case BTree.Node(var l, var v, var r) -> {
+        Pair<BigInteger, List<BigInteger>> x5;
+        if (depth < 200) {
+          x5 = BTree_balancedLabels_rec(l, depth + 1);
+        } else {
+          x5 = BTree_balancedLabels_loop(l);
+        }
+        BigInteger fst = x5.fst();
+        List<BigInteger> snd = x5.snd();
+        Pair<BigInteger, List<BigInteger>> x6;
+        if (depth < 200) {
+          x6 = BTree_balancedLabels_rec(r, depth + 1);
+        } else {
+          x6 = BTree_balancedLabels_loop(r);
+        }
+        BigInteger fst2 = x6.fst();
+        List<BigInteger> snd2 = x6.snd();
+        BigInteger x9 = fst.add(BigInteger.ONE).add(fst2);
+        boolean y;
+        boolean x13 = Rt.natMod(fst, BigInteger.TWO).equals(BigInteger.ZERO);
+        if (x13) {
+          y = Rt.natMod(fst2, BigInteger.TWO).equals(BigInteger.ZERO);
+        } else {
+          y = x13;
+        }
+        if (y) {
+          return new Pair<>(x9, Rt.cons(v, snd2));
+        } else {
+          return new Pair<>(x9, snd);
         }
       }
     }
@@ -865,6 +1066,11 @@ public final class TreeRec {
 
   /** Lean: `Fixtures.TreeRec.Peano.fib` (Fixtures/TreeRec.lean:90) */
   public static BigInteger Peano_fib(Peano x) {
+    return Peano_fib_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.Peano.fib.loop` (Fixtures/TreeRec.lean:90) */
+  private static BigInteger Peano_fib_loop(Peano x) {
     List<Long> frames = Rt.stackNew();
     List<Peano> peanoStack = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
@@ -929,6 +1135,37 @@ public final class TreeRec {
           pc = Rt.stackTop(frames);
           frames = Rt.stackPop(frames);
           continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.TreeRec.Peano.fib.rec` (Fixtures/TreeRec.lean:90) */
+  private static BigInteger Peano_fib_rec(Peano x, int depth) {
+    switch (x) {
+      case Peano.Z() -> {
+        return BigInteger.ZERO;
+      }
+      case Peano.S(var p) -> {
+        switch (p) {
+          case Peano.Z() -> {
+            return BigInteger.ONE;
+          }
+          case Peano.S(var p2) -> {
+            BigInteger fib;
+            if (depth < 200) {
+              fib = Peano_fib_rec(p2, depth + 1);
+            } else {
+              fib = Peano_fib_loop(p2);
+            }
+            BigInteger fib2;
+            if (depth < 200) {
+              fib2 = Peano_fib_rec(p, depth + 1);
+            } else {
+              fib2 = Peano_fib_loop(p);
+            }
+            return fib.add(fib2);
+          }
         }
       }
     }
@@ -1000,6 +1237,11 @@ public final class TreeRec {
 
   /** Lean: `Fixtures.TreeRec.evenSum` (Fixtures/TreeRec.lean:109) */
   public static BigInteger evenSum(BigInteger x) {
+    return evenSum_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.evenSum.loop` (Fixtures/TreeRec.lean:109) */
+  private static BigInteger evenSum_loop(BigInteger x) {
     List<Long> frames = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
     List<List<BigInteger>> natListStack = Rt.stackNew();
@@ -1068,8 +1310,29 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.evenSum.rec` (Fixtures/TreeRec.lean:109) */
+  private static BigInteger evenSum_rec(BigInteger x, int depth) {
+    if (x.equals(BigInteger.ZERO)) {
+      return BigInteger.ZERO;
+    } else {
+      BigInteger n = Rt.natSub(x, BigInteger.ONE);
+      List<BigInteger> oddWords;
+      if (depth < 200) {
+        oddWords = oddWords_rec(n, depth + 1);
+      } else {
+        oddWords = oddWords_loop(n);
+      }
+      return n.add(BigInteger.ONE).add(BigInteger.valueOf(oddWords.size()));
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.oddWords` (Fixtures/TreeRec.lean:113) */
   public static List<BigInteger> oddWords(BigInteger x) {
+    return oddWords_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.oddWords.loop` (Fixtures/TreeRec.lean:113) */
+  private static List<BigInteger> oddWords_loop(BigInteger x) {
     List<Long> frames = Rt.stackNew();
     List<BigInteger> natStack = Rt.stackNew();
     List<List<BigInteger>> natListStack = Rt.stackNew();
@@ -1138,8 +1401,34 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.oddWords.rec` (Fixtures/TreeRec.lean:113) */
+  private static List<BigInteger> oddWords_rec(BigInteger x, int depth) {
+    if (x.equals(BigInteger.ZERO)) {
+      return List.of();
+    } else {
+      BigInteger n = Rt.natSub(x, BigInteger.ONE);
+      BigInteger evenSum;
+      if (depth < 200) {
+        evenSum = evenSum_rec(n, depth + 1);
+      } else {
+        evenSum = evenSum_loop(n);
+      }
+      return Rt.cons(Rt.natMod(evenSum, BigInteger.TEN), Rt.cons(n, List.of()));
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.Term.eval` (Fixtures/TreeRec.lean:135) */
   public static BigInteger Term_eval(List<Pair<String, BigInteger>> env, Term x) {
+    return Term_eval_rec(env, x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.Term.eval.owned` (Fixtures/TreeRec.lean:135) */
+  static BigInteger Term_eval_owned(List<Pair<String, BigInteger>> env, Term x) {
+    return Term_eval_rec_owned(env, x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.Term.eval.loop` (Fixtures/TreeRec.lean:135) */
+  private static BigInteger Term_eval_loop(List<Pair<String, BigInteger>> env, Term x) {
     List<Long> frames = Rt.stackNew();
     List<Cmd> cmdStack = Rt.stackNew();
     List<List<Pair<String, BigInteger>>> pairListStack = Rt.stackNew();
@@ -1349,8 +1638,123 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.Term.eval.rec` (Fixtures/TreeRec.lean:135) */
+  private static BigInteger Term_eval_rec(List<Pair<String, BigInteger>> env, Term x, int depth) {
+    switch (x) {
+      case Term.Num(var n) -> {
+        return n;
+      }
+      case Term.Var(var x4) -> {
+        Optional<BigInteger> x9 = Rt.find(env, (Pair<String, BigInteger> x5) -> x5.fst().equals(x4)).map((Pair<String, BigInteger> x2) -> x2.snd());
+        if (x9.isEmpty()) {
+          return BigInteger.ZERO;
+        } else {
+          BigInteger val = x9.get();
+          return val;
+        }
+      }
+      case Term.Add(var a, var b) -> {
+        BigInteger eval4;
+        if (depth < 200) {
+          eval4 = Term_eval_rec(env, a, depth + 1);
+        } else {
+          eval4 = Term_eval_loop(env, a);
+        }
+        BigInteger eval5;
+        if (depth < 200) {
+          eval5 = Term_eval_rec(env, b, depth + 1);
+        } else {
+          eval5 = Term_eval_loop(env, b);
+        }
+        return eval4.add(eval5);
+      }
+      case Term.Neg(var a2) -> {
+        BigInteger eval6;
+        if (depth < 200) {
+          eval6 = Term_eval_rec(env, a2, depth + 1);
+        } else {
+          eval6 = Term_eval_loop(env, a2);
+        }
+        return eval6.negate();
+      }
+      case Term.Seq(var s, var body) -> {
+        List<Pair<String, BigInteger>> exec2;
+        if (depth < 200) {
+          exec2 = Cmd_exec_rec(env, s, depth + 1);
+        } else {
+          exec2 = Cmd_exec_loop(env, s);
+        }
+        if (depth < 200) {
+          return Term_eval_rec(exec2, body, depth + 1);
+        } else {
+          return Term_eval_loop(exec2, body);
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.TreeRec.Term.eval.rec.owned` (Fixtures/TreeRec.lean:135) */
+  private static BigInteger Term_eval_rec_owned(List<Pair<String, BigInteger>> env, Term x, int depth) {
+    switch (x) {
+      case Term.Num(var n) -> {
+        return n;
+      }
+      case Term.Var(var x4) -> {
+        Optional<BigInteger> x9 = Rt.find(env, (Pair<String, BigInteger> x5) -> x5.fst().equals(x4)).map((Pair<String, BigInteger> x2) -> x2.snd());
+        if (x9.isEmpty()) {
+          return BigInteger.ZERO;
+        } else {
+          BigInteger val = x9.get();
+          return val;
+        }
+      }
+      case Term.Add(var a, var b) -> {
+        BigInteger eval4;
+        if (depth < 200) {
+          eval4 = Term_eval_rec(env, a, depth + 1);
+        } else {
+          eval4 = Term_eval_loop(env, a);
+        }
+        BigInteger eval5;
+        if (depth < 200) {
+          eval5 = Term_eval_rec(env, b, depth + 1);
+        } else {
+          eval5 = Term_eval_loop(env, b);
+        }
+        return eval4.add(eval5);
+      }
+      case Term.Neg(var a2) -> {
+        BigInteger eval6;
+        if (depth < 200) {
+          eval6 = Term_eval_rec_owned(env, a2, depth + 1);
+        } else {
+          eval6 = Term_eval_loop(env, a2);
+        }
+        return eval6.negate();
+      }
+      case Term.Seq(var s, var body) -> {
+        List<Pair<String, BigInteger>> exec2;
+        if (depth < 200) {
+          exec2 = Cmd_exec_rec_owned(env, s, depth + 1);
+        } else {
+          exec2 = Cmd_exec_loop(env, s);
+        }
+        if (depth < 200) {
+          return Term_eval_rec(exec2, body, depth + 1);
+        } else {
+          return Term_eval_loop(exec2, body);
+        }
+      }
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.Cmd.exec` (Fixtures/TreeRec.lean:142) */
   public static List<Pair<String, BigInteger>> Cmd_exec(List<Pair<String, BigInteger>> env, Cmd x) {
+    return Cmd_exec_rec(env, x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.Cmd.exec.loop` (Fixtures/TreeRec.lean:142) */
+  private static List<Pair<String, BigInteger>> Cmd_exec_loop(List<Pair<String, BigInteger>> env, Cmd x) {
     List<Long> frames = Rt.stackNew();
     List<Cmd> cmdStack = Rt.stackNew();
     List<List<Pair<String, BigInteger>>> pairListStack = Rt.stackNew();
@@ -1548,8 +1952,115 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.Cmd.exec.rec` (Fixtures/TreeRec.lean:142) */
+  private static List<Pair<String, BigInteger>> Cmd_exec_rec(List<Pair<String, BigInteger>> env, Cmd x, int depth) {
+    Lean.BEq<String> x2 = new Lean.BEq<>((String a, String b) -> a.equals(b));
+    switch (x) {
+      case Cmd.Set(var x3, var t) -> {
+        BigInteger eval2;
+        if (depth < 200) {
+          eval2 = Term_eval_rec(env, t, depth + 1);
+        } else {
+          eval2 = Term_eval_loop(env, t);
+        }
+        return Rt.cons(new Pair<>(x3, eval2), Rt.filter(env, (Pair<String, BigInteger> x4) -> !x2.beq().apply(x4.fst(), x3)));
+      }
+      case Cmd.IfPos(var c, var t2, var e) -> {
+        BigInteger eval3;
+        if (depth < 200) {
+          eval3 = Term_eval_rec(env, c, depth + 1);
+        } else {
+          eval3 = Term_eval_loop(env, c);
+        }
+        if (BigInteger.ZERO.compareTo(eval3) < 0) {
+          if (depth < 200) {
+            return Cmd_exec_rec(env, t2, depth + 1);
+          } else {
+            return Cmd_exec_loop(env, t2);
+          }
+        } else if (depth < 200) {
+          return Cmd_exec_rec(env, e, depth + 1);
+        } else {
+          return Cmd_exec_loop(env, e);
+        }
+      }
+      case Cmd.Both(var a, var b) -> {
+        List<Pair<String, BigInteger>> exec;
+        if (depth < 200) {
+          exec = Cmd_exec_rec(env, a, depth + 1);
+        } else {
+          exec = Cmd_exec_loop(env, a);
+        }
+        if (depth < 200) {
+          return Cmd_exec_rec(exec, b, depth + 1);
+        } else {
+          return Cmd_exec_loop(exec, b);
+        }
+      }
+      case Cmd.Skip() -> {
+        return env;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.TreeRec.Cmd.exec.rec.owned` (Fixtures/TreeRec.lean:142) */
+  private static List<Pair<String, BigInteger>> Cmd_exec_rec_owned(List<Pair<String, BigInteger>> env, Cmd x, int depth) {
+    Lean.BEq<String> x2 = new Lean.BEq<>((String a, String b) -> a.equals(b));
+    switch (x) {
+      case Cmd.Set(var x3, var t) -> {
+        BigInteger eval2;
+        if (depth < 200) {
+          eval2 = Term_eval_rec(env, t, depth + 1);
+        } else {
+          eval2 = Term_eval_loop(env, t);
+        }
+        return Rt.cons(new Pair<>(x3, eval2), Rt.filter(env, (Pair<String, BigInteger> x4) -> !x2.beq().apply(x4.fst(), x3)));
+      }
+      case Cmd.IfPos(var c, var t2, var e) -> {
+        BigInteger eval3;
+        if (depth < 200) {
+          eval3 = Term_eval_rec(env, c, depth + 1);
+        } else {
+          eval3 = Term_eval_loop(env, c);
+        }
+        if (BigInteger.ZERO.compareTo(eval3) < 0) {
+          if (depth < 200) {
+            return Cmd_exec_rec(env, t2, depth + 1);
+          } else {
+            return Cmd_exec_loop(env, t2);
+          }
+        } else if (depth < 200) {
+          return Cmd_exec_rec(env, e, depth + 1);
+        } else {
+          return Cmd_exec_loop(env, e);
+        }
+      }
+      case Cmd.Both(var a, var b) -> {
+        List<Pair<String, BigInteger>> exec;
+        if (depth < 200) {
+          exec = Cmd_exec_rec_owned(env, a, depth + 1);
+        } else {
+          exec = Cmd_exec_loop(env, a);
+        }
+        if (depth < 200) {
+          return Cmd_exec_rec(exec, b, depth + 1);
+        } else {
+          return Cmd_exec_loop(exec, b);
+        }
+      }
+      case Cmd.Skip() -> {
+        return env;
+      }
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.Term.size` (Fixtures/TreeRec.lean:152) */
   public static BigInteger Term_size(Term x) {
+    return Term_size_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.Term.size.loop` (Fixtures/TreeRec.lean:152) */
+  private static BigInteger Term_size_loop(Term x) {
     List<Long> frames = Rt.stackNew();
     List<Cmd> cmdStack = Rt.stackNew();
     List<Term> termStack = Rt.stackNew();
@@ -1764,8 +2275,61 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.Term.size.rec` (Fixtures/TreeRec.lean:152) */
+  private static BigInteger Term_size_rec(Term x, int depth) {
+    switch (x) {
+      case Term.Add(var a, var b) -> {
+        BigInteger size7;
+        if (depth < 200) {
+          size7 = Term_size_rec(a, depth + 1);
+        } else {
+          size7 = Term_size_loop(a);
+        }
+        BigInteger size8;
+        if (depth < 200) {
+          size8 = Term_size_rec(b, depth + 1);
+        } else {
+          size8 = Term_size_loop(b);
+        }
+        return size7.add(size8).add(BigInteger.ONE);
+      }
+      case Term.Neg(var a2) -> {
+        BigInteger size9;
+        if (depth < 200) {
+          size9 = Term_size_rec(a2, depth + 1);
+        } else {
+          size9 = Term_size_loop(a2);
+        }
+        return size9.add(BigInteger.ONE);
+      }
+      case Term.Seq(var s, var body) -> {
+        BigInteger size10;
+        if (depth < 200) {
+          size10 = Cmd_size_rec(s, depth + 1);
+        } else {
+          size10 = Cmd_size_loop(s);
+        }
+        BigInteger size11;
+        if (depth < 200) {
+          size11 = Term_size_rec(body, depth + 1);
+        } else {
+          size11 = Term_size_loop(body);
+        }
+        return size10.add(size11).add(BigInteger.ONE);
+      }
+      default -> {
+        return BigInteger.ONE;
+      }
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.Cmd.size` (Fixtures/TreeRec.lean:158) */
   public static BigInteger Cmd_size(Cmd x) {
+    return Cmd_size_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.TreeRec.Cmd.size.loop` (Fixtures/TreeRec.lean:158) */
+  private static BigInteger Cmd_size_loop(Cmd x) {
     List<Long> frames = Rt.stackNew();
     List<Cmd> cmdStack = Rt.stackNew();
     List<Term> termStack = Rt.stackNew();
@@ -1980,6 +2544,60 @@ public final class TreeRec {
     }
   }
 
+  /** Lean: `Fixtures.TreeRec.Cmd.size.rec` (Fixtures/TreeRec.lean:158) */
+  private static BigInteger Cmd_size_rec(Cmd x, int depth) {
+    switch (x) {
+      case Cmd.Set(_, var t) -> {
+        BigInteger size;
+        if (depth < 200) {
+          size = Term_size_rec(t, depth + 1);
+        } else {
+          size = Term_size_loop(t);
+        }
+        return size.add(BigInteger.ONE);
+      }
+      case Cmd.IfPos(var c, var t2, var e) -> {
+        BigInteger size2;
+        if (depth < 200) {
+          size2 = Term_size_rec(c, depth + 1);
+        } else {
+          size2 = Term_size_loop(c);
+        }
+        BigInteger size3;
+        if (depth < 200) {
+          size3 = Cmd_size_rec(t2, depth + 1);
+        } else {
+          size3 = Cmd_size_loop(t2);
+        }
+        BigInteger size4;
+        if (depth < 200) {
+          size4 = Cmd_size_rec(e, depth + 1);
+        } else {
+          size4 = Cmd_size_loop(e);
+        }
+        return size2.add(size3).add(size4).add(BigInteger.ONE);
+      }
+      case Cmd.Both(var a, var b) -> {
+        BigInteger size5;
+        if (depth < 200) {
+          size5 = Cmd_size_rec(a, depth + 1);
+        } else {
+          size5 = Cmd_size_loop(a);
+        }
+        BigInteger size6;
+        if (depth < 200) {
+          size6 = Cmd_size_rec(b, depth + 1);
+        } else {
+          size6 = Cmd_size_loop(b);
+        }
+        return size5.add(size6).add(BigInteger.ONE);
+      }
+      case Cmd.Skip() -> {
+        return BigInteger.ONE;
+      }
+    }
+  }
+
   /** Lean: `Fixtures.TreeRec.Term.sumTo` (Fixtures/TreeRec.lean:165) */
   public static Term Term_sumTo(BigInteger x) {
     List<BigInteger> nStack = Rt.stackNew();
@@ -2162,13 +2780,13 @@ public final class TreeRec {
       return "sum=" + evenSum(n).toString() + " words=" + Lean.List_toString(Lean.instToStringNat(), oddWords(n));
     } else if (which.equals("sumTo")) {
       Term t = Term_sumTo(n);
-      return "eval=" + Term_eval(List.of(), t).toString() + " size=" + Term_size(t).toString();
+      return "eval=" + Term_eval_owned(Rt.own(List.of()), t).toString() + " size=" + Term_size(t).toString();
     } else if (which.equals("leftSum")) {
       Term t2 = Term_leftSum(n);
-      return "eval=" + Term_eval(List.of(), t2).toString() + " size=" + Term_size(t2).toString();
+      return "eval=" + Term_eval_owned(Rt.own(List.of()), t2).toString() + " size=" + Term_size(t2).toString();
     } else if (which.equals("cmds")) {
       Term t3 = Term_nestedCmds(n);
-      return "eval=" + Term_eval(List.of(), t3).toString() + " size=" + Term_size(t3).toString();
+      return "eval=" + Term_eval_owned(Rt.own(List.of()), t3).toString() + " size=" + Term_size(t3).toString();
     } else {
       return "unknown";
     }

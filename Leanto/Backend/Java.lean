@@ -634,6 +634,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "stack_pop", [st] => call "stackPop" [st] [ty.getD .unit]
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← expr i 14 (some .index)} + {← expr k 15 (some .index)}", 14)
+  | "index_lt", [i, k] => return (s!"{← expr i 11 (some .index)} < {← expr k 11 (some .index)}", 10)
   | "list_done", [xs, i] => return (s!"{← expr i 11 (some .index)} >= {← expr xs 19}.size()", 10)
   | "list_at", [xs, i] => return (s!"{← expr xs 19}.get({← expr i 1 (some .index)})", 19)
   | "list_drop", [xs@(.var _), i] =>
