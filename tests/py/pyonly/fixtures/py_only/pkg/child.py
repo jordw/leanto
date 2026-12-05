@@ -9,10 +9,10 @@ __all__: list[str] = ["both_labels", "label_of"]
 
 
 def label_of(n: int) -> str:
-    """Lean: `Fixtures.PyOnly.Pkg.Child.labelOf` (Fixtures/PyOnly/Pkg/Child.lean:9)."""
+    """Lean: `Fixtures.PyOnly.Pkg.Child.labelOf` (Fixtures/PyOnly/Pkg/Child.lean:10)."""
     return "child" + rt.nat_repr(n)
 
 
 def both_labels(n: int) -> str:
-    """Lean: `Fixtures.PyOnly.Pkg.Child.bothLabels` (Fixtures/PyOnly/Pkg/Child.lean:11)."""
+    """Lean: `Fixtures.PyOnly.Pkg.Child.bothLabels` (Fixtures/PyOnly/Pkg/Child.lean:12)."""
     return label_of(n) + "/" + fixtures_py_only_pkg.label_of(Item(n=n))

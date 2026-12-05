@@ -51,10 +51,10 @@ def run_collide(w: str, arg: str) -> str:
         x5 = both(n, arg)
         fst = x5[0]
         snd = x5[1]
-        return str(fst.a) + " " + snd.b
+        return rt.nat_repr(fst.a) + " " + snd.b
     elif w == "box":
         b = mk_box(arg, n)
-        return b.item + " " + str(b.other.n)
+        return b.item + " " + rt.nat_repr(b.other.n)
     elif w == "two":
         return two_params(arg, n)
     else:

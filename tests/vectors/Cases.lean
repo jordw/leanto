@@ -105,7 +105,8 @@ def main : IO Unit := do
     (["takeOne", "onSent", "allFirst", "underscores", "allAllowed", "restarted", "headOr"].flatMap fun w =>
       ["", "3", "1,2", "1,3,5", "5,4,3,3,1", "0,1,2,9"].map (s!"print.{w}", ·))
   let globals := ["", "4", "1,2,3", "9,8,7,6"].map ("globals.all", ·) ++
-    (["both", "box", "two"].flatMap fun w => ["", "x", "héllo"].map (s!"collide.{w}", ·))
+    (["both", "box", "two"].flatMap fun w => ["", "x", "héllo"].map (s!"collide.{w}", ·)) ++
+    (["0", "3", "12"].map ("nest.both", ·))
   -- old maps and arrays read after an update (`Fixtures.Aliasing`)
   let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
     "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend", "consShared",

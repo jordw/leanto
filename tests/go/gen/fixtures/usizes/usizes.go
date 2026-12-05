@@ -4,7 +4,7 @@
 package usizes
 
 import (
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -119,7 +119,7 @@ func SizeAsState(xs []rt.Nat, k uint64) uint64 {
 // nums is Lean's `Fixtures.USizes.nums` (Fixtures/USizes.lean:62).
 func nums(arg string) []rt.Nat {
 	return rt.FilterMap(rt.SplitOn(arg, ","), func(s string) rt.Option[rt.Nat] {
-		return lean.LeantoImplStringToNat(s)
+		return leanfn.LeantoImplStringToNat(s)
 	})
 }
 

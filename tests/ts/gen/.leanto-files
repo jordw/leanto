@@ -44,6 +44,9 @@ Fixtures/Partial.ts
 Fixtures/Perf.ts
 Fixtures/Printing.codec.ts
 Fixtures/Printing.ts
+Fixtures/PyOnly/Pkg.codec.ts
+Fixtures/PyOnly/Pkg.ts
+Fixtures/PyOnly/Pkg/Child.ts
 Fixtures/Regress.codec.ts
 Fixtures/Regress.ts
 Fixtures/Regress/Child.ts

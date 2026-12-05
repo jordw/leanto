@@ -29237,7 +29237,7 @@
   "hidden": [],
   "fns":
   [{"typeParams": [],
-    "source": {"line": 58, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 60, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -29256,7 +29256,7 @@
          "args": {}}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 59, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 61, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -29275,7 +29275,7 @@
          "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 60, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 62, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
@@ -29291,7 +29291,7 @@
        "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 62, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 64, "file": "Fixtures/Cases.lean", "col": 1},
     "ret":
     {"of": {"name": "Fixtures.Cases.Action", "k": "named", "args": []},
      "k": "option"},
@@ -29392,7 +29392,7 @@
        [{"name": "s", "k": "var"},
         {"lit": {"value": "stop", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 73, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 75, "file": "Fixtures/Cases.lean", "col": 1},
     "ret":
     {"snd": "nat",
      "k": "prod",
@@ -29683,7 +29683,7 @@
            "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 88, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 90, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": {"of": "string", "k": "option"}, "name": "o"}],
     "name": "Fixtures.Cases.showOpt",
@@ -29710,7 +29710,7 @@
           "k": "return"}],
         "binds": {"val": "val"}}]}]},
    {"typeParams": [],
-    "source": {"line": 93, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 95, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "w"}, {"ty": "string", "name": "arg"}],
     "name": "Fixtures.Cases.trees",
@@ -30266,7 +30266,7 @@
        [{"name": "w", "k": "var"},
         {"lit": {"value": "full", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 121, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 123, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "which"}, {"ty": "nat", "name": "n"}],
     "name": "Fixtures.Cases.deep",
@@ -30515,7 +30515,7 @@
        [{"name": "which", "k": "var"},
         {"lit": {"value": "sumList", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 139, "file": "Fixtures/Cases.lean", "col": 1},
+    "source": {"line": 141, "file": "Fixtures/Cases.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": "string", "name": "which"}, {"ty": "string", "name": "arg"}],
@@ -33501,9 +33501,24 @@
                                     {"tail": "tail27", "head": "head27"}}]}],
                                 "k": "if",
                                 "else":
-                                [{"ty": {"of": "string", "k": "list"},
-                                  "name": "y38",
-                                  "k": "declare"},
+                                [{"value":
+                                  {"ret": "string",
+                                   "params":
+                                   [{"ty": {"of": "string", "k": "list"},
+                                     "name": "y38"}],
+                                   "k": "lambda",
+                                   "body":
+                                   [{"value":
+                                     {"k": "apply",
+                                      "fn": {"name": "f3", "k": "var"},
+                                      "args": [{"name": "y38", "k": "var"}]},
+                                     "k": "return"}]},
+                                  "ty":
+                                  {"ret": "string",
+                                   "k": "fn",
+                                   "args": [{"of": "string", "k": "list"}]},
+                                  "name": "jp3",
+                                  "k": "let"},
                                  {"then":
                                   [{"ty": {"of": "string", "k": "list"},
                                     "scrut": {"name": "tail15", "k": "var"},
@@ -33512,88 +33527,132 @@
                                     "arms":
                                     [{"ctor": "nil",
                                       "body":
-                                      [{"targets":
-                                        {"y38":
-                                         {"op": "list_cons",
-                                          "k": "prim",
-                                          "args":
-                                          [{"lit":
-                                            {"value": "alias", "k": "str"},
-                                            "k": "lit"},
-                                           {"name": "tail15", "k": "var"}]}},
-                                        "k": "assign"}],
+                                      [{"value":
+                                        {"k": "apply",
+                                         "fn": {"name": "jp3", "k": "var"},
+                                         "args":
+                                         [{"op": "list_cons",
+                                           "k": "prim",
+                                           "args":
+                                           [{"lit":
+                                             {"value": "nest", "k": "str"},
+                                             "k": "lit"},
+                                            {"name": "tail15", "k": "var"}]}]},
+                                        "k": "return"}],
                                       "binds": {}},
                                      {"ctor": "cons",
                                       "body":
-                                      [{"ty": {"of": "string", "k": "list"},
-                                        "scrut": {"name": "tail28", "k": "var"},
-                                        "k": "match",
-                                        "default": null,
-                                        "arms":
-                                        [{"ctor": "nil",
-                                          "body":
-                                          [{"value":
-                                            {"k": "call",
-                                             "fn": "Leanto.Impl.stringToNat?",
+                                      [{"ty": "string",
+                                        "name": "y39",
+                                        "k": "declare"},
+                                       {"then":
+                                        [{"ty": {"of": "string", "k": "list"},
+                                          "scrut":
+                                          {"name": "tail28", "k": "var"},
+                                          "k": "match",
+                                          "default": null,
+                                          "arms":
+                                          [{"ctor": "nil",
+                                            "body":
+                                            [{"value":
+                                              {"k": "call",
+                                               "fn": "Leanto.Impl.stringToNat?",
+                                               "args":
+                                               [{"name": "arg", "k": "var"}]},
+                                              "ty":
+                                              {"of": "nat", "k": "option"},
+                                              "name": "x401",
+                                              "k": "let"},
+                                             {"ty":
+                                              {"of": "nat", "k": "option"},
+                                              "scrut":
+                                              {"name": "x401", "k": "var"},
+                                              "k": "match",
+                                              "default": null,
+                                              "arms":
+                                              [{"ctor": "none",
+                                                "body":
+                                                [{"targets":
+                                                  {"y39":
+                                                   {"k": "call",
+                                                    "fn":
+                                                    "Fixtures.PyOnly.Pkg.Child.bothLabels",
+                                                    "args":
+                                                    [{"lit":
+                                                      {"value": "0",
+                                                       "k": "nat"},
+                                                      "k": "lit"}]}},
+                                                  "k": "assign"}],
+                                                "binds": {}},
+                                               {"ctor": "some",
+                                                "body":
+                                                [{"targets":
+                                                  {"y39":
+                                                   {"k": "call",
+                                                    "fn":
+                                                    "Fixtures.PyOnly.Pkg.Child.bothLabels",
+                                                    "args":
+                                                    [{"name": "val17",
+                                                      "k": "var"}]}},
+                                                  "k": "assign"}],
+                                                "binds": {"val": "val17"}}]}],
+                                            "binds": {}},
+                                           {"ctor": "cons",
+                                            "body":
+                                            [{"targets":
+                                              {"y39":
+                                               {"k": "apply",
+                                                "fn":
+                                                {"name": "f3", "k": "var"},
+                                                "args":
+                                                [{"op": "list_cons",
+                                                  "k": "prim",
+                                                  "args":
+                                                  [{"lit":
+                                                    {"value": "nest",
+                                                     "k": "str"},
+                                                    "k": "lit"},
+                                                   {"op": "list_cons",
+                                                    "k": "prim",
+                                                    "args":
+                                                    [{"lit":
+                                                      {"value": "both",
+                                                       "k": "str"},
+                                                      "k": "lit"},
+                                                     {"name": "tail28",
+                                                      "k": "var"}]}]}]}},
+                                              "k": "assign"}],
+                                            "binds": {}}]}],
+                                        "k": "if",
+                                        "else":
+                                        [{"value":
+                                          {"k": "apply",
+                                           "fn": {"name": "jp3", "k": "var"},
+                                           "args":
+                                           [{"op": "list_cons",
+                                             "k": "prim",
                                              "args":
-                                             [{"name": "arg", "k": "var"}]},
-                                            "ty": {"of": "nat", "k": "option"},
-                                            "name": "x397",
-                                            "k": "let"},
-                                           {"ty": {"of": "nat", "k": "option"},
-                                            "scrut":
-                                            {"name": "x397", "k": "var"},
-                                            "k": "match",
-                                            "default": null,
-                                            "arms":
-                                            [{"ctor": "none",
-                                              "body":
-                                              [{"value":
-                                                {"k": "call",
-                                                 "fn":
-                                                 "Fixtures.Aliasing.runAlias",
-                                                 "args":
-                                                 [{"name": "head28",
-                                                   "k": "var"},
-                                                  {"lit":
-                                                   {"value": "0", "k": "nat"},
-                                                   "k": "lit"}]},
-                                                "k": "return"}],
-                                              "binds": {}},
-                                             {"ctor": "some",
-                                              "body":
-                                              [{"value":
-                                                {"k": "call",
-                                                 "fn":
-                                                 "Fixtures.Aliasing.runAlias",
-                                                 "args":
-                                                 [{"name": "head28",
-                                                   "k": "var"},
-                                                  {"name": "val17",
-                                                   "k": "var"}]},
-                                                "k": "return"}],
-                                              "binds": {"val": "val17"}}]}],
-                                          "binds": {}},
-                                         {"ctor": "cons",
-                                          "body":
-                                          [{"targets":
-                                            {"y38":
-                                             {"op": "list_cons",
-                                              "k": "prim",
-                                              "args":
-                                              [{"lit":
-                                                {"value": "alias", "k": "str"},
-                                                "k": "lit"},
-                                               {"name": "tail15",
-                                                "k": "var"}]}},
-                                            "k": "assign"}],
-                                          "binds": {}}]}],
+                                             [{"lit":
+                                               {"value": "nest", "k": "str"},
+                                               "k": "lit"},
+                                              {"name": "tail15",
+                                               "k": "var"}]}]},
+                                          "k": "return"}],
+                                        "cond":
+                                        {"op": "string_eq",
+                                         "k": "prim",
+                                         "args":
+                                         [{"name": "head28", "k": "var"},
+                                          {"lit": {"value": "both", "k": "str"},
+                                           "k": "lit"}]}},
+                                       {"value": {"name": "y39", "k": "var"},
+                                        "k": "return"}],
                                       "binds":
                                       {"tail": "tail28", "head": "head28"}}]}],
                                   "k": "if",
                                   "else":
                                   [{"ty": {"of": "string", "k": "list"},
-                                    "name": "y39",
+                                    "name": "y40",
                                     "k": "declare"},
                                    {"then":
                                     [{"ty": {"of": "string", "k": "list"},
@@ -33604,12 +33663,12 @@
                                       [{"ctor": "nil",
                                         "body":
                                         [{"targets":
-                                          {"y39":
+                                          {"y40":
                                            {"op": "list_cons",
                                             "k": "prim",
                                             "args":
                                             [{"lit":
-                                              {"value": "perf", "k": "str"},
+                                              {"value": "alias", "k": "str"},
                                               "k": "lit"},
                                              {"name": "tail15", "k": "var"}]}},
                                           "k": "assign"}],
@@ -33631,12 +33690,12 @@
                                                [{"name": "arg", "k": "var"}]},
                                               "ty":
                                               {"of": "nat", "k": "option"},
-                                              "name": "x407",
+                                              "name": "x414",
                                               "k": "let"},
                                              {"ty":
                                               {"of": "nat", "k": "option"},
                                               "scrut":
-                                              {"name": "x407", "k": "var"},
+                                              {"name": "x414", "k": "var"},
                                               "k": "match",
                                               "default": null,
                                               "arms":
@@ -33645,7 +33704,7 @@
                                                 [{"value":
                                                   {"k": "call",
                                                    "fn":
-                                                   "Fixtures.Perf.runPerf",
+                                                   "Fixtures.Aliasing.runAlias",
                                                    "args":
                                                    [{"name": "head29",
                                                      "k": "var"},
@@ -33659,7 +33718,7 @@
                                                 [{"value":
                                                   {"k": "call",
                                                    "fn":
-                                                   "Fixtures.Perf.runPerf",
+                                                   "Fixtures.Aliasing.runAlias",
                                                    "args":
                                                    [{"name": "head29",
                                                      "k": "var"},
@@ -33671,12 +33730,13 @@
                                            {"ctor": "cons",
                                             "body":
                                             [{"targets":
-                                              {"y39":
+                                              {"y40":
                                                {"op": "list_cons",
                                                 "k": "prim",
                                                 "args":
                                                 [{"lit":
-                                                  {"value": "perf", "k": "str"},
+                                                  {"value": "alias",
+                                                   "k": "str"},
                                                   "k": "lit"},
                                                  {"name": "tail15",
                                                   "k": "var"}]}},
@@ -33687,35 +33747,142 @@
                                          "head": "head29"}}]}],
                                     "k": "if",
                                     "else":
-                                    [{"value":
+                                    [{"ty": {"of": "string", "k": "list"},
+                                      "name": "y41",
+                                      "k": "declare"},
+                                     {"then":
+                                      [{"ty": {"of": "string", "k": "list"},
+                                        "scrut": {"name": "tail15", "k": "var"},
+                                        "k": "match",
+                                        "default": null,
+                                        "arms":
+                                        [{"ctor": "nil",
+                                          "body":
+                                          [{"targets":
+                                            {"y41":
+                                             {"op": "list_cons",
+                                              "k": "prim",
+                                              "args":
+                                              [{"lit":
+                                                {"value": "perf", "k": "str"},
+                                                "k": "lit"},
+                                               {"name": "tail15",
+                                                "k": "var"}]}},
+                                            "k": "assign"}],
+                                          "binds": {}},
+                                         {"ctor": "cons",
+                                          "body":
+                                          [{"ty": {"of": "string", "k": "list"},
+                                            "scrut":
+                                            {"name": "tail30", "k": "var"},
+                                            "k": "match",
+                                            "default": null,
+                                            "arms":
+                                            [{"ctor": "nil",
+                                              "body":
+                                              [{"value":
+                                                {"k": "call",
+                                                 "fn":
+                                                 "Leanto.Impl.stringToNat?",
+                                                 "args":
+                                                 [{"name": "arg", "k": "var"}]},
+                                                "ty":
+                                                {"of": "nat", "k": "option"},
+                                                "name": "x424",
+                                                "k": "let"},
+                                               {"ty":
+                                                {"of": "nat", "k": "option"},
+                                                "scrut":
+                                                {"name": "x424", "k": "var"},
+                                                "k": "match",
+                                                "default": null,
+                                                "arms":
+                                                [{"ctor": "none",
+                                                  "body":
+                                                  [{"value":
+                                                    {"k": "call",
+                                                     "fn":
+                                                     "Fixtures.Perf.runPerf",
+                                                     "args":
+                                                     [{"name": "head30",
+                                                       "k": "var"},
+                                                      {"lit":
+                                                       {"value": "0",
+                                                        "k": "nat"},
+                                                       "k": "lit"}]},
+                                                    "k": "return"}],
+                                                  "binds": {}},
+                                                 {"ctor": "some",
+                                                  "body":
+                                                  [{"value":
+                                                    {"k": "call",
+                                                     "fn":
+                                                     "Fixtures.Perf.runPerf",
+                                                     "args":
+                                                     [{"name": "head30",
+                                                       "k": "var"},
+                                                      {"name": "val19",
+                                                       "k": "var"}]},
+                                                    "k": "return"}],
+                                                  "binds": {"val": "val19"}}]}],
+                                              "binds": {}},
+                                             {"ctor": "cons",
+                                              "body":
+                                              [{"targets":
+                                                {"y41":
+                                                 {"op": "list_cons",
+                                                  "k": "prim",
+                                                  "args":
+                                                  [{"lit":
+                                                    {"value": "perf",
+                                                     "k": "str"},
+                                                    "k": "lit"},
+                                                   {"name": "tail15",
+                                                    "k": "var"}]}},
+                                                "k": "assign"}],
+                                              "binds": {}}]}],
+                                          "binds":
+                                          {"tail": "tail30",
+                                           "head": "head30"}}]}],
+                                      "k": "if",
+                                      "else":
+                                      [{"value":
+                                        {"k": "apply",
+                                         "fn": {"name": "f3", "k": "var"},
+                                         "args":
+                                         [{"name": "x316", "k": "var"}]},
+                                        "k": "return"}],
+                                      "cond":
+                                      {"op": "string_eq",
+                                       "k": "prim",
+                                       "args":
+                                       [{"name": "head15", "k": "var"},
+                                        {"lit": {"value": "perf", "k": "str"},
+                                         "k": "lit"}]}},
+                                     {"value":
                                       {"k": "apply",
                                        "fn": {"name": "f3", "k": "var"},
-                                       "args": [{"name": "x316", "k": "var"}]},
+                                       "args": [{"name": "y41", "k": "var"}]},
                                       "k": "return"}],
                                     "cond":
                                     {"op": "string_eq",
                                      "k": "prim",
                                      "args":
                                      [{"name": "head15", "k": "var"},
-                                      {"lit": {"value": "perf", "k": "str"},
+                                      {"lit": {"value": "alias", "k": "str"},
                                        "k": "lit"}]}},
                                    {"value":
                                     {"k": "apply",
                                      "fn": {"name": "f3", "k": "var"},
-                                     "args": [{"name": "y39", "k": "var"}]},
+                                     "args": [{"name": "y40", "k": "var"}]},
                                     "k": "return"}],
                                   "cond":
                                   {"op": "string_eq",
                                    "k": "prim",
                                    "args":
                                    [{"name": "head15", "k": "var"},
-                                    {"lit": {"value": "alias", "k": "str"},
-                                     "k": "lit"}]}},
-                                 {"value":
-                                  {"k": "apply",
-                                   "fn": {"name": "f3", "k": "var"},
-                                   "args": [{"name": "y38", "k": "var"}]},
-                                  "k": "return"}],
+                                    {"lit": {"value": "nest", "k": "str"},
+                                     "k": "lit"}]}}],
                                 "cond":
                                 {"op": "string_eq",
                                  "k": "prim",
@@ -55207,7 +55374,7 @@
         {"name": "out", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 427, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 438, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Regress.init",
@@ -55221,7 +55388,7 @@
         {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 431, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 442, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Regress.main",
@@ -55235,7 +55402,7 @@
         {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 433, "file": "Fixtures/Regress.lean", "col": 1},
+    "source": {"line": 444, "file": "Fixtures/Regress.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Regress.usesInit",
@@ -74272,6 +74439,35 @@
     [{"value": {"k": "call", "fn": "Fixtures.Visibility.leanto", "args": []},
       "k": "return"}]}],
   "classes": []},
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.PyOnly.Pkg.Item",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "n"}]}],
+  "shared": {},
+  "module": "Fixtures.PyOnly.Pkg",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 9, "file": "Fixtures/PyOnly/Pkg.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty": {"name": "Fixtures.PyOnly.Pkg.Item", "k": "named", "args": []},
+      "name": "i"}],
+    "name": "Fixtures.PyOnly.Pkg.labelOf",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "pkg", "k": "str"}, "k": "lit"},
+        {"op": "nat_repr",
+         "k": "prim",
+         "args":
+         [{"of": {"name": "i", "k": "var"}, "k": "field", "field": "n"}]}]},
+      "k": "return"}]}],
+  "classes": []},
  {"types": [],
   "shared": {},
   "module": "Fixtures.Regress.Child",
@@ -74297,5 +74493,51 @@
           {"k": "call",
            "fn": "Fixtures.Regress.fooBoth",
            "args": [{"name": "n", "k": "var"}]}}}]},
+      "k": "return"}]}],
+  "classes": []},
+ {"types": [],
+  "shared": {},
+  "module": "Fixtures.PyOnly.Pkg.Child",
+  "hidden": [],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 10, "file": "Fixtures/PyOnly/Pkg/Child.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.PyOnly.Pkg.Child.labelOf",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "child", "k": "str"}, "k": "lit"},
+        {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 12, "file": "Fixtures/PyOnly/Pkg/Child.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.PyOnly.Pkg.Child.bothLabels",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.PyOnly.Pkg.Child.labelOf",
+           "args": [{"name": "n", "k": "var"}]},
+          {"lit": {"value": "/", "k": "str"}, "k": "lit"}]},
+        {"k": "call",
+         "fn": "Fixtures.PyOnly.Pkg.labelOf",
+         "args":
+         [{"ty": "Fixtures.PyOnly.Pkg.Item",
+           "k": "construct",
+           "ctor": "mk",
+           "args": {"n": {"name": "n", "k": "var"}}}]}]},
       "k": "return"}]}],
   "classes": []}]

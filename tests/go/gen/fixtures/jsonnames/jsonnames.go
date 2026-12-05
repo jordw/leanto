@@ -37,7 +37,7 @@ func RateCodec() rt.Codec[Rate] {
 			rt.OptionCodec(rt.NatCodec()).Enc(v.Get, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Rate {
+		Dec: func(j rt.JSON, path *rt.Path) Rate {
 			o := rt.DecodeObject(j, path, "a Rate (an object)")
 			return Rate{D: rt.DecodeField(o, path, "δ", rt.NatCodec()), X: rt.DecodeField(o, path, "x'", rt.NatCodec()), Hidden: rt.DecodeField(o, path, "_hidden", rt.NatCodec()), Proto: rt.DecodeField(o, path, "__proto__", rt.StringCodec()), Get: rt.DecodeField(o, path, "get?", rt.OptionCodec(rt.NatCodec()))}
 		},
@@ -98,9 +98,11 @@ func ShapeCodec() rt.Codec[Shape] {
 				rt.JSONKey(out, "x'")
 				rt.StringCodec().Enc(c.X, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Shape", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Shape {
+		Dec: func(j rt.JSON, path *rt.Path) Shape {
 			o := rt.DecodeObject(j, path, "a Shape (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Shape", "circle'", "_square", "γ") {
 			case 0:
@@ -134,9 +136,11 @@ func DirCodec() rt.Codec[Dir] {
 				rt.JSONStr(out, "_south")
 			case DirX:
 				rt.JSONStr(out, "η")
+			default:
+				rt.JSONEnum(out, string(v), "Dir", "north_", "south", "x_")
 			}
 		},
-		Dec: func(j rt.JSON, path string) Dir {
+		Dec: func(j rt.JSON, path *rt.Path) Dir {
 			return []Dir{DirNorth, DirSouth, DirX}[rt.DecodeEnum(j, path, "Dir", "north'", "_south", "η")]
 		},
 	}

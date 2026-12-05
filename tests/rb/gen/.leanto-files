@@ -25,6 +25,8 @@ fixtures/numbers.rb
 fixtures/partial.rb
 fixtures/perf.rb
 fixtures/printing.rb
+fixtures/py_only/pkg.rb
+fixtures/py_only/pkg/child.rb
 fixtures/regress.rb
 fixtures/regress/child.rb
 fixtures/semantics.rb

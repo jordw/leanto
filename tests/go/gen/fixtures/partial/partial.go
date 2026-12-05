@@ -4,6 +4,7 @@
 package partial
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -59,21 +60,21 @@ func OverApply(mk func(rt.Nat, rt.Nat) rt.Nat, a rt.Nat, b rt.Nat) rt.Nat {
 
 // EraseDupsNat is Lean's `Fixtures.Partial.eraseDupsNat` (Fixtures/Partial.lean:33).
 func EraseDupsNat(xs []rt.Nat) []rt.Nat {
-	return lean.ListEraseDups(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+	return leanfn.ListEraseDups(leanfn.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 		return a == b
 	}), xs)
 }
 
 // EraseDupsStr is Lean's `Fixtures.Partial.eraseDupsStr` (Fixtures/Partial.lean:35).
 func EraseDupsStr(xs []string) []string {
-	return lean.ListEraseDups(lean.BEq[string]{Beq: func(a string, b string) bool {
+	return leanfn.ListEraseDups(lean.BEq[string]{Beq: func(a string, b string) bool {
 		return a == b
 	}}, xs)
 }
 
 // eraseDupsPt is Lean's `Fixtures.Partial.eraseDupsPt` (Fixtures/Partial.lean:37).
 func eraseDupsPt(xs []pt) []pt {
-	return lean.ListEraseDups(instBEqPt(), xs)
+	return leanfn.ListEraseDups(instBEqPt(), xs)
 }
 
 // Force is Lean's `Fixtures.Partial.force` (Fixtures/Partial.lean:39).
@@ -84,7 +85,7 @@ func Force(t func(rt.Unit) rt.Nat, n rt.Nat) rt.Nat {
 // nums is Lean's `Fixtures.Partial.nums` (Fixtures/Partial.lean:42).
 func nums(arg string) []rt.Nat {
 	return rt.FilterMap(rt.SplitOn(arg, ","), func(s string) rt.Option[rt.Nat] {
-		return lean.LeantoImplStringToNat(s)
+		return leanfn.LeantoImplStringToNat(s)
 	})
 }
 
@@ -93,50 +94,50 @@ func RunPartial(w string, arg string) string {
 	f6 := func(a rt.Nat, b rt.Nat) rt.Nat {
 		return a.Mul(rt.NatOf(7)).Add(b)
 	}
-	x41 := lean.InstToStringNat()
+	x41 := leanfn.InstToStringNat()
 	xs := nums(arg)
 	if w == "filterBy" {
-		return lean.ListToString(x41, FilterBy(func(k2 rt.Nat, x39 rt.Nat) bool {
+		return leanfn.ListToString(x41, FilterBy(func(k2 rt.Nat, x39 rt.Nat) bool {
 			return k2.Lt(x39)
 		}, rt.NatOf(3), xs))
 	}
 	if w == "filterMod" {
-		return lean.ListToString(x41, FilterBy(func(k rt.Nat, x33 rt.Nat) bool {
+		return leanfn.ListToString(x41, FilterBy(func(k rt.Nat, x33 rt.Nat) bool {
 			return x33.Mod(k.Add(rt.NatOf(2))).IsZero()
 		}, rt.NatOf(0), xs))
 	}
 	if w == "mapBy" {
-		return lean.ListToString(x41, MapBy(func(a4 rt.Nat, b3 rt.Nat) rt.Nat {
+		return leanfn.ListToString(x41, MapBy(func(a4 rt.Nat, b3 rt.Nat) rt.Nat {
 			return a4.Mul(b3).Add(rt.NatOf(1))
 		}, xs))
 	}
 	if w == "curry3" {
-		return lean.ListToString(x41, Curry3(func(a3 rt.Nat, b2 rt.Nat, c rt.Nat) rt.Nat {
+		return leanfn.ListToString(x41, Curry3(func(a3 rt.Nat, b2 rt.Nat, c rt.Nat) rt.Nat {
 			return a3.Mul(rt.NatOf(100)).Add(b2.Mul(rt.NatOf(10))).Add(c)
 		}, rt.NatOf(1), rt.NatOf(2), xs))
 	}
 	if w == "overApply" {
-		return lean.ListToString(x41, rt.Map(xs, func(a2 rt.Nat) rt.Nat {
+		return leanfn.ListToString(x41, rt.Map(xs, func(a2 rt.Nat) rt.Nat {
 			return OverApply(f6, a2, a2.Add(rt.NatOf(1)))
 		}))
 	}
 	if w == "eraseDups" {
-		return lean.ListToString(x41, EraseDupsNat(xs))
+		return leanfn.ListToString(x41, EraseDupsNat(xs))
 	}
 	if w == "eraseDupsStr" {
-		return lean.ListToString(lean.InstToStringString(), EraseDupsStr(rt.Map(xs, func(n3 rt.Nat) string {
+		return leanfn.ListToString(leanfn.InstToStringString(), EraseDupsStr(rt.Map(xs, func(n3 rt.Nat) string {
 			return "s" + n3.Mod(rt.NatOf(3)).String()
 		})))
 	}
 	if w == "eraseDupsPt" {
-		return lean.ListToString(lean.InstToStringProd(x41, x41), rt.Map(eraseDupsPt(rt.Map(xs, func(n2 rt.Nat) pt {
+		return leanfn.ListToString(leanfn.InstToStringProd(x41, x41), rt.Map(eraseDupsPt(rt.Map(xs, func(n2 rt.Nat) pt {
 			return pt{X: n2.Mod(rt.NatOf(2)), Y: n2.Mod(rt.NatOf(3))}
 		})), func(p pt) rt.Pair[rt.Nat, rt.Nat] {
 			return rt.PairOf(p.X, p.Y)
 		}))
 	}
 	if w == "force" {
-		return lean.ListToString(x41, rt.Map(xs, func(n rt.Nat) rt.Nat {
+		return leanfn.ListToString(x41, rt.Map(xs, func(n rt.Nat) rt.Nat {
 			return Force(func(x rt.Unit) rt.Nat {
 				return n.Mul(rt.NatOf(2))
 			}, n)

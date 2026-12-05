@@ -35,6 +35,8 @@ fixtures/USizes.java
 fixtures/UnusedParam.java
 fixtures/Updates.java
 fixtures/Visibility.java
+fixtures/pyonly/Pkg.java
+fixtures/pyonly/pkg/Child.java
 fixtures/regress/Child.java
 lean/Lean.java
 leanto/rt/Codec.java

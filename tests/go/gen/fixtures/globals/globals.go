@@ -4,7 +4,7 @@
 package globals
 
 import (
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -34,13 +34,13 @@ func Math(n rt.Nat) rt.Nat {
 // RunGlobals is Lean's `Fixtures.Globals.runGlobals` (Fixtures/Globals.lean:15).
 func RunGlobals(w string, arg string) string {
 	xs := rt.FilterMap(rt.SplitOn(arg, ","), func(s string) rt.Option[rt.Nat] {
-		return lean.LeantoImplStringToNat(s)
+		return leanfn.LeantoImplStringToNat(s)
 	})
 	if w == "all" {
 		x11 := rt.Len(xs)
 		return String(x11).String() + " " + BigInt(x11).String() + " " + Number(rt.Foldl(xs, rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
 			return x1.Add(x2)
-		})).String() + " " + Math(rt.HeadD(xs, rt.NatOf(0))).String() + " " + lean.ListToString(lean.InstToStringNat(), xs)
+		})).String() + " " + Math(rt.HeadD(xs, rt.NatOf(0))).String() + " " + leanfn.ListToString(leanfn.InstToStringNat(), xs)
 	}
 	return "unknown"
 }

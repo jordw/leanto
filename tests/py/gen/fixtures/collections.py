@@ -80,6 +80,7 @@ def has_cell(m: Mapping[Cell, int], c: Cell) -> bool:
 
 def bump_cell(m: Mapping[Cell, int], c: Cell) -> Mapping[Cell, int]:
     """Lean: `Fixtures.Collections.bumpCell` (Fixtures/Collections.lean:45)."""
+    m = rt.map_in(m)
     return rt.map_insert(m, c, rt.map_get_d(m, c, 0) + 1)
 
 

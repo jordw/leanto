@@ -575,17 +575,17 @@ module Fixtures
       append_loop_for_in_loop(xss, xss, out)
     end
 
-    # Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427)
+    # Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:438)
     def init(n)
       n + 100
     end
 
-    # Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431)
+    # Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:442)
     def main(n)
       n * 2
     end
 
-    # Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433)
+    # Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:444)
     def uses_init(n)
       main(init(n))
     end

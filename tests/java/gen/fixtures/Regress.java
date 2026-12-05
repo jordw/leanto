@@ -1027,17 +1027,17 @@ public final class Regress {
     return appendLoop_forInLoop(xss, xss, out);
   }
 
-  /** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427) */
+  /** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:438) */
   private static BigInteger init(BigInteger n) {
     return n.add(BigInteger.valueOf(100));
   }
 
-  /** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431) */
+  /** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:442) */
   private static BigInteger main(BigInteger n) {
     return n.multiply(BigInteger.TWO);
   }
 
-  /** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433) */
+  /** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:444) */
   public static BigInteger usesInit(BigInteger n) {
     return main(init(n));
   }

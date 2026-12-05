@@ -4,7 +4,7 @@
 package printing
 
 import (
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -21,9 +21,9 @@ const (
 func FaultCodec() rt.Codec[Fault] {
 	return rt.Codec[Fault]{
 		Enc: func(v Fault, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Fault", "loss", "dup", "crash")
 		},
-		Dec: func(j rt.JSON, path string) Fault {
+		Dec: func(j rt.JSON, path *rt.Path) Fault {
 			return []Fault{FaultLoss, FaultDup, FaultCrash}[rt.DecodeEnum(j, path, "Fault", "loss", "dup", "crash")]
 		},
 	}
@@ -47,7 +47,7 @@ func DeclCodec() rt.Codec[Decl] {
 			rt.BoolCodec().Enc(v.Dup, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Decl {
+		Dec: func(j rt.JSON, path *rt.Path) Decl {
 			o := rt.DecodeObject(j, path, "a Decl (an object)")
 			return Decl{Loss: rt.DecodeField(o, path, "loss", rt.BoolCodec()), Dup: rt.DecodeField(o, path, "dup", rt.BoolCodec())}
 		},
@@ -162,7 +162,7 @@ func declAllows(d Decl, x Fault) bool {
 	case FaultCrash:
 		return true
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Printing.Fault", x))
 	}
 }
 
@@ -287,7 +287,7 @@ func allFirst(ps []rt.Pair[rt.Nat, string]) bool {
 // nums is Lean's `Fixtures.Printing.nums` (Fixtures/Printing.lean:63).
 func nums(arg string) []rt.Nat {
 	return rt.FilterMap(rt.SplitOn(arg, ","), func(s string) rt.Option[rt.Nat] {
-		return lean.LeantoImplStringToNat(s)
+		return leanfn.LeantoImplStringToNat(s)
 	})
 }
 
@@ -347,7 +347,7 @@ func RunPrinting(w string, arg string) string {
 			return "none"
 		}
 		val := x61.Value()
-		return "some " + lean.ListToString(lean.InstToStringNat(), val)
+		return "some " + leanfn.ListToString(leanfn.InstToStringNat(), val)
 	}
 	if w == "onSent" {
 		var x74 rt.HashMap[rt.Nat, rt.Nat]

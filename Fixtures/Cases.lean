@@ -12,6 +12,7 @@ import Fixtures.USizes
 import Fixtures.Printing
 import Fixtures.Globals
 import Fixtures.Collide
+import Fixtures.PyOnly.Pkg.Child
 import Fixtures.Aliasing
 import Fixtures.Perf
 
@@ -41,6 +42,7 @@ small harness per language covers them all.
 * `print.*`: TypeScript printer edge cases (`Fixtures.Printing`);
 * `globals.*`: declarations named like JavaScript globals (`Fixtures.Globals`);
 * `collide.*`: names that collide once printed (`Fixtures.Collide`);
+* `nest.*`: a module and its child module declaring the same name (`Fixtures.PyOnly.Pkg.Child`);
 * `alias.*`: old maps and arrays read after an update (`Fixtures.Aliasing`);
 * `perf.*`: the scaling benchmarks (`Fixtures.Perf`, tests/perf/). -/
 
@@ -150,6 +152,7 @@ structure Result where
   | ["print", w] => Fixtures.Printing.runPrinting w arg
   | ["globals", w] => Fixtures.Globals.runGlobals w arg
   | ["collide", w] => Fixtures.Collide.runCollide w arg
+  | ["nest", "both"] => Fixtures.PyOnly.Pkg.Child.bothLabels (arg.toNat?.getD 0)
   | ["alias", w] => Fixtures.Aliasing.runAlias w (arg.toNat?.getD 0)
   | ["perf", w] => Fixtures.Perf.runPerf w (arg.toNat?.getD 0)
   | _ =>

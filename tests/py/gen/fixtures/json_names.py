@@ -42,12 +42,12 @@ type Dir = Literal["north_", "south", "x_"]
 
 def mk_rate(n: int) -> Rate:
     """Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29)."""
-    return Rate(d=n, x_=n + 1, hidden=n + 2, proto__="p" + str(n), get_=n)
+    return Rate(d=n, x_=n + 1, hidden=n + 2, proto__="p" + rt.nat_repr(n), get_=n)
 
 
 def mk_shapes(n: int) -> tuple[Shape, ...]:
     """Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32)."""
-    return rt.list_cons(Circle_(r=n), rt.list_cons(Square(side=n + 1), rt.list_cons(C(d=n + 2, x_="x"), ())))
+    return (Circle_(r=n), Square(side=n + 1), C(d=n + 2, x_="x"))
 
 
 def mk_dir(n: int) -> Dir:

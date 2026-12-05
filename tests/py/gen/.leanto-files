@@ -28,6 +28,9 @@ fixtures/numbers.py
 fixtures/partial.py
 fixtures/perf.py
 fixtures/printing.py
+fixtures/py_only/__init__.py
+fixtures/py_only/pkg/__init__.py
+fixtures/py_only/pkg/child.py
 fixtures/regress/__init__.py
 fixtures/regress/child.py
 fixtures/semantics.py

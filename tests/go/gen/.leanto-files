@@ -25,6 +25,8 @@ fixtures/numbers/numbers.go
 fixtures/partial/partial.go
 fixtures/perf/perf.go
 fixtures/printing/printing.go
+fixtures/pyonly/pkg/child/child.go
+fixtures/pyonly/pkg/pkg.go
 fixtures/regress/child/child.go
 fixtures/regress/regress.go
 fixtures/semantics/semantics.go

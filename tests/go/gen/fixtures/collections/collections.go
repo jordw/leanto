@@ -25,7 +25,7 @@ func CellCodec() rt.Codec[Cell] {
 			rt.NatCodec().Enc(v.Y, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Cell {
+		Dec: func(j rt.JSON, path *rt.Path) Cell {
 			o := rt.DecodeObject(j, path, "a Cell (an object)")
 			return Cell{X: rt.DecodeField(o, path, "x", rt.NatCodec()), Y: rt.DecodeField(o, path, "y", rt.NatCodec())}
 		},

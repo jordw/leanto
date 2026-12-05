@@ -37,6 +37,6 @@ def run_globals(w: str, arg: str) -> str:
     xs = rt.filter_map(leanto_impl_string_to_nat_, rt.string_split_on(arg, ","))
     if w == "all":
         x11 = len(xs)
-        return str(string_(x11)) + " " + str(big_int_(x11)) + " " + str(number_(functools.reduce(lambda x1, x2: x1 + x2, xs, 0))) + " " + str(math_(rt.head_d(xs, 0))) + " " + list_to_string(inst_to_string_nat(), xs)
+        return rt.nat_repr(string_(x11)) + " " + rt.nat_repr(big_int_(x11)) + " " + rt.nat_repr(number_(functools.reduce(lambda x1, x2: x1 + x2, xs, 0))) + " " + rt.nat_repr(math_(rt.head_d(xs, 0))) + " " + list_to_string(inst_to_string_nat(), xs)
     else:
         return "unknown"

@@ -51,7 +51,7 @@ def div_mod(a: int, b: int) -> tuple[int, int]:
 
 def bits(a: int, b: int) -> tuple[int, ...]:
     """Lean: `Fixtures.USizes.bits` (Fixtures/USizes.lean:19)."""
-    return rt.list_cons(a & b, rt.list_cons(a | b, rt.list_cons(a ^ b, rt.list_cons((a << (b % 64)) & 0xFFFF_FFFF_FFFF_FFFF, rt.list_cons(a >> (b % 64), rt.list_cons(~a & 0xFFFF_FFFF_FFFF_FFFF, ()))))))
+    return (a & b, a | b, a ^ b, (a << (b % 64)) & 0xFFFF_FFFF_FFFF_FFFF, a >> (b % 64), ~a & 0xFFFF_FFFF_FFFF_FFFF)
 
 
 def of_nat(n: int) -> int:
@@ -120,7 +120,7 @@ def _nums(arg: str) -> tuple[int, ...]:
 
 def _show_nats(xs: tuple[int, ...]) -> str:
     """Lean: `Fixtures.USizes.showNats` (Fixtures/USizes.lean:64)."""
-    return ",".join(tuple(str(n) for n in xs))
+    return ",".join(tuple(rt.nat_repr(n) for n in xs))
 
 
 def run_u_size(w: str, arg: str) -> str:
@@ -132,22 +132,22 @@ def run_u_size(w: str, arg: str) -> str:
     b = rt.head_d(x4, 0) & 0xFFFF_FFFF_FFFF_FFFF
     xs = x4
     if w == "add":
-        return str(add(a, b))
+        return rt.nat_repr(add(a, b))
     elif w == "sub":
-        return str(sub(a, b))
+        return rt.nat_repr(sub(a, b))
     elif w == "mul":
-        return str(mul(a, b))
+        return rt.nat_repr(mul(a, b))
     elif w == "divMod":
         x28 = div_mod(a, b)
         fst = x28[0]
         snd = x28[1]
-        return _show_nats(rt.list_cons(fst, rt.list_cons(snd, ())))
+        return _show_nats((fst, snd))
     elif w == "bits":
         return _show_nats(tuple(n for n in bits(a, b)))
     elif w == "ofNat":
-        return str(of_nat(x2))
+        return rt.nat_repr(of_nat(x2))
     elif w == "toNat":
-        return str(to_nat(a))
+        return rt.nat_repr(to_nat(a))
     elif w == "compare":
         x56 = compare3(a, b)
         fst2 = x56[0]
@@ -170,7 +170,7 @@ def run_u_size(w: str, arg: str) -> str:
         else:
             return x64 + "false"
     elif w == "lit":
-        return str(lit())
+        return rt.nat_repr(lit())
     elif w == "widths":
         x78 = widths(a)
         fst4 = x78[0]
@@ -179,19 +179,19 @@ def run_u_size(w: str, arg: str) -> str:
         snd5 = snd4[1]
         fst6 = snd5[0]
         snd6 = snd5[1]
-        return _show_nats(rt.list_cons(fst4, rt.list_cons(fst5, rt.list_cons(fst6, rt.list_cons(snd6, ())))))
+        return _show_nats((fst4, fst5, fst6, snd6))
     elif w == "sumScaled":
-        return str(sum_scaled(xs, a))
+        return rt.nat_repr(sum_scaled(xs, a))
     elif w == "sizeTimes":
-        return str(size_times(xs, a))
+        return rt.nat_repr(size_times(xs, a))
     elif w == "getAt":
-        return str(get_at(xs, a))
+        return rt.nat_repr(get_at(xs, a))
     elif w == "loopAndSize":
         x105 = loop_and_size(xs, a)
         fst7 = x105[0]
         snd7 = x105[1]
-        return _show_nats(rt.list_cons(fst7, rt.list_cons(snd7, ())))
+        return _show_nats((fst7, snd7))
     elif w == "sizeAsState":
-        return str(size_as_state(xs, a))
+        return rt.nat_repr(size_as_state(xs, a))
     else:
         return "unknown"

@@ -16,8 +16,8 @@ class A:
 
 
 @dataclass(frozen=True, slots=True)
-class Box[A_]:
-    item: A_
+class Box[A2]:
+    item: A2
     tag: A
 
 
@@ -33,12 +33,12 @@ class Reg:
 type Kw = Literal["none", "true", "class", "import"]
 
 
-def pair_with_a[A_](y: A_, n: int) -> tuple[A_, A]:
+def pair_with_a[A2](y: A2, n: int) -> tuple[A2, A]:
     """Lean: `Fixtures.PyOnly.pairWithA` (Fixtures/PyOnly.lean:18)."""
     return (y, A(x=n))
 
 
-def box_a[A_](v: A_) -> Box[A_]:
+def box_a[A2](v: A2) -> Box[A2]:
     """Lean: `Fixtures.PyOnly.boxA` (Fixtures/PyOnly.lean:27)."""
     return Box(item=v, tag=A(x=7))
 
@@ -98,19 +98,19 @@ a_codec: rt.Codec[A] = _a_codec()
 """JSON codec of `A` (Lean `Fixtures.PyOnly.A`, docs/design.md §3.5)."""
 
 
-def box_codec[A_](c_a: rt.Codec[A_]) -> rt.Codec[Box[A_]]:
+def box_codec[A2](c_a2: rt.Codec[A2]) -> rt.Codec[Box[A2]]:
     """JSON codec of `Box` (Lean `Fixtures.PyOnly.Box`, docs/design.md §3.5)."""
 
-    def encode(v: Box[A_]) -> rt.Json:
+    def encode(v: Box[A2]) -> rt.Json:
         return {
-            "item": c_a.encode_value(v.item),
+            "item": c_a2.encode_value(v.item),
             "tag_": a_codec.encode_value(v.tag),
         }
 
-    def decode(j: object, path: str) -> Box[A_]:
+    def decode(j: object, path: str) -> Box[A2]:
         o = rt.decode_object(j, path, "a Box (an object)")
         return Box(
-            item=rt.decode_field(o, path, "item", c_a),
+            item=rt.decode_field(o, path, "item", c_a2),
             tag=rt.decode_field(o, path, "tag_", a_codec),
         )
 

@@ -46,6 +46,9 @@ pub mod fixtures {
     pub mod partial;
     pub mod perf;
     pub mod printing;
+    pub mod py_only {
+        pub mod pkg;
+    }
     pub mod regress;
     pub mod semantics;
     pub mod spike;

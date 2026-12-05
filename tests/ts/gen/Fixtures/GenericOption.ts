@@ -294,7 +294,7 @@ function Tree_insert(x: Tree<bigint>, x2: bigint): Tree<bigint> {
               rStack = rt.stackPop(rStack);
               const v2 = rt.stackTop(vStack);
               vStack = rt.stackPop(vStack);
-              const r22 = result as Tree<bigint>;
+              const r22: Tree<bigint> = result as Tree<bigint>;
               result = { tag: "node", l: r22, v: v2, r: r4 };
               continue;
             } else if (site === 1n) {
@@ -302,7 +302,7 @@ function Tree_insert(x: Tree<bigint>, x2: bigint): Tree<bigint> {
               lStack = rt.stackPop(lStack);
               const v3 = rt.stackTop(vStack);
               vStack = rt.stackPop(vStack);
-              const r32 = result as Tree<bigint>;
+              const r32: Tree<bigint> = result as Tree<bigint>;
               result = { tag: "node", l: l2, v: v3, r: r32 };
               continue;
             } else {
@@ -310,7 +310,6 @@ function Tree_insert(x: Tree<bigint>, x2: bigint): Tree<bigint> {
             }
           }
         }
-        break;
       }
       case "node": {
         const l = x.l;
@@ -344,7 +343,7 @@ function Tree_insert(x: Tree<bigint>, x2: bigint): Tree<bigint> {
                 rStack = rt.stackPop(rStack);
                 const v4 = rt.stackTop(vStack);
                 vStack = rt.stackPop(vStack);
-                const r23 = result2 as Tree<bigint>;
+                const r23: Tree<bigint> = result2 as Tree<bigint>;
                 result2 = { tag: "node", l: r23, v: v4, r: r5 };
                 continue;
               } else if (site2 === 1n) {
@@ -352,7 +351,7 @@ function Tree_insert(x: Tree<bigint>, x2: bigint): Tree<bigint> {
                 lStack = rt.stackPop(lStack);
                 const v5 = rt.stackTop(vStack);
                 vStack = rt.stackPop(vStack);
-                const r33 = result2 as Tree<bigint>;
+                const r33: Tree<bigint> = result2 as Tree<bigint>;
                 result2 = { tag: "node", l: l3, v: v5, r: r33 };
                 continue;
               } else {
@@ -361,14 +360,13 @@ function Tree_insert(x: Tree<bigint>, x2: bigint): Tree<bigint> {
             }
           }
         }
-        break;
       }
     }
   }
 }
 
 /** Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149) */
-function Tree_toList<A>(x: Tree<A>): readonly A[] {
+function Tree_toList<A extends {}>(x: Tree<A>): readonly A[] {
   switch (x.tag) {
     case "leaf": {
       return [];
@@ -383,7 +381,7 @@ function Tree_toList<A>(x: Tree<A>): readonly A[] {
 }
 
 /** Lean: `Fixtures.GenericOption.Tree.isLeaf` (Fixtures/GenericOption.lean:154) */
-function Tree_isLeaf<A>(x: Tree<A>): boolean {
+function Tree_isLeaf<A extends {}>(x: Tree<A>): boolean {
   switch (x.tag) {
     case "leaf": {
       return true;
@@ -395,7 +393,7 @@ function Tree_isLeaf<A>(x: Tree<A>): boolean {
 }
 
 /** Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159) */
-function Tree_map<A, B>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
+function Tree_map<A extends {}, B extends {}>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
   switch (x.tag) {
     case "leaf": {
       return { tag: "leaf" };
@@ -410,7 +408,7 @@ function Tree_map<A, B>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
 }
 
 /** Lean: `Fixtures.GenericOption.treeOpt` (Fixtures/GenericOption.lean:164) */
-function treeOpt<A>(x: Tree<A> | null): string {
+function treeOpt<A extends {}>(x: Tree<A> | null): string {
   if (x === null) {
     return "none";
   } else {

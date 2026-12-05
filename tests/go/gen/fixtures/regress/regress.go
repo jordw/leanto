@@ -159,7 +159,7 @@ func MeterCodec() rt.Codec[Meter] {
 			rt.StringCodec().Enc(v.Label, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Meter {
+		Dec: func(j rt.JSON, path *rt.Path) Meter {
 			o := rt.DecodeObject(j, path, "a Meter (an object)")
 			return Meter{Ticks: rt.DecodeField(o, path, "ticks", rt.Uint64Codec()), Label: rt.DecodeField(o, path, "label", rt.StringCodec())}
 		},
@@ -1001,17 +1001,17 @@ func AppendLoop(xss [][]rt.Nat) []rt.Nat {
 	return appendLoopForInLoop(xss, xss, out)
 }
 
-// init_ is Lean's `Fixtures.Regress.init` (Fixtures/Regress.lean:427).
+// init_ is Lean's `Fixtures.Regress.init` (Fixtures/Regress.lean:438).
 func init_(n rt.Nat) rt.Nat {
 	return n.Add(rt.NatOf(100))
 }
 
-// main_ is Lean's `Fixtures.Regress.main` (Fixtures/Regress.lean:431).
+// main_ is Lean's `Fixtures.Regress.main` (Fixtures/Regress.lean:442).
 func main_(n rt.Nat) rt.Nat {
 	return n.Mul(rt.NatOf(2))
 }
 
-// UsesInit is Lean's `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433).
+// UsesInit is Lean's `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:444).
 func UsesInit(n rt.Nat) rt.Nat {
 	return main_(init_(n))
 }

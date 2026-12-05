@@ -302,6 +302,43 @@ func ListIdxOf[A any](inst lean.BEq[A], a2 A, l []A) rt.Option[rt.Nat] {
 	}, l, rt.NatOf(0))
 }
 
+// listEraseDupsByLoop is Lean's `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271).
+func listEraseDupsByLoop[A any](r func(A, A) bool, a2 []A, a3 []A) []A {
+	if len(a2) == 0 {
+		return rt.Reverse(a3)
+	}
+	head := a2[0]
+	tail := a2[1:]
+	if rt.Any(a3, func(a4 A) bool {
+		return r(head, a4)
+	}) {
+		return listEraseDupsByLoop(r, tail, a3)
+	}
+	return listEraseDupsByLoop(r, tail, rt.Cons(head, a3))
+}
+
+// listEraseDupsByLoopOwned is Lean's `List.eraseDupsBy.loop.owned` (Init/Data/List/Basic.lean:2271).
+func listEraseDupsByLoopOwned[A any](r func(A, A) bool, a2 []A, a3 []A) []A {
+	if len(a2) == 0 {
+		return rt.Reverse(a3)
+	}
+	head := a2[0]
+	tail := a2[1:]
+	if rt.Any(a3, func(a4 A) bool {
+		return r(head, a4)
+	}) {
+		return listEraseDupsByLoopOwned(r, tail, a3)
+	}
+	return listEraseDupsByLoop(r, tail, rt.Cons(head, a3))
+}
+
+// ListEraseDups is Lean's `List.eraseDups` (Init/Data/List/Basic.lean:2279).
+func ListEraseDups[A any](inst lean.BEq[A], as2 []A) []A {
+	return listEraseDupsByLoopOwned(func(x1 A, x2 A) bool {
+		return inst.Beq(x1, x2)
+	}, as2, []A{})
+}
+
 // FinAdd is Lean's `Fin.add` (Init/Data/Fin/Basic.lean:82).
 func FinAdd(n rt.Nat, x rt.Nat, x2 rt.Nat) rt.Nat {
 	val := x

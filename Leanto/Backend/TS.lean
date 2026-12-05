@@ -33,6 +33,8 @@ structure Ctx where
   types : Std.HashMap Name TypeDecl
   /-- The module's visibility (`IR.Module.hidden`, `shared`). -/
   mod : Module := default
+  /-- Identifiers this module declares: an import of the same name is aliased. -/
+  own : Std.HashSet String := {}
 
 structure St where
   imports : Std.HashMap Name (Array String) := {}
@@ -41,6 +43,11 @@ structure St where
   locals : Std.HashMap String Ty := {}
   /-- Locals declared with `let` (assigned in loops). -/
   mutables : Std.HashSet String := {}
+  /-- Imported declarations whose identifier is taken here (by a declaration
+  of this module, or an import from another one): their local alias. -/
+  aliases : Std.HashMap Name String := {}
+  /-- Every identifier imported so far, with the module it came from. -/
+  imported : Std.HashMap String Name := {}
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -115,9 +122,26 @@ def useSymbol (n : Name) : PM String := do
   match ctx.symbols[n]? with
   | some s =>
     if s.module != ctx.module then
-      let entry := if s.isType then "type " ++ s.ident else s.ident
+      if let some a := (← get).aliases[n]? then return a
+      -- a child module's `labelOf` beside its parent's (audit/py F3): the
+      -- import gets an alias, `labelOf as Pkg_labelOf`
+      let clash := ctx.own.contains s.ident ||
+        ((← get).imported[s.ident]?.any (· != s.module))
+      let mut alias := s.ident
+      if clash then
+        let base := s!"{(s.module.components.getLast?.map (sanitize ·.toString)).getD "m"}_{s.ident}"
+        alias := base
+        let mut k := 2
+        while ctx.own.contains alias || (← get).imported.contains alias do
+          alias := s!"{base}{k}"
+          k := k + 1
+        modify fun st => { st with aliases := st.aliases.insert n alias }
+      let name := if alias == s.ident then s.ident else s!"{s.ident} as {alias}"
+      let entry := if s.isType then "type " ++ name else name
       let ids := (← get).imports.getD s.module #[]
-      modify fun st => { st with imports := st.imports.insert s.module (ids.push entry) }
+      modify fun st => { st with imports := st.imports.insert s.module (ids.push entry),
+                                 imported := st.imported.insert alias s.module }
+      return alias
     return s.ident
   | none => return declIdent ctx.module n
 
@@ -754,7 +778,8 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
     return "\n".intercalate (ts ++ fs)
-  let (body, st) := (body.run { module := m.name, symbols, types, mod := m }).run {}
+  let own := symbols.fold (fun acc _ s => if s.module == m.name then acc.insert s.ident else acc) {}
+  let (body, st) := (body.run { module := m.name, symbols, types, mod := m, own }).run {}
   let rtImport := if st.usesRt then [s!"import * as rt from \"{relImport m.name "runtime.ts"}\";"] else []
   let imports := st.imports.toList.toArray.qsort (fun a b => a.1.lt b.1) |>.toList.map fun (mod, ids) =>
     let key (i : String) := if i.startsWith "type " then i.drop 5 |>.toString else i

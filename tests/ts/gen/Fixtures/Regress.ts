@@ -602,17 +602,17 @@ export function appendLoop(xss: ReadonlyArray<readonly bigint[]>): readonly bigi
   return appendLoop_forInLoop(xss, xss, out);
 }
 
-/** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427) */
+/** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:438) */
 function init(n: bigint): bigint {
   return n + 100n;
 }
 
-/** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431) */
+/** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:442) */
 function main(n: bigint): bigint {
   return n * 2n;
 }
 
-/** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433) */
+/** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:444) */
 export function usesInit(n: bigint): bigint {
   return main(init(n));
 }

@@ -688,7 +688,7 @@ func RunAlias(w string, n rt.Nat) string {
 	x114 := w == "snapshots"
 	if x114 {
 		var x136 rt.HashMap[string, rt.Nat]
-		x142 := rt.Foldl(rt.Range(n.Mul(rt.NatOf(3))), rt.PairOf(x136, []rt.HashMap[string, rt.Nat]{}), func(x115 rt.Pair[rt.HashMap[string, rt.Nat], []rt.HashMap[string, rt.Nat]], i10 rt.Nat) rt.Pair[rt.HashMap[string, rt.Nat], []rt.HashMap[string, rt.Nat]] {
+		snd2 := rt.Foldl(rt.Range(n.Mul(rt.NatOf(3))), rt.PairOf(x136, []rt.HashMap[string, rt.Nat]{}), func(x115 rt.Pair[rt.HashMap[string, rt.Nat], []rt.HashMap[string, rt.Nat]], i10 rt.Nat) rt.Pair[rt.HashMap[string, rt.Nat], []rt.HashMap[string, rt.Nat]] {
 			fst := x115.Fst
 			snd := x115.Snd
 			var y3 rt.HashMap[string, rt.Nat]
@@ -701,8 +701,7 @@ func RunAlias(w string, n rt.Nat) string {
 				return rt.PairOf(y3, rt.Cons(y3, snd))
 			}
 			return rt.PairOf(y3, snd)
-		})
-		snd2 := x142.Snd
+		}).Snd
 		return leanfn.ListToString(x27, rt.Map(snd2, func(m7 rt.HashMap[string, rt.Nat]) string {
 			return showMap(m7)
 		}))

@@ -27,6 +27,9 @@ class _Audit:
     bad: int
     seen: Mapping[int, int]
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "seen", self.seen)
+
 
 def get_d_or(o: bool | None, b: bool) -> bool:
     """Lean: `Fixtures.Printing.getDOr` (Fixtures/Printing.lean:10)."""
@@ -124,6 +127,8 @@ def _decl_allows(d: Decl, x: Fault) -> bool:
             return d.dup
         case "crash":
             return True
+        case _:
+            rt.not_a_value(x, "Fixtures.Printing.Fault")
 
 
 def all_allowed(d: Decl, lost: tuple[tuple[Fault, str], ...], b: bool) -> bool:
@@ -301,16 +306,16 @@ def run_printing(w: str, arg: str) -> str:
     elif w == "onSent":
         x74: Mapping[int, int] = {}
         a3 = functools.reduce(_on_sent, xs, _Audit(count=0, bad=0, seen=x74))
-        return str(a3.count) + " " + str(a3.bad) + " " + str(len(a3.seen))
+        return rt.nat_repr(a3.count) + " " + rt.nat_repr(a3.bad) + " " + rt.nat_repr(len(a3.seen))
     elif w == "allFirst":
-        if _all_first(tuple((n, str(n)) for n in xs)):
+        if _all_first(tuple((n, rt.nat_repr(n)) for n in xs)):
             return "true"
         else:
             return "false"
     else:
         x97 = w == "underscores"
         if x97:
-            return str(underscores(1, len(xs)))
+            return rt.nat_repr(underscores(1, len(xs)))
         else:
             x104 = w == "allAllowed"
             if x104:
@@ -323,7 +328,7 @@ def run_printing(w: str, arg: str) -> str:
                         y2 = "dup"
                     else:
                         y2 = "crash"
-                    return (y2, str(n3))
+                    return (y2, rt.nat_repr(n3))
                 if all_allowed(Decl(loss=True, dup=x97), tuple(map(_f, xs)), True):
                     return "true"
                 else:
@@ -340,8 +345,8 @@ def run_printing(w: str, arg: str) -> str:
                             y = "dup"
                         else:
                             y = "crash"
-                        return (y, str(n2))
-                    return str(restarted(Decl(loss=x104, dup=True), tuple(map(_f2, xs)), 7, True))
+                        return (y, rt.nat_repr(n2))
+                    return rt.nat_repr(restarted(Decl(loss=x104, dup=True), tuple(map(_f2, xs)), 7, True))
                 elif w == "headOr":
                     if head_or(xs, x112):
                         return "true"

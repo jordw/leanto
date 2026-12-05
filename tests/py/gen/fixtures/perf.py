@@ -500,11 +500,15 @@ def run_perf(w: str, n: int) -> str:
                     return rt.nat_repr(_fields_go(s2, 0, 0, n + 1))
                 elif w == "posFresh":
                     return rt.nat_repr(_fresh_go(t(0), t(1), t(2), t(3), t(4), 0, n))
+                elif w == "posFindStr":
+                    s3 = "".join(rt.list_cons("é", ("a",) * n))
+                    p = "".join(("a",) * (n >> 2) + ("b",))
+                    return rt.nat_repr(rt.get_d(rt.string_find_str(s3, p, 0), rt.string_utf8_size(s3)))
                 elif w == "mapInsert":
                     return rt.nat_repr(len(_build(n)))
                 elif w == "mapShared":
-                    x297: Mapping[int, int] = {}
-                    return rt.nat_repr(_insert_shared_go(x297, x297, n))
+                    x318: Mapping[int, int] = {}
+                    return rt.nat_repr(_insert_shared_go(x318, x318, n))
                 elif w == "mapTwoVersions":
                     m1 = _build(n)
                     m2 = rt.map_insert(m1, n, n)

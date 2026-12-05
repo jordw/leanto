@@ -96,7 +96,7 @@ def run_partial(w: str, arg: str) -> str:
     elif w == "eraseDups":
         return list_to_string(x41, erase_dups_nat(xs))
     elif w == "eraseDupsStr":
-        return list_to_string(inst_to_string_string(), erase_dups_str(tuple("s" + str(rt.nat_mod(n3, 3)) for n3 in xs)))
+        return list_to_string(inst_to_string_string(), erase_dups_str(tuple("s" + rt.nat_repr(rt.nat_mod(n3, 3)) for n3 in xs)))
     elif w == "eraseDupsPt":
         return list_to_string(inst_to_string_prod(x41, x41), tuple((p.x, p.y) for p in _erase_dups_pt(tuple(_Pt(x=rt.nat_mod(n2, 2), y=rt.nat_mod(n2, 3)) for n2 in xs))))
     elif w == "force":

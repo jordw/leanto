@@ -21,7 +21,7 @@ func PCodec() rt.Codec[P] {
 			rt.NatCodec().Enc(v.A, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) P {
+		Dec: func(j rt.JSON, path *rt.Path) P {
 			o := rt.DecodeObject(j, path, "a P_ (an object)")
 			return P{A: rt.DecodeField(o, path, "a", rt.NatCodec())}
 		},
@@ -42,7 +42,7 @@ func P2Codec() rt.Codec[P2] {
 			rt.StringCodec().Enc(v.B, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) P2 {
+		Dec: func(j rt.JSON, path *rt.Path) P2 {
 			o := rt.DecodeObject(j, path, "a P_ (an object)")
 			return P2{B: rt.DecodeField(o, path, "b", rt.StringCodec())}
 		},
@@ -63,7 +63,7 @@ func TCodec() rt.Codec[T] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) T {
+		Dec: func(j rt.JSON, path *rt.Path) T {
 			o := rt.DecodeObject(j, path, "a T (an object)")
 			return T{N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -88,7 +88,7 @@ func BoxCodec[T2 any](cT2 rt.Codec[T2]) rt.Codec[Box[T2]] {
 			TCodec().Enc(v.Other, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Box[T2] {
+		Dec: func(j rt.JSON, path *rt.Path) Box[T2] {
 			o := rt.DecodeObject(j, path, "a Box (an object)")
 			return Box[T2]{Item: rt.DecodeField(o, path, "item", cT2), Other: rt.DecodeField(o, path, "other", TCodec())}
 		},
