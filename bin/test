@@ -34,7 +34,9 @@
 #  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
-#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them
+#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them;
+#      then tests/hardening: the standalone binary refuses a lean-toolchain
+#      naming another toolchain, and never writes or removes outside --out
 #  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 # `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
@@ -280,6 +282,8 @@ dev bash tests/visibility.sh
 echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
 if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
 # --- end host ---
+echo "== hardening (lean-toolchain, --out, module arguments: tests/hardening/run.sh)"
+dev sh tests/hardening/run.sh
 # --- apps ---
 echo "== apps/billing (a realistic app: apps/billing/run.sh)"
 if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/run.sh; fi
