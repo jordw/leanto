@@ -317,7 +317,7 @@ def run_alias(w: str, n: int) -> str:
                     return (y3, rt.list_cons(y3, snd))
                 else:
                     return (y3, snd)
-            x142 = functools.reduce(_f, tuple(range(n * 3)), (x136, ()))
+            x142 = functools.reduce(_f, tuple(range(n * 3)), cast(tuple[Mapping[str, int], tuple[Mapping[str, int], ...]], (x136, ())))
             snd2 = x142[1]
             return list_to_string(x27, tuple(_show_map(m7) for m7 in snd2))
         elif w == "field":
@@ -395,11 +395,11 @@ def run_alias(w: str, n: int) -> str:
                         return other
                     else:
                         return rt.array_push(acc7, i11)
-                a6 = functools.reduce(_f2, tuple(range(n)), ())
+                a6 = functools.reduce(_f2, tuple(range(n)), cast(tuple[int, ...], ()))
                 b4 = rt.array_push(a6, 5)
                 return "#" + list_to_string(x28, other) + " " + ("#" + list_to_string(x28, a6)) + " " + ("#" + list_to_string(x28, b4))
             elif w == "foldReads":
-                a7 = functools.reduce(lambda acc6, i8: rt.array_push(acc6, len(acc6) * 10 + i8), tuple(range(n)), ())
+                a7 = functools.reduce(lambda acc6, i8: rt.array_push(acc6, len(acc6) * 10 + i8), tuple(range(n)), cast(tuple[int, ...], ()))
                 return "#" + list_to_string(x28, a7)
             elif w == "loopParam":
                 base2 = rt.array_push((), 1)
@@ -476,14 +476,14 @@ def run_alias(w: str, n: int) -> str:
                                 return [""]
                             else:
                                 return rt.strbuf_add(s7, rt.nat_repr(i14))
-                        s8 = "".join(functools.reduce(_f4, x554, ["<"]))
-                        t2 = "".join(functools.reduce(lambda acc2, i4: rt.strbuf_add(acc2, rt.char_of_nat(65 + i4)), x554, ["z"]))
+                        s8 = rt.strbuf_str(functools.reduce(_f4, x554, ["<"]))
+                        t2 = rt.strbuf_str(functools.reduce(lambda acc2, i4: rt.strbuf_add(acc2, rt.char_of_nat(65 + i4)), x554, ["z"]))
                         base5 = "q"
-                        u3 = "".join(functools.reduce(lambda s9, x556: rt.strbuf_add(s9, base5), x554, [base5]))
+                        u3 = rt.strbuf_str(functools.reduce(lambda s9, x556: rt.strbuf_add(s9, base5), x554, [base5]))
                         return s8 + "|" + t2 + "|" + u3 + "|" + base5
                     elif w == "strClosure":
                         x569 = tuple(range(n))
-                        fs2 = "".join(functools.reduce(lambda s2, i3: rt.strbuf_add(s2, rt.nat_repr(i3)), x569, [""]))
+                        fs2 = rt.strbuf_str(functools.reduce(lambda s2, i3: rt.strbuf_add(s2, rt.nat_repr(i3)), x569, [""]))
                         def g(k: int) -> str:
                             return fs2 + rt.nat_repr(k)
                         h = functools.reduce(lambda s, i2: s + rt.nat_repr(len(s) + i2), x569, "")

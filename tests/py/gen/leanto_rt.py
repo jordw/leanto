@@ -49,6 +49,12 @@ def nat_sub(a: int, b: int) -> int:
     return a - b if a > b else 0
 
 
+def nat_pow(a: int, b: int) -> int:
+    """`a ^ b` (`int ** int` is `Any` to mypy unless `b` is a literal)."""
+    r: int = a**b
+    return r
+
+
 def nat_div(a: int, b: int) -> int:
     """`Nat` division by zero is zero (Python raises)."""
     return 0 if b == 0 else a // b
@@ -128,7 +134,8 @@ def _parse_digits(s: str) -> int:
     k = _CHUNK
     while 2 * k < len(s):
         k *= 2
-    return _parse_digits(s[:-k]) * 10**k + _parse_digits(s[-k:])
+    p: int = 10**k
+    return _parse_digits(s[:-k]) * p + _parse_digits(s[-k:])
 
 
 def panic_unless[A](ok: bool, msg: str, v: A) -> A:
@@ -397,6 +404,11 @@ def strbuf_add(b: list[str], s: str) -> list[str]:
     """`s.push c` or `s ++ t` on a string being built (a list of its pieces)."""
     b.append(s)
     return b
+
+
+def strbuf_str(b: list[str]) -> str:
+    """The string built (`"".join`, typing `b` as the builder it is)."""
+    return "".join(b)
 
 
 def list_cons[A](x: A, xs: tuple[A, ...]) -> tuple[A, ...]:

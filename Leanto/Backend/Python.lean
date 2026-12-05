@@ -299,7 +299,24 @@ partial def foldInit (f init : IR.Expr) : PM String := do
   | .lambda ((_, t) :: _) _ _, .prim "array_own" [.prim "list_nil" []]
   | .lambda ((_, t) :: _) _ _, .prim "array_own" [.prim "array_empty" _] =>
     return s!"{← useStd "cast"}({← ty t}, {← rt "own"}(()))"
-  | _, _ => expr init 1
+  | _, _ => do
+    -- `()` (in the initial value) is `tuple[()]` to mypy, which then types
+    -- the accumulator by it, not by the function (audit/py F5): cast it to
+    -- the accumulator's type
+    let rec empty : IR.Expr → Bool
+      | .prim "list_nil" [] | .prim "array_empty" _ => true
+      | .prim "prod_mk" [a, b] => empty a || empty b
+      | _ => false
+    let acc : Option Ty ← match f with
+      | .lambda ((_, t) :: _) _ _ => pure (some t)
+      | .var n => do
+        match (← get).locals[n]? with
+        | some (.fn (t :: _) _) => pure (some t)
+        | _ => pure none
+      | _ => pure none
+    match acc with
+    | some t => if empty init then return s!"{← useStd "cast"}({← ty t}, {← expr init 1})" else expr init 1
+    | none => expr init 1
 
 partial def args (as : List IR.Expr) : PM String := do
   return ", ".intercalate (← as.mapM (expr · 1))
@@ -526,7 +543,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- Python strings are sequences of code points, like Lean's
   -- `**` binds tighter than unary minus on its left; bitwise operands are
   -- parenthesised unless unary or tighter
-  | "nat_pow", [a, b] => return (s!"{← expr a 15} ** {← expr b 13}", 14)
+  | "nat_pow", [a, b@(.lit (.nat _))] => return (s!"{← expr a 15} ** {← expr b 13}", 14)
+  -- `int ** int` is `Any` to mypy unless the exponent is a literal (audit/py F5)
+  | "nat_pow", [a, b] => return (s!"{← rt "nat_pow"}({← args [a, b]})", 16)
   | "nat_land", [a, b] => return (s!"{← bitOperand a} & {← bitOperand b}", 9)
   | "nat_xor", [a, b] => return (s!"{← bitOperand a} ^ {← bitOperand b}", 8)
   | "nat_lor", [a, b] => return (s!"{← bitOperand a} | {← bitOperand b}", 7)
@@ -576,7 +595,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_freeze", [xs] => return (s!"{← rt "freeze"}({← args [xs]})", 16)
   | "strbuf_of", [s] => return (s!"[{← expr s 1}]", 17)
   | "strbuf_push", [b, x] | "strbuf_append", [b, x] => return (s!"{← rt "strbuf_add"}({← args [b, x]})", 16)
-  | "strbuf_str", [b] => return (s!"\"\".join({← expr b 1})", 16)
+  | "strbuf_str", [b@(.var _)] => return (s!"\"\".join({← expr b 1})", 16)
+  -- a call: `"".join` would type it as `Iterable[str]` to mypy (audit/py F5)
+  | "strbuf_str", [b] => return (s!"{← rt "strbuf_str"}({← expr b 1})", 16)
   | "n53_add", [x, y] => return (s!"{← rt "add_n53"}({← args [x, y]})", 16)
   | "n53_sub", [x, y] => return (s!"{← rt "sub_n53"}({← args [x, y]})", 16)
   | "n53_mul", [x, y] => return (s!"{← rt "mul_n53"}({← args [x, y]})", 16)

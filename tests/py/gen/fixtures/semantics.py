@@ -156,7 +156,7 @@ def nat_bits(a: int, b: int) -> tuple[int, tuple[int, int]]:
 
 def nat_pow(a: int, k: int) -> tuple[int, int]:
     """Lean: `Fixtures.Semantics.natPow` (Fixtures/Semantics.lean:39)."""
-    return (a ** k, 2 ** k * a ** 2 + 1)
+    return (rt.nat_pow(a, k), rt.nat_pow(2, k) * a ** 2 + 1)
 
 
 def int_arith(a: int, b: int) -> tuple[int, tuple[int, tuple[int, tuple[int, int]]]]:

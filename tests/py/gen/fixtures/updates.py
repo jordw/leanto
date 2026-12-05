@@ -67,7 +67,7 @@ def record_all(n: int) -> int:
 
 def append_all(n: int) -> int:
     """Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)."""
-    return len(functools.reduce(lambda acc, i: acc + rt.list_cons(i, ()), tuple(range(n)), ()))
+    return len(functools.reduce(lambda acc, i: acc + rt.list_cons(i, ()), tuple(range(n)), cast(tuple[int, ...], ())))
 
 
 def take_below(limit: int, xs: tuple[int, ...]) -> tuple[int, ...]:
@@ -156,4 +156,4 @@ def push_all(n: int) -> int:
 
 def append_strs(n: int) -> int:
     """Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92)."""
-    return len("".join(functools.reduce(lambda s, i: rt.strbuf_add(s, rt.nat_repr(rt.nat_mod(i, 10))), tuple(range(n)), [""])))
+    return len(rt.strbuf_str(functools.reduce(lambda s, i: rt.strbuf_add(s, rt.nat_repr(rt.nat_mod(i, 10))), tuple(range(n)), [""])))

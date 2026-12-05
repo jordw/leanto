@@ -850,7 +850,7 @@ def leanto_impl_string_replace_p(s: str, p: Callable[[str], bool], r: str) -> st
             return rt.strbuf_add(acc, r)
         else:
             return rt.strbuf_add(acc, c)
-    return "".join(functools.reduce(_f, tuple(s), [""]))
+    return rt.strbuf_str(functools.reduce(_f, tuple(s), [""]))
 
 
 def _leanto_impl_drop_copies(pl: tuple[str, ...], x: int, x2: tuple[str, ...]) -> tuple[str, ...]:

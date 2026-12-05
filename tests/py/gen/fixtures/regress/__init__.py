@@ -407,7 +407,7 @@ def big_elem(xs: tuple[int, ...], n: int) -> bool:
 
 def pow_e(a: int, b: int) -> int:
     """Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:263)."""
-    return a ** b
+    return rt.nat_pow(a, b)
 
 
 def shl_e(a: int, b: int) -> int:
