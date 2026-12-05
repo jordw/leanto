@@ -18,8 +18,25 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Changed
+
+- TypeScript: a generated map or set type is `rt.HashMap<K, V>`, a
+  `ReadonlyMap` with a type-only brand that only generated code and
+  `rt.mapOf`/`rt.mapOfList`/`rt.setOfList` produce, so tsc rejects a host
+  `new Map(...)`: with structure or pair keys a host `Map` compares keys by
+  identity and lookups silently missed. Lookups with an object key on a
+  host `Map` passed past the brand throw a `TypeError` (TS audit #3).
+- TypeScript: exported generic functions bound their type parameters
+  `extends {}`, so tsc rejects `lastOf<bigint | null>` and
+  `lastOf<undefined>`, which changed what `Option` means inside (TS audit
+  #12).
+
 ### Added
 
+- TypeScript: `rt.uint(bits, n)` and `rt.str(s)` for app input, beside
+  `rt.nat` and `rt.int`: an out-of-range `UInt8`…`UInt64` or a string with
+  a lone surrogate throws a `RangeError` at the boundary instead of flowing
+  into generated code, which trusts its arguments (TS audit #15, partly).
 - TypeScript: `rt.mapEquals`, `rt.valueEquals` and `rt.toMap`, to compare
   maps from generated code in host tests: `assert.deepStrictEqual` says any
   two such maps are equal (docs/typescript.md) (TS audit #6).
@@ -172,6 +189,37 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the type's bound before parsing it (a 10^6-digit string took 350 ms and
   was echoed in full in the error), and a union's `tag` must be the
   object's own property, as fields already were (TS audit #17).
+- A function value applied to fewer arguments than it takes (`xs.filter
+  (f k)`, and Lean's own `List.eraseDups`, which crashed on every type) is
+  a lambda over the missing ones in every language; applied to more, a call
+  of the call (TS audit #1).
+- JSON keys and union tags are Lean's own names in every language's
+  codecs: a field `δ`, `x'`, `_hidden` or `__proto__` (generated as `d`,
+  `x_`, `hidden`, `proto__`) was written and read under the generated name,
+  so codecs rejected Lean's JSON (TS audit #2).
+- TypeScript: declarations named like the JavaScript globals generated code
+  calls (`String`, `BigInt`, `Number`, `Math`, …) get a `_` instead of
+  shadowing them (TS audit #8).
+- Types whose identifiers collide (`P₁` and `P₂` are both `P_`) are
+  numbered (`P_`, `P_2`) in TypeScript, Ruby, Python and Java, as functions
+  were (Ruby silently replaced one class by the other); type parameters that
+  print alike (`{a A}`) or like a type they see (`t` beside a structure
+  `T`) are renamed in every language (TS audit #11).
+- TypeScript: no unreachable `break;` after a loop (TS7027 with
+  `allowUnreachableCode: false`); tests/ts now type-checks with the
+  audit's strictest settings (TS audit #14).
+- A parameter whose Lean name starts with a character that is not a letter
+  or digit (`η`) no longer collides with another once the backends prefix
+  unused ones with `_` (a duplicate parameter in TypeScript, the wrong
+  argument silently in Ruby).
+- TypeScript: a pair's unused half in `fun (k, _) => …` is not declared
+  (TS6133); a recursion through `Option.map` types its loop temporary
+  (TS7022); a `BEq` instance shared between `!=` and `HashMap.insert` no
+  longer reaches the insert as an argument (`rt.map_insert(inst, …)`); a
+  `const` of a list of enum values is annotated (TS2322).
+- TypeScript runtime: `HashMap.union` with a plain map of object keys keys
+  them by value; `all`/`any` and set equality stop at the first answer
+  without copying the map first.
 
 ## [0.2.0] - 2026-11-30
 
