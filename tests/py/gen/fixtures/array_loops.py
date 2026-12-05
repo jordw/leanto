@@ -52,7 +52,7 @@ def _pairs_for_in_unsafe_loop(a: int, as2: tuple[int, ...], sz: int, i: int, b: 
             a2 = as2[i]
             a3: tuple[tuple[int, int], ...]
             if a < a2:
-                a3 = rt.array_push(b, (a, a2))
+                a3 = rt.push_owned(b, (a, a2))
             else:
                 a3 = b
             i, b = i + 1, a3
@@ -163,9 +163,9 @@ def check_arr(xs: tuple[int, ...]) -> rt.Except[str, int]:
 
 def pairs(xs: tuple[int, ...]) -> tuple[tuple[int, int], ...]:
     """Lean: `Fixtures.ArrayLoops.pairs` (Fixtures/ArrayLoops.lean:45)."""
-    out: tuple[tuple[int, int], ...] = ()
+    out: tuple[tuple[int, int], ...] = rt.own(())
     sz = len(xs)
-    return _pairs_for_in_unsafe_loop2(xs, xs, sz, 0, out)
+    return rt.freeze(_pairs_for_in_unsafe_loop2(xs, xs, sz, 0, out))
 
 
 def stats(ws: tuple[str, ...]) -> Stats:

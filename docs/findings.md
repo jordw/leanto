@@ -141,6 +141,159 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     without a type, whose `tag`s widen to `string` (tsc error); and a local
     named like a function of the module (`let sinks := sinks k`) shadows it
     in its own initializer (tsc error).
+- **Python arrays update in place (2026-12-05).** Python was the one
+  language left out of Leanto/Own.lean (2026-12-04 entry below): its arrays
+  are tuples, so every update copied, and the state-machine benchmarks took
+  0.4 to 1.1 s at n = 16,000.
+  - *Representation, weighed.* (a) Lists everywhere, copied on entry from
+    the host: changes every public type to `list`/`Sequence`, makes
+    structures with array fields unhashable (frozen dataclasses hash their
+    fields) and `==` against host tuples false. (b) A list subclass that
+    pretends to be a tuple (`__eq__`/`__hash__` by contents): host code
+    would still get a non-tuple, `isinstance` and `+ (x,)` break. (c)
+    *Chosen:* tuples stay the representation everywhere (public types
+    unchanged, `tuple[T, ...]`), and an *owned* array is a private list
+    (`rt.own` → `rt.Owned`) typed as the tuple it stands for, as the cons
+    builders already were (2026-12-02). The invariant: every place the
+    analysis says is not owned holds a tuple.
+  - *Where ownership ends, the list is frozen.* In TS ownership can simply
+    lapse; in Python every point where it lapses while the value is still
+    seen gets a freeze (`array_freeze`, `tuple(…)`; `freeze_fields` for the
+    arrays under a structure, `dataclasses.replace` along the path): a
+    place escaping or used twice in a statement is rebound frozen before it
+    (`s = rt.freeze_fields(s, "log")`); a value that owns arrays passed
+    where nothing owns it (an argument not consumed, an element, a capture)
+    is frozen there; at a join or a loop's way back (`continue`, the end of
+    the body) the places owned on that path but not after are frozen at its
+    end, where still live; a `return` freezes what its caller does not
+    own. The plain variant of a `@[leanto]` function and of a constant own
+    nothing on return (their summary is pinned to empty), so host code and
+    cached constants only ever get tuples; internal callers that own their
+    argument use the owned variant, whose summary is as before.
+  - *Freezes that cost nothing are not written.* A freeze is a placeholder
+    resolved with the candidate copies, like `__own?`: a place owned only
+    through copies that were not made is a tuple. Ownership that needs no
+    copy (an owned parameter, an update's result, an owned call's result)
+    now carries an origin `always` instead of none, because merging `[]`
+    with `[k]` at a join lost the fact that one path holds a list. The
+    other languages' output is unchanged (`always` counts as used).
+  - *One rule only Python needs.* `arr.push (f arr)` updated `arr` in place
+    in TS (its other arguments are evaluated first); in Python `f` would get
+    the list. Other occurrences of the array in the update's arguments must
+    all be a reader's (`size`, an element, `contains`, a fold), else the
+    update copies (`allowed`, fixture `pushSelf`).
+  - *Failing loudly.* `rt.Owned` raises `AssertionError` on `==`/`!=`: a list
+    never equals the tuple it stands for, so a leak would otherwise answer
+    `False` silently (hashing a list already raises). Generated `==` on
+    arrays and derived `BEq` are loops over elements, so in practice
+    Python's own `==` meets an array only in host code, `in`, and map keys.
+  - *Checked by mutation.* Each freeze site disabled in turn (all freezes;
+    joins and back edges; returns; pre-statement rebinding; inline freezes
+    of escaping values; the `allowed` rule) fails pytest: the vectors of
+    new `alias.*` cases (`joinSet`: built in place on one branch, then
+    `set!` after the join; `backEdge`: owned on one way back to a loop's
+    head only; `pushSelf`; `eqArr`, `eqTally`, `inMap`, `arrInList`: arrays
+    and derived-`BEq` structures built in place, compared, stored in a map
+    and a list), the codec, Paxos, money and regress tests, and a new host
+    test (tests/py/ownership_test.py: results hold no lists, hash, equal
+    host-built values, round-trip through the codec). The first two
+    mutants survived until `joinSet` and `backEdge` were written.
+  - *Measured* (`bin/test --perf`, Python, growth exponent before → after,
+    ms at n = 16,000 after; before 380–1,140 ms):
+
+    | benchmark | exponent | ms |
+    |---|---|---|
+    | `pushLoop` | 1.97 → 1.00 | 5.0 |
+    | `setLoop` | 1.97 → 1.00 | 8.9 |
+    | `pushCalls` | 1.93 → 1.01 | 6.8 |
+    | `pushField` | 1.96 → 1.03 | 14 |
+    | `setField` | 1.96 → 1.00 | 17 |
+    | `fieldPush` | 1.93 → 1.00 | 14 |
+    | `stepLoop` | 1.92 → 1.01 | 19 |
+    | `nestedField` | 1.91 → 1.00 | 21 |
+
+    `pushShared` and `fieldShared` stay quadratic (1.99, 1.94), as in Lean.
+    Python is now behind Lean only by a constant factor here (Lean 5–9 ms).
+  - *Code it changes.* Python snapshots gain owned variants
+    (`_cluster_apply_owned` in Paxos, `_step_st_owned`), `rt.own` copies on
+    loop entry, and freezes: `return rt.freeze_fields(_hold_go(h, k), "log",
+    "tags")` in an exported function, `a3 = rt.freeze(a3)` before a
+    `return a3.toList` in library loops. A Python printer fix found on the
+    way: a `let` bound to a call of instance constructors only
+    (`Array.instBEq (instBEqOfDecidableEq …)`) is annotated, which pyright
+    needs to type it.
+  - *Not covered.* An array inside an inductive's constructor, an `Option`,
+    a pair or a map value is never owned (any language); in Python each such
+    store of an owned array costs a `tuple(…)` copy where TS stores it
+    as it is (the next update would copy in both).
+
+- **Security and CI hardening: an external review's hypotheses checked
+  (2026-12-05).** Each was reproduced before anything changed; all were
+  confirmed except where noted. Regression test: tests/hardening/run.sh (in
+  bin/test), which fails on every point with the binary from before.
+  - *lean-toolchain origin (confirmed).* `toolchainVersion` kept only what
+    followed the `:`, so `attacker/evil-lean:v4.36.0` passed, and the
+    standalone binary's `lean --print-prefix` made elan request
+    `github.com/attacker/evil-lean/releases/…/v4.36.0` (seen in the dev
+    image). Now only the four spellings elan resolves to leanprover/lean4
+    v4.36.0 pass (`leanprover/lean4:v4.36.0`, `leanprover/lean4:4.36.0`,
+    `v4.36.0`, `4.36.0`; each checked to resolve to the same toolchain
+    directory), and lean runs with `ELAN_TOOLCHAIN` pinned. That also settles
+    the "no lean-toolchain, LEAN_PATH set" case the review flagged: elan
+    walks up to a parent directory's `lean-toolchain` there (reproduced:
+    it fetched `attacker/evil`). Requiring a lean-toolchain would break
+    `lake env`-style setups, so the case stays allowed, with elan pinned.
+    The error message prints the file's first line with control
+    characters replaced (no terminal escapes from a hostile file).
+  - *--out escapes (confirmed, more than reported).* With the old binary:
+    a manifest entry through a symlinked directory deleted a file outside
+    `--out`; a symlinked `shop/` directory or `shop/cart.rb` made gen write
+    outside; a symlinked `.leanto-files` was overwritten through; `.` or a
+    directory in the manifest crashed gen with EISDIR. Backslashes and
+    drive letters only matter on Windows, which has no release binary, but
+    are refused too. The fix walks each path with `symlinkMetadata`
+    (lstat): every directory on the way must be a real directory, created
+    one at a time (so `createDirAll` never creates anything through a
+    symlink), and the last entry a regular file or absent. `--out` itself
+    may be a symlink: that is the user's choice. Unsafe manifest entries
+    are reported on stderr and skipped (the old behaviour skipped `..`
+    silently); unsafe write targets fail the run. Not covered: another
+    process racing gen in `--out` (TOCTOU).
+  - *Initializers on read-only commands (partly wrong).* The premise that
+    `list`, `check` and `summary` need less is wrong: every command imports
+    with `loadExts := true` (the `@[leanto]` attribute and spec tags live in
+    extension state), and Lean throws unless `enableInitializersExecution`
+    ran first, because loading extensions runs imported modules' `[init]`
+    declarations. So leanto runs the project's initializers by design, like
+    `lean` and `lake build`; documented in SECURITY.md and at `main`. The
+    trust level, though, was needlessly 1024 (above Lean's "believer"
+    level: declarations added without kernel checks). It only affects
+    declarations leanto adds, since imports are never re-checked; it is 0
+    now and bin/test is unchanged.
+  - *CI (confirmed).* Pinning elan-init.sh to a commit would not have been
+    enough: the script downloads `releases/latest` with no checksum. The
+    dev image and workflows now download elan v4.4.0's release tarball
+    and check its SHA-256 (docker/install-elan.sh; the sums match GitHub's
+    asset digests). lean-latest.yml had the same pipe. Every Action is
+    pinned to the commit of the newest tag in its major. test.yml had no
+    `permissions:` (the repository default applied); it is `contents:
+    read`. pages.yml gave `pages: write`/`id-token: write` to the build job
+    as well; only deploy has them now. release.yml was already least
+    privilege: `id-token: write` only on the npm job, which provenance
+    needs, and `contents: write` only on publish. npm trusted publishing
+    (OIDC, no `NPM_TOKEN`) would remove the long-lived token: worth doing
+    when the package is first configured on npmjs.com.
+  - *Slow checks (done).* `bin/test --perf` and `bin/corpus` run weekly
+    (slow.yml), not per push; the corpus is ~30 min on 2 cores, well within
+    a hosted runner's 6 hours. Not run on GitHub yet (nothing is pushed).
+  - *.gitignore (confirmed missing).* Added `.env`, `.env.*`, `*.pem`,
+    `*.key`, `.npmrc`, `.claude/settings.local.json`; no tracked file
+    matches them.
+  - *expandModule trailing slash (confirmed).* `leanto check Specs/` (and
+    `Specs//`, `Specs/Money`) failed with "import failed, trying to import
+    module with anonymous name"; `./Specs` with "no module or directory".
+    Arguments are now normalised (leading `./`, trailing `/`, `.lean`, `/`
+    as the separator) and empty components are refused.
 
 - **Every runtime installable from the GitHub repository (2026-12-05).** The
   repository is public, so each runtime installs from it at the release tag
