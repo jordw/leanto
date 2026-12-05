@@ -214,7 +214,7 @@ repository at the release tag, with no registry account
 | TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz` |
 | Go | `go get github.com/jordw/leanto/runtime/go@v0.2.0` |
 | Rust | `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0" }` (written into the generated `Cargo.toml`) |
-| Python | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` |
+| Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` |
 | Ruby | `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.2.0", glob: "runtime/rb/*.gemspec"` |
 | Java | `com.github.jordw.leanto:leanto-runtime:v0.2.0` from `https://jitpack.io` |
 

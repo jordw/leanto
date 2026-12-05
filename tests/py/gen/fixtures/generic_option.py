@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import override
 
 from .. import leanto_rt as rt
 from ..lean import BEq, inst_to_string_nat, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string
@@ -29,16 +30,40 @@ class _Boxes[B]:
     count: int
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class _Leaf:
     pass
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class _Node[A]:
     l: _Tree[A]
     v: A
     r: _Tree[A]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type _Tree[A] = _Leaf | _Node[A]
@@ -155,7 +180,7 @@ def _show_opt(x: int | None) -> str:
         return "-"
     else:
         val = x
-        return str(val)
+        return rt.nat_repr(val)
 
 
 def _show_nested(x: rt.Some[int | None] | None) -> str:
@@ -270,7 +295,7 @@ def _show_nested3(x: rt.Some[rt.Some[int | None] | None] | None) -> str:
 def _show_boxes(b: _Boxes[int]) -> str:
     """Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)."""
     x8 = b.inner
-    return "count=" + str(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
+    return "count=" + rt.nat_repr(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
 
 
 def _tree_insert(x: _Tree[int], x2: int) -> _Tree[int]:
@@ -351,6 +376,8 @@ def _tree_insert(x: _Tree[int], x2: int) -> _Tree[int]:
                                 continue
                             else:
                                 rt.unreachable()
+            case _:
+                rt.not_a_value(x, "Fixtures.GenericOption.Tree")
 
 
 def _tree_to_list[A](x: _Tree[A]) -> tuple[A, ...]:
@@ -359,7 +386,9 @@ def _tree_to_list[A](x: _Tree[A]) -> tuple[A, ...]:
         case _Leaf():
             return ()
         case _Node(l=l, v=v, r=r):
-            return _tree_to_list(l) + rt.list_cons(v, ()) + _tree_to_list(r)
+            return _tree_to_list(l) + (v,) + _tree_to_list(r)
+        case _:
+            rt.not_a_value(x, "Fixtures.GenericOption.Tree")
 
 
 def _tree_is_leaf[A](x: _Tree[A]) -> bool:
@@ -369,6 +398,8 @@ def _tree_is_leaf[A](x: _Tree[A]) -> bool:
             return True
         case _Node():
             return False
+        case _:
+            rt.not_a_value(x, "Fixtures.GenericOption.Tree")
 
 
 def _tree_map[A, B](f: Callable[[A], B], x: _Tree[A]) -> _Tree[B]:
@@ -378,6 +409,8 @@ def _tree_map[A, B](f: Callable[[A], B], x: _Tree[A]) -> _Tree[B]:
             return _Leaf()
         case _Node(l=l, v=v, r=r):
             return _Node(l=_tree_map(f, l), v=f(v), r=_tree_map(f, r))
+        case _:
+            rt.not_a_value(x, "Fixtures.GenericOption.Tree")
 
 
 def _tree_opt[A](x: _Tree[A] | None) -> str:
@@ -420,7 +453,7 @@ def run_generic(w: str, arg: str) -> str:
         def _f(x16: tuple[int | None, int]) -> tuple[str, int | None]:
             fst2 = x16[0]
             snd2 = x16[1]
-            return ("k" + str(snd2), fst2)
+            return ("k" + rt.nat_repr(snd2), fst2)
         return _show_nested(_lookup_at_option_t(x21, "k1", tuple(map(_f, rt.list_zip_idx(xs, 0)))))
     elif w == "two":
         x48 = _last_two_at_option_t(xs)
@@ -458,7 +491,7 @@ def run_generic(w: str, arg: str) -> str:
         def _f3(x7: tuple[int | None, int]) -> tuple[str, int | None]:
             fst = x7[0]
             snd = x7[1]
-            return ("k" + str(snd), fst)
+            return ("k" + rt.nat_repr(snd), fst)
         return _show_nested(_lookup_opt(x21, "k1", tuple(map(_f3, rt.list_zip_idx(xs, 0)))))
     elif w == "holderOpts":
         return show_holder(holder_of_opts(xs))
@@ -478,7 +511,7 @@ def run_generic(w: str, arg: str) -> str:
     elif w == "trailLoop":
         t2 = _trail_opts(xs)
         t2 = rt.freeze_fields(t2, "log")
-        u2 = _trail_loop(t2, xs + rt.list_cons(None, ()))
+        u2 = _trail_loop(t2, xs + (None,))
         u2 = rt.freeze_fields(u2, "log")
         return _show_trail(u2) + " | " + _show_trail(t2)
     elif w == "tree":
@@ -499,7 +532,7 @@ def run_generic(w: str, arg: str) -> str:
             y2 = None
         else:
             y2 = t3
-        return list_to_string(inst_to_string_nat(), _tree_to_list(t3)) + " " + list_to_string(inst_to_string_string(), _tree_to_list(_tree_map(lambda n: str(n), t3))) + " " + y + " " + _tree_opt(y2) + " " + _tree_opt(None)
+        return list_to_string(inst_to_string_nat(), _tree_to_list(t3)) + " " + list_to_string(inst_to_string_string(), _tree_to_list(_tree_map(lambda n: rt.nat_repr(n), t3))) + " " + y + " " + _tree_opt(y2) + " " + _tree_opt(None)
     else:
         return "unknown"
 

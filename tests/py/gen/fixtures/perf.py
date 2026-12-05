@@ -207,7 +207,7 @@ def _prepend_go(acc: tuple[int, ...], x: int) -> tuple[int, ...]:
             return acc
         else:
             n = rt.nat_sub(x, 1)
-            acc, x = rt.list_cons(n, ()) + acc, n
+            acc, x = (n,) + acc, n
             continue
 
 
@@ -419,18 +419,18 @@ def run_perf(w: str, n: int) -> str:
     def t(i: int) -> str:
         return "".join(rt.list_cons("é", (rt.char_of_nat(97 + i),) * n))
     if w == "consLoop":
-        return str(len(_cons_go((), n)))
+        return rt.nat_repr(len(_cons_go((), n)))
     elif w == "consShared":
         x21: tuple[int, ...] = ()
-        return str(_cons_shared_go(x21, x21, n))
+        return rt.nat_repr(_cons_shared_go(x21, x21, n))
     elif w == "consRec":
-        return str(len(_double(tuple(range(n)))))
+        return rt.nat_repr(len(_double(tuple(range(n)))))
     elif w == "matchRec":
-        return str(_sum_rec(tuple(range(n))))
+        return rt.nat_repr(_sum_rec(tuple(range(n))))
     elif w == "tailHelper":
-        return str(_count_rest(n + 1, tuple(range(n)), 0))
+        return rt.nat_repr(_count_rest(n + 1, tuple(range(n)), 0))
     elif w == "dropLoop":
-        return str(_count_drop(n + 1, tuple(range(n)), 0))
+        return rt.nat_repr(_count_drop(n + 1, tuple(range(n)), 0))
     else:
         x57 = w == "parserRest"
         if x57:
@@ -439,42 +439,42 @@ def run_perf(w: str, n: int) -> str:
                     return "a"
                 else:
                     return " "
-            return str(_count_words(n + 1, tuple(map(_f, tuple(range(2 * n)))), 0))
+            return rt.nat_repr(_count_words(n + 1, tuple(map(_f, tuple(range(2 * n)))), 0))
         elif w == "loopRest":
-            return str(_count_skips(n + 1, tuple(rt.nat_mod(x, 2) for x in tuple(range(2 * n))), 0))
+            return rt.nat_repr(_count_skips(n + 1, tuple(rt.nat_mod(x, 2) for x in tuple(range(2 * n))), 0))
         elif w == "prependLoop":
-            return str(len(_prepend_go((), n)))
+            return rt.nat_repr(len(_prepend_go((), n)))
         elif w == "pushLoop":
-            return str(len(_push_go(rt.own(()), n)))
+            return rt.nat_repr(len(_push_go(rt.own(()), n)))
         elif w == "pushShared":
             x107: tuple[int, ...] = ()
-            return str(_push_shared_go(x107, x107, n))
+            return rt.nat_repr(_push_shared_go(x107, x107, n))
         elif w == "setLoop":
-            return str(len(_set_go((0,) * n, n)))
+            return rt.nat_repr(len(_set_go((0,) * n, n)))
         elif w == "pushCalls":
-            return str(len(_push_calls_go(rt.own(()), n)))
+            return rt.nat_repr(len(_push_calls_go(rt.own(()), n)))
         elif w == "pushField":
             l2 = functools.reduce(_step, tuple(range(n)), _Log(log=rt.own(()), count=0))
-            return str(len(l2.log) + l2.count)
+            return rt.nat_repr(len(l2.log) + l2.count)
         elif w == "setField":
             l4 = functools.reduce(_set_step, tuple(range(n)), _Log(log=rt.own((0,) * n), count=0))
-            return str(len(l4.log) + l4.count)
+            return rt.nat_repr(len(l4.log) + l4.count)
         elif w == "fieldPush":
-            return str(len(_field_push_go(_Log(log=rt.own(()), count=0), n).log))
+            return rt.nat_repr(len(_field_push_go(_Log(log=rt.own(()), count=0), n).log))
         elif w == "stepLoop":
             l5 = _step_loop_go(_Log(log=(0,) * n, count=0), n)
-            return str(len(l5.log) + l5.count)
+            return rt.nat_repr(len(l5.log) + l5.count)
         elif w == "fieldShared":
             x181 = _Log(log=(), count=0)
-            return str(_field_shared_go(x181, x181, n))
+            return rt.nat_repr(_field_shared_go(x181, x181, n))
         elif w == "nestedField":
-            return str(len(_nested_go(_Outer(inner=_Inner(buf=rt.own(()), hits=0), name="o"), n).inner.buf))
+            return rt.nat_repr(len(_nested_go(_Outer(inner=_Inner(buf=rt.own(()), hits=0), name="o"), n).inner.buf))
         elif w == "strPush":
-            return str(len(_push_str_go("", n)))
+            return rt.nat_repr(len(_push_str_go("", n)))
         elif w == "strAppend":
-            return str(len(_append_str_go("", n)))
+            return rt.nat_repr(len(_append_str_go("", n)))
         elif w == "strLength":
-            return str(_length_go("".join(rt.list_cons("ā", ("a",) * n)), 0, n))
+            return rt.nat_repr(_length_go("".join(rt.list_cons("ā", ("a",) * n)), 0, n))
         else:
             x227 = w == "posWalk"
             if x227:
@@ -487,7 +487,7 @@ def run_perf(w: str, n: int) -> str:
                     else:
                         return "€"
                 s = "".join(tuple(map(_f2, tuple(range(n)))))
-                return str(_digits_go(s, 0, 0, n + 1))
+                return rt.nat_repr(_digits_go(s, 0, 0, n + 1))
             else:
                 x252 = w == "posFields"
                 if x252:
@@ -497,17 +497,17 @@ def run_perf(w: str, n: int) -> str:
                         else:
                             return "€"
                     s2 = ",".join(tuple(map(_f3, tuple(range(n)))))
-                    return str(_fields_go(s2, 0, 0, n + 1))
+                    return rt.nat_repr(_fields_go(s2, 0, 0, n + 1))
                 elif w == "posFresh":
-                    return str(_fresh_go(t(0), t(1), t(2), t(3), t(4), 0, n))
+                    return rt.nat_repr(_fresh_go(t(0), t(1), t(2), t(3), t(4), 0, n))
                 elif w == "mapInsert":
-                    return str(len(_build(n)))
+                    return rt.nat_repr(len(_build(n)))
                 elif w == "mapShared":
                     x297: Mapping[int, int] = {}
-                    return str(_insert_shared_go(x297, x297, n))
+                    return rt.nat_repr(_insert_shared_go(x297, x297, n))
                 elif w == "mapTwoVersions":
                     m1 = _build(n)
                     m2 = rt.map_insert(m1, n, n)
-                    return str(functools.reduce(lambda acc, i7: acc + rt.map_get_d(m1, i7, 0) + rt.map_get_d(m2, i7 + 1, 0), tuple(range(n)), 0))
+                    return rt.nat_repr(functools.reduce(lambda acc, i7: acc + rt.map_get_d(m1, i7, 0) + rt.map_get_d(m2, i7 + 1, 0), tuple(range(n)), 0))
                 else:
                     return "0"
