@@ -319,14 +319,62 @@ partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array 
     | .construct _ _ as => as.foldl (fun a (_, e) => occs k vc true a e) acc
     | .lambda ps _ b => (freeVars ps b).fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic }) acc
 
-def varsOf (os : Array Occ) : VSet := os.foldl (fun s o => s.insert o.x) {}
-
 def overlap (p q : List String) : Bool := p.isPrefixOf q || q.isPrefixOf p
+
+/-! Liveness is by path: a live set holds `x` (all of `x` is read later) or
+`x.f.g` (only that field is), as keys `pathKey`. A read of `x.f` can then
+move it while `x.g` is still to be read (a partial move: Rust allows it, the
+generated types have no `Drop`), as long as nothing reads `x` whole later:
+not a call argument, not a closure capture, not the `..x` of a structure
+literal (`baseReads`). Only a one-field path moves so (`movable`). -/
+
+def pathKey (x : String) (p : List String) : String :=
+  if p.isEmpty then x else "\u0001".intercalate (x :: p)
+
+def keyPath (k : String) : String × List String :=
+  match k.splitOn "\u0001" with
+  | x :: p => (x, p)
+  | [] => (k, [])
+
+/-- Is some path of `x` overlapping `p` live? -/
+def liveAt (live : VSet) (x : String) (p : List String) : Bool :=
+  live.toList.any fun k => let (y, q) := keyPath k; y == x && overlap p q
+
+def liveVar (live : VSet) (x : String) : Bool := liveAt live x []
+
+/-- `live` without `x` (assigned or bound here). -/
+def killVar (live : VSet) (x : String) : VSet :=
+  live.fold (init := {}) fun acc k => if (keyPath k).1 == x then acc else acc.insert k
+
+/-- Variables a structure literal in `e` may print as `..x` or
+`..x.clone()` (`constructP`: at least 2 fields, and half, copied from `x`):
+read whole. -/
+partial def baseReads (acc : VSet) : Expr → VSet
+  | .construct _ _ fs =>
+    let acc := fs.foldl (fun a (_, e) => baseReads a e) acc
+    let ys := (fs.filterMap fun (_, e) => match unkeep e with
+      | .field (.var y) _ => some y
+      | _ => none).eraseDups
+    ys.foldl (init := acc) fun a y =>
+      let k := (fs.filter fun (n, e) => match unkeep e with
+        | .field (.var y') f => y' == y && f == n
+        | _ => false).length
+      if k >= 2 && 2 * k >= fs.length then a.insert y else a
+  | .call _ as | .prim _ as => as.foldl baseReads acc
+  | .apply f as => as.foldl baseReads (baseReads acc f)
+  | .field e _ => baseReads acc e
+  | _ => acc
+
+/-- The live keys the reads of a statement add (its expression `e`). -/
+def varsOf (os : Array Occ) (e : Expr) : VSet :=
+  os.foldl (fun s o => s.insert (pathKey o.x o.p)) (baseReads {} e)
 
 /-- Can read `i` of the statement move its value? -/
 def movable (k : LCtx) (os : Array Occ) (live : VSet) (i : Nat) : Bool :=
   let o : Occ := os[i]!
-  !live.contains o.x && !k.pinned.contains o.x &&
+  -- a deeper path may run through a recursive field (an `Arc`, which cannot
+  -- be moved out of): moved only when nothing of its variable is live
+  (if o.p.length ≤ 1 then !liveAt live o.x o.p else !liveVar live o.x) && !k.pinned.contains o.x &&
   os.all (fun o' => o'.x != o.x || !o'.lam) &&
   os.zipIdx.all fun (o', j) => j == i || o'.x != o.x || !overlap o.p o'.p ||
     -- the last of several reads, after clones that have finished
@@ -346,7 +394,7 @@ partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM
       let fv := freeVars ps b
       modify (· + fv.size)
       let pre := fv.fold (init := #[]) fun acc v =>
-        if live.contains v || k.pinned.contains v || (os.filter (·.x == v)).size > 1 then acc.push v
+        if liveVar live v || k.pinned.contains v || (os.filter (·.x == v)).size > 1 then acc.push v
         else acc
       let k' := { k with pinned := setUnion k.pinned fv }
       let (_, b') := liveBlock k' b {} {}
@@ -369,23 +417,24 @@ partial def liveStmt (k : LCtx) (st : Stmt) (out loopIn : VSet) : VSet × Stmt :
   let occs1 (e : Expr) : Array Occ := occs k true false #[] e
   match st with
   | .let_ n t e =>
-    let live := out.erase n
+    let live := killVar out n
     let os := occs1 e
-    (setUnion live (varsOf os), .let_ n t (annot k os live e))
+    (setUnion live (varsOf os e), .let_ n t (annot k os live e))
   | .var_ n t e =>
-    let live := out.erase n
+    let live := killVar out n
     let os := occs1 e
-    (setUnion live (varsOf os), .var_ n t (annot k os live e))
-  | .declare n _ => (out.erase n, st)
+    (setUnion live (varsOf os e), .var_ n t (annot k os live e))
+  | .declare n _ => (killVar out n, st)
   | .assign ts =>
-    let live := ts.foldl (fun s (n, _) => s.erase n) out
+    let live := ts.foldl (fun s (n, _) => killVar s n) out
     -- one tuple: `(a, b) = (e1, e2)`
-    let os := occs k true false #[] (.prim "prod_mk" (ts.map (·.2)))
+    let tup := .prim "prod_mk" (ts.map (·.2))
+    let os := occs k true false #[] tup
     let es : List Expr := Id.run (((ts.map (·.2)).mapM (annotE k os live)).run' 0)
-    (setUnion live (varsOf os), .assign ((ts.map (·.1)).zip es))
+    (setUnion live (varsOf os tup), .assign ((ts.map (·.1)).zip es))
   | .return_ e =>
     let os := occs1 e
-    (varsOf os, .return_ (annot k os {} e))
+    (varsOf os e, .return_ (annot k os {} e))
   | .continue_ => (loopIn, st)
   | .unreachable_ => ({}, st)
   | .if_ c t e =>
@@ -393,19 +442,19 @@ partial def liveStmt (k : LCtx) (st : Stmt) (out loopIn : VSet) : VSet × Stmt :
     let (ie, e') := liveBlock k e out loopIn
     let live := setUnion it ie
     let os := occs1 c
-    (setUnion live (varsOf os), .if_ (annot k os live c) t' e')
+    (setUnion live (varsOf os c), .if_ (annot k os live c) t' e')
   | .match_ s ty arms d =>
     let (live, arms') := arms.foldr (init := (({} : VSet), ([] : List Arm))) fun arm (live, acc) =>
       match arm with
       | .mk c bs b =>
         let (ia, b') := liveBlock k b out loopIn
-        let ia := bs.foldl (fun s (_, l) => s.erase l) ia
+        let ia := bs.foldl (fun s (_, l) => killVar s l) ia
         (setUnion live ia, .mk c bs b' :: acc)
     let (live, d') := match d with
       | some b => let (id, b') := liveBlock k b out loopIn; (setUnion live id, some b')
       | none => (live, none)
     let os := occs1 s
-    (setUnion live (varsOf os), .match_ (annot k os live s) ty arms' d')
+    (setUnion live (varsOf os s), .match_ (annot k os live s) ty arms' d')
   | .loop b =>
     -- the body falls through to the next iteration: iterate to the fixpoint
     let rec go (h : VSet) (fuel : Nat) : VSet × List Stmt :=

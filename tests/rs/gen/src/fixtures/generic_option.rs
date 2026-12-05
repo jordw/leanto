@@ -130,7 +130,7 @@ pub(crate) fn lookup_at_option_t<A: Clone, T: Clone>(inst: BEq<A>, k: A, x: List
             return None;
         } else {
             let head = x[i].clone();
-            if (inst.beq)(head.0.clone(), k.clone()) {
+            if (inst.beq)(head.0, k.clone()) {
                 return Some(head.1);
             } else {
                 i += 1;
@@ -324,7 +324,7 @@ pub fn run_generic(w: &str, arg: &str) -> String {
     let xs = parse_opts(arg);
     if w == "last" { show_nested(last_of_at_option_t(xs)) } else if w == "acc" { show_nested(last_acc_at_option_t(None, xs)) } else if w == "lookup" {
         show_nested(lookup_at_option_t(x18, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x13| {
-            let fst2 = x13.0.clone();
+            let fst2 = x13.0;
             let snd2 = x13.1;
             (String::from("k") + &snd2.to_string(), fst2)
         })))
@@ -343,7 +343,7 @@ pub fn run_generic(w: &str, arg: &str) -> String {
         })))
     } else if w == "someLast3" { show_nested3(some_last_at_option_t(xs)) } else if w == "lookupOpt" {
         show_nested(lookup_opt(x18, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x4| {
-            let fst = x4.0.clone();
+            let fst = x4.0;
             let snd = x4.1;
             (String::from("k") + &snd.to_string(), fst)
         })))

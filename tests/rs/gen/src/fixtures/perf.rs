@@ -380,7 +380,7 @@ pub(crate) fn nested_go(mut o: Outer, mut x: Nat) -> Outer {
             return o;
         } else {
             let n = x - 1;
-            let x2 = o.inner.clone();
+            let x2 = o.inner;
             (o, x) = (Outer { inner: Inner { buf: x2.buf.push(n.clone()), hits: x2.hits + 1 }, name: o.name }, n);
             continue;
         }

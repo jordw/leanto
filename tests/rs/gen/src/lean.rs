@@ -431,7 +431,7 @@ pub(crate) fn inst_to_string_nat() -> ToString<Nat> {
 /// Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100)
 pub(crate) fn inst_to_string_prod<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(inst: ToString<A>, inst2: ToString<B>) -> ToString<(A, B)> {
     ToString { to_string: Arc::new(move |x: (A, B)| {
-            let fst = x.0.clone();
+            let fst = x.0;
             let snd = x.1;
             String::from("(") + &(inst.to_string)(fst) + ", " + &(inst2.to_string)(snd) + ")"
         }) as Arc<dyn Fn((A, B)) -> String + Send + Sync> }

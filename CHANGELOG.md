@@ -100,6 +100,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Changed
 
+- Rust: a field is moved out of a variable while another of its fields is
+  still to be read (a partial move), instead of cloned: a field of a field
+  updated in a loop (`{ o with inner := { o.inner with … } }`) is O(1) per
+  step instead of copying it.
 - Rust: a `String` parameter that a function only reads is `&str`
   (audit/rs R16), public functions included: hosts pass `&s` or a literal,
   and the generated code no longer clones a string to pass it. The

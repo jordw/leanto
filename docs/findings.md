@@ -7,6 +7,24 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Rust moves one field while another is still to be read (2026-12-05,
+  audit/rs R21).** `{ o with inner := { o.inner with buf := o.inner.buf.push x } }`
+  in a loop (`perf.nestedField`) printed `let x2 = o.inner.clone();`:
+  liveness was by variable, and `o.name` was read after `o.inner`, so `o`
+  was live and its field could not move; the push then copied the array
+  (O(n) per step, ×7 per doubling in the audit). Rust allows a partial
+  move (the generated types have no `Drop`) as long as the variable is not
+  used whole afterwards. The live sets now hold field paths (`o` or
+  `o.inner`, keys `pathKey`): a one-field read moves when no overlapping
+  path of its variable is live. Whole reads stay whole: a variable passed
+  or captured, and one a structure literal may print as `..x` or
+  `..x.clone()` (`baseReads`, `constructP`'s rule: at least 2 fields, and
+  half, copied from it), so a partly moved variable is never cloned or
+  passed. Deeper paths (`o.a.b`) still move only when nothing of `o` is
+  live. Generated `let x2 = o.inner;`, and the fixture crate has 30 fewer
+  clones (pair components `let fst = x.0;`, `match p.msg`,
+  `version_compare(v, c.version)`, `..s` in place of `..s.clone()`); the
+  borrow checker accepts all of them (cargo clippy, cargo test).
 - **Rust borrows read-only string parameters (2026-12-05, audit/rs R16).**
   Rust cloned a `String` passed by value to a function and used again:
   `leanto_impl_pos_prev_(s.clone(), p)`, so each call of the `Option` and

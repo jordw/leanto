@@ -427,7 +427,7 @@ pub(crate) fn ident_to_string(x: Ident) -> String {
 pub fn version_to_string(v: Version) -> String {
     let core = v.major.to_string() + "." + &v.minor.to_string() + "." + &v.patch.to_string();
     let y = if v.pre.is_empty() { core } else {
-        core + "-" + &rt::str_intercalate(&String::from("."), &v.pre.clone().map(ident_to_string))
+        core + "-" + &rt::str_intercalate(&String::from("."), &v.pre.map(ident_to_string))
     };
     if v.build.is_empty() { y } else { y + "+" + &rt::str_intercalate(&String::from("."), &v.build) }
 }
@@ -497,7 +497,7 @@ pub fn version_compare(a: Version, b: Version) -> Ordering {
 
 /// Lean: `Examples.Semver.Comparator.test` (Examples/Semver.lean:139)
 pub(crate) fn comparator_test(c: Comparator, v: Version) -> bool {
-    let o = version_compare(v, c.version.clone());
+    let o = version_compare(v, c.version);
     match c.op {
         Op::Lt => o == Ordering::Lt,
         Op::Le => o != Ordering::Gt,

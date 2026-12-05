@@ -167,7 +167,7 @@ pub(crate) fn closures_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: (Nat,
             return b;
         } else {
             let head = as_[i].clone();
-            let x3 = &b.0 + head;
+            let x3 = b.0 + head;
             (i, b) = (i + 1, (
                 x3.clone(),
                 List::cons({ let x3 = x3.clone(); Arc::new(move |y: Nat| y * 10 + &x3) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, b.1),
@@ -620,7 +620,7 @@ pub fn map_algebra(xs: List<(Int, Nat)>, ys: List<(Int, Nat)>) -> (List<(Nat, Li
 /// Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)
 pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>, (Nat, (Nat, (List<Nat>, (bool, Nat))))) {
     let pts_ = Map::new().set_insert_many(ps.clone().map(|x| {
-        let fst = x.0.clone();
+        let fst = x.0;
         let snd = x.1;
         Pt { x: fst, y: snd }
     }));
@@ -636,11 +636,11 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
     let suits2 = suits.insert(x32, Nat::from(3));
     (
         ps.clone().map(|x4| {
-            let fst2 = x4.0.clone();
+            let fst2 = x4.0;
             let snd2 = x4.1;
             pts_.contains_key(&Pt { x: fst2, y: snd2 })
         }).append(ps.clone().map(|x13| {
-            let fst3 = x13.0.clone();
+            let fst3 = x13.0;
             let snd3 = x13.1;
             pts_.contains_key(&Pt { x: fst3, y: snd3 + 1 })
         })).append(qs.clone().map(|x18| pairs2.contains_key(&x18))),

@@ -221,7 +221,7 @@ pub fn run_nested(w: &str, arg: &str) -> String {
     } else if w == "map" {
         let vs = items.clone().take(&(items.length() - 1));
         let x55 = vs.zip_idx(&Nat::from(0)).map(|x| {
-            let fst = x.0.clone();
+            let fst = x.0;
             let snd = x.1;
             (String::from("k") + &snd.to_string(), parse_opt(&fst))
         });

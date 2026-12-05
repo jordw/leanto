@@ -729,7 +729,7 @@ pub fn node_init(id: Nat, peers: List<Nat>) -> Node {
 
 /// Lean: `Examples.Raft.Node.restart` (Examples/Raft.lean:96)
 pub fn node_restart(n: Node) -> Node {
-    let x3 = node_init(n.id.clone(), n.peers.clone());
+    let x3 = node_init(n.id, n.peers);
     Node { current_term: n.current_term, voted_for: n.voted_for, log: n.log, ..x3 }
 }
 
@@ -913,12 +913,13 @@ pub(crate) fn on_append_entries(n: Node, src: Nat, term: Nat, prev_index: Nat, p
             let y4 = if commit <= last { commit } else { last.clone() };
             let y3 = if n.commit_index <= y4 { y4 } else { n.commit_index.clone() };
             let n3 = Node {
-                log: merge_entries(n.log.clone(), prev_index, entries),
+                log: merge_entries(n.log, prev_index, entries),
                 role: x14,
                 commit_index: y3,
                 leader: x16,
                 heard: true,
-                ..n.clone()
+                current_term: n.current_term.clone(),
+                ..n
             };
             return (
                 n3.clone(),
@@ -981,7 +982,7 @@ pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
         }
         Event::Recv { p } => {
             let n3 = observe_term(n, msg_term(p.msg.clone()));
-            match p.msg.clone() {
+            match p.msg {
                 Msg::RequestVote { term, last_index, last_term } => on_request_vote(n3, p.src, term, last_index, last_term),
                 Msg::Vote { term: term2, granted } => on_vote(n3, p.src, term2, granted),
                 Msg::AppendEntries { term: term3, prev_index, prev_term, entries, commit } => on_append_entries(n3, p.src, term3, prev_index, prev_term, entries, commit),
@@ -1104,10 +1105,10 @@ pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
         Cluster { seed: s3, side: c.side.map(|_x| false), steps: x22, ..c }
     } else { c2 };
     let node = &r2 % &cfg.size;
-    let t2 = &cfg.timeout_pct + &cfg.heartbeat_pct;
-    let t3 = &t2 + &cfg.client_pct;
-    let t4 = &t3 + &cfg.crash_pct;
-    let t5 = &t4 + &cfg.partition_pct;
+    let t2 = &cfg.timeout_pct + cfg.heartbeat_pct;
+    let t3 = &t2 + cfg.client_pct;
+    let t4 = &t3 + cfg.crash_pct;
+    let t5 = &t4 + cfg.partition_pct;
     if r1 < cfg.timeout_pct { cluster_apply(y, node, Event::ElectionTimeout) } else if r1 < t2 { cluster_heartbeat(y) } else if r1 < t3 { cluster_request(y, r2) } else if r1 < t4 {
         Cluster { nodes: y.nodes.modify(&node, node_restart), crashes: y.crashes + 1, ..y }
     } else if r1 < t5 {
@@ -1173,10 +1174,10 @@ pub fn simulate(cfg: Config, seed: u64, steps: Nat) -> Cluster {
 pub fn cluster_election_safety(c: Cluster) -> bool {
     let x = c.elections;
     x.all(|x2| {
-        let fst = x2.0.clone();
+        let fst = x2.0;
         let snd = x2.1;
         x.all(|x3| {
-            let fst2 = x3.0.clone();
+            let fst2 = x3.0;
             let snd2 = x3.1;
             fst != fst2 || snd == snd2
         })

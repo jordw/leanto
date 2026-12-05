@@ -120,7 +120,7 @@ pub(crate) fn stats_for_in_unsafe_loop(as2: List<String>, sz: Nat, mut i: Nat, m
     loop {
         if i < sz {
             let a = as2.at(&i);
-            let x2 = b.0.clone();
+            let x2 = b.0;
             let x7 = rt::str_length(&a);
             let s = if x2.max < x7 { Stats { max: x7, ..x2 } } else { x2 };
             (i, b) = (i + 1, (Stats { count: s.count + 1, max: s.max, names: List::cons(a, s.names) }, b.1 + 1));

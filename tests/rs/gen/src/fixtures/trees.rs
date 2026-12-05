@@ -767,7 +767,7 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
             }
         } else {
             let head = x[i].clone();
-            fst_stack = fst_stack.push(head.0.clone());
+            fst_stack = fst_stack.push(head.0);
             snd_stack = snd_stack.push(head.1);
             depth = depth + 1;
             i += 1;

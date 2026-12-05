@@ -303,7 +303,7 @@ pub(crate) fn step_both(s: St, i: Nat) -> (St, St) {
 /// Lean: `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123)
 pub(crate) fn step_read(s: St, i: Nat) -> (St, Nat) {
     let x2 = s.log.clone().push(i);
-    let t = St { log: x2.clone(), ..s.clone() };
+    let t = St { log: x2.clone(), ..s };
     (t, s.log.length() + x2.length())
 }
 
@@ -337,7 +337,7 @@ pub fn hold_run(h: Hold, k: Nat) -> Hold {
 
 /// Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144)
 pub fn hold_step(h: Hold, i: Nat) -> Hold {
-    let x2 = h.log.clone().push(i.clone());
+    let x2 = h.log.push(i.clone());
     Hold {
         log: rt::panic_unless(0 < x2.length(), &String::from("Error: index out of bounds"), x2.set(&Nat::from(0), i)),
         tags: h.tags,
@@ -485,7 +485,7 @@ pub(crate) fn run_compared(w: &str, n: Nat) -> String {
             array_is_eqv_aux(a6.hits.clone(), a6.hits.clone(), Arc::new(move |a: Nat, b: Nat| a == b), x87)
         } else { x89 };
         let y8 = if y9 { String::from("true") } else { String::from("false") };
-        let y10 = if list_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a7: Nat, b5: Nat| a7 == b5)), a6.names.clone(), c.names) { String::from("true") } else { String::from("false") };
+        let y10 = if list_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a7: Nat, b5: Nat| a7 == b5)), a6.names, c.names) { String::from("true") } else { String::from("false") };
         y5 + " " + &y6 + " " + &y7 + " " + &y8 + " " + &y10 + " " + &(String::from("#") + &list_to_string(x7, a6.hits))
     } else if w == "inMap" {
         let a8 = tally_go(no_tally(), n);
@@ -562,7 +562,7 @@ pub fn run_alias(w: &str, n: Nat) -> String {
         if x114 {
             let x136: Map<String, Nat> = Map::new();
             let x142 = List::range(&(n * 3)).fold((x136, List::new()), |x115, i10| {
-                let fst = x115.0.clone();
+                let fst = x115.0;
                 let snd = x115.1;
                 let y3 = if (&i10 % 4 == 3) == x114 { fst.erase(&(&i10 - 2).to_string()) } else { fst.insert(i10.to_string(), i10.clone()) };
                 if (i10 % 3 == 0) == x114 { (y3.clone(), List::cons(y3, snd)) } else { (y3, snd) }

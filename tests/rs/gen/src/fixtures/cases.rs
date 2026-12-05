@@ -395,11 +395,11 @@ pub fn run(which: String, arg: String) -> String {
                         let a5 = &y15 % 5;
                         let b5 = y16 % 5;
                         let x153 = fin_ops(a5, b5);
-                        let fst = x153.0.clone();
+                        let fst = x153.0;
                         let snd = x153.1;
-                        let fst2 = snd.0.clone();
+                        let fst2 = snd.0;
                         let snd2 = snd.1;
-                        let fst3 = snd2.0.clone();
+                        let fst3 = snd2.0;
                         let snd3 = snd2.1;
                         let y17 = if snd3 { String::from("true") } else { String::from("false") };
                         String::from("add=") + &fin_add(a7, b7).to_string() + " mul=" + &fst.to_string() + " sub=" + &fst2.to_string() + " last=" + &fst3.to_string() + " lt=" + &y17 + " sumFin=" + &sum_fin(y15).to_string()
@@ -416,7 +416,7 @@ pub fn run(which: String, arg: String) -> String {
                 let y19 = x202.unwrap_or(Nat::from(0));
                 let i2 = y19 % 3;
                 let x206 = vec_ops(vec(), i2);
-                let fst4 = x206.0.clone();
+                let fst4 = x206.0;
                 let snd4 = x206.1;
                 let x216 = vec();
                 String::from("total=") + &fst4.to_string() + " at=" + &snd4.to_string() + " map=" + &list_to_string(x5.clone(), vec_map(x216)) + " size=" + &Nat::from(3).to_string()
@@ -482,7 +482,7 @@ pub fn run(which: String, arg: String) -> String {
                                     let x286 = leanto_impl_string_to_nat_(&head14);
                                     let y24 = x286.unwrap_or(Nat::from(0));
                                     let x288 = join_points(leanto_impl_string_to_nat_(&head11), y22, y23, y24);
-                                    let fst5 = x288.0.clone();
+                                    let fst5 = x288.0;
                                     let snd5 = x288.1;
                                     let y25 = if fst5.paid { String::from("true") } else { String::from("false") };
                                     String::from("d=") + &fst5.d.to_string() + " total=" + &fst5.total.to_string() + " due=" + &fst5.due.to_string() + " paid=" + &y25 + " credit=" + &snd5.to_string()
