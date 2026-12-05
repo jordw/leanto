@@ -17,6 +17,14 @@ def checks : List String := [loadTree "shelf",
   raises "duplicate tag" "Leanto::Rt::DecodeError" "H.shape_codec.decode('{\"tag\":\"dot\",\"tag\":\"circle\",\"r\":\"1\"}')",
   raises "block comment" "Leanto::Rt::DecodeError" "H.item_codec.decode('{\"qty\":\"1\", /* c */ \"delta\":\"0\"}')",
   raises "line comment" "Leanto::Rt::DecodeError" "H.item_codec.decode(\"{\\\"qty\\\":\\\"1\\\", // c\\n \\\"delta\\\":\\\"0\\\"}\")",
+  chk "escapes" "R.string_codec.decode('\"\\\\\\\\ \\/ \\u00e9 \\ud83d\\ude00 \\n\"')" "\\ / é 😀 \n",
+  raises "\\x41" "Leanto::Rt::DecodeError" "R.string_codec.decode('\"\\x41\"')",
+  raises "\\U0041" "Leanto::Rt::DecodeError" "R.string_codec.decode('\"\\U0041\"')",
+  raises "stray backslash" "Leanto::Rt::DecodeError" "R.string_codec.decode('\"a\\ b\"')",
+  raises "short \\u" "Leanto::Rt::DecodeError" "R.string_codec.decode('\"\\u12\"')",
+  raises "lone low surrogate" "Leanto::Rt::DecodeError" "R.string_codec.decode('\"a\\udc00\"')",
+  raises "lone high surrogate" "Leanto::Rt::DecodeError" "R.string_codec.decode('\"\\ud800\"')",
+  raises "high surrogate then A" "Leanto::Rt::DecodeError" "R.string_codec.decode('\"\\ud83d\\u0041\"')",
   raises "both ok and error" "Leanto::Rt::DecodeError" "E.decode('{\"ok\":\"4\",\"error\":\"x\"}')"]
 
 #eval emit checks

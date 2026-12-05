@@ -707,6 +707,35 @@ module Leanto
     # result is a `DecodeError`.
     MAX_NESTING = 10_000
 
+    ESCAPE = /\\(?:u(\h{4})|["\\\/bfnrt]|(.|\z))/m
+
+    # The json gem takes `\x41`, `\U0041` and a backslash before any other
+    # character literally, and a lone surrogate escape (`\ud800`, `\udc00`,
+    # `\ud83d\u0041`) into bytes that are not UTF-8: JSON (RFC 8259) has
+    # none of them, and a Lean String no lone surrogate.
+    def check_escapes(text)
+      t = text.dup.force_encoding(Encoding::BINARY)
+      high_end = nil # where an unpaired high surrogate's escape ended
+      t.scan(ESCAPE) do
+        m = Regexp.last_match
+        raise DecodeError.new("$", "not JSON: invalid escape #{m[0].inspect[1..-2]}") if m[2]
+
+        cp = m[1]&.hex
+        if high_end
+          unless m.begin(0) == high_end && cp && cp.between?(0xDC00, 0xDFFF)
+            raise DecodeError.new("$", "a string with a lone surrogate is not a Lean String")
+          end
+
+          high_end = nil
+        elsif cp&.between?(0xD800, 0xDBFF)
+          high_end = m.end(0)
+        elsif cp&.between?(0xDC00, 0xDFFF)
+          raise DecodeError.new("$", "a string with a lone surrogate is not a Lean String")
+        end
+      end
+      raise DecodeError.new("$", "a string with a lone surrogate is not a Lean String") if high_end
+    end
+
     # The objects `parse_json` builds when the json gem cannot reject a
     # duplicate key itself (before 2.13): a duplicate raises.
     class StrictObject < Hash
@@ -727,6 +756,7 @@ module Leanto
     # duplicate key (which would hide the first value) and a comment (which
     # JSON does not have) are errors.
     def parse_json(text)
+      check_escapes(text) if text.include?("\\")
       j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, **STRICT)
       # parsed, so a `/` outside the strings starts a comment
       if text.include?("/") && text.gsub(/"(?:[^"\\]|\\.)*"/m, "").include?("/")

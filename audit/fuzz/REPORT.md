@@ -41,9 +41,9 @@ and its probe stays in place; delete the line with the fix.
 | FZ-03 | all six | dusty-panda | field named `get?` is `"get?"` in `Leanto.EncodeJson`, `"get_"` in generated codecs | medium (interop) |
 | FZ-04 | TS | early-rabbit | U+FEFF dropped: `TextDecoder` strips it as a BOM → wrong `String` results and a crash | high (silent wrong output) |
 | FZ-05 | TS | early-rabbit | decoding ≥ ~4000-deep value: `RangeError` (crash), not `DecodeError` | medium |
-| FZ-06 | Ruby | kind-horse | invalid escapes (`\x41`, `\U0041`, stray `\`) accepted | medium |
-| FZ-07 | Ruby | kind-horse | lone low surrogate: `ArgumentError` crash; high surrogate + non-low accepted | medium |
-| FZ-08 | Ruby | kind-horse | decoding ≥ ~3000-deep value: `SystemStackError` (crash) | medium |
+| FZ-06 | Ruby | kind-horse | invalid escapes (`\x41`, `\U0041`, stray `\`) accepted | medium, **fixed 2026-12-05** |
+| FZ-07 | Ruby | kind-horse | lone low surrogate: `ArgumentError` crash; high surrogate + non-low accepted | medium, **fixed 2026-12-05** |
+| FZ-08 | Ruby | kind-horse | decoding ≥ ~3000-deep value: `SystemStackError` (crash) | medium, **fixed 2026-12-05** |
 | FZ-09 | Python | bold-sparrow | non-tail recursion over a ≥1000-deep tree: `RecursionError` (Lean: fine) | high (Lean program fails) |
 | FZ-10 | Python | bold-sparrow | JSON ≥ ~10,000 deep: `RecursionError` from `json.loads` (crash) | medium |
 | FZ-11 | Java | coral-yak | decoding ≥ ~8000-deep value: `StackOverflowError` (crash) | medium |
@@ -142,6 +142,8 @@ into a `DecodeError` with a documented depth limit.
 
 ### FZ-06 Invalid escapes are accepted
 
+**Fixed (2026-12-05):** `parse_json` checks every escape before parsing (`Leanto::Rt.check_escapes`).
+
 The Ruby JSON parser accepts escapes RFC 8259 forbids: `"\x41"` decodes to
 `"x41"`, `"\U0041"` to `"U0041"`, and a stray backslash inserted before
 another character is taken literally. Lean (and the other five) reject the
@@ -152,6 +154,8 @@ text. Validate escapes (or pre-scan) before `JSON.parse`.
     repro: bin/fuzz --case bad:10840129327956437032:4 --lang rb  (inserted \)
 
 ### FZ-07 Surrogate escapes: a crash and an acceptance
+
+**Fixed (2026-12-05):** the same check rejects any unpaired surrogate escape (a `DecodeError` at `$`).
 
 `"a\udc00"` (a lone *low* surrogate) makes `JSON.parse` produce an invalid
 UTF-8 string, and decoding then raises `ArgumentError: invalid byte
@@ -164,6 +168,8 @@ accepted; Lean and the others reject it.
     repro: bin/fuzz --case bad:5567332232196942360:28 --lang rb    (accepted)
 
 ### FZ-08 Deep values: `SystemStackError`
+
+**Fixed (2026-12-05)** with audit/rb #6: parsing stops at 10,000 levels, and a decoder that runs out of stack raises `DecodeError` (Ruby decodes about 900-3,000 levels; docs/limitations.md).
 
 Decoding a tree ≥3000 levels deep raises `SystemStackError` (crash), and
 `JSON.parse` itself fails on 100,000 levels of `[` in an ignored field.

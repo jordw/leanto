@@ -120,9 +120,10 @@ hit the first two items below.
   process start; 4 MB gives about 4x), or run the call in a `Thread` created
   after setting it. Loops (linear recursion included) have no limit.
 - **JSON decoding is stricter than the json gem**: duplicate keys,
-  comments and `{"ok": …, "error": …}` are `DecodeError`s. A lone surrogate
-  escape (`"\ud800"`) fails at `$` with the json gem's message, not at the
-  field with TypeScript's.
+  comments, escapes JSON does not have (`\x41`, `\U0041`, a stray `\`)
+  and `{"ok": …, "error": …}` are `DecodeError`s. A lone surrogate escape
+  (`"\ud800"`, `"\udc00"`, `"\ud83d\u0041"`) is one too, reported at `$`
+  rather than at the field as TypeScript does.
 - **Map reads take the map's lock** (a `Mutex` shared by its versions):
   about 3x a frozen Hash's read, still O(1).
 - Generated constants and codecs are kept per Ractor; values given to a

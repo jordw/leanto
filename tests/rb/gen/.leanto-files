@@ -48,6 +48,7 @@ sig/fixtures/classes.rbs
 sig/fixtures/collections.rbs
 sig/fixtures/deep.rbs
 sig/fixtures/finite.rbs
+sig/fixtures/fuzz.rbs
 sig/fixtures/generic_option.rbs
 sig/fixtures/lean_lib.rbs
 sig/fixtures/lib.rbs

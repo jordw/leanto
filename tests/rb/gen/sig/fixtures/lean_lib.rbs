@@ -74,6 +74,8 @@ module Fixtures
 
     def self.int_inst_inhabited: () -> ::Fixtures::LeanLib::Inhabited[::Integer]
 
+    def self.int_pow: (::Integer, ::Integer) -> ::Integer
+
     def self.list_get_last_d: [A] (::Array[A], A) -> A
 
     def self.list_elem: [A] (::Fixtures::LeanLib::BEq[A], A, ::Array[A]) -> bool
@@ -86,7 +88,11 @@ module Fixtures
 
     def self.list_is_suffix_of?: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A], ::Array[A]) -> ::Array[A]?
 
+    def self.list_rotate_left: [A] (::Array[A], ::Integer) -> ::Array[A]
+
     def self.list_find_idx__go: [A] (^(A) -> bool, ::Array[A], ::Integer) -> ::Integer?
+
+    def self.list_idx_of?: [A] (::Fixtures::LeanLib::BEq[A], A, ::Array[A]) -> ::Integer?
 
     def self.fin_add: (::Integer, ::Integer, ::Integer) -> ::Integer
 
@@ -112,6 +118,8 @@ module Fixtures
 
     def self.inst_to_string_prod: [A, B] (::Fixtures::LeanLib::ToString[A], ::Fixtures::LeanLib::ToString[B]) -> ::Fixtures::LeanLib::ToString[[A, B]]
 
+    def self.list_get_internal: [A] (::Array[A], ::Integer) -> A?
+
     def self.array_append_list_foldl: [A] (::Array[A], ::Array[A]) -> ::Array[A]
 
     def self.array_inst_inhabited: [A] () -> ::Fixtures::LeanLib::Inhabited[::Array[A]]
@@ -119,6 +127,8 @@ module Fixtures
     def self.array_is_eqv_aux: [A] (::Array[A], ::Array[A], ^(A, A) -> bool, ::Integer) -> bool
 
     def self.array_inst_b_eq: [A] (::Fixtures::LeanLib::BEq[A]) -> ::Fixtures::LeanLib::BEq[::Array[A]]
+
+    def self.int_bmod: (::Integer, ::Integer) -> ::Integer
 
     def self.list_get_last!: [A] (::Fixtures::LeanLib::Inhabited[A], ::Array[A]) -> A
 
@@ -134,6 +144,10 @@ module Fixtures
 
     def self.list_take_while_tr: [A] (^(A) -> bool, ::Array[A]) -> ::Array[A]
 
+    def self.list_insert_idx_tr: [A] (::Array[A], ::Integer, A) -> ::Array[A]
+
+    def self.list_erase_tr: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A], A) -> ::Array[A]
+
     def self.list_to_string: [A] (::Fixtures::LeanLib::ToString[A], ::Array[A]) -> ::String
 
     def self.inst_to_string_array: [A] (::Fixtures::LeanLib::ToString[A]) -> ::Fixtures::LeanLib::ToString[::Array[A]]
@@ -141,6 +155,10 @@ module Fixtures
     def self.string_pos_raw_offset_of_pos_aux: (::String, ::Integer, ::Integer, ::Integer) -> ::Integer
 
     def self.string_pos_raw_substr_eq: (::String, ::Integer, ::String, ::Integer, ::Integer) -> bool
+
+    def self.string_slice_front: (::String) -> ::String
+
+    def self.string_slice_back: (::String) -> ::String
 
     def self.string_legacy_mk_iterator: (::String) -> ::Fixtures::LeanLib::String_Legacy_Iterator
 
