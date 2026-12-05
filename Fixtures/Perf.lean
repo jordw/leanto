@@ -267,6 +267,10 @@ def build (n : Nat) : M :=
     let m1 := build n
     let m2 := m1.insert n n
     (List.range n).foldl (fun acc i => acc + m1.getD i 0 + m2.getD (i + 1) 0) 0
+  -- `m[k]` with a proof that `k` is present (`map_get_present`)
+  | "mapGetPresent" =>
+    let m := build n
+    (List.range (n + 1)).foldl (fun acc k => if h : k ∈ m then acc + m[k] else acc) 0
   | _ => 0
 
 end Fixtures.Perf

@@ -14,16 +14,18 @@ module Fixtures
 
     # Lean: `Fixtures.Visibility.addTax` (Fixtures/Visibility.lean:19)
     def add_tax(n)
-      n + Leanto::Rt.nat_div(n, 10)
+      n + ::Leanto::Rt.nat_div(n, 10)
     end
 
     # Lean: `Fixtures.Visibility.roundUp` (Fixtures/Visibility.lean:22)
     def round_up(n)
-      Leanto::Rt.nat_div(n + 9, 10) * 10
+      ::Leanto::Rt.nat!(n)
+      ::Leanto::Rt.nat_div(n + 9, 10) * 10
     end
 
     # Lean: `_private.Fixtures.Visibility.0.Fixtures.Visibility.label` (Fixtures/Visibility.lean:28)
     def _private_fixtures_visibility_0_fixtures_visibility_label(n)
+      ::Leanto::Rt.nat!(n)
       n.to_s + " cents"
     end
 
@@ -50,18 +52,18 @@ module Fixtures
 
     # JSON codec of `Quote` (Lean `Fixtures.Visibility.Quote`, docs/design.md §3.5).
     def quote_codec
-      @quote_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@quote_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "cents" => Leanto::Rt.nat_codec.encode_value(v.cents), "note" => v.note }
+          { "cents" => ::Leanto::Rt.nat_codec.encode_value(v.cents), "note" => v.note }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Quote (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Quote (an object)")
           Quote.new(
-            cents: Leanto::Rt.decode_field(o, path, "cents", Leanto::Rt.nat_codec),
-            note: Leanto::Rt.decode_field(o, path, "note", Leanto::Rt.string_codec),
+            cents: ::Leanto::Rt.decode_field(o, path, "cents", ::Leanto::Rt.nat_codec),
+            note: ::Leanto::Rt.decode_field(o, path, "note", ::Leanto::Rt.string_codec),
           )
         end
-      )
+      ) }
     end
 
     private_constant :Scratch

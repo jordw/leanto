@@ -102,6 +102,43 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `PMap extends Map` (#6); exported owned variants for host-driven step
     loops (#10, documented in costs.md); a dev-mode argument check in
     generated code (#15; `rt.uint`/`rt.str` added); readability (#19).
+- **The Ruby audit's findings, fixed (2026-12-05).** audit/rb/REPORT.md
+  (14,306 checks against Lean) found 21 issues; #2-#6, #8, #9, #11-#17 and
+  #20 are fixed, each with checks in tests/rb/host (a host project like
+  tests/host whose Lean names collide with Ruby's: a type `Leanto`, modules
+  `Shelf.String`, `Shelf.Array`, a root `Comparable`, a second library),
+  expected values computed by Lean. #1, #7 and #10 (shared code, Lower)
+  are being fixed separately; #18 and #21 are documented (limitations.md);
+  #19 (style) is open apart from the literals (#5).
+  - *Absolute names.* Ruby resolves a constant through the lexical scope
+    first, so every name the printer writes that it did not define in the
+    current module is `::`-prefixed; the RBS printer had the same bug
+    (`::Shelf::Array` taken for `Array[…]`) and the same fix.
+  - *One runtime per process.* The runtime recognises a copy of itself by
+    the hash of its own file and refuses a different one: two trees from one
+    leanto share it, two from different versions fail at load, not later
+    with an `Ok` that is not an `Ok`. A versioned module per runtime
+    (`Leanto::Rt_0_3_0`) would let different versions coexist, but `Ok`,
+    `Err` and `DecodeError` are the host's API and would no longer be one
+    class.
+  - *Constants once.* A parameterless function is computed once and frozen
+    (Lean evaluates closed terms once). Own.lean's summaries otherwise say
+    a constant's array result is owned by its caller, which would then push
+    onto the shared value; `Own.run (sharedConsts := true)` (Ruby only)
+    makes no caller own one. Freezing turns any mistake into FrozenError
+    rather than a corrupted table. Memoizing in a module instance variable
+    broke Ractors (only the main one may set them), so `Leanto::Rt.memo`
+    keeps a value per Ractor.
+  - *Deep JSON.* Rescuing SystemStackError works when each level's rescue
+    can itself overflow: the error propagates up until a frame has room to
+    build the DecodeError, so the reported path is where that was.
+  - *Names.* Rejecting clashing exported names (`countBelow`, `CountBelow`)
+    would reject corpus program verina_basic_57; they are numbered instead,
+    in an order that does not depend on declaration order (the name that
+    snake-cases back to itself first), with a warning.
+  - *RBS.* rbs 3.8 is in the dev image; `rbs validate` and running the Ruby
+    tests under `rbs/test/setup` found no mismatch between the signatures
+    and the values the tests pass and get.
 - **Soundness loopholes from an external review, checked one by one
   (2026-12-05).** An external review (Gemini) listed hypotheses; each was
   reproduced before any fix, and one commit per item carries a regression

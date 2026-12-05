@@ -6,6 +6,8 @@ __pycache__/
 /runtime/rs/Cargo.lock
 /dev/.lake/
 /.claude/worktrees/
+/tests/rb/host/.lake/
+/audit/rb/probe/.lake/
 # secrets and local settings: never committed
 .env
 .env.*

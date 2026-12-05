@@ -1,0 +1,20 @@
+# Audit probes for the Ruby backend: a host project requiring leanto by path
+# (like tests/host). Build and generate with ../run.sh.
+name = "probe"
+defaultTargets = ["Probe", "Other", "Comparable"]
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "Probe"
+
+# a second, independent library generated into its own directory (two
+# leanto-generated libraries loaded in one Ruby process)
+[[lean_lib]]
+name = "Other"
+
+# a library whose root module is named like a Ruby core class
+[[lean_lib]]
+name = "Comparable"

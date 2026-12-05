@@ -566,6 +566,15 @@ export function runPerf(w: string, n: bigint): string {
           const m1 = build(n);
           const m2 = rt.mapInsert(m1, n, n);
           return String(rt.range(n).reduce((acc: bigint, i7: bigint): bigint => acc + rt.mapGetD(m1, i7, 0n) + rt.mapGetD(m2, i7 + 1n, 0n), 0n));
+        } else if (w === "mapGetPresent") {
+          const m = build(n);
+          return String(rt.range(n + 1n).reduce((acc2: bigint, k: bigint): bigint => {
+            if (m.has(k)) {
+              return acc2 + m.get(k)!;
+            } else {
+              return acc2;
+            }
+          }, 0n));
         } else {
           return "0";
         }
