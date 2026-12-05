@@ -105,3 +105,9 @@ how a value is shared rather than on the operation.
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
+
+In Ruby, a constant (a definition without parameters, such as a lookup
+table `def tbl : Array Nat := #[…]`) is computed once, as in Lean, and kept
+frozen (`Leanto::Rt.memo`); a literal `[a, b, c]` or `x :: y :: xs` is one
+array (`[a, b, *xs]`), O(n) to build. A generated codec builds the codecs
+of its compound fields once.

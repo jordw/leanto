@@ -180,7 +180,18 @@ and refuses a project whose `lean-toolchain` names another Lean version.
 (or package) per Lean module plus a small runtime. In every language it also
 writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
 leaves them out. `--runtime package` imports the runtime installed from
-this repository instead of writing it ([Install the runtime](#install-the-runtime)). The other commands:
+this repository instead of writing it ([Install the runtime](#install-the-runtime)).
+
+For Ruby it also writes `sig/` (RBS signatures of the generated modules and
+`sig/runtime.rbs`, for `rbs`/Steep), and takes `--rb-namespace A::B`, which
+nests every generated module in a module of yours: needed when a Lean root
+module is named like one of Ruby's (`Comparable`, `Set`, `Data`), which
+leanto otherwise refuses. `@[leanto]` functions check their arguments
+(numbers of the right kind, strings converted to UTF-8; docs/limitations.md)
+and raise ArgumentError for a value Lean would not accept; Ruby methods keep
+Lean's `?` and `!` (`valid?`), and `'` becomes `_prime`.
+
+The other commands:
 
 | Command | What it does |
 |---|---|

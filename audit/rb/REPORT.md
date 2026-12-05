@@ -49,6 +49,10 @@ findings 1, 7, 10 and 18 below.
 | names2 (keyword and builtin names) | 22 | 0 |
 | closure, long, mapget | 26 | 5 (stack: #7, #18) |
 
+## Status
+
+As of 2026-12-05 the findings are fixed, documented or handed to other work: each one's status is under its heading.
+
 ## Top 5 to fix first
 
 1. **`List.eraseDups` crashes** on any non-empty list, as does any partial
@@ -80,6 +84,8 @@ Severity labels: **wrong result**, **crash**, **type unsoundness**,
 shared code (Lower, IR) that Ruby shows.
 
 ### 1. Partial application of a function-valued variable: `List.eraseDups` raises ArgumentError
+
+**Status (2026-12-05): open here; being fixed in Lower separately (eta-expansion). Repro kept.**
 **Crash. All backends. Confirmed.** Repros: `erase_dups.rb`, `expect/coll.rb`.
 
 ```lean
@@ -107,6 +113,8 @@ eta-expand into `.lambda rest … (.apply f (args ++ rest))`, as `applyConst`
 does. Add `eraseDups` and a user-written `xs.any (r a)` to Fixtures.
 
 ### 2. Generated code names `Leanto::Rt`, `String` and `Array` relative to the current module
+
+**Status (2026-12-05): fixed.** Every name the printer writes is `::`-prefixed. tests/rb/host/expect/Names.lean.
 **Crash. Ruby. Confirmed.** Repro: `consts_shadow.rb`.
 
 The printer writes `Leanto::Rt.f` (Ruby.lean:164-170), `String.new(s)` for
@@ -130,6 +138,8 @@ same for every core constant the printer emits. Add a fixture with a type
 `Leanto` and modules `X.String` and `X.Array`.
 
 ### 3. Two generated libraries in one process: the second runtime replaces `Ok`, `Err` and `Some`
+
+**Status (2026-12-05): fixed.** runtime.rb skips an identical copy and raises LoadError for a different one; Lean's helpers are `<Module>::LeanLib`. tests/rb/host/expect/TwoLibs.lean.
 **Wrong result and crash. Ruby. Confirmed.** Repro: `two_libs.rb`, which
 loads `gen-other/` (Lean lib `Other`) and then `gen/` (Lean lib `Probe`).
 
@@ -160,6 +170,8 @@ functions in two `lean.rb` files.
   `Billing::LeanLib`), not under a global `::Lean`.
 
 ### 4. `m[k]` with a proof copies the whole map: quadratic
+
+**Status (2026-12-05): fixed.** `PMap#fetch` looks up under the lock. Benchmark `perf.mapGetPresent`.
 **Perf cliff. Ruby runtime. Confirmed.** Repro: `map_get_present.rb`; values
 are checked in `expect/mapget.rb`.
 
@@ -184,6 +196,8 @@ docs/costs.md:81 lists `map_get_present` as O(1) in Ruby.
 Add `perf.mapGetPresent` to tests/perf/benches.tsv.
 
 ### 5. Array and list literals print as nested splats, rebuilt on every call
+
+**Status (2026-12-05): fixed.** Flat literals; constants computed once and frozen (`Leanto::Rt.memo`, `frozen`). tests/rb/host/expect/Table.lean.
 **Perf cliff and style. Ruby. Confirmed.** Repro: `table_literal.rb`; the
 source is `probe/Probe/Table.lean`.
 
@@ -218,6 +232,8 @@ def lst
 The literal form is also a readability problem for any lookup table.
 
 ### 6. JSON: deep values raise SystemStackError, not DecodeError; parsing has no depth limit
+
+**Status (2026-12-05): fixed.** `MAX_NESTING` 10,000 and stack overflow give `DecodeError`/`EncodeError`. tests/rb/host/expect/Deep.lean. Iterative codecs not done (documented depth in limitations.md).
 **Crash on hostile input. Ruby. Confirmed.** Repros: `json_hostile.rb`,
 `depth_limits.rb`; `probe/expect_depth.lean` shows Lean at depth 100,000.
 
@@ -246,6 +262,8 @@ Making the codecs iterative would be the full fix. Decoding uses about ten
 Ruby frames per level, through lambdas, `decode_field` and `list_codec`.
 
 ### 7. A loop that stores a closure capturing its variable stays recursive: SystemStackError at about 10,000 iterations
+
+**Status (2026-12-05): open here; being fixed in Lower/Unrecurse separately. Repro kept.**
 **Crash. All backends; Ruby's stack is the smallest. Confirmed.** Repros:
 `closure_recursion.rb`, `expect/closure.rb`.
 
@@ -276,6 +294,8 @@ with `k_ = k` at the top of the body, and have the lambdas capture `k_`.
 inside the body. TypeScript: `const k_ = k`.
 
 ### 8. Host values are not checked: an unknown enum symbol returns `nil`, and unions have no common type
+
+**Status (2026-12-05): fixed.** `case` gets `else bad_ctor`, unions are marker modules, `@[leanto]` functions check numeric arguments, codecs check what they encode, `sig/*.rbs` is generated and checked (rbs validate, rbs/test/setup). Not done: `Data` initialize guards (fields inside structures are not checked; limitations.md). tests/rb/host/expect/Host.lean.
 **Type unsoundness and ergonomics. Ruby. Confirmed.** Repro: `host_boundary.rb`.
 
 ```lean
@@ -319,6 +339,8 @@ def level_rank(x)
   qty.is_a?(Integer) && qty >= 0`) for exported structures.
 
 ### 9. Host strings that are not UTF-8 give wrong results
+
+**Status (2026-12-05): fixed.** `str!`/`char!` at `@[leanto]` functions' String/Char arguments. Strings inside structures and lists are not checked. tests/rb/host/expect/Text.lean.
 **Wrong result (host input). Ruby. Confirmed.** Repro: `encodings.rb`.
 
 Strings tagged ASCII-8BIT come from `File.binread`, sockets and some HTTP
@@ -341,6 +363,8 @@ invalid bytes, and could `force_encoding` ASCII-8BIT input that is valid
 UTF-8. At least, document it in the Ruby section of guide.md.
 
 ### 10. `USize` arithmetic does not wrap
+
+**Status (2026-12-05): open here; being fixed separately (USize). Repro kept.**
 **Wrong result. All backends. Confirmed.** Repros: `usize.rb`, `expect/num.rb`
 (14 mismatches).
 
@@ -358,6 +382,8 @@ UTF-8. At least, document it in the Ruby section of guide.md.
 or reject `USize` outside the array-index pattern.
 
 ### 11. `?`, `!` and `'` all become `_`; clashes are numbered, so a new function can take an existing Ruby name
+
+**Status (2026-12-05): fixed.** `?`/`!` kept, `'` → `_prime`, clashes numbered in a fixed order (exported, canonical name first) with a warning. Clashes are not rejected: corpus verina_basic_57 has `countBelow` and `CountBelow`. tests/rb/host/expect/Fns.lean.
 **Ergonomics (silent wrong call across versions). Ruby. Confirmed.** Repro:
 `rename.rb`.
 
@@ -382,6 +408,8 @@ or reject `USize` outside the array-index pattern.
 - Number only true clashes, and say so in the `# Lean:` comment.
 
 ### 12. Function names that are Ruby hook methods are not escaped
+
+**Status (2026-12-05): fixed.** The hooks listed are escaped (`respond_to_missing_?`). tests/rb/host/expect/Fns.lean.
 **Crash (contrived names). Ruby. Confirmed.** Repro: requiring
 `gen/probe/names.rb` fails.
 
@@ -404,6 +432,8 @@ or reject `USize` outside the array-index pattern.
 `moduleMethods`.
 
 ### 13. A Lean root module named like a Ruby core module or class reopens it
+
+**Status (2026-12-05): fixed.** Refused without `--rb-namespace A::B`, which nests the output. tests/rb/host/run.sh, expect/Core.lean.
 **Crash or global pollution. Ruby. Confirmed.** Repro: `core_module.rb`
 (Lean lib `Comparable`).
 
@@ -420,6 +450,8 @@ constant. Better, add a `--rb-namespace Foo` option that nests all output
 under one host-chosen module. That would also fix the shared `::Lean` in #3.
 
 ### 14. `PMap`, the map type host code receives: not a Hash, and reads take a Mutex
+
+**Status (2026-12-05): fixed** (Hash methods, `to_json`, one-lock `getD`). Reads still take the lock (limitations.md). tests/rb/host/expect/Maps.lean.
 **Ergonomics and constant-factor perf. Ruby runtime. Confirmed.** Repros:
 `perf_micro.rb`, `json_hostile.rb`.
 
@@ -440,6 +472,8 @@ under one host-chosen module. That would also fix the shared `::Lean` in #3.
   since only updates mutate.
 
 ### 15. The JSON decoder accepts input the TypeScript decoder rejects, and some errors differ
+
+**Status (2026-12-05): fixed** for duplicate keys, comments and ok+error. The lone-surrogate message is unchanged (limitations.md). tests/rb/host/expect/Json.lean.
 **Ergonomics and interop. Ruby. Confirmed.** Repro: `json_hostile.rb`.
 
 - `/* comments */` inside a document are accepted. The json gem (2.9.1)
@@ -462,6 +496,8 @@ under one host-chosen module. That would also fix the shared `::Lean` in #3.
   pre-check is needed. Or document the leniency.
 
 ### 16. Generated decoders build their field codecs again for every value
+
+**Status (2026-12-05): fixed.** `(fc1 ||= …)` per codec method.
 **Perf (constant factor). Ruby. Confirmed.** Repro: `perf_micro.rb`.
 
 `decField` and `encField` (Ruby.lean:692-700) inline `codecOf f.ty`, for
@@ -476,6 +512,8 @@ Leanto::Rt.list_codec(item_codec)` before the lambdas, inside the `||=`).
 For generic codecs, inside the method body.
 
 ### 17. Codecs cannot be used from a non-main Ractor
+
+**Status (2026-12-05): fixed.** Runtime constants shareable; generated constants and codecs per Ractor. tests/rb/host/expect/Ractor.lean.
 **Ergonomics. Ruby. Confirmed.** Repro: `ractor.rb`.
 
 Plain functions and maps work in a Ractor. `item_codec.encode` raises
@@ -489,6 +527,8 @@ capture nothing mutable) and build generated codecs eagerly as shareable
 constants.
 
 ### 18. Mutual and tree recursion use Ruby's stack: about 10,000 frames
+
+**Status (2026-12-05): documented** (limitations.md, Ruby: stack figures and `RUBY_THREAD_VM_STACK_SIZE`).
 **Crash at depth. All backends (documented); Ruby-specific limit. Confirmed.**
 Repro: `expect/long.rb`.
 
@@ -505,6 +545,8 @@ not how small Ruby's is. Structural recursion over a nested inductive
 the real fix.
 
 ### 19. Readability and idiom of the output
+
+**Status (2026-12-05): open,** except the literals (#5).
 **Style. Ruby. Confirmed by reading.** Sources: gen/, apps/billing/gen/rb, tests/rb/gen.
 
 - Constants with underscores, which RuboCop flags as
@@ -526,6 +568,8 @@ the real fix.
 - Literals as nested splats (#5).
 
 ### 20. Packaging
+
+**Status (2026-12-05): fixed** on main (lib/leanto/runtime.rb, by the install-from-GitHub work); the gem now also ships `sig/leanto/runtime.rbs`. No single entry file per library yet.
 **Ergonomics. Confirmed by reading.**
 
 - runtime/rb/leanto-runtime.gemspec has `require_paths = ["."]` and the
@@ -539,6 +583,8 @@ the real fix.
   that requires all its modules.
 
 ### 21. Other observations (not Ruby defects)
+
+**Status (2026-12-05): documented** (limitations.md).
 - Rejections that `@[leanto]` reports cleanly, but that real code meets
   often: `Nat.gcd`/`lcm`, `Nat.log2` (so `Nat.sqrt`), `Nat.pred`,
   `Int.tdiv`/`tmod`/`fdiv`/`fmod`, `Int.shiftRight`, `UInt8.neg`/`log2`,

@@ -20,6 +20,17 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- Ruby: `sig/*.rbs`, RBS signatures of every generated module (structures
+  as `Data` classes, enums as symbol unions, unions as modules their
+  constructor classes include, functions and codecs) and of the runtime;
+  `bin/test` validates them and runs the Ruby tests under RBS's runtime type
+  checker. `leanto gen --to rb --rb-namespace A::B` nests the output in a
+  host module. Union constructor classes include the union's module
+  (`v.is_a?(Shape)`). `PMap` has `to_json`, `each_pair`, `dig`,
+  `transform_values`, `filter_map` and Hash-returning `select`/`reject`.
+  Benchmark `perf.mapGetPresent`. tests/rb/host: a host project whose
+  names collide with Ruby's (audit/rb/REPORT.md).
+
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
   on any offset, mid-character and past the end included: `startPos`,
@@ -95,6 +106,36 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   with an error at the call.
 
 ### Changed
+
+- Ruby, from the audit of the Ruby backend (audit/rb/REPORT.md), each a
+  wrong result, crash or load failure before:
+  - generated code names `::Leanto::Rt`, `::String`, `::Array` and other
+    modules absolutely, so a Lean type `Leanto` or a module `X.String` no
+    longer shadows them (#2);
+  - two generated trees load into one process: an identical `runtime.rb`
+    is skipped, a different one raises LoadError, and Lean's library
+    helpers moved from a global `::Lean` (`lean.rb`) to
+    `<Module>::LeanLib` (`<module>/lean_lib.rb`) (#3);
+  - `m[k]` with a membership proof no longer copies the map (#4);
+  - literals print flat (`[a, b, *xs]`) and constants are computed once and
+    frozen (#5);
+  - deep JSON gives `DecodeError` (nesting limit 10,000, and Ruby's stack)
+    and `EncodeError`, not SystemStackError (#6);
+  - an exhaustive `case` raises ArgumentError for a value that is none of
+    its constructors; `@[leanto]` functions check numeric arguments and
+    codecs what they encode (#8);
+  - `String`/`Char` arguments in another encoding are converted to UTF-8,
+    invalid bytes rejected (#9);
+  - method names keep `?` and `!`, `'` is `_prime`, and clashing names are
+    numbered in a fixed order with a warning, so adding a function never
+    takes an exported function's name (#11): `foo?` was `foo_`;
+  - functions named like Ruby's module hooks (`singleton_method_added`,
+    `method_missing`, …) are escaped (#12);
+  - a root module named like a Ruby core module is refused (#13);
+  - `getD` takes a map's lock once (#14); decoders reject duplicate keys,
+    comments and `{"ok", "error"}` together (#15); compound field codecs
+    are built once (#16); constants and codecs work in non-main Ractors
+    (#17); the runtime gem ships its RBS (#20).
 
 - The runtime manifests say MIT (as LICENSE does), not Apache-2.0, and
   moved to installable layouts: runtime/go/go.mod (module
