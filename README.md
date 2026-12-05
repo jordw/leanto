@@ -24,7 +24,7 @@ In your project's directory (a TypeScript project with a `package.json`, or
 Ruby, Python, Go, Rust or Java), run:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/main/init.sh | sh -s -- --ref main
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.3.0/init.sh | sh
 ```
 
 It installs [elan](https://github.com/leanprover/elan), Lean's version
@@ -37,8 +37,9 @@ proof, adds `npm run logic:gen` and `npm run logic:check` to your
 script is [short](init.sh) and worth reading before you pipe it to `sh`;
 it sets up the Lean side and hands the rest to `leanto init` (options:
 `--lang`, `--dir`, `--out`, `--name`, `--yes`, `--force`; see
-[docs/guide.md](docs/guide.md#quick-start-leanto-init)). Until v0.3.0 is
-released, `--ref main` picks the development version.
+[docs/guide.md](docs/guide.md#quick-start-leanto-init)). The script at a
+tag sets up that release; `…/main/init.sh | sh -s -- --ref main` picks the
+development version.
 
 ## A small example
 

@@ -15,11 +15,11 @@ and `tests/host/` a minimal one; `bin/test` runs both.
 In your project's root:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/main/init.sh | sh -s -- --ref main
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.3.0/init.sh | sh
 ```
 
-(after a release: `…/leanto/<tag>/init.sh | sh`, which requires that
-release). [`init.sh`](../init.sh) only bootstraps, and is short enough to
+(`…/leanto/<tag>/init.sh | sh` requires that release; for the
+development version use `…/main/init.sh | sh -s -- --ref main`). [`init.sh`](../init.sh) only bootstraps, and is short enough to
 read first:
 
 1. if `lake` is not on your `PATH` (or in `~/.elan/bin`), it offers to
