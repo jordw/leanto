@@ -30,13 +30,87 @@ module Shelf
 
     # Lean: `Shelf.Generic.size` (Shelf/Generic.lean:21)
     def size(x)
+      size_rec(x, 0)
+    end
+
+    # Lean: `Shelf.Generic.size.loop` (Shelf/Generic.lean:21)
+    def size_loop(x)
+      frames = ::Leanto::Rt.stack_new
+      tree_stack = ::Leanto::Rt.stack_new
+      nat_stack = ::Leanto::Rt.stack_new
+      tree_stack = ::Leanto::Rt.stack_push(tree_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x3 = ::Leanto::Rt.stack_top(tree_stack)
+          tree_stack = ::Leanto::Rt.stack_pop(tree_stack)
+          case x3
+          when Tree::Leaf
+            if frames.empty?
+              return 1
+            else
+              nat_stack = ::Leanto::Rt.stack_push(nat_stack, 1)
+              pc = ::Leanto::Rt.stack_top(frames)
+              frames = ::Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Tree::Node
+            l2 = x3.l
+            r2 = x3.r
+            tree_stack = ::Leanto::Rt.stack_push(tree_stack, r2)
+            frames = ::Leanto::Rt.stack_push(frames, 1)
+            tree_stack = ::Leanto::Rt.stack_push(tree_stack, l2)
+            pc = 0
+            next
+          else
+            ::Leanto::Rt.bad_ctor(x3, "Shelf.Generic.Tree")
+          end
+        elsif pc == 1
+          size5 = ::Leanto::Rt.stack_top(nat_stack)
+          nat_stack = ::Leanto::Rt.stack_pop(nat_stack)
+          r3 = ::Leanto::Rt.stack_top(tree_stack)
+          tree_stack = ::Leanto::Rt.stack_pop(tree_stack)
+          nat_stack = ::Leanto::Rt.stack_push(nat_stack, size5)
+          frames = ::Leanto::Rt.stack_push(frames, 2)
+          tree_stack = ::Leanto::Rt.stack_push(tree_stack, r3)
+          pc = 0
+          next
+        else
+          size7 = ::Leanto::Rt.stack_top(nat_stack)
+          nat_stack = ::Leanto::Rt.stack_pop(nat_stack)
+          size8 = ::Leanto::Rt.stack_top(nat_stack)
+          nat_stack = ::Leanto::Rt.stack_pop(nat_stack)
+          if frames.empty?
+            return size8 + size7
+          else
+            nat_stack = ::Leanto::Rt.stack_push(nat_stack, size8 + size7)
+            pc = ::Leanto::Rt.stack_top(frames)
+            frames = ::Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `Shelf.Generic.size.rec` (Shelf/Generic.lean:21)
+    def size_rec(x, depth)
       case x
       when Tree::Leaf
         1
       when Tree::Node
         l = x.l
         r = x.r
-        size(l) + size(r)
+        if depth < 200
+          size = size_rec(l, depth + 1)
+        else
+          size = size_loop(l)
+        end
+        if depth < 200
+          size2 = size_rec(r, depth + 1)
+        else
+          size2 = size_loop(r)
+        end
+        size + size2
       else
         ::Leanto::Rt.bad_ctor(x, "Shelf.Generic.Tree")
       end
@@ -98,5 +172,7 @@ module Shelf
         end
       )
     end
+
+    private_class_method :size_loop, :size_rec
   end
 end
