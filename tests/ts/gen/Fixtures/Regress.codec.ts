@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Circle, Cross, DecKey, Labeled, Mark, Narrow, Point2d, Point_2d, Pt, Shade, Shape, Swatch, Wide, low_pt } from "../Fixtures/Regress.ts";
 
 /** JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5). */
-export const PtCodec: rt.Codec<Pt> = rt.codec({
+export const PtCodec: rt.Codec<Pt> = {
   encode: (v): rt.Json => ({ x: rt.natCodec.encode(v.x), y: rt.intCodec.encode(v.y) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Pt (an object)");
     return { x: rt.decodeField(o, path, "x", rt.natCodec), y: rt.decodeField(o, path, "y", rt.intCodec) };
   },
-});
+};
 
 export function encodePt(v: Pt): rt.Json {
   return PtCodec.encode(v);
@@ -21,13 +21,13 @@ export function decodePt(j: unknown): Pt {
 }
 
 /** JSON codec of `Wide` (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5). */
-export const WideCodec: rt.Codec<Wide> = rt.codec({
+export const WideCodec: rt.Codec<Wide> = {
   encode: (v): rt.Json => ({ a: rt.natCodec.encode(v.a), b: rt.natCodec.encode(v.b), c: rt.natCodec.encode(v.c) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Wide (an object)");
     return { a: rt.decodeField(o, path, "a", rt.natCodec), b: rt.decodeField(o, path, "b", rt.natCodec), c: rt.decodeField(o, path, "c", rt.natCodec) };
   },
-});
+};
 
 export function encodeWide(v: Wide): rt.Json {
   return WideCodec.encode(v);
@@ -39,13 +39,13 @@ export function decodeWide(j: unknown): Wide {
 }
 
 /** JSON codec of `Narrow` (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5). */
-export const NarrowCodec: rt.Codec<Narrow> = rt.codec({
+export const NarrowCodec: rt.Codec<Narrow> = {
   encode: (v): rt.Json => ({ a: rt.natCodec.encode(v.a), b: rt.natCodec.encode(v.b) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Narrow (an object)");
     return { a: rt.decodeField(o, path, "a", rt.natCodec), b: rt.decodeField(o, path, "b", rt.natCodec) };
   },
-});
+};
 
 export function encodeNarrow(v: Narrow): rt.Json {
   return NarrowCodec.encode(v);
@@ -57,21 +57,21 @@ export function decodeNarrow(j: unknown): Narrow {
 }
 
 /** JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5). */
-export const LabeledCodec: rt.Codec<Labeled> = rt.codec({
+export const LabeledCodec: rt.Codec<Labeled> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "item": return { tag: "item", tag_: v.tag_, n: rt.natCodec.encode(v.n) };
       case "blank": return { tag: "blank" };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Labeled (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Labeled", ["item", "blank"])) {
       case "item": return { tag: "item", tag_: rt.decodeField(o, path, "tag_", rt.stringCodec), n: rt.decodeField(o, path, "n", rt.natCodec) };
       case "blank": return { tag: "blank" };
     }
   },
-});
+};
 
 export function encodeLabeled(v: Labeled): rt.Json {
   return LabeledCodec.encode(v);
@@ -83,10 +83,10 @@ export function decodeLabeled(j: unknown): Labeled {
 }
 
 /** JSON codec of `Shade` (Lean `Fixtures.Regress.Shade`, docs/design.md §3.5). */
-export const ShadeCodec: rt.Codec<Shade> = rt.codec({
+export const ShadeCodec: rt.Codec<Shade> = {
   encode: (v) => v,
-  decode: (j, path) => rt.decodeEnum(j, path, "Shade", ["light", "dark"]),
-});
+  decode: (j, path = "$") => rt.decodeEnum(j, path, "Shade", ["light", "dark"]),
+};
 
 export function encodeShade(v: Shade): rt.Json {
   return ShadeCodec.encode(v);
@@ -98,13 +98,21 @@ export function decodeShade(j: unknown): Shade {
 }
 
 /** JSON codec of `Swatch` (Lean `Fixtures.Regress.Swatch`, docs/design.md §3.5). */
-export const SwatchCodec: rt.Codec<Swatch> = rt.codec({
-  encode: (v): rt.Json => ({ n: rt.natCodec.encode(v.n), shade: ShadeCodec.encode(v.shade), name: rt.prodCodec(rt.stringCodec, rt.natCodec).encode(v.name) }),
-  decode: (j, path) => {
+export const SwatchCodec: rt.Codec<Swatch> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ n: rt.natCodec.encode(v.n), shade: ShadeCodec.encode(v.shade), name: rt.prodCodec(rt.stringCodec, rt.natCodec).encode(v.name) }) : rt.encodeOutermost(SwatchCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(SwatchCodec, j, path);
     const o = rt.decodeObject(j, path, "a Swatch (an object)");
     return { n: rt.decodeField(o, path, "n", rt.natCodec), shade: rt.decodeField(o, path, "shade", ShadeCodec), name: rt.decodeField(o, path, "name", rt.prodCodec(rt.stringCodec, rt.natCodec)) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { n: rt.natCodec.encode(v.n), shade: yield* rt.encodeStep(ShadeCodec, v.shade), name: yield* rt.encodeStep(rt.prodCodec(rt.stringCodec, rt.natCodec), v.name) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Swatch (an object)");
+    return { n: rt.decodeField(o, path, "n", rt.natCodec), shade: yield* rt.decodeFieldStep(o, path, "shade", ShadeCodec), name: yield* rt.decodeFieldStep(o, path, "name", rt.prodCodec(rt.stringCodec, rt.natCodec)) };
+  },
+};
 
 export function encodeSwatch(v: Swatch): rt.Json {
   return SwatchCodec.encode(v);
@@ -116,13 +124,13 @@ export function decodeSwatch(j: unknown): Swatch {
 }
 
 /** JSON codec of `DecKey` (Lean `Fixtures.Regress.DecKey`, docs/design.md §3.5). */
-export const DecKeyCodec: rt.Codec<DecKey> = rt.codec({
+export const DecKeyCodec: rt.Codec<DecKey> = {
   encode: (v): rt.Json => ({ n: rt.natCodec.encode(v.n), s: v.s }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a DecKey (an object)");
     return { n: rt.decodeField(o, path, "n", rt.natCodec), s: rt.decodeField(o, path, "s", rt.stringCodec) };
   },
-});
+};
 
 export function encodeDecKey(v: DecKey): rt.Json {
   return DecKeyCodec.encode(v);
@@ -134,21 +142,21 @@ export function decodeDecKey(j: unknown): DecKey {
 }
 
 /** JSON codec of `Shape` (Lean `Fixtures.Regress.Shape`, docs/design.md §3.5). */
-export const ShapeCodec: rt.Codec<Shape> = rt.codec({
+export const ShapeCodec: rt.Codec<Shape> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "circle": return { tag: "circle", r: rt.natCodec.encode(v.r) };
       case "dot": return { tag: "dot" };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Shape (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Shape", ["circle", "dot"])) {
       case "circle": return { tag: "circle", r: rt.decodeField(o, path, "r", rt.natCodec) };
       case "dot": return { tag: "dot" };
     }
   },
-});
+};
 
 export function encodeShape(v: Shape): rt.Json {
   return ShapeCodec.encode(v);
@@ -160,21 +168,21 @@ export function decodeShape(j: unknown): Shape {
 }
 
 /** JSON codec of `Mark` (Lean `Fixtures.Regress.Mark`, docs/design.md §3.5). */
-export const MarkCodec: rt.Codec<Mark> = rt.codec({
+export const MarkCodec: rt.Codec<Mark> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "dot": return { tag: "dot" };
       case "cross": return { tag: "cross", n: rt.natCodec.encode(v.n) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Mark (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Mark", ["dot", "cross"])) {
       case "dot": return { tag: "dot" };
       case "cross": return { tag: "cross", n: rt.decodeField(o, path, "n", rt.natCodec) };
     }
   },
-});
+};
 
 export function encodeMark(v: Mark): rt.Json {
   return MarkCodec.encode(v);
@@ -186,13 +194,13 @@ export function decodeMark(j: unknown): Mark {
 }
 
 /** JSON codec of `Circle` (Lean `Fixtures.Regress.Circle`, docs/design.md §3.5). */
-export const CircleCodec: rt.Codec<Circle> = rt.codec({
+export const CircleCodec: rt.Codec<Circle> = {
   encode: (v): rt.Json => ({ r: rt.natCodec.encode(v.r) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Circle (an object)");
     return { r: rt.decodeField(o, path, "r", rt.natCodec) };
   },
-});
+};
 
 export function encodeCircle(v: Circle): rt.Json {
   return CircleCodec.encode(v);
@@ -204,13 +212,13 @@ export function decodeCircle(j: unknown): Circle {
 }
 
 /** JSON codec of `Point_2d` (Lean `Fixtures.Regress.Point_2d`, docs/design.md §3.5). */
-export const Point_2dCodec: rt.Codec<Point_2d> = rt.codec({
+export const Point_2dCodec: rt.Codec<Point_2d> = {
   encode: (v): rt.Json => ({ x: rt.natCodec.encode(v.x) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Point_2d (an object)");
     return { x: rt.decodeField(o, path, "x", rt.natCodec) };
   },
-});
+};
 
 export function encodePoint_2d(v: Point_2d): rt.Json {
   return Point_2dCodec.encode(v);
@@ -222,13 +230,13 @@ export function decodePoint_2d(j: unknown): Point_2d {
 }
 
 /** JSON codec of `Point2d` (Lean `Fixtures.Regress.Point2d`, docs/design.md §3.5). */
-export const Point2dCodec: rt.Codec<Point2d> = rt.codec({
+export const Point2dCodec: rt.Codec<Point2d> = {
   encode: (v): rt.Json => ({ y: rt.natCodec.encode(v.y) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Point2d (an object)");
     return { y: rt.decodeField(o, path, "y", rt.natCodec) };
   },
-});
+};
 
 export function encodePoint2d(v: Point2d): rt.Json {
   return Point2dCodec.encode(v);
@@ -240,13 +248,13 @@ export function decodePoint2d(j: unknown): Point2d {
 }
 
 /** JSON codec of `low_pt` (Lean `Fixtures.Regress.low_pt`, docs/design.md §3.5). */
-export const low_ptCodec: rt.Codec<low_pt> = rt.codec({
+export const low_ptCodec: rt.Codec<low_pt> = {
   encode: (v): rt.Json => ({ v: rt.natCodec.encode(v.v) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a low_pt (an object)");
     return { v: rt.decodeField(o, path, "v", rt.natCodec) };
   },
-});
+};
 
 export function encodelow_pt(v: low_pt): rt.Json {
   return low_ptCodec.encode(v);
@@ -258,13 +266,13 @@ export function decodelow_pt(j: unknown): low_pt {
 }
 
 /** JSON codec of `Cross` (Lean `Fixtures.Regress.Cross`, docs/design.md §3.5). */
-export const CrossCodec: rt.Codec<Cross> = rt.codec({
+export const CrossCodec: rt.Codec<Cross> = {
   encode: (v): rt.Json => ({ k: rt.natCodec.encode(v.k) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Cross (an object)");
     return { k: rt.decodeField(o, path, "k", rt.natCodec) };
   },
-});
+};
 
 export function encodeCross(v: Cross): rt.Json {
   return CrossCodec.encode(v);

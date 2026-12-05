@@ -58,6 +58,13 @@ hit the first two items below.
 - **Deep recursion:** recursion with one recursive call per step becomes a
   loop, at any depth. Two recursive calls on one path (tree recursion) and
   mutual recursion still use the host's call stack.
+- **JSON codecs of deep values:** TypeScript's codecs handle any depth (a
+  work stack once the call stack runs out; `rt.stringifyJson` for the text,
+  docs/typescript.md). The other languages' codecs and JSON parsers recurse
+  on the host's stack. On values nested some thousands deep, Python raises
+  `RecursionError` (its `json` module too, by 20,000), Ruby
+  `SystemStackError` and Java `StackOverflowError`, not their `DecodeError`.
+  Go's stack grows to 1 GB, and Rust aborts on overflow.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,

@@ -1115,7 +1115,23 @@ export interface Codec<T> {
   /** Whether `encode` can give `null` (`Unit`, `Option`): an `Option` of
   such a type boxes `some` as `{"some": ...}`. */
   readonly nullable?: true;
+  /** `encode` and `decode` as generators that yield each nested value to
+  the runtime's work stack instead of recursing (`Steps`): what an
+  outermost `encode`/`decode` falls back to when a value is nested deeper
+  than the host's call stack. A codec without them (a leaf, or one written
+  by hand) is called directly. */
+  encodeSteps?(v: T): Steps<Json>;
+  decodeSteps?(j: unknown, path: string): Steps<T>;
 }
+
+/** A nested value for the work stack to encode or decode with `c`; the
+result is sent back into the generator that yielded it. */
+export type CodecTask =
+  | { readonly op: "encode"; readonly c: Codec<unknown>; readonly v: unknown }
+  | { readonly op: "decode"; readonly c: Codec<unknown>; readonly j: unknown; readonly path: string };
+
+/** The iterative form of a codec: yields the nested values it needs, returns `T`. */
+export type Steps<T> = Generator<CodecTask, T, unknown>;
 
 /** Malformed JSON given to a decoder. */
 export class DecodeError extends Error {
@@ -1135,41 +1151,204 @@ function isStackOverflow(e: unknown): boolean {
     e.name === "InternalError" && /recursion/i.test(e.message));
 }
 
-/** A codec's own `encode`/`decode`, which `codec` wraps. Its recursive calls
-go through other codecs' `encode`/`decode`. */
-export interface CodecImpl<T> {
-  encode(v: T): Json;
-  decode(j: unknown, path: string): T;
-  readonly nullable?: true;
-}
+/** Whether an outermost `encode`/`decode` is running. Every codec that can
+nest starts with `if (!rt.inCodec) return rt.decodeOutermost(itself, j,
+path)` (`encodeOutermost` for `encode`): the outermost call runs guarded,
+the nested ones directly. */
+export let inCodec = false;
 
-/** Whether an outermost `encode`/`decode` is running. */
-let codecRunning = false;
-
-/** Runs `f` as the outermost codec call: a stack overflow in it (a value
-nested deeper than the host's call stack) becomes `tooDeep()`. */
-function outermost<R>(f: () => R, tooDeep: () => Error): R {
-  codecRunning = true;
+/** Runs `fast` as the outermost codec call. If it runs out of stack (a
+value nested deeper than the host's call stack), runs `slow` (the work
+stack) instead; if that is missing or runs out too (a hand-written codec
+that recurses), throws `tooDeep()`. */
+function outermost<R>(fast: () => R, slow: (() => R) | undefined, tooDeep: () => Error): R {
+  const was = inCodec;
+  inCodec = true;
   try {
-    return f();
+    try {
+      return fast();
+    } catch (e) {
+      if (slow === undefined || !isStackOverflow(e)) throw e;
+    }
+    return slow();
   } catch (e) {
     if (isStackOverflow(e)) throw tooDeep();
     throw e;
   } finally {
-    codecRunning = false;
+    inCodec = was;
   }
 }
 
-/** The `Codec` of `impl`: the outermost `decode` turns a stack overflow
-into a `DecodeError` (`"$: nested too deeply"`), the outermost `encode`
-into a `RangeError` that says so; nested calls run `impl` directly. */
+/** `c.decode(j, path)` as the outermost codec call: recursively, then, if
+`j` is nested deeper than the call stack, on the work stack (`decodeSteps`);
+a stack overflow left is a `DecodeError` (`"$: nested too deeply"`). */
+export function decodeOutermost<T>(c: Codec<T>, j: unknown, path: string): T {
+  return outermost(() => c.decode(j, path), c.decodeSteps && (() => drive(c.decodeSteps!(j, path))),
+    () => new DecodeError(path, "nested too deeply"));
+}
+
+/** `c.encode(v)` as the outermost codec call, as `decodeOutermost`; a stack
+overflow left is a `RangeError` that says so. */
+export function encodeOutermost<T>(c: Codec<T>, v: T): Json {
+  return outermost(() => c.encode(v), c.encodeSteps && (() => drive(c.encodeSteps!(v))), tooDeepToEncode);
+}
+
+/** Runs `first` and the generators it leads to on an explicit stack: the
+nesting of the value is bounded by memory, not by the call stack. */
+function drive<T>(first: Steps<T>): T {
+  const stack: Steps<unknown>[] = [];
+  let cur: Steps<unknown> = first;
+  let sent: unknown = undefined;
+  for (;;) {
+    const r = cur.next(sent);
+    if (r.done) {
+      const up = stack.pop();
+      if (up === undefined) return r.value as T;
+      cur = up;
+      sent = r.value;
+      continue;
+    }
+    const t = r.value;
+    const sub = t.op === "decode" ? t.c.decodeSteps?.(t.j, t.path) : t.c.encodeSteps?.(t.v);
+    if (sub !== undefined) {
+      stack.push(cur);
+      cur = sub;
+      sent = undefined;
+      continue;
+    }
+    // a codec without steps: called directly, its own recursion bounded
+    // (or, if it overflows, reported where it was called)
+    try {
+      sent = t.op === "decode" ? t.c.decode(t.j, t.path) : t.c.encode(t.v);
+    } catch (e) {
+      if (!isStackOverflow(e)) throw e;
+      throw t.op === "decode" ? new DecodeError(t.path, "nested too deeply") : tooDeepToEncode();
+    }
+  }
+}
+
+/** One nested value to encode, in a codec's `encodeSteps`: `yield* rt.encodeStep(c, v)`. */
+export function* encodeStep<T>(c: Codec<T>, v: T): Steps<Json> {
+  return (yield { op: "encode", c: c as Codec<unknown>, v }) as Json;
+}
+
+/** One nested value to decode, in a codec's `decodeSteps`: `yield* rt.decodeStep(c, j, path)`. */
+export function* decodeStep<T>(c: Codec<T>, j: unknown, path: string): Steps<T> {
+  return (yield { op: "decode", c: c as Codec<unknown>, j, path }) as T;
+}
+
+/** `decodeField` in a codec's `decodeSteps`. */
+export function* decodeFieldStep<T>(o: { readonly [key: string]: unknown }, path: string, key: string, c: Codec<T>): Steps<T> {
+  if (!Object.hasOwn(o, key)) throw new DecodeError(path, `missing field "${key}"`);
+  return yield* decodeStep(c, o[key], keyPath(path, key));
+}
+
+/** `c.encode(v)` on the work stack whatever the depth of `v` (what an
+outermost `encode` falls back to on a value nested deeper than the call
+stack). */
+export function encodeIterative<T>(c: Codec<T>, v: T): Json {
+  return outermost(() => drive(encodeStep(c, v)), undefined, tooDeepToEncode);
+}
+
+/** `c.decode(j, path)` on the work stack whatever the depth of `j`. */
+export function decodeIterative<T>(c: Codec<T>, j: unknown, path = "$"): T {
+  return outermost(() => drive(decodeStep(c, j, path)), undefined, () => new DecodeError(path, "nested too deeply"));
+}
+
+/** A hand-written codec's own `encode`/`decode` (and optional `Steps`),
+which `codec` guards. */
+export interface CodecImpl<T> {
+  encode(v: T): Json;
+  decode(j: unknown, path: string): T;
+  readonly nullable?: true;
+  encodeSteps?(v: T): Steps<Json>;
+  decodeSteps?(j: unknown, path: string): Steps<T>;
+}
+
+/** The `Codec` of a hand-written `impl`, guarded as the generated ones are
+(`decodeOutermost`, `encodeOutermost`): a value nested deeper than the
+call stack goes to `impl`'s `Steps` if it has them, and is otherwise a
+`DecodeError` (decode) or a `RangeError` (encode), not a stack overflow. */
 export function codec<T>(impl: CodecImpl<T>): Codec<T> {
-  const c: Codec<T> = {
-    encode: (v) => codecRunning ? impl.encode(v) : outermost(() => impl.encode(v), tooDeepToEncode),
-    decode: (j, path = "$") => codecRunning ? impl.decode(j, path) :
-      outermost(() => impl.decode(j, path), () => new DecodeError(path, "nested too deeply")),
+  const c: { -readonly [K in keyof Codec<T>]: Codec<T>[K] } = {
+    encode: (v) => inCodec ? impl.encode(v) : encodeOutermost(c, v),
+    decode: (j, path = "$") => inCodec ? impl.decode(j, path) : decodeOutermost(c, j, path),
   };
-  return impl.nullable ? { ...c, nullable: true } : c;
+  if (impl.nullable) c.nullable = true;
+  if (impl.encodeSteps && impl.decodeSteps) {
+    c.encodeSteps = (v) => impl.encodeSteps!(v);
+    c.decodeSteps = (j, path) => impl.decodeSteps!(j, path);
+  }
+  return c;
+}
+
+// The combinators' codecs, one per argument codec: generated code writes
+// `rt.listCodec(TreeCodec)` where it encodes or decodes a field, which then
+// costs a lookup, not a new codec. The maps are made on first use (bundlers
+// keep a top-level `new WeakMap()`).
+type Memo1 = WeakMap<object, unknown>;
+type Memo2 = WeakMap<object, WeakMap<object, unknown>>;
+const memos1: { list?: Memo1; option?: Memo1; boxedOption?: Memo1; set?: Memo1 } = {};
+const memos2: { except?: Memo2; prod?: Memo2; map?: Memo2 } = {};
+
+function memo1<R>(kind: keyof typeof memos1, a: object, make: () => R): R {
+  const m = memos1[kind] ??= new WeakMap();
+  let r = m.get(a) as R | undefined;
+  if (r === undefined) m.set(a, r = make());
+  return r;
+}
+
+function memo2<R>(kind: keyof typeof memos2, a: object, b: object, make: () => R): R {
+  const m = memos2[kind] ??= new WeakMap();
+  let byB = m.get(a);
+  if (byB === undefined) m.set(a, byB = new WeakMap());
+  let r = byB.get(b) as R | undefined;
+  if (r === undefined) byB.set(b, r = make());
+  return r;
+}
+
+/** `JSON.stringify(j)`, at any depth: Node's `JSON.stringify` runs out of
+stack on JSON nested about 100,000 deep (a deep value's `encode`), and then
+this writes the same text with an explicit stack. */
+export function stringifyJson(j: Json): string {
+  try {
+    return JSON.stringify(j);
+  } catch (e) {
+    if (!isStackOverflow(e)) throw e;
+  }
+  const out: string[] = [];
+  // values still to write, and literal text (`,`, `]`, a key) between them
+  const todo: ({ readonly v: Json } | string)[] = [{ v: j }];
+  for (let it = todo.pop(); it !== undefined; it = todo.pop()) {
+    if (typeof it === "string") {
+      out.push(it);
+      continue;
+    }
+    const v = it.v;
+    if (typeof v !== "object" || v === null) {
+      out.push(JSON.stringify(v));
+    } else if (Array.isArray(v)) {
+      const xs: readonly Json[] = v;
+      out.push("[");
+      todo.push("]");
+      for (let i = xs.length - 1; i >= 0; i--) {
+        todo.push({ v: xs[i]! });
+        if (i > 0) todo.push(",");
+      }
+    } else {
+      const o = v as { readonly [key: string]: Json };
+      // as JSON.stringify: own enumerable keys in order, undefined skipped
+      const ks = Object.keys(o).filter((k) => o[k] !== undefined);
+      out.push("{");
+      todo.push("}");
+      for (let i = ks.length - 1; i >= 0; i--) {
+        todo.push({ v: o[ks[i]!]! });
+        todo.push(JSON.stringify(ks[i]) + ":");
+        if (i > 0) todo.push(",");
+      }
+    }
+  }
+  return out.join("");
 }
 
 function tooDeepToEncode(): Error {
@@ -1257,6 +1436,12 @@ export function uintCodec(bits: number): Codec<bigint> {
   return c;
 }
 
+/** `UInt8`…`UInt64` (`USize` is `UInt64`): `uintCodec` at each width, for generated codecs. */
+export const uint8Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(8);
+export const uint16Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(16);
+export const uint32Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(32);
+export const uint64Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(64);
+
 export const boolCodec: Codec<boolean> = {
   encode: (v) => v,
   decode: (j, path = "$") => typeof j === "boolean" ? j : fail(path, "a boolean", j),
@@ -1294,12 +1479,27 @@ export const unitCodec: Codec<undefined> = {
 
 /** `List α` / `Array α`: a JSON array. */
 export function listCodec<A>(a: Codec<A>): Codec<readonly A[]> {
-  return codec({
-    encode: (v) => v.map((x) => a.encode(x)),
-    decode: (j, path) => {
-      if (!Array.isArray(j)) fail(path, "an array", j);
-      return j.map((x: unknown, i) => a.decode(x, `${path}[${i}]`));
-    },
+  return memo1("list", a, () => {
+    const c: Codec<readonly A[]> = {
+      encode: (v) => inCodec ? v.map((x) => a.encode(x)) : encodeOutermost(c, v),
+      decode: (j, path = "$") => {
+        if (!inCodec) return decodeOutermost(c, j, path);
+        if (!Array.isArray(j)) fail(path, "an array", j);
+        return j.map((x: unknown, i) => a.decode(x, `${path}[${i}]`));
+      },
+      *encodeSteps(v) {
+        const out: Json[] = [];
+        for (const x of v) out.push(yield* encodeStep(a, x));
+        return out;
+      },
+      *decodeSteps(j, path) {
+        if (!Array.isArray(j)) fail(path, "an array", j);
+        const out: A[] = [];
+        for (let i = 0; i < j.length; i++) out.push(yield* decodeStep(a, j[i], `${path}[${i}]`));
+        return out;
+      },
+    };
+    return c;
   });
 }
 
@@ -1307,10 +1507,19 @@ export function listCodec<A>(a: Codec<A>): Codec<readonly A[]> {
 `v` for `some v`. A nullable `α` takes `boxedOptionCodec`. */
 export function optionCodec<A>(a: Codec<A>): Codec<A | null> {
   if (a.nullable) throw new Error("optionCodec of a nullable codec: use boxedOptionCodec");
-  return codec({
-    encode: (v) => v === null ? null : a.encode(v),
-    decode: (j, path) => j === null ? null : a.decode(j, path),
-    nullable: true,
+  return memo1("option", a, () => {
+    const c: Codec<A | null> = {
+      encode: (v) => inCodec ? (v === null ? null : a.encode(v)) : encodeOutermost(c, v),
+      decode: (j, path = "$") => inCodec ? (j === null ? null : a.decode(j, path)) : decodeOutermost(c, j, path),
+      nullable: true,
+      *encodeSteps(v) {
+        return v === null ? null : yield* encodeStep(a, v);
+      },
+      *decodeSteps(j, path) {
+        return j === null ? null : yield* decodeStep(a, j, path);
+      },
+    };
+    return c;
   });
 }
 
@@ -1318,38 +1527,74 @@ export function optionCodec<A>(a: Codec<A>): Codec<A | null> {
 `Option Unit`), whose values are boxed (`Some`): `null` for `none`,
 `{"some": v}` for `some v`. */
 export function boxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
-  return codec({
-    encode: (v) => v === null ? null : { some: a.encode(v.some) },
-    decode: (j, path) => {
-      if (j === null) return null;
-      const o = decodeObject(j, path, `null or {"some": ...}`);
-      return { some: decodeField(o, path, "some", a) };
-    },
-    nullable: true,
+  return memo1("boxedOption", a, () => {
+    const c: Codec<Some<A> | null> = {
+      encode: (v) => inCodec ? (v === null ? null : { some: a.encode(v.some) }) : encodeOutermost(c, v),
+      decode: (j, path = "$") => {
+        if (!inCodec) return decodeOutermost(c, j, path);
+        if (j === null) return null;
+        const o = decodeObject(j, path, `null or {"some": ...}`);
+        return { some: decodeField(o, path, "some", a) };
+      },
+      nullable: true,
+      *encodeSteps(v) {
+        return v === null ? null : { some: yield* encodeStep(a, v.some) };
+      },
+      *decodeSteps(j, path) {
+        if (j === null) return null;
+        const o = decodeObject(j, path, `null or {"some": ...}`);
+        return { some: yield* decodeFieldStep(o, path, "some", a) };
+      },
+    };
+    return c;
   });
 }
 
 /** `Except ε α`: `{"ok": v}` or `{"error": e}`. */
 export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>> {
-  return codec({
-    encode: (v): Json => "ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) },
-    decode: (j, path) => {
-      const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
-      if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
-      if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
-      return fail(path, `{"ok": ...} or {"error": ...}`, j);
-    },
+  return memo2("except", e, a, () => {
+    const c: Codec<Except<E, A>> = {
+      encode: (v): Json => inCodec ? ("ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) }) : encodeOutermost(c, v),
+      decode: (j, path = "$") => {
+        if (!inCodec) return decodeOutermost(c, j, path);
+        const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
+        if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
+        if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
+        return fail(path, `{"ok": ...} or {"error": ...}`, j);
+      },
+      *encodeSteps(v): Steps<Json> {
+        return "ok" in v ? { ok: yield* encodeStep(a, v.ok) } : { error: yield* encodeStep(e, v.error) };
+      },
+      *decodeSteps(j, path) {
+        const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
+        if (Object.hasOwn(o, "ok")) return { ok: yield* decodeStep(a, o["ok"], keyPath(path, "ok")) };
+        if (Object.hasOwn(o, "error")) return { error: yield* decodeStep(e, o["error"], keyPath(path, "error")) };
+        return fail(path, `{"ok": ...} or {"error": ...}`, j);
+      },
+    };
+    return c;
   });
 }
 
 /** `α × β`: a 2-element array. */
 export function prodCodec<A, B>(a: Codec<A>, b: Codec<B>): Codec<readonly [A, B]> {
-  return codec({
-    encode: (v) => [a.encode(v[0]), b.encode(v[1])],
-    decode: (j, path) => {
-      if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
-      return [a.decode(j[0], `${path}[0]`), b.decode(j[1], `${path}[1]`)] as const;
-    },
+  return memo2("prod", a, b, () => {
+    const c: Codec<readonly [A, B]> = {
+      encode: (v) => inCodec ? [a.encode(v[0]), b.encode(v[1])] : encodeOutermost(c, v),
+      decode: (j, path = "$") => {
+        if (!inCodec) return decodeOutermost(c, j, path);
+        if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
+        return [a.decode(j[0], `${path}[0]`), b.decode(j[1], `${path}[1]`)] as const;
+      },
+      *encodeSteps(v) {
+        return [yield* encodeStep(a, v[0]), yield* encodeStep(b, v[1])];
+      },
+      *decodeSteps(j, path) {
+        if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
+        return [yield* decodeStep(a, j[0], `${path}[0]`), yield* decodeStep(b, j[1], `${path}[1]`)] as const;
+      },
+    };
+    return c;
   });
 }
 
@@ -1365,34 +1610,73 @@ function sortByKey<T>(entries: T[], key: (t: T) => Json): T[] {
 text of the key (Lean's iteration order is not reproduced, §3.4). Duplicate
 keys are rejected. */
 export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<HashMap<K, V>> {
-  return codec({
-    encode: (m) => sortByKey([...m].map(([x, y]) => [k.encode(x), v.encode(y)] as const), (e) => e[0]),
-    decode: (j, path) => {
-      if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
-      const kvs = j.map((e: unknown, i) => {
-        const p = `${path}[${i}]`;
-        if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
-        return [k.decode(e[0], `${p}[0]`), v.decode(e[1], `${p}[1]`)] as const;
-      });
-      const m = mapOfList(kvs);
-      if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
-      return m;
-    },
+  return memo2("map", k, v, () => {
+    const c: Codec<HashMap<K, V>> = {
+      encode: (m) => inCodec ? sortByKey([...m].map(([x, y]) => [k.encode(x), v.encode(y)] as const), (e) => e[0]) : encodeOutermost(c, m),
+      decode: (j, path = "$") => {
+        if (!inCodec) return decodeOutermost(c, j, path);
+        if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
+        const kvs = j.map((e: unknown, i) => {
+          const p = `${path}[${i}]`;
+          if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
+          return [k.decode(e[0], `${p}[0]`), v.decode(e[1], `${p}[1]`)] as const;
+        });
+        const m = mapOfList(kvs);
+        if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
+        return m;
+      },
+      *encodeSteps(m) {
+        const es: (readonly [Json, Json])[] = [];
+        for (const [x, y] of m) es.push([yield* encodeStep(k, x), yield* encodeStep(v, y)]);
+        return sortByKey(es, (e) => e[0]);
+      },
+      *decodeSteps(j, path) {
+        if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
+        const kvs: (readonly [K, V])[] = [];
+        for (let i = 0; i < j.length; i++) {
+          const e: unknown = j[i];
+          const p = `${path}[${i}]`;
+          if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
+          kvs.push([yield* decodeStep(k, e[0], `${p}[0]`), yield* decodeStep(v, e[1], `${p}[1]`)]);
+        }
+        const m = mapOfList(kvs);
+        if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
+        return m;
+      },
+    };
+    return c;
   });
 }
 
 /** `Std.HashSet α` (a map to `Unit`): an array of the elements, sorted by
 their JSON text. Duplicates are rejected. */
 export function setCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
-  return codec({
-    encode: (m) => sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e),
-    decode: (j, path) => {
-      if (!Array.isArray(j)) fail(path, "an array (a set)", j);
-      const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
-      const m = setOfList(xs);
-      if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
-      return m;
-    },
+  return memo1("set", k, () => {
+    const c: Codec<HashMap<K, undefined>> = {
+      encode: (m) => inCodec ? sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e) : encodeOutermost(c, m),
+      decode: (j, path = "$") => {
+        if (!inCodec) return decodeOutermost(c, j, path);
+        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
+        const m = setOfList(xs);
+        if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
+        return m;
+      },
+      *encodeSteps(m) {
+        const es: Json[] = [];
+        for (const x of m.keys()) es.push(yield* encodeStep(k, x));
+        return sortByKey(es, (e) => e);
+      },
+      *decodeSteps(j, path) {
+        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        const xs: K[] = [];
+        for (let i = 0; i < j.length; i++) xs.push(yield* decodeStep(k, j[i], `${path}[${i}]`));
+        const m = setOfList(xs);
+        if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
+        return m;
+      },
+    };
+    return c;
   });
 }
 

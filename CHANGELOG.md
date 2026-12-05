@@ -213,6 +213,17 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - `leanto check` and `leanto summary` accept paths: `Specs/`,
   `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
   trying to import module with anonymous name").
+- TypeScript codecs: values nested deeper than the JavaScript call stack
+  round-trip. A `Chain`/`Tree` 100,000 deep, which Lean encodes, used to fail
+  with `RangeError: Maximum call stack size exceeded` (decode at ~4,000
+  levels, encode at ~9,000). The outermost `encode`/`decode` now falls back to
+  an explicit work stack (generated `encodeSteps`/`decodeSteps`), and
+  `rt.stringifyJson` writes JSON at any depth (Node 24's `JSON.stringify`
+  overflows at 100,000). A stack overflow that remains (a hand-written codec
+  that recurses) is `rt.DecodeError` (`"$: nested too deeply"`), not a
+  `RangeError`. Generated codecs use `rt.uint8Codec`…`rt.uint64Codec`
+  instead of calling `rt.uintCodec(b)` per value, and `rt.listCodec(c)` and
+  the other combinators return one codec per argument (TS audit #9, #17).
 
 ## [0.2.0] - 2026-11-30
 

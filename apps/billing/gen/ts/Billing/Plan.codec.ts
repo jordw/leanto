@@ -4,10 +4,10 @@ import type { Interval, Period, Plan } from "../Billing/Plan.ts";
 import { CurrencyCodec } from "../Billing/Money.codec.ts";
 
 /** JSON codec of `Interval` (Lean `Billing.Interval`, docs/design.md §3.5). */
-export const IntervalCodec: rt.Codec<Interval> = rt.codec({
+export const IntervalCodec: rt.Codec<Interval> = {
   encode: (v) => v,
-  decode: (j, path) => rt.decodeEnum(j, path, "Interval", ["month", "year"]),
-});
+  decode: (j, path = "$") => rt.decodeEnum(j, path, "Interval", ["month", "year"]),
+};
 
 export function encodeInterval(v: Interval): rt.Json {
   return IntervalCodec.encode(v);
@@ -19,13 +19,21 @@ export function decodeInterval(j: unknown): Interval {
 }
 
 /** JSON codec of `Plan` (Lean `Billing.Plan`, docs/design.md §3.5). */
-export const PlanCodec: rt.Codec<Plan> = rt.codec({
-  encode: (v): rt.Json => ({ id: v.id, name: v.name, currency: CurrencyCodec.encode(v.currency), interval: IntervalCodec.encode(v.interval), basePrice: rt.natCodec.encode(v.basePrice), seatPrice: rt.natCodec.encode(v.seatPrice), includedSeats: rt.natCodec.encode(v.includedSeats), trialDays: rt.natCodec.encode(v.trialDays) }),
-  decode: (j, path) => {
+export const PlanCodec: rt.Codec<Plan> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ id: v.id, name: v.name, currency: CurrencyCodec.encode(v.currency), interval: IntervalCodec.encode(v.interval), basePrice: rt.natCodec.encode(v.basePrice), seatPrice: rt.natCodec.encode(v.seatPrice), includedSeats: rt.natCodec.encode(v.includedSeats), trialDays: rt.natCodec.encode(v.trialDays) }) : rt.encodeOutermost(PlanCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(PlanCodec, j, path);
     const o = rt.decodeObject(j, path, "a Plan (an object)");
     return { id: rt.decodeField(o, path, "id", rt.stringCodec), name: rt.decodeField(o, path, "name", rt.stringCodec), currency: rt.decodeField(o, path, "currency", CurrencyCodec), interval: rt.decodeField(o, path, "interval", IntervalCodec), basePrice: rt.decodeField(o, path, "basePrice", rt.natCodec), seatPrice: rt.decodeField(o, path, "seatPrice", rt.natCodec), includedSeats: rt.decodeField(o, path, "includedSeats", rt.natCodec), trialDays: rt.decodeField(o, path, "trialDays", rt.natCodec) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { id: v.id, name: v.name, currency: yield* rt.encodeStep(CurrencyCodec, v.currency), interval: yield* rt.encodeStep(IntervalCodec, v.interval), basePrice: rt.natCodec.encode(v.basePrice), seatPrice: rt.natCodec.encode(v.seatPrice), includedSeats: rt.natCodec.encode(v.includedSeats), trialDays: rt.natCodec.encode(v.trialDays) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Plan (an object)");
+    return { id: rt.decodeField(o, path, "id", rt.stringCodec), name: rt.decodeField(o, path, "name", rt.stringCodec), currency: yield* rt.decodeFieldStep(o, path, "currency", CurrencyCodec), interval: yield* rt.decodeFieldStep(o, path, "interval", IntervalCodec), basePrice: rt.decodeField(o, path, "basePrice", rt.natCodec), seatPrice: rt.decodeField(o, path, "seatPrice", rt.natCodec), includedSeats: rt.decodeField(o, path, "includedSeats", rt.natCodec), trialDays: rt.decodeField(o, path, "trialDays", rt.natCodec) };
+  },
+};
 
 export function encodePlan(v: Plan): rt.Json {
   return PlanCodec.encode(v);
@@ -37,13 +45,13 @@ export function decodePlan(j: unknown): Plan {
 }
 
 /** JSON codec of `Period` (Lean `Billing.Period`, docs/design.md §3.5). */
-export const PeriodCodec: rt.Codec<Period> = rt.codec({
+export const PeriodCodec: rt.Codec<Period> = {
   encode: (v): rt.Json => ({ start: rt.natCodec.encode(v.start), stop: rt.natCodec.encode(v.stop) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Period (an object)");
     return { start: rt.decodeField(o, path, "start", rt.natCodec), stop: rt.decodeField(o, path, "stop", rt.natCodec) };
   },
-});
+};
 
 export function encodePeriod(v: Period): rt.Json {
   return PeriodCodec.encode(v);

@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Order } from "../Fixtures/Lib.ts";
 
 /** JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5). */
-export const OrderCodec: rt.Codec<Order> = rt.codec({
+export const OrderCodec: rt.Codec<Order> = {
   encode: (v): rt.Json => ({ id: v.id, cents: rt.natCodec.encode(v.cents), paid: v.paid }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Order (an object)");
     return { id: rt.decodeField(o, path, "id", rt.stringCodec), cents: rt.decodeField(o, path, "cents", rt.natCodec), paid: rt.decodeField(o, path, "paid", rt.boolCodec) };
   },
-});
+};
 
 export function encodeOrder(v: Order): rt.Json {
   return OrderCodec.encode(v);

@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Ballot, Cluster, Config, Event, Msg, Node, Packet, Phase } from "../Examples/Paxos.ts";
 
 /** JSON codec of `Ballot` (Lean `Examples.Paxos.Ballot`, docs/design.md §3.5). */
-export const BallotCodec: rt.Codec<Ballot> = rt.codec({
+export const BallotCodec: rt.Codec<Ballot> = {
   encode: (v): rt.Json => ({ round: rt.natCodec.encode(v.round), node: rt.natCodec.encode(v.node) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Ballot (an object)");
     return { round: rt.decodeField(o, path, "round", rt.natCodec), node: rt.decodeField(o, path, "node", rt.natCodec) };
   },
-});
+};
 
 export function encodeBallot(v: Ballot): rt.Json {
   return BallotCodec.encode(v);
@@ -21,8 +21,9 @@ export function decodeBallot(j: unknown): Ballot {
 }
 
 /** JSON codec of `Msg` (Lean `Examples.Paxos.Msg`, docs/design.md §3.5). */
-export const MsgCodec: rt.Codec<Msg> = rt.codec({
+export const MsgCodec: rt.Codec<Msg> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(MsgCodec, v);
     switch (v.tag) {
       case "prepare": return { tag: "prepare", b: BallotCodec.encode(v.b) };
       case "promise": return { tag: "promise", b: BallotCodec.encode(v.b), accepted: rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec)).encode(v.accepted) };
@@ -32,7 +33,8 @@ export const MsgCodec: rt.Codec<Msg> = rt.codec({
       case "decided": return { tag: "decided", v: v.v };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(MsgCodec, j, path);
     const o = rt.decodeObject(j, path, "a Msg (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Msg", ["prepare", "promise", "nack", "accept", "accepted", "decided"])) {
       case "prepare": return { tag: "prepare", b: rt.decodeField(o, path, "b", BallotCodec) };
@@ -43,7 +45,28 @@ export const MsgCodec: rt.Codec<Msg> = rt.codec({
       case "decided": return { tag: "decided", v: rt.decodeField(o, path, "v", rt.stringCodec) };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "prepare": return { tag: "prepare", b: yield* rt.encodeStep(BallotCodec, v.b) };
+      case "promise": return { tag: "promise", b: yield* rt.encodeStep(BallotCodec, v.b), accepted: yield* rt.encodeStep(rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec)), v.accepted) };
+      case "nack": return { tag: "nack", b: yield* rt.encodeStep(BallotCodec, v.b), promised: yield* rt.encodeStep(BallotCodec, v.promised) };
+      case "accept": return { tag: "accept", b: yield* rt.encodeStep(BallotCodec, v.b), v: v.v };
+      case "accepted": return { tag: "accepted", b: yield* rt.encodeStep(BallotCodec, v.b) };
+      case "decided": return { tag: "decided", v: v.v };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Msg (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Msg", ["prepare", "promise", "nack", "accept", "accepted", "decided"])) {
+      case "prepare": return { tag: "prepare", b: yield* rt.decodeFieldStep(o, path, "b", BallotCodec) };
+      case "promise": return { tag: "promise", b: yield* rt.decodeFieldStep(o, path, "b", BallotCodec), accepted: yield* rt.decodeFieldStep(o, path, "accepted", rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec))) };
+      case "nack": return { tag: "nack", b: yield* rt.decodeFieldStep(o, path, "b", BallotCodec), promised: yield* rt.decodeFieldStep(o, path, "promised", BallotCodec) };
+      case "accept": return { tag: "accept", b: yield* rt.decodeFieldStep(o, path, "b", BallotCodec), v: rt.decodeField(o, path, "v", rt.stringCodec) };
+      case "accepted": return { tag: "accepted", b: yield* rt.decodeFieldStep(o, path, "b", BallotCodec) };
+      case "decided": return { tag: "decided", v: rt.decodeField(o, path, "v", rt.stringCodec) };
+    }
+  },
+};
 
 export function encodeMsg(v: Msg): rt.Json {
   return MsgCodec.encode(v);
@@ -55,13 +78,21 @@ export function decodeMsg(j: unknown): Msg {
 }
 
 /** JSON codec of `Packet` (Lean `Examples.Paxos.Packet`, docs/design.md §3.5). */
-export const PacketCodec: rt.Codec<Packet> = rt.codec({
-  encode: (v): rt.Json => ({ src: rt.natCodec.encode(v.src), dst: rt.natCodec.encode(v.dst), msg: MsgCodec.encode(v.msg) }),
-  decode: (j, path) => {
+export const PacketCodec: rt.Codec<Packet> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ src: rt.natCodec.encode(v.src), dst: rt.natCodec.encode(v.dst), msg: MsgCodec.encode(v.msg) }) : rt.encodeOutermost(PacketCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(PacketCodec, j, path);
     const o = rt.decodeObject(j, path, "a Packet (an object)");
     return { src: rt.decodeField(o, path, "src", rt.natCodec), dst: rt.decodeField(o, path, "dst", rt.natCodec), msg: rt.decodeField(o, path, "msg", MsgCodec) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { src: rt.natCodec.encode(v.src), dst: rt.natCodec.encode(v.dst), msg: yield* rt.encodeStep(MsgCodec, v.msg) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Packet (an object)");
+    return { src: rt.decodeField(o, path, "src", rt.natCodec), dst: rt.decodeField(o, path, "dst", rt.natCodec), msg: yield* rt.decodeFieldStep(o, path, "msg", MsgCodec) };
+  },
+};
 
 export function encodePacket(v: Packet): rt.Json {
   return PacketCodec.encode(v);
@@ -73,7 +104,7 @@ export function decodePacket(j: unknown): Packet {
 }
 
 /** JSON codec of `Phase` (Lean `Examples.Paxos.Phase`, docs/design.md §3.5). */
-export const PhaseCodec: rt.Codec<Phase> = rt.codec({
+export const PhaseCodec: rt.Codec<Phase> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "idle": return { tag: "idle" };
@@ -82,7 +113,7 @@ export const PhaseCodec: rt.Codec<Phase> = rt.codec({
       case "done": return { tag: "done" };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Phase (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Phase", ["idle", "preparing", "accepting", "done"])) {
       case "idle": return { tag: "idle" };
@@ -91,7 +122,7 @@ export const PhaseCodec: rt.Codec<Phase> = rt.codec({
       case "done": return { tag: "done" };
     }
   },
-});
+};
 
 export function encodePhase(v: Phase): rt.Json {
   return PhaseCodec.encode(v);
@@ -103,13 +134,21 @@ export function decodePhase(j: unknown): Phase {
 }
 
 /** JSON codec of `Node` (Lean `Examples.Paxos.Node`, docs/design.md §3.5). */
-export const NodeCodec: rt.Codec<Node> = rt.codec({
-  encode: (v): rt.Json => ({ id: rt.natCodec.encode(v.id), peers: rt.listCodec(rt.natCodec).encode(v.peers), promised: rt.optionCodec(BallotCodec).encode(v.promised), accepted: rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec)).encode(v.accepted), ballot: BallotCodec.encode(v.ballot), proposal: rt.optionCodec(rt.stringCodec).encode(v.proposal), phase: PhaseCodec.encode(v.phase), promises: rt.listCodec(rt.prodCodec(rt.natCodec, rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec)))).encode(v.promises), acks: rt.listCodec(rt.natCodec).encode(v.acks), maxRound: rt.natCodec.encode(v.maxRound), chosen: rt.optionCodec(rt.stringCodec).encode(v.chosen) }),
-  decode: (j, path) => {
+export const NodeCodec: rt.Codec<Node> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ id: rt.natCodec.encode(v.id), peers: rt.listCodec(rt.natCodec).encode(v.peers), promised: rt.optionCodec(BallotCodec).encode(v.promised), accepted: rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec)).encode(v.accepted), ballot: BallotCodec.encode(v.ballot), proposal: rt.optionCodec(rt.stringCodec).encode(v.proposal), phase: PhaseCodec.encode(v.phase), promises: rt.listCodec(rt.prodCodec(rt.natCodec, rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec)))).encode(v.promises), acks: rt.listCodec(rt.natCodec).encode(v.acks), maxRound: rt.natCodec.encode(v.maxRound), chosen: rt.optionCodec(rt.stringCodec).encode(v.chosen) }) : rt.encodeOutermost(NodeCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(NodeCodec, j, path);
     const o = rt.decodeObject(j, path, "a Node (an object)");
     return { id: rt.decodeField(o, path, "id", rt.natCodec), peers: rt.decodeField(o, path, "peers", rt.listCodec(rt.natCodec)), promised: rt.decodeField(o, path, "promised", rt.optionCodec(BallotCodec)), accepted: rt.decodeField(o, path, "accepted", rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec))), ballot: rt.decodeField(o, path, "ballot", BallotCodec), proposal: rt.decodeField(o, path, "proposal", rt.optionCodec(rt.stringCodec)), phase: rt.decodeField(o, path, "phase", PhaseCodec), promises: rt.decodeField(o, path, "promises", rt.listCodec(rt.prodCodec(rt.natCodec, rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec))))), acks: rt.decodeField(o, path, "acks", rt.listCodec(rt.natCodec)), maxRound: rt.decodeField(o, path, "maxRound", rt.natCodec), chosen: rt.decodeField(o, path, "chosen", rt.optionCodec(rt.stringCodec)) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { id: rt.natCodec.encode(v.id), peers: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.peers), promised: yield* rt.encodeStep(rt.optionCodec(BallotCodec), v.promised), accepted: yield* rt.encodeStep(rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec)), v.accepted), ballot: yield* rt.encodeStep(BallotCodec, v.ballot), proposal: yield* rt.encodeStep(rt.optionCodec(rt.stringCodec), v.proposal), phase: yield* rt.encodeStep(PhaseCodec, v.phase), promises: yield* rt.encodeStep(rt.listCodec(rt.prodCodec(rt.natCodec, rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec)))), v.promises), acks: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.acks), maxRound: rt.natCodec.encode(v.maxRound), chosen: yield* rt.encodeStep(rt.optionCodec(rt.stringCodec), v.chosen) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Node (an object)");
+    return { id: rt.decodeField(o, path, "id", rt.natCodec), peers: yield* rt.decodeFieldStep(o, path, "peers", rt.listCodec(rt.natCodec)), promised: yield* rt.decodeFieldStep(o, path, "promised", rt.optionCodec(BallotCodec)), accepted: yield* rt.decodeFieldStep(o, path, "accepted", rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec))), ballot: yield* rt.decodeFieldStep(o, path, "ballot", BallotCodec), proposal: yield* rt.decodeFieldStep(o, path, "proposal", rt.optionCodec(rt.stringCodec)), phase: yield* rt.decodeFieldStep(o, path, "phase", PhaseCodec), promises: yield* rt.decodeFieldStep(o, path, "promises", rt.listCodec(rt.prodCodec(rt.natCodec, rt.optionCodec(rt.prodCodec(BallotCodec, rt.stringCodec))))), acks: yield* rt.decodeFieldStep(o, path, "acks", rt.listCodec(rt.natCodec)), maxRound: rt.decodeField(o, path, "maxRound", rt.natCodec), chosen: yield* rt.decodeFieldStep(o, path, "chosen", rt.optionCodec(rt.stringCodec)) };
+  },
+};
 
 export function encodeNode(v: Node): rt.Json {
   return NodeCodec.encode(v);
@@ -121,15 +160,17 @@ export function decodeNode(j: unknown): Node {
 }
 
 /** JSON codec of `Event` (Lean `Examples.Paxos.Event`, docs/design.md §3.5). */
-export const EventCodec: rt.Codec<Event> = rt.codec({
+export const EventCodec: rt.Codec<Event> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(EventCodec, v);
     switch (v.tag) {
       case "propose": return { tag: "propose", v: v.v };
       case "timeout": return { tag: "timeout" };
       case "recv": return { tag: "recv", p: PacketCodec.encode(v.p) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(EventCodec, j, path);
     const o = rt.decodeObject(j, path, "a Event (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Event", ["propose", "timeout", "recv"])) {
       case "propose": return { tag: "propose", v: rt.decodeField(o, path, "v", rt.stringCodec) };
@@ -137,7 +178,22 @@ export const EventCodec: rt.Codec<Event> = rt.codec({
       case "recv": return { tag: "recv", p: rt.decodeField(o, path, "p", PacketCodec) };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "propose": return { tag: "propose", v: v.v };
+      case "timeout": return { tag: "timeout" };
+      case "recv": return { tag: "recv", p: yield* rt.encodeStep(PacketCodec, v.p) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Event (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Event", ["propose", "timeout", "recv"])) {
+      case "propose": return { tag: "propose", v: rt.decodeField(o, path, "v", rt.stringCodec) };
+      case "timeout": return { tag: "timeout" };
+      case "recv": return { tag: "recv", p: yield* rt.decodeFieldStep(o, path, "p", PacketCodec) };
+    }
+  },
+};
 
 export function encodeEvent(v: Event): rt.Json {
   return EventCodec.encode(v);
@@ -149,13 +205,21 @@ export function decodeEvent(j: unknown): Event {
 }
 
 /** JSON codec of `Cluster` (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5). */
-export const ClusterCodec: rt.Codec<Cluster> = rt.codec({
-  encode: (v): rt.Json => ({ nodes: rt.listCodec(NodeCodec).encode(v.nodes), inflight: rt.listCodec(PacketCodec).encode(v.inflight), seed: rt.uintCodec(64).encode(v.seed), steps: rt.natCodec.encode(v.steps), delivered: rt.natCodec.encode(v.delivered), dropped: rt.natCodec.encode(v.dropped) }),
-  decode: (j, path) => {
+export const ClusterCodec: rt.Codec<Cluster> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ nodes: rt.listCodec(NodeCodec).encode(v.nodes), inflight: rt.listCodec(PacketCodec).encode(v.inflight), seed: rt.uint64Codec.encode(v.seed), steps: rt.natCodec.encode(v.steps), delivered: rt.natCodec.encode(v.delivered), dropped: rt.natCodec.encode(v.dropped) }) : rt.encodeOutermost(ClusterCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ClusterCodec, j, path);
     const o = rt.decodeObject(j, path, "a Cluster (an object)");
-    return { nodes: rt.decodeField(o, path, "nodes", rt.listCodec(NodeCodec)), inflight: rt.decodeField(o, path, "inflight", rt.listCodec(PacketCodec)), seed: rt.decodeField(o, path, "seed", rt.uintCodec(64)), steps: rt.decodeField(o, path, "steps", rt.natCodec), delivered: rt.decodeField(o, path, "delivered", rt.natCodec), dropped: rt.decodeField(o, path, "dropped", rt.natCodec) };
+    return { nodes: rt.decodeField(o, path, "nodes", rt.listCodec(NodeCodec)), inflight: rt.decodeField(o, path, "inflight", rt.listCodec(PacketCodec)), seed: rt.decodeField(o, path, "seed", rt.uint64Codec), steps: rt.decodeField(o, path, "steps", rt.natCodec), delivered: rt.decodeField(o, path, "delivered", rt.natCodec), dropped: rt.decodeField(o, path, "dropped", rt.natCodec) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { nodes: yield* rt.encodeStep(rt.listCodec(NodeCodec), v.nodes), inflight: yield* rt.encodeStep(rt.listCodec(PacketCodec), v.inflight), seed: rt.uint64Codec.encode(v.seed), steps: rt.natCodec.encode(v.steps), delivered: rt.natCodec.encode(v.delivered), dropped: rt.natCodec.encode(v.dropped) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Cluster (an object)");
+    return { nodes: yield* rt.decodeFieldStep(o, path, "nodes", rt.listCodec(NodeCodec)), inflight: yield* rt.decodeFieldStep(o, path, "inflight", rt.listCodec(PacketCodec)), seed: rt.decodeField(o, path, "seed", rt.uint64Codec), steps: rt.decodeField(o, path, "steps", rt.natCodec), delivered: rt.decodeField(o, path, "delivered", rt.natCodec), dropped: rt.decodeField(o, path, "dropped", rt.natCodec) };
+  },
+};
 
 export function encodeCluster(v: Cluster): rt.Json {
   return ClusterCodec.encode(v);
@@ -167,13 +231,13 @@ export function decodeCluster(j: unknown): Cluster {
 }
 
 /** JSON codec of `Config` (Lean `Examples.Paxos.Config`, docs/design.md §3.5). */
-export const ConfigCodec: rt.Codec<Config> = rt.codec({
+export const ConfigCodec: rt.Codec<Config> = {
   encode: (v): rt.Json => ({ size: rt.natCodec.encode(v.size), dropPct: rt.natCodec.encode(v.dropPct), timeoutPct: rt.natCodec.encode(v.timeoutPct) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Config (an object)");
     return { size: rt.decodeField(o, path, "size", rt.natCodec), dropPct: rt.decodeField(o, path, "dropPct", rt.natCodec), timeoutPct: rt.decodeField(o, path, "timeoutPct", rt.natCodec) };
   },
-});
+};
 
 export function encodeConfig(v: Config): rt.Json {
   return ConfigCodec.encode(v);

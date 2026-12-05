@@ -3,10 +3,10 @@ import * as rt from "../runtime.ts";
 import type { Currency } from "../Billing/Money.ts";
 
 /** JSON codec of `Currency` (Lean `Billing.Currency`, docs/design.md §3.5). */
-export const CurrencyCodec: rt.Codec<Currency> = rt.codec({
+export const CurrencyCodec: rt.Codec<Currency> = {
   encode: (v) => v,
-  decode: (j, path) => rt.decodeEnum(j, path, "Currency", ["usd", "eur", "gbp"]),
-});
+  decode: (j, path = "$") => rt.decodeEnum(j, path, "Currency", ["usd", "eur", "gbp"]),
+};
 
 export function encodeCurrency(v: Currency): rt.Json {
   return CurrencyCodec.encode(v);

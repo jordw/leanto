@@ -3,13 +3,21 @@ import * as rt from "../runtime.ts";
 import type { Slots } from "../Fixtures/NestedOption.ts";
 
 /** JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5). */
-export const SlotsCodec: rt.Codec<Slots> = rt.codec({
-  encode: (v): rt.Json => ({ nested: rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)).encode(v.nested), unit: rt.boxedOptionCodec(rt.unitCodec).encode(v.unit), values: rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.stringCodec))).encode(v.values) }),
-  decode: (j, path) => {
+export const SlotsCodec: rt.Codec<Slots> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ nested: rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)).encode(v.nested), unit: rt.boxedOptionCodec(rt.unitCodec).encode(v.unit), values: rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.stringCodec))).encode(v.values) }) : rt.encodeOutermost(SlotsCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(SlotsCodec, j, path);
     const o = rt.decodeObject(j, path, "a Slots (an object)");
     return { nested: rt.decodeField(o, path, "nested", rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), unit: rt.decodeField(o, path, "unit", rt.boxedOptionCodec(rt.unitCodec)), values: rt.decodeField(o, path, "values", rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.stringCodec)))) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { nested: yield* rt.encodeStep(rt.boxedOptionCodec(rt.optionCodec(rt.natCodec)), v.nested), unit: yield* rt.encodeStep(rt.boxedOptionCodec(rt.unitCodec), v.unit), values: yield* rt.encodeStep(rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.stringCodec))), v.values) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Slots (an object)");
+    return { nested: yield* rt.decodeFieldStep(o, path, "nested", rt.boxedOptionCodec(rt.optionCodec(rt.natCodec))), unit: yield* rt.decodeFieldStep(o, path, "unit", rt.boxedOptionCodec(rt.unitCodec)), values: yield* rt.decodeFieldStep(o, path, "values", rt.listCodec(rt.boxedOptionCodec(rt.optionCodec(rt.stringCodec)))) };
+  },
+};
 
 export function encodeSlots(v: Slots): rt.Json {
   return SlotsCodec.encode(v);

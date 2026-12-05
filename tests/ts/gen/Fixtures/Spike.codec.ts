@@ -4,17 +4,26 @@ import type { Pair, PosNat, Shape } from "../Fixtures/Spike.ts";
 
 /** JSON codec of `Pair` (Lean `Fixtures.Spike.Pair`, docs/design.md §3.5). */
 export function PairCodec<A>(cA: rt.Codec<A>): rt.Codec<Pair<A>> {
-  return rt.codec({
-    encode: (v): rt.Json => ({ fst: cA.encode(v.fst), snd: cA.encode(v.snd) }),
-    decode: (j, path) => {
+  const self: rt.Codec<Pair<A>> = {
+    encode: (v): rt.Json => rt.inCodec ? ({ fst: cA.encode(v.fst), snd: cA.encode(v.snd) }) : rt.encodeOutermost(self, v),
+    decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Pair (an object)");
       return { fst: rt.decodeField(o, path, "fst", cA), snd: rt.decodeField(o, path, "snd", cA) };
     },
-  });
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      return { fst: yield* rt.encodeStep(cA, v.fst), snd: yield* rt.encodeStep(cA, v.snd) };
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Pair (an object)");
+      return { fst: yield* rt.decodeFieldStep(o, path, "fst", cA), snd: yield* rt.decodeFieldStep(o, path, "snd", cA) };
+    },
+  };
+  return self;
 }
 
 /** JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5). */
-export const ShapeCodec: rt.Codec<Shape> = rt.codec({
+export const ShapeCodec: rt.Codec<Shape> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "circle": return { tag: "circle", r: rt.natCodec.encode(v.r) };
@@ -22,7 +31,7 @@ export const ShapeCodec: rt.Codec<Shape> = rt.codec({
       case "empty": return { tag: "empty" };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Shape (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Shape", ["circle", "rect", "empty"])) {
       case "circle": return { tag: "circle", r: rt.decodeField(o, path, "r", rt.natCodec) };
@@ -30,7 +39,7 @@ export const ShapeCodec: rt.Codec<Shape> = rt.codec({
       case "empty": return { tag: "empty" };
     }
   },
-});
+};
 
 export function encodeShape(v: Shape): rt.Json {
   return ShapeCodec.encode(v);
@@ -42,13 +51,13 @@ export function decodeShape(j: unknown): Shape {
 }
 
 /** JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5). */
-export const PosNatCodec: rt.Codec<PosNat> = rt.codec({
+export const PosNatCodec: rt.Codec<PosNat> = {
   encode: (v): rt.Json => ({ val: rt.natCodec.encode(v.val) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a PosNat (an object)");
     return { val: rt.decodeField(o, path, "val", rt.natCodec) };
   },
-});
+};
 
 export function encodePosNat(v: PosNat): rt.Json {
   return PosNatCodec.encode(v);

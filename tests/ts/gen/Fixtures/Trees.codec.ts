@@ -3,19 +3,32 @@ import * as rt from "../runtime.ts";
 import type { Chain, Even, Expr, Odd, Stmt, Tree, Value } from "../Fixtures/Trees.ts";
 
 /** JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5). */
-export const TreeCodec: rt.Codec<Tree> = rt.codec({
+export const TreeCodec: rt.Codec<Tree> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(TreeCodec, v);
     switch (v.tag) {
       case "node": return { tag: "node", label: v.label, children: rt.listCodec(TreeCodec).encode(v.children) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(TreeCodec, j, path);
     const o = rt.decodeObject(j, path, "a Tree (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Tree", ["node"])) {
       case "node": return { tag: "node", label: rt.decodeField(o, path, "label", rt.stringCodec), children: rt.decodeField(o, path, "children", rt.listCodec(TreeCodec)) };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "node": return { tag: "node", label: v.label, children: yield* rt.encodeStep(rt.listCodec(TreeCodec), v.children) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Tree (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Tree", ["node"])) {
+      case "node": return { tag: "node", label: rt.decodeField(o, path, "label", rt.stringCodec), children: yield* rt.decodeFieldStep(o, path, "children", rt.listCodec(TreeCodec)) };
+    }
+  },
+};
 
 export function encodeTree(v: Tree): rt.Json {
   return TreeCodec.encode(v);
@@ -27,8 +40,9 @@ export function decodeTree(j: unknown): Tree {
 }
 
 /** JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5). */
-export const ValueCodec: rt.Codec<Value> = rt.codec({
+export const ValueCodec: rt.Codec<Value> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(ValueCodec, v);
     switch (v.tag) {
       case "null": return { tag: "null" };
       case "bool": return { tag: "bool", b: v.b };
@@ -38,7 +52,8 @@ export const ValueCodec: rt.Codec<Value> = rt.codec({
       case "obj": return { tag: "obj", kvs: rt.listCodec(rt.prodCodec(rt.stringCodec, ValueCodec)).encode(v.kvs) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ValueCodec, j, path);
     const o = rt.decodeObject(j, path, "a Value (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Value", ["null", "bool", "num", "str", "arr", "obj"])) {
       case "null": return { tag: "null" };
@@ -49,7 +64,28 @@ export const ValueCodec: rt.Codec<Value> = rt.codec({
       case "obj": return { tag: "obj", kvs: rt.decodeField(o, path, "kvs", rt.listCodec(rt.prodCodec(rt.stringCodec, ValueCodec))) };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "null": return { tag: "null" };
+      case "bool": return { tag: "bool", b: v.b };
+      case "num": return { tag: "num", n: rt.intCodec.encode(v.n) };
+      case "str": return { tag: "str", s: v.s };
+      case "arr": return { tag: "arr", xs: yield* rt.encodeStep(rt.listCodec(ValueCodec), v.xs) };
+      case "obj": return { tag: "obj", kvs: yield* rt.encodeStep(rt.listCodec(rt.prodCodec(rt.stringCodec, ValueCodec)), v.kvs) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Value (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Value", ["null", "bool", "num", "str", "arr", "obj"])) {
+      case "null": return { tag: "null" };
+      case "bool": return { tag: "bool", b: rt.decodeField(o, path, "b", rt.boolCodec) };
+      case "num": return { tag: "num", n: rt.decodeField(o, path, "n", rt.intCodec) };
+      case "str": return { tag: "str", s: rt.decodeField(o, path, "s", rt.stringCodec) };
+      case "arr": return { tag: "arr", xs: yield* rt.decodeFieldStep(o, path, "xs", rt.listCodec(ValueCodec)) };
+      case "obj": return { tag: "obj", kvs: yield* rt.decodeFieldStep(o, path, "kvs", rt.listCodec(rt.prodCodec(rt.stringCodec, ValueCodec))) };
+    }
+  },
+};
 
 export function encodeValue(v: Value): rt.Json {
   return ValueCodec.encode(v);
@@ -61,8 +97,9 @@ export function decodeValue(j: unknown): Value {
 }
 
 /** JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5). */
-export const ExprCodec: rt.Codec<Expr> = rt.codec({
+export const ExprCodec: rt.Codec<Expr> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(ExprCodec, v);
     switch (v.tag) {
       case "lit": return { tag: "lit", n: rt.intCodec.encode(v.n) };
       case "var": return { tag: "var", x: v.x };
@@ -71,7 +108,8 @@ export const ExprCodec: rt.Codec<Expr> = rt.codec({
       case "block": return { tag: "block", body: rt.listCodec(StmtCodec).encode(v.body), result: ExprCodec.encode(v.result) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ExprCodec, j, path);
     const o = rt.decodeObject(j, path, "a Expr (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Expr", ["lit", "var", "add", "mul", "block"])) {
       case "lit": return { tag: "lit", n: rt.decodeField(o, path, "n", rt.intCodec) };
@@ -81,7 +119,26 @@ export const ExprCodec: rt.Codec<Expr> = rt.codec({
       case "block": return { tag: "block", body: rt.decodeField(o, path, "body", rt.listCodec(StmtCodec)), result: rt.decodeField(o, path, "result", ExprCodec) };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "lit": return { tag: "lit", n: rt.intCodec.encode(v.n) };
+      case "var": return { tag: "var", x: v.x };
+      case "add": return { tag: "add", a: yield* rt.encodeStep(ExprCodec, v.a), b: yield* rt.encodeStep(ExprCodec, v.b) };
+      case "mul": return { tag: "mul", a: yield* rt.encodeStep(ExprCodec, v.a), b: yield* rt.encodeStep(ExprCodec, v.b) };
+      case "block": return { tag: "block", body: yield* rt.encodeStep(rt.listCodec(StmtCodec), v.body), result: yield* rt.encodeStep(ExprCodec, v.result) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Expr (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Expr", ["lit", "var", "add", "mul", "block"])) {
+      case "lit": return { tag: "lit", n: rt.decodeField(o, path, "n", rt.intCodec) };
+      case "var": return { tag: "var", x: rt.decodeField(o, path, "x", rt.stringCodec) };
+      case "add": return { tag: "add", a: yield* rt.decodeFieldStep(o, path, "a", ExprCodec), b: yield* rt.decodeFieldStep(o, path, "b", ExprCodec) };
+      case "mul": return { tag: "mul", a: yield* rt.decodeFieldStep(o, path, "a", ExprCodec), b: yield* rt.decodeFieldStep(o, path, "b", ExprCodec) };
+      case "block": return { tag: "block", body: yield* rt.decodeFieldStep(o, path, "body", rt.listCodec(StmtCodec)), result: yield* rt.decodeFieldStep(o, path, "result", ExprCodec) };
+    }
+  },
+};
 
 export function encodeExpr(v: Expr): rt.Json {
   return ExprCodec.encode(v);
@@ -93,15 +150,17 @@ export function decodeExpr(j: unknown): Expr {
 }
 
 /** JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5). */
-export const StmtCodec: rt.Codec<Stmt> = rt.codec({
+export const StmtCodec: rt.Codec<Stmt> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(StmtCodec, v);
     switch (v.tag) {
       case "assign": return { tag: "assign", x: v.x, e: ExprCodec.encode(v.e) };
       case "ifPos": return { tag: "ifPos", cond: ExprCodec.encode(v.cond), thenS: rt.listCodec(StmtCodec).encode(v.thenS), elseS: rt.listCodec(StmtCodec).encode(v.elseS) };
       case "skip": return { tag: "skip" };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(StmtCodec, j, path);
     const o = rt.decodeObject(j, path, "a Stmt (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Stmt", ["assign", "ifPos", "skip"])) {
       case "assign": return { tag: "assign", x: rt.decodeField(o, path, "x", rt.stringCodec), e: rt.decodeField(o, path, "e", ExprCodec) };
@@ -109,7 +168,22 @@ export const StmtCodec: rt.Codec<Stmt> = rt.codec({
       case "skip": return { tag: "skip" };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "assign": return { tag: "assign", x: v.x, e: yield* rt.encodeStep(ExprCodec, v.e) };
+      case "ifPos": return { tag: "ifPos", cond: yield* rt.encodeStep(ExprCodec, v.cond), thenS: yield* rt.encodeStep(rt.listCodec(StmtCodec), v.thenS), elseS: yield* rt.encodeStep(rt.listCodec(StmtCodec), v.elseS) };
+      case "skip": return { tag: "skip" };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Stmt (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Stmt", ["assign", "ifPos", "skip"])) {
+      case "assign": return { tag: "assign", x: rt.decodeField(o, path, "x", rt.stringCodec), e: yield* rt.decodeFieldStep(o, path, "e", ExprCodec) };
+      case "ifPos": return { tag: "ifPos", cond: yield* rt.decodeFieldStep(o, path, "cond", ExprCodec), thenS: yield* rt.decodeFieldStep(o, path, "thenS", rt.listCodec(StmtCodec)), elseS: yield* rt.decodeFieldStep(o, path, "elseS", rt.listCodec(StmtCodec)) };
+      case "skip": return { tag: "skip" };
+    }
+  },
+};
 
 export function encodeStmt(v: Stmt): rt.Json {
   return StmtCodec.encode(v);
@@ -121,21 +195,36 @@ export function decodeStmt(j: unknown): Stmt {
 }
 
 /** JSON codec of `Even` (Lean `Fixtures.Trees.Even`, docs/design.md §3.5). */
-export const EvenCodec: rt.Codec<Even> = rt.codec({
+export const EvenCodec: rt.Codec<Even> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(EvenCodec, v);
     switch (v.tag) {
       case "zero": return { tag: "zero" };
       case "succ": return { tag: "succ", o: OddCodec.encode(v.o) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(EvenCodec, j, path);
     const o = rt.decodeObject(j, path, "a Even (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Even", ["zero", "succ"])) {
       case "zero": return { tag: "zero" };
       case "succ": return { tag: "succ", o: rt.decodeField(o, path, "o", OddCodec) };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "zero": return { tag: "zero" };
+      case "succ": return { tag: "succ", o: yield* rt.encodeStep(OddCodec, v.o) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Even (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Even", ["zero", "succ"])) {
+      case "zero": return { tag: "zero" };
+      case "succ": return { tag: "succ", o: yield* rt.decodeFieldStep(o, path, "o", OddCodec) };
+    }
+  },
+};
 
 export function encodeEven(v: Even): rt.Json {
   return EvenCodec.encode(v);
@@ -147,19 +236,32 @@ export function decodeEven(j: unknown): Even {
 }
 
 /** JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5). */
-export const OddCodec: rt.Codec<Odd> = rt.codec({
+export const OddCodec: rt.Codec<Odd> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(OddCodec, v);
     switch (v.tag) {
       case "succ": return { tag: "succ", e: EvenCodec.encode(v.e), alt: rt.optionCodec(EvenCodec).encode(v.alt) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(OddCodec, j, path);
     const o = rt.decodeObject(j, path, "a Odd (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Odd", ["succ"])) {
       case "succ": return { tag: "succ", e: rt.decodeField(o, path, "e", EvenCodec), alt: rt.decodeField(o, path, "alt", rt.optionCodec(EvenCodec)) };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "succ": return { tag: "succ", e: yield* rt.encodeStep(EvenCodec, v.e), alt: yield* rt.encodeStep(rt.optionCodec(EvenCodec), v.alt) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Odd (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Odd", ["succ"])) {
+      case "succ": return { tag: "succ", e: yield* rt.decodeFieldStep(o, path, "e", EvenCodec), alt: yield* rt.decodeFieldStep(o, path, "alt", rt.optionCodec(EvenCodec)) };
+    }
+  },
+};
 
 export function encodeOdd(v: Odd): rt.Json {
   return OddCodec.encode(v);
@@ -171,19 +273,32 @@ export function decodeOdd(j: unknown): Odd {
 }
 
 /** JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5). */
-export const ChainCodec: rt.Codec<Chain> = rt.codec({
+export const ChainCodec: rt.Codec<Chain> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(ChainCodec, v);
     switch (v.tag) {
       case "link": return { tag: "link", n: rt.natCodec.encode(v.n), next: rt.optionCodec(ChainCodec).encode(v.next) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ChainCodec, j, path);
     const o = rt.decodeObject(j, path, "a Chain (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Chain", ["link"])) {
       case "link": return { tag: "link", n: rt.decodeField(o, path, "n", rt.natCodec), next: rt.decodeField(o, path, "next", rt.optionCodec(ChainCodec)) };
     }
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "link": return { tag: "link", n: rt.natCodec.encode(v.n), next: yield* rt.encodeStep(rt.optionCodec(ChainCodec), v.next) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Chain (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Chain", ["link"])) {
+      case "link": return { tag: "link", n: rt.decodeField(o, path, "n", rt.natCodec), next: yield* rt.decodeFieldStep(o, path, "next", rt.optionCodec(ChainCodec)) };
+    }
+  },
+};
 
 export function encodeChain(v: Chain): rt.Json {
   return ChainCodec.encode(v);

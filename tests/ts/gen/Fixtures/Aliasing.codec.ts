@@ -3,13 +3,21 @@ import * as rt from "../runtime.ts";
 import type { Hold } from "../Fixtures/Aliasing.ts";
 
 /** JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5). */
-export const HoldCodec: rt.Codec<Hold> = rt.codec({
-  encode: (v): rt.Json => ({ log: rt.listCodec(rt.natCodec).encode(v.log), tags: rt.listCodec(rt.stringCodec).encode(v.tags), n: rt.natCodec.encode(v.n) }),
-  decode: (j, path) => {
+export const HoldCodec: rt.Codec<Hold> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ log: rt.listCodec(rt.natCodec).encode(v.log), tags: rt.listCodec(rt.stringCodec).encode(v.tags), n: rt.natCodec.encode(v.n) }) : rt.encodeOutermost(HoldCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(HoldCodec, j, path);
     const o = rt.decodeObject(j, path, "a Hold (an object)");
     return { log: rt.decodeField(o, path, "log", rt.listCodec(rt.natCodec)), tags: rt.decodeField(o, path, "tags", rt.listCodec(rt.stringCodec)), n: rt.decodeField(o, path, "n", rt.natCodec) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { log: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.log), tags: yield* rt.encodeStep(rt.listCodec(rt.stringCodec), v.tags), n: rt.natCodec.encode(v.n) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Hold (an object)");
+    return { log: yield* rt.decodeFieldStep(o, path, "log", rt.listCodec(rt.natCodec)), tags: yield* rt.decodeFieldStep(o, path, "tags", rt.listCodec(rt.stringCodec)), n: rt.decodeField(o, path, "n", rt.natCodec) };
+  },
+};
 
 export function encodeHold(v: Hold): rt.Json {
   return HoldCodec.encode(v);

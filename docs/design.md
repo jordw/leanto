@@ -590,7 +590,11 @@ vectors:
 generic one, from the codecs of its parameters), and `encodeT`/`decodeT`
 for a type without parameters; the runtime has the builtin codecs
 (`rt.natCodec`, `rt.listCodec(c)`, `rt.mapCodec(k, v)`, …), `rt.Json` and
-`rt.DecodeError`. Ground truth is Lean: tests/vectors/Codecs.lean writes 92
+`rt.DecodeError`. Codecs recurse on the JS stack; an outermost
+`encode`/`decode` that runs out of it falls back to an explicit work stack
+(the `encodeSteps`/`decodeSteps` generators of a type that nests), so depth
+is bounded by memory (tests/vectors/DeepCodecs.lean: 100,000 deep). Ground
+truth is Lean: tests/vectors/Codecs.lean writes 92
 values of the fixture and example types (Paxos and Raft clusters, steps,
 ORSet replicas, Semver, Billing, …) with the derived encoder;
 tests/ts/codec.test.ts checks that each decodes to the value TS computes

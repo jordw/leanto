@@ -3,21 +3,21 @@ import * as rt from "../runtime.ts";
 import type { Comparator, Ident, Op, Version } from "../Examples/Semver.ts";
 
 /** JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5). */
-export const IdentCodec: rt.Codec<Ident> = rt.codec({
+export const IdentCodec: rt.Codec<Ident> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "num": return { tag: "num", n: rt.natCodec.encode(v.n) };
       case "alnum": return { tag: "alnum", s: v.s };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Ident (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Ident", ["num", "alnum"])) {
       case "num": return { tag: "num", n: rt.decodeField(o, path, "n", rt.natCodec) };
       case "alnum": return { tag: "alnum", s: rt.decodeField(o, path, "s", rt.stringCodec) };
     }
   },
-});
+};
 
 export function encodeIdent(v: Ident): rt.Json {
   return IdentCodec.encode(v);
@@ -29,13 +29,21 @@ export function decodeIdent(j: unknown): Ident {
 }
 
 /** JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5). */
-export const VersionCodec: rt.Codec<Version> = rt.codec({
-  encode: (v): rt.Json => ({ major: rt.natCodec.encode(v.major), minor: rt.natCodec.encode(v.minor), patch: rt.natCodec.encode(v.patch), pre: rt.listCodec(IdentCodec).encode(v.pre), build: rt.listCodec(rt.stringCodec).encode(v.build) }),
-  decode: (j, path) => {
+export const VersionCodec: rt.Codec<Version> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ major: rt.natCodec.encode(v.major), minor: rt.natCodec.encode(v.minor), patch: rt.natCodec.encode(v.patch), pre: rt.listCodec(IdentCodec).encode(v.pre), build: rt.listCodec(rt.stringCodec).encode(v.build) }) : rt.encodeOutermost(VersionCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(VersionCodec, j, path);
     const o = rt.decodeObject(j, path, "a Version (an object)");
     return { major: rt.decodeField(o, path, "major", rt.natCodec), minor: rt.decodeField(o, path, "minor", rt.natCodec), patch: rt.decodeField(o, path, "patch", rt.natCodec), pre: rt.decodeField(o, path, "pre", rt.listCodec(IdentCodec)), build: rt.decodeField(o, path, "build", rt.listCodec(rt.stringCodec)) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { major: rt.natCodec.encode(v.major), minor: rt.natCodec.encode(v.minor), patch: rt.natCodec.encode(v.patch), pre: yield* rt.encodeStep(rt.listCodec(IdentCodec), v.pre), build: yield* rt.encodeStep(rt.listCodec(rt.stringCodec), v.build) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Version (an object)");
+    return { major: rt.decodeField(o, path, "major", rt.natCodec), minor: rt.decodeField(o, path, "minor", rt.natCodec), patch: rt.decodeField(o, path, "patch", rt.natCodec), pre: yield* rt.decodeFieldStep(o, path, "pre", rt.listCodec(IdentCodec)), build: yield* rt.decodeFieldStep(o, path, "build", rt.listCodec(rt.stringCodec)) };
+  },
+};
 
 export function encodeVersion(v: Version): rt.Json {
   return VersionCodec.encode(v);
@@ -47,10 +55,10 @@ export function decodeVersion(j: unknown): Version {
 }
 
 /** JSON codec of `Op` (Lean `Examples.Semver.Op`, docs/design.md §3.5). */
-export const OpCodec: rt.Codec<Op> = rt.codec({
+export const OpCodec: rt.Codec<Op> = {
   encode: (v) => v,
-  decode: (j, path) => rt.decodeEnum(j, path, "Op", ["lt", "le", "gt", "ge", "eq"]),
-});
+  decode: (j, path = "$") => rt.decodeEnum(j, path, "Op", ["lt", "le", "gt", "ge", "eq"]),
+};
 
 export function encodeOp(v: Op): rt.Json {
   return OpCodec.encode(v);
@@ -62,13 +70,21 @@ export function decodeOp(j: unknown): Op {
 }
 
 /** JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5). */
-export const ComparatorCodec: rt.Codec<Comparator> = rt.codec({
-  encode: (v): rt.Json => ({ op: OpCodec.encode(v.op), version: VersionCodec.encode(v.version) }),
-  decode: (j, path) => {
+export const ComparatorCodec: rt.Codec<Comparator> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ op: OpCodec.encode(v.op), version: VersionCodec.encode(v.version) }) : rt.encodeOutermost(ComparatorCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ComparatorCodec, j, path);
     const o = rt.decodeObject(j, path, "a Comparator (an object)");
     return { op: rt.decodeField(o, path, "op", OpCodec), version: rt.decodeField(o, path, "version", VersionCodec) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { op: yield* rt.encodeStep(OpCodec, v.op), version: yield* rt.encodeStep(VersionCodec, v.version) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Comparator (an object)");
+    return { op: yield* rt.decodeFieldStep(o, path, "op", OpCodec), version: yield* rt.decodeFieldStep(o, path, "version", VersionCodec) };
+  },
+};
 
 export function encodeComparator(v: Comparator): rt.Json {
   return ComparatorCodec.encode(v);

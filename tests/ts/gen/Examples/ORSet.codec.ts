@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Op, Replica, State, Tag } from "../Examples/ORSet.ts";
 
 /** JSON codec of `Tag` (Lean `Examples.ORSet.Tag`, docs/design.md §3.5). */
-export const TagCodec: rt.Codec<Tag> = rt.codec({
+export const TagCodec: rt.Codec<Tag> = {
   encode: (v): rt.Json => ({ replica: rt.natCodec.encode(v.replica), counter: rt.natCodec.encode(v.counter) }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Tag (an object)");
     return { replica: rt.decodeField(o, path, "replica", rt.natCodec), counter: rt.decodeField(o, path, "counter", rt.natCodec) };
   },
-});
+};
 
 export function encodeTag(v: Tag): rt.Json {
   return TagCodec.encode(v);
@@ -21,13 +21,21 @@ export function decodeTag(j: unknown): Tag {
 }
 
 /** JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5). */
-export const StateCodec: rt.Codec<State> = rt.codec({
-  encode: (v): rt.Json => ({ adds: rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)).encode(v.adds), removed: rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)).encode(v.removed) }),
-  decode: (j, path) => {
+export const StateCodec: rt.Codec<State> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ adds: rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)).encode(v.adds), removed: rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)).encode(v.removed) }) : rt.encodeOutermost(StateCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(StateCodec, j, path);
     const o = rt.decodeObject(j, path, "a State (an object)");
     return { adds: rt.decodeField(o, path, "adds", rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec))), removed: rt.decodeField(o, path, "removed", rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec))) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { adds: yield* rt.encodeStep(rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)), v.adds), removed: yield* rt.encodeStep(rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec)), v.removed) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a State (an object)");
+    return { adds: yield* rt.decodeFieldStep(o, path, "adds", rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec))), removed: yield* rt.decodeFieldStep(o, path, "removed", rt.setCodec(rt.prodCodec(rt.stringCodec, TagCodec))) };
+  },
+};
 
 export function encodeState(v: State): rt.Json {
   return StateCodec.encode(v);
@@ -39,13 +47,21 @@ export function decodeState(j: unknown): State {
 }
 
 /** JSON codec of `Replica` (Lean `Examples.ORSet.Replica`, docs/design.md §3.5). */
-export const ReplicaCodec: rt.Codec<Replica> = rt.codec({
-  encode: (v): rt.Json => ({ id: rt.natCodec.encode(v.id), clock: rt.natCodec.encode(v.clock), state: StateCodec.encode(v.state) }),
-  decode: (j, path) => {
+export const ReplicaCodec: rt.Codec<Replica> = {
+  encode: (v): rt.Json => rt.inCodec ? ({ id: rt.natCodec.encode(v.id), clock: rt.natCodec.encode(v.clock), state: StateCodec.encode(v.state) }) : rt.encodeOutermost(ReplicaCodec, v),
+  decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ReplicaCodec, j, path);
     const o = rt.decodeObject(j, path, "a Replica (an object)");
     return { id: rt.decodeField(o, path, "id", rt.natCodec), clock: rt.decodeField(o, path, "clock", rt.natCodec), state: rt.decodeField(o, path, "state", StateCodec) };
   },
-});
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { id: rt.natCodec.encode(v.id), clock: rt.natCodec.encode(v.clock), state: yield* rt.encodeStep(StateCodec, v.state) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Replica (an object)");
+    return { id: rt.decodeField(o, path, "id", rt.natCodec), clock: rt.decodeField(o, path, "clock", rt.natCodec), state: yield* rt.decodeFieldStep(o, path, "state", StateCodec) };
+  },
+};
 
 export function encodeReplica(v: Replica): rt.Json {
   return ReplicaCodec.encode(v);
@@ -57,7 +73,7 @@ export function decodeReplica(j: unknown): Replica {
 }
 
 /** JSON codec of `Op` (Lean `Examples.ORSet.Op`, docs/design.md §3.5). */
-export const OpCodec: rt.Codec<Op> = rt.codec({
+export const OpCodec: rt.Codec<Op> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "add": return { tag: "add", replica: rt.natCodec.encode(v.replica), elem: v.elem };
@@ -65,7 +81,7 @@ export const OpCodec: rt.Codec<Op> = rt.codec({
       case "merge": return { tag: "merge", dst: rt.natCodec.encode(v.dst), src: rt.natCodec.encode(v.src) };
     }
   },
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Op (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Op", ["add", "remove", "merge"])) {
       case "add": return { tag: "add", replica: rt.decodeField(o, path, "replica", rt.natCodec), elem: rt.decodeField(o, path, "elem", rt.stringCodec) };
@@ -73,7 +89,7 @@ export const OpCodec: rt.Codec<Op> = rt.codec({
       case "merge": return { tag: "merge", dst: rt.decodeField(o, path, "dst", rt.natCodec), src: rt.decodeField(o, path, "src", rt.natCodec) };
     }
   },
-});
+};
 
 export function encodeOp(v: Op): rt.Json {
   return OpCodec.encode(v);

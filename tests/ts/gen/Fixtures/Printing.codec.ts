@@ -3,10 +3,10 @@ import * as rt from "../runtime.ts";
 import type { Decl, Fault } from "../Fixtures/Printing.ts";
 
 /** JSON codec of `Fault` (Lean `Fixtures.Printing.Fault`, docs/design.md §3.5). */
-export const FaultCodec: rt.Codec<Fault> = rt.codec({
+export const FaultCodec: rt.Codec<Fault> = {
   encode: (v) => v,
-  decode: (j, path) => rt.decodeEnum(j, path, "Fault", ["loss", "dup", "crash"]),
-});
+  decode: (j, path = "$") => rt.decodeEnum(j, path, "Fault", ["loss", "dup", "crash"]),
+};
 
 export function encodeFault(v: Fault): rt.Json {
   return FaultCodec.encode(v);
@@ -18,13 +18,13 @@ export function decodeFault(j: unknown): Fault {
 }
 
 /** JSON codec of `Decl` (Lean `Fixtures.Printing.Decl`, docs/design.md §3.5). */
-export const DeclCodec: rt.Codec<Decl> = rt.codec({
+export const DeclCodec: rt.Codec<Decl> = {
   encode: (v): rt.Json => ({ loss: v.loss, dup: v.dup }),
-  decode: (j, path) => {
+  decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Decl (an object)");
     return { loss: rt.decodeField(o, path, "loss", rt.boolCodec), dup: rt.decodeField(o, path, "dup", rt.boolCodec) };
   },
-});
+};
 
 export function encodeDecl(v: Decl): rt.Json {
   return DeclCodec.encode(v);
