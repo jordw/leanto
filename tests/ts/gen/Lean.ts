@@ -209,7 +209,7 @@ function List_getLast<A extends {}>(x: readonly A[]): A {
 }
 
 /** Lean: `List.elem` (Init/Data/List/Basic.lean:774) */
-/** @internal */ export function List_elem<A>(inst: BEq<A>, a2: A, x: readonly A[]): boolean {
+/** @internal */ export function List_elem<A extends {}>(inst: BEq<A>, a2: A, x: readonly A[]): boolean {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -488,13 +488,13 @@ function List_eraseDupsBy_loop_owned<A extends {}>(r: ((a0: A, a1: A) => boolean
 }
 
 /** Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325) */
-function Array_isEqv<A>(xs: readonly A[], ys: readonly A[], p: ((a0: A, a1: A) => boolean)): boolean {
+function Array_isEqv<A extends {}>(xs: readonly A[], ys: readonly A[], p: ((a0: A, a1: A) => boolean)): boolean {
   const x = BigInt(xs.length);
   return x === BigInt(ys.length) && Array_isEqvAux(xs, ys, p, x);
 }
 
 /** Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341) */
-/** @internal */ export function Array_instBEq<A>(inst: BEq<A>): BEq<readonly A[]> {
+/** @internal */ export function Array_instBEq<A extends {}>(inst: BEq<A>): BEq<readonly A[]> {
   return { beq: (xs: readonly A[], ys: readonly A[]): boolean => Array_isEqv(xs, ys, inst.beq) };
 }
 
@@ -632,7 +632,7 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A extends {}>(p: ((a
 }
 
 /** Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36) */
-/** @internal */ export function instToStringArray<A>(inst: ToString<A>): ToString<readonly A[]> {
+/** @internal */ export function instToStringArray<A extends {}>(inst: ToString<A>): ToString<readonly A[]> {
   return { toString: (xs: readonly A[]): string => "#" + List_toString(inst, xs) };
 }
 

@@ -58,11 +58,20 @@ export function decodeT(j: unknown): T {
 
 /** JSON codec of `Box` (Lean `Fixtures.Collide.Box`, docs/design.md §3.5). */
 export function BoxCodec<T2>(cT2: rt.Codec<T2>): rt.Codec<Box<T2>> {
-  return {
-    encode: (v): rt.Json => ({ item: cT2.encode(v.item), other: TCodec.encode(v.other) }),
+  const self: rt.Codec<Box<T2>> = {
+    encode: (v): rt.Json => rt.inCodec ? ({ item: cT2.encode(v.item), other: TCodec.encode(v.other) }) : rt.encodeOutermost(self, v),
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Box (an object)");
       return { item: rt.decodeField(o, path, "item", cT2), other: rt.decodeField(o, path, "other", TCodec) };
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      return { item: yield* rt.encodeStep(cT2, v.item), other: yield* rt.encodeStep(TCodec, v.other) };
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Box (an object)");
+      return { item: yield* rt.decodeFieldStep(o, path, "item", cT2), other: yield* rt.decodeFieldStep(o, path, "other", TCodec) };
+    },
   };
+  return self;
 }
