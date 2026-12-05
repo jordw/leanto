@@ -10,6 +10,7 @@ module Other
 
   # Lean: `Other.parse` (Other.lean:4)
   def parse(s)
+    s = ::Leanto::Rt.str!(s)
     x = ::Other::LeanLib.leanto_impl_string_to_nat_(s)
     if x.nil?
       ::Leanto::Rt::Err.new("not a number: " + s)
@@ -30,6 +31,7 @@ module Other
 
   # Lean: `Other.firstWord` (Other.lean:14)
   def first_word(s)
+    s = ::Leanto::Rt.str!(s)
     ::Leanto::Rt.head_d(::Leanto::Rt.string_split_on(s, " "), "")
   end
 

@@ -22,6 +22,7 @@ module Fixtures
 
     # Lean: `Fixtures.NestedOption.parseNested` (Fixtures/NestedOption.lean:18)
     def parse_nested(s)
+      s = ::Leanto::Rt.str!(s)
       if s == "x"
         nil
       else
@@ -179,6 +180,7 @@ module Fixtures
 
     # Lean: `Fixtures.NestedOption.mapOps` (Fixtures/NestedOption.lean:64)
     def map_ops(entries, k)
+      k = ::Leanto::Rt.str!(k)
       m = ::Leanto::Rt.map_of_list(entries)
       bumped = ::Leanto::Rt.map_alter_boxed(m, k, ->(x) {
         if x.nil?
@@ -222,6 +224,8 @@ module Fixtures
 
     # Lean: `Fixtures.NestedOption.runNested` (Fixtures/NestedOption.lean:86)
     def run_nested(w, arg)
+      w = ::Leanto::Rt.str!(w)
+      arg = ::Leanto::Rt.str!(arg)
       items = ::Leanto::Rt.string_split_on(arg, ",")
       if w == "ops"
         nested_ops(parse_nested(arg))

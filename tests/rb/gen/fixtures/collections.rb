@@ -16,6 +16,7 @@ module Fixtures
 
     # Lean: `Fixtures.Collections.countOf` (Fixtures/Collections.lean:20)
     def count_of(xs, x)
+      x = ::Leanto::Rt.str!(x)
       ::Leanto::Rt.map_get_d(tally(xs), x, 0)
     end
 

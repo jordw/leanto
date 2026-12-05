@@ -31,6 +31,8 @@ module Fixtures
 
     # Lean: `Fixtures.Strs.runStrs` (Fixtures/Strs.lean:20)
     def run_strs(op, arg)
+      op = ::Leanto::Rt.str!(op)
+      arg = ::Leanto::Rt.str!(arg)
       shw = ->(o) { br_opt(o&.then { |data| data.join }) }
       f = ->(x4) { x4 }
       f2 = ->(x6) { x6 }

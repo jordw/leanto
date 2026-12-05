@@ -212,6 +212,8 @@ module Fixtures
 
     # Lean: `Fixtures.ArrayLoops.runArrays` (Fixtures/ArrayLoops.lean:71)
     def run_arrays(w, arg)
+      w = ::Leanto::Rt.str!(w)
+      arg = ::Leanto::Rt.str!(arg)
       x = ::Fixtures::LeanLib.inst_to_string_nat()
       xs = nums(arg)
       if w == "sum"

@@ -143,6 +143,7 @@ module Billing
 
     # Lean: `Billing.parseDigits` (Billing/Calendar.lean:72)
     def parse_digits(s)
+      s = ::Leanto::Rt.str!(s)
       cs = s.chars
       x9 = cs.empty?
       if x9
@@ -159,6 +160,7 @@ module Billing
 
     # Lean: `Billing.parseDate` (Billing/Calendar.lean:80)
     def parse_date(s)
+      s = ::Leanto::Rt.str!(s)
       x2 = ::Leanto::Rt.string_split_on(s, "-")
       if x2.empty?
         nil

@@ -35,6 +35,7 @@ module Fixtures
 
     # Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18)
     def std_ops(s, n, xs, a)
+      s = ::Leanto::Rt.str!(s)
       ::Leanto::Rt.nat!(n)
       [s.length + ::Leanto::Rt.nat_sub(n, 3) + xs.length, [*a, n]]
     end
@@ -79,6 +80,7 @@ module Fixtures
     # Lean: `Fixtures.Spike.classify` (Fixtures/Spike.lean:39)
     def classify(n, s)
       ::Leanto::Rt.nat!(n)
+      s = ::Leanto::Rt.str!(s)
       if 10 < n
         "big" + s
       else

@@ -75,6 +75,8 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.differ` (Fixtures/Regress.lean:44)
     def differ(a, b)
+      a = ::Leanto::Rt.str!(a)
+      b = ::Leanto::Rt.str!(b)
       a != b
     end
 
@@ -288,6 +290,7 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.mkItem` (Fixtures/Regress.lean:150)
     def mk_item(s)
+      s = ::Leanto::Rt.str!(s)
       Labeled::Item.new(tag: s, n: 1)
     end
 
@@ -332,12 +335,14 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.utf8Sum` (Fixtures/Regress.lean:176)
     def utf8_sum(s)
+      s = ::Leanto::Rt.str!(s)
       x4 = s.bytes
       ::Leanto::Rt.array_foldl(->(acc, b) { acc + b }, 0, x4, 0, x4.length)
     end
 
     # Lean: `Fixtures.Regress.utf8Size` (Fixtures/Regress.lean:178)
     def utf8_size(s)
+      s = ::Leanto::Rt.str!(s)
       s.bytes.length
     end
 
@@ -620,6 +625,7 @@ module Fixtures
 
     # Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:415)
     def live_tag(adds, removed, e)
+      e = ::Leanto::Rt.str!(e)
       r = ::Leanto::Rt.set_of_list(removed)
       ::Leanto::Rt.set_any(::Leanto::Rt.set_of_list(adds), ->(x2) { x2[0] == e && !::Leanto::Rt.map_contains(r, x2) })
     end

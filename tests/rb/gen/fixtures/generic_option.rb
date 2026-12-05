@@ -276,6 +276,7 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:138)
     def parse_opts(arg)
+      arg = ::Leanto::Rt.str!(arg)
       if arg == ""
         []
       else
@@ -285,6 +286,8 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:142)
     def run_generic(w, arg)
+      w = ::Leanto::Rt.str!(w)
+      arg = ::Leanto::Rt.str!(arg)
       x18 = ::Fixtures::LeanLib::BEq.new(beq: ->(a, b) { a == b })
       xs = parse_opts(arg)
       if w == "last"

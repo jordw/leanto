@@ -174,6 +174,7 @@ module Examples
 
     # Lean: `Examples.Money.parse` (Examples/Money.lean:62)
     def parse(s)
+      s = ::Leanto::Rt.str!(s)
       x4 = s.chars
       if x4.empty?
         nil

@@ -167,6 +167,7 @@ module Billing
 
     # Lean: `Billing.openAccount` (Billing/Account.lean:119)
     def open_account(id, currency, tax, plan, seats, day)
+      id = ::Leanto::Rt.str!(id)
       ::Leanto::Rt.nat!(seats)
       ::Leanto::Rt.nat!(day)
       x3 = plan.currency

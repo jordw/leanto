@@ -581,6 +581,35 @@ module Leanto
 
     def i53!(v) = v.is_a?(Integer) && v.abs <= MAX53 ? v : bad_value(v, "an Int53 (an Integer of magnitude below 2^53)")
 
+    # A Lean `String` is Unicode text. Ruby compares and measures a string by
+    # its encoding tag, so one in another encoding (binary from
+    # `File.binread` or a socket, Latin-1) is converted to UTF-8 here; one
+    # that is not valid text raises ArgumentError. Free for a valid UTF-8
+    # string.
+    def str!(s)
+      bad_value(s, "a String") unless s.is_a?(String)
+      return s if s.encoding == Encoding::UTF_8 && s.valid_encoding?
+
+      u = if [Encoding::BINARY, Encoding::US_ASCII, Encoding::UTF_8].include?(s.encoding)
+            s.dup.force_encoding(Encoding::UTF_8)
+          else
+            begin
+              s.encode(Encoding::UTF_8)
+            rescue EncodingError
+              nil
+            end
+          end
+      return u.freeze if u&.valid_encoding?
+
+      bad_value(s, "a String of valid #{s.encoding == Encoding::BINARY ? 'UTF-8' : s.encoding} text")
+    end
+
+    # A `Char`: a string of one code point.
+    def char!(c)
+      c = str!(c)
+      c.length == 1 ? c : bad_value(c, "a Char (a String of one code point)")
+    end
+
     # Code that Lean proved unreachable.
     def unreachable = raise("leanto: unreachable code was reached")
 

@@ -61,6 +61,7 @@ module Fixtures
 
     # Lean: `Fixtures.Finite.assocTest` (Fixtures/Finite.lean:36)
     def assoc_test(k)
+      k = ::Leanto::Rt.str!(k)
       assoc_map_find_(::Fixtures::LeanLib::BEq.new(beq: ->(a, b) { a == b }), AssocMap.new(pairs: [["a", 1], ["b", 2]]), k)
     end
 

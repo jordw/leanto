@@ -83,6 +83,7 @@ module Fixtures
 
     # Lean: `Fixtures.Classes.hasSku` (Fixtures/Classes.lean:30)
     def has_sku(skus, s)
+      s = ::Leanto::Rt.str!(s)
       skus.include?(s)
     end
 

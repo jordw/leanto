@@ -15,11 +15,15 @@ module Examples
 
     # Lean: `Examples.FeatureFlags.bucket` (Examples/FeatureFlags.lean:19)
     def bucket(flag, user_id)
+      flag = ::Leanto::Rt.str!(flag)
+      user_id = ::Leanto::Rt.str!(user_id)
       ::Leanto::Rt.nat_mod(fnv1a((flag + ":" + user_id).bytes), 100)
     end
 
     # Lean: `Examples.FeatureFlags.inRollout` (Examples/FeatureFlags.lean:23)
     def in_rollout(flag, user_id, percent)
+      flag = ::Leanto::Rt.str!(flag)
+      user_id = ::Leanto::Rt.str!(user_id)
       ::Leanto::Rt.nat!(percent)
       bucket(flag, user_id) < percent
     end

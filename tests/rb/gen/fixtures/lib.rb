@@ -23,6 +23,7 @@ module Fixtures
 
     # Lean: `Fixtures.Lib.centsOf` (Fixtures/Lib.lean:19)
     def cents_of(os, id)
+      id = ::Leanto::Rt.str!(id)
       x3 = os.find { |o| o.id == id }
       if x3.nil?
         0

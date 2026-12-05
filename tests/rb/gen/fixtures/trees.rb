@@ -165,6 +165,7 @@ module Fixtures
     def tree_full(width, x, x2)
       ::Leanto::Rt.nat!(width)
       ::Leanto::Rt.nat!(x)
+      x2 = ::Leanto::Rt.str!(x2)
       if x == 0
         Tree::Node.new(label: x2, children: [])
       else
@@ -356,6 +357,7 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133)
     def value_get_(v, k)
+      k = ::Leanto::Rt.str!(k)
       case v
       when Value::Obj
         kvs = v.kvs

@@ -330,6 +330,8 @@ module Fixtures
 
     # Lean: `Fixtures.StrPos.runPos` (Fixtures/StrPos.lean:71)
     def run_pos(op, arg)
+      op = ::Leanto::Rt.str!(op)
+      arg = ::Leanto::Rt.str!(arg)
       f = ->(x) { x }
       f2 = ->(x3) { x3 }
       f3 = ->(x6) { x6 }

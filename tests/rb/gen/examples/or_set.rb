@@ -22,6 +22,7 @@ module Examples
 
     # Lean: `Examples.ORSet.State.remove` (Examples/ORSet.lean:52)
     def state_remove(s, e)
+      e = ::Leanto::Rt.str!(e)
       x4 = s.adds
       State.new(adds: x4, removed: ::Leanto::Rt.map_union(s.removed, ::Leanto::Rt.set_filter(->(x) { x[0] == e }, x4)))
     end
@@ -33,6 +34,7 @@ module Examples
 
     # Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59)
     def state_contains(s, e)
+      e = ::Leanto::Rt.str!(e)
       ::Leanto::Rt.set_any(s.adds, ->(x) { x[0] == e && !::Leanto::Rt.map_contains(s.removed, x) })
     end
 
@@ -50,6 +52,7 @@ module Examples
 
     # Lean: `Examples.ORSet.Replica.add` (Examples/ORSet.lean:68)
     def replica_add(r, e)
+      e = ::Leanto::Rt.str!(e)
       x = r.id
       x2 = r.clock
       x5 = r.state
@@ -58,6 +61,7 @@ module Examples
 
     # Lean: `Examples.ORSet.Replica.remove` (Examples/ORSet.lean:72)
     def replica_remove(r, e)
+      e = ::Leanto::Rt.str!(e)
       r.with(state: state_remove(r.state, e))
     end
 

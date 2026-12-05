@@ -332,11 +332,13 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.strLen` (Fixtures/Semantics.lean:99)
     def str_len(s)
+      s = ::Leanto::Rt.str!(s)
       s.length
     end
 
     # Lean: `Fixtures.Semantics.strChars` (Fixtures/Semantics.lean:107)
     def str_chars(s)
+      s = ::Leanto::Rt.str!(s)
       s.chars
     end
 
@@ -347,6 +349,7 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.charCode` (Fixtures/Semantics.lean:111)
     def char_code(c)
+      c = ::Leanto::Rt.char!(c)
       c.ord
     end
 
@@ -358,11 +361,14 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.charCmp` (Fixtures/Semantics.lean:116)
     def char_cmp(a, b)
+      a = ::Leanto::Rt.char!(a)
+      b = ::Leanto::Rt.char!(b)
       [a < b, [a <= b, a == b]]
     end
 
     # Lean: `Fixtures.Semantics.charVsLits` (Fixtures/Semantics.lean:118)
     def char_vs_lits(c)
+      c = ::Leanto::Rt.char!(c)
       x3 = "0" <= c
       if x3
         y = c <= "9"
@@ -374,31 +380,40 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:122)
     def char_class(c)
+      c = ::Leanto::Rt.char!(c)
       ["0" <= c && c <= "9", ["A" <= c && c <= "Z" || "a" <= c && c <= "z", ["A" <= c && c <= "Z", ["a" <= c && c <= "z", [::Fixtures::LeanLib.char_is_whitespace(c), "A" <= c && c <= "Z" || "a" <= c && c <= "z" || "0" <= c && c <= "9"]]]]]
     end
 
     # Lean: `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:125)
     def char_case(c)
+      c = ::Leanto::Rt.char!(c)
       [::Fixtures::LeanLib.char_to_upper(c), [::Fixtures::LeanLib.char_to_lower(c), c.ord]]
     end
 
     # Lean: `Fixtures.Semantics.strPush` (Fixtures/Semantics.lean:128)
     def str_push(s, c)
+      s = ::Leanto::Rt.str!(s)
+      c = ::Leanto::Rt.char!(c)
       [s + c, c]
     end
 
     # Lean: `Fixtures.Semantics.strSplitOn` (Fixtures/Semantics.lean:130)
     def str_split_on(s, sep)
+      s = ::Leanto::Rt.str!(s)
+      sep = ::Leanto::Rt.str!(sep)
       ::Leanto::Rt.string_split_on(s, sep)
     end
 
     # Lean: `Fixtures.Semantics.strUpper` (Fixtures/Semantics.lean:132)
     def str_upper(s)
+      s = ::Leanto::Rt.str!(s)
       s.chars.map { |c| ::Fixtures::LeanLib.char_to_upper(c) }.join
     end
 
     # Lean: `Fixtures.Semantics.charsOps` (Fixtures/Semantics.lean:134)
     def chars_ops(s, c)
+      s = ::Leanto::Rt.str!(s)
+      c = ::Leanto::Rt.char!(c)
       cs = s.chars
       x2 = ::Fixtures::LeanLib.inst_b_eq_of_decidable_eq(->(a, b) { a == b })
       [cs.include?(c), [::Fixtures::LeanLib.list_beq(x2, cs, cs.reverse), cs.select { |x3| !x2.beq.(x3, c) }]]
@@ -445,6 +460,7 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.panicChar` (Fixtures/Semantics.lean:156)
     def panic_char(s)
+      s = ::Leanto::Rt.str!(s)
       x2 = s.chars
       if x2.empty?
         ::Leanto::Rt.panic("no first character", ::Fixtures::LeanLib.char_inst_inhabited().default)
@@ -464,6 +480,7 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:171)
     def distinct_chars(s)
+      s = ::Leanto::Rt.str!(s)
       x4 = ::Leanto::Rt.map_empty()
       x5 = s.chars
       x7 = distinct_chars_for_in_loop(x5, x5, x4)

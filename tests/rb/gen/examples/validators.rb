@@ -11,6 +11,7 @@ module Examples
 
     # Lean: `Examples.Validators.digitVal` (Examples/Validators.lean:19)
     def digit_val(c)
+      c = ::Leanto::Rt.char!(c)
       ::Leanto::Rt.nat_sub(c.ord, "0".ord)
     end
 
@@ -68,6 +69,7 @@ module Examples
 
     # Lean: `Examples.Validators.luhnValid` (Examples/Validators.lean:37)
     def luhn_valid(s)
+      s = ::Leanto::Rt.str!(s)
       cs = s.chars
       x2 = !cs.empty?
       if x2
@@ -79,11 +81,13 @@ module Examples
 
     # Lean: `Examples.Validators.luhnCheckDigit` (Examples/Validators.lean:42)
     def luhn_check_digit(s)
+      s = ::Leanto::Rt.str!(s)
       digit_char(::Leanto::Rt.nat_mod(::Leanto::Rt.nat_sub(10, ::Leanto::Rt.nat_mod(luhn_sum(s.chars.reverse.map { |c| digit_val(c) }, true), 10)), 10))
     end
 
     # Lean: `Examples.Validators.ibanValue` (Examples/Validators.lean:48)
     def iban_value(c)
+      c = ::Leanto::Rt.char!(c)
       if "0" <= c && c <= "9"
         digit_val(c)
       else
@@ -104,11 +108,13 @@ module Examples
 
     # Lean: `Examples.Validators.normalize` (Examples/Validators.lean:57)
     def normalize(s)
+      s = ::Leanto::Rt.str!(s)
       s.chars.select { |x| x != " " }.map { |c| ::Fixtures::LeanLib.char_to_upper(c) }
     end
 
     # Lean: `Examples.Validators.ibanValid` (Examples/Validators.lean:61)
     def iban_valid(s)
+      s = ::Leanto::Rt.str!(s)
       x3 = normalize(s)
       if x3.empty?
         false
@@ -169,6 +175,8 @@ module Examples
 
     # Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70)
     def iban_check_digits(country, bban)
+      country = ::Leanto::Rt.str!(country)
+      bban = ::Leanto::Rt.str!(bban)
       x6 = []
       r = mod97(bban.chars + country.chars + ["0", "0", *x6])
       d = ::Leanto::Rt.nat_sub(98, r)

@@ -400,6 +400,7 @@ module Fixtures
 
     # Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61)
     def join_with(sep, x)
+      sep = ::Leanto::Rt.str!(sep)
       head_stack = ::Leanto::Rt.stack_new
       sep_stack = ::Leanto::Rt.stack_new
       depth = 0

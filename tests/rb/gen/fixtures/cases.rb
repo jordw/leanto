@@ -43,6 +43,7 @@ module Fixtures
 
     # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:52)
     def action_(s)
+      s = ::Leanto::Rt.str!(s)
       if s == "stop"
         :stop
       elsif s == "wake"
@@ -129,6 +130,8 @@ module Fixtures
 
     # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:83)
     def trees(w, arg)
+      w = ::Leanto::Rt.str!(w)
+      arg = ::Leanto::Rt.str!(arg)
       ns = ::Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
         x5 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(x4)
         if x5.nil?
@@ -193,6 +196,7 @@ module Fixtures
 
     # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:111)
     def deep(which, n)
+      which = ::Leanto::Rt.str!(which)
       ::Leanto::Rt.nat!(n)
       x6 = (0...n).to_a
       xs = x6.map { |i| ::Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -222,6 +226,8 @@ module Fixtures
 
     # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:129)
     def run(which, arg)
+      which = ::Leanto::Rt.str!(which)
+      arg = ::Leanto::Rt.str!(arg)
       f = ->(_x) { 0 }
       f2 = ->(n) { n.to_s }
       x5 = ::Fixtures::LeanLib.inst_to_string_nat()

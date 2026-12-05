@@ -206,6 +206,7 @@ module Examples
 
     # Lean: `Examples.Semver.Version.parse` (Examples/Semver.lean:68)
     def version_parse(s)
+      s = ::Leanto::Rt.str!(s)
       x7 = ::Leanto::Rt.string_split_on(s, "+")
       if x7.empty?
         return nil
@@ -544,6 +545,7 @@ module Examples
 
     # Lean: `Examples.Semver.Range.parse` (Examples/Semver.lean:172)
     def range_parse(s)
+      s = ::Leanto::Rt.str!(s)
       y = ::Leanto::Rt.string_split_on(s, "||")
       range_parse_map_m_loop(y, [])
     end
@@ -556,6 +558,7 @@ module Examples
 
     # Lean: `Examples.Semver.satisfies` (Examples/Semver.lean:178)
     def satisfies(range, v)
+      range = ::Leanto::Rt.str!(range)
       x = range_parse(range)
       if x.nil?
         false

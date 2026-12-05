@@ -305,6 +305,7 @@ module Fixtures
 
     # Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)
     def run_alias(w, n)
+      w = ::Leanto::Rt.str!(w)
       ::Leanto::Rt.nat!(n)
       x27 = ::Fixtures::LeanLib.inst_to_string_string()
       x28 = ::Fixtures::LeanLib.inst_to_string_nat()

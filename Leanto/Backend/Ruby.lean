@@ -731,7 +731,7 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
       | b => pure s!"-> \{\n{← block b (ind + 2) true}{pad1}}.()"
     let frozen ← rt "frozen"
     return head ++ s!"{pad1}return {memo} if defined?({memo})\n\n{pad1}{memo} = {frozen}({value})\n{pad}end\n"
-  -- arguments from host code: numbers of the parameter's kind
+  -- arguments from host code: numbers of the parameter's kind, strings in UTF-8
   let checks ← if !f.exported then pure "" else do
     let mut out := ""
     for ((n, t), p) in f.params.zip ps do
@@ -742,6 +742,9 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
         | .uint b => pure (some s!"{← rt "uint!"}({p}, {b})")
         | .bounded false => pure (some s!"{← rt "n53!"}({p})")
         | .bounded true => pure (some s!"{← rt "i53!"}({p})")
+        -- a string in another encoding (`File.binread`, a socket) as UTF-8
+        | .string => pure (some s!"{p} = {← rt "str!"}({p})")
+        | .char => pure (some s!"{p} = {← rt "char!"}({p})")
         | _ => pure none
       let _ := n
       if let some c := c? then out := out ++ s!"{padOf (ind + 1)}{c}\n"
