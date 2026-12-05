@@ -36,6 +36,7 @@ fixtures/strs.py
 fixtures/trees.py
 fixtures/unused_param.py
 fixtures/updates.py
+fixtures/user_instances.py
 fixtures/visibility.py
 lean.py
 leanto_rt.py

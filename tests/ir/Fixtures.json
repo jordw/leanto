@@ -179,6 +179,7 @@
    "Inhabited":
    ["Examples.Paxos",
     "Examples.Raft",
+    "Fixtures.UserInstances",
     "Fixtures.Regress",
     "Fixtures.Semantics",
     "Fixtures.Perf"],
@@ -188,7 +189,8 @@
    "Char.utf8Size": ["Fixtures.StrPos", "Fixtures.Perf"],
    "Char.toUpper":
    ["Fixtures.Strs", "Examples.Validators", "Fixtures.Semantics"],
-   "Char.toLower": ["Fixtures.Strs", "Fixtures.Semantics"],
+   "Char.toLower":
+   ["Fixtures.UserInstances", "Fixtures.Strs", "Fixtures.Semantics"],
    "Char.isWhitespace": ["Fixtures.Strs", "Fixtures.Semantics"],
    "Char.isDigit": ["Fixtures.Perf"],
    "Char.instInhabited": ["Fixtures.Semantics"],
@@ -63815,6 +63817,705 @@
           {"op": "list_range",
            "k": "prim",
            "args": [{"name": "n", "k": "var"}]}]}]},
+      "k": "return"}]}],
+  "classes": []},
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.UserInstances.Key",
+    "k": "struct",
+    "fields": [{"ty": "string", "name": "name"}]},
+   {"params": [],
+    "name": "Fixtures.UserInstances.Rev",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.UserInstances.Task",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "pri"}, {"ty": "string", "name": "name"}]},
+   {"params": [],
+    "name": "Fixtures.UserInstances.Shape",
+    "k": "union",
+    "ctors":
+    [{"name": "dot", "fields": []},
+     {"name": "square", "fields": [{"ty": "nat", "name": "side"}]},
+     {"name": "rect",
+      "fields": [{"ty": "nat", "name": "w"}, {"ty": "nat", "name": "h"}]}]},
+   {"name": "Fixtures.UserInstances.Color",
+    "k": "enum",
+    "ctors": ["red", "crimson", "blue"]},
+   {"params": [],
+    "name": "Fixtures.UserInstances.Tagged",
+    "k": "struct",
+    "fields":
+    [{"ty": {"name": "Fixtures.UserInstances.Key", "k": "named", "args": []},
+      "name": "key"},
+     {"ty": "nat", "name": "n"}]},
+   {"params": [],
+    "name": "Fixtures.UserInstances.Cfg",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "retries"}, {"ty": "string", "name": "name"}]},
+   {"params": ["a"],
+    "name": "Fixtures.UserInstances.Wrap",
+    "k": "struct",
+    "fields": [{"ty": {"name": "a", "k": "var"}, "name": "val"}]}],
+  "shared": {},
+  "module": "Fixtures.UserInstances",
+  "hidden":
+  ["Fixtures.UserInstances.lower",
+   "Fixtures.UserInstances.Shape.area",
+   "Fixtures.UserInstances.instBEqTagged.beq",
+   "Fixtures.UserInstances.instInhabitedCfg"],
+  "fns":
+  [{"typeParams": [],
+    "source": {"line": 17, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "string", "name": "s"}],
+    "name": "Fixtures.UserInstances.lower",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "string_of_list",
+       "k": "prim",
+       "args":
+       [{"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "char",
+           "params": [{"ty": "char", "name": "c"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"k": "call",
+              "fn": "Char.toLower",
+              "args": [{"name": "c", "k": "var"}]},
+             "k": "return"}]},
+          {"op": "string_to_list",
+           "k": "prim",
+           "args": [{"name": "s", "k": "var"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 27, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Fixtures.UserInstances.Key", "k": "named", "args": []},
+     "k": "list"},
+    "params": [],
+    "name": "Fixtures.UserInstances.keys",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Fixtures.UserInstances.Key",
+         "k": "construct",
+         "ctor": "mk",
+         "args": {"name": {"lit": {"value": "Ab", "k": "str"}, "k": "lit"}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"ty": "Fixtures.UserInstances.Key",
+           "k": "construct",
+           "ctor": "mk",
+           "args": {"name": {"lit": {"value": "aB", "k": "str"}, "k": "lit"}}},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"ty": "Fixtures.UserInstances.Key",
+             "k": "construct",
+             "ctor": "mk",
+             "args":
+             {"name": {"lit": {"value": "ab", "k": "str"}, "k": "lit"}}},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"ty": "Fixtures.UserInstances.Key",
+               "k": "construct",
+               "ctor": "mk",
+               "args":
+               {"name": {"lit": {"value": "x", "k": "str"}, "k": "lit"}}},
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"ty": "Fixtures.UserInstances.Key",
+                 "k": "construct",
+                 "ctor": "mk",
+                 "args":
+                 {"name": {"lit": {"value": "X", "k": "str"}, "k": "lit"}}},
+                {"op": "list_cons",
+                 "k": "prim",
+                 "args":
+                 [{"ty": "Fixtures.UserInstances.Key",
+                   "k": "construct",
+                   "ctor": "mk",
+                   "args":
+                   {"name": {"lit": {"value": "abc", "k": "str"}, "k": "lit"}}},
+                  {"op": "list_cons",
+                   "k": "prim",
+                   "args":
+                   [{"ty": "Fixtures.UserInstances.Key",
+                     "k": "construct",
+                     "ctor": "mk",
+                     "args":
+                     {"name": {"lit": {"value": "", "k": "str"}, "k": "lit"}}},
+                    {"op": "list_nil", "k": "prim", "args": []}]}]}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 29, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Fixtures.UserInstances.Key", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Fixtures.UserInstances.Key", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Fixtures.UserInstances.keyEq",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"k": "call",
+         "fn": "Fixtures.UserInstances.lower",
+         "args":
+         [{"of": {"name": "a", "k": "var"}, "k": "field", "field": "name"}]},
+        {"k": "call",
+         "fn": "Fixtures.UserInstances.lower",
+         "args":
+         [{"of": {"name": "b", "k": "var"}, "k": "field", "field": "name"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 38, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Fixtures.UserInstances.Rev", "k": "named", "args": []},
+     "k": "list"},
+    "params": [],
+    "name": "Fixtures.UserInstances.revs",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.UserInstances.Rev",
+       "k": "construct",
+       "ctor": "mk",
+       "args": {"v": {"lit": {"value": "1", "k": "nat"}, "k": "lit"}}},
+      "ty": {"name": "Fixtures.UserInstances.Rev", "k": "named", "args": []},
+      "name": "x4",
+      "k": "let"},
+     {"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Fixtures.UserInstances.Rev",
+         "k": "construct",
+         "ctor": "mk",
+         "args": {"v": {"lit": {"value": "3", "k": "nat"}, "k": "lit"}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"name": "x4", "k": "var"},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"ty": "Fixtures.UserInstances.Rev",
+             "k": "construct",
+             "ctor": "mk",
+             "args": {"v": {"lit": {"value": "2", "k": "nat"}, "k": "lit"}}},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"ty": "Fixtures.UserInstances.Rev",
+               "k": "construct",
+               "ctor": "mk",
+               "args": {"v": {"lit": {"value": "10", "k": "nat"}, "k": "lit"}}},
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"name": "x4", "k": "var"},
+                {"op": "list_cons",
+                 "k": "prim",
+                 "args":
+                 [{"ty": "Fixtures.UserInstances.Rev",
+                   "k": "construct",
+                   "ctor": "mk",
+                   "args":
+                   {"v": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+                  {"op": "list_nil", "k": "prim", "args": []}]}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 40, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": {"name": "Ordering", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Fixtures.UserInstances.Rev", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Fixtures.UserInstances.Rev", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Fixtures.UserInstances.revCompare",
+    "exported": true,
+    "body":
+    [{"value": {"of": {"name": "b", "k": "var"}, "k": "field", "field": "v"},
+      "ty": "nat",
+      "name": "x",
+      "k": "let"},
+     {"value": {"of": {"name": "a", "k": "var"}, "k": "field", "field": "v"},
+      "ty": "nat",
+      "name": "x2",
+      "k": "let"},
+     {"then":
+      [{"value": {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "eq", "args": {}},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]}}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 51, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Fixtures.UserInstances.Task", "k": "named", "args": []},
+     "k": "list"},
+    "params": [],
+    "name": "Fixtures.UserInstances.tasks",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.UserInstances.Task",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"pri": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+        "name": {"lit": {"value": "z", "k": "str"}, "k": "lit"}}},
+      "ty": {"name": "Fixtures.UserInstances.Task", "k": "named", "args": []},
+      "name": "x6",
+      "k": "let"},
+     {"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Fixtures.UserInstances.Task",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"pri": {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+          "name": {"lit": {"value": "b", "k": "str"}, "k": "lit"}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"name": "x6", "k": "var"},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"ty": "Fixtures.UserInstances.Task",
+             "k": "construct",
+             "ctor": "mk",
+             "args":
+             {"pri": {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+              "name": {"lit": {"value": "a", "k": "str"}, "k": "lit"}}},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"name": "x6", "k": "var"},
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"ty": "Fixtures.UserInstances.Task",
+                 "k": "construct",
+                 "ctor": "mk",
+                 "args":
+                 {"pri": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                  "name": {"lit": {"value": "q", "k": "str"}, "k": "lit"}}},
+                {"op": "list_nil", "k": "prim", "args": []}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 53, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": {"name": "Ordering", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Fixtures.UserInstances.Task", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Fixtures.UserInstances.Task", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Fixtures.UserInstances.taskCompare",
+    "exported": true,
+    "body":
+    [{"value": {"of": {"name": "a", "k": "var"}, "k": "field", "field": "pri"},
+      "ty": "nat",
+      "name": "x",
+      "k": "let"},
+     {"value": {"of": {"name": "b", "k": "var"}, "k": "field", "field": "pri"},
+      "ty": "nat",
+      "name": "x2",
+      "k": "let"},
+     {"then":
+      [{"value": {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "eq", "args": {}},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]}}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 62, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.UserInstances.Shape", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.UserInstances.Shape.area",
+    "exported": false,
+    "body":
+    [{"ty": {"name": "Fixtures.UserInstances.Shape", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "dot",
+        "body":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "square",
+        "body":
+        [{"value":
+          {"op": "nat_mul",
+           "k": "prim",
+           "args":
+           [{"name": "side", "k": "var"}, {"name": "side", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"side": "side"}},
+       {"ctor": "rect",
+        "body":
+        [{"value":
+          {"op": "nat_mul",
+           "k": "prim",
+           "args": [{"name": "w", "k": "var"}, {"name": "h", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"w": "w", "h": "h"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 69, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Fixtures.UserInstances.Shape", "k": "named", "args": []},
+     "k": "list"},
+    "params": [],
+    "name": "Fixtures.UserInstances.shapes",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.UserInstances.Shape",
+       "k": "construct",
+       "ctor": "dot",
+       "args": {}},
+      "ty": {"name": "Fixtures.UserInstances.Shape", "k": "named", "args": []},
+      "name": "x4",
+      "k": "let"},
+     {"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Fixtures.UserInstances.Shape",
+         "k": "construct",
+         "ctor": "rect",
+         "args":
+         {"w": {"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+          "h": {"lit": {"value": "3", "k": "nat"}, "k": "lit"}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"name": "x4", "k": "var"},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"ty": "Fixtures.UserInstances.Shape",
+             "k": "construct",
+             "ctor": "square",
+             "args": {"side": {"lit": {"value": "2", "k": "nat"}, "k": "lit"}}},
+            {"op": "list_cons",
+             "k": "prim",
+             "args":
+             [{"ty": "Fixtures.UserInstances.Shape",
+               "k": "construct",
+               "ctor": "rect",
+               "args":
+               {"w": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+                "h": {"lit": {"value": "4", "k": "nat"}, "k": "lit"}}},
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"ty": "Fixtures.UserInstances.Shape",
+                 "k": "construct",
+                 "ctor": "square",
+                 "args":
+                 {"side": {"lit": {"value": "3", "k": "nat"}, "k": "lit"}}},
+                {"op": "list_cons",
+                 "k": "prim",
+                 "args":
+                 [{"name": "x4", "k": "var"},
+                  {"op": "list_cons",
+                   "k": "prim",
+                   "args":
+                   [{"ty": "Fixtures.UserInstances.Shape",
+                     "k": "construct",
+                     "ctor": "rect",
+                     "args":
+                     {"w": {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+                      "h": {"lit": {"value": "3", "k": "nat"}, "k": "lit"}}},
+                    {"op": "list_nil", "k": "prim", "args": []}]}]}]}]}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 71, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": {"name": "Ordering", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Fixtures.UserInstances.Shape", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Fixtures.UserInstances.Shape", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Fixtures.UserInstances.shapeCompare",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.UserInstances.Shape.area",
+       "args": [{"name": "a", "k": "var"}]},
+      "ty": "nat",
+      "name": "x",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn": "Fixtures.UserInstances.Shape.area",
+       "args": [{"name": "b", "k": "var"}]},
+      "ty": "nat",
+      "name": "x2",
+      "k": "let"},
+     {"then":
+      [{"value": {"ty": "Ordering", "k": "construct", "ctor": "lt", "args": {}},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "eq", "args": {}},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"ty": "Ordering", "k": "construct", "ctor": "gt", "args": {}},
+          "k": "return"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]}}],
+      "cond":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 84, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Fixtures.UserInstances.Color", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Fixtures.UserInstances.Color", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Fixtures.UserInstances.colorEq",
+    "exported": true,
+    "body":
+    [{"ty": {"name": "Fixtures.UserInstances.Color", "k": "named", "args": []},
+      "scrut": {"name": "a", "k": "var"},
+      "k": "match",
+      "default":
+      [{"ty":
+        {"name": "Fixtures.UserInstances.Color", "k": "named", "args": []},
+        "scrut": {"name": "b", "k": "var"},
+        "k": "match",
+        "default":
+        [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "arms":
+        [{"ctor": "blue",
+          "body":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "binds": {}}]}],
+      "arms":
+      [{"ctor": "blue",
+        "body":
+        [{"ty":
+          {"name": "Fixtures.UserInstances.Color", "k": "named", "args": []},
+          "scrut": {"name": "b", "k": "var"},
+          "k": "match",
+          "default":
+          [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+            "k": "return"}],
+          "arms":
+          [{"ctor": "blue",
+            "body":
+            [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+              "k": "return"}],
+            "binds": {}}]}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 91, "file": "Fixtures/UserInstances.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Fixtures.UserInstances.Tagged", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Fixtures.UserInstances.Tagged", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Fixtures.UserInstances.instBEqTagged.beq",
+    "exported": false,
+    "body":
+    [{"value": {"of": {"name": "x", "k": "var"}, "k": "field", "field": "key"},
+      "ty": {"name": "Fixtures.UserInstances.Key", "k": "named", "args": []},
+      "name": "key",
+      "k": "let"},
+     {"value": {"of": {"name": "x", "k": "var"}, "k": "field", "field": "n"},
+      "ty": "nat",
+      "name": "n",
+      "k": "let"},
+     {"value": {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "key"},
+      "ty": {"name": "Fixtures.UserInstances.Key", "k": "named", "args": []},
+      "name": "key2",
+      "k": "let"},
+     {"value": {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "n"},
+      "ty": "nat",
+      "name": "n2",
+      "k": "let"},
+     {"value":
+      {"op": "bool_and",
+       "k": "prim",
+       "args":
+       [{"op": "string_eq",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.UserInstances.lower",
+           "args":
+           [{"of": {"name": "key", "k": "var"},
+             "k": "field",
+             "field": "name"}]},
+          {"k": "call",
+           "fn": "Fixtures.UserInstances.lower",
+           "args":
+           [{"of": {"name": "key2", "k": "var"},
+             "k": "field",
+             "field": "name"}]}]},
+        {"op": "nat_eq",
+         "k": "prim",
+         "args": [{"name": "n", "k": "var"}, {"name": "n2", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 93, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Fixtures.UserInstances.Tagged", "k": "named", "args": []},
+      "name": "a"},
+     {"ty": {"name": "Fixtures.UserInstances.Tagged", "k": "named", "args": []},
+      "name": "b"}],
+    "name": "Fixtures.UserInstances.taggedEq",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.UserInstances.instBEqTagged.beq",
+       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 100, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret":
+    {"name": "Inhabited",
+     "k": "named",
+     "args":
+     [{"name": "Fixtures.UserInstances.Cfg", "k": "named", "args": []}]},
+    "params": [],
+    "name": "Fixtures.UserInstances.instInhabitedCfg",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Inhabited",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"default":
+        {"ty": "Fixtures.UserInstances.Cfg",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"retries": {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+          "name": {"lit": {"value": "dflt", "k": "str"}, "k": "lit"}}}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 102, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": {"name": "Fixtures.UserInstances.Cfg", "k": "named", "args": []},
+    "params":
+    [{"ty":
+      {"of": {"name": "Fixtures.UserInstances.Cfg", "k": "named", "args": []},
+       "k": "array"},
+      "name": "cs"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Fixtures.UserInstances.cfgAt",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "cs", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "list_get_bang",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.UserInstances.instInhabitedCfg",
+           "args": []},
+          {"name": "cs", "k": "var"},
+          {"name": "i", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 111, "file": "Fixtures/UserInstances.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.UserInstances.Wrap", "k": "named", "args": ["nat"]},
+      "name": "a"},
+     {"ty":
+      {"name": "Fixtures.UserInstances.Wrap", "k": "named", "args": ["nat"]},
+      "name": "b"}],
+    "name": "Fixtures.UserInstances.wrapEq",
+    "exported": true,
+    "body":
+    [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
       "k": "return"}]}],
   "classes": []},
  {"types":

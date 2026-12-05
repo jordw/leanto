@@ -34,6 +34,7 @@ src/fixtures/strs.rs
 src/fixtures/trees.rs
 src/fixtures/unused_param.rs
 src/fixtures/updates.rs
+src/fixtures/user_instances.rs
 src/fixtures/visibility.rs
 src/lean.rs
 src/lib.rs

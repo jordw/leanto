@@ -146,6 +146,15 @@ structure Module where
   shared : List (Name × List Name) := []
   /-- Type-class dictionaries (`Inhabited`, `BEq`, …): no JSON codec. -/
   classes : List Name := []
+  /-- Rust only (`Lower.lowerAll (traits := true)`, audit/rs R8): types of
+  this module whose host traits follow a hand-written Lean instance rather
+  than the derived, structural ones. `(type, class, inst)` with `class` one
+  of `BEq`, `Ord`, `Hashable`, `Inhabited`: `some f` implements the
+  matching trait (`PartialEq`/`Eq`, `PartialOrd`/`Ord`, `Hash`, `Default`)
+  by calling the lowered instance `f`; `none` leaves it unimplemented
+  (deriving it would contradict the Lean instance). A type with no entry
+  for a class derives the trait (no `Default`). -/
+  traitImpls : List (Name × String × Option Name) := []
   deriving Inhabited
 
 def Module.isHidden (m : Module) (n : Name) : Bool := m.hidden.contains n

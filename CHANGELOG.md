@@ -184,6 +184,18 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   (400,000 digits: 0.06 s, was 4 s), nor is parsing a long JSON string.
 - Rust: a constructor field named `out` (the encoder's buffer) made the
   generated JSON codec fail to compile.
+- R8 (audit/rs): Rust types derived `PartialEq`, `Ord` and `Hash` field by
+  field even when the Lean type has its own `BEq`, `Ord` or `Hashable`, so
+  a host's `==`, `<`, `sort`, `BTreeMap` or `HashSet` disagreed with Lean.
+  Now a hand-written instance is called: `PartialEq` by `BEq`, `Ord` by
+  `Ord` (its ties broken field by field when `==` is structural, so that
+  `Ord` agrees with `==`), `Hash` by `Hashable`, and a hand-written
+  `Inhabited` gives `Default`. Where deriving would contradict Lean's `==`
+  the trait is left out: no `Ord` for a hand-written `BEq` without an `Ord`,
+  no `Hash` for one whose `Hashable` is missing or does not translate, no
+  traits from a hand-written instance of a generic type. Generated code
+  changes: such types lose those derives and gain `impl` blocks (e.g.
+  `Examples.Semver.Version`'s `Ord` is semver order).
 
 ## [0.2.0] - 2026-11-30
 

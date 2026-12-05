@@ -32,6 +32,7 @@ fixtures/Strs.java
 fixtures/Trees.java
 fixtures/UnusedParam.java
 fixtures/Updates.java
+fixtures/UserInstances.java
 fixtures/Visibility.java
 fixtures/regress/Child.java
 lean/Lean.java

@@ -24,6 +24,12 @@ pub(crate) struct SubstringRaw {
 
 #[derive(Clone)]
 #[allow(dead_code)]
+pub(crate) struct Hashable<A> {
+    pub hash: Arc<dyn Fn(A) -> u64 + Send + Sync>,
+}
+
+#[derive(Clone)]
+#[allow(dead_code)]
 pub(crate) struct ToString<A> {
     pub to_string: Arc<dyn Fn(A) -> String + Send + Sync>,
 }
@@ -33,6 +39,12 @@ pub enum Ordering {
     Lt,
     Eq,
     Gt,
+}
+
+#[derive(Clone)]
+#[allow(dead_code)]
+pub(crate) struct Ord<A> {
+    pub compare: Arc<dyn Fn(A, A) -> Ordering + Send + Sync>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -33,6 +33,7 @@ fixtures/strs/strs.go
 fixtures/trees/trees.go
 fixtures/unusedparam/unusedparam.go
 fixtures/updates/updates.go
+fixtures/userinstances/userinstances.go
 fixtures/visibility/visibility.go
 go.mod
 lean/lean.go
