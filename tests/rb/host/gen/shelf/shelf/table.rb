@@ -123,17 +123,18 @@ module Shelf
 
     # JSON codec of `Log` (Lean `Shelf.Table.Log`, docs/design.md §3.5).
     def log_codec
+      fc1 = nil
       @log_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "items" => ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec).encode_value(v.items),
+            "items" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.items),
             "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
           }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Log (an object)")
           Log.new(
-            items: ::Leanto::Rt.decode_field(o, path, "items", ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)),
+            items: ::Leanto::Rt.decode_field(o, path, "items", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
             n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
           )
         end

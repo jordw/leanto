@@ -258,12 +258,13 @@ module Fixtures
 
     # JSON codec of `Stats` (Lean `Fixtures.ArrayLoops.Stats`, docs/design.md §3.5).
     def stats_codec
+      fc1 = nil
       @stats_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "count" => ::Leanto::Rt.nat_codec.encode_value(v.count),
             "max" => ::Leanto::Rt.nat_codec.encode_value(v.max),
-            "names" => ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec).encode_value(v.names),
+            "names" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)).encode_value(v.names),
           }
         end,
         lambda do |j, path|
@@ -271,7 +272,7 @@ module Fixtures
           Stats.new(
             count: ::Leanto::Rt.decode_field(o, path, "count", ::Leanto::Rt.nat_codec),
             max: ::Leanto::Rt.decode_field(o, path, "max", ::Leanto::Rt.nat_codec),
-            names: ::Leanto::Rt.decode_field(o, path, "names", ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)),
+            names: ::Leanto::Rt.decode_field(o, path, "names", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec))),
           )
         end
       )

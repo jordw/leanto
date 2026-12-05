@@ -365,18 +365,20 @@ module Fixtures
 
     # JSON codec of `Holder_at_OptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5).
     def holder_at_option_t_codec(c_t)
+      fc1 = nil
+      fc2 = nil
       ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "v" => ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(c_t)).encode_value(v.v),
-            "all" => ::Leanto::Rt.list_codec(::Leanto::Rt.option_codec(c_t)).encode_value(v.all),
+            "v" => (fc1 ||= ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(c_t))).encode_value(v.v),
+            "all" => (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.option_codec(c_t))).encode_value(v.all),
           }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Holder_at_OptionT (an object)")
           Holder_at_OptionT.new(
-            v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(c_t))),
-            all: ::Leanto::Rt.decode_field(o, path, "all", ::Leanto::Rt.list_codec(::Leanto::Rt.option_codec(c_t))),
+            v: ::Leanto::Rt.decode_field(o, path, "v", (fc1 ||= ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(c_t)))),
+            all: ::Leanto::Rt.decode_field(o, path, "all", (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.option_codec(c_t)))),
           )
         end
       )

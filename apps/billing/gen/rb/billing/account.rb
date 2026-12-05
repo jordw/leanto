@@ -581,6 +581,8 @@ module Billing
 
     # JSON codec of `Subscription` (Lean `Billing.Subscription`, docs/design.md §3.5).
     def subscription_codec
+      fc1 = nil
+      fc2 = nil
       @subscription_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
@@ -590,10 +592,10 @@ module Billing
             "anchorDay" => ::Leanto::Rt.nat_codec.encode_value(v.anchor_day),
             "status" => status_codec.encode_value(v.status),
             "cancelAtPeriodEnd" => v.cancel_at_period_end,
-            "coupon" => ::Leanto::Rt.option_codec(::Billing::Invoice.coupon_codec).encode_value(v.coupon),
+            "coupon" => (fc1 ||= ::Leanto::Rt.option_codec(::Billing::Invoice.coupon_codec)).encode_value(v.coupon),
             "couponCycles" => ::Leanto::Rt.nat_codec.encode_value(v.coupon_cycles),
             "failedAttempts" => ::Leanto::Rt.nat_codec.encode_value(v.failed_attempts),
-            "retryOn" => ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec).encode_value(v.retry_on),
+            "retryOn" => (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)).encode_value(v.retry_on),
           }
         end,
         lambda do |j, path|
@@ -605,10 +607,10 @@ module Billing
             anchor_day: ::Leanto::Rt.decode_field(o, path, "anchorDay", ::Leanto::Rt.nat_codec),
             status: ::Leanto::Rt.decode_field(o, path, "status", status_codec),
             cancel_at_period_end: ::Leanto::Rt.decode_field(o, path, "cancelAtPeriodEnd", ::Leanto::Rt.bool_codec),
-            coupon: ::Leanto::Rt.decode_field(o, path, "coupon", ::Leanto::Rt.option_codec(::Billing::Invoice.coupon_codec)),
+            coupon: ::Leanto::Rt.decode_field(o, path, "coupon", (fc1 ||= ::Leanto::Rt.option_codec(::Billing::Invoice.coupon_codec))),
             coupon_cycles: ::Leanto::Rt.decode_field(o, path, "couponCycles", ::Leanto::Rt.nat_codec),
             failed_attempts: ::Leanto::Rt.decode_field(o, path, "failedAttempts", ::Leanto::Rt.nat_codec),
-            retry_on: ::Leanto::Rt.decode_field(o, path, "retryOn", ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)),
+            retry_on: ::Leanto::Rt.decode_field(o, path, "retryOn", (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))),
           )
         end
       )
@@ -616,6 +618,7 @@ module Billing
 
     # JSON codec of `Account` (Lean `Billing.Account`, docs/design.md §3.5).
     def account_codec
+      fc1 = nil
       @account_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
@@ -624,7 +627,7 @@ module Billing
             "tax" => ::Billing::Invoice.tax_rate_codec.encode_value(v.tax),
             "credit" => ::Leanto::Rt.nat_codec.encode_value(v.credit),
             "sub" => subscription_codec.encode_value(v.sub),
-            "invoices" => ::Leanto::Rt.list_codec(::Billing::Invoice.invoice_codec).encode_value(v.invoices),
+            "invoices" => (fc1 ||= ::Leanto::Rt.list_codec(::Billing::Invoice.invoice_codec)).encode_value(v.invoices),
             "nextNumber" => ::Leanto::Rt.nat_codec.encode_value(v.next_number),
             "today" => ::Leanto::Rt.nat_codec.encode_value(v.today),
           }
@@ -637,7 +640,7 @@ module Billing
             tax: ::Leanto::Rt.decode_field(o, path, "tax", ::Billing::Invoice.tax_rate_codec),
             credit: ::Leanto::Rt.decode_field(o, path, "credit", ::Leanto::Rt.nat_codec),
             sub: ::Leanto::Rt.decode_field(o, path, "sub", subscription_codec),
-            invoices: ::Leanto::Rt.decode_field(o, path, "invoices", ::Leanto::Rt.list_codec(::Billing::Invoice.invoice_codec)),
+            invoices: ::Leanto::Rt.decode_field(o, path, "invoices", (fc1 ||= ::Leanto::Rt.list_codec(::Billing::Invoice.invoice_codec))),
             next_number: ::Leanto::Rt.decode_field(o, path, "nextNumber", ::Leanto::Rt.nat_codec),
             today: ::Leanto::Rt.decode_field(o, path, "today", ::Leanto::Rt.nat_codec),
           )

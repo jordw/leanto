@@ -122,18 +122,19 @@ module Examples
 
     # JSON codec of `State` (Lean `Examples.ORSet.State`, docs/design.md §3.5).
     def state_codec
+      fc1 = nil
       @state_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "adds" => ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec)).encode_value(v.adds),
-            "removed" => ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec)).encode_value(v.removed),
+            "adds" => (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec))).encode_value(v.adds),
+            "removed" => (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec))).encode_value(v.removed),
           }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a State (an object)")
           State.new(
-            adds: ::Leanto::Rt.decode_field(o, path, "adds", ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec))),
-            removed: ::Leanto::Rt.decode_field(o, path, "removed", ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec))),
+            adds: ::Leanto::Rt.decode_field(o, path, "adds", (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec)))),
+            removed: ::Leanto::Rt.decode_field(o, path, "removed", (fc1 ||= ::Leanto::Rt.set_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, tag_codec)))),
           )
         end
       )

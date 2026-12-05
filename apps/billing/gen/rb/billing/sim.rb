@@ -210,14 +210,17 @@ module Billing
 
     # JSON codec of `Run` (Lean `Billing.Run`, docs/design.md §3.5).
     def run_codec
+      fc1 = nil
+      fc2 = nil
+      fc3 = nil
       @run_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "account" => ::Billing::Account.account_codec.encode_value(v.account),
-            "seed" => ::Leanto::Rt.uint_codec(64).encode_value(v.seed),
-            "pending" => ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec).encode_value(v.pending),
+            "seed" => (fc1 ||= ::Leanto::Rt.uint_codec(64)).encode_value(v.seed),
+            "pending" => (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.pending),
             "events" => ::Leanto::Rt.nat_codec.encode_value(v.events),
-            "errors" => ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec).encode_value(v.errors),
+            "errors" => (fc3 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)).encode_value(v.errors),
             "actions" => ::Leanto::Rt.nat_codec.encode_value(v.actions),
           }
         end,
@@ -225,10 +228,10 @@ module Billing
           o = ::Leanto::Rt.decode_object(j, path, "a Run (an object)")
           Run.new(
             account: ::Leanto::Rt.decode_field(o, path, "account", ::Billing::Account.account_codec),
-            seed: ::Leanto::Rt.decode_field(o, path, "seed", ::Leanto::Rt.uint_codec(64)),
-            pending: ::Leanto::Rt.decode_field(o, path, "pending", ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)),
+            seed: ::Leanto::Rt.decode_field(o, path, "seed", (fc1 ||= ::Leanto::Rt.uint_codec(64))),
+            pending: ::Leanto::Rt.decode_field(o, path, "pending", (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
             events: ::Leanto::Rt.decode_field(o, path, "events", ::Leanto::Rt.nat_codec),
-            errors: ::Leanto::Rt.decode_field(o, path, "errors", ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)),
+            errors: ::Leanto::Rt.decode_field(o, path, "errors", (fc3 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec))),
             actions: ::Leanto::Rt.decode_field(o, path, "actions", ::Leanto::Rt.nat_codec),
           )
         end

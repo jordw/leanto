@@ -594,14 +594,16 @@ module Examples
 
     # JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5).
     def version_codec
+      fc1 = nil
+      fc2 = nil
       @version_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "major" => ::Leanto::Rt.nat_codec.encode_value(v.major),
             "minor" => ::Leanto::Rt.nat_codec.encode_value(v.minor),
             "patch" => ::Leanto::Rt.nat_codec.encode_value(v.patch),
-            "pre" => ::Leanto::Rt.list_codec(ident_codec).encode_value(v.pre),
-            "build" => ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec).encode_value(v.build),
+            "pre" => (fc1 ||= ::Leanto::Rt.list_codec(ident_codec)).encode_value(v.pre),
+            "build" => (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)).encode_value(v.build),
           }
         end,
         lambda do |j, path|
@@ -610,8 +612,8 @@ module Examples
             major: ::Leanto::Rt.decode_field(o, path, "major", ::Leanto::Rt.nat_codec),
             minor: ::Leanto::Rt.decode_field(o, path, "minor", ::Leanto::Rt.nat_codec),
             patch: ::Leanto::Rt.decode_field(o, path, "patch", ::Leanto::Rt.nat_codec),
-            pre: ::Leanto::Rt.decode_field(o, path, "pre", ::Leanto::Rt.list_codec(ident_codec)),
-            build: ::Leanto::Rt.decode_field(o, path, "build", ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)),
+            pre: ::Leanto::Rt.decode_field(o, path, "pre", (fc1 ||= ::Leanto::Rt.list_codec(ident_codec))),
+            build: ::Leanto::Rt.decode_field(o, path, "build", (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec))),
           )
         end
       )

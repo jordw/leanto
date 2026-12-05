@@ -546,6 +546,7 @@ module Examples
 
     # JSON codec of `Msg` (Lean `Examples.Paxos.Msg`, docs/design.md §3.5).
     def msg_codec
+      fc1 = nil
       @msg_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
@@ -553,7 +554,7 @@ module Examples
           when Msg::Promise then {
             "tag" => "promise",
             "b" => ballot_codec.encode_value(v.b),
-            "accepted" => ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec)).encode_value(v.accepted),
+            "accepted" => (fc1 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec))).encode_value(v.accepted),
           }
           when Msg::Nack then {
             "tag" => "nack",
@@ -578,7 +579,7 @@ module Examples
           )
           when "promise" then Msg::Promise.new(
             b: ::Leanto::Rt.decode_field(o, path, "b", ballot_codec),
-            accepted: ::Leanto::Rt.decode_field(o, path, "accepted", ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec))),
+            accepted: ::Leanto::Rt.decode_field(o, path, "accepted", (fc1 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec)))),
           )
           when "nack" then Msg::Nack.new(
             b: ::Leanto::Rt.decode_field(o, path, "b", ballot_codec),
@@ -648,36 +649,41 @@ module Examples
 
     # JSON codec of `Node` (Lean `Examples.Paxos.Node`, docs/design.md §3.5).
     def node_codec
+      fc1 = nil
+      fc2 = nil
+      fc3 = nil
+      fc4 = nil
+      fc5 = nil
       @node_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => ::Leanto::Rt.nat_codec.encode_value(v.id),
-            "peers" => ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec).encode_value(v.peers),
-            "promised" => ::Leanto::Rt.option_codec(ballot_codec).encode_value(v.promised),
-            "accepted" => ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec)).encode_value(v.accepted),
+            "peers" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.peers),
+            "promised" => (fc2 ||= ::Leanto::Rt.option_codec(ballot_codec)).encode_value(v.promised),
+            "accepted" => (fc3 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec))).encode_value(v.accepted),
             "ballot" => ballot_codec.encode_value(v.ballot),
-            "proposal" => ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec).encode_value(v.proposal),
+            "proposal" => (fc4 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec)).encode_value(v.proposal),
             "phase" => phase_codec.encode_value(v.phase),
-            "promises" => ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec)))).encode_value(v.promises),
-            "acks" => ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec).encode_value(v.acks),
+            "promises" => (fc5 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec))))).encode_value(v.promises),
+            "acks" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.acks),
             "maxRound" => ::Leanto::Rt.nat_codec.encode_value(v.max_round),
-            "chosen" => ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec).encode_value(v.chosen),
+            "chosen" => (fc4 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec)).encode_value(v.chosen),
           }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Node (an object)")
           Node.new(
             id: ::Leanto::Rt.decode_field(o, path, "id", ::Leanto::Rt.nat_codec),
-            peers: ::Leanto::Rt.decode_field(o, path, "peers", ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)),
-            promised: ::Leanto::Rt.decode_field(o, path, "promised", ::Leanto::Rt.option_codec(ballot_codec)),
-            accepted: ::Leanto::Rt.decode_field(o, path, "accepted", ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec))),
+            peers: ::Leanto::Rt.decode_field(o, path, "peers", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
+            promised: ::Leanto::Rt.decode_field(o, path, "promised", (fc2 ||= ::Leanto::Rt.option_codec(ballot_codec))),
+            accepted: ::Leanto::Rt.decode_field(o, path, "accepted", (fc3 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec)))),
             ballot: ::Leanto::Rt.decode_field(o, path, "ballot", ballot_codec),
-            proposal: ::Leanto::Rt.decode_field(o, path, "proposal", ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec)),
+            proposal: ::Leanto::Rt.decode_field(o, path, "proposal", (fc4 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec))),
             phase: ::Leanto::Rt.decode_field(o, path, "phase", phase_codec),
-            promises: ::Leanto::Rt.decode_field(o, path, "promises", ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec))))),
-            acks: ::Leanto::Rt.decode_field(o, path, "acks", ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)),
+            promises: ::Leanto::Rt.decode_field(o, path, "promises", (fc5 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.option_codec(::Leanto::Rt.prod_codec(ballot_codec, ::Leanto::Rt.string_codec)))))),
+            acks: ::Leanto::Rt.decode_field(o, path, "acks", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
             max_round: ::Leanto::Rt.decode_field(o, path, "maxRound", ::Leanto::Rt.nat_codec),
-            chosen: ::Leanto::Rt.decode_field(o, path, "chosen", ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec)),
+            chosen: ::Leanto::Rt.decode_field(o, path, "chosen", (fc4 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.string_codec))),
           )
         end
       )
@@ -709,12 +715,15 @@ module Examples
 
     # JSON codec of `Cluster` (Lean `Examples.Paxos.Cluster`, docs/design.md §3.5).
     def cluster_codec
+      fc1 = nil
+      fc2 = nil
+      fc3 = nil
       @cluster_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "nodes" => ::Leanto::Rt.list_codec(node_codec).encode_value(v.nodes),
-            "inflight" => ::Leanto::Rt.list_codec(packet_codec).encode_value(v.inflight),
-            "seed" => ::Leanto::Rt.uint_codec(64).encode_value(v.seed),
+            "nodes" => (fc1 ||= ::Leanto::Rt.list_codec(node_codec)).encode_value(v.nodes),
+            "inflight" => (fc2 ||= ::Leanto::Rt.list_codec(packet_codec)).encode_value(v.inflight),
+            "seed" => (fc3 ||= ::Leanto::Rt.uint_codec(64)).encode_value(v.seed),
             "steps" => ::Leanto::Rt.nat_codec.encode_value(v.steps),
             "delivered" => ::Leanto::Rt.nat_codec.encode_value(v.delivered),
             "dropped" => ::Leanto::Rt.nat_codec.encode_value(v.dropped),
@@ -723,9 +732,9 @@ module Examples
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Cluster (an object)")
           Cluster.new(
-            nodes: ::Leanto::Rt.decode_field(o, path, "nodes", ::Leanto::Rt.list_codec(node_codec)),
-            inflight: ::Leanto::Rt.decode_field(o, path, "inflight", ::Leanto::Rt.list_codec(packet_codec)),
-            seed: ::Leanto::Rt.decode_field(o, path, "seed", ::Leanto::Rt.uint_codec(64)),
+            nodes: ::Leanto::Rt.decode_field(o, path, "nodes", (fc1 ||= ::Leanto::Rt.list_codec(node_codec))),
+            inflight: ::Leanto::Rt.decode_field(o, path, "inflight", (fc2 ||= ::Leanto::Rt.list_codec(packet_codec))),
+            seed: ::Leanto::Rt.decode_field(o, path, "seed", (fc3 ||= ::Leanto::Rt.uint_codec(64))),
             steps: ::Leanto::Rt.decode_field(o, path, "steps", ::Leanto::Rt.nat_codec),
             delivered: ::Leanto::Rt.decode_field(o, path, "delivered", ::Leanto::Rt.nat_codec),
             dropped: ::Leanto::Rt.decode_field(o, path, "dropped", ::Leanto::Rt.nat_codec),

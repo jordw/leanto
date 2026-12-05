@@ -227,6 +227,9 @@ structure St where
   usesRt : Bool := false
   /-- Types of the locals of the function being printed (for record updates). -/
   locals : Std.HashMap String Ty := {}
+  /-- The compound field codecs of the codec being printed, each built once
+  into a local (`fc1`), by expression. -/
+  fieldCodecs : List (String × String) := []
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -850,16 +853,32 @@ partial def codecOf : Ty → PM String
   | .var v => return ((← read).codecVars.lookup v).getD "nil"
   | .fn .. | .index | .strBuf => return "nil"
 
+/-- The codec of a field: a compound one (`list_codec(item_codec)`) is built
+on first use and kept in a local of the codec's method (`(fc1 ||= …)`), not
+built again for every value. Lazily, since a recursive type's field codec
+needs the type's own. -/
+def fieldCodec (t : Ty) : PM String := do
+  let c ← codecOf t
+  if !c.contains '(' then return c
+  let known := (← get).fieldCodecs
+  let v ← match known.lookup c with
+    | some v => pure v
+    | none =>
+      let v := s!"fc{known.length + 1}"
+      modify fun st => { st with fieldCodecs := known ++ [(c, v)] }
+      pure v
+  return s!"({v} ||= {c})"
+
 /-- `"key" => <v.field, encoded>` -/
 def encField (f : Field) : PM String := do
   let v := s!"v.{member f.name}"
   let e ← match f.ty with
     | .string | .bool | .char => pure v
-    | t => pure s!"{← codecOf t}.encode_value({v})"
+    | t => pure s!"{← fieldCodec t}.encode_value({v})"
   return s!"{strLit (TS.fieldId f.name)} => {e}"
 
 def decField (f : Field) : PM String := do
-  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit (TS.fieldId f.name)}, {← codecOf f.ty})"
+  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit (TS.fieldId f.name)}, {← fieldCodec f.ty})"
 
 /-- `opn items cls` on one line when it fits in 100 columns (after `col`
 columns), else one item per line at indentation `ind + 1`. -/
@@ -925,11 +944,16 @@ def codecDecl (d : TypeDecl) (ind : Nat) : PM String := do
     let table := ", ".intercalate (cs.map fun c => s!"{strLit c} => :{localId c}")
     return doc ++ s!"{pad}def {name}\n{pad}  @{name} ||= {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze)\n{pad}end\n"
   | _, [] =>
-    return doc ++ s!"{pad}def {name}\n{pad}  @{name} ||= {← codecNew d tsName (ind + 1)}\n{pad}end\n"
+    modify fun st => { st with fieldCodecs := [] }
+    let body ← codecNew d tsName (ind + 1)
+    let locals := String.join ((← get).fieldCodecs.map fun (_, v) => s!"{pad}  {v} = nil\n")
+    return doc ++ s!"{pad}def {name}\n{locals}{pad}  @{name} ||= {body}\n{pad}end\n"
   | _, ps =>
     let vars := ps.map fun p => (p, codecVar p)
+    modify fun st => { st with fieldCodecs := [] }
     let body ← withReader ({ · with codecVars := vars }) (codecNew d tsName (ind + 1))
-    return doc ++ s!"{pad}def {name}({", ".intercalate (vars.map (·.2))})\n{pad}  {body}\n{pad}end\n"
+    let locals := String.join ((← get).fieldCodecs.map fun (_, v) => s!"{pad}  {v} = nil\n")
+    return doc ++ s!"{pad}def {name}({", ".intercalate (vars.map (·.2))})\n{locals}{pad}  {body}\n{pad}end\n"
 
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
     (codable : Std.HashSet Name := {}) (layout : Layout := {}) : String :=

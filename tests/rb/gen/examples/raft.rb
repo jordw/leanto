@@ -796,6 +796,7 @@ module Examples
 
     # JSON codec of `Msg` (Lean `Examples.Raft.Msg`, docs/design.md §3.5).
     def msg_codec
+      fc1 = nil
       @msg_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
@@ -815,7 +816,7 @@ module Examples
             "term" => ::Leanto::Rt.nat_codec.encode_value(v.term),
             "prevIndex" => ::Leanto::Rt.nat_codec.encode_value(v.prev_index),
             "prevTerm" => ::Leanto::Rt.nat_codec.encode_value(v.prev_term),
-            "entries" => ::Leanto::Rt.list_codec(entry_codec).encode_value(v.entries),
+            "entries" => (fc1 ||= ::Leanto::Rt.list_codec(entry_codec)).encode_value(v.entries),
             "commit" => ::Leanto::Rt.nat_codec.encode_value(v.commit),
           }
           when Msg::AppendReply then {
@@ -843,7 +844,7 @@ module Examples
             term: ::Leanto::Rt.decode_field(o, path, "term", ::Leanto::Rt.nat_codec),
             prev_index: ::Leanto::Rt.decode_field(o, path, "prevIndex", ::Leanto::Rt.nat_codec),
             prev_term: ::Leanto::Rt.decode_field(o, path, "prevTerm", ::Leanto::Rt.nat_codec),
-            entries: ::Leanto::Rt.decode_field(o, path, "entries", ::Leanto::Rt.list_codec(entry_codec)),
+            entries: ::Leanto::Rt.decode_field(o, path, "entries", (fc1 ||= ::Leanto::Rt.list_codec(entry_codec))),
             commit: ::Leanto::Rt.decode_field(o, path, "commit", ::Leanto::Rt.nat_codec),
           )
           else Msg::AppendReply.new(
@@ -884,38 +885,42 @@ module Examples
 
     # JSON codec of `Node` (Lean `Examples.Raft.Node`, docs/design.md §3.5).
     def node_codec
+      fc1 = nil
+      fc2 = nil
+      fc3 = nil
+      fc4 = nil
       @node_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "id" => ::Leanto::Rt.nat_codec.encode_value(v.id),
-            "peers" => ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec).encode_value(v.peers),
+            "peers" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.peers),
             "currentTerm" => ::Leanto::Rt.nat_codec.encode_value(v.current_term),
-            "votedFor" => ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec).encode_value(v.voted_for),
-            "log" => ::Leanto::Rt.list_codec(entry_codec).encode_value(v.log),
+            "votedFor" => (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)).encode_value(v.voted_for),
+            "log" => (fc3 ||= ::Leanto::Rt.list_codec(entry_codec)).encode_value(v.log),
             "role" => role_codec.encode_value(v.role),
             "commitIndex" => ::Leanto::Rt.nat_codec.encode_value(v.commit_index),
-            "leader" => ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec).encode_value(v.leader),
+            "leader" => (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)).encode_value(v.leader),
             "heard" => v.heard,
-            "votes" => ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec).encode_value(v.votes),
-            "nextIndex" => ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec).encode_value(v.next_index),
-            "matchIndex" => ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec).encode_value(v.match_index),
+            "votes" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.votes),
+            "nextIndex" => (fc4 ||= ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec)).encode_value(v.next_index),
+            "matchIndex" => (fc4 ||= ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec)).encode_value(v.match_index),
           }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Node (an object)")
           Node.new(
             id: ::Leanto::Rt.decode_field(o, path, "id", ::Leanto::Rt.nat_codec),
-            peers: ::Leanto::Rt.decode_field(o, path, "peers", ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)),
+            peers: ::Leanto::Rt.decode_field(o, path, "peers", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
             current_term: ::Leanto::Rt.decode_field(o, path, "currentTerm", ::Leanto::Rt.nat_codec),
-            voted_for: ::Leanto::Rt.decode_field(o, path, "votedFor", ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)),
-            log: ::Leanto::Rt.decode_field(o, path, "log", ::Leanto::Rt.list_codec(entry_codec)),
+            voted_for: ::Leanto::Rt.decode_field(o, path, "votedFor", (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))),
+            log: ::Leanto::Rt.decode_field(o, path, "log", (fc3 ||= ::Leanto::Rt.list_codec(entry_codec))),
             role: ::Leanto::Rt.decode_field(o, path, "role", role_codec),
             commit_index: ::Leanto::Rt.decode_field(o, path, "commitIndex", ::Leanto::Rt.nat_codec),
-            leader: ::Leanto::Rt.decode_field(o, path, "leader", ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)),
+            leader: ::Leanto::Rt.decode_field(o, path, "leader", (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))),
             heard: ::Leanto::Rt.decode_field(o, path, "heard", ::Leanto::Rt.bool_codec),
-            votes: ::Leanto::Rt.decode_field(o, path, "votes", ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)),
-            next_index: ::Leanto::Rt.decode_field(o, path, "nextIndex", ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec)),
-            match_index: ::Leanto::Rt.decode_field(o, path, "matchIndex", ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec)),
+            votes: ::Leanto::Rt.decode_field(o, path, "votes", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
+            next_index: ::Leanto::Rt.decode_field(o, path, "nextIndex", (fc4 ||= ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec))),
+            match_index: ::Leanto::Rt.decode_field(o, path, "matchIndex", (fc4 ||= ::Leanto::Rt.map_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec))),
           )
         end
       )
@@ -980,13 +985,19 @@ module Examples
 
     # JSON codec of `Cluster` (Lean `Examples.Raft.Cluster`, docs/design.md §3.5).
     def cluster_codec
+      fc1 = nil
+      fc2 = nil
+      fc3 = nil
+      fc4 = nil
+      fc5 = nil
+      fc6 = nil
       @cluster_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "nodes" => ::Leanto::Rt.list_codec(node_codec).encode_value(v.nodes),
-            "inflight" => ::Leanto::Rt.list_codec(packet_codec).encode_value(v.inflight),
-            "seed" => ::Leanto::Rt.uint_codec(64).encode_value(v.seed),
-            "side" => ::Leanto::Rt.list_codec(::Leanto::Rt.bool_codec).encode_value(v.side),
+            "nodes" => (fc1 ||= ::Leanto::Rt.list_codec(node_codec)).encode_value(v.nodes),
+            "inflight" => (fc2 ||= ::Leanto::Rt.list_codec(packet_codec)).encode_value(v.inflight),
+            "seed" => (fc3 ||= ::Leanto::Rt.uint_codec(64)).encode_value(v.seed),
+            "side" => (fc4 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.bool_codec)).encode_value(v.side),
             "healAt" => ::Leanto::Rt.nat_codec.encode_value(v.heal_at),
             "steps" => ::Leanto::Rt.nat_codec.encode_value(v.steps),
             "delivered" => ::Leanto::Rt.nat_codec.encode_value(v.delivered),
@@ -995,8 +1006,8 @@ module Examples
             "crashes" => ::Leanto::Rt.nat_codec.encode_value(v.crashes),
             "partitions" => ::Leanto::Rt.nat_codec.encode_value(v.partitions),
             "requests" => ::Leanto::Rt.nat_codec.encode_value(v.requests),
-            "elections" => ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec)).encode_value(v.elections),
-            "committed" => ::Leanto::Rt.list_codec(entry_codec).encode_value(v.committed),
+            "elections" => (fc5 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec))).encode_value(v.elections),
+            "committed" => (fc6 ||= ::Leanto::Rt.list_codec(entry_codec)).encode_value(v.committed),
             "safe" => v.safe,
             "complete" => v.complete,
           }
@@ -1004,10 +1015,10 @@ module Examples
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Cluster (an object)")
           Cluster.new(
-            nodes: ::Leanto::Rt.decode_field(o, path, "nodes", ::Leanto::Rt.list_codec(node_codec)),
-            inflight: ::Leanto::Rt.decode_field(o, path, "inflight", ::Leanto::Rt.list_codec(packet_codec)),
-            seed: ::Leanto::Rt.decode_field(o, path, "seed", ::Leanto::Rt.uint_codec(64)),
-            side: ::Leanto::Rt.decode_field(o, path, "side", ::Leanto::Rt.list_codec(::Leanto::Rt.bool_codec)),
+            nodes: ::Leanto::Rt.decode_field(o, path, "nodes", (fc1 ||= ::Leanto::Rt.list_codec(node_codec))),
+            inflight: ::Leanto::Rt.decode_field(o, path, "inflight", (fc2 ||= ::Leanto::Rt.list_codec(packet_codec))),
+            seed: ::Leanto::Rt.decode_field(o, path, "seed", (fc3 ||= ::Leanto::Rt.uint_codec(64))),
+            side: ::Leanto::Rt.decode_field(o, path, "side", (fc4 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.bool_codec))),
             heal_at: ::Leanto::Rt.decode_field(o, path, "healAt", ::Leanto::Rt.nat_codec),
             steps: ::Leanto::Rt.decode_field(o, path, "steps", ::Leanto::Rt.nat_codec),
             delivered: ::Leanto::Rt.decode_field(o, path, "delivered", ::Leanto::Rt.nat_codec),
@@ -1016,8 +1027,8 @@ module Examples
             crashes: ::Leanto::Rt.decode_field(o, path, "crashes", ::Leanto::Rt.nat_codec),
             partitions: ::Leanto::Rt.decode_field(o, path, "partitions", ::Leanto::Rt.nat_codec),
             requests: ::Leanto::Rt.decode_field(o, path, "requests", ::Leanto::Rt.nat_codec),
-            elections: ::Leanto::Rt.decode_field(o, path, "elections", ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec))),
-            committed: ::Leanto::Rt.decode_field(o, path, "committed", ::Leanto::Rt.list_codec(entry_codec)),
+            elections: ::Leanto::Rt.decode_field(o, path, "elections", (fc5 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.nat_codec)))),
+            committed: ::Leanto::Rt.decode_field(o, path, "committed", (fc6 ||= ::Leanto::Rt.list_codec(entry_codec))),
             safe: ::Leanto::Rt.decode_field(o, path, "safe", ::Leanto::Rt.bool_codec),
             complete: ::Leanto::Rt.decode_field(o, path, "complete", ::Leanto::Rt.bool_codec),
           )

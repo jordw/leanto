@@ -46,13 +46,14 @@ module Shelf
 
     # JSON codec of `Ev` (Lean `Shelf.Deep.Ev`, docs/design.md §3.5).
     def ev_codec
+      fc1 = nil
       @ev_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Ev::Leaf then { "tag" => "leaf", "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
           when Ev::Batch then {
             "tag" => "batch",
-            "evs" => ::Leanto::Rt.list_codec(ev_codec).encode_value(v.evs),
+            "evs" => (fc1 ||= ::Leanto::Rt.list_codec(ev_codec)).encode_value(v.evs),
           }
           else ::Leanto::Rt.bad_ctor(v, "Shelf.Deep.Ev")
           end
@@ -64,7 +65,7 @@ module Shelf
             n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
           )
           else Ev::Batch.new(
-            evs: ::Leanto::Rt.decode_field(o, path, "evs", ::Leanto::Rt.list_codec(ev_codec)),
+            evs: ::Leanto::Rt.decode_field(o, path, "evs", (fc1 ||= ::Leanto::Rt.list_codec(ev_codec))),
           )
           end
         end

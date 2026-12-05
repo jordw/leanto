@@ -613,19 +613,21 @@ module Fixtures
 
     # JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5).
     def hold_codec
+      fc1 = nil
+      fc2 = nil
       @hold_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "log" => ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec).encode_value(v.log),
-            "tags" => ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec).encode_value(v.tags),
+            "log" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.log),
+            "tags" => (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)).encode_value(v.tags),
             "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
           }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Hold (an object)")
           Hold.new(
-            log: ::Leanto::Rt.decode_field(o, path, "log", ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)),
-            tags: ::Leanto::Rt.decode_field(o, path, "tags", ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)),
+            log: ::Leanto::Rt.decode_field(o, path, "log", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
+            tags: ::Leanto::Rt.decode_field(o, path, "tags", (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec))),
             n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
           )
         end

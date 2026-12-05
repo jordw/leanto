@@ -660,12 +660,13 @@ module Fixtures
 
     # JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
     def tree_codec
+      fc1 = nil
       @tree_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "node",
             "label" => v.label,
-            "children" => ::Leanto::Rt.list_codec(tree_codec).encode_value(v.children),
+            "children" => (fc1 ||= ::Leanto::Rt.list_codec(tree_codec)).encode_value(v.children),
           }
         end,
         lambda do |j, path|
@@ -673,7 +674,7 @@ module Fixtures
           ::Leanto::Rt.decode_tag(o, path, "Tree", ["node"])
           Tree::Node.new(
             label: ::Leanto::Rt.decode_field(o, path, "label", ::Leanto::Rt.string_codec),
-            children: ::Leanto::Rt.decode_field(o, path, "children", ::Leanto::Rt.list_codec(tree_codec)),
+            children: ::Leanto::Rt.decode_field(o, path, "children", (fc1 ||= ::Leanto::Rt.list_codec(tree_codec))),
           )
         end
       )
@@ -681,6 +682,8 @@ module Fixtures
 
     # JSON codec of `Value` (Lean `Fixtures.Trees.Value`, docs/design.md §3.5).
     def value_codec
+      fc1 = nil
+      fc2 = nil
       @value_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
@@ -690,11 +693,11 @@ module Fixtures
           when Value::Str then { "tag" => "str", "s" => v.s }
           when Value::Arr then {
             "tag" => "arr",
-            "xs" => ::Leanto::Rt.list_codec(value_codec).encode_value(v.xs),
+            "xs" => (fc1 ||= ::Leanto::Rt.list_codec(value_codec)).encode_value(v.xs),
           }
           when Value::Obj then {
             "tag" => "obj",
-            "kvs" => ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, value_codec)).encode_value(v.kvs),
+            "kvs" => (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, value_codec))).encode_value(v.kvs),
           }
           else ::Leanto::Rt.bad_ctor(v, "Fixtures.Trees.Value")
           end
@@ -713,10 +716,10 @@ module Fixtures
             s: ::Leanto::Rt.decode_field(o, path, "s", ::Leanto::Rt.string_codec),
           )
           when "arr" then Value::Arr.new(
-            xs: ::Leanto::Rt.decode_field(o, path, "xs", ::Leanto::Rt.list_codec(value_codec)),
+            xs: ::Leanto::Rt.decode_field(o, path, "xs", (fc1 ||= ::Leanto::Rt.list_codec(value_codec))),
           )
           else Value::Obj.new(
-            kvs: ::Leanto::Rt.decode_field(o, path, "kvs", ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, value_codec))),
+            kvs: ::Leanto::Rt.decode_field(o, path, "kvs", (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, value_codec)))),
           )
           end
         end
@@ -725,6 +728,7 @@ module Fixtures
 
     # JSON codec of `Expr` (Lean `Fixtures.Trees.Expr`, docs/design.md §3.5).
     def expr_codec
+      fc1 = nil
       @expr_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
@@ -742,7 +746,7 @@ module Fixtures
           }
           when Expr::Block then {
             "tag" => "block",
-            "body" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.body),
+            "body" => (fc1 ||= ::Leanto::Rt.list_codec(stmt_codec)).encode_value(v.body),
             "result" => expr_codec.encode_value(v.result),
           }
           else ::Leanto::Rt.bad_ctor(v, "Fixtures.Trees.Expr")
@@ -766,7 +770,7 @@ module Fixtures
             b: ::Leanto::Rt.decode_field(o, path, "b", expr_codec),
           )
           else Expr::Block.new(
-            body: ::Leanto::Rt.decode_field(o, path, "body", ::Leanto::Rt.list_codec(stmt_codec)),
+            body: ::Leanto::Rt.decode_field(o, path, "body", (fc1 ||= ::Leanto::Rt.list_codec(stmt_codec))),
             result: ::Leanto::Rt.decode_field(o, path, "result", expr_codec),
           )
           end
@@ -776,6 +780,7 @@ module Fixtures
 
     # JSON codec of `Stmt` (Lean `Fixtures.Trees.Stmt`, docs/design.md §3.5).
     def stmt_codec
+      fc1 = nil
       @stmt_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
@@ -787,8 +792,8 @@ module Fixtures
           when Stmt::IfPos then {
             "tag" => "ifPos",
             "cond" => expr_codec.encode_value(v.cond),
-            "thenS" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.then_s),
-            "elseS" => ::Leanto::Rt.list_codec(stmt_codec).encode_value(v.else_s),
+            "thenS" => (fc1 ||= ::Leanto::Rt.list_codec(stmt_codec)).encode_value(v.then_s),
+            "elseS" => (fc1 ||= ::Leanto::Rt.list_codec(stmt_codec)).encode_value(v.else_s),
           }
           when Stmt::Skip then { "tag" => "skip" }
           else ::Leanto::Rt.bad_ctor(v, "Fixtures.Trees.Stmt")
@@ -803,8 +808,8 @@ module Fixtures
           )
           when "ifPos" then Stmt::IfPos.new(
             cond: ::Leanto::Rt.decode_field(o, path, "cond", expr_codec),
-            then_s: ::Leanto::Rt.decode_field(o, path, "thenS", ::Leanto::Rt.list_codec(stmt_codec)),
-            else_s: ::Leanto::Rt.decode_field(o, path, "elseS", ::Leanto::Rt.list_codec(stmt_codec)),
+            then_s: ::Leanto::Rt.decode_field(o, path, "thenS", (fc1 ||= ::Leanto::Rt.list_codec(stmt_codec))),
+            else_s: ::Leanto::Rt.decode_field(o, path, "elseS", (fc1 ||= ::Leanto::Rt.list_codec(stmt_codec))),
           )
           else Stmt::Skip.new
           end
@@ -834,12 +839,13 @@ module Fixtures
 
     # JSON codec of `Odd` (Lean `Fixtures.Trees.Odd`, docs/design.md §3.5).
     def odd_codec
+      fc1 = nil
       @odd_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "succ",
             "e" => even_codec.encode_value(v.e),
-            "alt" => ::Leanto::Rt.option_codec(even_codec).encode_value(v.alt),
+            "alt" => (fc1 ||= ::Leanto::Rt.option_codec(even_codec)).encode_value(v.alt),
           }
         end,
         lambda do |j, path|
@@ -847,7 +853,7 @@ module Fixtures
           ::Leanto::Rt.decode_tag(o, path, "Odd", ["succ"])
           Odd::Succ.new(
             e: ::Leanto::Rt.decode_field(o, path, "e", even_codec),
-            alt: ::Leanto::Rt.decode_field(o, path, "alt", ::Leanto::Rt.option_codec(even_codec)),
+            alt: ::Leanto::Rt.decode_field(o, path, "alt", (fc1 ||= ::Leanto::Rt.option_codec(even_codec))),
           )
         end
       )
@@ -855,12 +861,13 @@ module Fixtures
 
     # JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5).
     def chain_codec
+      fc1 = nil
       @chain_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "tag" => "link",
             "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
-            "next" => ::Leanto::Rt.option_codec(chain_codec).encode_value(v.next_),
+            "next" => (fc1 ||= ::Leanto::Rt.option_codec(chain_codec)).encode_value(v.next_),
           }
         end,
         lambda do |j, path|
@@ -868,7 +875,7 @@ module Fixtures
           ::Leanto::Rt.decode_tag(o, path, "Chain", ["link"])
           Chain::Link.new(
             n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
-            next_: ::Leanto::Rt.decode_field(o, path, "next", ::Leanto::Rt.option_codec(chain_codec)),
+            next_: ::Leanto::Rt.decode_field(o, path, "next", (fc1 ||= ::Leanto::Rt.option_codec(chain_codec))),
           )
         end
       )

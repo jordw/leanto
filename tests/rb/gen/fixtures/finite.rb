@@ -67,16 +67,17 @@ module Fixtures
 
     # JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5).
     def assoc_map_codec(c_k, c_v)
+      fc1 = nil
       ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "pairs" => ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(c_k, c_v)).encode_value(v.pairs),
+            "pairs" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(c_k, c_v))).encode_value(v.pairs),
           }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a AssocMap (an object)")
           AssocMap.new(
-            pairs: ::Leanto::Rt.decode_field(o, path, "pairs", ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(c_k, c_v))),
+            pairs: ::Leanto::Rt.decode_field(o, path, "pairs", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.prod_codec(c_k, c_v)))),
           )
         end
       )

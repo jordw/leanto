@@ -417,13 +417,14 @@ module Billing
 
     # JSON codec of `Invoice` (Lean `Billing.Invoice`, docs/design.md §3.5).
     def invoice_codec
+      fc1 = nil
       @invoice_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "number" => ::Leanto::Rt.nat_codec.encode_value(v.number),
             "day" => ::Leanto::Rt.nat_codec.encode_value(v.day),
             "currency" => ::Billing::Money.currency_codec.encode_value(v.currency),
-            "lines" => ::Leanto::Rt.list_codec(line_codec).encode_value(v.lines),
+            "lines" => (fc1 ||= ::Leanto::Rt.list_codec(line_codec)).encode_value(v.lines),
             "subtotal" => ::Leanto::Rt.int_codec.encode_value(v.subtotal),
             "discount" => ::Leanto::Rt.int_codec.encode_value(v.discount),
             "tax" => ::Leanto::Rt.int_codec.encode_value(v.tax),
@@ -442,7 +443,7 @@ module Billing
             number: ::Leanto::Rt.decode_field(o, path, "number", ::Leanto::Rt.nat_codec),
             day: ::Leanto::Rt.decode_field(o, path, "day", ::Leanto::Rt.nat_codec),
             currency: ::Leanto::Rt.decode_field(o, path, "currency", ::Billing::Money.currency_codec),
-            lines: ::Leanto::Rt.decode_field(o, path, "lines", ::Leanto::Rt.list_codec(line_codec)),
+            lines: ::Leanto::Rt.decode_field(o, path, "lines", (fc1 ||= ::Leanto::Rt.list_codec(line_codec))),
             subtotal: ::Leanto::Rt.decode_field(o, path, "subtotal", ::Leanto::Rt.int_codec),
             discount: ::Leanto::Rt.decode_field(o, path, "discount", ::Leanto::Rt.int_codec),
             tax: ::Leanto::Rt.decode_field(o, path, "tax", ::Leanto::Rt.int_codec),

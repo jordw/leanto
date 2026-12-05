@@ -316,20 +316,23 @@ module Fixtures
 
     # JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5).
     def slots_codec
+      fc1 = nil
+      fc2 = nil
+      fc3 = nil
       @slots_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "nested" => ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)).encode_value(v.nested),
-            "unit" => ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.unit_codec).encode_value(v.unit),
-            "values" => ::Leanto::Rt.list_codec(::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.string_codec))).encode_value(v.values),
+            "nested" => (fc1 ||= ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))).encode_value(v.nested),
+            "unit" => (fc2 ||= ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.unit_codec)).encode_value(v.unit),
+            "values" => (fc3 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.string_codec)))).encode_value(v.values),
           }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Slots (an object)")
           Slots.new(
-            nested: ::Leanto::Rt.decode_field(o, path, "nested", ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))),
-            unit: ::Leanto::Rt.decode_field(o, path, "unit", ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.unit_codec)),
-            values: ::Leanto::Rt.decode_field(o, path, "values", ::Leanto::Rt.list_codec(::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.string_codec)))),
+            nested: ::Leanto::Rt.decode_field(o, path, "nested", (fc1 ||= ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)))),
+            unit: ::Leanto::Rt.decode_field(o, path, "unit", (fc2 ||= ::Leanto::Rt.boxed_option_codec(::Leanto::Rt.unit_codec))),
+            values: ::Leanto::Rt.decode_field(o, path, "values", (fc3 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.boxed_option_codec(::Leanto::Rt.option_codec(::Leanto::Rt.string_codec))))),
           )
         end
       )

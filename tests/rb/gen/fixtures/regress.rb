@@ -729,12 +729,13 @@ module Fixtures
 
     # JSON codec of `Swatch` (Lean `Fixtures.Regress.Swatch`, docs/design.md §3.5).
     def swatch_codec
+      fc1 = nil
       @swatch_codec ||= ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
             "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
             "shade" => shade_codec.encode_value(v.shade),
-            "name" => ::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec).encode_value(v.name),
+            "name" => (fc1 ||= ::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec)).encode_value(v.name),
           }
         end,
         lambda do |j, path|
@@ -742,7 +743,7 @@ module Fixtures
           Swatch.new(
             n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
             shade: ::Leanto::Rt.decode_field(o, path, "shade", shade_codec),
-            name: ::Leanto::Rt.decode_field(o, path, "name", ::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec)),
+            name: ::Leanto::Rt.decode_field(o, path, "name", (fc1 ||= ::Leanto::Rt.prod_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec))),
           )
         end
       )
