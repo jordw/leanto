@@ -65,6 +65,22 @@ type StdLegacyRange struct {
 	Step  rt.Nat
 }
 
+// ListElemAtOptionT is Lean's `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774).
+func ListElemAtOptionT[T any](inst BEq[rt.Option[T]], a rt.Option[T], x []rt.Option[T]) bool {
+	i := 0
+	for {
+		if i >= len(x) {
+			return false
+		}
+		head := x[i]
+		x4 := inst.Beq(a, head)
+		if x4 {
+			return x4
+		}
+		i = i + 1
+	}
+}
+
 // OptionBindAtOptionT is Lean's `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100).
 func OptionBindAtOptionT[B, T any](x rt.Option[rt.Option[T]], x2 func(rt.Option[T]) rt.Option[B]) rt.Option[B] {
 	if x.IsNone() {
@@ -169,6 +185,13 @@ func StringToRawSubstring(s string) SubstringRaw {
 	return SubstringRaw{Str: s, StartPos: rt.NatOf(0), StopPos: rt.StrUtf8Size(s)}
 }
 
+// InstBEqOption is Lean's `instBEqOption` (Init/Core.lean:19).
+func InstBEqOption[A any](inst BEq[A]) BEq[rt.Option[A]] {
+	return BEq[rt.Option[A]]{Beq: func(x rt.Option[A], x2 rt.Option[A]) bool {
+		return InstBEqOptionBeq(inst, x, x2)
+	}}
+}
+
 // InstBEqOptionBeq is Lean's `instBEqOption.beq` (Init/Core.lean:19).
 func InstBEqOptionBeq[A any](inst BEq[A], x rt.Option[A], x2 rt.Option[A]) bool {
 	if x.IsNone() {
@@ -227,6 +250,22 @@ func ListGetLastD[A any](x []A, x2 A) A {
 		return x2
 	}
 	return listGetLast(x)
+}
+
+// ListElem is Lean's `List.elem` (Init/Data/List/Basic.lean:774).
+func ListElem[A any](inst BEq[A], a2 A, x []A) bool {
+	i := 0
+	for {
+		if i >= len(x) {
+			return false
+		}
+		head := x[i]
+		x4 := inst.Beq(a2, head)
+		if x4 {
+			return x4
+		}
+		i = i + 1
+	}
 }
 
 // ListDropWhile is Lean's `List.dropWhile` (Init/Data/List/Basic.lean:990).
@@ -439,6 +478,19 @@ func ArrayIsEqvAux[A any](xs []A, ys []A, p func(A, A) bool, x rt.Nat) bool {
 	}
 }
 
+// arrayIsEqv is Lean's `Array.isEqv` (Init/Data/Array/Basic.lean:325).
+func arrayIsEqv[A any](xs []A, ys []A, p func(A, A) bool) bool {
+	x := rt.Len(xs)
+	return x == rt.Len(ys) && ArrayIsEqvAux(xs, ys, p, x)
+}
+
+// ArrayInstBEq is Lean's `Array.instBEq` (Init/Data/Array/Basic.lean:341).
+func ArrayInstBEq[A any](inst BEq[A]) BEq[[]A] {
+	return BEq[[]A]{Beq: func(xs []A, ys []A) bool {
+		return arrayIsEqv(xs, ys, inst.Beq)
+	}}
+}
+
 // arrayAppendList is Lean's `Array.appendList` (Init/Data/Array/Basic.lean:1524).
 func arrayAppendList[A any](as2 []A, bs []A) []A {
 	return rt.Foldl(bs, as2, func(xs []A, v A) []A {
@@ -562,6 +614,13 @@ func ListToString[A any](inst ToString[A], x []A) string {
 	return rt.Foldl(tail, "["+inst.ToString(head), func(l string, r A) string {
 		return l + ", " + inst.ToString(r)
 	}) + string(']')
+}
+
+// InstToStringArray is Lean's `instToStringArray` (Init/Data/ToString/Extra.lean:36).
+func InstToStringArray[A any](inst ToString[A]) ToString[[]A] {
+	return ToString[[]A]{ToString: func(xs []A) string {
+		return "#" + ListToString(inst, xs)
+	}}
 }
 
 // StringPosRawOffsetOfPosAux is Lean's `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949).

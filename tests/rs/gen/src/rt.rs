@@ -1195,8 +1195,14 @@ impl<T: Clone> List<T> {
     /// `Array.modify`: out of range leaves the array unchanged.
     pub fn modify(mut self, i: &Nat, f: impl FnOnce(T) -> T) -> List<T> {
         if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
-            let x = self[i].clone();
-            self.make_mut()[i] = f(x);
+            // take the element out (the last one fills its slot), so that
+            // `f` gets it unshared when this list is: cloning it instead
+            // would make `f` copy it to update it
+            let v = self.make_mut();
+            let x = v.swap_remove_back(i).expect("i < len");
+            v.push_back(f(x));
+            let last = v.len() - 1;
+            v.swap(i, last);
         }
         self
     }
@@ -1928,9 +1934,13 @@ fn describe(j: Option<&JsonValue>) -> String {
             } else if a >= 1e21 || (a < 1e-6 && a != 0.0) {
                 let e = format!("{x:e}");
                 format!("the number {}", if e.contains("e-") { e } else { e.replace('e', "e+") })
-            } else if x.fract() == 0.0 {
-                format!("the number {}", x as i64)
+            } else if x == 0.0 {
+                // `-0` too
+                "the number 0".to_string()
             } else {
+                // Rust's `Display`, like JavaScript, writes the shortest
+                // digits that round-trip, then zeros (`1e20` is
+                // `100000000000000000000`, `2^63` is `9223372036854776000`)
                 format!("the number {x}")
             }
         }

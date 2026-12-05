@@ -457,7 +457,99 @@ func ChainCodec() rt.Codec[Chain] {
 	}
 }
 
-// valueSumForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112).
+// Wrap is Lean's `Fixtures.Trees.Wrap`.
+type Wrap[A any] struct {
+	Val A
+}
+
+// WrapCodec is the JSON codec of Wrap (Lean `Fixtures.Trees.Wrap`, docs/design.md §3.5).
+func WrapCodec[A any](cA rt.Codec[A]) rt.Codec[Wrap[A]] {
+	return rt.Codec[Wrap[A]]{
+		Enc: func(v Wrap[A], out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "val")
+			cA.Enc(v.Val, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Wrap[A] {
+			o := rt.DecodeObject(j, path, "a Wrap (an object)")
+			return Wrap[A]{Val: rt.DecodeField(o, path, "val", cA)}
+		},
+	}
+}
+
+// Hold is Lean's `Fixtures.Trees.Hold`.
+type Hold[A any] struct {
+	W Wrap[A]
+}
+
+// HoldCodec is the JSON codec of Hold (Lean `Fixtures.Trees.Hold`, docs/design.md §3.5).
+func HoldCodec[A any](cA rt.Codec[A]) rt.Codec[Hold[A]] {
+	return rt.Codec[Hold[A]]{
+		Enc: func(v Hold[A], out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "w")
+			WrapCodec(cA).Enc(v.W, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Hold[A] {
+			o := rt.DecodeObject(j, path, "a Hold (an object)")
+			return Hold[A]{W: rt.DecodeField(o, path, "w", WrapCodec(cA))}
+		},
+	}
+}
+
+// Held is Lean's `Fixtures.Trees.Held`.
+// It is one of the structs below, which implement it.
+type Held interface {
+	isHeld()
+}
+
+// HeldStop is `Fixtures.Trees.Held.stop`.
+type HeldStop struct{}
+
+func (HeldStop) isHeld() {}
+
+// HeldLink is `Fixtures.Trees.Held.link`.
+type HeldLink struct {
+	N    rt.Nat
+	Next Hold[Held]
+}
+
+func (HeldLink) isHeld() {}
+
+// HeldCodec is the JSON codec of Held (Lean `Fixtures.Trees.Held`, docs/design.md §3.5).
+func HeldCodec() rt.Codec[Held] {
+	return rt.Codec[Held]{
+		Enc: func(v Held, out *[]byte) {
+			switch c := v.(type) {
+			case HeldStop:
+				rt.JSONTag(out, "stop")
+				*out = append(*out, '}')
+			case HeldLink:
+				rt.JSONTag(out, "link")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "n")
+				rt.NatCodec().Enc(c.N, out)
+				*out = append(*out, ',')
+				rt.JSONKey(out, "next")
+				HoldCodec(HeldCodec()).Enc(c.Next, out)
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Held {
+			o := rt.DecodeObject(j, path, "a Held (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Held", "stop", "link") {
+			case 0:
+				return HeldStop{}
+			default:
+				return HeldLink{N: rt.DecodeField(o, path, "n", rt.NatCodec()), Next: rt.DecodeField(o, path, "next", HoldCodec(HeldCodec()))}
+			}
+		},
+	}
+}
+
+// valueSumForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:124).
 func valueSumForInLoop(as2 []Value, as_ []Value, b rt.Int) rt.Int {
 	i := 0
 	for {
@@ -469,7 +561,7 @@ func valueSumForInLoop(as2 []Value, as_ []Value, b rt.Int) rt.Int {
 	}
 }
 
-// TreeSize is Lean's `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59).
+// TreeSize is Lean's `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:71).
 func TreeSize(x Tree) rt.Nat {
 	switch x := x.(type) {
 	case TreeNode:
@@ -480,7 +572,7 @@ func TreeSize(x Tree) rt.Nat {
 	}
 }
 
-// TreeSizeList is Lean's `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62).
+// TreeSizeList is Lean's `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:74).
 func TreeSizeList(x []Tree) rt.Nat {
 	headStack := []Tree{}
 	depth := rt.NatOf(0)
@@ -506,7 +598,7 @@ func TreeSizeList(x []Tree) rt.Nat {
 	}
 }
 
-// TreeLabels is Lean's `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:67).
+// TreeLabels is Lean's `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:79).
 func TreeLabels(x Tree) []string {
 	switch x := x.(type) {
 	case TreeNode:
@@ -520,7 +612,7 @@ func TreeLabels(x Tree) []string {
 	}
 }
 
-// TreeDepth is Lean's `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:71).
+// TreeDepth is Lean's `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:83).
 func TreeDepth(x Tree) rt.Nat {
 	switch x := x.(type) {
 	case TreeNode:
@@ -538,7 +630,7 @@ func TreeDepth(x Tree) rt.Nat {
 	}
 }
 
-// TreeMapLabels is Lean's `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:75).
+// TreeMapLabels is Lean's `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:87).
 func TreeMapLabels(f func(string) string, x Tree) Tree {
 	switch x := x.(type) {
 	case TreeNode:
@@ -552,7 +644,7 @@ func TreeMapLabels(f func(string) string, x Tree) Tree {
 	}
 }
 
-// TreeRender is Lean's `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:79).
+// TreeRender is Lean's `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:91).
 func TreeRender(x Tree) string {
 	switch x := x.(type) {
 	case TreeNode:
@@ -569,7 +661,7 @@ func TreeRender(x Tree) string {
 	}
 }
 
-// TreeFull is Lean's `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:84).
+// TreeFull is Lean's `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:96).
 func TreeFull(width rt.Nat, x rt.Nat, x2 string) Tree {
 	if x.IsZero() {
 		return TreeNode{Label: x2, Children: nil}
@@ -580,7 +672,7 @@ func TreeFull(width rt.Nat, x rt.Nat, x2 string) Tree {
 	})}
 }
 
-// TreePath is Lean's `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89).
+// TreePath is Lean's `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:101).
 func TreePath(x rt.Nat) Tree {
 	nStack := []rt.Nat{}
 	depth := rt.NatOf(0)
@@ -605,7 +697,7 @@ func TreePath(x rt.Nat) Tree {
 	}
 }
 
-// ValueRender is Lean's `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:97).
+// ValueRender is Lean's `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:109).
 func ValueRender(x Value) string {
 	switch x := x.(type) {
 	case ValueNull:
@@ -635,7 +727,7 @@ func ValueRender(x Value) string {
 	}
 }
 
-// ValueRenderPairs is Lean's `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:106).
+// ValueRenderPairs is Lean's `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:118).
 func ValueRenderPairs(x []rt.Pair[string, Value]) []string {
 	fstStack := []string{}
 	sndStack := []Value{}
@@ -666,7 +758,7 @@ func ValueRenderPairs(x []rt.Pair[string, Value]) []string {
 	}
 }
 
-// ValueSum is Lean's `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112).
+// ValueSum is Lean's `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:124).
 func ValueSum(x Value) rt.Int {
 	switch x := x.(type) {
 	case ValueNum:
@@ -685,7 +777,7 @@ func ValueSum(x Value) rt.Int {
 	}
 }
 
-// ValueSumPairs is Lean's `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122).
+// ValueSumPairs is Lean's `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:134).
 func ValueSumPairs(x []rt.Pair[string, Value]) rt.Int {
 	sndStack := []Value{}
 	depth := rt.NatOf(0)
@@ -712,7 +804,7 @@ func ValueSumPairs(x []rt.Pair[string, Value]) rt.Int {
 	}
 }
 
-// ValueSample is Lean's `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127).
+// ValueSample is Lean's `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:139).
 func ValueSample(x rt.Nat) Value {
 	nStack := []rt.Nat{}
 	depth := rt.NatOf(0)
@@ -738,7 +830,7 @@ func ValueSample(x rt.Nat) Value {
 	}
 }
 
-// ValueGet is Lean's `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133).
+// ValueGet is Lean's `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:145).
 func ValueGet(v Value, k string) rt.Option[Value] {
 	switch v := v.(type) {
 	case ValueObj:
@@ -753,7 +845,7 @@ func ValueGet(v Value, k string) rt.Option[Value] {
 	}
 }
 
-// ExprEval is Lean's `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142).
+// ExprEval is Lean's `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:154).
 func ExprEval(env []rt.Pair[string, rt.Int], x Expr) rt.Int {
 	for {
 		switch v := x.(type) {
@@ -791,7 +883,7 @@ func ExprEval(env []rt.Pair[string, rt.Int], x Expr) rt.Int {
 	}
 }
 
-// StmtExec is Lean's `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149).
+// StmtExec is Lean's `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:161).
 func StmtExec(env []rt.Pair[string, rt.Int], x Stmt) []rt.Pair[string, rt.Int] {
 	switch x := x.(type) {
 	case StmtAssign:
@@ -813,7 +905,7 @@ func StmtExec(env []rt.Pair[string, rt.Int], x Stmt) []rt.Pair[string, rt.Int] {
 	}
 }
 
-// StmtExecList is Lean's `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154).
+// StmtExecList is Lean's `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:166).
 func StmtExecList(env []rt.Pair[string, rt.Int], x []Stmt) []rt.Pair[string, rt.Int] {
 	i := 0
 	for {
@@ -825,7 +917,7 @@ func StmtExecList(env []rt.Pair[string, rt.Int], x []Stmt) []rt.Pair[string, rt.
 	}
 }
 
-// ExprRender is Lean's `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161).
+// ExprRender is Lean's `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:173).
 func ExprRender(x Expr) string {
 	switch x := x.(type) {
 	case ExprLit:
@@ -851,7 +943,7 @@ func ExprRender(x Expr) string {
 	}
 }
 
-// StmtRender is Lean's `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168).
+// StmtRender is Lean's `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:180).
 func StmtRender(x Stmt) string {
 	switch x := x.(type) {
 	case StmtAssign:
@@ -870,7 +962,7 @@ func StmtRender(x Stmt) string {
 	}
 }
 
-// StmtRenderList is Lean's `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172).
+// StmtRenderList is Lean's `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:184).
 func StmtRenderList(x []Stmt) string {
 	headStack := []Stmt{}
 	depth := rt.NatOf(0)
@@ -896,7 +988,7 @@ func StmtRenderList(x []Stmt) string {
 	}
 }
 
-// ExprChain is Lean's `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177).
+// ExprChain is Lean's `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:189).
 func ExprChain(n rt.Nat) Expr {
 	assigns := rt.Map(rt.Range(n), func(i rt.Nat) Stmt {
 		x3 := "x" + i.String()
@@ -909,7 +1001,7 @@ func ExprChain(n rt.Nat) Expr {
 	return ExprBlock{Body: slices.Concat(assigns, rt.Cons(Stmt(StmtIfPos{Cond: ExprVar{X: "x0"}, ThenS: rt.Cons(Stmt(StmtAssign{X: "y", E: ExprLit{N: rt.IntOf(7)}}), x29), ElseS: rt.Cons(Stmt(StmtSkip{}), x29)}), x29)), Result: ExprMul{A: ExprVar{X: "x" + n.Sub(rt.NatOf(1)).String()}, B: ExprLit{N: rt.IntOf(2)}}}
 }
 
-// EvenOfNat is Lean's `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186).
+// EvenOfNat is Lean's `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:198).
 func EvenOfNat(x rt.Nat) Even {
 	if x.IsZero() {
 		return EvenZero{}
@@ -918,7 +1010,7 @@ func EvenOfNat(x rt.Nat) Even {
 	return EvenSucc{O: OddOfNat(n)}
 }
 
-// OddOfNat is Lean's `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189).
+// OddOfNat is Lean's `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:201).
 func OddOfNat(x rt.Nat) Odd {
 	if x.IsZero() {
 		return OddSucc{E: EvenZero{}, Alt: rt.None[Even]()}
@@ -931,7 +1023,7 @@ func OddOfNat(x rt.Nat) Odd {
 	return OddSucc{E: x5, Alt: rt.None[Even]()}
 }
 
-// EvenCount is Lean's `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195).
+// EvenCount is Lean's `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:207).
 func EvenCount(x Even) rt.Pair[rt.Nat, rt.Nat] {
 	switch x := x.(type) {
 	case EvenZero:
@@ -947,7 +1039,7 @@ func EvenCount(x Even) rt.Pair[rt.Nat, rt.Nat] {
 	}
 }
 
-// OddCount is Lean's `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199).
+// OddCount is Lean's `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:211).
 func OddCount(x Odd) rt.Pair[rt.Nat, rt.Nat] {
 	switch x := x.(type) {
 	case OddSucc:
@@ -968,7 +1060,7 @@ func OddCount(x Odd) rt.Pair[rt.Nat, rt.Nat] {
 	}
 }
 
-// ChainDown is Lean's `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203).
+// ChainDown is Lean's `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:215).
 func ChainDown(x rt.Nat) Chain {
 	nStack := []rt.Nat{}
 	depth := rt.NatOf(0)
@@ -993,7 +1085,7 @@ func ChainDown(x rt.Nat) Chain {
 	}
 }
 
-// ChainSum is Lean's `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:208).
+// ChainSum is Lean's `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:220).
 func ChainSum(x Chain) rt.Nat {
 	nStack := []rt.Nat{}
 	depth := rt.NatOf(0)
@@ -1019,6 +1111,62 @@ func ChainSum(x Chain) rt.Nat {
 			nStack = rt.StackPush(nStack, n)
 			depth = depth.Add(rt.NatOf(1))
 			x = val
+			continue
+		default:
+			panic(rt.ErrUnreachable)
+		}
+	}
+}
+
+// HeldDown is Lean's `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:225).
+func HeldDown(x rt.Nat) Held {
+	nStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	for {
+		if x.IsZero() {
+			result := Held(HeldStop{})
+			for {
+				if depth.IsZero() {
+					return result
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				n2 := rt.StackTop(nStack)
+				nStack = rt.StackPop(nStack)
+				r2 := result
+				result = HeldLink{N: n2.Add(rt.NatOf(1)), Next: Hold[Held]{W: Wrap[Held]{Val: r2}}}
+			}
+		}
+		n := x.Sub(rt.NatOf(1))
+		nStack = rt.StackPush(nStack, n)
+		depth = depth.Add(rt.NatOf(1))
+		x = n
+	}
+}
+
+// HeldSum is Lean's `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:230).
+func HeldSum(x Held) rt.Nat {
+	nStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	for {
+		switch v := x.(type) {
+		case HeldStop:
+			result := rt.NatOf(0)
+			for {
+				if depth.IsZero() {
+					return result
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				n2 := rt.StackTop(nStack)
+				nStack = rt.StackPop(nStack)
+				r2 := result
+				result = n2.Add(r2)
+			}
+		case HeldLink:
+			n := v.N
+			next2 := v.Next
+			nStack = rt.StackPush(nStack, n)
+			depth = depth.Add(rt.NatOf(1))
+			x = next2.W.Val
 			continue
 		default:
 			panic(rt.ErrUnreachable)

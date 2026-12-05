@@ -34,7 +34,9 @@
 #  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
-#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them
+#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them;
+#      then tests/hardening: the standalone binary refuses a lean-toolchain
+#      naming another toolchain, and never writes or removes outside --out
 #  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 # `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
@@ -251,6 +253,9 @@ echo "== rust: a crate of plain numbers has no bignum dependency (Fixtures/Plain
 dev --dev lake exe leanto gen Fixtures.PlainNumbers --to rs --out "/work/$rel/plainrs" > /dev/null
 grep -q '^default = \[\]' "$tmp/plainrs/Cargo.toml" || { echo "Fixtures.PlainNumbers: the crate enables bigint" >&2; exit 1; }
 dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline -- -D warnings && ! cargo tree --offline -e normal | grep -q num-"
+echo "== rust: string positions alone still turn on Nat (Fixtures/PlainStrPos.lean)"
+dev --dev lake exe leanto gen Fixtures.PlainStrPos --to rs --out "/work/$rel/plainposrs" > /dev/null
+dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainposrs && cargo clippy -q --offline -- -D warnings"
 echo "== rust: --no-default-features builds a crate that uses Nat (audit/rs R17: features only add)"
 rs "cargo build -q --locked -p fixtures --no-default-features"
 dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline --all-features -- -D warnings"
@@ -281,6 +286,8 @@ dev bash tests/visibility.sh
 echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
 if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
 # --- end host ---
+echo "== hardening (lean-toolchain, --out, module arguments: tests/hardening/run.sh)"
+dev sh tests/hardening/run.sh
 # --- apps ---
 echo "== apps/billing (a realistic app: apps/billing/run.sh)"
 if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/run.sh; fi

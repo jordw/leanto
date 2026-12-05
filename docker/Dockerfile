@@ -8,9 +8,10 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl git xz-utils \
  && rm -rf /var/lib/apt/lists/*
 
+# elan at a pinned release, checksummed (install-elan.sh)
 ENV ELAN_HOME=/elan PATH=/elan/bin:/opt/node/bin:$PATH
-RUN curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-    | sh -s -- -y --no-modify-path --default-toolchain none \
+COPY install-elan.sh /tmp/install-elan.sh
+RUN sh /tmp/install-elan.sh && rm /tmp/install-elan.sh \
  && chmod -R a+rwX /elan
 
 # Node 24 LTS runs .ts files directly (type stripping); tsc type-checks them.

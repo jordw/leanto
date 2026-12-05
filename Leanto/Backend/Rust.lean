@@ -626,6 +626,9 @@ structure Ctx where
   ind : Nat := 0
   /-- The module's visibility (`IR.Module.hidden`). -/
   mod : Module := default
+  /-- Generic functions whose type parameters must be `Send + Sync +
+  'static` (`staticFns`). -/
+  staticFns : Std.HashSet Name := {}
 
 structure St where
   rtNames : Std.HashSet String := {}
@@ -679,24 +682,41 @@ def declFields : TypeDecl → List String × List Field
   | .union _ ps cs => (ps, cs.flatMap (·.fields))
   | .enum .. => ([], [])
 
+mutual
+/-- The parameters of the named type `n` that it holds inline: a field that
+is the parameter itself, or holds it in an `Option`, pair, `Except` or an
+argument of another named type that holds that argument inline
+(`structure Hold (α) where w : Wrap α`). `seen`: the types being visited (a
+type reached again adds nothing). -/
+partial def inlineParams (types : Std.HashMap Name TypeDecl) (seen : List Name) (n : Name) : List String :=
+  if seen.contains n then [] else
+  let (ps, fs) := (types.get? n).map declFields |>.getD ([], [])
+  let vs := fs.flatMap (inlineVars types (n :: seen) ·.ty)
+  ps.filter vs.contains
+
+/-- The type variables a value of `t` holds inline. -/
+partial def inlineVars (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty → List String
+  | .var v => [v]
+  | .option t => inlineVars types seen t
+  | .except e a | .prod e a => inlineVars types seen e ++ inlineVars types seen a
+  | .named m as =>
+    let ps := (types.get? m).map (declFields · |>.1) |>.getD []
+    let ips := inlineParams types seen m
+    ((ps.zip as).filter (ips.contains ·.1)).flatMap (inlineVars types seen ·.2)
+  | _ => []
+end
+
 /-- The named types a value of `t` holds inline (not behind a `List`,
 `Array`, map or function, which are on the heap): `Option`, pairs and
 `Except` are inline, and so is an argument of a named type that stores its
-parameter inline. -/
+parameter inline (directly or through another named type). -/
 partial def inlineNamed (types : Std.HashMap Name TypeDecl) : Ty → List Name
   | .option t => inlineNamed types t
   | .except e a | .prod e a => inlineNamed types e ++ inlineNamed types a
   | .named n as =>
-    let (ps, fs) := (types.get? n).map declFields |>.getD ([], [])
-    -- the parameters `n` holds inline (a field that is the parameter itself
-    -- or holds it in an `Option`, pair, …)
-    let rec inlineVars : Ty → List String
-      | .var v => [v]
-      | .option t => inlineVars t
-      | .except e a | .prod e a => inlineVars e ++ inlineVars a
-      | _ => []
-    let vs := fs.flatMap (inlineVars ·.ty)
-    n :: ((ps.zip as).filter (vs.contains ·.1)).flatMap (inlineNamed types ·.2)
+    let ps := (types.get? n).map (declFields · |>.1) |>.getD []
+    let ips := inlineParams types [] n
+    n :: ((ps.zip as).filter (ips.contains ·.1)).flatMap (inlineNamed types ·.2)
   | _ => []
 
 /-- Fields that hold, inline, a value of the type itself (directly, or
@@ -2317,6 +2337,35 @@ partial def hasLambda (b : List Stmt) : Bool :=
     | .loop b => hasLambda b
     | _ => false
 
+/-- Does a type hold a function? -/
+def hasFnTy : Ty → Bool
+  | .fn .. => true
+  | .list t | .array t | .option t => hasFnTy t
+  | .except a b | .prod a b | .map a b => hasFnTy a || hasFnTy b
+  | .named _ as => as.any hasFnTy
+  | _ => false
+
+/-- The generic functions whose type parameters must be `Send + Sync +
+'static`: those that build a closure (closures are `Send + Sync`, and so
+must be what they capture) or take or return a function, and those that
+call such a function (`[BEq α]` code comparing `Option α` builds
+`instBEqOption inst`, a closure: its `α` must be `'static` too). -/
+def staticFns (fns : List FnDecl) : Std.HashSet Name := Id.run do
+  let generic : Std.HashSet Name := fns.foldl (fun s f => if f.typeParams.isEmpty then s else s.insert f.name) {}
+  let gfns := fns.filter (generic.contains ·.name)
+  let calls : Std.HashMap Name (List Name) :=
+    gfns.foldl (fun m f => m.insert f.name ((blockNames f.body).filter generic.contains)) {}
+  let mut out : Std.HashSet Name := gfns.foldl (fun s f =>
+    if hasLambda f.body || f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret then s.insert f.name else s) {}
+  let mut changed := true
+  while changed do
+    changed := false
+    for f in gfns do
+      if !out.contains f.name && (calls.getD f.name []).any out.contains then
+        out := out.insert f.name
+        changed := true
+  return out
+
 /-- Drop the arguments of self calls that pass parameter `i` on unchanged. -/
 partial def dropSelfArgs (self : Name) (ps : List String) : Expr → Expr
   | .call g as =>
@@ -2360,8 +2409,8 @@ def fnDecl (f : FnDecl) : PM String := do
       let id := if used.contains n then id else "_" ++ id
       let id := if assigned.contains n then "mut " ++ id else id
       pure s!"{id}: {← ty t}"
-    let static := hasLambda f.body || f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret
-    -- closures are `Send + Sync`, and so must be what they capture
+    let static := (← read).staticFns.contains f.name || hasLambda f.body ||
+      f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret
     let gen := typeParams f.typeParams (if static then ": Clone + Send + Sync + 'static" else ": Clone")
     let ret ← if f.ret == .unit then pure "" else do pure s!" -> {← ty f.ret}"
     let src := match f.source with
@@ -2369,13 +2418,6 @@ def fnDecl (f : FnDecl) : PM String := do
       | none => ""
     let vis := if (← read).mod.isHidden f.name then "pub(crate)" else "pub"
     return s!"/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
-where
-  hasFnTy : Ty → Bool
-    | .fn .. => true
-    | .list t | .array t | .option t => hasFnTy t
-    | .except a b | .prod a b | .map a b => hasFnTy a || hasFnTy b
-    | .named _ as => as.any hasFnTy
-    | _ => false
 
 def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
@@ -2436,7 +2478,10 @@ def usesBigint (src : String) : Bool :=
     -- a `Nat`/`Int` that never appears by name: a gated function's result
     -- (a gated method's `Nat` argument always comes from one of these, or
     -- from a literal, parameter or field that names the type)
-    ["str_length(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", ".length()", ".size()", ".map_idx(",
+    -- (the string position functions all take or give a `Nat` offset,
+    -- which code on positions alone never names)
+    ["str_length(", "str_utf8_size(", "str_get(", "str_is_valid(", "str_prev(", "str_extract(",
+     "str_find(", "str_rev_find(", "str_find_str(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", ".length()", ".size()", ".map_idx(",
      ".zip_idx(", "_range(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
 
 /-- All generated files: (path relative to the crate root, contents). -/
@@ -2482,11 +2527,12 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
       if codable.contains d.name && !tys.all (codableTy codable.contains) then
         codable := codable.erase d.name
         changed := true
+  let statics := staticFns (mods.toList.flatMap (·.fns))
   let mut files := #[]
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
-    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m }
+    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m, staticFns := statics }
     files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures

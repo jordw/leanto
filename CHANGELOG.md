@@ -94,6 +94,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   calls itself at a deeper `Option` (polymorphic recursion) is rejected
   with an error at the call.
 
+- A weekly workflow (`slow.yml`) runs the scaling benchmarks (`bin/test
+  --perf`) and the corpus (`bin/corpus`, informational: its report is
+  kept as an artifact).
+
 ### Changed
 
 - Rust: function values are `Arc<dyn Fn(…) + Send + Sync>` and codecs are
@@ -133,6 +137,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   update what host code passes them; internal calls that own their
   argument call a hidden variant (`step_owned`), so generated files may
   gain such functions.
+- Arrays update in place in Python too, with the same ownership analysis
+  as TypeScript, Ruby, Java and Go (`Leanto/Own.lean`, "Python"): an array
+  only one place holds is a private list (`rt.Owned`), typed as the tuple
+  it stands for, and is made a tuple again wherever other code can see it
+  (`rt.freeze`, `rt.freeze_fields`, once). Public types are unchanged
+  (`tuple[T, ...]`), host code only ever receives tuples, and an `Owned`
+  list raises if it is ever compared. 16,000 pushes onto a state's field
+  in a loop: 0.49 s → 14 ms; 16,000 `set!`s through a step function:
+  1.1 s → 19 ms. Generated Python gains owned variants (`_step_st_owned`),
+  `rt.own` copies on entry to loops and freezes where ownership ends.
 - Lists built with `::` are linear in every language: a loop or fold that
   conses onto its accumulator, and a recursion that conses onto its own
   result (`f (x :: xs) = g x :: f xs`), keep the list reversed in an array
@@ -160,8 +174,58 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
 
+### Security
+
+- The standalone binary accepts only `leanprover/lean4:v4.36.0` (or
+  `leanprover/lean4:4.36.0`, `v4.36.0`, `4.36.0`) in a project's
+  `lean-toolchain`. It used to read only the version after the `:`, so
+  `someone/evil-lean:v4.36.0` passed and `lean --print-prefix` made elan
+  download and run that toolchain. `lean --print-prefix` now runs with
+  `ELAN_TOOLCHAIN` pinned, so a `lean-toolchain` in a parent directory is
+  never used either.
+- `leanto gen` writes and removes only regular files inside `--out`, through
+  real directories. It used to follow symlinks in `--out` (writing or
+  deleting files outside it, through a symlinked directory, file or
+  `.leanto-files`), and crashed with EISDIR when `.leanto-files` named `.`
+  or a directory. Manifest entries with `\`, `:` or empty components are
+  now ignored, along with `..` and absolute paths.
+- Imports use trust level 0 instead of 1024, so declarations leanto adds
+  are kernel-checked. SECURITY.md ("Running leanto on a project") says why
+  every command runs the project's initializers.
+- CI: every GitHub Action pinned to a commit SHA; elan installed from a
+  pinned, checksummed release (`docker/install-elan.sh`) instead of piping
+  `elan-init.sh` from elan's master into `sh`; `test.yml` read-only; the
+  Pages write permissions only on the deploy job; `.gitignore` covers
+  `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
+
 ### Fixed
 
+- Rust: `Array.modify` cloned the element before calling `f` while the
+  array still held it, so updating an array element of an array of arrays
+  (`xs.modify i (·.push x)`) copied that element every time. It is now
+  taken out first and updated in place when unshared.
+- Rust: a JSON decoding error named a whole number past 2^53 through
+  `i64`, so `1e20` was "the number 9223372036854775807" and `2^60` kept
+  all its digits; it is now written as JavaScript's `String(number)`
+  writes it (`100000000000000000000`, `1152921504606847000`), as the other
+  runtimes' messages do.
+- Rust: a generic function comparing values of a type built from its type
+  parameter (`[BEq α]` code calling `xs.contains (some x)` on
+  `List (Option α)`) did not compile (E0277: `A` cannot be sent between
+  threads safely): it builds the `Option α` instance, a closure, whose
+  builder needs `α: Send + Sync + 'static`. A generic function calling one
+  that needs that bound now has it too (Fixtures/GenericOption.lean,
+  `generic.hasSome`).
+- Rust: a type holding itself through a generic structure that keeps its
+  parameter inline in another one (`Held` in `Hold Held`, with
+  `structure Hold (α) where w : Wrap α`) was not boxed: rustc E0072,
+  recursive type without indirection. Parameters held inline are now
+  followed through named types (Fixtures/Trees.lean, `trees.held`).
+- Rust: a crate that used string positions but never named `Nat` or `Int`
+  (`s.endPos.prev h`, `s.utf8ByteSize == t.utf8ByteSize`) was generated
+  with `Nat` behind the off-by-default `bigint` feature and did not build
+  (E0425 on `rt::str_utf8_size`). The position functions now count as uses
+  of `Nat` (Fixtures/PlainStrPos.lean, built by bin/test).
 - R6 (audit/rs): two Lean modules whose names differ only in case or
   underscores (`HTTPServer` and `HttpServer`) got one file in Ruby, Python,
   Rust and Go (and in TypeScript and Java on case-insensitive file systems),
@@ -184,6 +248,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   (400,000 digits: 0.06 s, was 4 s), nor is parsing a long JSON string.
 - Rust: a constructor field named `out` (the encoder's buffer) made the
   generated JSON codec fail to compile.
+
+- `leanto check` and `leanto summary` accept paths: `Specs/`,
+  `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
+  trying to import module with anonymous name").
 
 ## [0.2.0] - 2026-11-30
 

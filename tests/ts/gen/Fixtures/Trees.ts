@@ -35,7 +35,19 @@ export type Odd =
 export type Chain =
   | { readonly tag: "link"; readonly n: bigint; readonly next: Chain | null };
 
-/** Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112) */
+export interface Wrap<A> {
+  readonly val: A;
+}
+
+export interface Hold<A> {
+  readonly w: Wrap<A>;
+}
+
+export type Held =
+  | { readonly tag: "stop" }
+  | { readonly tag: "link"; readonly n: bigint; readonly next: Hold<Held> };
+
+/** Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:124) */
 function Value_sum_forInLoop(_as2: readonly Value[], as_: readonly Value[], b: bigint): bigint {
   let i: number = 0;
   while (true) {
@@ -49,7 +61,7 @@ function Value_sum_forInLoop(_as2: readonly Value[], as_: readonly Value[], b: b
   }
 }
 
-/** Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59) */
+/** Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:71) */
 export function Tree_size(x: Tree): bigint {
   switch (x.tag) {
     case "node": {
@@ -59,7 +71,7 @@ export function Tree_size(x: Tree): bigint {
   }
 }
 
-/** Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62) */
+/** Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:74) */
 export function Tree_sizeList(x: readonly Tree[]): bigint {
   let headStack: readonly Tree[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -89,7 +101,7 @@ export function Tree_sizeList(x: readonly Tree[]): bigint {
   }
 }
 
-/** Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:67) */
+/** Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:79) */
 export function Tree_labels(x: Tree): readonly string[] {
   switch (x.tag) {
     case "node": {
@@ -100,7 +112,7 @@ export function Tree_labels(x: Tree): readonly string[] {
   }
 }
 
-/** Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:71) */
+/** Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:83) */
 export function Tree_depth(x: Tree): bigint {
   switch (x.tag) {
     case "node": {
@@ -116,7 +128,7 @@ export function Tree_depth(x: Tree): bigint {
   }
 }
 
-/** Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:75) */
+/** Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:87) */
 export function Tree_mapLabels(f: ((a0: string) => string), x: Tree): Tree {
   switch (x.tag) {
     case "node": {
@@ -127,7 +139,7 @@ export function Tree_mapLabels(f: ((a0: string) => string), x: Tree): Tree {
   }
 }
 
-/** Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:79) */
+/** Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:91) */
 export function Tree_render(x: Tree): string {
   switch (x.tag) {
     case "node": {
@@ -142,7 +154,7 @@ export function Tree_render(x: Tree): string {
   }
 }
 
-/** Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:84) */
+/** Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:96) */
 export function Tree_full(width: bigint, x: bigint, x2: string): Tree {
   if (x === 0n) {
     return { tag: "node", label: x2, children: [] };
@@ -152,7 +164,7 @@ export function Tree_full(width: bigint, x: bigint, x2: string): Tree {
   }
 }
 
-/** Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89) */
+/** Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:101) */
 export function Tree_path(x: bigint): Tree {
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -181,7 +193,7 @@ export function Tree_path(x: bigint): Tree {
   }
 }
 
-/** Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:97) */
+/** Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:109) */
 export function Value_render(x: Value): string {
   switch (x.tag) {
     case "null": {
@@ -214,7 +226,7 @@ export function Value_render(x: Value): string {
   }
 }
 
-/** Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:106) */
+/** Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:118) */
 export function Value_renderPairs(x: ReadonlyArray<readonly [string, Value]>): readonly string[] {
   let fstStack: readonly string[] = rt.stackNew();
   let sndStack: readonly Value[] = rt.stackNew();
@@ -249,7 +261,7 @@ export function Value_renderPairs(x: ReadonlyArray<readonly [string, Value]>): r
   }
 }
 
-/** Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112) */
+/** Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:124) */
 export function Value_sum(x: Value): bigint {
   switch (x.tag) {
     case "num": {
@@ -272,7 +284,7 @@ export function Value_sum(x: Value): bigint {
   }
 }
 
-/** Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122) */
+/** Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:134) */
 export function Value_sumPairs(x: ReadonlyArray<readonly [string, Value]>): bigint {
   let sndStack: readonly Value[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -303,7 +315,7 @@ export function Value_sumPairs(x: ReadonlyArray<readonly [string, Value]>): bigi
   }
 }
 
-/** Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127) */
+/** Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:139) */
 export function Value_sample(x: bigint): Value {
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -333,7 +345,7 @@ export function Value_sample(x: bigint): Value {
   }
 }
 
-/** Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133) */
+/** Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:145) */
 export function Value_get_(v: Value, k: string): Value | null {
   switch (v.tag) {
     case "obj": {
@@ -346,7 +358,7 @@ export function Value_get_(v: Value, k: string): Value | null {
   }
 }
 
-/** Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142) */
+/** Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:154) */
 export function Expr_eval(env: ReadonlyArray<readonly [string, bigint]>, x: Expr): bigint {
   while (true) {
     switch (x.tag) {
@@ -384,7 +396,7 @@ export function Expr_eval(env: ReadonlyArray<readonly [string, bigint]>, x: Expr
   }
 }
 
-/** Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149) */
+/** Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:161) */
 export function Stmt_exec(env: ReadonlyArray<readonly [string, bigint]>, x: Stmt): ReadonlyArray<readonly [string, bigint]> {
   switch (x.tag) {
     case "assign": {
@@ -408,7 +420,7 @@ export function Stmt_exec(env: ReadonlyArray<readonly [string, bigint]>, x: Stmt
   }
 }
 
-/** Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154) */
+/** Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:166) */
 export function Stmt_execList(env: ReadonlyArray<readonly [string, bigint]>, x: readonly Stmt[]): ReadonlyArray<readonly [string, bigint]> {
   let i: number = 0;
   while (true) {
@@ -422,7 +434,7 @@ export function Stmt_execList(env: ReadonlyArray<readonly [string, bigint]>, x: 
   }
 }
 
-/** Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161) */
+/** Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:173) */
 export function Expr_render(x: Expr): string {
   switch (x.tag) {
     case "lit": {
@@ -451,7 +463,7 @@ export function Expr_render(x: Expr): string {
   }
 }
 
-/** Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168) */
+/** Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:180) */
 export function Stmt_render(x: Stmt): string {
   switch (x.tag) {
     case "assign": {
@@ -471,7 +483,7 @@ export function Stmt_render(x: Stmt): string {
   }
 }
 
-/** Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172) */
+/** Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:184) */
 export function Stmt_renderList(x: readonly Stmt[]): string {
   let headStack: readonly Stmt[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -501,7 +513,7 @@ export function Stmt_renderList(x: readonly Stmt[]): string {
   }
 }
 
-/** Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177) */
+/** Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:189) */
 export function Expr_chain(n: bigint): Expr {
   const assigns = rt.range(n).map((i: bigint): Stmt => {
     const x3 = "x" + String(i);
@@ -515,7 +527,7 @@ export function Expr_chain(n: bigint): Expr {
   return { tag: "block", body: [...assigns, { tag: "ifPos", cond: { tag: "var", x: "x0" }, thenS: [{ tag: "assign", x: "y", e: { tag: "lit", n: 7n } }, ...x29], elseS: [{ tag: "skip" }, ...x29] }, ...x29], result: { tag: "mul", a: { tag: "var", x: "x" + String(rt.natSub(n, 1n)) }, b: { tag: "lit", n: 2n } } };
 }
 
-/** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186) */
+/** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:198) */
 export function Even_ofNat(x: bigint): Even {
   if (x === 0n) {
     return { tag: "zero" };
@@ -525,7 +537,7 @@ export function Even_ofNat(x: bigint): Even {
   }
 }
 
-/** Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189) */
+/** Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:201) */
 export function Odd_ofNat(x: bigint): Odd {
   if (x === 0n) {
     return { tag: "succ", e: { tag: "zero" }, alt: null };
@@ -540,7 +552,7 @@ export function Odd_ofNat(x: bigint): Odd {
   }
 }
 
-/** Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195) */
+/** Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:207) */
 export function Even_count(x: Even): readonly [bigint, bigint] {
   switch (x.tag) {
     case "zero": {
@@ -556,7 +568,7 @@ export function Even_count(x: Even): readonly [bigint, bigint] {
   }
 }
 
-/** Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199) */
+/** Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:211) */
 export function Odd_count(x: Odd): readonly [bigint, bigint] {
   switch (x.tag) {
     case "succ": {
@@ -576,7 +588,7 @@ export function Odd_count(x: Odd): readonly [bigint, bigint] {
   }
 }
 
-/** Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203) */
+/** Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:215) */
 export function Chain_down(x: bigint): Chain {
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -605,7 +617,7 @@ export function Chain_down(x: bigint): Chain {
   }
 }
 
-/** Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:208) */
+/** Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:220) */
 export function Chain_sum(x: Chain): bigint {
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
@@ -636,6 +648,69 @@ export function Chain_sum(x: Chain): bigint {
           continue;
         }
         break;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:225) */
+export function Held_down(x: bigint): Held {
+  let nStack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  while (true) {
+    if (x === 0n) {
+      let result: Held = { tag: "stop" };
+      while (true) {
+        if (depth === 0n) {
+          return result;
+        } else {
+          depth = rt.natSub(depth, 1n);
+          const n2 = rt.stackTop(nStack);
+          nStack = rt.stackPop(nStack);
+          const r2 = result as Held;
+          result = { tag: "link", n: n2 + 1n, next: { w: { val: r2 } } };
+          continue;
+        }
+      }
+    } else {
+      const n = rt.natSub(x, 1n);
+      nStack = rt.stackPush(nStack, n);
+      depth = depth + 1n;
+      x = n;
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:230) */
+export function Held_sum(x: Held): bigint {
+  let nStack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  while (true) {
+    switch (x.tag) {
+      case "stop": {
+        let result: bigint = 0n;
+        while (true) {
+          if (depth === 0n) {
+            return result;
+          } else {
+            depth = rt.natSub(depth, 1n);
+            const n2 = rt.stackTop(nStack);
+            nStack = rt.stackPop(nStack);
+            const r2 = result;
+            result = n2 + r2;
+            continue;
+          }
+        }
+        break;
+      }
+      case "link": {
+        const n = x.n;
+        const next2 = x.next;
+        nStack = rt.stackPush(nStack, n);
+        depth = depth + 1n;
+        x = next2.w.val;
+        continue;
       }
     }
   }

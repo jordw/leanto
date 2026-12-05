@@ -21,6 +21,25 @@ module Lean
 
   module_function
 
+  # Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774)
+  def list_elem_at_option_t(inst, a, x)
+    i = 0
+    while true
+      if i >= x.length
+        return false
+      else
+        head = x[i]
+        x4 = inst.beq.(a, head)
+        if x4
+          return x4
+        else
+          i = i + 1
+          next
+        end
+      end
+    end
+  end
+
   # Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)
   def option_bind_at_option_t(x, x2)
     if x.nil?
@@ -131,6 +150,11 @@ module Lean
     Substring_Raw.new(str: s, start_pos: 0, stop_pos: Leanto::Rt.string_utf8_size(s))
   end
 
+  # Lean: `instBEqOption` (Init/Core.lean:19)
+  def inst_b_eq_option(inst)
+    BEq.new(beq: ->(x, x2) { inst_b_eq_option_beq(inst, x, x2) })
+  end
+
   # Lean: `instBEqOption.beq` (Init/Core.lean:19)
   def inst_b_eq_option_beq(inst, x, x2)
     if x.nil?
@@ -194,6 +218,25 @@ module Lean
       x2
     else
       list_get_last(x)
+    end
+  end
+
+  # Lean: `List.elem` (Init/Data/List/Basic.lean:774)
+  def list_elem(inst, a2, x)
+    i = 0
+    while true
+      if i >= x.length
+        return false
+      else
+        head = x[i]
+        x4 = inst.beq.(a2, head)
+        if x4
+          return x4
+        else
+          i = i + 1
+          next
+        end
+      end
     end
   end
 
@@ -422,6 +465,17 @@ module Lean
     end
   end
 
+  # Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325)
+  def array_is_eqv(xs, ys, p)
+    x = xs.length
+    x == ys.length && array_is_eqv_aux(xs, ys, p, x)
+  end
+
+  # Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341)
+  def array_inst_b_eq(inst)
+    BEq.new(beq: ->(xs, ys) { array_is_eqv(xs, ys, inst.beq) })
+  end
+
   # Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
   def array_append_list(as2, bs)
     bs.reduce(as2) { |xs, v| Leanto::Rt.push_owned(xs, v) }
@@ -553,6 +607,11 @@ module Lean
         tail.reduce("[" + inst.to_string.(head)) { |l, r| l + ", " + inst.to_string.(r) } + "]"
       end
     end
+  end
+
+  # Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)
+  def inst_to_string_array(inst)
+    ToString.new(to_string: ->(xs) { "\#" + list_to_string(inst, xs) })
   end
 
   # Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)
@@ -1216,5 +1275,5 @@ module Lean
     @ordering_codec ||= Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze)
   end
 
-  private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
+  private_class_method :list_get_last, :array_is_eqv, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
 end

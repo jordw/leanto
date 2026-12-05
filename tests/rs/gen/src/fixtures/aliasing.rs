@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Map, Nat};
-use crate::lean::{inst_to_string_nat, inst_to_string_string, list_to_string};
+use crate::lean::{BEq, array_inst_b_eq, array_is_eqv_aux, inst_b_eq_of_decidable_eq, inst_to_string_array, inst_to_string_nat, inst_to_string_string, list_beq, list_elem, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(dead_code)]
@@ -25,6 +25,13 @@ pub struct Hold {
     pub log: List<Nat>,
     pub tags: List<String>,
     pub n: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) struct Tally {
+    pub hits: List<Nat>,
+    pub names: List<Nat>,
 }
 
 /// JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5).
@@ -338,7 +345,192 @@ pub fn hold_step(h: Hold, i: Nat) -> Hold {
     }
 }
 
-/// Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)
+/// Lean: `Fixtures.Aliasing.instBEqTally` (Fixtures/Aliasing.lean:157)
+pub(crate) fn inst_b_eq_tally() -> BEq<Tally> {
+    BEq { beq: Arc::new(inst_b_eq_tally_beq) }
+}
+
+/// Lean: `Fixtures.Aliasing.instBEqTally.beq` (Fixtures/Aliasing.lean:157)
+pub(crate) fn inst_b_eq_tally_beq(x: Tally, x2: Tally) -> bool {
+    let x4 = x.hits.length();
+    let x6 = x4 == x2.hits.length();
+    if x6 {
+        array_is_eqv_aux(x.hits, x2.hits, Arc::new(move |a: Nat, b: Nat| a == b), x4) && list_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a2: Nat, b2: Nat| a2 == b2)), x.names, x2.names)
+    } else { x6 }
+}
+
+/// Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:159)
+pub(crate) fn push_until(mut arr: List<Nat>, target: List<Nat>, mut x: Nat) -> Nat {
+    loop {
+        if x == 0 {
+            return arr.length();
+        } else {
+            let n = x - 1;
+            let x4 = arr.length();
+            let x6 = x4 == target.length();
+            let y = if x6 {
+                array_is_eqv_aux(arr.clone(), target.clone(), Arc::new(move |a: Nat, b: Nat| a == b), x4)
+            } else { x6 };
+            if y {
+                return arr.length();
+            } else {
+                (arr, x) = (arr.clone().push(arr.length()), n);
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:164)
+pub(crate) fn tally_go(mut t: Tally, mut x: Nat) -> Tally {
+    loop {
+        if x == 0 {
+            return t;
+        } else {
+            let n = x - 1;
+            (t, x) = (Tally {
+                hits: t.hits.push(n.clone()),
+                names: t.names.append(List::cons(&n * 2, List::new())),
+            }, n.clone());
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.noTally` (Fixtures/Aliasing.lean:169)
+pub(crate) fn no_tally() -> Tally {
+    Tally { hits: List::new(), names: List::new() }
+}
+
+/// Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:171)
+pub(crate) fn join_set(b: bool, other: List<Nat>, k: Nat) -> List<Nat> {
+    let y = if b { push_n(List::new(), k) } else { other };
+    rt::panic_unless(0 < y.length(), &String::from("Error: index out of bounds"), y.set(&Nat::from(0), Nat::from(7)))
+}
+
+/// Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:176)
+pub(crate) fn set_copy(a: List<Nat>, i: Nat) -> Nat {
+    let b = rt::panic_unless(0 < a.length(), &String::from("Error: index out of bounds"), a.set(&Nat::from(0), i));
+    b.fold(Nat::from(0), |x1, x2| x1 + x2)
+}
+
+/// Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:181)
+pub(crate) fn push_self(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
+    loop {
+        if x == 0 {
+            return arr;
+        } else {
+            let n = x - 1;
+            (arr, x) = (arr.clone().push(set_copy(arr, n.clone())), n);
+            continue;
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:187)
+pub(crate) fn mix_go(mut arr: List<Nat>, other: List<Nat>, mut x: Nat) -> List<Nat> {
+    loop {
+        if x == 0 {
+            return arr;
+        } else {
+            let n = x - 1;
+            if &n % 2 == 0 {
+                (arr, x) = (other.clone(), n);
+                continue;
+            } else {
+                (arr, x) = (push_n(List::new(), n.clone()), n);
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:192)
+pub(crate) fn run_compared(w: String, n: Nat) -> String {
+    let x7 = inst_to_string_nat();
+    if w == "eqArr" {
+        let x13: List<Nat> = List::new();
+        let a5 = push_n(x13.clone(), n.clone());
+        let x35 = a5.length();
+        let x37 = x35 == a5.length();
+        let y2 = if x37 {
+            array_is_eqv_aux(a5.clone(), a5.clone(), Arc::new(move |a4: Nat, b4: Nat| a4 == b4), x35)
+        } else { x37 };
+        let y = if y2 { String::from("true") } else { String::from("false") };
+        let x45 = List::new().push(Nat::from(0));
+        let x46 = a5.length();
+        let x48 = x46 == x45.length();
+        let y4 = if x48 {
+            array_is_eqv_aux(a5.clone(), x45, Arc::new(move |a3: Nat, b3: Nat| a3 == b3), x46)
+        } else { x48 };
+        let y3 = if y4 { String::from("true") } else { String::from("false") };
+        let x53 = push_until(x13.clone(), List::new().push(Nat::from(0)).push(Nat::from(1)).push(Nat::from(2)), n.clone()).to_string() + " " + &push_until(x13.clone(), List::new().push(Nat::from(0)).push(Nat::from(5)), n.clone()).to_string() + " " + &y + " " + &y3 + " ";
+        let x54 = push_n(a5.clone(), Nat::from(1));
+        let x55 = x54.length();
+        if x55 == a5.length() {
+            if array_is_eqv_aux(x54, a5, Arc::new(move |a2: Nat, b2: Nat| a2 == b2), x55) {
+                return x53 + "true";
+            }
+        }
+        x53 + "false"
+    } else if w == "eqTally" {
+        let a6 = tally_go(no_tally(), n);
+        let c = tally_go(a6.clone(), Nat::from(1));
+        let y5 = if inst_b_eq_tally_beq(a6.clone(), a6.clone()) { String::from("true") } else { String::from("false") };
+        let y6 = if inst_b_eq_tally_beq(a6.clone(), c.clone()) { String::from("true") } else { String::from("false") };
+        let y7 = if inst_b_eq_tally_beq(c.clone(), c.clone()) { String::from("true") } else { String::from("false") };
+        let x87 = a6.hits.length();
+        let x89 = x87 == a6.hits.length();
+        let y9 = if x89 {
+            array_is_eqv_aux(a6.hits.clone(), a6.hits.clone(), Arc::new(move |a: Nat, b: Nat| a == b), x87)
+        } else { x89 };
+        let y8 = if y9 { String::from("true") } else { String::from("false") };
+        let y10 = if list_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a7: Nat, b5: Nat| a7 == b5)), a6.names.clone(), c.names) { String::from("true") } else { String::from("false") };
+        y5 + " " + &y6 + " " + &y7 + " " + &y8 + " " + &y10 + " " + &(String::from("#") + &list_to_string(x7, a6.hits))
+    } else if w == "inMap" {
+        let a8 = tally_go(no_tally(), n);
+        let x113: Map<String, Tally> = Map::new();
+        let m = x113.insert(String::from("a"), a8.clone());
+        let a22 = tally_go(a8.clone(), Nat::from(2));
+        let m2 = m.clone().insert(String::from("b"), a22.clone());
+        let x118 = m2.get_opt(&String::from("a")).map(|x2| x2.hits);
+        let y11 = x118.unwrap_or(List::new().push(Nat::from(9)));
+        let x129 = m2.get_d(&String::from("b"), a8.clone());
+        let y12 = if inst_b_eq_tally_beq(m.get_d(&String::from("a"), a22.clone()), a8) { String::from("true") } else { String::from("false") };
+        let x139 = String::from("#") + &list_to_string(x7.clone(), y11) + " " + &list_to_string(x7.clone(), x129.names.clone()) + " " + &y12 + " ";
+        if inst_b_eq_tally_beq(x129, a22) { x139 + "true" } else { x139 + "false" }
+    } else {
+        let x148 = w == "arrInList";
+        if x148 {
+            let a9 = push_n(List::new(), n.clone());
+            let xs = List::cons(a9.clone(), List::cons(List::new().push(Nat::from(7)), List::new()));
+            let x158 = tally_go(no_tally(), n.clone());
+            let ts = List::cons(x158.clone(), List::new());
+            let x162 = array_inst_b_eq(inst_b_eq_of_decidable_eq(Arc::new(move |a10: Nat, b6: Nat| a10 == b6)));
+            let y13 = if list_elem(x162.clone(), a9, xs.clone()) { String::from("true") } else { String::from("false") };
+            let y14 = if list_elem(x162, push_n(List::new().push(Nat::from(1)), n), xs.clone()) { String::from("true") } else { String::from("false") };
+            let y15 = if list_elem(inst_b_eq_tally(), x158, ts) { String::from("true") } else { String::from("false") };
+            y13 + " " + &y14 + " " + &y15 + " " + &list_to_string(inst_to_string_array(x7), xs)
+        } else {
+            let x187 = w == "joinSet";
+            if x187 {
+                let o = List::new().push(Nat::from(1)).push(Nat::from(2));
+                String::from("#") + &list_to_string(x7.clone(), join_set(x187, o.clone(), n.clone())) + " " + &(String::from("#") + &list_to_string(x7.clone(), join_set(x148, o.clone(), n.clone()))) + " " + &(String::from("#") + &list_to_string(x7.clone(), o.clone()))
+            } else if w == "pushSelf" {
+                let o2 = List::new().push(Nat::from(1)).push(Nat::from(2));
+                String::from("#") + &list_to_string(x7.clone(), push_self(List::new(), n.clone())) + " " + &(String::from("#") + &list_to_string(x7.clone(), push_self(o2.clone(), n.clone()))) + " " + &(String::from("#") + &list_to_string(x7.clone(), o2.clone()))
+            } else if w == "backEdge" {
+                let o3 = List::new().push(Nat::from(1)).push(Nat::from(2));
+                let x251 = mix_go(List::new(), o3.clone(), n.clone());
+                let x254 = rt::panic_unless(0 < x251.length(), &String::from("Error: index out of bounds"), x251.set(&Nat::from(0), Nat::from(7)));
+                let x266 = mix_go(List::new().push(Nat::from(3)), o3.clone(), n + 1);
+                String::from("#") + &list_to_string(x7.clone(), x254) + " " + &(String::from("#") + &list_to_string(x7.clone(), rt::panic_unless(1 < x266.length(), &String::from("Error: index out of bounds"), x266.clone().set(&Nat::from(1), Nat::from(8))))) + " " + &(String::from("#") + &list_to_string(x7.clone(), o3))
+            } else { String::from("unknown") }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:225)
 pub fn run_alias(w: String, n: Nat) -> String {
     let x27 = inst_to_string_string();
     let x28 = inst_to_string_nat();
@@ -565,7 +757,7 @@ pub fn run_alias(w: String, n: Nat) -> String {
                         let b12 = hold_step(a14.clone(), Nat::from(3));
                         let c5 = hold_run(a14.clone(), Nat::from(1));
                         String::from("#") + &list_to_string(x28.clone(), x757) + &list_to_string(x27.clone(), x760) + " " + &(String::from("#") + &list_to_string(x28.clone(), a14.log)) + &list_to_string(x27.clone(), a14.tags) + " " + &(String::from("#") + &list_to_string(x28.clone(), b12.log)) + " " + &(String::from("#") + &list_to_string(x28.clone(), c5.log)) + &list_to_string(x27.clone(), c5.tags)
-                    } else { String::from("unknown") }
+                    } else { run_compared(w, n) }
                 }
             }
         }

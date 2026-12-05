@@ -10,7 +10,7 @@ def samples : List String := ["", "a", "é", "aé😀b", "日本", "x😀"]
 def preds : List (Char → Bool) := [(· == 'é'), (· == 'b'), fun _ => true, fun c => c.toNat > 127]
 
 /-- The string patterns searched for. -/
-def pats : List String := ["", "é", "😀b", "本", "a"]
+def pats : List String := ["", "é", "😀b", "本", "a", "aé😀b", "aé😀bx"]
 
 def showOpt : Option Nat → String
   | some n => toString n
@@ -41,3 +41,10 @@ def main : IO Unit := do
         IO.println s!"fstr {s.length} {i} {k} {showOpt (findStrRaw s i pat)}"
       for j in List.range n do
         IO.println s!"extract {s.length} {i} {j} {(String.Pos.Raw.extract s p ⟨j⟩).toList.map Char.toNat}"
+    -- searches from far past the end (past 2^64 too)
+    for i in [s.utf8ByteSize + 10, 2 ^ 64 + 3] do
+      for (pr, k) in preds.zipIdx do
+        IO.println s!"find {s.length} {i} {k} {showOpt (findRaw s i pr)}"
+        IO.println s!"rev {s.length} {i} {k} {showOpt (revFindRaw s i pr)}"
+      for (pat, k) in pats.zipIdx do
+        IO.println s!"fstr {s.length} {i} {k} {showOpt (findStrRaw s i pat)}"

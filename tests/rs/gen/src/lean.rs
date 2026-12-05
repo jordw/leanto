@@ -86,6 +86,25 @@ impl Ordering {
     }
 }
 
+/// Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774)
+pub(crate) fn list_elem_at_option_t<T: Clone>(inst: BEq<Option<T>>, a: Option<T>, x: List<Option<T>>) -> bool {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return false;
+        } else {
+            let head = x[i].clone();
+            let x4 = (inst.beq)(a.clone(), head);
+            if x4 {
+                return x4;
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
 /// Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)
 pub(crate) fn option_bind_at_option_t<B: Clone + Send + Sync + 'static, T: Clone + Send + Sync + 'static>(x: Option<Option<T>>, x2: Arc<dyn Fn(Option<T>) -> Option<B> + Send + Sync>) -> Option<B> {
     let val = x?;
@@ -166,6 +185,11 @@ pub(crate) fn string_to_raw_substring(s: String) -> SubstringRaw {
     SubstringRaw { str: s.clone(), start_pos: Nat::from(0), stop_pos: rt::str_utf8_size(&s) }
 }
 
+/// Lean: `instBEqOption` (Init/Core.lean:19)
+pub(crate) fn inst_b_eq_option<A: Clone + Send + Sync + 'static>(inst: BEq<A>) -> BEq<Option<A>> {
+    BEq { beq: Arc::new(move |x: Option<A>, x2: Option<A>| inst_b_eq_option_beq(inst.clone(), x, x2)) as Arc<dyn Fn(Option<A>, Option<A>) -> bool + Send + Sync> }
+}
+
 /// Lean: `instBEqOption.beq` (Init/Core.lean:19)
 pub(crate) fn inst_b_eq_option_beq<A: Clone>(inst: BEq<A>, x: Option<A>, x2: Option<A>) -> bool {
     match x {
@@ -218,6 +242,25 @@ pub(crate) fn list_get_last<A: Clone>(x: List<A>) -> A {
 /// Lean: `List.getLastD` (Init/Data/List/Basic.lean:329)
 pub(crate) fn list_get_last_d<A: Clone>(x: List<A>, x2: A) -> A {
     if x.is_empty() { x2 } else { list_get_last(x) }
+}
+
+/// Lean: `List.elem` (Init/Data/List/Basic.lean:774)
+pub(crate) fn list_elem<A: Clone>(inst: BEq<A>, a2: A, x: List<A>) -> bool {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return false;
+        } else {
+            let head = x[i].clone();
+            let x4 = (inst.beq)(a2.clone(), head);
+            if x4 {
+                return x4;
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
 }
 
 /// Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
@@ -431,6 +474,17 @@ pub(crate) fn array_is_eqv_aux<A: Clone + Send + Sync + 'static>(xs: List<A>, ys
     }
 }
 
+/// Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325)
+pub(crate) fn array_is_eqv<A: Clone + Send + Sync + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool + Send + Sync>) -> bool {
+    let x = xs.length();
+    x == ys.length() && array_is_eqv_aux(xs, ys.clone(), p, x.clone())
+}
+
+/// Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341)
+pub(crate) fn array_inst_b_eq<A: Clone + Send + Sync + 'static>(inst: BEq<A>) -> BEq<List<A>> {
+    BEq { beq: Arc::new(move |xs: List<A>, ys: List<A>| array_is_eqv(xs, ys, inst.beq.clone())) as Arc<dyn Fn(List<A>, List<A>) -> bool + Send + Sync> }
+}
+
 /// Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
 pub(crate) fn array_append_list<A: Clone + Send + Sync + 'static>(as2: List<A>, bs: List<A>) -> List<A> {
     bs.fold(as2, |xs, v| xs.push(v))
@@ -548,6 +602,11 @@ pub(crate) fn list_to_string<A: Clone + Send + Sync + 'static>(inst: ToString<A>
             rt::str_push(tail.fold(String::from("[") + &(inst.to_string)(head), |l, r| l + ", " + &(inst.to_string)(r)), ']')
         }
     }
+}
+
+/// Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)
+pub(crate) fn inst_to_string_array<A: Clone + Send + Sync + 'static>(inst: ToString<A>) -> ToString<List<A>> {
+    ToString { to_string: Arc::new(move |xs: List<A>| String::from("#") + &list_to_string(inst.clone(), xs)) as Arc<dyn Fn(List<A>) -> String + Send + Sync> }
 }
 
 /// Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)

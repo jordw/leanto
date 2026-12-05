@@ -49,6 +49,22 @@ class Std_Legacy_Range:
     step: int
 
 
+def list_elem_at_option_t[T](inst: BEq[T | None], a: T | None, x: tuple[T | None, ...]) -> bool:
+    """Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774)."""
+    i: int = 0
+    while True:
+        if i >= len(x):
+            return False
+        else:
+            head = x[i]
+            x4 = inst.beq(a, head)
+            if x4:
+                return x4
+            else:
+                i = i + 1
+                continue
+
+
 def option_bind_at_option_t[B, T](x: rt.Some[T | None] | None, x2: Callable[[T | None], B | None]) -> B | None:
     """Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)."""
     if x is None:
@@ -148,6 +164,11 @@ def string_to_raw_substring(s: str) -> Substring_Raw:
     return Substring_Raw(str=s, start_pos=0, stop_pos=rt.string_utf8_size(s))
 
 
+def inst_b_eq_option[A](inst: BEq[A]) -> BEq[A | None]:
+    """Lean: `instBEqOption` (Init/Core.lean:19)."""
+    return BEq(beq=lambda x, x2: inst_b_eq_option_beq(inst, x, x2))
+
+
 def inst_b_eq_option_beq[A](inst: BEq[A], x: A | None, x2: A | None) -> bool:
     """Lean: `instBEqOption.beq` (Init/Core.lean:19)."""
     if x is None:
@@ -204,6 +225,22 @@ def list_get_last_d[A](x: tuple[A, ...], x2: A) -> A:
         return x2
     else:
         return _list_get_last(x)
+
+
+def list_elem[A](inst: BEq[A], a2: A, x: tuple[A, ...]) -> bool:
+    """Lean: `List.elem` (Init/Data/List/Basic.lean:774)."""
+    i: int = 0
+    while True:
+        if i >= len(x):
+            return False
+        else:
+            head = x[i]
+            x4 = inst.beq(a2, head)
+            if x4:
+                return x4
+            else:
+                i = i + 1
+                continue
 
 
 def list_drop_while[A](p: Callable[[A], bool], x: tuple[A, ...]) -> tuple[A, ...]:
@@ -382,7 +419,7 @@ def array_append_list_foldl[A](x: tuple[A, ...], x2: tuple[A, ...]) -> tuple[A, 
             return x
         else:
             head = x2[i]
-            x, i = rt.array_push(x, head), i + 1
+            x, i = rt.push_owned(x, head), i + 1
             continue
 
 
@@ -406,9 +443,20 @@ def array_is_eqv_aux[A](xs: tuple[A, ...], ys: tuple[A, ...], p: Callable[[A, A]
                 return x5
 
 
+def _array_is_eqv[A](xs: tuple[A, ...], ys: tuple[A, ...], p: Callable[[A, A], bool]) -> bool:
+    """Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325)."""
+    x = len(xs)
+    return x == len(ys) and array_is_eqv_aux(xs, ys, p, x)
+
+
+def array_inst_b_eq[A](inst: BEq[A]) -> BEq[tuple[A, ...]]:
+    """Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341)."""
+    return BEq(beq=lambda xs, ys: _array_is_eqv(xs, ys, inst.beq))
+
+
 def _array_append_list[A](as2: tuple[A, ...], bs: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)."""
-    return functools.reduce(lambda xs, v: rt.array_push(xs, v), bs, as2)
+    return functools.reduce(lambda xs, v: rt.push_owned(xs, v), bs, as2)
 
 
 def list_get_last_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
@@ -455,7 +503,7 @@ def list_of_fn[A](n: int, f: Callable[[int], A]) -> tuple[A, ...]:
 
 def list_set_tr[A](l: tuple[A, ...], n: int, a2: A) -> tuple[A, ...]:
     """Lean: `List.setTR` (Init/Data/List/Impl.lean:60)."""
-    return _private_init_data_list_impl_0_list_set_tr_go(l, a2, l, n, ())
+    return _private_init_data_list_impl_0_list_set_tr_go(l, a2, l, n, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_set_tr_go[A](l: tuple[A, ...], a2: A, a3: tuple[A, ...], a4: int, a5: tuple[A, ...]) -> tuple[A, ...]:
@@ -467,16 +515,16 @@ def _private_init_data_list_impl_0_list_set_tr_go[A](l: tuple[A, ...], a2: A, a3
         else:
             head = a3[i]
             if a4 == 0:
-                return a5 + rt.list_cons(a2, a3[i + 1:])
+                return rt.freeze(rt.append_owned(a5, rt.list_cons(a2, a3[i + 1:])))
             else:
                 n = rt.nat_sub(a4, 1)
-                i, a4, a5 = i + 1, n, rt.array_push(a5, head)
+                i, a4, a5 = i + 1, n, rt.push_owned(a5, head)
                 continue
 
 
 def list_flat_map_tr[A, B](f: Callable[[A], tuple[B, ...]], as2: tuple[A, ...]) -> tuple[B, ...]:
     """Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)."""
-    return _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, ())
+    return _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_flat_map_tr_go[A, B](f: Callable[[A], tuple[B, ...]], a2: tuple[A, ...], a3: tuple[B, ...]) -> tuple[B, ...]:
@@ -484,6 +532,7 @@ def _private_init_data_list_impl_0_list_flat_map_tr_go[A, B](f: Callable[[A], tu
     i: int = 0
     while True:
         if i >= len(a2):
+            a3 = rt.freeze(a3)
             return a3
         else:
             head = a2[i]
@@ -493,7 +542,7 @@ def _private_init_data_list_impl_0_list_flat_map_tr_go[A, B](f: Callable[[A], tu
 
 def list_take_while_tr[A](p: Callable[[A], bool], l: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.takeWhileTR` (Init/Data/List/Impl.lean:224)."""
-    return _private_init_data_list_impl_0_list_take_while_tr_go(p, l, l, ())
+    return _private_init_data_list_impl_0_list_take_while_tr_go(p, l, l, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], bool], l: tuple[A, ...], a2: tuple[A, ...], a3: tuple[A, ...]) -> tuple[A, ...]:
@@ -505,9 +554,10 @@ def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], boo
         else:
             head = a2[i]
             if p(head):
-                i, a3 = i + 1, rt.array_push(a3, head)
+                i, a3 = i + 1, rt.push_owned(a3, head)
                 continue
             else:
+                a3 = rt.freeze(a3)
                 return a3
 
 
@@ -522,6 +572,11 @@ def list_to_string[A](inst: ToString[A], x: tuple[A, ...]) -> str:
             return "[" + inst.to_string(head) + "]"
         else:
             return functools.reduce(lambda l, r: l + ", " + inst.to_string(r), tail, "[" + inst.to_string(head)) + "]"
+
+
+def inst_to_string_array[A](inst: ToString[A]) -> ToString[tuple[A, ...]]:
+    """Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)."""
+    return ToString(to_string=lambda xs: "#" + list_to_string(inst, xs))
 
 
 def string_pos_raw_offset_of_pos_aux(s: str, pos: int, i: int, offset: int) -> int:
