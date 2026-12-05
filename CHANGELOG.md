@@ -429,9 +429,6 @@ From the Go backend audit (audit/go/REPORT.md):
   state with more than 65536 events stops the search with an error instead
   of replaying a different run. The Raft model hashes its ghost elections
   as a set, as its `BEq` compares them.
-- `leanto check` and `leanto summary` accept paths: `Specs/`,
-  `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
-  trying to import module with anonymous name").
 
 ## [0.2.0] - 2026-11-30
 
