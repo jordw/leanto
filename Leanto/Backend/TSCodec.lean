@@ -93,13 +93,15 @@ partial def codecOf : Ty → CM String
 /-- `key: <encoded v.key>` -/
 def encField (f : Field) : CM String := do
   let k := fieldId f.name
+  -- the JSON key, Lean's name (`get?`), where the property is `get_`
+  let jk := if f.jsonKey == k then k else jsonString f.jsonKey
   match f.ty with
-  | .string | .bool | .char => return s!"{k}: v.{k}"
-  | t => return s!"{k}: {← codecOf t}.encode(v.{k})"
+  | .string | .bool | .char => return s!"{jk}: v.{k}"
+  | t => return s!"{jk}: {← codecOf t}.encode(v.{k})"
 
 def decField (f : Field) : CM String := do
   let k := fieldId f.name
-  return s!"{k}: rt.decodeField(o, path, {jsonString k}, {← codecOf f.ty})"
+  return s!"{k}: rt.decodeField(o, path, {jsonString f.jsonKey}, {← codecOf f.ty})"
 
 def obj (fs : List String) : String :=
   if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }"
@@ -113,15 +115,15 @@ def members (d : TypeDecl) (name : String) (ind : String) : CM String := do
     return s!"{ind}encode: (v): rt.Json => ({obj enc}),\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});\n" ++
       s!"{ind}  return {obj dec};\n{ind}},\n"
-  | .enum _ cs =>
+  | .enum _ cs ts =>
     return s!"{ind}encode: (v) => v,\n" ++
-      s!"{ind}decode: (j, path = \"$\") => rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (cs.map jsonString)}]),\n"
+      s!"{ind}decode: (j, path = \"$\") => rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (cs.map (jsonString ∘ enumTag cs ts))}]),\n"
   | .union _ _ cs =>
     let encs ← cs.mapM fun c => do
-      return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM encField))};\n"
+      return s!"{ind}    case {jsonString c.jsonTag}: return {obj (s!"tag: {jsonString c.jsonTag}" :: (← c.fields.mapM encField))};\n"
     let decs ← cs.mapM fun c => do
-      return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM decField))};\n"
-    let tags := ", ".intercalate (cs.map (jsonString ·.name))
+      return s!"{ind}    case {jsonString c.jsonTag}: return {obj (s!"tag: {jsonString c.jsonTag}" :: (← c.fields.mapM decField))};\n"
+    let tags := ", ".intercalate (cs.map (jsonString ·.jsonTag))
     return s!"{ind}encode: (v): rt.Json => \{\n{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
       s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"

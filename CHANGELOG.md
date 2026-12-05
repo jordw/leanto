@@ -30,6 +30,12 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `transform_values`, `filter_map` and Hash-returning `select`/`reject`.
   Benchmark `perf.mapGetPresent`. tests/rb/host: a host project whose
   names collide with Ruby's (audit/rb/REPORT.md).
+- Proofs/Impl.lean: most of the `Leanto.Impl` definitions Lower uses in
+  place of a library string function are proved equal to it (compare,
+  `isNat`/`toNat?`/`isInt`/`toInt?`, `startsWith`/`endsWith`, `take`/`drop`,
+  the predicate and `Char` pattern functions, `trimAscii`, `split`, and the
+  `String` position functions); the rest are listed in docs/design.md §3.6
+  as checked by conformance vectors only.
 
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
@@ -270,6 +276,7 @@ From the Go backend audit (audit/go/REPORT.md):
   host's own module.
 - `HashMap.Equal` and `rt.MapEqual` compare entries (`==` compares
   versions, now documented).
+
 ### Security
 
 - The standalone binary accepts only `leanprover/lean4:v4.36.0` (or
@@ -294,6 +301,50 @@ From the Go backend audit (audit/go/REPORT.md):
   Pages write permissions only on the deploy job; `.gitignore` covers
   `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
 
+### Fixed (soundness review, fuzz FZ-01..03)
+
+- In-place updates (TypeScript, Ruby, Java, Go, and Python now that it
+  updates arrays in place): an update whose other
+  arguments hold the array it updates is no longer done in place. `a ++ a`
+  looped until it ran out of memory in TypeScript, and
+  `a.push (fun _ => a.size)` or `a.set! i (fun _ => a.size)` changed what
+  the closure saw. Only reads (a size, an element, a fold) may appear there
+  now; TypeScript's `appendOwned` is also safe on `xs ++ xs`.
+- JSON (all six languages): keys and constructor strings are Lean's names
+  as written, as `Leanto.EncodeJson` writes them. A field `get?` was
+  `"get_"` in generated codecs and `"get?"` in Lean, so each rejected the
+  other's JSON; likewise constructors such as `on'`. In TypeScript and
+  Python an enum value (and a union's `tag`) is now that string. An object
+  with a repeated key, and an `Except` object with both `ok` and `error`,
+  are rejected by every decoder, as by Lean; TypeScript has
+  `rt.parseJson(text)` for JSON text, since `JSON.parse` keeps the last of
+  a repeated key.
+- `sorry` in exported code or its dependencies, proofs included
+  (`Nat53.mk (max53 + 1) (by sorry)`), is a located error, as
+  docs/design.md §3.6 always said; it used to lower.
+- A user `@[implemented_by g]` reached by exported code is rejected
+  wherever it is called (it was only caught as a call of `g` in a
+  do-block's stored code, which missed an inlined `g`, while ordinary code
+  translated `f` and Lean's runs used `g`). A user `@[csimp]` lemma proved
+  with `sorry` or a non-standard axiom is rejected where the function it
+  replaces is called (its replacement used to be lowered silently).
+- `leanto check` / `#leanto_check_specs`: a second proof of a spec that
+  uses `sorry` is reported (it was hidden by the good one), and a theorem
+  at one universe (`Spec.p.{0}`) no longer counts as a proof of a
+  universe-polymorphic spec.
+- apps/billing/run.sh no longer hides a failing `leanto check` behind
+  `| tail` (sh has no pipefail), and the billing proofs run
+  `#leanto_check_specs`; two more such pipes in bin/test and
+  tests/explore/run.sh.
+- Explorer: `truncated` is true only when a new state was dropped (it was
+  `states ≥ --max-states`, so a search that kept exactly every reachable
+  state said it was cut short), `--max-states 0` keeps no state, and a
+  state with more than 65536 events stops the search with an error instead
+  of replaying a different run. The Raft model hashes its ghost elections
+  as a set, as its `BEq` compares them.
+- `leanto check` and `leanto summary` accept paths: `Specs/`,
+  `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
+  trying to import module with anonymous name").
 
 ## [0.2.0] - 2026-11-30
 

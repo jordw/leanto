@@ -106,7 +106,9 @@ The visited set and the parent pointers are the memory that grows with every
 state, so they are kept unboxed in `ByteArray`s: 16 bytes per state for the
 fingerprint table (8-byte slots, at most half full) and 6 for the parent
 pointer (a 4-byte state index and a 2-byte position in the parent's event
-list). Only the states of the level being expanded and the next one are
+list: `bfs` keeps at most 2^32 - 1 states and stops with an error at a state
+with more than 2^16 events, or more initial states, rather than store a
+pointer that would replay a different run). Only the states of the level being expanded and the next one are
 kept; runs are rebuilt by replaying events. -/
 
 @[inline] def getU64 (a : ByteArray) (i : Nat) : UInt64 :=
@@ -152,18 +154,32 @@ def FpSet.insert (t : FpSet) (fp : UInt64) : FpSet × Bool :=
     let (slots, new) := FpSet.probe slots mask fp (fp.toNat &&& mask)
     ({ slots, size := if new then size + 1 else size, mask }, new)
 
+/-- Is `fp` (nonzero) in the slots, by linear probing from `i`? -/
+partial def FpSet.find (slots : ByteArray) (mask : Nat) (fp : UInt64) (i : Nat) : Bool :=
+  let v := getU64 slots (8 * i)
+  if v == 0 then false
+  else if v == fp then true
+  else find slots mask fp ((i + 1) &&& mask)
+
+def FpSet.contains (t : FpSet) (fp : UInt64) : Bool :=
+  let fp := if fp == 0 then 1 else fp
+  FpSet.find t.slots t.mask fp (fp.toNat &&& t.mask)
+
 /-- A set of visited keys: exact states, or fingerprints. -/
 class Seen (T : Type) (K : outParam Type) where
   empty : T
   insertNew : T → K → T × Bool
+  contains : T → K → Bool
 
 instance [BEq K] [Hashable K] : Seen (HashSet K) K where
   empty := {}
   insertNew t k := let (had, t) := t.containsThenInsert k; (t, !had)
+  contains t k := t.contains k
 
 instance : Seen FpSet UInt64 where
   empty := FpSet.empty
   insertNew := FpSet.insert
+  contains := FpSet.contains
 
 /-- Parent pointers: per state, the parent's index (a root points at itself)
 and the event's position in the parent's `events` list (for a root: its
@@ -172,6 +188,10 @@ def pushParent (a : ByteArray) (parent : Nat) (ev : Nat) : ByteArray :=
   let p := parent.toUInt32
   ((((a.push p.toUInt8).push (p >>> 8).toUInt8).push (p >>> 16).toUInt8).push (p >>> 24).toUInt8
     |>.push ev.toUInt8).push (ev >>> 8).toUInt8
+
+/-- The largest state index and event position a parent pointer holds. -/
+def maxIndex : Nat := 2 ^ 32 - 1
+def maxEvent : Nat := 2 ^ 16 - 1
 
 def getParent (a : ByteArray) (id : Nat) : Nat × Nat :=
   let b k := (a.get! (6 * id + k)).toNat
@@ -187,7 +207,13 @@ def bfsWith (T : Type) [Seen T K] [Inhabited S] (key : S → K) (m : Model S E) 
   let mut count := 0
   let mut frontier : Array (S × Nat) := #[]
   let mut found : Option (Trace S E) := none
-  let mut truncated := false
+  -- a new state was dropped (`maxStates`); the depth limit cut the search
+  let mut dropped := false
+  let mut cut := false
+  -- parent pointers hold a 4-byte state index (`maxStates` is capped below
+  -- it) and a 2-byte event position: more events from one state, or more
+  -- initial states, would be stored wrong and replay a different run
+  let maxStates := min lim.maxStates maxIndex
   -- the run to state `id`, then events `last`
   let rebuild (parents : ByteArray) (id : Nat) (last : Array Nat) : Trace S E := Id.run do
     let mut idx := last
@@ -207,6 +233,11 @@ def bfsWith (T : Type) [Seen T K] [Inhabited S] (key : S → K) (m : Model S E) 
     let s := inits[r]
     if q.allowInit s then
       if found.isNone && q.goalInit s then found := some { init := s }
+      if count ≥ maxStates then
+        if !Seen.contains seen (key s) then dropped := true
+        continue
+      if r > maxEvent then
+        throw (IO.userError s!"more than {maxEvent + 1} initial states: not supported")
       let (seen', new) := Seen.insertNew seen (key s)
       seen := seen'
       if new then
@@ -216,7 +247,7 @@ def bfsWith (T : Type) [Seen T K] [Inhabited S] (key : S → K) (m : Model S E) 
   let mut transitions := 0
   let mut depth := 0
   while found.isNone && !frontier.isEmpty do
-    if depth ≥ lim.maxDepth then truncated := true; break
+    if depth ≥ lim.maxDepth then cut := true; break
     let mut next : Array (S × Nat) := #[]
     for i in [0:frontier.size] do
       let (s, id) := frontier[i]!
@@ -230,10 +261,15 @@ def bfsWith (T : Type) [Seen T K] [Inhabited S] (key : S → K) (m : Model S E) 
         if q.goal s e s' then
           found := some (rebuild parents id #[k - 1])
           break
-        if count ≥ lim.maxStates then truncated := true; continue
+        -- at the limit: only a state not seen before is lost
+        if count ≥ maxStates then
+          if !Seen.contains seen (key s') then dropped := true
+          continue
         let (seen', new) := Seen.insertNew seen (key s')
         seen := seen'
         if !new then continue
+        if k - 1 > maxEvent then
+          throw (IO.userError s!"a state with more than {maxEvent + 1} events: not supported")
         next := next.push (s', count)
         parents := pushParent parents id (k - 1)
         count := count + 1
@@ -242,8 +278,8 @@ def bfsWith (T : Type) [Seen T K] [Inhabited S] (key : S → K) (m : Model S E) 
     if found.isNone && !next.isEmpty then depth := depth + 1
   if let some t := found then depth := t.length
   let t1 ← IO.monoMsNow
-  return (found, { states := count, transitions, depth, complete := found.isNone && !truncated,
-                   truncated := count ≥ lim.maxStates, ms := t1 - t0 })
+  return (found, { states := count, transitions, depth, complete := found.isNone && !dropped && !cut,
+                   truncated := dropped, ms := t1 - t0 })
 
 /-- Breadth-first search: the first run found is a shortest one. -/
 def bfs [BEq S] [Hashable S] [Inhabited S] (m : Model S E) (lim : Limits) (q : Search S E) :

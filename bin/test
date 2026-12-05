@@ -265,7 +265,7 @@ rs "cargo clippy -q --locked -p fixtures -- -D warnings && cargo clippy -q --loc
 echo "== rust: a crate of plain numbers has no bignum dependency (Fixtures/PlainNumbers.lean)"
 dev --dev lake exe leanto gen Fixtures.PlainNumbers --to rs --out "/work/$rel/plainrs" > /dev/null
 grep -q '^default = \[\]' "$tmp/plainrs/Cargo.toml" || { echo "Fixtures.PlainNumbers: the crate enables bigint" >&2; exit 1; }
-dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline -- -D warnings && ! cargo tree --offline -e normal | grep -q num-"
+dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline -- -D warnings && tree=\"\$(cargo tree --offline -e normal)\" && ! echo \"\$tree\" | grep -q num-"
 echo "== rust: cargo test"
 rs "cargo test -q --locked"
 # --- end rust ---
@@ -282,7 +282,7 @@ dev java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-p
 echo "== pyright --strict"
 dev pyright -p tests/py/pyrightconfig.json
 echo "== python -W error (import every generated module)"
-dev sh -c 'cd tests/py && find gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
+dev bash -c 'set -euo pipefail; cd tests/py && find gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
   python -W error -c "import importlib, sys; [importlib.import_module(m.strip()) for m in sys.stdin]"'
 echo "== pytest"
 dev sh -c 'cd tests/py && python -W error -m pytest -q -p no:cacheprovider .'

@@ -202,14 +202,79 @@ uses for do-blocks, already calls the replacement. -/
 @[implemented_by sqImpl] def sq (n : Nat) : Nat := n * n
 
 /--
-error: `Fixtures.Unsupported.sq` has `@[implemented_by Fixtures.Unsupported.sqImpl]`, which leanto does not support: Lean's stored code for `List.forIn'.loop._at_.Fixtures.Unsupported.sumSq.spec_0` (used for do-blocks) already calls `Fixtures.Unsupported.sqImpl` instead of `Fixtures.Unsupported.sq`, and nothing checks that the two agree. Remove the attribute, or keep the call out of exported code
-  in `List.forIn'.loop._at_.Fixtures.Unsupported.sumSq.spec_0`, needed by `Fixtures.Unsupported.sumSq`
+error: `Fixtures.Unsupported.sq` has `@[implemented_by Fixtures.Unsupported.sqImpl]`, which leanto does not support: Lean runs `Fixtures.Unsupported.sqImpl`, proofs are about `Fixtures.Unsupported.sq`, and nothing checks that the two agree (Lean's stored code may even have `Fixtures.Unsupported.sqImpl` inlined). Remove the attribute, or keep `Fixtures.Unsupported.sq` out of exported code
+  in `Fixtures.Unsupported.sumSq`
 -/
 #guard_msgs in
 @[leanto] def sumSq (xs : List Nat) : Nat := Id.run do
   let mut acc := 0
   for x in xs do acc := acc + sq x
   return acc
+
+/- The same declaration called from ordinary code: the `early` LCNF would
+translate `sq`'s own definition while Lean runs `sqImpl` (`#eval` and every
+vector Lean computes), so it is rejected there too. -/
+/--
+error: `Fixtures.Unsupported.sq` has `@[implemented_by Fixtures.Unsupported.sqImpl]`, which leanto does not support: Lean runs `Fixtures.Unsupported.sqImpl`, proofs are about `Fixtures.Unsupported.sq`, and nothing checks that the two agree (Lean's stored code may even have `Fixtures.Unsupported.sqImpl` inlined). Remove the attribute, or keep `Fixtures.Unsupported.sq` out of exported code
+  in `Fixtures.Unsupported.sqTwice`
+-/
+#guard_msgs in
+@[leanto] def sqTwice (n : Nat) : Nat := sq (sq n)
+
+@[inline] def cubeImpl (n : Nat) : Nat := n * n * n + 1
+
+/-- A replacement Lean inlines: the stored code of a do-block names neither
+`cube` nor `cubeImpl`. -/
+@[implemented_by cubeImpl] def cube (n : Nat) : Nat := n * n * n
+
+/--
+error: `Fixtures.Unsupported.cube` has `@[implemented_by Fixtures.Unsupported.cubeImpl]`, which leanto does not support: Lean runs `Fixtures.Unsupported.cubeImpl`, proofs are about `Fixtures.Unsupported.cube`, and nothing checks that the two agree (Lean's stored code may even have `Fixtures.Unsupported.cubeImpl` inlined). Remove the attribute, or keep `Fixtures.Unsupported.cube` out of exported code
+  in `Fixtures.Unsupported.sumCubes`
+-/
+#guard_msgs in
+@[leanto] def sumCubes (xs : List Nat) : Nat := Id.run do
+  let mut acc := 0
+  for x in xs do acc := acc + cube x
+  return acc
+
+/-! Unproved `@[csimp]` lemmas and `sorry` in proofs: the code would not
+compute what the definitions say. -/
+
+def inc (n : Nat) : Nat := n + 1
+def incBy2 (n : Nat) : Nat := n + 2
+
+/-- warning: declaration uses `sorry` -/
+#guard_msgs in
+@[csimp] theorem inc_eq : @inc = @incBy2 := sorry
+
+/--
+error: `Fixtures.Unsupported.inc` is replaced in compiled code by the `@[csimp]` lemma `Fixtures.Unsupported.inc_eq`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`
+  in `Fixtures.Unsupported.useInc`
+-/
+#guard_msgs in
+@[leanto] def useInc (n : Nat) : Nat := inc n
+
+/- A proof by `sorry` of a false bound: the value is outside `Nat53`. -/
+/--
+error: `Fixtures.Unsupported.overMax` depends on `sorryAx`: a `sorry`, even in a proof, is not supported in exported code and its dependencies (the generated code would compute values that the types rule out). Prove it, or keep it out of exported code
+  in `Fixtures.Unsupported.overMax`
+---
+warning: declaration uses `sorry`
+-/
+#guard_msgs in
+@[leanto] def overMax : Leanto.Nat53 := Leanto.Nat53.mk (Leanto.max53 + 1) (by sorry)
+
+/-- `sorry` in a proof passed to a helper. -/
+def half (n : Nat) (_h : n % 2 = 0) : Nat := n / 2
+
+/--
+error: `Fixtures.Unsupported.halfOf3` depends on `sorryAx`: a `sorry`, even in a proof, is not supported in exported code and its dependencies (the generated code would compute values that the types rule out). Prove it, or keep it out of exported code
+  in `Fixtures.Unsupported.halfOf3`
+---
+warning: declaration uses `sorry`
+-/
+#guard_msgs in
+@[leanto] def halfOf3 : Nat := half 3 (by sorry)
 
 /-! String positions (`Fixtures.StrPos` has what works). -/
 

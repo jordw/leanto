@@ -9,7 +9,7 @@ from typing import Literal
 from ... import leanto_rt as rt
 from ...lean import Inhabited, array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx__go, list_set_tr
 
-__all__: list[str] = ["Blank", "Circle", "Cross", "DecKey", "Item", "Labeled", "Low_pt", "Mark", "MarkCross", "MarkDot", "Narrow", "Point2d", "Point_2d", "Pt", "Shade", "Shape", "ShapeCircle", "ShapeDot", "Swatch", "Wide", "append_loop", "apply7", "arr_get_d", "arr_modify", "arr_set", "arr_take", "bang_arr", "bang_list", "big_elem", "bump_a", "case_params", "cell", "char_e", "circle_codec", "circle_r", "collide_all", "cons_all", "count_below", "count_below2", "cross_codec", "dec_key_codec", "dec_keys", "differ", "doubled_has", "doubles", "empty_sizes", "erase_bang", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "list_drop", "list_erase", "list_get_d", "list_set", "list_take", "lit_pow", "lit_shl", "lit_shr", "live_tag", "low_pt", "low_pt_codec", "mark_codec", "mark_key", "mk_item", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "ok_all", "pair_all", "payload", "point2d_codec", "point_2d_codec", "pow_e", "pt_codec", "pts", "row", "same_list", "same_nested", "same_pts", "set_bang", "set_cell", "shade_codec", "shape_codec", "shape_key", "shl_e", "shr_e", "some_all", "square_root", "succ_all", "sum7", "swatch_codec", "swatches", "u16_e", "u32_e", "u64_e", "u8_e", "uses_init", "utf8_size", "utf8_sum", "wide_codec", "widths"]
+__all__: list[str] = ["Blank", "Circle", "Cross", "DecKey", "Go_", "Item", "Labeled", "Low_pt", "Mark", "MarkCross", "MarkDot", "Mode", "Move", "Narrow", "Odd", "Point2d", "Point_2d", "Pt", "Shade", "Shape", "ShapeCircle", "ShapeDot", "Stay", "Swatch", "Wide", "append_loop", "apply7", "arr_get_d", "arr_modify", "arr_set", "arr_take", "bang_arr", "bang_list", "big_elem", "bump_a", "case_params", "cell", "char_e", "circle_codec", "circle_r", "collide_all", "cons_all", "count_below", "count_below2", "cross_codec", "dec_key_codec", "dec_keys", "differ", "doubled_has", "doubles", "empty_sizes", "erase_bang", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "list_drop", "list_erase", "list_get_d", "list_set", "list_take", "lit_pow", "lit_shl", "lit_shr", "live_tag", "low_pt", "low_pt_codec", "mark_codec", "mark_key", "mk_item", "mode_codec", "move_codec", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "odd_codec", "odd_sample", "ok_all", "pair_all", "payload", "point2d_codec", "point_2d_codec", "pow_e", "pt_codec", "pts", "row", "same_list", "same_nested", "same_pts", "set_bang", "set_cell", "shade_codec", "shape_codec", "shape_key", "shl_e", "shr_e", "some_all", "square_root", "succ_all", "sum7", "swatch_codec", "swatches", "u16_e", "u32_e", "u64_e", "u8_e", "uses_init", "utf8_size", "utf8_sum", "wide_codec", "widths"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +110,31 @@ class Low_pt:
 @dataclass(frozen=True, slots=True)
 class Cross:
     k: int
+
+
+type Mode = Literal["on'", "off"]
+
+
+@dataclass(frozen=True, slots=True)
+class Go_:
+    steps: int
+
+
+@dataclass(frozen=True, slots=True)
+class Stay:
+    pass
+
+
+type Move = Go_ | Stay
+
+
+@dataclass(frozen=True, slots=True)
+class Odd:
+    get_: int | None
+    head_: str
+    tag: str
+    mode: Mode
+    move: Move
 
 
 def _append_loop_for_in_loop(as2: tuple[tuple[int, ...], ...], as_: tuple[tuple[int, ...], ...], b: tuple[int, ...]) -> tuple[int, ...]:
@@ -616,18 +641,23 @@ def append_loop(xss: tuple[tuple[int, ...], ...]) -> tuple[int, ...]:
     return rt.freeze(_append_loop_for_in_loop(xss, xss, out))
 
 
+def odd_sample() -> tuple[Odd, ...]:
+    """Lean: `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450)."""
+    return (Odd(get_=3, head_="h", tag="t", mode="on'", move=Go_(steps=2)), Odd(get_=None, head_="", tag="", mode="off", move=Stay()))
+
+
 def _init(n: int) -> int:
-    """Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427)."""
+    """Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:456)."""
     return n + 100
 
 
 def _main(n: int) -> int:
-    """Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431)."""
+    """Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:460)."""
     return n * 2
 
 
 def uses_init(n: int) -> int:
-    """Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433)."""
+    """Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462)."""
     return _main(_init(n))
 
 
@@ -920,3 +950,61 @@ def _cross_codec() -> rt.Codec[Cross]:
 
 cross_codec: rt.Codec[Cross] = _cross_codec()
 """JSON codec of `Cross` (Lean `Fixtures.Regress.Cross`, docs/design.md §3.5)."""
+
+
+mode_codec: rt.Codec[Mode] = rt.enum_codec("Mode", ("on'", "off"))
+"""JSON codec of `Mode` (Lean `Fixtures.Regress.Mode`, docs/design.md §3.5)."""
+
+
+def _move_codec() -> rt.Codec[Move]:
+    def encode(v: Move) -> rt.Json:
+        if isinstance(v, Go_):
+            return {
+                "tag": "go'",
+                "steps": rt.nat_codec.encode_value(v.steps),
+            }
+        return {
+            "tag": "stay",
+        }
+
+    def decode(j: object, path: str) -> Move:
+        o = rt.decode_object(j, path, "a Move (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Move", ("go'", "stay"))
+        if tag == "go'":
+            return Go_(
+                steps=rt.decode_field(o, path, "steps", rt.nat_codec),
+            )
+        return Stay()
+
+    return rt.Codec(encode, decode)
+
+
+move_codec: rt.Codec[Move] = _move_codec()
+"""JSON codec of `Move` (Lean `Fixtures.Regress.Move`, docs/design.md §3.5)."""
+
+
+def _odd_codec() -> rt.Codec[Odd]:
+    def encode(v: Odd) -> rt.Json:
+        return {
+            "get?": rt.option_codec(rt.nat_codec).encode_value(v.get_),
+            "head!": v.head_,
+            "tag_": v.tag,
+            "mode": mode_codec.encode_value(v.mode),
+            "move": move_codec.encode_value(v.move),
+        }
+
+    def decode(j: object, path: str) -> Odd:
+        o = rt.decode_object(j, path, "a Odd (an object)")
+        return Odd(
+            get_=rt.decode_field(o, path, "get?", rt.option_codec(rt.nat_codec)),
+            head_=rt.decode_field(o, path, "head!", rt.string_codec),
+            tag=rt.decode_field(o, path, "tag_", rt.string_codec),
+            mode=rt.decode_field(o, path, "mode", mode_codec),
+            move=rt.decode_field(o, path, "move", move_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+odd_codec: rt.Codec[Odd] = _odd_codec()
+"""JSON codec of `Odd` (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5)."""

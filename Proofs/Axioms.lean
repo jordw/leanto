@@ -6,6 +6,7 @@ import Proofs.Money
 import Proofs.Validators
 import Proofs.Semver
 import Proofs.ORSet
+import Proofs.Impl
 
 import Leanto.Specs
 

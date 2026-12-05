@@ -398,14 +398,48 @@ partial def readOnly (v : String) (p : Path) (e : Expr) : Bool :=
     | .lambda _ _ b => !(usesB [] b).any fun (w, q) => w == v && overlaps p q
     | .lit _ | .var _ => true
 
-/-- Occurrences of `(v, p)` in `es` an update of it may read: all of them,
-except in Python when one is not a reader's (the update would run on a list
-that code sees). -/
-def allowed (fz : Bool) (es : List Expr) (v : String) (p : Path) : Nat :=
-  if fz && !es.all (readOnly v p) then 0 else countOverlap (es.foldl usesE []) v p
-
 /-- Folds read their list (third argument) element by element. -/
 def isFold (op : String) : Bool := op == "list_foldl" || op == "array_foldl"
+
+/-- The occurrences of places in `e` that only *read* the array there and
+keep nothing of it once evaluated: the array argument of a reader (a size,
+an element, a test) or of a fold, outside any lambda. Only these may stand
+in the other arguments of an update that consumes the same place (they are
+evaluated before it). Any other occurrence keeps the array itself: `a ++ a`
+appends `a` to itself, `a.push (fun _ => a.size)` and `a.push (Node.mk a)`
+capture it, `xs.push xs` stores it; updating `a` in place would change
+what they hold. -/
+partial def readUses (acc : Live) (e : Expr) : Live :=
+  match place? e with
+  | some _ => acc
+  | none =>
+    match e with
+    | .prim op as =>
+      let arr? : Option Nat :=
+        if readers.contains op then some 0
+        else if isFold op && as.length ≥ 3 then some 2
+        else none
+      let (acc, _) := as.foldl (init := (acc, 0)) fun (acc, i) a =>
+        if arr? == some i then
+          match place? a with
+          | some pl => (pl :: acc, i + 1)
+          | none => (readUses acc a, i + 1)
+        else (readUses acc a, i + 1)
+      acc
+    | .field inner _ => readUses acc inner
+    | .call _ as => as.foldl readUses acc
+    | .apply f as => as.foldl readUses (readUses acc f)
+    | .construct _ _ as => as.foldl (fun a (_, x) => readUses a x) acc
+    | .lit _ | .var _ | .lambda .. => acc
+
+/-- Occurrences of `(v, p)` in `es`, the other arguments of an update of
+it, that the update may leave behind: those that only read the array
+(`readUses`), or with `keepsNothing` (a `Bool` test and a `String` message,
+whose values cannot hold it) all of them; none in Python when one is not a
+reader's (the update would run on a list that code sees). -/
+def allowed (fz : Bool) (es : List Expr) (v : String) (p : Path) (keepsNothing := false) : Nat :=
+  if fz && !es.all (readOnly v p) then 0
+  else countOverlap (es.foldl (if keepsNothing then usesE else readUses) []) v p
 
 /-- The paths of `r` under field `f`, relative to it. -/
 def under (f : String) (r : Res) : Res :=
@@ -548,7 +582,7 @@ partial def primE (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) :=
     if (ownedOp u).isSome then
       let fz := (← read).freeze
       let extra := match place? a0 with
-        | some (v, p) => allowed fz [ok, msg] v p
+        | some (v, p) => allowed fz [ok, msg] v p (keepsNothing := true)
         | none => 0
       let ok' ← escE ok
       let msg' ← escE msg

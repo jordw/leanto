@@ -760,7 +760,7 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
     if fs.isEmpty then s!"{dc}.define" else s!"{dc}.define({", ".intercalate (fs.map (":" ++ member ·.name))})"
   match d with
   | .struct _ _ fs => return s!"{pad}{name} = {define fs}\n"
-  | .enum _ cs => return s!"{pad}{name} = %i[{" ".intercalate (cs.map localId)}].freeze\n"
+  | .enum _ cs _ => return s!"{pad}{name} = %i[{" ".intercalate (cs.map localId)}].freeze\n"
   | .union _ _ cs =>
     -- each constructor's class includes the type's module, so that
     -- `v.is_a?(Shape)` (and RBS's `Shape`) means any `Shape`
@@ -876,10 +876,10 @@ def encField (f : Field) : PM String := do
   let e ← match f.ty with
     | .string | .bool | .char => pure v
     | t => pure s!"{← fieldCodec t}.encode_value({v})"
-  return s!"{strLit (TS.fieldId f.name)} => {e}"
+  return s!"{strLit f.jsonKey} => {e}"
 
 def decField (f : Field) : PM String := do
-  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit (TS.fieldId f.name)}, {← fieldCodec f.ty})"
+  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit f.jsonKey}, {← fieldCodec f.ty})"
 
 /-- `opn items cls` on one line when it fits in 100 columns (after `col`
 columns), else one item per line at indentation `ind + 1`. -/
@@ -910,11 +910,11 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
       pure (s!"{pad}    {hashLit (← fs.mapM encField) (ind + 2) 0}\n", dec)
     | .union n _ cs =>
       let tyRef ← useSymbol n
-      let tags := s!"[{", ".intercalate (cs.map (strLit ·.name))}]"
+      let tags := s!"[{", ".intercalate (cs.map (strLit ·.jsonTag))}]"
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
       let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tags})"
       let encArm (c : Ctor) (ind col : Nat) : PM String := do
-        return hashLit (s!"\"tag\" => {strLit c.name}" :: (← c.fields.mapM encField)) ind col
+        return hashLit (s!"\"tag\" => {strLit c.jsonTag}" :: (← c.fields.mapM encField)) ind col
       let decArm (c : Ctor) (ind col : Nat) : PM String := do
         return newCall s!"{tyRef}::{ctorConst c.name}" (← c.fields.mapM decField) ind col
       let dec0 := s!"{pad}    o = {obj}(j, path, {what})\n"
@@ -927,7 +927,7 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
         for c in cs do
           let isLast := c.name == (cs.getLast?.map (·.name)).getD ""
           let encW := s!"when {tyRef}::{ctorConst c.name} then "
-          let decW := if isLast then "else " else s!"when {strLit c.name} then "
+          let decW := if isLast then "else " else s!"when {strLit c.jsonTag} then "
           enc := enc ++ s!"{pad}    {encW}{← encArm c (ind + 2) encW.length}\n"
           dec := dec ++ s!"{pad}    {decW}{← decArm c (ind + 2) decW.length}\n"
         enc := enc ++ s!"{pad}    else {← rt "bad_ctor"}(v, {strLit n.toString})\n"
@@ -941,8 +941,8 @@ def codecDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let name ← useSymbol (codecSym d.name)
   let doc := s!"{pad}# JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5).\n"
   match d, TSCodec.params d with
-  | .enum _ cs, _ =>
-    let table := ", ".intercalate (cs.map fun c => s!"{strLit c} => :{localId c}")
+  | .enum _ cs ts, _ =>
+    let table := ", ".intercalate (cs.map fun c => s!"{strLit (enumTag cs ts c)} => :{localId c}")
     return doc ++ s!"{pad}def {name}\n{pad}  {← rt "memo"}(self, :@{name}) \{ {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze) }\n{pad}end\n"
   | _, [] =>
     modify fun st => { st with fieldCodecs := [] }
@@ -1079,7 +1079,7 @@ def sigModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Hash
     let name := ident d.name
     match d with
     | .struct _ ps fs => items := items ++ [dataClass name ps fs none depth]
-    | .enum _ cs =>
+    | .enum _ cs _ =>
       items := items ++ [s!"{pad}{name}: ::Array[::Symbol]\n{pad}type {sigAlias name} = {" | ".intercalate (cs.map (":" ++ localId ·))}\n"]
     | .union _ ps cs =>
       let gen := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map sigVar)}]"

@@ -9,24 +9,8 @@
 
 require "json"
 
-# Every generated library ships this file, and a process may load several
-# (two gems, or a gem and an app, each with generated code). The first one
-# loaded defines `Leanto::Rt`; a later copy of the same file is skipped. A
-# different file (from another leanto version) would replace `Ok`, `Err` and
-# `Some` under the values the first one made, so loading it fails instead.
-if defined?(Leanto::Rt::SOURCE_HASH)
-  return if Leanto::Rt::SOURCE_HASH == File.binread(__FILE__).hash
-
-  raise LoadError, "leanto: #{__FILE__} is a different leanto runtime from the one already loaded " \
-                   "(#{Leanto::Rt::SOURCE_PATH}): generate every library loaded together with the same leanto"
-end
-
 module Leanto
   module Rt
-    # This file, to recognise a copy of it (see above).
-    SOURCE_PATH = __FILE__
-    SOURCE_HASH = File.binread(__FILE__).hash
-
     # The leanto version this runtime belongs to.
     VERSION = "0.2.0"
 
@@ -81,20 +65,7 @@ module Leanto
       end
 
       def [](k) = @lock.synchronize { own[k] }
-      # `Hash#fetch`, without copying the entries (the block runs unlocked)
-      def fetch(k, *default)
-        found = true
-        v = @lock.synchronize do
-          d = own
-          d.key?(k) ? d[k] : (found = false)
-        end
-        return v if found
-        return yield(k) if block_given?
-        return default[0] unless default.empty?
-
-        raise KeyError.new("key not found: #{k.inspect}", receiver: self, key: k)
-      end
-
+      def fetch(...) = to_h.fetch(...)
       def key?(k) = @lock.synchronize { own.key?(k) }
       alias include? key?
       alias member? key?
@@ -116,21 +87,6 @@ module Leanto
       end
 
       def each_key(&) = to_h.each_key(&)
-      alias each_pair each
-
-      # Hash methods, with Hash results (Enumerable's give arrays of pairs).
-      def select(&) = block_given? ? to_h.select(&) : enum_for(:select)
-      alias filter select
-      def reject(&) = block_given? ? to_h.reject(&) : enum_for(:reject)
-      def filter_map(&) = to_h.filter_map(&)
-      def transform_values(&) = to_h.transform_values(&)
-      def to_json(*) = to_h.to_json(*)
-
-      def dig(k, *rest)
-        v = self[k]
-        rest.empty? || v.nil? ? v : v.dig(*rest)
-      end
-
       def ==(other) = (other.is_a?(PMap) || other.is_a?(Hash)) && to_h == other.to_h
       alias eql? ==
       def hash = to_h.hash
@@ -374,6 +330,7 @@ module Leanto
     # decides which): in place, returning the array.
     def push_owned(xs, x) = xs << x
 
+    # `ys` may be `xs` itself (`a ++ a`): `concat` copies it first
     def append_owned(xs, ys) = xs.concat(ys)
 
     def array_set_owned(xs, i, v)
@@ -425,7 +382,7 @@ module Leanto
     def map_get_present(m, k) = m.fetch(k)
 
     # `m.getD k d`; correct for any value, including nil.
-    def map_get_d(m, k, d) = m.fetch(k, d)
+    def map_get_d(m, k, d) = m.key?(k) ? m[k] : d
 
     def map_contains(m, k) = m.key?(k)
 
@@ -562,84 +519,6 @@ module Leanto
     def stack_top(s) = s.last
     def stack_pop(s) = s.tap(&:pop)
 
-    # The value `mod` keeps as `ivar` (a generated constant or codec), from
-    # the block the first time: once per Ractor, since only the main one may
-    # set a module's instance variables (the others keep theirs in
-    # Ractor-local storage).
-    def memo(mod, ivar)
-      if Ractor.current.equal?(Ractor.main)
-        return mod.instance_variable_get(ivar) if mod.instance_variable_defined?(ivar)
-
-        return mod.instance_variable_set(ivar, yield)
-      end
-      vals = (Ractor.current[:leanto_memo] ||= {}.compare_by_identity)
-      vals = (vals[mod] ||= {})
-      vals.fetch(ivar) { vals[ivar] = yield }
-    end
-
-    # The value of a constant (a function without parameters), which the
-    # generated code computes once and shares: frozen, with the arrays,
-    # strings and structures in it, so that nothing can change it.
-    def frozen(v)
-      case v
-      when Array then v.each { |x| frozen(x) }
-      when Data then v.to_h.each_value { |x| frozen(x) }
-      end
-      v.freeze unless v.is_a?(PMap) || v.is_a?(Proc)
-      v
-    end
-
-    # Checks of values from host code, where generated code takes them (the
-    # arguments of `@[leanto]` functions) and where codecs encode them: a
-    # value of the wrong kind raises ArgumentError, as Lean would not accept
-    # it. Each returns the value.
-    def bad_value(v, what) = raise(ArgumentError, "leanto: expected #{what}, got #{v.inspect[0, 100]}")
-
-    # Not a value of the (enum-like or union) type `type`: no constructor
-    # matched, which no Lean value does.
-    def bad_ctor(v, type) = bad_value(v, "a #{type}")
-
-    def nat!(v) = v.is_a?(Integer) && v >= 0 ? v : bad_value(v, "a Nat (an Integer, at least 0)")
-
-    def int!(v) = v.is_a?(Integer) ? v : bad_value(v, "an Int (an Integer)")
-
-    def uint!(v, bits)
-      v.is_a?(Integer) && v >= 0 && (v >> bits).zero? ? v : bad_value(v, "a UInt#{bits} (an Integer from 0 to 2^#{bits} - 1)")
-    end
-
-    def n53!(v) = v.is_a?(Integer) && v >= 0 && v <= MAX53 ? v : bad_value(v, "a Nat53 (an Integer from 0 to 2^53 - 1)")
-
-    def i53!(v) = v.is_a?(Integer) && v.abs <= MAX53 ? v : bad_value(v, "an Int53 (an Integer of magnitude below 2^53)")
-
-    # A Lean `String` is Unicode text. Ruby compares and measures a string by
-    # its encoding tag, so one in another encoding (binary from
-    # `File.binread` or a socket, Latin-1) is converted to UTF-8 here; one
-    # that is not valid text raises ArgumentError. Free for a valid UTF-8
-    # string.
-    def str!(s)
-      bad_value(s, "a String") unless s.is_a?(String)
-      return s if s.encoding == Encoding::UTF_8 && s.valid_encoding?
-
-      u = if [Encoding::BINARY, Encoding::US_ASCII, Encoding::UTF_8].include?(s.encoding)
-            s.dup.force_encoding(Encoding::UTF_8)
-          else
-            begin
-              s.encode(Encoding::UTF_8)
-            rescue EncodingError
-              nil
-            end
-          end
-      return u.freeze if u&.valid_encoding?
-
-      bad_value(s, "a String of valid #{s.encoding == Encoding::BINARY ? 'UTF-8' : s.encoding} text")
-    end
-
-    # A `Char`: a string of one code point.
-    def char!(c)
-      c = str!(c)
-      c.length == 1 ? c : bad_value(c, "a Char (a String of one code point)")
-    end
-
     # Code that Lean proved unreachable.
     def unreachable = raise("leanto: unreachable code was reached")
 
@@ -673,103 +552,49 @@ module Leanto
         freeze
       end
 
-      # `v` as JSON text. A value nested too deeply for Ruby's stack (a few
-      # thousand levels) raises `EncodeError`.
+      # `v` as JSON text.
       # no nesting limit (`JSON`'s default is 100): a deep tree is valid data
-      def encode(v)
-        JSON.generate(@enc.(v), max_nesting: false)
-      rescue SystemStackError
-        raise EncodeError, "leanto: the value is nested too deeply to encode on Ruby's stack"
-      end
+      def encode(v) = JSON.generate(@enc.(v), max_nesting: false)
 
       # `v` as JSON data (Hash, Array, String, …; for `JSON.generate` along
       # with other data).
       def encode_value(v) = @enc.(v)
 
       # A value from JSON text. Raises `DecodeError` naming the JSON path
-      # (`$.items[2].qty`) of the first malformed value, and for a document
-      # nested deeper than `MAX_NESTING` or than Ruby's stack allows.
-      def decode(text) = decode_value(Rt.parse_json(text))
+      # (`$.items[2].qty`) of the first malformed value.
+      def decode(text) = @dec.(Rt.parse_json(text), "$")
 
       # A value from parsed JSON (`JSON.parse`), `path` being where `j` is.
-      def decode_value(j, path = "$")
-        @dec.(j, path)
-      rescue SystemStackError
-        raise DecodeError.new(path, "nested too deeply to decode on Ruby's stack")
+      def decode_value(j, path = "$") = @dec.(j, path)
+    end
+
+    # A repeated key in a JSON object, which Lean's parser rejects.
+    class DuplicateKey < StandardError
+      attr_reader :key
+
+      def initialize(key)
+        super(key)
+        @key = key
       end
     end
 
-    # A value that `Codec#encode` cannot write.
-    class EncodeError < StandardError; end
-
-    # The deepest JSON document a decoder parses. Generated decoders recurse,
-    # and Ruby's stack ends before this in most of them: either way the
-    # result is a `DecodeError`.
-    MAX_NESTING = 10_000
-
-    ESCAPE = /\\(?:u(\h{4})|["\\\/bfnrt]|(.|\z))/m
-
-    # The json gem takes `\x41`, `\U0041` and a backslash before any other
-    # character literally, and a lone surrogate escape (`\ud800`, `\udc00`,
-    # `\ud83d\u0041`) into bytes that are not UTF-8: JSON (RFC 8259) has
-    # none of them, and a Lean String no lone surrogate.
-    def check_escapes(text)
-      t = text.dup.force_encoding(Encoding::BINARY)
-      high_end = nil # where an unpaired high surrogate's escape ended
-      t.scan(ESCAPE) do
-        m = Regexp.last_match
-        raise DecodeError.new("$", "not JSON: invalid escape #{m[0].inspect[1..-2]}") if m[2]
-
-        cp = m[1]&.hex
-        if high_end
-          unless m.begin(0) == high_end && cp && cp.between?(0xDC00, 0xDFFF)
-            raise DecodeError.new("$", "a string with a lone surrogate is not a Lean String")
-          end
-
-          high_end = nil
-        elsif cp&.between?(0xD800, 0xDBFF)
-          high_end = m.end(0)
-        elsif cp&.between?(0xDC00, 0xDFFF)
-          raise DecodeError.new("$", "a string with a lone surrogate is not a Lean String")
-        end
-      end
-      raise DecodeError.new("$", "a string with a lone surrogate is not a Lean String") if high_end
-    end
-
-    # The objects `parse_json` builds when the json gem cannot reject a
-    # duplicate key itself (before 2.13): a duplicate raises.
-    class StrictObject < Hash
+    # The objects `parse_json` builds: a `Hash` that rejects a repeated key
+    # (docs/design.md §3.5; `JSON.parse` keeps the last).
+    class JsonObject < Hash
       def []=(key, value)
-        raise DecodeError.new("$", "duplicate key #{Rt.js_string(key)} in an object") if key?(key)
+        raise DuplicateKey.new(key) if key?(key)
 
         super
       end
     end
 
-    STRICT = if Gem::Version.new(JSON::VERSION) >= Gem::Version.new("2.13.0")
-               { allow_duplicate_key: false }.freeze
-             else
-               { object_class: StrictObject }.freeze
-             end
-
-    # JSON text, parsed (deeply frozen). Stricter than the json gem: a
-    # duplicate key (which would hide the first value) and a comment (which
-    # JSON does not have) are errors.
+    # JSON text, parsed (deeply frozen).
     def parse_json(text)
-      check_escapes(text) if text.include?("\\")
-      j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, **STRICT)
-      # parsed, so a `/` outside the strings starts a comment
-      if text.include?("/") && text.gsub(/"(?:[^"\\]|\\.)*"/m, "").include?("/")
-        raise DecodeError.new("$", "not JSON: a comment")
-      end
-
-      j
-    rescue JSON::NestingError
-      raise DecodeError.new("$", "nested deeper than #{MAX_NESTING} levels")
+      JSON.parse(text, freeze: true, max_nesting: false, object_class: JsonObject)
+    rescue DuplicateKey => e
+      raise DecodeError.new("$", "duplicate key #{JSON.generate(e.key)} in an object")
     rescue JSON::ParserError => e
       raise DecodeError.new("$", "not JSON: #{e.message}")
-    rescue SystemStackError
-      raise DecodeError.new("$", "nested too deeply to parse on Ruby's stack")
     end
 
     JSON_ESCAPES = { '"' => '\\"', "\\" => "\\\\", "\n" => "\\n", "\r" => "\\r", "\t" => "\\t",
@@ -860,16 +685,17 @@ module Leanto
       j.to_i
     end
 
+    ENC_BIG = ->(v) { v.to_s }
     ID = ->(v) { v }
 
     # `Nat`: a string of decimal digits, `"0"` or without leading zeros.
-    NAT_CODEC = Codec.new(->(v) { nat!(v).to_s }, ->(j, path) { decode_big(j, path, "a Nat", false) })
+    NAT_CODEC = Codec.new(ENC_BIG, ->(j, path) { decode_big(j, path, "a Nat", false) })
     # `Int`: a string of decimal digits with an optional `-` (never `"-0"`).
-    INT_CODEC = Codec.new(->(v) { int!(v).to_s }, ->(j, path) { decode_big(j, path, "an Int", true) })
+    INT_CODEC = Codec.new(ENC_BIG, ->(j, path) { decode_big(j, path, "an Int", true) })
     # `Nat53`: a JSON number.
-    N53_CODEC = Codec.new(->(v) { n53!(v) }, ->(j, path) { decode_53(j, path, "a Nat53 (a whole number from 0 to 2^53 - 1)", false) })
+    N53_CODEC = Codec.new(ID, ->(j, path) { decode_53(j, path, "a Nat53 (a whole number from 0 to 2^53 - 1)", false) })
     # `Int53`: a JSON number.
-    I53_CODEC = Codec.new(->(v) { i53!(v) }, lambda { |j, path|
+    I53_CODEC = Codec.new(ID, lambda { |j, path|
       decode_53(j, path, "an Int53 (a whole number of magnitude below 2^53)", true)
     })
     BOOL_CODEC = Codec.new(ID, ->(j, path) { [true, false].include?(j) ? j : fail_decode(path, "a boolean", j) })
@@ -901,7 +727,7 @@ module Leanto
     def unit_codec = UNIT_CODEC
 
     UINT_CODECS = [8, 16, 32, 64].to_h do |bits|
-      [bits, Codec.new(->(v) { uint!(v, bits).to_s }, lambda { |j, path|
+      [bits, Codec.new(ENC_BIG, lambda { |j, path|
         n = decode_big(j, path, "a UInt#{bits}", false)
         raise DecodeError.new(path, "#{n} is out of range for UInt#{bits}") if n >> bits != 0
 
@@ -958,8 +784,9 @@ module Leanto
         ->(v) { v.is_a?(Ok) ? { "ok" => a.encode_value(v.value) } : { "error" => e.encode_value(v.error) } },
         lambda { |j, path|
           o = decode_object(j, path, EXCEPT_SHAPE)
-          if o.key?("ok") && o.key?("error") then fail_decode(path, EXCEPT_SHAPE, j)
-          elsif o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
+          # exactly one of the two (docs/design.md §3.5)
+          fail_decode(path, EXCEPT_SHAPE, j) if o.key?("ok") && o.key?("error")
+          if o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
           elsif o.key?("error") then Err.new(e.decode_value(o["error"], key_path(path, "error")))
           else fail_decode(path, EXCEPT_SHAPE, j)
           end
@@ -1023,7 +850,7 @@ module Leanto
     def enum_codec(type, table)
       syms = table.invert.freeze
       Codec.new(
-        ->(v) { syms.fetch(v) { bad_ctor(v, type) } },
+        ->(v) { syms.fetch(v) },
         lambda { |j, path|
           table.fetch(j) { fail_decode(path, constructors(type, table.keys), j) }
         }
@@ -1049,13 +876,6 @@ module Leanto
     def decode_tag(o, path, type, tags)
       t = o.fetch("tag", MISSING)
       tags.include?(t) ? t : fail_decode(key_path(path, "tag"), constructors(type, tags), t)
-    end
-
-    # The runtime's constants (the builtin codecs among them) can be used
-    # from any Ractor.
-    constants.each do |c|
-      v = const_get(c)
-      Ractor.make_shareable(v) unless v.is_a?(Module)
     end
   end
 end
