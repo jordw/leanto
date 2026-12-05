@@ -13,6 +13,8 @@ module Fixtures
 
     Hold = ::Data.define(:log, :tags, :n)
 
+    Tally = ::Data.define(:hits, :names)
+
     module_function
 
     # Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15)
@@ -30,6 +32,19 @@ module Fixtures
     # Lean: `Fixtures.Aliasing.pushN` (Fixtures/Aliasing.lean:27)
     def push_n(arr, x)
       arr = arr.dup
+      while true
+        if x == 0
+          return arr
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          arr, x = Leanto::Rt.push_owned(arr, n), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.pushN.owned` (Fixtures/Aliasing.lean:27)
+    def push_n_owned(arr, x)
       while true
         if x == 0
           return arr
@@ -299,7 +314,278 @@ module Fixtures
       Hold.new(log: Leanto::Rt.panic_unless(0 < x2.length, "Error: index out of bounds", Leanto::Rt.array_set(x2, 0, i)), tags: h.tags, n: h.n + 1)
     end
 
-    # Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148)
+    # Lean: `Fixtures.Aliasing.instBEqTally` (Fixtures/Aliasing.lean:157)
+    def inst_b_eq_tally
+      Lean::BEq.new(beq: ->(x, x2) { inst_b_eq_tally_beq(x, x2) })
+    end
+
+    # Lean: `Fixtures.Aliasing.instBEqTally.beq` (Fixtures/Aliasing.lean:157)
+    def inst_b_eq_tally_beq(x, x2)
+      hits = x.hits
+      names = x.names
+      hits2 = x2.hits
+      names2 = x2.names
+      x4 = hits.length
+      x6 = x4 == hits2.length
+      if x6
+        Lean.array_is_eqv_aux(hits, hits2, ->(a, b) { a == b }, x4) && Lean.list_beq(Lean.inst_b_eq_of_decidable_eq(->(a2, b2) { a2 == b2 }), names, names2)
+      else
+        x6
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:159)
+    def push_until(arr, target, x)
+      while true
+        if x == 0
+          return arr.length
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          x4 = arr.length
+          x6 = x4 == target.length
+          if x6
+            y = Lean.array_is_eqv_aux(arr, target, ->(a, b) { a == b }, x4)
+          else
+            y = x6
+          end
+          if y
+            return arr.length
+          else
+            arr, x = [*arr, arr.length], n
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:164)
+    def tally_go(t, x)
+      t = Tally.new(hits: t.hits.dup, names: t.names.dup)
+      while true
+        if x == 0
+          return t
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          t, x = Tally.new(hits: Leanto::Rt.push_owned(t.hits, n), names: Leanto::Rt.push_owned(t.names, n * 2)), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.noTally` (Fixtures/Aliasing.lean:169)
+    def no_tally
+      Tally.new(hits: [], names: [])
+    end
+
+    # Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:171)
+    def join_set(b, other, k)
+      if b
+        y = push_n_owned([], k)
+      else
+        y = other
+      end
+      Leanto::Rt.panic_unless(0 < y.length, "Error: index out of bounds", Leanto::Rt.array_set(y, 0, 7))
+    end
+
+    # Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:176)
+    def set_copy(a, i)
+      b = Leanto::Rt.panic_unless(0 < a.length, "Error: index out of bounds", Leanto::Rt.array_set(a, 0, i))
+      Leanto::Rt.array_foldl(->(x1, x2) { x1 + x2 }, 0, b, 0, b.length)
+    end
+
+    # Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:181)
+    def push_self(arr, x)
+      arr = arr.dup
+      while true
+        if x == 0
+          return arr
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          arr, x = Leanto::Rt.push_owned(arr, set_copy(arr, n)), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.pushSelf.owned` (Fixtures/Aliasing.lean:181)
+    def push_self_owned(arr, x)
+      while true
+        if x == 0
+          return arr
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          arr, x = Leanto::Rt.push_owned(arr, set_copy(arr, n)), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:187)
+    def mix_go(arr, other, x)
+      while true
+        if x == 0
+          return arr
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          if Leanto::Rt.nat_mod(n, 2) == 0
+            arr, x = other, n
+            next
+          else
+            arr, x = push_n_owned([], n), n
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:192)
+    def run_compared(w, n)
+      x7 = Lean.inst_to_string_nat()
+      if w == "eqArr"
+        x13 = []
+        a5 = push_n(x13, n)
+        x35 = a5.length
+        x37 = x35 == a5.length
+        if x37
+          y2 = Lean.array_is_eqv_aux(a5, a5, ->(a4, b4) { a4 == b4 }, x35)
+        else
+          y2 = x37
+        end
+        if y2
+          y = "true"
+        else
+          y = "false"
+        end
+        x45 = [*[], 0]
+        x46 = a5.length
+        x48 = x46 == x45.length
+        if x48
+          y4 = Lean.array_is_eqv_aux(a5, x45, ->(a3, b3) { a3 == b3 }, x46)
+        else
+          y4 = x48
+        end
+        if y4
+          y3 = "true"
+        else
+          y3 = "false"
+        end
+        x53 = push_until(x13, [*[*[*[], 0], 1], 2], n).to_s + " " + push_until(x13, [*[*[], 0], 5], n).to_s + " " + y + " " + y3 + " "
+        x54 = push_n(a5, 1)
+        x55 = x54.length
+        if x55 == a5.length
+          if Lean.array_is_eqv_aux(x54, a5, ->(a2, b2) { a2 == b2 }, x55)
+            return x53 + "true"
+          end
+        end
+        x53 + "false"
+      elsif w == "eqTally"
+        a6 = tally_go(no_tally(), n)
+        c = tally_go(a6, 1)
+        if inst_b_eq_tally_beq(a6, a6)
+          y5 = "true"
+        else
+          y5 = "false"
+        end
+        if inst_b_eq_tally_beq(a6, c)
+          y6 = "true"
+        else
+          y6 = "false"
+        end
+        if inst_b_eq_tally_beq(c, c)
+          y7 = "true"
+        else
+          y7 = "false"
+        end
+        x86 = a6.hits
+        x87 = x86.length
+        x89 = x87 == x86.length
+        if x89
+          y9 = Lean.array_is_eqv_aux(x86, x86, ->(a, b) { a == b }, x87)
+        else
+          y9 = x89
+        end
+        if y9
+          y8 = "true"
+        else
+          y8 = "false"
+        end
+        if Lean.list_beq(Lean.inst_b_eq_of_decidable_eq(->(a7, b5) { a7 == b5 }), a6.names, c.names)
+          y10 = "true"
+        else
+          y10 = "false"
+        end
+        y5 + " " + y6 + " " + y7 + " " + y8 + " " + y10 + " " + ("\#" + Lean.list_to_string(x7, x86))
+      elsif w == "inMap"
+        a8 = tally_go(no_tally(), n)
+        x113 = Leanto::Rt.map_empty()
+        m = Leanto::Rt.map_insert(x113, "a", a8)
+        a22 = tally_go(a8, 2)
+        m2 = Leanto::Rt.map_insert(m, "b", a22)
+        x118 = Leanto::Rt.map_get(m2, "a")&.then { |x2| x2.hits }
+        if x118.nil?
+          y11 = [*[], 9]
+        else
+          val = x118
+          y11 = val
+        end
+        x129 = Leanto::Rt.map_get_d(m2, "b", a8)
+        if inst_b_eq_tally_beq(Leanto::Rt.map_get_d(m, "a", a22), a8)
+          y12 = "true"
+        else
+          y12 = "false"
+        end
+        x139 = "\#" + Lean.list_to_string(x7, y11) + " " + Lean.list_to_string(x7, x129.names) + " " + y12 + " "
+        if inst_b_eq_tally_beq(x129, a22)
+          x139 + "true"
+        else
+          x139 + "false"
+        end
+      else
+        x148 = w == "arrInList"
+        if x148
+          a9 = push_n_owned([], n)
+          xs = [a9, *[[*[], 7], *[]]]
+          x158 = tally_go(no_tally(), n)
+          ts = [x158, *[]]
+          x162 = Lean.array_inst_b_eq(Lean.inst_b_eq_of_decidable_eq(->(a10, b6) { a10 == b6 }))
+          if Lean.list_elem(x162, a9, xs)
+            y13 = "true"
+          else
+            y13 = "false"
+          end
+          if Lean.list_elem(x162, push_n_owned([*[], 1], n), xs)
+            y14 = "true"
+          else
+            y14 = "false"
+          end
+          if Lean.list_elem(inst_b_eq_tally(), x158, ts)
+            y15 = "true"
+          else
+            y15 = "false"
+          end
+          y13 + " " + y14 + " " + y15 + " " + Lean.list_to_string(Lean.inst_to_string_array(x7), xs)
+        else
+          x187 = w == "joinSet"
+          if x187
+            o = [*[*[], 1], 2]
+            "\#" + Lean.list_to_string(x7, join_set(x187, o, n)) + " " + ("\#" + Lean.list_to_string(x7, join_set(x148, o, n))) + " " + ("\#" + Lean.list_to_string(x7, o))
+          elsif w == "pushSelf"
+            o2 = [*[*[], 1], 2]
+            "\#" + Lean.list_to_string(x7, push_self_owned([], n)) + " " + ("\#" + Lean.list_to_string(x7, push_self(o2, n))) + " " + ("\#" + Lean.list_to_string(x7, o2))
+          elsif w == "backEdge"
+            o3 = [*[*[], 1], 2]
+            x251 = mix_go([], o3, n)
+            x254 = Leanto::Rt.panic_unless(0 < x251.length, "Error: index out of bounds", Leanto::Rt.array_set(x251, 0, 7))
+            x266 = mix_go([*[], 3], o3, n + 1)
+            "\#" + Lean.list_to_string(x7, x254) + " " + ("\#" + Lean.list_to_string(x7, Leanto::Rt.panic_unless(1 < x266.length, "Error: index out of bounds", Leanto::Rt.array_set(x266, 1, 8)))) + " " + ("\#" + Lean.list_to_string(x7, o3))
+          else
+            "unknown"
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:225)
     def run_alias(w, n)
       x27 = Lean.inst_to_string_string()
       x28 = Lean.inst_to_string_nat()
@@ -596,7 +882,7 @@ module Fixtures
                 c5 = hold_run(a14, 1)
                 "\#" + Lean.list_to_string(x28, x757) + Lean.list_to_string(x27, x760) + " " + ("\#" + Lean.list_to_string(x28, a14.log)) + Lean.list_to_string(x27, a14.tags) + " " + ("\#" + Lean.list_to_string(x28, b12.log)) + " " + ("\#" + Lean.list_to_string(x28, c5.log)) + Lean.list_to_string(x27, c5.tags)
               else
-                "unknown"
+                run_compared(w, n)
               end
             end
           end
@@ -625,8 +911,8 @@ module Fixtures
       )
     end
 
-    private_constant :St, :Box
+    private_constant :St, :Box, :Tally
 
-    private_class_method :build, :show_map, :push_n, :set_all, :append_each, :cons_n, :cons_len, :cons_head, :cons_both, :incr, :push_s, :push_len, :push_both, :init_st, :step_st, :step_st_owned, :step_st_owned2, :run_st, :maybe_step, :step_box, :step_box_owned, :step_both, :step_read, :show_st, :hold_go
+    private_class_method :build, :show_map, :push_n, :push_n_owned, :set_all, :append_each, :cons_n, :cons_len, :cons_head, :cons_both, :incr, :push_s, :push_len, :push_both, :init_st, :step_st, :step_st_owned, :step_st_owned2, :run_st, :maybe_step, :step_box, :step_box_owned, :step_both, :step_read, :show_st, :hold_go, :inst_b_eq_tally, :inst_b_eq_tally_beq, :push_until, :tally_go, :no_tally, :join_set, :set_copy, :push_self, :push_self_owned, :mix_go, :run_compared
   end
 end

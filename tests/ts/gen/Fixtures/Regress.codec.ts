@@ -99,10 +99,18 @@ export function decodeShade(j: unknown): Shade {
 
 /** JSON codec of `Swatch` (Lean `Fixtures.Regress.Swatch`, docs/design.md §3.5). */
 export const SwatchCodec: rt.Codec<Swatch> = {
-  encode: (v): rt.Json => ({ n: rt.natCodec.encode(v.n), shade: ShadeCodec.encode(v.shade), name: rt.prodCodec(rt.stringCodec, rt.natCodec).encode(v.name) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ n: rt.natCodec.encode(v.n), shade: ShadeCodec.encode(v.shade), name: rt.prodCodec(rt.stringCodec, rt.natCodec).encode(v.name) }) : rt.encodeOutermost(SwatchCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(SwatchCodec, j, path);
     const o = rt.decodeObject(j, path, "a Swatch (an object)");
     return { n: rt.decodeField(o, path, "n", rt.natCodec), shade: rt.decodeField(o, path, "shade", ShadeCodec), name: rt.decodeField(o, path, "name", rt.prodCodec(rt.stringCodec, rt.natCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { n: rt.natCodec.encode(v.n), shade: yield* rt.encodeStep(ShadeCodec, v.shade), name: yield* rt.encodeStep(rt.prodCodec(rt.stringCodec, rt.natCodec), v.name) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Swatch (an object)");
+    return { n: rt.decodeField(o, path, "n", rt.natCodec), shade: yield* rt.decodeFieldStep(o, path, "shade", ShadeCodec), name: yield* rt.decodeFieldStep(o, path, "name", rt.prodCodec(rt.stringCodec, rt.natCodec)) };
   },
 };
 

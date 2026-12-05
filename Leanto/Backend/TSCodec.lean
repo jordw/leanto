@@ -70,7 +70,8 @@ partial def codable (ok : Name → Bool) : Ty → Bool
 partial def codecOf : Ty → CM String
   | .nat => return "rt.natCodec"
   | .int => return "rt.intCodec"
-  | .uint b => return s!"rt.uintCodec({b})"
+  -- the runtime's constants: no `rt.uintCodec(b)` lookup per call (TS audit #17)
+  | .uint b => return if [8, 16, 32, 64].contains b then s!"rt.uint{b}Codec" else s!"rt.uintCodec({b})"
   | .bounded false => return "rt.n53Codec"
   | .bounded true => return "rt.i53Codec"
   | .bool => return "rt.boolCodec"
@@ -109,18 +110,54 @@ def decField (f : Field) : CM String := do
   let k := fieldId f.name
   return s!"{k}: rt.decodeField(o, path, {jsonString f.json}, {← codecOf f.ty})"
 
+/-- Whether a field of type `t` holds no value that can nest: its codec is
+called directly in the `Steps` forms (TS audit #9). -/
+def leaf : Ty → Bool
+  | .nat | .int | .uint _ | .bounded _ | .bool | .string | .char | .unit => true
+  | _ => false
+
+/-- `encField` in `encodeSteps`: a nested value goes to the work stack. -/
+def encFieldStep (f : Field) : CM String := do
+  if leaf f.ty then return ← encField f
+  return s!"{keyLit f.json (fieldId f.name)}: yield* rt.encodeStep({← codecOf f.ty}, v.{fieldId f.name})"
+
+/-- `decField` in `decodeSteps`. -/
+def decFieldStep (f : Field) : CM String := do
+  if leaf f.ty then return ← decField f
+  return s!"{fieldId f.name}: yield* rt.decodeFieldStep(o, path, {jsonString f.json}, {← codecOf f.ty})"
+
 def obj (fs : List String) : String :=
   if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }"
 
-/-- `encode` and `decode` of a declaration, as object members at indentation `ind`. -/
-def members (d : TypeDecl) (name : String) (ind : String) : CM String := do
+/-- Whether values of `d` can nest (a field that is not a `leaf`): its codec
+then guards the outermost call and has `Steps` forms (TS audit #9). -/
+def nests : TypeDecl → Bool
+  | .struct _ _ fs => !fs.all (leaf ·.ty)
+  | .union _ _ cs => !cs.all (·.fields.all (leaf ·.ty))
+  | .enum .. => false
+
+/-- `encode` and `decode` of a declaration, as object members at indentation
+`ind`; `self` is the codec itself. A codec of a type that `nests` starts with
+`rt.inCodec`'s check (the outermost call goes through
+`rt.decodeOutermost`/`rt.encodeOutermost`, which fall back to the work stack
+on a value nested deeper than the call stack) and has the `Steps` forms:
+the same code, each nested value yielded to the work stack. -/
+def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM String := do
+  let guardDec := if nests d then s!"{ind}  if (!rt.inCodec) return rt.decodeOutermost({self}, j, path);\n" else ""
   match d with
   | .struct _ _ fs =>
     let enc ← fs.mapM encField
     let dec ← fs.mapM decField
-    return s!"{ind}encode: (v): rt.Json => ({obj enc}),\n" ++
-      s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});\n" ++
+    let decObj := s!"const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});"
+    let encBody := if nests d then s!"rt.inCodec ? ({obj enc}) : rt.encodeOutermost({self}, v)" else s!"({obj enc})"
+    let plain := s!"{ind}encode: (v): rt.Json => {encBody},\n" ++
+      s!"{ind}decode: (j, path = \"$\") => \{\n{guardDec}{ind}  {decObj}\n" ++
       s!"{ind}  return {obj dec};\n{ind}},\n"
+    if !nests d then return plain
+    let encS ← fs.mapM encFieldStep
+    let decS ← fs.mapM decFieldStep
+    return plain ++ s!"{ind}*encodeSteps(v): rt.Steps<rt.Json> \{\n{ind}  return {obj encS};\n{ind}},\n" ++
+      s!"{ind}*decodeSteps(j, path) \{\n{ind}  {decObj}\n{ind}  return {obj decS};\n{ind}},\n"
   | .enum _ cs js =>
     let dec := s!"rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (js.map jsonString)}])"
     if cs == js then
@@ -131,14 +168,22 @@ def members (d : TypeDecl) (name : String) (ind : String) : CM String := do
     return s!"{ind}encode: (v) => \{\n{ind}  switch (v) \{\n{sw (cs.zip js)}{ind}  }\n{ind}},\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  switch ({dec}) \{\n{sw (js.zip cs)}{ind}  }\n{ind}},\n"
   | .union _ _ cs =>
-    let encs ← cs.mapM fun c => do
-      return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.json}" :: (← c.fields.mapM encField))};\n"
-    let decs ← cs.mapM fun c => do
-      return s!"{ind}    case {jsonString c.json}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM decField))};\n"
     let tags := ", ".intercalate (cs.map (jsonString ·.json))
-    return s!"{ind}encode: (v): rt.Json => \{\n{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n" ++
-      s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
-      s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
+    let encSwitch (guard : String) (fld : Field → CM String) : CM String := do
+      let encs ← cs.mapM fun c => do
+        return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.json}" :: (← c.fields.mapM fld))};\n"
+      return s!"\{\n{guard}{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n"
+    let decSwitch (guard : String) (fld : Field → CM String) : CM String := do
+      let decs ← cs.mapM fun c => do
+        return s!"{ind}    case {jsonString c.json}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM fld))};\n"
+      return s!"\{\n{guard}{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
+        s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
+    let guardEnc := if nests d then s!"{ind}  if (!rt.inCodec) return rt.encodeOutermost({self}, v);\n" else ""
+    let plain := s!"{ind}encode: (v): rt.Json => {← encSwitch guardEnc encField}" ++
+      s!"{ind}decode: (j, path = \"$\") => {← decSwitch guardDec decField}"
+    if !nests d then return plain
+    return plain ++ s!"{ind}*encodeSteps(v): rt.Steps<rt.Json> {← encSwitch "" encFieldStep}" ++
+      s!"{ind}*decodeSteps(j, path) {← decSwitch "" decFieldStep}"
 
 def params : TypeDecl → List String
   | .struct _ ps _ | .union _ ps _ => ps
@@ -163,19 +208,23 @@ def codecDecl (d : TypeDecl) : CM String := do
   let doc := s!"/** JSON codec of `{name}` (Lean `{d.name}`, docs/design.md §3.5). */\n"
   match params d with
   | [] =>
-    let ms ← members d name "  "
+    let ms ← members d name "  " c
     return doc ++ s!"export const {c}: rt.Codec<{name}> = \{\n{ms}};\n\n" ++
       s!"export function encode{name}(v: {name}): rt.Json \{\n  return {c}.encode(v);\n}\n\n" ++
       s!"/** Throws `rt.DecodeError` (with the JSON path) on malformed input. */\n" ++
       s!"export function decode{name}(j: unknown): {name} \{\n  return {c}.decode(j);\n}\n"
   | ps =>
     let vars := ps.map fun p => (p, "c" ++ typeVar p)
-    let ms ← withReader ({ · with vars }) (members d name "    ")
+    -- the codec is named `self` where its guard refers to it
+    let ms ← withReader ({ · with vars }) (members d name "    " "self")
     let tps := ", ".intercalate (ps.map typeVar)
     let args := ", ".intercalate <| ps.map fun p =>
       let used := (fieldTys d).any (mentions p)
       s!"{if used then "" else "_"}c{typeVar p}: rt.Codec<{typeVar p}>"
-    return doc ++ s!"export function {c}<{tps}>({args}): rt.Codec<{name}<{tps}>> \{\n  return \{\n{ms}  };\n}\n"
+    let ty := s!"rt.Codec<{name}<{tps}>>"
+    if nests d then
+      return doc ++ s!"export function {c}<{tps}>({args}): {ty} \{\n  const self: {ty} = \{\n{ms}  };\n  return self;\n}\n"
+    return doc ++ s!"export function {c}<{tps}>({args}): {ty} \{\n  return \{\n{ms}  };\n}\n"
 
 def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap Name (Name × String)) : String :=
   let (body, st) := ((decls.mapM codecDecl).run { module := m.name, types }).run {}

@@ -22,10 +22,18 @@ export function decodeStatus(j: unknown): Status {
 
 /** JSON codec of `Subscription` (Lean `Billing.Subscription`, docs/design.md §3.5). */
 export const SubscriptionCodec: rt.Codec<Subscription> = {
-  encode: (v): rt.Json => ({ plan: PlanCodec.encode(v.plan), seats: rt.natCodec.encode(v.seats), period: PeriodCodec.encode(v.period), anchorDay: rt.natCodec.encode(v.anchorDay), status: StatusCodec.encode(v.status), cancelAtPeriodEnd: v.cancelAtPeriodEnd, coupon: rt.optionCodec(CouponCodec).encode(v.coupon), couponCycles: rt.natCodec.encode(v.couponCycles), failedAttempts: rt.natCodec.encode(v.failedAttempts), retryOn: rt.optionCodec(rt.natCodec).encode(v.retryOn) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ plan: PlanCodec.encode(v.plan), seats: rt.natCodec.encode(v.seats), period: PeriodCodec.encode(v.period), anchorDay: rt.natCodec.encode(v.anchorDay), status: StatusCodec.encode(v.status), cancelAtPeriodEnd: v.cancelAtPeriodEnd, coupon: rt.optionCodec(CouponCodec).encode(v.coupon), couponCycles: rt.natCodec.encode(v.couponCycles), failedAttempts: rt.natCodec.encode(v.failedAttempts), retryOn: rt.optionCodec(rt.natCodec).encode(v.retryOn) }) : rt.encodeOutermost(SubscriptionCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(SubscriptionCodec, j, path);
     const o = rt.decodeObject(j, path, "a Subscription (an object)");
     return { plan: rt.decodeField(o, path, "plan", PlanCodec), seats: rt.decodeField(o, path, "seats", rt.natCodec), period: rt.decodeField(o, path, "period", PeriodCodec), anchorDay: rt.decodeField(o, path, "anchorDay", rt.natCodec), status: rt.decodeField(o, path, "status", StatusCodec), cancelAtPeriodEnd: rt.decodeField(o, path, "cancelAtPeriodEnd", rt.boolCodec), coupon: rt.decodeField(o, path, "coupon", rt.optionCodec(CouponCodec)), couponCycles: rt.decodeField(o, path, "couponCycles", rt.natCodec), failedAttempts: rt.decodeField(o, path, "failedAttempts", rt.natCodec), retryOn: rt.decodeField(o, path, "retryOn", rt.optionCodec(rt.natCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { plan: yield* rt.encodeStep(PlanCodec, v.plan), seats: rt.natCodec.encode(v.seats), period: yield* rt.encodeStep(PeriodCodec, v.period), anchorDay: rt.natCodec.encode(v.anchorDay), status: yield* rt.encodeStep(StatusCodec, v.status), cancelAtPeriodEnd: v.cancelAtPeriodEnd, coupon: yield* rt.encodeStep(rt.optionCodec(CouponCodec), v.coupon), couponCycles: rt.natCodec.encode(v.couponCycles), failedAttempts: rt.natCodec.encode(v.failedAttempts), retryOn: yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.retryOn) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Subscription (an object)");
+    return { plan: yield* rt.decodeFieldStep(o, path, "plan", PlanCodec), seats: rt.decodeField(o, path, "seats", rt.natCodec), period: yield* rt.decodeFieldStep(o, path, "period", PeriodCodec), anchorDay: rt.decodeField(o, path, "anchorDay", rt.natCodec), status: yield* rt.decodeFieldStep(o, path, "status", StatusCodec), cancelAtPeriodEnd: rt.decodeField(o, path, "cancelAtPeriodEnd", rt.boolCodec), coupon: yield* rt.decodeFieldStep(o, path, "coupon", rt.optionCodec(CouponCodec)), couponCycles: rt.decodeField(o, path, "couponCycles", rt.natCodec), failedAttempts: rt.decodeField(o, path, "failedAttempts", rt.natCodec), retryOn: yield* rt.decodeFieldStep(o, path, "retryOn", rt.optionCodec(rt.natCodec)) };
   },
 };
 
@@ -40,10 +48,18 @@ export function decodeSubscription(j: unknown): Subscription {
 
 /** JSON codec of `Account` (Lean `Billing.Account`, docs/design.md §3.5). */
 export const AccountCodec: rt.Codec<Account> = {
-  encode: (v): rt.Json => ({ id: v.id, currency: CurrencyCodec.encode(v.currency), tax: TaxRateCodec.encode(v.tax), credit: rt.natCodec.encode(v.credit), sub: SubscriptionCodec.encode(v.sub), invoices: rt.listCodec(InvoiceCodec).encode(v.invoices), nextNumber: rt.natCodec.encode(v.nextNumber), today: rt.natCodec.encode(v.today) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ id: v.id, currency: CurrencyCodec.encode(v.currency), tax: TaxRateCodec.encode(v.tax), credit: rt.natCodec.encode(v.credit), sub: SubscriptionCodec.encode(v.sub), invoices: rt.listCodec(InvoiceCodec).encode(v.invoices), nextNumber: rt.natCodec.encode(v.nextNumber), today: rt.natCodec.encode(v.today) }) : rt.encodeOutermost(AccountCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(AccountCodec, j, path);
     const o = rt.decodeObject(j, path, "a Account (an object)");
     return { id: rt.decodeField(o, path, "id", rt.stringCodec), currency: rt.decodeField(o, path, "currency", CurrencyCodec), tax: rt.decodeField(o, path, "tax", TaxRateCodec), credit: rt.decodeField(o, path, "credit", rt.natCodec), sub: rt.decodeField(o, path, "sub", SubscriptionCodec), invoices: rt.decodeField(o, path, "invoices", rt.listCodec(InvoiceCodec)), nextNumber: rt.decodeField(o, path, "nextNumber", rt.natCodec), today: rt.decodeField(o, path, "today", rt.natCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { id: v.id, currency: yield* rt.encodeStep(CurrencyCodec, v.currency), tax: yield* rt.encodeStep(TaxRateCodec, v.tax), credit: rt.natCodec.encode(v.credit), sub: yield* rt.encodeStep(SubscriptionCodec, v.sub), invoices: yield* rt.encodeStep(rt.listCodec(InvoiceCodec), v.invoices), nextNumber: rt.natCodec.encode(v.nextNumber), today: rt.natCodec.encode(v.today) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Account (an object)");
+    return { id: rt.decodeField(o, path, "id", rt.stringCodec), currency: yield* rt.decodeFieldStep(o, path, "currency", CurrencyCodec), tax: yield* rt.decodeFieldStep(o, path, "tax", TaxRateCodec), credit: rt.decodeField(o, path, "credit", rt.natCodec), sub: yield* rt.decodeFieldStep(o, path, "sub", SubscriptionCodec), invoices: yield* rt.decodeFieldStep(o, path, "invoices", rt.listCodec(InvoiceCodec)), nextNumber: rt.decodeField(o, path, "nextNumber", rt.natCodec), today: rt.decodeField(o, path, "today", rt.natCodec) };
   },
 };
 
@@ -85,6 +101,7 @@ export function decodeAction(j: unknown): Action {
 /** JSON codec of `Event` (Lean `Billing.Event`, docs/design.md §3.5). */
 export const EventCodec: rt.Codec<Event> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(EventCodec, v);
     switch (v.tag) {
       case "advance": return { tag: "advance", day: rt.natCodec.encode(v.day) };
       case "changePlan": return { tag: "changePlan", plan: PlanCodec.encode(v.plan) };
@@ -99,6 +116,7 @@ export const EventCodec: rt.Codec<Event> = {
     }
   },
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(EventCodec, j, path);
     const o = rt.decodeObject(j, path, "a Event (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Event", ["advance", "changePlan", "changeSeats", "change", "applyCoupon", "cancel", "resume", "paymentSucceeded", "paymentFailed", "refund"])) {
       case "advance": return { tag: "advance", day: rt.decodeField(o, path, "day", rt.natCodec) };
@@ -106,6 +124,35 @@ export const EventCodec: rt.Codec<Event> = {
       case "changeSeats": return { tag: "changeSeats", seats: rt.decodeField(o, path, "seats", rt.natCodec) };
       case "change": return { tag: "change", plan: rt.decodeField(o, path, "plan", PlanCodec), seats: rt.decodeField(o, path, "seats", rt.natCodec) };
       case "applyCoupon": return { tag: "applyCoupon", coupon: rt.decodeField(o, path, "coupon", CouponCodec) };
+      case "cancel": return { tag: "cancel", atPeriodEnd: rt.decodeField(o, path, "atPeriodEnd", rt.boolCodec) };
+      case "resume": return { tag: "resume" };
+      case "paymentSucceeded": return { tag: "paymentSucceeded", invoice: rt.decodeField(o, path, "invoice", rt.natCodec) };
+      case "paymentFailed": return { tag: "paymentFailed", invoice: rt.decodeField(o, path, "invoice", rt.natCodec) };
+      case "refund": return { tag: "refund", invoice: rt.decodeField(o, path, "invoice", rt.natCodec), amount: rt.decodeField(o, path, "amount", rt.natCodec) };
+    }
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "advance": return { tag: "advance", day: rt.natCodec.encode(v.day) };
+      case "changePlan": return { tag: "changePlan", plan: yield* rt.encodeStep(PlanCodec, v.plan) };
+      case "changeSeats": return { tag: "changeSeats", seats: rt.natCodec.encode(v.seats) };
+      case "change": return { tag: "change", plan: yield* rt.encodeStep(PlanCodec, v.plan), seats: rt.natCodec.encode(v.seats) };
+      case "applyCoupon": return { tag: "applyCoupon", coupon: yield* rt.encodeStep(CouponCodec, v.coupon) };
+      case "cancel": return { tag: "cancel", atPeriodEnd: v.atPeriodEnd };
+      case "resume": return { tag: "resume" };
+      case "paymentSucceeded": return { tag: "paymentSucceeded", invoice: rt.natCodec.encode(v.invoice) };
+      case "paymentFailed": return { tag: "paymentFailed", invoice: rt.natCodec.encode(v.invoice) };
+      case "refund": return { tag: "refund", invoice: rt.natCodec.encode(v.invoice), amount: rt.natCodec.encode(v.amount) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Event (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Event", ["advance", "changePlan", "changeSeats", "change", "applyCoupon", "cancel", "resume", "paymentSucceeded", "paymentFailed", "refund"])) {
+      case "advance": return { tag: "advance", day: rt.decodeField(o, path, "day", rt.natCodec) };
+      case "changePlan": return { tag: "changePlan", plan: yield* rt.decodeFieldStep(o, path, "plan", PlanCodec) };
+      case "changeSeats": return { tag: "changeSeats", seats: rt.decodeField(o, path, "seats", rt.natCodec) };
+      case "change": return { tag: "change", plan: yield* rt.decodeFieldStep(o, path, "plan", PlanCodec), seats: rt.decodeField(o, path, "seats", rt.natCodec) };
+      case "applyCoupon": return { tag: "applyCoupon", coupon: yield* rt.decodeFieldStep(o, path, "coupon", CouponCodec) };
       case "cancel": return { tag: "cancel", atPeriodEnd: rt.decodeField(o, path, "atPeriodEnd", rt.boolCodec) };
       case "resume": return { tag: "resume" };
       case "paymentSucceeded": return { tag: "paymentSucceeded", invoice: rt.decodeField(o, path, "invoice", rt.natCodec) };

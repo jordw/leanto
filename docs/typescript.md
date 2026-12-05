@@ -214,3 +214,14 @@ const pair = PairCodec(rt.natCodec);   // a generic type takes its parameters' c
 The same JSON comes out of Lean with `deriving Leanto.EncodeJson`
 (`Leanto.encodeJson v`), character for character: that is what the TS
 codecs are tested against.
+
+Depth is not limited by the call stack. Codecs recurse while they can,
+which is fast. An outermost `encode`/`decode` that runs out of stack (from
+a few thousand levels) starts again on an explicit work stack, 2–3 µs
+per level (a 100,000-deep tree takes 0.3 s). For text that deep, write
+the JSON with `rt.stringifyJson(j)`: Node 24's `JSON.stringify` runs out of
+stack at about 100,000 levels, while `JSON.parse` copes. A hand-written
+codec (`rt.codec({ encode, decode })`) without `encodeSteps`/`decodeSteps`
+still recurses. If it runs out of stack, decoding throws an
+`rt.DecodeError` (`"$: nested too deeply"`) and encoding a `RangeError`
+saying so, never the host's "Maximum call stack size exceeded".
