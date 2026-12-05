@@ -11,7 +11,9 @@
 #      committed
 #   3. tsc (strict) over the generated code and the TS tests
 #   4. the TS behaviour tests (node --test); each --ts-imports style
-#      compiled with a matching tsconfig (tests/imports/run.sh)
+#      compiled with a matching tsconfig (tests/imports/run.sh); the
+#      runtime as the npm package @leanto/runtime: packed, installed by a
+#      host app using two generated trees, tsc strict, node (tests/npm/run.sh)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
 #   7. Go: generated code (tests/go/gen) is gofmt-clean
@@ -174,6 +176,9 @@ dev node --test "tests/ts/*.test.ts"
 
 echo "== ts import styles (tests/imports/run.sh)"
 dev sh tests/imports/run.sh "$rel"
+
+echo "== ts runtime as an npm package (tests/npm/run.sh)"
+dev sh tests/npm/run.sh "$rel"
 
 echo "== demo site (demo/build: the generated TS compiles into every page)"
 demo/build "$tmp/site" > /dev/null

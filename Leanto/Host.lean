@@ -24,6 +24,12 @@ open Lean System
 /-- leanto's version (as in lakefile.toml). -/
 def version : String := "0.2.0"
 
+/-- The npm package the TypeScript runtime is published as (`leanto gen --to ts
+--ts-runtime package` imports it). Its version is always `version`: checked
+when leanto is compiled (Leanto/Backend/TSPackage.lean), and by generated
+code when it is type-checked and loaded (`rt.requireVersion`). -/
+def tsRuntimePackage : String := "@leanto/runtime"
+
 /-- The Lean release leanto is written against (as in lean-toolchain). -/
 def leanVersion : String := "4.36.0"
 
