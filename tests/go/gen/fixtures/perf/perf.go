@@ -695,5 +695,14 @@ func RunPerf(w string, n rt.Nat) string {
 			return acc.Add(m1.GetD(i8, rt.NatOf(0))).Add(m2.GetD(i8.Add(rt.NatOf(1)), rt.NatOf(0)))
 		}).String()
 	}
+	if w == "mapGetPresent" {
+		m := build(n)
+		return rt.Foldl(rt.Range(n.Add(rt.NatOf(1))), rt.NatOf(0), func(acc2 rt.Nat, k rt.Nat) rt.Nat {
+			if m.Contains(k) {
+				return acc2.Add(m.At(k))
+			}
+			return acc2
+		}).String()
+	}
 	return "0"
 }

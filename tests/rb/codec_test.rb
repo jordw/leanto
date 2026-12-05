@@ -23,7 +23,7 @@ require_relative "gen/fixtures/regress"
 require_relative "gen/fixtures/semantics"
 require_relative "gen/fixtures/spike"
 require_relative "gen/fixtures/trees"
-require_relative "gen/lean"
+require_relative "gen/fixtures/lean_lib"
 
 class CodecTest < Minitest::Test
   Rt = Leanto::Rt
@@ -95,7 +95,7 @@ class CodecTest < Minitest::Test
     },
     "classes.money" => ->(_) { [Rt.list_codec(K.money_codec), [K::Money.new(0), K::Money.new(12_345)]] },
     "classes.order" => lambda { |_|
-      [Rt.list_codec(Lean.ordering_codec), [K.order(1, 2), K.order(2, 2), K.order(3, 2)]]
+      [Rt.list_codec(Fixtures::LeanLib.ordering_codec), [K.order(1, 2), K.order(2, 2), K.order(3, 2)]]
     },
     "builtin.strings" => lambda { |_|
       [Rt.list_codec(Rt.string_codec),
@@ -311,12 +311,12 @@ class CodecTest < Minitest::Test
       e = assert_raises(Rt::DecodeError, j.inspect) { codec.decode_value(j) }
       assert_equal message, e.message, j.inspect
     end
-    # JSON text with a lone surrogate escape: the string decoder rejects a
-    # low one, as in TS; `JSON.parse` itself rejects a high one (at `$`)
+    # JSON text with a lone surrogate escape, low or high: rejected before
+    # parsing (at `$`; TS names the field)
     e = assert_raises(Rt::DecodeError) { Rt.list_codec(Rt.string_codec).decode('["x\uDC00"]') }
-    assert_equal "$[0]: a string with a lone surrogate is not a Lean String", e.message
+    assert_equal "$: a string with a lone surrogate is not a Lean String", e.message
     e = assert_raises(Rt::DecodeError) { Rt.string_codec.decode('"x\uD800"') }
-    assert e.message.start_with?("$: not JSON: "), e.message
+    assert_equal "$: a string with a lone surrogate is not a Lean String", e.message
     e = assert_raises(Rt::DecodeError) { Rt.unit_codec.decode("nul") }
     assert e.message.start_with?("$: not JSON: "), e.message
     e = assert_raises(Rt::DecodeError) { Rt.decode_field({ "a b" => 1 }, "$", "a b", Rt.nat_codec) }

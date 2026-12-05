@@ -193,7 +193,18 @@ leaves them out. `--runtime package` imports the runtime installed from
 this repository instead of writing it ([Install the runtime](#install-the-runtime)).
 Two modules that would get one file (names that differ only in case or
 underscores, docs/limitations.md) are an error, before anything is
-written. The other commands:
+written.
+
+For Ruby it also writes `sig/` (RBS signatures of the generated modules and
+`sig/runtime.rbs`, for `rbs`/Steep), and takes `--rb-namespace A::B`, which
+nests every generated module in a module of yours: needed when a Lean root
+module is named like one of Ruby's (`Comparable`, `Set`, `Data`), which
+leanto otherwise refuses. `@[leanto]` functions check their arguments
+(numbers of the right kind, strings converted to UTF-8; docs/limitations.md)
+and raise ArgumentError for a value Lean would not accept; Ruby methods keep
+Lean's `?` and `!` (`valid?`), and `'` becomes `_prime`.
+
+The other commands:
 
 | Command | What it does |
 |---|---|
@@ -285,8 +296,11 @@ can still use it:
 | Ruby | `private_constant` / `private_class_method` | public |
 
 Everything leanto generates from Lean's own library goes into one file:
-`Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, package `lean` in Go,
-module `lean` in Rust. In Go, package `lean` holds the library's types
+`Lean.ts`, `lean.py`, `lean/Lean.java`, package `lean` in Go, module `lean`
+in Rust. In Ruby it is the module `<Module>::LeanLib` of the module given to
+`leanto gen` (for `leanto gen Billing`: `Billing::LeanLib`, in
+`billing/lean_lib.rb`), so that two generated trees loaded into one process
+never share it. In Go, package `lean` holds the library's types
 (`Ordering`, `BEq`, …) and its functions go to `internal/leanfn`: they are
 exported for the other generated packages, and some update an argument in
 place, so code outside the generated module cannot import them.
