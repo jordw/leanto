@@ -1,7 +1,8 @@
-//! rw/rustic-crow rt.rs `str_find`/`str_rev_find`/`str_find_str` with a
+//! runtime/rs/rt.rs `str_find`/`str_rev_find`/`str_find_str` with a
 //! position inside a character (a host passes a `String.Pos` as a bare
-//! `Nat`): slicing `s[i..]` panics instead of returning Lean's answer.
-#[path = "../../rt_rustic_crow.rs"]
+//! `Nat`). Before the fix (R20) slicing `s[i..]` panicked; now `None`, as
+//! Lean's search from such a `String.Pos.Raw` (pos/run.sh checks every offset).
+#[path = "../../../../../runtime/rs/rt.rs"]
 #[allow(dead_code, clippy::all)]
 mod rt;
 use rt::Nat;

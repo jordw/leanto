@@ -1,4 +1,4 @@
-# rw/rustic-crow's runtime string-position functions, called directly with
+# runtime/rs/rt.rs string-position functions, called directly with
 # the same inputs as PosLean.lean (run.sh compares the outputs).
 [package]
 name = "audit_pos"

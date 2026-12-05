@@ -888,26 +888,35 @@ pub fn str_extract(s: &str, b: &Nat, e: &Nat) -> String {
 }
 
 #[cfg(feature = "bigint")]
+/// `p` as an index if it is a valid position of `s` (the start of a
+/// character, or the end). A search from any other offset (only a host
+/// passing a bare `Nat` has one) finds nothing, as Lean's searches from a
+/// `String.Pos.Raw` do (`Substring.Raw.toSlice?` is `none`).
+fn valid_pos(s: &str, p: &Nat) -> Option<usize> {
+    p.to_usize().filter(|&i| i <= s.len() && s.is_char_boundary(i))
+}
+
+#[cfg(feature = "bigint")]
 /// `find?` and `Pos.find` with a `Char` or a predicate: the first position at
-/// or after `q` (a valid one) whose character satisfies `p`.
+/// or after `q` whose character satisfies `p`.
 pub fn str_find(s: &str, p: &dyn Fn(char) -> bool, q: &Nat) -> Option<Nat> {
-    let i = q.to_usize().filter(|&i| i <= s.len())?;
+    let i = valid_pos(s, q)?;
     s[i..].char_indices().find(|&(_, c)| p(c)).map(|(j, _)| Nat::from_usize(i + j))
 }
 
 #[cfg(feature = "bigint")]
-/// `revFind?` and `Pos.revFind?`: the last position before `q` (a valid one)
-/// whose character satisfies `p`.
+/// `revFind?` and `Pos.revFind?`: the last position before `q` whose
+/// character satisfies `p`.
 pub fn str_rev_find(s: &str, p: &dyn Fn(char) -> bool, q: &Nat) -> Option<Nat> {
-    let i = q.to_usize().unwrap_or(s.len()).min(s.len());
+    let i = valid_pos(s, q)?;
     s[..i].char_indices().rev().find(|&(_, c)| p(c)).map(|(j, _)| Nat::from_usize(j))
 }
 
 #[cfg(feature = "bigint")]
 /// `find?` and `Pos.find` with a string: where `pat` first occurs at or after
-/// `q` (a valid position; the empty string occurs at `q`).
+/// `q` (the empty string occurs at `q`).
 pub fn str_find_str(s: &str, pat: &str, q: &Nat) -> Option<Nat> {
-    let i = q.to_usize().filter(|&i| i <= s.len())?;
+    let i = valid_pos(s, q)?;
     s[i..].find(pat).map(|j| Nat::from_usize(i + j))
 }
 
