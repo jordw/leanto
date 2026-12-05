@@ -10,7 +10,10 @@ sh "$here/run.sh" "$m" >/dev/null
 f="$(echo "$m" | tr . /).lean"
 cd "$here/probe"
 touch "$f"
-lake build "$m" 2>&1 | grep '^info: ' | sed 's/^info: [^:]*:[0-9]*:[0-9]*: //' > "$here/out/$m.lean.txt"
+lake build "$m" 2>&1 | grep '^info: ' | sed 's/^info: [^:]*:[0-9]*:[0-9]*: //' > "$here/out/$m.lean.all"
+# panic messages (Lean prints them on stderr when compiled) are compared separately
+grep -v '^PANIC at \|^Error: ' "$here/out/$m.lean.all" > "$here/out/$m.lean.txt" || true
+grep '^PANIC at \|^Error: ' "$here/out/$m.lean.all" > "$here/out/$m.lean.err" || true
 cls="$here/out/$m.classes"
 javac --release 25 -encoding UTF-8 -cp "$cls" -d "$cls" "$here/harness/Show.java" "$here/harness/$h.java"
 java -cp "$cls" "$@" "$h" > "$here/out/$m.java.txt" 2> "$here/out/$m.java.err" || true
