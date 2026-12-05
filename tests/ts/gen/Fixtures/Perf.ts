@@ -447,7 +447,7 @@ function freshGo(a: string, b: string, c: string, d: string, e: string, acc: big
 }
 
 /** Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:203) */
-function insertSharedGo(m: ReadonlyMap<bigint, bigint>, prev: ReadonlyMap<bigint, bigint>, x: bigint): bigint {
+function insertSharedGo(m: rt.HashMap<bigint, bigint>, prev: rt.HashMap<bigint, bigint>, x: bigint): bigint {
   while (true) {
     if (x === 0n) {
       return BigInt(m.size) + BigInt(prev.size);
@@ -460,9 +460,9 @@ function insertSharedGo(m: ReadonlyMap<bigint, bigint>, prev: ReadonlyMap<bigint
 }
 
 /** Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:208) */
-function build(n: bigint): ReadonlyMap<bigint, bigint> {
-  const x6: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
-  return rt.range(n).reduce((m: ReadonlyMap<bigint, bigint>, i: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m, i, i), x6);
+function build(n: bigint): rt.HashMap<bigint, bigint> {
+  const x6: rt.HashMap<bigint, bigint> = rt.mapEmpty();
+  return rt.range(n).reduce((m: rt.HashMap<bigint, bigint>, i: bigint): rt.HashMap<bigint, bigint> => rt.mapInsert(m, i, i), x6);
 }
 
 /** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:211) */
@@ -556,7 +556,7 @@ export function runPerf(w: string, n: bigint): string {
         } else if (w === "mapInsert") {
           return String(BigInt(build(n).size));
         } else if (w === "mapShared") {
-          const x297: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+          const x297: rt.HashMap<bigint, bigint> = rt.mapEmpty();
           return String(insertSharedGo(x297, x297, n));
         } else if (w === "mapTwoVersions") {
           const m1 = build(n);

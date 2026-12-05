@@ -21,6 +21,7 @@ Fixtures/Cases.codec.ts
 Fixtures/Cases.ts
 Fixtures/Classes.codec.ts
 Fixtures/Classes.ts
+Fixtures/Collections.codec.ts
 Fixtures/Collections.ts
 Fixtures/Deep.ts
 Fixtures/Finite.codec.ts

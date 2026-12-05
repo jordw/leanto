@@ -474,6 +474,16 @@ export function setOwned<A>(xs: readonly A[], i: bigint, v: A): readonly A[] {
 // into a `ValueMap`. An update returns a new map and the argument still has
 // its old entries, as in Lean (see `PMap`).
 
+declare const hashMapBrand: unique symbol;
+
+/** Lean's `Std.HashMap K V` (and `Std.HashSet K`, a map to `undefined`): a
+`ReadonlyMap` that only generated code and `mapOf`/`mapOfList`/`setOfList`
+produce. The brand keeps a host `new Map(...)` out at compile time: with
+object keys (pairs, structures) a host `Map` compares keys by identity, so
+lookups would miss (TS audit #3); the map functions also refuse such a map at
+run time. */
+export type HashMap<K, V> = ReadonlyMap<K, V> & { readonly [hashMapBrand]: true };
+
 /** A canonical string for a key: equal exactly when the keys are equal values. */
 function keyOf(v: unknown): string {
   switch (typeof v) {
@@ -531,6 +541,17 @@ export class ValueMap<K, V> extends Map<K, V> {
   }
 }
 
+/** `m`, for a lookup of `k`: a host `Map` (passed with a cast past the
+`HashMap` brand) would compare an object key by identity and miss. */
+function ours<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
+  if (isObjectKey(k) && !(m instanceof PMap) && !(m instanceof ValueMap)) {
+    throw new TypeError(
+      "leanto: a map with object keys (pairs, structures) must come from generated code or rt.mapOf, not new Map: a host Map compares such keys by identity",
+    );
+  }
+  return m;
+}
+
 /** A modifiable copy of `m` that compares keys by value when `m` does. */
 function copyMap<K, V>(m: ReadonlyMap<K, V>): Map<K, V> {
   return byValue(m) ? new ValueMap(m) : new Map(m);
@@ -558,6 +579,7 @@ place when nothing else holds the map). Reading an older version first gives
 it its own copy, which is what every update cost before. Iterators run over a
 copy, so the `Map` never changes while it is being read. */
 class PMap<K, V> implements ReadonlyMap<K, V> {
+  declare readonly [hashMapBrand]: true;
   #data: Map<K, V> | null;
   #next: PMap<K, V> | null = null;
   #undo: Undo<K, V> = [];
@@ -601,7 +623,7 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     m: ReadonlyMap<K, V>,
     objectKeys: boolean,
     f: (set: (k: K, v: V) => void, del: (k: K) => void) => void,
-  ): ReadonlyMap<K, V> {
+  ): HashMap<K, V> {
     const old = m instanceof PMap ? m : null;
     let data = old !== null ? old.#own() : copyMap(m);
     let undo: Undo<K, V> | null = old !== null ? [] : null;
@@ -671,59 +693,69 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
 }
 
 /** A map from host entries; use it for maps whose keys are objects. */
-export function mapOf<K, V>(entries: Iterable<readonly [K, V]>): ReadonlyMap<K, V> {
-  return mapInsertMany(new Map<K, V>(), [...entries]);
+export function mapOf<K, V>(entries: Iterable<readonly [K, V]>): HashMap<K, V> {
+  return mapInsertMany(mapEmpty<K, V>(), [...entries]);
 }
 
-export function mapEmpty<K, V>(): ReadonlyMap<K, V> {
+export function mapEmpty<K, V>(): HashMap<K, V> {
   return new PMap(new Map<K, V>());
 }
 
-export function mapInsert<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
+export function mapInsert<K, V>(m: HashMap<K, V>, k: K, v: V): HashMap<K, V> {
   return PMap.edit(m, isObjectKey(k), (set) => set(k, v));
 }
 
-export function mapInsertIfNew<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
-  return m.has(k) ? m : mapInsert(m, k, v);
+export function mapInsertIfNew<K, V>(m: HashMap<K, V>, k: K, v: V): HashMap<K, V> {
+  return mapHas(m, k) ? m : mapInsert(m, k, v);
+}
+
+/** `m[k]?` for a `V` that is not nullable. */
+export function mapGet<K, V>(m: HashMap<K, V>, k: K): V | null {
+  return ours(m, k).get(k) ?? null;
+}
+
+/** `m.contains k`. */
+export function mapHas<K, V>(m: HashMap<K, V>, k: K): boolean {
+  return ours(m, k).has(k);
 }
 
 /** `m.getD k d`; correct for any `V`, including nullable ones. */
-export function mapGetD<K, V>(m: ReadonlyMap<K, V>, k: K, d: V): V {
-  return m.has(k) ? (m.get(k) as V) : d;
+export function mapGetD<K, V>(m: HashMap<K, V>, k: K, d: V): V {
+  return mapHas(m, k) ? (m.get(k) as V) : d;
 }
 
-export function mapErase<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
-  if (!m.has(k)) return m;
+export function mapErase<K, V>(m: HashMap<K, V>, k: K): HashMap<K, V> {
+  if (!mapHas(m, k)) return m;
   return PMap.edit(m, false, (_, del) => del(k));
 }
 
 /** `m.alter k f`, for a `V` that is not nullable. */
-export function mapAlter<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V | null) => V | null): ReadonlyMap<K, V> {
-  const v = f(m.has(k) ? (m.get(k) as V) : null);
+export function mapAlter<K, V>(m: HashMap<K, V>, k: K, f: (v: V | null) => V | null): HashMap<K, V> {
+  const v = f(mapHas(m, k) ? (m.get(k) as V) : null);
   return v === null ? mapErase(m, k) : mapInsert(m, k, v);
 }
 
 /** `m[k]?` for a nullable `V`. */
-export function mapGetBoxed<K, V>(m: ReadonlyMap<K, V>, k: K): Some<V> | null {
-  return m.has(k) ? { some: m.get(k) as V } : null;
+export function mapGetBoxed<K, V>(m: HashMap<K, V>, k: K): Some<V> | null {
+  return mapHas(m, k) ? { some: m.get(k) as V } : null;
 }
 
 /** `m.alter k f` for a nullable `V`. */
 export function mapAlterBoxed<K, V>(
-  m: ReadonlyMap<K, V>,
+  m: HashMap<K, V>,
   k: K,
   f: (v: Some<V> | null) => Some<V> | null,
-): ReadonlyMap<K, V> {
+): HashMap<K, V> {
   const v = f(mapGetBoxed(m, k));
   return v === null ? mapErase(m, k) : mapInsert(m, k, v.some);
 }
 
-export function mapModify<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V) => V): ReadonlyMap<K, V> {
-  return m.has(k) ? mapInsert(m, k, f(m.get(k) as V)) : m;
+export function mapModify<K, V>(m: HashMap<K, V>, k: K, f: (v: V) => V): HashMap<K, V> {
+  return mapHas(m, k) ? mapInsert(m, k, f(m.get(k) as V)) : m;
 }
 
 /** `m₁ ∪ m₂`: on a key in both, the value from `m₂`. */
-export function mapUnion<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+export function mapUnion<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
   if (b.size === 0) return a;
   const entries = [...b];
   return PMap.edit(a, byValue(b), (set) => {
@@ -732,50 +764,50 @@ export function mapUnion<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): Read
 }
 
 /** `m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`. */
-export function mapInter<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+export function mapInter<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
   return mapFilter((k: K) => b.has(k), a);
 }
 
 /** `m₁ \ m₂`: the entries of `m₁` whose key is not in `m₂`. */
-export function mapDiff<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+export function mapDiff<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
   return mapFilter((k: K) => !b.has(k), a);
 }
 
 /** `m.filter f` (and `HashSet.filter`, whose `f` ignores the `Unit` value). */
-export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: HashMap<K, V>): HashMap<K, V> {
   const out = byValue(m) ? new ValueMap<K, V>() : new Map<K, V>();
   for (const [k, v] of m) if (f(k, v)) out.set(k, v);
   return new PMap(out);
 }
 
-export function mapAll<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+export function mapAll<K, V>(m: HashMap<K, V>, f: (k: K, v: V) => boolean): boolean {
   for (const [k, v] of m) if (!f(k, v)) return false;
   return true;
 }
 
-export function mapAny<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+export function mapAny<K, V>(m: HashMap<K, V>, f: (k: K, v: V) => boolean): boolean {
   for (const [k, v] of m) if (f(k, v)) return true;
   return false;
 }
 
 /** `HashMap.ofList`/`insertMany`: on a repeated key, the last value. */
-export function mapInsertMany<K, V>(m: ReadonlyMap<K, V>, kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
+export function mapInsertMany<K, V>(m: HashMap<K, V>, kvs: readonly (readonly [K, V])[]): HashMap<K, V> {
   if (kvs.length === 0) return m;
   return PMap.edit(m, kvs.some(([k]) => isObjectKey(k)), (set) => {
     for (const [k, v] of kvs) set(k, v);
   });
 }
 
-export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
+export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[]): HashMap<K, V> {
   return mapInsertMany(mapEmpty<K, V>(), kvs);
 }
 
-export function setOfList<K>(xs: readonly K[]): ReadonlyMap<K, undefined> {
+export function setOfList<K>(xs: readonly K[]): HashMap<K, undefined> {
   return setInsertMany(mapEmpty<K, undefined>(), xs);
 }
 
 /** `HashSet.ofList`/`insertMany`. */
-export function setInsertMany<K>(m: ReadonlyMap<K, undefined>, xs: readonly K[]): ReadonlyMap<K, undefined> {
+export function setInsertMany<K>(m: HashMap<K, undefined>, xs: readonly K[]): HashMap<K, undefined> {
   if (xs.length === 0) return m;
   return PMap.edit(m, xs.some(isObjectKey), (set) => {
     for (const x of xs) set(x, undefined);
@@ -1140,7 +1172,7 @@ function sortByKey<T>(entries: T[], key: (t: T) => Json): T[] {
 /** `Std.HashMap κ ν`: an array of `[key, value]` pairs, sorted by the JSON
 text of the key (Lean's iteration order is not reproduced, §3.4). Duplicate
 keys are rejected. */
-export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<ReadonlyMap<K, V>> {
+export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<HashMap<K, V>> {
   return {
     encode: (m) => sortByKey([...m].map(([x, y]) => [k.encode(x), v.encode(y)] as const), (e) => e[0]),
     decode: (j, path = "$") => {
@@ -1159,7 +1191,7 @@ export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<ReadonlyMap<K, V
 
 /** `Std.HashSet α` (a map to `Unit`): an array of the elements, sorted by
 their JSON text. Duplicates are rejected. */
-export function setCodec<K>(k: Codec<K>): Codec<ReadonlyMap<K, undefined>> {
+export function setCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
   return {
     encode: (m) => sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e),
     decode: (j, path = "$") => {

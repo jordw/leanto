@@ -400,7 +400,7 @@ export function run(which: string, arg: string): string {
             } else {
               y14 = "false";
             }
-            const x119: ReadonlyMap<string, number> = rt.mapEmpty();
+            const x119: rt.HashMap<string, number> = rt.mapEmpty();
             return "endsAt=" + String(BigInt(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + String(BigInt(totalMs(rt.mapInsert(rt.mapInsert(x119, "a", x97), "b", 3), ["a", "b", "c", "a", ...tail4])));
           }
         }

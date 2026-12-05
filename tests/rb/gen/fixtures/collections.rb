@@ -6,6 +6,8 @@ require_relative "../runtime"
 
 module Fixtures
   module Collections
+    Cell = ::Data.define(:x, :y)
+
     module_function
 
     # Lean: `Fixtures.Collections.tally` (Fixtures/Collections.lean:17)
@@ -62,69 +64,103 @@ module Fixtures
       [Leanto::Rt.map_size(m2), [y, Leanto::Rt.map_get_d(m2, 2, 0) + Leanto::Rt.map_get_d(m2, 7, 0) + Leanto::Rt.map_get_d(m2, 3, 0) + Leanto::Rt.map_get_d(m2, 4, 0)]]
     end
 
-    # Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:36)
+    # Lean: `Fixtures.Collections.cellAt` (Fixtures/Collections.lean:43)
+    def cell_at(m, x, y)
+      Leanto::Rt.map_get(m, Cell.new(x:, y:))
+    end
+
+    # Lean: `Fixtures.Collections.hasCell` (Fixtures/Collections.lean:44)
+    def has_cell(m, c)
+      Leanto::Rt.map_contains(m, c)
+    end
+
+    # Lean: `Fixtures.Collections.bumpCell` (Fixtures/Collections.lean:45)
+    def bump_cell(m, c)
+      Leanto::Rt.map_insert(m, c, Leanto::Rt.map_get_d(m, c, 0) + 1)
+    end
+
+    # Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:52)
     def sum_range(xs, i, j)
       Leanto::Rt.array_foldl(->(x1, x2) { x1 + x2 }, 0, xs, i, j)
     end
 
-    # Lean: `Fixtures.Collections.sumAll` (Fixtures/Collections.lean:37)
+    # Lean: `Fixtures.Collections.sumAll` (Fixtures/Collections.lean:53)
     def sum_all(xs)
       Leanto::Rt.array_foldl(->(x1, x2) { x1 + x2 }, 0, xs, 0, xs.length)
     end
 
-    # Lean: `Fixtures.Collections.allPos` (Fixtures/Collections.lean:38)
+    # Lean: `Fixtures.Collections.allPos` (Fixtures/Collections.lean:54)
     def all_pos(xs, i, j)
       Leanto::Rt.array_all(xs, ->(x) { 0 < x }, i, j)
     end
 
-    # Lean: `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:39)
+    # Lean: `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:55)
     def any_big(xs, i, j)
       Leanto::Rt.array_any(xs, ->(x) { 9 < x }, i, j)
     end
 
-    # Lean: `Fixtures.Collections.evens` (Fixtures/Collections.lean:40)
+    # Lean: `Fixtures.Collections.evens` (Fixtures/Collections.lean:56)
     def evens(xs, i, j)
       Leanto::Rt.array_filter(->(x) { Leanto::Rt.nat_mod(x, 2) == 0 }, xs, i, j)
     end
 
-    # Lean: `Fixtures.Collections.slice` (Fixtures/Collections.lean:41)
+    # Lean: `Fixtures.Collections.slice` (Fixtures/Collections.lean:57)
     def slice(xs, i, j)
       Leanto::Rt.array_extract(xs, i, j)
     end
 
-    # Lean: `Fixtures.Collections.bump` (Fixtures/Collections.lean:42)
+    # Lean: `Fixtures.Collections.bump` (Fixtures/Collections.lean:58)
     def bump(xs, i)
       Leanto::Rt.array_modify(xs, i, ->(x) { x + 1 })
     end
 
-    # Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43)
+    # Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:59)
     def drop_at(xs, i)
       Leanto::Rt.panic_unless(i < xs.length, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Leanto::Rt.array_erase_idx_bang(xs, i))
     end
 
-    # Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44)
+    # Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:60)
     def last_of(xs)
       xs.last
     end
 
-    # Lean: `Fixtures.Collections.getOr` (Fixtures/Collections.lean:45)
+    # Lean: `Fixtures.Collections.getOr` (Fixtures/Collections.lean:61)
     def get_or(xs, i)
       Leanto::Rt.array_get_d(xs, i, 99)
     end
 
-    # Lean: `Fixtures.Collections.sortDesc` (Fixtures/Collections.lean:47)
+    # Lean: `Fixtures.Collections.sortDesc` (Fixtures/Collections.lean:63)
     def sort_desc(xs)
       Leanto::Rt.list_merge_sort(xs, ->(x1, x2) { x2 <= x1 })
     end
 
-    # Lean: `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:48)
+    # Lean: `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:64)
     def sort_by_key(xs)
       Leanto::Rt.list_merge_sort(xs, ->(a, b) { a[0] <= b[0] })
     end
 
-    # Lean: `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:51)
+    # Lean: `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:67)
     def sort_strict(xs)
       Leanto::Rt.list_merge_sort(xs, ->(a, b) { a[0] < b[0] })
+    end
+
+    # JSON codec of `Cell` (Lean `Fixtures.Collections.Cell`, docs/design.md §3.5).
+    def cell_codec
+      @cell_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "x" => Leanto::Rt.nat_codec.encode_value(v.x),
+            "y" => Leanto::Rt.nat_codec.encode_value(v.y),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Cell (an object)")
+          Cell.new(
+            x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.nat_codec),
+            y: Leanto::Rt.decode_field(o, path, "y", Leanto::Rt.nat_codec),
+          )
+        end
+      )
     end
   end
 end

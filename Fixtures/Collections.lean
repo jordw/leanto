@@ -33,6 +33,22 @@ open Std
     |>.alter 4 (fun | some v => some (v + 1) | none => none) |>.alter 5 (fun _ => none)
   (m.size, m.contains 1 || m.isEmpty, m.getD 2 0 + m.getD 7 0 + m.getD 3 0 + m.getD 4 0)
 
+/-- A map whose key is a structure: host code must build it with `rt.mapOf`
+(TS audit #3; tests/ts/collections.test.ts). -/
+structure Cell where
+  x : Nat
+  y : Nat
+  deriving BEq, Hashable
+
+@[leanto] def cellAt (m : HashMap Cell Nat) (x y : Nat) : Option Nat := m[({ x, y } : Cell)]?
+@[leanto] def hasCell (m : HashMap Cell Nat) (c : Cell) : Bool := m.contains c
+@[leanto] def bumpCell (m : HashMap Cell Nat) (c : Cell) : HashMap Cell Nat := m.insert c (m.getD c 0 + 1)
+
+#guard cellAt (HashMap.ofList [({ x := 1, y := 2 }, 5)]) 1 2 == some 5
+#guard cellAt (HashMap.ofList [({ x := 1, y := 2 }, 5)]) 2 1 == none
+#guard hasCell (bumpCell (bumpCell {} { x := 1, y := 2 }) { x := 1, y := 2 }) { x := 1, y := 2 }
+#guard (bumpCell (bumpCell {} { x := 1, y := 2 }) { x := 1, y := 2 }).toList.map (·.2) == [2]
+
 @[leanto] def sumRange (xs : Array Nat) (i j : Nat) : Nat := xs.foldl (· + ·) 0 i j
 @[leanto] def sumAll (xs : Array Nat) : Nat := xs.foldl (· + ·) 0
 @[leanto] def allPos (xs : Array Nat) (i j : Nat) : Bool := xs.all (· > 0) i j

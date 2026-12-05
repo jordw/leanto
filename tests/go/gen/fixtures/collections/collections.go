@@ -7,6 +7,31 @@ import (
 	"leanto.gen/rt"
 )
 
+// Cell is Lean's `Fixtures.Collections.Cell`.
+type Cell struct {
+	X rt.Nat
+	Y rt.Nat
+}
+
+// CellCodec is the JSON codec of Cell (Lean `Fixtures.Collections.Cell`, docs/design.md §3.5).
+func CellCodec() rt.Codec[Cell] {
+	return rt.Codec[Cell]{
+		Enc: func(v Cell, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "x")
+			rt.NatCodec().Enc(v.X, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "y")
+			rt.NatCodec().Enc(v.Y, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Cell {
+			o := rt.DecodeObject(j, path, "a Cell (an object)")
+			return Cell{X: rt.DecodeField(o, path, "x", rt.NatCodec()), Y: rt.DecodeField(o, path, "y", rt.NatCodec())}
+		},
+	}
+}
+
 // Tally is Lean's `Fixtures.Collections.tally` (Fixtures/Collections.lean:17).
 func Tally(xs []string) rt.HashMap[string, rt.Nat] {
 	var x9 rt.HashMap[string, rt.Nat]
@@ -66,83 +91,98 @@ func Edit(m rt.HashMap[rt.Nat, rt.Nat]) rt.Pair[rt.Nat, rt.Pair[bool, rt.Nat]] {
 	return rt.PairOf(m2.Size(), rt.PairOf(y, m2.GetD(rt.NatOf(2), rt.NatOf(0)).Add(m2.GetD(rt.NatOf(7), rt.NatOf(0))).Add(m2.GetD(rt.NatOf(3), rt.NatOf(0))).Add(m2.GetD(rt.NatOf(4), rt.NatOf(0)))))
 }
 
-// SumRange is Lean's `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:36).
+// CellAt is Lean's `Fixtures.Collections.cellAt` (Fixtures/Collections.lean:43).
+func CellAt(m rt.HashMap[Cell, rt.Nat], x rt.Nat, y rt.Nat) rt.Option[rt.Nat] {
+	return m.Get(Cell{X: x, Y: y})
+}
+
+// HasCell is Lean's `Fixtures.Collections.hasCell` (Fixtures/Collections.lean:44).
+func HasCell(m rt.HashMap[Cell, rt.Nat], c Cell) bool {
+	return m.Contains(c)
+}
+
+// BumpCell is Lean's `Fixtures.Collections.bumpCell` (Fixtures/Collections.lean:45).
+func BumpCell(m rt.HashMap[Cell, rt.Nat], c Cell) rt.HashMap[Cell, rt.Nat] {
+	return m.Insert(c, m.GetD(c, rt.NatOf(0)).Add(rt.NatOf(1)))
+}
+
+// SumRange is Lean's `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:52).
 func SumRange(xs []rt.Nat, i rt.Nat, j rt.Nat) rt.Nat {
 	return rt.FoldlRange(xs, rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
 		return x1.Add(x2)
 	}, i, j)
 }
 
-// SumAll is Lean's `Fixtures.Collections.sumAll` (Fixtures/Collections.lean:37).
+// SumAll is Lean's `Fixtures.Collections.sumAll` (Fixtures/Collections.lean:53).
 func SumAll(xs []rt.Nat) rt.Nat {
 	return rt.Foldl(xs, rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
 		return x1.Add(x2)
 	})
 }
 
-// AllPos is Lean's `Fixtures.Collections.allPos` (Fixtures/Collections.lean:38).
+// AllPos is Lean's `Fixtures.Collections.allPos` (Fixtures/Collections.lean:54).
 func AllPos(xs []rt.Nat, i rt.Nat, j rt.Nat) bool {
 	return rt.AllRange(xs, func(x rt.Nat) bool {
 		return x.Gt(rt.NatOf(0))
 	}, i, j)
 }
 
-// AnyBig is Lean's `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:39).
+// AnyBig is Lean's `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:55).
 func AnyBig(xs []rt.Nat, i rt.Nat, j rt.Nat) bool {
 	return rt.AnyRange(xs, func(x rt.Nat) bool {
 		return x.Gt(rt.NatOf(9))
 	}, i, j)
 }
 
-// Evens is Lean's `Fixtures.Collections.evens` (Fixtures/Collections.lean:40).
+// Evens is Lean's `Fixtures.Collections.evens` (Fixtures/Collections.lean:56).
 func Evens(xs []rt.Nat, i rt.Nat, j rt.Nat) []rt.Nat {
 	return rt.FilterRange(xs, func(x rt.Nat) bool {
 		return x.Mod(rt.NatOf(2)).IsZero()
 	}, i, j)
 }
 
-// Slice is Lean's `Fixtures.Collections.slice` (Fixtures/Collections.lean:41).
+// Slice is Lean's `Fixtures.Collections.slice` (Fixtures/Collections.lean:57).
 func Slice(xs []rt.Nat, i rt.Nat, j rt.Nat) []rt.Nat {
 	return rt.Extract(xs, i, j)
 }
 
-// Bump is Lean's `Fixtures.Collections.bump` (Fixtures/Collections.lean:42).
+// Bump is Lean's `Fixtures.Collections.bump` (Fixtures/Collections.lean:58).
 func Bump(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.Modify(xs, i, func(x rt.Nat) rt.Nat {
 		return x.Add(rt.NatOf(1))
 	})
 }
 
-// DropAt is Lean's `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43).
+// DropAt is Lean's `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:59).
 func DropAt(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.EraseIdxBang(xs, i))
 }
 
-// LastOf is Lean's `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44).
+// LastOf is Lean's `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:60).
 func LastOf(xs []rt.Nat) rt.Option[rt.Nat] {
 	return rt.Last(xs)
 }
 
-// GetOr is Lean's `Fixtures.Collections.getOr` (Fixtures/Collections.lean:45).
+// GetOr is Lean's `Fixtures.Collections.getOr` (Fixtures/Collections.lean:61).
 func GetOr(xs []rt.Nat, i rt.Nat) rt.Nat {
 	return rt.GetD(xs, i, rt.NatOf(99))
 }
 
-// SortDesc is Lean's `Fixtures.Collections.sortDesc` (Fixtures/Collections.lean:47).
+// SortDesc is Lean's `Fixtures.Collections.sortDesc` (Fixtures/Collections.lean:63).
 func SortDesc(xs []rt.Nat) []rt.Nat {
 	return rt.MergeSort(xs, func(x1 rt.Nat, x2 rt.Nat) bool {
 		return x2.Le(x1)
 	})
 }
 
-// SortByKey is Lean's `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:48).
+// SortByKey is Lean's `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:64).
 func SortByKey(xs []rt.Pair[rt.Nat, string]) []rt.Pair[rt.Nat, string] {
 	return rt.MergeSort(xs, func(a rt.Pair[rt.Nat, string], b rt.Pair[rt.Nat, string]) bool {
 		return a.Fst.Le(b.Fst)
 	})
 }
 
-// SortStrict is Lean's `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:51).
+// SortStrict is Lean's `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:67).
 func SortStrict(xs []rt.Pair[rt.Nat, string]) []rt.Pair[rt.Nat, string] {
 	return rt.MergeSort(xs, func(a rt.Pair[rt.Nat, string], b rt.Pair[rt.Nat, string]) bool {
 		return a.Fst.Lt(b.Fst)

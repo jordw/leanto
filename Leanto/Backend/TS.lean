@@ -140,7 +140,7 @@ partial def ty : Ty → PM String
     return s!"{← ty t} | null"
   | .except e a => return s!"{← rt "Except"}<{← ty e}, {← ty a}>"
   | .prod a b => return s!"readonly [{← ty a}, {← ty b}]"
-  | .map k v => return s!"ReadonlyMap<{← ty k}, {← ty v}>"
+  | .map k v => return s!"{← rt "HashMap"}<{← ty k}, {← ty v}>"
   | .fn as r => do
     let ps ← as.mapIdxM fun i a => return s!"a{i}: {← ty a}"
     return s!"(({", ".intercalate ps}) => {← ty r})"
@@ -491,10 +491,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "map_empty", [] => return (s!"{← rt "mapEmpty"}()", 19)
   | "map_insert", [m, k, v] => return (s!"{← rt "mapInsert"}({← args [m, k, v]})", 19)
   | "map_insert_if_new", [m, k, v] => return (s!"{← rt "mapInsertIfNew"}({← args [m, k, v]})", 19)
-  | "map_get", [m, k] => return (s!"{← expr m 19}.get({← expr k 1}) ?? null", 4)
+  | "map_get", [m, k] => return (s!"{← rt "mapGet"}({← expr m 1}, {← expr k 1})", 19)
   | "map_get_present", [m, k] => return (s!"{← expr m 19}.get({← expr k 1})!", 19)
   | "map_get_d", [m, k, d] => return (s!"{← rt "mapGetD"}({← args [m, k, d]})", 19)
-  | "map_contains", [m, k] => return (s!"{← expr m 19}.has({← expr k 1})", 19)
+  | "map_contains", [m, k] => return (s!"{← rt "mapHas"}({← expr m 1}, {← expr k 1})", 19)
   | "map_erase", [m, k] => return (s!"{← rt "mapErase"}({← args [m, k]})", 19)
   | "map_size", [m] => return (s!"BigInt({← expr m 19}.size)", 19)
   | "map_is_empty", [m] => return (s!"{← expr m 19}.size === 0", 8)

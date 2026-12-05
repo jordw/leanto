@@ -31372,7 +31372,11 @@
           {"name": "ys", "k": "var"}]}]},
       "k": "return"}]}],
   "classes": []},
- {"types": [],
+ {"types":
+  [{"params": [],
+    "name": "Fixtures.Collections.Cell",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "x"}, {"ty": "nat", "name": "y"}]}],
   "shared": {},
   "module": "Fixtures.Collections",
   "hidden": [],
@@ -31665,7 +31669,85 @@
               {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 36, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 43, "file": "Fixtures/Collections.lean", "col": 1},
+    "ret": {"of": "nat", "k": "option"},
+    "params":
+    [{"ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Collections.Cell", "k": "named", "args": []},
+       "k": "map"},
+      "name": "m"},
+     {"ty": "nat", "name": "x"},
+     {"ty": "nat", "name": "y"}],
+    "name": "Fixtures.Collections.cellAt",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_get",
+       "k": "prim",
+       "args":
+       [{"name": "m", "k": "var"},
+        {"ty": "Fixtures.Collections.Cell",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"y": {"name": "y", "k": "var"}, "x": {"name": "x", "k": "var"}}}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 44, "file": "Fixtures/Collections.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Collections.Cell", "k": "named", "args": []},
+       "k": "map"},
+      "name": "m"},
+     {"ty": {"name": "Fixtures.Collections.Cell", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Fixtures.Collections.hasCell",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_contains",
+       "k": "prim",
+       "args": [{"name": "m", "k": "var"}, {"name": "c", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 45, "file": "Fixtures/Collections.lean", "col": 1},
+    "ret":
+    {"value": "nat",
+     "key": {"name": "Fixtures.Collections.Cell", "k": "named", "args": []},
+     "k": "map"},
+    "params":
+    [{"ty":
+      {"value": "nat",
+       "key": {"name": "Fixtures.Collections.Cell", "k": "named", "args": []},
+       "k": "map"},
+      "name": "m"},
+     {"ty": {"name": "Fixtures.Collections.Cell", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Fixtures.Collections.bumpCell",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "map_insert",
+       "k": "prim",
+       "args":
+       [{"name": "m", "k": "var"},
+        {"name": "c", "k": "var"},
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "map_get_d",
+           "k": "prim",
+           "args":
+           [{"name": "m", "k": "var"},
+            {"name": "c", "k": "var"},
+            {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 52, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
@@ -31693,7 +31775,7 @@
         {"name": "j", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 37, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 53, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": "nat",
     "params": [{"ty": {"of": "nat", "k": "array"}, "name": "xs"}],
     "name": "Fixtures.Collections.sumAll",
@@ -31720,7 +31802,7 @@
          "args": [{"name": "xs", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 38, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 54, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
@@ -31749,7 +31831,7 @@
         {"name": "j", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 39, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 55, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": "bool",
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
@@ -31778,7 +31860,7 @@
         {"name": "j", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 40, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 56, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": {"of": "nat", "k": "array"},
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
@@ -31811,7 +31893,7 @@
         {"name": "j", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 41, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 57, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": {"of": "nat", "k": "array"},
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
@@ -31829,7 +31911,7 @@
         {"name": "j", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 42, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 58, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": {"of": "nat", "k": "array"},
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
@@ -31856,7 +31938,7 @@
            "k": "return"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 43, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 59, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": {"of": "nat", "k": "array"},
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
@@ -31885,7 +31967,7 @@
          "args": [{"name": "xs", "k": "var"}, {"name": "i", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 44, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 60, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params": [{"ty": {"of": "nat", "k": "array"}, "name": "xs"}],
     "name": "Fixtures.Collections.lastOf",
@@ -31895,7 +31977,7 @@
       {"op": "list_last", "k": "prim", "args": [{"name": "xs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 45, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 61, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "xs"},
@@ -31912,7 +31994,7 @@
         {"lit": {"value": "99", "k": "nat"}, "k": "lit"}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 47, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 63, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params": [{"ty": {"of": "nat", "k": "list"}, "name": "xs"}],
     "name": "Fixtures.Collections.sortDesc",
@@ -31934,7 +32016,7 @@
            "k": "return"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 48, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 64, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": {"of": {"snd": "string", "k": "prod", "fst": "nat"}, "k": "list"},
     "params":
     [{"ty": {"of": {"snd": "string", "k": "prod", "fst": "nat"}, "k": "list"},
@@ -31966,7 +32048,7 @@
            "k": "return"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 51, "file": "Fixtures/Collections.lean", "col": 1},
+    "source": {"line": 67, "file": "Fixtures/Collections.lean", "col": 1},
     "ret": {"of": {"snd": "string", "k": "prod", "fst": "nat"}, "k": "list"},
     "params":
     [{"ty": {"of": {"snd": "string", "k": "prod", "fst": "nat"}, "k": "list"},

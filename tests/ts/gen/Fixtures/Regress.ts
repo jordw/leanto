@@ -583,7 +583,7 @@ export function collideAll(n: bigint): bigint {
 /** Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:415) */
 export function liveTag(adds: ReadonlyArray<readonly [string, bigint]>, removed: ReadonlyArray<readonly [string, bigint]>, e: string): boolean {
   const r = rt.setOfList(removed);
-  return rt.mapAny(rt.setOfList(adds), (x2: readonly [string, bigint]): boolean => x2[0] === e && !r.has(x2));
+  return rt.mapAny(rt.setOfList(adds), (x2: readonly [string, bigint]): boolean => x2[0] === e && !rt.mapHas(r, x2));
 }
 
 /** Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419) */
