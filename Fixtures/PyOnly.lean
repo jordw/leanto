@@ -1,5 +1,6 @@
 import Leanto
 import Std.Data.HashMap
+import Fixtures.PyOnly.Pkg.Child
 /-! Shapes only the Python backend is tested on so far (audit/py, 2026-12-05):
 other backends print type parameters the same way (`α` → `A`) and would need
 the same fixes before these can move into the `Fixtures` root. bin/test

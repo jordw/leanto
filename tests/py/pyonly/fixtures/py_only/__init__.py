@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from .. import leanto_rt as rt
+from ... import leanto_rt as rt
 
 __all__: list[str] = ["A", "Box", "Kw", "Reg", "a_codec", "box_a", "box_codec", "box_tag", "kw_code", "kw_codec", "kw_codes", "mk_reg", "pair_with_a", "reg_codec", "reg_get"]
 
@@ -34,33 +34,33 @@ type Kw = Literal["none", "true", "class", "import"]
 
 
 def pair_with_a[A_](y: A_, n: int) -> tuple[A_, A]:
-    """Lean: `Fixtures.PyOnly.pairWithA` (Fixtures/PyOnly.lean:17)."""
+    """Lean: `Fixtures.PyOnly.pairWithA` (Fixtures/PyOnly.lean:18)."""
     return (y, A(x=n))
 
 
 def box_a[A_](v: A_) -> Box[A_]:
-    """Lean: `Fixtures.PyOnly.boxA` (Fixtures/PyOnly.lean:26)."""
+    """Lean: `Fixtures.PyOnly.boxA` (Fixtures/PyOnly.lean:27)."""
     return Box(item=v, tag=A(x=7))
 
 
 def box_tag(b: Box[str]) -> int:
-    """Lean: `Fixtures.PyOnly.boxTag` (Fixtures/PyOnly.lean:28)."""
+    """Lean: `Fixtures.PyOnly.boxTag` (Fixtures/PyOnly.lean:29)."""
     return b.tag.x + len(b.item)
 
 
 def mk_reg(m: Mapping[str, int], owner: str) -> Reg:
-    """Lean: `Fixtures.PyOnly.mkReg` (Fixtures/PyOnly.lean:39)."""
+    """Lean: `Fixtures.PyOnly.mkReg` (Fixtures/PyOnly.lean:40)."""
     m = rt.map_in(m)
     return Reg(m=m, owner=owner)
 
 
 def reg_get(r: Reg, k: str) -> int:
-    """Lean: `Fixtures.PyOnly.regGet` (Fixtures/PyOnly.lean:41)."""
+    """Lean: `Fixtures.PyOnly.regGet` (Fixtures/PyOnly.lean:42)."""
     return rt.map_get_d(r.m, k, 0)
 
 
 def kw_code(x: Kw) -> int:
-    """Lean: `Fixtures.PyOnly.kwCode` (Fixtures/PyOnly.lean:52)."""
+    """Lean: `Fixtures.PyOnly.kwCode` (Fixtures/PyOnly.lean:53)."""
     match x:
         case "none":
             return 0
@@ -75,7 +75,7 @@ def kw_code(x: Kw) -> int:
 
 
 def kw_codes() -> tuple[int, ...]:
-    """Lean: `Fixtures.PyOnly.kwCodes` (Fixtures/PyOnly.lean:55)."""
+    """Lean: `Fixtures.PyOnly.kwCodes` (Fixtures/PyOnly.lean:56)."""
     return tuple(kw_code(a) for a in ("none", "true", "class", "import"))
 
 

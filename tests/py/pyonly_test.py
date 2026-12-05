@@ -44,3 +44,10 @@ def test_a_value_outside_the_type_raises() -> None:
         P.kw_code("blue")  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="is not a value of Fixtures.Spike.Shape"):
         X.area(P.A(x=1))  # type: ignore[arg-type]
+
+
+def test_package_module_imported_under_an_alias() -> None:
+    # audit/py F3: Lean `#guard bothLabels 3 = "child3/pkg3"`
+    from pyonly.fixtures.py_only.pkg import child
+
+    assert child.both_labels(3) == "child3/pkg3"
