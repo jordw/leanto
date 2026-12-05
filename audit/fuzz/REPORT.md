@@ -44,8 +44,8 @@ and its probe stays in place; delete the line with the fix.
 | FZ-06 | Ruby | kind-horse | invalid escapes (`\x41`, `\U0041`, stray `\`) accepted | medium, **fixed 2026-12-05** |
 | FZ-07 | Ruby | kind-horse | lone low surrogate: `ArgumentError` crash; high surrogate + non-low accepted | medium, **fixed 2026-12-05** |
 | FZ-08 | Ruby | kind-horse | decoding ≥ ~3000-deep value: `SystemStackError` (crash) | medium, **fixed 2026-12-05** |
-| FZ-09 | Python | bold-sparrow | non-tail recursion over a ≥1000-deep tree: `RecursionError` (Lean: fine) | high (Lean program fails) |
-| FZ-10 | Python | bold-sparrow | JSON ≥ ~10,000 deep: `RecursionError` from `json.loads` (crash) | medium |
+| FZ-09 | Python | bold-sparrow | non-tail recursion over a ≥1000-deep tree: `RecursionError` (Lean: fine) | high (Lean program fails); **fixed** 2026-12-05 |
+| FZ-10 | Python | bold-sparrow | JSON ≥ ~10,000 deep: `RecursionError` from `json.loads` (crash) | medium; **fixed** 2026-12-05 |
 | FZ-11 | Java | coral-yak | decoding ≥ ~8000-deep value: `StackOverflowError` (crash) | medium |
 | FZ-12 | Rust | rapid-wren | decoding deep values is quadratic (10k: 6 s, 20k: 26 s) then aborts on stack overflow | high (process abort, DoS) |
 | FZ-13 | Go | plain-toad | decoding deep values is quadratic (100k-deep: 11 s) — **fixed** (audit/go G3) | low (perf) |
@@ -180,6 +180,13 @@ Decoding a tree ≥3000 levels deep raises `SystemStackError` (crash), and
 
 ### FZ-09 Non-tail recursion fails at depth 1000
 
+**Fixed (2026-12-05):** the runtime raises the recursion limit to 200,000
+when generated code is imported (never lowers it); Python frames live on the
+heap since 3.11. A host-built tree 50,000 deep gives Lean's answer
+(tests/py/semantics_test.py). Recursion that passes through C (a generator
+inside `tuple(...)`) still has CPython's C limit; moving recursion off the
+stack (golden-panda) removes it.
+
 `Tree.size`/`Tree.sum` (plain structural recursion, `Fixtures/Fuzz.lean`,
 `treeSummary`) raise `RecursionError` on a tree 1000 levels deep: Python's
 default recursion limit. Lean runs it (as do TS and Ruby to ~3000, Java to
@@ -191,6 +198,10 @@ the recursion limit (and thread stack size) in the runtime, documented.
     repro: bin/fuzz --case deep:13901101779169785203:7 --lang py   (depth 1108)
 
 ### FZ-10 Deep JSON: `RecursionError` from `json.loads`
+
+**Fixed (2026-12-05, audit/py F6):** past `json`'s C recursion the runtime
+parses and writes iteratively; nesting past the codecs' depth is a
+`DecodeError` ("nested too deeply").
 
 ≥10,000 levels of nesting (a deep tree, or junk in an ignored field) make
 `json.loads` raise `RecursionError` ("maximum recursion depth exceeded while

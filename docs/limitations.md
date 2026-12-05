@@ -88,6 +88,27 @@ hit the first two items below.
   `HashMap.alter` and `modify` are rejected when Lean specialises them
   inside a loop (`…Const.modify._at_…spec_0 has no native mapping`), though
   the message lists them as supported (audit/rb/REPORT.md #21).
+- **Python** (3.12 or later; audit/py/REPORT.md):
+  - Importing generated code raises the process's recursion limit to
+    200,000 (it is never lowered), so tree and mutual recursion run tens of
+    thousands of levels deep, as in Lean; recursion through a generator
+    inside `tuple(...)` still meets CPython's C limit (a few thousand).
+    `==`, `hash` and `repr` of recursive types are iterative, at any depth.
+    The JSON codecs read and write JSON nested deeper than Python's `json`
+    goes; values nested deeper than about 35,000 levels fail with
+    `DecodeError` ("nested too deeply").
+  - Host values are not validated beyond their types: a map host code
+    passes is copied once where it enters (a map field of a structure it
+    builds, a map argument of a `@[leanto]` function whose result can hold
+    a map), but not inside a tuple or under a type parameter; a value
+    outside an enum or union raises `TypeError` where a `match` meets it;
+    a `Nat` field accepts a negative `int` or a `bool`.
+  - Encoding a `str` with a lone surrogate (`surrogateescape` file names)
+    raises `ValueError`: a Lean `String` cannot hold one, and the decoders
+    reject it too.
+  - The output passes `pyright --strict` (checked) and `mypy --strict`
+    except where `rt.option_map` and the like get an `Option` of a union
+    type: mypy solves `A | None` against `B | C | None` as `A = object`.
 - **Go host values** ([guide.md](guide.md#go-values-the-host-makes)):
   enums are `string` types and unions interfaces, so a conversion
   (`Color("purple")`) or a zero value (a union field left `nil`) is no Lean

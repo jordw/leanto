@@ -326,9 +326,11 @@ def label_of(x: Labeled) -> str:
     """Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:152)."""
     match x:
         case Item(tag=tag, n=n):
-            return tag + str(n)
+            return tag + rt.nat_repr(n)
         case Blank():
             return "?"
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Labeled")
 
 
 def foo_(n: int) -> int:
@@ -392,7 +394,7 @@ def swatches(ns: tuple[int, ...]) -> int:
 
 def dec_keys(ns: tuple[int, ...]) -> int:
     """Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219)."""
-    return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=str(rt.nat_mod(n, 3))) for n in ns)))
+    return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=rt.nat_repr(rt.nat_mod(n, 3))) for n in ns)))
 
 
 def doubled_has(xs: tuple[int, ...], n: int) -> bool:
@@ -407,7 +409,7 @@ def big_elem(xs: tuple[int, ...], n: int) -> bool:
 
 def pow_e(a: int, b: int) -> int:
     """Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:263)."""
-    return a ** b
+    return rt.nat_pow(a, b)
 
 
 def shl_e(a: int, b: int) -> int:
@@ -567,6 +569,8 @@ def shape_key(x: Shape) -> int:
             return r
         case ShapeDot():
             return 0
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Shape")
 
 
 def mark_key(x: Mark) -> int:
@@ -576,6 +580,8 @@ def mark_key(x: Mark) -> int:
             return 1
         case MarkCross(n=n):
             return n + 2
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Mark")
 
 
 def circle_r(c: Circle) -> int:

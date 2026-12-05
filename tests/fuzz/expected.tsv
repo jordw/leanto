@@ -7,9 +7,6 @@ ts	str:strProbe:	FZ-04	\ufeff
 ts	pos:posProbe:	FZ-04	\ufeff
 ts	deep:	FZ-05
 ts	bad:extra field:crash	FZ-05
-py	deep:treeSummary:crash	FZ-09
-py	deep:echoTree:crash	FZ-10
-py	bad:extra field:crash	FZ-10
 java	deep:	FZ-11
 java	bad:extra field:crash	FZ-11
 rs	deep:	FZ-12

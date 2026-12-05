@@ -141,6 +141,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
     are built once (#16); constants and codecs work in non-main Ractors
     (#17); the runtime gem ships its RBS (#20).
 
+- Python: list literals print as tuple literals; generated code passes
+  `mypy --strict` but for one mypy limitation (docs/limitations.md); the
+  generated package raises a clear `ImportError` below Python 3.12; PMap
+  reads skip the lock (3-6x faster) and codecs call nested codecs directly.
 - The runtime manifests say MIT (as LICENSE does), not Apache-2.0, and
   moved to installable layouts: runtime/go/go.mod (module
   `github.com/jordw/leanto/runtime/go`, was `…/runtime/go/rt`),
@@ -209,6 +213,21 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - `leanto check` and `leanto summary` accept paths: `Specs/`,
   `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
   trying to import module with anonymous name").
+- Python (audit/py/REPORT.md): `toString` and the JSON codecs of a
+  `Nat`/`Int` past 4300 digits (CPython's int ↔ str limit) no longer
+  raise; a module that is also a package is imported correctly under an
+  alias (was `from pkg import __init__`); a type parameter named like a
+  class is renamed (`A_`); deep JSON decodes (iterative fallback past
+  `json`'s C recursion), and hostile nesting is a `DecodeError`, never a
+  `RecursionError`; decoders no longer use memory quadratic in the depth;
+  codecs never lower the process's recursion limit (a race between
+  threads); host `dict`s are copied where they enter and decoded maps are
+  read-only; enum constants in list literals pass pyright; a value outside
+  an enum or union raises `TypeError` instead of returning `None`;
+  encoding a lone surrogate raises `ValueError`; `==`/`hash`/`repr` of
+  deep recursive values; the runtime's UTF-8 cache under threads; tree
+  and mutual recursion past 1000 levels (audit/fuzz FZ-09: the runtime
+  raises the recursion limit when imported).
 
 From the Go backend audit (audit/go/REPORT.md):
 

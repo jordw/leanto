@@ -1,0 +1,11 @@
+# Probe programs for the Python backend audit (audit/py/REPORT.md).
+# Build and generate: bin/dev sh audit/py/run.sh
+name = "probe"
+defaultTargets = ["Probe"]
+
+[[require]]
+name = "leanto"
+path = "../../.."
+
+[[lean_lib]]
+name = "Probe"
