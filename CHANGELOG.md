@@ -213,8 +213,6 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `leanto gen` print a `PANIC … Nat expected` backtrace, or write an unused
   `leanto/rt/Fn9.java` for `"leanto.rt.Fn9"`.
 
-### Fixed
-
 - A `Std.HashMap` or `HashSet` whose key type has a hand-written `BEq`
   that is not equality by value (`a.s.length == b.s.length`) gave wrong
   results in every language when the table only lived in a local, built
@@ -224,8 +222,6 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   naming the operation and the instance, whatever form the instance takes
   (a constant, a local `let`, a derived instance on a structure with such a
   field), as they already were in a signature or through `ofList`.
-
-### Fixed
 
 - JSON decoders accepted values Lean's types exclude, in all six languages
   (audit finding H5): a `Fin 3` of `7`, a `Vector Nat 3` of one element, a
@@ -241,32 +237,6 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   runtimes' `finCodec`/`vectorCodec` (each language's spelling) and, for
   types with proof fields, the `_ok` functions (docs/limitations.md, "JSON
   codecs"). `Leanto.EncodeJson` encodes `Fin`, `Vector` and subtypes.
-
-### Security
-
-- The standalone binary accepts only `leanprover/lean4:v4.36.0` (or
-  `leanprover/lean4:4.36.0`, `v4.36.0`, `4.36.0`) in a project's
-  `lean-toolchain`. It used to read only the version after the `:`, so
-  `someone/evil-lean:v4.36.0` passed and `lean --print-prefix` made elan
-  download and run that toolchain. `lean --print-prefix` now runs with
-  `ELAN_TOOLCHAIN` pinned, so a `lean-toolchain` in a parent directory is
-  never used either.
-- `leanto gen` writes and removes only regular files inside `--out`, through
-  real directories. It used to follow symlinks in `--out` (writing or
-  deleting files outside it, through a symlinked directory, file or
-  `.leanto-files`), and crashed with EISDIR when `.leanto-files` named `.`
-  or a directory. Manifest entries with `\`, `:` or empty components are
-  now ignored, along with `..` and absolute paths.
-- Imports use trust level 0 instead of 1024, so declarations leanto adds
-  are kernel-checked. SECURITY.md ("Running leanto on a project") says why
-  every command runs the project's initializers.
-- CI: every GitHub Action pinned to a commit SHA; elan installed from a
-  pinned, checksummed release (`docker/install-elan.sh`) instead of piping
-  `elan-init.sh` from elan's master into `sh`; `test.yml` read-only; the
-  Pages write permissions only on the deploy job; `.gitignore` covers
-  `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
-
-### Fixed
 
 - H1, H2, H3, P2 (Java): values crossing the boundary with host code.
   A `@[leanto]` function's result could be a view of the host's list
@@ -309,6 +279,30 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - `leanto check` and `leanto summary` accept paths: `Specs/`,
   `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
   trying to import module with anonymous name").
+
+### Security
+
+- The standalone binary accepts only `leanprover/lean4:v4.36.0` (or
+  `leanprover/lean4:4.36.0`, `v4.36.0`, `4.36.0`) in a project's
+  `lean-toolchain`. It used to read only the version after the `:`, so
+  `someone/evil-lean:v4.36.0` passed and `lean --print-prefix` made elan
+  download and run that toolchain. `lean --print-prefix` now runs with
+  `ELAN_TOOLCHAIN` pinned, so a `lean-toolchain` in a parent directory is
+  never used either.
+- `leanto gen` writes and removes only regular files inside `--out`, through
+  real directories. It used to follow symlinks in `--out` (writing or
+  deleting files outside it, through a symlinked directory, file or
+  `.leanto-files`), and crashed with EISDIR when `.leanto-files` named `.`
+  or a directory. Manifest entries with `\`, `:` or empty components are
+  now ignored, along with `..` and absolute paths.
+- Imports use trust level 0 instead of 1024, so declarations leanto adds
+  are kernel-checked. SECURITY.md ("Running leanto on a project") says why
+  every command runs the project's initializers.
+- CI: every GitHub Action pinned to a commit SHA; elan installed from a
+  pinned, checksummed release (`docker/install-elan.sh`) instead of piping
+  `elan-init.sh` from elan's master into `sh`; `test.yml` read-only; the
+  Pages write permissions only on the deploy job; `.gitignore` covers
+  `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
 
 ## [0.2.0] - 2026-11-30
 

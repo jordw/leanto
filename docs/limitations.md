@@ -142,6 +142,13 @@ hit the first two items below.
   without the refinement, then build values with a function that checks
   it. Values built by generated code always hold; host code that builds a
   record or object directly (not through a decoder) is not checked.
+- **Values host code passes in must be in their Lean type.** Records and
+  `@[leanto]` functions do not check scalars on entry: a negative `Nat` or
+  `Int` where a `Nat` is expected, a `UInt8` of 300, a surrogate `Char`, a
+  `Fin 3` of 7, or a structure whose proof field is false gives a result
+  Lean cannot (in Java, `natFact(-1)` is `false` for a theorem that holds
+  for every `Nat`). Decode untrusted input with the generated codecs,
+  which check all of these.
 
 ## Performance
 

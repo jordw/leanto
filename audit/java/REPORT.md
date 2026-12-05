@@ -53,32 +53,34 @@ boundary).
 
 ## Ranked findings
 
+Status after the fixes of 2026-12-05 is in the last column (after the `;`).
+
 | # | Finding | Severity | Status |
 |---|---|---|---|
-| W1 | Hand-written `BEq`/`Hashable` map/set keys ignored for locally built maps | wrong result (all backends) | confirmed (Java; TS code is the same shape) |
-| H5 | Decoders do not check `Fin` bounds, `Vector` sizes, proof fields | unsound, crash | confirmed |
-| N1 | Constructor records shadow JDK/runtime/module type names | compile error | confirmed |
-| N2 | JDK names printed literally (`Character`, `Long`, `Integer`, `Boolean`, `String.join`, `Math`, `StringBuilder`) | compile error | confirmed |
-| J1 | JSON nesting ≥ 10,000 (≥ 1,000 at `-Xss512k`): `StackOverflowError`, not `DecodeError` | crash (DoS) | confirmed |
-| J3 | `Nat`/`Int` decoding is quadratic: 1,000,000 digits take 24 s | perf (DoS) | confirmed |
-| H1 | Results are views of host lists; later host mutation gives `ConcurrentModificationException` | crash | confirmed |
-| H2 | Host mutation of a list it passed in breaks a checked invariant | wrong result | confirmed |
-| K1 | `lean.Lean` and `leanto.rt` duplicated per library, fixed packages | packaging (crash at run time) | confirmed |
-| F1 | A function value applied to fewer arguments than it takes | compile error (TS too) | confirmed |
-| D1 | Codecs, recursion through `foldl` lambdas and record `equals`/`hashCode`/`toString` overflow far below Lean's depth | crash | confirmed |
-| V1 | Generated code needs Java 22+ only for unnamed `_` patterns | packaging | confirmed |
-| H4 | Records and functions accept negative `Nat`, `UInt8` 300, surrogate `Char`, `Fin` past its bound | unsound | confirmed |
-| H3 | Some results are mutable `ArrayList`s (`array_own`, `array_freeze`) | unsound (contract) | confirmed |
-| J2 | A raw lone surrogate in JSON text is decoded as `?` instead of rejected | wrong result | confirmed |
-| P1 | `Nat` as `BigInteger`: 12× slower than compiled Lean on arithmetic loops | perf (constant) | confirmed |
-| P2 | A host `LinkedList` makes index loops and list recursion quadratic | perf cliff | confirmed |
-| N3 | A module type named like a type variable (`A`, `B`, `T`…) | compile error | confirmed |
-| N4 | Zero-argument `hashCode`/`toString`, one-argument `wait (ms : UInt64)` | compile error | confirmed |
-| K2 | Modules differing only in case write the same file; one is lost | packaging (silent) | confirmed |
-| N5 | A field named `CODEC` | compile error | confirmed |
-| P3 | `utf8Of`: one global lock and a 4-entry cache shared by all threads | perf | suspected |
-| S1 | Style: redundant `continue` ×185, Lean internals in names, etc. | style | confirmed (lint counts) |
-| S2 | `def adder (n) : Nat → Nat` is exported as `adder(n, m)` | ergonomics | confirmed |
+| W1 | Hand-written `BEq`/`Hashable` map/set keys ignored for locally built maps | wrong result (all backends) | confirmed (Java; TS code is the same shape); **fixed 2026-12-05**: rejected at compile time with a located error on every hash-table operation and table type, whatever form the instance takes (Fixtures/Unsupported.lean; Fixtures/MapKeys.lean proves value keys still work in all six) |
+| H5 | Decoders do not check `Fin` bounds, `Vector` sizes, proof fields | unsound, crash | confirmed; **fixed 2026-12-05** (all six backends): decoders check `Fin` bounds, `Vector` sizes and decidable proof fields (`decide p`); an uncheckable invariant makes `leanto gen` refuse the codec with a located error (Fixtures/Refined.lean, tests/vectors/Refined.lean, Fixtures/CodecUnsupported.lean) |
+| N1 | Constructor records shadow JDK/runtime/module type names | compile error | confirmed; **fixed 2026-12-05**: names bound in a nested body (ctor records, enum constants, components) are a scope; JDK, runtime and module types are qualified there (Fixtures/JavaNames/Ctors.lean) |
+| N2 | JDK names printed literally (`Character`, `Long`, `Integer`, `Boolean`, `String.join`, `Math`, `StringBuilder`) | compile error | confirmed; **fixed 2026-12-05**: every `java.lang` name goes through `jdk` (Fixtures/JavaNames/Types.lean, String.lean) |
+| J1 | JSON nesting ≥ 10,000 (≥ 1,000 at `-Xss512k`): `StackOverflowError`, not `DecodeError` | crash (DoS) | confirmed; **fixed 2026-12-05** (all six languages, all crashed): a 512-level nesting limit, the same `DecodeError` everywhere |
+| J3 | `Nat`/`Int` decoding is quadratic: 1,000,000 digits take 24 s | perf (DoS) | confirmed; **fixed 2026-12-05**: Java, Go, Rust split long digit strings; Python converts in chunks (was a `ValueError` past 4,300 digits); Rust's quadratic string scanner fixed; vectors with 20,000 digits in all six |
+| H1 | Results are views of host lists; later host mutation gives `ConcurrentModificationException` | crash | confirmed; **fixed 2026-12-05**: host lists are copied at the boundary, so results are never views of them (tests/java/HostBoundaryTest.java) |
+| H2 | Host mutation of a list it passed in breaks a checked invariant | wrong result | confirmed; **fixed 2026-12-05**: exported functions and public records copy host `List`/`Map`s (O(1) for lists leanto built or immutable JDK ones); lists inside generic type parameters and from host function values documented (guide.md) |
+| K1 | `lean.Lean` and `leanto.rt` duplicated per library, fixed packages | packaging (crash at run time) | confirmed; **fixed 2026-12-05**: `leanto gen --to java --package <prefix>` (with `--runtime file` the runtime moves under the prefix too; with `--runtime package` libraries share the versioned jar); tests/java/packages/run.sh |
+| F1 | A function value applied to fewer arguments than it takes | compile error (TS too) | confirmed; not fixed here: fixed in Lower by another agent (early-rabbit); repro kept in repro.sh |
+| D1 | Codecs, recursion through `foldl` lambdas and record `equals`/`hashCode`/`toString` overflow far below Lean's depth | crash | confirmed; **documented 2026-12-05** (limitations.md, the table above); J1's limit stops the codec overflow on untrusted input |
+| V1 | Generated code needs Java 22+ only for unnamed `_` patterns | packaging | confirmed; **fixed 2026-12-05**: unused components print `var unusedN`; bin/test and the runtime compile with `--release 21` |
+| H4 | Records and functions accept negative `Nat`, `UInt8` 300, surrogate `Char`, `Fin` past its bound | unsound | confirmed; not fixed: documented as a precondition of host-built values (limitations.md); decoders check (H5) |
+| H3 | Some results are mutable `ArrayList`s (`array_own`, `array_freeze`) | unsound (contract) | confirmed; **fixed 2026-12-05**: in-place lists are an `Rt.Owned` whose public mutators throw |
+| J2 | A raw lone surrogate in JSON text is decoded as `?` instead of rejected | wrong result | confirmed; **fixed 2026-12-05** (Java; Go had the same bug and is fixed too) |
+| P1 | `Nat` as `BigInteger`: 12× slower than compiled Lean on arithmetic loops | perf (constant) | confirmed; **documented 2026-12-05** (costs.md: the constant, and `UInt64`/`Nat53` for hot loops) |
+| P2 | A host `LinkedList` makes index loops and list recursion quadratic | perf cliff | confirmed; **fixed 2026-12-05** with H2: a non-random-access host list is copied at entry |
+| N3 | A module type named like a type variable (`A`, `B`, `T`…) | compile error | confirmed; **fixed 2026-12-05** in Java (`A` → `A_`; Fixtures/JavaTypeVars.lean, Java only). TypeScript has the same bug: open |
+| N4 | Zero-argument `hashCode`/`toString`, one-argument `wait (ms : UInt64)` | compile error | confirmed; **fixed 2026-12-05**: functions named like `Object` methods are escaped (`hashCode_`; Fixtures/JavaNames/ObjectMethods.lean) |
+| K2 | Modules differing only in case write the same file; one is lost | packaging (silent) | confirmed; **fixed 2026-12-05**: `leanto gen` fails naming both modules (Java), and for every backend when two generated paths are equal up to case |
+| N5 | A field named `CODEC` | compile error | confirmed; **fixed 2026-12-05**: a component `CODEC` is escaped (`CODEC_`) |
+| P3 | `utf8Of`: one global lock and a 4-entry cache shared by all threads | perf | suspected; not fixed (suspected, not reproduced) |
+| S1 | Style: redundant `continue` ×185, Lean internals in names, etc. | style | confirmed (lint counts); not fixed (style) |
+| S2 | `def adder (n) : Nat → Nat` is exported as `adder(n, m)` | ergonomics | confirmed; not fixed (ergonomics; consistent across backends) |
 
 What was checked and found correct is listed at the end ("No defect
 found").
