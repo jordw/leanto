@@ -13,7 +13,7 @@ pub struct Pair<A, B> {
 #[derive(Clone)]
 pub struct Handler {
     pub name: String,
-    pub run: Arc<dyn Fn(Nat) -> Option<Nat>>,
+    pub run: Arc<dyn Fn(Nat) -> Option<Nat> + Send + Sync>,
 }
 
 /// JSON codec of `Pair` (Lean `Probe.Generic.Pair`, docs/design.md §3.5).
@@ -46,7 +46,7 @@ pub fn swap<A: Clone, B: Clone>(p: Pair<A, B>) -> Pair<B, A> {
 }
 
 /// Lean: `Probe.Generic.maxBy` (Probe/Generic.lean:16)
-pub fn max_by<A: Clone + 'static>(inst: Ord<A>, xs: List<A>, d: A) -> A {
+pub fn max_by<A: Clone + Send + Sync + 'static>(inst: Ord<A>, xs: List<A>, d: A) -> A {
     xs.fold(d, |a2, b| {
         let x2 = (inst.compare)(a2.clone(), b.clone());
         if x2 == Ordering::Lt { b } else { a2 }
@@ -64,12 +64,12 @@ pub fn adder(n: Nat, x: Nat) -> Nat {
 }
 
 /// Lean: `Probe.Generic.compose` (Probe/Generic.lean:22)
-pub fn compose(f: Arc<dyn Fn(Nat) -> Nat>, g: Arc<dyn Fn(Nat) -> Nat>, x: Nat) -> Nat {
+pub fn compose(f: Arc<dyn Fn(Nat) -> Nat + Send + Sync>, g: Arc<dyn Fn(Nat) -> Nat + Send + Sync>, x: Nat) -> Nat {
     f(g(x))
 }
 
 /// Lean: `Probe.Generic.applyAll` (Probe/Generic.lean:23)
-pub fn apply_all(fs: List<Arc<dyn Fn(Nat) -> Nat>>, x: Nat) -> Nat {
+pub fn apply_all(fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>, x: Nat) -> Nat {
     fs.fold(x, |acc, f| f(acc))
 }
 
@@ -131,7 +131,7 @@ pub fn show_exc(e: Result<Nat, String>) -> String {
 pub fn report() -> List<String> {
     let x25 = Arc::new(move |a2: Nat| adder(Nat::from(1), a2));
     let x27 = Arc::new(move |a3: Nat| adder(Nat::from(10), a3));
-    List::cons(swap(Pair { fst: Nat::from(1), snd: String::from("a") }).fst, List::cons(max_nat(List::cons(Nat::from(3), List::cons(Nat::from(9), List::cons(Nat::from(2), List::new())))).to_string(), List::cons(apply_all(List::cons(Arc::new(move |a: Nat| adder(Nat::from(2), a)) as Arc<dyn Fn(Nat) -> Nat>, List::cons(Arc::new(move |a4: Nat| compose(x25.clone(), x27.clone(), a4)) as Arc<dyn Fn(Nat) -> Nat>, List::cons(Arc::new(move |x10: Nat| x10 * 3) as Arc<dyn Fn(Nat) -> Nat>, List::new()))), Nat::from(1)).to_string(), List::cons(list_to_string(inst_to_string_string(), run_handlers(List::cons(Handler {
+    List::cons(swap(Pair { fst: Nat::from(1), snd: String::from("a") }).fst, List::cons(max_nat(List::cons(Nat::from(3), List::cons(Nat::from(9), List::cons(Nat::from(2), List::new())))).to_string(), List::cons(apply_all(List::cons(Arc::new(move |a: Nat| adder(Nat::from(2), a)) as Arc<dyn Fn(Nat) -> Nat + Send + Sync>, List::cons(Arc::new(move |a4: Nat| compose(x25.clone(), x27.clone(), a4)) as Arc<dyn Fn(Nat) -> Nat + Send + Sync>, List::cons(Arc::new(move |x10: Nat| x10 * 3) as Arc<dyn Fn(Nat) -> Nat + Send + Sync>, List::new()))), Nat::from(1)).to_string(), List::cons(list_to_string(inst_to_string_string(), run_handlers(List::cons(Handler {
         name: String::from("a"),
         run: Arc::new(move |x14: Nat| {
             if 2 < x14 { Some(x14) } else { None }

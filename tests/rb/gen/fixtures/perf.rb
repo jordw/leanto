@@ -13,6 +13,11 @@ module Fixtures
 
     Outer = ::Data.define(:inner, :name)
 
+    module Chain
+      Nil = ::Data.define
+      Link = ::Data.define(:n, :rest)
+    end
+
     module_function
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106)
@@ -486,7 +491,65 @@ module Fixtures
       (0...n).to_a.reduce(x6) { |m, i| Leanto::Rt.map_insert(m, i, i) }
     end
 
-    # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:219)
+    # Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:225)
+    def chain_go(acc, x)
+      while true
+        if x == 0
+          return acc
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          acc, x = Chain::Link.new(n:, rest: acc), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:230)
+    def chain_is_nil(x)
+      case x
+      when Chain::Nil
+        true
+      else
+        false
+      end
+    end
+
+    # Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:234)
+    def count_links(x)
+      y_stack = Leanto::Rt.stack_new
+      depth = 0
+      while true
+        case x
+        when Chain::Nil
+          result = 0
+          while true
+            if depth == 0
+              return result
+            else
+              depth = Leanto::Rt.nat_sub(depth, 1)
+              y2 = Leanto::Rt.stack_top(y_stack)
+              y_stack = Leanto::Rt.stack_pop(y_stack)
+              r2 = result
+              result = y2 + r2
+              next
+            end
+          end
+        when Chain::Link
+          rest = x.rest
+          if chain_is_nil(rest)
+            y = 0
+          else
+            y = 1
+          end
+          y_stack = Leanto::Rt.stack_push(y_stack, y)
+          depth = depth + 1
+          x = rest
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:241)
     def run_perf(w, n)
       t = ->(i) { ["é", *Array.new(n, Leanto::Rt.char_of_nat(97 + i))].join }
       if w == "consLoop"
@@ -525,6 +588,8 @@ module Fixtures
           set_go(Array.new(n, 0), n).length.to_s
         elsif w == "setFor"
           set_for(n).to_s
+        elsif w == "recShare"
+          count_links(chain_go(Chain::Nil.new, n)).to_s
         elsif w == "pushCalls"
           push_calls_go([], n).length.to_s
         elsif w == "pushField"
@@ -539,8 +604,8 @@ module Fixtures
           l5 = step_loop_go(Log.new(log: Array.new(n, 0), count: 0), n)
           (l5.log.length + l5.count).to_s
         elsif w == "fieldShared"
-          x186 = Log.new(log: [], count: 0)
-          field_shared_go(x186, x186, n).to_s
+          x193 = Log.new(log: [], count: 0)
+          field_shared_go(x193, x193, n).to_s
         elsif w == "nestedField"
           nested_go(Outer.new(inner: Inner.new(buf: [], hits: 0), name: "o"), n).inner.buf.length.to_s
         elsif w == "strPush"
@@ -550,13 +615,13 @@ module Fixtures
         elsif w == "strLength"
           length_go(["ā", *Array.new(n, "a")].join, 0, n).to_s
         else
-          x232 = w == "posWalk"
-          if x232
+          x239 = w == "posWalk"
+          if x239
             s = (0...n).to_a.map(&->(i5) {
-              x234 = Leanto::Rt.nat_mod(i5, 3)
-              if (x234 == 0) == x232
+              x241 = Leanto::Rt.nat_mod(i5, 3)
+              if (x241 == 0) == x239
                 "7"
-              elsif (x234 == 1) == x232
+              elsif (x241 == 1) == x239
                 "é"
               else
                 "€"
@@ -564,10 +629,10 @@ module Fixtures
             }).join
             digits_go(s, 0, 0, n + 1).to_s
           else
-            x257 = w == "posFields"
-            if x257
+            x264 = w == "posFields"
+            if x264
               s2 = (0...n).to_a.map(&->(i6) {
-                if (Leanto::Rt.nat_mod(i6, 2) == 0) == x257
+                if (Leanto::Rt.nat_mod(i6, 2) == 0) == x264
                   "é1"
                 else
                   "€"
@@ -579,8 +644,8 @@ module Fixtures
             elsif w == "mapInsert"
               Leanto::Rt.map_size(build(n)).to_s
             elsif w == "mapShared"
-              x302 = Leanto::Rt.map_empty()
-              insert_shared_go(x302, x302, n).to_s
+              x309 = Leanto::Rt.map_empty()
+              insert_shared_go(x309, x309, n).to_s
             elsif w == "mapTwoVersions"
               m1 = build(n)
               m2 = Leanto::Rt.map_insert(m1, n, n)
@@ -593,8 +658,8 @@ module Fixtures
       end
     end
 
-    private_constant :Log, :Inner, :Outer
+    private_constant :Log, :Inner, :Outer, :Chain
 
-    private_class_method :set_for_legacy_range_for_in_loop, :cons_go, :cons_shared_go, :double, :sum_rec, :rest, :count_rest, :count_drop, :skip_spaces, :count_words, :skip_below, :count_skips, :prepend_go, :push_go, :push_shared_go, :set_go, :set_for, :push_calls_go, :step, :set_step, :field_push_go, :step_loop_go, :field_shared_go, :nested_go, :push_str_go, :append_str_go, :length_go, :digits_go, :fields_go, :fresh_go, :insert_shared_go, :build
+    private_class_method :set_for_legacy_range_for_in_loop, :cons_go, :cons_shared_go, :double, :sum_rec, :rest, :count_rest, :count_drop, :skip_spaces, :count_words, :skip_below, :count_skips, :prepend_go, :push_go, :push_shared_go, :set_go, :set_for, :push_calls_go, :step, :set_step, :field_push_go, :step_loop_go, :field_shared_go, :nested_go, :push_str_go, :append_str_go, :length_go, :digits_go, :fields_go, :fresh_go, :insert_shared_go, :build, :chain_go, :chain_is_nil, :count_links
   end
 end

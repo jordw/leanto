@@ -28,20 +28,23 @@ pub struct Rev {
 
 /// JSON codec of `Key` (Lean `Probe.Eq.Key`, docs/design.md §3.5).
 pub fn key_codec() -> crate::rt::Codec<Key> {
-    crate::rt::Codec::new(
-        |v: &Key, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "name");
-            crate::rt::string_codec().encode_into(&v.name, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Key, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Key (an object)")?;
-            Ok(Key {
-                name: crate::rt::decode_field(o, path, "name", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Key>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Key, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "name");
+                crate::rt::string_codec().encode_into(&v.name, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Key, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Key (an object)")?;
+                Ok(Key {
+                    name: crate::rt::decode_field(o, path, "name", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Key {
@@ -59,24 +62,27 @@ impl Key {
 
 /// JSON codec of `Cfg` (Lean `Probe.Eq.Cfg`, docs/design.md §3.5).
 pub fn cfg_codec() -> crate::rt::Codec<Cfg> {
-    crate::rt::Codec::new(
-        |v: &Cfg, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "retries");
-            crate::rt::nat_codec().encode_into(&v.retries, out);
-            out.push(',');
-            crate::rt::json_key(out, "name");
-            crate::rt::string_codec().encode_into(&v.name, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Cfg, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Cfg (an object)")?;
-            Ok(Cfg {
-                retries: crate::rt::decode_field(o, path, "retries", &crate::rt::nat_codec())?,
-                name: crate::rt::decode_field(o, path, "name", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Cfg>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Cfg, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "retries");
+                crate::rt::nat_codec().encode_into(&v.retries, out);
+                out.push(',');
+                crate::rt::json_key(out, "name");
+                crate::rt::string_codec().encode_into(&v.name, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Cfg, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Cfg (an object)")?;
+                Ok(Cfg {
+                    retries: crate::rt::decode_field(o, path, "retries", &crate::rt::nat_codec())?,
+                    name: crate::rt::decode_field(o, path, "name", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Cfg {
@@ -94,24 +100,27 @@ impl Cfg {
 
 /// JSON codec of `P` (Lean `Probe.Eq.P`, docs/design.md §3.5).
 pub fn p_codec() -> crate::rt::Codec<P> {
-    crate::rt::Codec::new(
-        |v: &P, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "a");
-            crate::rt::nat_codec().encode_into(&v.a, out);
-            out.push(',');
-            crate::rt::json_key(out, "b");
-            crate::rt::string_codec().encode_into(&v.b, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<P, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a P (an object)")?;
-            Ok(P {
-                a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
-                b: crate::rt::decode_field(o, path, "b", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<P>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &P, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "a");
+                crate::rt::nat_codec().encode_into(&v.a, out);
+                out.push(',');
+                crate::rt::json_key(out, "b");
+                crate::rt::string_codec().encode_into(&v.b, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<P, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a P (an object)")?;
+                Ok(P {
+                    a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
+                    b: crate::rt::decode_field(o, path, "b", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl P {
@@ -129,20 +138,23 @@ impl P {
 
 /// JSON codec of `Rev` (Lean `Probe.Eq.Rev`, docs/design.md §3.5).
 pub fn rev_codec() -> crate::rt::Codec<Rev> {
-    crate::rt::Codec::new(
-        |v: &Rev, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "v");
-            crate::rt::nat_codec().encode_into(&v.v, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Rev, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Rev (an object)")?;
-            Ok(Rev {
-                v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Rev>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Rev, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "v");
+                crate::rt::nat_codec().encode_into(&v.v, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Rev, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Rev (an object)")?;
+                Ok(Rev {
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Rev {

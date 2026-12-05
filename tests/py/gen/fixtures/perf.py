@@ -29,6 +29,20 @@ class _Outer:
     name: str
 
 
+@dataclass(frozen=True, slots=True)
+class _Nil:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class _Link:
+    n: int
+    rest: _Chain
+
+
+type _Chain = _Nil | _Link
+
+
 def _set_for_legacy_range_for_in_loop(range_: Std_Legacy_Range, b: tuple[int, ...], i: int) -> tuple[int, ...]:
     """Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106)."""
     while True:
@@ -430,8 +444,58 @@ def _build(n: int) -> Mapping[int, int]:
     return functools.reduce(lambda m, i: rt.map_insert(m, i, i), tuple(range(n)), x6)
 
 
+def _chain_go(acc: _Chain, x: int) -> _Chain:
+    """Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:225)."""
+    while True:
+        if x == 0:
+            return acc
+        else:
+            n = rt.nat_sub(x, 1)
+            acc, x = _Link(n=n, rest=acc), n
+            continue
+
+
+def _chain_is_nil(x: _Chain) -> bool:
+    """Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:230)."""
+    match x:
+        case _Nil():
+            return True
+        case _:
+            return False
+
+
+def _count_links(x: _Chain) -> int:
+    """Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:234)."""
+    y_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    while True:
+        match x:
+            case _Nil():
+                result: int = 0
+                while True:
+                    if depth == 0:
+                        return result
+                    else:
+                        depth = rt.nat_sub(depth, 1)
+                        y2 = rt.stack_top(y_stack)
+                        y_stack = rt.stack_pop(y_stack)
+                        r2 = result
+                        result = y2 + r2
+                        continue
+            case _Link(rest=rest):
+                y: int
+                if _chain_is_nil(rest):
+                    y = 0
+                else:
+                    y = 1
+                y_stack = rt.stack_push(y_stack, y)
+                depth = depth + 1
+                x = rest
+                continue
+
+
 def run_perf(w: str, n: int) -> str:
-    """Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:219)."""
+    """Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:241)."""
     def t(i: int) -> str:
         return "".join(rt.list_cons("é", (rt.char_of_nat(97 + i),) * n))
     if w == "consLoop":
@@ -469,6 +533,8 @@ def run_perf(w: str, n: int) -> str:
             return str(len(_set_go((0,) * n, n)))
         elif w == "setFor":
             return str(_set_for(n))
+        elif w == "recShare":
+            return str(_count_links(_chain_go(_Nil(), n)))
         elif w == "pushCalls":
             return str(len(_push_calls_go((), n)))
         elif w == "pushField":
@@ -483,8 +549,8 @@ def run_perf(w: str, n: int) -> str:
             l5 = _step_loop_go(_Log(log=(0,) * n, count=0), n)
             return str(len(l5.log) + l5.count)
         elif w == "fieldShared":
-            x186 = _Log(log=(), count=0)
-            return str(_field_shared_go(x186, x186, n))
+            x193 = _Log(log=(), count=0)
+            return str(_field_shared_go(x193, x193, n))
         elif w == "nestedField":
             return str(len(_nested_go(_Outer(inner=_Inner(buf=(), hits=0), name="o"), n).inner.buf))
         elif w == "strPush":
@@ -494,23 +560,23 @@ def run_perf(w: str, n: int) -> str:
         elif w == "strLength":
             return str(_length_go("".join(rt.list_cons("ā", ("a",) * n)), 0, n))
         else:
-            x232 = w == "posWalk"
-            if x232:
+            x239 = w == "posWalk"
+            if x239:
                 def _f2(i5: int) -> str:
-                    x234 = rt.nat_mod(i5, 3)
-                    if (x234 == 0) == x232:
+                    x241 = rt.nat_mod(i5, 3)
+                    if (x241 == 0) == x239:
                         return "7"
-                    elif (x234 == 1) == x232:
+                    elif (x241 == 1) == x239:
                         return "é"
                     else:
                         return "€"
                 s = "".join(tuple(map(_f2, tuple(range(n)))))
                 return str(_digits_go(s, 0, 0, n + 1))
             else:
-                x257 = w == "posFields"
-                if x257:
+                x264 = w == "posFields"
+                if x264:
                     def _f3(i6: int) -> str:
-                        if (rt.nat_mod(i6, 2) == 0) == x257:
+                        if (rt.nat_mod(i6, 2) == 0) == x264:
                             return "é1"
                         else:
                             return "€"
@@ -521,8 +587,8 @@ def run_perf(w: str, n: int) -> str:
                 elif w == "mapInsert":
                     return str(len(_build(n)))
                 elif w == "mapShared":
-                    x302: Mapping[int, int] = {}
-                    return str(_insert_shared_go(x302, x302, n))
+                    x309: Mapping[int, int] = {}
+                    return str(_insert_shared_go(x309, x309, n))
                 elif w == "mapTwoVersions":
                     m1 = _build(n)
                     m2 = rt.map_insert(m1, n, n)

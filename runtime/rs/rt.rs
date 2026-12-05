@@ -2512,14 +2512,14 @@ pub fn set_codec<K: Ord + 'static>(k: Codec<K>) -> Codec<Map<K, ()>> {
     )
 }
 
-/// A `Box`ed field (a type that holds itself): the codec of the boxed type.
-#[allow(clippy::borrowed_box)]
-pub fn box_codec<A: 'static>(a: Codec<A>) -> Codec<Box<A>> {
+/// A field of a type that holds itself (an `Arc`, so that a clone is a
+/// reference count, as in Lean): the codec of the pointed-to type.
+pub fn arc_codec<A: Send + Sync + 'static>(a: Codec<A>) -> Codec<Arc<A>> {
     let d = a.clone();
     let nullable = a.nullable;
     let c = Codec::new(
-        move |v: &Box<A>, out: &mut String| a.encode_into(v, out),
-        move |j: &JsonValue, path: &str| d.decode_value(j, path).map(Box::new),
+        move |v: &Arc<A>, out: &mut String| a.encode_into(v, out),
+        move |j: &JsonValue, path: &str| d.decode_value(j, path).map(Arc::new),
     );
     if nullable { c.with_nullable() } else { c }
 }

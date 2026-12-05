@@ -28,6 +28,25 @@ type outer struct {
 	Name  string
 }
 
+// chain is Lean's `Fixtures.Perf.Chain`.
+// It is one of the structs below, which implement it.
+type chain interface {
+	ischain()
+}
+
+// chainNil is `Fixtures.Perf.Chain.nil`.
+type chainNil struct{}
+
+func (chainNil) ischain() {}
+
+// chainLink is `Fixtures.Perf.Chain.link`.
+type chainLink struct {
+	N    rt.Nat
+	Rest chain
+}
+
+func (chainLink) ischain() {}
+
 // setForLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106).
 func setForLegacyRangeForInLoop(range_ lean.StdLegacyRange, b []rt.Nat, i rt.Nat) []rt.Nat {
 	b = rt.Own(b)
@@ -440,7 +459,64 @@ func build(n rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 	})
 }
 
-// RunPerf is Lean's `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:219).
+// chainGo is Lean's `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:225).
+func chainGo(acc chain, x rt.Nat) chain {
+	for {
+		if x.IsZero() {
+			return acc
+		}
+		n := x.Sub(rt.NatOf(1))
+		acc, x = chainLink{N: n, Rest: acc}, n
+	}
+}
+
+// chainIsNil is Lean's `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:230).
+func chainIsNil(x chain) bool {
+	switch x.(type) {
+	case chainNil:
+		return true
+	default:
+		return false
+	}
+}
+
+// countLinks is Lean's `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:234).
+func countLinks(x chain) rt.Nat {
+	yStack := []rt.Nat{}
+	depth := rt.NatOf(0)
+	for {
+		switch v := x.(type) {
+		case chainNil:
+			result := rt.NatOf(0)
+			for {
+				if depth.IsZero() {
+					return result
+				}
+				depth = depth.Sub(rt.NatOf(1))
+				y2 := rt.StackTop(yStack)
+				yStack = rt.StackPop(yStack)
+				r2 := result
+				result = y2.Add(r2)
+			}
+		case chainLink:
+			rest_ := v.Rest
+			var y rt.Nat
+			if chainIsNil(rest_) {
+				y = rt.NatOf(0)
+			} else {
+				y = rt.NatOf(1)
+			}
+			yStack = rt.StackPush(yStack, y)
+			depth = depth.Add(rt.NatOf(1))
+			x = rest_
+			continue
+		default:
+			panic(rt.ErrUnreachable)
+		}
+	}
+}
+
+// RunPerf is Lean's `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:241).
 func RunPerf(w string, n rt.Nat) string {
 	t := func(i rt.Nat) string {
 		return string(rt.Cons('\u00e9', rt.Replicate(n, rt.CharOfNat(rt.NatOf(97).Add(i)))))
@@ -494,6 +570,9 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "setFor" {
 		return setFor(n).String()
 	}
+	if w == "recShare" {
+		return countLinks(chainGo(chainNil{}, n)).String()
+	}
 	if w == "pushCalls" {
 		return rt.Len(pushCallsGo([]rt.Nat{}, n)).String()
 	}
@@ -517,8 +596,8 @@ func RunPerf(w string, n rt.Nat) string {
 		return rt.Len(l5.Log).Add(l5.Count).String()
 	}
 	if w == "fieldShared" {
-		x186 := log{Log: nil, Count: rt.NatOf(0)}
-		return fieldSharedGo(x186, x186, n).String()
+		x193 := log{Log: nil, Count: rt.NatOf(0)}
+		return fieldSharedGo(x193, x193, n).String()
 	}
 	if w == "nestedField" {
 		return rt.Len(nestedGo(outer{Inner: inner{Buf: []rt.Nat{}, Hits: rt.NatOf(0)}, Name: "o"}, n).Inner.Buf).String()
@@ -532,24 +611,24 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "strLength" {
 		return lengthGo(string(rt.Cons('\u0101', rt.Replicate(n, 'a'))), rt.NatOf(0), n).String()
 	}
-	x232 := w == "posWalk"
-	if x232 {
+	x239 := w == "posWalk"
+	if x239 {
 		s := string(rt.Map(rt.Range(n), func(i5 rt.Nat) rune {
-			x234 := i5.Mod(rt.NatOf(3))
-			if x234.IsZero() == x232 {
+			x241 := i5.Mod(rt.NatOf(3))
+			if x241.IsZero() == x239 {
 				return '7'
 			}
-			if x234 == rt.NatOf(1) == x232 {
+			if x241 == rt.NatOf(1) == x239 {
 				return '\u00e9'
 			}
 			return '\u20ac'
 		}))
 		return digitsGo(s, rt.NatOf(0), rt.NatOf(0), n.Add(rt.NatOf(1))).String()
 	}
-	x257 := w == "posFields"
-	if x257 {
+	x264 := w == "posFields"
+	if x264 {
 		s2 := rt.Intercalate(",", rt.Map(rt.Range(n), func(i6 rt.Nat) string {
-			if i6.Mod(rt.NatOf(2)).IsZero() == x257 {
+			if i6.Mod(rt.NatOf(2)).IsZero() == x264 {
 				return "é1"
 			}
 			return "€"
@@ -563,8 +642,8 @@ func RunPerf(w string, n rt.Nat) string {
 		return build(n).Size().String()
 	}
 	if w == "mapShared" {
-		var x302 rt.HashMap[rt.Nat, rt.Nat]
-		return insertSharedGo(x302, x302, n).String()
+		var x309 rt.HashMap[rt.Nat, rt.Nat]
+		return insertSharedGo(x309, x309, n).String()
 	}
 	if w == "mapTwoVersions" {
 		m1 := build(n)

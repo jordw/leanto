@@ -1018,6 +1018,11 @@ partial def useE (e : Expr) (m : Mode) (exp : Option Ty) (prec : Nat := 1) : PM 
   return paren p prec s
 
 partial def pathStr (e : Expr) : PM String := do
+  return (← pathStrB e).1
+
+/-- `pathStr`, and whether its last field is an `Arc` (a recursive field):
+moving it out is `Arc::unwrap_or_clone(x.f)`. -/
+partial def pathStrB (e : Expr) : PM (String × Bool) := do
   match pathOf? e with
   | some (x, fs) =>
     let base ← localId x
@@ -1031,8 +1036,8 @@ partial def pathStr (e : Expr) : PM String := do
         | some (.named n _) => ctx.boxed.contains (boxKey n "" f)
         | _ => false
       t := ← match t with | some ft => fieldTy ft f | none => pure none
-    return if boxed then s!"(*{s})" else s
-  | none => return "?"
+    return if boxed then (s!"(*{s})", true) else (s, false)
+  | none => return ("?", false)
 
 partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) := do
   match e with
@@ -1050,7 +1055,11 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
   | .prim "int_of_nat" [.lit (.nat n)] => litP (.nat n) m (some .int)
   | _ =>
     if (pathOf? e).isSome then
-      let s ← pathStr e
+      let (s, arc) ← pathStrB e
+      if arc && (m == .val || m == .opnd) then
+        -- a moved recursive field: out of its `Arc` (a clone if shared)
+        useArc
+        return (s!"Arc::unwrap_or_clone({String.ofList (s.toList.drop 2).dropLast})", 19)
       return if m == .ref then (s!"&{s}", 17) else (s, 19)
     let (s, p) ← exprP e exp
     return if m == .ref then (s!"&{paren p 17 s}", 17) else (s, p)
@@ -1181,7 +1190,7 @@ partial def movesFrom (x : String) (e : Expr) : Bool :=
 /-- A field initialiser, shortened to `f` when the value is the local `f`. -/
 partial def fieldInit (n : String) (e : Expr) (t : Option Ty) (boxed : Bool := false) : PM String := do
   let s ← argStr e t
-  let s := if boxed then s!"Box::new({s})" else s
+  let s ← if boxed then do useArc; pure s!"Arc::new({s})" else pure s
   return if s == member n then s else s!"{member n}: {s}"
 
 /-- `T { a, b }`, one field per line when long. Field values are printed one
@@ -2035,7 +2044,8 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
       for (f, l) in usedBinds bs b do
         if ← isBoxed n c f then
           let lid ← localId l
-          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = *{lid};\n"
+          useArc
+          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = Arc::unwrap_or_clone({lid});\n"
       out := out ++ (← armStr (← pat c bs b) b ind m pre)
     if let some b := dflt then
       out := out ++ (← armStr "_" b ind m)
@@ -2063,7 +2073,8 @@ def typeDecl (d : TypeDecl) : PM String := do
     | _ => if hasFn then "#[derive(Clone)]" else "#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
   let fty (c : String) (f : Field) : PM String := do
     let t ← ty f.ty
-    return if ← isBoxed d.name c f.name then s!"Box<{t}>" else t
+    if ← isBoxed d.name c f.name then useArc; return s!"Arc<{t}>"
+    return t
   match d with
   | .struct _ ps fs =>
     if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams ps} \{}\n"
@@ -2164,7 +2175,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let encVars := used.map fun p => (p, s!"e_{pv p}")
   let decVars := used.map fun p => (p, s!"d_{pv p}")
   let fieldCodec (vars : List (String × String)) (c : String) (f : Field) : PM String := do
-    if ← isBoxed d.name c f.name then return s!"crate::rt::box_codec({← codecOf vars false f.ty})"
+    if ← isBoxed d.name c f.name then return s!"crate::rt::arc_codec({← codecOf vars false f.ty})"
     codecOf vars true f.ty
   let encField (c : String) (f : Field) (val : String) : PM String := do
     return s!"crate::rt::json_key(out, {strLit (jsonKey f.name)});\n" ++

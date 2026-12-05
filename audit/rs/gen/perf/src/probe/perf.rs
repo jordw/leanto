@@ -23,24 +23,27 @@ pub struct Out {
 
 /// JSON codec of `Buf` (Lean `Probe.Perf.Buf`, docs/design.md §3.5).
 pub fn buf_codec() -> crate::rt::Codec<Buf> {
-    crate::rt::Codec::new(
-        |v: &Buf, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "data");
-            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.data, out);
-            out.push(',');
-            crate::rt::json_key(out, "count");
-            crate::rt::nat_codec().encode_into(&v.count, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Buf, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Buf (an object)")?;
-            Ok(Buf {
-                data: crate::rt::decode_field(o, path, "data", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                count: crate::rt::decode_field(o, path, "count", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Buf>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Buf, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "data");
+                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.data, out);
+                out.push(',');
+                crate::rt::json_key(out, "count");
+                crate::rt::nat_codec().encode_into(&v.count, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Buf, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Buf (an object)")?;
+                Ok(Buf {
+                    data: crate::rt::decode_field(o, path, "data", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                    count: crate::rt::decode_field(o, path, "count", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Buf {
@@ -58,24 +61,27 @@ impl Buf {
 
 /// JSON codec of `In` (Lean `Probe.Perf.In`, docs/design.md §3.5).
 pub fn in_codec() -> crate::rt::Codec<In> {
-    crate::rt::Codec::new(
-        |v: &In, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "arr");
-            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.arr, out);
-            out.push(',');
-            crate::rt::json_key(out, "k");
-            crate::rt::nat_codec().encode_into(&v.k, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<In, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a In (an object)")?;
-            Ok(In {
-                arr: crate::rt::decode_field(o, path, "arr", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                k: crate::rt::decode_field(o, path, "k", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<In>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &In, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "arr");
+                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.arr, out);
+                out.push(',');
+                crate::rt::json_key(out, "k");
+                crate::rt::nat_codec().encode_into(&v.k, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<In, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a In (an object)")?;
+                Ok(In {
+                    arr: crate::rt::decode_field(o, path, "arr", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                    k: crate::rt::decode_field(o, path, "k", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl In {
@@ -93,24 +99,27 @@ impl In {
 
 /// JSON codec of `Out` (Lean `Probe.Perf.Out`, docs/design.md §3.5).
 pub fn out_codec() -> crate::rt::Codec<Out> {
-    crate::rt::Codec::new(
-        |v: &Out, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "inner");
-            in_codec().encode_into(&v.inner, out);
-            out.push(',');
-            crate::rt::json_key(out, "tag_");
-            crate::rt::string_codec().encode_into(&v.tag, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Out, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Out (an object)")?;
-            Ok(Out {
-                inner: crate::rt::decode_field(o, path, "inner", &in_codec())?,
-                tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Out>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Out, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "inner");
+                in_codec().encode_into(&v.inner, out);
+                out.push(',');
+                crate::rt::json_key(out, "tag_");
+                crate::rt::string_codec().encode_into(&v.tag, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Out, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Out (an object)")?;
+                Ok(Out {
+                    inner: crate::rt::decode_field(o, path, "inner", &in_codec())?,
+                    tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Out {
@@ -155,7 +164,7 @@ pub(crate) fn nested_push_legacy_range_for_in_loop(range: StdLegacyRange, mut b:
 pub(crate) fn set_bang_loop_legacy_range_for_in_loop(range: StdLegacyRange, mut b: List<Nat>, mut i: Nat) -> List<Nat> {
     loop {
         if i < range.stop {
-            (b, i) = (rt::panic_unless(i < b.length(), &String::from("Error: index out of bounds"), b.clone().set(&i, &i + 1)), &i + &range.step);
+            (b, i) = (rt::panic_unless(i < b.length(), &String::from("Error: index out of bounds"), b.set(&i, &i + 1)), &i + &range.step);
             continue;
         } else {
             return b;
@@ -202,7 +211,7 @@ pub fn set_bang_loop(n: Nat) -> Nat {
 pub fn set_bang_rec(mut arr: List<Nat>, mut i: Nat, n: Nat) -> List<Nat> {
     loop {
         if i < n {
-            (arr, i) = (rt::panic_unless(i < arr.length(), &String::from("Error: index out of bounds"), arr.clone().set(&i, i.clone())), &i + 1);
+            (arr, i) = (rt::panic_unless(i < arr.length(), &String::from("Error: index out of bounds"), arr.set(&i, i.clone())), &i + 1);
             continue;
         } else {
             return arr;
@@ -220,7 +229,7 @@ pub fn set_bang_rec_sum(n: Nat) -> Nat {
 /// Lean: `Probe.Perf.setProofLoop` (Probe/Perf.lean:19)
 pub fn set_proof_loop(n: Nat) -> Nat {
     let arr = List::replicate(&n, Nat::from(0));
-    let x7 = set_proof_loop_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: arr.length(), step: Nat::from(1) }, arr.clone(), Nat::from(0));
+    let x7 = set_proof_loop_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: arr.length(), step: Nat::from(1) }, arr, Nat::from(0));
     let x9 = n >> 1;
     x7.length() + rt::panic_unless(x9 < x7.length(), &String::from("Error: index out of bounds"), x7.get_d(&x9, inst_inhabited_nat().default))
 }

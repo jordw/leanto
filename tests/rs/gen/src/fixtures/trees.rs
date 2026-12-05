@@ -23,9 +23,9 @@ pub enum Value {
 pub enum Expr {
     Lit { n: Int },
     Var { x: String },
-    Add { a: Box<Expr>, b: Box<Expr> },
-    Mul { a: Box<Expr>, b: Box<Expr> },
-    Block { body: List<Stmt>, result: Box<Expr> },
+    Add { a: Arc<Expr>, b: Arc<Expr> },
+    Mul { a: Arc<Expr>, b: Arc<Expr> },
+    Block { body: List<Stmt>, result: Arc<Expr> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -38,17 +38,17 @@ pub enum Stmt {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Even {
     Zero,
-    Succ { o: Box<Odd> },
+    Succ { o: Arc<Odd> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Odd {
-    Succ { e: Box<Even>, alt: Box<Option<Even>> },
+    Succ { e: Arc<Even>, alt: Arc<Option<Even>> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Chain {
-    Link { n: Nat, next: Box<Option<Chain>> },
+    Link { n: Nat, next: Arc<Option<Chain>> },
 }
 
 /// JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
@@ -215,10 +215,10 @@ pub fn expr_codec() -> crate::rt::Codec<Expr> {
                         crate::rt::json_str(out, "add");
                         out.push(',');
                         crate::rt::json_key(out, "a");
-                        crate::rt::box_codec(expr_codec()).encode_into(f0, out);
+                        crate::rt::arc_codec(expr_codec()).encode_into(f0, out);
                         out.push(',');
                         crate::rt::json_key(out, "b");
-                        crate::rt::box_codec(expr_codec()).encode_into(f1, out);
+                        crate::rt::arc_codec(expr_codec()).encode_into(f1, out);
                         out.push('}');
                     }
                     Expr::Mul { a: f0, b: f1 } => {
@@ -226,10 +226,10 @@ pub fn expr_codec() -> crate::rt::Codec<Expr> {
                         crate::rt::json_str(out, "mul");
                         out.push(',');
                         crate::rt::json_key(out, "a");
-                        crate::rt::box_codec(expr_codec()).encode_into(f0, out);
+                        crate::rt::arc_codec(expr_codec()).encode_into(f0, out);
                         out.push(',');
                         crate::rt::json_key(out, "b");
-                        crate::rt::box_codec(expr_codec()).encode_into(f1, out);
+                        crate::rt::arc_codec(expr_codec()).encode_into(f1, out);
                         out.push('}');
                     }
                     Expr::Block { body: f0, result: f1 } => {
@@ -240,7 +240,7 @@ pub fn expr_codec() -> crate::rt::Codec<Expr> {
                         crate::rt::list_codec(stmt_codec()).encode_into(f0, out);
                         out.push(',');
                         crate::rt::json_key(out, "result");
-                        crate::rt::box_codec(expr_codec()).encode_into(f1, out);
+                        crate::rt::arc_codec(expr_codec()).encode_into(f1, out);
                         out.push('}');
                     }
                 }
@@ -255,16 +255,16 @@ pub fn expr_codec() -> crate::rt::Codec<Expr> {
                         x: crate::rt::decode_field(o, path, "x", &crate::rt::string_codec())?,
                     },
                     2 => Expr::Add {
-                        a: crate::rt::decode_field(o, path, "a", &crate::rt::box_codec(expr_codec()))?,
-                        b: crate::rt::decode_field(o, path, "b", &crate::rt::box_codec(expr_codec()))?,
+                        a: crate::rt::decode_field(o, path, "a", &crate::rt::arc_codec(expr_codec()))?,
+                        b: crate::rt::decode_field(o, path, "b", &crate::rt::arc_codec(expr_codec()))?,
                     },
                     3 => Expr::Mul {
-                        a: crate::rt::decode_field(o, path, "a", &crate::rt::box_codec(expr_codec()))?,
-                        b: crate::rt::decode_field(o, path, "b", &crate::rt::box_codec(expr_codec()))?,
+                        a: crate::rt::decode_field(o, path, "a", &crate::rt::arc_codec(expr_codec()))?,
+                        b: crate::rt::decode_field(o, path, "b", &crate::rt::arc_codec(expr_codec()))?,
                     },
                     _ => Expr::Block {
                         body: crate::rt::decode_field(o, path, "body", &crate::rt::list_codec(stmt_codec()))?,
-                        result: crate::rt::decode_field(o, path, "result", &crate::rt::box_codec(expr_codec()))?,
+                        result: crate::rt::decode_field(o, path, "result", &crate::rt::arc_codec(expr_codec()))?,
                     },
                 })
             },
@@ -373,7 +373,7 @@ pub fn even_codec() -> crate::rt::Codec<Even> {
                         crate::rt::json_str(out, "succ");
                         out.push(',');
                         crate::rt::json_key(out, "o");
-                        crate::rt::box_codec(odd_codec()).encode_into(f0, out);
+                        crate::rt::arc_codec(odd_codec()).encode_into(f0, out);
                         out.push('}');
                     }
                 }
@@ -383,7 +383,7 @@ pub fn even_codec() -> crate::rt::Codec<Even> {
                 Ok(match crate::rt::decode_tag(o, path, "Even", &["zero", "succ"])? {
                     0 => Even::Zero,
                     _ => Even::Succ {
-                        o: crate::rt::decode_field(o, path, "o", &crate::rt::box_codec(odd_codec()))?,
+                        o: crate::rt::decode_field(o, path, "o", &crate::rt::arc_codec(odd_codec()))?,
                     },
                 })
             },
@@ -416,10 +416,10 @@ pub fn odd_codec() -> crate::rt::Codec<Odd> {
                         crate::rt::json_str(out, "succ");
                         out.push(',');
                         crate::rt::json_key(out, "e");
-                        crate::rt::box_codec(even_codec()).encode_into(f0, out);
+                        crate::rt::arc_codec(even_codec()).encode_into(f0, out);
                         out.push(',');
                         crate::rt::json_key(out, "alt");
-                        crate::rt::box_codec(crate::rt::option_codec(even_codec())).encode_into(f1, out);
+                        crate::rt::arc_codec(crate::rt::option_codec(even_codec())).encode_into(f1, out);
                         out.push('}');
                     }
                 }
@@ -428,8 +428,8 @@ pub fn odd_codec() -> crate::rt::Codec<Odd> {
                 let o = crate::rt::decode_object(j, path, "a Odd (an object with a \"tag\")")?;
                 crate::rt::decode_tag(o, path, "Odd", &["succ"])?;
                 Ok(Odd::Succ {
-                    e: crate::rt::decode_field(o, path, "e", &crate::rt::box_codec(even_codec()))?,
-                    alt: crate::rt::decode_field(o, path, "alt", &crate::rt::box_codec(crate::rt::option_codec(even_codec())))?,
+                    e: crate::rt::decode_field(o, path, "e", &crate::rt::arc_codec(even_codec()))?,
+                    alt: crate::rt::decode_field(o, path, "alt", &crate::rt::arc_codec(crate::rt::option_codec(even_codec())))?,
                 })
             },
         )
@@ -464,7 +464,7 @@ pub fn chain_codec() -> crate::rt::Codec<Chain> {
                         crate::rt::nat_codec().encode_into(f0, out);
                         out.push(',');
                         crate::rt::json_key(out, "next");
-                        crate::rt::box_codec(crate::rt::option_codec(chain_codec())).encode_into(f1, out);
+                        crate::rt::arc_codec(crate::rt::option_codec(chain_codec())).encode_into(f1, out);
                         out.push('}');
                     }
                 }
@@ -474,7 +474,7 @@ pub fn chain_codec() -> crate::rt::Codec<Chain> {
                 crate::rt::decode_tag(o, path, "Chain", &["link"])?;
                 Ok(Chain::Link {
                     n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                    next: crate::rt::decode_field(o, path, "next", &crate::rt::box_codec(crate::rt::option_codec(chain_codec())))?,
+                    next: crate::rt::decode_field(o, path, "next", &crate::rt::arc_codec(crate::rt::option_codec(chain_codec())))?,
                 })
             },
         )
@@ -765,17 +765,17 @@ pub fn expr_eval(mut env: List<(String, Int)>, mut x: Expr) -> Int {
                 return x9.unwrap_or(Int::from(0));
             }
             Expr::Add { a, b } => {
-                let a = *a;
-                let b = *b;
+                let a = Arc::unwrap_or_clone(a);
+                let b = Arc::unwrap_or_clone(b);
                 return expr_eval(env.clone(), a) + expr_eval(env.clone(), b);
             }
             Expr::Mul { a: a2, b: b2 } => {
-                let a2 = *a2;
-                let b2 = *b2;
+                let a2 = Arc::unwrap_or_clone(a2);
+                let b2 = Arc::unwrap_or_clone(b2);
                 return expr_eval(env.clone(), a2) * expr_eval(env.clone(), b2);
             }
             Expr::Block { body, result } => {
-                let result = *result;
+                let result = Arc::unwrap_or_clone(result);
                 (env, x) = (stmt_exec_list(env, body), result);
                 continue;
             }
@@ -814,17 +814,17 @@ pub fn expr_render(x: Expr) -> String {
         Expr::Lit { n } => n.to_string(),
         Expr::Var { x: x3 } => x3,
         Expr::Add { a, b } => {
-            let a = *a;
-            let b = *b;
+            let a = Arc::unwrap_or_clone(a);
+            let b = Arc::unwrap_or_clone(b);
             String::from("(") + &expr_render(a) + " + " + &expr_render(b) + ")"
         }
         Expr::Mul { a: a2, b: b2 } => {
-            let a2 = *a2;
-            let b2 = *b2;
+            let a2 = Arc::unwrap_or_clone(a2);
+            let b2 = Arc::unwrap_or_clone(b2);
             expr_render(a2) + " * " + &expr_render(b2)
         }
         Expr::Block { body, result } => {
-            let result = *result;
+            let result = Arc::unwrap_or_clone(result);
             String::from("{ ") + &stmt_render_list(body) + &expr_render(result) + " }"
         }
     }
@@ -877,8 +877,8 @@ pub fn expr_chain(n: Nat) -> Expr {
             Stmt::Assign {
                 x: x3,
                 e: Expr::Add {
-                    a: Box::new(Expr::Var { x: String::from("x") + &(i - 1).to_string() }),
-                    b: Box::new(Expr::Lit { n: Int::from(1) }),
+                    a: Arc::new(Expr::Var { x: String::from("x") + &(i - 1).to_string() }),
+                    b: Arc::new(Expr::Lit { n: Int::from(1) }),
                 },
             }
         }
@@ -890,9 +890,9 @@ pub fn expr_chain(n: Nat) -> Expr {
             then_s: List::cons(Stmt::Assign { x: String::from("y"), e: Expr::Lit { n: Int::from(7) } }, x29.clone()),
             else_s: List::cons(Stmt::Skip, x29.clone()),
         }, x29.clone())),
-        result: Box::new(Expr::Mul {
-            a: Box::new(Expr::Var { x: String::from("x") + &(n - 1).to_string() }),
-            b: Box::new(Expr::Lit { n: Int::from(2) }),
+        result: Arc::new(Expr::Mul {
+            a: Arc::new(Expr::Var { x: String::from("x") + &(n - 1).to_string() }),
+            b: Arc::new(Expr::Lit { n: Int::from(2) }),
         }),
     }
 }
@@ -901,18 +901,18 @@ pub fn expr_chain(n: Nat) -> Expr {
 pub fn even_of_nat(x: Nat) -> Even {
     if x == 0 { Even::Zero } else {
         let n = x - 1;
-        Even::Succ { o: Box::new(odd_of_nat(n)) }
+        Even::Succ { o: Arc::new(odd_of_nat(n)) }
     }
 }
 
 /// Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
 pub fn odd_of_nat(x: Nat) -> Odd {
-    if x == 0 { Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) } } else {
+    if x == 0 { Odd::Succ { e: Arc::new(Even::Zero), alt: Arc::new(None) } } else {
         let n = x - 1;
         let x5 = even_of_nat(n.clone());
         if n % 3 == 0 {
-            Odd::Succ { e: Box::new(x5), alt: Box::new(Some(Even::Zero)) }
-        } else { Odd::Succ { e: Box::new(x5), alt: Box::new(None) } }
+            Odd::Succ { e: Arc::new(x5), alt: Arc::new(Some(Even::Zero)) }
+        } else { Odd::Succ { e: Arc::new(x5), alt: Arc::new(None) } }
     }
 }
 
@@ -921,7 +921,7 @@ pub fn even_count(x: Even) -> (Nat, Nat) {
     match x {
         Even::Zero => (Nat::from(1), Nat::from(0)),
         Even::Succ { o } => {
-            let o = *o;
+            let o = Arc::unwrap_or_clone(o);
             let x5 = odd_count(o);
             (x5.0 + 1, x5.1)
         }
@@ -932,8 +932,8 @@ pub fn even_count(x: Even) -> (Nat, Nat) {
 pub fn odd_count(x: Odd) -> (Nat, Nat) {
     match x {
         Odd::Succ { e, alt } => {
-            let e = *e;
-            let alt = *alt;
+            let e = Arc::unwrap_or_clone(e);
+            let alt = Arc::unwrap_or_clone(alt);
             let x2 = even_count(e);
             let y = if alt.is_some() { Nat::from(1) } else { Nat::from(0) };
             (x2.0 + 1, x2.1 + y)
@@ -947,7 +947,7 @@ pub fn chain_down(mut x: Nat) -> Chain {
     let mut depth = Nat::from(0);
     loop {
         if x == 0 {
-            let mut result = Chain::Link { n: Nat::from(0), next: Box::new(None) };
+            let mut result = Chain::Link { n: Nat::from(0), next: Arc::new(None) };
             loop {
                 if depth == 0 {
                     return result;
@@ -956,7 +956,7 @@ pub fn chain_down(mut x: Nat) -> Chain {
                     let n2 = n_stack.last().unwrap();
                     n_stack = n_stack.pop();
                     let r2 = result;
-                    result = Chain::Link { n: n2 + 1, next: Box::new(Some(r2)) };
+                    result = Chain::Link { n: n2 + 1, next: Arc::new(Some(r2)) };
                     continue;
                 }
             }
@@ -977,7 +977,7 @@ pub fn chain_sum(mut x: Chain) -> Nat {
     loop {
         match x {
             Chain::Link { n, next: next2 } => {
-                let next2 = *next2;
+                let next2 = Arc::unwrap_or_clone(next2);
                 match next2 {
                     None => {
                         let mut result = n;

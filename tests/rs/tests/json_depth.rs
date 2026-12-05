@@ -4,6 +4,7 @@
 
 use fixtures::fixtures::trees::{Expr, expr_codec};
 use fixtures::rt::{self, Int, MAX_JSON_DEPTH};
+use std::sync::Arc;
 
 fn on_small_stack(f: impl FnOnce() + Send + 'static) {
     std::thread::Builder::new().stack_size(256 * 1024).spawn(f).unwrap().join().unwrap();
@@ -40,7 +41,7 @@ fn recursive_values_below_the_limit() {
         .spawn(|| {
             let mut e = Expr::Lit { n: Int::from(1) };
             for i in 0..200 {
-                e = Expr::Add { a: Box::new(e), b: Box::new(Expr::Lit { n: Int::from(i) }) };
+                e = Expr::Add { a: Arc::new(e), b: Arc::new(Expr::Lit { n: Int::from(i) }) };
             }
             let text = expr_codec().encode(&e);
             assert_eq!(expr_codec().decode(&text), Ok(e));

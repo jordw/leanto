@@ -17,6 +17,10 @@ import { Char_isDigit, Char_utf8Size, type Std_Legacy_Range, instInhabitedNat } 
   readonly name: string;
 }
 
+/** @internal */ export type Chain =
+  | { readonly tag: "nil" }
+  | { readonly tag: "link"; readonly n: bigint; readonly rest: Chain };
+
 /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106) */
 function setFor_LegacyRangeForInLoop(range: Std_Legacy_Range, b: readonly bigint[], i: bigint): readonly bigint[] {
   b = [...b];
@@ -486,7 +490,71 @@ function build(n: bigint): ReadonlyMap<bigint, bigint> {
   return rt.range(n).reduce((m: ReadonlyMap<bigint, bigint>, i: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m, i, i), x6);
 }
 
-/** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:219) */
+/** Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:225) */
+function chainGo(acc: Chain, x: bigint): Chain {
+  while (true) {
+    if (x === 0n) {
+      return acc;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [acc, x] = [{ tag: "link", n, rest: acc }, n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:230) */
+function chainIsNil(x: Chain): boolean {
+  switch (x.tag) {
+    case "nil": {
+      return true;
+    }
+    default: {
+      return false;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:234) */
+function countLinks(x: Chain): bigint {
+  let yStack: readonly bigint[] = rt.stackNew();
+  let depth: bigint = 0n;
+  while (true) {
+    switch (x.tag) {
+      case "nil": {
+        let result: bigint = 0n;
+        while (true) {
+          if (depth === 0n) {
+            return result;
+          } else {
+            depth = rt.natSub(depth, 1n);
+            const y2 = rt.stackTop(yStack);
+            yStack = rt.stackPop(yStack);
+            const r2 = result;
+            result = y2 + r2;
+            continue;
+          }
+        }
+        break;
+      }
+      case "link": {
+        const rest = x.rest;
+        let y: bigint;
+        if (chainIsNil(rest)) {
+          y = 0n;
+        } else {
+          y = 1n;
+        }
+        yStack = rt.stackPush(yStack, y);
+        depth = depth + 1n;
+        x = rest;
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:241) */
 export function runPerf(w: string, n: bigint): string {
   const t = (i: bigint): string => ["é", ...rt.replicate(n, rt.charOfNat(97n + i))].join("");
   if (w === "consLoop") {
@@ -525,6 +593,8 @@ export function runPerf(w: string, n: bigint): string {
       return String(BigInt(setGo(rt.replicate(n, 0n), n).length));
     } else if (w === "setFor") {
       return String(setFor(n));
+    } else if (w === "recShare") {
+      return String(countLinks(chainGo({ tag: "nil" }, n)));
     } else if (w === "pushCalls") {
       return String(BigInt(pushCallsGo([], n).length));
     } else if (w === "pushField") {
@@ -539,8 +609,8 @@ export function runPerf(w: string, n: bigint): string {
       const l5 = stepLoopGo({ log: rt.replicate(n, 0n), count: 0n }, n);
       return String(BigInt(l5.log.length) + l5.count);
     } else if (w === "fieldShared") {
-      const x186: Log = { log: [], count: 0n };
-      return String(fieldSharedGo(x186, x186, n));
+      const x193: Log = { log: [], count: 0n };
+      return String(fieldSharedGo(x193, x193, n));
     } else if (w === "nestedField") {
       return String(BigInt(nestedGo({ inner: { buf: [], hits: 0n }, name: "o" }, n).inner.buf.length));
     } else if (w === "strPush") {
@@ -550,13 +620,13 @@ export function runPerf(w: string, n: bigint): string {
     } else if (w === "strLength") {
       return String(lengthGo(["ā", ...rt.replicate(n, "a")].join(""), 0n, n));
     } else {
-      const x232 = w === "posWalk";
-      if (x232) {
+      const x239 = w === "posWalk";
+      if (x239) {
         const s = rt.range(n).map((i5: bigint): string => {
-          const x234 = rt.natMod(i5, 3n);
-          if (x234 === 0n === x232) {
+          const x241 = rt.natMod(i5, 3n);
+          if (x241 === 0n === x239) {
             return "7";
-          } else if (x234 === 1n === x232) {
+          } else if (x241 === 1n === x239) {
             return "é";
           } else {
             return "€";
@@ -564,10 +634,10 @@ export function runPerf(w: string, n: bigint): string {
         }).join("");
         return String(digitsGo(s, 0n, 0n, n + 1n));
       } else {
-        const x257 = w === "posFields";
-        if (x257) {
+        const x264 = w === "posFields";
+        if (x264) {
           const s2 = rt.range(n).map((i6: bigint): string => {
-            if (rt.natMod(i6, 2n) === 0n === x257) {
+            if (rt.natMod(i6, 2n) === 0n === x264) {
               return "é1";
             } else {
               return "€";
@@ -579,8 +649,8 @@ export function runPerf(w: string, n: bigint): string {
         } else if (w === "mapInsert") {
           return String(BigInt(build(n).size));
         } else if (w === "mapShared") {
-          const x302: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
-          return String(insertSharedGo(x302, x302, n));
+          const x309: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+          return String(insertSharedGo(x309, x309, n));
         } else if (w === "mapTwoVersions") {
           const m1 = build(n);
           const m2 = rt.mapInsert(m1, n, n);

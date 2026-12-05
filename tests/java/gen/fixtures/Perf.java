@@ -21,6 +21,12 @@ public final class Perf {
   /** Lean: `Fixtures.Perf.Outer` */
   private record Outer(Inner inner, String name) {}
 
+  /** Lean: `Fixtures.Perf.Chain` */
+  private sealed interface Chain {
+    record Nil() implements Chain {}
+    record Link(BigInteger n, Chain rest) implements Chain {}
+  }
+
   /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106) */
   private static List<BigInteger> setFor_LegacyRangeForInLoop(Lean.Std_Legacy_Range range, List<BigInteger> b, BigInteger i) {
     b = Rt.own(b);
@@ -536,7 +542,70 @@ public final class Perf {
     return Rt.foldl(Rt.range(n), x6, (Map<BigInteger, BigInteger> m, BigInteger i) -> Rt.mapInsert(m, i, i));
   }
 
-  /** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:219) */
+  /** Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:225) */
+  private static Chain chainGo(Chain acc, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return acc;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        acc = new Chain.Link(n, acc);
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:230) */
+  private static boolean chainIsNil(Chain x) {
+    switch (x) {
+      case Chain.Nil() -> {
+        return true;
+      }
+      default -> {
+        return false;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:234) */
+  private static BigInteger countLinks(Chain x) {
+    List<BigInteger> yStack = Rt.stackNew();
+    BigInteger depth = BigInteger.ZERO;
+    while (true) {
+      switch (x) {
+        case Chain.Nil() -> {
+          BigInteger result = BigInteger.ZERO;
+          while (true) {
+            if (depth.equals(BigInteger.ZERO)) {
+              return result;
+            } else {
+              depth = Rt.natSub(depth, BigInteger.ONE);
+              BigInteger y2 = Rt.stackTop(yStack);
+              yStack = Rt.stackPop(yStack);
+              BigInteger r2 = result;
+              result = y2.add(r2);
+              continue;
+            }
+          }
+        }
+        case Chain.Link(_, var rest) -> {
+          BigInteger y;
+          if (chainIsNil(rest)) {
+            y = BigInteger.ZERO;
+          } else {
+            y = BigInteger.ONE;
+          }
+          yStack = Rt.stackPush(yStack, y);
+          depth = depth.add(BigInteger.ONE);
+          x = rest;
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:241) */
   public static String runPerf(String w, BigInteger n) {
     Function<BigInteger, String> t = (BigInteger i) -> Rt.stringOfList(Rt.cons(0xE9, Rt.replicate(n, Rt.charOfNat(BigInteger.valueOf(97).add(i)))));
     if (w.equals("consLoop")) {
@@ -575,6 +644,8 @@ public final class Perf {
         return BigInteger.valueOf(setGo(Rt.replicate(n, BigInteger.ZERO), n).size()).toString();
       } else if (w.equals("setFor")) {
         return setFor(n).toString();
+      } else if (w.equals("recShare")) {
+        return countLinks(chainGo(new Chain.Nil(), n)).toString();
       } else if (w.equals("pushCalls")) {
         return BigInteger.valueOf(pushCallsGo(Rt.own(List.of()), n).size()).toString();
       } else if (w.equals("pushField")) {
@@ -589,8 +660,8 @@ public final class Perf {
         Log l5 = stepLoopGo(new Log(Rt.replicate(n, BigInteger.ZERO), BigInteger.ZERO), n);
         return BigInteger.valueOf(l5.log().size()).add(l5.count()).toString();
       } else if (w.equals("fieldShared")) {
-        Log x186 = new Log(List.of(), BigInteger.ZERO);
-        return fieldSharedGo(x186, x186, n).toString();
+        Log x193 = new Log(List.of(), BigInteger.ZERO);
+        return fieldSharedGo(x193, x193, n).toString();
       } else if (w.equals("nestedField")) {
         return BigInteger.valueOf(nestedGo(new Outer(new Inner(Rt.own(List.of()), BigInteger.ZERO), "o"), n).inner().buf().size()).toString();
       } else if (w.equals("strPush")) {
@@ -600,13 +671,13 @@ public final class Perf {
       } else if (w.equals("strLength")) {
         return lengthGo(Rt.stringOfList(Rt.cons(0x101, Rt.replicate(n, (int) 'a'))), BigInteger.ZERO, n).toString();
       } else {
-        boolean x232 = w.equals("posWalk");
-        if (x232) {
+        boolean x239 = w.equals("posWalk");
+        if (x239) {
           String s = Rt.stringOfList(Rt.map(Rt.range(n), (BigInteger i5) -> {
-            BigInteger x234 = Rt.natMod(i5, BigInteger.valueOf(3));
-            if (x234.equals(BigInteger.ZERO) == x232) {
+            BigInteger x241 = Rt.natMod(i5, BigInteger.valueOf(3));
+            if (x241.equals(BigInteger.ZERO) == x239) {
               return (int) '7';
-            } else if (x234.equals(BigInteger.ONE) == x232) {
+            } else if (x241.equals(BigInteger.ONE) == x239) {
               return 0xE9;
             } else {
               return 0x20AC;
@@ -614,10 +685,10 @@ public final class Perf {
           }));
           return digitsGo(s, BigInteger.ZERO, BigInteger.ZERO, n.add(BigInteger.ONE)).toString();
         } else {
-          boolean x257 = w.equals("posFields");
-          if (x257) {
+          boolean x264 = w.equals("posFields");
+          if (x264) {
             String s2 = String.join(",", Rt.map(Rt.range(n), (BigInteger i6) -> {
-              if (Rt.natMod(i6, BigInteger.TWO).equals(BigInteger.ZERO) == x257) {
+              if (Rt.natMod(i6, BigInteger.TWO).equals(BigInteger.ZERO) == x264) {
                 return "é1";
               } else {
                 return "€";
@@ -629,8 +700,8 @@ public final class Perf {
           } else if (w.equals("mapInsert")) {
             return BigInteger.valueOf(build(n).size()).toString();
           } else if (w.equals("mapShared")) {
-            Map<BigInteger, BigInteger> x302 = Rt.mapEmpty();
-            return insertSharedGo(x302, x302, n).toString();
+            Map<BigInteger, BigInteger> x309 = Rt.mapEmpty();
+            return insertSharedGo(x309, x309, n).toString();
           } else if (w.equals("mapTwoVersions")) {
             Map<BigInteger, BigInteger> m1 = build(n);
             Map<BigInteger, BigInteger> m2 = Rt.mapInsert(m1, n, n);

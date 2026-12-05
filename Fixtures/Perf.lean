@@ -216,6 +216,28 @@ def insertSharedGo (m prev : M) : Nat → Nat
 def build (n : Nat) : M :=
   (List.range n).foldl (fun m i => m.insert i i) {}
 
+/-! ### Recursive types -/
+
+inductive Chain where
+  | nil
+  | link (n : Nat) (rest : Chain)
+
+/-- `.link k acc`, `n` times (a loop). -/
+def chainGo (acc : Chain) : Nat → Chain
+  | 0 => acc
+  | k + 1 => chainGo (.link k acc) k
+
+def chainIsNil : Chain → Bool
+  | .nil => true
+  | _ => false
+
+/-- Reads each tail twice: an O(1) test, then the recursion. Lean shares
+the tail (a reference count); Rust held it in a `Box`, so passing it to the
+test copied the rest of the chain (audit/rs R3). -/
+def countLinks : Chain → Nat
+  | .nil => 0
+  | .link _ r => (if chainIsNil r then 0 else 1) + countLinks r
+
 @[leanto] def runPerf (w : String) (n : Nat) : String :=
   toString <| match w with
   -- lists
@@ -234,6 +256,7 @@ def build (n : Nat) : M :=
   | "pushShared" => pushSharedGo #[] #[] n
   | "setLoop" => (setGo (Array.replicate n 0) n).size
   | "setFor" => setFor n
+  | "recShare" => countLinks (chainGo .nil n)
   | "pushCalls" => (pushCallsGo #[] n).size
   | "pushField" =>
     let l := (List.range n).foldl step { log := #[], count := 0 }
