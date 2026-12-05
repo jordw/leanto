@@ -122,6 +122,16 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   update what host code passes them; internal calls that own their
   argument call a hidden variant (`step_owned`), so generated files may
   gain such functions.
+- Arrays update in place in Python too, with the same ownership analysis
+  as TypeScript, Ruby, Java and Go (`Leanto/Own.lean`, "Python"): an array
+  only one place holds is a private list (`rt.Owned`), typed as the tuple
+  it stands for, and is made a tuple again wherever other code can see it
+  (`rt.freeze`, `rt.freeze_fields`, once). Public types are unchanged
+  (`tuple[T, ...]`), host code only ever receives tuples, and an `Owned`
+  list raises if it is ever compared. 16,000 pushes onto a state's field
+  in a loop: 0.49 s → 14 ms; 16,000 `set!`s through a step function:
+  1.1 s → 19 ms. Generated Python gains owned variants (`_step_st_owned`),
+  `rt.own` copies on entry to loops and freezes where ownership ends.
 - Lists built with `::` are linear in every language: a loop or fold that
   conses onto its accumulator, and a recursion that conses onto its own
   result (`f (x :: xs) = g x :: f xs`), keep the list reversed in an array

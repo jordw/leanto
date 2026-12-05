@@ -7,6 +7,92 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Python arrays update in place (2026-12-05).** Python was the one
+  language left out of Leanto/Own.lean (2026-12-04 entry below): its arrays
+  are tuples, so every update copied, and the state-machine benchmarks took
+  0.4 to 1.1 s at n = 16,000.
+  - *Representation, weighed.* (a) Lists everywhere, copied on entry from
+    the host: changes every public type to `list`/`Sequence`, makes
+    structures with array fields unhashable (frozen dataclasses hash their
+    fields) and `==` against host tuples false. (b) A list subclass that
+    pretends to be a tuple (`__eq__`/`__hash__` by contents): host code
+    would still get a non-tuple, `isinstance` and `+ (x,)` break. (c)
+    *Chosen:* tuples stay the representation everywhere (public types
+    unchanged, `tuple[T, ...]`), and an *owned* array is a private list
+    (`rt.own` → `rt.Owned`) typed as the tuple it stands for, as the cons
+    builders already were (2026-12-02). The invariant: every place the
+    analysis says is not owned holds a tuple.
+  - *Where ownership ends, the list is frozen.* In TS ownership can simply
+    lapse; in Python every point where it lapses while the value is still
+    seen gets a freeze (`array_freeze`, `tuple(…)`; `freeze_fields` for the
+    arrays under a structure, `dataclasses.replace` along the path): a
+    place escaping or used twice in a statement is rebound frozen before it
+    (`s = rt.freeze_fields(s, "log")`); a value that owns arrays passed
+    where nothing owns it (an argument not consumed, an element, a capture)
+    is frozen there; at a join or a loop's way back (`continue`, the end of
+    the body) the places owned on that path but not after are frozen at its
+    end, where still live; a `return` freezes what its caller does not
+    own. The plain variant of a `@[leanto]` function and of a constant own
+    nothing on return (their summary is pinned to empty), so host code and
+    cached constants only ever get tuples; internal callers that own their
+    argument use the owned variant, whose summary is as before.
+  - *Freezes that cost nothing are not written.* A freeze is a placeholder
+    resolved with the candidate copies, like `__own?`: a place owned only
+    through copies that were not made is a tuple. Ownership that needs no
+    copy (an owned parameter, an update's result, an owned call's result)
+    now carries an origin `always` instead of none, because merging `[]`
+    with `[k]` at a join lost the fact that one path holds a list. The
+    other languages' output is unchanged (`always` counts as used).
+  - *One rule only Python needs.* `arr.push (f arr)` updated `arr` in place
+    in TS (its other arguments are evaluated first); in Python `f` would get
+    the list. Other occurrences of the array in the update's arguments must
+    all be a reader's (`size`, an element, `contains`, a fold), else the
+    update copies (`allowed`, fixture `pushSelf`).
+  - *Failing loudly.* `rt.Owned` raises `AssertionError` on `==`/`!=`: a list
+    never equals the tuple it stands for, so a leak would otherwise answer
+    `False` silently (hashing a list already raises). Generated `==` on
+    arrays and derived `BEq` are loops over elements, so in practice
+    Python's own `==` meets an array only in host code, `in`, and map keys.
+  - *Checked by mutation.* Each freeze site disabled in turn (all freezes;
+    joins and back edges; returns; pre-statement rebinding; inline freezes
+    of escaping values; the `allowed` rule) fails pytest: the vectors of
+    new `alias.*` cases (`joinSet`: built in place on one branch, then
+    `set!` after the join; `backEdge`: owned on one way back to a loop's
+    head only; `pushSelf`; `eqArr`, `eqTally`, `inMap`, `arrInList`: arrays
+    and derived-`BEq` structures built in place, compared, stored in a map
+    and a list), the codec, Paxos, money and regress tests, and a new host
+    test (tests/py/ownership_test.py: results hold no lists, hash, equal
+    host-built values, round-trip through the codec). The first two
+    mutants survived until `joinSet` and `backEdge` were written.
+  - *Measured* (`bin/test --perf`, Python, growth exponent before → after,
+    ms at n = 16,000 after; before 380–1,140 ms):
+
+    | benchmark | exponent | ms |
+    |---|---|---|
+    | `pushLoop` | 1.97 → 1.00 | 5.0 |
+    | `setLoop` | 1.97 → 1.00 | 8.9 |
+    | `pushCalls` | 1.93 → 1.01 | 6.8 |
+    | `pushField` | 1.96 → 1.03 | 14 |
+    | `setField` | 1.96 → 1.00 | 17 |
+    | `fieldPush` | 1.93 → 1.00 | 14 |
+    | `stepLoop` | 1.92 → 1.01 | 19 |
+    | `nestedField` | 1.91 → 1.00 | 21 |
+
+    `pushShared` and `fieldShared` stay quadratic (1.99, 1.94), as in Lean.
+    Python is now behind Lean only by a constant factor here (Lean 5–9 ms).
+  - *Code it changes.* Python snapshots gain owned variants
+    (`_cluster_apply_owned` in Paxos, `_step_st_owned`), `rt.own` copies on
+    loop entry, and freezes: `return rt.freeze_fields(_hold_go(h, k), "log",
+    "tags")` in an exported function, `a3 = rt.freeze(a3)` before a
+    `return a3.toList` in library loops. A Python printer fix found on the
+    way: a `let` bound to a call of instance constructors only
+    (`Array.instBEq (instBEqOfDecidableEq …)`) is annotated, which pyright
+    needs to type it.
+  - *Not covered.* An array inside an inductive's constructor, an `Option`,
+    a pair or a map value is never owned (any language); in Python each such
+    store of an owned array costs a `tuple(…)` copy where TS stores it
+    as it is (the next update would copy in both).
+
 - **Every runtime installable from the GitHub repository (2026-12-05).** The
   repository is public, so each runtime installs from it at the release tag
   with the language's own tool and no registry account; `leanto gen

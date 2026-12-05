@@ -597,9 +597,18 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     | some xs => return (s!"({← args xs})", 17)
     | none => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
   | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
-  -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
+  -- an array updated in place: a list typed as the tuple it stands for
+  -- (Leanto/Own.lean, "Python"); a list built by `::` in reverse, a string
+  -- built in place (Leanto/InPlace.lean)
   | "array_own", [xs] => return (s!"{← rt "own"}({← args [xs]})", 16)
   | "array_push_owned", [a, x] => return (s!"{← rt "push_owned"}({← args [a, x]})", 16)
+  | "array_set_owned", [xs, i, v] => return (s!"{← rt "set_owned"}({← args [xs, i, v]})", 16)
+  | "list_append_owned", [a, b] => return (s!"{← rt "append_owned"}({← args [a, b]})", 16)
+  | "freeze_fields", x :: ps =>
+    let ps := ps.map fun
+      | .lit (.str p) => "\"" ++ ".".intercalate ((p.splitOn ".").map member) ++ "\""
+      | _ => "?"
+    return (s!"{← rt "freeze_fields"}({", ".intercalate ((← expr x 1) :: ps)})", 16)
   | "list_rev_own", [xs] => return (s!"{← rt "rev_own"}({← args [xs]})", 16)
   | "list_unrev", [xs] => return (s!"{← rt "unrev"}({← args [xs]})", 16)
   | "array_freeze", [xs] => return (s!"{← rt "freeze"}({← args [xs]})", 16)
@@ -744,14 +753,16 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
 /-- Does `e` need a type annotation where it is bound (its inferred type
 would be too narrow)? -/
 partial def needsAnnot : IR.Expr → Bool
+  | .prim "array_own" [e] => needsAnnot e
   | .prim "list_nil" _ | .prim "array_empty" _ | .prim "option_none" _ | .prim "except_ok" _
   | .prim "except_error" _ | .prim "map_empty" _ | .lit .unit => true
   -- a generic function with no arguments (`Array.instInhabited`): only the
   -- annotation instantiates it
   | .call _ [] => true
   -- likewise one applied only to lambdas (`instBEqOfDecidableEq (fun a b =>
-  -- a == b)`): pyright cannot infer their parameters
-  | .call _ as => as.all (· matches .lambda ..)
+  -- a == b)`), or to such calls (`Array.instBEq (instBEqOfDecidableEq …)`):
+  -- pyright cannot infer their parameters
+  | .call _ as => as.all fun a => a matches .lambda .. || (a matches .call ..) && needsAnnot a
   | _ => false
 
 partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do

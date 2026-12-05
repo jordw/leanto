@@ -15,16 +15,16 @@ def digits(n: int) -> tuple[str, ...]:
     depth: int = 0
     while True:
         if n < 10:
-            result: tuple[str, ...] = (rt.char_of_nat(48 + n),)
+            result: tuple[str, ...] = rt.own((rt.char_of_nat(48 + n),))
             while True:
                 if depth == 0:
-                    return result
+                    return rt.freeze(result)
                 else:
                     depth = rt.nat_sub(depth, 1)
                     n2 = rt.stack_top(n_stack)
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
-                    result = r2 + (rt.char_of_nat(48 + rt.nat_mod(n2, 10)),)
+                    result = rt.push_owned(r2, rt.char_of_nat(48 + rt.nat_mod(n2, 10)))
                     continue
         else:
             n_stack = rt.stack_push(n_stack, n)
@@ -41,10 +41,10 @@ def group_thousands(ds: tuple[str, ...]) -> tuple[str, ...]:
     while True:
         x = len(ds)
         if x <= 3:
-            result: tuple[str, ...] = ds
+            result: tuple[str, ...] = rt.own(ds)
             while True:
                 if depth == 0:
-                    return result
+                    return rt.freeze(result)
                 else:
                     depth = rt.nat_sub(depth, 1)
                     ds2 = rt.stack_top(ds_stack)
@@ -52,7 +52,7 @@ def group_thousands(ds: tuple[str, ...]) -> tuple[str, ...]:
                     x42 = rt.stack_top(x4_stack)
                     x4_stack = rt.stack_pop(x4_stack)
                     r2 = result
-                    result = r2 + rt.list_cons(",", ds2[x42:])
+                    result = rt.append_owned(r2, rt.list_cons(",", ds2[x42:]))
                     continue
         else:
             x4 = rt.nat_sub(x, 3)

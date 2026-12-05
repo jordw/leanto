@@ -129,6 +129,11 @@ def _trail_step_at_option_t[T](t2: _Trail_at_OptionT[T], x: T | None) -> _Trail_
     return _Trail_at_OptionT(log=rt.array_push(t2.log, x), last=rt.Some(x))
 
 
+def _trail_step_at_option_t_owned[T](t2: _Trail_at_OptionT[T], x: T | None) -> _Trail_at_OptionT[T]:
+    """Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT.owned` (Fixtures/GenericOption.lean:113)."""
+    return _Trail_at_OptionT(log=rt.push_owned(t2.log, x), last=rt.Some(x))
+
+
 def _show_opt(x: int | None) -> str:
     """Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)."""
     if x is None:
@@ -217,18 +222,19 @@ def _pick_mapped[B, C](f: Callable[[B], C], xs: tuple[B | None, ...]) -> rt.Some
 
 def _trail_opts[B](xs: tuple[B | None, ...]) -> _Trail_at_OptionT[B]:
     """Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)."""
-    return functools.reduce(_trail_step_at_option_t, xs, _Trail_at_OptionT(log=(), last=None))
+    return functools.reduce(_trail_step_at_option_t_owned, xs, _Trail_at_OptionT(log=rt.own(()), last=None))
 
 
 def _trail_loop[B](t: _Trail_at_OptionT[B], x: tuple[B | None, ...]) -> _Trail_at_OptionT[B]:
     """Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121)."""
     i: int = 0
+    t = _Trail_at_OptionT(log=rt.own(t.log), last=t.last)
     while True:
         if i >= len(x):
             return t
         else:
             head = x[i]
-            t, i = _trail_step_at_option_t(t, head), i + 1
+            t, i = _trail_step_at_option_t_owned(t, head), i + 1
             continue
 
 
@@ -329,14 +335,17 @@ def run_generic(w: str, arg: str) -> str:
     elif w == "pickMapped":
         return _show_nested(_pick_mapped(lambda x: x + 10, xs))
     elif w == "trail":
-        return _show_trail(_trail_opts(xs))
+        return _show_trail(rt.freeze_fields(_trail_opts(xs), "log"))
     elif w == "trailKeep":
         t = _trail_opts(xs)
+        t = rt.freeze_fields(t, "log")
         u = _trail_step_at_option_t(t, 9)
         return _show_trail(u) + " | " + _show_trail(t)
     elif w == "trailLoop":
         t2 = _trail_opts(xs)
+        t2 = rt.freeze_fields(t2, "log")
         u2 = _trail_loop(t2, xs + (None,))
+        u2 = rt.freeze_fields(u2, "log")
         return _show_trail(u2) + " | " + _show_trail(t2)
     else:
         return "unknown"

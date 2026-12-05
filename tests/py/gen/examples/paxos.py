@@ -155,7 +155,7 @@ def _cluster_init_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: Clu
             return b
         else:
             head = as_[i]
-            i, b = i + 1, cluster_apply(b, head, Propose(v="v" + rt.nat_repr(head)))
+            i, b = i + 1, _cluster_apply_owned(b, head, Propose(v="v" + rt.nat_repr(head)))
             continue
 
 
@@ -471,11 +471,24 @@ def cluster_apply(c: Cluster, i: int, e: Event) -> Cluster:
         return c
 
 
+def _cluster_apply_owned(c: Cluster, i: int, e: Event) -> Cluster:
+    """Lean: `Examples.Paxos.Cluster.apply.owned` (Examples/Paxos.lean:193)."""
+    x = c.nodes
+    if i < len(x):
+        x5 = step(x[i], e)
+        fst = x5[0]
+        snd = x5[1]
+        x6 = c.nodes
+        return replace(c, nodes=rt.panic_unless(i < len(x6), "Error: index out of bounds", rt.array_set(x6, i, fst)), inflight=rt.append_owned(c.inflight, snd))
+    else:
+        return c
+
+
 def cluster_init(cfg: Config, seed: int) -> Cluster:
     """Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200)."""
     ids = tuple(range(cfg.size))
-    c = Cluster(nodes=_cluster_init_map_tr_loop(ids, ids, ()), inflight=(), seed=seed, steps=0, delivered=0, dropped=0)
-    return _cluster_init_for_in_loop(ids, ids, c)
+    c = Cluster(nodes=_cluster_init_map_tr_loop(ids, ids, ()), inflight=rt.own(()), seed=seed, steps=0, delivered=0, dropped=0)
+    return rt.freeze_fields(_cluster_init_for_in_loop(ids, ids, c), "inflight")
 
 
 def cluster_tick(cfg: Config, c: Cluster) -> Cluster:
