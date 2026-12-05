@@ -146,6 +146,13 @@ func OptionJoin[A any](x rt.Option[rt.Option[A]]) rt.Option[A] {
 	})
 }
 
+// InstNatCastInt is Lean's `instNatCastInt` (Init/Data/Int/Basic.lean:63).
+func InstNatCastInt() lean.NatCast[rt.Int] {
+	return lean.NatCast[rt.Int]{NatCast: func(n rt.Nat) rt.Int {
+		return n.ToInt()
+	}}
+}
+
 // IntInstInhabited is Lean's `Int.instInhabited` (Init/Data/Int/Basic.lean:76).
 func IntInstInhabited() lean.Inhabited[rt.Int] {
 	return lean.Inhabited[rt.Int]{Default: rt.IntOf(0)}

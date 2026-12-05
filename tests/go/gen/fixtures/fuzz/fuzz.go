@@ -2608,7 +2608,7 @@ func treeSizeLoop(x Tree) rt.Nat {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.Fuzz.Tree", x2))
 			}
 		}
 		if pc == uint64(1) {
@@ -2697,7 +2697,7 @@ func treeSumLoop(x Tree) rt.Int {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.Fuzz.Tree", x2))
 			}
 		}
 		if pc == uint64(1) {

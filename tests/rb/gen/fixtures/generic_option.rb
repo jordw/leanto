@@ -364,6 +364,76 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149)
     def tree_to_list(x)
+      tree_to_list_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149)
+    def tree_to_list_loop(x)
+      frames = Leanto::Rt.stack_new
+      tree_stack = Leanto::Rt.stack_new
+      val_list_stack = Leanto::Rt.stack_new
+      val_stack = Leanto::Rt.stack_new
+      tree_stack = Leanto::Rt.stack_push(tree_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(tree_stack)
+          tree_stack = Leanto::Rt.stack_pop(tree_stack)
+          case x2
+          when Tree::Leaf
+            if frames.empty?
+              return []
+            else
+              val_list_stack = Leanto::Rt.stack_push(val_list_stack, [])
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Tree::Node
+            l2 = x2.l
+            v2 = x2.v
+            r2 = x2.r
+            val_stack = Leanto::Rt.stack_push(val_stack, v2)
+            tree_stack = Leanto::Rt.stack_push(tree_stack, r2)
+            frames = Leanto::Rt.stack_push(frames, 1)
+            tree_stack = Leanto::Rt.stack_push(tree_stack, l2)
+            pc = 0
+            next
+          end
+        elsif pc == 1
+          to_list5 = Leanto::Rt.stack_top(val_list_stack)
+          val_list_stack = Leanto::Rt.stack_pop(val_list_stack)
+          r3 = Leanto::Rt.stack_top(tree_stack)
+          tree_stack = Leanto::Rt.stack_pop(tree_stack)
+          v3 = Leanto::Rt.stack_top(val_stack)
+          val_stack = Leanto::Rt.stack_pop(val_stack)
+          val_list_stack = Leanto::Rt.stack_push(val_list_stack, to_list5)
+          val_stack = Leanto::Rt.stack_push(val_stack, v3)
+          frames = Leanto::Rt.stack_push(frames, 2)
+          tree_stack = Leanto::Rt.stack_push(tree_stack, r3)
+          pc = 0
+          next
+        else
+          to_list7 = Leanto::Rt.stack_top(val_list_stack)
+          val_list_stack = Leanto::Rt.stack_pop(val_list_stack)
+          v4 = Leanto::Rt.stack_top(val_stack)
+          val_stack = Leanto::Rt.stack_pop(val_stack)
+          to_list8 = Leanto::Rt.stack_top(val_list_stack)
+          val_list_stack = Leanto::Rt.stack_pop(val_list_stack)
+          if frames.empty?
+            return to_list8 + [v4, *[]] + to_list7
+          else
+            val_list_stack = Leanto::Rt.stack_push(val_list_stack, to_list8 + [v4, *[]] + to_list7)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149)
+    def tree_to_list_rec(x, depth)
       case x
       when Tree::Leaf
         []
@@ -371,7 +441,17 @@ module Fixtures
         l = x.l
         v = x.v
         r = x.r
-        tree_to_list(l) + [v, *[]] + tree_to_list(r)
+        if depth < 200
+          to_list = tree_to_list_rec(l, depth + 1)
+        else
+          to_list = tree_to_list_loop(l)
+        end
+        if depth < 200
+          to_list2 = tree_to_list_rec(r, depth + 1)
+        else
+          to_list2 = tree_to_list_loop(r)
+        end
+        to_list + [v, *[]] + to_list2
       end
     end
 
@@ -387,6 +467,88 @@ module Fixtures
 
     # Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159)
     def tree_map(f, x)
+      tree_map_rec(f, x, 0)
+    end
+
+    # Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159)
+    def tree_map_loop(f, x)
+      frames = Leanto::Rt.stack_new
+      tree_stack = Leanto::Rt.stack_new
+      fn_stack = Leanto::Rt.stack_new
+      tree_stack2 = Leanto::Rt.stack_new
+      val_stack = Leanto::Rt.stack_new
+      fn_stack = Leanto::Rt.stack_push(fn_stack, f)
+      tree_stack = Leanto::Rt.stack_push(tree_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(tree_stack)
+          tree_stack = Leanto::Rt.stack_pop(tree_stack)
+          f2 = Leanto::Rt.stack_top(fn_stack)
+          fn_stack = Leanto::Rt.stack_pop(fn_stack)
+          case x2
+          when Tree::Leaf
+            if frames.empty?
+              return Tree::Leaf.new
+            else
+              tree_stack2 = Leanto::Rt.stack_push(tree_stack2, Tree::Leaf.new)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Tree::Node
+            l2 = x2.l
+            v2 = x2.v
+            r2 = x2.r
+            fn_stack = Leanto::Rt.stack_push(fn_stack, f2)
+            val_stack = Leanto::Rt.stack_push(val_stack, v2)
+            tree_stack = Leanto::Rt.stack_push(tree_stack, r2)
+            frames = Leanto::Rt.stack_push(frames, 1)
+            fn_stack = Leanto::Rt.stack_push(fn_stack, f2)
+            tree_stack = Leanto::Rt.stack_push(tree_stack, l2)
+            pc = 0
+            next
+          end
+        elsif pc == 1
+          map5 = Leanto::Rt.stack_top(tree_stack2)
+          tree_stack2 = Leanto::Rt.stack_pop(tree_stack2)
+          r3 = Leanto::Rt.stack_top(tree_stack)
+          tree_stack = Leanto::Rt.stack_pop(tree_stack)
+          v3 = Leanto::Rt.stack_top(val_stack)
+          val_stack = Leanto::Rt.stack_pop(val_stack)
+          f3 = Leanto::Rt.stack_top(fn_stack)
+          fn_stack = Leanto::Rt.stack_pop(fn_stack)
+          tree_stack2 = Leanto::Rt.stack_push(tree_stack2, map5)
+          fn_stack = Leanto::Rt.stack_push(fn_stack, f3)
+          val_stack = Leanto::Rt.stack_push(val_stack, v3)
+          frames = Leanto::Rt.stack_push(frames, 2)
+          fn_stack = Leanto::Rt.stack_push(fn_stack, f3)
+          tree_stack = Leanto::Rt.stack_push(tree_stack, r3)
+          pc = 0
+          next
+        else
+          map7 = Leanto::Rt.stack_top(tree_stack2)
+          tree_stack2 = Leanto::Rt.stack_pop(tree_stack2)
+          v4 = Leanto::Rt.stack_top(val_stack)
+          val_stack = Leanto::Rt.stack_pop(val_stack)
+          f4 = Leanto::Rt.stack_top(fn_stack)
+          fn_stack = Leanto::Rt.stack_pop(fn_stack)
+          map8 = Leanto::Rt.stack_top(tree_stack2)
+          tree_stack2 = Leanto::Rt.stack_pop(tree_stack2)
+          if frames.empty?
+            return Tree::Node.new(l: map8, v: f4.(v4), r: map7)
+          else
+            tree_stack2 = Leanto::Rt.stack_push(tree_stack2, Tree::Node.new(l: map8, v: f4.(v4), r: map7))
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159)
+    def tree_map_rec(f, x, depth)
       case x
       when Tree::Leaf
         Tree::Leaf.new
@@ -394,7 +556,17 @@ module Fixtures
         l = x.l
         v = x.v
         r = x.r
-        Tree::Node.new(l: tree_map(f, l), v: f.(v), r: tree_map(f, r))
+        if depth < 200
+          map = tree_map_rec(f, l, depth + 1)
+        else
+          map = tree_map_loop(f, l)
+        end
+        if depth < 200
+          map2 = tree_map_rec(f, r, depth + 1)
+        else
+          map2 = tree_map_loop(f, r)
+        end
+        Tree::Node.new(l: map, v: f.(v), r: map2)
       end
     end
 
@@ -548,6 +720,6 @@ module Fixtures
 
     private_constant :Trail_at_OptionT, :Boxes, :Tree
 
-    private_class_method :holder_last_at_option_t, :last_acc_at_option_t, :last_of_at_option_option_t, :last_of_at_option_t, :last_of_at_unit, :last_two_at_option_t, :lookup_at_option_t, :pick_at_option_t, :some_last_at_option_t, :trail_step_at_option_t, :trail_step_at_option_t_owned, :show_opt, :show_nested, :last_of_opts, :last_of_opts2, :last_two_opts, :some_last, :lookup_opt, :holder_opts, :mk_boxes, :pick_last, :pick_mapped, :trail_opts, :trail_loop, :show_trail, :show_nested3, :show_boxes, :tree_insert, :tree_to_list, :tree_is_leaf, :tree_map, :tree_opt, :parse_opt
+    private_class_method :holder_last_at_option_t, :last_acc_at_option_t, :last_of_at_option_option_t, :last_of_at_option_t, :last_of_at_unit, :last_two_at_option_t, :lookup_at_option_t, :pick_at_option_t, :some_last_at_option_t, :trail_step_at_option_t, :trail_step_at_option_t_owned, :show_opt, :show_nested, :last_of_opts, :last_of_opts2, :last_two_opts, :some_last, :lookup_opt, :holder_opts, :mk_boxes, :pick_last, :pick_mapped, :trail_opts, :trail_loop, :show_trail, :show_nested3, :show_boxes, :tree_insert, :tree_to_list, :tree_to_list_loop, :tree_to_list_rec, :tree_is_leaf, :tree_map, :tree_map_loop, :tree_map_rec, :tree_opt, :parse_opt
   end
 end

@@ -24,6 +24,11 @@ type SubstringRaw struct {
 	StopPos  rt.Nat
 }
 
+// NatCast is Lean's `NatCast`.
+type NatCast[R any] struct {
+	NatCast func(rt.Nat) R
+}
+
 // ToString is Lean's `ToString`.
 type ToString[A any] struct {
 	ToString func(A) string

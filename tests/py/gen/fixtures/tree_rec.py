@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import override
 
 from .. import leanto_rt as rt
 from ..lean import BEq, NatCast, inst_nat_cast_int, inst_to_string_nat, list_to_string
@@ -9,86 +10,242 @@ from ..lean import BEq, NatCast, inst_nat_cast_int, inst_to_string_nat, list_to_
 __all__: list[str] = ["Add", "BTree", "Both", "Cmd", "IfPos", "Leaf", "Neg", "Node", "Num", "Peano", "S", "Seq", "Set", "Skip", "Term", "Var", "Z", "b_tree_balanced_labels", "b_tree_capped", "b_tree_codec", "b_tree_complete", "b_tree_depth", "b_tree_describe", "b_tree_left_path", "b_tree_mirror", "b_tree_right_path", "b_tree_size", "b_tree_sum", "b_tree_zigzag", "cmd_codec", "cmd_exec", "cmd_size", "even_sum", "fib", "is_even", "is_odd", "odd_words", "peano_codec", "peano_fib", "peano_of_nat", "run_rec", "term_codec", "term_eval", "term_left_sum", "term_nested_cmds", "term_size", "term_sum_to"]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Leaf:
     pass
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Node:
     l: BTree
     v: int
     r: BTree
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
 
 type BTree = Leaf | Node
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Z:
     pass
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class S:
     p: Peano
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Peano = Z | S
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Num:
     n: int
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Var:
     x: str
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Add:
     a: Term
     b: Term
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Neg:
     a: Term
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Seq:
     s: Cmd
     body: Term
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Term = Num | Var | Add | Neg | Seq
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Set:
     x: str
     t: Term
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class IfPos:
     c: Term
     t: Cmd
     e: Cmd
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Both:
     a: Cmd
     b: Cmd
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Skip:
     pass
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Cmd = Set | IfPos | Both | Skip
@@ -125,6 +282,8 @@ def _b_tree_size_loop(x: BTree) -> int:
                     b_tree_stack = rt.stack_push(b_tree_stack, l2)
                     pc = 0
                     continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.TreeRec.BTree")
         elif pc == 1:
             size5 = rt.stack_top(nat_stack)
             nat_stack = rt.stack_pop(nat_stack)
@@ -166,6 +325,8 @@ def _b_tree_size_rec(x: BTree, depth: int) -> int:
             else:
                 size2 = _b_tree_size_loop(r)
             return size + 1 + size2
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.BTree")
 
 
 def b_tree_sum(x: BTree) -> int:
@@ -200,6 +361,8 @@ def _b_tree_sum_loop(x: BTree) -> int:
                     b_tree_stack = rt.stack_push(b_tree_stack, l2)
                     pc = 0
                     continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.TreeRec.BTree")
         elif pc == 1:
             sum5 = rt.stack_top(nat_stack)
             nat_stack = rt.stack_pop(nat_stack)
@@ -246,6 +409,8 @@ def _b_tree_sum_rec(x: BTree, depth: int) -> int:
             else:
                 sum2 = _b_tree_sum_loop(r)
             return sum_ + v + sum2
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.BTree")
 
 
 def b_tree_depth(x: BTree) -> int:
@@ -279,6 +444,8 @@ def _b_tree_depth_loop(x: BTree) -> int:
                     b_tree_stack = rt.stack_push(b_tree_stack, l2)
                     pc = 0
                     continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.TreeRec.BTree")
         elif pc == 1:
             x7 = rt.stack_top(nat_stack)
             nat_stack = rt.stack_pop(nat_stack)
@@ -329,6 +496,8 @@ def _b_tree_depth_rec(x: BTree, depth: int) -> int:
                 y = x4
             else:
                 y = x3
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.BTree")
     return y + 1
 
 
@@ -364,6 +533,8 @@ def _b_tree_mirror_loop(x: BTree) -> BTree:
                     b_tree_stack = rt.stack_push(b_tree_stack, r2)
                     pc = 0
                     continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.TreeRec.BTree")
         elif pc == 1:
             mirror5 = rt.stack_top(b_tree_stack)
             b_tree_stack = rt.stack_pop(b_tree_stack)
@@ -410,6 +581,8 @@ def _b_tree_mirror_rec(x: BTree, depth: int) -> BTree:
             else:
                 mirror2 = _b_tree_mirror_loop(l)
             return Node(l=mirror, v=v, r=mirror2)
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.BTree")
 
 
 def b_tree_capped(cap: int, x: BTree) -> int:
@@ -449,6 +622,8 @@ def _b_tree_capped_loop(cap: int, x: BTree) -> int:
                     b_tree_stack = rt.stack_push(b_tree_stack, l2)
                     pc = 0
                     continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.TreeRec.BTree")
         elif pc == 1:
             a3 = rt.stack_top(nat_stack)
             nat_stack = rt.stack_pop(nat_stack)
@@ -509,6 +684,8 @@ def _b_tree_capped_rec(cap: int, x: BTree, depth: int) -> int:
                 else:
                     capped = _b_tree_capped_loop(cap, r)
                 return x3 + capped
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.BTree")
 
 
 def b_tree_balanced_labels(x: BTree) -> tuple[int, tuple[int, ...]]:
@@ -545,6 +722,8 @@ def _b_tree_balanced_labels_loop(x: BTree) -> tuple[int, tuple[int, ...]]:
                     b_tree_stack = rt.stack_push(b_tree_stack, l2)
                     pc = 0
                     continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.TreeRec.BTree")
         elif pc == 1:
             x10 = rt.stack_top(pair_stack)
             pair_stack = rt.stack_pop(pair_stack)
@@ -627,6 +806,8 @@ def _b_tree_balanced_labels_rec(x: BTree, depth: int) -> tuple[int, tuple[int, .
                 return (x9, rt.list_cons(v, snd2))
             else:
                 return (x9, snd)
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.BTree")
 
 
 def b_tree_left_path(x: int) -> BTree:
@@ -819,6 +1000,10 @@ def _peano_fib_loop(x: Peano) -> int:
                             peano_stack = rt.stack_push(peano_stack, p4)
                             pc = 0
                             continue
+                        case _:
+                            rt.not_a_value(p3, "Fixtures.TreeRec.Peano")
+                case _:
+                    rt.not_a_value(x2, "Fixtures.TreeRec.Peano")
         elif pc == 1:
             fib5 = rt.stack_top(nat_stack)
             nat_stack = rt.stack_pop(nat_stack)
@@ -864,6 +1049,10 @@ def _peano_fib_rec(x: Peano, depth: int) -> int:
                     else:
                         fib2 = _peano_fib_loop(p)
                     return fib_ + fib2
+                case _:
+                    rt.not_a_value(p, "Fixtures.TreeRec.Peano")
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.Peano")
 
 
 def is_even(x: int) -> bool:
@@ -985,7 +1174,7 @@ def _even_sum_loop(x: int) -> int:
             nat_stack = rt.stack_pop(nat_stack)
             n5 = rt.stack_top(nat_stack)
             nat_stack = rt.stack_pop(nat_stack)
-            nat_list_stack = rt.stack_push(nat_list_stack, rt.list_cons(rt.nat_mod(even_sum3, 10), rt.list_cons(n5, ())))
+            nat_list_stack = rt.stack_push(nat_list_stack, (rt.nat_mod(even_sum3, 10), n5))
             pc = rt.stack_top(frames)
             frames = rt.stack_pop(frames)
             continue
@@ -1066,9 +1255,9 @@ def _odd_words_loop(x: int) -> tuple[int, ...]:
             n5 = rt.stack_top(nat_stack)
             nat_stack = rt.stack_pop(nat_stack)
             if len(frames) == 0:
-                return rt.list_cons(rt.nat_mod(even_sum3, 10), rt.list_cons(n5, ()))
+                return (rt.nat_mod(even_sum3, 10), n5)
             else:
-                nat_list_stack = rt.stack_push(nat_list_stack, rt.list_cons(rt.nat_mod(even_sum3, 10), rt.list_cons(n5, ())))
+                nat_list_stack = rt.stack_push(nat_list_stack, (rt.nat_mod(even_sum3, 10), n5))
                 pc = rt.stack_top(frames)
                 frames = rt.stack_pop(frames)
                 continue
@@ -1085,7 +1274,7 @@ def _odd_words_rec(x: int, depth: int) -> tuple[int, ...]:
             even_sum_ = _even_sum_rec(n, depth + 1)
         else:
             even_sum_ = _even_sum_loop(n)
-        return rt.list_cons(rt.nat_mod(even_sum_, 10), rt.list_cons(n, ()))
+        return (rt.nat_mod(even_sum_, 10), n)
 
 
 def term_eval(env: tuple[tuple[str, int], ...], x: Term) -> int:
@@ -1148,6 +1337,8 @@ def _term_eval_loop(env: tuple[tuple[str, int], ...], x: Term) -> int:
                     pc = rt.stack_top(frames)
                     frames = rt.stack_pop(frames)
                     continue
+                case _:
+                    rt.not_a_value(x6, "Fixtures.TreeRec.Cmd")
         elif pc == 1:
             x11 = rt.stack_top(term_stack)
             term_stack = rt.stack_pop(term_stack)
@@ -1202,6 +1393,8 @@ def _term_eval_loop(env: tuple[tuple[str, int], ...], x: Term) -> int:
                     cmd_stack = rt.stack_push(cmd_stack, s2)
                     pc = 0
                     continue
+                case _:
+                    rt.not_a_value(x11, "Fixtures.TreeRec.Term")
         elif pc == 2:
             eval12 = rt.stack_top(int_stack)
             int_stack = rt.stack_pop(int_stack)
@@ -1330,6 +1523,8 @@ def _term_eval_rec(env: tuple[tuple[str, int], ...], x: Term, depth: int) -> int
                 return _term_eval_rec(exec2, body, depth + 1)
             else:
                 return _term_eval_loop(exec2, body)
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.Term")
 
 
 def _term_eval_rec_owned(env: tuple[tuple[str, int], ...], x: Term, depth: int) -> int:
@@ -1378,6 +1573,8 @@ def _term_eval_rec_owned(env: tuple[tuple[str, int], ...], x: Term, depth: int) 
                 return _term_eval_rec(exec2, body, depth + 1)
             else:
                 return _term_eval_loop(exec2, body)
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.Term")
 
 
 def cmd_exec(env: tuple[tuple[str, int], ...], x: Cmd) -> tuple[tuple[str, int], ...]:
@@ -1438,6 +1635,8 @@ def _cmd_exec_loop(env: tuple[tuple[str, int], ...], x: Cmd) -> tuple[tuple[str,
                         pc = rt.stack_top(frames)
                         frames = rt.stack_pop(frames)
                         continue
+                case _:
+                    rt.not_a_value(x6, "Fixtures.TreeRec.Cmd")
         elif pc == 1:
             x11 = rt.stack_top(term_stack)
             term_stack = rt.stack_pop(term_stack)
@@ -1483,6 +1682,8 @@ def _cmd_exec_loop(env: tuple[tuple[str, int], ...], x: Cmd) -> tuple[tuple[str,
                     cmd_stack = rt.stack_push(cmd_stack, s2)
                     pc = 0
                     continue
+                case _:
+                    rt.not_a_value(x11, "Fixtures.TreeRec.Term")
         elif pc == 2:
             eval12 = rt.stack_top(int_stack)
             int_stack = rt.stack_pop(int_stack)
@@ -1605,6 +1806,8 @@ def _cmd_exec_rec(env: tuple[tuple[str, int], ...], x: Cmd, depth: int) -> tuple
                 return _cmd_exec_loop(exec_, b)
         case Skip():
             return env
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.Cmd")
 
 
 def _cmd_exec_rec_owned(env: tuple[tuple[str, int], ...], x: Cmd, depth: int) -> tuple[tuple[str, int], ...]:
@@ -1650,6 +1853,8 @@ def _cmd_exec_rec_owned(env: tuple[tuple[str, int], ...], x: Cmd, depth: int) ->
                 return _cmd_exec_loop(exec_, b)
         case Skip():
             return rt.freeze(env)
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.Cmd")
 
 
 def term_size(x: Term) -> int:
@@ -1696,6 +1901,8 @@ def _term_size_loop(x: Term) -> int:
                         pc = rt.stack_top(frames)
                         frames = rt.stack_pop(frames)
                         continue
+                case _:
+                    rt.not_a_value(x3, "Fixtures.TreeRec.Cmd")
         elif pc == 1:
             x5 = rt.stack_top(term_stack)
             term_stack = rt.stack_pop(term_stack)
@@ -1935,6 +2142,8 @@ def _cmd_size_loop(x: Cmd) -> int:
                         pc = rt.stack_top(frames)
                         frames = rt.stack_pop(frames)
                         continue
+                case _:
+                    rt.not_a_value(x3, "Fixtures.TreeRec.Cmd")
         elif pc == 1:
             x5 = rt.stack_top(term_stack)
             term_stack = rt.stack_pop(term_stack)
@@ -2133,6 +2342,8 @@ def _cmd_size_rec(x: Cmd, depth: int) -> int:
             return size5 + size6 + 1
         case Skip():
             return 1
+        case _:
+            rt.not_a_value(x, "Fixtures.TreeRec.Cmd")
 
 
 def term_sum_to(x: int) -> Term:
@@ -2269,7 +2480,7 @@ def b_tree_describe(t: BTree) -> str:
     x2 = b_tree_balanced_labels(t)
     fst = x2[0]
     snd = x2[1]
-    return "size=" + str(b_tree_size(t)) + " sum=" + str(b_tree_sum(t)) + " depth=" + str(b_tree_depth(t)) + " mirror=" + str(b_tree_sum(b_tree_mirror(t))) + " capped=" + str(b_tree_capped(1000, t)) + " " + ("balanced=" + str(fst) + "," + str(len(snd)) + "," + list_to_string(inst_to_string_nat(), snd[:3]))
+    return "size=" + rt.nat_repr(b_tree_size(t)) + " sum=" + rt.nat_repr(b_tree_sum(t)) + " depth=" + rt.nat_repr(b_tree_depth(t)) + " mirror=" + rt.nat_repr(b_tree_sum(b_tree_mirror(t))) + " capped=" + rt.nat_repr(b_tree_capped(1000, t)) + " " + ("balanced=" + rt.nat_repr(fst) + "," + rt.nat_repr(len(snd)) + "," + list_to_string(inst_to_string_nat(), snd[:3]))
 
 
 def run_rec(which: str, n: int) -> str:
@@ -2283,7 +2494,7 @@ def run_rec(which: str, n: int) -> str:
     elif which == "complete":
         return b_tree_describe(b_tree_complete(n, 1))
     elif which == "fib":
-        return "fib=" + str(fib(n)) + " peano=" + str(peano_fib(peano_of_nat(n)))
+        return "fib=" + rt.nat_repr(fib(n)) + " peano=" + rt.nat_repr(peano_fib(peano_of_nat(n)))
     elif which == "evenOdd":
         y: str
         if is_even(n):
@@ -2296,16 +2507,16 @@ def run_rec(which: str, n: int) -> str:
         else:
             return x46 + "false"
     elif which == "evenSum":
-        return "sum=" + str(even_sum(n)) + " words=" + list_to_string(inst_to_string_nat(), odd_words(n))
+        return "sum=" + rt.nat_repr(even_sum(n)) + " words=" + list_to_string(inst_to_string_nat(), odd_words(n))
     elif which == "sumTo":
         t = term_sum_to(n)
-        return "eval=" + str(term_eval_owned(rt.own(()), t)) + " size=" + str(term_size(t))
+        return "eval=" + rt.nat_repr(term_eval_owned(rt.own(()), t)) + " size=" + rt.nat_repr(term_size(t))
     elif which == "leftSum":
         t2 = term_left_sum(n)
-        return "eval=" + str(term_eval_owned(rt.own(()), t2)) + " size=" + str(term_size(t2))
+        return "eval=" + rt.nat_repr(term_eval_owned(rt.own(()), t2)) + " size=" + rt.nat_repr(term_size(t2))
     elif which == "cmds":
         t3 = term_nested_cmds(n)
-        return "eval=" + str(term_eval_owned(rt.own(()), t3)) + " size=" + str(term_size(t3))
+        return "eval=" + rt.nat_repr(term_eval_owned(rt.own(()), t3)) + " size=" + rt.nat_repr(term_size(t3))
     else:
         return "unknown"
 

@@ -4,6 +4,7 @@
 package treerec
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -48,9 +49,11 @@ func BTreeCodec() rt.Codec[BTree] {
 				rt.JSONKey(out, "r")
 				BTreeCodec().Enc(c.R, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("BTree", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) BTree {
+		Dec: func(j rt.JSON, path *rt.Path) BTree {
 			o := rt.DecodeObject(j, path, "a BTree (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "BTree", "leaf", "node") {
 			case 0:
@@ -94,9 +97,11 @@ func PeanoCodec() rt.Codec[Peano] {
 				rt.JSONKey(out, "p")
 				PeanoCodec().Enc(c.P, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Peano", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Peano {
+		Dec: func(j rt.JSON, path *rt.Path) Peano {
 			o := rt.DecodeObject(j, path, "a Peano (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Peano", "z", "s") {
 			case 0:
@@ -192,9 +197,11 @@ func TermCodec() rt.Codec[Term] {
 				rt.JSONKey(out, "body")
 				TermCodec().Enc(c.Body, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Term", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Term {
+		Dec: func(j rt.JSON, path *rt.Path) Term {
 			o := rt.DecodeObject(j, path, "a Term (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Term", "num", "var", "add", "neg", "seq") {
 			case 0:
@@ -286,9 +293,11 @@ func CmdCodec() rt.Codec[Cmd] {
 			case CmdSkip:
 				rt.JSONTag(out, "skip")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Cmd", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Cmd {
+		Dec: func(j rt.JSON, path *rt.Path) Cmd {
 			o := rt.DecodeObject(j, path, "a Cmd (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Cmd", "set", "ifPos", "both", "skip") {
 			case 0:
@@ -338,7 +347,7 @@ func bTreeSizeLoop(x BTree) rt.Nat {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x2))
 			}
 		}
 		if pc == uint64(1) {
@@ -387,7 +396,7 @@ func bTreeSizeRec(x BTree, depth int) rt.Nat {
 		}
 		return size.Add(rt.NatOf(1)).Add(size2)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x))
 	}
 }
 
@@ -427,7 +436,7 @@ func bTreeSumLoop(x BTree) rt.Nat {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x2))
 			}
 		}
 		if pc == uint64(1) {
@@ -482,7 +491,7 @@ func bTreeSumRec(x BTree, depth int) rt.Nat {
 		}
 		return sum.Add(v).Add(sum2)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x))
 	}
 }
 
@@ -520,7 +529,7 @@ func bTreeDepthLoop(x BTree) rt.Nat {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x2))
 			}
 		}
 		if pc == uint64(1) {
@@ -580,7 +589,7 @@ func bTreeDepthRec(x BTree, depth int) rt.Nat {
 			y = x3
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x))
 	}
 	return y.Add(rt.NatOf(1))
 }
@@ -621,7 +630,7 @@ func bTreeMirrorLoop(x BTree) BTree {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x2))
 			}
 		}
 		if pc == uint64(1) {
@@ -676,7 +685,7 @@ func bTreeMirrorRec(x BTree, depth int) BTree {
 		}
 		return BTreeNode{L: mirror, V: v, R: mirror2}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x))
 	}
 }
 
@@ -721,7 +730,7 @@ func bTreeCappedLoop(cap_ rt.Nat, x BTree) rt.Nat {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x2))
 			}
 		}
 		if pc == uint64(1) {
@@ -790,7 +799,7 @@ func bTreeCappedRec(cap_ rt.Nat, x BTree, depth int) rt.Nat {
 		}
 		return x3.Add(capped)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x))
 	}
 }
 
@@ -832,7 +841,7 @@ func bTreeBalancedLabelsLoop(x BTree) rt.Pair[rt.Nat, []rt.Nat] {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x2))
 			}
 		}
 		if pc == uint64(1) {
@@ -926,7 +935,7 @@ func bTreeBalancedLabelsRec(x BTree, depth int) rt.Pair[rt.Nat, []rt.Nat] {
 		}
 		return rt.PairOf(x9, snd)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.BTree", x))
 	}
 }
 
@@ -1125,10 +1134,10 @@ func peanoFibLoop(x Peano) rt.Nat {
 					pc = uint64(0)
 					continue
 				default:
-					panic(rt.ErrUnreachable)
+					panic(rt.InvalidValue("Fixtures.TreeRec.Peano", p3))
 				}
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.Peano", x2))
 			}
 		}
 		if pc == uint64(1) {
@@ -1181,10 +1190,10 @@ func peanoFibRec(x Peano, depth int) rt.Nat {
 			}
 			return fib.Add(fib2)
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Fixtures.TreeRec.Peano", p))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.Peano", x))
 	}
 }
 
@@ -1486,7 +1495,7 @@ func termEvalLoop(env []rt.Pair[string, rt.Int], x Term) rt.Int {
 				frames = rt.StackPop(frames)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.Cmd", x6))
 			}
 		}
 		if pc == uint64(1) {
@@ -1555,7 +1564,7 @@ func termEvalLoop(env []rt.Pair[string, rt.Int], x Term) rt.Int {
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.Term", x11))
 			}
 		}
 		if pc == uint64(2) {
@@ -1709,7 +1718,7 @@ func termEvalRec(env []rt.Pair[string, rt.Int], x Term, depth int) rt.Int {
 		}
 		return termEvalLoop(exec2, body)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.Term", x))
 	}
 }
 
@@ -1770,7 +1779,7 @@ func termEvalRecOwned(env []rt.Pair[string, rt.Int], x Term, depth int) rt.Int {
 		}
 		return termEvalLoop(exec2, body)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.Term", x))
 	}
 }
 
@@ -1842,7 +1851,7 @@ func cmdExecLoop(env []rt.Pair[string, rt.Int], x Cmd) []rt.Pair[string, rt.Int]
 				frames = rt.StackPop(frames)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.Cmd", x6))
 			}
 		}
 		if pc == uint64(1) {
@@ -1902,7 +1911,7 @@ func cmdExecLoop(env []rt.Pair[string, rt.Int], x Cmd) []rt.Pair[string, rt.Int]
 				pc = uint64(0)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.Term", x11))
 			}
 		}
 		if pc == uint64(2) {
@@ -2052,7 +2061,7 @@ func cmdExecRec(env []rt.Pair[string, rt.Int], x Cmd, depth int) []rt.Pair[strin
 	case CmdSkip:
 		return env
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.Cmd", x))
 	}
 }
 
@@ -2110,7 +2119,7 @@ func cmdExecRecOwned(env []rt.Pair[string, rt.Int], x Cmd, depth int) []rt.Pair[
 	case CmdSkip:
 		return env
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.Cmd", x))
 	}
 }
 
@@ -2165,7 +2174,7 @@ func termSizeLoop(x Term) rt.Nat {
 				frames = rt.StackPop(frames)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.Cmd", x3))
 			}
 		}
 		if pc == uint64(1) {
@@ -2194,7 +2203,7 @@ func termSizeLoop(x Term) rt.Nat {
 				cmdStack = rt.StackPush(cmdStack, s2)
 				pc = uint64(0)
 				continue
-			default:
+			case TermNum, TermVar:
 				if len(frames) == 0 {
 					return rt.NatOf(1)
 				}
@@ -2202,6 +2211,8 @@ func termSizeLoop(x Term) rt.Nat {
 				pc = rt.StackTop(frames)
 				frames = rt.StackPop(frames)
 				continue
+			default:
+				panic(rt.InvalidValue("Fixtures.TreeRec.Term", x5))
 			}
 		}
 		if pc == uint64(2) {
@@ -2385,8 +2396,10 @@ func termSizeRec(x Term, depth int) rt.Nat {
 			size11 = termSizeLoop(body)
 		}
 		return size10.Add(size11).Add(rt.NatOf(1))
-	default:
+	case TermNum, TermVar:
 		return rt.NatOf(1)
+	default:
+		panic(rt.InvalidValue("Fixtures.TreeRec.Term", x))
 	}
 }
 
@@ -2441,7 +2454,7 @@ func cmdSizeLoop(x Cmd) rt.Nat {
 				frames = rt.StackPop(frames)
 				continue
 			default:
-				panic(rt.ErrUnreachable)
+				panic(rt.InvalidValue("Fixtures.TreeRec.Cmd", x3))
 			}
 		}
 		if pc == uint64(1) {
@@ -2470,7 +2483,7 @@ func cmdSizeLoop(x Cmd) rt.Nat {
 				cmdStack = rt.StackPush(cmdStack, s2)
 				pc = uint64(0)
 				continue
-			default:
+			case TermNum, TermVar:
 				if len(frames) == 0 {
 					return rt.NatOf(1)
 				}
@@ -2478,6 +2491,8 @@ func cmdSizeLoop(x Cmd) rt.Nat {
 				pc = rt.StackTop(frames)
 				frames = rt.StackPop(frames)
 				continue
+			default:
+				panic(rt.InvalidValue("Fixtures.TreeRec.Term", x5))
 			}
 		}
 		if pc == uint64(2) {
@@ -2671,7 +2686,7 @@ func cmdSizeRec(x Cmd, depth int) rt.Nat {
 	case CmdSkip:
 		return rt.NatOf(1)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.TreeRec.Cmd", x))
 	}
 }
 
@@ -2707,7 +2722,7 @@ func TermLeftSum(x rt.Nat) Term {
 	siteStack := []rt.Nat{}
 	depth := rt.NatOf(0)
 	for {
-		x2 := lean.InstNatCastInt()
+		x2 := leanfn.InstNatCastInt()
 		if x.IsZero() {
 			result := Term(TermNum{N: rt.IntOf(0)})
 			for {
@@ -2815,7 +2830,7 @@ func BTreeDescribe(t BTree) string {
 	x2 := BTreeBalancedLabels(t)
 	fst := x2.Fst
 	snd := x2.Snd
-	return "size=" + BTreeSize(t).String() + " sum=" + BTreeSum(t).String() + " depth=" + BTreeDepth(t).String() + " mirror=" + BTreeSum(BTreeMirror(t)).String() + " capped=" + BTreeCapped(rt.NatOf(1000), t).String() + " " + ("balanced=" + fst.String() + "," + rt.Len(snd).String() + "," + lean.ListToString(lean.InstToStringNat(), rt.Take(snd, rt.NatOf(3))))
+	return "size=" + BTreeSize(t).String() + " sum=" + BTreeSum(t).String() + " depth=" + BTreeDepth(t).String() + " mirror=" + BTreeSum(BTreeMirror(t)).String() + " capped=" + BTreeCapped(rt.NatOf(1000), t).String() + " " + ("balanced=" + fst.String() + "," + rt.Len(snd).String() + "," + leanfn.ListToString(leanfn.InstToStringNat(), rt.Take(snd, rt.NatOf(3))))
 }
 
 // RunRec is Lean's `Fixtures.TreeRec.runRec` (Fixtures/TreeRec.lean:200).
@@ -2849,7 +2864,7 @@ func RunRec(which string, n rt.Nat) string {
 		return x46 + "false"
 	}
 	if which == "evenSum" {
-		return "sum=" + EvenSum(n).String() + " words=" + lean.ListToString(lean.InstToStringNat(), OddWords(n))
+		return "sum=" + EvenSum(n).String() + " words=" + leanfn.ListToString(leanfn.InstToStringNat(), OddWords(n))
 	}
 	if which == "sumTo" {
 		t := TermSumTo(n)
