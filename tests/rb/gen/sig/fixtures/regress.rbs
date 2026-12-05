@@ -265,6 +265,8 @@ module Fixtures
 
     def self.append_loop: (::Array[::Array[::Integer]]) -> ::Array[::Integer]
 
+    def self.uses_init: (::Integer) -> ::Integer
+
     def self.pt_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Pt]
 
     def self.wide_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Wide]
