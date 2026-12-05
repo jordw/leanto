@@ -6,6 +6,7 @@ export interface Rate {
   readonly x_: bigint;
   readonly hidden: bigint;
   readonly proto__: string;
+  readonly get_: bigint | null;
 }
 
 export type Shape =
@@ -15,17 +16,17 @@ export type Shape =
 
 export type Dir = "north_" | "south" | "x_";
 
-/** Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:28) */
+/** Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29) */
 export function mkRate(n: bigint): Rate {
-  return { d: n, x_: n + 1n, hidden: n + 2n, proto__: "p" + String(n) };
+  return { d: n, x_: n + 1n, hidden: n + 2n, proto__: "p" + String(n), get_: n };
 }
 
-/** Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:31) */
+/** Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32) */
 export function mkShapes(n: bigint): readonly Shape[] {
   return [{ tag: "circle_", r: n }, { tag: "square", side: n + 1n }, { tag: "c", d: n + 2n, x_: "x" }];
 }
 
-/** Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:34) */
+/** Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35) */
 export function mkDir(n: bigint): Dir {
   const x2 = rt.natMod(n, 3n);
   if (x2 === 0n) {
@@ -37,7 +38,7 @@ export function mkDir(n: bigint): Dir {
   }
 }
 
-/** Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:40) */
+/** Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:41) */
 export function rateSum(r: Rate): bigint {
   return r.d + r.x_ + r.hidden + rt.strLength(r.proto__);
 }

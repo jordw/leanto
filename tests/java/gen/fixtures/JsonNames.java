@@ -3,6 +3,7 @@ package fixtures;
 
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Optional;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
 import leanto.rt.Rt;
@@ -12,7 +13,7 @@ public final class JsonNames {
   private JsonNames() {}
 
   /** Lean: `Fixtures.JsonNames.Rate` */
-  public record Rate(BigInteger d, BigInteger x_, BigInteger hidden, String proto__) {
+  public record Rate(BigInteger d, BigInteger x_, BigInteger hidden, String proto__, Optional<BigInteger> get_) {
     /** JSON codec of `Rate` (Lean `Fixtures.JsonNames.Rate`, docs/design.md §3.5). */
     public static final Codec<JsonNames.Rate> CODEC = Codec.of(
         (v, out) -> {
@@ -28,11 +29,14 @@ public final class JsonNames {
           out.append(',');
           Codecs.key(out, "__proto__");
           Codecs.STRING.encodeInto(v.proto__(), out);
+          out.append(',');
+          Codecs.key(out, "get?");
+          Codecs.option(Codecs.NAT).encodeInto(v.get_(), out);
           out.append('}');
         },
         (j, path) -> {
           var o = Codecs.decodeObject(j, path, "a Rate (an object)");
-          return new JsonNames.Rate(Codecs.decodeField(o, path, "δ", Codecs.NAT), Codecs.decodeField(o, path, "x'", Codecs.NAT), Codecs.decodeField(o, path, "_hidden", Codecs.NAT), Codecs.decodeField(o, path, "__proto__", Codecs.STRING));
+          return new JsonNames.Rate(Codecs.decodeField(o, path, "δ", Codecs.NAT), Codecs.decodeField(o, path, "x'", Codecs.NAT), Codecs.decodeField(o, path, "_hidden", Codecs.NAT), Codecs.decodeField(o, path, "__proto__", Codecs.STRING), Codecs.decodeField(o, path, "get?", Codecs.option(Codecs.NAT)));
         });
 
     /** This value as JSON text (docs/design.md §3.5). */
@@ -136,17 +140,17 @@ public final class JsonNames {
     }
   }
 
-  /** Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:28) */
+  /** Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29) */
   public static Rate mkRate(BigInteger n) {
-    return new Rate(n, n.add(BigInteger.ONE), n.add(BigInteger.TWO), "p" + n.toString());
+    return new Rate(n, n.add(BigInteger.ONE), n.add(BigInteger.TWO), "p" + n.toString(), Optional.of(n));
   }
 
-  /** Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:31) */
+  /** Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32) */
   public static List<Shape> mkShapes(BigInteger n) {
     return Rt.cons(new Shape.Circle_(n), Rt.cons(new Shape.Square(n.add(BigInteger.ONE)), Rt.cons(new Shape.C(n.add(BigInteger.TWO), "x"), List.of())));
   }
 
-  /** Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:34) */
+  /** Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35) */
   public static Dir mkDir(BigInteger n) {
     BigInteger x2 = Rt.natMod(n, BigInteger.valueOf(3));
     if (x2.equals(BigInteger.ZERO)) {
@@ -158,7 +162,7 @@ public final class JsonNames {
     }
   }
 
-  /** Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:40) */
+  /** Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:41) */
   public static BigInteger rateSum(Rate r) {
     return r.d().add(r.x_()).add(r.hidden()).add(Rt.stringLength(r.proto__()));
   }

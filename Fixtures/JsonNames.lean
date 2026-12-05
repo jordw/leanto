@@ -2,7 +2,7 @@ import Leanto
 
 /-! Fields and constructors whose Lean names are not identifiers of every
 language (TypeScript audit #2). Generated code names them `d`, `x_`,
-`hidden`, `proto__`, but their JSON keys and tags stay Lean's own (the ones
+`hidden`, `proto__`, `get_`, but their JSON keys and tags stay Lean's own (the ones
 `deriving Leanto.EncodeJson` writes): tests/vectors/Codecs.lean checks every
 language's codec against Lean's JSON (`names.*`). -/
 
@@ -13,6 +13,7 @@ structure Rate where
   x' : Nat
   _hidden : Nat
   __proto__ : String
+  get? : Option Nat
   deriving Repr
 
 inductive Shape where
@@ -26,7 +27,7 @@ inductive Dir where
   deriving Repr
 
 @[leanto] def mkRate (n : Nat) : Rate :=
-  { δ := n, x' := n + 1, _hidden := n + 2, __proto__ := s!"p{n}" }
+  { δ := n, x' := n + 1, _hidden := n + 2, __proto__ := s!"p{n}", get? := some n }
 
 @[leanto] def mkShapes (n : Nat) : List Shape :=
   [.«circle'» n, ._square (n + 1), .γ (n + 2) "x"]

@@ -44060,7 +44060,8 @@
     [{"ty": "nat", "name": "d", "json": "δ"},
      {"ty": "nat", "name": "x_", "json": "x'"},
      {"ty": "nat", "name": "hidden", "json": "_hidden"},
-     {"ty": "string", "name": "proto__", "json": "__proto__"}]},
+     {"ty": "string", "name": "proto__", "json": "__proto__"},
+     {"ty": {"of": "nat", "k": "option"}, "name": "get_", "json": "get?"}]},
    {"params": [],
     "name": "Fixtures.JsonNames.Shape",
     "k": "union",
@@ -44085,7 +44086,7 @@
   "hidden": [],
   "fns":
   [{"typeParams": [],
-    "source": {"line": 28, "file": "Fixtures/JsonNames.lean", "col": 1},
+    "source": {"line": 29, "file": "Fixtures/JsonNames.lean", "col": 1},
     "ret": {"name": "Fixtures.JsonNames.Rate", "k": "named", "args": []},
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.JsonNames.mkRate",
@@ -44116,10 +44117,12 @@
          "args":
          [{"name": "n", "k": "var"},
           {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+        "get_":
+        {"op": "option_some", "k": "prim", "args": [{"name": "n", "k": "var"}]},
         "d": {"name": "n", "k": "var"}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 31, "file": "Fixtures/JsonNames.lean", "col": 1},
+    "source": {"line": 32, "file": "Fixtures/JsonNames.lean", "col": 1},
     "ret":
     {"of": {"name": "Fixtures.JsonNames.Shape", "k": "named", "args": []},
      "k": "list"},
@@ -44165,7 +44168,7 @@
             {"op": "list_nil", "k": "prim", "args": []}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 34, "file": "Fixtures/JsonNames.lean", "col": 1},
+    "source": {"line": 35, "file": "Fixtures/JsonNames.lean", "col": 1},
     "ret": {"name": "Fixtures.JsonNames.Dir", "k": "named", "args": []},
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.JsonNames.mkDir",
@@ -44217,7 +44220,7 @@
        [{"name": "x2", "k": "var"},
         {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 40, "file": "Fixtures/JsonNames.lean", "col": 1},
+    "source": {"line": 41, "file": "Fixtures/JsonNames.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"name": "Fixtures.JsonNames.Rate", "k": "named", "args": []},

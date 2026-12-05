@@ -6,7 +6,7 @@ require_relative "../runtime"
 
 module Fixtures
   module JsonNames
-    Rate = ::Data.define(:d, :x_, :hidden, :proto__)
+    Rate = ::Data.define(:d, :x_, :hidden, :proto__, :get_)
 
     module Shape
       Circle_ = ::Data.define(:r)
@@ -18,17 +18,17 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:28)
+    # Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29)
     def mk_rate(n)
-      Rate.new(d: n, x_: n + 1, hidden: n + 2, proto__: "p" + n.to_s)
+      Rate.new(d: n, x_: n + 1, hidden: n + 2, proto__: "p" + n.to_s, get_: n)
     end
 
-    # Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:31)
+    # Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32)
     def mk_shapes(n)
       [Shape::Circle_.new(r: n), *[Shape::Square.new(side: n + 1), *[Shape::C.new(d: n + 2, x_: "x"), *[]]]]
     end
 
-    # Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:34)
+    # Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35)
     def mk_dir(n)
       x2 = Leanto::Rt.nat_mod(n, 3)
       if x2 == 0
@@ -40,7 +40,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:40)
+    # Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:41)
     def rate_sum(r)
       r.d + r.x_ + r.hidden + r.proto__.length
     end
@@ -54,6 +54,7 @@ module Fixtures
             "x'" => Leanto::Rt.nat_codec.encode_value(v.x_),
             "_hidden" => Leanto::Rt.nat_codec.encode_value(v.hidden),
             "__proto__" => v.proto__,
+            "get?" => Leanto::Rt.option_codec(Leanto::Rt.nat_codec).encode_value(v.get_),
           }
         end,
         lambda do |j, path|
@@ -63,6 +64,7 @@ module Fixtures
             x_: Leanto::Rt.decode_field(o, path, "x'", Leanto::Rt.nat_codec),
             hidden: Leanto::Rt.decode_field(o, path, "_hidden", Leanto::Rt.nat_codec),
             proto__: Leanto::Rt.decode_field(o, path, "__proto__", Leanto::Rt.string_codec),
+            get_: Leanto::Rt.decode_field(o, path, "get?", Leanto::Rt.option_codec(Leanto::Rt.nat_codec)),
           )
         end
       )

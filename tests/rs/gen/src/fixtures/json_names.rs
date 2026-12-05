@@ -8,6 +8,7 @@ pub struct Rate {
     pub x_: Nat,
     pub hidden: Nat,
     pub proto_: String,
+    pub get_: Option<Nat>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -40,6 +41,9 @@ pub fn rate_codec() -> crate::rt::Codec<Rate> {
             out.push(',');
             crate::rt::json_key(out, "__proto__");
             crate::rt::string_codec().encode_into(&v.proto_, out);
+            out.push(',');
+            crate::rt::json_key(out, "get?");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.get_, out);
             out.push('}');
         },
         |j: &crate::rt::JsonValue, path: &str| -> Result<Rate, crate::rt::DecodeError> {
@@ -49,6 +53,7 @@ pub fn rate_codec() -> crate::rt::Codec<Rate> {
                 x_: crate::rt::decode_field(o, path, "x'", &crate::rt::nat_codec())?,
                 hidden: crate::rt::decode_field(o, path, "_hidden", &crate::rt::nat_codec())?,
                 proto_: crate::rt::decode_field(o, path, "__proto__", &crate::rt::string_codec())?,
+                get_: crate::rt::decode_field(o, path, "get?", &crate::rt::option_codec(crate::rt::nat_codec()))?,
             })
         },
     )
@@ -165,23 +170,29 @@ impl Dir {
     }
 }
 
-/// Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:28)
+/// Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29)
 pub fn mk_rate(n: Nat) -> Rate {
-    Rate { d: n.clone(), x_: &n + 1, hidden: &n + 2, proto_: String::from("p") + &n.to_string() }
+    Rate {
+        d: n.clone(),
+        x_: &n + 1,
+        hidden: &n + 2,
+        proto_: String::from("p") + &n.to_string(),
+        get_: Some(n.clone()),
+    }
 }
 
-/// Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:31)
+/// Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32)
 pub fn mk_shapes(n: Nat) -> List<Shape> {
     List::cons(Shape::Circle { r: n.clone() }, List::cons(Shape::Square { side: &n + 1 }, List::cons(Shape::C { d: &n + 2, x_: String::from("x") }, List::new())))
 }
 
-/// Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:34)
+/// Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35)
 pub fn mk_dir(n: Nat) -> Dir {
     let x2 = n % 3;
     if x2 == 0 { Dir::North } else if x2 == 1 { Dir::South } else { Dir::X }
 }
 
-/// Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:40)
+/// Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:41)
 pub fn rate_sum(r: Rate) -> Nat {
     r.d + r.x_ + r.hidden + rt::str_length(&r.proto_)
 }

@@ -15,6 +15,7 @@ class Rate:
     x_: int
     hidden: int
     proto__: str
+    get_: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,17 +41,17 @@ type Dir = Literal["north_", "south", "x_"]
 
 
 def mk_rate(n: int) -> Rate:
-    """Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:28)."""
-    return Rate(d=n, x_=n + 1, hidden=n + 2, proto__="p" + str(n))
+    """Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29)."""
+    return Rate(d=n, x_=n + 1, hidden=n + 2, proto__="p" + str(n), get_=n)
 
 
 def mk_shapes(n: int) -> tuple[Shape, ...]:
-    """Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:31)."""
+    """Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32)."""
     return rt.list_cons(Circle_(r=n), rt.list_cons(Square(side=n + 1), rt.list_cons(C(d=n + 2, x_="x"), ())))
 
 
 def mk_dir(n: int) -> Dir:
-    """Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:34)."""
+    """Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35)."""
     x2 = rt.nat_mod(n, 3)
     if x2 == 0:
         return "north_"
@@ -61,7 +62,7 @@ def mk_dir(n: int) -> Dir:
 
 
 def rate_sum(r: Rate) -> int:
-    """Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:40)."""
+    """Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:41)."""
     return r.d + r.x_ + r.hidden + len(r.proto__)
 
 
@@ -72,6 +73,7 @@ def _rate_codec() -> rt.Codec[Rate]:
             "x'": rt.nat_codec.encode_value(v.x_),
             "_hidden": rt.nat_codec.encode_value(v.hidden),
             "__proto__": v.proto__,
+            "get?": rt.option_codec(rt.nat_codec).encode_value(v.get_),
         }
 
     def decode(j: object, path: str) -> Rate:
@@ -81,6 +83,7 @@ def _rate_codec() -> rt.Codec[Rate]:
             x_=rt.decode_field(o, path, "x'", rt.nat_codec),
             hidden=rt.decode_field(o, path, "_hidden", rt.nat_codec),
             proto__=rt.decode_field(o, path, "__proto__", rt.string_codec),
+            get_=rt.decode_field(o, path, "get?", rt.option_codec(rt.nat_codec)),
         )
 
     return rt.Codec(encode, decode)

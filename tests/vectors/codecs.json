@@ -372,7 +372,8 @@
   "args": []},
  {"kind": "builtin.set", "json": "[\"a\",\"z\",\"é\",\"\",\"𝄞\"]", "args": []},
  {"kind": "names.rate",
-  "json": "{\"δ\":\"7\",\"x'\":\"8\",\"_hidden\":\"9\",\"__proto__\":\"p7\"}",
+  "json":
+  "{\"δ\":\"7\",\"x'\":\"8\",\"_hidden\":\"9\",\"__proto__\":\"p7\",\"get?\":\"7\"}",
   "args": ["7"]},
  {"kind": "names.shapes",
   "json":

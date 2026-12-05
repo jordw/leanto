@@ -13,6 +13,7 @@ type Rate struct {
 	X      rt.Nat
 	Hidden rt.Nat
 	Proto  string
+	Get    rt.Option[rt.Nat]
 }
 
 // RateCodec is the JSON codec of Rate (Lean `Fixtures.JsonNames.Rate`, docs/design.md §3.5).
@@ -31,11 +32,14 @@ func RateCodec() rt.Codec[Rate] {
 			*out = append(*out, ',')
 			rt.JSONKey(out, "__proto__")
 			rt.StringCodec().Enc(v.Proto, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "get?")
+			rt.OptionCodec(rt.NatCodec()).Enc(v.Get, out)
 			*out = append(*out, '}')
 		},
 		Dec: func(j rt.JSON, path string) Rate {
 			o := rt.DecodeObject(j, path, "a Rate (an object)")
-			return Rate{D: rt.DecodeField(o, path, "δ", rt.NatCodec()), X: rt.DecodeField(o, path, "x'", rt.NatCodec()), Hidden: rt.DecodeField(o, path, "_hidden", rt.NatCodec()), Proto: rt.DecodeField(o, path, "__proto__", rt.StringCodec())}
+			return Rate{D: rt.DecodeField(o, path, "δ", rt.NatCodec()), X: rt.DecodeField(o, path, "x'", rt.NatCodec()), Hidden: rt.DecodeField(o, path, "_hidden", rt.NatCodec()), Proto: rt.DecodeField(o, path, "__proto__", rt.StringCodec()), Get: rt.DecodeField(o, path, "get?", rt.OptionCodec(rt.NatCodec()))}
 		},
 	}
 }
@@ -138,17 +142,17 @@ func DirCodec() rt.Codec[Dir] {
 	}
 }
 
-// MkRate is Lean's `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:28).
+// MkRate is Lean's `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29).
 func MkRate(n rt.Nat) Rate {
-	return Rate{D: n, X: n.Add(rt.NatOf(1)), Hidden: n.Add(rt.NatOf(2)), Proto: "p" + n.String()}
+	return Rate{D: n, X: n.Add(rt.NatOf(1)), Hidden: n.Add(rt.NatOf(2)), Proto: "p" + n.String(), Get: rt.Some(n)}
 }
 
-// MkShapes is Lean's `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:31).
+// MkShapes is Lean's `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32).
 func MkShapes(n rt.Nat) []Shape {
 	return []Shape{ShapeCircle{R: n}, ShapeSquare{Side: n.Add(rt.NatOf(1))}, ShapeC{D: n.Add(rt.NatOf(2)), X: "x"}}
 }
 
-// MkDir is Lean's `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:34).
+// MkDir is Lean's `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35).
 func MkDir(n rt.Nat) Dir {
 	x2 := n.Mod(rt.NatOf(3))
 	if x2.IsZero() {
@@ -160,7 +164,7 @@ func MkDir(n rt.Nat) Dir {
 	return DirX
 }
 
-// RateSum is Lean's `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:40).
+// RateSum is Lean's `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:41).
 func RateSum(r Rate) rt.Nat {
 	return r.D.Add(r.X).Add(r.Hidden).Add(rt.StrLength(r.Proto))
 }

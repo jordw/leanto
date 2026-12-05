@@ -4,10 +4,18 @@ import type { Dir, Rate, Shape } from "../Fixtures/JsonNames.ts";
 
 /** JSON codec of `Rate` (Lean `Fixtures.JsonNames.Rate`, docs/design.md §3.5). */
 export const RateCodec: rt.Codec<Rate> = {
-  encode: (v): rt.Json => ({ "δ": rt.natCodec.encode(v.d), "x'": rt.natCodec.encode(v.x_), "_hidden": rt.natCodec.encode(v.hidden), ["__proto__"]: v.proto__ }),
+  encode: (v): rt.Json => rt.inCodec ? ({ "δ": rt.natCodec.encode(v.d), "x'": rt.natCodec.encode(v.x_), "_hidden": rt.natCodec.encode(v.hidden), ["__proto__"]: v.proto__, "get?": rt.optionCodec(rt.natCodec).encode(v.get_) }) : rt.encodeOutermost(RateCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(RateCodec, j, path);
     const o = rt.decodeObject(j, path, "a Rate (an object)");
-    return { d: rt.decodeField(o, path, "δ", rt.natCodec), x_: rt.decodeField(o, path, "x'", rt.natCodec), hidden: rt.decodeField(o, path, "_hidden", rt.natCodec), proto__: rt.decodeField(o, path, "__proto__", rt.stringCodec) };
+    return { d: rt.decodeField(o, path, "δ", rt.natCodec), x_: rt.decodeField(o, path, "x'", rt.natCodec), hidden: rt.decodeField(o, path, "_hidden", rt.natCodec), proto__: rt.decodeField(o, path, "__proto__", rt.stringCodec), get_: rt.decodeField(o, path, "get?", rt.optionCodec(rt.natCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { "δ": rt.natCodec.encode(v.d), "x'": rt.natCodec.encode(v.x_), "_hidden": rt.natCodec.encode(v.hidden), ["__proto__"]: v.proto__, "get?": yield* rt.encodeStep(rt.optionCodec(rt.natCodec), v.get_) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Rate (an object)");
+    return { d: rt.decodeField(o, path, "δ", rt.natCodec), x_: rt.decodeField(o, path, "x'", rt.natCodec), hidden: rt.decodeField(o, path, "_hidden", rt.natCodec), proto__: rt.decodeField(o, path, "__proto__", rt.stringCodec), get_: yield* rt.decodeFieldStep(o, path, "get?", rt.optionCodec(rt.natCodec)) };
   },
 };
 
