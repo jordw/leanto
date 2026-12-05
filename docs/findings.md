@@ -45,6 +45,17 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   element out (`swap_remove_back`, then `push_back` and `swap`, O(1)).
   `Map::modify` has the same shape (`get_opt` clones the value before
   `insert`): not changed here.
+  Not reproduced, unchanged: (3) `i53_min`/`i53_max` do pass
+  `Ty.bounded false` as the operands' expected type, but nothing prints
+  it (an `Int53` literal carries `i64`, a lambda its own types): a probe
+  of literals, negations, generic calls and lambdas under `min`/`max`
+  compiled and matched Lean on 49 lines. (5) audit/rs/pos, extended to
+  search from `size + 10` and `2^64 + 3` and for the whole string and a
+  longer one: all 1034 lines match Lean. (6) no `--`: `-(-x)` on
+  `Int53` is `neg_i53(neg_i53(x))`, on `Int` `-(-&x)` (the guard for
+  clippy's `double_neg`); clippy clean. Found on the way, not fixed: a
+  generic call passing two closures (`pick c (fun z => z) (fun z => -z)`)
+  fails with E0308, two closures of different types for one parameter.
 - **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
   R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
   says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the
