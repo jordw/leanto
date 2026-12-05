@@ -680,22 +680,22 @@ pub fn same_nested(a: List<List<Nat>>, b: List<List<Nat>>) -> bool {
 }
 
 /// Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:73)
-pub fn is_sublist(sub: List<Int>, main: List<Int>) -> bool {
+pub fn is_sublist(sub: List<Int>, main_: List<Int>) -> bool {
     let n = sub.length();
-    is_sublist_check(sub, main.clone(), n, Nat::from(0), main.length() + 1)
+    is_sublist_check(sub, main_.clone(), n, Nat::from(0), main_.length() + 1)
 }
 
 /// Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:76)
-pub(crate) fn is_sublist_check(sub: List<Int>, main: List<Int>, n: Nat, mut i: Nat, mut fuel: Nat) -> bool {
+pub(crate) fn is_sublist_check(sub: List<Int>, main_: List<Int>, n: Nat, mut i: Nat, mut fuel: Nat) -> bool {
     loop {
         if fuel == 0 {
             return false;
         } else {
             let n2 = fuel - 1;
-            if main.length() < &i + &n {
+            if main_.length() < &i + &n {
                 return false;
             } else {
-                let x9 = inst_decidable_eq_list(Arc::new(move |a: Int, b: Int| a == b), sub.clone(), main.clone().drop(&i).take(&n));
+                let x9 = inst_decidable_eq_list(Arc::new(move |a: Int, b: Int| a == b), sub.clone(), main_.clone().drop(&i).take(&n));
                 if x9 {
                     return x9;
                 } else {
@@ -1086,6 +1086,21 @@ pub fn live_tag(adds: List<(String, Nat)>, removed: List<(String, Nat)>, e: Stri
 pub fn append_loop(xss: List<List<Nat>>) -> List<Nat> {
     let out: List<Nat> = List::new();
     append_loop_for_in_loop(xss.clone(), xss, out)
+}
+
+/// Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427)
+pub(crate) fn init(n: Nat) -> Nat {
+    n + 100
+}
+
+/// Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431)
+pub(crate) fn main(n: Nat) -> Nat {
+    n * 2
+}
+
+/// Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433)
+pub fn uses_init(n: Nat) -> Nat {
+    main(init(n))
 }
 
 pub mod child;

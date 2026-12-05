@@ -25,7 +25,7 @@ func PairCodec[A any](cA rt.Codec[A]) rt.Codec[Pair[A]] {
 			cA.Enc(v.Snd, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Pair[A] {
+		Dec: func(j rt.JSON, path *rt.Path) Pair[A] {
 			o := rt.DecodeObject(j, path, "a Pair (an object)")
 			return Pair[A]{Fst: rt.DecodeField(o, path, "fst", cA), Snd: rt.DecodeField(o, path, "snd", cA)}
 		},
@@ -81,9 +81,11 @@ func ShapeCodec() rt.Codec[Shape] {
 			case ShapeEmpty:
 				rt.JSONTag(out, "empty")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Shape", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Shape {
+		Dec: func(j rt.JSON, path *rt.Path) Shape {
 			o := rt.DecodeObject(j, path, "a Shape (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Shape", "circle", "rect", "empty") {
 			case 0:
@@ -111,7 +113,7 @@ func PosNatCodec() rt.Codec[PosNat] {
 			rt.NatCodec().Enc(v.Val, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) PosNat {
+		Dec: func(j rt.JSON, path *rt.Path) PosNat {
 			o := rt.DecodeObject(j, path, "a PosNat (an object)")
 			v := PosNat{Val: rt.DecodeField(o, path, "val", rt.NatCodec())}
 			if !posNatPosOk(v.Val) {
@@ -159,7 +161,7 @@ func Area(x Shape) rt.Nat {
 	case ShapeEmpty:
 		return rt.NatOf(0)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Spike.Shape", x))
 	}
 }
 

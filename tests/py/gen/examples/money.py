@@ -15,7 +15,7 @@ def digits(n: int) -> tuple[str, ...]:
     depth: int = 0
     while True:
         if n < 10:
-            result: tuple[str, ...] = rt.own(rt.list_cons(rt.char_of_nat(48 + n), ()))
+            result: tuple[str, ...] = rt.own((rt.char_of_nat(48 + n),))
             while True:
                 if depth == 0:
                     return rt.freeze(result)

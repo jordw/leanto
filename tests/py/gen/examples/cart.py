@@ -34,6 +34,8 @@ def tier_pct(x: Tier) -> int:
             return 5
         case "gold":
             return 15
+        case _:
+            rt.not_a_value(x, "Examples.Cart.Tier")
 
 
 tier_codec: rt.Codec[Tier] = rt.enum_codec("Tier", ("basic", "silver", "gold"))

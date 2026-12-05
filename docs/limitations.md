@@ -83,15 +83,17 @@ hit the first two items below.
 
   Lean runs all of these at 100,000. For deeper values run the work on a
   thread with a bigger stack (`new Thread(null, task, "deep", 512 << 20)`).
-- **JSON nesting:** decoders reject JSON nested more than 512 arrays and
-  objects deep (`$: nested too deeply (more than 512 arrays and objects)`),
-  the same in every language, so that a hostile document cannot overflow
-  the stack: the codecs recurse once per level. A recursive value deeper
-  than that (a `Chain` of more than about 250 links, a tree of depth above
-  about 250 whose node is an object holding an array of children) encodes
-  but does not decode. TypeScript's decoders take `JSON.parse`'s output, so
-  they count only the levels they decode: deeper content in a field the
-  type does not have is ignored there and rejected elsewhere.
+- **JSON nesting:** decoders reject JSON nested too deeply with a
+  `DecodeError`, never a stack overflow, since the codecs recurse once per
+  level. The limit differs by language: 512 arrays and objects in Java,
+  TypeScript, Ruby and Rust (`$: nested too deeply (more than 512 arrays and
+  objects)`), 100,000 in Go, about 35,000 in Python. Lean has none. So in
+  Java, TypeScript, Ruby and Rust a recursive value deeper than that (a
+  `Chain` of more than about 250 links, a tree of depth above about 250
+  whose node is an object holding an array of children) encodes but does
+  not decode. TypeScript's decoders take `JSON.parse`'s output, so they
+  count only the levels they decode: deeper content in a field the type
+  does not have is ignored there and rejected elsewhere.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
@@ -149,6 +151,36 @@ hit the first two items below.
   Lean cannot (in Java, `natFact(-1)` is `false` for a theorem that holds
   for every `Nat`). Decode untrusted input with the generated codecs,
   which check all of these.
+- **Python** (3.12 or later; audit/py/REPORT.md):
+  - Importing generated code raises the process's recursion limit to
+    200,000 (it is never lowered), so tree and mutual recursion run tens of
+    thousands of levels deep, as in Lean; recursion through a generator
+    inside `tuple(...)` still meets CPython's C limit (a few thousand).
+    `==`, `hash` and `repr` of recursive types are iterative, at any depth.
+    The JSON codecs read and write JSON nested deeper than Python's `json`
+    goes; values nested deeper than about 35,000 levels fail with
+    `DecodeError` ("nested too deeply").
+  - Host values are not validated beyond their types: a map host code
+    passes is copied once where it enters (a map field of a structure it
+    builds, a map argument of a `@[leanto]` function whose result can hold
+    a map), but not inside a tuple or under a type parameter; a value
+    outside an enum or union raises `TypeError` where a `match` meets it;
+    a `Nat` field accepts a negative `int` or a `bool`.
+  - Encoding a `str` with a lone surrogate (`surrogateescape` file names)
+    raises `ValueError`: a Lean `String` cannot hold one, and the decoders
+    reject it too.
+  - The output passes `pyright --strict` (checked) and `mypy --strict`
+    except where `rt.option_map` and the like get an `Option` of a union
+    type: mypy solves `A | None` against `B | C | None` as `A = object`.
+- **Go host values** ([guide.md](guide.md#go-values-the-host-makes)):
+  enums are `string` types and unions interfaces, so a conversion
+  (`Color("purple")`) or a zero value (a union field left `nil`) is no Lean
+  value; generated code panics with `*rt.InvalidValueError` when it meets
+  one. Strings and runes from the host must be valid UTF-8 and scalar
+  values (not checked on entry). Slices passed in are kept, not copied.
+  `==` on maps compares versions. Exported names that collide are
+  numbered (`FooBar2`). Tree and mutual recursion end the process (Go's
+  stack limit is not a panic) around 10^6–10^7 levels deep.
 
 ## Performance
 

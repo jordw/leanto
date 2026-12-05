@@ -59,7 +59,7 @@ def assoc_map_find_[K, V](inst: BEq[K], m: AssocMap[K, V], k: K) -> V | None:
 
 def assoc_test(k: str) -> int | None:
     """Lean: `Fixtures.Finite.assocTest` (Fixtures/Finite.lean:36)."""
-    return assoc_map_find_(BEq(beq=lambda a, b: a == b), AssocMap(pairs=rt.list_cons(("a", 1), rt.list_cons(("b", 2), ()))), k)
+    return assoc_map_find_(BEq(beq=lambda a, b: a == b), AssocMap(pairs=(("a", 1), ("b", 2))), k)
 
 
 def assoc_map_codec[K, V](c_k: rt.Codec[K], c_v: rt.Codec[V]) -> rt.Codec[AssocMap[K, V]]:

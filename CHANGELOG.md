@@ -44,6 +44,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   last. Other uses of Lean's iterators (`for` over `s.split p`,
   `s.positions`) and a slice's underlying string and bounds are rejected
   with located errors. Benchmarks `perf.posWalk`, `posFields`, `posFresh`.
+
 - The TypeScript runtime as an npm package, `@leanto/runtime`, at
   leanto's own version: `leanto gen --to ts --ts-runtime package` imports
   it instead of writing `runtime.ts`, so several generated trees (or
@@ -54,8 +55,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `bin/release` packs `dist/leanto-runtime-<version>.tgz`; the release
   workflow attaches it to the release and publishes it to npm when the
   repository has the secret `NPM_TOKEN`. Not published yet.
+
 - The TypeScript runtime exports `VERSION` and `requireVersion` (also in
   the `runtime.ts` file mode).
+
 - Every runtime installable straight from the GitHub repository at the
   release tag, with no registry account: `leanto gen --runtime
   file|package` for every `--to` (`--ts-runtime` stays as another name for
@@ -79,18 +82,22 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   with no network, and runs two generated trees on it. Works from the first
   release after 0.2.0 (the tag `v0.2.0` predates the layout); docs/guide.md,
   "Install the runtime".
+
 - The release workflow pushes the Go runtime module's tag
   `runtime/go/v<version>` and publishes `@leanto/runtime` to npm with
   provenance (`--provenance`, `id-token: write`).
+
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
   `bin/test` fails when a primitive has no row; `bin/test --perf` times 28
   scaling benchmarks (Fixtures/Perf.lean) in Lean and every language and
   fails when how their time grows disagrees with the table.
+
 - `for` loops over an `Array` (with `break`, `continue`, early `return` and
   `throw`, nested): Lean compiles them to a loop over a `USize` index,
   which leanto reads as a `Nat`. `for x in arr[a:b]` (a `Subarray`) is
   still rejected, with an error that suggests `arr.extract a b`.
+
 - Generic code used at an `Option` type in TypeScript, Ruby and Python:
   calling your own generic function with an `Option` or `Unit` type
   argument (`lastOf` on a `List (Option Nat)`, and `lastOf (α := Option β)`
@@ -110,12 +117,18 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Changed
 
+- Python: list literals print as tuple literals; generated code passes
+  `mypy --strict` but for one mypy limitation (docs/limitations.md); the
+  generated package raises a clear `ImportError` below Python 3.12; PMap
+  reads skip the lock (3-6x faster) and codecs call nested codecs directly.
+
 - The runtime manifests say MIT (as LICENSE does), not Apache-2.0, and
   moved to installable layouts: runtime/go/go.mod (module
   `github.com/jordw/leanto/runtime/go`, was `…/runtime/go/rt`),
   runtime/py/leanto_rt/ (a package), runtime/rb/lib/leanto/runtime.rb. The
   files written next to generated code are unchanged apart from the new
   version constants.
+
 - The dev image has setuptools (pip builds the Python runtime offline).
 
 - Maps and sets update in place in TypeScript, Python, Ruby, Java and Go,
@@ -126,6 +139,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   Ruby: reads like a frozen `Hash`, `to_h` gives one; Java: an unmodifiable
   `Map`) instead of a plain host map. This breaks host code that mutates a
   map it got from generated code, or checks that it is a `Map`/`dict`/`Hash`.
+
 - Arrays and lists grown in a loop or a `foldl` update in place in
   TypeScript, Ruby, Java and Go, and so do arrays held in structure fields
   (at any depth) and states threaded through step functions
@@ -136,6 +150,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   update what host code passes them; internal calls that own their
   argument call a hidden variant (`step_owned`), so generated files may
   gain such functions.
+
 - Arrays update in place in Python too, with the same ownership analysis
   as TypeScript, Ruby, Java and Go (`Leanto/Own.lean`, "Python"): an array
   only one place holds is a private list (`rt.Owned`), typed as the tuple
@@ -146,20 +161,25 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   in a loop: 0.49 s → 14 ms; 16,000 `set!`s through a step function:
   1.1 s → 19 ms. Generated Python gains owned variants (`_step_st_owned`),
   `rt.own` copies on entry to loops and freezes where ownership ends.
+
 - Lists built with `::` are linear in every language: a loop or fold that
   conses onto its accumulator, and a recursion that conses onto its own
   result (`f (x :: xs) = g x :: f xs`), keep the list reversed in an array
   of their own and push onto it. 16,000 conses took 0.3 s in TypeScript and
   Python and 2 s in Go; now about a millisecond.
+
 - Strings built with `push` or `++` in a loop or a fold use a builder in
   Java, Go, Ruby and Python (`StringBuilder`, `strings.Builder`, a mutable
   `String`, a list of pieces): 256,000 pushes took 0.6 to 2 s, now 10 to 30
   ms.
+
 - `#[].size` and `[].length` of an empty literal compile in Rust, and
   `[].isEmpty` in Go (they were compile errors).
+
 - The private helper Lean's compiler specialises for a loop over a library
   type is named without its module path (`mergeEntries_LegacyRangeForInLoop`
   instead of `mergeEntries_InitDataRangeBasic0StdLegacyRangeForInLoop`).
+
 - Fewer of Lean's library functions in the generated `Lean` module. A
   library function whose body is a single expression (`Char.isDigit`, `bne`,
   `Nat.cast`, most of the string slicing helpers) is now
@@ -172,6 +192,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
+
 - Generated Java targets Java 21 (the oldest LTS with record patterns)
   instead of 25: an unused component of a record pattern is a named
   variable (`var unused`), not Java 22's `_`. bin/test and the runtime's
@@ -187,6 +208,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   codecs' `String` are written `java.lang.…` where such a name hides them,
   as the other JDK and runtime types already were
   (`Fixtures/JavaNames/Types.lean`, `Fixtures/JavaNames/String.lean`).
+
 - Java: constructors, enum constants and fields named like a type the
   generated code uses no longer break compilation. A constructor `string`,
   `list`, `pair`, `map`, `result`, `codecs`… is a record nested in its sealed
@@ -196,19 +218,24 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the printer now writes those types qualified (`java.lang.String`,
   `Shadow.Payment`), and so it does for a module class named like a JDK type
   in the same package (`Fixtures/JavaNames/Ctors.lean`).
+
 - Java: a type named like a type parameter (`A`, `B`, `T`…; Lean's `α`
   prints as `A`) is no longer hidden by a generic function's or type's own
   parameter: that parameter is renamed (`A_`).
+
 - Java: a function named like one of `Object`'s methods (`hashCode`,
   `toString`, `wait`, `equals`…) compiles: it is exported as `hashCode_()`,
   as fields of those names already were.
+
 - Java: a structure field named `CODEC` no longer clashes with the record's
   static codec field: the component is `CODEC_()` (its JSON key stays
   `"CODEC"`).
+
 - `leanto gen` stops with an error when two modules would be written to the
   same file (Java: `X.Util` and `X.util` are both `x/Util.java`; Rust:
   both `util.rs`; any language: paths equal but for case) instead of
   silently keeping only the last one.
+
 - Java: a string literal containing `leanto.rt.Fn` no longer makes
   `leanto gen` print a `PANIC … Nat expected` backtrace, or write an unused
   `leanto/rt/Fn9.java` for `"leanto.rt.Fn9"`.
@@ -251,6 +278,7 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   pairs and `Except`; every list leanto builds is read-only to host code
   (`Rt.Frozen`, `Rt.Owned`; their mutators throw), and decoded maps are
   leanto maps. A list leanto built crosses back in without a copy.
+
 - J3: decoding a long `Nat` or `Int` was quadratic in Java (24 s for a
   million digits), Rust (25 s: its JSON string scan re-checked the rest of
   the input for every character, which made any long string quadratic) and
@@ -261,24 +289,94 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   which `Nat.repr` now prints as), and Rust scans a string's characters in
   runs. A million digits decode in 0.2 to 0.9 s everywhere. A `UIntN` of
   more than 20 digits is out of range without being converted.
+
 - J2: Java decoded a lone surrogate written raw in the JSON text (not as
   a `\u` escape) as `?`, since `getBytes(UTF_8)` replaces it; it is now kept,
   so the `String` and `Char` decoders reject it as they do an escaped one
   (`$[1]: a string with a lone surrogate is not a Lean String`). Go likewise
   turned bytes that are not UTF-8 into U+FFFD: a surrogate in UTF-8's form
   is now rejected the same way, other bytes are `not JSON: invalid UTF-8`.
+
 - J1: JSON nested more than 512 arrays and objects deep is a `DecodeError`
-  (`$: nested too deeply (more than 512 arrays and objects)`) in all six
-  languages, where it overflowed the stack (Java `StackOverflowError`, Rust
-  abort, Python `RecursionError`, Ruby `SystemStackError`, TypeScript
-  `RangeError`) or, in Go, ran out of memory, somewhere between 2,000 and
-  100,000 levels depending on the language. Java, Go and Rust count in
-  their parser, Ruby passes `max_nesting: 512` to `JSON.parse`, Python counts after
-  `json.loads`, and TypeScript, whose decoders take `JSON.parse`'s output,
-  counts in the codecs.
+  (`$: nested too deeply (more than 512 arrays and objects)`) in Java,
+  TypeScript, Ruby and Rust, where it overflowed the stack (Java
+  `StackOverflowError`, Rust abort, Ruby `SystemStackError`, TypeScript
+  `RangeError`) somewhere between 2,000 and 10,000 levels. Java and Rust
+  count in their parser, Ruby passes `max_nesting: 512` to `JSON.parse`, and
+  TypeScript, whose decoders take `JSON.parse`'s output, counts in the
+  codecs. (Go and Python, fixed by their own audits, accept much deeper
+  values: 100,000 and about 35,000 levels.)
+
 - `leanto check` and `leanto summary` accept paths: `Specs/`,
   `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
   trying to import module with anonymous name").
+
+- Python (audit/py/REPORT.md): `toString` and the JSON codecs of a
+  `Nat`/`Int` past 4300 digits (CPython's int ↔ str limit) no longer
+  raise; a module that is also a package is imported correctly under an
+  alias (was `from pkg import __init__`); a type parameter named like a
+  class is renamed (`A_`); deep JSON decodes (iterative fallback past
+  `json`'s C recursion), and hostile nesting is a `DecodeError`, never a
+  `RecursionError`; decoders no longer use memory quadratic in the depth;
+  codecs never lower the process's recursion limit (a race between
+  threads); host `dict`s are copied where they enter and decoded maps are
+  read-only; enum constants in list literals pass pyright; a value outside
+  an enum or union raises `TypeError` instead of returning `None`;
+  encoding a lone surrogate raises `ValueError`; `==`/`hash`/`repr` of
+  deep recursive values; the runtime's UTF-8 cache under threads; tree
+  and mutual recursion past 1000 levels (audit/fuzz FZ-09: the runtime
+  raises the recursion limit when imported).
+
+From the Go backend audit (audit/go/REPORT.md):
+
+- Generic functions over a generic inductive compile (`Tree.toList`: Go
+  said `cannot infer A`): a union's marker method takes its type
+  parameters (`isTree(A)`), and a type parameter seen only through `none`
+  or an empty collection is instantiated at `rt.Unit` (Go) or `()` (Rust,
+  which failed the same way). New conformance case `generic.tree`.
+
+- JSON nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`
+  in Go; 1.5 MB of `[` used to end the process (a fatal stack overflow).
+
+- Decoding deeply nested JSON is linear in Go: decoders build a value's
+  JSON path only when decoding fails (it was O(depth²) in time and memory:
+  440 KB took 2.9 GB).
+
+- Go encoders reject what is no Lean value (a `nil` union, an enum
+  conversion naming no constructor, a rune that is no scalar value,
+  invalid UTF-8) with an `*rt.InvalidValueError` instead of writing text
+  that is not JSON; `Codec.TryEncode` returns it. A match meeting such a
+  value panics with it, naming the Lean type and the value, instead of
+  `rt.ErrUnreachable`, and a match with a wildcard no longer sends it to
+  the wildcard's arm.
+
+- Go names: a private helper named `init` or `main` (`init_`), a helper
+  named like an imported package, a module ending in `.Main` (was `package
+  main`), a top-level module `Rt` (was written into the runtime's `rt/`)
+  all compile now. Two modules whose files differ only in letter case are
+  rejected by `leanto gen` (in every language) instead of one overwriting
+  the other.
+
+- `encoding/json` on `rt.Nat` and `rt.Int` writes what the codecs write;
+  on `rt.Option`, `rt.Except` and `rt.HashMap` it returns an error (it
+  wrote `{}` and read back zero values without one).
+
+- `rt.StackPop` clears the slot it pops (it kept the value alive).
+
+### Changed (Go)
+
+- Lean's library functions are generated into `internal/leanfn` (they were
+  exported from package `lean`, owned variants that update their argument
+  in place among them); package `lean` keeps the library's types.
+
+- A codec's `Dec` takes a `*rt.Path` (was a `string`): hand-written codecs
+  must change their signature. `Codec.DecodeJSON` still takes a string.
+
+- `leanto gen --to go --no-go-mod` writes no `go.mod`, for output inside the
+  host's own module.
+
+- `HashMap.Equal` and `rt.MapEqual` compare entries (`==` compares
+  versions, now documented).
 
 ### Security
 
@@ -289,15 +387,18 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   download and run that toolchain. `lean --print-prefix` now runs with
   `ELAN_TOOLCHAIN` pinned, so a `lean-toolchain` in a parent directory is
   never used either.
+
 - `leanto gen` writes and removes only regular files inside `--out`, through
   real directories. It used to follow symlinks in `--out` (writing or
   deleting files outside it, through a symlinked directory, file or
   `.leanto-files`), and crashed with EISDIR when `.leanto-files` named `.`
   or a directory. Manifest entries with `\`, `:` or empty components are
   now ignored, along with `..` and absolute paths.
+
 - Imports use trust level 0 instead of 1024, so declarations leanto adds
   are kernel-checked. SECURITY.md ("Running leanto on a project") says why
   every command runs the project's initializers.
+
 - CI: every GitHub Action pinned to a commit SHA; elan installed from a
   pinned, checksummed release (`docker/install-elan.sh`) instead of piping
   `elan-init.sh` from elan's master into `sh`; `test.yml` read-only; the

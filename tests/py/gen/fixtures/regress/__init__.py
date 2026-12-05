@@ -9,7 +9,7 @@ from typing import Literal
 from ... import leanto_rt as rt
 from ...lean import Inhabited, array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx__go, list_set_tr
 
-__all__: list[str] = ["Blank", "Circle", "Cross", "DecKey", "Item", "Labeled", "Low_pt", "Mark", "MarkCross", "MarkDot", "Narrow", "Point2d", "Point_2d", "Pt", "Shade", "Shape", "ShapeCircle", "ShapeDot", "Swatch", "Wide", "append_loop", "apply7", "arr_get_d", "arr_modify", "arr_set", "arr_take", "bang_arr", "bang_list", "big_elem", "bump_a", "case_params", "cell", "char_e", "circle_codec", "circle_r", "collide_all", "cons_all", "count_below", "count_below2", "cross_codec", "dec_key_codec", "dec_keys", "differ", "doubled_has", "doubles", "empty_sizes", "erase_bang", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "list_drop", "list_erase", "list_get_d", "list_set", "list_take", "lit_pow", "lit_shl", "lit_shr", "live_tag", "low_pt", "low_pt_codec", "mark_codec", "mark_key", "mk_item", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "ok_all", "pair_all", "payload", "point2d_codec", "point_2d_codec", "pow_e", "pt_codec", "pts", "row", "same_list", "same_nested", "same_pts", "set_bang", "set_cell", "shade_codec", "shape_codec", "shape_key", "shl_e", "shr_e", "some_all", "square_root", "succ_all", "sum7", "swatch_codec", "swatches", "u16_e", "u32_e", "u64_e", "u8_e", "utf8_size", "utf8_sum", "wide_codec", "widths"]
+__all__: list[str] = ["Blank", "Circle", "Cross", "DecKey", "Item", "Labeled", "Low_pt", "Mark", "MarkCross", "MarkDot", "Narrow", "Point2d", "Point_2d", "Pt", "Shade", "Shape", "ShapeCircle", "ShapeDot", "Swatch", "Wide", "append_loop", "apply7", "arr_get_d", "arr_modify", "arr_set", "arr_take", "bang_arr", "bang_list", "big_elem", "bump_a", "case_params", "cell", "char_e", "circle_codec", "circle_r", "collide_all", "cons_all", "count_below", "count_below2", "cross_codec", "dec_key_codec", "dec_keys", "differ", "doubled_has", "doubles", "empty_sizes", "erase_bang", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "list_drop", "list_erase", "list_get_d", "list_set", "list_take", "lit_pow", "lit_shl", "lit_shr", "live_tag", "low_pt", "low_pt_codec", "mark_codec", "mark_key", "mk_item", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "ok_all", "pair_all", "payload", "point2d_codec", "point_2d_codec", "pow_e", "pt_codec", "pts", "row", "same_list", "same_nested", "same_pts", "set_bang", "set_cell", "shade_codec", "shape_codec", "shape_key", "shl_e", "shr_e", "some_all", "square_root", "succ_all", "sum7", "swatch_codec", "swatches", "u16_e", "u32_e", "u64_e", "u8_e", "uses_init", "utf8_size", "utf8_sum", "wide_codec", "widths"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -326,9 +326,11 @@ def label_of(x: Labeled) -> str:
     """Lean: `Fixtures.Regress.labelOf` (Fixtures/Regress.lean:152)."""
     match x:
         case Item(tag=tag, n=n):
-            return tag + rt.int_str(n)
+            return tag + rt.nat_repr(n)
         case Blank():
             return "?"
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Labeled")
 
 
 def foo_(n: int) -> int:
@@ -392,7 +394,7 @@ def swatches(ns: tuple[int, ...]) -> int:
 
 def dec_keys(ns: tuple[int, ...]) -> int:
     """Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219)."""
-    return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=rt.int_str(rt.nat_mod(n, 3))) for n in ns)))
+    return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=rt.nat_repr(rt.nat_mod(n, 3))) for n in ns)))
 
 
 def doubled_has(xs: tuple[int, ...], n: int) -> bool:
@@ -407,7 +409,7 @@ def big_elem(xs: tuple[int, ...], n: int) -> bool:
 
 def pow_e(a: int, b: int) -> int:
     """Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:263)."""
-    return a ** b
+    return rt.nat_pow(a, b)
 
 
 def shl_e(a: int, b: int) -> int:
@@ -567,6 +569,8 @@ def shape_key(x: Shape) -> int:
             return r
         case ShapeDot():
             return 0
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Shape")
 
 
 def mark_key(x: Mark) -> int:
@@ -576,6 +580,8 @@ def mark_key(x: Mark) -> int:
             return 1
         case MarkCross(n=n):
             return n + 2
+        case _:
+            rt.not_a_value(x, "Fixtures.Regress.Mark")
 
 
 def circle_r(c: Circle) -> int:
@@ -608,6 +614,21 @@ def append_loop(xss: tuple[tuple[int, ...], ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419)."""
     out: tuple[int, ...] = rt.own(())
     return rt.freeze(_append_loop_for_in_loop(xss, xss, out))
+
+
+def _init(n: int) -> int:
+    """Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427)."""
+    return n + 100
+
+
+def _main(n: int) -> int:
+    """Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431)."""
+    return n * 2
+
+
+def uses_init(n: int) -> int:
+    """Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433)."""
+    return _main(_init(n))
 
 
 def _pt_codec() -> rt.Codec[Pt]:

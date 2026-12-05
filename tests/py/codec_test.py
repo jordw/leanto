@@ -320,36 +320,10 @@ def test_numbers_past_pythons_4300_digit_limit_decode_and_encode() -> None:
     assert rt.nat_codec.decode(f'"{nines}"') == 10**200_000 - 1
     assert rt.nat_codec.encode(10**200_000 - 1) == f'"{nines}"'
     assert rt.int_codec.encode(-(10**200_000)) == f'"-1{"0" * 200_000}"'
-    assert rt.int_str(-(10**9000) - 7) == "-1" + "0" * 8999 + "7"
+    assert rt.nat_repr(10**9000 + 7) == "1" + "0" * 8999 + "7"
     with pytest.raises(rt.DecodeError) as e:
         rt.uint_codec(64).decode(f'"{nines}"')
     assert str(e.value) == f"$: {nines} is out of range for UInt64"
-
-
-def _deep_tree(n: int) -> str:
-    """A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects."""
-    return '{"tag":"node","label":"","children":[' * (n + 1) + "]}" * (n + 1)
-
-
-def test_deeply_nested_json_is_a_decode_error_not_a_recursion_error() -> None:
-    too_deep = "$: nested too deeply (more than 512 arrays and objects)"
-    # 512 levels decode; 513 do not
-    T.tree_codec.decode(_deep_tree(255))
-    cases: list[tuple[rt.Codec[Any], str, str]] = [
-        (T.tree_codec, _deep_tree(256), too_deep),
-        (rt.list_codec(rt.nat_codec), "[" * 512 + "]" * 512,
-         "$[0]: expected a Nat as a string of decimal digits, got an array"),
-    ]
-    for n in (513, 10_000, 100_000):
-        cases += [
-            (rt.list_codec(rt.nat_codec), "[" * n + "]" * n, too_deep),
-            (rt.unit_codec, '{"a":' * n + "null" + "}" * n, too_deep),
-            (T.tree_codec, _deep_tree(n), too_deep),
-        ]
-    for codec, text, message in cases:
-        with pytest.raises(rt.DecodeError) as e:
-            codec.decode(text)
-        assert str(e.value) == message, text[:20]
 
 
 def test_decode_errors_carry_path_and_message() -> None:
@@ -357,3 +331,82 @@ def test_decode_errors_carry_path_and_message() -> None:
         K.money_codec.decode("{}")
     assert isinstance(e.value, ValueError)
     assert (e.value.path, e.value.message) == ("$", 'missing field "cents"')
+
+
+def test_big_nat_past_cpython_digit_limit() -> None:
+    # audit/py F1: CPython limits int <-> str to 4300 digits by default; the
+    # codecs and toString must not. Lean's text: toString (2^20000) and
+    # 10^4300 - 1 (tests/vectors/semantics.json, `panicStr` cases).
+    sem: list[dict[str, Any]] = json.loads((Path(__file__).parent / "../vectors/semantics.json").read_text())
+    bigs = [c["result"] for c in sem if c["fn"] == "panicStr" and len(c["result"]) >= 4300]
+    assert len(bigs) == 3
+    for digits in bigs:
+        text = json.dumps(digits)
+        for codec in (rt.nat_codec, rt.int_codec):
+            n = codec.decode(text)
+            assert codec.encode(n) == text
+            assert rt.int_codec.encode(-n) == json.dumps("-" + digits)
+        with pytest.raises(rt.DecodeError) as e:
+            rt.uint_codec(64).decode(text)
+        assert str(e.value) == f"$: {digits} is out of range for UInt64"
+
+
+def test_codecs_never_lower_the_recursion_limit() -> None:
+    # audit/py F7: codecs raised the process-wide limit and restored it, so a
+    # small decode in one thread could lower it under another's deep decode
+    import sys
+
+    old = sys.getrecursionlimit()
+    try:
+        sys.setrecursionlimit(1000)
+        assert rt.nat_codec.decode('"1"') == 1
+        assert sys.getrecursionlimit() >= 200_000  # raised, and left raised
+        sys.setrecursionlimit(250_000)
+        assert rt.nat_codec.encode(1) == '"1"'
+        assert sys.getrecursionlimit() == 250_000  # never lowered
+    finally:
+        sys.setrecursionlimit(old)
+
+
+def test_json_deeper_than_the_c_parser_goes() -> None:
+    # audit/py F6: json.loads/json.dumps recurse in C and stop a few thousand
+    # levels deep; valid deeper data round-trips (as in Lean and TypeScript),
+    # and hostile nesting is a DecodeError, never a RecursionError
+    c = T.chain_down(20_000)
+    text = T.chain_codec.encode(c)
+    back = T.chain_codec.decode(text)
+    assert T.chain_codec.encode(back) == text
+    assert T.chain_sum(back) == T.chain_sum(c)
+    assert T.chain_codec.decode(text.encode()) is not None  # bytes too
+    for n in (10_000, 200_000):
+        with pytest.raises(rt.DecodeError) as e:
+            rt.list_codec(rt.nat_codec).decode("[" * n + "]" * n)
+        assert str(e.value) == "$[0]: expected a Nat as a string of decimal digits, got an array"
+    with pytest.raises(rt.DecodeError) as e:
+        rt.list_codec(rt.nat_codec).decode("[" * 10_000 + "]" * 9_999)
+    assert str(e.value).startswith("$: not JSON: ")
+
+
+def test_encoding_a_lone_surrogate_is_an_error() -> None:
+    # audit/py F12: a host string from surrogateescape encoded as raw lone
+    # surrogates, which the decoders (like Lean's) reject
+    s = b"caf\xe9".decode("utf-8", "surrogateescape")
+    with pytest.raises(ValueError, match=r"lone surrogate \(U\+DCE9 at index 3\)"):
+        rt.string_codec.encode(s)
+    with pytest.raises(ValueError, match="lone surrogate"):
+        rt.char_codec.encode("\ud800")
+    assert rt.string_codec.encode("café 😀") == '"café 😀"'
+
+
+def test_eq_hash_repr_of_deep_values() -> None:
+    # audit/py F2 (the part in the Python printer): the dataclass ==, hash
+    # and repr recurse through C and stopped near 1000 levels; recursive
+    # types get iterative ones (rt.deep_eq/deep_hash/deep_repr)
+    a, b = T.chain_down(20_000), T.chain_down(20_000)
+    assert a == b and hash(a) == hash(b)
+    assert a != T.chain_down(19_999)
+    assert len({a, b}) == 1
+    assert repr(T.chain_down(2)) == repr(T.chain_codec.decode(T.chain_codec.encode(T.chain_down(2))))
+    assert repr(a).startswith("Link(n=20000, next=Link(n=19999, next=")
+    t = T.tree_path(3)
+    assert t == T.tree_path(3) and t != T.tree_path(4) and hash(t) == hash(T.tree_path(3))

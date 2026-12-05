@@ -9,15 +9,14 @@ Python's int is arbitrary precision, like Lean's Nat and Int.
 
 from __future__ import annotations
 
-import functools
 import json
 import re
 import sys
 import threading
 
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Final, Literal, Never, NoReturn, Protocol, cast, override
+from typing import Any, Final, Literal, Never, NoReturn, Protocol, cast, overload, override
 
 VERSION: Final = "0.2.0"
 """The leanto version this runtime belongs to."""
@@ -67,6 +66,12 @@ def nat_sub(a: int, b: int) -> int:
     return a - b if a > b else 0
 
 
+def nat_pow(a: int, b: int) -> int:
+    """`a ^ b` (`int ** int` is `Any` to mypy unless `b` is a literal)."""
+    r: int = a**b
+    return r
+
+
 def nat_div(a: int, b: int) -> int:
     """`Nat` division by zero is zero (Python raises)."""
     return 0 if b == 0 else a // b
@@ -96,6 +101,58 @@ def char_of_nat(n: int) -> str:
     """A `Char` is a `str` of one code point. `Char.ofNat`: `"\\0"` unless `n`
     is a Unicode scalar value (not a surrogate, at most U+10FFFF)."""
     return chr(n) if n < 0xD800 or 0xDFFF < n <= 0x10FFFF else "\0"
+
+
+# CPython limits int <-> str conversion to 4300 digits by default
+# (`sys.set_int_max_str_digits`, process-wide); Lean's `toString` and the
+# codecs have no limit. These convert in chunks of `_CHUNK` digits, each below
+# any limit a program can set (the least is 640), dividing and conquering so
+# the cost stays subquadratic.
+_CHUNK = 500
+_CHUNK_POW = 10**_CHUNK
+
+
+def nat_repr(n: int) -> str:
+    """`toString n` (`Nat` or `Int`), at any size."""
+    try:
+        return str(n)
+    except ValueError:
+        pass
+    if n < 0:
+        return "-" + nat_repr(-n)
+    pows = [_CHUNK_POW]  # pows[i] = 10 ** (_CHUNK * 2**i)
+    while pows[-1] <= n:
+        pows.append(pows[-1] * pows[-1])
+    out: list[str] = []
+
+    def go(n: int, i: int, pad: bool) -> None:
+        # n < pows[i + 1]: its digits, padded to _CHUNK * 2**(i + 1) if `pad`
+        if i < 0:
+            s = str(n)
+            out.append(s.zfill(_CHUNK) if pad else s)
+            return
+        hi, lo = divmod(n, pows[i])
+        if hi or pad:
+            go(hi, i - 1, pad)
+            go(lo, i - 1, True)
+        else:
+            go(lo, i - 1, False)
+
+    go(n, len(pows) - 2, False)
+    return "".join(out)
+
+
+def _parse_digits(s: str) -> int:
+    """`int(s)` for a string of ASCII digits (an optional `-`), at any size."""
+    if len(s) <= _CHUNK:
+        return int(s)
+    if s[0] == "-":
+        return -_parse_digits(s[1:])
+    k = _CHUNK
+    while 2 * k < len(s):
+        k *= 2
+    p: int = 10**k
+    return _parse_digits(s[:-k]) * p + _parse_digits(s[-k:])
 
 
 def panic_unless[A](ok: bool, msg: str, v: A) -> A:
@@ -159,7 +216,13 @@ def _utf8(s: str) -> bytes:
     if u is None:
         u = s.encode()
         if len(_utf8_cache) >= 4:
-            _utf8_cache.pop(next(iter(_utf8_cache)), None)
+            # no lock: every entry is right whichever thread wrote it, and
+            # eviction is best-effort (another thread can change the dict
+            # between `iter` and `next`: then drop the 4 entries)
+            try:
+                _utf8_cache.pop(next(iter(_utf8_cache)), None)
+            except (RuntimeError, StopIteration):
+                _utf8_cache.clear()
     _utf8_cache[s] = u
     _utf8_last = (s, u)
     return u
@@ -414,6 +477,11 @@ def strbuf_add(b: list[str], s: str) -> list[str]:
     return b
 
 
+def strbuf_str(b: list[str]) -> str:
+    """The string built (`"".join`, typing `b` as the builder it is)."""
+    return "".join(b)
+
+
 def list_cons[A](x: A, xs: tuple[A, ...]) -> tuple[A, ...]:
     """`x :: xs`. A function, not the literal `(x, *xs)`, whose inferred type
     (a fixed-length tuple) pyright then widens through loops and folds to a
@@ -562,6 +630,11 @@ def list_filter_map_boxed[A, B](f: Callable[[A], Some[B] | None], xs: tuple[A, .
 # are not mapped (Lean's order is its hash order).
 
 
+_gil = getattr(sys, "_is_gil_enabled", None)
+_FAST_READS: Final = bool(_gil()) if callable(_gil) else True
+"""Whether a GIL orders reads and updates (PMap reads skip the lock)."""
+
+
 class PMap[K, V](Mapping[K, V]):
     """One version of a map (docs/design.md §3.4, "Map updates"). The newest
     version of a line of updates holds the entries in a `dict`; an update
@@ -608,29 +681,77 @@ class PMap[K, V](Mapping[K, V]):
         deleted, made in place: this version keeps a note to undo it."""
         with self._lock:
             d = self._own()
+            # detach first: a read without the lock that saw `d` checks that
+            # it is still this version's afterwards (`_read`)
+            self._data = None
             undo: list[tuple[K, bool, V | None]] = []
-            for k in dels:
-                if k in d:
-                    undo.append((k, True, d.pop(k)))
-            for k, v in sets:
-                undo.append((k, True, d[k]) if k in d else (k, False, None))
-                d[k] = v
+            try:
+                for k in dels:
+                    if k in d:
+                        undo.append((k, True, d.pop(k)))
+                for k, v in sets:
+                    undo.append((k, True, d[k]) if k in d else (k, False, None))
+                    d[k] = v
+            except BaseException:
+                for k, had, x in reversed(undo):
+                    if had:
+                        d[k] = cast(V, x)
+                    else:
+                        del d[k]
+                self._data = d
+                raise
             out = PMap(d, self._lock)
-            self._data, self._next, self._undo = None, out, undo
+            self._next, self._undo = out, undo
             return out
+
+    # Reads of the newest version skip the lock (audit/py F13): read the
+    # dict, then check it is still this version's. An update detaches it
+    # (`_data = None`) before changing it, so if the check passes, the read
+    # finished before any change began. Not on a free-threaded build, where
+    # the order of the two is not guaranteed: there every read locks.
 
     @override
     def __getitem__(self, k: K) -> V:
+        d = self._data
+        if d is not None and _FAST_READS:
+            r = d[k]
+            if self._data is d:
+                return r
         with self._lock:
             return self._own()[k]
 
     @override
     def __contains__(self, k: object) -> bool:
+        d = self._data
+        if d is not None and _FAST_READS:
+            r = k in d
+            if self._data is d:
+                return r
         with self._lock:
             return k in self._own()
 
+    @overload
+    def get(self, key: K, /) -> V | None: ...
+    @overload
+    def get[D](self, key: K, default: V | D, /) -> V | D: ...
+    @override
+    def get[D](self, key: K, default: V | D | None = None, /) -> V | D | None:
+        # (`Mapping.get` would raise and catch the KeyError of `__getitem__`)
+        d = self._data
+        if d is not None and _FAST_READS:
+            r = d.get(key, default)
+            if self._data is d:
+                return r
+        with self._lock:
+            return self._own().get(key, default)
+
     @override
     def __len__(self) -> int:
+        d = self._data
+        if d is not None and _FAST_READS:
+            r = len(d)
+            if self._data is d:
+                return r
         with self._lock:
             return len(self._own())
 
@@ -647,6 +768,19 @@ class PMap[K, V](Mapping[K, V]):
     @override
     def __repr__(self) -> str:
         return f"PMap({self.snapshot()!r})"
+
+
+def map_in[K, V](m: Mapping[K, V]) -> Mapping[K, V]:
+    """A map from host code, as generated code holds it: a `PMap` as is,
+    any other `Mapping` (a host `dict`) copied once, so the host changing it
+    later cannot change a value holding it."""
+    return m if isinstance(m, PMap) else PMap(dict(m))
+
+
+def freeze_map_field[K, V](obj: object, name: str, m: Mapping[K, V]) -> None:
+    """`__post_init__` of a dataclass with a map field: `map_in` on it."""
+    if not isinstance(m, PMap):
+        object.__setattr__(obj, name, PMap(dict(m)))
 
 
 def _update[K, V](m: Mapping[K, V], sets: Iterable[tuple[K, V]] = (), dels: Iterable[K] = ()) -> Mapping[K, V]:
@@ -803,6 +937,129 @@ def merge_sort[A](xs: tuple[A, ...], le: Callable[[A, A], bool]) -> tuple[A, ...
     return (*out, *left[i:], *right[j:])
 
 
+# `==`, `hash` and `repr` of the dataclasses of recursive types (a tree, an
+# expression): the dataclass versions recurse through C (tuple comparison,
+# `hash` of a tuple), which stops near 1000 levels whatever the recursion
+# limit (audit/py F2). These walk the value with a stack of their own.
+
+
+def _fields(x: object) -> tuple[str, ...] | None:
+    """The field names of a generated dataclass (`slots=True`), else `None`."""
+    t = type(x)
+    if "__slots__" in t.__dict__ and hasattr(t, "__dataclass_fields__"):
+        return cast(tuple[str, ...], t.__dict__["__slots__"])
+    return None
+
+
+def _is_seq(x: object) -> bool:
+    """A `List`/`Array` value: a tuple, or a list (an array updated in place)."""
+    return isinstance(x, tuple | list)
+
+
+def deep_eq(a: object, b: object) -> bool:
+    """`a == b` for values of recursive types, without recursion."""
+    todo: list[tuple[object, object]] = [(a, b)]
+    while todo:
+        x, y = todo.pop()
+        if x is y:
+            continue
+        if _is_seq(x) and _is_seq(y):
+            # (an array updated in place is a list standing for a tuple)
+            xs, ys = cast(Sequence[object], x), cast(Sequence[object], y)
+            if len(xs) != len(ys):
+                return False
+            todo.extend(zip(xs, ys))
+            continue
+        if type(x) is not type(y):
+            return False
+        fs = _fields(x)
+        if fs is not None:
+            todo.extend((getattr(x, f), getattr(y, f)) for f in fs)
+        elif isinstance(x, tuple):
+            xs, ys = cast(tuple[object, ...], x), cast(tuple[object, ...], y)
+            if len(xs) != len(ys):
+                return False
+            todo.extend(zip(xs, ys))
+        elif isinstance(x, Mapping):
+            xm, ym = cast(Mapping[object, object], x), cast(Mapping[object, object], y)
+            if len(xm) != len(ym):
+                return False
+            for k, v in _entries(xm):
+                if k not in ym:
+                    return False
+                todo.append((v, ym[k]))
+        elif x != y:
+            return False
+    return True
+
+
+def deep_hash(a: object) -> int:
+    """`hash(a)` for values of recursive types, consistent with `deep_eq`,
+    without recursion."""
+    h = 0
+    todo: list[object] = [a]
+    while todo:
+        x = todo.pop()
+        fs = _fields(x)
+        if fs is not None:
+            h = hash((h, type(x).__qualname__))
+            todo.extend(getattr(x, f) for f in reversed(fs))
+        elif _is_seq(x):
+            xs = cast(Sequence[object], x)
+            h = hash((h, "tuple", len(xs)))
+            todo.extend(reversed(xs))
+        elif isinstance(x, Mapping):
+            # entries in any order: combined independently of it
+            es = _entries(cast(Mapping[object, object], x))
+            h = hash((h, "map", sum(hash((k, deep_hash(v))) for k, v in es) & 0xFFFFFFFFFFFFFFFF))
+        else:
+            h = hash((h, x))
+    return h
+
+
+class _Text:
+    __slots__ = ("text",)
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+def deep_repr(a: object) -> str:
+    """`repr(a)` as a dataclass writes it, for values of recursive types,
+    without recursion."""
+    out: list[str] = []
+    todo: list[object] = [a]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, _Text):
+            out.append(x.text)
+            continue
+        fs = _fields(x)
+        if fs is not None:
+            out.append(type(x).__qualname__ + "(")
+            todo.append(_Text(")"))
+            for i in range(len(fs) - 1, -1, -1):
+                todo.append(getattr(x, fs[i]))
+                todo.append(_Text((", " if i else "") + fs[i] + "="))
+        elif _is_seq(x):
+            xs = cast(Sequence[object], x)
+            out.append("(")
+            todo.append(_Text(",)" if len(xs) == 1 else ")"))
+            for i in range(len(xs) - 1, -1, -1):
+                todo.append(xs[i])
+                if i:
+                    todo.append(_Text(", "))
+        else:
+            out.append(repr(x))
+    return "".join(out)
+
+
+def not_a_value(x: object, type_: str) -> NoReturn:
+    """A `match` on a value of a Lean type that is none of its constructors:
+    host code made it (`"blue"` for an enum, an instance of another class)."""
+    raise TypeError(f"leanto: {x!r} is not a value of {type_}")
+
+
 def unreachable() -> NoReturn:
     """Code that Lean proved unreachable."""
     raise AssertionError("leanto: unreachable code was reached")
@@ -822,83 +1079,221 @@ for a number with a fraction or an exponent)."""
 class DecodeError(ValueError):
     """Malformed JSON given to a decoder. `str(e)` is `"<path>: <message>"`."""
 
-    path: str
-    """JSON path of the malformed value, `$` being the whole document."""
     message: str
 
     def __init__(self, path: str, message: str) -> None:
-        super().__init__(f"{path}: {message}")
-        self.path = path
+        super().__init__(path, message)
+        # the path in pieces, innermost first: nested decoders add theirs as
+        # the error passes, so no decoder builds a path string per level
+        # (that was quadratic in the depth of the data)
+        self._parts = [path]
         self.message = message
+
+    @property
+    def path(self) -> str:
+        """JSON path of the malformed value, `$` being the whole document."""
+        if len(self._parts) > 1:
+            self._parts = ["".join(reversed(self._parts))]
+        return self._parts[0]
+
+    def within(self, path: str, step: str) -> None:
+        """Internal (`Codec.decode_in`): the error happened at `step` (`.key`,
+        `[2]`) below `path`."""
+        self._parts.append(step)
+        if path:
+            self._parts.append(path)
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.path}: {self.message}"
+
+    @override
+    def __repr__(self) -> str:
+        return f"DecodeError({self.path!r}, {self.message!r})"
 
 
 def _dumps(j: Json) -> str:
-    return json.dumps(j, ensure_ascii=False, separators=(",", ":"))
+    try:
+        return json.dumps(j, ensure_ascii=False, separators=(",", ":"))
+    except RecursionError:  # the C encoder's own limit (a few thousand levels)
+        return _dumps_deep(j)
+
+
+class _Raw:
+    """Text `_dumps_deep` writes as is."""
+
+    __slots__ = ("text",)
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+def _dumps_deep(j: Json) -> str:
+    """`_dumps` without recursion, for JSON nested deeper than `json.dumps`
+    goes (audit/py F6)."""
+    out: list[str] = []
+    todo: list[Json | _Raw] = [j]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, _Raw):
+            out.append(x.text)
+        elif isinstance(x, list):
+            todo.append(_Raw("]"))
+            for i in range(len(x) - 1, -1, -1):
+                todo.append(x[i])
+                if i:
+                    todo.append(_Raw(","))
+            out.append("[")
+        elif isinstance(x, dict):
+            todo.append(_Raw("}"))
+            items = list(x.items())
+            for i in range(len(items) - 1, -1, -1):
+                k, v = items[i]
+                todo.append(v)
+                todo.append(_Raw(json.dumps(k, ensure_ascii=False) + ":"))
+                if i:
+                    todo.append(_Raw(","))
+            out.append("{")
+        else:
+            out.append(json.dumps(x, ensure_ascii=False))
+    return "".join(out)
 
 
 def _no_constant(name: str) -> Never:
     raise ValueError(f"{name} is not JSON")
 
 
-MAX_JSON_DEPTH = 512
-"""The deepest nesting of arrays and objects `parse_json` accepts: the codecs
-recurse once per level, so a deeper document is rejected (a `DecodeError`)
-before it can exhaust the stack. Every backend has the same limit
-(docs/limitations.md)."""
-
-
-def _too_deep() -> DecodeError:
-    return DecodeError("$", f"nested too deeply (more than {MAX_JSON_DEPTH} arrays and objects)")
-
-
 def parse_json(text: str | bytes) -> object:
     """JSON text, parsed (`NaN` and `Infinity` are rejected, as in JSON)."""
     try:
-        j: object = json.loads(text, parse_constant=_no_constant)
+        return json.loads(text, parse_constant=_no_constant)
     except ValueError as e:
         raise DecodeError("$", f"not JSON: {e}") from None
-    except RecursionError:
-        # `json.loads` recurses in C, with its own limit (a few thousand)
-        raise _too_deep() from None
-    # `json.loads` has no depth limit of its own: count without recursing
-    # (unless there are too few brackets for it to matter)
-    if isinstance(text, str):
-        if text.count("[") + text.count("{") <= MAX_JSON_DEPTH:
-            return j
-    elif text.count(b"[") + text.count(b"{") <= MAX_JSON_DEPTH:
-        return j
-    todo: list[tuple[object, int]] = [(j, 1)]
-    while todo:
-        x, d = todo.pop()
-        if isinstance(x, list):
-            ys = cast(list[object], x)
-        elif isinstance(x, dict):
-            ys = cast(dict[str, object], x).values()
+    except RecursionError:  # the C parser's own limit (a few thousand levels)
+        pass
+    if isinstance(text, bytes):
+        text = text.decode(json.detect_encoding(text), "surrogatepass")
+    return _parse_deep(text)
+
+
+_TOKEN = re.compile(
+    r'[ \t\n\r]*(?:([\[\]{},:])|("(?:[^"\\\x00-\x1f]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4})*")'
+    r"|(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)|(true|false|null))"
+)
+_WORDS: dict[str, object] = {"true": True, "false": False, "null": None}
+
+
+def _parse_deep(text: str) -> object:
+    """`json.loads` without recursion, for JSON nested deeper than it goes
+    (audit/py F6). Strings and numbers are still read by `json.loads`."""
+
+    def bad(at: int) -> Never:
+        raise DecodeError("$", f"not JSON: unexpected text at char {at}")
+
+    # each open container: (the list or dict, the pending key of a dict)
+    stack: list[tuple[list[object] | dict[str, object], str | None]] = []
+    root: list[object] = []
+    pos = 0
+    expect_value = True  # else a `,` or a closer
+    while True:
+        m = _TOKEN.match(text, pos)
+        if m is None:
+            if text[pos:].strip(" \t\n\r") == "" and not stack and root:
+                return root[0]
+            bad(pos)
+        pos = m.end()
+        punct, string, number, word = m.groups()
+        top = stack[-1] if stack else None
+        if expect_value:
+            value: object
+            if punct == "[" or punct == "{":
+                value = [] if punct == "[" else {}
+            elif string is not None:
+                value = json.loads(string)
+            elif number is not None:
+                try:
+                    value = json.loads(number)
+                except ValueError as e:
+                    raise DecodeError("$", f"not JSON: {e}") from None
+            elif word is not None:
+                value = _WORDS[word]
+            elif punct == "]" and top is not None and isinstance(top[0], list) and not top[0]:
+                stack.pop()  # `[]`
+                expect_value = False
+                continue
+            else:
+                bad(m.start())
+            if top is None:
+                if root:
+                    bad(m.start())
+                root.append(value)
+            elif isinstance(top[0], list):
+                top[0].append(value)
+            else:
+                assert top[1] is not None
+                top[0][top[1]] = value
+                stack[-1] = (top[0], None)
+            if isinstance(value, list | dict):
+                stack.append((cast(list[object] | dict[str, object], value), None))
+                if isinstance(value, dict):
+                    # a key, or `}`
+                    m = _TOKEN.match(text, pos)
+                    if m is not None and m.group(1) == "}":
+                        pos = m.end()
+                        stack.pop()
+                        expect_value = False
+                        continue
+                    if m is None or m.group(2) is None:
+                        bad(pos)
+                    pos = m.end()
+                    m2 = _TOKEN.match(text, pos)
+                    if m2 is None or m2.group(1) != ":":
+                        bad(pos)
+                    pos = m2.end()
+                    stack[-1] = (stack[-1][0], json.loads(m.group(2)))
+                continue
+            expect_value = False
+        elif top is None:
+            bad(m.start())
+        elif punct == ",":
+            if isinstance(top[0], dict):
+                m = _TOKEN.match(text, pos)
+                if m is None or m.group(2) is None:
+                    bad(pos)
+                pos = m.end()
+                m2 = _TOKEN.match(text, pos)
+                if m2 is None or m2.group(1) != ":":
+                    bad(pos)
+                pos = m2.end()
+                stack[-1] = (top[0], json.loads(m.group(2)))
+            expect_value = True
+        elif punct == ("]" if isinstance(top[0], list) else "}"):
+            stack.pop()
         else:
-            continue
-        if d > MAX_JSON_DEPTH:
-            raise _too_deep()
-        todo.extend((cast(object, y), d + 1) for y in ys if isinstance(y, (list, dict)))
-    return j
+            bad(m.start())
 
 
-_DEEP = 100_000
+_DEEP = 200_000
 
 
-def _deep[R](f: Callable[[], R]) -> R:
-    """`f()` with a recursion limit of at least `_DEEP`. Codecs recurse a few
+def _deep() -> None:
+    """Raise the recursion limit to at least `_DEEP` (at import, and again
+    before each codec call in case host code lowered it). Codecs recurse a few
     frames per level of the data, so a tree a few hundred levels deep (valid
     data, which the TypeScript and Rust codecs read) would pass Python's
     default limit of 1000. Python frames live on the heap since 3.11, and the
-    C stack has its own limit, so a higher limit costs only memory."""
-    old = sys.getrecursionlimit()
-    if old >= _DEEP:
-        return f()
-    sys.setrecursionlimit(_DEEP)
-    try:
-        return f()
-    finally:
-        sys.setrecursionlimit(old)
+    C stack has its own limit (3.12), so a higher limit costs only memory.
+    The limit is process-wide: it is only ever raised, never restored, so a
+    codec in one thread cannot lower it under another (audit/py F7)."""
+    if sys.getrecursionlimit() < _DEEP:
+        sys.setrecursionlimit(_DEEP)
+
+
+# Generated functions recurse where Lean does (a tree's size, a fold over an
+# expression), and Lean runs those thousands of levels deep: so does Python
+# once the limit is raised, its frames living on the heap since 3.11
+# (audit/fuzz FZ-09). Raised when generated code is imported, never lowered.
+_deep()
 
 
 class Codec[T]:
@@ -914,20 +1309,52 @@ class Codec[T]:
 
     def encode(self, v: T) -> str:
         """`v` as JSON text."""
-        return _deep(lambda: _dumps(self._enc(v)))
+        _deep()
+        return _dumps(self._enc(v))
 
     def encode_value(self, v: T) -> Json:
         """`v` as JSON data (for `json.dumps` along with other data)."""
-        return _deep(lambda: self._enc(v))
+        _deep()
+        return self._enc(v)
 
     def decode(self, text: str | bytes) -> T:
         """A value from JSON text. Raises `DecodeError` naming the JSON path
         (`$.items[2].qty`) of the first malformed value."""
-        return _deep(lambda: self._dec(parse_json(text), "$"))
+        _deep()
+        j = parse_json(text)
+        try:
+            return self._dec(j, "$")
+        except RecursionError:
+            raise DecodeError("$", f"nested too deeply (over {_DEEP} levels)") from None
+
+    @property
+    def encoder(self) -> Callable[[T], Json]:
+        """Internal (nested codecs): the encoding function."""
+        return self._enc
+
+    @property
+    def decoder(self) -> Callable[[object, str], T]:
+        """Internal (nested codecs): the decoding function (path `""`; see
+        `decode_in`)."""
+        return self._dec
+
+    def decode_in(self, j: object, path: str, step: str) -> T:
+        """Internal (nested codecs): the value at `step` (`.key`, `[2]`, or
+        `""`) below `path`. Nested decoders get the path `""` and errors add
+        the steps as they pass."""
+        try:
+            return self._dec(j, "")
+        except DecodeError as e:
+            e.within(path, step)
+            raise
 
     def decode_value(self, j: object, path: str = "$") -> T:
         """A value from parsed JSON (`json.loads`), `path` being where `j` is."""
-        return _deep(lambda: self._dec(j, path))
+        _deep()
+        try:
+            return self._dec(j, path)
+        except RecursionError:
+            raise DecodeError(path, f"nested too deeply (over {_DEEP} levels)") from None
 
 
 _ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
@@ -1023,61 +1450,14 @@ _NAT = re.compile(r"0|[1-9][0-9]*")
 _INT = re.compile(r"0|-?[1-9][0-9]*")
 
 
-_STR_DIGITS = 4000
-"""Digits `int_of_digits` and `int_str` convert with `int` and `str`, below
-the limit Python 3.11+ puts on them (4300 digits by default,
-`sys.set_int_max_str_digits`; beyond it they raise `ValueError`). Longer
-numbers are split, in subquadratic time."""
-
-_STR_BIG = 10**_STR_DIGITS
-
-
-@functools.lru_cache(maxsize=64)
-def _pow10(k: int) -> int:
-    return 10**k
-
-
-def int_of_digits(s: str) -> int:
-    """`int(s)` for decimal digits with an optional `-`, of any length."""
-    if len(s) <= _STR_DIGITS:
-        return int(s)
-    if s[0] == "-":
-        return -int_of_digits(s[1:])
-    n = len(s)
-    k = _STR_DIGITS
-    while 2 * k < n:
-        k *= 2
-    return int_of_digits(s[: n - k]) * _pow10(k) + int_of_digits(s[n - k :])
-
-
-def int_str(v: int) -> str:
-    """`str(v)` for an integer of any size (`Nat.repr`, `Int.repr`)."""
-    if -_STR_BIG < v < _STR_BIG:
-        return str(v)
-    if v < 0:
-        return "-" + _digits_of(-v, 0)
-    return _digits_of(v, 0)
-
-
-def _digits_of(v: int, width: int) -> str:
-    """The digits of `v >= 0`, padded with zeros to `width`."""
-    if v < _STR_BIG:
-        return str(v).zfill(width)
-    k = _STR_DIGITS
-    while _pow10(2 * k) <= v:
-        k *= 2
-    hi, lo = divmod(v, _pow10(k))
-    return _digits_of(hi, max(width - k, 0)) + _digits_of(lo, k)
-
-
 def _decode_big(j: object, path: str, what: str, signed: bool) -> int:
     if not isinstance(j, str) or not (_INT if signed else _NAT).fullmatch(j):
         _fail(path, f"{what} as a string of decimal digits", j)
-    return int_of_digits(j)
+    return _parse_digits(j)
 
 
 def _enc_big(v: int) -> Json:
-    return int_str(v)
+    return nat_repr(v)
 
 
 def _dec_nat(j: object, path: str) -> int:
@@ -1103,11 +1483,12 @@ def uint_codec(bits: int) -> Codec[int]:
     if c is None:
 
         def dec(j: object, path: str) -> int:
-            # more than 20 digits is out of range (and not worth converting)
-            long = isinstance(j, str) and len(j) > 20 and _NAT.fullmatch(j) is not None
-            if long or _decode_big(j, path, f"a UInt{bits}", False) >> bits:
+            if isinstance(j, str) and len(j) > 20 and _NAT.fullmatch(j):  # >= 10^20 > 2^64
                 raise DecodeError(path, f"{j} is out of range for UInt{bits}")
-            return int(cast(str, j))
+            n = _decode_big(j, path, f"a UInt{bits}", False)
+            if n >> bits:
+                raise DecodeError(path, f"{n} is out of range for UInt{bits}")
+            return n
 
         c = _uint_codecs[bits] = Codec(_enc_big, dec)
     return c
@@ -1159,6 +1540,11 @@ _SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def _enc_str(v: str) -> Json:
+    # a host string can hold one (`surrogateescape` file names): the JSON
+    # would hold it raw, unwritable as UTF-8 and rejected by the decoders
+    m = _SURROGATE.search(v)
+    if m is not None:
+        raise ValueError(f"leanto: a string with a lone surrogate (U+{ord(m.group()):04X} at index {m.start()}) is not a Lean String")
     return v
 
 
@@ -1201,41 +1587,26 @@ def list_codec[A](a: Codec[A]) -> Codec[tuple[A, ...]]:
     """`List α` / `Array α`: a JSON array."""
 
     def enc(v: tuple[A, ...]) -> Json:
-        return [a.encode_value(x) for x in v]
+        f = a.encoder
+        return [f(x) for x in v]
 
     def dec(j: object, path: str) -> tuple[A, ...]:
         if not isinstance(j, list):
             _fail(path, "an array", j)
         xs = cast(list[object], j)
-        return tuple([a.decode_value(x, f"{path}[{i}]") for i, x in enumerate(xs)])
+        f = a.decoder
+        out: list[A] = []
+        add = out.append
+        i = 0
+        try:
+            for i, x in enumerate(xs):
+                add(f(x, ""))
+        except DecodeError as e:
+            e.within(path, f"[{i}]")
+            raise
+        return tuple(out)
 
     return Codec(enc, dec)
-
-
-def fin_codec(bound: int) -> Codec[int]:
-    """`Fin n`: a `Nat` below `n`."""
-
-    def dec(j: object, path: str) -> int:
-        n = _decode_big(j, path, "a Nat", False)
-        if n >= bound:
-            raise DecodeError(path, f"{n} is out of range for Fin {bound}")
-        return n
-
-    return Codec(_enc_big, dec)
-
-
-def vector_codec[A](a: Codec[A], size: int) -> Codec[tuple[A, ...]]:
-    """`Vector α n`: a JSON array of exactly `n` elements."""
-    lst = list_codec(a)
-
-    def dec(j: object, path: str) -> tuple[A, ...]:
-        if isinstance(j, list):
-            got = len(cast(list[object], j))
-            if got != size:
-                raise DecodeError(path, f"expected a Vector of {size} elements, got an array of {got}")
-        return lst.decode_value(cast(object, j), path)
-
-    return Codec(lst.encode_value, dec)
 
 
 def option_codec[A](a: Codec[A]) -> Codec[A | None]:
@@ -1248,7 +1619,7 @@ def option_codec[A](a: Codec[A]) -> Codec[A | None]:
         return None if v is None else a.encode_value(v)
 
     def dec(j: object, path: str) -> A | None:
-        return None if j is None else a.decode_value(j, path)
+        return None if j is None else a.decode_in(j, path, "")
 
     return Codec(enc, dec, nullable=True)
 
@@ -1284,9 +1655,9 @@ def except_codec[E, A](e: Codec[E], a: Codec[A]) -> Codec[Except[E, A]]:
     def dec(j: object, path: str) -> Except[E, A]:
         o = decode_object(j, path, _EXCEPT)
         if "ok" in o:
-            return Ok(a.decode_value(o["ok"], key_path(path, "ok")))
+            return Ok(a.decode_in(o["ok"], path, ".ok"))
         if "error" in o:
-            return Err(e.decode_value(o["error"], key_path(path, "error")))
+            return Err(e.decode_in(o["error"], path, ".error"))
         _fail(path, _EXCEPT, j)
 
     return Codec(enc, dec)
@@ -1306,7 +1677,7 @@ def prod_codec[A, B](a: Codec[A], b: Codec[B]) -> Codec[tuple[A, B]]:
         xs = _as_list(j)
         if xs is None or len(xs) != 2:
             _fail(path, "a pair (an array of 2 elements)", j)
-        return (a.decode_value(xs[0], f"{path}[0]"), b.decode_value(xs[1], f"{path}[1]"))
+        return (a.decode_in(xs[0], path, "[0]"), b.decode_in(xs[1], path, "[1]"))
 
     return Codec(enc, dec)
 
@@ -1327,15 +1698,14 @@ def map_codec[K, V](k: Codec[K], v: Codec[V]) -> Codec[Mapping[K, V]]:
         es = cast(list[object], j)
         out: dict[K, V] = {}
         for i, e in enumerate(es):
-            p = f"{path}[{i}]"
             kv = _as_list(e)
             if kv is None or len(kv) != 2:
-                _fail(p, "a [key, value] pair", e)
-            x = k.decode_value(kv[0], f"{p}[0]")
-            out[x] = v.decode_value(kv[1], f"{p}[1]")
+                _fail(f"{path}[{i}]", "a [key, value] pair", e)
+            x = k.decode_in(kv[0], path, f"[{i}][0]")
+            out[x] = v.decode_in(kv[1], path, f"[{i}][1]")
         if len(out) != len(es):
             raise DecodeError(path, "duplicate key in a map")
-        return out
+        return PMap(out)
 
     return Codec(enc, dec)
 
@@ -1351,10 +1721,10 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
         if not isinstance(j, list):
             _fail(path, "an array (a set)", j)
         xs = cast(list[object], j)
-        out = {k.decode_value(x, f"{path}[{i}]"): None for i, x in enumerate(xs)}
+        out = {k.decode_in(x, path, f"[{i}]"): None for i, x in enumerate(xs)}
         if len(out) != len(xs):
             raise DecodeError(path, "duplicate element in a set")
-        return out
+        return PMap(out)
 
     return Codec(enc, dec)
 
@@ -1393,7 +1763,7 @@ def decode_field[T](o: Mapping[str, object], path: str, key: str, c: Codec[T]) -
     error. Fields the type does not have are ignored."""
     if key not in o:
         raise DecodeError(path, f'missing field "{key}"')
-    return c.decode_value(o[key], key_path(path, key))
+    return c.decode_in(o[key], path, key_path("", key))
 
 
 def decode_tag[T: str](o: Mapping[str, object], path: str, type_: str, tags: tuple[T, ...]) -> T:

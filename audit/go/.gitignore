@@ -1,0 +1,5 @@
+# rebuilt by run.sh: Lake's output, the generated Go, Lean's expected values
+/probe/.lake/
+/probe/gen/
+/probe/expected/
+/probe/core*

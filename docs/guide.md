@@ -96,7 +96,7 @@ lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 | `rb` | one `.rb` file per module (`billing/refund.rb`, `module Billing::Refund`) and `runtime.rb` |
 | `py` | a package (`billing/refund.py`, `__init__.py`, `py.typed`) and `leanto_rt.py` |
 | `java` | `billing/Refund.java`-style sources and the runtime package `leanto/rt/` |
-| `go` | a Go module (`go.mod`, one package per module, runtime package `rt`); `--module <path>` sets its path (default `leanto.gen`) |
+| `go` | a Go module (`go.mod`, one package per module, runtime package `rt`); `--module <path>` sets its path (default `leanto.gen`); with `--no-go-mod`, no `go.mod`: the packages join the host's own module (`--out rules --module example.com/app/rules` inside module `example.com/app`) |
 | `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`) |
 
 With `--runtime package`, every language leaves the runtime out and imports the installed one ([Install the runtime](#install-the-runtime)).
@@ -185,7 +185,9 @@ elan would download from someone else's GitHub releases) is not.
 ## Commands
 
 `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
-(or package) per Lean module plus a small runtime. In every language it also
+(or package) per Lean module plus a small runtime. Generated Python needs
+Python 3.12 or later (it uses `type` aliases and `class C[T]`; importing it
+on an older Python raises an `ImportError` saying so). In every language it also
 writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
 leaves them out. `--runtime package` imports the runtime installed from
 this repository instead of writing it ([Install the runtime](#install-the-runtime)). The other commands:
@@ -215,7 +217,7 @@ the version is always leanto's own):
 | `ts` | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz` (the release's tarball of `@leanto/runtime`) | `@leanto/runtime` |
 | `go` | `go get github.com/jordw/leanto/runtime/go@v0.2.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.2.0`) | `github.com/jordw/leanto/runtime/go/rt` |
 | `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0", default-features = false }`, and its `bigint` feature turns on the runtime's | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
-| `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`) |
+| `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.2.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
 | `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.2.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.2.0")`) | `leanto.rt.*` from the jar (Java 21+) |
 
@@ -281,7 +283,48 @@ can still use it:
 
 Everything leanto generates from Lean's own library goes into one file:
 `Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, package `lean` in Go,
-module `lean` in Rust.
+module `lean` in Rust. In Go, package `lean` holds the library's types
+(`Ordering`, `BEq`, …) and its functions go to `internal/leanfn`: they are
+exported for the other generated packages, and some update an argument in
+place, so code outside the generated module cannot import them.
+
+### Go: values the host makes
+
+Go cannot express some of Lean's guarantees in types, so a few Go values
+are no Lean value. Generated code assumes it never gets one:
+
+- **Zero values and conversions.** An enum is a `string` type
+  (`type Color string`), a union an interface: `Color("purple")`, the zero
+  value `""`, and a union field left out of a struct literal (`nil`)
+  type-check. A match on one panics with an `*rt.InvalidValueError`
+  naming the Lean type and the value; `Encode` panics with it too, and
+  `TryEncode` returns it. Use the constants (`ColorRed`) and set every
+  field.
+- **Strings and runes.** A Lean `String` is valid UTF-8 and a `Char` a
+  Unicode scalar value. Pass only such values (`utf8.ValidString`,
+  `rt.IsScalar`): functions do not check their arguments (that would cost
+  O(n) on every call), and on invalid input their results break Lean's own
+  theorems; the encoders reject them.
+- **Slices are kept, not copied.** A function may return (inside its
+  result) a slice you passed it. Do not write to a slice after passing it:
+  the Lean value holding it would change.
+- **Equality.** `==` on an `rt.HashMap`, or on a struct holding one,
+  compares versions, not entries; use `m.Equal(o, eq)` or `rt.MapEqual`.
+  Other values compare with `==` as their Lean `BEq` would only when they
+  hold no slices and no maps (Go rejects `==` on slices at compile time).
+- **JSON.** Use the codecs (`<Type>Codec()`). `encoding/json` encodes
+  `rt.Nat` and `rt.Int` as the codecs do, refuses `rt.Option`, `rt.Except`
+  and `rt.HashMap` with an error, and cannot decode a union (an interface).
+  Input nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`.
+- **Names.** Exported names are MixedCaps; when two Lean names give the
+  same Go name (`fooBar`, `foo_bar`; a type `ShapeCircle` next to the
+  constructor `Shape.circle`; a function `fooCodec` next to `Foo`'s codec),
+  the later one gets a number (`FooBar2`). Lean module names map to
+  lowercase directories; two modules equal up to case are rejected.
+- **Deep recursion.** Tree and mutual recursion use the goroutine's stack.
+  Go's limit (1 GB by default, `debug.SetMaxStack`) is reached around
+  10^6–10^7 levels, and exceeding it ends the process (not a panic);
+  compiled Lean goes about ten times deeper.
 
 ### Several Java libraries in one application
 

@@ -11,4 +11,3 @@ rb	bad:inserted \:accepted	FZ-06
 rb	bad:string spelled "a\udc00":crash	FZ-07
 rb	bad:string spelled "\ud800":crash	FZ-07
 rb	bad:string spelled "\ud83d\u0041":accepted	FZ-07
-py	deep:treeSummary:crash	FZ-09

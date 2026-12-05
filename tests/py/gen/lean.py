@@ -187,11 +187,11 @@ def int_pow(x: int, x2: int) -> int:
     """Lean: `Int.pow` (Init/Data/Int/Basic.lean:394)."""
     if 0 <= x:
         a = max(x, 0)
-        return a ** x2
+        return rt.nat_pow(a, x2)
     elif rt.nat_mod(x2, 2) == 0:
-        return abs(x) ** x2
+        return rt.nat_pow(abs(x), x2)
     else:
-        return -abs(x) ** x2
+        return -rt.nat_pow(abs(x), x2)
 
 
 def _list_get_last[A](x: tuple[A, ...]) -> A:
@@ -306,26 +306,6 @@ def list_rotate_left[A](xs: tuple[A, ...], i: int) -> tuple[A, ...]:
         return zs + ys
 
 
-def _list_find_idx_go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> int:
-    """Lean: `List.findIdx.go` (Init/Data/List/Basic.lean:1693)."""
-    i: int = 0
-    while True:
-        if i >= len(a2):
-            return a3
-        else:
-            head = a2[i]
-            if p(head):
-                return a3
-            else:
-                i, a3 = i + 1, a3 + 1
-                continue
-
-
-def list_idx_of[A](inst: BEq[A], a2: A, l: tuple[A, ...]) -> int:
-    """Lean: `List.idxOf` (Init/Data/List/Basic.lean:1701)."""
-    return _list_find_idx_go(lambda x: inst.beq(x, a2), l, 0)
-
-
 def list_find_idx__go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> int | None:
     """Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)."""
     i: int = 0
@@ -344,23 +324,6 @@ def list_find_idx__go[A](p: Callable[[A], bool], a2: tuple[A, ...], a3: int) -> 
 def list_idx_of_[A](inst: BEq[A], a2: A, l: tuple[A, ...]) -> int | None:
     """Lean: `List.idxOf?` (Init/Data/List/Basic.lean:1736)."""
     return list_find_idx__go(lambda x: inst.beq(x, a2), l, 0)
-
-
-def list_lookup[A, B](inst: BEq[A], x: A, x2: tuple[tuple[A, B], ...]) -> B | None:
-    """Lean: `List.lookup` (Init/Data/List/Basic.lean:1816)."""
-    i: int = 0
-    while True:
-        if i >= len(x2):
-            return None
-        else:
-            head = x2[i]
-            fst = head[0]
-            snd = head[1]
-            if inst.beq(x, fst):
-                return snd
-            else:
-                i = i + 1
-                continue
 
 
 def fin_add(n: int, x: int, x2: int) -> int:
@@ -441,19 +404,9 @@ def inst_to_string_string() -> ToString[str]:
     return ToString(to_string=lambda s: s)
 
 
-def inst_to_string_bool() -> ToString[bool]:
-    """Lean: `instToStringBool` (Init/Data/ToString/Basic.lean:46)."""
-    def _f(b: bool) -> str:
-        if b:
-            return "true"
-        else:
-            return "false"
-    return ToString(to_string=_f)
-
-
 def inst_to_string_nat() -> ToString[int]:
     """Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)."""
-    return ToString(to_string=lambda n: rt.int_str(n))
+    return ToString(to_string=lambda n: rt.nat_repr(n))
 
 
 def inst_to_string_prod[A, B](inst: ToString[A], inst2: ToString[B]) -> ToString[tuple[A, B]]:
@@ -542,7 +495,7 @@ def int_bmod(x: int, m: int) -> int:
 def list_get_last_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
     """Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)."""
     if len(x) == 0:
-        return rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + rt.int_str(64) + ":" + rt.int_str(13) + ": " + "empty list", inst.default)
+        return rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + rt.nat_repr(64) + ":" + rt.nat_repr(13) + ": " + "empty list", inst.default)
     else:
         return _list_get_last(x)
 
@@ -550,7 +503,7 @@ def list_get_last_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
 def list_head_[A](inst: Inhabited[A], x: tuple[A, ...]) -> A:
     """Lean: `List.head!` (Init/Data/List/BasicAux.lean:71)."""
     if len(x) == 0:
-        return rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + rt.int_str(80) + ":" + rt.int_str(12) + ": " + "empty list", inst.default)
+        return rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + rt.nat_repr(80) + ":" + rt.nat_repr(12) + ": " + "empty list", inst.default)
     else:
         head = x[0]
         return head
@@ -570,7 +523,7 @@ def _fin_foldr_loop[A](n: int, f: Callable[[int, A], A], i: int, a2: A) -> A:
 def option_get_[A](inst: Inhabited[A], x: A | None) -> A:
     """Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17)."""
     if x is None:
-        return rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + rt.int_str(22) + ":" + rt.int_str(14) + ": " + "value is none", inst.default)
+        return rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + rt.nat_repr(22) + ":" + rt.nat_repr(14) + ": " + "value is none", inst.default)
     else:
         val = x
         return val
@@ -1047,7 +1000,7 @@ def leanto_impl_string_replace_p(s: str, p: Callable[[str], bool], r: str) -> st
             return rt.strbuf_add(acc, r)
         else:
             return rt.strbuf_add(acc, c)
-    return "".join(functools.reduce(_f, tuple(s), [""]))
+    return rt.strbuf_str(functools.reduce(_f, tuple(s), [""]))
 
 
 def _leanto_impl_drop_copies(pl: tuple[str, ...], x: int, x2: tuple[str, ...]) -> tuple[str, ...]:
@@ -1171,7 +1124,7 @@ def leanto_impl_raw_get_bang(s: str, p: int) -> str:
     if y:
         return rt.string_get(s, p)
     else:
-        return rt.panic("PANIC at " + "Leanto.Impl.rawGetBang" + " " + "Leanto.Impl" + ":" + rt.int_str(249) + ":" + rt.int_str(7) + ": " + "invalid `String.Pos` at `String.get!`", char_inst_inhabited().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.rawGetBang" + " " + "Leanto.Impl" + ":" + rt.nat_repr(249) + ":" + rt.nat_repr(7) + ": " + "invalid `String.Pos` at `String.get!`", char_inst_inhabited().default)
 
 
 def leanto_impl_pos_get_(s: str, p: int) -> str | None:
@@ -1185,7 +1138,7 @@ def leanto_impl_pos_get_(s: str, p: int) -> str | None:
 def leanto_impl_pos_get_bang(s: str, p: int) -> str:
     """Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:259)."""
     if p == rt.string_utf8_size(s):
-        return rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + rt.int_str(261) + ":" + rt.int_str(29) + ": " + "Cannot retrieve character at end position", char_inst_inhabited().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.posGetBang" + " " + "Leanto.Impl" + ":" + rt.nat_repr(261) + ":" + rt.nat_repr(29) + ": " + "Cannot retrieve character at end position", char_inst_inhabited().default)
     else:
         return rt.string_get(s, p)
 
@@ -1201,7 +1154,7 @@ def leanto_impl_pos_next_(s: str, p: int) -> int | None:
 def leanto_impl_pos_next_bang(s: str, p: int) -> int:
     """Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:268)."""
     if p == rt.string_utf8_size(s):
-        return rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + rt.int_str(270) + ":" + rt.int_str(29) + ": " + "Cannot advance the end position", inst_inhabited_nat().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.posNextBang" + " " + "Leanto.Impl" + ":" + rt.nat_repr(270) + ":" + rt.nat_repr(29) + ": " + "Cannot advance the end position", inst_inhabited_nat().default)
     else:
         return p + char_utf8_size(rt.string_get(s, p))
 
@@ -1217,7 +1170,7 @@ def leanto_impl_pos_prev_(s: str, p: int) -> int | None:
 def leanto_impl_pos_prev_bang(s: str, p: int) -> int:
     """Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:278)."""
     if p == 0:
-        return rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + rt.int_str(280) + ":" + rt.int_str(16) + ": " + "The start position has no previous position", inst_inhabited_nat().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.posPrevBang" + " " + "Leanto.Impl" + ":" + rt.nat_repr(280) + ":" + rt.nat_repr(16) + ": " + "The start position has no previous position", inst_inhabited_nat().default)
     else:
         return rt.string_prev(s, p)
 
@@ -1235,7 +1188,7 @@ def leanto_impl_pos_bang(s: str, p: int) -> int:
     if rt.string_is_valid(s, p):
         return p
     else:
-        return rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + rt.int_str(287) + ":" + rt.int_str(46) + ": " + "Offset is not at a valid UTF-8 character boundary", inst_inhabited_nat().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.posBang" + " " + "Leanto.Impl" + ":" + rt.nat_repr(287) + ":" + rt.nat_repr(46) + ": " + "Offset is not at a valid UTF-8 character boundary", inst_inhabited_nat().default)
 
 
 def leanto_impl_slice_(s: str, b: int, e: int) -> str | None:
@@ -1251,7 +1204,7 @@ def leanto_impl_slice_bang(s: str, b: int, e: int) -> str:
     if b <= e:
         return rt.string_extract(s, b, e)
     else:
-        return rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + rt.int_str(304) + ":" + rt.int_str(35) + ": " + "Starting position must be less than or equal to end position.", string_inst_inhabited().default)
+        return rt.panic("PANIC at " + "Leanto.Impl.sliceBang" + " " + "Leanto.Impl" + ":" + rt.nat_repr(304) + ":" + rt.nat_repr(35) + ": " + "Starting position must be less than or equal to end position.", string_inst_inhabited().default)
 
 
 def leanto_impl_split_from(p: Callable[[str], bool], incl: bool, x: tuple[str, ...], x2: tuple[str, ...], x3: tuple[str, ...]) -> tuple[str, ...]:
@@ -1287,7 +1240,7 @@ def leanto_impl_split_from(p: Callable[[str], bool], incl: bool, x: tuple[str, .
 def leanto_impl_string_split_s(s: str, p: str) -> tuple[str, ...]:
     """Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330)."""
     if p == "":
-        return rt.list_cons("", tuple(c for c in tuple(s)) + rt.list_cons("", ()))
+        return rt.list_cons("", tuple(c for c in tuple(s)) + ("",))
     else:
         return rt.string_split_on(s, p)
 
@@ -1309,32 +1262,7 @@ def leanto_impl_string_split_inclusive_s(s: str, p: str) -> tuple[str, ...]:
         if y == "":
             return x17 + ()
         else:
-            return x17 + rt.list_cons(y, ())
-
-
-def leanto_ir_own_key_str_to_string_to_string_to_string(x: tuple[str, ...]) -> str:
-    """Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254)."""
-    if len(x) == 0:
-        return "[]"
-    else:
-        head = x[0]
-        tail = x[1:]
-        if len(tail) == 0:
-            return "[" + head + "]"
-        else:
-            return _leanto_ir_own_key_str_to_string_to_string_to_string_foldl("[" + head, tail) + "]"
-
-
-def _leanto_ir_own_key_str_to_string_to_string_to_string_foldl(x: str, x2: tuple[str, ...]) -> str:
-    """Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254)."""
-    i: int = 0
-    while True:
-        if i >= len(x2):
-            return x
-        else:
-            head = x2[i]
-            x, i = x + ", " + head, i + 1
-            continue
+            return x17 + (y,)
 
 
 ordering_codec: rt.Codec[Ordering] = rt.enum_codec("Ordering", ("lt", "eq", "gt"))

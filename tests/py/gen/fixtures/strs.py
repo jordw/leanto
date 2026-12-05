@@ -178,7 +178,7 @@ def run_strs(op: str, arg: str) -> str:
                                                         return "0"
                                                 if x279:
                                                     cs = tuple(head)
-                                                    flags = tuple("".join(tuple(map(f3, rt.list_cons(char_is_whitespace(c11), rt.list_cons("A" <= c11 and c11 <= "Z", rt.list_cons("a" <= c11 and c11 <= "z", rt.list_cons("A" <= c11 and c11 <= "Z" or "a" <= c11 and c11 <= "z", rt.list_cons("A" <= c11 and c11 <= "Z" or "a" <= c11 and c11 <= "z" or "0" <= c11 and c11 <= "9", rt.list_cons("0" <= c11 and c11 <= "9", ()))))))))) + "".join(rt.list_cons(char_to_upper(c11), rt.list_cons(char_to_lower(c11), ()))) for c11 in cs)
+                                                    flags = tuple("".join(tuple(map(f3, (char_is_whitespace(c11), "A" <= c11 and c11 <= "Z", "a" <= c11 and c11 <= "z", "A" <= c11 and c11 <= "Z" or "a" <= c11 and c11 <= "z", "A" <= c11 and c11 <= "Z" or "a" <= c11 and c11 <= "z" or "0" <= c11 and c11 <= "9", "0" <= c11 and c11 <= "9")))) + "".join((char_to_upper(c11), char_to_lower(c11))) for c11 in cs)
                                                     o2 = leanto_impl_string_compare(head, head2)
                                                     i = y - 3
                                                     y12: str
@@ -216,7 +216,7 @@ def run_strs(op: str, arg: str) -> str:
                                                         y18 = "true"
                                                     else:
                                                         y18 = "false"
-                                                    x360 = head3.join(flags) + " " + rt.int_str(i) + " " + rt.int_str(i) + " " + ("" + rt.array_get_d(cs, y, "?")) + " " + y12 + " " + y13 + " " + y14 + " " + y15 + " " + y16 + " " + y17 + " " + y18 + " "
+                                                    x360 = head3.join(flags) + " " + rt.nat_repr(i) + " " + rt.nat_repr(i) + " " + ("" + rt.array_get_d(cs, y, "?")) + " " + y12 + " " + y13 + " " + y14 + " " + y15 + " " + y16 + " " + y17 + " " + y18 + " "
                                                     if y != 3:
                                                         return x360 + "true"
                                                     else:

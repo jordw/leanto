@@ -392,4 +392,4 @@ def join_with(sep: str, x: tuple[str, ...]) -> str:
 
 def describe(xs: tuple[int, ...]) -> str:
     """Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:67)."""
-    return "len=" + rt.int_str(len(xs)) + " sum=" + rt.int_str(functools.reduce(lambda x1, x2: x1 + x2, xs, 0)) + " first=" + rt.int_str(rt.head_d(xs, 0)) + " last=" + rt.int_str(list_get_last_d(xs, 0))
+    return "len=" + rt.nat_repr(len(xs)) + " sum=" + rt.nat_repr(functools.reduce(lambda x1, x2: x1 + x2, xs, 0)) + " first=" + rt.nat_repr(rt.head_d(xs, 0)) + " last=" + rt.nat_repr(list_get_last_d(xs, 0))

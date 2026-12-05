@@ -70,7 +70,7 @@ def main : IO Unit := do
   let posStrs := ["", "a", "é", "€", "😀", "aé€😀b", "L∃∀N", "𝒫(A)", "x,1é,€2,😀,", "a,,b,", "12ab34", "😀😀", "héllo, wörld"]
   let posPats := [",", "", "é", "😀", "ab", "l"]
   let posPatArgs := posStrs.flatMap fun s => posPats.map fun p => s!"{s}|{p}|0"
-  let posNumArgs := posStrs.flatMap fun s => [",", "😀"].flatMap fun p => [0, 1, 2, 3, 5, 100, 4294967297, 18446744073709551616].map fun n => s!"{s}|{p}|{n}"
+  let posNumArgs := posStrs.flatMap fun s => [",", "😀", ""].flatMap fun p => [0, 1, 2, 3, 5, 100, 4294967297, 18446744073709551616].map fun n => s!"{s}|{p}|{n}"
   -- the operations that ignore the pattern and the number run once per string
   let posOnce := posStrs.map fun s => s!"{s}|,|0"
   let pos := (["raw", "extract", "walk", "pos", "bangs"].flatMap fun w => posOnce.map (s!"pos.{w}", ·)) ++
@@ -85,7 +85,7 @@ def main : IO Unit := do
   -- generic code at an `Option` type (`Fixtures.GenericOption`): `-` is `none`
   let generic := ["last", "acc", "lookup", "two", "unit", "holder", "opts", "opts2", "twoOpts", "someLast",
       "someLast3", "lookupOpt", "holderOpts", "boxes", "pickLast", "pickMapped",
-      "trail", "trailKeep", "trailLoop"].flatMap
+      "trail", "trailKeep", "trailLoop", "tree"].flatMap
     fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
   -- old maps and arrays read after an update (`Fixtures.Aliasing`)
   let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
