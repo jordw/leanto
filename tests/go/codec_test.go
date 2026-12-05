@@ -121,6 +121,8 @@ func kase(kind string, args []string) check {
 			spike.ShapeCircle{R: n(2)}, spike.ShapeRect{W: n(3), H: n(4)}, spike.ShapeEmpty{}})
 	case "spike.posnat":
 		return c(spike.PosNatCodec(), spike.PosNatOne())
+	case "regress.odd":
+		return c(rt.ListCodec(regress.OddCodec()), regress.OddSample())
 	case "regress.labeled":
 		return c(rt.ListCodec(regress.LabeledCodec()), []regress.Labeled{regress.MkItem("t"), regress.LabeledBlank{}})
 	case "regress.wide":
@@ -208,7 +210,7 @@ func TestCodecsAgreeWithLeansEncodingOnEveryVector(t *testing.T) {
 		chk(t, v.JSON, v.Kind+" "+strings.Join(v.Args, " "))
 	}
 	// the TypeScript test's kinds: every one has vectors
-	eq(t, len(seen), 42, "kinds seen")
+	eq(t, len(seen), 43, "kinds seen")
 }
 
 // random is a small seeded generator (the TypeScript and Rust tests').

@@ -71,6 +71,7 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
     "spike.pairNat": lambda _: c(X.pair_codec(rt.nat_codec), X.swap(X.Pair(1, 2))),
     "spike.shapes": lambda _: c(rt.list_codec(X.shape_codec), (X.Circle(2), X.Rect(3, 4), X.Empty())),
     "spike.posnat": lambda _: c(X.pos_nat_codec, X.pos_nat_one()),
+    "regress.odd": lambda _: c(rt.list_codec(G.odd_codec), G.odd_sample()),
     "regress.labeled": lambda _: c(rt.list_codec(G.labeled_codec), (G.mk_item("t"), G.Blank())),
     "regress.wide": lambda _: c(rt.prod_codec(G.narrow_codec, G.wide_codec), (G.narrow(G.bump_a(WIDE)), G.bump_a(WIDE))),
     "regress.pt": lambda _: c(rt.list_codec(G.pt_codec), (G.Pt(0, -5), G.Pt(7, 123456789012345678901234567890))),
@@ -108,7 +109,7 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
 
 
 def test_codecs_agree_with_leans_encoding_on_every_vector() -> None:
-    assert len(VECTORS) == 107
+    assert len(VECTORS) == 108
     seen: set[str] = set()
     for v in VECTORS:
         kind: str = v["kind"]

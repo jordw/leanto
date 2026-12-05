@@ -410,6 +410,109 @@ func CrossCodec() rt.Codec[Cross] {
 	}
 }
 
+// Mode is Lean's `Fixtures.Regress.Mode`.
+type Mode string
+
+const (
+	ModeOn  Mode = "on'"
+	ModeOff Mode = "off"
+)
+
+// ModeCodec is the JSON codec of Mode (Lean `Fixtures.Regress.Mode`, docs/design.md §3.5).
+func ModeCodec() rt.Codec[Mode] {
+	return rt.Codec[Mode]{
+		Enc: func(v Mode, out *[]byte) {
+			rt.JSONStr(out, string(v))
+		},
+		Dec: func(j rt.JSON, path string) Mode {
+			return []Mode{ModeOn, ModeOff}[rt.DecodeEnum(j, path, "Mode", "on'", "off")]
+		},
+	}
+}
+
+// Move is Lean's `Fixtures.Regress.Move`.
+// It is one of the structs below, which implement it.
+type Move interface {
+	isMove()
+}
+
+// MoveGo is `Fixtures.Regress.Move.go_`.
+type MoveGo struct {
+	Steps rt.Nat
+}
+
+func (MoveGo) isMove() {}
+
+// MoveStay is `Fixtures.Regress.Move.stay`.
+type MoveStay struct{}
+
+func (MoveStay) isMove() {}
+
+// MoveCodec is the JSON codec of Move (Lean `Fixtures.Regress.Move`, docs/design.md §3.5).
+func MoveCodec() rt.Codec[Move] {
+	return rt.Codec[Move]{
+		Enc: func(v Move, out *[]byte) {
+			switch c := v.(type) {
+			case MoveGo:
+				rt.JSONTag(out, "go'")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "steps")
+				rt.NatCodec().Enc(c.Steps, out)
+				*out = append(*out, '}')
+			case MoveStay:
+				rt.JSONTag(out, "stay")
+				*out = append(*out, '}')
+			}
+		},
+		Dec: func(j rt.JSON, path string) Move {
+			o := rt.DecodeObject(j, path, "a Move (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Move", "go'", "stay") {
+			case 0:
+				return MoveGo{Steps: rt.DecodeField(o, path, "steps", rt.NatCodec())}
+			default:
+				return MoveStay{}
+			}
+		},
+	}
+}
+
+// Odd is Lean's `Fixtures.Regress.Odd`.
+type Odd struct {
+	Get  rt.Option[rt.Nat]
+	Head string
+	Tag  string
+	Mode Mode
+	Move Move
+}
+
+// OddCodec is the JSON codec of Odd (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5).
+func OddCodec() rt.Codec[Odd] {
+	return rt.Codec[Odd]{
+		Enc: func(v Odd, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "get?")
+			rt.OptionCodec(rt.NatCodec()).Enc(v.Get, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "head!")
+			rt.StringCodec().Enc(v.Head, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "tag_")
+			rt.StringCodec().Enc(v.Tag, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "mode")
+			ModeCodec().Enc(v.Mode, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "move")
+			MoveCodec().Enc(v.Move, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path string) Odd {
+			o := rt.DecodeObject(j, path, "a Odd (an object)")
+			return Odd{Get: rt.DecodeField(o, path, "get?", rt.OptionCodec(rt.NatCodec())), Head: rt.DecodeField(o, path, "head!", rt.StringCodec()), Tag: rt.DecodeField(o, path, "tag_", rt.StringCodec()), Mode: rt.DecodeField(o, path, "mode", ModeCodec()), Move: rt.DecodeField(o, path, "move", MoveCodec())}
+		},
+	}
+}
+
 // appendLoopForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419).
 func appendLoopForInLoop(as2 [][]rt.Nat, as_ [][]rt.Nat, b []rt.Nat) []rt.Nat {
 	i := 0
@@ -961,4 +1064,9 @@ func LiveTag(adds []rt.Pair[string, rt.Nat], removed []rt.Pair[string, rt.Nat], 
 func AppendLoop(xss [][]rt.Nat) []rt.Nat {
 	out := []rt.Nat{}
 	return appendLoopForInLoop(xss, xss, out)
+}
+
+// OddSample is Lean's `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450).
+func OddSample() []Odd {
+	return []Odd{{Get: rt.Some(rt.NatOf(3)), Head: "h", Tag: "t", Mode: ModeOn, Move: MoveGo{Steps: rt.NatOf(2)}}, {Get: rt.None[rt.Nat](), Head: "", Tag: "", Mode: ModeOff, Move: MoveStay{}}}
 }

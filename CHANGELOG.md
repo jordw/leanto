@@ -203,6 +203,15 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `a.push (fun _ => a.size)` or `a.set! i (fun _ => a.size)` changed what
   the closure saw. Only reads (a size, an element, a fold) may appear there
   now; TypeScript's `appendOwned` is also safe on `xs ++ xs`.
+- JSON (all six languages): keys and constructor strings are Lean's names
+  as written, as `Leanto.EncodeJson` writes them. A field `get?` was
+  `"get_"` in generated codecs and `"get?"` in Lean, so each rejected the
+  other's JSON; likewise constructors such as `on'`. In TypeScript and
+  Python an enum value (and a union's `tag`) is now that string. An object
+  with a repeated key, and an `Except` object with both `ok` and `error`,
+  are rejected by every decoder, as by Lean; TypeScript has
+  `rt.parseJson(text)` for JSON text, since `JSON.parse` keeps the last of
+  a repeated key.
 - `sorry` in exported code or its dependencies, proofs included
   (`Nat53.mk (max53 + 1) (by sorry)`), is a located error, as
   docs/design.md §3.6 always said; it used to lower.

@@ -63,6 +63,20 @@ export interface Cross {
   readonly k: bigint;
 }
 
+export type Mode = "on'" | "off";
+
+export type Move =
+  | { readonly tag: "go'"; readonly steps: bigint }
+  | { readonly tag: "stay" };
+
+export interface Odd {
+  readonly get_: bigint | null;
+  readonly head_: string;
+  readonly tag_: string;
+  readonly mode: Mode;
+  readonly move: Move;
+}
+
 /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419) */
 function appendLoop_forInLoop(_as2: ReadonlyArray<readonly bigint[]>, as_: ReadonlyArray<readonly bigint[]>, b: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
@@ -590,4 +604,9 @@ export function liveTag(adds: ReadonlyArray<readonly [string, bigint]>, removed:
 export function appendLoop(xss: ReadonlyArray<readonly bigint[]>): readonly bigint[] {
   const out: readonly bigint[] = [];
   return appendLoop_forInLoop(xss, xss, out);
+}
+
+/** Lean: `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450) */
+export function oddSample(): readonly Odd[] {
+  return [{ get_: 3n, head_: "h", tag_: "t", mode: "on'", move: { tag: "go'", steps: 2n } }, { get_: null, head_: "", tag_: "", mode: "off", move: { tag: "stay" } }];
 }

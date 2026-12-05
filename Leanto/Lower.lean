@@ -5,6 +5,7 @@ import Leanto.Unrecurse
 import Leanto.Bounded
 import Leanto.Impl
 import Leanto.Lcnf
+import Leanto.Json
 
 /-!
 # LCNF → Core IR
@@ -972,14 +973,15 @@ where
         (fields.filterMap id |>.map fun (o, f) => (o, f.name))
       params := ps
       ctors := ctors ++ [(c, fields.map (·.map (·.2.name)))]
-      irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap (·.map (·.2)) }]
+      irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap (·.map (·.2)),
+                               tag := c.getString! }]
     checkDistinct s!"constructors of `{n}`"
       (iv.ctors.map fun c => (Name.mkSimple c.getString!, localBase (Name.mkSimple c.getString!)))
     let isStruct := isStructure env n
     let isEnum := !isStruct && params.isEmpty && irCtors.all (·.fields.isEmpty)
     let decl :=
       if isStruct then .struct n params (irCtors.head!.fields)
-      else if isEnum then .enum n (irCtors.map (·.name))
+      else if isEnum then .enum n (irCtors.map (·.name)) (irCtors.map (·.jsonTag))
       else .union n params irCtors
     modify fun s => { s with
       types := s.types.insert n { decl, numParams := iv.numParams, ctors, isStruct, isEnum }
@@ -1023,7 +1025,9 @@ where
           fields := fields ++ [none]
           bvs := "_" :: bvs
         else
-          fields := fields ++ [some (b, { name := localBase b, ty := ← lowerTy {} bvs d })]
+          -- JSON keys are Lean's names, as `Leanto.EncodeJson` writes them
+          let key := Leanto.EncodeJson.Deriving.key b
+          fields := fields ++ [some (b, { name := localBase b, ty := ← lowerTy {} bvs d, key })]
           bvs := "_" :: bvs
         e := body
         i := i + 1

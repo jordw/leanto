@@ -299,6 +299,10 @@
   "[{\"x\":\"0\",\"y\":\"-5\"},{\"x\":\"7\",\"y\":\"123456789012345678901234567890\"}]",
   "args": []},
  {"kind": "regress.widths", "json": "[\"255\",\"12884901885\"]", "args": []},
+ {"kind": "regress.odd",
+  "json":
+  "[{\"get?\":\"3\",\"head!\":\"h\",\"tag_\":\"t\",\"mode\":\"on'\",\"move\":{\"tag\":\"go'\",\"steps\":\"2\"}},{\"get?\":null,\"head!\":\"\",\"tag_\":\"\",\"mode\":\"off\",\"move\":{\"tag\":\"stay\"}}]",
+  "args": []},
  {"kind": "semantics.pt", "json": "{\"x\":\"-1\",\"y\":\"1\"}", "args": []},
  {"kind": "semantics.enums",
   "json": "[\"spades\",[\"red\",\"blue\"]]",

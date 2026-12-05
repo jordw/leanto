@@ -50688,7 +50688,28 @@
    {"params": [],
     "name": "Fixtures.Regress.Cross",
     "k": "struct",
-    "fields": [{"ty": "nat", "name": "k"}]}],
+    "fields": [{"ty": "nat", "name": "k"}]},
+   {"tags": ["on'", "off"],
+    "name": "Fixtures.Regress.Mode",
+    "k": "enum",
+    "ctors": ["on_", "off"]},
+   {"params": [],
+    "name": "Fixtures.Regress.Move",
+    "k": "union",
+    "ctors":
+    [{"tag": "go'", "name": "go_", "fields": [{"ty": "nat", "name": "steps"}]},
+     {"name": "stay", "fields": []}]},
+   {"params": [],
+    "name": "Fixtures.Regress.Odd",
+    "k": "struct",
+    "fields":
+    [{"ty": {"of": "nat", "k": "option"}, "name": "get_", "key": "get?"},
+     {"ty": "string", "name": "head_", "key": "head!"},
+     {"ty": "string", "name": "tag"},
+     {"ty": {"name": "Fixtures.Regress.Mode", "k": "named", "args": []},
+      "name": "mode"},
+     {"ty": {"name": "Fixtures.Regress.Move", "k": "named", "args": []},
+      "name": "move"}]}],
   "shared": {},
   "module": "Fixtures.Regress",
   "hidden":
@@ -52967,6 +52988,61 @@
        [{"name": "xss", "k": "var"},
         {"name": "xss", "k": "var"},
         {"name": "out", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 450, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Fixtures.Regress.Odd", "k": "named", "args": []},
+     "k": "list"},
+    "params": [],
+    "name": "Fixtures.Regress.oddSample",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Fixtures.Regress.Odd",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"tag": {"lit": {"value": "t", "k": "str"}, "k": "lit"},
+          "move":
+          {"ty": "Fixtures.Regress.Move",
+           "k": "construct",
+           "ctor": "go_",
+           "args": {"steps": {"lit": {"value": "2", "k": "nat"}, "k": "lit"}}},
+          "mode":
+          {"ty": "Fixtures.Regress.Mode",
+           "k": "construct",
+           "ctor": "on_",
+           "args": {}},
+          "head_": {"lit": {"value": "h", "k": "str"}, "k": "lit"},
+          "get_":
+          {"op": "option_some",
+           "k": "prim",
+           "args": [{"lit": {"value": "3", "k": "nat"}, "k": "lit"}]}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"ty": "Fixtures.Regress.Odd",
+           "k": "construct",
+           "ctor": "mk",
+           "args":
+           {"tag": {"lit": {"value": "", "k": "str"}, "k": "lit"},
+            "move":
+            {"ty": "Fixtures.Regress.Move",
+             "k": "construct",
+             "ctor": "stay",
+             "args": {}},
+            "mode":
+            {"ty": "Fixtures.Regress.Mode",
+             "k": "construct",
+             "ctor": "off",
+             "args": {}},
+            "head_": {"lit": {"value": "", "k": "str"}, "k": "lit"},
+            "get_": {"op": "option_none", "k": "prim", "args": []}}},
+          {"op": "list_nil", "k": "prim", "args": []}]}]},
       "k": "return"}]}],
   "classes": []},
  {"types":

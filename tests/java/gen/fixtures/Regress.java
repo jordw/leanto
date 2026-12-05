@@ -464,6 +464,116 @@ public final class Regress {
     }
   }
 
+  /** Lean: `Fixtures.Regress.Mode` */
+  public enum Mode {
+    on_, off;
+
+    /** JSON codec of `Mode` (Lean `Fixtures.Regress.Mode`, docs/design.md §3.5). */
+    public static final Codec<Regress.Mode> CODEC = Codec.of(
+        (v, out) -> {
+          Codecs.str(out, switch (v) {
+            case on_ -> "on'";
+            case off -> "off";
+          });
+        },
+        (j, path) -> {
+          return Regress.Mode.values()[Codecs.decodeEnum(j, path, "Mode", "on'", "off")];
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.Mode fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
+
+  /** Lean: `Fixtures.Regress.Move` */
+  public sealed interface Move {
+    record Go_(BigInteger steps) implements Move {}
+    record Stay() implements Move {}
+
+    /** JSON codec of `Move` (Lean `Fixtures.Regress.Move`, docs/design.md §3.5). */
+    public static final Codec<Regress.Move> CODEC = Codec.of(
+        (v, out) -> {
+          switch (v) {
+            case Regress.Move.Go_ c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "go'");
+              out.append(',');
+              Codecs.key(out, "steps");
+              Codecs.NAT.encodeInto(c.steps(), out);
+              out.append('}');
+            }
+            case Regress.Move.Stay c -> {
+              out.append('{');
+              Codecs.key(out, "tag");
+              Codecs.str(out, "stay");
+              out.append('}');
+            }
+          }
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Move (an object with a \"tag\")");
+          return switch (Codecs.decodeTag(o, path, "Move", "go'", "stay")) {
+            case 0 -> new Regress.Move.Go_(Codecs.decodeField(o, path, "steps", Codecs.NAT));
+            default -> new Regress.Move.Stay();
+          };
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    default String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.Move fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
+
+  /** Lean: `Fixtures.Regress.Odd` */
+  public record Odd(Optional<BigInteger> get_, String head_, String tag, Mode mode, Move move) {
+    /** JSON codec of `Odd` (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5). */
+    public static final Codec<Regress.Odd> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "get?");
+          Codecs.option(Codecs.NAT).encodeInto(v.get_(), out);
+          out.append(',');
+          Codecs.key(out, "head!");
+          Codecs.STRING.encodeInto(v.head_(), out);
+          out.append(',');
+          Codecs.key(out, "tag_");
+          Codecs.STRING.encodeInto(v.tag(), out);
+          out.append(',');
+          Codecs.key(out, "mode");
+          Regress.Mode.CODEC.encodeInto(v.mode(), out);
+          out.append(',');
+          Codecs.key(out, "move");
+          Regress.Move.CODEC.encodeInto(v.move(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Odd (an object)");
+          return new Regress.Odd(Codecs.decodeField(o, path, "get?", Codecs.option(Codecs.NAT)), Codecs.decodeField(o, path, "head!", Codecs.STRING), Codecs.decodeField(o, path, "tag_", Codecs.STRING), Codecs.decodeField(o, path, "mode", Regress.Mode.CODEC), Codecs.decodeField(o, path, "move", Regress.Move.CODEC));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.Odd fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
+
   /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419) */
   private static List<BigInteger> appendLoop_forInLoop(List<List<BigInteger>> as2, List<List<BigInteger>> as_, List<BigInteger> b) {
     int i = 0;
@@ -991,5 +1101,10 @@ public final class Regress {
   public static List<BigInteger> appendLoop(List<List<BigInteger>> xss) {
     List<BigInteger> out = Rt.own(List.of());
     return appendLoop_forInLoop(xss, xss, out);
+  }
+
+  /** Lean: `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450) */
+  public static List<Odd> oddSample() {
+    return Rt.cons(new Odd(Optional.of(BigInteger.valueOf(3)), "h", "t", Mode.on_, new Move.Go_(BigInteger.TWO)), Rt.cons(new Odd(Optional.empty(), "", "", Mode.off, new Move.Stay()), List.of()));
   }
 }

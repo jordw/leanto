@@ -67,6 +67,19 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     (reproduced: equal states, different hashes); no explore count
     changed at the tested bounds.
   - *Item 8, `Leanto.Impl`*: see the next entry.
+  - *Fuzz findings FZ-01..03 (audit/fuzz/REPORT.md).* Duplicate object
+    keys and an `Except` object with both keys were accepted by all six
+    (`bin/fuzz --case` repros; now rejected, with one message in every
+    language, and their `expected.tsv` lines removed). FZ-03, field names
+    that are not identifiers: Lower kept only the generated name
+    (`localBase`: `get?` → `get_`), so every codec wrote that. The IR now
+    carries Lean's names beside it (`Field.key`, `Ctor.tag`, an enum's
+    `tags`; printed in tests/ir only where they differ), and the same holds
+    for constructor strings (`on'`, `go'`), which the report did not list.
+    Python and TypeScript, whose enum values are strings, use Lean's names
+    as the values, so their codecs stay the identity; Go's enum constants
+    take them as their string values. `regress.odd` in
+    tests/vectors/Codecs.lean checks all six against Lean's encoder.
 
 - **`Leanto.Impl` proved against Lean's library (2026-12-05).** The ~60
   definitions Lower calls instead of a library string function were checked

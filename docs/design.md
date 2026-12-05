@@ -551,16 +551,21 @@ vectors:
   JSON numbers; `UIntN` below 2^N.
 - `Bool` → boolean; `String` → string (a lone surrogate is rejected);
   `Char` → a string of one code point; `Unit` → `null`.
-- Structures → objects keyed by Lean field names (camelCase as written),
-  in declaration order; proof fields are left out.
-- Enums → strings. Unions → `{"tag": "<ctor>", ...fields}`. A field named
-  `tag` is written `tag_`, in structures and unions alike (as the TS
-  property is).
+- Structures → objects keyed by Lean field names exactly as written
+  (camelCase, and `get?`, `head!`, `x'` too, though the generated property
+  is `get_`), in declaration order; proof fields are left out.
+- Enums → strings. Unions → `{"tag": "<ctor>", ...fields}`. The strings are
+  Lean's constructor names as written (`on'`; in TypeScript and Python an
+  enum value is that string). A field named `tag` is written `tag_`, in
+  structures and unions alike (as the TS property is). Lower keeps Lean's
+  names in the IR next to the generated ones (`Field.key`, `Ctor.tag`, an
+  enum's `tags`), and every backend's codec writes those.
 - `Option` → `null` for `none`, the value for `some`; when the inner type's
   encoding can itself be `null` (`Unit`, `Option`) `some` boxes it as
   `{"some": ...}`. In TypeScript that is also the boxed value (§3.3), read
   and written by `rt.boxedOptionCodec`.
-- `Except` → `{"ok": value}` / `{"error": value}`.
+- `Except` → `{"ok": value}` / `{"error": value}`; an object with both is
+  rejected.
 - `List`/`Array` → arrays; `α × β` → a 2-element array (so `α × β × γ` is
   `[a, [b, c]]`).
 - `Std.HashMap` → an array of `[key, value]` pairs; `Std.HashSet` → an
@@ -570,6 +575,12 @@ vectors:
   `HashMap α Unit` as a set, so it is encoded as one.
 - Text is what `JSON.stringify` writes: no whitespace, only `"`, `\` and
   characters below U+0020 escaped (`\b \t \n \f \r`, else `\u00xx`).
+- An object with a repeated key is rejected, anywhere in the text (Lean's
+  `Json.parse` rejects it; `JSON.parse` would keep the last value, so two
+  parsers could read different values): every runtime's parser fails with
+  `$: duplicate key "k" in an object`. TypeScript decodes parsed values, so
+  JSON text from elsewhere goes through `rt.parseJson(text)` (`JSON.parse`
+  plus that check), not `JSON.parse`.
 - Decoders ignore object fields the type does not have, and throw an error
   naming the JSON path of the first malformed value (`$.items[2].qty:
   expected a Nat as a string of decimal digits, got the number 3`).
