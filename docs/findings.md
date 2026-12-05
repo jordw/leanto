@@ -16,8 +16,9 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     other arguments, on the reasoning that they are evaluated first. That
     holds for reads, not for values that keep the array: `a ++ a` became
     `appendOwned(a, a)` (TypeScript: `RangeError: Invalid array length`),
-    and a closure pushed or set into `a` saw the array after later pushes
-    (`pushClosure 5`: `[5,5,5,5,5]` in place of Lean's `[0,1,2,3,4]`).
+    and `pushOwned(a, () => a.length)` / `setOwned` stored a closure over
+    the array it then changed (the generated TypeScript, read before the
+    fix; the run died on `selfAppend` first).
     Only a reader's or a fold's array argument outside lambdas counts now
     (`readUses`, like Leanto/InPlace.lean's `borrowsOnly`). The fold
     primitive has five arguments (`f, init, xs, start, stop`): matching
