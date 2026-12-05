@@ -145,6 +145,64 @@ def holdGo (h : Hold) : Nat → Hold
 @[leanto] def holdStep (h : Hold) (i : Nat) : Hold :=
   { h with log := (h.log.push i).set! 0 i, n := h.n + 1 }
 
+/-! ### An update whose other arguments hold the array it updates
+
+An in-place update evaluates its other arguments first, so they may read
+the array (`a.push a.size`), but not keep it: appending a list to itself,
+or pushing a closure, a structure or the array itself that holds it, must
+leave what they hold as it was (Leanto/Own.lean, `readUses`). -/
+
+/-- `a ++ a`, `k` times. -/
+def selfAppend (a : List Nat) : Nat → List Nat
+  | 0 => a
+  | k + 1 => selfAppend (a ++ a) k
+
+/-- `a ++ a` on a field. -/
+def selfAppendField (s : St) : Nat → St
+  | 0 => s
+  | k + 1 => selfAppendField { s with items := s.items ++ s.items } k
+
+/-- Pushes a closure that reads the array's size later. -/
+def pushClosure (a : Array (Unit → Nat)) : Nat → Array (Unit → Nat)
+  | 0 => a
+  | k + 1 => pushClosure (a.push (fun _ => a.size)) k
+
+/-- Pushes a structure that holds the array. -/
+def pushHolder (a : Array Nat) (hs : List St) : Nat → Array Nat × List St
+  | 0 => (a, hs)
+  | k + 1 =>
+    let h : St := { log := a, votes := #[], items := [], n := k }
+    pushHolder (a.push k) (h :: hs) k
+
+/-- A structure holding the array, built in the push itself. -/
+def pushInto (s : St) : Nat → St × List St
+  | 0 => (s, [])
+  | k + 1 =>
+    let (t, rest) := pushInto { s with log := s.log.push k } k
+    (t, s :: rest)
+
+/-- Pushes an element of the array, and its size, onto it. -/
+def pushElem (a : Array (Array Nat)) : Nat → Array (Array Nat)
+  | 0 => a
+  | k + 1 => pushElem (a.push (a.getD 0 #[]) |>.push #[a.size]) k
+
+def hundred (_ : Unit) : Nat := 100
+
+/-- Sets an element to a closure that reads the array later. -/
+def setClosure (a : Array (Unit → Nat)) : Nat → Array (Unit → Nat)
+  | 0 => a
+  | k + 1 => setClosure (a.set! 0 (fun _ => a.size + k)) k
+
+/-- Reads only: a size, an element, a fold (updated in place). -/
+def pushReads (a : Array Nat) : Nat → Array Nat
+  | 0 => a
+  | k + 1 => pushReads (a.push (a.size + a.getD 0 0 + a.foldl (· + ·) 0)) k
+
+/-- `s ++ s` on a string built in a loop. -/
+def strSelf (s : String) : Nat → String
+  | 0 => s
+  | k + 1 => strSelf ((s ++ s).push (Char.ofNat (97 + k))) k
+
 /-! ### Arrays compared and stored after updates in place
 
 In Python an array updated in place is a list, which never equals the tuple
@@ -410,6 +468,32 @@ def runCompared (w : String) (n : Nat) : String :=
     let b := holdStep a 3
     let c := holdRun a 1
     s!"{h.log}{h.tags} {a.log}{a.tags} {b.log} {c.log}{c.tags}"
+  -- an update whose other arguments hold the array
+  | "selfAppend" =>
+    let base := [1, 2]
+    s!"{base} {selfAppend base n} {selfAppend [] n} {(selfAppend [3] n).length}"
+  | "selfAppendField" =>
+    let s := selfAppendField { initSt with items := [4, 5] } n
+    s!"{showSt s}"
+  | "pushClosure" =>
+    let a := pushClosure #[] n
+    s!"{a.toList.map (· ())}"
+  | "pushHolder" =>
+    let (a, hs) := pushHolder #[7] [] n
+    s!"{a} {hs.map showSt}"
+  | "pushInto" =>
+    let (t, ss) := pushInto initSt n
+    s!"{showSt t} {ss.map showSt}"
+  | "pushElem" =>
+    s!"{pushElem #[#[1]] n} {pushElem #[] n}"
+  | "setClosure" =>
+    let a := setClosure #[hundred] n
+    s!"{a.toList.map (· ())}"
+  | "pushReads" =>
+    s!"{pushReads #[1] n}"
+  | "strSelf" =>
+    let (a, b) := (List.range n).foldl (fun (s, t) i => (s ++ s ++ toString i, t ++ s)) ("x", "")
+    s!"{strSelf "ab" n} {a} {b}"
   | _ => runCompared w n
 
 end Fixtures.Aliasing

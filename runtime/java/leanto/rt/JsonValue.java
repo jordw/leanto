@@ -111,6 +111,12 @@ public sealed interface JsonValue {
           ws();
           if (peek() != '"') throw fail("expected a key");
           String k = string();
+          // Lean's parser rejects a repeated key (docs/design.md §3.5)
+          if (kvs.containsKey(k)) {
+            StringBuilder q = new StringBuilder();
+            Codecs.str(q, k);
+            throw new DecodeError("$", "duplicate key " + q + " in an object");
+          }
           ws();
           if (peek() != ':') throw fail("expected :");
           i++;

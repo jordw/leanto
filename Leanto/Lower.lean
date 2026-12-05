@@ -5,6 +5,7 @@ import Leanto.Unrecurse
 import Leanto.Bounded
 import Leanto.Impl
 import Leanto.Lcnf
+import Leanto.Json
 
 /-!
 # LCNF → Core IR
@@ -498,6 +499,19 @@ structure TypeInfo where
   isEnum : Bool
   deriving Inhabited
 
+/-- Why the kernel definition of a constant cannot be trusted to mean what
+the lowered code computes (docs/design.md §3.6): each a chain of constants,
+from one it uses to the culprit. -/
+structure Taint where
+  /-- It depends on `sorryAx` (a `sorry`, in a value or in a proof). -/
+  sorry? : Option (List Name) := none
+  /-- Its code reaches a user declaration with `@[implemented_by]`. -/
+  impl? : Option (List Name) := none
+  /-- Its code reaches a function that a user `@[csimp]` lemma with
+  `sorryAx` or a non-standard axiom replaces (the lemma last). -/
+  csimp? : Option (List Name) := none
+  deriving Inhabited
+
 structure State where
   types : Std.HashMap Name TypeInfo := {}
   typeOrder : Array Name := #[]
@@ -520,6 +534,10 @@ structure State where
   /-- Instances of generic types at nullable type arguments, by the type and
   its type arguments (`none`: still a parameter). -/
   tyInstNames : Std.HashMap String Name := {}
+  /-- `taintOf`'s answers, by constant. -/
+  taint : Std.HashMap Name Taint := {}
+  /-- `badCSimps`, once computed. -/
+  badCSimp : Option (NameMap Name) := none
 
 abbrev M := StateRefT State CoreM
 
@@ -961,14 +979,14 @@ where
       params := ps
       ctors := ctors ++ [(c, fields.map (·.map (·.2.name)))]
       irCtors := irCtors ++ [{ name := localBase (Name.mkSimple c.getString!), fields := fields.filterMap (·.map (·.2)),
-                               json := c.eraseMacroScopes.getString! }]
+                               tag := c.getString! }]
     checkDistinct s!"constructors of `{n}`"
       (iv.ctors.map fun c => (Name.mkSimple c.getString!, localBase (Name.mkSimple c.getString!)))
     let isStruct := isStructure env n
     let isEnum := !isStruct && params.isEmpty && irCtors.all (·.fields.isEmpty)
     let decl :=
       if isStruct then .struct n params (irCtors.head!.fields)
-      else if isEnum then .enum n (irCtors.map (·.name)) (irCtors.map (·.json))
+      else if isEnum then .enum n (irCtors.map (·.name)) (irCtors.map (·.jsonTag))
       else .union n params irCtors
     modify fun s => { s with
       types := s.types.insert n { decl, numParams := iv.numParams, ctors, isStruct, isEnum }
@@ -1012,10 +1030,9 @@ where
           fields := fields ++ [none]
           bvs := "_" :: bvs
         else
-          -- the JSON key is `deriving Leanto.EncodeJson`'s (Leanto/Json.lean `key`)
-          let key := b.eraseMacroScopes.toString
-          fields := fields ++ [some (b, { name := localBase b, ty := ← lowerTy {} bvs d,
-                                          json := if key == "tag" then "tag_" else key })]
+          -- JSON keys are Lean's names, as `Leanto.EncodeJson` writes them
+          let key := Leanto.EncodeJson.Deriving.key b
+          fields := fields ++ [some (b, { name := localBase b, ty := ← lowerTy {} bvs d, key })]
           bvs := "_" :: bvs
         e := body
         i := i + 1
@@ -2757,6 +2774,102 @@ def checkStoredImplementedBy (f : FnDecl) : M FnDecl := do
       throwError "`{src}` has `@[implemented_by {g}]`, which leanto does not support: Lean's stored code for `{f.name}` (used for do-blocks) already calls `{g}` instead of `{src}`, and nothing checks that the two agree. Remove the attribute, or keep the call out of exported code"
   return f
 
+/-! ## What lowered code depends on
+
+leanto lowers a function from its LCNF, which Lean computes from the
+kernel definition; three things can make that code differ from the
+definition that proofs are about, or make the definition itself unsound,
+and all three are rejected before any LCNF is taken (docs/design.md §3.6):
+
+* a `sorry` (`sorryAx`) anywhere in the definition or the declarations it
+  uses, proofs included: `Nat53.mk (max53 + 1) (by sorry)` lowers to a
+  value its type rules out;
+* a user declaration with `@[implemented_by g]` reached by code (not by
+  proofs): Lean runs `g`, proofs are about the declaration, and the stored
+  LCNF may have `g` inlined where no call names it;
+* a function replaced by a user `@[csimp]` lemma whose proof uses `sorryAx`
+  or an axiom beyond the standard three: LCNF has the replacement.
+
+Library declarations (`Init`, `Std`, `Lean`) are trusted and not walked:
+none of them can use a user declaration. Kernel definitions are not
+recursive (recursion is compiled to recursors or `WellFounded.fix`), so the
+walk over what each one uses terminates and its answers can be cached. -/
+
+/-- The user `@[csimp]` lemmas whose proof uses `sorryAx` or a non-standard
+axiom: the function each replaces ↦ the lemma. -/
+def badCSimps : M (NameMap Name) := do
+  if let some m := (← get).badCSimp then return m
+  let env ← getEnv
+  let mut m : NameMap Name := {}
+  for (f, e) in (Compiler.CSimp.ext.getState env).map.toList do
+    if isUserModule env e.thmName then
+      let axs ← collectAxioms e.thmName
+      if axs.any (· ∉ [``propext, ``Classical.choice, ``Quot.sound]) then
+        m := m.insert f e.thmName
+  modify fun s => { s with badCSimp := some m }
+  return m
+
+/-- A replacement Lean generates itself (`T.ctorIdx` is implemented by
+`T.ctorIdx._impl` for every inductive `T`): Lean's code, trusted like the
+library's. A user's own `@[implemented_by g]` names a declaration they wrote. -/
+def leanGenerated (g : Name) : Bool :=
+  match g with
+  | .str _ s => s.startsWith "_"
+  | _ => true
+
+/-- `taint` of `c` (see `Taint`), walking the user declarations it uses. -/
+partial def taintOf (c : Name) : M Taint := do
+  if let some t := (← get).taint[c]? then return t
+  let env ← getEnv
+  let bad ← badCSimps
+  let mut t : Taint := {}
+  if c == ``sorryAx then t := { sorry? := some [] }
+  if let some lem := bad.find? c then t := { t with csimp? := some [lem] }
+  if isUserModule env c then
+    if let some g := Compiler.implementedByAttr.getParam? env c then
+      if !leanGenerated g then t := { t with impl? := some [] }
+    if let some ci := env.find? c then
+      -- proofs are erased: only `sorry` matters in a theorem
+      let code := !(ci matches .thmInfo _)
+      let deps := ci.type.getUsedConstants ++ ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+      for d in deps do
+        if d == c then continue
+        let td ← taintOf d
+        if t.sorry?.isNone then t := { t with sorry? := td.sorry?.map (d :: ·) }
+        if code then
+          if t.impl?.isNone then t := { t with impl? := td.impl?.map (d :: ·) }
+          if t.csimp?.isNone then t := { t with csimp? := td.csimp?.map (d :: ·) }
+  modify fun s => { s with taint := s.taint.insert c t }
+  return t
+
+/-- Reject `n` (before taking its LCNF) when its definition depends on
+`sorryAx`, reaches a user `@[implemented_by]`, or uses a function replaced
+by an unproved user `@[csimp]` lemma. -/
+def checkTrusted (n : Name) : M Unit := do
+  let env ← getEnv
+  let src := (specTarget? n).getD n
+  let some ci := env.find? src | return
+  let chain (p : List Name) : String :=
+    if p.isEmpty then "" else s!" (through {", ".intercalate (p.map (s!"`{·}`"))})"
+  if isUserModule env src then
+    let t ← taintOf src
+    if let some p := t.sorry? then
+      throwError "`{src}` depends on `sorryAx`{chain p.dropLast}: a `sorry`, even in a proof, is not supported in exported code and its dependencies (the generated code would compute values that the types rule out). Prove it, or keep it out of exported code"
+    if let some p := t.impl? then
+      let f := p.getLast?.getD src
+      let g := (Compiler.implementedByAttr.getParam? env f).getD .anonymous
+      throwError "`{f}` has `@[implemented_by {g}]`{chain p.dropLast}, which leanto does not support: Lean runs `{g}`, proofs are about `{f}`, and nothing checks that the two agree (Lean's stored code may even have `{g}` inlined). Remove the attribute, or keep `{f}` out of exported code"
+    if let some p := t.csimp? then
+      let lem := p.getLast?.getD .anonymous
+      let rest := p.dropLast
+      throwError "`{rest.getLast?.getD src}` is replaced in compiled code by the `@[csimp]` lemma `{lem}`, whose proof uses `sorryAx` or a non-standard axiom{chain rest.dropLast}: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`"
+  else
+    -- library code: only the user `@[csimp]` replacements in its body
+    let bad ← badCSimps
+    for d in ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[] do
+      if let some lem := bad.find? d then
+        throwError "`{d}` is replaced in compiled code by the `@[csimp]` lemma `{lem}`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`"
+
 /-- Lower one function. The `early` LCNF keeps calls readable; when it fails
 to lower (do-blocks: monad dictionaries over `Type → Type`), fall back to the
 LCNF Lean stored after its own inlining and specialisation, where `bind`,
@@ -2764,6 +2877,7 @@ LCNF Lean stored after its own inlining and specialisation, where `bind`,
 def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   let inst := (← get).insts.find? n
   let src := match inst with | some (b, _) => b | none => n
+  checkTrusted src
   if ((← getEnv).find? src).isNone then
     let saved ← get
     try return ← checkStoredImplementedBy (← lowerFnAt .stored n exported inst)

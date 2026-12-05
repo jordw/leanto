@@ -19,7 +19,7 @@ use fixtures::fixtures::lib::{Order, order_codec, split};
 use fixtures::fixtures::generic_option::{holder_at_option_t_codec, holder_of_opts, mk_holder, parse_opts};
 use fixtures::fixtures::json_names;
 use fixtures::fixtures::nested_option::{mk_slots, parse_nested, slots_codec};
-use fixtures::fixtures::regress::{self, Labeled, Wide, bump_a, labeled_codec, mk_item, narrow, narrow_codec, wide_codec, widths};
+use fixtures::fixtures::regress::{self, Labeled, Wide, bump_a, labeled_codec, mk_item, narrow, narrow_codec, odd_codec, odd_sample, wide_codec, widths};
 use fixtures::fixtures::semantics::{self, Color, Suit, color_codec, suit_codec};
 use fixtures::fixtures::trees;
 use fixtures::fixtures::spike::{Pair, Shape, pair_codec, pos_nat_codec, pos_nat_one, shape_codec, swap};
@@ -140,6 +140,7 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             ]),
         ),
         "spike.posnat" => c(pos_nat_codec(), pos_nat_one()),
+        "regress.odd" => c(rt::list_codec(odd_codec()), odd_sample()),
         "regress.labeled" => {
             c(rt::list_codec(labeled_codec()), List::from(vec![mk_item("t".to_string()), Labeled::Blank]))
         }
@@ -247,7 +248,7 @@ fn codecs_agree_with_leans_encoding_on_every_vector() {
         check(s(v, "json"), &format!("{kind} {}", args.join(" ")));
     }
     // the TypeScript test's kinds: every one has vectors
-    assert_eq!(seen.len(), 46, "kinds seen: {seen:?}");
+    assert_eq!(seen.len(), 47, "kinds seen: {seen:?}");
 }
 
 // Random values: a small seeded generator (the TypeScript test's).

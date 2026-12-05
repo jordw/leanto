@@ -9,7 +9,7 @@ from typing import Literal
 from ... import leanto_rt as rt
 from ...lean import Inhabited, array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx__go, list_set_tr
 
-__all__: list[str] = ["Blank", "Circle", "Cross", "DecKey", "Item", "Labeled", "Low_pt", "Mark", "MarkCross", "MarkDot", "Meter", "Narrow", "Point2d", "Point_2d", "Pt", "Shade", "Shape", "ShapeCircle", "ShapeDot", "Swatch", "Wide", "append_loop", "apply7", "arr_get_d", "arr_modify", "arr_set", "arr_take", "bang_arr", "bang_list", "big_elem", "bump_a", "case_params", "cell", "char_e", "circle_codec", "circle_r", "collide_all", "cons_all", "count_below", "count_below2", "cross_codec", "dec_key_codec", "dec_keys", "differ", "doubled_has", "doubles", "empty_sizes", "erase_bang", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "list_drop", "list_erase", "list_get_d", "list_set", "list_take", "lit_pow", "lit_shl", "lit_shr", "live_tag", "low_pt", "low_pt_codec", "mark_codec", "mark_key", "meter_codec", "meters", "mk_item", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "ok_all", "pair_all", "payload", "point2d_codec", "point_2d_codec", "pow_e", "pt_codec", "pts", "row", "same_list", "same_nested", "same_pts", "set_bang", "set_cell", "shade_codec", "shape_codec", "shape_key", "shl_e", "shr_e", "some_all", "square_root", "succ_all", "sum7", "swatch_codec", "swatches", "u16_e", "u32_e", "u64_e", "u8_e", "uses_init", "utf8_size", "utf8_sum", "wide_codec", "widths"]
+__all__: list[str] = ["Blank", "Circle", "Cross", "DecKey", "Go_", "Item", "Labeled", "Low_pt", "Mark", "MarkCross", "MarkDot", "Mode", "Move", "Narrow", "Odd", "Point2d", "Point_2d", "Pt", "Shade", "Shape", "ShapeCircle", "ShapeDot", "Stay", "Swatch", "Wide", "append_loop", "apply7", "arr_get_d", "arr_modify", "arr_set", "arr_take", "bang_arr", "bang_list", "big_elem", "bump_a", "case_params", "cell", "char_e", "circle_codec", "circle_r", "collide_all", "cons_all", "count_below", "count_below2", "cross_codec", "dec_key_codec", "dec_keys", "differ", "doubled_has", "doubles", "empty_sizes", "erase_bang", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "list_drop", "list_erase", "list_get_d", "list_set", "list_take", "lit_pow", "lit_shl", "lit_shr", "live_tag", "low_pt", "low_pt_codec", "mark_codec", "mark_key", "mk_item", "mode_codec", "move_codec", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "odd_codec", "odd_sample", "ok_all", "pair_all", "payload", "point2d_codec", "point_2d_codec", "pow_e", "pt_codec", "pts", "row", "same_list", "same_nested", "same_pts", "set_bang", "set_cell", "shade_codec", "shape_codec", "shape_key", "shl_e", "shr_e", "some_all", "square_root", "succ_all", "sum7", "swatch_codec", "swatches", "u16_e", "u32_e", "u64_e", "u8_e", "uses_init", "utf8_size", "utf8_sum", "wide_codec", "widths"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,12 +43,6 @@ class Blank:
 
 
 type Labeled = Item | Blank
-
-
-@dataclass(frozen=True, slots=True)
-class Meter:
-    ticks: int
-    label: str
 
 
 type Shade = Literal["light", "dark"]
@@ -118,8 +112,33 @@ class Cross:
     k: int
 
 
+type Mode = Literal["on'", "off"]
+
+
+@dataclass(frozen=True, slots=True)
+class Go_:
+    steps: int
+
+
+@dataclass(frozen=True, slots=True)
+class Stay:
+    pass
+
+
+type Move = Go_ | Stay
+
+
+@dataclass(frozen=True, slots=True)
+class Odd:
+    get_: int | None
+    head_: str
+    tag: str
+    mode: Mode
+    move: Move
+
+
 def _append_loop_for_in_loop(as2: tuple[tuple[int, ...], ...], as_: tuple[tuple[int, ...], ...], b: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430)."""
+    """Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419)."""
     i: int = 0
     while True:
         if i >= len(as_):
@@ -380,18 +399,13 @@ def fold_u16(xs: tuple[int, ...]) -> int:
     return functools.reduce(lambda h, b: (((h * 31) & 0xFFFF) + (b & 0xFFFF)) & 0xFFFF, xs, 7)
 
 
-def meters(n: int) -> tuple[Meter, ...]:
-    """Lean: `Fixtures.Regress.meters` (Fixtures/Regress.lean:194)."""
-    return tuple(Meter(ticks=((k & 0xFFFF_FFFF_FFFF_FFFF) * 3) & 0xFFFF_FFFF_FFFF_FFFF, label=rt.nat_repr(k)) for k in (n, rt.nat_sub(n + 18446744073709551616, 1), 18446744073709551621))
-
-
 def empty_sizes(xs: tuple[int, ...]) -> tuple[int, bool]:
-    """Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:199)."""
+    """Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:188)."""
     return (len(()) + len(()) + len(xs), len(()) == 0)
 
 
 def swatches(ns: tuple[int, ...]) -> int:
-    """Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:226)."""
+    """Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:215)."""
     def _f(n: int) -> Swatch:
         x2 = rt.nat_mod(n, 3)
         y: Shade
@@ -404,177 +418,177 @@ def swatches(ns: tuple[int, ...]) -> int:
 
 
 def dec_keys(ns: tuple[int, ...]) -> int:
-    """Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:230)."""
+    """Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219)."""
     return len(rt.set_of_list(tuple(DecKey(n=rt.nat_mod(n, 2), s=rt.nat_repr(rt.nat_mod(n, 3))) for n in ns)))
 
 
 def doubled_has(xs: tuple[int, ...], n: int) -> bool:
-    """Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:240)."""
+    """Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:229)."""
     return n in tuple(x * 2 for x in tuple(rt.set_of_list(xs)))
 
 
 def big_elem(xs: tuple[int, ...], n: int) -> bool:
-    """Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:243)."""
+    """Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:232)."""
     return n in tuple(x for x in tuple(rt.set_of_list(xs)) if 2 < x)
 
 
 def pow_e(a: int, b: int) -> int:
-    """Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:274)."""
+    """Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:263)."""
     return rt.nat_pow(a, b)
 
 
 def shl_e(a: int, b: int) -> int:
-    """Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:275)."""
+    """Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:264)."""
     return a << b
 
 
 def shr_e(a: int, b: int) -> int:
-    """Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:276)."""
+    """Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:265)."""
     return a >> b
 
 
 def lit_pow(a: int) -> int:
-    """Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:277)."""
+    """Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:266)."""
     return a ** 4294967296
 
 
 def lit_shl(a: int) -> int:
-    """Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:278)."""
+    """Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:267)."""
     return a << 4294967296
 
 
 def lit_shr(a: int) -> int:
-    """Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:279)."""
+    """Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:268)."""
     return a >> 4294967296
 
 
 def char_e(n: int) -> int:
-    """Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:280)."""
+    """Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:269)."""
     return ord(rt.char_of_nat(n))
 
 
 def list_get_d(xs: tuple[int, ...], i: int) -> int:
-    """Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:281)."""
+    """Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:270)."""
     return rt.array_get_d(xs, i, 7)
 
 
 def list_set(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:282)."""
+    """Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:271)."""
     return list_set_tr(xs, i, 9)
 
 
 def list_erase(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:283)."""
+    """Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:272)."""
     return rt.erase_idx(xs, i)
 
 
 def list_take(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:284)."""
+    """Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:273)."""
     return xs[:i]
 
 
 def list_drop(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:285)."""
+    """Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:274)."""
     return xs[i:]
 
 
 def arr_get_d(xs: tuple[int, ...], i: int) -> int:
-    """Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:286)."""
+    """Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:275)."""
     return rt.array_get_d(xs, i, 7)
 
 
 def arr_set(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:287)."""
+    """Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:276)."""
     return rt.array_set(xs, i, 9)
 
 
 def arr_take(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:288)."""
+    """Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:277)."""
     return xs[:i]
 
 
 def arr_modify(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:289)."""
+    """Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:278)."""
     return rt.array_modify(xs, i, lambda x: x + 1)
 
 
 def u8_e(n: int) -> int:
-    """Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:290)."""
+    """Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:279)."""
     return n & 0xFF
 
 
 def u16_e(n: int) -> int:
-    """Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:291)."""
+    """Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:280)."""
     return n & 0xFFFF
 
 
 def u32_e(n: int) -> int:
-    """Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:292)."""
+    """Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:281)."""
     return n & 0xFFFF_FFFF
 
 
 def u64_e(n: int) -> int:
-    """Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:293)."""
+    """Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:282)."""
     return n & 0xFFFF_FFFF_FFFF_FFFF
 
 
 def apply7(f: Callable[[int, int, int, int, int, int, int], int]) -> int:
-    """Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:312)."""
+    """Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:301)."""
     return f(1, 2, 3, 4, 5, 6, 7)
 
 
 def sum7(n: int) -> int:
-    """Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:314)."""
+    """Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:303)."""
     return apply7(lambda a, b, c, d, e, f, g: n * (a + b + c + d + e + f) + g)
 
 
 def cons_all(xss: tuple[tuple[int, ...], ...]) -> tuple[tuple[int, ...], ...]:
-    """Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:324)."""
+    """Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:313)."""
     return tuple(rt.list_cons(0, tail) for tail in xss)
 
 
 def pair_all(xs: tuple[int, ...]) -> tuple[tuple[int, int], ...]:
-    """Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:325)."""
+    """Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:314)."""
     return tuple((1, snd) for snd in xs)
 
 
 def succ_all(xs: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:326)."""
+    """Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:315)."""
     return tuple(n + 1 for n in xs)
 
 
 def some_all(xs: tuple[int, ...]) -> tuple[int | None, ...]:
-    """Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:327)."""
+    """Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:316)."""
     return tuple(val for val in xs)
 
 
 def ok_all(xs: tuple[int, ...]) -> tuple[rt.Except[str, int], ...]:
-    """Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:328)."""
+    """Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:317)."""
     return tuple(rt.Ok(a) for a in xs)
 
 
 def bang_list(xs: tuple[int, ...], i: int) -> int:
-    """Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:342)."""
+    """Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:331)."""
     return rt.panic_unless(i < len(xs), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.get_bang(inst_inhabited_nat(), xs, i))
 
 
 def bang_arr(xs: tuple[int, ...], i: int) -> int:
-    """Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:343)."""
+    """Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:332)."""
     return rt.panic_unless(i < len(xs), "Error: index out of bounds", rt.get_bang(inst_inhabited_nat(), xs, i))
 
 
 def erase_bang(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:344)."""
+    """Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:333)."""
     return rt.panic_unless(i < len(xs), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.array_erase_idx_bang(xs, i))
 
 
 def set_bang(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:345)."""
+    """Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:334)."""
     return rt.panic_unless(i < len(xs), "Error: index out of bounds", rt.array_set(xs, i, 9))
 
 
 def shape_key(x: Shape) -> int:
-    """Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:393)."""
+    """Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:382)."""
     match x:
         case ShapeCircle(r=r):
             return r
@@ -585,7 +599,7 @@ def shape_key(x: Shape) -> int:
 
 
 def mark_key(x: Mark) -> int:
-    """Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:397)."""
+    """Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:386)."""
     match x:
         case MarkDot():
             return 1
@@ -596,49 +610,54 @@ def mark_key(x: Mark) -> int:
 
 
 def circle_r(c: Circle) -> int:
-    """Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:401)."""
+    """Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:390)."""
     return c.r
 
 
 def pts(a: Point_2d, b: Point2d) -> int:
-    """Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:403)."""
+    """Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:392)."""
     return a.x * 10 + b.y
 
 
 def low_pt(n: int) -> Low_pt:
-    """Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:408)."""
+    """Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:397)."""
     return Low_pt(v=n + 1)
 
 
 def collide_all(n: int) -> int:
-    """Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:413)."""
+    """Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:402)."""
     return shape_key(ShapeCircle(r=n)) + shape_key(ShapeDot()) + mark_key(MarkDot()) + mark_key(MarkCross(n=n)) + circle_r(Circle(r=n)) + pts(Point_2d(x=n), Point2d(y=n)) + low_pt(n).v + n
 
 
 def live_tag(adds: tuple[tuple[str, int], ...], removed: tuple[tuple[str, int], ...], e: str) -> bool:
-    """Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:426)."""
+    """Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:415)."""
     r = rt.set_of_list(removed)
     return rt.set_any(rt.set_of_list(adds), lambda x2: x2[0] == e and not x2 in r)
 
 
 def append_loop(xss: tuple[tuple[int, ...], ...]) -> tuple[int, ...]:
-    """Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:430)."""
+    """Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419)."""
     out: tuple[int, ...] = rt.own(())
     return rt.freeze(_append_loop_for_in_loop(xss, xss, out))
 
 
+def odd_sample() -> tuple[Odd, ...]:
+    """Lean: `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450)."""
+    return (Odd(get_=3, head_="h", tag="t", mode="on'", move=Go_(steps=2)), Odd(get_=None, head_="", tag="", mode="off", move=Stay()))
+
+
 def _init(n: int) -> int:
-    """Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:438)."""
+    """Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:456)."""
     return n + 100
 
 
 def _main(n: int) -> int:
-    """Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:442)."""
+    """Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:460)."""
     return n * 2
 
 
 def uses_init(n: int) -> int:
-    """Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:444)."""
+    """Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462)."""
     return _main(_init(n))
 
 
@@ -734,27 +753,6 @@ def _labeled_codec() -> rt.Codec[Labeled]:
 
 labeled_codec: rt.Codec[Labeled] = _labeled_codec()
 """JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5)."""
-
-
-def _meter_codec() -> rt.Codec[Meter]:
-    def encode(v: Meter) -> rt.Json:
-        return {
-            "ticks": rt.uint_codec(64).encode_value(v.ticks),
-            "label": v.label,
-        }
-
-    def decode(j: object, path: str) -> Meter:
-        o = rt.decode_object(j, path, "a Meter (an object)")
-        return Meter(
-            ticks=rt.decode_field(o, path, "ticks", rt.uint_codec(64)),
-            label=rt.decode_field(o, path, "label", rt.string_codec),
-        )
-
-    return rt.Codec(encode, decode)
-
-
-meter_codec: rt.Codec[Meter] = _meter_codec()
-"""JSON codec of `Meter` (Lean `Fixtures.Regress.Meter`, docs/design.md §3.5)."""
 
 
 shade_codec: rt.Codec[Shade] = rt.enum_codec("Shade", ("light", "dark"))
@@ -952,3 +950,61 @@ def _cross_codec() -> rt.Codec[Cross]:
 
 cross_codec: rt.Codec[Cross] = _cross_codec()
 """JSON codec of `Cross` (Lean `Fixtures.Regress.Cross`, docs/design.md §3.5)."""
+
+
+mode_codec: rt.Codec[Mode] = rt.enum_codec("Mode", ("on'", "off"))
+"""JSON codec of `Mode` (Lean `Fixtures.Regress.Mode`, docs/design.md §3.5)."""
+
+
+def _move_codec() -> rt.Codec[Move]:
+    def encode(v: Move) -> rt.Json:
+        if isinstance(v, Go_):
+            return {
+                "tag": "go'",
+                "steps": rt.nat_codec.encode_value(v.steps),
+            }
+        return {
+            "tag": "stay",
+        }
+
+    def decode(j: object, path: str) -> Move:
+        o = rt.decode_object(j, path, "a Move (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Move", ("go'", "stay"))
+        if tag == "go'":
+            return Go_(
+                steps=rt.decode_field(o, path, "steps", rt.nat_codec),
+            )
+        return Stay()
+
+    return rt.Codec(encode, decode)
+
+
+move_codec: rt.Codec[Move] = _move_codec()
+"""JSON codec of `Move` (Lean `Fixtures.Regress.Move`, docs/design.md §3.5)."""
+
+
+def _odd_codec() -> rt.Codec[Odd]:
+    def encode(v: Odd) -> rt.Json:
+        return {
+            "get?": rt.option_codec(rt.nat_codec).encode_value(v.get_),
+            "head!": v.head_,
+            "tag_": v.tag,
+            "mode": mode_codec.encode_value(v.mode),
+            "move": move_codec.encode_value(v.move),
+        }
+
+    def decode(j: object, path: str) -> Odd:
+        o = rt.decode_object(j, path, "a Odd (an object)")
+        return Odd(
+            get_=rt.decode_field(o, path, "get?", rt.option_codec(rt.nat_codec)),
+            head_=rt.decode_field(o, path, "head!", rt.string_codec),
+            tag=rt.decode_field(o, path, "tag_", rt.string_codec),
+            mode=rt.decode_field(o, path, "mode", mode_codec),
+            move=rt.decode_field(o, path, "move", move_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+odd_codec: rt.Codec[Odd] = _odd_codec()
+"""JSON codec of `Odd` (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5)."""

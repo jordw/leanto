@@ -1,3 +1,7 @@
+  | .enum _ cs ts =>
+    -- the values are Lean's constructor names (`TS.ctorStr`), as in JSON
+    return s!"{ind}encode: (v) => v,\n" ++
+      s!"{ind}decode: (j, path = \"$\") => rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (cs.map (jsonString ∘ enumTag cs ts))}]),\n"
 import Lean
 import Leanto.IR
 import Leanto.Backend.TS
@@ -97,18 +101,18 @@ would set the object's prototype). -/
 def keyLit (json k : String) : String :=
   if json == k then k else if json == "__proto__" then s!"[{jsonString json}]" else jsonString json
 
-/-- `key: <encoded v.key>`: the JSON key is Lean's (`Field.json`), the
+/-- `key: <encoded v.key>`: the JSON key is Lean's (`Field.jsonKey`), the
 property the generated identifier. -/
 def encField (f : Field) : CM String := do
   let k := fieldId f.name
-  let key := keyLit f.json k
+  let key := keyLit f.jsonKey k
   match f.ty with
   | .string | .bool | .char => return s!"{key}: v.{k}"
   | t => return s!"{key}: {← codecOf t}.encode(v.{k})"
 
 def decField (f : Field) : CM String := do
   let k := fieldId f.name
-  return s!"{k}: rt.decodeField(o, path, {jsonString f.json}, {← codecOf f.ty})"
+  return s!"{k}: rt.decodeField(o, path, {jsonString f.jsonKey}, {← codecOf f.ty})"
 
 /-- Whether a field of type `t` holds no value that can nest: its codec is
 called directly in the `Steps` forms (TS audit #9). -/
@@ -119,12 +123,12 @@ def leaf : Ty → Bool
 /-- `encField` in `encodeSteps`: a nested value goes to the work stack. -/
 def encFieldStep (f : Field) : CM String := do
   if leaf f.ty then return ← encField f
-  return s!"{keyLit f.json (fieldId f.name)}: yield* rt.encodeStep({← codecOf f.ty}, v.{fieldId f.name})"
+  return s!"{keyLit f.jsonKey (fieldId f.name)}: yield* rt.encodeStep({← codecOf f.ty}, v.{fieldId f.name})"
 
 /-- `decField` in `decodeSteps`. -/
 def decFieldStep (f : Field) : CM String := do
   if leaf f.ty then return ← decField f
-  return s!"{fieldId f.name}: yield* rt.decodeFieldStep(o, path, {jsonString f.json}, {← codecOf f.ty})"
+  return s!"{fieldId f.name}: yield* rt.decodeFieldStep(o, path, {jsonString f.jsonKey}, {← codecOf f.ty})"
 
 def obj (fs : List String) : String :=
   if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }"
@@ -168,14 +172,14 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
     return s!"{ind}encode: (v) => \{\n{ind}  switch (v) \{\n{sw (cs.zip js)}{ind}  }\n{ind}},\n" ++
       s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  switch ({dec}) \{\n{sw (js.zip cs)}{ind}  }\n{ind}},\n"
   | .union _ _ cs =>
-    let tags := ", ".intercalate (cs.map (jsonString ·.json))
+    let tags := ", ".intercalate (cs.map (jsonString ·.jsonTag))
     let encSwitch (guard : String) (fld : Field → CM String) : CM String := do
       let encs ← cs.mapM fun c => do
-        return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.json}" :: (← c.fields.mapM fld))};\n"
+        return s!"{ind}    case {jsonString c.jsonTag}: return {obj (s!"tag: {jsonString c.jsonTag}" :: (← c.fields.mapM fld))};\n"
       return s!"\{\n{guard}{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n"
     let decSwitch (guard : String) (fld : Field → CM String) : CM String := do
       let decs ← cs.mapM fun c => do
-        return s!"{ind}    case {jsonString c.json}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM fld))};\n"
+        return s!"{ind}    case {jsonString c.jsonTag}: return {obj (s!"tag: {jsonString c.jsonTag}" :: (← c.fields.mapM fld))};\n"
       return s!"\{\n{guard}{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
         s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
     let guardEnc := if nests d then s!"{ind}  if (!rt.inCodec) return rt.encodeOutermost({self}, v);\n" else ""

@@ -118,27 +118,17 @@ export function strContains(s: string, p: string): boolean {
 
 /* String positions (`String.Pos`): UTF-8 byte offsets, as in Lean. A JS
 string is UTF-16, so the functions below read a UTF-8 copy of it, made once
-and kept for the last 4 strings used (`utf8Of`) until the host's code
-yields (a microtask), so that nothing stays held after the call; an ASCII
-string, where a byte offset is a UTF-16 index, needs none. Lean's meaning
-on any offset: mid-character and past the end too (docs/design.md §3.4). */
+and kept for the last 4 strings used (`utf8Of`); an ASCII string, where a
+byte offset is a UTF-16 index, needs none. Lean's meaning on any offset:
+mid-character and past the end too (docs/design.md §3.4). */
 
-// through globalThis, as `utf8` below: no DOM or Node types needed; made on
-// first use, so a program that never reads a position does not make them
+// through globalThis, as `utf8` below: no DOM or Node types needed
 const utf8Codecs = globalThis as unknown as {
   TextEncoder: new () => { encode(s: string): Uint8Array };
-  TextDecoder: new (label: string, options: { ignoreBOM: boolean }) => { decode(u: Uint8Array): string };
+  TextDecoder: new () => { decode(u: Uint8Array): string };
 };
-let utf8Encoder: { encode(s: string): Uint8Array } | undefined;
-let utf8Decoder: { decode(u: Uint8Array): string } | undefined;
-function utf8Encode(s: string): Uint8Array {
-  return (utf8Encoder ??= new utf8Codecs.TextEncoder()).encode(s);
-}
-function utf8Decode(u: Uint8Array): string {
-  // `ignoreBOM`: by default a leading U+FEFF is taken for a byte-order mark
-  // and dropped, so a character read at its offset vanished (fuzz FZ-04)
-  return (utf8Decoder ??= new utf8Codecs.TextDecoder("utf-8", { ignoreBOM: true })).decode(u);
-}
+const utf8Encoder = new utf8Codecs.TextEncoder();
+const utf8Decoder = new utf8Codecs.TextDecoder();
 /** The UTF-8 bytes of the strings used last, least recent first; `null`
 for an ASCII one. Each is keyed by the string object last passed: an equal
 string held elsewhere would be compared character by character on every
@@ -146,15 +136,6 @@ lookup. */
 const utf8Cache = new Map<string, Uint8Array | null>();
 let lastStr: string | undefined;
 let lastUtf8: Uint8Array | null = null;
-let forgetQueued = false;
-
-/** Empties the cache: run once the host's synchronous code is done. */
-function forgetUtf8(): void {
-  utf8Cache.clear();
-  lastStr = undefined;
-  lastUtf8 = null;
-  forgetQueued = false;
-}
 
 function utf8Of(s: string): Uint8Array | null {
   // the same object (or, once, an equal one, which then takes its place)
@@ -164,12 +145,8 @@ function utf8Of(s: string): Uint8Array | null {
   }
   let u = utf8Cache.get(s);
   if (u === undefined) {
-    u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encode(s);
+    u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encoder.encode(s);
     if (utf8Cache.size >= 4) utf8Cache.delete(utf8Cache.keys().next().value as string);
-    if (!forgetQueued) {
-      forgetQueued = true;
-      void Promise.resolve().then(forgetUtf8);
-    }
   } else {
     utf8Cache.delete(s);
   }
@@ -207,7 +184,7 @@ export function strGet(s: string, p: bigint): string {
   const b = u[i]!;
   if ((b & 0xC0) === 0x80) return "A";
   const w = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
-  return utf8Decode(u.subarray(i, i + w));
+  return utf8Decoder.decode(u.subarray(i, i + w));
 }
 
 /** `String.Pos.Raw.prev`: the start of the character before `p` (of the
@@ -229,14 +206,14 @@ export function strExtract(s: string, b: bigint, e: bigint): string {
   const n = u === null ? s.length : u.length;
   if (b >= e || b >= BigInt(n) || !charStart(u, Number(b))) return "";
   const end = e < BigInt(n) && charStart(u, Number(e)) ? Number(e) : n;
-  return u === null ? s.slice(Number(b), end) : utf8Decode(u.subarray(Number(b), end));
+  return u === null ? s.slice(Number(b), end) : utf8Decoder.decode(u.subarray(Number(b), end));
 }
 
 /** The character at byte `i` (a character start below the size). */
 function charAt(s: string, u: Uint8Array | null, i: number): string {
   if (u === null) return s[i]!;
   const b = u[i]!;
-  return utf8Decode(u.subarray(i, i + (b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)));
+  return utf8Decoder.decode(u.subarray(i, i + (b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)));
 }
 
 /** `find?` and `Pos.find` with a `Char` or a predicate: the first position
@@ -265,34 +242,19 @@ export function strRevFind(s: string, p: (c: string) => boolean, q: bigint): big
 }
 
 /** `find?` and `Pos.find` with a string: where `pat` first occurs at or
-after `q` (a valid position; the empty string occurs at `q`). The host's
-`indexOf`, linear, on the UTF-16 string: a UTF-16 match of well-formed text
-is a match of code points, so of their UTF-8 bytes. On a non-ASCII string
-the byte offset `q` becomes a UTF-16 index and the match's index a byte
-offset again, by walking the characters between them: O(k + m) in all. */
+after `q` (a valid position; the empty string occurs at `q`). */
 export function strFindStr(s: string, pat: string, q: bigint): bigint | null {
   const u = utf8Of(s);
-  const from = Number(q);
   if (u === null) {
-    const i = s.indexOf(pat, from);
+    const i = s.indexOf(pat, Number(q));
     return i < 0 ? null : BigInt(i);
   }
-  // UTF-16 index of byte `from` (a character start): a 4-byte character is
-  // two UTF-16 units, any other one
-  let i16 = 0;
-  for (let b = 0; b < from; b++) {
-    const x = u[b]!;
-    if ((x & 0xC0) !== 0x80) i16 += x >= 0xF0 ? 2 : 1;
+  const v = utf8Of(pat) ?? utf8Encoder.encode(pat);
+  outer: for (let i = Number(q); i + v.length <= u.length; i++) {
+    for (let j = 0; j < v.length; j++) if (u[i + j] !== v[j]) continue outer;
+    return BigInt(i);
   }
-  const j16 = s.indexOf(pat, i16);
-  if (j16 < 0) return null;
-  // back to bytes: the UTF-8 size of the units from i16 to j16
-  let at = from;
-  for (let k = i16; k < j16; k++) {
-    const c = s.charCodeAt(k);
-    at += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xD800 && c < 0xDC00 ? 4 : c >= 0xDC00 && c < 0xE000 ? 0 : 3;
-  }
-  return BigInt(at);
+  return null;
 }
 
 /** `String.replace` with a string pattern: the leftmost non-overlapping
@@ -307,7 +269,8 @@ export function strReplace(s: string, p: string, r: string): string {
 /** `String.toUTF8`: the string's UTF-8 bytes. TextEncoder through globalThis: a host project may
 compile with no DOM or Node types ("types": []); every runtime leanto targets has it. */
 export function utf8(s: string): bigint[] {
-  return Array.from(utf8Encode(s), BigInt);
+  const E = (globalThis as unknown as { TextEncoder: new () => { encode(s: string): Uint8Array } }).TextEncoder;
+  return Array.from(new E().encode(s), BigInt);
 }
 
 /** `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message and
@@ -493,7 +456,9 @@ export function pushOwned<A>(xs: readonly A[], x: A): readonly A[] {
 }
 
 export function appendOwned<A>(xs: readonly A[], ys: readonly A[]): readonly A[] {
-  for (const y of ys) (xs as A[]).push(y);
+  // `ys` may be `xs` itself (`a ++ a`): stop at its length on entry
+  const n = ys.length;
+  for (let i = 0; i < n; i++) (xs as A[]).push(ys[i] as A);
   return xs;
 }
 
@@ -510,16 +475,6 @@ export function setOwned<A>(xs: readonly A[], i: bigint, v: A): readonly A[] {
 // compares by value already; keys that are objects (pairs, structures) go
 // into a `ValueMap`. An update returns a new map and the argument still has
 // its old entries, as in Lean (see `PMap`).
-
-declare const hashMapBrand: unique symbol;
-
-/** Lean's `Std.HashMap K V` (and `Std.HashSet K`, a map to `undefined`): a
-`ReadonlyMap` that only generated code and `mapOf`/`mapOfList`/`setOfList`
-produce. The brand keeps a host `new Map(...)` out at compile time: with
-object keys (pairs, structures) a host `Map` compares keys by identity, so
-lookups would miss (TS audit #3); the map functions also refuse such a map at
-run time. */
-export type HashMap<K, V> = ReadonlyMap<K, V> & { readonly [hashMapBrand]: true };
 
 /** A canonical string for a key: equal exactly when the keys are equal values. */
 function keyOf(v: unknown): string {
@@ -578,17 +533,6 @@ export class ValueMap<K, V> extends Map<K, V> {
   }
 }
 
-/** `m`, for a lookup of `k`: a host `Map` (passed with a cast past the
-`HashMap` brand) would compare an object key by identity and miss. */
-function ours<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
-  if (isObjectKey(k) && !(m instanceof PMap) && !(m instanceof ValueMap)) {
-    throw new TypeError(
-      "leanto: a map with object keys (pairs, structures) must come from generated code or rt.mapOf, not new Map: a host Map compares such keys by identity",
-    );
-  }
-  return m;
-}
-
 /** A modifiable copy of `m` that compares keys by value when `m` does. */
 function copyMap<K, V>(m: ReadonlyMap<K, V>): Map<K, V> {
   return byValue(m) ? new ValueMap(m) : new Map(m);
@@ -614,29 +558,14 @@ version a note of how to undo the change. So a map updated in a loop, through
 a structure field or across calls costs what Lean's does (Lean updates in
 place when nothing else holds the map). Reading an older version first gives
 it its own copy, which is what every update cost before. Iterators run over a
-copy, so the `Map` never changes while it is being read.
-
-An older version reaches every later one through its notes, so a version
-the host keeps would keep every update made after it. So the line is cut:
-once the notes since the line's last copy outnumber twice the map's size
-(and 16), the next update copies the map instead (O(n), so O(1) per update
-amortized), and the version before it keeps its own entries. A kept version
-then holds at most one such stretch of notes and one copy: O(n), however
-many updates follow. */
+copy, so the `Map` never changes while it is being read. */
 class PMap<K, V> implements ReadonlyMap<K, V> {
-  declare readonly [hashMapBrand]: true;
   #data: Map<K, V> | null;
   #next: PMap<K, V> | null = null;
   #undo: Undo<K, V> = [];
-  /** The notes left since this line's last copy (newest version only). */
-  #run = 0;
-  /** Scans over this version's entries in progress (`PMap.some`): an
-  update meanwhile must copy, not change them under the scan. */
-  #readers = 0;
 
   constructor(data: Map<K, V>) {
     this.#data = data;
-    if (!inspectInstalled) installInspect();
   }
 
   static byValue<K, V>(m: PMap<K, V>): boolean {
@@ -664,7 +593,6 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     this.#data = data;
     this.#next = null;
     this.#undo = [];
-    this.#run = 0;
     return data;
   }
 
@@ -675,16 +603,12 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     m: ReadonlyMap<K, V>,
     objectKeys: boolean,
     f: (set: (k: K, v: V) => void, del: (k: K) => void) => void,
-  ): HashMap<K, V> {
-    const old = m instanceof PMap && m.#readers === 0 ? m : null;
+  ): ReadonlyMap<K, V> {
+    const old = m instanceof PMap ? m : null;
     let data = old !== null ? old.#own() : copyMap(m);
     let undo: Undo<K, V> | null = old !== null ? [] : null;
     if (objectKeys && !(data instanceof ValueMap)) {
       data = new ValueMap(data);
-      undo = null;
-    } else if (old !== null && old.#run > 2 * data.size + 16) {
-      // cut the line: `old` keeps its entries, the update gets a copy
-      data = copyMap(data);
       undo = null;
     }
     const d = data;
@@ -704,30 +628,10 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
       },
     );
     const out = new PMap(d);
-    out.#run = old.#run + u.length;
     old.#data = null;
     old.#next = out;
     old.#undo = u;
-    old.#run = 0;
     return out;
-  }
-
-  /** Whether `f` holds for some entry of `m`, stopping at the first: over
-  the entries themselves, not a copy (TS review: `all`/`any` copied the whole
-  map before looking at one entry). */
-  static some<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
-    if (!(m instanceof PMap)) {
-      for (const [k, v] of m) if (f(k, v)) return true;
-      return false;
-    }
-    const d = m.#own();
-    m.#readers++;
-    try {
-      for (const [k, v] of d) if (f(k, v)) return true;
-      return false;
-    } finally {
-      m.#readers--;
-    }
   }
 
   get size(): number {
@@ -761,139 +665,119 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
   [Symbol.iterator](): ReturnType<Map<K, V>["entries"]> {
     return this.entries();
   }
-}
 
-/** Node's `console.log` shows a map's entries. Installed on the first map
-made, not as a method: bundlers keep a class with a computed method name
-(`[Symbol.for(…)]`), and with it the map code, in a program with no map. */
-let inspectInstalled = false;
-function installInspect(): void {
-  inspectInstalled = true;
-  Object.defineProperty(PMap.prototype, Symbol.for("nodejs.util.inspect.custom"), {
-    value: function (this: ReadonlyMap<unknown, unknown>): Map<unknown, unknown> {
-      return new Map(this);
-    },
-    writable: true,
-    configurable: true,
-  });
+  /** Node's `console.log` shows the entries. */
+  [Symbol.for("nodejs.util.inspect.custom")](): Map<K, V> {
+    return new Map(this.#own());
+  }
 }
 
 /** A map from host entries; use it for maps whose keys are objects. */
-export function mapOf<K, V>(entries: Iterable<readonly [K, V]>): HashMap<K, V> {
-  return mapInsertMany(mapEmpty<K, V>(), [...entries]);
+export function mapOf<K, V>(entries: Iterable<readonly [K, V]>): ReadonlyMap<K, V> {
+  return mapInsertMany(new Map<K, V>(), [...entries]);
 }
 
-export function mapEmpty<K, V>(): HashMap<K, V> {
+export function mapEmpty<K, V>(): ReadonlyMap<K, V> {
   return new PMap(new Map<K, V>());
 }
 
-export function mapInsert<K, V>(m: HashMap<K, V>, k: K, v: V): HashMap<K, V> {
+export function mapInsert<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
   return PMap.edit(m, isObjectKey(k), (set) => set(k, v));
 }
 
-export function mapInsertIfNew<K, V>(m: HashMap<K, V>, k: K, v: V): HashMap<K, V> {
-  return mapHas(m, k) ? m : mapInsert(m, k, v);
-}
-
-/** `m[k]?` for a `V` that is not nullable. */
-export function mapGet<K, V>(m: HashMap<K, V>, k: K): V | null {
-  return ours(m, k).get(k) ?? null;
-}
-
-/** `m.contains k`. */
-export function mapHas<K, V>(m: HashMap<K, V>, k: K): boolean {
-  return ours(m, k).has(k);
+export function mapInsertIfNew<K, V>(m: ReadonlyMap<K, V>, k: K, v: V): ReadonlyMap<K, V> {
+  return m.has(k) ? m : mapInsert(m, k, v);
 }
 
 /** `m.getD k d`; correct for any `V`, including nullable ones. */
-export function mapGetD<K, V>(m: HashMap<K, V>, k: K, d: V): V {
-  return mapHas(m, k) ? (m.get(k) as V) : d;
+export function mapGetD<K, V>(m: ReadonlyMap<K, V>, k: K, d: V): V {
+  return m.has(k) ? (m.get(k) as V) : d;
 }
 
-export function mapErase<K, V>(m: HashMap<K, V>, k: K): HashMap<K, V> {
-  if (!mapHas(m, k)) return m;
+export function mapErase<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
+  if (!m.has(k)) return m;
   return PMap.edit(m, false, (_, del) => del(k));
 }
 
 /** `m.alter k f`, for a `V` that is not nullable. */
-export function mapAlter<K, V>(m: HashMap<K, V>, k: K, f: (v: V | null) => V | null): HashMap<K, V> {
-  const v = f(mapHas(m, k) ? (m.get(k) as V) : null);
+export function mapAlter<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V | null) => V | null): ReadonlyMap<K, V> {
+  const v = f(m.has(k) ? (m.get(k) as V) : null);
   return v === null ? mapErase(m, k) : mapInsert(m, k, v);
 }
 
 /** `m[k]?` for a nullable `V`. */
-export function mapGetBoxed<K, V>(m: HashMap<K, V>, k: K): Some<V> | null {
-  return mapHas(m, k) ? { some: m.get(k) as V } : null;
+export function mapGetBoxed<K, V>(m: ReadonlyMap<K, V>, k: K): Some<V> | null {
+  return m.has(k) ? { some: m.get(k) as V } : null;
 }
 
 /** `m.alter k f` for a nullable `V`. */
 export function mapAlterBoxed<K, V>(
-  m: HashMap<K, V>,
+  m: ReadonlyMap<K, V>,
   k: K,
   f: (v: Some<V> | null) => Some<V> | null,
-): HashMap<K, V> {
+): ReadonlyMap<K, V> {
   const v = f(mapGetBoxed(m, k));
   return v === null ? mapErase(m, k) : mapInsert(m, k, v.some);
 }
 
-export function mapModify<K, V>(m: HashMap<K, V>, k: K, f: (v: V) => V): HashMap<K, V> {
-  return mapHas(m, k) ? mapInsert(m, k, f(m.get(k) as V)) : m;
+export function mapModify<K, V>(m: ReadonlyMap<K, V>, k: K, f: (v: V) => V): ReadonlyMap<K, V> {
+  return m.has(k) ? mapInsert(m, k, f(m.get(k) as V)) : m;
 }
 
 /** `m₁ ∪ m₂`: on a key in both, the value from `m₂`. */
-export function mapUnion<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
+export function mapUnion<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
   if (b.size === 0) return a;
   const entries = [...b];
-  // object keys from the entries themselves: `b` may hold them in a plain
-  // `Map` (a host map past the `HashMap` brand)
-  return PMap.edit(a, byValue(b) || entries.some(([k]) => isObjectKey(k)), (set) => {
+  return PMap.edit(a, byValue(b), (set) => {
     for (const [k, v] of entries) set(k, v);
   });
 }
 
 /** `m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`. */
-export function mapInter<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
+export function mapInter<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
   return mapFilter((k: K) => b.has(k), a);
 }
 
 /** `m₁ \ m₂`: the entries of `m₁` whose key is not in `m₂`. */
-export function mapDiff<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
+export function mapDiff<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
   return mapFilter((k: K) => !b.has(k), a);
 }
 
 /** `m.filter f` (and `HashSet.filter`, whose `f` ignores the `Unit` value). */
-export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: HashMap<K, V>): HashMap<K, V> {
+export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
   const out = byValue(m) ? new ValueMap<K, V>() : new Map<K, V>();
   for (const [k, v] of m) if (f(k, v)) out.set(k, v);
   return new PMap(out);
 }
 
-export function mapAll<K, V>(m: HashMap<K, V>, f: (k: K, v: V) => boolean): boolean {
-  return !PMap.some(m, (k, v) => !f(k, v));
+export function mapAll<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+  for (const [k, v] of m) if (!f(k, v)) return false;
+  return true;
 }
 
-export function mapAny<K, V>(m: HashMap<K, V>, f: (k: K, v: V) => boolean): boolean {
-  return PMap.some(m, f);
+export function mapAny<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+  for (const [k, v] of m) if (f(k, v)) return true;
+  return false;
 }
 
 /** `HashMap.ofList`/`insertMany`: on a repeated key, the last value. */
-export function mapInsertMany<K, V>(m: HashMap<K, V>, kvs: readonly (readonly [K, V])[]): HashMap<K, V> {
+export function mapInsertMany<K, V>(m: ReadonlyMap<K, V>, kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
   if (kvs.length === 0) return m;
   return PMap.edit(m, kvs.some(([k]) => isObjectKey(k)), (set) => {
     for (const [k, v] of kvs) set(k, v);
   });
 }
 
-export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[]): HashMap<K, V> {
+export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[]): ReadonlyMap<K, V> {
   return mapInsertMany(mapEmpty<K, V>(), kvs);
 }
 
-export function setOfList<K>(xs: readonly K[]): HashMap<K, undefined> {
+export function setOfList<K>(xs: readonly K[]): ReadonlyMap<K, undefined> {
   return setInsertMany(mapEmpty<K, undefined>(), xs);
 }
 
 /** `HashSet.ofList`/`insertMany`. */
-export function setInsertMany<K>(m: HashMap<K, undefined>, xs: readonly K[]): HashMap<K, undefined> {
+export function setInsertMany<K>(m: ReadonlyMap<K, undefined>, xs: readonly K[]): ReadonlyMap<K, undefined> {
   if (xs.length === 0) return m;
   return PMap.edit(m, xs.some(isObjectKey), (set) => {
     for (const x of xs) set(x, undefined);
@@ -903,62 +787,8 @@ export function setInsertMany<K>(m: HashMap<K, undefined>, xs: readonly K[]): Ha
 /** `s₁ == s₂` on sets: the same elements. */
 export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefined>): boolean {
   if (a.size !== b.size) return false;
-  return !PMap.some(a, (k) => !b.has(k));
-}
-
-// For host code and its tests. A map from generated code (`PMap`) keeps its
-// entries in private fields, so host tools see an object with no properties:
-// `assert.deepStrictEqual` calls any two such maps equal, `structuredClone`
-// and `JSON.stringify` give `{}`, and it is not `instanceof Map`.
-
-/** Whether `a` and `b` are equal Lean values: numbers, strings, booleans,
-`null`/`undefined` by `===`, arrays element by element, maps and sets by
-`mapEquals`, structures and union values field by field (their own
-enumerable properties). */
-export function valueEquals(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a)) {
-    if (!Array.isArray(b) || a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (!valueEquals(a[i], b[i])) return false;
-    return true;
-  }
-  if (Array.isArray(b)) return false;
-  const am = isMap(a), bm = isMap(b);
-  if (am || bm) return am && bm && mapEquals(a, b);
-  const ka = Object.keys(a), kb = Object.keys(b);
-  if (ka.length !== kb.length) return false;
-  for (const k of ka) {
-    if (!Object.hasOwn(b, k)) return false;
-    if (!valueEquals((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
-  }
+  for (const k of a.keys()) if (!b.has(k)) return false;
   return true;
-}
-
-function isMap(x: object): x is ReadonlyMap<unknown, unknown> {
-  return x instanceof Map || x instanceof PMap;
-}
-
-/** Whether two maps (or sets) have the same keys, compared as `b` compares
-them (by value for maps from generated code or `rt.mapOf`), and equal values
-(`eq`, by default `valueEquals`). Use it, not `assert.deepStrictEqual`, to
-compare generated maps: `assert.ok(rt.mapEquals(a, b))`. */
-export function mapEquals<K, V>(
-  a: ReadonlyMap<K, V>,
-  b: ReadonlyMap<K, V>,
-  eq: (x: V, y: V) => boolean = valueEquals,
-): boolean {
-  if (a.size !== b.size) return false;
-  for (const [k, v] of a) if (!b.has(k) || !eq(v, b.get(k) as V)) return false;
-  return true;
-}
-
-/** A host `Map` with `m`'s entries, for host tools: `assert.deepStrictEqual`
-compares two of them by their entries (object keys by value too), and
-`structuredClone` copies them. Its own lookups compare object keys by
-identity, as any `Map`'s do: look up with the keys it holds. */
-export function toMap<K, V>(m: ReadonlyMap<K, V>): Map<K, V> {
-  return new Map(m);
 }
 
 // `Array` functions with a `start`/`stop` range: `stop` is clamped to the
@@ -1093,24 +923,6 @@ export function int(n: number | bigint | string): bigint {
 /** A `bigint` as a `number`, for app code (array indices, UI, JSON numbers).
 Throws a `RangeError` outside `±Number.MAX_SAFE_INTEGER`, where `Number(b)`
 would round. */
-/** A `UInt8`…`UInt64` from app input (as `int` takes it), checked to be in
-range: generated code trusts its arguments, and `u8inc(300n)` would wrap
-from a value Lean cannot have (TS audit #15). Throws a `RangeError`. */
-export function uint(bits: 8 | 16 | 32 | 64, n: number | bigint | string): bigint {
-  const b = int(n);
-  if (b < 0n || b >= 1n << BigInt(bits)) throw new RangeError(`leanto: ${b} is out of range for UInt${bits}`);
-  return b;
-}
-
-/** A Lean `String` from app input: well-formed UTF-16 (a lone surrogate is
-not a Unicode scalar value, so no Lean string holds one; the string codec
-rejects it too). Throws a `RangeError` (TS audit #15). */
-export function str(s: string): string {
-  if (typeof s !== "string") throw new RangeError(`leanto: expected a string, got ${typeof s}`);
-  if (/[\uD800-\uDFFF]/u.test(s)) throw new RangeError("leanto: a string with a lone surrogate is not a Lean string");
-  return s;
-}
-
 export function toNumber(b: bigint): number {
   if (b > BigInt(Number.MAX_SAFE_INTEGER) || b < -BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new RangeError(`leanto: ${b} is outside the safe integer range of number`);
@@ -1135,23 +947,7 @@ export interface Codec<T> {
   /** Whether `encode` can give `null` (`Unit`, `Option`): an `Option` of
   such a type boxes `some` as `{"some": ...}`. */
   readonly nullable?: true;
-  /** `encode` and `decode` as generators that yield each nested value to
-  the runtime's work stack instead of recursing (`Steps`): what an
-  outermost `encode`/`decode` falls back to when a value is nested deeper
-  than the host's call stack. A codec without them (a leaf, or one written
-  by hand) is called directly. */
-  encodeSteps?(v: T): Steps<Json>;
-  decodeSteps?(j: unknown, path: string): Steps<T>;
 }
-
-/** A nested value for the work stack to encode or decode with `c`; the
-result is sent back into the generator that yielded it. */
-export type CodecTask =
-  | { readonly op: "encode"; readonly c: Codec<unknown>; readonly v: unknown }
-  | { readonly op: "decode"; readonly c: Codec<unknown>; readonly j: unknown; readonly path: string };
-
-/** The iterative form of a codec: yields the nested values it needs, returns `T`. */
-export type Steps<T> = Generator<CodecTask, T, unknown>;
 
 /** Malformed JSON given to a decoder. */
 export class DecodeError extends Error {
@@ -1162,217 +958,6 @@ export class DecodeError extends Error {
     this.name = "DecodeError";
     this.path = path;
   }
-}
-
-/** Whether `e` is the host's "call stack exhausted" error (V8 and
-JavaScriptCore throw a `RangeError`, SpiderMonkey an `InternalError`). */
-function isStackOverflow(e: unknown): boolean {
-  return e instanceof Error && (e instanceof RangeError ? /call stack/i.test(e.message) :
-    e.name === "InternalError" && /recursion/i.test(e.message));
-}
-
-/** Whether an outermost `encode`/`decode` is running. Every codec that can
-nest starts with `if (!rt.inCodec) return rt.decodeOutermost(itself, j,
-path)` (`encodeOutermost` for `encode`): the outermost call runs guarded,
-the nested ones directly. */
-export let inCodec = false;
-
-/** Runs `fast` as the outermost codec call. If it runs out of stack (a
-value nested deeper than the host's call stack), runs `slow` (the work
-stack) instead; if that is missing or runs out too (a hand-written codec
-that recurses), throws `tooDeep()`. */
-function outermost<R>(fast: () => R, slow: (() => R) | undefined, tooDeep: () => Error): R {
-  const was = inCodec;
-  inCodec = true;
-  try {
-    try {
-      return fast();
-    } catch (e) {
-      if (slow === undefined || !isStackOverflow(e)) throw e;
-    }
-    return slow();
-  } catch (e) {
-    if (isStackOverflow(e)) throw tooDeep();
-    throw e;
-  } finally {
-    inCodec = was;
-  }
-}
-
-/** `c.decode(j, path)` as the outermost codec call: recursively, then, if
-`j` is nested deeper than the call stack, on the work stack (`decodeSteps`);
-a stack overflow left is a `DecodeError` (`"$: nested too deeply"`). */
-export function decodeOutermost<T>(c: Codec<T>, j: unknown, path: string): T {
-  return outermost(() => c.decode(j, path), c.decodeSteps && (() => drive(c.decodeSteps!(j, path))),
-    () => new DecodeError(path, "nested too deeply"));
-}
-
-/** `c.encode(v)` as the outermost codec call, as `decodeOutermost`; a stack
-overflow left is a `RangeError` that says so. */
-export function encodeOutermost<T>(c: Codec<T>, v: T): Json {
-  return outermost(() => c.encode(v), c.encodeSteps && (() => drive(c.encodeSteps!(v))), tooDeepToEncode);
-}
-
-/** Runs `first` and the generators it leads to on an explicit stack: the
-nesting of the value is bounded by memory, not by the call stack. */
-function drive<T>(first: Steps<T>): T {
-  const stack: Steps<unknown>[] = [];
-  let cur: Steps<unknown> = first;
-  let sent: unknown = undefined;
-  for (;;) {
-    const r = cur.next(sent);
-    if (r.done) {
-      const up = stack.pop();
-      if (up === undefined) return r.value as T;
-      cur = up;
-      sent = r.value;
-      continue;
-    }
-    const t = r.value;
-    const sub = t.op === "decode" ? t.c.decodeSteps?.(t.j, t.path) : t.c.encodeSteps?.(t.v);
-    if (sub !== undefined) {
-      stack.push(cur);
-      cur = sub;
-      sent = undefined;
-      continue;
-    }
-    // a codec without steps: called directly, its own recursion bounded
-    // (or, if it overflows, reported where it was called)
-    try {
-      sent = t.op === "decode" ? t.c.decode(t.j, t.path) : t.c.encode(t.v);
-    } catch (e) {
-      if (!isStackOverflow(e)) throw e;
-      throw t.op === "decode" ? new DecodeError(t.path, "nested too deeply") : tooDeepToEncode();
-    }
-  }
-}
-
-/** One nested value to encode, in a codec's `encodeSteps`: `yield* rt.encodeStep(c, v)`. */
-export function* encodeStep<T>(c: Codec<T>, v: T): Steps<Json> {
-  return (yield { op: "encode", c: c as Codec<unknown>, v }) as Json;
-}
-
-/** One nested value to decode, in a codec's `decodeSteps`: `yield* rt.decodeStep(c, j, path)`. */
-export function* decodeStep<T>(c: Codec<T>, j: unknown, path: string): Steps<T> {
-  return (yield { op: "decode", c: c as Codec<unknown>, j, path }) as T;
-}
-
-/** `decodeField` in a codec's `decodeSteps`. */
-export function* decodeFieldStep<T>(o: { readonly [key: string]: unknown }, path: string, key: string, c: Codec<T>): Steps<T> {
-  if (!Object.hasOwn(o, key)) throw new DecodeError(path, `missing field "${key}"`);
-  return yield* decodeStep(c, o[key], keyPath(path, key));
-}
-
-/** `c.encode(v)` on the work stack whatever the depth of `v` (what an
-outermost `encode` falls back to on a value nested deeper than the call
-stack). */
-export function encodeIterative<T>(c: Codec<T>, v: T): Json {
-  return outermost(() => drive(encodeStep(c, v)), undefined, tooDeepToEncode);
-}
-
-/** `c.decode(j, path)` on the work stack whatever the depth of `j`. */
-export function decodeIterative<T>(c: Codec<T>, j: unknown, path = "$"): T {
-  return outermost(() => drive(decodeStep(c, j, path)), undefined, () => new DecodeError(path, "nested too deeply"));
-}
-
-/** A hand-written codec's own `encode`/`decode` (and optional `Steps`),
-which `codec` guards. */
-export interface CodecImpl<T> {
-  encode(v: T): Json;
-  decode(j: unknown, path: string): T;
-  readonly nullable?: true;
-  encodeSteps?(v: T): Steps<Json>;
-  decodeSteps?(j: unknown, path: string): Steps<T>;
-}
-
-/** The `Codec` of a hand-written `impl`, guarded as the generated ones are
-(`decodeOutermost`, `encodeOutermost`): a value nested deeper than the
-call stack goes to `impl`'s `Steps` if it has them, and is otherwise a
-`DecodeError` (decode) or a `RangeError` (encode), not a stack overflow. */
-export function codec<T>(impl: CodecImpl<T>): Codec<T> {
-  const c: { -readonly [K in keyof Codec<T>]: Codec<T>[K] } = {
-    encode: (v) => inCodec ? impl.encode(v) : encodeOutermost(c, v),
-    decode: (j, path = "$") => inCodec ? impl.decode(j, path) : decodeOutermost(c, j, path),
-  };
-  if (impl.nullable) c.nullable = true;
-  if (impl.encodeSteps && impl.decodeSteps) {
-    c.encodeSteps = (v) => impl.encodeSteps!(v);
-    c.decodeSteps = (j, path) => impl.decodeSteps!(j, path);
-  }
-  return c;
-}
-
-// The combinators' codecs, one per argument codec: generated code writes
-// `rt.listCodec(TreeCodec)` where it encodes or decodes a field, which then
-// costs a lookup, not a new codec. The maps are made on first use (bundlers
-// keep a top-level `new WeakMap()`).
-type Memo1 = WeakMap<object, unknown>;
-type Memo2 = WeakMap<object, WeakMap<object, unknown>>;
-const memos1: { list?: Memo1; option?: Memo1; boxedOption?: Memo1; set?: Memo1 } = {};
-const memos2: { except?: Memo2; prod?: Memo2; map?: Memo2 } = {};
-
-function memo1<R>(kind: keyof typeof memos1, a: object, make: () => R): R {
-  const m = memos1[kind] ??= new WeakMap();
-  let r = m.get(a) as R | undefined;
-  if (r === undefined) m.set(a, r = make());
-  return r;
-}
-
-function memo2<R>(kind: keyof typeof memos2, a: object, b: object, make: () => R): R {
-  const m = memos2[kind] ??= new WeakMap();
-  let byB = m.get(a);
-  if (byB === undefined) m.set(a, byB = new WeakMap());
-  let r = byB.get(b) as R | undefined;
-  if (r === undefined) byB.set(b, r = make());
-  return r;
-}
-
-/** `JSON.stringify(j)`, at any depth: Node's `JSON.stringify` runs out of
-stack on JSON nested about 100,000 deep (a deep value's `encode`), and then
-this writes the same text with an explicit stack. */
-export function stringifyJson(j: Json): string {
-  try {
-    return JSON.stringify(j);
-  } catch (e) {
-    if (!isStackOverflow(e)) throw e;
-  }
-  const out: string[] = [];
-  // values still to write, and literal text (`,`, `]`, a key) between them
-  const todo: ({ readonly v: Json } | string)[] = [{ v: j }];
-  for (let it = todo.pop(); it !== undefined; it = todo.pop()) {
-    if (typeof it === "string") {
-      out.push(it);
-      continue;
-    }
-    const v = it.v;
-    if (typeof v !== "object" || v === null) {
-      out.push(JSON.stringify(v));
-    } else if (Array.isArray(v)) {
-      const xs: readonly Json[] = v;
-      out.push("[");
-      todo.push("]");
-      for (let i = xs.length - 1; i >= 0; i--) {
-        todo.push({ v: xs[i]! });
-        if (i > 0) todo.push(",");
-      }
-    } else {
-      const o = v as { readonly [key: string]: Json };
-      // as JSON.stringify: own enumerable keys in order, undefined skipped
-      const ks = Object.keys(o).filter((k) => o[k] !== undefined);
-      out.push("{");
-      todo.push("}");
-      for (let i = ks.length - 1; i >= 0; i--) {
-        todo.push({ v: o[ks[i]!]! });
-        todo.push(JSON.stringify(ks[i]) + ":");
-        if (i > 0) todo.push(",");
-      }
-    }
-  }
-  return out.join("");
-}
-
-function tooDeepToEncode(): Error {
-  return new RangeError("leanto: a value nested too deeply to encode as JSON (the call stack ran out)");
 }
 
 function describe(j: unknown): string {
@@ -1389,6 +974,46 @@ function fail(path: string, expected: string, j: unknown): never {
 }
 
 /** `path` extended by an object key. */
+/**
+ * JSON text, parsed as `JSON.parse` does, except that an object with a
+ * repeated key is rejected with a `DecodeError` (as Lean's parser does;
+ * `JSON.parse` keeps the last value, docs/design.md §3.5). Decode JSON text
+ * received from elsewhere with `codec.decode(rt.parseJson(text))`.
+ */
+export function parseJson(text: string): Json {
+  const v = JSON.parse(text) as Json; // a SyntaxError for malformed text
+  // valid JSON now: find the keys of each object, without recursion
+  const keys: (Set<string> | null)[] = [];
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") {
+      keys.push(new Set());
+      expectKey = true;
+    } else if (c === "[") {
+      keys.push(null);
+      expectKey = false;
+    } else if (c === "}" || c === "]") {
+      keys.pop();
+      expectKey = false;
+    } else if (c === ",") {
+      expectKey = keys[keys.length - 1] !== null;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      if (expectKey) {
+        const k = JSON.parse(text.slice(i, j + 1)) as string;
+        const seen = keys[keys.length - 1] as Set<string>;
+        if (seen.has(k)) throw new DecodeError("$", `duplicate key ${JSON.stringify(k)} in an object`);
+        seen.add(k);
+        expectKey = false;
+      }
+      i = j;
+    }
+  }
+  return v;
+}
+
 export function keyPath(path: string, key: string): string {
   return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
 }
@@ -1437,15 +1062,9 @@ export function uintCodec(bits: number): Codec<bigint> {
   let c = uintCodecs.get(bits);
   if (c === undefined) {
     const bound = 1n << BigInt(bits);
-    const digits = (bound - 1n).toString().length;
     c = {
       encode: (v) => v.toString(),
       decode: (j, path = "$") => {
-        // more digits than the bound has: out of range, without parsing
-        // them (quadratic in their number) or echoing them all
-        if (typeof j === "string" && j.length > digits && /^[1-9][0-9]*$/.test(j)) {
-          throw new DecodeError(path, `${j.slice(0, digits)}… (${j.length} digits) is out of range for UInt${bits}`);
-        }
         const n = decodeBig(j, path, `a UInt${bits}`, false);
         if (n >= bound) throw new DecodeError(path, `${n} is out of range for UInt${bits}`);
         return n;
@@ -1455,12 +1074,6 @@ export function uintCodec(bits: number): Codec<bigint> {
   }
   return c;
 }
-
-/** `UInt8`…`UInt64` (`USize` is `UInt64`): `uintCodec` at each width, for generated codecs. */
-export const uint8Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(8);
-export const uint16Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(16);
-export const uint32Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(32);
-export const uint64Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(64);
 
 export const boolCodec: Codec<boolean> = {
   encode: (v) => v,
@@ -1499,123 +1112,65 @@ export const unitCodec: Codec<undefined> = {
 
 /** `List α` / `Array α`: a JSON array. */
 export function listCodec<A>(a: Codec<A>): Codec<readonly A[]> {
-  return memo1("list", a, () => {
-    const c: Codec<readonly A[]> = {
-      encode: (v) => inCodec ? v.map((x) => a.encode(x)) : encodeOutermost(c, v),
-      decode: (j, path = "$") => {
-        if (!inCodec) return decodeOutermost(c, j, path);
-        if (!Array.isArray(j)) fail(path, "an array", j);
-        return j.map((x: unknown, i) => a.decode(x, `${path}[${i}]`));
-      },
-      *encodeSteps(v) {
-        const out: Json[] = [];
-        for (const x of v) out.push(yield* encodeStep(a, x));
-        return out;
-      },
-      *decodeSteps(j, path) {
-        if (!Array.isArray(j)) fail(path, "an array", j);
-        const out: A[] = [];
-        for (let i = 0; i < j.length; i++) out.push(yield* decodeStep(a, j[i], `${path}[${i}]`));
-        return out;
-      },
-    };
-    return c;
-  });
+  return {
+    encode: (v) => v.map((x) => a.encode(x)),
+    decode: (j, path = "$") => {
+      if (!Array.isArray(j)) fail(path, "an array", j);
+      return j.map((x: unknown, i) => a.decode(x, `${path}[${i}]`));
+    },
+  };
 }
 
 /** `Option α` for an `α` whose encoding is never `null`: `null` for `none`,
 `v` for `some v`. A nullable `α` takes `boxedOptionCodec`. */
 export function optionCodec<A>(a: Codec<A>): Codec<A | null> {
   if (a.nullable) throw new Error("optionCodec of a nullable codec: use boxedOptionCodec");
-  return memo1("option", a, () => {
-    const c: Codec<A | null> = {
-      encode: (v) => inCodec ? (v === null ? null : a.encode(v)) : encodeOutermost(c, v),
-      decode: (j, path = "$") => inCodec ? (j === null ? null : a.decode(j, path)) : decodeOutermost(c, j, path),
-      nullable: true,
-      *encodeSteps(v) {
-        return v === null ? null : yield* encodeStep(a, v);
-      },
-      *decodeSteps(j, path) {
-        return j === null ? null : yield* decodeStep(a, j, path);
-      },
-    };
-    return c;
-  });
+  return {
+    encode: (v) => v === null ? null : a.encode(v),
+    decode: (j, path = "$") => j === null ? null : a.decode(j, path),
+    nullable: true,
+  };
 }
 
 /** `Option α` for an `α` whose encoding can be `null` (`Option (Option α)`,
 `Option Unit`), whose values are boxed (`Some`): `null` for `none`,
 `{"some": v}` for `some v`. */
 export function boxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
-  return memo1("boxedOption", a, () => {
-    const c: Codec<Some<A> | null> = {
-      encode: (v) => inCodec ? (v === null ? null : { some: a.encode(v.some) }) : encodeOutermost(c, v),
-      decode: (j, path = "$") => {
-        if (!inCodec) return decodeOutermost(c, j, path);
-        if (j === null) return null;
-        const o = decodeObject(j, path, `null or {"some": ...}`);
-        return { some: decodeField(o, path, "some", a) };
-      },
-      nullable: true,
-      *encodeSteps(v) {
-        return v === null ? null : { some: yield* encodeStep(a, v.some) };
-      },
-      *decodeSteps(j, path) {
-        if (j === null) return null;
-        const o = decodeObject(j, path, `null or {"some": ...}`);
-        return { some: yield* decodeFieldStep(o, path, "some", a) };
-      },
-    };
-    return c;
-  });
+  return {
+    encode: (v) => v === null ? null : { some: a.encode(v.some) },
+    decode: (j, path = "$") => {
+      if (j === null) return null;
+      const o = decodeObject(j, path, `null or {"some": ...}`);
+      return { some: decodeField(o, path, "some", a) };
+    },
+    nullable: true,
+  };
 }
 
 /** `Except ε α`: `{"ok": v}` or `{"error": e}`. */
 export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>> {
-  return memo2("except", e, a, () => {
-    const c: Codec<Except<E, A>> = {
-      encode: (v): Json => inCodec ? ("ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) }) : encodeOutermost(c, v),
-      decode: (j, path = "$") => {
-        if (!inCodec) return decodeOutermost(c, j, path);
-        const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
-        if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
-        if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
-        return fail(path, `{"ok": ...} or {"error": ...}`, j);
-      },
-      *encodeSteps(v): Steps<Json> {
-        return "ok" in v ? { ok: yield* encodeStep(a, v.ok) } : { error: yield* encodeStep(e, v.error) };
-      },
-      *decodeSteps(j, path) {
-        const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
-        if (Object.hasOwn(o, "ok")) return { ok: yield* decodeStep(a, o["ok"], keyPath(path, "ok")) };
-        if (Object.hasOwn(o, "error")) return { error: yield* decodeStep(e, o["error"], keyPath(path, "error")) };
-        return fail(path, `{"ok": ...} or {"error": ...}`, j);
-      },
-    };
-    return c;
-  });
+  return {
+    encode: (v): Json => "ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) },
+    decode: (j, path = "$") => {
+      const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
+      // exactly one of the two (docs/design.md §3.5)
+      if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `{"ok": ...} or {"error": ...}`, j);
+      if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
+      if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
+      return fail(path, `{"ok": ...} or {"error": ...}`, j);
+    },
+  };
 }
 
 /** `α × β`: a 2-element array. */
 export function prodCodec<A, B>(a: Codec<A>, b: Codec<B>): Codec<readonly [A, B]> {
-  return memo2("prod", a, b, () => {
-    const c: Codec<readonly [A, B]> = {
-      encode: (v) => inCodec ? [a.encode(v[0]), b.encode(v[1])] : encodeOutermost(c, v),
-      decode: (j, path = "$") => {
-        if (!inCodec) return decodeOutermost(c, j, path);
-        if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
-        return [a.decode(j[0], `${path}[0]`), b.decode(j[1], `${path}[1]`)] as const;
-      },
-      *encodeSteps(v) {
-        return [yield* encodeStep(a, v[0]), yield* encodeStep(b, v[1])];
-      },
-      *decodeSteps(j, path) {
-        if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
-        return [yield* decodeStep(a, j[0], `${path}[0]`), yield* decodeStep(b, j[1], `${path}[1]`)] as const;
-      },
-    };
-    return c;
-  });
+  return {
+    encode: (v) => [a.encode(v[0]), b.encode(v[1])],
+    decode: (j, path = "$") => {
+      if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
+      return [a.decode(j[0], `${path}[0]`), b.decode(j[1], `${path}[1]`)] as const;
+    },
+  };
 }
 
 /** Sort encoded entries by the JSON text of their keys, in code point
@@ -1629,75 +1184,36 @@ function sortByKey<T>(entries: T[], key: (t: T) => Json): T[] {
 /** `Std.HashMap κ ν`: an array of `[key, value]` pairs, sorted by the JSON
 text of the key (Lean's iteration order is not reproduced, §3.4). Duplicate
 keys are rejected. */
-export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<HashMap<K, V>> {
-  return memo2("map", k, v, () => {
-    const c: Codec<HashMap<K, V>> = {
-      encode: (m) => inCodec ? sortByKey([...m].map(([x, y]) => [k.encode(x), v.encode(y)] as const), (e) => e[0]) : encodeOutermost(c, m),
-      decode: (j, path = "$") => {
-        if (!inCodec) return decodeOutermost(c, j, path);
-        if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
-        const kvs = j.map((e: unknown, i) => {
-          const p = `${path}[${i}]`;
-          if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
-          return [k.decode(e[0], `${p}[0]`), v.decode(e[1], `${p}[1]`)] as const;
-        });
-        const m = mapOfList(kvs);
-        if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
-        return m;
-      },
-      *encodeSteps(m) {
-        const es: (readonly [Json, Json])[] = [];
-        for (const [x, y] of m) es.push([yield* encodeStep(k, x), yield* encodeStep(v, y)]);
-        return sortByKey(es, (e) => e[0]);
-      },
-      *decodeSteps(j, path) {
-        if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
-        const kvs: (readonly [K, V])[] = [];
-        for (let i = 0; i < j.length; i++) {
-          const e: unknown = j[i];
-          const p = `${path}[${i}]`;
-          if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
-          kvs.push([yield* decodeStep(k, e[0], `${p}[0]`), yield* decodeStep(v, e[1], `${p}[1]`)]);
-        }
-        const m = mapOfList(kvs);
-        if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
-        return m;
-      },
-    };
-    return c;
-  });
+export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<ReadonlyMap<K, V>> {
+  return {
+    encode: (m) => sortByKey([...m].map(([x, y]) => [k.encode(x), v.encode(y)] as const), (e) => e[0]),
+    decode: (j, path = "$") => {
+      if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
+      const kvs = j.map((e: unknown, i) => {
+        const p = `${path}[${i}]`;
+        if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
+        return [k.decode(e[0], `${p}[0]`), v.decode(e[1], `${p}[1]`)] as const;
+      });
+      const m = mapOfList(kvs);
+      if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
+      return m;
+    },
+  };
 }
 
 /** `Std.HashSet α` (a map to `Unit`): an array of the elements, sorted by
 their JSON text. Duplicates are rejected. */
-export function setCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
-  return memo1("set", k, () => {
-    const c: Codec<HashMap<K, undefined>> = {
-      encode: (m) => inCodec ? sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e) : encodeOutermost(c, m),
-      decode: (j, path = "$") => {
-        if (!inCodec) return decodeOutermost(c, j, path);
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
-        const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
-        const m = setOfList(xs);
-        if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
-        return m;
-      },
-      *encodeSteps(m) {
-        const es: Json[] = [];
-        for (const x of m.keys()) es.push(yield* encodeStep(k, x));
-        return sortByKey(es, (e) => e);
-      },
-      *decodeSteps(j, path) {
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
-        const xs: K[] = [];
-        for (let i = 0; i < j.length; i++) xs.push(yield* decodeStep(k, j[i], `${path}[${i}]`));
-        const m = setOfList(xs);
-        if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
-        return m;
-      },
-    };
-    return c;
-  });
+export function setCodec<K>(k: Codec<K>): Codec<ReadonlyMap<K, undefined>> {
+  return {
+    encode: (m) => sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e),
+    decode: (j, path = "$") => {
+      if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+      const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
+      const m = setOfList(xs);
+      if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
+      return m;
+    },
+  };
 }
 
 // Helpers for the generated codecs of structures and unions.
@@ -1717,8 +1233,7 @@ export function decodeField<T>(o: { readonly [key: string]: unknown }, path: str
 
 /** The `"tag"` of a union value: one of `tags`. */
 export function decodeTag<const T extends readonly string[]>(o: { readonly [key: string]: unknown }, path: string, type: string, tags: T): T[number] {
-  // an own property only, as in `decodeField`: not one inherited
-  const t = Object.hasOwn(o, "tag") ? o["tag"] : undefined;
+  const t = o["tag"];
   if (typeof t === "string" && tags.includes(t)) return t;
   return fail(keyPath(path, "tag"), `a constructor of ${type} (${tags.map((x) => JSON.stringify(x)).join(", ")})`, t);
 }

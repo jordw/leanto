@@ -1163,10 +1163,32 @@ def _no_constant(name: str) -> Never:
     raise ValueError(f"{name} is not JSON")
 
 
+class _DuplicateKey(Exception):
+    def __init__(self, key: str) -> None:
+        super().__init__(key)
+        self.key = key
+
+
+def _object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """An object, rejecting a repeated key as Lean's parser does
+    (docs/design.md §3.5)."""
+    d = dict(pairs)
+    if len(d) != len(pairs):
+        seen: set[str] = set()
+        for k, _ in pairs:
+            if k in seen:
+                raise _DuplicateKey(k)
+            seen.add(k)
+    return d
+
+
 def parse_json(text: str | bytes) -> object:
-    """JSON text, parsed (`NaN` and `Infinity` are rejected, as in JSON)."""
+    """JSON text, parsed (`NaN` and `Infinity` are rejected, as in JSON, and
+    so is an object with a repeated key)."""
     try:
-        return json.loads(text, parse_constant=_no_constant)
+        return json.loads(text, parse_constant=_no_constant, object_pairs_hook=_object)
+    except _DuplicateKey as e:
+        raise DecodeError("$", f"duplicate key {json.dumps(e.key, ensure_ascii=False)} in an object") from None
     except ValueError as e:
         raise DecodeError("$", f"not JSON: {e}") from None
     except RecursionError:  # the C parser's own limit (a few thousand levels)
@@ -1654,6 +1676,9 @@ def except_codec[E, A](e: Codec[E], a: Codec[A]) -> Codec[Except[E, A]]:
 
     def dec(j: object, path: str) -> Except[E, A]:
         o = decode_object(j, path, _EXCEPT)
+        # exactly one of the two (docs/design.md §3.5)
+        if "ok" in o and "error" in o:
+            _fail(path, _EXCEPT, j)
         if "ok" in o:
             return Ok(a.decode_in(o["ok"], path, ".ok"))
         if "error" in o:
@@ -1733,19 +1758,17 @@ def _constructors(type_: str, tags: tuple[str, ...]) -> str:
     return f"a constructor of {type_} ({', '.join(_js_string(t) for t in tags)})"
 
 
-def enum_codec[T: str](type_: str, tags: tuple[T, ...], json: tuple[str, ...] = ()) -> Codec[T]:
-    """An enum-like inductive `type_`: its constructor names `tags`, as
-    strings; in JSON, Lean's names `json` when they differ (`δ`, `x'`)."""
-    keys = json or tags
+def enum_codec[T: str](type_: str, tags: tuple[T, ...]) -> Codec[T]:
+    """An enum-like inductive `type_`: its constructor names `tags`, as strings."""
 
     def enc(v: T) -> Json:
-        return keys[tags.index(v)] if json else v
+        return v
 
     def dec(j: object, path: str) -> T:
-        for k, t in zip(keys, tags, strict=True):
-            if isinstance(j, str) and j == k:
+        for t in tags:
+            if isinstance(j, str) and j == t:
                 return t
-        _fail(path, _constructors(type_, keys), j)
+        _fail(path, _constructors(type_, tags), j)
 
     return Codec(enc, dec)
 

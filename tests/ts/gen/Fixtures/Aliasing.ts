@@ -26,14 +26,14 @@ export interface Hold {
 }
 
 /** Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15) */
-function build(n: bigint): rt.HashMap<string, bigint> {
-  const x5: rt.HashMap<string, bigint> = rt.mapEmpty();
-  return rt.range(n).reduce((m: rt.HashMap<string, bigint>, i: bigint): rt.HashMap<string, bigint> => rt.mapInsert(m, String(i), i), x5);
+function build(n: bigint): ReadonlyMap<string, bigint> {
+  const x5: ReadonlyMap<string, bigint> = rt.mapEmpty();
+  return rt.range(n).reduce((m: ReadonlyMap<string, bigint>, i: bigint): ReadonlyMap<string, bigint> => rt.mapInsert(m, String(i), i), x5);
 }
 
 /** Lean: `Fixtures.Aliasing.showMap` (Fixtures/Aliasing.lean:18) */
-function showMap(m: rt.HashMap<string, bigint>): string {
-  const ks = rt.range(12n).map((n: bigint): string => String(n)).filter((a: string): boolean => rt.mapHas(m, a));
+function showMap(m: ReadonlyMap<string, bigint>): string {
+  const ks = rt.range(12n).map((n: bigint): string => String(n)).filter((a: string): boolean => m.has(a));
   return String(BigInt(m.size)) + ":" + ks.map((k: string): string => k + "=" + String(rt.mapGetD(m, k, 0n))).join(",");
 }
 
@@ -320,12 +320,151 @@ export function holdStep(h: Hold, i: bigint): Hold {
   return { log: rt.panicUnless(0n < BigInt(x2.length), "Error: index out of bounds", rt.arraySet(x2, 0n, i)), tags: h.tags, n: h.n + 1n };
 }
 
-/** Lean: `Fixtures.Aliasing.instBEqTally` (Fixtures/Aliasing.lean:157) */
+/** Lean: `Fixtures.Aliasing.selfAppend` (Fixtures/Aliasing.lean:155) */
+function selfAppend(a: readonly bigint[], x: bigint): readonly bigint[] {
+  while (true) {
+    if (x === 0n) {
+      return a;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [a, x] = [[...a, ...a], n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.selfAppendField` (Fixtures/Aliasing.lean:160) */
+function selfAppendField(s: St, x: bigint): St {
+  while (true) {
+    if (x === 0n) {
+      return s;
+    } else {
+      const n = rt.natSub(x, 1n);
+      const x4 = s.items;
+      [s, x] = [{ ...s, items: [...x4, ...x4] }, n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.pushClosure` (Fixtures/Aliasing.lean:165) */
+function pushClosure(a: ReadonlyArray<((a0: undefined) => bigint)>, x: bigint): ReadonlyArray<((a0: undefined) => bigint)> {
+  if (x === 0n) {
+    return a;
+  } else {
+    const n = rt.natSub(x, 1n);
+    return pushClosure([...a, (_x2: undefined): bigint => BigInt(a.length)], n);
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.pushHolder` (Fixtures/Aliasing.lean:170) */
+function pushHolder(a: readonly bigint[], hs: readonly St[], x: bigint): readonly [readonly bigint[], readonly St[]] {
+  hs = [...hs].reverse();
+  while (true) {
+    if (x === 0n) {
+      return [a, [...hs].reverse()] as const;
+    } else {
+      const n = rt.natSub(x, 1n);
+      const h: St = { log: a, votes: [], items: [], n };
+      [a, hs, x] = [[...a, n], rt.pushOwned(hs, h), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.pushInto` (Fixtures/Aliasing.lean:177) */
+function pushInto(s: St, x: bigint): readonly [St, readonly St[]] {
+  let sStack: readonly St[] = rt.stackNew();
+  let depth: bigint = 0n;
+  while (true) {
+    if (x === 0n) {
+      let result: readonly [St, readonly St[]] = [s, []] as const;
+      while (true) {
+        if (depth === 0n) {
+          return result;
+        } else {
+          depth = rt.natSub(depth, 1n);
+          const s2 = rt.stackTop(sStack);
+          sStack = rt.stackPop(sStack);
+          const r2 = result;
+          const x102 = r2;
+          const fst2 = x102[0];
+          const snd2 = x102[1];
+          result = [fst2, [s2, ...snd2]] as const;
+          continue;
+        }
+      }
+    } else {
+      const n = rt.natSub(x, 1n);
+      sStack = rt.stackPush(sStack, s);
+      depth = depth + 1n;
+      [s, x] = [{ ...s, log: [...s.log, n] }, n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.pushElem` (Fixtures/Aliasing.lean:184) */
+function pushElem(a: ReadonlyArray<readonly bigint[]>, x: bigint): ReadonlyArray<readonly bigint[]> {
+  while (true) {
+    if (x === 0n) {
+      return a;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [a, x] = [[...[...a, rt.arrayGetD(a, 0n, [])], [BigInt(a.length)]], n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.hundred` (Fixtures/Aliasing.lean:189) */
+function hundred(_x: undefined): bigint {
+  return 100n;
+}
+
+/** Lean: `Fixtures.Aliasing.setClosure` (Fixtures/Aliasing.lean:191) */
+function setClosure(a: ReadonlyArray<((a0: undefined) => bigint)>, x: bigint): ReadonlyArray<((a0: undefined) => bigint)> {
+  if (x === 0n) {
+    return a;
+  } else {
+    const n = rt.natSub(x, 1n);
+    return setClosure(rt.panicUnless(0n < BigInt(a.length), "Error: index out of bounds", rt.arraySet(a, 0n, (_x2: undefined): bigint => BigInt(a.length) + n)), n);
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.pushReads` (Fixtures/Aliasing.lean:196) */
+function pushReads(a: readonly bigint[], x: bigint): readonly bigint[] {
+  while (true) {
+    if (x === 0n) {
+      return a;
+    } else {
+      const n = rt.natSub(x, 1n);
+      const x4 = BigInt(a.length);
+      [a, x] = [rt.pushOwned(a, x4 + rt.arrayGetD(a, 0n, 0n) + rt.arrayFoldl((x1: bigint, x2: bigint): bigint => x1 + x2, 0n, a, 0n, x4)), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.strSelf` (Fixtures/Aliasing.lean:201) */
+function strSelf(s: string, x: bigint): string {
+  while (true) {
+    if (x === 0n) {
+      return s;
+    } else {
+      const n = rt.natSub(x, 1n);
+      [s, x] = [s + s + rt.charOfNat(97n + n), n];
+      continue;
+    }
+  }
+}
+
+/** Lean: `Fixtures.Aliasing.instBEqTally` (Fixtures/Aliasing.lean:215) */
 function instBEqTally(): BEq<Tally> {
   return { beq: (x: Tally, x2: Tally): boolean => instBEqTally_beq(x, x2) };
 }
 
-/** Lean: `Fixtures.Aliasing.instBEqTally.beq` (Fixtures/Aliasing.lean:157) */
+/** Lean: `Fixtures.Aliasing.instBEqTally.beq` (Fixtures/Aliasing.lean:215) */
 function instBEqTally_beq(x: Tally, x2: Tally): boolean {
   const hits = x.hits;
   const names = x.names;
@@ -340,7 +479,7 @@ function instBEqTally_beq(x: Tally, x2: Tally): boolean {
   }
 }
 
-/** Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:159) */
+/** Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:217) */
 function pushUntil(arr: readonly bigint[], target: readonly bigint[], x: bigint): bigint {
   while (true) {
     if (x === 0n) {
@@ -365,7 +504,7 @@ function pushUntil(arr: readonly bigint[], target: readonly bigint[], x: bigint)
   }
 }
 
-/** Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:164) */
+/** Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:222) */
 function tallyGo(t: Tally, x: bigint): Tally {
   t = { hits: [...t.hits], names: [...t.names] };
   while (true) {
@@ -379,12 +518,12 @@ function tallyGo(t: Tally, x: bigint): Tally {
   }
 }
 
-/** Lean: `Fixtures.Aliasing.noTally` (Fixtures/Aliasing.lean:169) */
+/** Lean: `Fixtures.Aliasing.noTally` (Fixtures/Aliasing.lean:227) */
 function noTally(): Tally {
   return { hits: [], names: [] };
 }
 
-/** Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:171) */
+/** Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:229) */
 function joinSet(b: boolean, other: readonly bigint[], k: bigint): readonly bigint[] {
   let y: readonly bigint[];
   if (b) {
@@ -395,40 +534,26 @@ function joinSet(b: boolean, other: readonly bigint[], k: bigint): readonly bigi
   return rt.panicUnless(0n < BigInt(y.length), "Error: index out of bounds", rt.arraySet(y, 0n, 7n));
 }
 
-/** Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:176) */
+/** Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:234) */
 function setCopy(a: readonly bigint[], i: bigint): bigint {
   const b = rt.panicUnless(0n < BigInt(a.length), "Error: index out of bounds", rt.arraySet(a, 0n, i));
   return b.reduce((x1: bigint, x2: bigint): bigint => x1 + x2, 0n);
 }
 
-/** Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:181) */
+/** Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:239) */
 function pushSelf(arr: readonly bigint[], x: bigint): readonly bigint[] {
-  arr = [...arr];
   while (true) {
     if (x === 0n) {
       return arr;
     } else {
       const n = rt.natSub(x, 1n);
-      [arr, x] = [rt.pushOwned(arr, setCopy(arr, n)), n];
+      [arr, x] = [[...arr, setCopy(arr, n)], n];
       continue;
     }
   }
 }
 
-/** Lean: `Fixtures.Aliasing.pushSelf.owned` (Fixtures/Aliasing.lean:181) */
-function pushSelf_owned(arr: readonly bigint[], x: bigint): readonly bigint[] {
-  while (true) {
-    if (x === 0n) {
-      return arr;
-    } else {
-      const n = rt.natSub(x, 1n);
-      [arr, x] = [rt.pushOwned(arr, setCopy(arr, n)), n];
-      continue;
-    }
-  }
-}
-
-/** Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:187) */
+/** Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:245) */
 function mixGo(arr: readonly bigint[], other: readonly bigint[], x: bigint): readonly bigint[] {
   while (true) {
     if (x === 0n) {
@@ -446,7 +571,7 @@ function mixGo(arr: readonly bigint[], other: readonly bigint[], x: bigint): rea
   }
 }
 
-/** Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:192) */
+/** Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:250) */
 function runCompared(w: string, n: bigint): string {
   const x7: ToString<bigint> = instToStringNat();
   if (w === "eqArr") {
@@ -537,12 +662,12 @@ function runCompared(w: string, n: bigint): string {
     return y5 + " " + y6 + " " + y7 + " " + y8 + " " + y10 + " " + ("#" + List_toString(x7, x86));
   } else if (w === "inMap") {
     const a8 = tallyGo(noTally(), n);
-    const x113: rt.HashMap<string, Tally> = rt.mapEmpty();
+    const x113: ReadonlyMap<string, Tally> = rt.mapEmpty();
     const m = rt.mapInsert(x113, "a", a8);
     const a22 = tallyGo(a8, 2n);
     const m2 = rt.mapInsert(m, "b", a22);
     let y11: readonly bigint[];
-    const x118 = rt.optionMap((x2: Tally): readonly bigint[] => x2.hits, rt.mapGet(m2, "a"));
+    const x118 = rt.optionMap((x2: Tally): readonly bigint[] => x2.hits, m2.get("a") ?? null);
     if (x118 === null) {
       y11 = [9n];
     } else {
@@ -596,7 +721,7 @@ function runCompared(w: string, n: bigint): string {
         return "#" + List_toString(x7, joinSet(x187, o, n)) + " " + ("#" + List_toString(x7, joinSet(x148, o, n))) + " " + ("#" + List_toString(x7, o));
       } else if (w === "pushSelf") {
         const o2 = [1n, 2n];
-        return "#" + List_toString(x7, pushSelf_owned([], n)) + " " + ("#" + List_toString(x7, pushSelf(o2, n))) + " " + ("#" + List_toString(x7, o2));
+        return "#" + List_toString(x7, pushSelf([], n)) + " " + ("#" + List_toString(x7, pushSelf(o2, n))) + " " + ("#" + List_toString(x7, o2));
       } else if (w === "backEdge") {
         const o3 = [1n, 2n];
         const x251 = mixGo([], o3, n);
@@ -610,18 +735,19 @@ function runCompared(w: string, n: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:225) */
+/** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:283) */
 export function runAlias(w: string, n: bigint): string {
-  const x27: ToString<string> = instToStringString();
-  const x28: ToString<bigint> = instToStringNat();
+  const x39: ToString<string> = instToStringString();
+  const x40: ToString<bigint> = instToStringNat();
+  const x43 = instToStringArray(x40);
   if (w === "after") {
     const m = build(n);
     const m2 = rt.mapInsert(m, "x", 7n);
-    const x40 = showMap(m) + " " + showMap(m2) + " ";
-    if (rt.mapHas(m, "x")) {
-      return x40 + "true";
+    const x53 = showMap(m) + " " + showMap(m2) + " ";
+    if (m.has("x")) {
+      return x53 + "true";
     } else {
-      return x40 + "false";
+      return x53 + "false";
     }
   } else if (w === "branches") {
     const m3 = build(n);
@@ -632,109 +758,110 @@ export function runAlias(w: string, n: bigint): string {
   } else if (w === "inList") {
     const m4 = build(n);
     const ms = [m4, rt.mapInsert(m4, "1", 100n), m4];
-    const x84: rt.HashMap<string, bigint> = rt.mapEmpty();
-    const m32 = rt.mapInsert(rt.headD(ms, x84), "0", 50n);
-    return List_toString(x27, ms.map((m5: rt.HashMap<string, bigint>): string => showMap(m5))) + " " + showMap(m32);
+    const x97: ReadonlyMap<string, bigint> = rt.mapEmpty();
+    const m32 = rt.mapInsert(rt.headD(ms, x97), "0", 50n);
+    return List_toString(x39, ms.map((m5: ReadonlyMap<string, bigint>): string => showMap(m5))) + " " + showMap(m32);
   } else if (w === "closure") {
     const m6 = build(n);
     const m22 = rt.mapInsert(m6, "new", 1n);
     let y: string;
-    if (rt.mapHas(m6, "new")) {
+    if (m6.has("new")) {
       y = "true";
     } else {
       y = "false";
     }
     let y2: string;
-    if (rt.mapHas(m22, "new")) {
+    if (m22.has("new")) {
       y2 = "true";
     } else {
       y2 = "false";
     }
     return y + " " + y2 + " " + showMap(m6);
   } else {
-    const x114 = w === "snapshots";
-    if (x114) {
-      const x136: rt.HashMap<string, bigint> = rt.mapEmpty();
-      const snd2 = rt.range(n * 3n).reduce((x115: readonly [rt.HashMap<string, bigint>, ReadonlyArray<rt.HashMap<string, bigint>>], i10: bigint): readonly [rt.HashMap<string, bigint>, ReadonlyArray<rt.HashMap<string, bigint>>] => {
-        const fst = x115[0];
-        const snd = x115[1];
-        let y3: rt.HashMap<string, bigint>;
-        if (rt.natMod(i10, 4n) === 3n === x114) {
-          y3 = rt.mapErase(fst, String(rt.natSub(i10, 2n)));
+    const x127 = w === "snapshots";
+    if (x127) {
+      const x149: ReadonlyMap<string, bigint> = rt.mapEmpty();
+      const x155 = rt.range(n * 3n).reduce((x128: readonly [ReadonlyMap<string, bigint>, ReadonlyArray<ReadonlyMap<string, bigint>>], i11: bigint): readonly [ReadonlyMap<string, bigint>, ReadonlyArray<ReadonlyMap<string, bigint>>] => {
+        const fst2 = x128[0];
+        const snd2 = x128[1];
+        let y3: ReadonlyMap<string, bigint>;
+        if (rt.natMod(i11, 4n) === 3n === x127) {
+          y3 = rt.mapErase(fst2, String(rt.natSub(i11, 2n)));
         } else {
-          y3 = rt.mapInsert(fst, String(i10), i10);
+          y3 = rt.mapInsert(fst2, String(i11), i11);
         }
-        if (rt.natMod(i10, 3n) === 0n === x114) {
-          return [y3, [y3, ...snd]] as const;
+        if (rt.natMod(i11, 3n) === 0n === x127) {
+          return [y3, [y3, ...snd2]] as const;
         } else {
-          return [y3, snd] as const;
+          return [y3, snd2] as const;
         }
-      }, [x136, []] as const)[1];
-      return List_toString(x27, snd2.map((m7: rt.HashMap<string, bigint>): string => showMap(m7)));
+      }, [x149, []] as const);
+      const snd3 = x155[1];
+      return List_toString(x39, snd3.map((m7: ReadonlyMap<string, bigint>): string => showMap(m7)));
     } else if (w === "field") {
-      const x149 = build(n);
-      const x152: rt.HashMap<string, undefined> = rt.mapEmpty();
-      const x158 = rt.mapInsert(x149, "z", 1n);
+      const x162 = build(n);
+      const x165: ReadonlyMap<string, undefined> = rt.mapEmpty();
+      const x171 = rt.mapInsert(x162, "z", 1n);
       let y4: string;
-      if (rt.mapHas(rt.mapInsert(x152, "t", undefined), "t")) {
+      if (rt.mapInsert(x165, "t", undefined).has("t")) {
         y4 = "true";
       } else {
         y4 = "false";
       }
-      return showMap(x149) + " " + String(BigInt(x152.size)) + " " + String(BigInt([n].length)) + " " + showMap(x158) + " " + y4 + " " + showMap(rt.mapErase(x158, "0"));
+      return showMap(x162) + " " + String(BigInt(x165.size)) + " " + String(BigInt([n].length)) + " " + showMap(x171) + " " + y4 + " " + showMap(rt.mapErase(x171, "0"));
     } else if (w === "nested") {
       const inner = build(n);
-      const x189: rt.HashMap<string, rt.HashMap<string, bigint>> = rt.mapEmpty();
-      const outer = rt.mapInsert(x189, "i", inner);
-      const x193: rt.HashMap<string, bigint> = rt.mapEmpty();
-      const x194 = rt.mapGetD(outer, "i", x193);
-      const outer2 = rt.mapInsert(outer, "i", rt.mapInsert(x194, "deep", 9n));
+      const x202: ReadonlyMap<string, ReadonlyMap<string, bigint>> = rt.mapEmpty();
+      const outer = rt.mapInsert(x202, "i", inner);
+      const x206: ReadonlyMap<string, bigint> = rt.mapEmpty();
+      const x207 = rt.mapGetD(outer, "i", x206);
+      const outer2 = rt.mapInsert(outer, "i", rt.mapInsert(x207, "deep", 9n));
       let y5: string;
-      if (rt.mapHas(rt.mapGetD(outer2, "i", x193), "deep")) {
+      if (rt.mapGetD(outer2, "i", x206).has("deep")) {
         y5 = "true";
       } else {
         y5 = "false";
       }
-      return showMap(x194) + " " + y5 + " " + showMap(inner);
+      return showMap(x207) + " " + y5 + " " + showMap(inner);
     } else if (w === "set") {
-      const x215: rt.HashMap<bigint, undefined> = rt.mapEmpty();
-      const s4 = rt.range(n).reduce((s3: rt.HashMap<bigint, undefined>, i9: bigint): rt.HashMap<bigint, undefined> => rt.mapInsert(s3, i9, undefined), x215);
+      const x228: ReadonlyMap<bigint, undefined> = rt.mapEmpty();
+      const s4 = rt.range(n).reduce((s3: ReadonlyMap<bigint, undefined>, i10: bigint): ReadonlyMap<bigint, undefined> => rt.mapInsert(s3, i10, undefined), x228);
       const s22 = rt.mapInsert(s4, 1000n, undefined);
       const s32 = rt.mapErase(s4, 0n);
       let y6: string;
-      if (rt.mapHas(s4, 1000n)) {
+      if (s4.has(1000n)) {
         y6 = "true";
       } else {
         y6 = "false";
       }
       let y7: string;
-      if (rt.mapHas(s32, 0n)) {
+      if (s32.has(0n)) {
         y7 = "true";
       } else {
         y7 = "false";
       }
-      const x236 = String(BigInt(s4.size)) + " " + y6 + " " + String(BigInt(s22.size)) + " " + y7 + " ";
-      if (rt.mapHas(s4, 0n)) {
-        return x236 + "true";
+      const x249 = String(BigInt(s4.size)) + " " + y6 + " " + String(BigInt(s22.size)) + " " + y7 + " ";
+      if (s4.has(0n)) {
+        return x249 + "true";
       } else {
-        return x236 + "false";
+        return x249 + "false";
       }
     } else if (w === "union") {
       const a4 = build(n);
       const u = rt.mapInsertMany(a4, [["u", 5n] as const, ["1", 11n] as const]);
       const u2 = rt.mapInsert(u, "v", 6n);
-      const x259: rt.HashMap<string, undefined> = rt.mapEmpty();
-      const x262: readonly string[] = [];
-      const s5 = rt.setInsertMany(x259, ["p", "q", ...x262]);
-      const s23 = rt.setInsertMany(s5, ["r", ...x262]);
+      const x272: ReadonlyMap<string, undefined> = rt.mapEmpty();
+      const x275: readonly string[] = [];
+      const s5 = rt.setInsertMany(x272, ["p", ...["q", ...x275]]);
+      const s23 = rt.setInsertMany(s5, ["r", ...x275]);
       let y8: string;
-      if (rt.mapHas(u2, "v")) {
+      if (u2.has("v")) {
         y8 = "true";
       } else {
         y8 = "false";
       }
       let y9: string;
-      if (rt.mapHas(u, "v")) {
+      if (u.has("v")) {
         y9 = "true";
       } else {
         y9 = "false";
@@ -743,79 +870,79 @@ export function runAlias(w: string, n: bigint): string {
     } else if (w === "foldInit") {
       const base = [100n, 200n];
       const a5 = rt.range(n).reduce((acc: readonly bigint[], i: bigint): readonly bigint[] => rt.pushOwned(acc, i), [...base]);
-      return "#" + List_toString(x28, base) + " " + String(BigInt(a5.length));
+      return "#" + List_toString(x40, base) + " " + String(BigInt(a5.length));
     } else {
-      const x310 = w === "foldOther";
-      if (x310) {
+      const x323 = w === "foldOther";
+      if (x323) {
         const other = [9n, 9n];
-        const a6 = rt.range(n).reduce((acc7: readonly bigint[], i11: bigint): readonly bigint[] => {
-          if (i11 === 2n === x310) {
+        const a6 = rt.range(n).reduce((acc7: readonly bigint[], i12: bigint): readonly bigint[] => {
+          if (i12 === 2n === x323) {
             return other;
           } else {
-            return [...acc7, i11];
+            return [...acc7, i12];
           }
         }, []);
         const b4 = [...a6, 5n];
-        return "#" + List_toString(x28, other) + " " + ("#" + List_toString(x28, a6)) + " " + ("#" + List_toString(x28, b4));
+        return "#" + List_toString(x40, other) + " " + ("#" + List_toString(x40, a6)) + " " + ("#" + List_toString(x40, b4));
       } else if (w === "foldReads") {
-        const a7 = rt.range(n).reduce((acc6: readonly bigint[], i8: bigint): readonly bigint[] => rt.pushOwned(acc6, BigInt(acc6.length) * 10n + i8), []);
-        return "#" + List_toString(x28, a7);
+        const a7 = rt.range(n).reduce((acc6: readonly bigint[], i9: bigint): readonly bigint[] => rt.pushOwned(acc6, BigInt(acc6.length) * 10n + i9), []);
+        return "#" + List_toString(x40, a7);
       } else if (w === "loopParam") {
         const base2 = [1n];
         const r = pushN(base2, n);
         const r2 = pushN(r, 2n);
-        return "#" + List_toString(x28, base2) + " " + ("#" + List_toString(x28, r)) + " " + ("#" + List_toString(x28, r2));
+        return "#" + List_toString(x40, base2) + " " + ("#" + List_toString(x40, r)) + " " + ("#" + List_toString(x40, r2));
       } else if (w === "loopSet") {
         const a8 = [0n, 1n, 2n, 3n];
         const b5 = setAll(a8, n, 0n);
-        return "#" + List_toString(x28, a8) + " " + ("#" + List_toString(x28, b5));
+        return "#" + List_toString(x40, a8) + " " + ("#" + List_toString(x40, b5));
       } else if (w === "listAppend") {
-        const x401: readonly bigint[] = [];
-        const base3 = [7n, ...x401];
-        const x404 = rt.range(n);
-        const l = x404.reduce((acc8: readonly bigint[], i12: bigint): readonly bigint[] => rt.appendOwned(acc8, [i12, ...x401]), [...base3]);
-        const l2 = appendEach(base3, x404);
-        return List_toString(x28, base3) + " " + List_toString(x28, l) + " " + List_toString(x28, l2);
+        const x414: readonly bigint[] = [];
+        const base3 = [7n, ...x414];
+        const x417 = rt.range(n);
+        const l = x417.reduce((acc8: readonly bigint[], i13: bigint): readonly bigint[] => rt.appendOwned(acc8, [i13, ...x414]), [...base3]);
+        const l2 = appendEach(base3, x417);
+        return List_toString(x40, base3) + " " + List_toString(x40, l) + " " + List_toString(x40, l2);
       } else if (w === "consShared") {
         const t = [100n, 200n];
         const a9 = consN(t, n);
         const b6 = consN(t, n + 1n);
         const c2 = consN(a9, 2n);
-        return List_toString(x28, t) + " " + List_toString(x28, a9) + " " + List_toString(x28, b6) + " " + List_toString(x28, c2);
+        return List_toString(x40, t) + " " + List_toString(x40, a9) + " " + List_toString(x40, b6) + " " + List_toString(x40, c2);
       } else {
-        const x436 = w === "consFold";
-        if (x436) {
-          const x439: readonly bigint[] = [];
-          const base4 = [7n, 8n, ...x439];
-          const x445 = rt.range(n);
-          const a10 = [...x445.reduce((acc5: readonly bigint[], i7: bigint): readonly bigint[] => rt.pushOwned(acc5, i7), [...base4].reverse())].reverse();
-          const b7 = x445.reduce((acc9: readonly bigint[], i13: bigint): readonly bigint[] => {
-            if (i13 === 1n === x436) {
-              return x439;
+        const x449 = w === "consFold";
+        if (x449) {
+          const x452: readonly bigint[] = [];
+          const base4 = [7n, ...[8n, ...x452]];
+          const x458 = rt.range(n);
+          const a10 = [...x458.reduce((acc5: readonly bigint[], i8: bigint): readonly bigint[] => rt.pushOwned(acc5, i8), [...base4].reverse())].reverse();
+          const b7 = x458.reduce((acc9: readonly bigint[], i14: bigint): readonly bigint[] => {
+            if (i14 === 1n === x449) {
+              return x452;
             } else {
-              return [i13, ...acc9];
+              return [i14, ...acc9];
             }
           }, base4);
           const r3 = [...a10].reverse();
-          return List_toString(x28, base4) + " " + List_toString(x28, a10) + " " + List_toString(x28, b7) + " " + List_toString(x28, r3) + " " + String(BigInt(a10.length)) + " " + List_toString(x28, [...r3].reverse());
+          return List_toString(x40, base4) + " " + List_toString(x40, a10) + " " + List_toString(x40, b7) + " " + List_toString(x40, r3) + " " + String(BigInt(a10.length)) + " " + List_toString(x40, [...r3].reverse());
         } else if (w === "consReads") {
-          const x468: readonly bigint[] = [];
-          return List_toString(x28, consLen(x468, n)) + " " + List_toString(x28, consLen([5n, ...x468], n)) + " " + List_toString(x28, consHead([1n, ...x468], n));
+          const x481: readonly bigint[] = [];
+          return List_toString(x40, consLen(x481, n)) + " " + List_toString(x40, consLen([5n, ...x481], n)) + " " + List_toString(x40, consHead([1n, ...x481], n));
         } else if (w === "consBoth") {
-          const x490 = consBoth([9n], n);
-          const fst3 = x490[0];
-          const snd3 = x490[1];
-          return List_toString(x28, fst3) + " " + List_toString(x28, snd3);
+          const x503 = consBoth([9n], n);
+          const fst4 = x503[0];
+          const snd4 = x503[1];
+          return List_toString(x40, fst4) + " " + List_toString(x40, snd4);
         } else if (w === "consClosure") {
-          const x500 = rt.range(n);
-          const fs = [...x500.reduce((acc3: ReadonlyArray<((a0: bigint) => bigint)>, i5: bigint): ReadonlyArray<((a0: bigint) => bigint)> => rt.pushOwned(acc3, (x12: bigint): bigint => x12 + i5), [])].reverse();
-          const held = [...x500.reduce((acc4: readonly bigint[], i6: bigint): readonly bigint[] => rt.pushOwned(acc4, BigInt(acc4.length) + i6), [])].reverse();
-          return List_toString(x28, fs.map((x18: ((a0: bigint) => bigint)): bigint => x18(1n))) + " " + List_toString(x28, held);
+          const x513 = rt.range(n);
+          const fs = [...x513.reduce((acc3: ReadonlyArray<((a0: bigint) => bigint)>, i6: bigint): ReadonlyArray<((a0: bigint) => bigint)> => rt.pushOwned(acc3, (x24: bigint): bigint => x24 + i6), [])].reverse();
+          const held = [...x513.reduce((acc4: readonly bigint[], i7: bigint): readonly bigint[] => rt.pushOwned(acc4, BigInt(acc4.length) + i7), [])].reverse();
+          return List_toString(x40, fs.map((x30: ((a0: bigint) => bigint)): bigint => x30(1n))) + " " + List_toString(x40, held);
         } else if (w === "double") {
           const xs = rt.range(n);
           const ys = incr(xs);
           const zs = incr(ys);
-          return List_toString(x28, xs) + " " + List_toString(x28, ys) + " " + List_toString(x28, zs);
+          return List_toString(x40, xs) + " " + List_toString(x40, ys) + " " + List_toString(x40, zs);
         } else if (w === "strShared") {
           const s6 = "ab";
           const a11 = pushS(s6, n);
@@ -823,30 +950,30 @@ export function runAlias(w: string, n: bigint): string {
           const c3 = pushS(a11, 1n);
           return "ab " + a11 + " " + b8 + " " + c3;
         } else if (w === "strReads") {
-          const x536 = pushBoth("y", n);
-          const fst4 = x536[0];
-          const snd4 = x536[1];
-          return pushLen("x", n) + " " + fst4 + " " + snd4;
+          const x549 = pushBoth("y", n);
+          const fst5 = x549[0];
+          const snd5 = x549[1];
+          return pushLen("x", n) + " " + fst5 + " " + snd5;
         } else {
-          const x546 = w === "strFold";
-          if (x546) {
-            const x554 = rt.range(n);
-            const s8 = x554.reduce((s7: string, i14: bigint): string => {
-              if (i14 === 3n === x546) {
+          const x559 = w === "strFold";
+          if (x559) {
+            const x567 = rt.range(n);
+            const s8 = x567.reduce((s7: string, i15: bigint): string => {
+              if (i15 === 3n === x559) {
                 return "";
               } else {
-                return s7 + String(i14);
+                return s7 + String(i15);
               }
             }, "<");
-            const t2 = x554.reduce((acc2: string, i4: bigint): string => acc2 + rt.charOfNat(65n + i4), "z");
+            const t2 = x567.reduce((acc2: string, i5: bigint): string => acc2 + rt.charOfNat(65n + i5), "z");
             const base5 = "q";
-            const u3 = x554.reduce((s9: string, _x556: bigint): string => s9 + base5, base5);
+            const u3 = x567.reduce((s9: string, _x569: bigint): string => s9 + base5, base5);
             return s8 + "|" + t2 + "|" + u3 + "|" + base5;
           } else if (w === "strClosure") {
-            const x569 = rt.range(n);
-            const fs2 = x569.reduce((s2: string, i3: bigint): string => s2 + String(i3), "");
+            const x582 = rt.range(n);
+            const fs2 = x582.reduce((s2: string, i3: bigint): string => s2 + String(i3), "");
             const g = (k: bigint): string => fs2 + String(k);
-            const h = x569.reduce((s: string, i2: bigint): string => s + String(rt.strLength(s) + i2), "");
+            const h = x582.reduce((s: string, i2: bigint): string => s + String(rt.strLength(s) + i2), "");
             return g(1n) + " " + g(2n) + " " + fs2 + " " + h;
           } else if (w === "fieldKeep") {
             const s0 = runSt(initSt(), n);
@@ -864,57 +991,94 @@ export function runAlias(w: string, n: bigint): string {
             const r22 = runSt(base6, 1n);
             return showSt(base6) + " " + showSt(r4) + " " + showSt(r22);
           } else if (w === "fieldFold") {
-            const x628: St = initSt();
-            const base7 = runSt(x628, 1n);
-            const x631 = rt.range(n);
-            const r5 = x631.reduce((s10: St, i15: bigint): St => maybeStep(s10, i15), { log: [...base7.log], votes: [...base7.votes], items: [...base7.items], n: base7.n });
-            const r23 = x631.reduce((s11: St, i16: bigint): St => stepSt_owned(s11, i16), { log: [...x628.log], votes: [...x628.votes], items: [...x628.items], n: x628.n });
-            return showSt(base7) + " " + showSt(r5) + " " + showSt(r23) + " " + showSt(x628);
+            const x641: St = initSt();
+            const base7 = runSt(x641, 1n);
+            const x644 = rt.range(n);
+            const r5 = x644.reduce((s10: St, i16: bigint): St => maybeStep(s10, i16), { log: [...base7.log], votes: [...base7.votes], items: [...base7.items], n: base7.n });
+            const r23 = x644.reduce((s11: St, i17: bigint): St => stepSt_owned(s11, i17), { log: [...x641.log], votes: [...x641.votes], items: [...x641.items], n: x641.n });
+            return showSt(base7) + " " + showSt(r5) + " " + showSt(r23) + " " + showSt(x641);
           } else if (w === "fieldAlias") {
             const s03 = runSt(initSt(), n);
             const l3 = s03.log;
             const s12 = stepSt_owned2(s03, 9n);
-            return "#" + List_toString(x28, l3) + " " + showSt(s12);
+            return "#" + List_toString(x40, l3) + " " + showSt(s12);
           } else if (w === "fieldClosure") {
             const s04 = runSt(initSt(), n);
             const s13 = runSt(s04, 3n);
             return String(BigInt(s04.log.length)) + " " + showSt(s13) + " " + showSt(s04);
           } else if (w === "fieldBoth") {
-            const x678 = stepBoth(runSt(initSt(), n), 5n);
-            const fst5 = x678[0];
-            const snd5 = x678[1];
-            const c4 = stepSt(snd5, 6n);
-            return showSt(fst5) + " " + showSt(snd5) + " " + showSt(c4);
+            const x691 = stepBoth(runSt(initSt(), n), 5n);
+            const fst6 = x691[0];
+            const snd6 = x691[1];
+            const c4 = stepSt(snd6, 6n);
+            return showSt(fst6) + " " + showSt(snd6) + " " + showSt(c4);
           } else if (w === "fieldRead") {
-            const x694 = stepRead(runSt(initSt(), n), 4n);
-            const fst6 = x694[0];
-            const snd6 = x694[1];
-            return showSt(fst6) + " " + String(snd6);
+            const x707 = stepRead(runSt(initSt(), n), 4n);
+            const fst7 = x707[0];
+            const snd7 = x707[1];
+            return showSt(fst7) + " " + String(snd7);
           } else if (w === "fieldNested") {
-            const x704 = runSt(initSt(), n);
-            const b0: Box = { st: x704, tag_: "t" };
-            const b1 = rt.range(n).reduce((b10: Box, i17: bigint): Box => stepBox_owned(b10, i17), { st: { log: [...b0.st.log], votes: b0.st.votes, items: b0.st.items, n: b0.st.n }, tag_: b0.tag_ });
+            const x717 = runSt(initSt(), n);
+            const b0: Box = { st: x717, tag_: "t" };
+            const b1 = rt.range(n).reduce((b10: Box, i18: bigint): Box => stepBox_owned(b10, i18), { st: { log: [...b0.st.log], votes: b0.st.votes, items: b0.st.items, n: b0.st.n }, tag_: b0.tag_ });
             const b22 = stepBox(b1, 1n);
-            return showSt(x704) + " " + showSt(b1.st) + " " + showSt(b22.st) + " " + b22.tag_;
+            return showSt(x717) + " " + showSt(b1.st) + " " + showSt(b22.st) + " " + b22.tag_;
           } else if (w === "fieldInList") {
-            const x725: St = initSt();
-            const s05 = runSt(x725, n);
+            const x738: St = initSt();
+            const s05 = runSt(x738, n);
             const ss = [s05, stepSt(s05, 1n)];
-            const s33 = stepSt(rt.headD(ss, x725), 2n);
-            return List_toString(x27, ss.map((s14: St): string => showSt(s14))) + " " + showSt(s33);
+            const s33 = stepSt(rt.headD(ss, x738), 2n);
+            return List_toString(x39, ss.map((s14: St): string => showSt(s14))) + " " + showSt(s33);
           } else if (w === "fieldConst") {
-            const x742: St = initSt();
-            const a13 = runSt(x742, n);
-            const b11 = runSt(x742, 1n);
-            return showSt(a13) + " " + showSt(b11) + " " + showSt(x742);
+            const x755: St = initSt();
+            const a13 = runSt(x755, n);
+            const b11 = runSt(x755, 1n);
+            return showSt(a13) + " " + showSt(b11) + " " + showSt(x755);
           } else if (w === "fieldHold") {
-            const x757 = [n];
-            const x760 = ["t"];
-            const h2: Hold = { log: x757, tags: x760, n: 0n };
+            const x770 = [n];
+            const x773 = ["t"];
+            const h2: Hold = { log: x770, tags: x773, n: 0n };
             const a14 = holdRun(h2, n);
             const b12 = holdStep(a14, 3n);
             const c5 = holdRun(a14, 1n);
-            return "#" + List_toString(x28, x757) + List_toString(x27, x760) + " " + ("#" + List_toString(x28, a14.log)) + List_toString(x27, a14.tags) + " " + ("#" + List_toString(x28, b12.log)) + " " + ("#" + List_toString(x28, c5.log)) + List_toString(x27, c5.tags);
+            return "#" + List_toString(x40, x770) + List_toString(x39, x773) + " " + ("#" + List_toString(x40, a14.log)) + List_toString(x39, a14.tags) + " " + ("#" + List_toString(x40, b12.log)) + " " + ("#" + List_toString(x40, c5.log)) + List_toString(x39, c5.tags);
+          } else if (w === "selfAppend") {
+            const x816: readonly bigint[] = [];
+            const base8 = [1n, ...[2n, ...x816]];
+            return List_toString(x40, base8) + " " + List_toString(x40, selfAppend(base8, n)) + " " + List_toString(x40, selfAppend(x816, n)) + " " + String(BigInt(selfAppend([3n, ...x816], n).length));
+          } else if (w === "selfAppendField") {
+            const x838: St = initSt();
+            const s15 = selfAppendField({ ...x838, items: [4n, 5n] }, n);
+            return showSt(s15);
+          } else if (w === "pushClosure") {
+            const a15 = pushClosure([], n);
+            return List_toString(x40, a15.map((x8: ((a0: undefined) => bigint)): bigint => x8(undefined)));
+          } else if (w === "pushHolder") {
+            const x865 = pushHolder([7n], [], n);
+            const fst8 = x865[0];
+            const snd8 = x865[1];
+            return "#" + List_toString(x40, fst8) + " " + List_toString(x39, snd8.map((s16: St): string => showSt(s16)));
+          } else if (w === "pushInto") {
+            const x880 = pushInto(initSt(), n);
+            const fst9 = x880[0];
+            const snd9 = x880[1];
+            return showSt(fst9) + " " + List_toString(x39, snd9.map((s17: St): string => showSt(s17)));
+          } else if (w === "pushElem") {
+            return "#" + List_toString(x43, pushElem([[1n]], n)) + " " + ("#" + List_toString(x43, pushElem([], n)));
+          } else if (w === "setClosure") {
+            const a16 = setClosure([(x916: undefined): bigint => hundred(x916)], n);
+            return List_toString(x40, a16.map((x11: ((a0: undefined) => bigint)): bigint => x11(undefined)));
+          } else if (w === "pushReads") {
+            return "#" + List_toString(x40, pushReads([1n], n));
+          } else if (w === "strSelf") {
+            const x943 = rt.range(n).reduce((x14: readonly [string, string], i4: bigint): readonly [string, string] => {
+              const fst = x14[0];
+              const snd = x14[1];
+              return [fst + fst + String(i4), snd + fst] as const;
+            }, ["x", ""] as const);
+            const fst10 = x943[0];
+            const snd10 = x943[1];
+            return strSelf("ab", n) + " " + fst10 + " " + snd10;
           } else {
             return runCompared(w, n);
           }

@@ -299,10 +299,10 @@
   "[{\"x\":\"0\",\"y\":\"-5\"},{\"x\":\"7\",\"y\":\"123456789012345678901234567890\"}]",
   "args": []},
  {"kind": "regress.widths", "json": "[\"255\",\"12884901885\"]", "args": []},
- {"kind": "regress.meters",
+ {"kind": "regress.odd",
   "json":
-  "[{\"ticks\":\"15\",\"label\":\"5\"},{\"ticks\":\"12\",\"label\":\"18446744073709551620\"},{\"ticks\":\"15\",\"label\":\"18446744073709551621\"}]",
-  "args": ["5"]},
+  "[{\"get?\":\"3\",\"head!\":\"h\",\"tag_\":\"t\",\"mode\":\"on'\",\"move\":{\"tag\":\"go'\",\"steps\":\"2\"}},{\"get?\":null,\"head!\":\"\",\"tag_\":\"\",\"mode\":\"off\",\"move\":{\"tag\":\"stay\"}}]",
+  "args": []},
  {"kind": "semantics.pt", "json": "{\"x\":\"-1\",\"y\":\"1\"}", "args": []},
  {"kind": "semantics.enums",
   "json": "[\"spades\",[\"red\",\"blue\"]]",
@@ -371,15 +371,4 @@
   "json": "[[[\"a\",\"10\"],false],[[\"a\",\"9\"],true],[[\"b\",\"2\"],true]]",
   "args": []},
  {"kind": "builtin.set", "json": "[\"a\",\"z\",\"é\",\"\",\"𝄞\"]", "args": []},
- {"kind": "names.rate",
-  "json":
-  "{\"δ\":\"7\",\"x'\":\"8\",\"_hidden\":\"9\",\"__proto__\":\"p7\",\"get?\":\"7\"}",
-  "args": ["7"]},
- {"kind": "names.shapes",
-  "json":
-  "[{\"tag\":\"circle'\",\"r\":\"7\"},{\"tag\":\"_square\",\"side\":\"8\"},{\"tag\":\"γ\",\"δ\":\"9\",\"x'\":\"x\"}]",
-  "args": ["7"]},
- {"kind": "names.dir", "json": "\"north'\"", "args": ["0"]},
- {"kind": "names.dir", "json": "\"_south\"", "args": ["1"]},
- {"kind": "names.dir", "json": "\"η\"", "args": ["2"]},
  {"kind": "builtin.unit", "json": "null", "args": []}]

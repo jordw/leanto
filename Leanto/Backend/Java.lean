@@ -1074,12 +1074,12 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let encFields (fs : List Field) (val : Field → String) (first : Bool) : PM (List String) := do
     let parts ← fs.zipIdx.mapM fun (f, i) => do
       return (if i == 0 && first then [] else ["out.append(',');"]) ++
-        [s!"{cs}.key(out, {strLit f.json});",
+        [s!"{cs}.key(out, {strLit f.jsonKey});",
          s!"{← codecOf vars f.ty}.encodeInto({val f}, out);"]
     return parts.flatten
   let decArgs (fs : List Field) : PM String := do
     let as ← fs.mapM fun f => do
-      return s!"{cs}.decodeField(o, path, {strLit f.json}, {← codecOf vars f.ty})"
+      return s!"{cs}.decodeField(o, path, {strLit f.jsonKey}, {← codecOf vars f.ty})"
     return ", ".intercalate as
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
@@ -1089,19 +1089,19 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
       else
         let enc := ["out.append('{');"] ++ (← encFields fs (fun f => s!"v.{member f.name}()") true) ++ ["out.append('}');"]
         pure (enc, [s!"var o = {cs}.decodeObject(j, path, {what});", s!"return new {selfTy}({← decArgs fs});"])
-    | .enum _ ctors js =>
-      let arms := ctors.zip js |>.map fun (c, j) => s!"  case {escape (TS.sanitize c)} -> {strLit j};"
-      let tags := ", ".intercalate (js.map strLit)
+    | .enum _ ctors ts =>
+      let arms := ctors.map fun c => s!"  case {escape (TS.sanitize c)} -> {strLit (enumTag ctors ts c)};"
+      let tags := ", ".intercalate (ctors.map (strLit ∘ enumTag ctors ts))
       pure ([s!"{cs}.str(out, switch (v) \{"] ++ arms ++ ["});"],
         [s!"return {self}.values()[{cs}.decodeEnum(j, path, {strLit tsName}, {tags})];"])
     | .union _ _ ctors =>
       let arms ← ctors.mapM fun c => do
         let r := s!"{self}.{← ctorName d.name c.name}"
-        let body := ["out.append('{');", s!"{cs}.key(out, \"tag\");", s!"{cs}.str(out, {strLit c.json});"] ++
+        let body := ["out.append('{');", s!"{cs}.key(out, \"tag\");", s!"{cs}.str(out, {strLit c.jsonTag});"] ++
           (← encFields c.fields (fun f => s!"c.{member f.name}()") false) ++ ["out.append('}');"]
         return [s!"  case {r}{tp} c -> \{"] ++ body.map ("    " ++ ·) ++ ["  }"]
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
-      let tags := ", ".intercalate (ctors.map (strLit ·.json))
+      let tags := ", ".intercalate (ctors.map (strLit ·.jsonTag))
       let build (c : Ctor) : PM String := do
         return s!"new {self}.{← ctorName d.name c.name}{tp}({← decArgs c.fields})"
       let call := s!"{cs}.decodeTag(o, path, {strLit tsName}, {tags})"

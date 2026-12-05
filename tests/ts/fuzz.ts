@@ -15,7 +15,7 @@ type Probe = (text: string) => () => string;
 
 function probe<I, O>(inC: rt.Codec<I>, f: (x: I) => O, outC: rt.Codec<O>): Probe {
   return (text) => {
-    const x = inC.decode(JSON.parse(text));
+    const x = inC.decode(rt.parseJson(text));
     // rt.stringifyJson: Node's JSON.stringify overflows on deep values
     // (about 4,000 levels of a tree), which the codecs handle at any depth
     return () => rt.stringifyJson(outC.encode(f(x)));

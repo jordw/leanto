@@ -2059,6 +2059,7 @@ partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM
     | none => return "crate::rt::unit_codec()"
   | .fn .. | .index | .strBuf => return "crate::rt::unit_codec()"
 
+
 /-- Whether type variable `v` occurs in `t` (`key`: as, or in, a map key). -/
 partial def mentionsVar (v : String) (key : Bool) : Ty → Bool
   | .var w => !key && v == w
@@ -2090,10 +2091,10 @@ def codecDecl (d : TypeDecl) : PM String := do
     if ← isBoxed d.name c f.name then return s!"crate::rt::box_codec({← codecOf vars false f.ty})"
     codecOf vars true f.ty
   let encField (c : String) (f : Field) (val : String) : PM String := do
-    return s!"crate::rt::json_key(out, {strLit f.json});\n" ++
+    return s!"crate::rt::json_key(out, {strLit f.jsonKey});\n" ++
       s!"{← fieldCodec encVars c f}.encode_into({val}, out);\n"
   let decField (c : String) (f : Field) : PM String := do
-    return s!"{member f.name}: crate::rt::decode_field(o, path, {strLit f.json}, &{← fieldCodec decVars c f})?"
+    return s!"{member f.name}: crate::rt::decode_field(o, path, {strLit f.jsonKey}, &{← fieldCodec decVars c f})?"
   -- `s` with every line indented `n` levels
   let ind (n : Nat) (s : String) : String :=
     "\n".intercalate ((s.splitOn "\n").map fun l => if l.isEmpty then l else padOf n ++ l)
@@ -2112,10 +2113,10 @@ def codecDecl (d : TypeDecl) : PM String := do
         else
           s!"let o = crate::rt::decode_object(j, path, {what})?;\nOk({rustName} \{\n{ind 1 (",\n".intercalate fields)},\n})"
       pure (enc, dec)
-    | .enum _ cs js =>
-      let arms := cs.zip js |>.map fun (c, j) => s!"{rustName}::{ctorName c} => {strLit j},"
+    | .enum _ cs ts =>
+      let arms := cs.map fun c => s!"{rustName}::{ctorName c} => {strLit (enumTag cs ts c)},"
       let enc := s!"crate::rt::json_str(out, match v \{\n{ind 1 ("\n".intercalate arms)}\n});"
-      let tags := ", ".intercalate (js.map strLit)
+      let tags := ", ".intercalate (cs.map (strLit ∘ enumTag cs ts))
       let call := s!"crate::rt::decode_enum(j, path, {strLit tsName}, &[{tags}])?"
       let dec := match cs with
         | [c] => s!"{call};\nOk({rustName}::{ctorName c})"
@@ -2127,7 +2128,7 @@ def codecDecl (d : TypeDecl) : PM String := do
     | .union _ _ cs =>
       let arms ← cs.mapM fun c => do
         -- `{"tag":"<ctor>"`, the name escaped by the runtime as any string
-        let open_ := s!"out.push_str({strLit "{\"tag\":"});\ncrate::rt::json_str(out, {strLit c.json});\n"
+        let open_ := s!"out.push_str({strLit "{\"tag\":"});\ncrate::rt::json_str(out, {strLit c.jsonTag});\n"
         if c.fields.isEmpty then
           return s!"{rustName}::{ctorName c.name} => " ++ block 0 (open_ ++ "out.push('}');")
         let binds := ", ".intercalate (c.fields.map (member ·.name))
@@ -2135,7 +2136,7 @@ def codecDecl (d : TypeDecl) : PM String := do
         return s!"{rustName}::{ctorName c.name} \{ {binds} } => " ++
           block 0 (open_ ++ String.join parts ++ "out.push('}');")
       let enc := s!"match v \{\n{ind 1 ("\n".intercalate arms)}\n}"
-      let tags := ", ".intercalate (cs.map (strLit ·.json))
+      let tags := ", ".intercalate (cs.map (strLit ·.jsonTag))
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
       let build (c : Ctor) : PM String := do
         if c.fields.isEmpty then return s!"{rustName}::{ctorName c.name}"

@@ -141,31 +141,6 @@ func LabeledCodec() rt.Codec[Labeled] {
 	}
 }
 
-// Meter is Lean's `Fixtures.Regress.Meter`.
-type Meter struct {
-	Ticks uint64
-	Label string
-}
-
-// MeterCodec is the JSON codec of Meter (Lean `Fixtures.Regress.Meter`, docs/design.md §3.5).
-func MeterCodec() rt.Codec[Meter] {
-	return rt.Codec[Meter]{
-		Enc: func(v Meter, out *[]byte) {
-			*out = append(*out, '{')
-			rt.JSONKey(out, "ticks")
-			rt.Uint64Codec().Enc(v.Ticks, out)
-			*out = append(*out, ',')
-			rt.JSONKey(out, "label")
-			rt.StringCodec().Enc(v.Label, out)
-			*out = append(*out, '}')
-		},
-		Dec: func(j rt.JSON, path *rt.Path) Meter {
-			o := rt.DecodeObject(j, path, "a Meter (an object)")
-			return Meter{Ticks: rt.DecodeField(o, path, "ticks", rt.Uint64Codec()), Label: rt.DecodeField(o, path, "label", rt.StringCodec())}
-		},
-	}
-}
-
 // Shade is Lean's `Fixtures.Regress.Shade`.
 type Shade string
 
@@ -441,7 +416,112 @@ func CrossCodec() rt.Codec[Cross] {
 	}
 }
 
-// appendLoopForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430).
+// Mode is Lean's `Fixtures.Regress.Mode`.
+type Mode string
+
+const (
+	ModeOn  Mode = "on'"
+	ModeOff Mode = "off"
+)
+
+// ModeCodec is the JSON codec of Mode (Lean `Fixtures.Regress.Mode`, docs/design.md §3.5).
+func ModeCodec() rt.Codec[Mode] {
+	return rt.Codec[Mode]{
+		Enc: func(v Mode, out *[]byte) {
+			rt.JSONEnum(out, string(v), "Mode", "on'", "off")
+		},
+		Dec: func(j rt.JSON, path *rt.Path) Mode {
+			return []Mode{ModeOn, ModeOff}[rt.DecodeEnum(j, path, "Mode", "on'", "off")]
+		},
+	}
+}
+
+// Move is Lean's `Fixtures.Regress.Move`.
+// It is one of the structs below, which implement it.
+type Move interface {
+	isMove()
+}
+
+// MoveGo is `Fixtures.Regress.Move.go_`.
+type MoveGo struct {
+	Steps rt.Nat
+}
+
+func (MoveGo) isMove() {}
+
+// MoveStay is `Fixtures.Regress.Move.stay`.
+type MoveStay struct{}
+
+func (MoveStay) isMove() {}
+
+// MoveCodec is the JSON codec of Move (Lean `Fixtures.Regress.Move`, docs/design.md §3.5).
+func MoveCodec() rt.Codec[Move] {
+	return rt.Codec[Move]{
+		Enc: func(v Move, out *[]byte) {
+			switch c := v.(type) {
+			case MoveGo:
+				rt.JSONTag(out, "go'")
+				*out = append(*out, ',')
+				rt.JSONKey(out, "steps")
+				rt.NatCodec().Enc(c.Steps, out)
+				*out = append(*out, '}')
+			case MoveStay:
+				rt.JSONTag(out, "stay")
+				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Move", v))
+			}
+		},
+		Dec: func(j rt.JSON, path *rt.Path) Move {
+			o := rt.DecodeObject(j, path, "a Move (an object with a \"tag\")")
+			switch rt.DecodeTag(o, path, "Move", "go'", "stay") {
+			case 0:
+				return MoveGo{Steps: rt.DecodeField(o, path, "steps", rt.NatCodec())}
+			default:
+				return MoveStay{}
+			}
+		},
+	}
+}
+
+// Odd is Lean's `Fixtures.Regress.Odd`.
+type Odd struct {
+	Get  rt.Option[rt.Nat]
+	Head string
+	Tag  string
+	Mode Mode
+	Move Move
+}
+
+// OddCodec is the JSON codec of Odd (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5).
+func OddCodec() rt.Codec[Odd] {
+	return rt.Codec[Odd]{
+		Enc: func(v Odd, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "get?")
+			rt.OptionCodec(rt.NatCodec()).Enc(v.Get, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "head!")
+			rt.StringCodec().Enc(v.Head, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "tag_")
+			rt.StringCodec().Enc(v.Tag, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "mode")
+			ModeCodec().Enc(v.Mode, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "move")
+			MoveCodec().Enc(v.Move, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path *rt.Path) Odd {
+			o := rt.DecodeObject(j, path, "a Odd (an object)")
+			return Odd{Get: rt.DecodeField(o, path, "get?", rt.OptionCodec(rt.NatCodec())), Head: rt.DecodeField(o, path, "head!", rt.StringCodec()), Tag: rt.DecodeField(o, path, "tag_", rt.StringCodec()), Mode: rt.DecodeField(o, path, "mode", ModeCodec()), Move: rt.DecodeField(o, path, "move", MoveCodec())}
+		},
+	}
+}
+
+// appendLoopForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419).
 func appendLoopForInLoop(as2 [][]rt.Nat, as_ [][]rt.Nat, b []rt.Nat) []rt.Nat {
 	i := 0
 	for {
@@ -725,19 +805,12 @@ func FoldU16(xs []uint8) uint16 {
 	})
 }
 
-// Meters is Lean's `Fixtures.Regress.meters` (Fixtures/Regress.lean:194).
-func Meters(n rt.Nat) []Meter {
-	return rt.Map([]rt.Nat{n, n.Add(rt.NatFromString("18446744073709551616")).Sub(rt.NatOf(1)), rt.NatFromString("18446744073709551621")}, func(k rt.Nat) Meter {
-		return Meter{Ticks: k.Low64() * 3, Label: k.String()}
-	})
-}
-
-// EmptySizes is Lean's `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:199).
+// EmptySizes is Lean's `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:188).
 func EmptySizes(xs []rt.Nat) rt.Pair[rt.Nat, bool] {
 	return rt.PairOf(rt.NatOf(0).Add(rt.NatOf(0)).Add(rt.Len(xs)), true)
 }
 
-// Swatches is Lean's `Fixtures.Regress.swatches` (Fixtures/Regress.lean:226).
+// Swatches is Lean's `Fixtures.Regress.swatches` (Fixtures/Regress.lean:215).
 func Swatches(ns []rt.Nat) rt.Nat {
 	return rt.SetOfList(rt.Map(ns, func(n rt.Nat) Swatch {
 		x2 := n.Mod(rt.NatOf(3))
@@ -751,197 +824,197 @@ func Swatches(ns []rt.Nat) rt.Nat {
 	})).Size()
 }
 
-// DecKeys is Lean's `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:230).
+// DecKeys is Lean's `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219).
 func DecKeys(ns []rt.Nat) rt.Nat {
 	return rt.SetOfList(rt.Map(ns, func(n rt.Nat) DecKey {
 		return DecKey{N: n.Mod(rt.NatOf(2)), S: n.Mod(rt.NatOf(3)).String()}
 	})).Size()
 }
 
-// DoubledHas is Lean's `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:240).
+// DoubledHas is Lean's `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:229).
 func DoubledHas(xs []rt.Nat, n rt.Nat) bool {
 	return slices.Contains(rt.Map(rt.SetOfList(xs).Keys(), func(x rt.Nat) rt.Nat {
 		return x.Mul(rt.NatOf(2))
 	}), n)
 }
 
-// BigElem is Lean's `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:243).
+// BigElem is Lean's `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:232).
 func BigElem(xs []rt.Nat, n rt.Nat) bool {
 	return slices.Contains(rt.Filter(rt.SetOfList(xs).Keys(), func(x rt.Nat) bool {
 		return x.Gt(rt.NatOf(2))
 	}), n)
 }
 
-// PowE is Lean's `Fixtures.Regress.powE` (Fixtures/Regress.lean:274).
+// PowE is Lean's `Fixtures.Regress.powE` (Fixtures/Regress.lean:263).
 func PowE(a rt.Nat, b rt.Nat) rt.Nat {
 	return a.Pow(b)
 }
 
-// ShlE is Lean's `Fixtures.Regress.shlE` (Fixtures/Regress.lean:275).
+// ShlE is Lean's `Fixtures.Regress.shlE` (Fixtures/Regress.lean:264).
 func ShlE(a rt.Nat, b rt.Nat) rt.Nat {
 	return a.Shl(b)
 }
 
-// ShrE is Lean's `Fixtures.Regress.shrE` (Fixtures/Regress.lean:276).
+// ShrE is Lean's `Fixtures.Regress.shrE` (Fixtures/Regress.lean:265).
 func ShrE(a rt.Nat, b rt.Nat) rt.Nat {
 	return a.Shr(b)
 }
 
-// LitPow is Lean's `Fixtures.Regress.litPow` (Fixtures/Regress.lean:277).
+// LitPow is Lean's `Fixtures.Regress.litPow` (Fixtures/Regress.lean:266).
 func LitPow(a rt.Nat) rt.Nat {
 	return a.Pow(rt.NatOf(4294967296))
 }
 
-// LitShl is Lean's `Fixtures.Regress.litShl` (Fixtures/Regress.lean:278).
+// LitShl is Lean's `Fixtures.Regress.litShl` (Fixtures/Regress.lean:267).
 func LitShl(a rt.Nat) rt.Nat {
 	return a.Shl(rt.NatOf(4294967296))
 }
 
-// LitShr is Lean's `Fixtures.Regress.litShr` (Fixtures/Regress.lean:279).
+// LitShr is Lean's `Fixtures.Regress.litShr` (Fixtures/Regress.lean:268).
 func LitShr(a rt.Nat) rt.Nat {
 	return a.Shr(rt.NatOf(4294967296))
 }
 
-// CharE is Lean's `Fixtures.Regress.charE` (Fixtures/Regress.lean:280).
+// CharE is Lean's `Fixtures.Regress.charE` (Fixtures/Regress.lean:269).
 func CharE(n rt.Nat) rt.Nat {
 	return rt.NatOf(uint64(rt.CharOfNat(n)))
 }
 
-// ListGetD is Lean's `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:281).
+// ListGetD is Lean's `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:270).
 func ListGetD(xs []rt.Nat, i rt.Nat) rt.Nat {
 	return rt.GetD(xs, i, rt.NatOf(7))
 }
 
-// ListSet is Lean's `Fixtures.Regress.listSet` (Fixtures/Regress.lean:282).
+// ListSet is Lean's `Fixtures.Regress.listSet` (Fixtures/Regress.lean:271).
 func ListSet(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return leanfn.ListSetTR(xs, i, rt.NatOf(9))
 }
 
-// ListErase is Lean's `Fixtures.Regress.listErase` (Fixtures/Regress.lean:283).
+// ListErase is Lean's `Fixtures.Regress.listErase` (Fixtures/Regress.lean:272).
 func ListErase(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.EraseIdx(xs, i)
 }
 
-// ListTake is Lean's `Fixtures.Regress.listTake` (Fixtures/Regress.lean:284).
+// ListTake is Lean's `Fixtures.Regress.listTake` (Fixtures/Regress.lean:273).
 func ListTake(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.Take(xs, i)
 }
 
-// ListDrop is Lean's `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:285).
+// ListDrop is Lean's `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:274).
 func ListDrop(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.Drop(xs, i)
 }
 
-// ArrGetD is Lean's `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:286).
+// ArrGetD is Lean's `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:275).
 func ArrGetD(xs []rt.Nat, i rt.Nat) rt.Nat {
 	return rt.GetD(xs, i, rt.NatOf(7))
 }
 
-// ArrSet is Lean's `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:287).
+// ArrSet is Lean's `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:276).
 func ArrSet(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.Set(xs, i, rt.NatOf(9))
 }
 
-// ArrTake is Lean's `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:288).
+// ArrTake is Lean's `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:277).
 func ArrTake(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.Extract(xs, rt.NatOf(0), i)
 }
 
-// ArrModify is Lean's `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:289).
+// ArrModify is Lean's `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:278).
 func ArrModify(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.Modify(xs, i, func(x rt.Nat) rt.Nat {
 		return x.Add(rt.NatOf(1))
 	})
 }
 
-// U8E is Lean's `Fixtures.Regress.u8E` (Fixtures/Regress.lean:290).
+// U8E is Lean's `Fixtures.Regress.u8E` (Fixtures/Regress.lean:279).
 func U8E(n rt.Nat) uint8 {
 	return uint8(n.Low64())
 }
 
-// U16E is Lean's `Fixtures.Regress.u16E` (Fixtures/Regress.lean:291).
+// U16E is Lean's `Fixtures.Regress.u16E` (Fixtures/Regress.lean:280).
 func U16E(n rt.Nat) uint16 {
 	return uint16(n.Low64())
 }
 
-// U32E is Lean's `Fixtures.Regress.u32E` (Fixtures/Regress.lean:292).
+// U32E is Lean's `Fixtures.Regress.u32E` (Fixtures/Regress.lean:281).
 func U32E(n rt.Nat) uint32 {
 	return uint32(n.Low64())
 }
 
-// U64E is Lean's `Fixtures.Regress.u64E` (Fixtures/Regress.lean:293).
+// U64E is Lean's `Fixtures.Regress.u64E` (Fixtures/Regress.lean:282).
 func U64E(n rt.Nat) uint64 {
 	return n.Low64()
 }
 
-// Apply7 is Lean's `Fixtures.Regress.apply7` (Fixtures/Regress.lean:312).
+// Apply7 is Lean's `Fixtures.Regress.apply7` (Fixtures/Regress.lean:301).
 func Apply7(f func(rt.Nat, rt.Nat, rt.Nat, rt.Nat, rt.Nat, rt.Nat, rt.Nat) rt.Nat) rt.Nat {
 	return f(rt.NatOf(1), rt.NatOf(2), rt.NatOf(3), rt.NatOf(4), rt.NatOf(5), rt.NatOf(6), rt.NatOf(7))
 }
 
-// Sum7 is Lean's `Fixtures.Regress.sum7` (Fixtures/Regress.lean:314).
+// Sum7 is Lean's `Fixtures.Regress.sum7` (Fixtures/Regress.lean:303).
 func Sum7(n rt.Nat) rt.Nat {
 	return Apply7(func(a rt.Nat, b rt.Nat, c rt.Nat, d rt.Nat, e rt.Nat, f rt.Nat, g rt.Nat) rt.Nat {
 		return n.Mul(a.Add(b).Add(c).Add(d).Add(e).Add(f)).Add(g)
 	})
 }
 
-// ConsAll is Lean's `Fixtures.Regress.consAll` (Fixtures/Regress.lean:324).
+// ConsAll is Lean's `Fixtures.Regress.consAll` (Fixtures/Regress.lean:313).
 func ConsAll(xss [][]rt.Nat) [][]rt.Nat {
 	return rt.Map(xss, func(tail []rt.Nat) []rt.Nat {
 		return rt.Cons(rt.NatOf(0), tail)
 	})
 }
 
-// PairAll is Lean's `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:325).
+// PairAll is Lean's `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:314).
 func PairAll(xs []rt.Nat) []rt.Pair[rt.Nat, rt.Nat] {
 	return rt.Map(xs, func(snd rt.Nat) rt.Pair[rt.Nat, rt.Nat] {
 		return rt.PairOf(rt.NatOf(1), snd)
 	})
 }
 
-// SuccAll is Lean's `Fixtures.Regress.succAll` (Fixtures/Regress.lean:326).
+// SuccAll is Lean's `Fixtures.Regress.succAll` (Fixtures/Regress.lean:315).
 func SuccAll(xs []rt.Nat) []rt.Nat {
 	return rt.Map(xs, func(n rt.Nat) rt.Nat {
 		return n.Add(rt.NatOf(1))
 	})
 }
 
-// SomeAll is Lean's `Fixtures.Regress.someAll` (Fixtures/Regress.lean:327).
+// SomeAll is Lean's `Fixtures.Regress.someAll` (Fixtures/Regress.lean:316).
 func SomeAll(xs []rt.Nat) []rt.Option[rt.Nat] {
 	return rt.Map(xs, func(val rt.Nat) rt.Option[rt.Nat] {
 		return rt.Some(val)
 	})
 }
 
-// OkAll is Lean's `Fixtures.Regress.okAll` (Fixtures/Regress.lean:328).
+// OkAll is Lean's `Fixtures.Regress.okAll` (Fixtures/Regress.lean:317).
 func OkAll(xs []rt.Nat) []rt.Except[string, rt.Nat] {
 	return rt.Map(xs, func(a rt.Nat) rt.Except[string, rt.Nat] {
 		return rt.Ok[string](a)
 	})
 }
 
-// BangList is Lean's `Fixtures.Regress.bangList` (Fixtures/Regress.lean:342).
+// BangList is Lean's `Fixtures.Regress.bangList` (Fixtures/Regress.lean:331).
 func BangList(xs []rt.Nat, i rt.Nat) rt.Nat {
 	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, leanfn.InstInhabitedNat().Default))
 }
 
-// BangArr is Lean's `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:343).
+// BangArr is Lean's `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:332).
 func BangArr(xs []rt.Nat, i rt.Nat) rt.Nat {
 	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.GetD(xs, i, leanfn.InstInhabitedNat().Default))
 }
 
-// EraseBang is Lean's `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:344).
+// EraseBang is Lean's `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:333).
 func EraseBang(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.EraseIdxBang(xs, i))
 }
 
-// SetBang is Lean's `Fixtures.Regress.setBang` (Fixtures/Regress.lean:345).
+// SetBang is Lean's `Fixtures.Regress.setBang` (Fixtures/Regress.lean:334).
 func SetBang(xs []rt.Nat, i rt.Nat) []rt.Nat {
 	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.Set(xs, i, rt.NatOf(9)))
 }
 
-// ShapeKey is Lean's `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:393).
+// ShapeKey is Lean's `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:382).
 func ShapeKey(x Shape) rt.Nat {
 	switch x := x.(type) {
 	case ShapeCircle:
@@ -954,7 +1027,7 @@ func ShapeKey(x Shape) rt.Nat {
 	}
 }
 
-// MarkKey is Lean's `Fixtures.Regress.markKey` (Fixtures/Regress.lean:397).
+// MarkKey is Lean's `Fixtures.Regress.markKey` (Fixtures/Regress.lean:386).
 func MarkKey(x Mark) rt.Nat {
 	switch x := x.(type) {
 	case MarkDot:
@@ -967,27 +1040,27 @@ func MarkKey(x Mark) rt.Nat {
 	}
 }
 
-// CircleR is Lean's `Fixtures.Regress.circleR` (Fixtures/Regress.lean:401).
+// CircleR is Lean's `Fixtures.Regress.circleR` (Fixtures/Regress.lean:390).
 func CircleR(c Circle) rt.Nat {
 	return c.R
 }
 
-// Pts is Lean's `Fixtures.Regress.pts` (Fixtures/Regress.lean:403).
+// Pts is Lean's `Fixtures.Regress.pts` (Fixtures/Regress.lean:392).
 func Pts(a Point2d, b Point2d2) rt.Nat {
 	return a.X.Mul(rt.NatOf(10)).Add(b.Y)
 }
 
-// LowPt2 is Lean's `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:408).
+// LowPt2 is Lean's `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:397).
 func LowPt2(n rt.Nat) LowPt {
 	return LowPt{V: n.Add(rt.NatOf(1))}
 }
 
-// CollideAll is Lean's `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:413).
+// CollideAll is Lean's `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:402).
 func CollideAll(n rt.Nat) rt.Nat {
 	return ShapeKey(ShapeCircle{R: n}).Add(ShapeKey(ShapeDot{})).Add(MarkKey(MarkDot{})).Add(MarkKey(MarkCross{N: n})).Add(CircleR(Circle{R: n})).Add(Pts(Point2d{X: n}, Point2d2{Y: n})).Add(LowPt2(n).V).Add(n)
 }
 
-// LiveTag is Lean's `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:426).
+// LiveTag is Lean's `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:415).
 func LiveTag(adds []rt.Pair[string, rt.Nat], removed []rt.Pair[string, rt.Nat], e string) bool {
 	r := rt.SetOfList(removed)
 	return rt.SetAny(rt.SetOfList(adds), func(x2 rt.Pair[string, rt.Nat]) bool {
@@ -995,23 +1068,28 @@ func LiveTag(adds []rt.Pair[string, rt.Nat], removed []rt.Pair[string, rt.Nat], 
 	})
 }
 
-// AppendLoop is Lean's `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:430).
+// AppendLoop is Lean's `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419).
 func AppendLoop(xss [][]rt.Nat) []rt.Nat {
 	out := []rt.Nat{}
 	return appendLoopForInLoop(xss, xss, out)
 }
 
-// init_ is Lean's `Fixtures.Regress.init` (Fixtures/Regress.lean:438).
+// OddSample is Lean's `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450).
+func OddSample() []Odd {
+	return []Odd{{Get: rt.Some(rt.NatOf(3)), Head: "h", Tag: "t", Mode: ModeOn, Move: MoveGo{Steps: rt.NatOf(2)}}, {Get: rt.None[rt.Nat](), Head: "", Tag: "", Mode: ModeOff, Move: MoveStay{}}}
+}
+
+// init_ is Lean's `Fixtures.Regress.init` (Fixtures/Regress.lean:456).
 func init_(n rt.Nat) rt.Nat {
 	return n.Add(rt.NatOf(100))
 }
 
-// main_ is Lean's `Fixtures.Regress.main` (Fixtures/Regress.lean:442).
+// main_ is Lean's `Fixtures.Regress.main` (Fixtures/Regress.lean:460).
 func main_(n rt.Nat) rt.Nat {
 	return n.Mul(rt.NatOf(2))
 }
 
-// UsesInit is Lean's `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:444).
+// UsesInit is Lean's `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462).
 func UsesInit(n rt.Nat) rt.Nat {
 	return main_(init_(n))
 }

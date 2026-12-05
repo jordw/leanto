@@ -80,6 +80,7 @@ class CodecTest < Minitest::Test
       [Rt.list_codec(X.shape_codec), [X::Shape::Circle.new(2), X::Shape::Rect.new(3, 4), X::Shape::Empty.new]]
     },
     "spike.posnat" => ->(_) { [X.pos_nat_codec, X.pos_nat_one] },
+    "regress.odd" => ->(_) { [Rt.list_codec(G.odd_codec), G.odd_sample] },
     "regress.labeled" => ->(_) { [Rt.list_codec(G.labeled_codec), [G.mk_item("t"), G::Labeled::Blank.new]] },
     "regress.wide" => lambda { |_|
       [Rt.prod_codec(G.narrow_codec, G.wide_codec), [G.narrow(G.bump_a(WIDE)), G.bump_a(WIDE)]]
@@ -138,7 +139,7 @@ class CodecTest < Minitest::Test
   }.freeze
 
   def test_codecs_agree_with_leans_encoding_on_every_vector
-    assert_equal 113, VECTORS.size
+    assert_equal 114, VECTORS.size
     seen = {}
     VECTORS.each do |v|
       kind = v["kind"]
