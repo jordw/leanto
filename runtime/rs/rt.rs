@@ -150,9 +150,47 @@ impl FromStr for Nat {
     fn from_str(s: &str) -> Result<Nat, Self::Err> {
         match s.parse::<u64>() {
             Ok(n) => Ok(Nat(N::Small(n))),
+            Err(_) if s.len() > DIGITS_DIRECT && s.bytes().all(|b| b.is_ascii_digit()) => {
+                Ok(Nat::of_big(parse_decimal(s.as_bytes())))
+            }
             Err(_) => s.parse::<BigUint>().map(Nat::of_big),
         }
     }
+}
+
+/// Digit strings up to this long are parsed by num-bigint directly.
+#[cfg(feature = "bigint")]
+const DIGITS_DIRECT: usize = 1000;
+
+/// The value of a string of ASCII decimal digits. num-bigint's own parse is
+/// quadratic in the length (a 400,000-digit JSON string took 4 s); this one
+/// splits the digits in two (the low half `DIGITS_DIRECT · 2^k` digits
+/// long), parses each half, and combines them as `high · 10^(that) + low`
+/// with the powers computed once by squaring: M(n) log n, as fast as
+/// num-bigint's multiplication allows (docs/costs.md).
+#[cfg(feature = "bigint")]
+fn parse_decimal(d: &[u8]) -> BigUint {
+    // pows[k] = 10^(DIGITS_DIRECT · 2^k), up to the first at least as long as `d`
+    let mut pows = vec![BigUint::from(10u32).pow(DIGITS_DIRECT as u32)];
+    while DIGITS_DIRECT << pows.len() < d.len() {
+        let last = &pows[pows.len() - 1];
+        let next = last * last;
+        pows.push(next);
+    }
+    fn go(d: &[u8], pows: &[BigUint]) -> BigUint {
+        if d.len() <= DIGITS_DIRECT {
+            return BigUint::parse_bytes(d, 10).unwrap_or_default();
+        }
+        // the largest k with DIGITS_DIRECT · 2^k < len: the high part is at
+        // most as long as the low one
+        let mut k = 0;
+        while DIGITS_DIRECT << (k + 1) < d.len() {
+            k += 1;
+        }
+        let (hi, lo) = d.split_at(d.len() - (DIGITS_DIRECT << k));
+        go(hi, pows) * &pows[k] + go(lo, pows)
+    }
+    go(d, &pows)
 }
 
 #[cfg(feature = "bigint")]
@@ -527,7 +565,18 @@ impl FromStr for Int {
     fn from_str(s: &str) -> Result<Int, Self::Err> {
         match s.parse::<i64>() {
             Ok(n) => Ok(Int(I::Small(n))),
-            Err(_) => s.parse::<BigInt>().map(Int::of_big),
+            Err(_) => {
+                let (neg, d) = match s.strip_prefix('-') {
+                    Some(d) => (true, d),
+                    None => (false, s),
+                };
+                if d.len() > DIGITS_DIRECT && d.bytes().all(|b| b.is_ascii_digit()) {
+                    let m = BigInt::from(parse_decimal(d.as_bytes()));
+                    Ok(Int::of_big(if neg { -m } else { m }))
+                } else {
+                    s.parse::<BigInt>().map(Int::of_big)
+                }
+            }
         }
     }
 }
@@ -1892,13 +1941,22 @@ impl JsonParser<'_> {
                     units.push(c);
                 }
                 Some(&b) if b < 0x20 => return self.fail("control character in a string"),
-                Some(_) => {
-                    // one UTF-8 character (the input is a `&str`), as UTF-16 units
-                    let rest = std::str::from_utf8(&self.s[self.i..]).unwrap_or("");
-                    let Some(ch) = rest.chars().next() else { return self.fail("invalid UTF-8") };
+                Some(&b) if b < 0x80 => {
+                    units.push(b as u16);
+                    self.i += 1;
+                }
+                Some(&b) => {
+                    // one UTF-8 character (the input is a `&str`), as UTF-16
+                    // units; only its own bytes are read, so a string costs
+                    // its length
+                    let w = if b >= 0xF0 { 4 } else if b >= 0xE0 { 3 } else { 2 };
+                    let bytes = self.s.get(self.i..self.i + w).unwrap_or(&[]);
+                    let Some(ch) = std::str::from_utf8(bytes).ok().and_then(|c| c.chars().next()) else {
+                        return self.fail("invalid UTF-8");
+                    };
                     let mut buf = [0u16; 2];
                     units.extend_from_slice(ch.encode_utf16(&mut buf));
-                    self.i += ch.len_utf8();
+                    self.i += w;
                 }
             }
         }
