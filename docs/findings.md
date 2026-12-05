@@ -7,6 +7,37 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **`Leanto.Impl` proved against Lean's library (2026-12-05).** The ~60
+  definitions Lower calls instead of a library string function were checked
+  only by conformance vectors; Proofs/Impl.lean now proves most of them equal
+  to the function they replace, for every argument (the list is in §3.6).
+  No definition disagreed with Lean: every attempted proof went through
+  without changing Leanto/Impl.lean, so no new vector case was needed.
+  - *What made it cheap.* Lean 4.36 ships a large lemma library for
+    `String.Slice` and patterns (`Init.Data.String.Lemmas.Pattern.*`):
+    `toList_copy_take`, `startsWith_string_iff` (a list prefix),
+    `takeWhile_append_dropWhile` with `all_takeWhile` and
+    `startsWith_dropWhile` (which pin down `takeWhile`/`dropWhile` as the
+    list's), `contains_bool_eq`, `toList_split_bool` (`List.splitOnP`),
+    `forIn_eq_forIn_toList` (for `Slice.isNat`'s loop) and the `…_copy`
+    lemmas that reduce every `Slice` form to the `String` one. A `Char`
+    pattern is `(· == c)` by `rfl` lemmas, so the `…C` proofs are one line.
+  - *Positions.* There is no library lemma about `Pos.Raw.get`
+    (`utf8GetAux`) or `Pos.Raw.extract` (`go₁`/`go₂`), which leanto's
+    position definitions use. The proofs model a valid offset as the UTF-8
+    size of a prefix of `s.toList` (`Pos.Raw.isValid_iff_exists_take_toList`,
+    `Pos.Splits`) and walk the lists by induction; that covers
+    `get?`/`get!`/`next`/`next?`/`next!`/`pos?`/`pos!`/`sliceFrom`/`sliceTo`
+    on `String.Pos`. Not done: `prev` (needs `utf8PrevAux` against the byte
+    scan), general `extract`/`slice?` (a three-way split by two positions)
+    and the `String.Slice.Pos` forms (offsets from the slice's start).
+  - *Not done, by cost.* `replace` with a predicate or `Char` (no library
+    lemmas), the repeating `String`-pattern functions (`dropWhile "ab"`;
+    a `String` pattern has no `StrictPatternModel`, since `""` matches
+    without consuming, so `startsWith_dropWhile` does not apply), the
+    `String` split and every `splitInclusive`. These stay checked by
+    tests/vectors/Semantics.lean.
+
 - **Every runtime installable from the GitHub repository (2026-12-05).** The
   repository is public, so each runtime installs from it at the release tag
   with the language's own tool and no registry account; `leanto gen

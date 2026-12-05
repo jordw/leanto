@@ -670,6 +670,34 @@ definitions (`String.compare`, for one, is redirected to a Lean definition,
 see `Leanto.Impl`). A library replacement that disagrees with its
 definition would be translated as the replacement.
 
+The definitions in `Leanto/Impl.lean` that Lower calls instead of a library
+function are inside this boundary too, so they are proved equal to the
+function they replace wherever Lean 4.36's string lemmas make it reasonable:
+Proofs/Impl.lean (checked by `#leanto_check_specs` with the other proofs, so
+no `sorry` or non-standard axiom) states, for every argument, that each of
+these is the library function, on a `String` and (with `Slice.copy`) on a
+`String.Slice`: `stringCompare` (`compare`); `stringStartsWith`,
+`stringEndsWith` (`startsWith`/`endsWith`/`isPrefixOf` with a `String` or
+`Slice` pattern) and their `Char` forms; `stringIsNat`, `stringToNat?`,
+`stringIsInt`, `stringToInt?`; `stringTake`, `stringDrop`, `stringTakeEnd`,
+`stringDropEnd`; with a predicate (`…P`) and with a `Char` (`…C`):
+`TakeWhile`, `DropWhile`, `TakeEndWhile`, `DropEndWhile`, `DropPrefix?`,
+`DropSuffix?`, `DropPrefix`, `DropSuffix`, `StartsWith`, `EndsWith`,
+`Contains`, `All`, `Split` (its `toList`); with a `String` pattern
+(`…S`): `DropPrefix?`, `DropSuffix?`, `DropPrefix`, `DropSuffix`;
+`stringTrimAscii`, `stringTrimAsciiStart`, `stringTrimAsciiEnd`; and, on
+`String` positions (not yet `String.Slice.Pos`), `rawGet?`, `rawGetBang`,
+`rawNext`, `posGet?`, `posGetBang`, `posNext?`, `posNextBang`, `pos?`,
+`posBang`, `sliceFrom`, `sliceTo`. Checked only by the conformance vectors
+(tests/vectors/Semantics.lean): `stringReplaceP`/`C` (the library has no
+lemmas about `replace`); the repeating `String`-pattern functions
+`stringTakeWhileS`, `stringDropWhileS`, `stringTakeEndWhileS`,
+`stringDropEndWhileS`, `stringAllS`; `stringSplitS` and the three
+`stringSplitInclusive` forms; the `…S` prefix functions with a `Slice`
+pattern; `posPrev`, `posPrev?`, `posPrevBang` (`Pos.Raw.prev` against the
+byte-level `Pos.prev`), `extract`, `slice?`, `sliceBang`; and every
+position function on `String.Slice.Pos` (offsets from the slice's start).
+
 The errors come at elaboration time (`Leanto/Check.lean`): `@[leanto]` is
 applied after compilation (`applicationTime := .afterCompilation`, so the
 compiler's stored LCNF, which the do-block fallback needs, exists) and runs
