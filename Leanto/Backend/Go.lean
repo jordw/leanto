@@ -1618,7 +1618,9 @@ def printModule (m : Module) (ctx : Ctx) : String := Id.run do
   let (_, st) := ((body []).run ctx).run {}
   let mods := st.imports.toArray.qsort (fun a b => a.lt b) |>.toList
   let mut aliases : Std.HashMap Name String := {}
-  let mut taken : List String := ["rt", "slices"]
+  -- an alias is none of the file's own package-level names (a helper
+  -- `util` next to an import of package `util`)
+  let mut taken : List String := ["rt", "slices"] ++ unexportedNames ctx.symbols ctx.ctors m.name
   -- nor the locals of the JSON codecs (`codecDecl`)
   let codecLocals := ["v", "out", "j", "path", "o", "c"]
   for mod in mods do
