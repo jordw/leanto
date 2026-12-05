@@ -460,7 +460,7 @@ public final class Trees {
   /** Lean: `Fixtures.Trees.Held` */
   public sealed interface Held {
     record Stop() implements Held {}
-    record Link(BigInteger n, Hold<Held> next) implements Held {}
+    record Held_(BigInteger n, Hold<Held> next) implements Held {}
 
     /** JSON codec of `Held` (Lean `Fixtures.Trees.Held`, docs/design.md §3.5). */
     public static final Codec<Trees.Held> CODEC = Codec.of(
@@ -472,10 +472,10 @@ public final class Trees {
               Codecs.str(out, "stop");
               out.append('}');
             }
-            case Trees.Held.Link c -> {
+            case Trees.Held.Held_ c -> {
               out.append('{');
               Codecs.key(out, "tag");
-              Codecs.str(out, "link");
+              Codecs.str(out, "held");
               out.append(',');
               Codecs.key(out, "n");
               Codecs.NAT.encodeInto(c.n(), out);
@@ -488,9 +488,9 @@ public final class Trees {
         },
         (j, path) -> {
           var o = Codecs.decodeObject(j, path, "a Held (an object with a \"tag\")");
-          return switch (Codecs.decodeTag(o, path, "Held", "stop", "link")) {
+          return switch (Codecs.decodeTag(o, path, "Held", "stop", "held")) {
             case 0 -> new Trees.Held.Stop();
-            default -> new Trees.Held.Link(Codecs.decodeField(o, path, "n", Codecs.NAT), Codecs.decodeField(o, path, "next", Trees.Hold.codec(Trees.Held.CODEC)));
+            default -> new Trees.Held.Held_(Codecs.decodeField(o, path, "n", Codecs.NAT), Codecs.decodeField(o, path, "next", Trees.Hold.codec(Trees.Held.CODEC)));
           };
         });
 
@@ -505,7 +505,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:124) */
+  /** Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:126) */
   private static BigInteger Value_sum_forInLoop(List<Value> as2, List<Value> as_, BigInteger b) {
     int i = 0;
     while (true) {
@@ -520,7 +520,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:71) */
+  /** Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:73) */
   public static BigInteger Tree_size(Tree x) {
     switch (x) {
       case Tree.Node(_, var children) -> {
@@ -529,7 +529,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:74) */
+  /** Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:76) */
   public static BigInteger Tree_sizeList(List<Tree> x) {
     List<Tree> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -559,7 +559,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:79) */
+  /** Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:81) */
   public static List<String> Tree_labels(Tree x) {
     switch (x) {
       case Tree.Node(var label, var children) -> {
@@ -568,7 +568,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:83) */
+  /** Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:85) */
   public static BigInteger Tree_depth(Tree x) {
     switch (x) {
       case Tree.Node(_, var children) -> {
@@ -583,7 +583,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:87) */
+  /** Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:89) */
   public static Tree Tree_mapLabels(Function<String, String> f, Tree x) {
     switch (x) {
       case Tree.Node(var label, var children) -> {
@@ -592,7 +592,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:91) */
+  /** Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:93) */
   public static String Tree_render(Tree x) {
     switch (x) {
       case Tree.Node(var label, var children) -> {
@@ -605,7 +605,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:96) */
+  /** Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:98) */
   public static Tree Tree_full(BigInteger width, BigInteger x, String x2) {
     if (x.equals(BigInteger.ZERO)) {
       return new Tree.Node(x2, List.of());
@@ -615,7 +615,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:101) */
+  /** Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:103) */
   public static Tree Tree_path(BigInteger x) {
     List<BigInteger> nStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -644,7 +644,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:109) */
+  /** Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:111) */
   public static String Value_render(Value x) {
     switch (x) {
       case Value.Null() -> {
@@ -672,7 +672,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:118) */
+  /** Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:120) */
   public static List<String> Value_renderPairs(List<Pair<String, Value>> x) {
     List<String> fstStack = Rt.stackNew();
     List<Value> sndStack = Rt.stackNew();
@@ -707,7 +707,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:124) */
+  /** Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:126) */
   public static BigInteger Value_sum(Value x) {
     switch (x) {
       case Value.Num(var n) -> {
@@ -727,7 +727,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:134) */
+  /** Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:136) */
   public static BigInteger Value_sumPairs(List<Pair<String, Value>> x) {
     List<Value> sndStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -758,7 +758,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:139) */
+  /** Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:141) */
   public static Value Value_sample(BigInteger x) {
     List<BigInteger> nStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -788,7 +788,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:145) */
+  /** Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:147) */
   public static Optional<Value> Value_get_(Value v, String k) {
     switch (v) {
       case Value.Obj(var kvs) -> {
@@ -800,7 +800,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:154) */
+  /** Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:156) */
   public static BigInteger Expr_eval(List<Pair<String, BigInteger>> env, Expr x) {
     while (true) {
       switch (x) {
@@ -831,7 +831,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:161) */
+  /** Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:163) */
   public static List<Pair<String, BigInteger>> Stmt_exec(List<Pair<String, BigInteger>> env, Stmt x) {
     switch (x) {
       case Stmt.Assign(var x2, var e) -> {
@@ -850,7 +850,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:166) */
+  /** Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:168) */
   public static List<Pair<String, BigInteger>> Stmt_execList(List<Pair<String, BigInteger>> env, List<Stmt> x) {
     int i = 0;
     while (true) {
@@ -865,7 +865,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:173) */
+  /** Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:175) */
   public static String Expr_render(Expr x) {
     switch (x) {
       case Expr.Lit(var n) -> {
@@ -886,7 +886,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:180) */
+  /** Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:182) */
   public static String Stmt_render(Stmt x) {
     switch (x) {
       case Stmt.Assign(var x2, var e) -> {
@@ -901,7 +901,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:184) */
+  /** Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:186) */
   public static String Stmt_renderList(List<Stmt> x) {
     List<Stmt> headStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -931,7 +931,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:189) */
+  /** Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:191) */
   public static Expr Expr_chain(BigInteger n) {
     List<Stmt> assigns = Rt.map(Rt.range(n), (BigInteger i) -> {
       String x3 = "x" + i.toString();
@@ -945,7 +945,7 @@ public final class Trees {
     return new Expr.Block(Rt.append(assigns, Rt.cons(new Stmt.IfPos(new Expr.Var("x0"), Rt.cons(new Stmt.Assign("y", new Expr.Lit(BigInteger.valueOf(7))), x29), Rt.cons(new Stmt.Skip(), x29)), x29)), new Expr.Mul(new Expr.Var("x" + Rt.natSub(n, BigInteger.ONE).toString()), new Expr.Lit(BigInteger.TWO)));
   }
 
-  /** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:198) */
+  /** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:200) */
   public static Even Even_ofNat(BigInteger x) {
     if (x.equals(BigInteger.ZERO)) {
       return new Even.Zero();
@@ -955,7 +955,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:201) */
+  /** Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:203) */
   public static Odd Odd_ofNat(BigInteger x) {
     if (x.equals(BigInteger.ZERO)) {
       return new Odd.Succ(new Even.Zero(), Optional.empty());
@@ -970,7 +970,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:207) */
+  /** Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:209) */
   public static Pair<BigInteger, BigInteger> Even_count(Even x) {
     switch (x) {
       case Even.Zero() -> {
@@ -985,7 +985,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:211) */
+  /** Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:213) */
   public static Pair<BigInteger, BigInteger> Odd_count(Odd x) {
     switch (x) {
       case Odd.Succ(var e, var alt) -> {
@@ -1003,7 +1003,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:215) */
+  /** Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:217) */
   public static Chain Chain_down(BigInteger x) {
     List<BigInteger> nStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -1032,7 +1032,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:220) */
+  /** Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:222) */
   public static BigInteger Chain_sum(Chain x) {
     List<BigInteger> nStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -1065,7 +1065,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:225) */
+  /** Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:227) */
   public static Held Held_down(BigInteger x) {
     List<BigInteger> nStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -1080,7 +1080,7 @@ public final class Trees {
             BigInteger n2 = Rt.stackTop(nStack);
             nStack = Rt.stackPop(nStack);
             Held r2 = result;
-            result = new Held.Link(n2.add(BigInteger.ONE), new Hold<>(new Wrap<>(r2)));
+            result = new Held.Held_(n2.add(BigInteger.ONE), new Hold<>(new Wrap<>(r2)));
             continue;
           }
         }
@@ -1094,7 +1094,7 @@ public final class Trees {
     }
   }
 
-  /** Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:230) */
+  /** Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:232) */
   public static BigInteger Held_sum(Held x) {
     List<BigInteger> nStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
@@ -1115,7 +1115,7 @@ public final class Trees {
             }
           }
         }
-        case Held.Link(var n, var next2) -> {
+        case Held.Held_(var n, var next2) -> {
           nStack = Rt.stackPush(nStack, n);
           depth = depth.add(BigInteger.ONE);
           x = next2.w().val();

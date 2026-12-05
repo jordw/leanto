@@ -68,7 +68,12 @@ def camel (s : String) : String :=
   let s := if s.isEmpty then "T" else if s.front.isDigit then "T" ++ s else s
   if reservedTypes.contains s then s ++ "_" else s
 
-def typeVar (n : String) : String := camel n
+/-- A type parameter: `α` is `A`, or `A_` (`A__`, …) when a type of the
+crate is named `A` (`tys`), which the parameter would shadow. -/
+def typeVar (n : String) (tys : Std.HashSet String := {}) : String := Id.run do
+  let mut c := camel n
+  while tys.contains c do c := c ++ "_"
+  return c
 
 def modPath (m : Name) : List String := m.components.map (snakeId ·.toString)
 
@@ -759,6 +764,8 @@ structure Ctx where
   /-- Generic functions whose type parameters must be `Send + Sync +
   'static` (`staticFns`). -/
   staticFns : Std.HashSet Name := {}
+  /-- The Rust names of the crate's types: a type parameter may not be one. -/
+  typeIdents : Std.HashSet String := {}
   /-- Every module's `IR.Module.traitImpls`, by (type, class). -/
   traits : Std.HashMap (Name × String) (Option Name) := {}
   /-- (type, trait) for the traits `Eq`, `Ord`, `Hash` a type does not
@@ -937,7 +944,7 @@ partial def ty : Ty → PM String
     return s!"Arc<dyn Fn({", ".intercalate (← as.mapM ty)}){ret} + Send + Sync>"
   | .named n [] => useSymbol n
   | .named n as => return s!"{← useSymbol n}<{", ".intercalate (← as.mapM ty)}>"
-  | .var n => return typeVar n
+  | .var n => return typeVar n (← read).typeIdents
 
 def declParams (d : TypeDecl) : List String :=
   match d with
@@ -2298,8 +2305,8 @@ end
 
 /-! ## Declarations -/
 
-def typeParams (ps : List String) (bound : String := "") : String :=
-  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map fun p => typeVar p ++ bound)}>"
+def typeParams (tys : Std.HashSet String) (ps : List String) (bound : String := "") : String :=
+  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map fun p => typeVar p tys ++ bound)}>"
 
 /-! ### Host traits (audit/rs R8)
 
@@ -2423,9 +2430,9 @@ def typeDecl (d : TypeDecl) : PM String := do
     return t
   match d with
   | .struct _ ps fs =>
-    if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams ps} \{}\n{impls}"
+    if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams (← read).typeIdents ps} \{}\n{impls}"
     let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← fty "" f},\n"
-    return s!"{derive}\n{vis}struct {name}{typeParams ps} \{\n{String.join lines}}\n{impls}"
+    return s!"{derive}\n{vis}struct {name}{typeParams (← read).typeIdents ps} \{\n{String.join lines}}\n{impls}"
   | .enum _ cs =>
     return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n{impls}"
   | .union _ ps cs =>
@@ -2433,7 +2440,7 @@ def typeDecl (d : TypeDecl) : PM String := do
       if c.fields.isEmpty then return s!"    {ctorName c.name},\n"
       let fs ← c.fields.mapM fun f => do pure s!"{member f.name}: {← fty c.name f}"
       return s!"    {ctorName c.name} \{ {", ".intercalate fs} },\n"
-    return s!"{derive}\n{vis}enum {name}{typeParams ps} \{\n{String.join lines}}\n{impls}"
+    return s!"{derive}\n{vis}enum {name}{typeParams (← read).typeIdents ps} \{\n{String.join lines}}\n{impls}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -2516,8 +2523,9 @@ def codecDecl (d : TypeDecl) : PM String := do
     | .union _ _ cs => cs.flatMap (·.fields.map (·.ty))
     | .enum .. => []
   let used := ps.filter fun p => fieldTys.any (mentionsVar p false)
-  let selfTy := rustName ++ typeParams ps
-  let pv (p : String) : String := (typeVar p).toLower
+  let tys := (← read).typeIdents
+  let selfTy := rustName ++ typeParams tys ps
+  let pv (p : String) : String := (typeVar p tys).toLower
   let encVars := used.map fun p => (p, s!"e_{pv p}")
   let decVars := used.map fun p => (p, s!"d_{pv p}")
   let fieldCodec (vars : List (String × String)) (c : String) (f : Field) : PM String := do
@@ -2590,9 +2598,9 @@ def codecDecl (d : TypeDecl) : PM String := do
   let keyBound (p : String) : String :=
     if fieldTys.any (mentionsVar p true) then ": Ord + 'static" else ": 'static"
   let generics := if ps.isEmpty then "" else
-    s!"<{", ".intercalate (ps.map fun p => typeVar p ++ keyBound p)}>"
+    s!"<{", ".intercalate (ps.map fun p => typeVar p tys ++ keyBound p)}>"
   let args := ", ".intercalate <| ps.map fun p =>
-    s!"{if used.contains p then "" else "_"}c_{pv p}: crate::rt::Codec<{typeVar p}>"
+    s!"{if used.contains p then "" else "_"}c_{pv p}: crate::rt::Codec<{typeVar p tys}>"
   let clones := String.join <| used.map fun p => s!"    let (e_{pv p}, d_{pv p}) = (c_{pv p}.clone(), c_{pv p});\n"
   let mv := if used.isEmpty then "" else "move "
   -- without parameters, built once (`Codec` is `Send + Sync`)
@@ -2742,7 +2750,7 @@ def fnDecl (f : FnDecl) : PM String := do
       pure s!"{id}: {← ty t}"
     let static := (← read).staticFns.contains f.name || hasLambda f.body ||
       f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret
-    let gen := typeParams f.typeParams (if static then ": Clone + Send + Sync + 'static" else ": Clone")
+    let gen := typeParams (← read).typeIdents f.typeParams (if static then ": Clone + Send + Sync + 'static" else ": Clone")
     let ret ← if f.ret == .unit then pure "" else do pure s!" -> {← ty f.ret}"
     let src := match f.source with
       | some l => s!" ({l.file}:{l.line})"
@@ -2855,6 +2863,8 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
       sigs := sigs.insert f.name f
       fnIdents := fnIdents.insert id
   let all := mods.toList.flatMap (·.types)
+  let typeIdents : Std.HashSet String := symbols.fold (init := {}) fun acc _ sym =>
+    if sym.isType then acc.insert sym.ident else acc
   let traits : Std.HashMap (Name × String) (Option Name) := mods.foldl (init := {}) fun acc m =>
     m.traitImpls.foldl (init := acc) fun a (t, c, f) => a.insert (t, c) f
   let lacks := lackedTraits all traits
@@ -2882,7 +2892,7 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
     let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m,
-                       staticFns := statics, traits, lacks, borrowed }
+                       staticFns := statics, traits, lacks, borrowed, typeIdents }
     files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures

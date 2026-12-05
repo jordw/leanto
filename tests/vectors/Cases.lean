@@ -43,7 +43,8 @@ def main : IO Unit := do
     ("trees.path", "300"), ("trees.value", "0"), ("trees.value", "1"), ("trees.value", "2"),
     ("trees.value", "6"), ("trees.expr", "0"), ("trees.expr", "1"), ("trees.expr", "2"),
     ("trees.expr", "300"), ("trees.even", "0"), ("trees.even", "1"), ("trees.even", "10"),
-    ("trees.even", "150"), ("trees.chain", "0"), ("trees.chain", "200")]
+    ("trees.even", "150"), ("trees.chain", "0"), ("trees.chain", "200"),
+    ("trees.held", "0"), ("trees.held", "1"), ("trees.held", "200")]
   -- nested `Option`s: `x` is `none`, `-` is `some none` (`Fixtures.NestedOption`)
   let opts := ["x", "-", "0", "5"]
   let nested := opts.map ("nested.ops", ·) ++
@@ -85,7 +86,7 @@ def main : IO Unit := do
   -- generic code at an `Option` type (`Fixtures.GenericOption`): `-` is `none`
   let generic := ["last", "acc", "lookup", "two", "unit", "holder", "opts", "opts2", "twoOpts", "someLast",
       "someLast3", "lookupOpt", "holderOpts", "boxes", "pickLast", "pickMapped",
-      "trail", "trailKeep", "trailLoop", "tree"].flatMap
+      "trail", "trailKeep", "trailLoop", "hasSome", "tree"].flatMap
     fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
   -- old maps and arrays read after an update (`Fixtures.Aliasing`)
   let aliases := ["after", "branches", "inList", "closure", "snapshots", "field", "nested", "set", "union",
@@ -98,9 +99,19 @@ def main : IO Unit := do
   -- the scaling benchmarks at small sizes (`Fixtures.Perf`; the names are
   -- tests/perf/benches.tsv's)
   let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop",
-    "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
-    "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "mapInsert",
+    "pushLoop", "pushShared", "setLoop", "setFor", "recShare", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
+    "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posOpt", "posFields", "posFresh", "mapInsert",
     "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs).map fun (w, a) =>
+  -- `UIntN` literals typed by their context (`Fixtures.Literals`)
+  let lits := ["list", "array", "map", "struct", "generic", "map2", "cons"].flatMap fun w =>
+    [0, 5, 255, 300].map fun k => (s!"lits.{w}", toString k)
+  -- closures built in a loop, each over its own iteration (`Fixtures.LoopClosures`)
+  let loopfns := ["index", "local", "acc"].flatMap fun w =>
+    [0, 1, 5, 200].map fun k => (s!"loopfn.{w}", toString k)
+  -- `Array.modify` in loops (`Fixtures.Modify`)
+  let modifies := ["nats", "strs"].flatMap fun w => [0, 1, 4].map fun k => (s!"modify.{w}", toString k)
+  -- `Option.getD` with an empty default (`Fixtures.Defaults`)
+  let defaults := ["list", "str", "map"].flatMap fun w => [0, 3].map fun k => (s!"defaults.{w}", toString k)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs ++ lits ++ loopfns ++ modifies ++ defaults).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

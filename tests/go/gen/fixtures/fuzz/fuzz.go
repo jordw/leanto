@@ -2046,7 +2046,7 @@ func TreeStatsCodec() rt.Codec[TreeStats] {
 	}
 }
 
-// optProbeFind is Lean's `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:270).
+// optProbeFind is Lean's `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:272).
 func optProbeFind(x []rt.Option[rt.Option[rt.Nat]]) rt.Option[rt.Option[rt.Option[rt.Nat]]] {
 	i := 0
 	for {
@@ -2062,7 +2062,7 @@ func optProbeFind(x []rt.Option[rt.Option[rt.Nat]]) rt.Option[rt.Option[rt.Optio
 	}
 }
 
-// optProbeFoldl is Lean's `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:270).
+// optProbeFoldl is Lean's `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:272).
 func optProbeFoldl(x rt.Nat, x2 []rt.Option[rt.Nat]) rt.Nat {
 	i := 0
 	for {
@@ -2080,7 +2080,7 @@ func optProbeFoldl(x rt.Nat, x2 []rt.Option[rt.Nat]) rt.Nat {
 	}
 }
 
-// optProbeFilterTRLoop is Lean's `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:270).
+// optProbeFilterTRLoop is Lean's `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:272).
 func optProbeFilterTRLoop(a []rt.Option[rt.Nat], a2 []rt.Option[rt.Nat]) []rt.Option[rt.Nat] {
 	a2 = rt.RevOwn(a2)
 	i := 0
@@ -2098,7 +2098,7 @@ func optProbeFilterTRLoop(a []rt.Option[rt.Nat], a2 []rt.Option[rt.Nat]) []rt.Op
 	}
 }
 
-// optProbeMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:270).
+// optProbeMapTRLoop is Lean's `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:272).
 func optProbeMapTRLoop(a []rt.Option[rt.Option[rt.Nat]], a2 []rt.Option[rt.Nat]) []rt.Option[rt.Nat] {
 	a2 = rt.RevOwn(a2)
 	i := 0
@@ -2177,10 +2177,13 @@ func flatten(o rt.Option[rt.Option[rt.Nat]]) rt.Option[rt.Nat] {
 		return rt.None[rt.Nat]()
 	}
 	val := o.Value()
+	if val.IsNone() {
+		return rt.None[rt.Nat]()
+	}
 	return val
 }
 
-// OptProbe is Lean's `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:270).
+// OptProbe is Lean's `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:272).
 func OptProbe(x OptIn) OptOut {
 	x2 := x.Xs
 	var x3 []rt.Option[rt.Nat]
@@ -2208,23 +2211,18 @@ func OptProbe(x OptIn) OptOut {
 		x19 := optProbeFoldl(rt.NatOf(0), flat)
 		var y3 rt.Option[rt.Option[rt.Nat]]
 		if x4.IsError() {
-			a3 := x4.Err()
-			if a3 == "" {
-				y3 = rt.Some(rt.None[rt.Nat]())
-			} else {
-				y3 = rt.None[rt.Option[rt.Nat]]()
-			}
+			y3 = rt.None[rt.Option[rt.Nat]]()
 		} else {
 			a4 := x4.Value()
 			y3 = rt.Some(a4)
 		}
-		x26 := x.O
+		x22 := x.O
 		jp := func(y4 rt.Option[rt.Int]) OptOut {
 			var y5 rt.Nat
-			if x26.IsNone() {
+			if x22.IsNone() {
 				y5 = rt.NatOf(0)
 			} else {
-				val2 := x26.Value()
+				val2 := x22.Value()
 				if val2.IsNone() {
 					y5 = rt.NatOf(1)
 				} else {
@@ -2236,14 +2234,14 @@ func OptProbe(x OptIn) OptOut {
 					}
 				}
 			}
-			x30 := x.U
-			if x30.IsNone() {
-				return OptOut{Xs: x2, Flat: flat, Somes: x16, FirstSome: x17, Sum: x19, E: x4, EMapped: y, EBound: y2, EOpt: y3, O: x26, OJoin: y4, ODepth: y5, U: x30, USome: false}
+			x26 := x.U
+			if x26.IsNone() {
+				return OptOut{Xs: x2, Flat: flat, Somes: x16, FirstSome: x17, Sum: x19, E: x4, EMapped: y, EBound: y2, EOpt: y3, O: x22, OJoin: y4, ODepth: y5, U: x26, USome: false}
 			}
-			return OptOut{Xs: x2, Flat: flat, Somes: x16, FirstSome: x17, Sum: x19, E: x4, EMapped: y, EBound: y2, EOpt: y3, O: x26, OJoin: y4, ODepth: y5, U: x30, USome: true}
+			return OptOut{Xs: x2, Flat: flat, Somes: x16, FirstSome: x17, Sum: x19, E: x4, EMapped: y, EBound: y2, EOpt: y3, O: x22, OJoin: y4, ODepth: y5, U: x26, USome: true}
 		}
-		if !x26.IsNone() {
-			val6 := x26.Value()
+		if !x22.IsNone() {
+			val6 := x22.Value()
 			if !val6.IsNone() {
 				val7 := val6.Value()
 				return jp(val7)
@@ -2266,7 +2264,7 @@ func OptProbe(x OptIn) OptOut {
 	return jp2(rt.Ok[string](y6))
 }
 
-// CharProbe is Lean's `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:312).
+// CharProbe is Lean's `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:314).
 func CharProbe(x CharIn) CharOut {
 	c := x.C
 	s := string(c)
@@ -2275,47 +2273,47 @@ func CharProbe(x CharIn) CharOut {
 	return CharOut{ToNat: rt.NatOf(uint64(c)), IsAlpha: 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z', IsDigit: '0' <= c && c <= '9', IsUpper: 'A' <= c && c <= 'Z', IsLower: 'a' <= c && c <= 'z', IsAlphanum: 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9', IsWhitespace: leanfn.CharIsWhitespace(c), ToUpper: leanfn.CharToUpper(c), ToLower: leanfn.CharToLower(c), OfNat: x12, OfNatVal: rt.NatOf(uint64(x12)), Str: s, Len: rt.StrLength(s), Bytes: rt.StrUtf8Size(s), Lt: c < x16, Le: c <= x16, Eq: c == x16, Pair: s + string(x16) + s}
 }
 
-// StrProbe is Lean's `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:361).
+// StrProbe is Lean's `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:363).
 func StrProbe(x StrIn) StrOut {
 	s := x.S
-	x9 := x.C
-	x11 := x.P
-	x13 := []rune(s)
-	x17 := x.R
-	x24 := x.N
-	return StrOut{Length: rt.StrLength(s), Bytes: rt.StrUtf8Size(s), Push: s + string(x9), Append: s + x11, Chars: x13, Rev: string(rt.Reverse(x13)), SplitOn: rt.SplitOn(s, x11), Replace: rt.StrReplace(s, x11, x17), StartsWith: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
+	x7 := x.C
+	x9 := x.P
+	x11 := []rune(s)
+	x15 := x.R
+	x22 := x.N
+	return StrOut{Length: rt.StrLength(s), Bytes: rt.StrUtf8Size(s), Push: s + string(x7), Append: s + x9, Chars: x11, Rev: string(rt.Reverse(x11)), SplitOn: rt.SplitOn(s, x9), Replace: rt.StrReplace(s, x9, x15), StartsWith: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
 		return a_1 == b_1
-	}), []rune(x11), []rune(s)), EndsWith: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
+	}), []rune(x9), []rune(s)), EndsWith: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
 		return a_2 == b_2
-	}), rt.Reverse([]rune(x11)), rt.Reverse([]rune(s))), Contains: rt.Any([]rune(s), func(x_1 rune) bool {
-		return x_1 == x9
-	}), ContainsStr: rt.StrContains(s, x11), IsPrefixOf: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
+	}), rt.Reverse([]rune(x9)), rt.Reverse([]rune(s))), Contains: rt.Any([]rune(s), func(x_1 rune) bool {
+		return x_1 == x7
+	}), ContainsStr: rt.StrContains(s, x9), IsPrefixOf: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
 		return a_3 == b_3
-	}), []rune(x11), []rune(s)), Take: string(rt.Take([]rune(s), x24)), Drop: string(rt.Drop([]rune(s), x24)), TakeEnd: leanfn.LeantoImplStringTakeEnd(s, x24), DropEnd: leanfn.LeantoImplStringDropEnd(s, x24), Join: rt.Intercalate(x17, []string{s, x11, s}), Lt: s < x11, Le: !(x11 < s), Eq: s == x11, Cmp: leanfn.LeantoImplStringCompare(s, x11), ToNatOpt: leanfn.LeantoImplStringToNat(s), ToIntOpt: leanfn.LeantoImplStringToInt(s), Trim: leanfn.LeantoImplStringTrimASCIIEnd(string(leanfn.ListDropWhile(func(c_1 rune) bool {
+	}), []rune(x9), []rune(s)), Take: string(rt.Take([]rune(s), x22)), Drop: string(rt.Drop([]rune(s), x22)), TakeEnd: leanfn.LeantoImplStringTakeEnd(s, x22), DropEnd: leanfn.LeantoImplStringDropEnd(s, x22), Join: rt.Intercalate(x15, []string{s, x9, s}), Lt: s < x9, Le: !(x9 < s), Eq: s == x9, Cmp: leanfn.LeantoImplStringCompare(s, x9), ToNatOpt: leanfn.LeantoImplStringToNat(s), ToIntOpt: leanfn.LeantoImplStringToInt(s), Trim: leanfn.LeantoImplStringTrimASCIIEnd(string(leanfn.ListDropWhile(func(c_1 rune) bool {
 		return leanfn.CharIsWhitespace(c_1)
-	}, []rune(s)))), Front: leanfn.StringSliceFront(s), Back: leanfn.StringSliceBack(s), Get: rt.StrGet(s, x24), FindC: rt.OptionMap(rt.StrFind(s, func(c rune) bool {
-		return c == x9
+	}, []rune(s)))), Front: leanfn.StringSliceFront(s), Back: leanfn.StringSliceBack(s), Get: rt.StrGet(s, x22), FindC: rt.OptionMap(rt.StrFind(s, func(c rune) bool {
+		return c == x7
 	}, rt.NatOf(0)), func(x2 rt.Nat) rt.Nat {
-		return x2.Mul(rt.NatOf(2))
+		return x2
 	})}
 }
 
-// StrsProbe is Lean's `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:387).
+// StrsProbe is Lean's `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389).
 func StrsProbe(x OpIn) Text {
 	return Text{Text: strs.RunStrs(x.Op, x.S+"|"+x.P+"|"+x.R+"|"+x.N.String())}
 }
 
-// PosProbe is Lean's `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:390).
+// PosProbe is Lean's `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392).
 func PosProbe(x OpIn) Text {
 	return Text{Text: strpos.RunPos(x.Op, x.S+"|"+x.P+"|"+x.N.String())}
 }
 
-// CasesProbe is Lean's `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:393).
+// CasesProbe is Lean's `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395).
 func CasesProbe(x OpIn) Text {
 	return Text{Text: cases.Run(x.Op, x.S)}
 }
 
-// ListProbe is Lean's `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:442).
+// ListProbe is Lean's `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:444).
 func ListProbe(x ListIn) ListOut {
 	xs := x.Xs
 	ys := x.Ys
@@ -2355,7 +2353,7 @@ func ListProbe(x ListIn) ListOut {
 	}, rt.NatOf(0), x55), ASize: x55}
 }
 
-// mapStep is Lean's `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:496).
+// mapStep is Lean's `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:498).
 func mapStep(st mapSt, op MapOp) mapSt {
 	switch op := op.(type) {
 	case MapOpInsert:
@@ -2418,7 +2416,7 @@ func mapStep(st mapSt, op MapOp) mapSt {
 	}
 }
 
-// MapProbe is Lean's `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:507).
+// MapProbe is Lean's `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:509).
 func MapProbe(x MapIn) MapOut {
 	var x5 rt.HashMap[Key, rt.Nat]
 	var x9 rt.HashMap[rt.Pair[string, rt.Nat], rt.Nat]
@@ -2431,7 +2429,7 @@ func MapProbe(x MapIn) MapOut {
 	return MapOut{M: x19, Pairs: st2.Pairs, Keys: st2.Keys, Strs: st2.Strs, Gets: st2.Gets, Size: x19.Size(), Snapshot: st2.Snapshot}
 }
 
-// machStep is Lean's `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:534).
+// machStep is Lean's `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:536).
 func machStep(st Mach, op rt.Nat) Mach {
 	x6 := op.Shr(rt.NatOf(4))
 	x9 := op.Mod(rt.NatOf(16))
@@ -2554,7 +2552,7 @@ func machStep(st Mach, op rt.Nat) Mach {
 	return mach16
 }
 
-// AliasProbe is Lean's `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:561).
+// AliasProbe is Lean's `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:563).
 func AliasProbe(x AliasIn) Mach {
 	x3 := x.Start
 	var x6 []rt.Nat
@@ -2564,17 +2562,17 @@ func AliasProbe(x AliasIn) Mach {
 	})
 }
 
-// EchoRec is Lean's `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:604).
+// EchoRec is Lean's `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:606).
 func EchoRec(r Rec) Rec {
 	return r
 }
 
-// EchoTree is Lean's `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:609).
+// EchoTree is Lean's `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:611).
 func EchoTree(x TreeIn) TreeIn {
 	return x
 }
 
-// treeSize is Lean's `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611).
+// treeSize is Lean's `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:613).
 func treeSize(x Tree) rt.Nat {
 	switch x := x.(type) {
 	case TreeLeaf:
@@ -2588,7 +2586,7 @@ func treeSize(x Tree) rt.Nat {
 	}
 }
 
-// treeSum is Lean's `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615).
+// treeSum is Lean's `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:617).
 func treeSum(x Tree) rt.Int {
 	switch x := x.(type) {
 	case TreeLeaf:
@@ -2603,7 +2601,7 @@ func treeSum(x Tree) rt.Int {
 	}
 }
 
-// TreeSummary is Lean's `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:623).
+// TreeSummary is Lean's `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:625).
 func TreeSummary(x TreeIn) TreeStats {
 	x2 := x.T
 	return TreeStats{Size: treeSize(x2), Sum: treeSum(x2)}

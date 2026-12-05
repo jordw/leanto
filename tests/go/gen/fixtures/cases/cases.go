@@ -854,7 +854,7 @@ func Run(which string, arg string) string {
 												head25 := tail15[0]
 												tail25 := tail15[1:]
 												if len(tail25) == 0 {
-													x387 := lean.LeantoImplStringToNat(arg)
+													x387 := leanfn.LeantoImplStringToNat(arg)
 													if x387.IsNone() {
 														return literals.RunLits(head25, rt.NatOf(0))
 													}
@@ -872,7 +872,7 @@ func Run(which string, arg string) string {
 													head26 := tail15[0]
 													tail26 := tail15[1:]
 													if len(tail26) == 0 {
-														x397 := lean.LeantoImplStringToNat(arg)
+														x397 := leanfn.LeantoImplStringToNat(arg)
 														if x397.IsNone() {
 															return loopclosures.RunLoopFns(head26, rt.NatOf(0))
 														}
@@ -890,7 +890,7 @@ func Run(which string, arg string) string {
 														head27 := tail15[0]
 														tail27 := tail15[1:]
 														if len(tail27) == 0 {
-															x407 := lean.LeantoImplStringToNat(arg)
+															x407 := leanfn.LeantoImplStringToNat(arg)
 															if x407.IsNone() {
 																return modify.RunModify(head27, rt.NatOf(0))
 															}
@@ -908,7 +908,7 @@ func Run(which string, arg string) string {
 															head28 := tail15[0]
 															tail28 := tail15[1:]
 															if len(tail28) == 0 {
-																x417 := lean.LeantoImplStringToNat(arg)
+																x417 := leanfn.LeantoImplStringToNat(arg)
 																if x417.IsNone() {
 																	return defaults.RunDefaults(head28, rt.NatOf(0))
 																}

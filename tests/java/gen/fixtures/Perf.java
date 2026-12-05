@@ -22,10 +22,10 @@ public final class Perf {
   /** Lean: `Fixtures.Perf.Outer` */
   private record Outer(Inner inner, String name) {}
 
-  /** Lean: `Fixtures.Perf.Chain` */
-  private sealed interface Chain {
-    record Nil() implements Chain {}
-    record Link(BigInteger n, Chain rest) implements Chain {}
+  /** Lean: `Fixtures.Perf.Spine` */
+  private sealed interface Spine {
+    record Stop() implements Spine {}
+    record Step(BigInteger n, Spine rest) implements Spine {}
   }
 
   /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106) */
@@ -576,24 +576,24 @@ public final class Perf {
     return Rt.foldl(Rt.range(n), x6, (Map<BigInteger, BigInteger> m, BigInteger i) -> Rt.mapInsert(m, i, i));
   }
 
-  /** Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:235) */
-  private static Chain chainGo(Chain acc, BigInteger x) {
+  /** Lean: `Fixtures.Perf.spineGo` (Fixtures/Perf.lean:235) */
+  private static Spine spineGo(Spine acc, BigInteger x) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
         return acc;
       } else {
         BigInteger n = Rt.natSub(x, BigInteger.ONE);
-        acc = new Chain.Link(n, acc);
+        acc = new Spine.Step(n, acc);
         x = n;
         continue;
       }
     }
   }
 
-  /** Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:240) */
-  private static boolean chainIsNil(Chain x) {
+  /** Lean: `Fixtures.Perf.spineIsStop` (Fixtures/Perf.lean:240) */
+  private static boolean spineIsStop(Spine x) {
     switch (x) {
-      case Chain.Nil() -> {
+      case Spine.Stop() -> {
         return true;
       }
       default -> {
@@ -602,13 +602,13 @@ public final class Perf {
     }
   }
 
-  /** Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:244) */
-  private static BigInteger countLinks(Chain x) {
+  /** Lean: `Fixtures.Perf.countSteps` (Fixtures/Perf.lean:244) */
+  private static BigInteger countSteps(Spine x) {
     List<BigInteger> yStack = Rt.stackNew();
     BigInteger depth = BigInteger.ZERO;
     while (true) {
       switch (x) {
-        case Chain.Nil() -> {
+        case Spine.Stop() -> {
           BigInteger result = BigInteger.ZERO;
           while (true) {
             if (depth.equals(BigInteger.ZERO)) {
@@ -623,9 +623,9 @@ public final class Perf {
             }
           }
         }
-        case Chain.Link(_, var rest) -> {
+        case Spine.Step(_, var rest) -> {
           BigInteger y;
-          if (chainIsNil(rest)) {
+          if (spineIsStop(rest)) {
             y = BigInteger.ZERO;
           } else {
             y = BigInteger.ONE;
@@ -679,7 +679,7 @@ public final class Perf {
       } else if (w.equals("setFor")) {
         return setFor(n).toString();
       } else if (w.equals("recShare")) {
-        return countLinks(chainGo(new Chain.Nil(), n)).toString();
+        return countSteps(spineGo(new Spine.Stop(), n)).toString();
       } else if (w.equals("pushCalls")) {
         return BigInteger.valueOf(pushCallsGo(Rt.own(List.of()), n).size()).toString();
       } else if (w.equals("pushField")) {

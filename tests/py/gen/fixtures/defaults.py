@@ -54,13 +54,13 @@ def run_defaults(w: str, n: int) -> str:
     else:
         y = n
     if w == "list":
-        return list_to_string(inst_to_string_nat(), _list_or(rt.option_map(lambda x2: tuple(range(x2)), y)) + _match_or(rt.option_map(lambda x4: rt.list_cons(x4, ()), y)))
+        return list_to_string(inst_to_string_nat(), _list_or(rt.option_map(lambda x2: tuple(range(x2)), y)) + _match_or(rt.option_map(lambda x4: (x4,), y)))
     elif w == "str":
-        return _str_or(rt.option_map(lambda n2: str(n2), y)) + "|"
+        return _str_or(rt.option_map(lambda n2: rt.nat_repr(n2), y)) + "|"
     elif w == "map":
         def _f(k: int) -> Mapping[str, int]:
             x10: Mapping[str, int] = {}
             return rt.map_insert(x10, "k", k)
-        return str(rt.map_get_d(_map_or(rt.option_map(_f, y)), "k", 0))
+        return rt.nat_repr(rt.map_get_d(_map_or(rt.option_map(_f, y)), "k", 0))
     else:
         return "bad which"

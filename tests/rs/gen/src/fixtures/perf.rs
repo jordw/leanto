@@ -27,9 +27,9 @@ pub(crate) struct Outer {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(dead_code)]
-pub(crate) enum Chain {
-    Nil,
-    Link { n: Nat, rest: Arc<Chain> },
+pub(crate) enum Spine {
+    Stop,
+    Step { n: Nat, rest: Arc<Spine> },
 }
 
 /// Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106)
@@ -608,37 +608,37 @@ pub(crate) fn build(n: Nat) -> Map<Nat, Nat> {
     List::range(&n).fold(x6, |m, i| m.insert(i.clone(), i.clone()))
 }
 
-/// `.link k acc`, `n` times (a loop).
+/// `.step k acc`, `n` times (a loop).
 ///
-/// Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:235)
-pub(crate) fn chain_go(mut acc: Chain, mut x: Nat) -> Chain {
+/// Lean: `Fixtures.Perf.spineGo` (Fixtures/Perf.lean:235)
+pub(crate) fn spine_go(mut acc: Spine, mut x: Nat) -> Spine {
     loop {
         if x == 0 {
             return acc;
         } else {
             let n = x - 1;
-            (acc, x) = (Chain::Link { n: n.clone(), rest: Arc::new(acc) }, n);
+            (acc, x) = (Spine::Step { n: n.clone(), rest: Arc::new(acc) }, n);
             continue;
         }
     }
 }
 
-/// Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:240)
-pub(crate) fn chain_is_nil(x: Chain) -> bool {
-    matches!(x, Chain::Nil)
+/// Lean: `Fixtures.Perf.spineIsStop` (Fixtures/Perf.lean:240)
+pub(crate) fn spine_is_stop(x: Spine) -> bool {
+    matches!(x, Spine::Stop)
 }
 
 /// Reads each tail twice: an O(1) test, then the recursion. Lean shares
 /// the tail (a reference count); Rust held it in a `Box`, so passing it to the
-/// test copied the rest of the chain (audit/rs R3).
+/// test copied the rest of the spine (audit/rs R3).
 ///
-/// Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:244)
-pub(crate) fn count_links(mut x: Chain) -> Nat {
+/// Lean: `Fixtures.Perf.countSteps` (Fixtures/Perf.lean:244)
+pub(crate) fn count_steps(mut x: Spine) -> Nat {
     let mut y_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
     loop {
         match x {
-            Chain::Nil => {
+            Spine::Stop => {
                 let mut result = Nat::from(0);
                 loop {
                     if depth == 0 {
@@ -653,9 +653,9 @@ pub(crate) fn count_links(mut x: Chain) -> Nat {
                     }
                 }
             }
-            Chain::Link { rest: rest_, .. } => {
+            Spine::Step { rest: rest_, .. } => {
                 let rest_ = Arc::unwrap_or_clone(rest_);
-                let y = if chain_is_nil(rest_.clone()) { Nat::from(0) } else { Nat::from(1) };
+                let y = if spine_is_stop(rest_.clone()) { Nat::from(0) } else { Nat::from(1) };
                 y_stack = y_stack.push(y);
                 depth = depth + 1;
                 x = rest_;
@@ -688,7 +688,7 @@ pub fn run_perf(w: &str, n: Nat) -> String {
             push_shared_go(x107.clone(), x107.clone(), n).to_string()
         } else if w == "setLoop" {
             set_go(List::replicate(&n, Nat::from(0)), n.clone()).length().to_string()
-        } else if w == "setFor" { set_for(n).to_string() } else if w == "recShare" { count_links(chain_go(Chain::Nil, n)).to_string() } else if w == "pushCalls" { push_calls_go(List::new(), n).length().to_string() } else if w == "pushField" {
+        } else if w == "setFor" { set_for(n).to_string() } else if w == "recShare" { count_steps(spine_go(Spine::Stop, n)).to_string() } else if w == "pushCalls" { push_calls_go(List::new(), n).length().to_string() } else if w == "pushField" {
             let l2 = List::range(&n).fold(Log { log: List::new(), count: Nat::from(0) }, step);
             (l2.log.length() + l2.count).to_string()
         } else if w == "setField" {

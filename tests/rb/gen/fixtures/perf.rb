@@ -13,9 +13,9 @@ module Fixtures
 
     Outer = ::Data.define(:inner, :name)
 
-    module Chain
-      Nil = ::Data.define
-      Link = ::Data.define(:n, :rest)
+    module Spine
+      Stop = ::Data.define
+      Step = ::Data.define(:n, :rest)
     end
 
     module_function
@@ -521,36 +521,36 @@ module Fixtures
       (0...n).to_a.reduce(x6) { |m, i| Leanto::Rt.map_insert(m, i, i) }
     end
 
-    # Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:235)
-    def chain_go(acc, x)
+    # Lean: `Fixtures.Perf.spineGo` (Fixtures/Perf.lean:235)
+    def spine_go(acc, x)
       while true
         if x == 0
           return acc
         else
           n = Leanto::Rt.nat_sub(x, 1)
-          acc, x = Chain::Link.new(n:, rest: acc), n
+          acc, x = Spine::Step.new(n:, rest: acc), n
           next
         end
       end
     end
 
-    # Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:240)
-    def chain_is_nil(x)
+    # Lean: `Fixtures.Perf.spineIsStop` (Fixtures/Perf.lean:240)
+    def spine_is_stop(x)
       case x
-      when Chain::Nil
+      when Spine::Stop
         true
       else
         false
       end
     end
 
-    # Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:244)
-    def count_links(x)
+    # Lean: `Fixtures.Perf.countSteps` (Fixtures/Perf.lean:244)
+    def count_steps(x)
       y_stack = Leanto::Rt.stack_new
       depth = 0
       while true
         case x
-        when Chain::Nil
+        when Spine::Stop
           result = 0
           while true
             if depth == 0
@@ -564,9 +564,9 @@ module Fixtures
               next
             end
           end
-        when Chain::Link
+        when Spine::Step
           rest = x.rest
-          if chain_is_nil(rest)
+          if spine_is_stop(rest)
             y = 0
           else
             y = 1
@@ -619,7 +619,7 @@ module Fixtures
         elsif w == "setFor"
           set_for(n).to_s
         elsif w == "recShare"
-          count_links(chain_go(Chain::Nil.new, n)).to_s
+          count_steps(spine_go(Spine::Stop.new, n)).to_s
         elsif w == "pushCalls"
           push_calls_go([], n).length.to_s
         elsif w == "pushField"
@@ -703,8 +703,8 @@ module Fixtures
       end
     end
 
-    private_constant :Log, :Inner, :Outer, :Chain
+    private_constant :Log, :Inner, :Outer, :Spine
 
-    private_class_method :set_for_legacy_range_for_in_loop, :cons_go, :cons_shared_go, :double, :sum_rec, :rest, :count_rest, :count_drop, :skip_spaces, :count_words, :skip_below, :count_skips, :prepend_go, :push_go, :push_shared_go, :set_go, :set_for, :push_calls_go, :step, :set_step, :field_push_go, :step_loop_go, :field_shared_go, :nested_go, :push_str_go, :append_str_go, :length_go, :digits_go, :opt_go, :fields_go, :fresh_go, :insert_shared_go, :build, :chain_go, :chain_is_nil, :count_links
+    private_class_method :set_for_legacy_range_for_in_loop, :cons_go, :cons_shared_go, :double, :sum_rec, :rest, :count_rest, :count_drop, :skip_spaces, :count_words, :skip_below, :count_skips, :prepend_go, :push_go, :push_shared_go, :set_go, :set_for, :push_calls_go, :step, :set_step, :field_push_go, :step_loop_go, :field_shared_go, :nested_go, :push_str_go, :append_str_go, :length_go, :digits_go, :opt_go, :fields_go, :fresh_go, :insert_shared_go, :build, :spine_go, :spine_is_stop, :count_steps
   end
 end

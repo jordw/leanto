@@ -16,7 +16,7 @@ def _modify_strs_map_tr_loop(a: tuple[int, ...], a2: tuple[str, ...]) -> tuple[s
             return rt.freeze(a2)
         else:
             head = a[i]
-            i, a2 = i + 1, rt.push_owned(a2, str(head))
+            i, a2 = i + 1, rt.push_owned(a2, rt.nat_repr(head))
             continue
 
 

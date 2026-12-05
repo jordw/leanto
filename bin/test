@@ -275,6 +275,9 @@ dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd
 echo "== rust: --no-default-features builds a crate that uses Nat (audit/rs R17: features only add)"
 rs "cargo build -q --locked -p fixtures --no-default-features"
 dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline --all-features -- -D warnings"
+echo "== rust: a type parameter named like a type of the crate (Fixtures/PyOnly.lean: α is A_ next to struct A)"
+dev --dev lake exe leanto gen Fixtures.PyOnly --to rs --out "/work/$rel/pyonlyrs" > /dev/null
+dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/pyonlyrs && cargo clippy -q --offline -- -D warnings"
 echo "== rust: cargo test"
 rs "cargo test -q --locked"
 # --- end rust ---

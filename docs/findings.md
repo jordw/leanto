@@ -7,6 +7,27 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **More Rust fixes (2026-12-05): audit/rs R13, R15, R18, audit/fuzz
+  FZ-12, FZ-14, type parameters named like types.**
+  - *R13/R15.* An `@[leanto]` function's Rust doc comment now carries its
+    Lean docstring and, under "Requires", the hypotheses and `Fin`/subtype
+    parameters its signature lost (`FnDecl.doc`, `FnDecl.requires`).
+    Types, fields and constructors still get no docs.
+  - *R18.* Arithmetic results borrow nothing either, so
+    `List::cons(acc.length() + i, acc)` moves `acc`.
+  - *FZ-14.* `match o { None => None, Some(_) => o }` prints as `o`,
+    `Ok(a) => Some(a), Err(_) => None` as `.ok()` (and `.err()`), and
+    `Option.map` of the identity as the option: clippy's `question_mark`,
+    `manual_ok_err`, `map_identity`. Fixtures/Fuzz.lean has its three
+    shapes back.
+  - *FZ-12* no longer reproduces after R2's depth limit (its
+    tests/fuzz/expected.tsv lines are removed). The JSON paths are still
+    built eagerly, but at most 512 levels deep.
+  - *Type parameters.* `α` printed as `A` shadowed a crate type `A` (E0574,
+    found from the Python fixer's Fixtures/PyOnly.lean). A type parameter
+    is now `A_` (`A__`, …) when a type of the crate has its name; bin/test
+    builds Fixtures.PyOnly as a Rust crate too.
+
 - **Rust audit fixes in the printer and lowering (2026-12-05, audit/rs
   R1, R3, R4, R5, R7, R12).** Each with a regression replayed in all six
   languages unless it is Rust-only.

@@ -81,9 +81,11 @@ func SinkCodec() rt.Codec[Sink] {
 			case SinkEmpty:
 				rt.JSONTag(out, "empty")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Sink", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Sink {
+		Dec: func(j rt.JSON, path *rt.Path) Sink {
 			o := rt.DecodeObject(j, path, "a Sink (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Sink", "buf", "read", "swap", "empty") {
 			case 0:
@@ -125,7 +127,7 @@ func FrameCodec() rt.Codec[Frame] {
 			rt.ListCodec(SinkCodec()).Enc(v.O, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Frame {
+		Dec: func(j rt.JSON, path *rt.Path) Frame {
 			o := rt.DecodeObject(j, path, "a Frame (an object)")
 			return Frame{Out: rt.DecodeField(o, path, "out", rt.NatCodec()), V: rt.DecodeField(o, path, "v", rt.StringCodec()), J: rt.DecodeField(o, path, "j", rt.BoolCodec()), O: rt.DecodeField(o, path, "o", rt.ListCodec(SinkCodec()))}
 		},
@@ -135,7 +137,7 @@ func FrameCodec() rt.Codec[Frame] {
 // Wrap is Lean's `Fixtures.CodecNames.Wrap`.
 // It is one of the structs below, which implement it.
 type Wrap[A any] interface {
-	isWrap()
+	isWrap(A)
 }
 
 // WrapOne is `Fixtures.CodecNames.Wrap.one`.
@@ -144,12 +146,12 @@ type WrapOne[A any] struct {
 	Out []A
 }
 
-func (WrapOne[A]) isWrap() {}
+func (WrapOne[A]) isWrap(A) {}
 
 // WrapNone is `Fixtures.CodecNames.Wrap.none`.
 type WrapNone[A any] struct{}
 
-func (WrapNone[A]) isWrap() {}
+func (WrapNone[A]) isWrap(A) {}
 
 // WrapCodec is the JSON codec of Wrap (Lean `Fixtures.CodecNames.Wrap`, docs/design.md §3.5).
 func WrapCodec[A any](cA rt.Codec[A]) rt.Codec[Wrap[A]] {
@@ -168,9 +170,11 @@ func WrapCodec[A any](cA rt.Codec[A]) rt.Codec[Wrap[A]] {
 			case WrapNone[A]:
 				rt.JSONTag(out, "none")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Wrap", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Wrap[A] {
+		Dec: func(j rt.JSON, path *rt.Path) Wrap[A] {
 			o := rt.DecodeObject(j, path, "a Wrap (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Wrap", "one", "none") {
 			case 0:

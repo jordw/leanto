@@ -6,7 +6,7 @@ package defaults
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -56,7 +56,7 @@ func RunDefaults(w string, n rt.Nat) string {
 		y = rt.Some(n)
 	}
 	if w == "list" {
-		return lean.ListToString(lean.InstToStringNat(), slices.Concat(listOr(rt.OptionMap(y, func(x2 rt.Nat) []rt.Nat {
+		return leanfn.ListToString(leanfn.InstToStringNat(), slices.Concat(listOr(rt.OptionMap(y, func(x2 rt.Nat) []rt.Nat {
 			return rt.Range(x2)
 		})), matchOr(rt.OptionMap(y, func(x4 rt.Nat) []rt.Nat {
 			return []rt.Nat{x4}

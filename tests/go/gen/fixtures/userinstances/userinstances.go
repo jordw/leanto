@@ -4,6 +4,7 @@
 package userinstances
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -22,7 +23,7 @@ func KeyCodec() rt.Codec[Key] {
 			rt.StringCodec().Enc(v.Name, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Key {
+		Dec: func(j rt.JSON, path *rt.Path) Key {
 			o := rt.DecodeObject(j, path, "a Key (an object)")
 			return Key{Name: rt.DecodeField(o, path, "name", rt.StringCodec())}
 		},
@@ -43,7 +44,7 @@ func RevCodec() rt.Codec[Rev] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Rev {
+		Dec: func(j rt.JSON, path *rt.Path) Rev {
 			o := rt.DecodeObject(j, path, "a Rev (an object)")
 			return Rev{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -68,7 +69,7 @@ func TaskCodec() rt.Codec[Task] {
 			rt.StringCodec().Enc(v.Name, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Task {
+		Dec: func(j rt.JSON, path *rt.Path) Task {
 			o := rt.DecodeObject(j, path, "a Task (an object)")
 			return Task{Pri: rt.DecodeField(o, path, "pri", rt.NatCodec()), Name: rt.DecodeField(o, path, "name", rt.StringCodec())}
 		},
@@ -124,9 +125,11 @@ func ShapeCodec() rt.Codec[Shape] {
 				rt.JSONKey(out, "h")
 				rt.NatCodec().Enc(c.H, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Shape", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Shape {
+		Dec: func(j rt.JSON, path *rt.Path) Shape {
 			o := rt.DecodeObject(j, path, "a Shape (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Shape", "dot", "square", "rect") {
 			case 0:
@@ -153,9 +156,9 @@ const (
 func ColorCodec() rt.Codec[Color] {
 	return rt.Codec[Color]{
 		Enc: func(v Color, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Color", "red", "crimson", "blue")
 		},
-		Dec: func(j rt.JSON, path string) Color {
+		Dec: func(j rt.JSON, path *rt.Path) Color {
 			return []Color{ColorRed, ColorCrimson, ColorBlue}[rt.DecodeEnum(j, path, "Color", "red", "crimson", "blue")]
 		},
 	}
@@ -179,7 +182,7 @@ func TaggedCodec() rt.Codec[Tagged] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Tagged {
+		Dec: func(j rt.JSON, path *rt.Path) Tagged {
 			o := rt.DecodeObject(j, path, "a Tagged (an object)")
 			return Tagged{Key: rt.DecodeField(o, path, "key", KeyCodec()), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -204,7 +207,7 @@ func CfgCodec() rt.Codec[Cfg] {
 			rt.StringCodec().Enc(v.Name, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Cfg {
+		Dec: func(j rt.JSON, path *rt.Path) Cfg {
 			o := rt.DecodeObject(j, path, "a Cfg (an object)")
 			return Cfg{Retries: rt.DecodeField(o, path, "retries", rt.NatCodec()), Name: rt.DecodeField(o, path, "name", rt.StringCodec())}
 		},
@@ -225,7 +228,7 @@ func WrapCodec[A any](cA rt.Codec[A]) rt.Codec[Wrap[A]] {
 			cA.Enc(v.Val, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Wrap[A] {
+		Dec: func(j rt.JSON, path *rt.Path) Wrap[A] {
 			o := rt.DecodeObject(j, path, "a Wrap (an object)")
 			return Wrap[A]{Val: rt.DecodeField(o, path, "val", cA)}
 		},
@@ -235,7 +238,7 @@ func WrapCodec[A any](cA rt.Codec[A]) rt.Codec[Wrap[A]] {
 // lower is Lean's `Fixtures.UserInstances.lower` (Fixtures/UserInstances.lean:17).
 func lower(s string) string {
 	return string(rt.Map([]rune(s), func(c rune) rune {
-		return lean.CharToLower(c)
+		return leanfn.CharToLower(c)
 	}))
 }
 
@@ -300,7 +303,7 @@ func shapeArea(x Shape) rt.Nat {
 		h := x.H
 		return w.Mul(h)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.UserInstances.Shape", x))
 	}
 }
 
@@ -330,16 +333,22 @@ func ColorEq(a Color, b Color) bool {
 		switch b {
 		case ColorBlue:
 			return true
-		default:
+		case ColorRed, ColorCrimson:
 			return false
+		default:
+			panic(rt.InvalidValue("Fixtures.UserInstances.Color", b))
 		}
-	default:
+	case ColorRed, ColorCrimson:
 		switch b {
 		case ColorBlue:
 			return false
-		default:
+		case ColorRed, ColorCrimson:
 			return true
+		default:
+			panic(rt.InvalidValue("Fixtures.UserInstances.Color", b))
 		}
+	default:
+		panic(rt.InvalidValue("Fixtures.UserInstances.Color", a))
 	}
 }
 

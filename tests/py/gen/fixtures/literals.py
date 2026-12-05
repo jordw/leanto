@@ -18,7 +18,7 @@ class _Bytes:
 
 def _in_list() -> tuple[int, ...]:
     """Lean: `Fixtures.Literals.inList` (Fixtures/Literals.lean:12)."""
-    return rt.list_cons(1, rt.list_cons(2, rt.list_cons(255, ())))
+    return (1, 2, 255)
 
 
 def _in_array() -> tuple[int, ...]:
@@ -43,12 +43,12 @@ def _map_get(m: Mapping[int, int]) -> int:
 
 def _mk_bytes() -> _Bytes:
     """Lean: `Fixtures.Literals.mkBytes` (Fixtures/Literals.lean:22)."""
-    return _Bytes(tag=1, body=rt.list_cons(2, rt.list_cons(3, ())))
+    return _Bytes(tag=1, body=(2, 3))
 
 
 def _twice[A](x: A) -> tuple[A, ...]:
     """Lean: `Fixtures.Literals.twice` (Fixtures/Literals.lean:23)."""
-    return rt.list_cons(x, rt.list_cons(x, ()))
+    return (x, x)
 
 
 def _twice_at() -> tuple[int, ...]:
@@ -58,7 +58,7 @@ def _twice_at() -> tuple[int, ...]:
 
 def _bumped() -> tuple[int, ...]:
     """Lean: `Fixtures.Literals.bumped` (Fixtures/Literals.lean:25)."""
-    return tuple((x + 1) & 0xFF for x in rt.list_cons(1, rt.list_cons(2, rt.list_cons(255, ()))))
+    return tuple((x + 1) & 0xFF for x in (1, 2, 255))
 
 
 def _cons16(xs: tuple[int, ...]) -> tuple[int, ...]:
@@ -79,15 +79,15 @@ def run_lits(w: str, k: int) -> str:
         a = _map_key(rt.map_insert(x40, u, k))
         x45: Mapping[int, int] = {}
         b2 = _map_val(rt.map_insert(x45, k, u))
-        return str(_map_get(a)) + " " + str(len(a)) + " " + str(rt.map_get_d(b2, 5, 0)) + " " + str(len(b2))
+        return rt.nat_repr(_map_get(a)) + " " + rt.nat_repr(len(a)) + " " + rt.nat_repr(rt.map_get_d(b2, 5, 0)) + " " + rt.nat_repr(len(b2))
     elif w == "struct":
         b3: _Bytes = _mk_bytes()
-        return str(b3.tag + k) + " " + list_to_string(x17, tuple(x5 for x5 in b3.body))
+        return rt.nat_repr(b3.tag + k) + " " + list_to_string(x17, tuple(x5 for x5 in b3.body))
     elif w == "generic":
         return list_to_string(x17, tuple(x7 for x7 in _twice_at() + _twice(u)))
     elif w == "map2":
         return list_to_string(x17, tuple(x9 + k for x9 in _bumped()))
     elif w == "cons":
-        return list_to_string(x17, tuple(x15 for x15 in tuple((x12 + 1) & 0xFFFF for x12 in _cons16(rt.list_cons(k & 0xFFFF, ())))))
+        return list_to_string(x17, tuple(x15 for x15 in tuple((x12 + 1) & 0xFFFF for x12 in _cons16((k & 0xFFFF,)))))
     else:
         return "bad which"

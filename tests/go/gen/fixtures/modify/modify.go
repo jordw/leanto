@@ -4,6 +4,7 @@
 package modify
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -85,10 +86,10 @@ func modifyStrs(n rt.Nat) []string {
 // RunModify is Lean's `Fixtures.Modify.runModify` (Fixtures/Modify.lean:22).
 func RunModify(w string, n rt.Nat) string {
 	if w == "nats" {
-		return "#" + lean.ListToString(lean.InstToStringNat(), modifyLoop(n))
+		return "#" + leanfn.ListToString(leanfn.InstToStringNat(), modifyLoop(n))
 	}
 	if w == "strs" {
-		return "#" + lean.ListToString(lean.InstToStringString(), modifyStrs(n))
+		return "#" + leanfn.ListToString(leanfn.InstToStringString(), modifyStrs(n))
 	}
 	return "bad which"
 }

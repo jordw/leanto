@@ -221,14 +221,14 @@ export const HeldCodec: rt.Codec<Held> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "stop": return { tag: "stop" };
-      case "link": return { tag: "link", n: rt.natCodec.encode(v.n), next: HoldCodec(HeldCodec).encode(v.next) };
+      case "held": return { tag: "held", n: rt.natCodec.encode(v.n), next: HoldCodec(HeldCodec).encode(v.next) };
     }
   },
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Held (an object with a \"tag\")");
-    switch (rt.decodeTag(o, path, "Held", ["stop", "link"])) {
+    switch (rt.decodeTag(o, path, "Held", ["stop", "held"])) {
       case "stop": return { tag: "stop" };
-      case "link": return { tag: "link", n: rt.decodeField(o, path, "n", rt.natCodec), next: rt.decodeField(o, path, "next", HoldCodec(HeldCodec)) };
+      case "held": return { tag: "held", n: rt.decodeField(o, path, "n", rt.natCodec), next: rt.decodeField(o, path, "next", HoldCodec(HeldCodec)) };
     }
   },
 };

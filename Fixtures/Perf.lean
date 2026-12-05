@@ -228,25 +228,25 @@ def build (n : Nat) : M :=
 
 /-! ### Recursive types -/
 
-inductive Chain where
-  | nil
-  | link (n : Nat) (rest : Chain)
+inductive Spine where
+  | stop
+  | step (n : Nat) (rest : Spine)
 
-/-- `.link k acc`, `n` times (a loop). -/
-def chainGo (acc : Chain) : Nat → Chain
+/-- `.step k acc`, `n` times (a loop). -/
+def spineGo (acc : Spine) : Nat → Spine
   | 0 => acc
-  | k + 1 => chainGo (.link k acc) k
+  | k + 1 => spineGo (.step k acc) k
 
-def chainIsNil : Chain → Bool
-  | .nil => true
+def spineIsStop : Spine → Bool
+  | .stop => true
   | _ => false
 
 /-- Reads each tail twice: an O(1) test, then the recursion. Lean shares
 the tail (a reference count); Rust held it in a `Box`, so passing it to the
-test copied the rest of the chain (audit/rs R3). -/
-def countLinks : Chain → Nat
-  | .nil => 0
-  | .link _ r => (if chainIsNil r then 0 else 1) + countLinks r
+test copied the rest of the spine (audit/rs R3). -/
+def countSteps : Spine → Nat
+  | .stop => 0
+  | .step _ r => (if spineIsStop r then 0 else 1) + countSteps r
 
 @[leanto] def runPerf (w : String) (n : Nat) : String :=
   toString <| match w with
@@ -266,7 +266,7 @@ def countLinks : Chain → Nat
   | "pushShared" => pushSharedGo #[] #[] n
   | "setLoop" => (setGo (Array.replicate n 0) n).size
   | "setFor" => setFor n
-  | "recShare" => countLinks (chainGo .nil n)
+  | "recShare" => countSteps (spineGo .stop n)
   | "pushCalls" => (pushCallsGo #[] n).size
   | "pushField" =>
     let l := (List.range n).foldl step { log := #[], count := 0 }

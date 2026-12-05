@@ -288,6 +288,12 @@ From the Go backend audit (audit/go/REPORT.md):
 - All languages (R7): `Array.modify` inside a loop no longer stores `()`
   in the array (a compile error in Rust).
 - Rust (R12): `o.getD []` prints `unwrap_or_default()`, as clippy asks.
+- Rust (audit/fuzz FZ-14): three ordinary `Option`/`Except` shapes no longer
+  fail `cargo clippy -D warnings`.
+- Rust: a type parameter no longer shadows a type of the crate with the same
+  name (`α` next to `structure A`).
+- Rust (R13, R15): doc comments carry the Lean docstring and the erased
+  preconditions of each `@[leanto]` function.
 - Rust: `Array.modify` cloned the element before calling `f` while the
   array still held it, so updating an array element of an array of arrays
   (`xs.modify i (·.push x)`) copied that element every time. It is now

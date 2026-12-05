@@ -59,7 +59,7 @@ type Wrap[A] = One[A] | None_
 
 def sinks(k: int) -> tuple[Sink, ...]:
     """Lean: `Fixtures.CodecNames.sinks` (Fixtures/CodecNames.lean:31)."""
-    return rt.list_cons(Buf(out="x\"y", v=k), rt.list_cons(Read(j=k + 1, o="o", path=rt.list_cons(k, rt.list_cons(2, ()))), rt.list_cons(Swap(f1=7, f0="f"), rt.list_cons(Empty(), ()))))
+    return (Buf(out="x\"y", v=k), Read(j=k + 1, o="o", path=(k, 2)), Swap(f1=7, f0="f"), Empty())
 
 
 def samples(k: int) -> tuple[Frame, Wrap[Sink]]:

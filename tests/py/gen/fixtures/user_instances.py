@@ -72,7 +72,7 @@ def _lower(s: str) -> str:
 
 def keys() -> tuple[Key, ...]:
     """Lean: `Fixtures.UserInstances.keys` (Fixtures/UserInstances.lean:27)."""
-    return rt.list_cons(Key(name="Ab"), rt.list_cons(Key(name="aB"), rt.list_cons(Key(name="ab"), rt.list_cons(Key(name="x"), rt.list_cons(Key(name="X"), rt.list_cons(Key(name="abc"), rt.list_cons(Key(name=""), ())))))))
+    return (Key(name="Ab"), Key(name="aB"), Key(name="ab"), Key(name="x"), Key(name="X"), Key(name="abc"), Key(name=""))
 
 
 def key_eq(a: Key, b: Key) -> bool:
@@ -83,7 +83,7 @@ def key_eq(a: Key, b: Key) -> bool:
 def revs() -> tuple[Rev, ...]:
     """Lean: `Fixtures.UserInstances.revs` (Fixtures/UserInstances.lean:38)."""
     x4 = Rev(v=1)
-    return rt.list_cons(Rev(v=3), rt.list_cons(x4, rt.list_cons(Rev(v=2), rt.list_cons(Rev(v=10), rt.list_cons(x4, rt.list_cons(Rev(v=0), ()))))))
+    return (Rev(v=3), x4, Rev(v=2), Rev(v=10), x4, Rev(v=0))
 
 
 def rev_compare(a: Rev, b: Rev) -> Ordering:
@@ -101,7 +101,7 @@ def rev_compare(a: Rev, b: Rev) -> Ordering:
 def tasks() -> tuple[Task, ...]:
     """Lean: `Fixtures.UserInstances.tasks` (Fixtures/UserInstances.lean:51)."""
     x6 = Task(pri=1, name="z")
-    return rt.list_cons(Task(pri=2, name="b"), rt.list_cons(x6, rt.list_cons(Task(pri=2, name="a"), rt.list_cons(x6, rt.list_cons(Task(pri=0, name="q"), ())))))
+    return (Task(pri=2, name="b"), x6, Task(pri=2, name="a"), x6, Task(pri=0, name="q"))
 
 
 def task_compare(a: Task, b: Task) -> Ordering:
@@ -125,12 +125,14 @@ def _shape_area(x: Shape) -> int:
             return side * side
         case Rect(w=w, h=h):
             return w * h
+        case _:
+            rt.not_a_value(x, "Fixtures.UserInstances.Shape")
 
 
 def shapes() -> tuple[Shape, ...]:
     """Lean: `Fixtures.UserInstances.shapes` (Fixtures/UserInstances.lean:69)."""
     x4 = Dot()
-    return rt.list_cons(Rect(w=2, h=3), rt.list_cons(x4, rt.list_cons(Square(side=2), rt.list_cons(Rect(w=1, h=4), rt.list_cons(Square(side=3), rt.list_cons(x4, rt.list_cons(Rect(w=3, h=3), ())))))))
+    return (Rect(w=2, h=3), x4, Square(side=2), Rect(w=1, h=4), Square(side=3), x4, Rect(w=3, h=3))
 
 
 def shape_compare(a: Shape, b: Shape) -> Ordering:

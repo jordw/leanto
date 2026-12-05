@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"leanto.gen/internal/leanfn"
+	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
 
@@ -28,24 +29,24 @@ type outer struct {
 	Name  string
 }
 
-// chain is Lean's `Fixtures.Perf.Chain`.
+// spine is Lean's `Fixtures.Perf.Spine`.
 // It is one of the structs below, which implement it.
-type chain interface {
-	ischain()
+type spine interface {
+	isspine()
 }
 
-// chainNil is `Fixtures.Perf.Chain.nil`.
-type chainNil struct{}
+// spineStop is `Fixtures.Perf.Spine.stop`.
+type spineStop struct{}
 
-func (chainNil) ischain() {}
+func (spineStop) isspine() {}
 
-// chainLink is `Fixtures.Perf.Chain.link`.
-type chainLink struct {
+// spineStep is `Fixtures.Perf.Spine.step`.
+type spineStep struct {
 	N    rt.Nat
-	Rest chain
+	Rest spine
 }
 
-func (chainLink) ischain() {}
+func (spineStep) isspine() {}
 
 // setForLegacyRangeForInLoop is Lean's `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106).
 func setForLegacyRangeForInLoop(range_ lean.StdLegacyRange, b []rt.Nat, i rt.Nat) []rt.Nat {
@@ -284,7 +285,7 @@ func setFor(n rt.Nat) rt.Nat {
 	arr := rt.Replicate(n, rt.NatOf(0))
 	x5 := setForLegacyRangeForInLoop(lean.StdLegacyRange{Start: rt.NatOf(0), Stop: n, Step: rt.NatOf(1)}, arr, rt.NatOf(0))
 	x7 := n.Shr(rt.NatOf(1))
-	return rt.Len(x5).Add(rt.PanicUnless(x7.Lt(rt.Len(x5)), "Error: index out of bounds", rt.GetD(x5, x7, lean.InstInhabitedNat().Default)))
+	return rt.Len(x5).Add(rt.PanicUnless(x7.Lt(rt.Len(x5)), "Error: index out of bounds", rt.GetD(x5, x7, leanfn.InstInhabitedNat().Default)))
 }
 
 // pushCallsGo is Lean's `Fixtures.Perf.pushCallsGo` (Fixtures/Perf.lean:114).
@@ -417,12 +418,12 @@ func optGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 			return acc
 		}
 		n := x.Sub(rt.NatOf(1))
-		x2 := lean.LeantoImplPosGet(s, p)
+		x2 := leanfn.LeantoImplPosGet(s, p)
 		if x2.IsNone() {
 			return acc
 		}
 		val := x2.Value()
-		x3 := lean.LeantoImplPosNext(s, p)
+		x3 := leanfn.LeantoImplPosNext(s, p)
 		if x3.IsNone() {
 			return acc
 		}
@@ -485,34 +486,36 @@ func build(n rt.Nat) rt.HashMap[rt.Nat, rt.Nat] {
 	})
 }
 
-// chainGo is Lean's `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:235).
-func chainGo(acc chain, x rt.Nat) chain {
+// spineGo is Lean's `Fixtures.Perf.spineGo` (Fixtures/Perf.lean:235).
+func spineGo(acc spine, x rt.Nat) spine {
 	for {
 		if x.IsZero() {
 			return acc
 		}
 		n := x.Sub(rt.NatOf(1))
-		acc, x = chainLink{N: n, Rest: acc}, n
+		acc, x = spineStep{N: n, Rest: acc}, n
 	}
 }
 
-// chainIsNil is Lean's `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:240).
-func chainIsNil(x chain) bool {
+// spineIsStop is Lean's `Fixtures.Perf.spineIsStop` (Fixtures/Perf.lean:240).
+func spineIsStop(x spine) bool {
 	switch x.(type) {
-	case chainNil:
+	case spineStop:
 		return true
-	default:
+	case spineStep:
 		return false
+	default:
+		panic(rt.InvalidValue("Fixtures.Perf.Spine", x))
 	}
 }
 
-// countLinks is Lean's `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:244).
-func countLinks(x chain) rt.Nat {
+// countSteps is Lean's `Fixtures.Perf.countSteps` (Fixtures/Perf.lean:244).
+func countSteps(x spine) rt.Nat {
 	yStack := []rt.Nat{}
 	depth := rt.NatOf(0)
 	for {
 		switch v := x.(type) {
-		case chainNil:
+		case spineStop:
 			result := rt.NatOf(0)
 			for {
 				if depth.IsZero() {
@@ -524,10 +527,10 @@ func countLinks(x chain) rt.Nat {
 				r2 := result
 				result = y2.Add(r2)
 			}
-		case chainLink:
+		case spineStep:
 			rest_ := v.Rest
 			var y rt.Nat
-			if chainIsNil(rest_) {
+			if spineIsStop(rest_) {
 				y = rt.NatOf(0)
 			} else {
 				y = rt.NatOf(1)
@@ -537,7 +540,7 @@ func countLinks(x chain) rt.Nat {
 			x = rest_
 			continue
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Fixtures.Perf.Spine", x))
 		}
 	}
 }
@@ -597,7 +600,7 @@ func RunPerf(w string, n rt.Nat) string {
 		return setFor(n).String()
 	}
 	if w == "recShare" {
-		return countLinks(chainGo(chainNil{}, n)).String()
+		return countSteps(spineGo(spineStop{}, n)).String()
 	}
 	if w == "pushCalls" {
 		return rt.Len(pushCallsGo([]rt.Nat{}, n)).String()

@@ -6,7 +6,7 @@ package literals
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -70,17 +70,17 @@ func cons16(xs []uint16) []uint16 {
 
 // RunLits is Lean's `Fixtures.Literals.runLits` (Fixtures/Literals.lean:28).
 func RunLits(w string, k rt.Nat) string {
-	x17 := lean.InstToStringNat()
+	x17 := leanfn.InstToStringNat()
 	u := uint8(k.Low64())
 	if w == "list" {
-		return lean.ListToString(x17, rt.Map(rt.Map(inList(), func(x18 uint8) uint8 {
+		return leanfn.ListToString(x17, rt.Map(rt.Map(inList(), func(x18 uint8) uint8 {
 			return x18 + u
 		}), func(x uint8) rt.Nat {
 			return rt.NatOf(uint64(x))
 		}))
 	}
 	if w == "array" {
-		return lean.ListToString(x17, rt.Map(rt.Push(inArray(), uint32(k.Low64())), func(x3 uint32) rt.Nat {
+		return leanfn.ListToString(x17, rt.Map(rt.Push(inArray(), uint32(k.Low64())), func(x3 uint32) rt.Nat {
 			return rt.NatOf(uint64(x3))
 		}))
 	}
@@ -93,22 +93,22 @@ func RunLits(w string, k rt.Nat) string {
 	}
 	if w == "struct" {
 		b3 := mkBytes()
-		return rt.NatOf(uint64(b3.Tag)).Add(k).String() + " " + lean.ListToString(x17, rt.Map(b3.Body, func(x5 uint8) rt.Nat {
+		return rt.NatOf(uint64(b3.Tag)).Add(k).String() + " " + leanfn.ListToString(x17, rt.Map(b3.Body, func(x5 uint8) rt.Nat {
 			return rt.NatOf(uint64(x5))
 		}))
 	}
 	if w == "generic" {
-		return lean.ListToString(x17, rt.Map(slices.Concat(twiceAt(), twice(u)), func(x7 uint8) rt.Nat {
+		return leanfn.ListToString(x17, rt.Map(slices.Concat(twiceAt(), twice(u)), func(x7 uint8) rt.Nat {
 			return rt.NatOf(uint64(x7))
 		}))
 	}
 	if w == "map2" {
-		return lean.ListToString(x17, rt.Map(bumped(), func(x9 uint8) rt.Nat {
+		return leanfn.ListToString(x17, rt.Map(bumped(), func(x9 uint8) rt.Nat {
 			return rt.NatOf(uint64(x9)).Add(k)
 		}))
 	}
 	if w == "cons" {
-		return lean.ListToString(x17, rt.Map(rt.Map(cons16([]uint16{uint16(k.Low64())}), func(x12 uint16) uint16 {
+		return leanfn.ListToString(x17, rt.Map(rt.Map(cons16([]uint16{uint16(k.Low64())}), func(x12 uint16) uint16 {
 			return x12 + 1
 		}), func(x15 uint16) rt.Nat {
 			return rt.NatOf(uint64(x15))

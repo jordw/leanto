@@ -17,9 +17,9 @@ import { Char_isDigit, Char_utf8Size, Leanto_Impl_posGet_, Leanto_Impl_posNext_,
   readonly name: string;
 }
 
-/** @internal */ export type Chain =
-  | { readonly tag: "nil" }
-  | { readonly tag: "link"; readonly n: bigint; readonly rest: Chain };
+/** @internal */ export type Spine =
+  | { readonly tag: "stop" }
+  | { readonly tag: "step"; readonly n: bigint; readonly rest: Spine };
 
 /** Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:106) */
 function setFor_LegacyRangeForInLoop(range: Std_Legacy_Range, b: readonly bigint[], i: bigint): readonly bigint[] {
@@ -520,23 +520,23 @@ function build(n: bigint): ReadonlyMap<bigint, bigint> {
   return rt.range(n).reduce((m: ReadonlyMap<bigint, bigint>, i: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m, i, i), x6);
 }
 
-/** Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:235) */
-function chainGo(acc: Chain, x: bigint): Chain {
+/** Lean: `Fixtures.Perf.spineGo` (Fixtures/Perf.lean:235) */
+function spineGo(acc: Spine, x: bigint): Spine {
   while (true) {
     if (x === 0n) {
       return acc;
     } else {
       const n = rt.natSub(x, 1n);
-      [acc, x] = [{ tag: "link", n, rest: acc }, n];
+      [acc, x] = [{ tag: "step", n, rest: acc }, n];
       continue;
     }
   }
 }
 
-/** Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:240) */
-function chainIsNil(x: Chain): boolean {
+/** Lean: `Fixtures.Perf.spineIsStop` (Fixtures/Perf.lean:240) */
+function spineIsStop(x: Spine): boolean {
   switch (x.tag) {
-    case "nil": {
+    case "stop": {
       return true;
     }
     default: {
@@ -545,13 +545,13 @@ function chainIsNil(x: Chain): boolean {
   }
 }
 
-/** Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:244) */
-function countLinks(x: Chain): bigint {
+/** Lean: `Fixtures.Perf.countSteps` (Fixtures/Perf.lean:244) */
+function countSteps(x: Spine): bigint {
   let yStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {
     switch (x.tag) {
-      case "nil": {
+      case "stop": {
         let result: bigint = 0n;
         while (true) {
           if (depth === 0n) {
@@ -567,10 +567,10 @@ function countLinks(x: Chain): bigint {
         }
         break;
       }
-      case "link": {
+      case "step": {
         const rest = x.rest;
         let y: bigint;
-        if (chainIsNil(rest)) {
+        if (spineIsStop(rest)) {
           y = 0n;
         } else {
           y = 1n;
@@ -624,7 +624,7 @@ export function runPerf(w: string, n: bigint): string {
     } else if (w === "setFor") {
       return String(setFor(n));
     } else if (w === "recShare") {
-      return String(countLinks(chainGo({ tag: "nil" }, n)));
+      return String(countSteps(spineGo({ tag: "stop" }, n)));
     } else if (w === "pushCalls") {
       return String(BigInt(pushCallsGo([], n).length));
     } else if (w === "pushField") {

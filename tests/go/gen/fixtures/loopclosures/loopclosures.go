@@ -4,6 +4,7 @@
 package loopclosures
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -63,7 +64,7 @@ func summary(fs []func(rt.Nat) rt.Nat) string {
 	}
 	return rt.Len(fs).String() + " " + rt.Foldl(rt.Map(fs, f2), rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
 		return x1.Add(x2)
-	}).String() + " " + lean.ListToString(lean.InstToStringNat(), rt.Map(rt.Take(fs, rt.NatOf(3)), f2))
+	}).String() + " " + leanfn.ListToString(leanfn.InstToStringNat(), rt.Map(rt.Take(fs, rt.NatOf(3)), f2))
 }
 
 // RunLoopFns is Lean's `Fixtures.LoopClosures.runLoopFns` (Fixtures/LoopClosures.lean:36).

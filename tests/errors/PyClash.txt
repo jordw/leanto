@@ -1,1 +1,1 @@
-leanto: `Fixtures.PyClash.HTTPUtil` and `Fixtures.PyClash.HttpUtil` would be written to one file (fixtures/py_clash/http_util.py: paths equal up to letter case); rename one
+error: modules `Fixtures.PyClash.HTTPUtil` and `Fixtures.PyClash.HttpUtil` in generated Python both map to `fixtures/py_clash/http_util.py`: their names differ only in case or underscores, which generated file names do not keep apart; rename one of them

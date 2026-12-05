@@ -1143,6 +1143,10 @@ pub fn append_loop(xss: List<List<Nat>>) -> List<Nat> {
     append_loop_for_in_loop(xss.clone(), xss, out)
 }
 
+/// Helpers named like Go's package-level reserved functions (`init` and
+/// `main` take no arguments there): unexported, they get a trailing `_`
+/// (audit/go G5).
+///
 /// Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427)
 pub(crate) fn init(n: Nat) -> Nat {
     n + 100

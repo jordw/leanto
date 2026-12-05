@@ -60,10 +60,12 @@ end
 @[leanto] structure Hold (α : Type) where
   w : Wrap α
 
-/-- Nested through `Hold`: a chain of links held two structures deep. -/
+/-- Nested through `Hold`: a chain held two structures deep (its constructor
+is not `link`: Python names a variant class after it, and `Chain.link` is
+`Link`). -/
 @[leanto] inductive Held where
   | stop
-  | link (n : Nat) (next : Hold Held)
+  | held (n : Nat) (next : Hold Held)
 
 /-! ## Trees -/
 
@@ -225,11 +227,11 @@ end
 /-- `n`, `n-1`, …, `1`, then `stop`. -/
 @[leanto] def Held.down : Nat → Held
   | 0 => .stop
-  | n + 1 => .link (n + 1) ⟨⟨Held.down n⟩⟩
+  | n + 1 => .held (n + 1) ⟨⟨Held.down n⟩⟩
 
 /-- The sum of the links. -/
 @[leanto] def Held.sum : Held → Nat
   | .stop => 0
-  | .link n h => n + h.w.val.sum
+  | .held n h => n + h.w.val.sum
 
 end Fixtures.Trees

@@ -57,7 +57,7 @@ def _summary(fs: tuple[Callable[[int], int], ...]) -> str:
     """Lean: `Fixtures.LoopClosures.summary` (Fixtures/LoopClosures.lean:32)."""
     def f2(x3: Callable[[int], int]) -> int:
         return x3(1)
-    return str(len(fs)) + " " + str(functools.reduce(lambda x1, x2: x1 + x2, tuple(map(f2, fs)), 0)) + " " + list_to_string(inst_to_string_nat(), tuple(map(f2, fs[:3])))
+    return rt.nat_repr(len(fs)) + " " + rt.nat_repr(functools.reduce(lambda x1, x2: x1 + x2, tuple(map(f2, fs)), 0)) + " " + list_to_string(inst_to_string_nat(), tuple(map(f2, fs[:3])))
 
 
 def run_loop_fns(w: str, n: int) -> str:
