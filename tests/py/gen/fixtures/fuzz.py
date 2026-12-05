@@ -905,20 +905,156 @@ def echo_tree(x: TreeIn) -> TreeIn:
 
 def _tree_size(x: Tree) -> int:
     """Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611)."""
+    return _tree_size_rec(x, 0)
+
+
+def _tree_size_loop(x: Tree) -> int:
+    """Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611)."""
+    frames: tuple[int, ...] = rt.stack_new()
+    tree_stack: tuple[Tree, ...] = rt.stack_new()
+    nat_stack: tuple[int, ...] = rt.stack_new()
+    tree_stack = rt.stack_push(tree_stack, x)
+    pc: int = 0
+    while True:
+        if pc == 0:
+            x2 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            match x2:
+                case Leaf():
+                    if len(frames) == 0:
+                        return 0
+                    else:
+                        nat_stack = rt.stack_push(nat_stack, 0)
+                        pc = rt.stack_top(frames)
+                        frames = rt.stack_pop(frames)
+                        continue
+                case Node(l=l2, r=r2):
+                    tree_stack = rt.stack_push(tree_stack, r2)
+                    frames = rt.stack_push(frames, 1)
+                    tree_stack = rt.stack_push(tree_stack, l2)
+                    pc = 0
+                    continue
+        elif pc == 1:
+            size5 = rt.stack_top(nat_stack)
+            nat_stack = rt.stack_pop(nat_stack)
+            r3 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            nat_stack = rt.stack_push(nat_stack, size5)
+            frames = rt.stack_push(frames, 2)
+            tree_stack = rt.stack_push(tree_stack, r3)
+            pc = 0
+            continue
+        else:
+            size7 = rt.stack_top(nat_stack)
+            nat_stack = rt.stack_pop(nat_stack)
+            size8 = rt.stack_top(nat_stack)
+            nat_stack = rt.stack_pop(nat_stack)
+            if len(frames) == 0:
+                return size8 + 1 + size7
+            else:
+                nat_stack = rt.stack_push(nat_stack, size8 + 1 + size7)
+                pc = rt.stack_top(frames)
+                frames = rt.stack_pop(frames)
+                continue
+
+
+def _tree_size_rec(x: Tree, depth: int) -> int:
+    """Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611)."""
     match x:
         case Leaf():
             return 0
         case Node(l=l, r=r):
-            return _tree_size(l) + 1 + _tree_size(r)
+            size: int
+            if depth < 200:
+                size = _tree_size_rec(l, depth + 1)
+            else:
+                size = _tree_size_loop(l)
+            size2: int
+            if depth < 200:
+                size2 = _tree_size_rec(r, depth + 1)
+            else:
+                size2 = _tree_size_loop(r)
+            return size + 1 + size2
 
 
 def _tree_sum(x: Tree) -> int:
     """Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615)."""
+    return _tree_sum_rec(x, 0)
+
+
+def _tree_sum_loop(x: Tree) -> int:
+    """Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615)."""
+    frames: tuple[int, ...] = rt.stack_new()
+    tree_stack: tuple[Tree, ...] = rt.stack_new()
+    int_stack: tuple[int, ...] = rt.stack_new()
+    tree_stack = rt.stack_push(tree_stack, x)
+    pc: int = 0
+    while True:
+        if pc == 0:
+            x2 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            match x2:
+                case Leaf():
+                    if len(frames) == 0:
+                        return 0
+                    else:
+                        int_stack = rt.stack_push(int_stack, 0)
+                        pc = rt.stack_top(frames)
+                        frames = rt.stack_pop(frames)
+                        continue
+                case Node(l=l2, v=v2, r=r2):
+                    int_stack = rt.stack_push(int_stack, v2)
+                    tree_stack = rt.stack_push(tree_stack, r2)
+                    frames = rt.stack_push(frames, 1)
+                    tree_stack = rt.stack_push(tree_stack, l2)
+                    pc = 0
+                    continue
+        elif pc == 1:
+            sum5 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            r3 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            v3 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            int_stack = rt.stack_push(int_stack, sum5)
+            int_stack = rt.stack_push(int_stack, v3)
+            frames = rt.stack_push(frames, 2)
+            tree_stack = rt.stack_push(tree_stack, r3)
+            pc = 0
+            continue
+        else:
+            sum7 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            v4 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            sum8 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            if len(frames) == 0:
+                return sum8 + v4 + sum7
+            else:
+                int_stack = rt.stack_push(int_stack, sum8 + v4 + sum7)
+                pc = rt.stack_top(frames)
+                frames = rt.stack_pop(frames)
+                continue
+
+
+def _tree_sum_rec(x: Tree, depth: int) -> int:
+    """Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615)."""
     match x:
         case Leaf():
             return 0
         case Node(l=l, v=v, r=r):
-            return _tree_sum(l) + v + _tree_sum(r)
+            sum_: int
+            if depth < 200:
+                sum_ = _tree_sum_rec(l, depth + 1)
+            else:
+                sum_ = _tree_sum_loop(l)
+            sum2: int
+            if depth < 200:
+                sum2 = _tree_sum_rec(r, depth + 1)
+            else:
+                sum2 = _tree_sum_loop(r)
+            return sum_ + v + sum2
 
 
 def tree_summary(x: TreeIn) -> TreeStats:

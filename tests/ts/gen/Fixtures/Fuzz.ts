@@ -861,6 +861,70 @@ export function echoTree(x: TreeIn): TreeIn {
 
 /** Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611) */
 function Tree_size(x: Tree): bigint {
+  return Tree_size_rec(x, 0);
+}
+
+/** Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611) */
+function Tree_size_loop(x: Tree): bigint {
+  let frames: readonly number[] = rt.stackNew();
+  let treeStack: readonly Tree[] = rt.stackNew();
+  let natStack: readonly bigint[] = rt.stackNew();
+  treeStack = rt.stackPush(treeStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x2 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      switch (x2.tag) {
+        case "leaf": {
+          if (frames.length === 0) {
+            return 0n;
+          } else {
+            natStack = rt.stackPush(natStack, 0n);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "node": {
+          const l2 = x2.l;
+          const r2 = x2.r;
+          treeStack = rt.stackPush(treeStack, r2);
+          frames = rt.stackPush(frames, 1);
+          treeStack = rt.stackPush(treeStack, l2);
+          pc = 0;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const size5 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      const r3 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      natStack = rt.stackPush(natStack, size5);
+      frames = rt.stackPush(frames, 2);
+      treeStack = rt.stackPush(treeStack, r3);
+      pc = 0;
+      continue;
+    } else {
+      const size7 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      const size8 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (frames.length === 0) {
+        return size8 + 1n + size7;
+      } else {
+        natStack = rt.stackPush(natStack, size8 + 1n + size7);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611) */
+function Tree_size_rec(x: Tree, depth: number): bigint {
   switch (x.tag) {
     case "leaf": {
       return 0n;
@@ -868,13 +932,96 @@ function Tree_size(x: Tree): bigint {
     case "node": {
       const l = x.l;
       const r = x.r;
-      return Tree_size(l) + 1n + Tree_size(r);
+      let size: bigint;
+      if (depth < 200) {
+        size = Tree_size_rec(l, depth + 1);
+      } else {
+        size = Tree_size_loop(l);
+      }
+      let size2: bigint;
+      if (depth < 200) {
+        size2 = Tree_size_rec(r, depth + 1);
+      } else {
+        size2 = Tree_size_loop(r);
+      }
+      return size + 1n + size2;
     }
   }
 }
 
 /** Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615) */
 function Tree_sum(x: Tree): bigint {
+  return Tree_sum_rec(x, 0);
+}
+
+/** Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615) */
+function Tree_sum_loop(x: Tree): bigint {
+  let frames: readonly number[] = rt.stackNew();
+  let treeStack: readonly Tree[] = rt.stackNew();
+  let intStack: readonly bigint[] = rt.stackNew();
+  treeStack = rt.stackPush(treeStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x2 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      switch (x2.tag) {
+        case "leaf": {
+          if (frames.length === 0) {
+            return 0n;
+          } else {
+            intStack = rt.stackPush(intStack, 0n);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "node": {
+          const l2 = x2.l;
+          const v2 = x2.v;
+          const r2 = x2.r;
+          intStack = rt.stackPush(intStack, v2);
+          treeStack = rt.stackPush(treeStack, r2);
+          frames = rt.stackPush(frames, 1);
+          treeStack = rt.stackPush(treeStack, l2);
+          pc = 0;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const sum5 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const r3 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      const v3 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      intStack = rt.stackPush(intStack, sum5);
+      intStack = rt.stackPush(intStack, v3);
+      frames = rt.stackPush(frames, 2);
+      treeStack = rt.stackPush(treeStack, r3);
+      pc = 0;
+      continue;
+    } else {
+      const sum7 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const v4 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const sum8 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      if (frames.length === 0) {
+        return sum8 + v4 + sum7;
+      } else {
+        intStack = rt.stackPush(intStack, sum8 + v4 + sum7);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615) */
+function Tree_sum_rec(x: Tree, depth: number): bigint {
   switch (x.tag) {
     case "leaf": {
       return 0n;
@@ -883,7 +1030,19 @@ function Tree_sum(x: Tree): bigint {
       const l = x.l;
       const v = x.v;
       const r = x.r;
-      return Tree_sum(l) + v + Tree_sum(r);
+      let sum: bigint;
+      if (depth < 200) {
+        sum = Tree_sum_rec(l, depth + 1);
+      } else {
+        sum = Tree_sum_loop(l);
+      }
+      let sum2: bigint;
+      if (depth < 200) {
+        sum2 = Tree_sum_rec(r, depth + 1);
+      } else {
+        sum2 = Tree_sum_loop(r);
+      }
+      return sum + v + sum2;
     }
   }
 }

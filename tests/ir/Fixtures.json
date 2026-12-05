@@ -37252,7 +37252,11 @@
    "Fixtures.Fuzz.mapStep",
    "Fixtures.Fuzz.machStep",
    "Fixtures.Fuzz.Tree.size",
-   "Fixtures.Fuzz.Tree.sum"],
+   "Fixtures.Fuzz.Tree.size.loop",
+   "Fixtures.Fuzz.Tree.size.rec",
+   "Fixtures.Fuzz.Tree.sum",
+   "Fixtures.Fuzz.Tree.sum.loop",
+   "Fixtures.Fuzz.Tree.sum.rec"],
   "fns":
   [{"typeParams": [],
     "source": {"line": 270, "file": "Fixtures/Fuzz.lean", "col": 1},
@@ -41181,6 +41185,302 @@
     "name": "Fixtures.Fuzz.Tree.size",
     "exported": false,
     "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.Fuzz.Tree.size.rec",
+       "args":
+       [{"name": "x", "k": "var"},
+        {"op": "index_zero", "k": "prim", "args": []}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 611, "file": "Fixtures/Fuzz.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.Fuzz.Tree.size.loop",
+    "exported": false,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": {"signed": false, "k": "bounded"}, "k": "list"},
+      "name": "frames",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty":
+      {"of": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+       "k": "list"},
+      "name": "treeStack",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "natStack",
+      "k": "var"},
+     {"targets":
+      {"treeStack":
+       {"op": "stack_push",
+        "k": "prim",
+        "args":
+        [{"name": "treeStack", "k": "var"}, {"name": "x", "k": "var"}]}},
+      "k": "assign"},
+     {"value":
+      {"op": "n53_lit",
+       "k": "prim",
+       "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "ty": {"signed": false, "k": "bounded"},
+      "name": "pc",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "stack_top",
+           "k": "prim",
+           "args": [{"name": "treeStack", "k": "var"}]},
+          "ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+          "name": "x2",
+          "k": "let"},
+         {"targets":
+          {"treeStack":
+           {"op": "stack_pop",
+            "k": "prim",
+            "args": [{"name": "treeStack", "k": "var"}]}},
+          "k": "assign"},
+         {"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "leaf",
+            "body":
+            [{"then":
+              [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"natStack":
+                 {"op": "stack_push",
+                  "k": "prim",
+                  "args":
+                  [{"name": "natStack", "k": "var"},
+                   {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"targets":
+                {"pc":
+                 {"op": "stack_top",
+                  "k": "prim",
+                  "args": [{"name": "frames", "k": "var"}]}},
+                "k": "assign"},
+               {"targets":
+                {"frames":
+                 {"op": "stack_pop",
+                  "k": "prim",
+                  "args": [{"name": "frames", "k": "var"}]}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "cond":
+              {"op": "list_is_empty",
+               "k": "prim",
+               "args": [{"name": "frames", "k": "var"}]}}],
+            "binds": {}},
+           {"ctor": "node",
+            "body":
+            [{"targets":
+              {"treeStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "treeStack", "k": "var"},
+                 {"name": "r2", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"frames":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "frames", "k": "var"},
+                 {"op": "n53_lit",
+                  "k": "prim",
+                  "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}},
+              "k": "assign"},
+             {"targets":
+              {"treeStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "treeStack", "k": "var"},
+                 {"name": "l2", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"pc":
+               {"op": "n53_lit",
+                "k": "prim",
+                "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "binds": {"v": "v2", "r": "r2", "l": "l2"}}]}],
+        "k": "if",
+        "else":
+        [{"then":
+          [{"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "natStack", "k": "var"}]},
+            "ty": "nat",
+            "name": "size5",
+            "k": "let"},
+           {"targets":
+            {"natStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "natStack", "k": "var"}]}},
+            "k": "assign"},
+           {"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "treeStack", "k": "var"}]},
+            "ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+            "name": "r3",
+            "k": "let"},
+           {"targets":
+            {"treeStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "treeStack", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"natStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "natStack", "k": "var"},
+               {"name": "size5", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"frames":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "frames", "k": "var"},
+               {"op": "n53_lit",
+                "k": "prim",
+                "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]}},
+            "k": "assign"},
+           {"targets":
+            {"treeStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "treeStack", "k": "var"}, {"name": "r3", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"pc":
+             {"op": "n53_lit",
+              "k": "prim",
+              "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "natStack", "k": "var"}]},
+            "ty": "nat",
+            "name": "size7",
+            "k": "let"},
+           {"targets":
+            {"natStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "natStack", "k": "var"}]}},
+            "k": "assign"},
+           {"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "natStack", "k": "var"}]},
+            "ty": "nat",
+            "name": "size8",
+            "k": "let"},
+           {"targets":
+            {"natStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "natStack", "k": "var"}]}},
+            "k": "assign"},
+           {"then":
+            [{"value":
+              {"op": "nat_add",
+               "k": "prim",
+               "args":
+               [{"op": "nat_add",
+                 "k": "prim",
+                 "args":
+                 [{"name": "size8", "k": "var"},
+                  {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                {"name": "size7", "k": "var"}]},
+              "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"natStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "natStack", "k": "var"},
+                 {"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"op": "nat_add",
+                    "k": "prim",
+                    "args":
+                    [{"name": "size8", "k": "var"},
+                     {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                   {"name": "size7", "k": "var"}]}]}},
+              "k": "assign"},
+             {"targets":
+              {"pc":
+               {"op": "stack_top",
+                "k": "prim",
+                "args": [{"name": "frames", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"frames":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "frames", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "list_is_empty",
+             "k": "prim",
+             "args": [{"name": "frames", "k": "var"}]}}],
+          "cond":
+          {"op": "n53_eq",
+           "k": "prim",
+           "args":
+           [{"name": "pc", "k": "var"},
+            {"op": "n53_lit",
+             "k": "prim",
+             "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}}],
+        "cond":
+        {"op": "n53_eq",
+         "k": "prim",
+         "args":
+         [{"name": "pc", "k": "var"},
+          {"op": "n53_lit",
+           "k": "prim",
+           "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 611, "file": "Fixtures/Fuzz.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": "index", "name": "depth"}],
+    "name": "Fixtures.Fuzz.Tree.size.rec",
+    "exported": false,
+    "body":
     [{"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
       "scrut": {"name": "x", "k": "var"},
       "k": "match",
@@ -41193,20 +41493,72 @@
         "binds": {}},
        {"ctor": "node",
         "body":
-        [{"value":
+        [{"ty": "nat", "name": "size", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"size":
+             {"k": "call",
+              "fn": "Fixtures.Fuzz.Tree.size.rec",
+              "args":
+              [{"name": "l", "k": "var"},
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"size":
+             {"k": "call",
+              "fn": "Fixtures.Fuzz.Tree.size.loop",
+              "args": [{"name": "l", "k": "var"}]}},
+            "k": "assign"}],
+          "cond":
+          {"op": "index_lt",
+           "k": "prim",
+           "args":
+           [{"name": "depth", "k": "var"},
+            {"lit": {"value": "200", "k": "nat"}, "k": "lit"}]}},
+         {"ty": "nat", "name": "size2", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"size2":
+             {"k": "call",
+              "fn": "Fixtures.Fuzz.Tree.size.rec",
+              "args":
+              [{"name": "r", "k": "var"},
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"size2":
+             {"k": "call",
+              "fn": "Fixtures.Fuzz.Tree.size.loop",
+              "args": [{"name": "r", "k": "var"}]}},
+            "k": "assign"}],
+          "cond":
+          {"op": "index_lt",
+           "k": "prim",
+           "args":
+           [{"name": "depth", "k": "var"},
+            {"lit": {"value": "200", "k": "nat"}, "k": "lit"}]}},
+         {"value":
           {"op": "nat_add",
            "k": "prim",
            "args":
            [{"op": "nat_add",
              "k": "prim",
              "args":
-             [{"k": "call",
-               "fn": "Fixtures.Fuzz.Tree.size",
-               "args": [{"name": "l", "k": "var"}]},
+             [{"name": "size", "k": "var"},
               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
-            {"k": "call",
-             "fn": "Fixtures.Fuzz.Tree.size",
-             "args": [{"name": "r", "k": "var"}]}]},
+            {"name": "size2", "k": "var"}]},
           "k": "return"}],
         "binds": {"v": "v", "r": "r", "l": "l"}}]}]},
    {"typeParams": [],
@@ -41216,6 +41568,347 @@
     [{"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
       "name": "x"}],
     "name": "Fixtures.Fuzz.Tree.sum",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.Fuzz.Tree.sum.rec",
+       "args":
+       [{"name": "x", "k": "var"},
+        {"op": "index_zero", "k": "prim", "args": []}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 615, "file": "Fixtures/Fuzz.lean", "col": 1},
+    "ret": "int",
+    "params":
+    [{"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.Fuzz.Tree.sum.loop",
+    "exported": false,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": {"signed": false, "k": "bounded"}, "k": "list"},
+      "name": "frames",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty":
+      {"of": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+       "k": "list"},
+      "name": "treeStack",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "int", "k": "list"},
+      "name": "intStack",
+      "k": "var"},
+     {"targets":
+      {"treeStack":
+       {"op": "stack_push",
+        "k": "prim",
+        "args":
+        [{"name": "treeStack", "k": "var"}, {"name": "x", "k": "var"}]}},
+      "k": "assign"},
+     {"value":
+      {"op": "n53_lit",
+       "k": "prim",
+       "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "ty": {"signed": false, "k": "bounded"},
+      "name": "pc",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "stack_top",
+           "k": "prim",
+           "args": [{"name": "treeStack", "k": "var"}]},
+          "ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+          "name": "x2",
+          "k": "let"},
+         {"targets":
+          {"treeStack":
+           {"op": "stack_pop",
+            "k": "prim",
+            "args": [{"name": "treeStack", "k": "var"}]}},
+          "k": "assign"},
+         {"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+          "scrut": {"name": "x2", "k": "var"},
+          "k": "match",
+          "default": null,
+          "arms":
+          [{"ctor": "leaf",
+            "body":
+            [{"then":
+              [{"value":
+                {"op": "int_of_nat",
+                 "k": "prim",
+                 "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"intStack":
+                 {"op": "stack_push",
+                  "k": "prim",
+                  "args":
+                  [{"name": "intStack", "k": "var"},
+                   {"op": "int_of_nat",
+                    "k": "prim",
+                    "args":
+                    [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}},
+                "k": "assign"},
+               {"targets":
+                {"pc":
+                 {"op": "stack_top",
+                  "k": "prim",
+                  "args": [{"name": "frames", "k": "var"}]}},
+                "k": "assign"},
+               {"targets":
+                {"frames":
+                 {"op": "stack_pop",
+                  "k": "prim",
+                  "args": [{"name": "frames", "k": "var"}]}},
+                "k": "assign"},
+               {"k": "continue"}],
+              "cond":
+              {"op": "list_is_empty",
+               "k": "prim",
+               "args": [{"name": "frames", "k": "var"}]}}],
+            "binds": {}},
+           {"ctor": "node",
+            "body":
+            [{"targets":
+              {"intStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "intStack", "k": "var"},
+                 {"name": "v2", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"treeStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "treeStack", "k": "var"},
+                 {"name": "r2", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"frames":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "frames", "k": "var"},
+                 {"op": "n53_lit",
+                  "k": "prim",
+                  "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}},
+              "k": "assign"},
+             {"targets":
+              {"treeStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "treeStack", "k": "var"},
+                 {"name": "l2", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"pc":
+               {"op": "n53_lit",
+                "k": "prim",
+                "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "binds": {"v": "v2", "r": "r2", "l": "l2"}}]}],
+        "k": "if",
+        "else":
+        [{"then":
+          [{"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "intStack", "k": "var"}]},
+            "ty": "int",
+            "name": "sum5",
+            "k": "let"},
+           {"targets":
+            {"intStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "intStack", "k": "var"}]}},
+            "k": "assign"},
+           {"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "treeStack", "k": "var"}]},
+            "ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+            "name": "r3",
+            "k": "let"},
+           {"targets":
+            {"treeStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "treeStack", "k": "var"}]}},
+            "k": "assign"},
+           {"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "intStack", "k": "var"}]},
+            "ty": "int",
+            "name": "v3",
+            "k": "let"},
+           {"targets":
+            {"intStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "intStack", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"intStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "intStack", "k": "var"},
+               {"name": "sum5", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"intStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "intStack", "k": "var"}, {"name": "v3", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"frames":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "frames", "k": "var"},
+               {"op": "n53_lit",
+                "k": "prim",
+                "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]}},
+            "k": "assign"},
+           {"targets":
+            {"treeStack":
+             {"op": "stack_push",
+              "k": "prim",
+              "args":
+              [{"name": "treeStack", "k": "var"}, {"name": "r3", "k": "var"}]}},
+            "k": "assign"},
+           {"targets":
+            {"pc":
+             {"op": "n53_lit",
+              "k": "prim",
+              "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "intStack", "k": "var"}]},
+            "ty": "int",
+            "name": "sum7",
+            "k": "let"},
+           {"targets":
+            {"intStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "intStack", "k": "var"}]}},
+            "k": "assign"},
+           {"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "intStack", "k": "var"}]},
+            "ty": "int",
+            "name": "v4",
+            "k": "let"},
+           {"targets":
+            {"intStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "intStack", "k": "var"}]}},
+            "k": "assign"},
+           {"value":
+            {"op": "stack_top",
+             "k": "prim",
+             "args": [{"name": "intStack", "k": "var"}]},
+            "ty": "int",
+            "name": "sum8",
+            "k": "let"},
+           {"targets":
+            {"intStack":
+             {"op": "stack_pop",
+              "k": "prim",
+              "args": [{"name": "intStack", "k": "var"}]}},
+            "k": "assign"},
+           {"then":
+            [{"value":
+              {"op": "int_add",
+               "k": "prim",
+               "args":
+               [{"op": "int_add",
+                 "k": "prim",
+                 "args":
+                 [{"name": "sum8", "k": "var"}, {"name": "v4", "k": "var"}]},
+                {"name": "sum7", "k": "var"}]},
+              "k": "return"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"intStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "intStack", "k": "var"},
+                 {"op": "int_add",
+                  "k": "prim",
+                  "args":
+                  [{"op": "int_add",
+                    "k": "prim",
+                    "args":
+                    [{"name": "sum8", "k": "var"}, {"name": "v4", "k": "var"}]},
+                   {"name": "sum7", "k": "var"}]}]}},
+              "k": "assign"},
+             {"targets":
+              {"pc":
+               {"op": "stack_top",
+                "k": "prim",
+                "args": [{"name": "frames", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"frames":
+               {"op": "stack_pop",
+                "k": "prim",
+                "args": [{"name": "frames", "k": "var"}]}},
+              "k": "assign"},
+             {"k": "continue"}],
+            "cond":
+            {"op": "list_is_empty",
+             "k": "prim",
+             "args": [{"name": "frames", "k": "var"}]}}],
+          "cond":
+          {"op": "n53_eq",
+           "k": "prim",
+           "args":
+           [{"name": "pc", "k": "var"},
+            {"op": "n53_lit",
+             "k": "prim",
+             "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}}],
+        "cond":
+        {"op": "n53_eq",
+         "k": "prim",
+         "args":
+         [{"name": "pc", "k": "var"},
+          {"op": "n53_lit",
+           "k": "prim",
+           "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 615, "file": "Fixtures/Fuzz.lean", "col": 1},
+    "ret": "int",
+    "params":
+    [{"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": "index", "name": "depth"}],
+    "name": "Fixtures.Fuzz.Tree.sum.rec",
     "exported": false,
     "body":
     [{"ty": {"name": "Fixtures.Fuzz.Tree", "k": "named", "args": []},
@@ -41233,20 +41926,70 @@
         "binds": {}},
        {"ctor": "node",
         "body":
-        [{"value":
+        [{"ty": "int", "name": "sum", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"sum":
+             {"k": "call",
+              "fn": "Fixtures.Fuzz.Tree.sum.rec",
+              "args":
+              [{"name": "l", "k": "var"},
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"sum":
+             {"k": "call",
+              "fn": "Fixtures.Fuzz.Tree.sum.loop",
+              "args": [{"name": "l", "k": "var"}]}},
+            "k": "assign"}],
+          "cond":
+          {"op": "index_lt",
+           "k": "prim",
+           "args":
+           [{"name": "depth", "k": "var"},
+            {"lit": {"value": "200", "k": "nat"}, "k": "lit"}]}},
+         {"ty": "int", "name": "sum2", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"sum2":
+             {"k": "call",
+              "fn": "Fixtures.Fuzz.Tree.sum.rec",
+              "args":
+              [{"name": "r", "k": "var"},
+               {"op": "index_add",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"sum2":
+             {"k": "call",
+              "fn": "Fixtures.Fuzz.Tree.sum.loop",
+              "args": [{"name": "r", "k": "var"}]}},
+            "k": "assign"}],
+          "cond":
+          {"op": "index_lt",
+           "k": "prim",
+           "args":
+           [{"name": "depth", "k": "var"},
+            {"lit": {"value": "200", "k": "nat"}, "k": "lit"}]}},
+         {"value":
           {"op": "int_add",
            "k": "prim",
            "args":
            [{"op": "int_add",
              "k": "prim",
-             "args":
-             [{"k": "call",
-               "fn": "Fixtures.Fuzz.Tree.sum",
-               "args": [{"name": "l", "k": "var"}]},
-              {"name": "v", "k": "var"}]},
-            {"k": "call",
-             "fn": "Fixtures.Fuzz.Tree.sum",
-             "args": [{"name": "r", "k": "var"}]}]},
+             "args": [{"name": "sum", "k": "var"}, {"name": "v", "k": "var"}]},
+            {"name": "sum2", "k": "var"}]},
           "k": "return"}],
         "binds": {"v": "v", "r": "r", "l": "l"}}]}]},
    {"typeParams": [],

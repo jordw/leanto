@@ -2569,13 +2569,86 @@ func EchoTree(x TreeIn) TreeIn {
 
 // treeSize is Lean's `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611).
 func treeSize(x Tree) rt.Nat {
+	return treeSizeRec(x, 0)
+}
+
+// treeSizeLoop is Lean's `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611).
+func treeSizeLoop(x Tree) rt.Nat {
+	frames := []uint64{}
+	treeStack := []Tree{}
+	natStack := []rt.Nat{}
+	treeStack = rt.StackPush(treeStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			switch x2 := x2.(type) {
+			case TreeLeaf:
+				if len(frames) == 0 {
+					return rt.NatOf(0)
+				}
+				natStack = rt.StackPush(natStack, rt.NatOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case TreeNode:
+				l2 := x2.L
+				r2 := x2.R
+				treeStack = rt.StackPush(treeStack, r2)
+				frames = rt.StackPush(frames, uint64(1))
+				treeStack = rt.StackPush(treeStack, l2)
+				pc = uint64(0)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(1) {
+			size5 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			r3 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			natStack = rt.StackPush(natStack, size5)
+			frames = rt.StackPush(frames, uint64(2))
+			treeStack = rt.StackPush(treeStack, r3)
+			pc = uint64(0)
+			continue
+		}
+		size7 := rt.StackTop(natStack)
+		natStack = rt.StackPop(natStack)
+		size8 := rt.StackTop(natStack)
+		natStack = rt.StackPop(natStack)
+		if len(frames) == 0 {
+			return size8.Add(rt.NatOf(1)).Add(size7)
+		}
+		natStack = rt.StackPush(natStack, size8.Add(rt.NatOf(1)).Add(size7))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
+	}
+}
+
+// treeSizeRec is Lean's `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611).
+func treeSizeRec(x Tree, depth int) rt.Nat {
 	switch x := x.(type) {
 	case TreeLeaf:
 		return rt.NatOf(0)
 	case TreeNode:
 		l := x.L
 		r := x.R
-		return treeSize(l).Add(rt.NatOf(1)).Add(treeSize(r))
+		var size rt.Nat
+		if depth < 200 {
+			size = treeSizeRec(l, depth+1)
+		} else {
+			size = treeSizeLoop(l)
+		}
+		var size2 rt.Nat
+		if depth < 200 {
+			size2 = treeSizeRec(r, depth+1)
+		} else {
+			size2 = treeSizeLoop(r)
+		}
+		return size.Add(rt.NatOf(1)).Add(size2)
 	default:
 		panic(rt.ErrUnreachable)
 	}
@@ -2583,6 +2656,74 @@ func treeSize(x Tree) rt.Nat {
 
 // treeSum is Lean's `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615).
 func treeSum(x Tree) rt.Int {
+	return treeSumRec(x, 0)
+}
+
+// treeSumLoop is Lean's `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615).
+func treeSumLoop(x Tree) rt.Int {
+	frames := []uint64{}
+	treeStack := []Tree{}
+	intStack := []rt.Int{}
+	treeStack = rt.StackPush(treeStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			switch x2 := x2.(type) {
+			case TreeLeaf:
+				if len(frames) == 0 {
+					return rt.IntOf(0)
+				}
+				intStack = rt.StackPush(intStack, rt.IntOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case TreeNode:
+				l2 := x2.L
+				v2 := x2.V
+				r2 := x2.R
+				intStack = rt.StackPush(intStack, v2)
+				treeStack = rt.StackPush(treeStack, r2)
+				frames = rt.StackPush(frames, uint64(1))
+				treeStack = rt.StackPush(treeStack, l2)
+				pc = uint64(0)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(1) {
+			sum5 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			r3 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			v3 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			intStack = rt.StackPush(intStack, sum5)
+			intStack = rt.StackPush(intStack, v3)
+			frames = rt.StackPush(frames, uint64(2))
+			treeStack = rt.StackPush(treeStack, r3)
+			pc = uint64(0)
+			continue
+		}
+		sum7 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		v4 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		sum8 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		if len(frames) == 0 {
+			return sum8.Add(v4).Add(sum7)
+		}
+		intStack = rt.StackPush(intStack, sum8.Add(v4).Add(sum7))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
+	}
+}
+
+// treeSumRec is Lean's `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615).
+func treeSumRec(x Tree, depth int) rt.Int {
 	switch x := x.(type) {
 	case TreeLeaf:
 		return rt.IntOf(0)
@@ -2590,7 +2731,19 @@ func treeSum(x Tree) rt.Int {
 		l := x.L
 		v := x.V
 		r := x.R
-		return treeSum(l).Add(v).Add(treeSum(r))
+		var sum rt.Int
+		if depth < 200 {
+			sum = treeSumRec(l, depth+1)
+		} else {
+			sum = treeSumLoop(l)
+		}
+		var sum2 rt.Int
+		if depth < 200 {
+			sum2 = treeSumRec(r, depth+1)
+		} else {
+			sum2 = treeSumLoop(r)
+		}
+		return sum.Add(v).Add(sum2)
 	default:
 		panic(rt.ErrUnreachable)
 	}

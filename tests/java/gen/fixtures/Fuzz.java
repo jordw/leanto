@@ -2311,24 +2311,178 @@ public final class Fuzz {
 
   /** Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611) */
   private static BigInteger Tree_size(Tree x) {
+    return Tree_size_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611) */
+  private static BigInteger Tree_size_loop(Tree x) {
+    List<Long> frames = Rt.stackNew();
+    List<Tree> treeStack = Rt.stackNew();
+    List<BigInteger> natStack = Rt.stackNew();
+    treeStack = Rt.stackPush(treeStack, x);
+    long pc = 0L;
+    while (true) {
+      if (pc == 0L) {
+        Tree x2 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        switch (x2) {
+          case Tree.Leaf() -> {
+            if (frames.isEmpty()) {
+              return BigInteger.ZERO;
+            } else {
+              natStack = Rt.stackPush(natStack, BigInteger.ZERO);
+              pc = Rt.stackTop(frames);
+              frames = Rt.stackPop(frames);
+              continue;
+            }
+          }
+          case Tree.Node(var l2, _, var r2) -> {
+            treeStack = Rt.stackPush(treeStack, r2);
+            frames = Rt.stackPush(frames, 1L);
+            treeStack = Rt.stackPush(treeStack, l2);
+            pc = 0L;
+            continue;
+          }
+        }
+      } else if (pc == 1L) {
+        BigInteger size5 = Rt.stackTop(natStack);
+        natStack = Rt.stackPop(natStack);
+        Tree r3 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        natStack = Rt.stackPush(natStack, size5);
+        frames = Rt.stackPush(frames, 2L);
+        treeStack = Rt.stackPush(treeStack, r3);
+        pc = 0L;
+        continue;
+      } else {
+        BigInteger size7 = Rt.stackTop(natStack);
+        natStack = Rt.stackPop(natStack);
+        BigInteger size8 = Rt.stackTop(natStack);
+        natStack = Rt.stackPop(natStack);
+        if (frames.isEmpty()) {
+          return size8.add(BigInteger.ONE).add(size7);
+        } else {
+          natStack = Rt.stackPush(natStack, size8.add(BigInteger.ONE).add(size7));
+          pc = Rt.stackTop(frames);
+          frames = Rt.stackPop(frames);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611) */
+  private static BigInteger Tree_size_rec(Tree x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {
         return BigInteger.ZERO;
       }
       case Tree.Node(var l, _, var r) -> {
-        return Tree_size(l).add(BigInteger.ONE).add(Tree_size(r));
+        BigInteger size;
+        if (depth < 200) {
+          size = Tree_size_rec(l, depth + 1);
+        } else {
+          size = Tree_size_loop(l);
+        }
+        BigInteger size2;
+        if (depth < 200) {
+          size2 = Tree_size_rec(r, depth + 1);
+        } else {
+          size2 = Tree_size_loop(r);
+        }
+        return size.add(BigInteger.ONE).add(size2);
       }
     }
   }
 
   /** Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615) */
   private static BigInteger Tree_sum(Tree x) {
+    return Tree_sum_rec(x, 0);
+  }
+
+  /** Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615) */
+  private static BigInteger Tree_sum_loop(Tree x) {
+    List<Long> frames = Rt.stackNew();
+    List<Tree> treeStack = Rt.stackNew();
+    List<BigInteger> intStack = Rt.stackNew();
+    treeStack = Rt.stackPush(treeStack, x);
+    long pc = 0L;
+    while (true) {
+      if (pc == 0L) {
+        Tree x2 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        switch (x2) {
+          case Tree.Leaf() -> {
+            if (frames.isEmpty()) {
+              return BigInteger.ZERO;
+            } else {
+              intStack = Rt.stackPush(intStack, BigInteger.ZERO);
+              pc = Rt.stackTop(frames);
+              frames = Rt.stackPop(frames);
+              continue;
+            }
+          }
+          case Tree.Node(var l2, var v2, var r2) -> {
+            intStack = Rt.stackPush(intStack, v2);
+            treeStack = Rt.stackPush(treeStack, r2);
+            frames = Rt.stackPush(frames, 1L);
+            treeStack = Rt.stackPush(treeStack, l2);
+            pc = 0L;
+            continue;
+          }
+        }
+      } else if (pc == 1L) {
+        BigInteger sum5 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        Tree r3 = Rt.stackTop(treeStack);
+        treeStack = Rt.stackPop(treeStack);
+        BigInteger v3 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        intStack = Rt.stackPush(intStack, sum5);
+        intStack = Rt.stackPush(intStack, v3);
+        frames = Rt.stackPush(frames, 2L);
+        treeStack = Rt.stackPush(treeStack, r3);
+        pc = 0L;
+        continue;
+      } else {
+        BigInteger sum7 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        BigInteger v4 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        BigInteger sum8 = Rt.stackTop(intStack);
+        intStack = Rt.stackPop(intStack);
+        if (frames.isEmpty()) {
+          return sum8.add(v4).add(sum7);
+        } else {
+          intStack = Rt.stackPush(intStack, sum8.add(v4).add(sum7));
+          pc = Rt.stackTop(frames);
+          frames = Rt.stackPop(frames);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615) */
+  private static BigInteger Tree_sum_rec(Tree x, int depth) {
     switch (x) {
       case Tree.Leaf() -> {
         return BigInteger.ZERO;
       }
       case Tree.Node(var l, var v, var r) -> {
-        return Tree_sum(l).add(v).add(Tree_sum(r));
+        BigInteger sum;
+        if (depth < 200) {
+          sum = Tree_sum_rec(l, depth + 1);
+        } else {
+          sum = Tree_sum_loop(l);
+        }
+        BigInteger sum2;
+        if (depth < 200) {
+          sum2 = Tree_sum_rec(r, depth + 1);
+        } else {
+          sum2 = Tree_sum_loop(r);
+        }
+        return sum.add(v).add(sum2);
       }
     }
   }
