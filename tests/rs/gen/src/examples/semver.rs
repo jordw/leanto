@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::lean::{Ordering, array_append_list_foldl, leanto_impl_string_compare};
+use crate::lean::{Ord, Ordering, array_append_list_foldl, leanto_impl_string_compare};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ident {
@@ -10,13 +10,30 @@ pub enum Ident {
     Alnum { s: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Version {
     pub major: Nat,
     pub minor: Nat,
     pub patch: Nat,
     pub pre: List<Ident>,
     pub build: List<String>,
+}
+
+impl std::cmp::PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+/// Lean's `compare`, its ties broken field by field (as `==` compares).
+impl std::cmp::Ord for Version {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (inst_ord_version().compare)(self.clone(), other.clone()) {
+            Ordering::Lt => std::cmp::Ordering::Less,
+            Ordering::Gt => std::cmp::Ordering::Greater,
+            Ordering::Eq => std::cmp::Ord::cmp(&self.major, &other.major).then_with(|| std::cmp::Ord::cmp(&self.minor, &other.minor)).then_with(|| std::cmp::Ord::cmp(&self.patch, &other.patch)).then_with(|| std::cmp::Ord::cmp(&self.pre, &other.pre)).then_with(|| std::cmp::Ord::cmp(&self.build, &other.build)),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -504,6 +521,11 @@ pub fn version_compare(a: Version, b: Version) -> Ordering {
             } else { Ordering::Gt }
         } else { Ordering::Gt }
     } else { Ordering::Gt }
+}
+
+/// Lean: `Examples.Semver.instOrdVersion` (Examples/Semver.lean:123)
+pub(crate) fn inst_ord_version() -> Ord<Version> {
+    Ord { compare: Arc::new(version_compare) }
 }
 
 /// Lean: `Examples.Semver.Comparator.test` (Examples/Semver.lean:139)

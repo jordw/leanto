@@ -95,6 +95,37 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   clippy's `double_neg`); clippy clean. Found on the way, not fixed: a
   generic call passing two closures (`pick c (fun z => z) (fun z => -z)`)
   fails with E0308, two closures of different types for one parameter.
+- **Rust traits follow hand-written instances (2026-12-05, audit/rs R8).**
+  Every generated type derived `PartialEq, Eq, PartialOrd, Ord, Hash`; a
+  host comparing `Probe.Eq.Key` (case-insensitive `BEq`) with `==` got
+  `false` where Lean's `==` is `true`. Lowering (with `traits`, for `--to
+  rs` only, so the other languages' output is unchanged) now finds each
+  user type's `BEq`/`Ord`/`Hashable`/`Inhabited` instance (`synthInstance`)
+  and tells derived from hand-written ones: a deriving handler's instance
+  is `C.mk T instCT.f` whose auxiliary function is named after the
+  instance and has hygienic parameter names (`beqT✝` in older Lean), a
+  library instance (`instBEqOfDecidableEq`) is structural too, and a
+  hand-written `BEq` that `nonValueBEq?` proves field-wise counts as
+  derived (so map keys keep their `Ord`). Hand-written ones are lowered,
+  trying each and rolling the state back if it fails (Key's
+  `hash (lower k.name)` does not translate: no `Hash`), and recorded in
+  `IR.Module.traitImpls`; the instance functions are kept reachable only
+  when their type is kept. Choices: `Hash` follows `Hashable` only when
+  `==` is hand-written (with a structural `==` the derived `Hash` agrees,
+  which is all `Hash` promises, and needs nothing lowered); a hand-written
+  `BEq` without `Ord` or a translatable `Hashable` gets no `Ord`/`Hash`
+  rather than a structural one that contradicts it (Rust requires
+  `a == b` ⇒ `cmp == Equal` and equal hashes; the generated `Map` is a
+  `BTreeMap`, but keys with such a `BEq` are rejected already); an `Ord`
+  with a structural `==` breaks `compare`'s ties field by field, because a
+  coarse `Ord` (by priority) would otherwise make the generated `Map` and
+  a host `BTreeMap` merge keys Lean's `HashMap` keeps apart. Missing traits
+  propagate to the types holding them. Fixtures/UserInstances.lean and
+  tests/rs/tests/user_instances.rs check `==`, `cmp`, `<`, `sort`,
+  `BTreeSet`, `HashSet` and `Default` against Lean's results
+  (tests/vectors/userinstances.json). Open: generic types (the instance
+  takes its parameters' instances: no trait at all from a hand-written
+  one), and types copied per `Option` depth (still derived).
 - **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
   R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
   says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the

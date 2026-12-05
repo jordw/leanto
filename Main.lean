@@ -56,9 +56,9 @@ def dumpLcnf (mod : Name) (args : List String) : IO UInt32 := do
   return 0
 
 /-- Lower everything reachable from the `@[leanto]` decls of `mod`; print errors. -/
-def lowerModule (mod : Name) : IO (Option (Array Leanto.IR.Module)) := do
+def lowerModule (mod : Name) (traits := false) : IO (Option (Array Leanto.IR.Module)) := do
   let env ← loadEnv mod
-  let (mods, errors) ← runCore env Leanto.Lower.lowerAll
+  let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
   for e in errors do IO.eprintln e.render
   return if errors.isEmpty then some mods else none
 
@@ -145,7 +145,9 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
 def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leanto.gen")
     (tsImports : Leanto.Backend.TSImports.ImportStyle := .ts)
     (runtime : Leanto.Backend.Runtime.RuntimeMode := .file) (tsCodecs := true) : IO UInt32 := do
-  let some mods ← lowerModule mod | return 1
+  -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
+  -- calling the hand-written Lean instances they follow (audit/rs R8)
+  let some mods ← lowerModule mod (traits := lang == "rs") | return 1
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
   -- two modules whose names differ only in case or underscores would get one

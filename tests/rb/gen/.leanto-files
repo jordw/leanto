@@ -33,6 +33,7 @@ fixtures/strs.rb
 fixtures/trees.rb
 fixtures/unused_param.rb
 fixtures/updates.rb
+fixtures/user_instances.rb
 fixtures/visibility.rb
 lean.rb
 runtime.rb

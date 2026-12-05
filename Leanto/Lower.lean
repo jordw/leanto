@@ -2566,6 +2566,8 @@ def errorText (e : Exception) : CoreM String := do
 errors in the state. Functions already in `fnSeen` are skipped. -/
 def lowerRoots (roots : Array Name) (exported : Name → Bool) : M Unit := do
   let env ← getEnv
+  -- (only what these roots queue: an earlier call lowered the rest)
+  let start := (← get).fnQueue.size
   for n in roots do
     match env.find? n with
     | some (.inductInfo _) =>
@@ -2574,7 +2576,7 @@ def lowerRoots (roots : Array Name) (exported : Name → Bool) : M Unit := do
         let msg ← errorText e
         modify fun s => { s with errors := s.errors.push { decl := n, msg, loc := none } }
     | _ => ensureFn n
-  let mut i := 0
+  let mut i := start
   while i < (← get).fnQueue.size do
     let n := (← get).fnQueue[i]!
     i := i + 1
@@ -2858,13 +2860,141 @@ def libraryModule (env : Environment) (n : Name) : Name :=
   let m := moduleOf env n
   if [`Init, `Std, `Lean, `Leanto].contains m.getRoot then `Lean else m
 
+/-! ## Host traits of user types (Rust, audit/rs R8)
+
+The Rust backend derives `PartialEq`, `Ord` and `Hash` field by field. A Lean
+type with a hand-written `BEq`, `Ord` or `Hashable` instance means something
+else by `==`, `compare` and `hash`: for each generated user type, find its
+instances, tell derived ones from hand-written ones, and lower the
+hand-written ones so that the Rust backend implements the traits by calling
+them (`IR.Module.traitImpls`). -/
+
+def stripLambdas : Expr → Expr
+  | .lam _ _ b _ => stripLambdas b
+  | e => e
+
+/-- Is `inst`, an instance of a class at a user type, what `deriving` built,
+or a library instance (`instBEqOfDecidableEq`, from `deriving DecidableEq`)?
+A deriving handler puts the body in an auxiliary function named after the
+instance (`instBEqT.beq`; `beqT✝` in older Lean) whose parameters have
+hygienic names; a hand-written instance's field is a lambda, a user
+function, or another instance. -/
+def isDerivedInstance (env : Environment) (inst : Expr) : Bool := Id.run do
+  let some c := inst.getAppFn.constName? | return false
+  if !isUserModule env c then return true
+  let some v := (env.find? c).bind (·.value?) | return false
+  let some aux := (stripLambdas v).getAppArgs.back?.bind (·.getAppFn.constName?) | return false
+  if aux.hasMacroScopes then return true
+  if aux.getPrefix != c then return false
+  match (env.find? aux).bind (·.value?) with
+  | some (.lam x _ _ _) => x.hasMacroScopes
+  | some _ => true  -- `instInhabitedT.default`: a value
+  | none => false
+
+/-- The classes host traits follow, with the names `IR.Module.traitImpls` uses. -/
+def traitClasses : List (Name × String) :=
+  [(``BEq, "BEq"), (``Ord, "Ord"), (``Hashable, "Hashable"), (``Inhabited, "Inhabited")]
+
+/-- The user (not derived) instances of the classes of `traitClasses` at a
+generic user type, by (type, class): found by their declared types, since
+`synthInstance` needs the type's arguments. -/
+def genericUserInstances : MetaM (Std.HashMap (Name × Name) Name) := do
+  let env ← getEnv
+  let mut out := {}
+  for (n, _) in (Meta.instanceExtension.getState env).instanceNames.toList do
+    if !isUserModule env n then continue
+    let some ci := env.find? n | continue
+    let concl ← Meta.forallTelescopeReducing ci.type fun _ b => pure b
+    let some (cls, _) := traitClasses.find? (concl.isAppOfArity ·.1 1) | continue
+    let some t := concl.appArg!.getAppFn.constName? | continue
+    if !isDerivedInstance env (mkConst n) then out := out.insert (t, cls) n
+  return out
+
+/-- How each user type in `types` gets its host traits (`IR.Module.traitImpls`),
+lowering the hand-written instances it calls (one that does not lower is not
+called: its trait is derived when that agrees with `==`, else left out).
+
+* `BEq`: hand-written and not equality by value (`nonValueBEq?`): `PartialEq`
+  calls it.
+* `Ord`: hand-written: `Ord` calls it. With a hand-written `BEq` and no `Ord`,
+  no `Ord` (a structural one would disagree with `==`, which Rust forbids).
+* `Hashable`: only with a hand-written `BEq` (with a structural `==`, the
+  derived `Hash` agrees with it, which is all `Hash` promises): a
+  hand-written one is called, none means no `Hash`.
+* `Inhabited`: hand-written: `Default` returns its value.
+
+Generic types (whose instances take their parameters' instances) leave out
+every trait a hand-written instance would define. -/
+def traitImpls (types : List Name) (exported : Name → Bool) :
+    M (List (Name × String × Option Name)) := do
+  let env ← getEnv
+  let generic ← Meta.MetaM.run' genericUserInstances
+  let mut out := []
+  for t in types do
+    if !isUserModule env t || isClass env t then continue
+    let some (.inductInfo iv) := env.find? t | continue
+    if iv.numIndices != 0 then continue
+    if iv.numParams != 0 then
+      let user (c : Name) := generic.contains (t, c)
+      if user ``BEq then out := out ++ [(t, "BEq", none)]
+      if user ``Ord then out := out ++ [(t, "Ord", none)]
+      if user ``Hashable then out := out ++ [(t, "Hashable", none)]
+      continue
+    let ty := mkConst t (iv.levelParams.map mkLevelParam)
+    -- per class: `none` absent, `some (inst, user)`
+    let find (c : Name) : M (Option (Expr × Bool)) := do
+      let inst? ← Meta.MetaM.run' do
+        try some <$> (instantiateMVars (← Meta.synthInstance (← Meta.mkAppM c #[ty])))
+        catch _ => pure none
+      let some inst := inst? | return none
+      let user := !isDerivedInstance env inst && (c != ``BEq ||
+        (← Meta.MetaM.run' (try nonValueBEq? ty inst catch _ => pure (some inst))).isSome)
+      return some (inst, user)
+    let lower (inst : Expr) : M (Option Name) := do
+      let some c := inst.constName? | return none
+      let saved ← get
+      lowerRoots #[c] exported
+      if (← get).errors.size > saved.errors.size then
+        set saved
+        return none
+      return some c
+    let beq ← find ``BEq
+    let beqUser := (beq.map (·.2)).getD false
+    if let some (i, true) := beq then out := out ++ [(t, "BEq", ← lower i)]
+    match ← find ``Ord with
+    | some (i, true) =>
+      match ← lower i with
+      | some f => out := out ++ [(t, "Ord", some f)]
+      | none => if beqUser then out := out ++ [(t, "Ord", none)]
+    | some (_, false) => pure ()
+    | none => if beqUser then out := out ++ [(t, "Ord", none)]
+    if beqUser then
+      match ← find ``Hashable with
+      | some (i, true) => out := out ++ [(t, "Hashable", ← lower i)]
+      | some (_, false) => pure ()
+      | none => out := out ++ [(t, "Hashable", none)]
+    if let some (i, true) ← find ``Inhabited then
+      if let some f ← lower i then out := out ++ [(t, "Inhabited", some f)]
+  return out
+
 /-- Lower every `@[leanto]` declaration of `env` and everything it uses,
 grouped by the Lean module that defines it (modules sorted by name). -/
-def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
+def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerError) := do
   let env ← getEnv
   let tagged := Leanto.exportedDecls env
-  let go : M Unit := lowerRoots tagged tagged.contains
-  let ((), s) ← go.run {}
+  let go : M (List (Name × String × Option Name)) := do
+    lowerRoots tagged tagged.contains
+    -- (Rust) the instances host traits follow, for the user types lowered
+    -- so far and any their instances add
+    let mut done : NameSet := {}
+    let mut impls := []
+    while true do
+      let todo := (← get).typeOrder.toList.filter (!done.contains ·)
+      if todo.isEmpty || !traits then break
+      done := todo.foldl (·.insert ·) done
+      impls := impls ++ (← traitImpls todo tagged.contains)
+    return impls
+  let (impls, s) ← go.run {}
   -- calls of a function that is just `a == b` on an enum-like inductive (a
   -- derived `BEq`): the comparison itself, where it is used
   let eqFns : NameSet := s.fns.foldl (init := {}) fun acc f =>
@@ -2879,10 +3009,9 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
   -- comparison that is now `===`), are dropped
   let pubRoots := tagged.filter (Leanto.isPublic env)
   let s := { s with fns := inlineSmallLib (libraryModule env · == `Lean) s.fns }
-  let s := { s with fns := reachableFns pubRoots.contains s.fns }
   -- and the types those functions and the public types name, with the types
   -- of their fields
-  let closeTypes (start : List Name) : NameSet := Id.run do
+  let closeTypes (s : State) (start : List Name) : NameSet := Id.run do
     let mut seen : NameSet := {}
     let mut todo := start
     while !todo.isEmpty do
@@ -2893,12 +3022,20 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
         seen := seen.insert n
         todo := t.decl.fieldTys.flatMap IR.Ty.names ++ todo
     return seen
-  let keptTypes := closeTypes (pubRoots.toList ++ s.fns.toList.flatMap IR.FnDecl.names)
+  let keptOf (s : State) := closeTypes s (pubRoots.toList ++ s.fns.toList.flatMap IR.FnDecl.names)
+  -- the instances the host traits of the types kept call (Rust) are kept too
+  let kept0 := keptOf { s with fns := reachableFns pubRoots.contains s.fns }
+  let impls := impls.filter (kept0.contains ·.1)
+  let implFns : NameSet := impls.foldl (init := {}) fun acc (_, _, f) => match f with
+    | some f => acc.insert f
+    | none => acc
+  let s := { s with fns := reachableFns (fun n => pubRoots.contains n || implFns.contains n) s.fns }
+  let keptTypes := keptOf s
   -- what host code sees: the public declarations and the types their
   -- signatures name, with their field types
   let publicFns : NameSet := s.fns.foldl (init := {}) fun acc f =>
     if pubRoots.contains f.name then acc.insert f.name else acc
-  let publicTypes := closeTypes (pubRoots.toList ++
+  let publicTypes := closeTypes s (pubRoots.toList ++
     (s.fns.filter (publicFns.contains ·.name)).toList.flatMap IR.FnDecl.sigNames)
   -- source order within each module; Lean's library (`Init`, `Std`, …) is one
   -- module, `Lean`, in the order Lean imports it (dependencies first)
@@ -2955,7 +3092,8 @@ def lowerAll : CoreM (Array IR.Module × Array LowerError) := do
     let hid := names.filter hidden
     { name := m, types := mtypes, fns := mfns, hidden := hid,
       shared := hid.filterMap fun n => (users[n]?).map (n, ·),
-      classes := mtypes.filterMap fun d => if isClass env d.name then some d.name else none : IR.Module }
+      classes := mtypes.filterMap fun d => if isClass env d.name then some d.name else none
+      traitImpls := impls.filter (modOf ·.1 == m) : IR.Module }
   let errors ← s.errors.mapM fun e => do
     if e.loc.isSome then return e else return { e with loc := (← sourceLoc? e.decl) }
   return (modules, errors)

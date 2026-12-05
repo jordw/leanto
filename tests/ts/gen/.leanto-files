@@ -53,6 +53,8 @@ Fixtures/Trees.ts
 Fixtures/UnusedParam.codec.ts
 Fixtures/UnusedParam.ts
 Fixtures/Updates.ts
+Fixtures/UserInstances.codec.ts
+Fixtures/UserInstances.ts
 Fixtures/Visibility.codec.ts
 Fixtures/Visibility.ts
 Lean.codec.ts

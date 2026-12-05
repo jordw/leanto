@@ -106,6 +106,21 @@ hit the first two items below.
   valid one (mid-character, or past the end), which only a host passing a
   bare `Nat` can make, finds nothing, as Lean's searches from a
   `String.Pos.Raw` do. Both are checked in Rust only (tests/rs, audit/rs/pos).
+- **Rust's `==`, `Ord`, `Hash` and `Default`** follow the Lean type's
+  instances: derived field by field when the instance is derived (or there
+  is none), else calling the hand-written `BEq`, `Ord`, `Hashable`,
+  `Inhabited` (audit/rs R8). Where that cannot be done consistently the
+  trait is missing, so host code that needs it does not compile: no `Ord`
+  for a type with a hand-written `BEq` and no `Ord` (a structural one would
+  disagree with `==`); no `Hash` for one whose `Hashable` is missing or
+  uses what leanto does not translate (`hash` of a `String`); none of the
+  three for a generic type with a hand-written instance (it needs its
+  parameters' instances), nor for a type copied per `Option` depth
+  (`BoxAtOptionNat`), which keeps the derived ones; and a type that holds
+  a field of such a type lacks it too. An `Ord` coarser than a structural
+  `==` (`compare` by one field) breaks Lean's ties field by field, so
+  `sort` orders tied values differently from Lean's stable sort, and `<`
+  can hold between values Lean's `compare` calls equal.
 - **Function values and codecs are `Send + Sync`** in Rust
   (`Arc<dyn Fn(…) + Send + Sync>`): a generic function that builds or takes
   a closure requires `T: Send + Sync` of its type parameters.

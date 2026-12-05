@@ -633,6 +633,11 @@ structure Ctx where
   /-- Generic functions whose type parameters must be `Send + Sync +
   'static` (`staticFns`). -/
   staticFns : Std.HashSet Name := {}
+  /-- Every module's `IR.Module.traitImpls`, by (type, class). -/
+  traits : Std.HashMap (Name × String) (Option Name) := {}
+  /-- (type, trait) for the traits `Eq`, `Ord`, `Hash` a type does not
+  implement (`lackedTraits`). -/
+  lacks : Std.HashSet (Name × String) := {}
 
 structure St where
   rtNames : Std.HashSet String := {}
@@ -2082,6 +2087,104 @@ end
 def typeParams (ps : List String) (bound : String := "") : String :=
   if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map fun p => typeVar p ++ bound)}>"
 
+/-! ### Host traits (audit/rs R8)
+
+A type derives `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`, unless the
+Lean type has a hand-written instance (`IR.Module.traitImpls`): then the
+trait calls it, or is left out where deriving it would contradict Lean's
+`==`. A type also lacks a derived trait one of its fields lacks. -/
+
+/-- The trait each class of `IR.Module.traitImpls` defines. -/
+def traitOfClass : List (String × String) := [("BEq", "Eq"), ("Ord", "Ord"), ("Hashable", "Hash")]
+
+/-- The (type, trait) pairs of `Eq`, `Ord`, `Hash` that types in `all` do
+not implement: left out by `traits`, or derived over a field that lacks it
+(an `Ord` that breaks ties field by field needs the fields' `Ord` too). -/
+def lackedTraits (all : List TypeDecl) (traits : Std.HashMap (Name × String) (Option Name)) :
+    Std.HashSet (Name × String) := Id.run do
+  let own (t : Name) (cls : String) : Bool := match traits[(t, cls)]? with
+    | some (some _) => true
+    | _ => false
+  let mut lacks : Std.HashSet (Name × String) := {}
+  for d in all do
+    for (cls, tr) in traitOfClass do
+      if traits[(d.name, cls)]? == some none then lacks := lacks.insert (d.name, tr)
+  let mut changed := true
+  while changed do
+    changed := false
+    for d in all do
+      let fields := d.fieldTys.flatMap Ty.names
+      for (cls, tr) in traitOfClass do
+        if lacks.contains (d.name, tr) then continue
+        let fieldLack := fields.any fun u => lacks.contains (u, tr)
+        -- a hand-written `==` or hash needs nothing of the fields, nor does
+        -- a hand-written order that agrees with a hand-written `==`
+        let needsFields := !own d.name cls || (cls == "Ord" && !own d.name "BEq")
+        if (tr != "Eq" && lacks.contains (d.name, "Eq")) || (fieldLack && needsFields) then
+          lacks := lacks.insert (d.name, tr)
+          changed := true
+  return lacks
+
+/-- `std::cmp::Ordering` of two values of `d` (`a`, `b`: references) field by
+field, as `#[derive(Ord)]` orders them: an `Ord` that calls a Lean `compare`
+breaks its ties with this, so that it agrees with a structural `==`. -/
+def structuralCmp (d : TypeDecl) (name : String) : String :=
+  let cmp (x y : String) := s!"std::cmp::Ord::cmp({x}, {y})"
+  let chain : List String → String
+    | [] => "std::cmp::Ordering::Equal"
+    | c :: cs => cs.foldl (fun acc c => s!"{acc}.then_with(|| {c})") c
+  match d with
+  | .struct _ _ fs => chain (fs.map fun f => cmp s!"&self.{member f.name}" s!"&other.{member f.name}")
+  | .enum .. => cmp "&(*self as u32)" "&(*other as u32)"
+  | .union _ _ cs =>
+    let pat (c : Ctor) (p : String) : String :=
+      if c.fields.isEmpty then s!"{name}::{ctorName c.name}"
+      else s!"{name}::{ctorName c.name} \{ {", ".intercalate ((c.fields.zipIdx.map fun (f, i) => s!"{member f.name}: {p}{i}"))} }"
+    let tagArms := cs.zipIdx.map fun (c, i) =>
+      let p := if c.fields.isEmpty then s!"{name}::{ctorName c.name}" else s!"{name}::{ctorName c.name} \{ .. }"
+      s!"                        {p} => {i},\n"
+    let arms := (cs.filter (!·.fields.isEmpty)).map fun c =>
+      s!"                    ({pat c "a"}, {pat c "b"}) => {chain (c.fields.zipIdx.map fun (_, i) => cmp s!"a{i}" s!"b{i}")},\n"
+    let rest := if cs.length == 1 && cs.all (!·.fields.isEmpty) then "" else
+      "                    _ => std::cmp::Ord::cmp(&tag(self), &tag(other)),\n"
+    let tagFn := if rest.isEmpty then "" else
+      s!"                fn tag(v: &{name}) -> u32 \{\n                    match v \{\n{String.join tagArms}                    }\n                }\n"
+    s!"\{\n{tagFn}                match (self, other) \{\n{String.join arms}{rest}                }\n            }"
+
+/-- The `impl` blocks of the traits `d` (named `name`) implements by calling
+its Lean instances, and the traits it derives. -/
+def traitImplsOf (d : TypeDecl) (name : String) : PM (List String × String) := do
+  let ctx ← read
+  let user (cls : String) : Option Name := match ctx.traits[(d.name, cls)]? with
+    | some (some f) => some f
+    | _ => none
+  let lacks (tr : String) := ctx.lacks.contains (d.name, tr)
+  let isEnum := d matches .enum ..
+  let (sv, ov) := if isEnum then ("*self", "*other") else ("self.clone()", "other.clone()")
+  let mut derives := []
+  let mut impls := ""
+  if !lacks "Eq" then
+    match user "BEq" with
+    | some f =>
+      impls := impls ++ s!"\nimpl std::cmp::PartialEq for {name} \{\n    fn eq(&self, other: &Self) -> bool \{\n        ({← useSymbol f}().{member "beq"})({sv}, {ov})\n    }\n}\n\nimpl std::cmp::Eq for {name} \{}\n"
+    | none => derives := derives ++ ["PartialEq", "Eq"]
+  if !lacks "Ord" then
+    match user "Ord" with
+    | some f =>
+      let ord ← useSymbol ``Ordering
+      let tie := if (user "BEq").isSome then "std::cmp::Ordering::Equal" else structuralCmp d name
+      impls := impls ++ s!"\nimpl std::cmp::PartialOrd for {name} \{\n    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> \{\n        Some(std::cmp::Ord::cmp(self, other))\n    }\n}\n" ++
+        s!"\n/// Lean's `compare`{if (user "BEq").isSome then "" else ", its ties broken field by field (as `==` compares)"}.\nimpl std::cmp::Ord for {name} \{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering \{\n        match ({← useSymbol f}().{member "compare"})({sv}, {ov}) \{\n            {ord}::{ctorName "lt"} => std::cmp::Ordering::Less,\n            {ord}::{ctorName "gt"} => std::cmp::Ordering::Greater,\n            {ord}::{ctorName "eq"} => {tie}{if tie.endsWith "}" then "" else ","}\n        }\n    }\n}\n"
+    | none => derives := derives ++ ["PartialOrd", "Ord"]
+  if !lacks "Hash" then
+    match user "Hashable" with
+    | some f =>
+      impls := impls ++ s!"\nimpl std::hash::Hash for {name} \{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) \{\n        state.write_u64(({← useSymbol f}().{member "hash"})({sv}));\n    }\n}\n"
+    | none => derives := derives ++ ["Hash"]
+  if let some f := user "Inhabited" then
+    impls := impls ++ s!"\nimpl std::default::Default for {name} \{\n    fn default() -> Self \{\n        {← useSymbol f}().{member "default"}\n    }\n}\n"
+  return (derives, impls)
+
 def typeDecl (d : TypeDecl) : PM String := do
   let name ← useSymbol d.name
   let hasFn ← match d with
@@ -2091,27 +2194,32 @@ def typeDecl (d : TypeDecl) : PM String := do
   -- hidden (not `@[leanto]`): crate-private; the type mirrors its Lean
   -- definition, so a variant or field the program never uses is expected
   let vis := if (← read).mod.isHidden d.name then "#[allow(dead_code)]\npub(crate) " else "pub "
-  let derive := match d with
-    -- `Ord` (any order) so that values can be keys of a `Map` (a `BTreeMap`)
-    | .enum .. => "#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
-    | _ => if hasFn then "#[derive(Clone)]" else "#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
+  -- `Ord` (any order) so that values can be keys of a `Map` (a `BTreeMap`);
+  -- the Lean type's own `BEq`/`Ord`/`Hashable` where it has one
+  let (traits, impls) ← if hasFn then pure ([], "") else traitImplsOf d name
+  let derived := if hasFn then ["Clone"] else
+    ["Clone"] ++ (if d matches .enum .. then ["Copy"] else []) ++ ["Debug"] ++ traits
+  -- a hand-written Lean `BEq` with a derived `Hashable`: Lean's own choice
+  let lint := if traits.contains "Hash" && !traits.contains "PartialEq" && !hasFn
+    then "#[allow(clippy::derived_hash_with_manual_eq)]\n" else ""
+  let derive := s!"{lint}#[derive({", ".intercalate derived})]"
   let fty (c : String) (f : Field) : PM String := do
     let t ← ty f.ty
     if ← isBoxed d.name c f.name then useArc; return s!"Arc<{t}>"
     return t
   match d with
   | .struct _ ps fs =>
-    if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams ps} \{}\n"
+    if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams ps} \{}\n{impls}"
     let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← fty "" f},\n"
-    return s!"{derive}\n{vis}struct {name}{typeParams ps} \{\n{String.join lines}}\n"
+    return s!"{derive}\n{vis}struct {name}{typeParams ps} \{\n{String.join lines}}\n{impls}"
   | .enum _ cs =>
-    return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n"
+    return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n{impls}"
   | .union _ ps cs =>
     let lines ← cs.mapM fun c => do
       if c.fields.isEmpty then return s!"    {ctorName c.name},\n"
       let fs ← c.fields.mapM fun f => do pure s!"{member f.name}: {← fty c.name f}"
       return s!"    {ctorName c.name} \{ {", ".intercalate fs} },\n"
-    return s!"{derive}\n{vis}enum {name}{typeParams ps} \{\n{String.join lines}}\n"
+    return s!"{derive}\n{vis}enum {name}{typeParams ps} \{\n{String.join lines}}\n{impls}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -2524,6 +2632,9 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
       sigs := sigs.insert f.name f
       fnIdents := fnIdents.insert id
   let all := mods.toList.flatMap (·.types)
+  let traits : Std.HashMap (Name × String) (Option Name) := mods.foldl (init := {}) fun acc m =>
+    m.traitImpls.foldl (init := acc) fun a (t, c, f) => a.insert (t, c) f
+  let lacks := lackedTraits all traits
   let boxed : Std.HashSet String := Std.HashSet.ofList (all.flatMap (boxedFields types))
   -- JSON codecs for every type with no function inside (as in TypeScript)
   let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (IR.codecCandidates mods) else {}
@@ -2543,7 +2654,8 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
-    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m, staticFns := statics }
+    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m,
+                       staticFns := statics, traits, lacks }
     files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures

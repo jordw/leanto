@@ -52,6 +52,7 @@ pub mod fixtures {
     pub mod trees;
     pub mod unused_param;
     pub mod updates;
+    pub mod user_instances;
     pub mod visibility;
 }
 pub mod lean;
