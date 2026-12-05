@@ -18,15 +18,15 @@ module Fixtures
 
       # JSON codec of `Item` (Lean `Fixtures.PyOnly.Pkg.Item`, docs/design.md §3.5).
       def item_codec
-        @item_codec ||= Leanto::Rt::Codec.new(
+        ::Leanto::Rt.memo(self, :@item_codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
-            { "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
+            { "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
           end,
           lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a Item (an object)")
-            Item.new(n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec))
+            o = ::Leanto::Rt.decode_object(j, path, "a Item (an object)")
+            Item.new(n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec))
           end
-        )
+        ) }
       end
     end
   end

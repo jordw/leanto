@@ -69,17 +69,19 @@ module Fixtures
 
     # Lean: `Fixtures.Collections.cellAt` (Fixtures/Collections.lean:43)
     def cell_at(m, x, y)
-      Leanto::Rt.map_get(m, Cell.new(x:, y:))
+      ::Leanto::Rt.nat!(x)
+      ::Leanto::Rt.nat!(y)
+      ::Leanto::Rt.map_get(m, Cell.new(x:, y:))
     end
 
     # Lean: `Fixtures.Collections.hasCell` (Fixtures/Collections.lean:44)
     def has_cell(m, c)
-      Leanto::Rt.map_contains(m, c)
+      ::Leanto::Rt.map_contains(m, c)
     end
 
     # Lean: `Fixtures.Collections.bumpCell` (Fixtures/Collections.lean:45)
     def bump_cell(m, c)
-      Leanto::Rt.map_insert(m, c, Leanto::Rt.map_get_d(m, c, 0) + 1)
+      ::Leanto::Rt.map_insert(m, c, ::Leanto::Rt.map_get_d(m, c, 0) + 1)
     end
 
     # Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:52)
@@ -162,21 +164,21 @@ module Fixtures
 
     # JSON codec of `Cell` (Lean `Fixtures.Collections.Cell`, docs/design.md §3.5).
     def cell_codec
-      @cell_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@cell_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "x" => Leanto::Rt.nat_codec.encode_value(v.x),
-            "y" => Leanto::Rt.nat_codec.encode_value(v.y),
+            "x" => ::Leanto::Rt.nat_codec.encode_value(v.x),
+            "y" => ::Leanto::Rt.nat_codec.encode_value(v.y),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Cell (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Cell (an object)")
           Cell.new(
-            x: Leanto::Rt.decode_field(o, path, "x", Leanto::Rt.nat_codec),
-            y: Leanto::Rt.decode_field(o, path, "y", Leanto::Rt.nat_codec),
+            x: ::Leanto::Rt.decode_field(o, path, "x", ::Leanto::Rt.nat_codec),
+            y: ::Leanto::Rt.decode_field(o, path, "y", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

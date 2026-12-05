@@ -18,6 +18,7 @@ module Fixtures
 
     # Lean: `Fixtures.Collide.mkBox` (Fixtures/Collide.lean:26)
     def mk_box(x, n)
+      ::Leanto::Rt.nat!(n)
       Box.new(item: x, other: T.new(n:))
     end
 
@@ -28,11 +29,15 @@ module Fixtures
 
     # Lean: `Fixtures.Collide.both` (Fixtures/Collide.lean:30)
     def both(n, s)
+      ::Leanto::Rt.nat!(n)
+      s = ::Leanto::Rt.str!(s)
       [P_.new(a: n), P_2.new(b: s)]
     end
 
     # Lean: `Fixtures.Collide.runCollide` (Fixtures/Collide.lean:32)
     def run_collide(w, arg)
+      w = ::Leanto::Rt.str!(w)
+      arg = ::Leanto::Rt.str!(arg)
       n = arg.length
       if w == "both"
         x5 = both(n, arg)
@@ -51,54 +56,54 @@ module Fixtures
 
     # JSON codec of `P_` (Lean `Fixtures.Collide.P₁`, docs/design.md §3.5).
     def p__codec
-      @p__codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@p__codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "a" => Leanto::Rt.nat_codec.encode_value(v.a) }
+          { "a" => ::Leanto::Rt.nat_codec.encode_value(v.a) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a P_ (an object)")
-          P_.new(a: Leanto::Rt.decode_field(o, path, "a", Leanto::Rt.nat_codec))
+          o = ::Leanto::Rt.decode_object(j, path, "a P_ (an object)")
+          P_.new(a: ::Leanto::Rt.decode_field(o, path, "a", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `P_` (Lean `Fixtures.Collide.P₂`, docs/design.md §3.5).
     def p_2_codec
-      @p_2_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@p_2_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "b" => v.b }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a P_ (an object)")
-          P_2.new(b: Leanto::Rt.decode_field(o, path, "b", Leanto::Rt.string_codec))
+          o = ::Leanto::Rt.decode_object(j, path, "a P_ (an object)")
+          P_2.new(b: ::Leanto::Rt.decode_field(o, path, "b", ::Leanto::Rt.string_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `T` (Lean `Fixtures.Collide.T`, docs/design.md §3.5).
     def t_codec
-      @t_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@t_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
+          { "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a T (an object)")
-          T.new(n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec))
+          o = ::Leanto::Rt.decode_object(j, path, "a T (an object)")
+          T.new(n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec))
         end
-      )
+      ) }
     end
 
     # JSON codec of `Box` (Lean `Fixtures.Collide.Box`, docs/design.md §3.5).
     def box_codec(c_t2)
-      Leanto::Rt::Codec.new(
+      ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "item" => c_t2.encode_value(v.item), "other" => t_codec.encode_value(v.other) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Box (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Box (an object)")
           Box.new(
-            item: Leanto::Rt.decode_field(o, path, "item", c_t2),
-            other: Leanto::Rt.decode_field(o, path, "other", t_codec),
+            item: ::Leanto::Rt.decode_field(o, path, "item", c_t2),
+            other: ::Leanto::Rt.decode_field(o, path, "other", t_codec),
           )
         end
       )

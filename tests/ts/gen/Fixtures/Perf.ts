@@ -569,7 +569,7 @@ export function runPerf(w: string, n: bigint): string {
         } else if (w === "mapGetPresent") {
           const m = build(n);
           return String(rt.range(n + 1n).reduce((acc2: bigint, k: bigint): bigint => {
-            if (m.has(k)) {
+            if (rt.mapHas(m, k)) {
               return acc2 + m.get(k)!;
             } else {
               return acc2;

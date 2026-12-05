@@ -39,6 +39,13 @@ module Fixtures
       end
     end
 
+    class Meter < ::Data
+      attr_reader ticks: ::Integer
+      attr_reader label: ::String
+      def self.new: (::Integer, ::String) -> instance
+                  | (ticks: ::Integer, label: ::String) -> instance
+    end
+
     Shade: ::Array[::Symbol]
     type shade = :light | :dark
 
@@ -204,6 +211,8 @@ module Fixtures
 
     def self.fold_u16: (::Array[::Integer]) -> ::Integer
 
+    def self.meters: (::Integer) -> ::Array[::Fixtures::Regress::Meter]
+
     def self.empty_sizes: (::Array[::Integer]) -> [::Integer, bool]
 
     def self.swatches: (::Array[::Integer]) -> ::Integer
@@ -303,6 +312,8 @@ module Fixtures
     def self.narrow_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Narrow]
 
     def self.labeled_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Labeled]
+
+    def self.meter_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Meter]
 
     def self.shade_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::shade]
 

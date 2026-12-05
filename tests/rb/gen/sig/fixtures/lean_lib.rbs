@@ -94,6 +94,8 @@ module Fixtures
 
     def self.list_idx_of?: [A] (::Fixtures::LeanLib::BEq[A], A, ::Array[A]) -> ::Integer?
 
+    def self.list_erase_dups: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A]) -> ::Array[A]
+
     def self.fin_add: (::Integer, ::Integer, ::Integer) -> ::Integer
 
     def self.fin_mul: (::Integer, ::Integer, ::Integer) -> ::Integer

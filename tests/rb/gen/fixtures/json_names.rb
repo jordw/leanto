@@ -9,9 +9,9 @@ module Fixtures
     Rate = ::Data.define(:d, :x_, :hidden, :proto__, :get_)
 
     module Shape
-      Circle_ = ::Data.define(:r)
-      Square = ::Data.define(:side)
-      C = ::Data.define(:d, :x_)
+      Circle_ = ::Data.define(:r) { include ::Fixtures::JsonNames::Shape }
+      Square = ::Data.define(:side) { include ::Fixtures::JsonNames::Shape }
+      C = ::Data.define(:d, :x_) { include ::Fixtures::JsonNames::Shape }
     end
 
     Dir = %i[north_ south x_].freeze
@@ -20,17 +20,20 @@ module Fixtures
 
     # Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29)
     def mk_rate(n)
+      ::Leanto::Rt.nat!(n)
       Rate.new(d: n, x_: n + 1, hidden: n + 2, proto__: "p" + n.to_s, get_: n)
     end
 
     # Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32)
     def mk_shapes(n)
-      [Shape::Circle_.new(r: n), *[Shape::Square.new(side: n + 1), *[Shape::C.new(d: n + 2, x_: "x"), *[]]]]
+      ::Leanto::Rt.nat!(n)
+      [Shape::Circle_.new(r: n), Shape::Square.new(side: n + 1), Shape::C.new(d: n + 2, x_: "x")]
     end
 
     # Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35)
     def mk_dir(n)
-      x2 = Leanto::Rt.nat_mod(n, 3)
+      ::Leanto::Rt.nat!(n)
+      x2 = ::Leanto::Rt.nat_mod(n, 3)
       if x2 == 0
         :north_
       elsif x2 == 1
@@ -47,66 +50,72 @@ module Fixtures
 
     # JSON codec of `Rate` (Lean `Fixtures.JsonNames.Rate`, docs/design.md §3.5).
     def rate_codec
-      @rate_codec ||= Leanto::Rt::Codec.new(
+      fc1 = nil
+      ::Leanto::Rt.memo(self, :@rate_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "δ" => Leanto::Rt.nat_codec.encode_value(v.d),
-            "x'" => Leanto::Rt.nat_codec.encode_value(v.x_),
-            "_hidden" => Leanto::Rt.nat_codec.encode_value(v.hidden),
+            "δ" => ::Leanto::Rt.nat_codec.encode_value(v.d),
+            "x'" => ::Leanto::Rt.nat_codec.encode_value(v.x_),
+            "_hidden" => ::Leanto::Rt.nat_codec.encode_value(v.hidden),
             "__proto__" => v.proto__,
-            "get?" => Leanto::Rt.option_codec(Leanto::Rt.nat_codec).encode_value(v.get_),
+            "get?" => (fc1 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)).encode_value(v.get_),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Rate (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Rate (an object)")
           Rate.new(
-            d: Leanto::Rt.decode_field(o, path, "δ", Leanto::Rt.nat_codec),
-            x_: Leanto::Rt.decode_field(o, path, "x'", Leanto::Rt.nat_codec),
-            hidden: Leanto::Rt.decode_field(o, path, "_hidden", Leanto::Rt.nat_codec),
-            proto__: Leanto::Rt.decode_field(o, path, "__proto__", Leanto::Rt.string_codec),
-            get_: Leanto::Rt.decode_field(o, path, "get?", Leanto::Rt.option_codec(Leanto::Rt.nat_codec)),
+            d: ::Leanto::Rt.decode_field(o, path, "δ", ::Leanto::Rt.nat_codec),
+            x_: ::Leanto::Rt.decode_field(o, path, "x'", ::Leanto::Rt.nat_codec),
+            hidden: ::Leanto::Rt.decode_field(o, path, "_hidden", ::Leanto::Rt.nat_codec),
+            proto__: ::Leanto::Rt.decode_field(o, path, "__proto__", ::Leanto::Rt.string_codec),
+            get_: ::Leanto::Rt.decode_field(o, path, "get?", (fc1 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Shape` (Lean `Fixtures.JsonNames.Shape`, docs/design.md §3.5).
     def shape_codec
-      @shape_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@shape_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Shape::Circle_ then {
             "tag" => "circle'",
-            "r" => Leanto::Rt.nat_codec.encode_value(v.r),
+            "r" => ::Leanto::Rt.nat_codec.encode_value(v.r),
           }
           when Shape::Square then {
             "tag" => "_square",
-            "side" => Leanto::Rt.nat_codec.encode_value(v.side),
+            "side" => ::Leanto::Rt.nat_codec.encode_value(v.side),
           }
-          else { "tag" => "γ", "δ" => Leanto::Rt.nat_codec.encode_value(v.d), "x'" => v.x_ }
+          when Shape::C then {
+            "tag" => "γ",
+            "δ" => ::Leanto::Rt.nat_codec.encode_value(v.d),
+            "x'" => v.x_,
+          }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.JsonNames.Shape")
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Shape", ["circle'", "_square", "γ"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Shape", ["circle'", "_square", "γ"])
           when "circle'" then Shape::Circle_.new(
-            r: Leanto::Rt.decode_field(o, path, "r", Leanto::Rt.nat_codec),
+            r: ::Leanto::Rt.decode_field(o, path, "r", ::Leanto::Rt.nat_codec),
           )
           when "_square" then Shape::Square.new(
-            side: Leanto::Rt.decode_field(o, path, "side", Leanto::Rt.nat_codec),
+            side: ::Leanto::Rt.decode_field(o, path, "side", ::Leanto::Rt.nat_codec),
           )
           else Shape::C.new(
-            d: Leanto::Rt.decode_field(o, path, "δ", Leanto::Rt.nat_codec),
-            x_: Leanto::Rt.decode_field(o, path, "x'", Leanto::Rt.string_codec),
+            d: ::Leanto::Rt.decode_field(o, path, "δ", ::Leanto::Rt.nat_codec),
+            x_: ::Leanto::Rt.decode_field(o, path, "x'", ::Leanto::Rt.string_codec),
           )
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Dir` (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5).
     def dir_codec
-      @dir_codec ||= Leanto::Rt.enum_codec("Dir", { "north'" => :north_, "_south" => :south, "η" => :x_ }.freeze)
+      ::Leanto::Rt.memo(self, :@dir_codec) { ::Leanto::Rt.enum_codec("Dir", { "north'" => :north_, "_south" => :south, "η" => :x_ }.freeze) }
     end
   end
 end
