@@ -139,6 +139,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   same file (Java: `X.Util` and `X.util` are both `x/Util.java`; Rust:
   both `util.rs`; any language: paths equal but for case) instead of
   silently keeping only the last one.
+- Java: a string literal containing `leanto.rt.Fn` no longer makes
+  `leanto gen` print a `PANIC … Nat expected` backtrace, or write an unused
+  `leanto/rt/Fn9.java` for `"leanto.rt.Fn9"`.
 
 ## [0.2.0] - 2026-11-30
 

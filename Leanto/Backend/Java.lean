@@ -70,12 +70,17 @@ public interface Fn{k}<{", ".intercalate as}, R> \{
 }
 "
 
-/-- The arities past 6 of the `leanto.rt.Fn…` interfaces that `files` use. -/
+/-- The arities past 6 of the `leanto.rt.Fn…` interfaces that `files` use
+(`leanto.rt.Fn7<…>`, `import leanto.rt.Fn7;`). Other text, such as a string
+literal `"leanto.rt.Fnx"`, is skipped, or at worst adds an unused interface. -/
 def fnArities (files : Array (String × String)) : Array Nat := Id.run do
   let mut ks : Array Nat := #[]
   for (_, src) in files do
     for part in (src.splitOn "leanto.rt.Fn").drop 1 do
-      let k := (part.takeWhile Char.isDigit).toNat!
+      let digits := (part.takeWhile Char.isDigit).toString
+      let some k := digits.toNat? | continue
+      let rest := part.drop digits.length
+      if !(rest.startsWith "<" || rest.startsWith ";") then continue
       if k > 6 && !ks.contains k then ks := ks.push k
   return ks.qsort (· < ·)
 
