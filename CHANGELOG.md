@@ -119,6 +119,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - TypeScript: a bundler drops the runtime's map code (`PMap`, `ValueMap`)
   from a program that uses no map: the `console.log` hook is installed on
   the first map made instead of being a computed method name (TS audit #16).
+- TypeScript codecs: `UInt8`…`UInt64` reject a string with more digits than
+  the type's bound before parsing it (a 10^6-digit string took 350 ms and
+  was echoed in full in the error), and a union's `tag` must be the
+  object's own property, as fields already were (TS audit #17).
 
 ## [0.2.0] - 2026-11-30
 

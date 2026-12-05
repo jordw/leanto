@@ -1065,9 +1065,15 @@ export function uintCodec(bits: number): Codec<bigint> {
   let c = uintCodecs.get(bits);
   if (c === undefined) {
     const bound = 1n << BigInt(bits);
+    const digits = (bound - 1n).toString().length;
     c = {
       encode: (v) => v.toString(),
       decode: (j, path = "$") => {
+        // more digits than the bound has: out of range, without parsing
+        // them (quadratic in their number) or echoing them all
+        if (typeof j === "string" && j.length > digits && /^[1-9][0-9]*$/.test(j)) {
+          throw new DecodeError(path, `${j.slice(0, digits)}… (${j.length} digits) is out of range for UInt${bits}`);
+        }
         const n = decodeBig(j, path, `a UInt${bits}`, false);
         if (n >= bound) throw new DecodeError(path, `${n} is out of range for UInt${bits}`);
         return n;
@@ -1234,7 +1240,8 @@ export function decodeField<T>(o: { readonly [key: string]: unknown }, path: str
 
 /** The `"tag"` of a union value: one of `tags`. */
 export function decodeTag<const T extends readonly string[]>(o: { readonly [key: string]: unknown }, path: string, type: string, tags: T): T[number] {
-  const t = o["tag"];
+  // an own property only, as in `decodeField`: not one inherited
+  const t = Object.hasOwn(o, "tag") ? o["tag"] : undefined;
   if (typeof t === "string" && tags.includes(t)) return t;
   return fail(keyPath(path, "tag"), `a constructor of ${type} (${tags.map((x) => JSON.stringify(x)).join(", ")})`, t);
 }
