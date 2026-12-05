@@ -1091,6 +1091,24 @@ export function int(n: number | bigint | string): bigint {
 /** A `bigint` as a `number`, for app code (array indices, UI, JSON numbers).
 Throws a `RangeError` outside `±Number.MAX_SAFE_INTEGER`, where `Number(b)`
 would round. */
+/** A `UInt8`…`UInt64` from app input (as `int` takes it), checked to be in
+range: generated code trusts its arguments, and `u8inc(300n)` would wrap
+from a value Lean cannot have (TS audit #15). Throws a `RangeError`. */
+export function uint(bits: 8 | 16 | 32 | 64, n: number | bigint | string): bigint {
+  const b = int(n);
+  if (b < 0n || b >= 1n << BigInt(bits)) throw new RangeError(`leanto: ${b} is out of range for UInt${bits}`);
+  return b;
+}
+
+/** A Lean `String` from app input: well-formed UTF-16 (a lone surrogate is
+not a Unicode scalar value, so no Lean string holds one; the string codec
+rejects it too). Throws a `RangeError` (TS audit #15). */
+export function str(s: string): string {
+  if (typeof s !== "string") throw new RangeError(`leanto: expected a string, got ${typeof s}`);
+  if (/[\uD800-\uDFFF]/u.test(s)) throw new RangeError("leanto: a string with a lone surrogate is not a Lean string");
+  return s;
+}
+
 export function toNumber(b: bigint): number {
   if (b > BigInt(Number.MAX_SAFE_INTEGER) || b < -BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new RangeError(`leanto: ${b} is outside the safe integer range of number`);

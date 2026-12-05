@@ -115,9 +115,13 @@ const total: bigint = subtotal(items);
   writes it); `Except ε α` is `{ ok: a } | { error: e }`
   (`rt.Except`); `α × β` is a `readonly [A, B]` tuple; `List`/`Array` are
   `readonly A[]`;
-- `HashMap`/`HashSet` are `ReadonlyMap`s (a set maps to `undefined`). Keys
-  compare by value: build a map whose keys are objects or tuples with
-  `rt.mapOf(entries)`, not `new Map`, which compares objects by identity.
+- `HashMap`/`HashSet` are `rt.HashMap<K, V>`: a `ReadonlyMap` (a set maps
+  to `undefined`) that only generated code and `rt.mapOf(entries)`,
+  `rt.mapOfList` and `rt.setOfList` make. Keys compare by value; a host
+  `new Map` compares objects by identity, so tsc rejects it where a
+  `HashMap` is expected, and a lookup by an object key in one passed with a
+  cast throws a `TypeError`. A key object must have exactly its type's
+  fields (an extra property makes it another key).
   A map from generated code is not a `Map` and keeps its entries private:
   `assert.deepStrictEqual` says any two such maps are equal, and
   `structuredClone`/`JSON.stringify` give `{}`. Compare them with
@@ -175,14 +179,17 @@ your app's numbers come in and go out, with the runtime's checked helpers:
 |---|---|
 | `rt.nat(n: number \| bigint \| string): bigint` | a `Nat` from input; throws a `RangeError` on a negative, fractional, `NaN` or unsafe (> 2⁵³ − 1) `number`, or a string that is not decimal digits |
 | `rt.int(n: number \| bigint \| string): bigint` | the same for `Int` (negatives allowed) |
+| `rt.uint(bits: 8 \| 16 \| 32 \| 64, n: number \| bigint \| string): bigint` | a `UInt8`…`UInt64`; also throws when `n` is out of the type's range |
+| `rt.str(s: string): string` | a `String`; throws a `RangeError` on a lone surrogate, which no Lean string holds |
 | `rt.toNumber(b: bigint): number` | back to `number`, for indices, UI or JSON; throws a `RangeError` outside ±`Number.MAX_SAFE_INTEGER` instead of rounding |
 
 Do not pass `number`s where `bigint`s are expected (`tsc` rejects it), and
 do not use `Number(b)` on results that can be large: `rt.toNumber` says when
 they are. `JSON.stringify` throws on `bigint`, so convert before
 serializing (`String(b)` keeps every digit). Pass `UInt8`…`UInt64`
-arguments in range (`0n ≤ v < 2n ** 64n` for `UInt64`): generated code wraps
-its own arithmetic the way Lean does, but takes its inputs as given.
+arguments in range (`0n ≤ v < 2n ** 64n` for `UInt64`; `rt.uint` checks):
+generated code wraps its own arithmetic the way Lean does, but takes its
+inputs as given.
 
 ## JSON, when values leave the process
 
