@@ -192,34 +192,34 @@ POSSIBLE: all 9 events ran
   0. init
        n0: idle, ballot 0.0, promised -, accepted -, promises [], acks [], chosen -
        n1: idle, ballot 0.1, promised -, accepted -, promises [], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   1. n0 proposes v0  (sends n0: prepare 1.0, n1: prepare 1.0)
        n0: preparing, ballot 1.0, promised -, accepted -, promises [], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   2. deliver n0→n0 prepare 1.0  (sends n0: promise 1.0 (accepted -))
        n0: preparing, ballot 1.0, promised 1.0, accepted -, promises [], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   3. deliver n0→n1 prepare 1.0  (sends n0: promise 1.0 (accepted -))
        n1: idle, ballot 0.1, promised 1.0, accepted -, promises [], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   4. deliver n0→n0 promise 1.0 (accepted -)
        n0: preparing, ballot 1.0, promised 1.0, accepted -, promises [n0], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   5. deliver n1→n0 promise 1.0 (accepted -)  (sends n0: accept 1.0 v0, n1: accept 1.0 v0)
        n0: accepting v0, ballot 1.0, promised 1.0, accepted -, promises [n0, n1], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   6. deliver n0→n0 accept 1.0 v0  (sends n0: accepted 1.0)
        n0: accepting v0, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   7. deliver n0→n0 accepted 1.0
        n0: accepting v0, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [n0], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   8. deliver n0→n1 accept 1.0 v0  (sends n0: accepted 1.0)
        n1: idle, ballot 0.1, promised 1.0, accepted 1.0=v0, promises [], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   9. deliver n1→n0 accepted 1.0  (sends n0: decided v0, n1: decided v0)
        n0: done, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [n0, n1], chosen v0
-       [agreement holds, stableAgreement holds, someDecided holds]
+       [agreement holds, stableAgreement holds; someDecided reached]
 9 of 9 events run
 
 $ leanto-explore paxos --nodes 2 scenario n0 proposes v0 deliver n0→n1 accept 1.0 v0
@@ -228,10 +228,10 @@ IMPOSSIBLE: step 2 'deliver n0→n1 accept 1.0 v0' is not enabled; enabled: n1 p
   0. init
        n0: idle, ballot 0.0, promised -, accepted -, promises [], acks [], chosen -
        n1: idle, ballot 0.1, promised -, accepted -, promises [], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
   1. n0 proposes v0  (sends n0: prepare 1.0, n1: prepare 1.0)
        n0: preparing, ballot 1.0, promised -, accepted -, promises [], acks [], chosen -
-       [agreement holds, stableAgreement holds, someDecided FAILS]
+       [agreement holds, stableAgreement holds; someDecided not reached]
 1 of 2 events run
 
 $ leanto-explore raft violates electionSafety
@@ -289,11 +289,180 @@ VIOLATED: electionSafety fails after 6 steps (shortest run)
        elections: t1 n0, t1 n1
 424 states, 1100 transitions, depth 6; stopped at the first match
 
+$ leanto-explore paxos --nodes 2 check
+paxos (nodes 2, proposers 2, timeouts 0): check
+OK: all 3 properties hold
+  ok   invariant agreement: holds on every reachable run
+  ok   transition stableAgreement: holds on every reachable run
+  ok   reachable someDecided: reached after 9 steps
+49696 states, 1730408 transitions, depth 24; all reachable states explored
+(exit 0)
+
+$ leanto-explore raft-forgetful-vote
+raft-forgetful-vote (nodes 3, timeouts 2, heartbeats 0, requests 0, restarts 0): check
+FAILED: 2 of 5 properties
+  FAIL invariant electionSafety: violated after 6 steps
+  ok   invariant logMatching: holds on every reachable run
+  ok   invariant stateMachineSafety: holds on every reachable run
+  ok   reachable someLeader: reached after 3 steps
+  FAIL reachable someCommitted: unreachable
+shortest run violating electionSafety (6 steps):
+  0. init
+       n0: follower t0, voted -, votes [], log [], commit 0
+       n1: follower t0, voted -, votes [], log [], commit 0
+       n2: follower t0, voted -, votes [], log [], commit 0
+  1. n0 election timeout  (sends n1: requestVote t1 (last 0@t0), n2: requestVote t1 (last 0@t0))
+       n0: candidate t1, voted n0, votes [n0], log [], commit 0
+  2. n1 election timeout  (sends n0: requestVote t1 (last 0@t0), n2: requestVote t1 (last 0@t0))
+       n1: candidate t1, voted n1, votes [n1], log [], commit 0
+  3. deliver n0→n1 requestVote t1 (last 0@t0)  (sends n0: vote t1 yes)
+       n1: candidate t1, voted n0, votes [n1], log [], commit 0, heard
+  4. deliver n1→n0 requestVote t1 (last 0@t0)  (sends n1: vote t1 yes)
+       n0: candidate t1, voted n1, votes [n0], log [], commit 0, heard
+  5. deliver n1→n0 vote t1 yes  (sends n1: append t1 after 0@t0 [] commit 0, n2: append t1 after 0@t0 [] commit 0)
+       n0: leader t1, voted n1, votes [n0, n1], log [], commit 0, heard
+       elections: t1 n0
+  6. deliver n0→n1 vote t1 yes  (sends n0: append t1 after 0@t0 [] commit 0, n2: append t1 after 0@t0 [] commit 0)
+       n1: leader t1, voted n0, votes [n1, n0], log [], commit 0, heard
+       elections: t1 n0, t1 n1
+3082 states, 70598 transitions, depth 12; stopped at the first match
+(exit 1)
+
+$ lake exe leanto explore Examples.Explore.Paxos --nodes 2 --proposers 1
+paxos (nodes 2, proposers 1, timeouts 0): check
+OK: all 3 properties hold
+  ok   invariant agreement: holds on every reachable run
+  ok   transition stableAgreement: holds on every reachable run
+  ok   reachable someDecided: reached after 9 steps
+118 states, 1942 transitions, depth 12; all reachable states explored
+(exit 0)
+
+$ lake exe leanto explore Shop.Stock
+usage: leanto explore Shop.Stock <model> [--<bound> N]... [--depth D] [--max-states M] [--timeout SECONDS]
+                [--exact] [--no-symmetry] [--json] [query]
+  query: check (the default: every invariant holds, every reachable property is reached)
+           | violates P | witness P | differ P Q | scenario ACTION... | explore | list
+
+orders (Shop.Stock.orders): orders checked, then taken, concurrently (seeded check-then-act race)
+  --stock N  (3) units in stock at the start
+  --orders N  (2) concurrent orders
+  --qty N  (2) units each order wants
+  invariant noOversell: never sells more units than were in stock
+  invariant conservation: every unit is in stock or sold
+  transition soldGrows: units sold are never returned
+  reachable someShipped: an order can ship
+
+orders-atomic (Shop.Stock.ordersAtomic): orders checked and taken in one step, one state per multiset of phases
+  --stock N  (3) units in stock at the start
+  --orders N  (2) concurrent orders
+  --qty N  (2) units each order wants
+  invariant noOversell: never sells more units than were in stock
+  invariant conservation: every unit is in stock or sold
+  transition soldGrows: units sold are never returned
+  reachable someShipped: an order can ship
+
+$ lake exe leanto explore Shop.Stock orders
+orders (stock 3, orders 2, qty 2): check
+FAILED: 2 of 4 properties
+  FAIL invariant noOversell: violated after 4 steps
+  FAIL invariant conservation: violated after 4 steps
+  ok   transition soldGrows: holds on every reachable run
+  ok   reachable someShipped: reached after 2 steps
+shortest run violating noOversell (4 steps):
+  0. init
+       stock := 3
+       sold := 0
+       orders := [waiting, waiting]
+  1. check 0
+       orders := [checked, waiting]
+  2. check 1
+       orders := [checked, checked]
+  3. take 0
+       stock := 1
+       sold := 2
+       orders := [shipped, checked]
+  4. take 1
+       stock := 0
+       sold := 4
+       orders := [shipped, shipped]
+shortest run violating conservation: the same run as for noOversell
+11 states, 34 transitions, depth 4; stopped at the first match
+(exit 1)
+
+$ lake exe leanto explore Shop.Stock orders-atomic --orders 3
+orders-atomic (stock 3, orders 3, qty 2): check
+OK: all 4 properties hold
+  ok   invariant noOversell: holds on every reachable run
+  ok   invariant conservation: holds on every reachable run
+  ok   transition soldGrows: holds on every reachable run
+  ok   reachable someShipped: reached after 1 step
+4 states, 18 transitions, depth 3; all reachable states explored
+(exit 0)
+
+$ lake exe leanto explore Shop.Stock orders-atomic --orders 4 --stock 3 --qty 1
+orders-atomic (stock 3, orders 4, qty 1): check
+OK: all 4 properties hold
+  ok   invariant noOversell: holds on every reachable run
+  ok   invariant conservation: holds on every reachable run
+  ok   transition soldGrows: holds on every reachable run
+  ok   reachable someShipped: reached after 1 step
+5 states, 30 transitions, depth 4; all reachable states explored
+(exit 0)
+
+$ lake exe leanto explore Shop.Stock orders-atomic --orders 4 --stock 3 --qty 1 --no-symmetry
+orders-atomic (stock 3, orders 4, qty 1): check
+OK: all 4 properties hold
+  ok   invariant noOversell: holds on every reachable run
+  ok   invariant conservation: holds on every reachable run
+  ok   transition soldGrows: holds on every reachable run
+  ok   reachable someShipped: reached after 1 step
+19 states, 96 transitions, depth 4; all reachable states explored
+(exit 0)
+
+$ lake exe leanto explore Shop.Stock.orders scenario check 0 check 1 take 0 take 1
+orders (stock 3, orders 2, qty 2): scenario (4 events)
+POSSIBLE: all 4 events ran
+  0. init
+       stock := 3
+       sold := 0
+       orders := [waiting, waiting]
+       [noOversell holds, conservation holds, soldGrows holds; someShipped not reached]
+  1. check 0
+       orders := [checked, waiting]
+       [noOversell holds, conservation holds, soldGrows holds; someShipped not reached]
+  2. check 1
+       orders := [checked, checked]
+       [noOversell holds, conservation holds, soldGrows holds; someShipped not reached]
+  3. take 0
+       stock := 1
+       sold := 2
+       orders := [shipped, checked]
+       [noOversell holds, conservation holds, soldGrows holds; someShipped reached]
+  4. take 1
+       stock := 0
+       sold := 4
+       orders := [shipped, shipped]
+       [noOversell FAILS, conservation FAILS, soldGrows holds; someShipped reached]
+4 of 4 events run
+
+$ lake exe leanto explore Shop.Stock.orders scenario check 0 take 1
+orders (stock 3, orders 2, qty 2): scenario (2 events)
+IMPOSSIBLE: step 2 'take 1' is not enabled; enabled: take 0, check 1
+  0. init
+       stock := 3
+       sold := 0
+       orders := [waiting, waiting]
+       [noOversell holds, conservation holds, soldGrows holds; someShipped not reached]
+  1. check 0
+       orders := [checked, waiting]
+       [noOversell holds, conservation holds, soldGrows holds; someShipped not reached]
+1 of 2 events run
+
 $ leanto-explore paxos --nodes 2 --json witness someDecided
-{"found":true,"limits":{"exact":false,"maxDepth":1000,"maxStates":5000000},"model":"paxos (nodes 2, proposers 2, timeouts 0)","query":"witness someDecided","stats":{"complete":false,"depth":9,"ms":0,"states":1446,"transitions":6701,"truncated":false},"trace":[{"changed":["n0: idle, ballot 0.0, promised -, accepted -, promises [], acks [], chosen -","n1: idle, ballot 0.1, promised -, accepted -, promises [], acks [], chosen -"],"checks":{},"event":"init","note":""},{"changed":["n0: preparing, ballot 1.0, promised -, accepted -, promises [], acks [], chosen -"],"checks":{},"event":"n0 proposes v0","note":"sends n0: prepare 1.0, n1: prepare 1.0"},{"changed":["n0: preparing, ballot 1.0, promised 1.0, accepted -, promises [], acks [], chosen -"],"checks":{},"event":"deliver n0→n0 prepare 1.0","note":"sends n0: promise 1.0 (accepted -)"},{"changed":["n1: idle, ballot 0.1, promised 1.0, accepted -, promises [], acks [], chosen -"],"checks":{},"event":"deliver n0→n1 prepare 1.0","note":"sends n0: promise 1.0 (accepted -)"},{"changed":["n0: preparing, ballot 1.0, promised 1.0, accepted -, promises [n0], acks [], chosen -"],"checks":{},"event":"deliver n0→n0 promise 1.0 (accepted -)","note":""},{"changed":["n0: accepting v0, ballot 1.0, promised 1.0, accepted -, promises [n0, n1], acks [], chosen -"],"checks":{},"event":"deliver n1→n0 promise 1.0 (accepted -)","note":"sends n0: accept 1.0 v0, n1: accept 1.0 v0"},{"changed":["n0: accepting v0, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [], chosen -"],"checks":{},"event":"deliver n0→n0 accept 1.0 v0","note":"sends n0: accepted 1.0"},{"changed":["n1: idle, ballot 0.1, promised 1.0, accepted 1.0=v0, promises [], acks [], chosen -"],"checks":{},"event":"deliver n0→n1 accept 1.0 v0","note":"sends n0: accepted 1.0"},{"changed":["n0: accepting v0, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [n0], chosen -"],"checks":{},"event":"deliver n0→n0 accepted 1.0","note":""},{"changed":["n0: done, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [n0, n1], chosen v0"],"checks":{},"event":"deliver n1→n0 accepted 1.0","note":"sends n0: decided v0, n1: decided v0"}],"verdict":"WITNESS: someDecided holds after 9 steps (shortest run)"}
+{"found":true,"limits":{"exact":false,"maxDepth":1000,"maxStates":5000000,"timeoutMs":0},"model":"paxos (nodes 2, proposers 2, timeouts 0)","query":"witness someDecided","stats":{"complete":false,"depth":9,"ms":0,"states":1446,"timedOut":false,"transitions":6701,"truncated":false},"trace":[{"changed":["n0: idle, ballot 0.0, promised -, accepted -, promises [], acks [], chosen -","n1: idle, ballot 0.1, promised -, accepted -, promises [], acks [], chosen -"],"checks":{},"event":"init","note":"","reached":{}},{"changed":["n0: preparing, ballot 1.0, promised -, accepted -, promises [], acks [], chosen -"],"checks":{},"event":"n0 proposes v0","note":"sends n0: prepare 1.0, n1: prepare 1.0","reached":{}},{"changed":["n0: preparing, ballot 1.0, promised 1.0, accepted -, promises [], acks [], chosen -"],"checks":{},"event":"deliver n0→n0 prepare 1.0","note":"sends n0: promise 1.0 (accepted -)","reached":{}},{"changed":["n1: idle, ballot 0.1, promised 1.0, accepted -, promises [], acks [], chosen -"],"checks":{},"event":"deliver n0→n1 prepare 1.0","note":"sends n0: promise 1.0 (accepted -)","reached":{}},{"changed":["n0: preparing, ballot 1.0, promised 1.0, accepted -, promises [n0], acks [], chosen -"],"checks":{},"event":"deliver n0→n0 promise 1.0 (accepted -)","note":"","reached":{}},{"changed":["n0: accepting v0, ballot 1.0, promised 1.0, accepted -, promises [n0, n1], acks [], chosen -"],"checks":{},"event":"deliver n1→n0 promise 1.0 (accepted -)","note":"sends n0: accept 1.0 v0, n1: accept 1.0 v0","reached":{}},{"changed":["n0: accepting v0, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [], chosen -"],"checks":{},"event":"deliver n0→n0 accept 1.0 v0","note":"sends n0: accepted 1.0","reached":{}},{"changed":["n1: idle, ballot 0.1, promised 1.0, accepted 1.0=v0, promises [], acks [], chosen -"],"checks":{},"event":"deliver n0→n1 accept 1.0 v0","note":"sends n0: accepted 1.0","reached":{}},{"changed":["n0: accepting v0, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [n0], chosen -"],"checks":{},"event":"deliver n0→n0 accepted 1.0","note":"","reached":{}},{"changed":["n0: done, ballot 1.0, promised 1.0, accepted 1.0=v0, promises [n0, n1], acks [n0, n1], chosen v0"],"checks":{},"event":"deliver n1→n0 accepted 1.0","note":"sends n0: decided v0, n1: decided v0","reached":{}}],"verdict":"WITNESS: someDecided holds after 9 steps (shortest run)"}
 $ leanto-explore paxos --nodes 2 --max-states 49696 --json violates agreement
-{"found":false,"limits":{"exact":false,"maxDepth":1000,"maxStates":49696},"model":"paxos (nodes 2, proposers 2, timeouts 0)","query":"violates agreement","stats":{"complete":true,"depth":24,"ms":0,"states":49696,"transitions":865204,"truncated":false},"trace":[],"verdict":"no violation of agreement found"}
+{"found":false,"limits":{"exact":false,"maxDepth":1000,"maxStates":49696,"timeoutMs":0},"model":"paxos (nodes 2, proposers 2, timeouts 0)","query":"violates agreement","stats":{"complete":true,"depth":24,"ms":0,"states":49696,"timedOut":false,"transitions":865204,"truncated":false},"trace":[],"verdict":"no violation of agreement found"}
 $ leanto-explore paxos --nodes 2 --max-states 49695 --json violates agreement
-{"found":false,"limits":{"exact":false,"maxDepth":1000,"maxStates":49695},"model":"paxos (nodes 2, proposers 2, timeouts 0)","query":"violates agreement","stats":{"complete":false,"depth":24,"ms":0,"states":49695,"transitions":865180,"truncated":true},"trace":[],"verdict":"no violation of agreement found"}
+{"found":false,"limits":{"exact":false,"maxDepth":1000,"maxStates":49695,"timeoutMs":0},"model":"paxos (nodes 2, proposers 2, timeouts 0)","query":"violates agreement","stats":{"complete":false,"depth":24,"ms":0,"states":49695,"timedOut":false,"transitions":865180,"truncated":true},"trace":[],"verdict":"no violation of agreement found"}
 $ leanto-explore paxos --nodes 2 --max-states 0 --json violates agreement
-{"found":false,"limits":{"exact":false,"maxDepth":1000,"maxStates":0},"model":"paxos (nodes 2, proposers 2, timeouts 0)","query":"violates agreement","stats":{"complete":false,"depth":0,"ms":0,"states":0,"transitions":0,"truncated":true},"trace":[],"verdict":"no violation of agreement found"}
+{"found":false,"limits":{"exact":false,"maxDepth":1000,"maxStates":0,"timeoutMs":0},"model":"paxos (nodes 2, proposers 2, timeouts 0)","query":"violates agreement","stats":{"complete":false,"depth":0,"ms":0,"states":0,"timedOut":false,"transitions":0,"truncated":true},"trace":[],"verdict":"no violation of agreement found"}

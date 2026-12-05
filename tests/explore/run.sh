@@ -127,5 +127,5 @@ lim() { # lim <max-states> <expected "complete":…,"truncated":…>
 }
 lim 49696 '"complete":true,"depth":24,"ms":'
 lim 49695 '"truncated":true'
-lim 0 '"states":0,"transitions":0,"truncated":true'
+lim 0 '"states":0,"timedOut":false,"transitions":0,"truncated":true'
 exit $status

@@ -68,8 +68,8 @@
     "Fixtures.NestedOption",
     "Fixtures.Cases",
     "Fixtures.Semantics",
-    "Fixtures.Aliasing",
     "Examples.RaftKit",
+    "Fixtures.Aliasing",
     "Fixtures.Fuzz"],
    "ToString":
    ["Fixtures.ArrayLoops",
@@ -196,7 +196,7 @@
    ["Fixtures.Strs", "Fixtures.Semantics", "Fixtures.Fuzz"],
    "Char.isDigit": ["Fixtures.Perf"],
    "Char.instInhabited": ["Fixtures.Semantics"],
-   "Array.isEqvAux": ["Fixtures.Aliasing", "Examples.RaftKit", "Examples.Raft"],
+   "Array.isEqvAux": ["Examples.RaftKit", "Fixtures.Aliasing", "Examples.Raft"],
    "Array.instInhabited": ["Fixtures.Regress"],
    "Array.instBEq": ["Fixtures.Aliasing"]},
   "module": "Lean",
