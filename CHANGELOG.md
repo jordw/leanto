@@ -103,6 +103,12 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
 
+### Fixed
+
+- TypeScript: `String.find`/`find?`/`Pos.find` with a string pattern is
+  linear on non-ASCII text (the host's `indexOf`); it compared the pattern
+  at every byte offset, 2.3 s at 80 KB (TS audit #4).
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an

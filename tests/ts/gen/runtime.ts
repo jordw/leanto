@@ -224,19 +224,34 @@ export function strRevFind(s: string, p: (c: string) => boolean, q: bigint): big
 }
 
 /** `find?` and `Pos.find` with a string: where `pat` first occurs at or
-after `q` (a valid position; the empty string occurs at `q`). */
+after `q` (a valid position; the empty string occurs at `q`). The host's
+`indexOf`, linear, on the UTF-16 string: a UTF-16 match of well-formed text
+is a match of code points, so of their UTF-8 bytes. On a non-ASCII string
+the byte offset `q` becomes a UTF-16 index and the match's index a byte
+offset again, by walking the characters between them: O(k + m) in all. */
 export function strFindStr(s: string, pat: string, q: bigint): bigint | null {
   const u = utf8Of(s);
+  const from = Number(q);
   if (u === null) {
-    const i = s.indexOf(pat, Number(q));
+    const i = s.indexOf(pat, from);
     return i < 0 ? null : BigInt(i);
   }
-  const v = utf8Of(pat) ?? utf8Encoder.encode(pat);
-  outer: for (let i = Number(q); i + v.length <= u.length; i++) {
-    for (let j = 0; j < v.length; j++) if (u[i + j] !== v[j]) continue outer;
-    return BigInt(i);
+  // UTF-16 index of byte `from` (a character start): a 4-byte character is
+  // two UTF-16 units, any other one
+  let i16 = 0;
+  for (let b = 0; b < from; b++) {
+    const x = u[b]!;
+    if ((x & 0xC0) !== 0x80) i16 += x >= 0xF0 ? 2 : 1;
   }
-  return null;
+  const j16 = s.indexOf(pat, i16);
+  if (j16 < 0) return null;
+  // back to bytes: the UTF-8 size of the units from i16 to j16
+  let at = from;
+  for (let k = i16; k < j16; k++) {
+    const c = s.charCodeAt(k);
+    at += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xD800 && c < 0xDC00 ? 4 : c >= 0xDC00 && c < 0xE000 ? 0 : 3;
+  }
+  return BigInt(at);
 }
 
 /** `String.replace` with a string pattern: the leftmost non-overlapping

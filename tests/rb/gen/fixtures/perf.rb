@@ -553,11 +553,15 @@ module Fixtures
               fields_go(s2, 0, 0, n + 1).to_s
             elsif w == "posFresh"
               fresh_go(t.(0), t.(1), t.(2), t.(3), t.(4), 0, n).to_s
+            elsif w == "posFindStr"
+              s3 = ["é", *Array.new(n, "a")].join
+              p = (Array.new(n >> 2, "a") + ["b", *[]]).join
+              Leanto::Rt.get_d(Leanto::Rt.string_find_str(s3, p, 0), Leanto::Rt.string_utf8_size(s3)).to_s
             elsif w == "mapInsert"
               Leanto::Rt.map_size(build(n)).to_s
             elsif w == "mapShared"
-              x297 = Leanto::Rt.map_empty()
-              insert_shared_go(x297, x297, n).to_s
+              x318 = Leanto::Rt.map_empty()
+              insert_shared_go(x318, x318, n).to_s
             elsif w == "mapTwoVersions"
               m1 = build(n)
               m2 = Leanto::Rt.map_insert(m1, n, n)

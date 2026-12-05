@@ -553,11 +553,15 @@ export function runPerf(w: string, n: bigint): string {
           return String(fieldsGo(s2, 0n, 0n, n + 1n));
         } else if (w === "posFresh") {
           return String(freshGo(t(0n), t(1n), t(2n), t(3n), t(4n), 0n, n));
+        } else if (w === "posFindStr") {
+          const s3 = ["é", ...rt.replicate(n, "a")].join("");
+          const p = [...rt.replicate(n >> 2n, "a"), "b"].join("");
+          return String(rt.strFindStr(s3, p, 0n) ?? rt.strUtf8Size(s3));
         } else if (w === "mapInsert") {
           return String(BigInt(build(n).size));
         } else if (w === "mapShared") {
-          const x297: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
-          return String(insertSharedGo(x297, x297, n));
+          const x318: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+          return String(insertSharedGo(x318, x318, n));
         } else if (w === "mapTwoVersions") {
           const m1 = build(n);
           const m2 = rt.mapInsert(m1, n, n);
