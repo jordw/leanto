@@ -836,18 +836,84 @@ for a number with a fraction or an exponent)."""
 class DecodeError(ValueError):
     """Malformed JSON given to a decoder. `str(e)` is `"<path>: <message>"`."""
 
-    path: str
-    """JSON path of the malformed value, `$` being the whole document."""
     message: str
 
     def __init__(self, path: str, message: str) -> None:
-        super().__init__(f"{path}: {message}")
-        self.path = path
+        super().__init__(path, message)
+        # the path in pieces, innermost first: nested decoders add theirs as
+        # the error passes, so no decoder builds a path string per level
+        # (that was quadratic in the depth of the data)
+        self._parts = [path]
         self.message = message
+
+    @property
+    def path(self) -> str:
+        """JSON path of the malformed value, `$` being the whole document."""
+        if len(self._parts) > 1:
+            self._parts = ["".join(reversed(self._parts))]
+        return self._parts[0]
+
+    def within(self, path: str, step: str) -> None:
+        """Internal (`Codec.decode_in`): the error happened at `step` (`.key`,
+        `[2]`) below `path`."""
+        self._parts.append(step)
+        if path:
+            self._parts.append(path)
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.path}: {self.message}"
+
+    @override
+    def __repr__(self) -> str:
+        return f"DecodeError({self.path!r}, {self.message!r})"
 
 
 def _dumps(j: Json) -> str:
-    return json.dumps(j, ensure_ascii=False, separators=(",", ":"))
+    try:
+        return json.dumps(j, ensure_ascii=False, separators=(",", ":"))
+    except RecursionError:  # the C encoder's own limit (a few thousand levels)
+        return _dumps_deep(j)
+
+
+class _Raw:
+    """Text `_dumps_deep` writes as is."""
+
+    __slots__ = ("text",)
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+def _dumps_deep(j: Json) -> str:
+    """`_dumps` without recursion, for JSON nested deeper than `json.dumps`
+    goes (audit/py F6)."""
+    out: list[str] = []
+    todo: list[Json | _Raw] = [j]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, _Raw):
+            out.append(x.text)
+        elif isinstance(x, list):
+            todo.append(_Raw("]"))
+            for i in range(len(x) - 1, -1, -1):
+                todo.append(x[i])
+                if i:
+                    todo.append(_Raw(","))
+            out.append("[")
+        elif isinstance(x, dict):
+            todo.append(_Raw("}"))
+            items = list(x.items())
+            for i in range(len(items) - 1, -1, -1):
+                k, v = items[i]
+                todo.append(v)
+                todo.append(_Raw(json.dumps(k, ensure_ascii=False) + ":"))
+                if i:
+                    todo.append(_Raw(","))
+            out.append("{")
+        else:
+            out.append(json.dumps(x, ensure_ascii=False))
+    return "".join(out)
 
 
 def _no_constant(name: str) -> Never:
@@ -860,9 +926,111 @@ def parse_json(text: str | bytes) -> object:
         return json.loads(text, parse_constant=_no_constant)
     except ValueError as e:
         raise DecodeError("$", f"not JSON: {e}") from None
+    except RecursionError:  # the C parser's own limit (a few thousand levels)
+        pass
+    if isinstance(text, bytes):
+        text = text.decode(json.detect_encoding(text), "surrogatepass")
+    return _parse_deep(text)
 
 
-_DEEP = 100_000
+_TOKEN = re.compile(
+    r'[ \t\n\r]*(?:([\[\]{},:])|("(?:[^"\\\x00-\x1f]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4})*")'
+    r"|(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)|(true|false|null))"
+)
+_WORDS: dict[str, object] = {"true": True, "false": False, "null": None}
+
+
+def _parse_deep(text: str) -> object:
+    """`json.loads` without recursion, for JSON nested deeper than it goes
+    (audit/py F6). Strings and numbers are still read by `json.loads`."""
+
+    def bad(at: int) -> Never:
+        raise DecodeError("$", f"not JSON: unexpected text at char {at}")
+
+    # each open container: (the list or dict, the pending key of a dict)
+    stack: list[tuple[list[object] | dict[str, object], str | None]] = []
+    root: list[object] = []
+    pos = 0
+    expect_value = True  # else a `,` or a closer
+    while True:
+        m = _TOKEN.match(text, pos)
+        if m is None:
+            if text[pos:].strip(" \t\n\r") == "" and not stack and root:
+                return root[0]
+            bad(pos)
+        pos = m.end()
+        punct, string, number, word = m.groups()
+        top = stack[-1] if stack else None
+        if expect_value:
+            value: object
+            if punct == "[" or punct == "{":
+                value = [] if punct == "[" else {}
+            elif string is not None:
+                value = json.loads(string)
+            elif number is not None:
+                try:
+                    value = json.loads(number)
+                except ValueError as e:
+                    raise DecodeError("$", f"not JSON: {e}") from None
+            elif word is not None:
+                value = _WORDS[word]
+            elif punct == "]" and top is not None and isinstance(top[0], list) and not top[0]:
+                stack.pop()  # `[]`
+                expect_value = False
+                continue
+            else:
+                bad(m.start())
+            if top is None:
+                if root:
+                    bad(m.start())
+                root.append(value)
+            elif isinstance(top[0], list):
+                top[0].append(value)
+            else:
+                assert top[1] is not None
+                top[0][top[1]] = value
+                stack[-1] = (top[0], None)
+            if isinstance(value, list | dict):
+                stack.append((cast(list[object] | dict[str, object], value), None))
+                if isinstance(value, dict):
+                    # a key, or `}`
+                    m = _TOKEN.match(text, pos)
+                    if m is not None and m.group(1) == "}":
+                        pos = m.end()
+                        stack.pop()
+                        expect_value = False
+                        continue
+                    if m is None or m.group(2) is None:
+                        bad(pos)
+                    pos = m.end()
+                    m2 = _TOKEN.match(text, pos)
+                    if m2 is None or m2.group(1) != ":":
+                        bad(pos)
+                    pos = m2.end()
+                    stack[-1] = (stack[-1][0], json.loads(m.group(2)))
+                continue
+            expect_value = False
+        elif top is None:
+            bad(m.start())
+        elif punct == ",":
+            if isinstance(top[0], dict):
+                m = _TOKEN.match(text, pos)
+                if m is None or m.group(2) is None:
+                    bad(pos)
+                pos = m.end()
+                m2 = _TOKEN.match(text, pos)
+                if m2 is None or m2.group(1) != ":":
+                    bad(pos)
+                pos = m2.end()
+                stack[-1] = (top[0], json.loads(m.group(2)))
+            expect_value = True
+        elif punct == ("]" if isinstance(top[0], list) else "}"):
+            stack.pop()
+        else:
+            bad(m.start())
+
+
+_DEEP = 200_000
 
 
 def _deep() -> None:
@@ -902,12 +1070,29 @@ class Codec[T]:
         """A value from JSON text. Raises `DecodeError` naming the JSON path
         (`$.items[2].qty`) of the first malformed value."""
         _deep()
-        return self._dec(parse_json(text), "$")
+        j = parse_json(text)
+        try:
+            return self._dec(j, "$")
+        except RecursionError:
+            raise DecodeError("$", f"nested too deeply (over {_DEEP} levels)") from None
+
+    def decode_in(self, j: object, path: str, step: str) -> T:
+        """Internal (nested codecs): the value at `step` (`.key`, `[2]`, or
+        `""`) below `path`. Nested decoders get the path `""` and errors add
+        the steps as they pass."""
+        try:
+            return self._dec(j, "")
+        except DecodeError as e:
+            e.within(path, step)
+            raise
 
     def decode_value(self, j: object, path: str = "$") -> T:
         """A value from parsed JSON (`json.loads`), `path` being where `j` is."""
         _deep()
-        return self._dec(j, path)
+        try:
+            return self._dec(j, path)
+        except RecursionError:
+            raise DecodeError(path, f"nested too deeply (over {_DEEP} levels)") from None
 
 
 _ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
@@ -1141,7 +1326,7 @@ def list_codec[A](a: Codec[A]) -> Codec[tuple[A, ...]]:
         if not isinstance(j, list):
             _fail(path, "an array", j)
         xs = cast(list[object], j)
-        return tuple([a.decode_value(x, f"{path}[{i}]") for i, x in enumerate(xs)])
+        return tuple([a.decode_in(x, path, f"[{i}]") for i, x in enumerate(xs)])
 
     return Codec(enc, dec)
 
@@ -1156,7 +1341,7 @@ def option_codec[A](a: Codec[A]) -> Codec[A | None]:
         return None if v is None else a.encode_value(v)
 
     def dec(j: object, path: str) -> A | None:
-        return None if j is None else a.decode_value(j, path)
+        return None if j is None else a.decode_in(j, path, "")
 
     return Codec(enc, dec, nullable=True)
 
@@ -1192,9 +1377,9 @@ def except_codec[E, A](e: Codec[E], a: Codec[A]) -> Codec[Except[E, A]]:
     def dec(j: object, path: str) -> Except[E, A]:
         o = decode_object(j, path, _EXCEPT)
         if "ok" in o:
-            return Ok(a.decode_value(o["ok"], key_path(path, "ok")))
+            return Ok(a.decode_in(o["ok"], path, ".ok"))
         if "error" in o:
-            return Err(e.decode_value(o["error"], key_path(path, "error")))
+            return Err(e.decode_in(o["error"], path, ".error"))
         _fail(path, _EXCEPT, j)
 
     return Codec(enc, dec)
@@ -1214,7 +1399,7 @@ def prod_codec[A, B](a: Codec[A], b: Codec[B]) -> Codec[tuple[A, B]]:
         xs = _as_list(j)
         if xs is None or len(xs) != 2:
             _fail(path, "a pair (an array of 2 elements)", j)
-        return (a.decode_value(xs[0], f"{path}[0]"), b.decode_value(xs[1], f"{path}[1]"))
+        return (a.decode_in(xs[0], path, "[0]"), b.decode_in(xs[1], path, "[1]"))
 
     return Codec(enc, dec)
 
@@ -1235,12 +1420,11 @@ def map_codec[K, V](k: Codec[K], v: Codec[V]) -> Codec[Mapping[K, V]]:
         es = cast(list[object], j)
         out: dict[K, V] = {}
         for i, e in enumerate(es):
-            p = f"{path}[{i}]"
             kv = _as_list(e)
             if kv is None or len(kv) != 2:
-                _fail(p, "a [key, value] pair", e)
-            x = k.decode_value(kv[0], f"{p}[0]")
-            out[x] = v.decode_value(kv[1], f"{p}[1]")
+                _fail(f"{path}[{i}]", "a [key, value] pair", e)
+            x = k.decode_in(kv[0], path, f"[{i}][0]")
+            out[x] = v.decode_in(kv[1], path, f"[{i}][1]")
         if len(out) != len(es):
             raise DecodeError(path, "duplicate key in a map")
         return out
@@ -1259,7 +1443,7 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
         if not isinstance(j, list):
             _fail(path, "an array (a set)", j)
         xs = cast(list[object], j)
-        out = {k.decode_value(x, f"{path}[{i}]"): None for i, x in enumerate(xs)}
+        out = {k.decode_in(x, path, f"[{i}]"): None for i, x in enumerate(xs)}
         if len(out) != len(xs):
             raise DecodeError(path, "duplicate element in a set")
         return out
@@ -1301,7 +1485,7 @@ def decode_field[T](o: Mapping[str, object], path: str, key: str, c: Codec[T]) -
     error. Fields the type does not have are ignored."""
     if key not in o:
         raise DecodeError(path, f'missing field "{key}"')
-    return c.decode_value(o[key], key_path(path, key))
+    return c.decode_in(o[key], path, key_path("", key))
 
 
 def decode_tag[T: str](o: Mapping[str, object], path: str, type_: str, tags: tuple[T, ...]) -> T:

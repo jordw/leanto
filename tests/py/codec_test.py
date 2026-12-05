@@ -347,9 +347,28 @@ def test_codecs_never_lower_the_recursion_limit() -> None:
     try:
         sys.setrecursionlimit(1000)
         assert rt.nat_codec.decode('"1"') == 1
-        assert sys.getrecursionlimit() >= 100_000  # raised, and left raised
+        assert sys.getrecursionlimit() >= 200_000  # raised, and left raised
         sys.setrecursionlimit(250_000)
         assert rt.nat_codec.encode(1) == '"1"'
         assert sys.getrecursionlimit() == 250_000  # never lowered
     finally:
         sys.setrecursionlimit(old)
+
+
+def test_json_deeper_than_the_c_parser_goes() -> None:
+    # audit/py F6: json.loads/json.dumps recurse in C and stop a few thousand
+    # levels deep; valid deeper data round-trips (as in Lean and TypeScript),
+    # and hostile nesting is a DecodeError, never a RecursionError
+    c = T.chain_down(20_000)
+    text = T.chain_codec.encode(c)
+    back = T.chain_codec.decode(text)
+    assert T.chain_codec.encode(back) == text
+    assert T.chain_sum(back) == T.chain_sum(c)
+    assert T.chain_codec.decode(text.encode()) is not None  # bytes too
+    for n in (10_000, 200_000):
+        with pytest.raises(rt.DecodeError) as e:
+            rt.list_codec(rt.nat_codec).decode("[" * n + "]" * n)
+        assert str(e.value) == "$[0]: expected a Nat as a string of decimal digits, got an array"
+    with pytest.raises(rt.DecodeError) as e:
+        rt.list_codec(rt.nat_codec).decode("[" * 10_000 + "]" * 9_999)
+    assert str(e.value).startswith("$: not JSON: ")
