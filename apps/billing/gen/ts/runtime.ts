@@ -100,17 +100,25 @@ export function strContains(s: string, p: string): boolean {
 
 /* String positions (`String.Pos`): UTF-8 byte offsets, as in Lean. A JS
 string is UTF-16, so the functions below read a UTF-8 copy of it, made once
-and kept for the last 4 strings used (`utf8Of`); an ASCII string, where a
-byte offset is a UTF-16 index, needs none. Lean's meaning on any offset:
-mid-character and past the end too (docs/design.md §3.4). */
+and kept for the last 4 strings used (`utf8Of`) until the host's code
+yields (a microtask), so that nothing stays held after the call; an ASCII
+string, where a byte offset is a UTF-16 index, needs none. Lean's meaning
+on any offset: mid-character and past the end too (docs/design.md §3.4). */
 
-// through globalThis, as `utf8` below: no DOM or Node types needed
+// through globalThis, as `utf8` below: no DOM or Node types needed; made on
+// first use, so a program that never reads a position does not make them
 const utf8Codecs = globalThis as unknown as {
   TextEncoder: new () => { encode(s: string): Uint8Array };
   TextDecoder: new () => { decode(u: Uint8Array): string };
 };
-const utf8Encoder = new utf8Codecs.TextEncoder();
-const utf8Decoder = new utf8Codecs.TextDecoder();
+let utf8Encoder: { encode(s: string): Uint8Array } | undefined;
+let utf8Decoder: { decode(u: Uint8Array): string } | undefined;
+function utf8Encode(s: string): Uint8Array {
+  return (utf8Encoder ??= new utf8Codecs.TextEncoder()).encode(s);
+}
+function utf8Decode(u: Uint8Array): string {
+  return (utf8Decoder ??= new utf8Codecs.TextDecoder()).decode(u);
+}
 /** The UTF-8 bytes of the strings used last, least recent first; `null`
 for an ASCII one. Each is keyed by the string object last passed: an equal
 string held elsewhere would be compared character by character on every
@@ -118,6 +126,15 @@ lookup. */
 const utf8Cache = new Map<string, Uint8Array | null>();
 let lastStr: string | undefined;
 let lastUtf8: Uint8Array | null = null;
+let forgetQueued = false;
+
+/** Empties the cache: run once the host's synchronous code is done. */
+function forgetUtf8(): void {
+  utf8Cache.clear();
+  lastStr = undefined;
+  lastUtf8 = null;
+  forgetQueued = false;
+}
 
 function utf8Of(s: string): Uint8Array | null {
   // the same object (or, once, an equal one, which then takes its place)
@@ -127,8 +144,12 @@ function utf8Of(s: string): Uint8Array | null {
   }
   let u = utf8Cache.get(s);
   if (u === undefined) {
-    u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encoder.encode(s);
+    u = /^[\x00-\x7f]*$/.test(s) ? null : utf8Encode(s);
     if (utf8Cache.size >= 4) utf8Cache.delete(utf8Cache.keys().next().value as string);
+    if (!forgetQueued) {
+      forgetQueued = true;
+      void Promise.resolve().then(forgetUtf8);
+    }
   } else {
     utf8Cache.delete(s);
   }
@@ -166,7 +187,7 @@ export function strGet(s: string, p: bigint): string {
   const b = u[i]!;
   if ((b & 0xC0) === 0x80) return "A";
   const w = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
-  return utf8Decoder.decode(u.subarray(i, i + w));
+  return utf8Decode(u.subarray(i, i + w));
 }
 
 /** `String.Pos.Raw.prev`: the start of the character before `p` (of the
@@ -188,14 +209,14 @@ export function strExtract(s: string, b: bigint, e: bigint): string {
   const n = u === null ? s.length : u.length;
   if (b >= e || b >= BigInt(n) || !charStart(u, Number(b))) return "";
   const end = e < BigInt(n) && charStart(u, Number(e)) ? Number(e) : n;
-  return u === null ? s.slice(Number(b), end) : utf8Decoder.decode(u.subarray(Number(b), end));
+  return u === null ? s.slice(Number(b), end) : utf8Decode(u.subarray(Number(b), end));
 }
 
 /** The character at byte `i` (a character start below the size). */
 function charAt(s: string, u: Uint8Array | null, i: number): string {
   if (u === null) return s[i]!;
   const b = u[i]!;
-  return utf8Decoder.decode(u.subarray(i, i + (b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)));
+  return utf8Decode(u.subarray(i, i + (b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4)));
 }
 
 /** `find?` and `Pos.find` with a `Char` or a predicate: the first position
@@ -266,8 +287,7 @@ export function strReplace(s: string, p: string, r: string): string {
 /** `String.toUTF8`: the string's UTF-8 bytes. TextEncoder through globalThis: a host project may
 compile with no DOM or Node types ("types": []); every runtime leanto targets has it. */
 export function utf8(s: string): bigint[] {
-  const E = (globalThis as unknown as { TextEncoder: new () => { encode(s: string): Uint8Array } }).TextEncoder;
-  return Array.from(new E().encode(s), BigInt);
+  return Array.from(utf8Encode(s), BigInt);
 }
 
 /** `panic!`, `get!`, `xs[i]!` out of range: like Lean, print the message and
@@ -553,14 +573,25 @@ version a note of how to undo the change. So a map updated in a loop, through
 a structure field or across calls costs what Lean's does (Lean updates in
 place when nothing else holds the map). Reading an older version first gives
 it its own copy, which is what every update cost before. Iterators run over a
-copy, so the `Map` never changes while it is being read. */
+copy, so the `Map` never changes while it is being read.
+
+An older version reaches every later one through its notes, so a version
+the host keeps would keep every update made after it. So the line is cut:
+once the notes since the line's last copy outnumber twice the map's size
+(and 16), the next update copies the map instead (O(n), so O(1) per update
+amortized), and the version before it keeps its own entries. A kept version
+then holds at most one such stretch of notes and one copy: O(n), however
+many updates follow. */
 class PMap<K, V> implements ReadonlyMap<K, V> {
   #data: Map<K, V> | null;
   #next: PMap<K, V> | null = null;
   #undo: Undo<K, V> = [];
+  /** The notes left since this line's last copy (newest version only). */
+  #run = 0;
 
   constructor(data: Map<K, V>) {
     this.#data = data;
+    if (!inspectInstalled) installInspect();
   }
 
   static byValue<K, V>(m: PMap<K, V>): boolean {
@@ -588,6 +619,7 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     this.#data = data;
     this.#next = null;
     this.#undo = [];
+    this.#run = 0;
     return data;
   }
 
@@ -604,6 +636,10 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     let undo: Undo<K, V> | null = old !== null ? [] : null;
     if (objectKeys && !(data instanceof ValueMap)) {
       data = new ValueMap(data);
+      undo = null;
+    } else if (old !== null && old.#run > 2 * data.size + 16) {
+      // cut the line: `old` keeps its entries, the update gets a copy
+      data = copyMap(data);
       undo = null;
     }
     const d = data;
@@ -623,9 +659,11 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
       },
     );
     const out = new PMap(d);
+    out.#run = old.#run + u.length;
     old.#data = null;
     old.#next = out;
     old.#undo = u;
+    old.#run = 0;
     return out;
   }
 
@@ -660,11 +698,21 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
   [Symbol.iterator](): ReturnType<Map<K, V>["entries"]> {
     return this.entries();
   }
+}
 
-  /** Node's `console.log` shows the entries. */
-  [Symbol.for("nodejs.util.inspect.custom")](): Map<K, V> {
-    return new Map(this.#own());
-  }
+/** Node's `console.log` shows a map's entries. Installed on the first map
+made, not as a method: bundlers keep a class with a computed method name
+(`[Symbol.for(…)]`), and with it the map code, in a program with no map. */
+let inspectInstalled = false;
+function installInspect(): void {
+  inspectInstalled = true;
+  Object.defineProperty(PMap.prototype, Symbol.for("nodejs.util.inspect.custom"), {
+    value: function (this: ReadonlyMap<unknown, unknown>): Map<unknown, unknown> {
+      return new Map(this);
+    },
+    writable: true,
+    configurable: true,
+  });
 }
 
 /** A map from host entries; use it for maps whose keys are objects. */
@@ -784,6 +832,61 @@ export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefin
   if (a.size !== b.size) return false;
   for (const k of a.keys()) if (!b.has(k)) return false;
   return true;
+}
+
+// For host code and its tests. A map from generated code (`PMap`) keeps its
+// entries in private fields, so host tools see an object with no properties:
+// `assert.deepStrictEqual` calls any two such maps equal, `structuredClone`
+// and `JSON.stringify` give `{}`, and it is not `instanceof Map`.
+
+/** Whether `a` and `b` are equal Lean values: numbers, strings, booleans,
+`null`/`undefined` by `===`, arrays element by element, maps and sets by
+`mapEquals`, structures and union values field by field (their own
+enumerable properties). */
+export function valueEquals(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!valueEquals(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const am = isMap(a), bm = isMap(b);
+  if (am || bm) return am && bm && mapEquals(a, b);
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) {
+    if (!Object.hasOwn(b, k)) return false;
+    if (!valueEquals((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  }
+  return true;
+}
+
+function isMap(x: object): x is ReadonlyMap<unknown, unknown> {
+  return x instanceof Map || x instanceof PMap;
+}
+
+/** Whether two maps (or sets) have the same keys, compared as `b` compares
+them (by value for maps from generated code or `rt.mapOf`), and equal values
+(`eq`, by default `valueEquals`). Use it, not `assert.deepStrictEqual`, to
+compare generated maps: `assert.ok(rt.mapEquals(a, b))`. */
+export function mapEquals<K, V>(
+  a: ReadonlyMap<K, V>,
+  b: ReadonlyMap<K, V>,
+  eq: (x: V, y: V) => boolean = valueEquals,
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (!b.has(k) || !eq(v, b.get(k) as V)) return false;
+  return true;
+}
+
+/** A host `Map` with `m`'s entries, for host tools: `assert.deepStrictEqual`
+compares two of them by their entries (object keys by value too), and
+`structuredClone` copies them. Its own lookups compare object keys by
+identity, as any `Map`'s do: look up with the keys it holds. */
+export function toMap<K, V>(m: ReadonlyMap<K, V>): Map<K, V> {
+  return new Map(m);
 }
 
 // `Array` functions with a `start`/`stop` range: `stop` is clamped to the
@@ -1017,9 +1120,15 @@ export function uintCodec(bits: number): Codec<bigint> {
   let c = uintCodecs.get(bits);
   if (c === undefined) {
     const bound = 1n << BigInt(bits);
+    const digits = (bound - 1n).toString().length;
     c = {
       encode: (v) => v.toString(),
       decode: (j, path = "$") => {
+        // more digits than the bound has: out of range, without parsing
+        // them (quadratic in their number) or echoing them all
+        if (typeof j === "string" && j.length > digits && /^[1-9][0-9]*$/.test(j)) {
+          throw new DecodeError(path, `${j.slice(0, digits)}… (${j.length} digits) is out of range for UInt${bits}`);
+        }
         const n = decodeBig(j, path, `a UInt${bits}`, false);
         if (n >= bound) throw new DecodeError(path, `${n} is out of range for UInt${bits}`);
         return n;
@@ -1186,7 +1295,8 @@ export function decodeField<T>(o: { readonly [key: string]: unknown }, path: str
 
 /** The `"tag"` of a union value: one of `tags`. */
 export function decodeTag<const T extends readonly string[]>(o: { readonly [key: string]: unknown }, path: string, type: string, tags: T): T[number] {
-  const t = o["tag"];
+  // an own property only, as in `decodeField`: not one inherited
+  const t = Object.hasOwn(o, "tag") ? o["tag"] : undefined;
   if (typeof t === "string" && tags.includes(t)) return t;
   return fail(keyPath(path, "tag"), `a constructor of ${type} (${tags.map((x) => JSON.stringify(x)).join(", ")})`, t);
 }
