@@ -148,6 +148,8 @@ To release:
    (`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`, naming
    each line). Run `bin/test --update`: the version is in the generated
    runtimes, and `tests/runtimes` installs them at the new tag.
+   Also `ref=` in `init.sh` (`tests/init/run.sh` checks it is `v<version>`),
+   and point the README's quick start at `<tag>/init.sh` (no `--ref`).
 2. Move the "Unreleased" entries in `CHANGELOG.md` under `## [<version>]`.
 3. Merge, then push the tag `v<version>`. The
    [release workflow](.github/workflows/release.yml) builds the standalone

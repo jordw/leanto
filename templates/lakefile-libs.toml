@@ -1,0 +1,13 @@
+
+# Written by leanto init: the rules ({{name}}), what they promise (Specs)
+# and the proofs (Proofs). `lake build` builds all three.
+[[lean_lib]]
+name = "{{name}}"
+
+[[lean_lib]]
+name = "Specs"
+globs = ["Specs.+"]
+
+[[lean_lib]]
+name = "Proofs"
+globs = ["Proofs.+"]
