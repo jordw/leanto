@@ -1318,7 +1318,7 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   -- type in `Codecs.NAT`), its enum constants, its constructor records
   let scope : List String := match d with
     | .struct _ _ fs => fs.map (member ·.name)
-    | .enum _ cs => cs.map (escape ∘ TS.sanitize)
+    | .enum _ cs _ => cs.map (escape ∘ TS.sanitize)
     | .union .. => []
   let ctors ← match d with
     | .union n _ cs => cs.mapM (ctorName n ·.name)
