@@ -119,6 +119,137 @@ def string_split_on(s: str, sep: str) -> tuple[str, ...]:
     return (s,) if sep == "" else tuple(s.split(sep))
 
 
+# String positions (`String.Pos`): UTF-8 byte offsets, as in Lean. A Python
+# str holds code points, so a non-ASCII string is read through its UTF-8
+# encoding, made once and kept for the last 4 strings used; an ASCII one
+# (`isascii`, O(1)) is indexed directly. Lean's meaning on any offset:
+# mid-character and past the end too (docs/design.md §3.4).
+
+# The encodings of the strings used last, least recent first, each keyed by
+# the string object last passed (an equal string held elsewhere would be
+# compared character by character on every lookup); `_utf8_last` the last.
+_utf8_cache: dict[str, bytes] = {}
+_utf8_last: tuple[str, bytes] = ("", b"")
+
+
+def _utf8(s: str) -> bytes:
+    global _utf8_last
+    last = _utf8_last
+    if s is last[0]:
+        return last[1]
+    u = _utf8_cache.pop(s, None)
+    if u is None:
+        u = s.encode()
+        if len(_utf8_cache) >= 4:
+            _utf8_cache.pop(next(iter(_utf8_cache)), None)
+    _utf8_cache[s] = u
+    _utf8_last = (s, u)
+    return u
+
+
+def string_utf8_size(s: str) -> int:
+    """`String.utf8ByteSize`."""
+    return len(s) if s.isascii() else len(_utf8(s))
+
+
+def string_is_valid(s: str, p: int) -> bool:
+    """`String.Pos.Raw.isValid`: the end, or the start of a character."""
+    if s.isascii():
+        return p <= len(s)
+    u = _utf8(s)
+    return p == len(u) or (p < len(u) and u[p] & 0xC0 != 0x80)
+
+
+def string_get(s: str, p: int) -> str:
+    """`String.Pos.Raw.get`: the character starting at byte `p`, else `'A'`."""
+    if s.isascii():
+        return s[p] if p < len(s) else "A"
+    u = _utf8(s)
+    if p >= len(u) or u[p] & 0xC0 == 0x80:
+        return "A"
+    b = u[p]
+    w = 1 if b < 0x80 else 2 if b < 0xE0 else 3 if b < 0xF0 else 4
+    return u[p:p + w].decode()
+
+
+def string_prev(s: str, p: int) -> int:
+    """`String.Pos.Raw.prev`: the start of the character before `p` (of the
+    one `p` is inside), `p - 1` past the end, `0` at `0`."""
+    n = len(s) if s.isascii() else len(_utf8(s))
+    if p == 0:
+        return 0
+    if p > n or s.isascii():
+        return p - 1
+    u = _utf8(s)
+    i = p - 1
+    while i > 0 and u[i] & 0xC0 == 0x80:
+        i -= 1
+    return i
+
+
+def string_extract(s: str, b: int, e: int) -> str:
+    """`String.Pos.Raw.extract`: the bytes from `b` to `e`; nothing unless `b`
+    starts a character before `e`, and up to the end if `e` is not a
+    position."""
+    if s.isascii():
+        return s[b:e] if b < e else ""
+    u = _utf8(s)
+    n = len(u)
+    if b >= e or b >= n or u[b] & 0xC0 == 0x80:
+        return ""
+    end = e if e < n and u[e] & 0xC0 != 0x80 else n
+    return u[b:end].decode()
+
+
+def _char_at(u: bytes, i: int) -> str:
+    b = u[i]
+    return u[i:i + (1 if b < 0x80 else 2 if b < 0xE0 else 3 if b < 0xF0 else 4)].decode()
+
+
+def string_find(s: str, p: Callable[[str], bool], q: int) -> int | None:
+    """`find?` and `Pos.find` with a `Char` or a predicate: the first
+    position at or after `q` (a valid one) whose character satisfies `p`."""
+    if s.isascii():
+        for i in range(q, len(s)):
+            if p(s[i]):
+                return i
+        return None
+    u = _utf8(s)
+    i = q
+    while i < len(u):
+        c = _char_at(u, i)
+        if p(c):
+            return i
+        i += len(c.encode())
+    return None
+
+
+def string_rev_find(s: str, p: Callable[[str], bool], q: int) -> int | None:
+    """`revFind?` and `Pos.revFind?`: the last position before `q` (a valid
+    one) whose character satisfies `p`."""
+    if s.isascii():
+        for i in range(q - 1, -1, -1):
+            if p(s[i]):
+                return i
+        return None
+    u = _utf8(s)
+    i = q
+    while i > 0:
+        i -= 1
+        while i > 0 and u[i] & 0xC0 == 0x80:
+            i -= 1
+        if p(_char_at(u, i)):
+            return i
+    return None
+
+
+def string_find_str(s: str, pat: str, q: int) -> int | None:
+    """`find?` and `Pos.find` with a string: where `pat` first occurs at or
+    after `q` (a valid position; the empty string occurs at `q`)."""
+    i = s.find(pat, q) if s.isascii() else _utf8(s).find(pat.encode(), q)
+    return None if i < 0 else i
+
+
 def string_contains(s: str, p: str) -> bool:
     """`String.contains` with a string pattern (the empty one occurs
     everywhere)."""
