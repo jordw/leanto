@@ -1619,3 +1619,75 @@ func ModI53(a, b int64) int64 { return I53(IntOf(a).Mod(IntOf(b))) }
 
 // I53ToN53 is Int53.toNat53: negatives are zero.
 func I53ToN53(a int64) uint64 { return uint64(max(a, 0)) }
+
+// encoding/json
+//
+// Generated types have exported fields, so encoding/json accepts them, but
+// it cannot see inside Nat, Int, Option, Except and HashMap (unexported
+// fields): it would write {} and read back zero values without an error.
+// Nat and Int marshal as the codecs do (a string of decimal digits); the
+// others refuse, pointing to the codecs (audit/go G12).
+
+// MarshalJSON is n as the codecs write it: "42".
+func (n Nat) MarshalJSON() ([]byte, error) { return []byte(`"` + n.String() + `"`), nil }
+
+// UnmarshalJSON reads a string of decimal digits without leading zeros.
+func (n *Nat) UnmarshalJSON(b []byte) error {
+	s, ok := jsonDigits(b, false)
+	if !ok {
+		return fmt.Errorf("leanto: a Nat is JSON as a string of decimal digits, not %s", b)
+	}
+	*n = NatFromString(s)
+	return nil
+}
+
+// MarshalJSON is a as the codecs write it: "-42".
+func (a Int) MarshalJSON() ([]byte, error) { return []byte(`"` + a.String() + `"`), nil }
+
+// UnmarshalJSON reads a string of decimal digits, with an optional - (not -0).
+func (a *Int) UnmarshalJSON(b []byte) error {
+	s, ok := jsonDigits(b, true)
+	if !ok {
+		return fmt.Errorf("leanto: an Int is JSON as a string of decimal digits, not %s", b)
+	}
+	*a = IntFromString(s)
+	return nil
+}
+
+// jsonDigits is the text of a JSON string of decimal digits without
+// leading zeros (with an optional -, never -0, when signed).
+func jsonDigits(b []byte, signed bool) (string, bool) {
+	if len(b) < 2 || b[0] != '"' || b[len(b)-1] != '"' {
+		return "", false
+	}
+	s := string(b[1 : len(b)-1])
+	d := s
+	if signed {
+		d = strings.TrimPrefix(s, "-")
+	}
+	ok := (d == "0" || (d != "" && d[0] != '0' && strings.Trim(d, "0123456789") == "")) && s != "-0"
+	return s, ok
+}
+
+func noEncodingJSON(typ string) error {
+	return fmt.Errorf("leanto: encoding/json cannot encode or decode an rt.%s: use the leanto codecs (rt.%sCodec, or the <Type>Codec() of the generated type holding it)", typ, typ)
+}
+
+// MarshalJSON refuses: use rt.OptionCodec (an Option of an Option, or of
+// Unit, is not null-or-value).
+func (Option[T]) MarshalJSON() ([]byte, error) { return nil, noEncodingJSON("Option") }
+
+// UnmarshalJSON refuses: use rt.OptionCodec.
+func (*Option[T]) UnmarshalJSON([]byte) error { return noEncodingJSON("Option") }
+
+// MarshalJSON refuses: use rt.ExceptCodec.
+func (Except[E, A]) MarshalJSON() ([]byte, error) { return nil, noEncodingJSON("Except") }
+
+// UnmarshalJSON refuses: use rt.ExceptCodec.
+func (*Except[E, A]) UnmarshalJSON([]byte) error { return noEncodingJSON("Except") }
+
+// MarshalJSON refuses: use rt.MapCodec (or rt.SetCodec).
+func (HashMap[K, V]) MarshalJSON() ([]byte, error) { return nil, noEncodingJSON("Map") }
+
+// UnmarshalJSON refuses: use rt.MapCodec (or rt.SetCodec).
+func (*HashMap[K, V]) UnmarshalJSON([]byte) error { return noEncodingJSON("Map") }
