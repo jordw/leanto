@@ -48,7 +48,8 @@
    ["Fixtures.ArrayLoops",
     "Fixtures.StrPos",
     "Fixtures.Aliasing",
-    "Fixtures.Cases"],
+    "Fixtures.Cases",
+    "Fixtures.GenericOption"],
    "instToStringArray": ["Fixtures.Aliasing"],
    "instInhabitedNat": ["Fixtures.Regress", "Fixtures.Semantics"],
    "instInhabitedList": ["Fixtures.Regress", "Fixtures.Semantics"],
@@ -36031,12 +36032,31 @@
        "k": "named",
        "args": [{"name": "b", "k": "var"}]},
       "name": "inner"},
-     {"ty": "nat", "name": "count"}]}],
+     {"ty": "nat", "name": "count"}]},
+   {"params": ["a"],
+    "name": "Fixtures.GenericOption.Tree",
+    "k": "union",
+    "ctors":
+    [{"name": "leaf", "fields": []},
+     {"name": "node",
+      "fields":
+      [{"ty":
+        {"name": "Fixtures.GenericOption.Tree",
+         "k": "named",
+         "args": [{"name": "a", "k": "var"}]},
+        "name": "l"},
+       {"ty": {"name": "a", "k": "var"}, "name": "v"},
+       {"ty":
+        {"name": "Fixtures.GenericOption.Tree",
+         "k": "named",
+         "args": [{"name": "a", "k": "var"}]},
+        "name": "r"}]}]}],
   "shared": {},
   "module": "Fixtures.GenericOption",
   "hidden":
   ["Fixtures.GenericOption.Trail._boxed.OptionT",
    "Fixtures.GenericOption.Boxes",
+   "Fixtures.GenericOption.Tree",
    "Fixtures.GenericOption.holderLast._boxed.OptionT",
    "Fixtures.GenericOption.lastAcc._boxed.OptionT",
    "Fixtures.GenericOption.lastOf._boxed.OptionOptionT",
@@ -36063,6 +36083,11 @@
    "Fixtures.GenericOption.showTrail",
    "Fixtures.GenericOption.showNested3",
    "Fixtures.GenericOption.showBoxes",
+   "Fixtures.GenericOption.Tree.insert",
+   "Fixtures.GenericOption.Tree.toList",
+   "Fixtures.GenericOption.Tree.isLeaf",
+   "Fixtures.GenericOption.Tree.map",
+   "Fixtures.GenericOption.treeOpt",
    "Fixtures.GenericOption.parseOpt"],
   "fns":
   [{"typeParams": ["t"],
@@ -37199,7 +37224,626 @@
              "field": "all"}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 136, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 144, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"name": "Fixtures.GenericOption.Tree", "k": "named", "args": ["nat"]},
+    "params":
+    [{"ty":
+      {"name": "Fixtures.GenericOption.Tree", "k": "named", "args": ["nat"]},
+      "name": "x"},
+     {"ty": "nat", "name": "x2"}],
+    "name": "Fixtures.GenericOption.Tree.insert",
+    "exported": false,
+    "body":
+    [{"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty":
+      {"of":
+       {"name": "Fixtures.GenericOption.Tree", "k": "named", "args": ["nat"]},
+       "k": "list"},
+      "name": "rStack",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "vStack",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty":
+      {"of":
+       {"name": "Fixtures.GenericOption.Tree", "k": "named", "args": ["nat"]},
+       "k": "list"},
+      "name": "lStack",
+      "k": "var"},
+     {"value": {"op": "stack_new", "k": "prim", "args": []},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "siteStack",
+      "k": "var"},
+     {"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+      "ty": "nat",
+      "name": "depth",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"ty":
+        {"name": "Fixtures.GenericOption.Tree", "k": "named", "args": ["nat"]},
+        "scrut": {"name": "x", "k": "var"},
+        "k": "match",
+        "default": null,
+        "arms":
+        [{"ctor": "leaf",
+          "body":
+          [{"value":
+            {"ty": "Fixtures.GenericOption.Tree",
+             "k": "construct",
+             "ctor": "node",
+             "args":
+             {"v": {"name": "x2", "k": "var"},
+              "r": {"name": "x", "k": "var"},
+              "l": {"name": "x", "k": "var"}}},
+            "ty":
+            {"name": "Fixtures.GenericOption.Tree",
+             "k": "named",
+             "args": ["nat"]},
+            "name": "result",
+            "k": "var"},
+           {"k": "loop",
+            "body":
+            [{"then":
+              [{"value": {"name": "result", "k": "var"}, "k": "return"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"depth":
+                 {"op": "nat_sub",
+                  "k": "prim",
+                  "args":
+                  [{"name": "depth", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"value":
+                {"op": "stack_top",
+                 "k": "prim",
+                 "args": [{"name": "siteStack", "k": "var"}]},
+                "ty": "nat",
+                "name": "site",
+                "k": "let"},
+               {"targets":
+                {"siteStack":
+                 {"op": "stack_pop",
+                  "k": "prim",
+                  "args": [{"name": "siteStack", "k": "var"}]}},
+                "k": "assign"},
+               {"then":
+                [{"value":
+                  {"op": "stack_top",
+                   "k": "prim",
+                   "args": [{"name": "rStack", "k": "var"}]},
+                  "ty":
+                  {"name": "Fixtures.GenericOption.Tree",
+                   "k": "named",
+                   "args": ["nat"]},
+                  "name": "r4",
+                  "k": "let"},
+                 {"targets":
+                  {"rStack":
+                   {"op": "stack_pop",
+                    "k": "prim",
+                    "args": [{"name": "rStack", "k": "var"}]}},
+                  "k": "assign"},
+                 {"value":
+                  {"op": "stack_top",
+                   "k": "prim",
+                   "args": [{"name": "vStack", "k": "var"}]},
+                  "ty": "nat",
+                  "name": "v2",
+                  "k": "let"},
+                 {"targets":
+                  {"vStack":
+                   {"op": "stack_pop",
+                    "k": "prim",
+                    "args": [{"name": "vStack", "k": "var"}]}},
+                  "k": "assign"},
+                 {"value": {"name": "result", "k": "var"},
+                  "ty":
+                  {"name": "Fixtures.GenericOption.Tree",
+                   "k": "named",
+                   "args": ["nat"]},
+                  "name": "r22",
+                  "k": "let"},
+                 {"targets":
+                  {"result":
+                   {"ty": "Fixtures.GenericOption.Tree",
+                    "k": "construct",
+                    "ctor": "node",
+                    "args":
+                    {"v": {"name": "v2", "k": "var"},
+                     "r": {"name": "r4", "k": "var"},
+                     "l": {"name": "r22", "k": "var"}}}},
+                  "k": "assign"},
+                 {"k": "continue"}],
+                "k": "if",
+                "else":
+                [{"then":
+                  [{"value":
+                    {"op": "stack_top",
+                     "k": "prim",
+                     "args": [{"name": "lStack", "k": "var"}]},
+                    "ty":
+                    {"name": "Fixtures.GenericOption.Tree",
+                     "k": "named",
+                     "args": ["nat"]},
+                    "name": "l2",
+                    "k": "let"},
+                   {"targets":
+                    {"lStack":
+                     {"op": "stack_pop",
+                      "k": "prim",
+                      "args": [{"name": "lStack", "k": "var"}]}},
+                    "k": "assign"},
+                   {"value":
+                    {"op": "stack_top",
+                     "k": "prim",
+                     "args": [{"name": "vStack", "k": "var"}]},
+                    "ty": "nat",
+                    "name": "v3",
+                    "k": "let"},
+                   {"targets":
+                    {"vStack":
+                     {"op": "stack_pop",
+                      "k": "prim",
+                      "args": [{"name": "vStack", "k": "var"}]}},
+                    "k": "assign"},
+                   {"value": {"name": "result", "k": "var"},
+                    "ty":
+                    {"name": "Fixtures.GenericOption.Tree",
+                     "k": "named",
+                     "args": ["nat"]},
+                    "name": "r32",
+                    "k": "let"},
+                   {"targets":
+                    {"result":
+                     {"ty": "Fixtures.GenericOption.Tree",
+                      "k": "construct",
+                      "ctor": "node",
+                      "args":
+                      {"v": {"name": "v3", "k": "var"},
+                       "r": {"name": "r32", "k": "var"},
+                       "l": {"name": "l2", "k": "var"}}}},
+                    "k": "assign"},
+                   {"k": "continue"}],
+                  "k": "if",
+                  "else": [{"k": "unreachable"}],
+                  "cond":
+                  {"op": "nat_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "site", "k": "var"},
+                    {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}],
+                "cond":
+                {"op": "nat_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "site", "k": "var"},
+                  {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}],
+              "cond":
+              {"op": "nat_eq",
+               "k": "prim",
+               "args":
+               [{"name": "depth", "k": "var"},
+                {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+          "binds": {}},
+         {"ctor": "node",
+          "body":
+          [{"then":
+            [{"targets":
+              {"rStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "rStack", "k": "var"}, {"name": "r", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"vStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "vStack", "k": "var"}, {"name": "v", "k": "var"}]}},
+              "k": "assign"},
+             {"targets":
+              {"siteStack":
+               {"op": "stack_push",
+                "k": "prim",
+                "args":
+                [{"name": "siteStack", "k": "var"},
+                 {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"targets":
+              {"depth":
+               {"op": "nat_add",
+                "k": "prim",
+                "args":
+                [{"name": "depth", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+              "k": "assign"},
+             {"targets": {"x": {"name": "l", "k": "var"}}, "k": "assign"},
+             {"k": "continue"}],
+            "k": "if",
+            "else":
+            [{"then":
+              [{"targets":
+                {"lStack":
+                 {"op": "stack_push",
+                  "k": "prim",
+                  "args":
+                  [{"name": "lStack", "k": "var"}, {"name": "l", "k": "var"}]}},
+                "k": "assign"},
+               {"targets":
+                {"vStack":
+                 {"op": "stack_push",
+                  "k": "prim",
+                  "args":
+                  [{"name": "vStack", "k": "var"}, {"name": "v", "k": "var"}]}},
+                "k": "assign"},
+               {"targets":
+                {"siteStack":
+                 {"op": "stack_push",
+                  "k": "prim",
+                  "args":
+                  [{"name": "siteStack", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"targets":
+                {"depth":
+                 {"op": "nat_add",
+                  "k": "prim",
+                  "args":
+                  [{"name": "depth", "k": "var"},
+                   {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"},
+               {"targets": {"x": {"name": "r", "k": "var"}}, "k": "assign"},
+               {"k": "continue"}],
+              "k": "if",
+              "else":
+              [{"value": {"name": "x", "k": "var"},
+                "ty":
+                {"name": "Fixtures.GenericOption.Tree",
+                 "k": "named",
+                 "args": ["nat"]},
+                "name": "result2",
+                "k": "var"},
+               {"k": "loop",
+                "body":
+                [{"then":
+                  [{"value": {"name": "result2", "k": "var"}, "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"targets":
+                    {"depth":
+                     {"op": "nat_sub",
+                      "k": "prim",
+                      "args":
+                      [{"name": "depth", "k": "var"},
+                       {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+                    "k": "assign"},
+                   {"value":
+                    {"op": "stack_top",
+                     "k": "prim",
+                     "args": [{"name": "siteStack", "k": "var"}]},
+                    "ty": "nat",
+                    "name": "site2",
+                    "k": "let"},
+                   {"targets":
+                    {"siteStack":
+                     {"op": "stack_pop",
+                      "k": "prim",
+                      "args": [{"name": "siteStack", "k": "var"}]}},
+                    "k": "assign"},
+                   {"then":
+                    [{"value":
+                      {"op": "stack_top",
+                       "k": "prim",
+                       "args": [{"name": "rStack", "k": "var"}]},
+                      "ty":
+                      {"name": "Fixtures.GenericOption.Tree",
+                       "k": "named",
+                       "args": ["nat"]},
+                      "name": "r5",
+                      "k": "let"},
+                     {"targets":
+                      {"rStack":
+                       {"op": "stack_pop",
+                        "k": "prim",
+                        "args": [{"name": "rStack", "k": "var"}]}},
+                      "k": "assign"},
+                     {"value":
+                      {"op": "stack_top",
+                       "k": "prim",
+                       "args": [{"name": "vStack", "k": "var"}]},
+                      "ty": "nat",
+                      "name": "v4",
+                      "k": "let"},
+                     {"targets":
+                      {"vStack":
+                       {"op": "stack_pop",
+                        "k": "prim",
+                        "args": [{"name": "vStack", "k": "var"}]}},
+                      "k": "assign"},
+                     {"value": {"name": "result2", "k": "var"},
+                      "ty":
+                      {"name": "Fixtures.GenericOption.Tree",
+                       "k": "named",
+                       "args": ["nat"]},
+                      "name": "r23",
+                      "k": "let"},
+                     {"targets":
+                      {"result2":
+                       {"ty": "Fixtures.GenericOption.Tree",
+                        "k": "construct",
+                        "ctor": "node",
+                        "args":
+                        {"v": {"name": "v4", "k": "var"},
+                         "r": {"name": "r5", "k": "var"},
+                         "l": {"name": "r23", "k": "var"}}}},
+                      "k": "assign"},
+                     {"k": "continue"}],
+                    "k": "if",
+                    "else":
+                    [{"then":
+                      [{"value":
+                        {"op": "stack_top",
+                         "k": "prim",
+                         "args": [{"name": "lStack", "k": "var"}]},
+                        "ty":
+                        {"name": "Fixtures.GenericOption.Tree",
+                         "k": "named",
+                         "args": ["nat"]},
+                        "name": "l3",
+                        "k": "let"},
+                       {"targets":
+                        {"lStack":
+                         {"op": "stack_pop",
+                          "k": "prim",
+                          "args": [{"name": "lStack", "k": "var"}]}},
+                        "k": "assign"},
+                       {"value":
+                        {"op": "stack_top",
+                         "k": "prim",
+                         "args": [{"name": "vStack", "k": "var"}]},
+                        "ty": "nat",
+                        "name": "v5",
+                        "k": "let"},
+                       {"targets":
+                        {"vStack":
+                         {"op": "stack_pop",
+                          "k": "prim",
+                          "args": [{"name": "vStack", "k": "var"}]}},
+                        "k": "assign"},
+                       {"value": {"name": "result2", "k": "var"},
+                        "ty":
+                        {"name": "Fixtures.GenericOption.Tree",
+                         "k": "named",
+                         "args": ["nat"]},
+                        "name": "r33",
+                        "k": "let"},
+                       {"targets":
+                        {"result2":
+                         {"ty": "Fixtures.GenericOption.Tree",
+                          "k": "construct",
+                          "ctor": "node",
+                          "args":
+                          {"v": {"name": "v5", "k": "var"},
+                           "r": {"name": "r33", "k": "var"},
+                           "l": {"name": "l3", "k": "var"}}}},
+                        "k": "assign"},
+                       {"k": "continue"}],
+                      "k": "if",
+                      "else": [{"k": "unreachable"}],
+                      "cond":
+                      {"op": "nat_eq",
+                       "k": "prim",
+                       "args":
+                       [{"name": "site2", "k": "var"},
+                        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}],
+                    "cond":
+                    {"op": "nat_eq",
+                     "k": "prim",
+                     "args":
+                     [{"name": "site2", "k": "var"},
+                      {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}],
+                  "cond":
+                  {"op": "nat_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "depth", "k": "var"},
+                    {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}],
+              "cond":
+              {"op": "nat_lt",
+               "k": "prim",
+               "args":
+               [{"name": "v", "k": "var"}, {"name": "x2", "k": "var"}]}}],
+            "cond":
+            {"op": "nat_lt",
+             "k": "prim",
+             "args": [{"name": "x2", "k": "var"}, {"name": "v", "k": "var"}]}}],
+          "binds": {"v": "v", "r": "r", "l": "l"}}]}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 149, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
+    "params":
+    [{"ty":
+      {"name": "Fixtures.GenericOption.Tree",
+       "k": "named",
+       "args": [{"name": "a", "k": "var"}]},
+      "name": "x"}],
+    "name": "Fixtures.GenericOption.Tree.toList",
+    "exported": false,
+    "body":
+    [{"ty":
+      {"name": "Fixtures.GenericOption.Tree",
+       "k": "named",
+       "args": [{"name": "a", "k": "var"}]},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "leaf",
+        "body":
+        [{"value": {"op": "list_nil", "k": "prim", "args": []}, "k": "return"}],
+        "binds": {}},
+       {"ctor": "node",
+        "body":
+        [{"value":
+          {"op": "list_append",
+           "k": "prim",
+           "args":
+           [{"op": "list_append",
+             "k": "prim",
+             "args":
+             [{"k": "call",
+               "fn": "Fixtures.GenericOption.Tree.toList",
+               "args": [{"name": "l", "k": "var"}]},
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"name": "v", "k": "var"},
+                {"op": "list_nil", "k": "prim", "args": []}]}]},
+            {"k": "call",
+             "fn": "Fixtures.GenericOption.Tree.toList",
+             "args": [{"name": "r", "k": "var"}]}]},
+          "k": "return"}],
+        "binds": {"v": "v", "r": "r", "l": "l"}}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 154, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"name": "Fixtures.GenericOption.Tree",
+       "k": "named",
+       "args": [{"name": "a", "k": "var"}]},
+      "name": "x"}],
+    "name": "Fixtures.GenericOption.Tree.isLeaf",
+    "exported": false,
+    "body":
+    [{"ty":
+      {"name": "Fixtures.GenericOption.Tree",
+       "k": "named",
+       "args": [{"name": "a", "k": "var"}]},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "leaf",
+        "body":
+        [{"value": {"lit": {"value": true, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "node",
+        "body":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {"v": "v", "r": "r", "l": "l"}}]}]},
+   {"typeParams": ["a", "b"],
+    "source": {"line": 159, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret":
+    {"name": "Fixtures.GenericOption.Tree",
+     "k": "named",
+     "args": [{"name": "b", "k": "var"}]},
+    "params":
+    [{"ty":
+      {"ret": {"name": "b", "k": "var"},
+       "k": "fn",
+       "args": [{"name": "a", "k": "var"}]},
+      "name": "f"},
+     {"ty":
+      {"name": "Fixtures.GenericOption.Tree",
+       "k": "named",
+       "args": [{"name": "a", "k": "var"}]},
+      "name": "x"}],
+    "name": "Fixtures.GenericOption.Tree.map",
+    "exported": false,
+    "body":
+    [{"ty":
+      {"name": "Fixtures.GenericOption.Tree",
+       "k": "named",
+       "args": [{"name": "a", "k": "var"}]},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "leaf",
+        "body":
+        [{"value":
+          {"ty": "Fixtures.GenericOption.Tree",
+           "k": "construct",
+           "ctor": "leaf",
+           "args": {}},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "node",
+        "body":
+        [{"value":
+          {"ty": "Fixtures.GenericOption.Tree",
+           "k": "construct",
+           "ctor": "node",
+           "args":
+           {"v":
+            {"k": "apply",
+             "fn": {"name": "f", "k": "var"},
+             "args": [{"name": "v", "k": "var"}]},
+            "r":
+            {"k": "call",
+             "fn": "Fixtures.GenericOption.Tree.map",
+             "args": [{"name": "f", "k": "var"}, {"name": "r", "k": "var"}]},
+            "l":
+            {"k": "call",
+             "fn": "Fixtures.GenericOption.Tree.map",
+             "args": [{"name": "f", "k": "var"}, {"name": "l", "k": "var"}]}}},
+          "k": "return"}],
+        "binds": {"v": "v", "r": "r", "l": "l"}}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 164, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret": "string",
+    "params":
+    [{"ty":
+      {"of":
+       {"name": "Fixtures.GenericOption.Tree",
+        "k": "named",
+        "args": [{"name": "a", "k": "var"}]},
+       "k": "option"},
+      "name": "x"}],
+    "name": "Fixtures.GenericOption.treeOpt",
+    "exported": false,
+    "body":
+    [{"ty":
+      {"of":
+       {"name": "Fixtures.GenericOption.Tree",
+        "k": "named",
+        "args": [{"name": "a", "k": "var"}]},
+       "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": "none", "k": "str"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"then":
+          [{"value": {"lit": {"value": "leaf", "k": "str"}, "k": "lit"},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"value": {"lit": {"value": "node", "k": "str"}, "k": "lit"},
+            "k": "return"}],
+          "cond":
+          {"k": "call",
+           "fn": "Fixtures.GenericOption.Tree.isLeaf",
+           "args": [{"name": "val", "k": "var"}]}}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 169, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params": [{"ty": "string", "name": "s"}],
     "name": "Fixtures.GenericOption.parseOpt",
@@ -37222,7 +37866,7 @@
        [{"name": "s", "k": "var"},
         {"lit": {"value": "-", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 138, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 171, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": {"of": {"of": "nat", "k": "option"}, "k": "list"},
     "params": [{"ty": "string", "name": "arg"}],
     "name": "Fixtures.GenericOption.parseOpts",
@@ -37258,7 +37902,7 @@
        [{"name": "arg", "k": "var"},
         {"lit": {"value": "", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 142, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 175, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "w"}, {"ty": "string", "name": "arg"}],
     "name": "Fixtures.GenericOption.runGeneric",
@@ -37281,7 +37925,7 @@
             "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
            "k": "return"}]}}},
       "ty": {"name": "BEq", "k": "named", "args": ["string"]},
-      "name": "x18",
+      "name": "x21",
       "k": "let"},
      {"value":
       {"k": "call",
@@ -37322,7 +37966,7 @@
              [{"k": "call",
                "fn": "Fixtures.GenericOption.lookup._boxed.OptionT",
                "args":
-               [{"name": "x18", "k": "var"},
+               [{"name": "x21", "k": "var"},
                 {"lit": {"value": "k1", "k": "str"}, "k": "lit"},
                 {"op": "list_map",
                  "k": "prim",
@@ -37336,20 +37980,20 @@
                      {"snd": "nat",
                       "k": "prod",
                       "fst": {"of": "nat", "k": "option"}},
-                     "name": "x13"}],
+                     "name": "x16"}],
                    "k": "lambda",
                    "body":
                    [{"value":
                      {"op": "prod_fst",
                       "k": "prim",
-                      "args": [{"name": "x13", "k": "var"}]},
+                      "args": [{"name": "x16", "k": "var"}]},
                      "ty": {"of": "nat", "k": "option"},
                      "name": "fst2",
                      "k": "let"},
                     {"value":
                      {"op": "prod_snd",
                       "k": "prim",
-                      "args": [{"name": "x13", "k": "var"}]},
+                      "args": [{"name": "x16", "k": "var"}]},
                      "ty": "nat",
                      "name": "snd2",
                      "k": "let"},
@@ -37383,19 +38027,19 @@
               {"snd": {"of": {"of": "nat", "k": "option"}, "k": "option"},
                "k": "prod",
                "fst": {"of": {"of": "nat", "k": "option"}, "k": "option"}},
-              "name": "x43",
+              "name": "x48",
               "k": "let"},
              {"value":
               {"op": "prod_fst",
                "k": "prim",
-               "args": [{"name": "x43", "k": "var"}]},
+               "args": [{"name": "x48", "k": "var"}]},
               "ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
               "name": "fst3",
               "k": "let"},
              {"value":
               {"op": "prod_snd",
                "k": "prim",
-               "args": [{"name": "x43", "k": "var"}]},
+               "args": [{"name": "x48", "k": "var"}]},
               "ty": {"of": {"of": "nat", "k": "option"}, "k": "option"},
               "name": "snd3",
               "k": "let"},
@@ -37426,17 +38070,17 @@
                    "args":
                    [{"ret": "unit",
                      "params":
-                     [{"ty": {"of": "nat", "k": "option"}, "name": "x11"}],
+                     [{"ty": {"of": "nat", "k": "option"}, "name": "x14"}],
                      "k": "lambda",
                      "body":
                      [{"value": {"lit": {"k": "unit"}, "k": "lit"},
                        "k": "return"}]},
                     {"name": "xs", "k": "var"}]}]},
                 "ty": {"of": "unit", "k": "option"},
-                "name": "x53",
+                "name": "x58",
                 "k": "let"},
                {"ty": {"of": "unit", "k": "option"},
-                "scrut": {"name": "x53", "k": "var"},
+                "scrut": {"name": "x58", "k": "var"},
                 "k": "match",
                 "default": null,
                 "arms":
@@ -37450,7 +38094,7 @@
                   [{"value":
                     {"lit": {"value": "some ()", "k": "str"}, "k": "lit"},
                     "k": "return"}],
-                  "binds": {"val": "val2"}}]}],
+                  "binds": {"val": "val3"}}]}],
               "k": "if",
               "else":
               [{"then":
@@ -37497,12 +38141,12 @@
                          "k": "prod",
                          "fst":
                          {"of": {"of": "nat", "k": "option"}, "k": "option"}},
-                        "name": "x74",
+                        "name": "x79",
                         "k": "let"},
                        {"value":
                         {"op": "prod_fst",
                          "k": "prim",
-                         "args": [{"name": "x74", "k": "var"}]},
+                         "args": [{"name": "x79", "k": "var"}]},
                         "ty":
                         {"of": {"of": "nat", "k": "option"}, "k": "option"},
                         "name": "fst4",
@@ -37510,7 +38154,7 @@
                        {"value":
                         {"op": "prod_snd",
                          "k": "prim",
-                         "args": [{"name": "x74", "k": "var"}]},
+                         "args": [{"name": "x79", "k": "var"}]},
                         "ty":
                         {"of": {"of": "nat", "k": "option"}, "k": "option"},
                         "name": "snd4",
@@ -37546,11 +38190,11 @@
                                [{"ret": "nat",
                                  "params":
                                  [{"ty": {"of": "nat", "k": "option"},
-                                   "name": "x9"}],
+                                   "name": "x12"}],
                                  "k": "lambda",
                                  "body":
                                  [{"ty": {"of": "nat", "k": "option"},
-                                   "scrut": {"name": "x9", "k": "var"},
+                                   "scrut": {"name": "x12", "k": "var"},
                                    "k": "match",
                                    "default": null,
                                    "arms":
@@ -37563,9 +38207,9 @@
                                      "binds": {}},
                                     {"ctor": "some",
                                      "body":
-                                     [{"value": {"name": "val", "k": "var"},
+                                     [{"value": {"name": "val2", "k": "var"},
                                        "k": "return"}],
-                                     "binds": {"val": "val"}}]}]},
+                                     "binds": {"val": "val2"}}]}]},
                                 {"name": "xs", "k": "var"}]}]}]},
                           "k": "return"}],
                         "k": "if",
@@ -37590,7 +38234,7 @@
                                [{"k": "call",
                                  "fn": "Fixtures.GenericOption.lookupOpt",
                                  "args":
-                                 [{"name": "x18", "k": "var"},
+                                 [{"name": "x21", "k": "var"},
                                   {"lit": {"value": "k1", "k": "str"},
                                    "k": "lit"},
                                   {"op": "list_map",
@@ -37605,20 +38249,20 @@
                                        {"snd": "nat",
                                         "k": "prod",
                                         "fst": {"of": "nat", "k": "option"}},
-                                       "name": "x4"}],
+                                       "name": "x7"}],
                                      "k": "lambda",
                                      "body":
                                      [{"value":
                                        {"op": "prod_fst",
                                         "k": "prim",
-                                        "args": [{"name": "x4", "k": "var"}]},
+                                        "args": [{"name": "x7", "k": "var"}]},
                                        "ty": {"of": "nat", "k": "option"},
                                        "name": "fst",
                                        "k": "let"},
                                       {"value":
                                        {"op": "prod_snd",
                                         "k": "prim",
-                                        "args": [{"name": "x4", "k": "var"}]},
+                                        "args": [{"name": "x7", "k": "var"}]},
                                        "ty": "nat",
                                        "name": "snd",
                                        "k": "let"},
@@ -37691,14 +38335,14 @@
                                          "args":
                                          [{"ret": "nat",
                                            "params":
-                                           [{"ty": "nat", "name": "x"}],
+                                           [{"ty": "nat", "name": "x4"}],
                                            "k": "lambda",
                                            "body":
                                            [{"value":
                                              {"op": "nat_add",
                                               "k": "prim",
                                               "args":
-                                              [{"name": "x", "k": "var"},
+                                              [{"name": "x4", "k": "var"},
                                                {"lit":
                                                 {"value": "10", "k": "nat"},
                                                 "k": "lit"}]},
@@ -37840,11 +38484,270 @@
                                             "k": "return"}],
                                           "k": "if",
                                           "else":
-                                          [{"value":
-                                            {"lit":
-                                             {"value": "unknown", "k": "str"},
-                                             "k": "lit"},
-                                            "k": "return"}],
+                                          [{"then":
+                                            [{"value":
+                                              {"op": "list_foldl",
+                                               "k": "prim",
+                                               "args":
+                                               [{"ret":
+                                                 {"name":
+                                                  "Fixtures.GenericOption.Tree",
+                                                  "k": "named",
+                                                  "args": ["nat"]},
+                                                 "params":
+                                                 [{"ty":
+                                                   {"name":
+                                                    "Fixtures.GenericOption.Tree",
+                                                    "k": "named",
+                                                    "args": ["nat"]},
+                                                   "name": "a"},
+                                                  {"ty": "nat", "name": "a2"}],
+                                                 "k": "lambda",
+                                                 "body":
+                                                 [{"value":
+                                                   {"k": "call",
+                                                    "fn":
+                                                    "Fixtures.GenericOption.Tree.insert",
+                                                    "args":
+                                                    [{"name": "a", "k": "var"},
+                                                     {"name": "a2",
+                                                      "k": "var"}]},
+                                                   "k": "return"}]},
+                                                {"ty":
+                                                 "Fixtures.GenericOption.Tree",
+                                                 "k": "construct",
+                                                 "ctor": "leaf",
+                                                 "args": {}},
+                                                {"op": "list_map",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"ret": "nat",
+                                                   "params":
+                                                   [{"ty":
+                                                     {"of": "nat",
+                                                      "k": "option"},
+                                                     "name": "x2"}],
+                                                   "k": "lambda",
+                                                   "body":
+                                                   [{"ty":
+                                                     {"of": "nat",
+                                                      "k": "option"},
+                                                     "scrut":
+                                                     {"name": "x2", "k": "var"},
+                                                     "k": "match",
+                                                     "default": null,
+                                                     "arms":
+                                                     [{"ctor": "none",
+                                                       "body":
+                                                       [{"value":
+                                                         {"lit":
+                                                          {"value": "0",
+                                                           "k": "nat"},
+                                                          "k": "lit"},
+                                                         "k": "return"}],
+                                                       "binds": {}},
+                                                      {"ctor": "some",
+                                                       "body":
+                                                       [{"value":
+                                                         {"name": "val",
+                                                          "k": "var"},
+                                                         "k": "return"}],
+                                                       "binds":
+                                                       {"val": "val"}}]}]},
+                                                  {"name": "xs",
+                                                   "k": "var"}]}]},
+                                              "ty":
+                                              {"name":
+                                               "Fixtures.GenericOption.Tree",
+                                               "k": "named",
+                                               "args": ["nat"]},
+                                              "name": "t3",
+                                              "k": "let"},
+                                             {"ty": "string",
+                                              "name": "y",
+                                              "k": "declare"},
+                                             {"then":
+                                              [{"targets":
+                                                {"y":
+                                                 {"lit":
+                                                  {"value": "true", "k": "str"},
+                                                  "k": "lit"}},
+                                                "k": "assign"}],
+                                              "k": "if",
+                                              "else":
+                                              [{"targets":
+                                                {"y":
+                                                 {"lit":
+                                                  {"value": "false",
+                                                   "k": "str"},
+                                                  "k": "lit"}},
+                                                "k": "assign"}],
+                                              "cond":
+                                              {"k": "call",
+                                               "fn":
+                                               "Fixtures.GenericOption.Tree.isLeaf",
+                                               "args":
+                                               [{"name": "t3", "k": "var"}]}},
+                                             {"ty":
+                                              {"of":
+                                               {"name":
+                                                "Fixtures.GenericOption.Tree",
+                                                "k": "named",
+                                                "args": ["nat"]},
+                                               "k": "option"},
+                                              "name": "y2",
+                                              "k": "declare"},
+                                             {"then":
+                                              [{"targets":
+                                                {"y2":
+                                                 {"op": "option_none",
+                                                  "k": "prim",
+                                                  "args": []}},
+                                                "k": "assign"}],
+                                              "k": "if",
+                                              "else":
+                                              [{"targets":
+                                                {"y2":
+                                                 {"op": "option_some",
+                                                  "k": "prim",
+                                                  "args":
+                                                  [{"name": "t3",
+                                                    "k": "var"}]}},
+                                                "k": "assign"}],
+                                              "cond":
+                                              {"op": "list_is_empty",
+                                               "k": "prim",
+                                               "args":
+                                               [{"name": "xs", "k": "var"}]}},
+                                             {"value":
+                                              {"op": "string_append",
+                                               "k": "prim",
+                                               "args":
+                                               [{"op": "string_append",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"op": "string_append",
+                                                   "k": "prim",
+                                                   "args":
+                                                   [{"op": "string_append",
+                                                     "k": "prim",
+                                                     "args":
+                                                     [{"op": "string_append",
+                                                       "k": "prim",
+                                                       "args":
+                                                       [{"op": "string_append",
+                                                         "k": "prim",
+                                                         "args":
+                                                         [{"op":
+                                                           "string_append",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"op":
+                                                             "string_append",
+                                                             "k": "prim",
+                                                             "args":
+                                                             [{"k": "call",
+                                                               "fn":
+                                                               "List.toString",
+                                                               "args":
+                                                               [{"k": "call",
+                                                                 "fn":
+                                                                 "instToStringNat",
+                                                                 "args": []},
+                                                                {"k": "call",
+                                                                 "fn":
+                                                                 "Fixtures.GenericOption.Tree.toList",
+                                                                 "args":
+                                                                 [{"name": "t3",
+                                                                   "k":
+                                                                   "var"}]}]},
+                                                              {"lit":
+                                                               {"value": " ",
+                                                                "k": "str"},
+                                                               "k": "lit"}]},
+                                                            {"k": "call",
+                                                             "fn":
+                                                             "List.toString",
+                                                             "args":
+                                                             [{"k": "call",
+                                                               "fn":
+                                                               "instToStringString",
+                                                               "args": []},
+                                                              {"k": "call",
+                                                               "fn":
+                                                               "Fixtures.GenericOption.Tree.toList",
+                                                               "args":
+                                                               [{"k": "call",
+                                                                 "fn":
+                                                                 "Fixtures.GenericOption.Tree.map",
+                                                                 "args":
+                                                                 [{"ret":
+                                                                   "string",
+                                                                   "params":
+                                                                   [{"ty":
+                                                                     "nat",
+                                                                     "name":
+                                                                     "n"}],
+                                                                   "k":
+                                                                   "lambda",
+                                                                   "body":
+                                                                   [{"value":
+                                                                     {"op":
+                                                                      "nat_repr",
+                                                                      "k":
+                                                                      "prim",
+                                                                      "args":
+                                                                      [{"name":
+                                                                        "n",
+                                                                        "k":
+                                                                        "var"}]},
+                                                                     "k":
+                                                                     "return"}]},
+                                                                  {"name": "t3",
+                                                                   "k":
+                                                                   "var"}]}]}]}]},
+                                                          {"lit":
+                                                           {"value": " ",
+                                                            "k": "str"},
+                                                           "k": "lit"}]},
+                                                        {"name": "y",
+                                                         "k": "var"}]},
+                                                      {"lit":
+                                                       {"value": " ",
+                                                        "k": "str"},
+                                                       "k": "lit"}]},
+                                                    {"k": "call",
+                                                     "fn":
+                                                     "Fixtures.GenericOption.treeOpt",
+                                                     "args":
+                                                     [{"name": "y2",
+                                                       "k": "var"}]}]},
+                                                  {"lit":
+                                                   {"value": " ", "k": "str"},
+                                                   "k": "lit"}]},
+                                                {"k": "call",
+                                                 "fn":
+                                                 "Fixtures.GenericOption.treeOpt",
+                                                 "args":
+                                                 [{"op": "option_none",
+                                                   "k": "prim",
+                                                   "args": []}]}]},
+                                              "k": "return"}],
+                                            "k": "if",
+                                            "else":
+                                            [{"value":
+                                              {"lit":
+                                               {"value": "unknown", "k": "str"},
+                                               "k": "lit"},
+                                              "k": "return"}],
+                                            "cond":
+                                            {"op": "string_eq",
+                                             "k": "prim",
+                                             "args":
+                                             [{"name": "w", "k": "var"},
+                                              {"lit":
+                                               {"value": "tree", "k": "str"},
+                                               "k": "lit"}]}}],
                                           "cond":
                                           {"op": "string_eq",
                                            "k": "prim",
@@ -43361,7 +44264,9 @@
    "Fixtures.Regress.instDecidableEqPt",
    "Fixtures.Regress.instDecidableEqPt.decEq",
    "Fixtures.Regress.isSublist.check",
-   "Fixtures.Regress.SquareRoot.loop"],
+   "Fixtures.Regress.SquareRoot.loop",
+   "Fixtures.Regress.init",
+   "Fixtures.Regress.main"],
   "fns":
   [{"typeParams": [],
     "source": {"line": 419, "file": "Fixtures/Regress.lean", "col": 1},
@@ -45631,6 +46536,49 @@
        [{"name": "xss", "k": "var"},
         {"name": "xss", "k": "var"},
         {"name": "out", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 427, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.init",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "100", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 431, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.main",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_mul",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 433, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.usesInit",
+    "exported": true,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.Regress.main",
+       "args":
+       [{"k": "call",
+         "fn": "Fixtures.Regress.init",
+         "args": [{"name": "n", "k": "var"}]}]},
       "k": "return"}]}],
   "classes": []},
  {"types":
