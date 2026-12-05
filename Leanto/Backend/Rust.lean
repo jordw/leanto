@@ -263,6 +263,9 @@ structure LCtx where
   cl : Std.HashMap String VSet := {}
   /-- Variables that are never moved (captured by the enclosing closure). -/
   pinned : VSet := {}
+  /-- Borrowed parameters of every function (`borrowedParams`): an argument
+  there is a borrow that lasts through the call. -/
+  borrowed : Std.HashMap Name (List Nat) := {}
 
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
 def valuePrims : List String :=
@@ -297,7 +300,9 @@ partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array 
     | none => acc
   | none => match e with
     | .lit _ | .var _ => acc
-    | .call _ as => as.foldl (occs k vc ic) acc
+    | .call f as =>
+      let bs := k.borrowed.getD f []
+      as.zipIdx.foldl (fun a (e, i) => occs k (vc && !bs.contains i) ic a e) acc
     -- `rt::panic_unless(ok, &msg, value)`: `ok` is a finished `bool`
     | .prim "panic_unless" [c, m, d] => occs k vc ic (occs k false ic (occs k vc ic acc c) m) d
     | .prim "panic" [m, d] => occs k vc ic (occs k false ic acc m) d
@@ -578,6 +583,78 @@ partial def termB (b : List Stmt) : Option (Option (List String)) :=
       match d with | some b => merge r (termB b) | none => r
     | _ => none
 
+/-! ## Borrowed string parameters
+
+A `String` parameter is printed `&str` when the function only reads it:
+every occurrence is an argument the printer prints by reference (`refArgs`:
+`rt::str_*`, a comparison, a panic message, the right of `+`) or is passed on
+to another borrowed parameter, and no closure mentions it and nothing assigns
+or rebinds it. The set is the greatest fixed point over the call graph, so
+recursive functions keep borrowing. Callers pass `&x` (or the borrowed
+parameter itself, without another `&`). Without it, a `String` passed to a
+function and used again is cloned (O(n) per call). -/
+
+/-- Arguments of primitives that the printer prints by reference as `&str`
+(`rf`, or a comparison operand, which `&str` and `String` both support). -/
+def refArgs : List (String × Nat) :=
+  [("string_intercalate", 0), ("string_append", 1), ("string_to_list", 0), ("string_to_utf8", 0),
+   ("panic", 0), ("panic_unless", 1), ("string_split_on", 0), ("string_split_on", 1),
+   ("string_contains", 0), ("string_contains", 1), ("string_utf8_size", 0), ("string_get", 0),
+   ("string_is_valid", 0), ("string_prev", 0), ("string_extract", 0), ("string_find", 0),
+   ("string_rev_find", 0), ("string_find_str", 0), ("string_find_str", 1), ("string_replace", 0),
+   ("string_replace", 1), ("string_replace", 2), ("string_length", 0), ("string_eq", 0),
+   ("string_eq", 1)]
+
+mutual
+/-- Is every occurrence of `x` in `e` a read by reference, given the
+parameters currently assumed borrowed? -/
+partial def onlyRefE (bor : Std.HashMap Name (List Nat)) (x : String) : Expr → Bool
+  | .var y => y != x
+  | .lit _ => true
+  | .call g as => as.zipIdx.all fun (a, i) =>
+    (a matches .var _ && (bor.getD g []).contains i) || onlyRefE bor x a
+  | .prim op as => as.zipIdx.all fun (a, i) =>
+    (a matches .var _ && refArgs.contains (op, i)) || onlyRefE bor x a
+  | .apply f as => onlyRefE bor x f && as.all (onlyRefE bor x)
+  | .field e _ => onlyRefE bor x e
+  | .construct _ _ as => as.all (onlyRefE bor x ·.2)
+  | .lambda _ _ b => !(refsB {} b).contains x
+
+partial def onlyRefB (bor : Std.HashMap Name (List Nat)) (x : String) (b : List Stmt) : Bool :=
+  b.all fun st => match st with
+    | .let_ n _ e | .var_ n _ e => n != x && onlyRefE bor x e
+    | .declare n _ => n != x
+    | .return_ e => onlyRefE bor x e
+    | .assign ts => ts.all fun (n, e) => n != x && onlyRefE bor x e
+    | .match_ s _ arms d =>
+      onlyRefE bor x s &&
+        arms.all (fun | .mk _ bs b => bs.all (·.2 != x) && onlyRefB bor x b) &&
+        (d.map (onlyRefB bor x)).getD true
+    | .if_ c t e => onlyRefE bor x c && onlyRefB bor x t && onlyRefB bor x e
+    | .loop b => onlyRefB bor x b
+    | _ => true
+end
+
+/-- The borrowed parameters (indices) of every function, from each
+function's name, parameters and body as printed. -/
+def borrowedParams (fns : List (Name × List (String × Ty) × List Stmt)) : Std.HashMap Name (List Nat) := Id.run do
+  let mut bor : Std.HashMap Name (List Nat) := fns.foldl (init := {}) fun m (f, ps, _) =>
+    let is := ps.zipIdx.filterMap fun ((_, t), i) => if t == .string then some i else none
+    if is.isEmpty then m else m.insert f is
+  let mut changed := true
+  while changed do
+    changed := false
+    for (f, ps, b) in fns do
+      let is := bor.getD f []
+      if is.isEmpty then continue
+      let keep := is.filter fun i => match ps[i]? with
+        | some (x, _) => onlyRefB bor x b
+        | none => false
+      if keep.length != is.length then
+        changed := true
+        bor := if keep.isEmpty then bor.erase f else bor.insert f keep
+  return bor
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -629,6 +706,11 @@ structure Ctx where
   /-- Generic functions whose type parameters must be `Send + Sync +
   'static` (`staticFns`). -/
   staticFns : Std.HashSet Name := {}
+  /-- Borrowed parameters of every function (`borrowedParams`). -/
+  borrowed : Std.HashMap Name (List Nat) := {}
+  /-- This function's borrowed parameters (`&str`): read by reference
+  without another `&`. -/
+  refParams : VSet := {}
 
 structure St where
   rtNames : Std.HashSet String := {}
@@ -1070,7 +1152,7 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
     | .val => return if copy then (s, 19) else (s!"{s}.clone()", 19)
     | .opnd => return if copy then (s, 19) else (s!"&{s}", 17)
     | .place | .cmp => return (s, 19)
-    | .ref => return (s!"&{s}", 17)
+    | .ref => return if (← isRefParam p) then (s, 19) else (s!"&{s}", 17)
   | .lit l => litP l m exp
   | .prim "int_of_nat" [.lit (.nat n)] => litP (.nat n) m (some .int)
   | _ =>
@@ -1080,9 +1162,15 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
         -- a moved recursive field: out of its `Arc` (a clone if shared)
         useArc
         return (s!"Arc::unwrap_or_clone({String.ofList (s.toList.drop 2).dropLast})", 19)
-      return if m == .ref then (s!"&{s}", 17) else (s, 19)
+      return if m == .ref && !(← isRefParam e) then (s!"&{s}", 17) else (s, 19)
     let (s, p) ← exprP e exp
     return if m == .ref then (s!"&{paren p 17 s}", 17) else (s, p)
+
+/-- A borrowed (`&str`) parameter of the function being printed. -/
+partial def isRefParam (e : Expr) : PM Bool := do
+  match e with
+  | .var x => return (← read).refParams.contains x
+  | _ => return false
 
 partial def litP (l : Lit) (m : Mode) (exp : Option Ty) : PM (String × Nat) := do
   match l with
@@ -1180,7 +1268,13 @@ partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (St
         | none => s) s0
       pure (d.params.map fun (_, p) => some (subst s p))
     | none => pure []
-  let args ← as.mapIdxM fun i a => argStr a (pts[i]?.getD none)
+  let bs := (← read).borrowed.getD f []
+  let args ← as.mapIdxM fun i a =>
+    if bs.contains i then
+      match a with
+      | .lit (.str s) => pure (strLit s)
+      | _ => rf a (some .string)
+    else argStr a (pts[i]?.getD none)
   return (s!"{id}({", ".intercalate args})", 19)
 
 partial def applyP (f : Expr) (as : List Expr) : PM (String × Nat) := do
@@ -1311,6 +1405,13 @@ partial def eta? (ps : List (String × Ty)) (b : List Stmt) : Option Expr :=
     if isParams as && ps.all (fun (p, _) => !fv.contains p) then some f else none
   | _ => none
 
+/-- `eta?`, except for a function with a borrowed parameter: its closure
+takes the value and lends it (`|s| f(&s)`). -/
+partial def etaP (ps : List (String × Ty)) (b : List Stmt) : PM (Option Expr) := do
+  match eta? ps b with
+  | some (.call g as) => return if (← read).borrowed.contains g then none else some (.call g as)
+  | r => return r
+
 /-- A closure body: an expression, or a block. -/
 partial def lambdaBody (r : Ty) (b : List Stmt) : PM String := withReader ({ · with retTy := r }) do
   match b with
@@ -1324,7 +1425,7 @@ that borrows what it captures. -/
 partial def fnArg (f : Expr) : PM String := do
   match f with
   | .prim "&lam" [_, .lambda ps r b] | .lambda ps r b =>
-    match eta? ps b with
+    match ← etaP ps b with
     | some (.call g _) => useSymbol g
     | some f => return s!"&*{← pl f 17}"
     | none =>
@@ -1341,7 +1442,7 @@ partial def arcLambda (ps : List (String × Ty)) (r : Ty) (b : List Stmt) (pre :
   let wrap (s : String) : String := if cast then s!"{s} as {fnTy}" else s
   let wp : Nat := if cast then 16 else 19
   let preVars := ((pre.splitOn ",").filter (!·.isEmpty))
-  match eta? ps b with
+  match ← etaP ps b with
   | some (.call g _) => return (wrap s!"Arc::new({← useSymbol g})", wp)
   | some f =>
     match unkeep f with
@@ -2396,17 +2497,22 @@ def fnDecl (f : FnDecl) : PM String := do
   let f := markRecursionOnly (f.uniqueLocals (localIdent (← read).fnIdents))
   let body0 := normB (inlineProjections f.body)
   let cl := localClosures body0
-  let (_, body) := liveBlock { cl } body0 {} {}
+  let borrowed := (← read).borrowed
+  let (_, body) := liveBlock { cl, borrowed } body0 {} {}
+  let bs := borrowed.getD f.name []
+  let refParams : VSet := f.params.zipIdx.foldl (init := {}) fun s ((n, _), i) =>
+    if bs.contains i then s.insert n else s
   let env0 := f.params.foldl (fun m (n, t) => m.insert n t) {}
   let env ← collectEnv body env0
   let localFns := cl.fold (fun s n _ => s.insert n) {}
-  withReader ({ · with env, localFns, retTy := f.ret }) do
+  withReader ({ · with env, localFns, retTy := f.ret, refParams }) do
     let name ← useSymbol f.name
     let used := countBlock none {} body
     let assigned := assignTargets body
     let ps ← f.params.mapM fun (n, t) => do
       let id ← localId n
       let id := if used.contains n then id else "_" ++ id
+      if refParams.contains n then return s!"{id}: &str"
       let id := if assigned.contains n then "mut " ++ id else id
       pure s!"{id}: {← ty t}"
     let static := (← read).staticFns.contains f.name || hasLambda f.body ||
@@ -2528,11 +2634,15 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
         codable := codable.erase d.name
         changed := true
   let statics := staticFns (mods.toList.flatMap (·.fns))
+  -- the parameters and bodies as `fnDecl` prints them
+  let borrowed := borrowedParams (mods.toList.flatMap fun m => m.fns.map fun f =>
+    let f := markRecursionOnly (f.uniqueLocals (localIdent fnIdents))
+    (f.name, f.params, normB (inlineProjections f.body)))
   let mut files := #[]
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
-    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m, staticFns := statics }
+    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m, staticFns := statics, borrowed }
     files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures

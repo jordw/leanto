@@ -307,17 +307,19 @@ pub(crate) fn show_boxes(b: Boxes<Nat>) -> String {
 }
 
 /// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:146)
-pub(crate) fn parse_opt(s: String) -> Option<Nat> {
+pub(crate) fn parse_opt(s: &str) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
 /// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:148)
-pub fn parse_opts(arg: String) -> List<Option<Nat>> {
-    if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")).map(parse_opt) }
+pub fn parse_opts(arg: &str) -> List<Option<Nat>> {
+    if arg.is_empty() { List::new() } else {
+        rt::str_split_on(arg, &String::from(",")).map(|s| parse_opt(&s))
+    }
 }
 
 /// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:152)
-pub fn run_generic(w: String, arg: String) -> String {
+pub fn run_generic(w: &str, arg: &str) -> String {
     let x18 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };
     let xs = parse_opts(arg);
     if w == "last" { show_nested(last_of_at_option_t(xs)) } else if w == "acc" { show_nested(last_acc_at_option_t(None, xs)) } else if w == "lookup" {

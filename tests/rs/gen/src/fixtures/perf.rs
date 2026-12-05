@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Map, Nat};
-use crate::lean::{StdLegacyRange, char_is_digit, char_utf8_size, inst_inhabited_nat};
+use crate::lean::{StdLegacyRange, char_is_digit, char_utf8_size, inst_inhabited_nat, leanto_impl_pos_get_, leanto_impl_pos_next_};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(dead_code)]
@@ -414,30 +414,30 @@ pub(crate) fn append_str_go(mut s: String, mut x: Nat) -> String {
 }
 
 /// Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:175)
-pub(crate) fn length_go(s: String, mut acc: Nat, mut x: Nat) -> Nat {
+pub(crate) fn length_go(s: &str, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
             return acc;
         } else {
             let n = x - 1;
-            (acc, x) = (acc + rt::str_length(&s), n);
+            (acc, x) = (acc + rt::str_length(s), n);
             continue;
         }
     }
 }
 
 /// Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:182)
-pub(crate) fn digits_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
+pub(crate) fn digits_go(s: &str, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
             return acc;
         } else {
             let n = x - 1;
-            if p == rt::str_utf8_size(&s) {
+            if p == rt::str_utf8_size(s) {
                 return acc;
             } else {
-                let x6 = &p + char_utf8_size(rt::str_get(&s, &p));
-                if char_is_digit(rt::str_get(&s, &p)) {
+                let x6 = &p + char_utf8_size(rt::str_get(s, &p));
+                if char_is_digit(rt::str_get(s, &p)) {
                     (p, acc, x) = (x6, acc + 1, n);
                     continue;
                 } else {
@@ -449,26 +449,56 @@ pub(crate) fn digits_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat 
     }
 }
 
-/// Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:189)
-pub(crate) fn fields_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
+/// Lean: `Fixtures.Perf.optGo` (Fixtures/Perf.lean:189)
+pub(crate) fn opt_go(s: &str, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
             return acc;
         } else {
             let n = x - 1;
-            let q = rt::str_find(&s, &|c| c == ',', &p).unwrap_or(rt::str_utf8_size(&s));
-            let acc2 = acc + rt::str_length(&rt::str_extract(&s, &p, &q));
-            if q == rt::str_utf8_size(&s) {
+            let x2 = leanto_impl_pos_get_(s, p.clone());
+            match x2 {
+                None => return acc,
+                Some(val) => {
+                    let x3 = leanto_impl_pos_next_(s, p);
+                    match x3 {
+                        None => return acc,
+                        Some(val2) => {
+                            if '0' <= val && val <= '9' {
+                                (p, acc, x) = (val2, acc + 1, n);
+                                continue;
+                            } else {
+                                (p, x) = (val2, n);
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:199)
+pub(crate) fn fields_go(s: &str, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
+    loop {
+        if x == 0 {
+            return acc;
+        } else {
+            let n = x - 1;
+            let q = rt::str_find(s, &|c| c == ',', &p).unwrap_or(rt::str_utf8_size(s));
+            let acc2 = acc + rt::str_length(&rt::str_extract(s, &p, &q));
+            if q == rt::str_utf8_size(s) {
                 return acc2;
             } else {
-                (p, acc, x) = (&q + char_utf8_size(rt::str_get(&s, &q)), acc2, n);
+                (p, acc, x) = (&q + char_utf8_size(rt::str_get(s, &q)), acc2, n);
                 continue;
             }
         }
     }
 }
 
-/// Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:198)
+/// Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:208)
 pub(crate) fn fresh_go(mut a: String, mut b: String, mut c: String, mut d: String, mut e: String, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -482,7 +512,7 @@ pub(crate) fn fresh_go(mut a: String, mut b: String, mut c: String, mut d: Strin
     }
 }
 
-/// Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:211)
+/// Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:221)
 pub(crate) fn insert_shared_go(mut m: Map<Nat, Nat>, mut prev: Map<Nat, Nat>, mut x: Nat) -> Nat {
     loop {
         if x == 0 {
@@ -495,13 +525,13 @@ pub(crate) fn insert_shared_go(mut m: Map<Nat, Nat>, mut prev: Map<Nat, Nat>, mu
     }
 }
 
-/// Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:216)
+/// Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:226)
 pub(crate) fn build(n: Nat) -> Map<Nat, Nat> {
     let x6: Map<Nat, Nat> = Map::new();
     List::range(&n).fold(x6, |m, i| m.insert(i.clone(), i.clone()))
 }
 
-/// Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:225)
+/// Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:235)
 pub(crate) fn chain_go(mut acc: Chain, mut x: Nat) -> Chain {
     loop {
         if x == 0 {
@@ -514,12 +544,12 @@ pub(crate) fn chain_go(mut acc: Chain, mut x: Nat) -> Chain {
     }
 }
 
-/// Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:230)
+/// Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:240)
 pub(crate) fn chain_is_nil(x: Chain) -> bool {
     matches!(x, Chain::Nil)
 }
 
-/// Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:234)
+/// Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:244)
 pub(crate) fn count_links(mut x: Chain) -> Nat {
     let mut y_stack: List<Nat> = List::new();
     let mut depth = Nat::from(0);
@@ -552,8 +582,8 @@ pub(crate) fn count_links(mut x: Chain) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:241)
-pub fn run_perf(w: String, n: Nat) -> String {
+/// Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:251)
+pub fn run_perf(w: &str, n: Nat) -> String {
     let t = |i: Nat| List::cons('\u{e9}', List::replicate(&n, rt::char_of_nat(&(97 + i)))).iter().collect::<String>();
     if w == "consLoop" { cons_go(List::new(), n).length().to_string() } else if w == "consShared" {
         let x21: List<Nat> = List::new();
@@ -596,7 +626,7 @@ pub fn run_perf(w: String, n: Nat) -> String {
         } else if w == "strAppend" {
             rt::str_length(&append_str_go(String::from(""), n)).to_string()
         } else if w == "strLength" {
-            length_go(List::cons('\u{101}', List::replicate(&n, 'a')).iter().collect::<String>(), Nat::from(0), n.clone()).to_string()
+            length_go(&List::cons('\u{101}', List::replicate(&n, 'a')).iter().collect::<String>(), Nat::from(0), n.clone()).to_string()
         } else {
             let x239 = w == "posWalk";
             if x239 {
@@ -604,24 +634,33 @@ pub fn run_perf(w: String, n: Nat) -> String {
                     let x241 = i5 % 3;
                     if (x241 == 0) == x239 { '7' } else if (x241 == 1) == x239 { '\u{e9}' } else { '\u{20ac}' }
                 }).iter().collect::<String>();
-                digits_go(s, Nat::from(0), Nat::from(0), n + 1).to_string()
+                digits_go(&s, Nat::from(0), Nat::from(0), n + 1).to_string()
             } else {
-                let x264 = w == "posFields";
+                let x264 = w == "posOpt";
                 if x264 {
-                    let s2 = rt::str_intercalate(&String::from(","), &List::range(&n).map(|i6| {
-                        if (i6 % 2 == 0) == x264 { String::from("é1") } else { String::from("€") }
-                    }));
-                    fields_go(s2, Nat::from(0), Nat::from(0), n + 1).to_string()
-                } else if w == "posFresh" {
-                    fresh_go(t(Nat::from(0)), t(Nat::from(1)), t(Nat::from(2)), t(Nat::from(3)), t(Nat::from(4)), Nat::from(0), n.clone()).to_string()
-                } else if w == "mapInsert" { build(n).size().to_string() } else if w == "mapShared" {
-                    let x309: Map<Nat, Nat> = Map::new();
-                    insert_shared_go(x309.clone(), x309.clone(), n).to_string()
-                } else if w == "mapTwoVersions" {
-                    let m1 = build(n.clone());
-                    let m2 = m1.clone().insert(n.clone(), n.clone());
-                    List::range(&n).fold(Nat::from(0), |acc, i7| acc + m1.get_d(&i7, Nat::from(0)) + m2.get_d(&(&i7 + 1), Nat::from(0))).to_string()
-                } else { String::from("0") }
+                    let s2 = List::range(&n).map(|i6| {
+                        let x266 = i6 % 3;
+                        if (x266 == 0) == x264 { '7' } else if (x266 == 1) == x264 { '\u{e9}' } else { '\u{20ac}' }
+                    }).iter().collect::<String>();
+                    opt_go(&s2, Nat::from(0), Nat::from(0), n + 1).to_string()
+                } else {
+                    let x289 = w == "posFields";
+                    if x289 {
+                        let s3 = rt::str_intercalate(&String::from(","), &List::range(&n).map(|i7| {
+                            if (i7 % 2 == 0) == x289 { String::from("é1") } else { String::from("€") }
+                        }));
+                        fields_go(&s3, Nat::from(0), Nat::from(0), n + 1).to_string()
+                    } else if w == "posFresh" {
+                        fresh_go(t(Nat::from(0)), t(Nat::from(1)), t(Nat::from(2)), t(Nat::from(3)), t(Nat::from(4)), Nat::from(0), n.clone()).to_string()
+                    } else if w == "mapInsert" { build(n).size().to_string() } else if w == "mapShared" {
+                        let x334: Map<Nat, Nat> = Map::new();
+                        insert_shared_go(x334.clone(), x334.clone(), n).to_string()
+                    } else if w == "mapTwoVersions" {
+                        let m1 = build(n.clone());
+                        let m2 = m1.clone().insert(n.clone(), n.clone());
+                        List::range(&n).fold(Nat::from(0), |acc, i8| acc + m1.get_d(&i8, Nat::from(0)) + m2.get_d(&(&i8 + 1), Nat::from(0))).to_string()
+                    } else { String::from("0") }
+                }
             }
         }
     }

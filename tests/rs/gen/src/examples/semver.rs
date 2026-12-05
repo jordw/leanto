@@ -272,7 +272,7 @@ pub(crate) fn range_parse_map_m_loop(x: List<String>, mut x2: List<List<Comparat
             return Some(x2.reverse());
         } else {
             let head = x[i].clone();
-            let x5 = parse_set(head);
+            let x5 = parse_set(&head);
             let val = x5?;
             (i, x2) = (i + 1, List::cons(val, x2));
             continue;
@@ -318,9 +318,9 @@ pub(crate) fn is_ident_char(c: char) -> bool {
 }
 
 /// Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51)
-pub(crate) fn parse_num(s: String) -> Option<Nat> {
+pub(crate) fn parse_num(s: &str) -> Option<Nat> {
     let f = Arc::new(move |n: Nat, c: char| n * 10 + (Nat::from(u64::from(c)) - Nat::from(u64::from('0'))));
-    let cs = rt::str_chars(&s);
+    let cs = rt::str_chars(s);
     let f2 = |_x9: List<char>| {
         if cs.all(|c2| '0' <= c2 && c2 <= '9') { Some(cs.clone().fold(Nat::from(0), &*f)) } else { None }
     };
@@ -338,7 +338,7 @@ pub(crate) fn parse_ident(s: String) -> Option<Ident> {
     let cs = rt::str_chars(&s);
     let x2 = cs.is_empty();
     let y = if x2 { x2 } else { !cs.all(is_ident_char) };
-    if y { None } else if cs.all(|c2| '0' <= c2 && c2 <= '9') { parse_num(s).map(|n| Ident::Num { n }) } else { Some(Ident::Alnum { s }) }
+    if y { None } else if cs.all(|c2| '0' <= c2 && c2 <= '9') { parse_num(&s).map(|n| Ident::Num { n }) } else { Some(Ident::Alnum { s }) }
 }
 
 /// Lean: `Examples.Semver.parseBuild` (Examples/Semver.lean:65)
@@ -349,8 +349,8 @@ pub(crate) fn parse_build(s: String) -> Option<String> {
 }
 
 /// Lean: `Examples.Semver.Version.parse` (Examples/Semver.lean:68)
-pub fn version_parse(s: String) -> Option<Version> {
-    let x7 = rt::str_split_on(&s, &String::from("+"));
+pub fn version_parse(s: &str) -> Option<Version> {
+    let x7 = rt::str_split_on(s, &String::from("+"));
     let (fst, snd) = if x7.is_empty() {
         return None;
     } else {
@@ -381,11 +381,11 @@ pub fn version_parse(s: String) -> Option<Version> {
                     let head5 = tail4[0].clone();
                     let tail5 = tail4.skip(1);
                     if tail5.is_empty() {
-                        let x25 = parse_num(head3);
+                        let x25 = parse_num(&head3);
                         let val2 = x25?;
-                        let x27 = parse_num(head4);
+                        let x27 = parse_num(&head4);
                         let val3 = x27?;
-                        let x29 = parse_num(head5);
+                        let x29 = parse_num(&head5);
                         let val4 = x29?;
                         Some(Version {
                             major: val2,
@@ -518,7 +518,7 @@ pub(crate) fn between(v: Version, major: Nat, minor: Nat, patch: Nat) -> List<Co
 /// Lean: `Examples.Semver.parseComparator` (Examples/Semver.lean:152)
 pub(crate) fn parse_comparator(s: String) -> Option<List<Comparator>> {
     let f3 = Arc::new(move |v3: Version| List::cons(Comparator { op: Op::Eq, version: v3 }, List::new()));
-    let jp = || version_parse(s.clone()).map(f3.as_ref());
+    let jp = || version_parse(&s).map(f3.as_ref());
     let x48 = rt::str_chars(&s);
     if x48.is_empty() { jp() } else {
         let head = x48[0];
@@ -528,7 +528,7 @@ pub(crate) fn parse_comparator(s: String) -> Option<List<Comparator>> {
                 let head2 = tail[0];
                 let tail2 = tail.clone().skip(1);
                 if head2 == '=' {
-                    return version_parse(tail2.iter().collect::<String>()).map(|v| List::cons(Comparator { op: Op::Ge, version: v }, List::new()));
+                    return version_parse(&tail2.iter().collect::<String>()).map(|v| List::cons(Comparator { op: Op::Ge, version: v }, List::new()));
                 } else { tail }
             }
         } else {
@@ -537,13 +537,13 @@ pub(crate) fn parse_comparator(s: String) -> Option<List<Comparator>> {
                     let head3 = tail[0];
                     let tail3 = tail.clone().skip(1);
                     if head3 == '=' {
-                        return version_parse(tail3.iter().collect::<String>()).map(|v8| List::cons(Comparator { op: Op::Le, version: v8 }, List::new()));
+                        return version_parse(&tail3.iter().collect::<String>()).map(|v8| List::cons(Comparator { op: Op::Le, version: v8 }, List::new()));
                     } else { tail }
                 }
             } else if head == '=' {
-                return version_parse(tail.iter().collect::<String>()).map(|v6| List::cons(Comparator { op: Op::Eq, version: v6 }, List::new()));
+                return version_parse(&tail.iter().collect::<String>()).map(|v6| List::cons(Comparator { op: Op::Eq, version: v6 }, List::new()));
             } else if head == '^' {
-                return version_parse(tail.iter().collect::<String>()).map(|v5| {
+                return version_parse(&tail.iter().collect::<String>()).map(|v5| {
                     let x22 = v5.major.clone();
                     if 0 < x22 { between(v5, x22 + 1, Nat::from(0), Nat::from(0)) } else {
                         let x27 = v5.minor.clone();
@@ -553,19 +553,19 @@ pub(crate) fn parse_comparator(s: String) -> Option<List<Comparator>> {
                     }
                 });
             } else if head == '~' {
-                return version_parse(tail.iter().collect::<String>()).map(|v4| between(v4.clone(), v4.major, &v4.minor + 1, Nat::from(0)));
+                return version_parse(&tail.iter().collect::<String>()).map(|v4| between(v4.clone(), v4.major, &v4.minor + 1, Nat::from(0)));
             } else {
                 return jp();
             };
-            return version_parse(y2.iter().collect::<String>()).map(|v7| List::cons(Comparator { op: Op::Lt, version: v7 }, List::new()));
+            return version_parse(&y2.iter().collect::<String>()).map(|v7| List::cons(Comparator { op: Op::Lt, version: v7 }, List::new()));
         };
-        version_parse(y.iter().collect::<String>()).map(|v2| List::cons(Comparator { op: Op::Gt, version: v2 }, List::new()))
+        version_parse(&y.iter().collect::<String>()).map(|v2| List::cons(Comparator { op: Op::Gt, version: v2 }, List::new()))
     }
 }
 
 /// Lean: `Examples.Semver.parseSet` (Examples/Semver.lean:166)
-pub(crate) fn parse_set(set: String) -> Option<List<Comparator>> {
-    let y = rt::str_split_on(&set, &String::from(" "));
+pub(crate) fn parse_set(set: &str) -> Option<List<Comparator>> {
+    let y = rt::str_split_on(set, &String::from(" "));
     let words = parse_set_filter_tr_loop(y, List::new());
     if words.is_empty() { None } else {
         let x13 = parse_set_map_m_loop(words, List::new());
@@ -575,8 +575,8 @@ pub(crate) fn parse_set(set: String) -> Option<List<Comparator>> {
 }
 
 /// Lean: `Examples.Semver.Range.parse` (Examples/Semver.lean:172)
-pub fn range_parse(s: String) -> Option<List<List<Comparator>>> {
-    let y = rt::str_split_on(&s, &String::from("||"));
+pub fn range_parse(s: &str) -> Option<List<List<Comparator>>> {
+    let y = rt::str_split_on(s, &String::from("||"));
     range_parse_map_m_loop(y, List::new())
 }
 
@@ -587,7 +587,7 @@ pub fn range_test(r: List<List<Comparator>>, v: Version) -> bool {
 }
 
 /// Lean: `Examples.Semver.satisfies` (Examples/Semver.lean:178)
-pub fn satisfies(range: String, v: Version) -> bool {
+pub fn satisfies(range: &str, v: Version) -> bool {
     let x = range_parse(range);
     match x {
         None => false,

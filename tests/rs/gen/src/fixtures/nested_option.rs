@@ -54,12 +54,12 @@ impl Slots {
 }
 
 /// Lean: `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15)
-pub(crate) fn parse_opt(s: String) -> Option<Nat> {
+pub(crate) fn parse_opt(s: &str) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
 /// Lean: `Fixtures.NestedOption.parseNested` (Fixtures/NestedOption.lean:18)
-pub fn parse_nested(s: String) -> Option<Option<Nat>> {
+pub fn parse_nested(s: &str) -> Option<Option<Nat>> {
     if s == "x" { None } else { Some(parse_opt(s)) }
 }
 
@@ -191,8 +191,8 @@ pub fn describe_slots(s: Slots) -> String {
 }
 
 /// Lean: `Fixtures.NestedOption.runNested` (Fixtures/NestedOption.lean:86)
-pub fn run_nested(w: String, arg: String) -> String {
-    let items = rt::str_split_on(&arg, &String::from(","));
+pub fn run_nested(w: &str, arg: &str) -> String {
+    let items = rt::str_split_on(arg, &String::from(","));
     if w == "ops" { nested_ops(parse_nested(arg)) } else if w == "eq" {
         if items.is_empty() { String::from("bad arg") } else {
             let head = items[0].clone();
@@ -201,7 +201,7 @@ pub fn run_nested(w: String, arg: String) -> String {
                 let head2 = tail[0].clone();
                 let tail2 = tail.skip(1);
                 if tail2.is_empty() {
-                    if nested_eq(parse_nested(head), parse_nested(head2)) { String::from("true") } else { String::from("false") }
+                    if nested_eq(parse_nested(&head), parse_nested(&head2)) { String::from("true") } else { String::from("false") }
                 } else { String::from("bad arg") }
             }
         }
@@ -211,19 +211,19 @@ pub fn run_nested(w: String, arg: String) -> String {
             let tail3 = items.skip(1);
             if tail3.is_empty() { String::from("bad arg") } else {
                 let head4 = tail3[0].clone();
-                let x32 = leanto_impl_string_to_nat_(head4);
+                let x32 = leanto_impl_string_to_nat_(&head4);
                 let y = x32.unwrap_or(Nat::from(0));
                 unit_ops(head3 == "t", List::replicate(&y, ()))
             }
         }
     } else if w == "list" {
-        if arg.is_empty() { list_ops(List::new()) } else { list_ops(items.map(parse_opt)) }
+        if arg.is_empty() { list_ops(List::new()) } else { list_ops(items.map(|s| parse_opt(&s))) }
     } else if w == "map" {
         let vs = items.clone().take(&(items.length() - 1));
         let x55 = vs.zip_idx(&Nat::from(0)).map(|x| {
             let fst = x.0.clone();
             let snd = x.1;
-            (String::from("k") + &snd.to_string(), parse_opt(fst))
+            (String::from("k") + &snd.to_string(), parse_opt(&fst))
         });
         let x56 = items.last();
         match x56 {
@@ -237,7 +237,7 @@ pub fn run_nested(w: String, arg: String) -> String {
             if tail5.is_empty() { String::from("bad arg") } else {
                 let head6 = tail5[0].clone();
                 let tail6 = tail5.skip(1);
-                if tail6.is_empty() { describe_slots(mk_slots(parse_nested(head5), head6 == "t")) } else { String::from("bad arg") }
+                if tail6.is_empty() { describe_slots(mk_slots(parse_nested(&head5), head6 == "t")) } else { String::from("bad arg") }
             }
         }
     } else { String::from("unknown") }

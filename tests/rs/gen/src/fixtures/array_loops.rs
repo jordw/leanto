@@ -214,19 +214,19 @@ pub fn stats(ws: List<String>) -> Stats {
 }
 
 /// Lean: `Fixtures.ArrayLoops.nums` (Fixtures/ArrayLoops.lean:68)
-pub(crate) fn nums(arg: String) -> List<Nat> {
+pub(crate) fn nums(arg: &str) -> List<Nat> {
     if arg.is_empty() { List::new() } else {
-        rt::str_split_on(&arg, &String::from(",")).map(|x| {
-            let x2 = leanto_impl_string_to_nat_(x);
+        rt::str_split_on(arg, &String::from(",")).map(|x| {
+            let x2 = leanto_impl_string_to_nat_(&x);
             x2.unwrap_or(Nat::from(0))
         })
     }
 }
 
 /// Lean: `Fixtures.ArrayLoops.runArrays` (Fixtures/ArrayLoops.lean:71)
-pub fn run_arrays(w: String, arg: String) -> String {
+pub fn run_arrays(w: &str, arg: &str) -> String {
     let x = inst_to_string_nat();
-    let xs = nums(arg.clone());
+    let xs = nums(arg);
     let y = if w == "sum" {
         return sum_arr(xs).to_string();
     } else if w == "firstBig" {
@@ -250,7 +250,7 @@ pub fn run_arrays(w: String, arg: String) -> String {
     } else if w == "pairs" {
         return list_to_string(inst_to_string_prod(x.clone(), x), pairs(xs));
     } else if w == "stats" {
-        if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")) }
+        if arg.is_empty() { List::new() } else { rt::str_split_on(arg, &String::from(",")) }
     } else {
         return String::from("unknown");
     };

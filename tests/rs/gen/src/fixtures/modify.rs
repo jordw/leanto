@@ -70,7 +70,7 @@ pub(crate) fn modify_strs(n: Nat) -> List<String> {
 }
 
 /// Lean: `Fixtures.Modify.runModify` (Fixtures/Modify.lean:22)
-pub(crate) fn run_modify(w: String, n: Nat) -> String {
+pub(crate) fn run_modify(w: &str, n: Nat) -> String {
     if w == "nats" {
         String::from("#") + &list_to_string(inst_to_string_nat(), modify_loop(n))
     } else if w == "strs" {

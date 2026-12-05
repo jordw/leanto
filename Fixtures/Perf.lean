@@ -186,6 +186,16 @@ def digitsGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
     if h : p = s.endPos then acc
     else digitsGo s (p.next h) (if (p.get h).isDigit then acc + 1 else acc) k
 
+/-- The digits of `s`, walked with the `Option` forms of positions
+(`p.get?`, `p.next?`): `Leanto.Impl` functions, whose string parameter Rust
+borrows (it was cloned per call). -/
+def optGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
+  | 0 => acc
+  | k + 1 =>
+    match p.get?, p.next? with
+    | some c, some q => optGo s q (if c.isDigit then acc + 1 else acc) k
+    | _, _ => acc
+
 /-- The total size of the comma-separated fields of `s`, each found with
 `Pos.find` from the end of the last (a parser's loop). -/
 def fieldsGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
@@ -280,6 +290,9 @@ def countLinks : Chain → Nat
   | "posWalk" =>
     let s := String.ofList ((List.range n).map fun i => if i % 3 == 0 then '7' else if i % 3 == 1 then 'é' else '€')
     digitsGo s s.startPos 0 (n + 1)
+  | "posOpt" =>
+    let s := String.ofList ((List.range n).map fun i => if i % 3 == 0 then '7' else if i % 3 == 1 then 'é' else '€')
+    optGo s s.startPos 0 (n + 1)
   | "posFields" =>
     let s := ",".intercalate ((List.range n).map fun i => if i % 2 == 0 then "é1" else "€")
     fieldsGo s s.startPos 0 (n + 1)

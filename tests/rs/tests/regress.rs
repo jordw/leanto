@@ -45,8 +45,8 @@ fn decidable_is_a_bool() {
         ],
         [false, true, true]
     );
-    assert!(differ("a".to_string(), "b".to_string()));
-    assert!(!differ("a".to_string(), "a".to_string()));
+    assert!(differ("a", "b"));
+    assert!(!differ("a", "a"));
     let pow2: Vec<bool> = [16, 8, 6, 1, 0, -4]
         .iter()
         .map(|&v| is_pow2(Int::from(v)))
@@ -156,7 +156,7 @@ fn review_findings() {
 #[test]
 fn utf8_bytes_and_uint_width_conversions() {
     assert_eq!(
-        vec![utf8_sum("aé€𝄞".into()), utf8_size("aé€𝄞".into()), utf8_size(String::new())],
+        vec![utf8_sum("aé€𝄞"), utf8_size("aé€𝄞"), utf8_size("")],
         vec![Nat::from(1676), Nat::from(10), Nat::from(0)]
     );
     assert_eq!(widths(0xFFFF_FF01), (1, 0x2_FFFF_FD03));

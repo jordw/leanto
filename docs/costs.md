@@ -108,6 +108,7 @@ how a value is shared rather than on the operation.
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
+| A string's positions walked with the `Option` and panicking forms (`p.get?`, `p.next?`, `p.get!`, `p.prev?`, `s.pos? off`, …: `Leanto.Impl` functions) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1): the functions borrow the string (`s: &str`, a parameter only read); was O(n), a clone per call | — | `perf.posOpt` |
 
 At the host boundary (the JSON codecs, design.md §3.5, which Lean does not
 have): decoding a `Nat` or `Int` of d digits costs O(M(d) log d) in Rust,

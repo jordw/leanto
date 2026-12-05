@@ -7,6 +7,29 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Rust borrows read-only string parameters (2026-12-05, audit/rs R16).**
+  Rust cloned a `String` passed by value to a function and used again:
+  `leanto_impl_pos_prev_(s.clone(), p)`, so each call of the `Option` and
+  panicking position functions (`get?`, `next?`, `prev?`, `pos?`, `get!`,
+  …, `Leanto.Impl` functions) copied the string (the 2026-12-0x positions
+  entry below left them O(n)). A `String` parameter is now `&str` when the
+  function only reads it (`borrowedParams`): every occurrence is an
+  argument the printer prints by reference (`refArgs`: the `rt::str_*`
+  functions, `==`, a panic message, the right of `+`) or is passed on to
+  another borrowed parameter (a greatest fixed point over the call graph,
+  so recursive functions keep borrowing), no closure mentions it, and
+  nothing assigns or rebinds it. Inside, it is read without another `&`
+  (clippy's `needless_borrow`); callers pass `&x`, the borrowed parameter
+  itself, or a literal `"…"`. The ownership analysis counts an argument to
+  a borrowed parameter as a borrow that lasts through the call, so
+  `f(&x, x)` clones the second. A function with a borrowed parameter is
+  never eta-reduced into a function value (`|s| f(&s)`). Public
+  (`@[leanto]`) functions borrow too: hosts pass `&str` (`version_parse("1.2.3")`,
+  `parse(&f)`), which R16 asked for; the hand-written tests changed
+  accordingly (tests/rs/tests, tests/runtimes/rs). In the fixture crate,
+  108 parameters became `&str`, and 45 fewer `.clone()`s remain. Benchmark
+  `perf.posOpt` (Fixtures/Perf.lean: a walk with `p.get?` and `p.next?`)
+  measures it.
 - **External review of the Rust backend (2026-12-05).** Eight claims from
   a review (Gemini), each reproduced against Lean before any change.
   (1) Confirmed, fixed: `usesBigint` missed the string position functions

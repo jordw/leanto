@@ -100,6 +100,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Changed
 
+- Rust: a `String` parameter that a function only reads is `&str`
+  (audit/rs R16), public functions included: hosts pass `&s` or a literal,
+  and the generated code no longer clones a string to pass it. The
+  `Option` and panicking string position functions (`p.get?`, `p.next?`,
+  `s.pos? off`, …) are O(1) per call instead of copying the string.
 - Rust: function values are `Arc<dyn Fn(…) + Send + Sync>` and codecs are
   `Send + Sync`, so structures with function fields and codecs can cross
   threads; the codecs of types without parameters are built once. A generic

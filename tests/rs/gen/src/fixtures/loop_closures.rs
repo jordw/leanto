@@ -61,6 +61,6 @@ pub(crate) fn summary(fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> String
 }
 
 /// Lean: `Fixtures.LoopClosures.runLoopFns` (Fixtures/LoopClosures.lean:36)
-pub(crate) fn run_loop_fns(w: String, n: Nat) -> String {
+pub(crate) fn run_loop_fns(w: &str, n: Nat) -> String {
     if w == "index" { summary(cap_index(n)) } else if w == "local" { summary(cap_local(n)) } else if w == "acc" { summary(cap_acc(Nat::from(0), List::new(), n)) } else { String::from("bad which") }
 }

@@ -446,7 +446,7 @@ pub(crate) fn mix_go(mut arr: List<Nat>, other: List<Nat>, mut x: Nat) -> List<N
 }
 
 /// Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:192)
-pub(crate) fn run_compared(w: String, n: Nat) -> String {
+pub(crate) fn run_compared(w: &str, n: Nat) -> String {
     let x7 = inst_to_string_nat();
     if w == "eqArr" {
         let x13: List<Nat> = List::new();
@@ -531,7 +531,7 @@ pub(crate) fn run_compared(w: String, n: Nat) -> String {
 }
 
 /// Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:225)
-pub fn run_alias(w: String, n: Nat) -> String {
+pub fn run_alias(w: &str, n: Nat) -> String {
     let x27 = inst_to_string_string();
     let x28 = inst_to_string_nat();
     if w == "after" {
