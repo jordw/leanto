@@ -568,9 +568,31 @@ module Leanto
       def decode_value(j, path = "$") = @dec.(j, path)
     end
 
+    # A repeated key in a JSON object, which Lean's parser rejects.
+    class DuplicateKey < StandardError
+      attr_reader :key
+
+      def initialize(key)
+        super(key)
+        @key = key
+      end
+    end
+
+    # The objects `parse_json` builds: a `Hash` that rejects a repeated key
+    # (docs/design.md §3.5; `JSON.parse` keeps the last).
+    class JsonObject < Hash
+      def []=(key, value)
+        raise DuplicateKey.new(key) if key?(key)
+
+        super
+      end
+    end
+
     # JSON text, parsed (deeply frozen).
     def parse_json(text)
-      JSON.parse(text, freeze: true, max_nesting: false)
+      JSON.parse(text, freeze: true, max_nesting: false, object_class: JsonObject)
+    rescue DuplicateKey => e
+      raise DecodeError.new("$", "duplicate key #{JSON.generate(e.key)} in an object")
     rescue JSON::ParserError => e
       raise DecodeError.new("$", "not JSON: #{e.message}")
     end
@@ -762,6 +784,8 @@ module Leanto
         ->(v) { v.is_a?(Ok) ? { "ok" => a.encode_value(v.value) } : { "error" => e.encode_value(v.error) } },
         lambda { |j, path|
           o = decode_object(j, path, EXCEPT_SHAPE)
+          # exactly one of the two (docs/design.md §3.5)
+          fail_decode(path, EXCEPT_SHAPE, j) if o.key?("ok") && o.key?("error")
           if o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
           elsif o.key?("error") then Err.new(e.decode_value(o["error"], key_path(path, "error")))
           else fail_decode(path, EXCEPT_SHAPE, j)
