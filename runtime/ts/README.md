@@ -12,7 +12,7 @@ Install exactly the version of leanto that generated the code, from the
 tarball attached to its GitHub release (the package is not on npm yet):
 
 ```sh
-npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz
+npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.3.0/leanto-runtime-0.3.0.tgz
 ```
 
 Generated code checks this when it is type-checked and when it is loaded

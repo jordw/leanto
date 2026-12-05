@@ -403,8 +403,8 @@ Not yet: runtimes on package registries (npm, crates.io, PyPI, RubyGems,
 Maven Central), and more than one `--to` per `leanto gen` run. Every
 runtime is a file written next to the generated code by default; with
 `--runtime package` it is installed straight from the GitHub repository at
-the release tag ([guide.md](guide.md#install-the-runtime)), which works from
-the first release after 0.2.0 (the tag `v0.2.0` predates that layout).
+the release tag ([guide.md](guide.md#install-the-runtime)), from 0.3.0 on
+(the tag `v0.2.0` predates that layout).
 
 ## The explorer
 
