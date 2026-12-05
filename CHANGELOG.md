@@ -103,6 +103,23 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
 
+### Fixed
+
+- JSON decoders accepted values Lean's types exclude, in all six languages
+  (audit finding H5): a `Fin 3` of `7`, a `Vector Nat 3` of one element, a
+  structure whose proof field is false (`pos : n > 0` with `n = 0`). Code
+  proved safe for every such value then crashed (Java:
+  `IndexOutOfBoundsException` in `t.cells[t.cursor]`) or returned results
+  Lean cannot. Decoders now check `Fin` bounds, `Vector` sizes and each
+  proof field (`decide` of it, generated as a hidden `T.<field>_ok`
+  function), with a `DecodeError` at the JSON path; valid JSON is
+  unchanged. A type whose invariant no decoder can check (not decidable,
+  or a bound leanto cannot compute) gets no codec: `leanto gen` reports a
+  located error unless `--no-codecs`. Generated code gains the
+  runtimes' `finCodec`/`vectorCodec` (each language's spelling) and, for
+  types with proof fields, the `_ok` functions (docs/limitations.md, "JSON
+  codecs"). `Leanto.EncodeJson` encodes `Fin`, `Vector` and subtypes.
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an

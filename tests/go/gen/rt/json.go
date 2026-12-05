@@ -668,7 +668,37 @@ func UnitCodec() Codec[Unit] {
 	}
 }
 
+// FinCodec is the codec of Fin n: a Nat below n (given as decimal digits).
+func FinCodec(bound string) Codec[Nat] {
+	n := NatFromString(bound)
+	return Codec[Nat]{
+		Enc: func(v Nat, out *[]byte) { quoted(out, v.String()) },
+		Dec: func(j JSON, path string) Nat {
+			s := decodeDigits(j, path, "a Nat", false)
+			v := NatFromString(s)
+			if v.Cmp(n) >= 0 {
+				decodeFail(path, s+" is out of range for Fin "+bound)
+			}
+			return v
+		},
+	}
+}
+
 // Containers
+
+// VectorCodec is the codec of Vector α n: a JSON array of exactly n elements.
+func VectorCodec[A any](a Codec[A], n int) Codec[[]A] {
+	list := ListCodec(a)
+	return Codec[[]A]{
+		Enc: list.Enc,
+		Dec: func(j JSON, path string) []A {
+			if xs, ok := j.(JSONArray); ok && len(xs) != n {
+				decodeFail(path, fmt.Sprintf("expected a Vector of %d elements, got an array of %d", n, len(xs)))
+			}
+			return list.Dec(j, path)
+		},
+	}
+}
 
 // ListCodec is the codec of List α and Array α: a JSON array.
 func ListCodec[A any](a Codec[A]) Codec[[]A] {

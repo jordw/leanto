@@ -78,6 +78,28 @@ hit the first two items below.
   then copies.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
+- **JSON codecs check what Lean's types promise.** `Fin n`, `Vector α n`,
+  subtypes and proof fields have no counterpart in the generated types (a
+  `Fin 3` is a `Nat`), so decoders check them, in every language, and throw
+  the language's `DecodeError` with the JSON path:
+  - `Fin n`: below `n` (`$.cursor: 7 is out of range for Fin 3`), also
+    inside lists, options, pairs, maps and generic types (`List (Fin 4)`,
+    `Box (Fin 5)`);
+  - `Vector α n`: exactly `n` elements (`$.cells: expected a Vector of 3
+    elements, got an array of 1`), then the elements;
+  - a proof field, a `Fin`/`Vector` whose bound is another field (`pos :
+    Fin len`) and a subtype field: `decide` of the proposition, generated
+    from Lean as a function `T.<field>_ok` of the fields it reads, after the
+    constructor's fields are decoded (`$: violates pos (n > 0)`).
+
+  When a decoder cannot check one (the proposition is not decidable, as
+  `∃ k, n = 2 * k`; `decide` of it does not translate; a bound inside
+  another type is not a number, as `List (Fin len)`; a subtype or
+  `String.Pos` inside another type), `leanto gen` refuses to write codecs
+  and reports where. Generate with `--no-codecs` and decode into a type
+  without the refinement, then build values with a function that checks
+  it. Values built by generated code always hold; host code that builds a
+  record or object directly (not through a decoder) is not checked.
 
 ## Performance
 

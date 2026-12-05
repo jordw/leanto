@@ -53,9 +53,30 @@ inductive Lit where
   | unit
   deriving Inhabited, BEq, Repr
 
+/-- What a decoder checks of a value beyond its `Ty`: Lean's refinements
+that `Ty` erases (`Fin n` is `.nat`, `Vector α n` is `.array α`). The JSON
+shape is the `Ty`'s; a decoder rejects what no Lean value encodes to. -/
+inductive Refine where
+  | plain
+  /-- `Fin n`: a `Nat` below `n`. -/
+  | fin (n : Nat)
+  /-- `Vector α n`: an array of `n` elements, each checked by `elem`. -/
+  | vector (n : Nat) (elem : Refine)
+  /-- The type arguments of a `.list`/`.array`/`.option` (one), `.prod`,
+  `.except`, `.map` (two) or `.named` (one per argument), each checked by
+  its own refinement. -/
+  | args (rs : List Refine)
+  deriving Inhabited, BEq, Repr
+
+def Refine.isPlain : Refine → Bool
+  | .plain => true
+  | _ => false
+
 structure Field where
   name : String
   ty : Ty
+  /-- What a decoder checks beyond `ty` (`Fin`'s bound, `Vector`'s size). -/
+  refine : Refine := .plain
   deriving Inhabited, BEq, Repr
 
 structure Ctor where
@@ -131,6 +152,28 @@ structure FnDecl where
   exported : Bool := false
   deriving Inhabited
 
+/-- A proposition a decoder checks on the decoded fields of a constructor:
+a proof field (`pos : n > 0`), or a bound that depends on another field
+(`i : Fin n`, `v : Vector α n`, `{x // p x}`). Lean has no value that breaks
+it, so neither may a decoder produce one. -/
+structure Invariant where
+  /-- The type and its constructor (IR name; a structure's is `""`). -/
+  type : Name
+  ctor : String
+  /-- The Lean field it comes from, and the proposition as Lean prints it. -/
+  field : String
+  prop : String
+  /-- The function deciding it (`Bool`, a hidden function of the type's
+  module) and the fields it takes (IR names), or why no decoder can check
+  it: then the type has no codec (`leanto gen` reports it, unless
+  `--no-codecs`). -/
+  check : Except String (Name × List String)
+  loc : Option SourceLoc := none
+  deriving Inhabited
+
+/-- The message a decoder gives for a broken invariant (after the path). -/
+def Invariant.message (i : Invariant) : String := s!"violates {i.field} ({i.prop})"
+
 /-- Everything generated from one Lean module. -/
 structure Module where
   name : Name
@@ -146,8 +189,25 @@ structure Module where
   shared : List (Name × List Name) := []
   /-- Type-class dictionaries (`Inhabited`, `BEq`, …): no JSON codec. -/
   classes : List Name := []
+  /-- What decoders of this module's types check beyond the fields' types. -/
+  invariants : List Invariant := []
   deriving Inhabited
 
+/-- The decidable invariants a decoder checks on constructor `ctor` of
+type `n` (`""` for a structure), with their functions and arguments. -/
+def Module.checksOf (m : Module) (n : Name) (ctor : String) : List (Invariant × Name × List String) :=
+  m.invariants.filterMap fun i =>
+    if i.type == n && i.ctor == ctor then
+      match i.check with
+      | .ok (f, as) => some (i, f, as)
+      | .error _ => none
+    else none
+
+/-- The check functions of `m`'s invariants. -/
+def Module.checkFns (m : Module) : List Name :=
+  m.invariants.filterMap fun i => match i.check with
+    | .ok (f, _) => some f
+    | .error _ => none
 def Module.isHidden (m : Module) (n : Name) : Bool := m.hidden.contains n
 
 /-- The other modules that use `n`, a hidden declaration of `m`. -/
@@ -160,6 +220,56 @@ encoding, e.g. a function.) -/
 def codecCandidates (mods : Array Module) : List Name :=
   mods.toList.flatMap fun m =>
     (m.types.filter fun d => !m.isHidden d.name && !m.classes.contains d.name).map (·.name)
+
+/-- Whether values of `t` have a JSON encoding (given the codable types). -/
+partial def Ty.codable (ok : Name → Bool) : Ty → Bool
+  | .fn .. | .index => false
+  | .list t | .array t | .option t => t.codable ok
+  | .except a b | .prod a b | .map a b => a.codable ok && b.codable ok
+  | .named n as => ok n && as.all (Ty.codable ok)
+  | _ => true
+
+/-- The types that get a JSON codec: `codecCandidates`, minus those with a
+field that has no encoding (a function), then whatever contains one of those. -/
+def codableTypes (mods : Array Module) : Std.HashSet Name := Id.run do
+  let all := mods.toList.flatMap (·.types)
+  let tys : TypeDecl → List Ty
+    | .struct _ _ fs => fs.map (·.ty)
+    | .union _ _ cs => cs.flatMap (·.fields.map (·.ty))
+    | .enum .. => []
+  let mut ok : Std.HashSet Name := Std.HashSet.ofList (codecCandidates mods)
+  let mut changed := true
+  while changed do
+    changed := false
+    for d in all do
+      if ok.contains d.name && !(tys d).all (Ty.codable ok.contains) then
+        ok := ok.erase d.name
+        changed := true
+  return ok
+
+/-- The invariants no decoder can check, of types that would get a codec:
+`leanto gen` refuses to write codecs for them (`--no-codecs` leaves codecs out). -/
+def codecErrors (mods : Array Module) : List Invariant :=
+  let ok := codableTypes mods
+  mods.toList.flatMap fun m => m.invariants.filter fun i => ok.contains i.type && i.check matches .error _
+
+/-- The located error `leanto gen` reports for `i` (`codecErrors`). -/
+def Invariant.render (i : Invariant) : String :=
+  let where_ := match i.loc with
+    | some l => s!"{l.file}:{l.line}:{l.col}: "
+    | none => ""
+  let why := match i.check with | .error w => w | .ok _ => ""
+  s!"{where_}error: no JSON codec for `{i.type}`: a decoder cannot check its field `{i.field}` ({i.prop}): {why}. " ++
+    "A decoder that skipped the check would build values Lean cannot have, where code proved safe can crash or give wrong results. " ++
+    "Generate without codecs (`--no-codecs`), decode into a type without the refinement, and build this one with a function that checks it"
+
+/-- The refinement of each type argument of `t` (`.list`/`.array`/`.option`:
+one; `.prod`/`.except`/`.map`: two; `.named`: one per argument) under `r`. -/
+def Refine.argsOf (r : Refine) (n : Nat) : List Refine :=
+  match r with
+  | .args rs => rs ++ List.replicate (n - rs.length) .plain
+  | .vector _ r => if n == 1 then [r] else List.replicate n .plain
+  | _ => List.replicate n .plain
 
 /-- Hidden and used only in its own module: private to the file. -/
 def Module.isLocal (m : Module) (n : Name) : Bool :=
@@ -865,6 +975,23 @@ def FnDecl.sigNames (f : FnDecl) : List Name := f.params.flatMap (·.2.names) ++
 /-- Everything a function names, signature and body. -/
 def FnDecl.names (f : FnDecl) : List Name := f.sigNames ++ blockNames f.body
 
+/-- `r`, the refinement of a value of type `t`, once the type arguments
+`keep` says are unused are dropped from `t`'s user types (`dropUnusedTypeParams`). -/
+partial def Refine.dropArgs (keep : Std.HashMap Name (List Nat)) : Ty → Refine → Refine
+  | .named n as, .args rs =>
+    let rs := (as.zip rs).map fun (a, r) => Refine.dropArgs keep a r
+    match keep[n]? with
+    | some is => .args (rs.zipIdx.filterMap fun (r, i) => if is.contains i then some r else none)
+    | none => .args rs
+  | .list t, .args [r] => .args [Refine.dropArgs keep t r]
+  | .array t, .args [r] => .args [Refine.dropArgs keep t r]
+  | .option t, .args [r] => .args [Refine.dropArgs keep t r]
+  | .array t, .vector n r => .vector n (Refine.dropArgs keep t r)
+  | .prod a b, .args [ra, rb] => .args [Refine.dropArgs keep a ra, Refine.dropArgs keep b rb]
+  | .except a b, .args [ra, rb] => .args [Refine.dropArgs keep a ra, Refine.dropArgs keep b rb]
+  | .map a b, .args [ra, rb] => .args [Refine.dropArgs keep a ra, Refine.dropArgs keep b rb]
+  | _, r => r
+
 def dropUnusedTypeParams (mods : Array Module) : Array Module := Id.run do
   -- per type, the indices of the parameters its fields use
   let mut keep : Std.HashMap Name (List Nat) := {}
@@ -885,10 +1012,11 @@ def dropUnusedTypeParams (mods : Array Module) : Array Module := Id.run do
     types := m.types.map fun
       | .struct n ps fs =>
         let ps := match keep[n]? with | some is => ps.zipIdx.filterMap (fun (p, i) => if is.contains i then some p else none) | none => ps
-        .struct n ps (fs.map fun (fd : Field) => { fd with ty := f fd.ty })
+        .struct n ps (fs.map fun (fd : Field) => { fd with ty := f fd.ty, refine := fd.refine.dropArgs keep fd.ty })
       | .union n ps cs =>
         let ps := match keep[n]? with | some is => ps.zipIdx.filterMap (fun (p, i) => if is.contains i then some p else none) | none => ps
-        .union n ps (cs.map fun (c : Ctor) => { c with fields := c.fields.map fun (fd : Field) => { fd with ty := f fd.ty } })
+        .union n ps (cs.map fun (c : Ctor) => { c with fields := c.fields.map fun (fd : Field) =>
+          { fd with ty := f fd.ty, refine := fd.refine.dropArgs keep fd.ty } })
       | d => d
     fns := m.fns.map fun fn =>
       let params := fn.params.map fun (n, t) => (n, f t)
@@ -930,7 +1058,14 @@ instance : ToJson Lit where
     | .bool b => obj "bool" [("value", b)]
     | .unit => obj "unit" []
 
-instance : ToJson Field := ⟨fun f => Json.mkObj [("name", f.name), ("ty", toJson f.ty)]⟩
+partial def Refine.toJson : Refine → Json
+  | .plain => .null
+  | .fin n => obj "fin" [("n", toString n)]
+  | .vector n r => obj "vector" [("n", toString n), ("elem", r.toJson)]
+  | .args rs => obj "args" [("args", .arr (rs.map Refine.toJson).toArray)]
+
+instance : ToJson Field := ⟨fun f => Json.mkObj <|
+  [("name", Json.str f.name), ("ty", toJson f.ty)] ++ (if f.refine.isPlain then [] else [("refine", f.refine.toJson)])⟩
 
 instance : ToJson TypeDecl where
   toJson
@@ -981,10 +1116,15 @@ instance : ToJson FnDecl where
       | none => .null), ("exported", f.exported)]
 
 instance : ToJson Module where
-  toJson m := Json.mkObj [("module", m.name.toString), ("types", toJson m.types), ("fns", toJson m.fns),
+  toJson m := Json.mkObj <| [("module", Json.str m.name.toString), ("types", toJson m.types), ("fns", toJson m.fns),
     ("hidden", toJson (m.hidden.map (·.toString))),
     ("shared", Json.mkObj (m.shared.map fun (n, us) => (n.toString, toJson (us.map (·.toString))))),
-    ("classes", toJson (m.classes.map (·.toString)))]
+    ("classes", toJson (m.classes.map (·.toString)))] ++
+    (if m.invariants.isEmpty then [] else [("invariants", .arr (m.invariants.map fun i =>
+      Json.mkObj [("type", i.type.toString), ("ctor", i.ctor), ("field", i.field), ("prop", i.prop),
+        ("check", match i.check with
+          | .ok (f, as) => Json.mkObj [("fn", f.toString), ("args", toJson as)]
+          | .error m => Json.mkObj [("error", m)])]).toArray)])
 
 /-! ## Names that collide after a backend's renaming
 

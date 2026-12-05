@@ -41366,6 +41366,641 @@
   "classes": []},
  {"types":
   [{"params": [],
+    "name": "Fixtures.Refined.Table",
+    "k": "struct",
+    "fields":
+    [{"ty": {"of": "nat", "k": "array"},
+      "refine": {"n": "3", "k": "vector", "elem": null},
+      "name": "cells"},
+     {"ty": "nat", "refine": {"n": "3", "k": "fin"}, "name": "cursor"}]},
+   {"params": [],
+    "name": "Fixtures.Refined.Pos",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "n"}]},
+   {"params": [],
+    "name": "Fixtures.Refined.Grid",
+    "k": "struct",
+    "fields":
+    [{"ty": {"of": "nat", "k": "list"},
+      "refine": {"k": "args", "args": [{"n": "4", "k": "fin"}]},
+      "name": "picks"},
+     {"ty": {"of": {"of": "nat", "k": "array"}, "k": "option"},
+      "refine":
+      {"k": "args",
+       "args": [{"n": "2", "k": "vector", "elem": {"n": "2", "k": "fin"}}]},
+      "name": "pair"},
+     {"ty": {"of": {"of": "nat", "k": "array"}, "k": "array"},
+      "refine":
+      {"k": "args", "args": [{"n": "2", "k": "vector", "elem": null}]},
+      "name": "rows"},
+     {"ty": {"snd": "string", "k": "prod", "fst": "nat"},
+      "refine": {"k": "args", "args": [{"n": "3", "k": "fin"}, null]},
+      "name": "tagged"}]},
+   {"params": [],
+    "name": "Fixtures.Refined.Range",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "lo"}, {"ty": "nat", "name": "hi"}]},
+   {"params": [],
+    "name": "Fixtures.Refined.Cursor",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "len"}, {"ty": "nat", "name": "pos"}]},
+   {"params": [],
+    "name": "Fixtures.Refined.Evens",
+    "k": "struct",
+    "fields": [{"ty": "nat", "name": "e"}]},
+   {"params": [],
+    "name": "Fixtures.Refined.Shape",
+    "k": "union",
+    "ctors":
+    [{"name": "circle", "fields": [{"ty": "nat", "name": "r"}]},
+     {"name": "rect",
+      "fields": [{"ty": "nat", "name": "w"}, {"ty": "nat", "name": "h"}]},
+     {"name": "dot", "fields": []}]},
+   {"params": ["a"],
+    "name": "Fixtures.Refined.Box",
+    "k": "struct",
+    "fields": [{"ty": {"name": "a", "k": "var"}, "name": "v"}]},
+   {"params": [],
+    "name": "Fixtures.Refined.Boxes",
+    "k": "struct",
+    "fields":
+    [{"ty": {"name": "Fixtures.Refined.Box", "k": "named", "args": ["nat"]},
+      "refine": {"k": "args", "args": [{"n": "5", "k": "fin"}]},
+      "name": "b"},
+     {"ty":
+      {"of":
+       {"name": "Fixtures.Refined.Box",
+        "k": "named",
+        "args": [{"of": "string", "k": "array"}]},
+       "k": "list"},
+      "refine":
+      {"k": "args",
+       "args":
+       [{"k": "args", "args": [{"n": "1", "k": "vector", "elem": null}]}]},
+      "name": "bs"}]}],
+  "shared": {},
+  "module": "Fixtures.Refined",
+  "invariants":
+  [{"type": "Fixtures.Refined.Pos",
+    "prop": "n > 0",
+    "field": "pos",
+    "ctor": "",
+    "check": {"fn": "Fixtures.Refined.Pos.pos_ok", "args": ["n"]}},
+   {"type": "Fixtures.Refined.Range",
+    "prop": "lo ≤ hi",
+    "field": "ok",
+    "ctor": "",
+    "check": {"fn": "Fixtures.Refined.Range.ok_ok", "args": ["lo", "hi"]}},
+   {"type": "Fixtures.Refined.Cursor",
+    "prop": "↑pos < len",
+    "field": "pos",
+    "ctor": "",
+    "check": {"fn": "Fixtures.Refined.Cursor.pos_ok", "args": ["len", "pos"]}},
+   {"type": "Fixtures.Refined.Evens",
+    "prop": "e.val % 2 = 0",
+    "field": "e",
+    "ctor": "",
+    "check": {"fn": "Fixtures.Refined.Evens.e_ok", "args": ["e"]}},
+   {"type": "Fixtures.Refined.Shape",
+    "prop": "r > 0",
+    "field": "pos",
+    "ctor": "circle",
+    "check": {"fn": "Fixtures.Refined.Shape.circle.pos_ok", "args": ["r"]}},
+   {"type": "Fixtures.Refined.Shape",
+    "prop": "w > h",
+    "field": "wide",
+    "ctor": "rect",
+    "check":
+    {"fn": "Fixtures.Refined.Shape.rect.wide_ok", "args": ["w", "h"]}}],
+  "hidden":
+  ["Fixtures.Refined.Cursor.pos_ok",
+   "Fixtures.Refined.Evens.e_ok",
+   "Fixtures.Refined.Pos.pos_ok",
+   "Fixtures.Refined.Range.ok_ok",
+   "Fixtures.Refined.Shape.circle.pos_ok",
+   "Fixtures.Refined.Shape.rect.wide_ok"],
+  "fns":
+  [{"typeParams": [],
+    "source": null,
+    "ret": "bool",
+    "params": [{"ty": "nat", "name": "len"}, {"ty": "nat", "name": "pos"}],
+    "name": "Fixtures.Refined.Cursor.pos_ok",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args": [{"name": "pos", "k": "var"}, {"name": "len", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": "bool",
+    "params": [{"ty": "nat", "name": "e"}],
+    "name": "Fixtures.Refined.Evens.e_ok",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args":
+       [{"op": "nat_mod",
+         "k": "prim",
+         "args":
+         [{"name": "e", "k": "var"},
+          {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": "bool",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Refined.Pos.pos_ok",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "n", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": "bool",
+    "params": [{"ty": "nat", "name": "lo"}, {"ty": "nat", "name": "hi"}],
+    "name": "Fixtures.Refined.Range.ok_ok",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_le",
+       "k": "prim",
+       "args": [{"name": "lo", "k": "var"}, {"name": "hi", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": "bool",
+    "params": [{"ty": "nat", "name": "r"}],
+    "name": "Fixtures.Refined.Shape.circle.pos_ok",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "r", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": null,
+    "ret": "bool",
+    "params": [{"ty": "nat", "name": "w"}, {"ty": "nat", "name": "h"}],
+    "name": "Fixtures.Refined.Shape.rect.wide_ok",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args": [{"name": "h", "k": "var"}, {"name": "w", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 16, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.Refined.Table", "k": "named", "args": []},
+      "name": "t"}],
+    "name": "Fixtures.Refined.atCursor",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_get",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "t", "k": "var"}, "k": "field", "field": "cells"},
+        {"of": {"name": "t", "k": "var"}, "k": "field", "field": "cursor"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 18, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": {"name": "Fixtures.Refined.Table", "k": "named", "args": []},
+    "params":
+    [{"ty": "nat", "name": "a"},
+     {"ty": "nat", "name": "b"},
+     {"ty": "nat", "name": "c"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Fixtures.Refined.Table.mk3",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.Refined.Table",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"cursor": {"name": "i", "k": "var"},
+        "cells":
+        {"op": "array_push",
+         "k": "prim",
+         "args":
+         [{"op": "array_push",
+           "k": "prim",
+           "args":
+           [{"op": "array_push",
+             "k": "prim",
+             "args":
+             [{"op": "array_empty",
+               "k": "prim",
+               "args": [{"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+              {"name": "a", "k": "var"}]},
+            {"name": "b", "k": "var"}]},
+          {"name": "c", "k": "var"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 25, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Fixtures.Refined.Pos", "k": "named", "args": []},
+      "name": "p"}],
+    "name": "Fixtures.Refined.posFact",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"of": {"name": "p", "k": "var"}, "k": "field", "field": "n"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 27, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": {"name": "Fixtures.Refined.Pos", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Refined.Pos.ofNat",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.Refined.Pos",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"n":
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 36, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": {"name": "Fixtures.Refined.Grid", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "k"}],
+    "name": "Fixtures.Refined.Grid.sample",
+    "exported": true,
+    "body":
+    [{"ty": {"of": {"of": "nat", "k": "array"}, "k": "option"},
+      "name": "y",
+      "k": "declare"},
+     {"then":
+      [{"targets":
+        {"y":
+         {"op": "option_some",
+          "k": "prim",
+          "args":
+          [{"op": "array_push",
+            "k": "prim",
+            "args":
+            [{"op": "array_push",
+              "k": "prim",
+              "args":
+              [{"op": "array_empty",
+                "k": "prim",
+                "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+               {"op": "nat_mod",
+                "k": "prim",
+                "args":
+                [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                 {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]},
+             {"op": "nat_mod",
+              "k": "prim",
+              "args":
+              [{"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+               {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]}]}]}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y": {"op": "option_none", "k": "prim", "args": []}},
+        "k": "assign"}],
+      "cond":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args":
+       [{"op": "nat_mod",
+         "k": "prim",
+         "args":
+         [{"name": "k", "k": "var"},
+          {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}},
+     {"value":
+      {"ty": "Fixtures.Refined.Grid",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"tagged":
+        {"op": "prod_mk",
+         "k": "prim",
+         "args":
+         [{"op": "nat_mod",
+           "k": "prim",
+           "args":
+           [{"name": "k", "k": "var"},
+            {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+          {"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "k", "k": "str"}, "k": "lit"},
+            {"op": "nat_repr",
+             "k": "prim",
+             "args": [{"name": "k", "k": "var"}]}]}]},
+        "rows":
+        {"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": {"of": "nat", "k": "array"},
+           "params": [{"ty": "nat", "name": "i"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "array_push",
+              "k": "prim",
+              "args":
+              [{"op": "array_push",
+                "k": "prim",
+                "args":
+                [{"op": "array_empty",
+                  "k": "prim",
+                  "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                 {"name": "i", "k": "var"}]},
+               {"op": "nat_mul",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"}, {"name": "i", "k": "var"}]}]},
+             "k": "return"}]},
+          {"op": "list_range",
+           "k": "prim",
+           "args": [{"name": "k", "k": "var"}]}]},
+        "picks":
+        {"op": "list_map",
+         "k": "prim",
+         "args":
+         [{"ret": "nat",
+           "params": [{"ty": "nat", "name": "a"}],
+           "k": "lambda",
+           "body":
+           [{"value":
+             {"op": "nat_mod",
+              "k": "prim",
+              "args":
+              [{"name": "a", "k": "var"},
+               {"lit": {"value": "4", "k": "nat"}, "k": "lit"}]},
+             "k": "return"}]},
+          {"op": "list_range",
+           "k": "prim",
+           "args": [{"name": "k", "k": "var"}]}]},
+        "pair": {"name": "y", "k": "var"}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 46, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.Refined.Range", "k": "named", "args": []},
+      "name": "r"}],
+    "name": "Fixtures.Refined.Range.width",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_sub",
+       "k": "prim",
+       "args":
+       [{"of": {"name": "r", "k": "var"}, "k": "field", "field": "hi"},
+        {"of": {"name": "r", "k": "var"}, "k": "field", "field": "lo"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 48, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": {"name": "Fixtures.Refined.Range", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+    "name": "Fixtures.Refined.Range.of",
+    "exported": true,
+    "body":
+    [{"then":
+      [{"value":
+        {"ty": "Fixtures.Refined.Range",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"lo": {"name": "a", "k": "var"}, "hi": {"name": "b", "k": "var"}}},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"value":
+        {"ty": "Fixtures.Refined.Range",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"lo": {"name": "b", "k": "var"}, "hi": {"name": "a", "k": "var"}}},
+        "k": "return"}],
+      "cond":
+      {"op": "nat_le",
+       "k": "prim",
+       "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 55, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "list"}, "name": "xs"},
+     {"ty": {"name": "Fixtures.Refined.Cursor", "k": "named", "args": []},
+      "name": "c"}],
+    "name": "Fixtures.Refined.Cursor.at",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "array_get_d",
+       "k": "prim",
+       "args":
+       [{"name": "xs", "k": "var"},
+        {"of": {"name": "c", "k": "var"}, "k": "field", "field": "pos"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 57, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": {"name": "Fixtures.Refined.Cursor", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Refined.Cursor.last",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.Refined.Cursor",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"pos": {"name": "n", "k": "var"},
+        "len":
+        {"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"name": "n", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 63, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": {"name": "Fixtures.Refined.Evens", "k": "named", "args": []},
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Refined.Evens.of",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.Refined.Evens",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"e":
+        {"op": "nat_mul",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "2", "k": "nat"}, "k": "lit"},
+          {"name": "n", "k": "var"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 71, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.Refined.Shape", "k": "named", "args": []},
+      "name": "x"}],
+    "name": "Fixtures.Refined.Shape.area",
+    "exported": true,
+    "body":
+    [{"ty": {"name": "Fixtures.Refined.Shape", "k": "named", "args": []},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "circle",
+        "body":
+        [{"value":
+          {"op": "nat_mul",
+           "k": "prim",
+           "args":
+           [{"op": "nat_mul",
+             "k": "prim",
+             "args":
+             [{"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+              {"name": "r", "k": "var"}]},
+            {"name": "r", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"r": "r"}},
+       {"ctor": "rect",
+        "body":
+        [{"value":
+          {"op": "nat_mul",
+           "k": "prim",
+           "args": [{"name": "w", "k": "var"}, {"name": "h", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"w": "w", "h": "h"}},
+       {"ctor": "dot",
+        "body":
+        [{"value": {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}}]}]},
+   {"typeParams": [],
+    "source": {"line": 76, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret":
+    {"of": {"name": "Fixtures.Refined.Shape", "k": "named", "args": []},
+     "k": "list"},
+    "params": [],
+    "name": "Fixtures.Refined.Shape.samples",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "list_cons",
+       "k": "prim",
+       "args":
+       [{"ty": "Fixtures.Refined.Shape",
+         "k": "construct",
+         "ctor": "circle",
+         "args": {"r": {"lit": {"value": "2", "k": "nat"}, "k": "lit"}}},
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"ty": "Fixtures.Refined.Shape",
+           "k": "construct",
+           "ctor": "rect",
+           "args":
+           {"w": {"lit": {"value": "3", "k": "nat"}, "k": "lit"},
+            "h": {"lit": {"value": "2", "k": "nat"}, "k": "lit"}}},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"ty": "Fixtures.Refined.Shape",
+             "k": "construct",
+             "ctor": "dot",
+             "args": {}},
+            {"op": "list_nil", "k": "prim", "args": []}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 86, "file": "Fixtures/Refined.lean", "col": 1},
+    "ret": {"name": "Fixtures.Refined.Boxes", "k": "named", "args": []},
+    "params": [],
+    "name": "Fixtures.Refined.Boxes.sample",
+    "exported": true,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.Refined.Boxes",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"bs":
+        {"op": "list_cons",
+         "k": "prim",
+         "args":
+         [{"ty": "Fixtures.Refined.Box",
+           "k": "construct",
+           "ctor": "mk",
+           "args":
+           {"v":
+            {"op": "array_push",
+             "k": "prim",
+             "args":
+             [{"op": "array_empty",
+               "k": "prim",
+               "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+              {"lit": {"value": "a", "k": "str"}, "k": "lit"}]}}},
+          {"op": "list_cons",
+           "k": "prim",
+           "args":
+           [{"ty": "Fixtures.Refined.Box",
+             "k": "construct",
+             "ctor": "mk",
+             "args":
+             {"v":
+              {"op": "array_push",
+               "k": "prim",
+               "args":
+               [{"op": "array_empty",
+                 "k": "prim",
+                 "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                {"lit": {"value": "b", "k": "str"}, "k": "lit"}]}}},
+            {"op": "list_nil", "k": "prim", "args": []}]}]},
+        "b":
+        {"ty": "Fixtures.Refined.Box",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"v":
+          {"op": "nat_mod",
+           "k": "prim",
+           "args":
+           [{"lit": {"value": "4", "k": "nat"}, "k": "lit"},
+            {"lit": {"value": "5", "k": "nat"}, "k": "lit"}]}}}}},
+      "k": "return"}]}],
+  "classes": []},
+ {"types":
+  [{"params": [],
     "name": "Fixtures.Regress.Pt",
     "k": "struct",
     "fields": [{"ty": "nat", "name": "x"}, {"ty": "int", "name": "y"}]},
@@ -47585,9 +48220,29 @@
     "fields": [{"ty": "nat", "name": "val"}]}],
   "shared": {},
   "module": "Fixtures.Spike",
-  "hidden": [],
+  "invariants":
+  [{"type": "Fixtures.Spike.PosNat",
+    "prop": "val > 0",
+    "field": "pos",
+    "ctor": "",
+    "check": {"fn": "Fixtures.Spike.PosNat.pos_ok", "args": ["val"]}}],
+  "hidden": ["Fixtures.Spike.PosNat.pos_ok"],
   "fns":
-  [{"typeParams": ["a"],
+  [{"typeParams": [],
+    "source": null,
+    "ret": "bool",
+    "params": [{"ty": "nat", "name": "val"}],
+    "name": "Fixtures.Spike.PosNat.pos_ok",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "nat_lt",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "val", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
     "source": {"line": 7, "file": "Fixtures/Spike.lean", "col": 1},
     "ret": {"name": "a", "k": "var"},
     "params":

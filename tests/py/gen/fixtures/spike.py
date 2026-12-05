@@ -39,6 +39,11 @@ class PosNat:
     val: int
 
 
+def _pos_nat_pos_ok(val: int) -> bool:
+    """Lean: `Fixtures.Spike.PosNat.pos_ok`."""
+    return 0 < val
+
+
 def first_or[A](xs: tuple[A, ...], d: A) -> A:
     """Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7)."""
     if len(xs) == 0:
@@ -254,9 +259,12 @@ def _pos_nat_codec() -> rt.Codec[PosNat]:
 
     def decode(j: object, path: str) -> PosNat:
         o = rt.decode_object(j, path, "a PosNat (an object)")
-        return PosNat(
+        v = PosNat(
             val=rt.decode_field(o, path, "val", rt.nat_codec),
         )
+        if not _pos_nat_pos_ok(v.val):
+            raise rt.DecodeError(path, "violates pos (val > 0)")
+        return v
 
     return rt.Codec(encode, decode)
 

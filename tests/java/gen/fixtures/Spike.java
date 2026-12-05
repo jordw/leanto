@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Function;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
+import leanto.rt.DecodeError;
 import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Spike`. */
@@ -104,7 +105,9 @@ public final class Spike {
         },
         (j, path) -> {
           var o = Codecs.decodeObject(j, path, "a PosNat (an object)");
-          return new Spike.PosNat(Codecs.decodeField(o, path, "val", Codecs.NAT));
+          var v = new Spike.PosNat(Codecs.decodeField(o, path, "val", Codecs.NAT));
+          if (!Spike.PosNat_pos_ok(v.val())) throw new DecodeError(path, "violates pos (val > 0)");
+          return v;
         });
 
     /** This value as JSON text (docs/design.md §3.5). */
@@ -116,6 +119,11 @@ public final class Spike {
     public static Spike.PosNat fromJson(String text) {
       return CODEC.decode(text);
     }
+  }
+
+  /** Lean: `Fixtures.Spike.PosNat.pos_ok` */
+  private static boolean PosNat_pos_ok(BigInteger val) {
+    return BigInteger.ZERO.compareTo(val) < 0;
   }
 
   /** Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7) */

@@ -19,6 +19,7 @@ fixtures/Lib.java
 fixtures/NestedOption.java
 fixtures/Numbers.java
 fixtures/Perf.java
+fixtures/Refined.java
 fixtures/Regress.java
 fixtures/Semantics.java
 fixtures/Spike.java

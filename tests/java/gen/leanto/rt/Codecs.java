@@ -186,6 +186,19 @@ public final class Codecs {
         });
   }
 
+  /** {@code Fin n}: a {@code Nat} below {@code n} (given as decimal digits). */
+  public static Codec<BigInteger> fin(String bound) {
+    BigInteger n = new BigInteger(bound);
+    return Codec.of(
+        (v, out) -> quoted(out, v.toString()),
+        (j, path) -> {
+          String s = digits(j, path, "a Nat", false);
+          BigInteger v = new BigInteger(s);
+          if (v.compareTo(n) >= 0) throw new DecodeError(path, s + " is out of range for Fin " + bound);
+          return v;
+        });
+  }
+
   /** A JSON number that is a whole number of magnitude at most 2^53 - 1. */
   private static Optional<Long> safeInteger(JsonValue j) {
     if (!(j instanceof JsonValue.Num(String text))) return Optional.empty();
@@ -281,6 +294,19 @@ public final class Codecs {
           List<A> out = new ArrayList<>(xs.size());
           for (int i = 0; i < xs.size(); i++) out.add(a.decodeValue(xs.get(i), path + "[" + i + "]"));
           return Collections.unmodifiableList(out);
+        });
+  }
+
+  /** {@code Vector α n}: a JSON array of exactly {@code n} elements. */
+  public static <A> Codec<List<A>> vector(Codec<A> a, long n) {
+    Codec<List<A>> list = list(a);
+    return Codec.of(
+        list::encodeInto,
+        (j, path) -> {
+          if (j instanceof JsonValue.Arr(List<JsonValue> xs) && xs.size() != n) {
+            throw new DecodeError(path, "expected a Vector of " + n + " elements, got an array of " + xs.size());
+          }
+          return list.decodeValue(j, path);
         });
   }
 

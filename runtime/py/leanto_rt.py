@@ -1064,6 +1064,32 @@ def list_codec[A](a: Codec[A]) -> Codec[tuple[A, ...]]:
     return Codec(enc, dec)
 
 
+def fin_codec(bound: int) -> Codec[int]:
+    """`Fin n`: a `Nat` below `n`."""
+
+    def dec(j: object, path: str) -> int:
+        n = _decode_big(j, path, "a Nat", False)
+        if n >= bound:
+            raise DecodeError(path, f"{n} is out of range for Fin {bound}")
+        return n
+
+    return Codec(_enc_big, dec)
+
+
+def vector_codec[A](a: Codec[A], size: int) -> Codec[tuple[A, ...]]:
+    """`Vector α n`: a JSON array of exactly `n` elements."""
+    lst = list_codec(a)
+
+    def dec(j: object, path: str) -> tuple[A, ...]:
+        if isinstance(j, list):
+            got = len(cast(list[object], j))
+            if got != size:
+                raise DecodeError(path, f"expected a Vector of {size} elements, got an array of {got}")
+        return lst.decode_value(cast(object, j), path)
+
+    return Codec(lst.encode_value, dec)
+
+
 def option_codec[A](a: Codec[A]) -> Codec[A | None]:
     """`Option α` for an `α` whose encoding is never `null`: `null` for
     `none`, the value for `some`. A nullable `α` takes `boxed_option_codec`."""

@@ -40,6 +40,7 @@ pub mod fixtures {
     pub mod nested_option;
     pub mod numbers;
     pub mod perf;
+    pub mod refined;
     pub mod regress;
     pub mod semantics;
     pub mod spike;

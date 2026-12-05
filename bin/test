@@ -4,7 +4,8 @@
 #      and proofs; it also runs the @[leanto] elaboration-time checks and
 #      Proofs/Axioms.lean), then `leanto check Specs Proofs` and
 #      `leanto summary Specs Proofs`
-#   2. snapshots: Core IR (tests/ir), located errors (tests/errors),
+#   2. snapshots: Core IR (tests/ir), located errors (tests/errors: of
+#      lowering, and of codecs leanto gen refuses),
 #      generated TypeScript (tests/ts/gen) and Ruby (tests/rb/gen), and the
 #      conformance vectors computed by Lean (tests/vectors/*.lean →
 #      tests/vectors/*.json, shared by both languages) must match what is
@@ -121,6 +122,12 @@ echo "== snapshots"
 # the Examples), so each gets one tree: tests/<lang>/gen.
 devpkg lake exe leanto dump-ir Fixtures > "$tmp/Fixtures.json"
 devpkg lake exe leanto dump-ir Fixtures.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
+# codecs that could not check what the types promise are refused, with located
+# errors (tests/errors/CodecUnsupported.txt); --no-codecs generates the rest
+if devpkg lake exe leanto gen Fixtures.CodecUnsupported --to ts --out "/work/$rel/cu" > /dev/null 2> "$tmp/CodecUnsupported.txt"; then
+  echo "leanto gen Fixtures.CodecUnsupported wrote codecs that cannot check its types" >&2; exit 1
+fi
+devpkg lake exe leanto gen Fixtures.CodecUnsupported --to ts --out "/work/$rel/cu" --no-codecs > /dev/null
 devpkg lake exe leanto gen Fixtures --to ts --out "/work/$rel/gen" > /dev/null
 devpkg lake exe leanto gen Fixtures --to rb --out "/work/$rel/rbgen" > /dev/null
 # --- go: generate ---
@@ -143,6 +150,7 @@ check() { # check <actual> <snapshot>
 }
 check "$tmp/Fixtures.json" tests/ir/Fixtures.json
 check "$tmp/Unsupported.txt" tests/errors/Unsupported.txt
+check "$tmp/CodecUnsupported.txt" tests/errors/CodecUnsupported.txt
 check "$tmp/gen" tests/ts/gen
 check "$tmp/rbgen" tests/rb/gen
 # --- go: snapshot ---
