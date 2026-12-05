@@ -12,4 +12,14 @@ public final class Child {
   public static String viaParent(BigInteger n) {
     return Regress.labelOf(new Regress.Labeled.Item("p", Regress.fooBoth(n)));
   }
+
+  /** Lean: `Fixtures.Regress.Child.labelOf` (Fixtures/Regress/Child.lean:15) */
+  public static String labelOf(BigInteger n) {
+    return "child" + n.toString();
+  }
+
+  /** Lean: `Fixtures.Regress.Child.bothLabels` (Fixtures/Regress/Child.lean:20) */
+  public static String bothLabels(BigInteger n) {
+    return labelOf(n) + "/" + Regress.labelOf(new Regress.Labeled.Item("p", n));
+  }
 }

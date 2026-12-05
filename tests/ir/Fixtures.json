@@ -61596,5 +61596,47 @@
           {"k": "call",
            "fn": "Fixtures.Regress.fooBoth",
            "args": [{"name": "n", "k": "var"}]}}}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 15, "file": "Fixtures/Regress/Child.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.Child.labelOf",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"lit": {"value": "child", "k": "str"}, "k": "lit"},
+        {"op": "nat_repr", "k": "prim", "args": [{"name": "n", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 20, "file": "Fixtures/Regress/Child.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Regress.Child.bothLabels",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "string_append",
+       "k": "prim",
+       "args":
+       [{"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Fixtures.Regress.Child.labelOf",
+           "args": [{"name": "n", "k": "var"}]},
+          {"lit": {"value": "/", "k": "str"}, "k": "lit"}]},
+        {"k": "call",
+         "fn": "Fixtures.Regress.labelOf",
+         "args":
+         [{"ty": "Fixtures.Regress.Labeled",
+           "k": "construct",
+           "ctor": "item",
+           "args":
+           {"tag": {"lit": {"value": "p", "k": "str"}, "k": "lit"},
+            "n": {"name": "n", "k": "var"}}}]}]},
       "k": "return"}]}],
   "classes": []}]

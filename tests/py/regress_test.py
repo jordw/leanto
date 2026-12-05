@@ -74,6 +74,7 @@ def test_review_2026_11_29() -> None:
 
 def test_module_under_a_module_with_its_own_file() -> None:
     assert child.via_parent(3) == "p406"
+    assert child.both_labels(3) == "child3/p3"  # the parent imported under an alias (audit/py F3)
 
 
 def test_huge_nat_exponents_shifts_indices_and_code_points() -> None:

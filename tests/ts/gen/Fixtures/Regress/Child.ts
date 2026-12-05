@@ -5,3 +5,13 @@ import { fooBoth, labelOf } from "../../Fixtures/Regress.ts";
 export function viaParent(n: bigint): string {
   return labelOf({ tag: "item", tag_: "p", n: fooBoth(n) });
 }
+
+/** Lean: `Fixtures.Regress.Child.labelOf` (Fixtures/Regress/Child.lean:15) */
+export function labelOf(n: bigint): string {
+  return "child" + String(n);
+}
+
+/** Lean: `Fixtures.Regress.Child.bothLabels` (Fixtures/Regress/Child.lean:20) */
+export function bothLabels(n: bigint): string {
+  return labelOf(n) + "/" + labelOf({ tag: "item", tag_: "p", n });
+}

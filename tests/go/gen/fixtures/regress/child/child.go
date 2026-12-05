@@ -12,3 +12,13 @@ import (
 func ViaParent(n rt.Nat) string {
 	return regress.LabelOf(regress.LabeledItem{Tag: "p", N: regress.FooBoth(n)})
 }
+
+// LabelOf is Lean's `Fixtures.Regress.Child.labelOf` (Fixtures/Regress/Child.lean:15).
+func LabelOf(n rt.Nat) string {
+	return "child" + n.String()
+}
+
+// BothLabels is Lean's `Fixtures.Regress.Child.bothLabels` (Fixtures/Regress/Child.lean:20).
+func BothLabels(n rt.Nat) string {
+	return LabelOf(n) + "/" + regress.LabelOf(regress.LabeledItem{Tag: "p", N: n})
+}
