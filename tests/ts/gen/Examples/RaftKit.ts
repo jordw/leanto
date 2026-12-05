@@ -744,7 +744,7 @@ function Audit_onRestarted(a: Audit, i: bigint, st: Persistent): Audit {
   } else {
     y4 = [["loseLog", x30 + " restarted with " + String(BigInt(x77.length)) + " log entries, had " + String(BigInt(x78.length))] as const];
   }
-  const lost = [...[...y2, ...y3], ...y4];
+  const lost = rt.appendOwned(rt.appendOwned(y2, y3), y4);
   let y6: boolean;
   const x103 = lost.length === 0;
   let y7: boolean;

@@ -255,10 +255,10 @@ def safety : List (Property State Ev × String × Bool) := [
   (.ofState "logMatching" logMatching, "logs agreeing on an entry's index and term agree up to it", false),
   (.ofState "stateMachineSafety" stateMachineSafety, "committed logs are prefixes of each other", false)]
 
-def properties : List (Property State Ev × String) :=
-  safety.map (fun (p, d, _) => (p, d)) ++ [
-  (.ofState "someLeader" someLeader, "some node is leader"),
-  (.ofState "someCommitted" someCommitted, "some node has committed an entry")]
+def properties : List (Check State Ev) :=
+  safety.map (fun (p, d, _) => { property := p, kind := .invariant, doc := d }) ++ [
+  .reachable "someLeader" someLeader "some node is leader",
+  .reachable "someCommitted" someCommitted "some node has committed an entry"]
 
 /-! ## The assumption report -/
 

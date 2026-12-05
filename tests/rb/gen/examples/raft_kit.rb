@@ -628,7 +628,7 @@ module Examples
       else
         y4 = [[:lose_log, x30 + " restarted with " + x77.length.to_s + " log entries, had " + x78.length.to_s], *[]]
       end
-      lost = y2 + y3 + y4
+      lost = Leanto::Rt.append_owned(Leanto::Rt.append_owned(y2, y3), y4)
       x103 = lost.empty?
       if x103
         return jp.(a3)

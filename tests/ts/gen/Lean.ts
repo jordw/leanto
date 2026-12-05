@@ -577,7 +577,6 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => bo
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436) */
 function _private_Init_Data_List_Impl_0_List_eraseTR_go<A>(inst: BEq<A>, l: readonly A[], a2: A, a3: readonly A[], a4: readonly A[]): readonly A[] {
-  a4 = [...a4];
   let i: number = 0;
   while (true) {
     if (i >= a3.length) {
@@ -585,7 +584,7 @@ function _private_Init_Data_List_Impl_0_List_eraseTR_go<A>(inst: BEq<A>, l: read
     } else {
       const head: A = a3[i]!;
       if (inst.beq(head, a2)) {
-        return [...a4, ...a3.slice(i + 1)];
+        return rt.appendOwned(a4, a3.slice(i + 1));
       } else {
         [i, a4] = [i + 1, rt.pushOwned(a4, head)];
         continue;

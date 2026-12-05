@@ -1047,7 +1047,7 @@ func auditOnRestarted(a Audit, i rt.Nat, st Persistent) Audit {
 	x42 := cur.CurrentTerm
 	var y2 []rt.Pair[Fault, string]
 	if x41 == x42 {
-		y2 = nil
+		y2 = []rt.Pair[Fault, string]{}
 	} else {
 		y2 = []rt.Pair[Fault, string]{rt.PairOf(FaultLoseTerm, x30+" restarted with term "+x41.String()+", had "+x42.String())}
 	}
@@ -1079,7 +1079,7 @@ func auditOnRestarted(a Audit, i rt.Nat, st Persistent) Audit {
 	} else {
 		y4 = []rt.Pair[Fault, string]{rt.PairOf(FaultLoseLog, x30+" restarted with "+rt.Len(x77).String()+" log entries, had "+rt.Len(x78).String())}
 	}
-	lost := slices.Concat(slices.Concat(y2, y3), y4)
+	lost := rt.AppendOwned(rt.AppendOwned(y2, y3), y4)
 	var y6 bool
 	x103 := len(lost) == 0
 	var y7 bool

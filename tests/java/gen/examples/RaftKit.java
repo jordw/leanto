@@ -884,9 +884,9 @@ public final class RaftKit {
     BigInteger x42 = cur.currentTerm();
     List<Pair<Fault, String>> y2;
     if (x41.equals(x42)) {
-      y2 = List.of();
+      y2 = Rt.own(List.of());
     } else {
-      y2 = Rt.cons(new Pair<>(Fault.loseTerm, x30 + " restarted with term " + x41.toString() + ", had " + x42.toString()), List.of());
+      y2 = Rt.own(Rt.cons(new Pair<>(Fault.loseTerm, x30 + " restarted with term " + x41.toString() + ", had " + x42.toString()), List.of()));
     }
     List<Pair<Fault, String>> y3;
     Optional<BigInteger> x59 = st.votedFor();
@@ -912,7 +912,7 @@ public final class RaftKit {
     } else {
       y4 = Rt.cons(new Pair<>(Fault.loseLog, x30 + " restarted with " + BigInteger.valueOf(x77.size()).toString() + " log entries, had " + BigInteger.valueOf(x78.size()).toString()), List.of());
     }
-    List<Pair<Fault, String>> lost = Rt.append(Rt.append(y2, y3), y4);
+    List<Pair<Fault, String>> lost = Rt.appendOwned(Rt.appendOwned(y2, y3), y4);
     boolean y6;
     boolean x103 = lost.isEmpty();
     boolean y7;

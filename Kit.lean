@@ -72,7 +72,7 @@ def listKit : String := Id.run do
     let mark := if Faults.spec.allows k then "allowed  " else "forbidden"
     out := out ++ s!"  {mark} {k.name}: absent means \"{k.assumption}\"\n"
   out := out ++ "\nproperties:\n"
-  for (p, d) in RaftKit.properties do out := out ++ s!"  {p.name}: {d}\n"
+  for c in RaftKit.properties do out := out ++ s!"  {c.name}: {c.doc}\n"
   return out
 
 def run (args : List String) : IO UInt32 := do

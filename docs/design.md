@@ -865,8 +865,8 @@ Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen,
 Examples/                         showcase programs: Billing, Paxos, Raft;
                                   RaftKit, RaftEnv: Raft's assumption kit (§3.8)
   Explore/                        explorer models (@[leanto_explore]): Paxos,
-                                  PaxosMutant, Raft, RaftKit (Raft under a
-                                  fault set)
+                                  PaxosMutant, Raft; RaftKit (Raft under a
+                                  fault set, run by leanto-kit)
 Kit.lean                          `leanto-kit`: the kit report and queries (§3.8)
 Fixtures.lean, Fixtures/          test inputs (Lean lib Fixtures): Spike, Lib,
                                   Classes, Numbers, Collections, Regress
