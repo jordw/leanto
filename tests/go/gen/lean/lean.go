@@ -229,6 +229,22 @@ func ListGetLastD[A any](x []A, x2 A) A {
 	return listGetLast(x)
 }
 
+// ListElem is Lean's `List.elem` (Init/Data/List/Basic.lean:774).
+func ListElem[A any](inst BEq[A], a2 A, x []A) bool {
+	i := 0
+	for {
+		if i >= len(x) {
+			return false
+		}
+		head := x[i]
+		x4 := inst.Beq(a2, head)
+		if x4 {
+			return x4
+		}
+		i = i + 1
+	}
+}
+
 // ListDropWhile is Lean's `List.dropWhile` (Init/Data/List/Basic.lean:990).
 func ListDropWhile[A any](p func(A) bool, x []A) []A {
 	i := 0
@@ -546,6 +562,27 @@ func privateInitDataListImpl0ListTakeWhileTRGo[A any](p func(A) bool, l []A, a2 
 			continue
 		}
 		return a3
+	}
+}
+
+// ListEraseTR is Lean's `List.eraseTR` (Init/Data/List/Impl.lean:421).
+func ListEraseTR[A any](inst BEq[A], l []A, a2 A) []A {
+	return privateInitDataListImpl0ListEraseTRGo(inst, l, a2, l, nil)
+}
+
+// privateInitDataListImpl0ListEraseTRGo is Lean's `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436).
+func privateInitDataListImpl0ListEraseTRGo[A any](inst BEq[A], l []A, a2 A, a3 []A, a4 []A) []A {
+	a4 = rt.Own(a4)
+	i := 0
+	for {
+		if i >= len(a3) {
+			return l
+		}
+		head := a3[i]
+		if inst.Beq(head, a2) {
+			return slices.Concat(a4, a3[i+1:])
+		}
+		i, a4 = i+1, rt.PushOwned(a4, head)
 	}
 }
 

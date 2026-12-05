@@ -206,6 +206,22 @@ def list_get_last_d[A](x: tuple[A, ...], x2: A) -> A:
         return _list_get_last(x)
 
 
+def list_elem[A](inst: BEq[A], a2: A, x: tuple[A, ...]) -> bool:
+    """Lean: `List.elem` (Init/Data/List/Basic.lean:774)."""
+    i: int = 0
+    while True:
+        if i >= len(x):
+            return False
+        else:
+            head = x[i]
+            x4 = inst.beq(a2, head)
+            if x4:
+                return x4
+            else:
+                i = i + 1
+                continue
+
+
 def list_drop_while[A](p: Callable[[A], bool], x: tuple[A, ...]) -> tuple[A, ...]:
     """Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)."""
     i: int = 0
@@ -509,6 +525,26 @@ def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], boo
                 continue
             else:
                 return a3
+
+
+def list_erase_tr[A](inst: BEq[A], l: tuple[A, ...], a2: A) -> tuple[A, ...]:
+    """Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)."""
+    return _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, ())
+
+
+def _private_init_data_list_impl_0_list_erase_tr_go[A](inst: BEq[A], l: tuple[A, ...], a2: A, a3: tuple[A, ...], a4: tuple[A, ...]) -> tuple[A, ...]:
+    """Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436)."""
+    i: int = 0
+    while True:
+        if i >= len(a3):
+            return l
+        else:
+            head = a3[i]
+            if inst.beq(head, a2):
+                return a4 + a3[i + 1:]
+            else:
+                i, a4 = i + 1, rt.array_push(a4, head)
+                continue
 
 
 def list_to_string[A](inst: ToString[A], x: tuple[A, ...]) -> str:

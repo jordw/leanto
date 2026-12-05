@@ -995,6 +995,6 @@ module Examples
       )
     end
 
-    private_class_method :inst_inhabited_msg_default, :inst_inhabited_node_default, :inst_inhabited_packet_default, :merge_entries_legacy_range_for_in_loop, :cluster_heartbeat_legacy_range_for_in_loop, :inst_b_eq_entry_beq, :msg_term, :inst_inhabited_packet, :inst_b_eq_role, :inst_inhabited_node, :term_at, :node_last_index, :node_last_term, :quorum, :send_, :append_for, :replicate, :advance_commit, :become_leader, :start_election, :observe_term, :on_request_vote, :on_vote, :merge_entries, :on_append_entries, :on_append_reply, :is_prefix, :cluster_observe
+    private_class_method :inst_inhabited_msg_default, :inst_inhabited_node_default, :inst_inhabited_packet_default, :merge_entries_legacy_range_for_in_loop, :cluster_heartbeat_legacy_range_for_in_loop, :msg_term, :inst_inhabited_packet, :inst_b_eq_role, :inst_inhabited_node, :term_at, :node_last_index, :node_last_term, :quorum, :send_, :append_for, :replicate, :advance_commit, :become_leader, :start_election, :observe_term, :on_request_vote, :on_vote, :merge_entries, :on_append_entries, :on_append_reply, :cluster_observe
   end
 end

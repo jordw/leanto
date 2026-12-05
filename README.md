@@ -271,6 +271,7 @@ written in Lean. The design and the reasoning behind it are in
 | [docs/typescript.md](docs/typescript.md) | using the generated TypeScript |
 | [docs/examples.md](docs/examples.md) | the example programs and what is proved about each |
 | [docs/limitations.md](docs/limitations.md) | what is not supported, in detail |
+| [docs/assumptions.md](docs/assumptions.md) | assumption kits: what a proof assumes about the network and storage, and checking your host delivers it |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | how to work on leanto, and the repository layout |
 | [CHANGELOG.md](CHANGELOG.md) | what changed, and the versioning policy |
 

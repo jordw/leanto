@@ -24,7 +24,8 @@
 #      -Xlint:all -Werror, the JUnit 5 tests
 #   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
 #      exhaustive exploration) must give the expected verdicts, and its
-#      output must match tests/explore/explore.txt
+#      output must match tests/explore/explore.txt; likewise
+#      tests/explore/kit.sh (leanto-kit, the Raft assumption kit)
 #   9. Python: snapshot of the generated package (tests/py/gen),
 #      pyright --strict over it and
 #      the tests, every module imported with warnings as errors, pytest
@@ -159,6 +160,9 @@ done
 echo "== explore (bounded exhaustive exploration: tests/explore/run.sh)"
 dev sh tests/explore/run.sh > "$tmp/explore.txt"
 check "$tmp/explore.txt" tests/explore/explore.txt
+echo "== assumption kit (leanto-kit: tests/explore/kit.sh)"
+dev sh tests/explore/kit.sh > "$tmp/kit.txt"
+check "$tmp/kit.txt" tests/explore/kit.txt
 # --- end explore ---
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2

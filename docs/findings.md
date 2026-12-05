@@ -380,6 +380,60 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   - *Not done:* liveness, parallel search, `Bool` or `String` bounds, and
     running a user's model compiled without a `lean_exe` (Lake's
     `precompileModules` with `--load-dynlib` might do it; not tried).
+- **Assumption kits, prototyped on Raft (2026-12-04).** design.md §3.8,
+  docs/assumptions.md. The Raft spec's environment as a Lean value
+  (`Faults.spec`: loss, duplication, reordering, crash), proved to be
+  exactly the spec's `Step` model (`Proofs/RaftKit.lean`, both
+  directions, standard axioms), with election safety carried to every
+  stronger fault set.
+  - *What each assumption buys* (`leanto-kit raft report`, 3 nodes, 2
+    timeouts, 1 restart): allowing misdelivery breaks election safety in 5
+    steps (a vote for n1 also reaches n0); loseTerm, loseVote and
+    sendBeforeSync each in 7 (a voter that comes back without its vote, or
+    with term 0 so that the next term clears it, votes again); loseLog
+    breaks state machine safety in 13 with 2 client requests (947,759
+    states, 17 s). The declared set and two stronger ones (no faults; FIFO,
+    at most once) hold with every state explored. No assumption of the
+    spec is unneeded, and none of its allowed faults hurts.
+  - *Loss alone is invisible to safety*: a run that never delivers a
+    packet is a prefix of runs that deliver it later. It only matters on
+    FIFO links, where it lets a later packet overtake.
+  - *State spaces*: the spec's network (a set) under single weakenings is
+    36k to 93k states at 1 restart; misdelivery multiplies deliveries by
+    the cluster size and does not finish 2M states at 1 restart, so the
+    report caps each search and says "holds (bound)".
+  - *The host harness* (tests/ts/raftkit): over 25 seeds × 500 steps a
+    correct host conforms and commits every declared fault (loss,
+    duplication, reordering, crash); each of six host bugs (misdelivering
+    or corrupting network, write-behind storage, a store dropping
+    currentTerm, votedFor or the log) is flagged with its assumption on
+    seed 1; the log-dropping store also breaks state machine safety, at
+    event 1,420, after the monitor flagged loseLog at event 313.
+  - *Monitor semantics*: a restart can have two explanations (fields
+    lost, or a store that lags one step); first written to prefer the
+    stale-store reading, it then rejected a run under `spec+loseLog` that
+    the relation allows. It now accepts a restart when either explanation
+    is declared, as `RaftEnv.Restorable` does.
+  - *Backend bugs found by generating the monitor*, each worked around in
+    `Examples/RaftKit.lean` (comments there) and not fixed, since the
+    backends were being changed in parallel:
+    1. TS: a recursion through `Option.map` (`takeOne p qs |>.map (q :: ·)`)
+       compiles to a loop whose temporary (`const r2 = result`) has no type
+       annotation; tsc strict reports TS7022 (implicit any).
+    2. TS: when a `Nat` `BEq` instance is shared by CSE between `id !=
+       a.sentCount` and `HashMap.insert`, the insert is printed as the
+       unmapped primitive `rt.map_insert(x2, m, k, v)` with the instance as
+       an argument (not erased); `decide (id ≠ …)` avoids it.
+    3. Rust: a constructor field named `out` (`HostEvent.stepped … (out :
+       List Packet)`) collides with the JSON encoder's `out: &mut String`
+       buffer (18 errors).
+    4. TS: a lambda destructuring a pair whose second half is unused
+       (`fun (k, _) => …`) declares `const snd2 = x[1]`, rejected by
+       `noUnusedLocals` (TS6133).
+    Also Python (pyright strict): `(Fault.all.filter f.allows).map
+    Fault.name` becomes `tuple(fault_name(a) for a in tuple(a2 for a2 in
+    fault_all() if …))`, and pyright widens the inner tuple's `Literal`
+    enum type to `str`, so `fault_name(a)` is rejected.
 
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and

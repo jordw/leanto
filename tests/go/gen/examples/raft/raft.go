@@ -521,8 +521,8 @@ func clusterHeartbeatLegacyRangeForInLoop(range_ lean.StdLegacyRange, b Cluster,
 	}
 }
 
-// instBEqEntryBeq is Lean's `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38).
-func instBEqEntryBeq(x Entry, x2 Entry) bool {
+// InstBEqEntryBeq is Lean's `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38).
+func InstBEqEntryBeq(x Entry, x2 Entry) bool {
 	term := x.Term
 	cmd := x.Cmd
 	term2 := x2.Term
@@ -983,14 +983,14 @@ func NextSeed(s uint64) uint64 {
 	return s*6364136223846793005 + 1442695040888963407
 }
 
-// isPrefix is Lean's `Examples.Raft.isPrefix` (Examples/Raft.lean:270).
-func isPrefix(a []Entry, b []Entry) bool {
+// IsPrefix is Lean's `Examples.Raft.isPrefix` (Examples/Raft.lean:270).
+func IsPrefix(a []Entry, b []Entry) bool {
 	x3 := rt.Len(a).Le(rt.Len(b))
 	if x3 {
 		x6 := rt.Extract(b, rt.NatOf(0), rt.Len(a))
 		x10 := rt.Len(x6)
 		return x10 == rt.Len(a) && lean.ArrayIsEqvAux(x6, a, func(x7 Entry, x8 Entry) bool {
-			return instBEqEntryBeq(x7, x8)
+			return InstBEqEntryBeq(x7, x8)
 		}, x10)
 	}
 	return x3
@@ -1016,7 +1016,7 @@ func clusterObserve(c Cluster, before Node, after Node) Cluster {
 		var y3 bool
 		x34 := c.Complete
 		if x34 {
-			y3 = isPrefix(x32, after.Log)
+			y3 = IsPrefix(x32, after.Log)
 		} else {
 			y3 = x34
 		}
@@ -1030,10 +1030,10 @@ func clusterObserve(c Cluster, before Node, after Node) Cluster {
 	}
 	mine := NodeCommitted(after)
 	x38 := y2.Committed
-	if isPrefix(mine, x38) {
+	if IsPrefix(mine, x38) {
 		return y2
 	}
-	x42 := isPrefix(x38, mine)
+	x42 := IsPrefix(x38, mine)
 	if x42 {
 		cluster2 := y2
 		cluster2.Committed = mine
@@ -1270,7 +1270,7 @@ func ClusterLogMatching(c Cluster) bool {
 			x21 := rt.Extract(x11, rt.NatOf(0), val)
 			x25 := rt.Len(x20)
 			return x25 == rt.Len(x21) && lean.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
-				return instBEqEntryBeq(x22, x23)
+				return InstBEqEntryBeq(x22, x23)
 			}, x25)
 		})
 	})
@@ -1283,7 +1283,7 @@ func ClusterStateMachineSafety(c Cluster) bool {
 		x2 := c.Nodes
 		return rt.All(x2, func(a Node) bool {
 			return rt.All(x2, func(b Node) bool {
-				return isPrefix(NodeCommitted(a), NodeCommitted(b)) || isPrefix(NodeCommitted(b), NodeCommitted(a))
+				return IsPrefix(NodeCommitted(a), NodeCommitted(b)) || IsPrefix(NodeCommitted(b), NodeCommitted(a))
 			})
 		})
 	}

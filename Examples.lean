@@ -1,6 +1,7 @@
 import Examples.Cart
 import Examples.Paxos
 import Examples.Raft
+import Examples.RaftKit
 import Examples.FeatureFlags
 import Examples.Money
 import Examples.Validators

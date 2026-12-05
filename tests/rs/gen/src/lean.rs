@@ -217,6 +217,25 @@ pub(crate) fn list_get_last_d<A: Clone>(x: List<A>, x2: A) -> A {
     if x.is_empty() { x2 } else { list_get_last(x) }
 }
 
+/// Lean: `List.elem` (Init/Data/List/Basic.lean:774)
+pub(crate) fn list_elem<A: Clone>(inst: BEq<A>, a2: A, x: List<A>) -> bool {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return false;
+        } else {
+            let head = x[i].clone();
+            let x4 = (inst.beq)(a2.clone(), head);
+            if x4 {
+                return x4;
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
 /// Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
 pub(crate) fn list_drop_while<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, x: List<A>) -> List<A> {
     let mut i = 0;
@@ -531,6 +550,29 @@ pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + 's
                 continue;
             } else {
                 return a3;
+            }
+        }
+    }
+}
+
+/// Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)
+pub(crate) fn list_erase_tr<A: Clone>(inst: BEq<A>, l: List<A>, a2: A) -> List<A> {
+    _private_init_data_list_impl_0_list_erase_tr_go(inst, l.clone(), a2, l, List::new())
+}
+
+/// Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436)
+pub(crate) fn _private_init_data_list_impl_0_list_erase_tr_go<A: Clone>(inst: BEq<A>, l: List<A>, a2: A, a3: List<A>, mut a4: List<A>) -> List<A> {
+    let mut i = 0;
+    loop {
+        if i >= a3.len() {
+            return l;
+        } else {
+            let head = a3[i].clone();
+            if (inst.beq)(head.clone(), a2.clone()) {
+                return a4.append(a3.skip(i + 1));
+            } else {
+                (i, a4) = (i + 1, a4.push(head));
+                continue;
             }
         }
     }

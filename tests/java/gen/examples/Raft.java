@@ -500,7 +500,7 @@ public final class Raft {
   }
 
   /** Lean: `Examples.Raft.instBEqEntry.beq` (Examples/Raft.lean:38) */
-  private static boolean instBEqEntry_beq(Entry x, Entry x2) {
+  static boolean instBEqEntry_beq(Entry x, Entry x2) {
     BigInteger term = x.term();
     String cmd = x.cmd();
     BigInteger term2 = x2.term();
@@ -909,7 +909,7 @@ public final class Raft {
   }
 
   /** Lean: `Examples.Raft.isPrefix` (Examples/Raft.lean:270) */
-  private static boolean isPrefix(List<Entry> a, List<Entry> b) {
+  static boolean isPrefix(List<Entry> a, List<Entry> b) {
     boolean x3 = BigInteger.valueOf(a.size()).compareTo(BigInteger.valueOf(b.size())) <= 0;
     if (x3) {
       List<Entry> x6 = Rt.extract(b, BigInteger.ZERO, BigInteger.valueOf(a.size()));

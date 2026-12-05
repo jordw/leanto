@@ -4,6 +4,7 @@ examples/money.rb
 examples/or_set.rb
 examples/paxos.rb
 examples/raft.rb
+examples/raft_kit.rb
 examples/semver.rb
 examples/validators.rb
 fixtures/aliasing.rb
