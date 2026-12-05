@@ -21,6 +21,7 @@ diff -ru gen "$out"
 for f in $(find gen -name "*.rb" | sort); do
   err="$(ruby -wc "$f" 2>&1 >/dev/null)"; if [ -n "$err" ]; then echo "$err"; exit 1; fi
 done
+for d in gen/*/; do rbs -I "$d/sig" validate > /dev/null; done
 mkdir -p "$out/expect"
 for f in expect/*.lean; do
   name="$(basename "$f" .lean | tr 'A-Z' 'a-z')"

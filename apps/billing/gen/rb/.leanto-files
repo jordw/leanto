@@ -6,3 +6,11 @@ billing/money.rb
 billing/plan.rb
 billing/sim.rb
 runtime.rb
+sig/billing/account.rbs
+sig/billing/calendar.rbs
+sig/billing/invoice.rbs
+sig/billing/lean_lib.rbs
+sig/billing/money.rbs
+sig/billing/plan.rbs
+sig/billing/sim.rbs
+sig/runtime.rbs

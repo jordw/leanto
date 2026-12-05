@@ -6,3 +6,11 @@ shelf/host.rb
 shelf/lean_lib.rb
 shelf/string.rb
 shelf/table.rb
+sig/runtime.rbs
+sig/shelf/array.rbs
+sig/shelf/consts.rbs
+sig/shelf/deep.rbs
+sig/shelf/host.rbs
+sig/shelf/lean_lib.rbs
+sig/shelf/string.rbs
+sig/shelf/table.rbs
