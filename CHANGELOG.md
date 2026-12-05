@@ -103,6 +103,18 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
 
+### Fixed
+
+- J1: JSON nested more than 512 arrays and objects deep is a `DecodeError`
+  (`$: nested too deeply (more than 512 arrays and objects)`) in all six
+  languages, where it overflowed the stack (Java `StackOverflowError`, Rust
+  abort, Python `RecursionError`, Ruby `SystemStackError`, TypeScript
+  `RangeError`) or, in Go, ran out of memory, somewhere between 2,000 and
+  100,000 levels depending on the language. Java, Go and Rust count in their parser, Ruby
+  passes `max_nesting: 512` to `JSON.parse`, Python counts after
+  `json.loads`, and TypeScript, whose decoders take `JSON.parse`'s output,
+  counts in the codecs.
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an

@@ -774,12 +774,46 @@ def _no_constant(name: str) -> Never:
     raise ValueError(f"{name} is not JSON")
 
 
+MAX_JSON_DEPTH = 512
+"""The deepest nesting of arrays and objects `parse_json` accepts: the codecs
+recurse once per level, so a deeper document is rejected (a `DecodeError`)
+before it can exhaust the stack. Every backend has the same limit
+(docs/limitations.md)."""
+
+
+def _too_deep() -> DecodeError:
+    return DecodeError("$", f"nested too deeply (more than {MAX_JSON_DEPTH} arrays and objects)")
+
+
 def parse_json(text: str | bytes) -> object:
     """JSON text, parsed (`NaN` and `Infinity` are rejected, as in JSON)."""
     try:
-        return json.loads(text, parse_constant=_no_constant)
+        j: object = json.loads(text, parse_constant=_no_constant)
     except ValueError as e:
         raise DecodeError("$", f"not JSON: {e}") from None
+    except RecursionError:
+        # `json.loads` recurses in C, with its own limit (a few thousand)
+        raise _too_deep() from None
+    # `json.loads` has no depth limit of its own: count without recursing
+    # (unless there are too few brackets for it to matter)
+    if isinstance(text, str):
+        if text.count("[") + text.count("{") <= MAX_JSON_DEPTH:
+            return j
+    elif text.count(b"[") + text.count(b"{") <= MAX_JSON_DEPTH:
+        return j
+    todo: list[tuple[object, int]] = [(j, 1)]
+    while todo:
+        x, d = todo.pop()
+        if isinstance(x, list):
+            ys = cast(list[object], x)
+        elif isinstance(x, dict):
+            ys = cast(dict[str, object], x).values()
+        else:
+            continue
+        if d > MAX_JSON_DEPTH:
+            raise _too_deep()
+        todo.extend((cast(object, y), d + 1) for y in ys if isinstance(y, (list, dict)))
+    return j
 
 
 _DEEP = 100_000

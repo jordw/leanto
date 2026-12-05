@@ -7,6 +7,20 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **JSON nesting limits, per language (2026-12-05).** Audit J1: 10,000
+  nested arrays overflowed Java's stack. Measured on the generated `Tree`
+  codec (an object and an array per level) before the fix: Rust aborts
+  (test thread, 2 MB) between 2,000 and 10,000 levels, Ruby raises
+  `SystemStackError` from 2,000 (and `JSON.parse` itself at 100,000 with
+  `max_nesting: false`), Python `RecursionError` from 10,000 (`json.loads`
+  recurses in C with its own limit, whatever `sys.setrecursionlimit`
+  says), TypeScript `RangeError` from 10,000 (V8's `JSON.parse` is
+  iterative; the codecs are not), and Go, whose stacks grow, was killed at
+  100,000 for memory: each level builds its path string (`$.children[0]…`),
+  so the paths alone are quadratic. All six now stop at 512 levels, a common
+  default (Ruby's is 100, Rust's serde_json 128, Go's encoding/json 10,000).
+  Python's check walks the parsed value again (about 4× `json.loads` on
+  bracket-heavy text, skipped when the text has at most 512 brackets).
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the

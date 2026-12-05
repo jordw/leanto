@@ -58,6 +58,15 @@ hit the first two items below.
 - **Deep recursion:** recursion with one recursive call per step becomes a
   loop, at any depth. Two recursive calls on one path (tree recursion) and
   mutual recursion still use the host's call stack.
+- **JSON nesting:** decoders reject JSON nested more than 512 arrays and
+  objects deep (`$: nested too deeply (more than 512 arrays and objects)`),
+  the same in every language, so that a hostile document cannot overflow
+  the stack: the codecs recurse once per level. A recursive value deeper
+  than that (a `Chain` of more than about 250 links, a tree of depth above
+  about 250 whose node is an object holding an array of children) encodes
+  but does not decode. TypeScript's decoders take `JSON.parse`'s output, so
+  they count only the levels they decode: deeper content in a field the
+  type does not have is ignored there and rejected elsewhere.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,

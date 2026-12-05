@@ -1668,7 +1668,7 @@ fn decode_error<T>(path: &str, message: String) -> Result<T, DecodeError> {
 
 /// Parse JSON text.
 pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
-    let mut p = JsonParser { s: text.as_bytes(), i: 0 };
+    let mut p = JsonParser { s: text.as_bytes(), i: 0, depth: 0 };
     p.ws();
     let v = p.value()?;
     p.ws();
@@ -1678,14 +1678,29 @@ pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
     Ok(v)
 }
 
+/// The deepest nesting of arrays and objects `parse_json` accepts: the codecs
+/// recurse once per level, so a deeper document is rejected (a `DecodeError`)
+/// before it can overflow the stack. Every backend has the same limit
+/// (docs/limitations.md).
+pub const MAX_JSON_DEPTH: usize = 512;
+
 struct JsonParser<'a> {
     s: &'a [u8],
     i: usize,
+    depth: usize,
 }
 
 impl JsonParser<'_> {
     fn fail<T>(&self, what: &str) -> Result<T, DecodeError> {
         decode_error("$", format!("not JSON: {what} at byte {}", self.i))
+    }
+
+    fn enter(&mut self) -> Result<(), DecodeError> {
+        self.depth += 1;
+        if self.depth > MAX_JSON_DEPTH {
+            return decode_error("$", format!("nested too deeply (more than {MAX_JSON_DEPTH} arrays and objects)"));
+        }
+        Ok(())
     }
 
     fn ws(&mut self) {
@@ -1711,11 +1726,13 @@ impl JsonParser<'_> {
             Some(b'f') => self.lit("false", JsonValue::Bool(false)),
             Some(b'"') => Ok(JsonValue::Str(self.string()?)),
             Some(b'[') => {
+                self.enter()?;
                 self.i += 1;
                 let mut xs = Vec::new();
                 self.ws();
                 if self.s.get(self.i) == Some(&b']') {
                     self.i += 1;
+                    self.depth -= 1;
                     return Ok(JsonValue::Array(xs));
                 }
                 loop {
@@ -1726,6 +1743,7 @@ impl JsonParser<'_> {
                         Some(b',') => self.i += 1,
                         Some(b']') => {
                             self.i += 1;
+                            self.depth -= 1;
                             return Ok(JsonValue::Array(xs));
                         }
                         _ => return self.fail("expected , or ]"),
@@ -1733,11 +1751,13 @@ impl JsonParser<'_> {
                 }
             }
             Some(b'{') => {
+                self.enter()?;
                 self.i += 1;
                 let mut kvs = Vec::new();
                 self.ws();
                 if self.s.get(self.i) == Some(&b'}') {
                     self.i += 1;
+                    self.depth -= 1;
                     return Ok(JsonValue::Object(kvs));
                 }
                 loop {
@@ -1758,6 +1778,7 @@ impl JsonParser<'_> {
                         Some(b',') => self.i += 1,
                         Some(b'}') => {
                             self.i += 1;
+                            self.depth -= 1;
                             return Ok(JsonValue::Object(kvs));
                         }
                         _ => return self.fail("expected , or }"),

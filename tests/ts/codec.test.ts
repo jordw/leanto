@@ -213,6 +213,24 @@ test("encodeT/decodeT for types without parameters", () => {
   assert.deepEqual(decodeLineItem({ sku: "a", unitCents: "1", qty: "2", extra: 1 }), item);
 });
 
+/** A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects. */
+const deepTree = (n: number): string => '{"tag":"node","label":"","children":['.repeat(n + 1) + "]}".repeat(n + 1);
+
+test("deeply nested JSON is a DecodeError, not a stack overflow", () => {
+  const tooDeep = "$: nested too deeply (more than 512 arrays and objects)";
+  // 512 levels decode; 513 do not (JSON.parse has no limit: the codecs count)
+  TreeCodec.decode(JSON.parse(deepTree(255)));
+  for (const n of [256, 513, 10_000, 100_000]) {
+    assert.throws(() => TreeCodec.decode(JSON.parse(deepTree(n))), (e: unknown) => {
+      assert.ok(e instanceof rt.DecodeError);
+      assert.equal(e.message, tooDeep);
+      return true;
+    }, String(n));
+  }
+  // the count is back to 0 after an error
+  TreeCodec.decode(JSON.parse(deepTree(255)));
+});
+
 test("decoders reject malformed input with the JSON path", () => {
   const bad: [rt.Codec<unknown>, unknown, string][] = [
     [LineItemCodec as rt.Codec<unknown>, { sku: "a", unitCents: 1, qty: "2" }, "$.unitCents: expected a Nat as a string of decimal digits, got the number 1"],

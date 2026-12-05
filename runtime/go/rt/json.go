@@ -106,9 +106,23 @@ func ParseJSON(text string) JSON {
 	return v
 }
 
+// MaxJSONDepth is the deepest nesting of arrays and objects ParseJSON accepts:
+// the codecs recurse once per level, so a deeper document is rejected (a
+// *DecodeError) before it can exhaust memory or the stack. Every backend has
+// the same limit (docs/limitations.md).
+const MaxJSONDepth = 512
+
 type jsonParser struct {
-	s string
-	i int
+	s     string
+	i     int
+	depth int
+}
+
+func (p *jsonParser) enter() {
+	p.depth++
+	if p.depth > MaxJSONDepth {
+		decodeFail("$", fmt.Sprintf("nested too deeply (more than %d arrays and objects)", MaxJSONDepth))
+	}
 }
 
 func (p *jsonParser) fail(what string) {
@@ -149,11 +163,13 @@ func (p *jsonParser) value() JSON {
 	case '"':
 		return p.str()
 	case '[':
+		p.enter()
 		p.i++
 		xs := JSONArray{}
 		p.ws()
 		if p.peek() == ']' {
 			p.i++
+			p.depth--
 			return xs
 		}
 		for {
@@ -165,17 +181,20 @@ func (p *jsonParser) value() JSON {
 				p.i++
 			case ']':
 				p.i++
+				p.depth--
 				return xs
 			default:
 				p.fail("expected , or ]")
 			}
 		}
 	case '{':
+		p.enter()
 		p.i++
 		kvs := JSONObject{}
 		p.ws()
 		if p.peek() == '}' {
 			p.i++
+			p.depth--
 			return kvs
 		}
 		for {
@@ -197,6 +216,7 @@ func (p *jsonParser) value() JSON {
 				p.i++
 			case '}':
 				p.i++
+				p.depth--
 				return kvs
 			default:
 				p.fail("expected , or }")

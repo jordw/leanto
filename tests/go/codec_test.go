@@ -456,6 +456,36 @@ func TestDecodersRejectMalformedInputWithTheJSONPath(t *testing.T) {
 	eq(t, rt.KeyPath("$", "a b"), `$["a b"]`)
 }
 
+// deepTree is a Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects.
+func deepTree(n int) string {
+	node := `{"tag":"node","label":"","children":[`
+	return strings.Repeat(node, n+1) + strings.Repeat("]}", n+1)
+}
+
+func TestDeeplyNestedJSONIsADecodeError(t *testing.T) {
+	tooDeep := "$: nested too deeply (more than 512 arrays and objects)"
+	// 512 levels decode; 513 do not
+	if _, err := trees.TreeCodec().Decode(deepTree(255)); err != nil {
+		t.Fatal(err)
+	}
+	cases := [][2]string{
+		{decodeErr(trees.TreeCodec(), deepTree(256)), tooDeep},
+		{decodeErr(rt.ListCodec(rt.NatCodec()), strings.Repeat("[", 512)+strings.Repeat("]", 512)),
+			"$[0]: expected a Nat as a string of decimal digits, got an array"},
+	}
+	for _, n := range []int{513, 10_000, 100_000} {
+		cases = append(cases,
+			[2]string{decodeErr(rt.ListCodec(rt.NatCodec()), strings.Repeat("[", n)+strings.Repeat("]", n)), tooDeep},
+			[2]string{decodeErr(rt.UnitCodec(), strings.Repeat(`{"a":`, n)+"null"+strings.Repeat("}", n)), tooDeep},
+			[2]string{decodeErr(trees.TreeCodec(), deepTree(n)), tooDeep})
+	}
+	for _, c := range cases {
+		if c[0] != c[1] {
+			t.Errorf("got %q, want %q", c[0], c[1])
+		}
+	}
+}
+
 func TestDecodeErrorsCarryPathAndMessage(t *testing.T) {
 	_, err := classes.MoneyCodec().Decode("{}")
 	var de *rt.DecodeError

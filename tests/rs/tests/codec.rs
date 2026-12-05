@@ -402,6 +402,29 @@ fn err<T: Debug + 'static>(codec: Codec<T>, j: &str) -> String {
     e.to_string()
 }
 
+/// A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects.
+fn deep_tree(n: usize) -> String {
+    let node = r#"{"tag":"node","label":"","children":["#;
+    node.repeat(n + 1) + &"]}".repeat(n + 1)
+}
+
+#[test]
+fn deeply_nested_json_is_a_decode_error_not_a_stack_overflow() {
+    let too_deep = "$: nested too deeply (more than 512 arrays and objects)";
+    // 512 levels decode; 513 do not
+    assert!(trees::tree_codec().decode(&deep_tree(255)).is_ok());
+    assert_eq!(err(trees::tree_codec(), &deep_tree(256)), too_deep);
+    assert_eq!(
+        err(rt::list_codec(rt::nat_codec()), &("[".repeat(512) + &"]".repeat(512))),
+        "$[0]: expected a Nat as a string of decimal digits, got an array"
+    );
+    for n in [513, 10_000, 100_000] {
+        assert_eq!(err(rt::list_codec(rt::nat_codec()), &("[".repeat(n) + &"]".repeat(n))), too_deep);
+        assert_eq!(err(rt::unit_codec(), &(r#"{"a":"#.repeat(n) + "null" + &"}".repeat(n))), too_deep);
+        assert_eq!(err(trees::tree_codec(), &deep_tree(n)), too_deep);
+    }
+}
+
 #[test]
 fn decoders_reject_malformed_input_with_the_json_path() {
     let bad: Vec<(String, &str)> = vec![

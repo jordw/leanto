@@ -1050,13 +1050,36 @@ export const unitCodec: Codec<undefined> = {
   nullable: true,
 };
 
+/** The deepest nesting of arrays and objects a decoder accepts: the codecs
+recurse once per level, so a deeper value is rejected (a `DecodeError` at `$`)
+before it can overflow the stack (`JSON.parse` itself has no limit). Every
+backend has the same limit (docs/limitations.md). */
+export const MAX_JSON_DEPTH = 512;
+
+/** How many arrays and objects enclose the value being decoded. */
+let jsonDepth = 0;
+
+/** `c.decode(x, path)` for an `x` inside one more array or object. */
+function decodeIn<T>(c: Codec<T>, x: unknown, path: string): T {
+  const d = jsonDepth + 1;
+  if (d >= MAX_JSON_DEPTH && typeof x === "object" && x !== null) {
+    throw new DecodeError("$", `nested too deeply (more than ${MAX_JSON_DEPTH} arrays and objects)`);
+  }
+  jsonDepth = d;
+  try {
+    return c.decode(x, path);
+  } finally {
+    jsonDepth = d - 1;
+  }
+}
+
 /** `List α` / `Array α`: a JSON array. */
 export function listCodec<A>(a: Codec<A>): Codec<readonly A[]> {
   return {
     encode: (v) => v.map((x) => a.encode(x)),
     decode: (j, path = "$") => {
       if (!Array.isArray(j)) fail(path, "an array", j);
-      return j.map((x: unknown, i) => a.decode(x, `${path}[${i}]`));
+      return j.map((x: unknown, i) => decodeIn(a, x, `${path}[${i}]`));
     },
   };
 }
@@ -1093,8 +1116,8 @@ export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>>
     encode: (v): Json => "ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) },
     decode: (j, path = "$") => {
       const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
-      if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
-      if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
+      if (Object.hasOwn(o, "ok")) return { ok: decodeIn(a, o["ok"], keyPath(path, "ok")) };
+      if (Object.hasOwn(o, "error")) return { error: decodeIn(e, o["error"], keyPath(path, "error")) };
       return fail(path, `{"ok": ...} or {"error": ...}`, j);
     },
   };
@@ -1106,7 +1129,7 @@ export function prodCodec<A, B>(a: Codec<A>, b: Codec<B>): Codec<readonly [A, B]
     encode: (v) => [a.encode(v[0]), b.encode(v[1])],
     decode: (j, path = "$") => {
       if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
-      return [a.decode(j[0], `${path}[0]`), b.decode(j[1], `${path}[1]`)] as const;
+      return [decodeIn(a, j[0], `${path}[0]`), decodeIn(b, j[1], `${path}[1]`)] as const;
     },
   };
 }
@@ -1123,6 +1146,7 @@ function sortByKey<T>(entries: T[], key: (t: T) => Json): T[] {
 text of the key (Lean's iteration order is not reproduced, §3.4). Duplicate
 keys are rejected. */
 export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<ReadonlyMap<K, V>> {
+  const pairCodec = prodCodec(k, v);
   return {
     encode: (m) => sortByKey([...m].map(([x, y]) => [k.encode(x), v.encode(y)] as const), (e) => e[0]),
     decode: (j, path = "$") => {
@@ -1130,7 +1154,7 @@ export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<ReadonlyMap<K, V
       const kvs = j.map((e: unknown, i) => {
         const p = `${path}[${i}]`;
         if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
-        return [k.decode(e[0], `${p}[0]`), v.decode(e[1], `${p}[1]`)] as const;
+        return decodeIn(pairCodec, e, p);
       });
       const m = mapOfList(kvs);
       if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
@@ -1146,7 +1170,7 @@ export function setCodec<K>(k: Codec<K>): Codec<ReadonlyMap<K, undefined>> {
     encode: (m) => sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e),
     decode: (j, path = "$") => {
       if (!Array.isArray(j)) fail(path, "an array (a set)", j);
-      const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
+      const xs = j.map((e: unknown, i) => decodeIn(k, e, `${path}[${i}]`));
       const m = setOfList(xs);
       if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
       return m;
@@ -1166,7 +1190,7 @@ export function decodeObject(j: unknown, path: string, expected = "an object"): 
 error. Fields the type does not have are ignored. */
 export function decodeField<T>(o: { readonly [key: string]: unknown }, path: string, key: string, c: Codec<T>): T {
   if (!Object.hasOwn(o, key)) throw new DecodeError(path, `missing field "${key}"`);
-  return c.decode(o[key], keyPath(path, key));
+  return decodeIn(c, o[key], keyPath(path, key));
 }
 
 /** The `"tag"` of a union value: one of `tags`. */

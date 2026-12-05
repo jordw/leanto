@@ -313,6 +313,32 @@ def test_decoders_reject_malformed_input_with_the_json_path() -> None:
     assert str(e.value) == '$["a b"]: expected a Nat as a string of decimal digits, got the number 1'
 
 
+def _deep_tree(n: int) -> str:
+    """A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects."""
+    return '{"tag":"node","label":"","children":[' * (n + 1) + "]}" * (n + 1)
+
+
+def test_deeply_nested_json_is_a_decode_error_not_a_recursion_error() -> None:
+    too_deep = "$: nested too deeply (more than 512 arrays and objects)"
+    # 512 levels decode; 513 do not
+    T.tree_codec.decode(_deep_tree(255))
+    cases: list[tuple[rt.Codec[Any], str, str]] = [
+        (T.tree_codec, _deep_tree(256), too_deep),
+        (rt.list_codec(rt.nat_codec), "[" * 512 + "]" * 512,
+         "$[0]: expected a Nat as a string of decimal digits, got an array"),
+    ]
+    for n in (513, 10_000, 100_000):
+        cases += [
+            (rt.list_codec(rt.nat_codec), "[" * n + "]" * n, too_deep),
+            (rt.unit_codec, '{"a":' * n + "null" + "}" * n, too_deep),
+            (T.tree_codec, _deep_tree(n), too_deep),
+        ]
+    for codec, text, message in cases:
+        with pytest.raises(rt.DecodeError) as e:
+            codec.decode(text)
+        assert str(e.value) == message, text[:20]
+
+
 def test_decode_errors_carry_path_and_message() -> None:
     with pytest.raises(rt.DecodeError) as e:
         K.money_codec.decode("{}")

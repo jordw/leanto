@@ -31,6 +31,13 @@ public sealed interface JsonValue {
   /** An object: members in order; a repeated key's last value wins, as in {@code JSON.parse}. */
   record Obj(Map<String, JsonValue> members) implements JsonValue {}
 
+  /**
+   * The deepest nesting of arrays and objects {@link #parse} accepts: the codecs recurse once per
+   * level, so a deeper document is rejected (a {@link DecodeError}) before it can overflow the
+   * stack. Every backend has the same limit (docs/limitations.md).
+   */
+  int MAX_DEPTH = 512;
+
   /** Parse JSON text; a {@link DecodeError} at {@code $} names the byte where it is not JSON. */
   static JsonValue parse(String text) {
     Parser p = new Parser(text.getBytes(StandardCharsets.UTF_8));
@@ -45,6 +52,7 @@ public sealed interface JsonValue {
   final class Parser {
     private final byte[] s;
     private int i;
+    private int depth;
 
     private Parser(byte[] s) {
       this.s = s;
@@ -52,6 +60,12 @@ public sealed interface JsonValue {
 
     private DecodeError fail(String what) {
       return new DecodeError("$", "not JSON: " + what + " at byte " + i);
+    }
+
+    private void enter() {
+      if (++depth > MAX_DEPTH) {
+        throw new DecodeError("$", "nested too deeply (more than " + MAX_DEPTH + " arrays and objects)");
+      }
     }
 
     private int peek() {
@@ -78,11 +92,13 @@ public sealed interface JsonValue {
       if (c == 'f') return lit("false", new Bool(false));
       if (c == '"') return new Str(string());
       if (c == '[') {
+        enter();
         i++;
         List<JsonValue> xs = new ArrayList<>();
         ws();
         if (peek() == ']') {
           i++;
+          depth--;
           return new Arr(Collections.unmodifiableList(xs));
         }
         while (true) {
@@ -93,6 +109,7 @@ public sealed interface JsonValue {
             i++;
           } else if (peek() == ']') {
             i++;
+            depth--;
             return new Arr(Collections.unmodifiableList(xs));
           } else {
             throw fail("expected , or ]");
@@ -100,11 +117,13 @@ public sealed interface JsonValue {
         }
       }
       if (c == '{') {
+        enter();
         i++;
         Map<String, JsonValue> kvs = new LinkedHashMap<>();
         ws();
         if (peek() == '}') {
           i++;
+          depth--;
           return new Obj(Collections.unmodifiableMap(kvs));
         }
         while (true) {
@@ -121,6 +140,7 @@ public sealed interface JsonValue {
             i++;
           } else if (peek() == '}') {
             i++;
+            depth--;
             return new Obj(Collections.unmodifiableMap(kvs));
           } else {
             throw fail("expected , or }");

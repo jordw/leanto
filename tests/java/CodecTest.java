@@ -382,6 +382,36 @@ class CodecTest {
     assertEquals("$[\"a b\"]", Codecs.keyPath("$", "a b"));
   }
 
+  /** A {@code Tree} chain of {@code n + 1} nodes: {@code 2n + 2} nested arrays and objects. */
+  private static String deepTree(int n) {
+    String node = "{\"tag\":\"node\",\"label\":\"\",\"children\":[";
+    return node.repeat(n) + node + "]}" + "]}".repeat(n);
+  }
+
+  @Test
+  void deeplyNestedJsonIsADecodeErrorNotAStackOverflow() {
+    String tooDeep = "$: nested too deeply (more than 512 arrays and objects)";
+    // 512 levels decode; 513 do not
+    assertEquals(255, depth(Trees.Tree.CODEC.decode(deepTree(255))));
+    assertEquals(tooDeep, err(Trees.Tree.CODEC, deepTree(256)));
+    assertEquals("$[0]: expected a Nat as a string of decimal digits, got an array",
+        err(Codecs.list(Codecs.NAT), "[".repeat(512) + "]".repeat(512)));
+    for (int n : new int[] {513, 10_000, 100_000}) {
+      assertEquals(tooDeep, err(Codecs.list(Codecs.NAT), "[".repeat(n) + "]".repeat(n)));
+      assertEquals(tooDeep, err(Codecs.UNIT, "{\"a\":".repeat(n) + "null" + "}".repeat(n)));
+      assertEquals(tooDeep, err(Trees.Tree.CODEC, deepTree(n)));
+    }
+  }
+
+  private static int depth(Trees.Tree t) {
+    int d = 0;
+    while (!((Trees.Tree.Node) t).children().isEmpty()) {
+      t = ((Trees.Tree.Node) t).children().getFirst();
+      d++;
+    }
+    return d;
+  }
+
   @Test
   void decodeErrorsCarryPathAndDetail() {
     DecodeError e = assertThrows(DecodeError.class, () -> Classes.Money.fromJson("{}"));
