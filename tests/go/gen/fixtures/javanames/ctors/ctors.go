@@ -22,7 +22,7 @@ func PaymentCodec() rt.Codec[Payment] {
 			rt.NatCodec().Enc(v.Cents, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Payment {
+		Dec: func(j rt.JSON, path *rt.Path) Payment {
 			o := rt.DecodeObject(j, path, "a Payment (an object)")
 			return Payment{Cents: rt.DecodeField(o, path, "cents", rt.NatCodec())}
 		},
@@ -66,9 +66,11 @@ func ResponseCodec() rt.Codec[Response] {
 				rt.JSONKey(out, "reason")
 				rt.StringCodec().Enc(c.Reason, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Response", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Response {
+		Dec: func(j rt.JSON, path *rt.Path) Response {
 			o := rt.DecodeObject(j, path, "a Response (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Response", "payment", "refused") {
 			case 0:
@@ -346,9 +348,11 @@ func JValCodec2() rt.Codec[JVal] {
 				rt.JSONKey(out, "p")
 				PaymentCodec().Enc(c.P, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("JVal", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) JVal {
+		Dec: func(j rt.JSON, path *rt.Path) JVal {
 			o := rt.DecodeObject(j, path, "a JVal (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "JVal", "bigInteger", "list", "optional", "map", "string", "stringBuilder", "long", "boolean", "integer", "character", "math", "object", "rt", "unit", "result", "pair", "codec", "codecs", "types", "payment") {
 			case 0:
@@ -448,9 +452,9 @@ const (
 func KindCodec2() rt.Codec[Kind] {
 	return rt.Codec[Kind]{
 		Enc: func(v Kind, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Kind", "Codecs", "Codec", "String", "Rt", "BigInteger", "List", "Ctors", "Types")
 		},
-		Dec: func(j rt.JSON, path string) Kind {
+		Dec: func(j rt.JSON, path *rt.Path) Kind {
 			return []Kind{KindCodecs, KindCodec, KindString, KindRt, KindBigInteger, KindList, KindCtors, KindTypes}[rt.DecodeEnum(j, path, "Kind", "Codecs", "Codec", "String", "Rt", "BigInteger", "List", "Ctors", "Types")]
 		},
 	}
@@ -502,7 +506,7 @@ func FieldsCodec() rt.Codec[Fields] {
 			KindCodec2().Enc(v.Kind, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Fields {
+		Dec: func(j rt.JSON, path *rt.Path) Fields {
 			o := rt.DecodeObject(j, path, "a Fields (an object)")
 			return Fields{String: rt.DecodeField(o, path, "String", rt.StringCodec()), List: rt.DecodeField(o, path, "List", rt.ListCodec(rt.NatCodec())), Codecs: rt.DecodeField(o, path, "Codecs", rt.NatCodec()), Codec: rt.DecodeField(o, path, "Codec", rt.NatCodec()), Rt: rt.DecodeField(o, path, "Rt", rt.NatCodec()), BigInteger: rt.DecodeField(o, path, "BigInteger", rt.NatCodec()), Ctors: rt.DecodeField(o, path, "Ctors", rt.NatCodec()), Types: rt.DecodeField(o, path, "Types", types.StringCodec()), Kind: rt.DecodeField(o, path, "Kind", KindCodec2())}
 		},
@@ -527,7 +531,7 @@ func CodedCodec() rt.Codec[Coded] {
 			rt.StringCodec().Enc(v.Name, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Coded {
+		Dec: func(j rt.JSON, path *rt.Path) Coded {
 			o := rt.DecodeObject(j, path, "a Coded (an object)")
 			return Coded{CODEC: rt.DecodeField(o, path, "CODEC", rt.NatCodec()), Name: rt.DecodeField(o, path, "name", rt.StringCodec())}
 		},
@@ -544,7 +548,7 @@ func Describe(x Response) string {
 		reason := x.Reason
 		return reason
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.JavaNames.Ctors.Response", x))
 	}
 }
 
@@ -618,7 +622,7 @@ func Jsize(x JVal) rt.Nat {
 		p2 := x.P
 		return p2.Cents
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.JavaNames.Ctors.JVal", x))
 	}
 }
 
@@ -643,7 +647,7 @@ func RunFn(x rt.Nat, x2 Fns) rt.Nat {
 		n := x2.N
 		return n
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.JavaNames.Ctors.Fns", x2))
 	}
 }
 
@@ -667,7 +671,7 @@ func KindRank(x Kind) rt.Nat {
 	case KindTypes:
 		return rt.NatOf(7)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.JavaNames.Ctors.Kind", x))
 	}
 }
 

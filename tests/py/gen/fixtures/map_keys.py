@@ -77,9 +77,9 @@ def _struct_to_string(x: tuple[int, ...]) -> str:
         head = x[0]
         tail = x[1:]
         if len(tail) == 0:
-            return "[" + rt.int_str(head) + "]"
+            return "[" + rt.nat_repr(head) + "]"
         else:
-            return _struct_to_string_foldl("[" + rt.int_str(head), tail) + "]"
+            return _struct_to_string_foldl("[" + rt.nat_repr(head), tail) + "]"
 
 
 def _struct_to_string2(x: tuple[bool, ...]) -> str:
@@ -208,7 +208,7 @@ def _struct_to_string_foldl(x: str, x2: tuple[int, ...]) -> str:
             return x
         else:
             head = x2[i]
-            x, i = x + ", " + rt.int_str(head), i + 1
+            x, i = x + ", " + rt.nat_repr(head), i + 1
             continue
 
 
@@ -314,7 +314,7 @@ def _show_opt(x: int | None) -> str:
         return "-"
     else:
         val = x
-        return rt.int_str(val)
+        return rt.nat_repr(val)
 
 
 def _struct(ws: tuple[str, ...]) -> str:
@@ -330,7 +330,7 @@ def _struct(ws: tuple[str, ...]) -> str:
         return a in gone
     def x43(w4: str) -> _Pt:
         return _pt_of(w4)
-    x48 = rt.int_str(len(m3)) + " " + list_to_string(inst_to_string_nat(), probes) + " " + rt.int_str(len(gone)) + " " + list_to_string(inst_to_string_bool(), tuple(x42(x43(a2)) for a2 in ws)) + " "
+    x48 = rt.nat_repr(len(m3)) + " " + list_to_string(inst_to_string_nat(), probes) + " " + rt.nat_repr(len(gone)) + " " + list_to_string(inst_to_string_bool(), tuple(x42(x43(a2)) for a2 in ws)) + " "
     if m3.get(_Pt(x=0, y=-3)) is not None:
         return x48 + "true"
     else:
@@ -344,7 +344,7 @@ def _nested(ws: tuple[str, ...]) -> str:
     m = _nested_foldl(x3, x4)
     hits = _nested_map_tr_loop(m, x4, ())
     misses = _nested_map_tr_loop2(m, x4, ())
-    return rt.int_str(len(m)) + " " + leanto_ir_own_key_str_to_string_to_string_to_string(hits) + " " + _struct_to_string2(misses)
+    return rt.nat_repr(len(m)) + " " + leanto_ir_own_key_str_to_string_to_string_to_string(hits) + " " + _struct_to_string2(misses)
 
 
 def _enum_(ws: tuple[str, ...]) -> str:
@@ -355,7 +355,7 @@ def _enum_(ws: tuple[str, ...]) -> str:
         return rt.map_insert(m, x, rt.map_get_d(m, x, 0) + len(w))
     m2: Mapping[_Kind, int] = functools.reduce(_f, ws, x9)
     x25: _Kind = "long"
-    x29 = rt.int_str(len(m2)) + " " + rt.int_str(rt.map_get_d(m2, "short", 0)) + " " + rt.int_str(rt.map_get_d(m2, "medium", 0)) + " " + rt.int_str(rt.map_get_d(m2, x25, 0)) + " "
+    x29 = rt.nat_repr(len(m2)) + " " + rt.nat_repr(rt.map_get_d(m2, "short", 0)) + " " + rt.nat_repr(rt.map_get_d(m2, "medium", 0)) + " " + rt.nat_repr(rt.map_get_d(m2, x25, 0)) + " "
     if x25 in rt.map_erase(m2, x25):
         return x29 + "true"
     else:
@@ -367,7 +367,7 @@ def _dec_eq(ws: tuple[str, ...]) -> str:
     x12: Mapping[_Id2, None] = {}
     s3 = functools.reduce(lambda s, w: rt.map_insert(s, _Id2(a=len(w), b=w), None), ws, x12)
     s22 = functools.reduce(lambda s2, w2: rt.map_erase(s2, _Id2(a=len(w2), b=w2)), ws[:2], s3)
-    x29 = rt.int_str(len(s3)) + " " + rt.int_str(len(s22)) + " " + list_to_string(inst_to_string_bool(), tuple(_Id2(a=len(w3), b=w3) in s22 for w3 in ws)) + " "
+    x29 = rt.nat_repr(len(s3)) + " " + rt.nat_repr(len(s22)) + " " + list_to_string(inst_to_string_bool(), tuple(_Id2(a=len(w3), b=w3) in s22 for w3 in ws)) + " "
     if _Id2(a=0, b="zz") in s3:
         return x29 + "true"
     else:
@@ -392,7 +392,7 @@ def _pair(ws: tuple[str, ...]) -> str:
     else:
         head = ws[0]
         y2 = head
-    return rt.int_str(len(m)) + " " + _struct_to_string(hits) + " " + y + " " + rt.int_str(len(rt.map_erase(m, (x14, y2))))
+    return rt.nat_repr(len(m)) + " " + _struct_to_string(hits) + " " + y + " " + rt.nat_repr(len(rt.map_erase(m, (x14, y2))))
 
 
 def _strings(ws: tuple[str, ...]) -> str:
@@ -402,7 +402,7 @@ def _strings(ws: tuple[str, ...]) -> str:
     m2 = functools.reduce(lambda m, w: rt.map_insert(m, w, rt.map_get_d(m, w, 0) + 1), ws, x12)
     x19: Mapping[int, None] = {}
     lens = functools.reduce(lambda s, w2: rt.map_insert(s, len(w2), None), ws, x19)
-    return rt.int_str(len(m2)) + " " + list_to_string(x9, tuple(rt.map_get_d(m2, x13, 0) for x13 in ws)) + " " + rt.int_str(len(lens)) + " " + list_to_string(x9, tuple(a3 for a3 in tuple(range(8)) if a3 in lens))
+    return rt.nat_repr(len(m2)) + " " + list_to_string(x9, tuple(rt.map_get_d(m2, x13, 0) for x13 in ws)) + " " + rt.nat_repr(len(lens)) + " " + list_to_string(x9, tuple(a3 for a3 in tuple(range(8)) if a3 in lens))
 
 
 def _loop(ws: tuple[str, ...]) -> tuple[int, tuple[int, bool]]:
@@ -424,7 +424,7 @@ def _lists(ws: tuple[str, ...], x: str) -> str:
         y = "true"
     else:
         y = "false"
-    return y + " " + rt.int_str(len(list_erase_tr(x3, bs, x4))) + " " + _show_opt(list_lookup(x3, x4, tuple(zip(bs, tuple(range(len(bs))))))) + " " + rt.int_str(list_idx_of(x3, x4, bs))
+    return y + " " + rt.nat_repr(len(list_erase_tr(x3, bs, x4))) + " " + _show_opt(list_lookup(x3, x4, tuple(zip(bs, tuple(range(len(bs))))))) + " " + rt.nat_repr(list_idx_of(x3, x4, bs))
 
 
 def run_keys(w: str, arg: str) -> str:
@@ -457,7 +457,7 @@ def run_keys(w: str, arg: str) -> str:
             y2 = "true"
         else:
             y2 = "false"
-        return "(" + rt.int_str(fst) + ", " + ("(" + rt.int_str(fst2) + ", " + y2 + ")") + ")"
+        return "(" + rt.nat_repr(fst) + ", " + ("(" + rt.nat_repr(fst2) + ", " + y2 + ")") + ")"
     elif w == "lists":
         return _lists(y, "abc")
     else:

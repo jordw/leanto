@@ -339,6 +339,31 @@ func (p *jsonParser) hex4() uint16 {
 	return u
 }
 
+// invalidRun appends the UTF-16 units of the plain characters from start to
+// p.i, which are not valid UTF-8 ([]rune would make each bad byte U+FFFD). A
+// surrogate written in UTF-8's form (ED A0-BF 80-BF, as from a Go string of
+// a lone surrogate) is that unit, for the string decoder to reject as it
+// does an escaped one; other bytes are not JSON.
+func (p *jsonParser) invalidRun(units []uint16, start int) []uint16 {
+	end := p.i
+	for k := start; k < end; {
+		r, n := utf8.DecodeRuneInString(p.s[k:end])
+		if r != utf8.RuneError || n > 1 {
+			units = utf16.AppendRune(units, r)
+			k += n
+			continue
+		}
+		if k+2 < end && p.s[k] == 0xed && p.s[k+1] >= 0xa0 && p.s[k+1] <= 0xbf && p.s[k+2] >= 0x80 && p.s[k+2] <= 0xbf {
+			units = append(units, 0xd000|uint16(p.s[k+1]&0x3f)<<6|uint16(p.s[k+2]&0x3f))
+			k += 3
+			continue
+		}
+		p.i = k
+		p.fail("invalid UTF-8")
+	}
+	return units
+}
+
 func (p *jsonParser) str() JSONString {
 	p.i++
 	units := JSONString{}
@@ -387,7 +412,12 @@ func (p *jsonParser) str() JSONString {
 			for c := p.peek(); c >= 0x20 && c != '"' && c != '\\'; c = p.peek() {
 				p.i++
 			}
-			units = append(units, utf16.Encode([]rune(p.s[start:p.i]))...)
+			run := p.s[start:p.i]
+			if utf8.ValidString(run) {
+				units = append(units, utf16.Encode([]rune(run))...)
+			} else {
+				units = p.invalidRun(units, start)
+			}
 		}
 	}
 }
@@ -756,7 +786,37 @@ func UnitCodec() Codec[Unit] {
 	}
 }
 
+// FinCodec is the codec of Fin n: a Nat below n (given as decimal digits).
+func FinCodec(bound string) Codec[Nat] {
+	n := NatFromString(bound)
+	return Codec[Nat]{
+		Enc: func(v Nat, out *[]byte) { quoted(out, v.String()) },
+		Dec: func(j JSON, path *Path) Nat {
+			s := decodeDigits(j, path, "a Nat", false)
+			v := NatFromString(s)
+			if v.Cmp(n) >= 0 {
+				decodeFail(path, s+" is out of range for Fin "+bound)
+			}
+			return v
+		},
+	}
+}
+
 // Containers
+
+// VectorCodec is the codec of Vector α n: a JSON array of exactly n elements.
+func VectorCodec[A any](a Codec[A], n int) Codec[[]A] {
+	list := ListCodec(a)
+	return Codec[[]A]{
+		Enc: list.Enc,
+		Dec: func(j JSON, path *Path) []A {
+			if xs, ok := j.(JSONArray); ok && len(xs) != n {
+				decodeFail(path, fmt.Sprintf("expected a Vector of %d elements, got an array of %d", n, len(xs)))
+			}
+			return list.Dec(j, path)
+		},
+	}
+}
 
 // ListCodec is the codec of List α and Array α: a JSON array.
 func ListCodec[A any](a Codec[A]) Codec[[]A] {

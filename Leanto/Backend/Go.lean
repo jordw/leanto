@@ -1527,7 +1527,7 @@ def codecDecl (d : TypeDecl) : PM String := do
     let chk ← (ctx.mod.checksOf d.name c).mapM fun (i, f, as) => do
       let args := ", ".intercalate (as.map fun a => s!"v.{exportName a}")
       return [s!"if !{← symbolOf f}({args}) \{",
-        s!"\tpanic(&{← rtName "DecodeError"}\{Path: path, Message: {strLit i.message}})", "}"]
+        s!"\tpanic(&{← rtName "DecodeError"}\{Path: path.String(), Message: {strLit i.message}})", "}"]
     if chk.isEmpty then return [s!"return {e}"]
     return [s!"v := {e}"] ++ chk.flatten ++ ["return v"]
   let (enc, dec) ← match d with

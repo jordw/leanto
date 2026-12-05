@@ -117,7 +117,7 @@ func PosNatCodec() rt.Codec[PosNat] {
 			o := rt.DecodeObject(j, path, "a PosNat (an object)")
 			v := PosNat{Val: rt.DecodeField(o, path, "val", rt.NatCodec())}
 			if !posNatPosOk(v.Val) {
-				panic(&rt.DecodeError{Path: path, Message: "violates pos (val > 0)"})
+				panic(&rt.DecodeError{Path: path.String(), Message: "violates pos (val > 0)"})
 			}
 			return v
 		},

@@ -131,7 +131,7 @@ def grid_sample(k: int) -> Grid:
         y = rt.array_push(rt.array_push((), rt.nat_mod(0, 2)), rt.nat_mod(1, 2))
     else:
         y = None
-    return Grid(picks=tuple(rt.nat_mod(a, 4) for a in tuple(range(k))), pair=y, rows=tuple(rt.array_push(rt.array_push((), i), i * i) for i in tuple(range(k))), tagged=(rt.nat_mod(k, 3), "k" + rt.int_str(k)))
+    return Grid(picks=tuple(rt.nat_mod(a, 4) for a in tuple(range(k))), pair=y, rows=tuple(rt.array_push(rt.array_push((), i), i * i) for i in tuple(range(k))), tagged=(rt.nat_mod(k, 3), "k" + rt.nat_repr(k)))
 
 
 def range_width(r: Range) -> int:
@@ -171,16 +171,18 @@ def shape_area(x: Shape) -> int:
             return w * h
         case Dot():
             return 0
+        case _:
+            rt.not_a_value(x, "Fixtures.Refined.Shape")
 
 
 def shape_samples() -> tuple[Shape, ...]:
     """Lean: `Fixtures.Refined.Shape.samples` (Fixtures/Refined.lean:76)."""
-    return rt.list_cons(Circle(r=2), rt.list_cons(Rect(w=3, h=2), rt.list_cons(Dot(), ())))
+    return (Circle(r=2), Rect(w=3, h=2), Dot())
 
 
 def boxes_sample() -> Boxes:
     """Lean: `Fixtures.Refined.Boxes.sample` (Fixtures/Refined.lean:86)."""
-    return Boxes(b=Box(v=rt.nat_mod(4, 5)), bs=rt.list_cons(Box(v=rt.array_push((), "a")), rt.list_cons(Box(v=rt.array_push((), "b")), ())))
+    return Boxes(b=Box(v=rt.nat_mod(4, 5)), bs=(Box(v=rt.array_push((), "a")), Box(v=rt.array_push((), "b"))))
 
 
 def _table_codec() -> rt.Codec[Table]:

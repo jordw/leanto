@@ -4,6 +4,7 @@
 package mapkeys
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -349,7 +350,7 @@ func struct_(ws []string) string {
 	x43 := func(w4 string) pt {
 		return ptOf(w4)
 	}
-	x48 := m3.Size().String() + " " + lean.ListToString(lean.InstToStringNat(), probes) + " " + gone.Size().String() + " " + lean.ListToString(lean.InstToStringBool(), rt.Map(ws, func(a2 string) bool {
+	x48 := m3.Size().String() + " " + leanfn.ListToString(leanfn.InstToStringNat(), probes) + " " + gone.Size().String() + " " + leanfn.ListToString(leanfn.InstToStringBool(), rt.Map(ws, func(a2 string) bool {
 		return x42(x43(a2))
 	})) + " "
 	if m3.Get(pt{X: rt.IntOf(0), Y: rt.IntOf(3).Neg()}).IsSome() {
@@ -365,7 +366,7 @@ func nested(ws []string) string {
 	m := nestedFoldl(x3, x4)
 	hits := nestedMapTRLoop(m, x4, nil)
 	misses := nestedMapTRLoop2(m, x4, nil)
-	return m.Size().String() + " " + lean.LeantoIROwnKeyStrToStringToStringToString(hits) + " " + structToString2(misses)
+	return m.Size().String() + " " + leanfn.LeantoIROwnKeyStrToStringToStringToString(hits) + " " + structToString2(misses)
 }
 
 // enum is Lean's `Fixtures.MapKeys.enum` (Fixtures/MapKeys.lean:67).
@@ -392,7 +393,7 @@ func decEq(ws []string) string {
 	s22 := rt.Foldl(rt.Take(ws, rt.NatOf(2)), s3, func(s2 rt.HashMap[id2, rt.Unit], w2 string) rt.HashMap[id2, rt.Unit] {
 		return s2.Erase(id2{A: rt.StrLength(w2), B: w2})
 	})
-	x29 := s3.Size().String() + " " + s22.Size().String() + " " + lean.ListToString(lean.InstToStringBool(), rt.Map(ws, func(w3 string) bool {
+	x29 := s3.Size().String() + " " + s22.Size().String() + " " + leanfn.ListToString(leanfn.InstToStringBool(), rt.Map(ws, func(w3 string) bool {
 		return s22.Contains(id2{A: rt.StrLength(w3), B: w3})
 	})) + " "
 	if s3.Contains(id2{A: rt.NatOf(0), B: "zz"}) {
@@ -426,7 +427,7 @@ func pair(ws []string) string {
 
 // strings is Lean's `Fixtures.MapKeys.strings` (Fixtures/MapKeys.lean:82).
 func strings(ws []string) string {
-	x9 := lean.InstToStringNat()
+	x9 := leanfn.InstToStringNat()
 	var x12 rt.HashMap[string, rt.Nat]
 	m2 := rt.Foldl(ws, x12, func(m rt.HashMap[string, rt.Nat], w string) rt.HashMap[string, rt.Nat] {
 		return m.Insert(w, m.GetD(w, rt.NatOf(0)).Add(rt.NatOf(1)))
@@ -435,9 +436,9 @@ func strings(ws []string) string {
 	lens := rt.Foldl(ws, x19, func(s rt.HashMap[rt.Nat, rt.Unit], w2 string) rt.HashMap[rt.Nat, rt.Unit] {
 		return s.Insert(rt.StrLength(w2), rt.Unit{})
 	})
-	return m2.Size().String() + " " + lean.ListToString(x9, rt.Map(ws, func(x13 string) rt.Nat {
+	return m2.Size().String() + " " + leanfn.ListToString(x9, rt.Map(ws, func(x13 string) rt.Nat {
 		return m2.GetD(x13, rt.NatOf(0))
-	})) + " " + lens.Size().String() + " " + lean.ListToString(x9, rt.Filter(rt.Range(rt.NatOf(8)), func(a3 rt.Nat) bool {
+	})) + " " + lens.Size().String() + " " + leanfn.ListToString(x9, rt.Filter(rt.Range(rt.NatOf(8)), func(a3 rt.Nat) bool {
 		return lens.Contains(a3)
 	}))
 }
@@ -459,12 +460,12 @@ func lists(ws []string, x string) string {
 	})
 	x4 := byLen{S: x}
 	var y string
-	if lean.ListElem(x3, x4, bs) {
+	if leanfn.ListElem(x3, x4, bs) {
 		y = "true"
 	} else {
 		y = "false"
 	}
-	return y + " " + rt.Len(lean.ListEraseTR(x3, bs, x4)).String() + " " + showOpt(lean.ListLookup(x3, x4, rt.Zip(bs, rt.Range(rt.Len(bs))))) + " " + lean.ListIdxOf(x3, x4, bs).String()
+	return y + " " + rt.Len(leanfn.ListEraseTR(x3, bs, x4)).String() + " " + showOpt(leanfn.ListLookup(x3, x4, rt.Zip(bs, rt.Range(rt.Len(bs))))) + " " + leanfn.ListIdxOf(x3, x4, bs).String()
 }
 
 // RunKeys is Lean's `Fixtures.MapKeys.runKeys` (Fixtures/MapKeys.lean:99).

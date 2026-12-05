@@ -416,7 +416,7 @@ public final class GenericOption {
       case Tree.Leaf() -> {
         return true;
       }
-      case Tree.Node(_, _, _) -> {
+      case Tree.Node(var unused, var unused2, var unused3) -> {
         return false;
       }
     }

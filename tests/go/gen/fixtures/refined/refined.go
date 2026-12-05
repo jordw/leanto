@@ -25,7 +25,7 @@ func TableCodec() rt.Codec[Table] {
 			rt.NatCodec().Enc(v.Cursor, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Table {
+		Dec: func(j rt.JSON, path *rt.Path) Table {
 			o := rt.DecodeObject(j, path, "a Table (an object)")
 			return Table{Cells: rt.DecodeField(o, path, "cells", rt.VectorCodec(rt.NatCodec(), 3)), Cursor: rt.DecodeField(o, path, "cursor", rt.FinCodec("3"))}
 		},
@@ -46,11 +46,11 @@ func PosCodec() rt.Codec[Pos] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Pos {
+		Dec: func(j rt.JSON, path *rt.Path) Pos {
 			o := rt.DecodeObject(j, path, "a Pos (an object)")
 			v := Pos{N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 			if !posPosOk(v.N) {
-				panic(&rt.DecodeError{Path: path, Message: "violates pos (n > 0)"})
+				panic(&rt.DecodeError{Path: path.String(), Message: "violates pos (n > 0)"})
 			}
 			return v
 		},
@@ -83,7 +83,7 @@ func GridCodec() rt.Codec[Grid] {
 			rt.ProdCodec(rt.NatCodec(), rt.StringCodec()).Enc(v.Tagged, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Grid {
+		Dec: func(j rt.JSON, path *rt.Path) Grid {
 			o := rt.DecodeObject(j, path, "a Grid (an object)")
 			return Grid{Picks: rt.DecodeField(o, path, "picks", rt.ListCodec(rt.FinCodec("4"))), Pair: rt.DecodeField(o, path, "pair", rt.OptionCodec(rt.VectorCodec(rt.FinCodec("2"), 2))), Rows: rt.DecodeField(o, path, "rows", rt.ListCodec(rt.VectorCodec(rt.NatCodec(), 2))), Tagged: rt.DecodeField(o, path, "tagged", rt.ProdCodec(rt.FinCodec("3"), rt.StringCodec()))}
 		},
@@ -108,11 +108,11 @@ func RangeCodec() rt.Codec[Range] {
 			rt.NatCodec().Enc(v.Hi, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Range {
+		Dec: func(j rt.JSON, path *rt.Path) Range {
 			o := rt.DecodeObject(j, path, "a Range (an object)")
 			v := Range{Lo: rt.DecodeField(o, path, "lo", rt.NatCodec()), Hi: rt.DecodeField(o, path, "hi", rt.NatCodec())}
 			if !rangeOkOk(v.Lo, v.Hi) {
-				panic(&rt.DecodeError{Path: path, Message: "violates ok (lo ≤ hi)"})
+				panic(&rt.DecodeError{Path: path.String(), Message: "violates ok (lo ≤ hi)"})
 			}
 			return v
 		},
@@ -137,11 +137,11 @@ func CursorCodec() rt.Codec[Cursor] {
 			rt.NatCodec().Enc(v.Pos, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Cursor {
+		Dec: func(j rt.JSON, path *rt.Path) Cursor {
 			o := rt.DecodeObject(j, path, "a Cursor (an object)")
 			v := Cursor{Len: rt.DecodeField(o, path, "len", rt.NatCodec()), Pos: rt.DecodeField(o, path, "pos", rt.NatCodec())}
 			if !cursorPosOk(v.Len, v.Pos) {
-				panic(&rt.DecodeError{Path: path, Message: "violates pos (↑pos < len)"})
+				panic(&rt.DecodeError{Path: path.String(), Message: "violates pos (↑pos < len)"})
 			}
 			return v
 		},
@@ -162,11 +162,11 @@ func EvensCodec() rt.Codec[Evens] {
 			rt.NatCodec().Enc(v.E, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Evens {
+		Dec: func(j rt.JSON, path *rt.Path) Evens {
 			o := rt.DecodeObject(j, path, "a Evens (an object)")
 			v := Evens{E: rt.DecodeField(o, path, "e", rt.NatCodec())}
 			if !evensEOk(v.E) {
-				panic(&rt.DecodeError{Path: path, Message: "violates e (e.val % 2 = 0)"})
+				panic(&rt.DecodeError{Path: path.String(), Message: "violates e (e.val % 2 = 0)"})
 			}
 			return v
 		},
@@ -222,21 +222,23 @@ func ShapeCodec() rt.Codec[Shape] {
 			case ShapeDot:
 				rt.JSONTag(out, "dot")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Shape", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Shape {
+		Dec: func(j rt.JSON, path *rt.Path) Shape {
 			o := rt.DecodeObject(j, path, "a Shape (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Shape", "circle", "rect", "dot") {
 			case 0:
 				v := ShapeCircle{R: rt.DecodeField(o, path, "r", rt.NatCodec())}
 				if !shapeCirclePosOk(v.R) {
-					panic(&rt.DecodeError{Path: path, Message: "violates pos (r > 0)"})
+					panic(&rt.DecodeError{Path: path.String(), Message: "violates pos (r > 0)"})
 				}
 				return v
 			case 1:
 				v := ShapeRect{W: rt.DecodeField(o, path, "w", rt.NatCodec()), H: rt.DecodeField(o, path, "h", rt.NatCodec())}
 				if !shapeRectWideOk(v.W, v.H) {
-					panic(&rt.DecodeError{Path: path, Message: "violates wide (w > h)"})
+					panic(&rt.DecodeError{Path: path.String(), Message: "violates wide (w > h)"})
 				}
 				return v
 			default:
@@ -260,7 +262,7 @@ func BoxCodec[A any](cA rt.Codec[A]) rt.Codec[Box[A]] {
 			cA.Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Box[A] {
+		Dec: func(j rt.JSON, path *rt.Path) Box[A] {
 			o := rt.DecodeObject(j, path, "a Box (an object)")
 			return Box[A]{V: rt.DecodeField(o, path, "v", cA)}
 		},
@@ -285,7 +287,7 @@ func BoxesCodec() rt.Codec[Boxes] {
 			rt.ListCodec(BoxCodec(rt.ListCodec(rt.StringCodec()))).Enc(v.Bs, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Boxes {
+		Dec: func(j rt.JSON, path *rt.Path) Boxes {
 			o := rt.DecodeObject(j, path, "a Boxes (an object)")
 			return Boxes{B: rt.DecodeField(o, path, "b", BoxCodec(rt.FinCodec("5"))), Bs: rt.DecodeField(o, path, "bs", rt.ListCodec(BoxCodec(rt.VectorCodec(rt.StringCodec(), 1))))}
 		},
@@ -398,7 +400,7 @@ func ShapeArea(x Shape) rt.Nat {
 	case ShapeDot:
 		return rt.NatOf(0)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Refined.Shape", x))
 	}
 }
 

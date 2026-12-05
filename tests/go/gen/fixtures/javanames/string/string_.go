@@ -25,7 +25,7 @@ func GreetingCodec() rt.Codec[Greeting] {
 			rt.ListCodec(rt.StringCodec()).Enc(v.Names, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Greeting {
+		Dec: func(j rt.JSON, path *rt.Path) Greeting {
 			o := rt.DecodeObject(j, path, "a Greeting (an object)")
 			return Greeting{Text: rt.DecodeField(o, path, "text", rt.StringCodec()), Names: rt.DecodeField(o, path, "names", rt.ListCodec(rt.StringCodec()))}
 		},

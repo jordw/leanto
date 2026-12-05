@@ -791,7 +791,7 @@ func FinCodec(bound string) Codec[Nat] {
 	n := NatFromString(bound)
 	return Codec[Nat]{
 		Enc: func(v Nat, out *[]byte) { quoted(out, v.String()) },
-		Dec: func(j JSON, path string) Nat {
+		Dec: func(j JSON, path *Path) Nat {
 			s := decodeDigits(j, path, "a Nat", false)
 			v := NatFromString(s)
 			if v.Cmp(n) >= 0 {
@@ -809,7 +809,7 @@ func VectorCodec[A any](a Codec[A], n int) Codec[[]A] {
 	list := ListCodec(a)
 	return Codec[[]A]{
 		Enc: list.Enc,
-		Dec: func(j JSON, path string) []A {
+		Dec: func(j JSON, path *Path) []A {
 			if xs, ok := j.(JSONArray); ok && len(xs) != n {
 				decodeFail(path, fmt.Sprintf("expected a Vector of %d elements, got an array of %d", n, len(xs)))
 			}

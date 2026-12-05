@@ -21,7 +21,7 @@ func BigIntegerCodec() rt.Codec[BigInteger] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) BigInteger {
+		Dec: func(j rt.JSON, path *rt.Path) BigInteger {
 			o := rt.DecodeObject(j, path, "a BigInteger (an object)")
 			return BigInteger{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -42,7 +42,7 @@ func ListCodec() rt.Codec[List] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) List {
+		Dec: func(j rt.JSON, path *rt.Path) List {
 			o := rt.DecodeObject(j, path, "a List (an object)")
 			return List{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -63,7 +63,7 @@ func OptionalCodec() rt.Codec[Optional] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Optional {
+		Dec: func(j rt.JSON, path *rt.Path) Optional {
 			o := rt.DecodeObject(j, path, "a Optional (an object)")
 			return Optional{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -84,7 +84,7 @@ func MapCodec() rt.Codec[Map] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Map {
+		Dec: func(j rt.JSON, path *rt.Path) Map {
 			o := rt.DecodeObject(j, path, "a Map (an object)")
 			return Map{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -105,7 +105,7 @@ func SupplierCodec() rt.Codec[Supplier] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Supplier {
+		Dec: func(j rt.JSON, path *rt.Path) Supplier {
 			o := rt.DecodeObject(j, path, "a Supplier (an object)")
 			return Supplier{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -126,7 +126,7 @@ func FunctionCodec() rt.Codec[Function] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Function {
+		Dec: func(j rt.JSON, path *rt.Path) Function {
 			o := rt.DecodeObject(j, path, "a Function (an object)")
 			return Function{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -147,7 +147,7 @@ func BiFunctionCodec() rt.Codec[BiFunction] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) BiFunction {
+		Dec: func(j rt.JSON, path *rt.Path) BiFunction {
 			o := rt.DecodeObject(j, path, "a BiFunction (an object)")
 			return BiFunction{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -168,7 +168,7 @@ func StringCodec() rt.Codec[String] {
 			rt.StringCodec().Enc(v.S, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) String {
+		Dec: func(j rt.JSON, path *rt.Path) String {
 			o := rt.DecodeObject(j, path, "a String (an object)")
 			return String{S: rt.DecodeField(o, path, "s", rt.StringCodec())}
 		},
@@ -189,7 +189,7 @@ func StringBuilderCodec() rt.Codec[StringBuilder] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) StringBuilder {
+		Dec: func(j rt.JSON, path *rt.Path) StringBuilder {
 			o := rt.DecodeObject(j, path, "a StringBuilder (an object)")
 			return StringBuilder{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -214,7 +214,7 @@ func CharacterCodec() rt.Codec[Character] {
 			rt.NatCodec().Enc(v.Hp, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Character {
+		Dec: func(j rt.JSON, path *rt.Path) Character {
 			o := rt.DecodeObject(j, path, "a Character (an object)")
 			return Character{Name: rt.DecodeField(o, path, "name", rt.StringCodec()), Hp: rt.DecodeField(o, path, "hp", rt.NatCodec())}
 		},
@@ -235,7 +235,7 @@ func LongCodec() rt.Codec[Long] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Long {
+		Dec: func(j rt.JSON, path *rt.Path) Long {
 			o := rt.DecodeObject(j, path, "a Long (an object)")
 			return Long{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -256,7 +256,7 @@ func BooleanCodec() rt.Codec[Boolean] {
 			rt.BoolCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Boolean {
+		Dec: func(j rt.JSON, path *rt.Path) Boolean {
 			o := rt.DecodeObject(j, path, "a Boolean (an object)")
 			return Boolean{V: rt.DecodeField(o, path, "v", rt.BoolCodec())}
 		},
@@ -277,7 +277,7 @@ func IntegerCodec() rt.Codec[Integer] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Integer {
+		Dec: func(j rt.JSON, path *rt.Path) Integer {
 			o := rt.DecodeObject(j, path, "a Integer (an object)")
 			return Integer{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -298,7 +298,7 @@ func MathCodec() rt.Codec[Math] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Math {
+		Dec: func(j rt.JSON, path *rt.Path) Math {
 			o := rt.DecodeObject(j, path, "a Math (an object)")
 			return Math{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -319,7 +319,7 @@ func ObjectCodec() rt.Codec[Object] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Object {
+		Dec: func(j rt.JSON, path *rt.Path) Object {
 			o := rt.DecodeObject(j, path, "a Object (an object)")
 			return Object{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -340,7 +340,7 @@ func RtCodec() rt.Codec[Rt] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Rt {
+		Dec: func(j rt.JSON, path *rt.Path) Rt {
 			o := rt.DecodeObject(j, path, "a Rt (an object)")
 			return Rt{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -361,7 +361,7 @@ func UnitCodec() rt.Codec[Unit] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Unit {
+		Dec: func(j rt.JSON, path *rt.Path) Unit {
 			o := rt.DecodeObject(j, path, "a Unit (an object)")
 			return Unit{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -382,7 +382,7 @@ func ResultCodec() rt.Codec[Result] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Result {
+		Dec: func(j rt.JSON, path *rt.Path) Result {
 			o := rt.DecodeObject(j, path, "a Result (an object)")
 			return Result{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -403,7 +403,7 @@ func PairCodec() rt.Codec[Pair] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Pair {
+		Dec: func(j rt.JSON, path *rt.Path) Pair {
 			o := rt.DecodeObject(j, path, "a Pair (an object)")
 			return Pair{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -424,7 +424,7 @@ func CodecCodec() rt.Codec[Codec] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Codec {
+		Dec: func(j rt.JSON, path *rt.Path) Codec {
 			o := rt.DecodeObject(j, path, "a Codec (an object)")
 			return Codec{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -445,7 +445,7 @@ func CodecsCodec() rt.Codec[Codecs] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Codecs {
+		Dec: func(j rt.JSON, path *rt.Path) Codecs {
 			o := rt.DecodeObject(j, path, "a Codecs (an object)")
 			return Codecs{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -466,7 +466,7 @@ func Fn3Codec() rt.Codec[Fn3] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Fn3 {
+		Dec: func(j rt.JSON, path *rt.Path) Fn3 {
 			o := rt.DecodeObject(j, path, "a Fn3 (an object)")
 			return Fn3{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -535,7 +535,7 @@ func UsesCodec() rt.Codec[Uses] {
 			StringCodec().Enc(v.Str, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Uses {
+		Dec: func(j rt.JSON, path *rt.Path) Uses {
 			o := rt.DecodeObject(j, path, "a Uses (an object)")
 			return Uses{N: rt.DecodeField(o, path, "n", rt.NatCodec()), S: rt.DecodeField(o, path, "s", rt.StringCodec()), Xs: rt.DecodeField(o, path, "xs", rt.ListCodec(rt.Uint64Codec())), Bs: rt.DecodeField(o, path, "bs", rt.ListCodec(rt.BoolCodec())), Cs: rt.DecodeField(o, path, "cs", rt.ListCodec(rt.CharCodec())), O: rt.DecodeField(o, path, "o", rt.OptionCodec(rt.NatCodec())), M: rt.DecodeField(o, path, "m", rt.MapCodec(rt.StringCodec(), rt.NatCodec())), E: rt.DecodeField(o, path, "e", rt.ExceptCodec(rt.StringCodec(), rt.NatCodec())), P: rt.DecodeField(o, path, "p", rt.ProdCodec(rt.NatCodec(), rt.StringCodec())), U: rt.DecodeField(o, path, "u", rt.UnitCodec()), B53: rt.DecodeField(o, path, "b53", rt.N53Codec()), Rt: rt.DecodeField(o, path, "rt", RtCodec()), Str: rt.DecodeField(o, path, "str", StringCodec())}
 		},

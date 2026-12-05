@@ -9,7 +9,6 @@ Python's int is arbitrary precision, like Lean's Nat and Int.
 
 from __future__ import annotations
 
-import functools
 import json
 import re
 import sys
@@ -1167,7 +1166,7 @@ def _no_constant(name: str) -> Never:
 def parse_json(text: str | bytes) -> object:
     """JSON text, parsed (`NaN` and `Infinity` are rejected, as in JSON)."""
     try:
-        j: object = json.loads(text, parse_constant=_no_constant)
+        return json.loads(text, parse_constant=_no_constant)
     except ValueError as e:
         raise DecodeError("$", f"not JSON: {e}") from None
     except RecursionError:  # the C parser's own limit (a few thousand levels)
@@ -1449,8 +1448,6 @@ def key_path(path: str, key: str) -> str:
 
 _NAT = re.compile(r"0|[1-9][0-9]*")
 _INT = re.compile(r"0|-?[1-9][0-9]*")
-
-
 
 
 def _decode_big(j: object, path: str, what: str, signed: bool) -> int:

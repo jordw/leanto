@@ -137,6 +137,9 @@ class Uses:
     rt: Rt
     str: String
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "m", self.m)
+
 
 def shout(c: Character) -> str:
     """Lean: `Fixtures.JavaNames.Types.shout` (Fixtures/JavaNames/Types.lean:78)."""
@@ -180,7 +183,7 @@ def spread(a: int, b: int, c: int, m: Math) -> int:
 
 def stars(n: int, sb: StringBuilder) -> str:
     """Lean: `Fixtures.JavaNames.Types.stars` (Fixtures/JavaNames/Types.lean:96)."""
-    return "".join(functools.reduce(lambda s, x: rt.strbuf_add(s, "*"), tuple(range(n + sb.v)), [""]))
+    return rt.strbuf_str(functools.reduce(lambda s, x: rt.strbuf_add(s, "*"), tuple(range(n + sb.v)), [""]))
 
 
 def lookup(m: Mapping[str, int], k: str, x: Map) -> int | None:
