@@ -319,6 +319,68 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     - Before any of them is published: reserve the names (npm scope
       `@leanto`, gem `leanto-runtime`, PyPI `leanto-runtime`, a Maven
       groupId, crate `leanto-rt`) and fix the license fields.
+- **The explorer on users' own models (2026-12-04).** `leanto explore`
+  used to know only leanto's Paxos and Raft models, wired into
+  `Explore.lean` by hand. A user now writes a `Leanto.Explore.Spec`, tags it
+  `@[leanto_explore]`, and runs `lake exe leanto explore <Module>`; the
+  Paxos, Paxos-mutant and Raft models are ported onto it and reproduce
+  tests/explore/explore.txt line for line (the JSON only gains fields).
+  What was learned:
+  - *A value, not a type class.* One state type has several models (Paxos
+    and its two mutants share `State`), and bounds are a configuration
+    structure; a class keyed on the state type would allow one. The
+    attribute turns `(cfg : Config) → Spec S E` into an entry with the
+    types erased (`<decl>.exploreEntry`), reading `Config`'s `Nat` fields,
+    defaults and docstrings as the command-line bounds, so the generic CLI
+    prints `paxos (nodes 2, proposers 2, timeouts 0)` exactly as the
+    hand-written one did.
+  - *Defaults that need instances: autoParams.* `showState : S → List
+    String := by exact Leanto.Explore.reprLines` runs at the user's
+    structure instance, where `S` is concrete, so the printer comes from
+    `Repr` with no class constraint on `Spec`, and a missing `Repr` is a
+    plain "failed to synthesize Repr State" at the model. A derived
+    `Repr` prints `Shop.Stock.Phase.waiting`; the default printer drops the
+    namespaces and puts a structure's fields on separate lines, so a trace
+    shows `orders := [checked, waiting]`, only for the fields that changed.
+  - *Running a user's model: the interpreter.* `leanto` is compiled before
+    the user's code exists, so `leanto explore` imports the module and
+    evaluates the entries (`evalConst`). The entry calls `Spec.pack` at the
+    user's types, so the compiler specializes the whole search into the
+    user's module and the interpreter runs all of it: the Paxos mutant at 2
+    nodes (34,675 states to the violation) takes 10.3 s, 3,400 states/s,
+    against 0.38 s, 92,000 states/s, compiled (`leanto-explore`): 27 times
+    slower.
+    Marking `Spec.pack` `@[nospecialize]` keeps the search in leanto's
+    compiled code but made it twice as slow (17.2 s, 2,000 states/s): each call
+    into the model crosses from compiled code into the interpreter, and
+    there are several per transition. For big models a project compiles
+    the same CLI (`Leanto.Explore.Cli.main "x" leanto_explore_models%`,
+    a term elaborator listing every entry in scope); tests/host has one and
+    tests/explore checks that it prints exactly what `leanto explore`
+    prints.
+  - *Stale specializations.* Because the search is specialized into the
+    user's module, `lake exe leanto explore` after changing leanto, without
+    `lake build` of the user's project, ran the old search. Lake rebuilds
+    it on `lake build`; the guide says to build first.
+  - *`check` and vacuity.* The default query checks every `.invariant` and
+    `.transition` property and asks for a witness of every `.reachable`
+    one. On the first run it reported Raft's `someCommitted` unreachable
+    at the default bounds (no client requests): the invariants about
+    committed entries hold there only vacuously. tests/explore keeps that
+    run as the example.
+  - *Names.* `Entry` and `Param` clashed with Raft's `Entry` once the
+    explorer was imported with `open Leanto.Explore`; they are
+    `ModelEntry` and `Bound`. A user's model is likely to have its own
+    `Entry`, `State`, `Action`.
+  - *Stretch goals.* `--timeout SECONDS` (checked every 1024 states) and
+    symmetry reduction: `Model.canon` existed but no model used it; `Spec`
+    exposes it and `--no-symmetry` turns it off to check a reduction.
+    tests/host's atomic order model with 4 orders explores 5 states with
+    it and 19 without, with the same answers.
+  - *Not done:* liveness, parallel search, `Bool` or `String` bounds, and
+    running a user's model compiled without a `lean_exe` (Lake's
+    `precompileModules` with `--load-dynlib` might do it; not tried).
+
 - **The code review fixes on top of the 0.2 work (2026-12-03).** The
   2026-11-29 fixes (entry below) were made against an older `main` and
   merged after the in-place updates, linear list and string building,

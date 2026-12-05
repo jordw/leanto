@@ -1,23 +1,26 @@
 #!/bin/sh
 # The explorer's checks (run by bin/test inside the dev container, after
-# `lake build`). Prints every answer and trace to stdout, which bin/test
-# compares with tests/explore/explore.txt; timings and states/s go to stderr.
+# `lake build`): the example models compiled (leanto-explore) and through
+# `leanto explore`, and a host project's own model (tests/host/Shop/Stock.lean).
+# Prints every answer and trace to stdout, which bin/test compares with tests/explore/explore.txt; timings and states/s go to stderr.
 # Each `q` also fails the run if a verdict changes, so `bin/test
 # --update` cannot quietly accept, say, a lost counterexample.
 # Bounds are small so this takes seconds; docs/design.md §5 has bigger ones.
 set -eu
-leanto=dev/.lake/build/bin/leanto-explore
+leanto="$(pwd)/dev/.lake/build/bin/leanto-explore"
 status=0
-q() { # q <expected verdict prefix> <explore args...>
+q() { # q <expected verdict prefix> <leanto-explore args...> (or a command)
   want="$1"; shift
-  echo "\$ leanto-explore $*"
-  out="$("$leanto" "$@")"
+  case "$1" in
+    lake) echo "\$ $*"; out="$("$@")" ;;
+    *) echo "\$ leanto-explore $*"; out="$("$leanto" "$@")" ;;
+  esac
   echo "$out"
   echo
   verdict="$(echo "$out" | sed -n 2p)"
   case "$verdict" in
     "$want"*) ;;
-    *) echo "leanto-explore $*: expected '$want...', got '$verdict'" >&2; status=1 ;;
+    *) echo "$*: expected '$want...', got '$verdict'" >&2; status=1 ;;
   esac
 }
 
@@ -52,6 +55,58 @@ q "no violation of electionSafety found" raft violates electionSafety
 q "no violation of stateMachineSafety found" raft --requests 1 --heartbeats 1 violates stateMachineSafety
 q "WITNESS: someCommitted holds after 6 steps" raft --requests 1 --heartbeats 1 witness someCommitted
 q "VIOLATED: electionSafety fails after 6 steps" raft-forgetful-vote violates electionSafety
+
+# `check` (the default query): every invariant and transition property
+# holds, every reachable one is reached; exit 1 otherwise.
+c() { # c <expected exit code> <expected verdict prefix> <command...>
+  code="$1"; want="$2"; shift 2
+  echo "\$ $*" | sed "s|$leanto|leanto-explore|"
+  set +e; out="$("$@")"; got=$?; set -e
+  echo "$out"
+  echo "(exit $got)"
+  echo
+  verdict="$(echo "$out" | sed -n 2p)"
+  case "$verdict" in
+    "$want"*) ;;
+    *) echo "$*: expected '$want...', got '$verdict'" >&2; status=1 ;;
+  esac
+  if [ "$got" != "$code" ]; then echo "$*: expected exit $code, got $got" >&2; status=1; fi
+}
+c 0 "OK: all 3 properties hold" "$leanto" paxos --nodes 2 check
+# (at the default bounds no client request is sent, so nothing can be
+# committed: `check` reports someCommitted unreachable)
+c 1 "FAILED: 2 of 5 properties" "$leanto" raft-forgetful-vote
+# The same models through `leanto explore`, which imports the module and
+# runs the model in Lean's interpreter (here in leanto's dev package).
+cd dev
+c 0 "OK: all 3 properties hold" lake exe leanto explore Examples.Explore.Paxos --nodes 2 --proposers 1
+cd ..
+
+# A model in a host project (tests/host/Shop/Stock.lean: stock reservations
+# with a seeded check-then-act race): `lake exe leanto explore` run there,
+# and the host's own compiled explorer, which must print the same.
+cd tests/host
+lake build -q Shop shop-explore
+echo "\$ lake exe leanto explore Shop.Stock"
+lake exe leanto explore Shop.Stock
+echo
+c 1 "FAILED: 2 of 4 properties" lake exe leanto explore Shop.Stock orders
+c 0 "OK: all 4 properties hold" lake exe leanto explore Shop.Stock orders-atomic --orders 3
+# symmetry reduction (`canon`): fewer states, the same answer
+c 0 "OK: all 4 properties hold" lake exe leanto explore Shop.Stock orders-atomic --orders 4 --stock 3 --qty 1
+c 0 "OK: all 4 properties hold" lake exe leanto explore Shop.Stock orders-atomic --orders 4 --stock 3 --qty 1 --no-symmetry
+# a model named by its declaration; a scenario
+q "POSSIBLE" lake exe leanto explore Shop.Stock.orders scenario "check 0" "check 1" "take 0" "take 1"
+q "IMPOSSIBLE: step 2" lake exe leanto explore Shop.Stock.orders scenario "check 0" "take 1"
+# compiled and interpreted agree
+for args in "orders --orders 3 violates noOversell" "orders-atomic --orders 3 --exact"; do
+  # shellcheck disable=SC2086
+  a="$(lake exe leanto explore Shop.Stock $args 2>/dev/null || true)"
+  # shellcheck disable=SC2086
+  b="$(lake exe shop-explore $args 2>/dev/null || true)"
+  if [ "$a" != "$b" ]; then echo "leanto explore and shop-explore differ on: $args" >&2; status=1; fi
+done
+cd ../..
 
 # The JSON form (time zeroed).
 echo "\$ leanto-explore paxos --nodes 2 --json witness someDecided"

@@ -57,6 +57,14 @@ def stepWith (onPromise' : Node → NodeId → Ballot → Option (Ballot × Valu
 def stepOwnValue := stepWith onPromiseOwn onAccept
 def stepIgnorePromise := stepWith onPromise onAcceptAny
 
+/-- mutant: the proposer ignores values reported in promises -/
+@[leanto_explore] def paxosOwnValue (cfg : Paxos.Config) : Spec Paxos.State Paxos.Ev :=
+  Paxos.spec cfg "paxos-own-value" stepOwnValue
+
+/-- mutant: acceptors accept ballots below their promise -/
+@[leanto_explore] def paxosIgnorePromise (cfg : Paxos.Config) : Spec Paxos.State Paxos.Ev :=
+  Paxos.spec cfg "paxos-ignore-promise" stepIgnorePromise
+
 /-- `stepWith` with the real handlers is the real `step`: the mutants differ
 from it only in the handler they replace. -/
 theorem stepWith_real : stepWith onPromise onAccept = step := by

@@ -128,3 +128,25 @@ is a file written next to the generated code; manifests are in
 runtime is built and tested as the npm package `@leanto/runtime`
 (`--ts-runtime package`, [typescript.md](typescript.md#one-runtime-for-several-trees-the-npm-package)),
 but not published to npm yet.
+
+## The explorer
+
+`leanto explore` (docs/guide.md, "Exploring your own state machines")
+checks small bounds, not every case:
+
+- **Safety only.** Properties are about states and single steps, and
+  `.reachable` asks for one run reaching a state. "Eventually" and
+  fairness (liveness) are not checked.
+- **Interpreted.** `leanto explore` runs your model in Lean's
+  interpreter, about 30 times slower than compiled code (thousands of
+  states per second); compile your own explorer for millions of states.
+- **Bounds are `Nat`s.** A configuration structure's fields must all be
+  `Nat` with defaults; a `Bool` switch is a `Nat` read as 0 or 1.
+- **Fingerprints.** States are told apart by a 64-bit hash unless you
+  pass `--exact`; two states with the same hash would be merged (about
+  states² / 2⁶⁵ expected collisions).
+- **Symmetry is yours to get right.** `canon` must map equivalent states
+  to one representative; `--no-symmetry` checks that the answer is the same
+  without it.
+- **One worker.** The search runs on one core, and `--timeout` is checked
+  every 1024 states.
