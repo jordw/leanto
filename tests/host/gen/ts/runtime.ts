@@ -628,6 +628,9 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
   #undo: Undo<K, V> = [];
   /** The notes left since this line's last copy (newest version only). */
   #run = 0;
+  /** Scans over this version's entries in progress (`PMap.some`): an
+  update meanwhile must copy, not change them under the scan. */
+  #readers = 0;
 
   constructor(data: Map<K, V>) {
     this.#data = data;
@@ -671,7 +674,7 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     objectKeys: boolean,
     f: (set: (k: K, v: V) => void, del: (k: K) => void) => void,
   ): HashMap<K, V> {
-    const old = m instanceof PMap ? m : null;
+    const old = m instanceof PMap && m.#readers === 0 ? m : null;
     let data = old !== null ? old.#own() : copyMap(m);
     let undo: Undo<K, V> | null = old !== null ? [] : null;
     if (objectKeys && !(data instanceof ValueMap)) {
@@ -705,6 +708,24 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     old.#undo = u;
     old.#run = 0;
     return out;
+  }
+
+  /** Whether `f` holds for some entry of `m`, stopping at the first: over
+  the entries themselves, not a copy (TS review: `all`/`any` copied the whole
+  map before looking at one entry). */
+  static some<K, V>(m: ReadonlyMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+    if (!(m instanceof PMap)) {
+      for (const [k, v] of m) if (f(k, v)) return true;
+      return false;
+    }
+    const d = m.#own();
+    m.#readers++;
+    try {
+      for (const [k, v] of d) if (f(k, v)) return true;
+      return false;
+    } finally {
+      m.#readers--;
+    }
   }
 
   get size(): number {
@@ -821,7 +842,9 @@ export function mapModify<K, V>(m: HashMap<K, V>, k: K, f: (v: V) => V): HashMap
 export function mapUnion<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
   if (b.size === 0) return a;
   const entries = [...b];
-  return PMap.edit(a, byValue(b), (set) => {
+  // object keys from the entries themselves: `b` may hold them in a plain
+  // `Map` (a host map past the `HashMap` brand)
+  return PMap.edit(a, byValue(b) || entries.some(([k]) => isObjectKey(k)), (set) => {
     for (const [k, v] of entries) set(k, v);
   });
 }
@@ -844,13 +867,11 @@ export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: HashMap<K, V>): H
 }
 
 export function mapAll<K, V>(m: HashMap<K, V>, f: (k: K, v: V) => boolean): boolean {
-  for (const [k, v] of m) if (!f(k, v)) return false;
-  return true;
+  return !PMap.some(m, (k, v) => !f(k, v));
 }
 
 export function mapAny<K, V>(m: HashMap<K, V>, f: (k: K, v: V) => boolean): boolean {
-  for (const [k, v] of m) if (f(k, v)) return true;
-  return false;
+  return PMap.some(m, f);
 }
 
 /** `HashMap.ofList`/`insertMany`: on a repeated key, the last value. */
@@ -880,8 +901,7 @@ export function setInsertMany<K>(m: HashMap<K, undefined>, xs: readonly K[]): Ha
 /** `s₁ == s₂` on sets: the same elements. */
 export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefined>): boolean {
   if (a.size !== b.size) return false;
-  for (const k of a.keys()) if (!b.has(k)) return false;
-  return true;
+  return !PMap.some(a, (k) => !b.has(k));
 }
 
 // For host code and its tests. A map from generated code (`PMap`) keeps its

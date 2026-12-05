@@ -16,12 +16,12 @@ const gc = runInNewContext("gc") as () => void;
 
 const entries = (m: ReadonlyMap<bigint, bigint>) => [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1));
 
-function bump(m: ReadonlyMap<bigint, bigint>, k: bigint): ReadonlyMap<bigint, bigint> {
+function bump(m: rt.HashMap<bigint, bigint>, k: bigint): rt.HashMap<bigint, bigint> {
   return rt.mapInsert(m, k, rt.mapGetD(m, k, 0n) + 1n);
 }
 
 test("a kept version of a map does not keep the updates made after it", () => {
-  let m: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+  let m: rt.HashMap<bigint, bigint> = rt.mapEmpty();
   for (let k = 0n; k < 10n; k++) m = bump(m, k);
   const kept = m;
   const before = entries(kept);
@@ -42,8 +42,8 @@ test("a kept version of a map does not keep the updates made after it", () => {
 test("every version kept still reads its own entries", () => {
   // inserts, overwrites and erases on a map that grows and shrinks, so the
   // line is cut at many sizes; every version and its entries kept
-  let m: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
-  const versions: [ReadonlyMap<bigint, bigint>, [bigint, bigint][]][] = [];
+  let m: rt.HashMap<bigint, bigint> = rt.mapEmpty();
+  const versions: [rt.HashMap<bigint, bigint>, [bigint, bigint][]][] = [];
   for (let i = 0; i < 3000; i++) {
     const k = BigInt((i * 7) % 53);
     m = i % 5 === 4 ? rt.mapErase(m, k) : rt.mapInsert(m, k, BigInt(i));
