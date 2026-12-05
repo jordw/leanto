@@ -199,10 +199,31 @@ to the app that uses it:
 4. In CI, regenerate and fail if anything changed, so the generated code
    never goes stale.
 
+The runtime each language needs is a small file written next to the
+generated code. For apps with several generated trees, `leanto gen
+--runtime package` imports it installed instead, straight from this
+repository at the release tag, with no registry account
+([docs/guide.md](docs/guide.md#install-the-runtime)):
+
+| Language | Install the runtime (leanto 0.2.0 forms) |
+|---|---|
+| TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz` |
+| Go | `go get github.com/jordw/leanto/runtime/go@v0.2.0` |
+| Rust | `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0" }` (written into the generated `Cargo.toml`) |
+| Python | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` |
+| Ruby | `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.2.0", glob: "runtime/rb/*.gemspec"` |
+| Java | `com.github.jordw.leanto:leanto-runtime:v0.2.0` from `https://jitpack.io` |
+
+The version is always leanto's own, checked by the generated code. These
+work from the first release after 0.2.0 (the `v0.2.0` tag predates the
+layout); registries (npm, crates.io, PyPI, RubyGems, Maven Central) are
+future work.
+
 [docs/guide.md](docs/guide.md) walks through each step, with the files to
 copy. [`apps/billing/`](apps/billing/) is a complete example: subscription
 billing written in Lean, with its proofs, and the TypeScript and Ruby code
-that uses it. For TypeScript specifics (imports, `bigint`, JSON) see
+that uses it. For TypeScript specifics (imports, `bigint`, JSON, the runtime as the npm
+package `@leanto/runtime` for apps with several generated trees) see
 [docs/typescript.md](docs/typescript.md).
 
 ## How we know the generated code is right
