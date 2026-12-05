@@ -3,6 +3,9 @@
 #   bin/release            in the dev container: dist/leanto-<version>-linux-<arch>.tar.gz
 #   bin/release --native   with this machine's elan/lake: dist/leanto-<version>-<os>-<arch>.tar.gz
 #                          (e.g. darwin-arm64 on a Mac; needs elan installed)
+# In the dev container it also packs the TypeScript runtime as the npm package
+# @leanto/runtime (runtime/ts/package.json): dist/leanto-runtime-<version>.tgz
+# (runtime/ts/pack.sh; the release workflow publishes it to npm).
 # The tarball holds bin/leanto (statically linked: libc only), the runtimes
 # (embedded in it), LICENSE, lean-toolchain and README.txt. It does not hold
 # the Lean toolchain: the binary reads Init/Std/Lean from it (the host
@@ -24,6 +27,16 @@ run lake build leanto >/dev/null
 out="$(run "$here/.lake/build/bin/leanto" --version)"
 case "$out" in "leanto $version "*) ;; *)
   echo "leanto --version says '$out', lakefile.toml says $version: update Leanto/Host.lean" >&2; exit 1;; esac
+# the TypeScript runtime's npm package: its version is leanto's (checked when
+# leanto is compiled, Leanto/Backend/TSPackage.lean); built in the dev
+# container only (tsc, npm), so not with --native
+if ! $native; then
+  mkdir -p dist
+  tgz="$(run sh /work/runtime/ts/pack.sh /work/dist)"
+  [ "$tgz" = "/work/dist/leanto-runtime-$version.tgz" ] || {
+    echo "runtime/ts/pack.sh wrote $tgz, expected dist/leanto-runtime-$version.tgz" >&2; exit 1; }
+  echo "dist/leanto-runtime-$version.tgz"
+fi
 os="$(run uname -s | tr '[:upper:]' '[:lower:]')"
 arch="$(run uname -m)"
 case "$arch" in x86_64|amd64) arch=x64;; aarch64|arm64) arch=arm64;; esac
@@ -53,7 +66,9 @@ Run it in the host Lean project's directory, or pass --root <dir>:
 It reads the project's build output (.lake/build/lib/lean, and each package
 in lake-manifest.json) and Init/Std/Lean from \`lean --print-prefix\` run in
 the project (or LEAN_SYSROOT). Generated code comes with its runtime file
-next to it; no package to install.
+next to it, so there is no package to install; for TypeScript,
+\`gen --to ts --ts-runtime package\` imports the npm package @leanto/runtime
+instead (install exactly version $version).
 EOF
 
 # smoke test: the staged binary against tests/host, outside Lake

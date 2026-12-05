@@ -42,7 +42,7 @@ namespace Leanto.Backend.Python
 open Lean (Name)
 open Leanto.IR
 
-def runtimeSource : String := include_str "../../runtime/py/leanto_rt.py"
+def runtimeSource : String := include_str "../../runtime/py/leanto_rt/__init__.py"
 
 /-! ## Names -/
 
