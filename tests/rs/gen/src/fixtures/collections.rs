@@ -28,11 +28,15 @@ pub fn lookup(m: Map<Nat, Nat>, k: Nat) -> Option<Nat> {
     m.get_opt(&k)
 }
 
+/// `∈` and `m[k]` with its proof of membership.
+///
 /// Lean: `Fixtures.Collections.lookupOr` (Fixtures/Collections.lean:27)
 pub fn lookup_or(m: Map<Nat, Nat>, k: Nat) -> Nat {
     if m.contains_key(&k) { m.at(&k) } else { Nat::from(0) }
 }
 
+/// Every update operation, then a summary.
+///
 /// Lean: `Fixtures.Collections.edit` (Fixtures/Collections.lean:30)
 pub fn edit(m: Map<Nat, Nat>) -> (Nat, (bool, Nat)) {
     let m2 = m.erase(&Nat::from(1)).insert_if_new(Nat::from(2), Nat::from(20)).insert_if_new(Nat::from(7), Nat::from(70)).modify(Nat::from(3), |x| x * 10).alter(Nat::from(4), |x8| {
@@ -107,11 +111,16 @@ pub fn sort_desc(xs: List<Nat>) -> List<Nat> {
     xs.merge_sort(|x1, x2| x2 <= x1)
 }
 
+/// Stable: equal keys keep their order.
+///
 /// Lean: `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:48)
 pub fn sort_by_key(xs: List<(Nat, String)>) -> List<(Nat, String)> {
     xs.merge_sort(|a, b| a.0 <= b.0)
 }
 
+/// A strict order is not a total preorder: the result depends on the
+/// algorithm, which the runtime copies.
+///
 /// Lean: `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:51)
 pub fn sort_strict(xs: List<(Nat, String)>) -> List<(Nat, String)> {
     xs.merge_sort(|a, b| a.0 < b.0)

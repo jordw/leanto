@@ -53,11 +53,15 @@ impl Slots {
     }
 }
 
+/// `-` is `none`, anything else a number.
+///
 /// Lean: `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15)
 pub(crate) fn parse_opt(s: String) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
+/// `x` is `none`, `-` is `some none`, `5` is `some (some 5)`.
+///
 /// Lean: `Fixtures.NestedOption.parseNested` (Fixtures/NestedOption.lean:18)
 pub fn parse_nested(s: String) -> Option<Option<Nat>> {
     if s == "x" { None } else { Some(parse_opt(s)) }
@@ -84,6 +88,8 @@ pub(crate) fn show_unit(x: Option<()>) -> String {
     if x.is_none() { String::from("none") } else { String::from("some ()") }
 }
 
+/// Every operation on one `Option (Option Nat)`.
+///
 /// Lean: `Fixtures.NestedOption.nestedOps` (Fixtures/NestedOption.lean:33)
 pub fn nested_ops(o: Option<Option<Nat>>) -> String {
     let f = Arc::new(move |x: Nat| x * 2);
@@ -102,6 +108,8 @@ pub fn nested_ops(o: Option<Option<Nat>>) -> String {
     String::from("show=") + &show_nested(o) + " getD=" + &show_opt(y) + " isSome=" + &y3 + " isNone=" + &y4 + " map=" + &show_nested(inc) + " mapOut=" + &show_opt(len) + " mapIn=" + &show_nested(wrap) + " bind=" + &show_opt(b) + " join=" + &show_opt(j)
 }
 
+/// `some none` and `none` compared.
+///
 /// Lean: `Fixtures.NestedOption.nestedEq` (Fixtures/NestedOption.lean:43)
 pub fn nested_eq(a: Option<Option<Nat>>, b: Option<Option<Nat>>) -> bool {
     match a {
@@ -134,6 +142,8 @@ pub fn nested_eq(a: Option<Option<Nat>>, b: Option<Option<Nat>>) -> bool {
     }
 }
 
+/// `Option Unit`: `some ()` is not `none`.
+///
 /// Lean: `Fixtures.NestedOption.unitOps` (Fixtures/NestedOption.lean:51)
 pub fn unit_ops(b: bool, xs: List<()>) -> String {
     let y = if b { Some(()) } else { None };
@@ -141,6 +151,9 @@ pub fn unit_ops(b: bool, xs: List<()>) -> String {
     if y.is_some() { x31 + "true" } else { x31 + "false" }
 }
 
+/// The list primitives on a `List (Option Nat)`: their results are
+/// `Option (Option Nat)`.
+///
 /// Lean: `Fixtures.NestedOption.listOps` (Fixtures/NestedOption.lean:56)
 pub fn list_ops(xs: List<Option<Nat>>) -> String {
     let f3 = Arc::new(move |x6: Nat| x6 + 1);
@@ -155,6 +168,8 @@ pub fn list_ops(xs: List<Option<Nat>>) -> String {
     String::from("head=") + &show_nested(xs.head()) + " last=" + &show_nested(xs.last()) + " findNone=" + &show_nested(first_none) + " findBig=" + &show_nested(first_big_) + " filterMap=" + &list_to_string(inst_to_string_string(), fm.map(show_opt)) + " arrayBack=" + &show_nested(xs.clone().last())
 }
 
+/// A map whose values are `Option`s: `get?` is an `Option (Option Nat)`.
+///
 /// Lean: `Fixtures.NestedOption.mapOps` (Fixtures/NestedOption.lean:64)
 pub fn map_ops(entries: List<(String, Option<Nat>)>, k: String) -> String {
     let m = Map::new().insert_many(entries);
@@ -190,6 +205,10 @@ pub fn describe_slots(s: Slots) -> String {
     show_nested(s.nested) + " " + &show_unit(s.unit) + " " + &s.values.length().to_string()
 }
 
+/// `runNested w arg` for `Fixtures.Cases`: `ops`/`eq` take nested options as
+/// `parseNested` writes them, `list` and `map` comma-separated `parseOpt`s
+/// (`map`'s keys are `k0`, `k1`, …, and the last item is the key looked up).
+///
 /// Lean: `Fixtures.NestedOption.runNested` (Fixtures/NestedOption.lean:86)
 pub fn run_nested(w: String, arg: String) -> String {
     let items = rt::str_split_on(&arg, &String::from(","));

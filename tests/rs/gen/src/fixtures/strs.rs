@@ -17,6 +17,8 @@ pub(crate) fn br_opt(o: Option<String>) -> String {
     }
 }
 
+/// The three pattern kinds of one operation.
+///
 /// Lean: `Fixtures.Strs.kinds` (Fixtures/Strs.lean:17)
 pub(crate) fn kinds(str: String, chr: String, prd: String) -> String {
     str + " char=" + &chr + " pred=" + &prd

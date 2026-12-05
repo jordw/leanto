@@ -33,6 +33,8 @@ pub(crate) fn show_str_(o: Option<String>) -> String {
     }
 }
 
+/// The three pattern kinds of one operation.
+///
 /// Lean: `Fixtures.StrPos.kinds` (Fixtures/StrPos.lean:23)
 pub(crate) fn kinds(str: String, chr: String, prd: String) -> String {
     str + " char=" + &chr + " pred=" + &prd
@@ -43,6 +45,9 @@ pub(crate) fn pieces(xs: List<String>) -> String {
     rt::str_intercalate(&String::from(","), &xs.map(br))
 }
 
+/// The valid positions of `s` from `p` on, with their characters (`fuel`
+/// bounds the walk).
+///
 /// Lean: `Fixtures.StrPos.walk` (Fixtures/StrPos.lean:28)
 pub(crate) fn walk(s: String, mut p: Nat, mut x: Nat) -> List<String> {
     let mut p_stack: List<Nat> = List::new();
@@ -94,6 +99,8 @@ pub(crate) fn walk(s: String, mut p: Nat, mut x: Nat) -> List<String> {
     }
 }
 
+/// The valid positions of `s` before `p`, backwards, with `prev?`.
+///
 /// Lean: `Fixtures.StrPos.walkBack` (Fixtures/StrPos.lean:36)
 pub(crate) fn walk_back(s: String, mut p: Nat, mut x: Nat) -> List<Nat> {
     let mut val_stack: List<Nat> = List::new();
@@ -143,6 +150,8 @@ pub(crate) fn walk_back(s: String, mut p: Nat, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// The same walk on a slice, through its own positions.
+///
 /// Lean: `Fixtures.StrPos.walkSlice` (Fixtures/StrPos.lean:43)
 pub(crate) fn walk_slice(sl: String, mut p: Nat, mut x: Nat) -> List<String> {
     let mut p_stack: List<Nat> = List::new();
@@ -194,6 +203,8 @@ pub(crate) fn walk_slice(sl: String, mut p: Nat, mut x: Nat) -> List<String> {
     }
 }
 
+/// A legacy `String.Iterator` walked to the end.
+///
 /// Lean: `Fixtures.StrPos.walkIter` (Fixtures/StrPos.lean:50)
 pub(crate) fn walk_iter(mut it: StringLegacyIterator, mut x: Nat) -> List<String> {
     let mut it_stack: List<StringLegacyIterator> = List::new();
@@ -239,6 +250,8 @@ pub(crate) fn walk_iter(mut it: StringLegacyIterator, mut x: Nat) -> List<String
     }
 }
 
+/// Raw positions walked with `next` until `atEnd`.
+///
 /// Lean: `Fixtures.StrPos.walkRaw` (Fixtures/StrPos.lean:57)
 pub(crate) fn walk_raw(s: String, mut p: Nat, mut x: Nat) -> List<Nat> {
     let mut p_stack: List<Nat> = List::new();
@@ -284,6 +297,9 @@ pub(crate) fn walk_raw(s: String, mut p: Nat, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// The comma-separated fields of `s`, found with `Pos.find` from each
+/// field's start: the loop real parsers write.
+///
 /// Lean: `Fixtures.StrPos.fields` (Fixtures/StrPos.lean:62)
 pub(crate) fn fields(s: String, mut p: Nat, mut x: Nat) -> List<String> {
     let mut f_stack: List<String> = List::new();

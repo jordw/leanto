@@ -269,6 +269,8 @@ pub fn nat_bits(a: Nat, b: Nat) -> (Nat, (Nat, Nat)) {
     (&a & &b, (&a | &b, &a ^ &b))
 }
 
+/// `0 ^ 0 = 1`; values past 64 bits.
+///
 /// Lean: `Fixtures.Semantics.natPow` (Fixtures/Semantics.lean:39)
 pub fn nat_pow(a: Nat, k: Nat) -> (Nat, Nat) {
     (a.clone().pow(&k), Nat::from(2).pow(&k) * a.clone().pow(&Nat::from(2)) + 1)
@@ -413,6 +415,8 @@ pub fn u64_of_nat(n: Nat) -> u64 {
     n.to_u64_wrapping()
 }
 
+/// `==` on values read back from lists (boxed in Java), beyond the small-value cache.
+///
 /// Lean: `Fixtures.Semantics.u64PairsEq` (Fixtures/Semantics.lean:94)
 pub fn u64_pairs_eq(xs: List<u64>, ys: List<u64>) -> List<bool> {
     xs.zip_with(ys, |a, b| a == b)
@@ -438,6 +442,8 @@ pub fn char_code(c: char) -> Nat {
     Nat::from(u64::from(c))
 }
 
+/// Not a scalar value (a surrogate, past U+10FFFF): `'\0'`.
+///
 /// Lean: `Fixtures.Semantics.charOfNat` (Fixtures/Semantics.lean:113)
 pub fn char_of_nat(n: Nat) -> char {
     rt::char_of_nat(&n)
@@ -448,6 +454,9 @@ pub fn char_cmp(a: char, b: char) -> (bool, (bool, bool)) {
     (a < b, (a <= b, a == b))
 }
 
+/// Comparisons with literals: `'\uE000'` sorts below astral characters
+/// (UTF-16 compares them the other way round).
+///
 /// Lean: `Fixtures.Semantics.charVsLits` (Fixtures/Semantics.lean:118)
 pub fn char_vs_lits(c: char) -> (bool, (bool, bool)) {
     let x3 = '0' <= c;
@@ -475,6 +484,8 @@ pub fn char_class(c: char) -> (bool, (bool, (bool, (bool, (bool, bool))))) {
     )
 }
 
+/// ASCII only, as in Lean (`'é'.toUpper = 'é'`).
+///
 /// Lean: `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:125)
 pub fn char_case(c: char) -> (char, (char, Nat)) {
     (char_to_upper(c), (char_to_lower(c), Nat::from(u64::from(u32::from(c)))))
@@ -495,6 +506,8 @@ pub fn str_upper(s: String) -> String {
     rt::str_chars(&s).map(char_to_upper).iter().collect::<String>()
 }
 
+/// Lists of characters: membership, equality, reversal.
+///
 /// Lean: `Fixtures.Semantics.charsOps` (Fixtures/Semantics.lean:134)
 pub fn chars_ops(s: String, c: char) -> (bool, (bool, List<char>)) {
     let cs = rt::str_chars(&s);
@@ -561,6 +574,8 @@ pub fn set_ops(xs: List<Int>, ys: List<Int>) -> (Nat, (bool, List<bool>)) {
     (t.size(), (t.is_empty(), xs.append(ys).map(|x6| t.contains_key(&x6))))
 }
 
+/// A do-block (lowered from Lean's specialised LCNF), over `Char`s.
+///
 /// Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:171)
 pub fn distinct_chars(s: String) -> (Nat, bool) {
     let x4: Map<char, ()> = Map::new();
@@ -569,6 +584,8 @@ pub fn distinct_chars(s: String) -> (Nat, bool) {
     (x7.size(), x7.contains_key(&'a'))
 }
 
+/// `(size, membership of each probe)`: a set observed without its order.
+///
 /// Lean: `Fixtures.Semantics.observe` (Fixtures/Semantics.lean:185)
 pub(crate) fn observe(probe: List<Int>, u: Map<Int, ()>) -> (Nat, List<bool>) {
     (u.size(), probe.map(|a| u.contains_key(&a)))
@@ -595,6 +612,10 @@ pub fn set_algebra(xs: List<Int>, ys: List<Int>) -> (List<(Nat, List<bool>)>, (b
     )
 }
 
+/// `(size, value at each probe key)`: a map observed without its order. On a
+/// key in both maps, `∪` keeps the second map's value and `∩` the first's;
+/// `ofList` and `insertMany` keep the last value.
+///
 /// Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199)
 pub(crate) fn observe_map(probe: List<Int>, u: Map<Int, Nat>) -> (Nat, List<Option<Nat>>) {
     (u.size(), probe.map(|a| u.get_opt(&a)))
@@ -686,6 +707,8 @@ pub fn order_free(xs: List<Int>, ps: List<(String, Nat)>) -> (Nat, (bool, (bool,
     )
 }
 
+/// Order-sensitive folds from the right (`Nat` subtraction truncates).
+///
 /// Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261)
 pub fn foldr_ops(xs: List<Nat>) -> (List<Nat>, Nat) {
     (
@@ -706,6 +729,8 @@ pub fn idx_ops(a: List<Int>) -> (List<Int>, (List<(Int, Nat)>, (List<(Int, Nat)>
     )
 }
 
+/// A `match` on an enum whose arms meet in a join point.
+///
 /// Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:273)
 pub fn pick(c: Color, n: Nat) -> Nat {
     let y = match c {
@@ -716,6 +741,8 @@ pub fn pick(c: Color, n: Nat) -> Nat {
     &y * &y + &y
 }
 
+/// Parameters swapped on each iteration: a simultaneous assignment.
+///
 /// Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:281)
 pub fn swap_loop(mut x: Nat, mut x2: Nat, mut x3: Nat) -> (Nat, Nat) {
     loop {
@@ -729,12 +756,16 @@ pub fn swap_loop(mut x: Nat, mut x2: Nat, mut x3: Nat) -> (Nat, Nat) {
     }
 }
 
+/// Lambdas that capture a loop variable.
+///
 /// Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:286)
 pub fn capture_loop(xs: List<Nat>) -> Nat {
     let acc = Nat::from(1);
     capture_loop_for_in_loop(xs.clone(), xs.clone(), xs, acc)
 }
 
+/// Closures built in a loop, each capturing the loop's state at its iteration.
+///
 /// Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:293)
 pub fn closures(xs: List<Nat>) -> List<Nat> {
     let acc = Nat::from(0);
@@ -742,12 +773,17 @@ pub fn closures(xs: List<Nat>) -> List<Nat> {
     closures_map_tr_loop(closures_for_in_loop(xs.clone(), xs.clone(), (acc, fs)).1, List::new())
 }
 
+/// A closure capturing the loop state itself.
+///
 /// Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:302)
 pub fn self_refs(xs: List<Nat>) -> List<Nat> {
     let fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> = List::new();
     closures_map_tr_loop(self_refs_for_in_loop(xs.clone(), xs, fs), List::new())
 }
 
+/// A loop (self tail call over a list) whose closures capture the head of
+/// their own iteration: each must keep its own `x`.
+///
 /// Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309)
 pub fn adders_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     let mut i = 0;
@@ -762,6 +798,8 @@ pub fn adders_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync
     }
 }
 
+/// The same with a closure whose body is more than one expression.
+///
 /// Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315)
 pub fn pickers_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     let mut i = 0;
@@ -784,6 +822,8 @@ pub fn apply_all(fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>, y: Nat) -> Lis
     fs.map(|x| x(y.clone()))
 }
 
+/// `addersOf` and `pickersOf` applied, so the vectors can call them.
+///
 /// Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:324)
 pub fn adders(xs: List<Nat>, y: Nat) -> List<Nat> {
     apply_all(adders_of(xs, List::new()), y)

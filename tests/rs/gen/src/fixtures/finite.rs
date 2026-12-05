@@ -29,6 +29,8 @@ pub fn assoc_map_codec<K: 'static, V: 'static>(c_k: crate::rt::Codec<K>, c_v: cr
     )
 }
 
+/// Arithmetic modulo 7: `+` wraps around.
+///
 /// Lean: `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11)
 pub fn fin_add(a: Nat, b: Nat) -> Nat {
     crate::lean::fin_add(Nat::from(7), a, b)
@@ -42,6 +44,8 @@ pub fn fin_ops(a: Nat, b: Nat) -> (Nat, (Nat, (Nat, bool))) {
     )
 }
 
+/// Indexing with a `Fin` of the array's size: no bounds check needed.
+///
 /// Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17)
 pub fn at_(xs: List<String>, i: Nat) -> String {
     xs.at(&i)

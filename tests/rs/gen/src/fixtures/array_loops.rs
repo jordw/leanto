@@ -182,6 +182,9 @@ pub fn sum_until(xs: List<Nat>) -> Nat {
     sum_until_for_in_unsafe_loop(xs, sz, Nat::from(0), acc)
 }
 
+/// A part of the array: `extract` (`for x in xs[a:b]` is a `Subarray`, not
+/// supported yet).
+///
 /// Lean: `Fixtures.ArrayLoops.sumRange` (Fixtures/ArrayLoops.lean:30)
 pub fn sum_range(xs: List<Nat>, a: Nat, b: Nat) -> Nat {
     let acc = Nat::from(0);
@@ -197,6 +200,8 @@ pub fn check_arr(xs: List<Nat>) -> Result<Nat, String> {
     check_arr_for_in_unsafe_loop(xs, sz, Nat::from(0), acc)
 }
 
+/// Nested loops, building an array.
+///
 /// Lean: `Fixtures.ArrayLoops.pairs` (Fixtures/ArrayLoops.lean:45)
 pub fn pairs(xs: List<Nat>) -> List<(Nat, Nat)> {
     let out: List<(Nat, Nat)> = List::new();
@@ -204,6 +209,8 @@ pub fn pairs(xs: List<Nat>) -> List<(Nat, Nat)> {
     pairs_for_in_unsafe_loop2(xs.clone(), xs, sz, Nat::from(0), out)
 }
 
+/// Several mutable variables, and an array of strings.
+///
 /// Lean: `Fixtures.ArrayLoops.stats` (Fixtures/ArrayLoops.lean:58)
 pub fn stats(ws: List<String>) -> Stats {
     let seen = Nat::from(0);
@@ -223,6 +230,9 @@ pub(crate) fn nums(arg: String) -> List<Nat> {
     }
 }
 
+/// `runArrays w arg`: `arg` is comma-separated numbers (`sumRange`: the last
+/// two are the bounds; `stats`: words).
+///
 /// Lean: `Fixtures.ArrayLoops.runArrays` (Fixtures/ArrayLoops.lean:71)
 pub fn run_arrays(w: String, arg: String) -> String {
     let x = inst_to_string_nat();

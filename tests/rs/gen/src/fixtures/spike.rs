@@ -151,6 +151,8 @@ pub fn swap<A: Clone>(p: Pair<A>) -> Pair<A> {
     Pair { fst: p.snd, snd: p.fst }
 }
 
+/// Uses `@[extern]`/`implemented_by` stdlib ops.
+///
 /// Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18)
 pub fn std_ops(s: String, n: Nat, xs: List<Nat>, a: List<Nat>) -> (Nat, List<Nat>) {
     (rt::str_length(&s) + (&n - 3) + xs.length(), a.push(n))
@@ -170,6 +172,8 @@ pub fn pair_fst(p: Pair<Nat>) -> Nat {
     p.fst + 1
 }
 
+/// Self tail recursion (structural).
+///
 /// Lean: `Fixtures.Spike.sumAcc` (Fixtures/Spike.lean:34)
 pub fn sum_acc(x: List<Nat>, mut x2: Nat) -> Nat {
     let mut i = 0;
@@ -184,6 +188,8 @@ pub fn sum_acc(x: List<Nat>, mut x2: Nat) -> Nat {
     }
 }
 
+/// A `match` with a shared continuation, to see join points.
+///
 /// Lean: `Fixtures.Spike.classify` (Fixtures/Spike.lean:39)
 pub fn classify(n: Nat, s: String) -> String {
     if 10 < n { String::from("big") + &s } else { String::from("small") + &s }
@@ -199,6 +205,8 @@ pub fn pos_nat_pred(p: PosNat) -> Nat {
     p.val - 1
 }
 
+/// A `Prop` argument and a dependent use.
+///
 /// Lean: `Fixtures.Spike.safeHead` (Fixtures/Spike.lean:53)
 pub fn safe_head<A: Clone>(xs: List<A>) -> A {
     if xs.is_empty() {
@@ -206,12 +214,16 @@ pub fn safe_head<A: Clone>(xs: List<A>) -> A {
     } else { xs[0].clone() }
 }
 
+/// A shared continuation large enough to stay a join point.
+///
 /// Lean: `Fixtures.Spike.joinPt` (Fixtures/Spike.lean:58)
 pub fn join_pt(b: bool, x: Nat, y: Nat) -> Nat {
     let y2 = if b { &x + 1 } else { &y * 2 };
     &y2 * &y2 + &y2 * &x + &y * &y2 + &x * &y * &y2
 }
 
+/// Calls to small user functions: do they survive or get inlined?
+///
 /// Lean: `Fixtures.Spike.double` (Fixtures/Spike.lean:63)
 pub fn double(n: Nat) -> Nat {
     &n + &n
@@ -222,6 +234,9 @@ pub fn quad(n: Nat) -> Nat {
     double(double(n))
 }
 
+/// Recursion over a list that also returns a tail: a cursor loop that
+/// materialises the tail only where it escapes.
+///
 /// Lean: `Fixtures.Spike.dropSmall` (Fixtures/Spike.lean:67)
 pub fn drop_small(x: List<Nat>) -> List<Nat> {
     let mut i = 0;
@@ -240,6 +255,9 @@ pub fn drop_small(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// A lambda captures a parameter that a loop would rebind (`k`), so this
+/// stays recursive.
+///
 /// Lean: `Fixtures.Spike.adders` (Fixtures/Spike.lean:73)
 pub fn adders(mut x: List<Nat>, mut x2: Nat, mut x3: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     loop {
@@ -254,6 +272,8 @@ pub fn adders(mut x: List<Nat>, mut x2: Nat, mut x3: List<Arc<dyn Fn(Nat) -> Nat
     }
 }
 
+/// Matches two elements deep and passes the tail of the tail back.
+///
 /// Lean: `Fixtures.Spike.pairProducts` (Fixtures/Spike.lean:79)
 pub fn pair_products(x: List<Nat>, mut x2: Nat) -> Nat {
     let mut i = 0;
@@ -273,6 +293,8 @@ pub fn pair_products(x: List<Nat>, mut x2: Nat) -> Nat {
     }
 }
 
+/// Matches the tail to find the last element.
+///
 /// Lean: `Fixtures.Spike.lastOr` (Fixtures/Spike.lean:84)
 pub fn last_or(d: Nat, x: List<Nat>) -> Nat {
     let mut i = 0;

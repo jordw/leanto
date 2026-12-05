@@ -44,6 +44,8 @@ pub(crate) fn set_for_legacy_range_for_in_loop(range: StdLegacyRange, mut b: Lis
     }
 }
 
+/// `k :: acc`, `n` times (a loop).
+///
 /// Lean: `Fixtures.Perf.consGo` (Fixtures/Perf.lean:17)
 pub(crate) fn cons_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -57,6 +59,9 @@ pub(crate) fn cons_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// `k :: acc` while `prev` still holds `acc`: Lean's lists share their
+/// tails, so this costs no more than `consGo`.
+///
 /// Lean: `Fixtures.Perf.consSharedGo` (Fixtures/Perf.lean:22)
 pub(crate) fn cons_shared_go(mut acc: List<Nat>, mut prev: List<Nat>, mut x: Nat) -> Nat {
     loop {
@@ -70,6 +75,9 @@ pub(crate) fn cons_shared_go(mut acc: List<Nat>, mut prev: List<Nat>, mut x: Nat
     }
 }
 
+/// A map written by hand: not a loop, so it builds its result with `::` as
+/// the recursion unwinds.
+///
 /// Lean: `Fixtures.Perf.double` (Fixtures/Perf.lean:28)
 pub(crate) fn double(x: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
@@ -100,6 +108,9 @@ pub(crate) fn double(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// A sum written by hand (not a tail call): takes the list apart with a
+/// `match` on every step.
+///
 /// Lean: `Fixtures.Perf.sumRec` (Fixtures/Perf.lean:34)
 pub(crate) fn sum_rec(x: List<Nat>) -> Nat {
     let mut head_stack: List<Nat> = List::new();
@@ -130,6 +141,8 @@ pub(crate) fn sum_rec(x: List<Nat>) -> Nat {
     }
 }
 
+/// The tail of a list, in its own function: a `match` outside a loop.
+///
 /// Lean: `Fixtures.Perf.rest` (Fixtures/Perf.lean:40)
 pub(crate) fn rest(x: List<Nat>) -> List<Nat> {
     if x.is_empty() { x } else {
@@ -138,6 +151,8 @@ pub(crate) fn rest(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// Walks a list through `rest`, `fuel` steps at most.
+///
 /// Lean: `Fixtures.Perf.countRest` (Fixtures/Perf.lean:45)
 pub(crate) fn count_rest(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     loop {
@@ -155,6 +170,8 @@ pub(crate) fn count_rest(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     }
 }
 
+/// Walks a list through `List.drop 1`.
+///
 /// Lean: `Fixtures.Perf.countDrop` (Fixtures/Perf.lean:50)
 pub(crate) fn count_drop(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     loop {
@@ -172,6 +189,9 @@ pub(crate) fn count_drop(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     }
 }
 
+/// Skips spaces and returns the rest: a loop whose result is what is left
+/// of its list (a parser's shape).
+///
 /// Lean: `Fixtures.Perf.skipSpaces` (Fixtures/Perf.lean:55)
 pub(crate) fn skip_spaces(mut x: List<char>) -> List<char> {
     loop {
@@ -190,6 +210,8 @@ pub(crate) fn skip_spaces(mut x: List<char>) -> List<char> {
     }
 }
 
+/// Counts the words of `xs` by calling `skipSpaces` once per word.
+///
 /// Lean: `Fixtures.Perf.countWords` (Fixtures/Perf.lean:61)
 pub(crate) fn count_words(mut x: Nat, mut x2: List<char>, mut x3: Nat) -> Nat {
     loop {
@@ -209,6 +231,8 @@ pub(crate) fn count_words(mut x: Nat, mut x2: List<char>, mut x3: Nat) -> Nat {
     }
 }
 
+/// Skips the elements below `k` and returns the rest.
+///
 /// Lean: `Fixtures.Perf.skipBelow` (Fixtures/Perf.lean:69)
 pub(crate) fn skip_below(k: Nat, xs: List<Nat>) -> List<Nat> {
     let mut i = 0;
@@ -227,6 +251,8 @@ pub(crate) fn skip_below(k: Nat, xs: List<Nat>) -> List<Nat> {
     }
 }
 
+/// Calls `skipBelow` once per element at least 1.
+///
 /// Lean: `Fixtures.Perf.countSkips` (Fixtures/Perf.lean:75)
 pub(crate) fn count_skips(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     loop {
@@ -246,6 +272,8 @@ pub(crate) fn count_skips(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
     }
 }
 
+/// `[k] ++ acc`, `n` times.
+///
 /// Lean: `Fixtures.Perf.prependGo` (Fixtures/Perf.lean:83)
 pub(crate) fn prepend_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -259,6 +287,8 @@ pub(crate) fn prepend_go(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// `arr.push k`, `n` times, with nothing else holding `arr`.
+///
 /// Lean: `Fixtures.Perf.pushGo` (Fixtures/Perf.lean:90)
 pub(crate) fn push_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -272,6 +302,9 @@ pub(crate) fn push_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// `arr.push k` while `prev` still holds the array before the push: Lean
+/// copies it on every step too.
+///
 /// Lean: `Fixtures.Perf.pushSharedGo` (Fixtures/Perf.lean:95)
 pub(crate) fn push_shared_go(mut arr: List<Nat>, mut prev: List<Nat>, mut x: Nat) -> Nat {
     loop {
@@ -285,6 +318,8 @@ pub(crate) fn push_shared_go(mut arr: List<Nat>, mut prev: List<Nat>, mut x: Nat
     }
 }
 
+/// `arr.set! i k` on every step.
+///
 /// Lean: `Fixtures.Perf.setGo` (Fixtures/Perf.lean:101)
 pub(crate) fn set_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -299,6 +334,9 @@ pub(crate) fn set_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// `arr := arr.set! i (i + 1)` in a `for` loop: the bounds check reads the
+/// array before the update moves it (audit R1).
+///
 /// Lean: `Fixtures.Perf.setFor` (Fixtures/Perf.lean:106)
 pub(crate) fn set_for(n: Nat) -> Nat {
     let arr = List::replicate(&n, Nat::from(0));
@@ -307,6 +345,8 @@ pub(crate) fn set_for(n: Nat) -> Nat {
     x5.length() + rt::panic_unless(x7 < x5.length(), &String::from("Error: index out of bounds"), x5.get_d(&x7, inst_inhabited_nat().default))
 }
 
+/// `pushGo arr 1`, `n` times: a loop entered once per element.
+///
 /// Lean: `Fixtures.Perf.pushCallsGo` (Fixtures/Perf.lean:114)
 pub(crate) fn push_calls_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -320,11 +360,15 @@ pub(crate) fn push_calls_go(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// One step of a state machine whose state holds an array.
+///
 /// Lean: `Fixtures.Perf.step` (Fixtures/Perf.lean:123)
 pub(crate) fn step(l: Log, i: Nat) -> Log {
     Log { log: l.log.push(i), count: l.count + 1 }
 }
 
+/// One step that overwrites an element of the state's array.
+///
 /// Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:127)
 pub(crate) fn set_step(l: Log, i: Nat) -> Log {
     let x5 = &i % (l.log.length() + 1);
@@ -334,6 +378,9 @@ pub(crate) fn set_step(l: Log, i: Nat) -> Log {
     }
 }
 
+/// `{ l with log := l.log.push k }`, `n` times: a structure's field pushed
+/// onto in a loop.
+///
 /// Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:131)
 pub(crate) fn field_push_go(mut l: Log, mut x: Nat) -> Log {
     loop {
@@ -347,6 +394,9 @@ pub(crate) fn field_push_go(mut l: Log, mut x: Nat) -> Log {
     }
 }
 
+/// `setStep`, a step function that sets an element of its state's field,
+/// called in a loop.
+///
 /// Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:137)
 pub(crate) fn step_loop_go(mut l: Log, mut x: Nat) -> Log {
     loop {
@@ -360,6 +410,9 @@ pub(crate) fn step_loop_go(mut l: Log, mut x: Nat) -> Log {
     }
 }
 
+/// A field pushed onto while `prev` still holds the state before the push:
+/// Lean copies the array on every step too.
+///
 /// Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:143)
 pub(crate) fn field_shared_go(mut l: Log, mut prev: Log, mut x: Nat) -> Nat {
     loop {
@@ -373,6 +426,9 @@ pub(crate) fn field_shared_go(mut l: Log, mut prev: Log, mut x: Nat) -> Nat {
     }
 }
 
+/// `{ o with inner := { o.inner with buf := o.inner.buf.push k } }`, `n`
+/// times: a field of a field.
+///
 /// Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:157)
 pub(crate) fn nested_go(mut o: Outer, mut x: Nat) -> Outer {
     loop {
@@ -387,6 +443,8 @@ pub(crate) fn nested_go(mut o: Outer, mut x: Nat) -> Outer {
     }
 }
 
+/// `s.push 'a'`, `n` times.
+///
 /// Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:165)
 pub(crate) fn push_str_go(mut s: String, mut x: Nat) -> String {
     loop {
@@ -400,6 +458,8 @@ pub(crate) fn push_str_go(mut s: String, mut x: Nat) -> String {
     }
 }
 
+/// `s ++ "ab"`, `n` times.
+///
 /// Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:170)
 pub(crate) fn append_str_go(mut s: String, mut x: Nat) -> String {
     loop {
@@ -413,6 +473,8 @@ pub(crate) fn append_str_go(mut s: String, mut x: Nat) -> String {
     }
 }
 
+/// `s.length`, `n` times, on one string.
+///
 /// Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:175)
 pub(crate) fn length_go(s: String, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
@@ -426,6 +488,8 @@ pub(crate) fn length_go(s: String, mut acc: Nat, mut x: Nat) -> Nat {
     }
 }
 
+/// The digits of `s`, walking its valid positions with `get` and `next`.
+///
 /// Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:182)
 pub(crate) fn digits_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
@@ -449,6 +513,9 @@ pub(crate) fn digits_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat 
     }
 }
 
+/// The total size of the comma-separated fields of `s`, each found with
+/// `Pos.find` from the end of the last (a parser's loop).
+///
 /// Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:189)
 pub(crate) fn fields_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
@@ -468,6 +535,10 @@ pub(crate) fn fields_go(s: String, mut p: Nat, mut acc: Nat, mut x: Nat) -> Nat 
     }
 }
 
+/// `utf8ByteSize` and a position read of five strings in turn (passed
+/// round in the parameters), more than the TypeScript, Java and Python
+/// runtimes keep the UTF-8 form of.
+///
 /// Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:198)
 pub(crate) fn fresh_go(mut a: String, mut b: String, mut c: String, mut d: String, mut e: String, mut acc: Nat, mut x: Nat) -> Nat {
     loop {
@@ -482,6 +553,8 @@ pub(crate) fn fresh_go(mut a: String, mut b: String, mut c: String, mut d: Strin
     }
 }
 
+/// `m.insert k k` while `prev` still holds the map before the insert.
+///
 /// Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:211)
 pub(crate) fn insert_shared_go(mut m: Map<Nat, Nat>, mut prev: Map<Nat, Nat>, mut x: Nat) -> Nat {
     loop {
@@ -501,6 +574,8 @@ pub(crate) fn build(n: Nat) -> Map<Nat, Nat> {
     List::range(&n).fold(x6, |m, i| m.insert(i.clone(), i.clone()))
 }
 
+/// `.link k acc`, `n` times (a loop).
+///
 /// Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:225)
 pub(crate) fn chain_go(mut acc: Chain, mut x: Nat) -> Chain {
     loop {
@@ -519,6 +594,10 @@ pub(crate) fn chain_is_nil(x: Chain) -> bool {
     matches!(x, Chain::Nil)
 }
 
+/// Reads each tail twice: an O(1) test, then the recursion. Lean shares
+/// the tail (a reference count); Rust held it in a `Box`, so passing it to the
+/// test copied the rest of the chain (audit/rs R3).
+///
 /// Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:234)
 pub(crate) fn count_links(mut x: Chain) -> Nat {
     let mut y_stack: List<Nat> = List::new();

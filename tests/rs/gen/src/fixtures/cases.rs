@@ -182,6 +182,9 @@ pub fn action_(s: String) -> Option<Action> {
     if s == "stop" { Some(Action::Stop) } else if s == "wake" { Some(Action::Wake) } else if s == "move" { Some(Action::Move) } else if s == "close" { Some(Action::Close) } else if s == "pause" { Some(Action::Pause) } else { None }
 }
 
+/// Matches and ifs in sequence (the shape that once failed to translate:
+/// "a jump past an enclosing join point").
+///
 /// Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:67)
 pub fn join_points(o: Option<Nat>, m: Mode, x: Int, credit: Nat) -> (Result_, Nat) {
     let f = |_x2: ()| Int::from(0);
@@ -231,6 +234,9 @@ pub fn show_opt(o: Option<String>) -> String {
     }
 }
 
+/// The nested and mutual types of `Fixtures.Trees`: `w` is the operation,
+/// `arg` its numbers (`width,depth` for a full tree).
+///
 /// Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:87)
 pub fn trees(w: String, arg: String) -> String {
     let ns = rt::str_split_on(&arg, &String::from(",")).map(|x4| {
@@ -267,6 +273,8 @@ pub fn trees(w: String, arg: String) -> String {
     } else { String::from("unknown") }
 }
 
+/// The `Fixtures.Deep` recursions on inputs `n` deep.
+///
 /// Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:116)
 pub fn deep(which: String, n: Nat) -> String {
     let x6 = List::range(&n);

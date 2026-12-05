@@ -2428,7 +2428,8 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
     let body := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps body))
     let body := Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE body)
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
-    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported }
+    let doc ← Lean.findDocString? (← getEnv) n
+    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported, doc }
     -- non-tail self recursion: a loop with explicit stacks (Leanto/Unrecurse.lean)
     let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
       match st.tys[id]? with | some t => m.insert v t | none => m

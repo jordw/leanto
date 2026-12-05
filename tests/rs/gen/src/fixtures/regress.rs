@@ -664,6 +664,8 @@ pub fn differ(a: String, b: String) -> bool {
     a != b
 }
 
+/// `≠` as an `if` condition, in a loop (verina_advanced_23).
+///
 /// Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:46)
 pub fn is_pow2(n: Int) -> bool {
     if n <= 0 { false } else { is_pow2_aux(n.clone(), n.nat_abs()) }
@@ -691,6 +693,8 @@ pub(crate) fn is_pow2_aux(mut m: Int, mut fuel: Nat) -> bool {
     }
 }
 
+/// `findIdx?` with a `≠` predicate (verina_basic_45).
+///
 /// Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:57)
 pub fn first_odd(xs: List<Int>) -> Option<Nat> {
     list_find_idx_go(Arc::new(is_odd), xs, Nat::from(0))
@@ -721,6 +725,8 @@ pub fn same_nested(a: List<List<Nat>>, b: List<List<Nat>>) -> bool {
     inst_decidable_eq_list(Arc::new(move |a2: List<Nat>, b2: List<Nat>| inst_decidable_eq_list(Arc::new(move |a3: Nat, b3: Nat| a3 == b3), a2, b2)), a, b)
 }
 
+/// verina_basic_21.
+///
 /// Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:73)
 pub fn is_sublist(sub: List<Int>, main: List<Int>) -> bool {
     let n = sub.length();
@@ -761,6 +767,8 @@ pub fn count_below2(xs: List<Int>, t: Int) -> Nat {
     count_below(xs, t)
 }
 
+/// The parameter `N` and the local `n` (verina_basic_65).
+///
 /// Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:92)
 pub fn square_root(n: Nat) -> Nat {
     square_root_loop(n.clone(), &n + 1, Nat::from(0))
@@ -784,6 +792,8 @@ pub(crate) fn square_root_loop(n: Nat, mut a: Nat, mut a2: Nat) -> Nat {
     }
 }
 
+/// Two parameters that differ only in case.
+///
 /// Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:99)
 pub fn case_params(a_b: Nat, a_b2: Nat) -> Nat {
     a_b * 10 + a_b2
@@ -898,6 +908,9 @@ pub fn fold_u16(xs: List<u8>) -> u16 {
     xs.fold(7, |h, b| h.wrapping_mul(31).wrapping_add(Nat::from(u64::from(b)).to_u16_wrapping()))
 }
 
+/// The size of an empty literal, whose element type Rust and Go cannot
+/// infer from the size alone.
+///
 /// Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:188)
 pub fn empty_sizes(xs: List<Nat>) -> (Nat, bool) {
     (Nat::from(0) + Nat::from(0) + xs.length(), true)

@@ -129,6 +129,8 @@ structure FnDecl where
   source : Option SourceLoc := none
   /-- Tagged `@[leanto]` (public API) rather than pulled in as a dependency. -/
   exported : Bool := false
+  /-- The Lean docstring, if any (Rust prints it: audit/rs R15). -/
+  doc : Option String := none
   deriving Inhabited
 
 /-- Everything generated from one Lean module. -/

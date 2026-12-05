@@ -53,11 +53,15 @@ pub(crate) fn inst_b_eq_money_beq(x: Money, x2: Money) -> bool {
     x.cents == x2.cents
 }
 
+/// `==` on a structure with a derived `BEq`.
+///
 /// Lean: `Fixtures.Classes.sameAmount` (Fixtures/Classes.lean:12)
 pub fn same_amount(a: Money, b: Money) -> bool {
     inst_b_eq_money_beq(a, b)
 }
 
+/// A generic function with a class argument.
+///
 /// Lean: `Fixtures.Classes.countEq` (Fixtures/Classes.lean:15)
 pub fn count_eq<A: Clone + Send + Sync + 'static>(inst: BEq<A>, x: A, xs: List<A>) -> Nat {
     xs.fold(Nat::from(0), |n, y| {
@@ -75,6 +79,8 @@ pub fn count_nat(n: Nat, ns: List<Nat>) -> Nat {
     count_eq(inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b)), n, ns)
 }
 
+/// `List.sum` over `Nat` (instances `Add Nat`, `Zero Nat`).
+///
 /// Lean: `Fixtures.Classes.total` (Fixtures/Classes.lean:23)
 pub fn total(xs: List<Nat>) -> Nat {
     xs.sum()
@@ -100,6 +106,8 @@ pub fn double(n: Nat) -> Nat {
     &n + &n
 }
 
+/// `map` with a point-free user function, `sum`, and `::`.
+///
 /// Lean: `Fixtures.Classes.totals` (Fixtures/Classes.lean:34)
 pub fn totals(items: List<Nat>) -> (Nat, List<Nat>) {
     let ys = items.map(double);

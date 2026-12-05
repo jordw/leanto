@@ -615,6 +615,8 @@ pub(crate) fn value_sum_for_in_loop(_as2: List<Value>, as_: List<Value>, mut b: 
     }
 }
 
+/// Nodes in a tree (mutual recursion with `sizeList`).
+///
 /// Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:71)
 pub fn tree_size(x: Tree) -> Nat {
     match x {
@@ -652,6 +654,8 @@ pub fn tree_size_list(x: List<Tree>) -> Nat {
     }
 }
 
+/// Labels in pre-order (recursion through `attach`).
+///
 /// Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:79)
 pub fn tree_labels(x: Tree) -> List<String> {
     match x {
@@ -659,6 +663,8 @@ pub fn tree_labels(x: Tree) -> List<String> {
     }
 }
 
+/// Depth: through `attach.map` and a fold.
+///
 /// Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:83)
 pub fn tree_depth(x: Tree) -> Nat {
     match x {
@@ -670,6 +676,8 @@ pub fn tree_depth(x: Tree) -> Nat {
     }
 }
 
+/// The same tree with every label changed by `f`.
+///
 /// Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:87)
 pub fn tree_map_labels(f: Arc<dyn Fn(String) -> String + Send + Sync>, x: Tree) -> Tree {
     match x {
@@ -677,6 +685,8 @@ pub fn tree_map_labels(f: Arc<dyn Fn(String) -> String + Send + Sync>, x: Tree) 
     }
 }
 
+/// `a(b,c(d))`.
+///
 /// Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:91)
 pub fn tree_render(x: Tree) -> String {
     match x {
@@ -688,6 +698,8 @@ pub fn tree_render(x: Tree) -> String {
     }
 }
 
+/// A complete tree: `width` children per node, `depth` levels.
+///
 /// Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:96)
 pub fn tree_full(width: Nat, x: Nat, x2: String) -> Tree {
     if x == 0 { Tree::Node { label: x2, children: List::new() } } else {
@@ -699,6 +711,8 @@ pub fn tree_full(width: Nat, x: Nat, x2: String) -> Tree {
     }
 }
 
+/// A path of `n` nodes (a deep tree).
+///
 /// Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:101)
 pub fn tree_path(mut x: Nat) -> Tree {
     let mut n_stack: List<Nat> = List::new();
@@ -728,6 +742,9 @@ pub fn tree_path(mut x: Nat) -> Tree {
     }
 }
 
+/// Compact JSON text (`attach` over the array, mutual recursion over the
+/// object's pairs).
+///
 /// Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:109)
 pub fn value_render(x: Value) -> String {
     match x {
@@ -776,6 +793,8 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
     }
 }
 
+/// Every number in a value, summed (a `for` loop over the array's elements).
+///
 /// Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:124)
 pub fn value_sum(x: Value) -> Int {
     match x {
@@ -820,6 +839,9 @@ pub fn value_sum_pairs(x: List<(String, Value)>) -> Int {
     }
 }
 
+/// A value with every shape: an object holding arrays of numbers, strings
+/// and nested objects, `n` deep.
+///
 /// Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:139)
 pub fn value_sample(mut x: Nat) -> Value {
     let mut n_stack: List<Nat> = List::new();
@@ -853,6 +875,8 @@ pub fn value_sample(mut x: Nat) -> Value {
     }
 }
 
+/// `obj[k]`, if `v` is an object with that key.
+///
 /// Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:145)
 pub fn value_get_(v: Value, k: String) -> Option<Value> {
     match v {
@@ -861,6 +885,8 @@ pub fn value_get_(v: Value, k: String) -> Option<Value> {
     }
 }
 
+/// The value of an expression in an environment (unknown variables are 0).
+///
 /// Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:154)
 pub fn expr_eval(mut env: List<(String, Int)>, mut x: Expr) -> Int {
     loop {
@@ -889,6 +915,8 @@ pub fn expr_eval(mut env: List<(String, Int)>, mut x: Expr) -> Int {
     }
 }
 
+/// The environment after a statement.
+///
 /// Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:161)
 pub fn stmt_exec(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
     match x {
@@ -900,6 +928,8 @@ pub fn stmt_exec(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
     }
 }
 
+/// The environment after statements in order.
+///
 /// Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:166)
 pub fn stmt_exec_list(mut env: List<(String, Int)>, x: List<Stmt>) -> List<(String, Int)> {
     let mut i = 0;
@@ -914,6 +944,8 @@ pub fn stmt_exec_list(mut env: List<(String, Int)>, x: List<Stmt>) -> List<(Stri
     }
 }
 
+/// Source text.
+///
 /// Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:173)
 pub fn expr_render(x: Expr) -> String {
     match x {
@@ -975,6 +1007,8 @@ pub fn stmt_render_list(x: List<Stmt>) -> String {
     }
 }
 
+/// `x0 := 1; x1 := x0 + 1; …` (`n` assignments), then `x(n-1) * 2`.
+///
 /// Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:189)
 pub fn expr_chain(n: Nat) -> Expr {
     let assigns = List::range(&n).map(|i| {
@@ -1022,6 +1056,8 @@ pub fn odd_of_nat(x: Nat) -> Odd {
     }
 }
 
+/// Constructors on the main path, and the alternatives seen.
+///
 /// Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:207)
 pub fn even_count(x: Even) -> (Nat, Nat) {
     match x {
@@ -1047,6 +1083,8 @@ pub fn odd_count(x: Odd) -> (Nat, Nat) {
     }
 }
 
+/// `n`, `n-1`, …, `0`.
+///
 /// Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:215)
 pub fn chain_down(mut x: Nat) -> Chain {
     let mut n_stack: List<Nat> = List::new();
@@ -1076,6 +1114,8 @@ pub fn chain_down(mut x: Nat) -> Chain {
     }
 }
 
+/// The sum of the links.
+///
 /// Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:220)
 pub fn chain_sum(mut x: Chain) -> Nat {
     let mut n_stack: List<Nat> = List::new();
@@ -1112,6 +1152,8 @@ pub fn chain_sum(mut x: Chain) -> Nat {
     }
 }
 
+/// `n`, `n-1`, …, `1`, then `stop`.
+///
 /// Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:225)
 pub fn held_down(mut x: Nat) -> Held {
     let mut n_stack: List<Nat> = List::new();
@@ -1141,6 +1183,8 @@ pub fn held_down(mut x: Nat) -> Held {
     }
 }
 
+/// The sum of the links.
+///
 /// Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:230)
 pub fn held_sum(mut x: Held) -> Nat {
     let mut n_stack: List<Nat> = List::new();

@@ -52,16 +52,22 @@ impl Quote {
     }
 }
 
+/// Untagged helper reached from `price`: private.
+///
 /// Lean: `Fixtures.Visibility.addTax` (Fixtures/Visibility.lean:19)
 pub(crate) fn add_tax(n: Nat) -> Nat {
     &n + &n / 10
 }
 
+/// Checked like `@[leanto]`, but private.
+///
 /// Lean: `Fixtures.Visibility.roundUp` (Fixtures/Visibility.lean:22)
 pub(crate) fn round_up(n: Nat) -> Nat {
     (n + 9) / 10 * 10
 }
 
+/// A Lean `private` definition: private.
+///
 /// Lean: `_private.Fixtures.Visibility.0.Fixtures.Visibility.label` (Fixtures/Visibility.lean:28)
 pub(crate) fn _private_fixtures_visibility_0_fixtures_visibility_label(n: Nat) -> String {
     n.to_string() + " cents"
@@ -72,6 +78,8 @@ pub(crate) fn total(xs: List<Nat>) -> Nat {
     xs.fold(Scratch { acc: Nat::from(0) }, |s, x| Scratch { acc: s.acc + x }).acc
 }
 
+/// The public API.
+///
 /// Lean: `Fixtures.Visibility.price` (Fixtures/Visibility.lean:33)
 pub fn price(xs: List<Nat>) -> Quote {
     let c = round_up(add_tax(total(xs)));
@@ -81,6 +89,8 @@ pub fn price(xs: List<Nat>) -> Quote {
     }
 }
 
+/// `leanto` is still an ordinary identifier.
+///
 /// Lean: `Fixtures.Visibility.leanto` (Fixtures/Visibility.lean:38)
 pub(crate) fn leanto() -> Nat {
     Nat::from(3)

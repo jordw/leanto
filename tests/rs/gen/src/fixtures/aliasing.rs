@@ -88,6 +88,8 @@ pub(crate) fn show_map(m: Map<String, Nat>) -> String {
     m.size().to_string() + ":" + &rt::str_intercalate(&String::from(","), &ks.map(|k| k.clone() + "=" + &m.get_d(&k, Nat::from(0)).to_string()))
 }
 
+/// Pushes `0 … n-1` onto `arr` in a loop (a tail call, so a loop variable).
+///
 /// Lean: `Fixtures.Aliasing.pushN` (Fixtures/Aliasing.lean:27)
 pub(crate) fn push_n(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -101,6 +103,8 @@ pub(crate) fn push_n(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// Sets every index to `v`, in a loop.
+///
 /// Lean: `Fixtures.Aliasing.setAll` (Fixtures/Aliasing.lean:32)
 pub(crate) fn set_all(mut arr: List<Nat>, v: Nat, mut i: Nat) -> List<Nat> {
     loop {
@@ -113,6 +117,8 @@ pub(crate) fn set_all(mut arr: List<Nat>, v: Nat, mut i: Nat) -> List<Nat> {
     }
 }
 
+/// `ys` appended one element at a time onto `acc`.
+///
 /// Lean: `Fixtures.Aliasing.appendEach` (Fixtures/Aliasing.lean:38)
 pub(crate) fn append_each(mut acc: List<Nat>, x: List<Nat>) -> List<Nat> {
     let mut i = 0;
@@ -127,6 +133,9 @@ pub(crate) fn append_each(mut acc: List<Nat>, x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// Conses `0 … n-1` onto `acc` in a loop: `acc` is built in reverse, in
+/// place (Leanto/InPlace.lean, "Lists built by `::`").
+///
 /// Lean: `Fixtures.Aliasing.consN` (Fixtures/Aliasing.lean:43)
 pub(crate) fn cons_n(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -140,6 +149,8 @@ pub(crate) fn cons_n(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// Conses its own length: a read that does not depend on the order.
+///
 /// Lean: `Fixtures.Aliasing.consLen` (Fixtures/Aliasing.lean:49)
 pub(crate) fn cons_len(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -153,6 +164,8 @@ pub(crate) fn cons_len(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// Reads its head: not built in reverse.
+///
 /// Lean: `Fixtures.Aliasing.consHead` (Fixtures/Aliasing.lean:54)
 pub(crate) fn cons_head(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -166,6 +179,8 @@ pub(crate) fn cons_head(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// Returns the list twice, once reversed.
+///
 /// Lean: `Fixtures.Aliasing.consBoth` (Fixtures/Aliasing.lean:59)
 pub(crate) fn cons_both(mut acc: List<Nat>, mut x: Nat) -> (List<Nat>, List<Nat>) {
     loop {
@@ -179,6 +194,8 @@ pub(crate) fn cons_both(mut acc: List<Nat>, mut x: Nat) -> (List<Nat>, List<Nat>
     }
 }
 
+/// A map by hand: conses onto the result of its recursive call.
+///
 /// Lean: `Fixtures.Aliasing.incr` (Fixtures/Aliasing.lean:64)
 pub(crate) fn incr(x: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
@@ -209,6 +226,9 @@ pub(crate) fn incr(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// Pushes `n` characters onto `s` in a loop: built in place (Leanto/InPlace.lean,
+/// "Strings built by `push` and `++`").
+///
 /// Lean: `Fixtures.Aliasing.pushS` (Fixtures/Aliasing.lean:69)
 pub(crate) fn push_s(mut s: String, mut x: Nat) -> String {
     loop {
@@ -222,6 +242,8 @@ pub(crate) fn push_s(mut s: String, mut x: Nat) -> String {
     }
 }
 
+/// Reads the string it appends to: stays a string.
+///
 /// Lean: `Fixtures.Aliasing.pushLen` (Fixtures/Aliasing.lean:75)
 pub(crate) fn push_len(mut s: String, mut x: Nat) -> String {
     loop {
@@ -235,6 +257,8 @@ pub(crate) fn push_len(mut s: String, mut x: Nat) -> String {
     }
 }
 
+/// Returns the string twice.
+///
 /// Lean: `Fixtures.Aliasing.pushBoth` (Fixtures/Aliasing.lean:80)
 pub(crate) fn push_both(mut s: String, mut x: Nat) -> (String, String) {
     loop {
@@ -258,6 +282,8 @@ pub(crate) fn init_st() -> St {
     }
 }
 
+/// One step: a push onto one field, a set in another, an append to a list.
+///
 /// Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103)
 pub(crate) fn step_st(s: St, i: Nat) -> St {
     let x5 = &i % 3;
@@ -269,6 +295,8 @@ pub(crate) fn step_st(s: St, i: Nat) -> St {
     }
 }
 
+/// `k` steps, threading the state (a loop).
+///
 /// Lean: `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107)
 pub(crate) fn run_st(mut s: St, mut x: Nat) -> St {
     loop {
@@ -282,11 +310,15 @@ pub(crate) fn run_st(mut s: St, mut x: Nat) -> St {
     }
 }
 
+/// A step only when `i` is even: otherwise the state as it was.
+///
 /// Lean: `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112)
 pub(crate) fn maybe_step(s: St, i: Nat) -> St {
     if &i % 2 == 0 { step_st(s, i) } else { s }
 }
 
+/// A push onto the state inside a box: a nested field.
+///
 /// Lean: `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116)
 pub(crate) fn step_box(b: Box_, i: Nat) -> Box_ {
     Box_ {
@@ -295,11 +327,15 @@ pub(crate) fn step_box(b: Box_, i: Nat) -> Box_ {
     }
 }
 
+/// The state after a step, and the one before it.
+///
 /// Lean: `Fixtures.Aliasing.stepBoth` (Fixtures/Aliasing.lean:120)
 pub(crate) fn step_both(s: St, i: Nat) -> (St, St) {
     (step_st(s.clone(), i), s)
 }
 
+/// A step that reads the field it updates after the update.
+///
 /// Lean: `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123)
 pub(crate) fn step_read(s: St, i: Nat) -> (St, Nat) {
     let x2 = s.log.clone().push(i);
@@ -330,11 +366,15 @@ pub(crate) fn hold_go(mut h: Hold, mut x: Nat) -> Hold {
     }
 }
 
+/// `k` pushes onto the host's value's fields, in a loop.
+///
 /// Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141)
 pub fn hold_run(h: Hold, k: Nat) -> Hold {
     hold_go(h, k)
 }
 
+/// One push and one set on the host's value.
+///
 /// Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144)
 pub fn hold_step(h: Hold, i: Nat) -> Hold {
     let x2 = h.log.clone().push(i.clone());
@@ -359,6 +399,8 @@ pub(crate) fn inst_b_eq_tally_beq(x: Tally, x2: Tally) -> bool {
     } else { x6 }
 }
 
+/// Pushes until the array equals `target`: compared at every step.
+///
 /// Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:159)
 pub(crate) fn push_until(mut arr: List<Nat>, target: List<Nat>, mut x: Nat) -> Nat {
     loop {
@@ -381,6 +423,8 @@ pub(crate) fn push_until(mut arr: List<Nat>, target: List<Nat>, mut x: Nat) -> N
     }
 }
 
+/// `k` steps pushing onto both fields, in a loop.
+///
 /// Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:164)
 pub(crate) fn tally_go(mut t: Tally, mut x: Nat) -> Tally {
     loop {
@@ -402,18 +446,25 @@ pub(crate) fn no_tally() -> Tally {
     Tally { hits: List::new(), names: List::new() }
 }
 
+/// Built in place on one branch only: after the join, nothing owns `a`.
+///
 /// Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:171)
 pub(crate) fn join_set(b: bool, other: List<Nat>, k: Nat) -> List<Nat> {
     let y = if b { push_n(List::new(), k) } else { other };
     rt::panic_unless(0 < y.length(), &String::from("Error: index out of bounds"), y.set(&Nat::from(0), Nat::from(7)))
 }
 
+/// Sets a copy of `a`: its own array must be a tuple here.
+///
 /// Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:176)
 pub(crate) fn set_copy(a: List<Nat>, i: Nat) -> Nat {
     let b = rt::panic_unless(0 < a.length(), &String::from("Error: index out of bounds"), a.set(&Nat::from(0), i));
     b.fold(Nat::from(0), |x1, x2| x1 + x2)
 }
 
+/// Pushes a value computed from the array it pushes onto (passed to a
+/// function, not only read): no update in place in Python.
+///
 /// Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:181)
 pub(crate) fn push_self(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -427,6 +478,8 @@ pub(crate) fn push_self(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// `arr` built in place on one way back to the loop's head only.
+///
 /// Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:187)
 pub(crate) fn mix_go(mut arr: List<Nat>, other: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -445,6 +498,8 @@ pub(crate) fn mix_go(mut arr: List<Nat>, other: List<Nat>, mut x: Nat) -> List<N
     }
 }
 
+/// The cases of `runAlias` that compare or store arrays built in place.
+///
 /// Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:192)
 pub(crate) fn run_compared(w: String, n: Nat) -> String {
     let x7 = inst_to_string_nat();

@@ -56,11 +56,15 @@ pub fn lease_live(l: Lease, now: i64) -> bool {
     l.lease_from <= now && now < lease_ends_at(l.clone())
 }
 
+/// Per holder, how long its lease lasts.
+///
 /// Lean: `Fixtures.Bounded.totalMs` (Fixtures/Bounded.lean:21)
 pub fn total_ms(leases: Map<String, u64>, holders: List<String>) -> u64 {
     holders.fold(0u64, |acc, h| add_n53(acc, leases.get_d(&h, 0u64)))
 }
 
+/// Every `Nat53` operation on `a` and `b`, written out.
+///
 /// Lean: `Fixtures.Bounded.n53Ops` (Fixtures/Bounded.lean:25)
 pub fn n53_ops(a: u64, b: u64) -> String {
     let y = if a < b { String::from("true") } else { String::from("false") };
@@ -71,6 +75,8 @@ pub fn n53_ops(a: u64, b: u64) -> String {
     String::from("add=") + &Nat::from(add_n53(a, b)).to_string() + " sub=" + &Nat::from(sub_n53(a, b)).to_string() + " mul=" + &Nat::from(mul_n53(a, b)).to_string() + " div=" + &Nat::from(div_n53(a, b)).to_string() + " mod=" + &Nat::from(mod_n53(a, b)).to_string() + " " + &(String::from("min=") + &Nat::from(a.min(b)).to_string() + " max=" + &Nat::from(a.max(b)).to_string() + " lt=" + &y + " le=" + &y2 + " eq=" + &y3 + " ") + &(String::from("ne=") + &y4 + " toInt53=" + &Int::from(n53_to_i53(a)).to_string() + " succ=" + &Nat::from(add_n53(a, x80)).to_string() + " pred=" + &Nat::from(sub_n53(a, x80)).to_string())
 }
 
+/// Every `Int53` operation on `a` and `b`, written out.
+///
 /// Lean: `Fixtures.Bounded.i53Ops` (Fixtures/Bounded.lean:31)
 pub fn i53_ops(a: i64, b: i64) -> String {
     let y = if a < b { String::from("true") } else { String::from("false") };

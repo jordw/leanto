@@ -193,6 +193,8 @@ pub fn wrap_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Wrap
     )
 }
 
+/// One of each constructor.
+///
 /// Lean: `Fixtures.CodecNames.sinks` (Fixtures/CodecNames.lean:31)
 pub fn sinks(k: Nat) -> List<Sink> {
     List::cons(Sink::Buf { out: String::from("x\"y"), v: k.clone() }, List::cons(Sink::Read {
@@ -202,6 +204,8 @@ pub fn sinks(k: Nat) -> List<Sink> {
     }, List::cons(Sink::Swap { f1: Nat::from(7), f0: String::from("f") }, List::cons(Sink::Empty, List::new()))))
 }
 
+/// The values tests/vectors/CodecNames.lean encodes, by index.
+///
 /// Lean: `Fixtures.CodecNames.samples` (Fixtures/CodecNames.lean:34)
 pub fn samples(k: Nat) -> (Frame, Wrap<Sink>) {
     let xs = sinks(k.clone());

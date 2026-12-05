@@ -63,6 +63,8 @@ pub(crate) fn modify_loop(n: Nat) -> List<Nat> {
     modify_loop_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: n, step: Nat::from(1) }, arr, Nat::from(0))
 }
 
+/// Twice per index, with an index past the end (no change), on strings.
+///
 /// Lean: `Fixtures.Modify.modifyStrs` (Fixtures/Modify.lean:14)
 pub(crate) fn modify_strs(n: Nat) -> List<String> {
     let arr = modify_strs_map_tr_loop(List::range(&n), List::new());

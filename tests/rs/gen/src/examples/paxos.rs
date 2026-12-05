@@ -675,6 +675,9 @@ pub(crate) fn reply(n: Node, dst: Nat, m: Msg) -> List<Packet> {
     List::cons(Packet { src: n.id, dst, msg: m }, List::new())
 }
 
+/// The value to propose after a quorum of promises: the one accepted with
+/// the highest ballot, else our own.
+///
 /// Lean: `Examples.Paxos.pickValue` (Examples/Paxos.lean:92)
 pub(crate) fn pick_value(own: String, promises: List<(Nat, Option<(Ballot, String)>)>) -> String {
     let best2 = promises.fold(None, |best, x| {
@@ -697,6 +700,8 @@ pub(crate) fn pick_value(own: String, promises: List<(Nat, Option<(Ballot, Strin
     }
 }
 
+/// Start (or restart) phase 1 with a ballot above every round seen.
+///
 /// Lean: `Examples.Paxos.startRound` (Examples/Paxos.lean:104)
 pub(crate) fn start_round(n: Node) -> (Node, List<Packet>) {
     let jp = || (n.clone(), List::new());
@@ -807,6 +812,8 @@ pub(crate) fn on_nack(n: Node, b: Ballot, promised: Ballot) -> Node {
     } else { n }
 }
 
+/// The protocol: one event at one node.
+///
 /// Lean: `Examples.Paxos.step` (Examples/Paxos.lean:154)
 pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
     match x {
@@ -833,6 +840,8 @@ pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
     }
 }
 
+/// A linear congruential generator (Knuth's MMIX constants).
+///
 /// Lean: `Examples.Paxos.nextSeed` (Examples/Paxos.lean:173)
 pub fn next_seed(s: u64) -> u64 {
     s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
@@ -850,6 +859,8 @@ pub fn cluster_apply(c: Cluster, i: Nat, e: Event) -> Cluster {
     } else { c }
 }
 
+/// Every node proposes its own value (`"v0"`, `"v1"`, …) at the start.
+///
 /// Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200)
 pub fn cluster_init(cfg: Config, seed: u64) -> Cluster {
     let ids = List::range(&cfg.size);
@@ -864,6 +875,8 @@ pub fn cluster_init(cfg: Config, seed: u64) -> Cluster {
     cluster_init_for_in_loop(ids.clone(), ids, c)
 }
 
+/// One scheduler step: fire a timeout, or deliver or drop a random packet.
+///
 /// Lean: `Examples.Paxos.Cluster.tick` (Examples/Paxos.lean:208)
 pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
     let s1 = next_seed(c.seed);
@@ -908,11 +921,15 @@ pub fn cluster_run(cfg: Config, mut c: Cluster, mut x: Nat) -> Cluster {
     }
 }
 
+/// What a run decided, per node.
+///
 /// Lean: `Examples.Paxos.Cluster.chosen` (Examples/Paxos.lean:228)
 pub fn cluster_chosen(c: Cluster) -> List<Option<String>> {
     c.nodes.map(|x| x.chosen)
 }
 
+/// Agreement: no two nodes chose different values.
+///
 /// Lean: `Examples.Paxos.Cluster.agrees` (Examples/Paxos.lean:231)
 pub fn cluster_agrees(c: Cluster) -> bool {
     let vs = cluster_chosen(c).filter_map(|a| a);

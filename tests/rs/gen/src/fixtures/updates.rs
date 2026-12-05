@@ -20,6 +20,8 @@ pub(crate) struct Outer {
     pub log: List<Nat>,
 }
 
+/// A field read in a condition, then updated.
+///
 /// Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17)
 pub(crate) fn claim(t: Table, k: String) -> Table {
     if t.claims.contains_key(&k) { t } else {
@@ -38,6 +40,8 @@ pub fn claim_all(n: Nat) -> Nat {
     t2.claims.size() + t2.owners.length()
 }
 
+/// A nested update, an `Option` field and an `Array` field.
+///
 /// Lean: `Fixtures.Updates.record` (Fixtures/Updates.lean:32)
 pub(crate) fn record(o: Outer, k: String, i: Nat) -> Outer {
     match o.last.clone() {
@@ -79,16 +83,23 @@ pub fn record_all(n: Nat) -> Nat {
     o2.inner.claims.size() + o2.log.length()
 }
 
+/// Appending one element at a time.
+///
 /// Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)
 pub fn append_all(n: Nat) -> Nat {
     List::range(&n).fold(List::new(), |acc, i| acc.append(List::cons(i, List::new()))).length()
 }
 
+/// `List.takeWhile`, translated from Lean's `takeWhileTR`: a loop that builds
+/// its result with `acc.push x` and stops at the first element failing `p`.
+///
 /// Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52)
 pub fn take_below(limit: Nat, xs: List<Nat>) -> List<Nat> {
     list_take_while_tr(Arc::new(move |x: Nat| x < limit), xs)
 }
 
+/// A map and a set built one insert at a time.
+///
 /// Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57)
 pub fn insert_all(n: Nat) -> Nat {
     let x10: Map<Nat, Nat> = Map::new();
@@ -99,6 +110,8 @@ pub fn insert_all(n: Nat) -> Nat {
     m2.size() + s2.size()
 }
 
+/// A list built by `::` in a loop, then reversed (the accumulator idiom).
+///
 /// Lean: `Fixtures.Updates.consLoop` (Fixtures/Updates.lean:63)
 pub(crate) fn cons_loop(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -117,11 +130,16 @@ pub fn cons_all(n: Nat) -> Nat {
     cons_loop(List::new(), n).reverse().length()
 }
 
+/// The same with a fold.
+///
 /// Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71)
 pub fn cons_fold(n: Nat) -> Nat {
     List::range(&n).fold(List::new(), |acc, i| List::cons(i, acc)).reverse().length()
 }
 
+/// A map written by hand: not tail recursive, so it conses onto the result
+/// of the recursive call, and takes its input apart with `x :: xs`.
+///
 /// Lean: `Fixtures.Updates.double` (Fixtures/Updates.lean:75)
 pub(crate) fn double(x: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
@@ -157,6 +175,8 @@ pub fn double_all(n: Nat) -> Nat {
     double(List::range(&n)).length()
 }
 
+/// A string built one character at a time in a loop.
+///
 /// Lean: `Fixtures.Updates.pushLoop` (Fixtures/Updates.lean:84)
 pub(crate) fn push_loop(mut s: String, mut x: Nat) -> String {
     loop {
@@ -175,6 +195,8 @@ pub fn push_all(n: Nat) -> Nat {
     rt::str_length(&push_loop(String::from(""), n))
 }
 
+/// A string built by appending in a fold.
+///
 /// Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92)
 pub fn append_strs(n: Nat) -> Nat {
     rt::str_length(&List::range(&n).fold(String::from(""), |s, i| s + &(i % 10).to_string()))

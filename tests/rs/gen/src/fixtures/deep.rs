@@ -3,6 +3,8 @@
 use crate::rt::{List, Nat};
 use crate::lean::list_get_last_d;
 
+/// The call inside an expression: `x + sum xs`.
+///
 /// Lean: `Fixtures.Deep.sumList` (Fixtures/Deep.lean:10)
 pub fn sum_list(x: List<Nat>) -> Nat {
     let mut head_stack: List<Nat> = List::new();
@@ -33,6 +35,8 @@ pub fn sum_list(x: List<Nat>) -> Nat {
     }
 }
 
+/// Building a list on the way back: `f x :: map xs`.
+///
 /// Lean: `Fixtures.Deep.doubleAll` (Fixtures/Deep.lean:15)
 pub fn double_all(x: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
@@ -63,6 +67,8 @@ pub fn double_all(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// A `let` and a branch after the call.
+///
 /// Lean: `Fixtures.Deep.maxList` (Fixtures/Deep.lean:20)
 pub fn max_list(x: List<Nat>) -> Nat {
     let mut head_stack: List<Nat> = List::new();
@@ -99,6 +105,8 @@ pub fn max_list(x: List<Nat>) -> Nat {
     }
 }
 
+/// Two call sites, one per branch.
+///
 /// Lean: `Fixtures.Deep.alternate` (Fixtures/Deep.lean:27)
 pub fn alternate(x: List<Nat>, mut x2: bool) -> Nat {
     let mut head_stack: List<Nat> = List::new();
@@ -151,6 +159,8 @@ pub fn alternate(x: List<Nat>, mut x2: bool) -> Nat {
     }
 }
 
+/// A filter: a tail call in one branch, a non-tail call in the other.
+///
 /// Lean: `Fixtures.Deep.evens` (Fixtures/Deep.lean:33)
 pub fn evens(x: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
@@ -186,6 +196,10 @@ pub fn evens(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// Digit-list addition (least significant digit first), with a base case
+/// inside an `if`: `[]` or `[carry]` (a shape the corpus caught the pass
+/// getting wrong).
+///
 /// Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38)
 pub fn add_digits(x: List<Nat>, x2: List<Nat>, mut x3: Nat) -> List<Nat> {
     let mut x7_stack: List<Nat> = List::new();
@@ -294,6 +308,8 @@ pub fn add_digits(x: List<Nat>, x2: List<Nat>, mut x3: Nat) -> List<Nat> {
     }
 }
 
+/// Recursion on a number.
+///
 /// Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47)
 pub fn triangle(mut x: Nat) -> Nat {
     let mut n_stack: List<Nat> = List::new();
@@ -323,6 +339,8 @@ pub fn triangle(mut x: Nat) -> Nat {
     }
 }
 
+/// Insertion sort: both `insert` and `isort` recurse.
+///
 /// Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52)
 pub fn insert(x: Nat, x2: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
@@ -399,6 +417,8 @@ pub fn isort(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// Strings, and a second base case.
+///
 /// Lean: `Fixtures.Deep.joinWith` (Fixtures/Deep.lean:61)
 pub fn join_with(sep: String, mut x: List<String>) -> String {
     let mut head_stack: List<String> = List::new();
@@ -451,6 +471,8 @@ pub fn join_with(sep: String, mut x: List<String>) -> String {
     }
 }
 
+/// A list's length, sum and ends, for comparing results.
+///
 /// Lean: `Fixtures.Deep.describe` (Fixtures/Deep.lean:67)
 pub fn describe(xs: List<Nat>) -> String {
     String::from("len=") + &xs.length().to_string() + " sum=" + &xs.clone().fold(Nat::from(0), |x1, x2| x1 + x2).to_string() + " first=" + &xs.head_d(Nat::from(0)).to_string() + " last=" + &list_get_last_d(xs.clone(), Nat::from(0)).to_string()

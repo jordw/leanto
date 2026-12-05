@@ -53,6 +53,8 @@ impl Order {
     }
 }
 
+/// Native: `filter`, `map`, `any`, `all`, `isEmpty`.
+///
 /// Lean: `Fixtures.Lib.unpaidTotal` (Fixtures/Lib.lean:13)
 pub fn unpaid_total(os: List<Order>) -> Nat {
     os.filter(|o2| !o2.paid).fold(Nat::from(0), |acc, o| acc + o.cents)
@@ -63,6 +65,8 @@ pub fn all_paid(os: List<Order>) -> bool {
     !os.is_empty() && os.all(|x| x.paid)
 }
 
+/// Native `find?` with `Option` handling.
+///
 /// Lean: `Fixtures.Lib.centsOf` (Fixtures/Lib.lean:19)
 pub fn cents_of(os: List<Order>, id: String) -> Nat {
     let x3 = os.find(|o| o.id == id);
@@ -78,6 +82,9 @@ pub fn first_id(os: List<Order>) -> String {
     x4.unwrap_or(String::from("none"))
 }
 
+/// Translated from Lean's definitions: `Option.bind`, `List.getLast?`,
+/// `List.zipWith`, `List.partition`.
+///
 /// Lean: `Fixtures.Lib.lastCents` (Fixtures/Lib.lean:28)
 pub fn last_cents(os: List<Order>) -> Option<Nat> {
     option_bind(os.last(), Arc::new(move |o: Order| {
@@ -105,11 +112,15 @@ pub fn twice(n: Nat) -> Nat {
     2 * n
 }
 
+/// Point-free use of a user function (partial application).
+///
 /// Lean: `Fixtures.Lib.doubled` (Fixtures/Lib.lean:41)
 pub fn doubled(xs: List<Nat>) -> List<Nat> {
     xs.map(twice)
 }
 
+/// A definition whose body is a lambda, applied to all its arguments.
+///
 /// Lean: `Fixtures.Lib.adder` (Fixtures/Lib.lean:44)
 pub fn adder(k: Nat, x: Nat) -> Nat {
     x + k

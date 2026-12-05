@@ -93,6 +93,8 @@ pub fn left_or(e: Either<Nat>, d: Nat) -> Nat {
     }
 }
 
+/// Generic over the tag: its type parameter only reaches `Tagged`.
+///
 /// Lean: `Fixtures.UnusedParam.retag` (Fixtures/UnusedParam.lean:16)
 pub fn retag(t: Tagged) -> Tagged {
     Tagged { n: t.n }

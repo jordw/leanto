@@ -317,6 +317,8 @@ pub(crate) fn is_ident_char(c: char) -> bool {
     'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-'
 }
 
+/// A number without leading zeros.
+///
 /// Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51)
 pub(crate) fn parse_num(s: String) -> Option<Nat> {
     let f = Arc::new(move |n: Nat, c: char| n * 10 + (Nat::from(u64::from(c)) - Nat::from(u64::from('0'))));
@@ -348,6 +350,8 @@ pub(crate) fn parse_build(s: String) -> Option<String> {
     if y { None } else { Some(s) }
 }
 
+/// `MAJOR.MINOR.PATCH` with optional `-PRE` and `+BUILD`.
+///
 /// Lean: `Examples.Semver.Version.parse` (Examples/Semver.lean:68)
 pub fn version_parse(s: String) -> Option<Version> {
     let x7 = rt::str_split_on(&s, &String::from("+"));
@@ -432,6 +436,8 @@ pub fn version_to_string(v: Version) -> String {
     if v.build.is_empty() { y } else { y + "+" + &rt::str_intercalate(&String::from("."), &v.build) }
 }
 
+/// Numeric identifiers rank below alphanumeric ones.
+///
 /// Lean: `Examples.Semver.Ident.compare` (Examples/Semver.lean:98)
 pub(crate) fn ident_compare(x: Ident, x2: Ident) -> Ordering {
     match x {
@@ -452,6 +458,8 @@ pub(crate) fn ident_compare(x: Ident, x2: Ident) -> Ordering {
     }
 }
 
+/// Identifier by identifier; with equal prefixes the longer list ranks higher.
+///
 /// Lean: `Examples.Semver.comparePre` (Examples/Semver.lean:105)
 pub(crate) fn compare_pre(x: List<Ident>, x2: List<Ident>) -> Ordering {
     let mut i = 0;
@@ -482,6 +490,9 @@ pub(crate) fn compare_pre(x: List<Ident>, x2: List<Ident>) -> Ordering {
     }
 }
 
+/// Semver precedence. A version without a pre-release ranks above every
+/// pre-release of the same `major.minor.patch`.
+///
 /// Lean: `Examples.Semver.Version.compare` (Examples/Semver.lean:112)
 pub fn version_compare(a: Version, b: Version) -> Ordering {
     if a.major < b.major { Ordering::Lt } else if a.major == b.major {
@@ -507,6 +518,8 @@ pub(crate) fn comparator_test(c: Comparator, v: Version) -> bool {
     }
 }
 
+/// `>=v <upper` with an upper bound whose pre-release and build are empty.
+///
 /// Lean: `Examples.Semver.between` (Examples/Semver.lean:148)
 pub(crate) fn between(v: Version, major: Nat, minor: Nat, patch: Nat) -> List<Comparator> {
     List::cons(Comparator { op: Op::Ge, version: v }, List::cons(Comparator {
@@ -563,6 +576,8 @@ pub(crate) fn parse_comparator(s: String) -> Option<List<Comparator>> {
     }
 }
 
+/// Comparators separated by spaces (at least one).
+///
 /// Lean: `Examples.Semver.parseSet` (Examples/Semver.lean:166)
 pub(crate) fn parse_set(set: String) -> Option<List<Comparator>> {
     let y = rt::str_split_on(&set, &String::from(" "));
@@ -586,6 +601,8 @@ pub fn range_test(r: List<List<Comparator>>, v: Version) -> bool {
     r.any(|set| set.all(&*f))
 }
 
+/// Does `v` satisfy `range`? A range that does not parse matches nothing.
+///
 /// Lean: `Examples.Semver.satisfies` (Examples/Semver.lean:178)
 pub fn satisfies(range: String, v: Version) -> bool {
     let x = range_parse(range);

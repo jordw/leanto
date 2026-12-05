@@ -29,18 +29,24 @@ pub(crate) fn cap_local_legacy_range_for_in_loop(range: StdLegacyRange, mut b: L
     }
 }
 
+/// A `for` loop: each closure captures the loop index.
+///
 /// Lean: `Fixtures.LoopClosures.capIndex` (Fixtures/LoopClosures.lean:12)
 pub(crate) fn cap_index(n: Nat) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     let fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> = List::new();
     cap_index_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: n, step: Nat::from(1) }, fs, Nat::from(0))
 }
 
+/// A local of the loop body, captured.
+///
 /// Lean: `Fixtures.LoopClosures.capLocal` (Fixtures/LoopClosures.lean:19)
 pub(crate) fn cap_local(n: Nat) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     let fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> = List::new();
     cap_local_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: n, step: Nat::from(1) }, fs, Nat::from(0))
 }
 
+/// A tail-recursive function whose closure captures an accumulator.
+///
 /// Lean: `Fixtures.LoopClosures.capAcc` (Fixtures/LoopClosures.lean:27)
 pub(crate) fn cap_acc(mut acc: Nat, mut fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>, mut x: Nat) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     loop {
@@ -54,6 +60,8 @@ pub(crate) fn cap_acc(mut acc: Nat, mut fs: List<Arc<dyn Fn(Nat) -> Nat + Send +
     }
 }
 
+/// Applies each closure to 1 and sums the results, with the first three.
+///
 /// Lean: `Fixtures.LoopClosures.summary` (Fixtures/LoopClosures.lean:32)
 pub(crate) fn summary(fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> String {
     let f2 = Arc::new(move |x3: Arc<dyn Fn(Nat) -> Nat + Send + Sync>| x3(Nat::from(1)));

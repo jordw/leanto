@@ -727,6 +727,8 @@ pub fn node_init(id: Nat, peers: List<Nat>) -> Node {
     }
 }
 
+/// A crash and restart: persistent state survives, the rest starts over.
+///
 /// Lean: `Examples.Raft.Node.restart` (Examples/Raft.lean:96)
 pub fn node_restart(n: Node) -> Node {
     let x3 = node_init(n.id.clone(), n.peers.clone());
@@ -751,6 +753,8 @@ pub(crate) fn node_last_term(n: Node) -> Nat {
     term_at(n.log.clone(), n.log.length())
 }
 
+/// The entries a node has committed.
+///
 /// Lean: `Examples.Raft.Node.committed` (Examples/Raft.lean:110)
 pub fn node_committed(n: Node) -> List<Entry> {
     n.log.extract(&Nat::from(0), &n.commit_index)
@@ -766,6 +770,8 @@ pub(crate) fn send(n: Node, dst: Nat, m: Msg) -> Packet {
     Packet { src: n.id, dst, msg: m }
 }
 
+/// The `AppendEntries` a leader sends `peer`: everything from its `nextIndex`.
+///
 /// Lean: `Examples.Raft.appendFor` (Examples/Raft.lean:117)
 pub(crate) fn append_for(n: Node, peer: Nat) -> Packet {
     let prev = n.next_index.get_d(&peer, node_last_index(n.clone()) + 1) - 1;
@@ -783,6 +789,9 @@ pub(crate) fn replicate(n: Node) -> List<Packet> {
     n.peers.clone().map(|peer| append_for(n.clone(), peer))
 }
 
+/// Commit the highest index stored on a quorum, if it is from this term
+/// (Raft §5.4.2: older entries are only committed indirectly).
+///
 /// Lean: `Examples.Raft.advanceCommit` (Examples/Raft.lean:125)
 pub(crate) fn advance_commit(n: Node) -> Node {
     let stored = List::cons(node_last_index(n.clone()), n.peers.clone().map(|x3| n.match_index.get_d(&x3, Nat::from(0)))).merge_sort(|x1, x2| x2 <= x1);
@@ -830,6 +839,8 @@ pub(crate) fn start_election(n: Node) -> (Node, List<Packet>) {
     }
 }
 
+/// A higher term in any message makes a node a follower of that term.
+///
 /// Lean: `Examples.Raft.observeTerm` (Examples/Raft.lean:146)
 pub(crate) fn observe_term(n: Node, t: Nat) -> Node {
     if n.current_term < t {
@@ -886,6 +897,9 @@ pub(crate) fn on_vote(n: Node, src: Nat, term: Nat, granted: bool) -> (Node, Lis
     } else { (n, List::new()) }
 }
 
+/// Add `entries` after position `prev`: an entry already present with the
+/// same term is kept, the first conflicting one truncates the log there.
+///
 /// Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168)
 pub(crate) fn merge_entries(log: List<Entry>, prev: Nat, entries: List<Entry>) -> List<Entry> {
     merge_entries_legacy_range_for_in_loop(entries.clone(), prev, StdLegacyRange { start: Nat::from(0), stop: entries.length(), step: Nat::from(1) }, log, Nat::from(0))
@@ -959,6 +973,8 @@ pub(crate) fn on_append_reply(n: Node, src: Nat, term: Nat, success: bool, index
     }
 }
 
+/// The protocol: one event at one node.
+///
 /// Lean: `Examples.Raft.step` (Examples/Raft.lean:205)
 pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
     match x {
@@ -991,6 +1007,8 @@ pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
     }
 }
 
+/// A linear congruential generator (Knuth's MMIX constants).
+///
 /// Lean: `Examples.Raft.nextSeed` (Examples/Raft.lean:227)
 pub fn next_seed(s: u64) -> u64 {
     s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
@@ -1006,6 +1024,8 @@ pub(crate) fn is_prefix(a: List<Entry>, b: List<Entry>) -> bool {
     } else { x3 }
 }
 
+/// Record what a node's step changed that the checkers care about.
+///
 /// Lean: `Examples.Raft.Cluster.observe` (Examples/Raft.lean:272)
 pub(crate) fn cluster_observe(c: Cluster, before: Node, after: Node) -> Cluster {
     let x4 = after.role == Role::Leader;
@@ -1066,6 +1086,9 @@ pub fn cluster_init(cfg: Config, seed: u64) -> Cluster {
     }
 }
 
+/// A client request goes to the first node from `start` on that believes
+/// it leads (clients retry until they find one); with none, it is lost.
+///
 /// Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294)
 pub fn cluster_request(c: Cluster, start: Nat) -> Cluster {
     let x = inst_inhabited_node();
@@ -1089,6 +1112,8 @@ pub fn cluster_heartbeat(c: Cluster) -> Cluster {
     cluster_heartbeat_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: c.nodes.length(), step: Nat::from(1) }, c, Nat::from(0))
 }
 
+/// One scheduler step.
+///
 /// Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309)
 pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
     let x4 = inst_inhabited_bool();
@@ -1169,6 +1194,8 @@ pub fn simulate(cfg: Config, seed: u64, steps: Nat) -> Cluster {
     cluster_run(cfg.clone(), cluster_init(cfg, seed), steps)
 }
 
+/// Election safety: at most one leader per term.
+///
 /// Lean: `Examples.Raft.Cluster.electionSafety` (Examples/Raft.lean:357)
 pub fn cluster_election_safety(c: Cluster) -> bool {
     let x = c.elections;
@@ -1183,6 +1210,9 @@ pub fn cluster_election_safety(c: Cluster) -> bool {
     })
 }
 
+/// Log matching: if two logs have an entry with the same index and term,
+/// they are identical up to that index.
+///
 /// Lean: `Examples.Raft.Cluster.logMatching` (Examples/Raft.lean:361)
 pub fn cluster_log_matching(c: Cluster) -> bool {
     let x = c.nodes;
@@ -1206,6 +1236,8 @@ pub fn cluster_log_matching(c: Cluster) -> bool {
     }))
 }
 
+/// State machine safety: committed logs never disagree, at any step.
+///
 /// Lean: `Examples.Raft.Cluster.stateMachineSafety` (Examples/Raft.lean:371)
 pub fn cluster_state_machine_safety(c: Cluster) -> bool {
     if c.safe {
@@ -1214,11 +1246,16 @@ pub fn cluster_state_machine_safety(c: Cluster) -> bool {
     } else { c.safe }
 }
 
+/// Leader completeness: no leader was elected without every entry
+/// committed before its election.
+///
 /// Lean: `Examples.Raft.Cluster.leaderCompleteness` (Examples/Raft.lean:376)
 pub fn cluster_leader_completeness(c: Cluster) -> bool {
     c.complete
 }
 
+/// Terms that elected a leader, oldest first, with their leader.
+///
 /// Lean: `Examples.Raft.Cluster.leaders` (Examples/Raft.lean:380)
 pub fn cluster_leaders(c: Cluster) -> List<(Nat, Nat)> {
     c.elections.reverse()

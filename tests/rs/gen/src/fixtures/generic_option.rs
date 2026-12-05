@@ -155,6 +155,8 @@ pub(crate) fn trail_step_at_option_t<T: Clone>(t2: TrailAtOptionT<T>, x: Option<
     TrailAtOptionT { log: t2.log.push(x.clone()), last: Some(x.clone()) }
 }
 
+/// `some x` with `x : α`: at `α := Option Nat`, `some none`.
+///
 /// Lean: `Fixtures.GenericOption.lastOf` (Fixtures/GenericOption.lean:11)
 pub(crate) fn last_of<A: Clone>(x: List<A>) -> Option<A> {
     let mut i = 0;
@@ -173,11 +175,16 @@ pub(crate) fn last_of<A: Clone>(x: List<A>) -> Option<A> {
     }
 }
 
+/// Comparing `Option α`s builds their `BEq` from `α`'s (in Rust a
+/// closure, which needs `α: Send + Sync + 'static`).
+///
 /// Lean: `Fixtures.GenericOption.hasSome` (Fixtures/GenericOption.lean:31)
 pub(crate) fn has_some<A: Clone + Send + Sync + 'static>(inst: BEq<A>, x: A, xs: List<Option<A>>) -> bool {
     list_elem_at_option_t(inst_b_eq_option(inst), Some(x), xs)
 }
 
+/// A generic caller of `hasSome`, which needs the same of its `α`.
+///
 /// Lean: `Fixtures.GenericOption.hasSomeLast` (Fixtures/GenericOption.lean:35)
 pub(crate) fn has_some_last<A: Clone + Send + Sync + 'static>(inst: BEq<A>, xs: List<A>, ys: List<Option<A>>) -> bool {
     let x = last_of(xs);
@@ -213,11 +220,16 @@ pub fn show_holder(h: HolderAtOptionT<Nat>) -> String {
     String::from("v=") + &show_nested(h.v) + " all=" + &list_to_string(inst_to_string_string(), h.all.map(show_opt))
 }
 
+/// `lastOf (α := Option β)` inside generic code over `β`.
+///
 /// Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:70)
 pub(crate) fn last_of_opts<B: Clone>(xs: List<Option<B>>) -> Option<Option<B>> {
     last_of_at_option_t(xs)
 }
 
+/// A second generic layer over the first, and `lastAcc` (tail recursive,
+/// with an accumulator `Option (Option γ)`) at `α := Option γ`.
+///
 /// Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:73)
 pub(crate) fn last_of_opts2<C: Clone>(xs: List<Option<C>>) -> Option<Option<C>> {
     let x = last_of_opts(xs.clone());
@@ -229,26 +241,39 @@ pub(crate) fn last_of_opts2<C: Clone>(xs: List<Option<C>>) -> Option<Option<C>> 
     }
 }
 
+/// Generic code calling generic code (`lastTwo`, which calls `lastOf`) at an
+/// `Option` of its parameter: a copy of a copy.
+///
 /// Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:81)
 pub(crate) fn last_two_opts<B: Clone>(xs: List<Option<B>>) -> (Option<Option<B>>, Option<Option<B>>) {
     last_two_at_option_t(xs)
 }
 
+/// The `Option` is made by the generic code itself; at `β := Option Nat` the
+/// result nests three `Option`s.
+///
 /// Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:85)
 pub(crate) fn some_last<B: Clone + Send + Sync + 'static>(xs: List<B>) -> Option<Option<B>> {
     last_of_at_option_t(xs.map(|val| Some(val)))
 }
 
+/// Two type parameters, the second wrapped (`lookup (β := Option δ)`).
+///
 /// Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:89)
 pub(crate) fn lookup_opt<K: Clone, D: Clone>(inst: BEq<K>, k2: K, ps: List<(K, Option<D>)>) -> Option<Option<D>> {
     lookup_at_option_t(inst, k2, ps)
 }
 
+/// `Holder (Option β)` inside generic code over `β`: a copy of `Holder` that
+/// keeps `β` as its parameter.
+///
 /// Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:92)
 pub(crate) fn holder_opts<B: Clone>(xs: List<Option<B>>) -> HolderAtOptionT<B> {
     holder_last_at_option_t(HolderAtOptionT { v: None, all: xs })
 }
 
+/// Public: its result type is that copy, generic.
+///
 /// Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:96)
 pub fn holder_of_opts<B: Clone>(xs: List<Option<B>>) -> HolderAtOptionT<B> {
     holder_opts(xs)
@@ -259,21 +284,30 @@ pub(crate) fn mk_boxes<B: Clone>(xs: List<Option<B>>) -> Boxes<B> {
     Boxes { inner: holder_opts(xs.clone()), count: xs.length() }
 }
 
+/// `lastOf` itself passed as a value, at `α := Option β`.
+///
 /// Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:109)
 pub(crate) fn pick_last<B: Clone + Send + Sync + 'static>(xs: List<Option<B>>) -> Option<Option<B>> {
     pick_at_option_t(Arc::new(last_of_at_option_t) as Arc<dyn Fn(List<Option<B>>) -> Option<Option<B>> + Send + Sync>, xs)
 }
 
+/// A lambda at `α := Option γ`, and one over `β → γ` inside it.
+///
 /// Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:112)
 pub(crate) fn pick_mapped<B: Clone + Send + Sync + 'static, C: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(B) -> C + Send + Sync>, xs: List<Option<B>>) -> Option<Option<C>> {
     pick_at_option_t(Arc::new(move |ys: List<Option<C>>| last_acc_at_option_t(None, ys)) as Arc<dyn Fn(List<Option<C>>) -> Option<Option<C>> + Send + Sync>, xs.map(|x3| x3.map(f.as_ref())))
 }
 
+/// The copy of `trailStep` folded over `xs`: its state is owned, so the
+/// log is pushed in place.
+///
 /// Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:126)
 pub(crate) fn trail_opts<B: Clone + Send + Sync + 'static>(xs: List<Option<B>>) -> TrailAtOptionT<B> {
     xs.fold(TrailAtOptionT { log: List::new(), last: None }, trail_step_at_option_t)
 }
 
+/// A tail-recursive loop over the copy, from a state the caller passes.
+///
 /// Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:131)
 pub(crate) fn trail_loop<B: Clone>(mut t: TrailAtOptionT<B>, x: List<Option<B>>) -> TrailAtOptionT<B> {
     let mut i = 0;
@@ -311,11 +345,15 @@ pub(crate) fn parse_opt(s: String) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
+/// Comma-separated numbers, `-` for `none`.
+///
 /// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:148)
 pub fn parse_opts(arg: String) -> List<Option<Nat>> {
     if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")).map(parse_opt) }
 }
 
+/// `runGeneric w arg`: `arg` is `parseOpts`'s.
+///
 /// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:152)
 pub fn run_generic(w: String, arg: String) -> String {
     let x18 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };

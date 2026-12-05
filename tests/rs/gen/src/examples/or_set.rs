@@ -222,6 +222,8 @@ impl Op {
     }
 }
 
+/// `remove e`: tombstone every observed add of `e`.
+///
 /// Lean: `Examples.ORSet.State.remove` (Examples/ORSet.lean:52)
 pub fn state_remove(s: State, e: String) -> State {
     State {
@@ -235,6 +237,8 @@ pub fn state_merge(a: State, b: State) -> State {
     State { adds: a.adds.union(&b.adds), removed: a.removed.union(&b.removed) }
 }
 
+/// An observed add of `e` that was not removed.
+///
 /// Lean: `Examples.ORSet.State.contains` (Examples/ORSet.lean:59)
 pub fn state_contains(s: State, e: String) -> bool {
     s.adds.set_any(|x| x.0 == e && !s.removed.contains_key(&x))
@@ -268,6 +272,8 @@ pub fn replica_remove(r: Replica, e: String) -> Replica {
     Replica { state: state_remove(r.state, e), ..r }
 }
 
+/// Receive another replica's state.
+///
 /// Lean: `Examples.ORSet.Replica.merge` (Examples/ORSet.lean:75)
 pub fn replica_merge(r: Replica, s: State) -> Replica {
     Replica { state: state_merge(r.state, s), ..r }
@@ -287,6 +293,8 @@ pub fn step(rs: List<Replica>, x: Op) -> List<Replica> {
     }
 }
 
+/// Replicas `0 … n-1`, after `ops`. Operations on missing replicas do nothing.
+///
 /// Lean: `Examples.ORSet.run` (Examples/ORSet.lean:95)
 pub fn run(n: Nat, ops: List<Op>) -> List<Replica> {
     ops.fold(List::range(&n).map(replica_init), step)

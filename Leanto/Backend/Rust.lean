@@ -2421,7 +2421,14 @@ def fnDecl (f : FnDecl) : PM String := do
       | some l => s!" ({l.file}:{l.line})"
       | none => ""
     let vis := if (← read).mod.isHidden f.name then "pub(crate)" else "pub"
-    return s!"/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
+    -- the Lean docstring first (audit/rs R15)
+    let doc := match f.doc with
+      | some d =>
+        let ls := (d.trimAscii.toString.splitOn "\n").map fun (l : String) =>
+          if l.trimAscii.isEmpty then "///" else s!"/// {l.trimAsciiEnd.toString}"
+        "\n".intercalate ls ++ "\n///\n"
+      | none => ""
+    return s!"{doc}/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
 
 def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
