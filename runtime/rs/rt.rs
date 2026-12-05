@@ -2040,9 +2040,13 @@ fn describe(j: Option<&JsonValue>) -> String {
             } else if a >= 1e21 || (a < 1e-6 && a != 0.0) {
                 let e = format!("{x:e}");
                 format!("the number {}", if e.contains("e-") { e } else { e.replace('e', "e+") })
-            } else if x.fract() == 0.0 {
-                format!("the number {}", x as i64)
+            } else if x == 0.0 {
+                // `-0` too
+                "the number 0".to_string()
             } else {
+                // Rust's `Display`, like JavaScript, writes the shortest
+                // digits that round-trip, then zeros (`1e20` is
+                // `100000000000000000000`, `2^63` is `9223372036854776000`)
                 format!("the number {x}")
             }
         }

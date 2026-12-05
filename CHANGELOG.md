@@ -162,6 +162,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- Rust: a JSON decoding error named a whole number past 2^53 through
+  `i64`, so `1e20` was "the number 9223372036854775807" and `2^60` kept
+  all its digits; it is now written as JavaScript's `String(number)`
+  writes it (`100000000000000000000`, `1152921504606847000`), as the other
+  runtimes' messages do.
 - Rust: a generic function comparing values of a type built from its type
   parameter (`[BEq α]` code calling `xs.contains (some x)` on
   `List (Option α)`) did not compile (E0277: `A` cannot be sent between

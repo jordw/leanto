@@ -30,6 +30,13 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   (E0277 in a probe). Which functions need the bound is now a fixed point
   over calls (`staticFns`); Fixtures/GenericOption.lean `generic.hasSome`,
   with a generic caller.
+  (4) Confirmed, fixed, and wider than claimed: rt.rs `describe` wrote a
+  whole number as `x as i64`, which saturates from 2^63 (`1e20` read
+  "9223372036854775807"; JavaScript: "100000000000000000000") and, below
+  that, kept digits JavaScript drops (`2^60`: "1152921504606846976" for
+  "1152921504606847000"). Rust's `Display` for `f64` writes the shortest
+  round-trip digits then zeros, as JavaScript does below 1e21; references
+  from node, tests/rs/tests/codec.rs.
 - **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
   R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
   says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the
