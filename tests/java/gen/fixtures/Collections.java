@@ -5,12 +5,43 @@ import java.math.BigInteger;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import leanto.rt.Codec;
+import leanto.rt.Codecs;
 import leanto.rt.Pair;
 import leanto.rt.Rt;
 
 /** Lean module `Fixtures.Collections`. */
 public final class Collections {
   private Collections() {}
+
+  /** Lean: `Fixtures.Collections.Cell` */
+  public record Cell(BigInteger x, BigInteger y) {
+    /** JSON codec of `Cell` (Lean `Fixtures.Collections.Cell`, docs/design.md §3.5). */
+    public static final Codec<Collections.Cell> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "x");
+          Codecs.NAT.encodeInto(v.x(), out);
+          out.append(',');
+          Codecs.key(out, "y");
+          Codecs.NAT.encodeInto(v.y(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Cell (an object)");
+          return new Collections.Cell(Codecs.decodeField(o, path, "x", Codecs.NAT), Codecs.decodeField(o, path, "y", Codecs.NAT));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Collections.Cell fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
 
   /** Lean: `Fixtures.Collections.tally` (Fixtures/Collections.lean:17) */
   public static Map<String, BigInteger> tally(List<String> xs) {
@@ -67,67 +98,82 @@ public final class Collections {
     return new Pair<>(BigInteger.valueOf(m2.size()), new Pair<>(y, Rt.mapGetD(m2, BigInteger.TWO, BigInteger.ZERO).add(Rt.mapGetD(m2, BigInteger.valueOf(7), BigInteger.ZERO)).add(Rt.mapGetD(m2, BigInteger.valueOf(3), BigInteger.ZERO)).add(Rt.mapGetD(m2, BigInteger.valueOf(4), BigInteger.ZERO))));
   }
 
-  /** Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:36) */
+  /** Lean: `Fixtures.Collections.cellAt` (Fixtures/Collections.lean:43) */
+  public static Optional<BigInteger> cellAt(Map<Cell, BigInteger> m, BigInteger x, BigInteger y) {
+    return Rt.mapGet(m, new Cell(x, y));
+  }
+
+  /** Lean: `Fixtures.Collections.hasCell` (Fixtures/Collections.lean:44) */
+  public static boolean hasCell(Map<Cell, BigInteger> m, Cell c) {
+    return m.containsKey(c);
+  }
+
+  /** Lean: `Fixtures.Collections.bumpCell` (Fixtures/Collections.lean:45) */
+  public static Map<Cell, BigInteger> bumpCell(Map<Cell, BigInteger> m, Cell c) {
+    return Rt.mapInsert(m, c, Rt.mapGetD(m, c, BigInteger.ZERO).add(BigInteger.ONE));
+  }
+
+  /** Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:52) */
   public static BigInteger sumRange(List<BigInteger> xs, BigInteger i, BigInteger j) {
     return Rt.arrayFoldl((BigInteger x1, BigInteger x2) -> x1.add(x2), BigInteger.ZERO, xs, i, j);
   }
 
-  /** Lean: `Fixtures.Collections.sumAll` (Fixtures/Collections.lean:37) */
+  /** Lean: `Fixtures.Collections.sumAll` (Fixtures/Collections.lean:53) */
   public static BigInteger sumAll(List<BigInteger> xs) {
     return Rt.foldl(xs, BigInteger.ZERO, (BigInteger x1, BigInteger x2) -> x1.add(x2));
   }
 
-  /** Lean: `Fixtures.Collections.allPos` (Fixtures/Collections.lean:38) */
+  /** Lean: `Fixtures.Collections.allPos` (Fixtures/Collections.lean:54) */
   public static boolean allPos(List<BigInteger> xs, BigInteger i, BigInteger j) {
     return Rt.arrayAll(xs, (BigInteger x) -> BigInteger.ZERO.compareTo(x) < 0, i, j);
   }
 
-  /** Lean: `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:39) */
+  /** Lean: `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:55) */
   public static boolean anyBig(List<BigInteger> xs, BigInteger i, BigInteger j) {
     return Rt.arrayAny(xs, (BigInteger x) -> BigInteger.valueOf(9).compareTo(x) < 0, i, j);
   }
 
-  /** Lean: `Fixtures.Collections.evens` (Fixtures/Collections.lean:40) */
+  /** Lean: `Fixtures.Collections.evens` (Fixtures/Collections.lean:56) */
   public static List<BigInteger> evens(List<BigInteger> xs, BigInteger i, BigInteger j) {
     return Rt.arrayFilter((BigInteger x) -> Rt.natMod(x, BigInteger.TWO).equals(BigInteger.ZERO), xs, i, j);
   }
 
-  /** Lean: `Fixtures.Collections.slice` (Fixtures/Collections.lean:41) */
+  /** Lean: `Fixtures.Collections.slice` (Fixtures/Collections.lean:57) */
   public static List<BigInteger> slice(List<BigInteger> xs, BigInteger i, BigInteger j) {
     return Rt.extract(xs, i, j);
   }
 
-  /** Lean: `Fixtures.Collections.bump` (Fixtures/Collections.lean:42) */
+  /** Lean: `Fixtures.Collections.bump` (Fixtures/Collections.lean:58) */
   public static List<BigInteger> bump(List<BigInteger> xs, BigInteger i) {
     return Rt.arrayModify(xs, i, (BigInteger x) -> x.add(BigInteger.ONE));
   }
 
-  /** Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43) */
+  /** Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:59) */
   public static List<BigInteger> dropAt(List<BigInteger> xs, BigInteger i) {
     return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Rt.eraseIdxBang(xs, i));
   }
 
-  /** Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44) */
+  /** Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:60) */
   public static Optional<BigInteger> lastOf(List<BigInteger> xs) {
     return Rt.last(xs);
   }
 
-  /** Lean: `Fixtures.Collections.getOr` (Fixtures/Collections.lean:45) */
+  /** Lean: `Fixtures.Collections.getOr` (Fixtures/Collections.lean:61) */
   public static BigInteger getOr(List<BigInteger> xs, BigInteger i) {
     return Rt.arrayGetD(xs, i, BigInteger.valueOf(99));
   }
 
-  /** Lean: `Fixtures.Collections.sortDesc` (Fixtures/Collections.lean:47) */
+  /** Lean: `Fixtures.Collections.sortDesc` (Fixtures/Collections.lean:63) */
   public static List<BigInteger> sortDesc(List<BigInteger> xs) {
     return Rt.mergeSort(xs, (BigInteger x1, BigInteger x2) -> x2.compareTo(x1) <= 0);
   }
 
-  /** Lean: `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:48) */
+  /** Lean: `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:64) */
   public static List<Pair<BigInteger, String>> sortByKey(List<Pair<BigInteger, String>> xs) {
     return Rt.mergeSort(xs, (Pair<BigInteger, String> a, Pair<BigInteger, String> b) -> a.fst().compareTo(b.fst()) <= 0);
   }
 
-  /** Lean: `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:51) */
+  /** Lean: `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:67) */
   public static List<Pair<BigInteger, String>> sortStrict(List<Pair<BigInteger, String>> xs) {
     return Rt.mergeSort(xs, (Pair<BigInteger, String> a, Pair<BigInteger, String> b) -> a.fst().compareTo(b.fst()) < 0);
   }

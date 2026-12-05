@@ -689,13 +689,13 @@ pub fn run_alias(w: String, n: Nat) -> String {
         let x127 = w == "snapshots";
         if x127 {
             let x149: Map<String, Nat> = Map::new();
-            let x155 = List::range(&(n * 3)).fold((x149, List::new()), |x128, i11| {
+            let snd3 = List::range(&(n * 3)).fold((x149, List::new()), |x128, i11| {
                 let fst2 = x128.0.clone();
                 let snd2 = x128.1;
                 let y3 = if (&i11 % 4 == 3) == x127 { fst2.erase(&(&i11 - 2).to_string()) } else { fst2.insert(i11.to_string(), i11.clone()) };
                 if (i11 % 3 == 0) == x127 { (y3.clone(), List::cons(y3, snd2)) } else { (y3, snd2) }
-            });
-            list_to_string(x39, x155.1.map(show_map))
+            }).1;
+            list_to_string(x39, snd3.map(show_map))
         } else if w == "field" {
             let x162 = build(n.clone());
             let x165: Map<String, ()> = Map::new();

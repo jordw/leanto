@@ -383,7 +383,7 @@ export function runPos(op: string, arg: string): string {
           } else if (op === "getBang") {
             return "" + Leanto_Impl_rawGetBang(head, y2);
           } else if (op === "arith") {
-            const q2 = y2;
+            const q2: bigint = y2;
             let y3: bigint;
             const v = BigInt(c.codePointAt(0)!);
             if (v <= 127n) {

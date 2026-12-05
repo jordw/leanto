@@ -422,9 +422,9 @@ pub fn run_pos(op: String, arg: String) -> String {
                         let at__ = leanto_impl_pos_(sl.clone(), y2).map(|q3| show_char_(leanto_impl_pos_get_(sl.clone(), q3.clone())) + "/" + &br(rt::str_extract(&sl, &q3, &rt::str_utf8_size(&sl))) + "/" + &br(rt::str_extract(&sl, &Nat::from(0), &q3)));
                         rt::str_intercalate(&String::from(" "), &walk_slice(sl.clone(), Nat::from(0), size + 1)) + " size=" + &rt::str_utf8_size(&sl).to_string() + " end=" + &rt::str_utf8_size(&sl).to_string() + " find?=" + &show_opt(found) + " rev=" + &show_opt(rev) + " split=" + &pieces(parts) + " at=" + &show_str_(at__) + " ins=" + &pieces(leanto_impl_split_from(Arc::new(move |x_5: char| x_5 == c), true, rt::str_chars(&sl), List::new(), List::new()).map(&*f7))
                     } else if op == "substring" {
-                        let sub = substring_raw_drop(string_to_raw_substring(head), Nat::from(1));
+                        let sub_ = substring_raw_drop(string_to_raw_substring(head), Nat::from(1));
                         let x567 = Arc::new(move |c20: char| 'A' <= c20 && c20 <= 'Z' || 'a' <= c20 && c20 <= 'z');
-                        br(substring_raw_to_string(substring_raw_take_while(sub.clone(), x567.clone()))) + " " + &br(substring_raw_to_string(substring_raw_drop_while(sub.clone(), x567.clone()))) + " " + &substring_raw_bsize(sub.clone()).to_string() + " " + &substring_raw_pos_of(sub.clone(), c).to_string() + " " + &br(substring_raw_to_string(substring_raw_extract(sub.clone(), Nat::from(0), y2)))
+                        br(substring_raw_to_string(substring_raw_take_while(sub_.clone(), x567.clone()))) + " " + &br(substring_raw_to_string(substring_raw_drop_while(sub_.clone(), x567.clone()))) + " " + &substring_raw_bsize(sub_.clone()).to_string() + " " + &substring_raw_pos_of(sub_.clone(), c).to_string() + " " + &br(substring_raw_to_string(substring_raw_extract(sub_.clone(), Nat::from(0), y2)))
                     } else { String::from("bad op") }
                 } else { String::from("bad arg") }
             }

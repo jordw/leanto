@@ -1246,11 +1246,13 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
 
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
+  -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
+  let tids := TS.typeIdents mods
   let codable := if codecs then Ruby.codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
-    let typeIds := m.types.map fun t => className (TS.declIdent m.name t.name)
+    let typeIds := m.types.map fun t => className (tids.getD t.name (TS.declIdent m.name t.name))
     let ctorNames := m.types.flatMap fun t => match t with
       | .union _ _ cs => cs.map (className ·.name)
       | _ => []
@@ -1258,7 +1260,7 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
     -- is `_`-prefixed (Python's convention for private names)
     let priv (n : Name) : String := if m.isLocal n then "_" else ""
     for t in m.types do
-      let tid := priv t.name ++ className (TS.declIdent m.name t.name)
+      let tid := priv t.name ++ className (tids.getD t.name (TS.declIdent m.name t.name))
       symbols := symbols.insert t.name { module := m.name, ident := tid, kind := .type }
       types := types.insert t.name t
       if let .union n _ cs := t then
@@ -1284,7 +1286,7 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
       if sym.module == m.name then s.insert sym.ident else s
     for t in m.types do
       if codable.contains t.name then
-        let mut id := Ruby.snake (TS.sanitize (TS.declIdent m.name t.name)) ++ "_codec"
+        let mut id := Ruby.snake (TS.sanitize (tids.getD t.name (TS.declIdent m.name t.name))) ++ "_codec"
         while taken.contains id || taken.contains ("_" ++ id) do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, kind := .fn }

@@ -35,14 +35,22 @@ pub mod fixtures {
     pub mod cases;
     pub mod classes;
     pub mod collections;
+    pub mod collide;
     pub mod deep;
     pub mod finite;
     pub mod fuzz;
     pub mod generic_option;
+    pub mod globals;
+    pub mod json_names;
     pub mod lib;
     pub mod nested_option;
     pub mod numbers;
+    pub mod partial;
     pub mod perf;
+    pub mod printing;
+    pub mod py_only {
+        pub mod pkg;
+    }
     pub mod regress;
     pub mod semantics;
     pub mod spike;
@@ -50,6 +58,7 @@ pub mod fixtures {
     pub mod strs;
     pub mod tree_rec;
     pub mod trees;
+    pub mod u_sizes;
     pub mod unused_param;
     pub mod updates;
     pub mod visibility;

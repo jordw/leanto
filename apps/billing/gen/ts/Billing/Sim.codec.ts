@@ -5,10 +5,18 @@ import { AccountCodec } from "../Billing/Account.codec.ts";
 
 /** JSON codec of `Run` (Lean `Billing.Run`, docs/design.md §3.5). */
 export const RunCodec: rt.Codec<Run> = {
-  encode: (v): rt.Json => ({ account: AccountCodec.encode(v.account), seed: rt.uintCodec(64).encode(v.seed), pending: rt.listCodec(rt.natCodec).encode(v.pending), events: rt.natCodec.encode(v.events), errors: rt.listCodec(rt.stringCodec).encode(v.errors), actions: rt.natCodec.encode(v.actions) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ account: AccountCodec.encode(v.account), seed: rt.uint64Codec.encode(v.seed), pending: rt.listCodec(rt.natCodec).encode(v.pending), events: rt.natCodec.encode(v.events), errors: rt.listCodec(rt.stringCodec).encode(v.errors), actions: rt.natCodec.encode(v.actions) }) : rt.encodeOutermost(RunCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(RunCodec, j, path);
     const o = rt.decodeObject(j, path, "a Run (an object)");
-    return { account: rt.decodeField(o, path, "account", AccountCodec), seed: rt.decodeField(o, path, "seed", rt.uintCodec(64)), pending: rt.decodeField(o, path, "pending", rt.listCodec(rt.natCodec)), events: rt.decodeField(o, path, "events", rt.natCodec), errors: rt.decodeField(o, path, "errors", rt.listCodec(rt.stringCodec)), actions: rt.decodeField(o, path, "actions", rt.natCodec) };
+    return { account: rt.decodeField(o, path, "account", AccountCodec), seed: rt.decodeField(o, path, "seed", rt.uint64Codec), pending: rt.decodeField(o, path, "pending", rt.listCodec(rt.natCodec)), events: rt.decodeField(o, path, "events", rt.natCodec), errors: rt.decodeField(o, path, "errors", rt.listCodec(rt.stringCodec)), actions: rt.decodeField(o, path, "actions", rt.natCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { account: yield* rt.encodeStep(AccountCodec, v.account), seed: rt.uint64Codec.encode(v.seed), pending: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.pending), events: rt.natCodec.encode(v.events), errors: yield* rt.encodeStep(rt.listCodec(rt.stringCodec), v.errors), actions: rt.natCodec.encode(v.actions) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Run (an object)");
+    return { account: yield* rt.decodeFieldStep(o, path, "account", AccountCodec), seed: rt.decodeField(o, path, "seed", rt.uint64Codec), pending: yield* rt.decodeFieldStep(o, path, "pending", rt.listCodec(rt.natCodec)), events: rt.decodeField(o, path, "events", rt.natCodec), errors: yield* rt.decodeFieldStep(o, path, "errors", rt.listCodec(rt.stringCodec)), actions: rt.decodeField(o, path, "actions", rt.natCodec) };
   },
 };
 

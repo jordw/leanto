@@ -32,8 +32,8 @@ export interface Node {
   readonly leader: bigint | null;
   readonly heard: boolean;
   readonly votes: readonly bigint[];
-  readonly nextIndex: ReadonlyMap<bigint, bigint>;
-  readonly matchIndex: ReadonlyMap<bigint, bigint>;
+  readonly nextIndex: rt.HashMap<bigint, bigint>;
+  readonly matchIndex: rt.HashMap<bigint, bigint>;
 }
 
 export type Event =
@@ -80,7 +80,7 @@ function instInhabitedMsg_default(): Msg {
 /** Lean: `Examples.Raft.instInhabitedNode.default` */
 function instInhabitedNode_default(): Node {
   const x4: bigint | null = null;
-  const x13: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+  const x13: rt.HashMap<bigint, bigint> = rt.mapEmpty();
   return { id: 0n, peers: [], currentTerm: 0n, votedFor: x4, log: [], role: "follower", commitIndex: 0n, leader: x4, heard: false, votes: [], nextIndex: x13, matchIndex: x13 };
 }
 
@@ -176,7 +176,7 @@ function instInhabitedNode(): Inhabited<Node> {
 /** Lean: `Examples.Raft.Node.init` (Examples/Raft.lean:94) */
 export function Node_init(id: bigint, peers: readonly bigint[]): Node {
   const x2: bigint | null = null;
-  const x11: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+  const x11: rt.HashMap<bigint, bigint> = rt.mapEmpty();
   return { id, peers, currentTerm: 0n, votedFor: x2, log: [], role: "follower", commitIndex: 0n, leader: x2, heard: false, votes: [], nextIndex: x11, matchIndex: x11 };
 }
 
@@ -261,8 +261,8 @@ function advanceCommit(n: Node): Node {
 function becomeLeader(n: Node): readonly [Node, readonly Packet[]] {
   const x6 = n.id;
   const x7 = n.peers;
-  const x21: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
-  const n2: Node = { ...n, id: x6, peers: x7, role: "leader", leader: x6, nextIndex: x7.reduce((m: ReadonlyMap<bigint, bigint>, p: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m, p, Node_lastIndex(n) + 1n), x21), matchIndex: x7.reduce((m2: ReadonlyMap<bigint, bigint>, p2: bigint): ReadonlyMap<bigint, bigint> => rt.mapInsert(m2, p2, 0n), x21) };
+  const x21: rt.HashMap<bigint, bigint> = rt.mapEmpty();
+  const n2: Node = { ...n, id: x6, peers: x7, role: "leader", leader: x6, nextIndex: x7.reduce((m: rt.HashMap<bigint, bigint>, p: bigint): rt.HashMap<bigint, bigint> => rt.mapInsert(m, p, Node_lastIndex(n) + 1n), x21), matchIndex: x7.reduce((m2: rt.HashMap<bigint, bigint>, p2: bigint): rt.HashMap<bigint, bigint> => rt.mapInsert(m2, p2, 0n), x21) };
   return [advanceCommit(n2), replicate(n2)] as const;
 }
 
@@ -326,7 +326,7 @@ function onRequestVote(n: Node, src: bigint, term: bigint, lastIndex: bigint, la
   } else {
     y3 = y4;
   }
-  const x13 = y3;
+  const x13: boolean = y3;
   if (x13) {
     return [{ ...n, currentTerm: x10, votedFor: src, heard: true }, [send(n, src, { tag: "vote", term: x10, granted: true })]] as const;
   } else {

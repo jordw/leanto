@@ -15,6 +15,7 @@ import Fixtures.NestedOption
 import Fixtures.Updates
 import Fixtures.UnusedParam
 import Fixtures.Visibility
+import Fixtures.JsonNames
 import Fixtures.Fuzz
 
 /-!

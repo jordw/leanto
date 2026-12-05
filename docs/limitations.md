@@ -75,6 +75,13 @@ hit the first two items below.
   itself recursive (`Box`'s derived `Clone` and `Drop`): a function that
   consumes a 100,000-deep tree needs no stack, but `t.clone()` or the end of
   a variable holding one may need a larger thread stack.
+- **JSON codecs of deep values:** TypeScript's codecs handle any depth (a
+  work stack once the call stack runs out; `rt.stringifyJson` for the text,
+  docs/typescript.md). The other languages' codecs and JSON parsers recurse
+  on the host's stack. On values nested some thousands deep, Python raises
+  `RecursionError` (its `json` module too, by 20,000), Ruby
+  `SystemStackError` and Java `StackOverflowError`, not their `DecodeError`.
+  Go's stack grows to 1 GB, and Rust aborts on overflow.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
@@ -90,11 +97,41 @@ hit the first two items below.
   shows them (`mkHolder` returns a `Holder_at_OptionT<bigint>`). Host code
   must not instantiate a generic `@[leanto]` function's own type parameter
   with a nullable type itself: in TypeScript `lastOf<bigint | null>([null])`
-  returns `null` where Lean returns `some none`. Call it at a non-`Option`
-  type, or export a function at the concrete `Option` type, which leanto
-  then copies.
+  would return `null` where Lean returns `some none`, so TypeScript bounds
+  those parameters `extends {}` and tsc rejects it (Ruby and Python cannot
+  check it). Call it at a non-`Option` type, or export a function at the
+  concrete `Option` type, which leanto then copies.
+- **`USize`** is Lean's on a 64-bit platform, a `UInt64` in every language
+  (wrapping at 2^64; a `USize` field's codec is `UInt64`'s): leanto assumes
+  `System.Platform.numBits = 64` (`Fixtures/USizes.lean` checks it), so
+  code that relies on a 32-bit `USize` gets 64-bit results. `USize.size`
+  (which reads the platform at run time) is not supported. The index of a
+  `for` loop over an array, which Lean makes a `USize`, stays a `Nat` in
+  the generated code (it never wraps: it is below the array's size), so
+  loops generate the same code as before.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
+- **Maps from host code (TypeScript):** a map or set parameter is an
+  `rt.HashMap<K, V>`, which only generated code and `rt.mapOf`,
+  `rt.mapOfList` and `rt.setOfList` make: a host `new Map(...)` does not
+  type-check, and with structure or pair keys a lookup throws a
+  `TypeError` (a host `Map` compares object keys by identity). A key object
+  must have exactly its type's fields: one with an extra property (which
+  TypeScript's structural typing allows without a cast) is a different key
+  to the map, while generated `==` ignores the extra property.
+- **Unchecked host values (TypeScript):** generated functions trust their
+  arguments' types. A `number` where a `bigint` is expected, a negative
+  `Nat`, an out-of-range `UInt8`, a string with a lone surrogate or an
+  unknown union tag (all possible through `any` or JSON read without the
+  codecs) give wrong results or exceptions inside, not a clear error at the
+  boundary. Decode untrusted JSON with the generated codecs, which check
+  all of these; `rt.nat`/`rt.int` convert host numbers.
+- **Maps in host tests (TypeScript):** a map from generated code is not a
+  `Map` and keeps its entries private, so `assert.deepStrictEqual` says any
+  two are equal (a test comparing them passes when it should fail), and
+  `structuredClone` and `JSON.stringify` give `{}`. Compare them with
+  `rt.mapEquals` / `rt.valueEquals`, or convert with `rt.toMap`
+  ([typescript.md](typescript.md)).
 - **Library functions real code meets often that are rejected** (with a
   located error, never translated approximately): `Nat.gcd`/`lcm`,
   `Nat.log2` (so `Nat.sqrt`), `Nat.pred`, `Int.tdiv`/`tmod`/`fdiv`/`fmod`,
@@ -208,12 +245,18 @@ language. Where the generated code still grows faster than the Lean
   and Python;
 - `String.length` in a loop, everywhere but Python (Lean stores it);
 - string positions in TypeScript, Python and Java on a string other than
-  the 4 used last (its UTF-8 copy is made again: O(n)), and in Rust the
+  the 4 used last (its UTF-8 copy is made again: O(n); in TypeScript also
+  on the first read in each synchronous run of host code), and in Rust the
   `Option` and panicking position functions (`p.get?`, `p.next?`,
   `s.pos? off`, …), which clone the string: in a loop, test
   `if h : p = s.endPos` and use `p.get h`, `p.next h`;
 - in Rust, an array `set` whose index reads the array, and a list tail
-  taken in a `match` whose other branch returns the list.
+  taken in a `match` whose other branch returns the list;
+- a state machine host code drives one call at a time (`s = step(s, e)`
+  from TypeScript, Ruby, Java or Go): an exported function never updates
+  its arguments in place, so each call copies the arrays it updates, O(n)
+  per call where Lean's own loop is O(1). Keep the loop in Lean (a
+  `@[leanto]` function over a list of events) when the state is large.
 
 [costs.md](costs.md) has every operation's cost in each language;
 [findings.md](findings.md) the measurements.

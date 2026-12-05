@@ -168,6 +168,9 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
   let mods := Leanto.IR.dropUnusedTypeParams mods
+  -- type parameters that print like each other or like a type they see
+  -- (`{a A}`; `t` beside a structure `T`) are renamed for every language
+  let mods := Leanto.Backend.TS.renameTyVars mods
   -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
   let mods := if ["java", "go", "rs"].contains lang then Leanto.IR.eraseOptionBoxes mods else mods
   let mods := if lang == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods

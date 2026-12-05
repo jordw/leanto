@@ -202,7 +202,7 @@ export function mapOps(entries: ReadonlyArray<readonly [string, bigint | null]>,
     }
   });
   let y: string;
-  if (m.has(k)) {
+  if (rt.mapHas(m, k)) {
     y = "true";
   } else {
     y = "false";

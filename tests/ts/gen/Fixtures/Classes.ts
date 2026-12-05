@@ -23,7 +23,7 @@ export function sameAmount(a: Money, b: Money): boolean {
 }
 
 /** Lean: `Fixtures.Classes.countEq` (Fixtures/Classes.lean:15) */
-export function countEq<A>(inst: BEq<A>, x: A, xs: readonly A[]): bigint {
+export function countEq<A extends {}>(inst: BEq<A>, x: A, xs: readonly A[]): bigint {
   return xs.reduce((n: bigint, y: A): bigint => {
     if (inst.beq(x, y)) {
       return n + 1n;

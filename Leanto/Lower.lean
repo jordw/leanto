@@ -99,11 +99,10 @@ def prims : List (Name × String) := [
   (``Array.toList, "array_to_list"), (``List.toArray, "array_to_list"),
   (``Array.toListAppend, "list_append"), (``List.toArrayAux, "array_to_list_aux"),
   (``Array.getInternal, "array_get"),
-  -- the index of the loop `for x in arr` compiles to (`Array.forIn'Unsafe`):
-  -- a `USize` below the array's size, so a `Nat` here (no wrapping can occur)
+  -- the size and index of the loop `for x in arr` compiles to
+  -- (`Array.forIn'Unsafe`): `Nat`s (`loopIndexVars`), converted where a
+  -- `USize` (a `UInt64`) is wanted instead (`lowerUSize?`)
   (``Array.usize, "array_size"), (``Array.uget, "array_get"),
-  (``USize.decLt, "nat_lt"), (``USize.decLe, "nat_le"), (``USize.decEq, "nat_eq"),
-  (``USize.add, "nat_add"),
   -- `Array` library functions are written over `Id` monads (`anyM`,
   -- `foldlM`), so they get native mappings. Those with `start`/`stop`
   -- arguments take them as the last two.
@@ -148,7 +147,9 @@ def intPrims : List (Name × String) := [
 /-- Fixed-width unsigned primitives, `uint<bits>_<op>`; results wrap. -/
 def uintPrims : List (Name × String) := Id.run do
   let mut out := #[]
-  for (ty, bits) in [(`UInt8, 8), (`UInt16, 16), (`UInt32, 32), (`UInt64, 64)] do
+  -- `USize` is a `UInt64`: Lean's on 64-bit platforms, the only ones
+  -- leanto supports (docs/limitations.md)
+  for (ty, bits) in [(`UInt8, 8), (`UInt16, 16), (`UInt32, 32), (`UInt64, 64), (`USize, 64)] do
     for (op, p) in [("add", "add"), ("sub", "sub"), ("mul", "mul"), ("div", "div"), ("mod", "mod"),
         ("land", "and"), ("lor", "or"), ("xor", "xor"), ("shiftLeft", "shl"), ("shiftRight", "shr"),
         ("complement", "not"), ("decEq", "eq"), ("decLt", "lt"), ("decLe", "le"), ("toNat", "to_nat"),
@@ -162,13 +163,14 @@ def uintPrims : List (Name × String) := Id.run do
 value argument they return. -/
 def casts : List (Name × Nat) :=
   [(``Eq.ndrec, 1), (``Eq.rec, 1), (``Eq.ndrec_symm, 1), (``Eq.mpr, 0), (``Eq.mp, 0), (``cast, 0),
-   (``id, 0), (``Decidable.decide, 0), (``USize.toNat, 0)]
+   (``id, 0), (``Decidable.decide, 0)]
 
-/-- `UInt<a>.toUInt<b>` (`a ≠ b`) as `(a, b)`. -/
+/-- `UInt<a>.toUInt<b>`, `USize.toUInt<b>` and `UInt<a>.toUSize` as the two
+widths (`USize` is 64 bits wide). -/
 def uintConv? (n : Name) : Option (Nat × Nat) :=
-  let ws := [8, 16, 32, 64]
-  ws.findSome? fun a => ws.findSome? fun b =>
-    if a != b && n == (Name.mkSimple s!"UInt{a}").str s!"toUInt{b}" then some (a, b) else none
+  let ws := [(`UInt8, 8), (`UInt16, 16), (`UInt32, 32), (`UInt64, 64), (`USize, 64)]
+  ws.findSome? fun (a, wa) => ws.findSome? fun (b, wb) =>
+    if a != b && n == a.str s!"to{b}" then some (wa, wb) else none
 
 def primOf? (n : Name) : Option String :=
   prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n
@@ -560,9 +562,11 @@ def localBase (n : Name) : String :=
   let cs := cs.map fun c => match greek.lookup c with
     | some l => l
     | none => if c.isAlphanum then c else '_'
+  -- never a leading `_` either (`η` would be `_`): the backends mark an
+  -- unused parameter with one, and `_` + `_` is `__`, the name of `ηη`
   let cs := match cs with
     | [] => ['x']
-    | c :: _ => if c.isDigit then 'x' :: cs else cs
+    | c :: _ => if c.isDigit || c == '_' then 'x' :: cs else cs
   String.ofList cs
 
 def isTempBinder (n : Name) : Bool :=
@@ -797,8 +801,9 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (bvars : List String) (e
     | ``UInt16, #[] => return .uint 16
     | ``UInt32, #[] => return .uint 32
     | ``UInt64, #[] => return .uint 64
-    -- only as the index of an array loop (`Array.usize`, `uget`): a `Nat`
-    | ``USize, #[] => return .nat
+    -- a `UInt64` (64-bit platforms), except the index of a `for` loop over
+    -- an array, a `Nat` (`loopIndexVars`)
+    | ``USize, #[] => return .uint 64
     -- `Fin n` is its value, `Vector α n` its array: the bound and the size
     -- are proofs about them, erased
     | ``Fin, #[_] => return .nat
@@ -1090,6 +1095,15 @@ structure FnState where
   tyVarNames : Std.HashMap FVarId Name := {}
   /-- The values of the `let`s of `BEq` instances (`beqLets`). -/
   beqVals : Std.HashMap FVarId Expr := {}
+  /-- The `USize`s that are a `for` loop's array index or size, `Nat`s
+  (`loopIndexVars`); every other `USize` is a `UInt64`. -/
+  natIdx : Std.HashSet FVarId := {}
+  /-- Lets of a `USize` literal: a `Nat` literal where a loop index is
+  wanted (`loopIndexArgs`), a `UInt64` elsewhere. Lean shares one literal
+  between the two (`0` as the index and as a `USize` loop state). -/
+  usizeLits : Std.HashMap FVarId Nat := {}
+  /-- Lets of `xs.usize`, with `xs`: likewise shared (`loopIndexVars`). -/
+  usizeArrs : Std.HashMap FVarId FVarId := {}
 
 abbrev FnM := ReaderT FnCtx (StateRefT FnState M)
 
@@ -1154,6 +1168,12 @@ def substTy (e : Expr) : FnM Expr := do
 
 def ty (e : Expr) : FnM Ty := do
   lowerTy (← get).tyVars [] (← substTy e)
+
+/-- The type of variable `id` of type `e`: a `for` loop's index is a `Nat`
+(`FnState.natIdx`). -/
+def varTy (id : FVarId) (e : Expr) : FnM Ty := do
+  if (← get).natIdx.contains id then return .nat
+  ty e
 
 /-- Whether type argument `t` is nullable in TypeScript, Ruby and Python
 (`Ty.nullable`): an `Option` of it boxes its value. -/
@@ -1307,7 +1327,7 @@ def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
     else if p.type.isErased then
       modify fun s => { s with erased := s.erased.insert p.fvarId }
     else
-      let t ← ty p.type
+      let t ← varTy p.fvarId p.type
       vps := vps.push (← bind p.fvarId p.binderName t, t)
   return (tps.toList, vps.toList)
 
@@ -1498,7 +1518,9 @@ def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := f
   for a in args do
     match ty with
     | .forallE _ d b bi =>
-      if bi.isInstImplicit then insts := insts.push a
+      -- (`Std.HashMap.insert` takes its `BEq`/`Hashable` as plain implicit
+      -- arguments: an instance a `let` shares with `!=` is a value there)
+      if bi.isInstImplicit || d.isAppOf ``BEq || d.isAppOf ``Hashable then insts := insts.push a
       -- the `BEq` instance the operation is given (a local one too, as a
       -- `let`; one that is not a closed term is rejected unless it comes
       -- from `deriving DecidableEq`)
@@ -1663,6 +1685,62 @@ def bangOps : List (Name × String × Bool) := [(``List.get!Internal, "list_get_
   (``Array.get!Internal, "list_get_bang", true), (``Array.eraseIdx!, "array_erase_idx_bang", true),
   (``Array.set!, "array_set", true)]
 
+/-- Specialisations of the library's `unsafe` fast paths that stand for a safe
+definition (`implemented_by`) and that leanto translates as written: the loop
+`for x in arr` compiles to (`Array.forIn'Unsafe.loop`, which reads the array
+by a `USize` index, a `Nat` here). -/
+def trustedUnsafe (n : Name) : Bool :=
+  match specBase? n with
+  | some b => (privateToUserName? b).getD b == `Array.forIn'Unsafe.loop
+  | none => false
+
+/-- `USize` operations on a `for` loop's index or size (`FnState.natIdx`),
+which are `Nat`s: the operations of `Array.forIn'Unsafe.loop`. -/
+def loopIndexOps : List (Name × String) :=
+  [(``USize.add, "nat_add"), (``USize.decLt, "nat_lt"), (``USize.decLe, "nat_le"),
+   (``USize.decEq, "nat_eq"), (``instDecidableEqUSize, "nat_eq")]
+
+/-- A `USize` literal or `xs.usize` that the user's code shares with a `for`
+loop (a `UInt64`, not in `FnState.natIdx`), where the loop wants a `Nat`:
+the literal as a `Nat`, `xs`'s size. -/
+def loopIndexArg? (id : FVarId) : FnM (Option IR.Expr) := do
+  let st ← get
+  if st.natIdx.contains id then return none
+  if let some v := st.usizeLits[id]? then return some (.lit (.nat v))
+  if let some xs := st.usizeArrs[id]? then return some (.prim "array_size" [← varOf xs])
+  return none
+
+/-- The value arguments of an operation on a `for` loop's index: a `USize`
+literal is a `Nat` literal there (`FnState.usizeLits`). -/
+def loopIndexArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
+  let mut out := #[]
+  for a in args do
+    if let .fvar id := a then
+      if let some e ← loopIndexArg? id then out := out.push e; continue
+    out := out ++ (← valueArgs #[a])
+  return out.toList
+
+/-- `xs.uget i` and the `USize` operations on a `for` loop's index (a `Nat`,
+`FnState.natIdx`); `none` for the others, which `uintPrims` maps as
+`UInt64`'s. -/
+def lowerUSize? (n : Name) (args : Array (Arg .pure)) : FnM (Option IR.Expr) := do
+  let idx := (← get).natIdx
+  let onIdx := args.any fun | .fvar id => idx.contains id | _ => false
+  if n == ``Array.uget then
+    if onIdx then return some (.prim "array_get" (← loopIndexArgs args))
+    return some (← applyConst n args fun
+      | [xs, i] => .prim "array_get" [xs, .prim "uint64_to_nat" [i]]
+      | vs => .prim "array_get" vs)
+  unless onIdx do return none
+  if n == ``USize.toNat then
+    if let [x] ← loopIndexArgs args then return some x
+  if let some op := loopIndexOps.lookup n then
+    let vs ← loopIndexArgs args
+    if vs.length == 2 then return some (.prim op vs)
+  if n.getRoot == `USize then
+    throwError "internal: `{n}` on the index of a `for` loop over an array"
+  return none
+
 /-- Lower a constant application `n args`. -/
 def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   -- string positions: byte offsets (`posFns`, `stringSearchFn?`)
@@ -1813,6 +1891,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
         | _, _ => (.lit .unit, .lit .unit)
       let size := .prim (if isArray then "array_size" else "list_length") [xs]
       .prim "panic_unless" [.prim "nat_lt" [i, size], .lit (.str msg), .prim op vs]
+  if let some e ← lowerUSize? n args then return e
   if let some op := typedPrimOf? env n args then
     return ← tablePrim n args (← boxedOp n args op)
   if let some i := casts.lookup n then
@@ -1888,6 +1967,24 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     applyConst n args (.call n) (some d.type)
   | _ => throwError "`{n}` is not supported"
 
+/-- A function value applied to arguments, `f a₁ … aₙ`, against the arity of
+its type: with fewer arguments than it takes (`xs.filter (f k)`, Lean's own
+`List.eraseDups`), a lambda over the missing ones, as `applyConst` does for
+constants; with more (its result is a function), a call of the call. -/
+def applyVar (f : FVarId) (args : Array (Arg .pure)) : FnM IR.Expr := do
+  let fv ← varOf f
+  let vs ← valueArgs args
+  match (← get).tys[f]? with
+  | some (.fn ps r) =>
+    if vs.length == ps.length then return .apply fv vs
+    if vs.length > ps.length then
+      return .apply (.apply fv (vs.take ps.length)) (vs.drop ps.length)
+    let mut xs := #[]
+    for t in ps.drop vs.length do
+      xs := xs.push (← fresh `a, t)
+    return .lambda xs.toList r [.return_ (.apply fv (vs ++ xs.toList.map (.var ·.1)))]
+  | _ => return .apply fv vs
+
 mutual
 
 partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
@@ -1921,6 +2018,9 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
     | .lit (.nat k) =>
       modify fun s => { s with natLits := s.natLits.insert decl.fvarId k,
                                zeros := if k == 0 then s.zeros.insert decl.fvarId else s.zeros }
+    | .lit (.usize v) => modify fun s => { s with usizeLits := s.usizeLits.insert decl.fvarId v.toNat }
+    | .const ``Array.usize _ #[_, .fvar xs] _ =>
+      modify fun s => { s with usizeArrs := s.usizeArrs.insert decl.fvarId xs }
     | .const ``List.nil _ _ _ => modify fun s => { s with nils := s.nils.insert decl.fvarId }
     | .const c _ args _ =>
       if let some (tn, a) := ctorIdxOf? (← getEnv) c args then
@@ -1999,9 +2099,12 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
               modify fun st => { st with names := st.names.insert decl.fvarId n,
                                          tys := st.tys.insert decl.fvarId t }
               return (← lowerCode k)
-      let e ← lowerLetValue v
+      let mut e ← lowerLetValue v
+      -- `xs.usize` other than a `for` loop's size: a `UInt64`
+      if v matches .const ``Array.usize .. then
+        unless (← get).natIdx.contains decl.fvarId do e := .prim "uint64_of_nat" [e]
       -- name the operation whose result has the unsupported type
-      let t ← try ty decl.type catch err =>
+      let t ← try varTy decl.fvarId decl.type catch err =>
         match v with
         | .const n .. => throwError "{err.toMessageData} (the result of `{n}`)"
         | _ => throw err
@@ -2038,7 +2141,7 @@ partial def lowerCode (c : Code .pure) : FnM (List Stmt) := do
       if p.type.isErased then
         modify fun s => { s with erased := s.erased.insert p.fvarId }
       else
-        let t ← ty p.type
+        let t ← varTy p.fvarId p.type
         let n ← bind p.fvarId p.binderName t
         declares := declares.push (Stmt.declare n t)
         ps := ps.push n
@@ -2073,8 +2176,22 @@ partial def lowerLetValue (v : LetValue .pure) : FnM IR.Expr := do
   | .lit (.uint32 v) => return .lit (.nat v.toNat)
   | .lit (.uint64 v) => return .lit (.nat v.toNat)
   | .lit (.usize v) => return .lit (.nat v.toNat)
-  | .const n _ args _ => lowerConst n args
-  | .fvar f args => return .apply (← varOf f) (← valueArgs args)
+  | .const n _ args _ =>
+    let e ← lowerConst n args
+    -- a `USize` literal passed as a `for` loop's size or index: a `Nat`
+    if trustedUnsafe n then
+      if let .call f vs := e then
+        if vs.length == args.size then
+          let mut out := #[]
+          for ((v, a), k) in (vs.zip args.toList).zipIdx do
+            let mut e := v
+            if let .fvar id := a then
+              if k + 3 == args.size || k + 2 == args.size then
+                if let some x ← loopIndexArg? id then e := x
+            out := out.push e
+          return .call f out.toList
+    return e
+  | .fvar f args => applyVar f args
   | .proj tn i s _ =>
     if tn == ``String.Slice then throwError slicePositionsError
     let x ← varOf s
@@ -2214,8 +2331,12 @@ partial def lowerCases (cs : Cases .pure) : FnM (List Stmt) := do
     let mut out := #[]
     for (p, op) in ps.toList.zip ["prod_fst", "prod_snd"] do
       let t ← ty p.type
-      out := out.push (Stmt.let_ (← bind p.fvarId p.binderName t) t (.prim op [d]))
-    return out.toList ++ (← lowerCode k)
+      out := out.push (← bind p.fvarId p.binderName t, t, op)
+    let body ← lowerCode k
+    -- only the halves the body reads (`fun (k, _) => …` binds both;
+    -- TypeScript's `noUnusedLocals` rejects the other, TS6133)
+    let used := IR.countBlock none {} body
+    return (out.toList.filter (used.contains ·.1)).map (fun (n, t, op) => Stmt.let_ n t (.prim op [d])) ++ body
   | ``List | ``Option | ``Except =>
     let ctors : List (Name × List (Option String)) := match cs.typeName with
       | ``List => [(``List.nil, []), (``List.cons, [some "head", some "tail"])]
@@ -2386,14 +2507,128 @@ def droppableInsts (code : Code .pure) : CoreM (Std.HashSet FVarId) := do
             changed := true
   return s.classLets.fold (init := {}) fun acc v _ => if needed.contains v then acc else acc.insert v
 
-/-- Specialisations of the library's `unsafe` fast paths that stand for a safe
-definition (`implemented_by`) and that leanto translates as written: the loop
-`for x in arr` compiles to (`Array.forIn'Unsafe.loop`, which reads the array
-by a `USize` index, a `Nat` here). -/
-def trustedUnsafe (n : Name) : Bool :=
-  match specBase? n with
-  | some b => (privateToUserName? b).getD b == `Array.forIn'Unsafe.loop
-  | none => false
+/-- What `loopIndexVars` gathers from a function's code. -/
+structure IdxScan where
+  /-- The `USize` variables, but literals and `xs.usize`s (`shared`). -/
+  usize : Std.HashSet FVarId := {}
+  /-- Pairs of them that must have the same type. -/
+  edges : Array (FVarId × FVarId) := #[]
+  /-- Those passed as a loop's size or index. -/
+  seeds : Array FVarId := #[]
+  jps : Std.HashMap FVarId (Array (Param .pure)) := {}
+  /-- The `let`s of a `USize` literal or of `xs.usize`. -/
+  shared : Std.HashSet FVarId := {}
+  /-- Every constant applied, with its arguments. -/
+  calls : Array (Name × Array (Arg .pure)) := #[]
+  /-- Variables used other than as a constant's argument or by a jump. -/
+  other : Std.HashSet FVarId := {}
+
+/-- The `USize` variables of a function that are the size and index of a
+`for` loop over an array, which leanto keeps as `Nat`s (`FnState.natIdx`): the
+parameters `sz` and `i` of `Array.forIn'Unsafe.loop` (the two before its
+last, `b`), what is passed for them, and what is computed from them with
+`USize` operations (`i + 1`, `i < sz`). The loop then reads the array with
+a `Nat` index, as it did before `USize` was a `UInt64`; every other `USize`
+(the user's) is a `UInt64`. Lean's compiler may share a literal or an
+`xs.usize` between a loop and the user's code (`0` as the index and as a
+`USize` loop state): a literal is one only where all its uses are the
+loop's, else a `UInt64` (`FnState.usizeLits`, `usizeArrs` give the `Nat`
+where the loop wants one). A loop index used as anything else is an
+internal error, never a silent mismatch of the two types. `src` is the
+function's Lean name. -/
+partial def loopIndexVars (src : Name) (params : Array (Param .pure)) (code : Code .pure) :
+    CoreM (Std.HashSet FVarId) := do
+  let isUSize (e : Expr) : Bool := e.isConstOf ``USize
+  let isIdxPos (size k : Nat) : Bool := size ≥ 3 && (k + 3 == size || k + 2 == size)
+  let fvarsOf (args : Array (Arg .pure)) : List FVarId :=
+    args.toList.filterMap fun | .fvar id => some id | _ => none
+  let addPs (ps : Array (Param .pure)) : StateM IdxScan Unit := do
+    let u := ps.foldl (init := (← get).usize) fun u p => if isUSize p.type then u.insert p.fvarId else u
+    modify fun st => { st with usize := u }
+  let rec scan (c : Code .pure) : StateM IdxScan Unit := do
+    match c with
+    | .let decl k =>
+      let shared := (decl.value matches .lit (.usize _)) || (decl.value matches .const ``Array.usize ..)
+      if shared then modify fun st => { st with shared := st.shared.insert decl.fvarId }
+      else if isUSize decl.type then modify fun st => { st with usize := st.usize.insert decl.fvarId }
+      let u := (← get).usize
+      match decl.value with
+      | .const n _ args _ =>
+        modify fun st => { st with calls := st.calls.push (n, args) }
+        if trustedUnsafe n then
+          let ids := args.toList.zipIdx.filterMap fun (a, k) => match a with
+            | .fvar id => if isIdxPos args.size k && u.contains id then some id else none
+            | _ => none
+          modify fun st => { st with seeds := st.seeds ++ ids.toArray }
+        else if n.getRoot == `USize || n == ``instDecidableEqUSize then
+          let vs := (fvarsOf args).filter u.contains ++ (if u.contains decl.fvarId then [decl.fvarId] else [])
+          modify fun st => { st with edges := st.edges ++ (vs.zip (vs.drop 1)).toArray }
+      | .fvar f args =>
+        modify fun st => { st with other := (fvarsOf args).foldl (·.insert ·) (st.other.insert f) }
+        if args.isEmpty && u.contains f && u.contains decl.fvarId then
+          modify fun st => { st with edges := st.edges.push (f, decl.fvarId) }
+      | .proj _ _ s _ => modify fun st => { st with other := st.other.insert s }
+      | _ => pure ()
+      scan k
+    | .fun decl k => addPs decl.params; scan decl.value; scan k
+    | .jp decl k =>
+      addPs decl.params
+      modify fun st => { st with jps := st.jps.insert decl.fvarId decl.params }
+      scan decl.value; scan k
+    | .jmp f args =>
+      let st ← get
+      for (p, a) in ((st.jps[f]?).getD #[]).toList.zip args.toList do
+        if let .fvar id := a then
+          if st.usize.contains p.fvarId && (st.usize.contains id || st.shared.contains id) then
+            modify fun st => { st with edges := st.edges.push (p.fvarId, id) }
+          else modify fun st => { st with other := st.other.insert id }
+    | .cases cs =>
+      modify fun st => { st with other := st.other.insert cs.discr }
+      for alt in cs.alts do
+        if let .alt _ ps _ := alt then addPs ps
+        scan alt.getCode
+    | .return id => modify fun st => { st with other := st.other.insert id }
+    | _ => pure ()
+  let ((), st) := (do addPs params; scan code : StateM IdxScan Unit).run {}
+  let mut seeds := st.seeds
+  if trustedUnsafe src then
+    for (p, k) in params.toList.zipIdx do
+      if isIdxPos params.size k then
+        unless isUSize p.type do throwError "internal: `{src}` has no `USize` index"
+        seeds := seeds.push p.fvarId
+  if seeds.isEmpty && !st.calls.any (trustedUnsafe ·.1) then return {}
+  let mut adj : Std.HashMap FVarId (Array FVarId) := {}
+  for (a, b) in st.edges do
+    adj := adj.insert a (((adj[a]?).getD #[]).push b) |>.insert b (((adj[b]?).getD #[]).push a)
+  let mut idx : Std.HashSet FVarId := {}
+  let mut todo := seeds
+  while h : todo.size > 0 do
+    let x := todo[todo.size - 1]
+    todo := todo.pop
+    if idx.contains x then continue
+    idx := idx.insert x
+    todo := todo ++ (adj[x]?).getD #[]
+  -- each use of a variable, as the loop's (`true`) or not
+  let mut uses : Array (FVarId × Bool) := #[]
+  for (n, args) in st.calls do
+    let onIdx := args.any fun | .fvar id => idx.contains id | _ => false
+    for (a, k) in args.toList.zipIdx do
+      if let .fvar id := a then
+        let loop := if trustedUnsafe n then isIdxPos args.size k
+          else onIdx && (n == ``Array.uget || n == ``USize.toNat || (loopIndexOps.lookup n).isSome)
+        uses := uses.push (id, loop)
+  for id in st.other do uses := uses.push (id, false)
+  -- a shared `let` used only by the loop is the loop's
+  let mut notLoop : Std.HashSet FVarId := {}
+  for (id, loop) in uses do
+    if !loop then notLoop := notLoop.insert id
+  for id in st.shared do
+    if !notLoop.contains id && uses.any (·.1 == id) then idx := idx.insert id
+  -- every use of an index is one of the loop's own
+  for (id, loop) in uses do
+    if idx.contains id && !loop then
+      throwError "internal: the index of a `for` loop over an array (a `USize`) is used as a value in `{src}`"
+  return idx
 
 /-- Whether `code` uses one of Lean's iterators (`Std.Iter`) other than
 as the pieces of a `split` taken as a list (`(s.split p).toList`): a `for`
@@ -2430,12 +2665,13 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
   if decl.safe == false && !trustedUnsafe src then
     throwError "`unsafe` and `partial` definitions are not supported"
   let dropped ← droppableInsts code
+  let natIdx ← loopIndexVars src decl.params code
   if usesIterator code then
     throwError "Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters"
   -- `plain`: no `Unrecurse` (and run with `noLoop`, no loops at all)
   let go (plain := false) : FnM (FnDecl × Std.HashMap String Ty) := do
     modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code,
-                             beqVals := beqLets code }
+                             beqVals := beqLets code, natIdx }
     -- an instance at types that mention its callers' type parameters
     -- (`instCall?`): those are type parameters of its own
     let mut extra := #[]

@@ -22,19 +22,35 @@ export function decodeTagged(j: unknown): Tagged {
 
 /** JSON codec of `Either` (Lean `Fixtures.UnusedParam.Either`, docs/design.md §3.5). */
 export function EitherCodec<A>(cA: rt.Codec<A>): rt.Codec<Either<A>> {
-  return {
+  const self: rt.Codec<Either<A>> = {
     encode: (v): rt.Json => {
+      if (!rt.inCodec) return rt.encodeOutermost(self, v);
       switch (v.tag) {
         case "left": return { tag: "left", a: cA.encode(v.a) };
         case "none": return { tag: "none" };
       }
     },
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Either (an object with a \"tag\")");
       switch (rt.decodeTag(o, path, "Either", ["left", "none"])) {
         case "left": return { tag: "left", a: rt.decodeField(o, path, "a", cA) };
         case "none": return { tag: "none" };
       }
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      switch (v.tag) {
+        case "left": return { tag: "left", a: yield* rt.encodeStep(cA, v.a) };
+        case "none": return { tag: "none" };
+      }
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Either (an object with a \"tag\")");
+      switch (rt.decodeTag(o, path, "Either", ["left", "none"])) {
+        case "left": return { tag: "left", a: yield* rt.decodeFieldStep(o, path, "a", cA) };
+        case "none": return { tag: "none" };
+      }
+    },
   };
+  return self;
 }

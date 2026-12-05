@@ -17,7 +17,7 @@ export function Lease_live(l: Lease, now: number): boolean {
 }
 
 /** Lean: `Fixtures.Bounded.totalMs` (Fixtures/Bounded.lean:21) */
-export function totalMs(leases: ReadonlyMap<string, number>, holders: readonly string[]): number {
+export function totalMs(leases: rt.HashMap<string, number>, holders: readonly string[]): number {
   return holders.reduce((acc: number, h: string): number => rt.addN53(acc, rt.mapGetD(leases, h, 0)), 0);
 }
 

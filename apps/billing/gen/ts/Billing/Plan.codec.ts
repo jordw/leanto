@@ -20,10 +20,18 @@ export function decodeInterval(j: unknown): Interval {
 
 /** JSON codec of `Plan` (Lean `Billing.Plan`, docs/design.md §3.5). */
 export const PlanCodec: rt.Codec<Plan> = {
-  encode: (v): rt.Json => ({ id: v.id, name: v.name, currency: CurrencyCodec.encode(v.currency), interval: IntervalCodec.encode(v.interval), basePrice: rt.natCodec.encode(v.basePrice), seatPrice: rt.natCodec.encode(v.seatPrice), includedSeats: rt.natCodec.encode(v.includedSeats), trialDays: rt.natCodec.encode(v.trialDays) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ id: v.id, name: v.name, currency: CurrencyCodec.encode(v.currency), interval: IntervalCodec.encode(v.interval), basePrice: rt.natCodec.encode(v.basePrice), seatPrice: rt.natCodec.encode(v.seatPrice), includedSeats: rt.natCodec.encode(v.includedSeats), trialDays: rt.natCodec.encode(v.trialDays) }) : rt.encodeOutermost(PlanCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(PlanCodec, j, path);
     const o = rt.decodeObject(j, path, "a Plan (an object)");
     return { id: rt.decodeField(o, path, "id", rt.stringCodec), name: rt.decodeField(o, path, "name", rt.stringCodec), currency: rt.decodeField(o, path, "currency", CurrencyCodec), interval: rt.decodeField(o, path, "interval", IntervalCodec), basePrice: rt.decodeField(o, path, "basePrice", rt.natCodec), seatPrice: rt.decodeField(o, path, "seatPrice", rt.natCodec), includedSeats: rt.decodeField(o, path, "includedSeats", rt.natCodec), trialDays: rt.decodeField(o, path, "trialDays", rt.natCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { id: v.id, name: v.name, currency: yield* rt.encodeStep(CurrencyCodec, v.currency), interval: yield* rt.encodeStep(IntervalCodec, v.interval), basePrice: rt.natCodec.encode(v.basePrice), seatPrice: rt.natCodec.encode(v.seatPrice), includedSeats: rt.natCodec.encode(v.includedSeats), trialDays: rt.natCodec.encode(v.trialDays) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Plan (an object)");
+    return { id: rt.decodeField(o, path, "id", rt.stringCodec), name: rt.decodeField(o, path, "name", rt.stringCodec), currency: yield* rt.decodeFieldStep(o, path, "currency", CurrencyCodec), interval: yield* rt.decodeFieldStep(o, path, "interval", IntervalCodec), basePrice: rt.decodeField(o, path, "basePrice", rt.natCodec), seatPrice: rt.decodeField(o, path, "seatPrice", rt.natCodec), includedSeats: rt.decodeField(o, path, "includedSeats", rt.natCodec), trialDays: rt.decodeField(o, path, "trialDays", rt.natCodec) };
   },
 };
 

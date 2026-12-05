@@ -37,7 +37,7 @@ export function luhnSum(x: readonly bigint[], x2: boolean): bigint {
           depth = rt.natSub(depth, 1n);
           const y2 = rt.stackTop(yStack);
           yStack = rt.stackPop(yStack);
-          const r2 = result;
+          const r2: bigint = result;
           result = y2 + r2;
           continue;
         }
@@ -164,5 +164,5 @@ export function ibanCheckDigits(country: string, bban: string): string {
   const x6: readonly string[] = [];
   const r = mod97([...[...[...bban], ...[...country]], "0", "0", ...x6]);
   const d = rt.natSub(98n, r);
-  return [digitChar(rt.natDiv(d, 10n)), ...[digitChar(rt.natMod(d, 10n)), ...x6]].join("");
+  return [digitChar(rt.natDiv(d, 10n)), digitChar(rt.natMod(d, 10n)), ...x6].join("");
 }

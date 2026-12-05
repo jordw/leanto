@@ -115,9 +115,19 @@ const total: bigint = subtotal(items);
   writes it); `Except ε α` is `{ ok: a } | { error: e }`
   (`rt.Except`); `α × β` is a `readonly [A, B]` tuple; `List`/`Array` are
   `readonly A[]`;
-- `HashMap`/`HashSet` are `ReadonlyMap`s (a set maps to `undefined`). Keys
-  compare by value: build a map whose keys are objects or tuples with
-  `rt.mapOf(entries)`, not `new Map`, which compares objects by identity;
+- `HashMap`/`HashSet` are `rt.HashMap<K, V>`: a `ReadonlyMap` (a set maps
+  to `undefined`) that only generated code and `rt.mapOf(entries)`,
+  `rt.mapOfList` and `rt.setOfList` make. Keys compare by value; a host
+  `new Map` compares objects by identity, so tsc rejects it where a
+  `HashMap` is expected, and a lookup by an object key in one passed with a
+  cast throws a `TypeError`. A key object must have exactly its type's
+  fields (an extra property makes it another key).
+  A map from generated code is not a `Map` and keeps its entries private:
+  `assert.deepStrictEqual` says any two such maps are equal, and
+  `structuredClone`/`JSON.stringify` give `{}`. Compare them with
+  `rt.mapEquals(a, b)` (or `rt.valueEquals` on values that contain maps),
+  and give host tools `rt.toMap(m)`, a `Map` copy that `deepStrictEqual`
+  and `structuredClone` handle;
 - functions never modify their arguments and keep no state between
   calls; values they return can be shared freely;
 - `panic!` and out-of-range `xs[i]!` behave as in Lean: print the message
@@ -169,14 +179,17 @@ your app's numbers come in and go out, with the runtime's checked helpers:
 |---|---|
 | `rt.nat(n: number \| bigint \| string): bigint` | a `Nat` from input; throws a `RangeError` on a negative, fractional, `NaN` or unsafe (> 2⁵³ − 1) `number`, or a string that is not decimal digits |
 | `rt.int(n: number \| bigint \| string): bigint` | the same for `Int` (negatives allowed) |
+| `rt.uint(bits: 8 \| 16 \| 32 \| 64, n: number \| bigint \| string): bigint` | a `UInt8`…`UInt64`; also throws when `n` is out of the type's range |
+| `rt.str(s: string): string` | a `String`; throws a `RangeError` on a lone surrogate, which no Lean string holds |
 | `rt.toNumber(b: bigint): number` | back to `number`, for indices, UI or JSON; throws a `RangeError` outside ±`Number.MAX_SAFE_INTEGER` instead of rounding |
 
 Do not pass `number`s where `bigint`s are expected (`tsc` rejects it), and
 do not use `Number(b)` on results that can be large: `rt.toNumber` says when
 they are. `JSON.stringify` throws on `bigint`, so convert before
 serializing (`String(b)` keeps every digit). Pass `UInt8`…`UInt64`
-arguments in range (`0n ≤ v < 2n ** 64n` for `UInt64`): generated code wraps
-its own arithmetic the way Lean does, but takes its inputs as given.
+arguments in range (`0n ≤ v < 2n ** 64n` for `UInt64`; `rt.uint` checks):
+generated code wraps its own arithmetic the way Lean does, but takes its
+inputs as given.
 
 ## JSON, when values leave the process
 
@@ -201,3 +214,14 @@ const pair = PairCodec(rt.natCodec);   // a generic type takes its parameters' c
 The same JSON comes out of Lean with `deriving Leanto.EncodeJson`
 (`Leanto.encodeJson v`), character for character: that is what the TS
 codecs are tested against.
+
+Depth is not limited by the call stack. Codecs recurse while they can,
+which is fast. An outermost `encode`/`decode` that runs out of stack (from
+a few thousand levels) starts again on an explicit work stack, 2–3 µs
+per level (a 100,000-deep tree takes 0.3 s). For text that deep, write
+the JSON with `rt.stringifyJson(j)`: Node 24's `JSON.stringify` runs out of
+stack at about 100,000 levels, while `JSON.parse` copes. A hand-written
+codec (`rt.codec({ encode, decode })`) without `encodeSteps`/`decodeSteps`
+still recurses. If it runs out of stack, decoding throws an
+`rt.DecodeError` (`"$: nested too deeply"`) and encoding a `RangeError`
+saying so, never the host's "Maximum call stack size exceeded".

@@ -9,15 +9,21 @@ from .. import leanto_rt as rt
 from ..fixtures.aliasing import run_alias
 from ..fixtures.array_loops import run_arrays
 from ..fixtures.bounded import Lease, i53_ops, lease_ends_at, lease_live, n53_ops, total_ms
+from ..fixtures.collide import run_collide
 from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, isort, join_with, max_list, sum_list, triangle
 from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops
 from ..fixtures.generic_option import run_generic
+from ..fixtures.globals import run_globals
 from ..fixtures.nested_option import run_nested
+from ..fixtures.partial import run_partial
 from ..fixtures.perf import run_perf
+from ..fixtures.printing import run_printing
+from ..fixtures.py_only.pkg.child import both_labels
 from ..fixtures.str_pos import run_pos
 from ..fixtures.strs import run_strs
 from ..fixtures.tree_rec import run_rec
 from ..fixtures.trees import chain_down, chain_sum, even_count, even_of_nat, expr_chain, expr_eval, expr_render, tree_depth, tree_full, tree_labels, tree_map_labels, tree_path, tree_render, tree_size, value_get_, value_render, value_sample, value_sum
+from ..fixtures.u_sizes import run_u_size
 from ..lean import ToString, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, inst_to_string_nat, leanto_impl_string_is_int, leanto_impl_string_is_nat_go, leanto_impl_string_to_int_, leanto_impl_string_to_nat_, list_get_last_d, list_is_prefix_of, list_to_string
 
 __all__: list[str] = ["Action", "Mode", "Result", "action_", "action_codec", "deep", "differ", "is_close", "join_points", "mode_codec", "result_codec", "run", "same", "show_opt", "trees"]
@@ -38,22 +44,22 @@ class Result:
 
 
 def is_close(a: Action) -> bool:
-    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:50)."""
+    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:62)."""
     return a == "close"
 
 
 def differ(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:51)."""
+    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:63)."""
     return a != b
 
 
 def same(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:52)."""
+    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:64)."""
     return a == b
 
 
 def action_(s: str) -> Action | None:
-    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:54)."""
+    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:66)."""
     if s == "stop":
         return "stop"
     elif s == "wake":
@@ -69,7 +75,7 @@ def action_(s: str) -> Action | None:
 
 
 def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, int]:
-    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:65)."""
+    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:77)."""
     def f(x2: None) -> int:
         return 0
     y: int
@@ -121,7 +127,7 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
 
 
 def show_opt(o: str | None) -> str:
-    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:80)."""
+    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:92)."""
     if o is None:
         return "none"
     else:
@@ -130,7 +136,7 @@ def show_opt(o: str | None) -> str:
 
 
 def trees(w: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:85)."""
+    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:97)."""
     def _f(x4: str) -> int:
         x5 = leanto_impl_string_to_nat_(x4)
         if x5 is None:
@@ -191,7 +197,7 @@ def trees(w: str, arg: str) -> str:
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:125)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -218,11 +224,11 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)."""
-    def f(n: int) -> str:
-        return rt.nat_repr(n)
-    def f2(x2: None) -> int:
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:143)."""
+    def f(x: None) -> int:
         return 0
+    def f2(n: int) -> str:
+        return rt.nat_repr(n)
     x5: ToString[int] = inst_to_string_nat()
     def f3(x6: tuple[str, ...]) -> str:
         x8 = which == "startsWith"
@@ -269,7 +275,7 @@ def run(which: str, arg: str) -> str:
                     else:
                         return "bad arg"
         elif which == "toNat?":
-            return show_opt(rt.option_map(f, leanto_impl_string_to_nat_(arg)))
+            return show_opt(rt.option_map(f2, leanto_impl_string_to_nat_(arg)))
         elif which == "toInt?":
             return show_opt(rt.option_map(lambda a: rt.nat_repr(a), leanto_impl_string_to_int_(arg)))
         elif which == "isNat":
@@ -319,7 +325,7 @@ def run(which: str, arg: str) -> str:
                             y10: int
                             x76 = leanto_impl_string_to_int_(head4)
                             if x76 is None:
-                                y10 = f2(None)
+                                y10 = f(None)
                             else:
                                 val2 = x76
                                 y10 = val2
@@ -336,7 +342,7 @@ def run(which: str, arg: str) -> str:
                             elif which == "i53":
                                 x87 = leanto_impl_string_to_int_(head3)
                                 if x87 is None:
-                                    return jp2(f2(None))
+                                    return jp2(f(None))
                                 else:
                                     val4 = x87
                                     return jp2(val4)
@@ -668,40 +674,128 @@ def run(which: str, arg: str) -> str:
                                                 y33 = rt.list_cons("generic", tail15)
                                     else:
                                         y34: tuple[str, ...]
-                                        if head15 == "alias":
+                                        if head15 == "partial":
                                             if len(tail15) == 0:
-                                                y34 = rt.list_cons("alias", tail15)
+                                                y34 = rt.list_cons("partial", tail15)
                                             else:
                                                 head24 = tail15[0]
                                                 tail24 = tail15[1:]
                                                 if len(tail24) == 0:
-                                                    x377 = leanto_impl_string_to_nat_(arg)
-                                                    if x377 is None:
-                                                        return run_alias(head24, 0)
-                                                    else:
-                                                        val18 = x377
-                                                        return run_alias(head24, val18)
+                                                    return run_partial(head24, arg)
                                                 else:
-                                                    y34 = rt.list_cons("alias", tail15)
+                                                    y34 = rt.list_cons("partial", tail15)
                                         else:
                                             y35: tuple[str, ...]
-                                            if head15 == "perf":
+                                            if head15 == "usize":
                                                 if len(tail15) == 0:
-                                                    y35 = rt.list_cons("perf", tail15)
+                                                    y35 = rt.list_cons("usize", tail15)
                                                 else:
                                                     head25 = tail15[0]
                                                     tail25 = tail15[1:]
                                                     if len(tail25) == 0:
-                                                        x387 = leanto_impl_string_to_nat_(arg)
-                                                        if x387 is None:
-                                                            return run_perf(head25, 0)
-                                                        else:
-                                                            val19 = x387
-                                                            return run_perf(head25, val19)
+                                                        return run_u_size(head25, arg)
                                                     else:
-                                                        y35 = rt.list_cons("perf", tail15)
+                                                        y35 = rt.list_cons("usize", tail15)
                                             else:
-                                                return f3(x316)
+                                                y36: tuple[str, ...]
+                                                if head15 == "print":
+                                                    if len(tail15) == 0:
+                                                        y36 = rt.list_cons("print", tail15)
+                                                    else:
+                                                        head26 = tail15[0]
+                                                        tail26 = tail15[1:]
+                                                        if len(tail26) == 0:
+                                                            return run_printing(head26, arg)
+                                                        else:
+                                                            y36 = rt.list_cons("print", tail15)
+                                                else:
+                                                    y37: tuple[str, ...]
+                                                    if head15 == "globals":
+                                                        if len(tail15) == 0:
+                                                            y37 = rt.list_cons("globals", tail15)
+                                                        else:
+                                                            head27 = tail15[0]
+                                                            tail27 = tail15[1:]
+                                                            if len(tail27) == 0:
+                                                                return run_globals(head27, arg)
+                                                            else:
+                                                                y37 = rt.list_cons("globals", tail15)
+                                                    else:
+                                                        y38: tuple[str, ...]
+                                                        if head15 == "collide":
+                                                            if len(tail15) == 0:
+                                                                y38 = rt.list_cons("collide", tail15)
+                                                            else:
+                                                                head28 = tail15[0]
+                                                                tail28 = tail15[1:]
+                                                                if len(tail28) == 0:
+                                                                    return run_collide(head28, arg)
+                                                                else:
+                                                                    y38 = rt.list_cons("collide", tail15)
+                                                        else:
+                                                            def jp3(y39: tuple[str, ...]) -> str:
+                                                                return f3(y39)
+                                                            if head15 == "nest":
+                                                                if len(tail15) == 0:
+                                                                    return jp3(rt.list_cons("nest", tail15))
+                                                                else:
+                                                                    head29 = tail15[0]
+                                                                    tail29 = tail15[1:]
+                                                                    y40: str
+                                                                    if head29 == "both":
+                                                                        if len(tail29) == 0:
+                                                                            x411 = leanto_impl_string_to_nat_(arg)
+                                                                            if x411 is None:
+                                                                                y40 = both_labels(0)
+                                                                            else:
+                                                                                val18 = x411
+                                                                                y40 = both_labels(val18)
+                                                                        else:
+                                                                            y40 = f3(rt.list_cons("nest", rt.list_cons("both", tail29)))
+                                                                    else:
+                                                                        return jp3(rt.list_cons("nest", tail15))
+                                                                    return y40
+                                                            else:
+                                                                y41: tuple[str, ...]
+                                                                if head15 == "alias":
+                                                                    if len(tail15) == 0:
+                                                                        y41 = rt.list_cons("alias", tail15)
+                                                                    else:
+                                                                        head30 = tail15[0]
+                                                                        tail30 = tail15[1:]
+                                                                        if len(tail30) == 0:
+                                                                            x424 = leanto_impl_string_to_nat_(arg)
+                                                                            if x424 is None:
+                                                                                return run_alias(head30, 0)
+                                                                            else:
+                                                                                val19 = x424
+                                                                                return run_alias(head30, val19)
+                                                                        else:
+                                                                            y41 = rt.list_cons("alias", tail15)
+                                                                else:
+                                                                    y42: tuple[str, ...]
+                                                                    if head15 == "perf":
+                                                                        if len(tail15) == 0:
+                                                                            y42 = rt.list_cons("perf", tail15)
+                                                                        else:
+                                                                            head31 = tail15[0]
+                                                                            tail31 = tail15[1:]
+                                                                            if len(tail31) == 0:
+                                                                                x434 = leanto_impl_string_to_nat_(arg)
+                                                                                if x434 is None:
+                                                                                    return run_perf(head31, 0)
+                                                                                else:
+                                                                                    val20 = x434
+                                                                                    return run_perf(head31, val20)
+                                                                            else:
+                                                                                y42 = rt.list_cons("perf", tail15)
+                                                                    else:
+                                                                        return f3(x316)
+                                                                    return f3(y42)
+                                                                return f3(y41)
+                                                        return f3(y38)
+                                                    return f3(y37)
+                                                return f3(y36)
                                             return f3(y35)
                                         return f3(y34)
                                     return f3(y33)
