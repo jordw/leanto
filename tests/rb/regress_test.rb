@@ -55,12 +55,12 @@ class RegressTest < Minitest::Test
     assert_equal [[1, -2], [3], []], [0, 1, 2].map { R.row([[1, -2], [3]], _1) }
   end
 
-  # lean.rb (`module Lean`) loads even when a module `Lean::Data` exists
-  # first: it writes `::Data.define`
+  # lean_lib.rb (`module Fixtures::LeanLib`) loads even when a module
+  # `Fixtures::LeanLib::Data` exists first: it writes `::Data.define`
   def test_data_define_with_a_data_module_loaded_first
-    lean = File.expand_path("gen/lean.rb", __dir__)
-    script = "module Lean; module Data; end; end; require #{lean.dump}; " \
-             "print Lean::BEq.new(beq: 1).beq"
+    lean = File.expand_path("gen/fixtures/lean_lib.rb", __dir__)
+    script = "module Fixtures; module LeanLib; module Data; end; end; end; require #{lean.dump}; " \
+             "print Fixtures::LeanLib::BEq.new(beq: 1).beq"
     out, err, status = Open3.capture3(RbConfig.ruby, "-w", "-e", script)
     assert status.success?, err
     assert_equal "1", out

@@ -221,8 +221,10 @@ can still use it:
 | Ruby | `private_constant` / `private_class_method` | public |
 
 Everything leanto generates from Lean's own library goes into one file:
-`Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, package `lean` in Go,
-module `lean` in Rust.
+`Lean.ts`, `lean.py`, `lean/Lean.java`, package `lean` in Go, module `lean`
+in Rust. In Ruby it is `<root>/lean_lib.rb`, module `<Root>::LeanLib` (for
+`leanto gen Billing`: `Billing::LeanLib`), so that two generated libraries
+loaded into one process never share it.
 
 ## Errors in your editor
 

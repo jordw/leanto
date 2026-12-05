@@ -27,8 +27,7 @@ for f in expect/*.lean; do
   script="$out/expect/$name.rb"
   { echo '# frozen_string_literal: true'
     echo 'require_relative "../../../harness"'
-    echo 'Dir[File.join(__dir__, "../../../gen/shelf/**/*.rb")].sort.each { |f| require f }'
-    lake env lean "$f" | grep '^chk(\|^raises(' ; } > "$script"
+    lake env lean "$f" | grep '^chk(\|^raises(\|^rb: ' | sed 's/^rb: //'; } > "$script"
   echo "== $f"
   ruby -w "$script"
 done

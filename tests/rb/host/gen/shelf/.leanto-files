@@ -1,5 +1,5 @@
-lean.rb
 runtime.rb
 shelf/array.rb
 shelf/consts.rb
+shelf/lean_lib.rb
 shelf/string.rb

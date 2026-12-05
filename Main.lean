@@ -81,7 +81,7 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   let mods := if lang == "rs" then mods else Leanto.IR.InPlace.inPlace
     { arrays := false, conses := true, strings := lang != "ts" } mods
   let files := match lang with
-    | "rb" => Leanto.Backend.Ruby.generate mods tsCodecs
+    | "rb" => Leanto.Backend.Ruby.generate mods tsCodecs mod.getRoot
     | "rs" => Leanto.Backend.Rust.generate mod mods tsCodecs
     | "py" => Leanto.Backend.Python.generate mods tsCodecs
     | "go" => Leanto.Backend.Go.generate mods goModule tsCodecs

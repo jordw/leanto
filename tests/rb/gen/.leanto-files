@@ -15,6 +15,7 @@ fixtures/collections.rb
 fixtures/deep.rb
 fixtures/finite.rb
 fixtures/generic_option.rb
+fixtures/lean_lib.rb
 fixtures/lib.rb
 fixtures/nested_option.rb
 fixtures/numbers.rb
@@ -29,5 +30,4 @@ fixtures/trees.rb
 fixtures/unused_param.rb
 fixtures/updates.rb
 fixtures/visibility.rb
-lean.rb
 runtime.rb

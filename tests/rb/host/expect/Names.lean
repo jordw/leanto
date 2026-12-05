@@ -3,6 +3,7 @@ open Shelf.Rb Shelf.Consts
 
 -- Lean names that are Ruby constants (finding #2 of audit/rb/REPORT.md)
 def checks : List String := [
+  loadTree "shelf",
   chk "useBoth" "Shelf::Consts.use_both(Shelf::Consts::Leanto.new(n: 5), Shelf::Consts::Shelf.new(v: 2))"
     (useBoth ⟨5⟩ ⟨2⟩),
   chk "strBuild" "Shelf::Consts.str_build(12)" (strBuild 12),

@@ -49,6 +49,18 @@ instance [ToRb ε] [ToRb α] : ToRb (Except ε α) :=
 def chk [ToRb α] (label call : String) (v : α) : String :=
   s!"chk({esc label}, -> \{ {call} }, {rb v})"
 
+/-- `call` (Ruby) must raise the exception class `cls`: a host error, which
+Lean has no counterpart for. -/
+def raises (label cls call : String) : String :=
+  s!"raises({esc label}, {cls}, -> \{ {call} })"
+
+/-- A line of Ruby, copied into the check script as it is. -/
+def raw (code : String) : String := "rb: " ++ code
+
+/-- Load every file of the generated tree `gen/<dir>`. -/
+def loadTree (dir : String) : String :=
+  raw s!"Dir[File.join(__dir__, \"../../../gen/{dir}/**/*.rb\")].sort.each \{ |f| require f }"
+
 def emit (lines : List String) : IO Unit := do
   for l in lines do IO.println l
 
