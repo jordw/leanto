@@ -562,6 +562,15 @@ module Fixtures
               m1 = build(n)
               m2 = ::Leanto::Rt.map_insert(m1, n, n)
               (0...n).to_a.reduce(0) { |acc, i7| acc + ::Leanto::Rt.map_get_d(m1, i7, 0) + ::Leanto::Rt.map_get_d(m2, i7 + 1, 0) }.to_s
+            elsif w == "mapGetPresent"
+              m = build(n)
+              (0...n + 1).to_a.reduce(0, &->(acc2, k) {
+                if ::Leanto::Rt.map_contains(m, k)
+                  acc2 + ::Leanto::Rt.map_get_present(m, k)
+                else
+                  acc2
+                end
+              }).to_s
             else
               "0"
             end

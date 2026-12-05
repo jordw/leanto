@@ -78,7 +78,7 @@ which the benchmarks cannot resolve.
 | `list_at_drop` (never produced: a name left in Go.lean's type inference) | — | — | — | — | — | — | — | — | |
 | `map_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `map_insert`, `map_insert_if_new`, `map_erase`, `map_alter`, `map_alter_boxed`, `map_modify` | O(1) unique, O(n) shared | O(1) on the newest version (a `PMap`, design.md §3.4); an older one copies O(n) once | same | same | same | same | O(log n) unique (a `BTreeMap`), O(n) shared | Rust (log n) | `perf.mapInsert` |
-| `map_get`, `map_get_d`, `map_get_present`, `map_get_boxed`, `map_contains`, `map_size`, `map_is_empty` | O(1) | O(1); the first read of an older version rebuilds it, O(n) once | same | same | same | same | O(log n) | Rust (log n) | `perf.mapTwoVersions` |
+| `map_get`, `map_get_d`, `map_get_present`, `map_get_boxed`, `map_contains`, `map_size`, `map_is_empty` | O(1) | O(1); the first read of an older version rebuilds it, O(n) once | same | same | same | same | O(log n) | Rust (log n) | `perf.mapTwoVersions`, `perf.mapGetPresent` |
 | `map_union`, `map_insert_many`, `set_insert_many` | O(m) into a unique map | O(m) on the newest version | same | same | same | same | O(m log n) | Rust (log n) | |
 | `map_inter`, `map_diff`, `map_filter`, `set_filter`, `map_all`, `map_any`, `set_all`, `set_any`, `set_eq`, `map_of_list`, `set_of_list`, `map_keys`, `map_values`, `map_to_list` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) (O(n log n) to build) | Rust (log n) | |
 

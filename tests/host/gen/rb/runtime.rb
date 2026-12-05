@@ -65,7 +65,20 @@ module Leanto
       end
 
       def [](k) = @lock.synchronize { own[k] }
-      def fetch(...) = to_h.fetch(...)
+      # `Hash#fetch`, without copying the entries (the block runs unlocked)
+      def fetch(k, *default)
+        found = true
+        v = @lock.synchronize do
+          d = own
+          d.key?(k) ? d[k] : (found = false)
+        end
+        return v if found
+        return yield(k) if block_given?
+        return default[0] unless default.empty?
+
+        raise KeyError.new("key not found: #{k.inspect}", receiver: self, key: k)
+      end
+
       def key?(k) = @lock.synchronize { own.key?(k) }
       alias include? key?
       alias member? key?

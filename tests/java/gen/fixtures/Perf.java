@@ -611,6 +611,15 @@ public final class Perf {
             Map<BigInteger, BigInteger> m1 = build(n);
             Map<BigInteger, BigInteger> m2 = Rt.mapInsert(m1, n, n);
             return Rt.foldl(Rt.range(n), BigInteger.ZERO, (BigInteger acc, BigInteger i7) -> acc.add(Rt.mapGetD(m1, i7, BigInteger.ZERO)).add(Rt.mapGetD(m2, i7.add(BigInteger.ONE), BigInteger.ZERO))).toString();
+          } else if (w.equals("mapGetPresent")) {
+            Map<BigInteger, BigInteger> m = build(n);
+            return Rt.foldl(Rt.range(n.add(BigInteger.ONE)), BigInteger.ZERO, (BigInteger acc2, BigInteger k) -> {
+              if (m.containsKey(k)) {
+                return acc2.add(m.get(k));
+              } else {
+                return acc2;
+              }
+            }).toString();
           } else {
             return "0";
           }
