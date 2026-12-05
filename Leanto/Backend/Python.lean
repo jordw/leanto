@@ -406,7 +406,8 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .construct t c fs => do
     let ctx ← read
     match ctx.types[t]? with
-    | some (.enum ..) => return (strLit c, 17)
+    -- an enum value is its JSON string, Lean's name
+    | some (.enum _ cs ts) => return (strLit (enumTag cs ts c), 17)
     | some (.union ..) =>
       let cls ← useSymbol (t ++ Name.mkSimple c)
       return (s!"{cls}({← kwargs fs})", 16)
@@ -889,8 +890,11 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let isEnum := match decl with | some (.enum ..) => true | _ => false
     let (tparams, ctors) : List String × List String := match decl with
       | some (.union _ ps cs) => (ps, cs.map Ctor.name)
-      | some (.enum _ cs) => ([], cs)
+      | some (.enum _ cs _) => ([], cs)
       | _ => ([], [])
+    let enumStr (c : String) : String := match decl with
+      | some (.enum _ cs ts) => enumTag cs ts c
+      | _ => c
     let ctorFields (c : String) : List Field := match decl with
       | some (.union _ _ cs) => (cs.find? (fun (k : Ctor) => k.name == c)).map (·.fields) |>.getD []
       | _ => []
@@ -899,7 +903,7 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let sub := tparams.zip targs
     let mut out := s!"{pad}match {← expr d 0}:\n"
     for .mk c bs b in arms do
-      let pat ← if isEnum then pure (strLit c) else do
+      let pat ← if isEnum then pure (strLit (enumStr c)) else do
         let cls ← useSymbol (n ++ Name.mkSimple c)
         let counts := countBlock none {} b
         let fty (f : String) : Ty := ((ctorFields c).find? (fun (x : Field) => x.name == f)).map (fun (x : Field) => substTy sub x.ty) |>.getD .unit
@@ -978,8 +982,9 @@ def typeDecl (d : TypeDecl) : PM (List String) := do
   let name ← useSymbol d.name
   match d with
   | .struct _ ps fs => return [← dataclass name ps fs (recursiveType (← read).types d.name)]
-  | .enum _ cs =>
-    return [s!"type {name} = {← useStd "Literal"}[{", ".intercalate (cs.map strLit)}]\n"]
+  | .enum _ cs ts =>
+    return [s!"type {name} = {← useStd "Literal"}[{", ".intercalate (cs.map (strLit ∘ enumTag cs ts))}]
+"]
   | .union n ps cs =>
     let classes ← cs.mapM fun c => do
       let used := c.fields.flatMap (tyVars ·.ty)
@@ -1101,10 +1106,10 @@ def encField (f : Field) : PM String := do
   let e ← match f.ty with
     | .string | .bool | .char => pure v
     | t => pure s!"{← codecOf t}.encode_value({v})"
-  return s!"{strLit (TS.fieldId f.name)}: {e}"
+  return s!"{strLit f.jsonKey}: {e}"
 
 def decField (f : Field) : PM String := do
-  return s!"{member f.name}={← rt "decode_field"}(o, path, {strLit (TS.fieldId f.name)}, {← codecOfR f.refine f.ty})"
+  return s!"{member f.name}={← rt "decode_field"}(o, path, {strLit f.jsonKey}, {← codecOfR f.refine f.ty})"
 
 /-- `return <e>` at indentation `ind` (its first line unindented), or, when
 constructor `ctor` of type `n` has invariants, `v = <e>`, a check of each
@@ -1141,11 +1146,11 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
     | .union n _ cs =>
       let arms ← cs.mapM fun c => do return (c, ← useSymbol (n ++ Name.mkSimple c.name))
       let encArm (c : Ctor) (ind : Nat) : PM String := do
-        return s!"return {itemLines "{" "}" (s!"\"tag\": {strLit c.name}" :: (← c.fields.mapM encField)) ind}\n"
+        return s!"return {itemLines "{" "}" (s!"\"tag\": {strLit c.jsonTag}" :: (← c.fields.mapM encField)) ind}\n"
       let decArm (c : Ctor) (cls : String) (ind : Nat) : PM String := do
         checkedReturn n c.name (itemLines s!"{cls}(" ")" (← c.fields.mapM decField) ind) ind
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
-      let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tagTuple (cs.map (·.name))})"
+      let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tagTuple (cs.map (·.jsonTag))})"
       let mut enc := ""
       let mut dec := s!"        o = {obj}(j, path, {what})\n"
       match arms.reverse with
@@ -1154,7 +1159,7 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
         dec := dec ++ (if rest.isEmpty then s!"        {decTag}\n" else s!"        tag = {decTag}\n")
         for (c, cls) in rest.reverse do
           enc := enc ++ s!"        if isinstance(v, {cls}):\n            {← encArm c 3}"
-          dec := dec ++ s!"        if tag == {strLit c.name}:\n            {← decArm c cls 3}"
+          dec := dec ++ s!"        if tag == {strLit c.jsonTag}:\n            {← decArm c cls 3}"
         enc := enc ++ s!"        {← encArm lc 2}"
         dec := dec ++ s!"        {← decArm lc lcls 2}"
       pure (enc, dec)
@@ -1168,8 +1173,8 @@ def codecDecl (d : TypeDecl) : PM String := do
   let codec ← rt "Codec"
   let doc := s!"JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5)."
   match d, TSCodec.params d with
-  | .enum _ cs, _ =>
-    return s!"{name}: {codec}[{← useSymbol d.name}] = {← rt "enum_codec"}({strLit tsName}, {tagTuple cs})\n\"\"\"{doc}\"\"\"\n"
+  | .enum _ cs ts, _ =>
+    return s!"{name}: {codec}[{← useSymbol d.name}] = {← rt "enum_codec"}({strLit tsName}, {tagTuple (cs.map (enumTag cs ts))})\n\"\"\"{doc}\"\"\"\n"
   | _, [] =>
     let t ← useSymbol d.name
     let body ← codecBody d tsName t

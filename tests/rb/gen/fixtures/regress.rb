@@ -44,6 +44,15 @@ module Fixtures
 
     Cross = ::Data.define(:k)
 
+    Mode = %i[on_ off].freeze
+
+    module Move
+      Go_ = ::Data.define(:steps)
+      Stay = ::Data.define
+    end
+
+    Odd = ::Data.define(:get_, :head_, :tag, :mode, :move)
+
     module_function
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419)
@@ -568,17 +577,22 @@ module Fixtures
       append_loop_for_in_loop(xss, xss, out)
     end
 
-    # Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427)
+    # Lean: `Fixtures.Regress.oddSample` (Fixtures/Regress.lean:450)
+    def odd_sample
+      [Odd.new(get_: 3, head_: "h", tag: "t", mode: :on_, move: Move::Go_.new(steps: 2)), *[Odd.new(get_: nil, head_: "", tag: "", mode: :off, move: Move::Stay.new), *[]]]
+    end
+
+    # Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:456)
     def init(n)
       n + 100
     end
 
-    # Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431)
+    # Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:460)
     def main(n)
       n * 2
     end
 
-    # Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433)
+    # Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462)
     def uses_init(n)
       main(init(n))
     end
@@ -814,6 +828,60 @@ module Fixtures
         lambda do |j, path|
           o = Leanto::Rt.decode_object(j, path, "a Cross (an object)")
           Cross.new(k: Leanto::Rt.decode_field(o, path, "k", Leanto::Rt.nat_codec))
+        end
+      )
+    end
+
+    # JSON codec of `Mode` (Lean `Fixtures.Regress.Mode`, docs/design.md §3.5).
+    def mode_codec
+      @mode_codec ||= Leanto::Rt.enum_codec("Mode", { "on'" => :on_, "off" => :off }.freeze)
+    end
+
+    # JSON codec of `Move` (Lean `Fixtures.Regress.Move`, docs/design.md §3.5).
+    def move_codec
+      @move_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Move::Go_ then {
+            "tag" => "go'",
+            "steps" => Leanto::Rt.nat_codec.encode_value(v.steps),
+          }
+          else { "tag" => "stay" }
+          end
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Move (an object with a \"tag\")")
+          case Leanto::Rt.decode_tag(o, path, "Move", ["go'", "stay"])
+          when "go'" then Move::Go_.new(
+            steps: Leanto::Rt.decode_field(o, path, "steps", Leanto::Rt.nat_codec),
+          )
+          else Move::Stay.new
+          end
+        end
+      )
+    end
+
+    # JSON codec of `Odd` (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5).
+    def odd_codec
+      @odd_codec ||= Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "get?" => Leanto::Rt.option_codec(Leanto::Rt.nat_codec).encode_value(v.get_),
+            "head!" => v.head_,
+            "tag_" => v.tag,
+            "mode" => mode_codec.encode_value(v.mode),
+            "move" => move_codec.encode_value(v.move),
+          }
+        end,
+        lambda do |j, path|
+          o = Leanto::Rt.decode_object(j, path, "a Odd (an object)")
+          Odd.new(
+            get_: Leanto::Rt.decode_field(o, path, "get?", Leanto::Rt.option_codec(Leanto::Rt.nat_codec)),
+            head_: Leanto::Rt.decode_field(o, path, "head!", Leanto::Rt.string_codec),
+            tag: Leanto::Rt.decode_field(o, path, "tag_", Leanto::Rt.string_codec),
+            mode: Leanto::Rt.decode_field(o, path, "mode", mode_codec),
+            move: Leanto::Rt.decode_field(o, path, "move", move_codec),
+          )
         end
       )
     end

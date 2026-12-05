@@ -381,6 +381,8 @@ public final class Codecs {
         },
         (j, path) -> {
           Map<String, JsonValue> o = decodeObject(j, path, what);
+          // exactly one of the two (docs/design.md §3.5)
+          if (o.containsKey("ok") && o.containsKey("error")) throw expected(path, what, j);
           if (o.containsKey("ok")) return new Result.Ok<E, A>(a.decodeValue(o.get("ok"), keyPath(path, "ok")));
           if (o.containsKey("error")) return new Result.Err<E, A>(e.decodeValue(o.get("error"), keyPath(path, "error")));
           throw expected(path, what, j);

@@ -14,7 +14,9 @@ same() { # same <committed> <fresh>: equal, or rewritten with --update
 echo "== billing: lake build (logic, specs, proofs)"
 lake build -q
 echo "== billing: leanto check Specs Proofs"
-lake exe leanto check Specs Proofs | tail -n 1
+# (not `| tail`: sh has no pipefail, so the pipe would hide a failure)
+if out="$(lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
+else echo "$out"; exit 1; fi
 
 echo "== billing: the tested-only spec (vectors/Dates.lean)"
 lake env lean --run vectors/Dates.lean

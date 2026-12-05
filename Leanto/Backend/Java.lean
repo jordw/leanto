@@ -987,7 +987,7 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       return ← block (dflt.getD [.unreachable_]) ind
     let tyRef ← useSymbol n
     match decl with
-    | some (.enum _ cs) =>
+    | some (.enum _ cs _) =>
       -- every arm a `return e`: a `switch` expression, checked for exhaustiveness
       let simple := arms.filterMap fun | .mk c _ [.return_ e] => some (c, e) | _ => none
       if simple.length == arms.length && (dflt.isNone || match dflt with | some [.return_ _] => true | _ => false) then
@@ -1176,12 +1176,12 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let encFields (fs : List Field) (val : Field → String) (first : Bool) : PM (List String) := do
     let parts ← fs.zipIdx.mapM fun (f, i) => do
       return (if i == 0 && first then [] else ["out.append(',');"]) ++
-        [s!"{cs}.key(out, {strLit (TS.fieldId f.name)});",
+        [s!"{cs}.key(out, {strLit f.jsonKey});",
          s!"{← codecOf vars f.ty}.encodeInto({val f}, out);"]
     return parts.flatten
   let decArgs (fs : List Field) : PM String := do
     let as ← fs.mapM fun f => do
-      return s!"{cs}.decodeField(o, path, {strLit (TS.fieldId f.name)}, {← codecOfR vars f.refine f.ty})"
+      return s!"{cs}.decodeField(o, path, {strLit f.jsonKey}, {← codecOfR vars f.refine f.ty})"
     return ", ".intercalate as
   -- the invariants of constructor `c` (`""`: the structure's), checked on `v`
   let checks (c : String) : PM (List String) := do
@@ -1204,19 +1204,19 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
         let ret := if chk.isEmpty then [s!"return new {selfTy}({args});"] else
           [s!"var v = new {selfTy}({args});"] ++ chk ++ ["return v;"]
         pure (enc, s!"var o = {cs}.decodeObject(j, path, {what});" :: ret)
-    | .enum _ ctors =>
-      let arms := ctors.map fun c => s!"  case {escape (TS.sanitize c)} -> {strLit c};"
-      let tags := ", ".intercalate (ctors.map strLit)
+    | .enum _ ctors ts =>
+      let arms := ctors.map fun c => s!"  case {escape (TS.sanitize c)} -> {strLit (enumTag ctors ts c)};"
+      let tags := ", ".intercalate (ctors.map (strLit ∘ enumTag ctors ts))
       pure ([s!"{cs}.str(out, switch (v) \{"] ++ arms ++ ["});"],
         [s!"return {self}.values()[{cs}.decodeEnum(j, path, {strLit tsName}, {tags})];"])
     | .union _ _ ctors =>
       let arms ← ctors.mapM fun c => do
         let r := s!"{self}.{← ctorName d.name c.name}"
-        let body := ["out.append('{');", s!"{cs}.key(out, \"tag\");", s!"{cs}.str(out, {strLit c.name});"] ++
+        let body := ["out.append('{');", s!"{cs}.key(out, \"tag\");", s!"{cs}.str(out, {strLit c.jsonTag});"] ++
           (← encFields c.fields (fun f => s!"c.{member f.name}()") false) ++ ["out.append('}');"]
         return [s!"  case {r}{tp} c -> \{"] ++ body.map ("    " ++ ·) ++ ["  }"]
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
-      let tags := ", ".intercalate (ctors.map (strLit ·.name))
+      let tags := ", ".intercalate (ctors.map (strLit ·.jsonTag))
       let build (c : Ctor) : PM String := do
         return s!"new {self}.{← ctorName d.name c.name}{tp}({← decArgs c.fields})"
       let call := s!"{cs}.decodeTag(o, path, {strLit tsName}, {tags})"
@@ -1333,7 +1333,7 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
     let inner := if ctor.isEmpty || codec.isEmpty then ctor ++ codec else ctor ++ "\n" ++ codec
     let body := if inner.isEmpty then "{}" else s!"\{\n{inner}{pad}}"
     return s!"{doc}{pad}{access (← read).mod d.name}record {name}{← typeParams ps}({← comps fs}) {body}\n"
-  | .enum _ cs =>
+  | .enum _ cs _ =>
     let consts := ", ".intercalate (cs.map (escape ∘ TS.sanitize))
     let consts := if codec.isEmpty then consts else consts ++ ";\n\n" ++ String.ofList (codec.toList.reverse.dropWhile (· == '\n')).reverse
     return s!"{doc}{pad}{access (← read).mod d.name}enum {name} \{\n{pad}  {consts}\n{pad}}\n"

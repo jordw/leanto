@@ -39,6 +39,13 @@ hit the first two items below.
   both would be one file. `leanto gen` stops with an error naming both
   modules (any language whose two output paths would be equal, or equal but
   for case, which is one file on macOS and Windows). Rename one.
+- **`sorry`, user `@[implemented_by]`, and unproved user `@[csimp]`
+  lemmas** behind exported code, on purpose: a `sorry` (even in a proof,
+  `Nat53.mk n (by sorry)`) lets a value break its type; `@[implemented_by
+  g]` on your `f` means Lean runs `g` while your proofs are about `f`; a
+  `@[csimp]` lemma proved with `sorry` or a non-standard axiom changes the
+  compiled code unchecked. Each is a located error naming the declaration.
+  A `@[csimp]` lemma proved with the standard axioms is fine.
 - **Polymorphic recursion through `Option`**: a function that calls
   itself at a deeper `Option` (`f n (some a)` inside `f : Nat → α → Nat`).
   TypeScript, Ruby and Python need a copy of generic code per depth of

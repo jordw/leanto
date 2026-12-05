@@ -116,9 +116,11 @@ namespace EncodeJson.Deriving
 
 open Lean Elab Command Term Meta Deriving
 
-/-- The JSON key of a field: `tag` is `tag_` (the discriminant of unions). -/
+/-- The JSON key of a field: its Lean name as written (`get?`, not escaped
+as `«…»`); `tag` is `tag_` (the discriminant of unions). The generated
+codecs use the same keys (Leanto/Lower.lean, `IR.Field.key`). -/
 def key (n : Name) : String :=
-  let s := n.eraseMacroScopes.toString
+  let s := n.eraseMacroScopes.toString (escape := false)
   if s == "tag" then "tag_" else s
 
 def mkBody (ctx : Deriving.Context) (header : Header) (indVal : InductiveVal) :

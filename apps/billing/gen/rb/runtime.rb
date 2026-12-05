@@ -330,6 +330,7 @@ module Leanto
     # decides which): in place, returning the array.
     def push_owned(xs, x) = xs << x
 
+    # `ys` may be `xs` itself (`a ++ a`): `concat` copies it first
     def append_owned(xs, ys) = xs.concat(ys)
 
     def array_set_owned(xs, i, v)
@@ -567,17 +568,31 @@ module Leanto
       def decode_value(j, path = "$") = @dec.(j, path)
     end
 
-    # The deepest nesting of arrays and objects `parse_json` accepts: the codecs
-    # recurse once per level, so a deeper document is rejected (a DecodeError)
-    # before it can overflow the stack. Every backend has the same limit
-    # (docs/limitations.md).
-    MAX_JSON_DEPTH = 512
+    # A repeated key in a JSON object, which Lean's parser rejects.
+    class DuplicateKey < StandardError
+      attr_reader :key
+
+      def initialize(key)
+        super(key)
+        @key = key
+      end
+    end
+
+    # The objects `parse_json` builds: a `Hash` that rejects a repeated key
+    # (docs/design.md §3.5; `JSON.parse` keeps the last).
+    class JsonObject < Hash
+      def []=(key, value)
+        raise DuplicateKey.new(key) if key?(key)
+
+        super
+      end
+    end
 
     # JSON text, parsed (deeply frozen).
     def parse_json(text)
-      JSON.parse(text, freeze: true, max_nesting: MAX_JSON_DEPTH)
-    rescue JSON::NestingError
-      raise DecodeError.new("$", "nested too deeply (more than #{MAX_JSON_DEPTH} arrays and objects)")
+      JSON.parse(text, freeze: true, max_nesting: false, object_class: JsonObject)
+    rescue DuplicateKey => e
+      raise DecodeError.new("$", "duplicate key #{JSON.generate(e.key)} in an object")
     rescue JSON::ParserError => e
       raise DecodeError.new("$", "not JSON: #{e.message}")
     end
@@ -734,31 +749,6 @@ module Leanto
       )
     end
 
-    # `Fin n`: a `Nat` below `n`.
-    def fin_codec(bound)
-      Codec.new(ENC_BIG, lambda { |j, path|
-        n = decode_big(j, path, "a Nat", false)
-        raise DecodeError.new(path, "#{n} is out of range for Fin #{bound}") if n >= bound
-
-        n
-      })
-    end
-
-    # `Vector α n`: a JSON array of exactly `n` elements.
-    def vector_codec(a, size)
-      list = list_codec(a)
-      Codec.new(
-        ->(v) { list.encode_value(v) },
-        lambda { |j, path|
-          if j.is_a?(Array) && j.length != size
-            raise DecodeError.new(path, "expected a Vector of #{size} elements, got an array of #{j.length}")
-          end
-
-          list.decode_value(j, path)
-        }
-      )
-    end
-
     # `Option α` for an `α` whose encoding is never `null`: `nil` for `none`,
     # the value for `some`. A nullable `α` takes `boxed_option_codec`.
     def option_codec(a)
@@ -794,6 +784,8 @@ module Leanto
         ->(v) { v.is_a?(Ok) ? { "ok" => a.encode_value(v.value) } : { "error" => e.encode_value(v.error) } },
         lambda { |j, path|
           o = decode_object(j, path, EXCEPT_SHAPE)
+          # exactly one of the two (docs/design.md §3.5)
+          fail_decode(path, EXCEPT_SHAPE, j) if o.key?("ok") && o.key?("error")
           if o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
           elsif o.key?("error") then Err.new(e.decode_value(o["error"], key_path(path, "error")))
           else fail_decode(path, EXCEPT_SHAPE, j)

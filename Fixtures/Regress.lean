@@ -424,6 +424,35 @@ backend, not a call of the library's quadratic loop. -/
 #guard appendLoop [[1], [], [2, 3]] = [1, 2, 3]
 #guard (liveTag [("a", 1), ("b", 2)] [("a", 1)] "a", liveTag [("a", 1), ("a", 2)] [("a", 1)] "a") = (false, true)
 
+/-! ### 21. Names that are not identifiers in JSON
+
+A field `get?` is the property `get_` in generated code, but its JSON key is
+Lean's name, `"get?"`, as `Leanto.EncodeJson` writes it; likewise the
+constructors `on'` and `go'` (enum strings and union tags). Generated codecs
+used the generated names (audit/fuzz FZ-03); tests/vectors/Codecs.lean
+(`regress.odd`) checks every language against Lean's encoder. -/
+
+@[leanto] inductive Mode where
+  | on'
+  | off
+
+@[leanto] inductive Move where
+  | go' (steps : Nat)
+  | stay
+
+@[leanto] structure Odd where
+  get? : Option Nat
+  head! : String
+  tag : String
+  mode : Mode
+  move : Move
+
+@[leanto] def oddSample : List Odd :=
+  [{ get? := some 3, head! := "h", tag := "t", mode := .on', move := .go' 2 },
+   { get? := none, head! := "", tag := "", mode := .off, move := .stay }]
+
+#guard oddSample.length = 2
+
 /-- Helpers named like Go's package-level reserved functions (`init` and
 `main` take no arguments there): unexported, they get a trailing `_`
 (audit/go G5). -/

@@ -373,12 +373,159 @@ public final class Aliasing {
     return new Hold(Rt.panicUnless(BigInteger.ZERO.compareTo(BigInteger.valueOf(x2.size())) < 0, "Error: index out of bounds", Rt.set(x2, BigInteger.ZERO, i)), h.tags(), h.n().add(BigInteger.ONE));
   }
 
-  /** Lean: `Fixtures.Aliasing.instBEqTally` (Fixtures/Aliasing.lean:157) */
+  /** Lean: `Fixtures.Aliasing.selfAppend` (Fixtures/Aliasing.lean:155) */
+  private static List<BigInteger> selfAppend(List<BigInteger> a, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return a;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        a = Rt.append(a, a);
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.selfAppendField` (Fixtures/Aliasing.lean:160) */
+  private static St selfAppendField(St s, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return s;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        List<BigInteger> x4 = s.items();
+        s = new St(s.log(), s.votes(), Rt.append(x4, x4), s.n());
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.pushClosure` (Fixtures/Aliasing.lean:165) */
+  private static List<Function<Unit, BigInteger>> pushClosure(List<Function<Unit, BigInteger>> a, BigInteger x) {
+    if (x.equals(BigInteger.ZERO)) {
+      return a;
+    } else {
+      BigInteger n = Rt.natSub(x, BigInteger.ONE);
+      return pushClosure(Rt.push(a, (Unit x2) -> BigInteger.valueOf(a.size())), n);
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.pushHolder` (Fixtures/Aliasing.lean:170) */
+  private static Pair<List<BigInteger>, List<St>> pushHolder(List<BigInteger> a, List<St> hs, BigInteger x) {
+    hs = Rt.revOwn(hs);
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return new Pair<>(a, Rt.unrev(hs));
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        St h = new St(a, List.of(), List.of(), n);
+        a = Rt.push(a, n);
+        hs = Rt.pushOwned(hs, h);
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.pushInto` (Fixtures/Aliasing.lean:177) */
+  private static Pair<St, List<St>> pushInto(St s, BigInteger x) {
+    List<St> sStack = Rt.stackNew();
+    BigInteger depth = BigInteger.ZERO;
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        Pair<St, List<St>> result = new Pair<>(s, List.of());
+        while (true) {
+          if (depth.equals(BigInteger.ZERO)) {
+            return result;
+          } else {
+            depth = Rt.natSub(depth, BigInteger.ONE);
+            St s2 = Rt.stackTop(sStack);
+            sStack = Rt.stackPop(sStack);
+            Pair<St, List<St>> r2 = result;
+            Pair<St, List<St>> x102 = r2;
+            St fst2 = x102.fst();
+            List<St> snd2 = x102.snd();
+            result = new Pair<>(fst2, Rt.cons(s2, snd2));
+            continue;
+          }
+        }
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        sStack = Rt.stackPush(sStack, s);
+        depth = depth.add(BigInteger.ONE);
+        s = new St(Rt.push(s.log(), n), s.votes(), s.items(), s.n());
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.pushElem` (Fixtures/Aliasing.lean:184) */
+  private static List<List<BigInteger>> pushElem(List<List<BigInteger>> a, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return a;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        a = Rt.push(Rt.push(a, Rt.arrayGetD(a, BigInteger.ZERO, List.of())), Rt.push(List.of(), BigInteger.valueOf(a.size())));
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.hundred` (Fixtures/Aliasing.lean:189) */
+  private static BigInteger hundred(Unit x) {
+    return BigInteger.valueOf(100);
+  }
+
+  /** Lean: `Fixtures.Aliasing.setClosure` (Fixtures/Aliasing.lean:191) */
+  private static List<Function<Unit, BigInteger>> setClosure(List<Function<Unit, BigInteger>> a, BigInteger x) {
+    if (x.equals(BigInteger.ZERO)) {
+      return a;
+    } else {
+      BigInteger n = Rt.natSub(x, BigInteger.ONE);
+      return setClosure(Rt.panicUnless(BigInteger.ZERO.compareTo(BigInteger.valueOf(a.size())) < 0, "Error: index out of bounds", Rt.set(a, BigInteger.ZERO, (Unit x2) -> BigInteger.valueOf(a.size()).add(n))), n);
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.pushReads` (Fixtures/Aliasing.lean:196) */
+  private static List<BigInteger> pushReads(List<BigInteger> a, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return a;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        BigInteger x4 = BigInteger.valueOf(a.size());
+        a = Rt.pushOwned(a, x4.add(Rt.arrayGetD(a, BigInteger.ZERO, BigInteger.ZERO)).add(Rt.arrayFoldl((BigInteger x1, BigInteger x2) -> x1.add(x2), BigInteger.ZERO, a, BigInteger.ZERO, x4)));
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.strSelf` (Fixtures/Aliasing.lean:201) */
+  private static String strSelf(String s, BigInteger x) {
+    while (true) {
+      if (x.equals(BigInteger.ZERO)) {
+        return s;
+      } else {
+        BigInteger n = Rt.natSub(x, BigInteger.ONE);
+        s = s + s + Character.toString(Rt.charOfNat(BigInteger.valueOf(97).add(n)));
+        x = n;
+        continue;
+      }
+    }
+  }
+
+  /** Lean: `Fixtures.Aliasing.instBEqTally` (Fixtures/Aliasing.lean:215) */
   private static Lean.BEq<Tally> instBEqTally() {
     return new Lean.BEq<>((Tally x, Tally x2) -> instBEqTally_beq(x, x2));
   }
 
-  /** Lean: `Fixtures.Aliasing.instBEqTally.beq` (Fixtures/Aliasing.lean:157) */
+  /** Lean: `Fixtures.Aliasing.instBEqTally.beq` (Fixtures/Aliasing.lean:215) */
   private static boolean instBEqTally_beq(Tally x, Tally x2) {
     List<BigInteger> hits = x.hits();
     List<BigInteger> names = x.names();
@@ -393,7 +540,7 @@ public final class Aliasing {
     }
   }
 
-  /** Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:159) */
+  /** Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:217) */
   private static BigInteger pushUntil(List<BigInteger> arr, List<BigInteger> target, BigInteger x) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
@@ -419,7 +566,7 @@ public final class Aliasing {
     }
   }
 
-  /** Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:164) */
+  /** Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:222) */
   private static Tally tallyGo(Tally t, BigInteger x) {
     t = new Tally(Rt.own(t.hits()), Rt.own(t.names()));
     while (true) {
@@ -434,12 +581,12 @@ public final class Aliasing {
     }
   }
 
-  /** Lean: `Fixtures.Aliasing.noTally` (Fixtures/Aliasing.lean:169) */
+  /** Lean: `Fixtures.Aliasing.noTally` (Fixtures/Aliasing.lean:227) */
   private static Tally noTally() {
     return new Tally(List.of(), List.of());
   }
 
-  /** Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:171) */
+  /** Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:229) */
   private static List<BigInteger> joinSet(boolean b, List<BigInteger> other, BigInteger k) {
     List<BigInteger> y;
     if (b) {
@@ -450,42 +597,27 @@ public final class Aliasing {
     return Rt.panicUnless(BigInteger.ZERO.compareTo(BigInteger.valueOf(y.size())) < 0, "Error: index out of bounds", Rt.set(y, BigInteger.ZERO, BigInteger.valueOf(7)));
   }
 
-  /** Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:176) */
+  /** Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:234) */
   private static BigInteger setCopy(List<BigInteger> a, BigInteger i) {
     List<BigInteger> b = Rt.panicUnless(BigInteger.ZERO.compareTo(BigInteger.valueOf(a.size())) < 0, "Error: index out of bounds", Rt.set(a, BigInteger.ZERO, i));
     return Rt.foldl(b, BigInteger.ZERO, (BigInteger x1, BigInteger x2) -> x1.add(x2));
   }
 
-  /** Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:181) */
+  /** Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:239) */
   private static List<BigInteger> pushSelf(List<BigInteger> arr, BigInteger x) {
-    arr = Rt.own(arr);
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
         return arr;
       } else {
         BigInteger n = Rt.natSub(x, BigInteger.ONE);
-        arr = Rt.pushOwned(arr, setCopy(arr, n));
+        arr = Rt.push(arr, setCopy(arr, n));
         x = n;
         continue;
       }
     }
   }
 
-  /** Lean: `Fixtures.Aliasing.pushSelf.owned` (Fixtures/Aliasing.lean:181) */
-  private static List<BigInteger> pushSelf_owned(List<BigInteger> arr, BigInteger x) {
-    while (true) {
-      if (x.equals(BigInteger.ZERO)) {
-        return arr;
-      } else {
-        BigInteger n = Rt.natSub(x, BigInteger.ONE);
-        arr = Rt.pushOwned(arr, setCopy(arr, n));
-        x = n;
-        continue;
-      }
-    }
-  }
-
-  /** Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:187) */
+  /** Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:245) */
   private static List<BigInteger> mixGo(List<BigInteger> arr, List<BigInteger> other, BigInteger x) {
     while (true) {
       if (x.equals(BigInteger.ZERO)) {
@@ -505,7 +637,7 @@ public final class Aliasing {
     }
   }
 
-  /** Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:192) */
+  /** Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:250) */
   private static String runCompared(String w, BigInteger n) {
     Lean.ToString<BigInteger> x7 = Lean.instToStringNat();
     if (w.equals("eqArr")) {
@@ -653,7 +785,7 @@ public final class Aliasing {
           return "#" + Lean.List_toString(x7, joinSet(x187, o, n)) + " " + ("#" + Lean.List_toString(x7, joinSet(x148, o, n))) + " " + ("#" + Lean.List_toString(x7, o));
         } else if (w.equals("pushSelf")) {
           List<BigInteger> o2 = Rt.push(Rt.push(List.of(), BigInteger.ONE), BigInteger.TWO);
-          return "#" + Lean.List_toString(x7, pushSelf_owned(Rt.own(List.of()), n)) + " " + ("#" + Lean.List_toString(x7, pushSelf(o2, n))) + " " + ("#" + Lean.List_toString(x7, o2));
+          return "#" + Lean.List_toString(x7, pushSelf(List.of(), n)) + " " + ("#" + Lean.List_toString(x7, pushSelf(o2, n))) + " " + ("#" + Lean.List_toString(x7, o2));
         } else if (w.equals("backEdge")) {
           List<BigInteger> o3 = Rt.push(Rt.push(List.of(), BigInteger.ONE), BigInteger.TWO);
           List<BigInteger> x251 = mixGo(List.of(), o3, n);
@@ -667,18 +799,19 @@ public final class Aliasing {
     }
   }
 
-  /** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:225) */
+  /** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:283) */
   public static String runAlias(String w, BigInteger n) {
-    Lean.ToString<String> x27 = Lean.instToStringString();
-    Lean.ToString<BigInteger> x28 = Lean.instToStringNat();
+    Lean.ToString<String> x39 = Lean.instToStringString();
+    Lean.ToString<BigInteger> x40 = Lean.instToStringNat();
+    Lean.ToString<List<BigInteger>> x43 = Lean.instToStringArray(x40);
     if (w.equals("after")) {
       Map<String, BigInteger> m = build(n);
       Map<String, BigInteger> m2 = Rt.mapInsert(m, "x", BigInteger.valueOf(7));
-      String x40 = showMap(m) + " " + showMap(m2) + " ";
+      String x53 = showMap(m) + " " + showMap(m2) + " ";
       if (m.containsKey("x")) {
-        return x40 + "true";
+        return x53 + "true";
       } else {
-        return x40 + "false";
+        return x53 + "false";
       }
     } else if (w.equals("branches")) {
       Map<String, BigInteger> m3 = build(n);
@@ -689,9 +822,9 @@ public final class Aliasing {
     } else if (w.equals("inList")) {
       Map<String, BigInteger> m4 = build(n);
       List<Map<String, BigInteger>> ms = Rt.cons(m4, Rt.cons(Rt.mapInsert(m4, "1", BigInteger.valueOf(100)), Rt.cons(m4, List.of())));
-      Map<String, BigInteger> x84 = Rt.mapEmpty();
-      Map<String, BigInteger> m32 = Rt.mapInsert(Rt.headD(ms, x84), "0", BigInteger.valueOf(50));
-      return Lean.List_toString(x27, Rt.map(ms, (Map<String, BigInteger> m5) -> showMap(m5))) + " " + showMap(m32);
+      Map<String, BigInteger> x97 = Rt.mapEmpty();
+      Map<String, BigInteger> m32 = Rt.mapInsert(Rt.headD(ms, x97), "0", BigInteger.valueOf(50));
+      return Lean.List_toString(x39, Rt.map(ms, (Map<String, BigInteger> m5) -> showMap(m5))) + " " + showMap(m32);
     } else if (w.equals("closure")) {
       Map<String, BigInteger> m6 = build(n);
       Map<String, BigInteger> m22 = Rt.mapInsert(m6, "new", BigInteger.ONE);
@@ -709,54 +842,54 @@ public final class Aliasing {
       }
       return y + " " + y2 + " " + showMap(m6);
     } else {
-      boolean x114 = w.equals("snapshots");
-      if (x114) {
-        Map<String, BigInteger> x136 = Rt.mapEmpty();
-        Pair<Map<String, BigInteger>, List<Map<String, BigInteger>>> x142 = Rt.foldl(Rt.range(n.multiply(BigInteger.valueOf(3))), new Pair<>(x136, List.of()), (Pair<Map<String, BigInteger>, List<Map<String, BigInteger>>> x115, BigInteger i10) -> {
-          Map<String, BigInteger> fst = x115.fst();
-          List<Map<String, BigInteger>> snd = x115.snd();
+      boolean x127 = w.equals("snapshots");
+      if (x127) {
+        Map<String, BigInteger> x149 = Rt.mapEmpty();
+        Pair<Map<String, BigInteger>, List<Map<String, BigInteger>>> x155 = Rt.foldl(Rt.range(n.multiply(BigInteger.valueOf(3))), new Pair<>(x149, List.of()), (Pair<Map<String, BigInteger>, List<Map<String, BigInteger>>> x128, BigInteger i11) -> {
+          Map<String, BigInteger> fst2 = x128.fst();
+          List<Map<String, BigInteger>> snd2 = x128.snd();
           Map<String, BigInteger> y3;
-          if (Rt.natMod(i10, BigInteger.valueOf(4)).equals(BigInteger.valueOf(3)) == x114) {
-            y3 = Rt.mapErase(fst, Rt.natSub(i10, BigInteger.TWO).toString());
+          if (Rt.natMod(i11, BigInteger.valueOf(4)).equals(BigInteger.valueOf(3)) == x127) {
+            y3 = Rt.mapErase(fst2, Rt.natSub(i11, BigInteger.TWO).toString());
           } else {
-            y3 = Rt.mapInsert(fst, i10.toString(), i10);
+            y3 = Rt.mapInsert(fst2, i11.toString(), i11);
           }
-          if (Rt.natMod(i10, BigInteger.valueOf(3)).equals(BigInteger.ZERO) == x114) {
-            return new Pair<>(y3, Rt.cons(y3, snd));
+          if (Rt.natMod(i11, BigInteger.valueOf(3)).equals(BigInteger.ZERO) == x127) {
+            return new Pair<>(y3, Rt.cons(y3, snd2));
           } else {
-            return new Pair<>(y3, snd);
+            return new Pair<>(y3, snd2);
           }
         });
-        List<Map<String, BigInteger>> snd2 = x142.snd();
-        return Lean.List_toString(x27, Rt.map(snd2, (Map<String, BigInteger> m7) -> showMap(m7)));
+        List<Map<String, BigInteger>> snd3 = x155.snd();
+        return Lean.List_toString(x39, Rt.map(snd3, (Map<String, BigInteger> m7) -> showMap(m7)));
       } else if (w.equals("field")) {
-        Map<String, BigInteger> x149 = build(n);
-        Map<String, Unit> x152 = Rt.mapEmpty();
-        Map<String, BigInteger> x158 = Rt.mapInsert(x149, "z", BigInteger.ONE);
+        Map<String, BigInteger> x162 = build(n);
+        Map<String, Unit> x165 = Rt.mapEmpty();
+        Map<String, BigInteger> x171 = Rt.mapInsert(x162, "z", BigInteger.ONE);
         String y4;
-        if (Rt.mapInsert(x152, "t", Unit.UNIT).containsKey("t")) {
+        if (Rt.mapInsert(x165, "t", Unit.UNIT).containsKey("t")) {
           y4 = "true";
         } else {
           y4 = "false";
         }
-        return showMap(x149) + " " + BigInteger.valueOf(x152.size()).toString() + " " + BigInteger.valueOf(Rt.push(List.of(), n).size()).toString() + " " + showMap(x158) + " " + y4 + " " + showMap(Rt.mapErase(x158, "0"));
+        return showMap(x162) + " " + BigInteger.valueOf(x165.size()).toString() + " " + BigInteger.valueOf(Rt.push(List.of(), n).size()).toString() + " " + showMap(x171) + " " + y4 + " " + showMap(Rt.mapErase(x171, "0"));
       } else if (w.equals("nested")) {
         Map<String, BigInteger> inner = build(n);
-        Map<String, Map<String, BigInteger>> x189 = Rt.mapEmpty();
-        Map<String, Map<String, BigInteger>> outer = Rt.mapInsert(x189, "i", inner);
-        Map<String, BigInteger> x193 = Rt.mapEmpty();
-        Map<String, BigInteger> x194 = Rt.mapGetD(outer, "i", x193);
-        Map<String, Map<String, BigInteger>> outer2 = Rt.mapInsert(outer, "i", Rt.mapInsert(x194, "deep", BigInteger.valueOf(9)));
+        Map<String, Map<String, BigInteger>> x202 = Rt.mapEmpty();
+        Map<String, Map<String, BigInteger>> outer = Rt.mapInsert(x202, "i", inner);
+        Map<String, BigInteger> x206 = Rt.mapEmpty();
+        Map<String, BigInteger> x207 = Rt.mapGetD(outer, "i", x206);
+        Map<String, Map<String, BigInteger>> outer2 = Rt.mapInsert(outer, "i", Rt.mapInsert(x207, "deep", BigInteger.valueOf(9)));
         String y5;
-        if (Rt.mapGetD(outer2, "i", x193).containsKey("deep")) {
+        if (Rt.mapGetD(outer2, "i", x206).containsKey("deep")) {
           y5 = "true";
         } else {
           y5 = "false";
         }
-        return showMap(x194) + " " + y5 + " " + showMap(inner);
+        return showMap(x207) + " " + y5 + " " + showMap(inner);
       } else if (w.equals("set")) {
-        Map<BigInteger, Unit> x215 = Rt.mapEmpty();
-        Map<BigInteger, Unit> s4 = Rt.foldl(Rt.range(n), x215, (Map<BigInteger, Unit> s3, BigInteger i9) -> Rt.mapInsert(s3, i9, Unit.UNIT));
+        Map<BigInteger, Unit> x228 = Rt.mapEmpty();
+        Map<BigInteger, Unit> s4 = Rt.foldl(Rt.range(n), x228, (Map<BigInteger, Unit> s3, BigInteger i10) -> Rt.mapInsert(s3, i10, Unit.UNIT));
         Map<BigInteger, Unit> s22 = Rt.mapInsert(s4, BigInteger.valueOf(1000), Unit.UNIT);
         Map<BigInteger, Unit> s32 = Rt.mapErase(s4, BigInteger.ZERO);
         String y6;
@@ -771,20 +904,20 @@ public final class Aliasing {
         } else {
           y7 = "false";
         }
-        String x236 = BigInteger.valueOf(s4.size()).toString() + " " + y6 + " " + BigInteger.valueOf(s22.size()).toString() + " " + y7 + " ";
+        String x249 = BigInteger.valueOf(s4.size()).toString() + " " + y6 + " " + BigInteger.valueOf(s22.size()).toString() + " " + y7 + " ";
         if (s4.containsKey(BigInteger.ZERO)) {
-          return x236 + "true";
+          return x249 + "true";
         } else {
-          return x236 + "false";
+          return x249 + "false";
         }
       } else if (w.equals("union")) {
         Map<String, BigInteger> a4 = build(n);
         Map<String, BigInteger> u = Rt.mapInsertMany(a4, Rt.cons(new Pair<>("u", BigInteger.valueOf(5)), Rt.cons(new Pair<>("1", BigInteger.valueOf(11)), List.of())));
         Map<String, BigInteger> u2 = Rt.mapInsert(u, "v", BigInteger.valueOf(6));
-        Map<String, Unit> x259 = Rt.mapEmpty();
-        List<String> x262 = List.of();
-        Map<String, Unit> s5 = Rt.setInsertMany(x259, Rt.cons("p", Rt.cons("q", x262)));
-        Map<String, Unit> s23 = Rt.setInsertMany(s5, Rt.cons("r", x262));
+        Map<String, Unit> x272 = Rt.mapEmpty();
+        List<String> x275 = List.of();
+        Map<String, Unit> s5 = Rt.setInsertMany(x272, Rt.cons("p", Rt.cons("q", x275)));
+        Map<String, Unit> s23 = Rt.setInsertMany(s5, Rt.cons("r", x275));
         String y8;
         if (u2.containsKey("v")) {
           y8 = "true";
@@ -801,79 +934,79 @@ public final class Aliasing {
       } else if (w.equals("foldInit")) {
         List<BigInteger> base = Rt.push(Rt.push(List.of(), BigInteger.valueOf(100)), BigInteger.valueOf(200));
         List<BigInteger> a5 = Rt.foldl(Rt.range(n), Rt.own(base), (List<BigInteger> acc, BigInteger i) -> Rt.pushOwned(acc, i));
-        return "#" + Lean.List_toString(x28, base) + " " + BigInteger.valueOf(a5.size()).toString();
+        return "#" + Lean.List_toString(x40, base) + " " + BigInteger.valueOf(a5.size()).toString();
       } else {
-        boolean x310 = w.equals("foldOther");
-        if (x310) {
+        boolean x323 = w.equals("foldOther");
+        if (x323) {
           List<BigInteger> other = Rt.push(Rt.push(List.of(), BigInteger.valueOf(9)), BigInteger.valueOf(9));
-          List<BigInteger> a6 = Rt.foldl(Rt.range(n), List.of(), (List<BigInteger> acc7, BigInteger i11) -> {
-            if (i11.equals(BigInteger.TWO) == x310) {
+          List<BigInteger> a6 = Rt.foldl(Rt.range(n), List.of(), (List<BigInteger> acc7, BigInteger i12) -> {
+            if (i12.equals(BigInteger.TWO) == x323) {
               return other;
             } else {
-              return Rt.push(acc7, i11);
+              return Rt.push(acc7, i12);
             }
           });
           List<BigInteger> b4 = Rt.push(a6, BigInteger.valueOf(5));
-          return "#" + Lean.List_toString(x28, other) + " " + ("#" + Lean.List_toString(x28, a6)) + " " + ("#" + Lean.List_toString(x28, b4));
+          return "#" + Lean.List_toString(x40, other) + " " + ("#" + Lean.List_toString(x40, a6)) + " " + ("#" + Lean.List_toString(x40, b4));
         } else if (w.equals("foldReads")) {
-          List<BigInteger> a7 = Rt.foldl(Rt.range(n), Rt.own(List.of()), (List<BigInteger> acc6, BigInteger i8) -> Rt.pushOwned(acc6, BigInteger.valueOf(acc6.size()).multiply(BigInteger.TEN).add(i8)));
-          return "#" + Lean.List_toString(x28, a7);
+          List<BigInteger> a7 = Rt.foldl(Rt.range(n), Rt.own(List.of()), (List<BigInteger> acc6, BigInteger i9) -> Rt.pushOwned(acc6, BigInteger.valueOf(acc6.size()).multiply(BigInteger.TEN).add(i9)));
+          return "#" + Lean.List_toString(x40, a7);
         } else if (w.equals("loopParam")) {
           List<BigInteger> base2 = Rt.push(List.of(), BigInteger.ONE);
           List<BigInteger> r = pushN(base2, n);
           List<BigInteger> r2 = pushN(r, BigInteger.TWO);
-          return "#" + Lean.List_toString(x28, base2) + " " + ("#" + Lean.List_toString(x28, r)) + " " + ("#" + Lean.List_toString(x28, r2));
+          return "#" + Lean.List_toString(x40, base2) + " " + ("#" + Lean.List_toString(x40, r)) + " " + ("#" + Lean.List_toString(x40, r2));
         } else if (w.equals("loopSet")) {
           List<BigInteger> a8 = Rt.push(Rt.push(Rt.push(Rt.push(List.of(), BigInteger.ZERO), BigInteger.ONE), BigInteger.TWO), BigInteger.valueOf(3));
           List<BigInteger> b5 = setAll(a8, n, BigInteger.ZERO);
-          return "#" + Lean.List_toString(x28, a8) + " " + ("#" + Lean.List_toString(x28, b5));
+          return "#" + Lean.List_toString(x40, a8) + " " + ("#" + Lean.List_toString(x40, b5));
         } else if (w.equals("listAppend")) {
-          List<BigInteger> x401 = List.of();
-          List<BigInteger> base3 = Rt.cons(BigInteger.valueOf(7), x401);
-          List<BigInteger> x404 = Rt.range(n);
-          List<BigInteger> l = Rt.foldl(x404, Rt.own(base3), (List<BigInteger> acc8, BigInteger i12) -> Rt.appendOwned(acc8, Rt.cons(i12, x401)));
-          List<BigInteger> l2 = appendEach(base3, x404);
-          return Lean.List_toString(x28, base3) + " " + Lean.List_toString(x28, l) + " " + Lean.List_toString(x28, l2);
+          List<BigInteger> x414 = List.of();
+          List<BigInteger> base3 = Rt.cons(BigInteger.valueOf(7), x414);
+          List<BigInteger> x417 = Rt.range(n);
+          List<BigInteger> l = Rt.foldl(x417, Rt.own(base3), (List<BigInteger> acc8, BigInteger i13) -> Rt.appendOwned(acc8, Rt.cons(i13, x414)));
+          List<BigInteger> l2 = appendEach(base3, x417);
+          return Lean.List_toString(x40, base3) + " " + Lean.List_toString(x40, l) + " " + Lean.List_toString(x40, l2);
         } else if (w.equals("consShared")) {
           List<BigInteger> t = Rt.cons(BigInteger.valueOf(100), Rt.cons(BigInteger.valueOf(200), List.of()));
           List<BigInteger> a9 = consN(t, n);
           List<BigInteger> b6 = consN(t, n.add(BigInteger.ONE));
           List<BigInteger> c2 = consN(a9, BigInteger.TWO);
-          return Lean.List_toString(x28, t) + " " + Lean.List_toString(x28, a9) + " " + Lean.List_toString(x28, b6) + " " + Lean.List_toString(x28, c2);
+          return Lean.List_toString(x40, t) + " " + Lean.List_toString(x40, a9) + " " + Lean.List_toString(x40, b6) + " " + Lean.List_toString(x40, c2);
         } else {
-          boolean x436 = w.equals("consFold");
-          if (x436) {
-            List<BigInteger> x439 = List.of();
-            List<BigInteger> base4 = Rt.cons(BigInteger.valueOf(7), Rt.cons(BigInteger.valueOf(8), x439));
-            List<BigInteger> x445 = Rt.range(n);
-            List<BigInteger> a10 = Rt.unrev(Rt.foldl(x445, Rt.revOwn(base4), (List<BigInteger> acc5, BigInteger i7) -> Rt.pushOwned(acc5, i7)));
-            List<BigInteger> b7 = Rt.foldl(x445, base4, (List<BigInteger> acc9, BigInteger i13) -> {
-              if (i13.equals(BigInteger.ONE) == x436) {
-                return x439;
+          boolean x449 = w.equals("consFold");
+          if (x449) {
+            List<BigInteger> x452 = List.of();
+            List<BigInteger> base4 = Rt.cons(BigInteger.valueOf(7), Rt.cons(BigInteger.valueOf(8), x452));
+            List<BigInteger> x458 = Rt.range(n);
+            List<BigInteger> a10 = Rt.unrev(Rt.foldl(x458, Rt.revOwn(base4), (List<BigInteger> acc5, BigInteger i8) -> Rt.pushOwned(acc5, i8)));
+            List<BigInteger> b7 = Rt.foldl(x458, base4, (List<BigInteger> acc9, BigInteger i14) -> {
+              if (i14.equals(BigInteger.ONE) == x449) {
+                return x452;
               } else {
-                return Rt.cons(i13, acc9);
+                return Rt.cons(i14, acc9);
               }
             });
             List<BigInteger> r3 = a10.reversed();
-            return Lean.List_toString(x28, base4) + " " + Lean.List_toString(x28, a10) + " " + Lean.List_toString(x28, b7) + " " + Lean.List_toString(x28, r3) + " " + BigInteger.valueOf(a10.size()).toString() + " " + Lean.List_toString(x28, r3.reversed());
+            return Lean.List_toString(x40, base4) + " " + Lean.List_toString(x40, a10) + " " + Lean.List_toString(x40, b7) + " " + Lean.List_toString(x40, r3) + " " + BigInteger.valueOf(a10.size()).toString() + " " + Lean.List_toString(x40, r3.reversed());
           } else if (w.equals("consReads")) {
-            List<BigInteger> x468 = List.of();
-            return Lean.List_toString(x28, consLen(x468, n)) + " " + Lean.List_toString(x28, consLen(Rt.cons(BigInteger.valueOf(5), x468), n)) + " " + Lean.List_toString(x28, consHead(Rt.cons(BigInteger.ONE, x468), n));
+            List<BigInteger> x481 = List.of();
+            return Lean.List_toString(x40, consLen(x481, n)) + " " + Lean.List_toString(x40, consLen(Rt.cons(BigInteger.valueOf(5), x481), n)) + " " + Lean.List_toString(x40, consHead(Rt.cons(BigInteger.ONE, x481), n));
           } else if (w.equals("consBoth")) {
-            Pair<List<BigInteger>, List<BigInteger>> x490 = consBoth(Rt.cons(BigInteger.valueOf(9), List.of()), n);
-            List<BigInteger> fst3 = x490.fst();
-            List<BigInteger> snd3 = x490.snd();
-            return Lean.List_toString(x28, fst3) + " " + Lean.List_toString(x28, snd3);
+            Pair<List<BigInteger>, List<BigInteger>> x503 = consBoth(Rt.cons(BigInteger.valueOf(9), List.of()), n);
+            List<BigInteger> fst4 = x503.fst();
+            List<BigInteger> snd4 = x503.snd();
+            return Lean.List_toString(x40, fst4) + " " + Lean.List_toString(x40, snd4);
           } else if (w.equals("consClosure")) {
-            List<BigInteger> x500 = Rt.range(n);
-            List<Function<BigInteger, BigInteger>> fs = Rt.unrev(Rt.foldl(x500, Rt.own(List.of()), (List<Function<BigInteger, BigInteger>> acc3, BigInteger i5) -> Rt.pushOwned(acc3, (BigInteger x12) -> x12.add(i5))));
-            List<BigInteger> held = Rt.unrev(Rt.foldl(x500, Rt.own(List.of()), (List<BigInteger> acc4, BigInteger i6) -> Rt.pushOwned(acc4, BigInteger.valueOf(acc4.size()).add(i6))));
-            return Lean.List_toString(x28, Rt.map(fs, (Function<BigInteger, BigInteger> x18) -> x18.apply(BigInteger.ONE))) + " " + Lean.List_toString(x28, held);
+            List<BigInteger> x513 = Rt.range(n);
+            List<Function<BigInteger, BigInteger>> fs = Rt.unrev(Rt.foldl(x513, Rt.own(List.of()), (List<Function<BigInteger, BigInteger>> acc3, BigInteger i6) -> Rt.pushOwned(acc3, (BigInteger x24) -> x24.add(i6))));
+            List<BigInteger> held = Rt.unrev(Rt.foldl(x513, Rt.own(List.of()), (List<BigInteger> acc4, BigInteger i7) -> Rt.pushOwned(acc4, BigInteger.valueOf(acc4.size()).add(i7))));
+            return Lean.List_toString(x40, Rt.map(fs, (Function<BigInteger, BigInteger> x30) -> x30.apply(BigInteger.ONE))) + " " + Lean.List_toString(x40, held);
           } else if (w.equals("double")) {
             List<BigInteger> xs = Rt.range(n);
             List<BigInteger> ys = incr(xs);
             List<BigInteger> zs = incr(ys);
-            return Lean.List_toString(x28, xs) + " " + Lean.List_toString(x28, ys) + " " + Lean.List_toString(x28, zs);
+            return Lean.List_toString(x40, xs) + " " + Lean.List_toString(x40, ys) + " " + Lean.List_toString(x40, zs);
           } else if (w.equals("strShared")) {
             String s6 = "ab";
             String a11 = pushS(s6, n);
@@ -881,30 +1014,30 @@ public final class Aliasing {
             String c3 = pushS(a11, BigInteger.ONE);
             return "ab " + a11 + " " + b8 + " " + c3;
           } else if (w.equals("strReads")) {
-            Pair<String, String> x536 = pushBoth("y", n);
-            String fst4 = x536.fst();
-            String snd4 = x536.snd();
-            return pushLen("x", n) + " " + fst4 + " " + snd4;
+            Pair<String, String> x549 = pushBoth("y", n);
+            String fst5 = x549.fst();
+            String snd5 = x549.snd();
+            return pushLen("x", n) + " " + fst5 + " " + snd5;
           } else {
-            boolean x546 = w.equals("strFold");
-            if (x546) {
-              List<BigInteger> x554 = Rt.range(n);
-              String s8 = Rt.foldl(x554, new StringBuilder("<"), (StringBuilder s7, BigInteger i14) -> {
-                if (i14.equals(BigInteger.valueOf(3)) == x546) {
+            boolean x559 = w.equals("strFold");
+            if (x559) {
+              List<BigInteger> x567 = Rt.range(n);
+              String s8 = Rt.foldl(x567, new StringBuilder("<"), (StringBuilder s7, BigInteger i15) -> {
+                if (i15.equals(BigInteger.valueOf(3)) == x559) {
                   return new StringBuilder("");
                 } else {
-                  return s7.append(i14.toString());
+                  return s7.append(i15.toString());
                 }
               }).toString();
-              String t2 = Rt.foldl(x554, new StringBuilder("z"), (StringBuilder acc2, BigInteger i4) -> acc2.appendCodePoint(Rt.charOfNat(BigInteger.valueOf(65).add(i4)))).toString();
+              String t2 = Rt.foldl(x567, new StringBuilder("z"), (StringBuilder acc2, BigInteger i5) -> acc2.appendCodePoint(Rt.charOfNat(BigInteger.valueOf(65).add(i5)))).toString();
               String base5 = "q";
-              String u3 = Rt.foldl(x554, new StringBuilder(base5), (StringBuilder s9, BigInteger x556) -> s9.append(base5)).toString();
+              String u3 = Rt.foldl(x567, new StringBuilder(base5), (StringBuilder s9, BigInteger x569) -> s9.append(base5)).toString();
               return s8 + "|" + t2 + "|" + u3 + "|" + base5;
             } else if (w.equals("strClosure")) {
-              List<BigInteger> x569 = Rt.range(n);
-              String fs2 = Rt.foldl(x569, new StringBuilder(""), (StringBuilder s2, BigInteger i3) -> s2.append(i3.toString())).toString();
+              List<BigInteger> x582 = Rt.range(n);
+              String fs2 = Rt.foldl(x582, new StringBuilder(""), (StringBuilder s2, BigInteger i3) -> s2.append(i3.toString())).toString();
               Function<BigInteger, String> g = (BigInteger k) -> fs2 + k.toString();
-              String h = Rt.foldl(x569, "", (String s, BigInteger i2) -> s + Rt.stringLength(s).add(i2).toString());
+              String h = Rt.foldl(x582, "", (String s, BigInteger i2) -> s + Rt.stringLength(s).add(i2).toString());
               return g.apply(BigInteger.ONE) + " " + g.apply(BigInteger.TWO) + " " + fs2 + " " + h;
             } else if (w.equals("fieldKeep")) {
               St s0 = runSt(initSt(), n);
@@ -922,57 +1055,94 @@ public final class Aliasing {
               St r22 = runSt(base6, BigInteger.ONE);
               return showSt(base6) + " " + showSt(r4) + " " + showSt(r22);
             } else if (w.equals("fieldFold")) {
-              St x628 = initSt();
-              St base7 = runSt(x628, BigInteger.ONE);
-              List<BigInteger> x631 = Rt.range(n);
-              St r5 = Rt.foldl(x631, new St(Rt.own(base7.log()), Rt.own(base7.votes()), Rt.own(base7.items()), base7.n()), (St s10, BigInteger i15) -> maybeStep(s10, i15));
-              St r23 = Rt.foldl(x631, new St(Rt.own(x628.log()), Rt.own(x628.votes()), Rt.own(x628.items()), x628.n()), (St s11, BigInteger i16) -> stepSt_owned(s11, i16));
-              return showSt(base7) + " " + showSt(r5) + " " + showSt(r23) + " " + showSt(x628);
+              St x641 = initSt();
+              St base7 = runSt(x641, BigInteger.ONE);
+              List<BigInteger> x644 = Rt.range(n);
+              St r5 = Rt.foldl(x644, new St(Rt.own(base7.log()), Rt.own(base7.votes()), Rt.own(base7.items()), base7.n()), (St s10, BigInteger i16) -> maybeStep(s10, i16));
+              St r23 = Rt.foldl(x644, new St(Rt.own(x641.log()), Rt.own(x641.votes()), Rt.own(x641.items()), x641.n()), (St s11, BigInteger i17) -> stepSt_owned(s11, i17));
+              return showSt(base7) + " " + showSt(r5) + " " + showSt(r23) + " " + showSt(x641);
             } else if (w.equals("fieldAlias")) {
               St s03 = runSt(initSt(), n);
               List<BigInteger> l3 = s03.log();
               St s12 = stepSt_owned2(s03, BigInteger.valueOf(9));
-              return "#" + Lean.List_toString(x28, l3) + " " + showSt(s12);
+              return "#" + Lean.List_toString(x40, l3) + " " + showSt(s12);
             } else if (w.equals("fieldClosure")) {
               St s04 = runSt(initSt(), n);
               St s13 = runSt(s04, BigInteger.valueOf(3));
               return BigInteger.valueOf(s04.log().size()).toString() + " " + showSt(s13) + " " + showSt(s04);
             } else if (w.equals("fieldBoth")) {
-              Pair<St, St> x678 = stepBoth(runSt(initSt(), n), BigInteger.valueOf(5));
-              St fst5 = x678.fst();
-              St snd5 = x678.snd();
-              St c4 = stepSt(snd5, BigInteger.valueOf(6));
-              return showSt(fst5) + " " + showSt(snd5) + " " + showSt(c4);
+              Pair<St, St> x691 = stepBoth(runSt(initSt(), n), BigInteger.valueOf(5));
+              St fst6 = x691.fst();
+              St snd6 = x691.snd();
+              St c4 = stepSt(snd6, BigInteger.valueOf(6));
+              return showSt(fst6) + " " + showSt(snd6) + " " + showSt(c4);
             } else if (w.equals("fieldRead")) {
-              Pair<St, BigInteger> x694 = stepRead(runSt(initSt(), n), BigInteger.valueOf(4));
-              St fst6 = x694.fst();
-              BigInteger snd6 = x694.snd();
-              return showSt(fst6) + " " + snd6.toString();
+              Pair<St, BigInteger> x707 = stepRead(runSt(initSt(), n), BigInteger.valueOf(4));
+              St fst7 = x707.fst();
+              BigInteger snd7 = x707.snd();
+              return showSt(fst7) + " " + snd7.toString();
             } else if (w.equals("fieldNested")) {
-              St x704 = runSt(initSt(), n);
-              Box b0 = new Box(x704, "t");
-              Box b1 = Rt.foldl(Rt.range(n), new Box(new St(Rt.own(b0.st().log()), b0.st().votes(), b0.st().items(), b0.st().n()), b0.tag()), (Box b10, BigInteger i17) -> stepBox_owned(b10, i17));
+              St x717 = runSt(initSt(), n);
+              Box b0 = new Box(x717, "t");
+              Box b1 = Rt.foldl(Rt.range(n), new Box(new St(Rt.own(b0.st().log()), b0.st().votes(), b0.st().items(), b0.st().n()), b0.tag()), (Box b10, BigInteger i18) -> stepBox_owned(b10, i18));
               Box b22 = stepBox(b1, BigInteger.ONE);
-              return showSt(x704) + " " + showSt(b1.st()) + " " + showSt(b22.st()) + " " + b22.tag();
+              return showSt(x717) + " " + showSt(b1.st()) + " " + showSt(b22.st()) + " " + b22.tag();
             } else if (w.equals("fieldInList")) {
-              St x725 = initSt();
-              St s05 = runSt(x725, n);
+              St x738 = initSt();
+              St s05 = runSt(x738, n);
               List<St> ss = Rt.cons(s05, Rt.cons(stepSt(s05, BigInteger.ONE), List.of()));
-              St s33 = stepSt(Rt.headD(ss, x725), BigInteger.TWO);
-              return Lean.List_toString(x27, Rt.map(ss, (St s14) -> showSt(s14))) + " " + showSt(s33);
+              St s33 = stepSt(Rt.headD(ss, x738), BigInteger.TWO);
+              return Lean.List_toString(x39, Rt.map(ss, (St s14) -> showSt(s14))) + " " + showSt(s33);
             } else if (w.equals("fieldConst")) {
-              St x742 = initSt();
-              St a13 = runSt(x742, n);
-              St b11 = runSt(x742, BigInteger.ONE);
-              return showSt(a13) + " " + showSt(b11) + " " + showSt(x742);
+              St x755 = initSt();
+              St a13 = runSt(x755, n);
+              St b11 = runSt(x755, BigInteger.ONE);
+              return showSt(a13) + " " + showSt(b11) + " " + showSt(x755);
             } else if (w.equals("fieldHold")) {
-              List<BigInteger> x757 = Rt.push(List.of(), n);
-              List<String> x760 = Rt.cons("t", List.of());
-              Hold h2 = new Hold(x757, x760, BigInteger.ZERO);
+              List<BigInteger> x770 = Rt.push(List.of(), n);
+              List<String> x773 = Rt.cons("t", List.of());
+              Hold h2 = new Hold(x770, x773, BigInteger.ZERO);
               Hold a14 = holdRun(h2, n);
               Hold b12 = holdStep(a14, BigInteger.valueOf(3));
               Hold c5 = holdRun(a14, BigInteger.ONE);
-              return "#" + Lean.List_toString(x28, x757) + Lean.List_toString(x27, x760) + " " + ("#" + Lean.List_toString(x28, a14.log())) + Lean.List_toString(x27, a14.tags()) + " " + ("#" + Lean.List_toString(x28, b12.log())) + " " + ("#" + Lean.List_toString(x28, c5.log())) + Lean.List_toString(x27, c5.tags());
+              return "#" + Lean.List_toString(x40, x770) + Lean.List_toString(x39, x773) + " " + ("#" + Lean.List_toString(x40, a14.log())) + Lean.List_toString(x39, a14.tags()) + " " + ("#" + Lean.List_toString(x40, b12.log())) + " " + ("#" + Lean.List_toString(x40, c5.log())) + Lean.List_toString(x39, c5.tags());
+            } else if (w.equals("selfAppend")) {
+              List<BigInteger> x816 = List.of();
+              List<BigInteger> base8 = Rt.cons(BigInteger.ONE, Rt.cons(BigInteger.TWO, x816));
+              return Lean.List_toString(x40, base8) + " " + Lean.List_toString(x40, selfAppend(base8, n)) + " " + Lean.List_toString(x40, selfAppend(x816, n)) + " " + BigInteger.valueOf(selfAppend(Rt.cons(BigInteger.valueOf(3), x816), n).size()).toString();
+            } else if (w.equals("selfAppendField")) {
+              St x838 = initSt();
+              St s15 = selfAppendField(new St(x838.log(), x838.votes(), Rt.cons(BigInteger.valueOf(4), Rt.cons(BigInteger.valueOf(5), List.of())), x838.n()), n);
+              return showSt(s15);
+            } else if (w.equals("pushClosure")) {
+              List<Function<Unit, BigInteger>> a15 = pushClosure(List.of(), n);
+              return Lean.List_toString(x40, Rt.map(a15, (Function<Unit, BigInteger> x8) -> x8.apply(Unit.UNIT)));
+            } else if (w.equals("pushHolder")) {
+              Pair<List<BigInteger>, List<St>> x865 = pushHolder(Rt.push(List.of(), BigInteger.valueOf(7)), List.of(), n);
+              List<BigInteger> fst8 = x865.fst();
+              List<St> snd8 = x865.snd();
+              return "#" + Lean.List_toString(x40, fst8) + " " + Lean.List_toString(x39, Rt.map(snd8, (St s16) -> showSt(s16)));
+            } else if (w.equals("pushInto")) {
+              Pair<St, List<St>> x880 = pushInto(initSt(), n);
+              St fst9 = x880.fst();
+              List<St> snd9 = x880.snd();
+              return showSt(fst9) + " " + Lean.List_toString(x39, Rt.map(snd9, (St s17) -> showSt(s17)));
+            } else if (w.equals("pushElem")) {
+              return "#" + Lean.List_toString(x43, pushElem(Rt.push(List.of(), Rt.push(List.of(), BigInteger.ONE)), n)) + " " + ("#" + Lean.List_toString(x43, pushElem(List.of(), n)));
+            } else if (w.equals("setClosure")) {
+              List<Function<Unit, BigInteger>> a16 = setClosure(Rt.push(List.of(), (Unit x916) -> hundred(x916)), n);
+              return Lean.List_toString(x40, Rt.map(a16, (Function<Unit, BigInteger> x11) -> x11.apply(Unit.UNIT)));
+            } else if (w.equals("pushReads")) {
+              return "#" + Lean.List_toString(x40, pushReads(Rt.own(Rt.push(List.of(), BigInteger.ONE)), n));
+            } else if (w.equals("strSelf")) {
+              Pair<String, String> x943 = Rt.foldl(Rt.range(n), new Pair<>("x", ""), (Pair<String, String> x14, BigInteger i4) -> {
+                String fst = x14.fst();
+                String snd = x14.snd();
+                return new Pair<>(fst + fst + i4.toString(), snd + fst);
+              });
+              String fst10 = x943.fst();
+              String snd10 = x943.snd();
+              return strSelf("ab", n) + " " + fst10 + " " + snd10;
             } else {
               return runCompared(w, n);
             }

@@ -128,6 +128,7 @@ class CodecTest {
       case "spike.shapes" -> c(Codecs.list(Spike.Shape.CODEC), List.of(
           new Spike.Shape.Circle(n(2)), new Spike.Shape.Rect(n(3), n(4)), new Spike.Shape.Empty()));
       case "spike.posnat" -> c(Spike.PosNat.CODEC, Spike.PosNat_one());
+      case "regress.odd" -> c(Codecs.list(Regress.Odd.CODEC), Regress.oddSample());
       case "regress.labeled" -> c(Codecs.list(Regress.Labeled.CODEC),
           List.of(Regress.mkItem("t"), new Regress.Labeled.Blank()));
       case "regress.wide" -> c(Codecs.prod(Regress.Narrow.CODEC, Regress.Wide.CODEC),
@@ -197,7 +198,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(44, seen.size(), "kinds seen: " + seen);
+    assertEquals(45, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').

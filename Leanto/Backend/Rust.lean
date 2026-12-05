@@ -1915,7 +1915,7 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     let decl := (← read).types[n]?
     let tn ← useSymbol n
     let ctors : List (String × List Field) := match decl with
-      | some (.enum _ cs) => cs.map (·, [])
+      | some (.enum _ cs _) => cs.map (·, [])
       | some (.union _ _ cs) => cs.map fun c => (c.name, c.fields)
       | _ => []
     let pat (c : String) (bs : List (String × String)) (b : List Stmt) : PM String := do
@@ -1985,7 +1985,7 @@ def typeDecl (d : TypeDecl) : PM String := do
     if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams ps} \{}\n"
     let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← fty "" f},\n"
     return s!"{derive}\n{vis}struct {name}{typeParams ps} \{\n{String.join lines}}\n"
-  | .enum _ cs =>
+  | .enum _ cs _ =>
     return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n"
   | .union _ ps cs =>
     let lines ← cs.mapM fun c => do
@@ -2070,9 +2070,6 @@ partial def codecOfR (vars : List (String × String)) (direct : Bool) (r : Refin
       return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf vars direct t
 
-/-- The JSON key of a field: `tag` is `tag_` (the discriminant of unions). -/
-def jsonKey (f : String) : String := if f == "tag" then "tag_" else f
-
 /-- Whether type variable `v` occurs in `t` (`key`: as, or in, a map key). -/
 partial def mentionsVar (v : String) (key : Bool) : Ty → Bool
   | .var w => !key && v == w
@@ -2104,10 +2101,10 @@ def codecDecl (d : TypeDecl) : PM String := do
     if ← isBoxed d.name c f.name then return s!"crate::rt::box_codec({← codecOfR vars false r f.ty})"
     codecOfR vars true r f.ty
   let encField (c : String) (f : Field) (val : String) : PM String := do
-    return s!"crate::rt::json_key(out, {strLit (jsonKey f.name)});\n" ++
+    return s!"crate::rt::json_key(out, {strLit f.jsonKey});\n" ++
       s!"{← fieldCodec encVars c f}.encode_into({val}, out);\n"
   let decExpr (c : String) (f : Field) : PM String := do
-    return s!"crate::rt::decode_field(o, path, {strLit (jsonKey f.name)}, &{← fieldCodec decVars c f f.refine})?"
+    return s!"crate::rt::decode_field(o, path, {strLit f.jsonKey}, &{← fieldCodec decVars c f f.refine})?"
   let decField (c : String) (f : Field) : PM String := do
     return s!"{member f.name}: {← decExpr c f}"
   -- with invariants (constructor `c`, `""` for a structure's), the fields
@@ -2155,10 +2152,10 @@ def codecDecl (d : TypeDecl) : PM String := do
         else
           s!"let o = crate::rt::decode_object(j, path, {what})?;\nOk({rustName} \{\n{ind 1 (",\n".intercalate fields)},\n})"
       pure (enc, dec)
-    | .enum _ cs =>
-      let arms := cs.map fun c => s!"{rustName}::{ctorName c} => {strLit c},"
+    | .enum _ cs ts =>
+      let arms := cs.map fun c => s!"{rustName}::{ctorName c} => {strLit (enumTag cs ts c)},"
       let enc := s!"crate::rt::json_str(out, match v \{\n{ind 1 ("\n".intercalate arms)}\n});"
-      let tags := ", ".intercalate (cs.map strLit)
+      let tags := ", ".intercalate (cs.map (strLit ∘ enumTag cs ts))
       let call := s!"crate::rt::decode_enum(j, path, {strLit tsName}, &[{tags}])?"
       let dec := match cs with
         | [c] => s!"{call};\nOk({rustName}::{ctorName c})"
@@ -2170,7 +2167,7 @@ def codecDecl (d : TypeDecl) : PM String := do
     | .union _ _ cs =>
       let arms ← cs.mapM fun c => do
         -- `{"tag":"<ctor>"`, the name escaped by the runtime as any string
-        let open_ := s!"out.push_str({strLit "{\"tag\":"});\ncrate::rt::json_str(out, {strLit c.name});\n"
+        let open_ := s!"out.push_str({strLit "{\"tag\":"});\ncrate::rt::json_str(out, {strLit c.jsonTag});\n"
         if c.fields.isEmpty then
           return s!"{rustName}::{ctorName c.name} => " ++ block 0 (open_ ++ "out.push('}');")
         let binds := ", ".intercalate (c.fields.map (member ·.name))
@@ -2178,7 +2175,7 @@ def codecDecl (d : TypeDecl) : PM String := do
         return s!"{rustName}::{ctorName c.name} \{ {binds} } => " ++
           block 0 (open_ ++ String.join parts ++ "out.push('}');")
       let enc := s!"match v \{\n{ind 1 ("\n".intercalate arms)}\n}"
-      let tags := ", ".intercalate (cs.map (strLit ·.name))
+      let tags := ", ".intercalate (cs.map (strLit ·.jsonTag))
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
       let build (c : Ctor) : PM String := do
         let checked ← checkedDec c.name c.fields fun items =>

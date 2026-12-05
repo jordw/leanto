@@ -822,7 +822,7 @@ public final class Rt {
     return frozen(out);
   }
 
-  /** `xs ++ ys` on a list from {@link #own}. */
+  /** `xs ++ ys` on a list from {@link #own}; `ys` may be `xs` ({@code addAll} copies it first). */
   public static <A> List<A> appendOwned(List<A> xs, List<A> ys) {
     if (xs instanceof Owned<A> o) o.pushAll(ys);
     else xs.addAll(ys);
