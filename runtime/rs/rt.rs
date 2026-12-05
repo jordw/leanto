@@ -1666,9 +1666,16 @@ fn decode_error<T>(path: &str, message: String) -> Result<T, DecodeError> {
     Err(DecodeError { path: path.to_string(), message })
 }
 
+/// How deep arrays and objects may nest in JSON text given to a decoder:
+/// deeper input is a [`DecodeError`], not a stack overflow (which aborts the
+/// process). Every value of this encoding nests less deeply than its type
+/// does, except recursive types: a recursive value deeper than this cannot be
+/// decoded (docs/limitations.md).
+pub const MAX_JSON_DEPTH: usize = 512;
+
 /// Parse JSON text.
 pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
-    let mut p = JsonParser { s: text.as_bytes(), i: 0 };
+    let mut p = JsonParser { s: text.as_bytes(), i: 0, depth: 0 };
     p.ws();
     let v = p.value()?;
     p.ws();
@@ -1681,6 +1688,8 @@ pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
 struct JsonParser<'a> {
     s: &'a [u8],
     i: usize,
+    /// Arrays and objects open around the current position.
+    depth: usize,
 }
 
 impl JsonParser<'_> {
@@ -1710,61 +1719,72 @@ impl JsonParser<'_> {
             Some(b't') => self.lit("true", JsonValue::Bool(true)),
             Some(b'f') => self.lit("false", JsonValue::Bool(false)),
             Some(b'"') => Ok(JsonValue::Str(self.string()?)),
-            Some(b'[') => {
-                self.i += 1;
-                let mut xs = Vec::new();
-                self.ws();
-                if self.s.get(self.i) == Some(&b']') {
+            Some(b'[' | b'{') => {
+                if self.depth == MAX_JSON_DEPTH {
+                    return self.fail(&format!("nested more than {MAX_JSON_DEPTH} deep"));
+                }
+                self.depth += 1;
+                let v = if self.s[self.i] == b'[' { self.array() } else { self.object() };
+                self.depth -= 1;
+                v
+            }
+            Some(_) => self.number(),
+        }
+    }
+
+    fn array(&mut self) -> Result<JsonValue, DecodeError> {
+        self.i += 1;
+        let mut xs = Vec::new();
+        self.ws();
+        if self.s.get(self.i) == Some(&b']') {
+            self.i += 1;
+            return Ok(JsonValue::Array(xs));
+        }
+        loop {
+            self.ws();
+            xs.push(self.value()?);
+            self.ws();
+            match self.s.get(self.i) {
+                Some(b',') => self.i += 1,
+                Some(b']') => {
                     self.i += 1;
                     return Ok(JsonValue::Array(xs));
                 }
-                loop {
-                    self.ws();
-                    xs.push(self.value()?);
-                    self.ws();
-                    match self.s.get(self.i) {
-                        Some(b',') => self.i += 1,
-                        Some(b']') => {
-                            self.i += 1;
-                            return Ok(JsonValue::Array(xs));
-                        }
-                        _ => return self.fail("expected , or ]"),
-                    }
-                }
+                _ => return self.fail("expected , or ]"),
             }
-            Some(b'{') => {
-                self.i += 1;
-                let mut kvs = Vec::new();
-                self.ws();
-                if self.s.get(self.i) == Some(&b'}') {
+        }
+    }
+
+    fn object(&mut self) -> Result<JsonValue, DecodeError> {
+        self.i += 1;
+        let mut kvs = Vec::new();
+        self.ws();
+        if self.s.get(self.i) == Some(&b'}') {
+            self.i += 1;
+            return Ok(JsonValue::Object(kvs));
+        }
+        loop {
+            self.ws();
+            if self.s.get(self.i) != Some(&b'"') {
+                return self.fail("expected a key");
+            }
+            let k = String::from_utf16_lossy(&self.string()?);
+            self.ws();
+            if self.s.get(self.i) != Some(&b':') {
+                return self.fail("expected :");
+            }
+            self.i += 1;
+            self.ws();
+            kvs.push((k, self.value()?));
+            self.ws();
+            match self.s.get(self.i) {
+                Some(b',') => self.i += 1,
+                Some(b'}') => {
                     self.i += 1;
                     return Ok(JsonValue::Object(kvs));
                 }
-                loop {
-                    self.ws();
-                    if self.s.get(self.i) != Some(&b'"') {
-                        return self.fail("expected a key");
-                    }
-                    let k = String::from_utf16_lossy(&self.string()?);
-                    self.ws();
-                    if self.s.get(self.i) != Some(&b':') {
-                        return self.fail("expected :");
-                    }
-                    self.i += 1;
-                    self.ws();
-                    kvs.push((k, self.value()?));
-                    self.ws();
-                    match self.s.get(self.i) {
-                        Some(b',') => self.i += 1,
-                        Some(b'}') => {
-                            self.i += 1;
-                            return Ok(JsonValue::Object(kvs));
-                        }
-                        _ => return self.fail("expected , or }"),
-                    }
-                }
+                _ => return self.fail("expected , or }"),
             }
-            Some(_) => self.number(),
         }
     }
 
