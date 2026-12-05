@@ -55,5 +55,7 @@ q "VIOLATED: electionSafety fails after 6 steps" raft-forgetful-vote violates el
 
 # The JSON form (time zeroed).
 echo "\$ leanto-explore paxos --nodes 2 --json witness someDecided"
-"$leanto" paxos --nodes 2 --json witness someDecided | sed 's/"ms":[0-9]*/"ms":0/'
+# (not a pipe: sh has no pipefail, so it would hide the explorer failing)
+out="$("$leanto" paxos --nodes 2 --json witness someDecided)"
+echo "$out" | sed 's/"ms":[0-9]*/"ms":0/'
 exit $status
