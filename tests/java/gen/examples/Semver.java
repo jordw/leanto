@@ -497,14 +497,14 @@ public final class Semver {
               return Lean.Ordering.gt;
             }
           }
-          case Ident.Alnum(_) -> {
+          case Ident.Alnum(var unused) -> {
             return Lean.Ordering.lt;
           }
         }
       }
       case Ident.Alnum(var s2) -> {
         switch (x2) {
-          case Ident.Num(_) -> {
+          case Ident.Num(var unused2) -> {
             return Lean.Ordering.gt;
           }
           case Ident.Alnum(var s3) -> {

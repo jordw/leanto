@@ -122,6 +122,9 @@ language. Where the generated code still grows faster than the Lean
 
 ## Tooling
 
+Generated Java needs Java 21 or later (record patterns in `switch`,
+`List.getFirst`/`reversed`); bin/test compiles it with `javac --release 21`.
+
 Not yet: published runtime packages (each runtime is a file written next to
 the generated code; manifests are in `runtime/*/`) and more than one `--to`
 per `leanto gen` run.

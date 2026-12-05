@@ -93,7 +93,7 @@ if $perf; then
   dev sh -c 'cd tests/py && python perf.py "../../$1"' sh "$b" > "$out/py.tsv"
   echo "== perf: Java"
   dev sh -c 'set -e
-    javac --release 25 -encoding UTF-8 -d "$1/jout" $(find tests/java/gen -name "*.java" | sort) tests/java/Perf.java
+    javac --release 21 -encoding UTF-8 -d "$1/jout" $(find tests/java/gen -name "*.java" | sort) tests/java/Perf.java
     java -cp "$1/jout" Perf "$2"' sh "$out" "$b" > "$out/java.tsv"
   echo "== perf: Go"
   dev sh -c 'cd tests/go && go run ./perf "../../$1"' sh "$b" > "$out/go.tsv"
@@ -238,7 +238,7 @@ rs "cargo test -q --locked"
 
 echo "== javac -Xlint:all -Werror"
 dev sh -c 'set -e
-  jc() { javac --release 25 -Xlint:all -Werror -encoding UTF-8 "$@"; }
+  jc() { javac --release 21 -Xlint:all -Werror -encoding UTF-8 "$@"; }
   jc -d "$1/jout" $(find "$1/javagen" -name "*.java" | sort)
   jc -cp "$1/jout:$JUNIT_JAR" -d "$1/jout" tests/java/*.java' sh "$rel"
 echo "== junit"

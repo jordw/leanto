@@ -732,7 +732,7 @@ Leanto.lean, Leanto/              the library
   Backend/TS.lean                 Core IR → TypeScript
   Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
   Backend/Python.lean             Core IR → typed Python 3.12 (a package)
-  Backend/Java.lean               Core IR → Java 25 (mirrors TS.lean)
+  Backend/Java.lean               Core IR → Java 21 (mirrors TS.lean)
   Backend/Go.lean                 Core IR → Go (type-directed; gofmt's spacing)
   Backend/Rust.lean               Core IR → a Cargo crate; ownership analysis
   Explore/Core.lean               the bounded exhaustive explorer (§5),
@@ -812,8 +812,9 @@ docs/costs.md                     what every primitive costs, per language
   GOCACHE, so a fresh container does not rebuild it (`GOPROXY=off`,
   `GOTOOLCHAIN=local`: nothing is downloaded at test time).
 - Java: Temurin JDK 25 and the JUnit 5 console launcher are in the dev
-  image (pinned, checksummed). bin/test runs `javac --release 25 -Xlint:all
-  -Werror` over the generated code and the tests, then JUnit. Each `gen`
+  image (pinned, checksummed). bin/test runs `javac --release 21 -Xlint:all
+  -Werror` (generated code targets Java 21, the oldest LTS with record
+  patterns) over the generated code and the tests, then JUnit. Each `gen`
   root writes only the library code it reaches, so a second root would
   need its own output tree and compilation, never the same directory; that
   is why every test input hangs off the one root `Fixtures`.

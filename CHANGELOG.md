@@ -102,6 +102,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
+- Generated Java targets Java 21 (the oldest LTS with record patterns)
+  instead of 25: an unused component of a record pattern is a named
+  variable (`var unused`), not Java 22's `_`. bin/test and the runtime's
+  `pom.xml` compile with `--release 21`.
 
 ## [0.2.0] - 2026-11-30
 

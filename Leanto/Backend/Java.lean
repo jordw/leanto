@@ -6,7 +6,7 @@ import Leanto.Backend.TSCodec
 /-!
 # Java backend
 
-Prints Core IR as Java 25 over native values (docs/design.md §3.3), mirroring the
+Prints Core IR as Java 21 over native values (docs/design.md §3.3), mirroring the
 TypeScript printer. One Java class per Lean module (`Examples.Billing` →
 `examples/Billing.java`, class `examples.Billing`) holding the functions as
 static methods and the types as nested types: structures are records, enum-like
@@ -863,8 +863,9 @@ partial def armOf (arms : List Arm) (dflt : Option (List Stmt)) (c : String) :
   | some (.mk _ bs b) => (bs, b)
   | none => ([], dflt.getD [.unreachable_])
 
-/-- A record pattern `R(var a, _, var c)` binding the fields the body uses.
-Pattern variables are boxed exactly when the component's type is generic. -/
+/-- A record pattern `R(var a, var unused, var c)` binding the fields the body
+uses; an unused component gets a fresh name, not `_` (an unnamed pattern needs
+Java 22). Pattern variables are boxed exactly when the component's type is generic. -/
 partial def recordPattern (cls : String) (fields : List Field) (generic : Field → Bool)
     (bs : List (String × String)) (body : List Stmt) (fieldTy : Field → Ty) : PM String := do
   let counts := countBlock none {} body
@@ -874,8 +875,8 @@ partial def recordPattern (cls : String) (fields : List Field) (generic : Field 
       if counts.contains l then
         addLocal l (fieldTy f) (generic f)
         pure s!"var {localId l}"
-      else pure "_"
-    | none => pure "_"
+      else pure s!"var {← fresh "unused"}"
+    | none => pure s!"var {← fresh "unused"}"
   return s!"{cls}({", ".intercalate comps})"
 
 partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt))

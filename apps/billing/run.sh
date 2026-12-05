@@ -53,7 +53,7 @@ pyright -p check/pyrightconfig.json > /dev/null
 python -W error -m pytest -q -p no:cacheprovider check/test_conformance.py
 
 echo "== billing: Java (javac -Xlint:all -Werror, conformance)"
-javac --release 25 -Xlint:all -Werror -encoding UTF-8 -d .lake/conf/jout \
+javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/conf/jout \
   $(find .lake/conf/java -name "*.java" | sort) check/Conformance.java ../../tests/java/Json.java
 java -cp .lake/conf/jout Conformance vectors/billing.json
 
