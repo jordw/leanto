@@ -596,7 +596,7 @@ def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], boo
 
 def list_insert_idx_tr[A](l: tuple[A, ...], n: int, a2: A) -> tuple[A, ...]:
     """Lean: `List.insertIdxTR` (Init/Data/List/Impl.lean:390)."""
-    return _private_init_data_list_impl_0_list_insert_idx_tr_go(a2, n, l, ())
+    return _private_init_data_list_impl_0_list_insert_idx_tr_go(a2, n, l, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_insert_idx_tr_go[A](a2: A, a3: int, a4: tuple[A, ...], a5: tuple[A, ...]) -> tuple[A, ...]:
@@ -604,20 +604,21 @@ def _private_init_data_list_impl_0_list_insert_idx_tr_go[A](a2: A, a3: int, a4: 
     i: int = 0
     while True:
         if a3 == 0:
-            return a5 + rt.list_cons(a2, a4[i:])
+            return rt.freeze(rt.append_owned(a5, rt.list_cons(a2, a4[i:])))
         else:
             n = rt.nat_sub(a3, 1)
             if i >= len(a4):
+                a5 = rt.freeze(a5)
                 return a5
             else:
                 head = a4[i]
-                a3, i, a5 = n, i + 1, rt.array_push(a5, head)
+                a3, i, a5 = n, i + 1, rt.push_owned(a5, head)
                 continue
 
 
 def list_erase_tr[A](inst: BEq[A], l: tuple[A, ...], a2: A) -> tuple[A, ...]:
     """Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)."""
-    return _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, ())
+    return _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_erase_tr_go[A](inst: BEq[A], l: tuple[A, ...], a2: A, a3: tuple[A, ...], a4: tuple[A, ...]) -> tuple[A, ...]:
@@ -629,9 +630,9 @@ def _private_init_data_list_impl_0_list_erase_tr_go[A](inst: BEq[A], l: tuple[A,
         else:
             head = a3[i]
             if inst.beq(head, a2):
-                return a4 + a3[i + 1:]
+                return rt.freeze(rt.append_owned(a4, a3[i + 1:]))
             else:
-                i, a4 = i + 1, rt.array_push(a4, head)
+                i, a4 = i + 1, rt.push_owned(a4, head)
                 continue
 
 

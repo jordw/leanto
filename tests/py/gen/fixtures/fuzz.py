@@ -798,7 +798,7 @@ def _map_step(st: _MapSt, op: MapOp) -> _MapSt:
         case Get(k=k3):
             x20 = st.m
             x21 = st.pairs
-            return replace(st, m=x20, pairs=x21, gets=st.gets + rt.list_cons(x20.get(k3), rt.list_cons(x21.get((k3.s, max(k3.n, 0))), ())))
+            return replace(st, m=x20, pairs=x21, gets=rt.append_owned(st.gets, rt.list_cons(x20.get(k3), rt.list_cons(x21.get((k3.s, max(k3.n, 0))), ()))))
         case Alter(k=k4, d=d):
             def _f(o: int | None) -> int | None:
                 if o is None:
@@ -824,9 +824,9 @@ def map_probe(x: MapIn) -> MapOut:
     x9: Mapping[tuple[str, int], int] = {}
     x12: Mapping[Key, None] = {}
     x15: Mapping[str, None] = {}
-    st2 = functools.reduce(_map_step, x.ops, _MapSt(m=x5, pairs=x9, keys=x12, strs=x15, gets=(), snapshot=x5))
+    st2 = functools.reduce(_map_step, x.ops, _MapSt(m=x5, pairs=x9, keys=x12, strs=x15, gets=rt.own(()), snapshot=x5))
     x19 = st2.m
-    return MapOut(m=x19, pairs=st2.pairs, keys=st2.keys, strs=st2.strs, gets=st2.gets, size=len(x19), snapshot=st2.snapshot)
+    return rt.freeze_fields(MapOut(m=x19, pairs=st2.pairs, keys=st2.keys, strs=st2.strs, gets=st2.gets, size=len(x19), snapshot=st2.snapshot), "gets")
 
 
 def _mach_step(st: Mach, op: int) -> Mach:
