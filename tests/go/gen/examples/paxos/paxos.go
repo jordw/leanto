@@ -28,7 +28,7 @@ func BallotCodec() rt.Codec[Ballot] {
 			rt.NatCodec().Enc(v.Node, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Ballot {
+		Dec: func(j rt.JSON, path *rt.Path) Ballot {
 			o := rt.DecodeObject(j, path, "a Ballot (an object)")
 			return Ballot{Round: rt.DecodeField(o, path, "round", rt.NatCodec()), Node: rt.DecodeField(o, path, "node", rt.NatCodec())}
 		},
@@ -136,9 +136,11 @@ func MsgCodec() rt.Codec[Msg] {
 				rt.JSONKey(out, "v")
 				rt.StringCodec().Enc(c.V, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Msg", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Msg {
+		Dec: func(j rt.JSON, path *rt.Path) Msg {
 			o := rt.DecodeObject(j, path, "a Msg (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Msg", "prepare", "promise", "nack", "accept", "accepted", "decided") {
 			case 0:
@@ -180,7 +182,7 @@ func PacketCodec() rt.Codec[Packet] {
 			MsgCodec().Enc(v.Msg, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Packet {
+		Dec: func(j rt.JSON, path *rt.Path) Packet {
 			o := rt.DecodeObject(j, path, "a Packet (an object)")
 			return Packet{Src: rt.DecodeField(o, path, "src", rt.NatCodec()), Dst: rt.DecodeField(o, path, "dst", rt.NatCodec()), Msg: rt.DecodeField(o, path, "msg", MsgCodec())}
 		},
@@ -235,9 +237,11 @@ func PhaseCodec() rt.Codec[Phase] {
 			case PhaseDone:
 				rt.JSONTag(out, "done")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Phase", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Phase {
+		Dec: func(j rt.JSON, path *rt.Path) Phase {
 			o := rt.DecodeObject(j, path, "a Phase (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Phase", "idle", "preparing", "accepting", "done") {
 			case 0:
@@ -307,7 +311,7 @@ func NodeCodec() rt.Codec[Node] {
 			rt.OptionCodec(rt.StringCodec()).Enc(v.Chosen, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Node {
+		Dec: func(j rt.JSON, path *rt.Path) Node {
 			o := rt.DecodeObject(j, path, "a Node (an object)")
 			return Node{ID: rt.DecodeField(o, path, "id", rt.NatCodec()), Peers: rt.DecodeField(o, path, "peers", rt.ListCodec(rt.NatCodec())), Promised: rt.DecodeField(o, path, "promised", rt.OptionCodec(BallotCodec())), Accepted: rt.DecodeField(o, path, "accepted", rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec()))), Ballot: rt.DecodeField(o, path, "ballot", BallotCodec()), Proposal: rt.DecodeField(o, path, "proposal", rt.OptionCodec(rt.StringCodec())), Phase: rt.DecodeField(o, path, "phase", PhaseCodec()), Promises: rt.DecodeField(o, path, "promises", rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.OptionCodec(rt.ProdCodec(BallotCodec(), rt.StringCodec()))))), Acks: rt.DecodeField(o, path, "acks", rt.ListCodec(rt.NatCodec())), MaxRound: rt.DecodeField(o, path, "maxRound", rt.NatCodec()), Chosen: rt.DecodeField(o, path, "chosen", rt.OptionCodec(rt.StringCodec()))}
 		},
@@ -359,9 +363,11 @@ func EventCodec() rt.Codec[Event] {
 				rt.JSONKey(out, "p")
 				PacketCodec().Enc(c.P, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Event", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Event {
+		Dec: func(j rt.JSON, path *rt.Path) Event {
 			o := rt.DecodeObject(j, path, "a Event (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Event", "propose", "timeout", "recv") {
 			case 0:
@@ -409,7 +415,7 @@ func ClusterCodec() rt.Codec[Cluster] {
 			rt.NatCodec().Enc(v.Dropped, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Cluster {
+		Dec: func(j rt.JSON, path *rt.Path) Cluster {
 			o := rt.DecodeObject(j, path, "a Cluster (an object)")
 			return Cluster{Nodes: rt.DecodeField(o, path, "nodes", rt.ListCodec(NodeCodec())), Inflight: rt.DecodeField(o, path, "inflight", rt.ListCodec(PacketCodec())), Seed: rt.DecodeField(o, path, "seed", rt.Uint64Codec()), Steps: rt.DecodeField(o, path, "steps", rt.NatCodec()), Delivered: rt.DecodeField(o, path, "delivered", rt.NatCodec()), Dropped: rt.DecodeField(o, path, "dropped", rt.NatCodec())}
 		},
@@ -438,7 +444,7 @@ func ConfigCodec() rt.Codec[Config] {
 			rt.NatCodec().Enc(v.TimeoutPct, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Config {
+		Dec: func(j rt.JSON, path *rt.Path) Config {
 			o := rt.DecodeObject(j, path, "a Config (an object)")
 			return Config{Size: rt.DecodeField(o, path, "size", rt.NatCodec()), DropPct: rt.DecodeField(o, path, "dropPct", rt.NatCodec()), TimeoutPct: rt.DecodeField(o, path, "timeoutPct", rt.NatCodec())}
 		},
@@ -527,15 +533,19 @@ func instBEqPhaseBeq(x Phase, x2 Phase) bool {
 		switch x2.(type) {
 		case PhaseIdle:
 			return true
-		default:
+		case PhasePreparing, PhaseAccepting, PhaseDone:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x2))
 		}
 	case PhasePreparing:
 		switch x2.(type) {
 		case PhasePreparing:
 			return true
-		default:
+		case PhaseIdle, PhaseAccepting, PhaseDone:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x2))
 		}
 	case PhaseAccepting:
 		v := x.V
@@ -543,18 +553,22 @@ func instBEqPhaseBeq(x Phase, x2 Phase) bool {
 		case PhaseAccepting:
 			v2 := x2.V
 			return v == v2
-		default:
+		case PhaseIdle, PhasePreparing, PhaseDone:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x2))
 		}
 	case PhaseDone:
 		switch x2.(type) {
 		case PhaseDone:
 			return true
-		default:
+		case PhaseIdle, PhasePreparing, PhaseAccepting:
 			return false
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x2))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Paxos.Phase", x))
 	}
 }
 
@@ -752,8 +766,10 @@ func onAccepted(n Node, src rt.Nat, b Ballot) rt.Pair[Node, []Packet] {
 		node2.Acks = acks
 		node2.Chosen = rt.Some(v)
 		return rt.PairOf(node2, broadcast(n, MsgDecided{V: v}))
-	default:
+	case PhaseIdle, PhasePreparing, PhaseDone:
 		return rt.PairOf(n, []Packet{})
+	default:
+		panic(rt.InvalidValue("Examples.Paxos.Phase", x))
 	}
 }
 
@@ -797,8 +813,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			return startRound(n)
 		case PhaseAccepting:
 			return startRound(n)
-		default:
+		case PhaseIdle, PhaseDone:
 			return rt.PairOf(n, []Packet{})
+		default:
+			panic(rt.InvalidValue("Examples.Paxos.Phase", x20))
 		}
 	case EventRecv:
 		p := x.P
@@ -830,10 +848,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			node2.Chosen = rt.Some(v4)
 			return rt.PairOf(node2, []Packet{})
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Examples.Paxos.Msg", msg))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Paxos.Event", x))
 	}
 }
 

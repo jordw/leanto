@@ -186,6 +186,9 @@ def cases : List Json := Id.run do
   for k in [0, 1, 3] do
     out := out.push (case "arrBang" [tup (["a", "b"].map .str), n k] (.str (arrBang #["a", "b"] k)))
     out := out.push (case "panicStr" [n k] (.str (panicStr k)))
+  -- past CPython's default 4300-digit int <-> str limit (audit/py F1)
+  for k in [2 ^ 20000, 10 ^ 4300, 10 ^ 4300 - 1] do
+    out := out.push (case "panicStr" [n k] (.str (panicStr k)))
   out := out.push (case "optBang" [.null] (i (optBang none)))
   out := out.push (case "optBang" [i (-4)] (i (optBang (some (-4)))))
   for s in ["", "xy", "𝄞"] do

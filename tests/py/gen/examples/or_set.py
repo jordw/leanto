@@ -21,6 +21,10 @@ class State:
     adds: Mapping[tuple[str, Tag], None]
     removed: Mapping[tuple[str, Tag], None]
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "adds", self.adds)
+        rt.freeze_map_field(self, "removed", self.removed)
+
 
 @dataclass(frozen=True, slots=True)
 class Replica:
@@ -108,6 +112,8 @@ def step(rs: tuple[Replica, ...], x: Op) -> tuple[Replica, ...]:
                 return rt.array_modify(rs, dst, lambda x11: replica_merge(x11, x10.state))
             else:
                 return rs
+        case _:
+            rt.not_a_value(x, "Examples.ORSet.Op")
 
 
 def run(n: int, ops: tuple[Op, ...]) -> tuple[Replica, ...]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import override
 
 from .. import leanto_rt as rt
 from ..lean import list_flat_map_tr
@@ -11,458 +12,404 @@ from ..lean import list_flat_map_tr
 __all__: list[str] = ["Add", "Arr", "Assign", "Block", "Bool", "Chain", "Even", "EvenSucc", "Expr", "IfPos", "Link", "Lit", "Mul", "Node", "Null", "Num", "Obj", "Odd", "OddSucc", "Skip", "Stmt", "Str", "Tree", "Value", "Var", "Zero", "chain_codec", "chain_down", "chain_sum", "even_codec", "even_count", "even_of_nat", "expr_chain", "expr_codec", "expr_eval", "expr_render", "odd_codec", "odd_count", "odd_of_nat", "stmt_codec", "stmt_exec", "stmt_exec_list", "stmt_render", "stmt_render_list", "tree_codec", "tree_depth", "tree_full", "tree_labels", "tree_map_labels", "tree_path", "tree_render", "tree_size", "tree_size_list", "value_codec", "value_get_", "value_render", "value_render_pairs", "value_sample", "value_sum", "value_sum_pairs"]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Node:
     label: str
     children: tuple[Tree, ...]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Tree = Node
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Null:
     pass
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Bool:
     b: bool
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Num:
     n: int
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Str:
     s: str
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Arr:
     xs: tuple[Value, ...]
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Obj:
     kvs: tuple[tuple[str, Value], ...]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Value = Null | Bool | Num | Str | Arr | Obj
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Lit:
     n: int
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Var:
     x: str
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Add:
     a: Expr
     b: Expr
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Mul:
     a: Expr
     b: Expr
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Block:
     body: tuple[Stmt, ...]
     result: Expr
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Expr = Lit | Var | Add | Mul | Block
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Assign:
     x: str
     e: Expr
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class IfPos:
     cond: Expr
     then_s: tuple[Stmt, ...]
     else_s: tuple[Stmt, ...]
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Skip:
     pass
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Stmt = Assign | IfPos | Skip
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Zero:
     pass
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class EvenSucc:
     o: Odd
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Even = Zero | EvenSucc
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class OddSucc:
     e: Even
     alt: Even | None
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Odd = OddSucc
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Link:
     n: int
     next: Chain | None
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Chain = Link
 
 
-def _value_sum_spec_0_for_in_loop(as2: tuple[Value, ...], as_: tuple[Value, ...], b: int) -> int:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:112)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    value_stack: tuple[Value, ...] = rt.stack_new()
-    int_stack: tuple[int, ...] = rt.stack_new()
-    value_list_stack: tuple[tuple[Value, ...], ...] = rt.stack_new()
-    pair_list_stack: tuple[tuple[tuple[str, Value], ...], ...] = rt.stack_new()
-    value_list_stack = rt.stack_push(value_list_stack, as2)
-    value_list_stack = rt.stack_push(value_list_stack, as_)
-    int_stack = rt.stack_push(int_stack, b)
-    pc: int = 2
+def _value_sum_for_in_loop(as2: tuple[Value, ...], as_: tuple[Value, ...], b: int) -> int:
+    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)."""
+    i: int = 0
     while True:
-        if pc == 0:
-            x2 = rt.stack_top(value_stack)
-            value_stack = rt.stack_pop(value_stack)
-            match x2:
-                case Num(n=n2):
-                    if len(frames) == 0:
-                        return n2
-                    else:
-                        int_stack = rt.stack_push(int_stack, n2)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Arr(xs=xs2):
-                    s2 = 0
-                    x4 = xs2
-                    value_list_stack = rt.stack_push(value_list_stack, x4)
-                    value_list_stack = rt.stack_push(value_list_stack, x4)
-                    int_stack = rt.stack_push(int_stack, s2)
-                    pc = 2
-                    continue
-                case Obj(kvs=kvs2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, kvs2)
-                    pc = 1
-                    continue
-                case _:
-                    if len(frames) == 0:
-                        return 0
-                    else:
-                        int_stack = rt.stack_push(int_stack, 0)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-        elif pc == 1:
-            x5 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if len(x5) == 0:
-                if len(frames) == 0:
-                    return 0
-                else:
-                    int_stack = rt.stack_push(int_stack, 0)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head2 = x5[0]
-                tail2 = x5[1:]
-                snd2 = head2[1]
-                pair_list_stack = rt.stack_push(pair_list_stack, tail2)
-                frames = rt.stack_push(frames, 3)
-                value_stack = rt.stack_push(value_stack, snd2)
-                pc = 0
-                continue
-        elif pc == 2:
-            b2 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            as_2 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            as3 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            if len(as_2) == 0:
-                if len(frames) == 0:
-                    return b2
-                else:
-                    int_stack = rt.stack_push(int_stack, b2)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head3 = as_2[0]
-                tail3 = as_2[1:]
-                value_list_stack = rt.stack_push(value_list_stack, as3)
-                int_stack = rt.stack_push(int_stack, b2)
-                value_list_stack = rt.stack_push(value_list_stack, tail3)
-                frames = rt.stack_push(frames, 4)
-                value_stack = rt.stack_push(value_stack, head3)
-                pc = 0
-                continue
-        elif pc == 3:
-            sum5 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            tail4 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, sum5)
-            frames = rt.stack_push(frames, 5)
-            pair_list_stack = rt.stack_push(pair_list_stack, tail4)
-            pc = 1
+        if i >= len(as_):
+            return b
+        else:
+            head = as_[i]
+            i, b = i + 1, b + value_sum(head)
             continue
-        elif pc == 4:
-            sum6 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            tail5 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            b3 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            as4 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            value_list_stack = rt.stack_push(value_list_stack, as4)
-            value_list_stack = rt.stack_push(value_list_stack, tail5)
-            int_stack = rt.stack_push(int_stack, b3 + sum6)
-            pc = 2
-            continue
-        else:
-            sum_pairs4 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            sum7 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            if len(frames) == 0:
-                return sum7 + sum_pairs4
-            else:
-                int_stack = rt.stack_push(int_stack, sum7 + sum_pairs4)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _value_sum_spec_0_for_in_loop2(as2: tuple[Value, ...], as_: tuple[Value, ...], b: int, depth: int) -> int:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:112)."""
-    if len(as_) == 0:
-        return b
-    else:
-        head = as_[0]
-        tail = as_[1:]
-        sum2: int
-        if depth < 200:
-            sum2 = _value_sum_rec(head, depth + 1)
-        else:
-            sum2 = _value_sum_loop(head)
-        if depth < 200:
-            return _value_sum_spec_0_for_in_loop2(as2, tail, b + sum2, depth + 1)
-        else:
-            return _value_sum_spec_0_for_in_loop(as2, tail, b + sum2)
 
 
 def tree_size(x: Tree) -> int:
     """Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)."""
-    return _tree_size_rec(x, 0)
-
-
-def _tree_size_loop(x: Tree) -> int:
-    """Lean: `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:59)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    tree_stack: tuple[Tree, ...] = rt.stack_new()
-    tree_list_stack: tuple[tuple[Tree, ...], ...] = rt.stack_new()
-    nat_stack: tuple[int, ...] = rt.stack_new()
-    tree_stack = rt.stack_push(tree_stack, x)
-    pc: int = 0
-    while True:
-        if pc == 0:
-            x2 = rt.stack_top(tree_stack)
-            tree_stack = rt.stack_pop(tree_stack)
-            match x2:
-                case Node(children=children2):
-                    frames = rt.stack_push(frames, 2)
-                    tree_list_stack = rt.stack_push(tree_list_stack, children2)
-                    pc = 1
-                    continue
-        elif pc == 1:
-            x3 = rt.stack_top(tree_list_stack)
-            tree_list_stack = rt.stack_pop(tree_list_stack)
-            if len(x3) == 0:
-                if len(frames) == 0:
-                    return 0
-                else:
-                    nat_stack = rt.stack_push(nat_stack, 0)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head2 = x3[0]
-                tail2 = x3[1:]
-                tree_list_stack = rt.stack_push(tree_list_stack, tail2)
-                frames = rt.stack_push(frames, 3)
-                tree_stack = rt.stack_push(tree_stack, head2)
-                pc = 0
-                continue
-        elif pc == 2:
-            size_list5 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if len(frames) == 0:
-                return 1 + size_list5
-            else:
-                nat_stack = rt.stack_push(nat_stack, 1 + size_list5)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 3:
-            size3 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            tail3 = rt.stack_top(tree_list_stack)
-            tree_list_stack = rt.stack_pop(tree_list_stack)
-            nat_stack = rt.stack_push(nat_stack, size3)
-            frames = rt.stack_push(frames, 4)
-            tree_list_stack = rt.stack_push(tree_list_stack, tail3)
-            pc = 1
-            continue
-        else:
-            size_list7 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            size4 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if len(frames) == 0:
-                return size4 + size_list7
-            else:
-                nat_stack = rt.stack_push(nat_stack, size4 + size_list7)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _tree_size_rec(x: Tree, depth: int) -> int:
-    """Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:59)."""
     match x:
         case Node(children=children):
-            size_list: int
-            if depth < 200:
-                size_list = _tree_size_list_rec(children, depth + 1)
-            else:
-                size_list = _tree_size_list_loop(children)
-            return 1 + size_list
+            return 1 + tree_size_list(children)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_size_list(x: tuple[Tree, ...]) -> int:
     """Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)."""
-    return _tree_size_list_rec(x, 0)
-
-
-def _tree_size_list_loop(x: tuple[Tree, ...]) -> int:
-    """Lean: `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:62)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    tree_stack: tuple[Tree, ...] = rt.stack_new()
-    tree_list_stack: tuple[tuple[Tree, ...], ...] = rt.stack_new()
-    nat_stack: tuple[int, ...] = rt.stack_new()
-    tree_list_stack = rt.stack_push(tree_list_stack, x)
-    pc: int = 1
+    head_stack: tuple[Tree, ...] = rt.stack_new()
+    depth: int = 0
+    i: int = 0
     while True:
-        if pc == 0:
-            x2 = rt.stack_top(tree_stack)
-            tree_stack = rt.stack_pop(tree_stack)
-            match x2:
-                case Node(children=children2):
-                    frames = rt.stack_push(frames, 2)
-                    tree_list_stack = rt.stack_push(tree_list_stack, children2)
-                    pc = 1
-                    continue
-        elif pc == 1:
-            x3 = rt.stack_top(tree_list_stack)
-            tree_list_stack = rt.stack_pop(tree_list_stack)
-            if len(x3) == 0:
-                if len(frames) == 0:
-                    return 0
+        if i >= len(x):
+            result: int = 0
+            while True:
+                if depth == 0:
+                    return result
                 else:
-                    nat_stack = rt.stack_push(nat_stack, 0)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
+                    depth = rt.nat_sub(depth, 1)
+                    head2 = rt.stack_top(head_stack)
+                    head_stack = rt.stack_pop(head_stack)
+                    r2 = result
+                    result = tree_size(head2) + r2
                     continue
-            else:
-                head2 = x3[0]
-                tail2 = x3[1:]
-                tree_list_stack = rt.stack_push(tree_list_stack, tail2)
-                frames = rt.stack_push(frames, 3)
-                tree_stack = rt.stack_push(tree_stack, head2)
-                pc = 0
-                continue
-        elif pc == 2:
-            size_list5 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if len(frames) == 0:
-                return 1 + size_list5
-            else:
-                nat_stack = rt.stack_push(nat_stack, 1 + size_list5)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 3:
-            size3 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            tail3 = rt.stack_top(tree_list_stack)
-            tree_list_stack = rt.stack_pop(tree_list_stack)
-            nat_stack = rt.stack_push(nat_stack, size3)
-            frames = rt.stack_push(frames, 4)
-            tree_list_stack = rt.stack_push(tree_list_stack, tail3)
-            pc = 1
+        else:
+            head = x[i]
+            head_stack = rt.stack_push(head_stack, head)
+            depth = depth + 1
+            i = i + 1
             continue
-        else:
-            size_list7 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            size4 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if len(frames) == 0:
-                return size4 + size_list7
-            else:
-                nat_stack = rt.stack_push(nat_stack, size4 + size_list7)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _tree_size_list_rec(x: tuple[Tree, ...], depth: int) -> int:
-    """Lean: `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:62)."""
-    if len(x) == 0:
-        return 0
-    else:
-        head = x[0]
-        tail = x[1:]
-        size: int
-        if depth < 200:
-            size = _tree_size_rec(head, depth + 1)
-        else:
-            size = _tree_size_loop(head)
-        size_list2: int
-        if depth < 200:
-            size_list2 = _tree_size_list_rec(tail, depth + 1)
-        else:
-            size_list2 = _tree_size_list_loop(tail)
-        return size + size_list2
 
 
 def tree_labels(x: Tree) -> tuple[str, ...]:
@@ -470,6 +417,8 @@ def tree_labels(x: Tree) -> tuple[str, ...]:
     match x:
         case Node(label=label, children=children):
             return rt.list_cons(label, list_flat_map_tr(tree_labels, children))
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_depth(x: Tree) -> int:
@@ -482,6 +431,8 @@ def tree_depth(x: Tree) -> int:
                 else:
                     return x2
             return 1 + functools.reduce(_f, tuple(tree_depth(x4) for x4 in children), 0)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_map_labels(f: Callable[[str], str], x: Tree) -> Tree:
@@ -489,6 +440,8 @@ def tree_map_labels(f: Callable[[str], str], x: Tree) -> Tree:
     match x:
         case Node(label=label, children=children):
             return Node(label=f(label), children=tuple(tree_map_labels(f, x2) for x2 in children))
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_render(x: Tree) -> str:
@@ -499,6 +452,8 @@ def tree_render(x: Tree) -> str:
                 return label
             else:
                 return label + "(" + ",".join(tuple(tree_render(x2) for x2 in children)) + ")"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_full(width: int, x: int, x2: str) -> Tree:
@@ -507,7 +462,7 @@ def tree_full(width: int, x: int, x2: str) -> Tree:
         return Node(label=x2, children=())
     else:
         n = rt.nat_sub(x, 1)
-        return Node(label=x2, children=tuple(tree_full(width, n, x2 + str(i)) for i in tuple(range(width))))
+        return Node(label=x2, children=tuple(tree_full(width, n, x2 + rt.nat_repr(i)) for i in tuple(range(width))))
 
 
 def tree_path(x: int) -> Tree:
@@ -525,7 +480,7 @@ def tree_path(x: int) -> Tree:
                     n2 = rt.stack_top(n_stack)
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
-                    result = Node(label=str(n2), children=rt.list_cons(r2, ()))
+                    result = Node(label=rt.nat_repr(n2), children=(r2,))
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -546,13 +501,15 @@ def value_render(x: Value) -> str:
             else:
                 return "false"
         case Num(n=n):
-            return str(n)
+            return rt.nat_repr(n)
         case Str(s=s):
             return "\"" + s + "\""
         case Arr(xs=xs):
             return "[" + ",".join(tuple(value_render(x2) for x2 in xs)) + "]"
         case Obj(kvs=kvs):
             return "{" + ",".join(value_render_pairs(kvs)) + "}"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Value")
 
 
 def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
@@ -588,304 +545,44 @@ def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
 
 def value_sum(x: Value) -> int:
     """Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)."""
-    return _value_sum_rec(x, 0)
-
-
-def _value_sum_loop(x: Value) -> int:
-    """Lean: `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:112)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    value_stack: tuple[Value, ...] = rt.stack_new()
-    int_stack: tuple[int, ...] = rt.stack_new()
-    value_list_stack: tuple[tuple[Value, ...], ...] = rt.stack_new()
-    pair_list_stack: tuple[tuple[tuple[str, Value], ...], ...] = rt.stack_new()
-    value_stack = rt.stack_push(value_stack, x)
-    pc: int = 0
-    while True:
-        if pc == 0:
-            x2 = rt.stack_top(value_stack)
-            value_stack = rt.stack_pop(value_stack)
-            match x2:
-                case Num(n=n2):
-                    if len(frames) == 0:
-                        return n2
-                    else:
-                        int_stack = rt.stack_push(int_stack, n2)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Arr(xs=xs2):
-                    s2 = 0
-                    x4 = xs2
-                    value_list_stack = rt.stack_push(value_list_stack, x4)
-                    value_list_stack = rt.stack_push(value_list_stack, x4)
-                    int_stack = rt.stack_push(int_stack, s2)
-                    pc = 2
-                    continue
-                case Obj(kvs=kvs2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, kvs2)
-                    pc = 1
-                    continue
-                case _:
-                    if len(frames) == 0:
-                        return 0
-                    else:
-                        int_stack = rt.stack_push(int_stack, 0)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-        elif pc == 1:
-            x5 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if len(x5) == 0:
-                if len(frames) == 0:
-                    return 0
-                else:
-                    int_stack = rt.stack_push(int_stack, 0)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head2 = x5[0]
-                tail2 = x5[1:]
-                snd2 = head2[1]
-                pair_list_stack = rt.stack_push(pair_list_stack, tail2)
-                frames = rt.stack_push(frames, 3)
-                value_stack = rt.stack_push(value_stack, snd2)
-                pc = 0
-                continue
-        elif pc == 2:
-            b2 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            as_2 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            as3 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            if len(as_2) == 0:
-                if len(frames) == 0:
-                    return b2
-                else:
-                    int_stack = rt.stack_push(int_stack, b2)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head3 = as_2[0]
-                tail3 = as_2[1:]
-                value_list_stack = rt.stack_push(value_list_stack, as3)
-                int_stack = rt.stack_push(int_stack, b2)
-                value_list_stack = rt.stack_push(value_list_stack, tail3)
-                frames = rt.stack_push(frames, 4)
-                value_stack = rt.stack_push(value_stack, head3)
-                pc = 0
-                continue
-        elif pc == 3:
-            sum5 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            tail4 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, sum5)
-            frames = rt.stack_push(frames, 5)
-            pair_list_stack = rt.stack_push(pair_list_stack, tail4)
-            pc = 1
-            continue
-        elif pc == 4:
-            sum6 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            tail5 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            b3 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            as4 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            value_list_stack = rt.stack_push(value_list_stack, as4)
-            value_list_stack = rt.stack_push(value_list_stack, tail5)
-            int_stack = rt.stack_push(int_stack, b3 + sum6)
-            pc = 2
-            continue
-        else:
-            sum_pairs4 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            sum7 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            if len(frames) == 0:
-                return sum7 + sum_pairs4
-            else:
-                int_stack = rt.stack_push(int_stack, sum7 + sum_pairs4)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _value_sum_rec(x: Value, depth: int) -> int:
-    """Lean: `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:112)."""
     match x:
         case Num(n=n):
             return n
         case Arr(xs=xs):
             s = 0
             x3 = xs
-            if depth < 200:
-                return _value_sum_spec_0_for_in_loop2(x3, x3, s, depth + 1)
-            else:
-                return _value_sum_spec_0_for_in_loop(x3, x3, s)
+            return _value_sum_for_in_loop(x3, x3, s)
         case Obj(kvs=kvs):
-            if depth < 200:
-                return _value_sum_pairs_rec(kvs, depth + 1)
-            else:
-                return _value_sum_pairs_loop(kvs)
+            return value_sum_pairs(kvs)
         case _:
             return 0
 
 
 def value_sum_pairs(x: tuple[tuple[str, Value], ...]) -> int:
     """Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)."""
-    return _value_sum_pairs_rec(x, 0)
-
-
-def _value_sum_pairs_loop(x: tuple[tuple[str, Value], ...]) -> int:
-    """Lean: `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:122)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    value_stack: tuple[Value, ...] = rt.stack_new()
-    int_stack: tuple[int, ...] = rt.stack_new()
-    value_list_stack: tuple[tuple[Value, ...], ...] = rt.stack_new()
-    pair_list_stack: tuple[tuple[tuple[str, Value], ...], ...] = rt.stack_new()
-    pair_list_stack = rt.stack_push(pair_list_stack, x)
-    pc: int = 1
+    snd_stack: tuple[Value, ...] = rt.stack_new()
+    depth: int = 0
+    i: int = 0
     while True:
-        if pc == 0:
-            x2 = rt.stack_top(value_stack)
-            value_stack = rt.stack_pop(value_stack)
-            match x2:
-                case Num(n=n2):
-                    if len(frames) == 0:
-                        return n2
-                    else:
-                        int_stack = rt.stack_push(int_stack, n2)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Arr(xs=xs2):
-                    s2 = 0
-                    x4 = xs2
-                    value_list_stack = rt.stack_push(value_list_stack, x4)
-                    value_list_stack = rt.stack_push(value_list_stack, x4)
-                    int_stack = rt.stack_push(int_stack, s2)
-                    pc = 2
-                    continue
-                case Obj(kvs=kvs2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, kvs2)
-                    pc = 1
-                    continue
-                case _:
-                    if len(frames) == 0:
-                        return 0
-                    else:
-                        int_stack = rt.stack_push(int_stack, 0)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-        elif pc == 1:
-            x5 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if len(x5) == 0:
-                if len(frames) == 0:
-                    return 0
+        if i >= len(x):
+            result: int = 0
+            while True:
+                if depth == 0:
+                    return result
                 else:
-                    int_stack = rt.stack_push(int_stack, 0)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
+                    depth = rt.nat_sub(depth, 1)
+                    snd2 = rt.stack_top(snd_stack)
+                    snd_stack = rt.stack_pop(snd_stack)
+                    r2 = result
+                    result = value_sum(snd2) + r2
                     continue
-            else:
-                head2 = x5[0]
-                tail2 = x5[1:]
-                snd2 = head2[1]
-                pair_list_stack = rt.stack_push(pair_list_stack, tail2)
-                frames = rt.stack_push(frames, 3)
-                value_stack = rt.stack_push(value_stack, snd2)
-                pc = 0
-                continue
-        elif pc == 2:
-            b2 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            as_2 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            as3 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            if len(as_2) == 0:
-                if len(frames) == 0:
-                    return b2
-                else:
-                    int_stack = rt.stack_push(int_stack, b2)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head3 = as_2[0]
-                tail3 = as_2[1:]
-                value_list_stack = rt.stack_push(value_list_stack, as3)
-                int_stack = rt.stack_push(int_stack, b2)
-                value_list_stack = rt.stack_push(value_list_stack, tail3)
-                frames = rt.stack_push(frames, 4)
-                value_stack = rt.stack_push(value_stack, head3)
-                pc = 0
-                continue
-        elif pc == 3:
-            sum5 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            tail4 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, sum5)
-            frames = rt.stack_push(frames, 5)
-            pair_list_stack = rt.stack_push(pair_list_stack, tail4)
-            pc = 1
+        else:
+            head = x[i]
+            snd = head[1]
+            snd_stack = rt.stack_push(snd_stack, snd)
+            depth = depth + 1
+            i = i + 1
             continue
-        elif pc == 4:
-            sum6 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            tail5 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            b3 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            as4 = rt.stack_top(value_list_stack)
-            value_list_stack = rt.stack_pop(value_list_stack)
-            value_list_stack = rt.stack_push(value_list_stack, as4)
-            value_list_stack = rt.stack_push(value_list_stack, tail5)
-            int_stack = rt.stack_push(int_stack, b3 + sum6)
-            pc = 2
-            continue
-        else:
-            sum_pairs4 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            sum7 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            if len(frames) == 0:
-                return sum7 + sum_pairs4
-            else:
-                int_stack = rt.stack_push(int_stack, sum7 + sum_pairs4)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _value_sum_pairs_rec(x: tuple[tuple[str, Value], ...], depth: int) -> int:
-    """Lean: `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:122)."""
-    if len(x) == 0:
-        return 0
-    else:
-        head = x[0]
-        tail = x[1:]
-        snd = head[1]
-        sum_: int
-        if depth < 200:
-            sum_ = _value_sum_rec(snd, depth + 1)
-        else:
-            sum_ = _value_sum_loop(snd)
-        sum_pairs: int
-        if depth < 200:
-            sum_pairs = _value_sum_pairs_rec(tail, depth + 1)
-        else:
-            sum_pairs = _value_sum_pairs_loop(tail)
-        return sum_ + sum_pairs
 
 
 def value_sample(x: int) -> Value:
@@ -904,7 +601,7 @@ def value_sample(x: int) -> Value:
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
                     x282 = r2
-                    result = Obj(kvs=rt.list_cons(("n", Num(n=n2)), rt.list_cons(("inner", x282), rt.list_cons(("list", Arr(xs=rt.array_push(rt.array_push((), x282), Num(n=10)))), ()))))
+                    result = Obj(kvs=(("n", Num(n=n2)), ("inner", x282), ("list", Arr(xs=rt.array_push(rt.array_push((), x282), Num(n=10))))))
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -925,1749 +622,141 @@ def value_get_(v: Value, k: str) -> Value | None:
 
 def expr_eval(env: tuple[tuple[str, int], ...], x: Expr) -> int:
     """Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)."""
-    return _expr_eval_rec(env, x, 0)
-
-
-def _expr_eval_loop(env: tuple[tuple[str, int], ...], x: Expr) -> int:
-    """Lean: `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:142)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    expr_stack: tuple[Expr, ...] = rt.stack_new()
-    pair_list_stack: tuple[tuple[tuple[str, int], ...], ...] = rt.stack_new()
-    int_stack: tuple[int, ...] = rt.stack_new()
-    stmt_list_stack: tuple[tuple[Stmt, ...], ...] = rt.stack_new()
-    stmt_stack: tuple[Stmt, ...] = rt.stack_new()
-    str_stack: tuple[str, ...] = rt.stack_new()
-    pair_list_stack = rt.stack_push(pair_list_stack, env)
-    expr_stack = rt.stack_push(expr_stack, x)
-    pc: int = 0
     while True:
-        if pc == 0:
-            x3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env2 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            match x3:
-                case Lit(n=n2):
-                    if len(frames) == 0:
-                        return n2
-                    else:
-                        int_stack = rt.stack_push(int_stack, n2)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Var(x=x6):
-                    x7 = rt.option_map(lambda x8: x8[1], next((x10 for x10 in env2 if x10[0] == x6), None))
-                    if x7 is None:
-                        if len(frames) == 0:
-                            return 0
-                        else:
-                            int_stack = rt.stack_push(int_stack, 0)
-                            pc = rt.stack_top(frames)
-                            frames = rt.stack_pop(frames)
-                            continue
-                    else:
-                        val2 = x7
-                        if len(frames) == 0:
-                            return val2
-                        else:
-                            int_stack = rt.stack_push(int_stack, val2)
-                            pc = rt.stack_top(frames)
-                            frames = rt.stack_pop(frames)
-                            continue
-                case Add(a=a3, b=b3):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, b3)
-                    frames = rt.stack_push(frames, 3)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, a3)
-                    pc = 0
-                    continue
-                case Mul(a=a4, b=b4):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, b4)
-                    frames = rt.stack_push(frames, 4)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, a4)
-                    pc = 0
-                    continue
-                case Block(body=body2, result=result2):
-                    expr_stack = rt.stack_push(expr_stack, result2)
-                    frames = rt.stack_push(frames, 5)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, body2)
-                    pc = 2
-                    continue
-        elif pc == 1:
-            x11 = rt.stack_top(stmt_stack)
-            stmt_stack = rt.stack_pop(stmt_stack)
-            env3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            match x11:
-                case Assign(x=x12, e=e2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    str_stack = rt.stack_push(str_stack, x12)
-                    frames = rt.stack_push(frames, 6)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    expr_stack = rt.stack_push(expr_stack, e2)
-                    pc = 0
-                    continue
-                case IfPos(cond=cond2, then_s=then_s2, else_s=else_s2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, then_s2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, else_s2)
-                    frames = rt.stack_push(frames, 7)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    expr_stack = rt.stack_push(expr_stack, cond2)
-                    pc = 0
-                    continue
-                case Skip():
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-        elif pc == 2:
-            x13 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            env4 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if len(x13) == 0:
-                pair_list_stack = rt.stack_push(pair_list_stack, env4)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
+        match x:
+            case Lit(n=n):
+                return n
+            case Var(x=x4):
+                x9 = rt.option_map(lambda x2: x2[1], next((x5 for x5 in env if x5[0] == x4), None))
+                if x9 is None:
+                    return 0
+                else:
+                    val = x9
+                    return val
+            case Add(a=a, b=b):
+                return expr_eval(env, a) + expr_eval(env, b)
+            case Mul(a=a2, b=b2):
+                return expr_eval(env, a2) * expr_eval(env, b2)
+            case Block(body=body, result=result):
+                env, x = stmt_exec_list(env, body), result
                 continue
-            else:
-                head2 = x13[0]
-                tail2 = x13[1:]
-                stmt_list_stack = rt.stack_push(stmt_list_stack, tail2)
-                frames = rt.stack_push(frames, 8)
-                pair_list_stack = rt.stack_push(pair_list_stack, env4)
-                stmt_stack = rt.stack_push(stmt_stack, head2)
-                pc = 1
-                continue
-        elif pc == 3:
-            eval14 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            b5 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env5 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, eval14)
-            frames = rt.stack_push(frames, 9)
-            pair_list_stack = rt.stack_push(pair_list_stack, env5)
-            expr_stack = rt.stack_push(expr_stack, b5)
-            pc = 0
-            continue
-        elif pc == 4:
-            eval16 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            b6 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env6 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, eval16)
-            frames = rt.stack_push(frames, 10)
-            pair_list_stack = rt.stack_push(pair_list_stack, env6)
-            expr_stack = rt.stack_push(expr_stack, b6)
-            pc = 0
-            continue
-        elif pc == 5:
-            exec_list3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            result3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            pair_list_stack = rt.stack_push(pair_list_stack, exec_list3)
-            expr_stack = rt.stack_push(expr_stack, result3)
-            pc = 0
-            continue
-        elif pc == 6:
-            eval18 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            x14 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            env7 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            pair_list_stack = rt.stack_push(pair_list_stack, rt.list_cons((x14, eval18), env7))
-            pc = rt.stack_top(frames)
-            frames = rt.stack_pop(frames)
-            continue
-        elif pc == 7:
-            eval19 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            else_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            then_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            env8 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if 0 < eval19:
-                pair_list_stack = rt.stack_push(pair_list_stack, env8)
-                stmt_list_stack = rt.stack_push(stmt_list_stack, then_s3)
-                pc = 2
-                continue
-            else:
-                pair_list_stack = rt.stack_push(pair_list_stack, env8)
-                stmt_list_stack = rt.stack_push(stmt_list_stack, else_s3)
-                pc = 2
-                continue
-        elif pc == 8:
-            exec3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            tail3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            pair_list_stack = rt.stack_push(pair_list_stack, exec3)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, tail3)
-            pc = 2
-            continue
-        elif pc == 9:
-            eval20 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            eval21 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            if len(frames) == 0:
-                return eval21 + eval20
-            else:
-                int_stack = rt.stack_push(int_stack, eval21 + eval20)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        else:
-            eval22 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            eval23 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            if len(frames) == 0:
-                return eval23 * eval22
-            else:
-                int_stack = rt.stack_push(int_stack, eval23 * eval22)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _expr_eval_rec(env: tuple[tuple[str, int], ...], x: Expr, depth: int) -> int:
-    """Lean: `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:142)."""
-    match x:
-        case Lit(n=n):
-            return n
-        case Var(x=x4):
-            x9 = rt.option_map(lambda x2: x2[1], next((x5 for x5 in env if x5[0] == x4), None))
-            if x9 is None:
-                return 0
-            else:
-                val = x9
-                return val
-        case Add(a=a, b=b):
-            eval2: int
-            if depth < 200:
-                eval2 = _expr_eval_rec(env, a, depth + 1)
-            else:
-                eval2 = _expr_eval_loop(env, a)
-            eval3: int
-            if depth < 200:
-                eval3 = _expr_eval_rec(env, b, depth + 1)
-            else:
-                eval3 = _expr_eval_loop(env, b)
-            return eval2 + eval3
-        case Mul(a=a2, b=b2):
-            eval4: int
-            if depth < 200:
-                eval4 = _expr_eval_rec(env, a2, depth + 1)
-            else:
-                eval4 = _expr_eval_loop(env, a2)
-            eval5: int
-            if depth < 200:
-                eval5 = _expr_eval_rec(env, b2, depth + 1)
-            else:
-                eval5 = _expr_eval_loop(env, b2)
-            return eval4 * eval5
-        case Block(body=body, result=result):
-            exec_list: tuple[tuple[str, int], ...]
-            if depth < 200:
-                exec_list = _stmt_exec_list_rec(env, body, depth + 1)
-            else:
-                exec_list = _stmt_exec_list_loop(env, body)
-            if depth < 200:
-                return _expr_eval_rec(exec_list, result, depth + 1)
-            else:
-                return _expr_eval_loop(exec_list, result)
+            case _:
+                rt.not_a_value(x, "Fixtures.Trees.Expr")
 
 
 def stmt_exec(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[str, int], ...]:
     """Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)."""
-    return _stmt_exec_rec(env, x, 0)
-
-
-def _stmt_exec_loop(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:149)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    expr_stack: tuple[Expr, ...] = rt.stack_new()
-    pair_list_stack: tuple[tuple[tuple[str, int], ...], ...] = rt.stack_new()
-    int_stack: tuple[int, ...] = rt.stack_new()
-    stmt_list_stack: tuple[tuple[Stmt, ...], ...] = rt.stack_new()
-    stmt_stack: tuple[Stmt, ...] = rt.stack_new()
-    str_stack: tuple[str, ...] = rt.stack_new()
-    pair_list_stack = rt.stack_push(pair_list_stack, env)
-    stmt_stack = rt.stack_push(stmt_stack, x)
-    pc: int = 1
-    while True:
-        if pc == 0:
-            x3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env2 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            match x3:
-                case Lit(n=n2):
-                    int_stack = rt.stack_push(int_stack, n2)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-                case Var(x=x6):
-                    x7 = rt.option_map(lambda x8: x8[1], next((x10 for x10 in env2 if x10[0] == x6), None))
-                    if x7 is None:
-                        int_stack = rt.stack_push(int_stack, 0)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                    else:
-                        val2 = x7
-                        int_stack = rt.stack_push(int_stack, val2)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Add(a=a3, b=b3):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, b3)
-                    frames = rt.stack_push(frames, 3)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, a3)
-                    pc = 0
-                    continue
-                case Mul(a=a4, b=b4):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, b4)
-                    frames = rt.stack_push(frames, 4)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, a4)
-                    pc = 0
-                    continue
-                case Block(body=body2, result=result2):
-                    expr_stack = rt.stack_push(expr_stack, result2)
-                    frames = rt.stack_push(frames, 5)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, body2)
-                    pc = 2
-                    continue
-        elif pc == 1:
-            x11 = rt.stack_top(stmt_stack)
-            stmt_stack = rt.stack_pop(stmt_stack)
-            env3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            match x11:
-                case Assign(x=x12, e=e2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    str_stack = rt.stack_push(str_stack, x12)
-                    frames = rt.stack_push(frames, 6)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    expr_stack = rt.stack_push(expr_stack, e2)
-                    pc = 0
-                    continue
-                case IfPos(cond=cond2, then_s=then_s2, else_s=else_s2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, then_s2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, else_s2)
-                    frames = rt.stack_push(frames, 7)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    expr_stack = rt.stack_push(expr_stack, cond2)
-                    pc = 0
-                    continue
-                case Skip():
-                    if len(frames) == 0:
-                        return env3
-                    else:
-                        pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-        elif pc == 2:
-            x13 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            env4 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if len(x13) == 0:
-                if len(frames) == 0:
-                    return env4
-                else:
-                    pair_list_stack = rt.stack_push(pair_list_stack, env4)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head2 = x13[0]
-                tail2 = x13[1:]
-                stmt_list_stack = rt.stack_push(stmt_list_stack, tail2)
-                frames = rt.stack_push(frames, 8)
-                pair_list_stack = rt.stack_push(pair_list_stack, env4)
-                stmt_stack = rt.stack_push(stmt_stack, head2)
-                pc = 1
-                continue
-        elif pc == 3:
-            eval14 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            b5 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env5 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, eval14)
-            frames = rt.stack_push(frames, 9)
-            pair_list_stack = rt.stack_push(pair_list_stack, env5)
-            expr_stack = rt.stack_push(expr_stack, b5)
-            pc = 0
-            continue
-        elif pc == 4:
-            eval16 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            b6 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env6 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, eval16)
-            frames = rt.stack_push(frames, 10)
-            pair_list_stack = rt.stack_push(pair_list_stack, env6)
-            expr_stack = rt.stack_push(expr_stack, b6)
-            pc = 0
-            continue
-        elif pc == 5:
-            exec_list3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            result3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            pair_list_stack = rt.stack_push(pair_list_stack, exec_list3)
-            expr_stack = rt.stack_push(expr_stack, result3)
-            pc = 0
-            continue
-        elif pc == 6:
-            eval18 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            x14 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            env7 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if len(frames) == 0:
-                return rt.list_cons((x14, eval18), env7)
-            else:
-                pair_list_stack = rt.stack_push(pair_list_stack, rt.list_cons((x14, eval18), env7))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 7:
-            eval19 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            else_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            then_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            env8 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if 0 < eval19:
-                pair_list_stack = rt.stack_push(pair_list_stack, env8)
-                stmt_list_stack = rt.stack_push(stmt_list_stack, then_s3)
-                pc = 2
-                continue
-            else:
-                pair_list_stack = rt.stack_push(pair_list_stack, env8)
-                stmt_list_stack = rt.stack_push(stmt_list_stack, else_s3)
-                pc = 2
-                continue
-        elif pc == 8:
-            exec3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            tail3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            pair_list_stack = rt.stack_push(pair_list_stack, exec3)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, tail3)
-            pc = 2
-            continue
-        elif pc == 9:
-            eval20 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            eval21 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            int_stack = rt.stack_push(int_stack, eval21 + eval20)
-            pc = rt.stack_top(frames)
-            frames = rt.stack_pop(frames)
-            continue
-        else:
-            eval22 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            eval23 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            int_stack = rt.stack_push(int_stack, eval23 * eval22)
-            pc = rt.stack_top(frames)
-            frames = rt.stack_pop(frames)
-            continue
-
-
-def _stmt_exec_rec(env: tuple[tuple[str, int], ...], x: Stmt, depth: int) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:149)."""
     match x:
         case Assign(x=x2, e=e):
-            eval6: int
-            if depth < 200:
-                eval6 = _expr_eval_rec(env, e, depth + 1)
-            else:
-                eval6 = _expr_eval_loop(env, e)
-            return rt.list_cons((x2, eval6), env)
+            return rt.list_cons((x2, expr_eval(env, e)), env)
         case IfPos(cond=cond, then_s=then_s, else_s=else_s):
-            eval7: int
-            if depth < 200:
-                eval7 = _expr_eval_rec(env, cond, depth + 1)
+            if 0 < expr_eval(env, cond):
+                return stmt_exec_list(env, then_s)
             else:
-                eval7 = _expr_eval_loop(env, cond)
-            if 0 < eval7:
-                if depth < 200:
-                    return _stmt_exec_list_rec(env, then_s, depth + 1)
-                else:
-                    return _stmt_exec_list_loop(env, then_s)
-            elif depth < 200:
-                return _stmt_exec_list_rec(env, else_s, depth + 1)
-            else:
-                return _stmt_exec_list_loop(env, else_s)
+                return stmt_exec_list(env, else_s)
         case Skip():
             return env
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Stmt")
 
 
 def stmt_exec_list(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...]) -> tuple[tuple[str, int], ...]:
     """Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)."""
-    return _stmt_exec_list_rec(env, x, 0)
-
-
-def _stmt_exec_list_loop(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...]) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:154)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    expr_stack: tuple[Expr, ...] = rt.stack_new()
-    pair_list_stack: tuple[tuple[tuple[str, int], ...], ...] = rt.stack_new()
-    int_stack: tuple[int, ...] = rt.stack_new()
-    stmt_list_stack: tuple[tuple[Stmt, ...], ...] = rt.stack_new()
-    stmt_stack: tuple[Stmt, ...] = rt.stack_new()
-    str_stack: tuple[str, ...] = rt.stack_new()
-    pair_list_stack = rt.stack_push(pair_list_stack, env)
-    stmt_list_stack = rt.stack_push(stmt_list_stack, x)
-    pc: int = 2
+    i: int = 0
     while True:
-        if pc == 0:
-            x3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env2 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            match x3:
-                case Lit(n=n2):
-                    int_stack = rt.stack_push(int_stack, n2)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-                case Var(x=x6):
-                    x7 = rt.option_map(lambda x8: x8[1], next((x10 for x10 in env2 if x10[0] == x6), None))
-                    if x7 is None:
-                        int_stack = rt.stack_push(int_stack, 0)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                    else:
-                        val2 = x7
-                        int_stack = rt.stack_push(int_stack, val2)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Add(a=a3, b=b3):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, b3)
-                    frames = rt.stack_push(frames, 3)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, a3)
-                    pc = 0
-                    continue
-                case Mul(a=a4, b=b4):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, b4)
-                    frames = rt.stack_push(frames, 4)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    expr_stack = rt.stack_push(expr_stack, a4)
-                    pc = 0
-                    continue
-                case Block(body=body2, result=result2):
-                    expr_stack = rt.stack_push(expr_stack, result2)
-                    frames = rt.stack_push(frames, 5)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, body2)
-                    pc = 2
-                    continue
-        elif pc == 1:
-            x11 = rt.stack_top(stmt_stack)
-            stmt_stack = rt.stack_pop(stmt_stack)
-            env3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            match x11:
-                case Assign(x=x12, e=e2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    str_stack = rt.stack_push(str_stack, x12)
-                    frames = rt.stack_push(frames, 6)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    expr_stack = rt.stack_push(expr_stack, e2)
-                    pc = 0
-                    continue
-                case IfPos(cond=cond2, then_s=then_s2, else_s=else_s2):
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, then_s2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, else_s2)
-                    frames = rt.stack_push(frames, 7)
-                    pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                    expr_stack = rt.stack_push(expr_stack, cond2)
-                    pc = 0
-                    continue
-                case Skip():
-                    if len(frames) == 0:
-                        return env3
-                    else:
-                        pair_list_stack = rt.stack_push(pair_list_stack, env3)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-        elif pc == 2:
-            x13 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            env4 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if len(x13) == 0:
-                if len(frames) == 0:
-                    return env4
-                else:
-                    pair_list_stack = rt.stack_push(pair_list_stack, env4)
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head2 = x13[0]
-                tail2 = x13[1:]
-                stmt_list_stack = rt.stack_push(stmt_list_stack, tail2)
-                frames = rt.stack_push(frames, 8)
-                pair_list_stack = rt.stack_push(pair_list_stack, env4)
-                stmt_stack = rt.stack_push(stmt_stack, head2)
-                pc = 1
-                continue
-        elif pc == 3:
-            eval14 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            b5 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env5 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, eval14)
-            frames = rt.stack_push(frames, 9)
-            pair_list_stack = rt.stack_push(pair_list_stack, env5)
-            expr_stack = rt.stack_push(expr_stack, b5)
-            pc = 0
-            continue
-        elif pc == 4:
-            eval16 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            b6 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            env6 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            int_stack = rt.stack_push(int_stack, eval16)
-            frames = rt.stack_push(frames, 10)
-            pair_list_stack = rt.stack_push(pair_list_stack, env6)
-            expr_stack = rt.stack_push(expr_stack, b6)
-            pc = 0
-            continue
-        elif pc == 5:
-            exec_list3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            result3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            pair_list_stack = rt.stack_push(pair_list_stack, exec_list3)
-            expr_stack = rt.stack_push(expr_stack, result3)
-            pc = 0
-            continue
-        elif pc == 6:
-            eval18 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            x14 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            env7 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if len(frames) == 0:
-                return rt.list_cons((x14, eval18), env7)
-            else:
-                pair_list_stack = rt.stack_push(pair_list_stack, rt.list_cons((x14, eval18), env7))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 7:
-            eval19 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            else_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            then_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            env8 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            if 0 < eval19:
-                pair_list_stack = rt.stack_push(pair_list_stack, env8)
-                stmt_list_stack = rt.stack_push(stmt_list_stack, then_s3)
-                pc = 2
-                continue
-            else:
-                pair_list_stack = rt.stack_push(pair_list_stack, env8)
-                stmt_list_stack = rt.stack_push(stmt_list_stack, else_s3)
-                pc = 2
-                continue
-        elif pc == 8:
-            exec3 = rt.stack_top(pair_list_stack)
-            pair_list_stack = rt.stack_pop(pair_list_stack)
-            tail3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            pair_list_stack = rt.stack_push(pair_list_stack, exec3)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, tail3)
-            pc = 2
-            continue
-        elif pc == 9:
-            eval20 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            eval21 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            int_stack = rt.stack_push(int_stack, eval21 + eval20)
-            pc = rt.stack_top(frames)
-            frames = rt.stack_pop(frames)
-            continue
+        if i >= len(x):
+            return env
         else:
-            eval22 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            eval23 = rt.stack_top(int_stack)
-            int_stack = rt.stack_pop(int_stack)
-            int_stack = rt.stack_push(int_stack, eval23 * eval22)
-            pc = rt.stack_top(frames)
-            frames = rt.stack_pop(frames)
+            head = x[i]
+            env, i = stmt_exec(env, head), i + 1
             continue
-
-
-def _stmt_exec_list_rec(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...], depth: int) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:154)."""
-    if len(x) == 0:
-        return env
-    else:
-        head = x[0]
-        tail = x[1:]
-        exec_: tuple[tuple[str, int], ...]
-        if depth < 200:
-            exec_ = _stmt_exec_rec(env, head, depth + 1)
-        else:
-            exec_ = _stmt_exec_loop(env, head)
-        if depth < 200:
-            return _stmt_exec_list_rec(exec_, tail, depth + 1)
-        else:
-            return _stmt_exec_list_loop(exec_, tail)
 
 
 def expr_render(x: Expr) -> str:
     """Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)."""
-    return _expr_render_rec(x, 0)
-
-
-def _expr_render_loop(x: Expr) -> str:
-    """Lean: `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:161)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    expr_stack: tuple[Expr, ...] = rt.stack_new()
-    str_stack: tuple[str, ...] = rt.stack_new()
-    stmt_list_stack: tuple[tuple[Stmt, ...], ...] = rt.stack_new()
-    stmt_stack: tuple[Stmt, ...] = rt.stack_new()
-    expr_stack = rt.stack_push(expr_stack, x)
-    pc: int = 0
-    while True:
-        if pc == 0:
-            x4 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            match x4:
-                case Lit(n=n2):
-                    if len(frames) == 0:
-                        return str(n2)
-                    else:
-                        str_stack = rt.stack_push(str_stack, str(n2))
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Var(x=x5):
-                    if len(frames) == 0:
-                        return x5
-                    else:
-                        str_stack = rt.stack_push(str_stack, x5)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Add(a=a3, b=b3):
-                    expr_stack = rt.stack_push(expr_stack, b3)
-                    frames = rt.stack_push(frames, 3)
-                    expr_stack = rt.stack_push(expr_stack, a3)
-                    pc = 0
-                    continue
-                case Mul(a=a4, b=b4):
-                    expr_stack = rt.stack_push(expr_stack, b4)
-                    frames = rt.stack_push(frames, 4)
-                    expr_stack = rt.stack_push(expr_stack, a4)
-                    pc = 0
-                    continue
-                case Block(body=body2, result=result2):
-                    expr_stack = rt.stack_push(expr_stack, result2)
-                    frames = rt.stack_push(frames, 5)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, body2)
-                    pc = 2
-                    continue
-        elif pc == 1:
-            x6 = rt.stack_top(stmt_stack)
-            stmt_stack = rt.stack_pop(stmt_stack)
-            match x6:
-                case Assign(x=x7, e=e2):
-                    str_stack = rt.stack_push(str_stack, x7)
-                    frames = rt.stack_push(frames, 6)
-                    expr_stack = rt.stack_push(expr_stack, e2)
-                    pc = 0
-                    continue
-                case IfPos(cond=cond2, then_s=then_s2, else_s=else_s2):
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, then_s2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, else_s2)
-                    frames = rt.stack_push(frames, 7)
-                    expr_stack = rt.stack_push(expr_stack, cond2)
-                    pc = 0
-                    continue
-                case Skip():
-                    if len(frames) == 0:
-                        return "skip"
-                    else:
-                        str_stack = rt.stack_push(str_stack, "skip")
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-        elif pc == 2:
-            x8 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            if len(x8) == 0:
-                if len(frames) == 0:
-                    return ""
-                else:
-                    str_stack = rt.stack_push(str_stack, "")
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head2 = x8[0]
-                tail2 = x8[1:]
-                stmt_list_stack = rt.stack_push(stmt_list_stack, tail2)
-                frames = rt.stack_push(frames, 8)
-                stmt_stack = rt.stack_push(stmt_stack, head2)
-                pc = 1
-                continue
-        elif pc == 3:
-            render17 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            b5 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render17)
-            frames = rt.stack_push(frames, 9)
-            expr_stack = rt.stack_push(expr_stack, b5)
-            pc = 0
-            continue
-        elif pc == 4:
-            render19 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            b6 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render19)
-            frames = rt.stack_push(frames, 10)
-            expr_stack = rt.stack_push(expr_stack, b6)
-            pc = 0
-            continue
-        elif pc == 5:
-            render_list9 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            result3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render_list9)
-            frames = rt.stack_push(frames, 11)
-            expr_stack = rt.stack_push(expr_stack, result3)
-            pc = 0
-            continue
-        elif pc == 6:
-            render22 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            x9 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return x9 + " := " + render22
-            else:
-                str_stack = rt.stack_push(str_stack, x9 + " := " + render22)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 7:
-            render23 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            else_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            then_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            str_stack = rt.stack_push(str_stack, render23)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, else_s3)
-            frames = rt.stack_push(frames, 12)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, then_s3)
-            pc = 2
-            continue
-        elif pc == 8:
-            render24 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            tail3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            str_stack = rt.stack_push(str_stack, render24)
-            frames = rt.stack_push(frames, 13)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, tail3)
-            pc = 2
-            continue
-        elif pc == 9:
-            render25 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render26 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "(" + render26 + " + " + render25 + ")"
-            else:
-                str_stack = rt.stack_push(str_stack, "(" + render26 + " + " + render25 + ")")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 10:
-            render27 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render28 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return render28 + " * " + render27
-            else:
-                str_stack = rt.stack_push(str_stack, render28 + " * " + render27)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 11:
-            render29 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render_list13 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "{ " + render_list13 + render29 + " }"
-            else:
-                str_stack = rt.stack_push(str_stack, "{ " + render_list13 + render29 + " }")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 12:
-            render_list14 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            else_s4 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            render30 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            str_stack = rt.stack_push(str_stack, render_list14)
-            str_stack = rt.stack_push(str_stack, render30)
-            frames = rt.stack_push(frames, 14)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, else_s4)
-            pc = 2
-            continue
-        elif pc == 13:
-            render_list16 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render31 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return render31 + "; " + render_list16
-            else:
-                str_stack = rt.stack_push(str_stack, render31 + "; " + render_list16)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        else:
-            render_list17 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render32 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render_list18 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}"
-            else:
-                str_stack = rt.stack_push(str_stack, "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _expr_render_rec(x: Expr, depth: int) -> str:
-    """Lean: `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:161)."""
     match x:
         case Lit(n=n):
-            return str(n)
+            return rt.nat_repr(n)
         case Var(x=x3):
             return x3
         case Add(a=a, b=b):
-            render: str
-            if depth < 200:
-                render = _expr_render_rec(a, depth + 1)
-            else:
-                render = _expr_render_loop(a)
-            render2: str
-            if depth < 200:
-                render2 = _expr_render_rec(b, depth + 1)
-            else:
-                render2 = _expr_render_loop(b)
-            return "(" + render + " + " + render2 + ")"
+            return "(" + expr_render(a) + " + " + expr_render(b) + ")"
         case Mul(a=a2, b=b2):
-            render3: str
-            if depth < 200:
-                render3 = _expr_render_rec(a2, depth + 1)
-            else:
-                render3 = _expr_render_loop(a2)
-            render4: str
-            if depth < 200:
-                render4 = _expr_render_rec(b2, depth + 1)
-            else:
-                render4 = _expr_render_loop(b2)
-            return render3 + " * " + render4
+            return expr_render(a2) + " * " + expr_render(b2)
         case Block(body=body, result=result):
-            render_list: str
-            if depth < 200:
-                render_list = _stmt_render_list_rec(body, depth + 1)
-            else:
-                render_list = _stmt_render_list_loop(body)
-            render5: str
-            if depth < 200:
-                render5 = _expr_render_rec(result, depth + 1)
-            else:
-                render5 = _expr_render_loop(result)
-            return "{ " + render_list + render5 + " }"
+            return "{ " + stmt_render_list(body) + expr_render(result) + " }"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Expr")
 
 
 def stmt_render(x: Stmt) -> str:
     """Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)."""
-    return _stmt_render_rec(x, 0)
-
-
-def _stmt_render_loop(x: Stmt) -> str:
-    """Lean: `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:168)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    expr_stack: tuple[Expr, ...] = rt.stack_new()
-    str_stack: tuple[str, ...] = rt.stack_new()
-    stmt_list_stack: tuple[tuple[Stmt, ...], ...] = rt.stack_new()
-    stmt_stack: tuple[Stmt, ...] = rt.stack_new()
-    stmt_stack = rt.stack_push(stmt_stack, x)
-    pc: int = 1
-    while True:
-        if pc == 0:
-            x4 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            match x4:
-                case Lit(n=n2):
-                    if len(frames) == 0:
-                        return str(n2)
-                    else:
-                        str_stack = rt.stack_push(str_stack, str(n2))
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Var(x=x5):
-                    if len(frames) == 0:
-                        return x5
-                    else:
-                        str_stack = rt.stack_push(str_stack, x5)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Add(a=a3, b=b3):
-                    expr_stack = rt.stack_push(expr_stack, b3)
-                    frames = rt.stack_push(frames, 3)
-                    expr_stack = rt.stack_push(expr_stack, a3)
-                    pc = 0
-                    continue
-                case Mul(a=a4, b=b4):
-                    expr_stack = rt.stack_push(expr_stack, b4)
-                    frames = rt.stack_push(frames, 4)
-                    expr_stack = rt.stack_push(expr_stack, a4)
-                    pc = 0
-                    continue
-                case Block(body=body2, result=result2):
-                    expr_stack = rt.stack_push(expr_stack, result2)
-                    frames = rt.stack_push(frames, 5)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, body2)
-                    pc = 2
-                    continue
-        elif pc == 1:
-            x6 = rt.stack_top(stmt_stack)
-            stmt_stack = rt.stack_pop(stmt_stack)
-            match x6:
-                case Assign(x=x7, e=e2):
-                    str_stack = rt.stack_push(str_stack, x7)
-                    frames = rt.stack_push(frames, 6)
-                    expr_stack = rt.stack_push(expr_stack, e2)
-                    pc = 0
-                    continue
-                case IfPos(cond=cond2, then_s=then_s2, else_s=else_s2):
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, then_s2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, else_s2)
-                    frames = rt.stack_push(frames, 7)
-                    expr_stack = rt.stack_push(expr_stack, cond2)
-                    pc = 0
-                    continue
-                case Skip():
-                    if len(frames) == 0:
-                        return "skip"
-                    else:
-                        str_stack = rt.stack_push(str_stack, "skip")
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-        elif pc == 2:
-            x8 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            if len(x8) == 0:
-                if len(frames) == 0:
-                    return ""
-                else:
-                    str_stack = rt.stack_push(str_stack, "")
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                head2 = x8[0]
-                tail2 = x8[1:]
-                stmt_list_stack = rt.stack_push(stmt_list_stack, tail2)
-                frames = rt.stack_push(frames, 8)
-                stmt_stack = rt.stack_push(stmt_stack, head2)
-                pc = 1
-                continue
-        elif pc == 3:
-            render17 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            b5 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render17)
-            frames = rt.stack_push(frames, 9)
-            expr_stack = rt.stack_push(expr_stack, b5)
-            pc = 0
-            continue
-        elif pc == 4:
-            render19 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            b6 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render19)
-            frames = rt.stack_push(frames, 10)
-            expr_stack = rt.stack_push(expr_stack, b6)
-            pc = 0
-            continue
-        elif pc == 5:
-            render_list9 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            result3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render_list9)
-            frames = rt.stack_push(frames, 11)
-            expr_stack = rt.stack_push(expr_stack, result3)
-            pc = 0
-            continue
-        elif pc == 6:
-            render22 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            x9 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return x9 + " := " + render22
-            else:
-                str_stack = rt.stack_push(str_stack, x9 + " := " + render22)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 7:
-            render23 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            else_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            then_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            str_stack = rt.stack_push(str_stack, render23)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, else_s3)
-            frames = rt.stack_push(frames, 12)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, then_s3)
-            pc = 2
-            continue
-        elif pc == 8:
-            render24 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            tail3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            str_stack = rt.stack_push(str_stack, render24)
-            frames = rt.stack_push(frames, 13)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, tail3)
-            pc = 2
-            continue
-        elif pc == 9:
-            render25 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render26 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "(" + render26 + " + " + render25 + ")"
-            else:
-                str_stack = rt.stack_push(str_stack, "(" + render26 + " + " + render25 + ")")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 10:
-            render27 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render28 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return render28 + " * " + render27
-            else:
-                str_stack = rt.stack_push(str_stack, render28 + " * " + render27)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 11:
-            render29 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render_list13 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "{ " + render_list13 + render29 + " }"
-            else:
-                str_stack = rt.stack_push(str_stack, "{ " + render_list13 + render29 + " }")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 12:
-            render_list14 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            else_s4 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            render30 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            str_stack = rt.stack_push(str_stack, render_list14)
-            str_stack = rt.stack_push(str_stack, render30)
-            frames = rt.stack_push(frames, 14)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, else_s4)
-            pc = 2
-            continue
-        elif pc == 13:
-            render_list16 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render31 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return render31 + "; " + render_list16
-            else:
-                str_stack = rt.stack_push(str_stack, render31 + "; " + render_list16)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        else:
-            render_list17 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render32 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render_list18 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}"
-            else:
-                str_stack = rt.stack_push(str_stack, "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _stmt_render_rec(x: Stmt, depth: int) -> str:
-    """Lean: `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:168)."""
     match x:
         case Assign(x=x2, e=e):
-            render6: str
-            if depth < 200:
-                render6 = _expr_render_rec(e, depth + 1)
-            else:
-                render6 = _expr_render_loop(e)
-            return x2 + " := " + render6
+            return x2 + " := " + expr_render(e)
         case IfPos(cond=cond, then_s=then_s, else_s=else_s):
-            render7: str
-            if depth < 200:
-                render7 = _expr_render_rec(cond, depth + 1)
-            else:
-                render7 = _expr_render_loop(cond)
-            render_list2: str
-            if depth < 200:
-                render_list2 = _stmt_render_list_rec(then_s, depth + 1)
-            else:
-                render_list2 = _stmt_render_list_loop(then_s)
-            render_list3: str
-            if depth < 200:
-                render_list3 = _stmt_render_list_rec(else_s, depth + 1)
-            else:
-                render_list3 = _stmt_render_list_loop(else_s)
-            return "if " + render7 + " { " + render_list2 + "} else { " + render_list3 + "}"
+            return "if " + expr_render(cond) + " { " + stmt_render_list(then_s) + "} else { " + stmt_render_list(else_s) + "}"
         case Skip():
             return "skip"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Stmt")
 
 
 def stmt_render_list(x: tuple[Stmt, ...]) -> str:
     """Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)."""
-    return _stmt_render_list_rec(x, 0)
-
-
-def _stmt_render_list_loop(x: tuple[Stmt, ...]) -> str:
-    """Lean: `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:172)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    expr_stack: tuple[Expr, ...] = rt.stack_new()
-    str_stack: tuple[str, ...] = rt.stack_new()
-    stmt_list_stack: tuple[tuple[Stmt, ...], ...] = rt.stack_new()
-    stmt_stack: tuple[Stmt, ...] = rt.stack_new()
-    stmt_list_stack = rt.stack_push(stmt_list_stack, x)
-    pc: int = 2
+    head_stack: tuple[Stmt, ...] = rt.stack_new()
+    depth: int = 0
+    i: int = 0
     while True:
-        if pc == 0:
-            x4 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            match x4:
-                case Lit(n=n2):
-                    if len(frames) == 0:
-                        return str(n2)
-                    else:
-                        str_stack = rt.stack_push(str_stack, str(n2))
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Var(x=x5):
-                    if len(frames) == 0:
-                        return x5
-                    else:
-                        str_stack = rt.stack_push(str_stack, x5)
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case Add(a=a3, b=b3):
-                    expr_stack = rt.stack_push(expr_stack, b3)
-                    frames = rt.stack_push(frames, 3)
-                    expr_stack = rt.stack_push(expr_stack, a3)
-                    pc = 0
-                    continue
-                case Mul(a=a4, b=b4):
-                    expr_stack = rt.stack_push(expr_stack, b4)
-                    frames = rt.stack_push(frames, 4)
-                    expr_stack = rt.stack_push(expr_stack, a4)
-                    pc = 0
-                    continue
-                case Block(body=body2, result=result2):
-                    expr_stack = rt.stack_push(expr_stack, result2)
-                    frames = rt.stack_push(frames, 5)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, body2)
-                    pc = 2
-                    continue
-        elif pc == 1:
-            x6 = rt.stack_top(stmt_stack)
-            stmt_stack = rt.stack_pop(stmt_stack)
-            match x6:
-                case Assign(x=x7, e=e2):
-                    str_stack = rt.stack_push(str_stack, x7)
-                    frames = rt.stack_push(frames, 6)
-                    expr_stack = rt.stack_push(expr_stack, e2)
-                    pc = 0
-                    continue
-                case IfPos(cond=cond2, then_s=then_s2, else_s=else_s2):
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, then_s2)
-                    stmt_list_stack = rt.stack_push(stmt_list_stack, else_s2)
-                    frames = rt.stack_push(frames, 7)
-                    expr_stack = rt.stack_push(expr_stack, cond2)
-                    pc = 0
-                    continue
-                case Skip():
-                    if len(frames) == 0:
-                        return "skip"
-                    else:
-                        str_stack = rt.stack_push(str_stack, "skip")
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-        elif pc == 2:
-            x8 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            if len(x8) == 0:
-                if len(frames) == 0:
-                    return ""
+        if i >= len(x):
+            result: str = ""
+            while True:
+                if depth == 0:
+                    return result
                 else:
-                    str_stack = rt.stack_push(str_stack, "")
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
+                    depth = rt.nat_sub(depth, 1)
+                    head2 = rt.stack_top(head_stack)
+                    head_stack = rt.stack_pop(head_stack)
+                    r2 = result
+                    result = stmt_render(head2) + "; " + r2
                     continue
-            else:
-                head2 = x8[0]
-                tail2 = x8[1:]
-                stmt_list_stack = rt.stack_push(stmt_list_stack, tail2)
-                frames = rt.stack_push(frames, 8)
-                stmt_stack = rt.stack_push(stmt_stack, head2)
-                pc = 1
-                continue
-        elif pc == 3:
-            render17 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            b5 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render17)
-            frames = rt.stack_push(frames, 9)
-            expr_stack = rt.stack_push(expr_stack, b5)
-            pc = 0
-            continue
-        elif pc == 4:
-            render19 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            b6 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render19)
-            frames = rt.stack_push(frames, 10)
-            expr_stack = rt.stack_push(expr_stack, b6)
-            pc = 0
-            continue
-        elif pc == 5:
-            render_list9 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            result3 = rt.stack_top(expr_stack)
-            expr_stack = rt.stack_pop(expr_stack)
-            str_stack = rt.stack_push(str_stack, render_list9)
-            frames = rt.stack_push(frames, 11)
-            expr_stack = rt.stack_push(expr_stack, result3)
-            pc = 0
-            continue
-        elif pc == 6:
-            render22 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            x9 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return x9 + " := " + render22
-            else:
-                str_stack = rt.stack_push(str_stack, x9 + " := " + render22)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 7:
-            render23 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            else_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            then_s3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            str_stack = rt.stack_push(str_stack, render23)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, else_s3)
-            frames = rt.stack_push(frames, 12)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, then_s3)
-            pc = 2
-            continue
-        elif pc == 8:
-            render24 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            tail3 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            str_stack = rt.stack_push(str_stack, render24)
-            frames = rt.stack_push(frames, 13)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, tail3)
-            pc = 2
-            continue
-        elif pc == 9:
-            render25 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render26 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "(" + render26 + " + " + render25 + ")"
-            else:
-                str_stack = rt.stack_push(str_stack, "(" + render26 + " + " + render25 + ")")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 10:
-            render27 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render28 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return render28 + " * " + render27
-            else:
-                str_stack = rt.stack_push(str_stack, render28 + " * " + render27)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 11:
-            render29 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render_list13 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "{ " + render_list13 + render29 + " }"
-            else:
-                str_stack = rt.stack_push(str_stack, "{ " + render_list13 + render29 + " }")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        elif pc == 12:
-            render_list14 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            else_s4 = rt.stack_top(stmt_list_stack)
-            stmt_list_stack = rt.stack_pop(stmt_list_stack)
-            render30 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            str_stack = rt.stack_push(str_stack, render_list14)
-            str_stack = rt.stack_push(str_stack, render30)
-            frames = rt.stack_push(frames, 14)
-            stmt_list_stack = rt.stack_push(stmt_list_stack, else_s4)
-            pc = 2
-            continue
-        elif pc == 13:
-            render_list16 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render31 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return render31 + "; " + render_list16
-            else:
-                str_stack = rt.stack_push(str_stack, render31 + "; " + render_list16)
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
         else:
-            render_list17 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render32 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            render_list18 = rt.stack_top(str_stack)
-            str_stack = rt.stack_pop(str_stack)
-            if len(frames) == 0:
-                return "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}"
-            else:
-                str_stack = rt.stack_push(str_stack, "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}")
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _stmt_render_list_rec(x: tuple[Stmt, ...], depth: int) -> str:
-    """Lean: `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:172)."""
-    if len(x) == 0:
-        return ""
-    else:
-        head = x[0]
-        tail = x[1:]
-        render8: str
-        if depth < 200:
-            render8 = _stmt_render_rec(head, depth + 1)
-        else:
-            render8 = _stmt_render_loop(head)
-        render_list4: str
-        if depth < 200:
-            render_list4 = _stmt_render_list_rec(tail, depth + 1)
-        else:
-            render_list4 = _stmt_render_list_loop(tail)
-        return render8 + "; " + render_list4
+            head = x[i]
+            head_stack = rt.stack_push(head_stack, head)
+            depth = depth + 1
+            i = i + 1
+            continue
 
 
 def expr_chain(n: int) -> Expr:
     """Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)."""
     def _f(i: int) -> Stmt:
-        x3 = "x" + str(i)
+        x3 = "x" + rt.nat_repr(i)
         if i == 0:
             return Assign(x=x3, e=Lit(n=1))
         else:
-            return Assign(x=x3, e=Add(a=Var(x="x" + str(rt.nat_sub(i, 1))), b=Lit(n=1)))
+            return Assign(x=x3, e=Add(a=Var(x="x" + rt.nat_repr(rt.nat_sub(i, 1))), b=Lit(n=1)))
     assigns = tuple(map(_f, tuple(range(n))))
     x29: tuple[Stmt, ...] = ()
-    return Block(body=assigns + rt.list_cons(IfPos(cond=Var(x="x0"), then_s=rt.list_cons(Assign(x="y", e=Lit(n=7)), x29), else_s=rt.list_cons(Skip(), x29)), x29), result=Mul(a=Var(x="x" + str(rt.nat_sub(n, 1))), b=Lit(n=2)))
+    return Block(body=assigns + rt.list_cons(IfPos(cond=Var(x="x0"), then_s=rt.list_cons(Assign(x="y", e=Lit(n=7)), x29), else_s=rt.list_cons(Skip(), x29)), x29), result=Mul(a=Var(x="x" + rt.nat_repr(rt.nat_sub(n, 1))), b=Lit(n=2)))
 
 
 def even_of_nat(x: int) -> Even:
     """Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)."""
-    return _even_of_nat_rec(x, 0)
-
-
-def _even_of_nat_loop(x: int) -> Even:
-    """Lean: `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:186)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    nat_stack: tuple[int, ...] = rt.stack_new()
-    even_stack: tuple[Even, ...] = rt.stack_new()
-    odd_stack: tuple[Odd, ...] = rt.stack_new()
-    nat_stack = rt.stack_push(nat_stack, x)
-    pc: int = 0
-    while True:
-        if pc == 0:
-            x2 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if x2 == 0:
-                if len(frames) == 0:
-                    return Zero()
-                else:
-                    even_stack = rt.stack_push(even_stack, Zero())
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                n2 = rt.nat_sub(x2, 1)
-                frames = rt.stack_push(frames, 2)
-                nat_stack = rt.stack_push(nat_stack, n2)
-                pc = 1
-                continue
-        elif pc == 1:
-            x3 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if x3 == 0:
-                odd_stack = rt.stack_push(odd_stack, OddSucc(e=Zero(), alt=None))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-            else:
-                n3 = rt.nat_sub(x3, 1)
-                nat_stack = rt.stack_push(nat_stack, n3)
-                frames = rt.stack_push(frames, 3)
-                nat_stack = rt.stack_push(nat_stack, n3)
-                pc = 0
-                continue
-        elif pc == 2:
-            of_nat3 = rt.stack_top(odd_stack)
-            odd_stack = rt.stack_pop(odd_stack)
-            if len(frames) == 0:
-                return EvenSucc(o=of_nat3)
-            else:
-                even_stack = rt.stack_push(even_stack, EvenSucc(o=of_nat3))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        else:
-            x6 = rt.stack_top(even_stack)
-            even_stack = rt.stack_pop(even_stack)
-            n4 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if rt.nat_mod(n4, 3) == 0:
-                odd_stack = rt.stack_push(odd_stack, OddSucc(e=x6, alt=Zero()))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-            else:
-                odd_stack = rt.stack_push(odd_stack, OddSucc(e=x6, alt=None))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _even_of_nat_rec(x: int, depth: int) -> Even:
-    """Lean: `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:186)."""
     if x == 0:
         return Zero()
     else:
         n = rt.nat_sub(x, 1)
-        of_nat: Odd
-        if depth < 200:
-            of_nat = _odd_of_nat_rec(n, depth + 1)
-        else:
-            of_nat = _odd_of_nat_loop(n)
-        return EvenSucc(o=of_nat)
+        return EvenSucc(o=odd_of_nat(n))
 
 
 def odd_of_nat(x: int) -> Odd:
     """Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)."""
-    return _odd_of_nat_rec(x, 0)
-
-
-def _odd_of_nat_loop(x: int) -> Odd:
-    """Lean: `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:189)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    nat_stack: tuple[int, ...] = rt.stack_new()
-    even_stack: tuple[Even, ...] = rt.stack_new()
-    odd_stack: tuple[Odd, ...] = rt.stack_new()
-    nat_stack = rt.stack_push(nat_stack, x)
-    pc: int = 1
-    while True:
-        if pc == 0:
-            x2 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if x2 == 0:
-                even_stack = rt.stack_push(even_stack, Zero())
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-            else:
-                n2 = rt.nat_sub(x2, 1)
-                frames = rt.stack_push(frames, 2)
-                nat_stack = rt.stack_push(nat_stack, n2)
-                pc = 1
-                continue
-        elif pc == 1:
-            x3 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if x3 == 0:
-                if len(frames) == 0:
-                    return OddSucc(e=Zero(), alt=None)
-                else:
-                    odd_stack = rt.stack_push(odd_stack, OddSucc(e=Zero(), alt=None))
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            else:
-                n3 = rt.nat_sub(x3, 1)
-                nat_stack = rt.stack_push(nat_stack, n3)
-                frames = rt.stack_push(frames, 3)
-                nat_stack = rt.stack_push(nat_stack, n3)
-                pc = 0
-                continue
-        elif pc == 2:
-            of_nat3 = rt.stack_top(odd_stack)
-            odd_stack = rt.stack_pop(odd_stack)
-            even_stack = rt.stack_push(even_stack, EvenSucc(o=of_nat3))
-            pc = rt.stack_top(frames)
-            frames = rt.stack_pop(frames)
-            continue
-        else:
-            x6 = rt.stack_top(even_stack)
-            even_stack = rt.stack_pop(even_stack)
-            n4 = rt.stack_top(nat_stack)
-            nat_stack = rt.stack_pop(nat_stack)
-            if rt.nat_mod(n4, 3) == 0:
-                if len(frames) == 0:
-                    return OddSucc(e=x6, alt=Zero())
-                else:
-                    odd_stack = rt.stack_push(odd_stack, OddSucc(e=x6, alt=Zero()))
-                    pc = rt.stack_top(frames)
-                    frames = rt.stack_pop(frames)
-                    continue
-            elif len(frames) == 0:
-                return OddSucc(e=x6, alt=None)
-            else:
-                odd_stack = rt.stack_push(odd_stack, OddSucc(e=x6, alt=None))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _odd_of_nat_rec(x: int, depth: int) -> Odd:
-    """Lean: `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:189)."""
     if x == 0:
         return OddSucc(e=Zero(), alt=None)
     else:
         n = rt.nat_sub(x, 1)
-        x5: Even
-        if depth < 200:
-            x5 = _even_of_nat_rec(n, depth + 1)
-        else:
-            x5 = _even_of_nat_loop(n)
+        x5 = even_of_nat(n)
         if rt.nat_mod(n, 3) == 0:
             return OddSucc(e=x5, alt=Zero())
         else:
@@ -2676,179 +765,23 @@ def _odd_of_nat_rec(x: int, depth: int) -> Odd:
 
 def even_count(x: Even) -> tuple[int, int]:
     """Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)."""
-    return _even_count_rec(x, 0)
-
-
-def _even_count_loop(x: Even) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:195)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    even_stack: tuple[Even, ...] = rt.stack_new()
-    pair_stack: tuple[tuple[int, int], ...] = rt.stack_new()
-    odd_stack: tuple[Odd, ...] = rt.stack_new()
-    even_opt_stack: tuple[Even | None, ...] = rt.stack_new()
-    even_stack = rt.stack_push(even_stack, x)
-    pc: int = 0
-    while True:
-        if pc == 0:
-            x3 = rt.stack_top(even_stack)
-            even_stack = rt.stack_pop(even_stack)
-            match x3:
-                case Zero():
-                    if len(frames) == 0:
-                        return (1, 0)
-                    else:
-                        pair_stack = rt.stack_push(pair_stack, (1, 0))
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case EvenSucc(o=o2):
-                    frames = rt.stack_push(frames, 2)
-                    odd_stack = rt.stack_push(odd_stack, o2)
-                    pc = 1
-                    continue
-        elif pc == 1:
-            x6 = rt.stack_top(odd_stack)
-            odd_stack = rt.stack_pop(odd_stack)
-            match x6:
-                case OddSucc(e=e2, alt=alt2):
-                    even_opt_stack = rt.stack_push(even_opt_stack, alt2)
-                    frames = rt.stack_push(frames, 3)
-                    even_stack = rt.stack_push(even_stack, e2)
-                    pc = 0
-                    continue
-        elif pc == 2:
-            x8 = rt.stack_top(pair_stack)
-            pair_stack = rt.stack_pop(pair_stack)
-            fst4 = x8[0]
-            snd4 = x8[1]
-            if len(frames) == 0:
-                return (fst4 + 1, snd4)
-            else:
-                pair_stack = rt.stack_push(pair_stack, (fst4 + 1, snd4))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        else:
-            x9 = rt.stack_top(pair_stack)
-            pair_stack = rt.stack_pop(pair_stack)
-            alt3 = rt.stack_top(even_opt_stack)
-            even_opt_stack = rt.stack_pop(even_opt_stack)
-            fst5 = x9[0]
-            snd5 = x9[1]
-            y3: int
-            if alt3 is not None:
-                y3 = 1
-            else:
-                y3 = 0
-            if len(frames) == 0:
-                return (fst5 + 1, snd5 + y3)
-            else:
-                pair_stack = rt.stack_push(pair_stack, (fst5 + 1, snd5 + y3))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _even_count_rec(x: Even, depth: int) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:195)."""
     match x:
         case Zero():
             return (1, 0)
         case EvenSucc(o=o):
-            x5: tuple[int, int]
-            if depth < 200:
-                x5 = _odd_count_rec(o, depth + 1)
-            else:
-                x5 = _odd_count_loop(o)
+            x5 = odd_count(o)
             fst = x5[0]
             snd = x5[1]
             return (fst + 1, snd)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Even")
 
 
 def odd_count(x: Odd) -> tuple[int, int]:
     """Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)."""
-    return _odd_count_rec(x, 0)
-
-
-def _odd_count_loop(x: Odd) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:199)."""
-    frames: tuple[int, ...] = rt.stack_new()
-    even_stack: tuple[Even, ...] = rt.stack_new()
-    pair_stack: tuple[tuple[int, int], ...] = rt.stack_new()
-    odd_stack: tuple[Odd, ...] = rt.stack_new()
-    even_opt_stack: tuple[Even | None, ...] = rt.stack_new()
-    odd_stack = rt.stack_push(odd_stack, x)
-    pc: int = 1
-    while True:
-        if pc == 0:
-            x3 = rt.stack_top(even_stack)
-            even_stack = rt.stack_pop(even_stack)
-            match x3:
-                case Zero():
-                    if len(frames) == 0:
-                        return (1, 0)
-                    else:
-                        pair_stack = rt.stack_push(pair_stack, (1, 0))
-                        pc = rt.stack_top(frames)
-                        frames = rt.stack_pop(frames)
-                        continue
-                case EvenSucc(o=o2):
-                    frames = rt.stack_push(frames, 2)
-                    odd_stack = rt.stack_push(odd_stack, o2)
-                    pc = 1
-                    continue
-        elif pc == 1:
-            x6 = rt.stack_top(odd_stack)
-            odd_stack = rt.stack_pop(odd_stack)
-            match x6:
-                case OddSucc(e=e2, alt=alt2):
-                    even_opt_stack = rt.stack_push(even_opt_stack, alt2)
-                    frames = rt.stack_push(frames, 3)
-                    even_stack = rt.stack_push(even_stack, e2)
-                    pc = 0
-                    continue
-        elif pc == 2:
-            x8 = rt.stack_top(pair_stack)
-            pair_stack = rt.stack_pop(pair_stack)
-            fst4 = x8[0]
-            snd4 = x8[1]
-            if len(frames) == 0:
-                return (fst4 + 1, snd4)
-            else:
-                pair_stack = rt.stack_push(pair_stack, (fst4 + 1, snd4))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-        else:
-            x9 = rt.stack_top(pair_stack)
-            pair_stack = rt.stack_pop(pair_stack)
-            alt3 = rt.stack_top(even_opt_stack)
-            even_opt_stack = rt.stack_pop(even_opt_stack)
-            fst5 = x9[0]
-            snd5 = x9[1]
-            y3: int
-            if alt3 is not None:
-                y3 = 1
-            else:
-                y3 = 0
-            if len(frames) == 0:
-                return (fst5 + 1, snd5 + y3)
-            else:
-                pair_stack = rt.stack_push(pair_stack, (fst5 + 1, snd5 + y3))
-                pc = rt.stack_top(frames)
-                frames = rt.stack_pop(frames)
-                continue
-
-
-def _odd_count_rec(x: Odd, depth: int) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:199)."""
     match x:
         case OddSucc(e=e, alt=alt):
-            x2: tuple[int, int]
-            if depth < 200:
-                x2 = _even_count_rec(e, depth + 1)
-            else:
-                x2 = _even_count_loop(e)
+            x2 = even_count(e)
             fst = x2[0]
             snd = x2[1]
             y: int
@@ -2857,6 +790,8 @@ def _odd_count_rec(x: Odd, depth: int) -> tuple[int, int]:
             else:
                 y = 0
             return (fst + 1, snd + y)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Odd")
 
 
 def chain_down(x: int) -> Chain:
@@ -2909,6 +844,8 @@ def chain_sum(x: Chain) -> int:
                     depth = depth + 1
                     x = val
                     continue
+            case _:
+                rt.not_a_value(x, "Fixtures.Trees.Chain")
 
 
 def _tree_codec() -> rt.Codec[Tree]:

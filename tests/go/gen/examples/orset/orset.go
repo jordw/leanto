@@ -25,7 +25,7 @@ func TagCodec() rt.Codec[Tag] {
 			rt.NatCodec().Enc(v.Counter, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Tag {
+		Dec: func(j rt.JSON, path *rt.Path) Tag {
 			o := rt.DecodeObject(j, path, "a Tag (an object)")
 			return Tag{Replica: rt.DecodeField(o, path, "replica", rt.NatCodec()), Counter: rt.DecodeField(o, path, "counter", rt.NatCodec())}
 		},
@@ -50,7 +50,7 @@ func StateCodec() rt.Codec[State] {
 			rt.SetCodec(rt.ProdCodec(rt.StringCodec(), TagCodec())).Enc(v.Removed, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) State {
+		Dec: func(j rt.JSON, path *rt.Path) State {
 			o := rt.DecodeObject(j, path, "a State (an object)")
 			return State{Adds: rt.DecodeField(o, path, "adds", rt.SetCodec(rt.ProdCodec(rt.StringCodec(), TagCodec()))), Removed: rt.DecodeField(o, path, "removed", rt.SetCodec(rt.ProdCodec(rt.StringCodec(), TagCodec())))}
 		},
@@ -79,7 +79,7 @@ func ReplicaCodec() rt.Codec[Replica] {
 			StateCodec().Enc(v.State, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Replica {
+		Dec: func(j rt.JSON, path *rt.Path) Replica {
 			o := rt.DecodeObject(j, path, "a Replica (an object)")
 			return Replica{ID: rt.DecodeField(o, path, "id", rt.NatCodec()), Clock: rt.DecodeField(o, path, "clock", rt.NatCodec()), State: rt.DecodeField(o, path, "state", StateCodec())}
 		},
@@ -148,9 +148,11 @@ func OpCodec() rt.Codec[Op] {
 				rt.JSONKey(out, "src")
 				rt.NatCodec().Enc(c.Src, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Op", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Op {
+		Dec: func(j rt.JSON, path *rt.Path) Op {
 			o := rt.DecodeObject(j, path, "a Op (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Op", "add", "remove", "merge") {
 			case 0:
@@ -245,7 +247,7 @@ func Step(rs []Replica, x Op) []Replica {
 		}
 		return rs
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.ORSet.Op", x))
 	}
 }
 

@@ -38,6 +38,8 @@ def left_or(e: Either[int], d: int) -> int:
             return a
         case None_():
             return d
+        case _:
+            rt.not_a_value(e, "Fixtures.UnusedParam.Either")
 
 
 def retag(t: Tagged) -> Tagged:

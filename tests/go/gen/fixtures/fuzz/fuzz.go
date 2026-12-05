@@ -9,6 +9,7 @@ import (
 	"leanto.gen/fixtures/cases"
 	"leanto.gen/fixtures/strpos"
 	"leanto.gen/fixtures/strs"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -35,7 +36,7 @@ func FuzzCaseCodec() rt.Codec[FuzzCase] {
 			rt.StringCodec().Enc(v.Input, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) FuzzCase {
+		Dec: func(j rt.JSON, path *rt.Path) FuzzCase {
 			o := rt.DecodeObject(j, path, "a FuzzCase (an object)")
 			return FuzzCase{ID: rt.DecodeField(o, path, "id", rt.StringCodec()), Probe: rt.DecodeField(o, path, "probe", rt.StringCodec()), Input: rt.DecodeField(o, path, "input", rt.StringCodec())}
 		},
@@ -64,7 +65,7 @@ func FuzzResultCodec() rt.Codec[FuzzResult] {
 			rt.StringCodec().Enc(v.Text, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) FuzzResult {
+		Dec: func(j rt.JSON, path *rt.Path) FuzzResult {
 			o := rt.DecodeObject(j, path, "a FuzzResult (an object)")
 			return FuzzResult{ID: rt.DecodeField(o, path, "id", rt.StringCodec()), Kind: rt.DecodeField(o, path, "kind", rt.StringCodec()), Text: rt.DecodeField(o, path, "text", rt.StringCodec())}
 		},
@@ -93,7 +94,7 @@ func NatInCodec() rt.Codec[NatIn] {
 			rt.NatCodec().Enc(v.K, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) NatIn {
+		Dec: func(j rt.JSON, path *rt.Path) NatIn {
 			o := rt.DecodeObject(j, path, "a NatIn (an object)")
 			return NatIn{A: rt.DecodeField(o, path, "a", rt.NatCodec()), B: rt.DecodeField(o, path, "b", rt.NatCodec()), K: rt.DecodeField(o, path, "k", rt.NatCodec())}
 		},
@@ -206,7 +207,7 @@ func NatOutCodec() rt.Codec[NatOut] {
 			rt.IntCodec().Enc(v.SubInt, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) NatOut {
+		Dec: func(j rt.JSON, path *rt.Path) NatOut {
 			o := rt.DecodeObject(j, path, "a NatOut (an object)")
 			return NatOut{Add: rt.DecodeField(o, path, "add", rt.NatCodec()), Sub: rt.DecodeField(o, path, "sub", rt.NatCodec()), Mul: rt.DecodeField(o, path, "mul", rt.NatCodec()), Div: rt.DecodeField(o, path, "div", rt.NatCodec()), Mod: rt.DecodeField(o, path, "mod", rt.NatCodec()), Shl: rt.DecodeField(o, path, "shl", rt.NatCodec()), Shr: rt.DecodeField(o, path, "shr", rt.NatCodec()), Land: rt.DecodeField(o, path, "land", rt.NatCodec()), Lor: rt.DecodeField(o, path, "lor", rt.NatCodec()), Xor: rt.DecodeField(o, path, "xor", rt.NatCodec()), Pow: rt.DecodeField(o, path, "pow", rt.NatCodec()), Lt: rt.DecodeField(o, path, "lt", rt.BoolCodec()), Le: rt.DecodeField(o, path, "le", rt.BoolCodec()), Eq: rt.DecodeField(o, path, "eq", rt.BoolCodec()), Max: rt.DecodeField(o, path, "max", rt.NatCodec()), Min: rt.DecodeField(o, path, "min", rt.NatCodec()), Pred: rt.DecodeField(o, path, "pred", rt.NatCodec()), Repr: rt.DecodeField(o, path, "repr", rt.StringCodec()), ToU8: rt.DecodeField(o, path, "toU8", rt.Uint8Codec()), ToU16: rt.DecodeField(o, path, "toU16", rt.Uint16Codec()), ToU32: rt.DecodeField(o, path, "toU32", rt.Uint32Codec()), ToU64: rt.DecodeField(o, path, "toU64", rt.Uint64Codec()), ToInt: rt.DecodeField(o, path, "toInt", rt.IntCodec()), SubInt: rt.DecodeField(o, path, "subInt", rt.IntCodec())}
 		},
@@ -235,7 +236,7 @@ func IntInCodec() rt.Codec[IntIn] {
 			rt.NatCodec().Enc(v.K, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) IntIn {
+		Dec: func(j rt.JSON, path *rt.Path) IntIn {
 			o := rt.DecodeObject(j, path, "a IntIn (an object)")
 			return IntIn{A: rt.DecodeField(o, path, "a", rt.IntCodec()), B: rt.DecodeField(o, path, "b", rt.IntCodec()), K: rt.DecodeField(o, path, "k", rt.NatCodec())}
 		},
@@ -332,7 +333,7 @@ func IntOutCodec() rt.Codec[IntOut] {
 			rt.IntCodec().Enc(v.ModNat, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) IntOut {
+		Dec: func(j rt.JSON, path *rt.Path) IntOut {
 			o := rt.DecodeObject(j, path, "a IntOut (an object)")
 			return IntOut{Add: rt.DecodeField(o, path, "add", rt.IntCodec()), Sub: rt.DecodeField(o, path, "sub", rt.IntCodec()), Mul: rt.DecodeField(o, path, "mul", rt.IntCodec()), Div: rt.DecodeField(o, path, "div", rt.IntCodec()), Mod: rt.DecodeField(o, path, "mod", rt.IntCodec()), Ediv: rt.DecodeField(o, path, "ediv", rt.IntCodec()), Emod: rt.DecodeField(o, path, "emod", rt.IntCodec()), Bmod: rt.DecodeField(o, path, "bmod", rt.IntCodec()), Neg: rt.DecodeField(o, path, "neg", rt.IntCodec()), ToNat: rt.DecodeField(o, path, "toNat", rt.NatCodec()), NatAbs: rt.DecodeField(o, path, "natAbs", rt.NatCodec()), Lt: rt.DecodeField(o, path, "lt", rt.BoolCodec()), Le: rt.DecodeField(o, path, "le", rt.BoolCodec()), Eq: rt.DecodeField(o, path, "eq", rt.BoolCodec()), Max: rt.DecodeField(o, path, "max", rt.IntCodec()), Min: rt.DecodeField(o, path, "min", rt.IntCodec()), Pow: rt.DecodeField(o, path, "pow", rt.IntCodec()), Repr: rt.DecodeField(o, path, "repr", rt.StringCodec()), DivNat: rt.DecodeField(o, path, "divNat", rt.IntCodec()), ModNat: rt.DecodeField(o, path, "modNat", rt.IntCodec())}
 		},
@@ -385,7 +386,7 @@ func UInCodec() rt.Codec[UIn] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) UIn {
+		Dec: func(j rt.JSON, path *rt.Path) UIn {
 			o := rt.DecodeObject(j, path, "a UIn (an object)")
 			return UIn{A8: rt.DecodeField(o, path, "a8", rt.Uint8Codec()), B8: rt.DecodeField(o, path, "b8", rt.Uint8Codec()), A16: rt.DecodeField(o, path, "a16", rt.Uint16Codec()), B16: rt.DecodeField(o, path, "b16", rt.Uint16Codec()), A32: rt.DecodeField(o, path, "a32", rt.Uint32Codec()), B32: rt.DecodeField(o, path, "b32", rt.Uint32Codec()), A64: rt.DecodeField(o, path, "a64", rt.Uint64Codec()), B64: rt.DecodeField(o, path, "b64", rt.Uint64Codec()), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -470,7 +471,7 @@ func U8OutCodec() rt.Codec[U8Out] {
 			rt.Uint8Codec().Enc(v.OfNat, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) U8Out {
+		Dec: func(j rt.JSON, path *rt.Path) U8Out {
 			o := rt.DecodeObject(j, path, "a U8Out (an object)")
 			return U8Out{Add: rt.DecodeField(o, path, "add", rt.Uint8Codec()), Sub: rt.DecodeField(o, path, "sub", rt.Uint8Codec()), Mul: rt.DecodeField(o, path, "mul", rt.Uint8Codec()), Div: rt.DecodeField(o, path, "div", rt.Uint8Codec()), Mod: rt.DecodeField(o, path, "mod", rt.Uint8Codec()), Land: rt.DecodeField(o, path, "land", rt.Uint8Codec()), Lor: rt.DecodeField(o, path, "lor", rt.Uint8Codec()), Xor: rt.DecodeField(o, path, "xor", rt.Uint8Codec()), Shl: rt.DecodeField(o, path, "shl", rt.Uint8Codec()), Shr: rt.DecodeField(o, path, "shr", rt.Uint8Codec()), Compl: rt.DecodeField(o, path, "compl", rt.Uint8Codec()), Neg: rt.DecodeField(o, path, "neg", rt.Uint8Codec()), Lt: rt.DecodeField(o, path, "lt", rt.BoolCodec()), Le: rt.DecodeField(o, path, "le", rt.BoolCodec()), Eq: rt.DecodeField(o, path, "eq", rt.BoolCodec()), ToNat: rt.DecodeField(o, path, "toNat", rt.NatCodec()), OfNat: rt.DecodeField(o, path, "ofNat", rt.Uint8Codec())}
 		},
@@ -555,7 +556,7 @@ func U16OutCodec() rt.Codec[U16Out] {
 			rt.Uint16Codec().Enc(v.OfNat, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) U16Out {
+		Dec: func(j rt.JSON, path *rt.Path) U16Out {
 			o := rt.DecodeObject(j, path, "a U16Out (an object)")
 			return U16Out{Add: rt.DecodeField(o, path, "add", rt.Uint16Codec()), Sub: rt.DecodeField(o, path, "sub", rt.Uint16Codec()), Mul: rt.DecodeField(o, path, "mul", rt.Uint16Codec()), Div: rt.DecodeField(o, path, "div", rt.Uint16Codec()), Mod: rt.DecodeField(o, path, "mod", rt.Uint16Codec()), Land: rt.DecodeField(o, path, "land", rt.Uint16Codec()), Lor: rt.DecodeField(o, path, "lor", rt.Uint16Codec()), Xor: rt.DecodeField(o, path, "xor", rt.Uint16Codec()), Shl: rt.DecodeField(o, path, "shl", rt.Uint16Codec()), Shr: rt.DecodeField(o, path, "shr", rt.Uint16Codec()), Compl: rt.DecodeField(o, path, "compl", rt.Uint16Codec()), Neg: rt.DecodeField(o, path, "neg", rt.Uint16Codec()), Lt: rt.DecodeField(o, path, "lt", rt.BoolCodec()), Le: rt.DecodeField(o, path, "le", rt.BoolCodec()), Eq: rt.DecodeField(o, path, "eq", rt.BoolCodec()), ToNat: rt.DecodeField(o, path, "toNat", rt.NatCodec()), OfNat: rt.DecodeField(o, path, "ofNat", rt.Uint16Codec())}
 		},
@@ -640,7 +641,7 @@ func U32OutCodec() rt.Codec[U32Out] {
 			rt.Uint32Codec().Enc(v.OfNat, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) U32Out {
+		Dec: func(j rt.JSON, path *rt.Path) U32Out {
 			o := rt.DecodeObject(j, path, "a U32Out (an object)")
 			return U32Out{Add: rt.DecodeField(o, path, "add", rt.Uint32Codec()), Sub: rt.DecodeField(o, path, "sub", rt.Uint32Codec()), Mul: rt.DecodeField(o, path, "mul", rt.Uint32Codec()), Div: rt.DecodeField(o, path, "div", rt.Uint32Codec()), Mod: rt.DecodeField(o, path, "mod", rt.Uint32Codec()), Land: rt.DecodeField(o, path, "land", rt.Uint32Codec()), Lor: rt.DecodeField(o, path, "lor", rt.Uint32Codec()), Xor: rt.DecodeField(o, path, "xor", rt.Uint32Codec()), Shl: rt.DecodeField(o, path, "shl", rt.Uint32Codec()), Shr: rt.DecodeField(o, path, "shr", rt.Uint32Codec()), Compl: rt.DecodeField(o, path, "compl", rt.Uint32Codec()), Neg: rt.DecodeField(o, path, "neg", rt.Uint32Codec()), Lt: rt.DecodeField(o, path, "lt", rt.BoolCodec()), Le: rt.DecodeField(o, path, "le", rt.BoolCodec()), Eq: rt.DecodeField(o, path, "eq", rt.BoolCodec()), ToNat: rt.DecodeField(o, path, "toNat", rt.NatCodec()), OfNat: rt.DecodeField(o, path, "ofNat", rt.Uint32Codec())}
 		},
@@ -725,7 +726,7 @@ func U64OutCodec() rt.Codec[U64Out] {
 			rt.Uint64Codec().Enc(v.OfNat, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) U64Out {
+		Dec: func(j rt.JSON, path *rt.Path) U64Out {
 			o := rt.DecodeObject(j, path, "a U64Out (an object)")
 			return U64Out{Add: rt.DecodeField(o, path, "add", rt.Uint64Codec()), Sub: rt.DecodeField(o, path, "sub", rt.Uint64Codec()), Mul: rt.DecodeField(o, path, "mul", rt.Uint64Codec()), Div: rt.DecodeField(o, path, "div", rt.Uint64Codec()), Mod: rt.DecodeField(o, path, "mod", rt.Uint64Codec()), Land: rt.DecodeField(o, path, "land", rt.Uint64Codec()), Lor: rt.DecodeField(o, path, "lor", rt.Uint64Codec()), Xor: rt.DecodeField(o, path, "xor", rt.Uint64Codec()), Shl: rt.DecodeField(o, path, "shl", rt.Uint64Codec()), Shr: rt.DecodeField(o, path, "shr", rt.Uint64Codec()), Compl: rt.DecodeField(o, path, "compl", rt.Uint64Codec()), Neg: rt.DecodeField(o, path, "neg", rt.Uint64Codec()), Lt: rt.DecodeField(o, path, "lt", rt.BoolCodec()), Le: rt.DecodeField(o, path, "le", rt.BoolCodec()), Eq: rt.DecodeField(o, path, "eq", rt.BoolCodec()), ToNat: rt.DecodeField(o, path, "toNat", rt.NatCodec()), OfNat: rt.DecodeField(o, path, "ofNat", rt.Uint64Codec())}
 		},
@@ -762,7 +763,7 @@ func UOutCodec() rt.Codec[UOut] {
 			rt.ListCodec(rt.NatCodec()).Enc(v.Conv, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) UOut {
+		Dec: func(j rt.JSON, path *rt.Path) UOut {
 			o := rt.DecodeObject(j, path, "a UOut (an object)")
 			return UOut{W8: rt.DecodeField(o, path, "w8", U8OutCodec()), W16: rt.DecodeField(o, path, "w16", U16OutCodec()), W32: rt.DecodeField(o, path, "w32", U32OutCodec()), W64: rt.DecodeField(o, path, "w64", U64OutCodec()), Conv: rt.DecodeField(o, path, "conv", rt.ListCodec(rt.NatCodec()))}
 		},
@@ -799,7 +800,7 @@ func OptInCodec() rt.Codec[OptIn] {
 			rt.NatCodec().Enc(v.D, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) OptIn {
+		Dec: func(j rt.JSON, path *rt.Path) OptIn {
 			o := rt.DecodeObject(j, path, "a OptIn (an object)")
 			return OptIn{Xs: rt.DecodeField(o, path, "xs", rt.ListCodec(rt.OptionCodec(rt.OptionCodec(rt.NatCodec())))), E: rt.DecodeField(o, path, "e", rt.ExceptCodec(rt.StringCodec(), rt.OptionCodec(rt.NatCodec()))), O: rt.DecodeField(o, path, "o", rt.OptionCodec(rt.OptionCodec(rt.OptionCodec(rt.IntCodec())))), U: rt.DecodeField(o, path, "u", rt.OptionCodec(rt.UnitCodec())), D: rt.DecodeField(o, path, "d", rt.NatCodec())}
 		},
@@ -872,7 +873,7 @@ func OptOutCodec() rt.Codec[OptOut] {
 			rt.BoolCodec().Enc(v.USome, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) OptOut {
+		Dec: func(j rt.JSON, path *rt.Path) OptOut {
 			o := rt.DecodeObject(j, path, "a OptOut (an object)")
 			return OptOut{Xs: rt.DecodeField(o, path, "xs", rt.ListCodec(rt.OptionCodec(rt.OptionCodec(rt.NatCodec())))), Flat: rt.DecodeField(o, path, "flat", rt.ListCodec(rt.OptionCodec(rt.NatCodec()))), Somes: rt.DecodeField(o, path, "somes", rt.NatCodec()), FirstSome: rt.DecodeField(o, path, "firstSome", rt.OptionCodec(rt.OptionCodec(rt.OptionCodec(rt.NatCodec())))), Sum: rt.DecodeField(o, path, "sum", rt.NatCodec()), E: rt.DecodeField(o, path, "e", rt.ExceptCodec(rt.StringCodec(), rt.OptionCodec(rt.NatCodec()))), EMapped: rt.DecodeField(o, path, "eMapped", rt.ExceptCodec(rt.StringCodec(), rt.NatCodec())), EBound: rt.DecodeField(o, path, "eBound", rt.ExceptCodec(rt.StringCodec(), rt.OptionCodec(rt.NatCodec()))), EOpt: rt.DecodeField(o, path, "eOpt", rt.OptionCodec(rt.OptionCodec(rt.NatCodec()))), O: rt.DecodeField(o, path, "o", rt.OptionCodec(rt.OptionCodec(rt.OptionCodec(rt.IntCodec())))), OJoin: rt.DecodeField(o, path, "oJoin", rt.OptionCodec(rt.IntCodec())), ODepth: rt.DecodeField(o, path, "oDepth", rt.NatCodec()), U: rt.DecodeField(o, path, "u", rt.OptionCodec(rt.UnitCodec())), USome: rt.DecodeField(o, path, "uSome", rt.BoolCodec())}
 		},
@@ -901,7 +902,7 @@ func CharInCodec() rt.Codec[CharIn] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) CharIn {
+		Dec: func(j rt.JSON, path *rt.Path) CharIn {
 			o := rt.DecodeObject(j, path, "a CharIn (an object)")
 			return CharIn{C: rt.DecodeField(o, path, "c", rt.CharCodec()), D: rt.DecodeField(o, path, "d", rt.CharCodec()), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -990,7 +991,7 @@ func CharOutCodec() rt.Codec[CharOut] {
 			rt.StringCodec().Enc(v.Pair, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) CharOut {
+		Dec: func(j rt.JSON, path *rt.Path) CharOut {
 			o := rt.DecodeObject(j, path, "a CharOut (an object)")
 			return CharOut{ToNat: rt.DecodeField(o, path, "toNat", rt.NatCodec()), IsAlpha: rt.DecodeField(o, path, "isAlpha", rt.BoolCodec()), IsDigit: rt.DecodeField(o, path, "isDigit", rt.BoolCodec()), IsUpper: rt.DecodeField(o, path, "isUpper", rt.BoolCodec()), IsLower: rt.DecodeField(o, path, "isLower", rt.BoolCodec()), IsAlphanum: rt.DecodeField(o, path, "isAlphanum", rt.BoolCodec()), IsWhitespace: rt.DecodeField(o, path, "isWhitespace", rt.BoolCodec()), ToUpper: rt.DecodeField(o, path, "toUpper", rt.CharCodec()), ToLower: rt.DecodeField(o, path, "toLower", rt.CharCodec()), OfNat: rt.DecodeField(o, path, "ofNat", rt.CharCodec()), OfNatVal: rt.DecodeField(o, path, "ofNatVal", rt.NatCodec()), Str: rt.DecodeField(o, path, "str", rt.StringCodec()), Len: rt.DecodeField(o, path, "len", rt.NatCodec()), Bytes: rt.DecodeField(o, path, "bytes", rt.NatCodec()), Lt: rt.DecodeField(o, path, "lt", rt.BoolCodec()), Le: rt.DecodeField(o, path, "le", rt.BoolCodec()), Eq: rt.DecodeField(o, path, "eq", rt.BoolCodec()), Pair: rt.DecodeField(o, path, "pair", rt.StringCodec())}
 		},
@@ -1027,7 +1028,7 @@ func StrInCodec() rt.Codec[StrIn] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) StrIn {
+		Dec: func(j rt.JSON, path *rt.Path) StrIn {
 			o := rt.DecodeObject(j, path, "a StrIn (an object)")
 			return StrIn{S: rt.DecodeField(o, path, "s", rt.StringCodec()), P: rt.DecodeField(o, path, "p", rt.StringCodec()), R: rt.DecodeField(o, path, "r", rt.StringCodec()), C: rt.DecodeField(o, path, "c", rt.CharCodec()), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -1160,7 +1161,7 @@ func StrOutCodec() rt.Codec[StrOut] {
 			rt.OptionCodec(rt.NatCodec()).Enc(v.FindC, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) StrOut {
+		Dec: func(j rt.JSON, path *rt.Path) StrOut {
 			o := rt.DecodeObject(j, path, "a StrOut (an object)")
 			return StrOut{Length: rt.DecodeField(o, path, "length", rt.NatCodec()), Bytes: rt.DecodeField(o, path, "bytes", rt.NatCodec()), Push: rt.DecodeField(o, path, "push", rt.StringCodec()), Append: rt.DecodeField(o, path, "append", rt.StringCodec()), Chars: rt.DecodeField(o, path, "chars", rt.ListCodec(rt.CharCodec())), Rev: rt.DecodeField(o, path, "rev", rt.StringCodec()), SplitOn: rt.DecodeField(o, path, "splitOn", rt.ListCodec(rt.StringCodec())), Replace: rt.DecodeField(o, path, "replace", rt.StringCodec()), StartsWith: rt.DecodeField(o, path, "startsWith", rt.BoolCodec()), EndsWith: rt.DecodeField(o, path, "endsWith", rt.BoolCodec()), Contains: rt.DecodeField(o, path, "contains", rt.BoolCodec()), ContainsStr: rt.DecodeField(o, path, "containsStr", rt.BoolCodec()), IsPrefixOf: rt.DecodeField(o, path, "isPrefixOf", rt.BoolCodec()), Take: rt.DecodeField(o, path, "take", rt.StringCodec()), Drop: rt.DecodeField(o, path, "drop", rt.StringCodec()), TakeEnd: rt.DecodeField(o, path, "takeEnd", rt.StringCodec()), DropEnd: rt.DecodeField(o, path, "dropEnd", rt.StringCodec()), Join: rt.DecodeField(o, path, "join", rt.StringCodec()), Lt: rt.DecodeField(o, path, "lt", rt.BoolCodec()), Le: rt.DecodeField(o, path, "le", rt.BoolCodec()), Eq: rt.DecodeField(o, path, "eq", rt.BoolCodec()), Cmp: rt.DecodeField(o, path, "cmp", lean.OrderingCodec()), ToNatOpt: rt.DecodeField(o, path, "toNatOpt", rt.OptionCodec(rt.NatCodec())), ToIntOpt: rt.DecodeField(o, path, "toIntOpt", rt.OptionCodec(rt.IntCodec())), Trim: rt.DecodeField(o, path, "trim", rt.StringCodec()), Front: rt.DecodeField(o, path, "front", rt.CharCodec()), Back: rt.DecodeField(o, path, "back", rt.CharCodec()), Get: rt.DecodeField(o, path, "get", rt.CharCodec()), FindC: rt.DecodeField(o, path, "findC", rt.OptionCodec(rt.NatCodec()))}
 		},
@@ -1197,7 +1198,7 @@ func OpInCodec() rt.Codec[OpIn] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) OpIn {
+		Dec: func(j rt.JSON, path *rt.Path) OpIn {
 			o := rt.DecodeObject(j, path, "a OpIn (an object)")
 			return OpIn{Op: rt.DecodeField(o, path, "op", rt.StringCodec()), S: rt.DecodeField(o, path, "s", rt.StringCodec()), P: rt.DecodeField(o, path, "p", rt.StringCodec()), R: rt.DecodeField(o, path, "r", rt.StringCodec()), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -1218,7 +1219,7 @@ func TextCodec() rt.Codec[Text] {
 			rt.StringCodec().Enc(v.Text, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Text {
+		Dec: func(j rt.JSON, path *rt.Path) Text {
 			o := rt.DecodeObject(j, path, "a Text (an object)")
 			return Text{Text: rt.DecodeField(o, path, "text", rt.StringCodec())}
 		},
@@ -1255,7 +1256,7 @@ func ListInCodec() rt.Codec[ListIn] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) ListIn {
+		Dec: func(j rt.JSON, path *rt.Path) ListIn {
 			o := rt.DecodeObject(j, path, "a ListIn (an object)")
 			return ListIn{Xs: rt.DecodeField(o, path, "xs", rt.ListCodec(rt.NatCodec())), Ys: rt.DecodeField(o, path, "ys", rt.ListCodec(rt.IntCodec())), I: rt.DecodeField(o, path, "i", rt.NatCodec()), J: rt.DecodeField(o, path, "j", rt.NatCodec()), V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -1412,7 +1413,7 @@ func ListOutCodec() rt.Codec[ListOut] {
 			rt.NatCodec().Enc(v.ASize, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) ListOut {
+		Dec: func(j rt.JSON, path *rt.Path) ListOut {
 			o := rt.DecodeObject(j, path, "a ListOut (an object)")
 			return ListOut{GetOpt: rt.DecodeField(o, path, "getOpt", rt.OptionCodec(rt.NatCodec())), GetD: rt.DecodeField(o, path, "getD", rt.NatCodec()), Set: rt.DecodeField(o, path, "set", rt.ListCodec(rt.NatCodec())), Take: rt.DecodeField(o, path, "take", rt.ListCodec(rt.NatCodec())), Drop: rt.DecodeField(o, path, "drop", rt.ListCodec(rt.NatCodec())), Extract: rt.DecodeField(o, path, "extract", rt.ListCodec(rt.NatCodec())), EraseIdx: rt.DecodeField(o, path, "eraseIdx", rt.ListCodec(rt.NatCodec())), InsertIdx: rt.DecodeField(o, path, "insertIdx", rt.ListCodec(rt.NatCodec())), Rev: rt.DecodeField(o, path, "rev", rt.ListCodec(rt.NatCodec())), Twice: rt.DecodeField(o, path, "twice", rt.ListCodec(rt.NatCodec())), Zip: rt.DecodeField(o, path, "zip", rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.IntCodec()))), HeadOpt: rt.DecodeField(o, path, "headOpt", rt.OptionCodec(rt.NatCodec())), LastOpt: rt.DecodeField(o, path, "lastOpt", rt.OptionCodec(rt.NatCodec())), Evens: rt.DecodeField(o, path, "evens", rt.ListCodec(rt.NatCodec())), Sum: rt.DecodeField(o, path, "sum", rt.NatCodec()), Replicate: rt.DecodeField(o, path, "replicate", rt.ListCodec(rt.NatCodec())), Range: rt.DecodeField(o, path, "range", rt.ListCodec(rt.NatCodec())), Contains: rt.DecodeField(o, path, "contains", rt.BoolCodec()), Idx: rt.DecodeField(o, path, "idx", rt.OptionCodec(rt.NatCodec())), Erase: rt.DecodeField(o, path, "erase", rt.ListCodec(rt.NatCodec())), Sorted: rt.DecodeField(o, path, "sorted", rt.ListCodec(rt.NatCodec())), Rotate: rt.DecodeField(o, path, "rotate", rt.ListCodec(rt.NatCodec())), AGetOpt: rt.DecodeField(o, path, "aGetOpt", rt.OptionCodec(rt.IntCodec())), APush: rt.DecodeField(o, path, "aPush", rt.ListCodec(rt.IntCodec())), APop: rt.DecodeField(o, path, "aPop", rt.ListCodec(rt.IntCodec())), ASet: rt.DecodeField(o, path, "aSet", rt.ListCodec(rt.IntCodec())), AModify: rt.DecodeField(o, path, "aModify", rt.ListCodec(rt.IntCodec())), ABackOpt: rt.DecodeField(o, path, "aBackOpt", rt.OptionCodec(rt.IntCodec())), AExtract: rt.DecodeField(o, path, "aExtract", rt.ListCodec(rt.IntCodec())), AErase: rt.DecodeField(o, path, "aErase", rt.ListCodec(rt.IntCodec())), ARev: rt.DecodeField(o, path, "aRev", rt.ListCodec(rt.IntCodec())), AAppend: rt.DecodeField(o, path, "aAppend", rt.ListCodec(rt.IntCodec())), ASum: rt.DecodeField(o, path, "aSum", rt.IntCodec()), AFilter: rt.DecodeField(o, path, "aFilter", rt.ListCodec(rt.IntCodec())), ASize: rt.DecodeField(o, path, "aSize", rt.NatCodec())}
 		},
@@ -1437,7 +1438,7 @@ func KeyCodec() rt.Codec[Key] {
 			rt.IntCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Key {
+		Dec: func(j rt.JSON, path *rt.Path) Key {
 			o := rt.DecodeObject(j, path, "a Key (an object)")
 			return Key{S: rt.DecodeField(o, path, "s", rt.StringCodec()), N: rt.DecodeField(o, path, "n", rt.IntCodec())}
 		},
@@ -1549,9 +1550,11 @@ func MapOpCodec() rt.Codec[MapOp] {
 				rt.JSONKey(out, "n")
 				rt.NatCodec().Enc(c.N, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("MapOp", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) MapOp {
+		Dec: func(j rt.JSON, path *rt.Path) MapOp {
 			o := rt.DecodeObject(j, path, "a MapOp (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "MapOp", "insert", "erase", "get", "alter", "insertIfNew", "pair") {
 			case 0:
@@ -1585,7 +1588,7 @@ func MapInCodec() rt.Codec[MapIn] {
 			rt.ListCodec(MapOpCodec()).Enc(v.Ops, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) MapIn {
+		Dec: func(j rt.JSON, path *rt.Path) MapIn {
 			o := rt.DecodeObject(j, path, "a MapIn (an object)")
 			return MapIn{Ops: rt.DecodeField(o, path, "ops", rt.ListCodec(MapOpCodec()))}
 		},
@@ -1630,7 +1633,7 @@ func MapOutCodec() rt.Codec[MapOut] {
 			rt.MapCodec(KeyCodec(), rt.NatCodec()).Enc(v.Snapshot, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) MapOut {
+		Dec: func(j rt.JSON, path *rt.Path) MapOut {
 			o := rt.DecodeObject(j, path, "a MapOut (an object)")
 			return MapOut{M: rt.DecodeField(o, path, "m", rt.MapCodec(KeyCodec(), rt.NatCodec())), Pairs: rt.DecodeField(o, path, "pairs", rt.MapCodec(rt.ProdCodec(rt.StringCodec(), rt.NatCodec()), rt.NatCodec())), Keys: rt.DecodeField(o, path, "keys", rt.SetCodec(KeyCodec())), Strs: rt.DecodeField(o, path, "strs", rt.SetCodec(rt.StringCodec())), Gets: rt.DecodeField(o, path, "gets", rt.ListCodec(rt.OptionCodec(rt.NatCodec()))), Size: rt.DecodeField(o, path, "size", rt.NatCodec()), Snapshot: rt.DecodeField(o, path, "snapshot", rt.MapCodec(KeyCodec(), rt.NatCodec()))}
 		},
@@ -1689,7 +1692,7 @@ func MachCodec() rt.Codec[Mach] {
 			rt.ListCodec(rt.NatCodec()).Enc(v.Log, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Mach {
+		Dec: func(j rt.JSON, path *rt.Path) Mach {
 			o := rt.DecodeObject(j, path, "a Mach (an object)")
 			return Mach{Cur: rt.DecodeField(o, path, "cur", rt.ListCodec(rt.NatCodec())), Kept: rt.DecodeField(o, path, "kept", rt.ListCodec(rt.ListCodec(rt.NatCodec()))), Xs: rt.DecodeField(o, path, "xs", rt.ListCodec(rt.NatCodec())), S: rt.DecodeField(o, path, "s", rt.StringCodec()), Strs: rt.DecodeField(o, path, "strs", rt.ListCodec(rt.StringCodec())), M: rt.DecodeField(o, path, "m", rt.MapCodec(rt.NatCodec(), rt.NatCodec())), Maps: rt.DecodeField(o, path, "maps", rt.ListCodec(rt.MapCodec(rt.NatCodec(), rt.NatCodec()))), Log: rt.DecodeField(o, path, "log", rt.ListCodec(rt.NatCodec()))}
 		},
@@ -1718,7 +1721,7 @@ func AliasInCodec() rt.Codec[AliasIn] {
 			rt.ListCodec(rt.NatCodec()).Enc(v.Script, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) AliasIn {
+		Dec: func(j rt.JSON, path *rt.Path) AliasIn {
 			o := rt.DecodeObject(j, path, "a AliasIn (an object)")
 			return AliasIn{Start: rt.DecodeField(o, path, "start", rt.ListCodec(rt.NatCodec())), S: rt.DecodeField(o, path, "s", rt.StringCodec()), Script: rt.DecodeField(o, path, "script", rt.ListCodec(rt.NatCodec()))}
 		},
@@ -1791,9 +1794,11 @@ func ShapeCodec() rt.Codec[Shape] {
 			case ShapeDot:
 				rt.JSONTag(out, "dot")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Shape", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Shape {
+		Dec: func(j rt.JSON, path *rt.Path) Shape {
 			o := rt.DecodeObject(j, path, "a Shape (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Shape", "circle", "rect", "named", "dot") {
 			case 0:
@@ -1822,9 +1827,9 @@ const (
 func ColorCodec() rt.Codec[Color] {
 	return rt.Codec[Color]{
 		Enc: func(v Color, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Color", "red", "green", "blue")
 		},
-		Dec: func(j rt.JSON, path string) Color {
+		Dec: func(j rt.JSON, path *rt.Path) Color {
 			return []Color{ColorRed, ColorGreen, ColorBlue}[rt.DecodeEnum(j, path, "Color", "red", "green", "blue")]
 		},
 	}
@@ -1870,9 +1875,11 @@ func TreeCodec() rt.Codec[Tree] {
 				rt.JSONKey(out, "r")
 				TreeCodec().Enc(c.R, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Tree", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Tree {
+		Dec: func(j rt.JSON, path *rt.Path) Tree {
 			o := rt.DecodeObject(j, path, "a Tree (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Tree", "leaf", "node") {
 			case 0:
@@ -1986,7 +1993,7 @@ func RecCodec() rt.Codec[Rec] {
 			rt.StringCodec().Enc(v.Tag, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Rec {
+		Dec: func(j rt.JSON, path *rt.Path) Rec {
 			o := rt.DecodeObject(j, path, "a Rec (an object)")
 			return Rec{N: rt.DecodeField(o, path, "n", rt.NatCodec()), I: rt.DecodeField(o, path, "i", rt.IntCodec()), U8: rt.DecodeField(o, path, "u8", rt.Uint8Codec()), U16: rt.DecodeField(o, path, "u16", rt.Uint16Codec()), U32: rt.DecodeField(o, path, "u32", rt.Uint32Codec()), U64: rt.DecodeField(o, path, "u64", rt.Uint64Codec()), B: rt.DecodeField(o, path, "b", rt.BoolCodec()), S: rt.DecodeField(o, path, "s", rt.StringCodec()), C: rt.DecodeField(o, path, "c", rt.CharCodec()), U: rt.DecodeField(o, path, "u", rt.UnitCodec()), On: rt.DecodeField(o, path, "on", rt.OptionCodec(rt.NatCodec())), Oon: rt.DecodeField(o, path, "oon", rt.OptionCodec(rt.OptionCodec(rt.NatCodec()))), Ou: rt.DecodeField(o, path, "ou", rt.OptionCodec(rt.UnitCodec())), E: rt.DecodeField(o, path, "e", rt.ExceptCodec(rt.StringCodec(), rt.NatCodec())), L: rt.DecodeField(o, path, "l", rt.ListCodec(rt.IntCodec())), A: rt.DecodeField(o, path, "a", rt.ListCodec(rt.StringCodec())), P: rt.DecodeField(o, path, "p", rt.ProdCodec(rt.NatCodec(), rt.ProdCodec(rt.StringCodec(), rt.BoolCodec()))), M: rt.DecodeField(o, path, "m", rt.MapCodec(rt.StringCodec(), rt.NatCodec())), Hs: rt.DecodeField(o, path, "hs", rt.SetCodec(rt.NatCodec())), Shape: rt.DecodeField(o, path, "shape", ShapeCodec()), Color: rt.DecodeField(o, path, "color", ColorCodec()), Tree: rt.DecodeField(o, path, "tree", TreeCodec()), Tag: rt.DecodeField(o, path, "tag_", rt.StringCodec())}
 		},
@@ -2007,7 +2014,7 @@ func TreeInCodec() rt.Codec[TreeIn] {
 			TreeCodec().Enc(v.T, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) TreeIn {
+		Dec: func(j rt.JSON, path *rt.Path) TreeIn {
 			o := rt.DecodeObject(j, path, "a TreeIn (an object)")
 			return TreeIn{T: rt.DecodeField(o, path, "t", TreeCodec())}
 		},
@@ -2032,7 +2039,7 @@ func TreeStatsCodec() rt.Codec[TreeStats] {
 			rt.IntCodec().Enc(v.Sum, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) TreeStats {
+		Dec: func(j rt.JSON, path *rt.Path) TreeStats {
 			o := rt.DecodeObject(j, path, "a TreeStats (an object)")
 			return TreeStats{Size: rt.DecodeField(o, path, "size", rt.NatCodec()), Sum: rt.DecodeField(o, path, "sum", rt.IntCodec())}
 		},
@@ -2143,7 +2150,7 @@ func IntProbe(x IntIn) IntOut {
 	} else {
 		y2 = b
 	}
-	return IntOut{Add: a.Add(b), Sub: a.Sub(b), Mul: a.Mul(b), Div: a.Div(b), Mod: a.Mod(b), Ediv: a.Div(b), Emod: a.Mod(b), Bmod: lean.IntBmod(a, x3), Neg: a.Neg(), ToNat: a.ToNat(), NatAbs: a.NatAbs(), Lt: a.Lt(b), Le: a.Le(b), Eq: a == b, Max: y, Min: y2, Pow: lean.IntPow(a, x3.Mod(rt.NatOf(7))), Repr: a.String(), DivNat: a.Div(n), ModNat: a.Mod(n)}
+	return IntOut{Add: a.Add(b), Sub: a.Sub(b), Mul: a.Mul(b), Div: a.Div(b), Mod: a.Mod(b), Ediv: a.Div(b), Emod: a.Mod(b), Bmod: leanfn.IntBmod(a, x3), Neg: a.Neg(), ToNat: a.ToNat(), NatAbs: a.NatAbs(), Lt: a.Lt(b), Le: a.Le(b), Eq: a == b, Max: y, Min: y2, Pow: leanfn.IntPow(a, x3.Mod(rt.NatOf(7))), Repr: a.String(), DivNat: a.Div(n), ModNat: a.Mod(n)}
 }
 
 // UintProbe is Lean's `Fixtures.Fuzz.uintProbe` (Fixtures/Fuzz.lean:220).
@@ -2265,7 +2272,7 @@ func CharProbe(x CharIn) CharOut {
 	s := string(c)
 	x12 := rt.CharOfNat(x.N)
 	x16 := x.D
-	return CharOut{ToNat: rt.NatOf(uint64(c)), IsAlpha: 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z', IsDigit: '0' <= c && c <= '9', IsUpper: 'A' <= c && c <= 'Z', IsLower: 'a' <= c && c <= 'z', IsAlphanum: 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9', IsWhitespace: lean.CharIsWhitespace(c), ToUpper: lean.CharToUpper(c), ToLower: lean.CharToLower(c), OfNat: x12, OfNatVal: rt.NatOf(uint64(x12)), Str: s, Len: rt.StrLength(s), Bytes: rt.StrUtf8Size(s), Lt: c < x16, Le: c <= x16, Eq: c == x16, Pair: s + string(x16) + s}
+	return CharOut{ToNat: rt.NatOf(uint64(c)), IsAlpha: 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z', IsDigit: '0' <= c && c <= '9', IsUpper: 'A' <= c && c <= 'Z', IsLower: 'a' <= c && c <= 'z', IsAlphanum: 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9', IsWhitespace: leanfn.CharIsWhitespace(c), ToUpper: leanfn.CharToUpper(c), ToLower: leanfn.CharToLower(c), OfNat: x12, OfNatVal: rt.NatOf(uint64(x12)), Str: s, Len: rt.StrLength(s), Bytes: rt.StrUtf8Size(s), Lt: c < x16, Le: c <= x16, Eq: c == x16, Pair: s + string(x16) + s}
 }
 
 // StrProbe is Lean's `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:361).
@@ -2276,17 +2283,17 @@ func StrProbe(x StrIn) StrOut {
 	x13 := []rune(s)
 	x17 := x.R
 	x24 := x.N
-	return StrOut{Length: rt.StrLength(s), Bytes: rt.StrUtf8Size(s), Push: s + string(x9), Append: s + x11, Chars: x13, Rev: string(rt.Reverse(x13)), SplitOn: rt.SplitOn(s, x11), Replace: rt.StrReplace(s, x11, x17), StartsWith: lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
+	return StrOut{Length: rt.StrLength(s), Bytes: rt.StrUtf8Size(s), Push: s + string(x9), Append: s + x11, Chars: x13, Rev: string(rt.Reverse(x13)), SplitOn: rt.SplitOn(s, x11), Replace: rt.StrReplace(s, x11, x17), StartsWith: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
 		return a_1 == b_1
-	}), []rune(x11), []rune(s)), EndsWith: lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
+	}), []rune(x11), []rune(s)), EndsWith: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
 		return a_2 == b_2
 	}), rt.Reverse([]rune(x11)), rt.Reverse([]rune(s))), Contains: rt.Any([]rune(s), func(x_1 rune) bool {
 		return x_1 == x9
-	}), ContainsStr: rt.StrContains(s, x11), IsPrefixOf: lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
+	}), ContainsStr: rt.StrContains(s, x11), IsPrefixOf: leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
 		return a_3 == b_3
-	}), []rune(x11), []rune(s)), Take: string(rt.Take([]rune(s), x24)), Drop: string(rt.Drop([]rune(s), x24)), TakeEnd: lean.LeantoImplStringTakeEnd(s, x24), DropEnd: lean.LeantoImplStringDropEnd(s, x24), Join: rt.Intercalate(x17, []string{s, x11, s}), Lt: s < x11, Le: !(x11 < s), Eq: s == x11, Cmp: lean.LeantoImplStringCompare(s, x11), ToNatOpt: lean.LeantoImplStringToNat(s), ToIntOpt: lean.LeantoImplStringToInt(s), Trim: lean.LeantoImplStringTrimASCIIEnd(string(lean.ListDropWhile(func(c_1 rune) bool {
-		return lean.CharIsWhitespace(c_1)
-	}, []rune(s)))), Front: lean.StringSliceFront(s), Back: lean.StringSliceBack(s), Get: rt.StrGet(s, x24), FindC: rt.OptionMap(rt.StrFind(s, func(c rune) bool {
+	}), []rune(x11), []rune(s)), Take: string(rt.Take([]rune(s), x24)), Drop: string(rt.Drop([]rune(s), x24)), TakeEnd: leanfn.LeantoImplStringTakeEnd(s, x24), DropEnd: leanfn.LeantoImplStringDropEnd(s, x24), Join: rt.Intercalate(x17, []string{s, x11, s}), Lt: s < x11, Le: !(x11 < s), Eq: s == x11, Cmp: leanfn.LeantoImplStringCompare(s, x11), ToNatOpt: leanfn.LeantoImplStringToNat(s), ToIntOpt: leanfn.LeantoImplStringToInt(s), Trim: leanfn.LeantoImplStringTrimASCIIEnd(string(leanfn.ListDropWhile(func(c_1 rune) bool {
+		return leanfn.CharIsWhitespace(c_1)
+	}, []rune(s)))), Front: leanfn.StringSliceFront(s), Back: leanfn.StringSliceBack(s), Get: rt.StrGet(s, x24), FindC: rt.OptionMap(rt.StrFind(s, func(c rune) bool {
 		return c == x9
 	}, rt.NatOf(0)), func(x2 rt.Nat) rt.Nat {
 		return x2.Mul(rt.NatOf(2))
@@ -2317,11 +2324,11 @@ func ListProbe(x ListIn) ListOut {
 	v := x.V
 	var y []rt.Nat
 	if i.Le(rt.Len(xs)) {
-		y = lean.ListInsertIdxTR(xs, i, v)
+		y = leanfn.ListInsertIdxTR(xs, i, v)
 	} else {
 		y = xs
 	}
-	x42 := lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+	x42 := leanfn.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 		return a == b
 	})
 	var y2 rt.Option[rt.Int]
@@ -2333,13 +2340,13 @@ func ListProbe(x ListIn) ListOut {
 	x53 := v.ToInt()
 	x55 := rt.Len(ys)
 	x72 := rt.IntOf(0)
-	return ListOut{GetOpt: lean.ListGetInternal(xs, i), GetD: rt.GetD(xs, i, rt.NatOf(7)), Set: lean.ListSetTR(xs, i, v), Take: rt.Take(xs, i), Drop: rt.Drop(xs, i), Extract: rt.Take(rt.Drop(xs, i), j.Sub(i)), EraseIdx: rt.EraseIdx(xs, i), InsertIdx: y, Rev: rt.Reverse(xs), Twice: slices.Concat(xs, xs), Zip: rt.Zip(xs, ys), HeadOpt: rt.Head(xs), LastOpt: rt.Last(xs), Evens: rt.Filter(xs, func(x2 rt.Nat) bool {
+	return ListOut{GetOpt: leanfn.ListGetInternal(xs, i), GetD: rt.GetD(xs, i, rt.NatOf(7)), Set: leanfn.ListSetTR(xs, i, v), Take: rt.Take(xs, i), Drop: rt.Drop(xs, i), Extract: rt.Take(rt.Drop(xs, i), j.Sub(i)), EraseIdx: rt.EraseIdx(xs, i), InsertIdx: y, Rev: rt.Reverse(xs), Twice: slices.Concat(xs, xs), Zip: rt.Zip(xs, ys), HeadOpt: rt.Head(xs), LastOpt: rt.Last(xs), Evens: rt.Filter(xs, func(x2 rt.Nat) bool {
 		return x2.Mod(rt.NatOf(2)).IsZero()
 	}), Sum: rt.Foldl(xs, rt.NatOf(0), func(x1 rt.Nat, x22 rt.Nat) rt.Nat {
 		return x1.Add(x22)
-	}), Replicate: rt.Replicate(i.Mod(rt.NatOf(20)), v), Range: rt.Range(j.Mod(rt.NatOf(20))), Contains: slices.Contains(xs, v), Idx: lean.ListIdxOf(x42, v, xs), Erase: lean.ListEraseTR(x42, xs, v), Sorted: rt.MergeSort(xs, func(x12 rt.Nat, x23 rt.Nat) bool {
+	}), Replicate: rt.Replicate(i.Mod(rt.NatOf(20)), v), Range: rt.Range(j.Mod(rt.NatOf(20))), Contains: slices.Contains(xs, v), Idx: leanfn.ListIdxOf(x42, v, xs), Erase: leanfn.ListEraseTR(x42, xs, v), Sorted: rt.MergeSort(xs, func(x12 rt.Nat, x23 rt.Nat) bool {
 		return x12.Le(x23)
-	}), Rotate: lean.ListRotateLeft(xs, i), AGetOpt: y2, APush: rt.Push(ys, x53), APop: rt.Extract(ys, rt.NatOf(0), x55.Sub(rt.NatOf(1))), ASet: rt.Set(ys, i, x53), AModify: rt.Modify(ys, i, func(x57 rt.Int) rt.Int {
+	}), Rotate: leanfn.ListRotateLeft(xs, i), AGetOpt: y2, APush: rt.Push(ys, x53), APop: rt.Extract(ys, rt.NatOf(0), x55.Sub(rt.NatOf(1))), ASet: rt.Set(ys, i, x53), AModify: rt.Modify(ys, i, func(x57 rt.Int) rt.Int {
 		return x57.Mul(rt.IntOf(2)).Sub(rt.IntOf(1))
 	}), ABackOpt: rt.Last(ys), AExtract: rt.Extract(ys, i, j), AErase: rt.EraseIdx(ys, i), ARev: rt.Reverse(ys), AAppend: slices.Concat(ys, ys), ASum: rt.FoldlRange(ys, x72, func(x13 rt.Int, x24 rt.Int) rt.Int {
 		return x13.Add(x24)
@@ -2407,7 +2414,7 @@ func mapStep(st mapSt, op MapOp) mapSt {
 		mapSt7.Pairs = x65.Insert(x66, x65.GetD(x66, rt.NatOf(0)).Add(rt.NatOf(1)))
 		return mapSt7
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Fuzz.MapOp", op))
 	}
 }
 
@@ -2650,7 +2657,7 @@ func treeSizeRec(x Tree, depth int) rt.Nat {
 		}
 		return size.Add(rt.NatOf(1)).Add(size2)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Fuzz.Tree", x))
 	}
 }
 
@@ -2745,7 +2752,7 @@ func treeSumRec(x Tree, depth int) rt.Int {
 		}
 		return sum.Add(v).Add(sum2)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Fuzz.Tree", x))
 	}
 }
 

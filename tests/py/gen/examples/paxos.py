@@ -155,7 +155,7 @@ def _cluster_init_for_in_loop(as2: tuple[int, ...], as_: tuple[int, ...], b: Clu
             return b
         else:
             head = as_[i]
-            i, b = i + 1, _cluster_apply_owned(b, head, Propose(v="v" + str(head)))
+            i, b = i + 1, _cluster_apply_owned(b, head, Propose(v="v" + rt.nat_repr(head)))
             continue
 
 
@@ -232,6 +232,8 @@ def _inst_b_eq_phase_beq(x: Phase, x2: Phase) -> bool:
                     return True
                 case _:
                     return False
+        case _:
+            rt.not_a_value(x, "Examples.Paxos.Phase")
 
 
 def node_init(id_: int, peers: tuple[int, ...]) -> Node:
@@ -252,7 +254,7 @@ def _broadcast(n: Node, m: Msg) -> tuple[Packet, ...]:
 
 def _reply(n: Node, dst: int, m: Msg) -> tuple[Packet, ...]:
     """Lean: `Examples.Paxos.reply` (Examples/Paxos.lean:90)."""
-    return rt.list_cons(Packet(src=n.id, dst=dst, msg=m), ())
+    return (Packet(src=n.id, dst=dst, msg=m),)
 
 
 def _pick_value(own: str, promises: tuple[tuple[int, tuple[Ballot, str] | None], ...]) -> str:
@@ -445,6 +447,10 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
                     return _on_accepted(n, src, b5)
                 case Decided(v=v4):
                     return (replace(n, phase=Done(), chosen=v4), ())
+                case _:
+                    rt.not_a_value(msg, "Examples.Paxos.Msg")
+        case _:
+            rt.not_a_value(x, "Examples.Paxos.Event")
 
 
 def next_seed(s: int) -> int:

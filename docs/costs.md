@@ -33,6 +33,23 @@ cost O(digits) per operation everywhere; "O(1)" below means on numbers that
 fit a machine word. A `(log n)` entry is worse by a logarithmic factor only,
 which the benchmarks cannot resolve.
 
+Constant factors are not in the tables. One worth knowing: Go's `rt.Nat`
+and `rt.Int` keep a value of 2^64 or more as its bytes in a string (so that
+`==` and map keys work) and convert both operands to `big.Int` and the
+result back on every operation: still O(digits), but about 37 times slower
+than `math/big` with about 1,000 times the allocation on 4,000-digit
+numbers (audit/go G15). Code doing heavy big-number arithmetic should
+expect that.
+
+The JSON codecs are runtime code, not primitives, so they are outside
+this table. Go's and Python's decode in time linear in the input whatever
+the nesting: a value's JSON path is built only when decoding fails (Python:
+a `DecodeError` collects the steps as it unwinds). (Ruby, Java and Rust
+still build each level's path eagerly: O(depth²) on deeply nested values,
+audit/fuzz FZ-08, FZ-11, FZ-12.) Python fails values nested deeper than
+about 35,000 levels with a `DecodeError`; Go rejects nesting deeper than `rt.MaxJSONDepth` (100,000), since
+running out of its stack ends the process.
+
 ## Primitives
 
 | Primitives | Lean | TS | Ruby | Python | Java | Go | Rust | Worse than Lean | Benchmarks |
@@ -105,6 +122,9 @@ how a value is shared rather than on the operation.
 | A structure update `{ s with f := v }` | O(1) unique (in place), O(fields) shared | O(fields) | O(fields) | O(fields) | O(fields) | O(fields) | O(1) when moved | — (fields are fixed per type) | |
 | Generic code used at an `Option` or `Unit` type argument: a copy at the argument's shape (`lastOf_at_OptionT`, design.md §3.3), whose `some` boxes in TS, Ruby and Python | O(1) per `some` | O(1): an `rt.Some` allocated per boxed `some` | O(1) | O(1) | O(1) | O(1) | O(1) | — (one copy of the code per function and shape: `Option T`, `Option (Option T)`, `Unit`, …, at most 8 deep) | |
 | A function with tree recursion over a recursive type, or a group of mutually recursive functions (Leanto/Machine.lean): ordinary calls up to 200 deep, then a loop with explicit stacks; mutual tail calls a loop | O(1) per call (the call stack) | O(1) per call: a host call up to 200 deep; below, pushes and pops in place and a jump on a state number | O(1) | O(1) | O(1) | O(1) | O(1) | — (shallow calls as fast as before; code size: each function of a group gets a loop over all the group's bodies, findings.md, "Tree and mutual recursion") | `perf.treeDeep`, `perf.treeSmall`, `perf.treeBalanced`, `perf.mutualDeep`, `perf.evalDeep`, `perf.evalSmall` |
+| A map host code passes in (a `dict`): in a map field of a structure it builds, or as a map argument of a `@[leanto]` function whose result can hold a map (audit/py F8) | — | not copied | not copied | O(n) once: copied into a `PMap` (`rt.map_in`, `__post_init__`); O(1) for a map leanto made | not copied | not copied | not copied | — | |
+| `==`, `hash` and `repr` of a value of a recursive type (a tree, an expression) | O(size) | O(size) | O(size) | O(size), with a stack of its own (`rt.deep_eq`/`deep_hash`/`deep_repr`, audit/py F2): a larger constant than a dataclass's, at any depth | O(size) | O(size) | O(size) | — | |
+| `toString` and JSON of a `Nat`/`Int` of d digits past 4300 (CPython's int ↔ str limit) | its bignum library's | the host's bignum conversion | the same | the host's in 500-digit chunks, divide and conquer, so the limit never applies (`rt.nat_repr`; a million digits ≈ 1 s each way) | the host's | the host's | the host's | — (no benchmark; bound request sizes) | |
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
