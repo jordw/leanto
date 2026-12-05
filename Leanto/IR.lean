@@ -131,6 +131,10 @@ structure FnDecl where
   exported : Bool := false
   /-- The Lean docstring, if any (Rust prints it: audit/rs R15). -/
   doc : Option String := none
+  /-- Hypotheses and refined parameter types the signature loses (proofs are
+  erased, `Fin n` and `{x // p x}` become their carrier): `h : i < xs.size`
+  (Rust prints them in the docs: audit/rs R13). -/
+  requires : List String := []
   deriving Inhabited
 
 /-- Everything generated from one Lean module. -/

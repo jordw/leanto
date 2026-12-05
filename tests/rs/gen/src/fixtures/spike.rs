@@ -207,6 +207,9 @@ pub fn pos_nat_pred(p: PosNat) -> Nat {
 
 /// A `Prop` argument and a dependent use.
 ///
+/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):
+/// - `h : xs ≠ []`
+///
 /// Lean: `Fixtures.Spike.safeHead` (Fixtures/Spike.lean:53)
 pub fn safe_head<A: Clone>(xs: List<A>) -> A {
     if xs.is_empty() {

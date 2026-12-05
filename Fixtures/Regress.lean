@@ -247,7 +247,7 @@ open Leanto.IR in
 def negIfProbe (cond : Expr) : Bool :=
   let body := [Stmt.var_ "c" .nat (.lit (.nat 0)), .if_ cond [] [.assign [("c", .lit (.nat 1))]],
     .return_ (.var "c")]
-  let f := FnDecl.mk `Probe.f [] [("a", Ty.bool), ("b", Ty.bool)] Ty.nat body none true none
+  let f := FnDecl.mk `Probe.f [] [("a", Ty.bool), ("b", Ty.bool)] Ty.nat body none true none []
   let out := Leanto.Backend.Rust.generate `Probe #[{ name := `Probe, types := [], fns := [f] }]
   out.any fun (_, s) => (s.splitOn "if !(a && b) {").length > 1
 

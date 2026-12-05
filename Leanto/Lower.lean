@@ -1262,6 +1262,25 @@ def valueArgs (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
     | _ => pure ()
   return out.toList
 
+/-- The hypotheses of `n`'s declared type and its parameters of a refined
+type (`Fin n`, a subtype), pretty-printed: what a signature without proofs
+no longer says (audit/rs R13). -/
+def erasedRequirements (n : Name) : CoreM (List String) := do
+  let some ci := (← getEnv).find? n | return []
+  try
+    Meta.MetaM.run' do
+      Meta.forallTelescope ci.type fun xs _ => do
+        let mut out := #[]
+        for x in xs do
+          let d ← x.fvarId!.getDecl
+          if d.binderInfo.isInstImplicit then continue
+          let t ← instantiateMVars d.type
+          let refined := t.isAppOf ``Fin || t.isAppOf ``Subtype
+          if (← Meta.isProp t) || refined then
+            out := out.push s!"{d.userName.eraseMacroScopes} : {← Meta.ppExpr t}"
+        return out.toList
+  catch _ => return []
+
 /-- Classify parameters into type parameters (bound as type variables), erased
 ones and value parameters. -/
 def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
@@ -2429,7 +2448,8 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
     let body := Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE body)
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
     let doc ← Lean.findDocString? (← getEnv) n
-    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported, doc }
+    let requires ← if exported then erasedRequirements n else pure []
+    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported, doc, requires }
     -- non-tail self recursion: a loop with explicit stacks (Leanto/Unrecurse.lean)
     let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
       match st.tys[id]? with | some t => m.insert v t | none => m

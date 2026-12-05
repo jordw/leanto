@@ -25,6 +25,33 @@ Run everything from the repository root:
 committed (the runtime files are the same in every crate and are left out;
 run.sh regenerates them).
 
+## Status (2026-12-05, after the fixes)
+
+| # | Status | What changed / what is open |
+|---|---|---|
+| R1 | fixed | A read under a primitive whose result borrows nothing (comparison, size, `contains`, arithmetic) no longer blocks a later move; `panic_unless` and by-value receivers are owned positions. `perf.setFor` (new), `setLoop`, `setField`, `stepLoop` grow as Lean's. |
+| R2 | fixed | `JsonParser` depth limit 512 (`rt::MAX_JSON_DEPTH`) gives a `DecodeError`; tests/rs/tests/json_depth.rs. Also closes FZ-12 of audit/fuzz. |
+| R3 | partly | Recursive fields are `Arc`s: clones are O(1) (BoxClone 10,000 nodes 1.5 s → 2 ms; `perf.recShare`). Open: `Drop` and derived `==`/`Ord`/`Hash` of very deep values still recurse (drop_depth 1,000,000 overflows); an iterative `Drop` would forbid the moves out of fields generated matches make. |
+| R4 | fixed | Expected types passed down (cons tails, pushes, map keys/values, generic calls, mapped lists), also in Go and Java; Fixtures/Literals.lean in all six languages. |
+| R5 | fixed (Rust) | Rust-only IR pass `tailLoops`: such functions are loops (LoopRec 1,000,000 agrees). The other languages stay recursive: their closures would see later values (TS gave wrong results with the loop). |
+| R6 | fixed | `leanto gen` rejects module names that collide after renaming, in all six languages (Leanto/Backend/Paths.lean). |
+| R7 | fixed | The `()` store of Lean's inlined `modifyMUnsafe` is dropped from the IR; Fixtures/Modify.lean in all six languages. |
+| R8 | fixed | Hand-written `BEq`/`Ord`/`Hashable`/`Inhabited` become `PartialEq`/`Ord`/`Hash`/`Default` impls calling the Lean instance; Fixtures/UserInstances.lean, tests/rs/tests/user_instances.rs. Open: generic types with a hand-written instance leave the traits out. |
+| R9 | fixed | `Nat53`/`Int53` arithmetic saturates as `ofNat`/`ofInt` on host values past the bound (no overflow or panic). Go and Java not checked. |
+| R10 | fixed | Subquadratic decimal parse (400,000 digits: 0.06 s, was 3.9 s). |
+| R11 | fixed | Function values and codecs are `Send + Sync`; codecs of non-generic types cached in a `LazyLock`. Open: generic codecs are rebuilt per call. |
+| R12 | fixed | `unwrap_or_default()` for empty defaults (Fixtures/Defaults.lean); the generated code is not blanket-`allow`ed. The reported one-arm `match` (`single_match`) did not reproduce (Probe/Match1.lean). |
+| R13 | not fixed | Erased preconditions are still not written into the docs. |
+| R14 | not fixed | `_at_Option` copies remain distinct types in Rust. |
+| R15 | partly | Function docstrings become `///` comments. Open: types, fields, constructors. |
+| R16 | see below | |
+| R17 | fixed | `rust-version = "1.88"`, `license = "MIT"`, no non-additive feature for crates that use `Nat`/`Int` (package mode asks leanto-rt for `bigint`). |
+| R18 | partly | 21 clones removed in tests/rs/gen by the R1 rules; clippy's `redundant_clone` still counts about 127 (closures, string concatenations; some are needed). |
+| R19 | not fixed | Documented (limitations.md). |
+| R20 | fixed | Searches from an invalid position find nothing, as Lean's do; audit/rs/pos agrees at every offset. |
+| R21 | see below | |
+| R22 | not fixed | Style; `Box<Option<T>>` is now `Arc<Option<T>>` (same allocation for `None`). |
+
 ## Top 5 to fix first
 
 1. **R1. Every `Array.set!` copies the whole array** (perf cliff, confirmed).

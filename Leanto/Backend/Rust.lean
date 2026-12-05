@@ -2587,7 +2587,11 @@ def fnDecl (f : FnDecl) : PM String := do
           if l.trimAscii.isEmpty then "///" else s!"/// {l.trimAsciiEnd.toString}"
         "\n".intercalate ls ++ "\n///\n"
       | none => ""
-    return s!"{doc}/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
+    -- what the proofs said (erased here): a caller must keep it (audit/rs R13)
+    let req := if f.requires.isEmpty then "" else
+      "/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):\n" ++
+      String.join (f.requires.map fun r => s!"/// - `{r}`\n") ++ "///\n"
+    return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
 
 def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
