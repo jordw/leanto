@@ -25,7 +25,7 @@ bin/test                    # every check, in every language (a few minutes warm
 | `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean`, `Backend/` (one file per language), `Explore/` (the explorer) |
 | `Main.lean` | the `leanto` command line |
 | `dev/` | the Lake package for everything below that is not leanto itself (examples, fixtures, specs, proofs, corpus, explorer); the root package is only `Leanto` and `leanto` |
-| `runtime/` | the small runtime each language's generated code uses |
+| `runtime/` | the small runtime each language's generated code uses (`runtime/ts/pack.sh` builds TypeScript's as the npm package `@leanto/runtime`) |
 | `Examples/` | Cart, Paxos, Raft, FeatureFlags, Money and Validators, plus explorer models (`Examples/Explore/`) |
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be |
@@ -33,7 +33,7 @@ bin/test                    # every check, in every language (a few minutes warm
 | `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
 | `demo/` | the demo site: one page per example (`demo/build`) |
-| `bin/` | `dev` (run anything in the dev container), `test`, `corpus`, `release` (a standalone binary) |
+| `bin/` | `dev` (run anything in the dev container), `test`, `corpus`, `release` (a standalone binary and the npm runtime tarball) |
 | `docs/` | design, findings, and what every primitive costs (`costs.md`) |
 
 ## The bar: `bin/test`, twice
@@ -127,14 +127,35 @@ version.
 Versions are `0.MINOR.PATCH` (see [CHANGELOG.md](CHANGELOG.md#versioning)).
 To release:
 
-1. Set the version in `lakefile.toml`, `version` in `Leanto/Host.lean` and
-   `ref=` in `init.sh` (`tests/init/run.sh` checks they agree), and point
-   the README's quick start at `<tag>/init.sh` (no `--ref`).
+1. Set the version in `lakefile.toml`, `version` in `Leanto/Host.lean`, and
+   every runtime's: `VERSION` in `runtime/ts/runtime.ts` and `"version"` in
+   `runtime/ts/package.json`; `Version`/`Version_<v>` in
+   `runtime/go/rt/rt.go`; `VERSION`/`VERSION_<v>` in `runtime/rs/rt.rs` and
+   `runtime/java/leanto/rt/Rt.java`; `VERSION` and `require_version`'s
+   `Literal` in `runtime/py/leanto_rt/__init__.py`; `VERSION` in
+   `runtime/rb/lib/leanto/runtime.rb`; the version in `runtime/rs/Cargo.toml`,
+   `runtime/py/pyproject.toml`, `runtime/rb/leanto-runtime.gemspec` and
+   `runtime/java/pom.xml`. leanto does not build until they agree
+   (`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`, naming
+   each line). Run `bin/test --update`: the version is in the generated
+   runtimes, and `tests/runtimes` installs them at the new tag.
+   Also `ref=` in `init.sh` (`tests/init/run.sh` checks it is `v<version>`),
+   and point the README's quick start at `<tag>/init.sh` (no `--ref`).
 2. Move the "Unreleased" entries in `CHANGELOG.md` under `## [<version>]`.
 3. Merge, then push the tag `v<version>`. The
    [release workflow](.github/workflows/release.yml) builds the standalone
    binary for linux-x64, linux-arm64 and darwin-arm64 (each smoke-tested
-   against `tests/host`) and publishes the release with the changelog section.
+   against `tests/host`) and publishes the release with the changelog section,
+   then publishes `dist/leanto-runtime-<version>.tgz` to npm as
+   `@leanto/runtime` if the repository has the secret `NPM_TOKEN` (an npm
+   automation token that may publish to the `@leanto` scope; without it the
+   job leaves a notice and publishes nothing). An npm version can be
+   published only once: a failed npm step after a good GitHub release is
+   redone with `npm publish dist/leanto-runtime-<version>.tgz --access
+   public --provenance` from the release's attached tarball, not by
+   retagging. The publish job also pushes the tag `runtime/go/v<version>`
+   (the Go runtime module's); Cargo, pip, Bundler and JitPack use
+   `v<version>` itself.
 
 ## Pull requests
 

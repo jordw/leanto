@@ -1,0 +1,8 @@
+{
+  "name": "leanto-npm-host",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@leanto/runtime": "file:leanto-runtime.tgz"
+  }
+}

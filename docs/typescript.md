@@ -14,11 +14,60 @@ leanto gen MyApp.Domain --to ts --out src/gen           # or --ts-imports js|bar
 
 This writes one `.ts` file per Lean module (`src/gen/MyApp/Domain.ts`, plus
 `src/gen/Lean.ts` with the parts of Lean's library you use) and
-`src/gen/runtime.ts`, a single file with no dependencies. Commit `src/gen`
+`src/gen/runtime.ts`, a single file with no dependencies (or, with
+`--runtime package`, imports the npm package `@leanto/runtime` instead:
+below). Commit `src/gen`
 and regenerate it in the same change as the Lean it comes from (in CI,
 regenerate and `git diff --exit-code src/gen` to catch drift). Mark it
 `linguist-generated` in `.gitattributes` and leave it out of your linter and
 formatter: every file starts with `// @generated … Do not edit.`
+
+## One runtime for several trees: the npm package
+
+By default the runtime is `runtime.ts`, written into each output directory.
+Two `leanto gen` roots (or two projects) then each have a copy, and values
+do not mix between them: a map built by one copy's `rt.mapOf` is not the
+other's, and `e instanceof rt.DecodeError` is false for the other copy's
+errors. With `--runtime package` (or `--ts-runtime package`) the generated code imports the npm
+package `@leanto/runtime` instead, and no `runtime.ts` is written:
+
+```sh
+npm install --save-exact @leanto/runtime@0.2.0     # exactly leanto's version
+leanto gen MyApp.Billing --to ts --out src/gen/billing --runtime package
+leanto gen MyApp.Rollout --to ts --out src/gen/rollout --runtime package
+```
+
+```ts
+import * as rt from "@leanto/runtime";
+import { decodeInvoice } from "./gen/billing/MyApp/Billing.codec.ts";
+```
+
+The package's version is always the leanto version that generated the
+code (the runtime's helpers change between versions), so pin it exactly
+(`--save-exact`, no `^`). Every generated file that uses the runtime
+starts with `rt.requireVersion("0.2.0");` after its imports: with another
+version installed, `tsc` rejects that call (the parameter's type is the
+installed runtime's version) and, in code that is not type-checked, it
+throws when the module is loaded, naming both versions. Upgrading leanto
+means regenerating and bumping the package in the same change.
+
+The package is ES2022 modules with type declarations (`dist/runtime.js`,
+`dist/runtime.d.ts`) and no dependencies, and it needs no ambient types: it
+type-checks with `"types": []`. It works with every `--ts-imports` style
+(bundlers, `tsc` with `nodenext`, Node). [`tests/npm/`](../tests/npm/) is a
+host app that installs the packed tarball, uses two separately generated
+trees, type-checks under the strictest settings with `"types": []` and runs
+under Node. **It is not on npm yet**: install the tarball attached to the
+GitHub release, `npm install --save-exact
+https://github.com/jordw/leanto/releases/download/v<version>/leanto-runtime-<version>.tgz`
+(from the first release after 0.2.0; [guide.md](guide.md#install-the-runtime)
+has every language), or build it with `bin/release`
+(`dist/leanto-runtime-<version>.tgz`) or `bin/dev sh runtime/ts/pack.sh <dir>`
+and install that file.
+
+`--runtime file` (writing `runtime.ts`) stays the default: the generated
+code then needs nothing installed and no registry, and cannot get out of
+step with its runtime.
 
 ## Import style and tsconfig
 
