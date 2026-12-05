@@ -78,6 +78,12 @@ hit the first two items below.
   then copies.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
+- **Maps in host tests (TypeScript):** a map from generated code is not a
+  `Map` and keeps its entries private, so `assert.deepStrictEqual` says any
+  two are equal (a test comparing them passes when it should fail), and
+  `structuredClone` and `JSON.stringify` give `{}`. Compare them with
+  `rt.mapEquals` / `rt.valueEquals`, or convert with `rt.toMap`
+  ([typescript.md](typescript.md)).
 
 ## Performance
 

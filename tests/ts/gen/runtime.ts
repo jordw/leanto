@@ -834,6 +834,61 @@ export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefin
   return true;
 }
 
+// For host code and its tests. A map from generated code (`PMap`) keeps its
+// entries in private fields, so host tools see an object with no properties:
+// `assert.deepStrictEqual` calls any two such maps equal, `structuredClone`
+// and `JSON.stringify` give `{}`, and it is not `instanceof Map`.
+
+/** Whether `a` and `b` are equal Lean values: numbers, strings, booleans,
+`null`/`undefined` by `===`, arrays element by element, maps and sets by
+`mapEquals`, structures and union values field by field (their own
+enumerable properties). */
+export function valueEquals(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!valueEquals(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const am = isMap(a), bm = isMap(b);
+  if (am || bm) return am && bm && mapEquals(a, b);
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) {
+    if (!Object.hasOwn(b, k)) return false;
+    if (!valueEquals((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  }
+  return true;
+}
+
+function isMap(x: object): x is ReadonlyMap<unknown, unknown> {
+  return x instanceof Map || x instanceof PMap;
+}
+
+/** Whether two maps (or sets) have the same keys, compared as `b` compares
+them (by value for maps from generated code or `rt.mapOf`), and equal values
+(`eq`, by default `valueEquals`). Use it, not `assert.deepStrictEqual`, to
+compare generated maps: `assert.ok(rt.mapEquals(a, b))`. */
+export function mapEquals<K, V>(
+  a: ReadonlyMap<K, V>,
+  b: ReadonlyMap<K, V>,
+  eq: (x: V, y: V) => boolean = valueEquals,
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (!b.has(k) || !eq(v, b.get(k) as V)) return false;
+  return true;
+}
+
+/** A host `Map` with `m`'s entries, for host tools: `assert.deepStrictEqual`
+compares two of them by their entries (object keys by value too), and
+`structuredClone` copies them. Its own lookups compare object keys by
+identity, as any `Map`'s do: look up with the keys it holds. */
+export function toMap<K, V>(m: ReadonlyMap<K, V>): Map<K, V> {
+  return new Map(m);
+}
+
 // `Array` functions with a `start`/`stop` range: `stop` is clamped to the
 // size, and an empty range does nothing.
 

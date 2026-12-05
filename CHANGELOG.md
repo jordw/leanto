@@ -20,6 +20,9 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Added
 
+- TypeScript: `rt.mapEquals`, `rt.valueEquals` and `rt.toMap`, to compare
+  maps from generated code in host tests: `assert.deepStrictEqual` says any
+  two such maps are equal (docs/typescript.md) (TS audit #6).
 - String positions: `String.Pos`, `String.Slice.Pos` and `String.Pos.Raw`
   are UTF-8 byte offsets (a `Nat`) in every language, with Lean's results
   on any offset, mid-character and past the end included: `startPos`,
