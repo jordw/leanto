@@ -28,9 +28,11 @@ Rules:
 2. **Read the regenerated diff.** It is the change in behaviour every host
    sees. If it touches more than you meant, the Lean change is wrong.
 3. **`Specs/` is owned by people.** Do not add, change or delete a `Spec.*`
-   definition. If a change needs a new or different specification, write
-   the proposed statement in the pull request description and ask. Proofs
-   (`Proofs/`) are yours to write and fix.
+   definition. If a change needs a new or different specification, propose
+   it in `proposals/` (same `Spec` namespace conventions, proved in
+   `Proofs/`), say so in the pull request description and ask; a person
+   adopts it by moving it into `Specs/`. Proofs (`Proofs/`) are yours to
+   write and fix.
 4. **No `sorry`, no new axioms.** A proof you cannot finish stays
    unfinished: say so; do not commit `sorry` or an `axiom`.
 5. **Host code performs effects; Lean decides.** Workflows return requests
@@ -45,8 +47,9 @@ Commands (run in `logic/`):
 | Command | Use it to |
 |---|---|
 | `lake build` | compile the rules and proofs; also reports, at the line, any Lean that leanto cannot translate (fix the Lean as the message says) |
-| `lake exe leanto check Specs Proofs` | check that every spec is proved, with no `sorry` and only standard axioms (exit 1 otherwise) |
-| `lake exe leanto summary Specs Proofs` | the specs as Markdown, for the pull request description |
+| `lake exe leanto check Specs proposals Proofs` | check that every spec (and proposed spec) is proved, with no `sorry` and only standard axioms (exit 1 otherwise) |
+| `lake exe leanto summary Specs proposals Proofs` | the specs as Markdown, for the pull request description |
+| `lake exe leanto explore <Module>` | check a state machine tagged `@[leanto_explore]` within small bounds; prints the shortest run that breaks a property |
 | `lake exe leanto replay <trace.json>` | run a trace a host recorded through the Lean workflow; it reports the first step where production differs from the model (exit 1), with the JSON paths that differ |
 | `bin/logic` (repository root) | regenerate the code in every language |
 

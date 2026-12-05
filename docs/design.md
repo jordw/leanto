@@ -869,8 +869,9 @@ lakefile.toml, lean-toolchain     the package hosts require: the Leanto library
                                   and the leanto command, Lean v4.36.0
 dev/lakefile.toml                 leanto's development package (requires
                                   leanto by path): Examples, Fixtures, Specs,
-                                  Proofs, Corpus and leanto-explore, sources
-                                  at the repo root (srcDir = "..")
+                                  Proposals, Proofs, Corpus, leanto-explore
+                                  and leanto-kit, sources at the repo root
+                                  (srcDir = "..")
 Leanto.lean, Leanto/              the library
   Host.lean                       the pinned Lean version (checked when
                                   leanto is compiled and against a host's
