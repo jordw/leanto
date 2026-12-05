@@ -238,6 +238,25 @@ public final class Lean {
     }
   }
 
+  /** Lean: `List.elem` (Init/Data/List/Basic.lean:774) */
+  public static <A> boolean List_elem(BEq<A> inst, A a2, List<A> x) {
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        return false;
+      } else {
+        A head = x.get(i);
+        boolean x4 = inst.beq().apply(a2, head);
+        if (x4) {
+          return x4;
+        } else {
+          i = i + 1;
+          continue;
+        }
+      }
+    }
+  }
+
   /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
   public static <A> List<A> List_dropWhile(Function<A, Boolean> p, List<A> x) {
     int i = 0;
@@ -467,6 +486,17 @@ public final class Lean {
     }
   }
 
+  /** Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325) */
+  private static <A> boolean Array_isEqv(List<A> xs, List<A> ys, BiFunction<A, A, Boolean> p) {
+    BigInteger x = BigInteger.valueOf(xs.size());
+    return x.equals(BigInteger.valueOf(ys.size())) && Array_isEqvAux(xs, ys, p, x);
+  }
+
+  /** Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341) */
+  public static <A> BEq<List<A>> Array_instBEq(BEq<A> inst) {
+    return new BEq<>((List<A> xs, List<A> ys) -> Array_isEqv(xs, ys, inst.beq()));
+  }
+
   /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
   private static <A> List<A> Array_appendList(List<A> as2, List<A> bs) {
     return Rt.foldl(bs, as2, (List<A> xs, A v) -> Rt.pushOwned(xs, v));
@@ -603,6 +633,11 @@ public final class Lean {
         return Rt.foldl(tail, "[" + inst.toString_().apply(head), (String l, A r) -> l + ", " + inst.toString_().apply(r)) + Character.toString((int) ']');
       }
     }
+  }
+
+  /** Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36) */
+  public static <A> ToString<List<A>> instToStringArray(ToString<A> inst) {
+    return new ToString<>((List<A> xs) -> "#" + List_toString(inst, xs));
   }
 
   /** Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949) */
