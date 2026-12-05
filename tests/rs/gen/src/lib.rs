@@ -38,6 +38,7 @@ pub mod fixtures {
     pub mod generic_option;
     pub mod lib;
     pub mod literals;
+    pub mod loop_closures;
     pub mod nested_option;
     pub mod numbers;
     pub mod perf;

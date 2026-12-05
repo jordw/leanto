@@ -5,15 +5,20 @@ use crate::rt::{List, Nat};
 use crate::lean::StdLegacyRange;
 
 /// Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Probe.LoopRec.loopCapture.spec_0` (Probe/LoopRec.lean:7)
-pub(crate) fn loop_capture_legacy_range_for_in_loop(range: StdLegacyRange, b: List<Arc<dyn Fn(Nat) -> Nat>>, i: Nat) -> List<Arc<dyn Fn(Nat) -> Nat>> {
-    if i < range.stop {
-        loop_capture_legacy_range_for_in_loop(range.clone(), List::cons({ let i = i.clone(); Arc::new(move |x3: Nat| x3 + &i) as Arc<dyn Fn(Nat) -> Nat> }, b), &i + &range.step)
-    } else { b }
+pub(crate) fn loop_capture_legacy_range_for_in_loop(range: StdLegacyRange, mut b: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>, mut i: Nat) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
+    loop {
+        if i < range.stop {
+            (b, i) = (List::cons({ let i = i.clone(); Arc::new(move |x3: Nat| x3 + &i) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, b), &i + &range.step);
+            continue;
+        } else {
+            return b;
+        }
+    }
 }
 
 /// Lean: `Probe.LoopRec.loopCapture` (Probe/LoopRec.lean:7)
 pub fn loop_capture(n: Nat) -> Nat {
-    let fs: List<Arc<dyn Fn(Nat) -> Nat>> = List::new();
+    let fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> = List::new();
     loop_capture_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: n, step: Nat::from(1) }, fs, Nat::from(0)).length()
 }
 

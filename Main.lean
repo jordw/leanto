@@ -75,6 +75,9 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
   let mods := if ["java", "go", "rs"].contains lang then Leanto.IR.eraseOptionBoxes mods else mods
   let mods := if lang == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
+  -- tail recursion `Lower` kept because a closure captures a parameter: a
+  -- loop in Rust, whose closures capture clones (Leanto/Unrecurse.lean)
+  let mods := if lang == "rs" then Leanto.IR.tailLoops mods else mods
   -- arrays nothing else holds, in variables, structure fields and across
   -- calls, are updated in place (Leanto/Own.lean); lists built by `::` and
   -- strings too (Leanto/InPlace.lean). Rust counts references itself,

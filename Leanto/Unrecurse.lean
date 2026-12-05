@@ -352,3 +352,60 @@ def unrecurse (f : FnDecl) (tys : Std.HashMap String Ty) : Option FnDecl := Id.r
   return some { f with body := renameBlock r body }
 
 end Leanto.IR
+
+/-! ## Tail calls into a loop, after lowering (Rust)
+
+`Lower` keeps a tail-recursive function recursive when one of its closures
+captures a parameter: a loop reassigns the parameters, and in TypeScript,
+Python, Ruby, Java and Go a closure sees the variable, so it would see
+later values. Rust's closures are `move` closures over a clone made when
+the closure is built, so the loop is safe there: `tailLoop` turns such a
+function into one (audit/rs R5: the recursion overflowed the stack at
+100,000 iterations). -/
+
+namespace Leanto.IR
+namespace TailLoop
+
+mutual
+/-- `b` with each tail self call `return f(as)` replaced by assigning the
+parameters and `continue`; `none` if a self call is anywhere else. -/
+partial def block (f : Lean.Name) (ps : List String) (b : List Stmt) : Option (List Stmt) :=
+  b.foldrM (init := []) fun s acc => (· ++ acc) <$> stmt f ps s
+
+partial def stmt (f : Lean.Name) (ps : List String) (st : Stmt) : Option (List Stmt) :=
+  let clean (e : Expr) : Bool := selfCallsExpr f e == some 0
+  match st with
+  | .return_ (.call g as) =>
+    if !as.all clean then none
+    else if g != f then some [st]
+    else if as.length != ps.length then none
+    else
+      let ts := (ps.zip as).filter fun (p, a) => match a with
+        | .var q => q != p
+        | _ => true
+      some ((if ts.isEmpty then [] else [Stmt.assign ts]) ++ [Stmt.continue_])
+  | .if_ c t e =>
+    if !clean c then none
+    else (block f ps t).bind fun t => (block f ps e).map fun e => [Stmt.if_ c t e]
+  | .match_ sc ty arms d =>
+    if !clean sc then none
+    else (arms.mapM fun (Arm.mk c bs b) => (block f ps b).map (Arm.mk c bs)).bind fun arms =>
+      match d with
+      | some b => (block f ps b).map fun b => [Stmt.match_ sc ty arms (some b)]
+      | none => some [Stmt.match_ sc ty arms none]
+  | s => if selfCallsStmt f s == some 0 then some [s] else none
+end
+
+end TailLoop
+
+/-- `f` as a loop if all its self calls are tail calls and it has no loop
+yet; `none` otherwise. -/
+def tailLoop (f : FnDecl) : Option FnDecl :=
+  if (selfCallsBlock f.name f.body).getD 0 == 0 || f.body.any (· matches .loop _) then none
+  else (TailLoop.block f.name (f.params.map (·.1)) f.body).map fun b => { f with body := [.loop b] }
+
+/-- `tailLoop` over every function of every module. -/
+def tailLoops (mods : Array Module) : Array Module :=
+  mods.map fun m => { m with fns := m.fns.map fun f => (tailLoop f).getD f }
+
+end Leanto.IR

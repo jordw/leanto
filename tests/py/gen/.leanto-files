@@ -21,6 +21,7 @@ fixtures/finite.py
 fixtures/generic_option.py
 fixtures/lib.py
 fixtures/literals.py
+fixtures/loop_closures.py
 fixtures/nested_option.py
 fixtures/numbers.py
 fixtures/perf.py

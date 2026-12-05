@@ -165,11 +165,20 @@ pub(crate) fn count_drop(mut x: Nat, mut x2: List<Nat>, mut x3: Nat) -> Nat {
 }
 
 /// Lean: `Fixtures.Perf.skipSpaces` (Fixtures/Perf.lean:55)
-pub(crate) fn skip_spaces(x: List<char>) -> List<char> {
-    if x.is_empty() { x } else {
-        let head = x[0];
-        let tail = x.clone().skip(1);
-        if head == ' ' { skip_spaces(tail) } else { x }
+pub(crate) fn skip_spaces(mut x: List<char>) -> List<char> {
+    loop {
+        if x.is_empty() {
+            return x;
+        } else {
+            let head = x[0];
+            let tail = x.clone().skip(1);
+            if head == ' ' {
+                x = tail;
+                continue;
+            } else {
+                return x;
+            }
+        }
     }
 }
 

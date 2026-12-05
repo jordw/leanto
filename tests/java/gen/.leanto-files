@@ -18,6 +18,7 @@ fixtures/Finite.java
 fixtures/GenericOption.java
 fixtures/Lib.java
 fixtures/Literals.java
+fixtures/LoopClosures.java
 fixtures/NestedOption.java
 fixtures/Numbers.java
 fixtures/Perf.java

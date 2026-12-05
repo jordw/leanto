@@ -241,11 +241,16 @@ pub fn drop_small(x: List<Nat>) -> List<Nat> {
 }
 
 /// Lean: `Fixtures.Spike.adders` (Fixtures/Spike.lean:73)
-pub fn adders(x: List<Nat>, x2: Nat, x3: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
-    if x.is_empty() { x3 } else {
-        let head = x[0].clone();
-        let tail = x.skip(1);
-        adders(tail, &x2 + 1, List::cons({ let x2 = x2.clone(); Arc::new(move |y: Nat| y + &head + &x2) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, x3))
+pub fn adders(mut x: List<Nat>, mut x2: Nat, mut x3: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
+    loop {
+        if x.is_empty() {
+            return x3;
+        } else {
+            let head = x[0].clone();
+            let tail = x.skip(1);
+            (x, x2, x3) = (tail, &x2 + 1, List::cons({ let x2 = x2.clone(); Arc::new(move |y: Nat| y + &head + &x2) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, x3));
+            continue;
+        }
     }
 }
 

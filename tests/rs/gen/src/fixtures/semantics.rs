@@ -192,11 +192,16 @@ pub(crate) fn distinct_chars_for_in_loop(_as2: List<char>, as_: List<char>, mut 
 }
 
 /// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:302)
-pub(crate) fn self_refs_for_in_loop(_as2: List<Nat>, as_: List<Nat>, b: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
-    if as_.is_empty() { b } else {
-        let head = as_[0].clone();
-        let tail = as_.skip(1);
-        self_refs_for_in_loop(_as2, tail, List::cons({ let b = b.clone(); Arc::new(move |y: Nat| y + &head * self_refs_map_tr_loop(b.clone(), List::new()).length()) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, b.clone()))
+pub(crate) fn self_refs_for_in_loop(_as2: List<Nat>, mut as_: List<Nat>, mut b: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
+    loop {
+        if as_.is_empty() {
+            return b;
+        } else {
+            let head = as_[0].clone();
+            let tail = as_.skip(1);
+            (as_, b) = (tail, List::cons({ let b = b.clone(); Arc::new(move |y: Nat| y + &head * self_refs_map_tr_loop(b.clone(), List::new()).length()) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, b.clone()));
+            continue;
+        }
     }
 }
 

@@ -32,6 +32,7 @@ Fixtures/GenericOption.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
 Fixtures/Literals.ts
+Fixtures/LoopClosures.ts
 Fixtures/NestedOption.codec.ts
 Fixtures/NestedOption.ts
 Fixtures/Numbers.ts

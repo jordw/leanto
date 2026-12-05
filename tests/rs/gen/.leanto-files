@@ -19,6 +19,7 @@ src/fixtures/finite.rs
 src/fixtures/generic_option.rs
 src/fixtures/lib.rs
 src/fixtures/literals.rs
+src/fixtures/loop_closures.rs
 src/fixtures/nested_option.rs
 src/fixtures/numbers.rs
 src/fixtures/perf.rs

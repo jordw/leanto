@@ -10,6 +10,7 @@ import Fixtures.GenericOption
 import Fixtures.Aliasing
 import Fixtures.Perf
 import Fixtures.Literals
+import Fixtures.LoopClosures
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -139,6 +140,7 @@ structure Result where
   | ["alias", w] => Fixtures.Aliasing.runAlias w (arg.toNat?.getD 0)
   | ["perf", w] => Fixtures.Perf.runPerf w (arg.toNat?.getD 0)
   | ["lits", w] => Fixtures.Literals.runLits w (arg.toNat?.getD 0)
+  | ["loopfn", w] => Fixtures.LoopClosures.runLoopFns w (arg.toNat?.getD 0)
   | _ =>
   if which == "startsWith" || which == "endsWith" then
     -- `s|affix`

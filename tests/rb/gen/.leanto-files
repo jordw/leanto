@@ -18,6 +18,7 @@ fixtures/finite.rb
 fixtures/generic_option.rb
 fixtures/lib.rb
 fixtures/literals.rb
+fixtures/loop_closures.rb
 fixtures/nested_option.rb
 fixtures/numbers.rb
 fixtures/perf.rb
