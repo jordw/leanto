@@ -314,6 +314,29 @@ module Fixtures
       end
     end
 
+    # Lean: `List.findIdx.go` (Init/Data/List/Basic.lean:1693)
+    def list_find_idx_go(p, a2, a3)
+      i = 0
+      while true
+        if i >= a2.length
+          return a3
+        else
+          head = a2[i]
+          if p.(head)
+            return a3
+          else
+            i, a3 = i + 1, a3 + 1
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `List.idxOf` (Init/Data/List/Basic.lean:1701)
+    def list_idx_of(inst, a2, l)
+      list_find_idx_go(->(x) { inst.beq.(x, a2) }, l, 0)
+    end
+
     # Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
     def list_find_idx__go(p, a2, a3)
       i = 0
@@ -335,6 +358,26 @@ module Fixtures
     # Lean: `List.idxOf?` (Init/Data/List/Basic.lean:1736)
     def list_idx_of?(inst, a2, l)
       list_find_idx__go(->(x) { inst.beq.(x, a2) }, l, 0)
+    end
+
+    # Lean: `List.lookup` (Init/Data/List/Basic.lean:1816)
+    def list_lookup(inst, x, x2)
+      i = 0
+      while true
+        if i >= x2.length
+          return nil
+        else
+          head = x2[i]
+          fst = head[0]
+          snd = head[1]
+          if inst.beq.(x, fst)
+            return snd
+          else
+            i = i + 1
+            next
+          end
+        end
+      end
     end
 
     # Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82)
@@ -419,6 +462,17 @@ module Fixtures
     # Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37)
     def inst_to_string_string
       ::Leanto::Rt.memo(self, :@inst_to_string_string) { ::Leanto::Rt.frozen(ToString.new(to_string: ->(s) { s })) }
+    end
+
+    # Lean: `instToStringBool` (Init/Data/ToString/Basic.lean:46)
+    def inst_to_string_bool
+      ::Leanto::Rt.memo(self, :@inst_to_string_bool) { ::Leanto::Rt.frozen(ToString.new(to_string: ->(b) {
+        if b
+          "true"
+        else
+          "false"
+        end
+      })) }
     end
 
     # Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)
@@ -1376,11 +1430,40 @@ module Fixtures
       end
     end
 
+    # Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254)
+    def leanto_ir_own_key_str_to_string_to_string_to_string(x)
+      if x.empty?
+        "[]"
+      else
+        head = x[0]
+        tail = x.drop(1)
+        if tail.empty?
+          "[" + head + "]"
+        else
+          leanto_ir_own_key_str_to_string_to_string_to_string_foldl("[" + head, tail) + "]"
+        end
+      end
+    end
+
+    # Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254)
+    def leanto_ir_own_key_str_to_string_to_string_to_string_foldl(x, x2)
+      i = 0
+      while true
+        if i >= x2.length
+          return x
+        else
+          head = x2[i]
+          x, i = x + ", " + head, i + 1
+          next
+        end
+      end
+    end
+
     # JSON codec of `Ordering` (Lean `Ordering`, docs/design.md §3.5).
     def ordering_codec
       ::Leanto::Rt.memo(self, :@ordering_codec) { ::Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze) }
     end
 
-    private_class_method :list_get_last, :array_is_eqv, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_list_impl_0_list_insert_idx_tr_go, :_private_init_data_list_impl_0_list_erase_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice?, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
+    private_class_method :list_get_last, :list_find_idx_go, :array_is_eqv, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_list_impl_0_list_insert_idx_tr_go, :_private_init_data_list_impl_0_list_erase_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice?, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies, :leanto_ir_own_key_str_to_string_to_string_to_string_foldl
   end
 end

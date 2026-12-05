@@ -18,41 +18,46 @@ module Fixtures
 
       # Lean: `Fixtures.JavaNames.String.bang` (Fixtures/JavaNames/String.lean:14)
       def bang(s)
+        s = ::Leanto::Rt.str!(s)
         s + "!"
       end
 
       # Lean: `Fixtures.JavaNames.String.Rt` (Fixtures/JavaNames/String.lean:16)
       def rt(n)
+        ::Leanto::Rt.nat!(n)
         n + 1
       end
 
       # Lean: `Fixtures.JavaNames.String.Codecs` (Fixtures/JavaNames/String.lean:18)
       def codecs(n)
+        ::Leanto::Rt.nat!(n)
         rt(n) + 1
       end
 
       # Lean: `Fixtures.JavaNames.String.List` (Fixtures/JavaNames/String.lean:19)
       def list(n)
+        ::Leanto::Rt.nat!(n)
         codecs(n) + 1
       end
 
       # JSON codec of `Greeting` (Lean `Fixtures.JavaNames.String.Greeting`, docs/design.md §3.5).
       def greeting_codec
-        @greeting_codec ||= Leanto::Rt::Codec.new(
+        fc1 = nil
+        ::Leanto::Rt.memo(self, :@greeting_codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             {
               "text" => v.text,
-              "names" => Leanto::Rt.list_codec(Leanto::Rt.string_codec).encode_value(v.names),
+              "names" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)).encode_value(v.names),
             }
           end,
           lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a Greeting (an object)")
+            o = ::Leanto::Rt.decode_object(j, path, "a Greeting (an object)")
             Greeting.new(
-              text: Leanto::Rt.decode_field(o, path, "text", Leanto::Rt.string_codec),
-              names: Leanto::Rt.decode_field(o, path, "names", Leanto::Rt.list_codec(Leanto::Rt.string_codec)),
+              text: ::Leanto::Rt.decode_field(o, path, "text", ::Leanto::Rt.string_codec),
+              names: ::Leanto::Rt.decode_field(o, path, "names", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec))),
             )
           end
-        )
+        ) }
       end
     end
   end

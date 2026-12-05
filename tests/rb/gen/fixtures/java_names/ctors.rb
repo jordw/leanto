@@ -11,38 +11,38 @@ module Fixtures
       Payment = ::Data.define(:cents)
 
       module Response
-        Payment = ::Data.define(:p)
-        Refused = ::Data.define(:reason)
+        Payment = ::Data.define(:p) { include ::Fixtures::JavaNames::Ctors::Response }
+        Refused = ::Data.define(:reason) { include ::Fixtures::JavaNames::Ctors::Response }
       end
 
       module JVal
-        BigInteger = ::Data.define(:n)
-        List = ::Data.define(:xs)
-        Optional = ::Data.define(:o)
-        Map = ::Data.define(:m)
-        String = ::Data.define(:s)
-        StringBuilder = ::Data.define(:s)
-        Long = ::Data.define(:xs)
-        Boolean = ::Data.define(:xs)
-        Integer = ::Data.define(:cs)
-        Character = ::Data.define(:c)
-        Math = ::Data.define(:n)
-        Object = ::Data.define
-        Rt = ::Data.define(:n)
-        Unit = ::Data.define(:u)
-        Result = ::Data.define(:r)
-        Pair = ::Data.define(:p)
-        Codec = ::Data.define(:n)
-        Codecs = ::Data.define(:n)
-        Types = ::Data.define(:s)
-        Payment = ::Data.define(:p)
+        BigInteger = ::Data.define(:n) { include ::Fixtures::JavaNames::Ctors::JVal }
+        List = ::Data.define(:xs) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Optional = ::Data.define(:o) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Map = ::Data.define(:m) { include ::Fixtures::JavaNames::Ctors::JVal }
+        String = ::Data.define(:s) { include ::Fixtures::JavaNames::Ctors::JVal }
+        StringBuilder = ::Data.define(:s) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Long = ::Data.define(:xs) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Boolean = ::Data.define(:xs) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Integer = ::Data.define(:cs) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Character = ::Data.define(:c) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Math = ::Data.define(:n) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Object = ::Data.define { include ::Fixtures::JavaNames::Ctors::JVal }
+        Rt = ::Data.define(:n) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Unit = ::Data.define(:u) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Result = ::Data.define(:r) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Pair = ::Data.define(:p) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Codec = ::Data.define(:n) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Codecs = ::Data.define(:n) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Types = ::Data.define(:s) { include ::Fixtures::JavaNames::Ctors::JVal }
+        Payment = ::Data.define(:p) { include ::Fixtures::JavaNames::Ctors::JVal }
       end
 
       module Fns
-        Function = ::Data.define(:f)
-        BiFunction = ::Data.define(:f)
-        Fn3 = ::Data.define(:f)
-        Supplier = ::Data.define(:n)
+        Function = ::Data.define(:f) { include ::Fixtures::JavaNames::Ctors::Fns }
+        BiFunction = ::Data.define(:f) { include ::Fixtures::JavaNames::Ctors::Fns }
+        Fn3 = ::Data.define(:f) { include ::Fixtures::JavaNames::Ctors::Fns }
+        Supplier = ::Data.define(:n) { include ::Fixtures::JavaNames::Ctors::Fns }
       end
 
       Kind = %i[codecs codec string rt big_integer list ctors types].freeze
@@ -62,6 +62,8 @@ module Fixtures
         when Response::Refused
           reason = x.reason
           reason
+        else
+          ::Leanto::Rt.bad_ctor(x, "Fixtures.JavaNames.Ctors.Response")
         end
       end
 
@@ -84,7 +86,7 @@ module Fixtures
           end
         when JVal::Map
           m = x.m
-          Leanto::Rt.map_size(m)
+          ::Leanto::Rt.map_size(m)
         when JVal::String
           s = x.s
           s.length
@@ -115,7 +117,7 @@ module Fixtures
           1
         when JVal::Result
           r = x.r
-          if r.is_a?(Leanto::Rt::Ok)
+          if r.is_a?(::Leanto::Rt::Ok)
             a2 = r.value
             a2
           else
@@ -136,16 +138,20 @@ module Fixtures
         when JVal::Payment
           p2 = x.p
           p2.cents
+        else
+          ::Leanto::Rt.bad_ctor(x, "Fixtures.JavaNames.Ctors.JVal")
         end
       end
 
       # Lean: `Fixtures.JavaNames.Ctors.mkString` (Fixtures/JavaNames/Ctors.lean:71)
       def mk_string(s)
+        s = ::Leanto::Rt.str!(s)
         JVal::String.new(s: s + "!")
       end
 
       # Lean: `Fixtures.JavaNames.Ctors.runFn` (Fixtures/JavaNames/Ctors.lean:80)
       def run_fn(x, x2)
+        ::Leanto::Rt.nat!(x)
         case x2
         when Fns::Function
           f = x2.f
@@ -159,6 +165,8 @@ module Fixtures
         when Fns::Supplier
           n = x2.n
           n
+        else
+          ::Leanto::Rt.bad_ctor(x2, "Fixtures.JavaNames.Ctors.Fns")
         end
       end
 
@@ -181,6 +189,8 @@ module Fixtures
           6
         when :types
           7
+        else
+          ::Leanto::Rt.bad_ctor(x, "Fixtures.JavaNames.Ctors.Kind")
         end
       end
 
@@ -196,222 +206,239 @@ module Fixtures
 
       # JSON codec of `Payment` (Lean `Fixtures.JavaNames.Ctors.Payment`, docs/design.md §3.5).
       def payment_codec
-        @payment_codec ||= Leanto::Rt::Codec.new(
+        ::Leanto::Rt.memo(self, :@payment_codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
-            { "cents" => Leanto::Rt.nat_codec.encode_value(v.cents) }
+            { "cents" => ::Leanto::Rt.nat_codec.encode_value(v.cents) }
           end,
           lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a Payment (an object)")
-            Payment.new(cents: Leanto::Rt.decode_field(o, path, "cents", Leanto::Rt.nat_codec))
+            o = ::Leanto::Rt.decode_object(j, path, "a Payment (an object)")
+            Payment.new(cents: ::Leanto::Rt.decode_field(o, path, "cents", ::Leanto::Rt.nat_codec))
           end
-        )
+        ) }
       end
 
       # JSON codec of `Response` (Lean `Fixtures.JavaNames.Ctors.Response`, docs/design.md §3.5).
       def response_codec
-        @response_codec ||= Leanto::Rt::Codec.new(
+        ::Leanto::Rt.memo(self, :@response_codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             case v
             when Response::Payment then {
               "tag" => "payment",
               "p" => payment_codec.encode_value(v.p),
             }
-            else { "tag" => "refused", "reason" => v.reason }
+            when Response::Refused then { "tag" => "refused", "reason" => v.reason }
+            else ::Leanto::Rt.bad_ctor(v, "Fixtures.JavaNames.Ctors.Response")
             end
           end,
           lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a Response (an object with a \"tag\")")
-            case Leanto::Rt.decode_tag(o, path, "Response", ["payment", "refused"])
+            o = ::Leanto::Rt.decode_object(j, path, "a Response (an object with a \"tag\")")
+            case ::Leanto::Rt.decode_tag(o, path, "Response", ["payment", "refused"])
             when "payment" then Response::Payment.new(
-              p: Leanto::Rt.decode_field(o, path, "p", payment_codec),
+              p: ::Leanto::Rt.decode_field(o, path, "p", payment_codec),
             )
             else Response::Refused.new(
-              reason: Leanto::Rt.decode_field(o, path, "reason", Leanto::Rt.string_codec),
+              reason: ::Leanto::Rt.decode_field(o, path, "reason", ::Leanto::Rt.string_codec),
             )
             end
           end
-        )
+        ) }
       end
 
       # JSON codec of `JVal` (Lean `Fixtures.JavaNames.Ctors.JVal`, docs/design.md §3.5).
       def j_val_codec
-        @j_val_codec ||= Leanto::Rt::Codec.new(
+        fc1 = nil
+        fc2 = nil
+        fc3 = nil
+        fc4 = nil
+        fc5 = nil
+        fc6 = nil
+        fc7 = nil
+        fc8 = nil
+        ::Leanto::Rt.memo(self, :@j_val_codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             case v
             when JVal::BigInteger then {
               "tag" => "bigInteger",
-              "n" => Leanto::Rt.nat_codec.encode_value(v.n),
+              "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
             }
             when JVal::List then {
               "tag" => "list",
-              "xs" => Leanto::Rt.list_codec(j_val_codec).encode_value(v.xs),
+              "xs" => (fc1 ||= ::Leanto::Rt.list_codec(j_val_codec)).encode_value(v.xs),
             }
             when JVal::Optional then {
               "tag" => "optional",
-              "o" => Leanto::Rt.option_codec(Leanto::Rt.nat_codec).encode_value(v.o),
+              "o" => (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec)).encode_value(v.o),
             }
             when JVal::Map then {
               "tag" => "map",
-              "m" => Leanto::Rt.map_codec(Leanto::Rt.string_codec, Leanto::Rt.nat_codec).encode_value(v.m),
+              "m" => (fc3 ||= ::Leanto::Rt.map_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec)).encode_value(v.m),
             }
             when JVal::String then { "tag" => "string", "s" => v.s }
             when JVal::StringBuilder then { "tag" => "stringBuilder", "s" => v.s }
             when JVal::Long then {
               "tag" => "long",
-              "xs" => Leanto::Rt.list_codec(Leanto::Rt.uint_codec(64)).encode_value(v.xs),
+              "xs" => (fc4 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.uint_codec(64))).encode_value(v.xs),
             }
             when JVal::Boolean then {
               "tag" => "boolean",
-              "xs" => Leanto::Rt.list_codec(Leanto::Rt.bool_codec).encode_value(v.xs),
+              "xs" => (fc5 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.bool_codec)).encode_value(v.xs),
             }
             when JVal::Integer then {
               "tag" => "integer",
-              "cs" => Leanto::Rt.list_codec(Leanto::Rt.char_codec).encode_value(v.cs),
+              "cs" => (fc6 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.char_codec)).encode_value(v.cs),
             }
             when JVal::Character then { "tag" => "character", "c" => v.c }
-            when JVal::Math then { "tag" => "math", "n" => Leanto::Rt.n53_codec.encode_value(v.n) }
+            when JVal::Math then {
+              "tag" => "math",
+              "n" => ::Leanto::Rt.n53_codec.encode_value(v.n),
+            }
             when JVal::Object then { "tag" => "object" }
-            when JVal::Rt then { "tag" => "rt", "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
-            when JVal::Unit then { "tag" => "unit", "u" => Leanto::Rt.unit_codec.encode_value(v.u) }
+            when JVal::Rt then { "tag" => "rt", "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
+            when JVal::Unit then {
+              "tag" => "unit",
+              "u" => ::Leanto::Rt.unit_codec.encode_value(v.u),
+            }
             when JVal::Result then {
               "tag" => "result",
-              "r" => Leanto::Rt.except_codec(Leanto::Rt.string_codec, Leanto::Rt.nat_codec).encode_value(v.r),
+              "r" => (fc7 ||= ::Leanto::Rt.except_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec)).encode_value(v.r),
             }
             when JVal::Pair then {
               "tag" => "pair",
-              "p" => Leanto::Rt.prod_codec(Leanto::Rt.nat_codec, Leanto::Rt.string_codec).encode_value(v.p),
+              "p" => (fc8 ||= ::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.string_codec)).encode_value(v.p),
             }
             when JVal::Codec then {
               "tag" => "codec",
-              "n" => Leanto::Rt.nat_codec.encode_value(v.n),
+              "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
             }
             when JVal::Codecs then {
               "tag" => "codecs",
-              "n" => Leanto::Rt.nat_codec.encode_value(v.n),
+              "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
             }
             when JVal::Types then {
               "tag" => "types",
-              "s" => Fixtures::JavaNames::Types.string_codec.encode_value(v.s),
+              "s" => ::Fixtures::JavaNames::Types.string_codec.encode_value(v.s),
             }
-            else { "tag" => "payment", "p" => payment_codec.encode_value(v.p) }
+            when JVal::Payment then { "tag" => "payment", "p" => payment_codec.encode_value(v.p) }
+            else ::Leanto::Rt.bad_ctor(v, "Fixtures.JavaNames.Ctors.JVal")
             end
           end,
           lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a JVal (an object with a \"tag\")")
-            case Leanto::Rt.decode_tag(o, path, "JVal", ["bigInteger", "list", "optional", "map", "string", "stringBuilder", "long", "boolean", "integer", "character", "math", "object", "rt", "unit", "result", "pair", "codec", "codecs", "types", "payment"])
+            o = ::Leanto::Rt.decode_object(j, path, "a JVal (an object with a \"tag\")")
+            case ::Leanto::Rt.decode_tag(o, path, "JVal", ["bigInteger", "list", "optional", "map", "string", "stringBuilder", "long", "boolean", "integer", "character", "math", "object", "rt", "unit", "result", "pair", "codec", "codecs", "types", "payment"])
             when "bigInteger" then JVal::BigInteger.new(
-              n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+              n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
             )
             when "list" then JVal::List.new(
-              xs: Leanto::Rt.decode_field(o, path, "xs", Leanto::Rt.list_codec(j_val_codec)),
+              xs: ::Leanto::Rt.decode_field(o, path, "xs", (fc1 ||= ::Leanto::Rt.list_codec(j_val_codec))),
             )
             when "optional" then JVal::Optional.new(
-              o: Leanto::Rt.decode_field(o, path, "o", Leanto::Rt.option_codec(Leanto::Rt.nat_codec)),
+              o: ::Leanto::Rt.decode_field(o, path, "o", (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.nat_codec))),
             )
             when "map" then JVal::Map.new(
-              m: Leanto::Rt.decode_field(o, path, "m", Leanto::Rt.map_codec(Leanto::Rt.string_codec, Leanto::Rt.nat_codec)),
+              m: ::Leanto::Rt.decode_field(o, path, "m", (fc3 ||= ::Leanto::Rt.map_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec))),
             )
             when "string" then JVal::String.new(
-              s: Leanto::Rt.decode_field(o, path, "s", Leanto::Rt.string_codec),
+              s: ::Leanto::Rt.decode_field(o, path, "s", ::Leanto::Rt.string_codec),
             )
             when "stringBuilder" then JVal::StringBuilder.new(
-              s: Leanto::Rt.decode_field(o, path, "s", Leanto::Rt.string_codec),
+              s: ::Leanto::Rt.decode_field(o, path, "s", ::Leanto::Rt.string_codec),
             )
             when "long" then JVal::Long.new(
-              xs: Leanto::Rt.decode_field(o, path, "xs", Leanto::Rt.list_codec(Leanto::Rt.uint_codec(64))),
+              xs: ::Leanto::Rt.decode_field(o, path, "xs", (fc4 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.uint_codec(64)))),
             )
             when "boolean" then JVal::Boolean.new(
-              xs: Leanto::Rt.decode_field(o, path, "xs", Leanto::Rt.list_codec(Leanto::Rt.bool_codec)),
+              xs: ::Leanto::Rt.decode_field(o, path, "xs", (fc5 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.bool_codec))),
             )
             when "integer" then JVal::Integer.new(
-              cs: Leanto::Rt.decode_field(o, path, "cs", Leanto::Rt.list_codec(Leanto::Rt.char_codec)),
+              cs: ::Leanto::Rt.decode_field(o, path, "cs", (fc6 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.char_codec))),
             )
             when "character" then JVal::Character.new(
-              c: Leanto::Rt.decode_field(o, path, "c", Leanto::Rt.char_codec),
+              c: ::Leanto::Rt.decode_field(o, path, "c", ::Leanto::Rt.char_codec),
             )
             when "math" then JVal::Math.new(
-              n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.n53_codec),
+              n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.n53_codec),
             )
             when "object" then JVal::Object.new
             when "rt" then JVal::Rt.new(
-              n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+              n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
             )
             when "unit" then JVal::Unit.new(
-              u: Leanto::Rt.decode_field(o, path, "u", Leanto::Rt.unit_codec),
+              u: ::Leanto::Rt.decode_field(o, path, "u", ::Leanto::Rt.unit_codec),
             )
             when "result" then JVal::Result.new(
-              r: Leanto::Rt.decode_field(o, path, "r", Leanto::Rt.except_codec(Leanto::Rt.string_codec, Leanto::Rt.nat_codec)),
+              r: ::Leanto::Rt.decode_field(o, path, "r", (fc7 ||= ::Leanto::Rt.except_codec(::Leanto::Rt.string_codec, ::Leanto::Rt.nat_codec))),
             )
             when "pair" then JVal::Pair.new(
-              p: Leanto::Rt.decode_field(o, path, "p", Leanto::Rt.prod_codec(Leanto::Rt.nat_codec, Leanto::Rt.string_codec)),
+              p: ::Leanto::Rt.decode_field(o, path, "p", (fc8 ||= ::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.string_codec))),
             )
             when "codec" then JVal::Codec.new(
-              n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+              n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
             )
             when "codecs" then JVal::Codecs.new(
-              n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec),
+              n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
             )
             when "types" then JVal::Types.new(
-              s: Leanto::Rt.decode_field(o, path, "s", Fixtures::JavaNames::Types.string_codec),
+              s: ::Leanto::Rt.decode_field(o, path, "s", ::Fixtures::JavaNames::Types.string_codec),
             )
-            else JVal::Payment.new(p: Leanto::Rt.decode_field(o, path, "p", payment_codec))
+            else JVal::Payment.new(p: ::Leanto::Rt.decode_field(o, path, "p", payment_codec))
             end
           end
-        )
+        ) }
       end
 
       # JSON codec of `Kind` (Lean `Fixtures.JavaNames.Ctors.Kind`, docs/design.md §3.5).
       def kind_codec
-        @kind_codec ||= Leanto::Rt.enum_codec("Kind", { "Codecs" => :codecs, "Codec" => :codec, "String" => :string, "Rt" => :rt, "BigInteger" => :big_integer, "List" => :list, "Ctors" => :ctors, "Types" => :types }.freeze)
+        ::Leanto::Rt.memo(self, :@kind_codec) { ::Leanto::Rt.enum_codec("Kind", { "Codecs" => :codecs, "Codec" => :codec, "String" => :string, "Rt" => :rt, "BigInteger" => :big_integer, "List" => :list, "Ctors" => :ctors, "Types" => :types }.freeze) }
       end
 
       # JSON codec of `Fields` (Lean `Fixtures.JavaNames.Ctors.Fields`, docs/design.md §3.5).
       def fields_codec
-        @fields_codec ||= Leanto::Rt::Codec.new(
+        fc1 = nil
+        ::Leanto::Rt.memo(self, :@fields_codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             {
               "String" => v.string,
-              "List" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.list),
-              "Codecs" => Leanto::Rt.nat_codec.encode_value(v.codecs),
-              "Codec" => Leanto::Rt.nat_codec.encode_value(v.codec),
-              "Rt" => Leanto::Rt.nat_codec.encode_value(v.rt),
-              "BigInteger" => Leanto::Rt.nat_codec.encode_value(v.big_integer),
-              "Ctors" => Leanto::Rt.nat_codec.encode_value(v.ctors),
-              "Types" => Fixtures::JavaNames::Types.string_codec.encode_value(v.types),
+              "List" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.list),
+              "Codecs" => ::Leanto::Rt.nat_codec.encode_value(v.codecs),
+              "Codec" => ::Leanto::Rt.nat_codec.encode_value(v.codec),
+              "Rt" => ::Leanto::Rt.nat_codec.encode_value(v.rt),
+              "BigInteger" => ::Leanto::Rt.nat_codec.encode_value(v.big_integer),
+              "Ctors" => ::Leanto::Rt.nat_codec.encode_value(v.ctors),
+              "Types" => ::Fixtures::JavaNames::Types.string_codec.encode_value(v.types),
               "Kind" => kind_codec.encode_value(v.kind),
             }
           end,
           lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a Fields (an object)")
+            o = ::Leanto::Rt.decode_object(j, path, "a Fields (an object)")
             Fields.new(
-              string: Leanto::Rt.decode_field(o, path, "String", Leanto::Rt.string_codec),
-              list: Leanto::Rt.decode_field(o, path, "List", Leanto::Rt.list_codec(Leanto::Rt.nat_codec)),
-              codecs: Leanto::Rt.decode_field(o, path, "Codecs", Leanto::Rt.nat_codec),
-              codec: Leanto::Rt.decode_field(o, path, "Codec", Leanto::Rt.nat_codec),
-              rt: Leanto::Rt.decode_field(o, path, "Rt", Leanto::Rt.nat_codec),
-              big_integer: Leanto::Rt.decode_field(o, path, "BigInteger", Leanto::Rt.nat_codec),
-              ctors: Leanto::Rt.decode_field(o, path, "Ctors", Leanto::Rt.nat_codec),
-              types: Leanto::Rt.decode_field(o, path, "Types", Fixtures::JavaNames::Types.string_codec),
-              kind: Leanto::Rt.decode_field(o, path, "Kind", kind_codec),
+              string: ::Leanto::Rt.decode_field(o, path, "String", ::Leanto::Rt.string_codec),
+              list: ::Leanto::Rt.decode_field(o, path, "List", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
+              codecs: ::Leanto::Rt.decode_field(o, path, "Codecs", ::Leanto::Rt.nat_codec),
+              codec: ::Leanto::Rt.decode_field(o, path, "Codec", ::Leanto::Rt.nat_codec),
+              rt: ::Leanto::Rt.decode_field(o, path, "Rt", ::Leanto::Rt.nat_codec),
+              big_integer: ::Leanto::Rt.decode_field(o, path, "BigInteger", ::Leanto::Rt.nat_codec),
+              ctors: ::Leanto::Rt.decode_field(o, path, "Ctors", ::Leanto::Rt.nat_codec),
+              types: ::Leanto::Rt.decode_field(o, path, "Types", ::Fixtures::JavaNames::Types.string_codec),
+              kind: ::Leanto::Rt.decode_field(o, path, "Kind", kind_codec),
             )
           end
-        )
+        ) }
       end
 
       # JSON codec of `Coded` (Lean `Fixtures.JavaNames.Ctors.Coded`, docs/design.md §3.5).
       def coded_codec
-        @coded_codec ||= Leanto::Rt::Codec.new(
+        ::Leanto::Rt.memo(self, :@coded_codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
-            { "CODEC" => Leanto::Rt.nat_codec.encode_value(v.codec), "name" => v.name }
+            { "CODEC" => ::Leanto::Rt.nat_codec.encode_value(v.codec), "name" => v.name }
           end,
           lambda do |j, path|
-            o = Leanto::Rt.decode_object(j, path, "a Coded (an object)")
+            o = ::Leanto::Rt.decode_object(j, path, "a Coded (an object)")
             Coded.new(
-              codec: Leanto::Rt.decode_field(o, path, "CODEC", Leanto::Rt.nat_codec),
-              name: Leanto::Rt.decode_field(o, path, "name", Leanto::Rt.string_codec),
+              codec: ::Leanto::Rt.decode_field(o, path, "CODEC", ::Leanto::Rt.nat_codec),
+              name: ::Leanto::Rt.decode_field(o, path, "name", ::Leanto::Rt.string_codec),
             )
           end
-        )
+        ) }
       end
     end
   end

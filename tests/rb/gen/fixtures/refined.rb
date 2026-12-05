@@ -19,9 +19,9 @@ module Fixtures
     Evens = ::Data.define(:e)
 
     module Shape
-      Circle = ::Data.define(:r)
-      Rect = ::Data.define(:w, :h)
-      Dot = ::Data.define
+      Circle = ::Data.define(:r) { include ::Fixtures::Refined::Shape }
+      Rect = ::Data.define(:w, :h) { include ::Fixtures::Refined::Shape }
+      Dot = ::Data.define { include ::Fixtures::Refined::Shape }
     end
 
     Box = ::Data.define(:v)
@@ -37,7 +37,7 @@ module Fixtures
 
     # Lean: `Fixtures.Refined.Evens.e_ok`
     def evens_e_ok(e)
-      Leanto::Rt.nat_mod(e, 2) == 0
+      ::Leanto::Rt.nat_mod(e, 2) == 0
     end
 
     # Lean: `Fixtures.Refined.Pos.pos_ok`
@@ -67,7 +67,11 @@ module Fixtures
 
     # Lean: `Fixtures.Refined.Table.mk3` (Fixtures/Refined.lean:18)
     def table_mk3(a, b, c, i)
-      Table.new(cells: [*[*[*[], a], b], c], cursor: i)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
+      ::Leanto::Rt.nat!(c)
+      ::Leanto::Rt.nat!(i)
+      Table.new(cells: [a, b, c], cursor: i)
     end
 
     # Lean: `Fixtures.Refined.posFact` (Fixtures/Refined.lean:25)
@@ -77,26 +81,30 @@ module Fixtures
 
     # Lean: `Fixtures.Refined.Pos.ofNat` (Fixtures/Refined.lean:27)
     def pos_of_nat(n)
+      ::Leanto::Rt.nat!(n)
       Pos.new(n: n + 1)
     end
 
     # Lean: `Fixtures.Refined.Grid.sample` (Fixtures/Refined.lean:36)
     def grid_sample(k)
-      if Leanto::Rt.nat_mod(k, 2) == 0
-        y = [*[*[], Leanto::Rt.nat_mod(0, 2)], Leanto::Rt.nat_mod(1, 2)]
+      ::Leanto::Rt.nat!(k)
+      if ::Leanto::Rt.nat_mod(k, 2) == 0
+        y = [::Leanto::Rt.nat_mod(0, 2), ::Leanto::Rt.nat_mod(1, 2)]
       else
         y = nil
       end
-      Grid.new(picks: (0...k).to_a.map { |a| Leanto::Rt.nat_mod(a, 4) }, pair: y, rows: (0...k).to_a.map { |i| [*[*[], i], i * i] }, tagged: [Leanto::Rt.nat_mod(k, 3), "k" + k.to_s])
+      Grid.new(picks: (0...k).to_a.map { |a| ::Leanto::Rt.nat_mod(a, 4) }, pair: y, rows: (0...k).to_a.map { |i| [i, i * i] }, tagged: [::Leanto::Rt.nat_mod(k, 3), "k" + k.to_s])
     end
 
     # Lean: `Fixtures.Refined.Range.width` (Fixtures/Refined.lean:46)
     def range_width(r)
-      Leanto::Rt.nat_sub(r.hi, r.lo)
+      ::Leanto::Rt.nat_sub(r.hi, r.lo)
     end
 
     # Lean: `Fixtures.Refined.Range.of` (Fixtures/Refined.lean:48)
     def range_of(a, b)
+      ::Leanto::Rt.nat!(a)
+      ::Leanto::Rt.nat!(b)
       if a <= b
         Range.new(lo: a, hi: b)
       else
@@ -106,16 +114,18 @@ module Fixtures
 
     # Lean: `Fixtures.Refined.Cursor.at` (Fixtures/Refined.lean:55)
     def cursor_at(xs, c)
-      Leanto::Rt.array_get_d(xs, c.pos, 0)
+      ::Leanto::Rt.array_get_d(xs, c.pos, 0)
     end
 
     # Lean: `Fixtures.Refined.Cursor.last` (Fixtures/Refined.lean:57)
     def cursor_last(n)
+      ::Leanto::Rt.nat!(n)
       Cursor.new(len: n + 1, pos: n)
     end
 
     # Lean: `Fixtures.Refined.Evens.of` (Fixtures/Refined.lean:63)
     def evens_of(n)
+      ::Leanto::Rt.nat!(n)
       Evens.new(e: 2 * n)
     end
 
@@ -131,200 +141,212 @@ module Fixtures
         w * h
       when Shape::Dot
         0
+      else
+        ::Leanto::Rt.bad_ctor(x, "Fixtures.Refined.Shape")
       end
     end
 
     # Lean: `Fixtures.Refined.Shape.samples` (Fixtures/Refined.lean:76)
     def shape_samples
-      [Shape::Circle.new(r: 2), *[Shape::Rect.new(w: 3, h: 2), *[Shape::Dot.new, *[]]]]
+      [Shape::Circle.new(r: 2), Shape::Rect.new(w: 3, h: 2), Shape::Dot.new]
     end
 
     # Lean: `Fixtures.Refined.Boxes.sample` (Fixtures/Refined.lean:86)
     def boxes_sample
-      Boxes.new(b: Box.new(v: Leanto::Rt.nat_mod(4, 5)), bs: [Box.new(v: [*[], "a"]), *[Box.new(v: [*[], "b"]), *[]]])
+      Boxes.new(b: Box.new(v: ::Leanto::Rt.nat_mod(4, 5)), bs: [Box.new(v: ["a"]), Box.new(v: ["b"])])
     end
 
     # JSON codec of `Table` (Lean `Fixtures.Refined.Table`, docs/design.md §3.5).
     def table_codec
-      @table_codec ||= Leanto::Rt::Codec.new(
+      fc1 = nil
+      ::Leanto::Rt.memo(self, :@table_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "cells" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.cells),
-            "cursor" => Leanto::Rt.nat_codec.encode_value(v.cursor),
+            "cells" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.cells),
+            "cursor" => ::Leanto::Rt.nat_codec.encode_value(v.cursor),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Table (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Table (an object)")
           Table.new(
-            cells: Leanto::Rt.decode_field(o, path, "cells", Leanto::Rt.vector_codec(Leanto::Rt.nat_codec, 3)),
-            cursor: Leanto::Rt.decode_field(o, path, "cursor", Leanto::Rt.fin_codec(3)),
+            cells: ::Leanto::Rt.decode_field(o, path, "cells", ::Leanto::Rt.vector_codec(::Leanto::Rt.nat_codec, 3)),
+            cursor: ::Leanto::Rt.decode_field(o, path, "cursor", ::Leanto::Rt.fin_codec(3)),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Pos` (Lean `Fixtures.Refined.Pos`, docs/design.md §3.5).
     def pos_codec
-      @pos_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@pos_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "n" => Leanto::Rt.nat_codec.encode_value(v.n) }
+          { "n" => ::Leanto::Rt.nat_codec.encode_value(v.n) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Pos (an object)")
-          v = Pos.new(n: Leanto::Rt.decode_field(o, path, "n", Leanto::Rt.nat_codec))
-          raise Leanto::Rt::DecodeError.new(path, "violates pos (n > 0)") unless pos_pos_ok(v.n)
+          o = ::Leanto::Rt.decode_object(j, path, "a Pos (an object)")
+          v = Pos.new(n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec))
+          raise ::Leanto::Rt::DecodeError.new(path, "violates pos (n > 0)") unless pos_pos_ok(v.n)
           v
         end
-      )
+      ) }
     end
 
     # JSON codec of `Grid` (Lean `Fixtures.Refined.Grid`, docs/design.md §3.5).
     def grid_codec
-      @grid_codec ||= Leanto::Rt::Codec.new(
+      fc1 = nil
+      fc2 = nil
+      fc3 = nil
+      fc4 = nil
+      ::Leanto::Rt.memo(self, :@grid_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "picks" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.picks),
-            "pair" => Leanto::Rt.option_codec(Leanto::Rt.list_codec(Leanto::Rt.nat_codec)).encode_value(v.pair),
-            "rows" => Leanto::Rt.list_codec(Leanto::Rt.list_codec(Leanto::Rt.nat_codec)).encode_value(v.rows),
-            "tagged" => Leanto::Rt.prod_codec(Leanto::Rt.nat_codec, Leanto::Rt.string_codec).encode_value(v.tagged),
+            "picks" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.picks),
+            "pair" => (fc2 ||= ::Leanto::Rt.option_codec(::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))).encode_value(v.pair),
+            "rows" => (fc3 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))).encode_value(v.rows),
+            "tagged" => (fc4 ||= ::Leanto::Rt.prod_codec(::Leanto::Rt.nat_codec, ::Leanto::Rt.string_codec)).encode_value(v.tagged),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Grid (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Grid (an object)")
           Grid.new(
-            picks: Leanto::Rt.decode_field(o, path, "picks", Leanto::Rt.list_codec(Leanto::Rt.fin_codec(4))),
-            pair: Leanto::Rt.decode_field(o, path, "pair", Leanto::Rt.option_codec(Leanto::Rt.vector_codec(Leanto::Rt.fin_codec(2), 2))),
-            rows: Leanto::Rt.decode_field(o, path, "rows", Leanto::Rt.list_codec(Leanto::Rt.vector_codec(Leanto::Rt.nat_codec, 2))),
-            tagged: Leanto::Rt.decode_field(o, path, "tagged", Leanto::Rt.prod_codec(Leanto::Rt.fin_codec(3), Leanto::Rt.string_codec)),
+            picks: ::Leanto::Rt.decode_field(o, path, "picks", ::Leanto::Rt.list_codec(::Leanto::Rt.fin_codec(4))),
+            pair: ::Leanto::Rt.decode_field(o, path, "pair", ::Leanto::Rt.option_codec(::Leanto::Rt.vector_codec(::Leanto::Rt.fin_codec(2), 2))),
+            rows: ::Leanto::Rt.decode_field(o, path, "rows", ::Leanto::Rt.list_codec(::Leanto::Rt.vector_codec(::Leanto::Rt.nat_codec, 2))),
+            tagged: ::Leanto::Rt.decode_field(o, path, "tagged", ::Leanto::Rt.prod_codec(::Leanto::Rt.fin_codec(3), ::Leanto::Rt.string_codec)),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Range` (Lean `Fixtures.Refined.Range`, docs/design.md §3.5).
     def range_codec
-      @range_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@range_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "lo" => Leanto::Rt.nat_codec.encode_value(v.lo),
-            "hi" => Leanto::Rt.nat_codec.encode_value(v.hi),
+            "lo" => ::Leanto::Rt.nat_codec.encode_value(v.lo),
+            "hi" => ::Leanto::Rt.nat_codec.encode_value(v.hi),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Range (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Range (an object)")
           v = Range.new(
-            lo: Leanto::Rt.decode_field(o, path, "lo", Leanto::Rt.nat_codec),
-            hi: Leanto::Rt.decode_field(o, path, "hi", Leanto::Rt.nat_codec),
+            lo: ::Leanto::Rt.decode_field(o, path, "lo", ::Leanto::Rt.nat_codec),
+            hi: ::Leanto::Rt.decode_field(o, path, "hi", ::Leanto::Rt.nat_codec),
           )
-          raise Leanto::Rt::DecodeError.new(path, "violates ok (lo ≤ hi)") unless range_ok_ok(v.lo, v.hi)
+          raise ::Leanto::Rt::DecodeError.new(path, "violates ok (lo ≤ hi)") unless range_ok_ok(v.lo, v.hi)
           v
         end
-      )
+      ) }
     end
 
     # JSON codec of `Cursor` (Lean `Fixtures.Refined.Cursor`, docs/design.md §3.5).
     def cursor_codec
-      @cursor_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@cursor_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "len" => Leanto::Rt.nat_codec.encode_value(v.len),
-            "pos" => Leanto::Rt.nat_codec.encode_value(v.pos),
+            "len" => ::Leanto::Rt.nat_codec.encode_value(v.len),
+            "pos" => ::Leanto::Rt.nat_codec.encode_value(v.pos),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Cursor (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Cursor (an object)")
           v = Cursor.new(
-            len: Leanto::Rt.decode_field(o, path, "len", Leanto::Rt.nat_codec),
-            pos: Leanto::Rt.decode_field(o, path, "pos", Leanto::Rt.nat_codec),
+            len: ::Leanto::Rt.decode_field(o, path, "len", ::Leanto::Rt.nat_codec),
+            pos: ::Leanto::Rt.decode_field(o, path, "pos", ::Leanto::Rt.nat_codec),
           )
-          raise Leanto::Rt::DecodeError.new(path, "violates pos (↑pos < len)") unless cursor_pos_ok(v.len, v.pos)
+          raise ::Leanto::Rt::DecodeError.new(path, "violates pos (↑pos < len)") unless cursor_pos_ok(v.len, v.pos)
           v
         end
-      )
+      ) }
     end
 
     # JSON codec of `Evens` (Lean `Fixtures.Refined.Evens`, docs/design.md §3.5).
     def evens_codec
-      @evens_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@evens_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "e" => Leanto::Rt.nat_codec.encode_value(v.e) }
+          { "e" => ::Leanto::Rt.nat_codec.encode_value(v.e) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Evens (an object)")
-          v = Evens.new(e: Leanto::Rt.decode_field(o, path, "e", Leanto::Rt.nat_codec))
-          raise Leanto::Rt::DecodeError.new(path, "violates e (e.val % 2 = 0)") unless evens_e_ok(v.e)
+          o = ::Leanto::Rt.decode_object(j, path, "a Evens (an object)")
+          v = Evens.new(e: ::Leanto::Rt.decode_field(o, path, "e", ::Leanto::Rt.nat_codec))
+          raise ::Leanto::Rt::DecodeError.new(path, "violates e (e.val % 2 = 0)") unless evens_e_ok(v.e)
           v
         end
-      )
+      ) }
     end
 
     # JSON codec of `Shape` (Lean `Fixtures.Refined.Shape`, docs/design.md §3.5).
     def shape_codec
-      @shape_codec ||= Leanto::Rt::Codec.new(
+      ::Leanto::Rt.memo(self, :@shape_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Shape::Circle then {
             "tag" => "circle",
-            "r" => Leanto::Rt.nat_codec.encode_value(v.r),
+            "r" => ::Leanto::Rt.nat_codec.encode_value(v.r),
           }
           when Shape::Rect then {
             "tag" => "rect",
-            "w" => Leanto::Rt.nat_codec.encode_value(v.w),
-            "h" => Leanto::Rt.nat_codec.encode_value(v.h),
+            "w" => ::Leanto::Rt.nat_codec.encode_value(v.w),
+            "h" => ::Leanto::Rt.nat_codec.encode_value(v.h),
           }
-          else { "tag" => "dot" }
+          when Shape::Dot then { "tag" => "dot" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Refined.Shape")
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Shape", ["circle", "rect", "dot"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Shape (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Shape", ["circle", "rect", "dot"])
           when "circle"
-            v = Shape::Circle.new(r: Leanto::Rt.decode_field(o, path, "r", Leanto::Rt.nat_codec))
-            raise Leanto::Rt::DecodeError.new(path, "violates pos (r > 0)") unless shape_circle_pos_ok(v.r)
+            v = Shape::Circle.new(
+              r: ::Leanto::Rt.decode_field(o, path, "r", ::Leanto::Rt.nat_codec),
+            )
+            raise ::Leanto::Rt::DecodeError.new(path, "violates pos (r > 0)") unless shape_circle_pos_ok(v.r)
             v
           when "rect"
             v = Shape::Rect.new(
-              w: Leanto::Rt.decode_field(o, path, "w", Leanto::Rt.nat_codec),
-              h: Leanto::Rt.decode_field(o, path, "h", Leanto::Rt.nat_codec),
+              w: ::Leanto::Rt.decode_field(o, path, "w", ::Leanto::Rt.nat_codec),
+              h: ::Leanto::Rt.decode_field(o, path, "h", ::Leanto::Rt.nat_codec),
             )
-            raise Leanto::Rt::DecodeError.new(path, "violates wide (w > h)") unless shape_rect_wide_ok(v.w, v.h)
+            raise ::Leanto::Rt::DecodeError.new(path, "violates wide (w > h)") unless shape_rect_wide_ok(v.w, v.h)
             v
           else Shape::Dot.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Box` (Lean `Fixtures.Refined.Box`, docs/design.md §3.5).
     def box_codec(c_a)
-      Leanto::Rt::Codec.new(
+      ::Leanto::Rt::Codec.new(
         lambda do |v|
           { "v" => c_a.encode_value(v.v) }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Box (an object)")
-          Box.new(v: Leanto::Rt.decode_field(o, path, "v", c_a))
+          o = ::Leanto::Rt.decode_object(j, path, "a Box (an object)")
+          Box.new(v: ::Leanto::Rt.decode_field(o, path, "v", c_a))
         end
       )
     end
 
     # JSON codec of `Boxes` (Lean `Fixtures.Refined.Boxes`, docs/design.md §3.5).
     def boxes_codec
-      @boxes_codec ||= Leanto::Rt::Codec.new(
+      fc1 = nil
+      fc2 = nil
+      ::Leanto::Rt.memo(self, :@boxes_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "b" => box_codec(Leanto::Rt.nat_codec).encode_value(v.b),
-            "bs" => Leanto::Rt.list_codec(box_codec(Leanto::Rt.list_codec(Leanto::Rt.string_codec))).encode_value(v.bs),
+            "b" => (fc1 ||= box_codec(::Leanto::Rt.nat_codec)).encode_value(v.b),
+            "bs" => (fc2 ||= ::Leanto::Rt.list_codec(box_codec(::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)))).encode_value(v.bs),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Boxes (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Boxes (an object)")
           Boxes.new(
-            b: Leanto::Rt.decode_field(o, path, "b", box_codec(Leanto::Rt.fin_codec(5))),
-            bs: Leanto::Rt.decode_field(o, path, "bs", Leanto::Rt.list_codec(box_codec(Leanto::Rt.vector_codec(Leanto::Rt.string_codec, 1)))),
+            b: ::Leanto::Rt.decode_field(o, path, "b", box_codec(::Leanto::Rt.fin_codec(5))),
+            bs: ::Leanto::Rt.decode_field(o, path, "bs", ::Leanto::Rt.list_codec(box_codec(::Leanto::Rt.vector_codec(::Leanto::Rt.string_codec, 1)))),
           )
         end
-      )
+      ) }
     end
 
     private_class_method :cursor_pos_ok, :evens_e_ok, :pos_pos_ok, :range_ok_ok, :shape_circle_pos_ok, :shape_rect_wide_ok

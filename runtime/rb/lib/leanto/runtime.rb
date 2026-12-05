@@ -932,7 +932,7 @@ module Leanto
 
     # `Fin n`: a `Nat` below `n`.
     def fin_codec(bound)
-      Codec.new(ENC_BIG, lambda { |j, path|
+      Codec.new(->(v) { nat!(v).to_s }, lambda { |j, path|
         n = decode_big(j, path, "a Nat", false)
         raise DecodeError.new(path, "#{n} is out of range for Fin #{bound}") if n >= bound
 
