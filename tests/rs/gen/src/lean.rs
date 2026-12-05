@@ -228,6 +228,25 @@ pub(crate) fn list_get_last_d<A: Clone>(x: List<A>, x2: A) -> A {
     if x.is_empty() { x2 } else { list_get_last(x) }
 }
 
+/// Lean: `List.elem` (Init/Data/List/Basic.lean:774)
+pub(crate) fn list_elem<A: Clone>(inst: BEq<A>, a2: A, x: List<A>) -> bool {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return false;
+        } else {
+            let head = x[i].clone();
+            let x4 = (inst.beq)(a2.clone(), head);
+            if x4 {
+                return x4;
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
 /// Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
 pub(crate) fn list_drop_while<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, x: List<A>) -> List<A> {
     let mut i = 0;
@@ -439,6 +458,17 @@ pub(crate) fn array_is_eqv_aux<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: 
     }
 }
 
+/// Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325)
+pub(crate) fn array_is_eqv<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool>) -> bool {
+    let x = xs.length();
+    x == ys.length() && array_is_eqv_aux(xs, ys.clone(), p, x.clone())
+}
+
+/// Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341)
+pub(crate) fn array_inst_b_eq<A: Clone + 'static>(inst: BEq<A>) -> BEq<List<A>> {
+    BEq { beq: Arc::new(move |xs: List<A>, ys: List<A>| array_is_eqv(xs, ys, inst.beq.clone())) as Arc<dyn Fn(List<A>, List<A>) -> bool> }
+}
+
 /// Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
 pub(crate) fn array_append_list<A: Clone + 'static>(as2: List<A>, bs: List<A>) -> List<A> {
     bs.fold(as2, |xs, v| xs.push(v))
@@ -556,6 +586,11 @@ pub(crate) fn list_to_string<A: Clone + 'static>(inst: ToString<A>, x: List<A>) 
             rt::str_push(tail.fold(String::from("[") + &(inst.to_string)(head), |l, r| l + ", " + &(inst.to_string)(r)), ']')
         }
     }
+}
+
+/// Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)
+pub(crate) fn inst_to_string_array<A: Clone + 'static>(inst: ToString<A>) -> ToString<List<A>> {
+    ToString { to_string: Arc::new(move |xs: List<A>| String::from("#") + &list_to_string(inst.clone(), xs)) as Arc<dyn Fn(List<A>) -> String> }
 }
 
 /// Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)

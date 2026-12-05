@@ -93,14 +93,16 @@ hit the first two items below.
 
 Maps and sets update in place in every language, however they are held:
 building one with 16,000 inserts takes milliseconds. Arrays and lists
-update in place in Rust always, and in TypeScript, Ruby, Java and Go when
-nothing else can see the old value (Leanto/Own.lean): a loop's variable, a
+update in place in Rust always, and in TypeScript, Ruby, Python, Java and
+Go when nothing else can see the old value (Leanto/Own.lean): a loop's variable, a
 `foldl`'s accumulator, a structure's field (at any depth,
 `{ s with log := s.log.push e }`, `s.a.b`), and a state threaded through
 step functions (`s := step s e`, in a loop or a fold), as long as the old
 value is not used afterwards. Functions tagged `@[leanto]` never update
 what host code passes them; they copy an array once on entry to a loop that
-updates it. Lists built with `x :: acc` in a loop or a fold (the
+updates it. In Python an array updated in place is a list, made a tuple
+again (O(n), once) wherever other code sees it, so host code still only
+ever gets tuples. Lists built with `x :: acc` in a loop or a fold (the
 accumulator idiom), or by a recursion like `f (x :: xs) = g x :: f xs`, and
 strings built with `push` or `++` in a loop or a fold, are linear in every
 language. Where the generated code still grows faster than the Lean
@@ -109,7 +111,6 @@ language. Where the generated code still grows faster than the Lean
 - consing onto a list that is also read in other ways (its head, an
   element), or whose tail is held elsewhere, and `[x] ++ xs`; consing onto
   a list held in a structure field;
-- every array update in Python (its arrays are tuples);
 - an array update that the analysis cannot prove unique: the old structure
   or array is used after the update, captured by a closure, stored in a
   list or an inductive's constructor, taken apart by a `match`, or passed

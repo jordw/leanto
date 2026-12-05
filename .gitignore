@@ -6,3 +6,10 @@ __pycache__/
 /runtime/rs/Cargo.lock
 /dev/.lake/
 /.claude/worktrees/
+# secrets and local settings: never committed
+.env
+.env.*
+*.pem
+*.key
+.npmrc
+.claude/settings.local.json
