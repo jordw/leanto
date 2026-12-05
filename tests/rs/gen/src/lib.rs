@@ -35,6 +35,7 @@ pub mod fixtures {
     pub mod collections;
     pub mod deep;
     pub mod finite;
+    pub mod fuzz;
     pub mod generic_option;
     pub mod java_names {
         pub mod ctors;

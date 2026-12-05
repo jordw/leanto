@@ -94,7 +94,7 @@ grep -q 'undefined: rt.Version_0_0_0' "$d/go.mismatch.txt" || { cat "$d/go.misma
 echo "runtimes: go: two modules on github.com/jordw/leanto/runtime/go v$version (git tag runtime/go/v$version), $lines results as Lean's; another version fails to compile"
 
 # --- Rust: crate leanto-rt, a git dependency at the tag v<version>. Cargo.lock
-# (crates from the dev image's registry cache, no index update) is written
+# (crates fetched into the registry by fetch.sh, no index update) is written
 # from Cargo.lock.in with the tag's commit.
 app="$d/rs"
 cp -r "$here/rs" "$app"

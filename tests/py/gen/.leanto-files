@@ -17,6 +17,7 @@ fixtures/classes.py
 fixtures/collections.py
 fixtures/deep.py
 fixtures/finite.py
+fixtures/fuzz.py
 fixtures/generic_option.py
 fixtures/java_names/__init__.py
 fixtures/java_names/ctors.py

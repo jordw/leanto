@@ -14,6 +14,7 @@ fixtures/Classes.java
 fixtures/Collections.java
 fixtures/Deep.java
 fixtures/Finite.java
+fixtures/Fuzz.java
 fixtures/GenericOption.java
 fixtures/Lib.java
 fixtures/MapKeys.java

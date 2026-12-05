@@ -15,6 +15,7 @@ src/fixtures/classes.rs
 src/fixtures/collections.rs
 src/fixtures/deep.rs
 src/fixtures/finite.rs
+src/fixtures/fuzz.rs
 src/fixtures/generic_option.rs
 src/fixtures/java_names/ctors.rs
 src/fixtures/java_names/object_methods.rs
