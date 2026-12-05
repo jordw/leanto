@@ -32,17 +32,17 @@ export function decodeRate(j: unknown): Rate {
 export const ShapeCodec: rt.Codec<Shape> = {
   encode: (v): rt.Json => {
     switch (v.tag) {
-      case "circle_": return { tag: "circle'", r: rt.natCodec.encode(v.r) };
-      case "square": return { tag: "_square", side: rt.natCodec.encode(v.side) };
-      case "c": return { tag: "γ", "δ": rt.natCodec.encode(v.d), "x'": v.x_ };
+      case "circle'": return { tag: "circle'", r: rt.natCodec.encode(v.r) };
+      case "_square": return { tag: "_square", side: rt.natCodec.encode(v.side) };
+      case "γ": return { tag: "γ", "δ": rt.natCodec.encode(v.d), "x'": v.x_ };
     }
   },
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Shape (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Shape", ["circle'", "_square", "γ"])) {
-      case "circle'": return { tag: "circle_", r: rt.decodeField(o, path, "r", rt.natCodec) };
-      case "_square": return { tag: "square", side: rt.decodeField(o, path, "side", rt.natCodec) };
-      case "γ": return { tag: "c", d: rt.decodeField(o, path, "δ", rt.natCodec), x_: rt.decodeField(o, path, "x'", rt.stringCodec) };
+      case "circle'": return { tag: "circle'", r: rt.decodeField(o, path, "r", rt.natCodec) };
+      case "_square": return { tag: "_square", side: rt.decodeField(o, path, "side", rt.natCodec) };
+      case "γ": return { tag: "γ", d: rt.decodeField(o, path, "δ", rt.natCodec), x_: rt.decodeField(o, path, "x'", rt.stringCodec) };
     }
   },
 };
@@ -58,20 +58,8 @@ export function decodeShape(j: unknown): Shape {
 
 /** JSON codec of `Dir` (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5). */
 export const DirCodec: rt.Codec<Dir> = {
-  encode: (v) => {
-    switch (v) {
-      case "north_": return "north'";
-      case "south": return "_south";
-      case "x_": return "η";
-    }
-  },
-  decode: (j, path = "$") => {
-    switch (rt.decodeEnum(j, path, "Dir", ["north'", "_south", "η"])) {
-      case "north'": return "north_";
-      case "_south": return "south";
-      case "η": return "x_";
-    }
-  },
+  encode: (v) => v,
+  decode: (j, path = "$") => rt.decodeEnum(j, path, "Dir", ["north'", "_south", "η"]),
 };
 
 export function encodeDir(v: Dir): rt.Json {

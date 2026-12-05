@@ -754,7 +754,7 @@ module Fixtures
         x127 = w == "snapshots"
         if x127
           x149 = Leanto::Rt.map_empty()
-          x155 = (0...n * 3).to_a.reduce([x149, []], &->(x128, i11) {
+          snd3 = (0...n * 3).to_a.reduce([x149, []], &->(x128, i11) {
             fst2 = x128[0]
             snd2 = x128[1]
             if (Leanto::Rt.nat_mod(i11, 4) == 3) == x127
@@ -767,8 +767,7 @@ module Fixtures
             else
               [y3, snd2]
             end
-          })
-          snd3 = x155[1]
+          })[1]
           Lean.list_to_string(x39, snd3.map { |m7| show_map(m7) })
         elsif w == "field"
           x162 = build(n)

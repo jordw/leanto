@@ -1758,19 +1758,17 @@ def _constructors(type_: str, tags: tuple[str, ...]) -> str:
     return f"a constructor of {type_} ({', '.join(_js_string(t) for t in tags)})"
 
 
-def enum_codec[T: str](type_: str, tags: tuple[T, ...], json: tuple[str, ...] = ()) -> Codec[T]:
-    """An enum-like inductive `type_`: its constructor names `tags`, as
-    strings; in JSON, Lean's names `json` when they differ (`δ`, `x'`)."""
-    keys = json or tags
+def enum_codec[T: str](type_: str, tags: tuple[T, ...]) -> Codec[T]:
+    """An enum-like inductive `type_`: its constructor names `tags`, as strings."""
 
     def enc(v: T) -> Json:
-        return keys[tags.index(v)] if json else v
+        return v
 
     def dec(j: object, path: str) -> T:
-        for k, t in zip(keys, tags, strict=True):
-            if isinstance(j, str) and j == k:
+        for t in tags:
+            if isinstance(j, str) and j == t:
                 return t
-        _fail(path, _constructors(type_, keys), j)
+        _fail(path, _constructors(type_, tags), j)
 
     return Codec(enc, dec)
 

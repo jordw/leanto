@@ -120,25 +120,16 @@ func ShapeCodec() rt.Codec[Shape] {
 type Dir string
 
 const (
-	DirNorth Dir = "north_"
-	DirSouth Dir = "south"
-	DirX     Dir = "x_"
+	DirNorth Dir = "north'"
+	DirSouth Dir = "_south"
+	DirX     Dir = "η"
 )
 
 // DirCodec is the JSON codec of Dir (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5).
 func DirCodec() rt.Codec[Dir] {
 	return rt.Codec[Dir]{
 		Enc: func(v Dir, out *[]byte) {
-			switch v {
-			case DirNorth:
-				rt.JSONStr(out, "north'")
-			case DirSouth:
-				rt.JSONStr(out, "_south")
-			case DirX:
-				rt.JSONStr(out, "η")
-			default:
-				rt.JSONEnum(out, string(v), "Dir", "north_", "south", "x_")
-			}
+			rt.JSONEnum(out, string(v), "Dir", "north'", "_south", "η")
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Dir {
 			return []Dir{DirNorth, DirSouth, DirX}[rt.DecodeEnum(j, path, "Dir", "north'", "_south", "η")]

@@ -10,11 +10,11 @@ export interface Rate {
 }
 
 export type Shape =
-  | { readonly tag: "circle_"; readonly r: bigint }
-  | { readonly tag: "square"; readonly side: bigint }
-  | { readonly tag: "c"; readonly d: bigint; readonly x_: string };
+  | { readonly tag: "circle'"; readonly r: bigint }
+  | { readonly tag: "_square"; readonly side: bigint }
+  | { readonly tag: "γ"; readonly d: bigint; readonly x_: string };
 
-export type Dir = "north_" | "south" | "x_";
+export type Dir = "north'" | "_south" | "η";
 
 /** Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29) */
 export function mkRate(n: bigint): Rate {
@@ -23,18 +23,18 @@ export function mkRate(n: bigint): Rate {
 
 /** Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32) */
 export function mkShapes(n: bigint): readonly Shape[] {
-  return [{ tag: "circle_", r: n }, { tag: "square", side: n + 1n }, { tag: "c", d: n + 2n, x_: "x" }];
+  return [{ tag: "circle'", r: n }, { tag: "_square", side: n + 1n }, { tag: "γ", d: n + 2n, x_: "x" }];
 }
 
 /** Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35) */
 export function mkDir(n: bigint): Dir {
   const x2 = rt.natMod(n, 3n);
   if (x2 === 0n) {
-    return "north_";
+    return "north'";
   } else if (x2 === 1n) {
-    return "south";
+    return "_south";
   } else {
-    return "x_";
+    return "η";
   }
 }
 

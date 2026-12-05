@@ -26,14 +26,14 @@ export interface Hold {
 }
 
 /** Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15) */
-function build(n: bigint): ReadonlyMap<string, bigint> {
-  const x5: ReadonlyMap<string, bigint> = rt.mapEmpty();
-  return rt.range(n).reduce((m: ReadonlyMap<string, bigint>, i: bigint): ReadonlyMap<string, bigint> => rt.mapInsert(m, String(i), i), x5);
+function build(n: bigint): rt.HashMap<string, bigint> {
+  const x5: rt.HashMap<string, bigint> = rt.mapEmpty();
+  return rt.range(n).reduce((m: rt.HashMap<string, bigint>, i: bigint): rt.HashMap<string, bigint> => rt.mapInsert(m, String(i), i), x5);
 }
 
 /** Lean: `Fixtures.Aliasing.showMap` (Fixtures/Aliasing.lean:18) */
-function showMap(m: ReadonlyMap<string, bigint>): string {
-  const ks = rt.range(12n).map((n: bigint): string => String(n)).filter((a: string): boolean => m.has(a));
+function showMap(m: rt.HashMap<string, bigint>): string {
+  const ks = rt.range(12n).map((n: bigint): string => String(n)).filter((a: string): boolean => rt.mapHas(m, a));
   return String(BigInt(m.size)) + ":" + ks.map((k: string): string => k + "=" + String(rt.mapGetD(m, k, 0n))).join(",");
 }
 
@@ -386,7 +386,7 @@ function pushInto(s: St, x: bigint): readonly [St, readonly St[]] {
           depth = rt.natSub(depth, 1n);
           const s2 = rt.stackTop(sStack);
           sStack = rt.stackPop(sStack);
-          const r2 = result;
+          const r2: readonly [St, readonly St[]] = result;
           const x102 = r2;
           const fst2 = x102[0];
           const snd2 = x102[1];
@@ -662,12 +662,12 @@ function runCompared(w: string, n: bigint): string {
     return y5 + " " + y6 + " " + y7 + " " + y8 + " " + y10 + " " + ("#" + List_toString(x7, x86));
   } else if (w === "inMap") {
     const a8 = tallyGo(noTally(), n);
-    const x113: ReadonlyMap<string, Tally> = rt.mapEmpty();
+    const x113: rt.HashMap<string, Tally> = rt.mapEmpty();
     const m = rt.mapInsert(x113, "a", a8);
     const a22 = tallyGo(a8, 2n);
     const m2 = rt.mapInsert(m, "b", a22);
     let y11: readonly bigint[];
-    const x118 = rt.optionMap((x2: Tally): readonly bigint[] => x2.hits, m2.get("a") ?? null);
+    const x118 = rt.optionMap((x2: Tally): readonly bigint[] => x2.hits, rt.mapGet(m2, "a"));
     if (x118 === null) {
       y11 = [9n];
     } else {
@@ -744,7 +744,7 @@ export function runAlias(w: string, n: bigint): string {
     const m = build(n);
     const m2 = rt.mapInsert(m, "x", 7n);
     const x53 = showMap(m) + " " + showMap(m2) + " ";
-    if (m.has("x")) {
+    if (rt.mapHas(m, "x")) {
       return x53 + "true";
     } else {
       return x53 + "false";
@@ -758,20 +758,20 @@ export function runAlias(w: string, n: bigint): string {
   } else if (w === "inList") {
     const m4 = build(n);
     const ms = [m4, rt.mapInsert(m4, "1", 100n), m4];
-    const x97: ReadonlyMap<string, bigint> = rt.mapEmpty();
+    const x97: rt.HashMap<string, bigint> = rt.mapEmpty();
     const m32 = rt.mapInsert(rt.headD(ms, x97), "0", 50n);
-    return List_toString(x39, ms.map((m5: ReadonlyMap<string, bigint>): string => showMap(m5))) + " " + showMap(m32);
+    return List_toString(x39, ms.map((m5: rt.HashMap<string, bigint>): string => showMap(m5))) + " " + showMap(m32);
   } else if (w === "closure") {
     const m6 = build(n);
     const m22 = rt.mapInsert(m6, "new", 1n);
     let y: string;
-    if (m6.has("new")) {
+    if (rt.mapHas(m6, "new")) {
       y = "true";
     } else {
       y = "false";
     }
     let y2: string;
-    if (m22.has("new")) {
+    if (rt.mapHas(m22, "new")) {
       y2 = "true";
     } else {
       y2 = "false";
@@ -780,11 +780,11 @@ export function runAlias(w: string, n: bigint): string {
   } else {
     const x127 = w === "snapshots";
     if (x127) {
-      const x149: ReadonlyMap<string, bigint> = rt.mapEmpty();
-      const x155 = rt.range(n * 3n).reduce((x128: readonly [ReadonlyMap<string, bigint>, ReadonlyArray<ReadonlyMap<string, bigint>>], i11: bigint): readonly [ReadonlyMap<string, bigint>, ReadonlyArray<ReadonlyMap<string, bigint>>] => {
+      const x149: rt.HashMap<string, bigint> = rt.mapEmpty();
+      const snd3 = rt.range(n * 3n).reduce((x128: readonly [rt.HashMap<string, bigint>, ReadonlyArray<rt.HashMap<string, bigint>>], i11: bigint): readonly [rt.HashMap<string, bigint>, ReadonlyArray<rt.HashMap<string, bigint>>] => {
         const fst2 = x128[0];
         const snd2 = x128[1];
-        let y3: ReadonlyMap<string, bigint>;
+        let y3: rt.HashMap<string, bigint>;
         if (rt.natMod(i11, 4n) === 3n === x127) {
           y3 = rt.mapErase(fst2, String(rt.natSub(i11, 2n)));
         } else {
@@ -795,15 +795,14 @@ export function runAlias(w: string, n: bigint): string {
         } else {
           return [y3, snd2] as const;
         }
-      }, [x149, []] as const);
-      const snd3 = x155[1];
-      return List_toString(x39, snd3.map((m7: ReadonlyMap<string, bigint>): string => showMap(m7)));
+      }, [x149, []] as const)[1];
+      return List_toString(x39, snd3.map((m7: rt.HashMap<string, bigint>): string => showMap(m7)));
     } else if (w === "field") {
       const x162 = build(n);
-      const x165: ReadonlyMap<string, undefined> = rt.mapEmpty();
+      const x165: rt.HashMap<string, undefined> = rt.mapEmpty();
       const x171 = rt.mapInsert(x162, "z", 1n);
       let y4: string;
-      if (rt.mapInsert(x165, "t", undefined).has("t")) {
+      if (rt.mapHas(rt.mapInsert(x165, "t", undefined), "t")) {
         y4 = "true";
       } else {
         y4 = "false";
@@ -811,37 +810,37 @@ export function runAlias(w: string, n: bigint): string {
       return showMap(x162) + " " + String(BigInt(x165.size)) + " " + String(BigInt([n].length)) + " " + showMap(x171) + " " + y4 + " " + showMap(rt.mapErase(x171, "0"));
     } else if (w === "nested") {
       const inner = build(n);
-      const x202: ReadonlyMap<string, ReadonlyMap<string, bigint>> = rt.mapEmpty();
+      const x202: rt.HashMap<string, rt.HashMap<string, bigint>> = rt.mapEmpty();
       const outer = rt.mapInsert(x202, "i", inner);
-      const x206: ReadonlyMap<string, bigint> = rt.mapEmpty();
+      const x206: rt.HashMap<string, bigint> = rt.mapEmpty();
       const x207 = rt.mapGetD(outer, "i", x206);
       const outer2 = rt.mapInsert(outer, "i", rt.mapInsert(x207, "deep", 9n));
       let y5: string;
-      if (rt.mapGetD(outer2, "i", x206).has("deep")) {
+      if (rt.mapHas(rt.mapGetD(outer2, "i", x206), "deep")) {
         y5 = "true";
       } else {
         y5 = "false";
       }
       return showMap(x207) + " " + y5 + " " + showMap(inner);
     } else if (w === "set") {
-      const x228: ReadonlyMap<bigint, undefined> = rt.mapEmpty();
-      const s4 = rt.range(n).reduce((s3: ReadonlyMap<bigint, undefined>, i10: bigint): ReadonlyMap<bigint, undefined> => rt.mapInsert(s3, i10, undefined), x228);
+      const x228: rt.HashMap<bigint, undefined> = rt.mapEmpty();
+      const s4 = rt.range(n).reduce((s3: rt.HashMap<bigint, undefined>, i10: bigint): rt.HashMap<bigint, undefined> => rt.mapInsert(s3, i10, undefined), x228);
       const s22 = rt.mapInsert(s4, 1000n, undefined);
       const s32 = rt.mapErase(s4, 0n);
       let y6: string;
-      if (s4.has(1000n)) {
+      if (rt.mapHas(s4, 1000n)) {
         y6 = "true";
       } else {
         y6 = "false";
       }
       let y7: string;
-      if (s32.has(0n)) {
+      if (rt.mapHas(s32, 0n)) {
         y7 = "true";
       } else {
         y7 = "false";
       }
       const x249 = String(BigInt(s4.size)) + " " + y6 + " " + String(BigInt(s22.size)) + " " + y7 + " ";
-      if (s4.has(0n)) {
+      if (rt.mapHas(s4, 0n)) {
         return x249 + "true";
       } else {
         return x249 + "false";
@@ -850,18 +849,18 @@ export function runAlias(w: string, n: bigint): string {
       const a4 = build(n);
       const u = rt.mapInsertMany(a4, [["u", 5n] as const, ["1", 11n] as const]);
       const u2 = rt.mapInsert(u, "v", 6n);
-      const x272: ReadonlyMap<string, undefined> = rt.mapEmpty();
+      const x272: rt.HashMap<string, undefined> = rt.mapEmpty();
       const x275: readonly string[] = [];
-      const s5 = rt.setInsertMany(x272, ["p", ...["q", ...x275]]);
+      const s5 = rt.setInsertMany(x272, ["p", "q", ...x275]);
       const s23 = rt.setInsertMany(s5, ["r", ...x275]);
       let y8: string;
-      if (u2.has("v")) {
+      if (rt.mapHas(u2, "v")) {
         y8 = "true";
       } else {
         y8 = "false";
       }
       let y9: string;
-      if (u.has("v")) {
+      if (rt.mapHas(u, "v")) {
         y9 = "true";
       } else {
         y9 = "false";
@@ -913,7 +912,7 @@ export function runAlias(w: string, n: bigint): string {
         const x449 = w === "consFold";
         if (x449) {
           const x452: readonly bigint[] = [];
-          const base4 = [7n, ...[8n, ...x452]];
+          const base4 = [7n, 8n, ...x452];
           const x458 = rt.range(n);
           const a10 = [...x458.reduce((acc5: readonly bigint[], i8: bigint): readonly bigint[] => rt.pushOwned(acc5, i8), [...base4].reverse())].reverse();
           const b7 = x458.reduce((acc9: readonly bigint[], i14: bigint): readonly bigint[] => {
@@ -1044,7 +1043,7 @@ export function runAlias(w: string, n: bigint): string {
             return "#" + List_toString(x40, x770) + List_toString(x39, x773) + " " + ("#" + List_toString(x40, a14.log)) + List_toString(x39, a14.tags) + " " + ("#" + List_toString(x40, b12.log)) + " " + ("#" + List_toString(x40, c5.log)) + List_toString(x39, c5.tags);
           } else if (w === "selfAppend") {
             const x816: readonly bigint[] = [];
-            const base8 = [1n, ...[2n, ...x816]];
+            const base8 = [1n, 2n, ...x816];
             return List_toString(x40, base8) + " " + List_toString(x40, selfAppend(base8, n)) + " " + List_toString(x40, selfAppend(x816, n)) + " " + String(BigInt(selfAppend([3n, ...x816], n).length));
           } else if (w === "selfAppendField") {
             const x838: St = initSt();

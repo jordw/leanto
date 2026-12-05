@@ -1,7 +1,3 @@
-  | .enum _ cs ts =>
-    -- the values are Lean's constructor names (`TS.ctorStr`), as in JSON
-    return s!"{ind}encode: (v) => v,\n" ++
-      s!"{ind}decode: (j, path = \"$\") => rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (cs.map (jsonString ∘ enumTag cs ts))}]),\n"
 import Lean
 import Leanto.IR
 import Leanto.Backend.TS
@@ -162,15 +158,10 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
     let decS ← fs.mapM decFieldStep
     return plain ++ s!"{ind}*encodeSteps(v): rt.Steps<rt.Json> \{\n{ind}  return {obj encS};\n{ind}},\n" ++
       s!"{ind}*decodeSteps(j, path) \{\n{ind}  {decObj}\n{ind}  return {obj decS};\n{ind}},\n"
-  | .enum _ cs js =>
-    let dec := s!"rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (js.map jsonString)}])"
-    if cs == js then
-      return s!"{ind}encode: (v) => v,\n{ind}decode: (j, path = \"$\") => {dec},\n"
-    -- a constructor whose generated name is not Lean's (`δ`, `x'`): mapped
-    let sw (pairs : List (String × String)) : String :=
-      String.join (pairs.map fun (a, b) => s!"{ind}    case {jsonString a}: return {jsonString b};\n")
-    return s!"{ind}encode: (v) => \{\n{ind}  switch (v) \{\n{sw (cs.zip js)}{ind}  }\n{ind}},\n" ++
-      s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  switch ({dec}) \{\n{sw (js.zip cs)}{ind}  }\n{ind}},\n"
+  | .enum _ cs ts =>
+    -- the values are Lean's constructor names (`TS.ctorStr`), as in JSON
+    return s!"{ind}encode: (v) => v,\n" ++
+      s!"{ind}decode: (j, path = \"$\") => rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (cs.map (jsonString ∘ enumTag cs ts))}]),\n"
   | .union _ _ cs =>
     let tags := ", ".intercalate (cs.map (jsonString ·.jsonTag))
     let encSwitch (guard : String) (fld : Field → CM String) : CM String := do
