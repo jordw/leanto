@@ -1,0 +1,42 @@
+2340 diagnostics on tests/rs/gen (count, lint, by file kind, first example)
+  561 clippy::must_use_candidate                 {'rt.rs': 86, 'generated': 473, 'lean.rs': 2} gen/src/rt.rs:75
+  394 clippy::needless_pass_by_value             {'generated': 343, 'lean.rs': 51} gen/src/examples/feature_flags.rs:11
+  384 missing_docs                               {'generated': 336, 'rt.rs': 42, 'lean.rs': 6} gen/src/lib.rs:19
+  206 clippy::redundant_else                     {'generated': 176, 'lean.rs': 30} gen/src/examples/money.rs:17
+  205 clippy::use_self                           {'rt.rs': 132, 'generated': 72, 'lean.rs': 1} gen/src/rt.rs:58
+  152 clippy::needless_continue                  {'generated': 137, 'lean.rs': 15} gen/src/examples/money.rs:30
+  113 clippy::redundant_clone                    {'generated': 110, 'lean.rs': 3} gen/src/examples/or_set.rs:217
+   72 clippy::missing_errors_doc                 {'rt.rs': 9, 'generated': 62, 'lean.rs': 1} gen/src/rt.rs:1582
+   34 clippy::option_if_let_else                 {'rt.rs': 10, 'generated': 24} gen/src/rt.rs:61
+   28 clippy::missing_panics_doc                 {'rt.rs': 7, 'generated': 21} gen/src/rt.rs:75
+   28 clippy::return_self_not_must_use           {'rt.rs': 28} gen/src/rt.rs:334
+   25 clippy::missing_const_for_fn               {'rt.rs': 8, 'generated': 14, 'lean.rs': 3} gen/src/rt.rs:79
+   22 clippy::or_fun_call                        {'generated': 21, 'lean.rs': 1} gen/src/examples/paxos.rs:729
+   18 clippy::manual_string_new                  {'generated': 16, 'lean.rs': 2} gen/src/examples/money.rs:72
+   11 clippy::option_option                      {'generated': 9, 'lean.rs': 2} gen/src/fixtures/array_loops.rs:71
+   10 clippy::unreadable_literal                 {'rt.rs': 1, 'generated': 9} gen/src/rt.rs:1468
+    8 clippy::if_not_else                        {'generated': 8} gen/src/examples/raft.rs:949
+    7 clippy::many_single_char_names             {'rt.rs': 1, 'generated': 6} gen/src/rt.rs:1821
+    7 clippy::cast_possible_truncation           {'rt.rs': 5, 'generated': 2} gen/src/rt.rs:105
+    6 clippy::cast_lossless                      {'rt.rs': 6} gen/src/rt.rs:1746
+    6 clippy::branches_sharing_code              {'generated': 6} gen/src/examples/money.rs:134
+    6 clippy::comparison_chain                   {'generated': 5, 'lean.rs': 1} gen/src/examples/semver.rs:429
+    4 clippy::too_many_lines                     {'generated': 4} gen/src/fixtures/aliasing.rs:180
+    4 clippy::used_underscore_items              {'generated': 1, 'lean.rs': 3} gen/src/fixtures/visibility.rs:77
+    3 clippy::semicolon_if_nothing_returned      {'rt.rs': 3} gen/src/rt.rs:851
+    3 clippy::cast_possible_wrap                 {'rt.rs': 1, 'generated': 2} gen/src/rt.rs:1469
+    3 clippy::redundant_closure_for_method_calls {'generated': 1, 'lean.rs': 2} gen/src/fixtures/aliasing.rs:254
+    2 clippy::similar_names                      {'generated': 2} gen/src/fixtures/cases.rs:440
+    2 clippy::explicit_into_iter_loop            {'rt.rs': 2} gen/src/rt.rs:1427
+    2 clippy::ignored_unit_patterns              {'rt.rs': 2} gen/src/rt.rs:1439
+    2 clippy::format_push_string                 {'rt.rs': 2} gen/src/rt.rs:1787
+    2 clippy::cast_sign_loss                     {'rt.rs': 1, 'generated': 1} gen/src/rt.rs:2015
+    2 clippy::nonminimal_bool                    {'generated': 2} gen/src/fixtures/bounded.rs:66
+    1 clippy::suspicious_operation_groupings     {'generated': 1} gen/src/fixtures/spike.rs:206
+    1 clippy::map_unwrap_or                      {'rt.rs': 1} gen/src/rt.rs:477
+    1 clippy::needless_collect                   {'rt.rs': 1} gen/src/rt.rs:1014
+    1 clippy::too_long_first_doc_paragraph       {'rt.rs': 1} gen/src/rt.rs:1236
+    1 clippy::cast_precision_loss                {'rt.rs': 1} gen/src/rt.rs:2007
+    1 clippy::match_same_arms                    {'generated': 1} gen/src/examples/paxos.rs:794
+    1 clippy::used_underscore_binding            {'generated': 1} gen/src/fixtures/semantics.rs:190
+    1 clippy::unnecessary_struct_initialization  {'generated': 1} gen/src/fixtures/unused_param.rs:95
