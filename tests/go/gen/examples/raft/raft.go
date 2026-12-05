@@ -6,6 +6,7 @@ package raft
 import (
 	"slices"
 
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -28,7 +29,7 @@ func EntryCodec() rt.Codec[Entry] {
 			rt.StringCodec().Enc(v.Cmd, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Entry {
+		Dec: func(j rt.JSON, path *rt.Path) Entry {
 			o := rt.DecodeObject(j, path, "a Entry (an object)")
 			return Entry{Term: rt.DecodeField(o, path, "term", rt.NatCodec()), Cmd: rt.DecodeField(o, path, "cmd", rt.StringCodec())}
 		},
@@ -134,9 +135,11 @@ func MsgCodec() rt.Codec[Msg] {
 				rt.JSONKey(out, "index")
 				rt.NatCodec().Enc(c.Index, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Msg", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Msg {
+		Dec: func(j rt.JSON, path *rt.Path) Msg {
 			o := rt.DecodeObject(j, path, "a Msg (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Msg", "requestVote", "vote", "appendEntries", "appendReply") {
 			case 0:
@@ -174,7 +177,7 @@ func PacketCodec() rt.Codec[Packet] {
 			MsgCodec().Enc(v.Msg, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Packet {
+		Dec: func(j rt.JSON, path *rt.Path) Packet {
 			o := rt.DecodeObject(j, path, "a Packet (an object)")
 			return Packet{Src: rt.DecodeField(o, path, "src", rt.NatCodec()), Dst: rt.DecodeField(o, path, "dst", rt.NatCodec()), Msg: rt.DecodeField(o, path, "msg", MsgCodec())}
 		},
@@ -194,9 +197,9 @@ const (
 func RoleCodec() rt.Codec[Role] {
 	return rt.Codec[Role]{
 		Enc: func(v Role, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Role", "follower", "candidate", "leader")
 		},
-		Dec: func(j rt.JSON, path string) Role {
+		Dec: func(j rt.JSON, path *rt.Path) Role {
 			return []Role{RoleFollower, RoleCandidate, RoleLeader}[rt.DecodeEnum(j, path, "Role", "follower", "candidate", "leader")]
 		},
 	}
@@ -260,7 +263,7 @@ func NodeCodec() rt.Codec[Node] {
 			rt.MapCodec(rt.NatCodec(), rt.NatCodec()).Enc(v.MatchIndex, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Node {
+		Dec: func(j rt.JSON, path *rt.Path) Node {
 			o := rt.DecodeObject(j, path, "a Node (an object)")
 			return Node{ID: rt.DecodeField(o, path, "id", rt.NatCodec()), Peers: rt.DecodeField(o, path, "peers", rt.ListCodec(rt.NatCodec())), CurrentTerm: rt.DecodeField(o, path, "currentTerm", rt.NatCodec()), VotedFor: rt.DecodeField(o, path, "votedFor", rt.OptionCodec(rt.NatCodec())), Log: rt.DecodeField(o, path, "log", rt.ListCodec(EntryCodec())), Role: rt.DecodeField(o, path, "role", RoleCodec()), CommitIndex: rt.DecodeField(o, path, "commitIndex", rt.NatCodec()), Leader: rt.DecodeField(o, path, "leader", rt.OptionCodec(rt.NatCodec())), Heard: rt.DecodeField(o, path, "heard", rt.BoolCodec()), Votes: rt.DecodeField(o, path, "votes", rt.ListCodec(rt.NatCodec())), NextIndex: rt.DecodeField(o, path, "nextIndex", rt.MapCodec(rt.NatCodec(), rt.NatCodec())), MatchIndex: rt.DecodeField(o, path, "matchIndex", rt.MapCodec(rt.NatCodec(), rt.NatCodec()))}
 		},
@@ -320,9 +323,11 @@ func EventCodec() rt.Codec[Event] {
 				rt.JSONKey(out, "p")
 				PacketCodec().Enc(c.P, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Event", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Event {
+		Dec: func(j rt.JSON, path *rt.Path) Event {
 			o := rt.DecodeObject(j, path, "a Event (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Event", "electionTimeout", "heartbeat", "clientRequest", "recv") {
 			case 0:
@@ -380,7 +385,7 @@ func ConfigCodec() rt.Codec[Config] {
 			rt.NatCodec().Enc(v.DupPct, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Config {
+		Dec: func(j rt.JSON, path *rt.Path) Config {
 			o := rt.DecodeObject(j, path, "a Config (an object)")
 			return Config{Size: rt.DecodeField(o, path, "size", rt.NatCodec()), TimeoutPct: rt.DecodeField(o, path, "timeoutPct", rt.NatCodec()), HeartbeatPct: rt.DecodeField(o, path, "heartbeatPct", rt.NatCodec()), ClientPct: rt.DecodeField(o, path, "clientPct", rt.NatCodec()), CrashPct: rt.DecodeField(o, path, "crashPct", rt.NatCodec()), PartitionPct: rt.DecodeField(o, path, "partitionPct", rt.NatCodec()), DropPct: rt.DecodeField(o, path, "dropPct", rt.NatCodec()), DupPct: rt.DecodeField(o, path, "dupPct", rt.NatCodec())}
 		},
@@ -461,7 +466,7 @@ func ClusterCodec() rt.Codec[Cluster] {
 			rt.BoolCodec().Enc(v.Complete, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Cluster {
+		Dec: func(j rt.JSON, path *rt.Path) Cluster {
 			o := rt.DecodeObject(j, path, "a Cluster (an object)")
 			return Cluster{Nodes: rt.DecodeField(o, path, "nodes", rt.ListCodec(NodeCodec())), Inflight: rt.DecodeField(o, path, "inflight", rt.ListCodec(PacketCodec())), Seed: rt.DecodeField(o, path, "seed", rt.Uint64Codec()), Side: rt.DecodeField(o, path, "side", rt.ListCodec(rt.BoolCodec())), HealAt: rt.DecodeField(o, path, "healAt", rt.NatCodec()), Steps: rt.DecodeField(o, path, "steps", rt.NatCodec()), Delivered: rt.DecodeField(o, path, "delivered", rt.NatCodec()), Dropped: rt.DecodeField(o, path, "dropped", rt.NatCodec()), Duplicated: rt.DecodeField(o, path, "duplicated", rt.NatCodec()), Crashes: rt.DecodeField(o, path, "crashes", rt.NatCodec()), Partitions: rt.DecodeField(o, path, "partitions", rt.NatCodec()), Requests: rt.DecodeField(o, path, "requests", rt.NatCodec()), Elections: rt.DecodeField(o, path, "elections", rt.ListCodec(rt.ProdCodec(rt.NatCodec(), rt.NatCodec()))), Committed: rt.DecodeField(o, path, "committed", rt.ListCodec(EntryCodec())), Safe: rt.DecodeField(o, path, "safe", rt.BoolCodec()), Complete: rt.DecodeField(o, path, "complete", rt.BoolCodec())}
 		},
@@ -546,7 +551,7 @@ func msgTerm(x Msg) rt.Nat {
 		term4 := x.Term
 		return term4
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Raft.Msg", x))
 	}
 }
 
@@ -971,10 +976,10 @@ func Step(n Node, x Event) rt.Pair[Node, []Packet] {
 			index := msg.Index
 			return onAppendReply(n3, src, term4, success, index)
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Examples.Raft.Msg", msg))
 		}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Examples.Raft.Event", x))
 	}
 }
 
@@ -989,7 +994,7 @@ func isPrefix(a []Entry, b []Entry) bool {
 	if x3 {
 		x6 := rt.Extract(b, rt.NatOf(0), rt.Len(a))
 		x10 := rt.Len(x6)
-		return x10 == rt.Len(a) && lean.ArrayIsEqvAux(x6, a, func(x7 Entry, x8 Entry) bool {
+		return x10 == rt.Len(a) && leanfn.ArrayIsEqvAux(x6, a, func(x7 Entry, x8 Entry) bool {
 			return instBEqEntryBeq(x7, x8)
 		}, x10)
 	}
@@ -1102,7 +1107,7 @@ func ClusterHeartbeat(c Cluster) Cluster {
 
 // ClusterTick is Lean's `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309).
 func ClusterTick(cfg Config, c Cluster) Cluster {
-	x4 := lean.InstInhabitedBool()
+	x4 := leanfn.InstInhabitedBool()
 	s1 := NextSeed(c.Seed)
 	s2 := NextSeed(s1)
 	s3 := NextSeed(s2)
@@ -1269,7 +1274,7 @@ func ClusterLogMatching(c Cluster) bool {
 			x20 := rt.Extract(x9, rt.NatOf(0), val)
 			x21 := rt.Extract(x11, rt.NatOf(0), val)
 			x25 := rt.Len(x20)
-			return x25 == rt.Len(x21) && lean.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
+			return x25 == rt.Len(x21) && leanfn.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
 				return instBEqEntryBeq(x22, x23)
 			}, x25)
 		})

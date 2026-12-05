@@ -75,6 +75,10 @@ class Node:
     next_index: Mapping[int, int]
     match_index: Mapping[int, int]
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "next_index", self.next_index)
+        rt.freeze_map_field(self, "match_index", self.match_index)
+
 
 @dataclass(frozen=True, slots=True)
 class ElectionTimeout:
@@ -200,6 +204,8 @@ def _msg_term(x: Msg) -> int:
             return term3
         case AppendReply(term=term4):
             return term4
+        case _:
+            rt.not_a_value(x, "Examples.Raft.Msg")
 
 
 def _inst_inhabited_packet() -> Inhabited[Packet]:
@@ -311,7 +317,7 @@ def _start_election(n: Node) -> tuple[Node, tuple[Packet, ...]]:
     x = n.id
     x2 = n.peers
     x5 = n.current_term + 1
-    x13 = rt.list_cons(x, ())
+    x13 = (x,)
     n2 = Node(id=x, peers=x2, current_term=x5, voted_for=x, log=n.log, role="candidate", commit_index=n.commit_index, leader=None, heard=False, votes=x13, next_index=n.next_index, match_index=n.match_index)
     if _quorum(n2) <= len(x13):
         return _become_leader(n2)
@@ -361,9 +367,9 @@ def _on_request_vote(n: Node, src: int, term: int, last_index: int, last_term: i
         y3 = y4
     x13 = y3
     if x13:
-        return (replace(n, current_term=x10, voted_for=src, heard=True), rt.list_cons(_send(n, src, Vote(term=x10, granted=True)), ()))
+        return (replace(n, current_term=x10, voted_for=src, heard=True), (_send(n, src, Vote(term=x10, granted=True)),))
     else:
-        return (n, rt.list_cons(_send(n, src, Vote(term=x10, granted=x13)), ()))
+        return (n, (_send(n, src, Vote(term=x10, granted=x13)),))
 
 
 def _on_vote(n: Node, src: int, term: int, granted: bool) -> tuple[Node, tuple[Packet, ...]]:
@@ -406,7 +412,7 @@ def _on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term:
     x = n.current_term
     x2 = term < x
     if x2:
-        return (n, rt.list_cons(_send(n, src, AppendReply(term=x, success=False, index=0)), ()))
+        return (n, (_send(n, src, AppendReply(term=x, success=False, index=0)),))
     else:
         x10 = n.id
         x11 = n.peers
@@ -445,8 +451,8 @@ def _on_append_entries(n: Node, src: int, term: int, prev_index: int, prev_term:
             else:
                 y3 = x15
             n3 = Node(id=x10, peers=x11, current_term=x, voted_for=x12, log=_merge_entries(x13, prev_index, entries), role=x14, commit_index=y3, leader=x16, heard=True, votes=x18, next_index=x19, match_index=x20)
-            return (n3, rt.list_cons(_send(n3, src, AppendReply(term=x, success=True, index=last)), ()))
-        return (n2, rt.list_cons(_send(n2, src, AppendReply(term=x, success=x2, index=y)), ()))
+            return (n3, (_send(n3, src, AppendReply(term=x, success=True, index=last)),))
+        return (n2, (_send(n2, src, AppendReply(term=x, success=x2, index=y)),))
 
 
 def _on_append_reply(n: Node, src: int, term: int, success: bool, index: int) -> tuple[Node, tuple[Packet, ...]]:
@@ -494,7 +500,7 @@ def _on_append_reply(n: Node, src: int, term: int, success: bool, index: int) ->
         else:
             y4 = 1
         n3 = replace(n, role=x2, next_index=rt.map_insert(x39, src, y4))
-        return (n3, rt.list_cons(_append_for(n3, src), ()))
+        return (n3, (_append_for(n3, src),))
 
 
 def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
@@ -535,6 +541,10 @@ def step(n: Node, x: Event) -> tuple[Node, tuple[Packet, ...]]:
                     return _on_append_entries(n3, src, term3, prev_index, prev_term, entries, commit)
                 case AppendReply(term=term4, success=success, index=index):
                     return _on_append_reply(n3, src, term4, success, index)
+                case _:
+                    rt.not_a_value(msg, "Examples.Raft.Msg")
+        case _:
+            rt.not_a_value(x, "Examples.Raft.Event")
 
 
 def next_seed(s: int) -> int:
@@ -624,7 +634,7 @@ def cluster_request(c: Cluster, start: int) -> Cluster:
     else:
         val = x10
         x14 = c.requests
-        x18 = cluster_apply(c, rt.nat_mod(start + val, n), ClientRequest(cmd="c" + str(x14)))
+        x18 = cluster_apply(c, rt.nat_mod(start + val, n), ClientRequest(cmd="c" + rt.nat_repr(x14)))
         return replace(x18, requests=x14 + 1)
 
 

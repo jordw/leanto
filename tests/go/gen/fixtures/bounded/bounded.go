@@ -25,7 +25,7 @@ func LeaseCodec() rt.Codec[Lease] {
 			rt.N53Codec().Enc(v.LeaseMs, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Lease {
+		Dec: func(j rt.JSON, path *rt.Path) Lease {
 			o := rt.DecodeObject(j, path, "a Lease (an object)")
 			return Lease{LeaseFrom: rt.DecodeField(o, path, "leaseFrom", rt.I53Codec()), LeaseMs: rt.DecodeField(o, path, "leaseMs", rt.N53Codec())}
 		},

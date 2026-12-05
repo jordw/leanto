@@ -4,7 +4,7 @@
 package arrayloops
 
 import (
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -30,7 +30,7 @@ func StatsCodec() rt.Codec[Stats] {
 			rt.ListCodec(rt.StringCodec()).Enc(v.Names, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Stats {
+		Dec: func(j rt.JSON, path *rt.Path) Stats {
 			o := rt.DecodeObject(j, path, "a Stats (an object)")
 			return Stats{Count: rt.DecodeField(o, path, "count", rt.NatCodec()), Max: rt.DecodeField(o, path, "max", rt.NatCodec()), Names: rt.DecodeField(o, path, "names", rt.ListCodec(rt.StringCodec()))}
 		},
@@ -220,7 +220,7 @@ func nums(arg string) []rt.Nat {
 		return nil
 	}
 	return rt.Map(rt.SplitOn(arg, ","), func(x string) rt.Nat {
-		x2 := lean.LeantoImplStringToNat(x)
+		x2 := leanfn.LeantoImplStringToNat(x)
 		if x2.IsNone() {
 			return rt.NatOf(0)
 		}
@@ -231,7 +231,7 @@ func nums(arg string) []rt.Nat {
 
 // RunArrays is Lean's `Fixtures.ArrayLoops.runArrays` (Fixtures/ArrayLoops.lean:71).
 func RunArrays(w string, arg string) string {
-	x := lean.InstToStringNat()
+	x := leanfn.InstToStringNat()
 	var y []string
 	xs := nums(arg)
 	if w == "sum" {
@@ -263,7 +263,7 @@ func RunArrays(w string, arg string) string {
 		return "ok " + a2.String()
 	}
 	if w == "pairs" {
-		return lean.ListToString(lean.InstToStringProd(x, x), Pairs(xs))
+		return leanfn.ListToString(leanfn.InstToStringProd(x, x), Pairs(xs))
 	}
 	if w == "stats" {
 		if arg == "" {
@@ -275,5 +275,5 @@ func RunArrays(w string, arg string) string {
 		return "unknown"
 	}
 	s := Stats2(y)
-	return s.Count.String() + " " + s.Max.String() + " " + lean.ListToString(lean.InstToStringString(), s.Names)
+	return s.Count.String() + " " + s.Max.String() + " " + leanfn.ListToString(leanfn.InstToStringString(), s.Names)
 }

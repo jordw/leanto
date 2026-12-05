@@ -4,164 +4,369 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import override
 
 from .. import leanto_rt as rt
 from ..lean import list_flat_map_tr
 
-__all__: list[str] = ["Add", "Arr", "Assign", "Block", "Bool", "Chain", "ChainLink", "Even", "EvenSucc", "Expr", "Held", "HeldLink", "Hold", "IfPos", "Lit", "Mul", "Node", "Null", "Num", "Obj", "Odd", "OddSucc", "Skip", "Stmt", "Stop", "Str", "Tree", "Value", "Var", "Wrap", "Zero", "chain_codec", "chain_down", "chain_sum", "even_codec", "even_count", "even_of_nat", "expr_chain", "expr_codec", "expr_eval", "expr_render", "held_codec", "held_down", "held_sum", "hold_codec", "odd_codec", "odd_count", "odd_of_nat", "stmt_codec", "stmt_exec", "stmt_exec_list", "stmt_render", "stmt_render_list", "tree_codec", "tree_depth", "tree_full", "tree_labels", "tree_map_labels", "tree_path", "tree_render", "tree_size", "tree_size_list", "value_codec", "value_get_", "value_render", "value_render_pairs", "value_sample", "value_sum", "value_sum_pairs", "wrap_codec"]
+__all__: list[str] = ["Add", "Arr", "Assign", "Block", "Bool", "Chain", "Even", "EvenSucc", "Expr", "IfPos", "Link", "Lit", "Mul", "Node", "Null", "Num", "Obj", "Odd", "OddSucc", "Skip", "Stmt", "Str", "Tree", "Value", "Var", "Zero", "chain_codec", "chain_down", "chain_sum", "even_codec", "even_count", "even_of_nat", "expr_chain", "expr_codec", "expr_eval", "expr_render", "odd_codec", "odd_count", "odd_of_nat", "stmt_codec", "stmt_exec", "stmt_exec_list", "stmt_render", "stmt_render_list", "tree_codec", "tree_depth", "tree_full", "tree_labels", "tree_map_labels", "tree_path", "tree_render", "tree_size", "tree_size_list", "value_codec", "value_get_", "value_render", "value_render_pairs", "value_sample", "value_sum", "value_sum_pairs"]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Node:
     label: str
     children: tuple[Tree, ...]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Tree = Node
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Null:
     pass
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Bool:
     b: bool
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Num:
     n: int
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Str:
     s: str
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Arr:
     xs: tuple[Value, ...]
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Obj:
     kvs: tuple[tuple[str, Value], ...]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Value = Null | Bool | Num | Str | Arr | Obj
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Lit:
     n: int
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Var:
     x: str
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Add:
     a: Expr
     b: Expr
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Mul:
     a: Expr
     b: Expr
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Block:
     body: tuple[Stmt, ...]
     result: Expr
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Expr = Lit | Var | Add | Mul | Block
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Assign:
     x: str
     e: Expr
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class IfPos:
     cond: Expr
     then_s: tuple[Stmt, ...]
     else_s: tuple[Stmt, ...]
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Skip:
     pass
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Stmt = Assign | IfPos | Skip
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Zero:
     pass
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class EvenSucc:
     o: Odd
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Even = Zero | EvenSucc
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class OddSucc:
     e: Even
     alt: Even | None
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Odd = OddSucc
 
 
-@dataclass(frozen=True, slots=True)
-class ChainLink:
+@dataclass(frozen=True, slots=True, eq=False)
+class Link:
     n: int
     next: Chain | None
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-type Chain = ChainLink
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
 
-
-@dataclass(frozen=True, slots=True)
-class Wrap[A]:
-    val: A
-
-
-@dataclass(frozen=True, slots=True)
-class Hold[A]:
-    w: Wrap[A]
-
-
-@dataclass(frozen=True, slots=True)
-class Stop:
-    pass
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
-@dataclass(frozen=True, slots=True)
-class HeldLink:
-    n: int
-    next: Hold[Held]
-
-
-type Held = Stop | HeldLink
+type Chain = Link
 
 
 def _value_sum_for_in_loop(as2: tuple[Value, ...], as_: tuple[Value, ...], b: int) -> int:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:124)."""
+    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)."""
     i: int = 0
     while True:
         if i >= len(as_):
@@ -173,14 +378,16 @@ def _value_sum_for_in_loop(as2: tuple[Value, ...], as_: tuple[Value, ...], b: in
 
 
 def tree_size(x: Tree) -> int:
-    """Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:71)."""
+    """Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)."""
     match x:
         case Node(children=children):
             return 1 + tree_size_list(children)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_size_list(x: tuple[Tree, ...]) -> int:
-    """Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:74)."""
+    """Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)."""
     head_stack: tuple[Tree, ...] = rt.stack_new()
     depth: int = 0
     i: int = 0
@@ -206,14 +413,16 @@ def tree_size_list(x: tuple[Tree, ...]) -> int:
 
 
 def tree_labels(x: Tree) -> tuple[str, ...]:
-    """Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:79)."""
+    """Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:67)."""
     match x:
         case Node(label=label, children=children):
             return rt.list_cons(label, list_flat_map_tr(tree_labels, children))
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_depth(x: Tree) -> int:
-    """Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:83)."""
+    """Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:71)."""
     match x:
         case Node(children=children):
             def _f(x2: int, y: int) -> int:
@@ -222,36 +431,42 @@ def tree_depth(x: Tree) -> int:
                 else:
                     return x2
             return 1 + functools.reduce(_f, tuple(tree_depth(x4) for x4 in children), 0)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_map_labels(f: Callable[[str], str], x: Tree) -> Tree:
-    """Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:87)."""
+    """Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:75)."""
     match x:
         case Node(label=label, children=children):
             return Node(label=f(label), children=tuple(tree_map_labels(f, x2) for x2 in children))
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_render(x: Tree) -> str:
-    """Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:91)."""
+    """Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:79)."""
     match x:
         case Node(label=label, children=children):
             if len(children) == 0:
                 return label
             else:
                 return label + "(" + ",".join(tuple(tree_render(x2) for x2 in children)) + ")"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Tree")
 
 
 def tree_full(width: int, x: int, x2: str) -> Tree:
-    """Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:96)."""
+    """Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:84)."""
     if x == 0:
         return Node(label=x2, children=())
     else:
         n = rt.nat_sub(x, 1)
-        return Node(label=x2, children=tuple(tree_full(width, n, x2 + str(i)) for i in tuple(range(width))))
+        return Node(label=x2, children=tuple(tree_full(width, n, x2 + rt.nat_repr(i)) for i in tuple(range(width))))
 
 
 def tree_path(x: int) -> Tree:
-    """Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:101)."""
+    """Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
@@ -265,7 +480,7 @@ def tree_path(x: int) -> Tree:
                     n2 = rt.stack_top(n_stack)
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
-                    result = Node(label=str(n2), children=rt.list_cons(r2, ()))
+                    result = Node(label=rt.nat_repr(n2), children=(r2,))
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -276,7 +491,7 @@ def tree_path(x: int) -> Tree:
 
 
 def value_render(x: Value) -> str:
-    """Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:109)."""
+    """Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:97)."""
     match x:
         case Null():
             return "null"
@@ -286,17 +501,19 @@ def value_render(x: Value) -> str:
             else:
                 return "false"
         case Num(n=n):
-            return str(n)
+            return rt.nat_repr(n)
         case Str(s=s):
             return "\"" + s + "\""
         case Arr(xs=xs):
             return "[" + ",".join(tuple(value_render(x2) for x2 in xs)) + "]"
         case Obj(kvs=kvs):
             return "{" + ",".join(value_render_pairs(kvs)) + "}"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Value")
 
 
 def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
-    """Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:118)."""
+    """Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:106)."""
     fst_stack: tuple[str, ...] = rt.stack_new()
     snd_stack: tuple[Value, ...] = rt.stack_new()
     depth: int = 0
@@ -327,7 +544,7 @@ def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
 
 
 def value_sum(x: Value) -> int:
-    """Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:124)."""
+    """Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)."""
     match x:
         case Num(n=n):
             return n
@@ -342,7 +559,7 @@ def value_sum(x: Value) -> int:
 
 
 def value_sum_pairs(x: tuple[tuple[str, Value], ...]) -> int:
-    """Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:134)."""
+    """Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)."""
     snd_stack: tuple[Value, ...] = rt.stack_new()
     depth: int = 0
     i: int = 0
@@ -369,7 +586,7 @@ def value_sum_pairs(x: tuple[tuple[str, Value], ...]) -> int:
 
 
 def value_sample(x: int) -> Value:
-    """Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:139)."""
+    """Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
@@ -384,7 +601,7 @@ def value_sample(x: int) -> Value:
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
                     x282 = r2
-                    result = Obj(kvs=rt.list_cons(("n", Num(n=n2)), rt.list_cons(("inner", x282), rt.list_cons(("list", Arr(xs=rt.array_push(rt.array_push((), x282), Num(n=10)))), ()))))
+                    result = Obj(kvs=(("n", Num(n=n2)), ("inner", x282), ("list", Arr(xs=rt.array_push(rt.array_push((), x282), Num(n=10))))))
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -395,7 +612,7 @@ def value_sample(x: int) -> Value:
 
 
 def value_get_(v: Value, k: str) -> Value | None:
-    """Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:145)."""
+    """Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133)."""
     match v:
         case Obj(kvs=kvs):
             return rt.option_map(lambda x: x[1], next((x3 for x3 in kvs if x3[0] == k), None))
@@ -404,7 +621,7 @@ def value_get_(v: Value, k: str) -> Value | None:
 
 
 def expr_eval(env: tuple[tuple[str, int], ...], x: Expr) -> int:
-    """Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:154)."""
+    """Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)."""
     while True:
         match x:
             case Lit(n=n):
@@ -423,10 +640,12 @@ def expr_eval(env: tuple[tuple[str, int], ...], x: Expr) -> int:
             case Block(body=body, result=result):
                 env, x = stmt_exec_list(env, body), result
                 continue
+            case _:
+                rt.not_a_value(x, "Fixtures.Trees.Expr")
 
 
 def stmt_exec(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:161)."""
+    """Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)."""
     match x:
         case Assign(x=x2, e=e):
             return rt.list_cons((x2, expr_eval(env, e)), env)
@@ -437,10 +656,12 @@ def stmt_exec(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[str, int
                 return stmt_exec_list(env, else_s)
         case Skip():
             return env
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Stmt")
 
 
 def stmt_exec_list(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...]) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:166)."""
+    """Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)."""
     i: int = 0
     while True:
         if i >= len(x):
@@ -452,10 +673,10 @@ def stmt_exec_list(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...]) -> tup
 
 
 def expr_render(x: Expr) -> str:
-    """Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:173)."""
+    """Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)."""
     match x:
         case Lit(n=n):
-            return str(n)
+            return rt.nat_repr(n)
         case Var(x=x3):
             return x3
         case Add(a=a, b=b):
@@ -464,10 +685,12 @@ def expr_render(x: Expr) -> str:
             return expr_render(a2) + " * " + expr_render(b2)
         case Block(body=body, result=result):
             return "{ " + stmt_render_list(body) + expr_render(result) + " }"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Expr")
 
 
 def stmt_render(x: Stmt) -> str:
-    """Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:180)."""
+    """Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)."""
     match x:
         case Assign(x=x2, e=e):
             return x2 + " := " + expr_render(e)
@@ -475,10 +698,12 @@ def stmt_render(x: Stmt) -> str:
             return "if " + expr_render(cond) + " { " + stmt_render_list(then_s) + "} else { " + stmt_render_list(else_s) + "}"
         case Skip():
             return "skip"
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Stmt")
 
 
 def stmt_render_list(x: tuple[Stmt, ...]) -> str:
-    """Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:184)."""
+    """Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)."""
     head_stack: tuple[Stmt, ...] = rt.stack_new()
     depth: int = 0
     i: int = 0
@@ -504,20 +729,20 @@ def stmt_render_list(x: tuple[Stmt, ...]) -> str:
 
 
 def expr_chain(n: int) -> Expr:
-    """Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:189)."""
+    """Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)."""
     def _f(i: int) -> Stmt:
-        x3 = "x" + str(i)
+        x3 = "x" + rt.nat_repr(i)
         if i == 0:
             return Assign(x=x3, e=Lit(n=1))
         else:
-            return Assign(x=x3, e=Add(a=Var(x="x" + str(rt.nat_sub(i, 1))), b=Lit(n=1)))
+            return Assign(x=x3, e=Add(a=Var(x="x" + rt.nat_repr(rt.nat_sub(i, 1))), b=Lit(n=1)))
     assigns = tuple(map(_f, tuple(range(n))))
     x29: tuple[Stmt, ...] = ()
-    return Block(body=assigns + rt.list_cons(IfPos(cond=Var(x="x0"), then_s=rt.list_cons(Assign(x="y", e=Lit(n=7)), x29), else_s=rt.list_cons(Skip(), x29)), x29), result=Mul(a=Var(x="x" + str(rt.nat_sub(n, 1))), b=Lit(n=2)))
+    return Block(body=assigns + rt.list_cons(IfPos(cond=Var(x="x0"), then_s=rt.list_cons(Assign(x="y", e=Lit(n=7)), x29), else_s=rt.list_cons(Skip(), x29)), x29), result=Mul(a=Var(x="x" + rt.nat_repr(rt.nat_sub(n, 1))), b=Lit(n=2)))
 
 
 def even_of_nat(x: int) -> Even:
-    """Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:198)."""
+    """Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)."""
     if x == 0:
         return Zero()
     else:
@@ -526,7 +751,7 @@ def even_of_nat(x: int) -> Even:
 
 
 def odd_of_nat(x: int) -> Odd:
-    """Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:201)."""
+    """Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)."""
     if x == 0:
         return OddSucc(e=Zero(), alt=None)
     else:
@@ -539,7 +764,7 @@ def odd_of_nat(x: int) -> Odd:
 
 
 def even_count(x: Even) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:207)."""
+    """Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)."""
     match x:
         case Zero():
             return (1, 0)
@@ -548,10 +773,12 @@ def even_count(x: Even) -> tuple[int, int]:
             fst = x5[0]
             snd = x5[1]
             return (fst + 1, snd)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Even")
 
 
 def odd_count(x: Odd) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:211)."""
+    """Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)."""
     match x:
         case OddSucc(e=e, alt=alt):
             x2 = even_count(e)
@@ -563,15 +790,17 @@ def odd_count(x: Odd) -> tuple[int, int]:
             else:
                 y = 0
             return (fst + 1, snd + y)
+        case _:
+            rt.not_a_value(x, "Fixtures.Trees.Odd")
 
 
 def chain_down(x: int) -> Chain:
-    """Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:215)."""
+    """Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
         if x == 0:
-            result: Chain = ChainLink(n=0, next=None)
+            result: Chain = Link(n=0, next=None)
             while True:
                 if depth == 0:
                     return result
@@ -580,7 +809,7 @@ def chain_down(x: int) -> Chain:
                     n2 = rt.stack_top(n_stack)
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
-                    result = ChainLink(n=n2 + 1, next=r2)
+                    result = Link(n=n2 + 1, next=r2)
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -591,12 +820,12 @@ def chain_down(x: int) -> Chain:
 
 
 def chain_sum(x: Chain) -> int:
-    """Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:220)."""
+    """Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:208)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
         match x:
-            case ChainLink(n=n, next=next2):
+            case Link(n=n, next=next2):
                 if next2 is None:
                     result: int = n
                     while True:
@@ -615,56 +844,8 @@ def chain_sum(x: Chain) -> int:
                     depth = depth + 1
                     x = val
                     continue
-
-
-def held_down(x: int) -> Held:
-    """Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:225)."""
-    n_stack: tuple[int, ...] = rt.stack_new()
-    depth: int = 0
-    while True:
-        if x == 0:
-            result: Held = Stop()
-            while True:
-                if depth == 0:
-                    return result
-                else:
-                    depth = rt.nat_sub(depth, 1)
-                    n2 = rt.stack_top(n_stack)
-                    n_stack = rt.stack_pop(n_stack)
-                    r2 = result
-                    result = HeldLink(n=n2 + 1, next=Hold(w=Wrap(val=r2)))
-                    continue
-        else:
-            n = rt.nat_sub(x, 1)
-            n_stack = rt.stack_push(n_stack, n)
-            depth = depth + 1
-            x = n
-            continue
-
-
-def held_sum(x: Held) -> int:
-    """Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:230)."""
-    n_stack: tuple[int, ...] = rt.stack_new()
-    depth: int = 0
-    while True:
-        match x:
-            case Stop():
-                result: int = 0
-                while True:
-                    if depth == 0:
-                        return result
-                    else:
-                        depth = rt.nat_sub(depth, 1)
-                        n2 = rt.stack_top(n_stack)
-                        n_stack = rt.stack_pop(n_stack)
-                        r2 = result
-                        result = n2 + r2
-                        continue
-            case HeldLink(n=n, next=next2):
-                n_stack = rt.stack_push(n_stack, n)
-                depth = depth + 1
-                x = next2.w.val
-                continue
+            case _:
+                rt.not_a_value(x, "Fixtures.Trees.Chain")
 
 
 def _tree_codec() -> rt.Codec[Tree]:
@@ -919,7 +1100,7 @@ def _chain_codec() -> rt.Codec[Chain]:
     def decode(j: object, path: str) -> Chain:
         o = rt.decode_object(j, path, "a Chain (an object with a \"tag\")")
         rt.decode_tag(o, path, "Chain", ("link",))
-        return ChainLink(
+        return Link(
             n=rt.decode_field(o, path, "n", rt.nat_codec),
             next=rt.decode_field(o, path, "next", rt.option_codec(chain_codec)),
         )
@@ -929,66 +1110,3 @@ def _chain_codec() -> rt.Codec[Chain]:
 
 chain_codec: rt.Codec[Chain] = _chain_codec()
 """JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5)."""
-
-
-def wrap_codec[A](c_a: rt.Codec[A]) -> rt.Codec[Wrap[A]]:
-    """JSON codec of `Wrap` (Lean `Fixtures.Trees.Wrap`, docs/design.md §3.5)."""
-
-    def encode(v: Wrap[A]) -> rt.Json:
-        return {
-            "val": c_a.encode_value(v.val),
-        }
-
-    def decode(j: object, path: str) -> Wrap[A]:
-        o = rt.decode_object(j, path, "a Wrap (an object)")
-        return Wrap(
-            val=rt.decode_field(o, path, "val", c_a),
-        )
-
-    return rt.Codec(encode, decode)
-
-
-def hold_codec[A](c_a: rt.Codec[A]) -> rt.Codec[Hold[A]]:
-    """JSON codec of `Hold` (Lean `Fixtures.Trees.Hold`, docs/design.md §3.5)."""
-
-    def encode(v: Hold[A]) -> rt.Json:
-        return {
-            "w": wrap_codec(c_a).encode_value(v.w),
-        }
-
-    def decode(j: object, path: str) -> Hold[A]:
-        o = rt.decode_object(j, path, "a Hold (an object)")
-        return Hold(
-            w=rt.decode_field(o, path, "w", wrap_codec(c_a)),
-        )
-
-    return rt.Codec(encode, decode)
-
-
-def _held_codec() -> rt.Codec[Held]:
-    def encode(v: Held) -> rt.Json:
-        if isinstance(v, Stop):
-            return {
-                "tag": "stop",
-            }
-        return {
-            "tag": "link",
-            "n": rt.nat_codec.encode_value(v.n),
-            "next": hold_codec(held_codec).encode_value(v.next),
-        }
-
-    def decode(j: object, path: str) -> Held:
-        o = rt.decode_object(j, path, "a Held (an object with a \"tag\")")
-        tag = rt.decode_tag(o, path, "Held", ("stop", "link"))
-        if tag == "stop":
-            return Stop()
-        return HeldLink(
-            n=rt.decode_field(o, path, "n", rt.nat_codec),
-            next=rt.decode_field(o, path, "next", hold_codec(held_codec)),
-        )
-
-    return rt.Codec(encode, decode)
-
-
-held_codec: rt.Codec[Held] = _held_codec()
-"""JSON codec of `Held` (Lean `Fixtures.Trees.Held`, docs/design.md §3.5)."""

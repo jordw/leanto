@@ -4,9 +4,10 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import override
 
 from .. import leanto_rt as rt
-from ..lean import BEq, inst_b_eq_of_decidable_eq, inst_b_eq_option, inst_to_string_string, leanto_impl_string_to_nat_, list_elem_at_option_t, list_to_string
+from ..lean import BEq, inst_to_string_nat, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string
 
 __all__: list[str] = ["Holder_at_OptionT", "holder_at_option_t_codec", "holder_of_opts", "mk_holder", "parse_opts", "run_generic", "show_holder"]
 
@@ -29,8 +30,47 @@ class _Boxes[B]:
     count: int
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class _Leaf:
+    pass
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _Node[A]:
+    l: _Tree[A]
+    v: A
+    r: _Tree[A]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+type _Tree[A] = _Leaf | _Node[A]
+
+
 def _holder_last_at_option_t[T](h: Holder_at_OptionT[T]) -> Holder_at_OptionT[T]:
-    """Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:54)."""
+    """Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44)."""
     x = h.all
     return Holder_at_OptionT(v=_last_of_at_option_t(x), all=x)
 
@@ -115,66 +155,36 @@ def _lookup_at_option_t[A, T](inst: BEq[A], k: A, x: tuple[tuple[A, T | None], .
 
 
 def _pick_at_option_t[T](sel: Callable[[tuple[T | None, ...]], rt.Some[T | None] | None], xs: tuple[T | None, ...]) -> rt.Some[T | None] | None:
-    """Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:106)."""
+    """Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96)."""
     return sel(xs)
 
 
 def _some_last_at_option_t[T](xs: tuple[T | None, ...]) -> rt.Some[rt.Some[T | None] | None] | None:
-    """Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:85)."""
+    """Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75)."""
     return _last_of_at_option_option_t(tuple(rt.Some(val) for val in xs))
 
 
 def _trail_step_at_option_t[T](t2: _Trail_at_OptionT[T], x: T | None) -> _Trail_at_OptionT[T]:
-    """Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:123)."""
+    """Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:113)."""
     return _Trail_at_OptionT(log=rt.array_push(t2.log, x), last=rt.Some(x))
 
 
 def _trail_step_at_option_t_owned[T](t2: _Trail_at_OptionT[T], x: T | None) -> _Trail_at_OptionT[T]:
-    """Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT.owned` (Fixtures/GenericOption.lean:123)."""
+    """Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT.owned` (Fixtures/GenericOption.lean:113)."""
     return _Trail_at_OptionT(log=rt.push_owned(t2.log, x), last=rt.Some(x))
 
 
-def _last_of[A](x: tuple[A, ...]) -> A | None:
-    """Lean: `Fixtures.GenericOption.lastOf` (Fixtures/GenericOption.lean:11)."""
-    i: int = 0
-    while True:
-        if i >= len(x):
-            return None
-        else:
-            head = x[i]
-            if i + 1 >= len(x):
-                return head
-            else:
-                i = i + 1
-                continue
-
-
-def _has_some[A](inst: BEq[A], x: A, xs: tuple[A | None, ...]) -> bool:
-    """Lean: `Fixtures.GenericOption.hasSome` (Fixtures/GenericOption.lean:31)."""
-    return list_elem_at_option_t(inst_b_eq_option(inst), x, xs)
-
-
-def _has_some_last[A](inst: BEq[A], xs: tuple[A, ...], ys: tuple[A | None, ...]) -> bool:
-    """Lean: `Fixtures.GenericOption.hasSomeLast` (Fixtures/GenericOption.lean:35)."""
-    x = _last_of(xs)
-    if x is None:
-        return False
-    else:
-        val = x
-        return _has_some(inst, val, ys)
-
-
 def _show_opt(x: int | None) -> str:
-    """Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:41)."""
+    """Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)."""
     if x is None:
         return "-"
     else:
         val = x
-        return str(val)
+        return rt.nat_repr(val)
 
 
 def _show_nested(x: rt.Some[int | None] | None) -> str:
-    """Lean: `Fixtures.GenericOption.showNested` (Fixtures/GenericOption.lean:45)."""
+    """Lean: `Fixtures.GenericOption.showNested` (Fixtures/GenericOption.lean:35)."""
     if x is None:
         return "none"
     else:
@@ -183,22 +193,22 @@ def _show_nested(x: rt.Some[int | None] | None) -> str:
 
 
 def mk_holder(xs: tuple[int | None, ...]) -> Holder_at_OptionT[int]:
-    """Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:57)."""
+    """Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:47)."""
     return _holder_last_at_option_t(Holder_at_OptionT(v=None, all=xs))
 
 
 def show_holder(h: Holder_at_OptionT[int]) -> str:
-    """Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:60)."""
+    """Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50)."""
     return "v=" + _show_nested(h.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in h.all))
 
 
 def _last_of_opts[B](xs: tuple[B | None, ...]) -> rt.Some[B | None] | None:
-    """Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:70)."""
+    """Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60)."""
     return _last_of_at_option_t(xs)
 
 
 def _last_of_opts2[C](xs: tuple[C | None, ...]) -> rt.Some[C | None] | None:
-    """Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:73)."""
+    """Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63)."""
     x = _last_of_opts(xs)
     if x is None:
         return x
@@ -211,52 +221,52 @@ def _last_of_opts2[C](xs: tuple[C | None, ...]) -> rt.Some[C | None] | None:
 
 
 def _last_two_opts[B](xs: tuple[B | None, ...]) -> tuple[rt.Some[B | None] | None, rt.Some[B | None] | None]:
-    """Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:81)."""
+    """Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71)."""
     return _last_two_at_option_t(xs)
 
 
 def _some_last[B](xs: tuple[B, ...]) -> rt.Some[B | None] | None:
-    """Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:85)."""
+    """Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75)."""
     return _last_of_at_option_t(tuple(val for val in xs))
 
 
 def _lookup_opt[K, D](inst: BEq[K], k2: K, ps: tuple[tuple[K, D | None], ...]) -> rt.Some[D | None] | None:
-    """Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:89)."""
+    """Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79)."""
     return _lookup_at_option_t(inst, k2, ps)
 
 
 def _holder_opts[B](xs: tuple[B | None, ...]) -> Holder_at_OptionT[B]:
-    """Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:92)."""
+    """Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82)."""
     return _holder_last_at_option_t(Holder_at_OptionT(v=None, all=xs))
 
 
 def holder_of_opts[B](xs: tuple[B | None, ...]) -> Holder_at_OptionT[B]:
-    """Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:96)."""
+    """Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86)."""
     return _holder_opts(xs)
 
 
 def _mk_boxes[B](xs: tuple[B | None, ...]) -> _Boxes[B]:
-    """Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:104)."""
+    """Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94)."""
     return _Boxes(inner=_holder_opts(xs), count=len(xs))
 
 
 def _pick_last[B](xs: tuple[B | None, ...]) -> rt.Some[B | None] | None:
-    """Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:109)."""
+    """Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99)."""
     return _pick_at_option_t(_last_of_at_option_t, xs)
 
 
 def _pick_mapped[B, C](f: Callable[[B], C], xs: tuple[B | None, ...]) -> rt.Some[C | None] | None:
-    """Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:112)."""
+    """Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102)."""
     return _pick_at_option_t(lambda ys: _last_acc_at_option_t(None, ys), tuple(rt.option_map(f, x3) for x3 in xs))
 
 
 def _trail_opts[B](xs: tuple[B | None, ...]) -> _Trail_at_OptionT[B]:
-    """Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:126)."""
+    """Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)."""
     return functools.reduce(_trail_step_at_option_t_owned, xs, _Trail_at_OptionT(log=rt.own(()), last=None))
 
 
 def _trail_loop[B](t: _Trail_at_OptionT[B], x: tuple[B | None, ...]) -> _Trail_at_OptionT[B]:
-    """Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:131)."""
+    """Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121)."""
     i: int = 0
     t = _Trail_at_OptionT(log=rt.own(t.log), last=t.last)
     while True:
@@ -269,12 +279,12 @@ def _trail_loop[B](t: _Trail_at_OptionT[B], x: tuple[B | None, ...]) -> _Trail_a
 
 
 def _show_trail(t: _Trail_at_OptionT[int]) -> str:
-    """Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:136)."""
+    """Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:126)."""
     return list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in t.log)) + " " + _show_nested(t.last)
 
 
 def _show_nested3(x: rt.Some[rt.Some[int | None] | None] | None) -> str:
-    """Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:139)."""
+    """Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:129)."""
     if x is None:
         return "none"
     else:
@@ -283,13 +293,140 @@ def _show_nested3(x: rt.Some[rt.Some[int | None] | None] | None) -> str:
 
 
 def _show_boxes(b: _Boxes[int]) -> str:
-    """Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:143)."""
+    """Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)."""
     x8 = b.inner
-    return "count=" + str(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
+    return "count=" + rt.nat_repr(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
+
+
+def _tree_insert(x: _Tree[int], x2: int) -> _Tree[int]:
+    """Lean: `Fixtures.GenericOption.Tree.insert` (Fixtures/GenericOption.lean:144)."""
+    r_stack: tuple[_Tree[int], ...] = rt.stack_new()
+    v_stack: tuple[int, ...] = rt.stack_new()
+    l_stack: tuple[_Tree[int], ...] = rt.stack_new()
+    site_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    while True:
+        match x:
+            case _Leaf():
+                result: _Tree[int] = _Node(l=x, v=x2, r=x)
+                while True:
+                    if depth == 0:
+                        return result
+                    else:
+                        depth = rt.nat_sub(depth, 1)
+                        site = rt.stack_top(site_stack)
+                        site_stack = rt.stack_pop(site_stack)
+                        if site == 0:
+                            r4 = rt.stack_top(r_stack)
+                            r_stack = rt.stack_pop(r_stack)
+                            v2 = rt.stack_top(v_stack)
+                            v_stack = rt.stack_pop(v_stack)
+                            r22 = result
+                            result = _Node(l=r22, v=v2, r=r4)
+                            continue
+                        elif site == 1:
+                            l2 = rt.stack_top(l_stack)
+                            l_stack = rt.stack_pop(l_stack)
+                            v3 = rt.stack_top(v_stack)
+                            v_stack = rt.stack_pop(v_stack)
+                            r32 = result
+                            result = _Node(l=l2, v=v3, r=r32)
+                            continue
+                        else:
+                            rt.unreachable()
+            case _Node(l=l, v=v, r=r):
+                if x2 < v:
+                    r_stack = rt.stack_push(r_stack, r)
+                    v_stack = rt.stack_push(v_stack, v)
+                    site_stack = rt.stack_push(site_stack, 0)
+                    depth = depth + 1
+                    x = l
+                    continue
+                elif v < x2:
+                    l_stack = rt.stack_push(l_stack, l)
+                    v_stack = rt.stack_push(v_stack, v)
+                    site_stack = rt.stack_push(site_stack, 1)
+                    depth = depth + 1
+                    x = r
+                    continue
+                else:
+                    result2: _Tree[int] = x
+                    while True:
+                        if depth == 0:
+                            return result2
+                        else:
+                            depth = rt.nat_sub(depth, 1)
+                            site2 = rt.stack_top(site_stack)
+                            site_stack = rt.stack_pop(site_stack)
+                            if site2 == 0:
+                                r5 = rt.stack_top(r_stack)
+                                r_stack = rt.stack_pop(r_stack)
+                                v4 = rt.stack_top(v_stack)
+                                v_stack = rt.stack_pop(v_stack)
+                                r23 = result2
+                                result2 = _Node(l=r23, v=v4, r=r5)
+                                continue
+                            elif site2 == 1:
+                                l3 = rt.stack_top(l_stack)
+                                l_stack = rt.stack_pop(l_stack)
+                                v5 = rt.stack_top(v_stack)
+                                v_stack = rt.stack_pop(v_stack)
+                                r33 = result2
+                                result2 = _Node(l=l3, v=v5, r=r33)
+                                continue
+                            else:
+                                rt.unreachable()
+            case _:
+                rt.not_a_value(x, "Fixtures.GenericOption.Tree")
+
+
+def _tree_to_list[A](x: _Tree[A]) -> tuple[A, ...]:
+    """Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149)."""
+    match x:
+        case _Leaf():
+            return ()
+        case _Node(l=l, v=v, r=r):
+            return _tree_to_list(l) + (v,) + _tree_to_list(r)
+        case _:
+            rt.not_a_value(x, "Fixtures.GenericOption.Tree")
+
+
+def _tree_is_leaf[A](x: _Tree[A]) -> bool:
+    """Lean: `Fixtures.GenericOption.Tree.isLeaf` (Fixtures/GenericOption.lean:154)."""
+    match x:
+        case _Leaf():
+            return True
+        case _Node():
+            return False
+        case _:
+            rt.not_a_value(x, "Fixtures.GenericOption.Tree")
+
+
+def _tree_map[A, B](f: Callable[[A], B], x: _Tree[A]) -> _Tree[B]:
+    """Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159)."""
+    match x:
+        case _Leaf():
+            return _Leaf()
+        case _Node(l=l, v=v, r=r):
+            return _Node(l=_tree_map(f, l), v=f(v), r=_tree_map(f, r))
+        case _:
+            rt.not_a_value(x, "Fixtures.GenericOption.Tree")
+
+
+def _tree_opt[A](x: _Tree[A] | None) -> str:
+    """Lean: `Fixtures.GenericOption.treeOpt` (Fixtures/GenericOption.lean:164)."""
+    if x is None:
+        return "none"
+    else:
+        val = x
+        if _tree_is_leaf(val):
+            return "leaf"
+        else:
+            return "node"
 
 
 def _parse_opt(s: str) -> int | None:
-    """Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:146)."""
+    """Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:169)."""
     if s == "-":
         return None
     else:
@@ -297,7 +434,7 @@ def _parse_opt(s: str) -> int | None:
 
 
 def parse_opts(arg: str) -> tuple[int | None, ...]:
-    """Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:148)."""
+    """Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:171)."""
     if arg == "":
         return ()
     else:
@@ -305,27 +442,27 @@ def parse_opts(arg: str) -> tuple[int | None, ...]:
 
 
 def run_generic(w: str, arg: str) -> str:
-    """Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:152)."""
-    x18: BEq[str] = BEq(beq=lambda a, b: a == b)
+    """Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:175)."""
+    x21: BEq[str] = BEq(beq=lambda a, b: a == b)
     xs = parse_opts(arg)
     if w == "last":
         return _show_nested(_last_of_at_option_t(xs))
     elif w == "acc":
         return _show_nested(_last_acc_at_option_t(None, xs))
     elif w == "lookup":
-        def _f(x13: tuple[int | None, int]) -> tuple[str, int | None]:
-            fst2 = x13[0]
-            snd2 = x13[1]
-            return ("k" + str(snd2), fst2)
-        return _show_nested(_lookup_at_option_t(x18, "k1", tuple(map(_f, rt.list_zip_idx(xs, 0)))))
+        def _f(x16: tuple[int | None, int]) -> tuple[str, int | None]:
+            fst2 = x16[0]
+            snd2 = x16[1]
+            return ("k" + rt.nat_repr(snd2), fst2)
+        return _show_nested(_lookup_at_option_t(x21, "k1", tuple(map(_f, rt.list_zip_idx(xs, 0)))))
     elif w == "two":
-        x43 = _last_two_at_option_t(xs)
-        fst3 = x43[0]
-        snd3 = x43[1]
+        x48 = _last_two_at_option_t(xs)
+        fst3 = x48[0]
+        snd3 = x48[1]
         return _show_nested(fst3) + " " + _show_nested(snd3)
     elif w == "unit":
-        x53 = _last_of_at_unit(tuple(None for _ in xs))
-        if x53 is None:
+        x58 = _last_of_at_unit(tuple(None for _ in xs))
+        if x58 is None:
             return "none"
         else:
             return "some ()"
@@ -336,26 +473,26 @@ def run_generic(w: str, arg: str) -> str:
     elif w == "opts2":
         return _show_nested(_last_of_opts2(xs))
     elif w == "twoOpts":
-        x74 = _last_two_opts(xs)
-        fst4 = x74[0]
-        snd4 = x74[1]
+        x79 = _last_two_opts(xs)
+        fst4 = x79[0]
+        snd4 = x79[1]
         return _show_nested(fst4) + " " + _show_nested(snd4)
     elif w == "someLast":
-        def _f2(x9: int | None) -> int:
-            if x9 is None:
+        def _f2(x12: int | None) -> int:
+            if x12 is None:
                 return 0
             else:
-                val = x9
-                return val
+                val2 = x12
+                return val2
         return _show_nested(_some_last(tuple(map(_f2, xs))))
     elif w == "someLast3":
         return _show_nested3(_some_last_at_option_t(xs))
     elif w == "lookupOpt":
-        def _f3(x4: tuple[int | None, int]) -> tuple[str, int | None]:
-            fst = x4[0]
-            snd = x4[1]
-            return ("k" + str(snd), fst)
-        return _show_nested(_lookup_opt(x18, "k1", tuple(map(_f3, rt.list_zip_idx(xs, 0)))))
+        def _f3(x7: tuple[int | None, int]) -> tuple[str, int | None]:
+            fst = x7[0]
+            snd = x7[1]
+            return ("k" + rt.nat_repr(snd), fst)
+        return _show_nested(_lookup_opt(x21, "k1", tuple(map(_f3, rt.list_zip_idx(xs, 0)))))
     elif w == "holderOpts":
         return show_holder(holder_of_opts(xs))
     elif w == "boxes":
@@ -363,24 +500,7 @@ def run_generic(w: str, arg: str) -> str:
     elif w == "pickLast":
         return _show_nested(_pick_last(xs))
     elif w == "pickMapped":
-        return _show_nested(_pick_mapped(lambda x: x + 10, xs))
-    elif w == "hasSome":
-        x124: BEq[int] = inst_b_eq_of_decidable_eq(lambda a, b: a == b)
-        y: str
-        if _has_some(x124, 3, xs):
-            y = "true"
-        else:
-            y = "false"
-        y2: str
-        if _has_some_last(x124, rt.filter_map(lambda a2: a2, xs), xs):
-            y2 = "true"
-        else:
-            y2 = "false"
-        x137 = y + " " + y2 + " "
-        if _has_some_last(x124, rt.list_cons(7, ()), xs):
-            return x137 + "true"
-        else:
-            return x137 + "false"
+        return _show_nested(_pick_mapped(lambda x4: x4 + 10, xs))
     elif w == "trail":
         return _show_trail(rt.freeze_fields(_trail_opts(xs), "log"))
     elif w == "trailKeep":
@@ -391,9 +511,28 @@ def run_generic(w: str, arg: str) -> str:
     elif w == "trailLoop":
         t2 = _trail_opts(xs)
         t2 = rt.freeze_fields(t2, "log")
-        u2 = _trail_loop(t2, xs + rt.list_cons(None, ()))
+        u2 = _trail_loop(t2, xs + (None,))
         u2 = rt.freeze_fields(u2, "log")
         return _show_trail(u2) + " | " + _show_trail(t2)
+    elif w == "tree":
+        def _f4(x2: int | None) -> int:
+            if x2 is None:
+                return 0
+            else:
+                val = x2
+                return val
+        t3 = functools.reduce(_tree_insert, tuple(map(_f4, xs)), _Leaf())
+        y: str
+        if _tree_is_leaf(t3):
+            y = "true"
+        else:
+            y = "false"
+        y2: _Tree[int] | None
+        if len(xs) == 0:
+            y2 = None
+        else:
+            y2 = t3
+        return list_to_string(inst_to_string_nat(), _tree_to_list(t3)) + " " + list_to_string(inst_to_string_string(), _tree_to_list(_tree_map(lambda n: rt.nat_repr(n), t3))) + " " + y + " " + _tree_opt(y2) + " " + _tree_opt(None)
     else:
         return "unknown"
 

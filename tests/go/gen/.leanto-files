@@ -37,6 +37,7 @@ fixtures/updates/updates.go
 fixtures/userinstances/userinstances.go
 fixtures/visibility/visibility.go
 go.mod
+internal/leanfn/leanfn.go
 lean/lean.go
 rt/json.go
 rt/rt.go

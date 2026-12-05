@@ -6,7 +6,7 @@ package perf
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -401,8 +401,8 @@ func digitsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 		if p == rt.StrUtf8Size(s) {
 			return acc
 		}
-		x6 := p.Add(lean.CharUtf8Size(rt.StrGet(s, p)))
-		if lean.CharIsDigit(rt.StrGet(s, p)) {
+		x6 := p.Add(leanfn.CharUtf8Size(rt.StrGet(s, p)))
+		if leanfn.CharIsDigit(rt.StrGet(s, p)) {
 			p, acc, x = x6, acc.Add(rt.NatOf(1)), n
 			continue
 		}
@@ -450,7 +450,7 @@ func fieldsGo(s string, p rt.Nat, acc rt.Nat, x rt.Nat) rt.Nat {
 		if q == rt.StrUtf8Size(s) {
 			return acc2
 		}
-		p, acc, x = q.Add(lean.CharUtf8Size(rt.StrGet(s, q))), acc2, n
+		p, acc, x = q.Add(leanfn.CharUtf8Size(rt.StrGet(s, q))), acc2, n
 	}
 }
 

@@ -32,7 +32,7 @@ def _round_up(n: int) -> int:
 
 def _private_fixtures_visibility_0_fixtures_visibility_label(n: int) -> str:
     """Lean: `_private.Fixtures.Visibility.0.Fixtures.Visibility.label` (Fixtures/Visibility.lean:28)."""
-    return str(n) + " cents"
+    return rt.nat_repr(n) + " cents"
 
 
 def _total(xs: tuple[int, ...]) -> int:

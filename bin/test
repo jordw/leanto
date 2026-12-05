@@ -30,7 +30,8 @@
 #   2b. explore: tests/explore/run.sh (Paxos and its mutants, bounded
 #      exhaustive exploration) must give the expected verdicts, and its
 #      output must match tests/explore/explore.txt
-#   9. Python: snapshot of the generated package (tests/py/gen),
+#   9. Python: snapshot of the generated package (tests/py/gen, and
+#      tests/py/pyonly from Fixtures/PyOnly.lean),
 #      pyright --strict over it and
 #      the tests, every module imported with warnings as errors, pytest
 #  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
@@ -248,6 +249,15 @@ check "$tmp/javagen" tests/java/gen
 echo "== python: snapshot"
 devpkg lake exe leanto gen Fixtures --to py --out "/work/$rel/pygen" > /dev/null
 check "$tmp/pygen" tests/py/gen
+# shapes only Python is tested on so far (Fixtures/PyOnly.lean)
+devpkg lake exe leanto gen Fixtures.PyOnly --to py --out "/work/$rel/pyonly" > /dev/null
+check "$tmp/pyonly" tests/py/pyonly
+# two modules that would be one Python file: an error, not one file over
+# the other (Fixtures/PyClash.lean)
+if devpkg lake exe leanto gen Fixtures.PyClash --to py --out "/work/$rel/pyclash" > /dev/null 2> "$tmp/PyClash.txt"; then
+  echo "leanto gen Fixtures.PyClash --to py: expected an error" >&2; exit 1
+fi
+check "$tmp/PyClash.txt" tests/errors/PyClash.txt
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
   exit 1

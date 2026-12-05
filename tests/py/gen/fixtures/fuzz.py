@@ -4,7 +4,7 @@ from __future__ import annotations
 import functools
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Literal, override
 
 from .. import leanto_rt as rt
 from ..fixtures.cases import run
@@ -419,6 +419,13 @@ class MapOut:
     size: int
     snapshot: Mapping[Key, int]
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "m", self.m)
+        rt.freeze_map_field(self, "pairs", self.pairs)
+        rt.freeze_map_field(self, "keys", self.keys)
+        rt.freeze_map_field(self, "strs", self.strs)
+        rt.freeze_map_field(self, "snapshot", self.snapshot)
+
 
 @dataclass(frozen=True, slots=True)
 class _MapSt:
@@ -428,6 +435,13 @@ class _MapSt:
     strs: Mapping[str, None]
     gets: tuple[int | None, ...]
     snapshot: Mapping[Key, int]
+
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "m", self.m)
+        rt.freeze_map_field(self, "pairs", self.pairs)
+        rt.freeze_map_field(self, "keys", self.keys)
+        rt.freeze_map_field(self, "strs", self.strs)
+        rt.freeze_map_field(self, "snapshot", self.snapshot)
 
 
 @dataclass(frozen=True, slots=True)
@@ -441,6 +455,9 @@ class Mach:
     maps: tuple[Mapping[int, int], ...]
     log: tuple[int, ...]
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "m", self.m)
+
 
 @dataclass(frozen=True, slots=True)
 class AliasIn:
@@ -449,26 +466,74 @@ class AliasIn:
     script: tuple[int, ...]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Circle:
     r: int
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Rect:
     w: int
     h: int
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Named:
     tag: str
     inner: Shape | None
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Dot:
     pass
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Shape = Circle | Rect | Named | Dot
@@ -477,16 +542,40 @@ type Shape = Circle | Rect | Named | Dot
 type Color = Literal["red", "green", "blue"]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Leaf:
     pass
 
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
 
-@dataclass(frozen=True, slots=True)
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class Node:
     l: Tree
     v: int
     r: Tree
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
 
 
 type Tree = Leaf | Node
@@ -518,6 +607,10 @@ class Rec:
     tree: Tree
     tag: str
 
+    def __post_init__(self) -> None:
+        rt.freeze_map_field(self, "m", self.m)
+        rt.freeze_map_field(self, "hs", self.hs)
+
 
 @dataclass(frozen=True, slots=True)
 class TreeIn:
@@ -531,7 +624,7 @@ class TreeStats:
 
 
 def _opt_probe_find(x: tuple[rt.Some[int | None] | None, ...]) -> rt.Some[rt.Some[int | None] | None] | None:
-    """Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:270)."""
     i: int = 0
     while True:
         if i >= len(x):
@@ -546,7 +639,7 @@ def _opt_probe_find(x: tuple[rt.Some[int | None] | None, ...]) -> rt.Some[rt.Som
 
 
 def _opt_probe_foldl(x: int, x2: tuple[int | None, ...]) -> int:
-    """Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:270)."""
     i: int = 0
     while True:
         if i >= len(x2):
@@ -563,7 +656,7 @@ def _opt_probe_foldl(x: int, x2: tuple[int | None, ...]) -> int:
 
 
 def _opt_probe_filter_tr_loop(a: tuple[int | None, ...], a2: tuple[int | None, ...]) -> tuple[int | None, ...]:
-    """Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:270)."""
     a2 = rt.rev_own(a2)
     i: int = 0
     while True:
@@ -580,7 +673,7 @@ def _opt_probe_filter_tr_loop(a: tuple[int | None, ...], a2: tuple[int | None, .
 
 
 def _opt_probe_map_tr_loop(a: tuple[rt.Some[int | None] | None, ...], a2: tuple[int | None, ...]) -> tuple[int | None, ...]:
-    """Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:270)."""
     a2 = rt.rev_own(a2)
     i: int = 0
     while True:
@@ -608,7 +701,7 @@ def nat_probe(x: NatIn) -> NatOut:
     else:
         y2 = b
     x31 = a
-    return NatOut(add=a + b, sub=rt.nat_sub(a, b), mul=a * b, div=rt.nat_div(a, b), mod=rt.nat_mod(a, b), shl=a << rt.nat_mod(x8, 300), shr=a >> x8, land=a & b, lor=a | b, xor=a ^ b, pow=a ** rt.nat_mod(x8, 9), lt=a < b, le=a <= b, eq=a == b, max=y, min=y2, pred=rt.nat_sub(a, 1), repr=str(a), to_u8=a & 0xFF, to_u16=a & 0xFFFF, to_u32=a & 0xFFFF_FFFF, to_u64=a & 0xFFFF_FFFF_FFFF_FFFF, to_int=x31, sub_int=x31 - b)
+    return NatOut(add=a + b, sub=rt.nat_sub(a, b), mul=a * b, div=rt.nat_div(a, b), mod=rt.nat_mod(a, b), shl=a << rt.nat_mod(x8, 300), shr=a >> x8, land=a & b, lor=a | b, xor=a ^ b, pow=rt.nat_pow(a, rt.nat_mod(x8, 9)), lt=a < b, le=a <= b, eq=a == b, max=y, min=y2, pred=rt.nat_sub(a, 1), repr=rt.nat_repr(a), to_u8=a & 0xFF, to_u16=a & 0xFFFF, to_u32=a & 0xFFFF_FFFF, to_u64=a & 0xFFFF_FFFF_FFFF_FFFF, to_int=x31, sub_int=x31 - b)
 
 
 def int_probe(x: IntIn) -> IntOut:
@@ -627,7 +720,7 @@ def int_probe(x: IntIn) -> IntOut:
         y2 = a
     else:
         y2 = b
-    return IntOut(add=a + b, sub=a - b, mul=a * b, div=rt.int_div(a, b), mod=rt.int_mod(a, b), ediv=rt.int_div(a, b), emod=rt.int_mod(a, b), bmod=int_bmod(a, x3), neg=-a, to_nat=max(a, 0), nat_abs=abs(a), lt=a < b, le=a <= b, eq=a == b, max=y, min=y2, pow=int_pow(a, rt.nat_mod(x3, 7)), repr=str(a), div_nat=rt.int_div(a, n), mod_nat=rt.int_mod(a, n))
+    return IntOut(add=a + b, sub=a - b, mul=a * b, div=rt.int_div(a, b), mod=rt.int_mod(a, b), ediv=rt.int_div(a, b), emod=rt.int_mod(a, b), bmod=int_bmod(a, x3), neg=-a, to_nat=max(a, 0), nat_abs=abs(a), lt=a < b, le=a <= b, eq=a == b, max=y, min=y2, pow=int_pow(a, rt.nat_mod(x3, 7)), repr=rt.nat_repr(a), div_nat=rt.int_div(a, n), mod_nat=rt.int_mod(a, n))
 
 
 def uint_probe(x: UIn) -> UOut:
@@ -645,7 +738,7 @@ def uint_probe(x: UIn) -> UOut:
     a4 = x.a64
     b4 = x.b64
     w64 = U64Out(add=(a4 + b4) & 0xFFFF_FFFF_FFFF_FFFF, sub=(a4 - b4) & 0xFFFF_FFFF_FFFF_FFFF, mul=(a4 * b4) & 0xFFFF_FFFF_FFFF_FFFF, div=rt.nat_div(a4, b4), mod=rt.nat_mod(a4, b4), land=a4 & b4, lor=a4 | b4, xor=a4 ^ b4, shl=(a4 << (b4 % 64)) & 0xFFFF_FFFF_FFFF_FFFF, shr=a4 >> (b4 % 64), compl=~a4 & 0xFFFF_FFFF_FFFF_FFFF, neg=(0 - a4) & 0xFFFF_FFFF_FFFF_FFFF, lt=a4 < b4, le=a4 <= b4, eq=a4 == b4, to_nat=a4, of_nat=x19 & 0xFFFF_FFFF_FFFF_FFFF)
-    return UOut(w8=w8, w16=w16, w32=w32, w64=w64, conv=rt.list_cons(a4 & 0xFF, rt.list_cons(a4 & 0xFFFF, rt.list_cons(a4 & 0xFFFF_FFFF, rt.list_cons(a & 0xFFFF_FFFF_FFFF_FFFF, rt.list_cons(a3 & 0xFFFF_FFFF_FFFF_FFFF, rt.list_cons(a2 & 0xFFFF_FFFF, rt.list_cons((a4 * a4) & 0xFFFF_FFFF_FFFF_FFFF, rt.list_cons((a3 * a3) & 0xFFFF_FFFF, ())))))))))
+    return UOut(w8=w8, w16=w16, w32=w32, w64=w64, conv=(a4 & 0xFF, a4 & 0xFFFF, a4 & 0xFFFF_FFFF, a & 0xFFFF_FFFF_FFFF_FFFF, a3 & 0xFFFF_FFFF_FFFF_FFFF, a2 & 0xFFFF_FFFF, (a4 * a4) & 0xFFFF_FFFF_FFFF_FFFF, (a3 * a3) & 0xFFFF_FFFF))
 
 
 def _flatten(o: rt.Some[int | None] | None) -> int | None:
@@ -654,14 +747,11 @@ def _flatten(o: rt.Some[int | None] | None) -> int | None:
         return None
     else:
         val = o.value
-        if val is None:
-            return None
-        else:
-            return val
+        return val
 
 
 def opt_probe(x: OptIn) -> OptOut:
-    """Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:270)."""
     x2 = x.xs
     x3: tuple[int | None, ...] = ()
     flat = _opt_probe_map_tr_loop(x2, x3)
@@ -675,7 +765,7 @@ def opt_probe(x: OptIn) -> OptOut:
                 else:
                     val = a2
                     if x.d < val:
-                        y2 = rt.Err("big " + str(val))
+                        y2 = rt.Err("big " + rt.nat_repr(val))
                     else:
                         y2 = rt.Ok(val + 1)
             case rt.Err():
@@ -687,15 +777,18 @@ def opt_probe(x: OptIn) -> OptOut:
         match x4:
             case rt.Ok(value=a4):
                 y3 = rt.Some(a4)
-            case rt.Err():
-                y3 = None
-        x22 = x.o
+            case rt.Err(error=a3):
+                if a3 == "":
+                    y3 = rt.Some(None)
+                else:
+                    y3 = None
+        x26 = x.o
         def jp(y4: int | None) -> OptOut:
             y5: int
-            if x22 is None:
+            if x26 is None:
                 y5 = 0
             else:
-                val2 = x22.value
+                val2 = x26.value
                 if val2 is None:
                     y5 = 1
                 else:
@@ -704,13 +797,13 @@ def opt_probe(x: OptIn) -> OptOut:
                         y5 = 2
                     else:
                         y5 = 3
-            x26 = x.u
-            if x26 is None:
-                return OptOut(xs=x2, flat=flat, somes=x16, first_some=x17, sum=x19, e=x4, e_mapped=y, e_bound=y2, e_opt=y3, o=x22, o_join=y4, o_depth=y5, u=x26, u_some=False)
+            x30 = x.u
+            if x30 is None:
+                return OptOut(xs=x2, flat=flat, somes=x16, first_some=x17, sum=x19, e=x4, e_mapped=y, e_bound=y2, e_opt=y3, o=x26, o_join=y4, o_depth=y5, u=x30, u_some=False)
             else:
-                return OptOut(xs=x2, flat=flat, somes=x16, first_some=x17, sum=x19, e=x4, e_mapped=y, e_bound=y2, e_opt=y3, o=x22, o_join=y4, o_depth=y5, u=x26, u_some=True)
-        if x22 is not None:
-            val6 = x22.value
+                return OptOut(xs=x2, flat=flat, somes=x16, first_some=x17, sum=x19, e=x4, e_mapped=y, e_bound=y2, e_opt=y3, o=x26, o_join=y4, o_depth=y5, u=x30, u_some=True)
+        if x26 is not None:
+            val6 = x26.value
             if val6 is not None:
                 val7 = val6.value
                 return jp(val7)
@@ -729,7 +822,7 @@ def opt_probe(x: OptIn) -> OptOut:
 
 
 def char_probe(x: CharIn) -> CharOut:
-    """Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:314)."""
+    """Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:312)."""
     c = x.c
     s = c
     x12 = rt.char_of_nat(x.n)
@@ -738,33 +831,33 @@ def char_probe(x: CharIn) -> CharOut:
 
 
 def str_probe(x: StrIn) -> StrOut:
-    """Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:363)."""
+    """Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:361)."""
     s = x.s
-    x7 = x.c
-    x9 = x.p
-    x11 = tuple(s)
-    x15 = x.r
-    x22 = x.n
-    return StrOut(length=len(s), bytes=rt.string_utf8_size(s), push=s + x7, append=s + x9, chars=x11, rev="".join(x11[::-1]), split_on=rt.string_split_on(s, x9), replace=rt.string_replace(s, x9, x15), starts_with=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_1, b_1: a_1 == b_1), tuple(x9), tuple(s)), ends_with=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_2, b_2: a_2 == b_2), tuple(x9)[::-1], tuple(s)[::-1]), contains=any(x_1 == x7 for x_1 in tuple(s)), contains_str=rt.string_contains(s, x9), is_prefix_of=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_3, b_3: a_3 == b_3), tuple(x9), tuple(s)), take="".join(tuple(s)[:x22]), drop="".join(tuple(s)[x22:]), take_end=leanto_impl_string_take_end(s, x22), drop_end=leanto_impl_string_drop_end(s, x22), join=x15.join(rt.list_cons(s, rt.list_cons(x9, rt.list_cons(s, ())))), lt=s < x9, le=not x9 < s, eq=s == x9, cmp=leanto_impl_string_compare(s, x9), to_nat_opt=leanto_impl_string_to_nat_(s), to_int_opt=leanto_impl_string_to_int_(s), trim=leanto_impl_string_trim_ascii_end("".join(list_drop_while(char_is_whitespace, tuple(s)))), front=string_slice_front(s), back=string_slice_back(s), get=rt.string_get(s, x22), find_c=rt.option_map(lambda x2: x2, rt.string_find(s, lambda c: c == x7, 0)))
+    x9 = x.c
+    x11 = x.p
+    x13 = tuple(s)
+    x17 = x.r
+    x24 = x.n
+    return StrOut(length=len(s), bytes=rt.string_utf8_size(s), push=s + x9, append=s + x11, chars=x13, rev="".join(x13[::-1]), split_on=rt.string_split_on(s, x11), replace=rt.string_replace(s, x11, x17), starts_with=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_1, b_1: a_1 == b_1), tuple(x11), tuple(s)), ends_with=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_2, b_2: a_2 == b_2), tuple(x11)[::-1], tuple(s)[::-1]), contains=any(x_1 == x9 for x_1 in tuple(s)), contains_str=rt.string_contains(s, x11), is_prefix_of=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_3, b_3: a_3 == b_3), tuple(x11), tuple(s)), take="".join(tuple(s)[:x24]), drop="".join(tuple(s)[x24:]), take_end=leanto_impl_string_take_end(s, x24), drop_end=leanto_impl_string_drop_end(s, x24), join=x17.join((s, x11, s)), lt=s < x11, le=not x11 < s, eq=s == x11, cmp=leanto_impl_string_compare(s, x11), to_nat_opt=leanto_impl_string_to_nat_(s), to_int_opt=leanto_impl_string_to_int_(s), trim=leanto_impl_string_trim_ascii_end("".join(list_drop_while(char_is_whitespace, tuple(s)))), front=string_slice_front(s), back=string_slice_back(s), get=rt.string_get(s, x24), find_c=rt.option_map(lambda x2: x2 * 2, rt.string_find(s, lambda c: c == x9, 0)))
 
 
 def strs_probe(x: OpIn) -> Text:
-    """Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389)."""
-    return Text(text=run_strs(x.op, x.s + "|" + x.p + "|" + x.r + "|" + str(x.n)))
+    """Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:387)."""
+    return Text(text=run_strs(x.op, x.s + "|" + x.p + "|" + x.r + "|" + rt.nat_repr(x.n)))
 
 
 def pos_probe(x: OpIn) -> Text:
-    """Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392)."""
-    return Text(text=run_pos(x.op, x.s + "|" + x.p + "|" + str(x.n)))
+    """Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:390)."""
+    return Text(text=run_pos(x.op, x.s + "|" + x.p + "|" + rt.nat_repr(x.n)))
 
 
 def cases_probe(x: OpIn) -> Text:
-    """Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395)."""
+    """Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:393)."""
     return Text(text=run(x.op, x.s))
 
 
 def list_probe(x: ListIn) -> ListOut:
-    """Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:444)."""
+    """Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:442)."""
     xs = x.xs
     ys = x.ys
     i = x.i
@@ -788,7 +881,7 @@ def list_probe(x: ListIn) -> ListOut:
 
 
 def _map_step(st: _MapSt, op: MapOp) -> _MapSt:
-    """Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:498)."""
+    """Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:496)."""
     match op:
         case Insert(k=k, v=v):
             return replace(st, m=rt.map_insert(st.m, k, v), keys=rt.map_insert(st.keys, k, None), strs=rt.map_insert(st.strs, k.s, None))
@@ -798,7 +891,7 @@ def _map_step(st: _MapSt, op: MapOp) -> _MapSt:
         case Get(k=k3):
             x20 = st.m
             x21 = st.pairs
-            return replace(st, m=x20, pairs=x21, gets=rt.append_owned(st.gets, rt.list_cons(x20.get(k3), rt.list_cons(x21.get((k3.s, max(k3.n, 0))), ()))))
+            return replace(st, m=x20, pairs=x21, gets=rt.append_owned(st.gets, (x20.get(k3), x21.get((k3.s, max(k3.n, 0))))))
         case Alter(k=k4, d=d):
             def _f(o: int | None) -> int | None:
                 if o is None:
@@ -816,10 +909,12 @@ def _map_step(st: _MapSt, op: MapOp) -> _MapSt:
             x65 = st.pairs
             x66 = (s, n)
             return replace(st, pairs=rt.map_insert(x65, x66, rt.map_get_d(x65, x66, 0) + 1))
+        case _:
+            rt.not_a_value(op, "Fixtures.Fuzz.MapOp")
 
 
 def map_probe(x: MapIn) -> MapOut:
-    """Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:509)."""
+    """Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:507)."""
     x5: Mapping[Key, int] = {}
     x9: Mapping[tuple[str, int], int] = {}
     x12: Mapping[Key, None] = {}
@@ -830,7 +925,7 @@ def map_probe(x: MapIn) -> MapOut:
 
 
 def _mach_step(st: Mach, op: int) -> Mach:
-    """Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:536)."""
+    """Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:534)."""
     x6 = op >> 4
     x9 = rt.nat_mod(op, 16)
     if x9 == 0:
@@ -882,47 +977,51 @@ def _mach_step(st: Mach, op: int) -> Mach:
     else:
         x252 = st.s
         x253 = st.strs
-        return replace(st, s="".join(functools.reduce(lambda x12, x22: rt.strbuf_add(x12, x22), x253, [x252])), strs=x253 + rt.list_cons(x252, ()))
+        return replace(st, s=rt.strbuf_str(functools.reduce(lambda x12, x22: rt.strbuf_add(x12, x22), x253, [x252])), strs=x253 + (x252,))
 
 
 def alias_probe(x: AliasIn) -> Mach:
-    """Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:563)."""
+    """Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:561)."""
     x3 = x.start
     x6: tuple[int, ...] = ()
     x12: Mapping[int, int] = {}
-    return functools.reduce(_mach_step, x.script, Mach(cur=x3, kept=rt.list_cons(x3, ()), xs=x6, s=x.s, strs=(), m=x12, maps=(), log=x6))
+    return functools.reduce(_mach_step, x.script, Mach(cur=x3, kept=(x3,), xs=x6, s=x.s, strs=(), m=x12, maps=(), log=x6))
 
 
 def echo_rec(r: Rec) -> Rec:
-    """Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:606)."""
+    """Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:604)."""
     return r
 
 
 def echo_tree(x: TreeIn) -> TreeIn:
-    """Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:611)."""
+    """Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:609)."""
     return x
 
 
 def _tree_size(x: Tree) -> int:
-    """Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:613)."""
+    """Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611)."""
     match x:
         case Leaf():
             return 0
         case Node(l=l, r=r):
             return _tree_size(l) + 1 + _tree_size(r)
+        case _:
+            rt.not_a_value(x, "Fixtures.Fuzz.Tree")
 
 
 def _tree_sum(x: Tree) -> int:
-    """Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:617)."""
+    """Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615)."""
     match x:
         case Leaf():
             return 0
         case Node(l=l, v=v, r=r):
             return _tree_sum(l) + v + _tree_sum(r)
+        case _:
+            rt.not_a_value(x, "Fixtures.Fuzz.Tree")
 
 
 def tree_summary(x: TreeIn) -> TreeStats:
-    """Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:625)."""
+    """Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:623)."""
     x2 = x.t
     return TreeStats(size=_tree_size(x2), sum=_tree_sum(x2))
 

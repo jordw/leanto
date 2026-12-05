@@ -46,8 +46,42 @@ type DecodeError struct {
 
 func (e *DecodeError) Error() string { return e.Path + ": " + e.Message }
 
-func decodeFail(path, message string) {
-	panic(&DecodeError{Path: path, Message: message})
+func decodeFail(path *Path, message string) {
+	panic(&DecodeError{Path: path.String(), Message: message})
+}
+
+// Path is the JSON path of a value being decoded: a link to the path of
+// its parent, rendered ($.items[2].qty) only when a decoder fails, so
+// decoding a value nested d deep costs O(d), not O(d²) (audit/go G3).
+// The nil *Path is $, the whole document.
+type Path struct {
+	up     *Path
+	isRoot bool // a path given as text: root
+	root   string
+	key    string
+	idx    int // -1: an object key
+}
+
+// RootPath is a path given as text (DecodeJSON's).
+func RootPath(path string) *Path { return &Path{isRoot: true, root: path, idx: -1} }
+
+// Key is p extended by an object key.
+func (p *Path) Key(key string) *Path { return &Path{up: p, key: key, idx: -1} }
+
+// Index is p extended by an array index.
+func (p *Path) Index(i int) *Path { return &Path{up: p, idx: i} }
+
+func (p *Path) String() string {
+	if p == nil {
+		return "$"
+	}
+	if p.isRoot {
+		return p.root
+	}
+	if p.idx >= 0 {
+		return p.up.String() + "[" + strconv.Itoa(p.idx) + "]"
+	}
+	return KeyPath(p.up.String(), p.key)
 }
 
 // Codec encodes values of T as JSON text and decodes them back, validating.
@@ -57,15 +91,33 @@ func decodeFail(path, message string) {
 // Option): an Option of such a type writes some v as {"some": v}.
 type Codec[T any] struct {
 	Enc      func(v T, out *[]byte)
-	Dec      func(j JSON, path string) T
+	Dec      func(j JSON, path *Path) T
 	Nullable bool
 }
 
-// Encode is v as JSON text.
+// Encode is v as JSON text. It panics with an *InvalidValueError when v
+// (or a value inside it) is no Lean value: a nil union (the zero value of a
+// union field), an enum conversion that names no constructor
+// (Color("purple")), a string that is not UTF-8, a rune that is no Unicode
+// scalar value. TryEncode returns that error instead.
 func (c Codec[T]) Encode(v T) string {
 	var out []byte
 	c.Enc(v, &out)
 	return string(out)
+}
+
+// TryEncode is Encode returning an *InvalidValueError instead of panicking.
+func (c Codec[T]) TryEncode(v T) (text string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			e, ok := r.(*InvalidValueError)
+			if !ok {
+				panic(r)
+			}
+			err = e
+		}
+	}()
+	return c.Encode(v), nil
 }
 
 func recoverDecode(err *error) {
@@ -82,13 +134,13 @@ func recoverDecode(err *error) {
 // path of the first malformed value.
 func (c Codec[T]) Decode(text string) (v T, err error) {
 	defer recoverDecode(&err)
-	return c.Dec(ParseJSON(text), "$"), nil
+	return c.Dec(ParseJSON(text), nil), nil
 }
 
 // DecodeJSON is the value of parsed JSON at path ($ for a whole document).
 func (c Codec[T]) DecodeJSON(j JSON, path string) (v T, err error) {
 	defer recoverDecode(&err)
-	return c.Dec(j, path), nil
+	return c.Dec(j, RootPath(path)), nil
 }
 
 // Parsing
@@ -107,12 +159,27 @@ func ParseJSON(text string) JSON {
 }
 
 type jsonParser struct {
-	s string
-	i int
+	s     string
+	i     int
+	depth int
+}
+
+// MaxJSONDepth bounds the nesting of arrays and objects ParseJSON accepts.
+// The parser and the decoders recurse once per level, and running out of
+// Go's stack is a fatal error, not a panic a decoder could turn into a
+// *DecodeError: without a bound, one request of a few megabytes of "["
+// would end the process.
+const MaxJSONDepth = 100_000
+
+func (p *jsonParser) enter() {
+	p.depth++
+	if p.depth > MaxJSONDepth {
+		p.fail(fmt.Sprintf("nesting deeper than %d", MaxJSONDepth))
+	}
 }
 
 func (p *jsonParser) fail(what string) {
-	decodeFail("$", fmt.Sprintf("not JSON: %s at byte %d", what, p.i))
+	decodeFail(nil, fmt.Sprintf("not JSON: %s at byte %d", what, p.i))
 }
 
 func (p *jsonParser) peek() int {
@@ -149,6 +216,8 @@ func (p *jsonParser) value() JSON {
 	case '"':
 		return p.str()
 	case '[':
+		p.enter()
+		defer func() { p.depth-- }()
 		p.i++
 		xs := JSONArray{}
 		p.ws()
@@ -171,6 +240,8 @@ func (p *jsonParser) value() JSON {
 			}
 		}
 	case '{':
+		p.enter()
+		defer func() { p.depth-- }()
 		p.i++
 		kvs := JSONObject{}
 		p.ws()
@@ -352,10 +423,24 @@ func jsonRune(out *[]byte, c rune) {
 // Lean's EncodeJson.str escape it.
 func JSONStr(out *[]byte, s string) {
 	*out = append(*out, '"')
-	for _, c := range s {
+	for i, c := range s {
+		if c == utf8.RuneError {
+			if _, n := utf8.DecodeRuneInString(s[i:]); n == 1 {
+				panic(InvalidValue("String (valid UTF-8)", s))
+			}
+		}
 		jsonRune(out, c)
 	}
 	*out = append(*out, '"')
+}
+
+// JSONEnum appends the JSON of an enum value, which must be one of its
+// constructors' tags (typ is the Lean type, for the error).
+func JSONEnum(out *[]byte, v, typ string, tags ...string) {
+	if !slices.Contains(tags, v) {
+		panic(InvalidValue(typ, v))
+	}
+	JSONStr(out, v)
 }
 
 // JSONKey appends "key":, starting an object member.
@@ -457,7 +542,7 @@ func describe(j JSON) string {
 	}
 }
 
-func expected(path, what string, j JSON) {
+func expected(path *Path, what string, j JSON) {
 	decodeFail(path, "expected "+what+", got "+describe(j))
 }
 
@@ -480,7 +565,7 @@ func KeyPath(path, key string) string {
 
 // decodeDigits is a string of decimal digits without leading zeros (and an
 // optional - when signed, never -0), as text.
-func decodeDigits(j JSON, path, what string, signed bool) string {
+func decodeDigits(j JSON, path *Path, what string, signed bool) string {
 	if u, ok := j.(JSONString); ok {
 		s := string(utf16.Decode(u))
 		d := s
@@ -505,7 +590,7 @@ func quoted(out *[]byte, digits string) {
 func NatCodec() Codec[Nat] {
 	return Codec[Nat]{
 		Enc: func(v Nat, out *[]byte) { quoted(out, v.String()) },
-		Dec: func(j JSON, path string) Nat { return NatFromString(decodeDigits(j, path, "a Nat", false)) },
+		Dec: func(j JSON, path *Path) Nat { return NatFromString(decodeDigits(j, path, "a Nat", false)) },
 	}
 }
 
@@ -514,14 +599,14 @@ func NatCodec() Codec[Nat] {
 func IntCodec() Codec[Int] {
 	return Codec[Int]{
 		Enc: func(v Int, out *[]byte) { quoted(out, v.String()) },
-		Dec: func(j JSON, path string) Int { return IntFromString(decodeDigits(j, path, "an Int", true)) },
+		Dec: func(j JSON, path *Path) Int { return IntFromString(decodeDigits(j, path, "an Int", true)) },
 	}
 }
 
 func uintCodec[T Unsigned](bits int) Codec[T] {
 	return Codec[T]{
 		Enc: func(v T, out *[]byte) { quoted(out, strconv.FormatUint(uint64(v), 10)) },
-		Dec: func(j JSON, path string) T {
+		Dec: func(j JSON, path *Path) T {
 			s := decodeDigits(j, path, fmt.Sprintf("a UInt%d", bits), false)
 			n, err := strconv.ParseUint(s, 10, bits)
 			if err != nil {
@@ -562,7 +647,7 @@ func safeInteger(j JSON) (int64, bool) {
 func N53Codec() Codec[uint64] {
 	return Codec[uint64]{
 		Enc: func(v uint64, out *[]byte) { *out = strconv.AppendUint(*out, v, 10) },
-		Dec: func(j JSON, path string) uint64 {
+		Dec: func(j JSON, path *Path) uint64 {
 			n, ok := safeInteger(j)
 			if !ok || n < 0 {
 				expected(path, "a Nat53 (a whole number from 0 to 2^53 - 1)", j)
@@ -576,7 +661,7 @@ func N53Codec() Codec[uint64] {
 func I53Codec() Codec[int64] {
 	return Codec[int64]{
 		Enc: func(v int64, out *[]byte) { *out = strconv.AppendInt(*out, v, 10) },
-		Dec: func(j JSON, path string) int64 {
+		Dec: func(j JSON, path *Path) int64 {
 			n, ok := safeInteger(j)
 			if !ok {
 				expected(path, "an Int53 (a whole number of magnitude below 2^53)", j)
@@ -592,7 +677,7 @@ func I53Codec() Codec[int64] {
 func BoolCodec() Codec[bool] {
 	return Codec[bool]{
 		Enc: func(v bool, out *[]byte) { *out = strconv.AppendBool(*out, v) },
-		Dec: func(j JSON, path string) bool {
+		Dec: func(j JSON, path *Path) bool {
 			b, ok := j.(bool)
 			if !ok {
 				expected(path, "a boolean", j)
@@ -607,7 +692,7 @@ func BoolCodec() Codec[bool] {
 func StringCodec() Codec[string] {
 	return Codec[string]{
 		Enc: func(v string, out *[]byte) { JSONStr(out, v) },
-		Dec: func(j JSON, path string) string {
+		Dec: func(j JSON, path *Path) string {
 			u, ok := j.(JSONString)
 			if !ok {
 				expected(path, "a string", j)
@@ -633,11 +718,14 @@ func StringCodec() Codec[string] {
 func CharCodec() Codec[rune] {
 	return Codec[rune]{
 		Enc: func(v rune, out *[]byte) {
+			if !IsScalar(v) {
+				panic(InvalidValue("Char (a Unicode scalar value)", v))
+			}
 			*out = append(*out, '"')
 			jsonRune(out, v)
 			*out = append(*out, '"')
 		},
-		Dec: func(j JSON, path string) rune {
+		Dec: func(j JSON, path *Path) rune {
 			if u, ok := j.(JSONString); ok {
 				if len(u) == 1 && !utf16.IsSurrogate(rune(u[0])) {
 					return rune(u[0])
@@ -658,7 +746,7 @@ func CharCodec() Codec[rune] {
 func UnitCodec() Codec[Unit] {
 	return Codec[Unit]{
 		Enc: func(_ Unit, out *[]byte) { *out = append(*out, "null"...) },
-		Dec: func(j JSON, path string) Unit {
+		Dec: func(j JSON, path *Path) Unit {
 			if _, ok := j.(JSONNull); !ok {
 				expected(path, "null (Unit)", j)
 			}
@@ -683,14 +771,14 @@ func ListCodec[A any](a Codec[A]) Codec[[]A] {
 			}
 			*out = append(*out, ']')
 		},
-		Dec: func(j JSON, path string) []A {
+		Dec: func(j JSON, path *Path) []A {
 			xs, ok := j.(JSONArray)
 			if !ok {
 				expected(path, "an array", j)
 			}
 			out := make([]A, len(xs))
 			for i, x := range xs {
-				out[i] = a.Dec(x, fmt.Sprintf("%s[%d]", path, i))
+				out[i] = a.Dec(x, path.Index(i))
 			}
 			return out
 		},
@@ -715,7 +803,7 @@ func OptionCodec[A any](a Codec[A]) Codec[Option[A]] {
 				a.Enc(v.value, out)
 			}
 		},
-		Dec: func(j JSON, path string) Option[A] {
+		Dec: func(j JSON, path *Path) Option[A] {
 			if _, ok := j.(JSONNull); ok {
 				return None[A]()
 			}
@@ -744,13 +832,13 @@ func ExceptCodec[E, A any](e Codec[E], a Codec[A]) Codec[Except[E, A]] {
 			}
 			*out = append(*out, '}')
 		},
-		Dec: func(j JSON, path string) Except[E, A] {
+		Dec: func(j JSON, path *Path) Except[E, A] {
 			o := DecodeObject(j, path, what)
 			if x, ok := o["ok"]; ok {
-				return Ok[E](a.Dec(x, KeyPath(path, "ok")))
+				return Ok[E](a.Dec(x, path.Key("ok")))
 			}
 			if x, ok := o["error"]; ok {
-				return Err[A](e.Dec(x, KeyPath(path, "error")))
+				return Err[A](e.Dec(x, path.Key("error")))
 			}
 			expected(path, what, j)
 			return Except[E, A]{}
@@ -768,13 +856,13 @@ func ProdCodec[A, B any](a Codec[A], b Codec[B]) Codec[Pair[A, B]] {
 			b.Enc(v.Snd, out)
 			*out = append(*out, ']')
 		},
-		Dec: func(j JSON, path string) Pair[A, B] {
+		Dec: func(j JSON, path *Path) Pair[A, B] {
 			xs, ok := j.(JSONArray)
 			if !ok || len(xs) != 2 {
 				expected(path, "a pair (an array of 2 elements)", j)
 			}
-			x := a.Dec(xs[0], path+"[0]")
-			return PairOf(x, b.Dec(xs[1], path+"[1]"))
+			x := a.Dec(xs[0], path.Index(0))
+			return PairOf(x, b.Dec(xs[1], path.Index(1)))
 		},
 	}
 }
@@ -804,20 +892,20 @@ func MapCodec[K comparable, V any](k Codec[K], v Codec[V]) Codec[HashMap[K, V]] 
 			}
 			*out = append(*out, ']')
 		},
-		Dec: func(j JSON, path string) HashMap[K, V] {
+		Dec: func(j JSON, path *Path) HashMap[K, V] {
 			es, ok := j.(JSONArray)
 			if !ok {
 				expected(path, "an array of [key, value] pairs", j)
 			}
 			m := make(map[K]V, len(es))
 			for i, e := range es {
-				p := fmt.Sprintf("%s[%d]", path, i)
+				p := path.Index(i)
 				kv, ok := e.(JSONArray)
 				if !ok || len(kv) != 2 {
 					expected(p, "a [key, value] pair", e)
 				}
-				x := k.Dec(kv[0], p+"[0]")
-				m[x] = v.Dec(kv[1], p+"[1]")
+				x := k.Dec(kv[0], p.Index(0))
+				m[x] = v.Dec(kv[1], p.Index(1))
 			}
 			if len(m) != len(es) {
 				decodeFail(path, "duplicate key in a map")
@@ -842,14 +930,14 @@ func SetCodec[K comparable](k Codec[K]) Codec[HashMap[K, Unit]] {
 			*out = append(*out, strings.Join(es, ",")...)
 			*out = append(*out, ']')
 		},
-		Dec: func(j JSON, path string) HashMap[K, Unit] {
+		Dec: func(j JSON, path *Path) HashMap[K, Unit] {
 			es, ok := j.(JSONArray)
 			if !ok {
 				expected(path, "an array (a set)", j)
 			}
 			m := make(map[K]Unit, len(es))
 			for i, e := range es {
-				m[k.Dec(e, fmt.Sprintf("%s[%d]", path, i))] = Unit{}
+				m[k.Dec(e, path.Index(i))] = Unit{}
 			}
 			if len(m) != len(es) {
 				decodeFail(path, "duplicate element in a set")
@@ -862,7 +950,7 @@ func SetCodec[K comparable](k Codec[K]) Codec[HashMap[K, Unit]] {
 // Helpers for the generated codecs of structures and unions.
 
 // DecodeObject is j as a JSON object.
-func DecodeObject(j JSON, path, what string) JSONObject {
+func DecodeObject(j JSON, path *Path, what string) JSONObject {
 	o, ok := j.(JSONObject)
 	if !ok {
 		expected(path, what, j)
@@ -872,12 +960,12 @@ func DecodeObject(j JSON, path, what string) JSONObject {
 
 // DecodeField is member key of object o (at path), decoded; a missing member
 // is an error. Members the type does not have are ignored.
-func DecodeField[T any](o JSONObject, path, key string, c Codec[T]) T {
+func DecodeField[T any](o JSONObject, path *Path, key string, c Codec[T]) T {
 	v, ok := o[key]
 	if !ok {
 		decodeFail(path, `missing field "`+key+`"`)
 	}
-	return c.Dec(v, KeyPath(path, key))
+	return c.Dec(v, path.Key(key))
 }
 
 func constructors(typ string, tags []string) string {
@@ -900,18 +988,18 @@ func tagIndex(j JSON, tags []string) int {
 }
 
 // DecodeTag is the "tag" of a union value: the index of one of tags.
-func DecodeTag(o JSONObject, path, typ string, tags ...string) int {
+func DecodeTag(o JSONObject, path *Path, typ string, tags ...string) int {
 	t := o["tag"]
 	i := tagIndex(t, tags)
 	if i < 0 {
-		expected(KeyPath(path, "tag"), constructors(typ, tags), t)
+		expected(path.Key("tag"), constructors(typ, tags), t)
 	}
 	return i
 }
 
 // DecodeEnum is a value of an enum-like inductive: the index of one of the
 // constructor names tags.
-func DecodeEnum(j JSON, path, typ string, tags ...string) int {
+func DecodeEnum(j JSON, path *Path, typ string, tags ...string) int {
 	i := tagIndex(j, tags)
 	if i < 0 {
 		expected(path, constructors(typ, tags), j)

@@ -6,7 +6,7 @@ package trees
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -38,9 +38,11 @@ func TreeCodec() rt.Codec[Tree] {
 				rt.JSONKey(out, "children")
 				rt.ListCodec(TreeCodec()).Enc(c.Children, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Tree", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Tree {
+		Dec: func(j rt.JSON, path *rt.Path) Tree {
 			o := rt.DecodeObject(j, path, "a Tree (an object with a \"tag\")")
 			rt.DecodeTag(o, path, "Tree", "node")
 			return TreeNode{Label: rt.DecodeField(o, path, "label", rt.StringCodec()), Children: rt.DecodeField(o, path, "children", rt.ListCodec(TreeCodec()))}
@@ -132,9 +134,11 @@ func ValueCodec() rt.Codec[Value] {
 				rt.JSONKey(out, "kvs")
 				rt.ListCodec(rt.ProdCodec(rt.StringCodec(), ValueCodec())).Enc(c.Kvs, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Value", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Value {
+		Dec: func(j rt.JSON, path *rt.Path) Value {
 			o := rt.DecodeObject(j, path, "a Value (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Value", "null", "bool", "num", "str", "arr", "obj") {
 			case 0:
@@ -242,9 +246,11 @@ func ExprCodec() rt.Codec[Expr] {
 				rt.JSONKey(out, "result")
 				ExprCodec().Enc(c.Result, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Expr", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Expr {
+		Dec: func(j rt.JSON, path *rt.Path) Expr {
 			o := rt.DecodeObject(j, path, "a Expr (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Expr", "lit", "var", "add", "mul", "block") {
 			case 0:
@@ -319,9 +325,11 @@ func StmtCodec() rt.Codec[Stmt] {
 			case StmtSkip:
 				rt.JSONTag(out, "skip")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Stmt", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Stmt {
+		Dec: func(j rt.JSON, path *rt.Path) Stmt {
 			o := rt.DecodeObject(j, path, "a Stmt (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Stmt", "assign", "ifPos", "skip") {
 			case 0:
@@ -367,9 +375,11 @@ func EvenCodec() rt.Codec[Even] {
 				rt.JSONKey(out, "o")
 				OddCodec().Enc(c.O, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Even", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Even {
+		Dec: func(j rt.JSON, path *rt.Path) Even {
 			o := rt.DecodeObject(j, path, "a Even (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Even", "zero", "succ") {
 			case 0:
@@ -409,9 +419,11 @@ func OddCodec() rt.Codec[Odd] {
 				rt.JSONKey(out, "alt")
 				rt.OptionCodec(EvenCodec()).Enc(c.Alt, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Odd", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Odd {
+		Dec: func(j rt.JSON, path *rt.Path) Odd {
 			o := rt.DecodeObject(j, path, "a Odd (an object with a \"tag\")")
 			rt.DecodeTag(o, path, "Odd", "succ")
 			return OddSucc{E: rt.DecodeField(o, path, "e", EvenCodec()), Alt: rt.DecodeField(o, path, "alt", rt.OptionCodec(EvenCodec()))}
@@ -447,9 +459,11 @@ func ChainCodec() rt.Codec[Chain] {
 				rt.JSONKey(out, "next")
 				rt.OptionCodec(ChainCodec()).Enc(c.Next, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Chain", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Chain {
+		Dec: func(j rt.JSON, path *rt.Path) Chain {
 			o := rt.DecodeObject(j, path, "a Chain (an object with a \"tag\")")
 			rt.DecodeTag(o, path, "Chain", "link")
 			return ChainLink{N: rt.DecodeField(o, path, "n", rt.NatCodec()), Next: rt.DecodeField(o, path, "next", rt.OptionCodec(ChainCodec()))}
@@ -568,7 +582,7 @@ func TreeSize(x Tree) rt.Nat {
 		children := x.Children
 		return rt.NatOf(1).Add(TreeSizeList(children))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -604,11 +618,11 @@ func TreeLabels(x Tree) []string {
 	case TreeNode:
 		label := x.Label
 		children := x.Children
-		return rt.Cons(label, lean.ListFlatMapTR(func(x2 Tree) []string {
+		return rt.Cons(label, leanfn.ListFlatMapTR(func(x2 Tree) []string {
 			return TreeLabels(x2)
 		}, children))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -626,7 +640,7 @@ func TreeDepth(x Tree) rt.Nat {
 			return x2
 		}))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -640,7 +654,7 @@ func TreeMapLabels(f func(string) string, x Tree) Tree {
 			return TreeMapLabels(f, x2)
 		})}
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -657,7 +671,7 @@ func TreeRender(x Tree) string {
 			return TreeRender(x2)
 		})) + ")"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Tree", x))
 	}
 }
 
@@ -723,7 +737,7 @@ func ValueRender(x Value) string {
 		kvs := x.Kvs
 		return "{" + rt.Intercalate(",", ValueRenderPairs(kvs)) + "}"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Value", x))
 	}
 }
 
@@ -772,8 +786,10 @@ func ValueSum(x Value) rt.Int {
 	case ValueObj:
 		kvs := x.Kvs
 		return ValueSumPairs(kvs)
-	default:
+	case ValueNull, ValueBool, ValueStr:
 		return rt.IntOf(0)
+	default:
+		panic(rt.InvalidValue("Fixtures.Trees.Value", x))
 	}
 }
 
@@ -840,8 +856,10 @@ func ValueGet(v Value, k string) rt.Option[Value] {
 		}), func(x rt.Pair[string, Value]) Value {
 			return x.Snd
 		})
-	default:
+	case ValueNull, ValueBool, ValueNum, ValueStr, ValueArr:
 		return rt.None[Value]()
+	default:
+		panic(rt.InvalidValue("Fixtures.Trees.Value", v))
 	}
 }
 
@@ -878,7 +896,7 @@ func ExprEval(env []rt.Pair[string, rt.Int], x Expr) rt.Int {
 			env, x = StmtExecList(env, body), result
 			continue
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Fixtures.Trees.Expr", x))
 		}
 	}
 }
@@ -901,7 +919,7 @@ func StmtExec(env []rt.Pair[string, rt.Int], x Stmt) []rt.Pair[string, rt.Int] {
 	case StmtSkip:
 		return env
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Stmt", x))
 	}
 }
 
@@ -939,7 +957,7 @@ func ExprRender(x Expr) string {
 		result := x.Result
 		return "{ " + StmtRenderList(body) + ExprRender(result) + " }"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Expr", x))
 	}
 }
 
@@ -958,7 +976,7 @@ func StmtRender(x Stmt) string {
 	case StmtSkip:
 		return "skip"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Stmt", x))
 	}
 }
 
@@ -1035,7 +1053,7 @@ func EvenCount(x Even) rt.Pair[rt.Nat, rt.Nat] {
 		snd := x5.Snd
 		return rt.PairOf(fst.Add(rt.NatOf(1)), snd)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Even", x))
 	}
 }
 
@@ -1056,7 +1074,7 @@ func OddCount(x Odd) rt.Pair[rt.Nat, rt.Nat] {
 		}
 		return rt.PairOf(fst.Add(rt.NatOf(1)), snd.Add(y))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Trees.Odd", x))
 	}
 }
 
@@ -1113,7 +1131,7 @@ func ChainSum(x Chain) rt.Nat {
 			x = val
 			continue
 		default:
-			panic(rt.ErrUnreachable)
+			panic(rt.InvalidValue("Fixtures.Trees.Chain", x))
 		}
 	}
 }

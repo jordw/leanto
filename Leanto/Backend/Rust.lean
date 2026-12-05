@@ -1315,7 +1315,7 @@ partial def elemStr (a : Expr) (t : Option Ty) : PM String := do
 
 partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (String × Nat) := do
   let id ← useSymbol f
-  let pts ← match (← read).sigs[f]? with
+  let (pts, fish) ← match (← read).sigs[f]? with
     | some d => do
       let ats ← as.mapM typeOf
       -- the expected result type first: an argument's own type may be a
@@ -1324,8 +1324,21 @@ partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (St
       let s := (d.params.zip ats).foldl (fun s ((_, p), a) => match a with
         | some a => unify s p a
         | none => s) s0
-      pure (d.params.map fun (_, p) => some (subst s p))
-    | none => pure []
+      -- A type parameter seen only through empty values (`None`, empty
+      -- collections) has no type rustc could infer, and none the function
+      -- can observe: instantiate it at `()` (`f::<_, ()>(None)`).
+      let emptyArg : Expr → Bool
+        | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] => true
+        | _ => false
+      let mentions (v : String) (t : Ty) : Bool := subst [(v, .unit)] t != t
+      let free := d.typeParams.filter fun v =>
+        let uses := (d.params.zip as).filter fun ((_, p), _) => mentions v p
+        (s.lookup v).isNone && !uses.isEmpty && uses.all (emptyArg ·.2) && !mentions v d.ret
+      let s := free.map (·, Ty.unit) ++ s
+      let fish := if free.isEmpty then "" else
+        s!"::<{", ".intercalate (d.typeParams.map fun v => if free.contains v then "()" else "_")}>"
+      pure (d.params.map (fun (_, p) => some (subst s p)), fish)
+    | none => pure ([], "")
   let bs := (← read).borrowed.getD f []
   let args ← as.mapIdxM fun i a =>
     if bs.contains i then
@@ -1333,7 +1346,7 @@ partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (St
       | .lit (.str s) => pure (strLit s)
       | _ => rf a (some .string)
     else argStr a (pts[i]?.getD none)
-  return (s!"{id}({", ".intercalate args})", 19)
+  return (s!"{id}{fish}({", ".intercalate args})", 19)
 
 partial def applyP (f : Expr) (as : List Expr) : PM (String × Nat) := do
   let pts ← match ← typeOf f with
