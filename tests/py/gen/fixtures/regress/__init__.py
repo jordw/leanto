@@ -126,7 +126,7 @@ def _append_loop_for_in_loop(as2: tuple[tuple[int, ...], ...], as_: tuple[tuple[
             return b
         else:
             head = as_[i]
-            i, b = i + 1, b + head
+            i, b = i + 1, rt.append_owned(b, head)
             continue
 
 
@@ -617,8 +617,8 @@ def live_tag(adds: tuple[tuple[str, int], ...], removed: tuple[tuple[str, int], 
 
 def append_loop(xss: tuple[tuple[int, ...], ...]) -> tuple[int, ...]:
     """Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:430)."""
-    out: tuple[int, ...] = ()
-    return _append_loop_for_in_loop(xss, xss, out)
+    out: tuple[int, ...] = rt.own(())
+    return rt.freeze(_append_loop_for_in_loop(xss, xss, out))
 
 
 def _pt_codec() -> rt.Codec[Pt]:

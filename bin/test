@@ -16,7 +16,9 @@
 #      host app using two generated trees, tsc strict, node (tests/npm/run.sh);
 #      every other runtime installed with its language's tool from a local
 #      repository at the layout and tags of GitHub's, with no network, under
-#      two trees generated with --runtime package (tests/runtimes/run.sh)
+#      two trees generated with --runtime package (tests/runtimes/run.sh;
+#      the crates leanto-rt depends on are fetched first, with network, by
+#      tests/runtimes/fetch.sh)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
 #   7. Go: generated code (tests/go/gen) is gofmt-clean
@@ -33,7 +35,9 @@
 #  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
-#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them
+#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them;
+#      then tests/hardening: the standalone binary refuses a lean-toolchain
+#      naming another toolchain, and never writes or removes outside --out
 #  12. docs/costs.md lists every primitive (tests/perf/check_costs.py)
 # `bin/test --update` rewrites the snapshots instead of comparing them.
 # `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
@@ -184,6 +188,7 @@ echo "== ts runtime as an npm package (tests/npm/run.sh)"
 dev sh tests/npm/run.sh "$rel"
 
 echo "== every runtime installed from the repository's layout, offline (tests/runtimes/run.sh)"
+dev sh tests/runtimes/fetch.sh "$rel"
 LEANTO_DEV_NETWORK=none dev sh tests/runtimes/run.sh "$rel"
 
 echo "== demo site (demo/build: the generated TS compiles into every page)"
@@ -270,6 +275,8 @@ dev bash tests/visibility.sh
 echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
 if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
 # --- end host ---
+echo "== hardening (lean-toolchain, --out, module arguments: tests/hardening/run.sh)"
+dev sh tests/hardening/run.sh
 # --- apps ---
 echo "== apps/billing (a realistic app: apps/billing/run.sh)"
 if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/run.sh; fi

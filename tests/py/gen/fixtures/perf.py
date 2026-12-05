@@ -218,7 +218,7 @@ def _push_go(arr: tuple[int, ...], x: int) -> tuple[int, ...]:
             return arr
         else:
             n = rt.nat_sub(x, 1)
-            arr, x = rt.array_push(arr, n), n
+            arr, x = rt.push_owned(arr, n), n
             continue
 
 
@@ -235,13 +235,14 @@ def _push_shared_go(arr: tuple[int, ...], prev: tuple[int, ...], x: int) -> int:
 
 def _set_go(arr: tuple[int, ...], x: int) -> tuple[int, ...]:
     """Lean: `Fixtures.Perf.setGo` (Fixtures/Perf.lean:101)."""
+    arr = rt.own(arr)
     while True:
         if x == 0:
             return arr
         else:
             n = rt.nat_sub(x, 1)
             x5 = rt.nat_mod(n, len(arr) + 1)
-            arr, x = rt.panic_unless(x5 < len(arr), "Error: index out of bounds", rt.array_set(arr, x5, n)), n
+            arr, x = rt.panic_unless(x5 < len(arr), "Error: index out of bounds", rt.set_owned(arr, x5, n)), n
             continue
 
 
@@ -258,14 +259,14 @@ def _push_calls_go(arr: tuple[int, ...], x: int) -> tuple[int, ...]:
 
 def _step(l: _Log, i: int) -> _Log:
     """Lean: `Fixtures.Perf.step` (Fixtures/Perf.lean:115)."""
-    return _Log(log=rt.array_push(l.log, i), count=l.count + 1)
+    return _Log(log=rt.push_owned(l.log, i), count=l.count + 1)
 
 
 def _set_step(l: _Log, i: int) -> _Log:
     """Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:119)."""
     x = l.log
     x5 = rt.nat_mod(i, len(x) + 1)
-    return _Log(log=rt.panic_unless(x5 < len(x), "Error: index out of bounds", rt.array_set(x, x5, i)), count=l.count + 1)
+    return _Log(log=rt.panic_unless(x5 < len(x), "Error: index out of bounds", rt.set_owned(x, x5, i)), count=l.count + 1)
 
 
 def _field_push_go(l: _Log, x: int) -> _Log:
@@ -275,12 +276,13 @@ def _field_push_go(l: _Log, x: int) -> _Log:
             return l
         else:
             n = rt.nat_sub(x, 1)
-            l, x = _Log(log=rt.array_push(l.log, n), count=l.count + 1), n
+            l, x = _Log(log=rt.push_owned(l.log, n), count=l.count + 1), n
             continue
 
 
 def _step_loop_go(l: _Log, x: int) -> _Log:
     """Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:129)."""
+    l = _Log(log=rt.own(l.log), count=l.count)
     while True:
         if x == 0:
             return l
@@ -309,7 +311,7 @@ def _nested_go(o: _Outer, x: int) -> _Outer:
         else:
             n = rt.nat_sub(x, 1)
             x2 = o.inner
-            o, x = _Outer(inner=_Inner(buf=rt.array_push(x2.buf, n), hits=x2.hits + 1), name=o.name), n
+            o, x = _Outer(inner=_Inner(buf=rt.push_owned(x2.buf, n), hits=x2.hits + 1), name=o.name), n
             continue
 
 
@@ -443,22 +445,22 @@ def run_perf(w: str, n: int) -> str:
         elif w == "prependLoop":
             return str(len(_prepend_go((), n)))
         elif w == "pushLoop":
-            return str(len(_push_go((), n)))
+            return str(len(_push_go(rt.own(()), n)))
         elif w == "pushShared":
             x107: tuple[int, ...] = ()
             return str(_push_shared_go(x107, x107, n))
         elif w == "setLoop":
             return str(len(_set_go((0,) * n, n)))
         elif w == "pushCalls":
-            return str(len(_push_calls_go((), n)))
+            return str(len(_push_calls_go(rt.own(()), n)))
         elif w == "pushField":
-            l2 = functools.reduce(_step, tuple(range(n)), _Log(log=(), count=0))
+            l2 = functools.reduce(_step, tuple(range(n)), _Log(log=rt.own(()), count=0))
             return str(len(l2.log) + l2.count)
         elif w == "setField":
-            l4 = functools.reduce(_set_step, tuple(range(n)), _Log(log=(0,) * n, count=0))
+            l4 = functools.reduce(_set_step, tuple(range(n)), _Log(log=rt.own((0,) * n), count=0))
             return str(len(l4.log) + l4.count)
         elif w == "fieldPush":
-            return str(len(_field_push_go(_Log(log=(), count=0), n).log))
+            return str(len(_field_push_go(_Log(log=rt.own(()), count=0), n).log))
         elif w == "stepLoop":
             l5 = _step_loop_go(_Log(log=(0,) * n, count=0), n)
             return str(len(l5.log) + l5.count)
@@ -466,7 +468,7 @@ def run_perf(w: str, n: int) -> str:
             x181 = _Log(log=(), count=0)
             return str(_field_shared_go(x181, x181, n))
         elif w == "nestedField":
-            return str(len(_nested_go(_Outer(inner=_Inner(buf=(), hits=0), name="o"), n).inner.buf))
+            return str(len(_nested_go(_Outer(inner=_Inner(buf=rt.own(()), hits=0), name="o"), n).inner.buf))
         elif w == "strPush":
             return str(len(_push_str_go("", n)))
         elif w == "strAppend":
