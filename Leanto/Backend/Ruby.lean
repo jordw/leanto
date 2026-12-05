@@ -31,7 +31,7 @@ namespace Leanto.Backend.Ruby
 open Lean (Name)
 open Leanto.IR
 
-def runtimeSource : String := include_str "../../runtime/rb/runtime.rb"
+def runtimeSource : String := include_str "../../runtime/rb/lib/leanto/runtime.rb"
 
 /-! ## Names -/
 
