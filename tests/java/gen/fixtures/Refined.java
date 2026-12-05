@@ -16,6 +16,10 @@ public final class Refined {
 
   /** Lean: `Fixtures.Refined.Table` */
   public record Table(List<BigInteger> cells, BigInteger cursor) {
+    public Table {
+      cells = Rt.inList(cells);
+    }
+
     /** JSON codec of `Table` (Lean `Fixtures.Refined.Table`, docs/design.md §3.5). */
     public static final Codec<Refined.Table> CODEC = Codec.of(
         (v, out) -> {
@@ -73,6 +77,12 @@ public final class Refined {
 
   /** Lean: `Fixtures.Refined.Grid` */
   public record Grid(List<BigInteger> picks, Optional<List<BigInteger>> pair, List<List<BigInteger>> rows, Pair<BigInteger, String> tagged) {
+    public Grid {
+      picks = Rt.inList(picks);
+      pair = Rt.inOption(pair, in$0 -> Rt.inList(in$0));
+      rows = Rt.inList(rows, in$0 -> Rt.inList(in$0));
+    }
+
     /** JSON codec of `Grid` (Lean `Fixtures.Refined.Grid`, docs/design.md §3.5). */
     public static final Codec<Refined.Grid> CODEC = Codec.of(
         (v, out) -> {
@@ -283,6 +293,10 @@ public final class Refined {
 
   /** Lean: `Fixtures.Refined.Boxes` */
   public record Boxes(Box<BigInteger> b, List<Box<List<String>>> bs) {
+    public Boxes {
+      bs = Rt.inList(bs);
+    }
+
     /** JSON codec of `Boxes` (Lean `Fixtures.Refined.Boxes`, docs/design.md §3.5). */
     public static final Codec<Refined.Boxes> CODEC = Codec.of(
         (v, out) -> {
@@ -387,6 +401,7 @@ public final class Refined {
 
   /** Lean: `Fixtures.Refined.Cursor.at` (Fixtures/Refined.lean:55) */
   public static BigInteger Cursor_at(List<BigInteger> xs, Cursor c) {
+    xs = Rt.inList(xs);
     return Rt.arrayGetD(xs, c.pos(), BigInteger.ZERO);
   }
 

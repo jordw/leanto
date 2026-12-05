@@ -582,6 +582,13 @@ public final class Types {
 
   /** Lean: `Fixtures.JavaNames.Types.Uses` */
   public record Uses(java.math.BigInteger n, java.lang.String s, java.util.List<java.lang.Long> xs, java.util.List<java.lang.Boolean> bs, java.util.List<java.lang.Integer> cs, java.util.Optional<java.math.BigInteger> o, java.util.Map<java.lang.String, java.math.BigInteger> m, leanto.rt.Result<java.lang.String, java.math.BigInteger> e, leanto.rt.Pair<java.math.BigInteger, java.lang.String> p, leanto.rt.Unit u, long b53, Rt rt, String str) {
+    public Uses {
+      xs = leanto.rt.Rt.inList(xs);
+      bs = leanto.rt.Rt.inList(bs);
+      cs = leanto.rt.Rt.inList(cs);
+      m = leanto.rt.Rt.inMap(m);
+    }
+
     /** JSON codec of `Uses` (Lean `Fixtures.JavaNames.Types.Uses`, docs/design.md §3.5). */
     public static final leanto.rt.Codec<Types.Uses> CODEC = leanto.rt.Codec.of(
         (v, out) -> {
@@ -649,21 +656,25 @@ public final class Types {
 
   /** Lean: `Fixtures.JavaNames.Types.firstWord` (Fixtures/JavaNames/Types.lean:80) */
   public static long firstWord(java.util.List<java.lang.Long> xs, Long l) {
+    xs = leanto.rt.Rt.inList(xs);
     return leanto.rt.Rt.headD(xs, 0L) + l.v().longValue();
   }
 
   /** Lean: `Fixtures.JavaNames.Types.firstFlag` (Fixtures/JavaNames/Types.lean:82) */
   public static boolean firstFlag(java.util.List<java.lang.Boolean> xs, Boolean b) {
+    xs = leanto.rt.Rt.inList(xs);
     return leanto.rt.Rt.headD(xs, b.v());
   }
 
   /** Lean: `Fixtures.JavaNames.Types.firstChar` (Fixtures/JavaNames/Types.lean:84) */
   public static java.math.BigInteger firstChar(java.util.List<java.lang.Integer> cs, Integer i) {
+    cs = leanto.rt.Rt.inList(cs);
     return java.math.BigInteger.valueOf(leanto.rt.Rt.headD(cs, (int) 'a')).add(i.v());
   }
 
   /** Lean: `Fixtures.JavaNames.Types.joinAll` (Fixtures/JavaNames/Types.lean:86) */
   public static java.lang.String joinAll(java.util.List<java.lang.String> xs, String s) {
+    xs = leanto.rt.Rt.inList(xs);
     return s.s() + java.lang.String.join(", ", xs) + java.lang.Character.toString((int) 'x');
   }
 
@@ -689,6 +700,7 @@ public final class Types {
 
   /** Lean: `Fixtures.JavaNames.Types.lookup` (Fixtures/JavaNames/Types.lean:99) */
   public static java.util.Optional<java.math.BigInteger> lookup(java.util.Map<java.lang.String, java.math.BigInteger> m, java.lang.String k, Map x) {
+    m = leanto.rt.Rt.inMap(m);
     return leanto.rt.Rt.mapGet(m, k).map((java.math.BigInteger x2) -> x2.add(x.v()));
   }
 

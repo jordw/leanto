@@ -88,14 +88,34 @@ public final class Ctors {
   /** Lean: `Fixtures.JavaNames.Ctors.JVal` */
   public sealed interface JVal {
     record BigInteger(java.math.BigInteger n) implements JVal {}
-    record List(java.util.List<JVal> xs) implements JVal {}
+    record List(java.util.List<JVal> xs) implements JVal {
+      public List {
+        xs = leanto.rt.Rt.inList(xs);
+      }
+    }
     record Optional(java.util.Optional<java.math.BigInteger> o) implements JVal {}
-    record Map(java.util.Map<java.lang.String, java.math.BigInteger> m) implements JVal {}
+    record Map(java.util.Map<java.lang.String, java.math.BigInteger> m) implements JVal {
+      public Map {
+        m = leanto.rt.Rt.inMap(m);
+      }
+    }
     record String(java.lang.String s) implements JVal {}
     record StringBuilder(java.lang.String s) implements JVal {}
-    record Long(java.util.List<java.lang.Long> xs) implements JVal {}
-    record Boolean(java.util.List<java.lang.Boolean> xs) implements JVal {}
-    record Integer(java.util.List<java.lang.Integer> cs) implements JVal {}
+    record Long(java.util.List<java.lang.Long> xs) implements JVal {
+      public Long {
+        xs = leanto.rt.Rt.inList(xs);
+      }
+    }
+    record Boolean(java.util.List<java.lang.Boolean> xs) implements JVal {
+      public Boolean {
+        xs = leanto.rt.Rt.inList(xs);
+      }
+    }
+    record Integer(java.util.List<java.lang.Integer> cs) implements JVal {
+      public Integer {
+        cs = leanto.rt.Rt.inList(cs);
+      }
+    }
     record Character(int c) implements JVal {}
     record Math(long n) implements JVal {}
     record Object() implements JVal {}
@@ -371,6 +391,10 @@ public final class Ctors {
 
   /** Lean: `Fixtures.JavaNames.Ctors.Fields` */
   public record Fields(java.lang.String String, java.util.List<java.math.BigInteger> List, java.math.BigInteger Codecs, java.math.BigInteger Codec, java.math.BigInteger Rt, java.math.BigInteger BigInteger, java.math.BigInteger Ctors, fixtures.javanames.Types.String Types, fixtures.javanames.Ctors.Kind Kind) {
+    public Fields {
+      List = leanto.rt.Rt.inList(List);
+    }
+
     /** JSON codec of `Fields` (Lean `Fixtures.JavaNames.Ctors.Fields`, docs/design.md §3.5). */
     public static final leanto.rt.Codec<fixtures.javanames.Ctors.Fields> CODEC = leanto.rt.Codec.of(
         (v, out) -> {

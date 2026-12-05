@@ -147,10 +147,10 @@ def trees(w: str, arg: str) -> str:
             y = tree_render(t2)
         else:
             y = "…"
-        return "size=" + str(x18) + " depth=" + str(tree_depth(t)) + " labels=" + str(len(ls)) + " first=" + rt.head_d(ls, "") + " last=" + list_get_last_d(ls, "") + " " + ("render=" + y)
+        return "size=" + rt.int_str(x18) + " depth=" + rt.int_str(tree_depth(t)) + " labels=" + rt.int_str(len(ls)) + " first=" + rt.head_d(ls, "") + " last=" + list_get_last_d(ls, "") + " " + ("render=" + y)
     elif w == "path":
         t3 = tree_path(a)
-        return "size=" + str(tree_size(t3)) + " depth=" + str(tree_depth(t3)) + " labels=" + str(len(tree_labels(t3)))
+        return "size=" + rt.int_str(tree_size(t3)) + " depth=" + rt.int_str(tree_depth(t3)) + " labels=" + rt.int_str(len(tree_labels(t3)))
     elif w == "value":
         v = value_sample(a)
         y2: str
@@ -166,22 +166,22 @@ def trees(w: str, arg: str) -> str:
             y3 = x84
         else:
             y3 = "…"
-        return "sum=" + str(value_sum(v)) + " n=" + y2 + " len=" + str(len(x84)) + " " + ("render=" + y3)
+        return "sum=" + rt.int_str(value_sum(v)) + " n=" + y2 + " len=" + rt.int_str(len(x84)) + " " + ("render=" + y3)
     elif w == "expr":
         e = expr_chain(a + 1)
         x107 = expr_render(e)
-        x112 = "eval=" + str(expr_eval((), e)) + " len=" + str(len(x107)) + " render="
+        x112 = "eval=" + rt.int_str(expr_eval((), e)) + " len=" + rt.int_str(len(x107)) + " render="
         if a <= 2:
             return x112 + x107
         else:
             return x112 + "…"
     elif w == "chain":
-        return "sum=" + str(chain_sum(chain_down(a)))
+        return "sum=" + rt.int_str(chain_sum(chain_down(a)))
     elif w == "even":
         x132 = even_count(even_of_nat(2 * a))
         fst = x132[0]
         snd = x132[1]
-        return "path=" + str(fst) + " alts=" + str(snd)
+        return "path=" + rt.int_str(fst) + " alts=" + rt.int_str(snd)
     else:
         return "unknown"
 
@@ -191,24 +191,24 @@ def deep(which: str, n: int) -> str:
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
-        return str(sum_list(xs))
+        return rt.int_str(sum_list(xs))
     elif which == "doubleAll":
         return describe(double_all(xs))
     elif which == "maxList":
-        return str(max_list(xs))
+        return rt.int_str(max_list(xs))
     elif which == "alternate":
-        return str(alternate(xs, True))
+        return rt.int_str(alternate(xs, True))
     elif which == "evens":
         return describe(evens(xs))
     elif which == "addDigits":
         return describe(add_digits((9,) * n, rt.list_cons(1, ()), 0))
     elif which == "triangle":
-        return str(triangle(n))
+        return rt.int_str(triangle(n))
     elif which == "isort":
         return describe(isort(x6))
     elif which == "joinWith":
-        s = join_with(",", tuple(str(n2) for n2 in x6))
-        return "len=" + str(len(s)) + " start=" + "".join(tuple(s)[:12])
+        s = join_with(",", tuple(rt.int_str(n2) for n2 in x6))
+        return "len=" + rt.int_str(len(s)) + " start=" + "".join(tuple(s)[:12])
     else:
         return "unknown"
 
@@ -216,7 +216,7 @@ def deep(which: str, n: int) -> str:
 def run(which: str, arg: str) -> str:
     """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)."""
     def f(n: int) -> str:
-        return str(n)
+        return rt.int_str(n)
     def f2(x2: None) -> int:
         return 0
     x5: ToString[int] = inst_to_string_nat()
@@ -267,7 +267,7 @@ def run(which: str, arg: str) -> str:
         elif which == "toNat?":
             return show_opt(rt.option_map(f, leanto_impl_string_to_nat_(arg)))
         elif which == "toInt?":
-            return show_opt(rt.option_map(lambda a: str(a), leanto_impl_string_to_int_(arg)))
+            return show_opt(rt.option_map(lambda a: rt.int_str(a), leanto_impl_string_to_int_(arg)))
         elif which == "isNat":
             if leanto_impl_string_is_nat_go(tuple(arg), False):
                 return "true"
@@ -367,7 +367,7 @@ def run(which: str, arg: str) -> str:
                         else:
                             y14 = "false"
                         x119: Mapping[str, int] = {}
-                        return "endsAt=" + str(x99) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + str(total_ms(rt.map_insert(rt.map_insert(x119, "a", x97), "b", 3), rt.list_cons("a", rt.list_cons("b", rt.list_cons("c", rt.list_cons("a", tail4))))))
+                        return "endsAt=" + rt.int_str(x99) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + rt.int_str(total_ms(rt.map_insert(rt.map_insert(x119, "a", x97), "b", 3), rt.list_cons("a", rt.list_cons("b", rt.list_cons("c", rt.list_cons("a", tail4))))))
             elif which == "fin":
                 x139 = rt.string_split_on(arg, ",")
                 if len(x139) == 0:
@@ -413,7 +413,7 @@ def run(which: str, arg: str) -> str:
                             y17 = "true"
                         else:
                             y17 = "false"
-                        return "add=" + str(fin_add(a7, b7)) + " mul=" + str(fst) + " sub=" + str(fst2) + " last=" + str(fst3) + " lt=" + y17 + " sumFin=" + str(sum_fin(y15))
+                        return "add=" + rt.int_str(fin_add(a7, b7)) + " mul=" + rt.int_str(fst) + " sub=" + rt.int_str(fst2) + " last=" + rt.int_str(fst3) + " lt=" + y17 + " sumFin=" + rt.int_str(sum_fin(y15))
             elif which == "finIdx":
                 xs = rt.array_push(rt.array_push(rt.array_push(rt.array_push((), "zero"), "one"), "two"), "three")
                 y18: int
@@ -438,14 +438,14 @@ def run(which: str, arg: str) -> str:
                 fst4 = x206[0]
                 snd4 = x206[1]
                 x216: tuple[int, ...] = vec()
-                return "total=" + str(fst4) + " at=" + str(snd4) + " map=" + list_to_string(x5, vec_map(x216)) + " size=" + str(3)
+                return "total=" + rt.int_str(fst4) + " at=" + rt.int_str(snd4) + " map=" + list_to_string(x5, vec_map(x216)) + " size=" + rt.int_str(3)
             elif which == "assoc":
                 x230 = assoc_test(arg)
                 if x230 is None:
                     return "none"
                 else:
                     val11 = x230
-                    return "some " + str(val11)
+                    return "some " + rt.int_str(val11)
             elif which == "enumEq":
                 x239 = rt.string_split_on(arg, ",")
                 if len(x239) == 0:
@@ -546,7 +546,7 @@ def run(which: str, arg: str) -> str:
                                         y25 = "true"
                                     else:
                                         y25 = "false"
-                                    return "d=" + str(fst5.d) + " total=" + str(fst5.total) + " due=" + str(fst5.due) + " paid=" + y25 + " credit=" + str(snd5)
+                                    return "d=" + rt.int_str(fst5.d) + " total=" + rt.int_str(fst5.total) + " due=" + rt.int_str(fst5.due) + " paid=" + y25 + " credit=" + rt.int_str(snd5)
                                 else:
                                     return "bad arg"
             else:

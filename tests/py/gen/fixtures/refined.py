@@ -131,7 +131,7 @@ def grid_sample(k: int) -> Grid:
         y = rt.array_push(rt.array_push((), rt.nat_mod(0, 2)), rt.nat_mod(1, 2))
     else:
         y = None
-    return Grid(picks=tuple(rt.nat_mod(a, 4) for a in tuple(range(k))), pair=y, rows=tuple(rt.array_push(rt.array_push((), i), i * i) for i in tuple(range(k))), tagged=(rt.nat_mod(k, 3), "k" + str(k)))
+    return Grid(picks=tuple(rt.nat_mod(a, 4) for a in tuple(range(k))), pair=y, rows=tuple(rt.array_push(rt.array_push((), i), i * i) for i in tuple(range(k))), tagged=(rt.nat_mod(k, 3), "k" + rt.int_str(k)))
 
 
 def range_width(r: Range) -> int:

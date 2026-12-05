@@ -1395,7 +1395,7 @@ public final class Lean {
     }
   }
 
-  /** Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:227) */
+  /** Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254) */
   public static String Leanto_IR_Own_keyStr_toString_toString_toString(List<String> x) {
     if (x.isEmpty()) {
       return "[]";
@@ -1410,7 +1410,7 @@ public final class Lean {
     }
   }
 
-  /** Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:227) */
+  /** Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254) */
   private static String Leanto_IR_Own_keyStr_toString_toString_toString_foldl(String x, List<String> x2) {
     int i = 0;
     while (true) {

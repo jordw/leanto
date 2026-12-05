@@ -5,6 +5,7 @@ import java.math.BigInteger;
 import java.util.List;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
+import leanto.rt.Rt;
 
 /** Lean module `Fixtures.JavaNames.String`. */
 public final class String {
@@ -12,6 +13,10 @@ public final class String {
 
   /** Lean: `Fixtures.JavaNames.String.Greeting` */
   public record Greeting(java.lang.String text, List<java.lang.String> names) {
+    public Greeting {
+      names = Rt.inList(names);
+    }
+
     /** JSON codec of `Greeting` (Lean `Fixtures.JavaNames.String.Greeting`, docs/design.md §3.5). */
     public static final Codec<String.Greeting> CODEC = Codec.of(
         (v, out) -> {

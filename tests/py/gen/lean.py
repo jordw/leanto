@@ -589,7 +589,7 @@ def _private_init_data_list_impl_0_list_take_while_tr_go[A](p: Callable[[A], boo
 
 def list_erase_tr[A](inst: BEq[A], l: tuple[A, ...], a2: A) -> tuple[A, ...]:
     """Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)."""
-    return _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, ())
+    return _private_init_data_list_impl_0_list_erase_tr_go(inst, l, a2, l, rt.own(()))
 
 
 def _private_init_data_list_impl_0_list_erase_tr_go[A](inst: BEq[A], l: tuple[A, ...], a2: A, a3: tuple[A, ...], a4: tuple[A, ...]) -> tuple[A, ...]:
@@ -601,9 +601,9 @@ def _private_init_data_list_impl_0_list_erase_tr_go[A](inst: BEq[A], l: tuple[A,
         else:
             head = a3[i]
             if inst.beq(head, a2):
-                return a4 + a3[i + 1:]
+                return rt.freeze(rt.append_owned(a4, a3[i + 1:]))
             else:
-                i, a4 = i + 1, rt.array_push(a4, head)
+                i, a4 = i + 1, rt.push_owned(a4, head)
                 continue
 
 
@@ -1217,7 +1217,7 @@ def leanto_impl_string_split_inclusive_s(s: str, p: str) -> tuple[str, ...]:
 
 
 def leanto_ir_own_key_str_to_string_to_string_to_string(x: tuple[str, ...]) -> str:
-    """Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:227)."""
+    """Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254)."""
     if len(x) == 0:
         return "[]"
     else:
@@ -1230,7 +1230,7 @@ def leanto_ir_own_key_str_to_string_to_string_to_string(x: tuple[str, ...]) -> s
 
 
 def _leanto_ir_own_key_str_to_string_to_string_to_string_foldl(x: str, x2: tuple[str, ...]) -> str:
-    """Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:227)."""
+    """Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254)."""
     i: int = 0
     while True:
         if i >= len(x2):

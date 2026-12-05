@@ -1302,7 +1302,7 @@ func LeantoImplStringSplitInclusiveS(s string, p string) []string {
 	return slices.Concat(x17, []string{y})
 }
 
-// LeantoIROwnKeyStrToStringToStringToString is Lean's `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:227).
+// LeantoIROwnKeyStrToStringToStringToString is Lean's `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254).
 func LeantoIROwnKeyStrToStringToStringToString(x []string) string {
 	if len(x) == 0 {
 		return "[]"
@@ -1315,7 +1315,7 @@ func LeantoIROwnKeyStrToStringToStringToString(x []string) string {
 	return leantoIROwnKeyStrToStringToStringToStringFoldl("["+head, tail) + string(']')
 }
 
-// leantoIROwnKeyStrToStringToStringToStringFoldl is Lean's `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:227).
+// leantoIROwnKeyStrToStringToStringToStringFoldl is Lean's `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254).
 func leantoIROwnKeyStrToStringToStringToStringFoldl(x string, x2 []string) string {
 	i := 0
 	for {

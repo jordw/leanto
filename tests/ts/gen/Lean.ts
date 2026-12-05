@@ -1343,7 +1343,7 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
   }
 }
 
-/** Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:227) */
+/** Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254) */
 /** @internal */ export function Leanto_IR_Own_keyStr_toString_toString_toString(x: readonly string[]): string {
   if (x.length === 0) {
     return "[]";
@@ -1358,7 +1358,7 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
   }
 }
 
-/** Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:227) */
+/** Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254) */
 function Leanto_IR_Own_keyStr_toString_toString_toString_foldl(x: string, x2: readonly string[]): string {
   let i: number = 0;
   while (true) {

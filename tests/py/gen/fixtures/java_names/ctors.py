@@ -182,7 +182,7 @@ def describe(x: Response) -> str:
     """Lean: `Fixtures.JavaNames.Ctors.describe` (Fixtures/JavaNames/Ctors.lean:23)."""
     match x:
         case ResponsePayment(p=p):
-            return str(p.cents)
+            return rt.int_str(p.cents)
         case Refused(reason=reason):
             return reason
 
