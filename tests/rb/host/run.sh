@@ -14,6 +14,14 @@ out=.lake/regen
 rm -rf "$out"
 lake exe leanto gen Shelf --to rb --out "$out/shelf" > /dev/null
 lake exe leanto gen Other --to rb --out "$out/other" > /dev/null
+# a root module named like a Ruby core module is refused, and generated
+# under --rb-namespace
+if lake exe leanto gen Comparable --to rb --out "$out/refused" > /dev/null 2> "$out/refused.txt"; then
+  echo "leanto gen Comparable --to rb: not refused" >&2; exit 1
+fi
+grep -q "Ruby's own" "$out/refused.txt" || { cat "$out/refused.txt"; exit 1; }
+rm -rf "$out/refused" "$out/refused.txt"
+lake exe leanto gen Comparable --to rb --out "$out/comparable" --rb-namespace Shelfware::Gen > /dev/null
 if [ "${1:-}" = "--update" ]; then
   rm -rf gen && mkdir gen && cp -r "$out"/* gen/
 fi
