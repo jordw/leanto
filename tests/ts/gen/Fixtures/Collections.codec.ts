@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Cell } from "../Fixtures/Collections.ts";
 
 /** JSON codec of `Cell` (Lean `Fixtures.Collections.Cell`, docs/design.md §3.5). */
-export const CellCodec: rt.Codec<Cell> = {
+export const CellCodec: rt.Codec<Cell> = rt.codec({
   encode: (v): rt.Json => ({ x: rt.natCodec.encode(v.x), y: rt.natCodec.encode(v.y) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Cell (an object)");
     return { x: rt.decodeField(o, path, "x", rt.natCodec), y: rt.decodeField(o, path, "y", rt.natCodec) };
   },
-};
+});
 
 export function encodeCell(v: Cell): rt.Json {
   return CellCodec.encode(v);

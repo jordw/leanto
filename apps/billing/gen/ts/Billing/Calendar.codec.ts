@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Date } from "../Billing/Calendar.ts";
 
 /** JSON codec of `Date` (Lean `Billing.Date`, docs/design.md §3.5). */
-export const DateCodec: rt.Codec<Date> = {
+export const DateCodec: rt.Codec<Date> = rt.codec({
   encode: (v): rt.Json => ({ year: rt.natCodec.encode(v.year), month: rt.natCodec.encode(v.month), day: rt.natCodec.encode(v.day) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Date (an object)");
     return { year: rt.decodeField(o, path, "year", rt.natCodec), month: rt.decodeField(o, path, "month", rt.natCodec), day: rt.decodeField(o, path, "day", rt.natCodec) };
   },
-};
+});
 
 export function encodeDate(v: Date): rt.Json {
   return DateCodec.encode(v);

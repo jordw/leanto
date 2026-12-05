@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Hold } from "../Fixtures/Aliasing.ts";
 
 /** JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5). */
-export const HoldCodec: rt.Codec<Hold> = {
+export const HoldCodec: rt.Codec<Hold> = rt.codec({
   encode: (v): rt.Json => ({ log: rt.listCodec(rt.natCodec).encode(v.log), tags: rt.listCodec(rt.stringCodec).encode(v.tags), n: rt.natCodec.encode(v.n) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Hold (an object)");
     return { log: rt.decodeField(o, path, "log", rt.listCodec(rt.natCodec)), tags: rt.decodeField(o, path, "tags", rt.listCodec(rt.stringCodec)), n: rt.decodeField(o, path, "n", rt.natCodec) };
   },
-};
+});
 
 export function encodeHold(v: Hold): rt.Json {
   return HoldCodec.encode(v);

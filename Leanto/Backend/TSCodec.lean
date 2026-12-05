@@ -119,17 +119,17 @@ def members (d : TypeDecl) (name : String) (ind : String) : CM String := do
     let enc ← fs.mapM encField
     let dec ← fs.mapM decField
     return s!"{ind}encode: (v): rt.Json => ({obj enc}),\n" ++
-      s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});\n" ++
+      s!"{ind}decode: (j, path) => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});\n" ++
       s!"{ind}  return {obj dec};\n{ind}},\n"
   | .enum _ cs js =>
     let dec := s!"rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (js.map jsonString)}])"
     if cs == js then
-      return s!"{ind}encode: (v) => v,\n{ind}decode: (j, path = \"$\") => {dec},\n"
+      return s!"{ind}encode: (v) => v,\n{ind}decode: (j, path) => {dec},\n"
     -- a constructor whose generated name is not Lean's (`δ`, `x'`): mapped
     let sw (pairs : List (String × String)) : String :=
       String.join (pairs.map fun (a, b) => s!"{ind}    case {jsonString a}: return {jsonString b};\n")
     return s!"{ind}encode: (v) => \{\n{ind}  switch (v) \{\n{sw (cs.zip js)}{ind}  }\n{ind}},\n" ++
-      s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  switch ({dec}) \{\n{sw (js.zip cs)}{ind}  }\n{ind}},\n"
+      s!"{ind}decode: (j, path) => \{\n{ind}  switch ({dec}) \{\n{sw (js.zip cs)}{ind}  }\n{ind}},\n"
   | .union _ _ cs =>
     let encs ← cs.mapM fun c => do
       return s!"{ind}    case {jsonString c.name}: return {obj (s!"tag: {jsonString c.json}" :: (← c.fields.mapM encField))};\n"
@@ -137,7 +137,7 @@ def members (d : TypeDecl) (name : String) (ind : String) : CM String := do
       return s!"{ind}    case {jsonString c.json}: return {obj (s!"tag: {jsonString c.name}" :: (← c.fields.mapM decField))};\n"
     let tags := ", ".intercalate (cs.map (jsonString ·.json))
     return s!"{ind}encode: (v): rt.Json => \{\n{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n" ++
-      s!"{ind}decode: (j, path = \"$\") => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
+      s!"{ind}decode: (j, path) => \{\n{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
       s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
 
 def params : TypeDecl → List String
@@ -164,7 +164,7 @@ def codecDecl (d : TypeDecl) : CM String := do
   match params d with
   | [] =>
     let ms ← members d name "  "
-    return doc ++ s!"export const {c}: rt.Codec<{name}> = \{\n{ms}};\n\n" ++
+    return doc ++ s!"export const {c}: rt.Codec<{name}> = rt.codec(\{\n{ms}});\n\n" ++
       s!"export function encode{name}(v: {name}): rt.Json \{\n  return {c}.encode(v);\n}\n\n" ++
       s!"/** Throws `rt.DecodeError` (with the JSON path) on malformed input. */\n" ++
       s!"export function decode{name}(j: unknown): {name} \{\n  return {c}.decode(j);\n}\n"
@@ -175,7 +175,7 @@ def codecDecl (d : TypeDecl) : CM String := do
     let args := ", ".intercalate <| ps.map fun p =>
       let used := (fieldTys d).any (mentions p)
       s!"{if used then "" else "_"}c{typeVar p}: rt.Codec<{typeVar p}>"
-    return doc ++ s!"export function {c}<{tps}>({args}): rt.Codec<{name}<{tps}>> \{\n  return \{\n{ms}  };\n}\n"
+    return doc ++ s!"export function {c}<{tps}>({args}): rt.Codec<{name}<{tps}>> \{\n  return rt.codec(\{\n{ms}  });\n}\n"
 
 def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap Name (Name × String)) : String :=
   let (body, st) := ((decls.mapM codecDecl).run { module := m.name, types }).run {}

@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Dir, Rate, Shape } from "../Fixtures/JsonNames.ts";
 
 /** JSON codec of `Rate` (Lean `Fixtures.JsonNames.Rate`, docs/design.md §3.5). */
-export const RateCodec: rt.Codec<Rate> = {
+export const RateCodec: rt.Codec<Rate> = rt.codec({
   encode: (v): rt.Json => ({ "δ": rt.natCodec.encode(v.d), "x'": rt.natCodec.encode(v.x_), "_hidden": rt.natCodec.encode(v.hidden), ["__proto__"]: v.proto__ }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Rate (an object)");
     return { d: rt.decodeField(o, path, "δ", rt.natCodec), x_: rt.decodeField(o, path, "x'", rt.natCodec), hidden: rt.decodeField(o, path, "_hidden", rt.natCodec), proto__: rt.decodeField(o, path, "__proto__", rt.stringCodec) };
   },
-};
+});
 
 export function encodeRate(v: Rate): rt.Json {
   return RateCodec.encode(v);
@@ -21,7 +21,7 @@ export function decodeRate(j: unknown): Rate {
 }
 
 /** JSON codec of `Shape` (Lean `Fixtures.JsonNames.Shape`, docs/design.md §3.5). */
-export const ShapeCodec: rt.Codec<Shape> = {
+export const ShapeCodec: rt.Codec<Shape> = rt.codec({
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "circle_": return { tag: "circle'", r: rt.natCodec.encode(v.r) };
@@ -29,7 +29,7 @@ export const ShapeCodec: rt.Codec<Shape> = {
       case "c": return { tag: "γ", "δ": rt.natCodec.encode(v.d), "x'": v.x_ };
     }
   },
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Shape (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Shape", ["circle'", "_square", "γ"])) {
       case "circle'": return { tag: "circle_", r: rt.decodeField(o, path, "r", rt.natCodec) };
@@ -37,7 +37,7 @@ export const ShapeCodec: rt.Codec<Shape> = {
       case "γ": return { tag: "c", d: rt.decodeField(o, path, "δ", rt.natCodec), x_: rt.decodeField(o, path, "x'", rt.stringCodec) };
     }
   },
-};
+});
 
 export function encodeShape(v: Shape): rt.Json {
   return ShapeCodec.encode(v);
@@ -49,7 +49,7 @@ export function decodeShape(j: unknown): Shape {
 }
 
 /** JSON codec of `Dir` (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5). */
-export const DirCodec: rt.Codec<Dir> = {
+export const DirCodec: rt.Codec<Dir> = rt.codec({
   encode: (v) => {
     switch (v) {
       case "north_": return "north'";
@@ -57,14 +57,14 @@ export const DirCodec: rt.Codec<Dir> = {
       case "x_": return "η";
     }
   },
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     switch (rt.decodeEnum(j, path, "Dir", ["north'", "_south", "η"])) {
       case "north'": return "north_";
       case "_south": return "south";
       case "η": return "x_";
     }
   },
-};
+});
 
 export function encodeDir(v: Dir): rt.Json {
   return DirCodec.encode(v);

@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Color, Pt, Suit } from "../Fixtures/Semantics.ts";
 
 /** JSON codec of `Pt` (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5). */
-export const PtCodec: rt.Codec<Pt> = {
+export const PtCodec: rt.Codec<Pt> = rt.codec({
   encode: (v): rt.Json => ({ x: rt.intCodec.encode(v.x), y: rt.natCodec.encode(v.y) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Pt (an object)");
     return { x: rt.decodeField(o, path, "x", rt.intCodec), y: rt.decodeField(o, path, "y", rt.natCodec) };
   },
-};
+});
 
 export function encodePt(v: Pt): rt.Json {
   return PtCodec.encode(v);
@@ -21,10 +21,10 @@ export function decodePt(j: unknown): Pt {
 }
 
 /** JSON codec of `Suit` (Lean `Fixtures.Semantics.Suit`, docs/design.md §3.5). */
-export const SuitCodec: rt.Codec<Suit> = {
+export const SuitCodec: rt.Codec<Suit> = rt.codec({
   encode: (v) => v,
-  decode: (j, path = "$") => rt.decodeEnum(j, path, "Suit", ["hearts", "spades"]),
-};
+  decode: (j, path) => rt.decodeEnum(j, path, "Suit", ["hearts", "spades"]),
+});
 
 export function encodeSuit(v: Suit): rt.Json {
   return SuitCodec.encode(v);
@@ -36,10 +36,10 @@ export function decodeSuit(j: unknown): Suit {
 }
 
 /** JSON codec of `Color` (Lean `Fixtures.Semantics.Color`, docs/design.md §3.5). */
-export const ColorCodec: rt.Codec<Color> = {
+export const ColorCodec: rt.Codec<Color> = rt.codec({
   encode: (v) => v,
-  decode: (j, path = "$") => rt.decodeEnum(j, path, "Color", ["red", "green", "blue"]),
-};
+  decode: (j, path) => rt.decodeEnum(j, path, "Color", ["red", "green", "blue"]),
+});
 
 export function encodeColor(v: Color): rt.Json {
   return ColorCodec.encode(v);

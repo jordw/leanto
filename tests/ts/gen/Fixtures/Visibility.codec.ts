@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Quote } from "../Fixtures/Visibility.ts";
 
 /** JSON codec of `Quote` (Lean `Fixtures.Visibility.Quote`, docs/design.md §3.5). */
-export const QuoteCodec: rt.Codec<Quote> = {
+export const QuoteCodec: rt.Codec<Quote> = rt.codec({
   encode: (v): rt.Json => ({ cents: rt.natCodec.encode(v.cents), note: v.note }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Quote (an object)");
     return { cents: rt.decodeField(o, path, "cents", rt.natCodec), note: rt.decodeField(o, path, "note", rt.stringCodec) };
   },
-};
+});
 
 export function encodeQuote(v: Quote): rt.Json {
   return QuoteCodec.encode(v);

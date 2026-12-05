@@ -1128,6 +1128,54 @@ export class DecodeError extends Error {
   }
 }
 
+/** Whether `e` is the host's "call stack exhausted" error (V8 and
+JavaScriptCore throw a `RangeError`, SpiderMonkey an `InternalError`). */
+function isStackOverflow(e: unknown): boolean {
+  return e instanceof Error && (e instanceof RangeError ? /call stack/i.test(e.message) :
+    e.name === "InternalError" && /recursion/i.test(e.message));
+}
+
+/** A codec's own `encode`/`decode`, which `codec` wraps. Its recursive calls
+go through other codecs' `encode`/`decode`. */
+export interface CodecImpl<T> {
+  encode(v: T): Json;
+  decode(j: unknown, path: string): T;
+  readonly nullable?: true;
+}
+
+/** Whether an outermost `encode`/`decode` is running. */
+let codecRunning = false;
+
+/** Runs `f` as the outermost codec call: a stack overflow in it (a value
+nested deeper than the host's call stack) becomes `tooDeep()`. */
+function outermost<R>(f: () => R, tooDeep: () => Error): R {
+  codecRunning = true;
+  try {
+    return f();
+  } catch (e) {
+    if (isStackOverflow(e)) throw tooDeep();
+    throw e;
+  } finally {
+    codecRunning = false;
+  }
+}
+
+/** The `Codec` of `impl`: the outermost `decode` turns a stack overflow
+into a `DecodeError` (`"$: nested too deeply"`), the outermost `encode`
+into a `RangeError` that says so; nested calls run `impl` directly. */
+export function codec<T>(impl: CodecImpl<T>): Codec<T> {
+  const c: Codec<T> = {
+    encode: (v) => codecRunning ? impl.encode(v) : outermost(() => impl.encode(v), tooDeepToEncode),
+    decode: (j, path = "$") => codecRunning ? impl.decode(j, path) :
+      outermost(() => impl.decode(j, path), () => new DecodeError(path, "nested too deeply")),
+  };
+  return impl.nullable ? { ...c, nullable: true } : c;
+}
+
+function tooDeepToEncode(): Error {
+  return new RangeError("leanto: a value nested too deeply to encode as JSON (the call stack ran out)");
+}
+
 function describe(j: unknown): string {
   if (j === undefined) return "nothing";
   if (Array.isArray(j)) return "an array";
@@ -1246,63 +1294,63 @@ export const unitCodec: Codec<undefined> = {
 
 /** `List α` / `Array α`: a JSON array. */
 export function listCodec<A>(a: Codec<A>): Codec<readonly A[]> {
-  return {
+  return codec({
     encode: (v) => v.map((x) => a.encode(x)),
-    decode: (j, path = "$") => {
+    decode: (j, path) => {
       if (!Array.isArray(j)) fail(path, "an array", j);
       return j.map((x: unknown, i) => a.decode(x, `${path}[${i}]`));
     },
-  };
+  });
 }
 
 /** `Option α` for an `α` whose encoding is never `null`: `null` for `none`,
 `v` for `some v`. A nullable `α` takes `boxedOptionCodec`. */
 export function optionCodec<A>(a: Codec<A>): Codec<A | null> {
   if (a.nullable) throw new Error("optionCodec of a nullable codec: use boxedOptionCodec");
-  return {
+  return codec({
     encode: (v) => v === null ? null : a.encode(v),
-    decode: (j, path = "$") => j === null ? null : a.decode(j, path),
+    decode: (j, path) => j === null ? null : a.decode(j, path),
     nullable: true,
-  };
+  });
 }
 
 /** `Option α` for an `α` whose encoding can be `null` (`Option (Option α)`,
 `Option Unit`), whose values are boxed (`Some`): `null` for `none`,
 `{"some": v}` for `some v`. */
 export function boxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
-  return {
+  return codec({
     encode: (v) => v === null ? null : { some: a.encode(v.some) },
-    decode: (j, path = "$") => {
+    decode: (j, path) => {
       if (j === null) return null;
       const o = decodeObject(j, path, `null or {"some": ...}`);
       return { some: decodeField(o, path, "some", a) };
     },
     nullable: true,
-  };
+  });
 }
 
 /** `Except ε α`: `{"ok": v}` or `{"error": e}`. */
 export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>> {
-  return {
+  return codec({
     encode: (v): Json => "ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) },
-    decode: (j, path = "$") => {
+    decode: (j, path) => {
       const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
       if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
       if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
       return fail(path, `{"ok": ...} or {"error": ...}`, j);
     },
-  };
+  });
 }
 
 /** `α × β`: a 2-element array. */
 export function prodCodec<A, B>(a: Codec<A>, b: Codec<B>): Codec<readonly [A, B]> {
-  return {
+  return codec({
     encode: (v) => [a.encode(v[0]), b.encode(v[1])],
-    decode: (j, path = "$") => {
+    decode: (j, path) => {
       if (!Array.isArray(j) || j.length !== 2) fail(path, "a pair (an array of 2 elements)", j);
       return [a.decode(j[0], `${path}[0]`), b.decode(j[1], `${path}[1]`)] as const;
     },
-  };
+  });
 }
 
 /** Sort encoded entries by the JSON text of their keys, in code point
@@ -1317,9 +1365,9 @@ function sortByKey<T>(entries: T[], key: (t: T) => Json): T[] {
 text of the key (Lean's iteration order is not reproduced, §3.4). Duplicate
 keys are rejected. */
 export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<HashMap<K, V>> {
-  return {
+  return codec({
     encode: (m) => sortByKey([...m].map(([x, y]) => [k.encode(x), v.encode(y)] as const), (e) => e[0]),
-    decode: (j, path = "$") => {
+    decode: (j, path) => {
       if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
       const kvs = j.map((e: unknown, i) => {
         const p = `${path}[${i}]`;
@@ -1330,22 +1378,22 @@ export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<HashMap<K, V>> {
       if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
       return m;
     },
-  };
+  });
 }
 
 /** `Std.HashSet α` (a map to `Unit`): an array of the elements, sorted by
 their JSON text. Duplicates are rejected. */
 export function setCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
-  return {
+  return codec({
     encode: (m) => sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e),
-    decode: (j, path = "$") => {
+    decode: (j, path) => {
       if (!Array.isArray(j)) fail(path, "an array (a set)", j);
       const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
       const m = setOfList(xs);
       if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
       return m;
     },
-  };
+  });
 }
 
 // Helpers for the generated codecs of structures and unions.

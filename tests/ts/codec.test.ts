@@ -28,7 +28,7 @@ import { ColorCodec, PtCodec as SPtCodec, SuitCodec } from "./gen/Fixtures/Seman
 import { PosNat_one, swap } from "./gen/Fixtures/Spike.ts";
 import { PairCodec, PosNatCodec, ShapeCodec } from "./gen/Fixtures/Spike.codec.ts";
 import { Expr_chain, Tree_full, Tree_path, Value_sample } from "./gen/Fixtures/Trees.ts";
-import { ExprCodec, TreeCodec, ValueCodec } from "./gen/Fixtures/Trees.codec.ts";
+import { ChainCodec, ExprCodec, TreeCodec, ValueCodec, decodeChain } from "./gen/Fixtures/Trees.codec.ts";
 import { mkSlots, parseNested } from "./gen/Fixtures/NestedOption.ts";
 import { SlotsCodec } from "./gen/Fixtures/NestedOption.codec.ts";
 import { holderOfOpts, mkHolder, parseOpts } from "./gen/Fixtures/GenericOption.ts";
@@ -255,4 +255,29 @@ test("decoders reject malformed input with the JSON path", () => {
       return true;
     }, JSON.stringify(j));
   }
+});
+
+// Nesting deeper than the call stack (TS audit #9): a decoder that runs out
+// of stack throws a DecodeError, an encoder a RangeError that says why,
+// never the host's "Maximum call stack size exceeded".
+test("nesting deeper than the call stack is a DecodeError, not a stack overflow", () => {
+  // a host codec built with rt.codec that recurses on the host's stack:
+  // `n` nested one-element arrays around null
+  const nest: rt.Codec<number> = rt.codec({
+    encode: (n) => n === 0 ? null : [nest.encode(n - 1)],
+    decode: (j, path) => j === null ? 0 :
+      Array.isArray(j) && j.length === 1 ? 1 + nest.decode(j[0], `${path}[0]`) : rt.unitCodec.decode(j, path) ?? 0,
+  });
+  const k = 1_000_000;
+  const hostile = JSON.parse("[".repeat(k) + "null" + "]".repeat(k)) as unknown;
+  const deep = (e: unknown) => e instanceof rt.DecodeError && e.path === "$" && e.message === "$: nested too deeply";
+  assert.throws(() => nest.decode(hostile), deep);
+  assert.throws(() => rt.listCodec(nest).decode([hostile]), (e) => e instanceof rt.DecodeError && /nested too deeply/.test(e.message));
+  assert.throws(() => nest.encode(k), (e) => e instanceof RangeError && /nested too deeply to encode/.test(e.message));
+  // the codec still works afterwards
+  assert.equal(nest.decode([[null]]), 2);
+  // a generated codec given a hostile chain, malformed at the bottom
+  const chain = JSON.parse('{"tag":"link","n":"0","next":'.repeat(k) + '"x"' + "}".repeat(k)) as unknown;
+  assert.throws(() => ChainCodec.decode(chain), (e) => e instanceof rt.DecodeError);
+  assert.throws(() => decodeChain(chain), (e) => e instanceof rt.DecodeError);
 });

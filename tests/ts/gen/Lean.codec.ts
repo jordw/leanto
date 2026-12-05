@@ -3,10 +3,10 @@ import * as rt from "./runtime.ts";
 import type { Ordering } from "./Lean.ts";
 
 /** JSON codec of `Ordering` (Lean `Ordering`, docs/design.md §3.5). */
-export const OrderingCodec: rt.Codec<Ordering> = {
+export const OrderingCodec: rt.Codec<Ordering> = rt.codec({
   encode: (v) => v,
-  decode: (j, path = "$") => rt.decodeEnum(j, path, "Ordering", ["lt", "eq", "gt"]),
-};
+  decode: (j, path) => rt.decodeEnum(j, path, "Ordering", ["lt", "eq", "gt"]),
+});
 
 export function encodeOrdering(v: Ordering): rt.Json {
   return OrderingCodec.encode(v);

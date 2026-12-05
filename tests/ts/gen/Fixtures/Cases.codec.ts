@@ -3,10 +3,10 @@ import * as rt from "../runtime.ts";
 import type { Action, Mode, Result } from "../Fixtures/Cases.ts";
 
 /** JSON codec of `Mode` (Lean `Fixtures.Cases.Mode`, docs/design.md §3.5). */
-export const ModeCodec: rt.Codec<Mode> = {
+export const ModeCodec: rt.Codec<Mode> = rt.codec({
   encode: (v) => v,
-  decode: (j, path = "$") => rt.decodeEnum(j, path, "Mode", ["a", "b"]),
-};
+  decode: (j, path) => rt.decodeEnum(j, path, "Mode", ["a", "b"]),
+});
 
 export function encodeMode(v: Mode): rt.Json {
   return ModeCodec.encode(v);
@@ -18,10 +18,10 @@ export function decodeMode(j: unknown): Mode {
 }
 
 /** JSON codec of `Action` (Lean `Fixtures.Cases.Action`, docs/design.md §3.5). */
-export const ActionCodec: rt.Codec<Action> = {
+export const ActionCodec: rt.Codec<Action> = rt.codec({
   encode: (v) => v,
-  decode: (j, path = "$") => rt.decodeEnum(j, path, "Action", ["stop", "wake", "move", "close", "pause"]),
-};
+  decode: (j, path) => rt.decodeEnum(j, path, "Action", ["stop", "wake", "move", "close", "pause"]),
+});
 
 export function encodeAction(v: Action): rt.Json {
   return ActionCodec.encode(v);
@@ -33,13 +33,13 @@ export function decodeAction(j: unknown): Action {
 }
 
 /** JSON codec of `Result` (Lean `Fixtures.Cases.Result`, docs/design.md §3.5). */
-export const ResultCodec: rt.Codec<Result> = {
+export const ResultCodec: rt.Codec<Result> = rt.codec({
   encode: (v): rt.Json => ({ d: rt.intCodec.encode(v.d), total: rt.intCodec.encode(v.total), due: rt.natCodec.encode(v.due), paid: v.paid }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Result (an object)");
     return { d: rt.decodeField(o, path, "d", rt.intCodec), total: rt.decodeField(o, path, "total", rt.intCodec), due: rt.decodeField(o, path, "due", rt.natCodec), paid: rt.decodeField(o, path, "paid", rt.boolCodec) };
   },
-};
+});
 
 export function encodeResult(v: Result): rt.Json {
   return ResultCodec.encode(v);

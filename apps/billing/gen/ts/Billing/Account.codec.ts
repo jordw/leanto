@@ -6,10 +6,10 @@ import { CurrencyCodec } from "../Billing/Money.codec.ts";
 import { PeriodCodec, PlanCodec } from "../Billing/Plan.codec.ts";
 
 /** JSON codec of `Status` (Lean `Billing.Status`, docs/design.md §3.5). */
-export const StatusCodec: rt.Codec<Status> = {
+export const StatusCodec: rt.Codec<Status> = rt.codec({
   encode: (v) => v,
-  decode: (j, path = "$") => rt.decodeEnum(j, path, "Status", ["trialing", "active", "pastDue", "canceled"]),
-};
+  decode: (j, path) => rt.decodeEnum(j, path, "Status", ["trialing", "active", "pastDue", "canceled"]),
+});
 
 export function encodeStatus(v: Status): rt.Json {
   return StatusCodec.encode(v);
@@ -21,13 +21,13 @@ export function decodeStatus(j: unknown): Status {
 }
 
 /** JSON codec of `Subscription` (Lean `Billing.Subscription`, docs/design.md §3.5). */
-export const SubscriptionCodec: rt.Codec<Subscription> = {
+export const SubscriptionCodec: rt.Codec<Subscription> = rt.codec({
   encode: (v): rt.Json => ({ plan: PlanCodec.encode(v.plan), seats: rt.natCodec.encode(v.seats), period: PeriodCodec.encode(v.period), anchorDay: rt.natCodec.encode(v.anchorDay), status: StatusCodec.encode(v.status), cancelAtPeriodEnd: v.cancelAtPeriodEnd, coupon: rt.optionCodec(CouponCodec).encode(v.coupon), couponCycles: rt.natCodec.encode(v.couponCycles), failedAttempts: rt.natCodec.encode(v.failedAttempts), retryOn: rt.optionCodec(rt.natCodec).encode(v.retryOn) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Subscription (an object)");
     return { plan: rt.decodeField(o, path, "plan", PlanCodec), seats: rt.decodeField(o, path, "seats", rt.natCodec), period: rt.decodeField(o, path, "period", PeriodCodec), anchorDay: rt.decodeField(o, path, "anchorDay", rt.natCodec), status: rt.decodeField(o, path, "status", StatusCodec), cancelAtPeriodEnd: rt.decodeField(o, path, "cancelAtPeriodEnd", rt.boolCodec), coupon: rt.decodeField(o, path, "coupon", rt.optionCodec(CouponCodec)), couponCycles: rt.decodeField(o, path, "couponCycles", rt.natCodec), failedAttempts: rt.decodeField(o, path, "failedAttempts", rt.natCodec), retryOn: rt.decodeField(o, path, "retryOn", rt.optionCodec(rt.natCodec)) };
   },
-};
+});
 
 export function encodeSubscription(v: Subscription): rt.Json {
   return SubscriptionCodec.encode(v);
@@ -39,13 +39,13 @@ export function decodeSubscription(j: unknown): Subscription {
 }
 
 /** JSON codec of `Account` (Lean `Billing.Account`, docs/design.md §3.5). */
-export const AccountCodec: rt.Codec<Account> = {
+export const AccountCodec: rt.Codec<Account> = rt.codec({
   encode: (v): rt.Json => ({ id: v.id, currency: CurrencyCodec.encode(v.currency), tax: TaxRateCodec.encode(v.tax), credit: rt.natCodec.encode(v.credit), sub: SubscriptionCodec.encode(v.sub), invoices: rt.listCodec(InvoiceCodec).encode(v.invoices), nextNumber: rt.natCodec.encode(v.nextNumber), today: rt.natCodec.encode(v.today) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Account (an object)");
     return { id: rt.decodeField(o, path, "id", rt.stringCodec), currency: rt.decodeField(o, path, "currency", CurrencyCodec), tax: rt.decodeField(o, path, "tax", TaxRateCodec), credit: rt.decodeField(o, path, "credit", rt.natCodec), sub: rt.decodeField(o, path, "sub", SubscriptionCodec), invoices: rt.decodeField(o, path, "invoices", rt.listCodec(InvoiceCodec)), nextNumber: rt.decodeField(o, path, "nextNumber", rt.natCodec), today: rt.decodeField(o, path, "today", rt.natCodec) };
   },
-};
+});
 
 export function encodeAccount(v: Account): rt.Json {
   return AccountCodec.encode(v);
@@ -57,21 +57,21 @@ export function decodeAccount(j: unknown): Account {
 }
 
 /** JSON codec of `Action` (Lean `Billing.Action`, docs/design.md §3.5). */
-export const ActionCodec: rt.Codec<Action> = {
+export const ActionCodec: rt.Codec<Action> = rt.codec({
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "charge": return { tag: "charge", invoice: rt.natCodec.encode(v.invoice), amount: rt.natCodec.encode(v.amount) };
       case "notify": return { tag: "notify", message: v.message };
     }
   },
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Action (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Action", ["charge", "notify"])) {
       case "charge": return { tag: "charge", invoice: rt.decodeField(o, path, "invoice", rt.natCodec), amount: rt.decodeField(o, path, "amount", rt.natCodec) };
       case "notify": return { tag: "notify", message: rt.decodeField(o, path, "message", rt.stringCodec) };
     }
   },
-};
+});
 
 export function encodeAction(v: Action): rt.Json {
   return ActionCodec.encode(v);
@@ -83,7 +83,7 @@ export function decodeAction(j: unknown): Action {
 }
 
 /** JSON codec of `Event` (Lean `Billing.Event`, docs/design.md §3.5). */
-export const EventCodec: rt.Codec<Event> = {
+export const EventCodec: rt.Codec<Event> = rt.codec({
   encode: (v): rt.Json => {
     switch (v.tag) {
       case "advance": return { tag: "advance", day: rt.natCodec.encode(v.day) };
@@ -98,7 +98,7 @@ export const EventCodec: rt.Codec<Event> = {
       case "refund": return { tag: "refund", invoice: rt.natCodec.encode(v.invoice), amount: rt.natCodec.encode(v.amount) };
     }
   },
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Event (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Event", ["advance", "changePlan", "changeSeats", "change", "applyCoupon", "cancel", "resume", "paymentSucceeded", "paymentFailed", "refund"])) {
       case "advance": return { tag: "advance", day: rt.decodeField(o, path, "day", rt.natCodec) };
@@ -113,7 +113,7 @@ export const EventCodec: rt.Codec<Event> = {
       case "refund": return { tag: "refund", invoice: rt.decodeField(o, path, "invoice", rt.natCodec), amount: rt.decodeField(o, path, "amount", rt.natCodec) };
     }
   },
-};
+});
 
 export function encodeEvent(v: Event): rt.Json {
   return EventCodec.encode(v);

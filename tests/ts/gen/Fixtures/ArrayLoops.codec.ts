@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Stats } from "../Fixtures/ArrayLoops.ts";
 
 /** JSON codec of `Stats` (Lean `Fixtures.ArrayLoops.Stats`, docs/design.md §3.5). */
-export const StatsCodec: rt.Codec<Stats> = {
+export const StatsCodec: rt.Codec<Stats> = rt.codec({
   encode: (v): rt.Json => ({ count: rt.natCodec.encode(v.count), max: rt.natCodec.encode(v.max), names: rt.listCodec(rt.stringCodec).encode(v.names) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Stats (an object)");
     return { count: rt.decodeField(o, path, "count", rt.natCodec), max: rt.decodeField(o, path, "max", rt.natCodec), names: rt.decodeField(o, path, "names", rt.listCodec(rt.stringCodec)) };
   },
-};
+});
 
 export function encodeStats(v: Stats): rt.Json {
   return StatsCodec.encode(v);

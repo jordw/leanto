@@ -4,11 +4,11 @@ import type { AssocMap } from "../Fixtures/Finite.ts";
 
 /** JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5). */
 export function AssocMapCodec<K, V>(cK: rt.Codec<K>, cV: rt.Codec<V>): rt.Codec<AssocMap<K, V>> {
-  return {
+  return rt.codec({
     encode: (v): rt.Json => ({ pairs: rt.listCodec(rt.prodCodec(cK, cV)).encode(v.pairs) }),
-    decode: (j, path = "$") => {
+    decode: (j, path) => {
       const o = rt.decodeObject(j, path, "a AssocMap (an object)");
       return { pairs: rt.decodeField(o, path, "pairs", rt.listCodec(rt.prodCodec(cK, cV))) };
     },
-  };
+  });
 }

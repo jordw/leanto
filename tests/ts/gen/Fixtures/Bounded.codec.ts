@@ -3,13 +3,13 @@ import * as rt from "../runtime.ts";
 import type { Lease } from "../Fixtures/Bounded.ts";
 
 /** JSON codec of `Lease` (Lean `Fixtures.Bounded.Lease`, docs/design.md §3.5). */
-export const LeaseCodec: rt.Codec<Lease> = {
+export const LeaseCodec: rt.Codec<Lease> = rt.codec({
   encode: (v): rt.Json => ({ leaseFrom: rt.i53Codec.encode(v.leaseFrom), leaseMs: rt.n53Codec.encode(v.leaseMs) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Lease (an object)");
     return { leaseFrom: rt.decodeField(o, path, "leaseFrom", rt.i53Codec), leaseMs: rt.decodeField(o, path, "leaseMs", rt.n53Codec) };
   },
-};
+});
 
 export function encodeLease(v: Lease): rt.Json {
   return LeaseCodec.encode(v);

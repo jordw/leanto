@@ -4,13 +4,13 @@ import type { Run } from "../Billing/Sim.ts";
 import { AccountCodec } from "../Billing/Account.codec.ts";
 
 /** JSON codec of `Run` (Lean `Billing.Run`, docs/design.md §3.5). */
-export const RunCodec: rt.Codec<Run> = {
+export const RunCodec: rt.Codec<Run> = rt.codec({
   encode: (v): rt.Json => ({ account: AccountCodec.encode(v.account), seed: rt.uintCodec(64).encode(v.seed), pending: rt.listCodec(rt.natCodec).encode(v.pending), events: rt.natCodec.encode(v.events), errors: rt.listCodec(rt.stringCodec).encode(v.errors), actions: rt.natCodec.encode(v.actions) }),
-  decode: (j, path = "$") => {
+  decode: (j, path) => {
     const o = rt.decodeObject(j, path, "a Run (an object)");
     return { account: rt.decodeField(o, path, "account", AccountCodec), seed: rt.decodeField(o, path, "seed", rt.uintCodec(64)), pending: rt.decodeField(o, path, "pending", rt.listCodec(rt.natCodec)), events: rt.decodeField(o, path, "events", rt.natCodec), errors: rt.decodeField(o, path, "errors", rt.listCodec(rt.stringCodec)), actions: rt.decodeField(o, path, "actions", rt.natCodec) };
   },
-};
+});
 
 export function encodeRun(v: Run): rt.Json {
   return RunCodec.encode(v);
