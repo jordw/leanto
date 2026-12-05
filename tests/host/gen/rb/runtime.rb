@@ -692,9 +692,33 @@ module Leanto
     # result is a `DecodeError`.
     MAX_NESTING = 10_000
 
-    # JSON text, parsed (deeply frozen).
+    # The objects `parse_json` builds when the json gem cannot reject a
+    # duplicate key itself (before 2.13): a duplicate raises.
+    class StrictObject < Hash
+      def []=(key, value)
+        raise DecodeError.new("$", "duplicate key #{Rt.js_string(key)} in an object") if key?(key)
+
+        super
+      end
+    end
+
+    STRICT = if Gem::Version.new(JSON::VERSION) >= Gem::Version.new("2.13.0")
+               { allow_duplicate_key: false }.freeze
+             else
+               { object_class: StrictObject }.freeze
+             end
+
+    # JSON text, parsed (deeply frozen). Stricter than the json gem: a
+    # duplicate key (which would hide the first value) and a comment (which
+    # JSON does not have) are errors.
     def parse_json(text)
-      JSON.parse(text, freeze: true, max_nesting: MAX_NESTING)
+      j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, **STRICT)
+      # parsed, so a `/` outside the strings starts a comment
+      if text.include?("/") && text.gsub(/"(?:[^"\\]|\\.)*"/m, "").include?("/")
+        raise DecodeError.new("$", "not JSON: a comment")
+      end
+
+      j
     rescue JSON::NestingError
       raise DecodeError.new("$", "nested deeper than #{MAX_NESTING} levels")
     rescue JSON::ParserError => e
@@ -889,7 +913,8 @@ module Leanto
         ->(v) { v.is_a?(Ok) ? { "ok" => a.encode_value(v.value) } : { "error" => e.encode_value(v.error) } },
         lambda { |j, path|
           o = decode_object(j, path, EXCEPT_SHAPE)
-          if o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
+          if o.key?("ok") && o.key?("error") then fail_decode(path, EXCEPT_SHAPE, j)
+          elsif o.key?("ok") then Ok.new(a.decode_value(o["ok"], key_path(path, "ok")))
           elsif o.key?("error") then Err.new(e.decode_value(o["error"], key_path(path, "error")))
           else fail_decode(path, EXCEPT_SHAPE, j)
           end
