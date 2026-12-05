@@ -37,6 +37,14 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   "1152921504606847000"). Rust's `Display` for `f64` writes the shortest
   round-trip digits then zeros, as JavaScript does below 1e21; references
   from node, tests/rs/tests/codec.rs.
+  (8) Confirmed (the element's count, not the list's), fixed: `List::modify`
+  cloned `self[i]` and then wrote `f(x)` back, so `x` was shared with
+  the slot and an `f` updating it copied it: 100 element clones per
+  call on an unshared array of a 100-element array (counted with a
+  `Clone` that counts, tests/rs/tests/ownership.rs). It now moves the
+  element out (`swap_remove_back`, then `push_back` and `swap`, O(1)).
+  `Map::modify` has the same shape (`get_opt` clones the value before
+  `insert`): not changed here.
 - **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
   R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
   says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the

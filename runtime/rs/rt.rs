@@ -1296,8 +1296,14 @@ impl<T: Clone> List<T> {
     /// `Array.modify`: out of range leaves the array unchanged.
     pub fn modify(mut self, i: &Nat, f: impl FnOnce(T) -> T) -> List<T> {
         if let Some(i) = i.to_usize().filter(|i| *i < self.len()) {
-            let x = self[i].clone();
-            self.make_mut()[i] = f(x);
+            // take the element out (the last one fills its slot), so that
+            // `f` gets it unshared when this list is: cloning it instead
+            // would make `f` copy it to update it
+            let v = self.make_mut();
+            let x = v.swap_remove_back(i).expect("i < len");
+            v.push_back(f(x));
+            let last = v.len() - 1;
+            v.swap(i, last);
         }
         self
     }

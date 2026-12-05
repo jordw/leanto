@@ -162,6 +162,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- Rust: `Array.modify` cloned the element before calling `f` while the
+  array still held it, so updating an array element of an array of arrays
+  (`xs.modify i (·.push x)`) copied that element every time. It is now
+  taken out first and updated in place when unshared.
 - Rust: a JSON decoding error named a whole number past 2^53 through
   `i64`, so `1e20` was "the number 9223372036854775807" and `2^60` kept
   all its digits; it is now written as JavaScript's `String(number)`
