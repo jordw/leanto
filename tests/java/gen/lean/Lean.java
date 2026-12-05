@@ -238,6 +238,25 @@ public final class Lean {
     }
   }
 
+  /** Lean: `List.elem` (Init/Data/List/Basic.lean:774) */
+  public static <A> boolean List_elem(BEq<A> inst, A a2, List<A> x) {
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        return false;
+      } else {
+        A head = x.get(i);
+        boolean x4 = inst.beq().apply(a2, head);
+        if (x4) {
+          return x4;
+        } else {
+          i = i + 1;
+          continue;
+        }
+      }
+    }
+  }
+
   /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
   public static <A> List<A> List_dropWhile(Function<A, Boolean> p, List<A> x) {
     int i = 0;
@@ -312,6 +331,30 @@ public final class Lean {
     return List_isPrefixOf_(inst, l_.reversed(), l_2.reversed()).map((List<A> as2) -> as2.reversed());
   }
 
+  /** Lean: `List.findIdx.go` (Init/Data/List/Basic.lean:1693) */
+  private static <A> BigInteger List_findIdx_go(Function<A, Boolean> p, List<A> a2, BigInteger a3) {
+    int i = 0;
+    while (true) {
+      if (i >= a2.size()) {
+        return a3;
+      } else {
+        A head = a2.get(i);
+        if (p.apply(head)) {
+          return a3;
+        } else {
+          i = i + 1;
+          a3 = a3.add(BigInteger.ONE);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `List.idxOf` (Init/Data/List/Basic.lean:1701) */
+  public static <A> BigInteger List_idxOf(BEq<A> inst, A a2, List<A> l) {
+    return List_findIdx_go((A x) -> inst.beq().apply(x, a2), l, BigInteger.ZERO);
+  }
+
   /** Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730) */
   public static <A> Optional<BigInteger> List_findIdx__go(Function<A, Boolean> p, List<A> a2, BigInteger a3) {
     int i = 0;
@@ -325,6 +368,26 @@ public final class Lean {
         } else {
           i = i + 1;
           a3 = a3.add(BigInteger.ONE);
+          continue;
+        }
+      }
+    }
+  }
+
+  /** Lean: `List.lookup` (Init/Data/List/Basic.lean:1816) */
+  public static <A, B> Optional<B> List_lookup(BEq<A> inst, A x, List<Pair<A, B>> x2) {
+    int i = 0;
+    while (true) {
+      if (i >= x2.size()) {
+        return Optional.empty();
+      } else {
+        Pair<A, B> head = x2.get(i);
+        A fst = head.fst();
+        B snd = head.snd();
+        if (inst.beq().apply(x, fst)) {
+          return Optional.of(snd);
+        } else {
+          i = i + 1;
           continue;
         }
       }
@@ -413,6 +476,17 @@ public final class Lean {
   /** Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37) */
   public static ToString<String> instToStringString() {
     return new ToString<>((String s) -> s);
+  }
+
+  /** Lean: `instToStringBool` (Init/Data/ToString/Basic.lean:46) */
+  public static ToString<Boolean> instToStringBool() {
+    return new ToString<>((Boolean b) -> {
+      if (b) {
+        return "true";
+      } else {
+        return "false";
+      }
+    });
   }
 
   /** Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60) */
@@ -585,6 +659,30 @@ public final class Lean {
           continue;
         } else {
           return a3;
+        }
+      }
+    }
+  }
+
+  /** Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421) */
+  public static <A> List<A> List_eraseTR(BEq<A> inst, List<A> l, A a2) {
+    return _private_Init_Data_List_Impl_0_List_eraseTR_go(inst, l, a2, l, Rt.own(List.of()));
+  }
+
+  /** Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436) */
+  private static <A> List<A> _private_Init_Data_List_Impl_0_List_eraseTR_go(BEq<A> inst, List<A> l, A a2, List<A> a3, List<A> a4) {
+    int i = 0;
+    while (true) {
+      if (i >= a3.size()) {
+        return l;
+      } else {
+        A head = a3.get(i);
+        if (inst.beq().apply(head, a2)) {
+          return Rt.appendOwned(a4, a3.subList(i + 1, a3.size()));
+        } else {
+          i = i + 1;
+          a4 = Rt.pushOwned(a4, head);
+          continue;
         }
       }
     }
@@ -1277,6 +1375,36 @@ public final class Lean {
         return Rt.append(x17, List.of());
       } else {
         return Rt.append(x17, Rt.cons(y, List.of()));
+      }
+    }
+  }
+
+  /** Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:227) */
+  public static String Leanto_IR_Own_keyStr_toString_toString_toString(List<String> x) {
+    if (x.isEmpty()) {
+      return "[]";
+    } else {
+      String head = x.getFirst();
+      List<String> tail = x.subList(1, x.size());
+      if (tail.isEmpty()) {
+        return "[" + head + "]";
+      } else {
+        return Leanto_IR_Own_keyStr_toString_toString_toString_foldl("[" + head, tail) + Character.toString((int) ']');
+      }
+    }
+  }
+
+  /** Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:227) */
+  private static String Leanto_IR_Own_keyStr_toString_toString_toString_foldl(String x, List<String> x2) {
+    int i = 0;
+    while (true) {
+      if (i >= x2.size()) {
+        return x;
+      } else {
+        String head = x2.get(i);
+        x = x + ", " + head;
+        i = i + 1;
+        continue;
       }
     }
   }

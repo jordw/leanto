@@ -7,6 +7,19 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Map keys checked on every operation (2026-12-05).** The check that a
+  map's key `BEq` is equality by value (`nonValueBEq?`) ran on table types
+  and on `ofList`, so a table that only lived in a local slipped through
+  with a hand-written instance (W1, audit/java/REPORT.md). The check did
+  fire on the early LCNF, but `lowerFn` takes any error there as a reason
+  to retry from the stored LCNF, and there Lean has specialised the table
+  operations with the instance built in (`Raw₀.insert._at_.f.spec_0`): no
+  instance argument is left, and the internal `DHashMap.Raw` type was
+  lowered without a check. Lesson: a check that only runs where a construct
+  is still visible must make its error final (`isKeyBEqError`), or the
+  stored-LCNF fallback silently undoes it. `checkTableKeys` now scans the
+  whole function first, every hash table constant that takes a `BEq` and
+  every table type, before anything else can fail.
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the

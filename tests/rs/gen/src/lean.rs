@@ -217,6 +217,25 @@ pub(crate) fn list_get_last_d<A: Clone>(x: List<A>, x2: A) -> A {
     if x.is_empty() { x2 } else { list_get_last(x) }
 }
 
+/// Lean: `List.elem` (Init/Data/List/Basic.lean:774)
+pub(crate) fn list_elem<A: Clone>(inst: BEq<A>, a2: A, x: List<A>) -> bool {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return false;
+        } else {
+            let head = x[i].clone();
+            let x4 = (inst.beq)(a2.clone(), head);
+            if x4 {
+                return x4;
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
 /// Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
 pub(crate) fn list_drop_while<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, x: List<A>) -> List<A> {
     let mut i = 0;
@@ -289,8 +308,31 @@ pub(crate) fn list_is_suffix_of_<A: Clone + 'static>(inst: BEq<A>, l_: List<A>, 
     list_is_prefix_of_(inst, l_.reverse(), l_2.reverse()).map(|as2| as2.reverse())
 }
 
+/// Lean: `List.findIdx.go` (Init/Data/List/Basic.lean:1693)
+pub(crate) fn list_find_idx_go<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, a2: List<A>, mut a3: Nat) -> Nat {
+    let mut i = 0;
+    loop {
+        if i >= a2.len() {
+            return a3;
+        } else {
+            let head = a2[i].clone();
+            if p(head) {
+                return a3;
+            } else {
+                (i, a3) = (i + 1, a3 + 1);
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `List.idxOf` (Init/Data/List/Basic.lean:1701)
+pub(crate) fn list_idx_of<A: Clone + 'static>(inst: BEq<A>, a2: A, l: List<A>) -> Nat {
+    list_find_idx_go(Arc::new(move |x: A| (inst.beq)(x, a2.clone())) as Arc<dyn Fn(A) -> bool>, l, Nat::from(0))
+}
+
 /// Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
-pub(crate) fn list_find_idx_go<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, a2: List<A>, mut a3: Nat) -> Option<Nat> {
+pub(crate) fn list_find_idx_go2<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, a2: List<A>, mut a3: Nat) -> Option<Nat> {
     let mut i = 0;
     loop {
         if i >= a2.len() {
@@ -301,6 +343,24 @@ pub(crate) fn list_find_idx_go<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, a2
                 return Some(a3);
             } else {
                 (i, a3) = (i + 1, a3 + 1);
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `List.lookup` (Init/Data/List/Basic.lean:1816)
+pub(crate) fn list_lookup<A: Clone, B: Clone>(inst: BEq<A>, x: A, x2: List<(A, B)>) -> Option<B> {
+    let mut i = 0;
+    loop {
+        if i >= x2.len() {
+            return None;
+        } else {
+            let head = x2[i].clone();
+            if (inst.beq)(x.clone(), head.0.clone()) {
+                return Some(head.1);
+            } else {
+                i += 1;
                 continue;
             }
         }
@@ -375,6 +435,13 @@ pub(crate) fn string_inst_inhabited() -> Inhabited<String> {
 /// Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37)
 pub(crate) fn inst_to_string_string() -> ToString<String> {
     ToString { to_string: Arc::new(move |s: String| s) }
+}
+
+/// Lean: `instToStringBool` (Init/Data/ToString/Basic.lean:46)
+pub(crate) fn inst_to_string_bool() -> ToString<bool> {
+    ToString { to_string: Arc::new(move |b: bool| {
+            if b { String::from("true") } else { String::from("false") }
+        }) }
 }
 
 /// Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60)
@@ -531,6 +598,29 @@ pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + 's
                 continue;
             } else {
                 return a3;
+            }
+        }
+    }
+}
+
+/// Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)
+pub(crate) fn list_erase_tr<A: Clone>(inst: BEq<A>, l: List<A>, a2: A) -> List<A> {
+    _private_init_data_list_impl_0_list_erase_tr_go(inst, l.clone(), a2, l, List::new())
+}
+
+/// Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436)
+pub(crate) fn _private_init_data_list_impl_0_list_erase_tr_go<A: Clone>(inst: BEq<A>, l: List<A>, a2: A, a3: List<A>, mut a4: List<A>) -> List<A> {
+    let mut i = 0;
+    loop {
+        if i >= a3.len() {
+            return l;
+        } else {
+            let head = a3[i].clone();
+            if (inst.beq)(head.clone(), a2.clone()) {
+                return a4.append(a3.skip(i + 1));
+            } else {
+                (i, a4) = (i + 1, a4.push(head));
+                continue;
             }
         }
     }
@@ -1031,5 +1121,30 @@ pub(crate) fn leanto_impl_string_split_inclusive_s(s: String, p: String) -> List
         let y = x11.unwrap_or(String::from(""));
         let x17 = parts.clone().take(&(parts.length() - 1)).map(|x| x + &p);
         if y.is_empty() { x17.append(List::new()) } else { x17.append(List::cons(y, List::new())) }
+    }
+}
+
+/// Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:227)
+pub(crate) fn leanto_ir_own_key_str_to_string_to_string_to_string(x: List<String>) -> String {
+    if x.is_empty() { String::from("[]") } else {
+        let head = x[0].clone();
+        let tail = x.skip(1);
+        if tail.is_empty() { String::from("[") + &head + "]" } else {
+            rt::str_push(leanto_ir_own_key_str_to_string_to_string_to_string_foldl(String::from("[") + &head, tail), ']')
+        }
+    }
+}
+
+/// Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:227)
+pub(crate) fn leanto_ir_own_key_str_to_string_to_string_to_string_foldl(mut x: String, x2: List<String>) -> String {
+    let mut i = 0;
+    loop {
+        if i >= x2.len() {
+            return x;
+        } else {
+            let head = x2[i].clone();
+            (x, i) = (x + ", " + &head, i + 1);
+            continue;
+        }
     }
 }

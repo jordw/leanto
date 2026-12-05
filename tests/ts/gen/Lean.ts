@@ -208,6 +208,25 @@ function List_getLast<A>(x: readonly A[]): A {
   }
 }
 
+/** Lean: `List.elem` (Init/Data/List/Basic.lean:774) */
+/** @internal */ export function List_elem<A>(inst: BEq<A>, a2: A, x: readonly A[]): boolean {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return false;
+    } else {
+      const head: A = x[i]!;
+      const x4 = inst.beq(a2, head);
+      if (x4) {
+        return x4;
+      } else {
+        i = i + 1;
+        continue;
+      }
+    }
+  }
+}
+
 /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
 /** @internal */ export function List_dropWhile<A>(p: ((a0: A) => boolean), x: readonly A[]): readonly A[] {
   let i: number = 0;
@@ -280,6 +299,29 @@ function List_getLast<A>(x: readonly A[]): A {
   return rt.optionMap((as2: readonly A[]): readonly A[] => [...as2].reverse(), List_isPrefixOf_(inst, [...l_].reverse(), [...l_2].reverse()));
 }
 
+/** Lean: `List.findIdx.go` (Init/Data/List/Basic.lean:1693) */
+function List_findIdx_go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigint): bigint {
+  let i: number = 0;
+  while (true) {
+    if (i >= a2.length) {
+      return a3;
+    } else {
+      const head: A = a2[i]!;
+      if (p(head)) {
+        return a3;
+      } else {
+        [i, a3] = [i + 1, a3 + 1n];
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `List.idxOf` (Init/Data/List/Basic.lean:1701) */
+/** @internal */ export function List_idxOf<A>(inst: BEq<A>, a2: A, l: readonly A[]): bigint {
+  return List_findIdx_go((x: A): boolean => inst.beq(x, a2), l, 0n);
+}
+
 /** Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730) */
 /** @internal */ export function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigint): bigint | null {
   let i: number = 0;
@@ -292,6 +334,26 @@ function List_getLast<A>(x: readonly A[]): A {
         return a3;
       } else {
         [i, a3] = [i + 1, a3 + 1n];
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `List.lookup` (Init/Data/List/Basic.lean:1816) */
+/** @internal */ export function List_lookup<A, B>(inst: BEq<A>, x: A, x2: ReadonlyArray<readonly [A, B]>): B | null {
+  let i: number = 0;
+  while (true) {
+    if (i >= x2.length) {
+      return null;
+    } else {
+      const head: readonly [A, B] = x2[i]!;
+      const fst = head[0];
+      const snd = head[1];
+      if (inst.beq(x, fst)) {
+        return snd;
+      } else {
+        i = i + 1;
         continue;
       }
     }
@@ -380,6 +442,17 @@ function List_getLast<A>(x: readonly A[]): A {
 /** Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37) */
 /** @internal */ export function instToStringString(): ToString<string> {
   return { toString: (s: string): string => s };
+}
+
+/** Lean: `instToStringBool` (Init/Data/ToString/Basic.lean:46) */
+/** @internal */ export function instToStringBool(): ToString<boolean> {
+  return { toString: (b: boolean): string => {
+    if (b) {
+      return "true";
+    } else {
+      return "false";
+    }
+  } };
 }
 
 /** Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60) */
@@ -546,6 +619,29 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => bo
         continue;
       } else {
         return a3;
+      }
+    }
+  }
+}
+
+/** Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421) */
+/** @internal */ export function List_eraseTR<A>(inst: BEq<A>, l: readonly A[], a2: A): readonly A[] {
+  return _private_Init_Data_List_Impl_0_List_eraseTR_go(inst, l, a2, l, []);
+}
+
+/** Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436) */
+function _private_Init_Data_List_Impl_0_List_eraseTR_go<A>(inst: BEq<A>, l: readonly A[], a2: A, a3: readonly A[], a4: readonly A[]): readonly A[] {
+  let i: number = 0;
+  while (true) {
+    if (i >= a3.length) {
+      return l;
+    } else {
+      const head: A = a3[i]!;
+      if (inst.beq(head, a2)) {
+        return rt.appendOwned(a4, a3.slice(i + 1));
+      } else {
+        [i, a4] = [i + 1, rt.pushOwned(a4, head)];
+        continue;
       }
     }
   }
@@ -1227,6 +1323,35 @@ function Leanto_Impl_dropCopies(pl: readonly string[], x: bigint, x2: readonly s
       return [...x17];
     } else {
       return [...x17, y];
+    }
+  }
+}
+
+/** Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:227) */
+/** @internal */ export function Leanto_IR_Own_keyStr_toString_toString_toString(x: readonly string[]): string {
+  if (x.length === 0) {
+    return "[]";
+  } else {
+    const head = x[0] as string;
+    const tail = x.slice(1);
+    if (tail.length === 0) {
+      return "[" + head + "]";
+    } else {
+      return Leanto_IR_Own_keyStr_toString_toString_toString_foldl("[" + head, tail) + "]";
+    }
+  }
+}
+
+/** Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:227) */
+function Leanto_IR_Own_keyStr_toString_toString_toString_foldl(x: string, x2: readonly string[]): string {
+  let i: number = 0;
+  while (true) {
+    if (i >= x2.length) {
+      return x;
+    } else {
+      const head: string = x2[i]!;
+      [x, i] = [x + ", " + head, i + 1];
+      continue;
     }
   }
 }

@@ -229,6 +229,22 @@ func ListGetLastD[A any](x []A, x2 A) A {
 	return listGetLast(x)
 }
 
+// ListElem is Lean's `List.elem` (Init/Data/List/Basic.lean:774).
+func ListElem[A any](inst BEq[A], a2 A, x []A) bool {
+	i := 0
+	for {
+		if i >= len(x) {
+			return false
+		}
+		head := x[i]
+		x4 := inst.Beq(a2, head)
+		if x4 {
+			return x4
+		}
+		i = i + 1
+	}
+}
+
 // ListDropWhile is Lean's `List.dropWhile` (Init/Data/List/Basic.lean:990).
 func ListDropWhile[A any](p func(A) bool, x []A) []A {
 	i := 0
@@ -295,6 +311,28 @@ func ListIsSuffixOf[A any](inst BEq[A], l_ []A, l_2 []A) rt.Option[[]A] {
 	})
 }
 
+// listFindIdxGo is Lean's `List.findIdx.go` (Init/Data/List/Basic.lean:1693).
+func listFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Nat {
+	i := 0
+	for {
+		if i >= len(a2) {
+			return a3
+		}
+		head := a2[i]
+		if p(head) {
+			return a3
+		}
+		i, a3 = i+1, a3.Add(rt.NatOf(1))
+	}
+}
+
+// ListIdxOf is Lean's `List.idxOf` (Init/Data/List/Basic.lean:1701).
+func ListIdxOf[A any](inst BEq[A], a2 A, l []A) rt.Nat {
+	return listFindIdxGo(func(x A) bool {
+		return inst.Beq(x, a2)
+	}, l, rt.NatOf(0))
+}
+
 // ListFindIdxGo is Lean's `List.findIdx?.go` (Init/Data/List/Basic.lean:1730).
 func ListFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Option[rt.Nat] {
 	i := 0
@@ -307,6 +345,23 @@ func ListFindIdxGo[A any](p func(A) bool, a2 []A, a3 rt.Nat) rt.Option[rt.Nat] {
 			return rt.Some(a3)
 		}
 		i, a3 = i+1, a3.Add(rt.NatOf(1))
+	}
+}
+
+// ListLookup is Lean's `List.lookup` (Init/Data/List/Basic.lean:1816).
+func ListLookup[A, B any](inst BEq[A], x A, x2 []rt.Pair[A, B]) rt.Option[B] {
+	i := 0
+	for {
+		if i >= len(x2) {
+			return rt.None[B]()
+		}
+		head := x2[i]
+		fst := head.Fst
+		snd := head.Snd
+		if inst.Beq(x, fst) {
+			return rt.Some(snd)
+		}
+		i = i + 1
 	}
 }
 
@@ -387,6 +442,16 @@ func StringInstInhabited() Inhabited[string] {
 func InstToStringString() ToString[string] {
 	return ToString[string]{ToString: func(s string) string {
 		return s
+	}}
+}
+
+// InstToStringBool is Lean's `instToStringBool` (Init/Data/ToString/Basic.lean:46).
+func InstToStringBool() ToString[bool] {
+	return ToString[bool]{ToString: func(b bool) string {
+		if b {
+			return "true"
+		}
+		return "false"
 	}}
 }
 
@@ -546,6 +611,26 @@ func privateInitDataListImpl0ListTakeWhileTRGo[A any](p func(A) bool, l []A, a2 
 			continue
 		}
 		return a3
+	}
+}
+
+// ListEraseTR is Lean's `List.eraseTR` (Init/Data/List/Impl.lean:421).
+func ListEraseTR[A any](inst BEq[A], l []A, a2 A) []A {
+	return privateInitDataListImpl0ListEraseTRGo(inst, l, a2, l, []A{})
+}
+
+// privateInitDataListImpl0ListEraseTRGo is Lean's `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436).
+func privateInitDataListImpl0ListEraseTRGo[A any](inst BEq[A], l []A, a2 A, a3 []A, a4 []A) []A {
+	i := 0
+	for {
+		if i >= len(a3) {
+			return l
+		}
+		head := a3[i]
+		if inst.Beq(head, a2) {
+			return rt.AppendOwned(a4, a3[i+1:])
+		}
+		i, a4 = i+1, rt.PushOwned(a4, head)
 	}
 }
 
@@ -1195,4 +1280,29 @@ func LeantoImplStringSplitInclusiveS(s string, p string) []string {
 		return slices.Concat(x17, []string{})
 	}
 	return slices.Concat(x17, []string{y})
+}
+
+// LeantoIROwnKeyStrToStringToStringToString is Lean's `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:227).
+func LeantoIROwnKeyStrToStringToStringToString(x []string) string {
+	if len(x) == 0 {
+		return "[]"
+	}
+	head := x[0]
+	tail := x[1:]
+	if len(tail) == 0 {
+		return "[" + head + "]"
+	}
+	return leantoIROwnKeyStrToStringToStringToStringFoldl("["+head, tail) + string(']')
+}
+
+// leantoIROwnKeyStrToStringToStringToStringFoldl is Lean's `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:227).
+func leantoIROwnKeyStrToStringToStringToStringFoldl(x string, x2 []string) string {
+	i := 0
+	for {
+		if i >= len(x2) {
+			return x
+		}
+		head := x2[i]
+		x, i = x+", "+head, i+1
+	}
 }

@@ -9,6 +9,7 @@ import Fixtures.ArrayLoops
 import Fixtures.GenericOption
 import Fixtures.Aliasing
 import Fixtures.Perf
+import Fixtures.MapKeys
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -32,6 +33,7 @@ small harness per language covers them all.
 * `arrays.*`: `for` loops over an `Array` (`Fixtures.ArrayLoops`);
 * `generic.*`: generic code used at an `Option` type (`Fixtures.GenericOption`);
 * `alias.*`: old maps and arrays read after an update (`Fixtures.Aliasing`);
+* `keys.*`: hash tables in locals keyed by value (`Fixtures.MapKeys`);
 * `perf.*`: the scaling benchmarks (`Fixtures.Perf`, tests/perf/). -/
 
 namespace Fixtures.Cases
@@ -136,6 +138,7 @@ structure Result where
   | ["arrays", w] => Fixtures.ArrayLoops.runArrays w arg
   | ["generic", w] => Fixtures.GenericOption.runGeneric w arg
   | ["alias", w] => Fixtures.Aliasing.runAlias w (arg.toNat?.getD 0)
+  | ["keys", w] => Fixtures.MapKeys.runKeys w arg
   | ["perf", w] => Fixtures.Perf.runPerf w (arg.toNat?.getD 0)
   | _ =>
   if which == "startsWith" || which == "endsWith" then

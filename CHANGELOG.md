@@ -103,6 +103,18 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
 
+### Fixed
+
+- A `Std.HashMap` or `HashSet` whose key type has a hand-written `BEq`
+  that is not equality by value (`a.s.length == b.s.length`) gave wrong
+  results in every language when the table only lived in a local, built
+  from `∅`, `{}` or `emptyWithCapacity`: the generated maps compared keys
+  field by field and ignored the instance (`ciMap "Ab" "aB"` was `none`,
+  `some 1` in Lean). Such tables are now rejected with a located error
+  naming the operation and the instance, whatever form the instance takes
+  (a constant, a local `let`, a derived instance on a structure with such a
+  field), as they already were in a signature or through `ofList`.
+
 ## [0.2.0] - 2026-11-30
 
 For Lean v4.36.0. Two changes break host code (see Changed): calling an

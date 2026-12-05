@@ -14,7 +14,9 @@ hit the first two items below.
   hash table layout and insertion history, which host maps don't reproduce.
   Membership, insertion, removal, size, `∪`, `∩`, `\`, `filter`, `all`,
   `any`, `==`, `ofList` and `insertMany` work; keys can be pairs, structures
-  and enums; and `toList`/`keys`/`values` are allowed when the result only
+  and enums whose `BEq` is equality by value (derived, or from `deriving
+  DecidableEq`: a hand-written `BEq` on a key type is rejected, wherever the
+  table lives, since generated maps compare keys field by field); and `toList`/`keys`/`values` are allowed when the result only
   reaches order-blind code (`HashSet.ofList (s.toList.map f)`, `any`,
   `length`). Otherwise keep a list of the keys next to the map.
 - **`Float`, `IO` and `partial` definitions**, on purpose (2 corpus programs

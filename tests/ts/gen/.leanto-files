@@ -29,6 +29,7 @@ Fixtures/GenericOption.codec.ts
 Fixtures/GenericOption.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
+Fixtures/MapKeys.ts
 Fixtures/NestedOption.codec.ts
 Fixtures/NestedOption.ts
 Fixtures/Numbers.ts

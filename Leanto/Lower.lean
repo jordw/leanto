@@ -1491,6 +1491,86 @@ def tablePrim (n : Name) (args : Array (Arg .pure)) (op : String) (withUnit := f
     let vs := if arrayArgOps.contains op then listOfCollection n args vs else vs
     .prim op (if withUnit then vs ++ [.lit .unit] else vs)
 
+/-- Is `e` an error of `keyBEqError?`? Such an error is final: `lowerFn` does
+not retry the function from its stored LCNF, where the table operations are
+specialisations with the instance built in (`Raw₀.insert._at_.f.spec_0`) and
+no instance argument is left to check. -/
+def isKeyBEqError (e : Exception) : CoreM Bool := do
+  return ((← e.toMessageData.toString).splitOn "is not equality by value").length > 1
+
+/-- The hash table (`Std.HashMap`, `HashSet`, `DHashMap` and their internals)
+that constant `c` works on, for messages, and how well that names what the
+user wrote: 3 for an operation (`HashSet.insert`), 2 for a constructor
+(`HashSet.mk`, from `∅`), 0 for an internal Lean inlined (`DHashMap.mk`,
+`Raw₀.insert`). -/
+def hashTableOf? (c : Name) : Option (String × Nat) :=
+  if c == ``Std.HashSet.mk then some ("`Std.HashSet`", 2)
+  else if c == ``Std.HashMap.mk then some ("`Std.HashMap`", 2)
+  else if (`Std.HashSet).isPrefixOf c || (`Std.HashMap).isPrefixOf c then some (s!"`{c}`", 3)
+  else if (`Std.DHashMap).isPrefixOf c then some ("`Std.HashMap`", 0)
+  else none
+
+/-- Check the keys of every hash table in `code` (W1, audit/java/REPORT.md):
+each `Std.HashMap`/`HashSet` operation, constructor and internal that takes a
+`BEq` instance, whatever the instance is (a constant such as `instBEqCI`, an
+application such as `instBEqProd …`, a local `let`; `beqVals` holds their
+values), and each table type. A table that only lives in a local (built from
+`∅` or `emptyWithCapacity`, never in a signature) reaches no other check:
+its operations' instances are built into specialisations in the stored LCNF.
+The first error that best names what the user wrote (`hashTableOf?`; a
+table type: 1) is thrown. -/
+partial def checkTableKeys (code : Code .pure) : FnM Unit := do
+  let errs ← (go code).run #[]
+  let best := errs.2.foldl (init := none) fun acc (p, m) =>
+    match acc with
+    | some (q, _) => if p > q then some (p, m) else acc
+    | none => some (p, m)
+  if let some (_, m) := best then throwError m
+where
+  check (what : String) (rank : Nat) (k : Expr) (inst? : Option Expr) :
+      StateT (Array (Nat × MessageData)) FnM Unit := do
+    let k ← substTy k
+    if k.hasFVar || k.hasLooseBVars || !isValueKey (← getEnv) k then return
+    if let some m ← Meta.MetaM.run' (keyBEqError? what k inst?) then
+      modify (·.push (rank, m))
+  /-- A table type in `t` (a `let`'s or a parameter's): its key with the
+  type's own instance. -/
+  checkTy (t : Expr) : StateT (Array (Nat × MessageData)) FnM Unit := do
+    let found := t.find? fun e => match e.getAppFn.constName? with
+      | some n => n == ``Std.HashMap || n == ``Std.HashSet || n == ``Std.DHashMap ||
+          n == ``Std.DHashMap.Raw
+      | none => false
+    let some e := found | return
+    let some k := e.getAppArgs[0]? | return
+    let what := if e.isAppOf ``Std.HashSet then "`Std.HashSet`" else "`Std.HashMap`"
+    check what (if e.isAppOf ``Std.HashSet || e.isAppOf ``Std.HashMap then 1 else 0) k none
+  go (code : Code .pure) : StateT (Array (Nat × MessageData)) FnM Unit := do
+    match code with
+    | .let decl k =>
+      checkTy decl.type
+      if let .const c _ args _ := decl.value then
+        if let some (what, rank) := hashTableOf? c then
+          if let some ci := (← getEnv).find? c then
+            let mut ty := ci.type
+            for a in args do
+              let .forallE _ d b _ := ty | break
+              if d.isAppOf ``BEq then
+                if let some k := d.getAppArgs[0]? then
+                  -- the instance's value, if a `let` gives it; otherwise (a
+                  -- parameter) the key type's own instance
+                  let vals := (← getThe FnState).beqVals
+                  let inst? := match a with
+                    | .fvar i => vals[i]?
+                    | _ => none
+                  check what rank k inst?
+              ty := b.instantiate1 a.toExpr
+      go k
+    | .fun decl k | .jp decl k =>
+      for p in decl.params do checkTy p.type
+      go decl.value; go k
+    | .cases cs => for alt in cs.alts do go alt.getCode
+    | _ => pure ()
+
 /-- `T.ctorIdx a`, or `getObjTagNat a` with `a : T`, for a user inductive `T`:
 `(T, a)`. -/
 def ctorIdxOf? (env : Environment) (c : Name) (args : Array (Arg .pure)) : Option (Name × FVarId) :=
@@ -2409,6 +2489,8 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
   let go : FnM FnDecl := do
     modify fun s => { s with erased := dropped.fold (·.insert ·) s.erased, orderFree := orderFreeLets code,
                              beqVals := beqLets code }
+    -- every hash table's keys, before anything else can fail (W1)
+    checkTableKeys code
     -- an instance at types that mention its callers' type parameters
     -- (`instCall?`): those are type parameters of its own
     let mut extra := #[]
@@ -2532,6 +2614,9 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   try lowerFnAt .early n exported inst
   catch e =>
     set saved
+    -- (a map key whose `BEq` is not equality by value: the stored LCNF hides
+    -- the instance in specialisations, so it would not see it)
+    if ← isKeyBEqError e then throw e
     try checkStoredImplementedBy (← lowerFnAt .stored n exported inst)
     catch e2 =>
       set saved
