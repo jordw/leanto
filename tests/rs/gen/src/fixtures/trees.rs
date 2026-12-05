@@ -64,7 +64,7 @@ pub struct Hold<A> {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Held {
     Stop,
-    Link { n: Nat, next: Box<Hold<Held>> },
+    Link { n: Nat, next: Arc<Hold<Held>> },
 }
 
 /// JSON codec of `Tree` (Lean `Fixtures.Trees.Tree`, docs/design.md §3.5).
@@ -568,7 +568,7 @@ pub fn held_codec() -> crate::rt::Codec<Held> {
                         crate::rt::nat_codec().encode_into(f0, out);
                         out.push(',');
                         crate::rt::json_key(out, "next");
-                        crate::rt::box_codec(hold_codec(held_codec())).encode_into(f1, out);
+                        crate::rt::arc_codec(hold_codec(held_codec())).encode_into(f1, out);
                         out.push('}');
                     }
                 }
@@ -579,7 +579,7 @@ pub fn held_codec() -> crate::rt::Codec<Held> {
                     0 => Held::Stop,
                     _ => Held::Link {
                         n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                        next: crate::rt::decode_field(o, path, "next", &crate::rt::box_codec(hold_codec(held_codec())))?,
+                        next: crate::rt::decode_field(o, path, "next", &crate::rt::arc_codec(hold_codec(held_codec())))?,
                     },
                 })
             },
@@ -1127,7 +1127,7 @@ pub fn held_down(mut x: Nat) -> Held {
                     let n2 = n_stack.last().unwrap();
                     n_stack = n_stack.pop();
                     let r2 = result;
-                    result = Held::Link { n: n2 + 1, next: Box::new(Hold { w: Wrap { val: r2 } }) };
+                    result = Held::Link { n: n2 + 1, next: Arc::new(Hold { w: Wrap { val: r2 } }) };
                     continue;
                 }
             }
@@ -1163,7 +1163,7 @@ pub fn held_sum(mut x: Held) -> Nat {
                 }
             }
             Held::Link { n, next: next2 } => {
-                let next2 = *next2;
+                let next2 = Arc::unwrap_or_clone(next2);
                 n_stack = n_stack.push(n);
                 depth = depth + 1;
                 x = next2.w.val;
