@@ -19,6 +19,11 @@ path = "lib.rs"
 name = "perf"
 path = "perf.rs"
 
+# the differential fuzzer's driver (bin/fuzz, tests/fuzz/)
+[[bin]]
+name = "fuzz"
+path = "fuzz.rs"
+
 [dependencies]
 fixtures = { path = "gen" }
 serde_json = "1"

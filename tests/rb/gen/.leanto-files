@@ -14,6 +14,7 @@ fixtures/classes.rb
 fixtures/collections.rb
 fixtures/deep.rb
 fixtures/finite.rb
+fixtures/fuzz.rb
 fixtures/generic_option.rb
 fixtures/lean_lib.rb
 fixtures/lib.rb
