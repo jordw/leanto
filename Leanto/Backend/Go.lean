@@ -90,13 +90,14 @@ def exportName (s : String) : String :=
   | [] => "X"
 
 /-- An unexported Go name: `ListGetD` → `listGetD` (a keyword or predeclared
-name gets `_`). For a declaration host code does not see that only its own
+name gets `_`, and so do `init` and `main`, which Go reserves at package
+level). For a declaration host code does not see that only its own
 package uses. -/
 def unexport (s : String) : String :=
   let r := match s.toList with
     | c :: cs => String.ofList (c.toLower :: cs)
     | [] => s
-  if keywords.contains r || predeclared.contains r then r ++ "_" else r
+  if keywords.contains r || predeclared.contains r || ["init", "main"].contains r then r ++ "_" else r
 
 /-- A local variable (before making it unique within its function). -/
 def localBase (n : String) (avoid : List String) : String :=
@@ -116,12 +117,32 @@ def pathComp (c : String) : String :=
     | [] => "x"
   if ["internal", "vendor", "testdata"].contains s then s ++ "_" else s
 
-/-- The package directory of a Lean module, relative to the module root. -/
-def pkgDir (m : Name) : String := "/".intercalate (m.components.map (pathComp ·.toString))
+/-- The functions of Lean's library (the module `Lean`): generated code
+calls them across packages, so they are exported, and some are owned
+variants that update an argument in place (Leanto/Own.lean). They go to a
+package under `internal/`, which host code outside the generated module
+cannot import; the library's types (`Ordering`, `BEq`), which hosts use,
+stay in package `lean`. -/
+def leanFns : Name := .str .anonymous "leanto internal: Lean's functions"
 
+/-- The package directory of a Lean module, relative to the module root. -/
+def pkgDir (m : Name) : String :=
+  if m == leanFns then "internal/leanfn" else
+  -- `rt/` and `lean/` at the top are the runtime's and Lean's library's
+  -- (the module `Lean`)
+  let comps := m.components.map (pathComp ·.toString)
+  let top := m.components.head?.map (·.toString)
+  let comps := match comps with
+    | c :: rest => (if c == "rt" || (c == "lean" && top != some "Lean") then c ++ "_" else c) :: rest
+    | [] => []
+  "/".intercalate comps
+
+/-- A package's name: its directory's last component (`main` would be a
+program, not a package). -/
 def pkgName (m : Name) : String :=
+  if m == leanFns then "leanfn" else
   let s := pathComp (m.components.getLast?.map (·.toString) |>.getD "x")
-  if keywords.contains s || predeclared.contains s then s ++ "_" else s
+  if keywords.contains s || predeclared.contains s || s == "main" then s ++ "_" else s
 
 /-- A Go string literal. -/
 def strLit (s : String) : String := Id.run do
@@ -720,6 +741,17 @@ partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := d
     let s := match exp with | some t => unify vars d.ret t {} | none => {}
     let s := (d.params.zip as).foldl (init := s) fun s ((_, pt), a) =>
       match synth ctx a with | some t => unify vars pt t s | none => s
+    -- A variable seen only through empty values (`none`, `[]`, `{}`) has no
+    -- type Go could infer, and none the function can observe (Go's generic
+    -- code is parametric here): instantiate it at `rt.Unit`.
+    let emptyArg : IR.Expr → Bool
+      | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] => true
+      | _ => false
+    let s := vars.foldl (init := s) fun s v =>
+      let uses := (d.params.zip as).filter fun ((_, pt), _) => hasVar [v] pt
+      if !s.contains v && !uses.isEmpty && uses.all (emptyArg ·.2) && !hasVar [v] d.ret then
+        s.insert v .unit
+      else s
     let resolved := vars.all s.contains
     let inferable := vars.all fun v => d.params.any fun (_, pt) => hasVar [v] pt
     if resolved && !inferable then
@@ -1314,13 +1346,32 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let decl := (← read).types[n]?
     if arms.isEmpty then return ← block (dflt.getD [.unreachable_]) ind
     let x ← gexpr d (some t)
-    let dfltB := dflt.getD [.unreachable_]
+    -- Lean's wildcard arm covers the constructors no arm names, listed in
+    -- one `case`; Go's `default` is then only a value that is no Lean
+    -- value (a nil union, an enum conversion such as Color("purple")),
+    -- made by a host: an rt.InvalidValue panic naming the type and value
+    let ctorNames : List String := match decl with
+      | some (.enum _ cs _) => cs
+      | some (.union _ _ cs) => cs.map (·.name)
+      | _ => []
+    let named := arms.map fun | .mk c _ _ => c
+    let rest := ctorNames.filter (!named.contains ·)
+    let invalid ← if ctorNames.isEmpty then
+        pure s!"{pad}default:\n{← block (dflt.getD [.unreachable_]) (ind + 1)}"
+      else pure s!"{pad}default:\n{pad}\tpanic({render (← rtE "InvalidValue")}({strLit n.toString}, {render x}))\n"
+    let restArm (tyArgs : String) : PM String := do
+      match dflt with
+      | some b =>
+        if rest.isEmpty then return ""
+        let cs ← rest.mapM fun c => return (← ctorOf n c) ++ tyArgs
+        return s!"{pad}case {", ".intercalate cs}:\n{← block b (ind + 1)}"
+      | none => return ""
     match decl with
     | some (.enum ..) =>
       let mut out := s!"{pad}switch {render x} \{\n"
       for .mk c _ b in arms do
         out := out ++ s!"{pad}case {← ctorOf n c}:\n{← block b (ind + 1)}"
-      out := out ++ s!"{pad}default:\n{← block dfltB (ind + 1)}"
+      out := out ++ (← restArm "") ++ invalid
       return out ++ s!"{pad}}\n"
     | _ =>
       -- a type switch; it binds the scrutinee at the constructor's type when
@@ -1348,7 +1399,7 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
           | some bn => withLocal bn t (bindLets t c bs b fun f => .field (.var bn) f)
           | none => pure []
         out := out ++ s!"{pad}case {← ctorOf n c}{tyArgs}:\n{← withLocal' binder t (block (lets ++ b) (ind + 1))}"
-      out := out ++ s!"{pad}default:\n{← block dfltB (ind + 1)}"
+      out := out ++ (← restArm tyArgs) ++ invalid
       return out ++ s!"{pad}}\n"
   | _ => return s!"{pad}panic({render (← rtE "ErrUnreachable")}) // unsupported match\n"
 
@@ -1431,6 +1482,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let selfTy := name ++ tps
   let codecT ← rtName "Codec"
   let jsonT ← rtName "JSON"
+  let pathT ← rtName "Path"
   let jsonKey ← rtName "JSONKey"
   let decodeObject ← rtName "DecodeObject"
   let decodeField ← rtName "DecodeField"
@@ -1457,7 +1509,7 @@ def codecDecl (d : TypeDecl) : PM String := do
     | .enum n cs ts =>
       let consts ← cs.mapM (ctorOf n)
       let tags := ", ".intercalate (cs.map (strLit ∘ enumTag cs ts))
-      pure ([s!"{← rtName "JSONStr"}(out, string(v))"],
+      pure ([s!"{← rtName "JSONEnum"}(out, string(v), {strLit tsName}, {tags})"],
         [s!"return []{name}\{{", ".intercalate consts}}[{← rtName "DecodeEnum"}(j, path, {strLit tsName}, {tags})]"])
     | .union n _ cs =>
       let tag ← rtName "JSONTag"
@@ -1477,14 +1529,16 @@ def codecDecl (d : TypeDecl) : PM String := do
           let darms ← cs.zipIdx.mapM fun (c, i) => do
             return [if i + 1 == cs.length then "default:" else s!"case {i}:", s!"\treturn {← build c}"]
           pure ([s!"switch {call} \{"] ++ darms.flatten ++ ["}"])
-      pure ([sw] ++ arms.flatten ++ ["}"], s!"o := {decodeObject}(j, path, {what})" :: dec)
+      -- a nil union (a zero value) is no Lean value: no JSON for it
+      let dflt := ["default:", s!"\tpanic({← rtName "InvalidValue"}({strLit tsName}, v))"]
+      pure ([sw] ++ arms.flatten ++ dflt ++ ["}"], s!"o := {decodeObject}(j, path, {what})" :: dec)
   let lines (n : Nat) (ls : List String) : String := String.join (ls.map fun l => s!"{padOf n}{l}\n")
   let args := ", ".intercalate (ps.map fun p => s!"c{typeVar p} {codecT}[{typeVar p}]")
   return s!"// {fn} is the JSON codec of {name} (Lean `{d.name}`, docs/design.md §3.5).\n" ++
     s!"func {fn}{typeParams ps}({args}) {codecT}[{selfTy}] \{\n" ++
     s!"\treturn {codecT}[{selfTy}]\{\n" ++
     s!"\t\tEnc: func(v {selfTy}, out *[]byte) \{\n{lines 3 enc}\t\t},\n" ++
-    s!"\t\tDec: func(j {jsonT}, path string) {selfTy} \{\n{lines 3 dec}\t\t},\n" ++
+    s!"\t\tDec: func(j {jsonT}, path *{pathT}) {selfTy} \{\n{lines 3 dec}\t\t},\n" ++
     "\t}\n}\n"
 
 /-! ## Declarations -/
@@ -1565,12 +1619,16 @@ def typeShape (d : TypeDecl) : PM String := do
   | .union n ps cs =>
     let marker := "is" ++ name
     let tps := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map typeVar)}]"
+    -- The marker takes the type parameters: Go infers a type argument
+    -- through an interface only from its method set, so `f(t)` with
+    -- `t : Tree[A]` would otherwise fail ("cannot infer A").
+    let mps := ", ".intercalate (ps.map typeVar)
     let mut out := docLine name n none ++
-      s!"// It is one of the structs below, which implement it.\ntype {name}{typeParams ps} interface \{\n\t{marker}()\n}\n"
+      s!"// It is one of the structs below, which implement it.\ntype {name}{typeParams ps} interface \{\n\t{marker}({mps})\n}\n"
     for c in cs do
       let cn ← ctorOf n c.name
       out := out ++ s!"\n// {cn} is `{n}.{c.name}`.\ntype {cn}{typeParams ps} {structBody (← fields c.fields)}\n"
-      out := out ++ s!"\nfunc ({cn}{tps}) {marker}() \{}\n"
+      out := out ++ s!"\nfunc ({cn}{tps}) {marker}({mps}) \{}\n"
     return out
 
 def typeDecl (d : TypeDecl) : PM String := do
@@ -1600,7 +1658,9 @@ def printModule (m : Module) (ctx : Ctx) : String := Id.run do
   let (_, st) := ((body []).run ctx).run {}
   let mods := st.imports.toArray.qsort (fun a b => a.lt b) |>.toList
   let mut aliases : Std.HashMap Name String := {}
-  let mut taken : List String := ["rt", "slices"]
+  -- an alias is none of the file's own package-level names (a helper
+  -- `util` next to an import of package `util`)
+  let mut taken : List String := ["rt", "slices"] ++ unexportedNames ctx.symbols ctx.ctors m.name
   -- nor the locals of the JSON codecs (`codecDecl`)
   let codecLocals := ["v", "out", "j", "path", "o", "c"]
   for mod in mods do
@@ -1630,8 +1690,9 @@ def printModule (m : Module) (ctx : Ctx) : String := Id.run do
       imports ++ "// The leanto runtime this code was generated for: another version fails to compile here.\n" ++
         s!"var _ = rt.Version_{Runtime.versionIdent}\n\n"
     else imports
-  let header := s!"// Code generated by leanto from {m.name}. DO NOT EDIT.\n\n" ++
-    s!"// Package {pkgName m.name} is generated from the Lean module {m.name}.\npackage {pkgName m.name}\n\n"
+  let src := if m.name == leanFns then "the functions of Lean" else m.name.toString
+  let header := s!"// Code generated by leanto from {src}. DO NOT EDIT.\n\n" ++
+    s!"// Package {pkgName m.name} is generated from {if m.name == leanFns then "the functions of the Lean module Lean" else s!"the Lean module {m.name}"}.\npackage {pkgName m.name}\n\n"
   return header ++ imports ++ text
 
 /-- Unique package-level names for one module's declarations. -/
@@ -1676,6 +1737,15 @@ def goVersion : String := "1.23"
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : Bool := true)
     (runtime : Runtime.RuntimeMode := .file) : Array (String × String) := Id.run do
+  -- Lean's functions in their own internal package (`leanFns`); its types,
+  -- which those functions use, are then shared with it
+  let mods := mods.flatMap fun m =>
+    if m.name != `Lean || m.fns.isEmpty then #[m] else
+    let tys := m.types.map (·.name)
+    let shared := m.shared.map fun (n, us) => if tys.contains n then (n, us ++ [leanFns]) else (n, us)
+    let shared := shared ++ (tys.filter fun n => !m.shared.any (·.1 == n)).map (·, [leanFns])
+    let fnMod := { m with name := leanFns, types := [] }
+    if m.types.isEmpty then #[fnMod] else #[{ m with fns := [], shared }, fnMod]
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut ctors : Std.HashMap (Name × String) String := {}
   let mut types : Std.HashMap Name TypeDecl := {}

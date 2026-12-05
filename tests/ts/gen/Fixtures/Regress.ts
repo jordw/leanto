@@ -610,3 +610,18 @@ export function appendLoop(xss: ReadonlyArray<readonly bigint[]>): readonly bigi
 export function oddSample(): readonly Odd[] {
   return [{ get_: 3n, head_: "h", tag_: "t", mode: "on'", move: { tag: "go'", steps: 2n } }, { get_: null, head_: "", tag_: "", mode: "off", move: { tag: "stay" } }];
 }
+
+/** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:456) */
+function init(n: bigint): bigint {
+  return n + 100n;
+}
+
+/** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:460) */
+function main(n: bigint): bigint {
+  return n * 2n;
+}
+
+/** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462) */
+export function usesInit(n: bigint): bigint {
+  return main(init(n));
+}

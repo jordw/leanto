@@ -42,6 +42,33 @@ type Unit struct{}
 // ErrUnreachable is the panic value of code that Lean proved unreachable.
 var ErrUnreachable = fmt.Errorf("leanto: unreachable code was reached")
 
+// InvalidValueError is the panic value of generated code given a Go value
+// that is no value of its Lean type: a nil union (the zero value of a
+// union field or variable), an enum conversion naming no constructor
+// (Color("purple"), or Color's zero value ""), a string that is not UTF-8,
+// a rune that is no Unicode scalar value. Lean code never makes one; a
+// host does, by leaving a field out or by a conversion.
+type InvalidValueError struct {
+	Type  string // the Lean type
+	Value any
+}
+
+func (e *InvalidValueError) Error() string {
+	return fmt.Sprintf("leanto: %#v is not a value of the Lean type %s (a zero value, or a conversion?)", e.Value, e.Type)
+}
+
+// InvalidValue is the error of v, a Go value that is no value of the
+// Lean type typ: generated code panics with it.
+func InvalidValue(typ string, v any) *InvalidValueError {
+	return &InvalidValueError{Type: typ, Value: v}
+}
+
+// IsScalar is whether c is a Unicode scalar value, a Lean Char: not
+// negative, not a surrogate, at most U+10FFFF.
+func IsScalar(c rune) bool {
+	return c >= 0 && c <= 0x10ffff && (c < 0xd800 || c > 0xdfff)
+}
+
 // Nat is Lean's Nat: an arbitrary-precision natural number. Values below 2^64
 // are a plain uint64; larger ones keep their big-endian bytes in a string, so a
 // Nat is immutable, never shares a mutable big.Int, and compares with ==
@@ -811,8 +838,13 @@ func StackPush[T any](s []T, x T) []T { return append(s, x) }
 // StackTop is the last element pushed.
 func StackTop[T any](s []T) T { return s[len(s)-1] }
 
-// StackPop drops the last element pushed.
-func StackPop[T any](s []T) []T { return s[:len(s)-1] }
+// StackPop drops the last element pushed, clearing its slot so that the
+// backing array no longer keeps what it held alive.
+func StackPop[T any](s []T) []T {
+	var zero T
+	s[len(s)-1] = zero
+	return s[:len(s)-1]
+}
 
 // Reverse is a reversed copy.
 func Reverse[T any](xs []T) []T {
@@ -1124,6 +1156,10 @@ func MergeSort[A any](xs []A, le func(A, A) bool) []A {
 // first gives it its own copy, which is what every update cost before. The
 // versions of one line share a lock, so goroutines may share them as they
 // would any immutable value.
+//
+// == on two HashMaps (or on structs holding them) compares versions, not
+// entries: two maps with the same entries are != unless one is the other.
+// Equal compares entries.
 type HashMap[K comparable, V any] struct {
 	v *mapVersion[K, V]
 }
@@ -1482,6 +1518,26 @@ func SetOfList[K comparable](xs []K) HashMap[K, Unit] {
 	return SetInsertMany(HashMap[K, Unit]{}, xs)
 }
 
+// Equal is whether h and o have the same keys, with values equal by eq
+// (for comparable values, MapEqual).
+func (h HashMap[K, V]) Equal(o HashMap[K, V], eq func(V, V) bool) bool {
+	if h.Len() != o.Len() {
+		return false
+	}
+	for k, v := range h.entries() {
+		w, ok := o.lookup(k)
+		if !ok || !eq(v, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// MapEqual is whether a and b have the same entries.
+func MapEqual[K, V comparable](a, b HashMap[K, V]) bool {
+	return a.Equal(b, func(x, y V) bool { return x == y })
+}
+
 // SetEq is s₁ == s₂ on sets: the same elements.
 func SetEq[K comparable](a, b HashMap[K, Unit]) bool {
 	if a.Len() != b.Len() {
@@ -1587,3 +1643,75 @@ func ModI53(a, b int64) int64 { return I53(IntOf(a).Mod(IntOf(b))) }
 
 // I53ToN53 is Int53.toNat53: negatives are zero.
 func I53ToN53(a int64) uint64 { return uint64(max(a, 0)) }
+
+// encoding/json
+//
+// Generated types have exported fields, so encoding/json accepts them, but
+// it cannot see inside Nat, Int, Option, Except and HashMap (unexported
+// fields): it would write {} and read back zero values without an error.
+// Nat and Int marshal as the codecs do (a string of decimal digits); the
+// others refuse, pointing to the codecs (audit/go G12).
+
+// MarshalJSON is n as the codecs write it: "42".
+func (n Nat) MarshalJSON() ([]byte, error) { return []byte(`"` + n.String() + `"`), nil }
+
+// UnmarshalJSON reads a string of decimal digits without leading zeros.
+func (n *Nat) UnmarshalJSON(b []byte) error {
+	s, ok := jsonDigits(b, false)
+	if !ok {
+		return fmt.Errorf("leanto: a Nat is JSON as a string of decimal digits, not %s", b)
+	}
+	*n = NatFromString(s)
+	return nil
+}
+
+// MarshalJSON is a as the codecs write it: "-42".
+func (a Int) MarshalJSON() ([]byte, error) { return []byte(`"` + a.String() + `"`), nil }
+
+// UnmarshalJSON reads a string of decimal digits, with an optional - (not -0).
+func (a *Int) UnmarshalJSON(b []byte) error {
+	s, ok := jsonDigits(b, true)
+	if !ok {
+		return fmt.Errorf("leanto: an Int is JSON as a string of decimal digits, not %s", b)
+	}
+	*a = IntFromString(s)
+	return nil
+}
+
+// jsonDigits is the text of a JSON string of decimal digits without
+// leading zeros (with an optional -, never -0, when signed).
+func jsonDigits(b []byte, signed bool) (string, bool) {
+	if len(b) < 2 || b[0] != '"' || b[len(b)-1] != '"' {
+		return "", false
+	}
+	s := string(b[1 : len(b)-1])
+	d := s
+	if signed {
+		d = strings.TrimPrefix(s, "-")
+	}
+	ok := (d == "0" || (d != "" && d[0] != '0' && strings.Trim(d, "0123456789") == "")) && s != "-0"
+	return s, ok
+}
+
+func noEncodingJSON(typ string) error {
+	return fmt.Errorf("leanto: encoding/json cannot encode or decode an rt.%s: use the leanto codecs (rt.%sCodec, or the <Type>Codec() of the generated type holding it)", typ, typ)
+}
+
+// MarshalJSON refuses: use rt.OptionCodec (an Option of an Option, or of
+// Unit, is not null-or-value).
+func (Option[T]) MarshalJSON() ([]byte, error) { return nil, noEncodingJSON("Option") }
+
+// UnmarshalJSON refuses: use rt.OptionCodec.
+func (*Option[T]) UnmarshalJSON([]byte) error { return noEncodingJSON("Option") }
+
+// MarshalJSON refuses: use rt.ExceptCodec.
+func (Except[E, A]) MarshalJSON() ([]byte, error) { return nil, noEncodingJSON("Except") }
+
+// UnmarshalJSON refuses: use rt.ExceptCodec.
+func (*Except[E, A]) UnmarshalJSON([]byte) error { return noEncodingJSON("Except") }
+
+// MarshalJSON refuses: use rt.MapCodec (or rt.SetCodec).
+func (HashMap[K, V]) MarshalJSON() ([]byte, error) { return nil, noEncodingJSON("Map") }
+
+// UnmarshalJSON refuses: use rt.MapCodec (or rt.SetCodec).
+func (*HashMap[K, V]) UnmarshalJSON([]byte) error { return noEncodingJSON("Map") }

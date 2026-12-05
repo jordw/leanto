@@ -6,6 +6,7 @@ package aliasing
 import (
 	"slices"
 
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -46,7 +47,7 @@ func HoldCodec() rt.Codec[Hold] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Hold {
+		Dec: func(j rt.JSON, path *rt.Path) Hold {
 			o := rt.DecodeObject(j, path, "a Hold (an object)")
 			return Hold{Log: rt.DecodeField(o, path, "log", rt.ListCodec(rt.NatCodec())), Tags: rt.DecodeField(o, path, "tags", rt.ListCodec(rt.StringCodec())), N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -312,8 +313,8 @@ func stepRead(s st, i rt.Nat) rt.Pair[st, rt.Nat] {
 
 // showSt is Lean's `Fixtures.Aliasing.showSt` (Fixtures/Aliasing.lean:128).
 func showSt(s st) string {
-	x := lean.InstToStringNat()
-	return "#" + lean.ListToString(x, s.Log) + "/" + ("#" + lean.ListToString(x, s.Votes)) + "/" + lean.ListToString(x, s.Items) + "/" + s.N.String()
+	x := leanfn.InstToStringNat()
+	return "#" + leanfn.ListToString(x, s.Log) + "/" + ("#" + leanfn.ListToString(x, s.Votes)) + "/" + leanfn.ListToString(x, s.Items) + "/" + s.N.String()
 }
 
 // holdGo is Lean's `Fixtures.Aliasing.holdGo` (Fixtures/Aliasing.lean:137).
@@ -486,9 +487,9 @@ func instBEqTallyBeq(x tally, x2 tally) bool {
 	x4 := rt.Len(hits)
 	x6 := x4 == rt.Len(hits2)
 	if x6 {
-		return lean.ArrayIsEqvAux(hits, hits2, func(a rt.Nat, b rt.Nat) bool {
+		return leanfn.ArrayIsEqvAux(hits, hits2, func(a rt.Nat, b rt.Nat) bool {
 			return a == b
-		}, x4) && lean.ListBeq(lean.InstBEqOfDecidableEq(func(a2 rt.Nat, b2 rt.Nat) bool {
+		}, x4) && leanfn.ListBeq(leanfn.InstBEqOfDecidableEq(func(a2 rt.Nat, b2 rt.Nat) bool {
 			return a2 == b2
 		}), names, names2)
 	}
@@ -506,7 +507,7 @@ func pushUntil(arr []rt.Nat, target []rt.Nat, x rt.Nat) rt.Nat {
 		x4 := rt.Len(arr)
 		x6 := x4 == rt.Len(target)
 		if x6 {
-			y = lean.ArrayIsEqvAux(arr, target, func(a rt.Nat, b rt.Nat) bool {
+			y = leanfn.ArrayIsEqvAux(arr, target, func(a rt.Nat, b rt.Nat) bool {
 				return a == b
 			}, x4)
 		} else {
@@ -583,7 +584,7 @@ func mixGo(arr []rt.Nat, other []rt.Nat, x rt.Nat) []rt.Nat {
 
 // runCompared is Lean's `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:250).
 func runCompared(w string, n rt.Nat) string {
-	x7 := lean.InstToStringNat()
+	x7 := leanfn.InstToStringNat()
 	if w == "eqArr" {
 		var x13 []rt.Nat
 		a5 := pushN(x13, n)
@@ -592,7 +593,7 @@ func runCompared(w string, n rt.Nat) string {
 		x35 := rt.Len(a5)
 		x37 := x35 == rt.Len(a5)
 		if x37 {
-			y2 = lean.ArrayIsEqvAux(a5, a5, func(a4 rt.Nat, b4 rt.Nat) bool {
+			y2 = leanfn.ArrayIsEqvAux(a5, a5, func(a4 rt.Nat, b4 rt.Nat) bool {
 				return a4 == b4
 			}, x35)
 		} else {
@@ -609,7 +610,7 @@ func runCompared(w string, n rt.Nat) string {
 		x46 := rt.Len(a5)
 		x48 := x46 == rt.Len(x45)
 		if x48 {
-			y4 = lean.ArrayIsEqvAux(a5, x45, func(a3 rt.Nat, b3 rt.Nat) bool {
+			y4 = leanfn.ArrayIsEqvAux(a5, x45, func(a3 rt.Nat, b3 rt.Nat) bool {
 				return a3 == b3
 			}, x46)
 		} else {
@@ -624,7 +625,7 @@ func runCompared(w string, n rt.Nat) string {
 		x54 := pushN(a5, rt.NatOf(1))
 		x55 := rt.Len(x54)
 		if x55 == rt.Len(a5) {
-			if lean.ArrayIsEqvAux(x54, a5, func(a2 rt.Nat, b2 rt.Nat) bool {
+			if leanfn.ArrayIsEqvAux(x54, a5, func(a2 rt.Nat, b2 rt.Nat) bool {
 				return a2 == b2
 			}, x55) {
 				return x53 + "true"
@@ -659,7 +660,7 @@ func runCompared(w string, n rt.Nat) string {
 		x87 := rt.Len(x86)
 		x89 := x87 == rt.Len(x86)
 		if x89 {
-			y9 = lean.ArrayIsEqvAux(x86, x86, func(a rt.Nat, b rt.Nat) bool {
+			y9 = leanfn.ArrayIsEqvAux(x86, x86, func(a rt.Nat, b rt.Nat) bool {
 				return a == b
 			}, x87)
 		} else {
@@ -671,14 +672,14 @@ func runCompared(w string, n rt.Nat) string {
 			y8 = "false"
 		}
 		var y10 string
-		if lean.ListBeq(lean.InstBEqOfDecidableEq(func(a7 rt.Nat, b5 rt.Nat) bool {
+		if leanfn.ListBeq(leanfn.InstBEqOfDecidableEq(func(a7 rt.Nat, b5 rt.Nat) bool {
 			return a7 == b5
 		}), a6.Names, c.Names) {
 			y10 = "true"
 		} else {
 			y10 = "false"
 		}
-		return y5 + " " + y6 + " " + y7 + " " + y8 + " " + y10 + " " + ("#" + lean.ListToString(x7, x86))
+		return y5 + " " + y6 + " " + y7 + " " + y8 + " " + y10 + " " + ("#" + leanfn.ListToString(x7, x86))
 	}
 	if w == "inMap" {
 		a8 := tallyGo(noTally(), n)
@@ -703,7 +704,7 @@ func runCompared(w string, n rt.Nat) string {
 		} else {
 			y12 = "false"
 		}
-		x139 := "#" + lean.ListToString(x7, y11) + " " + lean.ListToString(x7, x129.Names) + " " + y12 + " "
+		x139 := "#" + leanfn.ListToString(x7, y11) + " " + leanfn.ListToString(x7, x129.Names) + " " + y12 + " "
 		if instBEqTallyBeq(x129, a22) {
 			return x139 + "true"
 		}
@@ -715,53 +716,53 @@ func runCompared(w string, n rt.Nat) string {
 		xs := [][]rt.Nat{a9, rt.Push([]rt.Nat{}, rt.NatOf(7))}
 		x158 := tallyGo(noTally(), n)
 		ts := []tally{x158}
-		x162 := lean.ArrayInstBEq(lean.InstBEqOfDecidableEq(func(a10 rt.Nat, b6 rt.Nat) bool {
+		x162 := leanfn.ArrayInstBEq(leanfn.InstBEqOfDecidableEq(func(a10 rt.Nat, b6 rt.Nat) bool {
 			return a10 == b6
 		}))
 		var y13 string
-		if lean.ListElem(x162, a9, xs) {
+		if leanfn.ListElem(x162, a9, xs) {
 			y13 = "true"
 		} else {
 			y13 = "false"
 		}
 		var y14 string
-		if lean.ListElem(x162, pushNOwned(rt.Push([]rt.Nat{}, rt.NatOf(1)), n), xs) {
+		if leanfn.ListElem(x162, pushNOwned(rt.Push([]rt.Nat{}, rt.NatOf(1)), n), xs) {
 			y14 = "true"
 		} else {
 			y14 = "false"
 		}
 		var y15 string
-		if lean.ListElem(instBEqTally(), x158, ts) {
+		if leanfn.ListElem(instBEqTally(), x158, ts) {
 			y15 = "true"
 		} else {
 			y15 = "false"
 		}
-		return y13 + " " + y14 + " " + y15 + " " + lean.ListToString(lean.InstToStringArray(x7), xs)
+		return y13 + " " + y14 + " " + y15 + " " + leanfn.ListToString(leanfn.InstToStringArray(x7), xs)
 	}
 	x187 := w == "joinSet"
 	if x187 {
 		o := rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(1)), rt.NatOf(2))
-		return "#" + lean.ListToString(x7, joinSet(x187, o, n)) + " " + ("#" + lean.ListToString(x7, joinSet(x148, o, n))) + " " + ("#" + lean.ListToString(x7, o))
+		return "#" + leanfn.ListToString(x7, joinSet(x187, o, n)) + " " + ("#" + leanfn.ListToString(x7, joinSet(x148, o, n))) + " " + ("#" + leanfn.ListToString(x7, o))
 	}
 	if w == "pushSelf" {
 		o2 := rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(1)), rt.NatOf(2))
-		return "#" + lean.ListToString(x7, pushSelf(nil, n)) + " " + ("#" + lean.ListToString(x7, pushSelf(o2, n))) + " " + ("#" + lean.ListToString(x7, o2))
+		return "#" + leanfn.ListToString(x7, pushSelf(nil, n)) + " " + ("#" + leanfn.ListToString(x7, pushSelf(o2, n))) + " " + ("#" + leanfn.ListToString(x7, o2))
 	}
 	if w == "backEdge" {
 		o3 := rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(1)), rt.NatOf(2))
 		x251 := mixGo(nil, o3, n)
 		x254 := rt.PanicUnless(rt.Len(x251).Gt(rt.NatOf(0)), "Error: index out of bounds", rt.Set(x251, rt.NatOf(0), rt.NatOf(7)))
 		x266 := mixGo(rt.Push([]rt.Nat{}, rt.NatOf(3)), o3, n.Add(rt.NatOf(1)))
-		return "#" + lean.ListToString(x7, x254) + " " + ("#" + lean.ListToString(x7, rt.PanicUnless(rt.Len(x266).Gt(rt.NatOf(1)), "Error: index out of bounds", rt.Set(x266, rt.NatOf(1), rt.NatOf(8))))) + " " + ("#" + lean.ListToString(x7, o3))
+		return "#" + leanfn.ListToString(x7, x254) + " " + ("#" + leanfn.ListToString(x7, rt.PanicUnless(rt.Len(x266).Gt(rt.NatOf(1)), "Error: index out of bounds", rt.Set(x266, rt.NatOf(1), rt.NatOf(8))))) + " " + ("#" + leanfn.ListToString(x7, o3))
 	}
 	return "unknown"
 }
 
 // RunAlias is Lean's `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:283).
 func RunAlias(w string, n rt.Nat) string {
-	x39 := lean.InstToStringString()
-	x40 := lean.InstToStringNat()
-	x43 := lean.InstToStringArray(x40)
+	x39 := leanfn.InstToStringString()
+	x40 := leanfn.InstToStringNat()
+	x43 := leanfn.InstToStringArray(x40)
 	if w == "after" {
 		m := build(n)
 		m2 := m.Insert("x", rt.NatOf(7))
@@ -783,7 +784,7 @@ func RunAlias(w string, n rt.Nat) string {
 		ms := []rt.HashMap[string, rt.Nat]{m4, m4.Insert("1", rt.NatOf(100)), m4}
 		var x97 rt.HashMap[string, rt.Nat]
 		m32 := rt.HeadD(ms, x97).Insert("0", rt.NatOf(50))
-		return lean.ListToString(x39, rt.Map(ms, func(m5 rt.HashMap[string, rt.Nat]) string {
+		return leanfn.ListToString(x39, rt.Map(ms, func(m5 rt.HashMap[string, rt.Nat]) string {
 			return showMap(m5)
 		})) + " " + showMap(m32)
 	}
@@ -822,7 +823,7 @@ func RunAlias(w string, n rt.Nat) string {
 			return rt.PairOf(y3, snd2)
 		})
 		snd3 := x155.Snd
-		return lean.ListToString(x39, rt.Map(snd3, func(m7 rt.HashMap[string, rt.Nat]) string {
+		return leanfn.ListToString(x39, rt.Map(snd3, func(m7 rt.HashMap[string, rt.Nat]) string {
 			return showMap(m7)
 		}))
 	}
@@ -905,7 +906,7 @@ func RunAlias(w string, n rt.Nat) string {
 		a5 := rt.Foldl(rt.Range(n), rt.Own(base), func(acc []rt.Nat, i rt.Nat) []rt.Nat {
 			return rt.PushOwned(acc, i)
 		})
-		return "#" + lean.ListToString(x40, base) + " " + rt.Len(a5).String()
+		return "#" + leanfn.ListToString(x40, base) + " " + rt.Len(a5).String()
 	}
 	x323 := w == "foldOther"
 	if x323 {
@@ -917,24 +918,24 @@ func RunAlias(w string, n rt.Nat) string {
 			return rt.Push(acc7, i12)
 		})
 		b4 := rt.Push(a6, rt.NatOf(5))
-		return "#" + lean.ListToString(x40, other) + " " + ("#" + lean.ListToString(x40, a6)) + " " + ("#" + lean.ListToString(x40, b4))
+		return "#" + leanfn.ListToString(x40, other) + " " + ("#" + leanfn.ListToString(x40, a6)) + " " + ("#" + leanfn.ListToString(x40, b4))
 	}
 	if w == "foldReads" {
 		a7 := rt.Foldl(rt.Range(n), []rt.Nat{}, func(acc6 []rt.Nat, i9 rt.Nat) []rt.Nat {
 			return rt.PushOwned(acc6, rt.Len(acc6).Mul(rt.NatOf(10)).Add(i9))
 		})
-		return "#" + lean.ListToString(x40, a7)
+		return "#" + leanfn.ListToString(x40, a7)
 	}
 	if w == "loopParam" {
 		base2 := rt.Push([]rt.Nat{}, rt.NatOf(1))
 		r := pushN(base2, n)
 		r2 := pushN(r, rt.NatOf(2))
-		return "#" + lean.ListToString(x40, base2) + " " + ("#" + lean.ListToString(x40, r)) + " " + ("#" + lean.ListToString(x40, r2))
+		return "#" + leanfn.ListToString(x40, base2) + " " + ("#" + leanfn.ListToString(x40, r)) + " " + ("#" + leanfn.ListToString(x40, r2))
 	}
 	if w == "loopSet" {
 		a8 := rt.Push(rt.Push(rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(0)), rt.NatOf(1)), rt.NatOf(2)), rt.NatOf(3))
 		b5 := setAll(a8, n, rt.NatOf(0))
-		return "#" + lean.ListToString(x40, a8) + " " + ("#" + lean.ListToString(x40, b5))
+		return "#" + leanfn.ListToString(x40, a8) + " " + ("#" + leanfn.ListToString(x40, b5))
 	}
 	if w == "listAppend" {
 		var x414 []rt.Nat
@@ -944,14 +945,14 @@ func RunAlias(w string, n rt.Nat) string {
 			return rt.AppendOwned(acc8, rt.Cons(i13, x414))
 		})
 		l2 := appendEach(base3, x417)
-		return lean.ListToString(x40, base3) + " " + lean.ListToString(x40, l) + " " + lean.ListToString(x40, l2)
+		return leanfn.ListToString(x40, base3) + " " + leanfn.ListToString(x40, l) + " " + leanfn.ListToString(x40, l2)
 	}
 	if w == "consShared" {
 		t := []rt.Nat{rt.NatOf(100), rt.NatOf(200)}
 		a9 := consN(t, n)
 		b6 := consN(t, n.Add(rt.NatOf(1)))
 		c2 := consN(a9, rt.NatOf(2))
-		return lean.ListToString(x40, t) + " " + lean.ListToString(x40, a9) + " " + lean.ListToString(x40, b6) + " " + lean.ListToString(x40, c2)
+		return leanfn.ListToString(x40, t) + " " + leanfn.ListToString(x40, a9) + " " + leanfn.ListToString(x40, b6) + " " + leanfn.ListToString(x40, c2)
 	}
 	x449 := w == "consFold"
 	if x449 {
@@ -968,17 +969,17 @@ func RunAlias(w string, n rt.Nat) string {
 			return rt.Cons(i14, acc9)
 		})
 		r3 := rt.Reverse(a10)
-		return lean.ListToString(x40, base4) + " " + lean.ListToString(x40, a10) + " " + lean.ListToString(x40, b7) + " " + lean.ListToString(x40, r3) + " " + rt.Len(a10).String() + " " + lean.ListToString(x40, rt.Reverse(r3))
+		return leanfn.ListToString(x40, base4) + " " + leanfn.ListToString(x40, a10) + " " + leanfn.ListToString(x40, b7) + " " + leanfn.ListToString(x40, r3) + " " + rt.Len(a10).String() + " " + leanfn.ListToString(x40, rt.Reverse(r3))
 	}
 	if w == "consReads" {
 		var x481 []rt.Nat
-		return lean.ListToString(x40, consLen(x481, n)) + " " + lean.ListToString(x40, consLen(rt.Cons(rt.NatOf(5), x481), n)) + " " + lean.ListToString(x40, consHead(rt.Cons(rt.NatOf(1), x481), n))
+		return leanfn.ListToString(x40, consLen(x481, n)) + " " + leanfn.ListToString(x40, consLen(rt.Cons(rt.NatOf(5), x481), n)) + " " + leanfn.ListToString(x40, consHead(rt.Cons(rt.NatOf(1), x481), n))
 	}
 	if w == "consBoth" {
 		x503 := consBoth([]rt.Nat{rt.NatOf(9)}, n)
 		fst4 := x503.Fst
 		snd4 := x503.Snd
-		return lean.ListToString(x40, fst4) + " " + lean.ListToString(x40, snd4)
+		return leanfn.ListToString(x40, fst4) + " " + leanfn.ListToString(x40, snd4)
 	}
 	if w == "consClosure" {
 		x513 := rt.Range(n)
@@ -990,15 +991,15 @@ func RunAlias(w string, n rt.Nat) string {
 		held := rt.Reverse(rt.Foldl(x513, []rt.Nat{}, func(acc4 []rt.Nat, i7 rt.Nat) []rt.Nat {
 			return rt.PushOwned(acc4, rt.Len(acc4).Add(i7))
 		}))
-		return lean.ListToString(x40, rt.Map(fs, func(x30 func(rt.Nat) rt.Nat) rt.Nat {
+		return leanfn.ListToString(x40, rt.Map(fs, func(x30 func(rt.Nat) rt.Nat) rt.Nat {
 			return x30(rt.NatOf(1))
-		})) + " " + lean.ListToString(x40, held)
+		})) + " " + leanfn.ListToString(x40, held)
 	}
 	if w == "double" {
 		xs := rt.Range(n)
 		ys := incr(xs)
 		zs := incr(ys)
-		return lean.ListToString(x40, xs) + " " + lean.ListToString(x40, ys) + " " + lean.ListToString(x40, zs)
+		return leanfn.ListToString(x40, xs) + " " + leanfn.ListToString(x40, ys) + " " + leanfn.ListToString(x40, zs)
 	}
 	if w == "strShared" {
 		s6 := "ab"
@@ -1078,7 +1079,7 @@ func RunAlias(w string, n rt.Nat) string {
 		s03 := runSt(initSt(), n)
 		l3 := s03.Log
 		s12 := stepStOwned2(s03, rt.NatOf(9))
-		return "#" + lean.ListToString(x40, l3) + " " + showSt(s12)
+		return "#" + leanfn.ListToString(x40, l3) + " " + showSt(s12)
 	}
 	if w == "fieldClosure" {
 		s04 := runSt(initSt(), n)
@@ -1112,7 +1113,7 @@ func RunAlias(w string, n rt.Nat) string {
 		s05 := runSt(x738, n)
 		ss := []st{s05, stepSt(s05, rt.NatOf(1))}
 		s33 := stepSt(rt.HeadD(ss, x738), rt.NatOf(2))
-		return lean.ListToString(x39, rt.Map(ss, func(s14 st) string {
+		return leanfn.ListToString(x39, rt.Map(ss, func(s14 st) string {
 			return showSt(s14)
 		})) + " " + showSt(s33)
 	}
@@ -1129,12 +1130,12 @@ func RunAlias(w string, n rt.Nat) string {
 		a14 := HoldRun(h2, n)
 		b12 := HoldStep(a14, rt.NatOf(3))
 		c5 := HoldRun(a14, rt.NatOf(1))
-		return "#" + lean.ListToString(x40, x770) + lean.ListToString(x39, x773) + " " + ("#" + lean.ListToString(x40, a14.Log)) + lean.ListToString(x39, a14.Tags) + " " + ("#" + lean.ListToString(x40, b12.Log)) + " " + ("#" + lean.ListToString(x40, c5.Log)) + lean.ListToString(x39, c5.Tags)
+		return "#" + leanfn.ListToString(x40, x770) + leanfn.ListToString(x39, x773) + " " + ("#" + leanfn.ListToString(x40, a14.Log)) + leanfn.ListToString(x39, a14.Tags) + " " + ("#" + leanfn.ListToString(x40, b12.Log)) + " " + ("#" + leanfn.ListToString(x40, c5.Log)) + leanfn.ListToString(x39, c5.Tags)
 	}
 	if w == "selfAppend" {
 		var x816 []rt.Nat
 		base8 := rt.Cons(rt.NatOf(1), rt.Cons(rt.NatOf(2), x816))
-		return lean.ListToString(x40, base8) + " " + lean.ListToString(x40, selfAppend(base8, n)) + " " + lean.ListToString(x40, selfAppend(x816, n)) + " " + rt.Len(selfAppend(rt.Cons(rt.NatOf(3), x816), n)).String()
+		return leanfn.ListToString(x40, base8) + " " + leanfn.ListToString(x40, selfAppend(base8, n)) + " " + leanfn.ListToString(x40, selfAppend(x816, n)) + " " + rt.Len(selfAppend(rt.Cons(rt.NatOf(3), x816), n)).String()
 	}
 	if w == "selfAppendField" {
 		x838 := initSt()
@@ -1145,7 +1146,7 @@ func RunAlias(w string, n rt.Nat) string {
 	}
 	if w == "pushClosure" {
 		a15 := pushClosure(nil, n)
-		return lean.ListToString(x40, rt.Map(a15, func(x8 func(rt.Unit) rt.Nat) rt.Nat {
+		return leanfn.ListToString(x40, rt.Map(a15, func(x8 func(rt.Unit) rt.Nat) rt.Nat {
 			return x8(rt.Unit{})
 		}))
 	}
@@ -1153,7 +1154,7 @@ func RunAlias(w string, n rt.Nat) string {
 		x865 := pushHolder(rt.Push([]rt.Nat{}, rt.NatOf(7)), nil, n)
 		fst8 := x865.Fst
 		snd8 := x865.Snd
-		return "#" + lean.ListToString(x40, fst8) + " " + lean.ListToString(x39, rt.Map(snd8, func(s16 st) string {
+		return "#" + leanfn.ListToString(x40, fst8) + " " + leanfn.ListToString(x39, rt.Map(snd8, func(s16 st) string {
 			return showSt(s16)
 		}))
 	}
@@ -1161,23 +1162,23 @@ func RunAlias(w string, n rt.Nat) string {
 		x880 := pushInto(initSt(), n)
 		fst9 := x880.Fst
 		snd9 := x880.Snd
-		return showSt(fst9) + " " + lean.ListToString(x39, rt.Map(snd9, func(s17 st) string {
+		return showSt(fst9) + " " + leanfn.ListToString(x39, rt.Map(snd9, func(s17 st) string {
 			return showSt(s17)
 		}))
 	}
 	if w == "pushElem" {
-		return "#" + lean.ListToString(x43, pushElem(rt.Push([][]rt.Nat{}, rt.Push([]rt.Nat{}, rt.NatOf(1))), n)) + " " + ("#" + lean.ListToString(x43, pushElem(nil, n)))
+		return "#" + leanfn.ListToString(x43, pushElem(rt.Push([][]rt.Nat{}, rt.Push([]rt.Nat{}, rt.NatOf(1))), n)) + " " + ("#" + leanfn.ListToString(x43, pushElem(nil, n)))
 	}
 	if w == "setClosure" {
 		a16 := setClosure(rt.Push([]func(rt.Unit) rt.Nat{}, func(x916 rt.Unit) rt.Nat {
 			return hundred(x916)
 		}), n)
-		return lean.ListToString(x40, rt.Map(a16, func(x11 func(rt.Unit) rt.Nat) rt.Nat {
+		return leanfn.ListToString(x40, rt.Map(a16, func(x11 func(rt.Unit) rt.Nat) rt.Nat {
 			return x11(rt.Unit{})
 		}))
 	}
 	if w == "pushReads" {
-		return "#" + lean.ListToString(x40, pushReads(rt.Push([]rt.Nat{}, rt.NatOf(1)), n))
+		return "#" + leanfn.ListToString(x40, pushReads(rt.Push([]rt.Nat{}, rt.NatOf(1)), n))
 	}
 	if w == "strSelf" {
 		x943 := rt.Foldl(rt.Range(n), rt.PairOf("x", ""), func(x14 rt.Pair[string, string], i4 rt.Nat) rt.Pair[string, string] {

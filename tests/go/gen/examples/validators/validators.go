@@ -6,7 +6,7 @@ package validators
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -105,7 +105,7 @@ func Normalize(s string) []rune {
 	return rt.Map(rt.Filter([]rune(s), func(x rune) bool {
 		return !(x == ' ')
 	}), func(c rune) rune {
-		return lean.CharToUpper(c)
+		return leanfn.CharToUpper(c)
 	})
 }
 

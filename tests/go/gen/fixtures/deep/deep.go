@@ -4,7 +4,7 @@
 package deep
 
 import (
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -402,5 +402,5 @@ func JoinWith(sep string, x []string) string {
 func Describe(xs []rt.Nat) string {
 	return "len=" + rt.Len(xs).String() + " sum=" + rt.Foldl(xs, rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
 		return x1.Add(x2)
-	}).String() + " first=" + rt.HeadD(xs, rt.NatOf(0)).String() + " last=" + lean.ListGetLastD(xs, rt.NatOf(0)).String()
+	}).String() + " first=" + rt.HeadD(xs, rt.NatOf(0)).String() + " last=" + leanfn.ListGetLastD(xs, rt.NatOf(0)).String()
 }

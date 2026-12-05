@@ -1107,4 +1107,19 @@ public final class Regress {
   public static List<Odd> oddSample() {
     return Rt.cons(new Odd(Optional.of(BigInteger.valueOf(3)), "h", "t", Mode.on_, new Move.Go_(BigInteger.TWO)), Rt.cons(new Odd(Optional.empty(), "", "", Mode.off, new Move.Stay()), List.of()));
   }
+
+  /** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:456) */
+  private static BigInteger init(BigInteger n) {
+    return n.add(BigInteger.valueOf(100));
+  }
+
+  /** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:460) */
+  private static BigInteger main(BigInteger n) {
+    return n.multiply(BigInteger.TWO);
+  }
+
+  /** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462) */
+  public static BigInteger usesInit(BigInteger n) {
+    return main(init(n));
+  }
 }

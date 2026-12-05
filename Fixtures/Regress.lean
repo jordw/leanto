@@ -453,4 +453,14 @@ used the generated names (audit/fuzz FZ-03); tests/vectors/Codecs.lean
 
 #guard oddSample.length = 2
 
+/-- Helpers named like Go's package-level reserved functions (`init` and
+`main` take no arguments there): unexported, they get a trailing `_`
+(audit/go G5). -/
+def init (n : Nat) : Nat := n + 100
+def main (n : Nat) : Nat := n * 2
+
+@[leanto] def usesInit (n : Nat) : Nat := main (init n)
+
+#guard usesInit 1 = 202
+
 end Fixtures.Regress

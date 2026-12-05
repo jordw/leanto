@@ -582,6 +582,21 @@ module Fixtures
       [Odd.new(get_: 3, head_: "h", tag: "t", mode: :on_, move: Move::Go_.new(steps: 2)), *[Odd.new(get_: nil, head_: "", tag: "", mode: :off, move: Move::Stay.new), *[]]]
     end
 
+    # Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:456)
+    def init(n)
+      n + 100
+    end
+
+    # Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:460)
+    def main(n)
+      n * 2
+    end
+
+    # Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:462)
+    def uses_init(n)
+      main(init(n))
+    end
+
     # JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
     def pt_codec
       @pt_codec ||= Leanto::Rt::Codec.new(
@@ -871,6 +886,6 @@ module Fixtures
       )
     end
 
-    private_class_method :append_loop_for_in_loop, :is_pow2_aux, :inst_decidable_eq_pt, :inst_decidable_eq_pt_dec_eq, :is_sublist_check, :square_root_loop
+    private_class_method :append_loop_for_in_loop, :is_pow2_aux, :inst_decidable_eq_pt, :inst_decidable_eq_pt_dec_eq, :is_sublist_check, :square_root_loop, :init, :main
   end
 end

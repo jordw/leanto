@@ -111,6 +111,54 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     without consuming, so `startsWith_dropWhile` does not apply), the
     `String` split and every `splitInclusive`. These stay checked by
     tests/vectors/Semantics.lean.
+- **Go backend audit, fixed (2026-12-05).** audit/go/REPORT.md (G1–G20,
+  each with a reproduction under audit/go; `bin/dev sh audit/go/run.sh
+  --test` reruns them) found what the fixtures never exercised:
+  - *Go infers type arguments through an interface only from its method
+    set.* A generic inductive is a sealed interface whose marker method
+    (`isTree()`) did not mention the parameter, so every call of a generic
+    function over it said `cannot infer A`, recursive calls included. The
+    marker now takes the parameters (`isTree(A)`), which costs nothing at
+    run time. A parameter seen only through `none` (or `[]`) has no type to
+    infer in Go or Rust, and none the generic code can observe: it is
+    instantiated at `rt.Unit` / `()`. The new `generic.tree` case found the
+    Rust half.
+  - *Go's stack overflow is not a panic.* It ends the process, so a
+    recursive JSON parser lets one request of 1.5 MB kill a server. The
+    parser now counts nesting (`rt.MaxJSONDepth`, 100,000: about 80 MB of
+    stack for the parser and the decoders' own recursion).
+  - *Eager JSON paths are quadratic.* Every decoder level built
+    `path + "[i]"` before knowing whether it would fail: O(depth²) time and
+    live memory. Go's paths are now a parent link rendered on failure. The
+    same pattern is in the Ruby, Python, Java and Rust runtimes (fuzz
+    findings FZ-08 to FZ-12; TypeScript's rope strings keep it linear),
+    not fixed here.
+  - *Go makes invalid values easy.* Zero values (`""` for an enum, `nil`
+    for a union field) and conversions (`Color("purple")`) type-check.
+    Turning enums into opaque structs would change every host's code;
+    instead encoders and exhaustive matches check (`*rt.InvalidValueError`,
+    naming the Lean type and the value), and a match with a wildcard lists
+    the constructors the wildcard covers so `default` only meets invalid
+    values. Strings and runes passed to functions are not checked: an O(n)
+    check on every call (recursive ones included) would change costs; the
+    guide states the precondition.
+  - *Package `lean` exported in-place helpers.* Go has module privacy:
+    Lean's library functions moved to `internal/leanfn`; the types hosts
+    need (`Ordering`, `BEq`) stayed in `lean`, so no import cycle.
+  - *Names.* `init`, `main`, an import alias equal to a helper's name, a
+    module `X.Main`, a top-level `Rt`, and modules equal up to case
+    (checked for every language in `leanto gen`).
+  - *Not fixed, documented* (guide.md, "Go: values the host makes";
+    limitations.md; costs.md): deep tree and mutual recursion (G11, Go's
+    1 GB stack, about 10× shallower than compiled Lean), big-number
+    constant factors (G15), slices kept not copied (G18), colliding
+    exported names numbered (G19), lint-level style (G20).
+  - An external review's hypotheses, checked: `rt.StackPop` kept popped
+    values alive (confirmed, bounded by the stack's high-water mark; now
+    clears the slot); `StrFindStr` with an empty pattern past the end (not
+    reachable: positions are valid by type, at most the size; the empty
+    pattern at every valid position is now a conformance case); a module
+    ending in `Main` became `package main` (confirmed, G7).
 - **Python arrays update in place (2026-12-05).** Python was the one
   language left out of Leanto/Own.lean (2026-12-04 entry below): its arrays
   are tuples, so every update copied, and the state-machine benchmarks took
