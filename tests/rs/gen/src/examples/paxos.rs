@@ -828,7 +828,7 @@ pub fn step(n: Node, x: Event) -> (Node, List<Packet>) {
             }
         }
         Event::Recv { p } => {
-            match p.msg.clone() {
+            match p.msg {
                 Msg::Prepare { b } => on_prepare(n, p.src, b),
                 Msg::Promise { b: b2, accepted } => on_promise(n, p.src, b2, accepted),
                 Msg::Nack { b: b3, promised } => (on_nack(n, b3, promised), List::new()),

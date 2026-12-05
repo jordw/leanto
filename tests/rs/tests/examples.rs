@@ -46,7 +46,7 @@ fn nat_subtraction_truncates_at_zero() {
     assert_eq!(pos_nat_pred(PosNat { val: Nat::from(1) }), Nat::from(0));
     // stdOps: s.length + (n - 3) + xs.length, a.push n
     assert_eq!(
-        std_ops("ab".to_string(), Nat::from(1), nats(&[7]), nats(&[1])),
+        std_ops("ab", Nat::from(1), nats(&[7]), nats(&[1])),
         (Nat::from(3), nats(&[1, 1]))
     );
 }
@@ -54,7 +54,7 @@ fn nat_subtraction_truncates_at_zero() {
 #[test]
 fn string_length_counts_code_points() {
     assert_eq!(
-        std_ops("👍é".to_string(), Nat::from(3), List::new(), List::new()),
+        std_ops("👍é", Nat::from(3), List::new(), List::new()),
         (Nat::from(2), nats(&[3]))
     );
 }
@@ -117,8 +117,8 @@ fn a_lambda_capturing_a_parameter_sees_the_value_of_its_own_iteration() {
 
 #[test]
 fn join_points_and_user_calls() {
-    assert_eq!(classify(Nat::from(11), "!".to_string()), "big!");
-    assert_eq!(classify(Nat::from(10), "!".to_string()), "small!");
+    assert_eq!(classify(Nat::from(11), "!"), "big!");
+    assert_eq!(classify(Nat::from(10), "!"), "small!");
     // z = x + 1 = 3; z*z + z*x + y*z + x*y*z = 9 + 6 + 15 + 30
     assert_eq!(join_pt(true, Nat::from(2), Nat::from(5)), Nat::from(60));
     assert_eq!(quad(Nat::from(3)), Nat::from(12));

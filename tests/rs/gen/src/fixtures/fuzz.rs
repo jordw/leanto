@@ -3249,17 +3249,17 @@ pub fn str_probe(x: StrIn) -> StrOut {
         is_prefix_of: list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_3: char, b_3: char| a_3 == b_3)), rt::str_chars(&x.p), rt::str_chars(&x.s)),
         take: rt::str_chars(&x.s).take(&x.n).iter().collect::<String>(),
         drop: rt::str_chars(&x.s).drop(&x.n).iter().collect::<String>(),
-        take_end: leanto_impl_string_take_end(x.s.clone(), x.n.clone()),
-        drop_end: leanto_impl_string_drop_end(x.s.clone(), x.n.clone()),
+        take_end: leanto_impl_string_take_end(&x.s, x.n.clone()),
+        drop_end: leanto_impl_string_drop_end(&x.s, x.n.clone()),
         join: rt::str_intercalate(&x.r, &List::cons(x.s.clone(), List::cons(x.p.clone(), List::cons(x.s.clone(), List::new())))),
         lt: x.s < x.p,
         le: !(x.p < x.s),
         eq: x.s == x.p,
         cmp: leanto_impl_string_compare(x.s.clone(), x.p.clone()),
-        to_nat_opt: leanto_impl_string_to_nat_(x.s.clone()),
-        to_int_opt: leanto_impl_string_to_int_(x.s.clone()),
-        trim: leanto_impl_string_trim_ascii_end(list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&x.s)).iter().collect::<String>()),
-        front: string_slice_front(x.s.clone()),
+        to_nat_opt: leanto_impl_string_to_nat_(&x.s),
+        to_int_opt: leanto_impl_string_to_int_(&x.s),
+        trim: leanto_impl_string_trim_ascii_end(&list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&x.s)).iter().collect::<String>()),
+        front: string_slice_front(&x.s),
         back: string_slice_back(x.s.clone()),
         get: rt::str_get(&x.s, &x.n),
         find_c: rt::str_find(&x.s, &|c| c == x7, &Nat::from(0)),
@@ -3268,12 +3268,12 @@ pub fn str_probe(x: StrIn) -> StrOut {
 
 /// Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389)
 pub fn strs_probe(x: OpIn) -> Text {
-    Text { text: run_strs(x.op, x.s + "|" + &x.p + "|" + &x.r + "|" + &x.n.to_string()) }
+    Text { text: run_strs(&x.op, &(x.s + "|" + &x.p + "|" + &x.r + "|" + &x.n.to_string())) }
 }
 
 /// Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392)
 pub fn pos_probe(x: OpIn) -> Text {
-    Text { text: run_pos(x.op, x.s + "|" + &x.p + "|" + &x.n.to_string()) }
+    Text { text: run_pos(&x.op, &(x.s + "|" + &x.p + "|" + &x.n.to_string())) }
 }
 
 /// Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395)

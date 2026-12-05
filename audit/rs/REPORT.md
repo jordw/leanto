@@ -41,15 +41,15 @@ run.sh regenerates them).
 | R10 | fixed | Subquadratic decimal parse (400,000 digits: 0.06 s, was 3.9 s). |
 | R11 | fixed | Function values and codecs are `Send + Sync`; codecs of non-generic types cached in a `LazyLock`. Open: generic codecs are rebuilt per call. |
 | R12 | fixed | `unwrap_or_default()` for empty defaults (Fixtures/Defaults.lean); the generated code is not blanket-`allow`ed. The reported one-arm `match` (`single_match`) did not reproduce (Probe/Match1.lean). |
-| R13 | not fixed | Erased preconditions are still not written into the docs. |
+| R13 | fixed (docs) | Hypotheses and `Fin`/subtype parameters of an `@[leanto]` function are listed under "Requires" in its Rust doc comment. No `debug_assert!` was added. |
 | R14 | not fixed | `_at_Option` copies remain distinct types in Rust. |
 | R15 | partly | Function docstrings become `///` comments. Open: types, fields, constructors. |
-| R16 | see below | |
+| R16 | partly | A `String` parameter a function only reads is `&str` (108 parameters in the fixture crate, public functions included; `perf.posOpt`). Open: other read-only types are still by value; `Clone` bounds, dictionaries instead of traits, eta-expansion unchanged. |
 | R17 | fixed | `rust-version = "1.88"`, `license = "MIT"`, no non-additive feature for crates that use `Nat`/`Int` (package mode asks leanto-rt for `bigint`). |
 | R18 | partly | 21 clones removed in tests/rs/gen by the R1 rules; clippy's `redundant_clone` still counts about 127 (closures, string concatenations; some are needed). |
 | R19 | not fixed | Documented (limitations.md). |
 | R20 | fixed | Searches from an invalid position find nothing, as Lean's do; audit/rs/pos agrees at every offset. |
-| R21 | see below | |
+| R21 | partly | Per-field liveness: `nestedPush`/`perf.nestedField` is O(1) (a field moves while other fields are live). Open: `s ++ toString s.length` and consing onto a list also read in the same update still clone (the read comes after the moved operand). |
 | R22 | not fixed | Style; `Box<Option<T>>` is now `Arc<Option<T>>` (same allocation for `None`). |
 
 ## Top 5 to fix first

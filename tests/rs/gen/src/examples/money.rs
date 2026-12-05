@@ -150,8 +150,8 @@ pub fn parse_unsigned(cs: List<char>) -> Option<Nat> {
 /// Read an amount written by `format` (or without its separators).
 ///
 /// Lean: `Examples.Money.parse` (Examples/Money.lean:62)
-pub fn parse(s: String) -> Option<Int> {
-    let x4 = rt::str_chars(&s);
+pub fn parse(s: &str) -> Option<Int> {
+    let x4 = rt::str_chars(s);
     if x4.is_empty() { None } else {
         let head = x4[0];
         let tail = x4.skip(1);

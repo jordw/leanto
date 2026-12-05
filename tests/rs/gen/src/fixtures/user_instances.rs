@@ -450,18 +450,18 @@ pub fn wrap_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Wrap
 }
 
 /// Lean: `Fixtures.UserInstances.lower` (Fixtures/UserInstances.lean:17)
-pub(crate) fn lower(s: String) -> String {
-    rt::str_chars(&s).map(char_to_lower).iter().collect::<String>()
+pub(crate) fn lower(s: &str) -> String {
+    rt::str_chars(s).map(char_to_lower).iter().collect::<String>()
 }
 
 /// Lean: `Fixtures.UserInstances.instBEqKey` (Fixtures/UserInstances.lean:24)
 pub(crate) fn inst_b_eq_key() -> BEq<Key> {
-    BEq { beq: Arc::new(move |a: Key, b: Key| lower(a.name) == lower(b.name)) }
+    BEq { beq: Arc::new(move |a: Key, b: Key| lower(&a.name) == lower(&b.name)) }
 }
 
 /// Lean: `Fixtures.UserInstances.instHashableKey` (Fixtures/UserInstances.lean:25)
 pub(crate) fn inst_hashable_key() -> Hashable<Key> {
-    Hashable { hash: Arc::new(move |k: Key| rt::str_length(&lower(k.name)).to_u64_wrapping()) }
+    Hashable { hash: Arc::new(move |k: Key| rt::str_length(&lower(&k.name)).to_u64_wrapping()) }
 }
 
 /// Lean: `Fixtures.UserInstances.keys` (Fixtures/UserInstances.lean:27)
@@ -471,7 +471,7 @@ pub fn keys() -> List<Key> {
 
 /// Lean: `Fixtures.UserInstances.keyEq` (Fixtures/UserInstances.lean:29)
 pub fn key_eq(a: Key, b: Key) -> bool {
-    lower(a.name) == lower(b.name)
+    lower(&a.name) == lower(&b.name)
 }
 
 /// Lean: `Fixtures.UserInstances.instOrdRev` (Fixtures/UserInstances.lean:36)
@@ -583,7 +583,7 @@ pub fn color_eq(a: Color, b: Color) -> bool {
 
 /// Lean: `Fixtures.UserInstances.instBEqTagged.beq` (Fixtures/UserInstances.lean:91)
 pub(crate) fn inst_b_eq_tagged_beq(x: Tagged, x2: Tagged) -> bool {
-    lower(x.key.name) == lower(x2.key.name) && x.n == x2.n
+    lower(&x.key.name) == lower(&x2.key.name) && x.n == x2.n
 }
 
 /// Lean: `Fixtures.UserInstances.taggedEq` (Fixtures/UserInstances.lean:93)

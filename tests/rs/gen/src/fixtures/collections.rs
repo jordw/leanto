@@ -17,7 +17,7 @@ pub fn count_of(xs: List<String>, x: String) -> Nat {
 pub fn of_pairs(ps: List<(Nat, Nat)>) -> Map<Nat, Nat> {
     let x7: Map<Nat, Nat> = Map::new();
     ps.fold(x7, |m, x| {
-        let fst = x.0.clone();
+        let fst = x.0;
         let snd = x.1;
         m.insert(fst, snd)
     })

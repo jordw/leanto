@@ -167,7 +167,7 @@ pub(crate) fn closures_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: (Nat,
             return b;
         } else {
             let head = as_[i].clone();
-            let x3 = &b.0 + head;
+            let x3 = b.0 + head;
             (i, b) = (i + 1, (
                 x3.clone(),
                 List::cons({ let x3 = x3.clone(); Arc::new(move |y: Nat| y * 10 + &x3) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, b.1),
@@ -423,13 +423,13 @@ pub fn u64_pairs_eq(xs: List<u64>, ys: List<u64>) -> List<bool> {
 }
 
 /// Lean: `Fixtures.Semantics.strLen` (Fixtures/Semantics.lean:99)
-pub fn str_len(s: String) -> Nat {
-    rt::str_length(&s)
+pub fn str_len(s: &str) -> Nat {
+    rt::str_length(s)
 }
 
 /// Lean: `Fixtures.Semantics.strChars` (Fixtures/Semantics.lean:107)
-pub fn str_chars(s: String) -> List<char> {
-    rt::str_chars(&s)
+pub fn str_chars(s: &str) -> List<char> {
+    rt::str_chars(s)
 }
 
 /// Lean: `Fixtures.Semantics.strOfChars` (Fixtures/Semantics.lean:109)
@@ -497,20 +497,20 @@ pub fn str_push(s: String, c: char) -> (String, String) {
 }
 
 /// Lean: `Fixtures.Semantics.strSplitOn` (Fixtures/Semantics.lean:130)
-pub fn str_split_on(s: String, sep: String) -> List<String> {
-    rt::str_split_on(&s, &sep)
+pub fn str_split_on(s: &str, sep: &str) -> List<String> {
+    rt::str_split_on(s, sep)
 }
 
 /// Lean: `Fixtures.Semantics.strUpper` (Fixtures/Semantics.lean:132)
-pub fn str_upper(s: String) -> String {
-    rt::str_chars(&s).map(char_to_upper).iter().collect::<String>()
+pub fn str_upper(s: &str) -> String {
+    rt::str_chars(s).map(char_to_upper).iter().collect::<String>()
 }
 
 /// Lists of characters: membership, equality, reversal.
 ///
 /// Lean: `Fixtures.Semantics.charsOps` (Fixtures/Semantics.lean:134)
-pub fn chars_ops(s: String, c: char) -> (bool, (bool, List<char>)) {
-    let cs = rt::str_chars(&s);
+pub fn chars_ops(s: &str, c: char) -> (bool, (bool, List<char>)) {
+    let cs = rt::str_chars(s);
     let x2 = inst_b_eq_of_decidable_eq(Arc::new(move |a: char, b: char| a == b));
     (
         cs.contains(&c),
@@ -559,8 +559,8 @@ pub fn panic_tail(x: List<Nat>) -> List<Nat> {
 }
 
 /// Lean: `Fixtures.Semantics.panicChar` (Fixtures/Semantics.lean:156)
-pub fn panic_char(s: String) -> char {
-    let x2 = rt::str_chars(&s);
+pub fn panic_char(s: &str) -> char {
+    let x2 = rt::str_chars(s);
     if x2.is_empty() {
         rt::panic(&String::from("no first character"), char_inst_inhabited().default)
     } else { x2[0] }
@@ -577,9 +577,9 @@ pub fn set_ops(xs: List<Int>, ys: List<Int>) -> (Nat, (bool, List<bool>)) {
 /// A do-block (lowered from Lean's specialised LCNF), over `Char`s.
 ///
 /// Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:171)
-pub fn distinct_chars(s: String) -> (Nat, bool) {
+pub fn distinct_chars(s: &str) -> (Nat, bool) {
     let x4: Map<char, ()> = Map::new();
-    let x5 = rt::str_chars(&s);
+    let x5 = rt::str_chars(s);
     let x7 = distinct_chars_for_in_loop(x5.clone(), x5, x4);
     (x7.size(), x7.contains_key(&'a'))
 }
@@ -641,7 +641,7 @@ pub fn map_algebra(xs: List<(Int, Nat)>, ys: List<(Int, Nat)>) -> (List<(Nat, Li
 /// Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)
 pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>, (Nat, (Nat, (List<Nat>, (bool, Nat))))) {
     let pts_ = Map::new().set_insert_many(ps.clone().map(|x| {
-        let fst = x.0.clone();
+        let fst = x.0;
         let snd = x.1;
         Pt { x: fst, y: snd }
     }));
@@ -657,11 +657,11 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
     let suits2 = suits.insert(x32, Nat::from(3));
     (
         ps.clone().map(|x4| {
-            let fst2 = x4.0.clone();
+            let fst2 = x4.0;
             let snd2 = x4.1;
             pts_.contains_key(&Pt { x: fst2, y: snd2 })
         }).append(ps.clone().map(|x13| {
-            let fst3 = x13.0.clone();
+            let fst3 = x13.0;
             let snd3 = x13.1;
             pts_.contains_key(&Pt { x: fst3, y: snd3 + 1 })
         })).append(qs.clone().map(|x18| pairs2.contains_key(&x18))),

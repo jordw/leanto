@@ -61,7 +61,7 @@ pub(crate) fn cons16(xs: List<u16>) -> List<u16> {
 }
 
 /// Lean: `Fixtures.Literals.runLits` (Fixtures/Literals.lean:28)
-pub(crate) fn run_lits(w: String, k: Nat) -> String {
+pub(crate) fn run_lits(w: &str, k: Nat) -> String {
     let x17 = inst_to_string_nat();
     let u = k.to_u8_wrapping();
     if w == "list" {

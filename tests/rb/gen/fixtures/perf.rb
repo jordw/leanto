@@ -439,7 +439,37 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:189)
+    # Lean: `Fixtures.Perf.optGo` (Fixtures/Perf.lean:189)
+    def opt_go(s, p, acc, x)
+      while true
+        if x == 0
+          return acc
+        else
+          n = Leanto::Rt.nat_sub(x, 1)
+          x2 = Lean.leanto_impl_pos_get_(s, p)
+          if x2.nil?
+            return acc
+          else
+            val = x2
+            x3 = Lean.leanto_impl_pos_next_(s, p)
+            if x3.nil?
+              return acc
+            else
+              val2 = x3
+              if "0" <= val && val <= "9"
+                p, acc, x = val2, acc + 1, n
+                next
+              else
+                p, x = val2, n
+                next
+              end
+            end
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:199)
     def fields_go(s, p, acc, x)
       while true
         if x == 0
@@ -458,7 +488,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:198)
+    # Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:208)
     def fresh_go(a, b, c, d, e, acc, x)
       while true
         if x == 0
@@ -472,7 +502,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:211)
+    # Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:221)
     def insert_shared_go(m, prev, x)
       while true
         if x == 0
@@ -485,13 +515,13 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:216)
+    # Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:226)
     def build(n)
       x6 = Leanto::Rt.map_empty()
       (0...n).to_a.reduce(x6) { |m, i| Leanto::Rt.map_insert(m, i, i) }
     end
 
-    # Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:225)
+    # Lean: `Fixtures.Perf.chainGo` (Fixtures/Perf.lean:235)
     def chain_go(acc, x)
       while true
         if x == 0
@@ -504,7 +534,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:230)
+    # Lean: `Fixtures.Perf.chainIsNil` (Fixtures/Perf.lean:240)
     def chain_is_nil(x)
       case x
       when Chain::Nil
@@ -514,7 +544,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:234)
+    # Lean: `Fixtures.Perf.countLinks` (Fixtures/Perf.lean:244)
     def count_links(x)
       y_stack = Leanto::Rt.stack_new
       depth = 0
@@ -549,7 +579,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:241)
+    # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:251)
     def run_perf(w, n)
       t = ->(i) { ["é", *Array.new(n, Leanto::Rt.char_of_nat(97 + i))].join }
       if w == "consLoop"
@@ -629,29 +659,44 @@ module Fixtures
             }).join
             digits_go(s, 0, 0, n + 1).to_s
           else
-            x264 = w == "posFields"
+            x264 = w == "posOpt"
             if x264
               s2 = (0...n).to_a.map(&->(i6) {
-                if (Leanto::Rt.nat_mod(i6, 2) == 0) == x264
-                  "é1"
+                x266 = Leanto::Rt.nat_mod(i6, 3)
+                if (x266 == 0) == x264
+                  "7"
+                elsif (x266 == 1) == x264
+                  "é"
                 else
                   "€"
                 end
-              }).join(",")
-              fields_go(s2, 0, 0, n + 1).to_s
-            elsif w == "posFresh"
-              fresh_go(t.(0), t.(1), t.(2), t.(3), t.(4), 0, n).to_s
-            elsif w == "mapInsert"
-              Leanto::Rt.map_size(build(n)).to_s
-            elsif w == "mapShared"
-              x309 = Leanto::Rt.map_empty()
-              insert_shared_go(x309, x309, n).to_s
-            elsif w == "mapTwoVersions"
-              m1 = build(n)
-              m2 = Leanto::Rt.map_insert(m1, n, n)
-              (0...n).to_a.reduce(0) { |acc, i7| acc + Leanto::Rt.map_get_d(m1, i7, 0) + Leanto::Rt.map_get_d(m2, i7 + 1, 0) }.to_s
+              }).join
+              opt_go(s2, 0, 0, n + 1).to_s
             else
-              "0"
+              x289 = w == "posFields"
+              if x289
+                s3 = (0...n).to_a.map(&->(i7) {
+                  if (Leanto::Rt.nat_mod(i7, 2) == 0) == x289
+                    "é1"
+                  else
+                    "€"
+                  end
+                }).join(",")
+                fields_go(s3, 0, 0, n + 1).to_s
+              elsif w == "posFresh"
+                fresh_go(t.(0), t.(1), t.(2), t.(3), t.(4), 0, n).to_s
+              elsif w == "mapInsert"
+                Leanto::Rt.map_size(build(n)).to_s
+              elsif w == "mapShared"
+                x334 = Leanto::Rt.map_empty()
+                insert_shared_go(x334, x334, n).to_s
+              elsif w == "mapTwoVersions"
+                m1 = build(n)
+                m2 = Leanto::Rt.map_insert(m1, n, n)
+                (0...n).to_a.reduce(0) { |acc, i8| acc + Leanto::Rt.map_get_d(m1, i8, 0) + Leanto::Rt.map_get_d(m2, i8 + 1, 0) }.to_s
+              else
+                "0"
+              end
             end
           end
         end
@@ -660,6 +705,6 @@ module Fixtures
 
     private_constant :Log, :Inner, :Outer, :Chain
 
-    private_class_method :set_for_legacy_range_for_in_loop, :cons_go, :cons_shared_go, :double, :sum_rec, :rest, :count_rest, :count_drop, :skip_spaces, :count_words, :skip_below, :count_skips, :prepend_go, :push_go, :push_shared_go, :set_go, :set_for, :push_calls_go, :step, :set_step, :field_push_go, :step_loop_go, :field_shared_go, :nested_go, :push_str_go, :append_str_go, :length_go, :digits_go, :fields_go, :fresh_go, :insert_shared_go, :build, :chain_go, :chain_is_nil, :count_links
+    private_class_method :set_for_legacy_range_for_in_loop, :cons_go, :cons_shared_go, :double, :sum_rec, :rest, :count_rest, :count_drop, :skip_spaces, :count_words, :skip_below, :count_skips, :prepend_go, :push_go, :push_shared_go, :set_go, :set_for, :push_calls_go, :step, :set_step, :field_push_go, :step_loop_go, :field_shared_go, :nested_go, :push_str_go, :append_str_go, :length_go, :digits_go, :opt_go, :fields_go, :fresh_go, :insert_shared_go, :build, :chain_go, :chain_is_nil, :count_links
   end
 end

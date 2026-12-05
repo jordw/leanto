@@ -24,7 +24,7 @@ pub(crate) fn match_or(o: Option<List<Nat>>) -> List<Nat> {
 }
 
 /// Lean: `Fixtures.Defaults.runDefaults` (Fixtures/Defaults.lean:18)
-pub(crate) fn run_defaults(w: String, n: Nat) -> String {
+pub(crate) fn run_defaults(w: &str, n: Nat) -> String {
     let y = if n == 0 { None } else { Some(n) };
     if w == "list" {
         list_to_string(inst_to_string_nat(), list_or(y.clone().map(|x2| List::range(&x2))).append(match_or(y.clone().map(|x4| List::cons(x4, List::new())))))

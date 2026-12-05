@@ -12,13 +12,13 @@ pub fn fnv1a(bytes: List<u8>) -> u32 {
 /// The user's bucket for a flag, in `0..99`.
 ///
 /// Lean: `Examples.FeatureFlags.bucket` (Examples/FeatureFlags.lean:19)
-pub fn bucket(flag: String, user_id: String) -> Nat {
-    Nat::from(u64::from(fnv1a(rt::str_utf8(&(flag + ":" + &user_id))))) % 100
+pub fn bucket(flag: String, user_id: &str) -> Nat {
+    Nat::from(u64::from(fnv1a(rt::str_utf8(&(flag + ":" + user_id))))) % 100
 }
 
 /// Is the user in the flag's rollout at `percent`%?
 ///
 /// Lean: `Examples.FeatureFlags.inRollout` (Examples/FeatureFlags.lean:23)
-pub fn in_rollout(flag: String, user_id: String, percent: Nat) -> bool {
+pub fn in_rollout(flag: String, user_id: &str, percent: Nat) -> bool {
     bucket(flag, user_id) < percent
 }

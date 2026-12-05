@@ -120,7 +120,7 @@ pub(crate) fn stats_for_in_unsafe_loop(as2: List<String>, sz: Nat, mut i: Nat, m
     loop {
         if i < sz {
             let a = as2.at(&i);
-            let x2 = b.0.clone();
+            let x2 = b.0;
             let x7 = rt::str_length(&a);
             let s = if x2.max < x7 { Stats { max: x7, ..x2 } } else { x2 };
             (i, b) = (i + 1, (Stats { count: s.count + 1, max: s.max, names: List::cons(a, s.names) }, b.1 + 1));
@@ -221,10 +221,10 @@ pub fn stats(ws: List<String>) -> Stats {
 }
 
 /// Lean: `Fixtures.ArrayLoops.nums` (Fixtures/ArrayLoops.lean:68)
-pub(crate) fn nums(arg: String) -> List<Nat> {
+pub(crate) fn nums(arg: &str) -> List<Nat> {
     if arg.is_empty() { List::new() } else {
-        rt::str_split_on(&arg, &String::from(",")).map(|x| {
-            let x2 = leanto_impl_string_to_nat_(x);
+        rt::str_split_on(arg, &String::from(",")).map(|x| {
+            let x2 = leanto_impl_string_to_nat_(&x);
             x2.unwrap_or(Nat::from(0))
         })
     }
@@ -234,9 +234,9 @@ pub(crate) fn nums(arg: String) -> List<Nat> {
 /// two are the bounds; `stats`: words).
 ///
 /// Lean: `Fixtures.ArrayLoops.runArrays` (Fixtures/ArrayLoops.lean:71)
-pub fn run_arrays(w: String, arg: String) -> String {
+pub fn run_arrays(w: &str, arg: &str) -> String {
     let x = inst_to_string_nat();
-    let xs = nums(arg.clone());
+    let xs = nums(arg);
     let y = if w == "sum" {
         return sum_arr(xs).to_string();
     } else if w == "firstBig" {
@@ -260,7 +260,7 @@ pub fn run_arrays(w: String, arg: String) -> String {
     } else if w == "pairs" {
         return list_to_string(inst_to_string_prod(x.clone(), x), pairs(xs));
     } else if w == "stats" {
-        if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")) }
+        if arg.is_empty() { List::new() } else { rt::str_split_on(arg, &String::from(",")) }
     } else {
         return String::from("unknown");
     };

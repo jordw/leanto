@@ -98,7 +98,7 @@ how a value is shared rather than on the operation.
 | A value of a recursive type used twice (a subtree passed to a test, then to the recursion) | O(1): shared | O(1): a reference | O(1) | O(1) | O(1) | O(1) | O(1): recursive fields are `Arc`s (were `Box`es, which a clone copied whole: audit/rs R3) | — | `perf.recShare` |
 | An array pushed to while something else holds it | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.pushShared` |
 | A structure's array field pushed to in a loop (`{ s with log := s.log.push x }`; Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) when moved | — | `perf.fieldPush` |
-| A field of a field pushed to in a loop (`{ o with inner := { o.inner with buf := o.inner.buf.push x } }`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(n): `o.inner` is cloned when another field of `o` is read after it (Rust moves whole variables, not fields) | Rust | `perf.nestedField` |
+| A field of a field pushed to in a loop (`{ o with inner := { o.inner with buf := o.inner.buf.push x } }`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique: `o.inner` is moved out of `o` while another field of `o` is still to be read (a partial move; liveness is by field path); was O(n), a clone | — | `perf.nestedField` |
 | A step function that updates its state's array, called in a loop (`s := step s i`: an owned variant, `step_owned`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique, as `array_set` | — | `perf.stepLoop` |
 | An array updated in place, then seen where nothing owns it (returned by a `@[leanto]` function, passed to a function that does not update it, stored, compared, captured) | O(1) | O(1): the array itself | O(1) | O(n) once: the list made a tuple (`array_freeze`, `freeze_fields`) | O(1) | O(1) | O(1) | — (once per escape; where it recurs in a loop, the next update copies everywhere) | |
 | A structure's array field updated while something else holds the old structure | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.fieldShared` |
@@ -108,6 +108,7 @@ how a value is shared rather than on the operation.
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
+| A string's positions walked with the `Option` and panicking forms (`p.get?`, `p.next?`, `p.get!`, `p.prev?`, `s.pos? off`, …: `Leanto.Impl` functions) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1): the functions borrow the string (`s: &str`, a parameter only read); was O(n), a clone per call | — | `perf.posOpt` |
 
 At the host boundary (the JSON codecs, design.md §3.5, which Lean does not
 have): decoding a `Nat` or `Int` of d digits costs O(M(d) log d) in Rust,
