@@ -48,26 +48,26 @@ def _record(o: _Outer, k: str, i: int) -> _Outer:
     x = o.last
     if x is None:
         x2 = o.inner
-        return _Outer(inner=replace(x2, claims=rt.map_insert(x2.claims, k, i)), last=k, log=rt.array_push(o.log, i))
+        return _Outer(inner=replace(x2, claims=rt.map_insert(x2.claims, k, i)), last=k, log=rt.push_owned(o.log, i))
     else:
         val = x
         if val == k:
             return o
         else:
             x15 = o.inner
-            return _Outer(inner=replace(x15, claims=rt.map_insert(x15.claims, k, i)), last=k, log=rt.array_push(o.log, i))
+            return _Outer(inner=replace(x15, claims=rt.map_insert(x15.claims, k, i)), last=k, log=rt.push_owned(o.log, i))
 
 
 def record_all(n: int) -> int:
     """Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43)."""
     x5: Mapping[str, int] = {}
-    o2 = functools.reduce(lambda o, i: _record(o, rt.int_str(i), i), tuple(range(n)), _Outer(inner=_Table(claims=x5, owners=(), n=0), last=None, log=()))
+    o2 = functools.reduce(lambda o, i: _record(o, rt.int_str(i), i), tuple(range(n)), _Outer(inner=_Table(claims=x5, owners=(), n=0), last=None, log=rt.own(())))
     return len(o2.inner.claims) + len(o2.log)
 
 
 def append_all(n: int) -> int:
     """Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)."""
-    return len(functools.reduce(lambda acc, i: acc + rt.list_cons(i, ()), tuple(range(n)), ()))
+    return len(functools.reduce(lambda acc, i: rt.push_owned(acc, i), tuple(range(n)), cast(tuple[int, ...], rt.own(()))))
 
 
 def take_below(limit: int, xs: tuple[int, ...]) -> tuple[int, ...]:

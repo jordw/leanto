@@ -82,6 +82,7 @@ def _parse_set_flat_map_tr_go(a: tuple[tuple[Comparator, ...], ...], a2: tuple[C
     i: int = 0
     while True:
         if i >= len(a):
+            a2 = rt.freeze(a2)
             return a2
         else:
             head = a[i]
@@ -488,7 +489,7 @@ def _parse_set(set_: str) -> tuple[Comparator, ...] | None:
             return None
         else:
             val = x13
-            return _parse_set_flat_map_tr_go(val, ())
+            return _parse_set_flat_map_tr_go(val, rt.own(()))
 
 
 def range_parse(s: str) -> tuple[tuple[Comparator, ...], ...] | None:
