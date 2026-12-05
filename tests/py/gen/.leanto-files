@@ -18,6 +18,7 @@ fixtures/collections.py
 fixtures/collide.py
 fixtures/deep.py
 fixtures/finite.py
+fixtures/fuzz.py
 fixtures/generic_option.py
 fixtures/globals.py
 fixtures/json_names.py

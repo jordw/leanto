@@ -36,6 +36,7 @@ pub mod fixtures {
     pub mod collide;
     pub mod deep;
     pub mod finite;
+    pub mod fuzz;
     pub mod generic_option;
     pub mod globals;
     pub mod json_names;

@@ -33,7 +33,7 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100) */
-/** @internal */ export function Option_bind_at_OptionT<B extends {}, T extends {}>(x: rt.Some<T | null> | null, x2: ((a0: T | null) => B | null)): B | null {
+/** @internal */ export function Option_bind_at_OptionT<B, T>(x: rt.Some<T | null> | null, x2: ((a0: T | null) => B | null)): B | null {
   if (x === null) {
     return null;
   } else {
@@ -48,7 +48,7 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300) */
-/** @internal */ export function instBEqOfDecidableEq<A extends {}>(inst: ((a0: A, a1: A) => boolean)): BEq<A> {
+/** @internal */ export function instBEqOfDecidableEq<A>(inst: ((a0: A, a1: A) => boolean)): BEq<A> {
   return { beq: (a2: A, b: A): boolean => inst(a2, b) };
 }
 
@@ -72,12 +72,12 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `instInhabitedList` (Init/Prelude.lean:3125) */
-/** @internal */ export function instInhabitedList<A extends {}>(): Inhabited<readonly A[]> {
+/** @internal */ export function instInhabitedList<A>(): Inhabited<readonly A[]> {
   return { default: [] };
 }
 
 /** Lean: `List.beq` (Init/Prelude.lean:3128) */
-/** @internal */ export function List_beq<A extends {}>(inst: BEq<A>, x: readonly A[], x2: readonly A[]): boolean {
+/** @internal */ export function List_beq<A>(inst: BEq<A>, x: readonly A[], x2: readonly A[]): boolean {
   let i: number = 0;
   let i2: number = 0;
   while (true) {
@@ -106,7 +106,7 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `instDecidableEqList` (Init/Prelude.lean:3155) */
-/** @internal */ export function instDecidableEqList<A extends {}>(inst: ((a0: A, a1: A) => boolean), xs: readonly A[], ys: readonly A[]): boolean {
+/** @internal */ export function instDecidableEqList<A>(inst: ((a0: A, a1: A) => boolean), xs: readonly A[], ys: readonly A[]): boolean {
   if (xs.length === 0) {
     if (ys.length === 0) {
       return true;
@@ -143,7 +143,7 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `instBEqOption.beq` (Init/Core.lean:19) */
-/** @internal */ export function instBEqOption_beq<A extends {}>(inst: BEq<A>, x: A | null, x2: A | null): boolean {
+/** @internal */ export function instBEqOption_beq<A>(inst: BEq<A>, x: A | null, x2: A | null): boolean {
   if (x === null) {
     if (x2 === null) {
       return true;
@@ -162,7 +162,7 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `Option.bind` (Init/Data/Option/Basic.lean:100) */
-/** @internal */ export function Option_bind<A extends {}, B extends {}>(x: A | null, x2: ((a0: A) => B | null)): B | null {
+/** @internal */ export function Option_bind<A, B>(x: A | null, x2: ((a0: A) => B | null)): B | null {
   if (x === null) {
     return null;
   } else {
@@ -172,7 +172,7 @@ export type Ordering = "lt" | "eq" | "gt";
 }
 
 /** Lean: `Option.join` (Init/Data/Option/Basic.lean:433) */
-/** @internal */ export function Option_join<A extends {}>(x: rt.Some<A | null> | null): A | null {
+/** @internal */ export function Option_join<A>(x: rt.Some<A | null> | null): A | null {
   return Option_bind_at_OptionT(x, (a2: A | null): A | null => a2);
 }
 
@@ -181,8 +181,20 @@ export type Ordering = "lt" | "eq" | "gt";
   return { default: 0n };
 }
 
+/** Lean: `Int.pow` (Init/Data/Int/Basic.lean:394) */
+/** @internal */ export function Int_pow(x: bigint, x2: bigint): bigint {
+  if (0n <= x) {
+    const a = rt.intToNat(x);
+    return a ** x2;
+  } else if (rt.natMod(x2, 2n) === 0n) {
+    return rt.intNatAbs(x) ** x2;
+  } else {
+    return -(rt.intNatAbs(x) ** x2);
+  }
+}
+
 /** Lean: `List.getLast` (Init/Data/List/Basic.lean:296) */
-function List_getLast<A extends {}>(x: readonly A[]): A {
+function List_getLast<A>(x: readonly A[]): A {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -200,7 +212,7 @@ function List_getLast<A extends {}>(x: readonly A[]): A {
 }
 
 /** Lean: `List.getLastD` (Init/Data/List/Basic.lean:329) */
-/** @internal */ export function List_getLastD<A extends {}>(x: readonly A[], x2: A): A {
+/** @internal */ export function List_getLastD<A>(x: readonly A[], x2: A): A {
   if (x.length === 0) {
     return x2;
   } else {
@@ -209,7 +221,7 @@ function List_getLast<A extends {}>(x: readonly A[]): A {
 }
 
 /** Lean: `List.elem` (Init/Data/List/Basic.lean:774) */
-/** @internal */ export function List_elem<A extends {}>(inst: BEq<A>, a2: A, x: readonly A[]): boolean {
+/** @internal */ export function List_elem<A>(inst: BEq<A>, a2: A, x: readonly A[]): boolean {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -228,7 +240,7 @@ function List_getLast<A extends {}>(x: readonly A[]): A {
 }
 
 /** Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990) */
-/** @internal */ export function List_dropWhile<A extends {}>(p: ((a0: A) => boolean), x: readonly A[]): readonly A[] {
+/** @internal */ export function List_dropWhile<A>(p: ((a0: A) => boolean), x: readonly A[]): readonly A[] {
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -246,7 +258,7 @@ function List_getLast<A extends {}>(x: readonly A[]): A {
 }
 
 /** Lean: `List.isPrefixOf` (Init/Data/List/Basic.lean:1139) */
-/** @internal */ export function List_isPrefixOf<A extends {}>(inst: BEq<A>, x: readonly A[], x2: readonly A[]): boolean {
+/** @internal */ export function List_isPrefixOf<A>(inst: BEq<A>, x: readonly A[], x2: readonly A[]): boolean {
   let i: number = 0;
   let i2: number = 0;
   while (true) {
@@ -271,7 +283,7 @@ function List_getLast<A extends {}>(x: readonly A[]): A {
 }
 
 /** Lean: `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165) */
-/** @internal */ export function List_isPrefixOf_<A extends {}>(inst: BEq<A>, x: readonly A[], x2: readonly A[]): readonly A[] | null {
+/** @internal */ export function List_isPrefixOf_<A>(inst: BEq<A>, x: readonly A[], x2: readonly A[]): readonly A[] | null {
   let i: number = 0;
   let i2: number = 0;
   while (true) {
@@ -295,12 +307,25 @@ function List_getLast<A extends {}>(x: readonly A[]): A {
 }
 
 /** Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201) */
-/** @internal */ export function List_isSuffixOf_<A extends {}>(inst: BEq<A>, l_: readonly A[], l_2: readonly A[]): readonly A[] | null {
+/** @internal */ export function List_isSuffixOf_<A>(inst: BEq<A>, l_: readonly A[], l_2: readonly A[]): readonly A[] | null {
   return rt.optionMap((as2: readonly A[]): readonly A[] => [...as2].reverse(), List_isPrefixOf_(inst, [...l_].reverse(), [...l_2].reverse()));
 }
 
+/** Lean: `List.rotateLeft` (Init/Data/List/Basic.lean:1294) */
+/** @internal */ export function List_rotateLeft<A>(xs: readonly A[], i: bigint): readonly A[] {
+  const len = BigInt(xs.length);
+  if (len <= 1n) {
+    return xs;
+  } else {
+    const i2 = rt.natMod(i, len);
+    const ys = xs.slice(0, Number(i2));
+    const zs = xs.slice(Number(i2));
+    return [...zs, ...ys];
+  }
+}
+
 /** Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730) */
-/** @internal */ export function List_findIdx__go<A extends {}>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigint): bigint | null {
+/** @internal */ export function List_findIdx__go<A>(p: ((a0: A) => boolean), a2: readonly A[], a3: bigint): bigint | null {
   let i: number = 0;
   while (true) {
     if (i >= a2.length) {
@@ -317,39 +342,9 @@ function List_getLast<A extends {}>(x: readonly A[]): A {
   }
 }
 
-/** Lean: `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271) */
-function List_eraseDupsBy_loop<A extends {}>(r: ((a0: A, a1: A) => boolean), a2: readonly A[], a3: readonly A[]): readonly A[] {
-  if (a2.length === 0) {
-    return [...a3].reverse();
-  } else {
-    const head = a2[0] as A;
-    const tail = a2.slice(1);
-    if (a3.some((a4: A): boolean => r(head, a4))) {
-      return List_eraseDupsBy_loop(r, tail, a3);
-    } else {
-      return List_eraseDupsBy_loop(r, tail, [head, ...a3]);
-    }
-  }
-}
-
-/** Lean: `List.eraseDupsBy.loop.owned` (Init/Data/List/Basic.lean:2271) */
-function List_eraseDupsBy_loop_owned<A extends {}>(r: ((a0: A, a1: A) => boolean), a2: readonly A[], a3: readonly A[]): readonly A[] {
-  if (a2.length === 0) {
-    return [...a3].reverse();
-  } else {
-    const head = a2[0] as A;
-    const tail = a2.slice(1);
-    if (a3.some((a4: A): boolean => r(head, a4))) {
-      return List_eraseDupsBy_loop_owned(r, tail, a3);
-    } else {
-      return List_eraseDupsBy_loop(r, tail, [head, ...a3]);
-    }
-  }
-}
-
-/** Lean: `List.eraseDups` (Init/Data/List/Basic.lean:2279) */
-/** @internal */ export function List_eraseDups<A extends {}>(inst: BEq<A>, as2: readonly A[]): readonly A[] {
-  return List_eraseDupsBy_loop_owned((x1: A, x2: A): boolean => inst.beq(x1, x2), as2, []);
+/** Lean: `List.idxOf?` (Init/Data/List/Basic.lean:1736) */
+/** @internal */ export function List_idxOf_<A>(inst: BEq<A>, a2: A, l: readonly A[]): bigint | null {
+  return List_findIdx__go((x: A): boolean => inst.beq(x, a2), l, 0n);
 }
 
 /** Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82) */
@@ -442,7 +437,7 @@ function List_eraseDupsBy_loop_owned<A extends {}>(r: ((a0: A, a1: A) => boolean
 }
 
 /** Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100) */
-/** @internal */ export function instToStringProd<A extends {}, B extends {}>(inst: ToString<A>, inst2: ToString<B>): ToString<readonly [A, B]> {
+/** @internal */ export function instToStringProd<A, B>(inst: ToString<A>, inst2: ToString<B>): ToString<readonly [A, B]> {
   return { toString: (x: readonly [A, B]): string => {
     const fst = x[0];
     const snd = x[1];
@@ -450,8 +445,27 @@ function List_eraseDupsBy_loop_owned<A extends {}>(r: ((a0: A, a1: A) => boolean
   } };
 }
 
+/** Lean: `List.get?Internal` (Init/GetElem.lean:320) */
+/** @internal */ export function List_get_Internal<A>(x: readonly A[], x2: bigint): A | null {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return null;
+    } else {
+      const head: A = x[i]!;
+      if (x2 === 0n) {
+        return head;
+      } else {
+        const n = rt.natSub(x2, 1n);
+        [i, x2] = [i + 1, n];
+        continue;
+      }
+    }
+  }
+}
+
 /** Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524) */
-/** @internal */ export function Array_appendList_foldl<A extends {}>(x: readonly A[], x2: readonly A[]): readonly A[] {
+/** @internal */ export function Array_appendList_foldl<A>(x: readonly A[], x2: readonly A[]): readonly A[] {
   let i: number = 0;
   while (true) {
     if (i >= x2.length) {
@@ -465,12 +479,12 @@ function List_eraseDupsBy_loop_owned<A extends {}>(r: ((a0: A, a1: A) => boolean
 }
 
 /** Lean: `Array.instInhabited` (Init/Data/Array/Basic.lean:301) */
-/** @internal */ export function Array_instInhabited<A extends {}>(): Inhabited<readonly A[]> {
+/** @internal */ export function Array_instInhabited<A>(): Inhabited<readonly A[]> {
   return { default: [] };
 }
 
 /** Lean: `Array.isEqvAux` (Init/Data/Array/Basic.lean:318) */
-/** @internal */ export function Array_isEqvAux<A extends {}>(xs: readonly A[], ys: readonly A[], p: ((a0: A, a1: A) => boolean), x: bigint): boolean {
+/** @internal */ export function Array_isEqvAux<A>(xs: readonly A[], ys: readonly A[], p: ((a0: A, a1: A) => boolean), x: bigint): boolean {
   while (true) {
     if (x === 0n) {
       return true;
@@ -488,23 +502,34 @@ function List_eraseDupsBy_loop_owned<A extends {}>(r: ((a0: A, a1: A) => boolean
 }
 
 /** Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325) */
-function Array_isEqv<A extends {}>(xs: readonly A[], ys: readonly A[], p: ((a0: A, a1: A) => boolean)): boolean {
+function Array_isEqv<A>(xs: readonly A[], ys: readonly A[], p: ((a0: A, a1: A) => boolean)): boolean {
   const x = BigInt(xs.length);
   return x === BigInt(ys.length) && Array_isEqvAux(xs, ys, p, x);
 }
 
 /** Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341) */
-/** @internal */ export function Array_instBEq<A extends {}>(inst: BEq<A>): BEq<readonly A[]> {
+/** @internal */ export function Array_instBEq<A>(inst: BEq<A>): BEq<readonly A[]> {
   return { beq: (xs: readonly A[], ys: readonly A[]): boolean => Array_isEqv(xs, ys, inst.beq) };
 }
 
 /** Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524) */
-function Array_appendList<A extends {}>(as2: readonly A[], bs: readonly A[]): readonly A[] {
+function Array_appendList<A>(as2: readonly A[], bs: readonly A[]): readonly A[] {
   return bs.reduce((xs: readonly A[], v: A): readonly A[] => rt.pushOwned(xs, v), as2);
 }
 
+/** Lean: `Int.bmod` (Init/Data/Int/DivMod/Basic.lean:297) */
+/** @internal */ export function Int_bmod(x: bigint, m: bigint): bigint {
+  const x3 = m;
+  const r = rt.intMod(x, x3);
+  if (r < rt.intDiv(x3 + 1n, 2n)) {
+    return r;
+  } else {
+    return r - x3;
+  }
+}
+
 /** Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50) */
-/** @internal */ export function List_getLast_<A extends {}>(inst: Inhabited<A>, x: readonly A[]): A {
+/** @internal */ export function List_getLast_<A>(inst: Inhabited<A>, x: readonly A[]): A {
   if (x.length === 0) {
     return rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + String(64n) + ":" + String(13n) + ": " + "empty list", inst.default);
   } else {
@@ -513,7 +538,7 @@ function Array_appendList<A extends {}>(as2: readonly A[], bs: readonly A[]): re
 }
 
 /** Lean: `List.head!` (Init/Data/List/BasicAux.lean:71) */
-/** @internal */ export function List_head_<A extends {}>(inst: Inhabited<A>, x: readonly A[]): A {
+/** @internal */ export function List_head_<A>(inst: Inhabited<A>, x: readonly A[]): A {
   if (x.length === 0) {
     return rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + String(80n) + ":" + String(12n) + ": " + "empty list", inst.default);
   } else {
@@ -523,7 +548,7 @@ function Array_appendList<A extends {}>(as2: readonly A[], bs: readonly A[]): re
 }
 
 /** Lean: `Fin.foldr.loop` (Init/Data/Fin/Fold.lean:49) */
-function Fin_foldr_loop<A extends {}>(_n: bigint, f: ((a0: bigint, a1: A) => A), i: bigint, a2: A): A {
+function Fin_foldr_loop<A>(_n: bigint, f: ((a0: bigint, a1: A) => A), i: bigint, a2: A): A {
   while (true) {
     if (i === 0n) {
       return a2;
@@ -536,7 +561,7 @@ function Fin_foldr_loop<A extends {}>(_n: bigint, f: ((a0: bigint, a1: A) => A),
 }
 
 /** Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17) */
-/** @internal */ export function Option_get_<A extends {}>(inst: Inhabited<A>, x: A | null): A {
+/** @internal */ export function Option_get_<A>(inst: Inhabited<A>, x: A | null): A {
   if (x === null) {
     return rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + String(22n) + ":" + String(14n) + ": " + "value is none", inst.default);
   } else {
@@ -546,17 +571,17 @@ function Fin_foldr_loop<A extends {}>(_n: bigint, f: ((a0: bigint, a1: A) => A),
 }
 
 /** Lean: `List.ofFn` (Init/Data/List/OfFn.lean:27) */
-/** @internal */ export function List_ofFn<A extends {}>(n: bigint, f: ((a0: bigint) => A)): readonly A[] {
+/** @internal */ export function List_ofFn<A>(n: bigint, f: ((a0: bigint) => A)): readonly A[] {
   return Fin_foldr_loop(n, (x1: bigint, x2: readonly A[]): readonly A[] => [f(x1), ...x2], n, []);
 }
 
 /** Lean: `List.setTR` (Init/Data/List/Impl.lean:60) */
-/** @internal */ export function List_setTR<A extends {}>(l: readonly A[], n: bigint, a2: A): readonly A[] {
+/** @internal */ export function List_setTR<A>(l: readonly A[], n: bigint, a2: A): readonly A[] {
   return _private_Init_Data_List_Impl_0_List_setTR_go(l, a2, l, n, []);
 }
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73) */
-function _private_Init_Data_List_Impl_0_List_setTR_go<A extends {}>(l: readonly A[], a2: A, a3: readonly A[], a4: bigint, a5: readonly A[]): readonly A[] {
+function _private_Init_Data_List_Impl_0_List_setTR_go<A>(l: readonly A[], a2: A, a3: readonly A[], a4: bigint, a5: readonly A[]): readonly A[] {
   let i: number = 0;
   while (true) {
     if (i >= a3.length) {
@@ -575,12 +600,12 @@ function _private_Init_Data_List_Impl_0_List_setTR_go<A extends {}>(l: readonly 
 }
 
 /** Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149) */
-/** @internal */ export function List_flatMapTR<A extends {}, B extends {}>(f: ((a0: A) => readonly B[]), as2: readonly A[]): readonly B[] {
+/** @internal */ export function List_flatMapTR<A, B>(f: ((a0: A) => readonly B[]), as2: readonly A[]): readonly B[] {
   return _private_Init_Data_List_Impl_0_List_flatMapTR_go(f, as2, []);
 }
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go` (Init/Data/List/Impl.lean:161) */
-function _private_Init_Data_List_Impl_0_List_flatMapTR_go<A extends {}, B extends {}>(f: ((a0: A) => readonly B[]), a2: readonly A[], a3: readonly B[]): readonly B[] {
+function _private_Init_Data_List_Impl_0_List_flatMapTR_go<A, B>(f: ((a0: A) => readonly B[]), a2: readonly A[], a3: readonly B[]): readonly B[] {
   let i: number = 0;
   while (true) {
     if (i >= a2.length) {
@@ -594,12 +619,12 @@ function _private_Init_Data_List_Impl_0_List_flatMapTR_go<A extends {}, B extend
 }
 
 /** Lean: `List.takeWhileTR` (Init/Data/List/Impl.lean:224) */
-/** @internal */ export function List_takeWhileTR<A extends {}>(p: ((a0: A) => boolean), l: readonly A[]): readonly A[] {
+/** @internal */ export function List_takeWhileTR<A>(p: ((a0: A) => boolean), l: readonly A[]): readonly A[] {
   return _private_Init_Data_List_Impl_0_List_takeWhileTR_go(p, l, l, []);
 }
 
 /** Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237) */
-function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A extends {}>(p: ((a0: A) => boolean), l: readonly A[], a2: readonly A[], a3: readonly A[]): readonly A[] {
+function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A>(p: ((a0: A) => boolean), l: readonly A[], a2: readonly A[], a3: readonly A[]): readonly A[] {
   let i: number = 0;
   while (true) {
     if (i >= a2.length) {
@@ -616,8 +641,55 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A extends {}>(p: ((a
   }
 }
 
+/** Lean: `List.insertIdxTR` (Init/Data/List/Impl.lean:390) */
+/** @internal */ export function List_insertIdxTR<A>(l: readonly A[], n: bigint, a2: A): readonly A[] {
+  return _private_Init_Data_List_Impl_0_List_insertIdxTR_go(a2, n, l, []);
+}
+
+/** Lean: `_private.Init.Data.List.Impl.0.List.insertIdxTR.go` (Init/Data/List/Impl.lean:407) */
+function _private_Init_Data_List_Impl_0_List_insertIdxTR_go<A>(a2: A, a3: bigint, a4: readonly A[], a5: readonly A[]): readonly A[] {
+  let i: number = 0;
+  while (true) {
+    if (a3 === 0n) {
+      return rt.appendOwned(a5, [a2, ...a4.slice(i)]);
+    } else {
+      const n = rt.natSub(a3, 1n);
+      if (i >= a4.length) {
+        return a5;
+      } else {
+        const head: A = a4[i]!;
+        [a3, i, a5] = [n, i + 1, rt.pushOwned(a5, head)];
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421) */
+/** @internal */ export function List_eraseTR<A>(inst: BEq<A>, l: readonly A[], a2: A): readonly A[] {
+  return _private_Init_Data_List_Impl_0_List_eraseTR_go(inst, l, a2, l, []);
+}
+
+/** Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436) */
+function _private_Init_Data_List_Impl_0_List_eraseTR_go<A>(inst: BEq<A>, l: readonly A[], a2: A, a3: readonly A[], a4: readonly A[]): readonly A[] {
+  let i: number = 0;
+  while (true) {
+    if (i >= a3.length) {
+      return l;
+    } else {
+      const head: A = a3[i]!;
+      if (inst.beq(head, a2)) {
+        return rt.appendOwned(a4, a3.slice(i + 1));
+      } else {
+        [i, a4] = [i + 1, rt.pushOwned(a4, head)];
+        continue;
+      }
+    }
+  }
+}
+
 /** Lean: `List.toString` (Init/Data/ToString/Extra.lean:14) */
-/** @internal */ export function List_toString<A extends {}>(inst: ToString<A>, x: readonly A[]): string {
+/** @internal */ export function List_toString<A>(inst: ToString<A>, x: readonly A[]): string {
   if (x.length === 0) {
     return "[]";
   } else {
@@ -632,7 +704,7 @@ function _private_Init_Data_List_Impl_0_List_takeWhileTR_go<A extends {}>(p: ((a
 }
 
 /** Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36) */
-/** @internal */ export function instToStringArray<A extends {}>(inst: ToString<A>): ToString<readonly A[]> {
+/** @internal */ export function instToStringArray<A>(inst: ToString<A>): ToString<readonly A[]> {
   return { toString: (xs: readonly A[]): string => "#" + List_toString(inst, xs) };
 }
 
@@ -698,6 +770,28 @@ function _private_Init_Data_String_Basic_0_String_Pos_Raw_substrEq_loop(s1: stri
     } else {
       return true;
     }
+  }
+}
+
+/** Lean: `String.Slice.front` (Init/Data/String/Slice.lean:1054) */
+/** @internal */ export function String_Slice_front(s: string): string {
+  const x = Leanto_Impl_posGet_(s, 0n);
+  if (x === null) {
+    return "A";
+  } else {
+    const val = x;
+    return val;
+  }
+}
+
+/** Lean: `String.Slice.back` (Init/Data/String/Slice.lean:1157) */
+/** @internal */ export function String_Slice_back(s: string): string {
+  const x = Option_bind(Leanto_Impl_posPrev_(s, rt.strUtf8Size(s)), (x_1: bigint): string | null => Leanto_Impl_posGet_(s, x_1));
+  if (x === null) {
+    return "A";
+  } else {
+    const val = x;
+    return val;
   }
 }
 

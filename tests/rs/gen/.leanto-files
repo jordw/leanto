@@ -16,6 +16,7 @@ src/fixtures/collections.rs
 src/fixtures/collide.rs
 src/fixtures/deep.rs
 src/fixtures/finite.rs
+src/fixtures/fuzz.rs
 src/fixtures/generic_option.rs
 src/fixtures/globals.rs
 src/fixtures/json_names.rs

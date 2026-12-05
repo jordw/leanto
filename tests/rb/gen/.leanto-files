@@ -15,6 +15,7 @@ fixtures/collections.rb
 fixtures/collide.rb
 fixtures/deep.rb
 fixtures/finite.rb
+fixtures/fuzz.rb
 fixtures/generic_option.rb
 fixtures/globals.rb
 fixtures/json_names.rb

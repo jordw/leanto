@@ -15,6 +15,7 @@ fixtures/collections/collections.go
 fixtures/collide/collide.go
 fixtures/deep/deep.go
 fixtures/finite/finite.go
+fixtures/fuzz/fuzz.go
 fixtures/genericoption/genericoption.go
 fixtures/globals/globals.go
 fixtures/jsonnames/jsonnames.go

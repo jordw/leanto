@@ -15,6 +15,7 @@ fixtures/Collections.java
 fixtures/Collide.java
 fixtures/Deep.java
 fixtures/Finite.java
+fixtures/Fuzz.java
 fixtures/GenericOption.java
 fixtures/Globals.java
 fixtures/JsonNames.java
