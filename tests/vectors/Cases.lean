@@ -86,7 +86,7 @@ def main : IO Unit := do
   -- generic code at an `Option` type (`Fixtures.GenericOption`): `-` is `none`
   let generic := ["last", "acc", "lookup", "two", "unit", "holder", "opts", "opts2", "twoOpts", "someLast",
       "someLast3", "lookupOpt", "holderOpts", "boxes", "pickLast", "pickMapped",
-      "trail", "trailKeep", "trailLoop"].flatMap
+      "trail", "trailKeep", "trailLoop", "tree"].flatMap
     fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
   -- function values applied to too few or too many arguments (`Fixtures.Partial`)
   let partials := ["filterBy", "filterMod", "mapBy", "curry3", "overApply", "eraseDups", "eraseDupsStr",

@@ -6,7 +6,7 @@ package regress
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -28,7 +28,7 @@ func PtCodec() rt.Codec[Pt] {
 			rt.IntCodec().Enc(v.Y, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Pt {
+		Dec: func(j rt.JSON, path *rt.Path) Pt {
 			o := rt.DecodeObject(j, path, "a Pt (an object)")
 			return Pt{X: rt.DecodeField(o, path, "x", rt.NatCodec()), Y: rt.DecodeField(o, path, "y", rt.IntCodec())}
 		},
@@ -57,7 +57,7 @@ func WideCodec() rt.Codec[Wide] {
 			rt.NatCodec().Enc(v.C, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Wide {
+		Dec: func(j rt.JSON, path *rt.Path) Wide {
 			o := rt.DecodeObject(j, path, "a Wide (an object)")
 			return Wide{A: rt.DecodeField(o, path, "a", rt.NatCodec()), B: rt.DecodeField(o, path, "b", rt.NatCodec()), C: rt.DecodeField(o, path, "c", rt.NatCodec())}
 		},
@@ -82,7 +82,7 @@ func NarrowCodec() rt.Codec[Narrow] {
 			rt.NatCodec().Enc(v.B, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Narrow {
+		Dec: func(j rt.JSON, path *rt.Path) Narrow {
 			o := rt.DecodeObject(j, path, "a Narrow (an object)")
 			return Narrow{A: rt.DecodeField(o, path, "a", rt.NatCodec()), B: rt.DecodeField(o, path, "b", rt.NatCodec())}
 		},
@@ -125,9 +125,11 @@ func LabeledCodec() rt.Codec[Labeled] {
 			case LabeledBlank:
 				rt.JSONTag(out, "blank")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Labeled", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Labeled {
+		Dec: func(j rt.JSON, path *rt.Path) Labeled {
 			o := rt.DecodeObject(j, path, "a Labeled (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Labeled", "item", "blank") {
 			case 0:
@@ -176,9 +178,9 @@ const (
 func ShadeCodec() rt.Codec[Shade] {
 	return rt.Codec[Shade]{
 		Enc: func(v Shade, out *[]byte) {
-			rt.JSONStr(out, string(v))
+			rt.JSONEnum(out, string(v), "Shade", "light", "dark")
 		},
-		Dec: func(j rt.JSON, path string) Shade {
+		Dec: func(j rt.JSON, path *rt.Path) Shade {
 			return []Shade{ShadeLight, ShadeDark}[rt.DecodeEnum(j, path, "Shade", "light", "dark")]
 		},
 	}
@@ -206,7 +208,7 @@ func SwatchCodec() rt.Codec[Swatch] {
 			rt.ProdCodec(rt.StringCodec(), rt.NatCodec()).Enc(v.Name, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Swatch {
+		Dec: func(j rt.JSON, path *rt.Path) Swatch {
 			o := rt.DecodeObject(j, path, "a Swatch (an object)")
 			return Swatch{N: rt.DecodeField(o, path, "n", rt.NatCodec()), Shade: rt.DecodeField(o, path, "shade", ShadeCodec()), Name: rt.DecodeField(o, path, "name", rt.ProdCodec(rt.StringCodec(), rt.NatCodec()))}
 		},
@@ -231,7 +233,7 @@ func DecKeyCodec() rt.Codec[DecKey] {
 			rt.StringCodec().Enc(v.S, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) DecKey {
+		Dec: func(j rt.JSON, path *rt.Path) DecKey {
 			o := rt.DecodeObject(j, path, "a DecKey (an object)")
 			return DecKey{N: rt.DecodeField(o, path, "n", rt.NatCodec()), S: rt.DecodeField(o, path, "s", rt.StringCodec())}
 		},
@@ -270,9 +272,11 @@ func ShapeCodec() rt.Codec[Shape] {
 			case ShapeDot:
 				rt.JSONTag(out, "dot")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Shape", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Shape {
+		Dec: func(j rt.JSON, path *rt.Path) Shape {
 			o := rt.DecodeObject(j, path, "a Shape (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Shape", "circle", "dot") {
 			case 0:
@@ -316,9 +320,11 @@ func MarkCodec() rt.Codec[Mark] {
 				rt.JSONKey(out, "n")
 				rt.NatCodec().Enc(c.N, out)
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Mark", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Mark {
+		Dec: func(j rt.JSON, path *rt.Path) Mark {
 			o := rt.DecodeObject(j, path, "a Mark (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Mark", "dot", "cross") {
 			case 0:
@@ -344,7 +350,7 @@ func CircleCodec() rt.Codec[Circle] {
 			rt.NatCodec().Enc(v.R, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Circle {
+		Dec: func(j rt.JSON, path *rt.Path) Circle {
 			o := rt.DecodeObject(j, path, "a Circle (an object)")
 			return Circle{R: rt.DecodeField(o, path, "r", rt.NatCodec())}
 		},
@@ -365,7 +371,7 @@ func Point2dCodec() rt.Codec[Point2d] {
 			rt.NatCodec().Enc(v.X, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Point2d {
+		Dec: func(j rt.JSON, path *rt.Path) Point2d {
 			o := rt.DecodeObject(j, path, "a Point_2d (an object)")
 			return Point2d{X: rt.DecodeField(o, path, "x", rt.NatCodec())}
 		},
@@ -386,7 +392,7 @@ func Point2d2Codec() rt.Codec[Point2d2] {
 			rt.NatCodec().Enc(v.Y, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Point2d2 {
+		Dec: func(j rt.JSON, path *rt.Path) Point2d2 {
 			o := rt.DecodeObject(j, path, "a Point2d (an object)")
 			return Point2d2{Y: rt.DecodeField(o, path, "y", rt.NatCodec())}
 		},
@@ -407,7 +413,7 @@ func LowPtCodec() rt.Codec[LowPt] {
 			rt.NatCodec().Enc(v.V, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) LowPt {
+		Dec: func(j rt.JSON, path *rt.Path) LowPt {
 			o := rt.DecodeObject(j, path, "a low_pt (an object)")
 			return LowPt{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
@@ -428,7 +434,7 @@ func CrossCodec() rt.Codec[Cross] {
 			rt.NatCodec().Enc(v.K, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Cross {
+		Dec: func(j rt.JSON, path *rt.Path) Cross {
 			o := rt.DecodeObject(j, path, "a Cross (an object)")
 			return Cross{K: rt.DecodeField(o, path, "k", rt.NatCodec())}
 		},
@@ -490,7 +496,7 @@ func isPow2Aux(m rt.Int, fuel rt.Nat) bool {
 
 // FirstOdd is Lean's `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:57).
 func FirstOdd(xs []rt.Int) rt.Option[rt.Nat] {
-	return lean.ListFindIdxGo(func(n rt.Int) bool {
+	return leanfn.ListFindIdxGo(func(n rt.Int) bool {
 		return IsOdd(n)
 	}, xs, rt.NatOf(0))
 }
@@ -514,22 +520,22 @@ func instDecidableEqPtDecEq(x Pt, x2 Pt) bool {
 
 // SameList is Lean's `Fixtures.Regress.sameList` (Fixtures/Regress.lean:67).
 func SameList(a []rt.Int, b []rt.Int) bool {
-	return lean.InstDecidableEqList(func(a2 rt.Int, b2 rt.Int) bool {
+	return leanfn.InstDecidableEqList(func(a2 rt.Int, b2 rt.Int) bool {
 		return a2 == b2
 	}, a, b)
 }
 
 // SamePts is Lean's `Fixtures.Regress.samePts` (Fixtures/Regress.lean:69).
 func SamePts(a []Pt, b []Pt) bool {
-	return lean.InstDecidableEqList(func(a2 Pt, b2 Pt) bool {
+	return leanfn.InstDecidableEqList(func(a2 Pt, b2 Pt) bool {
 		return instDecidableEqPt(a2, b2)
 	}, a, b)
 }
 
 // SameNested is Lean's `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:71).
 func SameNested(a [][]rt.Nat, b [][]rt.Nat) bool {
-	return lean.InstDecidableEqList(func(a2 []rt.Nat, b2 []rt.Nat) bool {
-		return lean.InstDecidableEqList(func(a3 rt.Nat, b3 rt.Nat) bool {
+	return leanfn.InstDecidableEqList(func(a2 []rt.Nat, b2 []rt.Nat) bool {
+		return leanfn.InstDecidableEqList(func(a3 rt.Nat, b3 rt.Nat) bool {
 			return a3 == b3
 		}, a2, b2)
 	}, a, b)
@@ -551,7 +557,7 @@ func isSublistCheck(sub []rt.Int, main []rt.Int, n rt.Nat, i rt.Nat, fuel rt.Nat
 		if rt.Len(main).Lt(i.Add(n)) {
 			return false
 		}
-		x9 := lean.InstDecidableEqList(func(a rt.Int, b rt.Int) bool {
+		x9 := leanfn.InstDecidableEqList(func(a rt.Int, b rt.Int) bool {
 			return a == b
 		}, sub, rt.Take(rt.Drop(main, i), n))
 		if x9 {
@@ -604,7 +610,7 @@ func CaseParams(aB rt.Nat, a_b rt.Nat) rt.Nat {
 
 // SetCell is Lean's `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104).
 func SetCell(a [][]rt.Nat, i rt.Nat, j rt.Nat, v rt.Nat) [][]rt.Nat {
-	x := lean.ArrayInstInhabited[rt.Nat]()
+	x := leanfn.ArrayInstInhabited[rt.Nat]()
 	x2 := rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, x.Default))
 	x3 := rt.PanicUnless(j.Lt(rt.Len(x2)), "Error: index out of bounds", rt.Set(x2, j, v))
 	return rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.Set(a, i, x3))
@@ -612,14 +618,14 @@ func SetCell(a [][]rt.Nat, i rt.Nat, j rt.Nat, v rt.Nat) [][]rt.Nat {
 
 // Cell is Lean's `Fixtures.Regress.cell` (Fixtures/Regress.lean:107).
 func Cell(a [][]rt.Nat, i rt.Nat, j rt.Nat) rt.Nat {
-	x2 := lean.ArrayInstInhabited[rt.Nat]()
+	x2 := leanfn.ArrayInstInhabited[rt.Nat]()
 	x3 := rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, x2.Default))
-	return rt.PanicUnless(j.Lt(rt.Len(x3)), "Error: index out of bounds", rt.GetD(x3, j, lean.InstInhabitedNat().Default))
+	return rt.PanicUnless(j.Lt(rt.Len(x3)), "Error: index out of bounds", rt.GetD(x3, j, leanfn.InstInhabitedNat().Default))
 }
 
 // Row is Lean's `Fixtures.Regress.row` (Fixtures/Regress.lean:109).
 func Row(a [][]rt.Int, i rt.Nat) []rt.Int {
-	x := lean.InstInhabitedList[rt.Int]()
+	x := leanfn.InstInhabitedList[rt.Int]()
 	return rt.PanicUnless(i.Lt(rt.Len(a)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(a, i, x.Default))
 }
 
@@ -670,7 +676,7 @@ func LabelOf(x Labeled) string {
 	case LabeledBlank:
 		return "?"
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Regress.Labeled", x))
 	}
 }
 
@@ -808,7 +814,7 @@ func ListGetD(xs []rt.Nat, i rt.Nat) rt.Nat {
 
 // ListSet is Lean's `Fixtures.Regress.listSet` (Fixtures/Regress.lean:282).
 func ListSet(xs []rt.Nat, i rt.Nat) []rt.Nat {
-	return lean.ListSetTR(xs, i, rt.NatOf(9))
+	return leanfn.ListSetTR(xs, i, rt.NatOf(9))
 }
 
 // ListErase is Lean's `Fixtures.Regress.listErase` (Fixtures/Regress.lean:283).
@@ -917,12 +923,12 @@ func OkAll(xs []rt.Nat) []rt.Except[string, rt.Nat] {
 
 // BangList is Lean's `Fixtures.Regress.bangList` (Fixtures/Regress.lean:342).
 func BangList(xs []rt.Nat, i rt.Nat) rt.Nat {
-	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, lean.InstInhabitedNat().Default))
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, leanfn.InstInhabitedNat().Default))
 }
 
 // BangArr is Lean's `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:343).
 func BangArr(xs []rt.Nat, i rt.Nat) rt.Nat {
-	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.GetD(xs, i, lean.InstInhabitedNat().Default))
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.GetD(xs, i, leanfn.InstInhabitedNat().Default))
 }
 
 // EraseBang is Lean's `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:344).
@@ -944,7 +950,7 @@ func ShapeKey(x Shape) rt.Nat {
 	case ShapeDot:
 		return rt.NatOf(0)
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Regress.Shape", x))
 	}
 }
 
@@ -957,7 +963,7 @@ func MarkKey(x Mark) rt.Nat {
 		n := x.N
 		return n.Add(rt.NatOf(2))
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.Regress.Mark", x))
 	}
 }
 
@@ -993,4 +999,19 @@ func LiveTag(adds []rt.Pair[string, rt.Nat], removed []rt.Pair[string, rt.Nat], 
 func AppendLoop(xss [][]rt.Nat) []rt.Nat {
 	out := []rt.Nat{}
 	return appendLoopForInLoop(xss, xss, out)
+}
+
+// init_ is Lean's `Fixtures.Regress.init` (Fixtures/Regress.lean:427).
+func init_(n rt.Nat) rt.Nat {
+	return n.Add(rt.NatOf(100))
+}
+
+// main_ is Lean's `Fixtures.Regress.main` (Fixtures/Regress.lean:431).
+func main_(n rt.Nat) rt.Nat {
+	return n.Mul(rt.NatOf(2))
+}
+
+// UsesInit is Lean's `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433).
+func UsesInit(n rt.Nat) rt.Nat {
+	return main_(init_(n))
 }

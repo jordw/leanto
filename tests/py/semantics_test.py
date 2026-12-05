@@ -11,13 +11,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from gen import leanto_rt as rt
 from gen.fixtures import semantics as S
 
 CASES: list[dict[str, Any]] = json.loads((Path(__file__).parent / "../vectors/semantics.json").read_text())
 
 
 def nat(v: Any) -> int:
-    return int(v)
+    return rt.int_codec.decode_value(v)  # past the 4300-digit limit of int(str)
 
 
 def nats(v: Any) -> tuple[int, ...]:
@@ -134,3 +135,49 @@ def test_every_vector_matches_lean() -> None:
                             f"got {json.dumps(actual)}")
     assert failures == []
     assert len(CASES) > 7000
+
+
+def test_utf8_cache_is_thread_safe() -> None:
+    # external review: the runtime's cache of UTF-8 encodings (String.Pos
+    # primitives) evicted with next(iter(dict)) while other threads changed
+    # the dict: RuntimeError "dictionary changed size during iteration"
+    import sys
+    import threading
+
+    from gen import leanto_rt as rt
+
+    errors: list[str] = []
+
+    def work(k: int) -> None:
+        strs = ["é" * (i % 7 + 1) + str(k) + str(i) for i in range(50)]
+        try:
+            for r in range(2000):
+                for s in strs[r % 50 : r % 50 + 3]:
+                    assert rt.string_utf8_size(s) == len(s.encode())
+        except BaseException as e:  # noqa: BLE001 - reported below
+            errors.append(repr(e))
+
+    old = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        ts = [threading.Thread(target=work, args=(k,)) for k in range(8)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+    finally:
+        sys.setswitchinterval(old)
+    assert errors == []
+
+
+def test_structural_recursion_thousands_deep() -> None:
+    # audit/fuzz FZ-09: Tree.size/Tree.sum (plain structural recursion,
+    # Fixtures/Fuzz.lean) on a tree built by host code 50,000 levels deep:
+    # Python's default limit (1000) stopped it; Lean runs it
+    from gen.fixtures import fuzz as F
+
+    t: F.Tree = F.Leaf()
+    for _ in range(50_000):
+        t = F.Node(l=t, v=1, r=F.Leaf())
+    s = F.tree_summary(F.TreeIn(t=t))
+    assert (s.size, s.sum) == (50_000, 50_000)

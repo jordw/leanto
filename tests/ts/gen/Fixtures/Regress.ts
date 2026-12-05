@@ -601,3 +601,18 @@ export function appendLoop(xss: ReadonlyArray<readonly bigint[]>): readonly bigi
   const out: readonly bigint[] = [];
   return appendLoop_forInLoop(xss, xss, out);
 }
+
+/** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427) */
+function init(n: bigint): bigint {
+  return n + 100n;
+}
+
+/** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431) */
+function main(n: bigint): bigint {
+  return n * 2n;
+}
+
+/** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433) */
+export function usesInit(n: bigint): bigint {
+  return main(init(n));
+}

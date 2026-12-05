@@ -42,3 +42,15 @@ func TestRoomPastTheLengthIsNotWritten(t *testing.T) {
 	eq(t, backing, nats(1, 7, 7, 7))
 	eq(t, s, aliasing.HoldStep(holdInput(), n(9)))
 }
+
+// The stacks of a recursion turned into a loop (rt.StackPop) clear the slot
+// they pop: the backing array would otherwise keep the popped value, and
+// everything it points to, alive until the loop returns.
+func TestStackPopClearsItsSlot(t *testing.T) {
+	a, b := 1, 2
+	s := rt.StackPush(rt.StackPush([]*int{}, &a), &b)
+	p := rt.StackPop(s)
+	if len(p) != 1 || p[0] != &a || s[1] != nil {
+		t.Errorf("StackPop left %v in the backing array", s[1])
+	}
+}

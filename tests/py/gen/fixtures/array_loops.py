@@ -199,25 +199,25 @@ def run_arrays(w: str, arg: str) -> str:
     y: tuple[str, ...]
     xs = _nums(arg)
     if w == "sum":
-        return str(sum_arr(xs))
+        return rt.nat_repr(sum_arr(xs))
     elif w == "firstBig":
         x14 = first_big(xs, 5)
         if x14 is None:
             return "none"
         else:
             val = x14
-            return "some " + str(val)
+            return "some " + rt.nat_repr(val)
     elif w == "sumUntil":
-        return str(sum_until(xs))
+        return rt.nat_repr(sum_until(xs))
     elif w == "sumRange":
         n = len(xs)
         x29 = rt.nat_sub(n, 2)
-        return str(sum_range(xs[:x29], rt.array_get_d(xs, x29, 0), rt.array_get_d(xs, rt.nat_sub(n, 1), 0)))
+        return rt.nat_repr(sum_range(xs[:x29], rt.array_get_d(xs, x29, 0), rt.array_get_d(xs, rt.nat_sub(n, 1), 0)))
     elif w == "check":
         x40 = check_arr(xs)
         match x40:
             case rt.Ok(value=a2):
-                return "ok " + str(a2)
+                return "ok " + rt.nat_repr(a2)
             case rt.Err(error=a):
                 return "error " + a
     elif w == "pairs":
@@ -230,7 +230,7 @@ def run_arrays(w: str, arg: str) -> str:
     else:
         return "unknown"
     s = stats(y)
-    return str(s.count) + " " + str(s.max) + " " + list_to_string(inst_to_string_string(), s.names)
+    return rt.nat_repr(s.count) + " " + rt.nat_repr(s.max) + " " + list_to_string(inst_to_string_string(), s.names)
 
 
 def _stats_codec() -> rt.Codec[Stats]:

@@ -29,12 +29,6 @@ pub enum Labeled {
     Blank,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Meter {
-    pub ticks: u64,
-    pub label: String,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Shade {
     Light,
@@ -246,41 +240,6 @@ impl Labeled {
     /// malformed value.
     pub fn from_json(text: &str) -> Result<Labeled, crate::rt::DecodeError> {
         labeled_codec().decode(text)
-    }
-}
-
-/// JSON codec of `Meter` (Lean `Fixtures.Regress.Meter`, docs/design.md §3.5).
-pub fn meter_codec() -> crate::rt::Codec<Meter> {
-    crate::rt::Codec::new(
-        |v: &Meter, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "ticks");
-            crate::rt::uint64_codec().encode_into(&v.ticks, out);
-            out.push(',');
-            crate::rt::json_key(out, "label");
-            crate::rt::string_codec().encode_into(&v.label, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Meter, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Meter (an object)")?;
-            Ok(Meter {
-                ticks: crate::rt::decode_field(o, path, "ticks", &crate::rt::uint64_codec())?,
-                label: crate::rt::decode_field(o, path, "label", &crate::rt::string_codec())?,
-            })
-        },
-    )
-}
-
-impl Meter {
-    /// This value as JSON text (docs/design.md §3.5).
-    pub fn to_json(&self) -> String {
-        meter_codec().encode(self)
-    }
-
-    /// A value from JSON text; the error names the JSON path of the first
-    /// malformed value.
-    pub fn from_json(text: &str) -> Result<Meter, crate::rt::DecodeError> {
-        meter_codec().decode(text)
     }
 }
 
@@ -634,7 +593,7 @@ impl Cross {
     }
 }
 
-/// Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430)
+/// Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419)
 pub(crate) fn append_loop_for_in_loop(_as2: List<List<Nat>>, as_: List<List<Nat>>, mut b: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
@@ -721,22 +680,22 @@ pub fn same_nested(a: List<List<Nat>>, b: List<List<Nat>>) -> bool {
 }
 
 /// Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:73)
-pub fn is_sublist(sub_: List<Int>, main: List<Int>) -> bool {
-    let n = sub_.length();
-    is_sublist_check(sub_, main.clone(), n, Nat::from(0), main.length() + 1)
+pub fn is_sublist(sub: List<Int>, main_: List<Int>) -> bool {
+    let n = sub.length();
+    is_sublist_check(sub, main_.clone(), n, Nat::from(0), main_.length() + 1)
 }
 
 /// Lean: `Fixtures.Regress.isSublist.check` (Fixtures/Regress.lean:76)
-pub(crate) fn is_sublist_check(sub_: List<Int>, main: List<Int>, n: Nat, mut i: Nat, mut fuel: Nat) -> bool {
+pub(crate) fn is_sublist_check(sub: List<Int>, main_: List<Int>, n: Nat, mut i: Nat, mut fuel: Nat) -> bool {
     loop {
         if fuel == 0 {
             return false;
         } else {
             let n2 = fuel - 1;
-            if main.length() < &i + &n {
+            if main_.length() < &i + &n {
                 return false;
             } else {
-                let x9 = inst_decidable_eq_list(Arc::new(move |a: Int, b: Int| a == b), sub_.clone(), main.clone().drop(&i).take(&n));
+                let x9 = inst_decidable_eq_list(Arc::new(move |a: Int, b: Int| a == b), sub.clone(), main_.clone().drop(&i).take(&n));
                 if x9 {
                     return x9;
                 } else {
@@ -897,17 +856,12 @@ pub fn fold_u16(xs: List<u8>) -> u16 {
     xs.fold(7, |h, b| h.wrapping_mul(31).wrapping_add(Nat::from(u64::from(b)).to_u16_wrapping()))
 }
 
-/// Lean: `Fixtures.Regress.meters` (Fixtures/Regress.lean:194)
-pub fn meters(n: Nat) -> List<Meter> {
-    List::cons(n.clone(), List::cons(&n + Nat::lit("18446744073709551616") - 1, List::cons(Nat::lit("18446744073709551621"), List::new()))).map(|k| Meter { ticks: k.to_u64_wrapping().wrapping_mul(3), label: k.to_string() })
-}
-
-/// Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:199)
+/// Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:188)
 pub fn empty_sizes(xs: List<Nat>) -> (Nat, bool) {
     (Nat::from(0) + Nat::from(0) + xs.length(), true)
 }
 
-/// Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:226)
+/// Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:215)
 pub fn swatches(ns: List<Nat>) -> Nat {
     Map::new().set_insert_many(ns.map(|n| {
         let x2 = &n % 3;
@@ -916,177 +870,177 @@ pub fn swatches(ns: List<Nat>) -> Nat {
     })).size()
 }
 
-/// Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:230)
+/// Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219)
 pub fn dec_keys(ns: List<Nat>) -> Nat {
     Map::new().set_insert_many(ns.map(|n| DecKey { n: &n % 2, s: (&n % 3).to_string() })).size()
 }
 
-/// Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:240)
+/// Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:229)
 pub fn doubled_has(xs: List<Nat>, n: Nat) -> bool {
     Map::new().set_insert_many(xs).key_list().map(|x| x * 2).contains(&n)
 }
 
-/// Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:243)
+/// Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:232)
 pub fn big_elem(xs: List<Nat>, n: Nat) -> bool {
     Map::new().set_insert_many(xs).key_list().filter(|x| 2 < x).contains(&n)
 }
 
-/// Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:274)
+/// Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:263)
 pub fn pow_e(a: Nat, b: Nat) -> Nat {
     a.pow(&b)
 }
 
-/// Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:275)
+/// Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:264)
 pub fn shl_e(a: Nat, b: Nat) -> Nat {
     a << b
 }
 
-/// Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:276)
+/// Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:265)
 pub fn shr_e(a: Nat, b: Nat) -> Nat {
     a >> b
 }
 
-/// Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:277)
+/// Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:266)
 pub fn lit_pow(a: Nat) -> Nat {
     a.pow(&Nat::from(4294967296))
 }
 
-/// Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:278)
+/// Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:267)
 pub fn lit_shl(a: Nat) -> Nat {
     a << 4294967296
 }
 
-/// Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:279)
+/// Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:268)
 pub fn lit_shr(a: Nat) -> Nat {
     a >> 4294967296
 }
 
-/// Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:280)
+/// Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:269)
 pub fn char_e(n: Nat) -> Nat {
     Nat::from(u64::from(rt::char_of_nat(&n)))
 }
 
-/// Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:281)
+/// Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:270)
 pub fn list_get_d(xs: List<Nat>, i: Nat) -> Nat {
     xs.get_d(&i, Nat::from(7))
 }
 
-/// Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:282)
+/// Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:271)
 pub fn list_set(xs: List<Nat>, i: Nat) -> List<Nat> {
     list_set_tr(xs, i, Nat::from(9))
 }
 
-/// Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:283)
+/// Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:272)
 pub fn list_erase(xs: List<Nat>, i: Nat) -> List<Nat> {
     xs.erase_idx(&i)
 }
 
-/// Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:284)
+/// Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:273)
 pub fn list_take(xs: List<Nat>, i: Nat) -> List<Nat> {
     xs.take(&i)
 }
 
-/// Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:285)
+/// Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:274)
 pub fn list_drop(xs: List<Nat>, i: Nat) -> List<Nat> {
     xs.drop(&i)
 }
 
-/// Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:286)
+/// Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:275)
 pub fn arr_get_d(xs: List<Nat>, i: Nat) -> Nat {
     xs.get_d(&i, Nat::from(7))
 }
 
-/// Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:287)
+/// Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:276)
 pub fn arr_set(xs: List<Nat>, i: Nat) -> List<Nat> {
     xs.set(&i, Nat::from(9))
 }
 
-/// Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:288)
+/// Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:277)
 pub fn arr_take(xs: List<Nat>, i: Nat) -> List<Nat> {
     xs.extract(&Nat::from(0), &i)
 }
 
-/// Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:289)
+/// Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:278)
 pub fn arr_modify(xs: List<Nat>, i: Nat) -> List<Nat> {
     xs.modify(&i, |x| x + 1)
 }
 
-/// Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:290)
+/// Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:279)
 pub fn u8_e(n: Nat) -> u8 {
     n.to_u8_wrapping()
 }
 
-/// Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:291)
+/// Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:280)
 pub fn u16_e(n: Nat) -> u16 {
     n.to_u16_wrapping()
 }
 
-/// Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:292)
+/// Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:281)
 pub fn u32_e(n: Nat) -> u32 {
     n.to_u32_wrapping()
 }
 
-/// Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:293)
+/// Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:282)
 pub fn u64_e(n: Nat) -> u64 {
     n.to_u64_wrapping()
 }
 
-/// Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:312)
+/// Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:301)
 pub fn apply7(f: Arc<dyn Fn(Nat, Nat, Nat, Nat, Nat, Nat, Nat) -> Nat>) -> Nat {
     f(Nat::from(1), Nat::from(2), Nat::from(3), Nat::from(4), Nat::from(5), Nat::from(6), Nat::from(7))
 }
 
-/// Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:314)
+/// Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:303)
 pub fn sum7(n: Nat) -> Nat {
     apply7(Arc::new(move |a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, f: Nat, g: Nat| &n * (a + b + c + d + e + f) + g))
 }
 
-/// Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:324)
+/// Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:313)
 pub fn cons_all(xss: List<List<Nat>>) -> List<List<Nat>> {
     xss.map(|tail| List::cons(Nat::from(0), tail))
 }
 
-/// Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:325)
+/// Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:314)
 pub fn pair_all(xs: List<Nat>) -> List<(Nat, Nat)> {
     xs.map(|snd| (Nat::from(1), snd))
 }
 
-/// Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:326)
+/// Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:315)
 pub fn succ_all(xs: List<Nat>) -> List<Nat> {
     xs.map(|n| n + 1)
 }
 
-/// Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:327)
+/// Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:316)
 pub fn some_all(xs: List<Nat>) -> List<Option<Nat>> {
     xs.map(|val| Some(val))
 }
 
-/// Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:328)
+/// Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:317)
 pub fn ok_all(xs: List<Nat>) -> List<Result<Nat, String>> {
     xs.map(|a| Ok(a))
 }
 
-/// Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:342)
+/// Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:331)
 pub fn bang_list(xs: List<Nat>, i: Nat) -> Nat {
     rt::panic_unless(i < xs.length(), &String::from("PANIC at List.get!Internal Init.GetElem:333:18: invalid index"), xs.get_d(&i, inst_inhabited_nat().default))
 }
 
-/// Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:343)
+/// Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:332)
 pub fn bang_arr(xs: List<Nat>, i: Nat) -> Nat {
     rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.get_d(&i, inst_inhabited_nat().default))
 }
 
-/// Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:344)
+/// Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:333)
 pub fn erase_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
     rt::panic_unless(i < xs.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), xs.clone().erase_idx_bang(&i))
 }
 
-/// Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:345)
+/// Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:334)
 pub fn set_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
     rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.clone().set(&i, Nat::from(9)))
 }
 
-/// Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:393)
+/// Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:382)
 pub fn shape_key(x: Shape) -> Nat {
     match x {
         Shape::Circle { r } => r,
@@ -1094,7 +1048,7 @@ pub fn shape_key(x: Shape) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:397)
+/// Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:386)
 pub fn mark_key(x: Mark) -> Nat {
     match x {
         Mark::Dot => Nat::from(1),
@@ -1102,36 +1056,51 @@ pub fn mark_key(x: Mark) -> Nat {
     }
 }
 
-/// Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:401)
+/// Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:390)
 pub fn circle_r(c: Circle) -> Nat {
     c.r
 }
 
-/// Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:403)
+/// Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:392)
 pub fn pts(a: Point2d, b: Point2d2) -> Nat {
     a.x * 10 + b.y
 }
 
-/// Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:408)
+/// Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:397)
 pub fn low_pt(n: Nat) -> LowPt {
     LowPt { v: n + 1 }
 }
 
-/// Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:413)
+/// Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:402)
 pub fn collide_all(n: Nat) -> Nat {
     shape_key(Shape::Circle { r: n.clone() }) + shape_key(Shape::Dot) + mark_key(Mark::Dot) + mark_key(Mark::Cross { n: n.clone() }) + circle_r(Circle { r: n.clone() }) + pts(Point2d { x: n.clone() }, Point2d2 { y: n.clone() }) + low_pt(n.clone()).v + &n
 }
 
-/// Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:426)
+/// Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:415)
 pub fn live_tag(adds: List<(String, Nat)>, removed: List<(String, Nat)>, e: String) -> bool {
     let r = Map::new().set_insert_many(removed);
     Map::new().set_insert_many(adds).set_any(|x2| x2.0 == e && !r.contains_key(&x2))
 }
 
-/// Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:430)
+/// Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419)
 pub fn append_loop(xss: List<List<Nat>>) -> List<Nat> {
     let out: List<Nat> = List::new();
     append_loop_for_in_loop(xss.clone(), xss, out)
+}
+
+/// Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427)
+pub(crate) fn init(n: Nat) -> Nat {
+    n + 100
+}
+
+/// Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431)
+pub(crate) fn main(n: Nat) -> Nat {
+    n * 2
+}
+
+/// Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433)
+pub fn uses_init(n: Nat) -> Nat {
+    main(init(n))
 }
 
 pub mod child;

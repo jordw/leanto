@@ -435,4 +435,14 @@ backend, not a call of the library's quadratic loop. -/
 #guard appendLoop [[1], [], [2, 3]] = [1, 2, 3]
 #guard (liveTag [("a", 1), ("b", 2)] [("a", 1)] "a", liveTag [("a", 1), ("a", 2)] [("a", 1)] "a") = (false, true)
 
+/-- Helpers named like Go's package-level reserved functions (`init` and
+`main` take no arguments there): unexported, they get a trailing `_`
+(audit/go G5). -/
+def init (n : Nat) : Nat := n + 100
+def main (n : Nat) : Nat := n * 2
+
+@[leanto] def usesInit (n : Nat) : Nat := main (init n)
+
+#guard usesInit 1 = 202
+
 end Fixtures.Regress

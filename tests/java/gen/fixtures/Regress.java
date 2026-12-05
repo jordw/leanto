@@ -1026,4 +1026,19 @@ public final class Regress {
     List<BigInteger> out = Rt.own(List.of());
     return appendLoop_forInLoop(xss, xss, out);
   }
+
+  /** Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:427) */
+  private static BigInteger init(BigInteger n) {
+    return n.add(BigInteger.valueOf(100));
+  }
+
+  /** Lean: `Fixtures.Regress.main` (Fixtures/Regress.lean:431) */
+  private static BigInteger main(BigInteger n) {
+    return n.multiply(BigInteger.TWO);
+  }
+
+  /** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:433) */
+  public static BigInteger usesInit(BigInteger n) {
+    return main(init(n));
+  }
 }

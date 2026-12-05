@@ -68,7 +68,7 @@ def builtins : List String := [
 
 /-- Names every generated module may import at its top. -/
 def moduleLevel : List String := [
-  "rt", "functools", "dataclass", "replace", "Literal", "cast", "Callable", "Mapping", "annotations"]
+  "rt", "functools", "dataclass", "replace", "Literal", "cast", "override", "Callable", "Mapping", "annotations"]
 
 def escape (s : String) : String :=
   if keywords.contains s || builtins.contains s || moduleLevel.contains s then s ++ "_" else s
@@ -174,6 +174,17 @@ def padOf (ind : Nat) : String := String.join (List.replicate ind "    ")
 
 /-! ## Types -/
 
+/-- A type parameter: `α` → `A`, with `_` added while it names a class or
+anything else at module level (`structure A` and `{α}`: audit/py F4). -/
+def typeVarM (n : String) : PM String := do
+  let globals := (← read).globals
+  let mut v := typeVar n
+  while globals.contains v do v := v ++ "_"
+  return v
+
+def typeParams (ps : List String) : PM String := do
+  if ps.isEmpty then return "" else return s!"[{", ".intercalate (← ps.mapM typeVarM)}]"
+
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ | .index => return "int"
   | .bounded _ => return "int"
@@ -192,7 +203,7 @@ partial def ty : Ty → PM String
   | .fn as r => return s!"{← useStd "Callable"}[[{", ".intercalate (← as.mapM ty)}], {← ty r}]"
   | .named n [] => useSymbol n
   | .named n as => return s!"{← useSymbol n}[{", ".intercalate (← as.mapM ty)}]"
-  | .var n => return typeVar n
+  | .var n => typeVarM n
 
 /-- Substitute type arguments for type parameters. -/
 partial def substTy (s : List (String × Ty)) : Ty → Ty
@@ -288,7 +299,24 @@ partial def foldInit (f init : IR.Expr) : PM String := do
   | .lambda ((_, t) :: _) _ _, .prim "array_own" [.prim "list_nil" []]
   | .lambda ((_, t) :: _) _ _, .prim "array_own" [.prim "array_empty" _] =>
     return s!"{← useStd "cast"}({← ty t}, {← rt "own"}(()))"
-  | _, _ => expr init 1
+  | _, _ => do
+    -- `()` (in the initial value) is `tuple[()]` to mypy, which then types
+    -- the accumulator by it, not by the function (audit/py F5): cast it to
+    -- the accumulator's type
+    let rec empty : IR.Expr → Bool
+      | .prim "list_nil" [] | .prim "array_empty" _ => true
+      | .prim "prod_mk" [a, b] => empty a || empty b
+      | _ => false
+    let acc : Option Ty ← match f with
+      | .lambda ((_, t) :: _) _ _ => pure (some t)
+      | .var n => do
+        match (← get).locals[n]? with
+        | some (.fn (t :: _) _) => pure (some t)
+        | _ => pure none
+      | _ => pure none
+    match acc with
+    | some t => if empty init then return s!"{← useStd "cast"}({← ty t}, {← expr init 1})" else expr init 1
+    | none => expr init 1
 
 partial def args (as : List IR.Expr) : PM String := do
   return ", ".intercalate (← as.mapM (expr · 1))
@@ -515,7 +543,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- Python strings are sequences of code points, like Lean's
   -- `**` binds tighter than unary minus on its left; bitwise operands are
   -- parenthesised unless unary or tighter
-  | "nat_pow", [a, b] => return (s!"{← expr a 15} ** {← expr b 13}", 14)
+  | "nat_pow", [a, b@(.lit (.nat _))] => return (s!"{← expr a 15} ** {← expr b 13}", 14)
+  -- `int ** int` is `Any` to mypy unless the exponent is a literal (audit/py F5)
+  | "nat_pow", [a, b] => return (s!"{← rt "nat_pow"}({← args [a, b]})", 16)
   | "nat_land", [a, b] => return (s!"{← bitOperand a} & {← bitOperand b}", 9)
   | "nat_xor", [a, b] => return (s!"{← bitOperand a} ^ {← bitOperand b}", 8)
   | "nat_lor", [a, b] => return (s!"{← bitOperand a} | {← bitOperand b}", 7)
@@ -555,7 +585,17 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_reverse", [xs] => return (s!"{← expr xs 16}[::-1]", 16)
   | "list_nil", [] => return ("()", 17)
   -- typed functions, not `(h, *t)`: see `list_cons` in runtime/py
-  | "list_cons", [h, t] => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
+  | "list_cons", [h, t] => do
+    -- a list literal (`[a, b, c]`): a tuple literal, which also keeps the
+    -- elements' literal types (enum constants: audit/py F9, F15)
+    let rec lit : IR.Expr → Option (List IR.Expr)
+      | .prim "list_cons" [x, rest] => (lit rest).map (x :: ·)
+      | .prim "list_nil" [] => some []
+      | _ => none
+    match lit (.prim "list_cons" [h, t]) with
+    | some [x] => return (s!"({← expr x 1},)", 17)
+    | some xs => return (s!"({← args xs})", 17)
+    | none => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
   | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
   -- an array updated in place: a list typed as the tuple it stands for
   -- (Leanto/Own.lean, "Python"); a list built by `::` in reverse, a string
@@ -574,7 +614,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_freeze", [xs] => return (s!"{← rt "freeze"}({← args [xs]})", 16)
   | "strbuf_of", [s] => return (s!"[{← expr s 1}]", 17)
   | "strbuf_push", [b, x] | "strbuf_append", [b, x] => return (s!"{← rt "strbuf_add"}({← args [b, x]})", 16)
-  | "strbuf_str", [b] => return (s!"\"\".join({← expr b 1})", 16)
+  | "strbuf_str", [b@(.var _)] => return (s!"\"\".join({← expr b 1})", 16)
+  -- a call: `"".join` would type it as `Iterable[str]` to mypy (audit/py F5)
+  | "strbuf_str", [b] => return (s!"{← rt "strbuf_str"}({← expr b 1})", 16)
   | "n53_add", [x, y] => return (s!"{← rt "add_n53"}({← args [x, y]})", 16)
   | "n53_sub", [x, y] => return (s!"{← rt "sub_n53"}({← args [x, y]})", 16)
   | "n53_mul", [x, y] => return (s!"{← rt "mul_n53"}({← args [x, y]})", 16)
@@ -631,7 +673,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_to_list", [xs] => exprP xs
   | "array_to_list_aux", [xs, acc] => return (s!"{← expr acc 11} + {← expr xs 12}", 11)
   | "array_get", [xs, i] => return (s!"{← expr xs 16}[{← expr i 1}]", 16)
-  | "nat_repr", [n] | "int_repr", [n] => return (s!"str({← expr n 1})", 16)
+  | "nat_repr", [n] | "int_repr", [n] => return (s!"{← rt "nat_repr"}({← expr n 1})", 16)
   | "string_intercalate", [sep, xs] => return (s!"{← expr sep 16}.join({← expr xs 1})", 16)
   | "array_all", [xs, p, a, b] =>
     return (← overElems p xs 2 (fun x b xs => s!"all({b} for {x} in {xs})")
@@ -869,39 +911,85 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let covered := ctors.all fun c => arms.any fun | .mk n _ _ => n == c
     match dflt with
     | some b => out := out ++ s!"{pad}    case _:\n{← block b (ind + 2)}"
-    | none => if !covered then out := out ++ s!"{pad}    case _:\n{pad}        {← rt "unreachable"}()\n"
+    | none =>
+      if !covered then out := out ++ s!"{pad}    case _:\n{pad}        {← rt "unreachable"}()\n"
+      -- every constructor has an arm: anything else is a value host code
+      -- made outside the type (`"blue"`, another class), which would
+      -- otherwise fall through and return `None` (audit/py F10)
+      else out := out ++ s!"{pad}    case _:\n{pad}        {← rt "not_a_value"}({← expr d 1}, {strLit n.toString})\n"
     return out
   | _ => return s!"{pad}{← rt "unreachable"}()  # unsupported match\n"
 end
 
 /-! ## Declarations -/
 
-def typeParams (ps : List String) : String :=
-  if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map typeVar)}]"
+/-- Whether type `n` can hold a value of itself (a tree, mutually recursive
+expressions and statements). -/
+def recursiveType (types : Std.HashMap Name TypeDecl) (n : Name) : Bool := Id.run do
+  let fieldTys (d : TypeDecl) : List Ty := match d with
+    | .struct _ _ fs => fs.map (·.ty)
+    | .union _ _ cs => cs.flatMap fun c => c.fields.map (·.ty)
+    | _ => []
+  let rec named : Ty → List Name
+    | .named m as => m :: as.flatMap named
+    | .list t | .array t | .option t => named t
+    | .except a b | .prod a b | .map a b => named a ++ named b
+    | .fn as r => as.flatMap named ++ named r
+    | _ => []
+  let start := (types[n]?.map fieldTys).getD [] |>.flatMap named
+  let mut todo := start
+  let mut seen : Std.HashSet Name := {}
+  for _ in [0:types.size + 1] do
+    match todo with
+    | [] => return false
+    | m :: rest =>
+      todo := rest
+      if m == n then return true
+      if seen.contains m then continue
+      seen := seen.insert m
+      todo := todo ++ ((types[m]?.map fieldTys).getD [] |>.flatMap named)
+  -- (the loop above visits each type once; more steps than types: give up)
+  return todo.contains n
 
-def dataclass (name : String) (ps : List String) (fs : List Field) : PM String := do
+def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool := false) : PM String := do
   let dc ← useStd "dataclass"
   let lines ← fs.mapM fun f => return s!"    {member f.name}: {← ty f.ty}\n"
   let body := if lines.isEmpty then "    pass\n" else String.join lines
-  return s!"@{dc}(frozen=True, slots=True)\nclass {name}{typeParams ps}:\n{body}"
+  -- a map from host code (a `dict` is a `Mapping`) is copied once, so the
+  -- host changing its dict later cannot change this value (audit/py F8)
+  let maps := fs.filter fun f => match f.ty with | .map .. => true | _ => false
+  let post ← if maps.isEmpty then pure "" else do
+    let fz ← rt "freeze_map_field"
+    let ls := maps.map fun f => s!"        {fz}(self, {strLit (member f.name)}, self.{member f.name})\n"
+    pure s!"\n    def __post_init__(self) -> None:\n{String.join ls}"
+  -- a recursive type: `==`, `hash` and `repr` without recursion through C
+  -- (the dataclass ones stop near 1000 levels: audit/py F2)
+  let deepMethods ← if !deep then pure "" else do
+    let ov ← useStd "override"
+    pure (s!"\n    @{ov}\n    def __eq__(self, other: object) -> bool:\n        return {← rt "deep_eq"}(self, other)\n" ++
+      s!"\n    @{ov}\n    def __hash__(self) -> int:\n        return {← rt "deep_hash"}(self)\n" ++
+      s!"\n    @{ov}\n    def __repr__(self) -> str:\n        return {← rt "deep_repr"}(self)\n")
+  let opts := if deep then "frozen=True, slots=True, eq=False" else "frozen=True, slots=True"
+  return s!"@{dc}({opts})\nclass {name}{← typeParams ps}:\n{body}{post}{deepMethods}"
 
 def typeDecl (d : TypeDecl) : PM (List String) := do
   let name ← useSymbol d.name
   match d with
-  | .struct _ ps fs => return [← dataclass name ps fs]
+  | .struct _ ps fs => return [← dataclass name ps fs (recursiveType (← read).types d.name)]
   | .enum _ cs _ =>
     return [s!"type {name} = {← useStd "Literal"}[{", ".intercalate (cs.map strLit)}]\n"]
   | .union n ps cs =>
     let classes ← cs.mapM fun c => do
       let used := c.fields.flatMap (tyVars ·.ty)
       let cps := ps.filter used.contains
-      dataclass (← useSymbol (n ++ Name.mkSimple c.name)) cps c.fields
+      dataclass (← useSymbol (n ++ Name.mkSimple c.name)) cps c.fields (recursiveType (← read).types n)
     let alts ← cs.mapM fun c => do
       let used := c.fields.flatMap (tyVars ·.ty)
       let cps := ps.filter used.contains
       let cls ← useSymbol (n ++ Name.mkSimple c.name)
-      return if cps.isEmpty then cls else s!"{cls}[{", ".intercalate (cps.map typeVar)}]"
-    return classes ++ [s!"type {name}{typeParams ps} = {" | ".intercalate alts}\n"]
+      let vs ← cps.mapM typeVarM
+      return if cps.isEmpty then cls else s!"{cls}[{", ".intercalate vs}]"
+    return classes ++ [s!"type {name}{← typeParams ps} = {" | ".intercalate alts}\n"]
 
 def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Python
@@ -918,6 +1006,20 @@ def fnDecl (f : FnDecl) : PM String := do
     | none => ""
   let doc := s!"Lean: `{f.name}`{src}." |>.replace "\\" "\\\\" |>.replace "\"" "\\\""
   let body ← block f.body 1
+  -- a map host code passes (a `dict`) is copied once, so the host changing
+  -- it later cannot change a value that holds it (audit/py F8)
+  -- (only where the result can hold it: a lookup copies nothing)
+  let rec holds : Ty → Bool
+    | .map .. | .named .. | .var _ | .fn .. => true
+    | .list t | .array t | .option t => holds t
+    | .except e a | .prod e a => holds e || holds a
+    | _ => false
+  let body ← if !f.exported || !holds f.ret then pure body else do
+    let ins ← f.params.filterMapM fun (n, t) => do
+      match t with
+      | .map .. => return some s!"    {← localId n} = {← rt "map_in"}({← localId n})\n"
+      | _ => return none
+    pure (String.join ins ++ body)
   -- a type parameter only in the result (`instInhabitedList : Inhabited (List α)`)
   -- is instantiated by the caller's annotation; pyright flags it as unsolvable,
   -- and one that occurs once in the signature, not as a type argument
@@ -930,7 +1032,7 @@ def fnDecl (f : FnDecl) : PM String := do
     | _ => false
   let once (v : String) : Bool := (sigVars.filter (· == v)).length == 1 && bare v
   let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
-  return s!"def {name}{typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n    \"\"\"{doc}\"\"\"\n{body}"
+  return s!"def {name}{← typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n    \"\"\"{doc}\"\"\"\n{body}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -1042,8 +1144,8 @@ def codecDecl (d : TypeDecl) : PM String := do
   | _, ps =>
     let t ← ty (.named d.name (ps.map .var))
     let body ← withReader ({ · with codecVars := ps.map fun p => (p, codecVar p) }) (codecBody d tsName t)
-    let args ← ps.mapM fun p => return s!"{codecVar p}: {codec}[{typeVar p}]"
-    return s!"def {name}{typeParams ps}({", ".intercalate args}) -> {codec}[{t}]:\n    \"\"\"{doc}\"\"\"\n\n{body}"
+    let args ← ps.mapM fun p => return s!"{codecVar p}: {codec}[{← typeVarM p}]"
+    return s!"def {name}{← typeParams ps}({", ".intercalate args}) -> {codec}[{t}]:\n    \"\"\"{doc}\"\"\"\n\n{body}"
 
 /-- The file of a Lean module, relative to the output root. A module that
 also has submodules is its package's `__init__.py`. -/
@@ -1100,7 +1202,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   if !abcs.isEmpty then stdLines := stdLines.push s!"from collections.abc import {", ".intercalate abcs}"
   let dcs := ["dataclass", "replace"].filter st.std.contains
   if !dcs.isEmpty then stdLines := stdLines.push s!"from dataclasses import {", ".intercalate dcs}"
-  let typing := ["Literal", "cast"].filter st.std.contains
+  let typing := ["Literal", "cast", "override"].filter st.std.contains
   if !typing.isEmpty then stdLines := stdLines.push s!"from typing import {", ".intercalate typing}"
   let dots := String.ofList (List.replicate ((path.toList.filter (· == '/')).length + 1) '.')
   let mut localLines : Array String := #[]
@@ -1116,7 +1218,11 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
       localLines := localLines.push s!"from {src} import {", ".intercalate names}"
     if aliased.contains mod && (st.external.toList.any fun n => (symbols[n]?.map (·.module == mod)).getD false) then
       if last.isEmpty then
-        localLines := localLines.push s!"from {pkg} import __init__ as {alias mod}"
+        -- a package (`a/b/__init__.py`): import the package itself from its
+        -- parent (`from ..a import b as a_b`), never its `__init__`
+        let parts := moduleParts mod
+        let parent := ".".intercalate parts.dropLast
+        localLines := localLines.push s!"from {dots}{parent} import {parts.getLastD ""} as {alias mod}"
       else
         localLines := localLines.push s!"from {pkg} import {last} as {alias mod}"
   let header := s!"# @generated by leanto from `{m.name}`. Do not edit.\nfrom __future__ import annotations\n"
@@ -1192,7 +1298,11 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
   for d in dirs.toArray.qsort (· < ·) do
     if !hasInit.contains (d ++ "/__init__.py") then
       files := files.push (d ++ "/__init__.py", initHeader)
-  files := files.push ("__init__.py", initHeader)
+  -- the generated code needs 3.12 (`type X = …`, `class C[T]`): say so
+  -- rather than fail with a SyntaxError in some module (audit/py F14)
+  files := files.push ("__init__.py", initHeader ++ "import sys\n\n" ++
+    "if sys.version_info < (3, 12):\n" ++
+    "    raise ImportError(\"code generated by leanto needs Python 3.12 or later\")\n")
   files := files.push ("py.typed", "")
   return files.push ("leanto_rt.py", runtimeSource)
 

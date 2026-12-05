@@ -102,6 +102,93 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `PMap extends Map` (#6); exported owned variants for host-driven step
     loops (#10, documented in costs.md); a dev-mode argument check in
     generated code (#15; `rt.uint`/`rt.str` added); readability (#19).
+- **Python audit fixes (2026-12-05).** audit/py/REPORT.md's F1–F15 (one
+  commit each; the REPORT marks each). What was learned:
+  - *CPython's int ↔ str limit (4300 digits) is a correctness bug for a
+    Lean translator*: `toString (2^20000)` raised. `rt.nat_repr` and the
+    codecs convert in 500-digit chunks by divide and conquer, below any
+    limit a program can set (the least is 640). No cap on decoded digits:
+    a million digits take about 1 s each way; bound request sizes.
+  - *Deep JSON*: `json.loads`/`dumps` recurse in C and stop a few thousand
+    levels down whatever the recursion limit; on `RecursionError` the
+    runtime falls back to an iterative parser and writer. Measuring this
+    found that decoders built a path string per level, quadratic in depth
+    (a 0.5 MB, 19,000-deep value took 907 MB; a hostile 66,000-deep one
+    3.4 GB): a `DecodeError` now collects the path's steps as it unwinds
+    (49 MB). The recursion limit is raised (to 200,000) and never lowered:
+    restoring it raced between threads (12 of 200 deep decodes failed).
+  - *PMap reads without the lock*: an update detaches the old version
+    (`_data = None`) before changing the shared dict, and a read checks
+    after reading that the dict is still its version's. Sound under the
+    GIL; the stress test needs dataclass keys (Python `__hash__`/`__eq__`)
+    to switch threads mid-read: with int keys a broken variant passes too.
+    `k in m` 13x a dict → 3.4x; `get` misses 12x → 2x.
+  - *mypy --strict*: 15 of 16 errors were the printer's (a fold's `()`
+    initial value typed the accumulator `tuple[()]`; `"".join` typed a fold
+    of builders `Iterable[str]`; `a ** b` is `Any`). The last is mypy's:
+    solving `A | None` against `B | C | None` gives `A = object`.
+  - *External review (Gemini), checked*: the UTF-8 cache's eviction raced
+    (`next(iter(dict))`, confirmed: RuntimeError in 7 of 8 threads; fixed
+    lock-free); `_deep` mutating the limit per node (half right: only the
+    outermost call set and restored it, the race above); F3 making "a second
+    module object" (wrong: it bound the module's `__init__` method-wrapper,
+    an AttributeError); a local `_` colliding with an unused parameter `_`
+    (wrong: every shape tried matched Lean).
+  - *Fuzzing (FZ-09)*: a tree 1000 deep built by host code failed (the
+    fuzz harness passed only because decoding its input had raised the
+    limit). The runtime now raises the recursion limit when imported, never
+    lowering it: 50,000 deep works.
+  - Left to other work: recursion through C (generators inside
+    `tuple(...)`; moving recursion off the stack), helper names taken from
+    Lean specializations, `while True` loops where `for` would do (F15).
+- **Go backend audit, fixed (2026-12-05).** audit/go/REPORT.md (G1–G20,
+  each with a reproduction under audit/go; `bin/dev sh audit/go/run.sh
+  --test` reruns them) found what the fixtures never exercised:
+  - *Go infers type arguments through an interface only from its method
+    set.* A generic inductive is a sealed interface whose marker method
+    (`isTree()`) did not mention the parameter, so every call of a generic
+    function over it said `cannot infer A`, recursive calls included. The
+    marker now takes the parameters (`isTree(A)`), which costs nothing at
+    run time. A parameter seen only through `none` (or `[]`) has no type to
+    infer in Go or Rust, and none the generic code can observe: it is
+    instantiated at `rt.Unit` / `()`. The new `generic.tree` case found the
+    Rust half.
+  - *Go's stack overflow is not a panic.* It ends the process, so a
+    recursive JSON parser lets one request of 1.5 MB kill a server. The
+    parser now counts nesting (`rt.MaxJSONDepth`, 100,000: about 80 MB of
+    stack for the parser and the decoders' own recursion).
+  - *Eager JSON paths are quadratic.* Every decoder level built
+    `path + "[i]"` before knowing whether it would fail: O(depth²) time and
+    live memory. Go's paths are now a parent link rendered on failure. The
+    same pattern is in the Ruby, Python, Java and Rust runtimes (fuzz
+    findings FZ-08 to FZ-12; TypeScript's rope strings keep it linear),
+    not fixed here.
+  - *Go makes invalid values easy.* Zero values (`""` for an enum, `nil`
+    for a union field) and conversions (`Color("purple")`) type-check.
+    Turning enums into opaque structs would change every host's code;
+    instead encoders and exhaustive matches check (`*rt.InvalidValueError`,
+    naming the Lean type and the value), and a match with a wildcard lists
+    the constructors the wildcard covers so `default` only meets invalid
+    values. Strings and runes passed to functions are not checked: an O(n)
+    check on every call (recursive ones included) would change costs; the
+    guide states the precondition.
+  - *Package `lean` exported in-place helpers.* Go has module privacy:
+    Lean's library functions moved to `internal/leanfn`; the types hosts
+    need (`Ordering`, `BEq`) stayed in `lean`, so no import cycle.
+  - *Names.* `init`, `main`, an import alias equal to a helper's name, a
+    module `X.Main`, a top-level `Rt`, and modules equal up to case
+    (checked for every language in `leanto gen`).
+  - *Not fixed, documented* (guide.md, "Go: values the host makes";
+    limitations.md; costs.md): deep tree and mutual recursion (G11, Go's
+    1 GB stack, about 10× shallower than compiled Lean), big-number
+    constant factors (G15), slices kept not copied (G18), colliding
+    exported names numbered (G19), lint-level style (G20).
+  - An external review's hypotheses, checked: `rt.StackPop` kept popped
+    values alive (confirmed, bounded by the stack's high-water mark; now
+    clears the slot); `StrFindStr` with an empty pattern past the end (not
+    reachable: positions are valid by type, at most the size; the empty
+    pattern at every valid position is now a conformance case); a module
+    ending in `Main` became `package main` (confirmed, G7).
 - **Python arrays update in place (2026-12-05).** Python was the one
   language left out of Leanto/Own.lean (2026-12-04 entry below): its arrays
   are tuples, so every update copied, and the state-machine benchmarks took
