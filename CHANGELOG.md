@@ -112,6 +112,14 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   before writing anything, naming both modules; so are Java's `A` and `A.A`
   (both `a/A.java`) and a module that would overwrite a runtime file (Ruby's
   top-level `Runtime`).
+- R17 (audit/rs): the generated `Cargo.toml` says `rust-version = "1.88"`
+  (the runtime uses let-chains: older toolchains now get cargo's version
+  message instead of syntax errors) and `license = "MIT"` (runtime/rs said
+  Apache-2.0, unlike LICENSE). A crate whose code uses `Nat` or `Int` no
+  longer has a `bigint` feature: num-bigint, num-integer and num-traits are
+  plain dependencies, so `--no-default-features` (a dependent's
+  `default-features = false`) builds it. A crate without them keeps the
+  optional feature, off by default, which only adds `Nat`/`Int` to its `rt`.
 
 ## [0.2.0] - 2026-11-30
 

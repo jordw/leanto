@@ -97,7 +97,7 @@ lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 | `py` | a package (`billing/refund.py`, `__init__.py`, `py.typed`) and `leanto_rt.py` |
 | `java` | `billing/Refund.java`-style sources and the runtime package `leanto/rt/` |
 | `go` | a Go module (`go.mod`, one package per module, runtime package `rt`); `--module <path>` sets its path (default `leanto.gen`) |
-| `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`) |
+| `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`): Rust 1.88 or later (`rust-version`), MIT like its runtime; num-bigint & co. only when the code uses `Nat` or `Int` (otherwise an optional `bigint` feature, off by default, adds them) |
 
 Each run writes the code reachable from its root module, plus the runtime.
 That can include one `Lean` module, with the functions from Lean's library

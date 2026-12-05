@@ -7,6 +7,23 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
+  R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
+  says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the
+  Fixtures crate, which 1.88 builds and 1.87 rejects with 20 E0658 "`let`
+  expressions in this position are unstable" (with `rust-version` set,
+  cargo now stops 1.87 with "requires rustc 1.88" first). The `bigint`
+  feature was not additive: a crate using `Nat` had it on by default and
+  failed to build without it. Two fixes were weighed: gate the generated
+  code too (every `Nat` function behind `cfg`, so the crate's API changes
+  with a feature), or have no feature where the code needs it (chosen): such
+  a crate depends on num-* plainly and its copy of rt.rs drops the
+  `#[cfg(feature = "bigint")]` lines, so it builds the same with any
+  features. A crate without `Nat`/`Int` keeps the optional feature, off by
+  default, which only adds to `rt`. bin/test builds the Fixtures crate with
+  `--no-default-features` and the plain-numbers crate with
+  `--all-features`. runtime/rs/Cargo.toml (not built by the tests) now has
+  the same optional feature, on by default there, so it builds both ways.
 - **Module file names collide (2026-12-05, audit/rs R6).** Every backend
   derives a module's file from its name, and the renamings are not
   injective: Ruby, Python and Rust snake-case each component (`HTTPServer`,

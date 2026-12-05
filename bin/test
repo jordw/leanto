@@ -240,6 +240,9 @@ echo "== rust: a crate of plain numbers has no bignum dependency (Fixtures/Plain
 dev --dev lake exe leanto gen Fixtures.PlainNumbers --to rs --out "/work/$rel/plainrs" > /dev/null
 grep -q '^default = \[\]' "$tmp/plainrs/Cargo.toml" || { echo "Fixtures.PlainNumbers: the crate enables bigint" >&2; exit 1; }
 dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline -- -D warnings && ! cargo tree --offline -e normal | grep -q num-"
+echo "== rust: --no-default-features builds a crate that uses Nat (audit/rs R17: features only add)"
+rs "cargo build -q --locked -p fixtures --no-default-features"
+dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd $rel/plainrs && cargo clippy -q --offline --all-features -- -D warnings"
 echo "== rust: cargo test"
 rs "cargo test -q --locked"
 # --- end rust ---

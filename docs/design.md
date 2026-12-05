@@ -587,8 +587,8 @@ holds an encoder and a validating decoder (`encode(&v) -> String`,
 `decode(&str) -> Result<T, rt::DecodeError>`); the runtime has the builtin
 codecs (`rt::nat_codec()`, `rt::list_codec(c)`, `rt::map_codec(k, v)`, …)
 and its own small JSON parser, so codecs add no dependency (only
-`nat_codec`/`int_codec` need the `bigint` feature, which a crate using
-`Nat`/`Int` has on anyway). Errors are the TypeScript decoders', word for
+`nat_codec`/`int_codec` need `Nat`/`Int`, which a crate using them always
+builds; a crate without them gets them from its optional `bigint` feature). Errors are the TypeScript decoders', word for
 word. tests/rs/tests/codec.rs replays the same vectors as the TS test and
 checks the same malformed inputs, plus `Nat53`/`Int53` numbers and map
 fields.
