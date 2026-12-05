@@ -39,6 +39,18 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   `Spec.stableAgreement` (proposals/PaxosStable.lean, proved in
   Proofs/PaxosStable.lean): once any Paxos node has chosen a value, no node
   ever chooses a different one, at any later point of any execution.
+- The TypeScript runtime as an npm package, `@leanto/runtime`, at
+  leanto's own version: `leanto gen --to ts --ts-runtime package` imports
+  it instead of writing `runtime.ts`, so several generated trees (or
+  projects) share one runtime and its `rt.DecodeError` and maps. Every
+  generated file that imports it calls `rt.requireVersion("<version>")`: a
+  runtime of another version fails `tsc` and throws when the code is
+  loaded. `--ts-runtime file` (writing `runtime.ts`) stays the default.
+  `bin/release` packs `dist/leanto-runtime-<version>.tgz`; the release
+  workflow attaches it to the release and publishes it to npm when the
+  repository has the secret `NPM_TOKEN`. Not published yet.
+- The TypeScript runtime exports `VERSION` and `requireVersion` (also in
+  the `runtime.ts` file mode).
 - docs/costs.md: what every primitive and printer pattern costs in Lean
   and in each language, marking where a language is asymptotically worse.
   `bin/test` fails when a primitive has no row; `bin/test --perf` times 28

@@ -13,6 +13,7 @@ import Leanto.Summary
 import Leanto.Backend.TS
 import Leanto.Backend.TSImports
 import Leanto.Backend.TSCodec
+import Leanto.Backend.TSPackage
 import Leanto.Backend.Ruby
 import Leanto.Backend.Rust
 import Leanto.Backend.Go

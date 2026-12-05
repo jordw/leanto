@@ -122,6 +122,9 @@ language. Where the generated code still grows faster than the Lean
 
 ## Tooling
 
-Not yet: published runtime packages (each runtime is a file written next to
-the generated code; manifests are in `runtime/*/`) and more than one `--to`
-per `leanto gen` run.
+Not yet: published runtime packages other than TypeScript's (each runtime
+is a file written next to the generated code; manifests are in
+`runtime/*/`), and more than one `--to` per `leanto gen` run. TypeScript's
+runtime is built and tested as the npm package `@leanto/runtime`
+(`--ts-runtime package`, [typescript.md](typescript.md#one-runtime-for-several-trees-the-npm-package)),
+but not published to npm yet.

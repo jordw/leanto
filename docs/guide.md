@@ -92,7 +92,7 @@ lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 
 | `--to` | writes into `--out` |
 |---|---|
-| `ts` | one `.ts` file per Lean module (`Billing/Refund.ts`) and `runtime.ts` |
+| `ts` | one `.ts` file per Lean module (`Billing/Refund.ts`) and `runtime.ts` (with `--ts-runtime package`, no `runtime.ts`: the code imports the npm package `@leanto/runtime`, [typescript.md](typescript.md#one-runtime-for-several-trees-the-npm-package)) |
 | `rb` | one `.rb` file per module (`billing/refund.rb`, `module Billing::Refund`) and `runtime.rb` |
 | `py` | a package (`billing/refund.py`, `__init__.py`, `py.typed`) and `leanto_rt.py` |
 | `java` | `billing/Refund.java`-style sources and the runtime package `leanto/rt/` |
