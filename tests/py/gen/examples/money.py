@@ -15,7 +15,7 @@ def digits(n: int) -> tuple[str, ...]:
     depth: int = 0
     while True:
         if n < 10:
-            result: tuple[str, ...] = rt.list_cons(rt.char_of_nat(48 + n), ())
+            result: tuple[str, ...] = (rt.char_of_nat(48 + n),)
             while True:
                 if depth == 0:
                     return result
@@ -24,7 +24,7 @@ def digits(n: int) -> tuple[str, ...]:
                     n2 = rt.stack_top(n_stack)
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
-                    result = r2 + rt.list_cons(rt.char_of_nat(48 + rt.nat_mod(n2, 10)), ())
+                    result = r2 + (rt.char_of_nat(48 + rt.nat_mod(n2, 10)),)
                     continue
         else:
             n_stack = rt.stack_push(n_stack, n)

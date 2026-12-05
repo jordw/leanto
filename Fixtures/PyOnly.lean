@@ -42,4 +42,18 @@ the value (audit/py F8). -/
 
 #guard regGet (mkReg (Std.HashMap.ofList [("a", 1)]) "me") "a" = 1
 
+/-- Enum constants in a list literal: `rt.list_cons("none", …)` widened them
+to `str`, which pyright --strict rejected as a `Kw` (audit/py F9); a tuple
+literal keeps their literal types. -/
+@[leanto] inductive Kw where
+  | none | true | «class» | «import»
+  deriving BEq, Repr
+
+@[leanto] def kwCode : Kw → Nat
+  | .none => 0 | .true => 1 | .class => 2 | .import => 3
+
+@[leanto] def kwCodes : List Nat := [Kw.none, .true, .class, .import].map kwCode
+
+#guard kwCodes = [0, 1, 2, 3]
+
 end Fixtures.PyOnly

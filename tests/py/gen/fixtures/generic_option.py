@@ -336,7 +336,7 @@ def run_generic(w: str, arg: str) -> str:
         return _show_trail(u) + " | " + _show_trail(t)
     elif w == "trailLoop":
         t2 = _trail_opts(xs)
-        u2 = _trail_loop(t2, xs + rt.list_cons(None, ()))
+        u2 = _trail_loop(t2, xs + (None,))
         return _show_trail(u2) + " | " + _show_trail(t2)
     else:
         return "unknown"

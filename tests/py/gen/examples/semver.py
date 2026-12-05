@@ -415,13 +415,13 @@ def _comparator_test(c: Comparator, v: Version) -> bool:
 
 def _between(v: Version, major: int, minor: int, patch: int) -> tuple[Comparator, ...]:
     """Lean: `Examples.Semver.between` (Examples/Semver.lean:148)."""
-    return rt.list_cons(Comparator(op="ge", version=v), rt.list_cons(Comparator(op="lt", version=Version(major=major, minor=minor, patch=patch, pre=(), build=())), ()))
+    return (Comparator(op="ge", version=v), Comparator(op="lt", version=Version(major=major, minor=minor, patch=patch, pre=(), build=())))
 
 
 def _parse_comparator(s: str) -> tuple[Comparator, ...] | None:
     """Lean: `Examples.Semver.parseComparator` (Examples/Semver.lean:152)."""
     def f3(v3: Version) -> tuple[Comparator, ...]:
-        return rt.list_cons(Comparator(op="eq", version=v3), ())
+        return (Comparator(op="eq", version=v3),)
     def jp() -> tuple[Comparator, ...] | None:
         return rt.option_map(f3, version_parse(s))
     x48 = tuple(s)
@@ -438,7 +438,7 @@ def _parse_comparator(s: str) -> tuple[Comparator, ...] | None:
                 head2 = tail[0]
                 tail2 = tail[1:]
                 if head2 == "=":
-                    return rt.option_map(lambda v: rt.list_cons(Comparator(op="ge", version=v), ()), version_parse("".join(tail2)))
+                    return rt.option_map(lambda v: (Comparator(op="ge", version=v),), version_parse("".join(tail2)))
                 else:
                     y = tail
         else:
@@ -450,11 +450,11 @@ def _parse_comparator(s: str) -> tuple[Comparator, ...] | None:
                     head3 = tail[0]
                     tail3 = tail[1:]
                     if head3 == "=":
-                        return rt.option_map(lambda v8: rt.list_cons(Comparator(op="le", version=v8), ()), version_parse("".join(tail3)))
+                        return rt.option_map(lambda v8: (Comparator(op="le", version=v8),), version_parse("".join(tail3)))
                     else:
                         y2 = tail
             elif head == "=":
-                return rt.option_map(lambda v6: rt.list_cons(Comparator(op="eq", version=v6), ()), version_parse("".join(tail)))
+                return rt.option_map(lambda v6: (Comparator(op="eq", version=v6),), version_parse("".join(tail)))
             elif head == "^":
                 def _f(v5: Version) -> tuple[Comparator, ...]:
                     x22 = v5.major
@@ -471,8 +471,8 @@ def _parse_comparator(s: str) -> tuple[Comparator, ...] | None:
                 return rt.option_map(lambda v4: _between(v4, v4.major, v4.minor + 1, 0), version_parse("".join(tail)))
             else:
                 return jp()
-            return rt.option_map(lambda v7: rt.list_cons(Comparator(op="lt", version=v7), ()), version_parse("".join(y2)))
-        return rt.option_map(lambda v2: rt.list_cons(Comparator(op="gt", version=v2), ()), version_parse("".join(y)))
+            return rt.option_map(lambda v7: (Comparator(op="lt", version=v7),), version_parse("".join(y2)))
+        return rt.option_map(lambda v2: (Comparator(op="gt", version=v2),), version_parse("".join(y)))
 
 
 def _parse_set(set_: str) -> tuple[Comparator, ...] | None:

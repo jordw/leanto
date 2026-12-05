@@ -70,7 +70,7 @@ def record_all(n: int) -> int:
 
 def append_all(n: int) -> int:
     """Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48)."""
-    return len(functools.reduce(lambda acc, i: acc + rt.list_cons(i, ()), tuple(range(n)), cast(tuple[int, ...], ())))
+    return len(functools.reduce(lambda acc, i: acc + (i,), tuple(range(n)), cast(tuple[int, ...], ())))
 
 
 def take_below(limit: int, xs: tuple[int, ...]) -> tuple[int, ...]:

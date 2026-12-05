@@ -252,7 +252,7 @@ def _broadcast(n: Node, m: Msg) -> tuple[Packet, ...]:
 
 def _reply(n: Node, dst: int, m: Msg) -> tuple[Packet, ...]:
     """Lean: `Examples.Paxos.reply` (Examples/Paxos.lean:90)."""
-    return rt.list_cons(Packet(src=n.id, dst=dst, msg=m), ())
+    return (Packet(src=n.id, dst=dst, msg=m),)
 
 
 def _pick_value(own: str, promises: tuple[tuple[int, tuple[Ballot, str] | None], ...]) -> str:

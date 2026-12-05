@@ -26,3 +26,8 @@ def test_host_dicts_are_copied_at_the_boundary() -> None:
     r3 = P.reg_codec.decode('{"m":[["a","1"]],"owner":"x"}')
     assert not hasattr(r3.m, "__setitem__")
     assert P.reg_get(r3, "a") == 1
+
+
+def test_enum_constants_in_a_list_literal() -> None:
+    # audit/py F9 (pyright --strict over tests/py/pyonly is the real check)
+    assert P.kw_codes() == (0, 1, 2, 3)

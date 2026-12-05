@@ -1090,7 +1090,7 @@ def leanto_impl_split_from(p: Callable[[str], bool], incl: bool, x: tuple[str, .
 def leanto_impl_string_split_s(s: str, p: str) -> tuple[str, ...]:
     """Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330)."""
     if p == "":
-        return rt.list_cons("", tuple(c for c in tuple(s)) + rt.list_cons("", ()))
+        return rt.list_cons("", tuple(c for c in tuple(s)) + ("",))
     else:
         return rt.string_split_on(s, p)
 
@@ -1112,7 +1112,7 @@ def leanto_impl_string_split_inclusive_s(s: str, p: str) -> tuple[str, ...]:
         if y == "":
             return x17 + ()
         else:
-            return x17 + rt.list_cons(y, ())
+            return x17 + (y,)
 
 
 ordering_codec: rt.Codec[Ordering] = rt.enum_codec("Ordering", ("lt", "eq", "gt"))

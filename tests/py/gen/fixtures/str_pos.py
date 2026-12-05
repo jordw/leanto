@@ -71,7 +71,7 @@ def _walk(s: str, p: int, x: int) -> tuple[str, ...]:
         else:
             n = rt.nat_sub(x, 1)
             if p == rt.string_utf8_size(s):
-                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(rt.nat_repr(p) + "$", ()))
+                result2: tuple[str, ...] = rt.rev_own((rt.nat_repr(p) + "$",))
                 while True:
                     if depth == 0:
                         return rt.unrev(result2)
@@ -151,7 +151,7 @@ def _walk_slice(sl: str, p: int, x: int) -> tuple[str, ...]:
         else:
             n = rt.nat_sub(x, 1)
             if p == rt.string_utf8_size(sl):
-                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(rt.nat_repr(p) + "$", ()))
+                result2: tuple[str, ...] = rt.rev_own((rt.nat_repr(p) + "$",))
                 while True:
                     if depth == 0:
                         return rt.unrev(result2)
@@ -195,7 +195,7 @@ def _walk_iter(it: String_Legacy_Iterator, x: int) -> tuple[str, ...]:
                 it, x = string_legacy_iterator_next(it), n
                 continue
             else:
-                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(rt.nat_repr(it.i) + "$", ()))
+                result2: tuple[str, ...] = rt.rev_own((rt.nat_repr(it.i) + "$",))
                 while True:
                     if depth == 0:
                         return rt.unrev(result2)
@@ -226,7 +226,7 @@ def _walk_raw(s: str, p: int, x: int) -> tuple[int, ...]:
         else:
             n = rt.nat_sub(x, 1)
             if rt.string_utf8_size(s) <= p:
-                result2: tuple[int, ...] = rt.rev_own(rt.list_cons(p, ()))
+                result2: tuple[int, ...] = rt.rev_own((p,))
                 while True:
                     if depth == 0:
                         return rt.unrev(result2)
@@ -264,7 +264,7 @@ def _fields(s: str, p: int, x: int) -> tuple[str, ...]:
             q = rt.get_d(rt.string_find(s, lambda c: c == ",", p), rt.string_utf8_size(s))
             f = rt.string_extract(s, p, q)
             if q == rt.string_utf8_size(s):
-                result2: tuple[str, ...] = rt.rev_own(rt.list_cons(f, ()))
+                result2: tuple[str, ...] = rt.rev_own((f,))
                 while True:
                     if depth == 0:
                         return rt.unrev(result2)

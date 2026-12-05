@@ -241,7 +241,7 @@ def tree_path(x: int) -> Tree:
                     n2 = rt.stack_top(n_stack)
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
-                    result = Node(label=rt.nat_repr(n2), children=rt.list_cons(r2, ()))
+                    result = Node(label=rt.nat_repr(n2), children=(r2,))
                     continue
         else:
             n = rt.nat_sub(x, 1)
@@ -360,7 +360,7 @@ def value_sample(x: int) -> Value:
                     n_stack = rt.stack_pop(n_stack)
                     r2 = result
                     x282 = r2
-                    result = Obj(kvs=rt.list_cons(("n", Num(n=n2)), rt.list_cons(("inner", x282), rt.list_cons(("list", Arr(xs=rt.array_push(rt.array_push((), x282), Num(n=10)))), ()))))
+                    result = Obj(kvs=(("n", Num(n=n2)), ("inner", x282), ("list", Arr(xs=rt.array_push(rt.array_push((), x282), Num(n=10))))))
                     continue
         else:
             n = rt.nat_sub(x, 1)

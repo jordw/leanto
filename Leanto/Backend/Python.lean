@@ -585,7 +585,17 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_reverse", [xs] => return (s!"{← expr xs 16}[::-1]", 16)
   | "list_nil", [] => return ("()", 17)
   -- typed functions, not `(h, *t)`: see `list_cons` in runtime/py
-  | "list_cons", [h, t] => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
+  | "list_cons", [h, t] => do
+    -- a list literal (`[a, b, c]`): a tuple literal, which also keeps the
+    -- elements' literal types (enum constants: audit/py F9, F15)
+    let rec lit : IR.Expr → Option (List IR.Expr)
+      | .prim "list_cons" [x, rest] => (lit rest).map (x :: ·)
+      | .prim "list_nil" [] => some []
+      | _ => none
+    match lit (.prim "list_cons" [h, t]) with
+    | some [x] => return (s!"({← expr x 1},)", 17)
+    | some xs => return (s!"({← args xs})", 17)
+    | none => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
   | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
   -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
   | "array_own", [xs] => return (s!"{← rt "own"}({← args [xs]})", 16)

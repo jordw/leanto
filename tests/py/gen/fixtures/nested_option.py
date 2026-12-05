@@ -200,7 +200,7 @@ def mk_slots(o: rt.Some[int | None] | None, b: bool) -> Slots:
         y = rt.Some(None)
     else:
         y = None
-    return Slots(nested=o, unit=y, values=rt.list_cons(None, rt.list_cons(rt.Some(None), rt.list_cons(rt.Some("s"), ()))))
+    return Slots(nested=o, unit=y, values=(None, rt.Some(None), rt.Some("s")))
 
 
 def describe_slots(s: Slots) -> str:

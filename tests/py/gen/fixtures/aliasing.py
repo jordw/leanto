@@ -74,7 +74,7 @@ def _append_each(acc: tuple[int, ...], x: tuple[int, ...]) -> tuple[int, ...]:
             return acc
         else:
             head = x[i]
-            acc, i = acc + rt.list_cons(head, ()), i + 1
+            acc, i = acc + (head,), i + 1
             continue
 
 
@@ -194,7 +194,7 @@ def _step_st(s: _St, i: int) -> _St:
     """Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103)."""
     x3 = s.votes
     x5 = rt.nat_mod(i, 3)
-    return _St(log=rt.array_push(s.log, i), votes=rt.panic_unless(x5 < len(x3), "Error: index out of bounds", rt.array_set(x3, x5, i)), items=s.items + rt.list_cons(i, ()), n=s.n + 1)
+    return _St(log=rt.array_push(s.log, i), votes=rt.panic_unless(x5 < len(x3), "Error: index out of bounds", rt.array_set(x3, x5, i)), items=s.items + (i,), n=s.n + 1)
 
 
 def _run_st(s: _St, x: int) -> _St:
@@ -248,7 +248,7 @@ def _hold_go(h: Hold, x: int) -> Hold:
             return h
         else:
             n = rt.nat_sub(x, 1)
-            h, x = Hold(log=rt.array_push(h.log, n), tags=h.tags + rt.list_cons(rt.nat_repr(n), ()), n=h.n + 1), n
+            h, x = Hold(log=rt.array_push(h.log, n), tags=h.tags + (rt.nat_repr(n),), n=h.n + 1), n
             continue
 
 
@@ -283,7 +283,7 @@ def run_alias(w: str, n: int) -> str:
         return _show_map(m3) + " " + _show_map(a2) + " " + _show_map(b2) + " " + _show_map(c) + " " + rt.nat_repr(rt.map_get_d(a2, "a", 0))
     elif w == "inList":
         m4 = _build(n)
-        ms = rt.list_cons(m4, rt.list_cons(rt.map_insert(m4, "1", 100), rt.list_cons(m4, ())))
+        ms = (m4, rt.map_insert(m4, "1", 100), m4)
         x84: Mapping[str, int] = {}
         m32 = rt.map_insert(rt.head_d(ms, x84), "0", 50)
         return list_to_string(x27, tuple(_show_map(m5) for m5 in ms)) + " " + _show_map(m32)
@@ -365,7 +365,7 @@ def run_alias(w: str, n: int) -> str:
                 return x236 + "false"
         elif w == "union":
             a4 = _build(n)
-            u = rt.map_insert_many(a4, rt.list_cons(("u", 5), rt.list_cons(("1", 11), ())))
+            u = rt.map_insert_many(a4, (("u", 5), ("1", 11)))
             u2 = rt.map_insert(u, "v", 6)
             x259: Mapping[str, None] = {}
             x262: tuple[str, ...] = ()
@@ -418,7 +418,7 @@ def run_alias(w: str, n: int) -> str:
                 l2 = _append_each(base3, x404)
                 return list_to_string(x28, base3) + " " + list_to_string(x28, l) + " " + list_to_string(x28, l2)
             elif w == "consShared":
-                t = rt.list_cons(100, rt.list_cons(200, ()))
+                t = (100, 200)
                 a9 = _cons_n(t, n)
                 b6 = _cons_n(t, n + 1)
                 c2 = _cons_n(a9, 2)
@@ -442,7 +442,7 @@ def run_alias(w: str, n: int) -> str:
                     x468: tuple[int, ...] = ()
                     return list_to_string(x28, _cons_len(x468, n)) + " " + list_to_string(x28, _cons_len(rt.list_cons(5, x468), n)) + " " + list_to_string(x28, _cons_head(rt.list_cons(1, x468), n))
                 elif w == "consBoth":
-                    x490 = _cons_both(rt.list_cons(9, ()), n)
+                    x490 = _cons_both((9,), n)
                     fst3 = x490[0]
                     snd3 = x490[1]
                     return list_to_string(x28, fst3) + " " + list_to_string(x28, snd3)
@@ -539,7 +539,7 @@ def run_alias(w: str, n: int) -> str:
                     elif w == "fieldInList":
                         x725: _St = _init_st()
                         s05 = _run_st(x725, n)
-                        ss = rt.list_cons(s05, rt.list_cons(_step_st(s05, 1), ()))
+                        ss = (s05, _step_st(s05, 1))
                         s33 = _step_st(rt.head_d(ss, x725), 2)
                         return list_to_string(x27, tuple(_show_st(s14) for s14 in ss)) + " " + _show_st(s33)
                     elif w == "fieldConst":
@@ -549,7 +549,7 @@ def run_alias(w: str, n: int) -> str:
                         return _show_st(a13) + " " + _show_st(b11) + " " + _show_st(x742)
                     elif w == "fieldHold":
                         x757 = rt.array_push((), n)
-                        x760 = rt.list_cons("t", ())
+                        x760 = ("t",)
                         h2 = Hold(log=x757, tags=x760, n=0)
                         a14 = hold_run(h2, n)
                         b12 = hold_step(a14, 3)

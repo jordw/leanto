@@ -207,7 +207,7 @@ def _prepend_go(acc: tuple[int, ...], x: int) -> tuple[int, ...]:
             return acc
         else:
             n = rt.nat_sub(x, 1)
-            acc, x = rt.list_cons(n, ()) + acc, n
+            acc, x = (n,) + acc, n
             continue
 
 

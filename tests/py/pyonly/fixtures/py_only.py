@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from .. import leanto_rt as rt
 
-__all__: list[str] = ["A", "Box", "Reg", "a_codec", "box_a", "box_codec", "box_tag", "mk_reg", "pair_with_a", "reg_codec", "reg_get"]
+__all__: list[str] = ["A", "Box", "Kw", "Reg", "a_codec", "box_a", "box_codec", "box_tag", "kw_code", "kw_codec", "kw_codes", "mk_reg", "pair_with_a", "reg_codec", "reg_get"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,9 @@ class Reg:
 
     def __post_init__(self) -> None:
         rt.freeze_map_field(self, "m", self.m)
+
+
+type Kw = Literal["none", "true", "class", "import"]
 
 
 def pair_with_a[A_](y: A_, n: int) -> tuple[A_, A]:
@@ -53,6 +57,24 @@ def mk_reg(m: Mapping[str, int], owner: str) -> Reg:
 def reg_get(r: Reg, k: str) -> int:
     """Lean: `Fixtures.PyOnly.regGet` (Fixtures/PyOnly.lean:41)."""
     return rt.map_get_d(r.m, k, 0)
+
+
+def kw_code(x: Kw) -> int:
+    """Lean: `Fixtures.PyOnly.kwCode` (Fixtures/PyOnly.lean:52)."""
+    match x:
+        case "none":
+            return 0
+        case "true":
+            return 1
+        case "class":
+            return 2
+        case "import":
+            return 3
+
+
+def kw_codes() -> tuple[int, ...]:
+    """Lean: `Fixtures.PyOnly.kwCodes` (Fixtures/PyOnly.lean:55)."""
+    return tuple(kw_code(a) for a in ("none", "true", "class", "import"))
 
 
 def _a_codec() -> rt.Codec[A]:
@@ -112,3 +134,7 @@ def _reg_codec() -> rt.Codec[Reg]:
 
 reg_codec: rt.Codec[Reg] = _reg_codec()
 """JSON codec of `Reg` (Lean `Fixtures.PyOnly.Reg`, docs/design.md §3.5)."""
+
+
+kw_codec: rt.Codec[Kw] = rt.enum_codec("Kw", ("none", "true", "class", "import"))
+"""JSON codec of `Kw` (Lean `Fixtures.PyOnly.Kw`, docs/design.md §3.5)."""

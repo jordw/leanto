@@ -200,7 +200,7 @@ def deep(which: str, n: int) -> str:
     elif which == "evens":
         return describe(evens(xs))
     elif which == "addDigits":
-        return describe(add_digits((9,) * n, rt.list_cons(1, ()), 0))
+        return describe(add_digits((9,) * n, (1,), 0))
     elif which == "triangle":
         return rt.nat_repr(triangle(n))
     elif which == "isort":
