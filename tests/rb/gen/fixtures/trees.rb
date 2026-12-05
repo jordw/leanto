@@ -50,7 +50,7 @@ module Fixtures
     module_function
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)
-    def value_sum_for_in_loop(_as2, as_, b)
+    def value_sum_for_inprime_loop(_as2, as_, b)
       i = 0
       while true
         if i >= as_.length
@@ -278,7 +278,7 @@ module Fixtures
         xs = x.xs
         s = 0
         x3 = xs
-        value_sum_for_in_loop(x3, x3, s)
+        value_sum_for_inprime_loop(x3, x3, s)
       when Value::Obj
         kvs = x.kvs
         value_sum_pairs(kvs)
@@ -356,7 +356,7 @@ module Fixtures
     end
 
     # Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133)
-    def value_get_(v, k)
+    def value_get?(v, k)
       k = ::Leanto::Rt.str!(k)
       case v
       when Value::Obj
@@ -874,6 +874,6 @@ module Fixtures
       )
     end
 
-    private_class_method :value_sum_for_in_loop
+    private_class_method :value_sum_for_inprime_loop
   end
 end

@@ -6,3 +6,4 @@ import Shelf.Table
 import Shelf.Deep
 import Shelf.Host
 import Shelf.Text
+import Shelf.Names

@@ -26,7 +26,7 @@ module Fixtures
     end
 
     # Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17)
-    def at_(xs, i)
+    def at?(xs, i)
       ::Leanto::Rt.nat!(i)
       xs[i]
     end
@@ -55,14 +55,14 @@ module Fixtures
     end
 
     # Lean: `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33)
-    def assoc_map_find_(inst, m, k)
+    def assoc_map_find?(inst, m, k)
       m.pairs.find { |x3| inst.beq.(x3[0], k) }&.then { |x| x[1] }
     end
 
     # Lean: `Fixtures.Finite.assocTest` (Fixtures/Finite.lean:36)
     def assoc_test(k)
       k = ::Leanto::Rt.str!(k)
-      assoc_map_find_(::Fixtures::LeanLib::BEq.new(beq: ->(a, b) { a == b }), AssocMap.new(pairs: [["a", 1], ["b", 2]]), k)
+      assoc_map_find?(::Fixtures::LeanLib::BEq.new(beq: ->(a, b) { a == b }), AssocMap.new(pairs: [["a", 1], ["b", 2]]), k)
     end
 
     # JSON codec of `AssocMap` (Lean `Fixtures.Finite.AssocMap`, docs/design.md §3.5).

@@ -61,7 +61,7 @@ module Examples
     end
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.mergeEntries.spec_0` (Examples/Raft.lean:168)
-    def merge_entries_legacy_range_for_in_loop(entries, prev, range, b, i)
+    def merge_entries_legacy_range_for_inprime_loop(entries, prev, range, b, i)
       while true
         if i < range.stop
           e = entries[i]
@@ -86,7 +86,7 @@ module Examples
     end
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Examples.Raft.Cluster.heartbeat.spec_0` (Examples/Raft.lean:303)
-    def cluster_heartbeat_legacy_range_for_in_loop(range, b, i)
+    def cluster_heartbeat_legacy_range_for_inprime_loop(range, b, i)
       while true
         if i < range.stop
           b, i = cluster_apply(b, i, Event::Heartbeat.new), i + range.step
@@ -338,7 +338,7 @@ module Examples
 
     # Lean: `Examples.Raft.mergeEntries` (Examples/Raft.lean:168)
     def merge_entries(log, prev, entries)
-      merge_entries_legacy_range_for_in_loop(entries, prev, ::Fixtures::LeanLib::Std_Legacy_Range.new(start: 0, stop: entries.length, step: 1), log, 0)
+      merge_entries_legacy_range_for_inprime_loop(entries, prev, ::Fixtures::LeanLib::Std_Legacy_Range.new(start: 0, stop: entries.length, step: 1), log, 0)
     end
 
     # Lean: `Examples.Raft.onAppendEntries` (Examples/Raft.lean:179)
@@ -607,7 +607,7 @@ module Examples
 
     # Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303)
     def cluster_heartbeat(c)
-      cluster_heartbeat_legacy_range_for_in_loop(::Fixtures::LeanLib::Std_Legacy_Range.new(start: 0, stop: c.nodes.length, step: 1), c, 0)
+      cluster_heartbeat_legacy_range_for_inprime_loop(::Fixtures::LeanLib::Std_Legacy_Range.new(start: 0, stop: c.nodes.length, step: 1), c, 0)
     end
 
     # Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309)
@@ -1025,6 +1025,6 @@ module Examples
       )
     end
 
-    private_class_method :inst_inhabited_msg_default, :inst_inhabited_node_default, :inst_inhabited_packet_default, :merge_entries_legacy_range_for_in_loop, :cluster_heartbeat_legacy_range_for_in_loop, :inst_b_eq_entry_beq, :msg_term, :inst_inhabited_packet, :inst_b_eq_role, :inst_inhabited_node, :term_at, :node_last_index, :node_last_term, :quorum, :send_, :append_for, :replicate, :advance_commit, :become_leader, :start_election, :observe_term, :on_request_vote, :on_vote, :merge_entries, :on_append_entries, :on_append_reply, :is_prefix, :cluster_observe
+    private_class_method :inst_inhabited_msg_default, :inst_inhabited_node_default, :inst_inhabited_packet_default, :merge_entries_legacy_range_for_inprime_loop, :cluster_heartbeat_legacy_range_for_inprime_loop, :inst_b_eq_entry_beq, :msg_term, :inst_inhabited_packet, :inst_b_eq_role, :inst_inhabited_node, :term_at, :node_last_index, :node_last_term, :quorum, :send_, :append_for, :replicate, :advance_commit, :become_leader, :start_election, :observe_term, :on_request_vote, :on_vote, :merge_entries, :on_append_entries, :on_append_reply, :is_prefix, :cluster_observe
   end
 end

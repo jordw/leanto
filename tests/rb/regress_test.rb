@@ -73,7 +73,7 @@ class RegressTest < Minitest::Test
     assert_equal R::Narrow.new(a: 1, b: 2), R.narrow(R::Wide.new(a: 1, b: 2, c: 3))
     assert_equal R::Wide.new(a: 2, b: 2, c: 3), R.bump_a(R::Wide.new(a: 1, b: 2, c: 3))
     assert_equal %w[x1 ?], [R.label_of(R.mk_item("x")), R.label_of(R::Labeled::Blank.new)]
-    assert_equal [4, 6, 406, 12], [R.foo_(3), R.foo_2(3), R.foo_both(3), R.doubles(1, 2)]
+    assert_equal [4, 6, 406, 12], [R.foo?(3), R.foo_(3), R.foo_both(3), R.doubles(1, 2)]
   end
 
   def test_utf8_bytes_and_uint_width_conversions

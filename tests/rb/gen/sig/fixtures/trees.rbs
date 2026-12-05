@@ -178,7 +178,7 @@ module Fixtures
 
     def self.value_sample: (::Integer) -> ::Fixtures::Trees::Value
 
-    def self.value_get_: (::Fixtures::Trees::Value, ::String) -> ::Fixtures::Trees::Value?
+    def self.value_get?: (::Fixtures::Trees::Value, ::String) -> ::Fixtures::Trees::Value?
 
     def self.expr_eval: (::Array[[::String, ::Integer]], ::Fixtures::Trees::Expr) -> ::Integer
 

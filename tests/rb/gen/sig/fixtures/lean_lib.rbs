@@ -80,9 +80,9 @@ module Fixtures
 
     def self.list_is_prefix_of: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A], ::Array[A]) -> bool
 
-    def self.list_is_prefix_of_: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A], ::Array[A]) -> ::Array[A]?
+    def self.list_is_prefix_of?: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A], ::Array[A]) -> ::Array[A]?
 
-    def self.list_is_suffix_of_: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A], ::Array[A]) -> ::Array[A]?
+    def self.list_is_suffix_of?: [A] (::Fixtures::LeanLib::BEq[A], ::Array[A], ::Array[A]) -> ::Array[A]?
 
     def self.list_find_idx__go: [A] (^(A) -> bool, ::Array[A], ::Integer) -> ::Integer?
 
@@ -116,11 +116,11 @@ module Fixtures
 
     def self.array_is_eqv_aux: [A] (::Array[A], ::Array[A], ^(A, A) -> bool, ::Integer) -> bool
 
-    def self.list_get_last_: [A] (::Fixtures::LeanLib::Inhabited[A], ::Array[A]) -> A
+    def self.list_get_last!: [A] (::Fixtures::LeanLib::Inhabited[A], ::Array[A]) -> A
 
-    def self.list_head_: [A] (::Fixtures::LeanLib::Inhabited[A], ::Array[A]) -> A
+    def self.list_head!: [A] (::Fixtures::LeanLib::Inhabited[A], ::Array[A]) -> A
 
-    def self.option_get_: [A] (::Fixtures::LeanLib::Inhabited[A], A?) -> A
+    def self.option_get!: [A] (::Fixtures::LeanLib::Inhabited[A], A?) -> A
 
     def self.list_of_fn: [A] (::Integer, ^(::Integer) -> A) -> ::Array[A]
 
@@ -162,11 +162,11 @@ module Fixtures
 
     def self.leanto_impl_string_is_nat_go: (::Array[::String], bool) -> bool
 
-    def self.leanto_impl_string_to_nat_: (::String) -> ::Integer?
+    def self.leanto_impl_string_to_nat?: (::String) -> ::Integer?
 
     def self.leanto_impl_string_is_int: (::String) -> bool
 
-    def self.leanto_impl_string_to_int_: (::String) -> ::Integer?
+    def self.leanto_impl_string_to_int?: (::String) -> ::Integer?
 
     def self.leanto_impl_string_take_end: (::String, ::Integer) -> ::String
 
@@ -198,27 +198,27 @@ module Fixtures
 
     def self.leanto_impl_string_trim_ascii_end: (::String) -> ::String
 
-    def self.leanto_impl_raw_get_: (::String, ::Integer) -> ::String?
+    def self.leanto_impl_raw_get?: (::String, ::Integer) -> ::String?
 
     def self.leanto_impl_raw_get_bang: (::String, ::Integer) -> ::String
 
-    def self.leanto_impl_pos_get_: (::String, ::Integer) -> ::String?
+    def self.leanto_impl_pos_get?: (::String, ::Integer) -> ::String?
 
     def self.leanto_impl_pos_get_bang: (::String, ::Integer) -> ::String
 
-    def self.leanto_impl_pos_next_: (::String, ::Integer) -> ::Integer?
+    def self.leanto_impl_pos_next?: (::String, ::Integer) -> ::Integer?
 
     def self.leanto_impl_pos_next_bang: (::String, ::Integer) -> ::Integer
 
-    def self.leanto_impl_pos_prev_: (::String, ::Integer) -> ::Integer?
+    def self.leanto_impl_pos_prev?: (::String, ::Integer) -> ::Integer?
 
     def self.leanto_impl_pos_prev_bang: (::String, ::Integer) -> ::Integer
 
-    def self.leanto_impl_pos_: (::String, ::Integer) -> ::Integer?
+    def self.leanto_impl_pos?: (::String, ::Integer) -> ::Integer?
 
     def self.leanto_impl_pos_bang: (::String, ::Integer) -> ::Integer
 
-    def self.leanto_impl_slice_: (::String, ::Integer, ::Integer) -> ::String?
+    def self.leanto_impl_slice?: (::String, ::Integer, ::Integer) -> ::String?
 
     def self.leanto_impl_slice_bang: (::String, ::Integer, ::Integer) -> ::String
 

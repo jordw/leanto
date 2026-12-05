@@ -39,7 +39,7 @@ module Other
     end
 
     # Lean: `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30)
-    def leanto_impl_string_to_nat_(s)
+    def leanto_impl_string_to_nat?(s)
       if leanto_impl_string_is_nat_go(s.chars, false)
         s.chars.reduce(0, &->(n, c) {
           if c == "_"

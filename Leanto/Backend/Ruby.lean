@@ -143,6 +143,56 @@ def codableTypes (mods : Array Module) : Std.HashSet Name := Id.run do
         changed := true
   return ok
 
+/-- The name of a function before `methodName` and numbering: as TypeScript
+names it, except that a final `?` or `!` stays (Ruby has `valid?` and
+`get!`), and `'` is `_prime` (`get'` → `get_prime`), so that `get`,
+`get?`, `get!`, `get'` and `get_` are five different Ruby names. -/
+def fnIdent (mod n : Name) : String :=
+  let rec prime : Name → Name
+    | .str p s => .str (prime p) (s.replace "'" "_prime")
+    | .num p k => .num (prime p) k
+    | .anonymous => .anonymous
+  let mod := prime mod
+  match prime n with
+  | .str p s =>
+    if s.length > 1 && (s.endsWith "?" || s.endsWith "!") then
+      TS.declIdent mod (.str p (s.dropEnd 1).toString) ++ (s.takeEnd 1).toString
+    else TS.declIdent mod (.str p s)
+  | n => TS.declIdent mod n
+
+/-- Whether a function's Ruby name reads back as its Lean name: `countBelow`
+(`count_below`), `get_`, `valid?`; not `CountBelow`. -/
+def canonicalFn (mod n : Name) : Bool :=
+  let id := fnIdent mod n
+  id == methodName id || (id.front.isLower && !id.contains '_')
+
+/-- The order in which a module's functions get their Ruby names, a clash
+(`countBelow`, `CountBelow` and `count_below` are all `count_below`) being
+numbered in it: exported (`@[leanto]`) functions first, a canonical name
+(`canonicalFn`) before the others, then by Lean name. Not the declaration
+order, so that adding a function to a library never takes the name of an
+exported one, except a canonical one taking it from a non-canonical one
+(which `leanto gen` warns about: `fnClashes`). -/
+def fnOrder (m : Module) : List Name :=
+  let key (f : FnDecl) : Nat × String := (if canonicalFn m.name f.name then 0 else 1, f.name.toString)
+  let lt (a b : FnDecl) : Bool := let (x, y) := (key a, key b); x.1 < y.1 || (x.1 == y.1 && x.2 < y.2)
+  let ex := (m.fns.filter (·.exported)).toArray.qsort lt |>.toList
+  (ex ++ m.fns.filter (!·.exported)).map (·.name)
+
+/-- Exported functions of one module with the same Ruby name, numbered
+(`fnOrder`): a warning for each. -/
+def fnClashes (mods : Array Module) : List String := Id.run do
+  let mut out := []
+  for m in mods do
+    let mut seen : Std.HashMap String Name := {}
+    for n in fnOrder m do
+      unless m.fns.any (fun f => f.name == n && f.exported) do continue
+      let r := methodName (fnIdent m.name n)
+      if let some prev := seen[r]? then
+        out := out ++ [s!"warning: `{prev}` and `{n}` are both the Ruby method `{r}` of module `{m.name}`: `{prev}` keeps it, `{n}` is numbered; renaming one of them in Lean gives each its own name"]
+      else seen := seen.insert r n
+  return out
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -724,7 +774,8 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
     | [.return_ (.lit _)] | [.return_ (.var _)] | [.return_ (.prim _ [])] => true
     | _ => false
   if ps.isEmpty && !f.exported && !atomic then
-    let memo := "@" ++ String.ofList ((name.splitOn ".").getLast!.toList.filter fun c => c.isAlphanum || c == '_')
+    let base := ((name.splitOn ".").getLast!.replace "?" "_query").replace "!" "_bang"
+    let memo := "@" ++ String.ofList (base.toList.filter fun c => c.isAlphanum || c == '_')
     let pad1 := padOf (ind + 1)
     let value ← match f.body with
       | [.return_ e] => withReader ({ · with ind := ind + 1 }) (expr e 1)
@@ -1038,11 +1089,10 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
       symbols := symbols.insert t.name { module := m.name, ident := constName (TS.declIdent m.name t.name), isType := true }
       types := types.insert t.name t
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
-    -- them, exported (`@[leanto]`) functions keeping their names first
-    let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) methodName (order.map (·.name))
+    -- them (`fnOrder`)
+    let ids := IR.declIdents (fnIdent m.name) methodName (fnOrder m)
     for f in m.fns do
-      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      let id := ids.getD f.name (fnIdent m.name f.name)
       symbols := symbols.insert f.name { module := m.name, ident := methodName id, isType := false }
     -- codecs: `line_item_codec`, a `_` added while it names a function
     let mut taken : Std.HashSet String := Std.HashSet.ofList (m.fns.filterMap fun f => symbols[f.name]?.map (·.ident))

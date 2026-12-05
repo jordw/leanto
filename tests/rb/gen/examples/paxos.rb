@@ -63,7 +63,7 @@ module Examples
     end
 
     # Lean: `List.forIn'.loop._at_.Examples.Paxos.Cluster.init.spec_1` (Examples/Paxos.lean:200)
-    def cluster_init_for_in_loop(_as2, as_, b)
+    def cluster_init_for_inprime_loop(_as2, as_, b)
       i = 0
       while true
         if i >= as_.length
@@ -456,7 +456,7 @@ module Examples
       ::Leanto::Rt.uint!(seed, 64)
       ids = (0...cfg.size).to_a
       c = Cluster.new(nodes: cluster_init_map_tr_loop(ids, ids, []), inflight: [], seed:, steps: 0, delivered: 0, dropped: 0)
-      cluster_init_for_in_loop(ids, ids, c)
+      cluster_init_for_inprime_loop(ids, ids, c)
     end
 
     # Lean: `Examples.Paxos.Cluster.tick` (Examples/Paxos.lean:208)
@@ -755,6 +755,6 @@ module Examples
       )
     end
 
-    private_class_method :inst_inhabited_ballot_default, :inst_inhabited_msg_default, :inst_inhabited_packet_default, :cluster_init_for_in_loop, :cluster_init_map_tr_loop, :inst_b_eq_ballot_beq, :ballot_lt, :ballot_le, :inst_inhabited_packet, :inst_b_eq_phase, :inst_b_eq_phase_beq, :quorum, :broadcast, :reply, :pick_value, :start_round, :on_prepare, :on_promise, :on_accept, :on_accepted, :on_nack, :cluster_apply_owned
+    private_class_method :inst_inhabited_ballot_default, :inst_inhabited_msg_default, :inst_inhabited_packet_default, :cluster_init_for_inprime_loop, :cluster_init_map_tr_loop, :inst_b_eq_ballot_beq, :ballot_lt, :ballot_le, :inst_inhabited_packet, :inst_b_eq_phase, :inst_b_eq_phase_beq, :quorum, :broadcast, :reply, :pick_value, :start_round, :on_prepare, :on_promise, :on_accept, :on_accepted, :on_nack, :cluster_apply_owned
   end
 end

@@ -161,9 +161,9 @@ module Fixtures
 
     def self.label_of: (::Fixtures::Regress::Labeled) -> ::String
 
-    def self.foo_: (::Integer) -> ::Integer
+    def self.foo?: (::Integer) -> ::Integer
 
-    def self.foo_2: (::Integer) -> ::Integer
+    def self.foo_: (::Integer) -> ::Integer
 
     def self.foo_both: (::Integer) -> ::Integer
 

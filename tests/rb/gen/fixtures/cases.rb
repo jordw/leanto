@@ -42,7 +42,7 @@ module Fixtures
     end
 
     # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:52)
-    def action_(s)
+    def action?(s)
       s = ::Leanto::Rt.str!(s)
       if s == "stop"
         :stop
@@ -133,7 +133,7 @@ module Fixtures
       w = ::Leanto::Rt.str!(w)
       arg = ::Leanto::Rt.str!(arg)
       ns = ::Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
-        x5 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(x4)
+        x5 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(x4)
         if x5.nil?
           0
         else
@@ -159,7 +159,7 @@ module Fixtures
         "size=" + ::Fixtures::Trees.tree_size(t3).to_s + " depth=" + ::Fixtures::Trees.tree_depth(t3).to_s + " labels=" + ::Fixtures::Trees.tree_labels(t3).length.to_s
       elsif w == "value"
         v = ::Fixtures::Trees.value_sample(a)
-        x79 = ::Fixtures::Trees.value_get_(v, "n")&.then { |a2| ::Fixtures::Trees.value_render(a2) }
+        x79 = ::Fixtures::Trees.value_get?(v, "n")&.then { |a2| ::Fixtures::Trees.value_render(a2) }
         if x79.nil?
           y2 = "-"
         else
@@ -280,9 +280,9 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(::Leanto::Rt.option_map(f2, ::Fixtures::LeanLib.leanto_impl_string_to_nat_(arg)))
+          show_opt(::Leanto::Rt.option_map(f2, ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)))
         elsif which == "toInt?"
-          show_opt(::Fixtures::LeanLib.leanto_impl_string_to_int_(arg)&.then { |a| a.to_s })
+          show_opt(::Fixtures::LeanLib.leanto_impl_string_to_int?(arg)&.then { |a| a.to_s })
         elsif which == "isNat"
           if ::Fixtures::LeanLib.leanto_impl_string_is_nat_go(arg.chars, false)
             "true"
@@ -320,7 +320,7 @@ module Fixtures
                 head4 = tail3[0]
                 tail4 = tail3.drop(1)
                 jp = ->(y7) {
-                  x71 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head4)
+                  x71 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head4)
                   if x71.nil?
                     y8 = 0
                   else
@@ -330,7 +330,7 @@ module Fixtures
                   ::Fixtures::Bounded.n53_ops(::Leanto::Rt.n53(y7), ::Leanto::Rt.n53(y8))
                 }
                 jp2 = ->(y9) {
-                  x76 = ::Fixtures::LeanLib.leanto_impl_string_to_int_(head4)
+                  x76 = ::Fixtures::LeanLib.leanto_impl_string_to_int?(head4)
                   if x76.nil?
                     y10 = f.(nil)
                   else
@@ -341,7 +341,7 @@ module Fixtures
                 }
                 if tail4.empty?
                   if x60
-                    x82 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head3)
+                    x82 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head3)
                     if x82.nil?
                       return jp.(0)
                     else
@@ -349,7 +349,7 @@ module Fixtures
                       return jp.(val3)
                     end
                   elsif which == "i53"
-                    x87 = ::Fixtures::LeanLib.leanto_impl_string_to_int_(head3)
+                    x87 = ::Fixtures::LeanLib.leanto_impl_string_to_int?(head3)
                     if x87.nil?
                       return jp2.(f.(nil))
                     else
@@ -357,7 +357,7 @@ module Fixtures
                       return jp2.(val4)
                     end
                   else
-                    x90 = ::Fixtures::LeanLib.leanto_impl_string_to_int_(head3)
+                    x90 = ::Fixtures::LeanLib.leanto_impl_string_to_int?(head3)
                     if x90.nil?
                       y11 = 0
                     else
@@ -369,7 +369,7 @@ module Fixtures
                   return "bad arg"
                 end
                 x94 = ::Leanto::Rt.i53(y11)
-                x95 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head4)
+                x95 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head4)
                 if x95.nil?
                   y12 = 0
                 else
@@ -406,7 +406,7 @@ module Fixtures
                 head6 = tail5[0]
                 tail6 = tail5.drop(1)
                 if tail6.empty?
-                  x142 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head5)
+                  x142 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head5)
                   if x142.nil?
                     y15 = 0
                   else
@@ -416,7 +416,7 @@ module Fixtures
                 else
                   return "bad arg"
                 end
-                x145 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head6)
+                x145 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head6)
                 if x145.nil?
                   y16 = 0
                 else
@@ -444,7 +444,7 @@ module Fixtures
             end
           elsif which == "finIdx"
             xs = ["zero", "one", "two", "three"]
-            x193 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(arg)
+            x193 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
             if x193.nil?
               y18 = 0
             else
@@ -452,9 +452,9 @@ module Fixtures
               y18 = val9
             end
             i = ::Leanto::Rt.nat_mod(y18, xs.length)
-            ::Fixtures::Finite.at_(xs, i)
+            ::Fixtures::Finite.at?(xs, i)
           elsif which == "vec"
-            x202 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(arg)
+            x202 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
             if x202.nil?
               y19 = 0
             else
@@ -486,7 +486,7 @@ module Fixtures
               else
                 tail8 = tail7.drop(1)
                 if tail8.empty?
-                  x243 = x239.map { |s| action_(s) }
+                  x243 = x239.map { |s| action?(s) }
                   if x243.empty?
                     "bad arg"
                   else
@@ -562,21 +562,21 @@ module Fixtures
                       else
                         y22 = :b
                       end
-                      x283 = ::Fixtures::LeanLib.leanto_impl_string_to_int_(head13)
+                      x283 = ::Fixtures::LeanLib.leanto_impl_string_to_int?(head13)
                       if x283.nil?
                         y23 = 0
                       else
                         val14 = x283
                         y23 = val14
                       end
-                      x286 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head14)
+                      x286 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head14)
                       if x286.nil?
                         y24 = 0
                       else
                         val15 = x286
                         y24 = val15
                       end
-                      x288 = join_points(::Fixtures::LeanLib.leanto_impl_string_to_nat_(head11), y22, y23, y24)
+                      x288 = join_points(::Fixtures::LeanLib.leanto_impl_string_to_nat?(head11), y22, y23, y24)
                       fst5 = x288[0]
                       snd5 = x288[1]
                       if fst5.paid
@@ -610,7 +610,7 @@ module Fixtures
             head16 = tail15[0]
             tail16 = tail15.drop(1)
             if tail16.empty?
-              x321 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(arg)
+              x321 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
               if x321.nil?
                 return deep(head16, 0)
               else
@@ -707,7 +707,7 @@ module Fixtures
                           head23 = tail15[0]
                           tail23 = tail15.drop(1)
                           if tail23.empty?
-                            x367 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(arg)
+                            x367 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
                             if x367.nil?
                               return ::Fixtures::Aliasing.run_alias(head23, 0)
                             else
@@ -726,7 +726,7 @@ module Fixtures
                             head24 = tail15[0]
                             tail24 = tail15.drop(1)
                             if tail24.empty?
-                              x377 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(arg)
+                              x377 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
                               if x377.nil?
                                 return ::Fixtures::Perf.run_perf(head24, 0)
                               else

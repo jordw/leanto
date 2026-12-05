@@ -23,7 +23,7 @@ module Fixtures
 
     def self.same: (::Fixtures::Cases::action, ::Fixtures::Cases::action) -> bool
 
-    def self.action_: (::String) -> ::Fixtures::Cases::action?
+    def self.action?: (::String) -> ::Fixtures::Cases::action?
 
     def self.join_points: (::Integer?, ::Fixtures::Cases::mode, ::Integer, ::Integer) -> [::Fixtures::Cases::Result, ::Integer]
 

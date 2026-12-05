@@ -2,6 +2,6 @@
 
 module Other
   module LeanLib
-    def self.leanto_impl_string_to_nat_: (::String) -> ::Integer?
+    def self.leanto_impl_string_to_nat?: (::String) -> ::Integer?
   end
 end

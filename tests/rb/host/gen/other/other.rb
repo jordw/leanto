@@ -11,7 +11,7 @@ module Other
   # Lean: `Other.parse` (Other.lean:4)
   def parse(s)
     s = ::Leanto::Rt.str!(s)
-    x = ::Other::LeanLib.leanto_impl_string_to_nat_(s)
+    x = ::Other::LeanLib.leanto_impl_string_to_nat?(s)
     if x.nil?
       ::Leanto::Rt::Err.new("not a number: " + s)
     else

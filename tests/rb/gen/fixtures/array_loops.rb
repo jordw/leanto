@@ -12,7 +12,7 @@ module Fixtures
     module_function
 
     # Lean: `_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop._at_.Fixtures.ArrayLoops.checkArr.spec_0` (Fixtures/ArrayLoops.lean:38)
-    def check_arr_for_in_unsafe_loop(as2, sz, i, b)
+    def check_arr_for_inprime_unsafe_loop(as2, sz, i, b)
       while true
         acc = 0
         if i < sz
@@ -30,7 +30,7 @@ module Fixtures
     end
 
     # Lean: `_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop._at_.Fixtures.ArrayLoops.firstBig.spec_0` (Fixtures/ArrayLoops.lean:17)
-    def first_big_for_in_unsafe_loop(k, as2, sz, i, b)
+    def first_big_for_inprime_unsafe_loop(k, as2, sz, i, b)
       while true
         if i < sz
           a = as2[i]
@@ -47,7 +47,7 @@ module Fixtures
     end
 
     # Lean: `_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop._at_.Fixtures.ArrayLoops.pairs.spec_0` (Fixtures/ArrayLoops.lean:45)
-    def pairs_for_in_unsafe_loop(a, as2, sz, i, b)
+    def pairs_for_inprime_unsafe_loop(a, as2, sz, i, b)
       while true
         if i < sz
           a2 = as2[i]
@@ -65,12 +65,12 @@ module Fixtures
     end
 
     # Lean: `_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop._at_.Fixtures.ArrayLoops.pairs.spec_1` (Fixtures/ArrayLoops.lean:45)
-    def pairs_for_in_unsafe_loop2(xs, as2, sz, i, b)
+    def pairs_for_inprime_unsafe_loop2(xs, as2, sz, i, b)
       while true
         if i < sz
           a = as2[i]
           sz2 = xs.length
-          i, b = i + 1, pairs_for_in_unsafe_loop(a, xs, sz2, 0, b)
+          i, b = i + 1, pairs_for_inprime_unsafe_loop(a, xs, sz2, 0, b)
           next
         else
           return b
@@ -79,7 +79,7 @@ module Fixtures
     end
 
     # Lean: `_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop._at_.Fixtures.ArrayLoops.stats.spec_0` (Fixtures/ArrayLoops.lean:58)
-    def stats_for_in_unsafe_loop(as2, sz, i, b)
+    def stats_for_inprime_unsafe_loop(as2, sz, i, b)
       while true
         if i < sz
           a = as2[i]
@@ -99,7 +99,7 @@ module Fixtures
     end
 
     # Lean: `_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop._at_.Fixtures.ArrayLoops.sumArr.spec_0` (Fixtures/ArrayLoops.lean:11)
-    def sum_arr_for_in_unsafe_loop(as2, sz, i, b)
+    def sum_arr_for_inprime_unsafe_loop(as2, sz, i, b)
       while true
         if i < sz
           a = as2[i]
@@ -112,7 +112,7 @@ module Fixtures
     end
 
     # Lean: `_private.Init.Data.Array.Basic.0.Array.forIn'Unsafe.loop._at_.Fixtures.ArrayLoops.sumUntil.spec_0` (Fixtures/ArrayLoops.lean:22)
-    def sum_until_for_in_unsafe_loop(as2, sz, i, b)
+    def sum_until_for_inprime_unsafe_loop(as2, sz, i, b)
       while true
         acc = 0
         if i < sz
@@ -136,14 +136,14 @@ module Fixtures
     def sum_arr(xs)
       acc = 0
       sz = xs.length
-      sum_arr_for_in_unsafe_loop(xs, sz, 0, acc)
+      sum_arr_for_inprime_unsafe_loop(xs, sz, 0, acc)
     end
 
     # Lean: `Fixtures.ArrayLoops.firstBig` (Fixtures/ArrayLoops.lean:17)
     def first_big(xs, k)
       ::Leanto::Rt.nat!(k)
       sz = xs.length
-      x6 = first_big_for_in_unsafe_loop(k, xs, sz, 0, [nil, nil])[0]
+      x6 = first_big_for_inprime_unsafe_loop(k, xs, sz, 0, [nil, nil])[0]
       if x6.nil?
         nil
       else
@@ -156,7 +156,7 @@ module Fixtures
     def sum_until(xs)
       acc = 0
       sz = xs.length
-      sum_until_for_in_unsafe_loop(xs, sz, 0, acc)
+      sum_until_for_inprime_unsafe_loop(xs, sz, 0, acc)
     end
 
     # Lean: `Fixtures.ArrayLoops.sumRange` (Fixtures/ArrayLoops.lean:30)
@@ -166,21 +166,21 @@ module Fixtures
       acc = 0
       x = ::Leanto::Rt.array_extract(xs, a, b)
       sz = x.length
-      sum_arr_for_in_unsafe_loop(x, sz, 0, acc)
+      sum_arr_for_inprime_unsafe_loop(x, sz, 0, acc)
     end
 
     # Lean: `Fixtures.ArrayLoops.checkArr` (Fixtures/ArrayLoops.lean:38)
     def check_arr(xs)
       acc = 0
       sz = xs.length
-      check_arr_for_in_unsafe_loop(xs, sz, 0, acc)
+      check_arr_for_inprime_unsafe_loop(xs, sz, 0, acc)
     end
 
     # Lean: `Fixtures.ArrayLoops.pairs` (Fixtures/ArrayLoops.lean:45)
     def pairs(xs)
       out = []
       sz = xs.length
-      pairs_for_in_unsafe_loop2(xs, xs, sz, 0, out)
+      pairs_for_inprime_unsafe_loop2(xs, xs, sz, 0, out)
     end
 
     # Lean: `Fixtures.ArrayLoops.stats` (Fixtures/ArrayLoops.lean:58)
@@ -188,7 +188,7 @@ module Fixtures
       seen = 0
       s = Stats.new(count: seen, max: seen, names: [])
       sz = ws.length
-      x4 = stats_for_in_unsafe_loop(ws, sz, 0, [s, seen])
+      x4 = stats_for_inprime_unsafe_loop(ws, sz, 0, [s, seen])
       x5 = x4[0]
       x5.with(count: x4[1])
     end
@@ -199,7 +199,7 @@ module Fixtures
         []
       else
         ::Leanto::Rt.string_split_on(arg, ",").map(&->(x) {
-          x2 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(x)
+          x2 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(x)
           if x2.nil?
             0
           else
@@ -277,6 +277,6 @@ module Fixtures
       )
     end
 
-    private_class_method :check_arr_for_in_unsafe_loop, :first_big_for_in_unsafe_loop, :pairs_for_in_unsafe_loop, :pairs_for_in_unsafe_loop2, :stats_for_in_unsafe_loop, :sum_arr_for_in_unsafe_loop, :sum_until_for_in_unsafe_loop, :nums
+    private_class_method :check_arr_for_inprime_unsafe_loop, :first_big_for_inprime_unsafe_loop, :pairs_for_inprime_unsafe_loop, :pairs_for_inprime_unsafe_loop2, :stats_for_inprime_unsafe_loop, :sum_arr_for_inprime_unsafe_loop, :sum_until_for_inprime_unsafe_loop, :nums
   end
 end

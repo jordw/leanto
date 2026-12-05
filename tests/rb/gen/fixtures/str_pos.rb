@@ -25,7 +25,7 @@ module Fixtures
     end
 
     # Lean: `Fixtures.StrPos.showChar?` (Fixtures/StrPos.lean:19)
-    def show_char_(o)
+    def show_char?(o)
       if o.nil?
         "none"
       else
@@ -35,7 +35,7 @@ module Fixtures
     end
 
     # Lean: `Fixtures.StrPos.showStr?` (Fixtures/StrPos.lean:21)
-    def show_str_(o)
+    def show_str?(o)
       if o.nil?
         "none"
       else
@@ -123,7 +123,7 @@ module Fixtures
           end
         else
           n = ::Leanto::Rt.nat_sub(x, 1)
-          x3 = ::Fixtures::LeanLib.leanto_impl_pos_prev_(s, p)
+          x3 = ::Fixtures::LeanLib.leanto_impl_pos_prev?(s, p)
           if x3.nil?
             result2 = []
             while true
@@ -361,7 +361,7 @@ module Fixtures
             tail3 = tail2.drop(1)
             if tail3.empty?
               c = ::Leanto::Rt.head_d(head2.chars, " ")
-              x79 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head3)
+              x79 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head3)
               if x79.nil?
                 y2 = 0
               else
@@ -378,7 +378,7 @@ module Fixtures
                   else
                     y = "false"
                   end
-                  x60 = i.to_s + ":" + ("" + ::Leanto::Rt.string_get(head, q)) + "/" + show_char_(::Fixtures::LeanLib.leanto_impl_raw_get_(head, q)) + "/" + y + "/" + (q + ::Fixtures::LeanLib.char_utf8_size(::Leanto::Rt.string_get(head, q))).to_s + "/" + ::Leanto::Rt.string_prev(head, q).to_s + "/"
+                  x60 = i.to_s + ":" + ("" + ::Leanto::Rt.string_get(head, q)) + "/" + show_char?(::Fixtures::LeanLib.leanto_impl_raw_get?(head, q)) + "/" + y + "/" + (q + ::Fixtures::LeanLib.char_utf8_size(::Leanto::Rt.string_get(head, q))).to_s + "/" + ::Leanto::Rt.string_prev(head, q).to_s + "/"
                   if ::Leanto::Rt.string_utf8_size(head) <= q
                     x60 + "true"
                   else
@@ -438,16 +438,16 @@ module Fixtures
                 x223 = size + 2
                 walk(head, 0, x210).join(" ") + " back=" + ::Fixtures::LeanLib.list_to_string(x29, walk_back(head, ::Leanto::Rt.string_utf8_size(head), x210)) + " raw=" + ::Fixtures::LeanLib.list_to_string(x29, walk_raw(head, 0, x223)) + " iter=" + walk_iter(::Fixtures::LeanLib.string_legacy_mk_iterator(head), x223).join(" ")
               elsif op == "pos"
-                ps = offsets.map { |i2| show_opt(::Leanto::Rt.option_map(f11, ::Fixtures::LeanLib.leanto_impl_pos_(head, i2))) }
+                ps = offsets.map { |i2| show_opt(::Leanto::Rt.option_map(f11, ::Fixtures::LeanLib.leanto_impl_pos?(head, i2))) }
                 ps.join(" ") + " bang=" + ::Fixtures::LeanLib.leanto_impl_pos_bang(head, y2).to_s
               elsif op == "posOps"
-                x250 = ::Fixtures::LeanLib.leanto_impl_pos_(head, y2)
+                x250 = ::Fixtures::LeanLib.leanto_impl_pos?(head, y2)
                 if x250.nil?
                   "invalid"
                 else
                   val2 = x250
-                  nx = ::Leanto::Rt.option_map(f2, ::Fixtures::LeanLib.leanto_impl_pos_next_(head, val2))
-                  pv = ::Leanto::Rt.option_map(f2, ::Fixtures::LeanLib.leanto_impl_pos_prev_(head, val2))
+                  nx = ::Leanto::Rt.option_map(f2, ::Fixtures::LeanLib.leanto_impl_pos_next?(head, val2))
+                  pv = ::Leanto::Rt.option_map(f2, ::Fixtures::LeanLib.leanto_impl_pos_prev?(head, val2))
                   if val2 == ::Leanto::Rt.string_utf8_size(head)
                     y8 = "true"
                   else
@@ -469,7 +469,7 @@ module Fixtures
                   else
                     y11 = "false"
                   end
-                  "get?=" + show_char_(::Fixtures::LeanLib.leanto_impl_pos_get_(head, val2)) + " next?=" + show_opt(nx) + " prev?=" + show_opt(pv) + " end=" + y8 + " start=" + y9 + " lt=" + y10 + " le=" + y11 + " from=" + br(::Leanto::Rt.string_extract(head, val2, ::Leanto::Rt.string_utf8_size(head))) + " to=" + br(::Leanto::Rt.string_extract(head, 0, val2)) + " ext=" + br(::Leanto::Rt.string_extract(head, 0, val2)) + " slice?=" + show_str_(::Leanto::Rt.option_map(f, ::Fixtures::LeanLib.leanto_impl_slice_(head, val2, x285))) + " back?=" + show_str_(::Leanto::Rt.option_map(f, ::Fixtures::LeanLib.leanto_impl_slice_(head, x285, val2)))
+                  "get?=" + show_char?(::Fixtures::LeanLib.leanto_impl_pos_get?(head, val2)) + " next?=" + show_opt(nx) + " prev?=" + show_opt(pv) + " end=" + y8 + " start=" + y9 + " lt=" + y10 + " le=" + y11 + " from=" + br(::Leanto::Rt.string_extract(head, val2, ::Leanto::Rt.string_utf8_size(head))) + " to=" + br(::Leanto::Rt.string_extract(head, 0, val2)) + " ext=" + br(::Leanto::Rt.string_extract(head, 0, val2)) + " slice?=" + show_str?(::Leanto::Rt.option_map(f, ::Fixtures::LeanLib.leanto_impl_slice?(head, val2, x285))) + " back?=" + show_str?(::Leanto::Rt.option_map(f, ::Fixtures::LeanLib.leanto_impl_slice?(head, x285, val2)))
                 end
               elsif op == "bangs"
                 x337 = ::Leanto::Rt.string_utf8_size(head)
@@ -481,7 +481,7 @@ module Fixtures
               elsif op == "revFind?"
                 kinds("-", show_opt(::Leanto::Rt.option_map(f4, ::Leanto::Rt.string_rev_find(head, ->(c6) { c6 == c }, ::Leanto::Rt.string_utf8_size(head)))), show_opt(::Leanto::Rt.option_map(f4, ::Leanto::Rt.string_rev_find(head, ->(c7) { "0" <= c7 && c7 <= "9" }, ::Leanto::Rt.string_utf8_size(head)))))
               elsif op == "posFind"
-                x407 = ::Fixtures::LeanLib.leanto_impl_pos_(head, y2)
+                x407 = ::Fixtures::LeanLib.leanto_impl_pos?(head, y2)
                 if x407.nil?
                   "invalid"
                 else
@@ -503,8 +503,8 @@ module Fixtures
                 found = ::Leanto::Rt.option_map(f8, ::Leanto::Rt.string_find(sl, ->(c16) { c16 == c }, 0))
                 rev = ::Leanto::Rt.option_map(f8, ::Leanto::Rt.string_rev_find(sl, ->(c17) { c17 == c }, ::Leanto::Rt.string_utf8_size(sl)))
                 parts = ::Fixtures::LeanLib.leanto_impl_split_from(->(x_4) { x_4 == c }, false, sl.chars, [], []).map(&f7)
-                at_ = ::Fixtures::LeanLib.leanto_impl_pos_(sl, y2)&.then { |q3| show_char_(::Fixtures::LeanLib.leanto_impl_pos_get_(sl, q3)) + "/" + br(::Leanto::Rt.string_extract(sl, q3, ::Leanto::Rt.string_utf8_size(sl))) + "/" + br(::Leanto::Rt.string_extract(sl, 0, q3)) }
-                walk_slice(sl, 0, size + 1).join(" ") + " size=" + ::Leanto::Rt.string_utf8_size(sl).to_s + " end=" + ::Leanto::Rt.string_utf8_size(sl).to_s + " find?=" + show_opt(found) + " rev=" + show_opt(rev) + " split=" + pieces(parts) + " at=" + show_str_(at_) + " ins=" + pieces(::Fixtures::LeanLib.leanto_impl_split_from(->(x_5) { x_5 == c }, true, sl.chars, [], []).map(&f7))
+                at_ = ::Fixtures::LeanLib.leanto_impl_pos?(sl, y2)&.then { |q3| show_char?(::Fixtures::LeanLib.leanto_impl_pos_get?(sl, q3)) + "/" + br(::Leanto::Rt.string_extract(sl, q3, ::Leanto::Rt.string_utf8_size(sl))) + "/" + br(::Leanto::Rt.string_extract(sl, 0, q3)) }
+                walk_slice(sl, 0, size + 1).join(" ") + " size=" + ::Leanto::Rt.string_utf8_size(sl).to_s + " end=" + ::Leanto::Rt.string_utf8_size(sl).to_s + " find?=" + show_opt(found) + " rev=" + show_opt(rev) + " split=" + pieces(parts) + " at=" + show_str?(at_) + " ins=" + pieces(::Fixtures::LeanLib.leanto_impl_split_from(->(x_5) { x_5 == c }, true, sl.chars, [], []).map(&f7))
               elsif op == "substring"
                 sub = ::Fixtures::LeanLib.substring_raw_drop(::Fixtures::LeanLib.string_to_raw_substring(head), 1)
                 x567 = ->(c20) { "A" <= c20 && c20 <= "Z" || "a" <= c20 && c20 <= "z" }
@@ -520,6 +520,6 @@ module Fixtures
       end
     end
 
-    private_class_method :br, :show_opt, :show_char_, :show_str_, :kinds, :pieces, :walk, :walk_back, :walk_slice, :walk_iter, :walk_raw, :fields
+    private_class_method :br, :show_opt, :show_char?, :show_str?, :kinds, :pieces, :walk, :walk_back, :walk_slice, :walk_iter, :walk_raw, :fields
   end
 end

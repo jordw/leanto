@@ -30,7 +30,7 @@ module Fixtures
     end
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.captureLoop.spec_2` (Fixtures/Semantics.lean:286)
-    def capture_loop_for_in_loop(xs, _as2, as_, b)
+    def capture_loop_for_inprime_loop(xs, _as2, as_, b)
       i = 0
       while true
         if i >= as_.length
@@ -44,7 +44,7 @@ module Fixtures
     end
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:293)
-    def closures_for_in_loop(_as2, as_, b)
+    def closures_for_inprime_loop(_as2, as_, b)
       i = 0
       loop do
         if i >= as_.length
@@ -59,7 +59,7 @@ module Fixtures
     end
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.distinctChars.spec_1` (Fixtures/Semantics.lean:171)
-    def distinct_chars_for_in_loop(_as2, as_, b)
+    def distinct_chars_for_inprime_loop(_as2, as_, b)
       i = 0
       while true
         if i >= as_.length
@@ -73,13 +73,13 @@ module Fixtures
     end
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:302)
-    def self_refs_for_in_loop(as2, as_, b)
+    def self_refs_for_inprime_loop(as2, as_, b)
       if as_.empty?
         b
       else
         head = as_[0]
         tail = as_.drop(1)
-        self_refs_for_in_loop(as2, tail, [->(y) { y + head * self_refs_map_tr_loop(b, []).length }, *b])
+        self_refs_for_inprime_loop(as2, tail, [->(y) { y + head * self_refs_map_tr_loop(b, []).length }, *b])
       end
     end
 
@@ -423,7 +423,7 @@ module Fixtures
     def bangs(xs, i)
       ::Leanto::Rt.nat!(i)
       x = ::Fixtures::LeanLib.inst_inhabited_nat()
-      [::Leanto::Rt.panic_unless(i < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", ::Leanto::Rt.get_bang(x, xs, i)), [::Fixtures::LeanLib.list_head_(x, xs), ::Fixtures::LeanLib.list_get_last_(x, xs)]]
+      [::Leanto::Rt.panic_unless(i < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", ::Leanto::Rt.get_bang(x, xs, i)), [::Fixtures::LeanLib.list_head!(x, xs), ::Fixtures::LeanLib.list_get_last!(x, xs)]]
     end
 
     # Lean: `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146)
@@ -434,7 +434,7 @@ module Fixtures
 
     # Lean: `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148)
     def opt_bang(o)
-      ::Fixtures::LeanLib.option_get_(::Fixtures::LeanLib.int_inst_inhabited(), o)
+      ::Fixtures::LeanLib.option_get!(::Fixtures::LeanLib.int_inst_inhabited(), o)
     end
 
     # Lean: `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:150)
@@ -483,7 +483,7 @@ module Fixtures
       s = ::Leanto::Rt.str!(s)
       x4 = ::Leanto::Rt.map_empty()
       x5 = s.chars
-      x7 = distinct_chars_for_in_loop(x5, x5, x4)
+      x7 = distinct_chars_for_inprime_loop(x5, x5, x4)
       [::Leanto::Rt.map_size(x7), ::Leanto::Rt.map_contains(x7, "a")]
     end
 
@@ -616,20 +616,20 @@ module Fixtures
     # Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:286)
     def capture_loop(xs)
       acc = 1
-      capture_loop_for_in_loop(xs, xs, xs, acc)
+      capture_loop_for_inprime_loop(xs, xs, xs, acc)
     end
 
     # Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:293)
     def closures(xs)
       acc = 0
       fs = []
-      closures_map_tr_loop(closures_for_in_loop(xs, xs, [acc, fs])[1], [])
+      closures_map_tr_loop(closures_for_inprime_loop(xs, xs, [acc, fs])[1], [])
     end
 
     # Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:302)
     def self_refs(xs)
       fs = []
-      closures_map_tr_loop(self_refs_for_in_loop(xs, xs, fs), [])
+      closures_map_tr_loop(self_refs_for_inprime_loop(xs, xs, fs), [])
     end
 
     # Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309)
@@ -716,6 +716,6 @@ module Fixtures
       @color_codec ||= ::Leanto::Rt.enum_codec("Color", { "red" => :red, "green" => :green, "blue" => :blue }.freeze)
     end
 
-    private_class_method :capture_loop_foldl, :capture_loop_for_in_loop, :closures_for_in_loop, :distinct_chars_for_in_loop, :self_refs_for_in_loop, :capture_loop_map_tr_loop, :closures_map_tr_loop, :self_refs_map_tr_loop, :observe, :observe_map
+    private_class_method :capture_loop_foldl, :capture_loop_for_inprime_loop, :closures_for_inprime_loop, :distinct_chars_for_inprime_loop, :self_refs_for_inprime_loop, :capture_loop_map_tr_loop, :closures_map_tr_loop, :self_refs_map_tr_loop, :observe, :observe_map
   end
 end

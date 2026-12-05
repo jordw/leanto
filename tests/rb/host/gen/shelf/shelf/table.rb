@@ -12,7 +12,7 @@ module Shelf
     module_function
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Shelf.Table.grow.spec_0` (Shelf/Table.lean:25)
-    def grow_legacy_range_for_in_loop(range, b, i)
+    def grow_legacy_range_for_inprime_loop(range, b, i)
       b = b.dup
       while true
         if i < range.stop
@@ -105,7 +105,7 @@ module Shelf
     def grow(n)
       ::Leanto::Rt.nat!(n)
       a = tbl()
-      x4 = grow_legacy_range_for_in_loop(::Shelf::LeanLib::Std_Legacy_Range.new(start: 0, stop: n, step: 1), a, 0)
+      x4 = grow_legacy_range_for_inprime_loop(::Shelf::LeanLib::Std_Legacy_Range.new(start: 0, stop: n, step: 1), a, 0)
       ::Leanto::Rt.array_extract(x4, 295, x4.length)
     end
 
@@ -140,6 +140,6 @@ module Shelf
       )
     end
 
-    private_class_method :grow_legacy_range_for_in_loop, :tbl, :lst, :nothing, :start_log
+    private_class_method :grow_legacy_range_for_inprime_loop, :tbl, :lst, :nothing, :start_log
   end
 end

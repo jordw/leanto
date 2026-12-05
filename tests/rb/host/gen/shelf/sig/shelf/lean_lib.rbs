@@ -17,5 +17,7 @@ module Shelf
     end
 
     def self.inst_inhabited_nat: () -> ::Shelf::LeanLib::Inhabited[::Integer]
+
+    def self.list_get_internal: [A] (::Array[A], ::Integer) -> A?
   end
 end

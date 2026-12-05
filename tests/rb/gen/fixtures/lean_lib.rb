@@ -250,7 +250,7 @@ module Fixtures
     end
 
     # Lean: `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165)
-    def list_is_prefix_of_(inst, x, x2)
+    def list_is_prefix_of?(inst, x, x2)
       i = 0
       i2 = 0
       while true
@@ -274,8 +274,8 @@ module Fixtures
     end
 
     # Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)
-    def list_is_suffix_of_(inst, l_, l_2)
-      list_is_prefix_of_(inst, l_.reverse, l_2.reverse)&.then { |as2| as2.reverse }
+    def list_is_suffix_of?(inst, l_, l_2)
+      list_is_prefix_of?(inst, l_.reverse, l_2.reverse)&.then { |as2| as2.reverse }
     end
 
     # Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
@@ -447,7 +447,7 @@ module Fixtures
     end
 
     # Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)
-    def list_get_last_(inst, x)
+    def list_get_last!(inst, x)
       if x.empty?
         ::Leanto::Rt.panic("PANIC at " + "List.getLast!" + " " + "Init.Data.List.BasicAux" + ":" + 64.to_s + ":" + 13.to_s + ": " + "empty list", inst.default)
       else
@@ -456,7 +456,7 @@ module Fixtures
     end
 
     # Lean: `List.head!` (Init/Data/List/BasicAux.lean:71)
-    def list_head_(inst, x)
+    def list_head!(inst, x)
       if x.empty?
         ::Leanto::Rt.panic("PANIC at " + "List.head!" + " " + "Init.Data.List.BasicAux" + ":" + 80.to_s + ":" + 12.to_s + ": " + "empty list", inst.default)
       else
@@ -479,7 +479,7 @@ module Fixtures
     end
 
     # Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17)
-    def option_get_(inst, x)
+    def option_get!(inst, x)
       if x.nil?
         ::Leanto::Rt.panic("PANIC at " + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + 22.to_s + ":" + 14.to_s + ": " + "value is none", inst.default)
       else
@@ -664,7 +664,7 @@ module Fixtures
     end
 
     # Lean: `Substring.Raw.toSlice?` (Init/Data/String/Substring.lean:32)
-    def substring_raw_to_slice_(s)
+    def substring_raw_to_slice?(s)
       x = s.str
       x2 = s.start_pos
       if ::Leanto::Rt.string_is_valid(x, x2)
@@ -718,7 +718,7 @@ module Fixtures
 
     # Lean: `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154)
     def substring_raw_pos_of(s, c)
-      x5 = substring_raw_to_slice_(s)&.then { |x| ::Leanto::Rt.get_d(::Leanto::Rt.string_find(x, ->(c2) { c2 == c }, 0), ::Leanto::Rt.string_utf8_size(x)) }
+      x5 = substring_raw_to_slice?(s)&.then { |x| ::Leanto::Rt.get_d(::Leanto::Rt.string_find(x, ->(c2) { c2 == c }, 0), ::Leanto::Rt.string_utf8_size(x)) }
       if x5.nil?
         substring_raw_bsize(s)
       else
@@ -841,7 +841,7 @@ module Fixtures
     end
 
     # Lean: `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30)
-    def leanto_impl_string_to_nat_(s)
+    def leanto_impl_string_to_nat?(s)
       if leanto_impl_string_is_nat_go(s.chars, false)
         s.chars.reduce(0, &->(n, c) {
           if c == "_"
@@ -872,16 +872,16 @@ module Fixtures
     end
 
     # Lean: `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42)
-    def leanto_impl_string_to_int_(s)
+    def leanto_impl_string_to_int?(s)
       x6 = s.chars
       unless x6.empty?
         head = x6[0]
         tail = x6.drop(1)
         if head == "-"
-          return option_bind(leanto_impl_string_to_nat_(tail.join), ->(a2) { a2 })&.then { |n| -n }
+          return option_bind(leanto_impl_string_to_nat?(tail.join), ->(a2) { a2 })&.then { |n| -n }
         end
       end
-      leanto_impl_string_to_nat_(s)&.then { |a| a }
+      leanto_impl_string_to_nat?(s)&.then { |a| a }
     end
 
     # Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79)
@@ -1046,7 +1046,7 @@ module Fixtures
     end
 
     # Lean: `Leanto.Impl.rawGet?` (Leanto/Impl.lean:241)
-    def leanto_impl_raw_get_(s, p)
+    def leanto_impl_raw_get?(s, p)
       x2 = p < ::Leanto::Rt.string_utf8_size(s)
       if x2
         y = ::Leanto::Rt.string_is_valid(s, p)
@@ -1076,7 +1076,7 @@ module Fixtures
     end
 
     # Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:255)
-    def leanto_impl_pos_get_(s, p)
+    def leanto_impl_pos_get?(s, p)
       if p == ::Leanto::Rt.string_utf8_size(s)
         nil
       else
@@ -1094,7 +1094,7 @@ module Fixtures
     end
 
     # Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:264)
-    def leanto_impl_pos_next_(s, p)
+    def leanto_impl_pos_next?(s, p)
       if p == ::Leanto::Rt.string_utf8_size(s)
         nil
       else
@@ -1112,7 +1112,7 @@ module Fixtures
     end
 
     # Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:275)
-    def leanto_impl_pos_prev_(s, p)
+    def leanto_impl_pos_prev?(s, p)
       if p == 0
         nil
       else
@@ -1130,7 +1130,7 @@ module Fixtures
     end
 
     # Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:282)
-    def leanto_impl_pos_(s, p)
+    def leanto_impl_pos?(s, p)
       if ::Leanto::Rt.string_is_valid(s, p)
         p
       else
@@ -1148,7 +1148,7 @@ module Fixtures
     end
 
     # Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:299)
-    def leanto_impl_slice_(s, b, e)
+    def leanto_impl_slice?(s, b, e)
       if b <= e
         ::Leanto::Rt.string_extract(s, b, e)
       else
@@ -1235,6 +1235,6 @@ module Fixtures
       @ordering_codec ||= ::Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze)
     end
 
-    private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
+    private_class_method :list_get_last, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice?, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
   end
 end

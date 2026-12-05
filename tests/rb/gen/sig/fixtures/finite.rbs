@@ -12,7 +12,7 @@ module Fixtures
 
     def self.fin_ops: (::Integer, ::Integer) -> [::Integer, [::Integer, [::Integer, bool]]]
 
-    def self.at_: (::Array[::String], ::Integer) -> ::String
+    def self.at?: (::Array[::String], ::Integer) -> ::String
 
     def self.sum_fin: (::Integer) -> ::Integer
 
@@ -22,7 +22,7 @@ module Fixtures
 
     def self.vec_map: (::Array[::Integer]) -> ::Array[::Integer]
 
-    def self.assoc_map_find_: [K, V] (::Fixtures::LeanLib::BEq[K], ::Fixtures::Finite::AssocMap[K, V], K) -> V?
+    def self.assoc_map_find?: [K, V] (::Fixtures::LeanLib::BEq[K], ::Fixtures::Finite::AssocMap[K, V], K) -> V?
 
     def self.assoc_test: (::String) -> ::Integer?
 

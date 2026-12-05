@@ -80,6 +80,8 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     { arrays := false, conses := true, strings := lang != "ts" } mods
   let pkg (f : Array (String × String) → Array (String × String)) (files : Array (String × String)) :=
     if runtime == .package then f files else files
+  if lang == "rb" then
+    for c in Leanto.Backend.Ruby.fnClashes mods do IO.eprintln c
   let files := match lang with
     | "rb" => pkg Leanto.Backend.Runtime.ruby (Leanto.Backend.Ruby.generate mods tsCodecs mod.getRoot)
     | "rs" => pkg Leanto.Backend.Runtime.rust (Leanto.Backend.Rust.generate mod mods tsCodecs)

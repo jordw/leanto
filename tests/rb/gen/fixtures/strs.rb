@@ -60,7 +60,7 @@ module Fixtures
               if tail4.empty?
                 b = head2.chars
                 c = ::Leanto::Rt.head_d(b, " ")
-                x18 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head4)
+                x18 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head4)
                 if x18.nil?
                   y = 0
                 else
@@ -172,7 +172,7 @@ module Fixtures
                             else
                               y11 = "false"
                             end
-                            return y10 + " " + y11 + " " + shw.(::Fixtures::LeanLib.list_is_prefix_of_(x259, b, a)) + " " + shw.(::Fixtures::LeanLib.list_is_suffix_of_(x259, b, a))
+                            return y10 + " " + y11 + " " + shw.(::Fixtures::LeanLib.list_is_prefix_of?(x259, b, a)) + " " + shw.(::Fixtures::LeanLib.list_is_suffix_of?(x259, b, a))
                           else
                             x279 = op == "helpers"
                             f3 = ->(b3) {

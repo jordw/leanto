@@ -18,5 +18,24 @@ module Shelf
 
       @inst_inhabited_nat = ::Leanto::Rt.frozen(Inhabited.new(default: 0))
     end
+
+    # Lean: `List.get?Internal` (Init/GetElem.lean:320)
+    def list_get_internal(x, x2)
+      i = 0
+      while true
+        if i >= x.length
+          return nil
+        else
+          head = x[i]
+          if x2 == 0
+            return head
+          else
+            n = ::Leanto::Rt.nat_sub(x2, 1)
+            i, x2 = i + 1, n
+            next
+          end
+        end
+      end
+    end
   end
 end

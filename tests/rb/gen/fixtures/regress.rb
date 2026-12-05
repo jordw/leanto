@@ -47,7 +47,7 @@ module Fixtures
     module_function
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419)
-    def append_loop_for_in_loop(_as2, as_, b)
+    def append_loop_for_inprime_loop(_as2, as_, b)
       i = 0
       while true
         if i >= as_.length
@@ -309,13 +309,13 @@ module Fixtures
     end
 
     # Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:160)
-    def foo_(n)
+    def foo?(n)
       ::Leanto::Rt.nat!(n)
       n + 1
     end
 
     # Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:162)
-    def foo_2(n)
+    def foo_(n)
       ::Leanto::Rt.nat!(n)
       n * 2
     end
@@ -323,7 +323,7 @@ module Fixtures
     # Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:164)
     def foo_both(n)
       ::Leanto::Rt.nat!(n)
-      foo_(n) * 100 + foo_2(n)
+      foo?(n) * 100 + foo_(n)
     end
 
     # Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:166)
@@ -633,7 +633,7 @@ module Fixtures
     # Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419)
     def append_loop(xss)
       out = []
-      append_loop_for_in_loop(xss, xss, out)
+      append_loop_for_inprime_loop(xss, xss, out)
     end
 
     # JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
@@ -877,6 +877,6 @@ module Fixtures
       )
     end
 
-    private_class_method :append_loop_for_in_loop, :is_pow2_aux, :inst_decidable_eq_pt, :inst_decidable_eq_pt_dec_eq, :is_sublist_check, :square_root_loop
+    private_class_method :append_loop_for_inprime_loop, :is_pow2_aux, :inst_decidable_eq_pt, :inst_decidable_eq_pt_dec_eq, :is_sublist_check, :square_root_loop
   end
 end

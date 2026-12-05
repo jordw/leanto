@@ -10,7 +10,7 @@ module Shelf
     module_function
 
     # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Shelf.String.build.spec_0` (Shelf/String.lean:5)
-    def build_legacy_range_for_in_loop(range, b, i)
+    def build_legacy_range_for_inprime_loop(range, b, i)
       b_buf = ::String.new(b)
       while true
         if i < range.stop
@@ -26,7 +26,7 @@ module Shelf
     def build(n)
       ::Leanto::Rt.nat!(n)
       s = ""
-      build_legacy_range_for_in_loop(::Shelf::LeanLib::Std_Legacy_Range.new(start: 0, stop: n, step: 1), s, 0)
+      build_legacy_range_for_inprime_loop(::Shelf::LeanLib::Std_Legacy_Range.new(start: 0, stop: n, step: 1), s, 0)
     end
 
     # Lean: `Shelf.String.reps` (Shelf/String.lean:10)
@@ -35,6 +35,6 @@ module Shelf
       ::Array.new(n, 7)
     end
 
-    private_class_method :build_legacy_range_for_in_loop
+    private_class_method :build_legacy_range_for_inprime_loop
   end
 end

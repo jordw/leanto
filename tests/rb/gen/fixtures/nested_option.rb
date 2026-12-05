@@ -16,7 +16,7 @@ module Fixtures
       if s == "-"
         nil
       else
-        ::Fixtures::LeanLib.leanto_impl_string_to_nat_(s)
+        ::Fixtures::LeanLib.leanto_impl_string_to_nat?(s)
       end
     end
 
@@ -261,7 +261,7 @@ module Fixtures
             "bad arg"
           else
             head4 = tail3[0]
-            x32 = ::Fixtures::LeanLib.leanto_impl_string_to_nat_(head4)
+            x32 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(head4)
             if x32.nil?
               y = 0
             else
