@@ -57,6 +57,9 @@ javac --release 25 -cp out/libA:out/libB -d out/libA harness/ProbeTwoLibs.java
 java -cp out/libA:out/libB ProbeTwoLibs 2>&1 | head -2
 java -cp out/libB:out/libA ProbeTwoLibs 2>&1 | head -2
 sec "K2 modules differing only in case (Probe/CaseRoot.lean)"
+# Probe/Cases/util.lean is written here, not committed: next to Util.lean it
+# would collide in a checkout on a case-insensitive file system (macOS)
+printf 'import Leanto\nnamespace Probe.Cases.util\n@[leanto] def lower (n : Nat) : Nat := n + 2\nend Probe.Cases.util\n' > probe/Probe/Cases/util.lean
 compile_errors Probe.CaseRoot 4
 find out/Probe.CaseRoot/probe -name "*.java"
 
