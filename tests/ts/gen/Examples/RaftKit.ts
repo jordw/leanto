@@ -43,9 +43,9 @@ export interface Audit {
   readonly declared: Faults;
   readonly events: bigint;
   readonly sentCount: bigint;
-  readonly packets: ReadonlyMap<bigint, Packet>;
-  readonly deliveries: ReadonlyMap<bigint, bigint>;
-  readonly linkTop: ReadonlyMap<readonly [bigint, bigint], bigint>;
+  readonly packets: rt.HashMap<bigint, Packet>;
+  readonly deliveries: rt.HashMap<bigint, bigint>;
+  readonly linkTop: rt.HashMap<readonly [bigint, bigint], bigint>;
   readonly current: readonly Persistent[];
   readonly previous: readonly Persistent[];
   readonly stored: readonly Persistent[];
@@ -70,7 +70,7 @@ function Audit_onQuiesced_LegacyRangeForInLoop(range: Std_Legacy_Range, b: Audit
       let a: Audit;
       if (rt.mapGetD(b.deliveries, i, 0n) === 0n) {
         let y: string;
-        const x14 = b.packets.get(i) ?? null;
+        const x14 = rt.mapGet(b.packets, i);
         if (x14 === null) {
           y = "?";
         } else {
@@ -461,9 +461,9 @@ function instBEqPacket_beq(x: Packet, x2: Packet): boolean {
 /** Lean: `Examples.RaftKit.Audit.init` (Examples/RaftKit.lean:261) */
 export function Audit_init(declared: Faults, size: bigint): Audit {
   const nodes = rt.range(size);
-  const x13: ReadonlyMap<bigint, Packet> = rt.mapEmpty();
-  const x16: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
-  const x19: ReadonlyMap<readonly [bigint, bigint], bigint> = rt.mapEmpty();
+  const x13: rt.HashMap<bigint, Packet> = rt.mapEmpty();
+  const x16: rt.HashMap<bigint, bigint> = rt.mapEmpty();
+  const x19: rt.HashMap<readonly [bigint, bigint], bigint> = rt.mapEmpty();
   const x20 = nodes.map((_x5: bigint): Persistent => instInhabitedPersistent_default());
   return { size, declared, events: 0n, sentCount: 0n, packets: x13, deliveries: x16, linkTop: x19, current: x20, previous: x20, stored: x20, unsent: nodes.map((_x3: bigint): readonly Packet[] => []), leading: nodes.map((_x: bigint): boolean => false), counts: Fault_all().map((_x9: Fault): bigint => 0n), violation: null, elections: [], committed: [], broken: null };
 }
@@ -650,7 +650,7 @@ function Audit_onDelivered(a: Audit, id: bigint, i: bigint, p: Packet): Audit {
   } else {
     y = Audit_commit(a, "misdelivery", showPacket(p) + " delivered to n" + String(i));
   }
-  const x15 = y.packets.get(id) ?? null;
+  const x15 = rt.mapGet(y.packets, id);
   if (x15 === null) {
     return Audit_commit(y, "forgery", showPacket(p) + " delivered to n" + String(i) + " as transmission " + String(id) + ", which was never sent");
   } else {
@@ -744,7 +744,7 @@ function Audit_onRestarted(a: Audit, i: bigint, st: Persistent): Audit {
   } else {
     y4 = [["loseLog", x30 + " restarted with " + String(BigInt(x77.length)) + " log entries, had " + String(BigInt(x78.length))] as const];
   }
-  const lost = rt.appendOwned(rt.appendOwned(y2, y3), y4);
+  const lost: ReadonlyArray<readonly [Fault, string]> = rt.appendOwned(rt.appendOwned(y2, y3), y4);
   let y6: boolean;
   const x103 = lost.length === 0;
   let y7: boolean;

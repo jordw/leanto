@@ -103,6 +103,7 @@ export function decodeProviderResult(j: unknown): ProviderResult {
 /** JSON codec of `Response` (Lean `Refund.Response`, docs/design.md §3.5). */
 export const ResponseCodec: rt.Codec<Response> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(ResponseCodec, v);
     switch (v.tag) {
       case "payment": return { tag: "payment", payment: rt.optionCodec(PaymentCodec).encode(v.payment) };
       case "provider": return { tag: "provider", result: ProviderResultCodec.encode(v.result) };
@@ -112,10 +113,30 @@ export const ResponseCodec: rt.Codec<Response> = {
     }
   },
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(ResponseCodec, j, path);
     const o = rt.decodeObject(j, path, "a Response (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Response", ["payment", "provider", "timerFired", "recorded", "notified"])) {
       case "payment": return { tag: "payment", payment: rt.decodeField(o, path, "payment", rt.optionCodec(PaymentCodec)) };
       case "provider": return { tag: "provider", result: rt.decodeField(o, path, "result", ProviderResultCodec) };
+      case "timerFired": return { tag: "timerFired" };
+      case "recorded": return { tag: "recorded" };
+      case "notified": return { tag: "notified" };
+    }
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "payment": return { tag: "payment", payment: yield* rt.encodeStep(rt.optionCodec(PaymentCodec), v.payment) };
+      case "provider": return { tag: "provider", result: yield* rt.encodeStep(ProviderResultCodec, v.result) };
+      case "timerFired": return { tag: "timerFired" };
+      case "recorded": return { tag: "recorded" };
+      case "notified": return { tag: "notified" };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Response (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Response", ["payment", "provider", "timerFired", "recorded", "notified"])) {
+      case "payment": return { tag: "payment", payment: yield* rt.decodeFieldStep(o, path, "payment", rt.optionCodec(PaymentCodec)) };
+      case "provider": return { tag: "provider", result: yield* rt.decodeFieldStep(o, path, "result", ProviderResultCodec) };
       case "timerFired": return { tag: "timerFired" };
       case "recorded": return { tag: "recorded" };
       case "notified": return { tag: "notified" };
@@ -163,6 +184,7 @@ export function decodeOutcome(j: unknown): Outcome {
 /** JSON codec of `Waiting` (Lean `Refund.Waiting`, docs/design.md §3.5). */
 export const WaitingCodec: rt.Codec<Waiting> = {
   encode: (v): rt.Json => {
+    if (!rt.inCodec) return rt.encodeOutermost(WaitingCodec, v);
     switch (v.tag) {
       case "payment": return { tag: "payment" };
       case "provider": return { tag: "provider", attempt: rt.natCodec.encode(v.attempt) };
@@ -172,6 +194,7 @@ export const WaitingCodec: rt.Codec<Waiting> = {
     }
   },
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(WaitingCodec, j, path);
     const o = rt.decodeObject(j, path, "a Waiting (an object with a \"tag\")");
     switch (rt.decodeTag(o, path, "Waiting", ["payment", "provider", "backoff", "record", "notify"])) {
       case "payment": return { tag: "payment" };
@@ -179,6 +202,25 @@ export const WaitingCodec: rt.Codec<Waiting> = {
       case "backoff": return { tag: "backoff", attempt: rt.decodeField(o, path, "attempt", rt.natCodec) };
       case "record": return { tag: "record", providerRef: rt.decodeField(o, path, "providerRef", rt.stringCodec) };
       case "notify": return { tag: "notify", outcome: rt.decodeField(o, path, "outcome", OutcomeCodec) };
+    }
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    switch (v.tag) {
+      case "payment": return { tag: "payment" };
+      case "provider": return { tag: "provider", attempt: rt.natCodec.encode(v.attempt) };
+      case "backoff": return { tag: "backoff", attempt: rt.natCodec.encode(v.attempt) };
+      case "record": return { tag: "record", providerRef: v.providerRef };
+      case "notify": return { tag: "notify", outcome: yield* rt.encodeStep(OutcomeCodec, v.outcome) };
+    }
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Waiting (an object with a \"tag\")");
+    switch (rt.decodeTag(o, path, "Waiting", ["payment", "provider", "backoff", "record", "notify"])) {
+      case "payment": return { tag: "payment" };
+      case "provider": return { tag: "provider", attempt: rt.decodeField(o, path, "attempt", rt.natCodec) };
+      case "backoff": return { tag: "backoff", attempt: rt.decodeField(o, path, "attempt", rt.natCodec) };
+      case "record": return { tag: "record", providerRef: rt.decodeField(o, path, "providerRef", rt.stringCodec) };
+      case "notify": return { tag: "notify", outcome: yield* rt.decodeFieldStep(o, path, "outcome", OutcomeCodec) };
     }
   },
 };
@@ -194,10 +236,18 @@ export function decodeWaiting(j: unknown): Waiting {
 
 /** JSON codec of `State` (Lean `Refund.State`, docs/design.md §3.5). */
 export const StateCodec: rt.Codec<State> = {
-  encode: (v): rt.Json => ({ request: RefundRequestCodec.encode(v.request), customer: v.customer, waiting: WaitingCodec.encode(v.waiting) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ request: RefundRequestCodec.encode(v.request), customer: v.customer, waiting: WaitingCodec.encode(v.waiting) }) : rt.encodeOutermost(StateCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(StateCodec, j, path);
     const o = rt.decodeObject(j, path, "a State (an object)");
     return { request: rt.decodeField(o, path, "request", RefundRequestCodec), customer: rt.decodeField(o, path, "customer", rt.stringCodec), waiting: rt.decodeField(o, path, "waiting", WaitingCodec) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { request: yield* rt.encodeStep(RefundRequestCodec, v.request), customer: v.customer, waiting: yield* rt.encodeStep(WaitingCodec, v.waiting) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a State (an object)");
+    return { request: yield* rt.decodeFieldStep(o, path, "request", RefundRequestCodec), customer: rt.decodeField(o, path, "customer", rt.stringCodec), waiting: yield* rt.decodeFieldStep(o, path, "waiting", WaitingCodec) };
   },
 };
 
