@@ -15,8 +15,8 @@ import sys
 import threading
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
-from typing import Final, Literal, Never, NoReturn, Protocol, cast, override
+from dataclasses import dataclass, replace
+from typing import Any, Final, Literal, Never, NoReturn, Protocol, cast, override
 
 VERSION: Final = "0.2.0"
 """The leanto version this runtime belongs to."""
@@ -327,20 +327,38 @@ def get_bang[A](inst: Inhabited[A], xs: tuple[A, ...], i: int) -> A:
     return xs[i] if i < len(xs) else inst.default
 
 
-# A list built by `::` holds its elements in reverse, in a Python list of its
-# own that the generated code types as the tuple it stands for
-# (Leanto/InPlace.lean): `x :: xs` is a push. Nothing else sees the list:
-# `unrev` and `freeze` give tuples.
+# An array that only one place holds is updated in place: a Python list of
+# its own (`Owned`) that the generated code types as the tuple it stands for
+# (Leanto/Own.lean, "Python"). A list built by `::` holds its elements in
+# reverse in one (Leanto/InPlace.lean): `x :: xs` is a push. Nothing else
+# sees such a list: where ownership ends, `freeze`, `freeze_fields` and
+# `unrev` give tuples.
+
+
+class Owned[A](list[A]):
+    """A list that only its owner sees. Comparing one is a bug in leanto (a
+    list never equals the tuple it stands for), so it fails loudly instead of
+    answering `False`."""
+
+    __slots__ = ()
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        raise AssertionError("leanto: an array updated in place was compared")
+
+    @override
+    def __ne__(self, other: object) -> bool:
+        raise AssertionError("leanto: an array updated in place was compared")
 
 
 def own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """A private, growable copy of `xs`."""
-    return cast(tuple[A, ...], list(xs))
+    return cast(tuple[A, ...], Owned(xs))
 
 
 def rev_own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """A private, growable copy of `xs` in reverse."""
-    return cast(tuple[A, ...], list(reversed(xs)))
+    return cast(tuple[A, ...], Owned(reversed(xs)))
 
 
 def push_owned[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
@@ -349,13 +367,43 @@ def push_owned[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
     return xs
 
 
+def set_owned[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:
+    """`Array.set!` on a list from `own`: out of range leaves it unchanged."""
+    if i < len(xs):
+        cast(list[A], xs)[i] = v
+    return xs
+
+
+def append_owned[A](xs: tuple[A, ...], ys: tuple[A, ...]) -> tuple[A, ...]:
+    """`xs ++ ys` on a list from `own`."""
+    cast(list[A], xs).extend(ys)
+    return xs
+
+
+def freeze_fields[T](x: T, *paths: str) -> T:
+    """`x` with the lists at the field paths `paths` (`"log"`, `"inner.buf"`)
+    made tuples: a structure whose arrays were updated in place, where
+    something that does not own them sees it (Leanto/Own.lean, "Python")."""
+    for p in paths:
+        x = _freeze_at(x, p.split("."))
+    return x
+
+
+def _freeze_at[T](x: T, path: list[str]) -> T:
+    if not path:
+        return cast(T, tuple(cast(tuple[object, ...], x)))
+    f = path[0]
+    return cast(T, replace(cast(Any, x), **{f: _freeze_at(getattr(x, f), path[1:])}))
+
+
 def unrev[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """The list a `rev_own` builder holds."""
     return tuple(reversed(xs))
 
 
 def freeze[A](xs: tuple[A, ...]) -> tuple[A, ...]:
-    """A builder as the tuple of its elements."""
+    """A builder, or an array updated in place, as the tuple of its elements
+    (the tuple itself when it is one already)."""
     return tuple(xs)
 
 

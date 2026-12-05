@@ -100,7 +100,8 @@ def main : IO Unit := do
     "foldInit", "foldOther", "foldReads", "loopParam", "loopSet", "listAppend", "consShared",
     "consFold", "consReads", "consBoth", "consClosure", "double", "strShared", "strReads", "strFold",
     "strClosure", "fieldKeep", "fieldTwice", "fieldLoop", "fieldFold", "fieldAlias", "fieldClosure",
-    "fieldBoth", "fieldRead", "fieldNested", "fieldInList", "fieldConst", "fieldHold"].flatMap fun w =>
+    "fieldBoth", "fieldRead", "fieldNested", "fieldInList", "fieldConst", "fieldHold", "eqArr", "eqTally",
+    "inMap", "arrInList", "joinSet", "backEdge", "pushSelf"].flatMap fun w =>
       [0, 1, 5].map fun k => (s!"alias.{w}", toString k)
   -- the scaling benchmarks at small sizes (`Fixtures.Perf`; the names are
   -- tests/perf/benches.tsv's)

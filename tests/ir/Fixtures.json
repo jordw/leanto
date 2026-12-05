@@ -52,6 +52,7 @@
     "Fixtures.StrPos",
     "Fixtures.Aliasing",
     "Fixtures.Cases"],
+   "instToStringArray": ["Fixtures.Aliasing"],
    "instInhabitedNat": ["Fixtures.Regress", "Fixtures.Semantics"],
    "instInhabitedList": ["Fixtures.Regress", "Fixtures.Semantics"],
    "instInhabitedBool": ["Examples.Raft"],
@@ -68,7 +69,8 @@
     "Examples.Money",
     "Fixtures.NestedOption",
     "Fixtures.Cases",
-    "Fixtures.Semantics"],
+    "Fixtures.Semantics",
+    "Fixtures.Aliasing"],
    "ToString":
    ["Fixtures.Partial",
     "Fixtures.ArrayLoops",
@@ -123,8 +125,9 @@
    "List.flatMapTR": ["Fixtures.Trees", "Fixtures.StrPos"],
    "List.findIdx?.go": ["Fixtures.Regress"],
    "List.eraseDups": ["Fixtures.Partial"],
+   "List.elem": ["Fixtures.Aliasing"],
    "List.dropWhile": ["Fixtures.Strs", "Examples.Money"],
-   "List.beq": ["Examples.Money", "Fixtures.Semantics"],
+   "List.beq": ["Examples.Money", "Fixtures.Semantics", "Fixtures.Aliasing"],
    "Leanto.Impl.stringTrimAsciiEnd": ["Fixtures.Strs"],
    "Leanto.Impl.stringToNat?":
    ["Fixtures.NestedOption",
@@ -184,8 +187,9 @@
    "Char.isWhitespace": ["Fixtures.Strs", "Fixtures.Semantics"],
    "Char.isDigit": ["Fixtures.Perf"],
    "Char.instInhabited": ["Fixtures.Semantics"],
-   "Array.isEqvAux": ["Examples.Raft"],
-   "Array.instInhabited": ["Fixtures.Regress"]},
+   "Array.isEqvAux": ["Fixtures.Aliasing", "Examples.Raft"],
+   "Array.instInhabited": ["Fixtures.Regress"],
+   "Array.instBEq": ["Fixtures.Aliasing"]},
   "module": "Lean",
   "hidden":
   ["Inhabited",
@@ -209,6 +213,7 @@
    "Int.instInhabited",
    "List.getLast",
    "List.getLastD",
+   "List.elem",
    "List.dropWhile",
    "List.isPrefixOf",
    "List.isPrefixOf?",
@@ -231,6 +236,8 @@
    "List.foldl._at_.Array.appendList.spec_0",
    "Array.instInhabited",
    "Array.isEqvAux",
+   "Array.isEqv",
+   "Array.instBEq",
    "Array.appendList",
    "List.getLast!",
    "List.head!",
@@ -244,6 +251,7 @@
    "List.takeWhileTR",
    "_private.Init.Data.List.Impl.0.List.takeWhileTR.go",
    "List.toString",
+   "instToStringArray",
    "String.Pos.Raw.offsetOfPosAux",
    "String.Pos.Raw.substrEq",
    "_private.Init.Data.String.Basic.0.String.Pos.Raw.substrEq.loop",
@@ -863,6 +871,60 @@
            "args": [{"name": "x", "k": "var"}]},
           "k": "return"}],
         "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 774, "file": "Init/Data/List/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"name": "a", "k": "var"}, "name": "a2"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x"}],
+    "name": "List.elem",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head",
+          "k": "let"},
+         {"value":
+          {"k": "apply",
+           "fn":
+           {"of": {"name": "inst", "k": "var"}, "k": "field", "field": "beq"},
+           "args": [{"name": "a2", "k": "var"}, {"name": "head", "k": "var"}]},
+          "ty": "bool",
+          "name": "x4",
+          "k": "let"},
+         {"then": [{"value": {"name": "x4", "k": "var"}, "k": "return"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond": {"name": "x4", "k": "var"}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": ["a"],
     "source": {"line": 990, "file": "Init/Data/List/Basic.lean", "col": 1},
     "ret": {"of": {"name": "a", "k": "var"}, "k": "list"},
@@ -1784,6 +1846,80 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": ["a"],
+    "source": {"line": 325, "file": "Init/Data/Array/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "array"}, "name": "xs"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "array"}, "name": "ys"},
+     {"ty":
+      {"ret": "bool",
+       "k": "fn",
+       "args": [{"name": "a", "k": "var"}, {"name": "a", "k": "var"}]},
+      "name": "p"}],
+    "name": "Array.isEqv",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "array_size", "k": "prim", "args": [{"name": "xs", "k": "var"}]},
+      "ty": "nat",
+      "name": "x",
+      "k": "let"},
+     {"value":
+      {"op": "bool_and",
+       "k": "prim",
+       "args":
+       [{"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "ys", "k": "var"}]}]},
+        {"k": "call",
+         "fn": "Array.isEqvAux",
+         "args":
+         [{"name": "xs", "k": "var"},
+          {"name": "ys", "k": "var"},
+          {"name": "p", "k": "var"},
+          {"name": "x", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 341, "file": "Init/Data/Array/Basic.lean", "col": 1},
+    "ret":
+    {"name": "BEq",
+     "k": "named",
+     "args": [{"of": {"name": "a", "k": "var"}, "k": "array"}]},
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"}],
+    "name": "Array.instBEq",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "BEq",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"beq":
+        {"ret": "bool",
+         "params":
+         [{"ty": {"of": {"name": "a", "k": "var"}, "k": "array"}, "name": "xs"},
+          {"ty": {"of": {"name": "a", "k": "var"}, "k": "array"},
+           "name": "ys"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Array.isEqv",
+            "args":
+            [{"name": "xs", "k": "var"},
+             {"name": "ys", "k": "var"},
+             {"of": {"name": "inst", "k": "var"},
+              "k": "field",
+              "field": "beq"}]},
+           "k": "return"}]}}},
+      "k": "return"}]},
+   {"typeParams": ["a"],
     "source": {"line": 1524, "file": "Init/Data/Array/Basic.lean", "col": 1},
     "ret": {"of": {"name": "a", "k": "var"}, "k": "array"},
     "params":
@@ -2479,6 +2615,45 @@
               "k": "return"}],
             "binds": {}}]}],
         "binds": {"tail": "tail", "head": "head"}}]}]},
+   {"typeParams": ["a"],
+    "source": {"line": 36, "file": "Init/Data/ToString/Extra.lean", "col": 1},
+    "ret":
+    {"name": "ToString",
+     "k": "named",
+     "args": [{"of": {"name": "a", "k": "var"}, "k": "array"}]},
+    "params":
+    [{"ty":
+      {"name": "ToString", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"}],
+    "name": "instToStringArray",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "ToString",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"toString":
+        {"ret": "string",
+         "params":
+         [{"ty": {"of": {"name": "a", "k": "var"}, "k": "array"},
+           "name": "xs"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "string_append",
+            "k": "prim",
+            "args":
+            [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+             {"k": "call",
+              "fn": "List.toString",
+              "args":
+              [{"name": "inst", "k": "var"},
+               {"op": "array_to_list",
+                "k": "prim",
+                "args": [{"name": "xs", "k": "var"}]}]}]},
+           "k": "return"}]}}},
+      "k": "return"}]},
    {"typeParams": [],
     "source": {"line": 2949, "file": "Init/Data/String/Basic.lean", "col": 1},
     "ret": "nat",
@@ -18391,12 +18566,19 @@
     "fields":
     [{"ty": {"of": "nat", "k": "array"}, "name": "log"},
      {"ty": {"of": "string", "k": "list"}, "name": "tags"},
-     {"ty": "nat", "name": "n"}]}],
+     {"ty": "nat", "name": "n"}]},
+   {"params": [],
+    "name": "Fixtures.Aliasing.Tally",
+    "k": "struct",
+    "fields":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "hits"},
+     {"ty": {"of": "nat", "k": "list"}, "name": "names"}]}],
   "shared": {},
   "module": "Fixtures.Aliasing",
   "hidden":
   ["Fixtures.Aliasing.St",
    "Fixtures.Aliasing.Box",
+   "Fixtures.Aliasing.Tally",
    "Fixtures.Aliasing.build",
    "Fixtures.Aliasing.showMap",
    "Fixtures.Aliasing.pushN",
@@ -18418,7 +18600,17 @@
    "Fixtures.Aliasing.stepBoth",
    "Fixtures.Aliasing.stepRead",
    "Fixtures.Aliasing.showSt",
-   "Fixtures.Aliasing.holdGo"],
+   "Fixtures.Aliasing.holdGo",
+   "Fixtures.Aliasing.instBEqTally",
+   "Fixtures.Aliasing.instBEqTally.beq",
+   "Fixtures.Aliasing.pushUntil",
+   "Fixtures.Aliasing.tallyGo",
+   "Fixtures.Aliasing.noTally",
+   "Fixtures.Aliasing.joinSet",
+   "Fixtures.Aliasing.setCopy",
+   "Fixtures.Aliasing.pushSelf",
+   "Fixtures.Aliasing.mixGo",
+   "Fixtures.Aliasing.runCompared"],
   "fns":
   [{"typeParams": [],
     "source": {"line": 15, "file": "Fixtures/Aliasing.lean", "col": 1},
@@ -19584,7 +19776,1730 @@
             {"name": "i", "k": "var"}]}]}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 148, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "source": {"line": 157, "file": "Fixtures/Aliasing.lean", "col": 12},
+    "ret":
+    {"name": "BEq",
+     "k": "named",
+     "args": [{"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []}]},
+    "params": [],
+    "name": "Fixtures.Aliasing.instBEqTally",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "BEq",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"beq":
+        {"ret": "bool",
+         "params":
+         [{"ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+           "name": "x"},
+          {"ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+           "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "Fixtures.Aliasing.instBEqTally.beq",
+            "args": [{"name": "x", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "k": "return"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 157, "file": "Fixtures/Aliasing.lean", "col": 12},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+      "name": "x"},
+     {"ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+      "name": "x2"}],
+    "name": "Fixtures.Aliasing.instBEqTally.beq",
+    "exported": false,
+    "body":
+    [{"value": {"of": {"name": "x", "k": "var"}, "k": "field", "field": "hits"},
+      "ty": {"of": "nat", "k": "array"},
+      "name": "hits",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "x", "k": "var"}, "k": "field", "field": "names"},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "names",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "hits"},
+      "ty": {"of": "nat", "k": "array"},
+      "name": "hits2",
+      "k": "let"},
+     {"value":
+      {"of": {"name": "x2", "k": "var"}, "k": "field", "field": "names"},
+      "ty": {"of": "nat", "k": "list"},
+      "name": "names2",
+      "k": "let"},
+     {"value":
+      {"op": "array_size", "k": "prim", "args": [{"name": "hits", "k": "var"}]},
+      "ty": "nat",
+      "name": "x4",
+      "k": "let"},
+     {"value":
+      {"op": "nat_eq",
+       "k": "prim",
+       "args":
+       [{"name": "x4", "k": "var"},
+        {"op": "array_size",
+         "k": "prim",
+         "args": [{"name": "hits2", "k": "var"}]}]},
+      "ty": "bool",
+      "name": "x6",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "bool_and",
+         "k": "prim",
+         "args":
+         [{"k": "call",
+           "fn": "Array.isEqvAux",
+           "args":
+           [{"name": "hits", "k": "var"},
+            {"name": "hits2", "k": "var"},
+            {"ret": "bool",
+             "params": [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "nat_eq",
+                "k": "prim",
+                "args": [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+               "k": "return"}]},
+            {"name": "x4", "k": "var"}]},
+          {"k": "call",
+           "fn": "List.beq",
+           "args":
+           [{"k": "call",
+             "fn": "instBEqOfDecidableEq",
+             "args":
+             [{"ret": "bool",
+               "params":
+               [{"ty": "nat", "name": "a2"}, {"ty": "nat", "name": "b2"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "nat_eq",
+                  "k": "prim",
+                  "args":
+                  [{"name": "a2", "k": "var"}, {"name": "b2", "k": "var"}]},
+                 "k": "return"}]}]},
+            {"name": "names", "k": "var"},
+            {"name": "names2", "k": "var"}]}]},
+        "k": "return"}],
+      "k": "if",
+      "else": [{"value": {"name": "x6", "k": "var"}, "k": "return"}],
+      "cond": {"name": "x6", "k": "var"}}]},
+   {"typeParams": [],
+    "source": {"line": 159, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "arr"},
+     {"ty": {"of": "nat", "k": "array"}, "name": "target"},
+     {"ty": "nat", "name": "x"}],
+    "name": "Fixtures.Aliasing.pushUntil",
+    "exported": false,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then":
+        [{"value":
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "arr", "k": "var"}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n",
+          "k": "let"},
+         {"ty": "bool", "name": "y", "k": "declare"},
+         {"value":
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "arr", "k": "var"}]},
+          "ty": "nat",
+          "name": "x4",
+          "k": "let"},
+         {"value":
+          {"op": "nat_eq",
+           "k": "prim",
+           "args":
+           [{"name": "x4", "k": "var"},
+            {"op": "array_size",
+             "k": "prim",
+             "args": [{"name": "target", "k": "var"}]}]},
+          "ty": "bool",
+          "name": "x6",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"y":
+             {"k": "call",
+              "fn": "Array.isEqvAux",
+              "args":
+              [{"name": "arr", "k": "var"},
+               {"name": "target", "k": "var"},
+               {"ret": "bool",
+                "params":
+                [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+                "k": "lambda",
+                "body":
+                [{"value":
+                  {"op": "nat_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+                  "k": "return"}]},
+               {"name": "x4", "k": "var"}]}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets": {"y": {"name": "x6", "k": "var"}}, "k": "assign"}],
+          "cond": {"name": "x6", "k": "var"}},
+         {"then":
+          [{"value":
+            {"op": "array_size",
+             "k": "prim",
+             "args": [{"name": "arr", "k": "var"}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"x": {"name": "n", "k": "var"},
+             "arr":
+             {"op": "array_push",
+              "k": "prim",
+              "args":
+              [{"name": "arr", "k": "var"},
+               {"op": "array_size",
+                "k": "prim",
+                "args": [{"name": "arr", "k": "var"}]}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond": {"name": "y", "k": "var"}}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 164, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "ret": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+    "params":
+    [{"ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+      "name": "t"},
+     {"ty": "nat", "name": "x"}],
+    "name": "Fixtures.Aliasing.tallyGo",
+    "exported": false,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "t", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n",
+          "k": "let"},
+         {"targets":
+          {"x": {"name": "n", "k": "var"},
+           "t":
+           {"ty": "Fixtures.Aliasing.Tally",
+            "k": "construct",
+            "ctor": "mk",
+            "args":
+            {"names":
+             {"op": "list_append",
+              "k": "prim",
+              "args":
+              [{"of": {"name": "t", "k": "var"},
+                "k": "field",
+                "field": "names"},
+               {"op": "list_cons",
+                "k": "prim",
+                "args":
+                [{"op": "nat_mul",
+                  "k": "prim",
+                  "args":
+                  [{"name": "n", "k": "var"},
+                   {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                 {"op": "list_nil", "k": "prim", "args": []}]}]},
+             "hits":
+             {"op": "array_push",
+              "k": "prim",
+              "args":
+              [{"of": {"name": "t", "k": "var"}, "k": "field", "field": "hits"},
+               {"name": "n", "k": "var"}]}}}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 169, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "ret": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+    "params": [],
+    "name": "Fixtures.Aliasing.noTally",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "Fixtures.Aliasing.Tally",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"names": {"op": "list_nil", "k": "prim", "args": []},
+        "hits":
+        {"op": "array_empty",
+         "k": "prim",
+         "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 171, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": "bool", "name": "b"},
+     {"ty": {"of": "nat", "k": "array"}, "name": "other"},
+     {"ty": "nat", "name": "k"}],
+    "name": "Fixtures.Aliasing.joinSet",
+    "exported": false,
+    "body":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "y", "k": "declare"},
+     {"then":
+      [{"targets":
+        {"y":
+         {"k": "call",
+          "fn": "Fixtures.Aliasing.pushN",
+          "args":
+          [{"op": "array_empty",
+            "k": "prim",
+            "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+           {"name": "k", "k": "var"}]}},
+        "k": "assign"}],
+      "k": "if",
+      "else":
+      [{"targets": {"y": {"name": "other", "k": "var"}}, "k": "assign"}],
+      "cond": {"name": "b", "k": "var"}},
+     {"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "y", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "array_set",
+         "k": "prim",
+         "args":
+         [{"name": "y", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          {"lit": {"value": "7", "k": "nat"}, "k": "lit"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 176, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "a"},
+     {"ty": "nat", "name": "i"}],
+    "name": "Fixtures.Aliasing.setCopy",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "panic_unless",
+       "k": "prim",
+       "args":
+       [{"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "a", "k": "var"}]}]},
+        {"lit": {"value": "Error: index out of bounds", "k": "str"},
+         "k": "lit"},
+        {"op": "array_set",
+         "k": "prim",
+         "args":
+         [{"name": "a", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+          {"name": "i", "k": "var"}]}]},
+      "ty": {"of": "nat", "k": "array"},
+      "name": "b",
+      "k": "let"},
+     {"value":
+      {"op": "array_foldl",
+       "k": "prim",
+       "args":
+       [{"ret": "nat",
+         "params": [{"ty": "nat", "name": "x1"}, {"ty": "nat", "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"op": "nat_add",
+            "k": "prim",
+            "args": [{"name": "x1", "k": "var"}, {"name": "x2", "k": "var"}]},
+           "k": "return"}]},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"name": "b", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+        {"op": "array_size",
+         "k": "prim",
+         "args": [{"name": "b", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 181, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "arr"},
+     {"ty": "nat", "name": "x"}],
+    "name": "Fixtures.Aliasing.pushSelf",
+    "exported": false,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "arr", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n",
+          "k": "let"},
+         {"targets":
+          {"x": {"name": "n", "k": "var"},
+           "arr":
+           {"op": "array_push",
+            "k": "prim",
+            "args":
+            [{"name": "arr", "k": "var"},
+             {"k": "call",
+              "fn": "Fixtures.Aliasing.setCopy",
+              "args":
+              [{"name": "arr", "k": "var"}, {"name": "n", "k": "var"}]}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 187, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"of": "nat", "k": "array"}, "name": "arr"},
+     {"ty": {"of": "nat", "k": "array"}, "name": "other"},
+     {"ty": "nat", "name": "x"}],
+    "name": "Fixtures.Aliasing.mixGo",
+    "exported": false,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then": [{"value": {"name": "arr", "k": "var"}, "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": "nat",
+          "name": "n",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"x": {"name": "n", "k": "var"},
+             "arr": {"name": "other", "k": "var"}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"x": {"name": "n", "k": "var"},
+             "arr":
+             {"k": "call",
+              "fn": "Fixtures.Aliasing.pushN",
+              "args":
+              [{"op": "array_empty",
+                "k": "prim",
+                "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+               {"name": "n", "k": "var"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"op": "nat_eq",
+           "k": "prim",
+           "args":
+           [{"op": "nat_mod",
+             "k": "prim",
+             "args":
+             [{"name": "n", "k": "var"},
+              {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+            {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x", "k": "var"},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
+   {"typeParams": [],
+    "source": {"line": 192, "file": "Fixtures/Aliasing.lean", "col": 1},
+    "ret": "string",
+    "params": [{"ty": "string", "name": "w"}, {"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Aliasing.runCompared",
+    "exported": false,
+    "body":
+    [{"value": {"k": "call", "fn": "instToStringNat", "args": []},
+      "ty": {"name": "ToString", "k": "named", "args": ["nat"]},
+      "name": "x7",
+      "k": "let"},
+     {"then":
+      [{"value":
+        {"op": "array_empty",
+         "k": "prim",
+         "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+        "ty": {"of": "nat", "k": "array"},
+        "name": "x13",
+        "k": "let"},
+       {"value":
+        {"k": "call",
+         "fn": "Fixtures.Aliasing.pushN",
+         "args": [{"name": "x13", "k": "var"}, {"name": "n", "k": "var"}]},
+        "ty": {"of": "nat", "k": "array"},
+        "name": "a5",
+        "k": "let"},
+       {"ty": "string", "name": "y", "k": "declare"},
+       {"ty": "bool", "name": "y2", "k": "declare"},
+       {"value":
+        {"op": "array_size", "k": "prim", "args": [{"name": "a5", "k": "var"}]},
+        "ty": "nat",
+        "name": "x35",
+        "k": "let"},
+       {"value":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x35", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "a5", "k": "var"}]}]},
+        "ty": "bool",
+        "name": "x37",
+        "k": "let"},
+       {"then":
+        [{"targets":
+          {"y2":
+           {"k": "call",
+            "fn": "Array.isEqvAux",
+            "args":
+            [{"name": "a5", "k": "var"},
+             {"name": "a5", "k": "var"},
+             {"ret": "bool",
+              "params":
+              [{"ty": "nat", "name": "a4"}, {"ty": "nat", "name": "b4"}],
+              "k": "lambda",
+              "body":
+              [{"value":
+                {"op": "nat_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "a4", "k": "var"}, {"name": "b4", "k": "var"}]},
+                "k": "return"}]},
+             {"name": "x35", "k": "var"}]}},
+          "k": "assign"}],
+        "k": "if",
+        "else":
+        [{"targets": {"y2": {"name": "x37", "k": "var"}}, "k": "assign"}],
+        "cond": {"name": "x37", "k": "var"}},
+       {"then":
+        [{"targets": {"y": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+          "k": "assign"}],
+        "k": "if",
+        "else":
+        [{"targets": {"y": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+          "k": "assign"}],
+        "cond": {"name": "y2", "k": "var"}},
+       {"ty": "string", "name": "y3", "k": "declare"},
+       {"ty": "bool", "name": "y4", "k": "declare"},
+       {"value":
+        {"op": "array_push",
+         "k": "prim",
+         "args":
+         [{"op": "array_empty",
+           "k": "prim",
+           "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+        "ty": {"of": "nat", "k": "array"},
+        "name": "x45",
+        "k": "let"},
+       {"value":
+        {"op": "array_size", "k": "prim", "args": [{"name": "a5", "k": "var"}]},
+        "ty": "nat",
+        "name": "x46",
+        "k": "let"},
+       {"value":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x46", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "x45", "k": "var"}]}]},
+        "ty": "bool",
+        "name": "x48",
+        "k": "let"},
+       {"then":
+        [{"targets":
+          {"y4":
+           {"k": "call",
+            "fn": "Array.isEqvAux",
+            "args":
+            [{"name": "a5", "k": "var"},
+             {"name": "x45", "k": "var"},
+             {"ret": "bool",
+              "params":
+              [{"ty": "nat", "name": "a3"}, {"ty": "nat", "name": "b3"}],
+              "k": "lambda",
+              "body":
+              [{"value":
+                {"op": "nat_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "a3", "k": "var"}, {"name": "b3", "k": "var"}]},
+                "k": "return"}]},
+             {"name": "x46", "k": "var"}]}},
+          "k": "assign"}],
+        "k": "if",
+        "else":
+        [{"targets": {"y4": {"name": "x48", "k": "var"}}, "k": "assign"}],
+        "cond": {"name": "x48", "k": "var"}},
+       {"then":
+        [{"targets": {"y3": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+          "k": "assign"}],
+        "k": "if",
+        "else":
+        [{"targets":
+          {"y3": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+          "k": "assign"}],
+        "cond": {"name": "y4", "k": "var"}},
+       {"value":
+        {"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "nat_repr",
+                       "k": "prim",
+                       "args":
+                       [{"k": "call",
+                         "fn": "Fixtures.Aliasing.pushUntil",
+                         "args":
+                         [{"name": "x13", "k": "var"},
+                          {"op": "array_push",
+                           "k": "prim",
+                           "args":
+                           [{"op": "array_push",
+                             "k": "prim",
+                             "args":
+                             [{"op": "array_push",
+                               "k": "prim",
+                               "args":
+                               [{"op": "array_empty",
+                                 "k": "prim",
+                                 "args":
+                                 [{"lit": {"value": "3", "k": "nat"},
+                                   "k": "lit"}]},
+                                {"lit": {"value": "0", "k": "nat"},
+                                 "k": "lit"}]},
+                              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                            {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                          {"name": "n", "k": "var"}]}]},
+                      {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                    {"op": "nat_repr",
+                     "k": "prim",
+                     "args":
+                     [{"k": "call",
+                       "fn": "Fixtures.Aliasing.pushUntil",
+                       "args":
+                       [{"name": "x13", "k": "var"},
+                        {"op": "array_push",
+                         "k": "prim",
+                         "args":
+                         [{"op": "array_push",
+                           "k": "prim",
+                           "args":
+                           [{"op": "array_empty",
+                             "k": "prim",
+                             "args":
+                             [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                            {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                          {"lit": {"value": "5", "k": "nat"}, "k": "lit"}]},
+                        {"name": "n", "k": "var"}]}]}]},
+                  {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                {"name": "y", "k": "var"}]},
+              {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+            {"name": "y3", "k": "var"}]},
+          {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+        "ty": "string",
+        "name": "x53",
+        "k": "let"},
+       {"value":
+        {"k": "call",
+         "fn": "Fixtures.Aliasing.pushN",
+         "args":
+         [{"name": "a5", "k": "var"},
+          {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+        "ty": {"of": "nat", "k": "array"},
+        "name": "x54",
+        "k": "let"},
+       {"value":
+        {"op": "array_size",
+         "k": "prim",
+         "args": [{"name": "x54", "k": "var"}]},
+        "ty": "nat",
+        "name": "x55",
+        "k": "let"},
+       {"then":
+        [{"then":
+          [{"value":
+            {"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"name": "x53", "k": "var"},
+              {"lit": {"value": "true", "k": "str"}, "k": "lit"}]},
+            "k": "return"}],
+          "k": "if",
+          "else": [],
+          "cond":
+          {"k": "call",
+           "fn": "Array.isEqvAux",
+           "args":
+           [{"name": "x54", "k": "var"},
+            {"name": "a5", "k": "var"},
+            {"ret": "bool",
+             "params":
+             [{"ty": "nat", "name": "a2"}, {"ty": "nat", "name": "b2"}],
+             "k": "lambda",
+             "body":
+             [{"value":
+               {"op": "nat_eq",
+                "k": "prim",
+                "args":
+                [{"name": "a2", "k": "var"}, {"name": "b2", "k": "var"}]},
+               "k": "return"}]},
+            {"name": "x55", "k": "var"}]}}],
+        "k": "if",
+        "else": [],
+        "cond":
+        {"op": "nat_eq",
+         "k": "prim",
+         "args":
+         [{"name": "x55", "k": "var"},
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "a5", "k": "var"}]}]}},
+       {"value":
+        {"op": "string_append",
+         "k": "prim",
+         "args":
+         [{"name": "x53", "k": "var"},
+          {"lit": {"value": "false", "k": "str"}, "k": "lit"}]},
+        "k": "return"}],
+      "k": "if",
+      "else":
+      [{"then":
+        [{"value":
+          {"k": "call",
+           "fn": "Fixtures.Aliasing.tallyGo",
+           "args":
+           [{"k": "call", "fn": "Fixtures.Aliasing.noTally", "args": []},
+            {"name": "n", "k": "var"}]},
+          "ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+          "name": "a6",
+          "k": "let"},
+         {"value":
+          {"k": "call",
+           "fn": "Fixtures.Aliasing.tallyGo",
+           "args":
+           [{"name": "a6", "k": "var"},
+            {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+          "ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+          "name": "c",
+          "k": "let"},
+         {"ty": "string", "name": "y5", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"y5": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"y5": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "cond":
+          {"k": "call",
+           "fn": "Fixtures.Aliasing.instBEqTally.beq",
+           "args": [{"name": "a6", "k": "var"}, {"name": "a6", "k": "var"}]}},
+         {"ty": "string", "name": "y6", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"y6": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"y6": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "cond":
+          {"k": "call",
+           "fn": "Fixtures.Aliasing.instBEqTally.beq",
+           "args": [{"name": "a6", "k": "var"}, {"name": "c", "k": "var"}]}},
+         {"ty": "string", "name": "y7", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"y7": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"y7": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "cond":
+          {"k": "call",
+           "fn": "Fixtures.Aliasing.instBEqTally.beq",
+           "args": [{"name": "c", "k": "var"}, {"name": "c", "k": "var"}]}},
+         {"value":
+          {"of": {"name": "a6", "k": "var"}, "k": "field", "field": "hits"},
+          "ty": {"of": "nat", "k": "array"},
+          "name": "x86",
+          "k": "let"},
+         {"ty": "string", "name": "y8", "k": "declare"},
+         {"ty": "bool", "name": "y9", "k": "declare"},
+         {"value":
+          {"op": "array_size",
+           "k": "prim",
+           "args": [{"name": "x86", "k": "var"}]},
+          "ty": "nat",
+          "name": "x87",
+          "k": "let"},
+         {"value":
+          {"op": "nat_eq",
+           "k": "prim",
+           "args":
+           [{"name": "x87", "k": "var"},
+            {"op": "array_size",
+             "k": "prim",
+             "args": [{"name": "x86", "k": "var"}]}]},
+          "ty": "bool",
+          "name": "x89",
+          "k": "let"},
+         {"then":
+          [{"targets":
+            {"y9":
+             {"k": "call",
+              "fn": "Array.isEqvAux",
+              "args":
+              [{"name": "x86", "k": "var"},
+               {"name": "x86", "k": "var"},
+               {"ret": "bool",
+                "params":
+                [{"ty": "nat", "name": "a"}, {"ty": "nat", "name": "b"}],
+                "k": "lambda",
+                "body":
+                [{"value":
+                  {"op": "nat_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "a", "k": "var"}, {"name": "b", "k": "var"}]},
+                  "k": "return"}]},
+               {"name": "x87", "k": "var"}]}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets": {"y9": {"name": "x89", "k": "var"}}, "k": "assign"}],
+          "cond": {"name": "x89", "k": "var"}},
+         {"then":
+          [{"targets":
+            {"y8": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"y8": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "cond": {"name": "y9", "k": "var"}},
+         {"ty": "string", "name": "y10", "k": "declare"},
+         {"then":
+          [{"targets":
+            {"y10": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"y10": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+            "k": "assign"}],
+          "cond":
+          {"k": "call",
+           "fn": "List.beq",
+           "args":
+           [{"k": "call",
+             "fn": "instBEqOfDecidableEq",
+             "args":
+             [{"ret": "bool",
+               "params":
+               [{"ty": "nat", "name": "a7"}, {"ty": "nat", "name": "b5"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"op": "nat_eq",
+                  "k": "prim",
+                  "args":
+                  [{"name": "a7", "k": "var"}, {"name": "b5", "k": "var"}]},
+                 "k": "return"}]}]},
+            {"of": {"name": "a6", "k": "var"}, "k": "field", "field": "names"},
+            {"of": {"name": "c", "k": "var"},
+             "k": "field",
+             "field": "names"}]}},
+         {"value":
+          {"op": "string_append",
+           "k": "prim",
+           "args":
+           [{"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"op": "string_append",
+                           "k": "prim",
+                           "args":
+                           [{"op": "string_append",
+                             "k": "prim",
+                             "args":
+                             [{"name": "y5", "k": "var"},
+                              {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                            {"name": "y6", "k": "var"}]},
+                          {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                        {"name": "y7", "k": "var"}]},
+                      {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                    {"name": "y8", "k": "var"}]},
+                  {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                {"name": "y10", "k": "var"}]},
+              {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+            {"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+              {"k": "call",
+               "fn": "List.toString",
+               "args":
+               [{"name": "x7", "k": "var"},
+                {"op": "array_to_list",
+                 "k": "prim",
+                 "args": [{"name": "x86", "k": "var"}]}]}]}]},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"then":
+          [{"value":
+            {"k": "call",
+             "fn": "Fixtures.Aliasing.tallyGo",
+             "args":
+             [{"k": "call", "fn": "Fixtures.Aliasing.noTally", "args": []},
+              {"name": "n", "k": "var"}]},
+            "ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+            "name": "a8",
+            "k": "let"},
+           {"value": {"op": "map_empty", "k": "prim", "args": []},
+            "ty":
+            {"value":
+             {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+             "key": "string",
+             "k": "map"},
+            "name": "x113",
+            "k": "let"},
+           {"value":
+            {"op": "map_insert",
+             "k": "prim",
+             "args":
+             [{"name": "x113", "k": "var"},
+              {"lit": {"value": "a", "k": "str"}, "k": "lit"},
+              {"name": "a8", "k": "var"}]},
+            "ty":
+            {"value":
+             {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+             "key": "string",
+             "k": "map"},
+            "name": "m",
+            "k": "let"},
+           {"value":
+            {"k": "call",
+             "fn": "Fixtures.Aliasing.tallyGo",
+             "args":
+             [{"name": "a8", "k": "var"},
+              {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+            "ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+            "name": "a22",
+            "k": "let"},
+           {"value":
+            {"op": "map_insert",
+             "k": "prim",
+             "args":
+             [{"name": "m", "k": "var"},
+              {"lit": {"value": "b", "k": "str"}, "k": "lit"},
+              {"name": "a22", "k": "var"}]},
+            "ty":
+            {"value":
+             {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+             "key": "string",
+             "k": "map"},
+            "name": "m2",
+            "k": "let"},
+           {"ty": {"of": "nat", "k": "array"}, "name": "y11", "k": "declare"},
+           {"value":
+            {"op": "option_map",
+             "k": "prim",
+             "args":
+             [{"ret": {"of": "nat", "k": "array"},
+               "params":
+               [{"ty":
+                 {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+                 "name": "x2"}],
+               "k": "lambda",
+               "body":
+               [{"value":
+                 {"of": {"name": "x2", "k": "var"},
+                  "k": "field",
+                  "field": "hits"},
+                 "k": "return"}]},
+              {"op": "map_get",
+               "k": "prim",
+               "args":
+               [{"name": "m2", "k": "var"},
+                {"lit": {"value": "a", "k": "str"}, "k": "lit"}]}]},
+            "ty": {"of": {"of": "nat", "k": "array"}, "k": "option"},
+            "name": "x118",
+            "k": "let"},
+           {"ty": {"of": {"of": "nat", "k": "array"}, "k": "option"},
+            "scrut": {"name": "x118", "k": "var"},
+            "k": "match",
+            "default": null,
+            "arms":
+            [{"ctor": "none",
+              "body":
+              [{"targets":
+                {"y11":
+                 {"op": "array_push",
+                  "k": "prim",
+                  "args":
+                  [{"op": "array_empty",
+                    "k": "prim",
+                    "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                   {"lit": {"value": "9", "k": "nat"}, "k": "lit"}]}},
+                "k": "assign"}],
+              "binds": {}},
+             {"ctor": "some",
+              "body":
+              [{"targets": {"y11": {"name": "val", "k": "var"}},
+                "k": "assign"}],
+              "binds": {"val": "val"}}]},
+           {"value":
+            {"op": "map_get_d",
+             "k": "prim",
+             "args":
+             [{"name": "m2", "k": "var"},
+              {"lit": {"value": "b", "k": "str"}, "k": "lit"},
+              {"name": "a8", "k": "var"}]},
+            "ty": {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+            "name": "x129",
+            "k": "let"},
+           {"ty": "string", "name": "y12", "k": "declare"},
+           {"then":
+            [{"targets":
+              {"y12": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+              "k": "assign"}],
+            "k": "if",
+            "else":
+            [{"targets":
+              {"y12": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+              "k": "assign"}],
+            "cond":
+            {"k": "call",
+             "fn": "Fixtures.Aliasing.instBEqTally.beq",
+             "args":
+             [{"op": "map_get_d",
+               "k": "prim",
+               "args":
+               [{"name": "m", "k": "var"},
+                {"lit": {"value": "a", "k": "str"}, "k": "lit"},
+                {"name": "a22", "k": "var"}]},
+              {"name": "a8", "k": "var"}]}},
+           {"value":
+            {"op": "string_append",
+             "k": "prim",
+             "args":
+             [{"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                        {"k": "call",
+                         "fn": "List.toString",
+                         "args":
+                         [{"name": "x7", "k": "var"},
+                          {"op": "array_to_list",
+                           "k": "prim",
+                           "args": [{"name": "y11", "k": "var"}]}]}]},
+                      {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                    {"k": "call",
+                     "fn": "List.toString",
+                     "args":
+                     [{"name": "x7", "k": "var"},
+                      {"of": {"name": "x129", "k": "var"},
+                       "k": "field",
+                       "field": "names"}]}]},
+                  {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                {"name": "y12", "k": "var"}]},
+              {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+            "ty": "string",
+            "name": "x139",
+            "k": "let"},
+           {"then":
+            [{"value":
+              {"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"name": "x139", "k": "var"},
+                {"lit": {"value": "true", "k": "str"}, "k": "lit"}]},
+              "k": "return"}],
+            "k": "if",
+            "else":
+            [{"value":
+              {"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"name": "x139", "k": "var"},
+                {"lit": {"value": "false", "k": "str"}, "k": "lit"}]},
+              "k": "return"}],
+            "cond":
+            {"k": "call",
+             "fn": "Fixtures.Aliasing.instBEqTally.beq",
+             "args":
+             [{"name": "x129", "k": "var"}, {"name": "a22", "k": "var"}]}}],
+          "k": "if",
+          "else":
+          [{"value":
+            {"op": "string_eq",
+             "k": "prim",
+             "args":
+             [{"name": "w", "k": "var"},
+              {"lit": {"value": "arrInList", "k": "str"}, "k": "lit"}]},
+            "ty": "bool",
+            "name": "x148",
+            "k": "let"},
+           {"then":
+            [{"value":
+              {"k": "call",
+               "fn": "Fixtures.Aliasing.pushN",
+               "args":
+               [{"op": "array_empty",
+                 "k": "prim",
+                 "args": [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                {"name": "n", "k": "var"}]},
+              "ty": {"of": "nat", "k": "array"},
+              "name": "a9",
+              "k": "let"},
+             {"value":
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"name": "a9", "k": "var"},
+                {"op": "list_cons",
+                 "k": "prim",
+                 "args":
+                 [{"op": "array_push",
+                   "k": "prim",
+                   "args":
+                   [{"op": "array_empty",
+                     "k": "prim",
+                     "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                    {"lit": {"value": "7", "k": "nat"}, "k": "lit"}]},
+                  {"op": "list_nil", "k": "prim", "args": []}]}]},
+              "ty": {"of": {"of": "nat", "k": "array"}, "k": "list"},
+              "name": "xs",
+              "k": "let"},
+             {"value":
+              {"k": "call",
+               "fn": "Fixtures.Aliasing.tallyGo",
+               "args":
+               [{"k": "call", "fn": "Fixtures.Aliasing.noTally", "args": []},
+                {"name": "n", "k": "var"}]},
+              "ty":
+              {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+              "name": "x158",
+              "k": "let"},
+             {"value":
+              {"op": "list_cons",
+               "k": "prim",
+               "args":
+               [{"name": "x158", "k": "var"},
+                {"op": "list_nil", "k": "prim", "args": []}]},
+              "ty":
+              {"of":
+               {"name": "Fixtures.Aliasing.Tally", "k": "named", "args": []},
+               "k": "list"},
+              "name": "ts",
+              "k": "let"},
+             {"value":
+              {"k": "call",
+               "fn": "Array.instBEq",
+               "args":
+               [{"k": "call",
+                 "fn": "instBEqOfDecidableEq",
+                 "args":
+                 [{"ret": "bool",
+                   "params":
+                   [{"ty": "nat", "name": "a10"}, {"ty": "nat", "name": "b6"}],
+                   "k": "lambda",
+                   "body":
+                   [{"value":
+                     {"op": "nat_eq",
+                      "k": "prim",
+                      "args":
+                      [{"name": "a10", "k": "var"},
+                       {"name": "b6", "k": "var"}]},
+                     "k": "return"}]}]}]},
+              "ty":
+              {"name": "BEq",
+               "k": "named",
+               "args": [{"of": "nat", "k": "array"}]},
+              "name": "x162",
+              "k": "let"},
+             {"ty": "string", "name": "y13", "k": "declare"},
+             {"then":
+              [{"targets":
+                {"y13": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+                "k": "assign"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"y13": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+                "k": "assign"}],
+              "cond":
+              {"k": "call",
+               "fn": "List.elem",
+               "args":
+               [{"name": "x162", "k": "var"},
+                {"name": "a9", "k": "var"},
+                {"name": "xs", "k": "var"}]}},
+             {"ty": "string", "name": "y14", "k": "declare"},
+             {"then":
+              [{"targets":
+                {"y14": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+                "k": "assign"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"y14": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+                "k": "assign"}],
+              "cond":
+              {"k": "call",
+               "fn": "List.elem",
+               "args":
+               [{"name": "x162", "k": "var"},
+                {"k": "call",
+                 "fn": "Fixtures.Aliasing.pushN",
+                 "args":
+                 [{"op": "array_push",
+                   "k": "prim",
+                   "args":
+                   [{"op": "array_empty",
+                     "k": "prim",
+                     "args": [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                    {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                  {"name": "n", "k": "var"}]},
+                {"name": "xs", "k": "var"}]}},
+             {"ty": "string", "name": "y15", "k": "declare"},
+             {"then":
+              [{"targets":
+                {"y15": {"lit": {"value": "true", "k": "str"}, "k": "lit"}},
+                "k": "assign"}],
+              "k": "if",
+              "else":
+              [{"targets":
+                {"y15": {"lit": {"value": "false", "k": "str"}, "k": "lit"}},
+                "k": "assign"}],
+              "cond":
+              {"k": "call",
+               "fn": "List.elem",
+               "args":
+               [{"k": "call",
+                 "fn": "Fixtures.Aliasing.instBEqTally",
+                 "args": []},
+                {"name": "x158", "k": "var"},
+                {"name": "ts", "k": "var"}]}},
+             {"value":
+              {"op": "string_append",
+               "k": "prim",
+               "args":
+               [{"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"name": "y13", "k": "var"},
+                          {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                        {"name": "y14", "k": "var"}]},
+                      {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                    {"name": "y15", "k": "var"}]},
+                  {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                {"k": "call",
+                 "fn": "List.toString",
+                 "args":
+                 [{"k": "call",
+                   "fn": "instToStringArray",
+                   "args": [{"name": "x7", "k": "var"}]},
+                  {"name": "xs", "k": "var"}]}]},
+              "k": "return"}],
+            "k": "if",
+            "else":
+            [{"value":
+              {"op": "string_eq",
+               "k": "prim",
+               "args":
+               [{"name": "w", "k": "var"},
+                {"lit": {"value": "joinSet", "k": "str"}, "k": "lit"}]},
+              "ty": "bool",
+              "name": "x187",
+              "k": "let"},
+             {"then":
+              [{"value":
+                {"op": "array_push",
+                 "k": "prim",
+                 "args":
+                 [{"op": "array_push",
+                   "k": "prim",
+                   "args":
+                   [{"op": "array_empty",
+                     "k": "prim",
+                     "args": [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                    {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                  {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                "ty": {"of": "nat", "k": "array"},
+                "name": "o",
+                "k": "let"},
+               {"value":
+                {"op": "string_append",
+                 "k": "prim",
+                 "args":
+                 [{"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                          {"k": "call",
+                           "fn": "List.toString",
+                           "args":
+                           [{"name": "x7", "k": "var"},
+                            {"op": "array_to_list",
+                             "k": "prim",
+                             "args":
+                             [{"k": "call",
+                               "fn": "Fixtures.Aliasing.joinSet",
+                               "args":
+                               [{"name": "x187", "k": "var"},
+                                {"name": "o", "k": "var"},
+                                {"name": "n", "k": "var"}]}]}]}]},
+                        {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                      {"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                        {"k": "call",
+                         "fn": "List.toString",
+                         "args":
+                         [{"name": "x7", "k": "var"},
+                          {"op": "array_to_list",
+                           "k": "prim",
+                           "args":
+                           [{"k": "call",
+                             "fn": "Fixtures.Aliasing.joinSet",
+                             "args":
+                             [{"name": "x148", "k": "var"},
+                              {"name": "o", "k": "var"},
+                              {"name": "n", "k": "var"}]}]}]}]}]},
+                    {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                  {"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                    {"k": "call",
+                     "fn": "List.toString",
+                     "args":
+                     [{"name": "x7", "k": "var"},
+                      {"op": "array_to_list",
+                       "k": "prim",
+                       "args": [{"name": "o", "k": "var"}]}]}]}]},
+                "k": "return"}],
+              "k": "if",
+              "else":
+              [{"then":
+                [{"value":
+                  {"op": "array_push",
+                   "k": "prim",
+                   "args":
+                   [{"op": "array_push",
+                     "k": "prim",
+                     "args":
+                     [{"op": "array_empty",
+                       "k": "prim",
+                       "args":
+                       [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                      {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                    {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                  "ty": {"of": "nat", "k": "array"},
+                  "name": "o2",
+                  "k": "let"},
+                 {"value":
+                  {"op": "string_append",
+                   "k": "prim",
+                   "args":
+                   [{"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"op": "string_append",
+                           "k": "prim",
+                           "args":
+                           [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                            {"k": "call",
+                             "fn": "List.toString",
+                             "args":
+                             [{"name": "x7", "k": "var"},
+                              {"op": "array_to_list",
+                               "k": "prim",
+                               "args":
+                               [{"k": "call",
+                                 "fn": "Fixtures.Aliasing.pushSelf",
+                                 "args":
+                                 [{"op": "array_empty",
+                                   "k": "prim",
+                                   "args":
+                                   [{"lit": {"value": "0", "k": "nat"},
+                                     "k": "lit"}]},
+                                  {"name": "n", "k": "var"}]}]}]}]},
+                          {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                        {"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                          {"k": "call",
+                           "fn": "List.toString",
+                           "args":
+                           [{"name": "x7", "k": "var"},
+                            {"op": "array_to_list",
+                             "k": "prim",
+                             "args":
+                             [{"k": "call",
+                               "fn": "Fixtures.Aliasing.pushSelf",
+                               "args":
+                               [{"name": "o2", "k": "var"},
+                                {"name": "n", "k": "var"}]}]}]}]}]},
+                      {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                    {"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                      {"k": "call",
+                       "fn": "List.toString",
+                       "args":
+                       [{"name": "x7", "k": "var"},
+                        {"op": "array_to_list",
+                         "k": "prim",
+                         "args": [{"name": "o2", "k": "var"}]}]}]}]},
+                  "k": "return"}],
+                "k": "if",
+                "else":
+                [{"then":
+                  [{"value":
+                    {"op": "array_push",
+                     "k": "prim",
+                     "args":
+                     [{"op": "array_push",
+                       "k": "prim",
+                       "args":
+                       [{"op": "array_empty",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                      {"lit": {"value": "2", "k": "nat"}, "k": "lit"}]},
+                    "ty": {"of": "nat", "k": "array"},
+                    "name": "o3",
+                    "k": "let"},
+                   {"value":
+                    {"k": "call",
+                     "fn": "Fixtures.Aliasing.mixGo",
+                     "args":
+                     [{"op": "array_empty",
+                       "k": "prim",
+                       "args":
+                       [{"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+                      {"name": "o3", "k": "var"},
+                      {"name": "n", "k": "var"}]},
+                    "ty": {"of": "nat", "k": "array"},
+                    "name": "x251",
+                    "k": "let"},
+                   {"value":
+                    {"op": "panic_unless",
+                     "k": "prim",
+                     "args":
+                     [{"op": "nat_lt",
+                       "k": "prim",
+                       "args":
+                       [{"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                        {"op": "array_size",
+                         "k": "prim",
+                         "args": [{"name": "x251", "k": "var"}]}]},
+                      {"lit":
+                       {"value": "Error: index out of bounds", "k": "str"},
+                       "k": "lit"},
+                      {"op": "array_set",
+                       "k": "prim",
+                       "args":
+                       [{"name": "x251", "k": "var"},
+                        {"lit": {"value": "0", "k": "nat"}, "k": "lit"},
+                        {"lit": {"value": "7", "k": "nat"}, "k": "lit"}]}]},
+                    "ty": {"of": "nat", "k": "array"},
+                    "name": "x254",
+                    "k": "let"},
+                   {"value":
+                    {"k": "call",
+                     "fn": "Fixtures.Aliasing.mixGo",
+                     "args":
+                     [{"op": "array_push",
+                       "k": "prim",
+                       "args":
+                       [{"op": "array_empty",
+                         "k": "prim",
+                         "args":
+                         [{"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+                        {"lit": {"value": "3", "k": "nat"}, "k": "lit"}]},
+                      {"name": "o3", "k": "var"},
+                      {"op": "nat_add",
+                       "k": "prim",
+                       "args":
+                       [{"name": "n", "k": "var"},
+                        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]},
+                    "ty": {"of": "nat", "k": "array"},
+                    "name": "x266",
+                    "k": "let"},
+                   {"value":
+                    {"op": "string_append",
+                     "k": "prim",
+                     "args":
+                     [{"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"op": "string_append",
+                         "k": "prim",
+                         "args":
+                         [{"op": "string_append",
+                           "k": "prim",
+                           "args":
+                           [{"op": "string_append",
+                             "k": "prim",
+                             "args":
+                             [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                              {"k": "call",
+                               "fn": "List.toString",
+                               "args":
+                               [{"name": "x7", "k": "var"},
+                                {"op": "array_to_list",
+                                 "k": "prim",
+                                 "args": [{"name": "x254", "k": "var"}]}]}]},
+                            {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                          {"op": "string_append",
+                           "k": "prim",
+                           "args":
+                           [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                            {"k": "call",
+                             "fn": "List.toString",
+                             "args":
+                             [{"name": "x7", "k": "var"},
+                              {"op": "array_to_list",
+                               "k": "prim",
+                               "args":
+                               [{"op": "panic_unless",
+                                 "k": "prim",
+                                 "args":
+                                 [{"op": "nat_lt",
+                                   "k": "prim",
+                                   "args":
+                                   [{"lit": {"value": "1", "k": "nat"},
+                                     "k": "lit"},
+                                    {"op": "array_size",
+                                     "k": "prim",
+                                     "args": [{"name": "x266", "k": "var"}]}]},
+                                  {"lit":
+                                   {"value": "Error: index out of bounds",
+                                    "k": "str"},
+                                   "k": "lit"},
+                                  {"op": "array_set",
+                                   "k": "prim",
+                                   "args":
+                                   [{"name": "x266", "k": "var"},
+                                    {"lit": {"value": "1", "k": "nat"},
+                                     "k": "lit"},
+                                    {"lit": {"value": "8", "k": "nat"},
+                                     "k": "lit"}]}]}]}]}]}]},
+                        {"lit": {"value": " ", "k": "str"}, "k": "lit"}]},
+                      {"op": "string_append",
+                       "k": "prim",
+                       "args":
+                       [{"lit": {"value": "#", "k": "str"}, "k": "lit"},
+                        {"k": "call",
+                         "fn": "List.toString",
+                         "args":
+                         [{"name": "x7", "k": "var"},
+                          {"op": "array_to_list",
+                           "k": "prim",
+                           "args": [{"name": "o3", "k": "var"}]}]}]}]},
+                    "k": "return"}],
+                  "k": "if",
+                  "else":
+                  [{"value":
+                    {"lit": {"value": "unknown", "k": "str"}, "k": "lit"},
+                    "k": "return"}],
+                  "cond":
+                  {"op": "string_eq",
+                   "k": "prim",
+                   "args":
+                   [{"name": "w", "k": "var"},
+                    {"lit": {"value": "backEdge", "k": "str"}, "k": "lit"}]}}],
+                "cond":
+                {"op": "string_eq",
+                 "k": "prim",
+                 "args":
+                 [{"name": "w", "k": "var"},
+                  {"lit": {"value": "pushSelf", "k": "str"}, "k": "lit"}]}}],
+              "cond": {"name": "x187", "k": "var"}}],
+            "cond": {"name": "x148", "k": "var"}}],
+          "cond":
+          {"op": "string_eq",
+           "k": "prim",
+           "args":
+           [{"name": "w", "k": "var"},
+            {"lit": {"value": "inMap", "k": "str"}, "k": "lit"}]}}],
+        "cond":
+        {"op": "string_eq",
+         "k": "prim",
+         "args":
+         [{"name": "w", "k": "var"},
+          {"lit": {"value": "eqTally", "k": "str"}, "k": "lit"}]}}],
+      "cond":
+      {"op": "string_eq",
+       "k": "prim",
+       "args":
+       [{"name": "w", "k": "var"},
+        {"lit": {"value": "eqArr", "k": "str"}, "k": "lit"}]}}]},
+   {"typeParams": [],
+    "source": {"line": 225, "file": "Fixtures/Aliasing.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "w"}, {"ty": "nat", "name": "n"}],
     "name": "Fixtures.Aliasing.runAlias",
@@ -24617,13 +26532,19 @@
                                                                               "if",
                                                                               "else":
                                                                               [{"value":
-                                                                                {"lit":
-                                                                                 {"value":
-                                                                                  "unknown",
-                                                                                  "k":
-                                                                                  "str"},
-                                                                                 "k":
-                                                                                 "lit"},
+                                                                                {"k":
+                                                                                 "call",
+                                                                                 "fn":
+                                                                                 "Fixtures.Aliasing.runCompared",
+                                                                                 "args":
+                                                                                 [{"name":
+                                                                                   "w",
+                                                                                   "k":
+                                                                                   "var"},
+                                                                                  {"name":
+                                                                                   "n",
+                                                                                   "k":
+                                                                                   "var"}]},
                                                                                 "k":
                                                                                 "return"}],
                                                                               "cond":
