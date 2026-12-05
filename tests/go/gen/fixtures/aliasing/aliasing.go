@@ -53,6 +53,12 @@ func HoldCodec() rt.Codec[Hold] {
 	}
 }
 
+// tally is Lean's `Fixtures.Aliasing.Tally`.
+type tally struct {
+	Hits  []rt.Nat
+	Names []rt.Nat
+}
+
 // build is Lean's `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15).
 func build(n rt.Nat) rt.HashMap[string, rt.Nat] {
 	var x5 rt.HashMap[string, rt.Nat]
@@ -76,6 +82,17 @@ func showMap(m rt.HashMap[string, rt.Nat]) string {
 // pushN is Lean's `Fixtures.Aliasing.pushN` (Fixtures/Aliasing.lean:27).
 func pushN(arr []rt.Nat, x rt.Nat) []rt.Nat {
 	arr = rt.Own(arr)
+	for {
+		if x.IsZero() {
+			return arr
+		}
+		n := x.Sub(rt.NatOf(1))
+		arr, x = rt.PushOwned(arr, n), n
+	}
+}
+
+// pushNOwned is Lean's `Fixtures.Aliasing.pushN.owned` (Fixtures/Aliasing.lean:27).
+func pushNOwned(arr []rt.Nat, x rt.Nat) []rt.Nat {
 	for {
 		if x.IsZero() {
 			return arr
@@ -322,7 +339,306 @@ func HoldStep(h Hold, i rt.Nat) Hold {
 	return Hold{Log: rt.PanicUnless(rt.Len(x2).Gt(rt.NatOf(0)), "Error: index out of bounds", rt.Set(x2, rt.NatOf(0), i)), Tags: h.Tags, N: h.N.Add(rt.NatOf(1))}
 }
 
-// RunAlias is Lean's `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:148).
+// instBEqTally is Lean's `Fixtures.Aliasing.instBEqTally` (Fixtures/Aliasing.lean:157).
+func instBEqTally() lean.BEq[tally] {
+	return lean.BEq[tally]{Beq: func(x tally, x2 tally) bool {
+		return instBEqTallyBeq(x, x2)
+	}}
+}
+
+// instBEqTallyBeq is Lean's `Fixtures.Aliasing.instBEqTally.beq` (Fixtures/Aliasing.lean:157).
+func instBEqTallyBeq(x tally, x2 tally) bool {
+	hits := x.Hits
+	names := x.Names
+	hits2 := x2.Hits
+	names2 := x2.Names
+	x4 := rt.Len(hits)
+	x6 := x4 == rt.Len(hits2)
+	if x6 {
+		return lean.ArrayIsEqvAux(hits, hits2, func(a rt.Nat, b rt.Nat) bool {
+			return a == b
+		}, x4) && lean.ListBeq(lean.InstBEqOfDecidableEq(func(a2 rt.Nat, b2 rt.Nat) bool {
+			return a2 == b2
+		}), names, names2)
+	}
+	return x6
+}
+
+// pushUntil is Lean's `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:159).
+func pushUntil(arr []rt.Nat, target []rt.Nat, x rt.Nat) rt.Nat {
+	for {
+		if x.IsZero() {
+			return rt.Len(arr)
+		}
+		n := x.Sub(rt.NatOf(1))
+		var y bool
+		x4 := rt.Len(arr)
+		x6 := x4 == rt.Len(target)
+		if x6 {
+			y = lean.ArrayIsEqvAux(arr, target, func(a rt.Nat, b rt.Nat) bool {
+				return a == b
+			}, x4)
+		} else {
+			y = x6
+		}
+		if y {
+			return rt.Len(arr)
+		}
+		arr, x = rt.Push(arr, rt.Len(arr)), n
+	}
+}
+
+// tallyGo is Lean's `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:164).
+func tallyGo(t tally, x rt.Nat) tally {
+	t = tally{Hits: rt.Own(t.Hits), Names: rt.Own(t.Names)}
+	for {
+		if x.IsZero() {
+			return t
+		}
+		n := x.Sub(rt.NatOf(1))
+		t, x = tally{Hits: rt.PushOwned(t.Hits, n), Names: rt.PushOwned(t.Names, n.Mul(rt.NatOf(2)))}, n
+	}
+}
+
+// noTally is Lean's `Fixtures.Aliasing.noTally` (Fixtures/Aliasing.lean:169).
+func noTally() tally {
+	return tally{Hits: nil, Names: nil}
+}
+
+// joinSet is Lean's `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:171).
+func joinSet(b bool, other []rt.Nat, k rt.Nat) []rt.Nat {
+	var y []rt.Nat
+	if b {
+		y = pushNOwned([]rt.Nat{}, k)
+	} else {
+		y = other
+	}
+	return rt.PanicUnless(rt.Len(y).Gt(rt.NatOf(0)), "Error: index out of bounds", rt.Set(y, rt.NatOf(0), rt.NatOf(7)))
+}
+
+// setCopy is Lean's `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:176).
+func setCopy(a []rt.Nat, i rt.Nat) rt.Nat {
+	b := rt.PanicUnless(rt.Len(a).Gt(rt.NatOf(0)), "Error: index out of bounds", rt.Set(a, rt.NatOf(0), i))
+	return rt.Foldl(b, rt.NatOf(0), func(x1 rt.Nat, x2 rt.Nat) rt.Nat {
+		return x1.Add(x2)
+	})
+}
+
+// pushSelf is Lean's `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:181).
+func pushSelf(arr []rt.Nat, x rt.Nat) []rt.Nat {
+	arr = rt.Own(arr)
+	for {
+		if x.IsZero() {
+			return arr
+		}
+		n := x.Sub(rt.NatOf(1))
+		arr, x = rt.PushOwned(arr, setCopy(arr, n)), n
+	}
+}
+
+// pushSelfOwned is Lean's `Fixtures.Aliasing.pushSelf.owned` (Fixtures/Aliasing.lean:181).
+func pushSelfOwned(arr []rt.Nat, x rt.Nat) []rt.Nat {
+	for {
+		if x.IsZero() {
+			return arr
+		}
+		n := x.Sub(rt.NatOf(1))
+		arr, x = rt.PushOwned(arr, setCopy(arr, n)), n
+	}
+}
+
+// mixGo is Lean's `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:187).
+func mixGo(arr []rt.Nat, other []rt.Nat, x rt.Nat) []rt.Nat {
+	for {
+		if x.IsZero() {
+			return arr
+		}
+		n := x.Sub(rt.NatOf(1))
+		if n.Mod(rt.NatOf(2)).IsZero() {
+			arr, x = other, n
+			continue
+		}
+		arr, x = pushNOwned([]rt.Nat{}, n), n
+	}
+}
+
+// runCompared is Lean's `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:192).
+func runCompared(w string, n rt.Nat) string {
+	x7 := lean.InstToStringNat()
+	if w == "eqArr" {
+		var x13 []rt.Nat
+		a5 := pushN(x13, n)
+		var y string
+		var y2 bool
+		x35 := rt.Len(a5)
+		x37 := x35 == rt.Len(a5)
+		if x37 {
+			y2 = lean.ArrayIsEqvAux(a5, a5, func(a4 rt.Nat, b4 rt.Nat) bool {
+				return a4 == b4
+			}, x35)
+		} else {
+			y2 = x37
+		}
+		if y2 {
+			y = "true"
+		} else {
+			y = "false"
+		}
+		var y3 string
+		var y4 bool
+		x45 := rt.Push([]rt.Nat{}, rt.NatOf(0))
+		x46 := rt.Len(a5)
+		x48 := x46 == rt.Len(x45)
+		if x48 {
+			y4 = lean.ArrayIsEqvAux(a5, x45, func(a3 rt.Nat, b3 rt.Nat) bool {
+				return a3 == b3
+			}, x46)
+		} else {
+			y4 = x48
+		}
+		if y4 {
+			y3 = "true"
+		} else {
+			y3 = "false"
+		}
+		x53 := pushUntil(x13, rt.Push(rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(0)), rt.NatOf(1)), rt.NatOf(2)), n).String() + " " + pushUntil(x13, rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(0)), rt.NatOf(5)), n).String() + " " + y + " " + y3 + " "
+		x54 := pushN(a5, rt.NatOf(1))
+		x55 := rt.Len(x54)
+		if x55 == rt.Len(a5) {
+			if lean.ArrayIsEqvAux(x54, a5, func(a2 rt.Nat, b2 rt.Nat) bool {
+				return a2 == b2
+			}, x55) {
+				return x53 + "true"
+			}
+		}
+		return x53 + "false"
+	}
+	if w == "eqTally" {
+		a6 := tallyGo(noTally(), n)
+		c := tallyGo(a6, rt.NatOf(1))
+		var y5 string
+		if instBEqTallyBeq(a6, a6) {
+			y5 = "true"
+		} else {
+			y5 = "false"
+		}
+		var y6 string
+		if instBEqTallyBeq(a6, c) {
+			y6 = "true"
+		} else {
+			y6 = "false"
+		}
+		var y7 string
+		if instBEqTallyBeq(c, c) {
+			y7 = "true"
+		} else {
+			y7 = "false"
+		}
+		x86 := a6.Hits
+		var y8 string
+		var y9 bool
+		x87 := rt.Len(x86)
+		x89 := x87 == rt.Len(x86)
+		if x89 {
+			y9 = lean.ArrayIsEqvAux(x86, x86, func(a rt.Nat, b rt.Nat) bool {
+				return a == b
+			}, x87)
+		} else {
+			y9 = x89
+		}
+		if y9 {
+			y8 = "true"
+		} else {
+			y8 = "false"
+		}
+		var y10 string
+		if lean.ListBeq(lean.InstBEqOfDecidableEq(func(a7 rt.Nat, b5 rt.Nat) bool {
+			return a7 == b5
+		}), a6.Names, c.Names) {
+			y10 = "true"
+		} else {
+			y10 = "false"
+		}
+		return y5 + " " + y6 + " " + y7 + " " + y8 + " " + y10 + " " + ("#" + lean.ListToString(x7, x86))
+	}
+	if w == "inMap" {
+		a8 := tallyGo(noTally(), n)
+		var x113 rt.HashMap[string, tally]
+		m := x113.Insert("a", a8)
+		a22 := tallyGo(a8, rt.NatOf(2))
+		m2 := m.Insert("b", a22)
+		var y11 []rt.Nat
+		x118 := rt.OptionMap(m2.Get("a"), func(x2 tally) []rt.Nat {
+			return x2.Hits
+		})
+		if x118.IsNone() {
+			y11 = rt.Push([]rt.Nat{}, rt.NatOf(9))
+		} else {
+			val := x118.Value()
+			y11 = val
+		}
+		x129 := m2.GetD("b", a8)
+		var y12 string
+		if instBEqTallyBeq(m.GetD("a", a22), a8) {
+			y12 = "true"
+		} else {
+			y12 = "false"
+		}
+		x139 := "#" + lean.ListToString(x7, y11) + " " + lean.ListToString(x7, x129.Names) + " " + y12 + " "
+		if instBEqTallyBeq(x129, a22) {
+			return x139 + "true"
+		}
+		return x139 + "false"
+	}
+	x148 := w == "arrInList"
+	if x148 {
+		a9 := pushNOwned([]rt.Nat{}, n)
+		xs := [][]rt.Nat{a9, rt.Push([]rt.Nat{}, rt.NatOf(7))}
+		x158 := tallyGo(noTally(), n)
+		ts := []tally{x158}
+		x162 := lean.ArrayInstBEq(lean.InstBEqOfDecidableEq(func(a10 rt.Nat, b6 rt.Nat) bool {
+			return a10 == b6
+		}))
+		var y13 string
+		if lean.ListElem(x162, a9, xs) {
+			y13 = "true"
+		} else {
+			y13 = "false"
+		}
+		var y14 string
+		if lean.ListElem(x162, pushNOwned(rt.Push([]rt.Nat{}, rt.NatOf(1)), n), xs) {
+			y14 = "true"
+		} else {
+			y14 = "false"
+		}
+		var y15 string
+		if lean.ListElem(instBEqTally(), x158, ts) {
+			y15 = "true"
+		} else {
+			y15 = "false"
+		}
+		return y13 + " " + y14 + " " + y15 + " " + lean.ListToString(lean.InstToStringArray(x7), xs)
+	}
+	x187 := w == "joinSet"
+	if x187 {
+		o := rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(1)), rt.NatOf(2))
+		return "#" + lean.ListToString(x7, joinSet(x187, o, n)) + " " + ("#" + lean.ListToString(x7, joinSet(x148, o, n))) + " " + ("#" + lean.ListToString(x7, o))
+	}
+	if w == "pushSelf" {
+		o2 := rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(1)), rt.NatOf(2))
+		return "#" + lean.ListToString(x7, pushSelfOwned([]rt.Nat{}, n)) + " " + ("#" + lean.ListToString(x7, pushSelf(o2, n))) + " " + ("#" + lean.ListToString(x7, o2))
+	}
+	if w == "backEdge" {
+		o3 := rt.Push(rt.Push([]rt.Nat{}, rt.NatOf(1)), rt.NatOf(2))
+		x251 := mixGo(nil, o3, n)
+		x254 := rt.PanicUnless(rt.Len(x251).Gt(rt.NatOf(0)), "Error: index out of bounds", rt.Set(x251, rt.NatOf(0), rt.NatOf(7)))
+		x266 := mixGo(rt.Push([]rt.Nat{}, rt.NatOf(3)), o3, n.Add(rt.NatOf(1)))
+		return "#" + lean.ListToString(x7, x254) + " " + ("#" + lean.ListToString(x7, rt.PanicUnless(rt.Len(x266).Gt(rt.NatOf(1)), "Error: index out of bounds", rt.Set(x266, rt.NatOf(1), rt.NatOf(8))))) + " " + ("#" + lean.ListToString(x7, o3))
+	}
+	return "unknown"
+}
+
+// RunAlias is Lean's `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:225).
 func RunAlias(w string, n rt.Nat) string {
 	x27 := leanfn.InstToStringString()
 	x28 := leanfn.InstToStringNat()
@@ -695,5 +1011,5 @@ func RunAlias(w string, n rt.Nat) string {
 		c5 := HoldRun(a14, rt.NatOf(1))
 		return "#" + leanfn.ListToString(x28, x757) + leanfn.ListToString(x27, x760) + " " + ("#" + leanfn.ListToString(x28, a14.Log)) + leanfn.ListToString(x27, a14.Tags) + " " + ("#" + leanfn.ListToString(x28, b12.Log)) + " " + ("#" + leanfn.ListToString(x28, c5.Log)) + leanfn.ListToString(x27, c5.Tags)
 	}
-	return "unknown"
+	return runCompared(w, n)
 }

@@ -47,7 +47,7 @@ def leanVersion : String := "4.36.0"
 def toolchain : String := s!"leanprover/lean4:v{leanVersion}"
 
 def mismatch (found : String) : String :=
-  s!"leanto {version} requires Lean {leanVersion}, but this project uses {found}. " ++
+  s!"leanto {version} requires Lean {leanVersion} ({toolchain}), but this project uses {found}. " ++
   s!"Pin it: put `{toolchain}` in the project's lean-toolchain file " ++
   "(leanto reads Lean compiler internals that change between releases)."
 
@@ -58,12 +58,24 @@ run_cmd do
   unless Lean.versionString == leanVersion do
     throwError mismatch Lean.versionString
 
-/-- The version a `lean-toolchain` file names: `leanprover/lean4:v4.36.0`,
-`v4.36.0` and `4.36.0` all give `4.36.0`. -/
-def toolchainVersion (contents : String) : String :=
-  let s := contents.trimAscii.copy
-  let s := match s.splitOn ":" with | [_, v] => v | _ => s
-  if s.startsWith "v" then (s.drop 1).toString else s
+/-- The spellings of `toolchain` a `lean-toolchain` file may use: elan
+resolves each of them to leanprover/lean4's release v{leanVersion}. -/
+def toolchainSpellings : List String :=
+  [toolchain, s!"leanprover/lean4:{leanVersion}", s!"v{leanVersion}", leanVersion]
+
+/-- Whether a `lean-toolchain` file's contents name exactly `toolchain`.
+Only the spellings above are accepted, so a file naming another origin
+(`someone/lean4:v{leanVersion}`, which elan would download and run from
+someone's GitHub releases) is refused, even though its version matches. -/
+def toolchainOk (contents : String) : Bool :=
+  toolchainSpellings.contains contents.trimAscii.copy
+
+/-- What a `lean-toolchain` file names, for an error message: its first line,
+at most 100 characters, control characters (terminal escapes) as `?`. -/
+def toolchainShown (contents : String) : String :=
+  let line := (contents.trimAscii.copy.splitOn "\n").headD ""
+  let line := line.map fun c => if c.toNat < 32 || c.toNat == 127 then '?' else c
+  if line.length > 100 then (line.take 100).toString ++ "…" else line
 
 /-- The directories of the Lake packages the project at `root` depends on
 (transitively), from its `lake-manifest.json`: a `path` package is at its
@@ -94,7 +106,12 @@ else `lean --print-prefix` run in `root`. -/
 def sysroot (root : FilePath) : IO FilePath := do
   if let some r ← IO.getEnv "LEAN_SYSROOT" then return r
   try
-    let out ← IO.Process.run { cmd := "lean", args := #["--print-prefix"], cwd := root }
+    -- ELAN_TOOLCHAIN: elan runs exactly leanto's toolchain, whatever
+    -- lean-toolchain files (the root's, or a parent directory's when the
+    -- root has none) or overrides say, so it never downloads or runs one
+    -- they name. A `lean` that is not elan ignores it.
+    let out ← IO.Process.run { cmd := "lean", args := #["--print-prefix"], cwd := root,
+                               env := #[("ELAN_TOOLCHAIN", some toolchain)] }
     return out.trimAscii.copy
   catch e =>
     throw <| IO.userError s!"leanto needs the Lean toolchain ({toolchain}) to read Init and Std: \
@@ -108,8 +125,11 @@ def setup (root? : Option FilePath) : IO (FilePath × System.SearchPath) := do
     unless ← r.isDir do throw <| IO.userError s!"--root {r}: not a directory"
   let tc := root / "lean-toolchain"
   if ← tc.pathExists then
-    let v := toolchainVersion (← IO.FS.readFile tc)
-    unless v == leanVersion do throw <| IO.userError (mismatch v)
+    let contents ← IO.FS.readFile tc
+    unless toolchainOk contents do throw <| IO.userError (mismatch (toolchainShown contents))
+  -- No lean-toolchain but LEAN_PATH set: run by Lake (`lake env`, `lake exe`)
+  -- or a user's own setup, which chose the Lean; there is nothing to check
+  -- here. `sysroot` still never lets elan pick a toolchain from files.
   else if (← IO.getEnv "LEAN_PATH").isNone then
     throw <| IO.userError s!"{root} is not a Lean project (no lean-toolchain): run leanto in \
       the host Lean project's directory, or pass --root <dir>"
