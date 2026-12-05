@@ -567,9 +567,13 @@ pub fn run_perf(w: String, n: Nat) -> String {
                     fields_go(s2, Nat::from(0), Nat::from(0), n + 1).to_string()
                 } else if w == "posFresh" {
                     fresh_go(t(Nat::from(0)), t(Nat::from(1)), t(Nat::from(2)), t(Nat::from(3)), t(Nat::from(4)), Nat::from(0), n.clone()).to_string()
+                } else if w == "posFindStr" {
+                    let s3 = List::cons('\u{e9}', List::replicate(&n, 'a')).iter().collect::<String>();
+                    let p = List::replicate(&(n >> 2), 'a').append(List::cons('b', List::new())).iter().collect::<String>();
+                    rt::str_find_str(&s3, &p, &Nat::from(0)).unwrap_or(rt::str_utf8_size(&s3)).to_string()
                 } else if w == "mapInsert" { build(n).size().to_string() } else if w == "mapShared" {
-                    let x327: Map<Nat, Nat> = Map::new();
-                    insert_shared_go(x327.clone(), x327.clone(), n).to_string()
+                    let x348: Map<Nat, Nat> = Map::new();
+                    insert_shared_go(x348.clone(), x348.clone(), n).to_string()
                 } else if w == "mapTwoVersions" {
                     let m1 = build(n.clone());
                     let m2 = m1.clone().insert(n.clone(), n.clone());

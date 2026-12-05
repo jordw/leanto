@@ -218,8 +218,7 @@ pub(crate) fn take_one(p: Nat, x: List<Nat>) -> Option<List<Nat>> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = r2.map(|x32| List::cons(head2.clone(), x32));
                     continue;
@@ -234,8 +233,7 @@ pub(crate) fn take_one(p: Nat, x: List<Nat>) -> Option<List<Nat>> {
                         return result2;
                     } else {
                         depth = depth - 1;
-                        let head3 = head_stack.last().unwrap();
-                        head_stack = head_stack.pop();
+                        let head3 = head_stack.take_last();
                         let r3 = result2;
                         result2 = r3.map(|x33| List::cons(head3.clone(), x33));
                         continue;

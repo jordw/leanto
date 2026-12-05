@@ -601,12 +601,17 @@ func RunPerf(w string, n rt.Nat) string {
 	if w == "posFresh" {
 		return freshGo(t(rt.NatOf(0)), t(rt.NatOf(1)), t(rt.NatOf(2)), t(rt.NatOf(3)), t(rt.NatOf(4)), rt.NatOf(0), n).String()
 	}
+	if w == "posFindStr" {
+		s3 := string(rt.Cons('\u00e9', rt.Replicate(n, 'a')))
+		p := string(slices.Concat(rt.Replicate(n.Shr(rt.NatOf(2)), 'a'), []rune{'b'}))
+		return rt.StrFindStr(s3, p, rt.NatOf(0)).GetD(rt.StrUtf8Size(s3)).String()
+	}
 	if w == "mapInsert" {
 		return build(n).Size().String()
 	}
 	if w == "mapShared" {
-		var x327 rt.HashMap[rt.Nat, rt.Nat]
-		return insertSharedGo(x327, x327, n).String()
+		var x348 rt.HashMap[rt.Nat, rt.Nat]
+		return insertSharedGo(x348, x348, n).String()
 	}
 	if w == "mapTwoVersions" {
 		m1 := build(n)
