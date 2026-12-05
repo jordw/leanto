@@ -236,6 +236,12 @@ check "$tmp/pygen" tests/py/gen
 # shapes only Python is tested on so far (Fixtures/PyOnly.lean)
 devpkg lake exe leanto gen Fixtures.PyOnly --to py --out "/work/$rel/pyonly" > /dev/null
 check "$tmp/pyonly" tests/py/pyonly
+# two modules that would be one Python file: an error, not one file over
+# the other (Fixtures/PyClash.lean)
+if devpkg lake exe leanto gen Fixtures.PyClash --to py --out "/work/$rel/pyclash" > /dev/null 2> "$tmp/PyClash.txt"; then
+  echo "leanto gen Fixtures.PyClash --to py: expected an error" >&2; exit 1
+fi
+check "$tmp/PyClash.txt" tests/errors/PyClash.txt
 if $failed; then
   echo "snapshots differ (bin/test --update rewrites them)" >&2
   exit 1

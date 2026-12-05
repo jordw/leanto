@@ -78,6 +78,10 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods else mods
   let mods := if lang == "rs" then mods else Leanto.IR.InPlace.inPlace
     { arrays := false, conses := true, strings := lang != "ts" } mods
+  if lang == "py" then
+    if let some msg := Leanto.Backend.Python.pathCollision mods then
+      IO.eprintln msg
+      return 1
   let pkg (f : Array (String × String) → Array (String × String)) (files : Array (String × String)) :=
     if runtime == .package then f files else files
   let files := match lang with
