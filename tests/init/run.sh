@@ -61,7 +61,7 @@ const items: readonly LineItem[] = [{ sku: "a", unitCents: 250n, qty: 3n }];
 export const total: bigint = discounted(subtotal(items), 10n);
 EOF
 (cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/ts.out" 2>&1 || { cat "$t/ts.out"; fail "init.sh (ts) failed"; }
-grep -q '"logic:gen": "cd logic && lake build && lake exe leanto gen Logic --to ts --out ../src/logic --ts-imports js"' "$h/package.json" \
+grep -qF '"logic:gen": "PATH=$PATH:$HOME/.elan/bin && cd logic && lake build && lake exe leanto gen Logic --to ts --out ../src/logic --ts-imports js"' "$h/package.json" \
   || { cat "$h/package.json"; fail "package.json has no logic:gen script"; }
 grep -q '"test": "node --test"' "$h/package.json" || fail "package.json lost its own script"
 grep -q '^src/logic/\*\* linguist-generated$' "$h/.gitattributes" || fail ".gitattributes"
@@ -150,5 +150,26 @@ rendered "$h"
 before=$(tree "$h")
 (cd "$h" && "$leanto" init --leanto-path "$root" --no-build) > "$t/bin2.out" 2>&1 || { cat "$t/bin2.out"; fail "second leanto init failed"; }
 [ "$before" = "$(tree "$h")" ] || fail "the second leanto init changed files"
+
+echo "== init: lake not on PATH (a shell opened before elan was installed)"
+# a home whose ~/.elan/bin/lake is the image's; PATH without /elan/bin
+fake="$t/home"; mkdir -p "$fake/.elan/bin"
+printf '#!/bin/sh\nELAN_HOME=/elan exec /elan/bin/lake "$@"\n' > "$fake/.elan/bin/lake"
+chmod +x "$fake/.elan/bin/lake"
+nolake=$(echo "$PATH" | tr : '\n' | grep -v '^/elan/bin$' | paste -sd: -)
+(cd "$t/ts" && env -u ELAN_HOME HOME="$fake" PATH="$nolake" npm run logic:check) > "$t/nolake-ts.out" 2>&1 \
+  || { cat "$t/nolake-ts.out"; fail "npm run logic:check without lake on PATH"; }
+(cd "$t/rb" && env -u ELAN_HOME HOME="$fake" PATH="$nolake" bin/logic check) > "$t/nolake-rb.out" 2>&1 \
+  || { cat "$t/nolake-rb.out"; fail "bin/logic check without lake on PATH"; }
+# init.sh installing elan: a stand-in curl whose "installer" puts lake in ~/.elan/bin
+home2="$t/home2"; mkdir -p "$home2/bin" "$t/elan/src"
+printf '#!/bin/sh\necho "mkdir -p \\$HOME/.elan/bin && cp %s \\$HOME/.elan/bin/lake"\n' "$fake/.elan/bin/lake" > "$home2/bin/curl"
+chmod +x "$home2/bin/curl"
+echo '{}' > "$t/elan/package.json"
+(cd "$t/elan" && env -u ELAN_HOME HOME="$home2" PATH="$home2/bin:$nolake" sh "$root/init.sh" --yes --leanto-path "$root" --no-build) > "$t/elan.out" 2>&1 \
+  || { cat "$t/elan.out"; fail "init.sh installing elan failed"; }
+[ -x "$home2/.elan/bin/lake" ] || { cat "$t/elan.out"; fail "the stand-in elan installer did not run"; }
+grep -q 'open a new terminal or run \. ~/\.elan/env' "$t/elan.out" || { cat "$t/elan.out"; fail "init.sh: no new-terminal hint after installing elan"; }
+if grep -q 'open a new terminal' "$t/ts.out"; then fail "init.sh: the new-terminal hint without installing elan"; fi
 
 echo "init: init.sh (ts, rb, py) and leanto init: build, gen, check, tsc/node/ruby/python, idempotence ok"

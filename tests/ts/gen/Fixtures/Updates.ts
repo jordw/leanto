@@ -27,6 +27,7 @@ function claim(t: Table, k: string): Table {
 
 /** Lean: `Fixtures.Updates.claimAll` (Fixtures/Updates.lean:22) */
 export function claimAll(n: bigint): bigint {
+  rt.nat(n, "n");
   const x10: rt.HashMap<string, bigint> = rt.mapEmpty();
   const t2 = rt.range(n).reduce((t: Table, i: bigint): Table => claim(t, String(rt.natMod(i, (n >> 1n) + 1n))), { claims: x10, owners: [], n: 0n });
   return BigInt(t2.claims.size) + BigInt(t2.owners.length);
@@ -51,6 +52,7 @@ function record(o: Outer, k: string, i: bigint): Outer {
 
 /** Lean: `Fixtures.Updates.recordAll` (Fixtures/Updates.lean:43) */
 export function recordAll(n: bigint): bigint {
+  rt.nat(n, "n");
   const x5: rt.HashMap<string, bigint> = rt.mapEmpty();
   const o2 = rt.range(n).reduce((o: Outer, i: bigint): Outer => record(o, String(i), i), { inner: { claims: x5, owners: [], n: 0n }, last: null, log: [] });
   return BigInt(o2.inner.claims.size) + BigInt(o2.log.length);
@@ -58,16 +60,19 @@ export function recordAll(n: bigint): bigint {
 
 /** Lean: `Fixtures.Updates.appendAll` (Fixtures/Updates.lean:48) */
 export function appendAll(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt(rt.range(n).reduce((acc: readonly bigint[], i: bigint): readonly bigint[] => rt.pushOwned(acc, i), []).length);
 }
 
 /** Lean: `Fixtures.Updates.takeBelow` (Fixtures/Updates.lean:52) */
 export function takeBelow(limit: bigint, xs: readonly bigint[]): readonly bigint[] {
+  rt.nat(limit, "limit");
   return List_takeWhileTR((x: bigint): boolean => x < limit, xs);
 }
 
 /** Lean: `Fixtures.Updates.insertAll` (Fixtures/Updates.lean:57) */
 export function insertAll(n: bigint): bigint {
+  rt.nat(n, "n");
   const x10: rt.HashMap<bigint, bigint> = rt.mapEmpty();
   const x11 = rt.range(n);
   const m2 = x11.reduce((m: rt.HashMap<bigint, bigint>, i: bigint): rt.HashMap<bigint, bigint> => rt.mapInsert(m, i, i * 7n), x10);
@@ -92,11 +97,13 @@ function consLoop(acc: readonly bigint[], x: bigint): readonly bigint[] {
 
 /** Lean: `Fixtures.Updates.consAll` (Fixtures/Updates.lean:68) */
 export function consAll(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt([...consLoop([], n)].reverse().length);
 }
 
 /** Lean: `Fixtures.Updates.consFold` (Fixtures/Updates.lean:71) */
 export function consFold(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt(rt.range(n).reduce((acc: readonly bigint[], i: bigint): readonly bigint[] => rt.pushOwned(acc, i), []).length);
 }
 
@@ -131,6 +138,7 @@ function double(x: readonly bigint[]): readonly bigint[] {
 
 /** Lean: `Fixtures.Updates.doubleAll` (Fixtures/Updates.lean:81) */
 export function doubleAll(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt(double(rt.range(n)).length);
 }
 
@@ -149,10 +157,12 @@ function pushLoop(s: string, x: bigint): string {
 
 /** Lean: `Fixtures.Updates.pushAll` (Fixtures/Updates.lean:89) */
 export function pushAll(n: bigint): bigint {
+  rt.nat(n, "n");
   return rt.strLength(pushLoop("", n));
 }
 
 /** Lean: `Fixtures.Updates.appendStrs` (Fixtures/Updates.lean:92) */
 export function appendStrs(n: bigint): bigint {
+  rt.nat(n, "n");
   return rt.strLength(rt.range(n).reduce((s: string, i: bigint): string => s + String(rt.natMod(i, 10n)), ""));
 }

@@ -25,6 +25,7 @@ die() { echo "init.sh: $*" >&2; exit 1; }
 
 # 1. elan
 PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
+installed=false
 if ! command -v lake >/dev/null 2>&1; then
   echo "leanto needs elan, Lean's installer and version manager (like rustup or nvm)."
   echo "It installs into ~/.elan without sudo; each project's lean-toolchain picks the Lean version."
@@ -36,6 +37,7 @@ if ! command -v lake >/dev/null 2>&1; then
   curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
     | sh -s -- -y --default-toolchain none
   command -v lake >/dev/null 2>&1 || die "elan installed, but lake is not on PATH"
+  installed=true
 fi
 
 # 2. the smallest Lean project that can run leanto
@@ -62,3 +64,9 @@ echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downl
 lake exe leanto init --host "$here" --dir "$dir" "$@" || { s=$?
   [ $s = 2 ] && echo "init.sh: if leanto printed its usage, leanto $ref predates leanto init: try --ref main" >&2
   exit $s; }
+# elan's installer added ~/.elan/bin to PATH in ~/.profile and the like,
+# which this shell's parent has not read (the generated scripts find lake anyway)
+if $installed; then
+  echo
+  echo "init.sh: elan is installed; to run lake yourself, open a new terminal or run . ~/.elan/env"
+fi

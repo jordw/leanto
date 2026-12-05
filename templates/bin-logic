@@ -3,6 +3,9 @@
 #   bin/logic gen     regenerates {{out}}/ from it (commit the result)
 #   bin/logic check   checks that every promise in Specs/ is proved
 set -eu
+# lake: on PATH, or where elan installs it (a shell opened before elan was
+# installed has not read ~/.profile yet)
+command -v lake >/dev/null 2>&1 || PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
 cd "$(dirname "$0")/../{{dir}}"
 lake build
 case "${1:-gen}" in

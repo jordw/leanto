@@ -107,11 +107,14 @@ def shQuote (s : String) : String :=
   if s.toList.all (fun (ch : Char) => ch.isAlphanum || "/._-+:=@".toList.contains ch) && !s.isEmpty then s
   else "'" ++ s.replace "'" "'\\''" ++ "'"
 
-/-- The commands, run from the host's root. -/
+/-- The commands, run from the host's root. Elan's bin directory goes last
+on PATH: `lake` is found right after init.sh installed elan, before a new
+shell has read ~/.profile, and a `lake` already on PATH still wins. -/
+def lakePath : String := "PATH=$PATH:$HOME/.elan/bin && "
 def Config.genScript (c : Config) : String :=
-  s!"cd {shQuote c.dir} && lake build && lake exe leanto gen {c.name} --to {c.lang} --out {shQuote c.outFromDir}{c.genOpts}"
+  s!"{lakePath}cd {shQuote c.dir} && lake build && lake exe leanto gen {c.name} --to {c.lang} --out {shQuote c.outFromDir}{c.genOpts}"
 def Config.checkScript (c : Config) : String :=
-  s!"cd {shQuote c.dir} && lake build && lake exe leanto check Specs Proofs"
+  s!"{lakePath}cd {shQuote c.dir} && lake build && lake exe leanto check Specs Proofs"
 /-- What the user types. -/
 def Config.gen (c : Config) : String :=
   if c.lang == "ts" then "npm run logic:gen" else "bin/logic gen"
@@ -413,7 +416,11 @@ def runSh (c : Config) (title script : String) : IO Bool := do
 def nextSteps (c : Config) (built : Bool) : String :=
   let d := c.dir
   let use := match c.lang with
-    | "ts" => s!"import \{ subtotal, discounted, type LineItem } from \"./{c.out}/{c.name}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}\"  (from the host's root; Nat is bigint)"
+    | "ts" =>
+      let file := s!"{c.out}/{c.name}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}"
+      -- the specifier is relative to the importing file, not the host's root
+      let eg := if c.out.startsWith "src/" then s!" (from src/index.ts: \"./{(c.out.drop 4).toString}/{c.name}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}\")" else ""
+      s!"import \{ subtotal, discounted, type LineItem } from the path from your file to {file}{eg}; Nat is bigint"
     | "rb" => s!"require_relative \"{c.out}/{c.name.toLower}\"; {c.name}.subtotal([...])"
     | "py" => s!"from {c.out.replace "/" "."}.{c.name.toLower} import subtotal, discounted"
     | "go" => s!"module {c.name.toLower} in {c.out}/ (add `replace {c.name.toLower} => ./{c.out}` to go.mod)"

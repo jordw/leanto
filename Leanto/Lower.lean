@@ -2938,18 +2938,38 @@ partial def usesIterator (code : Code .pure) : Bool :=
   | .cases cs => cs.alts.any (usesIterator ·.getCode)
   | _ => false
 
+/-- What leanto says of a `partial def`, with the rewrites that make it a
+definition Lean (and leanto) can use. -/
+def partialMsg : String :=
+  "`partial` (and `opaque`) definitions are not supported: Lean proves nothing about them, so no spec can hold of them. " ++
+  "Recurse on a smaller argument (`xs` of `x :: xs`, `n` of `n + 1`: structural recursion); " ++
+  "or keep the recursion and say what decreases, `termination_by <measure>` after the body " ++
+  "(and `decreasing_by omega` or `decreasing_by simp_wf; omega` if Lean cannot see it decrease); " ++
+  "or add a fuel parameter (`fuel : Nat`, one less on each call, a default result at `0`) " ++
+  "and pass a bound from the caller"
+
 /-- Lower one function from LCNF at `stage`. -/
 def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
     (inst : Option (Name × Array (Option Expr)) := none) : M FnDecl := do
   let src := match inst with | some (b, _) => b | none => n
-  -- noncomputable library defs (`and`, `not`) need their `@[csimp]` replacement
+  -- a `partial def f` is an `opaque f`, run by the unsafe `f._unsafe_rec`
+  -- (every recursive definition has one, opaque or not). While `@[leanto]`
+  -- is applied to it (the check at build time), `f._unsafe_rec` does not
+  -- exist yet and `f`'s stored code is not the unsafe one: an opaque of the
+  -- file being elaborated is a `partial def` (or an `opaque`, as unprovable)
   let env ← getEnv
+  let partialDef := match env.find? src with
+    | some (.opaqueInfo _) => (env.getModuleIdxFor? src).isNone || env.contains (src.str "_unsafe_rec")
+    | _ => false
+  if partialDef && !trustedUnsafe src then
+    throwError partialMsg
+  -- noncomputable library defs (`and`, `not`) need their `@[csimp]` replacement
   let native := (prims ++ intPrims ++ uintPrims).foldl (init := ({} : NameSet)) fun s (p, _) =>
     if isNoncomputable env p then s else s.insert p
   let some decl ← CompilerM.run (Leanto.Lcnf.getDecl? stage src native) | throwError "no LCNF for `{src}`"
   let .code code := decl.value | throwError "`{n}` is implemented natively (`@[extern]`); not supported"
   if decl.safe == false && !trustedUnsafe src then
-    throwError "`unsafe` and `partial` definitions are not supported"
+    throwError "`unsafe` definitions are not supported: Lean does not check them, and proofs cannot see into them. Write it as an ordinary (safe) definition"
   let dropped ← droppableInsts code
   let natIdx ← loopIndexVars src decl.params code
   if usesIterator code then

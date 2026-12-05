@@ -20,11 +20,13 @@ export type Wrap<A> =
 
 /** Lean: `Fixtures.CodecNames.sinks` (Fixtures/CodecNames.lean:31) */
 export function sinks(k: bigint): readonly Sink[] {
+  rt.nat(k, "k");
   return [{ tag: "buf", out: "x\"y", v: k }, { tag: "read", j: k + 1n, o: "o", path: [k, 2n] }, { tag: "swap", f1: 7n, f0: "f" }, { tag: "empty" }];
 }
 
 /** Lean: `Fixtures.CodecNames.samples` (Fixtures/CodecNames.lean:34) */
 export function samples(k: bigint): readonly [Frame, Wrap<Sink>] {
+  rt.nat(k, "k");
   const xs = sinks(k);
   const x9: Frame = { out: k, v: "v", j: rt.natMod(k, 2n) === 0n, o: xs.slice(Number(rt.natMod(k, 3n))) };
   if (k === 0n) {

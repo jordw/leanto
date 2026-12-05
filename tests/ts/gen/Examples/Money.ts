@@ -4,6 +4,7 @@ import { List_beq, List_dropWhile, List_takeWhileTR, instBEqOfDecidableEq } from
 
 /** Lean: `Examples.Money.digits` (Examples/Money.lean:21) */
 export function digits(n: bigint): readonly string[] {
+  rt.nat(n, "n");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {

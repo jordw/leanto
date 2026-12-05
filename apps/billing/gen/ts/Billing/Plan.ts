@@ -90,16 +90,25 @@ export interface Period {
 
 /** Lean: `Billing.Plan.price` (Billing/Plan.lean:32) */
 export function price(p: Plan, seats: bigint): bigint {
+  rt.nat(p.basePrice, "p.basePrice");
+  rt.nat(p.seatPrice, "p.seatPrice");
+  rt.nat(p.includedSeats, "p.includedSeats");
+  rt.nat(p.trialDays, "p.trialDays");
+  rt.nat(seats, "seats");
   return p.basePrice + p.seatPrice * rt.natSub(seats, p.includedSeats);
 }
 
 /** Lean: `Billing.Period.length` (Billing/Plan.lean:42) */
 export function Period_length(p: Period): bigint {
+  rt.nat(p.start, "p.start");
+  rt.nat(p.stop, "p.stop");
   return rt.natSub(p.stop, p.start);
 }
 
 /** Lean: `Billing.periodFrom` (Billing/Plan.lean:44) */
 export function periodFrom(interval: Interval, anchor: bigint, start: bigint): Period {
+  rt.nat(anchor, "anchor");
+  rt.nat(start, "start");
   const d = Date_ofDays(start);
   let y: bigint;
   switch (interval) {
@@ -127,6 +136,9 @@ export function periodFrom(interval: Interval, anchor: bigint, start: bigint): P
 
 /** Lean: `Billing.Period.remaining` (Billing/Plan.lean:57) */
 export function Period_remaining(p: Period, day: bigint): bigint {
+  rt.nat(p.start, "p.start");
+  rt.nat(p.stop, "p.stop");
+  rt.nat(day, "day");
   const x = p.stop;
   const x2 = p.start;
   if (day <= x2) {
@@ -138,5 +150,9 @@ export function Period_remaining(p: Period, day: bigint): bigint {
 
 /** Lean: `Billing.prorate` (Billing/Plan.lean:69) */
 export function prorate(amount: bigint, p: Period, day: bigint): bigint {
+  rt.nat(amount, "amount");
+  rt.nat(p.start, "p.start");
+  rt.nat(p.stop, "p.stop");
+  rt.nat(day, "day");
   return divRound(amount * Period_remaining(p, day), Period_length(p));
 }

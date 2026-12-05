@@ -45,12 +45,15 @@ export function State_elements(s: State): rt.HashMap<string, undefined> {
 
 /** Lean: `Examples.ORSet.Replica.init` (Examples/ORSet.lean:66) */
 export function Replica_init(id: bigint): Replica {
+  rt.nat(id, "id");
   const x4: rt.HashMap<readonly [string, Tag], undefined> = rt.mapEmpty();
   return { id, clock: 0n, state: { adds: x4, removed: x4 } };
 }
 
 /** Lean: `Examples.ORSet.Replica.add` (Examples/ORSet.lean:68) */
 export function Replica_add(r: Replica, e: string): Replica {
+  rt.nat(r.id, "r.id");
+  rt.nat(r.clock, "r.clock");
   const x = r.id;
   const x2 = r.clock;
   const x5 = r.state;
@@ -59,11 +62,15 @@ export function Replica_add(r: Replica, e: string): Replica {
 
 /** Lean: `Examples.ORSet.Replica.remove` (Examples/ORSet.lean:72) */
 export function Replica_remove(r: Replica, e: string): Replica {
+  rt.nat(r.id, "r.id");
+  rt.nat(r.clock, "r.clock");
   return { ...r, state: State_remove(r.state, e) };
 }
 
 /** Lean: `Examples.ORSet.Replica.merge` (Examples/ORSet.lean:75) */
 export function Replica_merge(r: Replica, s: State): Replica {
+  rt.nat(r.id, "r.id");
+  rt.nat(r.clock, "r.clock");
   return { ...r, state: State_merge(r.state, s) };
 }
 
@@ -95,5 +102,6 @@ export function step(rs: readonly Replica[], x: Op): readonly Replica[] {
 
 /** Lean: `Examples.ORSet.run` (Examples/ORSet.lean:95) */
 export function run(n: bigint, ops: readonly Op[]): readonly Replica[] {
+  rt.nat(n, "n");
   return ops.reduce((rs: readonly Replica[], a: Op): readonly Replica[] => step(rs, a), rt.range(n).map((id: bigint): Replica => Replica_init(id)));
 }

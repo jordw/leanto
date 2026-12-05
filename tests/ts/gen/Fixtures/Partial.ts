@@ -23,6 +23,7 @@ function instBEqPt_beq(x: Pt, x2: Pt): boolean {
 
 /** Lean: `Fixtures.Partial.filterBy` (Fixtures/Partial.lean:16) */
 export function filterBy(f: ((a0: bigint, a1: bigint) => boolean), k: bigint, xs: readonly bigint[]): readonly bigint[] {
+  rt.nat(k, "k");
   return xs.filter((a: bigint): boolean => f(k, a));
 }
 
@@ -33,12 +34,16 @@ export function mapBy(g: ((a0: bigint, a1: bigint) => bigint), xs: readonly bigi
 
 /** Lean: `Fixtures.Partial.curry3` (Fixtures/Partial.lean:22) */
 export function curry3(h: ((a0: bigint, a1: bigint, a2: bigint) => bigint), a: bigint, b: bigint, xs: readonly bigint[]): readonly bigint[] {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   const q = (a2: bigint): bigint => h(a, b, a2);
   return xs.map(q);
 }
 
 /** Lean: `Fixtures.Partial.overApply` (Fixtures/Partial.lean:28) */
 export function overApply(mk: ((a0: bigint, a1: bigint) => bigint), a: bigint, b: bigint): bigint {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   return mk(a, b);
 }
 
@@ -59,6 +64,7 @@ function eraseDupsPt(xs: readonly Pt[]): readonly Pt[] {
 
 /** Lean: `Fixtures.Partial.force` (Fixtures/Partial.lean:39) */
 export function force(t: ((a0: undefined) => bigint), n: bigint): bigint {
+  rt.nat(n, "n");
   return t(undefined) + n;
 }
 

@@ -18,16 +18,19 @@ export type Dir = "north'" | "_south" | "η";
 
 /** Lean: `Fixtures.JsonNames.mkRate` (Fixtures/JsonNames.lean:29) */
 export function mkRate(n: bigint): Rate {
+  rt.nat(n, "n");
   return { d: n, x_: n + 1n, hidden: n + 2n, proto__: "p" + String(n), get_: n };
 }
 
 /** Lean: `Fixtures.JsonNames.mkShapes` (Fixtures/JsonNames.lean:32) */
 export function mkShapes(n: bigint): readonly Shape[] {
+  rt.nat(n, "n");
   return [{ tag: "circle'", r: n }, { tag: "_square", side: n + 1n }, { tag: "γ", d: n + 2n, x_: "x" }];
 }
 
 /** Lean: `Fixtures.JsonNames.mkDir` (Fixtures/JsonNames.lean:35) */
 export function mkDir(n: bigint): Dir {
+  rt.nat(n, "n");
   const x2 = rt.natMod(n, 3n);
   if (x2 === 0n) {
     return "north'";
@@ -40,5 +43,8 @@ export function mkDir(n: bigint): Dir {
 
 /** Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:41) */
 export function rateSum(r: Rate): bigint {
+  rt.nat(r.d, "r.d");
+  rt.nat(r.x_, "r.x_");
+  rt.nat(r.hidden, "r.hidden");
   return r.d + r.x_ + r.hidden + rt.strLength(r.proto__);
 }

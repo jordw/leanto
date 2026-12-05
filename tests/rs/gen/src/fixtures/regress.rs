@@ -112,6 +112,13 @@ pub struct Odd {
     pub move_: Move,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CartLine {
+    pub unit_cents: Nat,
+    pub qty: Nat,
+    pub code: u8,
+}
+
 /// JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
 pub fn pt_codec() -> crate::rt::Codec<Pt> {
     static CODEC: std::sync::LazyLock<crate::rt::Codec<Pt>> = std::sync::LazyLock::new(|| {
@@ -832,6 +839,48 @@ impl Odd {
     }
 }
 
+/// JSON codec of `CartLine` (Lean `Fixtures.Regress.CartLine`, docs/design.md §3.5).
+pub fn cart_line_codec() -> crate::rt::Codec<CartLine> {
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<CartLine>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &CartLine, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "unitCents");
+                crate::rt::nat_codec().encode_into(&v.unit_cents, out);
+                out.push(',');
+                crate::rt::json_key(out, "qty");
+                crate::rt::nat_codec().encode_into(&v.qty, out);
+                out.push(',');
+                crate::rt::json_key(out, "code");
+                crate::rt::uint8_codec().encode_into(&v.code, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<CartLine, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a CartLine (an object)")?;
+                Ok(CartLine {
+                    unit_cents: crate::rt::decode_field(o, path, "unitCents", &crate::rt::nat_codec())?,
+                    qty: crate::rt::decode_field(o, path, "qty", &crate::rt::nat_codec())?,
+                    code: crate::rt::decode_field(o, path, "code", &crate::rt::uint8_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
+}
+
+impl CartLine {
+    /// This value as JSON text (docs/design.md §3.5).
+    pub fn to_json(&self) -> String {
+        cart_line_codec().encode(self)
+    }
+
+    /// A value from JSON text; the error names the JSON path of the first
+    /// malformed value.
+    pub fn from_json(text: &str) -> Result<CartLine, crate::rt::DecodeError> {
+        cart_line_codec().decode(text)
+    }
+}
+
 /// Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430)
 pub(crate) fn append_loop_for_in_loop(_as2: List<List<Nat>>, as_: List<List<Nat>>, mut b: List<Nat>) -> List<Nat> {
     let mut i = 0;
@@ -1379,6 +1428,11 @@ pub(crate) fn main(n: Nat) -> Nat {
 /// Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:473)
 pub fn uses_init(n: Nat) -> Nat {
     main(init(n))
+}
+
+/// Lean: `Fixtures.Regress.lineTotal` (Fixtures/Regress.lean:486)
+pub fn line_total(l: CartLine, discount: Nat, fee: u16) -> Nat {
+    l.unit_cents * l.qty - discount + Nat::from(u64::from(l.code)) + Nat::from(u64::from(fee))
 }
 
 pub mod child;

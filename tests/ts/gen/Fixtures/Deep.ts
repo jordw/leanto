@@ -185,6 +185,7 @@ export function evens(x: readonly bigint[]): readonly bigint[] {
 
 /** Lean: `Fixtures.Deep.addDigits` (Fixtures/Deep.lean:38) */
 export function addDigits(x: readonly bigint[], x2: readonly bigint[], x3: bigint): readonly bigint[] {
+  rt.nat(x3, "x3");
   let x7Stack: readonly bigint[] = rt.stackNew();
   let x13Stack: readonly bigint[] = rt.stackNew();
   let x20Stack: readonly bigint[] = rt.stackNew();
@@ -287,6 +288,7 @@ export function addDigits(x: readonly bigint[], x2: readonly bigint[], x3: bigin
 
 /** Lean: `Fixtures.Deep.triangle` (Fixtures/Deep.lean:47) */
 export function triangle(x: bigint): bigint {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {
@@ -316,6 +318,7 @@ export function triangle(x: bigint): bigint {
 
 /** Lean: `Fixtures.Deep.insert` (Fixtures/Deep.lean:52) */
 export function insert(x: bigint, x2: readonly bigint[]): readonly bigint[] {
+  rt.nat(x, "x");
   let headStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   let i: number = 0;

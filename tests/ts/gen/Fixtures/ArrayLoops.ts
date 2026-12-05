@@ -141,6 +141,7 @@ export function sumArr(xs: readonly bigint[]): bigint {
 
 /** Lean: `Fixtures.ArrayLoops.firstBig` (Fixtures/ArrayLoops.lean:17) */
 export function firstBig(xs: readonly bigint[], k: bigint): bigint | null {
+  rt.nat(k, "k");
   const sz = BigInt(xs.length);
   const x6 = firstBig_forInUnsafeLoop(k, xs, sz, 0n, [null, undefined] as const)[0];
   if (x6 === null) {
@@ -160,6 +161,8 @@ export function sumUntil(xs: readonly bigint[]): bigint {
 
 /** Lean: `Fixtures.ArrayLoops.sumRange` (Fixtures/ArrayLoops.lean:30) */
 export function sumRange(xs: readonly bigint[], a: bigint, b: bigint): bigint {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   const acc = 0n;
   const x = xs.slice(Number(a), Number(b));
   const sz = BigInt(x.length);

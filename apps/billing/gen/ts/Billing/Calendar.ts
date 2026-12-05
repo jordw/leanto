@@ -9,6 +9,7 @@ export interface Date {
 
 /** Lean: `Billing.isLeap` (Billing/Calendar.lean:25) */
 export function isLeap(y: bigint): boolean {
+  rt.nat(y, "y");
   const x4 = rt.natMod(y, 4n) === 0n;
   if (x4) {
     return !(rt.natMod(y, 100n) === 0n) || rt.natMod(y, 400n) === 0n;
@@ -19,6 +20,8 @@ export function isLeap(y: bigint): boolean {
 
 /** Lean: `Billing.daysInMonth` (Billing/Calendar.lean:27) */
 export function daysInMonth(y: bigint, m: bigint): bigint {
+  rt.nat(y, "y");
+  rt.nat(m, "m");
   let y2: boolean;
   let y3: boolean;
   let y4: boolean;
@@ -52,6 +55,9 @@ export function daysInMonth(y: bigint, m: bigint): bigint {
 
 /** Lean: `Billing.Date.valid` (Billing/Calendar.lean:32) */
 export function Date_valid(d: Date): boolean {
+  rt.nat(d.year, "d.year");
+  rt.nat(d.month, "d.month");
+  rt.nat(d.day, "d.day");
   const x3 = 1n <= d.month;
   if (x3) {
     const x6 = d.month <= 12n;
@@ -67,6 +73,9 @@ export function Date_valid(d: Date): boolean {
 
 /** Lean: `Billing.Date.toDays` (Billing/Calendar.lean:36) */
 export function Date_toDays(d: Date): bigint {
+  rt.nat(d.year, "d.year");
+  rt.nat(d.month, "d.month");
+  rt.nat(d.day, "d.day");
   const x = d.month;
   let y: bigint;
   if (x <= 2n) {
@@ -89,6 +98,7 @@ export function Date_toDays(d: Date): bigint {
 
 /** Lean: `Billing.Date.ofDays` (Billing/Calendar.lean:46) */
 export function Date_ofDays(n: bigint): Date {
+  rt.nat(n, "n");
   const z = n + 719468n;
   const era = rt.natDiv(z, 146097n);
   const doe = rt.natSub(z, era * 146097n);
@@ -114,6 +124,10 @@ export function Date_ofDays(n: bigint): Date {
 
 /** Lean: `Billing.Date.addMonths` (Billing/Calendar.lean:59) */
 export function Date_addMonths(d: Date, k: bigint): Date {
+  rt.nat(d.year, "d.year");
+  rt.nat(d.month, "d.month");
+  rt.nat(d.day, "d.day");
+  rt.nat(k, "k");
   const m0 = rt.natSub(d.month, 1n) + k;
   const year = d.year + rt.natDiv(m0, 12n);
   const month = rt.natMod(m0, 12n) + 1n;
@@ -137,6 +151,9 @@ function pad2(n: bigint): string {
 
 /** Lean: `Billing.Date.toString` (Billing/Calendar.lean:68) */
 export function Date_toString(d: Date): string {
+  rt.nat(d.year, "d.year");
+  rt.nat(d.month, "d.month");
+  rt.nat(d.day, "d.day");
   return String(d.year) + "-" + pad2(d.month) + "-" + pad2(d.day);
 }
 

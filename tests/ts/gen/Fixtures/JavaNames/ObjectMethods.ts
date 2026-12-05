@@ -28,6 +28,7 @@ export function notifyAll(): bigint {
 
 /** Lean: `Fixtures.JavaNames.ObjectMethods.wait` (Fixtures/JavaNames/ObjectMethods.lean:13) */
 export function wait(ms: bigint): bigint {
+  rt.uint(64, ms, "ms");
   return BigInt.asUintN(64, ms + 1n);
 }
 
@@ -48,6 +49,7 @@ export function finalize(): bigint {
 
 /** Lean: `Fixtures.JavaNames.ObjectMethods.useAll` (Fixtures/JavaNames/ObjectMethods.lean:18) */
 export function useAll(ms: bigint): bigint {
+  rt.uint(64, ms, "ms");
   let y: bigint;
   if (equals("x")) {
     y = 1n;

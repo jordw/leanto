@@ -321,6 +321,9 @@ function Ident_toString(x: Ident): string {
 
 /** Lean: `Examples.Semver.Version.toString` (Examples/Semver.lean:89) */
 export function Version_toString(v: Version): string {
+  rt.nat(v.major, "v.major");
+  rt.nat(v.minor, "v.minor");
+  rt.nat(v.patch, "v.patch");
   const core = String(v.major) + "." + String(v.minor) + "." + String(v.patch);
   const x11 = v.pre;
   let y: string;
@@ -407,6 +410,12 @@ function comparePre(x: readonly Ident[], x2: readonly Ident[]): Ordering {
 
 /** Lean: `Examples.Semver.Version.compare` (Examples/Semver.lean:112) */
 export function Version_compare(a: Version, b: Version): Ordering {
+  rt.nat(a.major, "a.major");
+  rt.nat(a.minor, "a.minor");
+  rt.nat(a.patch, "a.patch");
+  rt.nat(b.major, "b.major");
+  rt.nat(b.minor, "b.minor");
+  rt.nat(b.patch, "b.patch");
   const x = a.major;
   const x2 = b.major;
   if (x < x2) {
@@ -568,12 +577,18 @@ export function Range_parse(s: string): ReadonlyArray<readonly Comparator[]> | n
 
 /** Lean: `Examples.Semver.Range.test` (Examples/Semver.lean:175) */
 export function Range_test(r: ReadonlyArray<readonly Comparator[]>, v: Version): boolean {
+  rt.nat(v.major, "v.major");
+  rt.nat(v.minor, "v.minor");
+  rt.nat(v.patch, "v.patch");
   const f = (x: Comparator): boolean => Comparator_test(x, v);
   return r.some((set: readonly Comparator[]): boolean => set.every(f));
 }
 
 /** Lean: `Examples.Semver.satisfies` (Examples/Semver.lean:178) */
 export function satisfies(range: string, v: Version): boolean {
+  rt.nat(v.major, "v.major");
+  rt.nat(v.minor, "v.minor");
+  rt.nat(v.patch, "v.patch");
   const x = Range_parse(range);
   if (x === null) {
     return false;

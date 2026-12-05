@@ -70,6 +70,7 @@ export function action_(s: string): Action | null {
 
 /** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:83) */
 export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint): readonly [Result, bigint] {
+  rt.nat(credit, "credit");
   const f = (_x2: undefined): bigint => 0n;
   let y: bigint;
   if (o === null) {
@@ -212,6 +213,7 @@ export function trees(w: string, arg: string): string {
 
 /** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:132) */
 export function deep(which: string, n: bigint): string {
+  rt.nat(n, "n");
   const x6 = rt.range(n);
   const xs = x6.map((i: bigint): bigint => rt.natMod(i * 7919n, 1000n));
   if (which === "sumList") {

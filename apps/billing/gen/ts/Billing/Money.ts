@@ -26,6 +26,7 @@ export function Currency_code(x: Currency): string {
 
 /** Lean: `Billing.divRound` (Billing/Money.lean:27) */
 export function divRound(n: bigint, d: bigint): bigint {
+  rt.nat(d, "d");
   if (d === 0n) {
     return 0n;
   } else {
@@ -47,6 +48,7 @@ export function divRound(n: bigint, d: bigint): bigint {
 
 /** Lean: `Billing.percentOf` (Billing/Money.lean:37) */
 export function percentOf(amount: bigint, bps: bigint): bigint {
+  rt.nat(bps, "bps");
   return divRound(amount * bps, 10000n);
 }
 

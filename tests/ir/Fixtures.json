@@ -70263,7 +70263,14 @@
      {"ty": {"name": "Fixtures.Regress.Mode", "k": "named", "args": []},
       "name": "mode"},
      {"ty": {"name": "Fixtures.Regress.Move", "k": "named", "args": []},
-      "name": "move"}]}],
+      "name": "move"}]},
+   {"params": [],
+    "name": "Fixtures.Regress.CartLine",
+    "k": "struct",
+    "fields":
+    [{"ty": "nat", "name": "unitCents"},
+     {"ty": "nat", "name": "qty"},
+     {"ty": {"k": "uint", "bits": 8}, "name": "code"}]}],
   "shared": {},
   "module": "Fixtures.Regress",
   "hidden":
@@ -72701,6 +72708,45 @@
        [{"k": "call",
          "fn": "Fixtures.Regress.init",
          "args": [{"name": "n", "k": "var"}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 486, "file": "Fixtures/Regress.lean", "col": 1},
+    "ret": "nat",
+    "params":
+    [{"ty": {"name": "Fixtures.Regress.CartLine", "k": "named", "args": []},
+      "name": "l"},
+     {"ty": "nat", "name": "discount"},
+     {"ty": {"k": "uint", "bits": 16}, "name": "fee"}],
+    "name": "Fixtures.Regress.lineTotal",
+    "exported": true,
+    "body":
+    [{"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "nat_add",
+         "k": "prim",
+         "args":
+         [{"op": "nat_sub",
+           "k": "prim",
+           "args":
+           [{"op": "nat_mul",
+             "k": "prim",
+             "args":
+             [{"of": {"name": "l", "k": "var"},
+               "k": "field",
+               "field": "unitCents"},
+              {"of": {"name": "l", "k": "var"}, "k": "field", "field": "qty"}]},
+            {"name": "discount", "k": "var"}]},
+          {"op": "uint8_to_nat",
+           "k": "prim",
+           "args":
+           [{"of": {"name": "l", "k": "var"},
+             "k": "field",
+             "field": "code"}]}]},
+        {"op": "uint16_to_nat",
+         "k": "prim",
+         "args": [{"name": "fee", "k": "var"}]}]},
       "k": "return"}]}],
   "classes": []},
  {"types":

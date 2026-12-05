@@ -160,6 +160,7 @@ export function discountOf(k: DiscountKind, subtotal: bigint): bigint {
 
 /** Lean: `Billing.taxOf` (Billing/Invoice.lean:60) */
 export function taxOf(r: TaxRate, taxable: bigint): bigint {
+  rt.nat(r.bps, "r.bps");
   const x = r.mode;
   switch (x) {
     case "exclusive": {
@@ -235,6 +236,10 @@ export function withTax(mode: TaxMode, taxable: bigint, t: bigint): bigint {
 
 /** Lean: `Billing.buildInvoice` (Billing/Invoice.lean:125) */
 export function buildInvoice(number2: bigint, day: bigint, currency: Currency, lines: readonly Line[], coupon: Coupon | null, tax: TaxRate, credit: bigint): readonly [Invoice, bigint] {
+  rt.nat(number2, "number2");
+  rt.nat(day, "day");
+  rt.nat(tax.bps, "tax.bps");
+  rt.nat(credit, "credit");
   const subtotal = sumAmounts(lines.map((x: Line): bigint => x.amount));
   const discount = couponDiscount(coupon, subtotal);
   const taxable = subtotal - discount;
@@ -266,6 +271,13 @@ export function buildInvoice(number2: bigint, day: bigint, currency: Currency, l
 
 /** Lean: `Billing.refund` (Billing/Invoice.lean:143) */
 export function refund(inv: Invoice, amount: bigint): rt.Except<string, Invoice> {
+  rt.nat(inv.number, "inv.number");
+  rt.nat(inv.day, "inv.day");
+  rt.nat(inv.creditApplied, "inv.creditApplied");
+  rt.nat(inv.amountDue, "inv.amountDue");
+  rt.nat(inv.amountPaid, "inv.amountPaid");
+  rt.nat(inv.refunded, "inv.refunded");
+  rt.nat(amount, "amount");
   const x3 = inv.status;
   if (!instBEqInvoiceStatus().beq(x3, "paid")) {
     return { error: "invoice " + String(inv.number) + " is not paid" };

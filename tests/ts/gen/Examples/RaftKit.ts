@@ -325,11 +325,16 @@ function instBEqPersistent_beq(x: Persistent, x2: Persistent): boolean {
 
 /** Lean: `Examples.Raft.Node.persistent` (Examples/RaftKit.lean:183) */
 export function Raft_Node_persistent(n: Node): Persistent {
+  rt.nat(n.id, "n.id");
+  rt.nat(n.currentTerm, "n.currentTerm");
+  rt.nat(n.commitIndex, "n.commitIndex");
   return { currentTerm: n.currentTerm, votedFor: n.votedFor, log: n.log };
 }
 
 /** Lean: `Examples.Raft.Node.recover` (Examples/RaftKit.lean:186) */
 export function Raft_Node_recover(id: bigint, peers: readonly bigint[], p: Persistent): Node {
+  rt.nat(id, "id");
+  rt.nat(p.currentTerm, "p.currentTerm");
   const x = Node_init(id, peers);
   return { ...x, currentTerm: p.currentTerm, votedFor: p.votedFor, log: p.log };
 }
@@ -460,6 +465,7 @@ function instBEqPacket_beq(x: Packet, x2: Packet): boolean {
 
 /** Lean: `Examples.RaftKit.Audit.init` (Examples/RaftKit.lean:261) */
 export function Audit_init(declared: Faults, size: bigint): Audit {
+  rt.nat(size, "size");
   const nodes = rt.range(size);
   const x13: rt.HashMap<bigint, Packet> = rt.mapEmpty();
   const x16: rt.HashMap<bigint, bigint> = rt.mapEmpty();
@@ -778,6 +784,9 @@ function Audit_onQuiesced(a: Audit): Audit {
 
 /** Lean: `Examples.RaftKit.Audit.step` (Examples/RaftKit.lean:370) */
 export function Audit_step(a: Audit, e: HostEvent): Audit {
+  rt.nat(a.size, "a.size");
+  rt.nat(a.events, "a.events");
+  rt.nat(a.sentCount, "a.sentCount");
   let y: Audit;
   switch (e.tag) {
     case "stepped": {
@@ -826,15 +835,22 @@ export function Audit_step(a: Audit, e: HostEvent): Audit {
 
 /** Lean: `Examples.RaftKit.audit` (Examples/RaftKit.lean:381) */
 export function audit(declared: Faults, size: bigint, trace: readonly HostEvent[]): Audit {
+  rt.nat(size, "size");
   return trace.reduce((a: Audit, e: HostEvent): Audit => Audit_step(a, e), Audit_init(declared, size));
 }
 
 /** Lean: `Examples.RaftKit.Audit.observed` (Examples/RaftKit.lean:385) */
 export function Audit_observed(a: Audit): ReadonlyArray<readonly [string, bigint]> {
+  rt.nat(a.size, "a.size");
+  rt.nat(a.events, "a.events");
+  rt.nat(a.sentCount, "a.sentCount");
   return Fault_all().map((k: Fault): readonly [string, bigint] => [Fault_name(k), rt.arrayGetD(a.counts, Fault_index(k), 0n)] as const).filter((x: readonly [string, bigint]): boolean => 0n < x[1]);
 }
 
 /** Lean: `Examples.RaftKit.Audit.conforms` (Examples/RaftKit.lean:390) */
 export function Audit_conforms(a: Audit): boolean {
+  rt.nat(a.size, "a.size");
+  rt.nat(a.events, "a.events");
+  rt.nat(a.sentCount, "a.sentCount");
   return a.violation === null;
 }

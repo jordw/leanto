@@ -546,6 +546,35 @@ func OddCodec() rt.Codec[Odd] {
 	}
 }
 
+// CartLine is Lean's `Fixtures.Regress.CartLine`.
+type CartLine struct {
+	UnitCents rt.Nat
+	Qty       rt.Nat
+	Code      uint8
+}
+
+// CartLineCodec is the JSON codec of CartLine (Lean `Fixtures.Regress.CartLine`, docs/design.md §3.5).
+func CartLineCodec() rt.Codec[CartLine] {
+	return rt.Codec[CartLine]{
+		Enc: func(v CartLine, out *[]byte) {
+			*out = append(*out, '{')
+			rt.JSONKey(out, "unitCents")
+			rt.NatCodec().Enc(v.UnitCents, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "qty")
+			rt.NatCodec().Enc(v.Qty, out)
+			*out = append(*out, ',')
+			rt.JSONKey(out, "code")
+			rt.Uint8Codec().Enc(v.Code, out)
+			*out = append(*out, '}')
+		},
+		Dec: func(j rt.JSON, path *rt.Path) CartLine {
+			o := rt.DecodeObject(j, path, "a CartLine (an object)")
+			return CartLine{UnitCents: rt.DecodeField(o, path, "unitCents", rt.NatCodec()), Qty: rt.DecodeField(o, path, "qty", rt.NatCodec()), Code: rt.DecodeField(o, path, "code", rt.Uint8Codec())}
+		},
+	}
+}
+
 // appendLoopForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430).
 func appendLoopForInLoop(as2 [][]rt.Nat, as_ [][]rt.Nat, b []rt.Nat) []rt.Nat {
 	i := 0
@@ -1124,4 +1153,9 @@ func main_(n rt.Nat) rt.Nat {
 // UsesInit is Lean's `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:473).
 func UsesInit(n rt.Nat) rt.Nat {
 	return main_(init_(n))
+}
+
+// LineTotal is Lean's `Fixtures.Regress.lineTotal` (Fixtures/Regress.lean:486).
+func LineTotal(l CartLine, discount rt.Nat, fee uint16) rt.Nat {
+	return l.UnitCents.Mul(l.Qty).Sub(discount).Add(rt.NatOf(uint64(l.Code))).Add(rt.NatOf(uint64(fee)))
 }

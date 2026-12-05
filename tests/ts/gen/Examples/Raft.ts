@@ -175,6 +175,7 @@ function instInhabitedNode(): Inhabited<Node> {
 
 /** Lean: `Examples.Raft.Node.init` (Examples/Raft.lean:94) */
 export function Node_init(id: bigint, peers: readonly bigint[]): Node {
+  rt.nat(id, "id");
   const x2: bigint | null = null;
   const x11: rt.HashMap<bigint, bigint> = rt.mapEmpty();
   return { id, peers, currentTerm: 0n, votedFor: x2, log: [], role: "follower", commitIndex: 0n, leader: x2, heard: false, votes: [], nextIndex: x11, matchIndex: x11 };
@@ -182,6 +183,9 @@ export function Node_init(id: bigint, peers: readonly bigint[]): Node {
 
 /** Lean: `Examples.Raft.Node.restart` (Examples/Raft.lean:96) */
 export function Node_restart(n: Node): Node {
+  rt.nat(n.id, "n.id");
+  rt.nat(n.currentTerm, "n.currentTerm");
+  rt.nat(n.commitIndex, "n.commitIndex");
   const x3 = Node_init(n.id, n.peers);
   return { ...x3, currentTerm: n.currentTerm, votedFor: n.votedFor, log: n.log };
 }
@@ -213,6 +217,9 @@ function Node_lastTerm(n: Node): bigint {
 
 /** Lean: `Examples.Raft.Node.committed` (Examples/Raft.lean:110) */
 export function Node_committed(n: Node): readonly Entry[] {
+  rt.nat(n.id, "n.id");
+  rt.nat(n.currentTerm, "n.currentTerm");
+  rt.nat(n.commitIndex, "n.commitIndex");
   return n.log.slice(0, Number(n.commitIndex));
 }
 
@@ -484,6 +491,9 @@ function onAppendReply(n: Node, src: bigint, term: bigint, success: boolean, ind
 
 /** Lean: `Examples.Raft.step` (Examples/Raft.lean:205) */
 export function step(n: Node, x: Event): readonly [Node, readonly Packet[]] {
+  rt.nat(n.id, "n.id");
+  rt.nat(n.currentTerm, "n.currentTerm");
+  rt.nat(n.commitIndex, "n.commitIndex");
   switch (x.tag) {
     case "electionTimeout": {
       const x3 = n.role;
@@ -552,6 +562,7 @@ export function step(n: Node, x: Event): readonly [Node, readonly Packet[]] {
 
 /** Lean: `Examples.Raft.nextSeed` (Examples/Raft.lean:227) */
 export function nextSeed(s: bigint): bigint {
+  rt.uint(64, s, "s");
   return BigInt.asUintN(64, BigInt.asUintN(64, s * 6364136223846793005n) + 1442695040888963407n);
 }
 
@@ -611,6 +622,16 @@ function Cluster_observe(c: Cluster, before: Node, after: Node): Cluster {
 
 /** Lean: `Examples.Raft.Cluster.apply` (Examples/Raft.lean:282) */
 export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
+  rt.nat(i, "i");
   const x = c.nodes;
   if (i < BigInt(x.length)) {
     const x4 = x[Number(i)]!;
@@ -627,12 +648,31 @@ export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
 
 /** Lean: `Examples.Raft.Cluster.init` (Examples/Raft.lean:289) */
 export function Cluster_init(cfg: Config, seed: bigint): Cluster {
+  rt.nat(cfg.size, "cfg.size");
+  rt.nat(cfg.timeoutPct, "cfg.timeoutPct");
+  rt.nat(cfg.heartbeatPct, "cfg.heartbeatPct");
+  rt.nat(cfg.clientPct, "cfg.clientPct");
+  rt.nat(cfg.crashPct, "cfg.crashPct");
+  rt.nat(cfg.partitionPct, "cfg.partitionPct");
+  rt.nat(cfg.dropPct, "cfg.dropPct");
+  rt.nat(cfg.dupPct, "cfg.dupPct");
+  rt.uint(64, seed, "seed");
   const ids = rt.range(cfg.size);
   return { nodes: ids.map((i: bigint): Node => Node_init(i, ids.filter((x4: bigint): boolean => !(x4 === i)))), inflight: [], seed, side: ids.map((_x: bigint): boolean => false), healAt: 0n, steps: 0n, delivered: 0n, dropped: 0n, duplicated: 0n, crashes: 0n, partitions: 0n, requests: 0n, elections: [], committed: [], safe: true, complete: true };
 }
 
 /** Lean: `Examples.Raft.Cluster.request` (Examples/Raft.lean:294) */
 export function Cluster_request(c: Cluster, start: bigint): Cluster {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
+  rt.nat(start, "start");
   const x: Inhabited<Node> = instInhabitedNode();
   const x2 = c.nodes;
   const n = BigInt(x2.length);
@@ -652,11 +692,37 @@ export function Cluster_request(c: Cluster, start: bigint): Cluster {
 
 /** Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303) */
 export function Cluster_heartbeat(c: Cluster): Cluster {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
   return Cluster_heartbeat_LegacyRangeForInLoop({ start: 0n, stop: BigInt(c.nodes.length), step: 1n }, c, 0n);
 }
 
 /** Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309) */
 export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
+  rt.nat(cfg.size, "cfg.size");
+  rt.nat(cfg.timeoutPct, "cfg.timeoutPct");
+  rt.nat(cfg.heartbeatPct, "cfg.heartbeatPct");
+  rt.nat(cfg.clientPct, "cfg.clientPct");
+  rt.nat(cfg.crashPct, "cfg.crashPct");
+  rt.nat(cfg.partitionPct, "cfg.partitionPct");
+  rt.nat(cfg.dropPct, "cfg.dropPct");
+  rt.nat(cfg.dupPct, "cfg.dupPct");
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
   const x4: Inhabited<boolean> = instInhabitedBool();
   const s1 = nextSeed(c.seed);
   const s2 = nextSeed(s1);
@@ -744,6 +810,24 @@ export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
 
 /** Lean: `Examples.Raft.Cluster.run` (Examples/Raft.lean:348) */
 export function Cluster_run(cfg: Config, c: Cluster, x: bigint): Cluster {
+  rt.nat(cfg.size, "cfg.size");
+  rt.nat(cfg.timeoutPct, "cfg.timeoutPct");
+  rt.nat(cfg.heartbeatPct, "cfg.heartbeatPct");
+  rt.nat(cfg.clientPct, "cfg.clientPct");
+  rt.nat(cfg.crashPct, "cfg.crashPct");
+  rt.nat(cfg.partitionPct, "cfg.partitionPct");
+  rt.nat(cfg.dropPct, "cfg.dropPct");
+  rt.nat(cfg.dupPct, "cfg.dupPct");
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
+  rt.nat(x, "x");
   while (true) {
     if (x === 0n) {
       return c;
@@ -757,11 +841,30 @@ export function Cluster_run(cfg: Config, c: Cluster, x: bigint): Cluster {
 
 /** Lean: `Examples.Raft.simulate` (Examples/Raft.lean:352) */
 export function simulate(cfg: Config, seed: bigint, steps: bigint): Cluster {
+  rt.nat(cfg.size, "cfg.size");
+  rt.nat(cfg.timeoutPct, "cfg.timeoutPct");
+  rt.nat(cfg.heartbeatPct, "cfg.heartbeatPct");
+  rt.nat(cfg.clientPct, "cfg.clientPct");
+  rt.nat(cfg.crashPct, "cfg.crashPct");
+  rt.nat(cfg.partitionPct, "cfg.partitionPct");
+  rt.nat(cfg.dropPct, "cfg.dropPct");
+  rt.nat(cfg.dupPct, "cfg.dupPct");
+  rt.uint(64, seed, "seed");
+  rt.nat(steps, "steps");
   return Cluster_run(cfg, Cluster_init(cfg, seed), steps);
 }
 
 /** Lean: `Examples.Raft.Cluster.electionSafety` (Examples/Raft.lean:357) */
 export function Cluster_electionSafety(c: Cluster): boolean {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
   const x = c.elections;
   return x.every((x2: readonly [bigint, bigint]): boolean => {
     const fst = x2[0];
@@ -776,6 +879,15 @@ export function Cluster_electionSafety(c: Cluster): boolean {
 
 /** Lean: `Examples.Raft.Cluster.logMatching` (Examples/Raft.lean:361) */
 export function Cluster_logMatching(c: Cluster): boolean {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
   const x = c.nodes;
   return x.every((a: Node): boolean => x.every((b: Node): boolean => {
     const x9 = a.log;
@@ -804,6 +916,15 @@ export function Cluster_logMatching(c: Cluster): boolean {
 
 /** Lean: `Examples.Raft.Cluster.stateMachineSafety` (Examples/Raft.lean:371) */
 export function Cluster_stateMachineSafety(c: Cluster): boolean {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
   const x = c.safe;
   if (x) {
     const x2 = c.nodes;
@@ -815,10 +936,28 @@ export function Cluster_stateMachineSafety(c: Cluster): boolean {
 
 /** Lean: `Examples.Raft.Cluster.leaderCompleteness` (Examples/Raft.lean:376) */
 export function Cluster_leaderCompleteness(c: Cluster): boolean {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
   return c.complete;
 }
 
 /** Lean: `Examples.Raft.Cluster.leaders` (Examples/Raft.lean:380) */
 export function Cluster_leaders(c: Cluster): ReadonlyArray<readonly [bigint, bigint]> {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.healAt, "c.healAt");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(c.duplicated, "c.duplicated");
+  rt.nat(c.crashes, "c.crashes");
+  rt.nat(c.partitions, "c.partitions");
+  rt.nat(c.requests, "c.requests");
   return [...c.elections].reverse();
 }

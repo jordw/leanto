@@ -311,11 +311,15 @@ function holdGo(h: Hold, x: bigint): Hold {
 
 /** Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141) */
 export function holdRun(h: Hold, k: bigint): Hold {
+  rt.nat(h.n, "h.n");
+  rt.nat(k, "k");
   return holdGo(h, k);
 }
 
 /** Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144) */
 export function holdStep(h: Hold, i: bigint): Hold {
+  rt.nat(h.n, "h.n");
+  rt.nat(i, "i");
   const x2 = [...h.log, i];
   return { log: rt.panicUnless(0n < BigInt(x2.length), "Error: index out of bounds", rt.arraySet(x2, 0n, i)), tags: h.tags, n: h.n + 1n };
 }
@@ -737,6 +741,7 @@ function runCompared(w: string, n: bigint): string {
 
 /** Lean: `Fixtures.Aliasing.runAlias` (Fixtures/Aliasing.lean:283) */
 export function runAlias(w: string, n: bigint): string {
+  rt.nat(n, "n");
   const x39: ToString<string> = instToStringString();
   const x40: ToString<bigint> = instToStringNat();
   const x43 = instToStringArray(x40);

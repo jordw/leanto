@@ -80,11 +80,11 @@ runtime):
 |---|---|---|
 | `ts` (default) | `./Domain.ts` | Vite, Bun, Deno, Node 22.18+/23.6+ running `.ts` directly, `tsx`; `tsc --noEmit` with `"allowImportingTsExtensions": true` |
 | `bare` | `./Domain` | bundlers (Vite, webpack, esbuild, Next.js); `tsc` with `"moduleResolution": "bundler"` |
-| `js` | `./Domain.js` | `tsc` emitting ESM for Node: `"module"`/`"moduleResolution": "nodenext"` (or `node16`) and `"type": "module"` |
+| `js` | `./Domain.js` | `tsc` emitting for Node: `"module"`/`"moduleResolution": "nodenext"` (or `node16`); ESM with `"type": "module"` in package.json, CommonJS without it (not with `verbatimModuleSyntax`, which then rejects every `import`/`export`, TS1295/TS1287) |
 
 Each is checked by `bin/test` ([`tests/imports/`](../tests/imports/): `tsc
 --noEmit` with bundler resolution for `bare`; `tsc` emit with `nodenext`,
-then `node` on the output, for `js`; [`tests/ts/`](../tests/ts/) for `ts`). The
+then `node` on the output, for `js`, as ESM and as CommonJS; [`tests/ts/`](../tests/ts/) for `ts`). The
 generated code is ES2022 modules with `bigint` literals, so it needs
 `"target": "es2020"` or later. It type-checks under the strictest settings
 (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
@@ -99,12 +99,38 @@ doc comment points back to the Lean source. Values are what you would
 write by hand ([design.md §3.3](design.md)):
 
 ```ts
-import { subtotal, type LineItem } from "./gen/Examples/Cart.ts";
-import * as rt from "./gen/runtime.ts";
+import { subtotal, type LineItem } from "./gen/Examples/Cart.js";   // --ts-imports js
+import * as rt from "./gen/runtime.js";
 
 const items: LineItem[] = [{ sku: "a", unitCents: rt.nat(req.cents), qty: 3n }];
 const total: bigint = subtotal(items);
 ```
+
+The specifiers follow `--ts-imports` ([above](#import-style-and-tsconfig)):
+`./gen/Examples/Cart.js` with `js` (what `leanto init` picks for a
+`nodenext`/`node16` tsconfig), `./gen/Examples/Cart.ts` with `ts`,
+`./gen/Examples/Cart` with `bare`. They are relative to the importing file:
+from `src/index.ts`, code generated into `src/logic/` is `./logic/Logic.js`.
+
+- a constant (`@[leanto] def freeShippingCents : Nat := 5000`) is a function
+  of no arguments: call it, `freeShippingCents()` (it is computed at each
+  call; keep it a literal or cache the result);
+- every `Nat` and `UInt8`…`UInt64` argument of a `@[leanto]` function is
+  checked on entry, and so is every such field of a structure argument:
+  `cartTotal(items, -500n)` throws `RangeError: leanto: discount: expected a
+  natural number, got -500`, and a `UInt8` field `code: 256n` of an argument
+  `line` throws `leanto: line.code: 256 is out of range for UInt8`, where
+  generated code would otherwise compute a result Lean cannot (a total above
+  the subtotal; the proofs assume the arguments are what their types say).
+  **Not checked** (each would cost a walk over the value on every call):
+  numbers inside a list or array (`items: readonly LineItem[]`, so an item's
+  `qty: -3n` goes through), an `Option`, a tuple, a map, a union or a
+  structure inside a structure; `Nat53`/`Int53` `number`s; strings (`rt.str`
+  checks one). Check those where your input comes in, with `rt.nat`,
+  `rt.uint` and `rt.str` ([below](#bigint-at-the-boundary)), or decode it
+  with the [JSON codecs](#json-when-values-leave-the-process), which check
+  everything. Functions that are not `@[leanto]` (helpers, and what
+  generated code calls internally) check nothing;
 
 - structures are `readonly` interfaces: build them as object literals;
 - enum-like inductives are string unions (`"basic" | "gold"`), other
@@ -189,9 +215,11 @@ Do not pass `number`s where `bigint`s are expected (`tsc` rejects it), and
 do not use `Number(b)` on results that can be large: `rt.toNumber` says when
 they are. `JSON.stringify` throws on `bigint`, so convert before
 serializing (`String(b)` keeps every digit). Pass `UInt8`…`UInt64`
-arguments in range (`0n ≤ v < 2n ** 64n` for `UInt64`; `rt.uint` checks):
-generated code wraps its own arithmetic the way Lean does, but takes its
-inputs as given.
+values in range (`0n ≤ v < 2n ** 64n` for `UInt64`; `rt.uint` checks):
+generated code wraps its own arithmetic the way Lean does, and a
+`@[leanto]` function checks its own arguments ([Calling generated
+code](#calling-generated-code)), but values inside lists and other
+containers are taken as given.
 
 ## JSON, when values leave the process
 
@@ -203,9 +231,9 @@ structures as objects, unions with a `"tag"`, maps as sorted `[key, value]`
 arrays.
 
 ```ts
-import { LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Cart.codec.ts";
-import { PairCodec } from "./gen/Fixtures/Spike.codec.ts";
-import * as rt from "./gen/runtime.ts";
+import { LineItemCodec, decodeLineItem, encodeLineItem } from "./gen/Examples/Cart.codec.js";
+import { PairCodec } from "./gen/Fixtures/Spike.codec.js";
+import * as rt from "./gen/runtime.js";
 
 const item = decodeLineItem(JSON.parse(body));   // throws rt.DecodeError: "$.qty: expected a Nat …"
 JSON.stringify(encodeLineItem(item));            // {"sku":"a","unitCents":"250","qty":"3"}

@@ -63,11 +63,13 @@ export function split(os: readonly Order[]): readonly [readonly Order[], readonl
 
 /** Lean: `Fixtures.Lib.label` (Fixtures/Lib.lean:37) */
 export function label(n: bigint): string {
+  rt.nat(n, "n");
   return "#" + String(n);
 }
 
 /** Lean: `Fixtures.Lib.twice` (Fixtures/Lib.lean:39) */
 export function twice(n: bigint): bigint {
+  rt.nat(n, "n");
   return 2n * n;
 }
 
@@ -78,6 +80,8 @@ export function doubled(xs: readonly bigint[]): readonly bigint[] {
 
 /** Lean: `Fixtures.Lib.adder` (Fixtures/Lib.lean:44) */
 export function adder(k: bigint, x: bigint): bigint {
+  rt.nat(k, "k");
+  rt.nat(x, "x");
   return x + k;
 }
 

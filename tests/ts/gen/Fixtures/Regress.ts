@@ -82,6 +82,12 @@ export interface Odd {
   readonly move: Move;
 }
 
+export interface CartLine {
+  readonly unitCents: bigint;
+  readonly qty: bigint;
+  readonly code: bigint;
+}
+
 /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430) */
 function appendLoop_forInLoop(_as2: ReadonlyArray<readonly bigint[]>, as_: ReadonlyArray<readonly bigint[]>, b: readonly bigint[]): readonly bigint[] {
   let i: number = 0;
@@ -103,6 +109,8 @@ export function isOdd(n: bigint): boolean {
 
 /** Lean: `Fixtures.Regress.notBelow` (Fixtures/Regress.lean:42) */
 export function notBelow(a: bigint, b: bigint): boolean {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   return !(a < b);
 }
 
@@ -226,6 +234,7 @@ export function CountBelow(xs: readonly bigint[], t: bigint): bigint {
 
 /** Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:92) */
 export function SquareRoot(N: bigint): bigint {
+  rt.nat(N, "N");
   return SquareRoot_loop(N, N + 1n, 0n);
 }
 
@@ -249,11 +258,16 @@ function SquareRoot_loop(N: bigint, a: bigint, a2: bigint): bigint {
 
 /** Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:99) */
 export function caseParams(aB: bigint, a_b: bigint): bigint {
+  rt.nat(aB, "aB");
+  rt.nat(a_b, "a_b");
   return aB * 10n + a_b;
 }
 
 /** Lean: `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104) */
 export function setCell(a: ReadonlyArray<readonly bigint[]>, i: bigint, j: bigint, v: bigint): ReadonlyArray<readonly bigint[]> {
+  rt.nat(i, "i");
+  rt.nat(j, "j");
+  rt.nat(v, "v");
   const x: Inhabited<readonly bigint[]> = Array_instInhabited();
   const x2 = rt.panicUnless(i < BigInt(a.length), "Error: index out of bounds", rt.getBang(x, a, i));
   const x3 = rt.panicUnless(j < BigInt(x2.length), "Error: index out of bounds", rt.arraySet(x2, j, v));
@@ -262,6 +276,8 @@ export function setCell(a: ReadonlyArray<readonly bigint[]>, i: bigint, j: bigin
 
 /** Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107) */
 export function cell(a: ReadonlyArray<readonly bigint[]>, i: bigint, j: bigint): bigint {
+  rt.nat(i, "i");
+  rt.nat(j, "j");
   const x2: Inhabited<readonly bigint[]> = Array_instInhabited();
   const x3 = rt.panicUnless(i < BigInt(a.length), "Error: index out of bounds", rt.getBang(x2, a, i));
   return rt.panicUnless(j < BigInt(x3.length), "Error: index out of bounds", rt.getBang(instInhabitedNat(), x3, j));
@@ -269,6 +285,7 @@ export function cell(a: ReadonlyArray<readonly bigint[]>, i: bigint, j: bigint):
 
 /** Lean: `Fixtures.Regress.row` (Fixtures/Regress.lean:109) */
 export function row(a: ReadonlyArray<readonly bigint[]>, i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   const x: Inhabited<readonly bigint[]> = instInhabitedList();
   return rt.panicUnless(i < BigInt(a.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(x, a, i));
 }
@@ -296,11 +313,17 @@ export function payload(x: bigint): bigint {
 
 /** Lean: `Fixtures.Regress.narrow` (Fixtures/Regress.lean:138) */
 export function narrow(w: Wide): Narrow {
+  rt.nat(w.a, "w.a");
+  rt.nat(w.b, "w.b");
+  rt.nat(w.c, "w.c");
   return { a: w.a, b: w.b };
 }
 
 /** Lean: `Fixtures.Regress.bumpA` (Fixtures/Regress.lean:140) */
 export function bumpA(w: Wide): Wide {
+  rt.nat(w.a, "w.a");
+  rt.nat(w.b, "w.b");
+  rt.nat(w.c, "w.c");
   return { ...w, a: w.a + 1n };
 }
 
@@ -325,21 +348,26 @@ export function labelOf(x: Labeled): string {
 
 /** Lean: `Fixtures.Regress.foo?` (Fixtures/Regress.lean:160) */
 export function foo_(n: bigint): bigint {
+  rt.nat(n, "n");
   return n + 1n;
 }
 
 /** Lean: `Fixtures.Regress.foo_` (Fixtures/Regress.lean:162) */
 export function foo_2(n: bigint): bigint {
+  rt.nat(n, "n");
   return n * 2n;
 }
 
 /** Lean: `Fixtures.Regress.fooBoth` (Fixtures/Regress.lean:164) */
 export function fooBoth(n: bigint): bigint {
+  rt.nat(n, "n");
   return foo_(n) * 100n + foo_2(n);
 }
 
 /** Lean: `Fixtures.Regress.doubles` (Fixtures/Regress.lean:166) */
 export function doubles(double: bigint, double_: bigint): bigint {
+  rt.nat(double, "double");
+  rt.nat(double_, "double_");
   return double * 10n + double_;
 }
 
@@ -356,6 +384,7 @@ export function utf8Size(s: string): bigint {
 
 /** Lean: `Fixtures.Regress.widths` (Fixtures/Regress.lean:180) */
 export function widths(x: bigint): readonly [bigint, bigint] {
+  rt.uint(32, x, "x");
   return [BigInt.asUintN(8, x), BigInt.asUintN(64, BigInt.asUintN(64, x) * 3n)] as const;
 }
 
@@ -366,6 +395,7 @@ export function foldU16(xs: readonly bigint[]): bigint {
 
 /** Lean: `Fixtures.Regress.meters` (Fixtures/Regress.lean:194) */
 export function meters(n: bigint): readonly Meter[] {
+  rt.nat(n, "n");
   return [n, rt.natSub(n + 18446744073709551616n, 1n), 18446744073709551621n].map((k: bigint): Meter => ({ ticks: BigInt.asUintN(64, BigInt.asUintN(64, k) * 3n), label: String(k) }));
 }
 
@@ -395,111 +425,136 @@ export function decKeys(ns: readonly bigint[]): bigint {
 
 /** Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:240) */
 export function doubledHas(xs: readonly bigint[], n: bigint): boolean {
+  rt.nat(n, "n");
   return [...rt.setOfList(xs).keys()].map((x: bigint): bigint => x * 2n).includes(n);
 }
 
 /** Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:243) */
 export function bigElem(xs: readonly bigint[], n: bigint): boolean {
+  rt.nat(n, "n");
   return [...rt.setOfList(xs).keys()].filter((x: bigint): boolean => 2n < x).includes(n);
 }
 
 /** Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:274) */
 export function powE(a: bigint, b: bigint): bigint {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   return a ** b;
 }
 
 /** Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:275) */
 export function shlE(a: bigint, b: bigint): bigint {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   return a << b;
 }
 
 /** Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:276) */
 export function shrE(a: bigint, b: bigint): bigint {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   return a >> b;
 }
 
 /** Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:277) */
 export function litPow(a: bigint): bigint {
+  rt.nat(a, "a");
   return a ** 4294967296n;
 }
 
 /** Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:278) */
 export function litShl(a: bigint): bigint {
+  rt.nat(a, "a");
   return a << 4294967296n;
 }
 
 /** Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:279) */
 export function litShr(a: bigint): bigint {
+  rt.nat(a, "a");
   return a >> 4294967296n;
 }
 
 /** Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:280) */
 export function charE(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt(rt.charOfNat(n).codePointAt(0)!);
 }
 
 /** Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:281) */
 export function listGetD(xs: readonly bigint[], i: bigint): bigint {
+  rt.nat(i, "i");
   return rt.arrayGetD(xs, i, 7n);
 }
 
 /** Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:282) */
 export function listSet(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return List_setTR(xs, i, 9n);
 }
 
 /** Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:283) */
 export function listErase(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return rt.eraseIdx(xs, i);
 }
 
 /** Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:284) */
 export function listTake(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return xs.slice(0, Number(i));
 }
 
 /** Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:285) */
 export function listDrop(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return xs.slice(Number(i));
 }
 
 /** Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:286) */
 export function arrGetD(xs: readonly bigint[], i: bigint): bigint {
+  rt.nat(i, "i");
   return rt.arrayGetD(xs, i, 7n);
 }
 
 /** Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:287) */
 export function arrSet(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return rt.arraySet(xs, i, 9n);
 }
 
 /** Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:288) */
 export function arrTake(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return xs.slice(0, Number(i));
 }
 
 /** Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:289) */
 export function arrModify(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return rt.arrayModify(xs, i, (x: bigint): bigint => x + 1n);
 }
 
 /** Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:290) */
 export function u8E(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt.asUintN(8, n);
 }
 
 /** Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:291) */
 export function u16E(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt.asUintN(16, n);
 }
 
 /** Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:292) */
 export function u32E(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt.asUintN(32, n);
 }
 
 /** Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:293) */
 export function u64E(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt.asUintN(64, n);
 }
 
@@ -510,6 +565,7 @@ export function apply7(f: ((a0: bigint, a1: bigint, a2: bigint, a3: bigint, a4: 
 
 /** Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:314) */
 export function sum7(n: bigint): bigint {
+  rt.nat(n, "n");
   return apply7((a: bigint, b: bigint, c: bigint, d: bigint, e: bigint, f: bigint, g: bigint): bigint => n * (a + b + c + d + e + f) + g);
 }
 
@@ -540,21 +596,25 @@ export function okAll(xs: readonly bigint[]): ReadonlyArray<rt.Except<string, bi
 
 /** Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:342) */
 export function bangList(xs: readonly bigint[], i: bigint): bigint {
+  rt.nat(i, "i");
   return rt.panicUnless(i < BigInt(xs.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(instInhabitedNat(), xs, i));
 }
 
 /** Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:343) */
 export function bangArr(xs: readonly bigint[], i: bigint): bigint {
+  rt.nat(i, "i");
   return rt.panicUnless(i < BigInt(xs.length), "Error: index out of bounds", rt.getBang(instInhabitedNat(), xs, i));
 }
 
 /** Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:344) */
 export function eraseBang(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return rt.panicUnless(i < BigInt(xs.length), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.eraseIdxBang(xs, i));
 }
 
 /** Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:345) */
 export function setBang(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return rt.panicUnless(i < BigInt(xs.length), "Error: index out of bounds", rt.arraySet(xs, i, 9n));
 }
 
@@ -586,21 +646,26 @@ export function markKey(x: Mark): bigint {
 
 /** Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:401) */
 export function circleR(c: Circle): bigint {
+  rt.nat(c.r, "c.r");
   return c.r;
 }
 
 /** Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:403) */
 export function pts(a: Point_2d, b: Point2d): bigint {
+  rt.nat(a.x, "a.x");
+  rt.nat(b.y, "b.y");
   return a.x * 10n + b.y;
 }
 
 /** Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:408) */
 export function lowPt(n: bigint): low_pt {
+  rt.nat(n, "n");
   return { v: n + 1n };
 }
 
 /** Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:413) */
 export function collideAll(n: bigint): bigint {
+  rt.nat(n, "n");
   return shapeKey({ tag: "circle", r: n }) + shapeKey({ tag: "dot" }) + markKey({ tag: "dot" }) + markKey({ tag: "cross", n }) + circleR({ r: n }) + pts({ x: n }, { y: n }) + lowPt(n).v + n;
 }
 
@@ -633,5 +698,16 @@ function main(n: bigint): bigint {
 
 /** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:473) */
 export function usesInit(n: bigint): bigint {
+  rt.nat(n, "n");
   return main(init(n));
+}
+
+/** Lean: `Fixtures.Regress.lineTotal` (Fixtures/Regress.lean:486) */
+export function lineTotal(l: CartLine, discount: bigint, fee: bigint): bigint {
+  rt.nat(l.unitCents, "l.unitCents");
+  rt.nat(l.qty, "l.qty");
+  rt.uint(8, l.code, "l.code");
+  rt.nat(discount, "discount");
+  rt.uint(16, fee, "fee");
+  return rt.natSub(l.unitCents * l.qty, discount) + l.code + fee;
 }

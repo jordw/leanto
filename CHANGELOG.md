@@ -61,6 +61,11 @@ what host code sees:
 
 ### Added
 
+- docs/proofs.md: a short cookbook for proving business rules (the tactics
+  most proofs need, reading `omega`'s counterexamples, `simp` against
+  `simp only`, constants, and finding out whether a spec is false with
+  `#eval` and `decide`), linked from the guide and the Proofs file
+  `leanto init` writes.
 - `leanto init` and `init.sh`: one command sets up leanto in an existing
   project, for people who have never used Lean.
   `curl -sSfL https://raw.githubusercontent.com/jordw/leanto/<tag>/init.sh | sh`
@@ -258,6 +263,22 @@ what host code sees:
 
 ### Changed
 
+- TypeScript: a `@[leanto]` function checks its `Nat` and `UInt8`…`UInt64`
+  arguments on entry, and those fields of a structure argument, with
+  `rt.nat`/`rt.uint` (which take an optional name for the message): a
+  negative or out-of-range `bigint` throws a `RangeError` naming it
+  (`leanto: discount: expected a natural number, got -500`) instead of
+  giving a result Lean cannot (a total above its subtotal). Numbers inside
+  lists and other containers are not checked (docs/typescript.md).
+- `partial def` is reported while Lean elaborates the file (in the editor,
+  failing `lake build`), as `Float` and the rest are, instead of only by
+  `leanto gen`; the message suggests structural recursion,
+  `termination_by`/`decreasing_by`, or a fuel parameter.
+- `leanto init`: package.json's `logic:gen`/`logic:check` and `bin/logic`
+  find `lake` in `~/.elan/bin` when it is not on PATH (a shell opened before
+  init.sh installed elan); init.sh then says to open a new terminal or run
+  `. ~/.elan/env`. Its "Next:" hint gives the import path relative to the
+  importing file (`./logic/Logic.js` from `src/index.ts`).
 - Rust: a field is moved out of a variable while another of its fields is
   still to be read (a partial move), instead of cloned: a field of a field
   updated in a loop (`{ o with inner := { o.inner with … } }`) is O(1) per

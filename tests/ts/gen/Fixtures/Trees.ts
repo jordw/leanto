@@ -476,6 +476,8 @@ export function Tree_render(x: Tree): string {
 
 /** Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:98) */
 export function Tree_full(width: bigint, x: bigint, x2: string): Tree {
+  rt.nat(width, "width");
+  rt.nat(x, "x");
   if (x === 0n) {
     return { tag: "node", label: x2, children: [] };
   } else {
@@ -486,6 +488,7 @@ export function Tree_full(width: bigint, x: bigint, x2: string): Tree {
 
 /** Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:103) */
 export function Tree_path(x: bigint): Tree {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {
@@ -932,6 +935,7 @@ function Value_sumPairs_rec(x: ReadonlyArray<readonly [string, Value]>, depth: n
 
 /** Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:141) */
 export function Value_sample(x: bigint): Value {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {
@@ -2810,6 +2814,7 @@ function Stmt_renderList_rec(x: readonly Stmt[], depth: number): string {
 
 /** Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:191) */
 export function Expr_chain(n: bigint): Expr {
+  rt.nat(n, "n");
   const assigns = rt.range(n).map((i: bigint): Stmt => {
     const x3 = "x" + String(i);
     if (i === 0n) {
@@ -2824,6 +2829,7 @@ export function Expr_chain(n: bigint): Expr {
 
 /** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:200) */
 export function Even_ofNat(x: bigint): Even {
+  rt.nat(x, "x");
   return Even_ofNat_rec(x, 0);
 }
 
@@ -2920,6 +2926,7 @@ function Even_ofNat_rec(x: bigint, depth: number): Even {
 
 /** Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:203) */
 export function Odd_ofNat(x: bigint): Odd {
+  rt.nat(x, "x");
   return Odd_ofNat_rec(x, 0);
 }
 
@@ -3246,6 +3253,7 @@ function Odd_count_rec(x: Odd, depth: number): readonly [bigint, bigint] {
 
 /** Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:217) */
 export function Chain_down(x: bigint): Chain {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {
@@ -3310,6 +3318,7 @@ export function Chain_sum(x: Chain): bigint {
 
 /** Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:227) */
 export function Held_down(x: bigint): Held {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {

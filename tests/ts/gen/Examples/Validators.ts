@@ -9,11 +9,13 @@ export function digitVal(c: string): bigint {
 
 /** Lean: `Examples.Validators.digitChar` (Examples/Validators.lean:22) */
 export function digitChar(d: bigint): string {
+  rt.nat(d, "d");
   return rt.charOfNat(BigInt("0".codePointAt(0)!) + d);
 }
 
 /** Lean: `Examples.Validators.luhnDouble` (Examples/Validators.lean:27) */
 export function luhnDouble(d: bigint): bigint {
+  rt.nat(d, "d");
   const x3 = 2n * d;
   if (9n < x3) {
     return rt.natSub(x3, 9n);

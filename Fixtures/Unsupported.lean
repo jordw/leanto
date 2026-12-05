@@ -433,4 +433,18 @@ checkouts, so the check runs on the IR.) -/
     #[{ name := `Fixtures.Cases.Util, types := [], fns := [] },
       { name := `Fixtures.Cases.Utils, types := [], fns := [] }] == none
 
+-- `partial` is reported while Lean elaborates the file, as the rest is
+-- (it used to reach only `leanto gen`), with the rewrites Lean accepts
+/--
+error: `partial` (and `opaque`) definitions are not supported: Lean proves nothing about them, so no spec can hold of them. Recurse on a smaller argument (`xs` of `x :: xs`, `n` of `n + 1`: structural recursion); or keep the recursion and say what decreases, `termination_by <measure>` after the body (and `decreasing_by omega` or `decreasing_by simp_wf; omega` if Lean cannot see it decrease); or add a fuel parameter (`fuel : Nat`, one less on each call, a default result at `0`) and pass a bound from the caller
+  in `Fixtures.Unsupported.doubleUntil`
+-/
+#guard_msgs in
+@[leanto] partial def doubleUntil (n : Nat) : Nat := if n > 100 then n else doubleUntil (n * 2 + 1)
+
+/-- The same loop with a measure: supported. -/
+@[leanto] def doubleUntil' (n : Nat) : Nat := if n > 100 then n else doubleUntil' (n * 2 + 1)
+termination_by 101 - n
+decreasing_by omega
+
 end Fixtures.Unsupported

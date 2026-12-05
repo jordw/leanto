@@ -18,6 +18,7 @@ export interface Run {
 
 /** Lean: `Billing.nextSeed` (Billing/Sim.lean:15) */
 export function nextSeed(s: bigint): bigint {
+  rt.uint(64, s, "s");
   return BigInt.asUintN(64, BigInt.asUintN(64, s * 6364136223846793005n) + 1442695040888963407n);
 }
 
@@ -42,6 +43,9 @@ export function taxRates(): readonly TaxRate[] {
 
 /** Lean: `Billing.Run.apply` (Billing/Sim.lean:51) */
 export function Run_apply(r: Run, e: Event): Run {
+  rt.uint(64, r.seed, "r.seed");
+  rt.nat(r.events, "r.events");
+  rt.nat(r.actions, "r.actions");
   const x5 = step(r.account, e);
   if ("ok" in x5) {
     const a2 = x5.ok;
@@ -67,12 +71,17 @@ export function Run_apply(r: Run, e: Event): Run {
 
 /** Lean: `Billing.pick` (Billing/Sim.lean:62) */
 export function pick<A extends {}>(xs: readonly A[], inst: Inhabited<A>, r: bigint): A {
+  rt.nat(r, "r");
   const x2 = rt.natMod(r, BigInt(xs.length));
   return rt.panicUnless(x2 < BigInt(xs.length), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.getBang(inst, xs, x2));
 }
 
 /** Lean: `Billing.Run.tick` (Billing/Sim.lean:64) */
 export function Run_tick(failPct: bigint, r: Run): Run {
+  rt.nat(failPct, "failPct");
+  rt.uint(64, r.seed, "r.seed");
+  rt.nat(r.events, "r.events");
+  rt.nat(r.actions, "r.actions");
   const x7: Inhabited<Plan> = instInhabitedPlan();
   const s1 = nextSeed(r.seed);
   const s2 = nextSeed(s1);
@@ -123,6 +132,11 @@ export function Run_tick(failPct: bigint, r: Run): Run {
 
 /** Lean: `Billing.Run.run` (Billing/Sim.lean:92) */
 export function Run_run(failPct: bigint, r: Run, x: bigint): Run {
+  rt.nat(failPct, "failPct");
+  rt.uint(64, r.seed, "r.seed");
+  rt.nat(r.events, "r.events");
+  rt.nat(r.actions, "r.actions");
+  rt.nat(x, "x");
   while (true) {
     if (x === 0n) {
       return r;
@@ -136,6 +150,9 @@ export function Run_run(failPct: bigint, r: Run, x: bigint): Run {
 
 /** Lean: `Billing.simulate` (Billing/Sim.lean:96) */
 export function simulate(seed: bigint, failPct: bigint, steps: bigint): Run {
+  rt.uint(64, seed, "seed");
+  rt.nat(failPct, "failPct");
+  rt.nat(steps, "steps");
   const x7 = seed;
   const plan = pick(catalog(), instInhabitedPlan(), x7);
   const tax = pick(taxRates(), instInhabitedTaxRate(), rt.natDiv(x7, 7n));
@@ -165,6 +182,12 @@ export function simulate(seed: bigint, failPct: bigint, steps: bigint): Run {
 
 /** Lean: `Billing.Invoice.summary` (Billing/Sim.lean:115) */
 export function Invoice_summary(inv: Invoice): string {
+  rt.nat(inv.number, "inv.number");
+  rt.nat(inv.day, "inv.day");
+  rt.nat(inv.creditApplied, "inv.creditApplied");
+  rt.nat(inv.amountDue, "inv.amountDue");
+  rt.nat(inv.amountPaid, "inv.amountPaid");
+  rt.nat(inv.refunded, "inv.refunded");
   const x43 = inv.total;
   const head = "invoice " + String(inv.number) + " " + Date_toString(Date_ofDays(inv.day)) + " " + InvoiceStatus_name(inv.status) + " subtotal=" + String(inv.subtotal) + " discount=" + String(inv.discount) + " tax=" + String(inv.tax) + " total=" + String(x43) + " credit=" + String(inv.creditApplied) + " due=" + String(inv.amountDue) + " paid=" + String(inv.amountPaid) + " refunded=" + String(inv.refunded) + " " + formatMoney(inv.currency, x43);
   return [head, ...inv.lines.map((l: Line): string => "  " + LineKind_name(l.kind) + " " + String(l.amount) + " " + l.description)].join("\n");
@@ -172,6 +195,9 @@ export function Invoice_summary(inv: Invoice): string {
 
 /** Lean: `Billing.Run.summary` (Billing/Sim.lean:119) */
 export function Run_summary(r: Run): string {
+  rt.uint(64, r.seed, "r.seed");
+  rt.nat(r.events, "r.events");
+  rt.nat(r.actions, "r.actions");
   const a = r.account;
   const s = a.sub;
   const head = "account " + a.id + " " + Currency_code(a.currency) + " " + a.tax.region + " " + Status_name(s.status) + " plan=" + s.plan.id + " seats=" + String(s.seats) + " anchor=" + String(s.anchorDay) + " period=" + Period_describe(s.period) + " today=" + Date_toString(Date_ofDays(a.today)) + " credit=" + String(a.credit) + " failed=" + String(s.failedAttempts) + " events=" + String(r.events) + " actions=" + String(r.actions) + " seed=" + String(r.seed);

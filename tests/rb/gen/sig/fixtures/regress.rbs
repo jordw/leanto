@@ -149,6 +149,14 @@ module Fixtures
                   | (get_: ::Integer?, head_: ::String, tag: ::String, mode: ::Fixtures::Regress::mode, move: ::Fixtures::Regress::Move) -> instance
     end
 
+    class CartLine < ::Data
+      attr_reader unit_cents: ::Integer
+      attr_reader qty: ::Integer
+      attr_reader code: ::Integer
+      def self.new: (::Integer, ::Integer, ::Integer) -> instance
+                  | (unit_cents: ::Integer, qty: ::Integer, code: ::Integer) -> instance
+    end
+
     def self.is_odd: (::Integer) -> bool
 
     def self.not_below: (::Integer, ::Integer) -> bool
@@ -305,6 +313,8 @@ module Fixtures
 
     def self.uses_init: (::Integer) -> ::Integer
 
+    def self.line_total: (::Fixtures::Regress::CartLine, ::Integer, ::Integer) -> ::Integer
+
     def self.pt_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Pt]
 
     def self.wide_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Wide]
@@ -340,5 +350,7 @@ module Fixtures
     def self.move_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Move]
 
     def self.odd_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::Odd]
+
+    def self.cart_line_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Regress::CartLine]
   end
 end

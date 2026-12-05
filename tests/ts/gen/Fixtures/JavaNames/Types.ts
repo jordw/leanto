@@ -108,11 +108,13 @@ export interface Uses {
 
 /** Lean: `Fixtures.JavaNames.Types.shout` (Fixtures/JavaNames/Types.lean:78) */
 export function shout(c: Character): string {
+  rt.nat(c.hp, "c.hp");
   return c.name + "!";
 }
 
 /** Lean: `Fixtures.JavaNames.Types.firstWord` (Fixtures/JavaNames/Types.lean:80) */
 export function firstWord(xs: readonly bigint[], l: Long): bigint {
+  rt.nat(l.v, "l.v");
   return BigInt.asUintN(64, rt.headD(xs, 0n) + BigInt.asUintN(64, l.v));
 }
 
@@ -123,6 +125,7 @@ export function firstFlag(xs: readonly boolean[], b: Boolean_): boolean {
 
 /** Lean: `Fixtures.JavaNames.Types.firstChar` (Fixtures/JavaNames/Types.lean:84) */
 export function firstChar(cs: readonly string[], i: Integer): bigint {
+  rt.nat(i.v, "i.v");
   return BigInt(rt.headD(cs, "a").codePointAt(0)!) + i.v;
 }
 
@@ -133,6 +136,8 @@ export function joinAll(xs: readonly string[], s: String_): string {
 
 /** Lean: `Fixtures.JavaNames.Types.below` (Fixtures/JavaNames/Types.lean:89) */
 export function below(a: bigint, b: bigint): boolean {
+  rt.uint(64, a, "a");
+  rt.uint(64, b, "b");
   return a < b && a <= b;
 }
 
@@ -143,21 +148,26 @@ export function codeOf(c: string): bigint {
 
 /** Lean: `Fixtures.JavaNames.Types.spread` (Fixtures/JavaNames/Types.lean:93) */
 export function spread(a: number, b: number, c: number, m: Math_): number {
+  rt.nat(m.v, "m.v");
   return rt.addN53(rt.addN53(rt.subN53(Math.max(a, b), Math.min(a, b)), Math.max(c, 0)), rt.n53(m.v));
 }
 
 /** Lean: `Fixtures.JavaNames.Types.stars` (Fixtures/JavaNames/Types.lean:96) */
 export function stars(n: bigint, sb: StringBuilder): string {
+  rt.nat(n, "n");
+  rt.nat(sb.v, "sb.v");
   return rt.range(n + sb.v).reduce((s: string, _x: bigint): string => s + "*", "");
 }
 
 /** Lean: `Fixtures.JavaNames.Types.lookup` (Fixtures/JavaNames/Types.lean:99) */
 export function lookup(m: rt.HashMap<string, bigint>, k: string, x: Map_): bigint | null {
+  rt.nat(x.v, "x.v");
   return rt.optionMap((x2: bigint): bigint => x2 + x.v, rt.mapGet(m, k));
 }
 
 /** Lean: `Fixtures.JavaNames.Types.orZero` (Fixtures/JavaNames/Types.lean:102) */
 export function orZero(o: bigint | null, x: Optional): bigint {
+  rt.nat(x.v, "x.v");
   if (o === null) {
     return x.v;
   } else {
@@ -168,6 +178,8 @@ export function orZero(o: bigint | null, x: Optional): bigint {
 
 /** Lean: `Fixtures.JavaNames.Types.checked` (Fixtures/JavaNames/Types.lean:104) */
 export function checked(n: bigint, r: Result): rt.Except<string, bigint> {
+  rt.nat(n, "n");
+  rt.nat(r.v, "r.v");
   if (r.v < n) {
     return { ok: n };
   } else {
@@ -177,25 +189,37 @@ export function checked(n: bigint, r: Result): rt.Except<string, bigint> {
 
 /** Lean: `Fixtures.JavaNames.Types.swap` (Fixtures/JavaNames/Types.lean:107) */
 export function swap(p: readonly [bigint, string], x: Pair): readonly [string, bigint] {
+  rt.nat(x.v, "x.v");
   return [p[1], p[0] + x.v] as const;
 }
 
 /** Lean: `Fixtures.JavaNames.Types.apply3` (Fixtures/JavaNames/Types.lean:109) */
 export function apply3(f: ((a0: bigint, a1: bigint, a2: bigint) => bigint), x: Fn3): bigint {
+  rt.nat(x.v, "x.v");
   return f(x.v, 1n, 2n);
 }
 
 /** Lean: `Fixtures.JavaNames.Types.apply2` (Fixtures/JavaNames/Types.lean:111) */
 export function apply2(f: ((a0: bigint, a1: bigint) => bigint), x: BiFunction, y: Function): bigint {
+  rt.nat(x.v, "x.v");
+  rt.nat(y.v, "y.v");
   return f(x.v, y.v);
 }
 
 /** Lean: `Fixtures.JavaNames.Types.sumA` (Fixtures/JavaNames/Types.lean:113) */
 export function sumA(x: BigInteger, u: Unit, o: Object_, c: Codec): bigint {
+  rt.nat(x.v, "x.v");
+  rt.nat(u.v, "u.v");
+  rt.nat(o.v, "o.v");
+  rt.nat(c.v, "c.v");
   return x.v + u.v + o.v + c.v;
 }
 
 /** Lean: `Fixtures.JavaNames.Types.sumB` (Fixtures/JavaNames/Types.lean:115) */
 export function sumB(cs: Codecs, r: Rt, s: Supplier, l: List): bigint {
+  rt.nat(cs.v, "cs.v");
+  rt.nat(r.v, "r.v");
+  rt.nat(s.v, "s.v");
+  rt.nat(l.v, "l.v");
   return cs.v + r.v + s.v + l.v;
 }

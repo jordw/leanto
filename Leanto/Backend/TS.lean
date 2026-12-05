@@ -781,7 +781,28 @@ def fnDecl (f : FnDecl) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let exp ← exportKw f.name
-  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{← block f.body 1}}\n"
+  -- arguments from host code (a `@[leanto]` function's): a `bigint` for a
+  -- `Nat` or `UIntN`, and for those fields of a structure argument, is in
+  -- range, else a `RangeError` names it. Not checked: `Int` (any `bigint`),
+  -- `Nat53`, and numbers inside lists, arrays, options, unions and nested
+  -- structures, which would cost a walk over the value (docs/typescript.md)
+  let check (v label : String) : Ty → PM (Option String)
+    | .nat => return some s!"{← rt "nat"}({v}, {jsonString label});"
+    | .uint b => return some s!"{← rt "uint"}({b}, {v}, {jsonString label});"
+    | _ => return none
+  let checks ← if !f.exported then pure "" else do
+    let types := (← read).types
+    let mut out := ""
+    for (n, t) in f.params do
+      unless used.contains n do continue
+      if let some c ← check n n t then out := out ++ s!"  {c}\n"
+      if let .named tn [] := t then
+        if let some (.struct _ [] fs) := types.get? tn then
+          for fd in fs do
+            let v := s!"{n}.{fieldId fd.name}"
+            if let some c ← check v v fd.ty then out := out ++ s!"  {c}\n"
+    pure out
+  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"
 
 /-- Print one module. -/
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=

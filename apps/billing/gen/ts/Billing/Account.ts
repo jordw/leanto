@@ -87,11 +87,18 @@ export function maxAttempts(): bigint {
 
 /** Lean: `Billing.Period.describe` (Billing/Account.lean:94) */
 export function Period_describe(p: Period): string {
+  rt.nat(p.start, "p.start");
+  rt.nat(p.stop, "p.stop");
   return Date_toString(Date_ofDays(p.start)) + " – " + Date_toString(Date_ofDays(rt.natSub(p.stop, 1n)));
 }
 
 /** Lean: `Billing.seatsText` (Billing/Account.lean:98) */
 export function seatsText(plan: Plan, seats: bigint): string {
+  rt.nat(plan.basePrice, "plan.basePrice");
+  rt.nat(plan.seatPrice, "plan.seatPrice");
+  rt.nat(plan.includedSeats, "plan.includedSeats");
+  rt.nat(plan.trialDays, "plan.trialDays");
+  rt.nat(seats, "seats");
   if (seats === 1n) {
     return plan.name + ", 1 seat";
   } else {
@@ -101,6 +108,9 @@ export function seatsText(plan: Plan, seats: bigint): string {
 
 /** Lean: `Billing.Account.issue` (Billing/Account.lean:101) */
 export function issue(a: Account, lines: readonly Line[], useCoupon: boolean): readonly [Account, readonly Action[]] {
+  rt.nat(a.credit, "a.credit");
+  rt.nat(a.nextNumber, "a.nextNumber");
+  rt.nat(a.today, "a.today");
   let y: Coupon | null;
   if (useCoupon) {
     y = a.sub.coupon;
@@ -187,6 +197,13 @@ function issue_owned(a: Account, lines: readonly Line[], useCoupon: boolean): re
 
 /** Lean: `Billing.openAccount` (Billing/Account.lean:119) */
 export function openAccount(id: string, currency: Currency, tax: TaxRate, plan: Plan, seats: bigint, day: bigint): rt.Except<string, readonly [Account, readonly Action[]]> {
+  rt.nat(tax.bps, "tax.bps");
+  rt.nat(plan.basePrice, "plan.basePrice");
+  rt.nat(plan.seatPrice, "plan.seatPrice");
+  rt.nat(plan.includedSeats, "plan.includedSeats");
+  rt.nat(plan.trialDays, "plan.trialDays");
+  rt.nat(seats, "seats");
+  rt.nat(day, "day");
   const x3 = plan.currency;
   if (!instBEqCurrency().beq(x3, currency)) {
     return { error: "plan " + plan.id + " is priced in " + Currency_code(x3) + ", the account in " + Currency_code(currency) };
@@ -222,6 +239,10 @@ export function openAccount(id: string, currency: Currency, tax: TaxRate, plan: 
 
 /** Lean: `Billing.Account.renew` (Billing/Account.lean:138) */
 export function renew(a: Account, acts: readonly Action[], x: bigint): readonly [Account, readonly Action[]] {
+  rt.nat(a.credit, "a.credit");
+  rt.nat(a.nextNumber, "a.nextNumber");
+  rt.nat(a.today, "a.today");
+  rt.nat(x, "x");
   acts = [...acts];
   while (true) {
     if (x === 0n) {
@@ -329,6 +350,9 @@ function renew_owned(a: Account, acts: readonly Action[], x: bigint): readonly [
 
 /** Lean: `Billing.Account.retry` (Billing/Account.lean:157) */
 export function retry_(a: Account): readonly [Account, readonly Action[]] {
+  rt.nat(a.credit, "a.credit");
+  rt.nat(a.nextNumber, "a.nextNumber");
+  rt.nat(a.today, "a.today");
   const x6 = a.sub.retryOn;
   if (x6 === null) {
     return [a, []] as const;
@@ -360,6 +384,14 @@ export function retry_(a: Account): readonly [Account, readonly Action[]] {
 
 /** Lean: `Billing.Account.change` (Billing/Account.lean:168) */
 export function change(a: Account, plan: Plan, seats: bigint): rt.Except<string, readonly [Account, readonly Action[]]> {
+  rt.nat(a.credit, "a.credit");
+  rt.nat(a.nextNumber, "a.nextNumber");
+  rt.nat(a.today, "a.today");
+  rt.nat(plan.basePrice, "plan.basePrice");
+  rt.nat(plan.seatPrice, "plan.seatPrice");
+  rt.nat(plan.includedSeats, "plan.includedSeats");
+  rt.nat(plan.trialDays, "plan.trialDays");
+  rt.nat(seats, "seats");
   const s = a.sub;
   const x3 = s.status;
   if (x3 === "canceled") {
@@ -413,6 +445,10 @@ export function change(a: Account, plan: Plan, seats: bigint): rt.Except<string,
 
 /** Lean: `Billing.Account.setInvoice` (Billing/Account.lean:195) */
 export function setInvoice(a: Account, n: bigint, f: ((a0: Invoice) => Invoice)): Account {
+  rt.nat(a.credit, "a.credit");
+  rt.nat(a.nextNumber, "a.nextNumber");
+  rt.nat(a.today, "a.today");
+  rt.nat(n, "n");
   return { ...a, invoices: a.invoices.map((i: Invoice): Invoice => {
     if (i.number === n) {
       return f(i);
@@ -424,6 +460,10 @@ export function setInvoice(a: Account, n: bigint, f: ((a0: Invoice) => Invoice))
 
 /** Lean: `Billing.Account.findInvoice` (Billing/Account.lean:199) */
 export function findInvoice(a: Account, n: bigint): rt.Except<string, Invoice> {
+  rt.nat(a.credit, "a.credit");
+  rt.nat(a.nextNumber, "a.nextNumber");
+  rt.nat(a.today, "a.today");
+  rt.nat(n, "n");
   const x5 = a.invoices.find((x: Invoice): boolean => x.number === n) ?? null;
   if (x5 === null) {
     return { error: "no invoice " + String(n) };
@@ -435,6 +475,9 @@ export function findInvoice(a: Account, n: bigint): rt.Except<string, Invoice> {
 
 /** Lean: `Billing.step` (Billing/Account.lean:204) */
 export function step(a: Account, e: Event): rt.Except<string, readonly [Account, readonly Action[]]> {
+  rt.nat(a.credit, "a.credit");
+  rt.nat(a.nextNumber, "a.nextNumber");
+  rt.nat(a.today, "a.today");
   switch (e.tag) {
     case "advance": {
       const day = e.day;

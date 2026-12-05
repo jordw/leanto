@@ -20,6 +20,7 @@ export interface Box<T2> {
 
 /** Lean: `Fixtures.Collide.mkBox` (Fixtures/Collide.lean:26) */
 export function mkBox<T2 extends {}>(x: T2, n: bigint): Box<T2> {
+  rt.nat(n, "n");
   return { item: x, other: { n } };
 }
 
@@ -30,6 +31,7 @@ export function twoParams<A extends {}, A2 extends {}>(x: A, _y: A2): A {
 
 /** Lean: `Fixtures.Collide.both` (Fixtures/Collide.lean:30) */
 export function both(n: bigint, s: string): readonly [P_, P_2] {
+  rt.nat(n, "n");
   return [{ a: n }, { b: s }] as const;
 }
 

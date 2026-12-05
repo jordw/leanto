@@ -9,7 +9,7 @@ import {
   samePts, setCell, SquareRoot, utf8Sum, utf8Size, widths, foldU16,
   swatches, decKeys, doubledHas, bigElem,
   powE, shlE, shrE, litPow, litShl, litShr, charE, listGetD, listSet, listErase, listTake, listDrop, arrGetD, arrSet, arrTake, arrModify, u8E, u16E, u32E, u64E, sum7, consAll, pairAll, succAll,
-  bangList, bangArr, eraseBang, setBang, collideAll, liveTag, appendLoop,
+  bangList, bangArr, eraseBang, setBang, collideAll, liveTag, appendLoop, lineTotal,
 } from "./gen/Fixtures/Regress.ts";
 import { viaParent } from "./gen/Fixtures/Regress/Child.ts";
 
@@ -150,4 +150,16 @@ test("types and constructors whose names collide after renaming", () => {
 test("&& inside a lambda argument; ++ in a do-block", () => {
   assert.deepEqual([liveTag([["a", 1n], ["b", 2n]], [["a", 1n]], "a"), liveTag([["a", 1n], ["a", 2n]], [["a", 1n]], "a")], [false, true]);
   assert.deepEqual(appendLoop([[1n], [], [2n, 3n]]), [1n, 2n, 3n]);
+});
+
+test("a @[leanto] function checks its Nat and UIntN arguments, and its structure argument's fields", () => {
+  const ok = { unitCents: 1000n, qty: 2n, code: 1n };
+  assert.equal(lineTotal(ok, 500n, 2n), 1503n);
+  const bad = (f: () => unknown, re: RegExp) => assert.throws(f, (e: unknown) => e instanceof RangeError && re.test(e.message));
+  // was 2500n + …: a negative discount broke total ≤ subtotal
+  bad(() => lineTotal(ok, -500n, 2n), /^leanto: discount: expected a natural number, got -500$/);
+  bad(() => lineTotal({ ...ok, qty: -3n }, 0n, 0n), /^leanto: l\.qty: expected a natural number/);
+  bad(() => lineTotal({ ...ok, code: 256n }, 0n, 0n), /^leanto: l\.code: 256 is out of range for UInt8$/);
+  bad(() => lineTotal(ok, 0n, 65536n), /^leanto: fee: 65536 is out of range for UInt16$/);
+  bad(() => lineTotal(ok, 0n, -1n), /^leanto: fee: -1 is out of range for UInt16$/);
 });

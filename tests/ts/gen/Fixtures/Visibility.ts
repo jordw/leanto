@@ -17,11 +17,13 @@ function addTax(n: bigint): bigint {
 
 /** Lean: `Fixtures.Visibility.roundUp` (Fixtures/Visibility.lean:22) */
 function roundUp(n: bigint): bigint {
+  rt.nat(n, "n");
   return rt.natDiv(n + 9n, 10n) * 10n;
 }
 
 /** Lean: `_private.Fixtures.Visibility.0.Fixtures.Visibility.label` (Fixtures/Visibility.lean:28) */
 function _private_Fixtures_Visibility_0_Fixtures_Visibility_label(n: bigint): string {
+  rt.nat(n, "n");
   return String(n) + " cents";
 }
 

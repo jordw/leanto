@@ -1067,10 +1067,12 @@ export function unreachable(): never {
 /** A `Nat` from app input: a non-negative safe integer `number`, a
 non-negative `bigint`, or a string of decimal digits. Throws a `RangeError`
 on anything else (negative, fractional, `NaN`, above
-`Number.MAX_SAFE_INTEGER` as a `number`, malformed strings). */
-export function nat(n: number | bigint | string): bigint {
-  const b = int(n);
-  if (b < 0n) throw new RangeError(`leanto: expected a natural number, got ${String(n)}`);
+`Number.MAX_SAFE_INTEGER` as a `number`, malformed strings). `arg`, if
+given, names the value in the message: generated `@[leanto]` functions
+check their `Nat` arguments with it (`rt.nat(qty, "qty")`). */
+export function nat(n: number | bigint | string, arg?: string): bigint {
+  const b = typeof n === "bigint" ? n : int(n);
+  if (b < 0n) throw new RangeError(`leanto: ${arg === undefined ? "" : arg + ": "}expected a natural number, got ${String(n)}`);
   return b;
 }
 
@@ -1097,10 +1099,14 @@ Throws a `RangeError` outside `±Number.MAX_SAFE_INTEGER`, where `Number(b)`
 would round. */
 /** A `UInt8`…`UInt64` from app input (as `int` takes it), checked to be in
 range: generated code trusts its arguments, and `u8inc(300n)` would wrap
-from a value Lean cannot have (TS audit #15). Throws a `RangeError`. */
-export function uint(bits: 8 | 16 | 32 | 64, n: number | bigint | string): bigint {
-  const b = int(n);
-  if (b < 0n || b >= 1n << BigInt(bits)) throw new RangeError(`leanto: ${b} is out of range for UInt${bits}`);
+from a value Lean cannot have (TS audit #15). Throws a `RangeError`, which
+names `arg` if given (generated `@[leanto]` functions check their `UIntN`
+arguments with it). */
+export function uint(bits: 8 | 16 | 32 | 64, n: number | bigint | string, arg?: string): bigint {
+  const b = typeof n === "bigint" ? n : int(n);
+  if (b < 0n || b >= 1n << BigInt(bits)) {
+    throw new RangeError(`leanto: ${arg === undefined ? "" : arg + ": "}${b} is out of range for UInt${bits}`);
+  }
   return b;
 }
 

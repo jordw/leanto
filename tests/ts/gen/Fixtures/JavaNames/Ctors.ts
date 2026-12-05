@@ -172,6 +172,7 @@ export function mkString(s: string): JVal {
 
 /** Lean: `Fixtures.JavaNames.Ctors.runFn` (Fixtures/JavaNames/Ctors.lean:80) */
 export function runFn(x: bigint, x2: Fns): bigint {
+  rt.nat(x, "x");
   switch (x2.tag) {
     case "function": {
       const f = x2.f;
@@ -224,10 +225,16 @@ export function kindRank(x: Kind): bigint {
 
 /** Lean: `Fixtures.JavaNames.Ctors.fieldsSum` (Fixtures/JavaNames/Ctors.lean:108) */
 export function fieldsSum(f: Fields): bigint {
+  rt.nat(f.Codecs, "f.Codecs");
+  rt.nat(f.Codec, "f.Codec");
+  rt.nat(f.Rt, "f.Rt");
+  rt.nat(f.BigInteger, "f.BigInteger");
+  rt.nat(f.Ctors, "f.Ctors");
   return rt.strLength(f.String) + BigInt(f.List.length) + f.Codecs + f.Codec + f.Rt + f.BigInteger + f.Ctors + rt.strLength(f.Types.s) + kindRank(f.Kind);
 }
 
 /** Lean: `Fixtures.JavaNames.Ctors.codedSum` (Fixtures/JavaNames/Ctors.lean:117) */
 export function codedSum(c: Coded): bigint {
+  rt.nat(c.CODEC, "c.CODEC");
   return c.CODEC + rt.strLength(c.name);
 }

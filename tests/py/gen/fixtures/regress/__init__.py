@@ -9,7 +9,7 @@ from typing import Literal
 from ... import leanto_rt as rt
 from ...lean import Inhabited, array_inst_inhabited, inst_decidable_eq_list, inst_inhabited_list, inst_inhabited_nat, list_find_idx__go, list_set_tr
 
-__all__: list[str] = ["Blank", "Circle", "Cross", "DecKey", "Go_", "Item", "Labeled", "Low_pt", "Mark", "MarkCross", "MarkDot", "Meter", "Mode", "Move", "Narrow", "Odd", "Point2d", "Point_2d", "Pt", "Shade", "Shape", "ShapeCircle", "ShapeDot", "Stay", "Swatch", "Wide", "append_loop", "apply7", "arr_get_d", "arr_modify", "arr_set", "arr_take", "bang_arr", "bang_list", "big_elem", "bump_a", "case_params", "cell", "char_e", "circle_codec", "circle_r", "collide_all", "cons_all", "count_below", "count_below2", "cross_codec", "dec_key_codec", "dec_keys", "differ", "doubled_has", "doubles", "empty_sizes", "erase_bang", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "list_drop", "list_erase", "list_get_d", "list_set", "list_take", "lit_pow", "lit_shl", "lit_shr", "live_tag", "low_pt", "low_pt_codec", "mark_codec", "mark_key", "meter_codec", "meters", "mk_item", "mode_codec", "move_codec", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "odd_codec", "odd_sample", "ok_all", "pair_all", "payload", "point2d_codec", "point_2d_codec", "pow_e", "pt_codec", "pts", "row", "same_list", "same_nested", "same_pts", "set_bang", "set_cell", "shade_codec", "shape_codec", "shape_key", "shl_e", "shr_e", "some_all", "square_root", "succ_all", "sum7", "swatch_codec", "swatches", "u16_e", "u32_e", "u64_e", "u8_e", "uses_init", "utf8_size", "utf8_sum", "wide_codec", "widths"]
+__all__: list[str] = ["Blank", "CartLine", "Circle", "Cross", "DecKey", "Go_", "Item", "Labeled", "Low_pt", "Mark", "MarkCross", "MarkDot", "Meter", "Mode", "Move", "Narrow", "Odd", "Point2d", "Point_2d", "Pt", "Shade", "Shape", "ShapeCircle", "ShapeDot", "Stay", "Swatch", "Wide", "append_loop", "apply7", "arr_get_d", "arr_modify", "arr_set", "arr_take", "bang_arr", "bang_list", "big_elem", "bump_a", "cart_line_codec", "case_params", "cell", "char_e", "circle_codec", "circle_r", "collide_all", "cons_all", "count_below", "count_below2", "cross_codec", "dec_key_codec", "dec_keys", "differ", "doubled_has", "doubles", "empty_sizes", "erase_bang", "first_odd", "fold_u16", "foo_", "foo_2", "foo_both", "is_odd", "is_pow2", "is_sublist", "label_of", "labeled_codec", "line_total", "list_drop", "list_erase", "list_get_d", "list_set", "list_take", "lit_pow", "lit_shl", "lit_shr", "live_tag", "low_pt", "low_pt_codec", "mark_codec", "mark_key", "meter_codec", "meters", "mk_item", "mode_codec", "move_codec", "narrow", "narrow_codec", "neg_neg", "neg_neg_lit", "not_below", "odd_codec", "odd_sample", "ok_all", "pair_all", "payload", "point2d_codec", "point_2d_codec", "pow_e", "pt_codec", "pts", "row", "same_list", "same_nested", "same_pts", "set_bang", "set_cell", "shade_codec", "shape_codec", "shape_key", "shl_e", "shr_e", "some_all", "square_root", "succ_all", "sum7", "swatch_codec", "swatches", "u16_e", "u32_e", "u64_e", "u8_e", "uses_init", "utf8_size", "utf8_sum", "wide_codec", "widths"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +141,13 @@ class Odd:
     tag: str
     mode: Mode
     move: Move
+
+
+@dataclass(frozen=True, slots=True)
+class CartLine:
+    unit_cents: int
+    qty: int
+    code: int
 
 
 def _append_loop_for_in_loop(as2: tuple[tuple[int, ...], ...], as_: tuple[tuple[int, ...], ...], b: tuple[int, ...]) -> tuple[int, ...]:
@@ -672,6 +679,11 @@ def uses_init(n: int) -> int:
     return _main(_init(n))
 
 
+def line_total(l: CartLine, discount: int, fee: int) -> int:
+    """Lean: `Fixtures.Regress.lineTotal` (Fixtures/Regress.lean:486)."""
+    return rt.nat_sub(l.unit_cents * l.qty, discount) + l.code + fee
+
+
 def _pt_codec() -> rt.Codec[Pt]:
     def encode(v: Pt) -> rt.Json:
         return {
@@ -1040,3 +1052,26 @@ def _odd_codec() -> rt.Codec[Odd]:
 
 odd_codec: rt.Codec[Odd] = _odd_codec()
 """JSON codec of `Odd` (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5)."""
+
+
+def _cart_line_codec() -> rt.Codec[CartLine]:
+    def encode(v: CartLine) -> rt.Json:
+        return {
+            "unitCents": rt.nat_codec.encode_value(v.unit_cents),
+            "qty": rt.nat_codec.encode_value(v.qty),
+            "code": rt.uint_codec(8).encode_value(v.code),
+        }
+
+    def decode(j: object, path: str) -> CartLine:
+        o = rt.decode_object(j, path, "a CartLine (an object)")
+        return CartLine(
+            unit_cents=rt.decode_field(o, path, "unitCents", rt.nat_codec),
+            qty=rt.decode_field(o, path, "qty", rt.nat_codec),
+            code=rt.decode_field(o, path, "code", rt.uint_codec(8)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+cart_line_codec: rt.Codec[CartLine] = _cart_line_codec()
+"""JSON codec of `CartLine` (Lean `Fixtures.Regress.CartLine`, docs/design.md §3.5)."""

@@ -4,21 +4,25 @@ import { Leanto_Impl_stringToNat_, List_toString, instToStringNat } from "../Lea
 
 /** Lean: `Fixtures.Globals.String` (Fixtures/Globals.lean:10) */
 export function String_(n: bigint): bigint {
+  rt.nat(n, "n");
   return n * 5n;
 }
 
 /** Lean: `Fixtures.Globals.BigInt` (Fixtures/Globals.lean:11) */
 export function BigInt_(n: bigint): bigint {
+  rt.nat(n, "n");
   return n + 7n;
 }
 
 /** Lean: `Fixtures.Globals.Number` (Fixtures/Globals.lean:12) */
 export function Number_(n: bigint): bigint {
+  rt.nat(n, "n");
   return n * n;
 }
 
 /** Lean: `Fixtures.Globals.Math` (Fixtures/Globals.lean:13) */
 export function Math_(n: bigint): bigint {
+  rt.nat(n, "n");
   if (n <= 3n) {
     return 3n;
   } else {

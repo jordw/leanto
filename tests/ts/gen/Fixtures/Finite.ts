@@ -8,21 +8,27 @@ export interface AssocMap<K, V> {
 
 /** Lean: `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11) */
 export function finAdd(a: bigint, b: bigint): bigint {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   return Fin_add(7n, a, b);
 }
 
 /** Lean: `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14) */
 export function finOps(a: bigint, b: bigint): readonly [bigint, readonly [bigint, readonly [bigint, boolean]]] {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   return [Fin_mul(5n, a, b), [Fin_sub(5n, a, b), [4n, a < b] as const] as const] as const;
 }
 
 /** Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17) */
 export function at_(xs: readonly string[], i: bigint): string {
+  rt.nat(i, "i");
   return xs[Number(i)]!;
 }
 
 /** Lean: `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20) */
 export function sumFin(n: bigint): bigint {
+  rt.nat(n, "n");
   return List_ofFn(n, (i_1: bigint): bigint => i_1).reduce((acc: bigint, i: bigint): bigint => acc + i, 0n);
 }
 
@@ -33,6 +39,7 @@ export function vec(): readonly bigint[] {
 
 /** Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24) */
 export function vecOps(v: readonly bigint[], i: bigint): readonly [bigint, bigint] {
+  rt.nat(i, "i");
   const x8 = rt.arraySet(v, i, 10n);
   return [x8.reduce((x1: bigint, x2: bigint): bigint => x1 + x2, 0n), v[Number(i)]!] as const;
 }

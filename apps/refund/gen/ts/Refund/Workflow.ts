@@ -99,6 +99,7 @@ function finish(s: State, o: Outcome): Leanto_Step<State, Request, Outcome> {
 
 /** Lean: `Refund.start` (Refund/Workflow.lean:127) */
 export function start(r: RefundRequest): Leanto_Step<State, Request, Outcome> {
+  rt.nat(r.amountCents, "r.amountCents");
   if (r.amountCents === 0n) {
     return { tag: "done", result: { tag: "rejected", reason: "the amount must be positive" } };
   } else {

@@ -157,6 +157,17 @@ parameters and of each runtime type is built once (a `LazyLock`) and cloned
 (`list_codec(nat_codec())`) is still built per call, and inside an encoder
 per encoded field value.
 
+In TypeScript, a `@[leanto]` function checks each `Nat` and `UIntN`
+argument on entry, and each such field of a structure argument
+(`rt.nat(qty, "qty")`, docs/typescript.md): O(1) per checked value per
+call, not a walk over lists. Measured (Node, the dev image): `perf.pushCalls`
+(`bin/test --perf`'s TypeScript row, through the exported `runPerf`)
+took 0.045/0.088/0.19/0.45 ms at 2000…16000 before and
+0.045/0.085/0.17/0.44 ms after, within noise; a call that does almost
+nothing (`Fixtures.Regress.lineTotal`, five checked values) went from
+about 24 ns to 64 ns, about 8 ns per check. Functions that generated
+code calls internally, and helpers, check nothing.
+
 In Ruby, a constant (a definition without parameters, such as a lookup
 table `def tbl : Array Nat := #[…]`) is computed once, as in Lean, and kept
 frozen (`Leanto::Rt.memo`); a literal `[a, b, c]` or `x :: y :: xs` is one

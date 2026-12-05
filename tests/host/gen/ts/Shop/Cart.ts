@@ -14,5 +14,7 @@ export function subtotal(items: readonly LineItem[]): bigint {
 
 /** Lean: `Shop.Cart.discounted` (Shop/Cart.lean:13) */
 export function discounted(cents: bigint, pct: bigint): bigint {
+  rt.nat(cents, "cents");
+  rt.nat(pct, "pct");
   return rt.natSub(cents, rt.natDiv(cents * pct, 100n));
 }

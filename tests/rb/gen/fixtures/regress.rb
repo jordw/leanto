@@ -55,6 +55,8 @@ module Fixtures
 
     Odd = ::Data.define(:get_, :head_, :tag, :mode, :move)
 
+    CartLine = ::Data.define(:unit_cents, :qty, :code)
+
     module_function
 
     # Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430)
@@ -674,6 +676,13 @@ module Fixtures
       main(init(n))
     end
 
+    # Lean: `Fixtures.Regress.lineTotal` (Fixtures/Regress.lean:486)
+    def line_total(l, discount, fee)
+      ::Leanto::Rt.nat!(discount)
+      ::Leanto::Rt.uint!(fee, 16)
+      ::Leanto::Rt.nat_sub(l.unit_cents * l.qty, discount) + l.code + fee
+    end
+
     # JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
     def pt_codec
       ::Leanto::Rt.memo(self, :@pt_codec) { ::Leanto::Rt::Codec.new(
@@ -987,6 +996,28 @@ module Fixtures
             tag: ::Leanto::Rt.decode_field(o, path, "tag_", ::Leanto::Rt.string_codec),
             mode: ::Leanto::Rt.decode_field(o, path, "mode", mode_codec),
             move: ::Leanto::Rt.decode_field(o, path, "move", move_codec),
+          )
+        end
+      ) }
+    end
+
+    # JSON codec of `CartLine` (Lean `Fixtures.Regress.CartLine`, docs/design.md §3.5).
+    def cart_line_codec
+      fc1 = nil
+      ::Leanto::Rt.memo(self, :@cart_line_codec) { ::Leanto::Rt::Codec.new(
+        lambda do |v|
+          {
+            "unitCents" => ::Leanto::Rt.nat_codec.encode_value(v.unit_cents),
+            "qty" => ::Leanto::Rt.nat_codec.encode_value(v.qty),
+            "code" => (fc1 ||= ::Leanto::Rt.uint_codec(8)).encode_value(v.code),
+          }
+        end,
+        lambda do |j, path|
+          o = ::Leanto::Rt.decode_object(j, path, "a CartLine (an object)")
+          CartLine.new(
+            unit_cents: ::Leanto::Rt.decode_field(o, path, "unitCents", ::Leanto::Rt.nat_codec),
+            qty: ::Leanto::Rt.decode_field(o, path, "qty", ::Leanto::Rt.nat_codec),
+            code: ::Leanto::Rt.decode_field(o, path, "code", (fc1 ||= ::Leanto::Rt.uint_codec(8))),
           )
         end
       ) }

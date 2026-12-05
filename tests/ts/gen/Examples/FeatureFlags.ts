@@ -13,5 +13,6 @@ export function bucket(flag: string, userId: string): bigint {
 
 /** Lean: `Examples.FeatureFlags.inRollout` (Examples/FeatureFlags.lean:23) */
 export function inRollout(flag: string, userId: string, percent: bigint): boolean {
+  rt.nat(percent, "percent");
   return bucket(flag, userId) < percent;
 }

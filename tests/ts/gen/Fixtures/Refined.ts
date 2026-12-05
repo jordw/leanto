@@ -77,26 +77,34 @@ export interface Boxes {
 
 /** Lean: `Fixtures.Refined.atCursor` (Fixtures/Refined.lean:16) */
 export function atCursor(t: Table): bigint {
+  rt.nat(t.cursor, "t.cursor");
   return t.cells[Number(t.cursor)]!;
 }
 
 /** Lean: `Fixtures.Refined.Table.mk3` (Fixtures/Refined.lean:18) */
 export function Table_mk3(a: bigint, b: bigint, c: bigint, i: bigint): Table {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
+  rt.nat(c, "c");
+  rt.nat(i, "i");
   return { cells: [a, b, c], cursor: i };
 }
 
 /** Lean: `Fixtures.Refined.posFact` (Fixtures/Refined.lean:25) */
 export function posFact(p: Pos): boolean {
+  rt.nat(p.n, "p.n");
   return 0n < p.n;
 }
 
 /** Lean: `Fixtures.Refined.Pos.ofNat` (Fixtures/Refined.lean:27) */
 export function Pos_ofNat(n: bigint): Pos {
+  rt.nat(n, "n");
   return { n: n + 1n };
 }
 
 /** Lean: `Fixtures.Refined.Grid.sample` (Fixtures/Refined.lean:36) */
 export function Grid_sample(k: bigint): Grid {
+  rt.nat(k, "k");
   let y: readonly bigint[] | null;
   if (rt.natMod(k, 2n) === 0n) {
     y = [rt.natMod(0n, 2n), rt.natMod(1n, 2n)];
@@ -108,11 +116,15 @@ export function Grid_sample(k: bigint): Grid {
 
 /** Lean: `Fixtures.Refined.Range.width` (Fixtures/Refined.lean:46) */
 export function Range_width(r: Range): bigint {
+  rt.nat(r.lo, "r.lo");
+  rt.nat(r.hi, "r.hi");
   return rt.natSub(r.hi, r.lo);
 }
 
 /** Lean: `Fixtures.Refined.Range.of` (Fixtures/Refined.lean:48) */
 export function Range_of(a: bigint, b: bigint): Range {
+  rt.nat(a, "a");
+  rt.nat(b, "b");
   if (a <= b) {
     return { lo: a, hi: b };
   } else {
@@ -122,16 +134,20 @@ export function Range_of(a: bigint, b: bigint): Range {
 
 /** Lean: `Fixtures.Refined.Cursor.at` (Fixtures/Refined.lean:55) */
 export function Cursor_at(xs: readonly bigint[], c: Cursor): bigint {
+  rt.nat(c.len, "c.len");
+  rt.nat(c.pos, "c.pos");
   return rt.arrayGetD(xs, c.pos, 0n);
 }
 
 /** Lean: `Fixtures.Refined.Cursor.last` (Fixtures/Refined.lean:57) */
 export function Cursor_last(n: bigint): Cursor {
+  rt.nat(n, "n");
   return { len: n + 1n, pos: n };
 }
 
 /** Lean: `Fixtures.Refined.Evens.of` (Fixtures/Refined.lean:63) */
 export function Evens_of(n: bigint): Evens {
+  rt.nat(n, "n");
   return { e: 2n * n };
 }
 

@@ -29,11 +29,13 @@ export function ofPairs(ps: ReadonlyArray<readonly [bigint, bigint]>): rt.HashMa
 
 /** Lean: `Fixtures.Collections.lookup` (Fixtures/Collections.lean:25) */
 export function lookup(m: rt.HashMap<bigint, bigint>, k: bigint): bigint | null {
+  rt.nat(k, "k");
   return rt.mapGet(m, k);
 }
 
 /** Lean: `Fixtures.Collections.lookupOr` (Fixtures/Collections.lean:27) */
 export function lookupOr(m: rt.HashMap<bigint, bigint>, k: bigint): bigint {
+  rt.nat(k, "k");
   if (rt.mapHas(m, k)) {
     return m.get(k)!;
   } else {
@@ -63,21 +65,29 @@ export function edit(m: rt.HashMap<bigint, bigint>): readonly [bigint, readonly 
 
 /** Lean: `Fixtures.Collections.cellAt` (Fixtures/Collections.lean:43) */
 export function cellAt(m: rt.HashMap<Cell, bigint>, x: bigint, y: bigint): bigint | null {
+  rt.nat(x, "x");
+  rt.nat(y, "y");
   return rt.mapGet(m, { x, y });
 }
 
 /** Lean: `Fixtures.Collections.hasCell` (Fixtures/Collections.lean:44) */
 export function hasCell(m: rt.HashMap<Cell, bigint>, c: Cell): boolean {
+  rt.nat(c.x, "c.x");
+  rt.nat(c.y, "c.y");
   return rt.mapHas(m, c);
 }
 
 /** Lean: `Fixtures.Collections.bumpCell` (Fixtures/Collections.lean:45) */
 export function bumpCell(m: rt.HashMap<Cell, bigint>, c: Cell): rt.HashMap<Cell, bigint> {
+  rt.nat(c.x, "c.x");
+  rt.nat(c.y, "c.y");
   return rt.mapInsert(m, c, rt.mapGetD(m, c, 0n) + 1n);
 }
 
 /** Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:52) */
 export function sumRange(xs: readonly bigint[], i: bigint, j: bigint): bigint {
+  rt.nat(i, "i");
+  rt.nat(j, "j");
   return rt.arrayFoldl((x1: bigint, x2: bigint): bigint => x1 + x2, 0n, xs, i, j);
 }
 
@@ -88,31 +98,41 @@ export function sumAll(xs: readonly bigint[]): bigint {
 
 /** Lean: `Fixtures.Collections.allPos` (Fixtures/Collections.lean:54) */
 export function allPos(xs: readonly bigint[], i: bigint, j: bigint): boolean {
+  rt.nat(i, "i");
+  rt.nat(j, "j");
   return rt.arrayAll(xs, (x: bigint): boolean => 0n < x, i, j);
 }
 
 /** Lean: `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:55) */
 export function anyBig(xs: readonly bigint[], i: bigint, j: bigint): boolean {
+  rt.nat(i, "i");
+  rt.nat(j, "j");
   return rt.arrayAny(xs, (x: bigint): boolean => 9n < x, i, j);
 }
 
 /** Lean: `Fixtures.Collections.evens` (Fixtures/Collections.lean:56) */
 export function evens(xs: readonly bigint[], i: bigint, j: bigint): readonly bigint[] {
+  rt.nat(i, "i");
+  rt.nat(j, "j");
   return rt.arrayFilter((x: bigint): boolean => rt.natMod(x, 2n) === 0n, xs, i, j);
 }
 
 /** Lean: `Fixtures.Collections.slice` (Fixtures/Collections.lean:57) */
 export function slice(xs: readonly bigint[], i: bigint, j: bigint): readonly bigint[] {
+  rt.nat(i, "i");
+  rt.nat(j, "j");
   return xs.slice(Number(i), Number(j));
 }
 
 /** Lean: `Fixtures.Collections.bump` (Fixtures/Collections.lean:58) */
 export function bump(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return rt.arrayModify(xs, i, (x: bigint): bigint => x + 1n);
 }
 
 /** Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:59) */
 export function dropAt(xs: readonly bigint[], i: bigint): readonly bigint[] {
+  rt.nat(i, "i");
   return rt.panicUnless(i < BigInt(xs.length), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.eraseIdxBang(xs, i));
 }
 
@@ -123,6 +143,7 @@ export function lastOf(xs: readonly bigint[]): bigint | null {
 
 /** Lean: `Fixtures.Collections.getOr` (Fixtures/Collections.lean:61) */
 export function getOr(xs: readonly bigint[], i: bigint): bigint {
+  rt.nat(i, "i");
   return rt.arrayGetD(xs, i, 99n);
 }
 

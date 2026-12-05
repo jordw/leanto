@@ -414,6 +414,7 @@ function BTree_mirror_rec(x: BTree, depth: number): BTree {
 
 /** Lean: `Fixtures.TreeRec.BTree.capped` (Fixtures/TreeRec.lean:37) */
 export function BTree_capped(cap: bigint, x: BTree): bigint {
+  rt.nat(cap, "cap");
   return BTree_capped_rec(cap, x, 0);
 }
 
@@ -674,6 +675,7 @@ function BTree_balancedLabels_rec(x: BTree, depth: number): readonly [bigint, re
 
 /** Lean: `Fixtures.TreeRec.BTree.leftPath` (Fixtures/TreeRec.lean:54) */
 export function BTree_leftPath(x: bigint): BTree {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {
@@ -703,6 +705,7 @@ export function BTree_leftPath(x: bigint): BTree {
 
 /** Lean: `Fixtures.TreeRec.BTree.rightPath` (Fixtures/TreeRec.lean:59) */
 export function BTree_rightPath(x: bigint): BTree {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {
@@ -732,6 +735,7 @@ export function BTree_rightPath(x: bigint): BTree {
 
 /** Lean: `Fixtures.TreeRec.BTree.zigzag` (Fixtures/TreeRec.lean:64) */
 export function BTree_zigzag(x: bigint, x2: boolean): BTree {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let x6Stack: readonly BTree[] = rt.stackNew();
   let x10Stack: readonly BTree[] = rt.stackNew();
@@ -793,6 +797,8 @@ export function BTree_zigzag(x: bigint, x2: boolean): BTree {
 
 /** Lean: `Fixtures.TreeRec.BTree.complete` (Fixtures/TreeRec.lean:70) */
 export function BTree_complete(x: bigint, x2: bigint): BTree {
+  rt.nat(x, "x");
+  rt.nat(x2, "x2");
   if (x === 0n) {
     return { tag: "leaf" };
   } else {
@@ -804,6 +810,7 @@ export function BTree_complete(x: bigint, x2: bigint): BTree {
 
 /** Lean: `Fixtures.TreeRec.fib` (Fixtures/TreeRec.lean:75) */
 export function fib(x: bigint): bigint {
+  rt.nat(x, "x");
   if (x === 0n) {
     return 0n;
   } else {
@@ -819,6 +826,7 @@ export function fib(x: bigint): bigint {
 
 /** Lean: `Fixtures.TreeRec.Peano.ofNat` (Fixtures/TreeRec.lean:86) */
 export function Peano_ofNat(x: bigint): Peano {
+  rt.nat(x, "x");
   let depth: bigint = 0n;
   while (true) {
     if (x === 0n) {
@@ -955,6 +963,7 @@ function Peano_fib_rec(x: Peano, depth: number): bigint {
 
 /** Lean: `Fixtures.TreeRec.isEven` (Fixtures/TreeRec.lean:99) */
 export function isEven(x: bigint): boolean {
+  rt.nat(x, "x");
   let natStack: readonly bigint[] = rt.stackNew();
   natStack = rt.stackPush(natStack, x);
   let pc: number = 0;
@@ -987,6 +996,7 @@ export function isEven(x: bigint): boolean {
 
 /** Lean: `Fixtures.TreeRec.isOdd` (Fixtures/TreeRec.lean:103) */
 export function isOdd(x: bigint): boolean {
+  rt.nat(x, "x");
   let natStack: readonly bigint[] = rt.stackNew();
   natStack = rt.stackPush(natStack, x);
   let pc: number = 1;
@@ -1019,6 +1029,7 @@ export function isOdd(x: bigint): boolean {
 
 /** Lean: `Fixtures.TreeRec.evenSum` (Fixtures/TreeRec.lean:109) */
 export function evenSum(x: bigint): bigint {
+  rt.nat(x, "x");
   return evenSum_rec(x, 0);
 }
 
@@ -1110,6 +1121,7 @@ function evenSum_rec(x: bigint, depth: number): bigint {
 
 /** Lean: `Fixtures.TreeRec.oddWords` (Fixtures/TreeRec.lean:113) */
 export function oddWords(x: bigint): readonly bigint[] {
+  rt.nat(x, "x");
   return oddWords_rec(x, 0);
 }
 
@@ -2471,6 +2483,7 @@ function Cmd_size_rec(x: Cmd, depth: number): bigint {
 
 /** Lean: `Fixtures.TreeRec.Term.sumTo` (Fixtures/TreeRec.lean:165) */
 export function Term_sumTo(x: bigint): Term {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let depth: bigint = 0n;
   while (true) {
@@ -2500,6 +2513,7 @@ export function Term_sumTo(x: bigint): Term {
 
 /** Lean: `Fixtures.TreeRec.Term.leftSum` (Fixtures/TreeRec.lean:170) */
 export function Term_leftSum(x: bigint): Term {
+  rt.nat(x, "x");
   let nStack: readonly bigint[] = rt.stackNew();
   let x2Stack: readonly NatCast<bigint>[] = rt.stackNew();
   let siteStack: readonly bigint[] = rt.stackNew();
@@ -2559,6 +2573,7 @@ export function Term_leftSum(x: bigint): Term {
 
 /** Lean: `Fixtures.TreeRec.Term.nestedCmds` (Fixtures/TreeRec.lean:176) */
 export function Term_nestedCmds(n: bigint): Term {
+  rt.nat(n, "n");
   return { tag: "seq", s: Term_nestedCmds_Cmd_nest(n), body: { tag: "var", x: "x" } };
 }
 
@@ -2624,6 +2639,7 @@ export function BTree_describe(t: BTree): string {
 
 /** Lean: `Fixtures.TreeRec.runRec` (Fixtures/TreeRec.lean:200) */
 export function runRec(which: string, n: bigint): string {
+  rt.nat(n, "n");
   if (which === "left") {
     return BTree_describe(BTree_leftPath(n));
   } else if (which === "right") {

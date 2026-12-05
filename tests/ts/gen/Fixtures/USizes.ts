@@ -30,41 +30,55 @@ function sumScaled_forInUnsafeLoop(k: bigint, as2: readonly bigint[], sz: bigint
 
 /** Lean: `Fixtures.USizes.add` (Fixtures/USizes.lean:15) */
 export function add(a: bigint, b: bigint): bigint {
+  rt.uint(64, a, "a");
+  rt.uint(64, b, "b");
   return BigInt.asUintN(64, a + b);
 }
 
 /** Lean: `Fixtures.USizes.sub` (Fixtures/USizes.lean:16) */
 export function sub(a: bigint, b: bigint): bigint {
+  rt.uint(64, a, "a");
+  rt.uint(64, b, "b");
   return BigInt.asUintN(64, a - b);
 }
 
 /** Lean: `Fixtures.USizes.mul` (Fixtures/USizes.lean:17) */
 export function mul(a: bigint, b: bigint): bigint {
+  rt.uint(64, a, "a");
+  rt.uint(64, b, "b");
   return BigInt.asUintN(64, a * b);
 }
 
 /** Lean: `Fixtures.USizes.divMod` (Fixtures/USizes.lean:18) */
 export function divMod(a: bigint, b: bigint): readonly [bigint, bigint] {
+  rt.uint(64, a, "a");
+  rt.uint(64, b, "b");
   return [rt.natDiv(a, b), rt.natMod(a, b)] as const;
 }
 
 /** Lean: `Fixtures.USizes.bits` (Fixtures/USizes.lean:19) */
 export function bits(a: bigint, b: bigint): readonly bigint[] {
+  rt.uint(64, a, "a");
+  rt.uint(64, b, "b");
   return [a & b, a | b, a ^ b, BigInt.asUintN(64, a << (b % 64n)), a >> (b % 64n), BigInt.asUintN(64, ~a)];
 }
 
 /** Lean: `Fixtures.USizes.ofNat` (Fixtures/USizes.lean:20) */
 export function ofNat(n: bigint): bigint {
+  rt.nat(n, "n");
   return BigInt.asUintN(64, n);
 }
 
 /** Lean: `Fixtures.USizes.toNat` (Fixtures/USizes.lean:21) */
 export function toNat(a: bigint): bigint {
+  rt.uint(64, a, "a");
   return a;
 }
 
 /** Lean: `Fixtures.USizes.compare3` (Fixtures/USizes.lean:22) */
 export function compare3(a: bigint, b: bigint): readonly [boolean, readonly [boolean, boolean]] {
+  rt.uint(64, a, "a");
+  rt.uint(64, b, "b");
   return [a < b, [a <= b, a === b] as const] as const;
 }
 
@@ -75,12 +89,14 @@ export function lit(): bigint {
 
 /** Lean: `Fixtures.USizes.widths` (Fixtures/USizes.lean:25) */
 export function widths(a: bigint): readonly [bigint, readonly [bigint, readonly [bigint, bigint]]] {
+  rt.uint(64, a, "a");
   const x3 = BigInt.asUintN(32, a);
   return [BigInt.asUintN(8, a), [x3, [BigInt.asUintN(64, a), BigInt.asUintN(64, BigInt.asUintN(64, x3) * 3n)] as const] as const] as const;
 }
 
 /** Lean: `Fixtures.USizes.sumScaled` (Fixtures/USizes.lean:29) */
 export function sumScaled(xs: readonly bigint[], k: bigint): bigint {
+  rt.uint(64, k, "k");
   const acc = 0n;
   const sz = BigInt(xs.length);
   return sumScaled_forInUnsafeLoop(k, xs, sz, 0n, acc);
@@ -88,11 +104,13 @@ export function sumScaled(xs: readonly bigint[], k: bigint): bigint {
 
 /** Lean: `Fixtures.USizes.sizeTimes` (Fixtures/USizes.lean:37) */
 export function sizeTimes(xs: readonly bigint[], k: bigint): bigint {
+  rt.uint(64, k, "k");
   return BigInt.asUintN(64, BigInt.asUintN(64, BigInt(xs.length)) * k);
 }
 
 /** Lean: `Fixtures.USizes.getAt` (Fixtures/USizes.lean:39) */
 export function getAt(xs: readonly bigint[], i: bigint): bigint {
+  rt.uint(64, i, "i");
   if (i < BigInt(xs.length)) {
     return xs[Number(i)]!;
   } else {
@@ -102,6 +120,7 @@ export function getAt(xs: readonly bigint[], i: bigint): bigint {
 
 /** Lean: `Fixtures.USizes.loopAndSize` (Fixtures/USizes.lean:42) */
 export function loopAndSize(xs: readonly bigint[], k: bigint): readonly [bigint, bigint] {
+  rt.uint(64, k, "k");
   const acc = 0n;
   const sz = BigInt.asUintN(64, BigInt(xs.length));
   return [loopAndSize_forInUnsafeLoop(xs, BigInt(xs.length), 0n, acc), BigInt.asUintN(64, sz * k)] as const;
@@ -109,6 +128,7 @@ export function loopAndSize(xs: readonly bigint[], k: bigint): readonly [bigint,
 
 /** Lean: `Fixtures.USizes.sizeAsState` (Fixtures/USizes.lean:50) */
 export function sizeAsState(xs: readonly bigint[], k: bigint): bigint {
+  rt.uint(64, k, "k");
   const acc = BigInt.asUintN(64, BigInt(xs.length));
   return BigInt.asUintN(64, sumScaled_forInUnsafeLoop(k, xs, BigInt(xs.length), 0n, acc) + 1n);
 }

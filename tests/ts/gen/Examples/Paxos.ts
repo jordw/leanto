@@ -189,6 +189,7 @@ function instBEqPhase_beq(x: Phase, x2: Phase): boolean {
 
 /** Lean: `Examples.Paxos.Node.init` (Examples/Paxos.lean:83) */
 export function Node_init(id: bigint, peers: readonly bigint[]): Node {
+  rt.nat(id, "id");
   const x5: string | null = null;
   return { id, peers, promised: null, accepted: null, ballot: { round: 0n, node: id }, proposal: x5, phase: { tag: "idle" }, promises: [], acks: [], maxRound: 0n, chosen: x5 };
 }
@@ -391,6 +392,8 @@ function onNack(n: Node, b: Ballot, promised: Ballot): Node {
 
 /** Lean: `Examples.Paxos.step` (Examples/Paxos.lean:154) */
 export function step(n: Node, x: Event): readonly [Node, readonly Packet[]] {
+  rt.nat(n.id, "n.id");
+  rt.nat(n.maxRound, "n.maxRound");
   switch (x.tag) {
     case "propose": {
       const v = x.v;
@@ -454,11 +457,17 @@ export function step(n: Node, x: Event): readonly [Node, readonly Packet[]] {
 
 /** Lean: `Examples.Paxos.nextSeed` (Examples/Paxos.lean:173) */
 export function nextSeed(s: bigint): bigint {
+  rt.uint(64, s, "s");
   return BigInt.asUintN(64, BigInt.asUintN(64, s * 6364136223846793005n) + 1442695040888963407n);
 }
 
 /** Lean: `Examples.Paxos.Cluster.apply` (Examples/Paxos.lean:193) */
 export function Cluster_apply(c: Cluster, i: bigint, e: Event): Cluster {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(i, "i");
   const x = c.nodes;
   if (i < BigInt(x.length)) {
     const x5 = step(x[Number(i)]!, e);
@@ -487,6 +496,10 @@ function Cluster_apply_owned(c: Cluster, i: bigint, e: Event): Cluster {
 
 /** Lean: `Examples.Paxos.Cluster.init` (Examples/Paxos.lean:200) */
 export function Cluster_init(cfg: Config, seed: bigint): Cluster {
+  rt.nat(cfg.size, "cfg.size");
+  rt.nat(cfg.dropPct, "cfg.dropPct");
+  rt.nat(cfg.timeoutPct, "cfg.timeoutPct");
+  rt.uint(64, seed, "seed");
   const ids = rt.range(cfg.size);
   const c: Cluster = { nodes: Cluster_init_mapTRLoop(ids, ids, []), inflight: [], seed, steps: 0n, delivered: 0n, dropped: 0n };
   return Cluster_init_forInLoop(ids, ids, c);
@@ -494,6 +507,13 @@ export function Cluster_init(cfg: Config, seed: bigint): Cluster {
 
 /** Lean: `Examples.Paxos.Cluster.tick` (Examples/Paxos.lean:208) */
 export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
+  rt.nat(cfg.size, "cfg.size");
+  rt.nat(cfg.dropPct, "cfg.dropPct");
+  rt.nat(cfg.timeoutPct, "cfg.timeoutPct");
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
   const s1 = nextSeed(c.seed);
   const s2 = nextSeed(s1);
   const r1 = s1 >> 33n;
@@ -529,6 +549,14 @@ export function Cluster_tick(cfg: Config, c: Cluster): Cluster {
 
 /** Lean: `Examples.Paxos.Cluster.run` (Examples/Paxos.lean:224) */
 export function Cluster_run(cfg: Config, c: Cluster, x: bigint): Cluster {
+  rt.nat(cfg.size, "cfg.size");
+  rt.nat(cfg.dropPct, "cfg.dropPct");
+  rt.nat(cfg.timeoutPct, "cfg.timeoutPct");
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
+  rt.nat(x, "x");
   while (true) {
     if (x === 0n) {
       return c;
@@ -542,16 +570,29 @@ export function Cluster_run(cfg: Config, c: Cluster, x: bigint): Cluster {
 
 /** Lean: `Examples.Paxos.Cluster.chosen` (Examples/Paxos.lean:228) */
 export function Cluster_chosen(c: Cluster): ReadonlyArray<string | null> {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
   return c.nodes.map((x: Node): string | null => x.chosen);
 }
 
 /** Lean: `Examples.Paxos.Cluster.agrees` (Examples/Paxos.lean:231) */
 export function Cluster_agrees(c: Cluster): boolean {
+  rt.uint(64, c.seed, "c.seed");
+  rt.nat(c.steps, "c.steps");
+  rt.nat(c.delivered, "c.delivered");
+  rt.nat(c.dropped, "c.dropped");
   const vs = rt.filterMap((a: string | null): string | null => a, Cluster_chosen(c));
   return vs.every((x3: string): boolean => x3 === rt.headD(vs, ""));
 }
 
 /** Lean: `Examples.Paxos.simulate` (Examples/Paxos.lean:236) */
 export function simulate(cfg: Config, seed: bigint, steps: bigint): Cluster {
+  rt.nat(cfg.size, "cfg.size");
+  rt.nat(cfg.dropPct, "cfg.dropPct");
+  rt.nat(cfg.timeoutPct, "cfg.timeoutPct");
+  rt.uint(64, seed, "seed");
+  rt.nat(steps, "steps");
   return Cluster_run(cfg, Cluster_init(cfg, seed), steps);
 }

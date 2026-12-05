@@ -37,6 +37,7 @@ export function swap<A extends {}>(p: Pair<A>): Pair<A> {
 
 /** Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18) */
 export function stdOps(s: string, n: bigint, xs: readonly bigint[], a: readonly bigint[]): readonly [bigint, readonly bigint[]] {
+  rt.nat(n, "n");
   return [rt.strLength(s) + rt.natSub(n, 3n) + BigInt(xs.length), [...a, n]] as const;
 }
 
@@ -65,6 +66,7 @@ export function pairFst(p: Pair<bigint>): bigint {
 
 /** Lean: `Fixtures.Spike.sumAcc` (Fixtures/Spike.lean:34) */
 export function sumAcc(x: readonly bigint[], x2: bigint): bigint {
+  rt.nat(x2, "x2");
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -79,6 +81,7 @@ export function sumAcc(x: readonly bigint[], x2: bigint): bigint {
 
 /** Lean: `Fixtures.Spike.classify` (Fixtures/Spike.lean:39) */
 export function classify(n: bigint, s: string): string {
+  rt.nat(n, "n");
   if (10n < n) {
     return "big" + s;
   } else {
@@ -93,6 +96,7 @@ export function PosNat_one(): PosNat {
 
 /** Lean: `Fixtures.Spike.PosNat.pred` (Fixtures/Spike.lean:51) */
 export function PosNat_pred(p: PosNat): bigint {
+  rt.nat(p.val, "p.val");
   return rt.natSub(p.val, 1n);
 }
 
@@ -108,6 +112,8 @@ export function safeHead<A extends {}>(xs: readonly A[]): A {
 
 /** Lean: `Fixtures.Spike.joinPt` (Fixtures/Spike.lean:58) */
 export function joinPt(b: boolean, x: bigint, y: bigint): bigint {
+  rt.nat(x, "x");
+  rt.nat(y, "y");
   let y2: bigint;
   if (b) {
     y2 = x + 1n;
@@ -119,11 +125,13 @@ export function joinPt(b: boolean, x: bigint, y: bigint): bigint {
 
 /** Lean: `Fixtures.Spike.double` (Fixtures/Spike.lean:63) */
 export function double(n: bigint): bigint {
+  rt.nat(n, "n");
   return n + n;
 }
 
 /** Lean: `Fixtures.Spike.quad` (Fixtures/Spike.lean:65) */
 export function quad(n: bigint): bigint {
+  rt.nat(n, "n");
   return double(double(n));
 }
 
@@ -147,6 +155,7 @@ export function dropSmall(x: readonly bigint[]): readonly bigint[] {
 
 /** Lean: `Fixtures.Spike.adders` (Fixtures/Spike.lean:73) */
 export function adders(x: readonly bigint[], x2: bigint, x3: ReadonlyArray<((a0: bigint) => bigint)>): ReadonlyArray<((a0: bigint) => bigint)> {
+  rt.nat(x2, "x2");
   if (x.length === 0) {
     return x3;
   } else {
@@ -158,6 +167,7 @@ export function adders(x: readonly bigint[], x2: bigint, x3: ReadonlyArray<((a0:
 
 /** Lean: `Fixtures.Spike.pairProducts` (Fixtures/Spike.lean:79) */
 export function pairProducts(x: readonly bigint[], x2: bigint): bigint {
+  rt.nat(x2, "x2");
   let i: number = 0;
   while (true) {
     if (i >= x.length) {
@@ -177,6 +187,7 @@ export function pairProducts(x: readonly bigint[], x2: bigint): bigint {
 
 /** Lean: `Fixtures.Spike.lastOr` (Fixtures/Spike.lean:84) */
 export function lastOr(d: bigint, x: readonly bigint[]): bigint {
+  rt.nat(d, "d");
   let i: number = 0;
   while (true) {
     if (i >= x.length) {

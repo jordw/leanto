@@ -603,6 +603,38 @@ public final class Regress {
     }
   }
 
+  /** Lean: `Fixtures.Regress.CartLine` */
+  public record CartLine(BigInteger unitCents, BigInteger qty, long code) {
+    /** JSON codec of `CartLine` (Lean `Fixtures.Regress.CartLine`, docs/design.md §3.5). */
+    public static final Codec<Regress.CartLine> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "unitCents");
+          Codecs.NAT.encodeInto(v.unitCents(), out);
+          out.append(',');
+          Codecs.key(out, "qty");
+          Codecs.NAT.encodeInto(v.qty(), out);
+          out.append(',');
+          Codecs.key(out, "code");
+          Codecs.uint(8).encodeInto(v.code(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a CartLine (an object)");
+          return new Regress.CartLine(Codecs.decodeField(o, path, "unitCents", Codecs.NAT), Codecs.decodeField(o, path, "qty", Codecs.NAT), Codecs.decodeField(o, path, "code", Codecs.uint(8)));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.CartLine fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
+
   /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430) */
   private static List<BigInteger> appendLoop_forInLoop(List<List<BigInteger>> as2, List<List<BigInteger>> as_, List<BigInteger> b) {
     int i = 0;
@@ -1196,5 +1228,10 @@ public final class Regress {
   /** Lean: `Fixtures.Regress.usesInit` (Fixtures/Regress.lean:473) */
   public static BigInteger usesInit(BigInteger n) {
     return main(init(n));
+  }
+
+  /** Lean: `Fixtures.Regress.lineTotal` (Fixtures/Regress.lean:486) */
+  public static BigInteger lineTotal(CartLine l, BigInteger discount, long fee) {
+    return Rt.natSub(l.unitCents().multiply(l.qty()), discount).add(BigInteger.valueOf(l.code())).add(BigInteger.valueOf(fee));
   }
 }

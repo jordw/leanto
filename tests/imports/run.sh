@@ -3,7 +3,8 @@
 # container from the repo root by bin/test): `run.sh <scratch dir>`.
 #   ts   is tests/ts (allowImportingTsExtensions, node --test strips types)
 #   bare tsc --noEmit, moduleResolution bundler
-#   js   tsc emit with nodenext, then node runs the emitted JavaScript
+#   js   tsc emit with nodenext, then node runs the emitted JavaScript, in an
+#        ESM package ("type": "module") and in a CommonJS one
 set -eu
 tmp="$1"
 here="$(dirname "$0")"
@@ -27,5 +28,14 @@ for style in bare js; do
     out="$(node "$d/out/main.js")"
     [ "$out" = "subtotal 752" ] || { echo "js: node printed: $out"; exit 1; }
     echo "js: tsc emit (nodenext) + node ok: $out"
+    # a CommonJS package (no "type": "module"): nodenext emits CommonJS,
+    # which runs as well; verbatimModuleSyntax would reject it (TS1295)
+    echo '{}' > "$d/package.json"; rm -rf "$d/out"
+    grep -v verbatimModuleSyntax "$here/node16.tsconfig.json" > "$d/tsconfig.json"
+    tsc -p "$d/tsconfig.json"
+    out="$(node "$d/out/main.js")"
+    [ "$out" = "subtotal 752" ] || { echo "js (CommonJS): node printed: $out"; exit 1; }
+    grep -q '"use strict"' "$d/out/main.js" && ! grep -q '^import ' "$d/out/main.js" || { echo "js (CommonJS): not CommonJS output"; exit 1; }
+    echo "js: tsc emit (nodenext, CommonJS package) + node ok: $out"
   fi
 done

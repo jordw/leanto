@@ -139,6 +139,7 @@ export function allAllowed(d: Decl, lost: ReadonlyArray<readonly [Fault, string]
 
 /** Lean: `Fixtures.Printing.restarted` (Fixtures/Printing.lean:33) */
 export function restarted(d: Decl, lost: ReadonlyArray<readonly [Fault, string]>, n: bigint, same: boolean): bigint {
+  rt.nat(n, "n");
   let y: boolean;
   const x13 = lost.length === 0;
   let y2: boolean;
@@ -174,6 +175,7 @@ export function restarted(d: Decl, lost: ReadonlyArray<readonly [Fault, string]>
 
 /** Lean: `Fixtures.Printing.underscores` (Fixtures/Printing.lean:37) */
 export function underscores(_x_: bigint, x__: bigint): bigint {
+  rt.nat(x__, "x__");
   return x__ + 1n;
 }
 

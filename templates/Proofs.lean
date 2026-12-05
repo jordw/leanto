@@ -5,6 +5,8 @@ import Specs.{{name}}
 
 One theorem per promise, its type the promise's name. Lean checks each
 proof when it builds; `{{check}}` checks that every promise has one.
+The tactics these use, and what to do when one fails:
+https://github.com/jordw/leanto/blob/main/docs/proofs.md
 -/
 
 namespace {{name}}

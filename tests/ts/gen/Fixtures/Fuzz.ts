@@ -504,6 +504,9 @@ function optProbe_mapTRLoop(a: ReadonlyArray<rt.Some<bigint | null> | null>, a2:
 
 /** Lean: `Fixtures.Fuzz.natProbe` (Fixtures/Fuzz.lean:74) */
 export function natProbe(x: NatIn): NatOut {
+  rt.nat(x.a, "x.a");
+  rt.nat(x.b, "x.b");
+  rt.nat(x.k, "x.k");
   const a = x.a;
   const b = x.b;
   const x8 = x.k;
@@ -525,6 +528,7 @@ export function natProbe(x: NatIn): NatOut {
 
 /** Lean: `Fixtures.Fuzz.intProbe` (Fixtures/Fuzz.lean:112) */
 export function intProbe(x: IntIn): IntOut {
+  rt.nat(x.k, "x.k");
   const a = x.a;
   const b = x.b;
   const x3 = x.k;
@@ -546,6 +550,15 @@ export function intProbe(x: IntIn): IntOut {
 
 /** Lean: `Fixtures.Fuzz.uintProbe` (Fixtures/Fuzz.lean:220) */
 export function uintProbe(x: UIn): UOut {
+  rt.uint(8, x.a8, "x.a8");
+  rt.uint(8, x.b8, "x.b8");
+  rt.uint(16, x.a16, "x.a16");
+  rt.uint(16, x.b16, "x.b16");
+  rt.uint(32, x.a32, "x.a32");
+  rt.uint(32, x.b32, "x.b32");
+  rt.uint(64, x.a64, "x.a64");
+  rt.uint(64, x.b64, "x.b64");
+  rt.nat(x.n, "x.n");
   const a = x.a8;
   const b = x.b8;
   const x19 = x.n;
@@ -578,6 +591,7 @@ function flatten(o: rt.Some<bigint | null> | null): bigint | null {
 
 /** Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:272) */
 export function optProbe(x: OptIn): OptOut {
+  rt.nat(x.d, "x.d");
   const x2 = x.xs;
   const x3: ReadonlyArray<bigint | null> = [];
   const flat = optProbe_mapTRLoop(x2, x3);
@@ -663,6 +677,7 @@ export function optProbe(x: OptIn): OptOut {
 
 /** Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:314) */
 export function charProbe(x: CharIn): CharOut {
+  rt.nat(x.n, "x.n");
   const c = x.c;
   const s = c;
   const x12 = rt.charOfNat(x.n);
@@ -672,6 +687,7 @@ export function charProbe(x: CharIn): CharOut {
 
 /** Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:363) */
 export function strProbe(x: StrIn): StrOut {
+  rt.nat(x.n, "x.n");
   const s = x.s;
   const x7 = x.c;
   const x9 = x.p;
@@ -683,21 +699,27 @@ export function strProbe(x: StrIn): StrOut {
 
 /** Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389) */
 export function strsProbe(x: OpIn): Text {
+  rt.nat(x.n, "x.n");
   return { text: runStrs(x.op, x.s + "|" + x.p + "|" + x.r + "|" + String(x.n)) };
 }
 
 /** Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392) */
 export function posProbe(x: OpIn): Text {
+  rt.nat(x.n, "x.n");
   return { text: runPos(x.op, x.s + "|" + x.p + "|" + String(x.n)) };
 }
 
 /** Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395) */
 export function casesProbe(x: OpIn): Text {
+  rt.nat(x.n, "x.n");
   return { text: run(x.op, x.s) };
 }
 
 /** Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:444) */
 export function listProbe(x: ListIn): ListOut {
+  rt.nat(x.i, "x.i");
+  rt.nat(x.j, "x.j");
+  rt.nat(x.v, "x.v");
   const xs = x.xs;
   const ys = x.ys;
   const i = x.i;
@@ -850,6 +872,11 @@ export function aliasProbe(x: AliasIn): Mach {
 
 /** Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:606) */
 export function echoRec(r: Rec): Rec {
+  rt.nat(r.n, "r.n");
+  rt.uint(8, r.u8, "r.u8");
+  rt.uint(16, r.u16, "r.u16");
+  rt.uint(32, r.u32, "r.u32");
+  rt.uint(64, r.u64, "r.u64");
   return r;
 }
 

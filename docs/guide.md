@@ -478,7 +478,10 @@ Fixtures/Unsupported.lean:55:2: error: `for` over a `Subarray` (`arr[a:b]`) is n
 ## Proving things about your code
 
 The code leanto translates is ordinary Lean, so proofs about it are ordinary
-Lean proofs. One thing that trips people up: a definition with a `let` in it.
+Lean proofs. [proofs.md](proofs.md) is a short cookbook for business rules:
+the handful of tactics most proofs need, reading `omega`'s counterexamples,
+and checking whether a spec is false. One thing that trips people up: a
+definition with a `let` in it.
 
 ```lean
 def clampHalf (n : Nat) : Nat :=

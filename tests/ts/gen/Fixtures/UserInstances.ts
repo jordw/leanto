@@ -59,6 +59,8 @@ export function revs(): readonly Rev[] {
 
 /** Lean: `Fixtures.UserInstances.revCompare` (Fixtures/UserInstances.lean:40) */
 export function revCompare(a: Rev, b: Rev): Ordering {
+  rt.nat(a.v, "a.v");
+  rt.nat(b.v, "b.v");
   const x = b.v;
   const x2 = a.v;
   if (x < x2) {
@@ -78,6 +80,8 @@ export function tasks(): readonly Task[] {
 
 /** Lean: `Fixtures.UserInstances.taskCompare` (Fixtures/UserInstances.lean:53) */
 export function taskCompare(a: Task, b: Task): Ordering {
+  rt.nat(a.pri, "a.pri");
+  rt.nat(b.pri, "b.pri");
   const x = a.pri;
   const x2 = b.pri;
   if (x < x2) {
@@ -163,6 +167,8 @@ function instBEqTagged_beq(x: Tagged, x2: Tagged): boolean {
 
 /** Lean: `Fixtures.UserInstances.taggedEq` (Fixtures/UserInstances.lean:93) */
 export function taggedEq(a: Tagged, b: Tagged): boolean {
+  rt.nat(a.n, "a.n");
+  rt.nat(b.n, "b.n");
   return instBEqTagged_beq(a, b);
 }
 
@@ -173,6 +179,7 @@ function instInhabitedCfg(): Inhabited<Cfg> {
 
 /** Lean: `Fixtures.UserInstances.cfgAt` (Fixtures/UserInstances.lean:102) */
 export function cfgAt(cs: readonly Cfg[], i: bigint): Cfg {
+  rt.nat(i, "i");
   return rt.panicUnless(i < BigInt(cs.length), "Error: index out of bounds", rt.getBang(instInhabitedCfg(), cs, i));
 }
 

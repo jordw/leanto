@@ -474,4 +474,18 @@ def main (n : Nat) : Nat := n * 2
 
 #guard usesInit 1 = 202
 
+/-- Arguments from host code are checked on entry in TypeScript: a negative
+`Nat` (`discount := -500n` gave a total above the subtotal) or an
+out-of-range `UInt16`, as an argument or a field of a structure argument,
+throws a `RangeError` naming it (the v0.3.0 onboarding test). -/
+@[leanto] structure CartLine where
+  unitCents : Nat
+  qty : Nat
+  code : UInt8
+
+@[leanto] def lineTotal (l : CartLine) (discount : Nat) (fee : UInt16) : Nat :=
+  l.unitCents * l.qty - discount + l.code.toNat + fee.toNat
+
+#guard lineTotal ⟨1000, 2, 1⟩ 500 2 = 1503
+
 end Fixtures.Regress

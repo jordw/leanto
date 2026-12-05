@@ -629,6 +629,7 @@ function countSteps(x: Spine): bigint {
 
 /** Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:274) */
 export function runPerf(w: string, n: bigint): string {
+  rt.nat(n, "n");
   const t = (i: bigint): string => ["é", ...rt.replicate(n, rt.charOfNat(97n + i))].join("");
   if (w === "consLoop") {
     return String(BigInt(consGo([], n).length));
