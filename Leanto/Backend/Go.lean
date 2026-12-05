@@ -90,13 +90,14 @@ def exportName (s : String) : String :=
   | [] => "X"
 
 /-- An unexported Go name: `ListGetD` → `listGetD` (a keyword or predeclared
-name gets `_`). For a declaration host code does not see that only its own
+name gets `_`, and so do `init` and `main`, which Go reserves at package
+level). For a declaration host code does not see that only its own
 package uses. -/
 def unexport (s : String) : String :=
   let r := match s.toList with
     | c :: cs => String.ofList (c.toLower :: cs)
     | [] => s
-  if keywords.contains r || predeclared.contains r then r ++ "_" else r
+  if keywords.contains r || predeclared.contains r || ["init", "main"].contains r then r ++ "_" else r
 
 /-- A local variable (before making it unique within its function). -/
 def localBase (n : String) (avoid : List String) : String :=
