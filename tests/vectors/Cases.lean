@@ -53,7 +53,7 @@ def main : IO Unit := do
     ("trees.value", "6"), ("trees.expr", "0"), ("trees.expr", "1"), ("trees.expr", "2"),
     ("trees.expr", "300"), ("trees.even", "0"), ("trees.even", "1"), ("trees.even", "10"),
     ("trees.even", "150"), ("trees.even", "50000"), ("trees.chain", "0"), ("trees.chain", "200"),
-    ("trees.chain", "100000")]
+    ("trees.chain", "100000"), ("trees.held", "0"), ("trees.held", "1"), ("trees.held", "200")]
   -- nested `Option`s: `x` is `none`, `-` is `some none` (`Fixtures.NestedOption`)
   let opts := ["x", "-", "0", "5"]
   let nested := opts.map ("nested.ops", ·) ++
@@ -96,7 +96,7 @@ def main : IO Unit := do
   -- generic code at an `Option` type (`Fixtures.GenericOption`): `-` is `none`
   let generic := ["last", "acc", "lookup", "two", "unit", "holder", "opts", "opts2", "twoOpts", "someLast",
       "someLast3", "lookupOpt", "holderOpts", "boxes", "pickLast", "pickMapped",
-      "trail", "trailKeep", "trailLoop", "tree"].flatMap
+      "trail", "trailKeep", "trailLoop", "hasSome", "tree"].flatMap
     fun w => ["", "-", "3", "3,-", "-,3", "1,-,2", "-,-", "4,5,6"].map (s!"generic.{w}", ·)
   -- function values applied to too few or too many arguments (`Fixtures.Partial`)
   let partials := ["filterBy", "filterMod", "mapBy", "curry3", "overApply", "eraseDups", "eraseDupsStr",
@@ -129,14 +129,24 @@ def main : IO Unit := do
   -- the scaling benchmarks at small sizes (`Fixtures.Perf`; the names are
   -- tests/perf/benches.tsv's)
   let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop",
-    "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
-    "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "posFindStr", "mapInsert",
+    "pushLoop", "pushShared", "setLoop", "setFor", "recShare", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
+    "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posOpt", "posFields", "posFresh", "posFindStr", "mapInsert",
     "mapShared", "mapTwoVersions", "mapGetPresent"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
   -- hash tables in locals keyed by value (`Fixtures.MapKeys`)
   let keys := ["struct", "nested", "enum", "decEq", "pair", "strings", "loop", "lists"].flatMap fun w =>
     ["", "a", "ab,ab", "abc,xyz,abc,de", "héllo,😀,hello,𝄞x,ab,abcdefg,abc", "x,y,x,yy,zzz,y"].map (s!"keys.{w}", ·)
   let perfs := perfs ++ ["treeDeep", "treeSmall", "treeBalanced", "mutualDeep", "evalDeep", "evalSmall"].flatMap
     fun w => [0, 1, 7, 30].map fun k => (s!"perf.{w}", toString k)
-  let cases := (deep ++ recs ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ usizes ++ prints ++ globals ++ aliases ++ keys ++ perfs).map fun (w, a) =>
+  -- `UIntN` literals typed by their context (`Fixtures.Literals`)
+  let lits := ["list", "array", "map", "struct", "generic", "map2", "cons"].flatMap fun w =>
+    [0, 5, 255, 300].map fun k => (s!"lits.{w}", toString k)
+  -- closures built in a loop, each over its own iteration (`Fixtures.LoopClosures`)
+  let loopfns := ["index", "local", "acc"].flatMap fun w =>
+    [0, 1, 5, 200].map fun k => (s!"loopfn.{w}", toString k)
+  -- `Array.modify` in loops (`Fixtures.Modify`)
+  let modifies := ["nats", "strs"].flatMap fun w => [0, 1, 4].map fun k => (s!"modify.{w}", toString k)
+  -- `Option.getD` with an empty default (`Fixtures.Defaults`)
+  let defaults := ["list", "str", "map"].flatMap fun w => [0, 3].map fun k => (s!"defaults.{w}", toString k)
+  let cases := (deep ++ recs ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ partials ++ usizes ++ prints ++ globals ++ aliases ++ keys ++ perfs ++ lits ++ loopfns ++ modifies ++ defaults).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

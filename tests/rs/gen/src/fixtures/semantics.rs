@@ -25,24 +25,27 @@ pub enum Color {
 
 /// JSON codec of `Pt` (Lean `Fixtures.Semantics.Pt`, docs/design.md §3.5).
 pub fn pt_codec() -> crate::rt::Codec<Pt> {
-    crate::rt::Codec::new(
-        |v: &Pt, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "x");
-            crate::rt::int_codec().encode_into(&v.x, out);
-            out.push(',');
-            crate::rt::json_key(out, "y");
-            crate::rt::nat_codec().encode_into(&v.y, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Pt, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Pt (an object)")?;
-            Ok(Pt {
-                x: crate::rt::decode_field(o, path, "x", &crate::rt::int_codec())?,
-                y: crate::rt::decode_field(o, path, "y", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Pt>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Pt, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "x");
+                crate::rt::int_codec().encode_into(&v.x, out);
+                out.push(',');
+                crate::rt::json_key(out, "y");
+                crate::rt::nat_codec().encode_into(&v.y, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Pt, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Pt (an object)")?;
+                Ok(Pt {
+                    x: crate::rt::decode_field(o, path, "x", &crate::rt::int_codec())?,
+                    y: crate::rt::decode_field(o, path, "y", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Pt {
@@ -60,20 +63,23 @@ impl Pt {
 
 /// JSON codec of `Suit` (Lean `Fixtures.Semantics.Suit`, docs/design.md §3.5).
 pub fn suit_codec() -> crate::rt::Codec<Suit> {
-    crate::rt::Codec::new(
-        |v: &Suit, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Suit::Hearts => "hearts",
-                Suit::Spades => "spades",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Suit, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Suit", &["hearts", "spades"])? {
-                0 => Suit::Hearts,
-                _ => Suit::Spades,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Suit>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Suit, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Suit::Hearts => "hearts",
+                    Suit::Spades => "spades",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Suit, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Suit", &["hearts", "spades"])? {
+                    0 => Suit::Hearts,
+                    _ => Suit::Spades,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Suit {
@@ -91,22 +97,25 @@ impl Suit {
 
 /// JSON codec of `Color` (Lean `Fixtures.Semantics.Color`, docs/design.md §3.5).
 pub fn color_codec() -> crate::rt::Codec<Color> {
-    crate::rt::Codec::new(
-        |v: &Color, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Color::Red => "red",
-                Color::Green => "green",
-                Color::Blue => "blue",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Color, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Color", &["red", "green", "blue"])? {
-                0 => Color::Red,
-                1 => Color::Green,
-                _ => Color::Blue,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Color>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Color, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Color::Red => "red",
+                    Color::Green => "green",
+                    Color::Blue => "blue",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Color, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Color", &["red", "green", "blue"])? {
+                    0 => Color::Red,
+                    1 => Color::Green,
+                    _ => Color::Blue,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Color {
@@ -151,17 +160,17 @@ pub(crate) fn capture_loop_for_in_loop(xs: List<Nat>, _as2: List<Nat>, as_: List
 }
 
 /// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.closures.spec_0` (Fixtures/Semantics.lean:293)
-pub(crate) fn closures_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: (Nat, List<Arc<dyn Fn(Nat) -> Nat>>)) -> (Nat, List<Arc<dyn Fn(Nat) -> Nat>>) {
+pub(crate) fn closures_for_in_loop(_as2: List<Nat>, as_: List<Nat>, mut b: (Nat, List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>)) -> (Nat, List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) {
     let mut i = 0;
     loop {
         if i >= as_.len() {
             return b;
         } else {
             let head = as_[i].clone();
-            let x3 = &b.0 + head;
+            let x3 = b.0 + head;
             (i, b) = (i + 1, (
                 x3.clone(),
-                List::cons({ let x3 = x3.clone(); Arc::new(move |y: Nat| y * 10 + &x3) as Arc<dyn Fn(Nat) -> Nat> }, b.1),
+                List::cons({ let x3 = x3.clone(); Arc::new(move |y: Nat| y * 10 + &x3) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, b.1),
             ));
             continue;
         }
@@ -183,11 +192,16 @@ pub(crate) fn distinct_chars_for_in_loop(_as2: List<char>, as_: List<char>, mut 
 }
 
 /// Lean: `List.forIn'.loop._at_.Fixtures.Semantics.selfRefs.spec_1` (Fixtures/Semantics.lean:302)
-pub(crate) fn self_refs_for_in_loop(_as2: List<Nat>, as_: List<Nat>, b: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
-    if as_.is_empty() { b } else {
-        let head = as_[0].clone();
-        let tail = as_.skip(1);
-        self_refs_for_in_loop(_as2, tail, List::cons({ let b = b.clone(); Arc::new(move |y: Nat| y + &head * self_refs_map_tr_loop(b.clone(), List::new()).length()) as Arc<dyn Fn(Nat) -> Nat> }, b.clone()))
+pub(crate) fn self_refs_for_in_loop(_as2: List<Nat>, mut as_: List<Nat>, mut b: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
+    loop {
+        if as_.is_empty() {
+            return b;
+        } else {
+            let head = as_[0].clone();
+            let tail = as_.skip(1);
+            (as_, b) = (tail, List::cons({ let b = b.clone(); Arc::new(move |y: Nat| y + &head * self_refs_map_tr_loop(b.clone(), List::new()).length()) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, b.clone()));
+            continue;
+        }
     }
 }
 
@@ -206,7 +220,7 @@ pub(crate) fn capture_loop_map_tr_loop(y: Nat, a: Nat, a2: List<Nat>, mut a3: Li
 }
 
 /// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.closures.spec_1` (Fixtures/Semantics.lean:293)
-pub(crate) fn closures_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>) -> List<Nat> {
+pub(crate) fn closures_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>, mut a2: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
         if i >= a.len() {
@@ -220,7 +234,7 @@ pub(crate) fn closures_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: Lis
 }
 
 /// Lean: `List.mapTR.loop._at_.Fixtures.Semantics.selfRefs.spec_0` (Fixtures/Semantics.lean:302)
-pub(crate) fn self_refs_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat>>, mut a2: List<Nat>) -> List<Nat> {
+pub(crate) fn self_refs_map_tr_loop(a: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>, mut a2: List<Nat>) -> List<Nat> {
     let mut i = 0;
     loop {
         if i >= a.len() {
@@ -255,6 +269,8 @@ pub fn nat_bits(a: Nat, b: Nat) -> (Nat, (Nat, Nat)) {
     (&a & &b, (&a | &b, &a ^ &b))
 }
 
+/// `0 ^ 0 = 1`; values past 64 bits.
+///
 /// Lean: `Fixtures.Semantics.natPow` (Fixtures/Semantics.lean:39)
 pub fn nat_pow(a: Nat, k: Nat) -> (Nat, Nat) {
     (a.clone().pow(&k), Nat::from(2).pow(&k) * a.clone().pow(&Nat::from(2)) + 1)
@@ -399,6 +415,8 @@ pub fn u64_of_nat(n: Nat) -> u64 {
     n.to_u64_wrapping()
 }
 
+/// `==` on values read back from lists (boxed in Java), beyond the small-value cache.
+///
 /// Lean: `Fixtures.Semantics.u64PairsEq` (Fixtures/Semantics.lean:94)
 pub fn u64_pairs_eq(xs: List<u64>, ys: List<u64>) -> List<bool> {
     xs.zip_with(ys, |a, b| a == b)
@@ -424,6 +442,8 @@ pub fn char_code(c: char) -> Nat {
     Nat::from(u64::from(c))
 }
 
+/// Not a scalar value (a surrogate, past U+10FFFF): `'\0'`.
+///
 /// Lean: `Fixtures.Semantics.charOfNat` (Fixtures/Semantics.lean:113)
 pub fn char_of_nat(n: Nat) -> char {
     rt::char_of_nat(&n)
@@ -434,6 +454,9 @@ pub fn char_cmp(a: char, b: char) -> (bool, (bool, bool)) {
     (a < b, (a <= b, a == b))
 }
 
+/// Comparisons with literals: `'\uE000'` sorts below astral characters
+/// (UTF-16 compares them the other way round).
+///
 /// Lean: `Fixtures.Semantics.charVsLits` (Fixtures/Semantics.lean:118)
 pub fn char_vs_lits(c: char) -> (bool, (bool, bool)) {
     let x3 = '0' <= c;
@@ -461,6 +484,8 @@ pub fn char_class(c: char) -> (bool, (bool, (bool, (bool, (bool, bool))))) {
     )
 }
 
+/// ASCII only, as in Lean (`'é'.toUpper = 'é'`).
+///
 /// Lean: `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:125)
 pub fn char_case(c: char) -> (char, (char, Nat)) {
     (char_to_upper(c), (char_to_lower(c), Nat::from(u64::from(u32::from(c)))))
@@ -481,6 +506,8 @@ pub fn str_upper(s: String) -> String {
     rt::str_chars(&s).map(char_to_upper).iter().collect::<String>()
 }
 
+/// Lists of characters: membership, equality, reversal.
+///
 /// Lean: `Fixtures.Semantics.charsOps` (Fixtures/Semantics.lean:134)
 pub fn chars_ops(s: String, c: char) -> (bool, (bool, List<char>)) {
     let cs = rt::str_chars(&s);
@@ -547,6 +574,8 @@ pub fn set_ops(xs: List<Int>, ys: List<Int>) -> (Nat, (bool, List<bool>)) {
     (t.size(), (t.is_empty(), xs.append(ys).map(|x6| t.contains_key(&x6))))
 }
 
+/// A do-block (lowered from Lean's specialised LCNF), over `Char`s.
+///
 /// Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:171)
 pub fn distinct_chars(s: String) -> (Nat, bool) {
     let x4: Map<char, ()> = Map::new();
@@ -555,6 +584,8 @@ pub fn distinct_chars(s: String) -> (Nat, bool) {
     (x7.size(), x7.contains_key(&'a'))
 }
 
+/// `(size, membership of each probe)`: a set observed without its order.
+///
 /// Lean: `Fixtures.Semantics.observe` (Fixtures/Semantics.lean:185)
 pub(crate) fn observe(probe: List<Int>, u: Map<Int, ()>) -> (Nat, List<bool>) {
     (u.size(), probe.map(|a| u.contains_key(&a)))
@@ -581,6 +612,10 @@ pub fn set_algebra(xs: List<Int>, ys: List<Int>) -> (List<(Nat, List<bool>)>, (b
     )
 }
 
+/// `(size, value at each probe key)`: a map observed without its order. On a
+/// key in both maps, `∪` keeps the second map's value and `∩` the first's;
+/// `ofList` and `insertMany` keep the last value.
+///
 /// Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199)
 pub(crate) fn observe_map(probe: List<Int>, u: Map<Int, Nat>) -> (Nat, List<Option<Nat>>) {
     (u.size(), probe.map(|a| u.get_opt(&a)))
@@ -606,7 +641,7 @@ pub fn map_algebra(xs: List<(Int, Nat)>, ys: List<(Int, Nat)>) -> (List<(Nat, Li
 /// Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227)
 pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>, (Nat, (Nat, (List<Nat>, (bool, Nat))))) {
     let pts_ = Map::new().set_insert_many(ps.clone().map(|x| {
-        let fst = x.0.clone();
+        let fst = x.0;
         let snd = x.1;
         Pt { x: fst, y: snd }
     }));
@@ -622,11 +657,11 @@ pub fn value_keys(ps: List<(Int, Nat)>, qs: List<(String, Nat)>) -> (List<bool>,
     let suits2 = suits.insert(x32, Nat::from(3));
     (
         ps.clone().map(|x4| {
-            let fst2 = x4.0.clone();
+            let fst2 = x4.0;
             let snd2 = x4.1;
             pts_.contains_key(&Pt { x: fst2, y: snd2 })
         }).append(ps.clone().map(|x13| {
-            let fst3 = x13.0.clone();
+            let fst3 = x13.0;
             let snd3 = x13.1;
             pts_.contains_key(&Pt { x: fst3, y: snd3 + 1 })
         })).append(qs.clone().map(|x18| pairs2.contains_key(&x18))),
@@ -672,6 +707,8 @@ pub fn order_free(xs: List<Int>, ps: List<(String, Nat)>) -> (Nat, (bool, (bool,
     )
 }
 
+/// Order-sensitive folds from the right (`Nat` subtraction truncates).
+///
 /// Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261)
 pub fn foldr_ops(xs: List<Nat>) -> (List<Nat>, Nat) {
     (
@@ -692,6 +729,8 @@ pub fn idx_ops(a: List<Int>) -> (List<Int>, (List<(Int, Nat)>, (List<(Int, Nat)>
     )
 }
 
+/// A `match` on an enum whose arms meet in a join point.
+///
 /// Lean: `Fixtures.Semantics.pick` (Fixtures/Semantics.lean:273)
 pub fn pick(c: Color, n: Nat) -> Nat {
     let y = match c {
@@ -702,6 +741,8 @@ pub fn pick(c: Color, n: Nat) -> Nat {
     &y * &y + &y
 }
 
+/// Parameters swapped on each iteration: a simultaneous assignment.
+///
 /// Lean: `Fixtures.Semantics.swapLoop` (Fixtures/Semantics.lean:281)
 pub fn swap_loop(mut x: Nat, mut x2: Nat, mut x3: Nat) -> (Nat, Nat) {
     loop {
@@ -715,41 +756,52 @@ pub fn swap_loop(mut x: Nat, mut x2: Nat, mut x3: Nat) -> (Nat, Nat) {
     }
 }
 
+/// Lambdas that capture a loop variable.
+///
 /// Lean: `Fixtures.Semantics.captureLoop` (Fixtures/Semantics.lean:286)
 pub fn capture_loop(xs: List<Nat>) -> Nat {
     let acc = Nat::from(1);
     capture_loop_for_in_loop(xs.clone(), xs.clone(), xs, acc)
 }
 
+/// Closures built in a loop, each capturing the loop's state at its iteration.
+///
 /// Lean: `Fixtures.Semantics.closures` (Fixtures/Semantics.lean:293)
 pub fn closures(xs: List<Nat>) -> List<Nat> {
     let acc = Nat::from(0);
-    let fs: List<Arc<dyn Fn(Nat) -> Nat>> = List::new();
+    let fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> = List::new();
     closures_map_tr_loop(closures_for_in_loop(xs.clone(), xs.clone(), (acc, fs)).1, List::new())
 }
 
+/// A closure capturing the loop state itself.
+///
 /// Lean: `Fixtures.Semantics.selfRefs` (Fixtures/Semantics.lean:302)
 pub fn self_refs(xs: List<Nat>) -> List<Nat> {
-    let fs: List<Arc<dyn Fn(Nat) -> Nat>> = List::new();
+    let fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> = List::new();
     closures_map_tr_loop(self_refs_for_in_loop(xs.clone(), xs, fs), List::new())
 }
 
+/// A loop (self tail call over a list) whose closures capture the head of
+/// their own iteration: each must keep its own `x`.
+///
 /// Lean: `Fixtures.Semantics.addersOf` (Fixtures/Semantics.lean:309)
-pub fn adders_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
+pub fn adders_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
             return x2;
         } else {
             let head = x[i].clone();
-            (i, x2) = (i + 1, List::cons(Arc::new(move |y: Nat| y + &head) as Arc<dyn Fn(Nat) -> Nat>, x2));
+            (i, x2) = (i + 1, List::cons(Arc::new(move |y: Nat| y + &head) as Arc<dyn Fn(Nat) -> Nat + Send + Sync>, x2));
             continue;
         }
     }
 }
 
+/// The same with a closure whose body is more than one expression.
+///
 /// Lean: `Fixtures.Semantics.pickersOf` (Fixtures/Semantics.lean:315)
-pub fn pickers_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
+pub fn pickers_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -759,17 +811,19 @@ pub fn pickers_of(x: List<Nat>, mut x2: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<A
             let k = &head * 2;
             (i, x2) = (i + 1, List::cons(Arc::new(move |y: Nat| {
                 if y < head { k.clone() } else { y + &k }
-            }) as Arc<dyn Fn(Nat) -> Nat>, x2));
+            }) as Arc<dyn Fn(Nat) -> Nat + Send + Sync>, x2));
             continue;
         }
     }
 }
 
 /// Lean: `Fixtures.Semantics.applyAll` (Fixtures/Semantics.lean:322)
-pub fn apply_all(fs: List<Arc<dyn Fn(Nat) -> Nat>>, y: Nat) -> List<Nat> {
+pub fn apply_all(fs: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>, y: Nat) -> List<Nat> {
     fs.map(|x| x(y.clone()))
 }
 
+/// `addersOf` and `pickersOf` applied, so the vectors can call them.
+///
 /// Lean: `Fixtures.Semantics.adders` (Fixtures/Semantics.lean:324)
 pub fn adders(xs: List<Nat>, y: Nat) -> List<Nat> {
     apply_all(adders_of(xs, List::new()), y)

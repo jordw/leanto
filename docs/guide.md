@@ -96,8 +96,8 @@ lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 | `rb` | one `.rb` file per module (`billing/refund.rb`, `module Billing::Refund`) and `runtime.rb` |
 | `py` | a package (`billing/refund.py`, `__init__.py`, `py.typed`) and `leanto_rt.py` |
 | `java` | `billing/Refund.java`-style sources and the runtime package `leanto/rt/` |
+| `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`): Rust 1.88 or later (`rust-version`), MIT like its runtime; num-bigint & co. only when the code uses `Nat` or `Int` (otherwise an optional `bigint` feature, off by default, adds them) |
 | `go` | a Go module (`go.mod`, one package per module, runtime package `rt`); `--module <path>` sets its path (default `leanto.gen`); with `--no-go-mod`, no `go.mod`: the packages join the host's own module (`--out rules --module example.com/app/rules` inside module `example.com/app`) |
-| `rs` | a Cargo crate (`Cargo.toml`, `src/lib.rs`, `src/rt.rs`) |
 
 With `--runtime package`, every language leaves the runtime out and imports the installed one ([Install the runtime](#install-the-runtime)).
 
@@ -191,6 +191,9 @@ on an older Python raises an `ImportError` saying so). In every language it also
 writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
 leaves them out. `--runtime package` imports the runtime installed from
 this repository instead of writing it ([Install the runtime](#install-the-runtime)).
+Two modules that would get one file (names that differ only in case or
+underscores, docs/limitations.md) are an error, before anything is
+written.
 
 For Ruby it also writes `sig/` (RBS signatures of the generated modules and
 `sig/runtime.rbs`, for `rbs`/Steep), and takes `--rb-namespace A::B`, which
@@ -227,7 +230,7 @@ the version is always leanto's own):
 |---|---|---|
 | `ts` | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.2.0/leanto-runtime-0.2.0.tgz` (the release's tarball of `@leanto/runtime`) | `@leanto/runtime` |
 | `go` | `go get github.com/jordw/leanto/runtime/go@v0.2.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.2.0`) | `github.com/jordw/leanto/runtime/go/rt` |
-| `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0", default-features = false }`, and its `bigint` feature turns on the runtime's | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
+| `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.2.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
 | `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.2.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.2.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
 | `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw.leanto:leanto-runtime:v0.2.0` (Gradle: `implementation("com.github.jordw.leanto:leanto-runtime:v0.2.0")`) | `leanto.rt.*` from the jar (Java 21+) |

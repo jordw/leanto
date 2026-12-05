@@ -13,28 +13,31 @@ pub struct Slots {
 
 /// JSON codec of `Slots` (Lean `Fixtures.NestedOption.Slots`, docs/design.md §3.5).
 pub fn slots_codec() -> crate::rt::Codec<Slots> {
-    crate::rt::Codec::new(
-        |v: &Slots, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "nested");
-            crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.nested, out);
-            out.push(',');
-            crate::rt::json_key(out, "unit");
-            crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.unit, out);
-            out.push(',');
-            crate::rt::json_key(out, "values");
-            crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::string_codec()))).encode_into(&v.values, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Slots, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Slots (an object)")?;
-            Ok(Slots {
-                nested: crate::rt::decode_field(o, path, "nested", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
-                unit: crate::rt::decode_field(o, path, "unit", &crate::rt::option_codec(crate::rt::unit_codec()))?,
-                values: crate::rt::decode_field(o, path, "values", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::string_codec()))))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Slots>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Slots, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "nested");
+                crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.nested, out);
+                out.push(',');
+                crate::rt::json_key(out, "unit");
+                crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.unit, out);
+                out.push(',');
+                crate::rt::json_key(out, "values");
+                crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::string_codec()))).encode_into(&v.values, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Slots, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Slots (an object)")?;
+                Ok(Slots {
+                    nested: crate::rt::decode_field(o, path, "nested", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
+                    unit: crate::rt::decode_field(o, path, "unit", &crate::rt::option_codec(crate::rt::unit_codec()))?,
+                    values: crate::rt::decode_field(o, path, "values", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::string_codec()))))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Slots {
@@ -50,14 +53,18 @@ impl Slots {
     }
 }
 
+/// `-` is `none`, anything else a number.
+///
 /// Lean: `Fixtures.NestedOption.parseOpt` (Fixtures/NestedOption.lean:15)
-pub(crate) fn parse_opt(s: String) -> Option<Nat> {
+pub(crate) fn parse_opt(s: &str) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
+/// `x` is `none`, `-` is `some none`, `5` is `some (some 5)`.
+///
 /// Lean: `Fixtures.NestedOption.parseNested` (Fixtures/NestedOption.lean:18)
 pub fn parse_nested(s: String) -> Option<Option<Nat>> {
-    if s == "x" { None } else { Some(parse_opt(s)) }
+    if s == "x" { None } else { Some(parse_opt(&s)) }
 }
 
 /// Lean: `Fixtures.NestedOption.showOpt` (Fixtures/NestedOption.lean:21)
@@ -81,6 +88,8 @@ pub(crate) fn show_unit(x: Option<()>) -> String {
     if x.is_none() { String::from("none") } else { String::from("some ()") }
 }
 
+/// Every operation on one `Option (Option Nat)`.
+///
 /// Lean: `Fixtures.NestedOption.nestedOps` (Fixtures/NestedOption.lean:33)
 pub fn nested_ops(o: Option<Option<Nat>>) -> String {
     let f = Arc::new(move |x: Nat| x * 2);
@@ -99,6 +108,8 @@ pub fn nested_ops(o: Option<Option<Nat>>) -> String {
     String::from("show=") + &show_nested(o) + " getD=" + &show_opt(y) + " isSome=" + &y3 + " isNone=" + &y4 + " map=" + &show_nested(inc) + " mapOut=" + &show_opt(len) + " mapIn=" + &show_nested(wrap) + " bind=" + &show_opt(b) + " join=" + &show_opt(j)
 }
 
+/// `some none` and `none` compared.
+///
 /// Lean: `Fixtures.NestedOption.nestedEq` (Fixtures/NestedOption.lean:43)
 pub fn nested_eq(a: Option<Option<Nat>>, b: Option<Option<Nat>>) -> bool {
     match a {
@@ -131,6 +142,8 @@ pub fn nested_eq(a: Option<Option<Nat>>, b: Option<Option<Nat>>) -> bool {
     }
 }
 
+/// `Option Unit`: `some ()` is not `none`.
+///
 /// Lean: `Fixtures.NestedOption.unitOps` (Fixtures/NestedOption.lean:51)
 pub fn unit_ops(b: bool, xs: List<()>) -> String {
     let y = if b { Some(()) } else { None };
@@ -138,6 +151,9 @@ pub fn unit_ops(b: bool, xs: List<()>) -> String {
     if y.is_some() { x31 + "true" } else { x31 + "false" }
 }
 
+/// The list primitives on a `List (Option Nat)`: their results are
+/// `Option (Option Nat)`.
+///
 /// Lean: `Fixtures.NestedOption.listOps` (Fixtures/NestedOption.lean:56)
 pub fn list_ops(xs: List<Option<Nat>>) -> String {
     let f3 = Arc::new(move |x6: Nat| x6 + 1);
@@ -152,10 +168,12 @@ pub fn list_ops(xs: List<Option<Nat>>) -> String {
     String::from("head=") + &show_nested(xs.head()) + " last=" + &show_nested(xs.last()) + " findNone=" + &show_nested(first_none) + " findBig=" + &show_nested(first_big_) + " filterMap=" + &list_to_string(inst_to_string_string(), fm.map(show_opt)) + " arrayBack=" + &show_nested(xs.clone().last())
 }
 
+/// A map whose values are `Option`s: `get?` is an `Option (Option Nat)`.
+///
 /// Lean: `Fixtures.NestedOption.mapOps` (Fixtures/NestedOption.lean:64)
 pub fn map_ops(entries: List<(String, Option<Nat>)>, k: String) -> String {
     let m = Map::new().insert_many(entries);
-    let bumped = m.clone().alter(k.clone(), |x| {
+    let bumped_ = m.clone().alter(k.clone(), |x| {
         match x {
             None => Some(None),
             Some(val) => {
@@ -169,7 +187,7 @@ pub fn map_ops(entries: List<(String, Option<Nat>)>, k: String) -> String {
         }
     });
     let y = if m.contains_key(&k) { String::from("true") } else { String::from("false") };
-    String::from("get=") + &show_nested(m.get_opt(&k)) + " get?=" + &show_nested(m.get_opt(&k)) + " getD=" + &show_opt(m.get_d(&k, Some(Nat::from(7)))) + " contains=" + &y + " alter=" + &show_nested(bumped.get_opt(&k)) + " size=" + &bumped.size().to_string()
+    String::from("get=") + &show_nested(m.get_opt(&k)) + " get?=" + &show_nested(m.get_opt(&k)) + " getD=" + &show_opt(m.get_d(&k, Some(Nat::from(7)))) + " contains=" + &y + " alter=" + &show_nested(bumped_.get_opt(&k)) + " size=" + &bumped_.size().to_string()
 }
 
 /// Lean: `Fixtures.NestedOption.mkSlots` (Fixtures/NestedOption.lean:80)
@@ -187,6 +205,10 @@ pub fn describe_slots(s: Slots) -> String {
     show_nested(s.nested) + " " + &show_unit(s.unit) + " " + &s.values.length().to_string()
 }
 
+/// `runNested w arg` for `Fixtures.Cases`: `ops`/`eq` take nested options as
+/// `parseNested` writes them, `list` and `map` comma-separated `parseOpt`s
+/// (`map`'s keys are `k0`, `k1`, …, and the last item is the key looked up).
+///
 /// Lean: `Fixtures.NestedOption.runNested` (Fixtures/NestedOption.lean:86)
 pub fn run_nested(w: String, arg: String) -> String {
     let items = rt::str_split_on(&arg, &String::from(","));
@@ -208,19 +230,19 @@ pub fn run_nested(w: String, arg: String) -> String {
             let tail3 = items.skip(1);
             if tail3.is_empty() { String::from("bad arg") } else {
                 let head4 = tail3[0].clone();
-                let x32 = leanto_impl_string_to_nat_(head4);
+                let x32 = leanto_impl_string_to_nat_(&head4);
                 let y = x32.unwrap_or(Nat::from(0));
                 unit_ops(head3 == "t", List::replicate(&y, ()))
             }
         }
     } else if w == "list" {
-        if arg.is_empty() { list_ops(List::new()) } else { list_ops(items.map(parse_opt)) }
+        if arg.is_empty() { list_ops(List::new()) } else { list_ops(items.map(|s| parse_opt(&s))) }
     } else if w == "map" {
         let vs = items.clone().take(&(items.length() - 1));
         let x55 = vs.zip_idx(&Nat::from(0)).map(|x| {
-            let fst = x.0.clone();
+            let fst = x.0;
             let snd = x.1;
-            (String::from("k") + &snd.to_string(), parse_opt(fst))
+            (String::from("k") + &snd.to_string(), parse_opt(&fst))
         });
         let x56 = items.last();
         match x56 {

@@ -47,9 +47,9 @@ and its probe stays in place; delete the line with the fix.
 | FZ-09 | Python | bold-sparrow | non-tail recursion over a ≥1000-deep tree: `RecursionError` (Lean: fine) | high (Lean program fails); **fixed** 2026-12-05 |
 | FZ-10 | Python | bold-sparrow | JSON ≥ ~10,000 deep: `RecursionError` from `json.loads` (crash) | medium; **fixed** 2026-12-05 |
 | FZ-11 | Java | coral-yak | decoding ≥ ~8000-deep value: `StackOverflowError` (crash) | medium; **fixed 2026-12-05** by the Java audit's J1: decoding stops at 512 levels with a `DecodeError` |
-| FZ-12 | Rust | rapid-wren | decoding deep values is quadratic (10k: 6 s, 20k: 26 s) then aborts on stack overflow | high (process abort, DoS); **fixed 2026-12-05** by the Java audit's J1: decoding stops at 512 levels with a `DecodeError` |
+| FZ-12 | Rust | rapid-wren | decoding deep values is quadratic (10k: 6 s, 20k: 26 s) then aborts on stack overflow — **fixed** (audit/rs R2: 512-deep limit; also the Java audit's J1) | high (process abort, DoS) |
 | FZ-13 | Go | plain-toad | decoding deep values is quadratic (100k-deep: 11 s) — **fixed** (audit/go G3) | low (perf) |
-| FZ-14 | Rust | rapid-wren | generated code not clippy-clean (`question_mark`, `manual_ok`, `map_identity`) | low (bin/test would fail) |
+| FZ-14 | Rust | rapid-wren | generated code not clippy-clean (`question_mark`, `manual_ok`, `map_identity`) — **fixed** | low (bin/test would fail) |
 
 Depth thresholds (from the sweep; `.` = agrees with Lean, `C` = crash, `X`
 = process died, `T` = over 30 s). Lean itself handles every depth here.

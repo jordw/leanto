@@ -17,6 +17,10 @@ import Fixtures.PyOnly.Pkg.Child
 import Fixtures.Aliasing
 import Fixtures.Perf
 import Fixtures.MapKeys
+import Fixtures.Literals
+import Fixtures.LoopClosures
+import Fixtures.Modify
+import Fixtures.Defaults
 
 /-! Cases every language replays by name: `run which arg` returns a string,
 compared with Lean's own (tests/vectors/Cases.lean → cases.json), so one
@@ -119,6 +123,7 @@ structure Result where
     let e := Expr.chain (a + 1)
     s!"eval={e.eval []} len={e.render.length} render={if a ≤ 2 then e.render else "…"}"
   else if w == "chain" then s!"sum={(Chain.down a).sum}"
+  else if w == "held" then s!"sum={(Held.down a).sum}"
   else if w == "even" then
     let (a, b) := (Even.ofNat (2 * a)).count
     s!"path={a} alts={b}"
@@ -161,6 +166,10 @@ structure Result where
   | ["alias", w] => Fixtures.Aliasing.runAlias w (arg.toNat?.getD 0)
   | ["keys", w] => Fixtures.MapKeys.runKeys w arg
   | ["perf", w] => Fixtures.Perf.runPerf w (arg.toNat?.getD 0)
+  | ["lits", w] => Fixtures.Literals.runLits w (arg.toNat?.getD 0)
+  | ["loopfn", w] => Fixtures.LoopClosures.runLoopFns w (arg.toNat?.getD 0)
+  | ["modify", w] => Fixtures.Modify.runModify w (arg.toNat?.getD 0)
+  | ["defaults", w] => Fixtures.Defaults.runDefaults w (arg.toNat?.getD 0)
   | _ =>
   if which == "startsWith" || which == "endsWith" then
     -- `s|affix`

@@ -1,0 +1,11 @@
+# Audit probes for the Rust backend (audit/rs/REPORT.md). A host project
+# requiring leanto by path, like tests/host.
+name = "probe"
+
+[[require]]
+name = "leanto"
+path = "../.."
+
+[[lean_lib]]
+name = "Probe"
+globs = ["Probe.+"]

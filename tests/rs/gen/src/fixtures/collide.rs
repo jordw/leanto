@@ -25,20 +25,23 @@ pub struct Box_<T2> {
 
 /// JSON codec of `P` (Lean `Fixtures.Collide.P₁`, docs/design.md §3.5).
 pub fn p_codec() -> crate::rt::Codec<P> {
-    crate::rt::Codec::new(
-        |v: &P, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "a");
-            crate::rt::nat_codec().encode_into(&v.a, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<P, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a P_ (an object)")?;
-            Ok(P {
-                a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<P>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &P, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "a");
+                crate::rt::nat_codec().encode_into(&v.a, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<P, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a P_ (an object)")?;
+                Ok(P {
+                    a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl P {
@@ -56,20 +59,23 @@ impl P {
 
 /// JSON codec of `P2` (Lean `Fixtures.Collide.P₂`, docs/design.md §3.5).
 pub fn p2_codec() -> crate::rt::Codec<P2> {
-    crate::rt::Codec::new(
-        |v: &P2, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "b");
-            crate::rt::string_codec().encode_into(&v.b, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<P2, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a P_ (an object)")?;
-            Ok(P2 {
-                b: crate::rt::decode_field(o, path, "b", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<P2>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &P2, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "b");
+                crate::rt::string_codec().encode_into(&v.b, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<P2, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a P_ (an object)")?;
+                Ok(P2 {
+                    b: crate::rt::decode_field(o, path, "b", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl P2 {
@@ -87,20 +93,23 @@ impl P2 {
 
 /// JSON codec of `T` (Lean `Fixtures.Collide.T`, docs/design.md §3.5).
 pub fn t_codec() -> crate::rt::Codec<T> {
-    crate::rt::Codec::new(
-        |v: &T, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "n");
-            crate::rt::nat_codec().encode_into(&v.n, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<T, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a T (an object)")?;
-            Ok(T {
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<T>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &T, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "n");
+                crate::rt::nat_codec().encode_into(&v.n, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<T, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a T (an object)")?;
+                Ok(T {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl T {

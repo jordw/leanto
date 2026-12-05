@@ -1,0 +1,18 @@
+# runtime/rs/rt.rs string-position functions, called directly with
+# the same inputs as PosLean.lean (run.sh compares the outputs).
+[package]
+name = "audit_pos"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+num-bigint = "0.5"
+num-integer = "0.1"
+num-traits = "0.2"
+
+[features]
+default = ["bigint"]
+bigint = []
+
+[workspace]

@@ -9,10 +9,13 @@ require_relative "../fixtures/array_loops"
 require_relative "../fixtures/bounded"
 require_relative "../fixtures/collide"
 require_relative "../fixtures/deep"
+require_relative "../fixtures/defaults"
 require_relative "../fixtures/finite"
 require_relative "../fixtures/generic_option"
 require_relative "../fixtures/globals"
-require_relative "../fixtures/map_keys"
+require_relative "../fixtures/literals"
+require_relative "../fixtures/loop_closures"
+require_relative "../fixtures/modify"
 require_relative "../fixtures/nested_option"
 require_relative "../fixtures/partial"
 require_relative "../fixtures/perf"
@@ -34,22 +37,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:64)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:66)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:65)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:67)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:66)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:68)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:68)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:70)
     def action?(s)
       s = ::Leanto::Rt.str!(s)
       if s == "stop"
@@ -67,7 +70,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:79)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:81)
     def join_points(o, m, x, credit)
       ::Leanto::Rt.int!(x)
       ::Leanto::Rt.nat!(credit)
@@ -126,7 +129,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:94)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:96)
     def show_opt(o)
       if o.nil?
         "none"
@@ -136,7 +139,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:99)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:101)
     def trees(w, arg)
       w = ::Leanto::Rt.str!(w)
       arg = ::Leanto::Rt.str!(arg)
@@ -192,17 +195,19 @@ module Fixtures
         end
       elsif w == "chain"
         "sum=" + ::Fixtures::Trees.chain_sum(::Fixtures::Trees.chain_down(a)).to_s
+      elsif w == "held"
+        "sum=" + ::Fixtures::Trees.held_sum(::Fixtures::Trees.held_down(a)).to_s
       elsif w == "even"
-        x132 = ::Fixtures::Trees.even_count(::Fixtures::Trees.even_of_nat(2 * a))
-        fst = x132[0]
-        snd = x132[1]
+        x140 = ::Fixtures::Trees.even_count(::Fixtures::Trees.even_of_nat(2 * a))
+        fst = x140[0]
+        snd = x140[1]
         "path=" + fst.to_s + " alts=" + snd.to_s
       else
         "unknown"
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:127)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:130)
     def deep(which, n)
       which = ::Leanto::Rt.str!(which)
       ::Leanto::Rt.nat!(n)
@@ -232,12 +237,12 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:145)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:148)
     def run(which, arg)
       which = ::Leanto::Rt.str!(which)
       arg = ::Leanto::Rt.str!(arg)
-      f = ->(n) { n.to_s }
-      f2 = ->(_x2) { 0 }
+      f = ->(_x) { 0 }
+      f2 = ->(n) { n.to_s }
       x5 = ::Fixtures::LeanLib.inst_to_string_nat()
       f3 = ->(_x6) {
         x8 = which == "startsWith"
@@ -288,7 +293,7 @@ module Fixtures
             end
           end
         elsif which == "toNat?"
-          show_opt(::Leanto::Rt.option_map(f, ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)))
+          show_opt(::Leanto::Rt.option_map(f2, ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)))
         elsif which == "toInt?"
           show_opt(::Fixtures::LeanLib.leanto_impl_string_to_int?(arg)&.then { |a| a.to_s })
         elsif which == "isNat"
@@ -340,7 +345,7 @@ module Fixtures
                 jp2 = ->(y9) {
                   x76 = ::Fixtures::LeanLib.leanto_impl_string_to_int?(head4)
                   if x76.nil?
-                    y10 = f2.(nil)
+                    y10 = f.(nil)
                   else
                     val2 = x76
                     y10 = val2
@@ -359,7 +364,7 @@ module Fixtures
                   elsif which == "i53"
                     x87 = ::Fixtures::LeanLib.leanto_impl_string_to_int?(head3)
                     if x87.nil?
-                      return jp2.(f2.(nil))
+                      return jp2.(f.(nil))
                     else
                       val4 = x87
                       return jp2.(val4)
@@ -836,39 +841,108 @@ module Fixtures
                                         end
                                       end
                                     else
-                                      if head15 == "keys"
+                                      if head15 == "perf"
                                         if tail15.empty?
-                                          y42 = ["keys", *tail15]
+                                          y42 = ["perf", *tail15]
                                         else
                                           head31 = tail15[0]
                                           tail31 = tail15.drop(1)
                                           if tail31.empty?
-                                            return ::Fixtures::MapKeys.run_keys(head31, arg)
+                                            x434 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
+                                            if x434.nil?
+                                              return ::Fixtures::Perf.run_perf(head31, 0)
+                                            else
+                                              val20 = x434
+                                              return ::Fixtures::Perf.run_perf(head31, val20)
+                                            end
                                           else
-                                            y42 = ["keys", *tail15]
+                                            y42 = ["perf", *tail15]
                                           end
                                         end
                                       else
-                                        if head15 == "perf"
+                                        if head15 == "lits"
                                           if tail15.empty?
-                                            y43 = ["perf", *tail15]
+                                            y43 = ["lits", *tail15]
                                           else
                                             head32 = tail15[0]
                                             tail32 = tail15.drop(1)
                                             if tail32.empty?
-                                              x440 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
-                                              if x440.nil?
-                                                return ::Fixtures::Perf.run_perf(head32, 0)
+                                              x444 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
+                                              if x444.nil?
+                                                return ::Fixtures::Literals.run_lits(head32, 0)
                                               else
-                                                val20 = x440
-                                                return ::Fixtures::Perf.run_perf(head32, val20)
+                                                val21 = x444
+                                                return ::Fixtures::Literals.run_lits(head32, val21)
                                               end
                                             else
-                                              y43 = ["perf", *tail15]
+                                              y43 = ["lits", *tail15]
                                             end
                                           end
                                         else
-                                          return f3.(x316)
+                                          if head15 == "loopfn"
+                                            if tail15.empty?
+                                              y44 = ["loopfn", *tail15]
+                                            else
+                                              head33 = tail15[0]
+                                              tail33 = tail15.drop(1)
+                                              if tail33.empty?
+                                                x454 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
+                                                if x454.nil?
+                                                  return ::Fixtures::LoopClosures.run_loop_fns(head33, 0)
+                                                else
+                                                  val22 = x454
+                                                  return ::Fixtures::LoopClosures.run_loop_fns(head33, val22)
+                                                end
+                                              else
+                                                y44 = ["loopfn", *tail15]
+                                              end
+                                            end
+                                          else
+                                            if head15 == "modify"
+                                              if tail15.empty?
+                                                y45 = ["modify", *tail15]
+                                              else
+                                                head34 = tail15[0]
+                                                tail34 = tail15.drop(1)
+                                                if tail34.empty?
+                                                  x464 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
+                                                  if x464.nil?
+                                                    return ::Fixtures::Modify.run_modify(head34, 0)
+                                                  else
+                                                    val23 = x464
+                                                    return ::Fixtures::Modify.run_modify(head34, val23)
+                                                  end
+                                                else
+                                                  y45 = ["modify", *tail15]
+                                                end
+                                              end
+                                            else
+                                              if head15 == "defaults"
+                                                if tail15.empty?
+                                                  y46 = ["defaults", *tail15]
+                                                else
+                                                  head35 = tail15[0]
+                                                  tail35 = tail15.drop(1)
+                                                  if tail35.empty?
+                                                    x474 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
+                                                    if x474.nil?
+                                                      return ::Fixtures::Defaults.run_defaults(head35, 0)
+                                                    else
+                                                      val24 = x474
+                                                      return ::Fixtures::Defaults.run_defaults(head35, val24)
+                                                    end
+                                                  else
+                                                    y46 = ["defaults", *tail15]
+                                                  end
+                                                end
+                                              else
+                                                return f3.(x316)
+                                              end
+                                              return f3.(y46)
+                                            end
+                                            return f3.(y45)
+                                          end
+                                          return f3.(y44)
                                         end
                                         return f3.(y43)
                                       end

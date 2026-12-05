@@ -11,7 +11,7 @@ structures are `pub struct`s, enum-like inductives `pub enum`s (`Copy`),
 other inductives enums with struct variants, `Nat`/`Int` are `rt::Nat`/
 `rt::Int`, `List`/`Array` are `rt::List` (an `Arc`'d deque, copy-on-write),
 `Option` is `Option`, `Except ε α` is `Result<α, ε>`, `Prod` a tuple,
-`UIntN` `uN` with wrapping arithmetic, function values `Arc<dyn Fn>`.
+`UIntN` `uN` with wrapping arithmetic, function values `Arc<dyn Fn + Send + Sync>`.
 One `.rs` file per Lean module under `src/`, `src/lib.rs` declaring the
 module tree, `src/rt.rs` (the runtime) and `Cargo.toml`.
 
@@ -32,6 +32,10 @@ open Lean (Name)
 open Leanto.IR
 
 def runtimeSource : String := include_str "../../runtime/rs/rt.rs"
+
+/-- The oldest Rust that builds a generated crate (`rust-version`): rt.rs
+uses let-chains, stable since 1.88. -/
+def rustVersion : String := "1.88"
 
 /-! ## Names -/
 
@@ -64,7 +68,12 @@ def camel (s : String) : String :=
   let s := if s.isEmpty then "T" else if s.front.isDigit then "T" ++ s else s
   if reservedTypes.contains s then s ++ "_" else s
 
-def typeVar (n : String) : String := camel n
+/-- A type parameter: `α` is `A`, or `A_` (`A__`, …) when a type of the
+crate is named `A` (`tys`), which the parameter would shadow. -/
+def typeVar (n : String) (tys : Std.HashSet String := {}) : String := Id.run do
+  let mut c := camel n
+  while tys.contains c do c := c ++ "_"
+  return c
 
 def modPath (m : Name) : List String := m.components.map (snakeId ·.toString)
 
@@ -260,6 +269,10 @@ structure Occ where
   vctx : Bool := false
   /-- Inside a struct literal (whose `..base` is evaluated last). -/
   inCons : Bool := false
+  /-- Under a primitive in value position whose result borrows nothing
+  (a comparison, a size, …): the borrow is over before anything to its right
+  runs, so it does not block a later read from moving. -/
+  fin : Bool := false
   deriving Inhabited
 
 structure LCtx where
@@ -268,41 +281,128 @@ structure LCtx where
   cl : Std.HashMap String VSet := {}
   /-- Variables that are never moved (captured by the enclosing closure). -/
   pinned : VSet := {}
+  /-- Borrowed parameters of every function (`borrowedParams`): an argument
+  there is a borrow that lasts through the call. -/
+  borrowed : Std.HashMap Name (List Nat) := {}
 
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
 def valuePrims : List String :=
   ["prod_mk", "option_some", "except_ok", "except_error", "list_cons", "array_push", "list_append",
    "int_of_nat", "stack_push"]
 
+/-- Primitives printed as a method of their first argument taken by value
+(`xs.set(&i, x)`): that argument is evaluated first, as an owned value. -/
+def recvPrims : List String :=
+  ["array_set", "array_modify", "array_erase_idx_bang", "array_extract", "list_erase_idx",
+   "list_drop", "list_reverse", "map_insert", "map_insert_if_new", "map_erase", "map_alter",
+   "map_modify", "map_union", "map_inter", "map_diff", "map_insert_many", "set_insert_many",
+   "string_push", "string_append"]
+
+/-- Primitives whose result is a fresh value that borrows nothing from their
+arguments (`Copy` results, sizes, comparisons). -/
+def finPrims : List String :=
+  ["nat_lt", "nat_le", "nat_eq", "int_lt", "int_le", "int_eq", "string_eq", "string_lt",
+   "char_eq", "char_lt", "char_le", "bool_eq", "enum_eq", "eq", "lt", "le",
+   "n53_eq", "n53_lt", "n53_le", "i53_eq", "i53_lt", "i53_le",
+   "array_size", "list_length", "string_length", "string_utf8_size", "map_size",
+   "list_is_empty", "map_is_empty", "map_contains", "list_contains", "list_elem",
+   "string_contains", "option_is_some", "option_is_none",
+   -- arithmetic: a fresh number (`acc.length() + i`)
+   "nat_add", "nat_sub", "nat_mul", "nat_div", "nat_mod", "nat_pow", "nat_shl", "nat_shr",
+   "nat_land", "nat_lor", "nat_xor", "nat_max", "nat_min", "nat_repr",
+   "int_add", "int_sub", "int_mul", "int_div", "int_mod", "int_neg", "int_repr"]
+
 /-- The reads of `e`, in evaluation order. -/
 partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array Occ :=
   match pathOf? e with
   | some (x, p) =>
-    let acc := acc.push ⟨x, p, false, vc, ic⟩
+    let acc := acc.push { x, p, lam := false, vctx := vc, inCons := ic }
     match k.cl[x]? with
-    | some fv => fv.fold (fun a v => a.push ⟨v, [], true, false, ic⟩) acc
+    | some fv => fv.fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic }) acc
     | none => acc
   | none => match e with
     | .lit _ | .var _ => acc
-    | .call _ as => as.foldl (occs k vc ic) acc
-    | .prim op as => as.foldl (occs k (vc && valuePrims.contains op) ic) acc
+    | .call f as =>
+      let bs := k.borrowed.getD f []
+      as.zipIdx.foldl (fun a (e, i) => occs k (vc && !bs.contains i) ic a e) acc
+    -- `rt::panic_unless(ok, &msg, value)`: `ok` is a finished `bool`
+    | .prim "panic_unless" [c, m, d] => occs k vc ic (occs k false ic (occs k vc ic acc c) m) d
+    | .prim "panic" [m, d] => occs k vc ic (occs k false ic acc m) d
+    | .prim op as =>
+      if vc && finPrims.contains op then
+        let sub := as.foldl (occs k false ic) #[]
+        sub.foldl (fun a o => a.push { o with fin := true }) acc
+      else if recvPrims.contains op then match as with
+        | a0 :: rest => rest.foldl (occs k false ic) (occs k vc ic acc a0)
+        | [] => acc
+      else as.foldl (occs k (vc && valuePrims.contains op) ic) acc
     | .apply f as => as.foldl (occs k vc ic) (occs k false ic acc f)
     | .field e _ => occs k false ic acc e
     | .construct _ _ as => as.foldl (fun a (_, e) => occs k vc true a e) acc
-    | .lambda ps _ b => (freeVars ps b).fold (fun a v => a.push ⟨v, [], true, false, ic⟩) acc
-
-def varsOf (os : Array Occ) : VSet := os.foldl (fun s o => s.insert o.x) {}
+    | .lambda ps _ b => (freeVars ps b).fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic }) acc
 
 def overlap (p q : List String) : Bool := p.isPrefixOf q || q.isPrefixOf p
+
+/-! Liveness is by path: a live set holds `x` (all of `x` is read later) or
+`x.f.g` (only that field is), as keys `pathKey`. A read of `x.f` can then
+move it while `x.g` is still to be read (a partial move: Rust allows it, the
+generated types have no `Drop`), as long as nothing reads `x` whole later:
+not a call argument, not a closure capture, not the `..x` of a structure
+literal (`baseReads`). Only a one-field path moves so (`movable`). -/
+
+def pathKey (x : String) (p : List String) : String :=
+  if p.isEmpty then x else "\u0001".intercalate (x :: p)
+
+def keyPath (k : String) : String × List String :=
+  match k.splitOn "\u0001" with
+  | x :: p => (x, p)
+  | [] => (k, [])
+
+/-- Is some path of `x` overlapping `p` live? -/
+def liveAt (live : VSet) (x : String) (p : List String) : Bool :=
+  live.toList.any fun k => let (y, q) := keyPath k; y == x && overlap p q
+
+def liveVar (live : VSet) (x : String) : Bool := liveAt live x []
+
+/-- `live` without `x` (assigned or bound here). -/
+def killVar (live : VSet) (x : String) : VSet :=
+  live.fold (init := {}) fun acc k => if (keyPath k).1 == x then acc else acc.insert k
+
+/-- Variables a structure literal in `e` may print as `..x` or
+`..x.clone()` (`constructP`: at least 2 fields, and half, copied from `x`):
+read whole. -/
+partial def baseReads (acc : VSet) : Expr → VSet
+  | .construct _ _ fs =>
+    let acc := fs.foldl (fun a (_, e) => baseReads a e) acc
+    let ys := (fs.filterMap fun (_, e) => match unkeep e with
+      | .field (.var y) _ => some y
+      | _ => none).eraseDups
+    ys.foldl (init := acc) fun a y =>
+      let k := (fs.filter fun (n, e) => match unkeep e with
+        | .field (.var y') f => y' == y && f == n
+        | _ => false).length
+      if k >= 2 && 2 * k >= fs.length then a.insert y else a
+  | .call _ as | .prim _ as => as.foldl baseReads acc
+  | .apply f as => as.foldl baseReads (baseReads acc f)
+  | .field e _ => baseReads acc e
+  | _ => acc
+
+/-- The live keys the reads of a statement add (its expression `e`). -/
+def varsOf (os : Array Occ) (e : Expr) : VSet :=
+  os.foldl (fun s o => s.insert (pathKey o.x o.p)) (baseReads {} e)
 
 /-- Can read `i` of the statement move its value? -/
 def movable (k : LCtx) (os : Array Occ) (live : VSet) (i : Nat) : Bool :=
   let o : Occ := os[i]!
-  !live.contains o.x && !k.pinned.contains o.x &&
+  -- a deeper path may run through a recursive field (an `Arc`, which cannot
+  -- be moved out of): moved only when nothing of its variable is live
+  (if o.p.length ≤ 1 then !liveAt live o.x o.p else !liveVar live o.x) && !k.pinned.contains o.x &&
   os.all (fun o' => o'.x != o.x || !o'.lam) &&
   os.zipIdx.all fun (o', j) => j == i || o'.x != o.x || !overlap o.p o'.p ||
     -- the last of several reads, after clones that have finished
-    (o.vctx && !o.inCons && j < i && o'.vctx)
+    -- (a struct literal may print a field read as its `..base`, evaluated
+    -- last; a finished borrow never is one)
+    (o.vctx && j < i && ((o'.vctx && !o.inCons) || (o'.fin && !o'.lam)))
 
 mutual
 partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM Nat Expr := do
@@ -316,7 +416,7 @@ partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM
       let fv := freeVars ps b
       modify (· + fv.size)
       let pre := fv.fold (init := #[]) fun acc v =>
-        if live.contains v || k.pinned.contains v || (os.filter (·.x == v)).size > 1 then acc.push v
+        if liveVar live v || k.pinned.contains v || (os.filter (·.x == v)).size > 1 then acc.push v
         else acc
       let k' := { k with pinned := setUnion k.pinned fv }
       let (_, b') := liveBlock k' b {} {}
@@ -339,23 +439,24 @@ partial def liveStmt (k : LCtx) (st : Stmt) (out loopIn : VSet) : VSet × Stmt :
   let occs1 (e : Expr) : Array Occ := occs k true false #[] e
   match st with
   | .let_ n t e =>
-    let live := out.erase n
+    let live := killVar out n
     let os := occs1 e
-    (setUnion live (varsOf os), .let_ n t (annot k os live e))
+    (setUnion live (varsOf os e), .let_ n t (annot k os live e))
   | .var_ n t e =>
-    let live := out.erase n
+    let live := killVar out n
     let os := occs1 e
-    (setUnion live (varsOf os), .var_ n t (annot k os live e))
-  | .declare n _ => (out.erase n, st)
+    (setUnion live (varsOf os e), .var_ n t (annot k os live e))
+  | .declare n _ => (killVar out n, st)
   | .assign ts =>
-    let live := ts.foldl (fun s (n, _) => s.erase n) out
+    let live := ts.foldl (fun s (n, _) => killVar s n) out
     -- one tuple: `(a, b) = (e1, e2)`
-    let os := occs k true false #[] (.prim "prod_mk" (ts.map (·.2)))
+    let tup := .prim "prod_mk" (ts.map (·.2))
+    let os := occs k true false #[] tup
     let es : List Expr := Id.run (((ts.map (·.2)).mapM (annotE k os live)).run' 0)
-    (setUnion live (varsOf os), .assign ((ts.map (·.1)).zip es))
+    (setUnion live (varsOf os tup), .assign ((ts.map (·.1)).zip es))
   | .return_ e =>
     let os := occs1 e
-    (varsOf os, .return_ (annot k os {} e))
+    (varsOf os e, .return_ (annot k os {} e))
   | .continue_ => (loopIn, st)
   | .unreachable_ => ({}, st)
   | .if_ c t e =>
@@ -363,19 +464,19 @@ partial def liveStmt (k : LCtx) (st : Stmt) (out loopIn : VSet) : VSet × Stmt :
     let (ie, e') := liveBlock k e out loopIn
     let live := setUnion it ie
     let os := occs1 c
-    (setUnion live (varsOf os), .if_ (annot k os live c) t' e')
+    (setUnion live (varsOf os c), .if_ (annot k os live c) t' e')
   | .match_ s ty arms d =>
     let (live, arms') := arms.foldr (init := (({} : VSet), ([] : List Arm))) fun arm (live, acc) =>
       match arm with
       | .mk c bs b =>
         let (ia, b') := liveBlock k b out loopIn
-        let ia := bs.foldl (fun s (_, l) => s.erase l) ia
+        let ia := bs.foldl (fun s (_, l) => killVar s l) ia
         (setUnion live ia, .mk c bs b' :: acc)
     let (live, d') := match d with
       | some b => let (id, b') := liveBlock k b out loopIn; (setUnion live id, some b')
       | none => (live, none)
     let os := occs1 s
-    (setUnion live (varsOf os), .match_ (annot k os live s) ty arms' d')
+    (setUnion live (varsOf os s), .match_ (annot k os live s) ty arms' d')
   | .loop b =>
     -- the body falls through to the next iteration: iterate to the fixpoint
     let rec go (h : VSet) (fuel : Nat) : VSet × List Stmt :=
@@ -553,6 +654,78 @@ partial def termB (b : List Stmt) : Option (Option (List String)) :=
       match d with | some b => merge r (termB b) | none => r
     | _ => none
 
+/-! ## Borrowed string parameters
+
+A `String` parameter is printed `&str` when the function only reads it:
+every occurrence is an argument the printer prints by reference (`refArgs`:
+`rt::str_*`, a comparison, a panic message, the right of `+`) or is passed on
+to another borrowed parameter, and no closure mentions it and nothing assigns
+or rebinds it. The set is the greatest fixed point over the call graph, so
+recursive functions keep borrowing. Callers pass `&x` (or the borrowed
+parameter itself, without another `&`). Without it, a `String` passed to a
+function and used again is cloned (O(n) per call). -/
+
+/-- Arguments of primitives that the printer prints by reference as `&str`
+(`rf`, or a comparison operand, which `&str` and `String` both support). -/
+def refArgs : List (String × Nat) :=
+  [("string_intercalate", 0), ("string_append", 1), ("string_to_list", 0), ("string_to_utf8", 0),
+   ("panic", 0), ("panic_unless", 1), ("string_split_on", 0), ("string_split_on", 1),
+   ("string_contains", 0), ("string_contains", 1), ("string_utf8_size", 0), ("string_get", 0),
+   ("string_is_valid", 0), ("string_prev", 0), ("string_extract", 0), ("string_find", 0),
+   ("string_rev_find", 0), ("string_find_str", 0), ("string_find_str", 1), ("string_replace", 0),
+   ("string_replace", 1), ("string_replace", 2), ("string_length", 0), ("string_eq", 0),
+   ("string_eq", 1)]
+
+mutual
+/-- Is every occurrence of `x` in `e` a read by reference, given the
+parameters currently assumed borrowed? -/
+partial def onlyRefE (bor : Std.HashMap Name (List Nat)) (x : String) : Expr → Bool
+  | .var y => y != x
+  | .lit _ => true
+  | .call g as => as.zipIdx.all fun (a, i) =>
+    (a matches .var _ && (bor.getD g []).contains i) || onlyRefE bor x a
+  | .prim op as => as.zipIdx.all fun (a, i) =>
+    (a matches .var _ && refArgs.contains (op, i)) || onlyRefE bor x a
+  | .apply f as => onlyRefE bor x f && as.all (onlyRefE bor x)
+  | .field e _ => onlyRefE bor x e
+  | .construct _ _ as => as.all (onlyRefE bor x ·.2)
+  | .lambda _ _ b => !(refsB {} b).contains x
+
+partial def onlyRefB (bor : Std.HashMap Name (List Nat)) (x : String) (b : List Stmt) : Bool :=
+  b.all fun st => match st with
+    | .let_ n _ e | .var_ n _ e => n != x && onlyRefE bor x e
+    | .declare n _ => n != x
+    | .return_ e => onlyRefE bor x e
+    | .assign ts => ts.all fun (n, e) => n != x && onlyRefE bor x e
+    | .match_ s _ arms d =>
+      onlyRefE bor x s &&
+        arms.all (fun | .mk _ bs b => bs.all (·.2 != x) && onlyRefB bor x b) &&
+        (d.map (onlyRefB bor x)).getD true
+    | .if_ c t e => onlyRefE bor x c && onlyRefB bor x t && onlyRefB bor x e
+    | .loop b => onlyRefB bor x b
+    | _ => true
+end
+
+/-- The borrowed parameters (indices) of every function, from each
+function's name, parameters and body as printed. -/
+def borrowedParams (fns : List (Name × List (String × Ty) × List Stmt)) : Std.HashMap Name (List Nat) := Id.run do
+  let mut bor : Std.HashMap Name (List Nat) := fns.foldl (init := {}) fun m (f, ps, _) =>
+    let is := ps.zipIdx.filterMap fun ((_, t), i) => if t == .string then some i else none
+    if is.isEmpty then m else m.insert f is
+  let mut changed := true
+  while changed do
+    changed := false
+    for (f, ps, b) in fns do
+      let is := bor.getD f []
+      if is.isEmpty then continue
+      let keep := is.filter fun i => match ps[i]? with
+        | some (x, _) => onlyRefB bor x b
+        | none => false
+      if keep.length != is.length then
+        changed := true
+        bor := if keep.isEmpty then bor.erase f else bor.insert f keep
+  return bor
+
 /-! ## Printer state -/
 
 structure Symbol where
@@ -601,6 +774,21 @@ structure Ctx where
   ind : Nat := 0
   /-- The module's visibility (`IR.Module.hidden`). -/
   mod : Module := default
+  /-- Generic functions whose type parameters must be `Send + Sync +
+  'static` (`staticFns`). -/
+  staticFns : Std.HashSet Name := {}
+  /-- The Rust names of the crate's types: a type parameter may not be one. -/
+  typeIdents : Std.HashSet String := {}
+  /-- Every module's `IR.Module.traitImpls`, by (type, class). -/
+  traits : Std.HashMap (Name × String) (Option Name) := {}
+  /-- (type, trait) for the traits `Eq`, `Ord`, `Hash` a type does not
+  implement (`lackedTraits`). -/
+  lacks : Std.HashSet (Name × String) := {}
+  /-- Borrowed parameters of every function (`borrowedParams`). -/
+  borrowed : Std.HashMap Name (List Nat) := {}
+  /-- This function's borrowed parameters (`&str`): read by reference
+  without another `&`. -/
+  refParams : VSet := {}
 
 structure St where
   rtNames : Std.HashSet String := {}
@@ -654,24 +842,41 @@ def declFields : TypeDecl → List String × List Field
   | .union _ ps cs => (ps, cs.flatMap (·.fields))
   | .enum .. => ([], [])
 
+mutual
+/-- The parameters of the named type `n` that it holds inline: a field that
+is the parameter itself, or holds it in an `Option`, pair, `Except` or an
+argument of another named type that holds that argument inline
+(`structure Hold (α) where w : Wrap α`). `seen`: the types being visited (a
+type reached again adds nothing). -/
+partial def inlineParams (types : Std.HashMap Name TypeDecl) (seen : List Name) (n : Name) : List String :=
+  if seen.contains n then [] else
+  let (ps, fs) := (types.get? n).map declFields |>.getD ([], [])
+  let vs := fs.flatMap (inlineVars types (n :: seen) ·.ty)
+  ps.filter vs.contains
+
+/-- The type variables a value of `t` holds inline. -/
+partial def inlineVars (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty → List String
+  | .var v => [v]
+  | .option t => inlineVars types seen t
+  | .except e a | .prod e a => inlineVars types seen e ++ inlineVars types seen a
+  | .named m as =>
+    let ps := (types.get? m).map (declFields · |>.1) |>.getD []
+    let ips := inlineParams types seen m
+    ((ps.zip as).filter (ips.contains ·.1)).flatMap (inlineVars types seen ·.2)
+  | _ => []
+end
+
 /-- The named types a value of `t` holds inline (not behind a `List`,
 `Array`, map or function, which are on the heap): `Option`, pairs and
 `Except` are inline, and so is an argument of a named type that stores its
-parameter inline. -/
+parameter inline (directly or through another named type). -/
 partial def inlineNamed (types : Std.HashMap Name TypeDecl) : Ty → List Name
   | .option t => inlineNamed types t
   | .except e a | .prod e a => inlineNamed types e ++ inlineNamed types a
   | .named n as =>
-    let (ps, fs) := (types.get? n).map declFields |>.getD ([], [])
-    -- the parameters `n` holds inline (a field that is the parameter itself
-    -- or holds it in an `Option`, pair, …)
-    let rec inlineVars : Ty → List String
-      | .var v => [v]
-      | .option t => inlineVars t
-      | .except e a | .prod e a => inlineVars e ++ inlineVars a
-      | _ => []
-    let vs := fs.flatMap (inlineVars ·.ty)
-    n :: ((ps.zip as).filter (vs.contains ·.1)).flatMap (inlineNamed types ·.2)
+    let ps := (types.get? n).map (declFields · |>.1) |>.getD []
+    let ips := inlineParams types [] n
+    n :: ((ps.zip as).filter (ips.contains ·.1)).flatMap (inlineNamed types ·.2)
   | _ => []
 
 /-- Fields that hold, inline, a value of the type itself (directly, or
@@ -749,10 +954,10 @@ partial def ty : Ty → PM String
   | .fn as r => do
     useArc
     let ret ← if r == .unit then pure "" else do pure s!" -> {← ty r}"
-    return s!"Arc<dyn Fn({", ".intercalate (← as.mapM ty)}){ret}>"
+    return s!"Arc<dyn Fn({", ".intercalate (← as.mapM ty)}){ret} + Send + Sync>"
   | .named n [] => useSymbol n
   | .named n as => return s!"{← useSymbol n}<{", ".intercalate (← as.mapM ty)}>"
-  | .var n => return typeVar n
+  | .var n => return typeVar n (← read).typeIdents
 
 def declParams (d : TypeDecl) : List String :=
   match d with
@@ -993,6 +1198,11 @@ partial def useE (e : Expr) (m : Mode) (exp : Option Ty) (prec : Nat := 1) : PM 
   return paren p prec s
 
 partial def pathStr (e : Expr) : PM String := do
+  return (← pathStrB e).1
+
+/-- `pathStr`, and whether its last field is an `Arc` (a recursive field):
+moving it out is `Arc::unwrap_or_clone(x.f)`. -/
+partial def pathStrB (e : Expr) : PM (String × Bool) := do
   match pathOf? e with
   | some (x, fs) =>
     let base ← localId x
@@ -1006,8 +1216,8 @@ partial def pathStr (e : Expr) : PM String := do
         | some (.named n _) => ctx.boxed.contains (boxKey n "" f)
         | _ => false
       t := ← match t with | some ft => fieldTy ft f | none => pure none
-    return if boxed then s!"(*{s})" else s
-  | none => return "?"
+    return if boxed then (s!"(*{s})", true) else (s, false)
+  | none => return ("?", false)
 
 partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) := do
   match e with
@@ -1020,15 +1230,25 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
     | .val => return if copy then (s, 19) else (s!"{s}.clone()", 19)
     | .opnd => return if copy then (s, 19) else (s!"&{s}", 17)
     | .place | .cmp => return (s, 19)
-    | .ref => return (s!"&{s}", 17)
+    | .ref => return if (← isRefParam p) then (s, 19) else (s!"&{s}", 17)
   | .lit l => litP l m exp
   | .prim "int_of_nat" [.lit (.nat n)] => litP (.nat n) m (some .int)
   | _ =>
     if (pathOf? e).isSome then
-      let s ← pathStr e
-      return if m == .ref then (s!"&{s}", 17) else (s, 19)
+      let (s, arc) ← pathStrB e
+      if arc && (m == .val || m == .opnd) then
+        -- a moved recursive field: out of its `Arc` (a clone if shared)
+        useArc
+        return (s!"Arc::unwrap_or_clone({String.ofList (s.toList.drop 2).dropLast})", 19)
+      return if m == .ref && !(← isRefParam e) then (s!"&{s}", 17) else (s, 19)
     let (s, p) ← exprP e exp
     return if m == .ref then (s!"&{paren p 17 s}", 17) else (s, p)
+
+/-- A borrowed (`&str`) parameter of the function being printed. -/
+partial def isRefParam (e : Expr) : PM Bool := do
+  match e with
+  | .var x => return (← read).refParams.contains x
+  | _ => return false
 
 partial def litP (l : Lit) (m : Mode) (exp : Option Ty) : PM (String × Nat) := do
   match l with
@@ -1045,7 +1265,7 @@ partial def litP (l : Lit) (m : Mode) (exp : Option Ty) : PM (String × Nat) := 
       | .opnd | .cmp => return (toString n, 20)
       | .ref => return (s!"&{i}::from({n})", 17)
       | _ => return (s!"{i}::from({n})", 19)
-    | some (.uint _) | some .index => return (toString n, 20)
+    | some (.uint _) | some .index => return if m == .ref then (s!"&{n}", 17) else (toString n, 20)
     | _ =>
       -- a bare literal (operand of an operator) needs no import
       if n < 2 ^ 64 && (m == .opnd || m == .cmp) then return (toString n, 20)
@@ -1076,12 +1296,18 @@ partial def pl (e : Expr) (prec : Nat := 19) : PM String := useE e .place none p
 
 partial def rf (e : Expr) (exp : Option Ty := none) : PM String := useE e .ref exp 1
 
+/-- `o.unwrap_or(d)`, or `o.unwrap_or_default()` when `d` is an empty
+collection (clippy's `unwrap_or_default`, audit/rs R12). -/
+partial def unwrapOr (o d : String) : PM String := do
+  let empties := ["List::new()", "rt::List::new()", "String::new()", "Map::new()", "rt::Map::new()"]
+  return if empties.contains d then s!"{o}.unwrap_or_default()" else s!"{o}.unwrap_or({d})"
+
 /-- An owned receiver of a method taking `self`. -/
 partial def recv (e : Expr) : PM String := v e none 19
 
 partial def exprP (e : Expr) (exp : Option Ty) : PM (String × Nat) := do
   match e with
-  | .call f as => callP f as
+  | .call f as => callP f as exp
   | .apply f as => applyP f as
   | .field b f => return (s!"{← pl b}.{member f}", 19)
   | .construct t c fs => constructP t c fs exp
@@ -1099,14 +1325,25 @@ partial def argStr (a : Expr) (t : Option Ty) : PM String := do
     return paren p 1 s
   | _ => v a t
 
-partial def callP (f : Name) (as : List Expr) : PM (String × Nat) := do
+/-- An element of a list or array literal: a `uN` literal gets its suffix, so
+that a closure over the elements (`.map(|x| x.wrapping_add(1))`) knows its
+type. -/
+partial def elemStr (a : Expr) (t : Option Ty) : PM String := do
+  match a, t with
+  | .lit (.nat n), some (.uint bits) => return s!"{n}_u{bits}"
+  | _, _ => argStr a t
+
+partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (String × Nat) := do
   let id ← useSymbol f
   let (pts, fish) ← match (← read).sigs[f]? with
     | some d => do
       let ats ← as.mapM typeOf
+      -- the expected result type first: an argument's own type may be a
+      -- literal's guess (`gen 3` at `List UInt8` is not at `Nat`)
+      let s0 := match exp with | some e => unify [] d.ret e | none => []
       let s := (d.params.zip ats).foldl (fun s ((_, p), a) => match a with
         | some a => unify s p a
-        | none => s) []
+        | none => s) s0
       -- A type parameter seen only through empty values (`None`, empty
       -- collections) has no type rustc could infer, and none the function
       -- can observe: instantiate it at `()` (`f::<_, ()>(None)`).
@@ -1122,7 +1359,13 @@ partial def callP (f : Name) (as : List Expr) : PM (String × Nat) := do
         s!"::<{", ".intercalate (d.typeParams.map fun v => if free.contains v then "()" else "_")}>"
       pure (d.params.map (fun (_, p) => some (subst s p)), fish)
     | none => pure ([], "")
-  let args ← as.mapIdxM fun i a => argStr a (pts[i]?.getD none)
+  let bs := (← read).borrowed.getD f []
+  let args ← as.mapIdxM fun i a =>
+    if bs.contains i then
+      match a with
+      | .lit (.str s) => pure (strLit s)
+      | _ => rf a (some .string)
+    else argStr a (pts[i]?.getD none)
   return (s!"{id}{fish}({", ".intercalate args})", 19)
 
 partial def applyP (f : Expr) (as : List Expr) : PM (String × Nat) := do
@@ -1152,7 +1395,7 @@ partial def movesFrom (x : String) (e : Expr) : Bool :=
 /-- A field initialiser, shortened to `f` when the value is the local `f`. -/
 partial def fieldInit (n : String) (e : Expr) (t : Option Ty) (boxed : Bool := false) : PM String := do
   let s ← argStr e t
-  let s := if boxed then s!"Box::new({s})" else s
+  let s ← if boxed then do useArc; pure s!"Arc::new({s})" else pure s
   return if s == member n then s else s!"{member n}: {s}"
 
 /-- `T { a, b }`, one field per line when long. Field values are printed one
@@ -1253,6 +1496,13 @@ partial def eta? (ps : List (String × Ty)) (b : List Stmt) : Option Expr :=
     if isParams as && ps.all (fun (p, _) => !fv.contains p) then some f else none
   | _ => none
 
+/-- `eta?`, except for a function with a borrowed parameter: its closure
+takes the value and lends it (`|s| f(&s)`). -/
+partial def etaP (ps : List (String × Ty)) (b : List Stmt) : PM (Option Expr) := do
+  match eta? ps b with
+  | some (.call g as) => return if (← read).borrowed.contains g then none else some (.call g as)
+  | r => return r
+
 /-- A closure body: an expression, or a block. -/
 partial def lambdaBody (r : Ty) (b : List Stmt) : PM String := withReader ({ · with retTy := r }) do
   match b with
@@ -1261,12 +1511,21 @@ partial def lambdaBody (r : Ty) (b : List Stmt) : PM String := withReader ({ · 
     let ind := (← read).ind
     return s!"\{\n{← block b (ind + 1) .tail}{padOf ind}}"
 
+/-- `fun x => x`. -/
+partial def isIdLam (f : Expr) : Bool :=
+  match f with
+  | .prim "&lam" [_, .lambda [(x, _)] _ [.return_ e]] | .lambda [(x, _)] _ [.return_ e] =>
+    match unkeep e with
+    | .var y => x == y
+    | _ => false
+  | _ => false
+
 /-- A closure passed to a runtime method (`map`, `fold`, …): a plain closure
 that borrows what it captures. -/
 partial def fnArg (f : Expr) : PM String := do
   match f with
   | .prim "&lam" [_, .lambda ps r b] | .lambda ps r b =>
-    match eta? ps b with
+    match ← etaP ps b with
     | some (.call g _) => useSymbol g
     | some f => return s!"&*{← pl f 17}"
     | none =>
@@ -1283,7 +1542,7 @@ partial def arcLambda (ps : List (String × Ty)) (r : Ty) (b : List Stmt) (pre :
   let wrap (s : String) : String := if cast then s!"{s} as {fnTy}" else s
   let wp : Nat := if cast then 16 else 19
   let preVars := ((pre.splitOn ",").filter (!·.isEmpty))
-  match eta? ps b with
+  match ← etaP ps b with
   | some (.call g _) => return (wrap s!"Arc::new({← useSymbol g})", wp)
   | some f =>
     match unkeep f with
@@ -1374,6 +1633,18 @@ partial def shiftAmt (b : Expr) (bits : Nat) : PM String := do
   if bits == 32 then return s
   if bits == 64 then return s!"{← v b (some (.uint bits)) 16} as u32"
   return s!"u32::from({s})"
+
+/-- A map's type: the expected one first (a literal's guess otherwise). -/
+partial def mapTyOf (m : Expr) (exp : Option Ty) : PM (Option Ty) := do
+  match exp with
+  | some (.map k v) => return some (.map k v)
+  | _ => typeOf m
+
+/-- A map's key and value types. -/
+partial def mapKV (m : Expr) (exp : Option Ty) : PM (Option Ty × Option Ty) := do
+  match ← mapTyOf m exp with
+  | some (.map k v) => return (some k, some v)
+  | _ => return (none, none)
 
 partial def elemTy (xs : Expr) : PM (Option Ty) := do
   match ← typeOf xs with
@@ -1527,18 +1798,26 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "list_drop", [xs, i] => return (s!"{← recv xs}.skip({← v i Ty.index})", 19)
   | "list_nil", [] | "array_empty", _ => return (s!"{← useRt "List"}::new()", 19)
   | "list_cons", [h, t] =>
-    let et ← match ← typeOf t with
-      | some (.list et) => pure (some et)
-      | _ => listTy
+    -- the expected type first: the tail's own type may be a literal's guess
+    -- (`[1, 2] : List UInt8`)
+    let et ← match ← listTy with
+      | some et => pure (some et)
+      | none => match ← typeOf t with
+        | some (.list et) => pure (some et)
+        | _ => pure none
     -- `cons(head: T, tail: List<T>)` takes `T` from the head: a closure
     -- must be cast to `Arc<dyn Fn>` there (no coercion to the tail's type)
     let h ← match h with
       | .prim "&lam" [.lit (.str pre), .lambda ps r b] => do
         let (s, p) ← arcLambda ps r b pre true
         pure (paren p 1 s)
-      | _ => argStr h et
-    return (s!"{← useRt "List"}::cons({h}, {← v t})", 19)
-  | "array_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
+      | _ => elemStr h et
+    return (s!"{← useRt "List"}::cons({h}, {← v t (et.map .list)})", 19)
+  | "array_push", [a, x] =>
+    let et ← match ← listTy with
+      | some et => pure (some et)
+      | none => elemTy a
+    return (s!"{← v a (et.map .array) 19}.push({← elemStr x et})", 19)
   | "n53_add", [x, y] => return (s!"{← useRt "add_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
   | "n53_sub", [x, y] => return (s!"{← useRt "sub_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
   | "n53_mul", [x, y] => return (s!"{← useRt "mul_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
@@ -1556,11 +1835,11 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "i53_of_nat", [x] => return (s!"{← useRt "i53_of_int"}(&{← useRt "Int"}::from({← v x Ty.nat 0}))", 19)
   | "n53_to_nat", [x] => return (s!"{← useRt "Nat"}::from({← v x (Ty.bounded false) 0})", 19)
   | "i53_to_int", [x] => return (s!"{← useRt "Int"}::from({← v x (Ty.bounded true) 0})", 19)
-  | "n53_to_i53", [x] => return (s!"{← v x (Ty.bounded false) 13} as i64", 13)
-  | "i53_to_n53", [x] => return (s!"{← v x (Ty.bounded true) 19}.max(0) as u64", 13)
+  | "n53_to_i53", [x] => return (s!"{← useRt "n53_to_i53"}({← v x (Ty.bounded false) 0})", 19)
+  | "i53_to_n53", [x] => return (s!"{← useRt "i53_to_n53"}({← v x (Ty.bounded true) 0})", 19)
   | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.min({← v y (Ty.bounded false) 0})", 19)
   | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.max({← v y (Ty.bounded false) 0})", 19)
-  | "i53_neg", [x] => return (s!"-{← v x (Ty.bounded true) 17}", 17)
+  | "i53_neg", [x] => return (s!"{← useRt "neg_i53"}({← v x (Ty.bounded true) 0})", 19)
   | "n53_eq", [x, y] | "i53_eq", [x, y] => cmpOp "==" none x y
   | "n53_lt", [x, y] | "i53_lt", [x, y] => cmpOp "<" none x y
   | "n53_le", [x, y] | "i53_le", [x, y] => cmpOp "<=" none x y
@@ -1585,7 +1864,15 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "list_sum", [xs] => return (s!"{← pl xs}.sum()", 19)
   | "list_contains", [xs, x] => return (s!"{← pl xs}.contains({← rf x (← elemTy xs)})", 19)
   | "list_foldl", [f, init, xs] => return (s!"{← recv xs}.fold({← v init exp}, {← fnArg f})", 19)
-  | "list_map", [f, xs] => return (s!"{← recv xs}.map({← fnArg f})", 19)
+  | "list_map", [f, xs] => do
+    -- the list's elements are the function's parameter (`[1, 2].map (· + 1)`
+    -- at `UInt8`)
+    let pt ← match f with
+      | .prim "&lam" [_, .lambda ((_, t) :: _) _ _] | .lambda ((_, t) :: _) _ _ => pure (some t)
+      | _ => match ← typeOf f with
+        | some (.fn (t :: _) _) => pure (some t)
+        | _ => pure none
+    return (s!"{← v xs (pt.map .list) 19}.map({← fnArg f})", 19)
   | "list_filter", [p, xs] => return (s!"{← recv xs}.filter({← fnArg p})", 19)
   | "list_filter_map", [f, xs] => return (s!"{← recv xs}.filter_map({← fnArg f})", 19)
   | "list_any", [xs, p] => return (s!"{← pl xs}.any({← fnArg p})", 19)
@@ -1626,11 +1913,17 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "option_map", [f, o] =>
     -- `Option::map` is generic over `FnOnce`: lend a shared closure with
     -- `as_ref` (clippy reads `&*f` as a needless borrow)
+    -- `.map(|x| x)` is the option itself (clippy's `map_identity`)
+    if isIdLam f then return (← recv o, 19)
     let g ← fnArg f
     let g := if g.startsWith "&*" then s!"{(g.drop 2).toString}.as_ref()" else g
     return (s!"{← recv o}.map({g})", 19)
   | "&try", [o] => return (s!"{← v o}?", 19)
-  | "option_get_d", [o, d] => return (s!"{← recv o}.unwrap_or({← v d})", 19)
+  | "option_get_d", [o, d] => do
+    let et ← match ← typeOf o with
+      | some (.option t) => pure (some t)
+      | _ => pure exp
+    return (← unwrapOr (← recv o) (← v d et), 19)
   | "option_is_some", [o] => return (s!"{← pl o}.is_some()", 19)
   | "option_is_none", [o] => return (s!"{← pl o}.is_none()", 19)
   | "prod_mk", [a, b] =>
@@ -1651,11 +1944,17 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     let t := match exp with | some (.except e _) => some e | _ => none
     return (s!"Err({← argStr x t})", 19)
   | "map_empty", [] => return (s!"{← useRt "Map"}::new()", 19)
-  | "map_insert", [m, k, x] => return (s!"{← recv m}.insert({← v k}, {← v x})", 19)
-  | "map_insert_if_new", [m, k, x] => return (s!"{← recv m}.insert_if_new({← v k}, {← v x})", 19)
+  | "map_insert", [m, k, x] => do
+    let (kt, vt) ← mapKV m exp
+    return (s!"{← v m (← mapTyOf m exp) 19}.insert({← v k kt}, {← v x vt})", 19)
+  | "map_insert_if_new", [m, k, x] => do
+    let (kt, vt) ← mapKV m exp
+    return (s!"{← v m (← mapTyOf m exp) 19}.insert_if_new({← v k kt}, {← v x vt})", 19)
   | "map_get", [m, k] => return (s!"{← pl m}.get_opt({← rf k})", 19)
   | "map_get_present", [m, k] => return (s!"{← pl m}.at({← rf k})", 19)
-  | "map_get_d", [m, k, d] => return (s!"{← pl m}.get_d({← rf k}, {← v d})", 19)
+  | "map_get_d", [m, k, d] => do
+    let (kt, vt) ← mapKV m none
+    return (s!"{← pl m}.get_d({← rf k kt}, {← v d vt})", 19)
   | "map_contains", [m, k] => return (s!"{← pl m}.contains_key({← rf k})", 19)
   | "map_erase", [m, k] => return (s!"{← recv m}.erase({← rf k})", 19)
   | "map_size", [m] => return (s!"{← pl m}.size()", 19)
@@ -1873,6 +2172,21 @@ partial def boolBody? (b : List Stmt) (m : BMode) : Option Bool :=
   | [.assign [(_, .lit (.bool x))]] => match m with | .value [_] => some x | _ => none
   | _ => none
 
+/-- A `match` whose arms all return, printed as the one expression `s`. -/
+partial def retSimple (s : String) (m : BMode) (isRet : Bool := true) : PM (Option String) := do
+  match m, isRet with
+  | .tail, true => return some s
+  | .stmt, true => return some s!"return {s};"
+  | .value [_], false => return some s
+  | _, _ => return none
+
+/-- The value an arm returns or assigns (`return e` / `x = e`), and which. -/
+partial def armValue? (b : List Stmt) : Option (Expr × Bool) :=
+  match b with
+  | [.return_ e] => some (e, true)
+  | [.assign [(_, e)]] => some (e, false)
+  | _ => none
+
 partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt)) (ind : Nat)
     (m : BMode) : PM String := do
   let pad := padOf ind
@@ -1882,7 +2196,16 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     let (_, noneB) := armOf arms dflt "none"
     let (sbs, someB) := armOf arms dflt "some"
     match usedBinds sbs someB with
-    | [] => ifExpr s!"{← pl d}.is_none()" noneB someB ind m
+    | [] =>
+      -- `match o { None => None, Some(_) => o }` is `o` (clippy's `question_mark`)
+      let same := match noneB, someB with
+        | [.return_ (.prim "option_none" [])], [.return_ e] => match pathOf? (unkeep e), pathOf? (unkeep d) with
+          | some p, some q => p == q
+          | _, _ => false
+        | _, _ => false
+      if same then
+        if let some r ← retSimple (← v (unkeep d)) m then return r
+      ifExpr s!"{← pl d}.is_none()" noneB someB ind m
     | (_, l) :: _ =>
       -- `match o { None => d, Some(x) => x }` is `o.unwrap_or(d)`
       let isBound (b : List Stmt) : Bool := match b with
@@ -1890,12 +2213,16 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
         | _ => false
       let dval? : Option Expr := match noneB, someB with
         | [.return_ e], [.return_ _] => some e
+        -- `{}`: an empty map bound to a typed `let` first
+        | [.let_ x _ e, .return_ r], [.return_ _] => match unkeep r with
+          | .var y => if x == y then some e else none
+          | _ => none
         | [.assign [(x, e)]], [.assign [(y, _)]] => if x == y then some e else none
         | _, _ => none
       if isBound someB then
         if let some dv := dval? then
-          let isRet := match noneB with | [.return_ _] => true | _ => false
-          let s := s!"{← recv d}.unwrap_or({← v dv et})"
+          let isRet := match noneB.getLast? with | some (.return_ _) => true | _ => false
+          let s ← unwrapOr (← recv d) (← v dv et)
           match m, isRet with
           | .tail, true => return s
           | .value _, false => return s
@@ -1930,6 +2257,22 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     let (ebs, errB) := armOf arms dflt "error"
     let okU := usedBinds obs okB
     let errU := usedBinds ebs errB
+    -- `Ok(a) => Some(a), Err(_) => None` is `.ok()`, and the mirror `.err()`
+    -- (clippy's `manual_ok_err`)
+    let someOf (u : List (String × String)) (b : List Stmt) : Bool := match u, armValue? b with
+      | [(_, l)], some (.prim "option_some" [e], _) => match unkeep e with
+        | .var x => x == l
+        | _ => false
+      | _, _ => false
+    let isNone (b : List Stmt) : Bool := match armValue? b with
+      | some (.prim "option_none" [], _) => true
+      | _ => false
+    let isRet := (armValue? okB).map (·.2) == some true
+    let sameKind := (armValue? okB).map (·.2) == (armValue? errB).map (·.2)
+    if sameKind && someOf okU okB && isNone errB then
+      if let some r ← retSimple s!"{← v (if isRet then unkeep d else d) none 19}.ok()" m isRet then return r
+    if sameKind && someOf errU errB && isNone okB then
+      if let some r ← retSimple s!"{← v (if isRet then unkeep d else d) none 19}.err()" m isRet then return r
     let pat (c : String) (u : List (String × String)) : PM String := do
       match u with
       | (_, l) :: _ => return s!"{c}({← localId l})"
@@ -1976,7 +2319,8 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
       for (f, l) in usedBinds bs b do
         if ← isBoxed n c f then
           let lid ← localId l
-          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = *{lid};\n"
+          useArc
+          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = Arc::unwrap_or_clone({lid});\n"
       out := out ++ (← armStr (← pat c bs b) b ind m pre)
     if let some b := dflt then
       out := out ++ (← armStr "_" b ind m)
@@ -1986,8 +2330,106 @@ end
 
 /-! ## Declarations -/
 
-def typeParams (ps : List String) (bound : String := "") : String :=
-  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map fun p => typeVar p ++ bound)}>"
+def typeParams (tys : Std.HashSet String) (ps : List String) (bound : String := "") : String :=
+  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map fun p => typeVar p tys ++ bound)}>"
+
+/-! ### Host traits (audit/rs R8)
+
+A type derives `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`, unless the
+Lean type has a hand-written instance (`IR.Module.traitImpls`): then the
+trait calls it, or is left out where deriving it would contradict Lean's
+`==`. A type also lacks a derived trait one of its fields lacks. -/
+
+/-- The trait each class of `IR.Module.traitImpls` defines. -/
+def traitOfClass : List (String × String) := [("BEq", "Eq"), ("Ord", "Ord"), ("Hashable", "Hash")]
+
+/-- The (type, trait) pairs of `Eq`, `Ord`, `Hash` that types in `all` do
+not implement: left out by `traits`, or derived over a field that lacks it
+(an `Ord` that breaks ties field by field needs the fields' `Ord` too). -/
+def lackedTraits (all : List TypeDecl) (traits : Std.HashMap (Name × String) (Option Name)) :
+    Std.HashSet (Name × String) := Id.run do
+  let own (t : Name) (cls : String) : Bool := match traits[(t, cls)]? with
+    | some (some _) => true
+    | _ => false
+  let mut lacks : Std.HashSet (Name × String) := {}
+  for d in all do
+    for (cls, tr) in traitOfClass do
+      if traits[(d.name, cls)]? == some none then lacks := lacks.insert (d.name, tr)
+  let mut changed := true
+  while changed do
+    changed := false
+    for d in all do
+      let fields := d.fieldTys.flatMap Ty.names
+      for (cls, tr) in traitOfClass do
+        if lacks.contains (d.name, tr) then continue
+        let fieldLack := fields.any fun u => lacks.contains (u, tr)
+        -- a hand-written `==` or hash needs nothing of the fields, nor does
+        -- a hand-written order that agrees with a hand-written `==`
+        let needsFields := !own d.name cls || (cls == "Ord" && !own d.name "BEq")
+        if (tr != "Eq" && lacks.contains (d.name, "Eq")) || (fieldLack && needsFields) then
+          lacks := lacks.insert (d.name, tr)
+          changed := true
+  return lacks
+
+/-- `std::cmp::Ordering` of two values of `d` (`a`, `b`: references) field by
+field, as `#[derive(Ord)]` orders them: an `Ord` that calls a Lean `compare`
+breaks its ties with this, so that it agrees with a structural `==`. -/
+def structuralCmp (d : TypeDecl) (name : String) : String :=
+  let cmp (x y : String) := s!"std::cmp::Ord::cmp({x}, {y})"
+  let chain : List String → String
+    | [] => "std::cmp::Ordering::Equal"
+    | c :: cs => cs.foldl (fun acc c => s!"{acc}.then_with(|| {c})") c
+  match d with
+  | .struct _ _ fs => chain (fs.map fun f => cmp s!"&self.{member f.name}" s!"&other.{member f.name}")
+  | .enum .. => cmp "&(*self as u32)" "&(*other as u32)"
+  | .union _ _ cs =>
+    let pat (c : Ctor) (p : String) : String :=
+      if c.fields.isEmpty then s!"{name}::{ctorName c.name}"
+      else s!"{name}::{ctorName c.name} \{ {", ".intercalate ((c.fields.zipIdx.map fun (f, i) => s!"{member f.name}: {p}{i}"))} }"
+    let tagArms := cs.zipIdx.map fun (c, i) =>
+      let p := if c.fields.isEmpty then s!"{name}::{ctorName c.name}" else s!"{name}::{ctorName c.name} \{ .. }"
+      s!"                        {p} => {i},\n"
+    let arms := (cs.filter (!·.fields.isEmpty)).map fun c =>
+      s!"                    ({pat c "a"}, {pat c "b"}) => {chain (c.fields.zipIdx.map fun (_, i) => cmp s!"a{i}" s!"b{i}")},\n"
+    let rest := if cs.length == 1 && cs.all (!·.fields.isEmpty) then "" else
+      "                    _ => std::cmp::Ord::cmp(&tag(self), &tag(other)),\n"
+    let tagFn := if rest.isEmpty then "" else
+      s!"                fn tag(v: &{name}) -> u32 \{\n                    match v \{\n{String.join tagArms}                    }\n                }\n"
+    s!"\{\n{tagFn}                match (self, other) \{\n{String.join arms}{rest}                }\n            }"
+
+/-- The `impl` blocks of the traits `d` (named `name`) implements by calling
+its Lean instances, and the traits it derives. -/
+def traitImplsOf (d : TypeDecl) (name : String) : PM (List String × String) := do
+  let ctx ← read
+  let user (cls : String) : Option Name := match ctx.traits[(d.name, cls)]? with
+    | some (some f) => some f
+    | _ => none
+  let lacks (tr : String) := ctx.lacks.contains (d.name, tr)
+  let isEnum := d matches .enum ..
+  let (sv, ov) := if isEnum then ("*self", "*other") else ("self.clone()", "other.clone()")
+  let mut derives := []
+  let mut impls := ""
+  if !lacks "Eq" then
+    match user "BEq" with
+    | some f =>
+      impls := impls ++ s!"\nimpl std::cmp::PartialEq for {name} \{\n    fn eq(&self, other: &Self) -> bool \{\n        ({← useSymbol f}().{member "beq"})({sv}, {ov})\n    }\n}\n\nimpl std::cmp::Eq for {name} \{}\n"
+    | none => derives := derives ++ ["PartialEq", "Eq"]
+  if !lacks "Ord" then
+    match user "Ord" with
+    | some f =>
+      let ord ← useSymbol ``Ordering
+      let tie := if (user "BEq").isSome then "std::cmp::Ordering::Equal" else structuralCmp d name
+      impls := impls ++ s!"\nimpl std::cmp::PartialOrd for {name} \{\n    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> \{\n        Some(std::cmp::Ord::cmp(self, other))\n    }\n}\n" ++
+        s!"\n/// Lean's `compare`{if (user "BEq").isSome then "" else ", its ties broken field by field (as `==` compares)"}.\nimpl std::cmp::Ord for {name} \{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering \{\n        match ({← useSymbol f}().{member "compare"})({sv}, {ov}) \{\n            {ord}::{ctorName "lt"} => std::cmp::Ordering::Less,\n            {ord}::{ctorName "gt"} => std::cmp::Ordering::Greater,\n            {ord}::{ctorName "eq"} => {tie}{if tie.endsWith "}" then "" else ","}\n        }\n    }\n}\n"
+    | none => derives := derives ++ ["PartialOrd", "Ord"]
+  if !lacks "Hash" then
+    match user "Hashable" with
+    | some f =>
+      impls := impls ++ s!"\nimpl std::hash::Hash for {name} \{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) \{\n        state.write_u64(({← useSymbol f}().{member "hash"})({sv}));\n    }\n}\n"
+    | none => derives := derives ++ ["Hash"]
+  if let some f := user "Inhabited" then
+    impls := impls ++ s!"\nimpl std::default::Default for {name} \{\n    fn default() -> Self \{\n        {← useSymbol f}().{member "default"}\n    }\n}\n"
+  return (derives, impls)
 
 def typeDecl (d : TypeDecl) : PM String := do
   let name ← useSymbol d.name
@@ -1998,26 +2440,32 @@ def typeDecl (d : TypeDecl) : PM String := do
   -- hidden (not `@[leanto]`): crate-private; the type mirrors its Lean
   -- definition, so a variant or field the program never uses is expected
   let vis := if (← read).mod.isHidden d.name then "#[allow(dead_code)]\npub(crate) " else "pub "
-  let derive := match d with
-    -- `Ord` (any order) so that values can be keys of a `Map` (a `BTreeMap`)
-    | .enum .. => "#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
-    | _ => if hasFn then "#[derive(Clone)]" else "#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
+  -- `Ord` (any order) so that values can be keys of a `Map` (a `BTreeMap`);
+  -- the Lean type's own `BEq`/`Ord`/`Hashable` where it has one
+  let (traits, impls) ← if hasFn then pure ([], "") else traitImplsOf d name
+  let derived := if hasFn then ["Clone"] else
+    ["Clone"] ++ (if d matches .enum .. then ["Copy"] else []) ++ ["Debug"] ++ traits
+  -- a hand-written Lean `BEq` with a derived `Hashable`: Lean's own choice
+  let lint := if traits.contains "Hash" && !traits.contains "PartialEq" && !hasFn
+    then "#[allow(clippy::derived_hash_with_manual_eq)]\n" else ""
+  let derive := s!"{lint}#[derive({", ".intercalate derived})]"
   let fty (c : String) (f : Field) : PM String := do
     let t ← ty f.ty
-    return if ← isBoxed d.name c f.name then s!"Box<{t}>" else t
+    if ← isBoxed d.name c f.name then useArc; return s!"Arc<{t}>"
+    return t
   match d with
   | .struct _ ps fs =>
-    if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams ps} \{}\n"
+    if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams (← read).typeIdents ps} \{}\n{impls}"
     let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← fty "" f},\n"
-    return s!"{derive}\n{vis}struct {name}{typeParams ps} \{\n{String.join lines}}\n"
+    return s!"{derive}\n{vis}struct {name}{typeParams (← read).typeIdents ps} \{\n{String.join lines}}\n{impls}"
   | .enum _ cs _ =>
-    return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n"
+    return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n{impls}"
   | .union _ ps cs =>
     let lines ← cs.mapM fun c => do
       if c.fields.isEmpty then return s!"    {ctorName c.name},\n"
       let fs ← c.fields.mapM fun f => do pure s!"{member f.name}: {← fty c.name f}"
       return s!"    {ctorName c.name} \{ {", ".intercalate fs} },\n"
-    return s!"{derive}\n{vis}enum {name}{typeParams ps} \{\n{String.join lines}}\n"
+    return s!"{derive}\n{vis}enum {name}{typeParams (← read).typeIdents ps} \{\n{String.join lines}}\n{impls}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -2118,12 +2566,13 @@ def codecDecl (d : TypeDecl) : PM String := do
     | .union _ _ cs => cs.flatMap (·.fields.map (·.ty))
     | .enum .. => []
   let used := ps.filter fun p => fieldTys.any (mentionsVar p false)
-  let selfTy := rustName ++ typeParams ps
-  let pv (p : String) : String := (typeVar p).toLower
+  let tys := (← read).typeIdents
+  let selfTy := rustName ++ typeParams tys ps
+  let pv (p : String) : String := (typeVar p tys).toLower
   let encVars := used.map fun p => (p, s!"e_{pv p}")
   let decVars := used.map fun p => (p, s!"d_{pv p}")
   let fieldCodec (vars : List (String × String)) (c : String) (f : Field) (r : Refine := .plain) : PM String := do
-    if ← isBoxed d.name c f.name then return s!"crate::rt::box_codec({← codecOfR vars false r f.ty})"
+    if ← isBoxed d.name c f.name then return s!"crate::rt::arc_codec({← codecOfR vars false r f.ty})"
     codecOfR vars true r f.ty
   let encField (c : String) (f : Field) (val : String) : PM String := do
     return s!"crate::rt::json_key(out, {strLit f.jsonKey});\n" ++
@@ -2195,8 +2644,11 @@ def codecDecl (d : TypeDecl) : PM String := do
         let open_ := s!"out.push_str({strLit "{\"tag\":"});\ncrate::rt::json_str(out, {strLit c.jsonTag});\n"
         if c.fields.isEmpty then
           return s!"{rustName}::{ctorName c.name} => " ++ block 0 (open_ ++ "out.push('}');")
-        let binds := ", ".intercalate (c.fields.map (member ·.name))
-        let parts ← c.fields.mapM fun f => do return "out.push(',');\n" ++ (← encField c.name f (member f.name))
+        -- fields bound to `f0`, `f1`, …: a field's own name (`out`, `v`)
+        -- would shadow the encoder's parameters
+        let binds := ", ".intercalate (c.fields.zipIdx.map fun (f, i) => s!"{member f.name}: f{i}")
+        let parts ← c.fields.zipIdx.mapM fun (f, i) => do
+          return "out.push(',');\n" ++ (← encField c.name f s!"f{i}")
         return s!"{rustName}::{ctorName c.name} \{ {binds} } => " ++
           block 0 (open_ ++ String.join parts ++ "out.push('}');")
       let enc := s!"match v \{\n{ind 1 ("\n".intercalate arms)}\n}"
@@ -2222,16 +2674,22 @@ def codecDecl (d : TypeDecl) : PM String := do
   let keyBound (p : String) : String :=
     if fieldTys.any (mentionsVar p true) then ": Ord + 'static" else ": 'static"
   let generics := if ps.isEmpty then "" else
-    s!"<{", ".intercalate (ps.map fun p => typeVar p ++ keyBound p)}>"
+    s!"<{", ".intercalate (ps.map fun p => typeVar p tys ++ keyBound p)}>"
   let args := ", ".intercalate <| ps.map fun p =>
-    s!"{if used.contains p then "" else "_"}c_{pv p}: crate::rt::Codec<{typeVar p}>"
+    s!"{if used.contains p then "" else "_"}c_{pv p}: crate::rt::Codec<{typeVar p tys}>"
   let clones := String.join <| used.map fun p => s!"    let (e_{pv p}, d_{pv p}) = (c_{pv p}.clone(), c_{pv p});\n"
   let mv := if used.isEmpty then "" else "move "
-  let body :=
-    s!"{clones}    crate::rt::Codec::new(\n" ++
-    s!"        {mv}|v: &{selfTy}, out: &mut String| {block 2 enc},\n" ++
-    s!"        {mv}|j: &crate::rt::JsonValue, path: &str| -> Result<{selfTy}, crate::rt::DecodeError> {block 2 dec},\n" ++
-    "    )\n"
+  -- without parameters, built once (`Codec` is `Send + Sync`)
+  let lvl := if ps.isEmpty then 2 else 1
+  let new_ :=
+    s!"{padOf lvl}crate::rt::Codec::new(\n" ++
+    s!"{padOf (lvl + 1)}{mv}|v: &{selfTy}, out: &mut String| {block (lvl + 1) enc},\n" ++
+    s!"{padOf (lvl + 1)}{mv}|j: &crate::rt::JsonValue, path: &str| -> Result<{selfTy}, crate::rt::DecodeError> {block (lvl + 1) dec},\n" ++
+    s!"{padOf lvl})"
+  let body := if ps.isEmpty then
+      s!"    static CODEC: std::sync::LazyLock<crate::rt::Codec<{selfTy}>> = std::sync::LazyLock::new(|| \{\n" ++
+      new_ ++ "\n    });\n    CODEC.clone()\n"
+    else clones ++ new_ ++ "\n"
   let codecFn := doc ++ s!"pub fn {fn}{generics}({args}) -> crate::rt::Codec<{selfTy}> \{\n{body}}\n"
   if !ps.isEmpty then return codecFn
   -- a type without parameters: `to_json` and `from_json` on its values
@@ -2288,6 +2746,35 @@ partial def hasLambda (b : List Stmt) : Bool :=
     | .if_ c t e => goE c || hasLambda t || hasLambda e
     | .loop b => hasLambda b
     | _ => false
+
+/-- Does a type hold a function? -/
+def hasFnTy : Ty → Bool
+  | .fn .. => true
+  | .list t | .array t | .option t => hasFnTy t
+  | .except a b | .prod a b | .map a b => hasFnTy a || hasFnTy b
+  | .named _ as => as.any hasFnTy
+  | _ => false
+
+/-- The generic functions whose type parameters must be `Send + Sync +
+'static`: those that build a closure (closures are `Send + Sync`, and so
+must be what they capture) or take or return a function, and those that
+call such a function (`[BEq α]` code comparing `Option α` builds
+`instBEqOption inst`, a closure: its `α` must be `'static` too). -/
+def staticFns (fns : List FnDecl) : Std.HashSet Name := Id.run do
+  let generic : Std.HashSet Name := fns.foldl (fun s f => if f.typeParams.isEmpty then s else s.insert f.name) {}
+  let gfns := fns.filter (generic.contains ·.name)
+  let calls : Std.HashMap Name (List Name) :=
+    gfns.foldl (fun m f => m.insert f.name ((blockNames f.body).filter generic.contains)) {}
+  let mut out : Std.HashSet Name := gfns.foldl (fun s f =>
+    if hasLambda f.body || f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret then s.insert f.name else s) {}
+  let mut changed := true
+  while changed do
+    changed := false
+    for f in gfns do
+      if !out.contains f.name && (calls.getD f.name []).any out.contains then
+        out := out.insert f.name
+        changed := true
+  return out
 
 /-- Drop the arguments of self calls that pass parameter `i` on unchanged. -/
 partial def dropSelfArgs (self : Name) (ps : List String) : Expr → Expr
@@ -2351,34 +2838,44 @@ def fnDecl (f : FnDecl) : PM String := do
   let f := markRecursionOnly (f.uniqueLocals (localIdent (← read).fnIdents))
   let body0 := normB (inlineProjections (rebuildNullary (← read).types f.body))
   let cl := localClosures body0
-  let (_, body) := liveBlock { cl } body0 {} {}
+  let borrowed := (← read).borrowed
+  let (_, body) := liveBlock { cl, borrowed } body0 {} {}
+  let bs := borrowed.getD f.name []
+  let refParams : VSet := f.params.zipIdx.foldl (init := {}) fun s ((n, _), i) =>
+    if bs.contains i then s.insert n else s
   let env0 := f.params.foldl (fun m (n, t) => m.insert n t) {}
   let env ← collectEnv body env0
   let localFns := cl.fold (fun s n _ => s.insert n) {}
-  withReader ({ · with env, localFns, retTy := f.ret }) do
+  withReader ({ · with env, localFns, retTy := f.ret, refParams }) do
     let name ← useSymbol f.name
     let used := countBlock none {} body
     let assigned := assignTargets body
     let ps ← f.params.mapM fun (n, t) => do
       let id ← localId n
       let id := if used.contains n then id else "_" ++ id
+      if refParams.contains n then return s!"{id}: &str"
       let id := if assigned.contains n then "mut " ++ id else id
       pure s!"{id}: {← ty t}"
-    let static := hasLambda f.body || f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret
-    let gen := typeParams f.typeParams (if static then ": Clone + 'static" else ": Clone")
+    let static := (← read).staticFns.contains f.name || hasLambda f.body ||
+      f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret
+    let gen := typeParams (← read).typeIdents f.typeParams (if static then ": Clone + Send + Sync + 'static" else ": Clone")
     let ret ← if f.ret == .unit then pure "" else do pure s!" -> {← ty f.ret}"
     let src := match f.source with
       | some l => s!" ({l.file}:{l.line})"
       | none => ""
     let vis := if (← read).mod.isHidden f.name then "pub(crate)" else "pub"
-    return s!"/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
-where
-  hasFnTy : Ty → Bool
-    | .fn .. => true
-    | .list t | .array t | .option t => hasFnTy t
-    | .except a b | .prod a b | .map a b => hasFnTy a || hasFnTy b
-    | .named _ as => as.any hasFnTy
-    | _ => false
+    -- the Lean docstring first (audit/rs R15)
+    let doc := match f.doc with
+      | some d =>
+        let ls := (d.trimAscii.toString.splitOn "\n").map fun (l : String) =>
+          if l.trimAscii.isEmpty then "///" else s!"/// {l.trimAsciiEnd.toString}"
+        "\n".intercalate ls ++ "\n///\n"
+      | none => ""
+    -- what the proofs said (erased here): a caller must keep it (audit/rs R13)
+    let req := if f.requires.isEmpty then "" else
+      "/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):\n" ++
+      String.join (f.requires.map fun r => s!"/// - `{r}`\n") ++ "///\n"
+    return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
 
 def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
@@ -2439,7 +2936,10 @@ def usesBigint (src : String) : Bool :=
     -- a `Nat`/`Int` that never appears by name: a gated function's result
     -- (a gated method's `Nat` argument always comes from one of these, or
     -- from a literal, parameter or field that names the type)
-    ["str_length(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", "fin_codec(", ".length()", ".size()", ".map_idx(",
+    -- (the string position functions all take or give a `Nat` offset,
+    -- which code on positions alone never names)
+    ["str_length(", "str_utf8_size(", "str_get(", "str_is_valid(", "str_prev(", "str_extract(",
+     "str_find(", "str_rev_find(", "str_find_str(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", "fin_codec(", ".length()", ".size()", ".map_idx(",
      ".zip_idx(", "_range(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
 
 /-- All generated files: (path relative to the crate root, contents). -/
@@ -2471,6 +2971,11 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
       sigs := sigs.insert f.name f
       fnIdents := fnIdents.insert id
   let all := mods.toList.flatMap (·.types)
+  let typeIdents : Std.HashSet String := symbols.fold (init := {}) fun acc _ sym =>
+    if sym.isType then acc.insert sym.ident else acc
+  let traits : Std.HashMap (Name × String) (Option Name) := mods.foldl (init := {}) fun acc m =>
+    m.traitImpls.foldl (init := acc) fun a (t, c, f) => a.insert (t, c) f
+  let lacks := lackedTraits all traits
   let boxed : Std.HashSet String := Std.HashSet.ofList (all.flatMap (boxedFields types))
   -- JSON codecs for every type with no function inside (as in TypeScript)
   let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (IR.codecCandidates mods) else {}
@@ -2485,31 +2990,53 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
       if codable.contains d.name && !tys.all (codableTy codable.contains) then
         codable := codable.erase d.name
         changed := true
+  let statics := staticFns (mods.toList.flatMap (·.fns))
+  -- the parameters and bodies as `fnDecl` prints them
+  -- crate-internal functions only: a public (`@[leanto]`) function keeps
+  -- taking `String`, the signature hosts already call
+  let borrowed := borrowedParams (mods.toList.flatMap fun m => (m.fns.filter (m.isHidden ·.name)).map fun f =>
+    let f := markRecursionOnly (f.uniqueLocals (localIdent fnIdents))
+    (f.name, f.params, normB (inlineProjections f.body)))
   let mut files := #[]
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
-    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m }
+    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m,
+                       staticFns := statics, traits, lacks, borrowed, typeIdents }
     files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures
-  -- spell out every type (no aliases), closures are `Arc<dyn Fn>` (shared, not
-  -- `Send`), and the rest mirror the shape of the user's Lean source (identical
+  -- spell out every type (no aliases), and the rest mirror the shape of the user's Lean source (identical
   -- branches, `let x := e; x`, a hand-written `Option.map`, nested `if`s, `if c
   -- then true else false`, `'a' ≤ c ∧ c ≤ 'z'` in Lean's own `Char.isLower`, a
   -- `(f ·)` lambda), found by the corpus and the examples. Correctness lints stay on.
   let lib := s!"//! @generated by leanto from `{root}`. Do not edit.\n\n" ++
-    "#![allow(\n    clippy::type_complexity,\n    clippy::arc_with_non_send_sync,\n    clippy::if_same_then_else,\n    clippy::let_and_return,\n    clippy::manual_map,\n    clippy::collapsible_if,\n    clippy::collapsible_else_if,\n    clippy::collapsible_match,\n    clippy::needless_bool,\n    clippy::needless_late_init,\n    clippy::manual_range_contains,\n    clippy::redundant_closure\n)]\n\npub mod rt;\n\n" ++
+    "#![allow(\n    clippy::type_complexity,\n    clippy::if_same_then_else,\n    clippy::let_and_return,\n    clippy::manual_map,\n    clippy::collapsible_if,\n    clippy::collapsible_else_if,\n    clippy::collapsible_match,\n    clippy::needless_bool,\n    clippy::needless_late_init,\n    clippy::manual_range_contains,\n    clippy::redundant_closure\n)]\n\npub mod rt;\n\n" ++
     modTree (mods.toList.map (modPath ·.name)) 0
-  let head := s!"# @generated by leanto from `{root}`. Do not edit.\n[package]\nname = \"{crate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n"
-  -- the runtime's `Nat`/`Int` need num-*, behind the `bigint` feature: on by
-  -- default when the code uses them; otherwise off, so the crate builds with
-  -- no num-* crate (a host that wants `Nat`/`Int` anyway can turn it on)
+  -- rust-version: rt.rs uses let-chains (`if let … && let …`), stable since
+  -- Rust 1.88; license: the runtime's, which every crate carries (LICENSE)
+  let head := s!"# @generated by leanto from `{root}`. Do not edit.\n[package]\nname = \"{crate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"{rustVersion}\"\nlicense = \"MIT\"\npublish = false\n\n"
+  -- the runtime's `Nat`/`Int` need num-*. A crate whose code uses them
+  -- always builds them: plain dependencies and no feature, so
+  -- `--no-default-features` (a dependent's `default-features = false`)
+  -- cannot remove what the code needs (audit/rs R17). A crate without them
+  -- has num-* behind the optional `bigint` feature, off by default: turning
+  -- it on only adds `Nat`/`Int` to its `rt`.
   let uses := files.any (usesBigint ·.2)
-  let cargo := head ++
-    "[dependencies]\nnum-bigint = { version = \"0.5\", optional = true }\nnum-integer = { version = \"0.1\", optional = true }\nnum-traits = { version = \"0.2\", optional = true }\n\n[features]\n" ++
-    (if uses then "default = [\"bigint\"]\n" else "# no `Nat` or `Int` in this crate's code\ndefault = []\n") ++
-    "bigint = [\"dep:num-bigint\", \"dep:num-integer\", \"dep:num-traits\"]\n"
-  return files ++ #[("src/lib.rs", lib), ("src/rt.rs", runtimeSource), ("Cargo.toml", cargo)]
+  let num := [("num-bigint", "0.5"), ("num-integer", "0.1"), ("num-traits", "0.2")]
+  let cargo := head ++ "[dependencies]\n" ++
+    (if uses then String.join (num.map fun (c, v) => s!"{c} = \"{v}\"\n") ++
+      -- kept, empty, for dependents that ask for it (`features = ["bigint"]`):
+      -- `Nat`/`Int` are always on here
+      "\n[features]\nbigint = []\n"
+    else String.join (num.map fun (c, v) => s!"{c} = \{ version = \"{v}\", optional = true }\n") ++
+      "\n[features]\n# no `Nat` or `Int` in this crate's code\ndefault = []\n" ++
+      "bigint = [\"dep:num-bigint\", \"dep:num-integer\", \"dep:num-traits\"]\n")
+  -- rt.rs gates `Nat`/`Int` on the feature: a crate that has no feature
+  -- builds them unconditionally
+  let rt := if uses then
+      "\n".intercalate ((runtimeSource.splitOn "\n").filter (·.replace " " "" != "#[cfg(feature=\"bigint\")]"))
+    else runtimeSource
+  return files ++ #[("src/lib.rs", lib), ("src/rt.rs", rt), ("Cargo.toml", cargo)]
 
 end Leanto.Backend.Rust

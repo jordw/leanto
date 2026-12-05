@@ -46,49 +46,52 @@ pub fn pair_codec<A: 'static>(c_a: crate::rt::Codec<A>) -> crate::rt::Codec<Pair
 
 /// JSON codec of `Shape` (Lean `Fixtures.Spike.Shape`, docs/design.md §3.5).
 pub fn shape_codec() -> crate::rt::Codec<Shape> {
-    crate::rt::Codec::new(
-        |v: &Shape, out: &mut String| {
-            match v {
-                Shape::Circle { r } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "circle");
-                    out.push(',');
-                    crate::rt::json_key(out, "r");
-                    crate::rt::nat_codec().encode_into(r, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Shape>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Shape, out: &mut String| {
+                match v {
+                    Shape::Circle { r: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "circle");
+                        out.push(',');
+                        crate::rt::json_key(out, "r");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Shape::Rect { w: f0, h: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "rect");
+                        out.push(',');
+                        crate::rt::json_key(out, "w");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "h");
+                        crate::rt::nat_codec().encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Shape::Empty => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "empty");
+                        out.push('}');
+                    }
                 }
-                Shape::Rect { w, h } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "rect");
-                    out.push(',');
-                    crate::rt::json_key(out, "w");
-                    crate::rt::nat_codec().encode_into(w, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "h");
-                    crate::rt::nat_codec().encode_into(h, out);
-                    out.push('}');
-                }
-                Shape::Empty => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "empty");
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "empty"])? {
-                0 => Shape::Circle {
-                    r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
-                },
-                1 => Shape::Rect {
-                    w: crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?,
-                    h: crate::rt::decode_field(o, path, "h", &crate::rt::nat_codec())?,
-                },
-                _ => Shape::Empty,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "empty"])? {
+                    0 => Shape::Circle {
+                        r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
+                    },
+                    1 => Shape::Rect {
+                        w: crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?,
+                        h: crate::rt::decode_field(o, path, "h", &crate::rt::nat_codec())?,
+                    },
+                    _ => Shape::Empty,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Shape {
@@ -106,24 +109,23 @@ impl Shape {
 
 /// JSON codec of `PosNat` (Lean `Fixtures.Spike.PosNat`, docs/design.md §3.5).
 pub fn pos_nat_codec() -> crate::rt::Codec<PosNat> {
-    crate::rt::Codec::new(
-        |v: &PosNat, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "val");
-            crate::rt::nat_codec().encode_into(&v.val, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<PosNat, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a PosNat (an object)")?;
-            Ok({
-                let f_val = crate::rt::decode_field(o, path, "val", &crate::rt::nat_codec())?;
-                if !pos_nat_pos_ok(f_val.clone()) {
-                    return Err(crate::rt::DecodeError { path: path.to_string(), message: "violates pos (val > 0)".to_string() });
-                }
-                PosNat { val: f_val }
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<PosNat>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &PosNat, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "val");
+                crate::rt::nat_codec().encode_into(&v.val, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<PosNat, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a PosNat (an object)")?;
+                Ok(PosNat {
+                    val: crate::rt::decode_field(o, path, "val", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl PosNat {
@@ -139,11 +141,6 @@ impl PosNat {
     }
 }
 
-/// Lean: `Fixtures.Spike.PosNat.pos_ok`
-pub(crate) fn pos_nat_pos_ok(val: Nat) -> bool {
-    0 < val
-}
-
 /// Lean: `Fixtures.Spike.firstOr` (Fixtures/Spike.lean:7)
 pub fn first_or<A: Clone>(xs: List<A>, d: A) -> A {
     if xs.is_empty() { d } else { xs[0].clone() }
@@ -154,9 +151,11 @@ pub fn swap<A: Clone>(p: Pair<A>) -> Pair<A> {
     Pair { fst: p.snd, snd: p.fst }
 }
 
+/// Uses `@[extern]`/`implemented_by` stdlib ops.
+///
 /// Lean: `Fixtures.Spike.stdOps` (Fixtures/Spike.lean:18)
 pub fn std_ops(s: String, n: Nat, xs: List<Nat>, a: List<Nat>) -> (Nat, List<Nat>) {
-    (rt::str_length(&s) + (&n - 3) + xs.length(), a.push(n.clone()))
+    (rt::str_length(&s) + (&n - 3) + xs.length(), a.push(n))
 }
 
 /// Lean: `Fixtures.Spike.area` (Fixtures/Spike.lean:27)
@@ -173,6 +172,8 @@ pub fn pair_fst(p: Pair<Nat>) -> Nat {
     p.fst + 1
 }
 
+/// Self tail recursion (structural).
+///
 /// Lean: `Fixtures.Spike.sumAcc` (Fixtures/Spike.lean:34)
 pub fn sum_acc(x: List<Nat>, mut x2: Nat) -> Nat {
     let mut i = 0;
@@ -187,6 +188,8 @@ pub fn sum_acc(x: List<Nat>, mut x2: Nat) -> Nat {
     }
 }
 
+/// A `match` with a shared continuation, to see join points.
+///
 /// Lean: `Fixtures.Spike.classify` (Fixtures/Spike.lean:39)
 pub fn classify(n: Nat, s: String) -> String {
     if 10 < n { String::from("big") + &s } else { String::from("small") + &s }
@@ -202,6 +205,11 @@ pub fn pos_nat_pred(p: PosNat) -> Nat {
     p.val - 1
 }
 
+/// A `Prop` argument and a dependent use.
+///
+/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):
+/// - `h : xs ≠ []`
+///
 /// Lean: `Fixtures.Spike.safeHead` (Fixtures/Spike.lean:53)
 pub fn safe_head<A: Clone>(xs: List<A>) -> A {
     if xs.is_empty() {
@@ -209,12 +217,16 @@ pub fn safe_head<A: Clone>(xs: List<A>) -> A {
     } else { xs[0].clone() }
 }
 
+/// A shared continuation large enough to stay a join point.
+///
 /// Lean: `Fixtures.Spike.joinPt` (Fixtures/Spike.lean:58)
 pub fn join_pt(b: bool, x: Nat, y: Nat) -> Nat {
     let y2 = if b { &x + 1 } else { &y * 2 };
     &y2 * &y2 + &y2 * &x + &y * &y2 + &x * &y * &y2
 }
 
+/// Calls to small user functions: do they survive or get inlined?
+///
 /// Lean: `Fixtures.Spike.double` (Fixtures/Spike.lean:63)
 pub fn double(n: Nat) -> Nat {
     &n + &n
@@ -225,6 +237,9 @@ pub fn quad(n: Nat) -> Nat {
     double(double(n))
 }
 
+/// Recursion over a list that also returns a tail: a cursor loop that
+/// materialises the tail only where it escapes.
+///
 /// Lean: `Fixtures.Spike.dropSmall` (Fixtures/Spike.lean:67)
 pub fn drop_small(x: List<Nat>) -> List<Nat> {
     let mut i = 0;
@@ -243,15 +258,25 @@ pub fn drop_small(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// A lambda captures a parameter that a loop would rebind (`k`), so this
+/// stays recursive.
+///
 /// Lean: `Fixtures.Spike.adders` (Fixtures/Spike.lean:73)
-pub fn adders(x: List<Nat>, x2: Nat, x3: List<Arc<dyn Fn(Nat) -> Nat>>) -> List<Arc<dyn Fn(Nat) -> Nat>> {
-    if x.is_empty() { x3 } else {
-        let head = x[0].clone();
-        let tail = x.skip(1);
-        adders(tail, &x2 + 1, List::cons({ let x2 = x2.clone(); Arc::new(move |y: Nat| y + &head + &x2) as Arc<dyn Fn(Nat) -> Nat> }, x3))
+pub fn adders(mut x: List<Nat>, mut x2: Nat, mut x3: List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>>) -> List<Arc<dyn Fn(Nat) -> Nat + Send + Sync>> {
+    loop {
+        if x.is_empty() {
+            return x3;
+        } else {
+            let head = x[0].clone();
+            let tail = x.skip(1);
+            (x, x2, x3) = (tail, &x2 + 1, List::cons({ let x2 = x2.clone(); Arc::new(move |y: Nat| y + &head + &x2) as Arc<dyn Fn(Nat) -> Nat + Send + Sync> }, x3));
+            continue;
+        }
     }
 }
 
+/// Matches two elements deep and passes the tail of the tail back.
+///
 /// Lean: `Fixtures.Spike.pairProducts` (Fixtures/Spike.lean:79)
 pub fn pair_products(x: List<Nat>, mut x2: Nat) -> Nat {
     let mut i = 0;
@@ -271,6 +296,8 @@ pub fn pair_products(x: List<Nat>, mut x2: Nat) -> Nat {
     }
 }
 
+/// Matches the tail to find the last element.
+///
 /// Lean: `Fixtures.Spike.lastOr` (Fixtures/Spike.lean:84)
 pub fn last_or(d: Nat, x: List<Nat>) -> Nat {
     let mut i = 0;

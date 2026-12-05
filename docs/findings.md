@@ -112,6 +112,279 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   default (Ruby's is 100, Rust's serde_json 128, Go's encoding/json 10,000).
   Python's check walks the parsed value again (about 4× `json.loads` on
   bracket-heavy text, skipped when the text has at most 512 brackets).
+- **More Rust fixes (2026-12-05): audit/rs R13, R15, R18, audit/fuzz
+  FZ-12, FZ-14, type parameters named like types.**
+  - *R13/R15.* An `@[leanto]` function's Rust doc comment now carries its
+    Lean docstring and, under "Requires", the hypotheses and `Fin`/subtype
+    parameters its signature lost (`FnDecl.doc`, `FnDecl.requires`).
+    Types, fields and constructors still get no docs.
+  - *R18.* Arithmetic results borrow nothing either, so
+    `List::cons(acc.length() + i, acc)` moves `acc`.
+  - *FZ-14.* `match o { None => None, Some(_) => o }` prints as `o`,
+    `Ok(a) => Some(a), Err(_) => None` as `.ok()` (and `.err()`), and
+    `Option.map` of the identity as the option: clippy's `question_mark`,
+    `manual_ok_err`, `map_identity`. Fixtures/Fuzz.lean has its three
+    shapes back.
+  - *FZ-12* no longer reproduces after R2's depth limit (its
+    tests/fuzz/expected.tsv lines are removed). The JSON paths are still
+    built eagerly, but at most 512 levels deep.
+  - *Type parameters.* `α` printed as `A` shadowed a crate type `A` (E0574,
+    found from the Python fixer's Fixtures/PyOnly.lean). A type parameter
+    is now `A_` (`A__`, …) when a type of the crate has its name; bin/test
+    builds Fixtures.PyOnly as a Rust crate too.
+
+- **Rust audit fixes in the printer and lowering (2026-12-05, audit/rs
+  R1, R3, R4, R5, R7, R12).** Each with a regression replayed in all six
+  languages unless it is Rust-only.
+  - *R1, `set!` copied the array.* `movable` refused to move `arr` in
+    `rt::panic_unless(i < arr.length(), …, arr.clone().set(…))` because an
+    earlier read borrowed it. A read under a primitive whose result borrows
+    nothing (comparisons, sizes, `contains`) is finished before anything to
+    its right runs, so it no longer blocks a later move; `panic`/
+    `panic_unless` print their value argument owned, and by-value receivers
+    (`xs.set`, `m.insert`, `s + …`) are owned positions, also in a struct
+    literal (a finished read is never printed as its `..base`). The
+    borrow checker verifies every move. `perf.setLoop`, `setField`,
+    `stepLoop` and the new `perf.setFor` now grow as Lean's in Rust.
+  - *R3, recursive fields were `Box`es:* a clone of a subtree copied it
+    whole (probe BoxClone at 10,000 nodes: 1.5 s; now 2 ms, linear;
+    `perf.recShare`). They are `Arc`s, moved out with
+    `Arc::unwrap_or_clone`. Recursive `Drop`/`==` remain (limitations.md).
+  - *R4, untyped literals.* `[1, 2] : List UInt8` printed
+    `Nat::from(1)`: the printers now pass the expected type down (cons
+    tails, push receivers, map keys and values, `map_get_d` keys, a generic
+    call's parameters unified with the expected result first, a list mapped
+    by a closure). Go and Java had the same gaps for the mapped list, the
+    generic call and the map key (Fixtures/Literals.lean).
+  - *R5, a loop whose closures capture its variables stayed recursive.*
+    Turning it into a loop everywhere gave wrong results in TypeScript (the
+    closures saw the last value), so `Lower` still keeps it recursive and a
+    Rust-only IR pass (`tailLoops`) makes it a loop: Rust's `move` closures
+    capture a clone (Fixtures/LoopClosures.lean; 300,000 iterations on a
+    2 MiB thread in tests/rs).
+  - *R7, `Array.modify` in a loop.* Lean's inlined `modifyMUnsafe` stores
+    `unsafeCast ()` in the slot while `f` runs; the IR carried
+    `array_set b i ()` (Rust: `b.set(&i, ())`, TS: `undefined`). Storing
+    `()` changes nothing anyone reads, so the IR drops it
+    (`dropUnitStoresE`; Fixtures/Modify.lean).
+  - *R12.* An empty-collection default prints `unwrap_or_default()`
+    (Fixtures/Defaults.lean, under the fixture crate's clippy gate).
+  - *Not reproduced:* a one-arm `match` failing clippy's `single_match`
+    (probe audit/rs/Probe/Match1.lean: seven shapes, `-D warnings` clean).
+
+- **Rust moves one field while another is still to be read (2026-12-05,
+  audit/rs R21).** `{ o with inner := { o.inner with buf := o.inner.buf.push x } }`
+  in a loop (`perf.nestedField`) printed `let x2 = o.inner.clone();`:
+  liveness was by variable, and `o.name` was read after `o.inner`, so `o`
+  was live and its field could not move; the push then copied the array
+  (O(n) per step, ×7 per doubling in the audit). Rust allows a partial
+  move (the generated types have no `Drop`) as long as the variable is not
+  used whole afterwards. The live sets now hold field paths (`o` or
+  `o.inner`, keys `pathKey`): a one-field read moves when no overlapping
+  path of its variable is live. Whole reads stay whole: a variable passed
+  or captured, and one a structure literal may print as `..x` or
+  `..x.clone()` (`baseReads`, `constructP`'s rule: at least 2 fields, and
+  half, copied from it), so a partly moved variable is never cloned or
+  passed. Deeper paths (`o.a.b`) still move only when nothing of `o` is
+  live. Generated `let x2 = o.inner;`, and the fixture crate has 30 fewer
+  clones (pair components `let fst = x.0;`, `match p.msg`,
+  `version_compare(v, c.version)`, `..s` in place of `..s.clone()`); the
+  borrow checker accepts all of them (cargo clippy, cargo test).
+  `bin/test --perf`: Rust's growth exponent on `perf.nestedField` is 0.97
+  (Lean 1.04), 0.37 ms per call at n = 16,000 (Lean 6.6 ms); the audit
+  measured ×7.1 per doubling before.
+- **Rust borrows read-only string parameters (2026-12-05, audit/rs R16).**
+  Rust cloned a `String` passed by value to a function and used again:
+  `leanto_impl_pos_prev_(s.clone(), p)`, so each call of the `Option` and
+  panicking position functions (`get?`, `next?`, `prev?`, `pos?`, `get!`,
+  …, `Leanto.Impl` functions) copied the string (the 2026-12-0x positions
+  entry below left them O(n)). A `String` parameter is now `&str` when the
+  function only reads it (`borrowedParams`): every occurrence is an
+  argument the printer prints by reference (`refArgs`: the `rt::str_*`
+  functions, `==`, a panic message, the right of `+`) or is passed on to
+  another borrowed parameter (a greatest fixed point over the call graph,
+  so recursive functions keep borrowing), no closure mentions it, and
+  nothing assigns or rebinds it. Inside, it is read without another `&`
+  (clippy's `needless_borrow`); callers pass `&x`, the borrowed parameter
+  itself, or a literal `"…"`. The ownership analysis counts an argument to
+  a borrowed parameter as a borrow that lasts through the call, so
+  `f(&x, x)` clones the second. A function with a borrowed parameter is
+  never eta-reduced into a function value (`|s| f(&s)`). Public
+  (`@[leanto]`) functions borrowed too at first, but that changed the
+  signature every host calls (bin/corpus's harness, which passes `String`,
+  failed to build on every task), so only crate-internal functions borrow;
+  a public one passes `&x` on to them. In the fixture crate (with public
+  functions included) 108 parameters became `&str`, and 45 fewer
+  `.clone()`s remained. Benchmark
+  `perf.posOpt` (Fixtures/Perf.lean: a walk with `p.get?` and `p.next?`)
+  measures it: growth exponent 0.99 in Rust (Lean 0.95), 0.38 ms per call
+  at n = 16,000 (Lean 15.7 ms); not measured before the change, when each
+  step copied the 16,000-character string twice.
+- **External review of the Rust backend (2026-12-05).** Eight claims from
+  a review (Gemini), each reproduced against Lean before any change.
+  (1) Confirmed, fixed: `usesBigint` missed the string position functions
+  (`str_utf8_size`, `str_get`, `str_is_valid`, `str_prev`, `str_extract`,
+  `str_find`, `str_rev_find`, `str_find_str`), gated with `Nat` in rt.rs;
+  their `Nat` offsets need never be named, so a crate on positions alone
+  kept `bigint` off and failed with E0425. They now turn `Nat` on
+  (Fixtures/PlainStrPos.lean, which bin/test builds with clippy).
+  (2) Confirmed, fixed: `inlineNamed` saw a parameter held inline only
+  as a field `α`, `Option α`, pair or `Except`, not as `Wrap α` of
+  another type that holds it inline, so `inductive Held | link (next :
+  Hold Held)` with `structure Hold (α) where w : Wrap α` was not boxed
+  (E0072 in a probe). `inlineParams`/`inlineVars` now follow named types
+  (with a visited list); Fixtures/Trees.lean `trees.held`, 200 deep.
+  (7) The mechanism is wrong, but a nearby failure is real, fixed: the codec
+  `Ord` bound (`mentionsVar … true`) never applies, since Lower rejects a
+  map or set keyed by anything holding a type variable, and generic
+  functions take their `BEq`/`Ord` as arguments, not as trait bounds. But
+  a `[BEq α]` function comparing `Option α`s calls `instBEqOption inst`,
+  whose closure needs `α: Send + Sync + 'static`, and had only `Clone`
+  (E0277 in a probe). Which functions need the bound is now a fixed point
+  over calls (`staticFns`); Fixtures/GenericOption.lean `generic.hasSome`,
+  with a generic caller.
+  (4) Confirmed, fixed, and wider than claimed: rt.rs `describe` wrote a
+  whole number as `x as i64`, which saturates from 2^63 (`1e20` read
+  "9223372036854775807"; JavaScript: "100000000000000000000") and, below
+  that, kept digits JavaScript drops (`2^60`: "1152921504606846976" for
+  "1152921504606847000"). Rust's `Display` for `f64` writes the shortest
+  round-trip digits then zeros, as JavaScript does below 1e21; references
+  from node, tests/rs/tests/codec.rs.
+  (8) Confirmed (the element's count, not the list's), fixed: `List::modify`
+  cloned `self[i]` and then wrote `f(x)` back, so `x` was shared with
+  the slot and an `f` updating it copied it: 100 element clones per
+  call on an unshared array of a 100-element array (counted with a
+  `Clone` that counts, tests/rs/tests/ownership.rs). It now moves the
+  element out (`swap_remove_back`, then `push_back` and `swap`, O(1)).
+  `Map::modify` has the same shape (`get_opt` clones the value before
+  `insert`): not changed here.
+  Not reproduced, unchanged: (3) `i53_min`/`i53_max` do pass
+  `Ty.bounded false` as the operands' expected type, but nothing prints
+  it (an `Int53` literal carries `i64`, a lambda its own types): a probe
+  of literals, negations, generic calls and lambdas under `min`/`max`
+  compiled and matched Lean on 49 lines. (5) audit/rs/pos, extended to
+  search from `size + 10` and `2^64 + 3` and for the whole string and a
+  longer one: all 1034 lines match Lean. (6) no `--`: `-(-x)` on
+  `Int53` is `neg_i53(neg_i53(x))`, on `Int` `-(-&x)` (the guard for
+  clippy's `double_neg`); clippy clean. Found on the way, not fixed: a
+  generic call passing two closures (`pick c (fun z => z) (fun z => -z)`)
+  fails with E0308, two closures of different types for one parameter.
+- **Rust traits follow hand-written instances (2026-12-05, audit/rs R8).**
+  Every generated type derived `PartialEq, Eq, PartialOrd, Ord, Hash`; a
+  host comparing `Probe.Eq.Key` (case-insensitive `BEq`) with `==` got
+  `false` where Lean's `==` is `true`. Lowering (with `traits`, for `--to
+  rs` only, so the other languages' output is unchanged) now finds each
+  user type's `BEq`/`Ord`/`Hashable`/`Inhabited` instance (`synthInstance`)
+  and tells derived from hand-written ones: a deriving handler's instance
+  is `C.mk T instCT.f` whose auxiliary function is named after the
+  instance and has hygienic parameter names (`beqT✝` in older Lean), a
+  library instance (`instBEqOfDecidableEq`) is structural too, and a
+  hand-written `BEq` that `nonValueBEq?` proves field-wise counts as
+  derived (so map keys keep their `Ord`). Hand-written ones are lowered,
+  trying each and rolling the state back if it fails (Key's
+  `hash (lower k.name)` does not translate: no `Hash`), and recorded in
+  `IR.Module.traitImpls`; the instance functions are kept reachable only
+  when their type is kept. Choices: `Hash` follows `Hashable` only when
+  `==` is hand-written (with a structural `==` the derived `Hash` agrees,
+  which is all `Hash` promises, and needs nothing lowered); a hand-written
+  `BEq` without `Ord` or a translatable `Hashable` gets no `Ord`/`Hash`
+  rather than a structural one that contradicts it (Rust requires
+  `a == b` ⇒ `cmp == Equal` and equal hashes; the generated `Map` is a
+  `BTreeMap`, but keys with such a `BEq` are rejected already); an `Ord`
+  with a structural `==` breaks `compare`'s ties field by field, because a
+  coarse `Ord` (by priority) would otherwise make the generated `Map` and
+  a host `BTreeMap` merge keys Lean's `HashMap` keeps apart. Missing traits
+  propagate to the types holding them. Fixtures/UserInstances.lean and
+  tests/rs/tests/user_instances.rs check `==`, `cmp`, `<`, `sort`,
+  `BTreeSet`, `HashSet` and `Default` against Lean's results
+  (tests/vectors/userinstances.json). Open: generic types (the instance
+  takes its parameters' instances: no trait at all from a hand-written
+  one), and types copied per `Option` depth (still derived).
+- **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
+  R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
+  says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the
+  Fixtures crate, which 1.88 builds and 1.87 rejects with 20 E0658 "`let`
+  expressions in this position are unstable" (with `rust-version` set,
+  cargo now stops 1.87 with "requires rustc 1.88" first). The `bigint`
+  feature was not additive: a crate using `Nat` had it on by default and
+  failed to build without it. Two fixes were weighed: gate the generated
+  code too (every `Nat` function behind `cfg`, so the crate's API changes
+  with a feature), or have no feature where the code needs it (chosen): such
+  a crate depends on num-* plainly and its copy of rt.rs drops the
+  `#[cfg(feature = "bigint")]` lines, so it builds the same with any
+  features. A crate without `Nat`/`Int` keeps the optional feature, off by
+  default, which only adds to `rt`. bin/test builds the Fixtures crate with
+  `--no-default-features` and the plain-numbers crate with
+  `--all-features`. runtime/rs/Cargo.toml (not built by the tests) now has
+  the same optional feature, on by default there, so it builds both ways.
+- **Module file names collide (2026-12-05, audit/rs R6).** Every backend
+  derives a module's file from its name, and the renamings are not
+  injective: Ruby, Python and Rust snake-case each component (`HTTPServer`,
+  `HttpServer` and `Http_Server` are all `http_server`), Go lower-cases it
+  (`httpserver`), Java lower-cases the package and puts a one-component
+  module in a package of its own name (`A` and `A.A` are both `a/A.java`).
+  `leanto gen` wrote both files to one path and the second won: the audit's
+  probe returned `[8080, 8080]` where Lean returns `[80, 8080]`. Fields and
+  functions already had this check in Lower.lean; module paths are checked
+  once, in Leanto/Backend/Paths.lean, for every target, with each backend's
+  own path function and a case-insensitive comparison (TypeScript's
+  `HTTPServer.ts` and `HttpServer.ts` are one file on macOS), plus a check
+  over every file of the run (a top-level `Runtime` module would overwrite
+  Ruby's `runtime.rb`). Rejecting, rather than renaming the second module
+  (`http_server_2`), keeps host-visible paths a function of the module name
+  alone. Tests: `#guard_msgs` in Fixtures/ModuleClash.lean (case-only pairs
+  cannot be committed as files, macOS checkouts would merge them) and
+  tests/errors/ModuleClash.txt, `leanto gen` on modules differing by an
+  underscore in all six languages.
+- **Rust audit fixes at the host boundary (2026-12-05).** Six findings of
+  audit/rs/REPORT.md, each with a regression test in tests/rs:
+  - *R2, nested JSON aborted the process.* `JsonParser::value` recursed
+    once per `[`/`{`: 20 KB of `[` on a 2 MiB thread was a stack overflow,
+    an abort no `catch_unwind` stops. The parser now stops at 512 levels
+    with a `DecodeError` (`rt::MAX_JSON_DEPTH`; serde_json stops at 128);
+    tests/rs/tests/json_depth.rs decodes 1,000,000 levels on a 256 KiB
+    thread. Encoding deep values of recursive types still recurses (R3).
+  - *R9, `Nat53`/`Int53` past the bound.* A host's `u64::MAX + 1` panicked
+    in a debug build and wrapped in a release one, `-i64::MIN` too. Each
+    operation now computes in 128 bits and saturates like `Nat53.ofNat`/
+    `Int53.ofInt`; `-x`, `toInt53` and `toNat53` are runtime functions.
+    tests/vectors/Bounded.lean writes Lean's definitions over `Nat`/`Int`
+    (checking first that in range they are `n53Ops`/`i53Ops` exactly) at
+    values up to 2^64 − 1 and −2^63.
+  - *R10, decoding a long `Nat` was quadratic* (4 s for 400,000 digits),
+    twice over: num-bigint's decimal parse, and the JSON string parser,
+    which validated the rest of the input as UTF-8 at every character.
+    Now 0.06 s (audit/rs/host nat_digits: ×2.4–2.9 per doubling, from ×4):
+    the digits are parsed by halves against cached powers of ten
+    (`parse_decimal`), and a character reads only its own bytes.
+    tests/vectors/Digits.lean has Lean's remainders of 1,000- to
+    10,000-digit numbers.
+  - *R20, searches from a mid-character position panicked* (`s[i..]`).
+    Lean 4.36 searches from a `String.Pos.Raw` through
+    `Substring.Raw.toSlice?`, which is `none` unless the offset is a valid
+    position: so `str_find`, `str_rev_find` and `str_find_str` now return
+    `None` for such an offset (and past the end). audit/rs/pos compares
+    them with that at every byte offset of six strings (786 lines agree)
+    and now calls runtime/rs/rt.rs itself. The other runtimes are not
+    checked at such offsets.
+  - *R11, function values and codecs were not `Send + Sync`.* Closures are
+    now `Arc<dyn Fn(…) + Send + Sync>` (Lean's are pure; a generic function
+    with closures bounds its parameters `Send + Sync`), so is `Codec`, and
+    the codecs of types without parameters and of the runtime's types are
+    built once in a `LazyLock`. `clippy::arc_with_non_send_sync` is no
+    longer allowed.
+  - *A constructor field named `out`* shadowed the Rust encoder's buffer
+    (`Ctor { out } => … out.push(…)`): the generated codec did not compile.
+    A union's fields are now bound to `f0`, `f1`, …, which no field can
+    shadow (a field named `f0` is bound as `f0: f1`). Fixtures/CodecNames.lean
+    has fields `out`, `v`, `j`, `o`, `path`, `e_a`, `f0`, `f1` in a union, a
+    structure and a generic union; every language generates and compiles
+    them, tests/rs/tests/codec_names.rs checks Lean's encoding. Writing it
+    found two TypeScript bugs, not fixed here: a `let` bound to a list of a
+    union's constructors (`let xs := [Sink.buf …, .read …]`) is a `const`
+    without a type, whose `tag`s widen to `string` (tsc error); and a local
+    named like a function of the module (`let sinks := sinks k`) shadows it
+    in its own initializer (tsc error).
 - **The TypeScript audit's fixes (2026-12-05).** audit/ts/REPORT.md ranked
   19 findings; REPORT.md now marks each fixed, partly or not. What was
   learned fixing them:

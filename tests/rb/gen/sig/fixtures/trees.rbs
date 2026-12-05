@@ -152,6 +152,33 @@ module Fixtures
       end
     end
 
+    class Wrap[A] < ::Data
+      attr_reader val: A
+      def self.new: [A] (A) -> Wrap[A]
+                  | [A] (val: A) -> Wrap[A]
+    end
+
+    class Hold[A] < ::Data
+      attr_reader w: ::Fixtures::Trees::Wrap[A]
+      def self.new: [A] (::Fixtures::Trees::Wrap[A]) -> Hold[A]
+                  | [A] (w: ::Fixtures::Trees::Wrap[A]) -> Hold[A]
+    end
+
+    module Held
+      class Stop < ::Data
+        include ::Fixtures::Trees::Held
+        def self.new: () -> instance
+      end
+
+      class Held < ::Data
+        include ::Fixtures::Trees::Held
+        attr_reader n: ::Integer
+        attr_reader next_: ::Fixtures::Trees::Hold[::Fixtures::Trees::Held]
+        def self.new: (::Integer, ::Fixtures::Trees::Hold[::Fixtures::Trees::Held]) -> instance
+                    | (n: ::Integer, next_: ::Fixtures::Trees::Hold[::Fixtures::Trees::Held]) -> instance
+      end
+    end
+
     def self.tree_size: (::Fixtures::Trees::Tree) -> ::Integer
 
     def self.tree_size_list: (::Array[::Fixtures::Trees::Tree]) -> ::Integer
@@ -206,6 +233,10 @@ module Fixtures
 
     def self.chain_sum: (::Fixtures::Trees::Chain) -> ::Integer
 
+    def self.held_down: (::Integer) -> ::Fixtures::Trees::Held
+
+    def self.held_sum: (::Fixtures::Trees::Held) -> ::Integer
+
     def self.tree_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Trees::Tree]
 
     def self.value_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Trees::Value]
@@ -219,5 +250,11 @@ module Fixtures
     def self.odd_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Trees::Odd]
 
     def self.chain_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Trees::Chain]
+
+    def self.wrap_codec: [A] (::Leanto::Rt::Codec[A]) -> ::Leanto::Rt::Codec[::Fixtures::Trees::Wrap[A]]
+
+    def self.hold_codec: [A] (::Leanto::Rt::Codec[A]) -> ::Leanto::Rt::Codec[::Fixtures::Trees::Hold[A]]
+
+    def self.held_codec: () -> ::Leanto::Rt::Codec[::Fixtures::Trees::Held]
   end
 end

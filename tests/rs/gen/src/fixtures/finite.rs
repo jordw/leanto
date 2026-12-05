@@ -29,11 +29,21 @@ pub fn assoc_map_codec<K: 'static, V: 'static>(c_k: crate::rt::Codec<K>, c_v: cr
     )
 }
 
+/// Arithmetic modulo 7: `+` wraps around.
+///
+/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):
+/// - `a : Fin 7`
+/// - `b : Fin 7`
+///
 /// Lean: `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11)
 pub fn fin_add(a: Nat, b: Nat) -> Nat {
     crate::lean::fin_add(Nat::from(7), a, b)
 }
 
+/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):
+/// - `a : Fin 5`
+/// - `b : Fin 5`
+///
 /// Lean: `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14)
 pub fn fin_ops(a: Nat, b: Nat) -> (Nat, (Nat, (Nat, bool))) {
     (
@@ -42,6 +52,11 @@ pub fn fin_ops(a: Nat, b: Nat) -> (Nat, (Nat, (Nat, bool))) {
     )
 }
 
+/// Indexing with a `Fin` of the array's size: no bounds check needed.
+///
+/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):
+/// - `i : Fin xs.size`
+///
 /// Lean: `Fixtures.Finite.at?` (Fixtures/Finite.lean:17)
 pub fn at_(xs: List<String>, i: Nat) -> String {
     xs.at(&i)
@@ -57,6 +72,9 @@ pub fn vec() -> List<Nat> {
     List::new().push(Nat::from(1)).push(Nat::from(2)).push(Nat::from(3))
 }
 
+/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):
+/// - `i : Fin 3`
+///
 /// Lean: `Fixtures.Finite.vecOps` (Fixtures/Finite.lean:24)
 pub fn vec_ops(v: List<Nat>, i: Nat) -> (Nat, Nat) {
     let x8 = v.clone().set(&i, Nat::from(10));
@@ -69,7 +87,7 @@ pub fn vec_map(v: List<Nat>) -> List<Nat> {
 }
 
 /// Lean: `Fixtures.Finite.AssocMap.find?` (Fixtures/Finite.lean:33)
-pub fn assoc_map_find_<K: Clone + 'static, V: Clone + 'static>(inst: BEq<K>, m: AssocMap<K, V>, k: K) -> Option<V> {
+pub fn assoc_map_find_<K: Clone + Send + Sync + 'static, V: Clone + Send + Sync + 'static>(inst: BEq<K>, m: AssocMap<K, V>, k: K) -> Option<V> {
     m.pairs.find(|x3| (inst.beq)(x3.0, k.clone())).map(|x| x.1)
 }
 

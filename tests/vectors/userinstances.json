@@ -1,0 +1,69 @@
+{"tasks":
+ {"sorted": [4, 1, 3, 0, 2],
+  "eq":
+  [[true, false, false, false, false],
+   [false, true, false, true, false],
+   [false, false, true, false, false],
+   [false, true, false, true, false],
+   [false, false, false, false, true]],
+  "distinct": 4,
+  "cmp":
+  [["eq", "gt", "eq", "gt", "gt"],
+   ["lt", "eq", "lt", "eq", "gt"],
+   ["eq", "gt", "eq", "gt", "gt"],
+   ["lt", "eq", "lt", "eq", "gt"],
+   ["lt", "lt", "lt", "lt", "eq"]]},
+ "shapes":
+ {"sorted": [1, 5, 2, 3, 0, 4, 6],
+  "eq":
+  [[true, false, false, false, false, false, false],
+   [false, true, false, false, false, true, false],
+   [false, false, true, false, false, false, false],
+   [false, false, false, true, false, false, false],
+   [false, false, false, false, true, false, false],
+   [false, true, false, false, false, true, false],
+   [false, false, false, false, false, false, true]],
+  "distinct": 6,
+  "cmp":
+  [["eq", "gt", "gt", "gt", "lt", "gt", "lt"],
+   ["lt", "eq", "lt", "lt", "lt", "eq", "lt"],
+   ["lt", "gt", "eq", "eq", "lt", "gt", "lt"],
+   ["lt", "gt", "eq", "eq", "lt", "gt", "lt"],
+   ["gt", "gt", "gt", "gt", "eq", "gt", "eq"],
+   ["lt", "eq", "lt", "lt", "lt", "eq", "lt"],
+   ["gt", "gt", "gt", "gt", "eq", "gt", "eq"]]},
+ "revs":
+ {"sorted": [3, 0, 2, 1, 4, 5],
+  "eq":
+  [[true, false, false, false, false, false],
+   [false, true, false, false, true, false],
+   [false, false, true, false, false, false],
+   [false, false, false, true, false, false],
+   [false, true, false, false, true, false],
+   [false, false, false, false, false, true]],
+  "distinct": 5,
+  "cmp":
+  [["eq", "lt", "lt", "gt", "lt", "lt"],
+   ["gt", "eq", "gt", "gt", "eq", "lt"],
+   ["gt", "lt", "eq", "gt", "lt", "lt"],
+   ["lt", "lt", "lt", "eq", "lt", "lt"],
+   ["gt", "eq", "gt", "gt", "eq", "lt"],
+   ["gt", "gt", "gt", "gt", "gt", "eq"]]},
+ "keys":
+ {"eq":
+  [[true, true, true, false, false, false, false],
+   [true, true, true, false, false, false, false],
+   [true, true, true, false, false, false, false],
+   [false, false, false, true, true, false, false],
+   [false, false, false, true, true, false, false],
+   [false, false, false, false, false, true, false],
+   [false, false, false, false, false, false, true]],
+  "distinct": 4},
+ "colors":
+ {"eq":
+  [[true, true, false, true],
+   [true, true, false, true],
+   [false, false, true, false],
+   [true, true, false, true]],
+  "distinct": 2},
+ "cfgDefault": {"retries": 3, "name": "dflt"}}

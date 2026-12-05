@@ -87,7 +87,7 @@ running out of its stack ends the process.
 | `list_nil`, `array_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `list_cons` | O(1) | O(n): a new array; O(1) in a loop, fold or unwinding recursion that only conses (a reversed builder, `list_rev_own`) | same | same | same | same | O(1) when the tail is unique (`push_front`); shared: see Patterns | — | `perf.consLoop`, `perf.consRec` |
 | `array_push` | O(1) unique, O(n) shared | O(n): a new array; O(1) where Leanto/Own.lean proves it unique (`array_push_owned`, Patterns below) | same | same (a new tuple; in place on a list) | same | same | O(1) unique, O(n) shared | — | `perf.pushField` |
-| `array_set`, `array_modify` | O(1) unique, O(n) shared | O(n); `array_set` O(1) where Leanto/Own.lean proves it unique (`array_set_owned`); `array_modify` always O(n) | same | same | same | same | O(1) unique, O(n) shared; O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`) | Rust | `perf.setField` |
+| `array_set`, `array_modify` | O(1) unique, O(n) shared | O(n); `array_set` O(1) where Leanto/Own.lean proves it unique (`array_set_owned`); `array_modify` always O(n) | same | same | same | same | O(1) unique, O(n) shared; a bounds check or size read before the update does not keep it (its result borrows nothing); O(n) when the value reads the array | — | `perf.setField` |
 | `array_own` (Leanto/Own.lean: the private copy a loop or fold makes on entry, when nothing owned is passed in) | — (no copy) | O(n) per entry into the loop; none when the caller passes an array it owns (an owned variant, `pushGo_owned`) | same | same (a list, `rt.own`) | same | same | not used | — | `perf.pushCalls` |
 | `array_push_owned`, `array_set_owned`, `list_append_owned` | O(1), O(1), O(m) (unique) | O(1), O(1), O(m), in place | same | same (on the list) | same | same | not used | — | |
 | `list_rev_own`, `list_unrev` (Leanto/InPlace.lean: a list built by cons is held reversed in a private array, copied on entry into the loop and reversed back where it is returned) | — (no copy) | O(n) per entry and per return | O(n) | O(n) | O(n) | O(n) | not used | TS, Ruby, Python, Java, Go (only for a loop entered many times with a long list; one entry is linear overall) | |
@@ -125,11 +125,12 @@ how a value is shared rather than on the operation.
 | A list walked in a loop, or by a recursion made a loop (Unrecurse) | O(1) per step | O(1): an index | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.matchRec` |
 | `x :: xs` while something else still holds `xs` | O(1): the tail is shared | O(n) | O(n) | O(n) | O(n) | O(n) | O(n): `make_mut` copies | TS, Ruby, Python, Java, Go, Rust | `perf.consShared` |
 | An array pushed to in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1): a list | O(1) | O(1) | O(1) unique | — | `perf.pushLoop` |
-| An array set in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(n) when the index or value reads the array (`arr.clone().set(… arr.length() …)`), else O(1) | Rust | `perf.setLoop` |
+| An array set in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique: a bounds check (`set!`) or a size read before the update does not keep the array (a `Copy` result); O(n) when the value reads the array | — | `perf.setLoop`, `perf.setFor` |
+| A value of a recursive type used twice (a subtree passed to a test, then to the recursion) | O(1): shared | O(1): a reference | O(1) | O(1) | O(1) | O(1) | O(1): recursive fields are `Arc`s (were `Box`es, which a clone copied whole: audit/rs R3) | — | `perf.recShare` |
 | An array pushed to while something else holds it | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.pushShared` |
 | A structure's array field pushed to in a loop (`{ s with log := s.log.push x }`; Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) when moved | — | `perf.fieldPush` |
-| A field of a field pushed to in a loop (`{ o with inner := { o.inner with buf := o.inner.buf.push x } }`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(n): `o.inner` is cloned when another field of `o` is read after it (Rust moves whole variables, not fields) | Rust | `perf.nestedField` |
-| A step function that updates its state's array, called in a loop (`s := step s i`: an owned variant, `step_owned`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(n) when the index reads the array, as `array_set` | Rust | `perf.stepLoop` |
+| A field of a field pushed to in a loop (`{ o with inner := { o.inner with buf := o.inner.buf.push x } }`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique: `o.inner` is moved out of `o` while another field of `o` is still to be read (a partial move; liveness is by field path); was O(n), a clone | — | `perf.nestedField` |
+| A step function that updates its state's array, called in a loop (`s := step s i`: an owned variant, `step_owned`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique, as `array_set` | — | `perf.stepLoop` |
 | An array updated in place, then seen where nothing owns it (returned by a `@[leanto]` function, passed to a function that does not update it, stored, compared, captured) | O(1) | O(1): the array itself | O(1) | O(n) once: the list made a tuple (`array_freeze`, `freeze_fields`) | O(1) | O(1) | O(1) | — (once per escape; where it recurs in a loop, the next update copies everywhere) | |
 | A structure's array field updated while something else holds the old structure | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.fieldShared` |
 | A map inserted into while something else holds it | O(n): copies | O(1): versions | O(1) | O(1) | O(1) | O(1) | O(n) | — | `perf.mapShared` |
@@ -143,6 +144,18 @@ how a value is shared rather than on the operation.
 | An exported (`@[leanto]`) function called by host code in a loop (`s = step(s, e)`) that updates an array of its argument | O(1) unique | O(n) per call: exported functions never update host values in place (Own.lean, "The boundary with host code") | O(n) | O(n) | O(n) | O(n) | O(1) when moved | TS, Ruby, Python, Java, Go | |
 | A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`; a canonical string per operation, about 4.6× a `bigint` key) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
+| A string's positions walked with the `Option` and panicking forms (`p.get?`, `p.next?`, `p.get!`, `p.prev?`, `s.pos? off`, …: `Leanto.Impl` functions) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1): the functions borrow the string (`s: &str`, a parameter only read); was O(n), a clone per call | — | `perf.posOpt` |
+
+At the host boundary (the JSON codecs, design.md §3.5, which Lean does not
+have): decoding a `Nat` or `Int` of d digits costs O(M(d) log d) in Rust,
+M being num-bigint's multiplication (Karatsuba/Toom-3), well below
+quadratic: the digits are parsed by halves and combined with cached powers
+of ten (400,000 digits in 0.06 s, where num-bigint's own parse took 4 s);
+parsing a JSON string costs its length. In Rust the codec of a type without
+parameters and of each runtime type is built once (a `LazyLock`) and cloned
+(an `Arc` increment) per use; the codec of a generic type at its arguments
+(`list_codec(nat_codec())`) is still built per call, and inside an encoder
+per encoded field value.
 
 In Ruby, a constant (a definition without parameters, such as a lookup
 table `def tbl : Array Nat := #[…]`) is computed once, as in Lean, and kept

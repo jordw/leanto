@@ -5,21 +5,23 @@ use crate::rt::{self, Int, List, Nat};
 use crate::lean::{Ordering, char_is_whitespace, char_to_lower, char_to_upper, inst_b_eq_of_decidable_eq, inst_b_eq_option_beq, leanto_impl_drop_repeats, leanto_impl_string_compare, leanto_impl_string_drop_end, leanto_impl_string_drop_prefix_p, leanto_impl_string_drop_prefix_p2, leanto_impl_string_drop_prefix_s, leanto_impl_string_drop_prefix_s2, leanto_impl_string_drop_suffix_p, leanto_impl_string_drop_suffix_p2, leanto_impl_string_drop_suffix_s, leanto_impl_string_drop_suffix_s2, leanto_impl_string_replace_p, leanto_impl_string_take_end, leanto_impl_string_take_end_while_s, leanto_impl_string_take_while_s, leanto_impl_string_to_nat_, leanto_impl_string_trim_ascii_end, list_drop_while, list_is_prefix_of, list_is_prefix_of_, list_is_suffix_of_, list_take_while_tr};
 
 /// Lean: `Fixtures.Strs.br` (Fixtures/Strs.lean:13)
-pub(crate) fn br(s: String) -> String {
-    String::from("[") + &s + "]"
+pub(crate) fn br(s: &str) -> String {
+    String::from("[") + s + "]"
 }
 
 /// Lean: `Fixtures.Strs.brOpt` (Fixtures/Strs.lean:15)
 pub(crate) fn br_opt(o: Option<String>) -> String {
     match o {
         None => String::from("none"),
-        Some(val) => br(val),
+        Some(val) => br(&val),
     }
 }
 
+/// The three pattern kinds of one operation.
+///
 /// Lean: `Fixtures.Strs.kinds` (Fixtures/Strs.lean:17)
-pub(crate) fn kinds(str: String, chr: String, prd: String) -> String {
-    str + " char=" + &chr + " pred=" + &prd
+pub(crate) fn kinds(str: String, chr: &str, prd: &str) -> String {
+    str + " char=" + chr + " pred=" + prd
 }
 
 /// Lean: `Fixtures.Strs.runStrs` (Fixtures/Strs.lean:20)
@@ -43,24 +45,28 @@ pub fn run_strs(op: String, arg: String) -> String {
                     if tail4.is_empty() {
                         let b = rt::str_chars(&head2);
                         let c = b.head_d(' ');
-                        let x18 = leanto_impl_string_to_nat_(head4);
+                        let x18 = leanto_impl_string_to_nat_(&head4);
                         let y = x18.unwrap_or(Nat::from(0));
-                        if op == "take" { br(rt::str_chars(&head).take(&y).iter().collect::<String>()) } else if op == "drop" { br(rt::str_chars(&head).drop(&y).iter().collect::<String>()) } else if op == "takeEnd" { br(leanto_impl_string_take_end(head, y)) } else if op == "dropEnd" { br(leanto_impl_string_drop_end(head, y)) } else if op == "takeWhile" {
-                            kinds(br(leanto_impl_string_take_while_s(head.clone(), head2)), br(list_take_while_tr(Arc::new(move |x_1: char| x_1 == c), rt::str_chars(&head)).iter().collect::<String>()), br(list_take_while_tr(Arc::new(move |c2: char| '0' <= c2 && c2 <= '9'), rt::str_chars(&head)).iter().collect::<String>()))
+                        if op == "take" {
+                            br(&rt::str_chars(&head).take(&y).iter().collect::<String>())
+                        } else if op == "drop" {
+                            br(&rt::str_chars(&head).drop(&y).iter().collect::<String>())
+                        } else if op == "takeEnd" { br(&leanto_impl_string_take_end(&head, y)) } else if op == "dropEnd" { br(&leanto_impl_string_drop_end(&head, y)) } else if op == "takeWhile" {
+                            kinds(br(&leanto_impl_string_take_while_s(&head, &head2)), &br(&list_take_while_tr(Arc::new(move |x_1: char| x_1 == c), rt::str_chars(&head)).iter().collect::<String>()), &br(&list_take_while_tr(Arc::new(move |c2: char| '0' <= c2 && c2 <= '9'), rt::str_chars(&head)).iter().collect::<String>()))
                         } else if op == "dropWhile" {
-                            kinds(br(leanto_impl_drop_repeats(rt::str_chars(&head), rt::str_chars(&head2)).iter().collect::<String>()), br(list_drop_while(Arc::new(move |x_2: char| x_2 == c), rt::str_chars(&head)).iter().collect::<String>()), br(list_drop_while(Arc::new(move |c3: char| '0' <= c3 && c3 <= '9'), rt::str_chars(&head)).iter().collect::<String>()))
+                            kinds(br(&leanto_impl_drop_repeats(rt::str_chars(&head), rt::str_chars(&head2)).iter().collect::<String>()), &br(&list_drop_while(Arc::new(move |x_2: char| x_2 == c), rt::str_chars(&head)).iter().collect::<String>()), &br(&list_drop_while(Arc::new(move |c3: char| '0' <= c3 && c3 <= '9'), rt::str_chars(&head)).iter().collect::<String>()))
                         } else if op == "takeEndWhile" {
-                            kinds(br(leanto_impl_string_take_end_while_s(head.clone(), head2)), br(list_take_while_tr(Arc::new(move |x_3: char| x_3 == c), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>()), br(list_take_while_tr(Arc::new(move |c4: char| '0' <= c4 && c4 <= '9'), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>()))
+                            kinds(br(&leanto_impl_string_take_end_while_s(&head, &head2)), &br(&list_take_while_tr(Arc::new(move |x_3: char| x_3 == c), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>()), &br(&list_take_while_tr(Arc::new(move |c4: char| '0' <= c4 && c4 <= '9'), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>()))
                         } else if op == "dropEndWhile" {
-                            kinds(br(leanto_impl_drop_repeats(rt::str_chars(&head).reverse(), rt::str_chars(&head2).reverse()).reverse().iter().collect::<String>()), br(list_drop_while(Arc::new(move |x_4: char| x_4 == c), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>()), br(list_drop_while(Arc::new(move |c5: char| '0' <= c5 && c5 <= '9'), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>()))
+                            kinds(br(&leanto_impl_drop_repeats(rt::str_chars(&head).reverse(), rt::str_chars(&head2).reverse()).reverse().iter().collect::<String>()), &br(&list_drop_while(Arc::new(move |x_4: char| x_4 == c), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>()), &br(&list_drop_while(Arc::new(move |c5: char| '0' <= c5 && c5 <= '9'), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>()))
                         } else if op == "dropPrefix?" {
-                            kinds(br_opt(leanto_impl_string_drop_prefix_s(head.clone(), head2).map(f2.as_ref())), br_opt(leanto_impl_string_drop_prefix_p(head.clone(), Arc::new(move |x_5: char| x_5 == c)).map(f2.as_ref())), br_opt(leanto_impl_string_drop_prefix_p(head.clone(), Arc::new(move |c6: char| '0' <= c6 && c6 <= '9')).map(f2.as_ref())))
+                            kinds(br_opt(leanto_impl_string_drop_prefix_s(&head, &head2).map(f2.as_ref())), &br_opt(leanto_impl_string_drop_prefix_p(&head, Arc::new(move |x_5: char| x_5 == c)).map(f2.as_ref())), &br_opt(leanto_impl_string_drop_prefix_p(&head, Arc::new(move |c6: char| '0' <= c6 && c6 <= '9')).map(f2.as_ref())))
                         } else if op == "dropSuffix?" {
-                            kinds(br_opt(leanto_impl_string_drop_suffix_s(head.clone(), head2).map(f.as_ref())), br_opt(leanto_impl_string_drop_suffix_p(head.clone(), Arc::new(move |x_6: char| x_6 == c)).map(f.as_ref())), br_opt(leanto_impl_string_drop_suffix_p(head.clone(), Arc::new(move |c7: char| '0' <= c7 && c7 <= '9')).map(f.as_ref())))
+                            kinds(br_opt(leanto_impl_string_drop_suffix_s(&head, &head2).map(f.as_ref())), &br_opt(leanto_impl_string_drop_suffix_p(&head, Arc::new(move |x_6: char| x_6 == c)).map(f.as_ref())), &br_opt(leanto_impl_string_drop_suffix_p(&head, Arc::new(move |c7: char| '0' <= c7 && c7 <= '9')).map(f.as_ref())))
                         } else if op == "dropPrefix" {
-                            kinds(br(leanto_impl_string_drop_prefix_s2(head.clone(), head2)), br(leanto_impl_string_drop_prefix_p2(head.clone(), Arc::new(move |x_7: char| x_7 == c))), br(leanto_impl_string_drop_prefix_p2(head, Arc::new(move |c8: char| '0' <= c8 && c8 <= '9'))))
+                            kinds(br(&leanto_impl_string_drop_prefix_s2(head.clone(), &head2)), &br(&leanto_impl_string_drop_prefix_p2(head.clone(), Arc::new(move |x_7: char| x_7 == c))), &br(&leanto_impl_string_drop_prefix_p2(head.clone(), Arc::new(move |c8: char| '0' <= c8 && c8 <= '9'))))
                         } else if op == "dropSuffix" {
-                            kinds(br(leanto_impl_string_drop_suffix_s2(head.clone(), head2)), br(leanto_impl_string_drop_suffix_p2(head.clone(), Arc::new(move |x_8: char| x_8 == c))), br(leanto_impl_string_drop_suffix_p2(head, Arc::new(move |c9: char| '0' <= c9 && c9 <= '9'))))
+                            kinds(br(&leanto_impl_string_drop_suffix_s2(head.clone(), &head2)), &br(&leanto_impl_string_drop_suffix_p2(head.clone(), Arc::new(move |x_8: char| x_8 == c))), &br(&leanto_impl_string_drop_suffix_p2(head.clone(), Arc::new(move |c9: char| '0' <= c9 && c9 <= '9'))))
                         } else {
                             let y2: String;
                             if op == "startsWith" {
@@ -103,15 +109,15 @@ pub fn run_strs(op: String, arg: String) -> String {
                                             let y6 = if op == "all" {
                                                 if leanto_impl_drop_repeats(rt::str_chars(&head), rt::str_chars(&head2)).is_empty() { String::from("true") } else { String::from("false") }
                                             } else if op == "replace" {
-                                                return kinds(rt::str_replace(&head, &head2, &head3), leanto_impl_string_replace_p(head.clone(), Arc::new(move |x_9: char| x_9 == c), head3.clone()), leanto_impl_string_replace_p(head.clone(), Arc::new(move |c10: char| '0' <= c10 && c10 <= '9'), head3.clone()));
+                                                return kinds(rt::str_replace(&head, &head2, &head3), &leanto_impl_string_replace_p(&head, Arc::new(move |x_9: char| x_9 == c), head3.clone()), &leanto_impl_string_replace_p(&head, Arc::new(move |c10: char| '0' <= c10 && c10 <= '9'), head3.clone()));
                                             } else if op == "trim" {
-                                                return br(leanto_impl_string_trim_ascii_end(list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&head)).iter().collect::<String>())) + " start=" + &br(list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&head)).iter().collect::<String>()) + " end=" + &br(list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>());
+                                                return br(&leanto_impl_string_trim_ascii_end(&list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&head)).iter().collect::<String>())) + " start=" + &br(&list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&head)).iter().collect::<String>()) + " end=" + &br(&list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&head).reverse()).reverse().iter().collect::<String>());
                                             } else if op == "slices" {
-                                                let sl = leanto_impl_string_drop_end(rt::str_chars(&head).drop(&Nat::from(1)).iter().collect::<String>(), Nat::from(1));
+                                                let sl = leanto_impl_string_drop_end(&rt::str_chars(&head).drop(&Nat::from(1)).iter().collect::<String>(), Nat::from(1));
                                                 let y7 = if rt::str_contains(&sl, &head2) { String::from("true") } else { String::from("false") };
                                                 let y8 = if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a_4: char, b_4: char| a_4 == b_4)), rt::str_chars(&sl).head(), Some(c)) { String::from("true") } else { String::from("false") };
                                                 let y9 = if sl.is_empty() { String::from("true") } else { String::from("false") };
-                                                let x247 = br(rt::str_chars(&sl).take(&y).iter().collect::<String>()) + " " + &br(list_drop_while(Arc::new(move |x_10: char| x_10 == c), rt::str_chars(&sl)).iter().collect::<String>()) + " " + &br(leanto_impl_string_trim_ascii_end(list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&sl)).iter().collect::<String>())) + " " + &y7 + " " + &y8 + " " + &y9 + " ";
+                                                let x247 = br(&rt::str_chars(&sl).take(&y).iter().collect::<String>()) + " " + &br(&list_drop_while(Arc::new(move |x_10: char| x_10 == c), rt::str_chars(&sl)).iter().collect::<String>()) + " " + &br(&leanto_impl_string_trim_ascii_end(&list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&sl)).iter().collect::<String>())) + " " + &y7 + " " + &y8 + " " + &y9 + " ";
                                                 if sl == head2 {
                                                     return x247 + "true";
                                                 } else {
@@ -152,34 +158,34 @@ pub fn run_strs(op: String, arg: String) -> String {
                                             };
                                             let y19 = if rt::str_chars(&head).all(|x_11| x_11 == c) { String::from("true") } else { String::from("false") };
                                             if rt::str_chars(&head).all(|c12| '0' <= c12 && c12 <= '9') {
-                                                return kinds(y6, y19, String::from("true"));
+                                                return kinds(y6, &y19, "true");
                                             } else {
-                                                return kinds(y6, y19, String::from("false"));
+                                                return kinds(y6, &y19, "false");
                                             }
                                         }
                                         let y20 = if rt::str_chars(&head).any(|x_12| x_12 == c) { String::from("true") } else { String::from("false") };
                                         if rt::str_chars(&head).any(|c13| '0' <= c13 && c13 <= '9') {
-                                            return kinds(y5, y20, String::from("true"));
+                                            return kinds(y5, &y20, "true");
                                         } else {
-                                            return kinds(y5, y20, String::from("false"));
+                                            return kinds(y5, &y20, "false");
                                         }
                                     }
                                     let y21 = if rt::str_chars(&head).any(|x_13| x_13 == c) { String::from("true") } else { String::from("false") };
                                     if rt::str_chars(&head).any(|c14| '0' <= c14 && c14 <= '9') {
-                                        return kinds(y4, y21, String::from("true"));
+                                        return kinds(y4, &y21, "true");
                                     } else {
-                                        return kinds(y4, y21, String::from("false"));
+                                        return kinds(y4, &y21, "false");
                                     }
                                 }
                                 let y22 = if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a_5: char, b_5: char| a_5 == b_5)), rt::str_chars(&head).last(), Some(c)) { String::from("true") } else { String::from("false") };
-                                if leanto_impl_string_drop_suffix_p(head, Arc::new(move |c15: char| '0' <= c15 && c15 <= '9')).is_some() {
-                                    return kinds(y3, y22, String::from("true"));
+                                if leanto_impl_string_drop_suffix_p(&head, Arc::new(move |c15: char| '0' <= c15 && c15 <= '9')).is_some() {
+                                    return kinds(y3, &y22, "true");
                                 } else {
-                                    return kinds(y3, y22, String::from("false"));
+                                    return kinds(y3, &y22, "false");
                                 }
                             }
                             let y23 = if inst_b_eq_option_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a_6: char, b_6: char| a_6 == b_6)), rt::str_chars(&head).head(), Some(c)) { String::from("true") } else { String::from("false") };
-                            if leanto_impl_string_drop_prefix_p(head, Arc::new(move |c16: char| '0' <= c16 && c16 <= '9')).is_some() { kinds(y2, y23, String::from("true")) } else { kinds(y2, y23, String::from("false")) }
+                            if leanto_impl_string_drop_prefix_p(&head, Arc::new(move |c16: char| '0' <= c16 && c16 <= '9')).is_some() { kinds(y2, &y23, "true") } else { kinds(y2, &y23, "false") }
                         }
                     } else { String::from("bad arg") }
                 }

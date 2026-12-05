@@ -263,9 +263,11 @@ open Std
   u : Option Unit
   uSome : Bool
 
-/-- (`some (some n)` is `some n`; written with `getD` because the generated
-Rust of a `match` here is not clippy-clean: audit/fuzz/REPORT.md, R1.) -/
-def flatten (o : Option (Option Nat)) : Option Nat := o.getD none
+/-- `some (some n)` is `some n`. With `eOpt` and `findC` below, a shape
+whose Rust clippy rejected (`question_mark`, `manual_ok_err`,
+`map_identity`: audit/fuzz/REPORT.md FZ-14). -/
+def flatten (o : Option (Option Nat)) : Option Nat :=
+  match o with | some (some n) => some n | _ => none
 
 @[leanto] def optProbe (x : OptIn) : OptOut :=
   let flat := x.xs.map flatten
@@ -277,7 +279,7 @@ def flatten (o : Option (Option Nat)) : Option Nat := o.getD none
     | none => pure none
   { xs := x.xs, flat, somes := (flat.filter Option.isSome).length,
     firstSome := x.xs.find? (fun o => o.isSome), sum := flat.foldl (fun acc o => acc + o.getD 0) 0,
-    e := x.e, eMapped, eBound, eOpt := (match x.e with | .ok v => some v | .error e => if e == "" then some none else none),
+    e := x.e, eMapped, eBound, eOpt := (match x.e with | .ok v => some v | .error _ => none),
     o := x.o, oJoin := (x.o.bind id).bind id,
     oDepth := (match x.o with | none => 0 | some none => 1 | some (some none) => 2 | some (some (some _)) => 3),
     u := x.u, uSome := x.u.isSome }
@@ -368,7 +370,7 @@ def flatten (o : Option (Option Nat)) : Option Nat := o.getD none
     dropEnd := (s.dropEnd x.n).copy, 
     join := x.r.intercalate [s, x.p, s], lt := s < x.p, le := s ≤ x.p, eq := s == x.p, cmp := compare s x.p,
     toNatOpt := s.toNat?, toIntOpt := s.toInt?, trim := s.trimAscii.copy, front := s.front, back := s.back,
-    get := String.Pos.Raw.get s ⟨x.n⟩, findC := (s.find? x.c).map (·.offset.byteIdx * 2) }
+    get := String.Pos.Raw.get s ⟨x.n⟩, findC := (s.find? x.c).map (·.offset.byteIdx) }
 
 /-! ## Lean's string functions through `Fixtures.Strs`, `Fixtures.StrPos`
 and `Fixtures.Cases` (every byte offset, slices, patterns) -/

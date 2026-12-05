@@ -27,36 +27,39 @@ pub enum Dir {
 
 /// JSON codec of `Rate` (Lean `Fixtures.JsonNames.Rate`, docs/design.md §3.5).
 pub fn rate_codec() -> crate::rt::Codec<Rate> {
-    crate::rt::Codec::new(
-        |v: &Rate, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "δ");
-            crate::rt::nat_codec().encode_into(&v.d, out);
-            out.push(',');
-            crate::rt::json_key(out, "x'");
-            crate::rt::nat_codec().encode_into(&v.x_, out);
-            out.push(',');
-            crate::rt::json_key(out, "_hidden");
-            crate::rt::nat_codec().encode_into(&v.hidden, out);
-            out.push(',');
-            crate::rt::json_key(out, "__proto__");
-            crate::rt::string_codec().encode_into(&v.proto_, out);
-            out.push(',');
-            crate::rt::json_key(out, "get?");
-            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.get_, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Rate, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Rate (an object)")?;
-            Ok(Rate {
-                d: crate::rt::decode_field(o, path, "δ", &crate::rt::nat_codec())?,
-                x_: crate::rt::decode_field(o, path, "x'", &crate::rt::nat_codec())?,
-                hidden: crate::rt::decode_field(o, path, "_hidden", &crate::rt::nat_codec())?,
-                proto_: crate::rt::decode_field(o, path, "__proto__", &crate::rt::string_codec())?,
-                get_: crate::rt::decode_field(o, path, "get?", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Rate>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Rate, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "δ");
+                crate::rt::nat_codec().encode_into(&v.d, out);
+                out.push(',');
+                crate::rt::json_key(out, "x'");
+                crate::rt::nat_codec().encode_into(&v.x_, out);
+                out.push(',');
+                crate::rt::json_key(out, "_hidden");
+                crate::rt::nat_codec().encode_into(&v.hidden, out);
+                out.push(',');
+                crate::rt::json_key(out, "__proto__");
+                crate::rt::string_codec().encode_into(&v.proto_, out);
+                out.push(',');
+                crate::rt::json_key(out, "get?");
+                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.get_, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Rate, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Rate (an object)")?;
+                Ok(Rate {
+                    d: crate::rt::decode_field(o, path, "δ", &crate::rt::nat_codec())?,
+                    x_: crate::rt::decode_field(o, path, "x'", &crate::rt::nat_codec())?,
+                    hidden: crate::rt::decode_field(o, path, "_hidden", &crate::rt::nat_codec())?,
+                    proto_: crate::rt::decode_field(o, path, "__proto__", &crate::rt::string_codec())?,
+                    get_: crate::rt::decode_field(o, path, "get?", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Rate {
@@ -74,54 +77,57 @@ impl Rate {
 
 /// JSON codec of `Shape` (Lean `Fixtures.JsonNames.Shape`, docs/design.md §3.5).
 pub fn shape_codec() -> crate::rt::Codec<Shape> {
-    crate::rt::Codec::new(
-        |v: &Shape, out: &mut String| {
-            match v {
-                Shape::Circle { r } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "circle'");
-                    out.push(',');
-                    crate::rt::json_key(out, "r");
-                    crate::rt::nat_codec().encode_into(r, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Shape>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Shape, out: &mut String| {
+                match v {
+                    Shape::Circle { r: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "circle'");
+                        out.push(',');
+                        crate::rt::json_key(out, "r");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Shape::Square { side: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "_square");
+                        out.push(',');
+                        crate::rt::json_key(out, "side");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Shape::C { d: f0, x_: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "γ");
+                        out.push(',');
+                        crate::rt::json_key(out, "δ");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "x'");
+                        crate::rt::string_codec().encode_into(f1, out);
+                        out.push('}');
+                    }
                 }
-                Shape::Square { side } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "_square");
-                    out.push(',');
-                    crate::rt::json_key(out, "side");
-                    crate::rt::nat_codec().encode_into(side, out);
-                    out.push('}');
-                }
-                Shape::C { d, x_ } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "γ");
-                    out.push(',');
-                    crate::rt::json_key(out, "δ");
-                    crate::rt::nat_codec().encode_into(d, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "x'");
-                    crate::rt::string_codec().encode_into(x_, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle'", "_square", "γ"])? {
-                0 => Shape::Circle {
-                    r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
-                },
-                1 => Shape::Square {
-                    side: crate::rt::decode_field(o, path, "side", &crate::rt::nat_codec())?,
-                },
-                _ => Shape::C {
-                    d: crate::rt::decode_field(o, path, "δ", &crate::rt::nat_codec())?,
-                    x_: crate::rt::decode_field(o, path, "x'", &crate::rt::string_codec())?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle'", "_square", "γ"])? {
+                    0 => Shape::Circle {
+                        r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
+                    },
+                    1 => Shape::Square {
+                        side: crate::rt::decode_field(o, path, "side", &crate::rt::nat_codec())?,
+                    },
+                    _ => Shape::C {
+                        d: crate::rt::decode_field(o, path, "δ", &crate::rt::nat_codec())?,
+                        x_: crate::rt::decode_field(o, path, "x'", &crate::rt::string_codec())?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Shape {
@@ -139,22 +145,25 @@ impl Shape {
 
 /// JSON codec of `Dir` (Lean `Fixtures.JsonNames.Dir`, docs/design.md §3.5).
 pub fn dir_codec() -> crate::rt::Codec<Dir> {
-    crate::rt::Codec::new(
-        |v: &Dir, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Dir::North => "north'",
-                Dir::South => "_south",
-                Dir::X => "η",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Dir, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Dir", &["north'", "_south", "η"])? {
-                0 => Dir::North,
-                1 => Dir::South,
-                _ => Dir::X,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Dir>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Dir, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Dir::North => "north'",
+                    Dir::South => "_south",
+                    Dir::X => "η",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Dir, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Dir", &["north'", "_south", "η"])? {
+                    0 => Dir::North,
+                    1 => Dir::South,
+                    _ => Dir::X,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Dir {
@@ -192,6 +201,8 @@ pub fn mk_dir(n: Nat) -> Dir {
     if x2 == 0 { Dir::North } else if x2 == 1 { Dir::South } else { Dir::X }
 }
 
+/// Lean reads the renamed fields as any other.
+///
 /// Lean: `Fixtures.JsonNames.rateSum` (Fixtures/JsonNames.lean:41)
 pub fn rate_sum(r: Rate) -> Nat {
     r.d + r.x_ + r.hidden + rt::str_length(&r.proto_)

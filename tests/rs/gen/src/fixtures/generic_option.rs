@@ -2,19 +2,19 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::lean::{BEq, inst_to_string_nat, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string};
+use crate::lean::{BEq, inst_b_eq_of_decidable_eq, inst_b_eq_option, inst_to_string_nat, inst_to_string_string, leanto_impl_string_to_nat_, list_elem_at_option_t, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct HolderAtOptionT<T> {
-    pub v: Option<Option<T>>,
-    pub all: List<Option<T>>,
+pub struct HolderAtOptionT<T_> {
+    pub v: Option<Option<T_>>,
+    pub all: List<Option<T_>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[allow(dead_code)]
-pub(crate) struct TrailAtOptionT<T> {
-    pub log: List<Option<T>>,
-    pub last: Option<Option<T>>,
+pub(crate) struct TrailAtOptionT<T_> {
+    pub log: List<Option<T_>>,
+    pub last: Option<Option<T_>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -28,39 +28,39 @@ pub(crate) struct Boxes<B> {
 #[allow(dead_code)]
 pub(crate) enum Tree<A> {
     Leaf,
-    Node { l: Box<Tree<A>>, v: A, r: Box<Tree<A>> },
+    Node { l: Arc<Tree<A>>, v: A, r: Arc<Tree<A>> },
 }
 
 /// JSON codec of `HolderAtOptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5).
-pub fn holder_at_option_t_codec<T: 'static>(c_t: crate::rt::Codec<T>) -> crate::rt::Codec<HolderAtOptionT<T>> {
-    let (e_t, d_t) = (c_t.clone(), c_t);
+pub fn holder_at_option_t_codec<T_: 'static>(c_t_: crate::rt::Codec<T_>) -> crate::rt::Codec<HolderAtOptionT<T_>> {
+    let (e_t_, d_t_) = (c_t_.clone(), c_t_);
     crate::rt::Codec::new(
-        move |v: &HolderAtOptionT<T>, out: &mut String| {
+        move |v: &HolderAtOptionT<T_>, out: &mut String| {
             out.push('{');
             crate::rt::json_key(out, "v");
-            crate::rt::option_codec(crate::rt::option_codec(e_t.clone())).encode_into(&v.v, out);
+            crate::rt::option_codec(crate::rt::option_codec(e_t_.clone())).encode_into(&v.v, out);
             out.push(',');
             crate::rt::json_key(out, "all");
-            crate::rt::list_codec(crate::rt::option_codec(e_t.clone())).encode_into(&v.all, out);
+            crate::rt::list_codec(crate::rt::option_codec(e_t_.clone())).encode_into(&v.all, out);
             out.push('}');
         },
-        move |j: &crate::rt::JsonValue, path: &str| -> Result<HolderAtOptionT<T>, crate::rt::DecodeError> {
+        move |j: &crate::rt::JsonValue, path: &str| -> Result<HolderAtOptionT<T_>, crate::rt::DecodeError> {
             let o = crate::rt::decode_object(j, path, "a Holder_at_OptionT (an object)")?;
             Ok(HolderAtOptionT {
-                v: crate::rt::decode_field(o, path, "v", &crate::rt::option_codec(crate::rt::option_codec(d_t.clone())))?,
-                all: crate::rt::decode_field(o, path, "all", &crate::rt::list_codec(crate::rt::option_codec(d_t.clone())))?,
+                v: crate::rt::decode_field(o, path, "v", &crate::rt::option_codec(crate::rt::option_codec(d_t_.clone())))?,
+                all: crate::rt::decode_field(o, path, "all", &crate::rt::list_codec(crate::rt::option_codec(d_t_.clone())))?,
             })
         },
     )
 }
 
-/// Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44)
-pub(crate) fn holder_last_at_option_t<T: Clone>(h: HolderAtOptionT<T>) -> HolderAtOptionT<T> {
+/// Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:54)
+pub(crate) fn holder_last_at_option_t<T_: Clone>(h: HolderAtOptionT<T_>) -> HolderAtOptionT<T_> {
     HolderAtOptionT { v: last_of_at_option_t(h.all.clone()), all: h.all.clone() }
 }
 
 /// Lean: `Fixtures.GenericOption.lastAcc._boxed.OptionT` (Fixtures/GenericOption.lean:17)
-pub(crate) fn last_acc_at_option_t<T: Clone>(mut acc: Option<Option<T>>, x: List<Option<T>>) -> Option<Option<T>> {
+pub(crate) fn last_acc_at_option_t<T_: Clone>(mut acc: Option<Option<T_>>, x: List<Option<T_>>) -> Option<Option<T_>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -74,7 +74,7 @@ pub(crate) fn last_acc_at_option_t<T: Clone>(mut acc: Option<Option<T>>, x: List
 }
 
 /// Lean: `Fixtures.GenericOption.lastOf._boxed.OptionOptionT` (Fixtures/GenericOption.lean:11)
-pub(crate) fn last_of_at_option_option_t<T: Clone>(x: List<Option<Option<T>>>) -> Option<Option<Option<T>>> {
+pub(crate) fn last_of_at_option_option_t<T_: Clone>(x: List<Option<Option<T_>>>) -> Option<Option<Option<T_>>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -92,7 +92,7 @@ pub(crate) fn last_of_at_option_option_t<T: Clone>(x: List<Option<Option<T>>>) -
 }
 
 /// Lean: `Fixtures.GenericOption.lastOf._boxed.OptionT` (Fixtures/GenericOption.lean:11)
-pub(crate) fn last_of_at_option_t<T: Clone>(x: List<Option<T>>) -> Option<Option<T>> {
+pub(crate) fn last_of_at_option_t<T_: Clone>(x: List<Option<T_>>) -> Option<Option<T_>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -125,19 +125,19 @@ pub(crate) fn last_of_at_unit(x: List<()>) -> Option<()> {
 }
 
 /// Lean: `Fixtures.GenericOption.lastTwo._boxed.OptionT` (Fixtures/GenericOption.lean:27)
-pub(crate) fn last_two_at_option_t<T: Clone>(xs: List<Option<T>>) -> (Option<Option<T>>, Option<Option<T>>) {
+pub(crate) fn last_two_at_option_t<T_: Clone>(xs: List<Option<T_>>) -> (Option<Option<T_>>, Option<Option<T_>>) {
     (last_of_at_option_t(xs.clone()), last_of_at_option_t(xs.clone().drop(&Nat::from(1)).reverse()))
 }
 
 /// Lean: `Fixtures.GenericOption.lookup._boxed.OptionT` (Fixtures/GenericOption.lean:22)
-pub(crate) fn lookup_at_option_t<A: Clone, T: Clone>(inst: BEq<A>, k: A, x: List<(A, Option<T>)>) -> Option<Option<T>> {
+pub(crate) fn lookup_at_option_t<A: Clone, T_: Clone>(inst: BEq<A>, k: A, x: List<(A, Option<T_>)>) -> Option<Option<T_>> {
     let mut i = 0;
     loop {
         if i >= x.len() {
             return None;
         } else {
             let head = x[i].clone();
-            if (inst.beq)(head.0.clone(), k.clone()) {
+            if (inst.beq)(head.0, k.clone()) {
                 return Some(head.1);
             } else {
                 i += 1;
@@ -147,22 +147,61 @@ pub(crate) fn lookup_at_option_t<A: Clone, T: Clone>(inst: BEq<A>, k: A, x: List
     }
 }
 
-/// Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96)
-pub(crate) fn pick_at_option_t<T: Clone + 'static>(sel: Arc<dyn Fn(List<Option<T>>) -> Option<Option<T>>>, xs: List<Option<T>>) -> Option<Option<T>> {
+/// Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:106)
+pub(crate) fn pick_at_option_t<T_: Clone + Send + Sync + 'static>(sel: Arc<dyn Fn(List<Option<T_>>) -> Option<Option<T_>> + Send + Sync>, xs: List<Option<T_>>) -> Option<Option<T_>> {
     sel(xs)
 }
 
-/// Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75)
-pub(crate) fn some_last_at_option_t<T: Clone + 'static>(xs: List<Option<T>>) -> Option<Option<Option<T>>> {
+/// Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:85)
+pub(crate) fn some_last_at_option_t<T_: Clone + Send + Sync + 'static>(xs: List<Option<T_>>) -> Option<Option<Option<T_>>> {
     last_of_at_option_option_t(xs.map(|val| Some(val)))
 }
 
-/// Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:113)
-pub(crate) fn trail_step_at_option_t<T: Clone>(t2: TrailAtOptionT<T>, x: Option<T>) -> TrailAtOptionT<T> {
+/// Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:123)
+pub(crate) fn trail_step_at_option_t<T_: Clone>(t2: TrailAtOptionT<T_>, x: Option<T_>) -> TrailAtOptionT<T_> {
     TrailAtOptionT { log: t2.log.push(x.clone()), last: Some(x.clone()) }
 }
 
-/// Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)
+/// `some x` with `x : α`: at `α := Option Nat`, `some none`.
+///
+/// Lean: `Fixtures.GenericOption.lastOf` (Fixtures/GenericOption.lean:11)
+pub(crate) fn last_of<A: Clone>(x: List<A>) -> Option<A> {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return None;
+        } else {
+            let head = x[i].clone();
+            if i + 1 >= x.len() {
+                return Some(head);
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
+/// Comparing `Option α`s builds their `BEq` from `α`'s (in Rust a
+/// closure, which needs `α: Send + Sync + 'static`).
+///
+/// Lean: `Fixtures.GenericOption.hasSome` (Fixtures/GenericOption.lean:31)
+pub(crate) fn has_some<A: Clone + Send + Sync + 'static>(inst: BEq<A>, x: A, xs: List<Option<A>>) -> bool {
+    list_elem_at_option_t(inst_b_eq_option(inst), Some(x), xs)
+}
+
+/// A generic caller of `hasSome`, which needs the same of its `α`.
+///
+/// Lean: `Fixtures.GenericOption.hasSomeLast` (Fixtures/GenericOption.lean:35)
+pub(crate) fn has_some_last<A: Clone + Send + Sync + 'static>(inst: BEq<A>, xs: List<A>, ys: List<Option<A>>) -> bool {
+    let x = last_of(xs);
+    match x {
+        None => false,
+        Some(val) => has_some(inst, val, ys),
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:41)
 pub(crate) fn show_opt(x: Option<Nat>) -> String {
     match x {
         None => String::from("-"),
@@ -170,7 +209,7 @@ pub(crate) fn show_opt(x: Option<Nat>) -> String {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.showNested` (Fixtures/GenericOption.lean:35)
+/// Lean: `Fixtures.GenericOption.showNested` (Fixtures/GenericOption.lean:45)
 pub(crate) fn show_nested(x: Option<Option<Nat>>) -> String {
     match x {
         None => String::from("none"),
@@ -178,22 +217,27 @@ pub(crate) fn show_nested(x: Option<Option<Nat>>) -> String {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:47)
+/// Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:57)
 pub fn mk_holder(xs: List<Option<Nat>>) -> HolderAtOptionT<Nat> {
     holder_last_at_option_t(HolderAtOptionT { v: None, all: xs })
 }
 
-/// Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50)
+/// Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:60)
 pub fn show_holder(h: HolderAtOptionT<Nat>) -> String {
     String::from("v=") + &show_nested(h.v) + " all=" + &list_to_string(inst_to_string_string(), h.all.map(show_opt))
 }
 
-/// Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60)
+/// `lastOf (α := Option β)` inside generic code over `β`.
+///
+/// Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:70)
 pub(crate) fn last_of_opts<B: Clone>(xs: List<Option<B>>) -> Option<Option<B>> {
     last_of_at_option_t(xs)
 }
 
-/// Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63)
+/// A second generic layer over the first, and `lastAcc` (tail recursive,
+/// with an accumulator `Option (Option γ)`) at `α := Option γ`.
+///
+/// Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:73)
 pub(crate) fn last_of_opts2<C: Clone>(xs: List<Option<C>>) -> Option<Option<C>> {
     let x = last_of_opts(xs.clone());
     match x.clone() {
@@ -204,52 +248,74 @@ pub(crate) fn last_of_opts2<C: Clone>(xs: List<Option<C>>) -> Option<Option<C>> 
     }
 }
 
-/// Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71)
+/// Generic code calling generic code (`lastTwo`, which calls `lastOf`) at an
+/// `Option` of its parameter: a copy of a copy.
+///
+/// Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:81)
 pub(crate) fn last_two_opts<B: Clone>(xs: List<Option<B>>) -> (Option<Option<B>>, Option<Option<B>>) {
     last_two_at_option_t(xs)
 }
 
-/// Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75)
-pub(crate) fn some_last<B: Clone + 'static>(xs: List<B>) -> Option<Option<B>> {
+/// The `Option` is made by the generic code itself; at `β := Option Nat` the
+/// result nests three `Option`s.
+///
+/// Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:85)
+pub(crate) fn some_last<B: Clone + Send + Sync + 'static>(xs: List<B>) -> Option<Option<B>> {
     last_of_at_option_t(xs.map(|val| Some(val)))
 }
 
-/// Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79)
+/// Two type parameters, the second wrapped (`lookup (β := Option δ)`).
+///
+/// Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:89)
 pub(crate) fn lookup_opt<K: Clone, D: Clone>(inst: BEq<K>, k2: K, ps: List<(K, Option<D>)>) -> Option<Option<D>> {
     lookup_at_option_t(inst, k2, ps)
 }
 
-/// Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82)
+/// `Holder (Option β)` inside generic code over `β`: a copy of `Holder` that
+/// keeps `β` as its parameter.
+///
+/// Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:92)
 pub(crate) fn holder_opts<B: Clone>(xs: List<Option<B>>) -> HolderAtOptionT<B> {
     holder_last_at_option_t(HolderAtOptionT { v: None, all: xs })
 }
 
-/// Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86)
+/// Public: its result type is that copy, generic.
+///
+/// Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:96)
 pub fn holder_of_opts<B: Clone>(xs: List<Option<B>>) -> HolderAtOptionT<B> {
     holder_opts(xs)
 }
 
-/// Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94)
+/// Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:104)
 pub(crate) fn mk_boxes<B: Clone>(xs: List<Option<B>>) -> Boxes<B> {
     Boxes { inner: holder_opts(xs.clone()), count: xs.length() }
 }
 
-/// Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99)
-pub(crate) fn pick_last<B: Clone + 'static>(xs: List<Option<B>>) -> Option<Option<B>> {
-    pick_at_option_t(Arc::new(last_of_at_option_t) as Arc<dyn Fn(List<Option<B>>) -> Option<Option<B>>>, xs)
+/// `lastOf` itself passed as a value, at `α := Option β`.
+///
+/// Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:109)
+pub(crate) fn pick_last<B: Clone + Send + Sync + 'static>(xs: List<Option<B>>) -> Option<Option<B>> {
+    pick_at_option_t(Arc::new(last_of_at_option_t) as Arc<dyn Fn(List<Option<B>>) -> Option<Option<B>> + Send + Sync>, xs)
 }
 
-/// Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102)
-pub(crate) fn pick_mapped<B: Clone + 'static, C: Clone + 'static>(f: Arc<dyn Fn(B) -> C>, xs: List<Option<B>>) -> Option<Option<C>> {
-    pick_at_option_t(Arc::new(move |ys: List<Option<C>>| last_acc_at_option_t(None, ys)) as Arc<dyn Fn(List<Option<C>>) -> Option<Option<C>>>, xs.map(|x3| x3.map(f.as_ref())))
+/// A lambda at `α := Option γ`, and one over `β → γ` inside it.
+///
+/// Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:112)
+pub(crate) fn pick_mapped<B: Clone + Send + Sync + 'static, C: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(B) -> C + Send + Sync>, xs: List<Option<B>>) -> Option<Option<C>> {
+    pick_at_option_t(Arc::new(move |ys: List<Option<C>>| last_acc_at_option_t(None, ys)) as Arc<dyn Fn(List<Option<C>>) -> Option<Option<C>> + Send + Sync>, xs.map(|x3| x3.map(f.as_ref())))
 }
 
-/// Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)
-pub(crate) fn trail_opts<B: Clone + 'static>(xs: List<Option<B>>) -> TrailAtOptionT<B> {
+/// The copy of `trailStep` folded over `xs`: its state is owned, so the
+/// log is pushed in place.
+///
+/// Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:126)
+pub(crate) fn trail_opts<B: Clone + Send + Sync + 'static>(xs: List<Option<B>>) -> TrailAtOptionT<B> {
     xs.fold(TrailAtOptionT { log: List::new(), last: None }, trail_step_at_option_t)
 }
 
-/// Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121)
+/// A tail-recursive loop over the copy, from a state the caller passes.
+///
+/// Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:131)
 pub(crate) fn trail_loop<B: Clone>(mut t: TrailAtOptionT<B>, x: List<Option<B>>) -> TrailAtOptionT<B> {
     let mut i = 0;
     loop {
@@ -263,12 +329,12 @@ pub(crate) fn trail_loop<B: Clone>(mut t: TrailAtOptionT<B>, x: List<Option<B>>)
     }
 }
 
-/// Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:126)
+/// Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:136)
 pub(crate) fn show_trail(t: TrailAtOptionT<Nat>) -> String {
     list_to_string(inst_to_string_string(), t.log.map(show_opt)) + " " + &show_nested(t.last)
 }
 
-/// Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:129)
+/// Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:139)
 pub(crate) fn show_nested3(x: Option<Option<Option<Nat>>>) -> String {
     match x {
         None => String::from("none"),
@@ -276,12 +342,12 @@ pub(crate) fn show_nested3(x: Option<Option<Option<Nat>>>) -> String {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)
+/// Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:143)
 pub(crate) fn show_boxes(b: Boxes<Nat>) -> String {
     String::from("count=") + &b.count.to_string() + " v=" + &show_nested(b.inner.v) + " all=" + &list_to_string(inst_to_string_string(), b.inner.all.map(show_opt))
 }
 
-/// Lean: `Fixtures.GenericOption.Tree.insert` (Fixtures/GenericOption.lean:144)
+/// Lean: `Fixtures.GenericOption.Tree.insert` (Fixtures/GenericOption.lean:154)
 pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
     let mut r_stack: List<Tree<Nat>> = List::new();
     let mut v_stack: List<Nat> = List::new();
@@ -291,7 +357,7 @@ pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
     loop {
         match x.clone() {
             Tree::Leaf => {
-                let mut result = Tree::Node { l: Box::new(Tree::Leaf), v: x2, r: Box::new(Tree::Leaf) };
+                let mut result = Tree::Node { l: Arc::new(Tree::Leaf), v: x2, r: Arc::new(Tree::Leaf) };
                 loop {
                     if depth == 0 {
                         return result;
@@ -302,13 +368,13 @@ pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
                             let r4 = r_stack.take_last();
                             let v2 = v_stack.take_last();
                             let r22 = result;
-                            result = Tree::Node { l: Box::new(r22), v: v2, r: Box::new(r4) };
+                            result = Tree::Node { l: Arc::new(r22), v: v2, r: Arc::new(r4) };
                             continue;
                         } else if site == 1 {
                             let l2 = l_stack.take_last();
                             let v3 = v_stack.take_last();
                             let r32 = result;
-                            result = Tree::Node { l: Box::new(l2), v: v3, r: Box::new(r32) };
+                            result = Tree::Node { l: Arc::new(l2), v: v3, r: Arc::new(r32) };
                             continue;
                         } else {
                             unreachable!();
@@ -317,8 +383,8 @@ pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
                 }
             }
             Tree::Node { l, v, r } => {
-                let l = *l;
-                let r = *r;
+                let l = Arc::unwrap_or_clone(l);
+                let r = Arc::unwrap_or_clone(r);
                 if x2 < v {
                     r_stack = r_stack.push(r);
                     v_stack = v_stack.push(v);
@@ -345,13 +411,13 @@ pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
                                 let r5 = r_stack.take_last();
                                 let v4 = v_stack.take_last();
                                 let r23 = result2;
-                                result2 = Tree::Node { l: Box::new(r23), v: v4, r: Box::new(r5) };
+                                result2 = Tree::Node { l: Arc::new(r23), v: v4, r: Arc::new(r5) };
                                 continue;
                             } else if site2 == 1 {
                                 let l3 = l_stack.take_last();
                                 let v5 = v_stack.take_last();
                                 let r33 = result2;
-                                result2 = Tree::Node { l: Box::new(l3), v: v5, r: Box::new(r33) };
+                                result2 = Tree::Node { l: Arc::new(l3), v: v5, r: Arc::new(r33) };
                                 continue;
                             } else {
                                 unreachable!();
@@ -364,12 +430,16 @@ pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149)
+/// Recursive, generic over `Tree α`.
+///
+/// Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:159)
 pub(crate) fn tree_to_list<A: Clone>(x: Tree<A>) -> List<A> {
     tree_to_list_rec(x, 0)
 }
 
-/// Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149)
+/// Recursive, generic over `Tree α`.
+///
+/// Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:159)
 pub(crate) fn tree_to_list_loop<A: Clone>(x: Tree<A>) -> List<A> {
     let mut frames: List<u64> = List::new();
     let mut tree_stack: List<Tree<A>> = List::new();
@@ -392,8 +462,8 @@ pub(crate) fn tree_to_list_loop<A: Clone>(x: Tree<A>) -> List<A> {
                     }
                 }
                 Tree::Node { l: l2, v: v2, r: r2 } => {
-                    let l2 = *l2;
-                    let r2 = *r2;
+                    let l2 = Arc::unwrap_or_clone(l2);
+                    let r2 = Arc::unwrap_or_clone(r2);
                     val_stack = val_stack.push(v2);
                     tree_stack = tree_stack.push(r2);
                     frames = frames.push(1u64);
@@ -428,13 +498,15 @@ pub(crate) fn tree_to_list_loop<A: Clone>(x: Tree<A>) -> List<A> {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149)
+/// Recursive, generic over `Tree α`.
+///
+/// Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:159)
 pub(crate) fn tree_to_list_rec<A: Clone>(x: Tree<A>, depth: usize) -> List<A> {
     match x {
         Tree::Leaf => List::new(),
         Tree::Node { l, v, r } => {
-            let l = *l;
-            let r = *r;
+            let l = Arc::unwrap_or_clone(l);
+            let r = Arc::unwrap_or_clone(r);
             let to_list = if depth < 200 { tree_to_list_rec(l, depth + 1) } else { tree_to_list_loop(l) };
             let to_list2 = if depth < 200 { tree_to_list_rec(r, depth + 1) } else { tree_to_list_loop(r) };
             to_list.append(List::cons(v, List::new())).append(to_list2)
@@ -442,21 +514,27 @@ pub(crate) fn tree_to_list_rec<A: Clone>(x: Tree<A>, depth: usize) -> List<A> {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.Tree.isLeaf` (Fixtures/GenericOption.lean:154)
+/// Not recursive.
+///
+/// Lean: `Fixtures.GenericOption.Tree.isLeaf` (Fixtures/GenericOption.lean:164)
 pub(crate) fn tree_is_leaf<A: Clone>(x: Tree<A>) -> bool {
     matches!(x, Tree::Leaf)
 }
 
-/// Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159)
-pub(crate) fn tree_map<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> B>, x: Tree<A>) -> Tree<B> {
+/// Two type parameters.
+///
+/// Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:169)
+pub(crate) fn tree_map<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(A) -> B + Send + Sync>, x: Tree<A>) -> Tree<B> {
     tree_map_rec(f, x, 0)
 }
 
-/// Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159)
-pub(crate) fn tree_map_loop<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> B>, x: Tree<A>) -> Tree<B> {
+/// Two type parameters.
+///
+/// Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:169)
+pub(crate) fn tree_map_loop<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(A) -> B + Send + Sync>, x: Tree<A>) -> Tree<B> {
     let mut frames: List<u64> = List::new();
     let mut tree_stack: List<Tree<A>> = List::new();
-    let mut fn_stack: List<Arc<dyn Fn(A) -> B>> = List::new();
+    let mut fn_stack: List<Arc<dyn Fn(A) -> B + Send + Sync>> = List::new();
     let mut tree_stack2: List<Tree<B>> = List::new();
     let mut val_stack: List<A> = List::new();
     fn_stack = fn_stack.push(f);
@@ -478,8 +556,8 @@ pub(crate) fn tree_map_loop<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn F
                     }
                 }
                 Tree::Node { l: l2, v: v2, r: r2 } => {
-                    let l2 = *l2;
-                    let r2 = *r2;
+                    let l2 = Arc::unwrap_or_clone(l2);
+                    let r2 = Arc::unwrap_or_clone(r2);
                     fn_stack = fn_stack.push(f2.clone());
                     val_stack = val_stack.push(v2);
                     tree_stack = tree_stack.push(r2);
@@ -509,9 +587,9 @@ pub(crate) fn tree_map_loop<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn F
             let f4 = fn_stack.take_last();
             let map8 = tree_stack2.take_last();
             if frames.is_empty() {
-                return Tree::Node { l: Box::new(map8), v: f4(v4), r: Box::new(map7) };
+                return Tree::Node { l: Arc::new(map8), v: f4(v4), r: Arc::new(map7) };
             } else {
-                tree_stack2 = tree_stack2.push(Tree::Node { l: Box::new(map8), v: f4(v4), r: Box::new(map7) });
+                tree_stack2 = tree_stack2.push(Tree::Node { l: Arc::new(map8), v: f4(v4), r: Arc::new(map7) });
                 pc = frames.last().unwrap();
                 frames = frames.pop();
                 continue;
@@ -520,21 +598,25 @@ pub(crate) fn tree_map_loop<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn F
     }
 }
 
-/// Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159)
-pub(crate) fn tree_map_rec<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> B>, x: Tree<A>, depth: usize) -> Tree<B> {
+/// Two type parameters.
+///
+/// Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:169)
+pub(crate) fn tree_map_rec<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(A) -> B + Send + Sync>, x: Tree<A>, depth: usize) -> Tree<B> {
     match x {
         Tree::Leaf => Tree::Leaf,
         Tree::Node { l, v, r } => {
-            let l = *l;
-            let r = *r;
+            let l = Arc::unwrap_or_clone(l);
+            let r = Arc::unwrap_or_clone(r);
             let map = if depth < 200 { tree_map_rec(f.clone(), l, depth + 1) } else { tree_map_loop(f.clone(), l) };
             let map2 = if depth < 200 { tree_map_rec(f.clone(), r, depth + 1) } else { tree_map_loop(f.clone(), r) };
-            Tree::Node { l: Box::new(map), v: f(v), r: Box::new(map2) }
+            Tree::Node { l: Arc::new(map), v: f(v), r: Arc::new(map2) }
         }
     }
 }
 
-/// Lean: `Fixtures.GenericOption.treeOpt` (Fixtures/GenericOption.lean:164)
+/// Called with `none`: the type argument is seen nowhere else.
+///
+/// Lean: `Fixtures.GenericOption.treeOpt` (Fixtures/GenericOption.lean:174)
 pub(crate) fn tree_opt<A: Clone>(x: Option<Tree<A>>) -> String {
     match x {
         None => String::from("none"),
@@ -544,23 +626,29 @@ pub(crate) fn tree_opt<A: Clone>(x: Option<Tree<A>>) -> String {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:169)
-pub(crate) fn parse_opt(s: String) -> Option<Nat> {
+/// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:179)
+pub(crate) fn parse_opt(s: &str) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
-/// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:171)
+/// Comma-separated numbers, `-` for `none`.
+///
+/// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:181)
 pub fn parse_opts(arg: String) -> List<Option<Nat>> {
-    if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")).map(parse_opt) }
+    if arg.is_empty() { List::new() } else {
+        rt::str_split_on(&arg, &String::from(",")).map(|s| parse_opt(&s))
+    }
 }
 
-/// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:175)
+/// `runGeneric w arg`: `arg` is `parseOpts`'s.
+///
+/// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:185)
 pub fn run_generic(w: String, arg: String) -> String {
     let x21 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };
     let xs = parse_opts(arg);
     if w == "last" { show_nested(last_of_at_option_t(xs)) } else if w == "acc" { show_nested(last_acc_at_option_t(None, xs)) } else if w == "lookup" {
         show_nested(lookup_at_option_t(x21, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x16| {
-            let fst2 = x16.0.clone();
+            let fst2 = x16.0;
             let snd2 = x16.1;
             (String::from("k") + &snd2.to_string(), fst2)
         })))
@@ -579,12 +667,18 @@ pub fn run_generic(w: String, arg: String) -> String {
         })))
     } else if w == "someLast3" { show_nested3(some_last_at_option_t(xs)) } else if w == "lookupOpt" {
         show_nested(lookup_opt(x21, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x7| {
-            let fst = x7.0.clone();
+            let fst = x7.0;
             let snd = x7.1;
             (String::from("k") + &snd.to_string(), fst)
         })))
     } else if w == "holderOpts" { show_holder(holder_of_opts(xs)) } else if w == "boxes" { show_boxes(mk_boxes(xs)) } else if w == "pickLast" { show_nested(pick_last(xs)) } else if w == "pickMapped" {
         show_nested(pick_mapped(Arc::new(move |x4: Nat| x4 + 10), xs))
+    } else if w == "hasSome" {
+        let x129 = inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b));
+        let y = if has_some(x129.clone(), Nat::from(3), xs.clone()) { String::from("true") } else { String::from("false") };
+        let y2 = if has_some_last(x129.clone(), xs.clone().filter_map(|a2| a2), xs.clone()) { String::from("true") } else { String::from("false") };
+        let x142 = y + " " + &y2 + " ";
+        if has_some_last(x129, List::cons(Nat::from(7), List::new()), xs) { x142 + "true" } else { x142 + "false" }
     } else if w == "trail" { show_trail(trail_opts(xs)) } else if w == "trailKeep" {
         let t = trail_opts(xs);
         let u = trail_step_at_option_t(t.clone(), Some(Nat::from(9)));
@@ -594,11 +688,11 @@ pub fn run_generic(w: String, arg: String) -> String {
         let u2 = trail_loop(t2.clone(), xs.append(List::cons(None, List::new())));
         show_trail(u2) + " | " + &show_trail(t2)
     } else if w == "tree" {
-        let t3 = xs.clone().map(|x2| {
-            x2.unwrap_or(Nat::from(0))
+        let t3 = xs.clone().map(|x| {
+            x.unwrap_or(Nat::from(0))
         }).fold(Tree::Leaf, tree_insert);
-        let y = if tree_is_leaf(t3.clone()) { String::from("true") } else { String::from("false") };
-        let y2 = if xs.is_empty() { None } else { Some(t3.clone()) };
-        list_to_string(inst_to_string_nat(), tree_to_list(t3.clone())) + " " + &list_to_string(inst_to_string_string(), tree_to_list(tree_map(Arc::new(move |n: Nat| n.to_string()), t3.clone()))) + " " + &y + " " + &tree_opt(y2) + " " + &tree_opt::<()>(None)
+        let y3 = if tree_is_leaf(t3.clone()) { String::from("true") } else { String::from("false") };
+        let y4 = if xs.is_empty() { None } else { Some(t3.clone()) };
+        list_to_string(inst_to_string_nat(), tree_to_list(t3.clone())) + " " + &list_to_string(inst_to_string_string(), tree_to_list(tree_map(Arc::new(move |n: Nat| n.to_string()), t3.clone()))) + " " + &y3 + " " + &tree_opt(y4) + " " + &tree_opt::<()>(None)
     } else { String::from("unknown") }
 }

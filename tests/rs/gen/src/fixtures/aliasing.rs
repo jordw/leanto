@@ -36,28 +36,31 @@ pub(crate) struct Tally {
 
 /// JSON codec of `Hold` (Lean `Fixtures.Aliasing.Hold`, docs/design.md §3.5).
 pub fn hold_codec() -> crate::rt::Codec<Hold> {
-    crate::rt::Codec::new(
-        |v: &Hold, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "log");
-            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.log, out);
-            out.push(',');
-            crate::rt::json_key(out, "tags");
-            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.tags, out);
-            out.push(',');
-            crate::rt::json_key(out, "n");
-            crate::rt::nat_codec().encode_into(&v.n, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Hold, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Hold (an object)")?;
-            Ok(Hold {
-                log: crate::rt::decode_field(o, path, "log", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                tags: crate::rt::decode_field(o, path, "tags", &crate::rt::list_codec(crate::rt::string_codec()))?,
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Hold>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Hold, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "log");
+                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.log, out);
+                out.push(',');
+                crate::rt::json_key(out, "tags");
+                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.tags, out);
+                out.push(',');
+                crate::rt::json_key(out, "n");
+                crate::rt::nat_codec().encode_into(&v.n, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Hold, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Hold (an object)")?;
+                Ok(Hold {
+                    log: crate::rt::decode_field(o, path, "log", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                    tags: crate::rt::decode_field(o, path, "tags", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Hold {
@@ -85,6 +88,8 @@ pub(crate) fn show_map(m: Map<String, Nat>) -> String {
     m.size().to_string() + ":" + &rt::str_intercalate(&String::from(","), &ks.map(|k| k.clone() + "=" + &m.get_d(&k, Nat::from(0)).to_string()))
 }
 
+/// Pushes `0 … n-1` onto `arr` in a loop (a tail call, so a loop variable).
+///
 /// Lean: `Fixtures.Aliasing.pushN` (Fixtures/Aliasing.lean:27)
 pub(crate) fn push_n(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -98,6 +103,8 @@ pub(crate) fn push_n(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// Sets every index to `v`, in a loop.
+///
 /// Lean: `Fixtures.Aliasing.setAll` (Fixtures/Aliasing.lean:32)
 pub(crate) fn set_all(mut arr: List<Nat>, v: Nat, mut i: Nat) -> List<Nat> {
     loop {
@@ -110,6 +117,8 @@ pub(crate) fn set_all(mut arr: List<Nat>, v: Nat, mut i: Nat) -> List<Nat> {
     }
 }
 
+/// `ys` appended one element at a time onto `acc`.
+///
 /// Lean: `Fixtures.Aliasing.appendEach` (Fixtures/Aliasing.lean:38)
 pub(crate) fn append_each(mut acc: List<Nat>, x: List<Nat>) -> List<Nat> {
     let mut i = 0;
@@ -124,6 +133,9 @@ pub(crate) fn append_each(mut acc: List<Nat>, x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// Conses `0 … n-1` onto `acc` in a loop: `acc` is built in reverse, in
+/// place (Leanto/InPlace.lean, "Lists built by `::`").
+///
 /// Lean: `Fixtures.Aliasing.consN` (Fixtures/Aliasing.lean:43)
 pub(crate) fn cons_n(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -137,6 +149,8 @@ pub(crate) fn cons_n(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// Conses its own length: a read that does not depend on the order.
+///
 /// Lean: `Fixtures.Aliasing.consLen` (Fixtures/Aliasing.lean:49)
 pub(crate) fn cons_len(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -144,12 +158,14 @@ pub(crate) fn cons_len(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
             return acc;
         } else {
             let n = x - 1;
-            (acc, x) = (List::cons(acc.length(), acc.clone()), n);
+            (acc, x) = (List::cons(acc.length(), acc), n);
             continue;
         }
     }
 }
 
+/// Reads its head: not built in reverse.
+///
 /// Lean: `Fixtures.Aliasing.consHead` (Fixtures/Aliasing.lean:54)
 pub(crate) fn cons_head(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -157,17 +173,19 @@ pub(crate) fn cons_head(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
             return acc;
         } else {
             let n = x - 1;
-            (acc, x) = (List::cons(acc.head_d(Nat::from(0)) + &n, acc.clone()), n.clone());
+            (acc, x) = (List::cons(acc.head_d(Nat::from(0)) + &n, acc), n);
             continue;
         }
     }
 }
 
+/// Returns the list twice, once reversed.
+///
 /// Lean: `Fixtures.Aliasing.consBoth` (Fixtures/Aliasing.lean:59)
 pub(crate) fn cons_both(mut acc: List<Nat>, mut x: Nat) -> (List<Nat>, List<Nat>) {
     loop {
         if x == 0 {
-            return (acc.clone(), acc.clone().reverse());
+            return (acc.clone(), acc.reverse());
         } else {
             let n = x - 1;
             (acc, x) = (List::cons(n.clone(), acc), n);
@@ -176,6 +194,8 @@ pub(crate) fn cons_both(mut acc: List<Nat>, mut x: Nat) -> (List<Nat>, List<Nat>
     }
 }
 
+/// A map by hand: conses onto the result of its recursive call.
+///
 /// Lean: `Fixtures.Aliasing.incr` (Fixtures/Aliasing.lean:64)
 pub(crate) fn incr(x: List<Nat>) -> List<Nat> {
     let mut head_stack: List<Nat> = List::new();
@@ -205,6 +225,9 @@ pub(crate) fn incr(x: List<Nat>) -> List<Nat> {
     }
 }
 
+/// Pushes `n` characters onto `s` in a loop: built in place (Leanto/InPlace.lean,
+/// "Strings built by `push` and `++`").
+///
 /// Lean: `Fixtures.Aliasing.pushS` (Fixtures/Aliasing.lean:69)
 pub(crate) fn push_s(mut s: String, mut x: Nat) -> String {
     loop {
@@ -218,6 +241,8 @@ pub(crate) fn push_s(mut s: String, mut x: Nat) -> String {
     }
 }
 
+/// Reads the string it appends to: stays a string.
+///
 /// Lean: `Fixtures.Aliasing.pushLen` (Fixtures/Aliasing.lean:75)
 pub(crate) fn push_len(mut s: String, mut x: Nat) -> String {
     loop {
@@ -231,11 +256,13 @@ pub(crate) fn push_len(mut s: String, mut x: Nat) -> String {
     }
 }
 
+/// Returns the string twice.
+///
 /// Lean: `Fixtures.Aliasing.pushBoth` (Fixtures/Aliasing.lean:80)
 pub(crate) fn push_both(mut s: String, mut x: Nat) -> (String, String) {
     loop {
         if x == 0 {
-            return (s.clone(), s.clone() + "!");
+            return (s.clone(), s + "!");
         } else {
             let n = x - 1;
             (s, x) = (s + &n.to_string(), n.clone());
@@ -254,17 +281,21 @@ pub(crate) fn init_st() -> St {
     }
 }
 
+/// One step: a push onto one field, a set in another, an append to a list.
+///
 /// Lean: `Fixtures.Aliasing.stepSt` (Fixtures/Aliasing.lean:103)
 pub(crate) fn step_st(s: St, i: Nat) -> St {
     let x5 = &i % 3;
     St {
         log: s.log.push(i.clone()),
-        votes: rt::panic_unless(x5 < s.votes.length(), &String::from("Error: index out of bounds"), s.votes.clone().set(&x5, i.clone())),
+        votes: rt::panic_unless(x5 < s.votes.length(), &String::from("Error: index out of bounds"), s.votes.set(&x5, i.clone())),
         items: s.items.append(List::cons(i.clone(), List::new())),
         n: s.n + 1,
     }
 }
 
+/// `k` steps, threading the state (a loop).
+///
 /// Lean: `Fixtures.Aliasing.runSt` (Fixtures/Aliasing.lean:107)
 pub(crate) fn run_st(mut s: St, mut x: Nat) -> St {
     loop {
@@ -278,11 +309,15 @@ pub(crate) fn run_st(mut s: St, mut x: Nat) -> St {
     }
 }
 
+/// A step only when `i` is even: otherwise the state as it was.
+///
 /// Lean: `Fixtures.Aliasing.maybeStep` (Fixtures/Aliasing.lean:112)
 pub(crate) fn maybe_step(s: St, i: Nat) -> St {
     if &i % 2 == 0 { step_st(s, i) } else { s }
 }
 
+/// A push onto the state inside a box: a nested field.
+///
 /// Lean: `Fixtures.Aliasing.stepBox` (Fixtures/Aliasing.lean:116)
 pub(crate) fn step_box(b: Box_, i: Nat) -> Box_ {
     Box_ {
@@ -291,15 +326,19 @@ pub(crate) fn step_box(b: Box_, i: Nat) -> Box_ {
     }
 }
 
+/// The state after a step, and the one before it.
+///
 /// Lean: `Fixtures.Aliasing.stepBoth` (Fixtures/Aliasing.lean:120)
 pub(crate) fn step_both(s: St, i: Nat) -> (St, St) {
     (step_st(s.clone(), i), s)
 }
 
+/// A step that reads the field it updates after the update.
+///
 /// Lean: `Fixtures.Aliasing.stepRead` (Fixtures/Aliasing.lean:123)
 pub(crate) fn step_read(s: St, i: Nat) -> (St, Nat) {
     let x2 = s.log.clone().push(i);
-    let t = St { log: x2.clone(), ..s.clone() };
+    let t = St { log: x2.clone(), ..s };
     (t, s.log.length() + x2.length())
 }
 
@@ -320,27 +359,33 @@ pub(crate) fn hold_go(mut h: Hold, mut x: Nat) -> Hold {
                 log: h.log.push(n.clone()),
                 tags: h.tags.append(List::cons(n.to_string(), List::new())),
                 n: h.n + 1,
-            }, n.clone());
+            }, n);
             continue;
         }
     }
 }
 
+/// `k` pushes onto the host's value's fields, in a loop.
+///
 /// Lean: `Fixtures.Aliasing.holdRun` (Fixtures/Aliasing.lean:141)
 pub fn hold_run(h: Hold, k: Nat) -> Hold {
     hold_go(h, k)
 }
 
+/// One push and one set on the host's value.
+///
 /// Lean: `Fixtures.Aliasing.holdStep` (Fixtures/Aliasing.lean:144)
 pub fn hold_step(h: Hold, i: Nat) -> Hold {
-    let x2 = h.log.clone().push(i.clone());
+    let x2 = h.log.push(i.clone());
     Hold {
-        log: rt::panic_unless(0 < x2.length(), &String::from("Error: index out of bounds"), x2.clone().set(&Nat::from(0), i)),
+        log: rt::panic_unless(0 < x2.length(), &String::from("Error: index out of bounds"), x2.set(&Nat::from(0), i)),
         tags: h.tags,
         n: h.n + 1,
     }
 }
 
+/// `a ++ a`, `k` times.
+///
 /// Lean: `Fixtures.Aliasing.selfAppend` (Fixtures/Aliasing.lean:155)
 pub(crate) fn self_append(mut a: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -354,6 +399,8 @@ pub(crate) fn self_append(mut a: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// `a ++ a` on a field.
+///
 /// Lean: `Fixtures.Aliasing.selfAppendField` (Fixtures/Aliasing.lean:160)
 pub(crate) fn self_append_field(mut s: St, mut x: Nat) -> St {
     loop {
@@ -368,14 +415,23 @@ pub(crate) fn self_append_field(mut s: St, mut x: Nat) -> St {
     }
 }
 
+/// Pushes a closure that reads the array's size later.
+///
 /// Lean: `Fixtures.Aliasing.pushClosure` (Fixtures/Aliasing.lean:165)
-pub(crate) fn push_closure(a: List<Arc<dyn Fn(()) -> Nat>>, x: Nat) -> List<Arc<dyn Fn(()) -> Nat>> {
-    if x == 0 { a } else {
-        let n = x - 1;
-        push_closure(a.clone().push({ let a = a.clone(); Arc::new(move |_x2: ()| a.length()) }), n)
+pub(crate) fn push_closure(mut a: List<Arc<dyn Fn(()) -> Nat + Send + Sync>>, mut x: Nat) -> List<Arc<dyn Fn(()) -> Nat + Send + Sync>> {
+    loop {
+        if x == 0 {
+            return a;
+        } else {
+            let n = x - 1;
+            (a, x) = (a.clone().push({ let a = a.clone(); Arc::new(move |_x2: ()| a.length()) }), n);
+            continue;
+        }
     }
 }
 
+/// Pushes a structure that holds the array.
+///
 /// Lean: `Fixtures.Aliasing.pushHolder` (Fixtures/Aliasing.lean:170)
 pub(crate) fn push_holder(mut a: List<Nat>, mut hs: List<St>, mut x: Nat) -> (List<Nat>, List<St>) {
     loop {
@@ -390,6 +446,8 @@ pub(crate) fn push_holder(mut a: List<Nat>, mut hs: List<St>, mut x: Nat) -> (Li
     }
 }
 
+/// A structure holding the array, built in the push itself.
+///
 /// Lean: `Fixtures.Aliasing.pushInto` (Fixtures/Aliasing.lean:177)
 pub(crate) fn push_into(mut s: St, mut x: Nat) -> (St, List<St>) {
     let mut s_stack: List<St> = List::new();
@@ -419,6 +477,8 @@ pub(crate) fn push_into(mut s: St, mut x: Nat) -> (St, List<St>) {
     }
 }
 
+/// Pushes an element of the array, and its size, onto it.
+///
 /// Lean: `Fixtures.Aliasing.pushElem` (Fixtures/Aliasing.lean:184)
 pub(crate) fn push_elem(mut a: List<List<Nat>>, mut x: Nat) -> List<List<Nat>> {
     loop {
@@ -437,14 +497,23 @@ pub(crate) fn hundred(_x: ()) -> Nat {
     Nat::from(100)
 }
 
+/// Sets an element to a closure that reads the array later.
+///
 /// Lean: `Fixtures.Aliasing.setClosure` (Fixtures/Aliasing.lean:191)
-pub(crate) fn set_closure(a: List<Arc<dyn Fn(()) -> Nat>>, x: Nat) -> List<Arc<dyn Fn(()) -> Nat>> {
-    if x == 0 { a } else {
-        let n = x - 1;
-        set_closure(rt::panic_unless(0 < a.length(), &String::from("Error: index out of bounds"), a.clone().set(&Nat::from(0), { let a = a.clone(); let n = n.clone(); Arc::new(move |_x2: ()| a.length() + &n) })), n.clone())
+pub(crate) fn set_closure(mut a: List<Arc<dyn Fn(()) -> Nat + Send + Sync>>, mut x: Nat) -> List<Arc<dyn Fn(()) -> Nat + Send + Sync>> {
+    loop {
+        if x == 0 {
+            return a;
+        } else {
+            let n = x - 1;
+            (a, x) = (rt::panic_unless(0 < a.length(), &String::from("Error: index out of bounds"), a.clone().set(&Nat::from(0), { let a = a.clone(); let n = n.clone(); Arc::new(move |_x2: ()| a.length() + &n) })), n.clone());
+            continue;
+        }
     }
 }
 
+/// Reads only: a size, an element, a fold (updated in place).
+///
 /// Lean: `Fixtures.Aliasing.pushReads` (Fixtures/Aliasing.lean:196)
 pub(crate) fn push_reads(mut a: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -459,6 +528,8 @@ pub(crate) fn push_reads(mut a: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// `s ++ s` on a string built in a loop.
+///
 /// Lean: `Fixtures.Aliasing.strSelf` (Fixtures/Aliasing.lean:201)
 pub(crate) fn str_self(mut s: String, mut x: Nat) -> String {
     loop {
@@ -486,6 +557,8 @@ pub(crate) fn inst_b_eq_tally_beq(x: Tally, x2: Tally) -> bool {
     } else { x6 }
 }
 
+/// Pushes until the array equals `target`: compared at every step.
+///
 /// Lean: `Fixtures.Aliasing.pushUntil` (Fixtures/Aliasing.lean:217)
 pub(crate) fn push_until(mut arr: List<Nat>, target: List<Nat>, mut x: Nat) -> Nat {
     loop {
@@ -508,6 +581,8 @@ pub(crate) fn push_until(mut arr: List<Nat>, target: List<Nat>, mut x: Nat) -> N
     }
 }
 
+/// `k` steps pushing onto both fields, in a loop.
+///
 /// Lean: `Fixtures.Aliasing.tallyGo` (Fixtures/Aliasing.lean:222)
 pub(crate) fn tally_go(mut t: Tally, mut x: Nat) -> Tally {
     loop {
@@ -518,7 +593,7 @@ pub(crate) fn tally_go(mut t: Tally, mut x: Nat) -> Tally {
             (t, x) = (Tally {
                 hits: t.hits.push(n.clone()),
                 names: t.names.append(List::cons(&n * 2, List::new())),
-            }, n.clone());
+            }, n);
             continue;
         }
     }
@@ -529,18 +604,25 @@ pub(crate) fn no_tally() -> Tally {
     Tally { hits: List::new(), names: List::new() }
 }
 
+/// Built in place on one branch only: after the join, nothing owns `a`.
+///
 /// Lean: `Fixtures.Aliasing.joinSet` (Fixtures/Aliasing.lean:229)
 pub(crate) fn join_set(b: bool, other: List<Nat>, k: Nat) -> List<Nat> {
     let y = if b { push_n(List::new(), k) } else { other };
-    rt::panic_unless(0 < y.length(), &String::from("Error: index out of bounds"), y.clone().set(&Nat::from(0), Nat::from(7)))
+    rt::panic_unless(0 < y.length(), &String::from("Error: index out of bounds"), y.set(&Nat::from(0), Nat::from(7)))
 }
 
+/// Sets a copy of `a`: its own array must be a tuple here.
+///
 /// Lean: `Fixtures.Aliasing.setCopy` (Fixtures/Aliasing.lean:234)
 pub(crate) fn set_copy(a: List<Nat>, i: Nat) -> Nat {
-    let b = rt::panic_unless(0 < a.length(), &String::from("Error: index out of bounds"), a.clone().set(&Nat::from(0), i));
+    let b = rt::panic_unless(0 < a.length(), &String::from("Error: index out of bounds"), a.set(&Nat::from(0), i));
     b.fold(Nat::from(0), |x1, x2| x1 + x2)
 }
 
+/// Pushes a value computed from the array it pushes onto (passed to a
+/// function, not only read): no update in place in Python.
+///
 /// Lean: `Fixtures.Aliasing.pushSelf` (Fixtures/Aliasing.lean:239)
 pub(crate) fn push_self(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -554,6 +636,8 @@ pub(crate) fn push_self(mut arr: List<Nat>, mut x: Nat) -> List<Nat> {
     }
 }
 
+/// `arr` built in place on one way back to the loop's head only.
+///
 /// Lean: `Fixtures.Aliasing.mixGo` (Fixtures/Aliasing.lean:245)
 pub(crate) fn mix_go(mut arr: List<Nat>, other: List<Nat>, mut x: Nat) -> List<Nat> {
     loop {
@@ -572,8 +656,10 @@ pub(crate) fn mix_go(mut arr: List<Nat>, other: List<Nat>, mut x: Nat) -> List<N
     }
 }
 
+/// The cases of `runAlias` that compare or store arrays built in place.
+///
 /// Lean: `Fixtures.Aliasing.runCompared` (Fixtures/Aliasing.lean:250)
-pub(crate) fn run_compared(w: String, n: Nat) -> String {
+pub(crate) fn run_compared(w: &str, n: Nat) -> String {
     let x7 = inst_to_string_nat();
     if w == "eqArr" {
         let x13: List<Nat> = List::new();
@@ -612,7 +698,7 @@ pub(crate) fn run_compared(w: String, n: Nat) -> String {
             array_is_eqv_aux(a6.hits.clone(), a6.hits.clone(), Arc::new(move |a: Nat, b: Nat| a == b), x87)
         } else { x89 };
         let y8 = if y9 { String::from("true") } else { String::from("false") };
-        let y10 = if list_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a7: Nat, b5: Nat| a7 == b5)), a6.names.clone(), c.names) { String::from("true") } else { String::from("false") };
+        let y10 = if list_beq(inst_b_eq_of_decidable_eq(Arc::new(move |a7: Nat, b5: Nat| a7 == b5)), a6.names, c.names) { String::from("true") } else { String::from("false") };
         y5 + " " + &y6 + " " + &y7 + " " + &y8 + " " + &y10 + " " + &(String::from("#") + &list_to_string(x7, a6.hits))
     } else if w == "inMap" {
         let a8 = tally_go(no_tally(), n);
@@ -649,7 +735,7 @@ pub(crate) fn run_compared(w: String, n: Nat) -> String {
             } else if w == "backEdge" {
                 let o3 = List::new().push(Nat::from(1)).push(Nat::from(2));
                 let x251 = mix_go(List::new(), o3.clone(), n.clone());
-                let x254 = rt::panic_unless(0 < x251.length(), &String::from("Error: index out of bounds"), x251.clone().set(&Nat::from(0), Nat::from(7)));
+                let x254 = rt::panic_unless(0 < x251.length(), &String::from("Error: index out of bounds"), x251.set(&Nat::from(0), Nat::from(7)));
                 let x266 = mix_go(List::new().push(Nat::from(3)), o3.clone(), n + 1);
                 String::from("#") + &list_to_string(x7.clone(), x254) + " " + &(String::from("#") + &list_to_string(x7.clone(), rt::panic_unless(1 < x266.length(), &String::from("Error: index out of bounds"), x266.clone().set(&Nat::from(1), Nat::from(8))))) + " " + &(String::from("#") + &list_to_string(x7.clone(), o3))
             } else { String::from("unknown") }
@@ -675,7 +761,7 @@ pub fn run_alias(w: String, n: Nat) -> String {
         show_map(m3) + " " + &show_map(a2.clone()) + " " + &show_map(b2) + " " + &show_map(c) + " " + &a2.get_d(&String::from("a"), Nat::from(0)).to_string()
     } else if w == "inList" {
         let m4 = build(n);
-        let ms = List::cons(m4.clone(), List::cons(m4.clone().insert(String::from("1"), Nat::from(100)), List::cons(m4.clone(), List::new())));
+        let ms = List::cons(m4.clone(), List::cons(m4.clone().insert(String::from("1"), Nat::from(100)), List::cons(m4, List::new())));
         let x97: Map<String, Nat> = Map::new();
         let m32 = ms.head_d(x97).insert(String::from("0"), Nat::from(50));
         list_to_string(x39, ms.map(show_map)) + " " + &show_map(m32)
@@ -690,7 +776,7 @@ pub fn run_alias(w: String, n: Nat) -> String {
         if x127 {
             let x149: Map<String, Nat> = Map::new();
             let snd3 = List::range(&(n * 3)).fold((x149, List::new()), |x128, i11| {
-                let fst2 = x128.0.clone();
+                let fst2 = x128.0;
                 let snd2 = x128.1;
                 let y3 = if (&i11 % 4 == 3) == x127 { fst2.erase(&(&i11 - 2).to_string()) } else { fst2.insert(i11.to_string(), i11.clone()) };
                 if (i11 % 3 == 0) == x127 { (y3.clone(), List::cons(y3, snd2)) } else { (y3, snd2) }
@@ -789,8 +875,8 @@ pub fn run_alias(w: String, n: Nat) -> String {
                     list_to_string(x40.clone(), x503.0) + " " + &list_to_string(x40.clone(), x503.1)
                 } else if w == "consClosure" {
                     let x513 = List::range(&n);
-                    let fs = x513.clone().fold(List::new(), |acc3, i6| List::cons(Arc::new(move |x24: Nat| x24 + &i6) as Arc<dyn Fn(Nat) -> Nat>, acc3));
-                    let held = x513.fold(List::new(), |acc4, i7| List::cons(acc4.length() + i7, acc4.clone()));
+                    let fs = x513.clone().fold(List::new(), |acc3, i6| List::cons(Arc::new(move |x24: Nat| x24 + &i6) as Arc<dyn Fn(Nat) -> Nat + Send + Sync>, acc3));
+                    let held = x513.fold(List::new(), |acc4, i7| List::cons(acc4.length() + i7, acc4));
                     list_to_string(x40.clone(), fs.map(|x30| x30(Nat::from(1)))) + " " + &list_to_string(x40.clone(), held)
                 } else if w == "double" {
                     let xs = List::range(&n);
@@ -908,18 +994,18 @@ pub fn run_alias(w: String, n: Nat) -> String {
                     } else if w == "pushElem" {
                         String::from("#") + &list_to_string(x43.clone(), push_elem(List::new().push(List::new().push(Nat::from(1))), n.clone())) + " " + &(String::from("#") + &list_to_string(x43.clone(), push_elem(List::new(), n.clone())))
                     } else if w == "setClosure" {
-                        let a16 = set_closure(List::new().push(Arc::new(hundred) as Arc<dyn Fn(()) -> Nat>), n);
+                        let a16 = set_closure(List::new().push(Arc::new(hundred)), n);
                         list_to_string(x40, a16.map(|x11| x11(())))
                     } else if w == "pushReads" {
                         String::from("#") + &list_to_string(x40, push_reads(List::new().push(Nat::from(1)), n))
                     } else if w == "strSelf" {
                         let x943 = List::range(&n).fold((String::from("x"), String::from("")), |x14, i4| {
-                            let fst = x14.0.clone();
+                            let fst = x14.0;
                             let snd = x14.1;
                             (fst.clone() + &fst + &i4.to_string(), snd + &fst)
                         });
                         str_self(String::from("ab"), n) + " " + &x943.0 + " " + &x943.1
-                    } else { run_compared(w, n) }
+                    } else { run_compared(&w, n) }
                 }
             }
         }

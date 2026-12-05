@@ -9,20 +9,23 @@ pub struct Item {
 
 /// JSON codec of `Item` (Lean `Fixtures.PyOnly.Pkg.Item`, docs/design.md §3.5).
 pub fn item_codec() -> crate::rt::Codec<Item> {
-    crate::rt::Codec::new(
-        |v: &Item, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "n");
-            crate::rt::nat_codec().encode_into(&v.n, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Item, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Item (an object)")?;
-            Ok(Item {
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Item>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Item, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "n");
+                crate::rt::nat_codec().encode_into(&v.n, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Item, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Item (an object)")?;
+                Ok(Item {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Item {

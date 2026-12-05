@@ -28,6 +28,16 @@ def lookup [BEq α] (k : α) : List (α × β) → Option β
 def lastTwo (xs : List α) : Option α × Option α :=
   (lastOf xs, lastOf (xs.drop 1).reverse)
 
+/-- Comparing `Option α`s builds their `BEq` from `α`'s (in Rust a
+closure, which needs `α: Send + Sync + 'static`). -/
+def hasSome [BEq α] (x : α) (xs : List (Option α)) : Bool := xs.contains (some x)
+
+/-- A generic caller of `hasSome`, which needs the same of its `α`. -/
+def hasSomeLast [BEq α] (xs : List α) (ys : List (Option α)) : Bool :=
+  match lastOf xs with
+  | some x => hasSome x ys
+  | none => false
+
 def showOpt : Option Nat → String
   | some n => toString n
   | none => "-"
@@ -198,6 +208,7 @@ def parseOpt (s : String) : Option Nat := if s == "-" then none else s.toNat?
   else if w == "boxes" then showBoxes (mkBoxes xs)
   else if w == "pickLast" then showNested (pickLast xs)
   else if w == "pickMapped" then showNested (pickMapped (· + 10) xs)
+  else if w == "hasSome" then s!"{hasSome 3 xs} {hasSomeLast (xs.filterMap id) xs} {hasSomeLast [7] xs}"
   else if w == "trail" then showTrail (trailOpts xs)
   else if w == "trailKeep" then
     -- the state before a step is read after it: the step must not update

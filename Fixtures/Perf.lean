@@ -126,6 +126,14 @@ def setGo (arr : Array Nat) : Nat → Array Nat
   | 0 => arr
   | k + 1 => setGo (arr.set! (k % (arr.size + 1)) k) k
 
+/-- `arr := arr.set! i (i + 1)` in a `for` loop: the bounds check reads the
+array before the update moves it (audit R1). -/
+def setFor (n : Nat) : Nat := Id.run do
+  let mut arr := Array.replicate n 0
+  for i in [0:n] do
+    arr := arr.set! i (i + 1)
+  return arr.size + arr[n / 2]!
+
 /-- `pushGo arr 1`, `n` times: a loop entered once per element. -/
 def pushCallsGo (arr : Array Nat) : Nat → Array Nat
   | 0 => arr
@@ -201,6 +209,16 @@ def digitsGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
     if h : p = s.endPos then acc
     else digitsGo s (p.next h) (if (p.get h).isDigit then acc + 1 else acc) k
 
+/-- The digits of `s`, walked with the `Option` forms of positions
+(`p.get?`, `p.next?`): `Leanto.Impl` functions, whose string parameter Rust
+borrows (it was cloned per call). -/
+def optGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
+  | 0 => acc
+  | k + 1 =>
+    match p.get?, p.next? with
+    | some c, some q => optGo s q (if c.isDigit then acc + 1 else acc) k
+    | _, _ => acc
+
 /-- The total size of the comma-separated fields of `s`, each found with
 `Pos.find` from the end of the last (a parser's loop). -/
 def fieldsGo (s : String) (p : s.Pos) (acc : Nat) : Nat → Nat
@@ -231,6 +249,28 @@ def insertSharedGo (m prev : M) : Nat → Nat
 def build (n : Nat) : M :=
   (List.range n).foldl (fun m i => m.insert i i) {}
 
+/-! ### Recursive types -/
+
+inductive Spine where
+  | stop
+  | step (n : Nat) (rest : Spine)
+
+/-- `.step k acc`, `n` times (a loop). -/
+def spineGo (acc : Spine) : Nat → Spine
+  | 0 => acc
+  | k + 1 => spineGo (.step k acc) k
+
+def spineIsStop : Spine → Bool
+  | .stop => true
+  | _ => false
+
+/-- Reads each tail twice: an O(1) test, then the recursion. Lean shares
+the tail (a reference count); Rust held it in a `Box`, so passing it to the
+test copied the rest of the spine (audit/rs R3). -/
+def countSteps : Spine → Nat
+  | .stop => 0
+  | .step _ r => (if spineIsStop r then 0 else 1) + countSteps r
+
 @[leanto] def runPerf (w : String) (n : Nat) : String :=
   toString <| match w with
   -- lists
@@ -248,6 +288,8 @@ def build (n : Nat) : M :=
   | "pushLoop" => (pushGo #[] n).size
   | "pushShared" => pushSharedGo #[] #[] n
   | "setLoop" => (setGo (Array.replicate n 0) n).size
+  | "setFor" => setFor n
+  | "recShare" => countSteps (spineGo .stop n)
   | "pushCalls" => (pushCallsGo #[] n).size
   | "pushField" =>
     let l := (List.range n).foldl step { log := #[], count := 0 }
@@ -273,6 +315,9 @@ def build (n : Nat) : M :=
   | "posWalk" =>
     let s := String.ofList ((List.range n).map fun i => if i % 3 == 0 then '7' else if i % 3 == 1 then 'é' else '€')
     digitsGo s s.startPos 0 (n + 1)
+  | "posOpt" =>
+    let s := String.ofList ((List.range n).map fun i => if i % 3 == 0 then '7' else if i % 3 == 1 then 'é' else '€')
+    optGo s s.startPos 0 (n + 1)
   | "posFields" =>
     let s := ",".intercalate ((List.range n).map fun i => if i % 2 == 0 then "é1" else "€")
     fieldsGo s s.startPos 0 (n + 1)

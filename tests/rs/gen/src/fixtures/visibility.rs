@@ -16,24 +16,27 @@ pub(crate) struct Scratch {
 
 /// JSON codec of `Quote` (Lean `Fixtures.Visibility.Quote`, docs/design.md §3.5).
 pub fn quote_codec() -> crate::rt::Codec<Quote> {
-    crate::rt::Codec::new(
-        |v: &Quote, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "cents");
-            crate::rt::nat_codec().encode_into(&v.cents, out);
-            out.push(',');
-            crate::rt::json_key(out, "note");
-            crate::rt::string_codec().encode_into(&v.note, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Quote, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Quote (an object)")?;
-            Ok(Quote {
-                cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
-                note: crate::rt::decode_field(o, path, "note", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Quote>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Quote, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "cents");
+                crate::rt::nat_codec().encode_into(&v.cents, out);
+                out.push(',');
+                crate::rt::json_key(out, "note");
+                crate::rt::string_codec().encode_into(&v.note, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Quote, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Quote (an object)")?;
+                Ok(Quote {
+                    cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
+                    note: crate::rt::decode_field(o, path, "note", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Quote {
@@ -49,16 +52,22 @@ impl Quote {
     }
 }
 
+/// Untagged helper reached from `price`: private.
+///
 /// Lean: `Fixtures.Visibility.addTax` (Fixtures/Visibility.lean:19)
 pub(crate) fn add_tax(n: Nat) -> Nat {
     &n + &n / 10
 }
 
+/// Checked like `@[leanto]`, but private.
+///
 /// Lean: `Fixtures.Visibility.roundUp` (Fixtures/Visibility.lean:22)
 pub(crate) fn round_up(n: Nat) -> Nat {
     (n + 9) / 10 * 10
 }
 
+/// A Lean `private` definition: private.
+///
 /// Lean: `_private.Fixtures.Visibility.0.Fixtures.Visibility.label` (Fixtures/Visibility.lean:28)
 pub(crate) fn _private_fixtures_visibility_0_fixtures_visibility_label(n: Nat) -> String {
     n.to_string() + " cents"
@@ -69,6 +78,8 @@ pub(crate) fn total(xs: List<Nat>) -> Nat {
     xs.fold(Scratch { acc: Nat::from(0) }, |s, x| Scratch { acc: s.acc + x }).acc
 }
 
+/// The public API.
+///
 /// Lean: `Fixtures.Visibility.price` (Fixtures/Visibility.lean:33)
 pub fn price(xs: List<Nat>) -> Quote {
     let c = round_up(add_tax(total(xs)));
@@ -78,6 +89,8 @@ pub fn price(xs: List<Nat>) -> Quote {
     }
 }
 
+/// `leanto` is still an ordinary identifier.
+///
 /// Lean: `Fixtures.Visibility.leanto` (Fixtures/Visibility.lean:38)
 pub(crate) fn leanto() -> Nat {
     Nat::from(3)

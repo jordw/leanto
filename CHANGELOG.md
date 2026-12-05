@@ -147,6 +147,26 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Changed
 
+- Rust: a field is moved out of a variable while another of its fields is
+  still to be read (a partial move), instead of cloned: a field of a field
+  updated in a loop (`{ o with inner := { o.inner with … } }`) is O(1) per
+  step instead of copying it.
+- Rust: a `String` parameter that a crate-internal function only reads is
+  `&str` (audit/rs R16), so the generated code no longer clones a string to
+  pass it. Public (`@[leanto]`) functions keep taking `String`. The
+  `Option` and panicking string position functions (`p.get?`, `p.next?`,
+  `s.pos? off`, …) are O(1) per call instead of copying the string.
+- Rust: function values are `Arc<dyn Fn(…) + Send + Sync>` and codecs are
+  `Send + Sync`, so structures with function fields and codecs can cross
+  threads; the codecs of types without parameters are built once. A generic
+  function that builds or takes a closure requires `Send + Sync` of its type
+  parameters.
+- Rust: `Nat53`/`Int53` arithmetic on host values past 2^53 − 1 saturates
+  (as `Nat53.ofNat`/`Int53.ofInt`) instead of overflowing; `-x`,
+  `toInt53` and `toNat53` call runtime functions.
+- Rust: a string search from an offset that is not a valid position
+  (mid-character, past the end) returns `None`, as Lean's search from a
+  `String.Pos.Raw` does, instead of panicking.
 - Ruby, from the audit of the Ruby backend (audit/rb/REPORT.md), each a
   wrong result, crash or load failure before:
   - generated code names `::Leanto::Rt`, `::String`, `::Array` and other
@@ -543,6 +563,88 @@ From the Go backend audit (audit/go/REPORT.md):
   Pages write permissions only on the deploy job; `.gitignore` covers
   `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
 
+### Fixed
+
+- Rust (audit/rs R1): `arr.set! i x` (and `eraseIdx!`, a field's `set!`)
+  in a loop no longer copies the whole array: a bounds check or size read
+  before the update no longer keeps it from moving.
+- Rust (R3): values of recursive types are held in `Arc`s instead of
+  `Box`es, so using a subtree twice no longer copies it.
+- Rust, Go, Java (R4): `UIntN` literals in lists, arrays, maps, generic
+  calls and mapped lists compile (they printed as `Nat`).
+- Rust (R5): a loop whose body builds a closure over the loop's variables
+  runs as a loop (it was a recursion that overflowed the stack at 100,000
+  iterations).
+- All languages (R7): `Array.modify` inside a loop no longer stores `()`
+  in the array (a compile error in Rust).
+- Rust (R12): `o.getD []` prints `unwrap_or_default()`, as clippy asks.
+- Rust (audit/fuzz FZ-14): three ordinary `Option`/`Except` shapes no longer
+  fail `cargo clippy -D warnings`.
+- Rust: a type parameter no longer shadows a type of the crate with the same
+  name (`α` next to `structure A`).
+- Rust (R13, R15): doc comments carry the Lean docstring and the erased
+  preconditions of each `@[leanto]` function.
+- Rust: `Array.modify` cloned the element before calling `f` while the
+  array still held it, so updating an array element of an array of arrays
+  (`xs.modify i (·.push x)`) copied that element every time. It is now
+  taken out first and updated in place when unshared.
+- Rust: a JSON decoding error named a whole number past 2^53 through
+  `i64`, so `1e20` was "the number 9223372036854775807" and `2^60` kept
+  all its digits; it is now written as JavaScript's `String(number)`
+  writes it (`100000000000000000000`, `1152921504606847000`), as the other
+  runtimes' messages do.
+- Rust: a generic function comparing values of a type built from its type
+  parameter (`[BEq α]` code calling `xs.contains (some x)` on
+  `List (Option α)`) did not compile (E0277: `A` cannot be sent between
+  threads safely): it builds the `Option α` instance, a closure, whose
+  builder needs `α: Send + Sync + 'static`. A generic function calling one
+  that needs that bound now has it too (Fixtures/GenericOption.lean,
+  `generic.hasSome`).
+- Rust: a type holding itself through a generic structure that keeps its
+  parameter inline in another one (`Held` in `Hold Held`, with
+  `structure Hold (α) where w : Wrap α`) was not boxed: rustc E0072,
+  recursive type without indirection. Parameters held inline are now
+  followed through named types (Fixtures/Trees.lean, `trees.held`).
+- Rust: a crate that used string positions but never named `Nat` or `Int`
+  (`s.endPos.prev h`, `s.utf8ByteSize == t.utf8ByteSize`) was generated
+  with `Nat` behind the off-by-default `bigint` feature and did not build
+  (E0425 on `rt::str_utf8_size`). The position functions now count as uses
+  of `Nat` (Fixtures/PlainStrPos.lean, built by bin/test).
+- R6 (audit/rs): two Lean modules whose names differ only in case or
+  underscores (`HTTPServer` and `HttpServer`) got one file in Ruby, Python,
+  Rust and Go (and in TypeScript and Java on case-insensitive file systems),
+  and the second silently overwrote the first. `leanto gen` now rejects them
+  before writing anything, naming both modules; so are Java's `A` and `A.A`
+  (both `a/A.java`) and a module that would overwrite a runtime file (Ruby's
+  top-level `Runtime`).
+- R17 (audit/rs): the generated `Cargo.toml` says `rust-version = "1.88"`
+  (the runtime uses let-chains: older toolchains now get cargo's version
+  message instead of syntax errors) and `license = "MIT"` (runtime/rs said
+  Apache-2.0, unlike LICENSE). A crate whose code uses `Nat` or `Int` no
+  longer has a `bigint` feature: num-bigint, num-integer and num-traits are
+  plain dependencies, so `--no-default-features` (a dependent's
+  `default-features = false`) builds it. A crate without them keeps the
+  optional feature, off by default, which only adds `Nat`/`Int` to its `rt`.
+- Rust: JSON nested more than 512 deep is a `DecodeError`
+  (`rt::MAX_JSON_DEPTH`) instead of a stack overflow that aborted the
+  process.
+- Rust: decoding a long `Nat`/`Int` from JSON is no longer quadratic
+  (400,000 digits: 0.06 s, was 4 s), nor is parsing a long JSON string.
+- Rust: a constructor field named `out` (the encoder's buffer) made the
+  generated JSON codec fail to compile.
+
+- R8 (audit/rs): Rust types derived `PartialEq`, `Ord` and `Hash` field by
+  field even when the Lean type has its own `BEq`, `Ord` or `Hashable`, so
+  a host's `==`, `<`, `sort`, `BTreeMap` or `HashSet` disagreed with Lean.
+  Now a hand-written instance is called: `PartialEq` by `BEq`, `Ord` by
+  `Ord` (its ties broken field by field when `==` is structural, so that
+  `Ord` agrees with `==`), `Hash` by `Hashable`, and a hand-written
+  `Inhabited` gives `Default`. Where deriving would contradict Lean's `==`
+  the trait is left out: no `Ord` for a hand-written `BEq` without an `Ord`,
+  no `Hash` for one whose `Hashable` is missing or does not translate, no
+  traits from a hand-written instance of a generic type. Generated code
+  changes: such types lose those derives and gain `impl` blocks (e.g.
+  `Examples.Semver.Version`'s `Ord` is semver order).
 ### Fixed (soundness review, fuzz FZ-01..03)
 
 - In-place updates (TypeScript, Ruby, Java, Go, and Python now that it

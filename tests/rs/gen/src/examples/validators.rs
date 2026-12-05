@@ -3,22 +3,31 @@
 use crate::rt::{self, List, Nat};
 use crate::lean::char_to_upper;
 
+/// The value of a decimal digit character.
+///
 /// Lean: `Examples.Validators.digitVal` (Examples/Validators.lean:19)
 pub fn digit_val(c: char) -> Nat {
     Nat::from(u64::from(c)) - Nat::from(u64::from('0'))
 }
 
+/// A decimal digit as a character (`d < 10`).
+///
 /// Lean: `Examples.Validators.digitChar` (Examples/Validators.lean:22)
 pub fn digit_char(d: Nat) -> char {
     rt::char_of_nat(&(Nat::from(u64::from('0')) + d))
 }
 
+/// Luhn's doubling: `2d`, minus 9 when that has two digits.
+///
 /// Lean: `Examples.Validators.luhnDouble` (Examples/Validators.lean:27)
 pub fn luhn_double(d: Nat) -> Nat {
     let x3 = 2 * d;
     if 9 < x3 { x3 - 9 } else { x3 }
 }
 
+/// The Luhn sum of digits given rightmost first; `double` says whether the
+/// first of them is doubled.
+///
 /// Lean: `Examples.Validators.luhnSum` (Examples/Validators.lean:31)
 pub fn luhn_sum(x: List<Nat>, mut x2: bool) -> Nat {
     let mut y_stack: List<Nat> = List::new();
@@ -49,6 +58,8 @@ pub fn luhn_sum(x: List<Nat>, mut x2: bool) -> Nat {
     }
 }
 
+/// A nonempty string of decimal digits whose Luhn sum is a multiple of 10.
+///
 /// Lean: `Examples.Validators.luhnValid` (Examples/Validators.lean:37)
 pub fn luhn_valid(s: String) -> bool {
     let cs = rt::str_chars(&s);
@@ -58,16 +69,23 @@ pub fn luhn_valid(s: String) -> bool {
     } else { x2 }
 }
 
+/// The digit that makes `s ++ [d]` Luhn-valid (for a string of digits).
+///
 /// Lean: `Examples.Validators.luhnCheckDigit` (Examples/Validators.lean:42)
 pub fn luhn_check_digit(s: String) -> char {
     digit_char((10 - luhn_sum(rt::str_chars(&s).reverse().map(digit_val), true) % 10) % 10)
 }
 
+/// A letter or digit's value in the IBAN check: `0`–`9` are 0–9, `A`–`Z` are 10–35.
+///
 /// Lean: `Examples.Validators.ibanValue` (Examples/Validators.lean:48)
 pub fn iban_value(c: char) -> Nat {
     if '0' <= c && c <= '9' { digit_val(c) } else { Nat::from(u64::from(c)) - Nat::from(u64::from('A')) + 10 }
 }
 
+/// The number spelled by the characters (each letter two decimal digits)
+/// modulo 97, computed digit group by digit group.
+///
 /// Lean: `Examples.Validators.mod97` (Examples/Validators.lean:52)
 pub fn mod97(cs: List<char>) -> Nat {
     cs.fold(Nat::from(0), |r, c| {
@@ -75,11 +93,15 @@ pub fn mod97(cs: List<char>) -> Nat {
     })
 }
 
+/// Upper case, without spaces.
+///
 /// Lean: `Examples.Validators.normalize` (Examples/Validators.lean:57)
 pub fn normalize(s: String) -> List<char> {
     rt::str_chars(&s).filter(|x| x != ' ').map(char_to_upper)
 }
 
+/// Is `s` an IBAN with correct check digits?
+///
 /// Lean: `Examples.Validators.ibanValid` (Examples/Validators.lean:61)
 pub fn iban_valid(s: String) -> bool {
     let x3 = normalize(s);
@@ -120,6 +142,8 @@ pub fn iban_valid(s: String) -> bool {
     }
 }
 
+/// The two check digits for a country code and a BBAN (both upper case).
+///
 /// Lean: `Examples.Validators.ibanCheckDigits` (Examples/Validators.lean:70)
 pub fn iban_check_digits(country: String, bban: String) -> String {
     let x6: List<char> = List::new();

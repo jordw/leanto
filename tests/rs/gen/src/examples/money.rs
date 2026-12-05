@@ -4,6 +4,8 @@ use std::sync::Arc;
 use crate::rt::{self, Int, List, Nat};
 use crate::lean::{inst_b_eq_of_decidable_eq, list_beq, list_drop_while, list_take_while_tr};
 
+/// The decimal digits of `n`, most significant first, without leading zeros.
+///
 /// Lean: `Examples.Money.digits` (Examples/Money.lean:21)
 pub fn digits(mut n: Nat) -> List<char> {
     let mut n_stack: List<Nat> = List::new();
@@ -31,6 +33,8 @@ pub fn digits(mut n: Nat) -> List<char> {
     }
 }
 
+/// A separator before every third digit from the right: `1234567 ↦ 1,234,567`.
+///
 /// Lean: `Examples.Money.groupThousands` (Examples/Money.lean:26)
 pub fn group_thousands(mut ds: List<char>) -> List<char> {
     let mut ds_stack: List<List<char>> = List::new();
@@ -63,6 +67,8 @@ pub fn group_thousands(mut ds: List<char>) -> List<char> {
     }
 }
 
+/// `"$1,234.56"`, with a leading `-` for negative amounts.
+///
 /// Lean: `Examples.Money.format` (Examples/Money.lean:32)
 pub fn format(cents: Int) -> String {
     let n = cents.nat_abs();
@@ -72,11 +78,15 @@ pub fn format(cents: Int) -> String {
     y + "$" + &group_thousands(digits(n / 100)).append(List::cons('.', y2)).iter().collect::<String>()
 }
 
+/// The value of a list of decimal digits.
+///
 /// Lean: `Examples.Money.digitsValue` (Examples/Money.lean:39)
 pub fn digits_value(ds: List<char>) -> Nat {
     ds.fold(Nat::from(0), |acc, c| acc * 10 + (Nat::from(u64::from(c)) - 48))
 }
 
+/// Digits without leading zeros (but `0` itself is fine).
+///
 /// Lean: `Examples.Money.canonical` (Examples/Money.lean:43)
 pub fn canonical(ds: List<char>) -> bool {
     let f = |d: char, _tail: List<char>| d != '0' && ds.all(|c| '0' <= c && c <= '9');
@@ -90,6 +100,8 @@ pub fn canonical(ds: List<char>) -> bool {
     }
 }
 
+/// The amount after the sign: `1,234.56` or `1234.56`, in cents.
+///
 /// Lean: `Examples.Money.parseUnsigned` (Examples/Money.lean:50)
 pub fn parse_unsigned(cs: List<char>) -> Option<Nat> {
     let f2 = Arc::new(move |x7: char| x7 != '.');
@@ -132,6 +144,8 @@ pub fn parse_unsigned(cs: List<char>) -> Option<Nat> {
     }
 }
 
+/// Read an amount written by `format` (or without its separators).
+///
 /// Lean: `Examples.Money.parse` (Examples/Money.lean:62)
 pub fn parse(s: String) -> Option<Int> {
     let x4 = rt::str_chars(&s);

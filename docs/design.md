@@ -312,7 +312,7 @@ Rules:
 | `Std.HashMap` | `rt.HashMap` | `Mapping` over a fresh `dict` per update | frozen `Hash` | immutable `java.util.Map` | `rt.HashMap[K, V]` (copy on update) | `rt::Map<K, V>` (`Arc<BTreeMap>`) |
 | `Std.HashSet α` | the map type of `α` to `Unit` (`ReadonlyMap<A, undefined>`, …): `insert`, `contains`, `erase`, `size`, `isEmpty` are the map primitives | `Mapping[A, None]` | frozen `Hash` to `nil` | `Map<A, Unit>` | `rt.HashMap[A, rt.Unit]` | `rt::Map<A, ()>` |
 | `match` | `switch` on tag | `match` / `case Circle(r=r)` (`if xs`/`is None` for List/Option) | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` | `match` |
-| function values | arrow functions | `Callable` | lambdas | `java.util.function.Function` / `leanto.rt.Fn3`… | `func` values | `Arc<dyn Fn>`; plain closures for `map`/`fold`/… |
+| function values | arrow functions | `Callable` | lambdas | `java.util.function.Function` / `leanto.rt.Fn3`… | `func` values | `Arc<dyn Fn + Send + Sync>`; plain closures for `map`/`fold`/… |
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -632,8 +632,8 @@ holds an encoder and a validating decoder (`encode(&v) -> String`,
 `decode(&str) -> Result<T, rt::DecodeError>`); the runtime has the builtin
 codecs (`rt::nat_codec()`, `rt::list_codec(c)`, `rt::map_codec(k, v)`, …)
 and its own small JSON parser, so codecs add no dependency (only
-`nat_codec`/`int_codec` need the `bigint` feature, which a crate using
-`Nat`/`Int` has on anyway). Errors are the TypeScript decoders', word for
+`nat_codec`/`int_codec` need `Nat`/`Int`, which a crate using them always
+builds; a crate without them gets them from its optional `bigint` feature). Errors are the TypeScript decoders', word for
 word. tests/rs/tests/codec.rs replays the same vectors as the TS test and
 checks the same malformed inputs, plus `Nat53`/`Int53` numbers and map
 fields.

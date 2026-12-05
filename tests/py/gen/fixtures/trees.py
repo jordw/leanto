@@ -9,7 +9,7 @@ from typing import override
 from .. import leanto_rt as rt
 from ..lean import list_flat_map_tr
 
-__all__: list[str] = ["Add", "Arr", "Assign", "Block", "Bool", "Chain", "Even", "EvenSucc", "Expr", "IfPos", "Link", "Lit", "Mul", "Node", "Null", "Num", "Obj", "Odd", "OddSucc", "Skip", "Stmt", "Str", "Tree", "Value", "Var", "Zero", "chain_codec", "chain_down", "chain_sum", "even_codec", "even_count", "even_of_nat", "expr_chain", "expr_codec", "expr_eval", "expr_render", "odd_codec", "odd_count", "odd_of_nat", "stmt_codec", "stmt_exec", "stmt_exec_list", "stmt_render", "stmt_render_list", "tree_codec", "tree_depth", "tree_full", "tree_labels", "tree_map_labels", "tree_path", "tree_render", "tree_size", "tree_size_list", "value_codec", "value_get_", "value_render", "value_render_pairs", "value_sample", "value_sum", "value_sum_pairs"]
+__all__: list[str] = ["Add", "Arr", "Assign", "Block", "Bool", "Chain", "Even", "EvenSucc", "Expr", "Held", "HeldHeld", "Hold", "IfPos", "Link", "Lit", "Mul", "Node", "Null", "Num", "Obj", "Odd", "OddSucc", "Skip", "Stmt", "Stop", "Str", "Tree", "Value", "Var", "Wrap", "Zero", "chain_codec", "chain_down", "chain_sum", "even_codec", "even_count", "even_of_nat", "expr_chain", "expr_codec", "expr_eval", "expr_render", "held_codec", "held_down", "held_sum", "hold_codec", "odd_codec", "odd_count", "odd_of_nat", "stmt_codec", "stmt_exec", "stmt_exec_list", "stmt_render", "stmt_render_list", "tree_codec", "tree_depth", "tree_full", "tree_labels", "tree_map_labels", "tree_path", "tree_render", "tree_size", "tree_size_list", "value_codec", "value_get_", "value_render", "value_render_pairs", "value_sample", "value_sum", "value_sum_pairs", "wrap_codec"]
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -365,8 +365,56 @@ class Link:
 type Chain = Link
 
 
+@dataclass(frozen=True, slots=True)
+class Wrap[A]:
+    val: A
+
+
+@dataclass(frozen=True, slots=True)
+class Hold[A]:
+    w: Wrap[A]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Stop:
+    pass
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class HeldHeld:
+    n: int
+    next: Hold[Held]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return rt.deep_eq(self, other)
+
+    @override
+    def __hash__(self) -> int:
+        return rt.deep_hash(self)
+
+    @override
+    def __repr__(self) -> str:
+        return rt.deep_repr(self)
+
+
+type Held = Stop | HeldHeld
+
+
 def _value_sum_spec_0_for_in_loop(as2: tuple[Value, ...], as_: tuple[Value, ...], b: int) -> int:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:112)."""
+    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.loop` (Fixtures/Trees.lean:126)."""
     frames: tuple[int, ...] = rt.stack_new()
     value_stack: tuple[Value, ...] = rt.stack_new()
     int_stack: tuple[int, ...] = rt.stack_new()
@@ -493,7 +541,7 @@ def _value_sum_spec_0_for_in_loop(as2: tuple[Value, ...], as_: tuple[Value, ...]
 
 
 def _value_sum_spec_0_for_in_loop2(as2: tuple[Value, ...], as_: tuple[Value, ...], b: int, depth: int) -> int:
-    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:112)."""
+    """Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0.rec` (Fixtures/Trees.lean:126)."""
     if len(as_) == 0:
         return b
     else:
@@ -511,12 +559,12 @@ def _value_sum_spec_0_for_in_loop2(as2: tuple[Value, ...], as_: tuple[Value, ...
 
 
 def tree_size(x: Tree) -> int:
-    """Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)."""
+    """Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:73)."""
     return _tree_size_rec(x, 0)
 
 
 def _tree_size_loop(x: Tree) -> int:
-    """Lean: `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:59)."""
+    """Lean: `Fixtures.Trees.Tree.size.loop` (Fixtures/Trees.lean:73)."""
     frames: tuple[int, ...] = rt.stack_new()
     tree_stack: tuple[Tree, ...] = rt.stack_new()
     tree_list_stack: tuple[tuple[Tree, ...], ...] = rt.stack_new()
@@ -589,7 +637,7 @@ def _tree_size_loop(x: Tree) -> int:
 
 
 def _tree_size_rec(x: Tree, depth: int) -> int:
-    """Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:59)."""
+    """Lean: `Fixtures.Trees.Tree.size.rec` (Fixtures/Trees.lean:73)."""
     match x:
         case Node(children=children):
             size_list: int
@@ -603,12 +651,12 @@ def _tree_size_rec(x: Tree, depth: int) -> int:
 
 
 def tree_size_list(x: tuple[Tree, ...]) -> int:
-    """Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)."""
+    """Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:76)."""
     return _tree_size_list_rec(x, 0)
 
 
 def _tree_size_list_loop(x: tuple[Tree, ...]) -> int:
-    """Lean: `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:62)."""
+    """Lean: `Fixtures.Trees.Tree.sizeList.loop` (Fixtures/Trees.lean:76)."""
     frames: tuple[int, ...] = rt.stack_new()
     tree_stack: tuple[Tree, ...] = rt.stack_new()
     tree_list_stack: tuple[tuple[Tree, ...], ...] = rt.stack_new()
@@ -681,7 +729,7 @@ def _tree_size_list_loop(x: tuple[Tree, ...]) -> int:
 
 
 def _tree_size_list_rec(x: tuple[Tree, ...], depth: int) -> int:
-    """Lean: `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:62)."""
+    """Lean: `Fixtures.Trees.Tree.sizeList.rec` (Fixtures/Trees.lean:76)."""
     if len(x) == 0:
         return 0
     else:
@@ -701,7 +749,7 @@ def _tree_size_list_rec(x: tuple[Tree, ...], depth: int) -> int:
 
 
 def tree_labels(x: Tree) -> tuple[str, ...]:
-    """Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:67)."""
+    """Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:81)."""
     match x:
         case Node(label=label, children=children):
             return rt.list_cons(label, list_flat_map_tr(tree_labels, children))
@@ -710,7 +758,7 @@ def tree_labels(x: Tree) -> tuple[str, ...]:
 
 
 def tree_depth(x: Tree) -> int:
-    """Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:71)."""
+    """Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:85)."""
     match x:
         case Node(children=children):
             def _f(x2: int, y: int) -> int:
@@ -724,7 +772,7 @@ def tree_depth(x: Tree) -> int:
 
 
 def tree_map_labels(f: Callable[[str], str], x: Tree) -> Tree:
-    """Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:75)."""
+    """Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:89)."""
     match x:
         case Node(label=label, children=children):
             return Node(label=f(label), children=tuple(tree_map_labels(f, x2) for x2 in children))
@@ -733,7 +781,7 @@ def tree_map_labels(f: Callable[[str], str], x: Tree) -> Tree:
 
 
 def tree_render(x: Tree) -> str:
-    """Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:79)."""
+    """Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:93)."""
     match x:
         case Node(label=label, children=children):
             if len(children) == 0:
@@ -745,7 +793,7 @@ def tree_render(x: Tree) -> str:
 
 
 def tree_full(width: int, x: int, x2: str) -> Tree:
-    """Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:84)."""
+    """Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:98)."""
     if x == 0:
         return Node(label=x2, children=())
     else:
@@ -754,7 +802,7 @@ def tree_full(width: int, x: int, x2: str) -> Tree:
 
 
 def tree_path(x: int) -> Tree:
-    """Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89)."""
+    """Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:103)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
@@ -779,7 +827,7 @@ def tree_path(x: int) -> Tree:
 
 
 def value_render(x: Value) -> str:
-    """Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:97)."""
+    """Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:111)."""
     match x:
         case Null():
             return "null"
@@ -801,7 +849,7 @@ def value_render(x: Value) -> str:
 
 
 def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
-    """Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:106)."""
+    """Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:120)."""
     fst_stack: tuple[str, ...] = rt.stack_new()
     snd_stack: tuple[Value, ...] = rt.stack_new()
     depth: int = 0
@@ -832,12 +880,12 @@ def value_render_pairs(x: tuple[tuple[str, Value], ...]) -> tuple[str, ...]:
 
 
 def value_sum(x: Value) -> int:
-    """Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)."""
+    """Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:126)."""
     return _value_sum_rec(x, 0)
 
 
 def _value_sum_loop(x: Value) -> int:
-    """Lean: `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:112)."""
+    """Lean: `Fixtures.Trees.Value.sum.loop` (Fixtures/Trees.lean:126)."""
     frames: tuple[int, ...] = rt.stack_new()
     value_stack: tuple[Value, ...] = rt.stack_new()
     int_stack: tuple[int, ...] = rt.stack_new()
@@ -962,7 +1010,7 @@ def _value_sum_loop(x: Value) -> int:
 
 
 def _value_sum_rec(x: Value, depth: int) -> int:
-    """Lean: `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:112)."""
+    """Lean: `Fixtures.Trees.Value.sum.rec` (Fixtures/Trees.lean:126)."""
     match x:
         case Num(n=n):
             return n
@@ -983,12 +1031,12 @@ def _value_sum_rec(x: Value, depth: int) -> int:
 
 
 def value_sum_pairs(x: tuple[tuple[str, Value], ...]) -> int:
-    """Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)."""
+    """Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:136)."""
     return _value_sum_pairs_rec(x, 0)
 
 
 def _value_sum_pairs_loop(x: tuple[tuple[str, Value], ...]) -> int:
-    """Lean: `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:122)."""
+    """Lean: `Fixtures.Trees.Value.sumPairs.loop` (Fixtures/Trees.lean:136)."""
     frames: tuple[int, ...] = rt.stack_new()
     value_stack: tuple[Value, ...] = rt.stack_new()
     int_stack: tuple[int, ...] = rt.stack_new()
@@ -1113,7 +1161,7 @@ def _value_sum_pairs_loop(x: tuple[tuple[str, Value], ...]) -> int:
 
 
 def _value_sum_pairs_rec(x: tuple[tuple[str, Value], ...], depth: int) -> int:
-    """Lean: `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:122)."""
+    """Lean: `Fixtures.Trees.Value.sumPairs.rec` (Fixtures/Trees.lean:136)."""
     if len(x) == 0:
         return 0
     else:
@@ -1134,7 +1182,7 @@ def _value_sum_pairs_rec(x: tuple[tuple[str, Value], ...], depth: int) -> int:
 
 
 def value_sample(x: int) -> Value:
-    """Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)."""
+    """Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:141)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
@@ -1160,7 +1208,7 @@ def value_sample(x: int) -> Value:
 
 
 def value_get_(v: Value, k: str) -> Value | None:
-    """Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133)."""
+    """Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:147)."""
     match v:
         case Obj(kvs=kvs):
             return rt.option_map(lambda x: x[1], next((x3 for x3 in kvs if x3[0] == k), None))
@@ -1169,12 +1217,12 @@ def value_get_(v: Value, k: str) -> Value | None:
 
 
 def expr_eval(env: tuple[tuple[str, int], ...], x: Expr) -> int:
-    """Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)."""
+    """Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:156)."""
     return _expr_eval_rec(env, x, 0)
 
 
 def _expr_eval_loop(env: tuple[tuple[str, int], ...], x: Expr) -> int:
-    """Lean: `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:142)."""
+    """Lean: `Fixtures.Trees.Expr.eval.loop` (Fixtures/Trees.lean:156)."""
     frames: tuple[int, ...] = rt.stack_new()
     expr_stack: tuple[Expr, ...] = rt.stack_new()
     pair_list_stack: tuple[tuple[tuple[str, int], ...], ...] = rt.stack_new()
@@ -1394,7 +1442,7 @@ def _expr_eval_loop(env: tuple[tuple[str, int], ...], x: Expr) -> int:
 
 
 def _expr_eval_rec(env: tuple[tuple[str, int], ...], x: Expr, depth: int) -> int:
-    """Lean: `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:142)."""
+    """Lean: `Fixtures.Trees.Expr.eval.rec` (Fixtures/Trees.lean:156)."""
     match x:
         case Lit(n=n):
             return n
@@ -1444,12 +1492,12 @@ def _expr_eval_rec(env: tuple[tuple[str, int], ...], x: Expr, depth: int) -> int
 
 
 def stmt_exec(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)."""
+    """Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:163)."""
     return _stmt_exec_rec(env, x, 0)
 
 
 def _stmt_exec_loop(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:149)."""
+    """Lean: `Fixtures.Trees.Stmt.exec.loop` (Fixtures/Trees.lean:163)."""
     frames: tuple[int, ...] = rt.stack_new()
     expr_stack: tuple[Expr, ...] = rt.stack_new()
     pair_list_stack: tuple[tuple[tuple[str, int], ...], ...] = rt.stack_new()
@@ -1663,7 +1711,7 @@ def _stmt_exec_loop(env: tuple[tuple[str, int], ...], x: Stmt) -> tuple[tuple[st
 
 
 def _stmt_exec_rec(env: tuple[tuple[str, int], ...], x: Stmt, depth: int) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:149)."""
+    """Lean: `Fixtures.Trees.Stmt.exec.rec` (Fixtures/Trees.lean:163)."""
     match x:
         case Assign(x=x2, e=e):
             eval6: int
@@ -1694,12 +1742,12 @@ def _stmt_exec_rec(env: tuple[tuple[str, int], ...], x: Stmt, depth: int) -> tup
 
 
 def stmt_exec_list(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...]) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)."""
+    """Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:168)."""
     return _stmt_exec_list_rec(env, x, 0)
 
 
 def _stmt_exec_list_loop(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...]) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:154)."""
+    """Lean: `Fixtures.Trees.Stmt.execList.loop` (Fixtures/Trees.lean:168)."""
     frames: tuple[int, ...] = rt.stack_new()
     expr_stack: tuple[Expr, ...] = rt.stack_new()
     pair_list_stack: tuple[tuple[tuple[str, int], ...], ...] = rt.stack_new()
@@ -1913,7 +1961,7 @@ def _stmt_exec_list_loop(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...]) 
 
 
 def _stmt_exec_list_rec(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...], depth: int) -> tuple[tuple[str, int], ...]:
-    """Lean: `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:154)."""
+    """Lean: `Fixtures.Trees.Stmt.execList.rec` (Fixtures/Trees.lean:168)."""
     if len(x) == 0:
         return env
     else:
@@ -1931,12 +1979,12 @@ def _stmt_exec_list_rec(env: tuple[tuple[str, int], ...], x: tuple[Stmt, ...], d
 
 
 def expr_render(x: Expr) -> str:
-    """Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)."""
+    """Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:175)."""
     return _expr_render_rec(x, 0)
 
 
 def _expr_render_loop(x: Expr) -> str:
-    """Lean: `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:161)."""
+    """Lean: `Fixtures.Trees.Expr.render.loop` (Fixtures/Trees.lean:175)."""
     frames: tuple[int, ...] = rt.stack_new()
     expr_stack: tuple[Expr, ...] = rt.stack_new()
     str_stack: tuple[str, ...] = rt.stack_new()
@@ -2174,7 +2222,7 @@ def _expr_render_loop(x: Expr) -> str:
 
 
 def _expr_render_rec(x: Expr, depth: int) -> str:
-    """Lean: `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:161)."""
+    """Lean: `Fixtures.Trees.Expr.render.rec` (Fixtures/Trees.lean:175)."""
     match x:
         case Lit(n=n):
             return rt.nat_repr(n)
@@ -2221,12 +2269,12 @@ def _expr_render_rec(x: Expr, depth: int) -> str:
 
 
 def stmt_render(x: Stmt) -> str:
-    """Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)."""
+    """Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:182)."""
     return _stmt_render_rec(x, 0)
 
 
 def _stmt_render_loop(x: Stmt) -> str:
-    """Lean: `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:168)."""
+    """Lean: `Fixtures.Trees.Stmt.render.loop` (Fixtures/Trees.lean:182)."""
     frames: tuple[int, ...] = rt.stack_new()
     expr_stack: tuple[Expr, ...] = rt.stack_new()
     str_stack: tuple[str, ...] = rt.stack_new()
@@ -2464,7 +2512,7 @@ def _stmt_render_loop(x: Stmt) -> str:
 
 
 def _stmt_render_rec(x: Stmt, depth: int) -> str:
-    """Lean: `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:168)."""
+    """Lean: `Fixtures.Trees.Stmt.render.rec` (Fixtures/Trees.lean:182)."""
     match x:
         case Assign(x=x2, e=e):
             render6: str
@@ -2497,12 +2545,12 @@ def _stmt_render_rec(x: Stmt, depth: int) -> str:
 
 
 def stmt_render_list(x: tuple[Stmt, ...]) -> str:
-    """Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)."""
+    """Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:186)."""
     return _stmt_render_list_rec(x, 0)
 
 
 def _stmt_render_list_loop(x: tuple[Stmt, ...]) -> str:
-    """Lean: `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:172)."""
+    """Lean: `Fixtures.Trees.Stmt.renderList.loop` (Fixtures/Trees.lean:186)."""
     frames: tuple[int, ...] = rt.stack_new()
     expr_stack: tuple[Expr, ...] = rt.stack_new()
     str_stack: tuple[str, ...] = rt.stack_new()
@@ -2740,7 +2788,7 @@ def _stmt_render_list_loop(x: tuple[Stmt, ...]) -> str:
 
 
 def _stmt_render_list_rec(x: tuple[Stmt, ...], depth: int) -> str:
-    """Lean: `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:172)."""
+    """Lean: `Fixtures.Trees.Stmt.renderList.rec` (Fixtures/Trees.lean:186)."""
     if len(x) == 0:
         return ""
     else:
@@ -2760,7 +2808,7 @@ def _stmt_render_list_rec(x: tuple[Stmt, ...], depth: int) -> str:
 
 
 def expr_chain(n: int) -> Expr:
-    """Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)."""
+    """Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:191)."""
     def _f(i: int) -> Stmt:
         x3 = "x" + rt.nat_repr(i)
         if i == 0:
@@ -2773,12 +2821,12 @@ def expr_chain(n: int) -> Expr:
 
 
 def even_of_nat(x: int) -> Even:
-    """Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)."""
+    """Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:200)."""
     return _even_of_nat_rec(x, 0)
 
 
 def _even_of_nat_loop(x: int) -> Even:
-    """Lean: `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:186)."""
+    """Lean: `Fixtures.Trees.Even.ofNat.loop` (Fixtures/Trees.lean:200)."""
     frames: tuple[int, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
     even_stack: tuple[Even, ...] = rt.stack_new()
@@ -2846,7 +2894,7 @@ def _even_of_nat_loop(x: int) -> Even:
 
 
 def _even_of_nat_rec(x: int, depth: int) -> Even:
-    """Lean: `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:186)."""
+    """Lean: `Fixtures.Trees.Even.ofNat.rec` (Fixtures/Trees.lean:200)."""
     if x == 0:
         return Zero()
     else:
@@ -2860,12 +2908,12 @@ def _even_of_nat_rec(x: int, depth: int) -> Even:
 
 
 def odd_of_nat(x: int) -> Odd:
-    """Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)."""
+    """Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:203)."""
     return _odd_of_nat_rec(x, 0)
 
 
 def _odd_of_nat_loop(x: int) -> Odd:
-    """Lean: `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:189)."""
+    """Lean: `Fixtures.Trees.Odd.ofNat.loop` (Fixtures/Trees.lean:203)."""
     frames: tuple[int, ...] = rt.stack_new()
     nat_stack: tuple[int, ...] = rt.stack_new()
     even_stack: tuple[Even, ...] = rt.stack_new()
@@ -2935,7 +2983,7 @@ def _odd_of_nat_loop(x: int) -> Odd:
 
 
 def _odd_of_nat_rec(x: int, depth: int) -> Odd:
-    """Lean: `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:189)."""
+    """Lean: `Fixtures.Trees.Odd.ofNat.rec` (Fixtures/Trees.lean:203)."""
     if x == 0:
         return OddSucc(e=Zero(), alt=None)
     else:
@@ -2952,12 +3000,12 @@ def _odd_of_nat_rec(x: int, depth: int) -> Odd:
 
 
 def even_count(x: Even) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)."""
+    """Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:209)."""
     return _even_count_rec(x, 0)
 
 
 def _even_count_loop(x: Even) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:195)."""
+    """Lean: `Fixtures.Trees.Even.count.loop` (Fixtures/Trees.lean:209)."""
     frames: tuple[int, ...] = rt.stack_new()
     even_stack: tuple[Even, ...] = rt.stack_new()
     pair_stack: tuple[tuple[int, int], ...] = rt.stack_new()
@@ -3031,7 +3079,7 @@ def _even_count_loop(x: Even) -> tuple[int, int]:
 
 
 def _even_count_rec(x: Even, depth: int) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:195)."""
+    """Lean: `Fixtures.Trees.Even.count.rec` (Fixtures/Trees.lean:209)."""
     match x:
         case Zero():
             return (1, 0)
@@ -3049,12 +3097,12 @@ def _even_count_rec(x: Even, depth: int) -> tuple[int, int]:
 
 
 def odd_count(x: Odd) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)."""
+    """Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:213)."""
     return _odd_count_rec(x, 0)
 
 
 def _odd_count_loop(x: Odd) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:199)."""
+    """Lean: `Fixtures.Trees.Odd.count.loop` (Fixtures/Trees.lean:213)."""
     frames: tuple[int, ...] = rt.stack_new()
     even_stack: tuple[Even, ...] = rt.stack_new()
     pair_stack: tuple[tuple[int, int], ...] = rt.stack_new()
@@ -3128,7 +3176,7 @@ def _odd_count_loop(x: Odd) -> tuple[int, int]:
 
 
 def _odd_count_rec(x: Odd, depth: int) -> tuple[int, int]:
-    """Lean: `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:199)."""
+    """Lean: `Fixtures.Trees.Odd.count.rec` (Fixtures/Trees.lean:213)."""
     match x:
         case OddSucc(e=e, alt=alt):
             x2: tuple[int, int]
@@ -3149,7 +3197,7 @@ def _odd_count_rec(x: Odd, depth: int) -> tuple[int, int]:
 
 
 def chain_down(x: int) -> Chain:
-    """Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203)."""
+    """Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:217)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
@@ -3174,7 +3222,7 @@ def chain_down(x: int) -> Chain:
 
 
 def chain_sum(x: Chain) -> int:
-    """Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:208)."""
+    """Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:222)."""
     n_stack: tuple[int, ...] = rt.stack_new()
     depth: int = 0
     while True:
@@ -3200,6 +3248,58 @@ def chain_sum(x: Chain) -> int:
                     continue
             case _:
                 rt.not_a_value(x, "Fixtures.Trees.Chain")
+
+
+def held_down(x: int) -> Held:
+    """Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:227)."""
+    n_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    while True:
+        if x == 0:
+            result: Held = Stop()
+            while True:
+                if depth == 0:
+                    return result
+                else:
+                    depth = rt.nat_sub(depth, 1)
+                    n2 = rt.stack_top(n_stack)
+                    n_stack = rt.stack_pop(n_stack)
+                    r2 = result
+                    result = HeldHeld(n=n2 + 1, next=Hold(w=Wrap(val=r2)))
+                    continue
+        else:
+            n = rt.nat_sub(x, 1)
+            n_stack = rt.stack_push(n_stack, n)
+            depth = depth + 1
+            x = n
+            continue
+
+
+def held_sum(x: Held) -> int:
+    """Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:232)."""
+    n_stack: tuple[int, ...] = rt.stack_new()
+    depth: int = 0
+    while True:
+        match x:
+            case Stop():
+                result: int = 0
+                while True:
+                    if depth == 0:
+                        return result
+                    else:
+                        depth = rt.nat_sub(depth, 1)
+                        n2 = rt.stack_top(n_stack)
+                        n_stack = rt.stack_pop(n_stack)
+                        r2 = result
+                        result = n2 + r2
+                        continue
+            case HeldHeld(n=n, next=next2):
+                n_stack = rt.stack_push(n_stack, n)
+                depth = depth + 1
+                x = next2.w.val
+                continue
+            case _:
+                rt.not_a_value(x, "Fixtures.Trees.Held")
 
 
 def _tree_codec() -> rt.Codec[Tree]:
@@ -3464,3 +3564,66 @@ def _chain_codec() -> rt.Codec[Chain]:
 
 chain_codec: rt.Codec[Chain] = _chain_codec()
 """JSON codec of `Chain` (Lean `Fixtures.Trees.Chain`, docs/design.md §3.5)."""
+
+
+def wrap_codec[A](c_a: rt.Codec[A]) -> rt.Codec[Wrap[A]]:
+    """JSON codec of `Wrap` (Lean `Fixtures.Trees.Wrap`, docs/design.md §3.5)."""
+
+    def encode(v: Wrap[A]) -> rt.Json:
+        return {
+            "val": c_a.encode_value(v.val),
+        }
+
+    def decode(j: object, path: str) -> Wrap[A]:
+        o = rt.decode_object(j, path, "a Wrap (an object)")
+        return Wrap(
+            val=rt.decode_field(o, path, "val", c_a),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+def hold_codec[A](c_a: rt.Codec[A]) -> rt.Codec[Hold[A]]:
+    """JSON codec of `Hold` (Lean `Fixtures.Trees.Hold`, docs/design.md §3.5)."""
+
+    def encode(v: Hold[A]) -> rt.Json:
+        return {
+            "w": wrap_codec(c_a).encode_value(v.w),
+        }
+
+    def decode(j: object, path: str) -> Hold[A]:
+        o = rt.decode_object(j, path, "a Hold (an object)")
+        return Hold(
+            w=rt.decode_field(o, path, "w", wrap_codec(c_a)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+def _held_codec() -> rt.Codec[Held]:
+    def encode(v: Held) -> rt.Json:
+        if isinstance(v, Stop):
+            return {
+                "tag": "stop",
+            }
+        return {
+            "tag": "held",
+            "n": rt.nat_codec.encode_value(v.n),
+            "next": hold_codec(held_codec).encode_value(v.next),
+        }
+
+    def decode(j: object, path: str) -> Held:
+        o = rt.decode_object(j, path, "a Held (an object with a \"tag\")")
+        tag = rt.decode_tag(o, path, "Held", ("stop", "held"))
+        if tag == "stop":
+            return Stop()
+        return HeldHeld(
+            n=rt.decode_field(o, path, "n", rt.nat_codec),
+            next=rt.decode_field(o, path, "next", hold_codec(held_codec)),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+held_codec: rt.Codec[Held] = _held_codec()
+"""JSON codec of `Held` (Lean `Fixtures.Trees.Held`, docs/design.md §3.5)."""

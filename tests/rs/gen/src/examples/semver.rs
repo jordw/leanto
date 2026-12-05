@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::lean::{Ordering, array_append_list_foldl, leanto_impl_string_compare};
+use crate::lean::{Ord, Ordering, array_append_list_foldl, leanto_impl_string_compare};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ident {
@@ -10,13 +10,30 @@ pub enum Ident {
     Alnum { s: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Version {
     pub major: Nat,
     pub minor: Nat,
     pub patch: Nat,
     pub pre: List<Ident>,
     pub build: List<String>,
+}
+
+impl std::cmp::PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(std::cmp::Ord::cmp(self, other))
+    }
+}
+
+/// Lean's `compare`, its ties broken field by field (as `==` compares).
+impl std::cmp::Ord for Version {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (inst_ord_version().compare)(self.clone(), other.clone()) {
+            Ordering::Lt => std::cmp::Ordering::Less,
+            Ordering::Gt => std::cmp::Ordering::Greater,
+            Ordering::Eq => std::cmp::Ord::cmp(&self.major, &other.major).then_with(|| std::cmp::Ord::cmp(&self.minor, &other.minor)).then_with(|| std::cmp::Ord::cmp(&self.patch, &other.patch)).then_with(|| std::cmp::Ord::cmp(&self.pre, &other.pre)).then_with(|| std::cmp::Ord::cmp(&self.build, &other.build)),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -36,39 +53,42 @@ pub struct Comparator {
 
 /// JSON codec of `Ident` (Lean `Examples.Semver.Ident`, docs/design.md §3.5).
 pub fn ident_codec() -> crate::rt::Codec<Ident> {
-    crate::rt::Codec::new(
-        |v: &Ident, out: &mut String| {
-            match v {
-                Ident::Num { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "num");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Ident>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Ident, out: &mut String| {
+                match v {
+                    Ident::Num { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "num");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Ident::Alnum { s: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "alnum");
+                        out.push(',');
+                        crate::rt::json_key(out, "s");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
                 }
-                Ident::Alnum { s } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "alnum");
-                    out.push(',');
-                    crate::rt::json_key(out, "s");
-                    crate::rt::string_codec().encode_into(s, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Ident, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Ident (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Ident", &["num", "alnum"])? {
-                0 => Ident::Num {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                },
-                _ => Ident::Alnum {
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Ident, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Ident (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Ident", &["num", "alnum"])? {
+                    0 => Ident::Num {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    },
+                    _ => Ident::Alnum {
+                        s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Ident {
@@ -86,36 +106,39 @@ impl Ident {
 
 /// JSON codec of `Version` (Lean `Examples.Semver.Version`, docs/design.md §3.5).
 pub fn version_codec() -> crate::rt::Codec<Version> {
-    crate::rt::Codec::new(
-        |v: &Version, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "major");
-            crate::rt::nat_codec().encode_into(&v.major, out);
-            out.push(',');
-            crate::rt::json_key(out, "minor");
-            crate::rt::nat_codec().encode_into(&v.minor, out);
-            out.push(',');
-            crate::rt::json_key(out, "patch");
-            crate::rt::nat_codec().encode_into(&v.patch, out);
-            out.push(',');
-            crate::rt::json_key(out, "pre");
-            crate::rt::list_codec(ident_codec()).encode_into(&v.pre, out);
-            out.push(',');
-            crate::rt::json_key(out, "build");
-            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.build, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Version, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Version (an object)")?;
-            Ok(Version {
-                major: crate::rt::decode_field(o, path, "major", &crate::rt::nat_codec())?,
-                minor: crate::rt::decode_field(o, path, "minor", &crate::rt::nat_codec())?,
-                patch: crate::rt::decode_field(o, path, "patch", &crate::rt::nat_codec())?,
-                pre: crate::rt::decode_field(o, path, "pre", &crate::rt::list_codec(ident_codec()))?,
-                build: crate::rt::decode_field(o, path, "build", &crate::rt::list_codec(crate::rt::string_codec()))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Version>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Version, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "major");
+                crate::rt::nat_codec().encode_into(&v.major, out);
+                out.push(',');
+                crate::rt::json_key(out, "minor");
+                crate::rt::nat_codec().encode_into(&v.minor, out);
+                out.push(',');
+                crate::rt::json_key(out, "patch");
+                crate::rt::nat_codec().encode_into(&v.patch, out);
+                out.push(',');
+                crate::rt::json_key(out, "pre");
+                crate::rt::list_codec(ident_codec()).encode_into(&v.pre, out);
+                out.push(',');
+                crate::rt::json_key(out, "build");
+                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.build, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Version, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Version (an object)")?;
+                Ok(Version {
+                    major: crate::rt::decode_field(o, path, "major", &crate::rt::nat_codec())?,
+                    minor: crate::rt::decode_field(o, path, "minor", &crate::rt::nat_codec())?,
+                    patch: crate::rt::decode_field(o, path, "patch", &crate::rt::nat_codec())?,
+                    pre: crate::rt::decode_field(o, path, "pre", &crate::rt::list_codec(ident_codec()))?,
+                    build: crate::rt::decode_field(o, path, "build", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Version {
@@ -133,26 +156,29 @@ impl Version {
 
 /// JSON codec of `Op` (Lean `Examples.Semver.Op`, docs/design.md §3.5).
 pub fn op_codec() -> crate::rt::Codec<Op> {
-    crate::rt::Codec::new(
-        |v: &Op, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Op::Lt => "lt",
-                Op::Le => "le",
-                Op::Gt => "gt",
-                Op::Ge => "ge",
-                Op::Eq => "eq",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Op, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Op", &["lt", "le", "gt", "ge", "eq"])? {
-                0 => Op::Lt,
-                1 => Op::Le,
-                2 => Op::Gt,
-                3 => Op::Ge,
-                _ => Op::Eq,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Op>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Op, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Op::Lt => "lt",
+                    Op::Le => "le",
+                    Op::Gt => "gt",
+                    Op::Ge => "ge",
+                    Op::Eq => "eq",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Op, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Op", &["lt", "le", "gt", "ge", "eq"])? {
+                    0 => Op::Lt,
+                    1 => Op::Le,
+                    2 => Op::Gt,
+                    3 => Op::Ge,
+                    _ => Op::Eq,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Op {
@@ -170,24 +196,27 @@ impl Op {
 
 /// JSON codec of `Comparator` (Lean `Examples.Semver.Comparator`, docs/design.md §3.5).
 pub fn comparator_codec() -> crate::rt::Codec<Comparator> {
-    crate::rt::Codec::new(
-        |v: &Comparator, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "op");
-            op_codec().encode_into(&v.op, out);
-            out.push(',');
-            crate::rt::json_key(out, "version");
-            version_codec().encode_into(&v.version, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Comparator, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Comparator (an object)")?;
-            Ok(Comparator {
-                op: crate::rt::decode_field(o, path, "op", &op_codec())?,
-                version: crate::rt::decode_field(o, path, "version", &version_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Comparator>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Comparator, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "op");
+                op_codec().encode_into(&v.op, out);
+                out.push(',');
+                crate::rt::json_key(out, "version");
+                version_codec().encode_into(&v.version, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Comparator, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Comparator (an object)")?;
+                Ok(Comparator {
+                    op: crate::rt::decode_field(o, path, "op", &op_codec())?,
+                    version: crate::rt::decode_field(o, path, "version", &version_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Comparator {
@@ -260,7 +289,7 @@ pub(crate) fn range_parse_map_m_loop(x: List<String>, mut x2: List<List<Comparat
             return Some(x2.reverse());
         } else {
             let head = x[i].clone();
-            let x5 = parse_set(head);
+            let x5 = parse_set(&head);
             let val = x5?;
             (i, x2) = (i + 1, List::cons(val, x2));
             continue;
@@ -305,10 +334,12 @@ pub(crate) fn is_ident_char(c: char) -> bool {
     'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-'
 }
 
+/// A number without leading zeros.
+///
 /// Lean: `Examples.Semver.parseNum` (Examples/Semver.lean:51)
-pub(crate) fn parse_num(s: String) -> Option<Nat> {
+pub(crate) fn parse_num(s: &str) -> Option<Nat> {
     let f = Arc::new(move |n: Nat, c: char| n * 10 + (Nat::from(u64::from(c)) - Nat::from(u64::from('0'))));
-    let cs = rt::str_chars(&s);
+    let cs = rt::str_chars(s);
     let f2 = |_x9: List<char>| {
         if cs.all(|c2| '0' <= c2 && c2 <= '9') { Some(cs.clone().fold(Nat::from(0), &*f)) } else { None }
     };
@@ -326,7 +357,7 @@ pub(crate) fn parse_ident(s: String) -> Option<Ident> {
     let cs = rt::str_chars(&s);
     let x2 = cs.is_empty();
     let y = if x2 { x2 } else { !cs.all(is_ident_char) };
-    if y { None } else if cs.all(|c2| '0' <= c2 && c2 <= '9') { parse_num(s).map(|n| Ident::Num { n }) } else { Some(Ident::Alnum { s }) }
+    if y { None } else if cs.all(|c2| '0' <= c2 && c2 <= '9') { parse_num(&s).map(|n| Ident::Num { n }) } else { Some(Ident::Alnum { s }) }
 }
 
 /// Lean: `Examples.Semver.parseBuild` (Examples/Semver.lean:65)
@@ -336,6 +367,8 @@ pub(crate) fn parse_build(s: String) -> Option<String> {
     if y { None } else { Some(s) }
 }
 
+/// `MAJOR.MINOR.PATCH` with optional `-PRE` and `+BUILD`.
+///
 /// Lean: `Examples.Semver.Version.parse` (Examples/Semver.lean:68)
 pub fn version_parse(s: String) -> Option<Version> {
     let x7 = rt::str_split_on(&s, &String::from("+"));
@@ -369,11 +402,11 @@ pub fn version_parse(s: String) -> Option<Version> {
                     let head5 = tail4[0].clone();
                     let tail5 = tail4.skip(1);
                     if tail5.is_empty() {
-                        let x25 = parse_num(head3);
+                        let x25 = parse_num(&head3);
                         let val2 = x25?;
-                        let x27 = parse_num(head4);
+                        let x27 = parse_num(&head4);
                         let val3 = x27?;
-                        let x29 = parse_num(head5);
+                        let x29 = parse_num(&head5);
                         let val4 = x29?;
                         Some(Version {
                             major: val2,
@@ -415,11 +448,13 @@ pub(crate) fn ident_to_string(x: Ident) -> String {
 pub fn version_to_string(v: Version) -> String {
     let core = v.major.to_string() + "." + &v.minor.to_string() + "." + &v.patch.to_string();
     let y = if v.pre.is_empty() { core } else {
-        core + "-" + &rt::str_intercalate(&String::from("."), &v.pre.clone().map(ident_to_string))
+        core + "-" + &rt::str_intercalate(&String::from("."), &v.pre.map(ident_to_string))
     };
     if v.build.is_empty() { y } else { y + "+" + &rt::str_intercalate(&String::from("."), &v.build) }
 }
 
+/// Numeric identifiers rank below alphanumeric ones.
+///
 /// Lean: `Examples.Semver.Ident.compare` (Examples/Semver.lean:98)
 pub(crate) fn ident_compare(x: Ident, x2: Ident) -> Ordering {
     match x {
@@ -440,6 +475,8 @@ pub(crate) fn ident_compare(x: Ident, x2: Ident) -> Ordering {
     }
 }
 
+/// Identifier by identifier; with equal prefixes the longer list ranks higher.
+///
 /// Lean: `Examples.Semver.comparePre` (Examples/Semver.lean:105)
 pub(crate) fn compare_pre(x: List<Ident>, x2: List<Ident>) -> Ordering {
     let mut i = 0;
@@ -470,6 +507,9 @@ pub(crate) fn compare_pre(x: List<Ident>, x2: List<Ident>) -> Ordering {
     }
 }
 
+/// Semver precedence. A version without a pre-release ranks above every
+/// pre-release of the same `major.minor.patch`.
+///
 /// Lean: `Examples.Semver.Version.compare` (Examples/Semver.lean:112)
 pub fn version_compare(a: Version, b: Version) -> Ordering {
     if a.major < b.major { Ordering::Lt } else if a.major == b.major {
@@ -483,9 +523,14 @@ pub fn version_compare(a: Version, b: Version) -> Ordering {
     } else { Ordering::Gt }
 }
 
+/// Lean: `Examples.Semver.instOrdVersion` (Examples/Semver.lean:123)
+pub(crate) fn inst_ord_version() -> Ord<Version> {
+    Ord { compare: Arc::new(version_compare) }
+}
+
 /// Lean: `Examples.Semver.Comparator.test` (Examples/Semver.lean:139)
 pub(crate) fn comparator_test(c: Comparator, v: Version) -> bool {
-    let o = version_compare(v, c.version.clone());
+    let o = version_compare(v, c.version);
     match c.op {
         Op::Lt => o == Ordering::Lt,
         Op::Le => o != Ordering::Gt,
@@ -495,6 +540,8 @@ pub(crate) fn comparator_test(c: Comparator, v: Version) -> bool {
     }
 }
 
+/// `>=v <upper` with an upper bound whose pre-release and build are empty.
+///
 /// Lean: `Examples.Semver.between` (Examples/Semver.lean:148)
 pub(crate) fn between(v: Version, major: Nat, minor: Nat, patch: Nat) -> List<Comparator> {
     List::cons(Comparator { op: Op::Ge, version: v }, List::cons(Comparator {
@@ -551,9 +598,11 @@ pub(crate) fn parse_comparator(s: String) -> Option<List<Comparator>> {
     }
 }
 
+/// Comparators separated by spaces (at least one).
+///
 /// Lean: `Examples.Semver.parseSet` (Examples/Semver.lean:166)
-pub(crate) fn parse_set(set: String) -> Option<List<Comparator>> {
-    let y = rt::str_split_on(&set, &String::from(" "));
+pub(crate) fn parse_set(set: &str) -> Option<List<Comparator>> {
+    let y = rt::str_split_on(set, &String::from(" "));
     let words = parse_set_filter_tr_loop(y, List::new());
     if words.is_empty() { None } else {
         let x13 = parse_set_map_m_loop(words, List::new());
@@ -574,6 +623,8 @@ pub fn range_test(r: List<List<Comparator>>, v: Version) -> bool {
     r.any(|set| set.all(&*f))
 }
 
+/// Does `v` satisfy `range`? A range that does not parse matches nothing.
+///
 /// Lean: `Examples.Semver.satisfies` (Examples/Semver.lean:178)
 pub fn satisfies(range: String, v: Version) -> bool {
     let x = range_parse(range);

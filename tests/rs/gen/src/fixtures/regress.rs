@@ -114,24 +114,27 @@ pub struct Odd {
 
 /// JSON codec of `Pt` (Lean `Fixtures.Regress.Pt`, docs/design.md §3.5).
 pub fn pt_codec() -> crate::rt::Codec<Pt> {
-    crate::rt::Codec::new(
-        |v: &Pt, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "x");
-            crate::rt::nat_codec().encode_into(&v.x, out);
-            out.push(',');
-            crate::rt::json_key(out, "y");
-            crate::rt::int_codec().encode_into(&v.y, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Pt, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Pt (an object)")?;
-            Ok(Pt {
-                x: crate::rt::decode_field(o, path, "x", &crate::rt::nat_codec())?,
-                y: crate::rt::decode_field(o, path, "y", &crate::rt::int_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Pt>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Pt, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "x");
+                crate::rt::nat_codec().encode_into(&v.x, out);
+                out.push(',');
+                crate::rt::json_key(out, "y");
+                crate::rt::int_codec().encode_into(&v.y, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Pt, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Pt (an object)")?;
+                Ok(Pt {
+                    x: crate::rt::decode_field(o, path, "x", &crate::rt::nat_codec())?,
+                    y: crate::rt::decode_field(o, path, "y", &crate::rt::int_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Pt {
@@ -149,28 +152,31 @@ impl Pt {
 
 /// JSON codec of `Wide` (Lean `Fixtures.Regress.Wide`, docs/design.md §3.5).
 pub fn wide_codec() -> crate::rt::Codec<Wide> {
-    crate::rt::Codec::new(
-        |v: &Wide, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "a");
-            crate::rt::nat_codec().encode_into(&v.a, out);
-            out.push(',');
-            crate::rt::json_key(out, "b");
-            crate::rt::nat_codec().encode_into(&v.b, out);
-            out.push(',');
-            crate::rt::json_key(out, "c");
-            crate::rt::nat_codec().encode_into(&v.c, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Wide, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Wide (an object)")?;
-            Ok(Wide {
-                a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
-                b: crate::rt::decode_field(o, path, "b", &crate::rt::nat_codec())?,
-                c: crate::rt::decode_field(o, path, "c", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Wide>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Wide, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "a");
+                crate::rt::nat_codec().encode_into(&v.a, out);
+                out.push(',');
+                crate::rt::json_key(out, "b");
+                crate::rt::nat_codec().encode_into(&v.b, out);
+                out.push(',');
+                crate::rt::json_key(out, "c");
+                crate::rt::nat_codec().encode_into(&v.c, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Wide, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Wide (an object)")?;
+                Ok(Wide {
+                    a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
+                    b: crate::rt::decode_field(o, path, "b", &crate::rt::nat_codec())?,
+                    c: crate::rt::decode_field(o, path, "c", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Wide {
@@ -188,24 +194,27 @@ impl Wide {
 
 /// JSON codec of `Narrow` (Lean `Fixtures.Regress.Narrow`, docs/design.md §3.5).
 pub fn narrow_codec() -> crate::rt::Codec<Narrow> {
-    crate::rt::Codec::new(
-        |v: &Narrow, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "a");
-            crate::rt::nat_codec().encode_into(&v.a, out);
-            out.push(',');
-            crate::rt::json_key(out, "b");
-            crate::rt::nat_codec().encode_into(&v.b, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Narrow, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Narrow (an object)")?;
-            Ok(Narrow {
-                a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
-                b: crate::rt::decode_field(o, path, "b", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Narrow>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Narrow, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "a");
+                crate::rt::nat_codec().encode_into(&v.a, out);
+                out.push(',');
+                crate::rt::json_key(out, "b");
+                crate::rt::nat_codec().encode_into(&v.b, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Narrow, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Narrow (an object)")?;
+                Ok(Narrow {
+                    a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
+                    b: crate::rt::decode_field(o, path, "b", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Narrow {
@@ -223,38 +232,41 @@ impl Narrow {
 
 /// JSON codec of `Labeled` (Lean `Fixtures.Regress.Labeled`, docs/design.md §3.5).
 pub fn labeled_codec() -> crate::rt::Codec<Labeled> {
-    crate::rt::Codec::new(
-        |v: &Labeled, out: &mut String| {
-            match v {
-                Labeled::Item { tag, n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "item");
-                    out.push(',');
-                    crate::rt::json_key(out, "tag_");
-                    crate::rt::string_codec().encode_into(tag, out);
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Labeled>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Labeled, out: &mut String| {
+                match v {
+                    Labeled::Item { tag: f0, n: f1 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "item");
+                        out.push(',');
+                        crate::rt::json_key(out, "tag_");
+                        crate::rt::string_codec().encode_into(f0, out);
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f1, out);
+                        out.push('}');
+                    }
+                    Labeled::Blank => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "blank");
+                        out.push('}');
+                    }
                 }
-                Labeled::Blank => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "blank");
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Labeled, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Labeled (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Labeled", &["item", "blank"])? {
-                0 => Labeled::Item {
-                    tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                },
-                _ => Labeled::Blank,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Labeled, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Labeled (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Labeled", &["item", "blank"])? {
+                    0 => Labeled::Item {
+                        tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    },
+                    _ => Labeled::Blank,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Labeled {
@@ -272,24 +284,27 @@ impl Labeled {
 
 /// JSON codec of `Meter` (Lean `Fixtures.Regress.Meter`, docs/design.md §3.5).
 pub fn meter_codec() -> crate::rt::Codec<Meter> {
-    crate::rt::Codec::new(
-        |v: &Meter, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "ticks");
-            crate::rt::uint64_codec().encode_into(&v.ticks, out);
-            out.push(',');
-            crate::rt::json_key(out, "label");
-            crate::rt::string_codec().encode_into(&v.label, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Meter, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Meter (an object)")?;
-            Ok(Meter {
-                ticks: crate::rt::decode_field(o, path, "ticks", &crate::rt::uint64_codec())?,
-                label: crate::rt::decode_field(o, path, "label", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Meter>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Meter, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "ticks");
+                crate::rt::uint64_codec().encode_into(&v.ticks, out);
+                out.push(',');
+                crate::rt::json_key(out, "label");
+                crate::rt::string_codec().encode_into(&v.label, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Meter, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Meter (an object)")?;
+                Ok(Meter {
+                    ticks: crate::rt::decode_field(o, path, "ticks", &crate::rt::uint64_codec())?,
+                    label: crate::rt::decode_field(o, path, "label", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Meter {
@@ -307,20 +322,23 @@ impl Meter {
 
 /// JSON codec of `Shade` (Lean `Fixtures.Regress.Shade`, docs/design.md §3.5).
 pub fn shade_codec() -> crate::rt::Codec<Shade> {
-    crate::rt::Codec::new(
-        |v: &Shade, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Shade::Light => "light",
-                Shade::Dark => "dark",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Shade, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Shade", &["light", "dark"])? {
-                0 => Shade::Light,
-                _ => Shade::Dark,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Shade>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Shade, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Shade::Light => "light",
+                    Shade::Dark => "dark",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Shade, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Shade", &["light", "dark"])? {
+                    0 => Shade::Light,
+                    _ => Shade::Dark,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Shade {
@@ -338,28 +356,31 @@ impl Shade {
 
 /// JSON codec of `Swatch` (Lean `Fixtures.Regress.Swatch`, docs/design.md §3.5).
 pub fn swatch_codec() -> crate::rt::Codec<Swatch> {
-    crate::rt::Codec::new(
-        |v: &Swatch, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "n");
-            crate::rt::nat_codec().encode_into(&v.n, out);
-            out.push(',');
-            crate::rt::json_key(out, "shade");
-            shade_codec().encode_into(&v.shade, out);
-            out.push(',');
-            crate::rt::json_key(out, "name");
-            crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(&v.name, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Swatch, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Swatch (an object)")?;
-            Ok(Swatch {
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                shade: crate::rt::decode_field(o, path, "shade", &shade_codec())?,
-                name: crate::rt::decode_field(o, path, "name", &crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Swatch>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Swatch, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "n");
+                crate::rt::nat_codec().encode_into(&v.n, out);
+                out.push(',');
+                crate::rt::json_key(out, "shade");
+                shade_codec().encode_into(&v.shade, out);
+                out.push(',');
+                crate::rt::json_key(out, "name");
+                crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(&v.name, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Swatch, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Swatch (an object)")?;
+                Ok(Swatch {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    shade: crate::rt::decode_field(o, path, "shade", &shade_codec())?,
+                    name: crate::rt::decode_field(o, path, "name", &crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Swatch {
@@ -377,24 +398,27 @@ impl Swatch {
 
 /// JSON codec of `DecKey` (Lean `Fixtures.Regress.DecKey`, docs/design.md §3.5).
 pub fn dec_key_codec() -> crate::rt::Codec<DecKey> {
-    crate::rt::Codec::new(
-        |v: &DecKey, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "n");
-            crate::rt::nat_codec().encode_into(&v.n, out);
-            out.push(',');
-            crate::rt::json_key(out, "s");
-            crate::rt::string_codec().encode_into(&v.s, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<DecKey, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a DecKey (an object)")?;
-            Ok(DecKey {
-                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<DecKey>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &DecKey, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "n");
+                crate::rt::nat_codec().encode_into(&v.n, out);
+                out.push(',');
+                crate::rt::json_key(out, "s");
+                crate::rt::string_codec().encode_into(&v.s, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<DecKey, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a DecKey (an object)")?;
+                Ok(DecKey {
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl DecKey {
@@ -412,34 +436,37 @@ impl DecKey {
 
 /// JSON codec of `Shape` (Lean `Fixtures.Regress.Shape`, docs/design.md §3.5).
 pub fn shape_codec() -> crate::rt::Codec<Shape> {
-    crate::rt::Codec::new(
-        |v: &Shape, out: &mut String| {
-            match v {
-                Shape::Circle { r } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "circle");
-                    out.push(',');
-                    crate::rt::json_key(out, "r");
-                    crate::rt::nat_codec().encode_into(r, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Shape>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Shape, out: &mut String| {
+                match v {
+                    Shape::Circle { r: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "circle");
+                        out.push(',');
+                        crate::rt::json_key(out, "r");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Shape::Dot => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "dot");
+                        out.push('}');
+                    }
                 }
-                Shape::Dot => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "dot");
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "dot"])? {
-                0 => Shape::Circle {
-                    r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
-                },
-                _ => Shape::Dot,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "dot"])? {
+                    0 => Shape::Circle {
+                        r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
+                    },
+                    _ => Shape::Dot,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Shape {
@@ -457,34 +484,37 @@ impl Shape {
 
 /// JSON codec of `Mark` (Lean `Fixtures.Regress.Mark`, docs/design.md §3.5).
 pub fn mark_codec() -> crate::rt::Codec<Mark> {
-    crate::rt::Codec::new(
-        |v: &Mark, out: &mut String| {
-            match v {
-                Mark::Dot => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "dot");
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Mark>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Mark, out: &mut String| {
+                match v {
+                    Mark::Dot => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "dot");
+                        out.push('}');
+                    }
+                    Mark::Cross { n: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "cross");
+                        out.push(',');
+                        crate::rt::json_key(out, "n");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
                 }
-                Mark::Cross { n } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "cross");
-                    out.push(',');
-                    crate::rt::json_key(out, "n");
-                    crate::rt::nat_codec().encode_into(n, out);
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Mark, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Mark (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Mark", &["dot", "cross"])? {
-                0 => Mark::Dot,
-                _ => Mark::Cross {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                },
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Mark, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Mark (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Mark", &["dot", "cross"])? {
+                    0 => Mark::Dot,
+                    _ => Mark::Cross {
+                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                    },
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Mark {
@@ -502,20 +532,23 @@ impl Mark {
 
 /// JSON codec of `Circle` (Lean `Fixtures.Regress.Circle`, docs/design.md §3.5).
 pub fn circle_codec() -> crate::rt::Codec<Circle> {
-    crate::rt::Codec::new(
-        |v: &Circle, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "r");
-            crate::rt::nat_codec().encode_into(&v.r, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Circle, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Circle (an object)")?;
-            Ok(Circle {
-                r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Circle>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Circle, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "r");
+                crate::rt::nat_codec().encode_into(&v.r, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Circle, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Circle (an object)")?;
+                Ok(Circle {
+                    r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Circle {
@@ -533,20 +566,23 @@ impl Circle {
 
 /// JSON codec of `Point2d` (Lean `Fixtures.Regress.Point_2d`, docs/design.md §3.5).
 pub fn point2d_codec() -> crate::rt::Codec<Point2d> {
-    crate::rt::Codec::new(
-        |v: &Point2d, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "x");
-            crate::rt::nat_codec().encode_into(&v.x, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Point2d, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Point_2d (an object)")?;
-            Ok(Point2d {
-                x: crate::rt::decode_field(o, path, "x", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Point2d>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Point2d, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "x");
+                crate::rt::nat_codec().encode_into(&v.x, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Point2d, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Point_2d (an object)")?;
+                Ok(Point2d {
+                    x: crate::rt::decode_field(o, path, "x", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Point2d {
@@ -564,20 +600,23 @@ impl Point2d {
 
 /// JSON codec of `Point2d2` (Lean `Fixtures.Regress.Point2d`, docs/design.md §3.5).
 pub fn point2d2_codec() -> crate::rt::Codec<Point2d2> {
-    crate::rt::Codec::new(
-        |v: &Point2d2, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "y");
-            crate::rt::nat_codec().encode_into(&v.y, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Point2d2, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Point2d (an object)")?;
-            Ok(Point2d2 {
-                y: crate::rt::decode_field(o, path, "y", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Point2d2>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Point2d2, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "y");
+                crate::rt::nat_codec().encode_into(&v.y, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Point2d2, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Point2d (an object)")?;
+                Ok(Point2d2 {
+                    y: crate::rt::decode_field(o, path, "y", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Point2d2 {
@@ -595,20 +634,23 @@ impl Point2d2 {
 
 /// JSON codec of `LowPt` (Lean `Fixtures.Regress.low_pt`, docs/design.md §3.5).
 pub fn low_pt_codec() -> crate::rt::Codec<LowPt> {
-    crate::rt::Codec::new(
-        |v: &LowPt, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "v");
-            crate::rt::nat_codec().encode_into(&v.v, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<LowPt, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a low_pt (an object)")?;
-            Ok(LowPt {
-                v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<LowPt>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &LowPt, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "v");
+                crate::rt::nat_codec().encode_into(&v.v, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<LowPt, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a low_pt (an object)")?;
+                Ok(LowPt {
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl LowPt {
@@ -626,20 +668,23 @@ impl LowPt {
 
 /// JSON codec of `Cross` (Lean `Fixtures.Regress.Cross`, docs/design.md §3.5).
 pub fn cross_codec() -> crate::rt::Codec<Cross> {
-    crate::rt::Codec::new(
-        |v: &Cross, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "k");
-            crate::rt::nat_codec().encode_into(&v.k, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Cross, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Cross (an object)")?;
-            Ok(Cross {
-                k: crate::rt::decode_field(o, path, "k", &crate::rt::nat_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Cross>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Cross, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "k");
+                crate::rt::nat_codec().encode_into(&v.k, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Cross, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Cross (an object)")?;
+                Ok(Cross {
+                    k: crate::rt::decode_field(o, path, "k", &crate::rt::nat_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Cross {
@@ -657,20 +702,23 @@ impl Cross {
 
 /// JSON codec of `Mode` (Lean `Fixtures.Regress.Mode`, docs/design.md §3.5).
 pub fn mode_codec() -> crate::rt::Codec<Mode> {
-    crate::rt::Codec::new(
-        |v: &Mode, out: &mut String| {
-            crate::rt::json_str(out, match v {
-                Mode::On => "on'",
-                Mode::Off => "off",
-            });
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Mode, crate::rt::DecodeError> {
-            Ok(match crate::rt::decode_enum(j, path, "Mode", &["on'", "off"])? {
-                0 => Mode::On,
-                _ => Mode::Off,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Mode>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Mode, out: &mut String| {
+                crate::rt::json_str(out, match v {
+                    Mode::On => "on'",
+                    Mode::Off => "off",
+                });
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Mode, crate::rt::DecodeError> {
+                Ok(match crate::rt::decode_enum(j, path, "Mode", &["on'", "off"])? {
+                    0 => Mode::On,
+                    _ => Mode::Off,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Mode {
@@ -688,34 +736,37 @@ impl Mode {
 
 /// JSON codec of `Move` (Lean `Fixtures.Regress.Move`, docs/design.md §3.5).
 pub fn move_codec() -> crate::rt::Codec<Move> {
-    crate::rt::Codec::new(
-        |v: &Move, out: &mut String| {
-            match v {
-                Move::Go { steps } => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "go'");
-                    out.push(',');
-                    crate::rt::json_key(out, "steps");
-                    crate::rt::nat_codec().encode_into(steps, out);
-                    out.push('}');
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Move>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Move, out: &mut String| {
+                match v {
+                    Move::Go { steps: f0 } => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "go'");
+                        out.push(',');
+                        crate::rt::json_key(out, "steps");
+                        crate::rt::nat_codec().encode_into(f0, out);
+                        out.push('}');
+                    }
+                    Move::Stay => {
+                        out.push_str("{\"tag\":");
+                        crate::rt::json_str(out, "stay");
+                        out.push('}');
+                    }
                 }
-                Move::Stay => {
-                    out.push_str("{\"tag\":");
-                    crate::rt::json_str(out, "stay");
-                    out.push('}');
-                }
-            }
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Move, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Move (an object with a \"tag\")")?;
-            Ok(match crate::rt::decode_tag(o, path, "Move", &["go'", "stay"])? {
-                0 => Move::Go {
-                    steps: crate::rt::decode_field(o, path, "steps", &crate::rt::nat_codec())?,
-                },
-                _ => Move::Stay,
-            })
-        },
-    )
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Move, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Move (an object with a \"tag\")")?;
+                Ok(match crate::rt::decode_tag(o, path, "Move", &["go'", "stay"])? {
+                    0 => Move::Go {
+                        steps: crate::rt::decode_field(o, path, "steps", &crate::rt::nat_codec())?,
+                    },
+                    _ => Move::Stay,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Move {
@@ -733,36 +784,39 @@ impl Move {
 
 /// JSON codec of `Odd` (Lean `Fixtures.Regress.Odd`, docs/design.md §3.5).
 pub fn odd_codec() -> crate::rt::Codec<Odd> {
-    crate::rt::Codec::new(
-        |v: &Odd, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "get?");
-            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.get_, out);
-            out.push(',');
-            crate::rt::json_key(out, "head!");
-            crate::rt::string_codec().encode_into(&v.head_, out);
-            out.push(',');
-            crate::rt::json_key(out, "tag_");
-            crate::rt::string_codec().encode_into(&v.tag, out);
-            out.push(',');
-            crate::rt::json_key(out, "mode");
-            mode_codec().encode_into(&v.mode, out);
-            out.push(',');
-            crate::rt::json_key(out, "move");
-            move_codec().encode_into(&v.move_, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Odd, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Odd (an object)")?;
-            Ok(Odd {
-                get_: crate::rt::decode_field(o, path, "get?", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                head_: crate::rt::decode_field(o, path, "head!", &crate::rt::string_codec())?,
-                tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
-                mode: crate::rt::decode_field(o, path, "mode", &mode_codec())?,
-                move_: crate::rt::decode_field(o, path, "move", &move_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Odd>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Odd, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "get?");
+                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.get_, out);
+                out.push(',');
+                crate::rt::json_key(out, "head!");
+                crate::rt::string_codec().encode_into(&v.head_, out);
+                out.push(',');
+                crate::rt::json_key(out, "tag_");
+                crate::rt::string_codec().encode_into(&v.tag, out);
+                out.push(',');
+                crate::rt::json_key(out, "mode");
+                mode_codec().encode_into(&v.mode, out);
+                out.push(',');
+                crate::rt::json_key(out, "move");
+                move_codec().encode_into(&v.move_, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Odd, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Odd (an object)")?;
+                Ok(Odd {
+                    get_: crate::rt::decode_field(o, path, "get?", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                    head_: crate::rt::decode_field(o, path, "head!", &crate::rt::string_codec())?,
+                    tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
+                    mode: crate::rt::decode_field(o, path, "mode", &mode_codec())?,
+                    move_: crate::rt::decode_field(o, path, "move", &move_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Odd {
@@ -807,6 +861,8 @@ pub fn differ(a: String, b: String) -> bool {
     a != b
 }
 
+/// `≠` as an `if` condition, in a loop (verina_advanced_23).
+///
 /// Lean: `Fixtures.Regress.isPow2` (Fixtures/Regress.lean:46)
 pub fn is_pow2(n: Int) -> bool {
     if n <= 0 { false } else { is_pow2_aux(n.clone(), n.nat_abs()) }
@@ -834,6 +890,8 @@ pub(crate) fn is_pow2_aux(mut m: Int, mut fuel: Nat) -> bool {
     }
 }
 
+/// `findIdx?` with a `≠` predicate (verina_basic_45).
+///
 /// Lean: `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:57)
 pub fn first_odd(xs: List<Int>) -> Option<Nat> {
     list_find_idx_go2(Arc::new(is_odd), xs, Nat::from(0))
@@ -864,6 +922,8 @@ pub fn same_nested(a: List<List<Nat>>, b: List<List<Nat>>) -> bool {
     inst_decidable_eq_list(Arc::new(move |a2: List<Nat>, b2: List<Nat>| inst_decidable_eq_list(Arc::new(move |a3: Nat, b3: Nat| a3 == b3), a2, b2)), a, b)
 }
 
+/// verina_basic_21.
+///
 /// Lean: `Fixtures.Regress.isSublist` (Fixtures/Regress.lean:73)
 pub fn is_sublist(sub_: List<Int>, main_: List<Int>) -> bool {
     let n = sub_.length();
@@ -904,6 +964,8 @@ pub fn count_below2(xs: List<Int>, t: Int) -> Nat {
     count_below(xs, t)
 }
 
+/// The parameter `N` and the local `n` (verina_basic_65).
+///
 /// Lean: `Fixtures.Regress.SquareRoot` (Fixtures/Regress.lean:92)
 pub fn square_root(n: Nat) -> Nat {
     square_root_loop(n.clone(), &n + 1, Nat::from(0))
@@ -927,6 +989,8 @@ pub(crate) fn square_root_loop(n: Nat, mut a: Nat, mut a2: Nat) -> Nat {
     }
 }
 
+/// Two parameters that differ only in case.
+///
 /// Lean: `Fixtures.Regress.caseParams` (Fixtures/Regress.lean:99)
 pub fn case_params(a_b: Nat, a_b2: Nat) -> Nat {
     a_b * 10 + a_b2
@@ -936,8 +1000,8 @@ pub fn case_params(a_b: Nat, a_b2: Nat) -> Nat {
 pub fn set_cell(a: List<List<Nat>>, i: Nat, j: Nat, v: Nat) -> List<List<Nat>> {
     let x = array_inst_inhabited();
     let x2 = rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.get_d(&i, x.default));
-    let x3 = rt::panic_unless(j < x2.length(), &String::from("Error: index out of bounds"), x2.clone().set(&j, v));
-    rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.clone().set(&i, x3))
+    let x3 = rt::panic_unless(j < x2.length(), &String::from("Error: index out of bounds"), x2.set(&j, v));
+    rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.set(&i, x3))
 }
 
 /// Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107)
@@ -1046,6 +1110,9 @@ pub fn meters(n: Nat) -> List<Meter> {
     List::cons(n.clone(), List::cons(&n + Nat::lit("18446744073709551616") - 1, List::cons(Nat::lit("18446744073709551621"), List::new()))).map(|k| Meter { ticks: k.to_u64_wrapping().wrapping_mul(3), label: k.to_string() })
 }
 
+/// The size of an empty literal, whose element type Rust and Go cannot
+/// infer from the size alone.
+///
 /// Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:199)
 pub fn empty_sizes(xs: List<Nat>) -> (Nat, bool) {
     (Nat::from(0) + Nat::from(0) + xs.length(), true)
@@ -1176,7 +1243,7 @@ pub fn u64_e(n: Nat) -> u64 {
 }
 
 /// Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:312)
-pub fn apply7(f: Arc<dyn Fn(Nat, Nat, Nat, Nat, Nat, Nat, Nat) -> Nat>) -> Nat {
+pub fn apply7(f: Arc<dyn Fn(Nat, Nat, Nat, Nat, Nat, Nat, Nat) -> Nat + Send + Sync>) -> Nat {
     f(Nat::from(1), Nat::from(2), Nat::from(3), Nat::from(4), Nat::from(5), Nat::from(6), Nat::from(7))
 }
 
@@ -1222,12 +1289,12 @@ pub fn bang_arr(xs: List<Nat>, i: Nat) -> Nat {
 
 /// Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:344)
 pub fn erase_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
-    rt::panic_unless(i < xs.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), xs.clone().erase_idx_bang(&i))
+    rt::panic_unless(i < xs.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), xs.erase_idx_bang(&i))
 }
 
 /// Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:345)
 pub fn set_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
-    rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.clone().set(&i, Nat::from(9)))
+    rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.set(&i, Nat::from(9)))
 }
 
 /// Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:393)
@@ -1295,6 +1362,10 @@ pub fn odd_sample() -> List<Odd> {
     }, List::new()))
 }
 
+/// Helpers named like Go's package-level reserved functions (`init` and
+/// `main` take no arguments there): unexported, they get a trailing `_`
+/// (audit/go G5).
+///
 /// Lean: `Fixtures.Regress.init` (Fixtures/Regress.lean:467)
 pub(crate) fn init(n: Nat) -> Nat {
     n + 100

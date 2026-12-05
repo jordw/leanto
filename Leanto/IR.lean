@@ -167,6 +167,12 @@ structure FnDecl where
   source : Option SourceLoc := none
   /-- Tagged `@[leanto]` (public API) rather than pulled in as a dependency. -/
   exported : Bool := false
+  /-- The Lean docstring, if any (Rust prints it: audit/rs R15). -/
+  doc : Option String := none
+  /-- Hypotheses and refined parameter types the signature loses (proofs are
+  erased, `Fin n` and `{x // p x}` become their carrier): `h : i < xs.size`
+  (Rust prints them in the docs: audit/rs R13). -/
+  requires : List String := []
   deriving Inhabited
 
 /-- A proposition a decoder checks on the decoded fields of a constructor:
@@ -208,6 +214,15 @@ structure Module where
   classes : List Name := []
   /-- What decoders of this module's types check beyond the fields' types. -/
   invariants : List Invariant := []
+  /-- Rust only (`Lower.lowerAll (traits := true)`, audit/rs R8): types of
+  this module whose host traits follow a hand-written Lean instance rather
+  than the derived, structural ones. `(type, class, inst)` with `class` one
+  of `BEq`, `Ord`, `Hashable`, `Inhabited`: `some f` implements the
+  matching trait (`PartialEq`/`Eq`, `PartialOrd`/`Ord`, `Hash`, `Default`)
+  by calling the lowered instance `f`; `none` leaves it unimplemented
+  (deriving it would contradict the Lean instance). A type with no entry
+  for a class derives the trait (no `Default`). -/
+  traitImpls : List (Name × String × Option Name) := []
   deriving Inhabited
 
 /-- The decidable invariants a decoder checks on constructor `ctor` of
@@ -626,6 +641,21 @@ partial def mapStmt (f : Expr → Expr) : Stmt → Stmt
   | .return_ e => .return_ (f e)
   | st => st
 end
+
+/-- Lean's own `Array.modify` (`modifyMUnsafe`, inlined into a loop's
+specialisation) first stores `unsafeCast ()` in the slot, to keep the array
+unique while the function runs, then the result. Storing `()` changes
+nothing anyone reads (an `Array Unit` holds only `()`), and in a typed
+language it does not compile (`b.set(&i, ())`, audit/rs R7): drop it. -/
+partial def dropUnitStoresE : Expr → Expr
+  | .prim "array_set" [xs, _, .lit .unit] => dropUnitStoresE xs
+  | .lambda ps r b => .lambda ps r (mapExprs dropUnitStoresE b)
+  | .call f as => .call f (as.map dropUnitStoresE)
+  | .prim op as => .prim op (as.map dropUnitStoresE)
+  | .apply f as => .apply (dropUnitStoresE f) (as.map dropUnitStoresE)
+  | .field e f => .field (dropUnitStoresE e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, dropUnitStoresE e))
+  | e => e
 
 mutual
 /-- Variables referenced from inside lambda bodies. -/

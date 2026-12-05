@@ -54,6 +54,22 @@ class Std_Legacy_Range:
     step: int
 
 
+def list_elem_at_option_t[T](inst: BEq[T | None], a: T | None, x: tuple[T | None, ...]) -> bool:
+    """Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774)."""
+    i: int = 0
+    while True:
+        if i >= len(x):
+            return False
+        else:
+            head = x[i]
+            x4 = inst.beq(a, head)
+            if x4:
+                return x4
+            else:
+                i = i + 1
+                continue
+
+
 def option_bind_at_option_t[B, T](x: rt.Some[T | None] | None, x2: Callable[[T | None], B | None]) -> B | None:
     """Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)."""
     if x is None:
@@ -151,6 +167,11 @@ def substring_raw_bsize(x: Substring_Raw) -> int:
 def string_to_raw_substring(s: str) -> Substring_Raw:
     """Lean: `String.toRawSubstring` (Init/Prelude.lean:3801)."""
     return Substring_Raw(str=s, start_pos=0, stop_pos=rt.string_utf8_size(s))
+
+
+def inst_b_eq_option[A](inst: BEq[A]) -> BEq[A | None]:
+    """Lean: `instBEqOption` (Init/Core.lean:19)."""
+    return BEq(beq=lambda x, x2: inst_b_eq_option_beq(inst, x, x2))
 
 
 def inst_b_eq_option_beq[A](inst: BEq[A], x: A | None, x2: A | None) -> bool:

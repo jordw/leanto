@@ -182,10 +182,15 @@ def rust (files : Array (String × String)) : Array (String × String) :=
         "/// The leanto runtime this crate was generated for: another version fails to compile here.\n" ++
         s!"const _: &str = rt::VERSION_{versionIdent};\n"))
     else if p == "Cargo.toml" then
-      (p, (src.splitOn "\n").map (fun l =>
-          if l.startsWith "num-" && l.endsWith "optional = true }" then none
+      -- a crate whose code uses `Nat`/`Int` has num-* as plain dependencies
+      -- and no feature (audit/rs R17): the runtime's `bigint` is then always on
+      let lines := src.splitOn "\n"
+      let always := lines.any fun l => l.startsWith "num-" && !l.endsWith "optional = true }"
+      let feats := if always then ", features = [\"bigint\"]" else ""
+      (p, lines.map (fun l =>
+          if l.startsWith "num-" then none
           else if l == "[dependencies]" then some (l ++ "\n" ++
-            s!"{Host.rsRuntimeCrate} = \{ git = \"{repoUrl}\", tag = \"{tag}\", default-features = false }")
+            s!"{Host.rsRuntimeCrate} = \{ git = \"{repoUrl}\", tag = \"{tag}\", default-features = false{feats} }")
           else if l.startsWith "bigint = [" then some s!"bigint = [\"{Host.rsRuntimeCrate}/bigint\"]"
           else some l) |>.filterMap id |> "\n".intercalate)
     else (p, src)

@@ -78,10 +78,15 @@ hit the first two items below.
   (`cs.attach.map fun c => c.depth`, the usual shape for a tree whose
   children are a `List`: write the list recursion as a function of its own,
   `Tree.sizeList`), and tree recursion over numbers only (`fib n`, which is
-  exponential, so never deep). In Rust, cloning or dropping a deep tree is
-  itself recursive (`Box`'s derived `Clone` and `Drop`): a function that
-  consumes a 100,000-deep tree needs no stack, but `t.clone()` or the end of
-  a variable holding one may need a larger thread stack.
+  exponential, so never deep). In Rust, recursive fields are `Arc`s, so
+  cloning a deep tree is a reference count, but dropping one (and derived
+  `==` on one) is itself recursive: a function that consumes a 100,000-deep
+  tree needs no stack, but the end of a variable holding one may need a
+  larger thread stack (audit/rs R3).
+  A tail recursion (or a `for` loop) whose closures capture its
+  parameters stays a recursion in TypeScript, Ruby, Python, Java and Go,
+  whose closures would see the loop's later values; Rust, whose closures
+  capture a clone, runs it as a loop (`Leanto.IR.tailLoops`, audit/rs R5).
   In Java, the JSON codecs also use the host's stack (one or two frames
   per level), as do a recursion through a lambda (`Rose.depth` folding over
   children: three frames per level, the function, `Rt.foldl` and the
@@ -105,8 +110,9 @@ hit the first two items below.
   TypeScript has none (a work stack once the call stack runs out;
   `rt.stringifyJson` for the text, docs/typescript.md); Go 100,000 levels;
   Python about 35,000; Ruby 10,000 (less if Ruby's stack runs out first,
-  also a `DecodeError`); Java and Rust 512 arrays and objects (`$: nested
-  too deeply (more than 512 arrays and objects)`). Lean has none. So in Java
+  also a `DecodeError`); Java and Rust 512 arrays and objects (Java: `$: nested
+  too deeply (more than 512 arrays and objects)`; Rust: see "JSON from the
+  host" below). Lean has none. So in Java
   and Rust a recursive value deeper than that (a `Chain` of more than about
   250 links, a tree of depth above about 250 whose node is an object holding
   an array of children) encodes but does not decode.
@@ -171,6 +177,50 @@ hit the first two items below.
   those parameters `extends {}` and tsc rejects it (Ruby and Python cannot
   check it). Call it at a non-`Option` type, or export a function at the
   concrete `Option` type, which leanto then copies.
+- **Module names** must stay apart after each language's renaming: two
+  modules whose names differ only in case or underscores (`HTTPServer`,
+  `HttpServer`, `Http_Server`) would share a file (Ruby, Python and Rust
+  snake-case each component, Go lower-cases it; TypeScript and Java keep the
+  case, but macOS and Windows file systems do not), and so would Java's `A`
+  and `A.A` (both `a/A.java`) or a top-level module named like a runtime
+  file (Ruby's `Runtime`). `leanto gen` rejects them, naming both modules;
+  rename one (Leanto/Backend/Paths.lean).
+- **JSON from the host** (the generated codecs, design.md §3.5) may nest
+  arrays and objects at most 512 deep (`rt::MAX_JSON_DEPTH` in Rust):
+  deeper text is a decode error, so a value of a recursive type nested
+  deeper than that cannot be decoded. Encoding (`to_json`), `Debug`, `==`
+  and dropping a deep value of a recursive type still recurse on the host's
+  stack in Rust (R3/R19 of audit/rs/REPORT.md): dropping a 1,000,000-link
+  chain overflows the main thread's stack. Recursive fields are `Arc`s
+  (a clone is a reference count, as in Lean), but an iterative `Drop`
+  would forbid the moves out of fields that generated `match`es make.
+- **Host values past a bound** (Rust): `Nat53`/`Int53` are `u64`/`i64`, and
+  nothing stops a host from passing a value past 2^53 − 1, which no Lean
+  value is. Arithmetic then computes Lean's definition on the value as
+  given, exactly, and saturates as `Nat53.ofNat`/`Int53.ofInt` do (never an
+  overflow or a panic); comparisons, `min` and `max` see the value as given.
+  A search (`find?`, `revFind?`, `Pos.find`) from a position that is not a
+  valid one (mid-character, or past the end), which only a host passing a
+  bare `Nat` can make, finds nothing, as Lean's searches from a
+  `String.Pos.Raw` do. Both are checked in Rust only (tests/rs, audit/rs/pos).
+- **Rust's `==`, `Ord`, `Hash` and `Default`** follow the Lean type's
+  instances: derived field by field when the instance is derived (or there
+  is none), else calling the hand-written `BEq`, `Ord`, `Hashable`,
+  `Inhabited` (audit/rs R8). Where that cannot be done consistently the
+  trait is missing, so host code that needs it does not compile: no `Ord`
+  for a type with a hand-written `BEq` and no `Ord` (a structural one would
+  disagree with `==`); no `Hash` for one whose `Hashable` is missing or
+  uses what leanto does not translate (`hash` of a `String`); none of the
+  three for a generic type with a hand-written instance (it needs its
+  parameters' instances), nor for a type copied per `Option` depth
+  (`BoxAtOptionNat`), which keeps the derived ones; and a type that holds
+  a field of such a type lacks it too. An `Ord` coarser than a structural
+  `==` (`compare` by one field) breaks Lean's ties field by field, so
+  `sort` orders tied values differently from Lean's stable sort, and `<`
+  can hold between values Lean's `compare` calls equal.
+- **Function values and codecs are `Send + Sync`** in Rust
+  (`Arc<dyn Fn(…) + Send + Sync>`): a generic function that builds or takes
+  a closure requires `T: Send + Sync` of its type parameters.
 - **`USize`** is Lean's on a 64-bit platform, a `UInt64` in every language
   (wrapping at 2^64; a `USize` field's codec is `UInt64`'s): leanto assumes
   `System.Platform.numBits = 64` (`Fixtures/USizes.lean` checks it), so
@@ -316,10 +366,7 @@ language. Where the generated code still grows faster than the Lean
 - `String.length` in a loop, everywhere but Python (Lean stores it);
 - string positions in TypeScript, Python and Java on a string other than
   the 4 used last (its UTF-8 copy is made again: O(n); in TypeScript also
-  on the first read in each synchronous run of host code), and in Rust the
-  `Option` and panicking position functions (`p.get?`, `p.next?`,
-  `s.pos? off`, …), which clone the string: in a loop, test
-  `if h : p = s.endPos` and use `p.get h`, `p.next h`;
+  on the first read in each synchronous run of host code);
 - in Rust, an array `set` whose index reads the array, and a list tail
   taken in a `match` whose other branch returns the list;
 - a state machine host code drives one call at a time (`s = step(s, e)`

@@ -1,0 +1,14 @@
+.lake/
+out/
+# generated crates: only the probe modules are kept (rt.rs, lean.rs and the
+# manifests are the same in every crate); run-all.sh regenerates them
+gen/*/src/rt.rs
+gen/*/src/lean.rs
+gen/*/src/lib.rs
+gen/*/Cargo.toml
+gen/*/.leanto-files
+gen/*/Cargo.lock
+pos/*.out
+host/Cargo.lock
+pos/Cargo.lock
+core

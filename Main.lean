@@ -66,9 +66,9 @@ def dumpLcnf (mod : Name) (args : List String) : IO UInt32 := do
   return 0
 
 /-- Lower everything reachable from the `@[leanto]` decls of `mod`; print errors. -/
-def lowerModule (mod : Name) : IO (Option (Array Leanto.IR.Module)) := do
+def lowerModule (mod : Name) (traits := false) : IO (Option (Array Leanto.IR.Module)) := do
   let env ← loadEnv mod
-  let (mods, errors) ← runCore env Leanto.Lower.lowerAll
+  let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
   for e in errors do IO.eprintln e.render
   return if errors.isEmpty then some mods else none
 
@@ -160,9 +160,15 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | some (.error e) => IO.eprintln e; return 2
     | some (.ok ns) => pure ns
     | none => pure []
-  let some mods ← lowerModule mod | return 1
+  -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
+  -- calling the hand-written Lean instances they follow (audit/rs R8)
+  let some mods ← lowerModule mod (traits := lang == "rs") | return 1
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
+  -- two modules whose names differ only in case or underscores would get one
+  -- file (Leanto/Backend/Paths.lean): reject before writing anything
+  if let some e := Leanto.Backend.Paths.moduleClash lang (mods.map (·.name)) then
+    IO.eprintln s!"error: {e}"; return 1
   let mods := Leanto.IR.dropUnusedTypeParams mods
   -- a codec that could not check what Lean's types promise is not written
   -- (docs/limitations.md, "JSON codecs")
@@ -177,6 +183,9 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
   let mods := if ["java", "go", "rs"].contains lang then Leanto.IR.eraseOptionBoxes mods else mods
   let mods := if lang == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
+  -- tail recursion `Lower` kept because a closure captures a parameter: a
+  -- loop in Rust, whose closures capture clones (Leanto/Unrecurse.lean)
+  let mods := if lang == "rs" then Leanto.IR.tailLoops mods else mods
   -- arrays nothing else holds, in variables, structure fields and across
   -- calls, are updated in place (Leanto/Own.lean); lists built by `::` and
   -- strings too (Leanto/InPlace.lean). Rust counts references itself,
@@ -208,6 +217,8 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "java" => pkg Leanto.Backend.Runtime.java
         (Leanto.Backend.Java.generate mods tsCodecs javaPackage (runtime == Leanto.Backend.Runtime.RuntimeMode.file))
     | _ => Leanto.Backend.TSPackage.apply runtime (Leanto.Backend.TSCodec.generate mods tsImports tsCodecs)
+  if let some e := Leanto.Backend.Paths.fileClash lang (mods.map (·.name)) (files.map (·.1)) then
+    IO.eprintln s!"error: {e}"; return 1
   -- Two modules written to one file lose one of them: Go lowercases package
   -- directories (`Probe.CaseA`, `Probe.Casea`), and on macOS and Windows any
   -- two paths that differ only in case are one file.

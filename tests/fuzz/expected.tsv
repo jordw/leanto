@@ -3,5 +3,3 @@
 # the findings of audit/fuzz/REPORT.md; delete a line when its bug is fixed.
 java	deep:	FZ-11
 java	bad:extra field:crash	FZ-11
-rs	deep:	FZ-12
-rs	bad:extra field:crash	FZ-12

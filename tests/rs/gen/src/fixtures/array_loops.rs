@@ -12,28 +12,31 @@ pub struct Stats {
 
 /// JSON codec of `Stats` (Lean `Fixtures.ArrayLoops.Stats`, docs/design.md §3.5).
 pub fn stats_codec() -> crate::rt::Codec<Stats> {
-    crate::rt::Codec::new(
-        |v: &Stats, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "count");
-            crate::rt::nat_codec().encode_into(&v.count, out);
-            out.push(',');
-            crate::rt::json_key(out, "max");
-            crate::rt::nat_codec().encode_into(&v.max, out);
-            out.push(',');
-            crate::rt::json_key(out, "names");
-            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.names, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Stats, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Stats (an object)")?;
-            Ok(Stats {
-                count: crate::rt::decode_field(o, path, "count", &crate::rt::nat_codec())?,
-                max: crate::rt::decode_field(o, path, "max", &crate::rt::nat_codec())?,
-                names: crate::rt::decode_field(o, path, "names", &crate::rt::list_codec(crate::rt::string_codec()))?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Stats>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Stats, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "count");
+                crate::rt::nat_codec().encode_into(&v.count, out);
+                out.push(',');
+                crate::rt::json_key(out, "max");
+                crate::rt::nat_codec().encode_into(&v.max, out);
+                out.push(',');
+                crate::rt::json_key(out, "names");
+                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.names, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Stats, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Stats (an object)")?;
+                Ok(Stats {
+                    count: crate::rt::decode_field(o, path, "count", &crate::rt::nat_codec())?,
+                    max: crate::rt::decode_field(o, path, "max", &crate::rt::nat_codec())?,
+                    names: crate::rt::decode_field(o, path, "names", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Stats {
@@ -117,7 +120,7 @@ pub(crate) fn stats_for_in_unsafe_loop(as2: List<String>, sz: Nat, mut i: Nat, m
     loop {
         if i < sz {
             let a = as2.at(&i);
-            let x2 = b.0.clone();
+            let x2 = b.0;
             let x7 = rt::str_length(&a);
             let s = if x2.max < x7 { Stats { max: x7, ..x2 } } else { x2 };
             (i, b) = (i + 1, (Stats { count: s.count + 1, max: s.max, names: List::cons(a, s.names) }, b.1 + 1));
@@ -179,6 +182,9 @@ pub fn sum_until(xs: List<Nat>) -> Nat {
     sum_until_for_in_unsafe_loop(xs, sz, Nat::from(0), acc)
 }
 
+/// A part of the array: `extract` (`for x in xs[a:b]` is a `Subarray`, not
+/// supported yet).
+///
 /// Lean: `Fixtures.ArrayLoops.sumRange` (Fixtures/ArrayLoops.lean:30)
 pub fn sum_range(xs: List<Nat>, a: Nat, b: Nat) -> Nat {
     let acc = Nat::from(0);
@@ -194,6 +200,8 @@ pub fn check_arr(xs: List<Nat>) -> Result<Nat, String> {
     check_arr_for_in_unsafe_loop(xs, sz, Nat::from(0), acc)
 }
 
+/// Nested loops, building an array.
+///
 /// Lean: `Fixtures.ArrayLoops.pairs` (Fixtures/ArrayLoops.lean:45)
 pub fn pairs(xs: List<Nat>) -> List<(Nat, Nat)> {
     let out: List<(Nat, Nat)> = List::new();
@@ -201,6 +209,8 @@ pub fn pairs(xs: List<Nat>) -> List<(Nat, Nat)> {
     pairs_for_in_unsafe_loop2(xs.clone(), xs, sz, Nat::from(0), out)
 }
 
+/// Several mutable variables, and an array of strings.
+///
 /// Lean: `Fixtures.ArrayLoops.stats` (Fixtures/ArrayLoops.lean:58)
 pub fn stats(ws: List<String>) -> Stats {
     let seen = Nat::from(0);
@@ -211,19 +221,22 @@ pub fn stats(ws: List<String>) -> Stats {
 }
 
 /// Lean: `Fixtures.ArrayLoops.nums` (Fixtures/ArrayLoops.lean:68)
-pub(crate) fn nums(arg: String) -> List<Nat> {
+pub(crate) fn nums(arg: &str) -> List<Nat> {
     if arg.is_empty() { List::new() } else {
-        rt::str_split_on(&arg, &String::from(",")).map(|x| {
-            let x2 = leanto_impl_string_to_nat_(x);
+        rt::str_split_on(arg, &String::from(",")).map(|x| {
+            let x2 = leanto_impl_string_to_nat_(&x);
             x2.unwrap_or(Nat::from(0))
         })
     }
 }
 
+/// `runArrays w arg`: `arg` is comma-separated numbers (`sumRange`: the last
+/// two are the bounds; `stats`: words).
+///
 /// Lean: `Fixtures.ArrayLoops.runArrays` (Fixtures/ArrayLoops.lean:71)
 pub fn run_arrays(w: String, arg: String) -> String {
     let x = inst_to_string_nat();
-    let xs = nums(arg.clone());
+    let xs = nums(&arg);
     let y = if w == "sum" {
         return sum_arr(xs).to_string();
     } else if w == "firstBig" {

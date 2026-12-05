@@ -14,7 +14,25 @@ module Fixtures
 
     Outer = ::Data.define(:inner, :name)
 
+    module Spine
+      Stop = ::Data.define { include ::Fixtures::Perf::Spine }
+      Step = ::Data.define(:n, :rest) { include ::Fixtures::Perf::Spine }
+    end
+
     module_function
+
+    # Lean: `_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0` (Fixtures/Perf.lean:129)
+    def set_for_legacy_range_for_inprime_loop(range, b, i)
+      b = b.dup
+      while true
+        if i < range.stop
+          b, i = ::Leanto::Rt.panic_unless(i < b.length, "Error: index out of bounds", ::Leanto::Rt.array_set_owned(b, i, i + 1)), i + range.step
+          next
+        else
+          return b
+        end
+      end
+    end
 
     # Lean: `Fixtures.Perf.log2` (Fixtures/Perf.lean:16)
     def log2(n, acc)
@@ -313,7 +331,15 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.pushCallsGo` (Fixtures/Perf.lean:129)
+    # Lean: `Fixtures.Perf.setFor` (Fixtures/Perf.lean:129)
+    def set_for(n)
+      arr = ::Array.new(n, 0)
+      x5 = set_for_legacy_range_for_inprime_loop(::Fixtures::LeanLib::Std_Legacy_Range.new(start: 0, stop: n, step: 1), arr, 0)
+      x7 = n >> 1
+      x5.length + ::Leanto::Rt.panic_unless(x7 < x5.length, "Error: index out of bounds", ::Leanto::Rt.get_bang(::Fixtures::LeanLib.inst_inhabited_nat(), x5, x7))
+    end
+
+    # Lean: `Fixtures.Perf.pushCallsGo` (Fixtures/Perf.lean:137)
     def push_calls_go(arr, x)
       while true
         if x == 0
@@ -326,19 +352,19 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.step` (Fixtures/Perf.lean:138)
+    # Lean: `Fixtures.Perf.step` (Fixtures/Perf.lean:146)
     def step(l, i)
       Log.new(log: ::Leanto::Rt.push_owned(l.log, i), count: l.count + 1)
     end
 
-    # Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:142)
+    # Lean: `Fixtures.Perf.setStep` (Fixtures/Perf.lean:150)
     def set_step(l, i)
       x = l.log
       x5 = ::Leanto::Rt.nat_mod(i, x.length + 1)
       Log.new(log: ::Leanto::Rt.panic_unless(x5 < x.length, "Error: index out of bounds", ::Leanto::Rt.array_set_owned(x, x5, i)), count: l.count + 1)
     end
 
-    # Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:146)
+    # Lean: `Fixtures.Perf.fieldPushGo` (Fixtures/Perf.lean:154)
     def field_push_go(l, x)
       while true
         if x == 0
@@ -351,7 +377,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:152)
+    # Lean: `Fixtures.Perf.stepLoopGo` (Fixtures/Perf.lean:160)
     def step_loop_go(l, x)
       l = Log.new(log: l.log.dup, count: l.count)
       while true
@@ -365,7 +391,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:158)
+    # Lean: `Fixtures.Perf.fieldSharedGo` (Fixtures/Perf.lean:166)
     def field_shared_go(l, prev, x)
       while true
         if x == 0
@@ -378,7 +404,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:172)
+    # Lean: `Fixtures.Perf.nestedGo` (Fixtures/Perf.lean:180)
     def nested_go(o, x)
       while true
         if x == 0
@@ -392,7 +418,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:180)
+    # Lean: `Fixtures.Perf.pushStrGo` (Fixtures/Perf.lean:188)
     def push_str_go(s, x)
       s_buf = ::String.new(s)
       while true
@@ -406,7 +432,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:185)
+    # Lean: `Fixtures.Perf.appendStrGo` (Fixtures/Perf.lean:193)
     def append_str_go(s, x)
       s_buf = ::String.new(s)
       while true
@@ -420,7 +446,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:190)
+    # Lean: `Fixtures.Perf.lengthGo` (Fixtures/Perf.lean:198)
     def length_go(s, acc, x)
       while true
         if x == 0
@@ -433,7 +459,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:197)
+    # Lean: `Fixtures.Perf.digitsGo` (Fixtures/Perf.lean:205)
     def digits_go(s, p, acc, x)
       while true
         if x == 0
@@ -456,7 +482,37 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:204)
+    # Lean: `Fixtures.Perf.optGo` (Fixtures/Perf.lean:212)
+    def opt_go(s, p, acc, x)
+      while true
+        if x == 0
+          return acc
+        else
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          x2 = ::Fixtures::LeanLib.leanto_impl_pos_get?(s, p)
+          if x2.nil?
+            return acc
+          else
+            val = x2
+            x3 = ::Fixtures::LeanLib.leanto_impl_pos_next?(s, p)
+            if x3.nil?
+              return acc
+            else
+              val2 = x3
+              if "0" <= val && val <= "9"
+                p, acc, x = val2, acc + 1, n
+                next
+              else
+                p, x = val2, n
+                next
+              end
+            end
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Perf.fieldsGo` (Fixtures/Perf.lean:222)
     def fields_go(s, p, acc, x)
       while true
         if x == 0
@@ -475,7 +531,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:213)
+    # Lean: `Fixtures.Perf.freshGo` (Fixtures/Perf.lean:231)
     def fresh_go(a, b, c, d, e, acc, x)
       while true
         if x == 0
@@ -489,7 +545,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:226)
+    # Lean: `Fixtures.Perf.insertSharedGo` (Fixtures/Perf.lean:244)
     def insert_shared_go(m, prev, x)
       while true
         if x == 0
@@ -502,13 +558,73 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:231)
+    # Lean: `Fixtures.Perf.build` (Fixtures/Perf.lean:249)
     def build(n)
       x6 = ::Leanto::Rt.map_empty()
       (0...n).to_a.reduce(x6) { |m, i| ::Leanto::Rt.map_insert(m, i, i) }
     end
 
-    # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:234)
+    # Lean: `Fixtures.Perf.spineGo` (Fixtures/Perf.lean:258)
+    def spine_go(acc, x)
+      while true
+        if x == 0
+          return acc
+        else
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          acc, x = Spine::Step.new(n:, rest: acc), n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Perf.spineIsStop` (Fixtures/Perf.lean:263)
+    def spine_is_stop(x)
+      case x
+      when Spine::Stop
+        true
+      else
+        false
+      end
+    end
+
+    # Lean: `Fixtures.Perf.countSteps` (Fixtures/Perf.lean:267)
+    def count_steps(x)
+      y_stack = ::Leanto::Rt.stack_new
+      depth = 0
+      while true
+        case x
+        when Spine::Stop
+          result = 0
+          while true
+            if depth == 0
+              return result
+            else
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              y2 = ::Leanto::Rt.stack_top(y_stack)
+              y_stack = ::Leanto::Rt.stack_pop(y_stack)
+              r2 = result
+              result = y2 + r2
+              next
+            end
+          end
+        when Spine::Step
+          rest = x.rest
+          if spine_is_stop(rest)
+            y = 0
+          else
+            y = 1
+          end
+          y_stack = ::Leanto::Rt.stack_push(y_stack, y)
+          depth = depth + 1
+          x = rest
+          next
+        else
+          ::Leanto::Rt.bad_ctor(x, "Fixtures.Perf.Spine")
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Perf.runPerf` (Fixtures/Perf.lean:274)
     def run_perf(w, n)
       w = ::Leanto::Rt.str!(w)
       ::Leanto::Rt.nat!(n)
@@ -547,6 +663,10 @@ module Fixtures
           push_shared_go(x107, x107, n).to_s
         elsif w == "setLoop"
           set_go(::Array.new(n, 0), n).length.to_s
+        elsif w == "setFor"
+          set_for(n).to_s
+        elsif w == "recShare"
+          count_steps(spine_go(Spine::Stop.new, n)).to_s
         elsif w == "pushCalls"
           push_calls_go([], n).length.to_s
         elsif w == "pushField"
@@ -561,8 +681,8 @@ module Fixtures
           l5 = step_loop_go(Log.new(log: ::Array.new(n, 0), count: 0), n)
           (l5.log.length + l5.count).to_s
         elsif w == "fieldShared"
-          x181 = Log.new(log: [], count: 0)
-          field_shared_go(x181, x181, n).to_s
+          x193 = Log.new(log: [], count: 0)
+          field_shared_go(x193, x193, n).to_s
         elsif w == "nestedField"
           nested_go(Outer.new(inner: Inner.new(buf: [], hits: 0), name: "o"), n).inner.buf.length.to_s
         elsif w == "treeDeep"
@@ -584,13 +704,13 @@ module Fixtures
         elsif w == "strLength"
           length_go(["ā", *::Array.new(n, "a")].join, 0, n).to_s
         else
-          x257 = w == "posWalk"
-          if x257
+          x269 = w == "posWalk"
+          if x269
             s = (0...n).to_a.map(&->(i5) {
-              x259 = ::Leanto::Rt.nat_mod(i5, 3)
-              if (x259 == 0) == x257
+              x271 = ::Leanto::Rt.nat_mod(i5, 3)
+              if (x271 == 0) == x269
                 "7"
-              elsif (x259 == 1) == x257
+              elsif (x271 == 1) == x269
                 "é"
               else
                 "€"
@@ -598,50 +718,65 @@ module Fixtures
             }).join
             digits_go(s, 0, 0, n + 1).to_s
           else
-            x282 = w == "posFields"
-            if x282
+            x294 = w == "posOpt"
+            if x294
               s2 = (0...n).to_a.map(&->(i6) {
-                if (::Leanto::Rt.nat_mod(i6, 2) == 0) == x282
-                  "é1"
+                x296 = ::Leanto::Rt.nat_mod(i6, 3)
+                if (x296 == 0) == x294
+                  "7"
+                elsif (x296 == 1) == x294
+                  "é"
                 else
                   "€"
                 end
-              }).join(",")
-              fields_go(s2, 0, 0, n + 1).to_s
-            elsif w == "posFresh"
-              fresh_go(t.(0), t.(1), t.(2), t.(3), t.(4), 0, n).to_s
-            elsif w == "posFindStr"
-              s3 = ["é", *::Array.new(n, "a")].join
-              p = (::Array.new(n >> 2, "a") + ["b"]).join
-              ::Leanto::Rt.get_d(::Leanto::Rt.string_find_str(s3, p, 0), ::Leanto::Rt.string_utf8_size(s3)).to_s
-            elsif w == "mapInsert"
-              ::Leanto::Rt.map_size(build(n)).to_s
-            elsif w == "mapShared"
-              x348 = ::Leanto::Rt.map_empty()
-              insert_shared_go(x348, x348, n).to_s
-            elsif w == "mapTwoVersions"
-              m1 = build(n)
-              m2 = ::Leanto::Rt.map_insert(m1, n, n)
-              (0...n).to_a.reduce(0) { |acc, i7| acc + ::Leanto::Rt.map_get_d(m1, i7, 0) + ::Leanto::Rt.map_get_d(m2, i7 + 1, 0) }.to_s
-            elsif w == "mapGetPresent"
-              m = build(n)
-              (0...n + 1).to_a.reduce(0, &->(acc2, k) {
-                if ::Leanto::Rt.map_contains(m, k)
-                  acc2 + ::Leanto::Rt.map_get_present(m, k)
-                else
-                  acc2
-                end
-              }).to_s
+              }).join
+              opt_go(s2, 0, 0, n + 1).to_s
             else
-              "0"
+              x319 = w == "posFields"
+              if x319
+                s3 = (0...n).to_a.map(&->(i7) {
+                  if (::Leanto::Rt.nat_mod(i7, 2) == 0) == x319
+                    "é1"
+                  else
+                    "€"
+                  end
+                }).join(",")
+                fields_go(s3, 0, 0, n + 1).to_s
+              elsif w == "posFresh"
+                fresh_go(t.(0), t.(1), t.(2), t.(3), t.(4), 0, n).to_s
+              elsif w == "posFindStr"
+                s4 = ["é", *::Array.new(n, "a")].join
+                p = (::Array.new(n >> 2, "a") + ["b"]).join
+                ::Leanto::Rt.get_d(::Leanto::Rt.string_find_str(s4, p, 0), ::Leanto::Rt.string_utf8_size(s4)).to_s
+              elsif w == "mapInsert"
+                ::Leanto::Rt.map_size(build(n)).to_s
+              elsif w == "mapShared"
+                x385 = ::Leanto::Rt.map_empty()
+                insert_shared_go(x385, x385, n).to_s
+              elsif w == "mapTwoVersions"
+                m1 = build(n)
+                m2 = ::Leanto::Rt.map_insert(m1, n, n)
+                (0...n).to_a.reduce(0) { |acc, i8| acc + ::Leanto::Rt.map_get_d(m1, i8, 0) + ::Leanto::Rt.map_get_d(m2, i8 + 1, 0) }.to_s
+              elsif w == "mapGetPresent"
+                m = build(n)
+                (0...n + 1).to_a.reduce(0, &->(acc2, k) {
+                  if ::Leanto::Rt.map_contains(m, k)
+                    acc2 + ::Leanto::Rt.map_get_present(m, k)
+                  else
+                    acc2
+                  end
+                }).to_s
+              else
+                "0"
+              end
             end
           end
         end
       end
     end
 
-    private_constant :Log, :Inner, :Outer
+    private_constant :Log, :Inner, :Outer, :Spine
 
-    private_class_method :log2, :rec_bench, :cons_go, :cons_shared_go, :double, :sum_rec, :rest, :count_rest, :count_drop, :skip_spaces, :count_words, :skip_below, :count_skips, :prepend_go, :push_go, :push_shared_go, :set_go, :push_calls_go, :step, :set_step, :field_push_go, :step_loop_go, :field_shared_go, :nested_go, :push_str_go, :append_str_go, :length_go, :digits_go, :fields_go, :fresh_go, :insert_shared_go, :build
+    private_class_method :set_for_legacy_range_for_inprime_loop, :log2, :rec_bench, :cons_go, :cons_shared_go, :double, :sum_rec, :rest, :count_rest, :count_drop, :skip_spaces, :count_words, :skip_below, :count_skips, :prepend_go, :push_go, :push_shared_go, :set_go, :set_for, :push_calls_go, :step, :set_step, :field_push_go, :step_loop_go, :field_shared_go, :nested_go, :push_str_go, :append_str_go, :length_go, :digits_go, :opt_go, :fields_go, :fresh_go, :insert_shared_go, :build, :spine_go, :spine_is_stop, :count_steps
   end
 end

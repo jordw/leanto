@@ -9,6 +9,7 @@ import Fixtures.Regress.Child
 import Fixtures.Semantics
 import Fixtures.Deep
 import Fixtures.Bounded
+import Fixtures.CodecNames
 import Fixtures.Trees
 import Fixtures.Cases
 import Fixtures.NestedOption
@@ -20,6 +21,7 @@ import Fixtures.JavaNames.String
 import Fixtures.JavaNames.Ctors
 import Fixtures.JavaNames.ObjectMethods
 import Fixtures.Refined
+import Fixtures.UserInstances
 import Fixtures.JsonNames
 import Fixtures.Fuzz
 

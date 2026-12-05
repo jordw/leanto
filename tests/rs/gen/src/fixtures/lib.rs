@@ -13,28 +13,31 @@ pub struct Order {
 
 /// JSON codec of `Order` (Lean `Fixtures.Lib.Order`, docs/design.md §3.5).
 pub fn order_codec() -> crate::rt::Codec<Order> {
-    crate::rt::Codec::new(
-        |v: &Order, out: &mut String| {
-            out.push('{');
-            crate::rt::json_key(out, "id");
-            crate::rt::string_codec().encode_into(&v.id, out);
-            out.push(',');
-            crate::rt::json_key(out, "cents");
-            crate::rt::nat_codec().encode_into(&v.cents, out);
-            out.push(',');
-            crate::rt::json_key(out, "paid");
-            crate::rt::bool_codec().encode_into(&v.paid, out);
-            out.push('}');
-        },
-        |j: &crate::rt::JsonValue, path: &str| -> Result<Order, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Order (an object)")?;
-            Ok(Order {
-                id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
-                cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
-                paid: crate::rt::decode_field(o, path, "paid", &crate::rt::bool_codec())?,
-            })
-        },
-    )
+    static CODEC: std::sync::LazyLock<crate::rt::Codec<Order>> = std::sync::LazyLock::new(|| {
+        crate::rt::Codec::new(
+            |v: &Order, out: &mut String| {
+                out.push('{');
+                crate::rt::json_key(out, "id");
+                crate::rt::string_codec().encode_into(&v.id, out);
+                out.push(',');
+                crate::rt::json_key(out, "cents");
+                crate::rt::nat_codec().encode_into(&v.cents, out);
+                out.push(',');
+                crate::rt::json_key(out, "paid");
+                crate::rt::bool_codec().encode_into(&v.paid, out);
+                out.push('}');
+            },
+            |j: &crate::rt::JsonValue, path: &str| -> Result<Order, crate::rt::DecodeError> {
+                let o = crate::rt::decode_object(j, path, "a Order (an object)")?;
+                Ok(Order {
+                    id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
+                    cents: crate::rt::decode_field(o, path, "cents", &crate::rt::nat_codec())?,
+                    paid: crate::rt::decode_field(o, path, "paid", &crate::rt::bool_codec())?,
+                })
+            },
+        )
+    });
+    CODEC.clone()
 }
 
 impl Order {
@@ -50,6 +53,8 @@ impl Order {
     }
 }
 
+/// Native: `filter`, `map`, `any`, `all`, `isEmpty`.
+///
 /// Lean: `Fixtures.Lib.unpaidTotal` (Fixtures/Lib.lean:13)
 pub fn unpaid_total(os: List<Order>) -> Nat {
     os.filter(|o2| !o2.paid).fold(Nat::from(0), |acc, o| acc + o.cents)
@@ -60,6 +65,8 @@ pub fn all_paid(os: List<Order>) -> bool {
     !os.is_empty() && os.all(|x| x.paid)
 }
 
+/// Native `find?` with `Option` handling.
+///
 /// Lean: `Fixtures.Lib.centsOf` (Fixtures/Lib.lean:19)
 pub fn cents_of(os: List<Order>, id: String) -> Nat {
     let x3 = os.find(|o| o.id == id);
@@ -75,6 +82,9 @@ pub fn first_id(os: List<Order>) -> String {
     x4.unwrap_or(String::from("none"))
 }
 
+/// Translated from Lean's definitions: `Option.bind`, `List.getLast?`,
+/// `List.zipWith`, `List.partition`.
+///
 /// Lean: `Fixtures.Lib.lastCents` (Fixtures/Lib.lean:28)
 pub fn last_cents(os: List<Order>) -> Option<Nat> {
     option_bind(os.last(), Arc::new(move |o: Order| {
@@ -102,11 +112,15 @@ pub fn twice(n: Nat) -> Nat {
     2 * n
 }
 
+/// Point-free use of a user function (partial application).
+///
 /// Lean: `Fixtures.Lib.doubled` (Fixtures/Lib.lean:41)
 pub fn doubled(xs: List<Nat>) -> List<Nat> {
     xs.map(twice)
 }
 
+/// A definition whose body is a lambda, applied to all its arguments.
+///
 /// Lean: `Fixtures.Lib.adder` (Fixtures/Lib.lean:44)
 pub fn adder(k: Nat, x: Nat) -> Nat {
     x + k

@@ -2,7 +2,6 @@
 
 #![allow(
     clippy::type_complexity,
-    clippy::arc_with_non_send_sync,
     clippy::if_same_then_else,
     clippy::let_and_return,
     clippy::manual_map,
@@ -33,22 +32,20 @@ pub mod fixtures {
     pub mod bounded;
     pub mod cases;
     pub mod classes;
+    pub mod codec_names;
     pub mod collections;
     pub mod collide;
     pub mod deep;
+    pub mod defaults;
     pub mod finite;
     pub mod fuzz;
     pub mod generic_option;
     pub mod globals;
-    pub mod java_names {
-        pub mod ctors;
-        pub mod object_methods;
-        pub mod string;
-        pub mod types;
-    }
     pub mod json_names;
     pub mod lib;
-    pub mod map_keys;
+    pub mod literals;
+    pub mod loop_closures;
+    pub mod modify;
     pub mod nested_option;
     pub mod numbers;
     pub mod partial;
@@ -57,7 +54,6 @@ pub mod fixtures {
     pub mod py_only {
         pub mod pkg;
     }
-    pub mod refined;
     pub mod regress;
     pub mod semantics;
     pub mod spike;
@@ -68,6 +64,7 @@ pub mod fixtures {
     pub mod u_sizes;
     pub mod unused_param;
     pub mod updates;
+    pub mod user_instances;
     pub mod visibility;
 }
 pub mod lean;

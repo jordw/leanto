@@ -371,6 +371,24 @@ fn nat53_and_int53_are_json_numbers() {
     for (codec, j, message) in bad {
         assert_eq!(codec.decode(j).unwrap_err().to_string(), message, "{j}");
     }
+    // whole numbers past 2^53 as JavaScript's `String(number)` writes them
+    // (its shortest digits, then zeros), not through `i64` (which saturates
+    // past 2^63)
+    let n53 = "$: expected a Nat53 (a whole number from 0 to 2^53 - 1), got the number ";
+    for (j, shown) in [
+        ("1e20", "100000000000000000000"),
+        ("-1e20", "-100000000000000000000"),
+        ("123456789012345678901", "123456789012345680000"),
+        ("9.3e18", "9300000000000000000"),
+        ("9223372036854775808", "9223372036854776000"),
+        ("1152921504606846976", "1152921504606847000"),
+        ("-1.0", "-1"),
+    ] {
+        assert_eq!(rt::n53_codec().decode(j).unwrap_err().to_string(), format!("{n53}{shown}"), "{j}");
+    }
+    // JavaScript writes `-0` as `0`
+    let e = rt::string_codec().decode("-0").unwrap_err().to_string();
+    assert!(e.ends_with("got the number 0"), "{e}");
     assert_eq!(
         Lease::from_json(r#"{"leaseFrom":1.5,"leaseMs":0}"#).unwrap_err().to_string(),
         "$.leaseFrom: expected an Int53 (a whole number of magnitude below 2^53), got the number 1.5"
@@ -428,29 +446,6 @@ fn long_numbers_and_strings_decode_in_subquadratic_time() {
     assert_eq!(rt::int_codec().decode(&format!("\"{ten}\"")).unwrap().to_string(), ten);
     let s = "é𝄞".repeat(100_000);
     assert_eq!(rt::string_codec().decode(&format!("\"{s}\"")).unwrap(), s);
-}
-
-/// A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects.
-fn deep_tree(n: usize) -> String {
-    let node = r#"{"tag":"node","label":"","children":["#;
-    node.repeat(n + 1) + &"]}".repeat(n + 1)
-}
-
-#[test]
-fn deeply_nested_json_is_a_decode_error_not_a_stack_overflow() {
-    let too_deep = "$: nested too deeply (more than 512 arrays and objects)";
-    // 512 levels decode; 513 do not
-    assert!(trees::tree_codec().decode(&deep_tree(255)).is_ok());
-    assert_eq!(err(trees::tree_codec(), &deep_tree(256)), too_deep);
-    assert_eq!(
-        err(rt::list_codec(rt::nat_codec()), &("[".repeat(512) + &"]".repeat(512))),
-        "$[0]: expected a Nat as a string of decimal digits, got an array"
-    );
-    for n in [513, 10_000, 100_000] {
-        assert_eq!(err(rt::list_codec(rt::nat_codec()), &("[".repeat(n) + &"]".repeat(n))), too_deep);
-        assert_eq!(err(rt::unit_codec(), &(r#"{"a":"#.repeat(n) + "null" + &"}".repeat(n))), too_deep);
-        assert_eq!(err(trees::tree_codec(), &deep_tree(n)), too_deep);
-    }
 }
 
 #[test]

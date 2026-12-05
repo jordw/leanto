@@ -99,7 +99,8 @@ echo "runtimes: go: two modules on github.com/jordw/leanto/runtime/go v$version 
 app="$d/rs"
 cp -r "$here/rs" "$app"
 gen rs "$app"
-grep -q "^leanto-rt = { git = \"https://github.com/jordw/leanto\", tag = \"v$version\", default-features = false }\$" \
+# (Cart uses `Nat`: the runtime's `bigint` is on, audit/rs R17)
+grep -q "^leanto-rt = { git = \"https://github.com/jordw/leanto\", tag = \"v$version\", default-features = false, features = \[\"bigint\"\] }\$" \
   "$app/gen/cart/Cargo.toml"
 commit="$(cd "$origin" && git rev-parse "v$version^{commit}")"
 sed "1,3d; s/@VERSION@/$version/g; s/@COMMIT@/$commit/g" "$here/rs/Cargo.lock.in" > "$app/Cargo.lock"

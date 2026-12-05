@@ -2,6 +2,8 @@
 
 use crate::rt::{Int, Nat};
 
+/// `Int` division and modulo are Euclidean: the remainder is never negative.
+///
 /// Lean: `Fixtures.Numbers.divMod` (Fixtures/Numbers.lean:7)
 pub fn div_mod(a: Int, b: Int) -> (Int, Int) {
     (&a / &b, &a % &b)
@@ -35,6 +37,8 @@ pub fn sign(x: Int) -> Int {
     } else { Int::from(-1) }
 }
 
+/// `UInt64` wraps modulo 2^64.
+///
 /// Lean: `Fixtures.Numbers.wrap64` (Fixtures/Numbers.lean:23)
 pub fn wrap64(a: u64, b: u64) -> u64 {
     a.wrapping_mul(b).wrapping_add(1)
