@@ -105,6 +105,12 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- J2: Java decoded a lone surrogate written raw in the JSON text (not as
+  a `\u` escape) as `?`, since `getBytes(UTF_8)` replaces it; it is now kept,
+  so the `String` and `Char` decoders reject it as they do an escaped one
+  (`$[1]: a string with a lone surrogate is not a Lean String`). Go likewise
+  turned bytes that are not UTF-8 into U+FFFD: a surrogate in UTF-8's form
+  is now rejected the same way, other bytes are `not JSON: invalid UTF-8`.
 - J1: JSON nested more than 512 arrays and objects deep is a `DecodeError`
   (`$: nested too deeply (more than 512 arrays and objects)`) in all six
   languages, where it overflowed the stack (Java `StackOverflowError`, Rust

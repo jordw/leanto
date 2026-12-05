@@ -444,6 +444,11 @@ func TestDecodersRejectMalformedInputWithTheJSONPath(t *testing.T) {
 		{decodeErr(rt.MapCodec(rt.StringCodec(), rt.NatCodec()), `[["a",true]]`), "$[0][1]: expected a Nat as a string of decimal digits, got the boolean true"},
 		{decodeErr(rt.ListCodec(classes.MoneyCodec()), `[{"cents":"1"},{"cents":null}]`), "$[1].cents: expected a Nat as a string of decimal digits, got null"},
 		{decodeErr(spike.ShapeCodec(), "{}"), `$.tag: expected a constructor of Shape ("circle", "rect", "empty"), got nothing`},
+		// text that is not UTF-8: a surrogate in UTF-8's form (a Go string of a lone
+		// surrogate) is rejected as an escaped one is; other bytes are not JSON
+		{decodeErr(rt.StringCodec(), "\"a\xed\xa0\x80b\""), "$: a string with a lone surrogate is not a Lean String"},
+		{decodeErr(rt.ListCodec(rt.StringCodec()), "[\"é😀\",\"\xed\xb0\x80\"]"), "$[1]: a string with a lone surrogate is not a Lean String"},
+		{decodeErr(rt.StringCodec(), "\"aé\xffb\""), "$: not JSON: invalid UTF-8 at byte 4"},
 		{decodeErr(rt.UnitCodec(), "nul"), "$: not JSON: unexpected character at byte 0"},
 		{decodeErr(rt.ListCodec(rt.StringCodec()), `["é",]`), "$: not JSON: unexpected character at byte 6"},
 		{decodeErr(rt.UnitCodec(), "null x"), "$: not JSON: trailing input at byte 5"},

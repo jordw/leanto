@@ -39,6 +39,7 @@ import java.util.function.Supplier;
 import leanto.rt.Codec;
 import leanto.rt.Codecs;
 import leanto.rt.DecodeError;
+import leanto.rt.JsonValue;
 import leanto.rt.Pair;
 import leanto.rt.Result;
 import leanto.rt.Rt;
@@ -370,6 +371,11 @@ class CodecTest {
       {err(Codecs.map(Codecs.STRING, Codecs.NAT), "[[\"a\",true]]"), "$[0][1]: expected a Nat as a string of decimal digits, got the boolean true"},
       {err(Codecs.list(Classes.Money.CODEC), "[{\"cents\":\"1\"},{\"cents\":null}]"), "$[1].cents: expected a Nat as a string of decimal digits, got null"},
       {err(Spike.Shape.CODEC, "{}"), "$.tag: expected a constructor of Shape (\"circle\", \"rect\", \"empty\"), got nothing"},
+      // a lone surrogate in the text itself (not escaped): rejected as an escaped one is
+      {err(Codecs.STRING, "\"a\uD800b\""), "$: a string with a lone surrogate is not a Lean String"},
+      {err(Codecs.list(Codecs.STRING), "[\"é😀\",\"\uDC00\"]"), "$[1]: a string with a lone surrogate is not a Lean String"},
+      {err(Codecs.CHAR, "\"\uDC00\""), "$: expected a Char (a string of one code point), got the string \"\\udc00\""},
+      {err(Codecs.UNIT, "\uD800"), "$: not JSON: unexpected character at byte 0"},
       {err(Codecs.UNIT, "nul"), "$: not JSON: unexpected character at byte 0"},
       {err(Codecs.list(Codecs.STRING), "[\"é\",]"), "$: not JSON: unexpected character at byte 6"},
       {err(Codecs.UNIT, "null x"), "$: not JSON: trailing input at byte 5"},
@@ -410,6 +416,14 @@ class CodecTest {
       d++;
     }
     return d;
+  }
+
+  @Test
+  void textWithALoneSurrogateKeepsItsOtherCharacters() {
+    // the strings around a lone surrogate decode as they would without it
+    assertEquals(
+        new JsonValue.Arr(List.of(new JsonValue.Str("é😀\u20ac"), new JsonValue.Str("x\uD800"), new JsonValue.Str("\uDC00\uD800"))),
+        JsonValue.parse("[\"é😀\u20ac\",\"x\uD800\",\"\uDC00\uD800\"]"));
   }
 
   @Test

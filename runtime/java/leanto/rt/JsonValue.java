@@ -40,12 +40,48 @@ public sealed interface JsonValue {
 
   /** Parse JSON text; a {@link DecodeError} at {@code $} names the byte where it is not JSON. */
   static JsonValue parse(String text) {
-    Parser p = new Parser(text.getBytes(StandardCharsets.UTF_8));
+    Parser p = new Parser(utf8(text));
     p.ws();
     JsonValue v = p.value();
     p.ws();
     if (p.i != p.s.length) throw p.fail("trailing input");
     return v;
+  }
+
+  /**
+   * {@code text} in UTF-8, except that a lone surrogate (which UTF-8 cannot hold, and {@code
+   * getBytes} would replace by {@code ?}) is written as the 3 bytes of its code unit
+   * (generalized UTF-8), for {@link Parser#string} to read back: the string decoder then rejects
+   * it, as it does an escaped one.
+   */
+  private static byte[] utf8(String text) {
+    int n = text.length();
+    int k = 0;
+    while (k < n && !Character.isSurrogate(text.charAt(k))) k++;
+    if (k == n) return text.getBytes(StandardCharsets.UTF_8);
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(n + 16);
+    byte[] head = text.substring(0, k).getBytes(StandardCharsets.UTF_8);
+    out.write(head, 0, head.length);
+    for (int i = k; i < n; i++) {
+      char c = text.charAt(i);
+      if (c < 0x80) {
+        out.write(c);
+      } else if (c < 0x800) {
+        out.write(0xc0 | (c >> 6));
+        out.write(0x80 | (c & 0x3f));
+      } else if (Character.isHighSurrogate(c) && i + 1 < n && Character.isLowSurrogate(text.charAt(i + 1))) {
+        int cp = Character.toCodePoint(c, text.charAt(++i));
+        out.write(0xf0 | (cp >> 18));
+        out.write(0x80 | ((cp >> 12) & 0x3f));
+        out.write(0x80 | ((cp >> 6) & 0x3f));
+        out.write(0x80 | (cp & 0x3f));
+      } else {
+        out.write(0xe0 | (c >> 12));
+        out.write(0x80 | ((c >> 6) & 0x3f));
+        out.write(0x80 | (c & 0x3f));
+      }
+    }
+    return out.toByteArray();
   }
 
   /** The parser of {@link #parse}. */
@@ -196,6 +232,27 @@ public sealed interface JsonValue {
       return (char) u;
     }
 
+    /** Bytes {@code from} to {@code to}, written by {@link JsonValue#utf8}, as UTF-16. */
+    private void generalized(StringBuilder out, int from, int to) {
+      for (int k = from; k < to; ) {
+        int b = s[k] & 0xff;
+        if (b < 0x80) {
+          out.append((char) b);
+          k++;
+        } else if (b < 0xe0) {
+          out.append((char) (((b & 0x1f) << 6) | (s[k + 1] & 0x3f)));
+          k += 2;
+        } else if (b < 0xf0) {
+          out.append((char) (((b & 0x0f) << 12) | ((s[k + 1] & 0x3f) << 6) | (s[k + 2] & 0x3f)));
+          k += 3;
+        } else {
+          int cp = ((b & 0x07) << 18) | ((s[k + 1] & 0x3f) << 12) | ((s[k + 2] & 0x3f) << 6) | (s[k + 3] & 0x3f);
+          out.appendCodePoint(cp);
+          k += 4;
+        }
+      }
+    }
+
     private String string() {
       i++;
       StringBuilder out = new StringBuilder();
@@ -232,8 +289,17 @@ public sealed interface JsonValue {
         } else {
           // a run of plain UTF-8 bytes
           int start = i;
-          while (peek() >= 0x20 && peek() != '"' && peek() != '\\') i++;
-          out.append(new String(s, start, i - start, StandardCharsets.UTF_8));
+          boolean surrogate = false;
+          while (peek() >= 0x20 && peek() != '"' && peek() != '\\') {
+            // 0xED 0xA0-0xBF: a lone surrogate written by utf8
+            if (s[i] == (byte) 0xed && i + 1 < s.length && (s[i + 1] & 0xff) >= 0xa0) surrogate = true;
+            i++;
+          }
+          if (surrogate) {
+            generalized(out, start, i);
+          } else {
+            out.append(new String(s, start, i - start, StandardCharsets.UTF_8));
+          }
         }
       }
     }
