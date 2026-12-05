@@ -7,6 +7,41 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **`leanto init`: a project scaffold that works before Lean is installed
+  (2026-12-05).** leanto is a Lean program, so the first command a new
+  user runs cannot be leanto. The entry point is `init.sh`, a POSIX script
+  fetched with `curl | sh` that does only what needs no Lean: install elan,
+  write `lean-toolchain` and the `[[require]]` of leanto, and run `lake exe
+  leanto init`, which does everything else. Weighed:
+  - *All of it in the script* (the first plan). Host detection, editing
+    `package.json` without reformatting it, the marker blocks and
+    idempotence would be a second implementation in shell, drifting from
+    the one `lake exe leanto init` users run, and too long to read before
+    piping it to `sh`.
+  - *The release binary first* (download `leanto-<ver>-<os>-<arch>`, run
+    its `init`). Saves only linking the `leanto` executable: the host
+    still builds leanto's library for `@[leanto]`, and `lake exe leanto`
+    is what the generated scripts run anyway. It would add per-platform
+    downloads and only work for tags. Not done; `leanto init` works with
+    the binary for people who prefer it.
+  - *Thin script, Lean does the rest* (chosen). The script is 64 lines;
+    its two file contents (toolchain, lakefile header) are checked against
+    leanto's own (`tests/init/run.sh` compares the lakefile init.sh writes
+    with the one `leanto init` writes alone; the script's `ref=` and
+    toolchain must match `lakefile.toml` and `lean-toolchain`).
+  Findings while building it: `lake build` and `lake exe leanto gen` run
+  fine as children of `lake exe leanto init` once the Lake variables
+  (`LAKE`, `LEAN_PATH`, `LEAN_SYSROOT`, …) are removed from their
+  environment. `package.json` is edited as text (inserting the scripts),
+  then parsed to check the result holds exactly the scripts intended,
+  so the user's formatting and key order survive. The TypeScript import
+  style is read from `tsconfig.json` with a whitespace-insensitive search
+  (it is JSONC, so `Json.parse` would reject comments): `nodenext` needs
+  `--ts-imports js`, `bundler` `bare`. With a fresh elan, the whole flow
+  (elan, Lean 4.36.0, scaffold, build, gen, check) took 46 s in the dev
+  container with leanto already built; with leanto fetched from GitHub
+  and built, about 2.5 minutes.
+
 - **Generic code at an `Option` of its own type parameter (2026-12-04).**
   Inside `def f (xs : List (Option β))`, `lastOf (α := Option β)` returns
   `Option (Option β)`, which TypeScript, Ruby and Python must box, but the

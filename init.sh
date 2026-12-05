@@ -31,7 +31,7 @@ if ! command -v lake >/dev/null 2>&1; then
   if ! $yes; then
     printf 'Install elan now? [y/N] '
     ans=$( (read -r a </dev/tty && echo "$a") 2>/dev/null ) || ans=
-    case "$ans" in y|Y|yes) ;; *) die "rerun with --yes, or install elan yourself: https://lean-lang.org/install";; esac
+    case "$ans" in y|Y|yes) ;; *) echo; die "rerun with --yes, or install elan yourself: https://lean-lang.org/install";; esac
   fi
   curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
     | sh -s -- -y --default-toolchain none
@@ -59,4 +59,6 @@ fi
 # 3. the rest, in Lean (the first run downloads Lean and builds leanto: a few minutes)
 cd "$dir"
 echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
-exec lake exe leanto init --host "$here" --dir "$dir" "$@"
+lake exe leanto init --host "$here" --dir "$dir" "$@" || { s=$?
+  [ $s = 2 ] && echo "init.sh: if leanto printed its usage, leanto $ref predates leanto init: try --ref main" >&2
+  exit $s; }

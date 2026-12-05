@@ -127,7 +127,9 @@ version.
 Versions are `0.MINOR.PATCH` (see [CHANGELOG.md](CHANGELOG.md#versioning)).
 To release:
 
-1. Set the version in `lakefile.toml` and `version` in `Leanto/Host.lean`.
+1. Set the version in `lakefile.toml`, `version` in `Leanto/Host.lean` and
+   `ref=` in `init.sh` (`tests/init/run.sh` checks they agree), and point
+   the README's quick start at `<tag>/init.sh` (no `--ref`).
 2. Move the "Unreleased" entries in `CHANGELOG.md` under `## [<version>]`.
 3. Merge, then push the tag `v<version>`. The
    [release workflow](.github/workflows/release.yml) builds the standalone

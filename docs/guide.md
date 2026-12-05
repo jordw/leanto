@@ -10,6 +10,192 @@ in this repo is a complete worked example (a subscription billing app with
 specs, proofs, committed generated code and TypeScript and Ruby host code),
 and `tests/host/` a minimal one; `bin/test` runs both.
 
+## Quick start: `leanto init`
+
+In your project's root:
+
+```sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/main/init.sh | sh -s -- --ref main
+```
+
+(after a release: `…/leanto/<tag>/init.sh | sh`, which requires that
+release). [`init.sh`](../init.sh) only bootstraps, and is short enough to
+read first:
+
+1. if `lake` is not on your `PATH` (or in `~/.elan/bin`), it offers to
+   install [elan](https://github.com/leanprover/elan), Lean's version
+   manager, into `~/.elan` (no sudo; `--yes` answers for you);
+2. it writes `logic/lean-toolchain` (Lean v4.36.0) and a `logic/lakefile.toml`
+   that requires leanto at the script's release (`--ref <tag|commit>`, or
+   `--leanto-path <dir>` for a local checkout). It refuses to replace a
+   toolchain naming another Lean, or a lakefile that does not require
+   leanto, without `--force`;
+3. it runs `lake exe leanto init` in `logic/` with all your options. The
+   first time, Lake downloads Lean and builds leanto (a few minutes).
+
+`leanto init` does the rest. It works without the script too, if you have
+Lean: run the [release binary](#running-leanto)'s
+`leanto init` in your project's root (it writes `lean-toolchain` and
+`lakefile.toml` itself), or `lake exe leanto init` in a Lean project that
+already requires leanto. It writes:
+
+| File | What |
+|---|---|
+| `logic/lean-toolchain`, `logic/lakefile.toml` | the Lean project (a lakefile with only the `[[require]]` gets the libraries added) |
+| `logic/Logic.lean` | the root module, with a small example: a `@[leanto]` structure and functions |
+| `logic/Specs/Logic.lean`, `logic/Proofs/Logic.lean` | two promises about the example, and their proofs |
+| `logic/.gitignore` | `.lake` |
+| `package.json` (TypeScript) | scripts `logic:gen` (build, then generate) and `logic:check` (`leanto check Specs Proofs`); the rest of the file is left as it was |
+| `bin/logic` (other languages) | `bin/logic gen`, `bin/logic check` |
+| `.gitattributes` | the output directory marked `linguist-generated` |
+| `.github/workflows/logic.yml` | CI: every promise proved, generated code current (the appendix's step 7) |
+| `AGENTS.md`, `CLAUDE.md` | a block for coding agents, between `<!-- leanto:begin … -->` and `<!-- leanto:end -->` markers, appended to what is there |
+
+Then it builds, generates and runs `leanto check`, and prints what to do
+next. Run it again whenever you like: files that already hold what it
+would write are left alone, files that differ are kept and listed (with
+`--force` it replaces them, and the agents block between its markers), and
+text it adds to your files is added once.
+
+| Option | Default, or what it does |
+|---|---|
+| `--lang ts\|rb\|py\|go\|rs\|java` | from `package.json`, `Gemfile`, `pyproject.toml`/`setup.py`/`requirements.txt`, `go.mod`, `Cargo.toml`, `pom.xml`/`build.gradle`, in that order |
+| `--out <dir>` | `src/logic` (ts), `lib/logic` (rb), `logic_gen` (py), `gen/logic` (go, rs), `src/main/java` (java) |
+| `--dir <dir>` | `logic` |
+| `--name <Module>` | `Logic` |
+| `--ts-imports ts\|js\|bare` | from `tsconfig.json`: `js` for `nodenext`/`node16`, `bare` for `bundler` or none set, `ts` with `allowImportingTsExtensions` or no tsconfig ([typescript.md](typescript.md#import-style-and-tsconfig)) |
+| `--no-build` | skip the build, generate and check at the end |
+| `--force` | replace files that differ (by default they are kept) |
+
+The template files are in [`templates/`](../templates/) (built into
+leanto). The rest of this guide is what `init` set up, in detail; the
+[appendix](#appendix-setting-up-by-hand) does the same by hand.
+
+## Running leanto
+
+`lake exe leanto <command>` in `logic/` (what the scripts `init` writes run), or
+
+**Without Lake: the standalone binary.** Each
+[release](https://github.com/jordw/leanto/releases) has it for linux-x64,
+linux-arm64 and darwin-arm64. `bin/release` builds
+`dist/leanto-<version>-<os>-<arch>.tar.gz` (`bin/leanto`, statically linked;
+in the dev container this is `linux-<arch>`, and `bin/release --native` builds
+for your own machine with your elan). It saves building the command in each
+checkout; it still needs the Lean toolchain installed (it reads Init, Std
+and Lean's `.olean` files from it) and the host project built with `lake
+build` (the project still requires leanto's library for `@[leanto]`, at the
+binary's version). Run it in `logic/` or with `--root`:
+
+```sh
+leanto --root logic gen Billing --to rb --out app/logic/generated
+leanto --version        # leanto 0.2.0 (Lean 4.36.0)
+```
+
+It finds the project's build output (`.lake/build/lib/lean`, and that of each
+package in `lake-manifest.json`) and the toolchain (`LEAN_SYSROOT`, or `lean
+--print-prefix` run in the project, so elan honours its `lean-toolchain`),
+and refuses a project whose `lean-toolchain` names another Lean version.
+
+## Commands
+
+`leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
+(or package) per Lean module plus a small runtime. In every language it also
+writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
+leaves them out. The other commands:
+
+| Command | What it does |
+|---|---|
+| `leanto list <Module>` | the declarations tagged `@[leanto]` |
+| `leanto dump-ir <Module>` | the intermediate representation, as JSON |
+| `leanto-explore <model> <query>` | bounded exploration of an example model (`leanto-explore list`; a separate executable) |
+| `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
+| `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
+
+## What gets generated
+
+Tag the types and functions your app calls with `@[leanto]`: they are the
+generated API. leanto follows their dependencies (your own functions and
+the parts of Lean's standard library they use) and generates those too, as
+private code:
+
+| You write | Checked in your editor | Generated | Host code can use it |
+|---|---|---|---|
+| `@[leanto] def f` | yes | yes | yes |
+| `@[leanto private] def g` | yes | when something generated uses it | no |
+| `def h` (untagged), used by a generated function | no | yes | no |
+| `def k` (untagged), used by nothing generated | no | no | no |
+| `private def` (Lean's own), tagged or used | as tagged | yes | no |
+
+A type that appears in a public function's parameters or result, or in a
+field of a public type, is public too, so your app can build and read the
+values it passes and gets back. JSON codecs are generated for public types.
+
+`@[leanto private]` is for a helper you want checked as you write it
+without making it part of the API.
+
+"Private" is as private as each language allows while other generated files
+can still use it:
+
+| Language | A private declaration used only in its own file | Used by another generated file |
+|---|---|---|
+| TypeScript | not `export`ed (types: `/** @internal */ export`) | `/** @internal */ export` |
+| Rust | `pub(crate)` | `pub(crate)` |
+| Go | unexported (lowercase) | exported (Go has no package-to-package privacy) |
+| Java | `private` | package-private, or `public` across packages |
+| Python | `_`-prefixed, left out of `__all__` | left out of `__all__` |
+| Ruby | `private_constant` / `private_class_method` | public |
+
+Everything leanto generates from Lean's own library goes into one file:
+`Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, package `lean` in Go,
+module `lean` in Rust.
+
+## Errors in your editor
+
+`@[leanto]` also checks the declaration while Lean elaborates it, so an
+unsupported construct shows up as an error in your editor (and fails
+`lake build`) at the attribute, with the message `leanto gen` would give:
+
+```
+Fixtures/Unsupported.lean:39:2: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
+  in `Fixtures.Unsupported.nested`
+```
+
+`set_option leanto.check.warn true` reports warnings instead;
+`set_option leanto.check false` turns the check off.
+
+## Proving things about your code
+
+The code leanto translates is ordinary Lean, so proofs about it are ordinary
+Lean proofs. One thing that trips people up: a definition with a `let` in it.
+
+```lean
+def clampHalf (n : Nat) : Nat :=
+  let half := n / 2
+  if half > 10 then half else n
+```
+
+After `unfold clampHalf` the goal still has the `let` (shown as `have half :=
+…`), and `split` reports that it cannot find an `if` to split. Use
+`simp only [clampHalf]`, which substitutes the `let` as it unfolds, and then
+`split`; or case on the condition directly:
+
+```lean
+example (n : Nat) : clampHalf n ≥ n / 2 := by
+  simp only [clampHalf]
+  split <;> omega
+
+example (n : Nat) : clampHalf n ≥ n / 2 := by
+  unfold clampHalf
+  by_cases h : n / 2 > 10 <;> simp [h] <;> omega
+```
+
+The generated code is the same either way: leanto translates the `let` as a
+local variable.
+
+## Appendix: setting up by hand
+
+What `leanto init` does, step by step.
+
 **1. A Lean project in your repo.** For example, as in
 [design.md §2](design.md#2-how-it-is-used-target-experience):
 
@@ -149,120 +335,3 @@ jobs:
           git add -A -N app/logic/generated app/javascript/logic
           git diff --exit-code -- app/logic/generated app/javascript/logic
 ```
-
-**Without Lake: the standalone binary.** Each
-[release](https://github.com/jordw/leanto/releases) has it for linux-x64,
-linux-arm64 and darwin-arm64. `bin/release` builds
-`dist/leanto-<version>-<os>-<arch>.tar.gz` (`bin/leanto`, statically linked;
-in the dev container this is `linux-<arch>`, and `bin/release --native` builds
-for your own machine with your elan). It saves building the command in each
-checkout; it still needs the Lean toolchain installed (it reads Init, Std
-and Lean's `.olean` files from it) and the host project built with `lake
-build` (the project still requires leanto's library for `@[leanto]`, at the
-binary's version). Run it in `logic/` or with `--root`:
-
-```sh
-leanto --root logic gen Billing --to rb --out app/logic/generated
-leanto --version        # leanto 0.2.0 (Lean 4.36.0)
-```
-
-It finds the project's build output (`.lake/build/lib/lean`, and that of each
-package in `lake-manifest.json`) and the toolchain (`LEAN_SYSROOT`, or `lean
---print-prefix` run in the project, so elan honours its `lean-toolchain`),
-and refuses a project whose `lean-toolchain` names another Lean version.
-
-## Commands
-
-`leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>` writes one file
-(or package) per Lean module plus a small runtime. In every language it also
-writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
-leaves them out. The other commands:
-
-| Command | What it does |
-|---|---|
-| `leanto list <Module>` | the declarations tagged `@[leanto]` |
-| `leanto dump-ir <Module>` | the intermediate representation, as JSON |
-| `leanto-explore <model> <query>` | bounded exploration of an example model (`leanto-explore list`; a separate executable) |
-| `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
-| `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
-
-## What gets generated
-
-Tag the types and functions your app calls with `@[leanto]`: they are the
-generated API. leanto follows their dependencies (your own functions and
-the parts of Lean's standard library they use) and generates those too, as
-private code:
-
-| You write | Checked in your editor | Generated | Host code can use it |
-|---|---|---|---|
-| `@[leanto] def f` | yes | yes | yes |
-| `@[leanto private] def g` | yes | when something generated uses it | no |
-| `def h` (untagged), used by a generated function | no | yes | no |
-| `def k` (untagged), used by nothing generated | no | no | no |
-| `private def` (Lean's own), tagged or used | as tagged | yes | no |
-
-A type that appears in a public function's parameters or result, or in a
-field of a public type, is public too, so your app can build and read the
-values it passes and gets back. JSON codecs are generated for public types.
-
-`@[leanto private]` is for a helper you want checked as you write it
-without making it part of the API.
-
-"Private" is as private as each language allows while other generated files
-can still use it:
-
-| Language | A private declaration used only in its own file | Used by another generated file |
-|---|---|---|
-| TypeScript | not `export`ed (types: `/** @internal */ export`) | `/** @internal */ export` |
-| Rust | `pub(crate)` | `pub(crate)` |
-| Go | unexported (lowercase) | exported (Go has no package-to-package privacy) |
-| Java | `private` | package-private, or `public` across packages |
-| Python | `_`-prefixed, left out of `__all__` | left out of `__all__` |
-| Ruby | `private_constant` / `private_class_method` | public |
-
-Everything leanto generates from Lean's own library goes into one file:
-`Lean.ts`, `lean.rb`, `lean.py`, `lean/Lean.java`, package `lean` in Go,
-module `lean` in Rust.
-
-## Errors in your editor
-
-`@[leanto]` also checks the declaration while Lean elaborates it, so an
-unsupported construct shows up as an error in your editor (and fails
-`lake build`) at the attribute, with the message `leanto gen` would give:
-
-```
-Fixtures/Unsupported.lean:39:2: error: `Option` of `Option Nat` is not supported yet: generated code represents `none` as `null`, so the nesting would collapse
-  in `Fixtures.Unsupported.nested`
-```
-
-`set_option leanto.check.warn true` reports warnings instead;
-`set_option leanto.check false` turns the check off.
-
-## Proving things about your code
-
-The code leanto translates is ordinary Lean, so proofs about it are ordinary
-Lean proofs. One thing that trips people up: a definition with a `let` in it.
-
-```lean
-def clampHalf (n : Nat) : Nat :=
-  let half := n / 2
-  if half > 10 then half else n
-```
-
-After `unfold clampHalf` the goal still has the `let` (shown as `have half :=
-…`), and `split` reports that it cannot find an `if` to split. Use
-`simp only [clampHalf]`, which substitutes the `let` as it unfolds, and then
-`split`; or case on the condition directly:
-
-```lean
-example (n : Nat) : clampHalf n ≥ n / 2 := by
-  simp only [clampHalf]
-  split <;> omega
-
-example (n : Nat) : clampHalf n ≥ n / 2 := by
-  unfold clampHalf
-  by_cases h : n / 2 > 10 <;> simp [h] <;> omega
-```
-
-The generated code is the same either way: leanto translates the `let` as a
-local variable.
