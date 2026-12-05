@@ -19,6 +19,7 @@ fixtures/collections.py
 fixtures/deep.py
 fixtures/defaults.py
 fixtures/finite.py
+fixtures/fuzz.py
 fixtures/generic_option.py
 fixtures/lib.py
 fixtures/literals.py

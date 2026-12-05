@@ -16,6 +16,7 @@ fixtures/collections.rb
 fixtures/deep.rb
 fixtures/defaults.rb
 fixtures/finite.rb
+fixtures/fuzz.rb
 fixtures/generic_option.rb
 fixtures/lib.rb
 fixtures/literals.rb

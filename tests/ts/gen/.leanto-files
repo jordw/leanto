@@ -28,6 +28,8 @@ Fixtures/Deep.ts
 Fixtures/Defaults.ts
 Fixtures/Finite.codec.ts
 Fixtures/Finite.ts
+Fixtures/Fuzz.codec.ts
+Fixtures/Fuzz.ts
 Fixtures/GenericOption.codec.ts
 Fixtures/GenericOption.ts
 Fixtures/Lib.codec.ts

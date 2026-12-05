@@ -36,6 +36,7 @@ pub mod fixtures {
     pub mod deep;
     pub mod defaults;
     pub mod finite;
+    pub mod fuzz;
     pub mod generic_option;
     pub mod lib;
     pub mod literals;

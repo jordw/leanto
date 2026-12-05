@@ -11,7 +11,7 @@ pub(crate) struct Inhabited<A> {
 
 #[derive(Clone)]
 pub struct BEq<A> {
-    pub beq: Arc<dyn Fn(A, A) -> bool + Send + Sync>,
+    pub beq: Arc<dyn Fn(A, A) -> bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -24,14 +24,8 @@ pub(crate) struct SubstringRaw {
 
 #[derive(Clone)]
 #[allow(dead_code)]
-pub(crate) struct Hashable<A> {
-    pub hash: Arc<dyn Fn(A) -> u64 + Send + Sync>,
-}
-
-#[derive(Clone)]
-#[allow(dead_code)]
 pub(crate) struct ToString<A> {
-    pub to_string: Arc<dyn Fn(A) -> String + Send + Sync>,
+    pub to_string: Arc<dyn Fn(A) -> String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,12 +33,6 @@ pub enum Ordering {
     Lt,
     Eq,
     Gt,
-}
-
-#[derive(Clone)]
-#[allow(dead_code)]
-pub(crate) struct Ord<A> {
-    pub compare: Arc<dyn Fn(A, A) -> Ordering + Send + Sync>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -64,25 +52,22 @@ pub(crate) struct StdLegacyRange {
 
 /// JSON codec of `Ordering` (Lean `Ordering`, docs/design.md §3.5).
 pub fn ordering_codec() -> crate::rt::Codec<Ordering> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<Ordering>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &Ordering, out: &mut String| {
-                crate::rt::json_str(out, match v {
-                    Ordering::Lt => "lt",
-                    Ordering::Eq => "eq",
-                    Ordering::Gt => "gt",
-                });
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<Ordering, crate::rt::DecodeError> {
-                Ok(match crate::rt::decode_enum(j, path, "Ordering", &["lt", "eq", "gt"])? {
-                    0 => Ordering::Lt,
-                    1 => Ordering::Eq,
-                    _ => Ordering::Gt,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &Ordering, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Ordering::Lt => "lt",
+                Ordering::Eq => "eq",
+                Ordering::Gt => "gt",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Ordering, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Ordering", &["lt", "eq", "gt"])? {
+                0 => Ordering::Lt,
+                1 => Ordering::Eq,
+                _ => Ordering::Gt,
+            })
+        },
+    )
 }
 
 impl Ordering {
@@ -98,27 +83,8 @@ impl Ordering {
     }
 }
 
-/// Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774)
-pub(crate) fn list_elem_at_option_t<T: Clone>(inst: BEq<Option<T>>, a: Option<T>, x: List<Option<T>>) -> bool {
-    let mut i = 0;
-    loop {
-        if i >= x.len() {
-            return false;
-        } else {
-            let head = x[i].clone();
-            let x4 = (inst.beq)(a.clone(), head);
-            if x4 {
-                return x4;
-            } else {
-                i += 1;
-                continue;
-            }
-        }
-    }
-}
-
 /// Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)
-pub(crate) fn option_bind_at_option_t<B: Clone + Send + Sync + 'static, T: Clone + Send + Sync + 'static>(x: Option<Option<T>>, x2: Arc<dyn Fn(Option<T>) -> Option<B> + Send + Sync>) -> Option<B> {
+pub(crate) fn option_bind_at_option_t<B: Clone + 'static, T: Clone + 'static>(x: Option<Option<T>>, x2: Arc<dyn Fn(Option<T>) -> Option<B>>) -> Option<B> {
     let val = x?;
     x2(val)
 }
@@ -129,7 +95,7 @@ pub(crate) fn inst_inhabited_bool() -> Inhabited<bool> {
 }
 
 /// Lean: `instBEqOfDecidableEq` (Init/Prelude.lean:1300)
-pub(crate) fn inst_b_eq_of_decidable_eq<A: Clone + Send + Sync + 'static>(inst: Arc<dyn Fn(A, A) -> bool + Send + Sync>) -> BEq<A> {
+pub(crate) fn inst_b_eq_of_decidable_eq<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) -> bool>) -> BEq<A> {
     BEq { beq: inst }
 }
 
@@ -138,8 +104,6 @@ pub(crate) fn inst_inhabited_nat() -> Inhabited<Nat> {
     Inhabited { default: Nat::from(0) }
 }
 
-/// Returns the number of bytes required to encode this `Char` in UTF-8.
-///
 /// Lean: `Char.utf8Size` (Init/Prelude.lean:3047)
 pub(crate) fn char_utf8_size(c: char) -> Nat {
     let v = u32::from(c);
@@ -151,9 +115,6 @@ pub(crate) fn inst_inhabited_list<A: Clone>() -> Inhabited<List<A>> {
     Inhabited { default: List::new() }
 }
 
-/// Checks whether two lists have the same length and their elements are pairwise `BEq`. Normally used
-/// via the `==` operator.
-///
 /// Lean: `List.beq` (Init/Prelude.lean:3128)
 pub(crate) fn list_beq<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> bool {
     let mut i = 0;
@@ -180,7 +141,7 @@ pub(crate) fn list_beq<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> bool 
 }
 
 /// Lean: `instDecidableEqList` (Init/Prelude.lean:3155)
-pub(crate) fn inst_decidable_eq_list<A: Clone + Send + Sync + 'static>(inst: Arc<dyn Fn(A, A) -> bool + Send + Sync>, xs: List<A>, ys: List<A>) -> bool {
+pub(crate) fn inst_decidable_eq_list<A: Clone + 'static>(inst: Arc<dyn Fn(A, A) -> bool>, xs: List<A>, ys: List<A>) -> bool {
     if xs.is_empty() { ys.is_empty() } else {
         let head2 = xs[0].clone();
         let tail2 = xs.skip(1);
@@ -192,23 +153,14 @@ pub(crate) fn inst_decidable_eq_list<A: Clone + Send + Sync + 'static>(inst: Arc
     }
 }
 
-/// The number of bytes used by the string's UTF-8 encoding.
-///
 /// Lean: `Substring.Raw.bsize` (Init/Prelude.lean:3777)
 pub(crate) fn substring_raw_bsize(x: SubstringRaw) -> Nat {
     x.stop_pos - x.start_pos
 }
 
-/// Converts a `String` into a `Substring` that denotes the entire string.
-///
 /// Lean: `String.toRawSubstring` (Init/Prelude.lean:3801)
 pub(crate) fn string_to_raw_substring(s: String) -> SubstringRaw {
     SubstringRaw { str: s.clone(), start_pos: Nat::from(0), stop_pos: rt::str_utf8_size(&s) }
-}
-
-/// Lean: `instBEqOption` (Init/Core.lean:19)
-pub(crate) fn inst_b_eq_option<A: Clone + Send + Sync + 'static>(inst: BEq<A>) -> BEq<Option<A>> {
-    BEq { beq: Arc::new(move |x: Option<A>, x2: Option<A>| inst_b_eq_option_beq(inst.clone(), x, x2)) as Arc<dyn Fn(Option<A>, Option<A>) -> bool + Send + Sync> }
 }
 
 /// Lean: `instBEqOption.beq` (Init/Core.lean:19)
@@ -226,42 +178,15 @@ pub(crate) fn inst_b_eq_option_beq<A: Clone>(inst: BEq<A>, x: Option<A>, x2: Opt
     }
 }
 
-/// Sequencing of `Option` computations.
-///
-/// From the perspective of `Option` as computations that might fail, this function sequences
-/// potentially-failing computations, failing if either fails. From the perspective of `Option` as a
-/// collection with at most one element, the function is applied to the element if present, and the
-/// final result is empty if either the initial or the resulting collections are empty.
-///
-/// This function is often accessed via the `>>=` operator from the `Bind (Option α)` instance, or
-/// implicitly via `do`-notation, but it is also idiomatic to call it using [generalized field
-/// notation](https://lean-lang.org/doc/reference/4.36.0/find/?domain=Verso.Genre.Manual.section&name=generalized-field-notation).
-///
-/// Examples:
-///  * `none.bind (fun x => some x) = none`
-///  * `(some 4).bind (fun x => some x) = some 4`
-///  * `none.bind (Option.guard (· > 2)) = none`
-///  * `(some 2).bind (Option.guard (· > 2)) = none`
-///  * `(some 4).bind (Option.guard (· > 2)) = some 4`
-///
 /// Lean: `Option.bind` (Init/Data/Option/Basic.lean:100)
-pub(crate) fn option_bind<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(x: Option<A>, x2: Arc<dyn Fn(A) -> Option<B> + Send + Sync>) -> Option<B> {
+pub(crate) fn option_bind<A: Clone + 'static, B: Clone + 'static>(x: Option<A>, x2: Arc<dyn Fn(A) -> Option<B>>) -> Option<B> {
     let val = x?;
     x2(val)
 }
 
-/// Flattens nested optional values, preserving any value found.
-///
-/// This is analogous to `List.flatten`.
-///
-/// Examples:
-/// * `none.join = none`
-/// * `(some none).join = none`
-/// * `(some (some v)).join = some v`
-///
 /// Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
-pub(crate) fn option_join<A: Clone + Send + Sync + 'static>(x: Option<Option<A>>) -> Option<A> {
-    option_bind_at_option_t(x, Arc::new(move |a2: Option<A>| a2) as Arc<dyn Fn(Option<A>) -> Option<A> + Send + Sync>)
+pub(crate) fn option_join<A: Clone + 'static>(x: Option<Option<A>>) -> Option<A> {
+    option_bind_at_option_t(x, Arc::new(move |a2: Option<A>| a2) as Arc<dyn Fn(Option<A>) -> Option<A>>)
 }
 
 /// Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)
@@ -269,12 +194,14 @@ pub(crate) fn int_inst_inhabited() -> Inhabited<Int> {
     Inhabited { default: Int::from(0) }
 }
 
-/// Returns the last element of a non-empty list.
-///
-/// Examples:
-/// * `["circle", "rectangle"].getLast (by decide) = "rectangle"`
-/// * `["circle"].getLast (by decide) = "circle"`
-///
+/// Lean: `Int.pow` (Init/Data/Int/Basic.lean:394)
+pub(crate) fn int_pow(x: Int, x2: Nat) -> Int {
+    if 0 <= x {
+        let a = x.to_nat();
+        Int::from(a.pow(&x2))
+    } else if &x2 % 2 == 0 { Int::from(x.nat_abs().pow(&x2)) } else { -Int::from(x.nat_abs().pow(&x2)) }
+}
+
 /// Lean: `List.getLast` (Init/Data/List/Basic.lean:296)
 pub(crate) fn list_get_last<A: Clone>(x: List<A>) -> A {
     let mut i = 0;
@@ -293,32 +220,11 @@ pub(crate) fn list_get_last<A: Clone>(x: List<A>) -> A {
     }
 }
 
-/// Returns the last element in the list, or `fallback` if the list is empty.
-///
-/// Alternatives include `List.getLast?`, which returns an `Option`, and `List.getLast!`, which panics
-/// on empty lists.
-///
-/// Examples:
-///  * `["circle", "rectangle"].getLastD "oval" = "rectangle"`
-///  * `["circle"].getLastD "oval" = "circle"`
-///  * `([] : List String).getLastD "oval" = "oval"`
-///
 /// Lean: `List.getLastD` (Init/Data/List/Basic.lean:329)
 pub(crate) fn list_get_last_d<A: Clone>(x: List<A>, x2: A) -> A {
     if x.is_empty() { x2 } else { list_get_last(x) }
 }
 
-/// Checks whether `a` is an element of `l`, using `==` to compare elements.
-///
-/// `O(|l|)`. `List.contains` is a synonym that takes the list before the element.
-///
-/// The preferred simp normal form is `l.contains a`. When `LawfulBEq α` is available,
-/// `l.contains a = true ↔ a ∈ l` and `l.contains a = false ↔ a ∉ l`.
-///
-/// Example:
-/// * `List.elem 3 [1, 4, 2, 3, 3, 7] = true`
-/// * `List.elem 5 [1, 4, 2, 3, 3, 7] = false`
-///
 /// Lean: `List.elem` (Init/Data/List/Basic.lean:774)
 pub(crate) fn list_elem<A: Clone>(inst: BEq<A>, a2: A, x: List<A>) -> bool {
     let mut i = 0;
@@ -338,20 +244,8 @@ pub(crate) fn list_elem<A: Clone>(inst: BEq<A>, a2: A, x: List<A>) -> bool {
     }
 }
 
-/// Removes the longest prefix of a list for which `p` returns `true`.
-///
-/// Elements are removed from the list until one is encountered for which `p` returns `false`. This
-/// element and the remainder of the list are returned.
-///
-/// `O(|l|)`.
-///
-/// Examples:
-///  * `[1, 3, 2, 4, 2, 7, 4].dropWhile (· < 4) = [4, 2, 7, 4]`
-///  * `[8, 3, 2, 4, 2, 7, 4].dropWhile (· < 4) = [8, 3, 2, 4, 2, 7, 4]`
-///  * `[8, 3, 2, 4, 2, 7, 4].dropWhile (· < 100) = []`
-///
 /// Lean: `List.dropWhile` (Init/Data/List/Basic.lean:990)
-pub(crate) fn list_drop_while<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A) -> bool + Send + Sync>, x: List<A>) -> List<A> {
+pub(crate) fn list_drop_while<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, x: List<A>) -> List<A> {
     let mut i = 0;
     loop {
         if i >= x.len() {
@@ -368,16 +262,6 @@ pub(crate) fn list_drop_while<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A)
     }
 }
 
-/// Checks whether the first list is a prefix of the second.
-///
-/// The relation `List.IsPrefixOf` expresses this property with respect to logical equality.
-///
-/// Examples:
-/// * `[1, 2].isPrefixOf [1, 2, 3] = true`
-/// * `[1, 2].isPrefixOf [1, 2] = true`
-/// * `[1, 2].isPrefixOf [1] = false`
-/// * `[1, 2].isPrefixOf [1, 1, 2, 3] = false`
-///
 /// Lean: `List.isPrefixOf` (Init/Data/List/Basic.lean:1139)
 pub(crate) fn list_is_prefix_of<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> bool {
     let mut i = 0;
@@ -403,16 +287,6 @@ pub(crate) fn list_is_prefix_of<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>)
     }
 }
 
-/// If the first list is a prefix of the second, returns the result of dropping the prefix.
-///
-/// In other words, `isPrefixOf? l₁ l₂` returns `some t` when `l₂ == l₁ ++ t`.
-///
-/// Examples:
-/// * `[1, 2].isPrefixOf? [1, 2, 3] = some [3]`
-/// * `[1, 2].isPrefixOf? [1, 2] = some []`
-/// * `[1, 2].isPrefixOf? [1] = none`
-/// * `[1, 2].isPrefixOf? [1, 1, 2, 3] = none`
-///
 /// Lean: `List.isPrefixOf?` (Init/Data/List/Basic.lean:1165)
 pub(crate) fn list_is_prefix_of_<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>) -> Option<List<A>> {
     let mut i = 0;
@@ -437,24 +311,24 @@ pub(crate) fn list_is_prefix_of_<A: Clone>(inst: BEq<A>, x: List<A>, x2: List<A>
     }
 }
 
-/// If the first list is a suffix of the second, returns the result of dropping the suffix from the
-/// second.
-///
-/// In other words, `isSuffixOf? l₁ l₂` returns `some t` when `l₂ == t ++ l₁`.
-///
-/// Examples:
-///  * `[2, 3].isSuffixOf? [1, 2, 3] = some [1]`
-///  * `[2, 3].isSuffixOf? [1, 2, 3, 4] = none`
-///  * `[2, 3].isSuffixOf? [1, 2] = none`
-///  * `[2, 3].isSuffixOf? [1, 1, 2, 3] = some [1, 1]`
-///
 /// Lean: `List.isSuffixOf?` (Init/Data/List/Basic.lean:1201)
-pub(crate) fn list_is_suffix_of_<A: Clone + Send + Sync + 'static>(inst: BEq<A>, l_: List<A>, l_2: List<A>) -> Option<List<A>> {
+pub(crate) fn list_is_suffix_of_<A: Clone + 'static>(inst: BEq<A>, l_: List<A>, l_2: List<A>) -> Option<List<A>> {
     list_is_prefix_of_(inst, l_.reverse(), l_2.reverse()).map(|as2| as2.reverse())
 }
 
+/// Lean: `List.rotateLeft` (Init/Data/List/Basic.lean:1294)
+pub(crate) fn list_rotate_left<A: Clone>(xs: List<A>, i: Nat) -> List<A> {
+    let len = xs.length();
+    if len <= 1 { xs } else {
+        let i2 = i % len;
+        let ys = xs.clone().take(&i2);
+        let zs = xs.drop(&i2);
+        zs.append(ys)
+    }
+}
+
 /// Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730)
-pub(crate) fn list_find_idx_go<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A) -> bool + Send + Sync>, a2: List<A>, mut a3: Nat) -> Option<Nat> {
+pub(crate) fn list_find_idx_go<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, a2: List<A>, mut a3: Nat) -> Option<Nat> {
     let mut i = 0;
     loop {
         if i >= a2.len() {
@@ -471,12 +345,11 @@ pub(crate) fn list_find_idx_go<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A
     }
 }
 
-/// Addition modulo `n`, usually invoked via the `+` operator.
-///
-/// Examples:
-/// * `(2 : Fin 8) + (2 : Fin 8) = (4 : Fin 8)`
-/// * `(2 : Fin 3) + (2 : Fin 3) = (1 : Fin 3)`
-///
+/// Lean: `List.idxOf?` (Init/Data/List/Basic.lean:1736)
+pub(crate) fn list_idx_of_<A: Clone + 'static>(inst: BEq<A>, a2: A, l: List<A>) -> Option<Nat> {
+    list_find_idx_go(Arc::new(move |x: A| (inst.beq)(x, a2.clone())) as Arc<dyn Fn(A) -> bool>, l, Nat::from(0))
+}
+
 /// Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82)
 pub(crate) fn fin_add(n: Nat, x: Nat, x2: Nat) -> Nat {
     let val = x;
@@ -484,13 +357,6 @@ pub(crate) fn fin_add(n: Nat, x: Nat, x2: Nat) -> Nat {
     (val + val2) % n
 }
 
-/// Multiplication modulo `n`, usually invoked via the `*` operator.
-///
-/// Examples:
-/// * `(2 : Fin 10) * (2 : Fin 10) = (4 : Fin 10)`
-/// * `(2 : Fin 10) * (7 : Fin 10) = (4 : Fin 10)`
-/// * `(3 : Fin 10) * (7 : Fin 10) = (1 : Fin 10)`
-///
 /// Lean: `Fin.mul` (Init/Data/Fin/Basic.lean:93)
 pub(crate) fn fin_mul(n: Nat, x: Nat, x2: Nat) -> Nat {
     let val = x;
@@ -498,12 +364,6 @@ pub(crate) fn fin_mul(n: Nat, x: Nat, x2: Nat) -> Nat {
     val * val2 % n
 }
 
-/// Subtraction modulo `n`, usually invoked via the `-` operator.
-///
-/// Examples:
-/// * `(5 : Fin 11) - (3 : Fin 11) = (2 : Fin 11)`
-/// * `(3 : Fin 11) - (5 : Fin 11) = (9 : Fin 11)`
-///
 /// Lean: `Fin.sub` (Init/Data/Fin/Basic.lean:105)
 pub(crate) fn fin_sub(n: Nat, x: Nat, x2: Nat) -> Nat {
     let val = x;
@@ -516,9 +376,6 @@ pub(crate) fn char_inst_inhabited() -> Inhabited<char> {
     Inhabited { default: 'A' }
 }
 
-/// Returns `true` if the character is a space `(' ', U+0020)`, a tab `('\t', U+0009)`, a carriage
-/// return `('\r', U+000D)`, or a newline `('\n', U+000A)`.
-///
 /// Lean: `Char.isWhitespace` (Init/Data/Char/Basic.lean:93)
 pub(crate) fn char_is_whitespace(c: char) -> bool {
     let x5 = c == ' ';
@@ -528,20 +385,11 @@ pub(crate) fn char_is_whitespace(c: char) -> bool {
     }
 }
 
-/// Returns `true` if the character is an ASCII digit.
-///
-/// The ASCII digits are the following: `0123456789`.
-///
 /// Lean: `Char.isDigit` (Init/Data/Char/Basic.lean:124)
 pub(crate) fn char_is_digit(c: char) -> bool {
     '0' <= c && c <= '9'
 }
 
-/// Converts an uppercase ASCII letter to the corresponding lowercase letter. Letters outside the ASCII
-/// alphabet are returned unchanged.
-///
-/// The uppercase ASCII letters are the following: `ABCDEFGHIJKLMNOPQRSTUVWXYZ`.
-///
 /// Lean: `Char.toLower` (Init/Data/Char/Basic.lean:149)
 pub(crate) fn char_to_lower(c: char) -> char {
     let x4 = u32::from(c);
@@ -552,11 +400,6 @@ pub(crate) fn char_to_lower(c: char) -> char {
     } else { c }
 }
 
-/// Converts a lowercase ASCII letter to the corresponding uppercase letter. Letters outside the ASCII
-/// alphabet are returned unchanged.
-///
-/// The lowercase ASCII letters are the following: `abcdefghijklmnopqrstuvwxyz`.
-///
 /// Lean: `Char.toUpper` (Init/Data/Char/Basic.lean:166)
 pub(crate) fn char_to_upper(c: char) -> char {
     let x4 = u32::from(c);
@@ -583,12 +426,31 @@ pub(crate) fn inst_to_string_nat() -> ToString<Nat> {
 }
 
 /// Lean: `instToStringProd` (Init/Data/ToString/Basic.lean:100)
-pub(crate) fn inst_to_string_prod<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(inst: ToString<A>, inst2: ToString<B>) -> ToString<(A, B)> {
+pub(crate) fn inst_to_string_prod<A: Clone + 'static, B: Clone + 'static>(inst: ToString<A>, inst2: ToString<B>) -> ToString<(A, B)> {
     ToString { to_string: Arc::new(move |x: (A, B)| {
             let fst = x.0.clone();
             let snd = x.1;
             String::from("(") + &(inst.to_string)(fst) + ", " + &(inst2.to_string)(snd) + ")"
-        }) as Arc<dyn Fn((A, B)) -> String + Send + Sync> }
+        }) as Arc<dyn Fn((A, B)) -> String> }
+}
+
+/// Lean: `List.get?Internal` (Init/GetElem.lean:320)
+pub(crate) fn list_get_internal<A: Clone>(x: List<A>, mut x2: Nat) -> Option<A> {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return None;
+        } else {
+            let head = x[i].clone();
+            if x2 == 0 {
+                return Some(head);
+            } else {
+                let n = x2 - 1;
+                (i, x2) = (i + 1, n);
+                continue;
+            }
+        }
+    }
 }
 
 /// Lean: `List.foldl._at_.Array.appendList.spec_0` (Init/Data/Array/Basic.lean:1524)
@@ -611,7 +473,7 @@ pub(crate) fn array_inst_inhabited<A: Clone>() -> Inhabited<List<A>> {
 }
 
 /// Lean: `Array.isEqvAux` (Init/Data/Array/Basic.lean:318)
-pub(crate) fn array_is_eqv_aux<A: Clone + Send + Sync + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool + Send + Sync>, mut x: Nat) -> bool {
+pub(crate) fn array_is_eqv_aux<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool>, mut x: Nat) -> bool {
     loop {
         if x == 0 {
             return true;
@@ -628,51 +490,29 @@ pub(crate) fn array_is_eqv_aux<A: Clone + Send + Sync + 'static>(xs: List<A>, ys
     }
 }
 
-/// Returns `true` if `as` and `bs` have the same length and they are pairwise related by `eqv`.
-///
-/// Short-circuits at the first non-related pair of elements.
-///
-/// Examples:
-/// * `#[1, 2, 3].isEqv #[2, 3, 4] (· < ·) = true`
-/// * `#[1, 2, 3].isEqv #[2, 2, 4] (· < ·) = false`
-/// * `#[1, 2, 3].isEqv #[2, 3] (· < ·) = false`
-///
 /// Lean: `Array.isEqv` (Init/Data/Array/Basic.lean:325)
-pub(crate) fn array_is_eqv<A: Clone + Send + Sync + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool + Send + Sync>) -> bool {
+pub(crate) fn array_is_eqv<A: Clone + 'static>(xs: List<A>, ys: List<A>, p: Arc<dyn Fn(A, A) -> bool>) -> bool {
     let x = xs.length();
     x == ys.length() && array_is_eqv_aux(xs, ys.clone(), p, x.clone())
 }
 
 /// Lean: `Array.instBEq` (Init/Data/Array/Basic.lean:341)
-pub(crate) fn array_inst_b_eq<A: Clone + Send + Sync + 'static>(inst: BEq<A>) -> BEq<List<A>> {
-    BEq { beq: Arc::new(move |xs: List<A>, ys: List<A>| array_is_eqv(xs, ys, inst.beq.clone())) as Arc<dyn Fn(List<A>, List<A>) -> bool + Send + Sync> }
+pub(crate) fn array_inst_b_eq<A: Clone + 'static>(inst: BEq<A>) -> BEq<List<A>> {
+    BEq { beq: Arc::new(move |xs: List<A>, ys: List<A>| array_is_eqv(xs, ys, inst.beq.clone())) as Arc<dyn Fn(List<A>, List<A>) -> bool> }
 }
 
-/// Appends an array and a list.
-///
-/// Takes time proportional to the length of the list..
-///
-/// Examples:
-/// * `#[1, 2, 3].appendList [4, 5] = #[1, 2, 3, 4, 5]`.
-/// * `#[].appendList [4, 5] = #[4, 5]`.
-/// * `#[1, 2, 3].appendList [] = #[1, 2, 3]`.
-///
 /// Lean: `Array.appendList` (Init/Data/Array/Basic.lean:1524)
-pub(crate) fn array_append_list<A: Clone + Send + Sync + 'static>(as2: List<A>, bs: List<A>) -> List<A> {
+pub(crate) fn array_append_list<A: Clone + 'static>(as2: List<A>, bs: List<A>) -> List<A> {
     bs.fold(as2, |xs, v| xs.push(v))
 }
 
-/// Returns the last element in the list. Panics and returns `default` if the list is empty.
-///
-/// Safer alternatives include:
-/// * `getLast?`, which returns an `Option`,
-/// * `getLastD`, which takes a fallback value for empty lists, and
-/// * `getLast`, which requires a proof that the list is non-empty.
-///
-/// Examples:
-/// * `["circle", "rectangle"].getLast! = "rectangle"`
-/// * `["circle"].getLast! = "circle"`
-///
+/// Lean: `Int.bmod` (Init/Data/Int/DivMod/Basic.lean:297)
+pub(crate) fn int_bmod(x: Int, m: Nat) -> Int {
+    let x3 = Int::from(m);
+    let r = x % &x3;
+    if r < (&x3 + 1) / 2 { r } else { r - x3 }
+}
+
 /// Lean: `List.getLast!` (Init/Data/List/BasicAux.lean:50)
 pub(crate) fn list_get_last_<A: Clone>(inst: Inhabited<A>, x: List<A>) -> A {
     if x.is_empty() {
@@ -680,13 +520,6 @@ pub(crate) fn list_get_last_<A: Clone>(inst: Inhabited<A>, x: List<A>) -> A {
     } else { list_get_last(x) }
 }
 
-/// Returns the first element in the list. If the list is empty, panics and returns `default`.
-///
-/// Safer alternatives include:
-/// * `List.head`, which requires a proof that the list is non-empty,
-/// * `List.head?`, which returns an `Option`, and
-/// * `List.headD`, which returns an explicitly-provided fallback value on empty lists.
-///
 /// Lean: `List.head!` (Init/Data/List/BasicAux.lean:71)
 pub(crate) fn list_head_<A: Clone>(inst: Inhabited<A>, x: List<A>) -> A {
     if x.is_empty() {
@@ -694,10 +527,8 @@ pub(crate) fn list_head_<A: Clone>(inst: Inhabited<A>, x: List<A>) -> A {
     } else { x[0].clone() }
 }
 
-/// Inner loop for `Fin.foldr`. `Fin.foldr.loop n f i x = f 0 (f ... (f (i-1) x))`
-///
 /// Lean: `Fin.foldr.loop` (Init/Data/Fin/Fold.lean:49)
-pub(crate) fn fin_foldr_loop<A: Clone + Send + Sync + 'static>(_n: Nat, f: Arc<dyn Fn(Nat, A) -> A + Send + Sync>, mut i: Nat, mut a2: A) -> A {
+pub(crate) fn fin_foldr_loop<A: Clone + 'static>(_n: Nat, f: Arc<dyn Fn(Nat, A) -> A>, mut i: Nat, mut a2: A) -> A {
     loop {
         if i == 0 {
             return a2;
@@ -709,41 +540,21 @@ pub(crate) fn fin_foldr_loop<A: Clone + Send + Sync + 'static>(_n: Nat, f: Arc<d
     }
 }
 
-/// Extracts the value from an `Option`, panicking on `none`.
-///
 /// Lean: `Option.get!` (Init/Data/Option/BasicAux.lean:17)
 pub(crate) fn option_get_<A: Clone>(inst: Inhabited<A>, x: Option<A>) -> A {
     x.unwrap_or(rt::panic(&(String::from("PANIC at ") + "Option.get!" + " " + "Init.Data.Option.BasicAux" + ":" + &Nat::from(22).to_string() + ":" + &Nat::from(14).to_string() + ": " + "value is none"), inst.default))
 }
 
-/// Creates a list by applying `f` to each potential index in order, starting at `0`.
-///
-/// Examples:
-/// * `List.ofFn (n := 3) toString = ["0", "1", "2"]`
-/// * `List.ofFn (fun i => #["red", "green", "blue"].get i.val i.isLt) = ["red", "green", "blue"]`
-///
 /// Lean: `List.ofFn` (Init/Data/List/OfFn.lean:27)
-pub(crate) fn list_of_fn<A: Clone + Send + Sync + 'static>(n: Nat, f: Arc<dyn Fn(Nat) -> A + Send + Sync>) -> List<A> {
-    fin_foldr_loop(n.clone(), Arc::new(move |x1: Nat, x2: List<A>| List::cons(f(x1), x2)) as Arc<dyn Fn(Nat, List<A>) -> List<A> + Send + Sync>, n, List::new())
+pub(crate) fn list_of_fn<A: Clone + 'static>(n: Nat, f: Arc<dyn Fn(Nat) -> A>) -> List<A> {
+    fin_foldr_loop(n.clone(), Arc::new(move |x1: Nat, x2: List<A>| List::cons(f(x1), x2)) as Arc<dyn Fn(Nat, List<A>) -> List<A>>, n, List::new())
 }
 
-/// Replaces the value at (zero-based) index `n` in `l` with `a`. If the index is out of bounds, then
-/// the list is returned unmodified.
-///
-/// This is a tail-recursive version of `List.set` that's used at runtime.
-///
-/// Examples:
-/// * `["water", "coffee", "soda", "juice"].set 1 "tea" = ["water", "tea", "soda", "juice"]`
-/// * `["water", "coffee", "soda", "juice"].set 4 "tea" = ["water", "coffee", "soda", "juice"]`
-///
 /// Lean: `List.setTR` (Init/Data/List/Impl.lean:60)
 pub(crate) fn list_set_tr<A: Clone>(l: List<A>, n: Nat, a2: A) -> List<A> {
     _private_init_data_list_impl_0_list_set_tr_go(l.clone(), a2, l, n, List::new())
 }
 
-/// Auxiliary for `setTR`: `setTR.go l a xs n acc = acc.toList ++ set xs a`,
-/// unless `n ≥ l.length` in which case it returns `l`
-///
 /// Lean: `_private.Init.Data.List.Impl.0.List.setTR.go` (Init/Data/List/Impl.lean:73)
 pub(crate) fn _private_init_data_list_impl_0_list_set_tr_go<A: Clone>(l: List<A>, a2: A, a3: List<A>, mut a4: Nat, mut a5: List<A>) -> List<A> {
     let mut i = 0;
@@ -763,24 +574,13 @@ pub(crate) fn _private_init_data_list_impl_0_list_set_tr_go<A: Clone>(l: List<A>
     }
 }
 
-/// Applies a function that returns a list to each element of a list, and concatenates the resulting
-/// lists.
-///
-/// This is the tail-recursive version of `List.flatMap` that's used at runtime.
-///
-/// Examples:
-/// * `[2, 3, 2].flatMapTR List.range = [0, 1, 0, 1, 2, 0, 1]`
-/// * `["red", "blue"].flatMapTR String.toList = ['r', 'e', 'd', 'b', 'l', 'u', 'e']`
-///
 /// Lean: `List.flatMapTR` (Init/Data/List/Impl.lean:149)
-pub(crate) fn list_flat_map_tr<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(A) -> List<B> + Send + Sync>, as2: List<A>) -> List<B> {
+pub(crate) fn list_flat_map_tr<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> List<B>>, as2: List<A>) -> List<B> {
     _private_init_data_list_impl_0_list_flat_map_tr_go(f, as2, List::new())
 }
 
-/// Auxiliary for `flatMap`: `flatMap.go f as = acc.toList ++ bind f as`
-///
 /// Lean: `_private.Init.Data.List.Impl.0.List.flatMapTR.go` (Init/Data/List/Impl.lean:161)
-pub(crate) fn _private_init_data_list_impl_0_list_flat_map_tr_go<A: Clone + Send + Sync + 'static, B: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(A) -> List<B> + Send + Sync>, a2: List<A>, mut a3: List<B>) -> List<B> {
+pub(crate) fn _private_init_data_list_impl_0_list_flat_map_tr_go<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> List<B>>, a2: List<A>, mut a3: List<B>) -> List<B> {
     let mut i = 0;
     loop {
         if i >= a2.len() {
@@ -793,25 +593,13 @@ pub(crate) fn _private_init_data_list_impl_0_list_flat_map_tr_go<A: Clone + Send
     }
 }
 
-/// Returns the longest initial segment of `xs` for which `p` returns true.
-///
-/// `O(|xs|)`. This is a tail-recursive version of `List.take`, used at runtime.
-///
-/// Examples:
-/// * `[7, 6, 4, 8].takeWhileTR (· > 5) = [7, 6]`
-/// * `[7, 6, 6, 5].takeWhileTR (· > 5) = [7, 6, 6]`
-/// * `[7, 6, 6, 8].takeWhileTR (· > 5) = [7, 6, 6, 8]`
-///
 /// Lean: `List.takeWhileTR` (Init/Data/List/Impl.lean:224)
-pub(crate) fn list_take_while_tr<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A) -> bool + Send + Sync>, l: List<A>) -> List<A> {
+pub(crate) fn list_take_while_tr<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, l: List<A>) -> List<A> {
     _private_init_data_list_impl_0_list_take_while_tr_go(p, l.clone(), l, List::new())
 }
 
-/// Auxiliary for `takeWhile`: `takeWhile.go p l xs acc = acc.toList ++ takeWhile p xs`,
-/// unless no element satisfying `p` is found in `xs` in which case it returns `l`.
-///
 /// Lean: `_private.Init.Data.List.Impl.0.List.takeWhileTR.go` (Init/Data/List/Impl.lean:237)
-pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + Send + Sync + 'static>(p: Arc<dyn Fn(A) -> bool + Send + Sync>, l: List<A>, a2: List<A>, mut a3: List<A>) -> List<A> {
+pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + 'static>(p: Arc<dyn Fn(A) -> bool>, l: List<A>, a2: List<A>, mut a3: List<A>) -> List<A> {
     let mut i = 0;
     loop {
         if i >= a2.len() {
@@ -828,21 +616,55 @@ pub(crate) fn _private_init_data_list_impl_0_list_take_while_tr_go<A: Clone + Se
     }
 }
 
-/// Converts a list into a string, using `ToString.toString` to convert its elements.
-///
-/// The resulting string resembles list literal syntax, with the elements separated by `", "` and
-/// enclosed in square brackets.
-///
-/// The resulting string may not be valid Lean syntax, because there's no such expectation for
-/// `ToString` instances.
-///
-/// Examples:
-/// * `[1, 2, 3].toString = "[1, 2, 3]"`
-/// * `["cat", "dog"].toString = "[cat, dog]"`
-/// * `["cat", "dog", ""].toString = "[cat, dog, ]"`
-///
+/// Lean: `List.insertIdxTR` (Init/Data/List/Impl.lean:390)
+pub(crate) fn list_insert_idx_tr<A: Clone>(l: List<A>, n: Nat, a2: A) -> List<A> {
+    _private_init_data_list_impl_0_list_insert_idx_tr_go(a2, n, l, List::new())
+}
+
+/// Lean: `_private.Init.Data.List.Impl.0.List.insertIdxTR.go` (Init/Data/List/Impl.lean:407)
+pub(crate) fn _private_init_data_list_impl_0_list_insert_idx_tr_go<A: Clone>(a2: A, mut a3: Nat, a4: List<A>, mut a5: List<A>) -> List<A> {
+    let mut i = 0;
+    loop {
+        if a3 == 0 {
+            return a5.append(List::cons(a2, a4.skip(i)));
+        } else {
+            let n = a3 - 1;
+            if i >= a4.len() {
+                return a5;
+            } else {
+                let head = a4[i].clone();
+                (a3, i, a5) = (n, i + 1, a5.push(head));
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `List.eraseTR` (Init/Data/List/Impl.lean:421)
+pub(crate) fn list_erase_tr<A: Clone>(inst: BEq<A>, l: List<A>, a2: A) -> List<A> {
+    _private_init_data_list_impl_0_list_erase_tr_go(inst, l.clone(), a2, l, List::new())
+}
+
+/// Lean: `_private.Init.Data.List.Impl.0.List.eraseTR.go` (Init/Data/List/Impl.lean:436)
+pub(crate) fn _private_init_data_list_impl_0_list_erase_tr_go<A: Clone>(inst: BEq<A>, l: List<A>, a2: A, a3: List<A>, mut a4: List<A>) -> List<A> {
+    let mut i = 0;
+    loop {
+        if i >= a3.len() {
+            return l;
+        } else {
+            let head = a3[i].clone();
+            if (inst.beq)(head.clone(), a2.clone()) {
+                return a4.append(a3.skip(i + 1));
+            } else {
+                (i, a4) = (i + 1, a4.push(head));
+                continue;
+            }
+        }
+    }
+}
+
 /// Lean: `List.toString` (Init/Data/ToString/Extra.lean:14)
-pub(crate) fn list_to_string<A: Clone + Send + Sync + 'static>(inst: ToString<A>, x: List<A>) -> String {
+pub(crate) fn list_to_string<A: Clone + 'static>(inst: ToString<A>, x: List<A>) -> String {
     if x.is_empty() { String::from("[]") } else {
         let head = x[0].clone();
         let tail = x.skip(1);
@@ -853,8 +675,8 @@ pub(crate) fn list_to_string<A: Clone + Send + Sync + 'static>(inst: ToString<A>
 }
 
 /// Lean: `instToStringArray` (Init/Data/ToString/Extra.lean:36)
-pub(crate) fn inst_to_string_array<A: Clone + Send + Sync + 'static>(inst: ToString<A>) -> ToString<List<A>> {
-    ToString { to_string: Arc::new(move |xs: List<A>| String::from("#") + &list_to_string(inst.clone(), xs)) as Arc<dyn Fn(List<A>) -> String + Send + Sync> }
+pub(crate) fn inst_to_string_array<A: Clone + 'static>(inst: ToString<A>) -> ToString<List<A>> {
+    ToString { to_string: Arc::new(move |xs: List<A>| String::from("#") + &list_to_string(inst.clone(), xs)) as Arc<dyn Fn(List<A>) -> String> }
 }
 
 /// Lean: `String.Pos.Raw.offsetOfPosAux` (Init/Data/String/Basic.lean:2949)
@@ -871,13 +693,6 @@ pub(crate) fn string_pos_raw_offset_of_pos_aux(s: String, pos: Nat, mut i: Nat, 
     }
 }
 
-/// Checks whether substrings of two strings are equal. Substrings are indicated by their starting
-/// positions and a size in _UTF-8 bytes_. Returns `false` if the indicated substring does not exist in
-/// either string.
-///
-/// This is a legacy function. The recommended alternative is to construct slices representing the
-/// strings to be compared and use the `BEq` instance of `String.Slice`.
-///
 /// Lean: `String.Pos.Raw.substrEq` (Init/Data/String/Basic.lean:2991)
 pub(crate) fn string_pos_raw_substr_eq(s1: String, pos1: Nat, s2: String, pos2: Nat, sz: Nat) -> bool {
     let x5 = &pos1 + &sz <= rt::str_utf8_size(&s1);
@@ -909,58 +724,38 @@ pub(crate) fn _private_init_data_string_basic_0_string_pos_raw_substr_eq_loop(s1
     }
 }
 
-/// Creates an iterator at the beginning of the string.
-///
-/// This is a no-longer-supported legacy API that will be removed in a future release. You should use
-/// `String.Pos` instead, which is similar, but safer. To iterate over a string `s`, start with
-/// `p : s.startPos`, advance it using `p.next`, access the current character using `p.get` and
-/// check if the position is at the end using `p = s.endPos` or `p.IsAtEnd`.
-///
+/// Lean: `String.Slice.front` (Init/Data/String/Slice.lean:1054)
+pub(crate) fn string_slice_front(s: String) -> char {
+    let x = leanto_impl_pos_get_(s, Nat::from(0));
+    x.unwrap_or('A')
+}
+
+/// Lean: `String.Slice.back` (Init/Data/String/Slice.lean:1157)
+pub(crate) fn string_slice_back(s: String) -> char {
+    let x = option_bind(leanto_impl_pos_prev_(s.clone(), rt::str_utf8_size(&s)), { let s = s.clone(); Arc::new(move |x_1: Nat| leanto_impl_pos_get_(s.clone(), x_1)) });
+    x.unwrap_or('A')
+}
+
 /// Lean: `String.Legacy.mkIterator` (Init/Data/String/Iterator.lean:56)
 pub(crate) fn string_legacy_mk_iterator(s: String) -> StringLegacyIterator {
     StringLegacyIterator { s, i: Nat::from(0) }
 }
 
-/// Gets the character at the iterator's current position.
-///
-/// This is a no-longer-supported legacy API that will be removed in a future release. You should use
-/// `String.Pos` instead, which is similar, but safer. To iterate over a string `s`, start with
-/// `p : s.startPos`, advance it using `p.next`, access the current character using `p.get` and
-/// check if the position is at the end using `p = s.endPos` or `p.IsAtEnd`.
-///
-/// A run-time bounds check is performed. Use `String.Iterator.curr'` to avoid redundant bounds checks.
-///
-/// If the position is invalid, returns `(default : Char)`.
-///
 /// Lean: `String.Legacy.Iterator.curr` (Init/Data/String/Iterator.lean:93)
 pub(crate) fn string_legacy_iterator_curr(x: StringLegacyIterator) -> char {
     rt::str_get(&x.s, &x.i)
 }
 
-/// Moves the iterator's position forward by one character, unconditionally.
-///
-/// This is a no-longer-supported legacy API that will be removed in a future release. You should use
-/// `String.Pos` instead, which is similar, but safer. To iterate over a string `s`, start with
-/// `p : s.startPos`, advance it using `p.next`, access the current character using `p.get` and
-/// check if the position is at the end using `p = s.endPos` or `p.IsAtEnd`.
-///
-/// It is only valid to call this function if the iterator is not at the end of the string (i.e.
-/// if `Iterator.atEnd` is `false`); otherwise, the resulting iterator will be invalid.
-///
 /// Lean: `String.Legacy.Iterator.next` (Init/Data/String/Iterator.lean:108)
 pub(crate) fn string_legacy_iterator_next(x: StringLegacyIterator) -> StringLegacyIterator {
     StringLegacyIterator { s: x.s.clone(), i: &x.i + char_utf8_size(rt::str_get(&x.s, &x.i)) }
 }
 
-/// Checks whether the iterator is at or before the string's last character.
-///
 /// Lean: `String.Legacy.Iterator.hasNext` (Init/Data/String/Iterator.lean:136)
 pub(crate) fn string_legacy_iterator_has_next(x: StringLegacyIterator) -> bool {
     x.i < rt::str_utf8_size(&x.s)
 }
 
-/// Converts a `Substring.Raw` into a `String.Slice`, returning `none` if the substring is invalid.
-///
 /// Lean: `Substring.Raw.toSlice?` (Init/Data/String/Substring.lean:32)
 pub(crate) fn substring_raw_to_slice_(s: SubstringRaw) -> Option<String> {
     if rt::str_is_valid(&s.str, &s.start_pos) {
@@ -970,20 +765,11 @@ pub(crate) fn substring_raw_to_slice_(s: SubstringRaw) -> Option<String> {
     } else { None }
 }
 
-/// {}
-/// Copies the region of the underlying string pointed to by a substring into a fresh string.
-///
 /// Lean: `Substring.Raw.toString` (Init/Data/String/Substring.lean:55)
 pub(crate) fn substring_raw_to_string(x: SubstringRaw) -> String {
     rt::str_extract(&x.str, &x.start_pos, &x.stop_pos)
 }
 
-/// Returns the next position in a substring after the given position. If the position is at the end of
-/// the substring, it is returned unmodified.
-///
-/// Both the input position and the returned position are interpreted relative to the substring's start
-/// position, not the underlying string.
-///
 /// Lean: `Substring.Raw.next` (Init/Data/String/Substring.lean:80)
 pub(crate) fn substring_raw_next(x: SubstringRaw, x2: Nat) -> Nat {
     let abs_p = &x.start_pos + &x2;
@@ -992,12 +778,6 @@ pub(crate) fn substring_raw_next(x: SubstringRaw, x2: Nat) -> Nat {
     }
 }
 
-/// Returns the position that's the specified number of characters forward from the given position in a
-/// substring. If the end position of the substring is reached, it is returned.
-///
-/// Both the input position and the returned position are interpreted relative to the substring's start
-/// position, not the underlying string.
-///
 /// Lean: `Substring.Raw.nextn` (Init/Data/String/Substring.lean:117)
 pub(crate) fn substring_raw_nextn(x: SubstringRaw, mut x2: Nat, mut x3: Nat) -> Nat {
     loop {
@@ -1011,20 +791,12 @@ pub(crate) fn substring_raw_nextn(x: SubstringRaw, mut x2: Nat, mut x3: Nat) -> 
     }
 }
 
-/// Returns the substring-relative position of the first occurrence of `c` in `s`, or `s.bsize` if `c`
-/// doesn't occur.
-///
 /// Lean: `Substring.Raw.posOf` (Init/Data/String/Substring.lean:154)
 pub(crate) fn substring_raw_pos_of(s: SubstringRaw, c: char) -> Nat {
     let x5 = substring_raw_to_slice_(s.clone()).map(|x| rt::str_find(&x, &|c2| c2 == c, &Nat::from(0)).unwrap_or(rt::str_utf8_size(&x)));
     x5.unwrap_or(substring_raw_bsize(s))
 }
 
-/// Removes the specified number of characters (Unicode code points) from the beginning of a substring
-/// by advancing its start position.
-///
-/// If the substring's end position is reached, the start position is not advanced past it.
-///
 /// Lean: `Substring.Raw.drop` (Init/Data/String/Substring.lean:161)
 pub(crate) fn substring_raw_drop(x: SubstringRaw, x2: Nat) -> SubstringRaw {
     SubstringRaw {
@@ -1033,14 +805,6 @@ pub(crate) fn substring_raw_drop(x: SubstringRaw, x2: Nat) -> SubstringRaw {
     }
 }
 
-/// Returns the region of the substring delimited by the provided start and stop positions, as a
-/// substring. The positions are interpreted with respect to the substring's start position, rather than
-/// the underlying string.
-///
-/// If the resulting substring is empty, then the resulting substring is a substring of the empty string
-/// `""`. Otherwise, the underlying string is that of the input substring with the beginning and end
-/// positions adjusted.
-///
 /// Lean: `Substring.Raw.extract` (Init/Data/String/Substring.lean:210)
 pub(crate) fn substring_raw_extract(x: SubstringRaw, x2: Nat, x3: Nat) -> SubstringRaw {
     if x3 <= x2 {
@@ -1055,7 +819,7 @@ pub(crate) fn substring_raw_extract(x: SubstringRaw, x2: Nat, x3: Nat) -> Substr
 }
 
 /// Lean: `Substring.Raw.takeWhileAux` (Init/Data/String/Substring.lean:299)
-pub(crate) fn substring_raw_take_while_aux(s: String, stop_pos: Nat, p: Arc<dyn Fn(char) -> bool + Send + Sync>, mut i: Nat) -> Nat {
+pub(crate) fn substring_raw_take_while_aux(s: String, stop_pos: Nat, p: Arc<dyn Fn(char) -> bool>, mut i: Nat) -> Nat {
     loop {
         let x4 = i < stop_pos;
         if x4 {
@@ -1071,28 +835,20 @@ pub(crate) fn substring_raw_take_while_aux(s: String, stop_pos: Nat, p: Arc<dyn 
     }
 }
 
-/// Retains only the longest prefix of a substring in which a Boolean predicate returns `true` for all
-/// characters by moving the substring's end position towards its start position.
-///
 /// Lean: `Substring.Raw.takeWhile` (Init/Data/String/Substring.lean:308)
-pub(crate) fn substring_raw_take_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool + Send + Sync>) -> SubstringRaw {
+pub(crate) fn substring_raw_take_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool>) -> SubstringRaw {
     let e = substring_raw_take_while_aux(x.str.clone(), x.stop_pos.clone(), x2, x.start_pos.clone());
     SubstringRaw { stop_pos: e, ..x }
 }
 
-/// Removes the longest prefix of a substring in which a Boolean predicate returns `true` for all
-/// characters by moving the substring's start position. The start position is moved to the position of
-/// the first character for which the predicate returns `false`, or to the substring's end position if
-/// the predicate always returns `true`.
-///
 /// Lean: `Substring.Raw.dropWhile` (Init/Data/String/Substring.lean:321)
-pub(crate) fn substring_raw_drop_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool + Send + Sync>) -> SubstringRaw {
+pub(crate) fn substring_raw_drop_while(x: SubstringRaw, x2: Arc<dyn Fn(char) -> bool>) -> SubstringRaw {
     let b = substring_raw_take_while_aux(x.str.clone(), x.stop_pos.clone(), x2, x.start_pos.clone());
     SubstringRaw { start_pos: b, ..x }
 }
 
 /// Lean: `String.splitAux` (Init/Data/String/Legacy.lean:22)
-pub(crate) fn string_split_aux(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>, mut b: Nat, mut i: Nat, mut r: List<String>) -> List<String> {
+pub(crate) fn string_split_aux(s: String, p: Arc<dyn Fn(char) -> bool>, mut b: Nat, mut i: Nat, mut r: List<String>) -> List<String> {
     loop {
         if rt::str_utf8_size(&s) <= i {
             let r2 = List::cons(rt::str_extract(&s, &b, &i), r);
@@ -1108,9 +864,6 @@ pub(crate) fn string_split_aux(s: String, p: Arc<dyn Fn(char) -> bool + Send + S
     }
 }
 
-/// `String.compare`: lexicographic order by code point (which is the order
-/// of the UTF-8 bytes that Lean compares).
-///
 /// Lean: `Leanto.Impl.stringCompare` (Leanto/Impl.lean:15)
 pub(crate) fn leanto_impl_string_compare(a: String, b: String) -> Ordering {
     if a < b { Ordering::Lt } else if a == b { Ordering::Eq } else { Ordering::Gt }
@@ -1146,8 +899,6 @@ pub(crate) fn leanto_impl_string_is_nat_go(a: List<char>, mut a2: bool) -> bool 
     }
 }
 
-/// `String.toNat?`: decimal digits, `_` separators ignored.
-///
 /// Lean: `Leanto.Impl.stringToNat?` (Leanto/Impl.lean:30)
 pub(crate) fn leanto_impl_string_to_nat_(s: String) -> Option<Nat> {
     if leanto_impl_string_is_nat_go(rt::str_chars(&s), false) {
@@ -1159,8 +910,6 @@ pub(crate) fn leanto_impl_string_to_nat_(s: String) -> Option<Nat> {
     } else { None }
 }
 
-/// `String.isInt`: a natural number, optionally after one `-`.
-///
 /// Lean: `Leanto.Impl.stringIsInt` (Leanto/Impl.lean:36)
 pub(crate) fn leanto_impl_string_is_int(s: String) -> bool {
     let x = rt::str_chars(&s);
@@ -1173,8 +922,6 @@ pub(crate) fn leanto_impl_string_is_int(s: String) -> bool {
     }
 }
 
-/// `String.toInt?`.
-///
 /// Lean: `Leanto.Impl.stringToInt?` (Leanto/Impl.lean:42)
 pub(crate) fn leanto_impl_string_to_int_(s: String) -> Option<Int> {
     let x6 = rt::str_chars(&s);
@@ -1188,27 +935,20 @@ pub(crate) fn leanto_impl_string_to_int_(s: String) -> Option<Int> {
     leanto_impl_string_to_nat_(s).map(|a| Int::from(a))
 }
 
-/// `String.takeEnd`: the last `n` code points.
-///
 /// Lean: `Leanto.Impl.stringTakeEnd` (Leanto/Impl.lean:79)
 pub(crate) fn leanto_impl_string_take_end(s: String, n: Nat) -> String {
     let l = rt::str_chars(&s);
     l.clone().drop(&(l.length() - n)).iter().collect::<String>()
 }
 
-/// `String.dropEnd`.
-///
 /// Lean: `Leanto.Impl.stringDropEnd` (Leanto/Impl.lean:84)
 pub(crate) fn leanto_impl_string_drop_end(s: String, n: Nat) -> String {
     let l = rt::str_chars(&s);
     l.clone().take(&(l.length() - n)).iter().collect::<String>()
 }
 
-/// `String.dropPrefix?` with a predicate: the first code point, if it
-/// satisfies `p`.
-///
 /// Lean: `Leanto.Impl.stringDropPrefix?P` (Leanto/Impl.lean:103)
-pub(crate) fn leanto_impl_string_drop_prefix_p(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>) -> Option<String> {
+pub(crate) fn leanto_impl_string_drop_prefix_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> Option<String> {
     let x = rt::str_chars(&s);
     if x.is_empty() { None } else {
         let head = x[0];
@@ -1217,10 +957,8 @@ pub(crate) fn leanto_impl_string_drop_prefix_p(s: String, p: Arc<dyn Fn(char) ->
     }
 }
 
-/// `String.dropSuffix?` with a predicate.
-///
 /// Lean: `Leanto.Impl.stringDropSuffix?P` (Leanto/Impl.lean:110)
-pub(crate) fn leanto_impl_string_drop_suffix_p(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>) -> Option<String> {
+pub(crate) fn leanto_impl_string_drop_suffix_p(s: String, p: Arc<dyn Fn(char) -> bool>) -> Option<String> {
     let x2 = rt::str_chars(&s).reverse();
     if x2.is_empty() { None } else {
         let head = x2[0];
@@ -1229,19 +967,13 @@ pub(crate) fn leanto_impl_string_drop_suffix_p(s: String, p: Arc<dyn Fn(char) ->
     }
 }
 
-/// `String.replace` with a predicate: each code point satisfying `p`
-/// becomes `r`.
-///
 /// Lean: `Leanto.Impl.stringReplaceP` (Leanto/Impl.lean:128)
-pub(crate) fn leanto_impl_string_replace_p(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>, r: String) -> String {
+pub(crate) fn leanto_impl_string_replace_p(s: String, p: Arc<dyn Fn(char) -> bool>, r: String) -> String {
     rt::str_chars(&s).fold(String::from(""), |acc, c| {
         if p(c) { acc + &r } else { rt::str_push(acc, c) }
     })
 }
 
-/// `l` without as many leading copies of `pl` as it has (`pl` not empty;
-/// `fuel` at least the number of copies).
-///
 /// Lean: `Leanto.Impl.dropCopies` (Leanto/Impl.lean:133)
 pub(crate) fn leanto_impl_drop_copies(pl: List<char>, mut x: Nat, mut x2: List<char>) -> List<char> {
     loop {
@@ -1259,31 +991,23 @@ pub(crate) fn leanto_impl_drop_copies(pl: List<char>, mut x: Nat, mut x2: List<c
     }
 }
 
-/// `l` without its leading copies of `pl`; an empty `pl` drops nothing.
-///
 /// Lean: `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139)
 pub(crate) fn leanto_impl_drop_repeats(l: List<char>, pl: List<char>) -> List<char> {
-    if pl.is_empty() { l } else { leanto_impl_drop_copies(pl, l.length(), l) }
+    if pl.is_empty() { l } else { leanto_impl_drop_copies(pl, l.length(), l.clone()) }
 }
 
-/// `String.takeWhile` with a string pattern: the leading copies of `p`.
-///
 /// Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146)
 pub(crate) fn leanto_impl_string_take_while_s(s: String, p: String) -> String {
     let l = rt::str_chars(&s);
     l.clone().take(&(l.length() - leanto_impl_drop_repeats(l.clone(), rt::str_chars(&p)).length())).iter().collect::<String>()
 }
 
-/// `String.takeEndWhile` with a string pattern.
-///
 /// Lean: `Leanto.Impl.stringTakeEndWhileS` (Leanto/Impl.lean:155)
 pub(crate) fn leanto_impl_string_take_end_while_s(s: String, p: String) -> String {
     let l = rt::str_chars(&s);
     l.clone().drop(&leanto_impl_drop_repeats(l.clone().reverse(), rt::str_chars(&p).reverse()).length()).iter().collect::<String>()
 }
 
-/// `String.dropPrefix?` with a string pattern.
-///
 /// Lean: `Leanto.Impl.stringDropPrefix?S` (Leanto/Impl.lean:163)
 pub(crate) fn leanto_impl_string_drop_prefix_s(s: String, p: String) -> Option<String> {
     if list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_1: char, b_1: char| a_1 == b_1)), rt::str_chars(&p), rt::str_chars(&s)) {
@@ -1291,8 +1015,6 @@ pub(crate) fn leanto_impl_string_drop_prefix_s(s: String, p: String) -> Option<S
     } else { None }
 }
 
-/// `String.dropSuffix?` with a string pattern.
-///
 /// Lean: `Leanto.Impl.stringDropSuffix?S` (Leanto/Impl.lean:167)
 pub(crate) fn leanto_impl_string_drop_suffix_s(s: String, p: String) -> Option<String> {
     if list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_1: char, b_1: char| a_1 == b_1)), rt::str_chars(&p).reverse(), rt::str_chars(&s).reverse()) {
@@ -1301,47 +1023,35 @@ pub(crate) fn leanto_impl_string_drop_suffix_s(s: String, p: String) -> Option<S
     } else { None }
 }
 
-/// `String.dropPrefix` with a predicate (`s` if it does not match).
-///
 /// Lean: `Leanto.Impl.stringDropPrefixP` (Leanto/Impl.lean:174)
-pub(crate) fn leanto_impl_string_drop_prefix_p2(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>) -> String {
+pub(crate) fn leanto_impl_string_drop_prefix_p2(s: String, p: Arc<dyn Fn(char) -> bool>) -> String {
     let x = leanto_impl_string_drop_prefix_p(s.clone(), p);
     x.unwrap_or(s)
 }
 
-/// `String.dropSuffix` with a predicate.
-///
 /// Lean: `Leanto.Impl.stringDropSuffixP` (Leanto/Impl.lean:177)
-pub(crate) fn leanto_impl_string_drop_suffix_p2(s: String, p: Arc<dyn Fn(char) -> bool + Send + Sync>) -> String {
+pub(crate) fn leanto_impl_string_drop_suffix_p2(s: String, p: Arc<dyn Fn(char) -> bool>) -> String {
     let x = leanto_impl_string_drop_suffix_p(s.clone(), p);
     x.unwrap_or(s)
 }
 
-/// `String.dropPrefix` with a string pattern.
-///
 /// Lean: `Leanto.Impl.stringDropPrefixS` (Leanto/Impl.lean:180)
 pub(crate) fn leanto_impl_string_drop_prefix_s2(s: String, p: String) -> String {
     let x = leanto_impl_string_drop_prefix_s(s.clone(), p);
     x.unwrap_or(s)
 }
 
-/// `String.dropSuffix` with a string pattern.
-///
 /// Lean: `Leanto.Impl.stringDropSuffixS` (Leanto/Impl.lean:183)
 pub(crate) fn leanto_impl_string_drop_suffix_s2(s: String, p: String) -> String {
     let x = leanto_impl_string_drop_suffix_s(s.clone(), p);
     x.unwrap_or(s)
 }
 
-/// `String.trimAsciiEnd`.
-///
 /// Lean: `Leanto.Impl.stringTrimAsciiEnd` (Leanto/Impl.lean:224)
 pub(crate) fn leanto_impl_string_trim_ascii_end(s: String) -> String {
     list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&s).reverse()).reverse().iter().collect::<String>()
 }
 
-/// `String.Pos.Raw.get?`: the character starting at byte `p`.
-///
 /// Lean: `Leanto.Impl.rawGet?` (Leanto/Impl.lean:241)
 pub(crate) fn leanto_impl_raw_get_(s: String, p: Nat) -> Option<char> {
     let x2 = p < rt::str_utf8_size(&s);
@@ -1349,9 +1059,6 @@ pub(crate) fn leanto_impl_raw_get_(s: String, p: Nat) -> Option<char> {
     if y { Some(rt::str_get(&s, &p)) } else { None }
 }
 
-/// `String.Pos.Raw.get!`: `get`, which is `default` where `get?` is `none`,
-/// after a message.
-///
 /// Lean: `Leanto.Impl.rawGetBang` (Leanto/Impl.lean:245)
 pub(crate) fn leanto_impl_raw_get_bang(s: String, p: Nat) -> char {
     let x3 = p < rt::str_utf8_size(&s);
@@ -1361,15 +1068,11 @@ pub(crate) fn leanto_impl_raw_get_bang(s: String, p: Nat) -> char {
     }
 }
 
-/// `String.Pos.get?` and `String.Slice.Pos.get?` (`p` valid).
-///
 /// Lean: `Leanto.Impl.posGet?` (Leanto/Impl.lean:255)
 pub(crate) fn leanto_impl_pos_get_(s: String, p: Nat) -> Option<char> {
     if p == rt::str_utf8_size(&s) { None } else { Some(rt::str_get(&s, &p)) }
 }
 
-/// `String.Pos.get!`.
-///
 /// Lean: `Leanto.Impl.posGetBang` (Leanto/Impl.lean:259)
 pub(crate) fn leanto_impl_pos_get_bang(s: String, p: Nat) -> char {
     if p == rt::str_utf8_size(&s) {
@@ -1377,15 +1080,11 @@ pub(crate) fn leanto_impl_pos_get_bang(s: String, p: Nat) -> char {
     } else { rt::str_get(&s, &p) }
 }
 
-/// `String.Pos.next?`.
-///
 /// Lean: `Leanto.Impl.posNext?` (Leanto/Impl.lean:264)
 pub(crate) fn leanto_impl_pos_next_(s: String, p: Nat) -> Option<Nat> {
     if p == rt::str_utf8_size(&s) { None } else { Some(&p + char_utf8_size(rt::str_get(&s, &p))) }
 }
 
-/// `String.Pos.next!`.
-///
 /// Lean: `Leanto.Impl.posNextBang` (Leanto/Impl.lean:268)
 pub(crate) fn leanto_impl_pos_next_bang(s: String, p: Nat) -> Nat {
     if p == rt::str_utf8_size(&s) {
@@ -1393,15 +1092,11 @@ pub(crate) fn leanto_impl_pos_next_bang(s: String, p: Nat) -> Nat {
     } else { &p + char_utf8_size(rt::str_get(&s, &p)) }
 }
 
-/// `String.Pos.prev?`.
-///
 /// Lean: `Leanto.Impl.posPrev?` (Leanto/Impl.lean:275)
 pub(crate) fn leanto_impl_pos_prev_(s: String, p: Nat) -> Option<Nat> {
     if p == 0 { None } else { Some(rt::str_prev(&s, &p)) }
 }
 
-/// `String.Pos.prev!`.
-///
 /// Lean: `Leanto.Impl.posPrevBang` (Leanto/Impl.lean:278)
 pub(crate) fn leanto_impl_pos_prev_bang(s: String, p: Nat) -> Nat {
     if p == 0 {
@@ -1409,15 +1104,11 @@ pub(crate) fn leanto_impl_pos_prev_bang(s: String, p: Nat) -> Nat {
     } else { rt::str_prev(&s, &p) }
 }
 
-/// `String.pos?`, `String.Slice.pos?`: `p` if it is a valid position.
-///
 /// Lean: `Leanto.Impl.pos?` (Leanto/Impl.lean:282)
 pub(crate) fn leanto_impl_pos_(s: String, p: Nat) -> Option<Nat> {
     if rt::str_is_valid(&s, &p) { Some(p) } else { None }
 }
 
-/// `String.pos!`.
-///
 /// Lean: `Leanto.Impl.posBang` (Leanto/Impl.lean:285)
 pub(crate) fn leanto_impl_pos_bang(s: String, p: Nat) -> Nat {
     if rt::str_is_valid(&s, &p) { p } else {
@@ -1425,15 +1116,11 @@ pub(crate) fn leanto_impl_pos_bang(s: String, p: Nat) -> Nat {
     }
 }
 
-/// `String.slice?`, `String.Slice.slice?`.
-///
 /// Lean: `Leanto.Impl.slice?` (Leanto/Impl.lean:299)
 pub(crate) fn leanto_impl_slice_(s: String, b: Nat, e: Nat) -> Option<String> {
     if b <= e { Some(rt::str_extract(&s, &b, &e)) } else { None }
 }
 
-/// `String.slice!`, `String.Slice.slice!`.
-///
 /// Lean: `Leanto.Impl.sliceBang` (Leanto/Impl.lean:302)
 pub(crate) fn leanto_impl_slice_bang(s: String, b: Nat, e: Nat) -> String {
     if b <= e { rt::str_extract(&s, &b, &e) } else {
@@ -1441,12 +1128,8 @@ pub(crate) fn leanto_impl_slice_bang(s: String, b: Nat, e: Nat) -> String {
     }
 }
 
-/// The pieces of `l` between the code points satisfying `p` (`cur` is the
-/// current piece, reversed); with `incl`, each piece keeps the code point that
-/// ends it, and a last piece that is empty is dropped.
-///
 /// Lean: `Leanto.Impl.splitFrom` (Leanto/Impl.lean:315)
-pub(crate) fn leanto_impl_split_from(p: Arc<dyn Fn(char) -> bool + Send + Sync>, incl: bool, x: List<char>, mut x2: List<char>, mut x3: List<String>) -> List<String> {
+pub(crate) fn leanto_impl_split_from(p: Arc<dyn Fn(char) -> bool>, incl: bool, x: List<char>, mut x2: List<char>, mut x3: List<String>) -> List<String> {
     let mut i = 0;
     loop {
         let y: bool;
@@ -1475,9 +1158,6 @@ pub(crate) fn leanto_impl_split_from(p: Arc<dyn Fn(char) -> bool + Send + Sync>,
     }
 }
 
-/// `String.split` with a string: `splitOn`, except that the empty string
-/// matches before every code point and at the end.
-///
 /// Lean: `Leanto.Impl.stringSplitS` (Leanto/Impl.lean:330)
 pub(crate) fn leanto_impl_string_split_s(s: String, p: String) -> List<String> {
     if p.is_empty() {
@@ -1485,8 +1165,6 @@ pub(crate) fn leanto_impl_string_split_s(s: String, p: String) -> List<String> {
     } else { rt::str_split_on(&s, &p) }
 }
 
-/// `String.splitInclusive` with a string.
-///
 /// Lean: `Leanto.Impl.stringSplitInclusiveS` (Leanto/Impl.lean:341)
 pub(crate) fn leanto_impl_string_split_inclusive_s(s: String, p: String) -> List<String> {
     if p.is_empty() {
