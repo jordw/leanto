@@ -8,10 +8,12 @@ require_relative "../fixtures/aliasing"
 require_relative "../fixtures/array_loops"
 require_relative "../fixtures/bounded"
 require_relative "../fixtures/deep"
+require_relative "../fixtures/defaults"
 require_relative "../fixtures/finite"
 require_relative "../fixtures/generic_option"
 require_relative "../fixtures/literals"
 require_relative "../fixtures/loop_closures"
+require_relative "../fixtures/modify"
 require_relative "../fixtures/nested_option"
 require_relative "../fixtures/perf"
 require_relative "../fixtures/str_pos"
@@ -28,22 +30,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:50)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:52)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:51)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:53)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:52)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:54)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:54)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:56)
     def action_(s)
       if s == "stop"
         :stop
@@ -60,7 +62,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:65)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:67)
     def join_points(o, m, x, credit)
       f = ->(_x2) { 0 }
       if o.nil?
@@ -113,7 +115,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:80)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:82)
     def show_opt(o)
       if o.nil?
         "none"
@@ -123,7 +125,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:85)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:87)
     def trees(w, arg)
       ns = Leanto::Rt.string_split_on(arg, ",").map(&->(x4) {
         x5 = Lean.leanto_impl_string_to_nat_(x4)
@@ -187,7 +189,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:115)
     def deep(which, n)
       x6 = (0...n).to_a
       xs = x6.map { |i| Leanto::Rt.nat_mod(i * 7919, 1000) }
@@ -215,7 +217,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:133)
     def run(which, arg)
       f = ->(_x) { 0 }
       f2 = ->(n) { n.to_s }
@@ -765,7 +767,49 @@ module Fixtures
                                 end
                               end
                             else
-                              return f3.(x316)
+                              if head15 == "modify"
+                                if tail15.empty?
+                                  y37 = ["modify", *tail15]
+                                else
+                                  head27 = tail15[0]
+                                  tail27 = tail15.drop(1)
+                                  if tail27.empty?
+                                    x407 = Lean.leanto_impl_string_to_nat_(arg)
+                                    if x407.nil?
+                                      return Fixtures::Modify.run_modify(head27, 0)
+                                    else
+                                      val21 = x407
+                                      return Fixtures::Modify.run_modify(head27, val21)
+                                    end
+                                  else
+                                    y37 = ["modify", *tail15]
+                                  end
+                                end
+                              else
+                                if head15 == "defaults"
+                                  if tail15.empty?
+                                    y38 = ["defaults", *tail15]
+                                  else
+                                    head28 = tail15[0]
+                                    tail28 = tail15.drop(1)
+                                    if tail28.empty?
+                                      x417 = Lean.leanto_impl_string_to_nat_(arg)
+                                      if x417.nil?
+                                        return Fixtures::Defaults.run_defaults(head28, 0)
+                                      else
+                                        val22 = x417
+                                        return Fixtures::Defaults.run_defaults(head28, val22)
+                                      end
+                                    else
+                                      y38 = ["defaults", *tail15]
+                                    end
+                                  end
+                                else
+                                  return f3.(x316)
+                                end
+                                return f3.(y38)
+                              end
+                              return f3.(y37)
                             end
                             return f3.(y36)
                           end

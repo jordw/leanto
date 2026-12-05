@@ -25,6 +25,7 @@ Fixtures/CodecNames.codec.ts
 Fixtures/CodecNames.ts
 Fixtures/Collections.ts
 Fixtures/Deep.ts
+Fixtures/Defaults.ts
 Fixtures/Finite.codec.ts
 Fixtures/Finite.ts
 Fixtures/GenericOption.codec.ts
@@ -33,6 +34,7 @@ Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
 Fixtures/Literals.ts
 Fixtures/LoopClosures.ts
+Fixtures/Modify.ts
 Fixtures/NestedOption.codec.ts
 Fixtures/NestedOption.ts
 Fixtures/Numbers.ts

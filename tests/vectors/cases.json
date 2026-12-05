@@ -7002,4 +7002,16 @@
  {"which": "loopfn.acc", "result": "5 35 [11, 10, 8]", "arg": "5"},
  {"which": "loopfn.acc",
   "result": "200 2646900 [19901, 19900, 19898]",
-  "arg": "200"}]
+  "arg": "200"},
+ {"which": "modify.nats", "result": "#[]", "arg": "0"},
+ {"which": "modify.nats", "result": "#[1]", "arg": "1"},
+ {"which": "modify.nats", "result": "#[1, 2, 3, 4]", "arg": "4"},
+ {"which": "modify.strs", "result": "#[]", "arg": "0"},
+ {"which": "modify.strs", "result": "#[0!?]", "arg": "1"},
+ {"which": "modify.strs", "result": "#[0!?, 1!?, 2!?, 3?!]", "arg": "4"},
+ {"which": "defaults.list", "result": "[]", "arg": "0"},
+ {"which": "defaults.list", "result": "[0, 1, 2, 3]", "arg": "3"},
+ {"which": "defaults.str", "result": "|", "arg": "0"},
+ {"which": "defaults.str", "result": "3|", "arg": "3"},
+ {"which": "defaults.map", "result": "0", "arg": "0"},
+ {"which": "defaults.map", "result": "3", "arg": "3"}]

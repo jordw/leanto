@@ -14,11 +14,13 @@ fixtures/classes/classes.go
 fixtures/codecnames/codecnames.go
 fixtures/collections/collections.go
 fixtures/deep/deep.go
+fixtures/defaults/defaults.go
 fixtures/finite/finite.go
 fixtures/genericoption/genericoption.go
 fixtures/lib/lib.go
 fixtures/literals/literals.go
 fixtures/loopclosures/loopclosures.go
+fixtures/modify/modify.go
 fixtures/nestedoption/nestedoption.go
 fixtures/numbers/numbers.go
 fixtures/perf/perf.go

@@ -1101,6 +1101,12 @@ partial def pl (e : Expr) (prec : Nat := 19) : PM String := useE e .place none p
 
 partial def rf (e : Expr) (exp : Option Ty := none) : PM String := useE e .ref exp 1
 
+/-- `o.unwrap_or(d)`, or `o.unwrap_or_default()` when `d` is an empty
+collection (clippy's `unwrap_or_default`, audit/rs R12). -/
+partial def unwrapOr (o d : String) : PM String := do
+  let empties := ["List::new()", "rt::List::new()", "String::new()", "Map::new()", "rt::Map::new()"]
+  return if empties.contains d then s!"{o}.unwrap_or_default()" else s!"{o}.unwrap_or({d})"
+
 /-- An owned receiver of a method taking `self`. -/
 partial def recv (e : Expr) : PM String := v e none 19
 
@@ -1669,7 +1675,11 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     let g := if g.startsWith "&*" then s!"{(g.drop 2).toString}.as_ref()" else g
     return (s!"{← recv o}.map({g})", 19)
   | "&try", [o] => return (s!"{← v o}?", 19)
-  | "option_get_d", [o, d] => return (s!"{← recv o}.unwrap_or({← v d})", 19)
+  | "option_get_d", [o, d] => do
+    let et ← match ← typeOf o with
+      | some (.option t) => pure (some t)
+      | _ => pure exp
+    return (← unwrapOr (← recv o) (← v d et), 19)
   | "option_is_some", [o] => return (s!"{← pl o}.is_some()", 19)
   | "option_is_none", [o] => return (s!"{← pl o}.is_none()", 19)
   | "prod_mk", [a, b] =>
@@ -1935,12 +1945,16 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
         | _ => false
       let dval? : Option Expr := match noneB, someB with
         | [.return_ e], [.return_ _] => some e
+        -- `{}`: an empty map bound to a typed `let` first
+        | [.let_ x _ e, .return_ r], [.return_ _] => match unkeep r with
+          | .var y => if x == y then some e else none
+          | _ => none
         | [.assign [(x, e)]], [.assign [(y, _)]] => if x == y then some e else none
         | _, _ => none
       if isBound someB then
         if let some dv := dval? then
-          let isRet := match noneB with | [.return_ _] => true | _ => false
-          let s := s!"{← recv d}.unwrap_or({← v dv et})"
+          let isRet := match noneB.getLast? with | some (.return_ _) => true | _ => false
+          let s ← unwrapOr (← recv d) (← v dv et)
           match m, isRet with
           | .tail, true => return s
           | .value _, false => return s

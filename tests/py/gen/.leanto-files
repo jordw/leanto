@@ -17,11 +17,13 @@ fixtures/classes.py
 fixtures/codec_names.py
 fixtures/collections.py
 fixtures/deep.py
+fixtures/defaults.py
 fixtures/finite.py
 fixtures/generic_option.py
 fixtures/lib.py
 fixtures/literals.py
 fixtures/loop_closures.py
+fixtures/modify.py
 fixtures/nested_option.py
 fixtures/numbers.py
 fixtures/perf.py

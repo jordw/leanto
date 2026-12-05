@@ -106,6 +106,10 @@ def main : IO Unit := do
   -- closures built in a loop, each over its own iteration (`Fixtures.LoopClosures`)
   let loopfns := ["index", "local", "acc"].flatMap fun w =>
     [0, 1, 5, 200].map fun k => (s!"loopfn.{w}", toString k)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs ++ lits ++ loopfns).map fun (w, a) =>
+  -- `Array.modify` in loops (`Fixtures.Modify`)
+  let modifies := ["nats", "strs"].flatMap fun w => [0, 1, 4].map fun k => (s!"modify.{w}", toString k)
+  -- `Option.getD` with an empty default (`Fixtures.Defaults`)
+  let defaults := ["list", "str", "map"].flatMap fun w => [0, 3].map fun k => (s!"defaults.{w}", toString k)
+  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs ++ lits ++ loopfns ++ modifies ++ defaults).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

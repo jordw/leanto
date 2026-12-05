@@ -500,6 +500,21 @@ partial def mapStmt (f : Expr → Expr) : Stmt → Stmt
   | st => st
 end
 
+/-- Lean's own `Array.modify` (`modifyMUnsafe`, inlined into a loop's
+specialisation) first stores `unsafeCast ()` in the slot, to keep the array
+unique while the function runs, then the result. Storing `()` changes
+nothing anyone reads (an `Array Unit` holds only `()`), and in a typed
+language it does not compile (`b.set(&i, ())`, audit/rs R7): drop it. -/
+partial def dropUnitStoresE : Expr → Expr
+  | .prim "array_set" [xs, _, .lit .unit] => dropUnitStoresE xs
+  | .lambda ps r b => .lambda ps r (mapExprs dropUnitStoresE b)
+  | .call f as => .call f (as.map dropUnitStoresE)
+  | .prim op as => .prim op (as.map dropUnitStoresE)
+  | .apply f as => .apply (dropUnitStoresE f) (as.map dropUnitStoresE)
+  | .field e f => .field (dropUnitStoresE e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, dropUnitStoresE e))
+  | e => e
+
 mutual
 /-- Variables referenced from inside lambda bodies. -/
 partial def lambdaRefsExpr (inLam : Bool) (acc : Std.HashSet String) : Expr → Std.HashSet String

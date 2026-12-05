@@ -2426,7 +2426,7 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
     let st ← get
     let body := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps body))
-    let body := Leanto.IR.dropDead body
+    let body := Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE body)
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
     let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported }
     -- non-tail self recursion: a loop with explicit stacks (Leanto/Unrecurse.lean)
