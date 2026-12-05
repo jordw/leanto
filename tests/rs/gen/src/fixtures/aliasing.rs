@@ -402,8 +402,7 @@ pub(crate) fn push_into(mut s: St, mut x: Nat) -> (St, List<St>) {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let s2 = s_stack.last().unwrap();
-                    s_stack = s_stack.pop();
+                    let s2 = s_stack.take_last();
                     let r2 = result;
                     let x102 = r2;
                     result = (x102.0, List::cons(s2, x102.1));
