@@ -11,6 +11,8 @@ module Lean
 
   Substring_Raw = ::Data.define(:str, :start_pos, :stop_pos)
 
+  NatCast = ::Data.define(:nat_cast)
+
   ToString = ::Data.define(:to_string)
 
   Ordering = %i[lt eq gt].freeze
@@ -163,6 +165,11 @@ module Lean
   # Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
   def option_join(x)
     option_bind_at_option_t(x, ->(a2) { a2 })
+  end
+
+  # Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63)
+  def inst_nat_cast_int
+    NatCast.new(nat_cast: ->(n) { n })
   end
 
   # Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)

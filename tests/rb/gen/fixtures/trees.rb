@@ -49,55 +49,160 @@ module Fixtures
 
     module_function
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)
-    def value_sum_for_in_loop(_as2, as_, b)
-      i = 0
-      while true
-        if i >= as_.length
-          return b
-        else
-          head = as_[i]
-          i, b = i + 1, b + value_sum(head)
-          next
-        end
-      end
-    end
-
     # Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)
     def tree_size(x)
-      case x
-      when Tree::Node
-        children = x.children
-        1 + tree_size_list(children)
+      frames = Leanto::Rt.stack_new
+      tree_stack = Leanto::Rt.stack_new
+      tree_list_stack = Leanto::Rt.stack_new
+      nat_stack = Leanto::Rt.stack_new
+      tree_stack = Leanto::Rt.stack_push(tree_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(tree_stack)
+          tree_stack = Leanto::Rt.stack_pop(tree_stack)
+          case x2
+          when Tree::Node
+            children2 = x2.children
+            frames = Leanto::Rt.stack_push(frames, 2)
+            tree_list_stack = Leanto::Rt.stack_push(tree_list_stack, children2)
+            pc = 1
+            next
+          end
+        elsif pc == 1
+          x3 = Leanto::Rt.stack_top(tree_list_stack)
+          tree_list_stack = Leanto::Rt.stack_pop(tree_list_stack)
+          if x3.empty?
+            if frames.empty?
+              return 0
+            else
+              nat_stack = Leanto::Rt.stack_push(nat_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x3[0]
+            tail2 = x3.drop(1)
+            tree_list_stack = Leanto::Rt.stack_push(tree_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            tree_stack = Leanto::Rt.stack_push(tree_stack, head2)
+            pc = 0
+            next
+          end
+        elsif pc == 2
+          size_list5 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if frames.empty?
+            return 1 + size_list5
+          else
+            nat_stack = Leanto::Rt.stack_push(nat_stack, 1 + size_list5)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 3
+          size3 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          tail3 = Leanto::Rt.stack_top(tree_list_stack)
+          tree_list_stack = Leanto::Rt.stack_pop(tree_list_stack)
+          nat_stack = Leanto::Rt.stack_push(nat_stack, size3)
+          frames = Leanto::Rt.stack_push(frames, 4)
+          tree_list_stack = Leanto::Rt.stack_push(tree_list_stack, tail3)
+          pc = 1
+          next
+        else
+          size_list7 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          size4 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if frames.empty?
+            return size4 + size_list7
+          else
+            nat_stack = Leanto::Rt.stack_push(nat_stack, size4 + size_list7)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
       end
     end
 
     # Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)
     def tree_size_list(x)
-      head_stack = Leanto::Rt.stack_new
-      depth = 0
-      i = 0
+      frames = Leanto::Rt.stack_new
+      tree_stack = Leanto::Rt.stack_new
+      tree_list_stack = Leanto::Rt.stack_new
+      nat_stack = Leanto::Rt.stack_new
+      tree_list_stack = Leanto::Rt.stack_push(tree_list_stack, x)
+      pc = 1
       while true
-        if i >= x.length
-          result = 0
-          while true
-            if depth == 0
-              return result
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(tree_stack)
+          tree_stack = Leanto::Rt.stack_pop(tree_stack)
+          case x2
+          when Tree::Node
+            children2 = x2.children
+            frames = Leanto::Rt.stack_push(frames, 2)
+            tree_list_stack = Leanto::Rt.stack_push(tree_list_stack, children2)
+            pc = 1
+            next
+          end
+        elsif pc == 1
+          x3 = Leanto::Rt.stack_top(tree_list_stack)
+          tree_list_stack = Leanto::Rt.stack_pop(tree_list_stack)
+          if x3.empty?
+            if frames.empty?
+              return 0
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
-              r2 = result
-              result = tree_size(head2) + r2
+              nat_stack = Leanto::Rt.stack_push(nat_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
               next
             end
+          else
+            head2 = x3[0]
+            tail2 = x3.drop(1)
+            tree_list_stack = Leanto::Rt.stack_push(tree_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            tree_stack = Leanto::Rt.stack_push(tree_stack, head2)
+            pc = 0
+            next
           end
-        else
-          head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
-          depth = depth + 1
-          i = i + 1
+        elsif pc == 2
+          size_list5 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if frames.empty?
+            return 1 + size_list5
+          else
+            nat_stack = Leanto::Rt.stack_push(nat_stack, 1 + size_list5)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 3
+          size3 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          tail3 = Leanto::Rt.stack_top(tree_list_stack)
+          tree_list_stack = Leanto::Rt.stack_pop(tree_list_stack)
+          nat_stack = Leanto::Rt.stack_push(nat_stack, size3)
+          frames = Leanto::Rt.stack_push(frames, 4)
+          tree_list_stack = Leanto::Rt.stack_push(tree_list_stack, tail3)
+          pc = 1
           next
+        else
+          size_list7 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          size4 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if frames.empty?
+            return size4 + size_list7
+          else
+            nat_stack = Leanto::Rt.stack_push(nat_stack, size4 + size_list7)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
         end
       end
     end
@@ -254,50 +359,276 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)
     def value_sum(x)
-      case x
-      when Value::Num
-        n = x.n
-        n
-      when Value::Arr
-        xs = x.xs
-        s = 0
-        x3 = xs
-        value_sum_for_in_loop(x3, x3, s)
-      when Value::Obj
-        kvs = x.kvs
-        value_sum_pairs(kvs)
-      else
-        0
+      frames = Leanto::Rt.stack_new
+      value_stack = Leanto::Rt.stack_new
+      int_stack = Leanto::Rt.stack_new
+      value_list_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_new
+      value_stack = Leanto::Rt.stack_push(value_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(value_stack)
+          value_stack = Leanto::Rt.stack_pop(value_stack)
+          case x2
+          when Value::Num
+            n2 = x2.n
+            if frames.empty?
+              return n2
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, n2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Value::Arr
+            xs2 = x2.xs
+            s2 = 0
+            x4 = xs2
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, x4)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, x4)
+            int_stack = Leanto::Rt.stack_push(int_stack, s2)
+            pc = 2
+            next
+          when Value::Obj
+            kvs2 = x2.kvs
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, kvs2)
+            pc = 1
+            next
+          else
+            if frames.empty?
+              return 0
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          end
+        elsif pc == 1
+          x5 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if x5.empty?
+            if frames.empty?
+              return 0
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x5[0]
+            tail2 = x5.drop(1)
+            snd2 = head2[1]
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            value_stack = Leanto::Rt.stack_push(value_stack, snd2)
+            pc = 0
+            next
+          end
+        elsif pc == 2
+          b2 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          as_2 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          as3 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          if as_2.empty?
+            if frames.empty?
+              return b2
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, b2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head3 = as_2[0]
+            tail3 = as_2.drop(1)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, as3)
+            int_stack = Leanto::Rt.stack_push(int_stack, b2)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, tail3)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            value_stack = Leanto::Rt.stack_push(value_stack, head3)
+            pc = 0
+            next
+          end
+        elsif pc == 3
+          sum5 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          tail4 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, sum5)
+          frames = Leanto::Rt.stack_push(frames, 5)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, tail4)
+          pc = 1
+          next
+        elsif pc == 4
+          sum6 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          tail5 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          b3 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          as4 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_push(value_list_stack, as4)
+          value_list_stack = Leanto::Rt.stack_push(value_list_stack, tail5)
+          int_stack = Leanto::Rt.stack_push(int_stack, b3 + sum6)
+          pc = 2
+          next
+        else
+          sum_pairs4 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          sum7 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          if frames.empty?
+            return sum7 + sum_pairs4
+          else
+            int_stack = Leanto::Rt.stack_push(int_stack, sum7 + sum_pairs4)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
       end
     end
 
     # Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)
     def value_sum_pairs(x)
-      snd_stack = Leanto::Rt.stack_new
-      depth = 0
-      i = 0
+      frames = Leanto::Rt.stack_new
+      value_stack = Leanto::Rt.stack_new
+      int_stack = Leanto::Rt.stack_new
+      value_list_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, x)
+      pc = 1
       while true
-        if i >= x.length
-          result = 0
-          while true
-            if depth == 0
-              return result
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(value_stack)
+          value_stack = Leanto::Rt.stack_pop(value_stack)
+          case x2
+          when Value::Num
+            n2 = x2.n
+            if frames.empty?
+              return n2
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              snd2 = Leanto::Rt.stack_top(snd_stack)
-              snd_stack = Leanto::Rt.stack_pop(snd_stack)
-              r2 = result
-              result = value_sum(snd2) + r2
+              int_stack = Leanto::Rt.stack_push(int_stack, n2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Value::Arr
+            xs2 = x2.xs
+            s2 = 0
+            x4 = xs2
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, x4)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, x4)
+            int_stack = Leanto::Rt.stack_push(int_stack, s2)
+            pc = 2
+            next
+          when Value::Obj
+            kvs2 = x2.kvs
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, kvs2)
+            pc = 1
+            next
+          else
+            if frames.empty?
+              return 0
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
               next
             end
           end
-        else
-          head = x[i]
-          snd = head[1]
-          snd_stack = Leanto::Rt.stack_push(snd_stack, snd)
-          depth = depth + 1
-          i = i + 1
+        elsif pc == 1
+          x5 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if x5.empty?
+            if frames.empty?
+              return 0
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x5[0]
+            tail2 = x5.drop(1)
+            snd2 = head2[1]
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            value_stack = Leanto::Rt.stack_push(value_stack, snd2)
+            pc = 0
+            next
+          end
+        elsif pc == 2
+          b2 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          as_2 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          as3 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          if as_2.empty?
+            if frames.empty?
+              return b2
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, b2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head3 = as_2[0]
+            tail3 = as_2.drop(1)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, as3)
+            int_stack = Leanto::Rt.stack_push(int_stack, b2)
+            value_list_stack = Leanto::Rt.stack_push(value_list_stack, tail3)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            value_stack = Leanto::Rt.stack_push(value_stack, head3)
+            pc = 0
+            next
+          end
+        elsif pc == 3
+          sum5 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          tail4 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, sum5)
+          frames = Leanto::Rt.stack_push(frames, 5)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, tail4)
+          pc = 1
           next
+        elsif pc == 4
+          sum6 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          tail5 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          b3 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          as4 = Leanto::Rt.stack_top(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_pop(value_list_stack)
+          value_list_stack = Leanto::Rt.stack_push(value_list_stack, as4)
+          value_list_stack = Leanto::Rt.stack_push(value_list_stack, tail5)
+          int_stack = Leanto::Rt.stack_push(int_stack, b3 + sum6)
+          pc = 2
+          next
+        else
+          sum_pairs4 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          sum7 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          if frames.empty?
+            return sum7 + sum_pairs4
+          else
+            int_stack = Leanto::Rt.stack_push(int_stack, sum7 + sum_pairs4)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
         end
       end
     end
@@ -345,67 +676,706 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)
     def expr_eval(env, x)
+      frames = Leanto::Rt.stack_new
+      expr_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_new
+      int_stack = Leanto::Rt.stack_new
+      stmt_list_stack = Leanto::Rt.stack_new
+      stmt_stack = Leanto::Rt.stack_new
+      str_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env)
+      expr_stack = Leanto::Rt.stack_push(expr_stack, x)
+      pc = 0
       loop do
-        case x
-        when Expr::Lit
-          n = x.n
-          return n
-        when Expr::Var
-          x4 = x.x
-          x9 = env.find { |x5| x5[0] == x4 }&.then { |x2| x2[1] }
-          if x9.nil?
-            return 0
-          else
-            val = x9
-            return val
+        if pc == 0
+          x3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env2 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          case x3
+          when Expr::Lit
+            n2 = x3.n
+            if frames.empty?
+              return n2
+            else
+              int_stack = Leanto::Rt.stack_push(int_stack, n2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Var
+            x6 = x3.x
+            x7 = env2.find { |x10| x10[0] == x6 }&.then { |x8| x8[1] }
+            if x7.nil?
+              if frames.empty?
+                return 0
+              else
+                int_stack = Leanto::Rt.stack_push(int_stack, 0)
+                pc = Leanto::Rt.stack_top(frames)
+                frames = Leanto::Rt.stack_pop(frames)
+                next
+              end
+            else
+              val2 = x7
+              if frames.empty?
+                return val2
+              else
+                int_stack = Leanto::Rt.stack_push(int_stack, val2)
+                pc = Leanto::Rt.stack_top(frames)
+                frames = Leanto::Rt.stack_pop(frames)
+                next
+              end
+            end
+          when Expr::Add
+            a3 = x3.a
+            b3 = x3.b
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b3)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a3)
+            pc = 0
+            next
+          when Expr::Mul
+            a4 = x3.a
+            b4 = x3.b
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b4)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a4)
+            pc = 0
+            next
+          when Expr::Block
+            body2 = x3.body
+            result2 = x3.result
+            expr_stack = Leanto::Rt.stack_push(expr_stack, result2)
+            frames = Leanto::Rt.stack_push(frames, 5)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, body2)
+            pc = 2
+            next
           end
-        when Expr::Add
-          a = x.a
-          b = x.b
-          return expr_eval(env, a) + expr_eval(env, b)
-        when Expr::Mul
-          a2 = x.a
-          b2 = x.b
-          return expr_eval(env, a2) * expr_eval(env, b2)
-        when Expr::Block
-          body = x.body
-          result = x.result
-          env, x = stmt_exec_list(env, body), result
+        elsif pc == 1
+          x11 = Leanto::Rt.stack_top(stmt_stack)
+          stmt_stack = Leanto::Rt.stack_pop(stmt_stack)
+          env3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          case x11
+          when Stmt::Assign
+            x12 = x11.x
+            e2 = x11.e
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            str_stack = Leanto::Rt.stack_push(str_stack, x12)
+            frames = Leanto::Rt.stack_push(frames, 6)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, e2)
+            pc = 0
+            next
+          when Stmt::IfPos
+            cond2 = x11.cond
+            then_s2 = x11.then_s
+            else_s2 = x11.else_s
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s2)
+            frames = Leanto::Rt.stack_push(frames, 7)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, cond2)
+            pc = 0
+            next
+          when Stmt::Skip
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 2
+          x13 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          env4 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if x13.empty?
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env4)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          else
+            head2 = x13[0]
+            tail2 = x13.drop(1)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 8)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env4)
+            stmt_stack = Leanto::Rt.stack_push(stmt_stack, head2)
+            pc = 1
+            next
+          end
+        elsif pc == 3
+          eval14 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          b5 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env5 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval14)
+          frames = Leanto::Rt.stack_push(frames, 9)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env5)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b5)
+          pc = 0
           next
+        elsif pc == 4
+          eval16 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          b6 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env6 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval16)
+          frames = Leanto::Rt.stack_push(frames, 10)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env6)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b6)
+          pc = 0
+          next
+        elsif pc == 5
+          exec_list3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          result3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, exec_list3)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, result3)
+          pc = 0
+          next
+        elsif pc == 6
+          eval18 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          x14 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          env7 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, [[x14, eval18], *env7])
+          pc = Leanto::Rt.stack_top(frames)
+          frames = Leanto::Rt.stack_pop(frames)
+          next
+        elsif pc == 7
+          eval19 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          else_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          then_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          env8 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if 0 < eval19
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env8)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s3)
+            pc = 2
+            next
+          else
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env8)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s3)
+            pc = 2
+            next
+          end
+        elsif pc == 8
+          exec3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          tail3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, exec3)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail3)
+          pc = 2
+          next
+        elsif pc == 9
+          eval20 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          eval21 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          if frames.empty?
+            return eval21 + eval20
+          else
+            int_stack = Leanto::Rt.stack_push(int_stack, eval21 + eval20)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        else
+          eval22 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          eval23 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          if frames.empty?
+            return eval23 * eval22
+          else
+            int_stack = Leanto::Rt.stack_push(int_stack, eval23 * eval22)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
         end
       end
     end
 
     # Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)
     def stmt_exec(env, x)
-      case x
-      when Stmt::Assign
-        x2 = x.x
-        e = x.e
-        [[x2, expr_eval(env, e)], *env]
-      when Stmt::IfPos
-        cond = x.cond
-        then_s = x.then_s
-        else_s = x.else_s
-        if 0 < expr_eval(env, cond)
-          stmt_exec_list(env, then_s)
+      frames = Leanto::Rt.stack_new
+      expr_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_new
+      int_stack = Leanto::Rt.stack_new
+      stmt_list_stack = Leanto::Rt.stack_new
+      stmt_stack = Leanto::Rt.stack_new
+      str_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env)
+      stmt_stack = Leanto::Rt.stack_push(stmt_stack, x)
+      pc = 1
+      loop do
+        if pc == 0
+          x3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env2 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          case x3
+          when Expr::Lit
+            n2 = x3.n
+            int_stack = Leanto::Rt.stack_push(int_stack, n2)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          when Expr::Var
+            x6 = x3.x
+            x7 = env2.find { |x10| x10[0] == x6 }&.then { |x8| x8[1] }
+            if x7.nil?
+              int_stack = Leanto::Rt.stack_push(int_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            else
+              val2 = x7
+              int_stack = Leanto::Rt.stack_push(int_stack, val2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Add
+            a3 = x3.a
+            b3 = x3.b
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b3)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a3)
+            pc = 0
+            next
+          when Expr::Mul
+            a4 = x3.a
+            b4 = x3.b
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b4)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a4)
+            pc = 0
+            next
+          when Expr::Block
+            body2 = x3.body
+            result2 = x3.result
+            expr_stack = Leanto::Rt.stack_push(expr_stack, result2)
+            frames = Leanto::Rt.stack_push(frames, 5)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, body2)
+            pc = 2
+            next
+          end
+        elsif pc == 1
+          x11 = Leanto::Rt.stack_top(stmt_stack)
+          stmt_stack = Leanto::Rt.stack_pop(stmt_stack)
+          env3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          case x11
+          when Stmt::Assign
+            x12 = x11.x
+            e2 = x11.e
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            str_stack = Leanto::Rt.stack_push(str_stack, x12)
+            frames = Leanto::Rt.stack_push(frames, 6)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, e2)
+            pc = 0
+            next
+          when Stmt::IfPos
+            cond2 = x11.cond
+            then_s2 = x11.then_s
+            else_s2 = x11.else_s
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s2)
+            frames = Leanto::Rt.stack_push(frames, 7)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, cond2)
+            pc = 0
+            next
+          when Stmt::Skip
+            if frames.empty?
+              return env3
+            else
+              pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          end
+        elsif pc == 2
+          x13 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          env4 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if x13.empty?
+            if frames.empty?
+              return env4
+            else
+              pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env4)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x13[0]
+            tail2 = x13.drop(1)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 8)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env4)
+            stmt_stack = Leanto::Rt.stack_push(stmt_stack, head2)
+            pc = 1
+            next
+          end
+        elsif pc == 3
+          eval14 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          b5 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env5 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval14)
+          frames = Leanto::Rt.stack_push(frames, 9)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env5)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b5)
+          pc = 0
+          next
+        elsif pc == 4
+          eval16 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          b6 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env6 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval16)
+          frames = Leanto::Rt.stack_push(frames, 10)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env6)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b6)
+          pc = 0
+          next
+        elsif pc == 5
+          exec_list3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          result3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, exec_list3)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, result3)
+          pc = 0
+          next
+        elsif pc == 6
+          eval18 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          x14 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          env7 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if frames.empty?
+            return [[x14, eval18], *env7]
+          else
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, [[x14, eval18], *env7])
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 7
+          eval19 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          else_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          then_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          env8 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if 0 < eval19
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env8)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s3)
+            pc = 2
+            next
+          else
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env8)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s3)
+            pc = 2
+            next
+          end
+        elsif pc == 8
+          exec3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          tail3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, exec3)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail3)
+          pc = 2
+          next
+        elsif pc == 9
+          eval20 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          eval21 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval21 + eval20)
+          pc = Leanto::Rt.stack_top(frames)
+          frames = Leanto::Rt.stack_pop(frames)
+          next
         else
-          stmt_exec_list(env, else_s)
+          eval22 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          eval23 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval23 * eval22)
+          pc = Leanto::Rt.stack_top(frames)
+          frames = Leanto::Rt.stack_pop(frames)
+          next
         end
-      when Stmt::Skip
-        env
       end
     end
 
     # Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)
     def stmt_exec_list(env, x)
-      i = 0
-      while true
-        if i >= x.length
-          return env
+      frames = Leanto::Rt.stack_new
+      expr_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_new
+      int_stack = Leanto::Rt.stack_new
+      stmt_list_stack = Leanto::Rt.stack_new
+      stmt_stack = Leanto::Rt.stack_new
+      str_stack = Leanto::Rt.stack_new
+      pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env)
+      stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, x)
+      pc = 2
+      loop do
+        if pc == 0
+          x3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env2 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          case x3
+          when Expr::Lit
+            n2 = x3.n
+            int_stack = Leanto::Rt.stack_push(int_stack, n2)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          when Expr::Var
+            x6 = x3.x
+            x7 = env2.find { |x10| x10[0] == x6 }&.then { |x8| x8[1] }
+            if x7.nil?
+              int_stack = Leanto::Rt.stack_push(int_stack, 0)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            else
+              val2 = x7
+              int_stack = Leanto::Rt.stack_push(int_stack, val2)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Add
+            a3 = x3.a
+            b3 = x3.b
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b3)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a3)
+            pc = 0
+            next
+          when Expr::Mul
+            a4 = x3.a
+            b4 = x3.b
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b4)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a4)
+            pc = 0
+            next
+          when Expr::Block
+            body2 = x3.body
+            result2 = x3.result
+            expr_stack = Leanto::Rt.stack_push(expr_stack, result2)
+            frames = Leanto::Rt.stack_push(frames, 5)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, body2)
+            pc = 2
+            next
+          end
+        elsif pc == 1
+          x11 = Leanto::Rt.stack_top(stmt_stack)
+          stmt_stack = Leanto::Rt.stack_pop(stmt_stack)
+          env3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          case x11
+          when Stmt::Assign
+            x12 = x11.x
+            e2 = x11.e
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            str_stack = Leanto::Rt.stack_push(str_stack, x12)
+            frames = Leanto::Rt.stack_push(frames, 6)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, e2)
+            pc = 0
+            next
+          when Stmt::IfPos
+            cond2 = x11.cond
+            then_s2 = x11.then_s
+            else_s2 = x11.else_s
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s2)
+            frames = Leanto::Rt.stack_push(frames, 7)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, cond2)
+            pc = 0
+            next
+          when Stmt::Skip
+            if frames.empty?
+              return env3
+            else
+              pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env3)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          end
+        elsif pc == 2
+          x13 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          env4 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if x13.empty?
+            if frames.empty?
+              return env4
+            else
+              pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env4)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x13[0]
+            tail2 = x13.drop(1)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 8)
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env4)
+            stmt_stack = Leanto::Rt.stack_push(stmt_stack, head2)
+            pc = 1
+            next
+          end
+        elsif pc == 3
+          eval14 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          b5 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env5 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval14)
+          frames = Leanto::Rt.stack_push(frames, 9)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env5)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b5)
+          pc = 0
+          next
+        elsif pc == 4
+          eval16 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          b6 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          env6 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval16)
+          frames = Leanto::Rt.stack_push(frames, 10)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env6)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b6)
+          pc = 0
+          next
+        elsif pc == 5
+          exec_list3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          result3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, exec_list3)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, result3)
+          pc = 0
+          next
+        elsif pc == 6
+          eval18 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          x14 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          env7 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if frames.empty?
+            return [[x14, eval18], *env7]
+          else
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, [[x14, eval18], *env7])
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 7
+          eval19 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          else_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          then_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          env8 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          if 0 < eval19
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env8)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s3)
+            pc = 2
+            next
+          else
+            pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, env8)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s3)
+            pc = 2
+            next
+          end
+        elsif pc == 8
+          exec3 = Leanto::Rt.stack_top(pair_list_stack)
+          pair_list_stack = Leanto::Rt.stack_pop(pair_list_stack)
+          tail3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          pair_list_stack = Leanto::Rt.stack_push(pair_list_stack, exec3)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail3)
+          pc = 2
+          next
+        elsif pc == 9
+          eval20 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          eval21 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval21 + eval20)
+          pc = Leanto::Rt.stack_top(frames)
+          frames = Leanto::Rt.stack_pop(frames)
+          next
         else
-          head = x[i]
-          env, i = stmt_exec(env, head), i + 1
+          eval22 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          eval23 = Leanto::Rt.stack_top(int_stack)
+          int_stack = Leanto::Rt.stack_pop(int_stack)
+          int_stack = Leanto::Rt.stack_push(int_stack, eval23 * eval22)
+          pc = Leanto::Rt.stack_top(frames)
+          frames = Leanto::Rt.stack_pop(frames)
           next
         end
       end
@@ -413,71 +1383,786 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)
     def expr_render(x)
-      case x
-      when Expr::Lit
-        n = x.n
-        n.to_s
-      when Expr::Var
-        x3 = x.x
-        x3
-      when Expr::Add
-        a = x.a
-        b = x.b
-        "(" + expr_render(a) + " + " + expr_render(b) + ")"
-      when Expr::Mul
-        a2 = x.a
-        b2 = x.b
-        expr_render(a2) + " * " + expr_render(b2)
-      when Expr::Block
-        body = x.body
-        result = x.result
-        "{ " + stmt_render_list(body) + expr_render(result) + " }"
+      frames = Leanto::Rt.stack_new
+      expr_stack = Leanto::Rt.stack_new
+      str_stack = Leanto::Rt.stack_new
+      stmt_list_stack = Leanto::Rt.stack_new
+      stmt_stack = Leanto::Rt.stack_new
+      expr_stack = Leanto::Rt.stack_push(expr_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x4 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          case x4
+          when Expr::Lit
+            n2 = x4.n
+            if frames.empty?
+              return n2.to_s
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, n2.to_s)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Var
+            x5 = x4.x
+            if frames.empty?
+              return x5
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, x5)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Add
+            a3 = x4.a
+            b3 = x4.b
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b3)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a3)
+            pc = 0
+            next
+          when Expr::Mul
+            a4 = x4.a
+            b4 = x4.b
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b4)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a4)
+            pc = 0
+            next
+          when Expr::Block
+            body2 = x4.body
+            result2 = x4.result
+            expr_stack = Leanto::Rt.stack_push(expr_stack, result2)
+            frames = Leanto::Rt.stack_push(frames, 5)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, body2)
+            pc = 2
+            next
+          end
+        elsif pc == 1
+          x6 = Leanto::Rt.stack_top(stmt_stack)
+          stmt_stack = Leanto::Rt.stack_pop(stmt_stack)
+          case x6
+          when Stmt::Assign
+            x7 = x6.x
+            e2 = x6.e
+            str_stack = Leanto::Rt.stack_push(str_stack, x7)
+            frames = Leanto::Rt.stack_push(frames, 6)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, e2)
+            pc = 0
+            next
+          when Stmt::IfPos
+            cond2 = x6.cond
+            then_s2 = x6.then_s
+            else_s2 = x6.else_s
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s2)
+            frames = Leanto::Rt.stack_push(frames, 7)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, cond2)
+            pc = 0
+            next
+          when Stmt::Skip
+            if frames.empty?
+              return "skip"
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, "skip")
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          end
+        elsif pc == 2
+          x8 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          if x8.empty?
+            if frames.empty?
+              return ""
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, "")
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x8[0]
+            tail2 = x8.drop(1)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 8)
+            stmt_stack = Leanto::Rt.stack_push(stmt_stack, head2)
+            pc = 1
+            next
+          end
+        elsif pc == 3
+          render17 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          b5 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render17)
+          frames = Leanto::Rt.stack_push(frames, 9)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b5)
+          pc = 0
+          next
+        elsif pc == 4
+          render19 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          b6 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render19)
+          frames = Leanto::Rt.stack_push(frames, 10)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b6)
+          pc = 0
+          next
+        elsif pc == 5
+          render_list9 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          result3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render_list9)
+          frames = Leanto::Rt.stack_push(frames, 11)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, result3)
+          pc = 0
+          next
+        elsif pc == 6
+          render22 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          x9 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return x9 + " := " + render22
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, x9 + " := " + render22)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 7
+          render23 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          else_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          then_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render23)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s3)
+          frames = Leanto::Rt.stack_push(frames, 12)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s3)
+          pc = 2
+          next
+        elsif pc == 8
+          render24 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          tail3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render24)
+          frames = Leanto::Rt.stack_push(frames, 13)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail3)
+          pc = 2
+          next
+        elsif pc == 9
+          render25 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render26 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "(" + render26 + " + " + render25 + ")"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "(" + render26 + " + " + render25 + ")")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 10
+          render27 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render28 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return render28 + " * " + render27
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, render28 + " * " + render27)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 11
+          render29 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render_list13 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "{ " + render_list13 + render29 + " }"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "{ " + render_list13 + render29 + " }")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 12
+          render_list14 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          else_s4 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          render30 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render_list14)
+          str_stack = Leanto::Rt.stack_push(str_stack, render30)
+          frames = Leanto::Rt.stack_push(frames, 14)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s4)
+          pc = 2
+          next
+        elsif pc == 13
+          render_list16 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render31 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return render31 + "; " + render_list16
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, render31 + "; " + render_list16)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        else
+          render_list17 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render32 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render_list18 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
       end
     end
 
     # Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)
     def stmt_render(x)
-      case x
-      when Stmt::Assign
-        x2 = x.x
-        e = x.e
-        x2 + " := " + expr_render(e)
-      when Stmt::IfPos
-        cond = x.cond
-        then_s = x.then_s
-        else_s = x.else_s
-        "if " + expr_render(cond) + " { " + stmt_render_list(then_s) + "} else { " + stmt_render_list(else_s) + "}"
-      when Stmt::Skip
-        "skip"
+      frames = Leanto::Rt.stack_new
+      expr_stack = Leanto::Rt.stack_new
+      str_stack = Leanto::Rt.stack_new
+      stmt_list_stack = Leanto::Rt.stack_new
+      stmt_stack = Leanto::Rt.stack_new
+      stmt_stack = Leanto::Rt.stack_push(stmt_stack, x)
+      pc = 1
+      while true
+        if pc == 0
+          x4 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          case x4
+          when Expr::Lit
+            n2 = x4.n
+            if frames.empty?
+              return n2.to_s
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, n2.to_s)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Var
+            x5 = x4.x
+            if frames.empty?
+              return x5
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, x5)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Add
+            a3 = x4.a
+            b3 = x4.b
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b3)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a3)
+            pc = 0
+            next
+          when Expr::Mul
+            a4 = x4.a
+            b4 = x4.b
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b4)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a4)
+            pc = 0
+            next
+          when Expr::Block
+            body2 = x4.body
+            result2 = x4.result
+            expr_stack = Leanto::Rt.stack_push(expr_stack, result2)
+            frames = Leanto::Rt.stack_push(frames, 5)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, body2)
+            pc = 2
+            next
+          end
+        elsif pc == 1
+          x6 = Leanto::Rt.stack_top(stmt_stack)
+          stmt_stack = Leanto::Rt.stack_pop(stmt_stack)
+          case x6
+          when Stmt::Assign
+            x7 = x6.x
+            e2 = x6.e
+            str_stack = Leanto::Rt.stack_push(str_stack, x7)
+            frames = Leanto::Rt.stack_push(frames, 6)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, e2)
+            pc = 0
+            next
+          when Stmt::IfPos
+            cond2 = x6.cond
+            then_s2 = x6.then_s
+            else_s2 = x6.else_s
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s2)
+            frames = Leanto::Rt.stack_push(frames, 7)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, cond2)
+            pc = 0
+            next
+          when Stmt::Skip
+            if frames.empty?
+              return "skip"
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, "skip")
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          end
+        elsif pc == 2
+          x8 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          if x8.empty?
+            if frames.empty?
+              return ""
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, "")
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x8[0]
+            tail2 = x8.drop(1)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 8)
+            stmt_stack = Leanto::Rt.stack_push(stmt_stack, head2)
+            pc = 1
+            next
+          end
+        elsif pc == 3
+          render17 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          b5 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render17)
+          frames = Leanto::Rt.stack_push(frames, 9)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b5)
+          pc = 0
+          next
+        elsif pc == 4
+          render19 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          b6 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render19)
+          frames = Leanto::Rt.stack_push(frames, 10)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b6)
+          pc = 0
+          next
+        elsif pc == 5
+          render_list9 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          result3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render_list9)
+          frames = Leanto::Rt.stack_push(frames, 11)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, result3)
+          pc = 0
+          next
+        elsif pc == 6
+          render22 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          x9 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return x9 + " := " + render22
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, x9 + " := " + render22)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 7
+          render23 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          else_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          then_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render23)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s3)
+          frames = Leanto::Rt.stack_push(frames, 12)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s3)
+          pc = 2
+          next
+        elsif pc == 8
+          render24 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          tail3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render24)
+          frames = Leanto::Rt.stack_push(frames, 13)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail3)
+          pc = 2
+          next
+        elsif pc == 9
+          render25 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render26 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "(" + render26 + " + " + render25 + ")"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "(" + render26 + " + " + render25 + ")")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 10
+          render27 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render28 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return render28 + " * " + render27
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, render28 + " * " + render27)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 11
+          render29 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render_list13 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "{ " + render_list13 + render29 + " }"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "{ " + render_list13 + render29 + " }")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 12
+          render_list14 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          else_s4 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          render30 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render_list14)
+          str_stack = Leanto::Rt.stack_push(str_stack, render30)
+          frames = Leanto::Rt.stack_push(frames, 14)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s4)
+          pc = 2
+          next
+        elsif pc == 13
+          render_list16 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render31 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return render31 + "; " + render_list16
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, render31 + "; " + render_list16)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        else
+          render_list17 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render32 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render_list18 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
       end
     end
 
     # Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)
     def stmt_render_list(x)
-      head_stack = Leanto::Rt.stack_new
-      depth = 0
-      i = 0
+      frames = Leanto::Rt.stack_new
+      expr_stack = Leanto::Rt.stack_new
+      str_stack = Leanto::Rt.stack_new
+      stmt_list_stack = Leanto::Rt.stack_new
+      stmt_stack = Leanto::Rt.stack_new
+      stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, x)
+      pc = 2
       while true
-        if i >= x.length
-          result = ""
-          while true
-            if depth == 0
-              return result
+        if pc == 0
+          x4 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          case x4
+          when Expr::Lit
+            n2 = x4.n
+            if frames.empty?
+              return n2.to_s
             else
-              depth = Leanto::Rt.nat_sub(depth, 1)
-              head2 = Leanto::Rt.stack_top(head_stack)
-              head_stack = Leanto::Rt.stack_pop(head_stack)
-              r2 = result
-              result = stmt_render(head2) + "; " + r2
+              str_stack = Leanto::Rt.stack_push(str_stack, n2.to_s)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Var
+            x5 = x4.x
+            if frames.empty?
+              return x5
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, x5)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Expr::Add
+            a3 = x4.a
+            b3 = x4.b
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b3)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a3)
+            pc = 0
+            next
+          when Expr::Mul
+            a4 = x4.a
+            b4 = x4.b
+            expr_stack = Leanto::Rt.stack_push(expr_stack, b4)
+            frames = Leanto::Rt.stack_push(frames, 4)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, a4)
+            pc = 0
+            next
+          when Expr::Block
+            body2 = x4.body
+            result2 = x4.result
+            expr_stack = Leanto::Rt.stack_push(expr_stack, result2)
+            frames = Leanto::Rt.stack_push(frames, 5)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, body2)
+            pc = 2
+            next
+          end
+        elsif pc == 1
+          x6 = Leanto::Rt.stack_top(stmt_stack)
+          stmt_stack = Leanto::Rt.stack_pop(stmt_stack)
+          case x6
+          when Stmt::Assign
+            x7 = x6.x
+            e2 = x6.e
+            str_stack = Leanto::Rt.stack_push(str_stack, x7)
+            frames = Leanto::Rt.stack_push(frames, 6)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, e2)
+            pc = 0
+            next
+          when Stmt::IfPos
+            cond2 = x6.cond
+            then_s2 = x6.then_s
+            else_s2 = x6.else_s
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s2)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s2)
+            frames = Leanto::Rt.stack_push(frames, 7)
+            expr_stack = Leanto::Rt.stack_push(expr_stack, cond2)
+            pc = 0
+            next
+          when Stmt::Skip
+            if frames.empty?
+              return "skip"
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, "skip")
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
               next
             end
           end
-        else
-          head = x[i]
-          head_stack = Leanto::Rt.stack_push(head_stack, head)
-          depth = depth + 1
-          i = i + 1
+        elsif pc == 2
+          x8 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          if x8.empty?
+            if frames.empty?
+              return ""
+            else
+              str_stack = Leanto::Rt.stack_push(str_stack, "")
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            head2 = x8[0]
+            tail2 = x8.drop(1)
+            stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail2)
+            frames = Leanto::Rt.stack_push(frames, 8)
+            stmt_stack = Leanto::Rt.stack_push(stmt_stack, head2)
+            pc = 1
+            next
+          end
+        elsif pc == 3
+          render17 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          b5 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render17)
+          frames = Leanto::Rt.stack_push(frames, 9)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b5)
+          pc = 0
           next
+        elsif pc == 4
+          render19 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          b6 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render19)
+          frames = Leanto::Rt.stack_push(frames, 10)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, b6)
+          pc = 0
+          next
+        elsif pc == 5
+          render_list9 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          result3 = Leanto::Rt.stack_top(expr_stack)
+          expr_stack = Leanto::Rt.stack_pop(expr_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render_list9)
+          frames = Leanto::Rt.stack_push(frames, 11)
+          expr_stack = Leanto::Rt.stack_push(expr_stack, result3)
+          pc = 0
+          next
+        elsif pc == 6
+          render22 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          x9 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return x9 + " := " + render22
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, x9 + " := " + render22)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 7
+          render23 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          else_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          then_s3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render23)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s3)
+          frames = Leanto::Rt.stack_push(frames, 12)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, then_s3)
+          pc = 2
+          next
+        elsif pc == 8
+          render24 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          tail3 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render24)
+          frames = Leanto::Rt.stack_push(frames, 13)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, tail3)
+          pc = 2
+          next
+        elsif pc == 9
+          render25 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render26 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "(" + render26 + " + " + render25 + ")"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "(" + render26 + " + " + render25 + ")")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 10
+          render27 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render28 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return render28 + " * " + render27
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, render28 + " * " + render27)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 11
+          render29 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render_list13 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "{ " + render_list13 + render29 + " }"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "{ " + render_list13 + render29 + " }")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        elsif pc == 12
+          render_list14 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          else_s4 = Leanto::Rt.stack_top(stmt_list_stack)
+          stmt_list_stack = Leanto::Rt.stack_pop(stmt_list_stack)
+          render30 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          str_stack = Leanto::Rt.stack_push(str_stack, render_list14)
+          str_stack = Leanto::Rt.stack_push(str_stack, render30)
+          frames = Leanto::Rt.stack_push(frames, 14)
+          stmt_list_stack = Leanto::Rt.stack_push(stmt_list_stack, else_s4)
+          pc = 2
+          next
+        elsif pc == 13
+          render_list16 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render31 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return render31 + "; " + render_list16
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, render31 + "; " + render_list16)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        else
+          render_list17 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render32 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          render_list18 = Leanto::Rt.stack_top(str_stack)
+          str_stack = Leanto::Rt.stack_pop(str_stack)
+          if frames.empty?
+            return "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}"
+          else
+            str_stack = Leanto::Rt.stack_push(str_stack, "if " + render32 + " { " + render_list18 + "} else { " + render_list17 + "}")
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
         end
       end
     end
@@ -498,58 +2183,313 @@ module Fixtures
 
     # Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
     def even_of_nat(x)
-      if x == 0
-        Even::Zero.new
-      else
-        n = Leanto::Rt.nat_sub(x, 1)
-        Even::Succ.new(o: odd_of_nat(n))
+      frames = Leanto::Rt.stack_new
+      nat_stack = Leanto::Rt.stack_new
+      even_stack = Leanto::Rt.stack_new
+      odd_stack = Leanto::Rt.stack_new
+      nat_stack = Leanto::Rt.stack_push(nat_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if x2 == 0
+            if frames.empty?
+              return Even::Zero.new
+            else
+              even_stack = Leanto::Rt.stack_push(even_stack, Even::Zero.new)
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            n2 = Leanto::Rt.nat_sub(x2, 1)
+            frames = Leanto::Rt.stack_push(frames, 2)
+            nat_stack = Leanto::Rt.stack_push(nat_stack, n2)
+            pc = 1
+            next
+          end
+        elsif pc == 1
+          x3 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if x3 == 0
+            odd_stack = Leanto::Rt.stack_push(odd_stack, Odd::Succ.new(e: Even::Zero.new, alt: nil))
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          else
+            n3 = Leanto::Rt.nat_sub(x3, 1)
+            nat_stack = Leanto::Rt.stack_push(nat_stack, n3)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            nat_stack = Leanto::Rt.stack_push(nat_stack, n3)
+            pc = 0
+            next
+          end
+        elsif pc == 2
+          of_nat3 = Leanto::Rt.stack_top(odd_stack)
+          odd_stack = Leanto::Rt.stack_pop(odd_stack)
+          if frames.empty?
+            return Even::Succ.new(o: of_nat3)
+          else
+            even_stack = Leanto::Rt.stack_push(even_stack, Even::Succ.new(o: of_nat3))
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        else
+          x6 = Leanto::Rt.stack_top(even_stack)
+          even_stack = Leanto::Rt.stack_pop(even_stack)
+          n4 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if Leanto::Rt.nat_mod(n4, 3) == 0
+            odd_stack = Leanto::Rt.stack_push(odd_stack, Odd::Succ.new(e: x6, alt: Even::Zero.new))
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          else
+            odd_stack = Leanto::Rt.stack_push(odd_stack, Odd::Succ.new(e: x6, alt: nil))
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
       end
     end
 
     # Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
     def odd_of_nat(x)
-      if x == 0
-        Odd::Succ.new(e: Even::Zero.new, alt: nil)
-      else
-        n = Leanto::Rt.nat_sub(x, 1)
-        x5 = even_of_nat(n)
-        if Leanto::Rt.nat_mod(n, 3) == 0
-          Odd::Succ.new(e: x5, alt: Even::Zero.new)
+      frames = Leanto::Rt.stack_new
+      nat_stack = Leanto::Rt.stack_new
+      even_stack = Leanto::Rt.stack_new
+      odd_stack = Leanto::Rt.stack_new
+      nat_stack = Leanto::Rt.stack_push(nat_stack, x)
+      pc = 1
+      while true
+        if pc == 0
+          x2 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if x2 == 0
+            even_stack = Leanto::Rt.stack_push(even_stack, Even::Zero.new)
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          else
+            n2 = Leanto::Rt.nat_sub(x2, 1)
+            frames = Leanto::Rt.stack_push(frames, 2)
+            nat_stack = Leanto::Rt.stack_push(nat_stack, n2)
+            pc = 1
+            next
+          end
+        elsif pc == 1
+          x3 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if x3 == 0
+            if frames.empty?
+              return Odd::Succ.new(e: Even::Zero.new, alt: nil)
+            else
+              odd_stack = Leanto::Rt.stack_push(odd_stack, Odd::Succ.new(e: Even::Zero.new, alt: nil))
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          else
+            n3 = Leanto::Rt.nat_sub(x3, 1)
+            nat_stack = Leanto::Rt.stack_push(nat_stack, n3)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            nat_stack = Leanto::Rt.stack_push(nat_stack, n3)
+            pc = 0
+            next
+          end
+        elsif pc == 2
+          of_nat3 = Leanto::Rt.stack_top(odd_stack)
+          odd_stack = Leanto::Rt.stack_pop(odd_stack)
+          even_stack = Leanto::Rt.stack_push(even_stack, Even::Succ.new(o: of_nat3))
+          pc = Leanto::Rt.stack_top(frames)
+          frames = Leanto::Rt.stack_pop(frames)
+          next
         else
-          Odd::Succ.new(e: x5, alt: nil)
+          x6 = Leanto::Rt.stack_top(even_stack)
+          even_stack = Leanto::Rt.stack_pop(even_stack)
+          n4 = Leanto::Rt.stack_top(nat_stack)
+          nat_stack = Leanto::Rt.stack_pop(nat_stack)
+          if Leanto::Rt.nat_mod(n4, 3) == 0
+            if frames.empty?
+              return Odd::Succ.new(e: x6, alt: Even::Zero.new)
+            else
+              odd_stack = Leanto::Rt.stack_push(odd_stack, Odd::Succ.new(e: x6, alt: Even::Zero.new))
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          elsif frames.empty?
+            return Odd::Succ.new(e: x6, alt: nil)
+          else
+            odd_stack = Leanto::Rt.stack_push(odd_stack, Odd::Succ.new(e: x6, alt: nil))
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
         end
       end
     end
 
     # Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)
     def even_count(x)
-      case x
-      when Even::Zero
-        [1, 0]
-      when Even::Succ
-        o = x.o
-        x5 = odd_count(o)
-        fst = x5[0]
-        snd = x5[1]
-        [fst + 1, snd]
+      frames = Leanto::Rt.stack_new
+      even_stack = Leanto::Rt.stack_new
+      pair_stack = Leanto::Rt.stack_new
+      odd_stack = Leanto::Rt.stack_new
+      even_opt_stack = Leanto::Rt.stack_new
+      even_stack = Leanto::Rt.stack_push(even_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x3 = Leanto::Rt.stack_top(even_stack)
+          even_stack = Leanto::Rt.stack_pop(even_stack)
+          case x3
+          when Even::Zero
+            if frames.empty?
+              return [1, 0]
+            else
+              pair_stack = Leanto::Rt.stack_push(pair_stack, [1, 0])
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Even::Succ
+            o2 = x3.o
+            frames = Leanto::Rt.stack_push(frames, 2)
+            odd_stack = Leanto::Rt.stack_push(odd_stack, o2)
+            pc = 1
+            next
+          end
+        elsif pc == 1
+          x6 = Leanto::Rt.stack_top(odd_stack)
+          odd_stack = Leanto::Rt.stack_pop(odd_stack)
+          case x6
+          when Odd::Succ
+            e2 = x6.e
+            alt2 = x6.alt
+            even_opt_stack = Leanto::Rt.stack_push(even_opt_stack, alt2)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            even_stack = Leanto::Rt.stack_push(even_stack, e2)
+            pc = 0
+            next
+          end
+        elsif pc == 2
+          x8 = Leanto::Rt.stack_top(pair_stack)
+          pair_stack = Leanto::Rt.stack_pop(pair_stack)
+          fst4 = x8[0]
+          snd4 = x8[1]
+          if frames.empty?
+            return [fst4 + 1, snd4]
+          else
+            pair_stack = Leanto::Rt.stack_push(pair_stack, [fst4 + 1, snd4])
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        else
+          x9 = Leanto::Rt.stack_top(pair_stack)
+          pair_stack = Leanto::Rt.stack_pop(pair_stack)
+          alt3 = Leanto::Rt.stack_top(even_opt_stack)
+          even_opt_stack = Leanto::Rt.stack_pop(even_opt_stack)
+          fst5 = x9[0]
+          snd5 = x9[1]
+          if !alt3.nil?
+            y3 = 1
+          else
+            y3 = 0
+          end
+          if frames.empty?
+            return [fst5 + 1, snd5 + y3]
+          else
+            pair_stack = Leanto::Rt.stack_push(pair_stack, [fst5 + 1, snd5 + y3])
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
       end
     end
 
     # Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)
     def odd_count(x)
-      case x
-      when Odd::Succ
-        e = x.e
-        alt = x.alt
-        x2 = even_count(e)
-        fst = x2[0]
-        snd = x2[1]
-        if !alt.nil?
-          y = 1
+      frames = Leanto::Rt.stack_new
+      even_stack = Leanto::Rt.stack_new
+      pair_stack = Leanto::Rt.stack_new
+      odd_stack = Leanto::Rt.stack_new
+      even_opt_stack = Leanto::Rt.stack_new
+      odd_stack = Leanto::Rt.stack_push(odd_stack, x)
+      pc = 1
+      while true
+        if pc == 0
+          x3 = Leanto::Rt.stack_top(even_stack)
+          even_stack = Leanto::Rt.stack_pop(even_stack)
+          case x3
+          when Even::Zero
+            if frames.empty?
+              return [1, 0]
+            else
+              pair_stack = Leanto::Rt.stack_push(pair_stack, [1, 0])
+              pc = Leanto::Rt.stack_top(frames)
+              frames = Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Even::Succ
+            o2 = x3.o
+            frames = Leanto::Rt.stack_push(frames, 2)
+            odd_stack = Leanto::Rt.stack_push(odd_stack, o2)
+            pc = 1
+            next
+          end
+        elsif pc == 1
+          x6 = Leanto::Rt.stack_top(odd_stack)
+          odd_stack = Leanto::Rt.stack_pop(odd_stack)
+          case x6
+          when Odd::Succ
+            e2 = x6.e
+            alt2 = x6.alt
+            even_opt_stack = Leanto::Rt.stack_push(even_opt_stack, alt2)
+            frames = Leanto::Rt.stack_push(frames, 3)
+            even_stack = Leanto::Rt.stack_push(even_stack, e2)
+            pc = 0
+            next
+          end
+        elsif pc == 2
+          x8 = Leanto::Rt.stack_top(pair_stack)
+          pair_stack = Leanto::Rt.stack_pop(pair_stack)
+          fst4 = x8[0]
+          snd4 = x8[1]
+          if frames.empty?
+            return [fst4 + 1, snd4]
+          else
+            pair_stack = Leanto::Rt.stack_push(pair_stack, [fst4 + 1, snd4])
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
         else
-          y = 0
+          x9 = Leanto::Rt.stack_top(pair_stack)
+          pair_stack = Leanto::Rt.stack_pop(pair_stack)
+          alt3 = Leanto::Rt.stack_top(even_opt_stack)
+          even_opt_stack = Leanto::Rt.stack_pop(even_opt_stack)
+          fst5 = x9[0]
+          snd5 = x9[1]
+          if !alt3.nil?
+            y3 = 1
+          else
+            y3 = 0
+          end
+          if frames.empty?
+            return [fst5 + 1, snd5 + y3]
+          else
+            pair_stack = Leanto::Rt.stack_push(pair_stack, [fst5 + 1, snd5 + y3])
+            pc = Leanto::Rt.stack_top(frames)
+            frames = Leanto::Rt.stack_pop(frames)
+            next
+          end
         end
-        [fst + 1, snd + y]
       end
     end
 
@@ -827,7 +2767,5 @@ module Fixtures
         end
       )
     end
-
-    private_class_method :value_sum_for_in_loop
   end
 end

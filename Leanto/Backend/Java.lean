@@ -353,7 +353,7 @@ partial def primitive (e : IR.Expr) : PM Bool := do
   match e with
   | .var n => return match (← get).locals[n]? with | some (_, boxed) => !boxed | none => true
   | .lit _ => return true
-  | .prim op _ => return (uintOp? op).isSome || op.startsWith "bool_" || op.endsWith "_eq"
+  | .prim op _ => return (uintOp? op).isSome || op == "n53_lit" || op == "i53_lit" || op.startsWith "bool_" || op.endsWith "_eq"
       || op.endsWith "_lt" || op.endsWith "_le"
   | .call f _ => return match (← read).sigs[f]? with
       | some (_, .var _) => false

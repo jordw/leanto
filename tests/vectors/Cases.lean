@@ -15,6 +15,14 @@ def strings : List String :=
 def main : IO Unit := do
   let deep := ["sumList", "doubleAll", "maxList", "alternate", "evens", "addDigits", "triangle", "isort", "joinWith"].flatMap
     fun w => [0, 1, 7, 1000, 20000].map fun k => (s!"deep.{w}", toString k)
+  -- tree and mutual recursion (`Fixtures.TreeRec`): degenerate trees and
+  -- nested terms 100,000 deep, mutual tail calls 1,000,000 deep; complete
+  -- trees and Fibonacci small (they are exponential in `arg`)
+  let recs := (["left", "right", "zigzag", "sumTo", "leftSum", "cmds", "evenSum"].flatMap
+      fun w => [0, 1, 2, 3, 4, 7, 100000].map fun k => (s!"rec.{w}", toString k)) ++
+    ([0, 1, 2, 3, 10].map fun k => ("rec.complete", toString k)) ++
+    ([0, 1, 2, 3, 10, 20].map fun k => ("rec.fib", toString k)) ++
+    ([0, 1, 2, 7, 1000000, 1000001].map fun k => ("rec.evenOdd", toString k))
   let parse := ["toNat?", "toInt?", "isNat", "isInt"].flatMap fun w => strings.map (w, ·)
   let affixes := ["startsWith", "endsWith"].flatMap fun w =>
     [("", ""), ("abc", ""), ("abc", "a"), ("abc", "c"), ("abc", "abc"), ("abc", "abcd"), ("ab", "b"),
@@ -36,14 +44,16 @@ def main : IO Unit := do
     ++ ([0, 1, 2, 3, 4, 9].map fun i => ("finIdx", toString i))
     ++ ([0, 1, 2, 5].map fun i => ("vec", toString i))
     ++ (["a", "b", "c", ""].map fun k => ("assoc", k))
-  -- nested and mutual types; paths 300 deep (mutual recursion still uses the
-  -- host's stack: about two frames per level)
+  -- nested and mutual types; paths 300 deep (recursion through `attach.map`
+  -- and other lambdas still uses the host's stack); the mutual `Even`/`Odd`
+  -- and the `Chain` far deeper (loops: Leanto/Machine.lean, Unrecurse)
   let trees := [("trees.full", "0,0"), ("trees.full", "1,1"), ("trees.full", "2,2"), ("trees.full", "3,3"),
     ("trees.full", "2,8"), ("trees.full", "5,4"), ("trees.path", "0"), ("trees.path", "1"),
     ("trees.path", "300"), ("trees.value", "0"), ("trees.value", "1"), ("trees.value", "2"),
     ("trees.value", "6"), ("trees.expr", "0"), ("trees.expr", "1"), ("trees.expr", "2"),
     ("trees.expr", "300"), ("trees.even", "0"), ("trees.even", "1"), ("trees.even", "10"),
-    ("trees.even", "150"), ("trees.chain", "0"), ("trees.chain", "200")]
+    ("trees.even", "150"), ("trees.even", "50000"), ("trees.chain", "0"), ("trees.chain", "200"),
+    ("trees.chain", "100000")]
   -- nested `Option`s: `x` is `none`, `-` is `some none` (`Fixtures.NestedOption`)
   let opts := ["x", "-", "0", "5"]
   let nested := opts.map ("nested.ops", ·) ++
@@ -100,6 +110,8 @@ def main : IO Unit := do
     "pushLoop", "pushShared", "setLoop", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posFields", "posFresh", "mapInsert",
     "mapShared", "mapTwoVersions"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
-  let cases := (deep ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs).map fun (w, a) =>
+  let perfs := perfs ++ ["treeDeep", "treeSmall", "treeBalanced", "mutualDeep", "evalDeep", "evalSmall"].flatMap
+    fun w => [0, 1, 7, 30].map fun k => (s!"perf.{w}", toString k)
+  let cases := (deep ++ recs ++ parse ++ affixes ++ jps ++ enums ++ n53s ++ i53s ++ leases ++ fins ++ trees ++ nested ++ strs ++ pos ++ arrays ++ generic ++ aliases ++ perfs).map fun (w, a) =>
     Json.mkObj [("which", .str w), ("arg", .str a), ("result", .str (run w a))]
   IO.println (Json.arr cases.toArray).pretty

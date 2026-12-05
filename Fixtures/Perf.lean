@@ -1,4 +1,5 @@
 import Leanto
+import Fixtures.TreeRec
 
 /-! Scaling benchmarks: one per row of docs/costs.md that names one. Each
 `perf.<name>` (`runPerf`) does about `n` operations of one kind and returns
@@ -11,6 +12,28 @@ operation under test can grow faster. Replayed for correctness at small `n`
 as `perf.*` (tests/vectors/Cases.lean). -/
 
 namespace Fixtures.Perf
+
+/-- `⌊log₂ n⌋` (`Nat.log2` has no leanto primitive). -/
+def log2 (n : Nat) (acc : Nat := 0) : Nat :=
+  if n < 2 then acc else log2 (n / 2) (acc + 1)
+
+open Fixtures.TreeRec in
+/-- Tree and mutual recursion (Leanto/Machine.lean): deep, and shallow but
+called often (what the loop costs ordinary code). -/
+def recBench (w : String) (n : Nat) : Nat :=
+  match w with
+  -- one path `n` deep
+  | "treeDeep" => (BTree.leftPath n).size
+  -- `n / 7` trees of 7 nodes
+  | "treeSmall" => (List.range (n / 7)).foldl (fun acc i => acc + (BTree.complete 3 i).sum) 0
+  -- one complete tree of about `n / 2` nodes (`n` is 2000 · 2^k)
+  | "treeBalanced" => (BTree.complete (log2 n) 1).sum
+  -- mutual tail calls `n` deep, and mutual calls with work after them
+  | "mutualDeep" => (if isEven n then 1 else 0) + evenSum n
+  -- a term nested `n` deep, and `n / 4` small terms
+  | "evalDeep" => ((Term.sumTo n).eval []).toNat
+  | "evalSmall" => (List.range (n / 4)).foldl (fun acc i => acc + ((Term.leftSum (i % 4)).eval []).natAbs) 0
+  | _ => 0
 
 /-! ### Lists -/
 
@@ -238,6 +261,8 @@ def build (n : Nat) : M :=
     l.log.size + l.count
   | "fieldShared" => fieldSharedGo { log := #[], count := 0 } { log := #[], count := 0 } n
   | "nestedField" => (nestedGo { inner := { buf := #[], hits := 0 }, name := "o" } n).inner.buf.size
+  -- tree and mutual recursion
+  | "treeDeep" | "treeSmall" | "treeBalanced" | "mutualDeep" | "evalDeep" | "evalSmall" => recBench w n
   -- strings
   | "strPush" => (pushStrGo "" n).length
   | "strAppend" => (appendStrGo "" n).length

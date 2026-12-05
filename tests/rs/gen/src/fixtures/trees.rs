@@ -474,53 +474,146 @@ impl Chain {
     }
 }
 
-/// Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)
-pub(crate) fn value_sum_for_in_loop(_as2: List<Value>, as_: List<Value>, mut b: Int) -> Int {
-    let mut i = 0;
-    loop {
-        if i >= as_.len() {
-            return b;
-        } else {
-            let head = as_[i].clone();
-            (i, b) = (i + 1, b + value_sum(head));
-            continue;
-        }
-    }
-}
-
 /// Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)
 pub fn tree_size(x: Tree) -> Nat {
-    match x {
-        Tree::Node { children, .. } => 1 + tree_size_list(children),
+    let mut frames: List<u64> = List::new();
+    let mut tree_stack: List<Tree> = List::new();
+    let mut tree_list_stack: List<List<Tree>> = List::new();
+    let mut nat_stack: List<Nat> = List::new();
+    tree_stack = tree_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = tree_stack.take_last();
+            match x2 {
+                Tree::Node { children: children2, .. } => {
+                    frames = frames.push(2u64);
+                    tree_list_stack = tree_list_stack.push(children2);
+                    pc = 1u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let x3 = tree_list_stack.take_last();
+            if x3.is_empty() {
+                if frames.is_empty() {
+                    return Nat::from(0);
+                } else {
+                    nat_stack = nat_stack.push(Nat::from(0));
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x3[0].clone();
+                let tail2 = x3.skip(1);
+                tree_list_stack = tree_list_stack.push(tail2);
+                frames = frames.push(3u64);
+                tree_stack = tree_stack.push(head2);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 2u64 {
+            let size_list5 = nat_stack.take_last();
+            if frames.is_empty() {
+                return 1 + size_list5;
+            } else {
+                nat_stack = nat_stack.push(1 + size_list5);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 3u64 {
+            let size3 = nat_stack.take_last();
+            let tail3 = tree_list_stack.take_last();
+            nat_stack = nat_stack.push(size3);
+            frames = frames.push(4u64);
+            tree_list_stack = tree_list_stack.push(tail3);
+            pc = 1u64;
+            continue;
+        } else {
+            let size_list7 = nat_stack.take_last();
+            let size4 = nat_stack.take_last();
+            if frames.is_empty() {
+                return size4 + size_list7;
+            } else {
+                nat_stack = nat_stack.push(size4 + size_list7);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
     }
 }
 
 /// Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)
 pub fn tree_size_list(x: List<Tree>) -> Nat {
-    let mut head_stack: List<Tree> = List::new();
-    let mut depth = Nat::from(0);
-    let mut i = 0;
+    let mut frames: List<u64> = List::new();
+    let mut tree_stack: List<Tree> = List::new();
+    let mut tree_list_stack: List<List<Tree>> = List::new();
+    let mut nat_stack: List<Nat> = List::new();
+    tree_list_stack = tree_list_stack.push(x);
+    let mut pc = 1u64;
     loop {
-        if i >= x.len() {
-            let mut result = Nat::from(0);
-            loop {
-                if depth == 0 {
-                    return result;
-                } else {
-                    depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
-                    let r2 = result;
-                    result = tree_size(head2) + r2;
+        if pc == 0u64 {
+            let x2 = tree_stack.take_last();
+            match x2 {
+                Tree::Node { children: children2, .. } => {
+                    frames = frames.push(2u64);
+                    tree_list_stack = tree_list_stack.push(children2);
+                    pc = 1u64;
                     continue;
                 }
             }
-        } else {
-            let head = x[i].clone();
-            head_stack = head_stack.push(head);
-            depth = depth + 1;
-            i += 1;
+        } else if pc == 1u64 {
+            let x3 = tree_list_stack.take_last();
+            if x3.is_empty() {
+                if frames.is_empty() {
+                    return Nat::from(0);
+                } else {
+                    nat_stack = nat_stack.push(Nat::from(0));
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x3[0].clone();
+                let tail2 = x3.skip(1);
+                tree_list_stack = tree_list_stack.push(tail2);
+                frames = frames.push(3u64);
+                tree_stack = tree_stack.push(head2);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 2u64 {
+            let size_list5 = nat_stack.take_last();
+            if frames.is_empty() {
+                return 1 + size_list5;
+            } else {
+                nat_stack = nat_stack.push(1 + size_list5);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 3u64 {
+            let size3 = nat_stack.take_last();
+            let tail3 = tree_list_stack.take_last();
+            nat_stack = nat_stack.push(size3);
+            frames = frames.push(4u64);
+            tree_list_stack = tree_list_stack.push(tail3);
+            pc = 1u64;
             continue;
+        } else {
+            let size_list7 = nat_stack.take_last();
+            let size4 = nat_stack.take_last();
+            if frames.is_empty() {
+                return size4 + size_list7;
+            } else {
+                nat_stack = nat_stack.push(size4 + size_list7);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
         }
     }
 }
@@ -584,8 +677,7 @@ pub fn tree_path(mut x: Nat) -> Tree {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let n2 = n_stack.last().unwrap();
-                    n_stack = n_stack.pop();
+                    let n2 = n_stack.take_last();
                     let r2 = result;
                     result = Tree::Node { label: n2.to_string(), children: List::cons(r2, List::new()) };
                     continue;
@@ -629,10 +721,8 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let fst2 = fst_stack.last().unwrap();
-                    fst_stack = fst_stack.pop();
-                    let snd2 = snd_stack.last().unwrap();
-                    snd_stack = snd_stack.pop();
+                    let fst2 = fst_stack.take_last();
+                    let snd2 = snd_stack.take_last();
                     let r2 = result;
                     result = List::cons(String::from("\"") + &fst2 + "\":" + &value_render(snd2), r2);
                     continue;
@@ -651,44 +741,250 @@ pub fn value_render_pairs(x: List<(String, Value)>) -> List<String> {
 
 /// Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)
 pub fn value_sum(x: Value) -> Int {
-    match x {
-        Value::Num { n } => n,
-        Value::Arr { xs } => {
-            let s = Int::from(0);
-            let x3 = xs;
-            value_sum_for_in_loop(x3.clone(), x3, s)
+    let mut frames: List<u64> = List::new();
+    let mut value_stack: List<Value> = List::new();
+    let mut int_stack: List<Int> = List::new();
+    let mut value_list_stack: List<List<Value>> = List::new();
+    let mut pair_list_stack: List<List<(String, Value)>> = List::new();
+    value_stack = value_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = value_stack.take_last();
+            match x2 {
+                Value::Num { n: n2 } => {
+                    if frames.is_empty() {
+                        return n2;
+                    } else {
+                        int_stack = int_stack.push(n2);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Value::Arr { xs: xs2 } => {
+                    let s2 = Int::from(0);
+                    let x4 = xs2;
+                    value_list_stack = value_list_stack.push(x4.clone());
+                    value_list_stack = value_list_stack.push(x4);
+                    int_stack = int_stack.push(s2);
+                    pc = 2u64;
+                    continue;
+                }
+                Value::Obj { kvs: kvs2 } => {
+                    pair_list_stack = pair_list_stack.push(kvs2);
+                    pc = 1u64;
+                    continue;
+                }
+                _ => {
+                    if frames.is_empty() {
+                        return Int::from(0);
+                    } else {
+                        int_stack = int_stack.push(Int::from(0));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+            }
+        } else if pc == 1u64 {
+            let x5 = pair_list_stack.take_last();
+            if x5.is_empty() {
+                if frames.is_empty() {
+                    return Int::from(0);
+                } else {
+                    int_stack = int_stack.push(Int::from(0));
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x5[0].clone();
+                let tail2 = x5.skip(1);
+                pair_list_stack = pair_list_stack.push(tail2);
+                frames = frames.push(3u64);
+                value_stack = value_stack.push(head2.1);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 2u64 {
+            let b2 = int_stack.take_last();
+            let as_2 = value_list_stack.take_last();
+            let as3 = value_list_stack.take_last();
+            if as_2.is_empty() {
+                if frames.is_empty() {
+                    return b2;
+                } else {
+                    int_stack = int_stack.push(b2);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head3 = as_2[0].clone();
+                let tail3 = as_2.skip(1);
+                value_list_stack = value_list_stack.push(as3);
+                int_stack = int_stack.push(b2);
+                value_list_stack = value_list_stack.push(tail3);
+                frames = frames.push(4u64);
+                value_stack = value_stack.push(head3);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 3u64 {
+            let sum5 = int_stack.take_last();
+            let tail4 = pair_list_stack.take_last();
+            int_stack = int_stack.push(sum5);
+            frames = frames.push(5u64);
+            pair_list_stack = pair_list_stack.push(tail4);
+            pc = 1u64;
+            continue;
+        } else if pc == 4u64 {
+            let sum6 = int_stack.take_last();
+            let tail5 = value_list_stack.take_last();
+            let b3 = int_stack.take_last();
+            let as4 = value_list_stack.take_last();
+            value_list_stack = value_list_stack.push(as4);
+            value_list_stack = value_list_stack.push(tail5);
+            int_stack = int_stack.push(b3 + sum6);
+            pc = 2u64;
+            continue;
+        } else {
+            let sum_pairs4 = int_stack.take_last();
+            let sum7_ = int_stack.take_last();
+            if frames.is_empty() {
+                return sum7_ + sum_pairs4;
+            } else {
+                int_stack = int_stack.push(sum7_ + sum_pairs4);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
         }
-        Value::Obj { kvs } => value_sum_pairs(kvs),
-        _ => Int::from(0),
     }
 }
 
 /// Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)
 pub fn value_sum_pairs(x: List<(String, Value)>) -> Int {
-    let mut snd_stack: List<Value> = List::new();
-    let mut depth = Nat::from(0);
-    let mut i = 0;
+    let mut frames: List<u64> = List::new();
+    let mut value_stack: List<Value> = List::new();
+    let mut int_stack: List<Int> = List::new();
+    let mut value_list_stack: List<List<Value>> = List::new();
+    let mut pair_list_stack: List<List<(String, Value)>> = List::new();
+    pair_list_stack = pair_list_stack.push(x);
+    let mut pc = 1u64;
     loop {
-        if i >= x.len() {
-            let mut result = Int::from(0);
-            loop {
-                if depth == 0 {
-                    return result;
-                } else {
-                    depth = depth - 1;
-                    let snd2 = snd_stack.last().unwrap();
-                    snd_stack = snd_stack.pop();
-                    let r2 = result;
-                    result = value_sum(snd2) + r2;
+        if pc == 0u64 {
+            let x2 = value_stack.take_last();
+            match x2 {
+                Value::Num { n: n2 } => {
+                    if frames.is_empty() {
+                        return n2;
+                    } else {
+                        int_stack = int_stack.push(n2);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Value::Arr { xs: xs2 } => {
+                    let s2 = Int::from(0);
+                    let x4 = xs2;
+                    value_list_stack = value_list_stack.push(x4.clone());
+                    value_list_stack = value_list_stack.push(x4);
+                    int_stack = int_stack.push(s2);
+                    pc = 2u64;
                     continue;
                 }
+                Value::Obj { kvs: kvs2 } => {
+                    pair_list_stack = pair_list_stack.push(kvs2);
+                    pc = 1u64;
+                    continue;
+                }
+                _ => {
+                    if frames.is_empty() {
+                        return Int::from(0);
+                    } else {
+                        int_stack = int_stack.push(Int::from(0));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
             }
-        } else {
-            let head = x[i].clone();
-            snd_stack = snd_stack.push(head.1);
-            depth = depth + 1;
-            i += 1;
+        } else if pc == 1u64 {
+            let x5 = pair_list_stack.take_last();
+            if x5.is_empty() {
+                if frames.is_empty() {
+                    return Int::from(0);
+                } else {
+                    int_stack = int_stack.push(Int::from(0));
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x5[0].clone();
+                let tail2 = x5.skip(1);
+                pair_list_stack = pair_list_stack.push(tail2);
+                frames = frames.push(3u64);
+                value_stack = value_stack.push(head2.1);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 2u64 {
+            let b2 = int_stack.take_last();
+            let as_2 = value_list_stack.take_last();
+            let as3 = value_list_stack.take_last();
+            if as_2.is_empty() {
+                if frames.is_empty() {
+                    return b2;
+                } else {
+                    int_stack = int_stack.push(b2);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head3 = as_2[0].clone();
+                let tail3 = as_2.skip(1);
+                value_list_stack = value_list_stack.push(as3);
+                int_stack = int_stack.push(b2);
+                value_list_stack = value_list_stack.push(tail3);
+                frames = frames.push(4u64);
+                value_stack = value_stack.push(head3);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 3u64 {
+            let sum5 = int_stack.take_last();
+            let tail4 = pair_list_stack.take_last();
+            int_stack = int_stack.push(sum5);
+            frames = frames.push(5u64);
+            pair_list_stack = pair_list_stack.push(tail4);
+            pc = 1u64;
             continue;
+        } else if pc == 4u64 {
+            let sum6 = int_stack.take_last();
+            let tail5 = value_list_stack.take_last();
+            let b3 = int_stack.take_last();
+            let as4 = value_list_stack.take_last();
+            value_list_stack = value_list_stack.push(as4);
+            value_list_stack = value_list_stack.push(tail5);
+            int_stack = int_stack.push(b3 + sum6);
+            pc = 2u64;
+            continue;
+        } else {
+            let sum_pairs4 = int_stack.take_last();
+            let sum7_ = int_stack.take_last();
+            if frames.is_empty() {
+                return sum7_ + sum_pairs4;
+            } else {
+                int_stack = int_stack.push(sum7_ + sum_pairs4);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
         }
     }
 }
@@ -705,8 +1001,7 @@ pub fn value_sample(mut x: Nat) -> Value {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let n2 = n_stack.last().unwrap();
-                    n_stack = n_stack.pop();
+                    let n2 = n_stack.take_last();
                     let r2 = result;
                     let x282 = r2;
                     result = Value::Obj { kvs: List::cons((String::from("n"), Value::Num { n: Int::from(n2) }), List::cons((String::from("inner"), x282.clone()), List::cons((
@@ -735,27 +1030,215 @@ pub fn value_get_(v: Value, k: String) -> Option<Value> {
 }
 
 /// Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)
-pub fn expr_eval(mut env: List<(String, Int)>, mut x: Expr) -> Int {
+pub fn expr_eval(env: List<(String, Int)>, x: Expr) -> Int {
+    let mut frames: List<u64> = List::new();
+    let mut expr_stack: List<Expr> = List::new();
+    let mut pair_list_stack: List<List<(String, Int)>> = List::new();
+    let mut int_stack: List<Int> = List::new();
+    let mut stmt_list_stack: List<List<Stmt>> = List::new();
+    let mut stmt_stack: List<Stmt> = List::new();
+    let mut str_stack: List<String> = List::new();
+    pair_list_stack = pair_list_stack.push(env);
+    expr_stack = expr_stack.push(x);
+    let mut pc = 0u64;
     loop {
-        match x {
-            Expr::Lit { n } => return n,
-            Expr::Var { x: x4 } => {
-                let x9 = env.find(|x5| x5.0 == x4).map(|x2| x2.1);
-                return x9.unwrap_or(Int::from(0));
+        if pc == 0u64 {
+            let x3 = expr_stack.take_last();
+            let env2 = pair_list_stack.take_last();
+            match x3 {
+                Expr::Lit { n: n2 } => {
+                    if frames.is_empty() {
+                        return n2;
+                    } else {
+                        int_stack = int_stack.push(n2);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Expr::Var { x: x6 } => {
+                    let x7 = env2.find(|x10| x10.0 == x6).map(|x8| x8.1);
+                    match x7 {
+                        None => {
+                            if frames.is_empty() {
+                                return Int::from(0);
+                            } else {
+                                int_stack = int_stack.push(Int::from(0));
+                                pc = frames.last().unwrap();
+                                frames = frames.pop();
+                                continue;
+                            }
+                        }
+                        Some(val2) => {
+                            if frames.is_empty() {
+                                return val2;
+                            } else {
+                                int_stack = int_stack.push(val2);
+                                pc = frames.last().unwrap();
+                                frames = frames.pop();
+                                continue;
+                            }
+                        }
+                    }
+                }
+                Expr::Add { a: a3, b: b3 } => {
+                    let a3 = *a3;
+                    let b3 = *b3;
+                    pair_list_stack = pair_list_stack.push(env2.clone());
+                    expr_stack = expr_stack.push(b3);
+                    frames = frames.push(3u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    expr_stack = expr_stack.push(a3);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Mul { a: a4, b: b4 } => {
+                    let a4 = *a4;
+                    let b4 = *b4;
+                    pair_list_stack = pair_list_stack.push(env2.clone());
+                    expr_stack = expr_stack.push(b4);
+                    frames = frames.push(4u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    expr_stack = expr_stack.push(a4);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Block { body: body2, result: result2 } => {
+                    let result2 = *result2;
+                    expr_stack = expr_stack.push(result2);
+                    frames = frames.push(5u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    stmt_list_stack = stmt_list_stack.push(body2);
+                    pc = 2u64;
+                    continue;
+                }
             }
-            Expr::Add { a, b } => {
-                let a = *a;
-                let b = *b;
-                return expr_eval(env.clone(), a) + expr_eval(env.clone(), b);
+        } else if pc == 1u64 {
+            let x11 = stmt_stack.take_last();
+            let env3 = pair_list_stack.take_last();
+            match x11 {
+                Stmt::Assign { x: x12, e: e2 } => {
+                    pair_list_stack = pair_list_stack.push(env3.clone());
+                    str_stack = str_stack.push(x12);
+                    frames = frames.push(6u64);
+                    pair_list_stack = pair_list_stack.push(env3);
+                    expr_stack = expr_stack.push(e2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::IfPos { cond: cond2, then_s: then_s2, else_s: else_s2 } => {
+                    pair_list_stack = pair_list_stack.push(env3.clone());
+                    stmt_list_stack = stmt_list_stack.push(then_s2);
+                    stmt_list_stack = stmt_list_stack.push(else_s2);
+                    frames = frames.push(7u64);
+                    pair_list_stack = pair_list_stack.push(env3);
+                    expr_stack = expr_stack.push(cond2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::Skip => {
+                    pair_list_stack = pair_list_stack.push(env3);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
             }
-            Expr::Mul { a: a2, b: b2 } => {
-                let a2 = *a2;
-                let b2 = *b2;
-                return expr_eval(env.clone(), a2) * expr_eval(env.clone(), b2);
+        } else if pc == 2u64 {
+            let x13 = stmt_list_stack.take_last();
+            let env4 = pair_list_stack.take_last();
+            if x13.is_empty() {
+                pair_list_stack = pair_list_stack.push(env4);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            } else {
+                let head2 = x13[0].clone();
+                let tail2 = x13.skip(1);
+                stmt_list_stack = stmt_list_stack.push(tail2);
+                frames = frames.push(8u64);
+                pair_list_stack = pair_list_stack.push(env4);
+                stmt_stack = stmt_stack.push(head2);
+                pc = 1u64;
+                continue;
             }
-            Expr::Block { body, result } => {
-                let result = *result;
-                (env, x) = (stmt_exec_list(env, body), result);
+        } else if pc == 3u64 {
+            let eval14 = int_stack.take_last();
+            let b5 = expr_stack.take_last();
+            let env5 = pair_list_stack.take_last();
+            int_stack = int_stack.push(eval14);
+            frames = frames.push(9u64);
+            pair_list_stack = pair_list_stack.push(env5);
+            expr_stack = expr_stack.push(b5);
+            pc = 0u64;
+            continue;
+        } else if pc == 4u64 {
+            let eval16 = int_stack.take_last();
+            let b6 = expr_stack.take_last();
+            let env6 = pair_list_stack.take_last();
+            int_stack = int_stack.push(eval16);
+            frames = frames.push(10u64);
+            pair_list_stack = pair_list_stack.push(env6);
+            expr_stack = expr_stack.push(b6);
+            pc = 0u64;
+            continue;
+        } else if pc == 5u64 {
+            let exec_list3 = pair_list_stack.take_last();
+            let result3 = expr_stack.take_last();
+            pair_list_stack = pair_list_stack.push(exec_list3);
+            expr_stack = expr_stack.push(result3);
+            pc = 0u64;
+            continue;
+        } else if pc == 6u64 {
+            let eval18 = int_stack.take_last();
+            let x14 = str_stack.take_last();
+            let env7 = pair_list_stack.take_last();
+            pair_list_stack = pair_list_stack.push(List::cons((x14, eval18), env7));
+            pc = frames.last().unwrap();
+            frames = frames.pop();
+            continue;
+        } else if pc == 7u64 {
+            let eval19 = int_stack.take_last();
+            let else_s3 = stmt_list_stack.take_last();
+            let then_s3 = stmt_list_stack.take_last();
+            let env8 = pair_list_stack.take_last();
+            if 0 < eval19 {
+                pair_list_stack = pair_list_stack.push(env8);
+                stmt_list_stack = stmt_list_stack.push(then_s3);
+                pc = 2u64;
+                continue;
+            } else {
+                pair_list_stack = pair_list_stack.push(env8);
+                stmt_list_stack = stmt_list_stack.push(else_s3);
+                pc = 2u64;
+                continue;
+            }
+        } else if pc == 8u64 {
+            let exec3 = pair_list_stack.take_last();
+            let tail3 = stmt_list_stack.take_last();
+            pair_list_stack = pair_list_stack.push(exec3);
+            stmt_list_stack = stmt_list_stack.push(tail3);
+            pc = 2u64;
+            continue;
+        } else if pc == 9u64 {
+            let eval20 = int_stack.take_last();
+            let eval21 = int_stack.take_last();
+            if frames.is_empty() {
+                return eval21 + eval20;
+            } else {
+                int_stack = int_stack.push(eval21 + eval20);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else {
+            let eval22 = int_stack.take_last();
+            let eval23 = int_stack.take_last();
+            if frames.is_empty() {
+                return eval23 * eval22;
+            } else {
+                int_stack = int_stack.push(eval23 * eval22);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
                 continue;
             }
         }
@@ -764,24 +1247,415 @@ pub fn expr_eval(mut env: List<(String, Int)>, mut x: Expr) -> Int {
 
 /// Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)
 pub fn stmt_exec(env: List<(String, Int)>, x: Stmt) -> List<(String, Int)> {
-    match x {
-        Stmt::Assign { x: x2, e } => List::cons((x2, expr_eval(env.clone(), e)), env),
-        Stmt::IfPos { cond, then_s, else_s } => {
-            if 0 < expr_eval(env.clone(), cond) { stmt_exec_list(env, then_s) } else { stmt_exec_list(env, else_s) }
+    let mut frames: List<u64> = List::new();
+    let mut expr_stack: List<Expr> = List::new();
+    let mut pair_list_stack: List<List<(String, Int)>> = List::new();
+    let mut int_stack: List<Int> = List::new();
+    let mut stmt_list_stack: List<List<Stmt>> = List::new();
+    let mut stmt_stack: List<Stmt> = List::new();
+    let mut str_stack: List<String> = List::new();
+    pair_list_stack = pair_list_stack.push(env);
+    stmt_stack = stmt_stack.push(x);
+    let mut pc = 1u64;
+    loop {
+        if pc == 0u64 {
+            let x3 = expr_stack.take_last();
+            let env2 = pair_list_stack.take_last();
+            match x3 {
+                Expr::Lit { n: n2 } => {
+                    int_stack = int_stack.push(n2);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+                Expr::Var { x: x6 } => {
+                    let x7 = env2.find(|x10| x10.0 == x6).map(|x8| x8.1);
+                    match x7 {
+                        None => {
+                            int_stack = int_stack.push(Int::from(0));
+                            pc = frames.last().unwrap();
+                            frames = frames.pop();
+                            continue;
+                        }
+                        Some(val2) => {
+                            int_stack = int_stack.push(val2);
+                            pc = frames.last().unwrap();
+                            frames = frames.pop();
+                            continue;
+                        }
+                    }
+                }
+                Expr::Add { a: a3, b: b3 } => {
+                    let a3 = *a3;
+                    let b3 = *b3;
+                    pair_list_stack = pair_list_stack.push(env2.clone());
+                    expr_stack = expr_stack.push(b3);
+                    frames = frames.push(3u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    expr_stack = expr_stack.push(a3);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Mul { a: a4, b: b4 } => {
+                    let a4 = *a4;
+                    let b4 = *b4;
+                    pair_list_stack = pair_list_stack.push(env2.clone());
+                    expr_stack = expr_stack.push(b4);
+                    frames = frames.push(4u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    expr_stack = expr_stack.push(a4);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Block { body: body2, result: result2 } => {
+                    let result2 = *result2;
+                    expr_stack = expr_stack.push(result2);
+                    frames = frames.push(5u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    stmt_list_stack = stmt_list_stack.push(body2);
+                    pc = 2u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let x11 = stmt_stack.take_last();
+            let env3 = pair_list_stack.take_last();
+            match x11 {
+                Stmt::Assign { x: x12, e: e2 } => {
+                    pair_list_stack = pair_list_stack.push(env3.clone());
+                    str_stack = str_stack.push(x12);
+                    frames = frames.push(6u64);
+                    pair_list_stack = pair_list_stack.push(env3);
+                    expr_stack = expr_stack.push(e2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::IfPos { cond: cond2, then_s: then_s2, else_s: else_s2 } => {
+                    pair_list_stack = pair_list_stack.push(env3.clone());
+                    stmt_list_stack = stmt_list_stack.push(then_s2);
+                    stmt_list_stack = stmt_list_stack.push(else_s2);
+                    frames = frames.push(7u64);
+                    pair_list_stack = pair_list_stack.push(env3);
+                    expr_stack = expr_stack.push(cond2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::Skip => {
+                    if frames.is_empty() {
+                        return env3;
+                    } else {
+                        pair_list_stack = pair_list_stack.push(env3);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+            }
+        } else if pc == 2u64 {
+            let x13 = stmt_list_stack.take_last();
+            let env4 = pair_list_stack.take_last();
+            if x13.is_empty() {
+                if frames.is_empty() {
+                    return env4;
+                } else {
+                    pair_list_stack = pair_list_stack.push(env4);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x13[0].clone();
+                let tail2 = x13.skip(1);
+                stmt_list_stack = stmt_list_stack.push(tail2);
+                frames = frames.push(8u64);
+                pair_list_stack = pair_list_stack.push(env4);
+                stmt_stack = stmt_stack.push(head2);
+                pc = 1u64;
+                continue;
+            }
+        } else if pc == 3u64 {
+            let eval14 = int_stack.take_last();
+            let b5 = expr_stack.take_last();
+            let env5 = pair_list_stack.take_last();
+            int_stack = int_stack.push(eval14);
+            frames = frames.push(9u64);
+            pair_list_stack = pair_list_stack.push(env5);
+            expr_stack = expr_stack.push(b5);
+            pc = 0u64;
+            continue;
+        } else if pc == 4u64 {
+            let eval16 = int_stack.take_last();
+            let b6 = expr_stack.take_last();
+            let env6 = pair_list_stack.take_last();
+            int_stack = int_stack.push(eval16);
+            frames = frames.push(10u64);
+            pair_list_stack = pair_list_stack.push(env6);
+            expr_stack = expr_stack.push(b6);
+            pc = 0u64;
+            continue;
+        } else if pc == 5u64 {
+            let exec_list3 = pair_list_stack.take_last();
+            let result3 = expr_stack.take_last();
+            pair_list_stack = pair_list_stack.push(exec_list3);
+            expr_stack = expr_stack.push(result3);
+            pc = 0u64;
+            continue;
+        } else if pc == 6u64 {
+            let eval18 = int_stack.take_last();
+            let x14 = str_stack.take_last();
+            let env7 = pair_list_stack.take_last();
+            if frames.is_empty() {
+                return List::cons((x14, eval18), env7);
+            } else {
+                pair_list_stack = pair_list_stack.push(List::cons((x14, eval18), env7));
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 7u64 {
+            let eval19 = int_stack.take_last();
+            let else_s3 = stmt_list_stack.take_last();
+            let then_s3 = stmt_list_stack.take_last();
+            let env8 = pair_list_stack.take_last();
+            if 0 < eval19 {
+                pair_list_stack = pair_list_stack.push(env8);
+                stmt_list_stack = stmt_list_stack.push(then_s3);
+                pc = 2u64;
+                continue;
+            } else {
+                pair_list_stack = pair_list_stack.push(env8);
+                stmt_list_stack = stmt_list_stack.push(else_s3);
+                pc = 2u64;
+                continue;
+            }
+        } else if pc == 8u64 {
+            let exec3 = pair_list_stack.take_last();
+            let tail3 = stmt_list_stack.take_last();
+            pair_list_stack = pair_list_stack.push(exec3);
+            stmt_list_stack = stmt_list_stack.push(tail3);
+            pc = 2u64;
+            continue;
+        } else if pc == 9u64 {
+            let eval20 = int_stack.take_last();
+            let eval21 = int_stack.take_last();
+            int_stack = int_stack.push(eval21 + eval20);
+            pc = frames.last().unwrap();
+            frames = frames.pop();
+            continue;
+        } else {
+            let eval22 = int_stack.take_last();
+            let eval23 = int_stack.take_last();
+            int_stack = int_stack.push(eval23 * eval22);
+            pc = frames.last().unwrap();
+            frames = frames.pop();
+            continue;
         }
-        Stmt::Skip => env,
     }
 }
 
 /// Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)
-pub fn stmt_exec_list(mut env: List<(String, Int)>, x: List<Stmt>) -> List<(String, Int)> {
-    let mut i = 0;
+pub fn stmt_exec_list(env: List<(String, Int)>, x: List<Stmt>) -> List<(String, Int)> {
+    let mut frames: List<u64> = List::new();
+    let mut expr_stack: List<Expr> = List::new();
+    let mut pair_list_stack: List<List<(String, Int)>> = List::new();
+    let mut int_stack: List<Int> = List::new();
+    let mut stmt_list_stack: List<List<Stmt>> = List::new();
+    let mut stmt_stack: List<Stmt> = List::new();
+    let mut str_stack: List<String> = List::new();
+    pair_list_stack = pair_list_stack.push(env);
+    stmt_list_stack = stmt_list_stack.push(x);
+    let mut pc = 2u64;
     loop {
-        if i >= x.len() {
-            return env;
+        if pc == 0u64 {
+            let x3 = expr_stack.take_last();
+            let env2 = pair_list_stack.take_last();
+            match x3 {
+                Expr::Lit { n: n2 } => {
+                    int_stack = int_stack.push(n2);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+                Expr::Var { x: x6 } => {
+                    let x7 = env2.find(|x10| x10.0 == x6).map(|x8| x8.1);
+                    match x7 {
+                        None => {
+                            int_stack = int_stack.push(Int::from(0));
+                            pc = frames.last().unwrap();
+                            frames = frames.pop();
+                            continue;
+                        }
+                        Some(val2) => {
+                            int_stack = int_stack.push(val2);
+                            pc = frames.last().unwrap();
+                            frames = frames.pop();
+                            continue;
+                        }
+                    }
+                }
+                Expr::Add { a: a3, b: b3 } => {
+                    let a3 = *a3;
+                    let b3 = *b3;
+                    pair_list_stack = pair_list_stack.push(env2.clone());
+                    expr_stack = expr_stack.push(b3);
+                    frames = frames.push(3u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    expr_stack = expr_stack.push(a3);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Mul { a: a4, b: b4 } => {
+                    let a4 = *a4;
+                    let b4 = *b4;
+                    pair_list_stack = pair_list_stack.push(env2.clone());
+                    expr_stack = expr_stack.push(b4);
+                    frames = frames.push(4u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    expr_stack = expr_stack.push(a4);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Block { body: body2, result: result2 } => {
+                    let result2 = *result2;
+                    expr_stack = expr_stack.push(result2);
+                    frames = frames.push(5u64);
+                    pair_list_stack = pair_list_stack.push(env2);
+                    stmt_list_stack = stmt_list_stack.push(body2);
+                    pc = 2u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let x11 = stmt_stack.take_last();
+            let env3 = pair_list_stack.take_last();
+            match x11 {
+                Stmt::Assign { x: x12, e: e2 } => {
+                    pair_list_stack = pair_list_stack.push(env3.clone());
+                    str_stack = str_stack.push(x12);
+                    frames = frames.push(6u64);
+                    pair_list_stack = pair_list_stack.push(env3);
+                    expr_stack = expr_stack.push(e2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::IfPos { cond: cond2, then_s: then_s2, else_s: else_s2 } => {
+                    pair_list_stack = pair_list_stack.push(env3.clone());
+                    stmt_list_stack = stmt_list_stack.push(then_s2);
+                    stmt_list_stack = stmt_list_stack.push(else_s2);
+                    frames = frames.push(7u64);
+                    pair_list_stack = pair_list_stack.push(env3);
+                    expr_stack = expr_stack.push(cond2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::Skip => {
+                    if frames.is_empty() {
+                        return env3;
+                    } else {
+                        pair_list_stack = pair_list_stack.push(env3);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+            }
+        } else if pc == 2u64 {
+            let x13 = stmt_list_stack.take_last();
+            let env4 = pair_list_stack.take_last();
+            if x13.is_empty() {
+                if frames.is_empty() {
+                    return env4;
+                } else {
+                    pair_list_stack = pair_list_stack.push(env4);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x13[0].clone();
+                let tail2 = x13.skip(1);
+                stmt_list_stack = stmt_list_stack.push(tail2);
+                frames = frames.push(8u64);
+                pair_list_stack = pair_list_stack.push(env4);
+                stmt_stack = stmt_stack.push(head2);
+                pc = 1u64;
+                continue;
+            }
+        } else if pc == 3u64 {
+            let eval14 = int_stack.take_last();
+            let b5 = expr_stack.take_last();
+            let env5 = pair_list_stack.take_last();
+            int_stack = int_stack.push(eval14);
+            frames = frames.push(9u64);
+            pair_list_stack = pair_list_stack.push(env5);
+            expr_stack = expr_stack.push(b5);
+            pc = 0u64;
+            continue;
+        } else if pc == 4u64 {
+            let eval16 = int_stack.take_last();
+            let b6 = expr_stack.take_last();
+            let env6 = pair_list_stack.take_last();
+            int_stack = int_stack.push(eval16);
+            frames = frames.push(10u64);
+            pair_list_stack = pair_list_stack.push(env6);
+            expr_stack = expr_stack.push(b6);
+            pc = 0u64;
+            continue;
+        } else if pc == 5u64 {
+            let exec_list3 = pair_list_stack.take_last();
+            let result3 = expr_stack.take_last();
+            pair_list_stack = pair_list_stack.push(exec_list3);
+            expr_stack = expr_stack.push(result3);
+            pc = 0u64;
+            continue;
+        } else if pc == 6u64 {
+            let eval18 = int_stack.take_last();
+            let x14 = str_stack.take_last();
+            let env7 = pair_list_stack.take_last();
+            if frames.is_empty() {
+                return List::cons((x14, eval18), env7);
+            } else {
+                pair_list_stack = pair_list_stack.push(List::cons((x14, eval18), env7));
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 7u64 {
+            let eval19 = int_stack.take_last();
+            let else_s3 = stmt_list_stack.take_last();
+            let then_s3 = stmt_list_stack.take_last();
+            let env8 = pair_list_stack.take_last();
+            if 0 < eval19 {
+                pair_list_stack = pair_list_stack.push(env8);
+                stmt_list_stack = stmt_list_stack.push(then_s3);
+                pc = 2u64;
+                continue;
+            } else {
+                pair_list_stack = pair_list_stack.push(env8);
+                stmt_list_stack = stmt_list_stack.push(else_s3);
+                pc = 2u64;
+                continue;
+            }
+        } else if pc == 8u64 {
+            let exec3 = pair_list_stack.take_last();
+            let tail3 = stmt_list_stack.take_last();
+            pair_list_stack = pair_list_stack.push(exec3);
+            stmt_list_stack = stmt_list_stack.push(tail3);
+            pc = 2u64;
+            continue;
+        } else if pc == 9u64 {
+            let eval20 = int_stack.take_last();
+            let eval21 = int_stack.take_last();
+            int_stack = int_stack.push(eval21 + eval20);
+            pc = frames.last().unwrap();
+            frames = frames.pop();
+            continue;
         } else {
-            let head = x[i].clone();
-            (env, i) = (stmt_exec(env, head), i + 1);
+            let eval22 = int_stack.take_last();
+            let eval23 = int_stack.take_last();
+            int_stack = int_stack.push(eval23 * eval22);
+            pc = frames.last().unwrap();
+            frames = frames.pop();
             continue;
         }
     }
@@ -789,61 +1663,696 @@ pub fn stmt_exec_list(mut env: List<(String, Int)>, x: List<Stmt>) -> List<(Stri
 
 /// Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)
 pub fn expr_render(x: Expr) -> String {
-    match x {
-        Expr::Lit { n } => n.to_string(),
-        Expr::Var { x: x3 } => x3,
-        Expr::Add { a, b } => {
-            let a = *a;
-            let b = *b;
-            String::from("(") + &expr_render(a) + " + " + &expr_render(b) + ")"
-        }
-        Expr::Mul { a: a2, b: b2 } => {
-            let a2 = *a2;
-            let b2 = *b2;
-            expr_render(a2) + " * " + &expr_render(b2)
-        }
-        Expr::Block { body, result } => {
-            let result = *result;
-            String::from("{ ") + &stmt_render_list(body) + &expr_render(result) + " }"
+    let mut frames: List<u64> = List::new();
+    let mut expr_stack: List<Expr> = List::new();
+    let mut str_stack: List<String> = List::new();
+    let mut stmt_list_stack: List<List<Stmt>> = List::new();
+    let mut stmt_stack: List<Stmt> = List::new();
+    expr_stack = expr_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x4 = expr_stack.take_last();
+            match x4 {
+                Expr::Lit { n: n2 } => {
+                    if frames.is_empty() {
+                        return n2.to_string();
+                    } else {
+                        str_stack = str_stack.push(n2.to_string());
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Expr::Var { x: x5 } => {
+                    if frames.is_empty() {
+                        return x5;
+                    } else {
+                        str_stack = str_stack.push(x5);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Expr::Add { a: a3, b: b3 } => {
+                    let a3 = *a3;
+                    let b3 = *b3;
+                    expr_stack = expr_stack.push(b3);
+                    frames = frames.push(3u64);
+                    expr_stack = expr_stack.push(a3);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Mul { a: a4, b: b4 } => {
+                    let a4 = *a4;
+                    let b4 = *b4;
+                    expr_stack = expr_stack.push(b4);
+                    frames = frames.push(4u64);
+                    expr_stack = expr_stack.push(a4);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Block { body: body2, result: result2 } => {
+                    let result2 = *result2;
+                    expr_stack = expr_stack.push(result2);
+                    frames = frames.push(5u64);
+                    stmt_list_stack = stmt_list_stack.push(body2);
+                    pc = 2u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let x6 = stmt_stack.take_last();
+            match x6 {
+                Stmt::Assign { x: x7, e: e2 } => {
+                    str_stack = str_stack.push(x7);
+                    frames = frames.push(6u64);
+                    expr_stack = expr_stack.push(e2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::IfPos { cond: cond2, then_s: then_s2, else_s: else_s2 } => {
+                    stmt_list_stack = stmt_list_stack.push(then_s2);
+                    stmt_list_stack = stmt_list_stack.push(else_s2);
+                    frames = frames.push(7u64);
+                    expr_stack = expr_stack.push(cond2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::Skip => {
+                    if frames.is_empty() {
+                        return String::from("skip");
+                    } else {
+                        str_stack = str_stack.push(String::from("skip"));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+            }
+        } else if pc == 2u64 {
+            let x8 = stmt_list_stack.take_last();
+            if x8.is_empty() {
+                if frames.is_empty() {
+                    return String::from("");
+                } else {
+                    str_stack = str_stack.push(String::from(""));
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x8[0].clone();
+                let tail2 = x8.skip(1);
+                stmt_list_stack = stmt_list_stack.push(tail2);
+                frames = frames.push(8u64);
+                stmt_stack = stmt_stack.push(head2);
+                pc = 1u64;
+                continue;
+            }
+        } else if pc == 3u64 {
+            let render17 = str_stack.take_last();
+            let b5 = expr_stack.take_last();
+            str_stack = str_stack.push(render17);
+            frames = frames.push(9u64);
+            expr_stack = expr_stack.push(b5);
+            pc = 0u64;
+            continue;
+        } else if pc == 4u64 {
+            let render19 = str_stack.take_last();
+            let b6 = expr_stack.take_last();
+            str_stack = str_stack.push(render19);
+            frames = frames.push(10u64);
+            expr_stack = expr_stack.push(b6);
+            pc = 0u64;
+            continue;
+        } else if pc == 5u64 {
+            let render_list9 = str_stack.take_last();
+            let result3 = expr_stack.take_last();
+            str_stack = str_stack.push(render_list9);
+            frames = frames.push(11u64);
+            expr_stack = expr_stack.push(result3);
+            pc = 0u64;
+            continue;
+        } else if pc == 6u64 {
+            let render22 = str_stack.take_last();
+            let x9 = str_stack.take_last();
+            if frames.is_empty() {
+                return x9 + " := " + &render22;
+            } else {
+                str_stack = str_stack.push(x9 + " := " + &render22);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 7u64 {
+            let render23 = str_stack.take_last();
+            let else_s3 = stmt_list_stack.take_last();
+            let then_s3 = stmt_list_stack.take_last();
+            str_stack = str_stack.push(render23);
+            stmt_list_stack = stmt_list_stack.push(else_s3);
+            frames = frames.push(12u64);
+            stmt_list_stack = stmt_list_stack.push(then_s3);
+            pc = 2u64;
+            continue;
+        } else if pc == 8u64 {
+            let render24 = str_stack.take_last();
+            let tail3 = stmt_list_stack.take_last();
+            str_stack = str_stack.push(render24);
+            frames = frames.push(13u64);
+            stmt_list_stack = stmt_list_stack.push(tail3);
+            pc = 2u64;
+            continue;
+        } else if pc == 9u64 {
+            let render25 = str_stack.take_last();
+            let render26 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("(") + &render26 + " + " + &render25 + ")";
+            } else {
+                str_stack = str_stack.push(String::from("(") + &render26 + " + " + &render25 + ")");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 10u64 {
+            let render27 = str_stack.take_last();
+            let render28 = str_stack.take_last();
+            if frames.is_empty() {
+                return render28 + " * " + &render27;
+            } else {
+                str_stack = str_stack.push(render28 + " * " + &render27);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 11u64 {
+            let render29 = str_stack.take_last();
+            let render_list13 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("{ ") + &render_list13 + &render29 + " }";
+            } else {
+                str_stack = str_stack.push(String::from("{ ") + &render_list13 + &render29 + " }");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 12u64 {
+            let render_list14 = str_stack.take_last();
+            let else_s4 = stmt_list_stack.take_last();
+            let render30 = str_stack.take_last();
+            str_stack = str_stack.push(render_list14);
+            str_stack = str_stack.push(render30);
+            frames = frames.push(14u64);
+            stmt_list_stack = stmt_list_stack.push(else_s4);
+            pc = 2u64;
+            continue;
+        } else if pc == 13u64 {
+            let render_list16 = str_stack.take_last();
+            let render31 = str_stack.take_last();
+            if frames.is_empty() {
+                return render31 + "; " + &render_list16;
+            } else {
+                str_stack = str_stack.push(render31 + "; " + &render_list16);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else {
+            let render_list17 = str_stack.take_last();
+            let render32 = str_stack.take_last();
+            let render_list18 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("if ") + &render32 + " { " + &render_list18 + "} else { " + &render_list17 + "}";
+            } else {
+                str_stack = str_stack.push(String::from("if ") + &render32 + " { " + &render_list18 + "} else { " + &render_list17 + "}");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
         }
     }
 }
 
 /// Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)
 pub fn stmt_render(x: Stmt) -> String {
-    match x {
-        Stmt::Assign { x: x2, e } => x2 + " := " + &expr_render(e),
-        Stmt::IfPos { cond, then_s, else_s } => String::from("if ") + &expr_render(cond) + " { " + &stmt_render_list(then_s) + "} else { " + &stmt_render_list(else_s) + "}",
-        Stmt::Skip => String::from("skip"),
+    let mut frames: List<u64> = List::new();
+    let mut expr_stack: List<Expr> = List::new();
+    let mut str_stack: List<String> = List::new();
+    let mut stmt_list_stack: List<List<Stmt>> = List::new();
+    let mut stmt_stack: List<Stmt> = List::new();
+    stmt_stack = stmt_stack.push(x);
+    let mut pc = 1u64;
+    loop {
+        if pc == 0u64 {
+            let x4 = expr_stack.take_last();
+            match x4 {
+                Expr::Lit { n: n2 } => {
+                    if frames.is_empty() {
+                        return n2.to_string();
+                    } else {
+                        str_stack = str_stack.push(n2.to_string());
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Expr::Var { x: x5 } => {
+                    if frames.is_empty() {
+                        return x5;
+                    } else {
+                        str_stack = str_stack.push(x5);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Expr::Add { a: a3, b: b3 } => {
+                    let a3 = *a3;
+                    let b3 = *b3;
+                    expr_stack = expr_stack.push(b3);
+                    frames = frames.push(3u64);
+                    expr_stack = expr_stack.push(a3);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Mul { a: a4, b: b4 } => {
+                    let a4 = *a4;
+                    let b4 = *b4;
+                    expr_stack = expr_stack.push(b4);
+                    frames = frames.push(4u64);
+                    expr_stack = expr_stack.push(a4);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Block { body: body2, result: result2 } => {
+                    let result2 = *result2;
+                    expr_stack = expr_stack.push(result2);
+                    frames = frames.push(5u64);
+                    stmt_list_stack = stmt_list_stack.push(body2);
+                    pc = 2u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let x6 = stmt_stack.take_last();
+            match x6 {
+                Stmt::Assign { x: x7, e: e2 } => {
+                    str_stack = str_stack.push(x7);
+                    frames = frames.push(6u64);
+                    expr_stack = expr_stack.push(e2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::IfPos { cond: cond2, then_s: then_s2, else_s: else_s2 } => {
+                    stmt_list_stack = stmt_list_stack.push(then_s2);
+                    stmt_list_stack = stmt_list_stack.push(else_s2);
+                    frames = frames.push(7u64);
+                    expr_stack = expr_stack.push(cond2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::Skip => {
+                    if frames.is_empty() {
+                        return String::from("skip");
+                    } else {
+                        str_stack = str_stack.push(String::from("skip"));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+            }
+        } else if pc == 2u64 {
+            let x8 = stmt_list_stack.take_last();
+            if x8.is_empty() {
+                if frames.is_empty() {
+                    return String::from("");
+                } else {
+                    str_stack = str_stack.push(String::from(""));
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x8[0].clone();
+                let tail2 = x8.skip(1);
+                stmt_list_stack = stmt_list_stack.push(tail2);
+                frames = frames.push(8u64);
+                stmt_stack = stmt_stack.push(head2);
+                pc = 1u64;
+                continue;
+            }
+        } else if pc == 3u64 {
+            let render17 = str_stack.take_last();
+            let b5 = expr_stack.take_last();
+            str_stack = str_stack.push(render17);
+            frames = frames.push(9u64);
+            expr_stack = expr_stack.push(b5);
+            pc = 0u64;
+            continue;
+        } else if pc == 4u64 {
+            let render19 = str_stack.take_last();
+            let b6 = expr_stack.take_last();
+            str_stack = str_stack.push(render19);
+            frames = frames.push(10u64);
+            expr_stack = expr_stack.push(b6);
+            pc = 0u64;
+            continue;
+        } else if pc == 5u64 {
+            let render_list9 = str_stack.take_last();
+            let result3 = expr_stack.take_last();
+            str_stack = str_stack.push(render_list9);
+            frames = frames.push(11u64);
+            expr_stack = expr_stack.push(result3);
+            pc = 0u64;
+            continue;
+        } else if pc == 6u64 {
+            let render22 = str_stack.take_last();
+            let x9 = str_stack.take_last();
+            if frames.is_empty() {
+                return x9 + " := " + &render22;
+            } else {
+                str_stack = str_stack.push(x9 + " := " + &render22);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 7u64 {
+            let render23 = str_stack.take_last();
+            let else_s3 = stmt_list_stack.take_last();
+            let then_s3 = stmt_list_stack.take_last();
+            str_stack = str_stack.push(render23);
+            stmt_list_stack = stmt_list_stack.push(else_s3);
+            frames = frames.push(12u64);
+            stmt_list_stack = stmt_list_stack.push(then_s3);
+            pc = 2u64;
+            continue;
+        } else if pc == 8u64 {
+            let render24 = str_stack.take_last();
+            let tail3 = stmt_list_stack.take_last();
+            str_stack = str_stack.push(render24);
+            frames = frames.push(13u64);
+            stmt_list_stack = stmt_list_stack.push(tail3);
+            pc = 2u64;
+            continue;
+        } else if pc == 9u64 {
+            let render25 = str_stack.take_last();
+            let render26 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("(") + &render26 + " + " + &render25 + ")";
+            } else {
+                str_stack = str_stack.push(String::from("(") + &render26 + " + " + &render25 + ")");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 10u64 {
+            let render27 = str_stack.take_last();
+            let render28 = str_stack.take_last();
+            if frames.is_empty() {
+                return render28 + " * " + &render27;
+            } else {
+                str_stack = str_stack.push(render28 + " * " + &render27);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 11u64 {
+            let render29 = str_stack.take_last();
+            let render_list13 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("{ ") + &render_list13 + &render29 + " }";
+            } else {
+                str_stack = str_stack.push(String::from("{ ") + &render_list13 + &render29 + " }");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 12u64 {
+            let render_list14 = str_stack.take_last();
+            let else_s4 = stmt_list_stack.take_last();
+            let render30 = str_stack.take_last();
+            str_stack = str_stack.push(render_list14);
+            str_stack = str_stack.push(render30);
+            frames = frames.push(14u64);
+            stmt_list_stack = stmt_list_stack.push(else_s4);
+            pc = 2u64;
+            continue;
+        } else if pc == 13u64 {
+            let render_list16 = str_stack.take_last();
+            let render31 = str_stack.take_last();
+            if frames.is_empty() {
+                return render31 + "; " + &render_list16;
+            } else {
+                str_stack = str_stack.push(render31 + "; " + &render_list16);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else {
+            let render_list17 = str_stack.take_last();
+            let render32 = str_stack.take_last();
+            let render_list18 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("if ") + &render32 + " { " + &render_list18 + "} else { " + &render_list17 + "}";
+            } else {
+                str_stack = str_stack.push(String::from("if ") + &render32 + " { " + &render_list18 + "} else { " + &render_list17 + "}");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
     }
 }
 
 /// Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)
 pub fn stmt_render_list(x: List<Stmt>) -> String {
-    let mut head_stack: List<Stmt> = List::new();
-    let mut depth = Nat::from(0);
-    let mut i = 0;
+    let mut frames: List<u64> = List::new();
+    let mut expr_stack: List<Expr> = List::new();
+    let mut str_stack: List<String> = List::new();
+    let mut stmt_list_stack: List<List<Stmt>> = List::new();
+    let mut stmt_stack: List<Stmt> = List::new();
+    stmt_list_stack = stmt_list_stack.push(x);
+    let mut pc = 2u64;
     loop {
-        if i >= x.len() {
-            let mut result = String::from("");
-            loop {
-                if depth == 0 {
-                    return result;
-                } else {
-                    depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
-                    let r2 = result;
-                    result = stmt_render(head2) + "; " + &r2;
+        if pc == 0u64 {
+            let x4 = expr_stack.take_last();
+            match x4 {
+                Expr::Lit { n: n2 } => {
+                    if frames.is_empty() {
+                        return n2.to_string();
+                    } else {
+                        str_stack = str_stack.push(n2.to_string());
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Expr::Var { x: x5 } => {
+                    if frames.is_empty() {
+                        return x5;
+                    } else {
+                        str_stack = str_stack.push(x5);
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Expr::Add { a: a3, b: b3 } => {
+                    let a3 = *a3;
+                    let b3 = *b3;
+                    expr_stack = expr_stack.push(b3);
+                    frames = frames.push(3u64);
+                    expr_stack = expr_stack.push(a3);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Mul { a: a4, b: b4 } => {
+                    let a4 = *a4;
+                    let b4 = *b4;
+                    expr_stack = expr_stack.push(b4);
+                    frames = frames.push(4u64);
+                    expr_stack = expr_stack.push(a4);
+                    pc = 0u64;
+                    continue;
+                }
+                Expr::Block { body: body2, result: result2 } => {
+                    let result2 = *result2;
+                    expr_stack = expr_stack.push(result2);
+                    frames = frames.push(5u64);
+                    stmt_list_stack = stmt_list_stack.push(body2);
+                    pc = 2u64;
                     continue;
                 }
             }
-        } else {
-            let head = x[i].clone();
-            head_stack = head_stack.push(head);
-            depth = depth + 1;
-            i += 1;
+        } else if pc == 1u64 {
+            let x6 = stmt_stack.take_last();
+            match x6 {
+                Stmt::Assign { x: x7, e: e2 } => {
+                    str_stack = str_stack.push(x7);
+                    frames = frames.push(6u64);
+                    expr_stack = expr_stack.push(e2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::IfPos { cond: cond2, then_s: then_s2, else_s: else_s2 } => {
+                    stmt_list_stack = stmt_list_stack.push(then_s2);
+                    stmt_list_stack = stmt_list_stack.push(else_s2);
+                    frames = frames.push(7u64);
+                    expr_stack = expr_stack.push(cond2);
+                    pc = 0u64;
+                    continue;
+                }
+                Stmt::Skip => {
+                    if frames.is_empty() {
+                        return String::from("skip");
+                    } else {
+                        str_stack = str_stack.push(String::from("skip"));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+            }
+        } else if pc == 2u64 {
+            let x8 = stmt_list_stack.take_last();
+            if x8.is_empty() {
+                if frames.is_empty() {
+                    return String::from("");
+                } else {
+                    str_stack = str_stack.push(String::from(""));
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let head2 = x8[0].clone();
+                let tail2 = x8.skip(1);
+                stmt_list_stack = stmt_list_stack.push(tail2);
+                frames = frames.push(8u64);
+                stmt_stack = stmt_stack.push(head2);
+                pc = 1u64;
+                continue;
+            }
+        } else if pc == 3u64 {
+            let render17 = str_stack.take_last();
+            let b5 = expr_stack.take_last();
+            str_stack = str_stack.push(render17);
+            frames = frames.push(9u64);
+            expr_stack = expr_stack.push(b5);
+            pc = 0u64;
             continue;
+        } else if pc == 4u64 {
+            let render19 = str_stack.take_last();
+            let b6 = expr_stack.take_last();
+            str_stack = str_stack.push(render19);
+            frames = frames.push(10u64);
+            expr_stack = expr_stack.push(b6);
+            pc = 0u64;
+            continue;
+        } else if pc == 5u64 {
+            let render_list9 = str_stack.take_last();
+            let result3 = expr_stack.take_last();
+            str_stack = str_stack.push(render_list9);
+            frames = frames.push(11u64);
+            expr_stack = expr_stack.push(result3);
+            pc = 0u64;
+            continue;
+        } else if pc == 6u64 {
+            let render22 = str_stack.take_last();
+            let x9 = str_stack.take_last();
+            if frames.is_empty() {
+                return x9 + " := " + &render22;
+            } else {
+                str_stack = str_stack.push(x9 + " := " + &render22);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 7u64 {
+            let render23 = str_stack.take_last();
+            let else_s3 = stmt_list_stack.take_last();
+            let then_s3 = stmt_list_stack.take_last();
+            str_stack = str_stack.push(render23);
+            stmt_list_stack = stmt_list_stack.push(else_s3);
+            frames = frames.push(12u64);
+            stmt_list_stack = stmt_list_stack.push(then_s3);
+            pc = 2u64;
+            continue;
+        } else if pc == 8u64 {
+            let render24 = str_stack.take_last();
+            let tail3 = stmt_list_stack.take_last();
+            str_stack = str_stack.push(render24);
+            frames = frames.push(13u64);
+            stmt_list_stack = stmt_list_stack.push(tail3);
+            pc = 2u64;
+            continue;
+        } else if pc == 9u64 {
+            let render25 = str_stack.take_last();
+            let render26 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("(") + &render26 + " + " + &render25 + ")";
+            } else {
+                str_stack = str_stack.push(String::from("(") + &render26 + " + " + &render25 + ")");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 10u64 {
+            let render27 = str_stack.take_last();
+            let render28 = str_stack.take_last();
+            if frames.is_empty() {
+                return render28 + " * " + &render27;
+            } else {
+                str_stack = str_stack.push(render28 + " * " + &render27);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 11u64 {
+            let render29 = str_stack.take_last();
+            let render_list13 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("{ ") + &render_list13 + &render29 + " }";
+            } else {
+                str_stack = str_stack.push(String::from("{ ") + &render_list13 + &render29 + " }");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else if pc == 12u64 {
+            let render_list14 = str_stack.take_last();
+            let else_s4 = stmt_list_stack.take_last();
+            let render30 = str_stack.take_last();
+            str_stack = str_stack.push(render_list14);
+            str_stack = str_stack.push(render30);
+            frames = frames.push(14u64);
+            stmt_list_stack = stmt_list_stack.push(else_s4);
+            pc = 2u64;
+            continue;
+        } else if pc == 13u64 {
+            let render_list16 = str_stack.take_last();
+            let render31 = str_stack.take_last();
+            if frames.is_empty() {
+                return render31 + "; " + &render_list16;
+            } else {
+                str_stack = str_stack.push(render31 + "; " + &render_list16);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else {
+            let render_list17 = str_stack.take_last();
+            let render32 = str_stack.take_last();
+            let render_list18 = str_stack.take_last();
+            if frames.is_empty() {
+                return String::from("if ") + &render32 + " { " + &render_list18 + "} else { " + &render_list17 + "}";
+            } else {
+                str_stack = str_stack.push(String::from("if ") + &render32 + " { " + &render_list18 + "} else { " + &render_list17 + "}");
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
         }
     }
 }
@@ -878,44 +2387,282 @@ pub fn expr_chain(n: Nat) -> Expr {
 
 /// Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
 pub fn even_of_nat(x: Nat) -> Even {
-    if x == 0 { Even::Zero } else {
-        let n = x - 1;
-        Even::Succ { o: Box::new(odd_of_nat(n)) }
+    let mut frames: List<u64> = List::new();
+    let mut nat_stack: List<Nat> = List::new();
+    let mut even_stack: List<Even> = List::new();
+    let mut odd_stack: List<Odd> = List::new();
+    nat_stack = nat_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = nat_stack.take_last();
+            if x2 == 0 {
+                if frames.is_empty() {
+                    return Even::Zero;
+                } else {
+                    even_stack = even_stack.push(Even::Zero);
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let n2 = x2 - 1;
+                frames = frames.push(2u64);
+                nat_stack = nat_stack.push(n2);
+                pc = 1u64;
+                continue;
+            }
+        } else if pc == 1u64 {
+            let x3 = nat_stack.take_last();
+            if x3 == 0 {
+                odd_stack = odd_stack.push(Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) });
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            } else {
+                let n3 = x3 - 1;
+                nat_stack = nat_stack.push(n3.clone());
+                frames = frames.push(3u64);
+                nat_stack = nat_stack.push(n3);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 2u64 {
+            let of_nat3 = odd_stack.take_last();
+            if frames.is_empty() {
+                return Even::Succ { o: Box::new(of_nat3) };
+            } else {
+                even_stack = even_stack.push(Even::Succ { o: Box::new(of_nat3) });
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else {
+            let x6 = even_stack.take_last();
+            let n4 = nat_stack.take_last();
+            if n4 % 3 == 0 {
+                odd_stack = odd_stack.push(Odd::Succ { e: Box::new(x6), alt: Box::new(Some(Even::Zero)) });
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            } else {
+                odd_stack = odd_stack.push(Odd::Succ { e: Box::new(x6), alt: Box::new(None) });
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
     }
 }
 
 /// Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
 pub fn odd_of_nat(x: Nat) -> Odd {
-    if x == 0 { Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) } } else {
-        let n = x - 1;
-        let x5 = even_of_nat(n.clone());
-        if n % 3 == 0 {
-            Odd::Succ { e: Box::new(x5), alt: Box::new(Some(Even::Zero)) }
-        } else { Odd::Succ { e: Box::new(x5), alt: Box::new(None) } }
+    let mut frames: List<u64> = List::new();
+    let mut nat_stack: List<Nat> = List::new();
+    let mut even_stack: List<Even> = List::new();
+    let mut odd_stack: List<Odd> = List::new();
+    nat_stack = nat_stack.push(x);
+    let mut pc = 1u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = nat_stack.take_last();
+            if x2 == 0 {
+                even_stack = even_stack.push(Even::Zero);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            } else {
+                let n2 = x2 - 1;
+                frames = frames.push(2u64);
+                nat_stack = nat_stack.push(n2);
+                pc = 1u64;
+                continue;
+            }
+        } else if pc == 1u64 {
+            let x3 = nat_stack.take_last();
+            if x3 == 0 {
+                if frames.is_empty() {
+                    return Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) };
+                } else {
+                    odd_stack = odd_stack.push(Odd::Succ { e: Box::new(Even::Zero), alt: Box::new(None) });
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else {
+                let n3 = x3 - 1;
+                nat_stack = nat_stack.push(n3.clone());
+                frames = frames.push(3u64);
+                nat_stack = nat_stack.push(n3);
+                pc = 0u64;
+                continue;
+            }
+        } else if pc == 2u64 {
+            let of_nat3 = odd_stack.take_last();
+            even_stack = even_stack.push(Even::Succ { o: Box::new(of_nat3) });
+            pc = frames.last().unwrap();
+            frames = frames.pop();
+            continue;
+        } else {
+            let x6 = even_stack.take_last();
+            let n4 = nat_stack.take_last();
+            if n4 % 3 == 0 {
+                if frames.is_empty() {
+                    return Odd::Succ { e: Box::new(x6), alt: Box::new(Some(Even::Zero)) };
+                } else {
+                    odd_stack = odd_stack.push(Odd::Succ { e: Box::new(x6), alt: Box::new(Some(Even::Zero)) });
+                    pc = frames.last().unwrap();
+                    frames = frames.pop();
+                    continue;
+                }
+            } else if frames.is_empty() {
+                return Odd::Succ { e: Box::new(x6), alt: Box::new(None) };
+            } else {
+                odd_stack = odd_stack.push(Odd::Succ { e: Box::new(x6), alt: Box::new(None) });
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
     }
 }
 
 /// Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)
 pub fn even_count(x: Even) -> (Nat, Nat) {
-    match x {
-        Even::Zero => (Nat::from(1), Nat::from(0)),
-        Even::Succ { o } => {
-            let o = *o;
-            let x5 = odd_count(o);
-            (x5.0 + 1, x5.1)
+    let mut frames: List<u64> = List::new();
+    let mut even_stack: List<Even> = List::new();
+    let mut pair_stack: List<(Nat, Nat)> = List::new();
+    let mut odd_stack: List<Odd> = List::new();
+    let mut even_opt_stack: List<Option<Even>> = List::new();
+    even_stack = even_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x3 = even_stack.take_last();
+            match x3 {
+                Even::Zero => {
+                    if frames.is_empty() {
+                        return (Nat::from(1), Nat::from(0));
+                    } else {
+                        pair_stack = pair_stack.push((Nat::from(1), Nat::from(0)));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Even::Succ { o: o2 } => {
+                    let o2 = *o2;
+                    frames = frames.push(2u64);
+                    odd_stack = odd_stack.push(o2);
+                    pc = 1u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let x6 = odd_stack.take_last();
+            match x6 {
+                Odd::Succ { e: e2, alt: alt2 } => {
+                    let e2 = *e2;
+                    let alt2 = *alt2;
+                    even_opt_stack = even_opt_stack.push(alt2);
+                    frames = frames.push(3u64);
+                    even_stack = even_stack.push(e2);
+                    pc = 0u64;
+                    continue;
+                }
+            }
+        } else if pc == 2u64 {
+            let x8 = pair_stack.take_last();
+            if frames.is_empty() {
+                return (x8.0 + 1, x8.1);
+            } else {
+                pair_stack = pair_stack.push((x8.0 + 1, x8.1));
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else {
+            let x9 = pair_stack.take_last();
+            let alt3 = even_opt_stack.take_last();
+            let y3 = if alt3.is_some() { Nat::from(1) } else { Nat::from(0) };
+            if frames.is_empty() {
+                return (x9.0 + 1, x9.1 + y3);
+            } else {
+                pair_stack = pair_stack.push((x9.0 + 1, x9.1 + y3));
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
         }
     }
 }
 
 /// Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)
 pub fn odd_count(x: Odd) -> (Nat, Nat) {
-    match x {
-        Odd::Succ { e, alt } => {
-            let e = *e;
-            let alt = *alt;
-            let x2 = even_count(e);
-            let y = if alt.is_some() { Nat::from(1) } else { Nat::from(0) };
-            (x2.0 + 1, x2.1 + y)
+    let mut frames: List<u64> = List::new();
+    let mut even_stack: List<Even> = List::new();
+    let mut pair_stack: List<(Nat, Nat)> = List::new();
+    let mut odd_stack: List<Odd> = List::new();
+    let mut even_opt_stack: List<Option<Even>> = List::new();
+    odd_stack = odd_stack.push(x);
+    let mut pc = 1u64;
+    loop {
+        if pc == 0u64 {
+            let x3 = even_stack.take_last();
+            match x3 {
+                Even::Zero => {
+                    if frames.is_empty() {
+                        return (Nat::from(1), Nat::from(0));
+                    } else {
+                        pair_stack = pair_stack.push((Nat::from(1), Nat::from(0)));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Even::Succ { o: o2 } => {
+                    let o2 = *o2;
+                    frames = frames.push(2u64);
+                    odd_stack = odd_stack.push(o2);
+                    pc = 1u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let x6 = odd_stack.take_last();
+            match x6 {
+                Odd::Succ { e: e2, alt: alt2 } => {
+                    let e2 = *e2;
+                    let alt2 = *alt2;
+                    even_opt_stack = even_opt_stack.push(alt2);
+                    frames = frames.push(3u64);
+                    even_stack = even_stack.push(e2);
+                    pc = 0u64;
+                    continue;
+                }
+            }
+        } else if pc == 2u64 {
+            let x8 = pair_stack.take_last();
+            if frames.is_empty() {
+                return (x8.0 + 1, x8.1);
+            } else {
+                pair_stack = pair_stack.push((x8.0 + 1, x8.1));
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        } else {
+            let x9 = pair_stack.take_last();
+            let alt3 = even_opt_stack.take_last();
+            let y3 = if alt3.is_some() { Nat::from(1) } else { Nat::from(0) };
+            if frames.is_empty() {
+                return (x9.0 + 1, x9.1 + y3);
+            } else {
+                pair_stack = pair_stack.push((x9.0 + 1, x9.1 + y3));
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
         }
     }
 }
@@ -932,8 +2679,7 @@ pub fn chain_down(mut x: Nat) -> Chain {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let n2 = n_stack.last().unwrap();
-                    n_stack = n_stack.pop();
+                    let n2 = n_stack.take_last();
                     let r2 = result;
                     result = Chain::Link { n: n2 + 1, next: Box::new(Some(r2)) };
                     continue;
@@ -965,8 +2711,7 @@ pub fn chain_sum(mut x: Chain) -> Nat {
                                 return result;
                             } else {
                                 depth = depth - 1;
-                                let n2 = n_stack.last().unwrap();
-                                n_stack = n_stack.pop();
+                                let n2 = n_stack.take_last();
                                 let r2 = result;
                                 result = n2 + r2;
                                 continue;

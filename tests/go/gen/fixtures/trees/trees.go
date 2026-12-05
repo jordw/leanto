@@ -457,52 +457,159 @@ func ChainCodec() rt.Codec[Chain] {
 	}
 }
 
-// valueSumForInLoop is Lean's `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112).
-func valueSumForInLoop(as2 []Value, as_ []Value, b rt.Int) rt.Int {
-	i := 0
-	for {
-		if i >= len(as_) {
-			return b
-		}
-		head := as_[i]
-		i, b = i+1, b.Add(ValueSum(head))
-	}
-}
-
 // TreeSize is Lean's `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59).
 func TreeSize(x Tree) rt.Nat {
-	switch x := x.(type) {
-	case TreeNode:
-		children := x.Children
-		return rt.NatOf(1).Add(TreeSizeList(children))
-	default:
-		panic(rt.ErrUnreachable)
+	frames := []uint64{}
+	treeStack := []Tree{}
+	treeListStack := [][]Tree{}
+	natStack := []rt.Nat{}
+	treeStack = rt.StackPush(treeStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			switch x2 := x2.(type) {
+			case TreeNode:
+				children2 := x2.Children
+				frames = rt.StackPush(frames, uint64(2))
+				treeListStack = rt.StackPush(treeListStack, children2)
+				pc = uint64(1)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(1) {
+			x3 := rt.StackTop(treeListStack)
+			treeListStack = rt.StackPop(treeListStack)
+			if len(x3) == 0 {
+				if len(frames) == 0 {
+					return rt.NatOf(0)
+				}
+				natStack = rt.StackPush(natStack, rt.NatOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x3[0]
+			tail2 := x3[1:]
+			treeListStack = rt.StackPush(treeListStack, tail2)
+			frames = rt.StackPush(frames, uint64(3))
+			treeStack = rt.StackPush(treeStack, head2)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(2) {
+			sizeList5 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			if len(frames) == 0 {
+				return rt.NatOf(1).Add(sizeList5)
+			}
+			natStack = rt.StackPush(natStack, rt.NatOf(1).Add(sizeList5))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(3) {
+			size3 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			tail3 := rt.StackTop(treeListStack)
+			treeListStack = rt.StackPop(treeListStack)
+			natStack = rt.StackPush(natStack, size3)
+			frames = rt.StackPush(frames, uint64(4))
+			treeListStack = rt.StackPush(treeListStack, tail3)
+			pc = uint64(1)
+			continue
+		}
+		sizeList7 := rt.StackTop(natStack)
+		natStack = rt.StackPop(natStack)
+		size4 := rt.StackTop(natStack)
+		natStack = rt.StackPop(natStack)
+		if len(frames) == 0 {
+			return size4.Add(sizeList7)
+		}
+		natStack = rt.StackPush(natStack, size4.Add(sizeList7))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
 // TreeSizeList is Lean's `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62).
 func TreeSizeList(x []Tree) rt.Nat {
-	headStack := []Tree{}
-	depth := rt.NatOf(0)
-	i := 0
+	frames := []uint64{}
+	treeStack := []Tree{}
+	treeListStack := [][]Tree{}
+	natStack := []rt.Nat{}
+	treeListStack = rt.StackPush(treeListStack, x)
+	pc := uint64(1)
 	for {
-		if i >= len(x) {
-			result := rt.NatOf(0)
-			for {
-				if depth.IsZero() {
-					return result
-				}
-				depth = depth.Sub(rt.NatOf(1))
-				head2 := rt.StackTop(headStack)
-				headStack = rt.StackPop(headStack)
-				r2 := result
-				result = TreeSize(head2).Add(r2)
+		if pc == uint64(0) {
+			x2 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			switch x2 := x2.(type) {
+			case TreeNode:
+				children2 := x2.Children
+				frames = rt.StackPush(frames, uint64(2))
+				treeListStack = rt.StackPush(treeListStack, children2)
+				pc = uint64(1)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
 			}
 		}
-		head := x[i]
-		headStack = rt.StackPush(headStack, head)
-		depth = depth.Add(rt.NatOf(1))
-		i = i + 1
+		if pc == uint64(1) {
+			x3 := rt.StackTop(treeListStack)
+			treeListStack = rt.StackPop(treeListStack)
+			if len(x3) == 0 {
+				if len(frames) == 0 {
+					return rt.NatOf(0)
+				}
+				natStack = rt.StackPush(natStack, rt.NatOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x3[0]
+			tail2 := x3[1:]
+			treeListStack = rt.StackPush(treeListStack, tail2)
+			frames = rt.StackPush(frames, uint64(3))
+			treeStack = rt.StackPush(treeStack, head2)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(2) {
+			sizeList5 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			if len(frames) == 0 {
+				return rt.NatOf(1).Add(sizeList5)
+			}
+			natStack = rt.StackPush(natStack, rt.NatOf(1).Add(sizeList5))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(3) {
+			size3 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			tail3 := rt.StackTop(treeListStack)
+			treeListStack = rt.StackPop(treeListStack)
+			natStack = rt.StackPush(natStack, size3)
+			frames = rt.StackPush(frames, uint64(4))
+			treeListStack = rt.StackPush(treeListStack, tail3)
+			pc = uint64(1)
+			continue
+		}
+		sizeList7 := rt.StackTop(natStack)
+		natStack = rt.StackPop(natStack)
+		size4 := rt.StackTop(natStack)
+		natStack = rt.StackPop(natStack)
+		if len(frames) == 0 {
+			return size4.Add(sizeList7)
+		}
+		natStack = rt.StackPush(natStack, size4.Add(sizeList7))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
@@ -668,47 +775,267 @@ func ValueRenderPairs(x []rt.Pair[string, Value]) []string {
 
 // ValueSum is Lean's `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112).
 func ValueSum(x Value) rt.Int {
-	switch x := x.(type) {
-	case ValueNum:
-		n := x.N
-		return n
-	case ValueArr:
-		xs := x.Xs
-		s := rt.IntOf(0)
-		x3 := xs
-		return valueSumForInLoop(x3, x3, s)
-	case ValueObj:
-		kvs := x.Kvs
-		return ValueSumPairs(kvs)
-	default:
-		return rt.IntOf(0)
+	frames := []uint64{}
+	valueStack := []Value{}
+	intStack := []rt.Int{}
+	valueListStack := [][]Value{}
+	pairListStack := [][]rt.Pair[string, Value]{}
+	valueStack = rt.StackPush(valueStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(valueStack)
+			valueStack = rt.StackPop(valueStack)
+			switch x2 := x2.(type) {
+			case ValueNum:
+				n2 := x2.N
+				if len(frames) == 0 {
+					return n2
+				}
+				intStack = rt.StackPush(intStack, n2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ValueArr:
+				xs2 := x2.Xs
+				s2 := rt.IntOf(0)
+				x4 := xs2
+				valueListStack = rt.StackPush(valueListStack, x4)
+				valueListStack = rt.StackPush(valueListStack, x4)
+				intStack = rt.StackPush(intStack, s2)
+				pc = uint64(2)
+				continue
+			case ValueObj:
+				kvs2 := x2.Kvs
+				pairListStack = rt.StackPush(pairListStack, kvs2)
+				pc = uint64(1)
+				continue
+			default:
+				if len(frames) == 0 {
+					return rt.IntOf(0)
+				}
+				intStack = rt.StackPush(intStack, rt.IntOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+		}
+		if pc == uint64(1) {
+			x5 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if len(x5) == 0 {
+				if len(frames) == 0 {
+					return rt.IntOf(0)
+				}
+				intStack = rt.StackPush(intStack, rt.IntOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x5[0]
+			tail2 := x5[1:]
+			snd2 := head2.Snd
+			pairListStack = rt.StackPush(pairListStack, tail2)
+			frames = rt.StackPush(frames, uint64(3))
+			valueStack = rt.StackPush(valueStack, snd2)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(2) {
+			b2 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			as_2 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			as3 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			if len(as_2) == 0 {
+				if len(frames) == 0 {
+					return b2
+				}
+				intStack = rt.StackPush(intStack, b2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head3 := as_2[0]
+			tail3 := as_2[1:]
+			valueListStack = rt.StackPush(valueListStack, as3)
+			intStack = rt.StackPush(intStack, b2)
+			valueListStack = rt.StackPush(valueListStack, tail3)
+			frames = rt.StackPush(frames, uint64(4))
+			valueStack = rt.StackPush(valueStack, head3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(3) {
+			sum5 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			tail4 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, sum5)
+			frames = rt.StackPush(frames, uint64(5))
+			pairListStack = rt.StackPush(pairListStack, tail4)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(4) {
+			sum6 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			tail5 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			b3 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			as4 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			valueListStack = rt.StackPush(valueListStack, as4)
+			valueListStack = rt.StackPush(valueListStack, tail5)
+			intStack = rt.StackPush(intStack, b3.Add(sum6))
+			pc = uint64(2)
+			continue
+		}
+		sumPairs4 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		sum7 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		if len(frames) == 0 {
+			return sum7.Add(sumPairs4)
+		}
+		intStack = rt.StackPush(intStack, sum7.Add(sumPairs4))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
 // ValueSumPairs is Lean's `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122).
 func ValueSumPairs(x []rt.Pair[string, Value]) rt.Int {
-	sndStack := []Value{}
-	depth := rt.NatOf(0)
-	i := 0
+	frames := []uint64{}
+	valueStack := []Value{}
+	intStack := []rt.Int{}
+	valueListStack := [][]Value{}
+	pairListStack := [][]rt.Pair[string, Value]{}
+	pairListStack = rt.StackPush(pairListStack, x)
+	pc := uint64(1)
 	for {
-		if i >= len(x) {
-			result := rt.IntOf(0)
-			for {
-				if depth.IsZero() {
-					return result
+		if pc == uint64(0) {
+			x2 := rt.StackTop(valueStack)
+			valueStack = rt.StackPop(valueStack)
+			switch x2 := x2.(type) {
+			case ValueNum:
+				n2 := x2.N
+				if len(frames) == 0 {
+					return n2
 				}
-				depth = depth.Sub(rt.NatOf(1))
-				snd2 := rt.StackTop(sndStack)
-				sndStack = rt.StackPop(sndStack)
-				r2 := result
-				result = ValueSum(snd2).Add(r2)
+				intStack = rt.StackPush(intStack, n2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ValueArr:
+				xs2 := x2.Xs
+				s2 := rt.IntOf(0)
+				x4 := xs2
+				valueListStack = rt.StackPush(valueListStack, x4)
+				valueListStack = rt.StackPush(valueListStack, x4)
+				intStack = rt.StackPush(intStack, s2)
+				pc = uint64(2)
+				continue
+			case ValueObj:
+				kvs2 := x2.Kvs
+				pairListStack = rt.StackPush(pairListStack, kvs2)
+				pc = uint64(1)
+				continue
+			default:
+				if len(frames) == 0 {
+					return rt.IntOf(0)
+				}
+				intStack = rt.StackPush(intStack, rt.IntOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
 			}
 		}
-		head := x[i]
-		snd := head.Snd
-		sndStack = rt.StackPush(sndStack, snd)
-		depth = depth.Add(rt.NatOf(1))
-		i = i + 1
+		if pc == uint64(1) {
+			x5 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if len(x5) == 0 {
+				if len(frames) == 0 {
+					return rt.IntOf(0)
+				}
+				intStack = rt.StackPush(intStack, rt.IntOf(0))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x5[0]
+			tail2 := x5[1:]
+			snd2 := head2.Snd
+			pairListStack = rt.StackPush(pairListStack, tail2)
+			frames = rt.StackPush(frames, uint64(3))
+			valueStack = rt.StackPush(valueStack, snd2)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(2) {
+			b2 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			as_2 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			as3 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			if len(as_2) == 0 {
+				if len(frames) == 0 {
+					return b2
+				}
+				intStack = rt.StackPush(intStack, b2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head3 := as_2[0]
+			tail3 := as_2[1:]
+			valueListStack = rt.StackPush(valueListStack, as3)
+			intStack = rt.StackPush(intStack, b2)
+			valueListStack = rt.StackPush(valueListStack, tail3)
+			frames = rt.StackPush(frames, uint64(4))
+			valueStack = rt.StackPush(valueStack, head3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(3) {
+			sum5 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			tail4 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, sum5)
+			frames = rt.StackPush(frames, uint64(5))
+			pairListStack = rt.StackPush(pairListStack, tail4)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(4) {
+			sum6 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			tail5 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			b3 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			as4 := rt.StackTop(valueListStack)
+			valueListStack = rt.StackPop(valueListStack)
+			valueListStack = rt.StackPush(valueListStack, as4)
+			valueListStack = rt.StackPush(valueListStack, tail5)
+			intStack = rt.StackPush(intStack, b3.Add(sum6))
+			pc = uint64(2)
+			continue
+		}
+		sumPairs4 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		sum7 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		if len(frames) == 0 {
+			return sum7.Add(sumPairs4)
+		}
+		intStack = rt.StackPush(intStack, sum7.Add(sumPairs4))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
@@ -755,144 +1082,1531 @@ func ValueGet(v Value, k string) rt.Option[Value] {
 
 // ExprEval is Lean's `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142).
 func ExprEval(env []rt.Pair[string, rt.Int], x Expr) rt.Int {
+	frames := []uint64{}
+	exprStack := []Expr{}
+	pairListStack := [][]rt.Pair[string, rt.Int]{}
+	intStack := []rt.Int{}
+	stmtListStack := [][]Stmt{}
+	stmtStack := []Stmt{}
+	strStack := []string{}
+	pairListStack = rt.StackPush(pairListStack, env)
+	exprStack = rt.StackPush(exprStack, x)
+	pc := uint64(0)
 	for {
-		switch v := x.(type) {
-		case ExprLit:
-			n := v.N
-			return n
-		case ExprVar:
-			x4 := v.X
-			x9 := rt.OptionMap(rt.Find(env, func(x5 rt.Pair[string, rt.Int]) bool {
-				return x5.Fst == x4
-			}), func(x2 rt.Pair[string, rt.Int]) rt.Int {
-				return x2.Snd
-			})
-			if x9.IsNone() {
-				return rt.IntOf(0)
+		if pc == uint64(0) {
+			x3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env2 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			switch x3 := x3.(type) {
+			case ExprLit:
+				n2 := x3.N
+				if len(frames) == 0 {
+					return n2
+				}
+				intStack = rt.StackPush(intStack, n2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprVar:
+				x6 := x3.X
+				x7 := rt.OptionMap(rt.Find(env2, func(x10 rt.Pair[string, rt.Int]) bool {
+					return x10.Fst == x6
+				}), func(x8 rt.Pair[string, rt.Int]) rt.Int {
+					return x8.Snd
+				})
+				if x7.IsNone() {
+					if len(frames) == 0 {
+						return rt.IntOf(0)
+					}
+					intStack = rt.StackPush(intStack, rt.IntOf(0))
+					pc = rt.StackTop(frames)
+					frames = rt.StackPop(frames)
+					continue
+				}
+				val2 := x7.Value()
+				if len(frames) == 0 {
+					return val2
+				}
+				intStack = rt.StackPush(intStack, val2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprAdd:
+				a3 := x3.A
+				b3 := x3.B
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, b3)
+				frames = rt.StackPush(frames, uint64(3))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, a3)
+				pc = uint64(0)
+				continue
+			case ExprMul:
+				a4 := x3.A
+				b4 := x3.B
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, b4)
+				frames = rt.StackPush(frames, uint64(4))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, a4)
+				pc = uint64(0)
+				continue
+			case ExprBlock:
+				body2 := x3.Body
+				result2 := x3.Result
+				exprStack = rt.StackPush(exprStack, result2)
+				frames = rt.StackPush(frames, uint64(5))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				stmtListStack = rt.StackPush(stmtListStack, body2)
+				pc = uint64(2)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
 			}
-			val := x9.Value()
-			return val
-		case ExprAdd:
-			a := v.A
-			b := v.B
-			return ExprEval(env, a).Add(ExprEval(env, b))
-		case ExprMul:
-			a2 := v.A
-			b2 := v.B
-			return ExprEval(env, a2).Mul(ExprEval(env, b2))
-		case ExprBlock:
-			body := v.Body
-			result := v.Result
-			env, x = StmtExecList(env, body), result
-			continue
-		default:
-			panic(rt.ErrUnreachable)
 		}
+		if pc == uint64(1) {
+			x11 := rt.StackTop(stmtStack)
+			stmtStack = rt.StackPop(stmtStack)
+			env3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			switch x11 := x11.(type) {
+			case StmtAssign:
+				x12 := x11.X
+				e2 := x11.E
+				pairListStack = rt.StackPush(pairListStack, env3)
+				strStack = rt.StackPush(strStack, x12)
+				frames = rt.StackPush(frames, uint64(6))
+				pairListStack = rt.StackPush(pairListStack, env3)
+				exprStack = rt.StackPush(exprStack, e2)
+				pc = uint64(0)
+				continue
+			case StmtIfPos:
+				cond2 := x11.Cond
+				thenS2 := x11.ThenS
+				elseS2 := x11.ElseS
+				pairListStack = rt.StackPush(pairListStack, env3)
+				stmtListStack = rt.StackPush(stmtListStack, thenS2)
+				stmtListStack = rt.StackPush(stmtListStack, elseS2)
+				frames = rt.StackPush(frames, uint64(7))
+				pairListStack = rt.StackPush(pairListStack, env3)
+				exprStack = rt.StackPush(exprStack, cond2)
+				pc = uint64(0)
+				continue
+			case StmtSkip:
+				pairListStack = rt.StackPush(pairListStack, env3)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(2) {
+			x13 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			env4 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if len(x13) == 0 {
+				pairListStack = rt.StackPush(pairListStack, env4)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x13[0]
+			tail2 := x13[1:]
+			stmtListStack = rt.StackPush(stmtListStack, tail2)
+			frames = rt.StackPush(frames, uint64(8))
+			pairListStack = rt.StackPush(pairListStack, env4)
+			stmtStack = rt.StackPush(stmtStack, head2)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(3) {
+			eval14 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			b5 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env5 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, eval14)
+			frames = rt.StackPush(frames, uint64(9))
+			pairListStack = rt.StackPush(pairListStack, env5)
+			exprStack = rt.StackPush(exprStack, b5)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(4) {
+			eval16 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			b6 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env6 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, eval16)
+			frames = rt.StackPush(frames, uint64(10))
+			pairListStack = rt.StackPush(pairListStack, env6)
+			exprStack = rt.StackPush(exprStack, b6)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(5) {
+			execList3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			result3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			pairListStack = rt.StackPush(pairListStack, execList3)
+			exprStack = rt.StackPush(exprStack, result3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(6) {
+			eval18 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			x14 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			env7 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			pairListStack = rt.StackPush(pairListStack, rt.Cons(rt.PairOf(x14, eval18), env7))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(7) {
+			eval19 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			elseS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			thenS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			env8 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if rt.IntOf(0).Lt(eval19) {
+				pairListStack = rt.StackPush(pairListStack, env8)
+				stmtListStack = rt.StackPush(stmtListStack, thenS3)
+				pc = uint64(2)
+				continue
+			}
+			pairListStack = rt.StackPush(pairListStack, env8)
+			stmtListStack = rt.StackPush(stmtListStack, elseS3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(8) {
+			exec3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			tail3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			pairListStack = rt.StackPush(pairListStack, exec3)
+			stmtListStack = rt.StackPush(stmtListStack, tail3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(9) {
+			eval20 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			eval21 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			if len(frames) == 0 {
+				return eval21.Add(eval20)
+			}
+			intStack = rt.StackPush(intStack, eval21.Add(eval20))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		eval22 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		eval23 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		if len(frames) == 0 {
+			return eval23.Mul(eval22)
+		}
+		intStack = rt.StackPush(intStack, eval23.Mul(eval22))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
 // StmtExec is Lean's `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149).
 func StmtExec(env []rt.Pair[string, rt.Int], x Stmt) []rt.Pair[string, rt.Int] {
-	switch x := x.(type) {
-	case StmtAssign:
-		x2 := x.X
-		e := x.E
-		return rt.Cons(rt.PairOf(x2, ExprEval(env, e)), env)
-	case StmtIfPos:
-		cond := x.Cond
-		thenS := x.ThenS
-		elseS := x.ElseS
-		if rt.IntOf(0).Lt(ExprEval(env, cond)) {
-			return StmtExecList(env, thenS)
+	frames := []uint64{}
+	exprStack := []Expr{}
+	pairListStack := [][]rt.Pair[string, rt.Int]{}
+	intStack := []rt.Int{}
+	stmtListStack := [][]Stmt{}
+	stmtStack := []Stmt{}
+	strStack := []string{}
+	pairListStack = rt.StackPush(pairListStack, env)
+	stmtStack = rt.StackPush(stmtStack, x)
+	pc := uint64(1)
+	for {
+		if pc == uint64(0) {
+			x3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env2 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			switch x3 := x3.(type) {
+			case ExprLit:
+				n2 := x3.N
+				intStack = rt.StackPush(intStack, n2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprVar:
+				x6 := x3.X
+				x7 := rt.OptionMap(rt.Find(env2, func(x10 rt.Pair[string, rt.Int]) bool {
+					return x10.Fst == x6
+				}), func(x8 rt.Pair[string, rt.Int]) rt.Int {
+					return x8.Snd
+				})
+				if x7.IsNone() {
+					intStack = rt.StackPush(intStack, rt.IntOf(0))
+					pc = rt.StackTop(frames)
+					frames = rt.StackPop(frames)
+					continue
+				}
+				val2 := x7.Value()
+				intStack = rt.StackPush(intStack, val2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprAdd:
+				a3 := x3.A
+				b3 := x3.B
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, b3)
+				frames = rt.StackPush(frames, uint64(3))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, a3)
+				pc = uint64(0)
+				continue
+			case ExprMul:
+				a4 := x3.A
+				b4 := x3.B
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, b4)
+				frames = rt.StackPush(frames, uint64(4))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, a4)
+				pc = uint64(0)
+				continue
+			case ExprBlock:
+				body2 := x3.Body
+				result2 := x3.Result
+				exprStack = rt.StackPush(exprStack, result2)
+				frames = rt.StackPush(frames, uint64(5))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				stmtListStack = rt.StackPush(stmtListStack, body2)
+				pc = uint64(2)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
 		}
-		return StmtExecList(env, elseS)
-	case StmtSkip:
-		return env
-	default:
-		panic(rt.ErrUnreachable)
+		if pc == uint64(1) {
+			x11 := rt.StackTop(stmtStack)
+			stmtStack = rt.StackPop(stmtStack)
+			env3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			switch x11 := x11.(type) {
+			case StmtAssign:
+				x12 := x11.X
+				e2 := x11.E
+				pairListStack = rt.StackPush(pairListStack, env3)
+				strStack = rt.StackPush(strStack, x12)
+				frames = rt.StackPush(frames, uint64(6))
+				pairListStack = rt.StackPush(pairListStack, env3)
+				exprStack = rt.StackPush(exprStack, e2)
+				pc = uint64(0)
+				continue
+			case StmtIfPos:
+				cond2 := x11.Cond
+				thenS2 := x11.ThenS
+				elseS2 := x11.ElseS
+				pairListStack = rt.StackPush(pairListStack, env3)
+				stmtListStack = rt.StackPush(stmtListStack, thenS2)
+				stmtListStack = rt.StackPush(stmtListStack, elseS2)
+				frames = rt.StackPush(frames, uint64(7))
+				pairListStack = rt.StackPush(pairListStack, env3)
+				exprStack = rt.StackPush(exprStack, cond2)
+				pc = uint64(0)
+				continue
+			case StmtSkip:
+				if len(frames) == 0 {
+					return env3
+				}
+				pairListStack = rt.StackPush(pairListStack, env3)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(2) {
+			x13 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			env4 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if len(x13) == 0 {
+				if len(frames) == 0 {
+					return env4
+				}
+				pairListStack = rt.StackPush(pairListStack, env4)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x13[0]
+			tail2 := x13[1:]
+			stmtListStack = rt.StackPush(stmtListStack, tail2)
+			frames = rt.StackPush(frames, uint64(8))
+			pairListStack = rt.StackPush(pairListStack, env4)
+			stmtStack = rt.StackPush(stmtStack, head2)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(3) {
+			eval14 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			b5 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env5 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, eval14)
+			frames = rt.StackPush(frames, uint64(9))
+			pairListStack = rt.StackPush(pairListStack, env5)
+			exprStack = rt.StackPush(exprStack, b5)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(4) {
+			eval16 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			b6 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env6 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, eval16)
+			frames = rt.StackPush(frames, uint64(10))
+			pairListStack = rt.StackPush(pairListStack, env6)
+			exprStack = rt.StackPush(exprStack, b6)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(5) {
+			execList3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			result3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			pairListStack = rt.StackPush(pairListStack, execList3)
+			exprStack = rt.StackPush(exprStack, result3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(6) {
+			eval18 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			x14 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			env7 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if len(frames) == 0 {
+				return rt.Cons(rt.PairOf(x14, eval18), env7)
+			}
+			pairListStack = rt.StackPush(pairListStack, rt.Cons(rt.PairOf(x14, eval18), env7))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(7) {
+			eval19 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			elseS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			thenS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			env8 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if rt.IntOf(0).Lt(eval19) {
+				pairListStack = rt.StackPush(pairListStack, env8)
+				stmtListStack = rt.StackPush(stmtListStack, thenS3)
+				pc = uint64(2)
+				continue
+			}
+			pairListStack = rt.StackPush(pairListStack, env8)
+			stmtListStack = rt.StackPush(stmtListStack, elseS3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(8) {
+			exec3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			tail3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			pairListStack = rt.StackPush(pairListStack, exec3)
+			stmtListStack = rt.StackPush(stmtListStack, tail3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(9) {
+			eval20 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			eval21 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			intStack = rt.StackPush(intStack, eval21.Add(eval20))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		eval22 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		eval23 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		intStack = rt.StackPush(intStack, eval23.Mul(eval22))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
 // StmtExecList is Lean's `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154).
 func StmtExecList(env []rt.Pair[string, rt.Int], x []Stmt) []rt.Pair[string, rt.Int] {
-	i := 0
+	frames := []uint64{}
+	exprStack := []Expr{}
+	pairListStack := [][]rt.Pair[string, rt.Int]{}
+	intStack := []rt.Int{}
+	stmtListStack := [][]Stmt{}
+	stmtStack := []Stmt{}
+	strStack := []string{}
+	pairListStack = rt.StackPush(pairListStack, env)
+	stmtListStack = rt.StackPush(stmtListStack, x)
+	pc := uint64(2)
 	for {
-		if i >= len(x) {
-			return env
+		if pc == uint64(0) {
+			x3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env2 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			switch x3 := x3.(type) {
+			case ExprLit:
+				n2 := x3.N
+				intStack = rt.StackPush(intStack, n2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprVar:
+				x6 := x3.X
+				x7 := rt.OptionMap(rt.Find(env2, func(x10 rt.Pair[string, rt.Int]) bool {
+					return x10.Fst == x6
+				}), func(x8 rt.Pair[string, rt.Int]) rt.Int {
+					return x8.Snd
+				})
+				if x7.IsNone() {
+					intStack = rt.StackPush(intStack, rt.IntOf(0))
+					pc = rt.StackTop(frames)
+					frames = rt.StackPop(frames)
+					continue
+				}
+				val2 := x7.Value()
+				intStack = rt.StackPush(intStack, val2)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprAdd:
+				a3 := x3.A
+				b3 := x3.B
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, b3)
+				frames = rt.StackPush(frames, uint64(3))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, a3)
+				pc = uint64(0)
+				continue
+			case ExprMul:
+				a4 := x3.A
+				b4 := x3.B
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, b4)
+				frames = rt.StackPush(frames, uint64(4))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				exprStack = rt.StackPush(exprStack, a4)
+				pc = uint64(0)
+				continue
+			case ExprBlock:
+				body2 := x3.Body
+				result2 := x3.Result
+				exprStack = rt.StackPush(exprStack, result2)
+				frames = rt.StackPush(frames, uint64(5))
+				pairListStack = rt.StackPush(pairListStack, env2)
+				stmtListStack = rt.StackPush(stmtListStack, body2)
+				pc = uint64(2)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
 		}
-		head := x[i]
-		env, i = StmtExec(env, head), i+1
+		if pc == uint64(1) {
+			x11 := rt.StackTop(stmtStack)
+			stmtStack = rt.StackPop(stmtStack)
+			env3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			switch x11 := x11.(type) {
+			case StmtAssign:
+				x12 := x11.X
+				e2 := x11.E
+				pairListStack = rt.StackPush(pairListStack, env3)
+				strStack = rt.StackPush(strStack, x12)
+				frames = rt.StackPush(frames, uint64(6))
+				pairListStack = rt.StackPush(pairListStack, env3)
+				exprStack = rt.StackPush(exprStack, e2)
+				pc = uint64(0)
+				continue
+			case StmtIfPos:
+				cond2 := x11.Cond
+				thenS2 := x11.ThenS
+				elseS2 := x11.ElseS
+				pairListStack = rt.StackPush(pairListStack, env3)
+				stmtListStack = rt.StackPush(stmtListStack, thenS2)
+				stmtListStack = rt.StackPush(stmtListStack, elseS2)
+				frames = rt.StackPush(frames, uint64(7))
+				pairListStack = rt.StackPush(pairListStack, env3)
+				exprStack = rt.StackPush(exprStack, cond2)
+				pc = uint64(0)
+				continue
+			case StmtSkip:
+				if len(frames) == 0 {
+					return env3
+				}
+				pairListStack = rt.StackPush(pairListStack, env3)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(2) {
+			x13 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			env4 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if len(x13) == 0 {
+				if len(frames) == 0 {
+					return env4
+				}
+				pairListStack = rt.StackPush(pairListStack, env4)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x13[0]
+			tail2 := x13[1:]
+			stmtListStack = rt.StackPush(stmtListStack, tail2)
+			frames = rt.StackPush(frames, uint64(8))
+			pairListStack = rt.StackPush(pairListStack, env4)
+			stmtStack = rt.StackPush(stmtStack, head2)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(3) {
+			eval14 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			b5 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env5 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, eval14)
+			frames = rt.StackPush(frames, uint64(9))
+			pairListStack = rt.StackPush(pairListStack, env5)
+			exprStack = rt.StackPush(exprStack, b5)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(4) {
+			eval16 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			b6 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			env6 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			intStack = rt.StackPush(intStack, eval16)
+			frames = rt.StackPush(frames, uint64(10))
+			pairListStack = rt.StackPush(pairListStack, env6)
+			exprStack = rt.StackPush(exprStack, b6)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(5) {
+			execList3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			result3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			pairListStack = rt.StackPush(pairListStack, execList3)
+			exprStack = rt.StackPush(exprStack, result3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(6) {
+			eval18 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			x14 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			env7 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if len(frames) == 0 {
+				return rt.Cons(rt.PairOf(x14, eval18), env7)
+			}
+			pairListStack = rt.StackPush(pairListStack, rt.Cons(rt.PairOf(x14, eval18), env7))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(7) {
+			eval19 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			elseS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			thenS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			env8 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			if rt.IntOf(0).Lt(eval19) {
+				pairListStack = rt.StackPush(pairListStack, env8)
+				stmtListStack = rt.StackPush(stmtListStack, thenS3)
+				pc = uint64(2)
+				continue
+			}
+			pairListStack = rt.StackPush(pairListStack, env8)
+			stmtListStack = rt.StackPush(stmtListStack, elseS3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(8) {
+			exec3 := rt.StackTop(pairListStack)
+			pairListStack = rt.StackPop(pairListStack)
+			tail3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			pairListStack = rt.StackPush(pairListStack, exec3)
+			stmtListStack = rt.StackPush(stmtListStack, tail3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(9) {
+			eval20 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			eval21 := rt.StackTop(intStack)
+			intStack = rt.StackPop(intStack)
+			intStack = rt.StackPush(intStack, eval21.Add(eval20))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		eval22 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		eval23 := rt.StackTop(intStack)
+		intStack = rt.StackPop(intStack)
+		intStack = rt.StackPush(intStack, eval23.Mul(eval22))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
 // ExprRender is Lean's `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161).
 func ExprRender(x Expr) string {
-	switch x := x.(type) {
-	case ExprLit:
-		n := x.N
-		return n.String()
-	case ExprVar:
-		x3 := x.X
-		return x3
-	case ExprAdd:
-		a := x.A
-		b := x.B
-		return "(" + ExprRender(a) + " + " + ExprRender(b) + ")"
-	case ExprMul:
-		a2 := x.A
-		b2 := x.B
-		return ExprRender(a2) + " * " + ExprRender(b2)
-	case ExprBlock:
-		body := x.Body
-		result := x.Result
-		return "{ " + StmtRenderList(body) + ExprRender(result) + " }"
-	default:
-		panic(rt.ErrUnreachable)
+	frames := []uint64{}
+	exprStack := []Expr{}
+	strStack := []string{}
+	stmtListStack := [][]Stmt{}
+	stmtStack := []Stmt{}
+	exprStack = rt.StackPush(exprStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x4 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			switch x4 := x4.(type) {
+			case ExprLit:
+				n2 := x4.N
+				if len(frames) == 0 {
+					return n2.String()
+				}
+				strStack = rt.StackPush(strStack, n2.String())
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprVar:
+				x5 := x4.X
+				if len(frames) == 0 {
+					return x5
+				}
+				strStack = rt.StackPush(strStack, x5)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprAdd:
+				a3 := x4.A
+				b3 := x4.B
+				exprStack = rt.StackPush(exprStack, b3)
+				frames = rt.StackPush(frames, uint64(3))
+				exprStack = rt.StackPush(exprStack, a3)
+				pc = uint64(0)
+				continue
+			case ExprMul:
+				a4 := x4.A
+				b4 := x4.B
+				exprStack = rt.StackPush(exprStack, b4)
+				frames = rt.StackPush(frames, uint64(4))
+				exprStack = rt.StackPush(exprStack, a4)
+				pc = uint64(0)
+				continue
+			case ExprBlock:
+				body2 := x4.Body
+				result2 := x4.Result
+				exprStack = rt.StackPush(exprStack, result2)
+				frames = rt.StackPush(frames, uint64(5))
+				stmtListStack = rt.StackPush(stmtListStack, body2)
+				pc = uint64(2)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(1) {
+			x6 := rt.StackTop(stmtStack)
+			stmtStack = rt.StackPop(stmtStack)
+			switch x6 := x6.(type) {
+			case StmtAssign:
+				x7 := x6.X
+				e2 := x6.E
+				strStack = rt.StackPush(strStack, x7)
+				frames = rt.StackPush(frames, uint64(6))
+				exprStack = rt.StackPush(exprStack, e2)
+				pc = uint64(0)
+				continue
+			case StmtIfPos:
+				cond2 := x6.Cond
+				thenS2 := x6.ThenS
+				elseS2 := x6.ElseS
+				stmtListStack = rt.StackPush(stmtListStack, thenS2)
+				stmtListStack = rt.StackPush(stmtListStack, elseS2)
+				frames = rt.StackPush(frames, uint64(7))
+				exprStack = rt.StackPush(exprStack, cond2)
+				pc = uint64(0)
+				continue
+			case StmtSkip:
+				if len(frames) == 0 {
+					return "skip"
+				}
+				strStack = rt.StackPush(strStack, "skip")
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(2) {
+			x8 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			if len(x8) == 0 {
+				if len(frames) == 0 {
+					return ""
+				}
+				strStack = rt.StackPush(strStack, "")
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x8[0]
+			tail2 := x8[1:]
+			stmtListStack = rt.StackPush(stmtListStack, tail2)
+			frames = rt.StackPush(frames, uint64(8))
+			stmtStack = rt.StackPush(stmtStack, head2)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(3) {
+			render17 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			b5 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, render17)
+			frames = rt.StackPush(frames, uint64(9))
+			exprStack = rt.StackPush(exprStack, b5)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(4) {
+			render19 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			b6 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, render19)
+			frames = rt.StackPush(frames, uint64(10))
+			exprStack = rt.StackPush(exprStack, b6)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(5) {
+			renderList9 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			result3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, renderList9)
+			frames = rt.StackPush(frames, uint64(11))
+			exprStack = rt.StackPush(exprStack, result3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(6) {
+			render22 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			x9 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return x9 + " := " + render22
+			}
+			strStack = rt.StackPush(strStack, x9+" := "+render22)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(7) {
+			render23 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			elseS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			thenS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			strStack = rt.StackPush(strStack, render23)
+			stmtListStack = rt.StackPush(stmtListStack, elseS3)
+			frames = rt.StackPush(frames, uint64(12))
+			stmtListStack = rt.StackPush(stmtListStack, thenS3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(8) {
+			render24 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			tail3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			strStack = rt.StackPush(strStack, render24)
+			frames = rt.StackPush(frames, uint64(13))
+			stmtListStack = rt.StackPush(stmtListStack, tail3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(9) {
+			render25 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render26 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return "(" + render26 + " + " + render25 + ")"
+			}
+			strStack = rt.StackPush(strStack, "("+render26+" + "+render25+")")
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(10) {
+			render27 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render28 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return render28 + " * " + render27
+			}
+			strStack = rt.StackPush(strStack, render28+" * "+render27)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(11) {
+			render29 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			renderList13 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return "{ " + renderList13 + render29 + " }"
+			}
+			strStack = rt.StackPush(strStack, "{ "+renderList13+render29+" }")
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(12) {
+			renderList14 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			elseS4 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			render30 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			strStack = rt.StackPush(strStack, renderList14)
+			strStack = rt.StackPush(strStack, render30)
+			frames = rt.StackPush(frames, uint64(14))
+			stmtListStack = rt.StackPush(stmtListStack, elseS4)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(13) {
+			renderList16 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render31 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return render31 + "; " + renderList16
+			}
+			strStack = rt.StackPush(strStack, render31+"; "+renderList16)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		renderList17 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		render32 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		renderList18 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		if len(frames) == 0 {
+			return "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}"
+		}
+		strStack = rt.StackPush(strStack, "if "+render32+" { "+renderList18+"} else { "+renderList17+"}")
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
 // StmtRender is Lean's `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168).
 func StmtRender(x Stmt) string {
-	switch x := x.(type) {
-	case StmtAssign:
-		x2 := x.X
-		e := x.E
-		return x2 + " := " + ExprRender(e)
-	case StmtIfPos:
-		cond := x.Cond
-		thenS := x.ThenS
-		elseS := x.ElseS
-		return "if " + ExprRender(cond) + " { " + StmtRenderList(thenS) + "} else { " + StmtRenderList(elseS) + "}"
-	case StmtSkip:
-		return "skip"
-	default:
-		panic(rt.ErrUnreachable)
+	frames := []uint64{}
+	exprStack := []Expr{}
+	strStack := []string{}
+	stmtListStack := [][]Stmt{}
+	stmtStack := []Stmt{}
+	stmtStack = rt.StackPush(stmtStack, x)
+	pc := uint64(1)
+	for {
+		if pc == uint64(0) {
+			x4 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			switch x4 := x4.(type) {
+			case ExprLit:
+				n2 := x4.N
+				if len(frames) == 0 {
+					return n2.String()
+				}
+				strStack = rt.StackPush(strStack, n2.String())
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprVar:
+				x5 := x4.X
+				if len(frames) == 0 {
+					return x5
+				}
+				strStack = rt.StackPush(strStack, x5)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprAdd:
+				a3 := x4.A
+				b3 := x4.B
+				exprStack = rt.StackPush(exprStack, b3)
+				frames = rt.StackPush(frames, uint64(3))
+				exprStack = rt.StackPush(exprStack, a3)
+				pc = uint64(0)
+				continue
+			case ExprMul:
+				a4 := x4.A
+				b4 := x4.B
+				exprStack = rt.StackPush(exprStack, b4)
+				frames = rt.StackPush(frames, uint64(4))
+				exprStack = rt.StackPush(exprStack, a4)
+				pc = uint64(0)
+				continue
+			case ExprBlock:
+				body2 := x4.Body
+				result2 := x4.Result
+				exprStack = rt.StackPush(exprStack, result2)
+				frames = rt.StackPush(frames, uint64(5))
+				stmtListStack = rt.StackPush(stmtListStack, body2)
+				pc = uint64(2)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(1) {
+			x6 := rt.StackTop(stmtStack)
+			stmtStack = rt.StackPop(stmtStack)
+			switch x6 := x6.(type) {
+			case StmtAssign:
+				x7 := x6.X
+				e2 := x6.E
+				strStack = rt.StackPush(strStack, x7)
+				frames = rt.StackPush(frames, uint64(6))
+				exprStack = rt.StackPush(exprStack, e2)
+				pc = uint64(0)
+				continue
+			case StmtIfPos:
+				cond2 := x6.Cond
+				thenS2 := x6.ThenS
+				elseS2 := x6.ElseS
+				stmtListStack = rt.StackPush(stmtListStack, thenS2)
+				stmtListStack = rt.StackPush(stmtListStack, elseS2)
+				frames = rt.StackPush(frames, uint64(7))
+				exprStack = rt.StackPush(exprStack, cond2)
+				pc = uint64(0)
+				continue
+			case StmtSkip:
+				if len(frames) == 0 {
+					return "skip"
+				}
+				strStack = rt.StackPush(strStack, "skip")
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(2) {
+			x8 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			if len(x8) == 0 {
+				if len(frames) == 0 {
+					return ""
+				}
+				strStack = rt.StackPush(strStack, "")
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x8[0]
+			tail2 := x8[1:]
+			stmtListStack = rt.StackPush(stmtListStack, tail2)
+			frames = rt.StackPush(frames, uint64(8))
+			stmtStack = rt.StackPush(stmtStack, head2)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(3) {
+			render17 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			b5 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, render17)
+			frames = rt.StackPush(frames, uint64(9))
+			exprStack = rt.StackPush(exprStack, b5)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(4) {
+			render19 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			b6 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, render19)
+			frames = rt.StackPush(frames, uint64(10))
+			exprStack = rt.StackPush(exprStack, b6)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(5) {
+			renderList9 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			result3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, renderList9)
+			frames = rt.StackPush(frames, uint64(11))
+			exprStack = rt.StackPush(exprStack, result3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(6) {
+			render22 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			x9 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return x9 + " := " + render22
+			}
+			strStack = rt.StackPush(strStack, x9+" := "+render22)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(7) {
+			render23 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			elseS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			thenS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			strStack = rt.StackPush(strStack, render23)
+			stmtListStack = rt.StackPush(stmtListStack, elseS3)
+			frames = rt.StackPush(frames, uint64(12))
+			stmtListStack = rt.StackPush(stmtListStack, thenS3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(8) {
+			render24 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			tail3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			strStack = rt.StackPush(strStack, render24)
+			frames = rt.StackPush(frames, uint64(13))
+			stmtListStack = rt.StackPush(stmtListStack, tail3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(9) {
+			render25 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render26 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return "(" + render26 + " + " + render25 + ")"
+			}
+			strStack = rt.StackPush(strStack, "("+render26+" + "+render25+")")
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(10) {
+			render27 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render28 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return render28 + " * " + render27
+			}
+			strStack = rt.StackPush(strStack, render28+" * "+render27)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(11) {
+			render29 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			renderList13 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return "{ " + renderList13 + render29 + " }"
+			}
+			strStack = rt.StackPush(strStack, "{ "+renderList13+render29+" }")
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(12) {
+			renderList14 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			elseS4 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			render30 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			strStack = rt.StackPush(strStack, renderList14)
+			strStack = rt.StackPush(strStack, render30)
+			frames = rt.StackPush(frames, uint64(14))
+			stmtListStack = rt.StackPush(stmtListStack, elseS4)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(13) {
+			renderList16 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render31 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return render31 + "; " + renderList16
+			}
+			strStack = rt.StackPush(strStack, render31+"; "+renderList16)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		renderList17 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		render32 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		renderList18 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		if len(frames) == 0 {
+			return "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}"
+		}
+		strStack = rt.StackPush(strStack, "if "+render32+" { "+renderList18+"} else { "+renderList17+"}")
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
 // StmtRenderList is Lean's `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172).
 func StmtRenderList(x []Stmt) string {
-	headStack := []Stmt{}
-	depth := rt.NatOf(0)
-	i := 0
+	frames := []uint64{}
+	exprStack := []Expr{}
+	strStack := []string{}
+	stmtListStack := [][]Stmt{}
+	stmtStack := []Stmt{}
+	stmtListStack = rt.StackPush(stmtListStack, x)
+	pc := uint64(2)
 	for {
-		if i >= len(x) {
-			result := ""
-			for {
-				if depth.IsZero() {
-					return result
+		if pc == uint64(0) {
+			x4 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			switch x4 := x4.(type) {
+			case ExprLit:
+				n2 := x4.N
+				if len(frames) == 0 {
+					return n2.String()
 				}
-				depth = depth.Sub(rt.NatOf(1))
-				head2 := rt.StackTop(headStack)
-				headStack = rt.StackPop(headStack)
-				r2 := result
-				result = StmtRender(head2) + "; " + r2
+				strStack = rt.StackPush(strStack, n2.String())
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprVar:
+				x5 := x4.X
+				if len(frames) == 0 {
+					return x5
+				}
+				strStack = rt.StackPush(strStack, x5)
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case ExprAdd:
+				a3 := x4.A
+				b3 := x4.B
+				exprStack = rt.StackPush(exprStack, b3)
+				frames = rt.StackPush(frames, uint64(3))
+				exprStack = rt.StackPush(exprStack, a3)
+				pc = uint64(0)
+				continue
+			case ExprMul:
+				a4 := x4.A
+				b4 := x4.B
+				exprStack = rt.StackPush(exprStack, b4)
+				frames = rt.StackPush(frames, uint64(4))
+				exprStack = rt.StackPush(exprStack, a4)
+				pc = uint64(0)
+				continue
+			case ExprBlock:
+				body2 := x4.Body
+				result2 := x4.Result
+				exprStack = rt.StackPush(exprStack, result2)
+				frames = rt.StackPush(frames, uint64(5))
+				stmtListStack = rt.StackPush(stmtListStack, body2)
+				pc = uint64(2)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
 			}
 		}
-		head := x[i]
-		headStack = rt.StackPush(headStack, head)
-		depth = depth.Add(rt.NatOf(1))
-		i = i + 1
+		if pc == uint64(1) {
+			x6 := rt.StackTop(stmtStack)
+			stmtStack = rt.StackPop(stmtStack)
+			switch x6 := x6.(type) {
+			case StmtAssign:
+				x7 := x6.X
+				e2 := x6.E
+				strStack = rt.StackPush(strStack, x7)
+				frames = rt.StackPush(frames, uint64(6))
+				exprStack = rt.StackPush(exprStack, e2)
+				pc = uint64(0)
+				continue
+			case StmtIfPos:
+				cond2 := x6.Cond
+				thenS2 := x6.ThenS
+				elseS2 := x6.ElseS
+				stmtListStack = rt.StackPush(stmtListStack, thenS2)
+				stmtListStack = rt.StackPush(stmtListStack, elseS2)
+				frames = rt.StackPush(frames, uint64(7))
+				exprStack = rt.StackPush(exprStack, cond2)
+				pc = uint64(0)
+				continue
+			case StmtSkip:
+				if len(frames) == 0 {
+					return "skip"
+				}
+				strStack = rt.StackPush(strStack, "skip")
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(2) {
+			x8 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			if len(x8) == 0 {
+				if len(frames) == 0 {
+					return ""
+				}
+				strStack = rt.StackPush(strStack, "")
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			head2 := x8[0]
+			tail2 := x8[1:]
+			stmtListStack = rt.StackPush(stmtListStack, tail2)
+			frames = rt.StackPush(frames, uint64(8))
+			stmtStack = rt.StackPush(stmtStack, head2)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(3) {
+			render17 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			b5 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, render17)
+			frames = rt.StackPush(frames, uint64(9))
+			exprStack = rt.StackPush(exprStack, b5)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(4) {
+			render19 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			b6 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, render19)
+			frames = rt.StackPush(frames, uint64(10))
+			exprStack = rt.StackPush(exprStack, b6)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(5) {
+			renderList9 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			result3 := rt.StackTop(exprStack)
+			exprStack = rt.StackPop(exprStack)
+			strStack = rt.StackPush(strStack, renderList9)
+			frames = rt.StackPush(frames, uint64(11))
+			exprStack = rt.StackPush(exprStack, result3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(6) {
+			render22 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			x9 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return x9 + " := " + render22
+			}
+			strStack = rt.StackPush(strStack, x9+" := "+render22)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(7) {
+			render23 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			elseS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			thenS3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			strStack = rt.StackPush(strStack, render23)
+			stmtListStack = rt.StackPush(stmtListStack, elseS3)
+			frames = rt.StackPush(frames, uint64(12))
+			stmtListStack = rt.StackPush(stmtListStack, thenS3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(8) {
+			render24 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			tail3 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			strStack = rt.StackPush(strStack, render24)
+			frames = rt.StackPush(frames, uint64(13))
+			stmtListStack = rt.StackPush(stmtListStack, tail3)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(9) {
+			render25 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render26 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return "(" + render26 + " + " + render25 + ")"
+			}
+			strStack = rt.StackPush(strStack, "("+render26+" + "+render25+")")
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(10) {
+			render27 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render28 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return render28 + " * " + render27
+			}
+			strStack = rt.StackPush(strStack, render28+" * "+render27)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(11) {
+			render29 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			renderList13 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return "{ " + renderList13 + render29 + " }"
+			}
+			strStack = rt.StackPush(strStack, "{ "+renderList13+render29+" }")
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if pc == uint64(12) {
+			renderList14 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			elseS4 := rt.StackTop(stmtListStack)
+			stmtListStack = rt.StackPop(stmtListStack)
+			render30 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			strStack = rt.StackPush(strStack, renderList14)
+			strStack = rt.StackPush(strStack, render30)
+			frames = rt.StackPush(frames, uint64(14))
+			stmtListStack = rt.StackPush(stmtListStack, elseS4)
+			pc = uint64(2)
+			continue
+		}
+		if pc == uint64(13) {
+			renderList16 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			render31 := rt.StackTop(strStack)
+			strStack = rt.StackPop(strStack)
+			if len(frames) == 0 {
+				return render31 + "; " + renderList16
+			}
+			strStack = rt.StackPush(strStack, render31+"; "+renderList16)
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		renderList17 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		render32 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		renderList18 := rt.StackTop(strStack)
+		strStack = rt.StackPop(strStack)
+		if len(frames) == 0 {
+			return "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}"
+		}
+		strStack = rt.StackPush(strStack, "if "+render32+" { "+renderList18+"} else { "+renderList17+"}")
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
@@ -911,60 +2625,308 @@ func ExprChain(n rt.Nat) Expr {
 
 // EvenOfNat is Lean's `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186).
 func EvenOfNat(x rt.Nat) Even {
-	if x.IsZero() {
-		return EvenZero{}
+	frames := []uint64{}
+	natStack := []rt.Nat{}
+	evenStack := []Even{}
+	oddStack := []Odd{}
+	natStack = rt.StackPush(natStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			if x2.IsZero() {
+				if len(frames) == 0 {
+					return EvenZero{}
+				}
+				evenStack = rt.StackPush(evenStack, Even(EvenZero{}))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			n2 := x2.Sub(rt.NatOf(1))
+			frames = rt.StackPush(frames, uint64(2))
+			natStack = rt.StackPush(natStack, n2)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(1) {
+			x3 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			if x3.IsZero() {
+				oddStack = rt.StackPush(oddStack, Odd(OddSucc{E: EvenZero{}, Alt: rt.None[Even]()}))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			n3 := x3.Sub(rt.NatOf(1))
+			natStack = rt.StackPush(natStack, n3)
+			frames = rt.StackPush(frames, uint64(3))
+			natStack = rt.StackPush(natStack, n3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(2) {
+			ofNat3 := rt.StackTop(oddStack)
+			oddStack = rt.StackPop(oddStack)
+			if len(frames) == 0 {
+				return EvenSucc{O: ofNat3}
+			}
+			evenStack = rt.StackPush(evenStack, Even(EvenSucc{O: ofNat3}))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		x6 := rt.StackTop(evenStack)
+		evenStack = rt.StackPop(evenStack)
+		n4 := rt.StackTop(natStack)
+		natStack = rt.StackPop(natStack)
+		if n4.Mod(rt.NatOf(3)).IsZero() {
+			oddStack = rt.StackPush(oddStack, Odd(OddSucc{E: x6, Alt: rt.Some(Even(EvenZero{}))}))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		oddStack = rt.StackPush(oddStack, Odd(OddSucc{E: x6, Alt: rt.None[Even]()}))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
-	n := x.Sub(rt.NatOf(1))
-	return EvenSucc{O: OddOfNat(n)}
 }
 
 // OddOfNat is Lean's `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189).
 func OddOfNat(x rt.Nat) Odd {
-	if x.IsZero() {
-		return OddSucc{E: EvenZero{}, Alt: rt.None[Even]()}
+	frames := []uint64{}
+	natStack := []rt.Nat{}
+	evenStack := []Even{}
+	oddStack := []Odd{}
+	natStack = rt.StackPush(natStack, x)
+	pc := uint64(1)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			if x2.IsZero() {
+				evenStack = rt.StackPush(evenStack, Even(EvenZero{}))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			n2 := x2.Sub(rt.NatOf(1))
+			frames = rt.StackPush(frames, uint64(2))
+			natStack = rt.StackPush(natStack, n2)
+			pc = uint64(1)
+			continue
+		}
+		if pc == uint64(1) {
+			x3 := rt.StackTop(natStack)
+			natStack = rt.StackPop(natStack)
+			if x3.IsZero() {
+				if len(frames) == 0 {
+					return OddSucc{E: EvenZero{}, Alt: rt.None[Even]()}
+				}
+				oddStack = rt.StackPush(oddStack, Odd(OddSucc{E: EvenZero{}, Alt: rt.None[Even]()}))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			}
+			n3 := x3.Sub(rt.NatOf(1))
+			natStack = rt.StackPush(natStack, n3)
+			frames = rt.StackPush(frames, uint64(3))
+			natStack = rt.StackPush(natStack, n3)
+			pc = uint64(0)
+			continue
+		}
+		if pc == uint64(2) {
+			ofNat3 := rt.StackTop(oddStack)
+			oddStack = rt.StackPop(oddStack)
+			evenStack = rt.StackPush(evenStack, Even(EvenSucc{O: ofNat3}))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		x6 := rt.StackTop(evenStack)
+		evenStack = rt.StackPop(evenStack)
+		n4 := rt.StackTop(natStack)
+		natStack = rt.StackPop(natStack)
+		if n4.Mod(rt.NatOf(3)).IsZero() {
+			if len(frames) == 0 {
+				return OddSucc{E: x6, Alt: rt.Some(Even(EvenZero{}))}
+			}
+			oddStack = rt.StackPush(oddStack, Odd(OddSucc{E: x6, Alt: rt.Some(Even(EvenZero{}))}))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		if len(frames) == 0 {
+			return OddSucc{E: x6, Alt: rt.None[Even]()}
+		}
+		oddStack = rt.StackPush(oddStack, Odd(OddSucc{E: x6, Alt: rt.None[Even]()}))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
-	n := x.Sub(rt.NatOf(1))
-	x5 := EvenOfNat(n)
-	if n.Mod(rt.NatOf(3)).IsZero() {
-		return OddSucc{E: x5, Alt: rt.Some(Even(EvenZero{}))}
-	}
-	return OddSucc{E: x5, Alt: rt.None[Even]()}
 }
 
 // EvenCount is Lean's `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195).
 func EvenCount(x Even) rt.Pair[rt.Nat, rt.Nat] {
-	switch x := x.(type) {
-	case EvenZero:
-		return rt.PairOf(rt.NatOf(1), rt.NatOf(0))
-	case EvenSucc:
-		o := x.O
-		x5 := OddCount(o)
-		fst := x5.Fst
-		snd := x5.Snd
-		return rt.PairOf(fst.Add(rt.NatOf(1)), snd)
-	default:
-		panic(rt.ErrUnreachable)
+	frames := []uint64{}
+	evenStack := []Even{}
+	pairStack := []rt.Pair[rt.Nat, rt.Nat]{}
+	oddStack := []Odd{}
+	evenOptStack := []rt.Option[Even]{}
+	evenStack = rt.StackPush(evenStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x3 := rt.StackTop(evenStack)
+			evenStack = rt.StackPop(evenStack)
+			switch x3 := x3.(type) {
+			case EvenZero:
+				if len(frames) == 0 {
+					return rt.PairOf(rt.NatOf(1), rt.NatOf(0))
+				}
+				pairStack = rt.StackPush(pairStack, rt.PairOf(rt.NatOf(1), rt.NatOf(0)))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case EvenSucc:
+				o2 := x3.O
+				frames = rt.StackPush(frames, uint64(2))
+				oddStack = rt.StackPush(oddStack, o2)
+				pc = uint64(1)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(1) {
+			x6 := rt.StackTop(oddStack)
+			oddStack = rt.StackPop(oddStack)
+			switch x6 := x6.(type) {
+			case OddSucc:
+				e2 := x6.E
+				alt2 := x6.Alt
+				evenOptStack = rt.StackPush(evenOptStack, alt2)
+				frames = rt.StackPush(frames, uint64(3))
+				evenStack = rt.StackPush(evenStack, e2)
+				pc = uint64(0)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(2) {
+			x8 := rt.StackTop(pairStack)
+			pairStack = rt.StackPop(pairStack)
+			fst4 := x8.Fst
+			snd4 := x8.Snd
+			if len(frames) == 0 {
+				return rt.PairOf(fst4.Add(rt.NatOf(1)), snd4)
+			}
+			pairStack = rt.StackPush(pairStack, rt.PairOf(fst4.Add(rt.NatOf(1)), snd4))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		x9 := rt.StackTop(pairStack)
+		pairStack = rt.StackPop(pairStack)
+		alt3 := rt.StackTop(evenOptStack)
+		evenOptStack = rt.StackPop(evenOptStack)
+		fst5 := x9.Fst
+		snd5 := x9.Snd
+		var y3 rt.Nat
+		if alt3.IsSome() {
+			y3 = rt.NatOf(1)
+		} else {
+			y3 = rt.NatOf(0)
+		}
+		if len(frames) == 0 {
+			return rt.PairOf(fst5.Add(rt.NatOf(1)), snd5.Add(y3))
+		}
+		pairStack = rt.StackPush(pairStack, rt.PairOf(fst5.Add(rt.NatOf(1)), snd5.Add(y3)))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 
 // OddCount is Lean's `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199).
 func OddCount(x Odd) rt.Pair[rt.Nat, rt.Nat] {
-	switch x := x.(type) {
-	case OddSucc:
-		e := x.E
-		alt := x.Alt
-		x2 := EvenCount(e)
-		fst := x2.Fst
-		snd := x2.Snd
-		var y rt.Nat
-		if alt.IsSome() {
-			y = rt.NatOf(1)
-		} else {
-			y = rt.NatOf(0)
+	frames := []uint64{}
+	evenStack := []Even{}
+	pairStack := []rt.Pair[rt.Nat, rt.Nat]{}
+	oddStack := []Odd{}
+	evenOptStack := []rt.Option[Even]{}
+	oddStack = rt.StackPush(oddStack, x)
+	pc := uint64(1)
+	for {
+		if pc == uint64(0) {
+			x3 := rt.StackTop(evenStack)
+			evenStack = rt.StackPop(evenStack)
+			switch x3 := x3.(type) {
+			case EvenZero:
+				if len(frames) == 0 {
+					return rt.PairOf(rt.NatOf(1), rt.NatOf(0))
+				}
+				pairStack = rt.StackPush(pairStack, rt.PairOf(rt.NatOf(1), rt.NatOf(0)))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case EvenSucc:
+				o2 := x3.O
+				frames = rt.StackPush(frames, uint64(2))
+				oddStack = rt.StackPush(oddStack, o2)
+				pc = uint64(1)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
 		}
-		return rt.PairOf(fst.Add(rt.NatOf(1)), snd.Add(y))
-	default:
-		panic(rt.ErrUnreachable)
+		if pc == uint64(1) {
+			x6 := rt.StackTop(oddStack)
+			oddStack = rt.StackPop(oddStack)
+			switch x6 := x6.(type) {
+			case OddSucc:
+				e2 := x6.E
+				alt2 := x6.Alt
+				evenOptStack = rt.StackPush(evenOptStack, alt2)
+				frames = rt.StackPush(frames, uint64(3))
+				evenStack = rt.StackPush(evenStack, e2)
+				pc = uint64(0)
+				continue
+			default:
+				panic(rt.ErrUnreachable)
+			}
+		}
+		if pc == uint64(2) {
+			x8 := rt.StackTop(pairStack)
+			pairStack = rt.StackPop(pairStack)
+			fst4 := x8.Fst
+			snd4 := x8.Snd
+			if len(frames) == 0 {
+				return rt.PairOf(fst4.Add(rt.NatOf(1)), snd4)
+			}
+			pairStack = rt.StackPush(pairStack, rt.PairOf(fst4.Add(rt.NatOf(1)), snd4))
+			pc = rt.StackTop(frames)
+			frames = rt.StackPop(frames)
+			continue
+		}
+		x9 := rt.StackTop(pairStack)
+		pairStack = rt.StackPop(pairStack)
+		alt3 := rt.StackTop(evenOptStack)
+		evenOptStack = rt.StackPop(evenOptStack)
+		fst5 := x9.Fst
+		snd5 := x9.Snd
+		var y3 rt.Nat
+		if alt3.IsSome() {
+			y3 = rt.NatOf(1)
+		} else {
+			y3 = rt.NatOf(0)
+		}
+		if len(frames) == 0 {
+			return rt.PairOf(fst5.Add(rt.NatOf(1)), snd5.Add(y3))
+		}
+		pairStack = rt.StackPush(pairStack, rt.PairOf(fst5.Add(rt.NatOf(1)), snd5.Add(y3)))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
 	}
 }
 

@@ -35,56 +35,162 @@ export type Odd =
 export type Chain =
   | { readonly tag: "link"; readonly n: bigint; readonly next: Chain | null };
 
-/** Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112) */
-function Value_sum_forInLoop(_as2: readonly Value[], as_: readonly Value[], b: bigint): bigint {
-  let i: number = 0;
-  while (true) {
-    if (i >= as_.length) {
-      return b;
-    } else {
-      const head: Value = as_[i]!;
-      [i, b] = [i + 1, b + Value_sum(head)];
-      continue;
-    }
-  }
-}
-
 /** Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59) */
 export function Tree_size(x: Tree): bigint {
-  switch (x.tag) {
-    case "node": {
-      const children = x.children;
-      return 1n + Tree_sizeList(children);
+  let frames: readonly number[] = rt.stackNew();
+  let treeStack: readonly Tree[] = rt.stackNew();
+  let treeListStack: ReadonlyArray<readonly Tree[]> = rt.stackNew();
+  let natStack: readonly bigint[] = rt.stackNew();
+  treeStack = rt.stackPush(treeStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x2 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      switch (x2.tag) {
+        case "node": {
+          const children2 = x2.children;
+          frames = rt.stackPush(frames, 2);
+          treeListStack = rt.stackPush(treeListStack, children2);
+          pc = 1;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const x3 = rt.stackTop(treeListStack);
+      treeListStack = rt.stackPop(treeListStack);
+      if (x3.length === 0) {
+        if (frames.length === 0) {
+          return 0n;
+        } else {
+          natStack = rt.stackPush(natStack, 0n);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x3[0] as Tree;
+        const tail2 = x3.slice(1);
+        treeListStack = rt.stackPush(treeListStack, tail2);
+        frames = rt.stackPush(frames, 3);
+        treeStack = rt.stackPush(treeStack, head2);
+        pc = 0;
+        continue;
+      }
+    } else if (pc === 2) {
+      const sizeList5 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (frames.length === 0) {
+        return 1n + sizeList5;
+      } else {
+        natStack = rt.stackPush(natStack, 1n + sizeList5);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 3) {
+      const size3 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      const tail3 = rt.stackTop(treeListStack);
+      treeListStack = rt.stackPop(treeListStack);
+      natStack = rt.stackPush(natStack, size3);
+      frames = rt.stackPush(frames, 4);
+      treeListStack = rt.stackPush(treeListStack, tail3);
+      pc = 1;
+      continue;
+    } else {
+      const sizeList7 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      const size4 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (frames.length === 0) {
+        return size4 + sizeList7;
+      } else {
+        natStack = rt.stackPush(natStack, size4 + sizeList7);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
 
 /** Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62) */
 export function Tree_sizeList(x: readonly Tree[]): bigint {
-  let headStack: readonly Tree[] = rt.stackNew();
-  let depth: bigint = 0n;
-  let i: number = 0;
+  let frames: readonly number[] = rt.stackNew();
+  let treeStack: readonly Tree[] = rt.stackNew();
+  let treeListStack: ReadonlyArray<readonly Tree[]> = rt.stackNew();
+  let natStack: readonly bigint[] = rt.stackNew();
+  treeListStack = rt.stackPush(treeListStack, x);
+  let pc: number = 1;
   while (true) {
-    if (i >= x.length) {
-      let result: bigint = 0n;
-      while (true) {
-        if (depth === 0n) {
-          return result;
-        } else {
-          depth = rt.natSub(depth, 1n);
-          const head2 = rt.stackTop(headStack);
-          headStack = rt.stackPop(headStack);
-          const r2 = result;
-          result = Tree_size(head2) + r2;
+    if (pc === 0) {
+      const x2 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      switch (x2.tag) {
+        case "node": {
+          const children2 = x2.children;
+          frames = rt.stackPush(frames, 2);
+          treeListStack = rt.stackPush(treeListStack, children2);
+          pc = 1;
           continue;
         }
       }
-    } else {
-      const head: Tree = x[i]!;
-      headStack = rt.stackPush(headStack, head);
-      depth = depth + 1n;
-      i = i + 1;
+    } else if (pc === 1) {
+      const x3 = rt.stackTop(treeListStack);
+      treeListStack = rt.stackPop(treeListStack);
+      if (x3.length === 0) {
+        if (frames.length === 0) {
+          return 0n;
+        } else {
+          natStack = rt.stackPush(natStack, 0n);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x3[0] as Tree;
+        const tail2 = x3.slice(1);
+        treeListStack = rt.stackPush(treeListStack, tail2);
+        frames = rt.stackPush(frames, 3);
+        treeStack = rt.stackPush(treeStack, head2);
+        pc = 0;
+        continue;
+      }
+    } else if (pc === 2) {
+      const sizeList5 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (frames.length === 0) {
+        return 1n + sizeList5;
+      } else {
+        natStack = rt.stackPush(natStack, 1n + sizeList5);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 3) {
+      const size3 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      const tail3 = rt.stackTop(treeListStack);
+      treeListStack = rt.stackPop(treeListStack);
+      natStack = rt.stackPush(natStack, size3);
+      frames = rt.stackPush(frames, 4);
+      treeListStack = rt.stackPush(treeListStack, tail3);
+      pc = 1;
       continue;
+    } else {
+      const sizeList7 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      const size4 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (frames.length === 0) {
+        return size4 + sizeList7;
+      } else {
+        natStack = rt.stackPush(natStack, size4 + sizeList7);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
@@ -251,54 +357,284 @@ export function Value_renderPairs(x: ReadonlyArray<readonly [string, Value]>): r
 
 /** Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112) */
 export function Value_sum(x: Value): bigint {
-  switch (x.tag) {
-    case "num": {
-      const n = x.n;
-      return n;
-    }
-    case "arr": {
-      const xs = x.xs;
-      const s = 0n;
-      const x3 = xs;
-      return Value_sum_forInLoop(x3, x3, s);
-    }
-    case "obj": {
-      const kvs = x.kvs;
-      return Value_sumPairs(kvs);
-    }
-    default: {
-      return 0n;
+  let frames: readonly number[] = rt.stackNew();
+  let valueStack: readonly Value[] = rt.stackNew();
+  let intStack: readonly bigint[] = rt.stackNew();
+  let valueListStack: ReadonlyArray<readonly Value[]> = rt.stackNew();
+  let pairListStack: ReadonlyArray<ReadonlyArray<readonly [string, Value]>> = rt.stackNew();
+  valueStack = rt.stackPush(valueStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x2 = rt.stackTop(valueStack);
+      valueStack = rt.stackPop(valueStack);
+      switch (x2.tag) {
+        case "num": {
+          const n2 = x2.n;
+          if (frames.length === 0) {
+            return n2;
+          } else {
+            intStack = rt.stackPush(intStack, n2);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "arr": {
+          const xs2 = x2.xs;
+          const s2 = 0n;
+          const x4 = xs2;
+          valueListStack = rt.stackPush(valueListStack, x4);
+          valueListStack = rt.stackPush(valueListStack, x4);
+          intStack = rt.stackPush(intStack, s2);
+          pc = 2;
+          continue;
+        }
+        case "obj": {
+          const kvs2 = x2.kvs;
+          pairListStack = rt.stackPush(pairListStack, kvs2);
+          pc = 1;
+          continue;
+        }
+        default: {
+          if (frames.length === 0) {
+            return 0n;
+          } else {
+            intStack = rt.stackPush(intStack, 0n);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+      }
+    } else if (pc === 1) {
+      const x5 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (x5.length === 0) {
+        if (frames.length === 0) {
+          return 0n;
+        } else {
+          intStack = rt.stackPush(intStack, 0n);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x5[0] as readonly [string, Value];
+        const tail2 = x5.slice(1);
+        const snd2 = head2[1];
+        pairListStack = rt.stackPush(pairListStack, tail2);
+        frames = rt.stackPush(frames, 3);
+        valueStack = rt.stackPush(valueStack, snd2);
+        pc = 0;
+        continue;
+      }
+    } else if (pc === 2) {
+      const b2 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const as_2 = rt.stackTop(valueListStack);
+      valueListStack = rt.stackPop(valueListStack);
+      const as3 = rt.stackTop(valueListStack);
+      valueListStack = rt.stackPop(valueListStack);
+      if (as_2.length === 0) {
+        if (frames.length === 0) {
+          return b2;
+        } else {
+          intStack = rt.stackPush(intStack, b2);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head3 = as_2[0] as Value;
+        const tail3 = as_2.slice(1);
+        valueListStack = rt.stackPush(valueListStack, as3);
+        intStack = rt.stackPush(intStack, b2);
+        valueListStack = rt.stackPush(valueListStack, tail3);
+        frames = rt.stackPush(frames, 4);
+        valueStack = rt.stackPush(valueStack, head3);
+        pc = 0;
+        continue;
+      }
+    } else if (pc === 3) {
+      const sum5 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const tail4 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      intStack = rt.stackPush(intStack, sum5);
+      frames = rt.stackPush(frames, 5);
+      pairListStack = rt.stackPush(pairListStack, tail4);
+      pc = 1;
+      continue;
+    } else if (pc === 4) {
+      const sum6 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const tail5 = rt.stackTop(valueListStack);
+      valueListStack = rt.stackPop(valueListStack);
+      const b3 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const as4 = rt.stackTop(valueListStack);
+      valueListStack = rt.stackPop(valueListStack);
+      valueListStack = rt.stackPush(valueListStack, as4);
+      valueListStack = rt.stackPush(valueListStack, tail5);
+      intStack = rt.stackPush(intStack, b3 + sum6);
+      pc = 2;
+      continue;
+    } else {
+      const sumPairs4 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const sum7 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      if (frames.length === 0) {
+        return sum7 + sumPairs4;
+      } else {
+        intStack = rt.stackPush(intStack, sum7 + sumPairs4);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
 
 /** Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122) */
 export function Value_sumPairs(x: ReadonlyArray<readonly [string, Value]>): bigint {
-  let sndStack: readonly Value[] = rt.stackNew();
-  let depth: bigint = 0n;
-  let i: number = 0;
+  let frames: readonly number[] = rt.stackNew();
+  let valueStack: readonly Value[] = rt.stackNew();
+  let intStack: readonly bigint[] = rt.stackNew();
+  let valueListStack: ReadonlyArray<readonly Value[]> = rt.stackNew();
+  let pairListStack: ReadonlyArray<ReadonlyArray<readonly [string, Value]>> = rt.stackNew();
+  pairListStack = rt.stackPush(pairListStack, x);
+  let pc: number = 1;
   while (true) {
-    if (i >= x.length) {
-      let result: bigint = 0n;
-      while (true) {
-        if (depth === 0n) {
-          return result;
-        } else {
-          depth = rt.natSub(depth, 1n);
-          const snd2 = rt.stackTop(sndStack);
-          sndStack = rt.stackPop(sndStack);
-          const r2 = result;
-          result = Value_sum(snd2) + r2;
+    if (pc === 0) {
+      const x2 = rt.stackTop(valueStack);
+      valueStack = rt.stackPop(valueStack);
+      switch (x2.tag) {
+        case "num": {
+          const n2 = x2.n;
+          if (frames.length === 0) {
+            return n2;
+          } else {
+            intStack = rt.stackPush(intStack, n2);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "arr": {
+          const xs2 = x2.xs;
+          const s2 = 0n;
+          const x4 = xs2;
+          valueListStack = rt.stackPush(valueListStack, x4);
+          valueListStack = rt.stackPush(valueListStack, x4);
+          intStack = rt.stackPush(intStack, s2);
+          pc = 2;
           continue;
         }
+        case "obj": {
+          const kvs2 = x2.kvs;
+          pairListStack = rt.stackPush(pairListStack, kvs2);
+          pc = 1;
+          continue;
+        }
+        default: {
+          if (frames.length === 0) {
+            return 0n;
+          } else {
+            intStack = rt.stackPush(intStack, 0n);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
       }
-    } else {
-      const head: readonly [string, Value] = x[i]!;
-      const snd = head[1];
-      sndStack = rt.stackPush(sndStack, snd);
-      depth = depth + 1n;
-      i = i + 1;
+    } else if (pc === 1) {
+      const x5 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (x5.length === 0) {
+        if (frames.length === 0) {
+          return 0n;
+        } else {
+          intStack = rt.stackPush(intStack, 0n);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x5[0] as readonly [string, Value];
+        const tail2 = x5.slice(1);
+        const snd2 = head2[1];
+        pairListStack = rt.stackPush(pairListStack, tail2);
+        frames = rt.stackPush(frames, 3);
+        valueStack = rt.stackPush(valueStack, snd2);
+        pc = 0;
+        continue;
+      }
+    } else if (pc === 2) {
+      const b2 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const as_2 = rt.stackTop(valueListStack);
+      valueListStack = rt.stackPop(valueListStack);
+      const as3 = rt.stackTop(valueListStack);
+      valueListStack = rt.stackPop(valueListStack);
+      if (as_2.length === 0) {
+        if (frames.length === 0) {
+          return b2;
+        } else {
+          intStack = rt.stackPush(intStack, b2);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head3 = as_2[0] as Value;
+        const tail3 = as_2.slice(1);
+        valueListStack = rt.stackPush(valueListStack, as3);
+        intStack = rt.stackPush(intStack, b2);
+        valueListStack = rt.stackPush(valueListStack, tail3);
+        frames = rt.stackPush(frames, 4);
+        valueStack = rt.stackPush(valueStack, head3);
+        pc = 0;
+        continue;
+      }
+    } else if (pc === 3) {
+      const sum5 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const tail4 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      intStack = rt.stackPush(intStack, sum5);
+      frames = rt.stackPush(frames, 5);
+      pairListStack = rt.stackPush(pairListStack, tail4);
+      pc = 1;
       continue;
+    } else if (pc === 4) {
+      const sum6 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const tail5 = rt.stackTop(valueListStack);
+      valueListStack = rt.stackPop(valueListStack);
+      const b3 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const as4 = rt.stackTop(valueListStack);
+      valueListStack = rt.stackPop(valueListStack);
+      valueListStack = rt.stackPush(valueListStack, as4);
+      valueListStack = rt.stackPush(valueListStack, tail5);
+      intStack = rt.stackPush(intStack, b3 + sum6);
+      pc = 2;
+      continue;
+    } else {
+      const sumPairs4 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const sum7 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      if (frames.length === 0) {
+        return sum7 + sumPairs4;
+      } else {
+        intStack = rt.stackPush(intStack, sum7 + sumPairs4);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
@@ -348,36 +684,247 @@ export function Value_get_(v: Value, k: string): Value | null {
 
 /** Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142) */
 export function Expr_eval(env: ReadonlyArray<readonly [string, bigint]>, x: Expr): bigint {
+  let frames: readonly number[] = rt.stackNew();
+  let exprStack: readonly Expr[] = rt.stackNew();
+  let pairListStack: ReadonlyArray<ReadonlyArray<readonly [string, bigint]>> = rt.stackNew();
+  let intStack: readonly bigint[] = rt.stackNew();
+  let stmtListStack: ReadonlyArray<readonly Stmt[]> = rt.stackNew();
+  let stmtStack: readonly Stmt[] = rt.stackNew();
+  let strStack: readonly string[] = rt.stackNew();
+  pairListStack = rt.stackPush(pairListStack, env);
+  exprStack = rt.stackPush(exprStack, x);
+  let pc: number = 0;
   while (true) {
-    switch (x.tag) {
-      case "lit": {
-        const n = x.n;
-        return n;
-      }
-      case "var": {
-        const x4 = x.x;
-        const x9 = rt.optionMap((x2: readonly [string, bigint]): bigint => x2[1], env.find((x5: readonly [string, bigint]): boolean => x5[0] === x4) ?? null);
-        if (x9 === null) {
-          return 0n;
-        } else {
-          const val = x9;
-          return val;
+    if (pc === 0) {
+      const x3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env2 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      switch (x3.tag) {
+        case "lit": {
+          const n2 = x3.n;
+          if (frames.length === 0) {
+            return n2;
+          } else {
+            intStack = rt.stackPush(intStack, n2);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "var": {
+          const x6 = x3.x;
+          const x7 = rt.optionMap((x8: readonly [string, bigint]): bigint => x8[1], env2.find((x10: readonly [string, bigint]): boolean => x10[0] === x6) ?? null);
+          if (x7 === null) {
+            if (frames.length === 0) {
+              return 0n;
+            } else {
+              intStack = rt.stackPush(intStack, 0n);
+              pc = rt.stackTop(frames);
+              frames = rt.stackPop(frames);
+              continue;
+            }
+          } else {
+            const val2 = x7;
+            if (frames.length === 0) {
+              return val2;
+            } else {
+              intStack = rt.stackPush(intStack, val2);
+              pc = rt.stackTop(frames);
+              frames = rt.stackPop(frames);
+              continue;
+            }
+          }
+        }
+        case "add": {
+          const a3 = x3.a;
+          const b3 = x3.b;
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, b3);
+          frames = rt.stackPush(frames, 3);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, a3);
+          pc = 0;
+          continue;
+        }
+        case "mul": {
+          const a4 = x3.a;
+          const b4 = x3.b;
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, b4);
+          frames = rt.stackPush(frames, 4);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, a4);
+          pc = 0;
+          continue;
+        }
+        case "block": {
+          const body2 = x3.body;
+          const result2 = x3.result;
+          exprStack = rt.stackPush(exprStack, result2);
+          frames = rt.stackPush(frames, 5);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          stmtListStack = rt.stackPush(stmtListStack, body2);
+          pc = 2;
+          continue;
         }
       }
-      case "add": {
-        const a = x.a;
-        const b = x.b;
-        return Expr_eval(env, a) + Expr_eval(env, b);
+    } else if (pc === 1) {
+      const x11 = rt.stackTop(stmtStack);
+      stmtStack = rt.stackPop(stmtStack);
+      const env3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      switch (x11.tag) {
+        case "assign": {
+          const x12 = x11.x;
+          const e2 = x11.e;
+          pairListStack = rt.stackPush(pairListStack, env3);
+          strStack = rt.stackPush(strStack, x12);
+          frames = rt.stackPush(frames, 6);
+          pairListStack = rt.stackPush(pairListStack, env3);
+          exprStack = rt.stackPush(exprStack, e2);
+          pc = 0;
+          continue;
+        }
+        case "ifPos": {
+          const cond2 = x11.cond;
+          const thenS2 = x11.thenS;
+          const elseS2 = x11.elseS;
+          pairListStack = rt.stackPush(pairListStack, env3);
+          stmtListStack = rt.stackPush(stmtListStack, thenS2);
+          stmtListStack = rt.stackPush(stmtListStack, elseS2);
+          frames = rt.stackPush(frames, 7);
+          pairListStack = rt.stackPush(pairListStack, env3);
+          exprStack = rt.stackPush(exprStack, cond2);
+          pc = 0;
+          continue;
+        }
+        case "skip": {
+          pairListStack = rt.stackPush(pairListStack, env3);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
       }
-      case "mul": {
-        const a2 = x.a;
-        const b2 = x.b;
-        return Expr_eval(env, a2) * Expr_eval(env, b2);
+    } else if (pc === 2) {
+      const x13 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const env4 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (x13.length === 0) {
+        pairListStack = rt.stackPush(pairListStack, env4);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      } else {
+        const head2 = x13[0] as Stmt;
+        const tail2 = x13.slice(1);
+        stmtListStack = rt.stackPush(stmtListStack, tail2);
+        frames = rt.stackPush(frames, 8);
+        pairListStack = rt.stackPush(pairListStack, env4);
+        stmtStack = rt.stackPush(stmtStack, head2);
+        pc = 1;
+        continue;
       }
-      case "block": {
-        const body = x.body;
-        const result = x.result;
-        [env, x] = [Stmt_execList(env, body), result];
+    } else if (pc === 3) {
+      const eval14 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const b5 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env5 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      intStack = rt.stackPush(intStack, eval14);
+      frames = rt.stackPush(frames, 9);
+      pairListStack = rt.stackPush(pairListStack, env5);
+      exprStack = rt.stackPush(exprStack, b5);
+      pc = 0;
+      continue;
+    } else if (pc === 4) {
+      const eval16 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const b6 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env6 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      intStack = rt.stackPush(intStack, eval16);
+      frames = rt.stackPush(frames, 10);
+      pairListStack = rt.stackPush(pairListStack, env6);
+      exprStack = rt.stackPush(exprStack, b6);
+      pc = 0;
+      continue;
+    } else if (pc === 5) {
+      const execList3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      const result3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      pairListStack = rt.stackPush(pairListStack, execList3);
+      exprStack = rt.stackPush(exprStack, result3);
+      pc = 0;
+      continue;
+    } else if (pc === 6) {
+      const eval18 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const x14 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const env7 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      pairListStack = rt.stackPush(pairListStack, [[x14, eval18] as const, ...env7]);
+      pc = rt.stackTop(frames);
+      frames = rt.stackPop(frames);
+      continue;
+    } else if (pc === 7) {
+      const eval19 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const elseS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const thenS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const env8 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (0n < eval19) {
+        pairListStack = rt.stackPush(pairListStack, env8);
+        stmtListStack = rt.stackPush(stmtListStack, thenS3);
+        pc = 2;
+        continue;
+      } else {
+        pairListStack = rt.stackPush(pairListStack, env8);
+        stmtListStack = rt.stackPush(stmtListStack, elseS3);
+        pc = 2;
+        continue;
+      }
+    } else if (pc === 8) {
+      const exec3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      const tail3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      pairListStack = rt.stackPush(pairListStack, exec3);
+      stmtListStack = rt.stackPush(stmtListStack, tail3);
+      pc = 2;
+      continue;
+    } else if (pc === 9) {
+      const eval20 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const eval21 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      if (frames.length === 0) {
+        return eval21 + eval20;
+      } else {
+        intStack = rt.stackPush(intStack, eval21 + eval20);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else {
+      const eval22 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const eval23 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      if (frames.length === 0) {
+        return eval23 * eval22;
+      } else {
+        intStack = rt.stackPush(intStack, eval23 * eval22);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
         continue;
       }
     }
@@ -386,37 +933,481 @@ export function Expr_eval(env: ReadonlyArray<readonly [string, bigint]>, x: Expr
 
 /** Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149) */
 export function Stmt_exec(env: ReadonlyArray<readonly [string, bigint]>, x: Stmt): ReadonlyArray<readonly [string, bigint]> {
-  switch (x.tag) {
-    case "assign": {
-      const x2 = x.x;
-      const e = x.e;
-      return [[x2, Expr_eval(env, e)] as const, ...env];
-    }
-    case "ifPos": {
-      const cond = x.cond;
-      const thenS = x.thenS;
-      const elseS = x.elseS;
-      if (0n < Expr_eval(env, cond)) {
-        return Stmt_execList(env, thenS);
-      } else {
-        return Stmt_execList(env, elseS);
+  let frames: readonly number[] = rt.stackNew();
+  let exprStack: readonly Expr[] = rt.stackNew();
+  let pairListStack: ReadonlyArray<ReadonlyArray<readonly [string, bigint]>> = rt.stackNew();
+  let intStack: readonly bigint[] = rt.stackNew();
+  let stmtListStack: ReadonlyArray<readonly Stmt[]> = rt.stackNew();
+  let stmtStack: readonly Stmt[] = rt.stackNew();
+  let strStack: readonly string[] = rt.stackNew();
+  pairListStack = rt.stackPush(pairListStack, env);
+  stmtStack = rt.stackPush(stmtStack, x);
+  let pc: number = 1;
+  while (true) {
+    if (pc === 0) {
+      const x3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env2 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      switch (x3.tag) {
+        case "lit": {
+          const n2 = x3.n;
+          intStack = rt.stackPush(intStack, n2);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+        case "var": {
+          const x6 = x3.x;
+          const x7 = rt.optionMap((x8: readonly [string, bigint]): bigint => x8[1], env2.find((x10: readonly [string, bigint]): boolean => x10[0] === x6) ?? null);
+          if (x7 === null) {
+            intStack = rt.stackPush(intStack, 0n);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          } else {
+            const val2 = x7;
+            intStack = rt.stackPush(intStack, val2);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "add": {
+          const a3 = x3.a;
+          const b3 = x3.b;
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, b3);
+          frames = rt.stackPush(frames, 3);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, a3);
+          pc = 0;
+          continue;
+        }
+        case "mul": {
+          const a4 = x3.a;
+          const b4 = x3.b;
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, b4);
+          frames = rt.stackPush(frames, 4);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, a4);
+          pc = 0;
+          continue;
+        }
+        case "block": {
+          const body2 = x3.body;
+          const result2 = x3.result;
+          exprStack = rt.stackPush(exprStack, result2);
+          frames = rt.stackPush(frames, 5);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          stmtListStack = rt.stackPush(stmtListStack, body2);
+          pc = 2;
+          continue;
+        }
       }
-    }
-    case "skip": {
-      return env;
+    } else if (pc === 1) {
+      const x11 = rt.stackTop(stmtStack);
+      stmtStack = rt.stackPop(stmtStack);
+      const env3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      switch (x11.tag) {
+        case "assign": {
+          const x12 = x11.x;
+          const e2 = x11.e;
+          pairListStack = rt.stackPush(pairListStack, env3);
+          strStack = rt.stackPush(strStack, x12);
+          frames = rt.stackPush(frames, 6);
+          pairListStack = rt.stackPush(pairListStack, env3);
+          exprStack = rt.stackPush(exprStack, e2);
+          pc = 0;
+          continue;
+        }
+        case "ifPos": {
+          const cond2 = x11.cond;
+          const thenS2 = x11.thenS;
+          const elseS2 = x11.elseS;
+          pairListStack = rt.stackPush(pairListStack, env3);
+          stmtListStack = rt.stackPush(stmtListStack, thenS2);
+          stmtListStack = rt.stackPush(stmtListStack, elseS2);
+          frames = rt.stackPush(frames, 7);
+          pairListStack = rt.stackPush(pairListStack, env3);
+          exprStack = rt.stackPush(exprStack, cond2);
+          pc = 0;
+          continue;
+        }
+        case "skip": {
+          if (frames.length === 0) {
+            return env3;
+          } else {
+            pairListStack = rt.stackPush(pairListStack, env3);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+      }
+    } else if (pc === 2) {
+      const x13 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const env4 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (x13.length === 0) {
+        if (frames.length === 0) {
+          return env4;
+        } else {
+          pairListStack = rt.stackPush(pairListStack, env4);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x13[0] as Stmt;
+        const tail2 = x13.slice(1);
+        stmtListStack = rt.stackPush(stmtListStack, tail2);
+        frames = rt.stackPush(frames, 8);
+        pairListStack = rt.stackPush(pairListStack, env4);
+        stmtStack = rt.stackPush(stmtStack, head2);
+        pc = 1;
+        continue;
+      }
+    } else if (pc === 3) {
+      const eval14 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const b5 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env5 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      intStack = rt.stackPush(intStack, eval14);
+      frames = rt.stackPush(frames, 9);
+      pairListStack = rt.stackPush(pairListStack, env5);
+      exprStack = rt.stackPush(exprStack, b5);
+      pc = 0;
+      continue;
+    } else if (pc === 4) {
+      const eval16 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const b6 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env6 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      intStack = rt.stackPush(intStack, eval16);
+      frames = rt.stackPush(frames, 10);
+      pairListStack = rt.stackPush(pairListStack, env6);
+      exprStack = rt.stackPush(exprStack, b6);
+      pc = 0;
+      continue;
+    } else if (pc === 5) {
+      const execList3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      const result3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      pairListStack = rt.stackPush(pairListStack, execList3);
+      exprStack = rt.stackPush(exprStack, result3);
+      pc = 0;
+      continue;
+    } else if (pc === 6) {
+      const eval18 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const x14 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const env7 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (frames.length === 0) {
+        return [[x14, eval18] as const, ...env7];
+      } else {
+        pairListStack = rt.stackPush(pairListStack, [[x14, eval18] as const, ...env7]);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 7) {
+      const eval19 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const elseS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const thenS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const env8 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (0n < eval19) {
+        pairListStack = rt.stackPush(pairListStack, env8);
+        stmtListStack = rt.stackPush(stmtListStack, thenS3);
+        pc = 2;
+        continue;
+      } else {
+        pairListStack = rt.stackPush(pairListStack, env8);
+        stmtListStack = rt.stackPush(stmtListStack, elseS3);
+        pc = 2;
+        continue;
+      }
+    } else if (pc === 8) {
+      const exec3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      const tail3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      pairListStack = rt.stackPush(pairListStack, exec3);
+      stmtListStack = rt.stackPush(stmtListStack, tail3);
+      pc = 2;
+      continue;
+    } else if (pc === 9) {
+      const eval20 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const eval21 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      intStack = rt.stackPush(intStack, eval21 + eval20);
+      pc = rt.stackTop(frames);
+      frames = rt.stackPop(frames);
+      continue;
+    } else {
+      const eval22 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const eval23 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      intStack = rt.stackPush(intStack, eval23 * eval22);
+      pc = rt.stackTop(frames);
+      frames = rt.stackPop(frames);
+      continue;
     }
   }
 }
 
 /** Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154) */
 export function Stmt_execList(env: ReadonlyArray<readonly [string, bigint]>, x: readonly Stmt[]): ReadonlyArray<readonly [string, bigint]> {
-  let i: number = 0;
+  let frames: readonly number[] = rt.stackNew();
+  let exprStack: readonly Expr[] = rt.stackNew();
+  let pairListStack: ReadonlyArray<ReadonlyArray<readonly [string, bigint]>> = rt.stackNew();
+  let intStack: readonly bigint[] = rt.stackNew();
+  let stmtListStack: ReadonlyArray<readonly Stmt[]> = rt.stackNew();
+  let stmtStack: readonly Stmt[] = rt.stackNew();
+  let strStack: readonly string[] = rt.stackNew();
+  pairListStack = rt.stackPush(pairListStack, env);
+  stmtListStack = rt.stackPush(stmtListStack, x);
+  let pc: number = 2;
   while (true) {
-    if (i >= x.length) {
-      return env;
+    if (pc === 0) {
+      const x3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env2 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      switch (x3.tag) {
+        case "lit": {
+          const n2 = x3.n;
+          intStack = rt.stackPush(intStack, n2);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+        case "var": {
+          const x6 = x3.x;
+          const x7 = rt.optionMap((x8: readonly [string, bigint]): bigint => x8[1], env2.find((x10: readonly [string, bigint]): boolean => x10[0] === x6) ?? null);
+          if (x7 === null) {
+            intStack = rt.stackPush(intStack, 0n);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          } else {
+            const val2 = x7;
+            intStack = rt.stackPush(intStack, val2);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "add": {
+          const a3 = x3.a;
+          const b3 = x3.b;
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, b3);
+          frames = rt.stackPush(frames, 3);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, a3);
+          pc = 0;
+          continue;
+        }
+        case "mul": {
+          const a4 = x3.a;
+          const b4 = x3.b;
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, b4);
+          frames = rt.stackPush(frames, 4);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          exprStack = rt.stackPush(exprStack, a4);
+          pc = 0;
+          continue;
+        }
+        case "block": {
+          const body2 = x3.body;
+          const result2 = x3.result;
+          exprStack = rt.stackPush(exprStack, result2);
+          frames = rt.stackPush(frames, 5);
+          pairListStack = rt.stackPush(pairListStack, env2);
+          stmtListStack = rt.stackPush(stmtListStack, body2);
+          pc = 2;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const x11 = rt.stackTop(stmtStack);
+      stmtStack = rt.stackPop(stmtStack);
+      const env3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      switch (x11.tag) {
+        case "assign": {
+          const x12 = x11.x;
+          const e2 = x11.e;
+          pairListStack = rt.stackPush(pairListStack, env3);
+          strStack = rt.stackPush(strStack, x12);
+          frames = rt.stackPush(frames, 6);
+          pairListStack = rt.stackPush(pairListStack, env3);
+          exprStack = rt.stackPush(exprStack, e2);
+          pc = 0;
+          continue;
+        }
+        case "ifPos": {
+          const cond2 = x11.cond;
+          const thenS2 = x11.thenS;
+          const elseS2 = x11.elseS;
+          pairListStack = rt.stackPush(pairListStack, env3);
+          stmtListStack = rt.stackPush(stmtListStack, thenS2);
+          stmtListStack = rt.stackPush(stmtListStack, elseS2);
+          frames = rt.stackPush(frames, 7);
+          pairListStack = rt.stackPush(pairListStack, env3);
+          exprStack = rt.stackPush(exprStack, cond2);
+          pc = 0;
+          continue;
+        }
+        case "skip": {
+          if (frames.length === 0) {
+            return env3;
+          } else {
+            pairListStack = rt.stackPush(pairListStack, env3);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+      }
+    } else if (pc === 2) {
+      const x13 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const env4 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (x13.length === 0) {
+        if (frames.length === 0) {
+          return env4;
+        } else {
+          pairListStack = rt.stackPush(pairListStack, env4);
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x13[0] as Stmt;
+        const tail2 = x13.slice(1);
+        stmtListStack = rt.stackPush(stmtListStack, tail2);
+        frames = rt.stackPush(frames, 8);
+        pairListStack = rt.stackPush(pairListStack, env4);
+        stmtStack = rt.stackPush(stmtStack, head2);
+        pc = 1;
+        continue;
+      }
+    } else if (pc === 3) {
+      const eval14 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const b5 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env5 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      intStack = rt.stackPush(intStack, eval14);
+      frames = rt.stackPush(frames, 9);
+      pairListStack = rt.stackPush(pairListStack, env5);
+      exprStack = rt.stackPush(exprStack, b5);
+      pc = 0;
+      continue;
+    } else if (pc === 4) {
+      const eval16 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const b6 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      const env6 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      intStack = rt.stackPush(intStack, eval16);
+      frames = rt.stackPush(frames, 10);
+      pairListStack = rt.stackPush(pairListStack, env6);
+      exprStack = rt.stackPush(exprStack, b6);
+      pc = 0;
+      continue;
+    } else if (pc === 5) {
+      const execList3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      const result3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      pairListStack = rt.stackPush(pairListStack, execList3);
+      exprStack = rt.stackPush(exprStack, result3);
+      pc = 0;
+      continue;
+    } else if (pc === 6) {
+      const eval18 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const x14 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const env7 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (frames.length === 0) {
+        return [[x14, eval18] as const, ...env7];
+      } else {
+        pairListStack = rt.stackPush(pairListStack, [[x14, eval18] as const, ...env7]);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 7) {
+      const eval19 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const elseS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const thenS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const env8 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      if (0n < eval19) {
+        pairListStack = rt.stackPush(pairListStack, env8);
+        stmtListStack = rt.stackPush(stmtListStack, thenS3);
+        pc = 2;
+        continue;
+      } else {
+        pairListStack = rt.stackPush(pairListStack, env8);
+        stmtListStack = rt.stackPush(stmtListStack, elseS3);
+        pc = 2;
+        continue;
+      }
+    } else if (pc === 8) {
+      const exec3 = rt.stackTop(pairListStack);
+      pairListStack = rt.stackPop(pairListStack);
+      const tail3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      pairListStack = rt.stackPush(pairListStack, exec3);
+      stmtListStack = rt.stackPush(stmtListStack, tail3);
+      pc = 2;
+      continue;
+    } else if (pc === 9) {
+      const eval20 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const eval21 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      intStack = rt.stackPush(intStack, eval21 + eval20);
+      pc = rt.stackTop(frames);
+      frames = rt.stackPop(frames);
+      continue;
     } else {
-      const head: Stmt = x[i]!;
-      [env, i] = [Stmt_exec(env, head), i + 1];
+      const eval22 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      const eval23 = rt.stackTop(intStack);
+      intStack = rt.stackPop(intStack);
+      intStack = rt.stackPush(intStack, eval23 * eval22);
+      pc = rt.stackTop(frames);
+      frames = rt.stackPop(frames);
       continue;
     }
   }
@@ -424,79 +1415,810 @@ export function Stmt_execList(env: ReadonlyArray<readonly [string, bigint]>, x: 
 
 /** Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161) */
 export function Expr_render(x: Expr): string {
-  switch (x.tag) {
-    case "lit": {
-      const n = x.n;
-      return String(n);
-    }
-    case "var": {
-      const x3 = x.x;
-      return x3;
-    }
-    case "add": {
-      const a = x.a;
-      const b = x.b;
-      return "(" + Expr_render(a) + " + " + Expr_render(b) + ")";
-    }
-    case "mul": {
-      const a2 = x.a;
-      const b2 = x.b;
-      return Expr_render(a2) + " * " + Expr_render(b2);
-    }
-    case "block": {
-      const body = x.body;
-      const result = x.result;
-      return "{ " + Stmt_renderList(body) + Expr_render(result) + " }";
+  let frames: readonly number[] = rt.stackNew();
+  let exprStack: readonly Expr[] = rt.stackNew();
+  let strStack: readonly string[] = rt.stackNew();
+  let stmtListStack: ReadonlyArray<readonly Stmt[]> = rt.stackNew();
+  let stmtStack: readonly Stmt[] = rt.stackNew();
+  exprStack = rt.stackPush(exprStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x4 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      switch (x4.tag) {
+        case "lit": {
+          const n2 = x4.n;
+          if (frames.length === 0) {
+            return String(n2);
+          } else {
+            strStack = rt.stackPush(strStack, String(n2));
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "var": {
+          const x5 = x4.x;
+          if (frames.length === 0) {
+            return x5;
+          } else {
+            strStack = rt.stackPush(strStack, x5);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "add": {
+          const a3 = x4.a;
+          const b3 = x4.b;
+          exprStack = rt.stackPush(exprStack, b3);
+          frames = rt.stackPush(frames, 3);
+          exprStack = rt.stackPush(exprStack, a3);
+          pc = 0;
+          continue;
+        }
+        case "mul": {
+          const a4 = x4.a;
+          const b4 = x4.b;
+          exprStack = rt.stackPush(exprStack, b4);
+          frames = rt.stackPush(frames, 4);
+          exprStack = rt.stackPush(exprStack, a4);
+          pc = 0;
+          continue;
+        }
+        case "block": {
+          const body2 = x4.body;
+          const result2 = x4.result;
+          exprStack = rt.stackPush(exprStack, result2);
+          frames = rt.stackPush(frames, 5);
+          stmtListStack = rt.stackPush(stmtListStack, body2);
+          pc = 2;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const x6 = rt.stackTop(stmtStack);
+      stmtStack = rt.stackPop(stmtStack);
+      switch (x6.tag) {
+        case "assign": {
+          const x7 = x6.x;
+          const e2 = x6.e;
+          strStack = rt.stackPush(strStack, x7);
+          frames = rt.stackPush(frames, 6);
+          exprStack = rt.stackPush(exprStack, e2);
+          pc = 0;
+          continue;
+        }
+        case "ifPos": {
+          const cond2 = x6.cond;
+          const thenS2 = x6.thenS;
+          const elseS2 = x6.elseS;
+          stmtListStack = rt.stackPush(stmtListStack, thenS2);
+          stmtListStack = rt.stackPush(stmtListStack, elseS2);
+          frames = rt.stackPush(frames, 7);
+          exprStack = rt.stackPush(exprStack, cond2);
+          pc = 0;
+          continue;
+        }
+        case "skip": {
+          if (frames.length === 0) {
+            return "skip";
+          } else {
+            strStack = rt.stackPush(strStack, "skip");
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+      }
+    } else if (pc === 2) {
+      const x8 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      if (x8.length === 0) {
+        if (frames.length === 0) {
+          return "";
+        } else {
+          strStack = rt.stackPush(strStack, "");
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x8[0] as Stmt;
+        const tail2 = x8.slice(1);
+        stmtListStack = rt.stackPush(stmtListStack, tail2);
+        frames = rt.stackPush(frames, 8);
+        stmtStack = rt.stackPush(stmtStack, head2);
+        pc = 1;
+        continue;
+      }
+    } else if (pc === 3) {
+      const render17 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const b5 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, render17);
+      frames = rt.stackPush(frames, 9);
+      exprStack = rt.stackPush(exprStack, b5);
+      pc = 0;
+      continue;
+    } else if (pc === 4) {
+      const render19 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const b6 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, render19);
+      frames = rt.stackPush(frames, 10);
+      exprStack = rt.stackPush(exprStack, b6);
+      pc = 0;
+      continue;
+    } else if (pc === 5) {
+      const renderList9 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const result3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, renderList9);
+      frames = rt.stackPush(frames, 11);
+      exprStack = rt.stackPush(exprStack, result3);
+      pc = 0;
+      continue;
+    } else if (pc === 6) {
+      const render22 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const x9 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return x9 + " := " + render22;
+      } else {
+        strStack = rt.stackPush(strStack, x9 + " := " + render22);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 7) {
+      const render23 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const elseS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const thenS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      strStack = rt.stackPush(strStack, render23);
+      stmtListStack = rt.stackPush(stmtListStack, elseS3);
+      frames = rt.stackPush(frames, 12);
+      stmtListStack = rt.stackPush(stmtListStack, thenS3);
+      pc = 2;
+      continue;
+    } else if (pc === 8) {
+      const render24 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const tail3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      strStack = rt.stackPush(strStack, render24);
+      frames = rt.stackPush(frames, 13);
+      stmtListStack = rt.stackPush(stmtListStack, tail3);
+      pc = 2;
+      continue;
+    } else if (pc === 9) {
+      const render25 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render26 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "(" + render26 + " + " + render25 + ")";
+      } else {
+        strStack = rt.stackPush(strStack, "(" + render26 + " + " + render25 + ")");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 10) {
+      const render27 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render28 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return render28 + " * " + render27;
+      } else {
+        strStack = rt.stackPush(strStack, render28 + " * " + render27);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 11) {
+      const render29 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const renderList13 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "{ " + renderList13 + render29 + " }";
+      } else {
+        strStack = rt.stackPush(strStack, "{ " + renderList13 + render29 + " }");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 12) {
+      const renderList14 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const elseS4 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const render30 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      strStack = rt.stackPush(strStack, renderList14);
+      strStack = rt.stackPush(strStack, render30);
+      frames = rt.stackPush(frames, 14);
+      stmtListStack = rt.stackPush(stmtListStack, elseS4);
+      pc = 2;
+      continue;
+    } else if (pc === 13) {
+      const renderList16 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render31 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return render31 + "; " + renderList16;
+      } else {
+        strStack = rt.stackPush(strStack, render31 + "; " + renderList16);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else {
+      const renderList17 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render32 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const renderList18 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}";
+      } else {
+        strStack = rt.stackPush(strStack, "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
 
 /** Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168) */
 export function Stmt_render(x: Stmt): string {
-  switch (x.tag) {
-    case "assign": {
-      const x2 = x.x;
-      const e = x.e;
-      return x2 + " := " + Expr_render(e);
-    }
-    case "ifPos": {
-      const cond = x.cond;
-      const thenS = x.thenS;
-      const elseS = x.elseS;
-      return "if " + Expr_render(cond) + " { " + Stmt_renderList(thenS) + "} else { " + Stmt_renderList(elseS) + "}";
-    }
-    case "skip": {
-      return "skip";
+  let frames: readonly number[] = rt.stackNew();
+  let exprStack: readonly Expr[] = rt.stackNew();
+  let strStack: readonly string[] = rt.stackNew();
+  let stmtListStack: ReadonlyArray<readonly Stmt[]> = rt.stackNew();
+  let stmtStack: readonly Stmt[] = rt.stackNew();
+  stmtStack = rt.stackPush(stmtStack, x);
+  let pc: number = 1;
+  while (true) {
+    if (pc === 0) {
+      const x4 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      switch (x4.tag) {
+        case "lit": {
+          const n2 = x4.n;
+          if (frames.length === 0) {
+            return String(n2);
+          } else {
+            strStack = rt.stackPush(strStack, String(n2));
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "var": {
+          const x5 = x4.x;
+          if (frames.length === 0) {
+            return x5;
+          } else {
+            strStack = rt.stackPush(strStack, x5);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "add": {
+          const a3 = x4.a;
+          const b3 = x4.b;
+          exprStack = rt.stackPush(exprStack, b3);
+          frames = rt.stackPush(frames, 3);
+          exprStack = rt.stackPush(exprStack, a3);
+          pc = 0;
+          continue;
+        }
+        case "mul": {
+          const a4 = x4.a;
+          const b4 = x4.b;
+          exprStack = rt.stackPush(exprStack, b4);
+          frames = rt.stackPush(frames, 4);
+          exprStack = rt.stackPush(exprStack, a4);
+          pc = 0;
+          continue;
+        }
+        case "block": {
+          const body2 = x4.body;
+          const result2 = x4.result;
+          exprStack = rt.stackPush(exprStack, result2);
+          frames = rt.stackPush(frames, 5);
+          stmtListStack = rt.stackPush(stmtListStack, body2);
+          pc = 2;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const x6 = rt.stackTop(stmtStack);
+      stmtStack = rt.stackPop(stmtStack);
+      switch (x6.tag) {
+        case "assign": {
+          const x7 = x6.x;
+          const e2 = x6.e;
+          strStack = rt.stackPush(strStack, x7);
+          frames = rt.stackPush(frames, 6);
+          exprStack = rt.stackPush(exprStack, e2);
+          pc = 0;
+          continue;
+        }
+        case "ifPos": {
+          const cond2 = x6.cond;
+          const thenS2 = x6.thenS;
+          const elseS2 = x6.elseS;
+          stmtListStack = rt.stackPush(stmtListStack, thenS2);
+          stmtListStack = rt.stackPush(stmtListStack, elseS2);
+          frames = rt.stackPush(frames, 7);
+          exprStack = rt.stackPush(exprStack, cond2);
+          pc = 0;
+          continue;
+        }
+        case "skip": {
+          if (frames.length === 0) {
+            return "skip";
+          } else {
+            strStack = rt.stackPush(strStack, "skip");
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+      }
+    } else if (pc === 2) {
+      const x8 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      if (x8.length === 0) {
+        if (frames.length === 0) {
+          return "";
+        } else {
+          strStack = rt.stackPush(strStack, "");
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x8[0] as Stmt;
+        const tail2 = x8.slice(1);
+        stmtListStack = rt.stackPush(stmtListStack, tail2);
+        frames = rt.stackPush(frames, 8);
+        stmtStack = rt.stackPush(stmtStack, head2);
+        pc = 1;
+        continue;
+      }
+    } else if (pc === 3) {
+      const render17 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const b5 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, render17);
+      frames = rt.stackPush(frames, 9);
+      exprStack = rt.stackPush(exprStack, b5);
+      pc = 0;
+      continue;
+    } else if (pc === 4) {
+      const render19 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const b6 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, render19);
+      frames = rt.stackPush(frames, 10);
+      exprStack = rt.stackPush(exprStack, b6);
+      pc = 0;
+      continue;
+    } else if (pc === 5) {
+      const renderList9 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const result3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, renderList9);
+      frames = rt.stackPush(frames, 11);
+      exprStack = rt.stackPush(exprStack, result3);
+      pc = 0;
+      continue;
+    } else if (pc === 6) {
+      const render22 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const x9 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return x9 + " := " + render22;
+      } else {
+        strStack = rt.stackPush(strStack, x9 + " := " + render22);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 7) {
+      const render23 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const elseS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const thenS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      strStack = rt.stackPush(strStack, render23);
+      stmtListStack = rt.stackPush(stmtListStack, elseS3);
+      frames = rt.stackPush(frames, 12);
+      stmtListStack = rt.stackPush(stmtListStack, thenS3);
+      pc = 2;
+      continue;
+    } else if (pc === 8) {
+      const render24 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const tail3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      strStack = rt.stackPush(strStack, render24);
+      frames = rt.stackPush(frames, 13);
+      stmtListStack = rt.stackPush(stmtListStack, tail3);
+      pc = 2;
+      continue;
+    } else if (pc === 9) {
+      const render25 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render26 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "(" + render26 + " + " + render25 + ")";
+      } else {
+        strStack = rt.stackPush(strStack, "(" + render26 + " + " + render25 + ")");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 10) {
+      const render27 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render28 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return render28 + " * " + render27;
+      } else {
+        strStack = rt.stackPush(strStack, render28 + " * " + render27);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 11) {
+      const render29 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const renderList13 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "{ " + renderList13 + render29 + " }";
+      } else {
+        strStack = rt.stackPush(strStack, "{ " + renderList13 + render29 + " }");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 12) {
+      const renderList14 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const elseS4 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const render30 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      strStack = rt.stackPush(strStack, renderList14);
+      strStack = rt.stackPush(strStack, render30);
+      frames = rt.stackPush(frames, 14);
+      stmtListStack = rt.stackPush(stmtListStack, elseS4);
+      pc = 2;
+      continue;
+    } else if (pc === 13) {
+      const renderList16 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render31 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return render31 + "; " + renderList16;
+      } else {
+        strStack = rt.stackPush(strStack, render31 + "; " + renderList16);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else {
+      const renderList17 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render32 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const renderList18 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}";
+      } else {
+        strStack = rt.stackPush(strStack, "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
 
 /** Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172) */
 export function Stmt_renderList(x: readonly Stmt[]): string {
-  let headStack: readonly Stmt[] = rt.stackNew();
-  let depth: bigint = 0n;
-  let i: number = 0;
+  let frames: readonly number[] = rt.stackNew();
+  let exprStack: readonly Expr[] = rt.stackNew();
+  let strStack: readonly string[] = rt.stackNew();
+  let stmtListStack: ReadonlyArray<readonly Stmt[]> = rt.stackNew();
+  let stmtStack: readonly Stmt[] = rt.stackNew();
+  stmtListStack = rt.stackPush(stmtListStack, x);
+  let pc: number = 2;
   while (true) {
-    if (i >= x.length) {
-      let result: string = "";
-      while (true) {
-        if (depth === 0n) {
-          return result;
-        } else {
-          depth = rt.natSub(depth, 1n);
-          const head2 = rt.stackTop(headStack);
-          headStack = rt.stackPop(headStack);
-          const r2 = result;
-          result = Stmt_render(head2) + "; " + r2;
+    if (pc === 0) {
+      const x4 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      switch (x4.tag) {
+        case "lit": {
+          const n2 = x4.n;
+          if (frames.length === 0) {
+            return String(n2);
+          } else {
+            strStack = rt.stackPush(strStack, String(n2));
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "var": {
+          const x5 = x4.x;
+          if (frames.length === 0) {
+            return x5;
+          } else {
+            strStack = rt.stackPush(strStack, x5);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "add": {
+          const a3 = x4.a;
+          const b3 = x4.b;
+          exprStack = rt.stackPush(exprStack, b3);
+          frames = rt.stackPush(frames, 3);
+          exprStack = rt.stackPush(exprStack, a3);
+          pc = 0;
+          continue;
+        }
+        case "mul": {
+          const a4 = x4.a;
+          const b4 = x4.b;
+          exprStack = rt.stackPush(exprStack, b4);
+          frames = rt.stackPush(frames, 4);
+          exprStack = rt.stackPush(exprStack, a4);
+          pc = 0;
+          continue;
+        }
+        case "block": {
+          const body2 = x4.body;
+          const result2 = x4.result;
+          exprStack = rt.stackPush(exprStack, result2);
+          frames = rt.stackPush(frames, 5);
+          stmtListStack = rt.stackPush(stmtListStack, body2);
+          pc = 2;
           continue;
         }
       }
-    } else {
-      const head: Stmt = x[i]!;
-      headStack = rt.stackPush(headStack, head);
-      depth = depth + 1n;
-      i = i + 1;
+    } else if (pc === 1) {
+      const x6 = rt.stackTop(stmtStack);
+      stmtStack = rt.stackPop(stmtStack);
+      switch (x6.tag) {
+        case "assign": {
+          const x7 = x6.x;
+          const e2 = x6.e;
+          strStack = rt.stackPush(strStack, x7);
+          frames = rt.stackPush(frames, 6);
+          exprStack = rt.stackPush(exprStack, e2);
+          pc = 0;
+          continue;
+        }
+        case "ifPos": {
+          const cond2 = x6.cond;
+          const thenS2 = x6.thenS;
+          const elseS2 = x6.elseS;
+          stmtListStack = rt.stackPush(stmtListStack, thenS2);
+          stmtListStack = rt.stackPush(stmtListStack, elseS2);
+          frames = rt.stackPush(frames, 7);
+          exprStack = rt.stackPush(exprStack, cond2);
+          pc = 0;
+          continue;
+        }
+        case "skip": {
+          if (frames.length === 0) {
+            return "skip";
+          } else {
+            strStack = rt.stackPush(strStack, "skip");
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+      }
+    } else if (pc === 2) {
+      const x8 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      if (x8.length === 0) {
+        if (frames.length === 0) {
+          return "";
+        } else {
+          strStack = rt.stackPush(strStack, "");
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const head2 = x8[0] as Stmt;
+        const tail2 = x8.slice(1);
+        stmtListStack = rt.stackPush(stmtListStack, tail2);
+        frames = rt.stackPush(frames, 8);
+        stmtStack = rt.stackPush(stmtStack, head2);
+        pc = 1;
+        continue;
+      }
+    } else if (pc === 3) {
+      const render17 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const b5 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, render17);
+      frames = rt.stackPush(frames, 9);
+      exprStack = rt.stackPush(exprStack, b5);
+      pc = 0;
       continue;
+    } else if (pc === 4) {
+      const render19 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const b6 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, render19);
+      frames = rt.stackPush(frames, 10);
+      exprStack = rt.stackPush(exprStack, b6);
+      pc = 0;
+      continue;
+    } else if (pc === 5) {
+      const renderList9 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const result3 = rt.stackTop(exprStack);
+      exprStack = rt.stackPop(exprStack);
+      strStack = rt.stackPush(strStack, renderList9);
+      frames = rt.stackPush(frames, 11);
+      exprStack = rt.stackPush(exprStack, result3);
+      pc = 0;
+      continue;
+    } else if (pc === 6) {
+      const render22 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const x9 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return x9 + " := " + render22;
+      } else {
+        strStack = rt.stackPush(strStack, x9 + " := " + render22);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 7) {
+      const render23 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const elseS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const thenS3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      strStack = rt.stackPush(strStack, render23);
+      stmtListStack = rt.stackPush(stmtListStack, elseS3);
+      frames = rt.stackPush(frames, 12);
+      stmtListStack = rt.stackPush(stmtListStack, thenS3);
+      pc = 2;
+      continue;
+    } else if (pc === 8) {
+      const render24 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const tail3 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      strStack = rt.stackPush(strStack, render24);
+      frames = rt.stackPush(frames, 13);
+      stmtListStack = rt.stackPush(stmtListStack, tail3);
+      pc = 2;
+      continue;
+    } else if (pc === 9) {
+      const render25 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render26 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "(" + render26 + " + " + render25 + ")";
+      } else {
+        strStack = rt.stackPush(strStack, "(" + render26 + " + " + render25 + ")");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 10) {
+      const render27 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render28 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return render28 + " * " + render27;
+      } else {
+        strStack = rt.stackPush(strStack, render28 + " * " + render27);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 11) {
+      const render29 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const renderList13 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "{ " + renderList13 + render29 + " }";
+      } else {
+        strStack = rt.stackPush(strStack, "{ " + renderList13 + render29 + " }");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else if (pc === 12) {
+      const renderList14 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const elseS4 = rt.stackTop(stmtListStack);
+      stmtListStack = rt.stackPop(stmtListStack);
+      const render30 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      strStack = rt.stackPush(strStack, renderList14);
+      strStack = rt.stackPush(strStack, render30);
+      frames = rt.stackPush(frames, 14);
+      stmtListStack = rt.stackPush(stmtListStack, elseS4);
+      pc = 2;
+      continue;
+    } else if (pc === 13) {
+      const renderList16 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render31 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return render31 + "; " + renderList16;
+      } else {
+        strStack = rt.stackPush(strStack, render31 + "; " + renderList16);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else {
+      const renderList17 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const render32 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      const renderList18 = rt.stackTop(strStack);
+      strStack = rt.stackPop(strStack);
+      if (frames.length === 0) {
+        return "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}";
+      } else {
+        strStack = rt.stackPush(strStack, "if " + render32 + " { " + renderList18 + "} else { " + renderList17 + "}");
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
@@ -517,61 +2239,320 @@ export function Expr_chain(n: bigint): Expr {
 
 /** Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186) */
 export function Even_ofNat(x: bigint): Even {
-  if (x === 0n) {
-    return { tag: "zero" };
-  } else {
-    const n = rt.natSub(x, 1n);
-    return { tag: "succ", o: Odd_ofNat(n) };
+  let frames: readonly number[] = rt.stackNew();
+  let natStack: readonly bigint[] = rt.stackNew();
+  let evenStack: readonly Even[] = rt.stackNew();
+  let oddStack: readonly Odd[] = rt.stackNew();
+  natStack = rt.stackPush(natStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x2 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (x2 === 0n) {
+        if (frames.length === 0) {
+          return { tag: "zero" };
+        } else {
+          evenStack = rt.stackPush(evenStack, { tag: "zero" });
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const n2 = rt.natSub(x2, 1n);
+        frames = rt.stackPush(frames, 2);
+        natStack = rt.stackPush(natStack, n2);
+        pc = 1;
+        continue;
+      }
+    } else if (pc === 1) {
+      const x3 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (x3 === 0n) {
+        oddStack = rt.stackPush(oddStack, { tag: "succ", e: { tag: "zero" }, alt: null });
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      } else {
+        const n3 = rt.natSub(x3, 1n);
+        natStack = rt.stackPush(natStack, n3);
+        frames = rt.stackPush(frames, 3);
+        natStack = rt.stackPush(natStack, n3);
+        pc = 0;
+        continue;
+      }
+    } else if (pc === 2) {
+      const ofNat3 = rt.stackTop(oddStack);
+      oddStack = rt.stackPop(oddStack);
+      if (frames.length === 0) {
+        return { tag: "succ", o: ofNat3 };
+      } else {
+        evenStack = rt.stackPush(evenStack, { tag: "succ", o: ofNat3 });
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else {
+      const x6 = rt.stackTop(evenStack);
+      evenStack = rt.stackPop(evenStack);
+      const n4 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (rt.natMod(n4, 3n) === 0n) {
+        oddStack = rt.stackPush(oddStack, { tag: "succ", e: x6, alt: { tag: "zero" } });
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      } else {
+        oddStack = rt.stackPush(oddStack, { tag: "succ", e: x6, alt: null });
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    }
   }
 }
 
 /** Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189) */
 export function Odd_ofNat(x: bigint): Odd {
-  if (x === 0n) {
-    return { tag: "succ", e: { tag: "zero" }, alt: null };
-  } else {
-    const n = rt.natSub(x, 1n);
-    const x5 = Even_ofNat(n);
-    if (rt.natMod(n, 3n) === 0n) {
-      return { tag: "succ", e: x5, alt: { tag: "zero" } };
+  let frames: readonly number[] = rt.stackNew();
+  let natStack: readonly bigint[] = rt.stackNew();
+  let evenStack: readonly Even[] = rt.stackNew();
+  let oddStack: readonly Odd[] = rt.stackNew();
+  natStack = rt.stackPush(natStack, x);
+  let pc: number = 1;
+  while (true) {
+    if (pc === 0) {
+      const x2 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (x2 === 0n) {
+        evenStack = rt.stackPush(evenStack, { tag: "zero" });
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      } else {
+        const n2 = rt.natSub(x2, 1n);
+        frames = rt.stackPush(frames, 2);
+        natStack = rt.stackPush(natStack, n2);
+        pc = 1;
+        continue;
+      }
+    } else if (pc === 1) {
+      const x3 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (x3 === 0n) {
+        if (frames.length === 0) {
+          return { tag: "succ", e: { tag: "zero" }, alt: null };
+        } else {
+          oddStack = rt.stackPush(oddStack, { tag: "succ", e: { tag: "zero" }, alt: null });
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else {
+        const n3 = rt.natSub(x3, 1n);
+        natStack = rt.stackPush(natStack, n3);
+        frames = rt.stackPush(frames, 3);
+        natStack = rt.stackPush(natStack, n3);
+        pc = 0;
+        continue;
+      }
+    } else if (pc === 2) {
+      const ofNat3 = rt.stackTop(oddStack);
+      oddStack = rt.stackPop(oddStack);
+      evenStack = rt.stackPush(evenStack, { tag: "succ", o: ofNat3 });
+      pc = rt.stackTop(frames);
+      frames = rt.stackPop(frames);
+      continue;
     } else {
-      return { tag: "succ", e: x5, alt: null };
+      const x6 = rt.stackTop(evenStack);
+      evenStack = rt.stackPop(evenStack);
+      const n4 = rt.stackTop(natStack);
+      natStack = rt.stackPop(natStack);
+      if (rt.natMod(n4, 3n) === 0n) {
+        if (frames.length === 0) {
+          return { tag: "succ", e: x6, alt: { tag: "zero" } };
+        } else {
+          oddStack = rt.stackPush(oddStack, { tag: "succ", e: x6, alt: { tag: "zero" } });
+          pc = rt.stackTop(frames);
+          frames = rt.stackPop(frames);
+          continue;
+        }
+      } else if (frames.length === 0) {
+        return { tag: "succ", e: x6, alt: null };
+      } else {
+        oddStack = rt.stackPush(oddStack, { tag: "succ", e: x6, alt: null });
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
 
 /** Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195) */
 export function Even_count(x: Even): readonly [bigint, bigint] {
-  switch (x.tag) {
-    case "zero": {
-      return [1n, 0n] as const;
-    }
-    case "succ": {
-      const o = x.o;
-      const x5 = Odd_count(o);
-      const fst = x5[0];
-      const snd = x5[1];
-      return [fst + 1n, snd] as const;
+  let frames: readonly number[] = rt.stackNew();
+  let evenStack: readonly Even[] = rt.stackNew();
+  let pairStack: ReadonlyArray<readonly [bigint, bigint]> = rt.stackNew();
+  let oddStack: readonly Odd[] = rt.stackNew();
+  let evenOptStack: ReadonlyArray<Even | null> = rt.stackNew();
+  evenStack = rt.stackPush(evenStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x3 = rt.stackTop(evenStack);
+      evenStack = rt.stackPop(evenStack);
+      switch (x3.tag) {
+        case "zero": {
+          if (frames.length === 0) {
+            return [1n, 0n] as const;
+          } else {
+            pairStack = rt.stackPush(pairStack, [1n, 0n] as const);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "succ": {
+          const o2 = x3.o;
+          frames = rt.stackPush(frames, 2);
+          oddStack = rt.stackPush(oddStack, o2);
+          pc = 1;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const x6 = rt.stackTop(oddStack);
+      oddStack = rt.stackPop(oddStack);
+      switch (x6.tag) {
+        case "succ": {
+          const e2 = x6.e;
+          const alt2 = x6.alt;
+          evenOptStack = rt.stackPush(evenOptStack, alt2);
+          frames = rt.stackPush(frames, 3);
+          evenStack = rt.stackPush(evenStack, e2);
+          pc = 0;
+          continue;
+        }
+      }
+    } else if (pc === 2) {
+      const x8 = rt.stackTop(pairStack);
+      pairStack = rt.stackPop(pairStack);
+      const fst4 = x8[0];
+      const snd4 = x8[1];
+      if (frames.length === 0) {
+        return [fst4 + 1n, snd4] as const;
+      } else {
+        pairStack = rt.stackPush(pairStack, [fst4 + 1n, snd4] as const);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else {
+      const x9 = rt.stackTop(pairStack);
+      pairStack = rt.stackPop(pairStack);
+      const alt3 = rt.stackTop(evenOptStack);
+      evenOptStack = rt.stackPop(evenOptStack);
+      const fst5 = x9[0];
+      const snd5 = x9[1];
+      let y3: bigint;
+      if (alt3 !== null) {
+        y3 = 1n;
+      } else {
+        y3 = 0n;
+      }
+      if (frames.length === 0) {
+        return [fst5 + 1n, snd5 + y3] as const;
+      } else {
+        pairStack = rt.stackPush(pairStack, [fst5 + 1n, snd5 + y3] as const);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }
 
 /** Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199) */
 export function Odd_count(x: Odd): readonly [bigint, bigint] {
-  switch (x.tag) {
-    case "succ": {
-      const e = x.e;
-      const alt = x.alt;
-      const x2 = Even_count(e);
-      const fst = x2[0];
-      const snd = x2[1];
-      let y: bigint;
-      if (alt !== null) {
-        y = 1n;
-      } else {
-        y = 0n;
+  let frames: readonly number[] = rt.stackNew();
+  let evenStack: readonly Even[] = rt.stackNew();
+  let pairStack: ReadonlyArray<readonly [bigint, bigint]> = rt.stackNew();
+  let oddStack: readonly Odd[] = rt.stackNew();
+  let evenOptStack: ReadonlyArray<Even | null> = rt.stackNew();
+  oddStack = rt.stackPush(oddStack, x);
+  let pc: number = 1;
+  while (true) {
+    if (pc === 0) {
+      const x3 = rt.stackTop(evenStack);
+      evenStack = rt.stackPop(evenStack);
+      switch (x3.tag) {
+        case "zero": {
+          if (frames.length === 0) {
+            return [1n, 0n] as const;
+          } else {
+            pairStack = rt.stackPush(pairStack, [1n, 0n] as const);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "succ": {
+          const o2 = x3.o;
+          frames = rt.stackPush(frames, 2);
+          oddStack = rt.stackPush(oddStack, o2);
+          pc = 1;
+          continue;
+        }
       }
-      return [fst + 1n, snd + y] as const;
+    } else if (pc === 1) {
+      const x6 = rt.stackTop(oddStack);
+      oddStack = rt.stackPop(oddStack);
+      switch (x6.tag) {
+        case "succ": {
+          const e2 = x6.e;
+          const alt2 = x6.alt;
+          evenOptStack = rt.stackPush(evenOptStack, alt2);
+          frames = rt.stackPush(frames, 3);
+          evenStack = rt.stackPush(evenStack, e2);
+          pc = 0;
+          continue;
+        }
+      }
+    } else if (pc === 2) {
+      const x8 = rt.stackTop(pairStack);
+      pairStack = rt.stackPop(pairStack);
+      const fst4 = x8[0];
+      const snd4 = x8[1];
+      if (frames.length === 0) {
+        return [fst4 + 1n, snd4] as const;
+      } else {
+        pairStack = rt.stackPush(pairStack, [fst4 + 1n, snd4] as const);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    } else {
+      const x9 = rt.stackTop(pairStack);
+      pairStack = rt.stackPop(pairStack);
+      const alt3 = rt.stackTop(evenOptStack);
+      evenOptStack = rt.stackPop(evenOptStack);
+      const fst5 = x9[0];
+      const snd5 = x9[1];
+      let y3: bigint;
+      if (alt3 !== null) {
+        y3 = 1n;
+      } else {
+        y3 = 0n;
+      }
+      if (frames.length === 0) {
+        return [fst5 + 1n, snd5 + y3] as const;
+      } else {
+        pairStack = rt.stackPush(pairStack, [fst5 + 1n, snd5 + y3] as const);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
     }
   }
 }

@@ -26,6 +26,11 @@ type SubstringRaw struct {
 	StopPos  rt.Nat
 }
 
+// NatCast is Lean's `NatCast`.
+type NatCast[R any] struct {
+	NatCast func(rt.Nat) R
+}
+
 // ToString is Lean's `ToString`.
 type ToString[A any] struct {
 	ToString func(A) string
@@ -199,6 +204,13 @@ func OptionJoin[A any](x rt.Option[rt.Option[A]]) rt.Option[A] {
 	return OptionBindAtOptionT(x, func(a2 rt.Option[A]) rt.Option[A] {
 		return a2
 	})
+}
+
+// InstNatCastInt is Lean's `instNatCastInt` (Init/Data/Int/Basic.lean:63).
+func InstNatCastInt() NatCast[rt.Int] {
+	return NatCast[rt.Int]{NatCast: func(n rt.Nat) rt.Int {
+		return n.ToInt()
+	}}
 }
 
 // IntInstInhabited is Lean's `Int.instInhabited` (Init/Data/Int/Basic.lean:76).

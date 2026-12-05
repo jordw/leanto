@@ -25,6 +25,7 @@ fixtures/semantics.rb
 fixtures/spike.rb
 fixtures/str_pos.rb
 fixtures/strs.rb
+fixtures/tree_rec.rb
 fixtures/trees.rb
 fixtures/unused_param.rb
 fixtures/updates.rb

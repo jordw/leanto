@@ -182,8 +182,7 @@ pub(crate) fn incr(x: List<Nat>) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = List::cons(head2 + 1, r2);
                     continue;
