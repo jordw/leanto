@@ -6,6 +6,7 @@ package genericoption
 import (
 	"slices"
 
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -199,7 +200,7 @@ func MkHolder(xs []rt.Option[rt.Nat]) HolderAtOptionT[rt.Nat] {
 
 // ShowHolder is Lean's `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50).
 func ShowHolder(h HolderAtOptionT[rt.Nat]) string {
-	return "v=" + showNested(h.V) + " all=" + lean.ListToString(lean.InstToStringString(), rt.Map(h.All, func(a rt.Option[rt.Nat]) string {
+	return "v=" + showNested(h.V) + " all=" + leanfn.ListToString(leanfn.InstToStringString(), rt.Map(h.All, func(a rt.Option[rt.Nat]) string {
 		return showOpt(a)
 	}))
 }
@@ -292,7 +293,7 @@ func trailLoop[B any](t trailAtOptionT[B], x []rt.Option[B]) trailAtOptionT[B] {
 
 // showTrail is Lean's `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:126).
 func showTrail(t trailAtOptionT[rt.Nat]) string {
-	return lean.ListToString(lean.InstToStringString(), rt.Map(t.Log, func(a rt.Option[rt.Nat]) string {
+	return leanfn.ListToString(leanfn.InstToStringString(), rt.Map(t.Log, func(a rt.Option[rt.Nat]) string {
 		return showOpt(a)
 	})) + " " + showNested(t.Last)
 }
@@ -309,7 +310,7 @@ func showNested3(x rt.Option[rt.Option[rt.Option[rt.Nat]]]) string {
 // showBoxes is Lean's `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133).
 func showBoxes(b boxes[rt.Nat]) string {
 	x8 := b.Inner
-	return "count=" + b.Count.String() + " v=" + showNested(x8.V) + " all=" + lean.ListToString(lean.InstToStringString(), rt.Map(x8.All, func(a rt.Option[rt.Nat]) string {
+	return "count=" + b.Count.String() + " v=" + showNested(x8.V) + " all=" + leanfn.ListToString(leanfn.InstToStringString(), rt.Map(x8.All, func(a rt.Option[rt.Nat]) string {
 		return showOpt(a)
 	}))
 }
@@ -465,7 +466,7 @@ func parseOpt(s string) rt.Option[rt.Nat] {
 	if s == "-" {
 		return rt.None[rt.Nat]()
 	}
-	return lean.LeantoImplStringToNat(s)
+	return leanfn.LeantoImplStringToNat(s)
 }
 
 // ParseOpts is Lean's `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:171).
@@ -595,7 +596,7 @@ func RunGeneric(w string, arg string) string {
 		} else {
 			y2 = rt.Some(t3)
 		}
-		return lean.ListToString(lean.InstToStringNat(), treeToList(t3)) + " " + lean.ListToString(lean.InstToStringString(), treeToList(treeMap(func(n rt.Nat) string {
+		return leanfn.ListToString(leanfn.InstToStringNat(), treeToList(t3)) + " " + leanfn.ListToString(leanfn.InstToStringString(), treeToList(treeMap(func(n rt.Nat) string {
 			return n.String()
 		}, t3))) + " " + y + " " + treeOpt(y2) + " " + treeOpt(rt.None[tree[rt.Unit]]())
 	}

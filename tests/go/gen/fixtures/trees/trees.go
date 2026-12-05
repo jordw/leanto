@@ -6,7 +6,7 @@ package trees
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -526,7 +526,7 @@ func TreeLabels(x Tree) []string {
 	case TreeNode:
 		label := x.Label
 		children := x.Children
-		return rt.Cons(label, lean.ListFlatMapTR(func(x2 Tree) []string {
+		return rt.Cons(label, leanfn.ListFlatMapTR(func(x2 Tree) []string {
 			return TreeLabels(x2)
 		}, children))
 	default:

@@ -6,6 +6,7 @@ package raft
 import (
 	"slices"
 
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -993,7 +994,7 @@ func isPrefix(a []Entry, b []Entry) bool {
 	if x3 {
 		x6 := rt.Extract(b, rt.NatOf(0), rt.Len(a))
 		x10 := rt.Len(x6)
-		return x10 == rt.Len(a) && lean.ArrayIsEqvAux(x6, a, func(x7 Entry, x8 Entry) bool {
+		return x10 == rt.Len(a) && leanfn.ArrayIsEqvAux(x6, a, func(x7 Entry, x8 Entry) bool {
 			return instBEqEntryBeq(x7, x8)
 		}, x10)
 	}
@@ -1106,7 +1107,7 @@ func ClusterHeartbeat(c Cluster) Cluster {
 
 // ClusterTick is Lean's `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309).
 func ClusterTick(cfg Config, c Cluster) Cluster {
-	x4 := lean.InstInhabitedBool()
+	x4 := leanfn.InstInhabitedBool()
 	s1 := NextSeed(c.Seed)
 	s2 := NextSeed(s1)
 	s3 := NextSeed(s2)
@@ -1273,7 +1274,7 @@ func ClusterLogMatching(c Cluster) bool {
 			x20 := rt.Extract(x9, rt.NatOf(0), val)
 			x21 := rt.Extract(x11, rt.NatOf(0), val)
 			x25 := rt.Len(x20)
-			return x25 == rt.Len(x21) && lean.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
+			return x25 == rt.Len(x21) && leanfn.ArrayIsEqvAux(x20, x21, func(x22 Entry, x23 Entry) bool {
 				return instBEqEntryBeq(x22, x23)
 			}, x25)
 		})

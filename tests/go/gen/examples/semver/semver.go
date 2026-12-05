@@ -4,6 +4,7 @@
 package semver
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -190,7 +191,7 @@ func parseSetFlatMapTRGo(a [][]Comparator, a2 []Comparator) []Comparator {
 			return a2
 		}
 		head := a[i]
-		i, a2 = i+1, lean.ArrayAppendListFoldl(a2, head)
+		i, a2 = i+1, leanfn.ArrayAppendListFoldl(a2, head)
 	}
 }
 
@@ -473,7 +474,7 @@ func identCompare(x Ident, x2 Ident) lean.Ordering {
 			return lean.OrderingGt
 		case IdentAlnum:
 			s3 := x2.S
-			return lean.LeantoImplStringCompare(s2, s3)
+			return leanfn.LeantoImplStringCompare(s2, s3)
 		default:
 			panic(rt.InvalidValue("Examples.Semver.Ident", x2))
 		}

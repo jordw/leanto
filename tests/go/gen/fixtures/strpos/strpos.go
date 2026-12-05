@@ -4,6 +4,7 @@
 package strpos
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -90,7 +91,7 @@ func walk(s string, p rt.Nat, x rt.Nat) []string {
 		pStack = rt.StackPush(pStack, p)
 		sStack = rt.StackPush(sStack, s)
 		depth = depth.Add(rt.NatOf(1))
-		p, x = p.Add(lean.CharUtf8Size(rt.StrGet(s, p))), n
+		p, x = p.Add(leanfn.CharUtf8Size(rt.StrGet(s, p))), n
 	}
 }
 
@@ -112,7 +113,7 @@ func walkBack(s string, p rt.Nat, x rt.Nat) []rt.Nat {
 			}
 		}
 		n := x.Sub(rt.NatOf(1))
-		x3 := lean.LeantoImplPosPrev(s, p)
+		x3 := leanfn.LeantoImplPosPrev(s, p)
 		if x3.IsNone() {
 			result2 := []rt.Nat{}
 			for {
@@ -171,7 +172,7 @@ func walkSlice(sl string, p rt.Nat, x rt.Nat) []string {
 		pStack = rt.StackPush(pStack, p)
 		slStack = rt.StackPush(slStack, sl)
 		depth = depth.Add(rt.NatOf(1))
-		p, x = p.Add(lean.CharUtf8Size(rt.StrGet(sl, p))), n
+		p, x = p.Add(leanfn.CharUtf8Size(rt.StrGet(sl, p))), n
 	}
 }
 
@@ -189,14 +190,14 @@ func walkIter(it lean.StringLegacyIterator, x rt.Nat) []string {
 				depth = depth.Sub(rt.NatOf(1))
 				it2 := rt.StackTop(itStack)
 				itStack = rt.StackPop(itStack)
-				result = rt.PushOwned(result, it2.I.String()+(""+string(lean.StringLegacyIteratorCurr(it2))))
+				result = rt.PushOwned(result, it2.I.String()+(""+string(leanfn.StringLegacyIteratorCurr(it2))))
 			}
 		}
 		n := x.Sub(rt.NatOf(1))
-		if lean.StringLegacyIteratorHasNext(it) {
+		if leanfn.StringLegacyIteratorHasNext(it) {
 			itStack = rt.StackPush(itStack, it)
 			depth = depth.Add(rt.NatOf(1))
-			it, x = lean.StringLegacyIteratorNext(it), n
+			it, x = leanfn.StringLegacyIteratorNext(it), n
 			continue
 		}
 		result2 := rt.RevOwn([]string{it.I.String() + "$"})
@@ -207,7 +208,7 @@ func walkIter(it lean.StringLegacyIterator, x rt.Nat) []string {
 			depth = depth.Sub(rt.NatOf(1))
 			it3 := rt.StackTop(itStack)
 			itStack = rt.StackPop(itStack)
-			result2 = rt.PushOwned(result2, it3.I.String()+(""+string(lean.StringLegacyIteratorCurr(it3))))
+			result2 = rt.PushOwned(result2, it3.I.String()+(""+string(leanfn.StringLegacyIteratorCurr(it3))))
 		}
 	}
 }
@@ -244,7 +245,7 @@ func walkRaw(s string, p rt.Nat, x rt.Nat) []rt.Nat {
 		}
 		pStack = rt.StackPush(pStack, p)
 		depth = depth.Add(rt.NatOf(1))
-		p, x = p.Add(lean.CharUtf8Size(rt.StrGet(s, p))), n
+		p, x = p.Add(leanfn.CharUtf8Size(rt.StrGet(s, p))), n
 	}
 }
 
@@ -284,7 +285,7 @@ func fields(s string, p rt.Nat, x rt.Nat) []string {
 		}
 		fStack = rt.StackPush(fStack, f)
 		depth = depth.Add(rt.NatOf(1))
-		p, x = q.Add(lean.CharUtf8Size(rt.StrGet(s, q))), n
+		p, x = q.Add(leanfn.CharUtf8Size(rt.StrGet(s, q))), n
 	}
 }
 
@@ -320,7 +321,7 @@ func RunPos(op string, arg string) string {
 	f11 := func(x26 rt.Nat) rt.Nat {
 		return x26
 	}
-	x29 := lean.InstToStringNat()
+	x29 := leanfn.InstToStringNat()
 	x31 := rt.SplitOn(arg, "|")
 	if len(x31) == 0 {
 		return "bad arg"
@@ -340,7 +341,7 @@ func RunPos(op string, arg string) string {
 	if len(tail3) == 0 {
 		c := rt.HeadD([]rune(head2), ' ')
 		var y2 rt.Nat
-		x79 := lean.LeantoImplStringToNat(head3)
+		x79 := leanfn.LeantoImplStringToNat(head3)
 		if x79.IsNone() {
 			y2 = rt.NatOf(0)
 		} else {
@@ -358,7 +359,7 @@ func RunPos(op string, arg string) string {
 				} else {
 					y = "false"
 				}
-				x60 := i.String() + ":" + ("" + string(rt.StrGet(head, q))) + "/" + showChar(lean.LeantoImplRawGet(head, q)) + "/" + y + "/" + q.Add(lean.CharUtf8Size(rt.StrGet(head, q))).String() + "/" + rt.StrPrev(head, q).String() + "/"
+				x60 := i.String() + ":" + ("" + string(rt.StrGet(head, q))) + "/" + showChar(leanfn.LeantoImplRawGet(head, q)) + "/" + y + "/" + q.Add(leanfn.CharUtf8Size(rt.StrGet(head, q))).String() + "/" + rt.StrPrev(head, q).String() + "/"
 				if rt.StrUtf8Size(head).Le(q) {
 					return x60 + "true"
 				}
@@ -366,14 +367,14 @@ func RunPos(op string, arg string) string {
 			}))
 		}
 		if op == "extract" {
-			return rt.Intercalate(" ", lean.ListFlatMapTR(func(b rt.Nat) []string {
+			return rt.Intercalate(" ", leanfn.ListFlatMapTR(func(b rt.Nat) []string {
 				return rt.Map(offsets, func(e rt.Nat) string {
 					return br(rt.StrExtract(head, b, e))
 				})
 			}, offsets))
 		}
 		if op == "getBang" {
-			return "" + string(lean.LeantoImplRawGetBang(head, y2))
+			return "" + string(leanfn.LeantoImplRawGetBang(head, y2))
 		}
 		if op == "arith" {
 			q2 := y2
@@ -418,8 +419,8 @@ func RunPos(op string, arg string) string {
 			} else {
 				y7 = "false"
 			}
-			x195 := y2.Add(y3).String() + " " + y2.Add(rt.StrUtf8Size(head2)).String() + " " + y2.Sub(y4).String() + " " + size.Add(q2).String() + " " + q2.Add(rt.NatOf(2)).String() + " " + q2.Sub(rt.NatOf(2)).String() + " " + q2.Add(rt.NatOf(1)).String() + " " + q2.Sub(rt.NatOf(1)).String() + " " + x169.Sub(q2).String() + " " + lean.StringPosRawOffsetOfPosAux(head, q2, rt.NatOf(0), rt.NatOf(0)).String() + " " + y5 + " " + y6 + " " + y7 + " "
-			if lean.StringPosRawSubstrEq(head, q2, head2, rt.NatOf(0), rt.StrUtf8Size(head2)) {
+			x195 := y2.Add(y3).String() + " " + y2.Add(rt.StrUtf8Size(head2)).String() + " " + y2.Sub(y4).String() + " " + size.Add(q2).String() + " " + q2.Add(rt.NatOf(2)).String() + " " + q2.Sub(rt.NatOf(2)).String() + " " + q2.Add(rt.NatOf(1)).String() + " " + q2.Sub(rt.NatOf(1)).String() + " " + x169.Sub(q2).String() + " " + leanfn.StringPosRawOffsetOfPosAux(head, q2, rt.NatOf(0), rt.NatOf(0)).String() + " " + y5 + " " + y6 + " " + y7 + " "
+			if leanfn.StringPosRawSubstrEq(head, q2, head2, rt.NatOf(0), rt.StrUtf8Size(head2)) {
 				return x195 + "true"
 			}
 			return x195 + "false"
@@ -427,22 +428,22 @@ func RunPos(op string, arg string) string {
 		if op == "walk" {
 			x210 := size.Add(rt.NatOf(1))
 			x223 := size.Add(rt.NatOf(2))
-			return rt.Intercalate(" ", walk(head, rt.NatOf(0), x210)) + " back=" + lean.ListToString(x29, walkBack(head, rt.StrUtf8Size(head), x210)) + " raw=" + lean.ListToString(x29, walkRaw(head, rt.NatOf(0), x223)) + " iter=" + rt.Intercalate(" ", walkIter(lean.StringLegacyMkIterator(head), x223))
+			return rt.Intercalate(" ", walk(head, rt.NatOf(0), x210)) + " back=" + leanfn.ListToString(x29, walkBack(head, rt.StrUtf8Size(head), x210)) + " raw=" + leanfn.ListToString(x29, walkRaw(head, rt.NatOf(0), x223)) + " iter=" + rt.Intercalate(" ", walkIter(leanfn.StringLegacyMkIterator(head), x223))
 		}
 		if op == "pos" {
 			ps := rt.Map(offsets, func(i2 rt.Nat) string {
-				return showOpt(rt.OptionMap(lean.LeantoImplPos(head, i2), f11))
+				return showOpt(rt.OptionMap(leanfn.LeantoImplPos(head, i2), f11))
 			})
-			return rt.Intercalate(" ", ps) + " bang=" + lean.LeantoImplPosBang(head, y2).String()
+			return rt.Intercalate(" ", ps) + " bang=" + leanfn.LeantoImplPosBang(head, y2).String()
 		}
 		if op == "posOps" {
-			x250 := lean.LeantoImplPos(head, y2)
+			x250 := leanfn.LeantoImplPos(head, y2)
 			if x250.IsNone() {
 				return "invalid"
 			}
 			val2 := x250.Value()
-			nx := rt.OptionMap(lean.LeantoImplPosNext(head, val2), f2)
-			pv := rt.OptionMap(lean.LeantoImplPosPrev(head, val2), f2)
+			nx := rt.OptionMap(leanfn.LeantoImplPosNext(head, val2), f2)
+			pv := rt.OptionMap(leanfn.LeantoImplPosPrev(head, val2), f2)
 			var y8 string
 			if val2 == rt.StrUtf8Size(head) {
 				y8 = "true"
@@ -468,11 +469,11 @@ func RunPos(op string, arg string) string {
 			} else {
 				y11 = "false"
 			}
-			return "get?=" + showChar(lean.LeantoImplPosGet(head, val2)) + " next?=" + showOpt(nx) + " prev?=" + showOpt(pv) + " end=" + y8 + " start=" + y9 + " lt=" + y10 + " le=" + y11 + " from=" + br(rt.StrExtract(head, val2, rt.StrUtf8Size(head))) + " to=" + br(rt.StrExtract(head, rt.NatOf(0), val2)) + " ext=" + br(rt.StrExtract(head, rt.NatOf(0), val2)) + " slice?=" + showStr(rt.OptionMap(lean.LeantoImplSlice(head, val2, x285), f)) + " back?=" + showStr(rt.OptionMap(lean.LeantoImplSlice(head, x285, val2), f))
+			return "get?=" + showChar(leanfn.LeantoImplPosGet(head, val2)) + " next?=" + showOpt(nx) + " prev?=" + showOpt(pv) + " end=" + y8 + " start=" + y9 + " lt=" + y10 + " le=" + y11 + " from=" + br(rt.StrExtract(head, val2, rt.StrUtf8Size(head))) + " to=" + br(rt.StrExtract(head, rt.NatOf(0), val2)) + " ext=" + br(rt.StrExtract(head, rt.NatOf(0), val2)) + " slice?=" + showStr(rt.OptionMap(leanfn.LeantoImplSlice(head, val2, x285), f)) + " back?=" + showStr(rt.OptionMap(leanfn.LeantoImplSlice(head, x285, val2), f))
 		}
 		if op == "bangs" {
 			x337 := rt.StrUtf8Size(head)
-			return "" + string(lean.LeantoImplPosGetBang(head, x337)) + " " + lean.LeantoImplPosNextBang(head, x337).String() + " " + lean.LeantoImplPosPrevBang(head, rt.NatOf(0)).String() + " " + br(lean.LeantoImplSliceBang(head, x337, rt.NatOf(0)))
+			return "" + string(leanfn.LeantoImplPosGetBang(head, x337)) + " " + leanfn.LeantoImplPosNextBang(head, x337).String() + " " + leanfn.LeantoImplPosPrevBang(head, rt.NatOf(0)).String() + " " + br(leanfn.LeantoImplSliceBang(head, x337, rt.NatOf(0)))
 		}
 		if op == "find?" {
 			return kinds(showOpt(rt.OptionMap(rt.StrFindStr(head, head2, rt.NatOf(0)), f3)), showOpt(rt.OptionMap(rt.StrFind(head, func(c2 rune) bool {
@@ -496,7 +497,7 @@ func RunPos(op string, arg string) string {
 			}, rt.StrUtf8Size(head)), f4)))
 		}
 		if op == "posFind" {
-			x407 := lean.LeantoImplPos(head, y2)
+			x407 := leanfn.LeantoImplPos(head, y2)
 			if x407.IsNone() {
 				return "invalid"
 			}
@@ -514,53 +515,53 @@ func RunPos(op string, arg string) string {
 			return pieces(fields(head, rt.NatOf(0), size.Add(rt.NatOf(1))))
 		}
 		if op == "split" {
-			return kinds(pieces(rt.Map(lean.LeantoImplStringSplitS(head, head2), f5)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_1 rune) bool {
+			return kinds(pieces(rt.Map(leanfn.LeantoImplStringSplitS(head, head2), f5)), pieces(rt.Map(leanfn.LeantoImplSplitFrom(func(x_1 rune) bool {
 				return x_1 == c
-			}, false, []rune(head), nil, nil), f5)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(c12 rune) bool {
+			}, false, []rune(head), nil, nil), f5)), pieces(rt.Map(leanfn.LeantoImplSplitFrom(func(c12 rune) bool {
 				return '0' <= c12 && c12 <= '9'
 			}, false, []rune(head), nil, nil), f5)))
 		}
 		if op == "splitInclusive" {
-			return kinds(pieces(rt.Map(lean.LeantoImplStringSplitInclusiveS(head, head2), f6)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_2 rune) bool {
+			return kinds(pieces(rt.Map(leanfn.LeantoImplStringSplitInclusiveS(head, head2), f6)), pieces(rt.Map(leanfn.LeantoImplSplitFrom(func(x_2 rune) bool {
 				return x_2 == c
-			}, true, []rune(head), nil, nil), f6)), pieces(rt.Map(lean.LeantoImplSplitFrom(func(c14 rune) bool {
+			}, true, []rune(head), nil, nil), f6)), pieces(rt.Map(leanfn.LeantoImplSplitFrom(func(c14 rune) bool {
 				return '0' <= c14 && c14 <= '9'
 			}, true, []rune(head), nil, nil), f6)))
 		}
 		if op == "splitArray" {
-			a := rt.Map(lean.LeantoImplSplitFrom(func(x_3 rune) bool {
+			a := rt.Map(leanfn.LeantoImplSplitFrom(func(x_3 rune) bool {
 				return x_3 == c
 			}, false, []rune(head), nil, nil), func(x21 string) string {
 				return x21
 			})
-			return rt.Len(a).String() + " " + pieces(a) + " legacy=" + pieces(lean.StringSplitAux(head, func(x75 rune) bool {
+			return rt.Len(a).String() + " " + pieces(a) + " legacy=" + pieces(leanfn.StringSplitAux(head, func(x75 rune) bool {
 				return x75 == c
 			}, rt.NatOf(0), rt.NatOf(0), nil))
 		}
 		if op == "slice" {
-			sl := lean.LeantoImplStringDropEnd(string(rt.Drop([]rune(head), rt.NatOf(1))), rt.NatOf(1))
+			sl := leanfn.LeantoImplStringDropEnd(string(rt.Drop([]rune(head), rt.NatOf(1))), rt.NatOf(1))
 			found := rt.OptionMap(rt.StrFind(sl, func(c16 rune) bool {
 				return c16 == c
 			}, rt.NatOf(0)), f8)
 			rev := rt.OptionMap(rt.StrRevFind(sl, func(c17 rune) bool {
 				return c17 == c
 			}, rt.StrUtf8Size(sl)), f8)
-			parts := rt.Map(lean.LeantoImplSplitFrom(func(x_4 rune) bool {
+			parts := rt.Map(leanfn.LeantoImplSplitFrom(func(x_4 rune) bool {
 				return x_4 == c
 			}, false, []rune(sl), nil, nil), f7)
-			at_ := rt.OptionMap(lean.LeantoImplPos(sl, y2), func(q3 rt.Nat) string {
-				return showChar(lean.LeantoImplPosGet(sl, q3)) + "/" + br(rt.StrExtract(sl, q3, rt.StrUtf8Size(sl))) + "/" + br(rt.StrExtract(sl, rt.NatOf(0), q3))
+			at_ := rt.OptionMap(leanfn.LeantoImplPos(sl, y2), func(q3 rt.Nat) string {
+				return showChar(leanfn.LeantoImplPosGet(sl, q3)) + "/" + br(rt.StrExtract(sl, q3, rt.StrUtf8Size(sl))) + "/" + br(rt.StrExtract(sl, rt.NatOf(0), q3))
 			})
-			return rt.Intercalate(" ", walkSlice(sl, rt.NatOf(0), size.Add(rt.NatOf(1)))) + " size=" + rt.StrUtf8Size(sl).String() + " end=" + rt.StrUtf8Size(sl).String() + " find?=" + showOpt(found) + " rev=" + showOpt(rev) + " split=" + pieces(parts) + " at=" + showStr(at_) + " ins=" + pieces(rt.Map(lean.LeantoImplSplitFrom(func(x_5 rune) bool {
+			return rt.Intercalate(" ", walkSlice(sl, rt.NatOf(0), size.Add(rt.NatOf(1)))) + " size=" + rt.StrUtf8Size(sl).String() + " end=" + rt.StrUtf8Size(sl).String() + " find?=" + showOpt(found) + " rev=" + showOpt(rev) + " split=" + pieces(parts) + " at=" + showStr(at_) + " ins=" + pieces(rt.Map(leanfn.LeantoImplSplitFrom(func(x_5 rune) bool {
 				return x_5 == c
 			}, true, []rune(sl), nil, nil), f7))
 		}
 		if op == "substring" {
-			sub := lean.SubstringRawDrop(lean.StringToRawSubstring(head), rt.NatOf(1))
+			sub := leanfn.SubstringRawDrop(leanfn.StringToRawSubstring(head), rt.NatOf(1))
 			x567 := func(c20 rune) bool {
 				return 'A' <= c20 && c20 <= 'Z' || 'a' <= c20 && c20 <= 'z'
 			}
-			return br(lean.SubstringRawToString(lean.SubstringRawTakeWhile(sub, x567))) + " " + br(lean.SubstringRawToString(lean.SubstringRawDropWhile(sub, x567))) + " " + lean.SubstringRawBsize(sub).String() + " " + lean.SubstringRawPosOf(sub, c).String() + " " + br(lean.SubstringRawToString(lean.SubstringRawExtract(sub, rt.NatOf(0), y2)))
+			return br(leanfn.SubstringRawToString(leanfn.SubstringRawTakeWhile(sub, x567))) + " " + br(leanfn.SubstringRawToString(leanfn.SubstringRawDropWhile(sub, x567))) + " " + leanfn.SubstringRawBsize(sub).String() + " " + leanfn.SubstringRawPosOf(sub, c).String() + " " + br(leanfn.SubstringRawToString(leanfn.SubstringRawExtract(sub, rt.NatOf(0), y2)))
 		}
 		return "bad op"
 	}

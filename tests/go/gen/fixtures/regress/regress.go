@@ -6,7 +6,7 @@ package regress
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -471,7 +471,7 @@ func isPow2Aux(m rt.Int, fuel rt.Nat) bool {
 
 // FirstOdd is Lean's `Fixtures.Regress.firstOdd` (Fixtures/Regress.lean:57).
 func FirstOdd(xs []rt.Int) rt.Option[rt.Nat] {
-	return lean.ListFindIdxGo(func(n rt.Int) bool {
+	return leanfn.ListFindIdxGo(func(n rt.Int) bool {
 		return IsOdd(n)
 	}, xs, rt.NatOf(0))
 }
@@ -495,22 +495,22 @@ func instDecidableEqPtDecEq(x Pt, x2 Pt) bool {
 
 // SameList is Lean's `Fixtures.Regress.sameList` (Fixtures/Regress.lean:67).
 func SameList(a []rt.Int, b []rt.Int) bool {
-	return lean.InstDecidableEqList(func(a2 rt.Int, b2 rt.Int) bool {
+	return leanfn.InstDecidableEqList(func(a2 rt.Int, b2 rt.Int) bool {
 		return a2 == b2
 	}, a, b)
 }
 
 // SamePts is Lean's `Fixtures.Regress.samePts` (Fixtures/Regress.lean:69).
 func SamePts(a []Pt, b []Pt) bool {
-	return lean.InstDecidableEqList(func(a2 Pt, b2 Pt) bool {
+	return leanfn.InstDecidableEqList(func(a2 Pt, b2 Pt) bool {
 		return instDecidableEqPt(a2, b2)
 	}, a, b)
 }
 
 // SameNested is Lean's `Fixtures.Regress.sameNested` (Fixtures/Regress.lean:71).
 func SameNested(a [][]rt.Nat, b [][]rt.Nat) bool {
-	return lean.InstDecidableEqList(func(a2 []rt.Nat, b2 []rt.Nat) bool {
-		return lean.InstDecidableEqList(func(a3 rt.Nat, b3 rt.Nat) bool {
+	return leanfn.InstDecidableEqList(func(a2 []rt.Nat, b2 []rt.Nat) bool {
+		return leanfn.InstDecidableEqList(func(a3 rt.Nat, b3 rt.Nat) bool {
 			return a3 == b3
 		}, a2, b2)
 	}, a, b)
@@ -532,7 +532,7 @@ func isSublistCheck(sub []rt.Int, main []rt.Int, n rt.Nat, i rt.Nat, fuel rt.Nat
 		if rt.Len(main).Lt(i.Add(n)) {
 			return false
 		}
-		x9 := lean.InstDecidableEqList(func(a rt.Int, b rt.Int) bool {
+		x9 := leanfn.InstDecidableEqList(func(a rt.Int, b rt.Int) bool {
 			return a == b
 		}, sub, rt.Take(rt.Drop(main, i), n))
 		if x9 {
@@ -585,7 +585,7 @@ func CaseParams(aB rt.Nat, a_b rt.Nat) rt.Nat {
 
 // SetCell is Lean's `Fixtures.Regress.setCell` (Fixtures/Regress.lean:104).
 func SetCell(a [][]rt.Nat, i rt.Nat, j rt.Nat, v rt.Nat) [][]rt.Nat {
-	x := lean.ArrayInstInhabited[rt.Nat]()
+	x := leanfn.ArrayInstInhabited[rt.Nat]()
 	x2 := rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, x.Default))
 	x3 := rt.PanicUnless(j.Lt(rt.Len(x2)), "Error: index out of bounds", rt.Set(x2, j, v))
 	return rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.Set(a, i, x3))
@@ -593,14 +593,14 @@ func SetCell(a [][]rt.Nat, i rt.Nat, j rt.Nat, v rt.Nat) [][]rt.Nat {
 
 // Cell is Lean's `Fixtures.Regress.cell` (Fixtures/Regress.lean:107).
 func Cell(a [][]rt.Nat, i rt.Nat, j rt.Nat) rt.Nat {
-	x2 := lean.ArrayInstInhabited[rt.Nat]()
+	x2 := leanfn.ArrayInstInhabited[rt.Nat]()
 	x3 := rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, x2.Default))
-	return rt.PanicUnless(j.Lt(rt.Len(x3)), "Error: index out of bounds", rt.GetD(x3, j, lean.InstInhabitedNat().Default))
+	return rt.PanicUnless(j.Lt(rt.Len(x3)), "Error: index out of bounds", rt.GetD(x3, j, leanfn.InstInhabitedNat().Default))
 }
 
 // Row is Lean's `Fixtures.Regress.row` (Fixtures/Regress.lean:109).
 func Row(a [][]rt.Int, i rt.Nat) []rt.Int {
-	x := lean.InstInhabitedList[rt.Int]()
+	x := leanfn.InstInhabitedList[rt.Int]()
 	return rt.PanicUnless(i.Lt(rt.Len(a)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(a, i, x.Default))
 }
 
@@ -782,7 +782,7 @@ func ListGetD(xs []rt.Nat, i rt.Nat) rt.Nat {
 
 // ListSet is Lean's `Fixtures.Regress.listSet` (Fixtures/Regress.lean:271).
 func ListSet(xs []rt.Nat, i rt.Nat) []rt.Nat {
-	return lean.ListSetTR(xs, i, rt.NatOf(9))
+	return leanfn.ListSetTR(xs, i, rt.NatOf(9))
 }
 
 // ListErase is Lean's `Fixtures.Regress.listErase` (Fixtures/Regress.lean:272).
@@ -891,12 +891,12 @@ func OkAll(xs []rt.Nat) []rt.Except[string, rt.Nat] {
 
 // BangList is Lean's `Fixtures.Regress.bangList` (Fixtures/Regress.lean:331).
 func BangList(xs []rt.Nat, i rt.Nat) rt.Nat {
-	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, lean.InstInhabitedNat().Default))
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, leanfn.InstInhabitedNat().Default))
 }
 
 // BangArr is Lean's `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:332).
 func BangArr(xs []rt.Nat, i rt.Nat) rt.Nat {
-	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.GetD(xs, i, lean.InstInhabitedNat().Default))
+	return rt.PanicUnless(i.Lt(rt.Len(xs)), "Error: index out of bounds", rt.GetD(xs, i, leanfn.InstInhabitedNat().Default))
 }
 
 // EraseBang is Lean's `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:333).

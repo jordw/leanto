@@ -6,7 +6,7 @@ package semantics
 import (
 	"slices"
 
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -381,12 +381,12 @@ func CharVsLits(c rune) rt.Pair[bool, rt.Pair[bool, bool]] {
 
 // CharClass is Lean's `Fixtures.Semantics.charClass` (Fixtures/Semantics.lean:122).
 func CharClass(c rune) rt.Pair[bool, rt.Pair[bool, rt.Pair[bool, rt.Pair[bool, rt.Pair[bool, bool]]]]] {
-	return rt.PairOf('0' <= c && c <= '9', rt.PairOf('A' <= c && c <= 'Z' || 'a' <= c && c <= 'z', rt.PairOf('A' <= c && c <= 'Z', rt.PairOf('a' <= c && c <= 'z', rt.PairOf(lean.CharIsWhitespace(c), 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9')))))
+	return rt.PairOf('0' <= c && c <= '9', rt.PairOf('A' <= c && c <= 'Z' || 'a' <= c && c <= 'z', rt.PairOf('A' <= c && c <= 'Z', rt.PairOf('a' <= c && c <= 'z', rt.PairOf(leanfn.CharIsWhitespace(c), 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9')))))
 }
 
 // CharCase is Lean's `Fixtures.Semantics.charCase` (Fixtures/Semantics.lean:125).
 func CharCase(c rune) rt.Pair[rune, rt.Pair[rune, rt.Nat]] {
-	return rt.PairOf(lean.CharToUpper(c), rt.PairOf(lean.CharToLower(c), rt.NatOf(uint64(uint32(c)))))
+	return rt.PairOf(leanfn.CharToUpper(c), rt.PairOf(leanfn.CharToLower(c), rt.NatOf(uint64(uint32(c)))))
 }
 
 // StrPush is Lean's `Fixtures.Semantics.strPush` (Fixtures/Semantics.lean:128).
@@ -402,48 +402,48 @@ func StrSplitOn(s string, sep string) []string {
 // StrUpper is Lean's `Fixtures.Semantics.strUpper` (Fixtures/Semantics.lean:132).
 func StrUpper(s string) string {
 	return string(rt.Map([]rune(s), func(c rune) rune {
-		return lean.CharToUpper(c)
+		return leanfn.CharToUpper(c)
 	}))
 }
 
 // CharsOps is Lean's `Fixtures.Semantics.charsOps` (Fixtures/Semantics.lean:134).
 func CharsOps(s string, c rune) rt.Pair[bool, rt.Pair[bool, []rune]] {
 	cs := []rune(s)
-	x2 := lean.InstBEqOfDecidableEq(func(a rune, b rune) bool {
+	x2 := leanfn.InstBEqOfDecidableEq(func(a rune, b rune) bool {
 		return a == b
 	})
-	return rt.PairOf(slices.Contains(cs, c), rt.PairOf(lean.ListBeq(x2, cs, rt.Reverse(cs)), rt.Filter(cs, func(x3 rune) bool {
+	return rt.PairOf(slices.Contains(cs, c), rt.PairOf(leanfn.ListBeq(x2, cs, rt.Reverse(cs)), rt.Filter(cs, func(x3 rune) bool {
 		return !x2.Beq(x3, c)
 	})))
 }
 
 // Bangs is Lean's `Fixtures.Semantics.bangs` (Fixtures/Semantics.lean:144).
 func Bangs(xs []rt.Nat, i rt.Nat) rt.Pair[rt.Nat, rt.Pair[rt.Nat, rt.Nat]] {
-	x := lean.InstInhabitedNat()
-	return rt.PairOf(rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, x.Default)), rt.PairOf(lean.ListHead(x, xs), lean.ListGetLast(x, xs)))
+	x := leanfn.InstInhabitedNat()
+	return rt.PairOf(rt.PanicUnless(i.Lt(rt.Len(xs)), "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", rt.GetD(xs, i, x.Default)), rt.PairOf(leanfn.ListHead(x, xs), leanfn.ListGetLast(x, xs)))
 }
 
 // ArrBang is Lean's `Fixtures.Semantics.arrBang` (Fixtures/Semantics.lean:146).
 func ArrBang(a []string, i rt.Nat) string {
-	return rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, lean.StringInstInhabited().Default))
+	return rt.PanicUnless(i.Lt(rt.Len(a)), "Error: index out of bounds", rt.GetD(a, i, leanfn.StringInstInhabited().Default))
 }
 
 // OptBang is Lean's `Fixtures.Semantics.optBang` (Fixtures/Semantics.lean:148).
 func OptBang(o rt.Option[rt.Int]) rt.Int {
-	return lean.OptionGet(lean.IntInstInhabited(), o)
+	return leanfn.OptionGet(leanfn.IntInstInhabited(), o)
 }
 
 // PanicStr is Lean's `Fixtures.Semantics.panicStr` (Fixtures/Semantics.lean:150).
 func PanicStr(n rt.Nat) string {
 	if n.IsZero() {
-		return rt.Panic("PANIC at "+"Fixtures.Semantics.panicStr"+" "+"Fixtures.Semantics"+":"+rt.NatOf(150).String()+":"+rt.NatOf(59).String()+": "+"zero", lean.StringInstInhabited().Default)
+		return rt.Panic("PANIC at "+"Fixtures.Semantics.panicStr"+" "+"Fixtures.Semantics"+":"+rt.NatOf(150).String()+":"+rt.NatOf(59).String()+": "+"zero", leanfn.StringInstInhabited().Default)
 	}
 	return n.String()
 }
 
 // PanicTail is Lean's `Fixtures.Semantics.panicTail` (Fixtures/Semantics.lean:152).
 func PanicTail(x []rt.Nat) []rt.Nat {
-	x2 := lean.InstInhabitedList[rt.Nat]()
+	x2 := leanfn.InstInhabitedList[rt.Nat]()
 	if len(x) == 0 {
 		return rt.Panic("PANIC at "+"Fixtures.Semantics.panicTail"+" "+"Fixtures.Semantics"+":"+rt.NatOf(153).String()+":"+rt.NatOf(10).String()+": "+"empty", x2.Default)
 	}
@@ -455,7 +455,7 @@ func PanicTail(x []rt.Nat) []rt.Nat {
 func PanicChar(s string) rune {
 	x2 := []rune(s)
 	if len(x2) == 0 {
-		return rt.Panic("no first character", lean.CharInstInhabited().Default)
+		return rt.Panic("no first character", leanfn.CharInstInhabited().Default)
 	}
 	head := x2[0]
 	return head
@@ -530,7 +530,7 @@ func MapAlgebra(xs []rt.Pair[rt.Int, rt.Nat], ys []rt.Pair[rt.Int, rt.Nat]) rt.P
 	})), observeMap(probe, n.InsertMany(xs))}, rt.PairOf(m.All(func(k2 rt.Int, v2 rt.Nat) bool {
 		return x15.Le(k2) && v2.Gt(rt.NatOf(0))
 	}), m.Any(func(k rt.Int, v rt.Nat) bool {
-		return lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+		return leanfn.InstBEqOptionBeq(leanfn.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 			return a == b
 		}), n.Get(k), rt.Some(v))
 	})))

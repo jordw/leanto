@@ -15,7 +15,7 @@ import (
 	"leanto.gen/fixtures/strpos"
 	"leanto.gen/fixtures/strs"
 	"leanto.gen/fixtures/trees"
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -201,7 +201,7 @@ func ShowOpt(o rt.Option[string]) string {
 // Trees is Lean's `Fixtures.Cases.trees` (Fixtures/Cases.lean:83).
 func Trees(w string, arg string) string {
 	ns := rt.Map(rt.SplitOn(arg, ","), func(x4 string) rt.Nat {
-		x5 := lean.LeantoImplStringToNat(x4)
+		x5 := leanfn.LeantoImplStringToNat(x4)
 		if x5.IsNone() {
 			return rt.NatOf(0)
 		}
@@ -223,7 +223,7 @@ func Trees(w string, arg string) string {
 		} else {
 			y = "…"
 		}
-		return "size=" + x18.String() + " depth=" + trees.TreeDepth(t).String() + " labels=" + rt.Len(ls).String() + " first=" + rt.HeadD(ls, "") + " last=" + lean.ListGetLastD(ls, "") + " " + ("render=" + y)
+		return "size=" + x18.String() + " depth=" + trees.TreeDepth(t).String() + " labels=" + rt.Len(ls).String() + " first=" + rt.HeadD(ls, "") + " last=" + leanfn.ListGetLastD(ls, "") + " " + ("render=" + y)
 	}
 	if w == "path" {
 		t3 := trees.TreePath(a)
@@ -318,7 +318,7 @@ func Run(which string, arg string) string {
 	f2 := func(n rt.Nat) string {
 		return n.String()
 	}
-	x5 := lean.InstToStringNat()
+	x5 := leanfn.InstToStringNat()
 	f3 := func(x6 []string) string {
 		x8 := which == "startsWith"
 		var y bool
@@ -344,21 +344,21 @@ func Run(which string, arg string) string {
 				x20 := x8
 				var y2 bool
 				if x20 {
-					y2 = lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
+					y2 = leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_1 rune, b_1 rune) bool {
 						return a_1 == b_1
 					}), []rune(head2), []rune(head))
 				} else {
-					y2 = lean.ListIsPrefixOf(lean.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
+					y2 = leanfn.ListIsPrefixOf(leanfn.InstBEqOfDecidableEq(func(a_2 rune, b_2 rune) bool {
 						return a_2 == b_2
 					}), rt.Reverse([]rune(head2)), rt.Reverse([]rune(head)))
 				}
 				var y3 bool
 				if x20 {
-					y3 = lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
+					y3 = leanfn.InstBEqOptionBeq(leanfn.InstBEqOfDecidableEq(func(a_3 rune, b_3 rune) bool {
 						return a_3 == b_3
 					}), rt.Head([]rune(head)), rt.Some(c))
 				} else {
-					y3 = lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a_4 rune, b_4 rune) bool {
+					y3 = leanfn.InstBEqOptionBeq(leanfn.InstBEqOfDecidableEq(func(a_4 rune, b_4 rune) bool {
 						return a_4 == b_4
 					}), rt.Last([]rune(head)), rt.Some(c))
 				}
@@ -377,21 +377,21 @@ func Run(which string, arg string) string {
 			return "bad arg"
 		}
 		if which == "toNat?" {
-			return ShowOpt(rt.OptionMap(lean.LeantoImplStringToNat(arg), f2))
+			return ShowOpt(rt.OptionMap(leanfn.LeantoImplStringToNat(arg), f2))
 		}
 		if which == "toInt?" {
-			return ShowOpt(rt.OptionMap(lean.LeantoImplStringToInt(arg), func(a rt.Int) string {
+			return ShowOpt(rt.OptionMap(leanfn.LeantoImplStringToInt(arg), func(a rt.Int) string {
 				return a.String()
 			}))
 		}
 		if which == "isNat" {
-			if lean.LeantoImplStringIsNatGo([]rune(arg), false) {
+			if leanfn.LeantoImplStringIsNatGo([]rune(arg), false) {
 				return "true"
 			}
 			return "false"
 		}
 		if which == "isInt" {
-			if lean.LeantoImplStringIsInt(arg) {
+			if leanfn.LeantoImplStringIsInt(arg) {
 				return "true"
 			}
 			return "false"
@@ -423,7 +423,7 @@ func Run(which string, arg string) string {
 			tail4 := tail3[1:]
 			jp := func(y7 rt.Nat) string {
 				var y8 rt.Nat
-				x71 := lean.LeantoImplStringToNat(head4)
+				x71 := leanfn.LeantoImplStringToNat(head4)
 				if x71.IsNone() {
 					y8 = rt.NatOf(0)
 				} else {
@@ -434,7 +434,7 @@ func Run(which string, arg string) string {
 			}
 			jp2 := func(y9 rt.Int) string {
 				var y10 rt.Int
-				x76 := lean.LeantoImplStringToInt(head4)
+				x76 := leanfn.LeantoImplStringToInt(head4)
 				if x76.IsNone() {
 					y10 = f(rt.Unit{})
 				} else {
@@ -446,7 +446,7 @@ func Run(which string, arg string) string {
 			var y11 rt.Int
 			if len(tail4) == 0 {
 				if x60 {
-					x82 := lean.LeantoImplStringToNat(head3)
+					x82 := leanfn.LeantoImplStringToNat(head3)
 					if x82.IsNone() {
 						return jp(rt.NatOf(0))
 					}
@@ -454,14 +454,14 @@ func Run(which string, arg string) string {
 					return jp(val3)
 				}
 				if which == "i53" {
-					x87 := lean.LeantoImplStringToInt(head3)
+					x87 := leanfn.LeantoImplStringToInt(head3)
 					if x87.IsNone() {
 						return jp2(f(rt.Unit{}))
 					}
 					val4 := x87.Value()
 					return jp2(val4)
 				}
-				x90 := lean.LeantoImplStringToInt(head3)
+				x90 := leanfn.LeantoImplStringToInt(head3)
 				if x90.IsNone() {
 					y11 = rt.IntOf(0)
 				} else {
@@ -473,7 +473,7 @@ func Run(which string, arg string) string {
 			}
 			x94 := rt.I53(y11)
 			var y12 rt.Nat
-			x95 := lean.LeantoImplStringToNat(head4)
+			x95 := leanfn.LeantoImplStringToNat(head4)
 			if x95.IsNone() {
 				y12 = rt.NatOf(0)
 			} else {
@@ -512,7 +512,7 @@ func Run(which string, arg string) string {
 			tail6 := tail5[1:]
 			var y15 rt.Nat
 			if len(tail6) == 0 {
-				x142 := lean.LeantoImplStringToNat(head5)
+				x142 := leanfn.LeantoImplStringToNat(head5)
 				if x142.IsNone() {
 					y15 = rt.NatOf(0)
 				} else {
@@ -523,7 +523,7 @@ func Run(which string, arg string) string {
 				return "bad arg"
 			}
 			var y16 rt.Nat
-			x145 := lean.LeantoImplStringToNat(head6)
+			x145 := leanfn.LeantoImplStringToNat(head6)
 			if x145.IsNone() {
 				y16 = rt.NatOf(0)
 			} else {
@@ -552,7 +552,7 @@ func Run(which string, arg string) string {
 		if which == "finIdx" {
 			xs := rt.Push(rt.Push(rt.Push(rt.Push([]string{}, "zero"), "one"), "two"), "three")
 			var y18 rt.Nat
-			x193 := lean.LeantoImplStringToNat(arg)
+			x193 := leanfn.LeantoImplStringToNat(arg)
 			if x193.IsNone() {
 				y18 = rt.NatOf(0)
 			} else {
@@ -564,7 +564,7 @@ func Run(which string, arg string) string {
 		}
 		if which == "vec" {
 			var y19 rt.Nat
-			x202 := lean.LeantoImplStringToNat(arg)
+			x202 := leanfn.LeantoImplStringToNat(arg)
 			if x202.IsNone() {
 				y19 = rt.NatOf(0)
 			} else {
@@ -576,7 +576,7 @@ func Run(which string, arg string) string {
 			fst4 := x206.Fst
 			snd4 := x206.Snd
 			x216 := finite.Vec()
-			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + lean.ListToString(x5, finite.VecMap(x216)) + " size=" + rt.NatOf(3).String()
+			return "total=" + fst4.String() + " at=" + snd4.String() + " map=" + leanfn.ListToString(x5, finite.VecMap(x216)) + " size=" + rt.NatOf(3).String()
 		}
 		if which == "assoc" {
 			x230 := finite.AssocTest(arg)
@@ -671,7 +671,7 @@ func Run(which string, arg string) string {
 					y22 = ModeB
 				}
 				var y23 rt.Int
-				x283 := lean.LeantoImplStringToInt(head13)
+				x283 := leanfn.LeantoImplStringToInt(head13)
 				if x283.IsNone() {
 					y23 = rt.IntOf(0)
 				} else {
@@ -679,14 +679,14 @@ func Run(which string, arg string) string {
 					y23 = val14
 				}
 				var y24 rt.Nat
-				x286 := lean.LeantoImplStringToNat(head14)
+				x286 := leanfn.LeantoImplStringToNat(head14)
 				if x286.IsNone() {
 					y24 = rt.NatOf(0)
 				} else {
 					val15 := x286.Value()
 					y24 = val15
 				}
-				x288 := JoinPoints(lean.LeantoImplStringToNat(head11), y22, y23, y24)
+				x288 := JoinPoints(leanfn.LeantoImplStringToNat(head11), y22, y23, y24)
 				fst5 := x288.Fst
 				snd5 := x288.Snd
 				var y25 string
@@ -715,7 +715,7 @@ func Run(which string, arg string) string {
 			head16 := tail15[0]
 			tail16 := tail15[1:]
 			if len(tail16) == 0 {
-				x321 := lean.LeantoImplStringToNat(arg)
+				x321 := leanfn.LeantoImplStringToNat(arg)
 				if x321.IsNone() {
 					return Deep(head16, rt.NatOf(0))
 				}
@@ -811,7 +811,7 @@ func Run(which string, arg string) string {
 										head23 := tail15[0]
 										tail23 := tail15[1:]
 										if len(tail23) == 0 {
-											x367 := lean.LeantoImplStringToNat(arg)
+											x367 := leanfn.LeantoImplStringToNat(arg)
 											if x367.IsNone() {
 												return aliasing.RunAlias(head23, rt.NatOf(0))
 											}
@@ -829,7 +829,7 @@ func Run(which string, arg string) string {
 											head24 := tail15[0]
 											tail24 := tail15[1:]
 											if len(tail24) == 0 {
-												x377 := lean.LeantoImplStringToNat(arg)
+												x377 := leanfn.LeantoImplStringToNat(arg)
 												if x377.IsNone() {
 													return perf.RunPerf(head24, rt.NatOf(0))
 												}

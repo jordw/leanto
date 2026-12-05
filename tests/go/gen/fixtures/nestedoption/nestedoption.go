@@ -4,7 +4,7 @@
 package nestedoption
 
 import (
-	"leanto.gen/lean"
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/rt"
 )
 
@@ -42,7 +42,7 @@ func parseOpt(s string) rt.Option[rt.Nat] {
 	if s == "-" {
 		return rt.None[rt.Nat]()
 	}
-	return lean.LeantoImplStringToNat(s)
+	return leanfn.LeantoImplStringToNat(s)
 }
 
 // ParseNested is Lean's `Fixtures.NestedOption.parseNested` (Fixtures/NestedOption.lean:18).
@@ -114,10 +114,10 @@ func NestedOps(o rt.Option[rt.Option[rt.Nat]]) string {
 	wrap := rt.OptionMap(y2, func(n rt.Nat) rt.Option[rt.Nat] {
 		return rt.Some(n)
 	})
-	b := lean.OptionBindAtOptionT(o, func(i rt.Option[rt.Nat]) rt.Option[rt.Nat] {
+	b := leanfn.OptionBindAtOptionT(o, func(i rt.Option[rt.Nat]) rt.Option[rt.Nat] {
 		return rt.OptionMap(i, f)
 	})
-	j := lean.OptionJoin(o)
+	j := leanfn.OptionJoin(o)
 	var y3 string
 	if o.IsSome() {
 		y3 = "true"
@@ -200,14 +200,14 @@ func ListOps(xs []rt.Option[rt.Nat]) string {
 		return y.Gt(rt.NatOf(5))
 	})
 	fm := rt.FilterMap(xs, func(o2 rt.Option[rt.Nat]) rt.Option[rt.Option[rt.Nat]] {
-		if lean.InstBEqOptionBeq(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+		if leanfn.InstBEqOptionBeq(leanfn.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 			return a == b
 		}), o2, rt.Some(rt.NatOf(0))) {
 			return rt.None[rt.Option[rt.Nat]]()
 		}
 		return rt.Some(rt.OptionMap(o2, f3))
 	})
-	return "head=" + ShowNested(rt.Head(xs)) + " last=" + ShowNested(rt.Last(xs)) + " findNone=" + ShowNested(firstNone) + " findBig=" + ShowNested(firstBig) + " filterMap=" + lean.ListToString(lean.InstToStringString(), rt.Map(fm, func(a2 rt.Option[rt.Nat]) string {
+	return "head=" + ShowNested(rt.Head(xs)) + " last=" + ShowNested(rt.Last(xs)) + " findNone=" + ShowNested(firstNone) + " findBig=" + ShowNested(firstBig) + " filterMap=" + leanfn.ListToString(leanfn.InstToStringString(), rt.Map(fm, func(a2 rt.Option[rt.Nat]) string {
 		return showOpt(a2)
 	})) + " arrayBack=" + ShowNested(rt.Last(xs))
 }
@@ -290,7 +290,7 @@ func RunNested(w string, arg string) string {
 		}
 		head4 := tail3[0]
 		var y rt.Nat
-		x32 := lean.LeantoImplStringToNat(head4)
+		x32 := leanfn.LeantoImplStringToNat(head4)
 		if x32.IsNone() {
 			y = rt.NatOf(0)
 		} else {
