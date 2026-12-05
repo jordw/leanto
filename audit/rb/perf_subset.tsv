@@ -1,0 +1,10 @@
+consLoop	16000
+matchRec	16000
+parserRest	16000
+pushField	16000
+stepLoop	16000
+strPush	16000
+posWalk	16000
+posFields	16000
+mapInsert	16000
+mapTwoVersions	16000

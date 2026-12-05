@@ -17,6 +17,7 @@ module Billing
 
     # Lean: `Billing.nextSeed` (Billing/Sim.lean:15)
     def next_seed(s)
+      ::Leanto::Rt.uint!(s, 64)
       (((s * 6364136223846793005) & 0xFFFF_FFFF_FFFF_FFFF) + 1442695040888963407) & 0xFFFF_FFFF_FFFF_FFFF
     end
 
@@ -24,53 +25,73 @@ module Billing
     def catalog
       x3 = :usd
       x4 = :month
-      [Billing::Plan::Plan.new(id: "starter-m", name: "Starter", currency: x3, interval: x4, base_price: 900, seat_price: 0, included_seats: 1, trial_days: 14), *[Billing::Plan::Plan.new(id: "team-m", name: "Team", currency: x3, interval: x4, base_price: 2900, seat_price: 1200, included_seats: 3, trial_days: 0), *[Billing::Plan::Plan.new(id: "team-y", name: "Team (yearly)", currency: x3, interval: :year, base_price: 29000, seat_price: 12000, included_seats: 3, trial_days: 0), *[Billing::Plan::Plan.new(id: "business-m", name: "Business", currency: x3, interval: x4, base_price: 9900, seat_price: 1999, included_seats: 5, trial_days: 0), *[Billing::Plan::Plan.new(id: "euro-m", name: "Team (EUR)", currency: :eur, interval: x4, base_price: 2700, seat_price: 1100, included_seats: 3, trial_days: 0), *[]]]]]]
+      [
+        ::Billing::Plan::Plan.new(id: "starter-m", name: "Starter", currency: x3, interval: x4, base_price: 900, seat_price: 0, included_seats: 1, trial_days: 14),
+        ::Billing::Plan::Plan.new(id: "team-m", name: "Team", currency: x3, interval: x4, base_price: 2900, seat_price: 1200, included_seats: 3, trial_days: 0),
+        ::Billing::Plan::Plan.new(id: "team-y", name: "Team (yearly)", currency: x3, interval: :year, base_price: 29000, seat_price: 12000, included_seats: 3, trial_days: 0),
+        ::Billing::Plan::Plan.new(id: "business-m", name: "Business", currency: x3, interval: x4, base_price: 9900, seat_price: 1999, included_seats: 5, trial_days: 0),
+        ::Billing::Plan::Plan.new(id: "euro-m", name: "Team (EUR)", currency: :eur, interval: x4, base_price: 2700, seat_price: 1100, included_seats: 3, trial_days: 0)
+      ]
     end
 
     # Lean: `Billing.coupons` (Billing/Sim.lean:29)
     def coupons
-      [Billing::Invoice::Coupon.new(code: "WELCOME25", kind: Billing::Invoice::DiscountKind::Percent.new(bps: 2500), duration: Billing::Invoice::CouponDuration::Repeating.new(cycles: 3)), *[Billing::Invoice::Coupon.new(code: "TENOFF", kind: Billing::Invoice::DiscountKind::Amount.new(cents: 1000), duration: Billing::Invoice::CouponDuration::Once.new), *[Billing::Invoice::Coupon.new(code: "NONPROFIT", kind: Billing::Invoice::DiscountKind::Percent.new(bps: 5000), duration: Billing::Invoice::CouponDuration::Forever.new), *[Billing::Invoice::Coupon.new(code: "THIRD", kind: Billing::Invoice::DiscountKind::Percent.new(bps: 3333), duration: Billing::Invoice::CouponDuration::Repeating.new(cycles: 2)), *[]]]]]
+      [
+        ::Billing::Invoice::Coupon.new(code: "WELCOME25", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 2500), duration: ::Billing::Invoice::CouponDuration::Repeating.new(cycles: 3)),
+        ::Billing::Invoice::Coupon.new(code: "TENOFF", kind: ::Billing::Invoice::DiscountKind::Amount.new(cents: 1000), duration: ::Billing::Invoice::CouponDuration::Once.new),
+        ::Billing::Invoice::Coupon.new(code: "NONPROFIT", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 5000), duration: ::Billing::Invoice::CouponDuration::Forever.new),
+        ::Billing::Invoice::Coupon.new(code: "THIRD", kind: ::Billing::Invoice::DiscountKind::Percent.new(bps: 3333), duration: ::Billing::Invoice::CouponDuration::Repeating.new(cycles: 2))
+      ]
     end
 
     # Lean: `Billing.taxRates` (Billing/Sim.lean:35)
     def tax_rates
       x3 = :exclusive
       x10 = :inclusive
-      [Billing::Invoice::TaxRate.new(region: "US-OR", bps: 0, mode: x3), *[Billing::Invoice::TaxRate.new(region: "US-NY", bps: 888, mode: x3), *[Billing::Invoice::TaxRate.new(region: "GB", bps: 2000, mode: x10), *[Billing::Invoice::TaxRate.new(region: "DE", bps: 1900, mode: x10), *[]]]]]
+      [
+        ::Billing::Invoice::TaxRate.new(region: "US-OR", bps: 0, mode: x3),
+        ::Billing::Invoice::TaxRate.new(region: "US-NY", bps: 888, mode: x3),
+        ::Billing::Invoice::TaxRate.new(region: "GB", bps: 2000, mode: x10),
+        ::Billing::Invoice::TaxRate.new(region: "DE", bps: 1900, mode: x10)
+      ]
     end
 
     # Lean: `Billing.Run.apply` (Billing/Sim.lean:51)
     def run_apply(r, e)
-      x5 = Billing::Account.step(r.account, e)
-      if x5.is_a?(Leanto::Rt::Ok)
+      x5 = ::Billing::Account.step(r.account, e)
+      if x5.is_a?(::Leanto::Rt::Ok)
         a2 = x5.value
         fst = a2[0]
         snd = a2[1]
-        charged = Leanto::Rt.filter_map(->(x) {
+        charged = ::Leanto::Rt.filter_map(->(x) {
           case x
-          when Billing::Account::Action::Charge
+          when ::Billing::Account::Action::Charge
             invoice = x.invoice
             invoice
-          when Billing::Account::Action::Notify
+          when ::Billing::Account::Action::Notify
             nil
+          else
+            ::Leanto::Rt.bad_ctor(x, "Billing.Action")
           end
         }, snd)
         Run.new(account: fst, seed: r.seed, pending: r.pending + charged, events: r.events + 1, errors: r.errors, actions: r.actions + snd.length)
       else
         a = x5.error
-        r.with(events: r.events + 1, errors: r.errors + [a, *[]])
+        r.with(events: r.events + 1, errors: r.errors + [a])
       end
     end
 
     # Lean: `Billing.pick` (Billing/Sim.lean:62)
     def pick(xs, inst, r)
-      x2 = Leanto::Rt.nat_mod(r, xs.length)
-      Leanto::Rt.panic_unless(x2 < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Leanto::Rt.get_bang(inst, xs, x2))
+      ::Leanto::Rt.nat!(r)
+      x2 = ::Leanto::Rt.nat_mod(r, xs.length)
+      ::Leanto::Rt.panic_unless(x2 < xs.length, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", ::Leanto::Rt.get_bang(inst, xs, x2))
     end
 
     # Lean: `Billing.Run.tick` (Billing/Sim.lean:64)
     def run_tick(fail_pct, r)
-      x7 = Billing::Plan.inst_inhabited_plan()
+      ::Leanto::Rt.nat!(fail_pct)
+      x7 = ::Billing::Plan.inst_inhabited_plan()
       s1 = next_seed(r.seed)
       s2 = next_seed(s1)
       x11 = s1 >> 33
@@ -82,49 +103,51 @@ module Billing
       x17 = r.actions
       r2 = Run.new(account: x13, seed: s2, pending: x14, events: x15, errors: x16, actions: x17)
       if x14.empty?
-        k = Leanto::Rt.nat_mod(x11, 100)
+        k = ::Leanto::Rt.nat_mod(x11, 100)
         if k < 60
-          run_apply(r2, Billing::Account::Event::Advance.new(day: x13.today + 1 + Leanto::Rt.nat_mod(y, 20)))
+          run_apply(r2, ::Billing::Account::Event::Advance.new(day: x13.today + 1 + ::Leanto::Rt.nat_mod(y, 20)))
         elsif k < 70
-          run_apply(r2, Billing::Account::Event::ChangePlan.new(plan: pick(catalog(), x7, y)))
+          run_apply(r2, ::Billing::Account::Event::ChangePlan.new(plan: pick(catalog(), x7, y)))
         elsif k < 74
-          run_apply(r2, Billing::Account::Event::ChangeSeats.new(seats: 1 + Leanto::Rt.nat_mod(y, 12)))
+          run_apply(r2, ::Billing::Account::Event::ChangeSeats.new(seats: 1 + ::Leanto::Rt.nat_mod(y, 12)))
         elsif k < 78
-          run_apply(r2, Billing::Account::Event::Change.new(plan: pick(catalog(), x7, y), seats: 1 + Leanto::Rt.nat_mod(y, 12)))
+          run_apply(r2, ::Billing::Account::Event::Change.new(plan: pick(catalog(), x7, y), seats: 1 + ::Leanto::Rt.nat_mod(y, 12)))
         elsif k < 85
-          run_apply(r2, Billing::Account::Event::ApplyCoupon.new(coupon: pick(coupons(), Billing::Invoice.inst_inhabited_coupon(), y)))
+          run_apply(r2, ::Billing::Account::Event::ApplyCoupon.new(coupon: pick(coupons(), ::Billing::Invoice.inst_inhabited_coupon(), y)))
         elsif k < 86
-          run_apply(r2, Billing::Account::Event::Cancel.new(at_period_end: Leanto::Rt.nat_mod(y, 4) != 0))
+          run_apply(r2, ::Billing::Account::Event::Cancel.new(at_period_end: ::Leanto::Rt.nat_mod(y, 4) != 0))
         elsif k < 90
-          run_apply(r2, Billing::Account::Event::Resume.new)
+          run_apply(r2, ::Billing::Account::Event::Resume.new)
         else
           paid = x13.invoices.select { |x| x.status == :paid }
           if paid.empty?
-            run_apply(r2, Billing::Account::Event::Advance.new(day: x13.today + 1))
+            run_apply(r2, ::Billing::Account::Event::Advance.new(day: x13.today + 1))
           else
-            inv = pick(paid, Billing::Invoice.inst_inhabited_invoice(), y)
-            run_apply(r2, Billing::Account::Event::Refund.new(invoice: inv.number, amount: 1 + Leanto::Rt.nat_mod(y, inv.amount_paid + 50)))
+            inv = pick(paid, ::Billing::Invoice.inst_inhabited_invoice(), y)
+            run_apply(r2, ::Billing::Account::Event::Refund.new(invoice: inv.number, amount: 1 + ::Leanto::Rt.nat_mod(y, inv.amount_paid + 50)))
           end
         end
       else
         head = x14[0]
         tail = x14.drop(1)
         r3 = Run.new(account: x13, seed: s2, pending: tail, events: x15, errors: x16, actions: x17)
-        if Leanto::Rt.nat_mod(x11, 100) < fail_pct
-          run_apply(r3, Billing::Account::Event::PaymentFailed.new(invoice: head))
+        if ::Leanto::Rt.nat_mod(x11, 100) < fail_pct
+          run_apply(r3, ::Billing::Account::Event::PaymentFailed.new(invoice: head))
         else
-          run_apply(r3, Billing::Account::Event::PaymentSucceeded.new(invoice: head))
+          run_apply(r3, ::Billing::Account::Event::PaymentSucceeded.new(invoice: head))
         end
       end
     end
 
     # Lean: `Billing.Run.run` (Billing/Sim.lean:92)
     def run_run(fail_pct, r, x)
+      ::Leanto::Rt.nat!(fail_pct)
+      ::Leanto::Rt.nat!(x)
       while true
         if x == 0
           return r
         else
-          n = Leanto::Rt.nat_sub(x, 1)
+          n = ::Leanto::Rt.nat_sub(x, 1)
           r, x = run_tick(fail_pct, r), n
           next
         end
@@ -133,78 +156,86 @@ module Billing
 
     # Lean: `Billing.simulate` (Billing/Sim.lean:96)
     def simulate(seed, fail_pct, steps)
+      ::Leanto::Rt.uint!(seed, 64)
+      ::Leanto::Rt.nat!(fail_pct)
+      ::Leanto::Rt.nat!(steps)
       x7 = seed
-      plan = pick(catalog(), Billing::Plan.inst_inhabited_plan(), x7)
-      tax = pick(tax_rates(), Billing::Invoice.inst_inhabited_tax_rate(), Leanto::Rt.nat_div(x7, 7))
+      plan = pick(catalog(), ::Billing::Plan.inst_inhabited_plan(), x7)
+      tax = pick(tax_rates(), ::Billing::Invoice.inst_inhabited_tax_rate(), ::Leanto::Rt.nat_div(x7, 7))
       x14 = []
-      x25 = Billing::Account.open_account("acct-" + seed.to_s, plan.currency, tax, plan, 1 + Leanto::Rt.nat_mod(x7, 8), 20484)
-      if x25.is_a?(Leanto::Rt::Ok)
+      x25 = ::Billing::Account.open_account("acct-" + seed.to_s, plan.currency, tax, plan, 1 + ::Leanto::Rt.nat_mod(x7, 8), 20484)
+      if x25.is_a?(::Leanto::Rt::Ok)
         a2 = x25.value
         fst = a2[0]
         snd = a2[1]
-        charged = Leanto::Rt.filter_map(->(x) {
+        charged = ::Leanto::Rt.filter_map(->(x) {
           case x
-          when Billing::Account::Action::Charge
+          when ::Billing::Account::Action::Charge
             invoice = x.invoice
             invoice
-          when Billing::Account::Action::Notify
+          when ::Billing::Account::Action::Notify
             nil
+          else
+            ::Leanto::Rt.bad_ctor(x, "Billing.Action")
           end
         }, snd)
         run_run(fail_pct, Run.new(account: fst, seed:, pending: charged, events: 0, errors: x14, actions: 0), steps)
       else
         a = x25.error
-        Run.new(account: Billing::Account.inst_inhabited_account_default(), seed:, pending: [], events: 0, errors: [a, *x14], actions: 0)
+        Run.new(account: ::Billing::Account.inst_inhabited_account_default(), seed:, pending: [], events: 0, errors: [a, *x14], actions: 0)
       end
     end
 
     # Lean: `Billing.Invoice.summary` (Billing/Sim.lean:115)
     def invoice_summary(inv)
       x43 = inv.total
-      head = "invoice " + inv.number.to_s + " " + Billing::Calendar.date_to_string(Billing::Calendar.date_of_days(inv.day)) + " " + Billing::Invoice.invoice_status_name(inv.status) + " subtotal=" + inv.subtotal.to_s + " discount=" + inv.discount.to_s + " tax=" + inv.tax.to_s + " total=" + x43.to_s + " credit=" + inv.credit_applied.to_s + " due=" + inv.amount_due.to_s + " paid=" + inv.amount_paid.to_s + " refunded=" + inv.refunded.to_s + " " + Billing::Money.format_money(inv.currency, x43)
-      [head, *inv.lines.map { |l| "  " + Billing::Invoice.line_kind_name(l.kind) + " " + l.amount.to_s + " " + l.description }].join("\n")
+      head = "invoice " + inv.number.to_s + " " + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(inv.day)) + " " + ::Billing::Invoice.invoice_status_name(inv.status) + " subtotal=" + inv.subtotal.to_s + " discount=" + inv.discount.to_s + " tax=" + inv.tax.to_s + " total=" + x43.to_s + " credit=" + inv.credit_applied.to_s + " due=" + inv.amount_due.to_s + " paid=" + inv.amount_paid.to_s + " refunded=" + inv.refunded.to_s + " " + ::Billing::Money.format_money(inv.currency, x43)
+      [head, *inv.lines.map { |l| "  " + ::Billing::Invoice.line_kind_name(l.kind) + " " + l.amount.to_s + " " + l.description }].join("\n")
     end
 
     # Lean: `Billing.Run.summary` (Billing/Sim.lean:119)
     def run_summary(r)
       a = r.account
       s = a.sub
-      head = "account " + a.id + " " + Billing::Money.currency_code(a.currency) + " " + a.tax.region + " " + Billing::Account.status_name(s.status) + " plan=" + s.plan.id + " seats=" + s.seats.to_s + " anchor=" + s.anchor_day.to_s + " period=" + Billing::Account.period_describe(s.period) + " today=" + Billing::Calendar.date_to_string(Billing::Calendar.date_of_days(a.today)) + " credit=" + a.credit.to_s + " failed=" + s.failed_attempts.to_s + " events=" + r.events.to_s + " actions=" + r.actions.to_s + " seed=" + r.seed.to_s
+      head = "account " + a.id + " " + ::Billing::Money.currency_code(a.currency) + " " + a.tax.region + " " + ::Billing::Account.status_name(s.status) + " plan=" + s.plan.id + " seats=" + s.seats.to_s + " anchor=" + s.anchor_day.to_s + " period=" + ::Billing::Account.period_describe(s.period) + " today=" + ::Billing::Calendar.date_to_string(::Billing::Calendar.date_of_days(a.today)) + " credit=" + a.credit.to_s + " failed=" + s.failed_attempts.to_s + " events=" + r.events.to_s + " actions=" + r.actions.to_s + " seed=" + r.seed.to_s
       x73 = s.coupon
       if x73.nil?
         y = []
       else
         val = x73
-        y = ["coupon " + val.code + " cycles=" + s.coupon_cycles.to_s, *[]]
+        y = ["coupon " + val.code + " cycles=" + s.coupon_cycles.to_s]
       end
-      ([head, *[]] + y + a.invoices.map { |x4| invoice_summary(x4) } + r.errors.map { |x| "error " + x }).join("\n")
+      ([head] + y + a.invoices.map { |x4| invoice_summary(x4) } + r.errors.map { |x| "error " + x }).join("\n")
     end
 
     # JSON codec of `Run` (Lean `Billing.Run`, docs/design.md §3.5).
     def run_codec
-      @run_codec ||= Leanto::Rt::Codec.new(
+      fc1 = nil
+      fc2 = nil
+      fc3 = nil
+      ::Leanto::Rt.memo(self, :@run_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "account" => Billing::Account.account_codec.encode_value(v.account),
-            "seed" => Leanto::Rt.uint_codec(64).encode_value(v.seed),
-            "pending" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.pending),
-            "events" => Leanto::Rt.nat_codec.encode_value(v.events),
-            "errors" => Leanto::Rt.list_codec(Leanto::Rt.string_codec).encode_value(v.errors),
-            "actions" => Leanto::Rt.nat_codec.encode_value(v.actions),
+            "account" => ::Billing::Account.account_codec.encode_value(v.account),
+            "seed" => (fc1 ||= ::Leanto::Rt.uint_codec(64)).encode_value(v.seed),
+            "pending" => (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.pending),
+            "events" => ::Leanto::Rt.nat_codec.encode_value(v.events),
+            "errors" => (fc3 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec)).encode_value(v.errors),
+            "actions" => ::Leanto::Rt.nat_codec.encode_value(v.actions),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Run (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Run (an object)")
           Run.new(
-            account: Leanto::Rt.decode_field(o, path, "account", Billing::Account.account_codec),
-            seed: Leanto::Rt.decode_field(o, path, "seed", Leanto::Rt.uint_codec(64)),
-            pending: Leanto::Rt.decode_field(o, path, "pending", Leanto::Rt.list_codec(Leanto::Rt.nat_codec)),
-            events: Leanto::Rt.decode_field(o, path, "events", Leanto::Rt.nat_codec),
-            errors: Leanto::Rt.decode_field(o, path, "errors", Leanto::Rt.list_codec(Leanto::Rt.string_codec)),
-            actions: Leanto::Rt.decode_field(o, path, "actions", Leanto::Rt.nat_codec),
+            account: ::Leanto::Rt.decode_field(o, path, "account", ::Billing::Account.account_codec),
+            seed: ::Leanto::Rt.decode_field(o, path, "seed", (fc1 ||= ::Leanto::Rt.uint_codec(64))),
+            pending: ::Leanto::Rt.decode_field(o, path, "pending", (fc2 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
+            events: ::Leanto::Rt.decode_field(o, path, "events", ::Leanto::Rt.nat_codec),
+            errors: ::Leanto::Rt.decode_field(o, path, "errors", (fc3 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.string_codec))),
+            actions: ::Leanto::Rt.decode_field(o, path, "actions", ::Leanto::Rt.nat_codec),
           )
         end
-      )
+      ) }
     end
   end
 end

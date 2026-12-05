@@ -5,14 +5,6 @@ ts	str:strProbe:	FZ-04	\ufeff
 ts	pos:posProbe:	FZ-04	\ufeff
 ts	deep:	FZ-05
 ts	bad:extra field:crash	FZ-05
-rb	bad:string spelled "\x41":accepted	FZ-06
-rb	bad:string spelled "\U0041":accepted	FZ-06
-rb	bad:inserted \:accepted	FZ-06
-rb	bad:string spelled "a\udc00":crash	FZ-07
-rb	bad:string spelled "\ud800":crash	FZ-07
-rb	bad:string spelled "\ud83d\u0041":accepted	FZ-07
-rb	deep:	FZ-08
-rb	bad:extra field:crash	FZ-08
 java	deep:	FZ-11
 java	bad:extra field:crash	FZ-11
 rs	deep:	FZ-12

@@ -8108,4 +8108,7 @@
  {"which": "perf.mapShared", "result": "13", "arg": "7"},
  {"which": "perf.mapTwoVersions", "result": "0", "arg": "0"},
  {"which": "perf.mapTwoVersions", "result": "1", "arg": "1"},
- {"which": "perf.mapTwoVersions", "result": "49", "arg": "7"}]
+ {"which": "perf.mapTwoVersions", "result": "49", "arg": "7"},
+ {"which": "perf.mapGetPresent", "result": "0", "arg": "0"},
+ {"which": "perf.mapGetPresent", "result": "0", "arg": "1"},
+ {"which": "perf.mapGetPresent", "result": "21", "arg": "7"}]
