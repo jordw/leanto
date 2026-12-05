@@ -42,11 +42,7 @@ public final class GenericOption {
   }
 
   /** Lean: `Fixtures.GenericOption.Trail._boxed.OptionT` */
-  private record Trail_at_OptionT<T>(List<Optional<T>> log, Optional<Optional<T>> last) {
-    private Trail_at_OptionT {
-      log = Rt.inList(log);
-    }
-  }
+  private record Trail_at_OptionT<T>(List<Optional<T>> log, Optional<Optional<T>> last) {}
 
   /** Lean: `Fixtures.GenericOption.Boxes` */
   private record Boxes<B>(Holder_at_OptionT<B> inner, BigInteger count) {}

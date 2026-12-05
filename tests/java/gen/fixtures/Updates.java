@@ -14,19 +14,10 @@ public final class Updates {
   private Updates() {}
 
   /** Lean: `Fixtures.Updates.Table` */
-  private record Table(Map<String, BigInteger> claims, List<String> owners, BigInteger n) {
-    private Table {
-      claims = Rt.inMap(claims);
-      owners = Rt.inList(owners);
-    }
-  }
+  private record Table(Map<String, BigInteger> claims, List<String> owners, BigInteger n) {}
 
   /** Lean: `Fixtures.Updates.Outer` */
-  private record Outer(Table inner, Optional<String> last, List<BigInteger> log) {
-    private Outer {
-      log = Rt.inList(log);
-    }
-  }
+  private record Outer(Table inner, Optional<String> last, List<BigInteger> log) {}
 
   /** Lean: `Fixtures.Updates.claim` (Fixtures/Updates.lean:17) */
   private static Table claim(Table t, String k) {

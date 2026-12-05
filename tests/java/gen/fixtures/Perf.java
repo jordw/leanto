@@ -13,18 +13,10 @@ public final class Perf {
   private Perf() {}
 
   /** Lean: `Fixtures.Perf.Log` */
-  private record Log(List<BigInteger> log, BigInteger count) {
-    private Log {
-      log = Rt.inList(log);
-    }
-  }
+  private record Log(List<BigInteger> log, BigInteger count) {}
 
   /** Lean: `Fixtures.Perf.Inner` */
-  private record Inner(List<BigInteger> buf, BigInteger hits) {
-    private Inner {
-      buf = Rt.inList(buf);
-    }
-  }
+  private record Inner(List<BigInteger> buf, BigInteger hits) {}
 
   /** Lean: `Fixtures.Perf.Outer` */
   private record Outer(Inner inner, String name) {}

@@ -18,13 +18,7 @@ public final class Aliasing {
   private Aliasing() {}
 
   /** Lean: `Fixtures.Aliasing.St` */
-  private record St(List<BigInteger> log, List<BigInteger> votes, List<BigInteger> items, BigInteger n) {
-    private St {
-      log = Rt.inList(log);
-      votes = Rt.inList(votes);
-      items = Rt.inList(items);
-    }
-  }
+  private record St(List<BigInteger> log, List<BigInteger> votes, List<BigInteger> items, BigInteger n) {}
 
   /** Lean: `Fixtures.Aliasing.Box` */
   private record Box(St st, String tag) {}
@@ -67,12 +61,7 @@ public final class Aliasing {
   }
 
   /** Lean: `Fixtures.Aliasing.Tally` */
-  private record Tally(List<BigInteger> hits, List<BigInteger> names) {
-    private Tally {
-      hits = Rt.inList(hits);
-      names = Rt.inList(names);
-    }
-  }
+  private record Tally(List<BigInteger> hits, List<BigInteger> names) {}
 
   /** Lean: `Fixtures.Aliasing.build` (Fixtures/Aliasing.lean:15) */
   private static Map<String, BigInteger> build(BigInteger n) {

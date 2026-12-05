@@ -1209,7 +1209,9 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let codec ← if (← read).codable.contains d.name then codecMembers d (pad ++ "  ") else pure ""
   match d with
   | .struct _ ps fs =>
-    let ctor ← compactCtor name (access (← read).mod d.name) fs (pad ++ "  ")
+    -- only host code can pass a host list: records it can construct
+    let acc := access (← read).mod d.name
+    let ctor ← if acc == "public " then compactCtor name acc fs (pad ++ "  ") else pure ""
     let inner := if ctor.isEmpty || codec.isEmpty then ctor ++ codec else ctor ++ "\n" ++ codec
     let body := if inner.isEmpty then "{}" else s!"\{\n{inner}{pad}}"
     return s!"{doc}{pad}{access (← read).mod d.name}record {name}{typeParams ps}({← comps fs}) {body}\n"
@@ -1221,7 +1223,7 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
     let tp := typeParams ps
     let lines ← cs.mapM fun c => do
       let rn ← ctorName n c.name
-      let ctor ← compactCtor rn "public " c.fields (pad ++ "    ")
+      let ctor ← if access (← read).mod d.name == "public " then compactCtor rn "public " c.fields (pad ++ "    ") else pure ""
       let body := if ctor.isEmpty then "{}" else s!"\{\n{ctor}{pad}  }"
       pure s!"{pad}  record {rn}{tp}({← comps c.fields}) implements {name}{tp} {body}\n"
     let codec := if codec.isEmpty then "" else "\n" ++ codec
