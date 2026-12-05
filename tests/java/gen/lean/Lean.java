@@ -380,6 +380,41 @@ public final class Lean {
     return List_findIdx__go((A x) -> inst.beq().apply(x, a2), l, BigInteger.ZERO);
   }
 
+  /** Lean: `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271) */
+  private static <A> List<A> List_eraseDupsBy_loop(BiFunction<A, A, Boolean> r, List<A> a2, List<A> a3) {
+    if (a2.isEmpty()) {
+      return a3.reversed();
+    } else {
+      A head = a2.getFirst();
+      List<A> tail = a2.subList(1, a2.size());
+      if (Rt.any(a3, (A a4) -> r.apply(head, a4))) {
+        return List_eraseDupsBy_loop(r, tail, a3);
+      } else {
+        return List_eraseDupsBy_loop(r, tail, Rt.cons(head, a3));
+      }
+    }
+  }
+
+  /** Lean: `List.eraseDupsBy.loop.owned` (Init/Data/List/Basic.lean:2271) */
+  private static <A> List<A> List_eraseDupsBy_loop_owned(BiFunction<A, A, Boolean> r, List<A> a2, List<A> a3) {
+    if (a2.isEmpty()) {
+      return a3.reversed();
+    } else {
+      A head = a2.getFirst();
+      List<A> tail = a2.subList(1, a2.size());
+      if (Rt.any(a3, (A a4) -> r.apply(head, a4))) {
+        return List_eraseDupsBy_loop_owned(r, tail, a3);
+      } else {
+        return List_eraseDupsBy_loop(r, tail, Rt.cons(head, a3));
+      }
+    }
+  }
+
+  /** Lean: `List.eraseDups` (Init/Data/List/Basic.lean:2279) */
+  public static <A> List<A> List_eraseDups(BEq<A> inst, List<A> as2) {
+    return List_eraseDupsBy_loop_owned((A x1, A x2) -> inst.beq().apply(x1, x2), as2, Rt.own(List.of()));
+  }
+
   /** Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82) */
   public static BigInteger Fin_add(BigInteger n, BigInteger x, BigInteger x2) {
     BigInteger val = x;

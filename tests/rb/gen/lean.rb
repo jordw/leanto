@@ -336,6 +336,41 @@ module Lean
     list_find_idx__go(->(x) { inst.beq.(x, a2) }, l, 0)
   end
 
+  # Lean: `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271)
+  def list_erase_dups_by_loop(r, a2, a3)
+    if a2.empty?
+      a3.reverse
+    else
+      head = a2[0]
+      tail = a2.drop(1)
+      if a3.any? { |a4| r.(head, a4) }
+        list_erase_dups_by_loop(r, tail, a3)
+      else
+        list_erase_dups_by_loop(r, tail, [head, *a3])
+      end
+    end
+  end
+
+  # Lean: `List.eraseDupsBy.loop.owned` (Init/Data/List/Basic.lean:2271)
+  def list_erase_dups_by_loop_owned(r, a2, a3)
+    if a2.empty?
+      a3.reverse
+    else
+      head = a2[0]
+      tail = a2.drop(1)
+      if a3.any? { |a4| r.(head, a4) }
+        list_erase_dups_by_loop_owned(r, tail, a3)
+      else
+        list_erase_dups_by_loop(r, tail, [head, *a3])
+      end
+    end
+  end
+
+  # Lean: `List.eraseDups` (Init/Data/List/Basic.lean:2279)
+  def list_erase_dups(inst, as2)
+    list_erase_dups_by_loop_owned(->(x1, x2) { inst.beq.(x1, x2) }, as2, [])
+  end
+
   # Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82)
   def fin_add(n, x, x2)
     val = x
@@ -1380,5 +1415,5 @@ module Lean
     @ordering_codec ||= Leanto::Rt.enum_codec("Ordering", { "lt" => :lt, "eq" => :eq, "gt" => :gt }.freeze)
   end
 
-  private_class_method :list_get_last, :array_is_eqv, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_list_impl_0_list_insert_idx_tr_go, :_private_init_data_list_impl_0_list_erase_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
+  private_class_method :list_get_last, :list_erase_dups_by_loop, :list_erase_dups_by_loop_owned, :array_is_eqv, :array_append_list, :fin_foldr_loop, :_private_init_data_list_impl_0_list_set_tr_go, :_private_init_data_list_impl_0_list_flat_map_tr_go, :_private_init_data_list_impl_0_list_take_while_tr_go, :_private_init_data_list_impl_0_list_insert_idx_tr_go, :_private_init_data_list_impl_0_list_erase_tr_go, :_private_init_data_string_basic_0_string_pos_raw_substr_eq_loop, :substring_raw_to_slice_, :substring_raw_next, :substring_raw_nextn, :substring_raw_take_while_aux, :leanto_impl_drop_copies
 end

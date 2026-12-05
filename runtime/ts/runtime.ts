@@ -127,7 +127,7 @@ on any offset: mid-character and past the end too (docs/design.md §3.4). */
 // first use, so a program that never reads a position does not make them
 const utf8Codecs = globalThis as unknown as {
   TextEncoder: new () => { encode(s: string): Uint8Array };
-  TextDecoder: new () => { decode(u: Uint8Array): string };
+  TextDecoder: new (label: string, options: { ignoreBOM: boolean }) => { decode(u: Uint8Array): string };
 };
 let utf8Encoder: { encode(s: string): Uint8Array } | undefined;
 let utf8Decoder: { decode(u: Uint8Array): string } | undefined;
@@ -135,7 +135,9 @@ function utf8Encode(s: string): Uint8Array {
   return (utf8Encoder ??= new utf8Codecs.TextEncoder()).encode(s);
 }
 function utf8Decode(u: Uint8Array): string {
-  return (utf8Decoder ??= new utf8Codecs.TextDecoder()).decode(u);
+  // `ignoreBOM`: by default a leading U+FEFF is taken for a byte-order mark
+  // and dropped, so a character read at its offset vanished (fuzz FZ-04)
+  return (utf8Decoder ??= new utf8Codecs.TextDecoder("utf-8", { ignoreBOM: true })).decode(u);
 }
 /** The UTF-8 bytes of the strings used last, least recent first; `null`
 for an ASCII one. Each is keyed by the string object last passed: an equal

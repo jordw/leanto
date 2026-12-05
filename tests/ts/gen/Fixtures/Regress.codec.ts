@@ -84,10 +84,10 @@ export function decodeLabeled(j: unknown): Labeled {
 
 /** JSON codec of `Meter` (Lean `Fixtures.Regress.Meter`, docs/design.md §3.5). */
 export const MeterCodec: rt.Codec<Meter> = {
-  encode: (v): rt.Json => ({ ticks: rt.uintCodec(64).encode(v.ticks), label: v.label }),
+  encode: (v): rt.Json => ({ ticks: rt.uint64Codec.encode(v.ticks), label: v.label }),
   decode: (j, path = "$") => {
     const o = rt.decodeObject(j, path, "a Meter (an object)");
-    return { ticks: rt.decodeField(o, path, "ticks", rt.uintCodec(64)), label: rt.decodeField(o, path, "label", rt.stringCodec) };
+    return { ticks: rt.decodeField(o, path, "ticks", rt.uint64Codec), label: rt.decodeField(o, path, "label", rt.stringCodec) };
   },
 };
 
