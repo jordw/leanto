@@ -25,7 +25,7 @@ func QuoteCodec() rt.Codec[Quote] {
 			rt.StringCodec().Enc(v.Note, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Quote {
+		Dec: func(j rt.JSON, path *rt.Path) Quote {
 			o := rt.DecodeObject(j, path, "a Quote (an object)")
 			return Quote{Cents: rt.DecodeField(o, path, "cents", rt.NatCodec()), Note: rt.DecodeField(o, path, "note", rt.StringCodec())}
 		},

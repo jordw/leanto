@@ -21,7 +21,7 @@ func TaggedCodec() rt.Codec[Tagged] {
 			rt.NatCodec().Enc(v.N, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Tagged {
+		Dec: func(j rt.JSON, path *rt.Path) Tagged {
 			o := rt.DecodeObject(j, path, "a Tagged (an object)")
 			return Tagged{N: rt.DecodeField(o, path, "n", rt.NatCodec())}
 		},
@@ -31,7 +31,7 @@ func TaggedCodec() rt.Codec[Tagged] {
 // Either is Lean's `Fixtures.UnusedParam.Either`.
 // It is one of the structs below, which implement it.
 type Either[A any] interface {
-	isEither()
+	isEither(A)
 }
 
 // EitherLeft is `Fixtures.UnusedParam.Either.left`.
@@ -39,12 +39,12 @@ type EitherLeft[A any] struct {
 	A A
 }
 
-func (EitherLeft[A]) isEither() {}
+func (EitherLeft[A]) isEither(A) {}
 
 // EitherNone is `Fixtures.UnusedParam.Either.none`.
 type EitherNone[A any] struct{}
 
-func (EitherNone[A]) isEither() {}
+func (EitherNone[A]) isEither(A) {}
 
 // EitherCodec is the JSON codec of Either (Lean `Fixtures.UnusedParam.Either`, docs/design.md §3.5).
 func EitherCodec[A any](cA rt.Codec[A]) rt.Codec[Either[A]] {
@@ -60,9 +60,11 @@ func EitherCodec[A any](cA rt.Codec[A]) rt.Codec[Either[A]] {
 			case EitherNone[A]:
 				rt.JSONTag(out, "none")
 				*out = append(*out, '}')
+			default:
+				panic(rt.InvalidValue("Either", v))
 			}
 		},
-		Dec: func(j rt.JSON, path string) Either[A] {
+		Dec: func(j rt.JSON, path *rt.Path) Either[A] {
 			o := rt.DecodeObject(j, path, "a Either (an object with a \"tag\")")
 			switch rt.DecodeTag(o, path, "Either", "left", "none") {
 			case 0:
@@ -88,7 +90,7 @@ func LeftOr(e Either[rt.Nat], d rt.Nat) rt.Nat {
 	case EitherNone[rt.Nat]:
 		return d
 	default:
-		panic(rt.ErrUnreachable)
+		panic(rt.InvalidValue("Fixtures.UnusedParam.Either", e))
 	}
 }
 

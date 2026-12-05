@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::lean::{BEq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string};
+use crate::lean::{BEq, inst_to_string_nat, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HolderAtOptionT<T> {
@@ -22,6 +22,13 @@ pub(crate) struct TrailAtOptionT<T> {
 pub(crate) struct Boxes<B> {
     pub inner: HolderAtOptionT<B>,
     pub count: Nat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[allow(dead_code)]
+pub(crate) enum Tree<A> {
+    Leaf,
+    Node { l: Box<Tree<A>>, v: A, r: Box<Tree<A>> },
 }
 
 /// JSON codec of `HolderAtOptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5).
@@ -274,46 +281,184 @@ pub(crate) fn show_boxes(b: Boxes<Nat>) -> String {
     String::from("count=") + &b.count.to_string() + " v=" + &show_nested(b.inner.v) + " all=" + &list_to_string(inst_to_string_string(), b.inner.all.map(show_opt))
 }
 
-/// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:136)
+/// Lean: `Fixtures.GenericOption.Tree.insert` (Fixtures/GenericOption.lean:144)
+pub(crate) fn tree_insert(mut x: Tree<Nat>, x2: Nat) -> Tree<Nat> {
+    let mut r_stack: List<Tree<Nat>> = List::new();
+    let mut v_stack: List<Nat> = List::new();
+    let mut l_stack: List<Tree<Nat>> = List::new();
+    let mut site_stack: List<Nat> = List::new();
+    let mut depth = Nat::from(0);
+    loop {
+        match x.clone() {
+            Tree::Leaf => {
+                let mut result = Tree::Node { l: Box::new(x.clone()), v: x2, r: Box::new(x.clone()) };
+                loop {
+                    if depth == 0 {
+                        return result;
+                    } else {
+                        depth = depth - 1;
+                        let site = site_stack.last().unwrap();
+                        site_stack = site_stack.pop();
+                        if site == 0 {
+                            let r4 = r_stack.last().unwrap();
+                            r_stack = r_stack.pop();
+                            let v2 = v_stack.last().unwrap();
+                            v_stack = v_stack.pop();
+                            let r22 = result;
+                            result = Tree::Node { l: Box::new(r22), v: v2, r: Box::new(r4) };
+                            continue;
+                        } else if site == 1 {
+                            let l2 = l_stack.last().unwrap();
+                            l_stack = l_stack.pop();
+                            let v3 = v_stack.last().unwrap();
+                            v_stack = v_stack.pop();
+                            let r32 = result;
+                            result = Tree::Node { l: Box::new(l2), v: v3, r: Box::new(r32) };
+                            continue;
+                        } else {
+                            unreachable!();
+                        }
+                    }
+                }
+            }
+            Tree::Node { l, v, r } => {
+                let l = *l;
+                let r = *r;
+                if x2 < v {
+                    r_stack = r_stack.push(r);
+                    v_stack = v_stack.push(v);
+                    site_stack = site_stack.push(Nat::from(0));
+                    depth = depth + 1;
+                    x = l;
+                    continue;
+                } else if v < x2 {
+                    l_stack = l_stack.push(l);
+                    v_stack = v_stack.push(v);
+                    site_stack = site_stack.push(Nat::from(1));
+                    depth = depth + 1;
+                    x = r;
+                    continue;
+                } else {
+                    let mut result2 = x;
+                    loop {
+                        if depth == 0 {
+                            return result2;
+                        } else {
+                            depth = depth - 1;
+                            let site2 = site_stack.last().unwrap();
+                            site_stack = site_stack.pop();
+                            if site2 == 0 {
+                                let r5 = r_stack.last().unwrap();
+                                r_stack = r_stack.pop();
+                                let v4 = v_stack.last().unwrap();
+                                v_stack = v_stack.pop();
+                                let r23 = result2;
+                                result2 = Tree::Node { l: Box::new(r23), v: v4, r: Box::new(r5) };
+                                continue;
+                            } else if site2 == 1 {
+                                let l3 = l_stack.last().unwrap();
+                                l_stack = l_stack.pop();
+                                let v5 = v_stack.last().unwrap();
+                                v_stack = v_stack.pop();
+                                let r33 = result2;
+                                result2 = Tree::Node { l: Box::new(l3), v: v5, r: Box::new(r33) };
+                                continue;
+                            } else {
+                                unreachable!();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149)
+pub(crate) fn tree_to_list<A: Clone>(x: Tree<A>) -> List<A> {
+    match x {
+        Tree::Leaf => List::new(),
+        Tree::Node { l, v, r } => {
+            let l = *l;
+            let r = *r;
+            tree_to_list(l).append(List::cons(v, List::new())).append(tree_to_list(r))
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.Tree.isLeaf` (Fixtures/GenericOption.lean:154)
+pub(crate) fn tree_is_leaf<A: Clone>(x: Tree<A>) -> bool {
+    matches!(x, Tree::Leaf)
+}
+
+/// Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159)
+pub(crate) fn tree_map<A: Clone + 'static, B: Clone + 'static>(f: Arc<dyn Fn(A) -> B>, x: Tree<A>) -> Tree<B> {
+    match x {
+        Tree::Leaf => Tree::Leaf,
+        Tree::Node { l, v, r } => {
+            let l = *l;
+            let r = *r;
+            Tree::Node {
+                l: Box::new(tree_map(f.clone(), l)),
+                v: f(v),
+                r: Box::new(tree_map(f.clone(), r)),
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.treeOpt` (Fixtures/GenericOption.lean:164)
+pub(crate) fn tree_opt<A: Clone>(x: Option<Tree<A>>) -> String {
+    match x {
+        None => String::from("none"),
+        Some(val) => {
+            if tree_is_leaf(val) { String::from("leaf") } else { String::from("node") }
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:169)
 pub(crate) fn parse_opt(s: String) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
-/// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:138)
+/// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:171)
 pub fn parse_opts(arg: String) -> List<Option<Nat>> {
     if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")).map(parse_opt) }
 }
 
-/// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:142)
+/// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:175)
 pub fn run_generic(w: String, arg: String) -> String {
-    let x18 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };
+    let x21 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };
     let xs = parse_opts(arg);
     if w == "last" { show_nested(last_of_at_option_t(xs)) } else if w == "acc" { show_nested(last_acc_at_option_t(None, xs)) } else if w == "lookup" {
-        show_nested(lookup_at_option_t(x18, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x13| {
-            let fst2 = x13.0.clone();
-            let snd2 = x13.1;
+        show_nested(lookup_at_option_t(x21, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x16| {
+            let fst2 = x16.0.clone();
+            let snd2 = x16.1;
             (String::from("k") + &snd2.to_string(), fst2)
         })))
     } else if w == "two" {
-        let x43 = last_two_at_option_t(xs);
-        show_nested(x43.0) + " " + &show_nested(x43.1)
+        let x48 = last_two_at_option_t(xs);
+        show_nested(x48.0) + " " + &show_nested(x48.1)
     } else if w == "unit" {
-        let x53 = last_of_at_unit(xs.map(|_x11| ()));
-        if x53.is_none() { String::from("none") } else { String::from("some ()") }
+        let x58 = last_of_at_unit(xs.map(|_x14| ()));
+        if x58.is_none() { String::from("none") } else { String::from("some ()") }
     } else if w == "holder" { show_holder(mk_holder(xs)) } else if w == "opts" { show_nested(last_of_opts(xs)) } else if w == "opts2" { show_nested(last_of_opts2(xs)) } else if w == "twoOpts" {
-        let x74 = last_two_opts(xs);
-        show_nested(x74.0) + " " + &show_nested(x74.1)
+        let x79 = last_two_opts(xs);
+        show_nested(x79.0) + " " + &show_nested(x79.1)
     } else if w == "someLast" {
-        show_nested(some_last(xs.map(|x9| {
-            x9.unwrap_or(Nat::from(0))
+        show_nested(some_last(xs.map(|x12| {
+            x12.unwrap_or(Nat::from(0))
         })))
     } else if w == "someLast3" { show_nested3(some_last_at_option_t(xs)) } else if w == "lookupOpt" {
-        show_nested(lookup_opt(x18, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x4| {
-            let fst = x4.0.clone();
-            let snd = x4.1;
+        show_nested(lookup_opt(x21, String::from("k1"), xs.zip_idx(&Nat::from(0)).map(|x7| {
+            let fst = x7.0.clone();
+            let snd = x7.1;
             (String::from("k") + &snd.to_string(), fst)
         })))
-    } else if w == "holderOpts" { show_holder(holder_of_opts(xs)) } else if w == "boxes" { show_boxes(mk_boxes(xs)) } else if w == "pickLast" { show_nested(pick_last(xs)) } else if w == "pickMapped" { show_nested(pick_mapped(Arc::new(move |x: Nat| x + 10), xs)) } else if w == "trail" { show_trail(trail_opts(xs)) } else if w == "trailKeep" {
+    } else if w == "holderOpts" { show_holder(holder_of_opts(xs)) } else if w == "boxes" { show_boxes(mk_boxes(xs)) } else if w == "pickLast" { show_nested(pick_last(xs)) } else if w == "pickMapped" {
+        show_nested(pick_mapped(Arc::new(move |x4: Nat| x4 + 10), xs))
+    } else if w == "trail" { show_trail(trail_opts(xs)) } else if w == "trailKeep" {
         let t = trail_opts(xs);
         let u = trail_step_at_option_t(t.clone(), Some(Nat::from(9)));
         show_trail(u) + " | " + &show_trail(t)
@@ -321,5 +466,12 @@ pub fn run_generic(w: String, arg: String) -> String {
         let t2 = trail_opts(xs.clone());
         let u2 = trail_loop(t2.clone(), xs.append(List::cons(None, List::new())));
         show_trail(u2) + " | " + &show_trail(t2)
+    } else if w == "tree" {
+        let t3 = xs.clone().map(|x2| {
+            x2.unwrap_or(Nat::from(0))
+        }).fold(Tree::Leaf, tree_insert);
+        let y = if tree_is_leaf(t3.clone()) { String::from("true") } else { String::from("false") };
+        let y2 = if xs.is_empty() { None } else { Some(t3.clone()) };
+        list_to_string(inst_to_string_nat(), tree_to_list(t3.clone())) + " " + &list_to_string(inst_to_string_string(), tree_to_list(tree_map(Arc::new(move |n: Nat| n.to_string()), t3.clone()))) + " " + &y + " " + &tree_opt(y2) + " " + &tree_opt::<()>(None)
     } else { String::from("unknown") }
 }

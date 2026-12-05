@@ -40,7 +40,7 @@ cd tests/py && PYTHONPATH=../../audit/py python3 -m pytest -q -p leakcheck_plugi
 | F8 host dicts | **fixed** for map fields and map arguments of exported functions (not inside tuples or type parameters: documented); decoders return `PMap` | `8443d295` |
 | F9 enum list literal | **fixed** with F15's tuple literals | `3a6c86fb` |
 | F10 complete match without `case _` | **fixed**: `rt.not_a_value` raises `TypeError` | `67c694f9` |
-| F11 modules written to one file | **fixed**: located error (also equal ignoring case); `Fixtures/PyClash`, tests/errors/PyClash.txt | `df3c1735` |
+| F11 modules written to one file | **fixed**: an error naming both modules (also paths equal ignoring case); the check is now Main.lean's for every language (Go G9), `Fixtures/PyClash` and tests/errors/PyClash.txt its Python test | `df3c1735` |
 | F12 lone surrogates | **fixed**: encoder raises `ValueError`; negative/`bool` Nat fields documented | `85047b25` |
 | F13 PMap/codec constants | **fixed** in part: lock-free reads of the newest version (13x → 3.4x, get misses 12x → 2x), codecs 3.4x → 2.0x plain json; `dataclasses.replace` unchanged | `73992764` |
 | F14 Python version | **fixed**: README/guide say 3.12+; generated `__init__.py` raises `ImportError` below 3.12 | `e24705ec` |

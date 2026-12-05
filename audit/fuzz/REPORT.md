@@ -48,7 +48,7 @@ and its probe stays in place; delete the line with the fix.
 | FZ-10 | Python | bold-sparrow | JSON ≥ ~10,000 deep: `RecursionError` from `json.loads` (crash) | medium; **fixed** 2026-12-05 |
 | FZ-11 | Java | coral-yak | decoding ≥ ~8000-deep value: `StackOverflowError` (crash) | medium |
 | FZ-12 | Rust | rapid-wren | decoding deep values is quadratic (10k: 6 s, 20k: 26 s) then aborts on stack overflow | high (process abort, DoS) |
-| FZ-13 | Go | plain-toad | decoding deep values is quadratic (100k-deep: 11 s) | low (perf) |
+| FZ-13 | Go | plain-toad | decoding deep values is quadratic (100k-deep: 11 s) — **fixed** (audit/go G3) | low (perf) |
 | FZ-14 | Rust | rapid-wren | generated code not clippy-clean (`question_mark`, `manual_ok`, `map_identity`) | low (bin/test would fail) |
 
 Depth thresholds (from the sweep; `.` = agrees with Lean, `C` = crash, `X`
@@ -254,6 +254,11 @@ No crash at any depth tried (Go's stacks grow), but 100,000 levels take
 `path + "." + key` at every level. Build the path only on error.
 
     repro: bin/fuzz --kinds deep --lang go  (or a 100,000-deep tree by hand)
+
+**Fixed** (audit/go G3, 2026-12-05): decoders take a `*rt.Path`, a link to
+the parent rendered only when decoding fails. tests/go `TestDeepNesting`
+decodes a tree 100,000 JSON levels deep in about 0.3 s; nesting beyond
+`rt.MaxJSONDepth` (100,000) is a `DecodeError`.
 
 ## Notes on the harness itself
 

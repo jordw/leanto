@@ -167,6 +167,68 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
 
+### Fixed
+
+- `leanto check` and `leanto summary` accept paths: `Specs/`,
+  `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
+  trying to import module with anonymous name").
+- Python (audit/py/REPORT.md): `toString` and the JSON codecs of a
+  `Nat`/`Int` past 4300 digits (CPython's int ↔ str limit) no longer
+  raise; a module that is also a package is imported correctly under an
+  alias (was `from pkg import __init__`); a type parameter named like a
+  class is renamed (`A_`); deep JSON decodes (iterative fallback past
+  `json`'s C recursion), and hostile nesting is a `DecodeError`, never a
+  `RecursionError`; decoders no longer use memory quadratic in the depth;
+  codecs never lower the process's recursion limit (a race between
+  threads); host `dict`s are copied where they enter and decoded maps are
+  read-only; enum constants in list literals pass pyright; a value outside
+  an enum or union raises `TypeError` instead of returning `None`;
+  encoding a lone surrogate raises `ValueError`; `==`/`hash`/`repr` of
+  deep recursive values; the runtime's UTF-8 cache under threads; tree
+  and mutual recursion past 1000 levels (audit/fuzz FZ-09: the runtime
+  raises the recursion limit when imported).
+
+From the Go backend audit (audit/go/REPORT.md):
+
+- Generic functions over a generic inductive compile (`Tree.toList`: Go
+  said `cannot infer A`): a union's marker method takes its type
+  parameters (`isTree(A)`), and a type parameter seen only through `none`
+  or an empty collection is instantiated at `rt.Unit` (Go) or `()` (Rust,
+  which failed the same way). New conformance case `generic.tree`.
+- JSON nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`
+  in Go; 1.5 MB of `[` used to end the process (a fatal stack overflow).
+- Decoding deeply nested JSON is linear in Go: decoders build a value's
+  JSON path only when decoding fails (it was O(depth²) in time and memory:
+  440 KB took 2.9 GB).
+- Go encoders reject what is no Lean value (a `nil` union, an enum
+  conversion naming no constructor, a rune that is no scalar value,
+  invalid UTF-8) with an `*rt.InvalidValueError` instead of writing text
+  that is not JSON; `Codec.TryEncode` returns it. A match meeting such a
+  value panics with it, naming the Lean type and the value, instead of
+  `rt.ErrUnreachable`, and a match with a wildcard no longer sends it to
+  the wildcard's arm.
+- Go names: a private helper named `init` or `main` (`init_`), a helper
+  named like an imported package, a module ending in `.Main` (was `package
+  main`), a top-level module `Rt` (was written into the runtime's `rt/`)
+  all compile now. Two modules whose files differ only in letter case are
+  rejected by `leanto gen` (in every language) instead of one overwriting
+  the other.
+- `encoding/json` on `rt.Nat` and `rt.Int` writes what the codecs write;
+  on `rt.Option`, `rt.Except` and `rt.HashMap` it returns an error (it
+  wrote `{}` and read back zero values without one).
+- `rt.StackPop` clears the slot it pops (it kept the value alive).
+
+### Changed (Go)
+
+- Lean's library functions are generated into `internal/leanfn` (they were
+  exported from package `lean`, owned variants that update their argument
+  in place among them); package `lean` keeps the library's types.
+- A codec's `Dec` takes a `*rt.Path` (was a `string`): hand-written codecs
+  must change their signature. `Codec.DecodeJSON` still takes a string.
+- `leanto gen --to go --no-go-mod` writes no `go.mod`, for output inside the
+  host's own module.
+- `HashMap.Equal` and `rt.MapEqual` compare entries (`==` compares
+  versions, now documented).
 ### Security
 
 - The standalone binary accepts only `leanprover/lean4:v4.36.0` (or
@@ -191,27 +253,6 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   Pages write permissions only on the deploy job; `.gitignore` covers
   `.env`, keys, `.npmrc` and `.claude/settings.local.json`.
 
-### Fixed
-
-- `leanto check` and `leanto summary` accept paths: `Specs/`,
-  `./Specs/Money.lean` and `Specs/Money` used to fail ("import failed,
-  trying to import module with anonymous name").
-- Python (audit/py/REPORT.md): `toString` and the JSON codecs of a
-  `Nat`/`Int` past 4300 digits (CPython's int ↔ str limit) no longer
-  raise; a module that is also a package is imported correctly under an
-  alias (was `from pkg import __init__`); a type parameter named like a
-  class is renamed (`A_`); deep JSON decodes (iterative fallback past
-  `json`'s C recursion), and hostile nesting is a `DecodeError`, never a
-  `RecursionError`; decoders no longer use memory quadratic in the depth;
-  codecs never lower the process's recursion limit (a race between
-  threads); host `dict`s are copied where they enter and decoded maps are
-  read-only; enum constants in list literals pass pyright; a value outside
-  an enum or union raises `TypeError` instead of returning `None`; two
-  modules that would be one file (`HTTPUtil`, `HttpUtil`) are an error;
-  encoding a lone surrogate raises `ValueError`; `==`/`hash`/`repr` of
-  deep recursive values; the runtime's UTF-8 cache under threads; tree
-  and mutual recursion past 1000 levels (audit/fuzz FZ-09: the runtime
-  raises the recursion limit when imported).
 
 ## [0.2.0] - 2026-11-30
 

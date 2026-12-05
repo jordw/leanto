@@ -1238,27 +1238,6 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   let all := s!"__all__: list[str] = [{", ".intercalate (pub.map fun i => s!"\"{i}\"")}]\n"
   header ++ imports ++ "\n" ++ all ++ "\n\n" ++ body
 
-/-- Two modules whose files would be one (`HTTPUtil` and `HttpUtil` are both
-`http_util.py`), or differ only in case (one file on macOS and Windows): an
-error naming both, else `none` (audit/py F11). -/
-def pathCollision (mods : Array Module) : Option String := Id.run do
-  let mut dirs : Std.HashSet String := {}
-  for m in mods do
-    let parts := moduleParts m.name
-    for k in [1:parts.length] do
-      dirs := dirs.insert ("/".intercalate (parts.take k))
-  let mut seen : Std.HashMap String (Name × String) := {}
-  for m in mods do
-    let p := modulePath dirs m.name
-    let key := p.toLower
-    if let some (prev, pp) := seen[key]? then
-      let how := if pp == p then s!"would both be written to `{p}`"
-        else s!"would be written to `{pp}` and `{p}`, one file where case is ignored (macOS, Windows)"
-      let file := (m.name.components.map (·.toString)).foldl (fun a c => if a.isEmpty then c else a ++ "/" ++ c) ""
-      return some s!"{file}.lean:1:0: error: Python: modules `{prev}` and `{m.name}` {how}; rename one of them"
-    seen := seen.insert key (m.name, p)
-  return none
-
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
   let codable := if codecs then Ruby.codableTypes mods else {}

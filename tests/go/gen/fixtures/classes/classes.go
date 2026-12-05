@@ -6,6 +6,7 @@ package classes
 import (
 	"slices"
 
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -24,7 +25,7 @@ func MoneyCodec() rt.Codec[Money] {
 			rt.NatCodec().Enc(v.Cents, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) Money {
+		Dec: func(j rt.JSON, path *rt.Path) Money {
 			o := rt.DecodeObject(j, path, "a Money (an object)")
 			return Money{Cents: rt.DecodeField(o, path, "cents", rt.NatCodec())}
 		},
@@ -67,7 +68,7 @@ func CountMoney(m Money, ms []Money) rt.Nat {
 
 // CountNat is Lean's `Fixtures.Classes.countNat` (Fixtures/Classes.lean:21).
 func CountNat(n rt.Nat, ns []rt.Nat) rt.Nat {
-	return CountEq(lean.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
+	return CountEq(leanfn.InstBEqOfDecidableEq(func(a rt.Nat, b rt.Nat) bool {
 		return a == b
 	}), n, ns)
 }

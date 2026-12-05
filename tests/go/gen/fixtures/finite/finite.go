@@ -4,6 +4,7 @@
 package finite
 
 import (
+	"leanto.gen/internal/leanfn"
 	"leanto.gen/lean"
 	"leanto.gen/rt"
 )
@@ -22,7 +23,7 @@ func AssocMapCodec[K, V any](cK rt.Codec[K], cV rt.Codec[V]) rt.Codec[AssocMap[K
 			rt.ListCodec(rt.ProdCodec(cK, cV)).Enc(v.Pairs, out)
 			*out = append(*out, '}')
 		},
-		Dec: func(j rt.JSON, path string) AssocMap[K, V] {
+		Dec: func(j rt.JSON, path *rt.Path) AssocMap[K, V] {
 			o := rt.DecodeObject(j, path, "a AssocMap (an object)")
 			return AssocMap[K, V]{Pairs: rt.DecodeField(o, path, "pairs", rt.ListCodec(rt.ProdCodec(cK, cV)))}
 		},
@@ -31,12 +32,12 @@ func AssocMapCodec[K, V any](cK rt.Codec[K], cV rt.Codec[V]) rt.Codec[AssocMap[K
 
 // FinAdd is Lean's `Fixtures.Finite.finAdd` (Fixtures/Finite.lean:11).
 func FinAdd(a rt.Nat, b rt.Nat) rt.Nat {
-	return lean.FinAdd(rt.NatOf(7), a, b)
+	return leanfn.FinAdd(rt.NatOf(7), a, b)
 }
 
 // FinOps is Lean's `Fixtures.Finite.finOps` (Fixtures/Finite.lean:14).
 func FinOps(a rt.Nat, b rt.Nat) rt.Pair[rt.Nat, rt.Pair[rt.Nat, rt.Pair[rt.Nat, bool]]] {
-	return rt.PairOf(lean.FinMul(rt.NatOf(5), a, b), rt.PairOf(lean.FinSub(rt.NatOf(5), a, b), rt.PairOf(rt.NatOf(4), a.Lt(b))))
+	return rt.PairOf(leanfn.FinMul(rt.NatOf(5), a, b), rt.PairOf(leanfn.FinSub(rt.NatOf(5), a, b), rt.PairOf(rt.NatOf(4), a.Lt(b))))
 }
 
 // At is Lean's `Fixtures.Finite.at?` (Fixtures/Finite.lean:17).
@@ -46,7 +47,7 @@ func At(xs []string, i rt.Nat) string {
 
 // SumFin is Lean's `Fixtures.Finite.sumFin` (Fixtures/Finite.lean:20).
 func SumFin(n rt.Nat) rt.Nat {
-	return rt.Foldl(lean.ListOfFn(n, func(i_1 rt.Nat) rt.Nat {
+	return rt.Foldl(leanfn.ListOfFn(n, func(i_1 rt.Nat) rt.Nat {
 		return i_1
 	}), rt.NatOf(0), func(acc rt.Nat, i rt.Nat) rt.Nat {
 		return acc.Add(i)

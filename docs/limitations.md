@@ -99,6 +99,15 @@ hit the first two items below.
   - The output passes `pyright --strict` (checked) and `mypy --strict`
     except where `rt.option_map` and the like get an `Option` of a union
     type: mypy solves `A | None` against `B | C | None` as `A = object`.
+- **Go host values** ([guide.md](guide.md#go-values-the-host-makes)):
+  enums are `string` types and unions interfaces, so a conversion
+  (`Color("purple")`) or a zero value (a union field left `nil`) is no Lean
+  value; generated code panics with `*rt.InvalidValueError` when it meets
+  one. Strings and runes from the host must be valid UTF-8 and scalar
+  values (not checked on entry). Slices passed in are kept, not copied.
+  `==` on maps compares versions. Exported names that collide are
+  numbered (`FooBar2`). Tree and mutual recursion end the process (Go's
+  stack limit is not a panic) around 10^6–10^7 levels deep.
 
 ## Performance
 
