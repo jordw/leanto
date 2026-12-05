@@ -103,6 +103,14 @@ def setGo (arr : Array Nat) : Nat → Array Nat
   | 0 => arr
   | k + 1 => setGo (arr.set! (k % (arr.size + 1)) k) k
 
+/-- `arr := arr.set! i (i + 1)` in a `for` loop: the bounds check reads the
+array before the update moves it (audit R1). -/
+def setFor (n : Nat) : Nat := Id.run do
+  let mut arr := Array.replicate n 0
+  for i in [0:n] do
+    arr := arr.set! i (i + 1)
+  return arr.size + arr[n / 2]!
+
 /-- `pushGo arr 1`, `n` times: a loop entered once per element. -/
 def pushCallsGo (arr : Array Nat) : Nat → Array Nat
   | 0 => arr
@@ -225,6 +233,7 @@ def build (n : Nat) : M :=
   | "pushLoop" => (pushGo #[] n).size
   | "pushShared" => pushSharedGo #[] #[] n
   | "setLoop" => (setGo (Array.replicate n 0) n).size
+  | "setFor" => setFor n
   | "pushCalls" => (pushCallsGo #[] n).size
   | "pushField" =>
     let l := (List.range n).foldl step { log := #[], count := 0 }

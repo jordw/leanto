@@ -849,7 +849,7 @@ pub(crate) fn leanto_impl_drop_copies(pl: List<char>, mut x: Nat, mut x2: List<c
 
 /// Lean: `Leanto.Impl.dropRepeats` (Leanto/Impl.lean:139)
 pub(crate) fn leanto_impl_drop_repeats(l: List<char>, pl: List<char>) -> List<char> {
-    if pl.is_empty() { l } else { leanto_impl_drop_copies(pl, l.length(), l.clone()) }
+    if pl.is_empty() { l } else { leanto_impl_drop_copies(pl, l.length(), l) }
 }
 
 /// Lean: `Leanto.Impl.stringTakeWhileS` (Leanto/Impl.lean:146)

@@ -89,7 +89,7 @@ pub fn bump(xs: List<Nat>, i: Nat) -> List<Nat> {
 
 /// Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43)
 pub fn drop_at(xs: List<Nat>, i: Nat) -> List<Nat> {
-    rt::panic_unless(i < xs.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), xs.clone().erase_idx_bang(&i))
+    rt::panic_unless(i < xs.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), xs.erase_idx_bang(&i))
 }
 
 /// Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44)

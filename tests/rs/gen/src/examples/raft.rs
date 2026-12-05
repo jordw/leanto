@@ -1012,7 +1012,7 @@ pub fn cluster_apply(c: Cluster, i: Nat, e: Event) -> Cluster {
         let x5 = step(x4.clone(), e);
         let x6 = cluster_observe(c.clone(), x4, x5.0.clone());
         Cluster {
-            nodes: rt::panic_unless(i < c.nodes.length(), &String::from("Error: index out of bounds"), c.nodes.clone().set(&i, x5.0)),
+            nodes: rt::panic_unless(i < c.nodes.length(), &String::from("Error: index out of bounds"), c.nodes.set(&i, x5.0)),
             inflight: c.inflight.append(x5.1),
             ..x6
         }
@@ -1062,7 +1062,7 @@ pub fn cluster_request(c: Cluster, start: Nat) -> Cluster {
 
 /// Lean: `Examples.Raft.Cluster.heartbeat` (Examples/Raft.lean:303)
 pub fn cluster_heartbeat(c: Cluster) -> Cluster {
-    cluster_heartbeat_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: c.nodes.length(), step: Nat::from(1) }, c.clone(), Nat::from(0))
+    cluster_heartbeat_legacy_range_for_in_loop(StdLegacyRange { start: Nat::from(0), stop: c.nodes.length(), step: Nat::from(1) }, c, Nat::from(0))
 }
 
 /// Lean: `Examples.Raft.Cluster.tick` (Examples/Raft.lean:309)
@@ -1110,7 +1110,7 @@ pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
             };
             if y2 {
                 Cluster {
-                    inflight: rt::panic_unless(i2 < x98.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), x98.clone().erase_idx_bang(&i2)),
+                    inflight: rt::panic_unless(i2 < x98.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), x98.erase_idx_bang(&i2)),
                     dropped: y.dropped + 1,
                     ..y
                 }
@@ -1118,7 +1118,7 @@ pub fn cluster_tick(cfg: Config, c: Cluster) -> Cluster {
                 let x136 = cluster_apply(y.clone(), p.dst.clone(), Event::Recv { p: p.clone() });
                 Cluster { delivered: y.delivered + 1, duplicated: y.duplicated + 1, ..x136 }
             } else {
-                let x157 = rt::panic_unless(i2 < x98.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), x98.clone().erase_idx_bang(&i2));
+                let x157 = rt::panic_unless(i2 < x98.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), x98.erase_idx_bang(&i2));
                 let x162 = y.delivered.clone();
                 let x175 = cluster_apply(Cluster { inflight: x157, delivered: x162.clone(), ..y }, p.dst.clone(), Event::Recv { p: p.clone() });
                 Cluster { delivered: x162 + 1, ..x175 }

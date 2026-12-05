@@ -247,6 +247,10 @@ structure Occ where
   vctx : Bool := false
   /-- Inside a struct literal (whose `..base` is evaluated last). -/
   inCons : Bool := false
+  /-- Under a primitive in value position whose result borrows nothing
+  (a comparison, a size, …): the borrow is over before anything to its right
+  runs, so it does not block a later read from moving. -/
+  fin : Bool := false
   deriving Inhabited
 
 structure LCtx where
@@ -261,22 +265,50 @@ def valuePrims : List String :=
   ["prod_mk", "option_some", "except_ok", "except_error", "list_cons", "array_push", "list_append",
    "int_of_nat", "stack_push"]
 
+/-- Primitives printed as a method of their first argument taken by value
+(`xs.set(&i, x)`): that argument is evaluated first, as an owned value. -/
+def recvPrims : List String :=
+  ["array_set", "array_modify", "array_erase_idx_bang", "array_extract", "list_erase_idx",
+   "list_drop", "list_reverse", "map_insert", "map_insert_if_new", "map_erase", "map_alter",
+   "map_modify", "map_union", "map_inter", "map_diff", "map_insert_many", "set_insert_many",
+   "string_push", "string_append"]
+
+/-- Primitives whose result is a fresh value that borrows nothing from their
+arguments (`Copy` results, sizes, comparisons). -/
+def finPrims : List String :=
+  ["nat_lt", "nat_le", "nat_eq", "int_lt", "int_le", "int_eq", "string_eq", "string_lt",
+   "char_eq", "char_lt", "char_le", "bool_eq", "enum_eq", "eq", "lt", "le",
+   "n53_eq", "n53_lt", "n53_le", "i53_eq", "i53_lt", "i53_le",
+   "array_size", "list_length", "string_length", "string_utf8_size", "map_size",
+   "list_is_empty", "map_is_empty", "map_contains", "list_contains", "list_elem",
+   "string_contains", "option_is_some", "option_is_none"]
+
 /-- The reads of `e`, in evaluation order. -/
 partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array Occ :=
   match pathOf? e with
   | some (x, p) =>
-    let acc := acc.push ⟨x, p, false, vc, ic⟩
+    let acc := acc.push { x, p, lam := false, vctx := vc, inCons := ic }
     match k.cl[x]? with
-    | some fv => fv.fold (fun a v => a.push ⟨v, [], true, false, ic⟩) acc
+    | some fv => fv.fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic }) acc
     | none => acc
   | none => match e with
     | .lit _ | .var _ => acc
     | .call _ as => as.foldl (occs k vc ic) acc
-    | .prim op as => as.foldl (occs k (vc && valuePrims.contains op) ic) acc
+    -- `rt::panic_unless(ok, &msg, value)`: `ok` is a finished `bool`
+    | .prim "panic_unless" [c, m, d] => occs k vc ic (occs k false ic (occs k vc ic acc c) m) d
+    | .prim "panic" [m, d] => occs k vc ic (occs k false ic acc m) d
+    | .prim op as =>
+      if vc && finPrims.contains op then
+        let sub := as.foldl (occs k false ic) #[]
+        sub.foldl (fun a o => a.push { o with fin := true }) acc
+      else if recvPrims.contains op then match as with
+        | a0 :: rest => rest.foldl (occs k false ic) (occs k vc ic acc a0)
+        | [] => acc
+      else as.foldl (occs k (vc && valuePrims.contains op) ic) acc
     | .apply f as => as.foldl (occs k vc ic) (occs k false ic acc f)
     | .field e _ => occs k false ic acc e
     | .construct _ _ as => as.foldl (fun a (_, e) => occs k vc true a e) acc
-    | .lambda ps _ b => (freeVars ps b).fold (fun a v => a.push ⟨v, [], true, false, ic⟩) acc
+    | .lambda ps _ b => (freeVars ps b).fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic }) acc
 
 def varsOf (os : Array Occ) : VSet := os.foldl (fun s o => s.insert o.x) {}
 
@@ -289,7 +321,9 @@ def movable (k : LCtx) (os : Array Occ) (live : VSet) (i : Nat) : Bool :=
   os.all (fun o' => o'.x != o.x || !o'.lam) &&
   os.zipIdx.all fun (o', j) => j == i || o'.x != o.x || !overlap o.p o'.p ||
     -- the last of several reads, after clones that have finished
-    (o.vctx && !o.inCons && j < i && o'.vctx)
+    -- (a struct literal may print a field read as its `..base`, evaluated
+    -- last; a finished borrow never is one)
+    (o.vctx && j < i && ((o'.vctx && !o.inCons) || (o'.fin && !o'.lam)))
 
 mutual
 partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM Nat Expr := do

@@ -49,7 +49,8 @@
     "Fixtures.StrPos",
     "Fixtures.Aliasing",
     "Fixtures.Cases"],
-   "instInhabitedNat": ["Fixtures.Regress", "Fixtures.Semantics"],
+   "instInhabitedNat":
+   ["Fixtures.Perf", "Fixtures.Regress", "Fixtures.Semantics"],
    "instInhabitedList": ["Fixtures.Regress", "Fixtures.Semantics"],
    "instInhabitedBool": ["Examples.Raft"],
    "instDecidableEqList": ["Fixtures.Regress"],
@@ -90,7 +91,7 @@
    "String.Legacy.Iterator.hasNext": ["Fixtures.StrPos"],
    "String.Legacy.Iterator.curr": ["Fixtures.StrPos"],
    "String.Legacy.Iterator": ["Fixtures.StrPos"],
-   "Std.Legacy.Range": ["Examples.Raft"],
+   "Std.Legacy.Range": ["Examples.Raft", "Fixtures.Perf"],
    "Option.join": ["Fixtures.NestedOption"],
    "Option.get!": ["Fixtures.Semantics"],
    "Option.bind._boxed.OptionT": ["Fixtures.NestedOption"],
@@ -162,7 +163,8 @@
    ["Examples.Paxos",
     "Examples.Raft",
     "Fixtures.Regress",
-    "Fixtures.Semantics"],
+    "Fixtures.Semantics",
+    "Fixtures.Perf"],
    "Fin.sub": ["Fixtures.Finite"],
    "Fin.mul": ["Fixtures.Finite"],
    "Fin.add": ["Fixtures.Finite"],
@@ -38269,6 +38271,7 @@
   ["Fixtures.Perf.Log",
    "Fixtures.Perf.Inner",
    "Fixtures.Perf.Outer",
+   "_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0",
    "Fixtures.Perf.consGo",
    "Fixtures.Perf.consSharedGo",
    "Fixtures.Perf.double",
@@ -38284,6 +38287,7 @@
    "Fixtures.Perf.pushGo",
    "Fixtures.Perf.pushSharedGo",
    "Fixtures.Perf.setGo",
+   "Fixtures.Perf.setFor",
    "Fixtures.Perf.pushCallsGo",
    "Fixtures.Perf.step",
    "Fixtures.Perf.setStep",
@@ -38301,6 +38305,65 @@
    "Fixtures.Perf.build"],
   "fns":
   [{"typeParams": [],
+    "source": {"line": 106, "file": "Fixtures/Perf.lean", "col": 1},
+    "ret": {"of": "nat", "k": "array"},
+    "params":
+    [{"ty": {"name": "Std.Legacy.Range", "k": "named", "args": []},
+      "name": "range"},
+     {"ty": {"of": "nat", "k": "array"}, "name": "b"},
+     {"ty": "nat", "name": "i"}],
+    "name":
+    "_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0",
+    "exported": false,
+    "body":
+    [{"k": "loop",
+      "body":
+      [{"then":
+        [{"targets":
+          {"i":
+           {"op": "nat_add",
+            "k": "prim",
+            "args":
+            [{"name": "i", "k": "var"},
+             {"of": {"name": "range", "k": "var"},
+              "k": "field",
+              "field": "step"}]},
+           "b":
+           {"op": "panic_unless",
+            "k": "prim",
+            "args":
+            [{"op": "nat_lt",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"op": "array_size",
+                "k": "prim",
+                "args": [{"name": "b", "k": "var"}]}]},
+             {"lit": {"value": "Error: index out of bounds", "k": "str"},
+              "k": "lit"},
+             {"op": "array_set",
+              "k": "prim",
+              "args":
+              [{"name": "b", "k": "var"},
+               {"name": "i", "k": "var"},
+               {"op": "nat_add",
+                "k": "prim",
+                "args":
+                [{"name": "i", "k": "var"},
+                 {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}]}},
+          "k": "assign"},
+         {"k": "continue"}],
+        "k": "if",
+        "else": [{"value": {"name": "b", "k": "var"}, "k": "return"}],
+        "cond":
+        {"op": "nat_lt",
+         "k": "prim",
+         "args":
+         [{"name": "i", "k": "var"},
+          {"of": {"name": "range", "k": "var"},
+           "k": "field",
+           "field": "stop"}]}}]}]},
+   {"typeParams": [],
     "source": {"line": 17, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"of": "nat", "k": "list"},
     "params":
@@ -39137,6 +39200,72 @@
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
     "source": {"line": 106, "file": "Fixtures/Perf.lean", "col": 1},
+    "ret": "nat",
+    "params": [{"ty": "nat", "name": "n"}],
+    "name": "Fixtures.Perf.setFor",
+    "exported": false,
+    "body":
+    [{"value":
+      {"op": "list_replicate",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "ty": {"of": "nat", "k": "array"},
+      "name": "arr",
+      "k": "let"},
+     {"value":
+      {"k": "call",
+       "fn":
+       "_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._at_.Fixtures.Perf.setFor.spec_0",
+       "args":
+       [{"ty": "Std.Legacy.Range",
+         "k": "construct",
+         "ctor": "mk",
+         "args":
+         {"stop": {"name": "n", "k": "var"},
+          "step": {"lit": {"value": "1", "k": "nat"}, "k": "lit"},
+          "start": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+        {"name": "arr", "k": "var"},
+        {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]},
+      "ty": {"of": "nat", "k": "array"},
+      "name": "x5",
+      "k": "let"},
+     {"value":
+      {"op": "nat_shr",
+       "k": "prim",
+       "args":
+       [{"name": "n", "k": "var"},
+        {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]},
+      "ty": "nat",
+      "name": "x7",
+      "k": "let"},
+     {"value":
+      {"op": "nat_add",
+       "k": "prim",
+       "args":
+       [{"op": "array_size", "k": "prim", "args": [{"name": "x5", "k": "var"}]},
+        {"op": "panic_unless",
+         "k": "prim",
+         "args":
+         [{"op": "nat_lt",
+           "k": "prim",
+           "args":
+           [{"name": "x7", "k": "var"},
+            {"op": "array_size",
+             "k": "prim",
+             "args": [{"name": "x5", "k": "var"}]}]},
+          {"lit": {"value": "Error: index out of bounds", "k": "str"},
+           "k": "lit"},
+          {"op": "list_get_bang",
+           "k": "prim",
+           "args":
+           [{"k": "call", "fn": "instInhabitedNat", "args": []},
+            {"name": "x5", "k": "var"},
+            {"name": "x7", "k": "var"}]}]}]},
+      "k": "return"}]},
+   {"typeParams": [],
+    "source": {"line": 114, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"of": "nat", "k": "array"},
     "params":
     [{"ty": {"of": "nat", "k": "array"}, "name": "arr"},
@@ -39175,7 +39304,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 115, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 123, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
@@ -39203,7 +39332,7 @@
           {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 119, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 127, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
@@ -39263,7 +39392,7 @@
           {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}}},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 123, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 131, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
@@ -39316,7 +39445,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 129, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 137, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
@@ -39354,7 +39483,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 135, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 143, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"name": "Fixtures.Perf.Log", "k": "named", "args": []},
@@ -39421,7 +39550,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 149, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 157, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"name": "Fixtures.Perf.Outer", "k": "named", "args": []},
     "params":
     [{"ty": {"name": "Fixtures.Perf.Outer", "k": "named", "args": []},
@@ -39488,7 +39617,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 157, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 165, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "x"}],
     "name": "Fixtures.Perf.pushStrGo",
@@ -39525,7 +39654,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 162, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 170, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "s"}, {"ty": "nat", "name": "x"}],
     "name": "Fixtures.Perf.appendStrGo",
@@ -39562,7 +39691,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 167, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 175, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": "string", "name": "s"},
@@ -39604,7 +39733,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 174, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 182, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": "string", "name": "s"},
@@ -39687,7 +39816,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 181, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 189, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": "string", "name": "s"},
@@ -39789,7 +39918,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 190, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 198, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": "string", "name": "a"},
@@ -39855,7 +39984,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 203, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 211, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "nat",
     "params":
     [{"ty": {"value": "nat", "key": "nat", "k": "map"}, "name": "m"},
@@ -39908,7 +40037,7 @@
          [{"name": "x", "k": "var"},
           {"lit": {"value": "0", "k": "nat"}, "k": "lit"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 208, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 216, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": {"value": "nat", "key": "nat", "k": "map"},
     "params": [{"ty": "nat", "name": "n"}],
     "name": "Fixtures.Perf.build",
@@ -39942,7 +40071,7 @@
          "args": [{"name": "n", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 211, "file": "Fixtures/Perf.lean", "col": 1},
+    "source": {"line": 219, "file": "Fixtures/Perf.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "w"}, {"ty": "nat", "name": "n"}],
     "name": "Fixtures.Perf.runPerf",
@@ -40272,84 +40401,29 @@
                                 {"op": "nat_repr",
                                  "k": "prim",
                                  "args":
-                                 [{"op": "array_size",
-                                   "k": "prim",
-                                   "args":
-                                   [{"k": "call",
-                                     "fn": "Fixtures.Perf.pushCallsGo",
-                                     "args":
-                                     [{"op": "array_empty",
-                                       "k": "prim",
-                                       "args":
-                                       [{"lit": {"value": "0", "k": "nat"},
-                                         "k": "lit"}]},
-                                      {"name": "n", "k": "var"}]}]}]},
+                                 [{"k": "call",
+                                   "fn": "Fixtures.Perf.setFor",
+                                   "args": [{"name": "n", "k": "var"}]}]},
                                 "k": "return"}],
                               "k": "if",
                               "else":
                               [{"then":
                                 [{"value":
-                                  {"op": "list_foldl",
-                                   "k": "prim",
-                                   "args":
-                                   [{"ret":
-                                     {"name": "Fixtures.Perf.Log",
-                                      "k": "named",
-                                      "args": []},
-                                     "params":
-                                     [{"ty":
-                                       {"name": "Fixtures.Perf.Log",
-                                        "k": "named",
-                                        "args": []},
-                                       "name": "l"},
-                                      {"ty": "nat", "name": "i3"}],
-                                     "k": "lambda",
-                                     "body":
-                                     [{"value":
-                                       {"k": "call",
-                                        "fn": "Fixtures.Perf.step",
-                                        "args":
-                                        [{"name": "l", "k": "var"},
-                                         {"name": "i3", "k": "var"}]},
-                                       "k": "return"}]},
-                                    {"ty": "Fixtures.Perf.Log",
-                                     "k": "construct",
-                                     "ctor": "mk",
-                                     "args":
-                                     {"log":
-                                      {"op": "array_empty",
-                                       "k": "prim",
-                                       "args":
-                                       [{"lit": {"value": "0", "k": "nat"},
-                                         "k": "lit"}]},
-                                      "count":
-                                      {"lit": {"value": "0", "k": "nat"},
-                                       "k": "lit"}}},
-                                    {"op": "list_range",
-                                     "k": "prim",
-                                     "args": [{"name": "n", "k": "var"}]}]},
-                                  "ty":
-                                  {"name": "Fixtures.Perf.Log",
-                                   "k": "named",
-                                   "args": []},
-                                  "name": "l2",
-                                  "k": "let"},
-                                 {"value":
                                   {"op": "nat_repr",
                                    "k": "prim",
                                    "args":
-                                   [{"op": "nat_add",
+                                   [{"op": "array_size",
                                      "k": "prim",
                                      "args":
-                                     [{"op": "array_size",
-                                       "k": "prim",
+                                     [{"k": "call",
+                                       "fn": "Fixtures.Perf.pushCallsGo",
                                        "args":
-                                       [{"of": {"name": "l2", "k": "var"},
-                                         "k": "field",
-                                         "field": "log"}]},
-                                      {"of": {"name": "l2", "k": "var"},
-                                       "k": "field",
-                                       "field": "count"}]}]},
+                                       [{"op": "array_empty",
+                                         "k": "prim",
+                                         "args":
+                                         [{"lit": {"value": "0", "k": "nat"},
+                                           "k": "lit"}]},
+                                        {"name": "n", "k": "var"}]}]}]},
                                   "k": "return"}],
                                 "k": "if",
                                 "else":
@@ -40367,27 +40441,26 @@
                                          {"name": "Fixtures.Perf.Log",
                                           "k": "named",
                                           "args": []},
-                                         "name": "l3"},
-                                        {"ty": "nat", "name": "i4"}],
+                                         "name": "l"},
+                                        {"ty": "nat", "name": "i3"}],
                                        "k": "lambda",
                                        "body":
                                        [{"value":
                                          {"k": "call",
-                                          "fn": "Fixtures.Perf.setStep",
+                                          "fn": "Fixtures.Perf.step",
                                           "args":
-                                          [{"name": "l3", "k": "var"},
-                                           {"name": "i4", "k": "var"}]},
+                                          [{"name": "l", "k": "var"},
+                                           {"name": "i3", "k": "var"}]},
                                          "k": "return"}]},
                                       {"ty": "Fixtures.Perf.Log",
                                        "k": "construct",
                                        "ctor": "mk",
                                        "args":
                                        {"log":
-                                        {"op": "list_replicate",
+                                        {"op": "array_empty",
                                          "k": "prim",
                                          "args":
-                                         [{"name": "n", "k": "var"},
-                                          {"lit": {"value": "0", "k": "nat"},
+                                         [{"lit": {"value": "0", "k": "nat"},
                                            "k": "lit"}]},
                                         "count":
                                         {"lit": {"value": "0", "k": "nat"},
@@ -40399,7 +40472,7 @@
                                     {"name": "Fixtures.Perf.Log",
                                      "k": "named",
                                      "args": []},
-                                    "name": "l4",
+                                    "name": "l2",
                                     "k": "let"},
                                    {"value":
                                     {"op": "nat_repr",
@@ -40411,10 +40484,10 @@
                                        [{"op": "array_size",
                                          "k": "prim",
                                          "args":
-                                         [{"of": {"name": "l4", "k": "var"},
+                                         [{"of": {"name": "l2", "k": "var"},
                                            "k": "field",
                                            "field": "log"}]},
-                                        {"of": {"name": "l4", "k": "var"},
+                                        {"of": {"name": "l2", "k": "var"},
                                          "k": "field",
                                          "field": "count"}]}]},
                                     "k": "return"}],
@@ -40422,167 +40495,186 @@
                                   "else":
                                   [{"then":
                                     [{"value":
+                                      {"op": "list_foldl",
+                                       "k": "prim",
+                                       "args":
+                                       [{"ret":
+                                         {"name": "Fixtures.Perf.Log",
+                                          "k": "named",
+                                          "args": []},
+                                         "params":
+                                         [{"ty":
+                                           {"name": "Fixtures.Perf.Log",
+                                            "k": "named",
+                                            "args": []},
+                                           "name": "l3"},
+                                          {"ty": "nat", "name": "i4"}],
+                                         "k": "lambda",
+                                         "body":
+                                         [{"value":
+                                           {"k": "call",
+                                            "fn": "Fixtures.Perf.setStep",
+                                            "args":
+                                            [{"name": "l3", "k": "var"},
+                                             {"name": "i4", "k": "var"}]},
+                                           "k": "return"}]},
+                                        {"ty": "Fixtures.Perf.Log",
+                                         "k": "construct",
+                                         "ctor": "mk",
+                                         "args":
+                                         {"log":
+                                          {"op": "list_replicate",
+                                           "k": "prim",
+                                           "args":
+                                           [{"name": "n", "k": "var"},
+                                            {"lit": {"value": "0", "k": "nat"},
+                                             "k": "lit"}]},
+                                          "count":
+                                          {"lit": {"value": "0", "k": "nat"},
+                                           "k": "lit"}}},
+                                        {"op": "list_range",
+                                         "k": "prim",
+                                         "args": [{"name": "n", "k": "var"}]}]},
+                                      "ty":
+                                      {"name": "Fixtures.Perf.Log",
+                                       "k": "named",
+                                       "args": []},
+                                      "name": "l4",
+                                      "k": "let"},
+                                     {"value":
                                       {"op": "nat_repr",
                                        "k": "prim",
                                        "args":
-                                       [{"op": "array_size",
+                                       [{"op": "nat_add",
                                          "k": "prim",
                                          "args":
-                                         [{"of":
-                                           {"k": "call",
-                                            "fn": "Fixtures.Perf.fieldPushGo",
-                                            "args":
-                                            [{"ty": "Fixtures.Perf.Log",
-                                              "k": "construct",
-                                              "ctor": "mk",
-                                              "args":
-                                              {"log":
-                                               {"op": "array_empty",
-                                                "k": "prim",
-                                                "args":
-                                                [{"lit":
-                                                  {"value": "0", "k": "nat"},
-                                                  "k": "lit"}]},
-                                               "count":
-                                               {"lit":
-                                                {"value": "0", "k": "nat"},
-                                                "k": "lit"}}},
-                                             {"name": "n", "k": "var"}]},
+                                         [{"op": "array_size",
+                                           "k": "prim",
+                                           "args":
+                                           [{"of": {"name": "l4", "k": "var"},
+                                             "k": "field",
+                                             "field": "log"}]},
+                                          {"of": {"name": "l4", "k": "var"},
                                            "k": "field",
-                                           "field": "log"}]}]},
+                                           "field": "count"}]}]},
                                       "k": "return"}],
                                     "k": "if",
                                     "else":
                                     [{"then":
                                       [{"value":
-                                        {"k": "call",
-                                         "fn": "Fixtures.Perf.stepLoopGo",
-                                         "args":
-                                         [{"ty": "Fixtures.Perf.Log",
-                                           "k": "construct",
-                                           "ctor": "mk",
-                                           "args":
-                                           {"log":
-                                            {"op": "list_replicate",
-                                             "k": "prim",
-                                             "args":
-                                             [{"name": "n", "k": "var"},
-                                              {"lit":
-                                               {"value": "0", "k": "nat"},
-                                               "k": "lit"}]},
-                                            "count":
-                                            {"lit": {"value": "0", "k": "nat"},
-                                             "k": "lit"}}},
-                                          {"name": "n", "k": "var"}]},
-                                        "ty":
-                                        {"name": "Fixtures.Perf.Log",
-                                         "k": "named",
-                                         "args": []},
-                                        "name": "l5",
-                                        "k": "let"},
-                                       {"value":
                                         {"op": "nat_repr",
                                          "k": "prim",
                                          "args":
-                                         [{"op": "nat_add",
+                                         [{"op": "array_size",
                                            "k": "prim",
                                            "args":
-                                           [{"op": "array_size",
-                                             "k": "prim",
-                                             "args":
-                                             [{"of": {"name": "l5", "k": "var"},
-                                               "k": "field",
-                                               "field": "log"}]},
-                                            {"of": {"name": "l5", "k": "var"},
+                                           [{"of":
+                                             {"k": "call",
+                                              "fn": "Fixtures.Perf.fieldPushGo",
+                                              "args":
+                                              [{"ty": "Fixtures.Perf.Log",
+                                                "k": "construct",
+                                                "ctor": "mk",
+                                                "args":
+                                                {"log":
+                                                 {"op": "array_empty",
+                                                  "k": "prim",
+                                                  "args":
+                                                  [{"lit":
+                                                    {"value": "0", "k": "nat"},
+                                                    "k": "lit"}]},
+                                                 "count":
+                                                 {"lit":
+                                                  {"value": "0", "k": "nat"},
+                                                  "k": "lit"}}},
+                                               {"name": "n", "k": "var"}]},
                                              "k": "field",
-                                             "field": "count"}]}]},
+                                             "field": "log"}]}]},
                                         "k": "return"}],
                                       "k": "if",
                                       "else":
                                       [{"then":
                                         [{"value":
-                                          {"ty": "Fixtures.Perf.Log",
-                                           "k": "construct",
-                                           "ctor": "mk",
+                                          {"k": "call",
+                                           "fn": "Fixtures.Perf.stepLoopGo",
                                            "args":
-                                           {"log":
-                                            {"op": "array_empty",
-                                             "k": "prim",
+                                           [{"ty": "Fixtures.Perf.Log",
+                                             "k": "construct",
+                                             "ctor": "mk",
                                              "args":
-                                             [{"lit":
+                                             {"log":
+                                              {"op": "list_replicate",
+                                               "k": "prim",
+                                               "args":
+                                               [{"name": "n", "k": "var"},
+                                                {"lit":
+                                                 {"value": "0", "k": "nat"},
+                                                 "k": "lit"}]},
+                                              "count":
+                                              {"lit":
                                                {"value": "0", "k": "nat"},
-                                               "k": "lit"}]},
-                                            "count":
-                                            {"lit": {"value": "0", "k": "nat"},
-                                             "k": "lit"}}},
+                                               "k": "lit"}}},
+                                            {"name": "n", "k": "var"}]},
                                           "ty":
                                           {"name": "Fixtures.Perf.Log",
                                            "k": "named",
                                            "args": []},
-                                          "name": "x181",
+                                          "name": "l5",
                                           "k": "let"},
                                          {"value":
                                           {"op": "nat_repr",
                                            "k": "prim",
                                            "args":
-                                           [{"k": "call",
-                                             "fn":
-                                             "Fixtures.Perf.fieldSharedGo",
-                                             "args":
-                                             [{"name": "x181", "k": "var"},
-                                              {"name": "x181", "k": "var"},
-                                              {"name": "n", "k": "var"}]}]},
-                                          "k": "return"}],
-                                        "k": "if",
-                                        "else":
-                                        [{"then":
-                                          [{"value":
-                                            {"op": "nat_repr",
+                                           [{"op": "nat_add",
                                              "k": "prim",
                                              "args":
                                              [{"op": "array_size",
                                                "k": "prim",
                                                "args":
                                                [{"of":
-                                                 {"of":
-                                                  {"k": "call",
-                                                   "fn":
-                                                   "Fixtures.Perf.nestedGo",
-                                                   "args":
-                                                   [{"ty":
-                                                     "Fixtures.Perf.Outer",
-                                                     "k": "construct",
-                                                     "ctor": "mk",
-                                                     "args":
-                                                     {"name":
-                                                      {"lit":
-                                                       {"value": "o",
-                                                        "k": "str"},
-                                                       "k": "lit"},
-                                                      "inner":
-                                                      {"ty":
-                                                       "Fixtures.Perf.Inner",
-                                                       "k": "construct",
-                                                       "ctor": "mk",
-                                                       "args":
-                                                       {"hits":
-                                                        {"lit":
-                                                         {"value": "0",
-                                                          "k": "nat"},
-                                                         "k": "lit"},
-                                                        "buf":
-                                                        {"op": "array_empty",
-                                                         "k": "prim",
-                                                         "args":
-                                                         [{"lit":
-                                                           {"value": "0",
-                                                            "k": "nat"},
-                                                           "k": "lit"}]}}}}},
-                                                    {"name": "n", "k": "var"}]},
-                                                  "k": "field",
-                                                  "field": "inner"},
+                                                 {"name": "l5", "k": "var"},
                                                  "k": "field",
-                                                 "field": "buf"}]}]},
+                                                 "field": "log"}]},
+                                              {"of": {"name": "l5", "k": "var"},
+                                               "k": "field",
+                                               "field": "count"}]}]},
+                                          "k": "return"}],
+                                        "k": "if",
+                                        "else":
+                                        [{"then":
+                                          [{"value":
+                                            {"ty": "Fixtures.Perf.Log",
+                                             "k": "construct",
+                                             "ctor": "mk",
+                                             "args":
+                                             {"log":
+                                              {"op": "array_empty",
+                                               "k": "prim",
+                                               "args":
+                                               [{"lit":
+                                                 {"value": "0", "k": "nat"},
+                                                 "k": "lit"}]},
+                                              "count":
+                                              {"lit":
+                                               {"value": "0", "k": "nat"},
+                                               "k": "lit"}}},
+                                            "ty":
+                                            {"name": "Fixtures.Perf.Log",
+                                             "k": "named",
+                                             "args": []},
+                                            "name": "x186",
+                                            "k": "let"},
+                                           {"value":
+                                            {"op": "nat_repr",
+                                             "k": "prim",
+                                             "args":
+                                             [{"k": "call",
+                                               "fn":
+                                               "Fixtures.Perf.fieldSharedGo",
+                                               "args":
+                                               [{"name": "x186", "k": "var"},
+                                                {"name": "x186", "k": "var"},
+                                                {"name": "n", "k": "var"}]}]},
                                             "k": "return"}],
                                           "k": "if",
                                           "else":
@@ -40591,18 +40683,50 @@
                                               {"op": "nat_repr",
                                                "k": "prim",
                                                "args":
-                                               [{"op": "string_length",
+                                               [{"op": "array_size",
                                                  "k": "prim",
                                                  "args":
-                                                 [{"k": "call",
-                                                   "fn":
-                                                   "Fixtures.Perf.pushStrGo",
-                                                   "args":
-                                                   [{"lit":
-                                                     {"value": "", "k": "str"},
-                                                     "k": "lit"},
-                                                    {"name": "n",
-                                                     "k": "var"}]}]}]},
+                                                 [{"of":
+                                                   {"of":
+                                                    {"k": "call",
+                                                     "fn":
+                                                     "Fixtures.Perf.nestedGo",
+                                                     "args":
+                                                     [{"ty":
+                                                       "Fixtures.Perf.Outer",
+                                                       "k": "construct",
+                                                       "ctor": "mk",
+                                                       "args":
+                                                       {"name":
+                                                        {"lit":
+                                                         {"value": "o",
+                                                          "k": "str"},
+                                                         "k": "lit"},
+                                                        "inner":
+                                                        {"ty":
+                                                         "Fixtures.Perf.Inner",
+                                                         "k": "construct",
+                                                         "ctor": "mk",
+                                                         "args":
+                                                         {"hits":
+                                                          {"lit":
+                                                           {"value": "0",
+                                                            "k": "nat"},
+                                                           "k": "lit"},
+                                                          "buf":
+                                                          {"op": "array_empty",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"lit":
+                                                             {"value": "0",
+                                                              "k": "nat"},
+                                                             "k": "lit"}]}}}}},
+                                                      {"name": "n",
+                                                       "k": "var"}]},
+                                                    "k": "field",
+                                                    "field": "inner"},
+                                                   "k": "field",
+                                                   "field": "buf"}]}]},
                                               "k": "return"}],
                                             "k": "if",
                                             "else":
@@ -40616,7 +40740,7 @@
                                                    "args":
                                                    [{"k": "call",
                                                      "fn":
-                                                     "Fixtures.Perf.appendStrGo",
+                                                     "Fixtures.Perf.pushStrGo",
                                                      "args":
                                                      [{"lit":
                                                        {"value": "",
@@ -40632,168 +40756,58 @@
                                                   {"op": "nat_repr",
                                                    "k": "prim",
                                                    "args":
-                                                   [{"k": "call",
-                                                     "fn":
-                                                     "Fixtures.Perf.lengthGo",
+                                                   [{"op": "string_length",
+                                                     "k": "prim",
                                                      "args":
-                                                     [{"op": "string_of_list",
-                                                       "k": "prim",
+                                                     [{"k": "call",
+                                                       "fn":
+                                                       "Fixtures.Perf.appendStrGo",
                                                        "args":
-                                                       [{"op": "list_cons",
-                                                         "k": "prim",
-                                                         "args":
-                                                         [{"lit":
-                                                           {"value": 257,
-                                                            "k": "char"},
-                                                           "k": "lit"},
-                                                          {"op":
-                                                           "list_replicate",
-                                                           "k": "prim",
-                                                           "args":
-                                                           [{"name": "n",
-                                                             "k": "var"},
-                                                            {"lit":
-                                                             {"value": 97,
-                                                              "k": "char"},
-                                                             "k": "lit"}]}]}]},
-                                                      {"lit":
-                                                       {"value": "0",
-                                                        "k": "nat"},
-                                                       "k": "lit"},
-                                                      {"name": "n",
-                                                       "k": "var"}]}]},
+                                                       [{"lit":
+                                                         {"value": "",
+                                                          "k": "str"},
+                                                         "k": "lit"},
+                                                        {"name": "n",
+                                                         "k": "var"}]}]}]},
                                                   "k": "return"}],
                                                 "k": "if",
                                                 "else":
-                                                [{"value":
-                                                  {"op": "string_eq",
-                                                   "k": "prim",
-                                                   "args":
-                                                   [{"name": "w", "k": "var"},
-                                                    {"lit":
-                                                     {"value": "posWalk",
-                                                      "k": "str"},
-                                                     "k": "lit"}]},
-                                                  "ty": "bool",
-                                                  "name": "x227",
-                                                  "k": "let"},
-                                                 {"then":
+                                                [{"then":
                                                   [{"value":
-                                                    {"op": "string_of_list",
-                                                     "k": "prim",
-                                                     "args":
-                                                     [{"op": "list_map",
-                                                       "k": "prim",
-                                                       "args":
-                                                       [{"ret": "char",
-                                                         "params":
-                                                         [{"ty": "nat",
-                                                           "name": "i5"}],
-                                                         "k": "lambda",
-                                                         "body":
-                                                         [{"value":
-                                                           {"op": "nat_mod",
-                                                            "k": "prim",
-                                                            "args":
-                                                            [{"name": "i5",
-                                                              "k": "var"},
-                                                             {"lit":
-                                                              {"value": "3",
-                                                               "k": "nat"},
-                                                              "k": "lit"}]},
-                                                           "ty": "nat",
-                                                           "name": "x229",
-                                                           "k": "let"},
-                                                          {"then":
-                                                           [{"value":
-                                                             {"lit":
-                                                              {"value": 55,
-                                                               "k": "char"},
-                                                              "k": "lit"},
-                                                             "k": "return"}],
-                                                           "k": "if",
-                                                           "else":
-                                                           [{"then":
-                                                             [{"value":
-                                                               {"lit":
-                                                                {"value": 233,
-                                                                 "k": "char"},
-                                                                "k": "lit"},
-                                                               "k": "return"}],
-                                                             "k": "if",
-                                                             "else":
-                                                             [{"value":
-                                                               {"lit":
-                                                                {"value": 8364,
-                                                                 "k": "char"},
-                                                                "k": "lit"},
-                                                               "k": "return"}],
-                                                             "cond":
-                                                             {"op": "bool_eq",
-                                                              "k": "prim",
-                                                              "args":
-                                                              [{"op": "nat_eq",
-                                                                "k": "prim",
-                                                                "args":
-                                                                [{"name":
-                                                                  "x229",
-                                                                  "k": "var"},
-                                                                 {"lit":
-                                                                  {"value": "1",
-                                                                   "k": "nat"},
-                                                                  "k": "lit"}]},
-                                                               {"name": "x227",
-                                                                "k": "var"}]}}],
-                                                           "cond":
-                                                           {"op": "bool_eq",
-                                                            "k": "prim",
-                                                            "args":
-                                                            [{"op": "nat_eq",
-                                                              "k": "prim",
-                                                              "args":
-                                                              [{"name": "x229",
-                                                                "k": "var"},
-                                                               {"lit":
-                                                                {"value": "0",
-                                                                 "k": "nat"},
-                                                                "k": "lit"}]},
-                                                             {"name": "x227",
-                                                              "k": "var"}]}}]},
-                                                        {"op": "list_range",
-                                                         "k": "prim",
-                                                         "args":
-                                                         [{"name": "n",
-                                                           "k": "var"}]}]}]},
-                                                    "ty": "string",
-                                                    "name": "s",
-                                                    "k": "let"},
-                                                   {"value":
                                                     {"op": "nat_repr",
                                                      "k": "prim",
                                                      "args":
                                                      [{"k": "call",
                                                        "fn":
-                                                       "Fixtures.Perf.digitsGo",
+                                                       "Fixtures.Perf.lengthGo",
                                                        "args":
-                                                       [{"name": "s",
-                                                         "k": "var"},
-                                                        {"lit":
-                                                         {"value": "0",
-                                                          "k": "nat"},
-                                                         "k": "lit"},
-                                                        {"lit":
-                                                         {"value": "0",
-                                                          "k": "nat"},
-                                                         "k": "lit"},
-                                                        {"op": "nat_add",
+                                                       [{"op": "string_of_list",
                                                          "k": "prim",
                                                          "args":
-                                                         [{"name": "n",
-                                                           "k": "var"},
-                                                          {"lit":
-                                                           {"value": "1",
-                                                            "k": "nat"},
-                                                           "k": "lit"}]}]}]},
+                                                         [{"op": "list_cons",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"lit":
+                                                             {"value": 257,
+                                                              "k": "char"},
+                                                             "k": "lit"},
+                                                            {"op":
+                                                             "list_replicate",
+                                                             "k": "prim",
+                                                             "args":
+                                                             [{"name": "n",
+                                                               "k": "var"},
+                                                              {"lit":
+                                                               {"value": 97,
+                                                                "k": "char"},
+                                                               "k":
+                                                               "lit"}]}]}]},
+                                                        {"lit":
+                                                         {"value": "0",
+                                                          "k": "nat"},
+                                                         "k": "lit"},
+                                                        {"name": "n",
+                                                         "k": "var"}]}]},
                                                     "k": "return"}],
                                                   "k": "if",
                                                   "else":
@@ -40803,46 +40817,88 @@
                                                      "args":
                                                      [{"name": "w", "k": "var"},
                                                       {"lit":
-                                                       {"value": "posFields",
+                                                       {"value": "posWalk",
                                                         "k": "str"},
                                                        "k": "lit"}]},
                                                     "ty": "bool",
-                                                    "name": "x252",
+                                                    "name": "x232",
                                                     "k": "let"},
                                                    {"then":
                                                     [{"value":
-                                                      {"op":
-                                                       "string_intercalate",
+                                                      {"op": "string_of_list",
                                                        "k": "prim",
                                                        "args":
-                                                       [{"lit":
-                                                         {"value": ",",
-                                                          "k": "str"},
-                                                         "k": "lit"},
-                                                        {"op": "list_map",
+                                                       [{"op": "list_map",
                                                          "k": "prim",
                                                          "args":
-                                                         [{"ret": "string",
+                                                         [{"ret": "char",
                                                            "params":
                                                            [{"ty": "nat",
-                                                             "name": "i6"}],
+                                                             "name": "i5"}],
                                                            "k": "lambda",
                                                            "body":
-                                                           [{"then":
+                                                           [{"value":
+                                                             {"op": "nat_mod",
+                                                              "k": "prim",
+                                                              "args":
+                                                              [{"name": "i5",
+                                                                "k": "var"},
+                                                               {"lit":
+                                                                {"value": "3",
+                                                                 "k": "nat"},
+                                                                "k": "lit"}]},
+                                                             "ty": "nat",
+                                                             "name": "x234",
+                                                             "k": "let"},
+                                                            {"then":
                                                              [{"value":
                                                                {"lit":
-                                                                {"value": "é1",
-                                                                 "k": "str"},
+                                                                {"value": 55,
+                                                                 "k": "char"},
                                                                 "k": "lit"},
                                                                "k": "return"}],
                                                              "k": "if",
                                                              "else":
-                                                             [{"value":
-                                                               {"lit":
-                                                                {"value": "€",
-                                                                 "k": "str"},
-                                                                "k": "lit"},
-                                                               "k": "return"}],
+                                                             [{"then":
+                                                               [{"value":
+                                                                 {"lit":
+                                                                  {"value": 233,
+                                                                   "k": "char"},
+                                                                  "k": "lit"},
+                                                                 "k":
+                                                                 "return"}],
+                                                               "k": "if",
+                                                               "else":
+                                                               [{"value":
+                                                                 {"lit":
+                                                                  {"value":
+                                                                   8364,
+                                                                   "k": "char"},
+                                                                  "k": "lit"},
+                                                                 "k":
+                                                                 "return"}],
+                                                               "cond":
+                                                               {"op": "bool_eq",
+                                                                "k": "prim",
+                                                                "args":
+                                                                [{"op":
+                                                                  "nat_eq",
+                                                                  "k": "prim",
+                                                                  "args":
+                                                                  [{"name":
+                                                                    "x234",
+                                                                    "k": "var"},
+                                                                   {"lit":
+                                                                    {"value":
+                                                                     "1",
+                                                                     "k":
+                                                                     "nat"},
+                                                                    "k":
+                                                                    "lit"}]},
+                                                                 {"name":
+                                                                  "x232",
+                                                                  "k":
+                                                                  "var"}]}}],
                                                              "cond":
                                                              {"op": "bool_eq",
                                                               "k": "prim",
@@ -40850,25 +40906,14 @@
                                                               [{"op": "nat_eq",
                                                                 "k": "prim",
                                                                 "args":
-                                                                [{"op":
-                                                                  "nat_mod",
-                                                                  "k": "prim",
-                                                                  "args":
-                                                                  [{"name":
-                                                                    "i6",
-                                                                    "k": "var"},
-                                                                   {"lit":
-                                                                    {"value":
-                                                                     "2",
-                                                                     "k":
-                                                                     "nat"},
-                                                                    "k":
-                                                                    "lit"}]},
+                                                                [{"name":
+                                                                  "x234",
+                                                                  "k": "var"},
                                                                  {"lit":
                                                                   {"value": "0",
                                                                    "k": "nat"},
                                                                   "k": "lit"}]},
-                                                               {"name": "x252",
+                                                               {"name": "x232",
                                                                 "k":
                                                                 "var"}]}}]},
                                                           {"op": "list_range",
@@ -40877,7 +40922,7 @@
                                                            [{"name": "n",
                                                              "k": "var"}]}]}]},
                                                       "ty": "string",
-                                                      "name": "s2",
+                                                      "name": "s",
                                                       "k": "let"},
                                                      {"value":
                                                       {"op": "nat_repr",
@@ -40885,9 +40930,9 @@
                                                        "args":
                                                        [{"k": "call",
                                                          "fn":
-                                                         "Fixtures.Perf.fieldsGo",
+                                                         "Fixtures.Perf.digitsGo",
                                                          "args":
-                                                         [{"name": "s2",
+                                                         [{"name": "s",
                                                            "k": "var"},
                                                           {"lit":
                                                            {"value": "0",
@@ -40909,66 +40954,127 @@
                                                       "k": "return"}],
                                                     "k": "if",
                                                     "else":
-                                                    [{"then":
+                                                    [{"value":
+                                                      {"op": "string_eq",
+                                                       "k": "prim",
+                                                       "args":
+                                                       [{"name": "w",
+                                                         "k": "var"},
+                                                        {"lit":
+                                                         {"value": "posFields",
+                                                          "k": "str"},
+                                                         "k": "lit"}]},
+                                                      "ty": "bool",
+                                                      "name": "x257",
+                                                      "k": "let"},
+                                                     {"then":
                                                       [{"value":
+                                                        {"op":
+                                                         "string_intercalate",
+                                                         "k": "prim",
+                                                         "args":
+                                                         [{"lit":
+                                                           {"value": ",",
+                                                            "k": "str"},
+                                                           "k": "lit"},
+                                                          {"op": "list_map",
+                                                           "k": "prim",
+                                                           "args":
+                                                           [{"ret": "string",
+                                                             "params":
+                                                             [{"ty": "nat",
+                                                               "name": "i6"}],
+                                                             "k": "lambda",
+                                                             "body":
+                                                             [{"then":
+                                                               [{"value":
+                                                                 {"lit":
+                                                                  {"value":
+                                                                   "é1",
+                                                                   "k": "str"},
+                                                                  "k": "lit"},
+                                                                 "k":
+                                                                 "return"}],
+                                                               "k": "if",
+                                                               "else":
+                                                               [{"value":
+                                                                 {"lit":
+                                                                  {"value": "€",
+                                                                   "k": "str"},
+                                                                  "k": "lit"},
+                                                                 "k":
+                                                                 "return"}],
+                                                               "cond":
+                                                               {"op": "bool_eq",
+                                                                "k": "prim",
+                                                                "args":
+                                                                [{"op":
+                                                                  "nat_eq",
+                                                                  "k": "prim",
+                                                                  "args":
+                                                                  [{"op":
+                                                                    "nat_mod",
+                                                                    "k": "prim",
+                                                                    "args":
+                                                                    [{"name":
+                                                                      "i6",
+                                                                      "k":
+                                                                      "var"},
+                                                                     {"lit":
+                                                                      {"value":
+                                                                       "2",
+                                                                       "k":
+                                                                       "nat"},
+                                                                      "k":
+                                                                      "lit"}]},
+                                                                   {"lit":
+                                                                    {"value":
+                                                                     "0",
+                                                                     "k":
+                                                                     "nat"},
+                                                                    "k":
+                                                                    "lit"}]},
+                                                                 {"name":
+                                                                  "x257",
+                                                                  "k":
+                                                                  "var"}]}}]},
+                                                            {"op": "list_range",
+                                                             "k": "prim",
+                                                             "args":
+                                                             [{"name": "n",
+                                                               "k":
+                                                               "var"}]}]}]},
+                                                        "ty": "string",
+                                                        "name": "s2",
+                                                        "k": "let"},
+                                                       {"value":
                                                         {"op": "nat_repr",
                                                          "k": "prim",
                                                          "args":
                                                          [{"k": "call",
                                                            "fn":
-                                                           "Fixtures.Perf.freshGo",
+                                                           "Fixtures.Perf.fieldsGo",
                                                            "args":
-                                                           [{"k": "apply",
-                                                             "fn":
-                                                             {"name": "t",
-                                                              "k": "var"},
-                                                             "args":
-                                                             [{"lit":
-                                                               {"value": "0",
-                                                                "k": "nat"},
-                                                               "k": "lit"}]},
-                                                            {"k": "apply",
-                                                             "fn":
-                                                             {"name": "t",
-                                                              "k": "var"},
-                                                             "args":
-                                                             [{"lit":
-                                                               {"value": "1",
-                                                                "k": "nat"},
-                                                               "k": "lit"}]},
-                                                            {"k": "apply",
-                                                             "fn":
-                                                             {"name": "t",
-                                                              "k": "var"},
-                                                             "args":
-                                                             [{"lit":
-                                                               {"value": "2",
-                                                                "k": "nat"},
-                                                               "k": "lit"}]},
-                                                            {"k": "apply",
-                                                             "fn":
-                                                             {"name": "t",
-                                                              "k": "var"},
-                                                             "args":
-                                                             [{"lit":
-                                                               {"value": "3",
-                                                                "k": "nat"},
-                                                               "k": "lit"}]},
-                                                            {"k": "apply",
-                                                             "fn":
-                                                             {"name": "t",
-                                                              "k": "var"},
-                                                             "args":
-                                                             [{"lit":
-                                                               {"value": "4",
-                                                                "k": "nat"},
-                                                               "k": "lit"}]},
+                                                           [{"name": "s2",
+                                                             "k": "var"},
                                                             {"lit":
                                                              {"value": "0",
                                                               "k": "nat"},
                                                              "k": "lit"},
-                                                            {"name": "n",
-                                                             "k": "var"}]}]},
+                                                            {"lit":
+                                                             {"value": "0",
+                                                              "k": "nat"},
+                                                             "k": "lit"},
+                                                            {"op": "nat_add",
+                                                             "k": "prim",
+                                                             "args":
+                                                             [{"name": "n",
+                                                               "k": "var"},
+                                                              {"lit":
+                                                               {"value": "1",
+                                                                "k": "nat"},
+                                                               "k":
+                                                               "lit"}]}]}]},
                                                         "k": "return"}],
                                                       "k": "if",
                                                       "else":
@@ -40977,128 +41083,230 @@
                                                           {"op": "nat_repr",
                                                            "k": "prim",
                                                            "args":
-                                                           [{"op": "map_size",
-                                                             "k": "prim",
+                                                           [{"k": "call",
+                                                             "fn":
+                                                             "Fixtures.Perf.freshGo",
                                                              "args":
-                                                             [{"k": "call",
+                                                             [{"k": "apply",
                                                                "fn":
-                                                               "Fixtures.Perf.build",
+                                                               {"name": "t",
+                                                                "k": "var"},
                                                                "args":
-                                                               [{"name": "n",
-                                                                 "k":
-                                                                 "var"}]}]}]},
+                                                               [{"lit":
+                                                                 {"value": "0",
+                                                                  "k": "nat"},
+                                                                 "k": "lit"}]},
+                                                              {"k": "apply",
+                                                               "fn":
+                                                               {"name": "t",
+                                                                "k": "var"},
+                                                               "args":
+                                                               [{"lit":
+                                                                 {"value": "1",
+                                                                  "k": "nat"},
+                                                                 "k": "lit"}]},
+                                                              {"k": "apply",
+                                                               "fn":
+                                                               {"name": "t",
+                                                                "k": "var"},
+                                                               "args":
+                                                               [{"lit":
+                                                                 {"value": "2",
+                                                                  "k": "nat"},
+                                                                 "k": "lit"}]},
+                                                              {"k": "apply",
+                                                               "fn":
+                                                               {"name": "t",
+                                                                "k": "var"},
+                                                               "args":
+                                                               [{"lit":
+                                                                 {"value": "3",
+                                                                  "k": "nat"},
+                                                                 "k": "lit"}]},
+                                                              {"k": "apply",
+                                                               "fn":
+                                                               {"name": "t",
+                                                                "k": "var"},
+                                                               "args":
+                                                               [{"lit":
+                                                                 {"value": "4",
+                                                                  "k": "nat"},
+                                                                 "k": "lit"}]},
+                                                              {"lit":
+                                                               {"value": "0",
+                                                                "k": "nat"},
+                                                               "k": "lit"},
+                                                              {"name": "n",
+                                                               "k": "var"}]}]},
                                                           "k": "return"}],
                                                         "k": "if",
                                                         "else":
                                                         [{"then":
                                                           [{"value":
-                                                            {"op": "map_empty",
-                                                             "k": "prim",
-                                                             "args": []},
-                                                            "ty":
-                                                            {"value": "nat",
-                                                             "key": "nat",
-                                                             "k": "map"},
-                                                            "name": "x297",
-                                                            "k": "let"},
-                                                           {"value":
                                                             {"op": "nat_repr",
                                                              "k": "prim",
                                                              "args":
-                                                             [{"k": "call",
-                                                               "fn":
-                                                               "Fixtures.Perf.insertSharedGo",
+                                                             [{"op": "map_size",
+                                                               "k": "prim",
                                                                "args":
-                                                               [{"name": "x297",
-                                                                 "k": "var"},
-                                                                {"name": "x297",
-                                                                 "k": "var"},
-                                                                {"name": "n",
-                                                                 "k":
-                                                                 "var"}]}]},
+                                                               [{"k": "call",
+                                                                 "fn":
+                                                                 "Fixtures.Perf.build",
+                                                                 "args":
+                                                                 [{"name": "n",
+                                                                   "k":
+                                                                   "var"}]}]}]},
                                                             "k": "return"}],
                                                           "k": "if",
                                                           "else":
                                                           [{"then":
                                                             [{"value":
-                                                              {"k": "call",
-                                                               "fn":
-                                                               "Fixtures.Perf.build",
-                                                               "args":
-                                                               [{"name": "n",
-                                                                 "k": "var"}]},
-                                                              "ty":
-                                                              {"value": "nat",
-                                                               "key": "nat",
-                                                               "k": "map"},
-                                                              "name": "m1",
-                                                              "k": "let"},
-                                                             {"value":
                                                               {"op":
-                                                               "map_insert",
+                                                               "map_empty",
                                                                "k": "prim",
-                                                               "args":
-                                                               [{"name": "m1",
-                                                                 "k": "var"},
-                                                                {"name": "n",
-                                                                 "k": "var"},
-                                                                {"name": "n",
-                                                                 "k": "var"}]},
+                                                               "args": []},
                                                               "ty":
                                                               {"value": "nat",
                                                                "key": "nat",
                                                                "k": "map"},
-                                                              "name": "m2",
+                                                              "name": "x302",
                                                               "k": "let"},
                                                              {"value":
                                                               {"op": "nat_repr",
                                                                "k": "prim",
                                                                "args":
-                                                               [{"op":
-                                                                 "list_foldl",
+                                                               [{"k": "call",
+                                                                 "fn":
+                                                                 "Fixtures.Perf.insertSharedGo",
+                                                                 "args":
+                                                                 [{"name":
+                                                                   "x302",
+                                                                   "k": "var"},
+                                                                  {"name":
+                                                                   "x302",
+                                                                   "k": "var"},
+                                                                  {"name": "n",
+                                                                   "k":
+                                                                   "var"}]}]},
+                                                              "k": "return"}],
+                                                            "k": "if",
+                                                            "else":
+                                                            [{"then":
+                                                              [{"value":
+                                                                {"k": "call",
+                                                                 "fn":
+                                                                 "Fixtures.Perf.build",
+                                                                 "args":
+                                                                 [{"name": "n",
+                                                                   "k":
+                                                                   "var"}]},
+                                                                "ty":
+                                                                {"value": "nat",
+                                                                 "key": "nat",
+                                                                 "k": "map"},
+                                                                "name": "m1",
+                                                                "k": "let"},
+                                                               {"value":
+                                                                {"op":
+                                                                 "map_insert",
                                                                  "k": "prim",
                                                                  "args":
-                                                                 [{"ret": "nat",
-                                                                   "params":
-                                                                   [{"ty":
-                                                                     "nat",
-                                                                     "name":
-                                                                     "acc"},
-                                                                    {"ty":
-                                                                     "nat",
-                                                                     "name":
-                                                                     "i7"}],
+                                                                 [{"name": "m1",
+                                                                   "k": "var"},
+                                                                  {"name": "n",
+                                                                   "k": "var"},
+                                                                  {"name": "n",
                                                                    "k":
-                                                                   "lambda",
-                                                                   "body":
-                                                                   [{"value":
-                                                                     {"op":
-                                                                      "nat_add",
-                                                                      "k":
-                                                                      "prim",
-                                                                      "args":
-                                                                      [{"op":
+                                                                   "var"}]},
+                                                                "ty":
+                                                                {"value": "nat",
+                                                                 "key": "nat",
+                                                                 "k": "map"},
+                                                                "name": "m2",
+                                                                "k": "let"},
+                                                               {"value":
+                                                                {"op":
+                                                                 "nat_repr",
+                                                                 "k": "prim",
+                                                                 "args":
+                                                                 [{"op":
+                                                                   "list_foldl",
+                                                                   "k": "prim",
+                                                                   "args":
+                                                                   [{"ret":
+                                                                     "nat",
+                                                                     "params":
+                                                                     [{"ty":
+                                                                       "nat",
+                                                                       "name":
+                                                                       "acc"},
+                                                                      {"ty":
+                                                                       "nat",
+                                                                       "name":
+                                                                       "i7"}],
+                                                                     "k":
+                                                                     "lambda",
+                                                                     "body":
+                                                                     [{"value":
+                                                                       {"op":
                                                                         "nat_add",
                                                                         "k":
                                                                         "prim",
                                                                         "args":
-                                                                        [{"name":
-                                                                          "acc",
+                                                                        [{"op":
+                                                                          "nat_add",
                                                                           "k":
-                                                                          "var"},
+                                                                          "prim",
+                                                                          "args":
+                                                                          [{"name":
+                                                                            "acc",
+                                                                            "k":
+                                                                            "var"},
+                                                                           {"op":
+                                                                            "map_get_d",
+                                                                            "k":
+                                                                            "prim",
+                                                                            "args":
+                                                                            [{"name":
+                                                                              "m1",
+                                                                              "k":
+                                                                              "var"},
+                                                                             {"name":
+                                                                              "i7",
+                                                                              "k":
+                                                                              "var"},
+                                                                             {"lit":
+                                                                              {"value":
+                                                                               "0",
+                                                                               "k":
+                                                                               "nat"},
+                                                                              "k":
+                                                                              "lit"}]}]},
                                                                          {"op":
                                                                           "map_get_d",
                                                                           "k":
                                                                           "prim",
                                                                           "args":
                                                                           [{"name":
-                                                                            "m1",
+                                                                            "m2",
                                                                             "k":
                                                                             "var"},
-                                                                           {"name":
-                                                                            "i7",
+                                                                           {"op":
+                                                                            "nat_add",
                                                                             "k":
-                                                                            "var"},
+                                                                            "prim",
+                                                                            "args":
+                                                                            [{"name":
+                                                                              "i7",
+                                                                              "k":
+                                                                              "var"},
+                                                                             {"lit":
+                                                                              {"value":
+                                                                               "1",
+                                                                               "k":
+                                                                               "nat"},
+                                                                              "k":
+                                                                              "lit"}]},
                                                                            {"lit":
                                                                             {"value":
                                                                              "0",
@@ -41106,62 +41314,46 @@
                                                                              "nat"},
                                                                             "k":
                                                                             "lit"}]}]},
-                                                                       {"op":
-                                                                        "map_get_d",
-                                                                        "k":
-                                                                        "prim",
-                                                                        "args":
-                                                                        [{"name":
-                                                                          "m2",
-                                                                          "k":
-                                                                          "var"},
-                                                                         {"op":
-                                                                          "nat_add",
-                                                                          "k":
-                                                                          "prim",
-                                                                          "args":
-                                                                          [{"name":
-                                                                            "i7",
-                                                                            "k":
-                                                                            "var"},
-                                                                           {"lit":
-                                                                            {"value":
-                                                                             "1",
-                                                                             "k":
-                                                                             "nat"},
-                                                                            "k":
-                                                                            "lit"}]},
-                                                                         {"lit":
-                                                                          {"value":
-                                                                           "0",
-                                                                           "k":
-                                                                           "nat"},
-                                                                          "k":
-                                                                          "lit"}]}]},
+                                                                       "k":
+                                                                       "return"}]},
+                                                                    {"lit":
+                                                                     {"value":
+                                                                      "0",
+                                                                      "k":
+                                                                      "nat"},
                                                                      "k":
-                                                                     "return"}]},
-                                                                  {"lit":
-                                                                   {"value":
-                                                                    "0",
-                                                                    "k": "nat"},
-                                                                   "k": "lit"},
-                                                                  {"op":
-                                                                   "list_range",
-                                                                   "k": "prim",
-                                                                   "args":
-                                                                   [{"name":
-                                                                     "n",
+                                                                     "lit"},
+                                                                    {"op":
+                                                                     "list_range",
                                                                      "k":
-                                                                     "var"}]}]}]},
-                                                              "k": "return"}],
-                                                            "k": "if",
-                                                            "else":
-                                                            [{"value":
-                                                              {"lit":
-                                                               {"value": "0",
-                                                                "k": "str"},
-                                                               "k": "lit"},
-                                                              "k": "return"}],
+                                                                     "prim",
+                                                                     "args":
+                                                                     [{"name":
+                                                                       "n",
+                                                                       "k":
+                                                                       "var"}]}]}]},
+                                                                "k": "return"}],
+                                                              "k": "if",
+                                                              "else":
+                                                              [{"value":
+                                                                {"lit":
+                                                                 {"value": "0",
+                                                                  "k": "str"},
+                                                                 "k": "lit"},
+                                                                "k": "return"}],
+                                                              "cond":
+                                                              {"op":
+                                                               "string_eq",
+                                                               "k": "prim",
+                                                               "args":
+                                                               [{"name": "w",
+                                                                 "k": "var"},
+                                                                {"lit":
+                                                                 {"value":
+                                                                  "mapTwoVersions",
+                                                                  "k": "str"},
+                                                                 "k":
+                                                                 "lit"}]}}],
                                                             "cond":
                                                             {"op": "string_eq",
                                                              "k": "prim",
@@ -41170,7 +41362,7 @@
                                                                "k": "var"},
                                                               {"lit":
                                                                {"value":
-                                                                "mapTwoVersions",
+                                                                "mapShared",
                                                                 "k": "str"},
                                                                "k": "lit"}]}}],
                                                           "cond":
@@ -41181,7 +41373,7 @@
                                                              "k": "var"},
                                                             {"lit":
                                                              {"value":
-                                                              "mapShared",
+                                                              "mapInsert",
                                                               "k": "str"},
                                                              "k": "lit"}]}}],
                                                         "cond":
@@ -41191,33 +41383,31 @@
                                                          [{"name": "w",
                                                            "k": "var"},
                                                           {"lit":
-                                                           {"value":
-                                                            "mapInsert",
+                                                           {"value": "posFresh",
                                                             "k": "str"},
                                                            "k": "lit"}]}}],
                                                       "cond":
-                                                      {"op": "string_eq",
-                                                       "k": "prim",
-                                                       "args":
-                                                       [{"name": "w",
-                                                         "k": "var"},
-                                                        {"lit":
-                                                         {"value": "posFresh",
-                                                          "k": "str"},
-                                                         "k": "lit"}]}}],
+                                                      {"name": "x257",
+                                                       "k": "var"}}],
                                                     "cond":
-                                                    {"name": "x252",
+                                                    {"name": "x232",
                                                      "k": "var"}}],
                                                   "cond":
-                                                  {"name": "x227",
-                                                   "k": "var"}}],
+                                                  {"op": "string_eq",
+                                                   "k": "prim",
+                                                   "args":
+                                                   [{"name": "w", "k": "var"},
+                                                    {"lit":
+                                                     {"value": "strLength",
+                                                      "k": "str"},
+                                                     "k": "lit"}]}}],
                                                 "cond":
                                                 {"op": "string_eq",
                                                  "k": "prim",
                                                  "args":
                                                  [{"name": "w", "k": "var"},
                                                   {"lit":
-                                                   {"value": "strLength",
+                                                   {"value": "strAppend",
                                                     "k": "str"},
                                                    "k": "lit"}]}}],
                                               "cond":
@@ -41226,7 +41416,7 @@
                                                "args":
                                                [{"name": "w", "k": "var"},
                                                 {"lit":
-                                                 {"value": "strAppend",
+                                                 {"value": "strPush",
                                                   "k": "str"},
                                                  "k": "lit"}]}}],
                                             "cond":
@@ -41235,7 +41425,8 @@
                                              "args":
                                              [{"name": "w", "k": "var"},
                                               {"lit":
-                                               {"value": "strPush", "k": "str"},
+                                               {"value": "nestedField",
+                                                "k": "str"},
                                                "k": "lit"}]}}],
                                           "cond":
                                           {"op": "string_eq",
@@ -41243,7 +41434,7 @@
                                            "args":
                                            [{"name": "w", "k": "var"},
                                             {"lit":
-                                             {"value": "nestedField",
+                                             {"value": "fieldShared",
                                               "k": "str"},
                                              "k": "lit"}]}}],
                                         "cond":
@@ -41252,7 +41443,7 @@
                                          "args":
                                          [{"name": "w", "k": "var"},
                                           {"lit":
-                                           {"value": "fieldShared", "k": "str"},
+                                           {"value": "stepLoop", "k": "str"},
                                            "k": "lit"}]}}],
                                       "cond":
                                       {"op": "string_eq",
@@ -41260,36 +41451,35 @@
                                        "args":
                                        [{"name": "w", "k": "var"},
                                         {"lit":
-                                         {"value": "stepLoop", "k": "str"},
+                                         {"value": "fieldPush", "k": "str"},
                                          "k": "lit"}]}}],
                                     "cond":
                                     {"op": "string_eq",
                                      "k": "prim",
                                      "args":
                                      [{"name": "w", "k": "var"},
-                                      {"lit":
-                                       {"value": "fieldPush", "k": "str"},
+                                      {"lit": {"value": "setField", "k": "str"},
                                        "k": "lit"}]}}],
                                   "cond":
                                   {"op": "string_eq",
                                    "k": "prim",
                                    "args":
                                    [{"name": "w", "k": "var"},
-                                    {"lit": {"value": "setField", "k": "str"},
+                                    {"lit": {"value": "pushField", "k": "str"},
                                      "k": "lit"}]}}],
                                 "cond":
                                 {"op": "string_eq",
                                  "k": "prim",
                                  "args":
                                  [{"name": "w", "k": "var"},
-                                  {"lit": {"value": "pushField", "k": "str"},
+                                  {"lit": {"value": "pushCalls", "k": "str"},
                                    "k": "lit"}]}}],
                               "cond":
                               {"op": "string_eq",
                                "k": "prim",
                                "args":
                                [{"name": "w", "k": "var"},
-                                {"lit": {"value": "pushCalls", "k": "str"},
+                                {"lit": {"value": "setFor", "k": "str"},
                                  "k": "lit"}]}}],
                             "cond":
                             {"op": "string_eq",

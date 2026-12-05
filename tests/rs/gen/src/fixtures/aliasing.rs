@@ -137,7 +137,7 @@ pub(crate) fn cons_len(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
             return acc;
         } else {
             let n = x - 1;
-            (acc, x) = (List::cons(acc.length(), acc.clone()), n);
+            (acc, x) = (List::cons(acc.length(), acc), n);
             continue;
         }
     }
@@ -160,7 +160,7 @@ pub(crate) fn cons_head(mut acc: List<Nat>, mut x: Nat) -> List<Nat> {
 pub(crate) fn cons_both(mut acc: List<Nat>, mut x: Nat) -> (List<Nat>, List<Nat>) {
     loop {
         if x == 0 {
-            return (acc.clone(), acc.clone().reverse());
+            return (acc.clone(), acc.reverse());
         } else {
             let n = x - 1;
             (acc, x) = (List::cons(n.clone(), acc), n);
@@ -229,7 +229,7 @@ pub(crate) fn push_len(mut s: String, mut x: Nat) -> String {
 pub(crate) fn push_both(mut s: String, mut x: Nat) -> (String, String) {
     loop {
         if x == 0 {
-            return (s.clone(), s.clone() + "!");
+            return (s.clone(), s + "!");
         } else {
             let n = x - 1;
             (s, x) = (s + &n.to_string(), n.clone());
@@ -253,7 +253,7 @@ pub(crate) fn step_st(s: St, i: Nat) -> St {
     let x5 = &i % 3;
     St {
         log: s.log.push(i.clone()),
-        votes: rt::panic_unless(x5 < s.votes.length(), &String::from("Error: index out of bounds"), s.votes.clone().set(&x5, i.clone())),
+        votes: rt::panic_unless(x5 < s.votes.length(), &String::from("Error: index out of bounds"), s.votes.set(&x5, i.clone())),
         items: s.items.append(List::cons(i.clone(), List::new())),
         n: s.n + 1,
     }
@@ -329,7 +329,7 @@ pub fn hold_run(h: Hold, k: Nat) -> Hold {
 pub fn hold_step(h: Hold, i: Nat) -> Hold {
     let x2 = h.log.clone().push(i.clone());
     Hold {
-        log: rt::panic_unless(0 < x2.length(), &String::from("Error: index out of bounds"), x2.clone().set(&Nat::from(0), i)),
+        log: rt::panic_unless(0 < x2.length(), &String::from("Error: index out of bounds"), x2.set(&Nat::from(0), i)),
         tags: h.tags,
         n: h.n + 1,
     }
@@ -352,7 +352,7 @@ pub fn run_alias(w: String, n: Nat) -> String {
         show_map(m3) + " " + &show_map(a2.clone()) + " " + &show_map(b2) + " " + &show_map(c) + " " + &a2.get_d(&String::from("a"), Nat::from(0)).to_string()
     } else if w == "inList" {
         let m4 = build(n);
-        let ms = List::cons(m4.clone(), List::cons(m4.clone().insert(String::from("1"), Nat::from(100)), List::cons(m4.clone(), List::new())));
+        let ms = List::cons(m4.clone(), List::cons(m4.clone().insert(String::from("1"), Nat::from(100)), List::cons(m4, List::new())));
         let x84: Map<String, Nat> = Map::new();
         let m32 = ms.head_d(x84).insert(String::from("0"), Nat::from(50));
         list_to_string(x27, ms.map(show_map)) + " " + &show_map(m32)

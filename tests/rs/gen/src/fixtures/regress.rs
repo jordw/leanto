@@ -751,8 +751,8 @@ pub fn case_params(a_b: Nat, a_b2: Nat) -> Nat {
 pub fn set_cell(a: List<List<Nat>>, i: Nat, j: Nat, v: Nat) -> List<List<Nat>> {
     let x = array_inst_inhabited();
     let x2 = rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.get_d(&i, x.default));
-    let x3 = rt::panic_unless(j < x2.length(), &String::from("Error: index out of bounds"), x2.clone().set(&j, v));
-    rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.clone().set(&i, x3))
+    let x3 = rt::panic_unless(j < x2.length(), &String::from("Error: index out of bounds"), x2.set(&j, v));
+    rt::panic_unless(i < a.length(), &String::from("Error: index out of bounds"), a.set(&i, x3))
 }
 
 /// Lean: `Fixtures.Regress.cell` (Fixtures/Regress.lean:107)
@@ -1032,12 +1032,12 @@ pub fn bang_arr(xs: List<Nat>, i: Nat) -> Nat {
 
 /// Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:333)
 pub fn erase_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
-    rt::panic_unless(i < xs.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), xs.clone().erase_idx_bang(&i))
+    rt::panic_unless(i < xs.length(), &String::from("PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index"), xs.erase_idx_bang(&i))
 }
 
 /// Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:334)
 pub fn set_bang(xs: List<Nat>, i: Nat) -> List<Nat> {
-    rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.clone().set(&i, Nat::from(9)))
+    rt::panic_unless(i < xs.length(), &String::from("Error: index out of bounds"), xs.set(&i, Nat::from(9)))
 }
 
 /// Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:382)

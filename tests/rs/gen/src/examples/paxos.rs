@@ -819,7 +819,7 @@ pub fn cluster_apply(c: Cluster, i: Nat, e: Event) -> Cluster {
     if i < c.nodes.length() {
         let x5 = step(c.nodes.at(&i), e);
         Cluster {
-            nodes: rt::panic_unless(i < c.nodes.length(), &String::from("Error: index out of bounds"), c.nodes.clone().set(&i, x5.0)),
+            nodes: rt::panic_unless(i < c.nodes.length(), &String::from("Error: index out of bounds"), c.nodes.set(&i, x5.0)),
             inflight: c.inflight.append(x5.1),
             ..c
         }
