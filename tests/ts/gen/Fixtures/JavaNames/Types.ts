@@ -13,7 +13,7 @@ export interface Optional {
   readonly v: bigint;
 }
 
-export interface Map {
+export interface Map_ {
   readonly v: bigint;
 }
 
@@ -29,7 +29,7 @@ export interface BiFunction {
   readonly v: bigint;
 }
 
-export interface String {
+export interface String_ {
   readonly s: string;
 }
 
@@ -46,7 +46,7 @@ export interface Long {
   readonly v: bigint;
 }
 
-export interface Boolean {
+export interface Boolean_ {
   readonly v: boolean;
 }
 
@@ -54,11 +54,11 @@ export interface Integer {
   readonly v: bigint;
 }
 
-export interface Math {
+export interface Math_ {
   readonly v: bigint;
 }
 
-export interface Object {
+export interface Object_ {
   readonly v: bigint;
 }
 
@@ -97,13 +97,13 @@ export interface Uses {
   readonly bs: readonly boolean[];
   readonly cs: readonly string[];
   readonly o: bigint | null;
-  readonly m: ReadonlyMap<string, bigint>;
+  readonly m: rt.HashMap<string, bigint>;
   readonly e: rt.Except<string, bigint>;
   readonly p: readonly [bigint, string];
   readonly u: undefined;
   readonly b53: number;
   readonly rt: Rt;
-  readonly str: String;
+  readonly str: String_;
 }
 
 /** Lean: `Fixtures.JavaNames.Types.shout` (Fixtures/JavaNames/Types.lean:78) */
@@ -117,7 +117,7 @@ export function firstWord(xs: readonly bigint[], l: Long): bigint {
 }
 
 /** Lean: `Fixtures.JavaNames.Types.firstFlag` (Fixtures/JavaNames/Types.lean:82) */
-export function firstFlag(xs: readonly boolean[], b: Boolean): boolean {
+export function firstFlag(xs: readonly boolean[], b: Boolean_): boolean {
   return rt.headD(xs, b.v);
 }
 
@@ -127,7 +127,7 @@ export function firstChar(cs: readonly string[], i: Integer): bigint {
 }
 
 /** Lean: `Fixtures.JavaNames.Types.joinAll` (Fixtures/JavaNames/Types.lean:86) */
-export function joinAll(xs: readonly string[], s: String): string {
+export function joinAll(xs: readonly string[], s: String_): string {
   return s.s + xs.join(", ") + "x";
 }
 
@@ -142,7 +142,7 @@ export function codeOf(c: string): bigint {
 }
 
 /** Lean: `Fixtures.JavaNames.Types.spread` (Fixtures/JavaNames/Types.lean:93) */
-export function spread(a: number, b: number, c: number, m: Math): number {
+export function spread(a: number, b: number, c: number, m: Math_): number {
   return rt.addN53(rt.addN53(rt.subN53(Math.max(a, b), Math.min(a, b)), Math.max(c, 0)), rt.n53(m.v));
 }
 
@@ -152,8 +152,8 @@ export function stars(n: bigint, sb: StringBuilder): string {
 }
 
 /** Lean: `Fixtures.JavaNames.Types.lookup` (Fixtures/JavaNames/Types.lean:99) */
-export function lookup(m: ReadonlyMap<string, bigint>, k: string, x: Map): bigint | null {
-  return rt.optionMap((x2: bigint): bigint => x2 + x.v, m.get(k) ?? null);
+export function lookup(m: rt.HashMap<string, bigint>, k: string, x: Map_): bigint | null {
+  return rt.optionMap((x2: bigint): bigint => x2 + x.v, rt.mapGet(m, k));
 }
 
 /** Lean: `Fixtures.JavaNames.Types.orZero` (Fixtures/JavaNames/Types.lean:102) */
@@ -191,7 +191,7 @@ export function apply2(f: ((a0: bigint, a1: bigint) => bigint), x: BiFunction, y
 }
 
 /** Lean: `Fixtures.JavaNames.Types.sumA` (Fixtures/JavaNames/Types.lean:113) */
-export function sumA(x: BigInteger, u: Unit, o: Object, c: Codec): bigint {
+export function sumA(x: BigInteger, u: Unit, o: Object_, c: Codec): bigint {
   return x.v + u.v + o.v + c.v;
 }
 

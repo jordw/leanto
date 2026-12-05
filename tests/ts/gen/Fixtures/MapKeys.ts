@@ -25,7 +25,7 @@ import { type BEq, Leanto_IR_Own_keyStr_toString_toString_toString, List_elem, L
 }
 
 /** Lean: `List.foldl._at_.Fixtures.MapKeys.nested.spec_1` (Fixtures/MapKeys.lean:59) */
-function nested_foldl(x: ReadonlyMap<Tag, bigint>, x2: ReadonlyArray<readonly [string, bigint]>): ReadonlyMap<Tag, bigint> {
+function nested_foldl(x: rt.HashMap<Tag, bigint>, x2: ReadonlyArray<readonly [string, bigint]>): rt.HashMap<Tag, bigint> {
   if (x2.length === 0) {
     return x;
   } else {
@@ -45,7 +45,7 @@ function nested_foldl(x: ReadonlyMap<Tag, bigint>, x2: ReadonlyArray<readonly [s
 }
 
 /** Lean: `List.foldl._at_.Fixtures.MapKeys.pair.spec_1` (Fixtures/MapKeys.lean:76) */
-function pair_foldl(x: ReadonlyMap<readonly [bigint, string], bigint>, x2: ReadonlyArray<readonly [string, bigint]>): ReadonlyMap<readonly [bigint, string], bigint> {
+function pair_foldl(x: rt.HashMap<readonly [bigint, string], bigint>, x2: ReadonlyArray<readonly [string, bigint]>): rt.HashMap<readonly [bigint, string], bigint> {
   if (x2.length === 0) {
     return x;
   } else {
@@ -100,7 +100,7 @@ function struct_toString2(x: readonly boolean[]): string {
 }
 
 /** Lean: `List.forIn'.loop._at_.Fixtures.MapKeys.loop.spec_1` (Fixtures/MapKeys.lean:87) */
-function loop_forInLoop(_as2: readonly string[], as_: readonly string[], b: readonly [ReadonlyMap<Pt, string>, ReadonlyMap<Kind, undefined>]): readonly [ReadonlyMap<Pt, string>, ReadonlyMap<Kind, undefined>] {
+function loop_forInLoop(_as2: readonly string[], as_: readonly string[], b: readonly [rt.HashMap<Pt, string>, rt.HashMap<Kind, undefined>]): readonly [rt.HashMap<Pt, string>, rt.HashMap<Kind, undefined>] {
   let i: number = 0;
   while (true) {
     if (i >= as_.length) {
@@ -114,7 +114,7 @@ function loop_forInLoop(_as2: readonly string[], as_: readonly string[], b: read
 }
 
 /** Lean: `List.mapTR.loop._at_.Fixtures.MapKeys.nested.spec_4` (Fixtures/MapKeys.lean:59) */
-function nested_mapTRLoop(m: ReadonlyMap<Tag, bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly string[]): readonly string[] {
+function nested_mapTRLoop(m: rt.HashMap<Tag, bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly string[]): readonly string[] {
   if (a.length === 0) {
     return [...a2].reverse();
   } else {
@@ -129,12 +129,12 @@ function nested_mapTRLoop(m: ReadonlyMap<Tag, bigint>, a: ReadonlyArray<readonly
     } else {
       y = { pt: x2, label: fst, kind: "long" };
     }
-    return nested_mapTRLoop_mapTRLoop(m, tail, [showOpt(m.get(y) ?? null), ...a2]);
+    return nested_mapTRLoop_mapTRLoop(m, tail, [showOpt(rt.mapGet(m, y)), ...a2]);
   }
 }
 
 /** Lean: `List.mapTR.loop._at_.Fixtures.MapKeys.nested.spec_5` (Fixtures/MapKeys.lean:59) */
-function nested_mapTRLoop2(m: ReadonlyMap<Tag, bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly boolean[]): readonly boolean[] {
+function nested_mapTRLoop2(m: rt.HashMap<Tag, bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly boolean[]): readonly boolean[] {
   if (a.length === 0) {
     return [...a2].reverse();
   } else {
@@ -149,12 +149,12 @@ function nested_mapTRLoop2(m: ReadonlyMap<Tag, bigint>, a: ReadonlyArray<readonl
     } else {
       y = { pt: x4, label: fst, kind: "long" };
     }
-    return nested_mapTRLoop_mapTRLoop2(m, tail, [m.has(y), ...a2]);
+    return nested_mapTRLoop_mapTRLoop2(m, tail, [rt.mapHas(m, y), ...a2]);
   }
 }
 
 /** Lean: `List.mapTR.loop._at_.Fixtures.MapKeys.pair.spec_3` (Fixtures/MapKeys.lean:76) */
-function pair_mapTRLoop(m: ReadonlyMap<readonly [bigint, string], bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly bigint[]): readonly bigint[] {
+function pair_mapTRLoop(m: rt.HashMap<readonly [bigint, string], bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly bigint[]): readonly bigint[] {
   if (a.length === 0) {
     return [...a2].reverse();
   } else {
@@ -168,7 +168,7 @@ function pair_mapTRLoop(m: ReadonlyMap<readonly [bigint, string], bigint>, a: Re
 }
 
 /** Lean: `List.foldl._at_.List.foldl._at_.Fixtures.MapKeys.nested.spec_1.spec_4` (Fixtures/MapKeys.lean:59) */
-function nested_foldl_foldl(x: ReadonlyMap<Tag, bigint>, x2: ReadonlyArray<readonly [string, bigint]>): ReadonlyMap<Tag, bigint> {
+function nested_foldl_foldl(x: rt.HashMap<Tag, bigint>, x2: ReadonlyArray<readonly [string, bigint]>): rt.HashMap<Tag, bigint> {
   let i: number = 0;
   while (true) {
     if (i >= x2.length) {
@@ -191,7 +191,7 @@ function nested_foldl_foldl(x: ReadonlyMap<Tag, bigint>, x2: ReadonlyArray<reado
 }
 
 /** Lean: `List.foldl._at_.List.foldl._at_.Fixtures.MapKeys.pair.spec_1.spec_4` (Fixtures/MapKeys.lean:76) */
-function pair_foldl_foldl(x: ReadonlyMap<readonly [bigint, string], bigint>, x2: ReadonlyArray<readonly [string, bigint]>): ReadonlyMap<readonly [bigint, string], bigint> {
+function pair_foldl_foldl(x: rt.HashMap<readonly [bigint, string], bigint>, x2: ReadonlyArray<readonly [string, bigint]>): rt.HashMap<readonly [bigint, string], bigint> {
   let i: number = 0;
   while (true) {
     if (i >= x2.length) {
@@ -241,7 +241,7 @@ function struct_toString_foldl2(x: string, x2: readonly boolean[]): string {
 }
 
 /** Lean: `List.mapTR.loop._at_.List.mapTR.loop._at_.Fixtures.MapKeys.nested.spec_4.spec_9` (Fixtures/MapKeys.lean:59) */
-function nested_mapTRLoop_mapTRLoop(m: ReadonlyMap<Tag, bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly string[]): readonly string[] {
+function nested_mapTRLoop_mapTRLoop(m: rt.HashMap<Tag, bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly string[]): readonly string[] {
   a2 = [...a2].reverse();
   let i: number = 0;
   while (true) {
@@ -258,14 +258,14 @@ function nested_mapTRLoop_mapTRLoop(m: ReadonlyMap<Tag, bigint>, a: ReadonlyArra
       } else {
         y = { pt: x2, label: fst, kind: "long" };
       }
-      [i, a2] = [i + 1, rt.pushOwned(a2, showOpt(m.get(y) ?? null))];
+      [i, a2] = [i + 1, rt.pushOwned(a2, showOpt(rt.mapGet(m, y)))];
       continue;
     }
   }
 }
 
 /** Lean: `List.mapTR.loop._at_.List.mapTR.loop._at_.Fixtures.MapKeys.nested.spec_5.spec_11` (Fixtures/MapKeys.lean:59) */
-function nested_mapTRLoop_mapTRLoop2(m: ReadonlyMap<Tag, bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly boolean[]): readonly boolean[] {
+function nested_mapTRLoop_mapTRLoop2(m: rt.HashMap<Tag, bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly boolean[]): readonly boolean[] {
   a2 = [...a2].reverse();
   let i: number = 0;
   while (true) {
@@ -282,14 +282,14 @@ function nested_mapTRLoop_mapTRLoop2(m: ReadonlyMap<Tag, bigint>, a: ReadonlyArr
       } else {
         y = { pt: x4, label: fst, kind: "long" };
       }
-      [i, a2] = [i + 1, rt.pushOwned(a2, m.has(y))];
+      [i, a2] = [i + 1, rt.pushOwned(a2, rt.mapHas(m, y))];
       continue;
     }
   }
 }
 
 /** Lean: `List.mapTR.loop._at_.List.mapTR.loop._at_.Fixtures.MapKeys.pair.spec_3.spec_8` (Fixtures/MapKeys.lean:76) */
-function pair_mapTRLoop_mapTRLoop(m: ReadonlyMap<readonly [bigint, string], bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly bigint[]): readonly bigint[] {
+function pair_mapTRLoop_mapTRLoop(m: rt.HashMap<readonly [bigint, string], bigint>, a: ReadonlyArray<readonly [string, bigint]>, a2: readonly bigint[]): readonly bigint[] {
   a2 = [...a2].reverse();
   let i: number = 0;
   while (true) {
@@ -340,17 +340,17 @@ function showOpt(x: bigint | null): string {
 
 /** Lean: `Fixtures.MapKeys.struct` (Fixtures/MapKeys.lean:53) */
 function struct(ws: readonly string[]): string {
-  const x14: ReadonlyMap<Pt, bigint> = rt.mapEmpty();
-  const m3 = ws.reduce((m: ReadonlyMap<Pt, bigint>, w: string): ReadonlyMap<Pt, bigint> => {
+  const x14: rt.HashMap<Pt, bigint> = rt.mapEmpty();
+  const m3 = ws.reduce((m: rt.HashMap<Pt, bigint>, w: string): rt.HashMap<Pt, bigint> => {
     const x = ptOf(w);
     return rt.mapInsert(m, x, rt.mapGetD(m, x, 0n) + 1n);
   }, x14);
   const probes = ws.map((w3: string): bigint => rt.mapGetD(m3, { x: rt.strLength(w3), y: BigInt(rt.headD([...w3], "a").codePointAt(0)!) - 100n }, 0n));
-  const gone = ws.slice(0, Number(1n)).reduce((m2: ReadonlyMap<Pt, bigint>, w2: string): ReadonlyMap<Pt, bigint> => rt.mapErase(m2, ptOf(w2)), m3);
-  const x42 = (a: Pt): boolean => gone.has(a);
+  const gone = ws.slice(0, Number(1n)).reduce((m2: rt.HashMap<Pt, bigint>, w2: string): rt.HashMap<Pt, bigint> => rt.mapErase(m2, ptOf(w2)), m3);
+  const x42 = (a: Pt): boolean => rt.mapHas(gone, a);
   const x43 = (w4: string): Pt => ptOf(w4);
   const x48 = String(BigInt(m3.size)) + " " + List_toString(instToStringNat(), probes) + " " + String(BigInt(gone.size)) + " " + List_toString(instToStringBool(), ws.map((a2: string): boolean => x42(x43(a2)))) + " ";
-  if ((m3.get({ x: 0n, y: -3n }) ?? null) !== null) {
+  if (rt.mapGet(m3, { x: 0n, y: -3n }) !== null) {
     return x48 + "true";
   } else {
     return x48 + "false";
@@ -359,7 +359,7 @@ function struct(ws: readonly string[]): string {
 
 /** Lean: `Fixtures.MapKeys.nested` (Fixtures/MapKeys.lean:59) */
 function nested(ws: readonly string[]): string {
-  const x3: ReadonlyMap<Tag, bigint> = rt.mapEmpty();
+  const x3: rt.HashMap<Tag, bigint> = rt.mapEmpty();
   const x4 = rt.zipIdx(ws, 0n);
   const m = nested_foldl(x3, x4);
   const hits = nested_mapTRLoop(m, x4, []);
@@ -369,14 +369,14 @@ function nested(ws: readonly string[]): string {
 
 /** Lean: `Fixtures.MapKeys.enum` (Fixtures/MapKeys.lean:67) */
 function enum_(ws: readonly string[]): string {
-  const x9: ReadonlyMap<Kind, bigint> = rt.mapEmpty();
-  const m2 = ws.reduce((m: ReadonlyMap<Kind, bigint>, w: string): ReadonlyMap<Kind, bigint> => {
+  const x9: rt.HashMap<Kind, bigint> = rt.mapEmpty();
+  const m2: rt.HashMap<Kind, bigint> = ws.reduce((m: rt.HashMap<Kind, bigint>, w: string): rt.HashMap<Kind, bigint> => {
     const x = kindOf(w);
     return rt.mapInsert(m, x, rt.mapGetD(m, x, 0n) + rt.strLength(w));
   }, x9);
   const x25: Kind = "long";
   const x29 = String(BigInt(m2.size)) + " " + String(rt.mapGetD(m2, "short", 0n)) + " " + String(rt.mapGetD(m2, "medium", 0n)) + " " + String(rt.mapGetD(m2, x25, 0n)) + " ";
-  if (rt.mapErase(m2, x25).has(x25)) {
+  if (rt.mapHas(rt.mapErase(m2, x25), x25)) {
     return x29 + "true";
   } else {
     return x29 + "false";
@@ -385,11 +385,11 @@ function enum_(ws: readonly string[]): string {
 
 /** Lean: `Fixtures.MapKeys.decEq` (Fixtures/MapKeys.lean:71) */
 function decEq(ws: readonly string[]): string {
-  const x12: ReadonlyMap<Id2, undefined> = rt.mapEmpty();
-  const s3 = ws.reduce((s: ReadonlyMap<Id2, undefined>, w: string): ReadonlyMap<Id2, undefined> => rt.mapInsert(s, { a: rt.strLength(w), b: w }, undefined), x12);
-  const s22 = ws.slice(0, Number(2n)).reduce((s2: ReadonlyMap<Id2, undefined>, w2: string): ReadonlyMap<Id2, undefined> => rt.mapErase(s2, { a: rt.strLength(w2), b: w2 }), s3);
-  const x29 = String(BigInt(s3.size)) + " " + String(BigInt(s22.size)) + " " + List_toString(instToStringBool(), ws.map((w3: string): boolean => s22.has({ a: rt.strLength(w3), b: w3 }))) + " ";
-  if (s3.has({ a: 0n, b: "zz" })) {
+  const x12: rt.HashMap<Id2, undefined> = rt.mapEmpty();
+  const s3 = ws.reduce((s: rt.HashMap<Id2, undefined>, w: string): rt.HashMap<Id2, undefined> => rt.mapInsert(s, { a: rt.strLength(w), b: w }, undefined), x12);
+  const s22 = ws.slice(0, Number(2n)).reduce((s2: rt.HashMap<Id2, undefined>, w2: string): rt.HashMap<Id2, undefined> => rt.mapErase(s2, { a: rt.strLength(w2), b: w2 }), s3);
+  const x29 = String(BigInt(s3.size)) + " " + String(BigInt(s22.size)) + " " + List_toString(instToStringBool(), ws.map((w3: string): boolean => rt.mapHas(s22, { a: rt.strLength(w3), b: w3 }))) + " ";
+  if (rt.mapHas(s3, { a: 0n, b: "zz" })) {
     return x29 + "true";
   } else {
     return x29 + "false";
@@ -398,13 +398,13 @@ function decEq(ws: readonly string[]): string {
 
 /** Lean: `Fixtures.MapKeys.pair` (Fixtures/MapKeys.lean:76) */
 function pair(ws: readonly string[]): string {
-  const x3: ReadonlyMap<readonly [bigint, string], bigint> = rt.mapEmpty();
+  const x3: rt.HashMap<readonly [bigint, string], bigint> = rt.mapEmpty();
   const x4 = rt.zipIdx(ws, 0n);
   const m = pair_foldl(x3, x4);
   const hits = pair_mapTRLoop(m, x4, []);
   const x14 = -2n;
   let y: string;
-  if (m.has([x14, ""] as const)) {
+  if (rt.mapHas(m, [x14, ""] as const)) {
     y = "true";
   } else {
     y = "false";
@@ -422,20 +422,20 @@ function pair(ws: readonly string[]): string {
 /** Lean: `Fixtures.MapKeys.strings` (Fixtures/MapKeys.lean:82) */
 function strings(ws: readonly string[]): string {
   const x9: ToString<bigint> = instToStringNat();
-  const x12: ReadonlyMap<string, bigint> = rt.mapEmpty();
-  const m2 = ws.reduce((m: ReadonlyMap<string, bigint>, w: string): ReadonlyMap<string, bigint> => rt.mapInsert(m, w, rt.mapGetD(m, w, 0n) + 1n), x12);
-  const x19: ReadonlyMap<bigint, undefined> = rt.mapEmpty();
-  const lens = ws.reduce((s: ReadonlyMap<bigint, undefined>, w2: string): ReadonlyMap<bigint, undefined> => rt.mapInsert(s, rt.strLength(w2), undefined), x19);
-  return String(BigInt(m2.size)) + " " + List_toString(x9, ws.map((x13: string): bigint => rt.mapGetD(m2, x13, 0n))) + " " + String(BigInt(lens.size)) + " " + List_toString(x9, rt.range(8n).filter((a3: bigint): boolean => lens.has(a3)));
+  const x12: rt.HashMap<string, bigint> = rt.mapEmpty();
+  const m2 = ws.reduce((m: rt.HashMap<string, bigint>, w: string): rt.HashMap<string, bigint> => rt.mapInsert(m, w, rt.mapGetD(m, w, 0n) + 1n), x12);
+  const x19: rt.HashMap<bigint, undefined> = rt.mapEmpty();
+  const lens = ws.reduce((s: rt.HashMap<bigint, undefined>, w2: string): rt.HashMap<bigint, undefined> => rt.mapInsert(s, rt.strLength(w2), undefined), x19);
+  return String(BigInt(m2.size)) + " " + List_toString(x9, ws.map((x13: string): bigint => rt.mapGetD(m2, x13, 0n))) + " " + String(BigInt(lens.size)) + " " + List_toString(x9, rt.range(8n).filter((a3: bigint): boolean => rt.mapHas(lens, a3)));
 }
 
 /** Lean: `Fixtures.MapKeys.loop` (Fixtures/MapKeys.lean:87) */
 function loop(ws: readonly string[]): readonly [bigint, readonly [bigint, boolean]] {
-  const x3: ReadonlyMap<Pt, string> = rt.mapEmpty();
-  const x4: ReadonlyMap<Kind, undefined> = rt.mapEmpty();
-  const x6 = loop_forInLoop(ws, ws, [x3, x4] as const);
-  const x10 = x6[1];
-  return [BigInt(x6[0].size), [BigInt(x10.size), x10.has("medium")] as const] as const;
+  const x3: rt.HashMap<Pt, string> = rt.mapEmpty();
+  const x4: rt.HashMap<Kind, undefined> = rt.mapEmpty();
+  const x6: readonly [rt.HashMap<Pt, string>, rt.HashMap<Kind, undefined>] = loop_forInLoop(ws, ws, [x3, x4] as const);
+  const x10: rt.HashMap<Kind, undefined> = x6[1];
+  return [BigInt(x6[0].size), [BigInt(x10.size), rt.mapHas(x10, "medium")] as const] as const;
 }
 
 /** Lean: `Fixtures.MapKeys.lists` (Fixtures/MapKeys.lean:95) */

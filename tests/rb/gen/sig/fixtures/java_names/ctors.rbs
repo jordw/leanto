@@ -152,9 +152,9 @@ module Fixtures
 
         class Types < ::Data
           include ::Fixtures::JavaNames::Ctors::JVal
-          attr_reader s: ::Fixtures::JavaNames::Types::String
-          def self.new: (::Fixtures::JavaNames::Types::String) -> instance
-                      | (s: ::Fixtures::JavaNames::Types::String) -> instance
+          attr_reader s: ::Fixtures::JavaNames::Types::String_
+          def self.new: (::Fixtures::JavaNames::Types::String_) -> instance
+                      | (s: ::Fixtures::JavaNames::Types::String_) -> instance
         end
 
         class Payment < ::Data
@@ -206,10 +206,10 @@ module Fixtures
         attr_reader rt: ::Integer
         attr_reader big_integer: ::Integer
         attr_reader ctors: ::Integer
-        attr_reader types: ::Fixtures::JavaNames::Types::String
+        attr_reader types: ::Fixtures::JavaNames::Types::String_
         attr_reader kind: ::Fixtures::JavaNames::Ctors::kind
-        def self.new: (::String, ::Array[::Integer], ::Integer, ::Integer, ::Integer, ::Integer, ::Integer, ::Fixtures::JavaNames::Types::String, ::Fixtures::JavaNames::Ctors::kind) -> instance
-                    | (string: ::String, list: ::Array[::Integer], codecs: ::Integer, codec: ::Integer, rt: ::Integer, big_integer: ::Integer, ctors: ::Integer, types: ::Fixtures::JavaNames::Types::String, kind: ::Fixtures::JavaNames::Ctors::kind) -> instance
+        def self.new: (::String, ::Array[::Integer], ::Integer, ::Integer, ::Integer, ::Integer, ::Integer, ::Fixtures::JavaNames::Types::String_, ::Fixtures::JavaNames::Ctors::kind) -> instance
+                    | (string: ::String, list: ::Array[::Integer], codecs: ::Integer, codec: ::Integer, rt: ::Integer, big_integer: ::Integer, ctors: ::Integer, types: ::Fixtures::JavaNames::Types::String_, kind: ::Fixtures::JavaNames::Ctors::kind) -> instance
       end
 
       class Coded < ::Data

@@ -21,7 +21,7 @@ module Fixtures
                     | (v: ::Integer) -> instance
       end
 
-      class Map < ::Data
+      class Map_ < ::Data
         attr_reader v: ::Integer
         def self.new: (::Integer) -> instance
                     | (v: ::Integer) -> instance
@@ -45,7 +45,7 @@ module Fixtures
                     | (v: ::Integer) -> instance
       end
 
-      class String < ::Data
+      class String_ < ::Data
         attr_reader s: ::String
         def self.new: (::String) -> instance
                     | (s: ::String) -> instance
@@ -70,7 +70,7 @@ module Fixtures
                     | (v: ::Integer) -> instance
       end
 
-      class Boolean < ::Data
+      class Boolean_ < ::Data
         attr_reader v: bool
         def self.new: (bool) -> instance
                     | (v: bool) -> instance
@@ -82,13 +82,13 @@ module Fixtures
                     | (v: ::Integer) -> instance
       end
 
-      class Math < ::Data
+      class Math_ < ::Data
         attr_reader v: ::Integer
         def self.new: (::Integer) -> instance
                     | (v: ::Integer) -> instance
       end
 
-      class Object < ::Data
+      class Object_ < ::Data
         attr_reader v: ::Integer
         def self.new: (::Integer) -> instance
                     | (v: ::Integer) -> instance
@@ -149,30 +149,30 @@ module Fixtures
         attr_reader u: nil
         attr_reader b53: ::Integer
         attr_reader rt: ::Fixtures::JavaNames::Types::Rt
-        attr_reader str: ::Fixtures::JavaNames::Types::String
-        def self.new: (::Integer, ::String, ::Array[::Integer], ::Array[bool], ::Array[::String], ::Integer?, ::Leanto::Rt::map[::String, ::Integer], (::Leanto::Rt::Ok[::Integer] | ::Leanto::Rt::Err[::String]), [::Integer, ::String], nil, ::Integer, ::Fixtures::JavaNames::Types::Rt, ::Fixtures::JavaNames::Types::String) -> instance
-                    | (n: ::Integer, s: ::String, xs: ::Array[::Integer], bs: ::Array[bool], cs: ::Array[::String], o: ::Integer?, m: ::Leanto::Rt::map[::String, ::Integer], e: (::Leanto::Rt::Ok[::Integer] | ::Leanto::Rt::Err[::String]), p: [::Integer, ::String], u: nil, b53: ::Integer, rt: ::Fixtures::JavaNames::Types::Rt, str: ::Fixtures::JavaNames::Types::String) -> instance
+        attr_reader str: ::Fixtures::JavaNames::Types::String_
+        def self.new: (::Integer, ::String, ::Array[::Integer], ::Array[bool], ::Array[::String], ::Integer?, ::Leanto::Rt::map[::String, ::Integer], (::Leanto::Rt::Ok[::Integer] | ::Leanto::Rt::Err[::String]), [::Integer, ::String], nil, ::Integer, ::Fixtures::JavaNames::Types::Rt, ::Fixtures::JavaNames::Types::String_) -> instance
+                    | (n: ::Integer, s: ::String, xs: ::Array[::Integer], bs: ::Array[bool], cs: ::Array[::String], o: ::Integer?, m: ::Leanto::Rt::map[::String, ::Integer], e: (::Leanto::Rt::Ok[::Integer] | ::Leanto::Rt::Err[::String]), p: [::Integer, ::String], u: nil, b53: ::Integer, rt: ::Fixtures::JavaNames::Types::Rt, str: ::Fixtures::JavaNames::Types::String_) -> instance
       end
 
       def self.shout: (::Fixtures::JavaNames::Types::Character) -> ::String
 
       def self.first_word: (::Array[::Integer], ::Fixtures::JavaNames::Types::Long) -> ::Integer
 
-      def self.first_flag: (::Array[bool], ::Fixtures::JavaNames::Types::Boolean) -> bool
+      def self.first_flag: (::Array[bool], ::Fixtures::JavaNames::Types::Boolean_) -> bool
 
       def self.first_char: (::Array[::String], ::Fixtures::JavaNames::Types::Integer) -> ::Integer
 
-      def self.join_all: (::Array[::String], ::Fixtures::JavaNames::Types::String) -> ::String
+      def self.join_all: (::Array[::String], ::Fixtures::JavaNames::Types::String_) -> ::String
 
       def self.below: (::Integer, ::Integer) -> bool
 
       def self.code_of: (::String) -> ::Integer
 
-      def self.spread: (::Integer, ::Integer, ::Integer, ::Fixtures::JavaNames::Types::Math) -> ::Integer
+      def self.spread: (::Integer, ::Integer, ::Integer, ::Fixtures::JavaNames::Types::Math_) -> ::Integer
 
       def self.stars: (::Integer, ::Fixtures::JavaNames::Types::StringBuilder) -> ::String
 
-      def self.lookup: (::Leanto::Rt::map[::String, ::Integer], ::String, ::Fixtures::JavaNames::Types::Map) -> ::Integer?
+      def self.lookup: (::Leanto::Rt::map[::String, ::Integer], ::String, ::Fixtures::JavaNames::Types::Map_) -> ::Integer?
 
       def self.or_zero: (::Integer?, ::Fixtures::JavaNames::Types::Optional) -> ::Integer
 
@@ -184,7 +184,7 @@ module Fixtures
 
       def self.apply2: (^(::Integer, ::Integer) -> ::Integer, ::Fixtures::JavaNames::Types::BiFunction, ::Fixtures::JavaNames::Types::Function) -> ::Integer
 
-      def self.sum_a: (::Fixtures::JavaNames::Types::BigInteger, ::Fixtures::JavaNames::Types::Unit, ::Fixtures::JavaNames::Types::Object, ::Fixtures::JavaNames::Types::Codec) -> ::Integer
+      def self.sum_a: (::Fixtures::JavaNames::Types::BigInteger, ::Fixtures::JavaNames::Types::Unit, ::Fixtures::JavaNames::Types::Object_, ::Fixtures::JavaNames::Types::Codec) -> ::Integer
 
       def self.sum_b: (::Fixtures::JavaNames::Types::Codecs, ::Fixtures::JavaNames::Types::Rt, ::Fixtures::JavaNames::Types::Supplier, ::Fixtures::JavaNames::Types::List) -> ::Integer
 
@@ -194,7 +194,7 @@ module Fixtures
 
       def self.optional_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Optional]
 
-      def self.map_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Map]
+      def self.map__codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Map_]
 
       def self.supplier_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Supplier]
 
@@ -202,7 +202,7 @@ module Fixtures
 
       def self.bi_function_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::BiFunction]
 
-      def self.string_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::String]
+      def self.string__codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::String_]
 
       def self.string_builder_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::StringBuilder]
 
@@ -210,13 +210,13 @@ module Fixtures
 
       def self.long_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Long]
 
-      def self.boolean_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Boolean]
+      def self.boolean__codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Boolean_]
 
       def self.integer_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Integer]
 
-      def self.math_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Math]
+      def self.math__codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Math_]
 
-      def self.object_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Object]
+      def self.object__codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Object_]
 
       def self.rt_codec: () -> ::Leanto::Rt::Codec[::Fixtures::JavaNames::Types::Rt]
 

@@ -6,8 +6,7 @@ from dataclasses import dataclass
 from typing import Literal, override
 
 from ... import leanto_rt as rt
-from ...fixtures.java_names.types import string_codec
-from ...fixtures.java_names import types as fixtures_java_names_types
+from ...fixtures.java_names.types import String_, string__codec
 
 __all__: list[str] = ["BiFunction", "BigInteger", "Boolean", "Character", "Codec", "Codecs", "Coded", "Fields", "Fn3", "Fns", "Function", "Integer", "JVal", "JValPayment", "Kind", "List", "Long", "Map", "Math", "Object", "Optional", "Pair", "Payment", "Refused", "Response", "ResponsePayment", "Result", "Rt", "String", "StringBuilder", "Supplier", "Types", "Unit", "coded_codec", "coded_sum", "describe", "fields_codec", "fields_sum", "j_val_codec", "jsize", "kind_codec", "kind_rank", "mk_string", "payment_codec", "response_codec", "run_fn"]
 
@@ -341,7 +340,7 @@ class Codecs:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Types:
-    s: fixtures_java_names_types.String
+    s: String_
 
     @override
     def __eq__(self, other: object) -> bool:
@@ -411,7 +410,7 @@ class Fields:
     rt: int
     big_integer: int
     ctors: int
-    types: fixtures_java_names_types.String
+    types: String_
     kind: Kind
 
 
@@ -683,7 +682,7 @@ def _j_val_codec() -> rt.Codec[JVal]:
         if isinstance(v, Types):
             return {
                 "tag": "types",
-                "s": string_codec.encode_value(v.s),
+                "s": string__codec.encode_value(v.s),
             }
         return {
             "tag": "payment",
@@ -765,7 +764,7 @@ def _j_val_codec() -> rt.Codec[JVal]:
             )
         if tag == "types":
             return Types(
-                s=rt.decode_field(o, path, "s", string_codec),
+                s=rt.decode_field(o, path, "s", string__codec),
             )
         return JValPayment(
             p=rt.decode_field(o, path, "p", payment_codec),
@@ -792,7 +791,7 @@ def _fields_codec() -> rt.Codec[Fields]:
             "Rt": rt.nat_codec.encode_value(v.rt),
             "BigInteger": rt.nat_codec.encode_value(v.big_integer),
             "Ctors": rt.nat_codec.encode_value(v.ctors),
-            "Types": string_codec.encode_value(v.types),
+            "Types": string__codec.encode_value(v.types),
             "Kind": kind_codec.encode_value(v.kind),
         }
 
@@ -806,7 +805,7 @@ def _fields_codec() -> rt.Codec[Fields]:
             rt=rt.decode_field(o, path, "Rt", rt.nat_codec),
             big_integer=rt.decode_field(o, path, "BigInteger", rt.nat_codec),
             ctors=rt.decode_field(o, path, "Ctors", rt.nat_codec),
-            types=rt.decode_field(o, path, "Types", string_codec),
+            types=rt.decode_field(o, path, "Types", string__codec),
             kind=rt.decode_field(o, path, "Kind", kind_codec),
         )
 

@@ -14,6 +14,7 @@ from ..fixtures.deep import add_digits, alternate, describe, double_all, evens, 
 from ..fixtures.finite import assoc_test, at_, fin_add, fin_ops, sum_fin, vec, vec_map, vec_ops
 from ..fixtures.generic_option import run_generic
 from ..fixtures.globals import run_globals
+from ..fixtures.map_keys import run_keys
 from ..fixtures.nested_option import run_nested
 from ..fixtures.partial import run_partial
 from ..fixtures.perf import run_perf
@@ -44,22 +45,22 @@ class Result:
 
 
 def is_close(a: Action) -> bool:
-    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:62)."""
+    """Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:64)."""
     return a == "close"
 
 
 def differ(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:63)."""
+    """Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:65)."""
     return a != b
 
 
 def same(a: Action, b: Action) -> bool:
-    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:64)."""
+    """Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:66)."""
     return a == b
 
 
 def action_(s: str) -> Action | None:
-    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:66)."""
+    """Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:68)."""
     if s == "stop":
         return "stop"
     elif s == "wake":
@@ -75,7 +76,7 @@ def action_(s: str) -> Action | None:
 
 
 def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, int]:
-    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:77)."""
+    """Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:79)."""
     def f(x2: None) -> int:
         return 0
     y: int
@@ -127,7 +128,7 @@ def join_points(o: int | None, m: Mode, x: int, credit: int) -> tuple[Result, in
 
 
 def show_opt(o: str | None) -> str:
-    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:92)."""
+    """Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:94)."""
     if o is None:
         return "none"
     else:
@@ -136,7 +137,7 @@ def show_opt(o: str | None) -> str:
 
 
 def trees(w: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:97)."""
+    """Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:99)."""
     def _f(x4: str) -> int:
         x5 = leanto_impl_string_to_nat_(x4)
         if x5 is None:
@@ -197,7 +198,7 @@ def trees(w: str, arg: str) -> str:
 
 
 def deep(which: str, n: int) -> str:
-    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:125)."""
+    """Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:127)."""
     x6 = tuple(range(n))
     xs = tuple(rt.nat_mod(i * 7919, 1000) for i in x6)
     if which == "sumList":
@@ -224,11 +225,11 @@ def deep(which: str, n: int) -> str:
 
 
 def run(which: str, arg: str) -> str:
-    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:143)."""
-    def f(x: None) -> int:
-        return 0
-    def f2(n: int) -> str:
+    """Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:145)."""
+    def f(n: int) -> str:
         return rt.nat_repr(n)
+    def f2(x2: None) -> int:
+        return 0
     x5: ToString[int] = inst_to_string_nat()
     def f3(x6: tuple[str, ...]) -> str:
         x8 = which == "startsWith"
@@ -275,7 +276,7 @@ def run(which: str, arg: str) -> str:
                     else:
                         return "bad arg"
         elif which == "toNat?":
-            return show_opt(rt.option_map(f2, leanto_impl_string_to_nat_(arg)))
+            return show_opt(rt.option_map(f, leanto_impl_string_to_nat_(arg)))
         elif which == "toInt?":
             return show_opt(rt.option_map(lambda a: rt.nat_repr(a), leanto_impl_string_to_int_(arg)))
         elif which == "isNat":
@@ -325,7 +326,7 @@ def run(which: str, arg: str) -> str:
                             y10: int
                             x76 = leanto_impl_string_to_int_(head4)
                             if x76 is None:
-                                y10 = f(None)
+                                y10 = f2(None)
                             else:
                                 val2 = x76
                                 y10 = val2
@@ -342,7 +343,7 @@ def run(which: str, arg: str) -> str:
                             elif which == "i53":
                                 x87 = leanto_impl_string_to_int_(head3)
                                 if x87 is None:
-                                    return jp2(f(None))
+                                    return jp2(f2(None))
                                 else:
                                     val4 = x87
                                     return jp2(val4)
@@ -774,23 +775,36 @@ def run(which: str, arg: str) -> str:
                                                                             y41 = rt.list_cons("alias", tail15)
                                                                 else:
                                                                     y42: tuple[str, ...]
-                                                                    if head15 == "perf":
+                                                                    if head15 == "keys":
                                                                         if len(tail15) == 0:
-                                                                            y42 = rt.list_cons("perf", tail15)
+                                                                            y42 = rt.list_cons("keys", tail15)
                                                                         else:
                                                                             head31 = tail15[0]
                                                                             tail31 = tail15[1:]
                                                                             if len(tail31) == 0:
-                                                                                x434 = leanto_impl_string_to_nat_(arg)
-                                                                                if x434 is None:
-                                                                                    return run_perf(head31, 0)
-                                                                                else:
-                                                                                    val20 = x434
-                                                                                    return run_perf(head31, val20)
+                                                                                return run_keys(head31, arg)
                                                                             else:
-                                                                                y42 = rt.list_cons("perf", tail15)
+                                                                                y42 = rt.list_cons("keys", tail15)
                                                                     else:
-                                                                        return f3(x316)
+                                                                        y43: tuple[str, ...]
+                                                                        if head15 == "perf":
+                                                                            if len(tail15) == 0:
+                                                                                y43 = rt.list_cons("perf", tail15)
+                                                                            else:
+                                                                                head32 = tail15[0]
+                                                                                tail32 = tail15[1:]
+                                                                                if len(tail32) == 0:
+                                                                                    x440 = leanto_impl_string_to_nat_(arg)
+                                                                                    if x440 is None:
+                                                                                        return run_perf(head32, 0)
+                                                                                    else:
+                                                                                        val20 = x440
+                                                                                        return run_perf(head32, val20)
+                                                                                else:
+                                                                                    y43 = rt.list_cons("perf", tail15)
+                                                                        else:
+                                                                            return f3(x316)
+                                                                        return f3(y43)
                                                                     return f3(y42)
                                                                 return f3(y41)
                                                         return f3(y38)

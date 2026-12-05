@@ -33,10 +33,18 @@ Fixtures/Fuzz.ts
 Fixtures/GenericOption.codec.ts
 Fixtures/GenericOption.ts
 Fixtures/Globals.ts
+Fixtures/JavaNames/Ctors.codec.ts
+Fixtures/JavaNames/Ctors.ts
+Fixtures/JavaNames/ObjectMethods.ts
+Fixtures/JavaNames/String.codec.ts
+Fixtures/JavaNames/String.ts
+Fixtures/JavaNames/Types.codec.ts
+Fixtures/JavaNames/Types.ts
 Fixtures/JsonNames.codec.ts
 Fixtures/JsonNames.ts
 Fixtures/Lib.codec.ts
 Fixtures/Lib.ts
+Fixtures/MapKeys.ts
 Fixtures/NestedOption.codec.ts
 Fixtures/NestedOption.ts
 Fixtures/Numbers.ts
@@ -47,6 +55,8 @@ Fixtures/Printing.ts
 Fixtures/PyOnly/Pkg.codec.ts
 Fixtures/PyOnly/Pkg.ts
 Fixtures/PyOnly/Pkg/Child.ts
+Fixtures/Refined.codec.ts
+Fixtures/Refined.ts
 Fixtures/Regress.codec.ts
 Fixtures/Regress.ts
 Fixtures/Regress/Child.ts

@@ -18,9 +18,14 @@ fixtures/finite.rb
 fixtures/fuzz.rb
 fixtures/generic_option.rb
 fixtures/globals.rb
+fixtures/java_names/ctors.rb
+fixtures/java_names/object_methods.rb
+fixtures/java_names/string.rb
+fixtures/java_names/types.rb
 fixtures/json_names.rb
 fixtures/lean_lib.rb
 fixtures/lib.rb
+fixtures/map_keys.rb
 fixtures/nested_option.rb
 fixtures/numbers.rb
 fixtures/partial.rb
@@ -28,6 +33,7 @@ fixtures/perf.rb
 fixtures/printing.rb
 fixtures/py_only/pkg.rb
 fixtures/py_only/pkg/child.rb
+fixtures/refined.rb
 fixtures/regress.rb
 fixtures/regress/child.rb
 fixtures/semantics.rb
@@ -61,9 +67,14 @@ sig/fixtures/finite.rbs
 sig/fixtures/fuzz.rbs
 sig/fixtures/generic_option.rbs
 sig/fixtures/globals.rbs
+sig/fixtures/java_names/ctors.rbs
+sig/fixtures/java_names/object_methods.rbs
+sig/fixtures/java_names/string.rbs
+sig/fixtures/java_names/types.rbs
 sig/fixtures/json_names.rbs
 sig/fixtures/lean_lib.rbs
 sig/fixtures/lib.rbs
+sig/fixtures/map_keys.rbs
 sig/fixtures/nested_option.rbs
 sig/fixtures/numbers.rbs
 sig/fixtures/partial.rbs
@@ -71,6 +82,7 @@ sig/fixtures/perf.rbs
 sig/fixtures/printing.rbs
 sig/fixtures/py_only/pkg.rbs
 sig/fixtures/py_only/pkg/child.rbs
+sig/fixtures/refined.rbs
 sig/fixtures/regress.rbs
 sig/fixtures/regress/child.rbs
 sig/fixtures/semantics.rbs

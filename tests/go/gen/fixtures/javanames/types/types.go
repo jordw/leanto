@@ -85,7 +85,7 @@ func MapCodec() rt.Codec[Map] {
 			*out = append(*out, '}')
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Map {
-			o := rt.DecodeObject(j, path, "a Map (an object)")
+			o := rt.DecodeObject(j, path, "a Map_ (an object)")
 			return Map{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
 	}
@@ -169,7 +169,7 @@ func StringCodec() rt.Codec[String] {
 			*out = append(*out, '}')
 		},
 		Dec: func(j rt.JSON, path *rt.Path) String {
-			o := rt.DecodeObject(j, path, "a String (an object)")
+			o := rt.DecodeObject(j, path, "a String_ (an object)")
 			return String{S: rt.DecodeField(o, path, "s", rt.StringCodec())}
 		},
 	}
@@ -257,7 +257,7 @@ func BooleanCodec() rt.Codec[Boolean] {
 			*out = append(*out, '}')
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Boolean {
-			o := rt.DecodeObject(j, path, "a Boolean (an object)")
+			o := rt.DecodeObject(j, path, "a Boolean_ (an object)")
 			return Boolean{V: rt.DecodeField(o, path, "v", rt.BoolCodec())}
 		},
 	}
@@ -299,7 +299,7 @@ func MathCodec() rt.Codec[Math] {
 			*out = append(*out, '}')
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Math {
-			o := rt.DecodeObject(j, path, "a Math (an object)")
+			o := rt.DecodeObject(j, path, "a Math_ (an object)")
 			return Math{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
 	}
@@ -320,7 +320,7 @@ func ObjectCodec() rt.Codec[Object] {
 			*out = append(*out, '}')
 		},
 		Dec: func(j rt.JSON, path *rt.Path) Object {
-			o := rt.DecodeObject(j, path, "a Object (an object)")
+			o := rt.DecodeObject(j, path, "a Object_ (an object)")
 			return Object{V: rt.DecodeField(o, path, "v", rt.NatCodec())}
 		},
 	}

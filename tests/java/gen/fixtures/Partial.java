@@ -34,16 +34,19 @@ public final class Partial {
 
   /** Lean: `Fixtures.Partial.filterBy` (Fixtures/Partial.lean:16) */
   public static List<BigInteger> filterBy(BiFunction<BigInteger, BigInteger, Boolean> f, BigInteger k, List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return Rt.filter(xs, (BigInteger a) -> f.apply(k, a));
   }
 
   /** Lean: `Fixtures.Partial.mapBy` (Fixtures/Partial.lean:19) */
   public static List<BigInteger> mapBy(BiFunction<BigInteger, BigInteger, BigInteger> g, List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return Rt.map(xs, (BigInteger a) -> g.apply(BigInteger.TEN, a));
   }
 
   /** Lean: `Fixtures.Partial.curry3` (Fixtures/Partial.lean:22) */
   public static List<BigInteger> curry3(Fn3<BigInteger, BigInteger, BigInteger, BigInteger> h, BigInteger a, BigInteger b, List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     Function<BigInteger, BigInteger> q = (BigInteger a2) -> h.apply(a, b, a2);
     return Rt.map(xs, q);
   }
@@ -55,11 +58,13 @@ public final class Partial {
 
   /** Lean: `Fixtures.Partial.eraseDupsNat` (Fixtures/Partial.lean:33) */
   public static List<BigInteger> eraseDupsNat(List<BigInteger> xs) {
+    xs = Rt.inList(xs);
     return Lean.List_eraseDups(Lean.instBEqOfDecidableEq((BigInteger a, BigInteger b) -> a.equals(b)), xs);
   }
 
   /** Lean: `Fixtures.Partial.eraseDupsStr` (Fixtures/Partial.lean:35) */
   public static List<String> eraseDupsStr(List<String> xs) {
+    xs = Rt.inList(xs);
     return Lean.List_eraseDups(new Lean.BEq<>((String a, String b) -> a.equals(b)), xs);
   }
 

@@ -234,7 +234,7 @@ pub fn map_codec() -> crate::rt::Codec<Map_> {
             out.push('}');
         },
         |j: &crate::rt::JsonValue, path: &str| -> Result<Map_, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Map (an object)")?;
+            let o = crate::rt::decode_object(j, path, "a Map_ (an object)")?;
             Ok(Map_ {
                 v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
             })
@@ -358,7 +358,7 @@ pub fn string_codec() -> crate::rt::Codec<String_> {
             out.push('}');
         },
         |j: &crate::rt::JsonValue, path: &str| -> Result<String_, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a String (an object)")?;
+            let o = crate::rt::decode_object(j, path, "a String_ (an object)")?;
             Ok(String_ {
                 s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
             })
@@ -486,7 +486,7 @@ pub fn boolean_codec() -> crate::rt::Codec<Boolean> {
             out.push('}');
         },
         |j: &crate::rt::JsonValue, path: &str| -> Result<Boolean, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Boolean (an object)")?;
+            let o = crate::rt::decode_object(j, path, "a Boolean_ (an object)")?;
             Ok(Boolean {
                 v: crate::rt::decode_field(o, path, "v", &crate::rt::bool_codec())?,
             })
@@ -548,7 +548,7 @@ pub fn math_codec() -> crate::rt::Codec<Math> {
             out.push('}');
         },
         |j: &crate::rt::JsonValue, path: &str| -> Result<Math, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Math (an object)")?;
+            let o = crate::rt::decode_object(j, path, "a Math_ (an object)")?;
             Ok(Math {
                 v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
             })
@@ -579,7 +579,7 @@ pub fn object_codec() -> crate::rt::Codec<Object> {
             out.push('}');
         },
         |j: &crate::rt::JsonValue, path: &str| -> Result<Object, crate::rt::DecodeError> {
-            let o = crate::rt::decode_object(j, path, "a Object (an object)")?;
+            let o = crate::rt::decode_object(j, path, "a Object_ (an object)")?;
             Ok(Object {
                 v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
             })

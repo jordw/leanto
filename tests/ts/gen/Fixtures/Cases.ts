@@ -9,6 +9,7 @@ import { addDigits, alternate, describe, doubleAll, evens, isort, joinWith, maxL
 import { assocTest, at_, finAdd, finOps, sumFin, vec, vecMap, vecOps } from "../Fixtures/Finite.ts";
 import { runGeneric } from "../Fixtures/GenericOption.ts";
 import { runGlobals } from "../Fixtures/Globals.ts";
+import { runKeys } from "../Fixtures/MapKeys.ts";
 import { runNested } from "../Fixtures/NestedOption.ts";
 import { runPartial } from "../Fixtures/Partial.ts";
 import { runPerf } from "../Fixtures/Perf.ts";
@@ -31,22 +32,22 @@ export interface Result {
   readonly paid: boolean;
 }
 
-/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:62) */
+/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:64) */
 export function isClose(a: Action): boolean {
   return a === "close";
 }
 
-/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:63) */
+/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:65) */
 export function differ(a: Action, b: Action): boolean {
   return a !== b;
 }
 
-/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:64) */
+/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:66) */
 export function same(a: Action, b: Action): boolean {
   return a === b;
 }
 
-/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:66) */
+/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:68) */
 export function action_(s: string): Action | null {
   if (s === "stop") {
     return "stop";
@@ -63,7 +64,7 @@ export function action_(s: string): Action | null {
   }
 }
 
-/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:77) */
+/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:79) */
 export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint): readonly [Result, bigint] {
   const f = (_x2: undefined): bigint => 0n;
   let y: bigint;
@@ -126,7 +127,7 @@ export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint)
   return jp2(x - y6 + 1n);
 }
 
-/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:92) */
+/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:94) */
 export function showOpt(o: string | null): string {
   if (o === null) {
     return "none";
@@ -136,7 +137,7 @@ export function showOpt(o: string | null): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:97) */
+/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:99) */
 export function trees(w: string, arg: string): string {
   const ns = rt.splitOn(arg, ",").map((x4: string): bigint => {
     const x5 = Leanto_Impl_stringToNat_(x4);
@@ -203,7 +204,7 @@ export function trees(w: string, arg: string): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:125) */
+/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:127) */
 export function deep(which: string, n: bigint): string {
   const x6 = rt.range(n);
   const xs = x6.map((i: bigint): bigint => rt.natMod(i * 7919n, 1000n));
@@ -231,10 +232,10 @@ export function deep(which: string, n: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:143) */
+/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:145) */
 export function run(which: string, arg: string): string {
-  const f = (_x: undefined): bigint => 0n;
-  const f2 = (n: bigint): string => String(n);
+  const f = (n: bigint): string => String(n);
+  const f2 = (_x2: undefined): bigint => 0n;
   const x5: ToString<bigint> = instToStringNat();
   const f3 = (_x6: readonly string[]): string => {
     const x8 = which === "startsWith";
@@ -289,7 +290,7 @@ export function run(which: string, arg: string): string {
         }
       }
     } else if (which === "toNat?") {
-      return showOpt(rt.optionMap(f2, Leanto_Impl_stringToNat_(arg)));
+      return showOpt(rt.optionMap(f, Leanto_Impl_stringToNat_(arg)));
     } else if (which === "toInt?") {
       return showOpt(rt.optionMap((a: bigint): string => String(a), Leanto_Impl_stringToInt_(arg)));
     } else if (which === "isNat") {
@@ -345,7 +346,7 @@ export function run(which: string, arg: string): string {
               let y10: bigint;
               const x76 = Leanto_Impl_stringToInt_(head4);
               if (x76 === null) {
-                y10 = f(undefined);
+                y10 = f2(undefined);
               } else {
                 const val2 = x76;
                 y10 = val2;
@@ -365,7 +366,7 @@ export function run(which: string, arg: string): string {
               } else if (which === "i53") {
                 const x87 = Leanto_Impl_stringToInt_(head3);
                 if (x87 === null) {
-                  return jp2(f(undefined));
+                  return jp2(f2(undefined));
                 } else {
                   const val4 = x87;
                   return jp2(val4);
@@ -872,26 +873,42 @@ export function run(which: string, arg: string): string {
                                   }
                                 } else {
                                   let y42: readonly string[];
-                                  if (head15 === "perf") {
+                                  if (head15 === "keys") {
                                     if (tail15.length === 0) {
-                                      y42 = ["perf", ...tail15];
+                                      y42 = ["keys", ...tail15];
                                     } else {
                                       const head31 = tail15[0] as string;
                                       const tail31 = tail15.slice(1);
                                       if (tail31.length === 0) {
-                                        const x434 = Leanto_Impl_stringToNat_(arg);
-                                        if (x434 === null) {
-                                          return runPerf(head31, 0n);
-                                        } else {
-                                          const val20 = x434;
-                                          return runPerf(head31, val20);
-                                        }
+                                        return runKeys(head31, arg);
                                       } else {
-                                        y42 = ["perf", ...tail15];
+                                        y42 = ["keys", ...tail15];
                                       }
                                     }
                                   } else {
-                                    return f3(x316);
+                                    let y43: readonly string[];
+                                    if (head15 === "perf") {
+                                      if (tail15.length === 0) {
+                                        y43 = ["perf", ...tail15];
+                                      } else {
+                                        const head32 = tail15[0] as string;
+                                        const tail32 = tail15.slice(1);
+                                        if (tail32.length === 0) {
+                                          const x440 = Leanto_Impl_stringToNat_(arg);
+                                          if (x440 === null) {
+                                            return runPerf(head32, 0n);
+                                          } else {
+                                            const val20 = x440;
+                                            return runPerf(head32, val20);
+                                          }
+                                        } else {
+                                          y43 = ["perf", ...tail15];
+                                        }
+                                      }
+                                    } else {
+                                      return f3(x316);
+                                    }
+                                    return f3(y43);
                                   }
                                   return f3(y42);
                                 }

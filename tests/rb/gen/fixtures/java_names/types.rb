@@ -13,7 +13,7 @@ module Fixtures
 
       Optional = ::Data.define(:v)
 
-      Map = ::Data.define(:v)
+      Map_ = ::Data.define(:v)
 
       Supplier = ::Data.define(:v)
 
@@ -21,7 +21,7 @@ module Fixtures
 
       BiFunction = ::Data.define(:v)
 
-      String = ::Data.define(:s)
+      String_ = ::Data.define(:s)
 
       StringBuilder = ::Data.define(:v)
 
@@ -29,13 +29,13 @@ module Fixtures
 
       Long = ::Data.define(:v)
 
-      Boolean = ::Data.define(:v)
+      Boolean_ = ::Data.define(:v)
 
       Integer = ::Data.define(:v)
 
-      Math = ::Data.define(:v)
+      Math_ = ::Data.define(:v)
 
-      Object = ::Data.define(:v)
+      Object_ = ::Data.define(:v)
 
       Rt = ::Data.define(:v)
 
@@ -197,15 +197,15 @@ module Fixtures
         ) }
       end
 
-      # JSON codec of `Map` (Lean `Fixtures.JavaNames.Types.Map`, docs/design.md §3.5).
-      def map_codec
-        ::Leanto::Rt.memo(self, :@map_codec) { ::Leanto::Rt::Codec.new(
+      # JSON codec of `Map_` (Lean `Fixtures.JavaNames.Types.Map`, docs/design.md §3.5).
+      def map__codec
+        ::Leanto::Rt.memo(self, :@map__codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             { "v" => ::Leanto::Rt.nat_codec.encode_value(v.v) }
           end,
           lambda do |j, path|
-            o = ::Leanto::Rt.decode_object(j, path, "a Map (an object)")
-            Map.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec))
+            o = ::Leanto::Rt.decode_object(j, path, "a Map_ (an object)")
+            Map_.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec))
           end
         ) }
       end
@@ -249,15 +249,15 @@ module Fixtures
         ) }
       end
 
-      # JSON codec of `String` (Lean `Fixtures.JavaNames.Types.String`, docs/design.md §3.5).
-      def string_codec
-        ::Leanto::Rt.memo(self, :@string_codec) { ::Leanto::Rt::Codec.new(
+      # JSON codec of `String_` (Lean `Fixtures.JavaNames.Types.String`, docs/design.md §3.5).
+      def string__codec
+        ::Leanto::Rt.memo(self, :@string__codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             { "s" => v.s }
           end,
           lambda do |j, path|
-            o = ::Leanto::Rt.decode_object(j, path, "a String (an object)")
-            String.new(s: ::Leanto::Rt.decode_field(o, path, "s", ::Leanto::Rt.string_codec))
+            o = ::Leanto::Rt.decode_object(j, path, "a String_ (an object)")
+            String_.new(s: ::Leanto::Rt.decode_field(o, path, "s", ::Leanto::Rt.string_codec))
           end
         ) }
       end
@@ -304,15 +304,15 @@ module Fixtures
         ) }
       end
 
-      # JSON codec of `Boolean` (Lean `Fixtures.JavaNames.Types.Boolean`, docs/design.md §3.5).
-      def boolean_codec
-        ::Leanto::Rt.memo(self, :@boolean_codec) { ::Leanto::Rt::Codec.new(
+      # JSON codec of `Boolean_` (Lean `Fixtures.JavaNames.Types.Boolean`, docs/design.md §3.5).
+      def boolean__codec
+        ::Leanto::Rt.memo(self, :@boolean__codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             { "v" => v.v }
           end,
           lambda do |j, path|
-            o = ::Leanto::Rt.decode_object(j, path, "a Boolean (an object)")
-            Boolean.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.bool_codec))
+            o = ::Leanto::Rt.decode_object(j, path, "a Boolean_ (an object)")
+            Boolean_.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.bool_codec))
           end
         ) }
       end
@@ -330,28 +330,28 @@ module Fixtures
         ) }
       end
 
-      # JSON codec of `Math` (Lean `Fixtures.JavaNames.Types.Math`, docs/design.md §3.5).
-      def math_codec
-        ::Leanto::Rt.memo(self, :@math_codec) { ::Leanto::Rt::Codec.new(
+      # JSON codec of `Math_` (Lean `Fixtures.JavaNames.Types.Math`, docs/design.md §3.5).
+      def math__codec
+        ::Leanto::Rt.memo(self, :@math__codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             { "v" => ::Leanto::Rt.nat_codec.encode_value(v.v) }
           end,
           lambda do |j, path|
-            o = ::Leanto::Rt.decode_object(j, path, "a Math (an object)")
-            Math.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec))
+            o = ::Leanto::Rt.decode_object(j, path, "a Math_ (an object)")
+            Math_.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec))
           end
         ) }
       end
 
-      # JSON codec of `Object` (Lean `Fixtures.JavaNames.Types.Object`, docs/design.md §3.5).
-      def object_codec
-        ::Leanto::Rt.memo(self, :@object_codec) { ::Leanto::Rt::Codec.new(
+      # JSON codec of `Object_` (Lean `Fixtures.JavaNames.Types.Object`, docs/design.md §3.5).
+      def object__codec
+        ::Leanto::Rt.memo(self, :@object__codec) { ::Leanto::Rt::Codec.new(
           lambda do |v|
             { "v" => ::Leanto::Rt.nat_codec.encode_value(v.v) }
           end,
           lambda do |j, path|
-            o = ::Leanto::Rt.decode_object(j, path, "a Object (an object)")
-            Object.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec))
+            o = ::Leanto::Rt.decode_object(j, path, "a Object_ (an object)")
+            Object_.new(v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec))
           end
         ) }
       end
@@ -471,7 +471,7 @@ module Fixtures
               "u" => ::Leanto::Rt.unit_codec.encode_value(v.u),
               "b53" => ::Leanto::Rt.n53_codec.encode_value(v.b53),
               "rt" => rt_codec.encode_value(v.rt),
-              "str" => string_codec.encode_value(v.str),
+              "str" => string__codec.encode_value(v.str),
             }
           end,
           lambda do |j, path|
@@ -489,7 +489,7 @@ module Fixtures
               u: ::Leanto::Rt.decode_field(o, path, "u", ::Leanto::Rt.unit_codec),
               b53: ::Leanto::Rt.decode_field(o, path, "b53", ::Leanto::Rt.n53_codec),
               rt: ::Leanto::Rt.decode_field(o, path, "rt", rt_codec),
-              str: ::Leanto::Rt.decode_field(o, path, "str", string_codec),
+              str: ::Leanto::Rt.decode_field(o, path, "str", string__codec),
             )
           end
         ) }

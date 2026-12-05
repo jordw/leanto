@@ -5,10 +5,18 @@ import { Cursor_pos_ok, Evens_e_ok, Pos_pos_ok, Range_ok_ok, Shape_circle_pos_ok
 
 /** JSON codec of `Table` (Lean `Fixtures.Refined.Table`, docs/design.md §3.5). */
 export const TableCodec: rt.Codec<Table> = {
-  encode: (v): rt.Json => ({ cells: rt.listCodec(rt.natCodec).encode(v.cells), cursor: rt.natCodec.encode(v.cursor) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ cells: rt.listCodec(rt.natCodec).encode(v.cells), cursor: rt.natCodec.encode(v.cursor) }) : rt.encodeOutermost(TableCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(TableCodec, j, path);
     const o = rt.decodeObject(j, path, "a Table (an object)");
     return { cells: rt.decodeField(o, path, "cells", rt.vectorCodec(rt.natCodec, 3)), cursor: rt.decodeField(o, path, "cursor", rt.finCodec(3n)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { cells: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.cells), cursor: rt.natCodec.encode(v.cursor) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Table (an object)");
+    return { cells: yield* rt.decodeFieldStep(o, path, "cells", rt.vectorCodec(rt.natCodec, 3)), cursor: rt.decodeField(o, path, "cursor", rt.finCodec(3n)) };
   },
 };
 
@@ -43,10 +51,18 @@ export function decodePos(j: unknown): Pos {
 
 /** JSON codec of `Grid` (Lean `Fixtures.Refined.Grid`, docs/design.md §3.5). */
 export const GridCodec: rt.Codec<Grid> = {
-  encode: (v): rt.Json => ({ picks: rt.listCodec(rt.natCodec).encode(v.picks), pair: rt.optionCodec(rt.listCodec(rt.natCodec)).encode(v.pair), rows: rt.listCodec(rt.listCodec(rt.natCodec)).encode(v.rows), tagged: rt.prodCodec(rt.natCodec, rt.stringCodec).encode(v.tagged) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ picks: rt.listCodec(rt.natCodec).encode(v.picks), pair: rt.optionCodec(rt.listCodec(rt.natCodec)).encode(v.pair), rows: rt.listCodec(rt.listCodec(rt.natCodec)).encode(v.rows), tagged: rt.prodCodec(rt.natCodec, rt.stringCodec).encode(v.tagged) }) : rt.encodeOutermost(GridCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(GridCodec, j, path);
     const o = rt.decodeObject(j, path, "a Grid (an object)");
     return { picks: rt.decodeField(o, path, "picks", rt.listCodec(rt.finCodec(4n))), pair: rt.decodeField(o, path, "pair", rt.optionCodec(rt.vectorCodec(rt.finCodec(2n), 2))), rows: rt.decodeField(o, path, "rows", rt.listCodec(rt.vectorCodec(rt.natCodec, 2))), tagged: rt.decodeField(o, path, "tagged", rt.prodCodec(rt.finCodec(3n), rt.stringCodec)) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { picks: yield* rt.encodeStep(rt.listCodec(rt.natCodec), v.picks), pair: yield* rt.encodeStep(rt.optionCodec(rt.listCodec(rt.natCodec)), v.pair), rows: yield* rt.encodeStep(rt.listCodec(rt.listCodec(rt.natCodec)), v.rows), tagged: yield* rt.encodeStep(rt.prodCodec(rt.natCodec, rt.stringCodec), v.tagged) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Grid (an object)");
+    return { picks: yield* rt.decodeFieldStep(o, path, "picks", rt.listCodec(rt.finCodec(4n))), pair: yield* rt.decodeFieldStep(o, path, "pair", rt.optionCodec(rt.vectorCodec(rt.finCodec(2n), 2))), rows: yield* rt.decodeFieldStep(o, path, "rows", rt.listCodec(rt.vectorCodec(rt.natCodec, 2))), tagged: yield* rt.decodeFieldStep(o, path, "tagged", rt.prodCodec(rt.finCodec(3n), rt.stringCodec)) };
   },
 };
 
@@ -157,21 +173,38 @@ export function decodeShape(j: unknown): Shape {
 
 /** JSON codec of `Box` (Lean `Fixtures.Refined.Box`, docs/design.md §3.5). */
 export function BoxCodec<A>(cA: rt.Codec<A>): rt.Codec<Box<A>> {
-  return {
-    encode: (v): rt.Json => ({ v: cA.encode(v.v) }),
+  const self: rt.Codec<Box<A>> = {
+    encode: (v): rt.Json => rt.inCodec ? ({ v: cA.encode(v.v) }) : rt.encodeOutermost(self, v),
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Box (an object)");
       return { v: rt.decodeField(o, path, "v", cA) };
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      return { v: yield* rt.encodeStep(cA, v.v) };
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Box (an object)");
+      return { v: yield* rt.decodeFieldStep(o, path, "v", cA) };
+    },
   };
+  return self;
 }
 
 /** JSON codec of `Boxes` (Lean `Fixtures.Refined.Boxes`, docs/design.md §3.5). */
 export const BoxesCodec: rt.Codec<Boxes> = {
-  encode: (v): rt.Json => ({ b: BoxCodec(rt.natCodec).encode(v.b), bs: rt.listCodec(BoxCodec(rt.listCodec(rt.stringCodec))).encode(v.bs) }),
+  encode: (v): rt.Json => rt.inCodec ? ({ b: BoxCodec(rt.natCodec).encode(v.b), bs: rt.listCodec(BoxCodec(rt.listCodec(rt.stringCodec))).encode(v.bs) }) : rt.encodeOutermost(BoxesCodec, v),
   decode: (j, path = "$") => {
+    if (!rt.inCodec) return rt.decodeOutermost(BoxesCodec, j, path);
     const o = rt.decodeObject(j, path, "a Boxes (an object)");
     return { b: rt.decodeField(o, path, "b", BoxCodec(rt.finCodec(5n))), bs: rt.decodeField(o, path, "bs", rt.listCodec(BoxCodec(rt.vectorCodec(rt.stringCodec, 1)))) };
+  },
+  *encodeSteps(v): rt.Steps<rt.Json> {
+    return { b: yield* rt.encodeStep(BoxCodec(rt.natCodec), v.b), bs: yield* rt.encodeStep(rt.listCodec(BoxCodec(rt.listCodec(rt.stringCodec))), v.bs) };
+  },
+  *decodeSteps(j, path) {
+    const o = rt.decodeObject(j, path, "a Boxes (an object)");
+    return { b: yield* rt.decodeFieldStep(o, path, "b", BoxCodec(rt.finCodec(5n))), bs: yield* rt.decodeFieldStep(o, path, "bs", rt.listCodec(BoxCodec(rt.vectorCodec(rt.stringCodec, 1)))) };
   },
 };
 

@@ -106,16 +106,19 @@ public final class Collections {
 
   /** Lean: `Fixtures.Collections.cellAt` (Fixtures/Collections.lean:43) */
   public static Optional<BigInteger> cellAt(Map<Cell, BigInteger> m, BigInteger x, BigInteger y) {
+    m = Rt.inMap(m);
     return Rt.mapGet(m, new Cell(x, y));
   }
 
   /** Lean: `Fixtures.Collections.hasCell` (Fixtures/Collections.lean:44) */
   public static boolean hasCell(Map<Cell, BigInteger> m, Cell c) {
+    m = Rt.inMap(m);
     return m.containsKey(c);
   }
 
   /** Lean: `Fixtures.Collections.bumpCell` (Fixtures/Collections.lean:45) */
   public static Map<Cell, BigInteger> bumpCell(Map<Cell, BigInteger> m, Cell c) {
+    m = Rt.inMap(m);
     return Rt.mapInsert(m, c, Rt.mapGetD(m, c, BigInteger.ZERO).add(BigInteger.ONE));
   }
 

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from ... import leanto_rt as rt
 
-__all__: list[str] = ["BiFunction", "BigInteger", "Boolean", "Character", "Codec", "Codecs", "Fn3", "Function", "Integer", "List", "Long", "Map", "Math", "Object", "Optional", "Pair", "Result", "Rt", "String", "StringBuilder", "Supplier", "Unit", "Uses", "apply2", "apply3", "below", "bi_function_codec", "big_integer_codec", "boolean_codec", "character_codec", "checked", "code_of", "codec_codec", "codecs_codec", "first_char", "first_flag", "first_word", "fn3_codec", "function_codec", "integer_codec", "join_all", "list_codec", "long_codec", "lookup", "map_codec", "math_codec", "object_codec", "optional_codec", "or_zero", "pair_codec", "result_codec", "rt_codec", "shout", "spread", "stars", "string_builder_codec", "string_codec", "sum_a", "sum_b", "supplier_codec", "swap", "unit_codec", "uses_codec"]
+__all__: list[str] = ["BiFunction", "BigInteger", "Boolean_", "Character", "Codec", "Codecs", "Fn3", "Function", "Integer", "List", "Long", "Map_", "Math_", "Object_", "Optional", "Pair", "Result", "Rt", "StringBuilder", "String_", "Supplier", "Unit", "Uses", "apply2", "apply3", "below", "bi_function_codec", "big_integer_codec", "boolean__codec", "character_codec", "checked", "code_of", "codec_codec", "codecs_codec", "first_char", "first_flag", "first_word", "fn3_codec", "function_codec", "integer_codec", "join_all", "list_codec", "long_codec", "lookup", "map__codec", "math__codec", "object__codec", "optional_codec", "or_zero", "pair_codec", "result_codec", "rt_codec", "shout", "spread", "stars", "string__codec", "string_builder_codec", "sum_a", "sum_b", "supplier_codec", "swap", "unit_codec", "uses_codec"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +26,7 @@ class Optional:
 
 
 @dataclass(frozen=True, slots=True)
-class Map:
+class Map_:
     v: int
 
 
@@ -46,7 +46,7 @@ class BiFunction:
 
 
 @dataclass(frozen=True, slots=True)
-class String:
+class String_:
     s: str
 
 
@@ -67,7 +67,7 @@ class Long:
 
 
 @dataclass(frozen=True, slots=True)
-class Boolean:
+class Boolean_:
     v: bool
 
 
@@ -77,12 +77,12 @@ class Integer:
 
 
 @dataclass(frozen=True, slots=True)
-class Math:
+class Math_:
     v: int
 
 
 @dataclass(frozen=True, slots=True)
-class Object:
+class Object_:
     v: int
 
 
@@ -135,7 +135,7 @@ class Uses:
     u: None
     b53: int
     rt: Rt
-    str: String
+    str: String_
 
     def __post_init__(self) -> None:
         rt.freeze_map_field(self, "m", self.m)
@@ -151,7 +151,7 @@ def first_word(xs: tuple[int, ...], l: Long) -> int:
     return (rt.head_d(xs, 0) + (l.v & 0xFFFF_FFFF_FFFF_FFFF)) & 0xFFFF_FFFF_FFFF_FFFF
 
 
-def first_flag(xs: tuple[bool, ...], b: Boolean) -> bool:
+def first_flag(xs: tuple[bool, ...], b: Boolean_) -> bool:
     """Lean: `Fixtures.JavaNames.Types.firstFlag` (Fixtures/JavaNames/Types.lean:82)."""
     return rt.head_d(xs, b.v)
 
@@ -161,7 +161,7 @@ def first_char(cs: tuple[str, ...], i: Integer) -> int:
     return ord(rt.head_d(cs, "a")) + i.v
 
 
-def join_all(xs: tuple[str, ...], s: String) -> str:
+def join_all(xs: tuple[str, ...], s: String_) -> str:
     """Lean: `Fixtures.JavaNames.Types.joinAll` (Fixtures/JavaNames/Types.lean:86)."""
     return s.s + ", ".join(xs) + "x"
 
@@ -176,7 +176,7 @@ def code_of(c: str) -> int:
     return ord(c)
 
 
-def spread(a: int, b: int, c: int, m: Math) -> int:
+def spread(a: int, b: int, c: int, m: Math_) -> int:
     """Lean: `Fixtures.JavaNames.Types.spread` (Fixtures/JavaNames/Types.lean:93)."""
     return rt.add_n53(rt.add_n53(rt.sub_n53(max(a, b), min(a, b)), max(c, 0)), rt.n53(m.v))
 
@@ -186,7 +186,7 @@ def stars(n: int, sb: StringBuilder) -> str:
     return rt.strbuf_str(functools.reduce(lambda s, x: rt.strbuf_add(s, "*"), tuple(range(n + sb.v)), [""]))
 
 
-def lookup(m: Mapping[str, int], k: str, x: Map) -> int | None:
+def lookup(m: Mapping[str, int], k: str, x: Map_) -> int | None:
     """Lean: `Fixtures.JavaNames.Types.lookup` (Fixtures/JavaNames/Types.lean:99)."""
     return rt.option_map(lambda x2: x2 + x.v, m.get(k))
 
@@ -223,7 +223,7 @@ def apply2(f: Callable[[int, int], int], x: BiFunction, y: Function) -> int:
     return f(x.v, y.v)
 
 
-def sum_a(x: BigInteger, u: Unit, o: Object, c: Codec) -> int:
+def sum_a(x: BigInteger, u: Unit, o: Object_, c: Codec) -> int:
     """Lean: `Fixtures.JavaNames.Types.sumA` (Fixtures/JavaNames/Types.lean:113)."""
     return x.v + u.v + o.v + c.v
 
@@ -290,23 +290,23 @@ optional_codec: rt.Codec[Optional] = _optional_codec()
 """JSON codec of `Optional` (Lean `Fixtures.JavaNames.Types.Optional`, docs/design.md §3.5)."""
 
 
-def _map_codec() -> rt.Codec[Map]:
-    def encode(v: Map) -> rt.Json:
+def _map__codec() -> rt.Codec[Map_]:
+    def encode(v: Map_) -> rt.Json:
         return {
             "v": rt.nat_codec.encode_value(v.v),
         }
 
-    def decode(j: object, path: str) -> Map:
-        o = rt.decode_object(j, path, "a Map (an object)")
-        return Map(
+    def decode(j: object, path: str) -> Map_:
+        o = rt.decode_object(j, path, "a Map_ (an object)")
+        return Map_(
             v=rt.decode_field(o, path, "v", rt.nat_codec),
         )
 
     return rt.Codec(encode, decode)
 
 
-map_codec: rt.Codec[Map] = _map_codec()
-"""JSON codec of `Map` (Lean `Fixtures.JavaNames.Types.Map`, docs/design.md §3.5)."""
+map__codec: rt.Codec[Map_] = _map__codec()
+"""JSON codec of `Map_` (Lean `Fixtures.JavaNames.Types.Map`, docs/design.md §3.5)."""
 
 
 def _supplier_codec() -> rt.Codec[Supplier]:
@@ -366,23 +366,23 @@ bi_function_codec: rt.Codec[BiFunction] = _bi_function_codec()
 """JSON codec of `BiFunction` (Lean `Fixtures.JavaNames.Types.BiFunction`, docs/design.md §3.5)."""
 
 
-def _string_codec() -> rt.Codec[String]:
-    def encode(v: String) -> rt.Json:
+def _string__codec() -> rt.Codec[String_]:
+    def encode(v: String_) -> rt.Json:
         return {
             "s": v.s,
         }
 
-    def decode(j: object, path: str) -> String:
-        o = rt.decode_object(j, path, "a String (an object)")
-        return String(
+    def decode(j: object, path: str) -> String_:
+        o = rt.decode_object(j, path, "a String_ (an object)")
+        return String_(
             s=rt.decode_field(o, path, "s", rt.string_codec),
         )
 
     return rt.Codec(encode, decode)
 
 
-string_codec: rt.Codec[String] = _string_codec()
-"""JSON codec of `String` (Lean `Fixtures.JavaNames.Types.String`, docs/design.md §3.5)."""
+string__codec: rt.Codec[String_] = _string__codec()
+"""JSON codec of `String_` (Lean `Fixtures.JavaNames.Types.String`, docs/design.md §3.5)."""
 
 
 def _string_builder_codec() -> rt.Codec[StringBuilder]:
@@ -444,23 +444,23 @@ long_codec: rt.Codec[Long] = _long_codec()
 """JSON codec of `Long` (Lean `Fixtures.JavaNames.Types.Long`, docs/design.md §3.5)."""
 
 
-def _boolean_codec() -> rt.Codec[Boolean]:
-    def encode(v: Boolean) -> rt.Json:
+def _boolean__codec() -> rt.Codec[Boolean_]:
+    def encode(v: Boolean_) -> rt.Json:
         return {
             "v": v.v,
         }
 
-    def decode(j: object, path: str) -> Boolean:
-        o = rt.decode_object(j, path, "a Boolean (an object)")
-        return Boolean(
+    def decode(j: object, path: str) -> Boolean_:
+        o = rt.decode_object(j, path, "a Boolean_ (an object)")
+        return Boolean_(
             v=rt.decode_field(o, path, "v", rt.bool_codec),
         )
 
     return rt.Codec(encode, decode)
 
 
-boolean_codec: rt.Codec[Boolean] = _boolean_codec()
-"""JSON codec of `Boolean` (Lean `Fixtures.JavaNames.Types.Boolean`, docs/design.md §3.5)."""
+boolean__codec: rt.Codec[Boolean_] = _boolean__codec()
+"""JSON codec of `Boolean_` (Lean `Fixtures.JavaNames.Types.Boolean`, docs/design.md §3.5)."""
 
 
 def _integer_codec() -> rt.Codec[Integer]:
@@ -482,42 +482,42 @@ integer_codec: rt.Codec[Integer] = _integer_codec()
 """JSON codec of `Integer` (Lean `Fixtures.JavaNames.Types.Integer`, docs/design.md §3.5)."""
 
 
-def _math_codec() -> rt.Codec[Math]:
-    def encode(v: Math) -> rt.Json:
+def _math__codec() -> rt.Codec[Math_]:
+    def encode(v: Math_) -> rt.Json:
         return {
             "v": rt.nat_codec.encode_value(v.v),
         }
 
-    def decode(j: object, path: str) -> Math:
-        o = rt.decode_object(j, path, "a Math (an object)")
-        return Math(
+    def decode(j: object, path: str) -> Math_:
+        o = rt.decode_object(j, path, "a Math_ (an object)")
+        return Math_(
             v=rt.decode_field(o, path, "v", rt.nat_codec),
         )
 
     return rt.Codec(encode, decode)
 
 
-math_codec: rt.Codec[Math] = _math_codec()
-"""JSON codec of `Math` (Lean `Fixtures.JavaNames.Types.Math`, docs/design.md §3.5)."""
+math__codec: rt.Codec[Math_] = _math__codec()
+"""JSON codec of `Math_` (Lean `Fixtures.JavaNames.Types.Math`, docs/design.md §3.5)."""
 
 
-def _object_codec() -> rt.Codec[Object]:
-    def encode(v: Object) -> rt.Json:
+def _object__codec() -> rt.Codec[Object_]:
+    def encode(v: Object_) -> rt.Json:
         return {
             "v": rt.nat_codec.encode_value(v.v),
         }
 
-    def decode(j: object, path: str) -> Object:
-        o = rt.decode_object(j, path, "a Object (an object)")
-        return Object(
+    def decode(j: object, path: str) -> Object_:
+        o = rt.decode_object(j, path, "a Object_ (an object)")
+        return Object_(
             v=rt.decode_field(o, path, "v", rt.nat_codec),
         )
 
     return rt.Codec(encode, decode)
 
 
-object_codec: rt.Codec[Object] = _object_codec()
-"""JSON codec of `Object` (Lean `Fixtures.JavaNames.Types.Object`, docs/design.md §3.5)."""
+object__codec: rt.Codec[Object_] = _object__codec()
+"""JSON codec of `Object_` (Lean `Fixtures.JavaNames.Types.Object`, docs/design.md §3.5)."""
 
 
 def _rt_codec() -> rt.Codec[Rt]:
@@ -668,7 +668,7 @@ def _uses_codec() -> rt.Codec[Uses]:
             "u": rt.unit_codec.encode_value(v.u),
             "b53": rt.n53_codec.encode_value(v.b53),
             "rt": rt_codec.encode_value(v.rt),
-            "str": string_codec.encode_value(v.str),
+            "str": string__codec.encode_value(v.str),
         }
 
     def decode(j: object, path: str) -> Uses:
@@ -686,7 +686,7 @@ def _uses_codec() -> rt.Codec[Uses]:
             u=rt.decode_field(o, path, "u", rt.unit_codec),
             b53=rt.decode_field(o, path, "b53", rt.n53_codec),
             rt=rt.decode_field(o, path, "rt", rt_codec),
-            str=rt.decode_field(o, path, "str", string_codec),
+            str=rt.decode_field(o, path, "str", string__codec),
         )
 
     return rt.Codec(encode, decode)

@@ -316,7 +316,7 @@ module Fixtures
             }
             when JVal::Types then {
               "tag" => "types",
-              "s" => ::Fixtures::JavaNames::Types.string_codec.encode_value(v.s),
+              "s" => ::Fixtures::JavaNames::Types.string__codec.encode_value(v.s),
             }
             when JVal::Payment then { "tag" => "payment", "p" => payment_codec.encode_value(v.p) }
             else ::Leanto::Rt.bad_ctor(v, "Fixtures.JavaNames.Ctors.JVal")
@@ -378,7 +378,7 @@ module Fixtures
               n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
             )
             when "types" then JVal::Types.new(
-              s: ::Leanto::Rt.decode_field(o, path, "s", ::Fixtures::JavaNames::Types.string_codec),
+              s: ::Leanto::Rt.decode_field(o, path, "s", ::Fixtures::JavaNames::Types.string__codec),
             )
             else JVal::Payment.new(p: ::Leanto::Rt.decode_field(o, path, "p", payment_codec))
             end
@@ -404,7 +404,7 @@ module Fixtures
               "Rt" => ::Leanto::Rt.nat_codec.encode_value(v.rt),
               "BigInteger" => ::Leanto::Rt.nat_codec.encode_value(v.big_integer),
               "Ctors" => ::Leanto::Rt.nat_codec.encode_value(v.ctors),
-              "Types" => ::Fixtures::JavaNames::Types.string_codec.encode_value(v.types),
+              "Types" => ::Fixtures::JavaNames::Types.string__codec.encode_value(v.types),
               "Kind" => kind_codec.encode_value(v.kind),
             }
           end,
@@ -418,7 +418,7 @@ module Fixtures
               rt: ::Leanto::Rt.decode_field(o, path, "Rt", ::Leanto::Rt.nat_codec),
               big_integer: ::Leanto::Rt.decode_field(o, path, "BigInteger", ::Leanto::Rt.nat_codec),
               ctors: ::Leanto::Rt.decode_field(o, path, "Ctors", ::Leanto::Rt.nat_codec),
-              types: ::Leanto::Rt.decode_field(o, path, "Types", ::Fixtures::JavaNames::Types.string_codec),
+              types: ::Leanto::Rt.decode_field(o, path, "Types", ::Fixtures::JavaNames::Types.string__codec),
               kind: ::Leanto::Rt.decode_field(o, path, "Kind", kind_codec),
             )
           end

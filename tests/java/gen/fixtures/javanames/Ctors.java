@@ -125,7 +125,7 @@ public final class Ctors {
     record Pair(leanto.rt.Pair<java.math.BigInteger, java.lang.String> p) implements JVal {}
     record Codec(java.math.BigInteger n) implements JVal {}
     record Codecs(java.math.BigInteger n) implements JVal {}
-    record Types(fixtures.javanames.Types.String s) implements JVal {}
+    record Types(fixtures.javanames.Types.String_ s) implements JVal {}
     record Payment(Ctors.Payment p) implements JVal {}
 
     /** JSON codec of `JVal` (Lean `Fixtures.JavaNames.Ctors.JVal`, docs/design.md §3.5). */
@@ -297,7 +297,7 @@ public final class Ctors {
               leanto.rt.Codecs.str(out, "types");
               out.append(',');
               leanto.rt.Codecs.key(out, "s");
-              fixtures.javanames.Types.String.CODEC.encodeInto(c.s(), out);
+              fixtures.javanames.Types.String_.CODEC.encodeInto(c.s(), out);
               out.append('}');
             }
             case Ctors.JVal.Payment c -> {
@@ -332,7 +332,7 @@ public final class Ctors {
             case 15 -> new Ctors.JVal.Pair(leanto.rt.Codecs.decodeField(o, path, "p", leanto.rt.Codecs.prod(leanto.rt.Codecs.NAT, leanto.rt.Codecs.STRING)));
             case 16 -> new Ctors.JVal.Codec(leanto.rt.Codecs.decodeField(o, path, "n", leanto.rt.Codecs.NAT));
             case 17 -> new Ctors.JVal.Codecs(leanto.rt.Codecs.decodeField(o, path, "n", leanto.rt.Codecs.NAT));
-            case 18 -> new Ctors.JVal.Types(leanto.rt.Codecs.decodeField(o, path, "s", fixtures.javanames.Types.String.CODEC));
+            case 18 -> new Ctors.JVal.Types(leanto.rt.Codecs.decodeField(o, path, "s", fixtures.javanames.Types.String_.CODEC));
             default -> new Ctors.JVal.Payment(leanto.rt.Codecs.decodeField(o, path, "p", Ctors.Payment.CODEC));
           };
         });
@@ -390,7 +390,7 @@ public final class Ctors {
   }
 
   /** Lean: `Fixtures.JavaNames.Ctors.Fields` */
-  public record Fields(java.lang.String String, java.util.List<java.math.BigInteger> List, java.math.BigInteger Codecs, java.math.BigInteger Codec, java.math.BigInteger Rt, java.math.BigInteger BigInteger, java.math.BigInteger Ctors, fixtures.javanames.Types.String Types, fixtures.javanames.Ctors.Kind Kind) {
+  public record Fields(java.lang.String String, java.util.List<java.math.BigInteger> List, java.math.BigInteger Codecs, java.math.BigInteger Codec, java.math.BigInteger Rt, java.math.BigInteger BigInteger, java.math.BigInteger Ctors, fixtures.javanames.Types.String_ Types, fixtures.javanames.Ctors.Kind Kind) {
     public Fields {
       List = leanto.rt.Rt.inList(List);
     }
@@ -421,7 +421,7 @@ public final class Ctors {
           leanto.rt.Codecs.NAT.encodeInto(v.Ctors(), out);
           out.append(',');
           leanto.rt.Codecs.key(out, "Types");
-          fixtures.javanames.Types.String.CODEC.encodeInto(v.Types(), out);
+          fixtures.javanames.Types.String_.CODEC.encodeInto(v.Types(), out);
           out.append(',');
           leanto.rt.Codecs.key(out, "Kind");
           fixtures.javanames.Ctors.Kind.CODEC.encodeInto(v.Kind(), out);
@@ -429,7 +429,7 @@ public final class Ctors {
         },
         (j, path) -> {
           var o = leanto.rt.Codecs.decodeObject(j, path, "a Fields (an object)");
-          return new fixtures.javanames.Ctors.Fields(leanto.rt.Codecs.decodeField(o, path, "String", leanto.rt.Codecs.STRING), leanto.rt.Codecs.decodeField(o, path, "List", leanto.rt.Codecs.list(leanto.rt.Codecs.NAT)), leanto.rt.Codecs.decodeField(o, path, "Codecs", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "Codec", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "Rt", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "BigInteger", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "Ctors", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "Types", fixtures.javanames.Types.String.CODEC), leanto.rt.Codecs.decodeField(o, path, "Kind", fixtures.javanames.Ctors.Kind.CODEC));
+          return new fixtures.javanames.Ctors.Fields(leanto.rt.Codecs.decodeField(o, path, "String", leanto.rt.Codecs.STRING), leanto.rt.Codecs.decodeField(o, path, "List", leanto.rt.Codecs.list(leanto.rt.Codecs.NAT)), leanto.rt.Codecs.decodeField(o, path, "Codecs", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "Codec", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "Rt", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "BigInteger", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "Ctors", leanto.rt.Codecs.NAT), leanto.rt.Codecs.decodeField(o, path, "Types", fixtures.javanames.Types.String_.CODEC), leanto.rt.Codecs.decodeField(o, path, "Kind", fixtures.javanames.Ctors.Kind.CODEC));
         });
 
     /** This value as JSON text (docs/design.md §3.5). */
