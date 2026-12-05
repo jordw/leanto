@@ -2,6 +2,7 @@ runtime.rb
 shelf/array.rb
 shelf/consts.rb
 shelf/deep.rb
+shelf/generic.rb
 shelf/host.rb
 shelf/lean_lib.rb
 shelf/maps.rb
@@ -13,6 +14,7 @@ sig/runtime.rbs
 sig/shelf/array.rbs
 sig/shelf/consts.rbs
 sig/shelf/deep.rbs
+sig/shelf/generic.rbs
 sig/shelf/host.rbs
 sig/shelf/lean_lib.rbs
 sig/shelf/maps.rbs

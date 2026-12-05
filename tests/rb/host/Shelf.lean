@@ -8,3 +8,4 @@ import Shelf.Host
 import Shelf.Text
 import Shelf.Names
 import Shelf.Maps
+import Shelf.Generic
