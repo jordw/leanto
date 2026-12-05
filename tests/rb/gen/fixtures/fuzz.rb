@@ -97,7 +97,7 @@ module Fixtures
 
     module_function
 
-    # Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:270)
+    # Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:272)
     def opt_probe_find(x)
       i = 0
       while true
@@ -115,7 +115,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:270)
+    # Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:272)
     def opt_probe_foldl(x, x2)
       i = 0
       while true
@@ -135,7 +135,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:270)
+    # Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:272)
     def opt_probe_filter_tr_loop(a, a2)
       a2 = a2.reverse
       i = 0
@@ -155,7 +155,7 @@ module Fixtures
       end
     end
 
-    # Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:270)
+    # Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:272)
     def opt_probe_map_tr_loop(a, a2)
       a2 = a2.reverse
       i = 0
@@ -232,11 +232,15 @@ module Fixtures
         nil
       else
         val = o.value
-        val
+        if val.nil?
+          nil
+        else
+          val
+        end
       end
     end
 
-    # Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:270)
+    # Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:272)
     def opt_probe(x)
       x2 = x.xs
       x3 = []
@@ -265,19 +269,14 @@ module Fixtures
           a4 = x4.value
           y3 = Leanto::Rt::Some.new(a4)
         else
-          a3 = x4.error
-          if a3 == ""
-            y3 = Leanto::Rt::Some.new(nil)
-          else
-            y3 = nil
-          end
+          y3 = nil
         end
-        x26 = x.o
+        x22 = x.o
         jp = ->(y4) {
-          if x26.nil?
+          if x22.nil?
             y5 = 0
           else
-            val2 = x26.value
+            val2 = x22.value
             if val2.nil?
               y5 = 1
             else
@@ -289,15 +288,15 @@ module Fixtures
               end
             end
           end
-          x30 = x.u
-          if x30.nil?
-            OptOut.new(xs: x2, flat:, somes: x16, first_some: x17, sum: x19, e: x4, e_mapped: y, e_bound: y2, e_opt: y3, o: x26, o_join: y4, o_depth: y5, u: x30, u_some: false)
+          x26 = x.u
+          if x26.nil?
+            OptOut.new(xs: x2, flat:, somes: x16, first_some: x17, sum: x19, e: x4, e_mapped: y, e_bound: y2, e_opt: y3, o: x22, o_join: y4, o_depth: y5, u: x26, u_some: false)
           else
-            OptOut.new(xs: x2, flat:, somes: x16, first_some: x17, sum: x19, e: x4, e_mapped: y, e_bound: y2, e_opt: y3, o: x26, o_join: y4, o_depth: y5, u: x30, u_some: true)
+            OptOut.new(xs: x2, flat:, somes: x16, first_some: x17, sum: x19, e: x4, e_mapped: y, e_bound: y2, e_opt: y3, o: x22, o_join: y4, o_depth: y5, u: x26, u_some: true)
           end
         }
-        unless x26.nil?
-          val6 = x26.value
+        unless x22.nil?
+          val6 = x22.value
           unless val6.nil?
             val7 = val6.value
             return jp.(val7)
@@ -320,7 +319,7 @@ module Fixtures
       jp2.(Leanto::Rt::Ok.new(y6))
     end
 
-    # Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:312)
+    # Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:314)
     def char_probe(x)
       c = x.c
       s = c
@@ -329,33 +328,33 @@ module Fixtures
       CharOut.new(to_nat: c.ord, is_alpha: "A" <= c && c <= "Z" || "a" <= c && c <= "z", is_digit: "0" <= c && c <= "9", is_upper: "A" <= c && c <= "Z", is_lower: "a" <= c && c <= "z", is_alphanum: "A" <= c && c <= "Z" || "a" <= c && c <= "z" || "0" <= c && c <= "9", is_whitespace: Lean.char_is_whitespace(c), to_upper: Lean.char_to_upper(c), to_lower: Lean.char_to_lower(c), of_nat: x12, of_nat_val: x12.ord, str: s, len: s.length, bytes: Leanto::Rt.string_utf8_size(s), lt: c < x16, le: c <= x16, eq: c == x16, pair: s + x16 + s)
     end
 
-    # Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:361)
+    # Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:363)
     def str_probe(x)
       s = x.s
-      x9 = x.c
-      x11 = x.p
-      x13 = s.chars
-      x17 = x.r
-      x24 = x.n
-      StrOut.new(length: s.length, bytes: Leanto::Rt.string_utf8_size(s), push: s + x9, append: s + x11, chars: x13, rev: x13.reverse.join, split_on: Leanto::Rt.string_split_on(s, x11), replace: Leanto::Rt.string_replace(s, x11, x17), starts_with: Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), x11.chars, s.chars), ends_with: Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_2, b_2) { a_2 == b_2 }), x11.chars.reverse, s.chars.reverse), contains: s.chars.any? { |x_1| x_1 == x9 }, contains_str: Leanto::Rt.string_contains(s, x11), is_prefix_of: Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_3, b_3) { a_3 == b_3 }), x11.chars, s.chars), take: Leanto::Rt.take(x24, s.chars).join, drop: Leanto::Rt.drop(x24, s.chars).join, take_end: Lean.leanto_impl_string_take_end(s, x24), drop_end: Lean.leanto_impl_string_drop_end(s, x24), join: [s, *[x11, *[s, *[]]]].join(x17), lt: s < x11, le: !(x11 < s), eq: s == x11, cmp: Lean.leanto_impl_string_compare(s, x11), to_nat_opt: Lean.leanto_impl_string_to_nat_(s), to_int_opt: Lean.leanto_impl_string_to_int_(s), trim: Lean.leanto_impl_string_trim_ascii_end(Lean.list_drop_while(->(c_1) { Lean.char_is_whitespace(c_1) }, s.chars).join), front: Lean.string_slice_front(s), back: Lean.string_slice_back(s), get: Leanto::Rt.string_get(s, x24), find_c: Leanto::Rt.string_find(s, ->(c) { c == x9 }, 0)&.then { |x2| x2 * 2 })
+      x7 = x.c
+      x9 = x.p
+      x11 = s.chars
+      x15 = x.r
+      x22 = x.n
+      StrOut.new(length: s.length, bytes: Leanto::Rt.string_utf8_size(s), push: s + x7, append: s + x9, chars: x11, rev: x11.reverse.join, split_on: Leanto::Rt.string_split_on(s, x9), replace: Leanto::Rt.string_replace(s, x9, x15), starts_with: Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_1, b_1) { a_1 == b_1 }), x9.chars, s.chars), ends_with: Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_2, b_2) { a_2 == b_2 }), x9.chars.reverse, s.chars.reverse), contains: s.chars.any? { |x_1| x_1 == x7 }, contains_str: Leanto::Rt.string_contains(s, x9), is_prefix_of: Lean.list_is_prefix_of(Lean.inst_b_eq_of_decidable_eq(->(a_3, b_3) { a_3 == b_3 }), x9.chars, s.chars), take: Leanto::Rt.take(x22, s.chars).join, drop: Leanto::Rt.drop(x22, s.chars).join, take_end: Lean.leanto_impl_string_take_end(s, x22), drop_end: Lean.leanto_impl_string_drop_end(s, x22), join: [s, *[x9, *[s, *[]]]].join(x15), lt: s < x9, le: !(x9 < s), eq: s == x9, cmp: Lean.leanto_impl_string_compare(s, x9), to_nat_opt: Lean.leanto_impl_string_to_nat_(s), to_int_opt: Lean.leanto_impl_string_to_int_(s), trim: Lean.leanto_impl_string_trim_ascii_end(Lean.list_drop_while(->(c_1) { Lean.char_is_whitespace(c_1) }, s.chars).join), front: Lean.string_slice_front(s), back: Lean.string_slice_back(s), get: Leanto::Rt.string_get(s, x22), find_c: Leanto::Rt.string_find(s, ->(c) { c == x7 }, 0)&.then { |x2| x2 })
     end
 
-    # Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:387)
+    # Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389)
     def strs_probe(x)
       Text.new(text: Fixtures::Strs.run_strs(x.op, x.s + "|" + x.p + "|" + x.r + "|" + x.n.to_s))
     end
 
-    # Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:390)
+    # Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392)
     def pos_probe(x)
       Text.new(text: Fixtures::StrPos.run_pos(x.op, x.s + "|" + x.p + "|" + x.n.to_s))
     end
 
-    # Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:393)
+    # Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395)
     def cases_probe(x)
       Text.new(text: Fixtures::Cases.run(x.op, x.s))
     end
 
-    # Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:442)
+    # Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:444)
     def list_probe(x)
       xs = x.xs
       ys = x.ys
@@ -379,7 +378,7 @@ module Fixtures
       ListOut.new(get_opt: Lean.list_get_internal(xs, i), get_d: Leanto::Rt.array_get_d(xs, i, 7), set: Lean.list_set_tr(xs, i, v), take: Leanto::Rt.take(i, xs), drop: Leanto::Rt.drop(i, xs), extract: Leanto::Rt.take(Leanto::Rt.nat_sub(j, i), Leanto::Rt.drop(i, xs)), erase_idx: Leanto::Rt.erase_idx(xs, i), insert_idx: y, rev: xs.reverse, twice: xs + xs, zip: Leanto::Rt.zip(xs, ys), head_opt: xs.first, last_opt: xs.last, evens: xs.select { |x2| Leanto::Rt.nat_mod(x2, 2) == 0 }, sum: xs.reduce(0) { |x1, x22| x1 + x22 }, replicate: Array.new(Leanto::Rt.nat_mod(i, 20), v), range: (0...Leanto::Rt.nat_mod(j, 20)).to_a, contains: xs.include?(v), idx: Lean.list_idx_of_(x42, v, xs), erase: Lean.list_erase_tr(x42, xs, v), sorted: Leanto::Rt.list_merge_sort(xs, ->(x12, x23) { x12 <= x23 }), rotate: Lean.list_rotate_left(xs, i), a_get_opt: y2, a_push: [*ys, x53], a_pop: Leanto::Rt.array_extract(ys, 0, Leanto::Rt.nat_sub(x55, 1)), a_set: Leanto::Rt.array_set(ys, i, x53), a_modify: Leanto::Rt.array_modify(ys, i, ->(x57) { x57 * 2 - 1 }), a_back_opt: ys.last, a_extract: Leanto::Rt.array_extract(ys, i, j), a_erase: Leanto::Rt.erase_idx(ys, i), a_rev: ys.reverse, a_append: ys + ys, a_sum: Leanto::Rt.array_foldl(->(x13, x24) { x13 + x24 }, x72, ys, 0, x55), a_filter: Leanto::Rt.array_filter(->(x73) { x73 < x72 }, ys, 0, x55), a_size: x55)
     end
 
-    # Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:496)
+    # Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:498)
     def map_step(st, op)
       case op
       when MapOp::Insert
@@ -423,7 +422,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:507)
+    # Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:509)
     def map_probe(x)
       x5 = Leanto::Rt.map_empty()
       x9 = Leanto::Rt.map_empty()
@@ -434,7 +433,7 @@ module Fixtures
       MapOut.new(m: x19, pairs: st2.pairs, keys: st2.keys, strs: st2.strs, gets: st2.gets, size: Leanto::Rt.map_size(x19), snapshot: st2.snapshot)
     end
 
-    # Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:534)
+    # Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:536)
     def mach_step(st, op)
       x6 = op >> 4
       x9 = Leanto::Rt.nat_mod(op, 16)
@@ -491,7 +490,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:561)
+    # Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:563)
     def alias_probe(x)
       x3 = x.start
       x6 = []
@@ -499,17 +498,17 @@ module Fixtures
       x.script.reduce(Mach.new(cur: x3, kept: [x3, *[]], xs: x6, s: x.s, strs: [], m: x12, maps: [], log: x6)) { |st, op| mach_step(st, op) }
     end
 
-    # Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:604)
+    # Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:606)
     def echo_rec(r)
       r
     end
 
-    # Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:609)
+    # Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:611)
     def echo_tree(x)
       x
     end
 
-    # Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611)
+    # Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:613)
     def tree_size(x)
       case x
       when Tree::Leaf
@@ -521,7 +520,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615)
+    # Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:617)
     def tree_sum(x)
       case x
       when Tree::Leaf
@@ -534,7 +533,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:623)
+    # Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:625)
     def tree_summary(x)
       x2 = x.t
       TreeStats.new(size: tree_size(x2), sum: tree_sum(x2))

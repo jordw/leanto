@@ -20,5 +20,3 @@ py	deep:echoTree:crash	FZ-10
 py	bad:extra field:crash	FZ-10
 java	deep:	FZ-11
 java	bad:extra field:crash	FZ-11
-rs	deep:	FZ-12
-rs	bad:extra field:crash	FZ-12

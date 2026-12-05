@@ -1882,7 +1882,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:270) */
+  /** Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:272) */
   private static Optional<Optional<Optional<BigInteger>>> optProbe_find(List<Optional<Optional<BigInteger>>> x) {
     int i = 0;
     while (true) {
@@ -1900,7 +1900,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:270) */
+  /** Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:272) */
   private static BigInteger optProbe_foldl(BigInteger x, List<Optional<BigInteger>> x2) {
     int i = 0;
     while (true) {
@@ -1921,7 +1921,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:270) */
+  /** Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:272) */
   private static List<Optional<BigInteger>> optProbe_filterTRLoop(List<Optional<BigInteger>> a, List<Optional<BigInteger>> a2) {
     a2 = Rt.revOwn(a2);
     int i = 0;
@@ -1942,7 +1942,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:270) */
+  /** Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:272) */
   private static List<Optional<BigInteger>> optProbe_mapTRLoop(List<Optional<Optional<BigInteger>>> a, List<Optional<BigInteger>> a2) {
     a2 = Rt.revOwn(a2);
     int i = 0;
@@ -2024,11 +2024,15 @@ public final class Fuzz {
       return Optional.empty();
     } else {
       Optional<BigInteger> val = o.get();
-      return val;
+      if (val.isEmpty()) {
+        return Optional.empty();
+      } else {
+        return val;
+      }
     }
   }
 
-  /** Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:270) */
+  /** Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:272) */
   public static OptOut optProbe(OptIn x) {
     List<Optional<Optional<BigInteger>>> x2 = x.xs();
     List<Optional<BigInteger>> x3 = List.of();
@@ -2058,24 +2062,20 @@ public final class Fuzz {
       BigInteger x19 = optProbe_foldl(BigInteger.ZERO, flat);
       Optional<Optional<BigInteger>> y3;
       switch (x4) {
-        case Result.Err(var a3) -> {
-          if (a3.equals("")) {
-            y3 = Optional.of(Optional.empty());
-          } else {
-            y3 = Optional.empty();
-          }
+        case Result.Err(_) -> {
+          y3 = Optional.empty();
         }
         case Result.Ok(var a4) -> {
           y3 = Optional.of(a4);
         }
       }
-      Optional<Optional<Optional<BigInteger>>> x26 = x.o();
+      Optional<Optional<Optional<BigInteger>>> x22 = x.o();
       Function<Optional<BigInteger>, OptOut> jp = (Optional<BigInteger> y4) -> {
         BigInteger y5;
-        if (x26.isEmpty()) {
+        if (x22.isEmpty()) {
           y5 = BigInteger.ZERO;
         } else {
-          Optional<Optional<BigInteger>> val2 = x26.get();
+          Optional<Optional<BigInteger>> val2 = x22.get();
           if (val2.isEmpty()) {
             y5 = BigInteger.ONE;
           } else {
@@ -2087,16 +2087,16 @@ public final class Fuzz {
             }
           }
         }
-        Optional<Unit> x30 = x.u();
-        if (x30.isEmpty()) {
-          return new OptOut(x2, flat, x16, x17, x19, x4, y, y2, y3, x26, y4, y5, x30, false);
+        Optional<Unit> x26 = x.u();
+        if (x26.isEmpty()) {
+          return new OptOut(x2, flat, x16, x17, x19, x4, y, y2, y3, x22, y4, y5, x26, false);
         } else {
-          return new OptOut(x2, flat, x16, x17, x19, x4, y, y2, y3, x26, y4, y5, x30, true);
+          return new OptOut(x2, flat, x16, x17, x19, x4, y, y2, y3, x22, y4, y5, x26, true);
         }
       };
-      if (x26.isEmpty()) {
+      if (x22.isEmpty()) {
       } else {
-        Optional<Optional<BigInteger>> val6 = x26.get();
+        Optional<Optional<BigInteger>> val6 = x22.get();
         if (val6.isEmpty()) {
         } else {
           Optional<BigInteger> val7 = val6.get();
@@ -2122,7 +2122,7 @@ public final class Fuzz {
     return jp2.apply(new Result.Ok<>(y6));
   }
 
-  /** Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:312) */
+  /** Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:314) */
   public static CharOut charProbe(CharIn x) {
     int c = x.c();
     String s = Character.toString(c);
@@ -2131,33 +2131,33 @@ public final class Fuzz {
     return new CharOut(BigInteger.valueOf(c), 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z', '0' <= c && c <= '9', 'A' <= c && c <= 'Z', 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9', Lean.Char_isWhitespace(c), Lean.Char_toUpper(c), Lean.Char_toLower(c), x12, BigInteger.valueOf(x12), s, Rt.stringLength(s), Rt.stringUtf8Size(s), c < x16, c <= x16, c == x16, s + Character.toString(x16) + s);
   }
 
-  /** Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:361) */
+  /** Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:363) */
   public static StrOut strProbe(StrIn x) {
     String s = x.s();
-    int x9 = x.c();
-    String x11 = x.p();
-    List<Integer> x13 = Rt.stringToList(s);
-    String x17 = x.r();
-    BigInteger x24 = x.n();
-    return new StrOut(Rt.stringLength(s), Rt.stringUtf8Size(s), s + Character.toString(x9), s + x11, x13, Rt.stringOfList(x13.reversed()), Rt.splitOn(s, x11), Rt.stringReplace(s, x11, x17), Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_1, Integer b_1) -> (int) a_1 == (int) b_1), Rt.stringToList(x11), Rt.stringToList(s)), Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_2, Integer b_2) -> (int) a_2 == (int) b_2), Rt.stringToList(x11).reversed(), Rt.stringToList(s).reversed()), Rt.any(Rt.stringToList(s), (Integer x_1) -> (int) x_1 == x9), Rt.stringContains(s, x11), Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_3, Integer b_3) -> (int) a_3 == (int) b_3), Rt.stringToList(x11), Rt.stringToList(s)), Rt.stringOfList(Rt.take(x24, Rt.stringToList(s))), Rt.stringOfList(Rt.drop(x24, Rt.stringToList(s))), Lean.Leanto_Impl_stringTakeEnd(s, x24), Lean.Leanto_Impl_stringDropEnd(s, x24), String.join(x17, Rt.cons(s, Rt.cons(x11, Rt.cons(s, List.of())))), Rt.stringLt(s, x11), !Rt.stringLt(x11, s), s.equals(x11), Lean.Leanto_Impl_stringCompare(s, x11), Lean.Leanto_Impl_stringToNat_(s), Lean.Leanto_Impl_stringToInt_(s), Lean.Leanto_Impl_stringTrimAsciiEnd(Rt.stringOfList(Lean.List_dropWhile((Integer c_1) -> Lean.Char_isWhitespace(c_1), Rt.stringToList(s)))), Lean.String_Slice_front(s), Lean.String_Slice_back(s), Rt.stringGet(s, x24), Rt.stringFind(s, (Integer c) -> (int) c == x9, BigInteger.ZERO).map((BigInteger x2) -> x2.multiply(BigInteger.TWO)));
+    int x7 = x.c();
+    String x9 = x.p();
+    List<Integer> x11 = Rt.stringToList(s);
+    String x15 = x.r();
+    BigInteger x22 = x.n();
+    return new StrOut(Rt.stringLength(s), Rt.stringUtf8Size(s), s + Character.toString(x7), s + x9, x11, Rt.stringOfList(x11.reversed()), Rt.splitOn(s, x9), Rt.stringReplace(s, x9, x15), Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_1, Integer b_1) -> (int) a_1 == (int) b_1), Rt.stringToList(x9), Rt.stringToList(s)), Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_2, Integer b_2) -> (int) a_2 == (int) b_2), Rt.stringToList(x9).reversed(), Rt.stringToList(s).reversed()), Rt.any(Rt.stringToList(s), (Integer x_1) -> (int) x_1 == x7), Rt.stringContains(s, x9), Lean.List_isPrefixOf(Lean.instBEqOfDecidableEq((Integer a_3, Integer b_3) -> (int) a_3 == (int) b_3), Rt.stringToList(x9), Rt.stringToList(s)), Rt.stringOfList(Rt.take(x22, Rt.stringToList(s))), Rt.stringOfList(Rt.drop(x22, Rt.stringToList(s))), Lean.Leanto_Impl_stringTakeEnd(s, x22), Lean.Leanto_Impl_stringDropEnd(s, x22), String.join(x15, Rt.cons(s, Rt.cons(x9, Rt.cons(s, List.of())))), Rt.stringLt(s, x9), !Rt.stringLt(x9, s), s.equals(x9), Lean.Leanto_Impl_stringCompare(s, x9), Lean.Leanto_Impl_stringToNat_(s), Lean.Leanto_Impl_stringToInt_(s), Lean.Leanto_Impl_stringTrimAsciiEnd(Rt.stringOfList(Lean.List_dropWhile((Integer c_1) -> Lean.Char_isWhitespace(c_1), Rt.stringToList(s)))), Lean.String_Slice_front(s), Lean.String_Slice_back(s), Rt.stringGet(s, x22), Rt.stringFind(s, (Integer c) -> (int) c == x7, BigInteger.ZERO).map((BigInteger x2) -> x2));
   }
 
-  /** Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:387) */
+  /** Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389) */
   public static Text strsProbe(OpIn x) {
     return new Text(Strs.runStrs(x.op(), x.s() + "|" + x.p() + "|" + x.r() + "|" + x.n().toString()));
   }
 
-  /** Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:390) */
+  /** Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392) */
   public static Text posProbe(OpIn x) {
     return new Text(StrPos.runPos(x.op(), x.s() + "|" + x.p() + "|" + x.n().toString()));
   }
 
-  /** Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:393) */
+  /** Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395) */
   public static Text casesProbe(OpIn x) {
     return new Text(Cases.run(x.op(), x.s()));
   }
 
-  /** Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:442) */
+  /** Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:444) */
   public static ListOut listProbe(ListIn x) {
     List<BigInteger> xs = x.xs();
     List<BigInteger> ys = x.ys();
@@ -2183,7 +2183,7 @@ public final class Fuzz {
     return new ListOut(Lean.List_get_Internal(xs, i), Rt.arrayGetD(xs, i, BigInteger.valueOf(7)), Lean.List_setTR(xs, i, v), Rt.take(i, xs), Rt.drop(i, xs), Rt.take(Rt.natSub(j, i), Rt.drop(i, xs)), Rt.eraseIdx(xs, i), y, xs.reversed(), Rt.append(xs, xs), Rt.zip(xs, ys), Rt.head(xs), Rt.last(xs), Rt.filter(xs, (BigInteger x2) -> Rt.natMod(x2, BigInteger.TWO).equals(BigInteger.ZERO)), Rt.foldl(xs, BigInteger.ZERO, (BigInteger x1, BigInteger x22) -> x1.add(x22)), Rt.replicate(Rt.natMod(i, BigInteger.valueOf(20)), v), Rt.range(Rt.natMod(j, BigInteger.valueOf(20))), xs.contains(v), Lean.List_idxOf_(x42, v, xs), Lean.List_eraseTR(x42, xs, v), Rt.mergeSort(xs, (BigInteger x12, BigInteger x23) -> x12.compareTo(x23) <= 0), Lean.List_rotateLeft(xs, i), y2, Rt.push(ys, x53), Rt.extract(ys, BigInteger.ZERO, Rt.natSub(x55, BigInteger.ONE)), Rt.set(ys, i, x53), Rt.arrayModify(ys, i, (BigInteger x57) -> x57.multiply(BigInteger.TWO).subtract(BigInteger.ONE)), Rt.last(ys), Rt.extract(ys, i, j), Rt.eraseIdx(ys, i), ys.reversed(), Rt.append(ys, ys), Rt.arrayFoldl((BigInteger x13, BigInteger x24) -> x13.add(x24), x72, ys, BigInteger.ZERO, x55), Rt.arrayFilter((BigInteger x73) -> x73.compareTo(x72) < 0, ys, BigInteger.ZERO, x55), x55);
   }
 
-  /** Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:496) */
+  /** Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:498) */
   private static MapSt mapStep(MapSt st, MapOp op) {
     switch (op) {
       case MapOp.Insert(var k, var v) -> {
@@ -2223,7 +2223,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:507) */
+  /** Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:509) */
   public static MapOut mapProbe(MapIn x) {
     Map<Key, BigInteger> x5 = Rt.mapEmpty();
     Map<Pair<String, BigInteger>, BigInteger> x9 = Rt.mapEmpty();
@@ -2234,7 +2234,7 @@ public final class Fuzz {
     return new MapOut(x19, st2.pairs(), st2.keys(), st2.strs(), st2.gets(), BigInteger.valueOf(x19.size()), st2.snapshot());
   }
 
-  /** Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:534) */
+  /** Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:536) */
   private static Mach machStep(Mach st, BigInteger op) {
     BigInteger x6 = op.shiftRight(4);
     BigInteger x9 = Rt.natMod(op, BigInteger.valueOf(16));
@@ -2291,7 +2291,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:561) */
+  /** Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:563) */
   public static Mach aliasProbe(AliasIn x) {
     List<BigInteger> x3 = x.start();
     List<BigInteger> x6 = List.of();
@@ -2299,17 +2299,17 @@ public final class Fuzz {
     return Rt.foldl(x.script(), new Mach(x3, Rt.cons(x3, List.of()), x6, x.s(), List.of(), x12, List.of(), x6), (Mach st, BigInteger op) -> machStep(st, op));
   }
 
-  /** Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:604) */
+  /** Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:606) */
   public static Rec echoRec(Rec r) {
     return r;
   }
 
-  /** Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:609) */
+  /** Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:611) */
   public static TreeIn echoTree(TreeIn x) {
     return x;
   }
 
-  /** Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611) */
+  /** Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:613) */
   private static BigInteger Tree_size(Tree x) {
     switch (x) {
       case Tree.Leaf() -> {
@@ -2321,7 +2321,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615) */
+  /** Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:617) */
   private static BigInteger Tree_sum(Tree x) {
     switch (x) {
       case Tree.Leaf() -> {
@@ -2333,7 +2333,7 @@ public final class Fuzz {
     }
   }
 
-  /** Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:623) */
+  /** Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:625) */
   public static TreeStats treeSummary(TreeIn x) {
     Tree x2 = x.t();
     return new TreeStats(Tree_size(x2), Tree_sum(x2));

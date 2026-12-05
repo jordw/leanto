@@ -429,7 +429,7 @@ export interface TreeStats {
   readonly sum: bigint;
 }
 
-/** Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:270) */
+/** Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:272) */
 function optProbe_find(x: ReadonlyArray<rt.Some<bigint | null> | null>): rt.Some<rt.Some<bigint | null> | null> | null {
   let i: number = 0;
   while (true) {
@@ -447,7 +447,7 @@ function optProbe_find(x: ReadonlyArray<rt.Some<bigint | null> | null>): rt.Some
   }
 }
 
-/** Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:270) */
+/** Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:272) */
 function optProbe_foldl(x: bigint, x2: ReadonlyArray<bigint | null>): bigint {
   let i: number = 0;
   while (true) {
@@ -467,7 +467,7 @@ function optProbe_foldl(x: bigint, x2: ReadonlyArray<bigint | null>): bigint {
   }
 }
 
-/** Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:270) */
+/** Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:272) */
 function optProbe_filterTRLoop(a: ReadonlyArray<bigint | null>, a2: ReadonlyArray<bigint | null>): ReadonlyArray<bigint | null> {
   a2 = [...a2].reverse();
   let i: number = 0;
@@ -487,7 +487,7 @@ function optProbe_filterTRLoop(a: ReadonlyArray<bigint | null>, a2: ReadonlyArra
   }
 }
 
-/** Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:270) */
+/** Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:272) */
 function optProbe_mapTRLoop(a: ReadonlyArray<rt.Some<bigint | null> | null>, a2: ReadonlyArray<bigint | null>): ReadonlyArray<bigint | null> {
   a2 = [...a2].reverse();
   let i: number = 0;
@@ -568,11 +568,15 @@ function flatten(o: rt.Some<bigint | null> | null): bigint | null {
     return null;
   } else {
     const val = o.some;
-    return val;
+    if (val === null) {
+      return null;
+    } else {
+      return val;
+    }
   }
 }
 
-/** Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:270) */
+/** Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:272) */
 export function optProbe(x: OptIn): OptOut {
   const x2 = x.xs;
   const x3: ReadonlyArray<bigint | null> = [];
@@ -603,20 +607,15 @@ export function optProbe(x: OptIn): OptOut {
       const a4 = x4.ok;
       y3 = { some: a4 };
     } else {
-      const a3 = x4.error;
-      if (a3 === "") {
-        y3 = { some: null };
-      } else {
-        y3 = null;
-      }
+      y3 = null;
     }
-    const x26 = x.o;
+    const x22 = x.o;
     const jp = (y4: bigint | null): OptOut => {
       let y5: bigint;
-      if (x26 === null) {
+      if (x22 === null) {
         y5 = 0n;
       } else {
-        const val2 = x26.some;
+        const val2 = x22.some;
         if (val2 === null) {
           y5 = 1n;
         } else {
@@ -628,16 +627,16 @@ export function optProbe(x: OptIn): OptOut {
           }
         }
       }
-      const x30 = x.u;
-      if (x30 === null) {
-        return { xs: x2, flat, somes: x16, firstSome: x17, sum: x19, e: x4, eMapped: y, eBound: y2, eOpt: y3, o: x26, oJoin: y4, oDepth: y5, u: x30, uSome: false };
+      const x26 = x.u;
+      if (x26 === null) {
+        return { xs: x2, flat, somes: x16, firstSome: x17, sum: x19, e: x4, eMapped: y, eBound: y2, eOpt: y3, o: x22, oJoin: y4, oDepth: y5, u: x26, uSome: false };
       } else {
-        return { xs: x2, flat, somes: x16, firstSome: x17, sum: x19, e: x4, eMapped: y, eBound: y2, eOpt: y3, o: x26, oJoin: y4, oDepth: y5, u: x30, uSome: true };
+        return { xs: x2, flat, somes: x16, firstSome: x17, sum: x19, e: x4, eMapped: y, eBound: y2, eOpt: y3, o: x22, oJoin: y4, oDepth: y5, u: x26, uSome: true };
       }
     };
-    if (x26 === null) {
+    if (x22 === null) {
     } else {
-      const val6 = x26.some;
+      const val6 = x22.some;
       if (val6 === null) {
       } else {
         const val7 = val6.some;
@@ -662,7 +661,7 @@ export function optProbe(x: OptIn): OptOut {
   return jp2({ ok: y6 });
 }
 
-/** Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:312) */
+/** Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:314) */
 export function charProbe(x: CharIn): CharOut {
   const c = x.c;
   const s = c;
@@ -671,33 +670,33 @@ export function charProbe(x: CharIn): CharOut {
   return { toNat: BigInt(c.codePointAt(0)!), isAlpha: "A" <= c && c <= "Z" || "a" <= c && c <= "z", isDigit: "0" <= c && c <= "9", isUpper: "A" <= c && c <= "Z", isLower: "a" <= c && c <= "z", isAlphanum: "A" <= c && c <= "Z" || "a" <= c && c <= "z" || "0" <= c && c <= "9", isWhitespace: Char_isWhitespace(c), toUpper: Char_toUpper(c), toLower: Char_toLower(c), ofNat: x12, ofNatVal: BigInt(x12.codePointAt(0)!), str: s, len: rt.strLength(s), bytes: rt.strUtf8Size(s), lt: rt.charLt(c, x16), le: rt.charLe(c, x16), eq: c === x16, pair: s + x16 + s };
 }
 
-/** Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:361) */
+/** Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:363) */
 export function strProbe(x: StrIn): StrOut {
   const s = x.s;
-  const x9 = x.c;
-  const x11 = x.p;
-  const x13 = [...s];
-  const x17 = x.r;
-  const x24 = x.n;
-  return { length: rt.strLength(s), bytes: rt.strUtf8Size(s), push: s + x9, append: s + x11, chars: x13, rev: [...x13].reverse().join(""), splitOn: rt.splitOn(s, x11), replace: rt.strReplace(s, x11, x17), startsWith: List_isPrefixOf(instBEqOfDecidableEq((a_1: string, b_1: string): boolean => a_1 === b_1), [...x11], [...s]), endsWith: List_isPrefixOf(instBEqOfDecidableEq((a_2: string, b_2: string): boolean => a_2 === b_2), [...[...x11]].reverse(), [...[...s]].reverse()), contains: [...s].some((x_1: string): boolean => x_1 === x9), containsStr: rt.strContains(s, x11), isPrefixOf: List_isPrefixOf(instBEqOfDecidableEq((a_3: string, b_3: string): boolean => a_3 === b_3), [...x11], [...s]), take: [...s].slice(0, Number(x24)).join(""), drop: [...s].slice(Number(x24)).join(""), takeEnd: Leanto_Impl_stringTakeEnd(s, x24), dropEnd: Leanto_Impl_stringDropEnd(s, x24), join: [s, x11, s].join(x17), lt: rt.stringLt(s, x11), le: !rt.stringLt(x11, s), eq: s === x11, cmp: Leanto_Impl_stringCompare(s, x11), toNatOpt: Leanto_Impl_stringToNat_(s), toIntOpt: Leanto_Impl_stringToInt_(s), trim: Leanto_Impl_stringTrimAsciiEnd(List_dropWhile((c_1: string): boolean => Char_isWhitespace(c_1), [...s]).join("")), front: String_Slice_front(s), back: String_Slice_back(s), get: rt.strGet(s, x24), findC: rt.optionMap((x2: bigint): bigint => x2 * 2n, rt.strFind(s, (c: string): boolean => c === x9, 0n)) };
+  const x7 = x.c;
+  const x9 = x.p;
+  const x11 = [...s];
+  const x15 = x.r;
+  const x22 = x.n;
+  return { length: rt.strLength(s), bytes: rt.strUtf8Size(s), push: s + x7, append: s + x9, chars: x11, rev: [...x11].reverse().join(""), splitOn: rt.splitOn(s, x9), replace: rt.strReplace(s, x9, x15), startsWith: List_isPrefixOf(instBEqOfDecidableEq((a_1: string, b_1: string): boolean => a_1 === b_1), [...x9], [...s]), endsWith: List_isPrefixOf(instBEqOfDecidableEq((a_2: string, b_2: string): boolean => a_2 === b_2), [...[...x9]].reverse(), [...[...s]].reverse()), contains: [...s].some((x_1: string): boolean => x_1 === x7), containsStr: rt.strContains(s, x9), isPrefixOf: List_isPrefixOf(instBEqOfDecidableEq((a_3: string, b_3: string): boolean => a_3 === b_3), [...x9], [...s]), take: [...s].slice(0, Number(x22)).join(""), drop: [...s].slice(Number(x22)).join(""), takeEnd: Leanto_Impl_stringTakeEnd(s, x22), dropEnd: Leanto_Impl_stringDropEnd(s, x22), join: [s, x9, s].join(x15), lt: rt.stringLt(s, x9), le: !rt.stringLt(x9, s), eq: s === x9, cmp: Leanto_Impl_stringCompare(s, x9), toNatOpt: Leanto_Impl_stringToNat_(s), toIntOpt: Leanto_Impl_stringToInt_(s), trim: Leanto_Impl_stringTrimAsciiEnd(List_dropWhile((c_1: string): boolean => Char_isWhitespace(c_1), [...s]).join("")), front: String_Slice_front(s), back: String_Slice_back(s), get: rt.strGet(s, x22), findC: rt.optionMap((x2: bigint): bigint => x2, rt.strFind(s, (c: string): boolean => c === x7, 0n)) };
 }
 
-/** Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:387) */
+/** Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389) */
 export function strsProbe(x: OpIn): Text {
   return { text: runStrs(x.op, x.s + "|" + x.p + "|" + x.r + "|" + String(x.n)) };
 }
 
-/** Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:390) */
+/** Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392) */
 export function posProbe(x: OpIn): Text {
   return { text: runPos(x.op, x.s + "|" + x.p + "|" + String(x.n)) };
 }
 
-/** Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:393) */
+/** Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395) */
 export function casesProbe(x: OpIn): Text {
   return { text: run(x.op, x.s) };
 }
 
-/** Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:442) */
+/** Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:444) */
 export function listProbe(x: ListIn): ListOut {
   const xs = x.xs;
   const ys = x.ys;
@@ -723,7 +722,7 @@ export function listProbe(x: ListIn): ListOut {
   return { getOpt: List_get_Internal(xs, i), getD: rt.arrayGetD(xs, i, 7n), set: List_setTR(xs, i, v), take: xs.slice(0, Number(i)), drop: xs.slice(Number(i)), extract: xs.slice(Number(i)).slice(0, Number(rt.natSub(j, i))), eraseIdx: rt.eraseIdx(xs, i), insertIdx: y, rev: [...xs].reverse(), twice: [...xs, ...xs], zip: rt.zip(xs, ys), headOpt: xs[0] ?? null, lastOpt: xs.at(-1) ?? null, evens: xs.filter((x2: bigint): boolean => rt.natMod(x2, 2n) === 0n), sum: xs.reduce((x1: bigint, x22: bigint): bigint => x1 + x22, 0n), replicate: rt.replicate(rt.natMod(i, 20n), v), range: rt.range(rt.natMod(j, 20n)), contains: xs.includes(v), idx: List_idxOf_(x42, v, xs), erase: List_eraseTR(x42, xs, v), sorted: rt.mergeSort(xs, (x12: bigint, x23: bigint): boolean => x12 <= x23), rotate: List_rotateLeft(xs, i), aGetOpt: y2, aPush: [...ys, x53], aPop: ys.slice(0, Number(rt.natSub(x55, 1n))), aSet: rt.arraySet(ys, i, x53), aModify: rt.arrayModify(ys, i, (x57: bigint): bigint => x57 * 2n - 1n), aBackOpt: ys.at(-1) ?? null, aExtract: ys.slice(Number(i), Number(j)), aErase: rt.eraseIdx(ys, i), aRev: [...ys].reverse(), aAppend: [...ys, ...ys], aSum: rt.arrayFoldl((x13: bigint, x24: bigint): bigint => x13 + x24, x72, ys, 0n, x55), aFilter: rt.arrayFilter((x73: bigint): boolean => x73 < x72, ys, 0n, x55), aSize: x55 };
 }
 
-/** Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:496) */
+/** Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:498) */
 function mapStep(st: MapSt, op: MapOp): MapSt {
   switch (op.tag) {
     case "insert": {
@@ -773,7 +772,7 @@ function mapStep(st: MapSt, op: MapOp): MapSt {
   }
 }
 
-/** Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:507) */
+/** Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:509) */
 export function mapProbe(x: MapIn): MapOut {
   const x5: ReadonlyMap<Key, bigint> = rt.mapEmpty();
   const x9: ReadonlyMap<readonly [string, bigint], bigint> = rt.mapEmpty();
@@ -784,7 +783,7 @@ export function mapProbe(x: MapIn): MapOut {
   return { m: x19, pairs: st2.pairs, keys: st2.keys, strs: st2.strs, gets: st2.gets, size: BigInt(x19.size), snapshot: st2.snapshot };
 }
 
-/** Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:534) */
+/** Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:536) */
 function machStep(st: Mach, op: bigint): Mach {
   const x6 = op >> 4n;
   const x9 = rt.natMod(op, 16n);
@@ -841,7 +840,7 @@ function machStep(st: Mach, op: bigint): Mach {
   }
 }
 
-/** Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:561) */
+/** Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:563) */
 export function aliasProbe(x: AliasIn): Mach {
   const x3 = x.start;
   const x6: readonly bigint[] = [];
@@ -849,17 +848,17 @@ export function aliasProbe(x: AliasIn): Mach {
   return x.script.reduce((st: Mach, op: bigint): Mach => machStep(st, op), { cur: x3, kept: [x3], xs: x6, s: x.s, strs: [], m: x12, maps: [], log: x6 });
 }
 
-/** Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:604) */
+/** Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:606) */
 export function echoRec(r: Rec): Rec {
   return r;
 }
 
-/** Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:609) */
+/** Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:611) */
 export function echoTree(x: TreeIn): TreeIn {
   return x;
 }
 
-/** Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611) */
+/** Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:613) */
 function Tree_size(x: Tree): bigint {
   switch (x.tag) {
     case "leaf": {
@@ -873,7 +872,7 @@ function Tree_size(x: Tree): bigint {
   }
 }
 
-/** Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615) */
+/** Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:617) */
 function Tree_sum(x: Tree): bigint {
   switch (x.tag) {
     case "leaf": {
@@ -888,7 +887,7 @@ function Tree_sum(x: Tree): bigint {
   }
 }
 
-/** Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:623) */
+/** Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:625) */
 export function treeSummary(x: TreeIn): TreeStats {
   const x2 = x.t;
   return { size: Tree_size(x2), sum: Tree_sum(x2) };

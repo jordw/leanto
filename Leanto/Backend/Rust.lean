@@ -1328,6 +1328,15 @@ partial def lambdaBody (r : Ty) (b : List Stmt) : PM String := withReader ({ · 
     let ind := (← read).ind
     return s!"\{\n{← block b (ind + 1) .tail}{padOf ind}}"
 
+/-- `fun x => x`. -/
+partial def isIdLam (f : Expr) : Bool :=
+  match f with
+  | .prim "&lam" [_, .lambda [(x, _)] _ [.return_ e]] | .lambda [(x, _)] _ [.return_ e] =>
+    match unkeep e with
+    | .var y => x == y
+    | _ => false
+  | _ => false
+
 /-- A closure passed to a runtime method (`map`, `fold`, …): a plain closure
 that borrows what it captures. -/
 partial def fnArg (f : Expr) : PM String := do
@@ -1709,6 +1718,8 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "option_map", [f, o] =>
     -- `Option::map` is generic over `FnOnce`: lend a shared closure with
     -- `as_ref` (clippy reads `&*f` as a needless borrow)
+    -- `.map(|x| x)` is the option itself (clippy's `map_identity`)
+    if isIdLam f then return (← recv o, 19)
     let g ← fnArg f
     let g := if g.startsWith "&*" then s!"{(g.drop 2).toString}.as_ref()" else g
     return (s!"{← recv o}.map({g})", 19)
@@ -1966,6 +1977,21 @@ partial def boolBody? (b : List Stmt) (m : BMode) : Option Bool :=
   | [.assign [(_, .lit (.bool x))]] => match m with | .value [_] => some x | _ => none
   | _ => none
 
+/-- A `match` whose arms all return, printed as the one expression `s`. -/
+partial def retSimple (s : String) (m : BMode) (isRet : Bool := true) : PM (Option String) := do
+  match m, isRet with
+  | .tail, true => return some s
+  | .stmt, true => return some s!"return {s};"
+  | .value [_], false => return some s
+  | _, _ => return none
+
+/-- The value an arm returns or assigns (`return e` / `x = e`), and which. -/
+partial def armValue? (b : List Stmt) : Option (Expr × Bool) :=
+  match b with
+  | [.return_ e] => some (e, true)
+  | [.assign [(_, e)]] => some (e, false)
+  | _ => none
+
 partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt)) (ind : Nat)
     (m : BMode) : PM String := do
   let pad := padOf ind
@@ -1975,7 +2001,16 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     let (_, noneB) := armOf arms dflt "none"
     let (sbs, someB) := armOf arms dflt "some"
     match usedBinds sbs someB with
-    | [] => ifExpr s!"{← pl d}.is_none()" noneB someB ind m
+    | [] =>
+      -- `match o { None => None, Some(_) => o }` is `o` (clippy's `question_mark`)
+      let same := match noneB, someB with
+        | [.return_ (.prim "option_none" [])], [.return_ e] => match pathOf? (unkeep e), pathOf? (unkeep d) with
+          | some p, some q => p == q
+          | _, _ => false
+        | _, _ => false
+      if same then
+        if let some r ← retSimple (← v (unkeep d)) m then return r
+      ifExpr s!"{← pl d}.is_none()" noneB someB ind m
     | (_, l) :: _ =>
       -- `match o { None => d, Some(x) => x }` is `o.unwrap_or(d)`
       let isBound (b : List Stmt) : Bool := match b with
@@ -2027,6 +2062,22 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     let (ebs, errB) := armOf arms dflt "error"
     let okU := usedBinds obs okB
     let errU := usedBinds ebs errB
+    -- `Ok(a) => Some(a), Err(_) => None` is `.ok()`, and the mirror `.err()`
+    -- (clippy's `manual_ok_err`)
+    let someOf (u : List (String × String)) (b : List Stmt) : Bool := match u, armValue? b with
+      | [(_, l)], some (.prim "option_some" [e], _) => match unkeep e with
+        | .var x => x == l
+        | _ => false
+      | _, _ => false
+    let isNone (b : List Stmt) : Bool := match armValue? b with
+      | some (.prim "option_none" [], _) => true
+      | _ => false
+    let isRet := (armValue? okB).map (·.2) == some true
+    let sameKind := (armValue? okB).map (·.2) == (armValue? errB).map (·.2)
+    if sameKind && someOf okU okB && isNone errB then
+      if let some r ← retSimple s!"{← v (if isRet then unkeep d else d) none 19}.ok()" m isRet then return r
+    if sameKind && someOf errU errB && isNone okB then
+      if let some r ← retSimple s!"{← v (if isRet then unkeep d else d) none 19}.err()" m isRet then return r
     let pat (c : String) (u : List (String × String)) : PM String := do
       match u with
       | (_, l) :: _ => return s!"{c}({← localId l})"
