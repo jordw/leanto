@@ -28,6 +28,7 @@ fixtures/Spike.java
 fixtures/StrPos.java
 fixtures/Strs.java
 fixtures/Trees.java
+fixtures/USizes.java
 fixtures/UnusedParam.java
 fixtures/Updates.java
 fixtures/Visibility.java

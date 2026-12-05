@@ -37,7 +37,7 @@ deriving instance EncodeJson for Examples.Semver.Ident, Examples.Semver.Version,
   Examples.Semver.Op, Examples.Semver.Comparator
 deriving instance EncodeJson for Fixtures.Classes.Money, Fixtures.Lib.Order, Ordering
 deriving instance EncodeJson for Fixtures.Regress.Pt, Fixtures.Regress.Wide,
-  Fixtures.Regress.Narrow, Fixtures.Regress.Labeled
+  Fixtures.Regress.Narrow, Fixtures.Regress.Labeled, Fixtures.Regress.Meter
 deriving instance EncodeJson for Fixtures.Semantics.Pt, Fixtures.Semantics.Suit,
   Fixtures.Semantics.Color
 deriving instance EncodeJson for Fixtures.Trees.Tree
@@ -113,6 +113,7 @@ def fixed : List Json :=
   case "regress.wide" [] (Regress.narrow (Regress.bumpA { a := 1, b := 2, c := 3 }), Regress.bumpA { a := 1, b := 2, c := 3 }),
   case "regress.pt" [] ([{ x := 0, y := -5 }, { x := 7, y := 123456789012345678901234567890 }] : List Regress.Pt),
   case "regress.widths" [] (Regress.widths 4294967295),
+  case "regress.meters" ["5"] (Regress.meters 5),
   case "semantics.pt" [] ({ x := -1, y := 1 } : Semantics.Pt),
   case "semantics.enums" [] (Semantics.Suit.spades, [Semantics.Color.red, .blue]),
   case "lib.split" [] (Lib.split [{ id := "o1", cents := 5, paid := true }, { id := "o\n2", cents := 0, paid := false }]),

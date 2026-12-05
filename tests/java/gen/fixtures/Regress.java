@@ -156,6 +156,35 @@ public final class Regress {
     }
   }
 
+  /** Lean: `Fixtures.Regress.Meter` */
+  public record Meter(long ticks, String label) {
+    /** JSON codec of `Meter` (Lean `Fixtures.Regress.Meter`, docs/design.md §3.5). */
+    public static final Codec<Regress.Meter> CODEC = Codec.of(
+        (v, out) -> {
+          out.append('{');
+          Codecs.key(out, "ticks");
+          Codecs.uint(64).encodeInto(v.ticks(), out);
+          out.append(',');
+          Codecs.key(out, "label");
+          Codecs.STRING.encodeInto(v.label(), out);
+          out.append('}');
+        },
+        (j, path) -> {
+          var o = Codecs.decodeObject(j, path, "a Meter (an object)");
+          return new Regress.Meter(Codecs.decodeField(o, path, "ticks", Codecs.uint(64)), Codecs.decodeField(o, path, "label", Codecs.STRING));
+        });
+
+    /** This value as JSON text (docs/design.md §3.5). */
+    public String toJson() {
+      return CODEC.encode(this);
+    }
+
+    /** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */
+    public static Regress.Meter fromJson(String text) {
+      return CODEC.decode(text);
+    }
+  }
+
   /** Lean: `Fixtures.Regress.Shade` */
   public enum Shade {
     light, dark;
@@ -464,7 +493,7 @@ public final class Regress {
     }
   }
 
-  /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:419) */
+  /** Lean: `List.forIn'.loop._at_.Fixtures.Regress.appendLoop.spec_0` (Fixtures/Regress.lean:430) */
   private static List<BigInteger> appendLoop_forInLoop(List<List<BigInteger>> as2, List<List<BigInteger>> as_, List<BigInteger> b) {
     int i = 0;
     while (true) {
@@ -748,12 +777,17 @@ public final class Regress {
     return Rt.foldl(xs, 7L, (Long h, Long b) -> (((h * 31L) & 0xFFFFL) + (BigInteger.valueOf(b).longValue() & 0xFFFFL)) & 0xFFFFL);
   }
 
-  /** Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:188) */
+  /** Lean: `Fixtures.Regress.meters` (Fixtures/Regress.lean:194) */
+  public static List<Meter> meters(BigInteger n) {
+    return Rt.map(Rt.cons(n, Rt.cons(Rt.natSub(n.add(new BigInteger("18446744073709551616")), BigInteger.ONE), Rt.cons(new BigInteger("18446744073709551621"), List.of()))), (BigInteger k) -> new Meter(k.longValue() * 3L, k.toString()));
+  }
+
+  /** Lean: `Fixtures.Regress.emptySizes` (Fixtures/Regress.lean:199) */
   public static Pair<BigInteger, Boolean> emptySizes(List<BigInteger> xs) {
     return new Pair<>(BigInteger.valueOf(List.of().size()).add(BigInteger.valueOf(List.of().size())).add(BigInteger.valueOf(xs.size())), List.of().isEmpty());
   }
 
-  /** Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:215) */
+  /** Lean: `Fixtures.Regress.swatches` (Fixtures/Regress.lean:226) */
   public static BigInteger swatches(List<BigInteger> ns) {
     return BigInteger.valueOf(Rt.setOfList(Rt.map(ns, (BigInteger n) -> {
       BigInteger x2 = Rt.natMod(n, BigInteger.valueOf(3));
@@ -767,177 +801,177 @@ public final class Regress {
     })).size());
   }
 
-  /** Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:219) */
+  /** Lean: `Fixtures.Regress.decKeys` (Fixtures/Regress.lean:230) */
   public static BigInteger decKeys(List<BigInteger> ns) {
     return BigInteger.valueOf(Rt.setOfList(Rt.map(ns, (BigInteger n) -> new DecKey(Rt.natMod(n, BigInteger.TWO), Rt.natMod(n, BigInteger.valueOf(3)).toString()))).size());
   }
 
-  /** Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:229) */
+  /** Lean: `Fixtures.Regress.doubledHas` (Fixtures/Regress.lean:240) */
   public static boolean doubledHas(List<BigInteger> xs, BigInteger n) {
     return Rt.map(Rt.mapKeys(Rt.setOfList(xs)), (BigInteger x) -> x.multiply(BigInteger.TWO)).contains(n);
   }
 
-  /** Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:232) */
+  /** Lean: `Fixtures.Regress.bigElem` (Fixtures/Regress.lean:243) */
   public static boolean bigElem(List<BigInteger> xs, BigInteger n) {
     return Rt.filter(Rt.mapKeys(Rt.setOfList(xs)), (BigInteger x) -> BigInteger.TWO.compareTo(x) < 0).contains(n);
   }
 
-  /** Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:263) */
+  /** Lean: `Fixtures.Regress.powE` (Fixtures/Regress.lean:274) */
   public static BigInteger powE(BigInteger a, BigInteger b) {
     return Rt.natPow(a, b);
   }
 
-  /** Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:264) */
+  /** Lean: `Fixtures.Regress.shlE` (Fixtures/Regress.lean:275) */
   public static BigInteger shlE(BigInteger a, BigInteger b) {
     return Rt.shiftLeft(a, b);
   }
 
-  /** Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:265) */
+  /** Lean: `Fixtures.Regress.shrE` (Fixtures/Regress.lean:276) */
   public static BigInteger shrE(BigInteger a, BigInteger b) {
     return Rt.shiftRight(a, b);
   }
 
-  /** Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:266) */
+  /** Lean: `Fixtures.Regress.litPow` (Fixtures/Regress.lean:277) */
   public static BigInteger litPow(BigInteger a) {
     return Rt.natPow(a, BigInteger.valueOf(4294967296L));
   }
 
-  /** Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:267) */
+  /** Lean: `Fixtures.Regress.litShl` (Fixtures/Regress.lean:278) */
   public static BigInteger litShl(BigInteger a) {
     return Rt.shiftLeft(a, BigInteger.valueOf(4294967296L));
   }
 
-  /** Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:268) */
+  /** Lean: `Fixtures.Regress.litShr` (Fixtures/Regress.lean:279) */
   public static BigInteger litShr(BigInteger a) {
     return Rt.shiftRight(a, BigInteger.valueOf(4294967296L));
   }
 
-  /** Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:269) */
+  /** Lean: `Fixtures.Regress.charE` (Fixtures/Regress.lean:280) */
   public static BigInteger charE(BigInteger n) {
     return BigInteger.valueOf(Rt.charOfNat(n));
   }
 
-  /** Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:270) */
+  /** Lean: `Fixtures.Regress.listGetD` (Fixtures/Regress.lean:281) */
   public static BigInteger listGetD(List<BigInteger> xs, BigInteger i) {
     return Rt.arrayGetD(xs, i, BigInteger.valueOf(7));
   }
 
-  /** Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:271) */
+  /** Lean: `Fixtures.Regress.listSet` (Fixtures/Regress.lean:282) */
   public static List<BigInteger> listSet(List<BigInteger> xs, BigInteger i) {
     return Lean.List_setTR(xs, i, BigInteger.valueOf(9));
   }
 
-  /** Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:272) */
+  /** Lean: `Fixtures.Regress.listErase` (Fixtures/Regress.lean:283) */
   public static List<BigInteger> listErase(List<BigInteger> xs, BigInteger i) {
     return Rt.eraseIdx(xs, i);
   }
 
-  /** Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:273) */
+  /** Lean: `Fixtures.Regress.listTake` (Fixtures/Regress.lean:284) */
   public static List<BigInteger> listTake(List<BigInteger> xs, BigInteger i) {
     return Rt.take(i, xs);
   }
 
-  /** Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:274) */
+  /** Lean: `Fixtures.Regress.listDrop` (Fixtures/Regress.lean:285) */
   public static List<BigInteger> listDrop(List<BigInteger> xs, BigInteger i) {
     return Rt.drop(i, xs);
   }
 
-  /** Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:275) */
+  /** Lean: `Fixtures.Regress.arrGetD` (Fixtures/Regress.lean:286) */
   public static BigInteger arrGetD(List<BigInteger> xs, BigInteger i) {
     return Rt.arrayGetD(xs, i, BigInteger.valueOf(7));
   }
 
-  /** Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:276) */
+  /** Lean: `Fixtures.Regress.arrSet` (Fixtures/Regress.lean:287) */
   public static List<BigInteger> arrSet(List<BigInteger> xs, BigInteger i) {
     return Rt.set(xs, i, BigInteger.valueOf(9));
   }
 
-  /** Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:277) */
+  /** Lean: `Fixtures.Regress.arrTake` (Fixtures/Regress.lean:288) */
   public static List<BigInteger> arrTake(List<BigInteger> xs, BigInteger i) {
     return Rt.extract(xs, BigInteger.ZERO, i);
   }
 
-  /** Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:278) */
+  /** Lean: `Fixtures.Regress.arrModify` (Fixtures/Regress.lean:289) */
   public static List<BigInteger> arrModify(List<BigInteger> xs, BigInteger i) {
     return Rt.arrayModify(xs, i, (BigInteger x) -> x.add(BigInteger.ONE));
   }
 
-  /** Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:279) */
+  /** Lean: `Fixtures.Regress.u8E` (Fixtures/Regress.lean:290) */
   public static long u8E(BigInteger n) {
     return n.longValue() & 0xFFL;
   }
 
-  /** Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:280) */
+  /** Lean: `Fixtures.Regress.u16E` (Fixtures/Regress.lean:291) */
   public static long u16E(BigInteger n) {
     return n.longValue() & 0xFFFFL;
   }
 
-  /** Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:281) */
+  /** Lean: `Fixtures.Regress.u32E` (Fixtures/Regress.lean:292) */
   public static long u32E(BigInteger n) {
     return n.longValue() & 0xFFFF_FFFFL;
   }
 
-  /** Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:282) */
+  /** Lean: `Fixtures.Regress.u64E` (Fixtures/Regress.lean:293) */
   public static long u64E(BigInteger n) {
     return n.longValue();
   }
 
-  /** Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:301) */
+  /** Lean: `Fixtures.Regress.apply7` (Fixtures/Regress.lean:312) */
   public static BigInteger apply7(Fn7<BigInteger, BigInteger, BigInteger, BigInteger, BigInteger, BigInteger, BigInteger, BigInteger> f) {
     return f.apply(BigInteger.ONE, BigInteger.TWO, BigInteger.valueOf(3), BigInteger.valueOf(4), BigInteger.valueOf(5), BigInteger.valueOf(6), BigInteger.valueOf(7));
   }
 
-  /** Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:303) */
+  /** Lean: `Fixtures.Regress.sum7` (Fixtures/Regress.lean:314) */
   public static BigInteger sum7(BigInteger n) {
     return apply7((BigInteger a, BigInteger b, BigInteger c, BigInteger d, BigInteger e, BigInteger f, BigInteger g) -> n.multiply(a.add(b).add(c).add(d).add(e).add(f)).add(g));
   }
 
-  /** Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:313) */
+  /** Lean: `Fixtures.Regress.consAll` (Fixtures/Regress.lean:324) */
   public static List<List<BigInteger>> consAll(List<List<BigInteger>> xss) {
     return Rt.map(xss, (List<BigInteger> tail) -> Rt.cons(BigInteger.ZERO, tail));
   }
 
-  /** Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:314) */
+  /** Lean: `Fixtures.Regress.pairAll` (Fixtures/Regress.lean:325) */
   public static List<Pair<BigInteger, BigInteger>> pairAll(List<BigInteger> xs) {
     return Rt.map(xs, (BigInteger snd) -> new Pair<>(BigInteger.ONE, snd));
   }
 
-  /** Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:315) */
+  /** Lean: `Fixtures.Regress.succAll` (Fixtures/Regress.lean:326) */
   public static List<BigInteger> succAll(List<BigInteger> xs) {
     return Rt.map(xs, (BigInteger n) -> n.add(BigInteger.ONE));
   }
 
-  /** Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:316) */
+  /** Lean: `Fixtures.Regress.someAll` (Fixtures/Regress.lean:327) */
   public static List<Optional<BigInteger>> someAll(List<BigInteger> xs) {
     return Rt.map(xs, (BigInteger val) -> Optional.of(val));
   }
 
-  /** Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:317) */
+  /** Lean: `Fixtures.Regress.okAll` (Fixtures/Regress.lean:328) */
   public static List<Result<String, BigInteger>> okAll(List<BigInteger> xs) {
     return Rt.map(xs, (BigInteger a) -> new Result.Ok<>(a));
   }
 
-  /** Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:331) */
+  /** Lean: `Fixtures.Regress.bangList` (Fixtures/Regress.lean:342) */
   public static BigInteger bangList(List<BigInteger> xs, BigInteger i) {
     return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "PANIC at List.get!Internal Init.GetElem:333:18: invalid index", Rt.getBang(xs, i, Lean.instInhabitedNat().default_()));
   }
 
-  /** Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:332) */
+  /** Lean: `Fixtures.Regress.bangArr` (Fixtures/Regress.lean:343) */
   public static BigInteger bangArr(List<BigInteger> xs, BigInteger i) {
     return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "Error: index out of bounds", Rt.getBang(xs, i, Lean.instInhabitedNat().default_()));
   }
 
-  /** Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:333) */
+  /** Lean: `Fixtures.Regress.eraseBang` (Fixtures/Regress.lean:344) */
   public static List<BigInteger> eraseBang(List<BigInteger> xs, BigInteger i) {
     return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", Rt.eraseIdxBang(xs, i));
   }
 
-  /** Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:334) */
+  /** Lean: `Fixtures.Regress.setBang` (Fixtures/Regress.lean:345) */
   public static List<BigInteger> setBang(List<BigInteger> xs, BigInteger i) {
     return Rt.panicUnless(i.compareTo(BigInteger.valueOf(xs.size())) < 0, "Error: index out of bounds", Rt.set(xs, i, BigInteger.valueOf(9)));
   }
 
-  /** Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:382) */
+  /** Lean: `Fixtures.Regress.shapeKey` (Fixtures/Regress.lean:393) */
   public static BigInteger shapeKey(Shape x) {
     switch (x) {
       case Shape.Circle(var r) -> {
@@ -949,7 +983,7 @@ public final class Regress {
     }
   }
 
-  /** Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:386) */
+  /** Lean: `Fixtures.Regress.markKey` (Fixtures/Regress.lean:397) */
   public static BigInteger markKey(Mark x) {
     switch (x) {
       case Mark.Dot() -> {
@@ -961,33 +995,33 @@ public final class Regress {
     }
   }
 
-  /** Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:390) */
+  /** Lean: `Fixtures.Regress.circleR` (Fixtures/Regress.lean:401) */
   public static BigInteger circleR(Circle c) {
     return c.r();
   }
 
-  /** Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:392) */
+  /** Lean: `Fixtures.Regress.pts` (Fixtures/Regress.lean:403) */
   public static BigInteger pts(Point_2d a, Point2d b) {
     return a.x().multiply(BigInteger.TEN).add(b.y());
   }
 
-  /** Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:397) */
+  /** Lean: `Fixtures.Regress.lowPt` (Fixtures/Regress.lean:408) */
   public static Low_pt lowPt(BigInteger n) {
     return new Low_pt(n.add(BigInteger.ONE));
   }
 
-  /** Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:402) */
+  /** Lean: `Fixtures.Regress.collideAll` (Fixtures/Regress.lean:413) */
   public static BigInteger collideAll(BigInteger n) {
     return shapeKey(new Shape.Circle(n)).add(shapeKey(new Shape.Dot())).add(markKey(new Mark.Dot())).add(markKey(new Mark.Cross(n))).add(circleR(new Circle(n))).add(pts(new Point_2d(n), new Point2d(n))).add(lowPt(n).v()).add(n);
   }
 
-  /** Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:415) */
+  /** Lean: `Fixtures.Regress.liveTag` (Fixtures/Regress.lean:426) */
   public static boolean liveTag(List<Pair<String, BigInteger>> adds, List<Pair<String, BigInteger>> removed, String e) {
     Map<Pair<String, BigInteger>, Unit> r = Rt.setOfList(removed);
     return Rt.setAny(Rt.setOfList(adds), (Pair<String, BigInteger> x2) -> x2.fst().equals(e) && !r.containsKey(x2));
   }
 
-  /** Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:419) */
+  /** Lean: `Fixtures.Regress.appendLoop` (Fixtures/Regress.lean:430) */
   public static List<BigInteger> appendLoop(List<List<BigInteger>> xss) {
     List<BigInteger> out = Rt.own(List.of());
     return appendLoop_forInLoop(xss, xss, out);

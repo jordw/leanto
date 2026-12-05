@@ -30,6 +30,7 @@ src/fixtures/spike.rs
 src/fixtures/str_pos.rs
 src/fixtures/strs.rs
 src/fixtures/trees.rs
+src/fixtures/u_sizes.rs
 src/fixtures/unused_param.rs
 src/fixtures/updates.rs
 src/fixtures/visibility.rs

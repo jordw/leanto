@@ -135,6 +135,7 @@ class CodecTest {
       case "regress.pt" -> c(Codecs.list(Regress.Pt.CODEC), List.of(
           new Regress.Pt(n(0), n(-5)), new Regress.Pt(n(7), big("123456789012345678901234567890"))));
       case "regress.widths" -> c(Codecs.prod(Codecs.uint(8), Codecs.uint(64)), Regress.widths(4294967295L));
+      case "regress.meters" -> c(Codecs.list(Regress.Meter.CODEC), Regress.meters(big(args.get(0))));
       case "semantics.pt" -> c(Semantics.Pt.CODEC, new Semantics.Pt(n(-1), n(1)));
       case "semantics.enums" -> c(Codecs.prod(Semantics.Suit.CODEC, Codecs.list(Semantics.Color.CODEC)),
           new Pair<>(Semantics.Suit.spades, List.of(Semantics.Color.red, Semantics.Color.blue)));
@@ -197,7 +198,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(45, seen.size(), "kinds seen: " + seen);
+    assertEquals(46, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').

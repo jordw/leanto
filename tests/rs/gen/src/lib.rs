@@ -49,6 +49,7 @@ pub mod fixtures {
     pub mod str_pos;
     pub mod strs;
     pub mod trees;
+    pub mod u_sizes;
     pub mod unused_param;
     pub mod updates;
     pub mod visibility;

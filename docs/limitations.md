@@ -76,6 +76,14 @@ hit the first two items below.
   returns `null` where Lean returns `some none`. Call it at a non-`Option`
   type, or export a function at the concrete `Option` type, which leanto
   then copies.
+- **`USize`** is Lean's on a 64-bit platform, a `UInt64` in every language
+  (wrapping at 2^64; a `USize` field's codec is `UInt64`'s): leanto assumes
+  `System.Platform.numBits = 64` (`Fixtures/USizes.lean` checks it), so
+  code that relies on a 32-bit `USize` gets 64-bit results. `USize.size`
+  (which reads the platform at run time) is not supported. The index of a
+  `for` loop over an array, which Lean makes a `USize`, stays a `Nat` in
+  the generated code (it never wraps: it is below the array's size), so
+  loops generate the same code as before.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
 - **Maps in host tests (TypeScript):** a map from generated code is not a

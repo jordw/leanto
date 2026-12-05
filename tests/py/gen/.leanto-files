@@ -32,6 +32,7 @@ fixtures/spike.py
 fixtures/str_pos.py
 fixtures/strs.py
 fixtures/trees.py
+fixtures/u_sizes.py
 fixtures/unused_param.py
 fixtures/updates.py
 fixtures/visibility.py
