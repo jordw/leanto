@@ -87,6 +87,18 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     | "go" => Leanto.Backend.Go.generate mods goModule tsCodecs runtime
     | "java" => pkg Leanto.Backend.Runtime.java (Leanto.Backend.Java.generate mods tsCodecs)
     | _ => Leanto.Backend.TSPackage.apply runtime (Leanto.Backend.TSCodec.generate mods tsImports tsCodecs)
+  -- Two modules written to one file lose one of them: Go lowercases package
+  -- directories (`Probe.CaseA`, `Probe.Casea`), and on macOS and Windows any
+  -- two paths that differ only in case are one file.
+  let mut seen : Std.HashMap String String := {}
+  for (p, _) in files do
+    if let some q := seen[p.toLower]? then
+      let key (n : Name) : String := (String.ofList (n.toString.toList.filter Char.isAlphanum)).toLower
+      let clash := mods.toList.filter fun m => mods.any fun m' => m'.name != m.name && key m'.name == key m.name
+      let which := if clash.isEmpty then "two modules" else " and ".intercalate (clash.map (s!"`{·.name}`"))
+      IO.eprintln s!"leanto: {which} would be written to one file ({if q == p then p else s!"{q}, {p}"}: paths equal up to letter case); rename one"
+      return 1
+    seen := seen.insert p.toLower p
   -- `.leanto-files` in `out` lists what the previous run wrote: files it
   -- listed that this run does not write are stale and removed. Files leanto
   -- did not write are never touched.
