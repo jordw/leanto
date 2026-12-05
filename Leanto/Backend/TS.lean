@@ -92,6 +92,14 @@ field of that name is `tag_` (in every structure and union, so that a field
 access needs no type). -/
 def fieldId (f : String) : String := if f == "tag" then "tag_" else f
 
+/-- The string an enum value or a union's `tag` is in TypeScript: the
+constructor's JSON string, Lean's name (`mk'`), as the codecs write it. -/
+def ctorStr (d : TypeDecl) (c : String) : String :=
+  match d with
+  | .enum _ cs ts => enumTag cs ts c
+  | .union _ _ cs => ((cs.find? (·.name == c)).map (·.jsonTag)).getD c
+  | .struct .. => c
+
 /-- The TS file of a Lean module, relative to the output root. -/
 def modulePath (m : Name) : String :=
   "/".intercalate (m.components.map (·.toString)) ++ ".ts"
@@ -187,10 +195,10 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .field e f => return (s!"{← expr e 19}.{fieldId f}", 19)
   | .construct t c fs => do
     match (← read).types[t]? with
-    | some (.enum ..) => return (jsonString c, 20)
-    | some (.union ..) =>
+    | some d@(.enum ..) => return (jsonString (ctorStr d c), 20)
+    | some d@(.union ..) =>
       let fs ← fs.mapM fun (n, e) => field n e
-      return (s!"\{ {", ".intercalate (s!"tag: {jsonString c}" :: fs)} }", 20)
+      return (s!"\{ {", ".intercalate (s!"tag: {jsonString (ctorStr d c)}" :: fs)} }", 20)
     | _ =>
       -- `{ x with f := v }` copies most fields of `x`: print `{ ...x, f: v }`
       let copied (x : String) : List String := fs.filterMap fun (n, e) =>
@@ -636,11 +644,12 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       (fun _ => pure (if et.nullable then s!"{x}.some" else x))
   | .except .. => twoWay s!"\"ok\" in {x}" "ok" "error" (fun f => pure s!"{x}.{f}") (fun f => pure s!"{x}.{f}")
   | .named n _ =>
-    let isEnum := match (← read).types[n]? with | some (.enum ..) => true | _ => false
+    let decl := (← read).types[n]?
+    let isEnum := match decl with | some (.enum ..) => true | _ => false
     let tag := if isEnum then x else s!"{x}.tag"
     let mut out := s!"{pad}switch ({tag}) \{\n"
     for .mk c bs b in arms do
-      out := out ++ s!"{pad1}case {jsonString c}: \{\n{← binds x bs b (ind := ind + 2)}{← block b (ind + 2)}"
+      out := out ++ s!"{pad1}case {jsonString ((decl.map (ctorStr · c)).getD c)}: \{\n{← binds x bs b (ind := ind + 2)}{← block b (ind + 2)}"
       out := out ++ (if terminates b then "" else s!"{pad1}  break;\n") ++ s!"{pad1}}\n"
     if let some b := dflt then
       out := out ++ s!"{pad1}default: \{\n{← block b (ind + 2)}"
@@ -690,11 +699,11 @@ def typeDecl (d : TypeDecl) : PM String := do
   | .struct _ ps fs =>
     let lines ← fields fs
     return s!"{exp}interface {name}{typeParams ps} \{\n{String.join (lines.map (s!"  {·};\n"))}}\n"
-  | .enum _ cs => return s!"{exp}type {name} = {" | ".intercalate (cs.map jsonString)};\n"
+  | .enum _ cs ts => return s!"{exp}type {name} = {" | ".intercalate (cs.map (jsonString ∘ enumTag cs ts))};\n"
   | .union _ ps cs =>
     let alts ← cs.mapM fun c => do
       let fs ← fields c.fields
-      return s!"  | \{ {"; ".intercalate (s!"readonly tag: {jsonString c.name}" :: fs)} }"
+      return s!"  | \{ {"; ".intercalate (s!"readonly tag: {jsonString c.jsonTag}" :: fs)} }"
     return s!"{exp}type {name}{typeParams ps} =\n{"\n".intercalate alts};\n"
 
 def fnDecl (f : FnDecl) : PM String := do

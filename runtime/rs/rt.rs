@@ -1751,6 +1751,7 @@ impl JsonParser<'_> {
             Some(b'{') => {
                 self.i += 1;
                 let mut kvs = Vec::new();
+                let mut seen = std::collections::HashSet::new();
                 self.ws();
                 if self.s.get(self.i) == Some(&b'}') {
                     self.i += 1;
@@ -1762,6 +1763,12 @@ impl JsonParser<'_> {
                         return self.fail("expected a key");
                     }
                     let k = String::from_utf16_lossy(&self.string()?);
+                    // Lean's parser rejects a repeated key (docs/design.md §3.5)
+                    if !seen.insert(k.clone()) {
+                        let mut q = String::new();
+                        json_str(&mut q, &k);
+                        return decode_error("$", format!("duplicate key {q} in an object"));
+                    }
                     self.ws();
                     if self.s.get(self.i) != Some(&b':') {
                         return self.fail("expected :");
@@ -2268,6 +2275,10 @@ pub fn except_codec<E: 'static, A: 'static>(e: Codec<E>, a: Codec<A>) -> Codec<R
         move |j: &JsonValue, path: &str| {
             let what = "{\"ok\": ...} or {\"error\": ...}";
             let o = decode_object(j, path, what)?;
+            // exactly one of the two (docs/design.md §3.5)
+            if member_of(o, "ok").is_some() && member_of(o, "error").is_some() {
+                return expected(path, what, Some(j));
+            }
             if let Some(x) = member_of(o, "ok") {
                 return da.decode_value(x, &key_path(path, "ok")).map(Ok);
             }

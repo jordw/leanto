@@ -82,6 +82,11 @@ def statusOf (axs : Array Name) : Status :=
     let bad := axs.filter (· ∉ standardAxioms)
     if bad.isEmpty then .proved else .badAxioms bad
 
+/-- Universe levels that are distinct parameters: a constant used at them
+is used at full generality. -/
+def generalLevels (ls : List Level) : Bool :=
+  ls.all (·.isParam) && (ls.eraseDups.length == ls.length)
+
 /-- Pair the specs of `specModule`s with theorems anywhere in the environment;
 check the axioms of those and of every theorem in `proofModule`s. -/
 def check (specModule proofModule : Name → Bool) : CoreM Report := do
@@ -95,17 +100,21 @@ def check (specModule proofModule : Name → Bool) : CoreM Report := do
       if isSpecName n && d.type.consumeMData == .sort .zero && specModule (moduleOf env n) then
         specs := specs.push n
     | .thmInfo t =>
-      if let .const s _ := t.type.consumeMData then
-        proofsOf := proofsOf.insert s ((proofsOf.getD s #[]).push n)
+      -- the spec itself, at universe parameters of the theorem's own (a
+      -- proof at `Spec.p.{0}` proves one instance of a polymorphic spec)
+      if let .const s ls := t.type.consumeMData then
+        if generalLevels ls then
+          proofsOf := proofsOf.insert s ((proofsOf.getD s #[]).push n)
       if !n.isInternalDetail && proofModule (moduleOf env n) then
         others := others.push n
     | _ => pure ()
   specs := specs.qsort Name.lt
   let mut infos := #[]
+  -- the proof reported for each spec; every other theorem of the proof
+  -- modules, a second proof of a spec among them, is checked on its own
   let mut proofs : NameSet := {}
   for s in specs do
     let candidates := (proofsOf.getD s #[]).qsort Name.lt
-    proofs := candidates.foldl (·.insert ·) proofs
     -- several proofs: report the best one
     let mut best : Option (Name × Array Name × Status) := none
     for p in candidates do
@@ -113,6 +122,7 @@ def check (specModule proofModule : Name → Bool) : CoreM Report := do
       let st := statusOf axs
       if best.isNone || (st.ok && !(best.map (·.2.2.ok)).getD false) then
         best := some (p, axs, st)
+    if let some (p, _) := best then proofs := proofs.insert p
     let info : SpecInfo := match best with
       | some (p, axs, st) => { name := s, module := moduleOf env s, proof := p, axioms := axs, status := st }
       | none =>

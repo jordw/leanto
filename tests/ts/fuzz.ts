@@ -15,7 +15,7 @@ type Probe = (text: string) => () => string;
 
 function probe<I, O>(inC: rt.Codec<I>, f: (x: I) => O, outC: rt.Codec<O>): Probe {
   return (text) => {
-    const x = inC.decode(JSON.parse(text));
+    const x = inC.decode(rt.parseJson(text));
     return () => JSON.stringify(outC.encode(f(x)));
   };
 }

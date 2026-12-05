@@ -555,16 +555,21 @@ vectors:
   JSON numbers; `UIntN` below 2^N.
 - `Bool` → boolean; `String` → string (a lone surrogate is rejected);
   `Char` → a string of one code point; `Unit` → `null`.
-- Structures → objects keyed by Lean field names (camelCase as written),
-  in declaration order; proof fields are left out.
-- Enums → strings. Unions → `{"tag": "<ctor>", ...fields}`. A field named
-  `tag` is written `tag_`, in structures and unions alike (as the TS
-  property is).
+- Structures → objects keyed by Lean field names exactly as written
+  (camelCase, and `get?`, `head!`, `x'` too, though the generated property
+  is `get_`), in declaration order; proof fields are left out.
+- Enums → strings. Unions → `{"tag": "<ctor>", ...fields}`. The strings are
+  Lean's constructor names as written (`on'`; in TypeScript and Python an
+  enum value is that string). A field named `tag` is written `tag_`, in
+  structures and unions alike (as the TS property is). Lower keeps Lean's
+  names in the IR next to the generated ones (`Field.key`, `Ctor.tag`, an
+  enum's `tags`), and every backend's codec writes those.
 - `Option` → `null` for `none`, the value for `some`; when the inner type's
   encoding can itself be `null` (`Unit`, `Option`) `some` boxes it as
   `{"some": ...}`. In TypeScript that is also the boxed value (§3.3), read
   and written by `rt.boxedOptionCodec`.
-- `Except` → `{"ok": value}` / `{"error": value}`.
+- `Except` → `{"ok": value}` / `{"error": value}`; an object with both is
+  rejected.
 - `List`/`Array` → arrays; `α × β` → a 2-element array (so `α × β × γ` is
   `[a, [b, c]]`).
 - `Std.HashMap` → an array of `[key, value]` pairs; `Std.HashSet` → an
@@ -574,6 +579,12 @@ vectors:
   `HashMap α Unit` as a set, so it is encoded as one.
 - Text is what `JSON.stringify` writes: no whitespace, only `"`, `\` and
   characters below U+0020 escaped (`\b \t \n \f \r`, else `\u00xx`).
+- An object with a repeated key is rejected, anywhere in the text (Lean's
+  `Json.parse` rejects it; `JSON.parse` would keep the last value, so two
+  parsers could read different values): every runtime's parser fails with
+  `$: duplicate key "k" in an object`. TypeScript decodes parsed values, so
+  JSON text from elsewhere goes through `rt.parseJson(text)` (`JSON.parse`
+  plus that check), not `JSON.parse`.
 - Decoders ignore object fields the type does not have, and throw an error
   naming the JSON path of the first malformed value (`$.items[2].qty:
   expected a Nat as a string of decimal digits, got the number 3`).
@@ -669,18 +680,64 @@ floats `let x := panic! …` into the branch that uses it and drops an unused
 one, so a panic whose value is not needed can print in the generated code
 and not in compiled Lean, never the reverse.)
 
-`@[implemented_by g]` on a user function `f`: the `early` LCNF (§3.1) is taken
-without the replacement, so ordinary code translates `f`'s own definition,
-the one proofs are about. The stored LCNF that do-blocks fall back to is
-taken after it, where calls of `f` are already calls of `g`; there a user
-`@[implemented_by]` is rejected with an error naming `f` and `g`, since Lean
-never checks that `g` agrees with `f`. *Trust boundary:* library code
+`@[implemented_by g]` on a user function `f`, reached by exported code (its
+definition, not only a proof, uses `f`): rejected, with an error naming `f`
+and `g`, before any LCNF is taken (`checkTrusted` in Leanto/Lower.lean).
+Proofs are about `f`, Lean runs `g` (`#eval`, compiled code, and so every
+conformance vector Lean computes) and never checks that they agree, so
+there is no consistent choice: translating `f` (what the `early` LCNF has)
+would make the generated code disagree with Lean's own runs, translating `g`
+(what the stored LCNF has, sometimes inlined so that no call names it) with
+the proofs. Replacements Lean generates itself (`T.ctorIdx` by
+`T.ctorIdx._impl` for every inductive) are Lean's code and trusted.
+
+The same walk over the kernel definitions behind each lowered user function
+(and, transitively, the user declarations they use) rejects two more
+things: a dependency on `sorryAx`, in a value or in a proof
+(`Nat53.mk (max53 + 1) (by sorry)` would lower to a value its type rules
+out), and a call of a function that a user `@[csimp]` lemma replaces when
+that lemma's proof uses `sorryAx` or an axiom beyond `propext`,
+`Classical.choice` and `Quot.sound` (LCNF has the replacement, so an
+unproved lemma would silently change the code). A user `@[csimp]` lemma
+proved with the standard axioms is trusted: it is a proof that the two
+functions are equal. Kernel definitions are not recursive, so the walk is a
+DAG traversal, cached per constant; library declarations are not walked
+(they cannot use user ones). *Trust boundary:* library code
 (`Init`, `Std`) is trusted. Its stored LCNF, `@[implemented_by]`
-replacements and `@[csimp]` lemmas are taken as they are, and its `@[extern]`
+replacements and `@[csimp]` lemmas are taken as they are (user `@[csimp]`
+lemmas, which may replace library functions too, are checked as above), and its `@[extern]`
 functions map to primitives that are written to match their Lean
 definitions (`String.compare`, for one, is redirected to a Lean definition,
 see `Leanto.Impl`). A library replacement that disagrees with its
 definition would be translated as the replacement.
+
+The definitions in `Leanto/Impl.lean` that Lower calls instead of a library
+function are inside this boundary too, so they are proved equal to the
+function they replace wherever Lean 4.36's string lemmas make it reasonable:
+Proofs/Impl.lean (checked by `#leanto_check_specs` with the other proofs, so
+no `sorry` or non-standard axiom) states, for every argument, that each of
+these is the library function, on a `String` and (with `Slice.copy`) on a
+`String.Slice`: `stringCompare` (`compare`); `stringStartsWith`,
+`stringEndsWith` (`startsWith`/`endsWith`/`isPrefixOf` with a `String` or
+`Slice` pattern) and their `Char` forms; `stringIsNat`, `stringToNat?`,
+`stringIsInt`, `stringToInt?`; `stringTake`, `stringDrop`, `stringTakeEnd`,
+`stringDropEnd`; with a predicate (`…P`) and with a `Char` (`…C`):
+`TakeWhile`, `DropWhile`, `TakeEndWhile`, `DropEndWhile`, `DropPrefix?`,
+`DropSuffix?`, `DropPrefix`, `DropSuffix`, `StartsWith`, `EndsWith`,
+`Contains`, `All`, `Split` (its `toList`); with a `String` pattern
+(`…S`): `DropPrefix?`, `DropSuffix?`, `DropPrefix`, `DropSuffix`;
+`stringTrimAscii`, `stringTrimAsciiStart`, `stringTrimAsciiEnd`; and, on
+`String` positions (not yet `String.Slice.Pos`), `rawGet?`, `rawGetBang`,
+`rawNext`, `posGet?`, `posGetBang`, `posNext?`, `posNextBang`, `pos?`,
+`posBang`, `sliceFrom`, `sliceTo`. Checked only by the conformance vectors
+(tests/vectors/Semantics.lean): `stringReplaceP`/`C` (the library has no
+lemmas about `replace`); the repeating `String`-pattern functions
+`stringTakeWhileS`, `stringDropWhileS`, `stringTakeEndWhileS`,
+`stringDropEndWhileS`, `stringAllS`; `stringSplitS` and the three
+`stringSplitInclusive` forms; the `…S` prefix functions with a `Slice`
+pattern; `posPrev`, `posPrev?`, `posPrevBang` (`Pos.Raw.prev` against the
+byte-level `Pos.prev`), `extract`, `slice?`, `sliceBang`; and every
+position function on `String.Slice.Pos` (offsets from the slice's start).
 
 The errors come at elaboration time (`Leanto/Check.lean`): `@[leanto]` is
 applied after compilation (`applicationTime := .afterCompilation`, so the
