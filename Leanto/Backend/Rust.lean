@@ -626,6 +626,9 @@ structure Ctx where
   ind : Nat := 0
   /-- The module's visibility (`IR.Module.hidden`). -/
   mod : Module := default
+  /-- Generic functions whose type parameters must be `Send + Sync +
+  'static` (`staticFns`). -/
+  staticFns : Std.HashSet Name := {}
 
 structure St where
   rtNames : Std.HashSet String := {}
@@ -2309,6 +2312,35 @@ partial def hasLambda (b : List Stmt) : Bool :=
     | .loop b => hasLambda b
     | _ => false
 
+/-- Does a type hold a function? -/
+def hasFnTy : Ty → Bool
+  | .fn .. => true
+  | .list t | .array t | .option t => hasFnTy t
+  | .except a b | .prod a b | .map a b => hasFnTy a || hasFnTy b
+  | .named _ as => as.any hasFnTy
+  | _ => false
+
+/-- The generic functions whose type parameters must be `Send + Sync +
+'static`: those that build a closure (closures are `Send + Sync`, and so
+must be what they capture) or take or return a function, and those that
+call such a function (`[BEq α]` code comparing `Option α` builds
+`instBEqOption inst`, a closure: its `α` must be `'static` too). -/
+def staticFns (fns : List FnDecl) : Std.HashSet Name := Id.run do
+  let generic : Std.HashSet Name := fns.foldl (fun s f => if f.typeParams.isEmpty then s else s.insert f.name) {}
+  let gfns := fns.filter (generic.contains ·.name)
+  let calls : Std.HashMap Name (List Name) :=
+    gfns.foldl (fun m f => m.insert f.name ((blockNames f.body).filter generic.contains)) {}
+  let mut out : Std.HashSet Name := gfns.foldl (fun s f =>
+    if hasLambda f.body || f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret then s.insert f.name else s) {}
+  let mut changed := true
+  while changed do
+    changed := false
+    for f in gfns do
+      if !out.contains f.name && (calls.getD f.name []).any out.contains then
+        out := out.insert f.name
+        changed := true
+  return out
+
 /-- Drop the arguments of self calls that pass parameter `i` on unchanged. -/
 partial def dropSelfArgs (self : Name) (ps : List String) : Expr → Expr
   | .call g as =>
@@ -2352,8 +2384,8 @@ def fnDecl (f : FnDecl) : PM String := do
       let id := if used.contains n then id else "_" ++ id
       let id := if assigned.contains n then "mut " ++ id else id
       pure s!"{id}: {← ty t}"
-    let static := hasLambda f.body || f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret
-    -- closures are `Send + Sync`, and so must be what they capture
+    let static := (← read).staticFns.contains f.name || hasLambda f.body ||
+      f.params.any (fun (_, t) => hasFnTy t) || hasFnTy f.ret
     let gen := typeParams f.typeParams (if static then ": Clone + Send + Sync + 'static" else ": Clone")
     let ret ← if f.ret == .unit then pure "" else do pure s!" -> {← ty f.ret}"
     let src := match f.source with
@@ -2361,13 +2393,6 @@ def fnDecl (f : FnDecl) : PM String := do
       | none => ""
     let vis := if (← read).mod.isHidden f.name then "pub(crate)" else "pub"
     return s!"/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
-where
-  hasFnTy : Ty → Bool
-    | .fn .. => true
-    | .list t | .array t | .option t => hasFnTy t
-    | .except a b | .prod a b | .map a b => hasFnTy a || hasFnTy b
-    | .named _ as => as.any hasFnTy
-    | _ => false
 
 def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
@@ -2477,11 +2502,12 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
       if codable.contains d.name && !tys.all (codableTy codable.contains) then
         codable := codable.erase d.name
         changed := true
+  let statics := staticFns (mods.toList.flatMap (·.fns))
   let mut files := #[]
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
-    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m }
+    let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m, staticFns := statics }
     files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .. import leanto_rt as rt
-from ..lean import BEq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string
+from ..lean import BEq, inst_b_eq_of_decidable_eq, inst_b_eq_option, inst_to_string_string, leanto_impl_string_to_nat_, list_elem_at_option_t, list_to_string
 
 __all__: list[str] = ["Holder_at_OptionT", "holder_at_option_t_codec", "holder_of_opts", "mk_holder", "parse_opts", "run_generic", "show_holder"]
 
@@ -30,7 +30,7 @@ class _Boxes[B]:
 
 
 def _holder_last_at_option_t[T](h: Holder_at_OptionT[T]) -> Holder_at_OptionT[T]:
-    """Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44)."""
+    """Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:54)."""
     x = h.all
     return Holder_at_OptionT(v=_last_of_at_option_t(x), all=x)
 
@@ -115,22 +115,52 @@ def _lookup_at_option_t[A, T](inst: BEq[A], k: A, x: tuple[tuple[A, T | None], .
 
 
 def _pick_at_option_t[T](sel: Callable[[tuple[T | None, ...]], rt.Some[T | None] | None], xs: tuple[T | None, ...]) -> rt.Some[T | None] | None:
-    """Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96)."""
+    """Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:106)."""
     return sel(xs)
 
 
 def _some_last_at_option_t[T](xs: tuple[T | None, ...]) -> rt.Some[rt.Some[T | None] | None] | None:
-    """Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75)."""
+    """Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:85)."""
     return _last_of_at_option_option_t(tuple(rt.Some(val) for val in xs))
 
 
 def _trail_step_at_option_t[T](t2: _Trail_at_OptionT[T], x: T | None) -> _Trail_at_OptionT[T]:
-    """Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:113)."""
+    """Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:123)."""
     return _Trail_at_OptionT(log=rt.array_push(t2.log, x), last=rt.Some(x))
 
 
+def _last_of[A](x: tuple[A, ...]) -> A | None:
+    """Lean: `Fixtures.GenericOption.lastOf` (Fixtures/GenericOption.lean:11)."""
+    i: int = 0
+    while True:
+        if i >= len(x):
+            return None
+        else:
+            head = x[i]
+            if i + 1 >= len(x):
+                return head
+            else:
+                i = i + 1
+                continue
+
+
+def _has_some[A](inst: BEq[A], x: A, xs: tuple[A | None, ...]) -> bool:
+    """Lean: `Fixtures.GenericOption.hasSome` (Fixtures/GenericOption.lean:31)."""
+    return list_elem_at_option_t(inst_b_eq_option(inst), x, xs)
+
+
+def _has_some_last[A](inst: BEq[A], xs: tuple[A, ...], ys: tuple[A | None, ...]) -> bool:
+    """Lean: `Fixtures.GenericOption.hasSomeLast` (Fixtures/GenericOption.lean:35)."""
+    x = _last_of(xs)
+    if x is None:
+        return False
+    else:
+        val = x
+        return _has_some(inst, val, ys)
+
+
 def _show_opt(x: int | None) -> str:
-    """Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)."""
+    """Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:41)."""
     if x is None:
         return "-"
     else:
@@ -139,7 +169,7 @@ def _show_opt(x: int | None) -> str:
 
 
 def _show_nested(x: rt.Some[int | None] | None) -> str:
-    """Lean: `Fixtures.GenericOption.showNested` (Fixtures/GenericOption.lean:35)."""
+    """Lean: `Fixtures.GenericOption.showNested` (Fixtures/GenericOption.lean:45)."""
     if x is None:
         return "none"
     else:
@@ -148,22 +178,22 @@ def _show_nested(x: rt.Some[int | None] | None) -> str:
 
 
 def mk_holder(xs: tuple[int | None, ...]) -> Holder_at_OptionT[int]:
-    """Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:47)."""
+    """Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:57)."""
     return _holder_last_at_option_t(Holder_at_OptionT(v=None, all=xs))
 
 
 def show_holder(h: Holder_at_OptionT[int]) -> str:
-    """Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50)."""
+    """Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:60)."""
     return "v=" + _show_nested(h.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in h.all))
 
 
 def _last_of_opts[B](xs: tuple[B | None, ...]) -> rt.Some[B | None] | None:
-    """Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60)."""
+    """Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:70)."""
     return _last_of_at_option_t(xs)
 
 
 def _last_of_opts2[C](xs: tuple[C | None, ...]) -> rt.Some[C | None] | None:
-    """Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63)."""
+    """Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:73)."""
     x = _last_of_opts(xs)
     if x is None:
         return x
@@ -176,52 +206,52 @@ def _last_of_opts2[C](xs: tuple[C | None, ...]) -> rt.Some[C | None] | None:
 
 
 def _last_two_opts[B](xs: tuple[B | None, ...]) -> tuple[rt.Some[B | None] | None, rt.Some[B | None] | None]:
-    """Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71)."""
+    """Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:81)."""
     return _last_two_at_option_t(xs)
 
 
 def _some_last[B](xs: tuple[B, ...]) -> rt.Some[B | None] | None:
-    """Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75)."""
+    """Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:85)."""
     return _last_of_at_option_t(tuple(val for val in xs))
 
 
 def _lookup_opt[K, D](inst: BEq[K], k2: K, ps: tuple[tuple[K, D | None], ...]) -> rt.Some[D | None] | None:
-    """Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79)."""
+    """Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:89)."""
     return _lookup_at_option_t(inst, k2, ps)
 
 
 def _holder_opts[B](xs: tuple[B | None, ...]) -> Holder_at_OptionT[B]:
-    """Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82)."""
+    """Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:92)."""
     return _holder_last_at_option_t(Holder_at_OptionT(v=None, all=xs))
 
 
 def holder_of_opts[B](xs: tuple[B | None, ...]) -> Holder_at_OptionT[B]:
-    """Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86)."""
+    """Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:96)."""
     return _holder_opts(xs)
 
 
 def _mk_boxes[B](xs: tuple[B | None, ...]) -> _Boxes[B]:
-    """Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94)."""
+    """Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:104)."""
     return _Boxes(inner=_holder_opts(xs), count=len(xs))
 
 
 def _pick_last[B](xs: tuple[B | None, ...]) -> rt.Some[B | None] | None:
-    """Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99)."""
+    """Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:109)."""
     return _pick_at_option_t(_last_of_at_option_t, xs)
 
 
 def _pick_mapped[B, C](f: Callable[[B], C], xs: tuple[B | None, ...]) -> rt.Some[C | None] | None:
-    """Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102)."""
+    """Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:112)."""
     return _pick_at_option_t(lambda ys: _last_acc_at_option_t(None, ys), tuple(rt.option_map(f, x3) for x3 in xs))
 
 
 def _trail_opts[B](xs: tuple[B | None, ...]) -> _Trail_at_OptionT[B]:
-    """Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)."""
+    """Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:126)."""
     return functools.reduce(_trail_step_at_option_t, xs, _Trail_at_OptionT(log=(), last=None))
 
 
 def _trail_loop[B](t: _Trail_at_OptionT[B], x: tuple[B | None, ...]) -> _Trail_at_OptionT[B]:
-    """Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121)."""
+    """Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:131)."""
     i: int = 0
     while True:
         if i >= len(x):
@@ -233,12 +263,12 @@ def _trail_loop[B](t: _Trail_at_OptionT[B], x: tuple[B | None, ...]) -> _Trail_a
 
 
 def _show_trail(t: _Trail_at_OptionT[int]) -> str:
-    """Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:126)."""
+    """Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:136)."""
     return list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in t.log)) + " " + _show_nested(t.last)
 
 
 def _show_nested3(x: rt.Some[rt.Some[int | None] | None] | None) -> str:
-    """Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:129)."""
+    """Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:139)."""
     if x is None:
         return "none"
     else:
@@ -247,13 +277,13 @@ def _show_nested3(x: rt.Some[rt.Some[int | None] | None] | None) -> str:
 
 
 def _show_boxes(b: _Boxes[int]) -> str:
-    """Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)."""
+    """Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:143)."""
     x8 = b.inner
     return "count=" + str(b.count) + " v=" + _show_nested(x8.v) + " all=" + list_to_string(inst_to_string_string(), tuple(_show_opt(a) for a in x8.all))
 
 
 def _parse_opt(s: str) -> int | None:
-    """Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:136)."""
+    """Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:146)."""
     if s == "-":
         return None
     else:
@@ -261,7 +291,7 @@ def _parse_opt(s: str) -> int | None:
 
 
 def parse_opts(arg: str) -> tuple[int | None, ...]:
-    """Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:138)."""
+    """Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:148)."""
     if arg == "":
         return ()
     else:
@@ -269,7 +299,7 @@ def parse_opts(arg: str) -> tuple[int | None, ...]:
 
 
 def run_generic(w: str, arg: str) -> str:
-    """Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:142)."""
+    """Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:152)."""
     x18: BEq[str] = BEq(beq=lambda a, b: a == b)
     xs = parse_opts(arg)
     if w == "last":
@@ -328,6 +358,23 @@ def run_generic(w: str, arg: str) -> str:
         return _show_nested(_pick_last(xs))
     elif w == "pickMapped":
         return _show_nested(_pick_mapped(lambda x: x + 10, xs))
+    elif w == "hasSome":
+        x124: BEq[int] = inst_b_eq_of_decidable_eq(lambda a, b: a == b)
+        y: str
+        if _has_some(x124, 3, xs):
+            y = "true"
+        else:
+            y = "false"
+        y2: str
+        if _has_some_last(x124, rt.filter_map(lambda a2: a2, xs), xs):
+            y2 = "true"
+        else:
+            y2 = "false"
+        x137 = y + " " + y2 + " "
+        if _has_some_last(x124, rt.list_cons(7, ()), xs):
+            return x137 + "true"
+        else:
+            return x137 + "false"
     elif w == "trail":
         return _show_trail(_trail_opts(xs))
     elif w == "trailKeep":

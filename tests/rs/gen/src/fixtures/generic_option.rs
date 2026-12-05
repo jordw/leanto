@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use crate::rt::{self, List, Nat};
-use crate::lean::{BEq, inst_to_string_string, leanto_impl_string_to_nat_, list_to_string};
+use crate::lean::{BEq, inst_b_eq_of_decidable_eq, inst_b_eq_option, inst_to_string_string, leanto_impl_string_to_nat_, list_elem_at_option_t, list_to_string};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HolderAtOptionT<T> {
@@ -47,7 +47,7 @@ pub fn holder_at_option_t_codec<T: 'static>(c_t: crate::rt::Codec<T>) -> crate::
     )
 }
 
-/// Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:44)
+/// Lean: `Fixtures.GenericOption.holderLast._boxed.OptionT` (Fixtures/GenericOption.lean:54)
 pub(crate) fn holder_last_at_option_t<T: Clone>(h: HolderAtOptionT<T>) -> HolderAtOptionT<T> {
     HolderAtOptionT { v: last_of_at_option_t(h.all.clone()), all: h.all.clone() }
 }
@@ -140,22 +140,54 @@ pub(crate) fn lookup_at_option_t<A: Clone, T: Clone>(inst: BEq<A>, k: A, x: List
     }
 }
 
-/// Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:96)
+/// Lean: `Fixtures.GenericOption.pick._boxed.OptionT` (Fixtures/GenericOption.lean:106)
 pub(crate) fn pick_at_option_t<T: Clone + Send + Sync + 'static>(sel: Arc<dyn Fn(List<Option<T>>) -> Option<Option<T>> + Send + Sync>, xs: List<Option<T>>) -> Option<Option<T>> {
     sel(xs)
 }
 
-/// Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:75)
+/// Lean: `Fixtures.GenericOption.someLast._boxed.OptionT` (Fixtures/GenericOption.lean:85)
 pub(crate) fn some_last_at_option_t<T: Clone + Send + Sync + 'static>(xs: List<Option<T>>) -> Option<Option<Option<T>>> {
     last_of_at_option_option_t(xs.map(|val| Some(val)))
 }
 
-/// Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:113)
+/// Lean: `Fixtures.GenericOption.trailStep._boxed.OptionT` (Fixtures/GenericOption.lean:123)
 pub(crate) fn trail_step_at_option_t<T: Clone>(t2: TrailAtOptionT<T>, x: Option<T>) -> TrailAtOptionT<T> {
     TrailAtOptionT { log: t2.log.push(x.clone()), last: Some(x.clone()) }
 }
 
-/// Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:31)
+/// Lean: `Fixtures.GenericOption.lastOf` (Fixtures/GenericOption.lean:11)
+pub(crate) fn last_of<A: Clone>(x: List<A>) -> Option<A> {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return None;
+        } else {
+            let head = x[i].clone();
+            if i + 1 >= x.len() {
+                return Some(head);
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.hasSome` (Fixtures/GenericOption.lean:31)
+pub(crate) fn has_some<A: Clone + Send + Sync + 'static>(inst: BEq<A>, x: A, xs: List<Option<A>>) -> bool {
+    list_elem_at_option_t(inst_b_eq_option(inst), Some(x), xs)
+}
+
+/// Lean: `Fixtures.GenericOption.hasSomeLast` (Fixtures/GenericOption.lean:35)
+pub(crate) fn has_some_last<A: Clone + Send + Sync + 'static>(inst: BEq<A>, xs: List<A>, ys: List<Option<A>>) -> bool {
+    let x = last_of(xs);
+    match x {
+        None => false,
+        Some(val) => has_some(inst, val, ys),
+    }
+}
+
+/// Lean: `Fixtures.GenericOption.showOpt` (Fixtures/GenericOption.lean:41)
 pub(crate) fn show_opt(x: Option<Nat>) -> String {
     match x {
         None => String::from("-"),
@@ -163,7 +195,7 @@ pub(crate) fn show_opt(x: Option<Nat>) -> String {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.showNested` (Fixtures/GenericOption.lean:35)
+/// Lean: `Fixtures.GenericOption.showNested` (Fixtures/GenericOption.lean:45)
 pub(crate) fn show_nested(x: Option<Option<Nat>>) -> String {
     match x {
         None => String::from("none"),
@@ -171,22 +203,22 @@ pub(crate) fn show_nested(x: Option<Option<Nat>>) -> String {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:47)
+/// Lean: `Fixtures.GenericOption.mkHolder` (Fixtures/GenericOption.lean:57)
 pub fn mk_holder(xs: List<Option<Nat>>) -> HolderAtOptionT<Nat> {
     holder_last_at_option_t(HolderAtOptionT { v: None, all: xs })
 }
 
-/// Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:50)
+/// Lean: `Fixtures.GenericOption.showHolder` (Fixtures/GenericOption.lean:60)
 pub fn show_holder(h: HolderAtOptionT<Nat>) -> String {
     String::from("v=") + &show_nested(h.v) + " all=" + &list_to_string(inst_to_string_string(), h.all.map(show_opt))
 }
 
-/// Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:60)
+/// Lean: `Fixtures.GenericOption.lastOfOpts` (Fixtures/GenericOption.lean:70)
 pub(crate) fn last_of_opts<B: Clone>(xs: List<Option<B>>) -> Option<Option<B>> {
     last_of_at_option_t(xs)
 }
 
-/// Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:63)
+/// Lean: `Fixtures.GenericOption.lastOfOpts2` (Fixtures/GenericOption.lean:73)
 pub(crate) fn last_of_opts2<C: Clone>(xs: List<Option<C>>) -> Option<Option<C>> {
     let x = last_of_opts(xs.clone());
     match x.clone() {
@@ -197,52 +229,52 @@ pub(crate) fn last_of_opts2<C: Clone>(xs: List<Option<C>>) -> Option<Option<C>> 
     }
 }
 
-/// Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:71)
+/// Lean: `Fixtures.GenericOption.lastTwoOpts` (Fixtures/GenericOption.lean:81)
 pub(crate) fn last_two_opts<B: Clone>(xs: List<Option<B>>) -> (Option<Option<B>>, Option<Option<B>>) {
     last_two_at_option_t(xs)
 }
 
-/// Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:75)
+/// Lean: `Fixtures.GenericOption.someLast` (Fixtures/GenericOption.lean:85)
 pub(crate) fn some_last<B: Clone + Send + Sync + 'static>(xs: List<B>) -> Option<Option<B>> {
     last_of_at_option_t(xs.map(|val| Some(val)))
 }
 
-/// Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:79)
+/// Lean: `Fixtures.GenericOption.lookupOpt` (Fixtures/GenericOption.lean:89)
 pub(crate) fn lookup_opt<K: Clone, D: Clone>(inst: BEq<K>, k2: K, ps: List<(K, Option<D>)>) -> Option<Option<D>> {
     lookup_at_option_t(inst, k2, ps)
 }
 
-/// Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:82)
+/// Lean: `Fixtures.GenericOption.holderOpts` (Fixtures/GenericOption.lean:92)
 pub(crate) fn holder_opts<B: Clone>(xs: List<Option<B>>) -> HolderAtOptionT<B> {
     holder_last_at_option_t(HolderAtOptionT { v: None, all: xs })
 }
 
-/// Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:86)
+/// Lean: `Fixtures.GenericOption.holderOfOpts` (Fixtures/GenericOption.lean:96)
 pub fn holder_of_opts<B: Clone>(xs: List<Option<B>>) -> HolderAtOptionT<B> {
     holder_opts(xs)
 }
 
-/// Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:94)
+/// Lean: `Fixtures.GenericOption.mkBoxes` (Fixtures/GenericOption.lean:104)
 pub(crate) fn mk_boxes<B: Clone>(xs: List<Option<B>>) -> Boxes<B> {
     Boxes { inner: holder_opts(xs.clone()), count: xs.length() }
 }
 
-/// Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:99)
+/// Lean: `Fixtures.GenericOption.pickLast` (Fixtures/GenericOption.lean:109)
 pub(crate) fn pick_last<B: Clone + Send + Sync + 'static>(xs: List<Option<B>>) -> Option<Option<B>> {
     pick_at_option_t(Arc::new(last_of_at_option_t) as Arc<dyn Fn(List<Option<B>>) -> Option<Option<B>> + Send + Sync>, xs)
 }
 
-/// Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:102)
+/// Lean: `Fixtures.GenericOption.pickMapped` (Fixtures/GenericOption.lean:112)
 pub(crate) fn pick_mapped<B: Clone + Send + Sync + 'static, C: Clone + Send + Sync + 'static>(f: Arc<dyn Fn(B) -> C + Send + Sync>, xs: List<Option<B>>) -> Option<Option<C>> {
     pick_at_option_t(Arc::new(move |ys: List<Option<C>>| last_acc_at_option_t(None, ys)) as Arc<dyn Fn(List<Option<C>>) -> Option<Option<C>> + Send + Sync>, xs.map(|x3| x3.map(f.as_ref())))
 }
 
-/// Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:116)
+/// Lean: `Fixtures.GenericOption.trailOpts` (Fixtures/GenericOption.lean:126)
 pub(crate) fn trail_opts<B: Clone + Send + Sync + 'static>(xs: List<Option<B>>) -> TrailAtOptionT<B> {
     xs.fold(TrailAtOptionT { log: List::new(), last: None }, trail_step_at_option_t)
 }
 
-/// Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:121)
+/// Lean: `Fixtures.GenericOption.trailLoop` (Fixtures/GenericOption.lean:131)
 pub(crate) fn trail_loop<B: Clone>(mut t: TrailAtOptionT<B>, x: List<Option<B>>) -> TrailAtOptionT<B> {
     let mut i = 0;
     loop {
@@ -256,12 +288,12 @@ pub(crate) fn trail_loop<B: Clone>(mut t: TrailAtOptionT<B>, x: List<Option<B>>)
     }
 }
 
-/// Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:126)
+/// Lean: `Fixtures.GenericOption.showTrail` (Fixtures/GenericOption.lean:136)
 pub(crate) fn show_trail(t: TrailAtOptionT<Nat>) -> String {
     list_to_string(inst_to_string_string(), t.log.map(show_opt)) + " " + &show_nested(t.last)
 }
 
-/// Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:129)
+/// Lean: `Fixtures.GenericOption.showNested3` (Fixtures/GenericOption.lean:139)
 pub(crate) fn show_nested3(x: Option<Option<Option<Nat>>>) -> String {
     match x {
         None => String::from("none"),
@@ -269,22 +301,22 @@ pub(crate) fn show_nested3(x: Option<Option<Option<Nat>>>) -> String {
     }
 }
 
-/// Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:133)
+/// Lean: `Fixtures.GenericOption.showBoxes` (Fixtures/GenericOption.lean:143)
 pub(crate) fn show_boxes(b: Boxes<Nat>) -> String {
     String::from("count=") + &b.count.to_string() + " v=" + &show_nested(b.inner.v) + " all=" + &list_to_string(inst_to_string_string(), b.inner.all.map(show_opt))
 }
 
-/// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:136)
+/// Lean: `Fixtures.GenericOption.parseOpt` (Fixtures/GenericOption.lean:146)
 pub(crate) fn parse_opt(s: String) -> Option<Nat> {
     if s == "-" { None } else { leanto_impl_string_to_nat_(s) }
 }
 
-/// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:138)
+/// Lean: `Fixtures.GenericOption.parseOpts` (Fixtures/GenericOption.lean:148)
 pub fn parse_opts(arg: String) -> List<Option<Nat>> {
     if arg.is_empty() { List::new() } else { rt::str_split_on(&arg, &String::from(",")).map(parse_opt) }
 }
 
-/// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:142)
+/// Lean: `Fixtures.GenericOption.runGeneric` (Fixtures/GenericOption.lean:152)
 pub fn run_generic(w: String, arg: String) -> String {
     let x18 = BEq { beq: Arc::new(move |a: String, b: String| a == b) };
     let xs = parse_opts(arg);
@@ -313,7 +345,13 @@ pub fn run_generic(w: String, arg: String) -> String {
             let snd = x4.1;
             (String::from("k") + &snd.to_string(), fst)
         })))
-    } else if w == "holderOpts" { show_holder(holder_of_opts(xs)) } else if w == "boxes" { show_boxes(mk_boxes(xs)) } else if w == "pickLast" { show_nested(pick_last(xs)) } else if w == "pickMapped" { show_nested(pick_mapped(Arc::new(move |x: Nat| x + 10), xs)) } else if w == "trail" { show_trail(trail_opts(xs)) } else if w == "trailKeep" {
+    } else if w == "holderOpts" { show_holder(holder_of_opts(xs)) } else if w == "boxes" { show_boxes(mk_boxes(xs)) } else if w == "pickLast" { show_nested(pick_last(xs)) } else if w == "pickMapped" { show_nested(pick_mapped(Arc::new(move |x: Nat| x + 10), xs)) } else if w == "hasSome" {
+        let x124 = inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b));
+        let y = if has_some(x124.clone(), Nat::from(3), xs.clone()) { String::from("true") } else { String::from("false") };
+        let y2 = if has_some_last(x124.clone(), xs.clone().filter_map(|a2| a2), xs.clone()) { String::from("true") } else { String::from("false") };
+        let x137 = y + " " + &y2 + " ";
+        if has_some_last(x124, List::cons(Nat::from(7), List::new()), xs) { x137 + "true" } else { x137 + "false" }
+    } else if w == "trail" { show_trail(trail_opts(xs)) } else if w == "trailKeep" {
         let t = trail_opts(xs);
         let u = trail_step_at_option_t(t.clone(), Some(Nat::from(9)));
         show_trail(u) + " | " + &show_trail(t)

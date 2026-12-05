@@ -65,6 +65,22 @@ type StdLegacyRange struct {
 	Step  rt.Nat
 }
 
+// ListElemAtOptionT is Lean's `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774).
+func ListElemAtOptionT[T any](inst BEq[rt.Option[T]], a rt.Option[T], x []rt.Option[T]) bool {
+	i := 0
+	for {
+		if i >= len(x) {
+			return false
+		}
+		head := x[i]
+		x4 := inst.Beq(a, head)
+		if x4 {
+			return x4
+		}
+		i = i + 1
+	}
+}
+
 // OptionBindAtOptionT is Lean's `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100).
 func OptionBindAtOptionT[B, T any](x rt.Option[rt.Option[T]], x2 func(rt.Option[T]) rt.Option[B]) rt.Option[B] {
 	if x.IsNone() {
@@ -167,6 +183,13 @@ func SubstringRawBsize(x SubstringRaw) rt.Nat {
 // StringToRawSubstring is Lean's `String.toRawSubstring` (Init/Prelude.lean:3801).
 func StringToRawSubstring(s string) SubstringRaw {
 	return SubstringRaw{Str: s, StartPos: rt.NatOf(0), StopPos: rt.StrUtf8Size(s)}
+}
+
+// InstBEqOption is Lean's `instBEqOption` (Init/Core.lean:19).
+func InstBEqOption[A any](inst BEq[A]) BEq[rt.Option[A]] {
+	return BEq[rt.Option[A]]{Beq: func(x rt.Option[A], x2 rt.Option[A]) bool {
+		return InstBEqOptionBeq(inst, x, x2)
+	}}
 }
 
 // InstBEqOptionBeq is Lean's `instBEqOption.beq` (Init/Core.lean:19).

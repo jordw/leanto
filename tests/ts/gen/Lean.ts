@@ -32,6 +32,25 @@ export type Ordering = "lt" | "eq" | "gt";
   readonly step: bigint;
 }
 
+/** Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774) */
+/** @internal */ export function List_elem_at_OptionT<T>(inst: BEq<T | null>, a: T | null, x: ReadonlyArray<T | null>): boolean {
+  let i: number = 0;
+  while (true) {
+    if (i >= x.length) {
+      return false;
+    } else {
+      const head: T | null = x[i]!;
+      const x4 = inst.beq(a, head);
+      if (x4) {
+        return x4;
+      } else {
+        i = i + 1;
+        continue;
+      }
+    }
+  }
+}
+
 /** Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100) */
 /** @internal */ export function Option_bind_at_OptionT<B, T>(x: rt.Some<T | null> | null, x2: ((a0: T | null) => B | null)): B | null {
   if (x === null) {
@@ -140,6 +159,11 @@ export type Ordering = "lt" | "eq" | "gt";
 /** Lean: `String.toRawSubstring` (Init/Prelude.lean:3801) */
 /** @internal */ export function String_toRawSubstring(s: string): Substring_Raw {
   return { str: s, startPos: 0n, stopPos: rt.strUtf8Size(s) };
+}
+
+/** Lean: `instBEqOption` (Init/Core.lean:19) */
+/** @internal */ export function instBEqOption<A>(inst: BEq<A>): BEq<A | null> {
+  return { beq: (x: A | null, x2: A | null): boolean => instBEqOption_beq(inst, x, x2) };
 }
 
 /** Lean: `instBEqOption.beq` (Init/Core.lean:19) */

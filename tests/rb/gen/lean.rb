@@ -21,6 +21,25 @@ module Lean
 
   module_function
 
+  # Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774)
+  def list_elem_at_option_t(inst, a, x)
+    i = 0
+    while true
+      if i >= x.length
+        return false
+      else
+        head = x[i]
+        x4 = inst.beq.(a, head)
+        if x4
+          return x4
+        else
+          i = i + 1
+          next
+        end
+      end
+    end
+  end
+
   # Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)
   def option_bind_at_option_t(x, x2)
     if x.nil?
@@ -129,6 +148,11 @@ module Lean
   # Lean: `String.toRawSubstring` (Init/Prelude.lean:3801)
   def string_to_raw_substring(s)
     Substring_Raw.new(str: s, start_pos: 0, stop_pos: Leanto::Rt.string_utf8_size(s))
+  end
+
+  # Lean: `instBEqOption` (Init/Core.lean:19)
+  def inst_b_eq_option(inst)
+    BEq.new(beq: ->(x, x2) { inst_b_eq_option_beq(inst, x, x2) })
   end
 
   # Lean: `instBEqOption.beq` (Init/Core.lean:19)

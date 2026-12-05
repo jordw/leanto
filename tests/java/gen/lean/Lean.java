@@ -61,6 +61,25 @@ public final class Lean {
   /** Lean: `Std.Legacy.Range` */
   public record Std_Legacy_Range(BigInteger start, BigInteger stop, BigInteger step) {}
 
+  /** Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774) */
+  public static <T> boolean List_elem_at_OptionT(BEq<Optional<T>> inst, Optional<T> a, List<Optional<T>> x) {
+    int i = 0;
+    while (true) {
+      if (i >= x.size()) {
+        return false;
+      } else {
+        Optional<T> head = x.get(i);
+        boolean x4 = inst.beq().apply(a, head);
+        if (x4) {
+          return x4;
+        } else {
+          i = i + 1;
+          continue;
+        }
+      }
+    }
+  }
+
   /** Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100) */
   public static <B, T> Optional<B> Option_bind_at_OptionT(Optional<Optional<T>> x, Function<Optional<T>, Optional<B>> x2) {
     if (x.isEmpty()) {
@@ -170,6 +189,11 @@ public final class Lean {
   /** Lean: `String.toRawSubstring` (Init/Prelude.lean:3801) */
   public static Substring_Raw String_toRawSubstring(String s) {
     return new Substring_Raw(s, BigInteger.ZERO, Rt.stringUtf8Size(s));
+  }
+
+  /** Lean: `instBEqOption` (Init/Core.lean:19) */
+  public static <A> BEq<Optional<A>> instBEqOption(BEq<A> inst) {
+    return new BEq<>((Optional<A> x, Optional<A> x2) -> instBEqOption_beq(inst, x, x2));
   }
 
   /** Lean: `instBEqOption.beq` (Init/Core.lean:19) */

@@ -39,8 +39,8 @@
      {"ty": "nat", "name": "step"}]}],
   "shared":
   {"instToStringString":
-   ["Fixtures.GenericOption",
-    "Fixtures.NestedOption",
+   ["Fixtures.NestedOption",
+    "Fixtures.GenericOption",
     "Fixtures.ArrayLoops",
     "Fixtures.Aliasing"],
    "instToStringProd": ["Fixtures.ArrayLoops"],
@@ -60,21 +60,23 @@
     "Fixtures.NestedOption",
     "Fixtures.Cases",
     "Fixtures.Semantics"],
+   "instBEqOption": ["Fixtures.GenericOption"],
    "instBEqOfDecidableEq":
    ["Fixtures.Strs",
     "Fixtures.Classes",
     "Examples.Money",
     "Fixtures.NestedOption",
     "Fixtures.Cases",
-    "Fixtures.Semantics"],
+    "Fixtures.Semantics",
+    "Fixtures.GenericOption"],
    "ToString":
    ["Fixtures.Literals",
     "Fixtures.ArrayLoops",
     "Fixtures.StrPos",
     "Fixtures.Aliasing",
     "Fixtures.Cases",
-    "Fixtures.GenericOption",
-    "Fixtures.NestedOption"],
+    "Fixtures.NestedOption",
+    "Fixtures.GenericOption"],
    "Substring.Raw.toString": ["Fixtures.StrPos"],
    "Substring.Raw.takeWhile": ["Fixtures.StrPos"],
    "Substring.Raw.posOf": ["Fixtures.StrPos"],
@@ -100,8 +102,8 @@
    "Option.bind": ["Fixtures.Lib"],
    "List.toString":
    ["Fixtures.Literals",
-    "Fixtures.GenericOption",
     "Fixtures.NestedOption",
+    "Fixtures.GenericOption",
     "Fixtures.ArrayLoops",
     "Fixtures.StrPos",
     "Fixtures.Aliasing",
@@ -118,6 +120,7 @@
    "List.foldl._at_.Array.appendList.spec_0": ["Examples.Semver"],
    "List.flatMapTR": ["Fixtures.StrPos", "Fixtures.Trees"],
    "List.findIdx?.go": ["Fixtures.Regress"],
+   "List.elem._boxed.OptionT": ["Fixtures.GenericOption"],
    "List.dropWhile": ["Fixtures.Strs", "Examples.Money"],
    "List.beq": ["Examples.Money", "Fixtures.Semantics"],
    "Leanto.Impl.stringTrimAsciiEnd": ["Fixtures.Strs"],
@@ -187,6 +190,7 @@
    "ToString",
    "String.Legacy.Iterator",
    "Std.Legacy.Range",
+   "List.elem._boxed.OptionT",
    "Option.bind._boxed.OptionT",
    "instInhabitedBool",
    "instBEqOfDecidableEq",
@@ -197,6 +201,7 @@
    "instDecidableEqList",
    "Substring.Raw.bsize",
    "String.toRawSubstring",
+   "instBEqOption",
    "instBEqOption.beq",
    "Option.bind",
    "Option.join",
@@ -291,7 +296,66 @@
    "Leanto.Impl.stringSplitS",
    "Leanto.Impl.stringSplitInclusiveS"],
   "fns":
-  [{"typeParams": ["b", "t"],
+  [{"typeParams": ["t"],
+    "source": {"line": 774, "file": "Init/Data/List/Basic.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty":
+      {"name": "BEq",
+       "k": "named",
+       "args": [{"of": {"name": "t", "k": "var"}, "k": "option"}]},
+      "name": "inst"},
+     {"ty": {"of": {"name": "t", "k": "var"}, "k": "option"}, "name": "a"},
+     {"ty":
+      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "x"}],
+    "name": "List.elem._boxed.OptionT",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"of": {"name": "t", "k": "var"}, "k": "option"},
+          "name": "head",
+          "k": "let"},
+         {"value":
+          {"k": "apply",
+           "fn":
+           {"of": {"name": "inst", "k": "var"}, "k": "field", "field": "beq"},
+           "args": [{"name": "a", "k": "var"}, {"name": "head", "k": "var"}]},
+          "ty": "bool",
+          "name": "x4",
+          "k": "let"},
+         {"then": [{"value": {"name": "x4", "k": "var"}, "k": "return"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond": {"name": "x4", "k": "var"}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["b", "t"],
     "source": {"line": 100, "file": "Init/Data/Option/Basic.lean", "col": 1},
     "ret": {"of": {"name": "b", "k": "var"}, "k": "option"},
     "params":
@@ -650,6 +714,40 @@
          "k": "prim",
          "args": [{"name": "s", "k": "var"}]},
         "startPos": {"lit": {"value": "0", "k": "nat"}, "k": "lit"}}},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 19, "file": "Init/Core.lean", "col": 19},
+    "ret":
+    {"name": "BEq",
+     "k": "named",
+     "args": [{"of": {"name": "a", "k": "var"}, "k": "option"}]},
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"}],
+    "name": "instBEqOption",
+    "exported": false,
+    "body":
+    [{"value":
+      {"ty": "BEq",
+       "k": "construct",
+       "ctor": "mk",
+       "args":
+       {"beq":
+        {"ret": "bool",
+         "params":
+         [{"ty": {"of": {"name": "a", "k": "var"}, "k": "option"}, "name": "x"},
+          {"ty": {"of": {"name": "a", "k": "var"}, "k": "option"},
+           "name": "x2"}],
+         "k": "lambda",
+         "body":
+         [{"value":
+           {"k": "call",
+            "fn": "instBEqOption.beq",
+            "args":
+            [{"name": "inst", "k": "var"},
+             {"name": "x", "k": "var"},
+             {"name": "x2", "k": "var"}]},
+           "k": "return"}]}}},
       "k": "return"}]},
    {"typeParams": ["a"],
     "source": {"line": 19, "file": "Init/Core.lean", "col": 19},
@@ -34437,6 +34535,9 @@
    "Fixtures.GenericOption.pick._boxed.OptionT",
    "Fixtures.GenericOption.someLast._boxed.OptionT",
    "Fixtures.GenericOption.trailStep._boxed.OptionT",
+   "Fixtures.GenericOption.lastOf",
+   "Fixtures.GenericOption.hasSome",
+   "Fixtures.GenericOption.hasSomeLast",
    "Fixtures.GenericOption.showOpt",
    "Fixtures.GenericOption.showNested",
    "Fixtures.GenericOption.lastOfOpts",
@@ -34456,7 +34557,7 @@
    "Fixtures.GenericOption.parseOpt"],
   "fns":
   [{"typeParams": ["t"],
-    "source": {"line": 44, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 54, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
      "k": "named",
@@ -34829,7 +34930,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": ["t"],
-    "source": {"line": 96, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 106, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
@@ -34852,7 +34953,7 @@
        "args": [{"name": "xs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": ["t"],
-    "source": {"line": 75, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 85, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"of":
      {"of": {"of": {"name": "t", "k": "var"}, "k": "option"}, "k": "option"},
@@ -34887,7 +34988,7 @@
           {"name": "xs", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": ["t"],
-    "source": {"line": 113, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 123, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"name": "Fixtures.GenericOption.Trail._boxed.OptionT",
      "k": "named",
@@ -34918,8 +35019,129 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}]}}},
       "k": "return"}]},
-   {"typeParams": [],
+   {"typeParams": ["a"],
+    "source": {"line": 11, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret": {"of": {"name": "a", "k": "var"}, "k": "option"},
+    "params":
+    [{"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "x"}],
+    "name": "Fixtures.GenericOption.lastOf",
+    "exported": false,
+    "body":
+    [{"value": {"op": "index_zero", "k": "prim", "args": []},
+      "ty": "index",
+      "name": "i",
+      "k": "var"},
+     {"k": "loop",
+      "body":
+      [{"then":
+        [{"value": {"op": "option_none", "k": "prim", "args": []},
+          "k": "return"}],
+        "k": "if",
+        "else":
+        [{"value":
+          {"op": "list_at",
+           "k": "prim",
+           "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]},
+          "ty": {"name": "a", "k": "var"},
+          "name": "head",
+          "k": "let"},
+         {"then":
+          [{"value":
+            {"op": "option_some",
+             "k": "prim",
+             "args": [{"name": "head", "k": "var"}]},
+            "k": "return"}],
+          "k": "if",
+          "else":
+          [{"targets":
+            {"i":
+             {"op": "index_add",
+              "k": "prim",
+              "args":
+              [{"name": "i", "k": "var"},
+               {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}},
+            "k": "assign"},
+           {"k": "continue"}],
+          "cond":
+          {"op": "list_done",
+           "k": "prim",
+           "args":
+           [{"name": "x", "k": "var"},
+            {"op": "index_add",
+             "k": "prim",
+             "args":
+             [{"name": "i", "k": "var"},
+              {"lit": {"value": "1", "k": "nat"}, "k": "lit"}]}]}}],
+        "cond":
+        {"op": "list_done",
+         "k": "prim",
+         "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
+   {"typeParams": ["a"],
     "source": {"line": 31, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"name": "a", "k": "var"}, "name": "x"},
+     {"ty":
+      {"of": {"of": {"name": "a", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "xs"}],
+    "name": "Fixtures.GenericOption.hasSome",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "List.elem._boxed.OptionT",
+       "args":
+       [{"k": "call",
+         "fn": "instBEqOption",
+         "args": [{"name": "inst", "k": "var"}]},
+        {"op": "option_some", "k": "prim", "args": [{"name": "x", "k": "var"}]},
+        {"name": "xs", "k": "var"}]},
+      "k": "return"}]},
+   {"typeParams": ["a"],
+    "source": {"line": 35, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "ret": "bool",
+    "params":
+    [{"ty": {"name": "BEq", "k": "named", "args": [{"name": "a", "k": "var"}]},
+      "name": "inst"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "list"}, "name": "xs"},
+     {"ty":
+      {"of": {"of": {"name": "a", "k": "var"}, "k": "option"}, "k": "list"},
+      "name": "ys"}],
+    "name": "Fixtures.GenericOption.hasSomeLast",
+    "exported": false,
+    "body":
+    [{"value":
+      {"k": "call",
+       "fn": "Fixtures.GenericOption.lastOf",
+       "args": [{"name": "xs", "k": "var"}]},
+      "ty": {"of": {"name": "a", "k": "var"}, "k": "option"},
+      "name": "x",
+      "k": "let"},
+     {"ty": {"of": {"name": "a", "k": "var"}, "k": "option"},
+      "scrut": {"name": "x", "k": "var"},
+      "k": "match",
+      "default": null,
+      "arms":
+      [{"ctor": "none",
+        "body":
+        [{"value": {"lit": {"value": false, "k": "bool"}, "k": "lit"},
+          "k": "return"}],
+        "binds": {}},
+       {"ctor": "some",
+        "body":
+        [{"value":
+          {"k": "call",
+           "fn": "Fixtures.GenericOption.hasSome",
+           "args":
+           [{"name": "inst", "k": "var"},
+            {"name": "val", "k": "var"},
+            {"name": "ys", "k": "var"}]},
+          "k": "return"}],
+        "binds": {"val": "val"}}]}]},
+   {"typeParams": [],
+    "source": {"line": 41, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": {"of": "nat", "k": "option"}, "name": "x"}],
     "name": "Fixtures.GenericOption.showOpt",
@@ -34944,7 +35166,7 @@
           "k": "return"}],
         "binds": {"val": "val"}}]}]},
    {"typeParams": [],
-    "source": {"line": 35, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 45, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty": {"of": {"of": "nat", "k": "option"}, "k": "option"}, "name": "x"}],
@@ -34974,7 +35196,7 @@
           "k": "return"}],
         "binds": {"val": "val"}}]}]},
    {"typeParams": [],
-    "source": {"line": 47, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 57, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
      "k": "named",
@@ -34996,7 +35218,7 @@
           "all": {"name": "xs", "k": "var"}}}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 50, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 60, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty":
@@ -35044,7 +35266,7 @@
              "field": "all"}]}]}]},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 60, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 70, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
@@ -35060,7 +35282,7 @@
        "args": [{"name": "xs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": ["c"],
-    "source": {"line": 63, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 73, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"of": {"of": {"name": "c", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
@@ -35113,7 +35335,7 @@
             "binds": {"val": "val2"}}]}],
         "binds": {"val": "val"}}]}]},
    {"typeParams": ["b"],
-    "source": {"line": 71, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 81, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"snd":
      {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"},
@@ -35133,7 +35355,7 @@
        "args": [{"name": "xs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 75, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 85, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
@@ -35160,7 +35382,7 @@
           {"name": "xs", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": ["k", "d"],
-    "source": {"line": 79, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 89, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"of": {"of": {"name": "d", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
@@ -35186,7 +35408,7 @@
         {"name": "ps", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 82, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 92, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
      "k": "named",
@@ -35210,7 +35432,7 @@
           "all": {"name": "xs", "k": "var"}}}]},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 86, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 96, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"name": "Fixtures.GenericOption.Holder._boxed.OptionT",
      "k": "named",
@@ -35228,7 +35450,7 @@
        "args": [{"name": "xs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 94, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 104, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"name": "Fixtures.GenericOption.Boxes",
      "k": "named",
@@ -35255,7 +35477,7 @@
          "args": [{"name": "xs", "k": "var"}]}}},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 99, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 109, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"of": {"of": {"name": "b", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
@@ -35287,7 +35509,7 @@
         {"name": "xs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": ["b", "c"],
-    "source": {"line": 102, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 112, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"of": {"of": {"name": "c", "k": "var"}, "k": "option"}, "k": "option"},
     "params":
@@ -35340,7 +35562,7 @@
           {"name": "xs", "k": "var"}]}]},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 116, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 126, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"name": "Fixtures.GenericOption.Trail._boxed.OptionT",
      "k": "named",
@@ -35387,7 +35609,7 @@
         {"name": "xs", "k": "var"}]},
       "k": "return"}]},
    {"typeParams": ["b"],
-    "source": {"line": 121, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 131, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret":
     {"name": "Fixtures.GenericOption.Trail._boxed.OptionT",
      "k": "named",
@@ -35438,7 +35660,7 @@
          "k": "prim",
          "args": [{"name": "x", "k": "var"}, {"name": "i", "k": "var"}]}}]}]},
    {"typeParams": [],
-    "source": {"line": 126, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 136, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty":
@@ -35485,7 +35707,7 @@
          [{"of": {"name": "t", "k": "var"}, "k": "field", "field": "last"}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 129, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 139, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty":
@@ -35520,7 +35742,7 @@
           "k": "return"}],
         "binds": {"val": "val"}}]}]},
    {"typeParams": [],
-    "source": {"line": 133, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 143, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params":
     [{"ty":
@@ -35589,7 +35811,7 @@
              "field": "all"}]}]}]},
       "k": "return"}]},
    {"typeParams": [],
-    "source": {"line": 136, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 146, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": {"of": "nat", "k": "option"},
     "params": [{"ty": "string", "name": "s"}],
     "name": "Fixtures.GenericOption.parseOpt",
@@ -35612,7 +35834,7 @@
        [{"name": "s", "k": "var"},
         {"lit": {"value": "-", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 138, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 148, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": {"of": {"of": "nat", "k": "option"}, "k": "list"},
     "params": [{"ty": "string", "name": "arg"}],
     "name": "Fixtures.GenericOption.parseOpts",
@@ -35648,7 +35870,7 @@
        [{"name": "arg", "k": "var"},
         {"lit": {"value": "", "k": "str"}, "k": "lit"}]}}]},
    {"typeParams": [],
-    "source": {"line": 142, "file": "Fixtures/GenericOption.lean", "col": 1},
+    "source": {"line": 152, "file": "Fixtures/GenericOption.lean", "col": 1},
     "ret": "string",
     "params": [{"ty": "string", "name": "w"}, {"ty": "string", "name": "arg"}],
     "name": "Fixtures.GenericOption.runGeneric",
@@ -36100,70 +36322,162 @@
                                     [{"then":
                                       [{"value":
                                         {"k": "call",
-                                         "fn":
-                                         "Fixtures.GenericOption.showTrail",
+                                         "fn": "instBEqOfDecidableEq",
                                          "args":
-                                         [{"k": "call",
-                                           "fn":
-                                           "Fixtures.GenericOption.trailOpts",
+                                         [{"ret": "bool",
+                                           "params":
+                                           [{"ty": "nat", "name": "a"},
+                                            {"ty": "nat", "name": "b"}],
+                                           "k": "lambda",
+                                           "body":
+                                           [{"value":
+                                             {"op": "nat_eq",
+                                              "k": "prim",
+                                              "args":
+                                              [{"name": "a", "k": "var"},
+                                               {"name": "b", "k": "var"}]},
+                                             "k": "return"}]}]},
+                                        "ty":
+                                        {"name": "BEq",
+                                         "k": "named",
+                                         "args": ["nat"]},
+                                        "name": "x124",
+                                        "k": "let"},
+                                       {"ty": "string",
+                                        "name": "y",
+                                        "k": "declare"},
+                                       {"then":
+                                        [{"targets":
+                                          {"y":
+                                           {"lit":
+                                            {"value": "true", "k": "str"},
+                                            "k": "lit"}},
+                                          "k": "assign"}],
+                                        "k": "if",
+                                        "else":
+                                        [{"targets":
+                                          {"y":
+                                           {"lit":
+                                            {"value": "false", "k": "str"},
+                                            "k": "lit"}},
+                                          "k": "assign"}],
+                                        "cond":
+                                        {"k": "call",
+                                         "fn": "Fixtures.GenericOption.hasSome",
+                                         "args":
+                                         [{"name": "x124", "k": "var"},
+                                          {"lit": {"value": "3", "k": "nat"},
+                                           "k": "lit"},
+                                          {"name": "xs", "k": "var"}]}},
+                                       {"ty": "string",
+                                        "name": "y2",
+                                        "k": "declare"},
+                                       {"then":
+                                        [{"targets":
+                                          {"y2":
+                                           {"lit":
+                                            {"value": "true", "k": "str"},
+                                            "k": "lit"}},
+                                          "k": "assign"}],
+                                        "k": "if",
+                                        "else":
+                                        [{"targets":
+                                          {"y2":
+                                           {"lit":
+                                            {"value": "false", "k": "str"},
+                                            "k": "lit"}},
+                                          "k": "assign"}],
+                                        "cond":
+                                        {"k": "call",
+                                         "fn":
+                                         "Fixtures.GenericOption.hasSomeLast",
+                                         "args":
+                                         [{"name": "x124", "k": "var"},
+                                          {"op": "list_filter_map",
+                                           "k": "prim",
                                            "args":
-                                           [{"name": "xs", "k": "var"}]}]},
-                                        "k": "return"}],
+                                           [{"ret":
+                                             {"of": "nat", "k": "option"},
+                                             "params":
+                                             [{"ty":
+                                               {"of": "nat", "k": "option"},
+                                               "name": "a2"}],
+                                             "k": "lambda",
+                                             "body":
+                                             [{"value":
+                                               {"name": "a2", "k": "var"},
+                                               "k": "return"}]},
+                                            {"name": "xs", "k": "var"}]},
+                                          {"name": "xs", "k": "var"}]}},
+                                       {"value":
+                                        {"op": "string_append",
+                                         "k": "prim",
+                                         "args":
+                                         [{"op": "string_append",
+                                           "k": "prim",
+                                           "args":
+                                           [{"op": "string_append",
+                                             "k": "prim",
+                                             "args":
+                                             [{"name": "y", "k": "var"},
+                                              {"lit":
+                                               {"value": " ", "k": "str"},
+                                               "k": "lit"}]},
+                                            {"name": "y2", "k": "var"}]},
+                                          {"lit": {"value": " ", "k": "str"},
+                                           "k": "lit"}]},
+                                        "ty": "string",
+                                        "name": "x137",
+                                        "k": "let"},
+                                       {"then":
+                                        [{"value":
+                                          {"op": "string_append",
+                                           "k": "prim",
+                                           "args":
+                                           [{"name": "x137", "k": "var"},
+                                            {"lit":
+                                             {"value": "true", "k": "str"},
+                                             "k": "lit"}]},
+                                          "k": "return"}],
+                                        "k": "if",
+                                        "else":
+                                        [{"value":
+                                          {"op": "string_append",
+                                           "k": "prim",
+                                           "args":
+                                           [{"name": "x137", "k": "var"},
+                                            {"lit":
+                                             {"value": "false", "k": "str"},
+                                             "k": "lit"}]},
+                                          "k": "return"}],
+                                        "cond":
+                                        {"k": "call",
+                                         "fn":
+                                         "Fixtures.GenericOption.hasSomeLast",
+                                         "args":
+                                         [{"name": "x124", "k": "var"},
+                                          {"op": "list_cons",
+                                           "k": "prim",
+                                           "args":
+                                           [{"lit": {"value": "7", "k": "nat"},
+                                             "k": "lit"},
+                                            {"op": "list_nil",
+                                             "k": "prim",
+                                             "args": []}]},
+                                          {"name": "xs", "k": "var"}]}}],
                                       "k": "if",
                                       "else":
                                       [{"then":
                                         [{"value":
                                           {"k": "call",
                                            "fn":
-                                           "Fixtures.GenericOption.trailOpts",
+                                           "Fixtures.GenericOption.showTrail",
                                            "args":
-                                           [{"name": "xs", "k": "var"}]},
-                                          "ty":
-                                          {"name":
-                                           "Fixtures.GenericOption.Trail._boxed.OptionT",
-                                           "k": "named",
-                                           "args": ["nat"]},
-                                          "name": "t",
-                                          "k": "let"},
-                                         {"value":
-                                          {"k": "call",
-                                           "fn":
-                                           "Fixtures.GenericOption.trailStep._boxed.OptionT",
-                                           "args":
-                                           [{"name": "t", "k": "var"},
-                                            {"op": "option_some",
-                                             "k": "prim",
-                                             "args":
-                                             [{"lit":
-                                               {"value": "9", "k": "nat"},
-                                               "k": "lit"}]}]},
-                                          "ty":
-                                          {"name":
-                                           "Fixtures.GenericOption.Trail._boxed.OptionT",
-                                           "k": "named",
-                                           "args": ["nat"]},
-                                          "name": "u",
-                                          "k": "let"},
-                                         {"value":
-                                          {"op": "string_append",
-                                           "k": "prim",
-                                           "args":
-                                           [{"op": "string_append",
-                                             "k": "prim",
-                                             "args":
-                                             [{"k": "call",
-                                               "fn":
-                                               "Fixtures.GenericOption.showTrail",
-                                               "args":
-                                               [{"name": "u", "k": "var"}]},
-                                              {"lit":
-                                               {"value": " | ", "k": "str"},
-                                               "k": "lit"}]},
-                                            {"k": "call",
+                                           [{"k": "call",
                                              "fn":
-                                             "Fixtures.GenericOption.showTrail",
+                                             "Fixtures.GenericOption.trailOpts",
                                              "args":
-                                             [{"name": "t", "k": "var"}]}]},
+                                             [{"name": "xs", "k": "var"}]}]},
                                           "k": "return"}],
                                         "k": "if",
                                         "else":
@@ -36179,33 +36493,26 @@
                                              "Fixtures.GenericOption.Trail._boxed.OptionT",
                                              "k": "named",
                                              "args": ["nat"]},
-                                            "name": "t2",
+                                            "name": "t",
                                             "k": "let"},
                                            {"value":
                                             {"k": "call",
                                              "fn":
-                                             "Fixtures.GenericOption.trailLoop",
+                                             "Fixtures.GenericOption.trailStep._boxed.OptionT",
                                              "args":
-                                             [{"name": "t2", "k": "var"},
-                                              {"op": "list_append",
+                                             [{"name": "t", "k": "var"},
+                                              {"op": "option_some",
                                                "k": "prim",
                                                "args":
-                                               [{"name": "xs", "k": "var"},
-                                                {"op": "list_cons",
-                                                 "k": "prim",
-                                                 "args":
-                                                 [{"op": "option_none",
-                                                   "k": "prim",
-                                                   "args": []},
-                                                  {"op": "list_nil",
-                                                   "k": "prim",
-                                                   "args": []}]}]}]},
+                                               [{"lit":
+                                                 {"value": "9", "k": "nat"},
+                                                 "k": "lit"}]}]},
                                             "ty":
                                             {"name":
                                              "Fixtures.GenericOption.Trail._boxed.OptionT",
                                              "k": "named",
                                              "args": ["nat"]},
-                                            "name": "u2",
+                                            "name": "u",
                                             "k": "let"},
                                            {"value":
                                             {"op": "string_append",
@@ -36218,7 +36525,7 @@
                                                  "fn":
                                                  "Fixtures.GenericOption.showTrail",
                                                  "args":
-                                                 [{"name": "u2", "k": "var"}]},
+                                                 [{"name": "u", "k": "var"}]},
                                                 {"lit":
                                                  {"value": " | ", "k": "str"},
                                                  "k": "lit"}]},
@@ -36226,22 +36533,96 @@
                                                "fn":
                                                "Fixtures.GenericOption.showTrail",
                                                "args":
-                                               [{"name": "t2", "k": "var"}]}]},
+                                               [{"name": "t", "k": "var"}]}]},
                                             "k": "return"}],
                                           "k": "if",
                                           "else":
-                                          [{"value":
-                                            {"lit":
-                                             {"value": "unknown", "k": "str"},
-                                             "k": "lit"},
-                                            "k": "return"}],
+                                          [{"then":
+                                            [{"value":
+                                              {"k": "call",
+                                               "fn":
+                                               "Fixtures.GenericOption.trailOpts",
+                                               "args":
+                                               [{"name": "xs", "k": "var"}]},
+                                              "ty":
+                                              {"name":
+                                               "Fixtures.GenericOption.Trail._boxed.OptionT",
+                                               "k": "named",
+                                               "args": ["nat"]},
+                                              "name": "t2",
+                                              "k": "let"},
+                                             {"value":
+                                              {"k": "call",
+                                               "fn":
+                                               "Fixtures.GenericOption.trailLoop",
+                                               "args":
+                                               [{"name": "t2", "k": "var"},
+                                                {"op": "list_append",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"name": "xs", "k": "var"},
+                                                  {"op": "list_cons",
+                                                   "k": "prim",
+                                                   "args":
+                                                   [{"op": "option_none",
+                                                     "k": "prim",
+                                                     "args": []},
+                                                    {"op": "list_nil",
+                                                     "k": "prim",
+                                                     "args": []}]}]}]},
+                                              "ty":
+                                              {"name":
+                                               "Fixtures.GenericOption.Trail._boxed.OptionT",
+                                               "k": "named",
+                                               "args": ["nat"]},
+                                              "name": "u2",
+                                              "k": "let"},
+                                             {"value":
+                                              {"op": "string_append",
+                                               "k": "prim",
+                                               "args":
+                                               [{"op": "string_append",
+                                                 "k": "prim",
+                                                 "args":
+                                                 [{"k": "call",
+                                                   "fn":
+                                                   "Fixtures.GenericOption.showTrail",
+                                                   "args":
+                                                   [{"name": "u2",
+                                                     "k": "var"}]},
+                                                  {"lit":
+                                                   {"value": " | ", "k": "str"},
+                                                   "k": "lit"}]},
+                                                {"k": "call",
+                                                 "fn":
+                                                 "Fixtures.GenericOption.showTrail",
+                                                 "args":
+                                                 [{"name": "t2",
+                                                   "k": "var"}]}]},
+                                              "k": "return"}],
+                                            "k": "if",
+                                            "else":
+                                            [{"value":
+                                              {"lit":
+                                               {"value": "unknown", "k": "str"},
+                                               "k": "lit"},
+                                              "k": "return"}],
+                                            "cond":
+                                            {"op": "string_eq",
+                                             "k": "prim",
+                                             "args":
+                                             [{"name": "w", "k": "var"},
+                                              {"lit":
+                                               {"value": "trailLoop",
+                                                "k": "str"},
+                                               "k": "lit"}]}}],
                                           "cond":
                                           {"op": "string_eq",
                                            "k": "prim",
                                            "args":
                                            [{"name": "w", "k": "var"},
                                             {"lit":
-                                             {"value": "trailLoop", "k": "str"},
+                                             {"value": "trailKeep", "k": "str"},
                                              "k": "lit"}]}}],
                                         "cond":
                                         {"op": "string_eq",
@@ -36249,14 +36630,15 @@
                                          "args":
                                          [{"name": "w", "k": "var"},
                                           {"lit":
-                                           {"value": "trailKeep", "k": "str"},
+                                           {"value": "trail", "k": "str"},
                                            "k": "lit"}]}}],
                                       "cond":
                                       {"op": "string_eq",
                                        "k": "prim",
                                        "args":
                                        [{"name": "w", "k": "var"},
-                                        {"lit": {"value": "trail", "k": "str"},
+                                        {"lit":
+                                         {"value": "hasSome", "k": "str"},
                                          "k": "lit"}]}}],
                                     "cond":
                                     {"op": "string_eq",

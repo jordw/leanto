@@ -86,6 +86,25 @@ impl Ordering {
     }
 }
 
+/// Lean: `List.elem._boxed.OptionT` (Init/Data/List/Basic.lean:774)
+pub(crate) fn list_elem_at_option_t<T: Clone>(inst: BEq<Option<T>>, a: Option<T>, x: List<Option<T>>) -> bool {
+    let mut i = 0;
+    loop {
+        if i >= x.len() {
+            return false;
+        } else {
+            let head = x[i].clone();
+            let x4 = (inst.beq)(a.clone(), head);
+            if x4 {
+                return x4;
+            } else {
+                i += 1;
+                continue;
+            }
+        }
+    }
+}
+
 /// Lean: `Option.bind._boxed.OptionT` (Init/Data/Option/Basic.lean:100)
 pub(crate) fn option_bind_at_option_t<B: Clone + Send + Sync + 'static, T: Clone + Send + Sync + 'static>(x: Option<Option<T>>, x2: Arc<dyn Fn(Option<T>) -> Option<B> + Send + Sync>) -> Option<B> {
     let val = x?;
@@ -164,6 +183,11 @@ pub(crate) fn substring_raw_bsize(x: SubstringRaw) -> Nat {
 /// Lean: `String.toRawSubstring` (Init/Prelude.lean:3801)
 pub(crate) fn string_to_raw_substring(s: String) -> SubstringRaw {
     SubstringRaw { str: s.clone(), start_pos: Nat::from(0), stop_pos: rt::str_utf8_size(&s) }
+}
+
+/// Lean: `instBEqOption` (Init/Core.lean:19)
+pub(crate) fn inst_b_eq_option<A: Clone + Send + Sync + 'static>(inst: BEq<A>) -> BEq<Option<A>> {
+    BEq { beq: Arc::new(move |x: Option<A>, x2: Option<A>| inst_b_eq_option_beq(inst.clone(), x, x2)) as Arc<dyn Fn(Option<A>, Option<A>) -> bool + Send + Sync> }
 }
 
 /// Lean: `instBEqOption.beq` (Init/Core.lean:19)

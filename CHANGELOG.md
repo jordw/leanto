@@ -162,6 +162,13 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- Rust: a generic function comparing values of a type built from its type
+  parameter (`[BEq α]` code calling `xs.contains (some x)` on
+  `List (Option α)`) did not compile (E0277: `A` cannot be sent between
+  threads safely): it builds the `Option α` instance, a closure, whose
+  builder needs `α: Send + Sync + 'static`. A generic function calling one
+  that needs that bound now has it too (Fixtures/GenericOption.lean,
+  `generic.hasSome`).
 - Rust: a type holding itself through a generic structure that keeps its
   parameter inline in another one (`Held` in `Hold Held`, with
   `structure Hold (α) where w : Wrap α`) was not boxed: rustc E0072,

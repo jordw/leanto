@@ -21,6 +21,15 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   Hold Held)` with `structure Hold (α) where w : Wrap α` was not boxed
   (E0072 in a probe). `inlineParams`/`inlineVars` now follow named types
   (with a visited list); Fixtures/Trees.lean `trees.held`, 200 deep.
+  (7) The mechanism is wrong, but a nearby failure is real, fixed: the codec
+  `Ord` bound (`mentionsVar … true`) never applies, since Lower rejects a
+  map or set keyed by anything holding a type variable, and generic
+  functions take their `BEq`/`Ord` as arguments, not as trait bounds. But
+  a `[BEq α]` function comparing `Option α`s calls `instBEqOption inst`,
+  whose closure needs `α: Send + Sync + 'static`, and had only `Clone`
+  (E0277 in a probe). Which functions need the bound is now a fixed point
+  over calls (`staticFns`); Fixtures/GenericOption.lean `generic.hasSome`,
+  with a generic caller.
 - **Cargo.toml: MSRV, license, additive features (2026-12-05, audit/rs
   R17).** rt.rs uses let-chains, stable in Rust 1.88 (edition 2024 alone
   says 1.85): checked with rustup toolchains 1.87.0 and 1.88.0 on the
