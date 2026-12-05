@@ -16,7 +16,10 @@
 #   4. the TS behaviour tests (node --test); each --ts-imports style
 #      compiled with a matching tsconfig (tests/imports/run.sh); the
 #      runtime as the npm package @leanto/runtime: packed, installed by a
-#      host app using two generated trees, tsc strict, node (tests/npm/run.sh)
+#      host app using two generated trees, tsc strict, node (tests/npm/run.sh);
+#      every other runtime installed with its language's tool from a local
+#      repository at the layout and tags of GitHub's, with no network, under
+#      two trees generated with --runtime package (tests/runtimes/run.sh)
 #   5. ruby -wc (syntax, no warnings) over the generated Ruby
 #   6. the Ruby behaviour tests (Minitest, with warnings on)
 #   7. Go: generated code (tests/go/gen) is gofmt-clean
@@ -192,6 +195,9 @@ dev sh tests/imports/run.sh "$rel"
 
 echo "== ts runtime as an npm package (tests/npm/run.sh)"
 dev sh tests/npm/run.sh "$rel"
+
+echo "== every runtime installed from the repository's layout, offline (tests/runtimes/run.sh)"
+LEANTO_DEV_NETWORK=none dev sh tests/runtimes/run.sh "$rel"
 
 echo "== demo site (demo/build: the generated TS compiles into every page)"
 demo/build "$tmp/site" > /dev/null

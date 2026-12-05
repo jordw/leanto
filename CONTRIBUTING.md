@@ -136,10 +136,17 @@ Versions are `0.MINOR.PATCH` (see [CHANGELOG.md](CHANGELOG.md#versioning)).
 To release:
 
 1. Set the version in `lakefile.toml`, `version` in `Leanto/Host.lean`, and
-   the TypeScript runtime's (`VERSION` in `runtime/ts/runtime.ts`,
-   `"version"` in `runtime/ts/package.json`): leanto does not build until
-   the last three agree (`Leanto/Backend/TSPackage.lean`). Run `bin/test
-   --update`: the runtime's version is in the generated `runtime.ts`.
+   every runtime's: `VERSION` in `runtime/ts/runtime.ts` and `"version"` in
+   `runtime/ts/package.json`; `Version`/`Version_<v>` in
+   `runtime/go/rt/rt.go`; `VERSION`/`VERSION_<v>` in `runtime/rs/rt.rs` and
+   `runtime/java/leanto/rt/Rt.java`; `VERSION` and `require_version`'s
+   `Literal` in `runtime/py/leanto_rt/__init__.py`; `VERSION` in
+   `runtime/rb/lib/leanto/runtime.rb`; the version in `runtime/rs/Cargo.toml`,
+   `runtime/py/pyproject.toml`, `runtime/rb/leanto-runtime.gemspec` and
+   `runtime/java/pom.xml`. leanto does not build until they agree
+   (`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`, naming
+   each line). Run `bin/test --update`: the version is in the generated
+   runtimes, and `tests/runtimes` installs them at the new tag.
 2. Move the "Unreleased" entries in `CHANGELOG.md` under `## [<version>]`.
 3. Merge, then push the tag `v<version>`. The
    [release workflow](.github/workflows/release.yml) builds the standalone
@@ -151,7 +158,10 @@ To release:
    job leaves a notice and publishes nothing). An npm version can be
    published only once: a failed npm step after a good GitHub release is
    redone with `npm publish dist/leanto-runtime-<version>.tgz --access
-   public` from the release's attached tarball, not by retagging.
+   public --provenance` from the release's attached tarball, not by
+   retagging. The publish job also pushes the tag `runtime/go/v<version>`
+   (the Go runtime module's); Cargo, pip, Bundler and JitPack use
+   `v<version>` itself.
 
 ## Pull requests
 

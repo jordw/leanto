@@ -946,6 +946,12 @@ tests/npm                         run.sh: the TS runtime packed (npm pack),
                                   trees generated with --ts-runtime package;
                                   tsc strict ("types": []), node against
                                   Lean's results (Cases.lean)
+tests/runtimes                    run.sh: the Go, Rust, Python, Ruby and Java
+                                  runtimes installed with each language's tool
+                                  from a local repository at GitHub's layout
+                                  and tags, offline; two trees generated with
+                                  --runtime package on each, against Lean's
+                                  results (Cases.lean)
 tests/host                        a host Lean project requiring leanto by
                                   path: run.sh builds it, regenerates TS and
                                   Ruby (snapshot tests/host/gen), runs them,
@@ -1076,9 +1082,17 @@ for Lean's library, `src/rt.rs`).
   fails `tsc` and throws at load. `runtime/ts/pack.sh` builds it (tsc to
   ES2022 + .d.ts with `"types": []`, `npm pack`, reproducible); bin/release
   packs it and the release workflow publishes it on a tag when the secret
-  `NPM_TOKEN` exists. The other `runtime/*/` hold package manifests
-  (gemspec, pyproject, go.mod, Cargo.toml, pom) for when they are
-  published. tests/host and tests/npm cover this in bin/test.
+  `NPM_TOKEN` exists. Every other language has the same option, `gen
+  --runtime package` (Leanto/Backend/Runtime.lean): the runtime is
+  installed straight from the repository at the release tag (a Go module
+  in runtime/go with its own tag `runtime/go/v<version>`, a Cargo git
+  dependency on the crate `leanto-rt`, pip's `git+…#subdirectory=runtime/py`,
+  Bundler's `git:`/`glob:`, JitPack building runtime/java), and generated
+  code names a constant only that version's runtime has (Go, Rust, Java) or
+  calls a version check typed with the version literal (Python) or checked
+  at load (Ruby). Every runtime's version is checked against `Host.version`
+  when leanto builds. tests/host, tests/npm and tests/runtimes cover this
+  in bin/test.
 - **Lean version**: leanto supports exactly the Lean it pins (LCNF APIs
   change between releases). `Leanto/Host.lean` fails the build of a host
   using another Lean with a message naming the version to pin, and the

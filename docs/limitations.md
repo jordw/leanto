@@ -129,12 +129,12 @@ apps/refund/host/). `leanto replay` needs `Leanto.EncodeJson` and
 derived for a type with a proof field (`Nat53`, a structure with an
 invariant).
 
-Not yet: published runtime packages other than TypeScript's (each runtime
-is a file written next to the generated code; manifests are in
-`runtime/*/`), and more than one `--to` per `leanto gen` run. TypeScript's
-runtime is built and tested as the npm package `@leanto/runtime`
-(`--ts-runtime package`, [typescript.md](typescript.md#one-runtime-for-several-trees-the-npm-package)),
-but not published to npm yet.
+Not yet: runtimes on package registries (npm, crates.io, PyPI, RubyGems,
+Maven Central), and more than one `--to` per `leanto gen` run. Every
+runtime is a file written next to the generated code by default; with
+`--runtime package` it is installed straight from the GitHub repository at
+the release tag ([guide.md](guide.md#install-the-runtime)), which works from
+the first release after 0.2.0 (the tag `v0.2.0` predates that layout).
 
 ## The explorer
 

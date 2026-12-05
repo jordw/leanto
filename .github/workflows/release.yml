@@ -6,7 +6,14 @@
 # as the npm package @leanto/runtime (bin/release, linux-x64), attaches it to
 # the release, and publishes it to npm at the same version, if the
 # repository has the secret NPM_TOKEN (an npm automation token allowed to
-# publish @leanto/runtime); without it that step says so and does nothing.
+# publish @leanto/runtime), with npm provenance (the job's OIDC token, so
+# the package names the workflow run that built it); without the secret that
+# step says so and does nothing.
+# The other runtimes are installed straight from this repository at the tag
+# (docs/guide.md, "Install the runtime"): Cargo, pip and Bundler use the tag
+# v<version> itself, JitPack builds runtime/java from it (jitpack.yml), and the
+# Go module github.com/jordw/leanto/runtime/go needs a tag of its own,
+# runtime/go/v<version> on the same commit, which the publish job pushes.
 # Run by hand (workflow_dispatch), it only builds the tarballs and keeps them
 # as workflow artifacts.
 name: release
@@ -110,6 +117,17 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.tgz dist/SHA256SUMS \
             --title "leanto $VERSION" --notes-file notes.md --verify-tag
+      # Go finds a module in a subdirectory by a tag with the directory's
+      # prefix: github.com/jordw/leanto/runtime/go v<version> is this tag
+      - name: Tag the Go runtime module (runtime/go/v<version>)
+        run: |
+          tag="runtime/go/v$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "$tag exists already"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
 
   npm:
     # after the GitHub release, so a failed release publishes nothing to npm
@@ -118,6 +136,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # npm provenance: the OIDC token that signs the package's build statement
+      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -140,4 +160,4 @@ jobs:
             echo "::notice::NPM_TOKEN is not set: @leanto/runtime $version was not published to npm"
             exit 0
           fi
-          npm publish "$tgz" --access public
+          npm publish "$tgz" --access public --provenance

@@ -15,7 +15,7 @@ leanto gen MyApp.Domain --to ts --out src/gen           # or --ts-imports js|bar
 This writes one `.ts` file per Lean module (`src/gen/MyApp/Domain.ts`, plus
 `src/gen/Lean.ts` with the parts of Lean's library you use) and
 `src/gen/runtime.ts`, a single file with no dependencies (or, with
-`--ts-runtime package`, imports the npm package `@leanto/runtime` instead:
+`--runtime package`, imports the npm package `@leanto/runtime` instead:
 below). Commit `src/gen`
 and regenerate it in the same change as the Lean it comes from (in CI,
 regenerate and `git diff --exit-code src/gen` to catch drift). Mark it
@@ -28,13 +28,13 @@ By default the runtime is `runtime.ts`, written into each output directory.
 Two `leanto gen` roots (or two projects) then each have a copy, and values
 do not mix between them: a map built by one copy's `rt.mapOf` is not the
 other's, and `e instanceof rt.DecodeError` is false for the other copy's
-errors. With `--ts-runtime package` the generated code imports the npm
+errors. With `--runtime package` (or `--ts-runtime package`) the generated code imports the npm
 package `@leanto/runtime` instead, and no `runtime.ts` is written:
 
 ```sh
 npm install --save-exact @leanto/runtime@0.2.0     # exactly leanto's version
-leanto gen MyApp.Billing --to ts --out src/gen/billing --ts-runtime package
-leanto gen MyApp.Rollout --to ts --out src/gen/rollout --ts-runtime package
+leanto gen MyApp.Billing --to ts --out src/gen/billing --runtime package
+leanto gen MyApp.Rollout --to ts --out src/gen/rollout --runtime package
 ```
 
 ```ts
@@ -57,11 +57,15 @@ type-checks with `"types": []`. It works with every `--ts-imports` style
 (bundlers, `tsc` with `nodenext`, Node). [`tests/npm/`](../tests/npm/) is a
 host app that installs the packed tarball, uses two separately generated
 trees, type-checks under the strictest settings with `"types": []` and runs
-under Node. **It is not on npm yet**; until it is, build the tarball with
-`bin/release` (`dist/leanto-runtime-<version>.tgz`) or
-`bin/dev sh runtime/ts/pack.sh <dir>`, and install that file.
+under Node. **It is not on npm yet**: install the tarball attached to the
+GitHub release, `npm install --save-exact
+https://github.com/jordw/leanto/releases/download/v<version>/leanto-runtime-<version>.tgz`
+(from the first release after 0.2.0; [guide.md](guide.md#install-the-runtime)
+has every language), or build it with `bin/release`
+(`dist/leanto-runtime-<version>.tgz`) or `bin/dev sh runtime/ts/pack.sh <dir>`
+and install that file.
 
-`--ts-runtime file` (writing `runtime.ts`) stays the default: the generated
+`--runtime file` (writing `runtime.ts`) stays the default: the generated
 code then needs nothing installed and no registry, and cannot get out of
 step with its runtime.
 
