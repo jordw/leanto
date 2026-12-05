@@ -51,13 +51,18 @@ sig/fixtures/array_loops.rbs
 sig/fixtures/bounded.rbs
 sig/fixtures/cases.rbs
 sig/fixtures/classes.rbs
+sig/fixtures/codec_names.rbs
 sig/fixtures/collections.rbs
 sig/fixtures/deep.rbs
+sig/fixtures/defaults.rbs
 sig/fixtures/finite.rbs
 sig/fixtures/fuzz.rbs
 sig/fixtures/generic_option.rbs
 sig/fixtures/lean_lib.rbs
 sig/fixtures/lib.rbs
+sig/fixtures/literals.rbs
+sig/fixtures/loop_closures.rbs
+sig/fixtures/modify.rbs
 sig/fixtures/nested_option.rbs
 sig/fixtures/numbers.rbs
 sig/fixtures/perf.rbs
@@ -70,5 +75,6 @@ sig/fixtures/strs.rbs
 sig/fixtures/trees.rbs
 sig/fixtures/unused_param.rbs
 sig/fixtures/updates.rbs
+sig/fixtures/user_instances.rbs
 sig/fixtures/visibility.rbs
 sig/runtime.rbs

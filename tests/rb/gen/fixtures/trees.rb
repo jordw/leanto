@@ -47,9 +47,18 @@ module Fixtures
       Link = ::Data.define(:n, :next_) { include ::Fixtures::Trees::Chain }
     end
 
+    Wrap = ::Data.define(:val)
+
+    Hold = ::Data.define(:w)
+
+    module Held
+      Stop = ::Data.define { include ::Fixtures::Trees::Held }
+      Held = ::Data.define(:n, :next_) { include ::Fixtures::Trees::Held }
+    end
+
     module_function
 
-    # Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:112)
+    # Lean: `List.forIn'.loop._at_.Fixtures.Trees.Value.sum.spec_0` (Fixtures/Trees.lean:126)
     def value_sum_for_inprime_loop(_as2, as_, b)
       i = 0
       while true
@@ -63,7 +72,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:59)
+    # Lean: `Fixtures.Trees.Tree.size` (Fixtures/Trees.lean:73)
     def tree_size(x)
       case x
       when Tree::Node
@@ -74,7 +83,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:62)
+    # Lean: `Fixtures.Trees.Tree.sizeList` (Fixtures/Trees.lean:76)
     def tree_size_list(x)
       head_stack = ::Leanto::Rt.stack_new
       depth = 0
@@ -104,7 +113,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:67)
+    # Lean: `Fixtures.Trees.Tree.labels` (Fixtures/Trees.lean:81)
     def tree_labels(x)
       case x
       when Tree::Node
@@ -116,7 +125,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:71)
+    # Lean: `Fixtures.Trees.Tree.depth` (Fixtures/Trees.lean:85)
     def tree_depth(x)
       case x
       when Tree::Node
@@ -133,7 +142,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:75)
+    # Lean: `Fixtures.Trees.Tree.mapLabels` (Fixtures/Trees.lean:89)
     def tree_map_labels(f, x)
       case x
       when Tree::Node
@@ -145,7 +154,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:79)
+    # Lean: `Fixtures.Trees.Tree.render` (Fixtures/Trees.lean:93)
     def tree_render(x)
       case x
       when Tree::Node
@@ -161,7 +170,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:84)
+    # Lean: `Fixtures.Trees.Tree.full` (Fixtures/Trees.lean:98)
     def tree_full(width, x, x2)
       ::Leanto::Rt.nat!(width)
       ::Leanto::Rt.nat!(x)
@@ -174,7 +183,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:89)
+    # Lean: `Fixtures.Trees.Tree.path` (Fixtures/Trees.lean:103)
     def tree_path(x)
       ::Leanto::Rt.nat!(x)
       n_stack = ::Leanto::Rt.stack_new
@@ -204,7 +213,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:97)
+    # Lean: `Fixtures.Trees.Value.render` (Fixtures/Trees.lean:111)
     def value_render(x)
       case x
       when Value::Null
@@ -233,7 +242,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:106)
+    # Lean: `Fixtures.Trees.Value.renderPairs` (Fixtures/Trees.lean:120)
     def value_render_pairs(x)
       fst_stack = ::Leanto::Rt.stack_new
       snd_stack = ::Leanto::Rt.stack_new
@@ -268,7 +277,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:112)
+    # Lean: `Fixtures.Trees.Value.sum` (Fixtures/Trees.lean:126)
     def value_sum(x)
       case x
       when Value::Num
@@ -287,7 +296,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:122)
+    # Lean: `Fixtures.Trees.Value.sumPairs` (Fixtures/Trees.lean:136)
     def value_sum_pairs(x)
       snd_stack = ::Leanto::Rt.stack_new
       depth = 0
@@ -318,7 +327,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:127)
+    # Lean: `Fixtures.Trees.Value.sample` (Fixtures/Trees.lean:141)
     def value_sample(x)
       ::Leanto::Rt.nat!(x)
       n_stack = ::Leanto::Rt.stack_new
@@ -355,7 +364,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:133)
+    # Lean: `Fixtures.Trees.Value.get?` (Fixtures/Trees.lean:147)
     def value_get?(v, k)
       k = ::Leanto::Rt.str!(k)
       case v
@@ -367,7 +376,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:142)
+    # Lean: `Fixtures.Trees.Expr.eval` (Fixtures/Trees.lean:156)
     def expr_eval(env, x)
       loop do
         case x
@@ -402,7 +411,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:149)
+    # Lean: `Fixtures.Trees.Stmt.exec` (Fixtures/Trees.lean:163)
     def stmt_exec(env, x)
       case x
       when Stmt::Assign
@@ -425,7 +434,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:154)
+    # Lean: `Fixtures.Trees.Stmt.execList` (Fixtures/Trees.lean:168)
     def stmt_exec_list(env, x)
       i = 0
       while true
@@ -439,7 +448,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:161)
+    # Lean: `Fixtures.Trees.Expr.render` (Fixtures/Trees.lean:175)
     def expr_render(x)
       case x
       when Expr::Lit
@@ -465,7 +474,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:168)
+    # Lean: `Fixtures.Trees.Stmt.render` (Fixtures/Trees.lean:182)
     def stmt_render(x)
       case x
       when Stmt::Assign
@@ -484,7 +493,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:172)
+    # Lean: `Fixtures.Trees.Stmt.renderList` (Fixtures/Trees.lean:186)
     def stmt_render_list(x)
       head_stack = ::Leanto::Rt.stack_new
       depth = 0
@@ -514,7 +523,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:177)
+    # Lean: `Fixtures.Trees.Expr.chain` (Fixtures/Trees.lean:191)
     def expr_chain(n)
       ::Leanto::Rt.nat!(n)
       assigns = (0...n).to_a.map(&->(i) {
@@ -529,7 +538,7 @@ module Fixtures
       Expr::Block.new(body: assigns + [Stmt::IfPos.new(cond: Expr::Var.new(x: "x0"), then_s: [Stmt::Assign.new(x: "y", e: Expr::Lit.new(n: 7)), *x29], else_s: [Stmt::Skip.new, *x29]), *x29], result: Expr::Mul.new(a: Expr::Var.new(x: "x" + ::Leanto::Rt.nat_sub(n, 1).to_s), b: Expr::Lit.new(n: 2)))
     end
 
-    # Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:186)
+    # Lean: `Fixtures.Trees.Even.ofNat` (Fixtures/Trees.lean:200)
     def even_of_nat(x)
       ::Leanto::Rt.nat!(x)
       if x == 0
@@ -540,7 +549,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:189)
+    # Lean: `Fixtures.Trees.Odd.ofNat` (Fixtures/Trees.lean:203)
     def odd_of_nat(x)
       ::Leanto::Rt.nat!(x)
       if x == 0
@@ -556,7 +565,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:195)
+    # Lean: `Fixtures.Trees.Even.count` (Fixtures/Trees.lean:209)
     def even_count(x)
       case x
       when Even::Zero
@@ -572,7 +581,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:199)
+    # Lean: `Fixtures.Trees.Odd.count` (Fixtures/Trees.lean:213)
     def odd_count(x)
       case x
       when Odd::Succ
@@ -592,7 +601,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:203)
+    # Lean: `Fixtures.Trees.Chain.down` (Fixtures/Trees.lean:217)
     def chain_down(x)
       ::Leanto::Rt.nat!(x)
       n_stack = ::Leanto::Rt.stack_new
@@ -622,7 +631,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:208)
+    # Lean: `Fixtures.Trees.Chain.sum` (Fixtures/Trees.lean:222)
     def chain_sum(x)
       n_stack = ::Leanto::Rt.stack_new
       depth = 0
@@ -654,6 +663,69 @@ module Fixtures
           end
         else
           ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Chain")
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Trees.Held.down` (Fixtures/Trees.lean:227)
+    def held_down(x)
+      ::Leanto::Rt.nat!(x)
+      n_stack = ::Leanto::Rt.stack_new
+      depth = 0
+      while true
+        if x == 0
+          result = Held::Stop.new
+          while true
+            if depth == 0
+              return result
+            else
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              n2 = ::Leanto::Rt.stack_top(n_stack)
+              n_stack = ::Leanto::Rt.stack_pop(n_stack)
+              r2 = result
+              result = Held::Held.new(n: n2 + 1, next_: Hold.new(w: Wrap.new(val: r2)))
+              next
+            end
+          end
+        else
+          n = ::Leanto::Rt.nat_sub(x, 1)
+          n_stack = ::Leanto::Rt.stack_push(n_stack, n)
+          depth = depth + 1
+          x = n
+          next
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Trees.Held.sum` (Fixtures/Trees.lean:232)
+    def held_sum(x)
+      n_stack = ::Leanto::Rt.stack_new
+      depth = 0
+      while true
+        case x
+        when Held::Stop
+          result = 0
+          while true
+            if depth == 0
+              return result
+            else
+              depth = ::Leanto::Rt.nat_sub(depth, 1)
+              n2 = ::Leanto::Rt.stack_top(n_stack)
+              n_stack = ::Leanto::Rt.stack_pop(n_stack)
+              r2 = result
+              result = n2 + r2
+              next
+            end
+          end
+        when Held::Held
+          n = x.n
+          next2 = x.next_
+          n_stack = ::Leanto::Rt.stack_push(n_stack, n)
+          depth = depth + 1
+          x = next2.w.val
+          next
+        else
+          ::Leanto::Rt.bad_ctor(x, "Fixtures.Trees.Held")
         end
       end
     end
@@ -877,6 +949,61 @@ module Fixtures
             n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
             next_: ::Leanto::Rt.decode_field(o, path, "next", (fc1 ||= ::Leanto::Rt.option_codec(chain_codec))),
           )
+        end
+      ) }
+    end
+
+    # JSON codec of `Wrap` (Lean `Fixtures.Trees.Wrap`, docs/design.md §3.5).
+    def wrap_codec(c_a)
+      ::Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "val" => c_a.encode_value(v.val) }
+        end,
+        lambda do |j, path|
+          o = ::Leanto::Rt.decode_object(j, path, "a Wrap (an object)")
+          Wrap.new(val: ::Leanto::Rt.decode_field(o, path, "val", c_a))
+        end
+      )
+    end
+
+    # JSON codec of `Hold` (Lean `Fixtures.Trees.Hold`, docs/design.md §3.5).
+    def hold_codec(c_a)
+      fc1 = nil
+      ::Leanto::Rt::Codec.new(
+        lambda do |v|
+          { "w" => (fc1 ||= wrap_codec(c_a)).encode_value(v.w) }
+        end,
+        lambda do |j, path|
+          o = ::Leanto::Rt.decode_object(j, path, "a Hold (an object)")
+          Hold.new(w: ::Leanto::Rt.decode_field(o, path, "w", (fc1 ||= wrap_codec(c_a))))
+        end
+      )
+    end
+
+    # JSON codec of `Held` (Lean `Fixtures.Trees.Held`, docs/design.md §3.5).
+    def held_codec
+      fc1 = nil
+      ::Leanto::Rt.memo(self, :@held_codec) { ::Leanto::Rt::Codec.new(
+        lambda do |v|
+          case v
+          when Held::Stop then { "tag" => "stop" }
+          when Held::Held then {
+            "tag" => "held",
+            "n" => ::Leanto::Rt.nat_codec.encode_value(v.n),
+            "next" => (fc1 ||= hold_codec(held_codec)).encode_value(v.next_),
+          }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.Trees.Held")
+          end
+        end,
+        lambda do |j, path|
+          o = ::Leanto::Rt.decode_object(j, path, "a Held (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Held", ["stop", "held"])
+          when "stop" then Held::Stop.new
+          else Held::Held.new(
+            n: ::Leanto::Rt.decode_field(o, path, "n", ::Leanto::Rt.nat_codec),
+            next_: ::Leanto::Rt.decode_field(o, path, "next", (fc1 ||= hold_codec(held_codec))),
+          )
+          end
         end
       ) }
     end

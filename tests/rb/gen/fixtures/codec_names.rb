@@ -7,30 +7,35 @@ require_relative "../runtime"
 module Fixtures
   module CodecNames
     module Sink
-      Buf = ::Data.define(:out, :v)
-      Read = ::Data.define(:j, :o, :path)
-      Swap = ::Data.define(:f1, :f0)
-      Empty = ::Data.define
+      Buf = ::Data.define(:out, :v) { include ::Fixtures::CodecNames::Sink }
+      Read = ::Data.define(:j, :o, :path) { include ::Fixtures::CodecNames::Sink }
+      Swap = ::Data.define(:f1, :f0) { include ::Fixtures::CodecNames::Sink }
+      Empty = ::Data.define { include ::Fixtures::CodecNames::Sink }
     end
 
     Frame = ::Data.define(:out, :v, :j, :o)
 
     module Wrap
-      One = ::Data.define(:e_a, :out)
-      None = ::Data.define
+      One = ::Data.define(:e_a, :out) { include ::Fixtures::CodecNames::Wrap }
+      None = ::Data.define { include ::Fixtures::CodecNames::Wrap }
     end
 
     module_function
 
     # Lean: `Fixtures.CodecNames.sinks` (Fixtures/CodecNames.lean:31)
     def sinks(k)
-      [Sink::Buf.new(out: "x\"y", v: k), *[Sink::Read.new(j: k + 1, o: "o", path: [k, *[2, *[]]]), *[Sink::Swap.new(f1: 7, f0: "f"), *[Sink::Empty.new, *[]]]]]
+      ::Leanto::Rt.nat!(k)
+      [
+        Sink::Buf.new(out: "x\"y", v: k), Sink::Read.new(j: k + 1, o: "o", path: [k, 2]),
+        Sink::Swap.new(f1: 7, f0: "f"), Sink::Empty.new
+      ]
     end
 
     # Lean: `Fixtures.CodecNames.samples` (Fixtures/CodecNames.lean:34)
     def samples(k)
+      ::Leanto::Rt.nat!(k)
       xs = sinks(k)
-      x9 = Frame.new(out: k, v: "v", j: Leanto::Rt.nat_mod(k, 2) == 0, o: Leanto::Rt.drop(Leanto::Rt.nat_mod(k, 3), xs))
+      x9 = Frame.new(out: k, v: "v", j: ::Leanto::Rt.nat_mod(k, 2) == 0, o: ::Leanto::Rt.drop(::Leanto::Rt.nat_mod(k, 3), xs))
       if k == 0
         [x9, Wrap::None.new]
       else
@@ -40,92 +45,97 @@ module Fixtures
 
     # JSON codec of `Sink` (Lean `Fixtures.CodecNames.Sink`, docs/design.md §3.5).
     def sink_codec
-      @sink_codec ||= Leanto::Rt::Codec.new(
+      fc1 = nil
+      ::Leanto::Rt.memo(self, :@sink_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Sink::Buf then {
             "tag" => "buf",
             "out" => v.out,
-            "v" => Leanto::Rt.nat_codec.encode_value(v.v),
+            "v" => ::Leanto::Rt.nat_codec.encode_value(v.v),
           }
           when Sink::Read then {
             "tag" => "read",
-            "j" => Leanto::Rt.nat_codec.encode_value(v.j),
+            "j" => ::Leanto::Rt.nat_codec.encode_value(v.j),
             "o" => v.o,
-            "path" => Leanto::Rt.list_codec(Leanto::Rt.nat_codec).encode_value(v.path),
+            "path" => (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec)).encode_value(v.path),
           }
           when Sink::Swap then {
             "tag" => "swap",
-            "f1" => Leanto::Rt.nat_codec.encode_value(v.f1),
+            "f1" => ::Leanto::Rt.nat_codec.encode_value(v.f1),
             "f0" => v.f0,
           }
-          else { "tag" => "empty" }
+          when Sink::Empty then { "tag" => "empty" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.CodecNames.Sink")
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Sink (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Sink", ["buf", "read", "swap", "empty"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Sink (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Sink", ["buf", "read", "swap", "empty"])
           when "buf" then Sink::Buf.new(
-            out: Leanto::Rt.decode_field(o, path, "out", Leanto::Rt.string_codec),
-            v: Leanto::Rt.decode_field(o, path, "v", Leanto::Rt.nat_codec),
+            out: ::Leanto::Rt.decode_field(o, path, "out", ::Leanto::Rt.string_codec),
+            v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.nat_codec),
           )
           when "read" then Sink::Read.new(
-            j: Leanto::Rt.decode_field(o, path, "j", Leanto::Rt.nat_codec),
-            o: Leanto::Rt.decode_field(o, path, "o", Leanto::Rt.string_codec),
-            path: Leanto::Rt.decode_field(o, path, "path", Leanto::Rt.list_codec(Leanto::Rt.nat_codec)),
+            j: ::Leanto::Rt.decode_field(o, path, "j", ::Leanto::Rt.nat_codec),
+            o: ::Leanto::Rt.decode_field(o, path, "o", ::Leanto::Rt.string_codec),
+            path: ::Leanto::Rt.decode_field(o, path, "path", (fc1 ||= ::Leanto::Rt.list_codec(::Leanto::Rt.nat_codec))),
           )
           when "swap" then Sink::Swap.new(
-            f1: Leanto::Rt.decode_field(o, path, "f1", Leanto::Rt.nat_codec),
-            f0: Leanto::Rt.decode_field(o, path, "f0", Leanto::Rt.string_codec),
+            f1: ::Leanto::Rt.decode_field(o, path, "f1", ::Leanto::Rt.nat_codec),
+            f0: ::Leanto::Rt.decode_field(o, path, "f0", ::Leanto::Rt.string_codec),
           )
           else Sink::Empty.new
           end
         end
-      )
+      ) }
     end
 
     # JSON codec of `Frame` (Lean `Fixtures.CodecNames.Frame`, docs/design.md §3.5).
     def frame_codec
-      @frame_codec ||= Leanto::Rt::Codec.new(
+      fc1 = nil
+      ::Leanto::Rt.memo(self, :@frame_codec) { ::Leanto::Rt::Codec.new(
         lambda do |v|
           {
-            "out" => Leanto::Rt.nat_codec.encode_value(v.out),
+            "out" => ::Leanto::Rt.nat_codec.encode_value(v.out),
             "v" => v.v,
             "j" => v.j,
-            "o" => Leanto::Rt.list_codec(sink_codec).encode_value(v.o),
+            "o" => (fc1 ||= ::Leanto::Rt.list_codec(sink_codec)).encode_value(v.o),
           }
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Frame (an object)")
+          o = ::Leanto::Rt.decode_object(j, path, "a Frame (an object)")
           Frame.new(
-            out: Leanto::Rt.decode_field(o, path, "out", Leanto::Rt.nat_codec),
-            v: Leanto::Rt.decode_field(o, path, "v", Leanto::Rt.string_codec),
-            j: Leanto::Rt.decode_field(o, path, "j", Leanto::Rt.bool_codec),
-            o: Leanto::Rt.decode_field(o, path, "o", Leanto::Rt.list_codec(sink_codec)),
+            out: ::Leanto::Rt.decode_field(o, path, "out", ::Leanto::Rt.nat_codec),
+            v: ::Leanto::Rt.decode_field(o, path, "v", ::Leanto::Rt.string_codec),
+            j: ::Leanto::Rt.decode_field(o, path, "j", ::Leanto::Rt.bool_codec),
+            o: ::Leanto::Rt.decode_field(o, path, "o", (fc1 ||= ::Leanto::Rt.list_codec(sink_codec))),
           )
         end
-      )
+      ) }
     end
 
     # JSON codec of `Wrap` (Lean `Fixtures.CodecNames.Wrap`, docs/design.md §3.5).
     def wrap_codec(c_a)
-      Leanto::Rt::Codec.new(
+      fc1 = nil
+      ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
           when Wrap::One then {
             "tag" => "one",
             "e_a" => c_a.encode_value(v.e_a),
-            "out" => Leanto::Rt.list_codec(c_a).encode_value(v.out),
+            "out" => (fc1 ||= ::Leanto::Rt.list_codec(c_a)).encode_value(v.out),
           }
-          else { "tag" => "none" }
+          when Wrap::None then { "tag" => "none" }
+          else ::Leanto::Rt.bad_ctor(v, "Fixtures.CodecNames.Wrap")
           end
         end,
         lambda do |j, path|
-          o = Leanto::Rt.decode_object(j, path, "a Wrap (an object with a \"tag\")")
-          case Leanto::Rt.decode_tag(o, path, "Wrap", ["one", "none"])
+          o = ::Leanto::Rt.decode_object(j, path, "a Wrap (an object with a \"tag\")")
+          case ::Leanto::Rt.decode_tag(o, path, "Wrap", ["one", "none"])
           when "one" then Wrap::One.new(
-            e_a: Leanto::Rt.decode_field(o, path, "e_a", c_a),
-            out: Leanto::Rt.decode_field(o, path, "out", Leanto::Rt.list_codec(c_a)),
+            e_a: ::Leanto::Rt.decode_field(o, path, "e_a", c_a),
+            out: ::Leanto::Rt.decode_field(o, path, "out", (fc1 ||= ::Leanto::Rt.list_codec(c_a))),
           )
           else Wrap::None.new
           end

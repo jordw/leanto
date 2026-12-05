@@ -31,7 +31,7 @@ open Lean (Name)
 `<path>/__init__.py`, which is the same directory: `<path>.py` keys it. -/
 def moduleFile (lang : String) (m : Name) : String :=
   match lang with
-  | "rb" => Ruby.modulePath m
+  | "rb" => "/".intercalate (m.components.map (Ruby.snake ∘ TS.sanitize ∘ (·.toString))) ++ ".rb"
   | "py" => "/".intercalate (Python.moduleParts m) ++ ".py"
   | "go" => s!"{Go.pkgDir m}/{Go.pkgName m}.go"
   | "java" => Java.modulePath m
