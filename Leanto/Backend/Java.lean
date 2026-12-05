@@ -1427,13 +1427,15 @@ written next to the code): two libraries generated with different prefixes
 share nothing and can be on one classpath (docs/guide.md). -/
 def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String := "")
     (prefixRuntime : Bool := false) : Array (String × String) := Id.run do
+  -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
+  let tids := TS.typeIdents mods
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut sigs : Std.HashMap Name (List Ty × Ty) := {}
   for m in mods do
     let cls := className m.name
     for t in m.types do
-      let id := pascal (TS.declIdent m.name t.name)
+      let id := pascal (tids.getD t.name (TS.declIdent m.name t.name))
       let id := if id == cls then id ++ "_" else id
       symbols := symbols.insert t.name { module := m.name, ident := id, isType := true }
       types := types.insert t.name t

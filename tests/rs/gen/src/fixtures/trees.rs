@@ -2814,8 +2814,8 @@ pub(crate) fn even_of_nat_loop(x: Nat) -> Even {
 pub(crate) fn even_of_nat_rec(x: Nat, depth: usize) -> Even {
     if x == 0 { Even::Zero } else {
         let n = x - 1;
-        let of_nat = if depth < 200 { odd_of_nat_rec(n, depth + 1) } else { odd_of_nat_loop(n) };
-        Even::Succ { o: Box::new(of_nat) }
+        let of_nat_ = if depth < 200 { odd_of_nat_rec(n, depth + 1) } else { odd_of_nat_loop(n) };
+        Even::Succ { o: Box::new(of_nat_) }
     }
 }
 

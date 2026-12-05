@@ -347,22 +347,22 @@ export interface MapIn {
 }
 
 export interface MapOut {
-  readonly m: ReadonlyMap<Key, bigint>;
-  readonly pairs: ReadonlyMap<readonly [string, bigint], bigint>;
-  readonly keys: ReadonlyMap<Key, undefined>;
-  readonly strs: ReadonlyMap<string, undefined>;
+  readonly m: rt.HashMap<Key, bigint>;
+  readonly pairs: rt.HashMap<readonly [string, bigint], bigint>;
+  readonly keys: rt.HashMap<Key, undefined>;
+  readonly strs: rt.HashMap<string, undefined>;
   readonly gets: ReadonlyArray<bigint | null>;
   readonly size: bigint;
-  readonly snapshot: ReadonlyMap<Key, bigint>;
+  readonly snapshot: rt.HashMap<Key, bigint>;
 }
 
 /** @internal */ export interface MapSt {
-  readonly m: ReadonlyMap<Key, bigint>;
-  readonly pairs: ReadonlyMap<readonly [string, bigint], bigint>;
-  readonly keys: ReadonlyMap<Key, undefined>;
-  readonly strs: ReadonlyMap<string, undefined>;
+  readonly m: rt.HashMap<Key, bigint>;
+  readonly pairs: rt.HashMap<readonly [string, bigint], bigint>;
+  readonly keys: rt.HashMap<Key, undefined>;
+  readonly strs: rt.HashMap<string, undefined>;
   readonly gets: ReadonlyArray<bigint | null>;
-  readonly snapshot: ReadonlyMap<Key, bigint>;
+  readonly snapshot: rt.HashMap<Key, bigint>;
 }
 
 export interface Mach {
@@ -371,8 +371,8 @@ export interface Mach {
   readonly xs: readonly bigint[];
   readonly s: string;
   readonly strs: readonly string[];
-  readonly m: ReadonlyMap<bigint, bigint>;
-  readonly maps: ReadonlyArray<ReadonlyMap<bigint, bigint>>;
+  readonly m: rt.HashMap<bigint, bigint>;
+  readonly maps: ReadonlyArray<rt.HashMap<bigint, bigint>>;
   readonly log: readonly bigint[];
 }
 
@@ -412,8 +412,8 @@ export interface Rec {
   readonly l: readonly bigint[];
   readonly a: readonly string[];
   readonly p: readonly [bigint, readonly [string, boolean]];
-  readonly m: ReadonlyMap<string, bigint>;
-  readonly hs: ReadonlyMap<bigint, undefined>;
+  readonly m: rt.HashMap<string, bigint>;
+  readonly hs: rt.HashMap<bigint, undefined>;
   readonly shape: Shape;
   readonly color: Color;
   readonly tree: Tree;
@@ -740,7 +740,7 @@ function mapStep(st: MapSt, op: MapOp): MapSt {
       const k3 = op.k;
       const x20 = st.m;
       const x21 = st.pairs;
-      return { ...st, m: x20, pairs: x21, gets: rt.appendOwned(st.gets, [x20.get(k3) ?? null, x21.get([k3.s, rt.intToNat(k3.n)] as const) ?? null]) };
+      return { ...st, m: x20, pairs: x21, gets: rt.appendOwned(st.gets, [rt.mapGet(x20, k3), rt.mapGet(x21, [k3.s, rt.intToNat(k3.n)] as const)]) };
     }
     case "alter": {
       const k4 = op.k;
@@ -775,10 +775,10 @@ function mapStep(st: MapSt, op: MapOp): MapSt {
 
 /** Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:507) */
 export function mapProbe(x: MapIn): MapOut {
-  const x5: ReadonlyMap<Key, bigint> = rt.mapEmpty();
-  const x9: ReadonlyMap<readonly [string, bigint], bigint> = rt.mapEmpty();
-  const x12: ReadonlyMap<Key, undefined> = rt.mapEmpty();
-  const x15: ReadonlyMap<string, undefined> = rt.mapEmpty();
+  const x5: rt.HashMap<Key, bigint> = rt.mapEmpty();
+  const x9: rt.HashMap<readonly [string, bigint], bigint> = rt.mapEmpty();
+  const x12: rt.HashMap<Key, undefined> = rt.mapEmpty();
+  const x15: rt.HashMap<string, undefined> = rt.mapEmpty();
   const st2 = x.ops.reduce((st: MapSt, op: MapOp): MapSt => mapStep(st, op), { m: x5, pairs: x9, keys: x12, strs: x15, gets: [], snapshot: x5 });
   const x19 = st2.m;
   return { m: x19, pairs: st2.pairs, keys: st2.keys, strs: st2.strs, gets: st2.gets, size: BigInt(x19.size), snapshot: st2.snapshot };
@@ -803,7 +803,7 @@ function machStep(st: Mach, op: bigint): Mach {
     const old = st.cur;
     const cur = [...old, 1n];
     const x77 = BigInt(old.length);
-    return { ...st, cur, log: [x77 + rt.arrayFoldl((x1: bigint, x2: bigint): bigint => x1 + x2, 0n, old, 0n, x77), ...[BigInt(cur.length), ...st.log]] };
+    return { ...st, cur, log: [x77 + rt.arrayFoldl((x1: bigint, x2: bigint): bigint => x1 + x2, 0n, old, 0n, x77), BigInt(cur.length), ...st.log] };
   } else if (x9 === 5n) {
     const x92 = st.s;
     return { ...st, s: x92 + x92 };
@@ -829,11 +829,11 @@ function machStep(st: Mach, op: bigint): Mach {
     const x204 = st.xs;
     return { ...st, kept: [x204, ...st.kept], xs: [x6, ...x204] };
   } else if (x9 === 13n) {
-    return { ...st, m: rt.mapErase(st.m, x6), maps: st.maps.map((x224: ReadonlyMap<bigint, bigint>): ReadonlyMap<bigint, bigint> => rt.mapInsert(x224, x6, 0n)) };
+    return { ...st, m: rt.mapErase(st.m, x6), maps: st.maps.map((x224: rt.HashMap<bigint, bigint>): rt.HashMap<bigint, bigint> => rt.mapInsert(x224, x6, 0n)) };
   } else if (x9 === 14n) {
     const a3 = st.cur;
     const b3 = rt.panicUnless(0n < BigInt(a3.length), "Error: index out of bounds", rt.arraySet(a3, 0n, x6));
-    return { ...st, cur: [...b3, ...a3], kept: [a3, ...[b3, ...st.kept]] };
+    return { ...st, cur: [...b3, ...a3], kept: [a3, b3, ...st.kept] };
   } else {
     const x252 = st.s;
     const x253 = st.strs;
@@ -845,7 +845,7 @@ function machStep(st: Mach, op: bigint): Mach {
 export function aliasProbe(x: AliasIn): Mach {
   const x3 = x.start;
   const x6: readonly bigint[] = [];
-  const x12: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+  const x12: rt.HashMap<bigint, bigint> = rt.mapEmpty();
   return x.script.reduce((st: Mach, op: bigint): Mach => machStep(st, op), { cur: x3, kept: [x3], xs: x6, s: x.s, strs: [], m: x12, maps: [], log: x6 });
 }
 

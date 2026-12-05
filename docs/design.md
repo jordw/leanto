@@ -302,7 +302,7 @@ Rules:
 | enum-like `inductive` | `"a" \| "b"` | `Literal["a","b"]` | symbols | nested `enum` | named `string` type + one constant per ctor | `pub enum` (`Copy`) |
 | tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `type T = A \| B` alias | `Data` class per ctor in a module | `sealed interface` + one `record` per ctor | sealed interface (unexported marker method) + struct per ctor, type switch | `pub enum` with struct variants; recursive fields `Box`ed |
 | `Nat` / `Int` | `bigint` | `int` | `Integer` | `BigInteger` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) | `rt::Nat` / `rt::Int` (`u64`/`i64`, promoted to `num-bigint`) |
-| `UInt64` etc. | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) | `u64` etc., `wrapping_*`, shifts modulo width |
+| `UInt64` etc. (`USize` is `UInt64`: 64-bit platforms only) | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) | `u64` etc., `wrapping_*`, shifts modulo width |
 | `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) | `bool` / `String` |
 | `Char` (a Unicode scalar value) | `string` of one code point; `<`/`<=` through `rt.charLt`/`charLe` (code points), native only against a literal below U+D800 | `str` of one code point (compares by code point) | `String` of one code point (UTF-8 byte order = code point order) | `int` code point (`Integer` boxed; `char` is a UTF-16 unit and cannot hold astral ones); literals `(int) 'a'`, `0x1D11E` | `rune` | `char` |
 | `Option α` | `α \| null`; `rt.Some<A> \| null` (`{ some: v }`) when `α` is an `Option` or `Unit` | `α \| None`; `rt.Some[A] \| None` likewise | `nil` or the value; `Rt::Some.new(v)` likewise | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
@@ -327,7 +327,9 @@ them, and conformance vectors must include cases that exercise them: they are
 - **`Int` `/` and `%` are Euclidean** (`Int.ediv`/`Int.emod`; remainder never
   negative). JS truncates; Python and Ruby floor. All three differ on some
   negative inputs.
-- **`UIntN` wraps** modulo 2^N.
+- **`UIntN` wraps** modulo 2^N. `USize` is a `UInt64` (Lean's on 64-bit
+  platforms, the only ones leanto supports), except a `for` loop's array
+  index, which never wraps and stays a `Nat` (`loopIndexVars` in Lower).
 - **`String.length` counts Unicode code points.** JS `.length` counts UTF-16
   units; use a helper. Python/Ruby match. Positions (`String.Pos`) count
   UTF-8 bytes instead: see "String positions" below.
@@ -390,7 +392,10 @@ them, and conformance vectors must include cases that exercise them: they are
   read a UTF-8 copy of a non-ASCII string, made on first use and kept for
   the 4 strings used last (an ASCII string needs none: a byte offset is
   its index; Python's `isascii` is O(1), TypeScript and Java check once
-  per string). Each cache entry is keyed by the string object last passed,
+  per string). TypeScript empties its cache once the host's synchronous
+  code is done (a microtask), so the copies do not outlive the call (TS
+  audit #13: a module-level cache held ~200 MB after four searches in
+  20 MB strings). Each cache entry is keyed by the string object last passed,
   behind an O(1) test of the last string: an equal string held by another
   object would otherwise be compared character by character on every
   lookup (bin/test --perf found this: a parser was quadratic in all
@@ -443,6 +448,12 @@ them, and conformance vectors must include cases that exercise them: they are
   analysis is involved, so the result is correct however a map is aliased:
   through variables, structures, lists, closures, other maps, or host code.
   Rust needs none of this (`Arc::make_mut` sees the count).
+  An old version reaches every later one through the notes, so a version
+  host code keeps would keep every update made after it (TS audit #5: +36
+  MB per 100,000 updates of a 10-key map). TypeScript cuts the line: once
+  the notes since its last copy outnumber 2n + 16, the next update copies
+  the map (O(1) per update amortized) and the version before it keeps its
+  own entries, so a kept version holds O(n) notes and one copy.
 - **Array updates in place.** Host arrays have no version or count, so
   `Leanto/Own.lean` decides statically which arrays nothing else can see.
   It tracks ownership per *place*: a variable and a chain of structure
@@ -603,7 +614,11 @@ vectors:
 generic one, from the codecs of its parameters), and `encodeT`/`decodeT`
 for a type without parameters; the runtime has the builtin codecs
 (`rt.natCodec`, `rt.listCodec(c)`, `rt.mapCodec(k, v)`, …), `rt.Json` and
-`rt.DecodeError`. Ground truth is Lean: tests/vectors/Codecs.lean writes 92
+`rt.DecodeError`. Codecs recurse on the JS stack; an outermost
+`encode`/`decode` that runs out of it falls back to an explicit work stack
+(the `encodeSteps`/`decodeSteps` generators of a type that nests), so depth
+is bounded by memory (tests/vectors/DeepCodecs.lean: 100,000 deep). Ground
+truth is Lean: tests/vectors/Codecs.lean writes 92
 values of the fixture and example types (Paxos and Raft clusters, steps,
 ORSet replicas, Semver, Billing, …) with the derived encoder;
 tests/ts/codec.test.ts checks that each decodes to the value TS computes

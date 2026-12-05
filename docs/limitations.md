@@ -100,18 +100,16 @@ hit the first two items below.
 
   Lean runs all of these at 100,000. For deeper values run the work on a
   thread with a bigger stack (`new Thread(null, task, "deep", 512 << 20)`).
-- **JSON nesting:** decoders reject JSON nested too deeply with a
-  `DecodeError`, never a stack overflow, since the codecs recurse once per
-  level. The limit differs by language: 512 arrays and objects in Java,
-  TypeScript and Rust (`$: nested too deeply (more than 512 arrays and
-  objects)`), 10,000 in Ruby (less if Ruby's stack runs out first, also a
-  `DecodeError`), 100,000 in Go, about 35,000 in Python. Lean has none. So
-  in Java, TypeScript and Rust a recursive value deeper than that (a
-  `Chain` of more than about 250 links, a tree of depth above about 250
-  whose node is an object holding an array of children) encodes but does
-  not decode. TypeScript's decoders take `JSON.parse`'s output, so they
-  count only the levels they decode: deeper content in a field the type
-  does not have is ignored there and rejected elsewhere.
+- **JSON nesting:** decoders never overflow the stack on deep JSON; past
+  a limit they throw their `DecodeError`. The limit differs by language:
+  TypeScript has none (a work stack once the call stack runs out;
+  `rt.stringifyJson` for the text, docs/typescript.md); Go 100,000 levels;
+  Python about 35,000; Ruby 10,000 (less if Ruby's stack runs out first,
+  also a `DecodeError`); Java and Rust 512 arrays and objects (`$: nested
+  too deeply (more than 512 arrays and objects)`). Lean has none. So in Java
+  and Rust a recursive value deeper than that (a `Chain` of more than about
+  250 links, a tree of depth above about 250 whose node is an object holding
+  an array of children) encodes but does not decode.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
@@ -169,6 +167,41 @@ hit the first two items below.
   Lean cannot (in Java, `natFact(-1)` is `false` for a theorem that holds
   for every `Nat`). Decode untrusted input with the generated codecs,
   which check all of these.
+  would return `null` where Lean returns `some none`, so TypeScript bounds
+  those parameters `extends {}` and tsc rejects it (Ruby and Python cannot
+  check it). Call it at a non-`Option` type, or export a function at the
+  concrete `Option` type, which leanto then copies.
+- **`USize`** is Lean's on a 64-bit platform, a `UInt64` in every language
+  (wrapping at 2^64; a `USize` field's codec is `UInt64`'s): leanto assumes
+  `System.Platform.numBits = 64` (`Fixtures/USizes.lean` checks it), so
+  code that relies on a 32-bit `USize` gets 64-bit results. `USize.size`
+  (which reads the platform at run time) is not supported. The index of a
+  `for` loop over an array, which Lean makes a `USize`, stays a `Nat` in
+  the generated code (it never wraps: it is below the array's size), so
+  loops generate the same code as before.
+- **`panic!`** and the `!` accessors print Lean's message to stderr and
+  return the type's `default`, as Lean does.
+- **Maps from host code (TypeScript):** a map or set parameter is an
+  `rt.HashMap<K, V>`, which only generated code and `rt.mapOf`,
+  `rt.mapOfList` and `rt.setOfList` make: a host `new Map(...)` does not
+  type-check, and with structure or pair keys a lookup throws a
+  `TypeError` (a host `Map` compares object keys by identity). A key object
+  must have exactly its type's fields: one with an extra property (which
+  TypeScript's structural typing allows without a cast) is a different key
+  to the map, while generated `==` ignores the extra property.
+- **Unchecked host values (TypeScript):** generated functions trust their
+  arguments' types. A `number` where a `bigint` is expected, a negative
+  `Nat`, an out-of-range `UInt8`, a string with a lone surrogate or an
+  unknown union tag (all possible through `any` or JSON read without the
+  codecs) give wrong results or exceptions inside, not a clear error at the
+  boundary. Decode untrusted JSON with the generated codecs, which check
+  all of these; `rt.nat`/`rt.int` convert host numbers.
+- **Maps in host tests (TypeScript):** a map from generated code is not a
+  `Map` and keeps its entries private, so `assert.deepStrictEqual` says any
+  two are equal (a test comparing them passes when it should fail), and
+  `structuredClone` and `JSON.stringify` give `{}`. Compare them with
+  `rt.mapEquals` / `rt.valueEquals`, or convert with `rt.toMap`
+  ([typescript.md](typescript.md)).
 - **Library functions real code meets often that are rejected** (with a
   located error, never translated approximately): `Nat.gcd`/`lcm`,
   `Nat.log2` (so `Nat.sqrt`), `Nat.pred`, `Int.tdiv`/`tmod`/`fdiv`/`fmod`,
@@ -282,12 +315,18 @@ language. Where the generated code still grows faster than the Lean
   and Python;
 - `String.length` in a loop, everywhere but Python (Lean stores it);
 - string positions in TypeScript, Python and Java on a string other than
-  the 4 used last (its UTF-8 copy is made again: O(n)), and in Rust the
+  the 4 used last (its UTF-8 copy is made again: O(n); in TypeScript also
+  on the first read in each synchronous run of host code), and in Rust the
   `Option` and panicking position functions (`p.get?`, `p.next?`,
   `s.pos? off`, …), which clone the string: in a loop, test
   `if h : p = s.endPos` and use `p.get h`, `p.next h`;
 - in Rust, an array `set` whose index reads the array, and a list tail
-  taken in a `match` whose other branch returns the list.
+  taken in a `match` whose other branch returns the list;
+- a state machine host code drives one call at a time (`s = step(s, e)`
+  from TypeScript, Ruby, Java or Go): an exported function never updates
+  its arguments in place, so each call copies the arrays it updates, O(n)
+  per call where Lean's own loop is O(1). Keep the loop in Lean (a
+  `@[leanto]` function over a list of events) when the state is large.
 
 [costs.md](costs.md) has every operation's cost in each language;
 [findings.md](findings.md) the measurements.

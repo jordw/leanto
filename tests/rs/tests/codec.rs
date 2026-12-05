@@ -17,6 +17,7 @@ use fixtures::fixtures::bounded::{Lease, lease_codec};
 use fixtures::fixtures::classes::{Money, money_codec, order};
 use fixtures::fixtures::lib::{Order, order_codec, split};
 use fixtures::fixtures::generic_option::{holder_at_option_t_codec, holder_of_opts, mk_holder, parse_opts};
+use fixtures::fixtures::json_names;
 use fixtures::fixtures::nested_option::{mk_slots, parse_nested, slots_codec};
 use fixtures::fixtures::regress::{self, Labeled, Wide, bump_a, labeled_codec, mk_item, narrow, narrow_codec, odd_codec, odd_sample, wide_codec, widths};
 use fixtures::fixtures::semantics::{self, Color, Suit, color_codec, suit_codec};
@@ -152,6 +153,7 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             ]),
         ),
         "regress.widths" => c(rt::prod_codec(rt::uint8_codec(), rt::uint64_codec()), widths(4294967295)),
+        "regress.meters" => c(rt::list_codec(regress::meter_codec()), regress::meters(nat(arg(0)))),
         "semantics.pt" => c(semantics::pt_codec(), semantics::Pt { x: int("-1"), y: Nat::from(1) }),
         "semantics.enums" => c(
             rt::prod_codec(suit_codec(), rt::list_codec(color_codec())),
@@ -202,6 +204,10 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
         "nested.slots" => c(slots_codec(), mk_slots(parse_nested(arg(0).to_string()), arg(1) == "t")),
         "generic.holder" => c(holder_at_option_t_codec(rt::nat_codec()), mk_holder(parse_opts(arg(0).to_string()))),
         "generic.holderOpts" => c(holder_at_option_t_codec(rt::nat_codec()), holder_of_opts(parse_opts(arg(0).to_string()))),
+        // JSON keys and tags are Lean's names, not the generated identifiers
+        "names.rate" => c(json_names::rate_codec(), json_names::mk_rate(nat(arg(0)))),
+        "names.shapes" => c(rt::list_codec(json_names::shape_codec()), json_names::mk_shapes(nat(arg(0)))),
+        "names.dir" => c(json_names::dir_codec(), json_names::mk_dir(nat(arg(0)))),
         "builtin.uints" => c(
             rt::prod_codec(
                 rt::uint8_codec(),
@@ -251,7 +257,7 @@ fn codecs_agree_with_leans_encoding_on_every_vector() {
         check(s(v, "json"), &format!("{kind} {}", args.join(" ")));
     }
     // the TypeScript test's kinds: every one has vectors
-    assert_eq!(seen.len(), 45, "kinds seen: {seen:?}");
+    assert_eq!(seen.len(), 49, "kinds seen: {seen:?}");
 }
 
 // Random values: a small seeded generator (the TypeScript test's).

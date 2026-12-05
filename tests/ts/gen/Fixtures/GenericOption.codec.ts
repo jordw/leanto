@@ -4,11 +4,20 @@ import type { Holder_at_OptionT } from "../Fixtures/GenericOption.ts";
 
 /** JSON codec of `Holder_at_OptionT` (Lean `Fixtures.GenericOption.Holder._boxed.OptionT`, docs/design.md §3.5). */
 export function Holder_at_OptionTCodec<T>(cT: rt.Codec<T>): rt.Codec<Holder_at_OptionT<T>> {
-  return {
-    encode: (v): rt.Json => ({ v: rt.boxedOptionCodec(rt.optionCodec(cT)).encode(v.v), all: rt.listCodec(rt.optionCodec(cT)).encode(v.all) }),
+  const self: rt.Codec<Holder_at_OptionT<T>> = {
+    encode: (v): rt.Json => rt.inCodec ? ({ v: rt.boxedOptionCodec(rt.optionCodec(cT)).encode(v.v), all: rt.listCodec(rt.optionCodec(cT)).encode(v.all) }) : rt.encodeOutermost(self, v),
     decode: (j, path = "$") => {
+      if (!rt.inCodec) return rt.decodeOutermost(self, j, path);
       const o = rt.decodeObject(j, path, "a Holder_at_OptionT (an object)");
       return { v: rt.decodeField(o, path, "v", rt.boxedOptionCodec(rt.optionCodec(cT))), all: rt.decodeField(o, path, "all", rt.listCodec(rt.optionCodec(cT))) };
     },
+    *encodeSteps(v): rt.Steps<rt.Json> {
+      return { v: yield* rt.encodeStep(rt.boxedOptionCodec(rt.optionCodec(cT)), v.v), all: yield* rt.encodeStep(rt.listCodec(rt.optionCodec(cT)), v.all) };
+    },
+    *decodeSteps(j, path) {
+      const o = rt.decodeObject(j, path, "a Holder_at_OptionT (an object)");
+      return { v: yield* rt.decodeFieldStep(o, path, "v", rt.boxedOptionCodec(rt.optionCodec(cT))), all: yield* rt.decodeFieldStep(o, path, "all", rt.listCodec(rt.optionCodec(cT))) };
+    },
   };
+  return self;
 }

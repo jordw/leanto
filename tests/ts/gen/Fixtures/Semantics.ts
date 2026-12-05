@@ -55,7 +55,7 @@ function closures_forInLoop(_as2: readonly bigint[], as_: readonly bigint[], b: 
 }
 
 /** Lean: `List.forIn'.loop._at_.Fixtures.Semantics.distinctChars.spec_1` (Fixtures/Semantics.lean:171) */
-function distinctChars_forInLoop(_as2: readonly string[], as_: readonly string[], b: ReadonlyMap<string, undefined>): ReadonlyMap<string, undefined> {
+function distinctChars_forInLoop(_as2: readonly string[], as_: readonly string[], b: rt.HashMap<string, undefined>): rt.HashMap<string, undefined> {
   let i: number = 0;
   while (true) {
     if (i >= as_.length) {
@@ -404,51 +404,51 @@ export function panicChar(s: string): string {
 
 /** Lean: `Fixtures.Semantics.setOps` (Fixtures/Semantics.lean:166) */
 export function setOps(xs: readonly bigint[], ys: readonly bigint[]): readonly [bigint, readonly [boolean, readonly boolean[]]] {
-  const x5: ReadonlyMap<bigint, undefined> = rt.mapEmpty();
-  const s3 = xs.reduce((s: ReadonlyMap<bigint, undefined>, x: bigint): ReadonlyMap<bigint, undefined> => rt.mapInsert(s, x, undefined), x5);
-  const t = ys.reduce((s2: ReadonlyMap<bigint, undefined>, y: bigint): ReadonlyMap<bigint, undefined> => rt.mapErase(s2, y), s3);
-  return [BigInt(t.size), [t.size === 0, [...xs, ...ys].map((x6: bigint): boolean => t.has(x6))] as const] as const;
+  const x5: rt.HashMap<bigint, undefined> = rt.mapEmpty();
+  const s3 = xs.reduce((s: rt.HashMap<bigint, undefined>, x: bigint): rt.HashMap<bigint, undefined> => rt.mapInsert(s, x, undefined), x5);
+  const t = ys.reduce((s2: rt.HashMap<bigint, undefined>, y: bigint): rt.HashMap<bigint, undefined> => rt.mapErase(s2, y), s3);
+  return [BigInt(t.size), [t.size === 0, [...xs, ...ys].map((x6: bigint): boolean => rt.mapHas(t, x6))] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.distinctChars` (Fixtures/Semantics.lean:171) */
 export function distinctChars(s: string): readonly [bigint, boolean] {
-  const x4: ReadonlyMap<string, undefined> = rt.mapEmpty();
+  const x4: rt.HashMap<string, undefined> = rt.mapEmpty();
   const x5 = [...s];
   const x7 = distinctChars_forInLoop(x5, x5, x4);
-  return [BigInt(x7.size), x7.has("a")] as const;
+  return [BigInt(x7.size), rt.mapHas(x7, "a")] as const;
 }
 
 /** Lean: `Fixtures.Semantics.observe` (Fixtures/Semantics.lean:185) */
-function observe(probe: readonly bigint[], u: ReadonlyMap<bigint, undefined>): readonly [bigint, readonly boolean[]] {
-  return [BigInt(u.size), probe.map((a: bigint): boolean => u.has(a))] as const;
+function observe(probe: readonly bigint[], u: rt.HashMap<bigint, undefined>): readonly [bigint, readonly boolean[]] {
+  return [BigInt(u.size), probe.map((a: bigint): boolean => rt.mapHas(u, a))] as const;
 }
 
 /** Lean: `Fixtures.Semantics.setAlgebra` (Fixtures/Semantics.lean:189) */
 export function setAlgebra(xs: readonly bigint[], ys: readonly bigint[]): readonly [ReadonlyArray<readonly [bigint, readonly boolean[]]>, readonly [boolean, readonly [boolean, readonly [boolean, readonly [boolean, boolean]]]]] {
   const s = rt.setOfList(xs);
-  const x3: ReadonlyMap<bigint, undefined> = rt.mapEmpty();
+  const x3: rt.HashMap<bigint, undefined> = rt.mapEmpty();
   const t = rt.setInsertMany(x3, ys);
   const x6 = 0n;
   const probe = [...[...xs, ...ys], x6, 1n];
   const x19 = rt.mapUnion(s, t);
   const x23 = rt.mapDiff(s, t);
-  return [[observe(probe, x19), observe(probe, rt.mapInter(s, t)), observe(probe, x23), observe(probe, rt.mapFilter((x9: bigint): boolean => rt.intMod(x9, 2n) === x6, s)), observe(probe, rt.setInsertMany(t, xs)), observe(probe, rt.setOfList(ys))], [rt.mapAll(s, (x7: bigint): boolean => x6 < x7), [rt.mapAny(s, (a: bigint): boolean => t.has(a)), [rt.setEq(s, t), [rt.setEq(x19, rt.mapUnion(t, s)), x23.size === 0] as const] as const] as const] as const] as const;
+  return [[observe(probe, x19), observe(probe, rt.mapInter(s, t)), observe(probe, x23), observe(probe, rt.mapFilter((x9: bigint): boolean => rt.intMod(x9, 2n) === x6, s)), observe(probe, rt.setInsertMany(t, xs)), observe(probe, rt.setOfList(ys))], [rt.mapAll(s, (x7: bigint): boolean => x6 < x7), [rt.mapAny(s, (a: bigint): boolean => rt.mapHas(t, a)), [rt.setEq(s, t), [rt.setEq(x19, rt.mapUnion(t, s)), x23.size === 0] as const] as const] as const] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.observeMap` (Fixtures/Semantics.lean:199) */
-function observeMap(probe: readonly bigint[], u: ReadonlyMap<bigint, bigint>): readonly [bigint, ReadonlyArray<bigint | null>] {
-  return [BigInt(u.size), probe.map((a: bigint): bigint | null => u.get(a) ?? null)] as const;
+function observeMap(probe: readonly bigint[], u: rt.HashMap<bigint, bigint>): readonly [bigint, ReadonlyArray<bigint | null>] {
+  return [BigInt(u.size), probe.map((a: bigint): bigint | null => rt.mapGet(u, a))] as const;
 }
 
 /** Lean: `Fixtures.Semantics.mapAlgebra` (Fixtures/Semantics.lean:205) */
 export function mapAlgebra(xs: ReadonlyArray<readonly [bigint, bigint]>, ys: ReadonlyArray<readonly [bigint, bigint]>): readonly [ReadonlyArray<readonly [bigint, ReadonlyArray<bigint | null>]>, readonly [boolean, boolean]] {
   const f = (x: readonly [bigint, bigint]): bigint => x[0];
   const m = rt.mapOfList(xs);
-  const x5: ReadonlyMap<bigint, bigint> = rt.mapEmpty();
+  const x5: rt.HashMap<bigint, bigint> = rt.mapEmpty();
   const n = rt.mapInsertMany(x5, ys);
   const x15 = 0n;
   const probe = [...[...xs.map(f), ...ys.map(f)], x15, 1n];
-  return [[observeMap(probe, rt.mapUnion(m, n)), observeMap(probe, rt.mapInter(m, n)), observeMap(probe, rt.mapDiff(m, n)), observeMap(probe, rt.mapFilter((k3: bigint, v3: bigint): boolean => rt.intMod(k3, 2n) === x15 || 5n < v3, m)), observeMap(probe, rt.mapInsertMany(n, xs))], [rt.mapAll(m, (k2: bigint, v2: bigint): boolean => x15 <= k2 && 0n < v2), rt.mapAny(m, (k: bigint, v: bigint): boolean => instBEqOption_beq(instBEqOfDecidableEq((a: bigint, b: bigint): boolean => a === b), n.get(k) ?? null, v))] as const] as const;
+  return [[observeMap(probe, rt.mapUnion(m, n)), observeMap(probe, rt.mapInter(m, n)), observeMap(probe, rt.mapDiff(m, n)), observeMap(probe, rt.mapFilter((k3: bigint, v3: bigint): boolean => rt.intMod(k3, 2n) === x15 || 5n < v3, m)), observeMap(probe, rt.mapInsertMany(n, xs))], [rt.mapAll(m, (k2: bigint, v2: bigint): boolean => x15 <= k2 && 0n < v2), rt.mapAny(m, (k: bigint, v: bigint): boolean => instBEqOption_beq(instBEqOfDecidableEq((a: bigint, b: bigint): boolean => a === b), rt.mapGet(n, k), v))] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.valueKeys` (Fixtures/Semantics.lean:227) */
@@ -460,23 +460,23 @@ export function valueKeys(ps: ReadonlyArray<readonly [bigint, bigint]>, qs: Read
   }));
   const pairs = rt.setOfList(qs);
   const pairs2 = rt.mapErase(pairs, ["a", 1n] as const);
-  const x22: ReadonlyMap<readonly [string, bigint], bigint> = rt.mapEmpty();
-  const m2 = qs.reduce((m: ReadonlyMap<readonly [string, bigint], bigint>, q: readonly [string, bigint]): ReadonlyMap<readonly [string, bigint], bigint> => rt.mapInsert(m, q, q[1] + 1n), x22);
+  const x22: rt.HashMap<readonly [string, bigint], bigint> = rt.mapEmpty();
+  const m2 = qs.reduce((m: rt.HashMap<readonly [string, bigint], bigint>, q: readonly [string, bigint]): rt.HashMap<readonly [string, bigint], bigint> => rt.mapInsert(m, q, q[1] + 1n), x22);
   const m3 = rt.mapErase(m2, ["b", 2n] as const);
-  const x31: ReadonlyMap<Suit, bigint> = rt.mapEmpty();
+  const x31: rt.HashMap<Suit, bigint> = rt.mapEmpty();
   const x32: Suit = "hearts";
   const x34: Suit = "spades";
-  const suits = rt.mapInsert(rt.mapInsert(x31, x32, 1n), x34, 2n);
-  const suits2 = rt.mapInsert(suits, x32, 3n);
+  const suits: rt.HashMap<Suit, bigint> = rt.mapInsert(rt.mapInsert(x31, x32, 1n), x34, 2n);
+  const suits2: rt.HashMap<Suit, bigint> = rt.mapInsert(suits, x32, 3n);
   return [[...[...ps.map((x4: readonly [bigint, bigint]): boolean => {
     const fst2 = x4[0];
     const snd2 = x4[1];
-    return pts.has({ x: fst2, y: snd2 });
+    return rt.mapHas(pts, { x: fst2, y: snd2 });
   }), ...ps.map((x13: readonly [bigint, bigint]): boolean => {
     const fst3 = x13[0];
     const snd3 = x13[1];
-    return pts.has({ x: fst3, y: snd3 + 1n });
-  })], ...qs.map((x18: readonly [string, bigint]): boolean => pairs2.has(x18))], [BigInt(pts.size), [BigInt(rt.mapUnion(pairs, pairs2).size), [[...qs.map((x26: readonly [string, bigint]): bigint => rt.mapGetD(m3, x26, 0n)), rt.mapGetD(suits2, x32, 0n), rt.mapGetD(suits2, x34, 0n)], [rt.setEq(pairs2, pairs), BigInt(rt.mapFilter((x46: Pt): boolean => 0n < x46.x, pts).size)] as const] as const] as const] as const] as const;
+    return rt.mapHas(pts, { x: fst3, y: snd3 + 1n });
+  })], ...qs.map((x18: readonly [string, bigint]): boolean => rt.mapHas(pairs2, x18))], [BigInt(pts.size), [BigInt(rt.mapUnion(pairs, pairs2).size), [[...qs.map((x26: readonly [string, bigint]): bigint => rt.mapGetD(m3, x26, 0n)), rt.mapGetD(suits2, x32, 0n), rt.mapGetD(suits2, x34, 0n)], [rt.setEq(pairs2, pairs), BigInt(rt.mapFilter((x46: Pt): boolean => 0n < x46.x, pts).size)] as const] as const] as const] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.orderFree` (Fixtures/Semantics.lean:246) */
@@ -487,7 +487,7 @@ export function orderFree(xs: readonly bigint[], ps: ReadonlyArray<readonly [str
   const doubled = rt.setOfList(x18.map((x: bigint): bigint => x * 2n));
   const big = rt.setOfList([...m.entries()].filter((x7: readonly [string, bigint]): boolean => 1n < x7[1]).map((x5: readonly [string, bigint]): string => x5[0]));
   const x44 = [...m.keys()];
-  return [BigInt(x18.length), [x18.some((x11: bigint): boolean => 3n < x11), [[...m.values()].every((x15: bigint): boolean => 0n < x15), [[...xs, 0n, 2n, 4n, 8n].map((a: bigint): boolean => doubled.has(a)), [BigInt(big.size), [BigInt(rt.setOfList(x44).size), x44.includes("b")] as const] as const] as const] as const] as const] as const;
+  return [BigInt(x18.length), [x18.some((x11: bigint): boolean => 3n < x11), [[...m.values()].every((x15: bigint): boolean => 0n < x15), [[...xs, 0n, 2n, 4n, 8n].map((a: bigint): boolean => rt.mapHas(doubled, a)), [BigInt(big.size), [BigInt(rt.setOfList(x44).size), x44.includes("b")] as const] as const] as const] as const] as const] as const;
 }
 
 /** Lean: `Fixtures.Semantics.foldrOps` (Fixtures/Semantics.lean:261) */

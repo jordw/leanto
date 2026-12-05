@@ -3,10 +3,17 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from .. import leanto_rt as rt
 
-__all__: list[str] = ["all_pos", "any_big", "bump", "count_of", "drop_at", "edit", "evens", "get_or", "last_of", "lookup", "lookup_or", "of_pairs", "slice_", "sort_by_key", "sort_desc", "sort_strict", "sum_all", "sum_range", "tally"]
+__all__: list[str] = ["Cell", "all_pos", "any_big", "bump", "bump_cell", "cell_at", "cell_codec", "count_of", "drop_at", "edit", "evens", "get_or", "has_cell", "last_of", "lookup", "lookup_or", "of_pairs", "slice_", "sort_by_key", "sort_desc", "sort_strict", "sum_all", "sum_range", "tally"]
+
+
+@dataclass(frozen=True, slots=True)
+class Cell:
+    x: int
+    y: int
 
 
 def tally(xs: tuple[str, ...]) -> Mapping[str, int]:
@@ -61,66 +68,103 @@ def edit(m: Mapping[int, int]) -> tuple[int, tuple[bool, int]]:
     return (len(m2), (y, rt.map_get_d(m2, 2, 0) + rt.map_get_d(m2, 7, 0) + rt.map_get_d(m2, 3, 0) + rt.map_get_d(m2, 4, 0)))
 
 
+def cell_at(m: Mapping[Cell, int], x: int, y: int) -> int | None:
+    """Lean: `Fixtures.Collections.cellAt` (Fixtures/Collections.lean:43)."""
+    return m.get(Cell(x=x, y=y))
+
+
+def has_cell(m: Mapping[Cell, int], c: Cell) -> bool:
+    """Lean: `Fixtures.Collections.hasCell` (Fixtures/Collections.lean:44)."""
+    return c in m
+
+
+def bump_cell(m: Mapping[Cell, int], c: Cell) -> Mapping[Cell, int]:
+    """Lean: `Fixtures.Collections.bumpCell` (Fixtures/Collections.lean:45)."""
+    m = rt.map_in(m)
+    return rt.map_insert(m, c, rt.map_get_d(m, c, 0) + 1)
+
+
 def sum_range(xs: tuple[int, ...], i: int, j: int) -> int:
-    """Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:36)."""
+    """Lean: `Fixtures.Collections.sumRange` (Fixtures/Collections.lean:52)."""
     return functools.reduce(lambda x1, x2: x1 + x2, xs[i:j], 0)
 
 
 def sum_all(xs: tuple[int, ...]) -> int:
-    """Lean: `Fixtures.Collections.sumAll` (Fixtures/Collections.lean:37)."""
+    """Lean: `Fixtures.Collections.sumAll` (Fixtures/Collections.lean:53)."""
     return functools.reduce(lambda x1, x2: x1 + x2, xs, 0)
 
 
 def all_pos(xs: tuple[int, ...], i: int, j: int) -> bool:
-    """Lean: `Fixtures.Collections.allPos` (Fixtures/Collections.lean:38)."""
+    """Lean: `Fixtures.Collections.allPos` (Fixtures/Collections.lean:54)."""
     return all(0 < x for x in xs[i:j])
 
 
 def any_big(xs: tuple[int, ...], i: int, j: int) -> bool:
-    """Lean: `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:39)."""
+    """Lean: `Fixtures.Collections.anyBig` (Fixtures/Collections.lean:55)."""
     return any(9 < x for x in xs[i:j])
 
 
 def evens(xs: tuple[int, ...], i: int, j: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Collections.evens` (Fixtures/Collections.lean:40)."""
+    """Lean: `Fixtures.Collections.evens` (Fixtures/Collections.lean:56)."""
     return tuple(x for x in xs[i:j] if rt.nat_mod(x, 2) == 0)
 
 
 def slice_(xs: tuple[int, ...], i: int, j: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Collections.slice` (Fixtures/Collections.lean:41)."""
+    """Lean: `Fixtures.Collections.slice` (Fixtures/Collections.lean:57)."""
     return xs[i:j]
 
 
 def bump(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Collections.bump` (Fixtures/Collections.lean:42)."""
+    """Lean: `Fixtures.Collections.bump` (Fixtures/Collections.lean:58)."""
     return rt.array_modify(xs, i, lambda x: x + 1)
 
 
 def drop_at(xs: tuple[int, ...], i: int) -> tuple[int, ...]:
-    """Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:43)."""
+    """Lean: `Fixtures.Collections.dropAt` (Fixtures/Collections.lean:59)."""
     return rt.panic_unless(i < len(xs), "PANIC at Array.eraseIdx! Init.Data.Array.Basic:1874:47: invalid index", rt.array_erase_idx_bang(xs, i))
 
 
 def last_of(xs: tuple[int, ...]) -> int | None:
-    """Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:44)."""
+    """Lean: `Fixtures.Collections.lastOf` (Fixtures/Collections.lean:60)."""
     return xs[-1] if xs else None
 
 
 def get_or(xs: tuple[int, ...], i: int) -> int:
-    """Lean: `Fixtures.Collections.getOr` (Fixtures/Collections.lean:45)."""
+    """Lean: `Fixtures.Collections.getOr` (Fixtures/Collections.lean:61)."""
     return rt.array_get_d(xs, i, 99)
 
 
 def sort_desc(xs: tuple[int, ...]) -> tuple[int, ...]:
-    """Lean: `Fixtures.Collections.sortDesc` (Fixtures/Collections.lean:47)."""
+    """Lean: `Fixtures.Collections.sortDesc` (Fixtures/Collections.lean:63)."""
     return rt.merge_sort(xs, lambda x1, x2: x2 <= x1)
 
 
 def sort_by_key(xs: tuple[tuple[int, str], ...]) -> tuple[tuple[int, str], ...]:
-    """Lean: `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:48)."""
+    """Lean: `Fixtures.Collections.sortByKey` (Fixtures/Collections.lean:64)."""
     return rt.merge_sort(xs, lambda a, b: a[0] <= b[0])
 
 
 def sort_strict(xs: tuple[tuple[int, str], ...]) -> tuple[tuple[int, str], ...]:
-    """Lean: `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:51)."""
+    """Lean: `Fixtures.Collections.sortStrict` (Fixtures/Collections.lean:67)."""
     return rt.merge_sort(xs, lambda a, b: a[0] < b[0])
+
+
+def _cell_codec() -> rt.Codec[Cell]:
+    def encode(v: Cell) -> rt.Json:
+        return {
+            "x": rt.nat_codec.encode_value(v.x),
+            "y": rt.nat_codec.encode_value(v.y),
+        }
+
+    def decode(j: object, path: str) -> Cell:
+        o = rt.decode_object(j, path, "a Cell (an object)")
+        return Cell(
+            x=rt.decode_field(o, path, "x", rt.nat_codec),
+            y=rt.decode_field(o, path, "y", rt.nat_codec),
+        )
+
+    return rt.Codec(encode, decode)
+
+
+cell_codec: rt.Codec[Cell] = _cell_codec()
+"""JSON codec of `Cell` (Lean `Fixtures.Collections.Cell`, docs/design.md §3.5)."""

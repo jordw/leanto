@@ -686,7 +686,7 @@ export function BTree_leftPath(x: bigint): BTree {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result as BTree;
+          const r2: BTree = result as BTree;
           result = { tag: "node", l: r2, v: n2, r: { tag: "leaf" } };
           continue;
         }
@@ -715,7 +715,7 @@ export function BTree_rightPath(x: bigint): BTree {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result as BTree;
+          const r2: BTree = result as BTree;
           result = { tag: "node", l: { tag: "leaf" }, v: n2, r: r2 };
           continue;
         }
@@ -752,7 +752,7 @@ export function BTree_zigzag(x: bigint, x2: boolean): BTree {
             nStack = rt.stackPop(nStack);
             const x62 = rt.stackTop(x6Stack);
             x6Stack = rt.stackPop(x6Stack);
-            const r3 = result as BTree;
+            const r3: BTree = result as BTree;
             result = { tag: "node", l: r3, v: n2, r: { tag: "node", l: x62, v: 7n, r: x62 } };
             continue;
           } else if (site === 1n) {
@@ -760,7 +760,7 @@ export function BTree_zigzag(x: bigint, x2: boolean): BTree {
             nStack = rt.stackPop(nStack);
             const x102 = rt.stackTop(x10Stack);
             x10Stack = rt.stackPop(x10Stack);
-            const r22 = result as BTree;
+            const r22: BTree = result as BTree;
             result = { tag: "node", l: { tag: "node", l: x102, v: 3n, r: x102 }, v: n3, r: r22 };
             continue;
           } else {
@@ -828,7 +828,7 @@ export function Peano_ofNat(x: bigint): Peano {
           return result;
         } else {
           depth = rt.natSub(depth, 1n);
-          const r2 = result as Peano;
+          const r2: Peano = result as Peano;
           result = { tag: "s", p: r2 };
           continue;
         }
@@ -2483,7 +2483,7 @@ export function Term_sumTo(x: bigint): Term {
           depth = rt.natSub(depth, 1n);
           const n2 = rt.stackTop(nStack);
           nStack = rt.stackPop(nStack);
-          const r2 = result as Term;
+          const r2: Term = result as Term;
           result = { tag: "add", a: { tag: "num", n: n2 + 1n }, b: r2 };
           continue;
         }
@@ -2520,7 +2520,7 @@ export function Term_leftSum(x: bigint): Term {
             nStack = rt.stackPop(nStack);
             const x22 = rt.stackTop(x2Stack);
             x2Stack = rt.stackPop(x2Stack);
-            const r3 = result as Term;
+            const r3: Term = result as Term;
             result = { tag: "neg", a: { tag: "add", a: r3, b: { tag: "num", n: x22.natCast(n2) + 1n } } };
             continue;
           } else if (site === 1n) {
@@ -2528,7 +2528,7 @@ export function Term_leftSum(x: bigint): Term {
             nStack = rt.stackPop(nStack);
             const x23 = rt.stackTop(x2Stack);
             x2Stack = rt.stackPop(x2Stack);
-            const r22 = result as Term;
+            const r22: Term = result as Term;
             result = { tag: "add", a: r22, b: { tag: "num", n: x23.natCast(n3) + 1n } };
             continue;
           } else {
@@ -2578,13 +2578,13 @@ function Term_nestedCmds_Cmd_nest(a: bigint): Cmd {
           const site = rt.stackTop(siteStack);
           siteStack = rt.stackPop(siteStack);
           if (site === 0n) {
-            const r3 = result as Cmd;
+            const r3: Cmd = result as Cmd;
             result = { tag: "both", a: r3, b: { tag: "set", x: "x", t: { tag: "add", a: { tag: "var", x: "x" }, b: { tag: "num", n: 2n } } } };
             continue;
           } else if (site === 1n) {
             const y2 = rt.stackTop(yStack);
             yStack = rt.stackPop(yStack);
-            const r22 = result as Cmd;
+            const r22: Cmd = result as Cmd;
             result = { tag: "both", a: { tag: "ifPos", c: { tag: "num", n: y2 }, t: r22, e: { tag: "set", x: "x", t: { tag: "num", n: 5n } } }, b: { tag: "set", x: "x", t: { tag: "neg", a: { tag: "var", x: "x" } } } };
             continue;
           } else {

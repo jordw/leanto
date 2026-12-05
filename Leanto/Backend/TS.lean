@@ -33,6 +33,8 @@ structure Ctx where
   types : Std.HashMap Name TypeDecl
   /-- The module's visibility (`IR.Module.hidden`, `shared`). -/
   mod : Module := default
+  /-- Identifiers this module declares: an import of the same name is aliased. -/
+  own : Std.HashSet String := {}
 
 structure St where
   imports : Std.HashMap Name (Array String) := {}
@@ -41,6 +43,11 @@ structure St where
   locals : Std.HashMap String Ty := {}
   /-- Locals declared with `let` (assigned in loops). -/
   mutables : Std.HashSet String := {}
+  /-- Imported declarations whose identifier is taken here (by a declaration
+  of this module, or an import from another one): their local alias. -/
+  aliases : Std.HashMap Name String := {}
+  /-- Every identifier imported so far, with the module it came from. -/
+  imported : Std.HashMap String Name := {}
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -55,6 +62,14 @@ def modPrefixes : Name → List Name
   | .anonymous => []
   | p@(.str q _) => p :: modPrefixes q
   | p@(.num q _) => p :: modPrefixes q
+
+/-- Globals the generated code and its codecs use (`String(n)`, `BigInt(…)`,
+`Math.max`, `ReadonlyArray<…>`) or a host is likely to: a declaration of
+that name would shadow them in its module (TS audit #8), so it gets a `_`. -/
+def jsGlobals : List String := [
+  "Array", "ReadonlyArray", "BigInt", "Boolean", "Error", "Infinity", "JSON", "Map", "ReadonlyMap", "Math",
+  "NaN", "Number", "Object", "Promise", "RangeError", "Reflect", "Set", "ReadonlySet", "String", "Symbol",
+  "TypeError", "WeakMap", "WeakRef", "globalThis", "console", "performance", "rt"]
 
 /-- TS identifier of a declaration of module `mod`: the name relative to the
 module's namespace, components joined by `_` (`Fixtures.Spike.PosNat.one` →
@@ -83,7 +98,7 @@ partial def declIdent (mod n : Name) : String :=
   -- a copy at nullable type arguments, `f._boxed.OptionNat` → `f_at_OptionNat`
   let parts := rel.components.map fun c => if c == `_boxed then "at" else sanitize c.toString
   let s := "_".intercalate parts
-  if Leanto.IR.reserved.contains s then s ++ "_" else s
+  if Leanto.IR.reserved.contains s || jsGlobals.contains s then s ++ "_" else s
 
 def typeVar (n : String) : String := n.capitalize
 
@@ -115,9 +130,26 @@ def useSymbol (n : Name) : PM String := do
   match ctx.symbols[n]? with
   | some s =>
     if s.module != ctx.module then
-      let entry := if s.isType then "type " ++ s.ident else s.ident
+      if let some a := (← get).aliases[n]? then return a
+      -- a child module's `labelOf` beside its parent's (audit/py F3): the
+      -- import gets an alias, `labelOf as Pkg_labelOf`
+      let clash := ctx.own.contains s.ident ||
+        ((← get).imported[s.ident]?.any (· != s.module))
+      let mut alias := s.ident
+      if clash then
+        let base := s!"{(s.module.components.getLast?.map (sanitize ·.toString)).getD "m"}_{s.ident}"
+        alias := base
+        let mut k := 2
+        while ctx.own.contains alias || (← get).imported.contains alias do
+          alias := s!"{base}{k}"
+          k := k + 1
+        modify fun st => { st with aliases := st.aliases.insert n alias }
+      let name := if alias == s.ident then s.ident else s!"{s.ident} as {alias}"
+      let entry := if s.isType then "type " ++ name else name
       let ids := (← get).imports.getD s.module #[]
-      modify fun st => { st with imports := st.imports.insert s.module (ids.push entry) }
+      modify fun st => { st with imports := st.imports.insert s.module (ids.push entry),
+                                 imported := st.imported.insert alias s.module }
+      return alias
     return s.ident
   | none => return declIdent ctx.module n
 
@@ -148,7 +180,7 @@ partial def ty : Ty → PM String
     return s!"{← ty t} | null"
   | .except e a => return s!"{← rt "Except"}<{← ty e}, {← ty a}>"
   | .prod a b => return s!"readonly [{← ty a}, {← ty b}]"
-  | .map k v => return s!"ReadonlyMap<{← ty k}, {← ty v}>"
+  | .map k v => return s!"{← rt "HashMap"}<{← ty k}, {← ty v}>"
   | .fn as r => do
     let ps ← as.mapIdxM fun i a => return s!"a{i}: {← ty a}"
     return s!"(({", ".intercalate ps}) => {← ty r})"
@@ -376,13 +408,15 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_cons", [h, t] =>
     -- `[a, ...[b, ...[]]]` as `[a, b]`, which also keeps the elements
     -- contextually typed (enum literals stay literals)
-    let rec lit : IR.Expr → Option (List IR.Expr)
-      | .prim "list_nil" [] => some []
-      | .prim "list_cons" [x, xs] => (lit xs).map (x :: ·)
-      | _ => none
-    match lit t with
-    | some xs => return (s!"[{← args (h :: xs)}]", 20)
-    | none => return (s!"[{← expr h 1}, ...{← expr t 19}]", 20)
+    -- (and `[a, ...[b, ...t]]` as `[a, b, ...t]`)
+    let rec consParts : IR.Expr → List IR.Expr × Option IR.Expr
+      | .prim "list_nil" [] => ([], none)
+      | .prim "list_cons" [x, xs] => let (ys, t) := consParts xs; (x :: ys, t)
+      | e => ([], some e)
+    let (xs, rest) := consParts t
+    match rest with
+    | none => return (s!"[{← args (h :: xs)}]", 20)
+    | some t => return (s!"[{← args (h :: xs)}, ...{← expr t 19}]", 20)
   | "array_push", [a, x] =>
     -- `#[a, b]` (pushes onto `#[]`) as `[a, b]`, as for lists above
     let rec pushes : IR.Expr → Option (List IR.Expr)
@@ -457,10 +491,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_filter", [p, xs] => return (s!"{← expr xs 19}.filter({← expr p 1})", 19)
   | "list_any", [xs, p] => return (s!"{← expr xs 19}.some({← expr p 1})", 19)
   | "list_all", [xs, p] => return (s!"{← expr xs 19}.every({← expr p 1})", 19)
-  | "list_find", [p, xs] => return (s!"{← expr xs 19}.find({← expr p 1}) ?? null", 4)
+  | "list_find", [p, xs] => return (s!"{← expr xs 19}.find({← expr p 1}) ?? null", 2)
   | "list_is_empty", [xs] => return (s!"{← expr xs 19}.length === 0", 8)
-  | "list_head", [xs] => return (s!"{← expr xs 19}[0] ?? null", 4)
-  | "list_last", [xs] => return (s!"{← expr xs 19}.at(-1) ?? null", 4)
+  | "list_head", [xs] => return (s!"{← expr xs 19}[0] ?? null", 2)
+  | "list_last", [xs] => return (s!"{← expr xs 19}.at(-1) ?? null", 2)
   | "list_zip_with", [f, xs, ys] => return (s!"{← rt "zipWith"}({← args [f, xs, ys]})", 19)
   | "list_foldr", [f, init, xs] => return (s!"{← rt "foldr"}({← args [f, init, xs]})", 19)
   | "list_map_idx", [f, xs] => return (s!"{← rt "mapIdx"}({← args [f, xs]})", 19)
@@ -471,7 +505,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_zip", [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
   | "list_replicate", [n, a] => return (s!"{← rt "replicate"}({← args [n, a]})", 19)
   | "option_map", [f, o] => return (s!"{← rt "optionMap"}({← args [f, o]})", 19)
-  | "option_get_d", [o, d] => return (s!"{← expr o 5} ?? {← expr d 5}", 4)
+  -- `??` binds like `||` but cannot be mixed with `||` or `&&` unparenthesized
+  -- (a SyntaxError): precedence 2 makes them parenthesize it
+  | "option_get_d", [o, d] => return (s!"{← expr o 5} ?? {← expr d 5}", 2)
   | "option_is_some", [o] => return (s!"{← expr o 9} !== null", 8)
   | "option_is_none", [o] => return (s!"{← expr o 9} === null", 8)
   | "array_empty", _ => return ("[]", 20)
@@ -498,10 +534,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "map_empty", [] => return (s!"{← rt "mapEmpty"}()", 19)
   | "map_insert", [m, k, v] => return (s!"{← rt "mapInsert"}({← args [m, k, v]})", 19)
   | "map_insert_if_new", [m, k, v] => return (s!"{← rt "mapInsertIfNew"}({← args [m, k, v]})", 19)
-  | "map_get", [m, k] => return (s!"{← expr m 19}.get({← expr k 1}) ?? null", 4)
+  | "map_get", [m, k] => return (s!"{← rt "mapGet"}({← expr m 1}, {← expr k 1})", 19)
   | "map_get_present", [m, k] => return (s!"{← expr m 19}.get({← expr k 1})!", 19)
   | "map_get_d", [m, k, d] => return (s!"{← rt "mapGetD"}({← args [m, k, d]})", 19)
-  | "map_contains", [m, k] => return (s!"{← expr m 19}.has({← expr k 1})", 19)
+  | "map_contains", [m, k] => return (s!"{← rt "mapHas"}({← expr m 1}, {← expr k 1})", 19)
   | "map_erase", [m, k] => return (s!"{← rt "mapErase"}({← args [m, k]})", 19)
   | "map_size", [m] => return (s!"BigInt({← expr m 19}.size)", 19)
   | "map_is_empty", [m] => return (s!"{← expr m 19}.size === 0", 8)
@@ -570,13 +606,20 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
   let pad := String.join (List.replicate ind "  ")
   match s with
   | .let_ n t e =>
-    let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
+    -- (and where a list, option, … holds an enum: `["north", ...x]` would
+    -- widen to `string[]`, TS2322)
+    let types := (← read).types
+    -- (and a copy of a variable the loop reassigns from the copy:
+    -- `const r = result; result = f(r)` is TS7022 without one)
+    let mutables := (← get).mutables
+    let copiesMutable := match e with | .var x => mutables.contains x | _ => false
+    let annot ← if needsAnnot e || copiesMutable || (mentionsEnum types t && !(t matches .named ..) && !(e matches .var _))
+      then (do pure s!": {← ty t}") else pure ""
     let v ← expr e 1
     -- a copy of a union-typed variable assigned in a loop is cast to its
     -- type: TS would narrow it by the loop's assignments, which can depend
     -- on the copy (TS7022), and an annotation alone still narrows
     let muts := (← get).mutables
-    let types := (← read).types
     let isUnion := match t with
       | .named tn _ => match types.get? tn with | some (.union ..) => true | _ => false
       | _ => false
@@ -661,9 +704,20 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
 partial def terminates (b : List Stmt) : Bool :=
   match b.getLast? with
   | some (.return_ _) | some .continue_ | some .unreachable_ => true
+  -- a loop is left only by `return` (the IR has no `break`): a `break;`
+  -- after it is unreachable (TS7027 under `allowUnreachableCode: false`)
+  | some (.loop _) => true
   | some (.if_ _ t e) => terminates t && terminates e
   | some (.match_ _ _ arms d) =>
     arms.all (fun | .mk _ _ b => terminates b) && (d.map terminates).getD true
+  | _ => false
+
+/-- Whether `t` contains an enum type (a union of string literals, which
+tsc widens to `string` in an unannotated array or object). -/
+partial def mentionsEnum (types : Std.HashMap Name TypeDecl) : Ty → Bool
+  | .named n as => (match types.get? n with | some (.enum ..) => true | _ => false) || as.any (mentionsEnum types)
+  | .list t | .array t | .option t => mentionsEnum types t
+  | .except a b | .prod a b | .map a b => mentionsEnum types a || mentionsEnum types b
   | _ => false
 
 partial def needsAnnot : IR.Expr → Bool
@@ -680,6 +734,13 @@ end
 
 def typeParams (ps : List String) : String :=
   if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map typeVar)}>"
+
+/-- A function's type parameters, each `extends {}`: generic code only runs
+at types that are not nullable (calls at `Option`/`Unit` go to copies,
+docs/design.md §3.3), and the bound makes tsc reject a host call such as
+`lastOf<bigint | null>` or `lastOf<undefined>` (TS audit #12). -/
+def fnTypeParams (ps : List String) : String :=
+  if ps.isEmpty then "" else s!"<{", ".intercalate (ps.map fun p => s!"{typeVar p} extends \{}")}>"
 
 /-- `export`, or for a declaration host code does not see, nothing (used
 only in its own file) or `/** @internal */ export` (another generated module
@@ -720,7 +781,7 @@ def fnDecl (f : FnDecl) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let exp ← exportKw f.name
-  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{typeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{← block f.body 1}}\n"
+  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{← block f.body 1}}\n"
 
 /-- Print one module. -/
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=
@@ -728,7 +789,8 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
     return "\n".intercalate (ts ++ fs)
-  let (body, st) := (body.run { module := m.name, symbols, types, mod := m }).run {}
+  let own := symbols.fold (fun acc _ s => if s.module == m.name then acc.insert s.ident else acc) {}
+  let (body, st) := (body.run { module := m.name, symbols, types, mod := m, own }).run {}
   let rtImport := if st.usesRt then [s!"import * as rt from \"{relImport m.name "runtime.ts"}\";"] else []
   let imports := st.imports.toList.toArray.qsort (fun a b => a.1.lt b.1) |>.toList.map fun (mod, ids) =>
     let key (i : String) := if i.startsWith "type " then i.drop 5 |>.toString else i
@@ -738,13 +800,80 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   let imps := rtImport ++ imports
   header ++ (if imps.isEmpty then "" else "\n".intercalate imps ++ "\n") ++ "\n" ++ body
 
+/-- The identifier of each type: `declIdent`, numbered within its module
+where two collide (`P₁` and `P₂` are both `P_`: `P_`, `P_2`), as functions
+are (TS audit #11). -/
+def typeIdents (mods : Array Module) : Std.HashMap Name String := Id.run do
+  let mut out := {}
+  for m in mods do
+    out := out.insertMany (IR.declIdents (declIdent m.name) id (m.types.map (·.name))).toList
+  return out
+
+/-- `t` with type variables renamed by `sub`. -/
+partial def substVars (sub : List (String × String)) : Ty → Ty
+  | .var v => .var ((sub.lookup v).getD v)
+  | .named n as => .named n (as.map (substVars sub))
+  | .fn as r => .fn (as.map (substVars sub)) (substVars sub r)
+  | .list t => .list (substVars sub t)
+  | .array t => .array (substVars sub t)
+  | .option t => .option (substVars sub t)
+  | .except a b => .except (substVars sub a) (substVars sub b)
+  | .prod a b => .prod (substVars sub a) (substVars sub b)
+  | .map a b => .map (substVars sub a) (substVars sub b)
+  | t => t
+
+/-- Renamings of type parameters `ps` whose TS names (`typeVar`) collide with
+each other (`{a A}` are both `A`) or with a type in `taken` (`t` is `T`, a
+module's own `structure T`): `T2`, `T3`, … -/
+def tyVarRenames (taken : Std.HashSet String) (ps : List String) : List (String × String) := Id.run do
+  let mut used := taken
+  let mut out := #[]
+  for p in ps do
+    let mut q := p
+    let mut k := 2
+    while used.contains (typeVar q) do
+      q := s!"{p}{k}"
+      k := k + 1
+    used := used.insert (typeVar q)
+    if q != p then out := out.push (p, q)
+  return out.toList
+
+/-- Every declaration with its type parameters clear of each other and of
+the types it can see (TS audit #11): those of its module and those it names. -/
+def renameTyVars (mods : Array Module) : Array Module :=
+  let ids := typeIdents mods
+  mods.map fun m =>
+    let own : List String := m.types.filterMap (ids[·.name]?)
+    let seen (ns : List Name) : Std.HashSet String := Std.HashSet.ofList (own ++ ns.filterMap (ids[·]?))
+    { m with
+      types := m.types.map fun d =>
+        match d with
+        | .struct n ps fs =>
+          let sub := tyVarRenames (seen (fs.flatMap (·.ty.names))) ps
+          if sub.isEmpty then d else
+          .struct n (ps.map fun p => (sub.lookup p).getD p) (fs.map fun f => { f with ty := substVars sub f.ty })
+        | .union n ps cs =>
+          let sub := tyVarRenames (seen (cs.flatMap (·.fields.flatMap (·.ty.names)))) ps
+          if sub.isEmpty then d else
+          .union n (ps.map fun p => (sub.lookup p).getD p)
+            (cs.map fun c => { c with fields := c.fields.map fun f => { f with ty := substVars sub f.ty } })
+        | d => d
+      fns := m.fns.map fun f =>
+        let sub := tyVarRenames (seen f.names) f.typeParams
+        if sub.isEmpty then f else
+        { f with typeParams := f.typeParams.map fun p => (sub.lookup p).getD p,
+                 params := f.params.map fun (n, t) => (n, substVars sub t),
+                 ret := substVars sub f.ret, body := IR.mapTysBlock (substVars sub) f.body } }
+
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) : Array (String × String) := Id.run do
+  let mods := renameTyVars mods
+  let tids := typeIdents mods
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
     for t in m.types do
-      symbols := symbols.insert t.name { module := m.name, ident := declIdent m.name t.name, isType := true }
+      symbols := symbols.insert t.name { module := m.name, ident := tids.getD t.name (declIdent m.name t.name), isType := true }
       types := types.insert t.name t
     -- `foo?` and `foo_` are both `foo_`: number one of them, exported
     -- (`@[leanto]`) functions keeping their names first

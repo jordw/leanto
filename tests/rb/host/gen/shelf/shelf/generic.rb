@@ -130,15 +130,15 @@ module Shelf
     end
 
     # JSON codec of `Box` (Lean `Shelf.Generic.Box`, docs/design.md §3.5).
-    def box_codec(c_a)
+    def box_codec(c_a2)
       ::Leanto::Rt::Codec.new(
         lambda do |v|
-          { "v" => c_a.encode_value(v.v), "a" => a_codec.encode_value(v.a) }
+          { "v" => c_a2.encode_value(v.v), "a" => a_codec.encode_value(v.a) }
         end,
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Box (an object)")
           Box.new(
-            v: ::Leanto::Rt.decode_field(o, path, "v", c_a),
+            v: ::Leanto::Rt.decode_field(o, path, "v", c_a2),
             a: ::Leanto::Rt.decode_field(o, path, "a", a_codec),
           )
         end
@@ -146,16 +146,16 @@ module Shelf
     end
 
     # JSON codec of `Tree` (Lean `Shelf.Generic.Tree`, docs/design.md §3.5).
-    def tree_codec(c_a)
+    def tree_codec(c_a2)
       fc1 = nil
       ::Leanto::Rt::Codec.new(
         lambda do |v|
           case v
-          when Tree::Leaf then { "tag" => "leaf", "x" => c_a.encode_value(v.x) }
+          when Tree::Leaf then { "tag" => "leaf", "x" => c_a2.encode_value(v.x) }
           when Tree::Node then {
             "tag" => "node",
-            "l" => (fc1 ||= tree_codec(c_a)).encode_value(v.l),
-            "r" => (fc1 ||= tree_codec(c_a)).encode_value(v.r),
+            "l" => (fc1 ||= tree_codec(c_a2)).encode_value(v.l),
+            "r" => (fc1 ||= tree_codec(c_a2)).encode_value(v.r),
           }
           else ::Leanto::Rt.bad_ctor(v, "Shelf.Generic.Tree")
           end
@@ -163,10 +163,10 @@ module Shelf
         lambda do |j, path|
           o = ::Leanto::Rt.decode_object(j, path, "a Tree (an object with a \"tag\")")
           case ::Leanto::Rt.decode_tag(o, path, "Tree", ["leaf", "node"])
-          when "leaf" then Tree::Leaf.new(x: ::Leanto::Rt.decode_field(o, path, "x", c_a))
+          when "leaf" then Tree::Leaf.new(x: ::Leanto::Rt.decode_field(o, path, "x", c_a2))
           else Tree::Node.new(
-            l: ::Leanto::Rt.decode_field(o, path, "l", (fc1 ||= tree_codec(c_a))),
-            r: ::Leanto::Rt.decode_field(o, path, "r", (fc1 ||= tree_codec(c_a))),
+            l: ::Leanto::Rt.decode_field(o, path, "l", (fc1 ||= tree_codec(c_a2))),
+            r: ::Leanto::Rt.decode_field(o, path, "r", (fc1 ||= tree_codec(c_a2))),
           )
           end
         end

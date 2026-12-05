@@ -279,6 +279,12 @@ def build (n : Nat) : M :=
   | "posFresh" =>
     let t (i : Nat) := String.ofList ('é' :: List.replicate n (Char.ofNat (97 + i)))
     freshGo (t 0) (t 1) (t 2) (t 3) (t 4) 0 n
+  -- a string pattern searched for in a non-ASCII string, the worst case of
+  -- a byte-by-byte search: it nearly matches at every one of the n offsets
+  | "posFindStr" =>
+    let s := String.ofList ('é' :: List.replicate n 'a')
+    let p := String.ofList (List.replicate (n / 4) 'a' ++ ['b'])
+    (s.find p).offset.byteIdx
   -- maps
   | "mapInsert" => (build n).size
   | "mapShared" => insertSharedGo {} {} n

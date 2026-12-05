@@ -364,30 +364,6 @@ public final class Lean {
     }
   }
 
-  /** Lean: `List.findIdx.go` (Init/Data/List/Basic.lean:1693) */
-  private static <A> BigInteger List_findIdx_go(Function<A, Boolean> p, List<A> a2, BigInteger a3) {
-    int i = 0;
-    while (true) {
-      if (i >= a2.size()) {
-        return a3;
-      } else {
-        A head = a2.get(i);
-        if (p.apply(head)) {
-          return a3;
-        } else {
-          i = i + 1;
-          a3 = a3.add(BigInteger.ONE);
-          continue;
-        }
-      }
-    }
-  }
-
-  /** Lean: `List.idxOf` (Init/Data/List/Basic.lean:1701) */
-  public static <A> BigInteger List_idxOf(BEq<A> inst, A a2, List<A> l) {
-    return List_findIdx_go((A x) -> inst.beq().apply(x, a2), l, BigInteger.ZERO);
-  }
-
   /** Lean: `List.findIdx?.go` (Init/Data/List/Basic.lean:1730) */
   public static <A> Optional<BigInteger> List_findIdx__go(Function<A, Boolean> p, List<A> a2, BigInteger a3) {
     int i = 0;
@@ -412,24 +388,39 @@ public final class Lean {
     return List_findIdx__go((A x) -> inst.beq().apply(x, a2), l, BigInteger.ZERO);
   }
 
-  /** Lean: `List.lookup` (Init/Data/List/Basic.lean:1816) */
-  public static <A, B> Optional<B> List_lookup(BEq<A> inst, A x, List<Pair<A, B>> x2) {
-    int i = 0;
-    while (true) {
-      if (i >= x2.size()) {
-        return Optional.empty();
+  /** Lean: `List.eraseDupsBy.loop` (Init/Data/List/Basic.lean:2271) */
+  private static <A> List<A> List_eraseDupsBy_loop(BiFunction<A, A, Boolean> r, List<A> a2, List<A> a3) {
+    if (a2.isEmpty()) {
+      return a3.reversed();
+    } else {
+      A head = a2.getFirst();
+      List<A> tail = a2.subList(1, a2.size());
+      if (Rt.any(a3, (A a4) -> r.apply(head, a4))) {
+        return List_eraseDupsBy_loop(r, tail, a3);
       } else {
-        Pair<A, B> head = x2.get(i);
-        A fst = head.fst();
-        B snd = head.snd();
-        if (inst.beq().apply(x, fst)) {
-          return Optional.of(snd);
-        } else {
-          i = i + 1;
-          continue;
-        }
+        return List_eraseDupsBy_loop(r, tail, Rt.cons(head, a3));
       }
     }
+  }
+
+  /** Lean: `List.eraseDupsBy.loop.owned` (Init/Data/List/Basic.lean:2271) */
+  private static <A> List<A> List_eraseDupsBy_loop_owned(BiFunction<A, A, Boolean> r, List<A> a2, List<A> a3) {
+    if (a2.isEmpty()) {
+      return a3.reversed();
+    } else {
+      A head = a2.getFirst();
+      List<A> tail = a2.subList(1, a2.size());
+      if (Rt.any(a3, (A a4) -> r.apply(head, a4))) {
+        return List_eraseDupsBy_loop_owned(r, tail, a3);
+      } else {
+        return List_eraseDupsBy_loop(r, tail, Rt.cons(head, a3));
+      }
+    }
+  }
+
+  /** Lean: `List.eraseDups` (Init/Data/List/Basic.lean:2279) */
+  public static <A> List<A> List_eraseDups(BEq<A> inst, List<A> as2) {
+    return List_eraseDupsBy_loop_owned((A x1, A x2) -> inst.beq().apply(x1, x2), as2, Rt.own(List.of()));
   }
 
   /** Lean: `Fin.add` (Init/Data/Fin/Basic.lean:82) */
@@ -514,17 +505,6 @@ public final class Lean {
   /** Lean: `instToStringString` (Init/Data/ToString/Basic.lean:37) */
   public static ToString<String> instToStringString() {
     return new ToString<>((String s) -> s);
-  }
-
-  /** Lean: `instToStringBool` (Init/Data/ToString/Basic.lean:46) */
-  public static ToString<Boolean> instToStringBool() {
-    return new ToString<>((Boolean b) -> {
-      if (b) {
-        return "true";
-      } else {
-        return "false";
-      }
-    });
   }
 
   /** Lean: `instToStringNat` (Init/Data/ToString/Basic.lean:60) */
@@ -1508,36 +1488,6 @@ public final class Lean {
         return Rt.append(x17, List.of());
       } else {
         return Rt.append(x17, Rt.cons(y, List.of()));
-      }
-    }
-  }
-
-  /** Lean: `List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1` (Leanto/Own.lean:254) */
-  public static String Leanto_IR_Own_keyStr_toString_toString_toString(List<String> x) {
-    if (x.isEmpty()) {
-      return "[]";
-    } else {
-      String head = x.getFirst();
-      List<String> tail = x.subList(1, x.size());
-      if (tail.isEmpty()) {
-        return "[" + head + "]";
-      } else {
-        return Leanto_IR_Own_keyStr_toString_toString_toString_foldl("[" + head, tail) + Character.toString((int) ']');
-      }
-    }
-  }
-
-  /** Lean: `List.foldl._at_.List.toString._at_.List.toString._at_.List.toString._at_.Leanto.IR.Own.keyStr.spec_0.spec_0.spec_1.spec_2` (Leanto/Own.lean:254) */
-  private static String Leanto_IR_Own_keyStr_toString_toString_toString_foldl(String x, List<String> x2) {
-    int i = 0;
-    while (true) {
-      if (i >= x2.size()) {
-        return x;
-      } else {
-        String head = x2.get(i);
-        x = x + ", " + head;
-        i = i + 1;
-        continue;
       }
     }
   }

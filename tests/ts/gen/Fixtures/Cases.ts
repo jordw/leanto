@@ -4,16 +4,21 @@ import { Leanto_Impl_stringIsInt, Leanto_Impl_stringIsNat_go, Leanto_Impl_string
 import { runAlias } from "../Fixtures/Aliasing.ts";
 import { runArrays } from "../Fixtures/ArrayLoops.ts";
 import { type Lease, Lease_endsAt, Lease_live, i53Ops, n53Ops, totalMs } from "../Fixtures/Bounded.ts";
+import { runCollide } from "../Fixtures/Collide.ts";
 import { addDigits, alternate, describe, doubleAll, evens, isort, joinWith, maxList, sumList, triangle } from "../Fixtures/Deep.ts";
 import { assocTest, at_, finAdd, finOps, sumFin, vec, vecMap, vecOps } from "../Fixtures/Finite.ts";
 import { runGeneric } from "../Fixtures/GenericOption.ts";
-import { runKeys } from "../Fixtures/MapKeys.ts";
+import { runGlobals } from "../Fixtures/Globals.ts";
 import { runNested } from "../Fixtures/NestedOption.ts";
+import { runPartial } from "../Fixtures/Partial.ts";
 import { runPerf } from "../Fixtures/Perf.ts";
+import { runPrinting } from "../Fixtures/Printing.ts";
 import { runPos } from "../Fixtures/StrPos.ts";
 import { runStrs } from "../Fixtures/Strs.ts";
 import { runRec } from "../Fixtures/TreeRec.ts";
 import { Chain_down, Chain_sum, Even_count, Even_ofNat, Expr_chain, Expr_eval, Expr_render, Tree_depth, Tree_full, Tree_labels, Tree_mapLabels, Tree_path, Tree_render, Tree_size, type Value, Value_get_, Value_render, Value_sample, Value_sum } from "../Fixtures/Trees.ts";
+import { runUSize } from "../Fixtures/USizes.ts";
+import { bothLabels } from "../Fixtures/PyOnly/Pkg/Child.ts";
 
 export type Mode = "a" | "b";
 
@@ -26,22 +31,22 @@ export interface Result {
   readonly paid: boolean;
 }
 
-/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:52) */
+/** Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:62) */
 export function isClose(a: Action): boolean {
   return a === "close";
 }
 
-/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:53) */
+/** Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:63) */
 export function differ(a: Action, b: Action): boolean {
   return a !== b;
 }
 
-/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:54) */
+/** Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:64) */
 export function same(a: Action, b: Action): boolean {
   return a === b;
 }
 
-/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:56) */
+/** Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:66) */
 export function action_(s: string): Action | null {
   if (s === "stop") {
     return "stop";
@@ -58,7 +63,7 @@ export function action_(s: string): Action | null {
   }
 }
 
-/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:67) */
+/** Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:77) */
 export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint): readonly [Result, bigint] {
   const f = (_x2: undefined): bigint => 0n;
   let y: bigint;
@@ -121,7 +126,7 @@ export function joinPoints(o: bigint | null, m: Mode, x: bigint, credit: bigint)
   return jp2(x - y6 + 1n);
 }
 
-/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:82) */
+/** Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:92) */
 export function showOpt(o: string | null): string {
   if (o === null) {
     return "none";
@@ -131,7 +136,7 @@ export function showOpt(o: string | null): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:87) */
+/** Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:97) */
 export function trees(w: string, arg: string): string {
   const ns = rt.splitOn(arg, ",").map((x4: string): bigint => {
     const x5 = Leanto_Impl_stringToNat_(x4);
@@ -198,7 +203,7 @@ export function trees(w: string, arg: string): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:115) */
+/** Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:125) */
 export function deep(which: string, n: bigint): string {
   const x6 = rt.range(n);
   const xs = x6.map((i: bigint): bigint => rt.natMod(i * 7919n, 1000n));
@@ -226,7 +231,7 @@ export function deep(which: string, n: bigint): string {
   }
 }
 
-/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:133) */
+/** Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:143) */
 export function run(which: string, arg: string): string {
   const f = (_x: undefined): bigint => 0n;
   const f2 = (n: bigint): string => String(n);
@@ -401,8 +406,8 @@ export function run(which: string, arg: string): string {
             } else {
               y14 = "false";
             }
-            const x119: ReadonlyMap<string, number> = rt.mapEmpty();
-            return "endsAt=" + String(BigInt(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + String(BigInt(totalMs(rt.mapInsert(rt.mapInsert(x119, "a", x97), "b", 3), ["a", ...["b", ...["c", ...["a", ...tail4]]]])));
+            const x119: rt.HashMap<string, number> = rt.mapEmpty();
+            return "endsAt=" + String(BigInt(x99)) + " liveAtStart=" + y13 + " liveAtEnd=" + y14 + " total=" + String(BigInt(totalMs(rt.mapInsert(rt.mapInsert(x119, "a", x97), "b", 3), ["a", "b", "c", "a", ...tail4])));
           }
         }
       } else if (which === "fin") {
@@ -503,7 +508,7 @@ export function run(which: string, arg: string): string {
           } else {
             const tail8 = tail7.slice(1);
             if (tail8.length === 0) {
-              const x243 = x239.map((s: string): Action | null => action_(s));
+              const x243: ReadonlyArray<Action | null> = x239.map((s: string): Action | null => action_(s));
               if (x243.length === 0) {
                 return "bad arg";
               } else {
@@ -751,60 +756,151 @@ export function run(which: string, arg: string): string {
                     }
                   } else {
                     let y34: readonly string[];
-                    if (head15 === "alias") {
+                    if (head15 === "partial") {
                       if (tail15.length === 0) {
-                        y34 = ["alias", ...tail15];
+                        y34 = ["partial", ...tail15];
                       } else {
                         const head24 = tail15[0] as string;
                         const tail24 = tail15.slice(1);
                         if (tail24.length === 0) {
-                          const x377 = Leanto_Impl_stringToNat_(arg);
-                          if (x377 === null) {
-                            return runAlias(head24, 0n);
-                          } else {
-                            const val18 = x377;
-                            return runAlias(head24, val18);
-                          }
+                          return runPartial(head24, arg);
                         } else {
-                          y34 = ["alias", ...tail15];
+                          y34 = ["partial", ...tail15];
                         }
                       }
                     } else {
                       let y35: readonly string[];
-                      if (head15 === "keys") {
+                      if (head15 === "usize") {
                         if (tail15.length === 0) {
-                          y35 = ["keys", ...tail15];
+                          y35 = ["usize", ...tail15];
                         } else {
                           const head25 = tail15[0] as string;
                           const tail25 = tail15.slice(1);
                           if (tail25.length === 0) {
-                            return runKeys(head25, arg);
+                            return runUSize(head25, arg);
                           } else {
-                            y35 = ["keys", ...tail15];
+                            y35 = ["usize", ...tail15];
                           }
                         }
                       } else {
                         let y36: readonly string[];
-                        if (head15 === "perf") {
+                        if (head15 === "print") {
                           if (tail15.length === 0) {
-                            y36 = ["perf", ...tail15];
+                            y36 = ["print", ...tail15];
                           } else {
                             const head26 = tail15[0] as string;
                             const tail26 = tail15.slice(1);
                             if (tail26.length === 0) {
-                              const x393 = Leanto_Impl_stringToNat_(arg);
-                              if (x393 === null) {
-                                return runPerf(head26, 0n);
-                              } else {
-                                const val19 = x393;
-                                return runPerf(head26, val19);
-                              }
+                              return runPrinting(head26, arg);
                             } else {
-                              y36 = ["perf", ...tail15];
+                              y36 = ["print", ...tail15];
                             }
                           }
                         } else {
-                          return f3(x316);
+                          let y37: readonly string[];
+                          if (head15 === "globals") {
+                            if (tail15.length === 0) {
+                              y37 = ["globals", ...tail15];
+                            } else {
+                              const head27 = tail15[0] as string;
+                              const tail27 = tail15.slice(1);
+                              if (tail27.length === 0) {
+                                return runGlobals(head27, arg);
+                              } else {
+                                y37 = ["globals", ...tail15];
+                              }
+                            }
+                          } else {
+                            let y38: readonly string[];
+                            if (head15 === "collide") {
+                              if (tail15.length === 0) {
+                                y38 = ["collide", ...tail15];
+                              } else {
+                                const head28 = tail15[0] as string;
+                                const tail28 = tail15.slice(1);
+                                if (tail28.length === 0) {
+                                  return runCollide(head28, arg);
+                                } else {
+                                  y38 = ["collide", ...tail15];
+                                }
+                              }
+                            } else {
+                              const jp3 = (y39: readonly string[]): string => f3(y39);
+                              if (head15 === "nest") {
+                                if (tail15.length === 0) {
+                                  return jp3(["nest", ...tail15]);
+                                } else {
+                                  const head29 = tail15[0] as string;
+                                  const tail29 = tail15.slice(1);
+                                  let y40: string;
+                                  if (head29 === "both") {
+                                    if (tail29.length === 0) {
+                                      const x411 = Leanto_Impl_stringToNat_(arg);
+                                      if (x411 === null) {
+                                        y40 = bothLabels(0n);
+                                      } else {
+                                        const val18 = x411;
+                                        y40 = bothLabels(val18);
+                                      }
+                                    } else {
+                                      y40 = f3(["nest", "both", ...tail29]);
+                                    }
+                                  } else {
+                                    return jp3(["nest", ...tail15]);
+                                  }
+                                  return y40;
+                                }
+                              } else {
+                                let y41: readonly string[];
+                                if (head15 === "alias") {
+                                  if (tail15.length === 0) {
+                                    y41 = ["alias", ...tail15];
+                                  } else {
+                                    const head30 = tail15[0] as string;
+                                    const tail30 = tail15.slice(1);
+                                    if (tail30.length === 0) {
+                                      const x424 = Leanto_Impl_stringToNat_(arg);
+                                      if (x424 === null) {
+                                        return runAlias(head30, 0n);
+                                      } else {
+                                        const val19 = x424;
+                                        return runAlias(head30, val19);
+                                      }
+                                    } else {
+                                      y41 = ["alias", ...tail15];
+                                    }
+                                  }
+                                } else {
+                                  let y42: readonly string[];
+                                  if (head15 === "perf") {
+                                    if (tail15.length === 0) {
+                                      y42 = ["perf", ...tail15];
+                                    } else {
+                                      const head31 = tail15[0] as string;
+                                      const tail31 = tail15.slice(1);
+                                      if (tail31.length === 0) {
+                                        const x434 = Leanto_Impl_stringToNat_(arg);
+                                        if (x434 === null) {
+                                          return runPerf(head31, 0n);
+                                        } else {
+                                          const val20 = x434;
+                                          return runPerf(head31, val20);
+                                        }
+                                      } else {
+                                        y42 = ["perf", ...tail15];
+                                      }
+                                    }
+                                  } else {
+                                    return f3(x316);
+                                  }
+                                  return f3(y42);
+                                }
+                                return f3(y41);
+                              }
+                            }
+                            return f3(y38);
+                          }
+                          return f3(y37);
                         }
                         return f3(y36);
                       }

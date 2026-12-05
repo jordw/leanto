@@ -20,6 +20,7 @@ import Fixtures.JavaNames.String
 import Fixtures.JavaNames.Ctors
 import Fixtures.JavaNames.ObjectMethods
 import Fixtures.Refined
+import Fixtures.JsonNames
 import Fixtures.Fuzz
 
 /-!

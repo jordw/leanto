@@ -16,6 +16,7 @@ import examples.Semver;
 import fixtures.Bounded;
 import fixtures.Classes;
 import fixtures.GenericOption;
+import fixtures.JsonNames;
 import fixtures.Lib;
 import fixtures.NestedOption;
 import fixtures.Regress;
@@ -136,6 +137,7 @@ class CodecTest {
       case "regress.pt" -> c(Codecs.list(Regress.Pt.CODEC), List.of(
           new Regress.Pt(n(0), n(-5)), new Regress.Pt(n(7), big("123456789012345678901234567890"))));
       case "regress.widths" -> c(Codecs.prod(Codecs.uint(8), Codecs.uint(64)), Regress.widths(4294967295L));
+      case "regress.meters" -> c(Codecs.list(Regress.Meter.CODEC), Regress.meters(big(args.get(0))));
       case "semantics.pt" -> c(Semantics.Pt.CODEC, new Semantics.Pt(n(-1), n(1)));
       case "semantics.enums" -> c(Codecs.prod(Semantics.Suit.CODEC, Codecs.list(Semantics.Color.CODEC)),
           new Pair<>(Semantics.Suit.spades, List.of(Semantics.Color.red, Semantics.Color.blue)));
@@ -177,6 +179,10 @@ class CodecTest {
           GenericOption.mkHolder(GenericOption.parseOpts(args.get(0))));
       case "generic.holderOpts" -> c(GenericOption.Holder_at_OptionT.codec(Codecs.NAT),
           GenericOption.holderOfOpts(GenericOption.parseOpts(args.get(0))));
+      // JSON keys and tags are Lean's names, not the generated identifiers
+      case "names.rate" -> c(JsonNames.Rate.CODEC, JsonNames.mkRate(big(args.get(0))));
+      case "names.shapes" -> c(Codecs.list(JsonNames.Shape.CODEC), JsonNames.mkShapes(big(args.get(0))));
+      case "names.dir" -> c(JsonNames.Dir.CODEC, JsonNames.mkDir(big(args.get(0))));
       case "trees.full" -> c(Trees.Tree.CODEC, Trees.Tree_full(big(args.get(0)), big(args.get(1)), "n"));
       case "trees.path" -> c(Trees.Tree.CODEC, Trees.Tree_path(big(args.get(0))));
       case "trees.value" -> c(Trees.Value.CODEC, Trees.Value_sample(big(args.get(0))));
@@ -198,7 +204,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(45, seen.size(), "kinds seen: " + seen);
+    assertEquals(49, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').

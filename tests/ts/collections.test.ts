@@ -4,9 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  allPos, anyBig, bump, countOf, dropAt, edit, evens, getOr, lastOf, lookup, lookupOr, ofPairs, slice,
+  allPos, anyBig, bump, bumpCell, cellAt, countOf, hasCell, dropAt, edit, evens, getOr, lastOf, lookup, lookupOr, ofPairs, slice,
   sortByKey, sortDesc, sortStrict, sumAll, sumRange, tally,
 } from "./gen/Fixtures/Collections.ts";
+import * as rt from "./gen/runtime.ts";
 
 test("HashMap: insert, getD, get? (m[k]?) on a native map", () => {
   assert.equal(countOf(["a", "b", "a", "c", "a"], "a"), 3n);
@@ -60,4 +61,21 @@ test("List.mergeSort: stable, and Lean's algorithm for orders that are not total
     [[1n, "b"], [1n, "d"], [2n, "a"], [2n, "c"]]);
   assert.deepEqual(sortStrict([[2n, "a"], [1n, "b"], [2n, "c"], [1n, "d"], [2n, "e"]]),
     [[1n, "d"], [1n, "b"], [2n, "e"], [2n, "c"], [2n, "a"]]);
+});
+
+// A map keyed by a structure (TS audit #3): host code builds it with
+// rt.mapOf, never `new Map` (which compares object keys by identity). The
+// expected values are the #guards in Fixtures/Collections.lean.
+test("HashMap with structure keys: rt.mapOf, and new Map is refused", () => {
+  const m = rt.mapOf([[{ x: 1n, y: 2n }, 5n]]);
+  assert.equal(cellAt(m, 1n, 2n), 5n);
+  assert.equal(cellAt(m, 2n, 1n), null);
+  const k = { x: 1n, y: 2n };
+  const b = bumpCell(bumpCell(rt.mapEmpty(), k), { x: 1n, y: 2n });
+  assert.ok(hasCell(b, { x: 1n, y: 2n }));
+  assert.deepEqual([...b.values()], [2n]);
+  // @ts-expect-error a host Map is not an rt.HashMap
+  const host: Parameters<typeof cellAt>[0] = new Map([[k, 5n]]);
+  assert.throws(() => cellAt(host, 1n, 2n), TypeError);
+  assert.throws(() => hasCell(host, k), TypeError);
 });
