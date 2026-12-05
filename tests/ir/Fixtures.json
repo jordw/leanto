@@ -74,8 +74,8 @@
     "Fixtures.NestedOption",
     "Fixtures.Cases",
     "Fixtures.Semantics",
-    "Fixtures.Aliasing",
     "Fixtures.GenericOption",
+    "Fixtures.Aliasing",
     "Fixtures.Fuzz"],
    "ToString":
    ["Fixtures.Literals",
