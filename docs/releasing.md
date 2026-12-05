@@ -1,0 +1,227 @@
+[← README](../README.md)
+
+# Releasing leanto
+
+The steps for a release `X.Y.Z`, in order, with the commands. The examples
+use `0.3.0`; set `V` once and the commands below take it from there:
+
+```sh
+V=0.3.0
+```
+
+A release is one commit on `main` that every place names `$V` in, and two
+tags on it: `v$V` (leanto, and the runtimes installed by Cargo, pip, Bundler
+and JitPack) and `runtime/go/v$V` (the Go runtime module, which Go finds by a
+tag with its directory's prefix). Generated code needs the runtime of exactly
+its leanto version, so the versions are never bumped separately: leanto does
+not build when they disagree (`Leanto/Backend/Runtime.lean`,
+`Leanto/Backend/TSPackage.lean`).
+
+## 1. Start from a green main
+
+```sh
+git switch main && git pull --ff-only
+git status --short          # nothing
+gh run list --branch main --workflow test.yml --limit 1   # completed, success
+```
+
+Also run the weekly [`slow`](../.github/workflows/slow.yml) workflow by hand
+and wait for it (`gh workflow run slow.yml && gh run watch`).
+
+## 2. Bump the version
+
+```sh
+bin/bump-version --check "$V"   # every line it would change; exit 1 if a place is missed
+bin/bump-version "$V"
+bin/bump-version --check "$V"   # now: every place names $V
+git diff --stat
+```
+
+[`bin/bump-version`](../bin/bump-version) rewrites:
+
+| Where | What |
+|---|---|
+| `lakefile.toml` | `version` (the release workflow checks the tag against it; `bin/release` names the tarballs with it) |
+| `Leanto/Host.lean` | `Host.version` (`leanto --version`, the version generated code names) |
+| `Leanto/Backend/Runtime.lean` | doc comments with the version and its identifier form |
+| `runtime/ts/runtime.ts`, `runtime/ts/package.json` | `VERSION`; the npm package's `version` |
+| `runtime/go/rt/rt.go` | `Version`, `Version_X_Y_Z` (the Go module's version is only its tag) |
+| `runtime/rs/rt.rs`, `runtime/rs/Cargo.toml` | `VERSION`, `VERSION_X_Y_Z`; the crate's `version` |
+| `runtime/py/leanto_rt/__init__.py`, `runtime/py/pyproject.toml` | `VERSION`, `require_version`'s `Literal`; the project's `version` and its install comment |
+| `runtime/rb/lib/leanto/runtime.rb`, `runtime/rb/leanto-runtime.gemspec` | `VERSION`; `s.version` and its install comment |
+| `runtime/java/leanto/rt/Rt.java`, `runtime/java/pom.xml` | `VERSION`, `VERSION_X_Y_Z`; `<version>` and the JitPack coordinates in its comment |
+| `README.md`, `docs/guide.md`, `docs/typescript.md`, `runtime/ts/README.md` | the latest-release link, the `rev = "v…"` pins, `leanto --version` output, the install snippets for every language |
+| `tests/runtimes/rb/Gemfile` | the tag of the gem (`tests/runtimes/run.sh` points it at a local copy) |
+| generated snapshots: `tests/*/gen`, `tests/py/pyonly`, `tests/rb/host/gen`, `tests/host/gen`, `apps/billing/gen` | the runtime copied next to generated code |
+
+It leaves alone `CHANGELOG.md`, `docs/findings.md`, `audit/` and every line
+that tells history ("after 0.2.0", "predates"). It stops, changing nothing,
+when another tracked file names the old version (add that file to `PLACES`,
+`SNAPSHOTS` or `EXCLUDE` in the script), when a place no longer names it,
+or when a manifest would not end up with the exact version line leanto
+checks (`REQUIRED`: a manifest left at some third version).
+
+**For 0.3.0 only**, by hand: the notes that the package installs work "from
+the first release after 0.2.0 (the tag `v0.2.0` predates the layout)" become
+true with this release. Reword or drop them: `README.md` (under the install
+table), `docs/guide.md` ("**Availability.**"), `docs/typescript.md` ("from the
+first release after 0.2.0") and `docs/limitations.md` (Packaging), and say
+in `docs/typescript.md` whether `@leanto/runtime` is on npm (step 6).
+
+## 3. Changelog
+
+In `CHANGELOG.md`, rename `## [Unreleased]` to `## [$V] - <today>` and add
+an empty `## [Unreleased]` above it. The release workflow publishes that
+section as the release notes and fails without it. Check:
+
+```sh
+awk -v v="$V" 'index($0, "## [" v "]") == 1 { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md | head
+```
+
+## 4. Build and test the bumped tree
+
+```sh
+bin/dev lake build      # leanto's version self-checks: names any runtime line that disagrees
+bin/test                # every snapshot must match: the bump already rewrote the generated runtimes
+```
+
+If `bin/test` reports a snapshot difference beyond the version, something
+else changed the generated code: look at it before `bin/test --update`.
+`tests/runtimes` installs every runtime at the new tag from a local copy of
+the repository (with GitHub's layout and tags), and `tests/npm` installs the
+packed npm tarball, so a version left behind fails there. Then build the
+release locally once, as the workflow will:
+
+```sh
+bin/release             # dist/leanto-$V-linux-<arch>.tar.gz and dist/leanto-runtime-$V.tgz
+ls dist/
+```
+
+## 5. Commit, push, tag
+
+```sh
+git add -A && git commit -m "Release $V"
+git push origin main
+gh run watch "$(gh run list --branch main --workflow test.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+git tag -a "v$V" -m "leanto $V"
+git push origin "v$V"
+```
+
+Tag only after `test` passed on that commit. Do not push `runtime/go/v$V`
+yourself: the release workflow does, after the GitHub release succeeded.
+
+## 6. The release workflow
+
+Pushing `v$V` runs [`release`](../.github/workflows/release.yml):
+
+1. `linux` (`ubuntu-latest`, `ubuntu-24.04-arm`): `bin/release` in the dev
+   image: `leanto-$V-linux-x64.tar.gz`, `leanto-$V-linux-arm64.tar.gz`, each
+   smoke-tested against `tests/host`; on x64 also `leanto-runtime-$V.tgz`
+   (`runtime/ts/pack.sh`).
+2. `macos`: `bin/release --native`: `leanto-$V-darwin-arm64.tar.gz`.
+3. `publish`: checks that the tag is `v` + `lakefile.toml`'s version, takes
+   the release notes from `CHANGELOG.md`, writes `SHA256SUMS`, creates the
+   GitHub release with all of them, then pushes `runtime/go/v$V`.
+4. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime` with
+   provenance, if the repository has the secret `NPM_TOKEN`; without it, a
+   notice and nothing published.
+
+```sh
+gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+gh release view "v$V" --json assets -q '.assets[].name'
+# leanto-$V-darwin-arm64.tar.gz leanto-$V-linux-arm64.tar.gz leanto-$V-linux-x64.tar.gz
+# leanto-runtime-$V.tgz SHA256SUMS
+git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
+npm view "@leanto/runtime@$V" version                 # only if NPM_TOKEN is set
+```
+
+If it fails before `publish`, fix it on `main`, then move the tag (nothing
+was published): `git tag -d "v$V" && git push origin ":refs/tags/v$V"`, tag
+again, push. Once the GitHub release or the Go tag exists, never move the
+tag (Go's checksum database and JitPack remember the first commit): release
+`X.Y.(Z+1)` instead. If only `npm` failed, publish the attached tarball by
+hand: `gh release download "v$V" -p 'leanto-runtime-*.tgz' -D /tmp/rel &&
+npm publish "/tmp/rel/leanto-runtime-$V.tgz" --access public` (an npm
+version can be published only once; `--provenance` needs the workflow's OIDC
+token, so a hand publish has none: rerunning the failed `npm` job with
+`gh run rerun --failed` keeps it). If the Go tag push failed:
+`git tag "runtime/go/v$V" "v$V^{commit}" && git push origin "runtime/go/v$V"`.
+
+## 7. JitPack
+
+JitPack builds `runtime/java` from the tag (`jitpack.yml`) the first time
+someone asks for it. Ask for it now, so the first user does not wait or hit
+a failed build:
+
+```sh
+curl -fsS "https://jitpack.io/com/github/jordw/leanto/leanto-runtime/v$V/leanto-runtime-v$V.pom" -o /dev/null; echo $?
+curl -fsS "https://jitpack.io/com/github/jordw/leanto/v$V/build.log" | tail -20
+```
+
+The first request starts the build and may time out; repeat until the `.pom`
+is there (exit 0) and the build log ends in success. A failed build is
+cached: open `https://jitpack.io/#jordw/leanto`, pick the tag, read the log,
+and press "Get it" again after fixing (which needs a new tag).
+
+## 8. Install from the real tag, every language
+
+In an empty directory, with no checkout of leanto around (and no
+`GOFLAGS`/`GOPROXY` overrides), each install must succeed and print `$V`:
+
+```sh
+cd "$(mktemp -d)"
+
+# the leanto binary (pick your platform's tarball)
+gh release download "v$V" -R jordw/leanto -p "leanto-$V-linux-x64.tar.gz" -p SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --version   # leanto $V (Lean …)
+
+# TypeScript: the release's tarball, then npm (if published)
+mkdir ts && (cd ts && npm init -y >/dev/null &&
+  npm install --save-exact "https://github.com/jordw/leanto/releases/download/v$V/leanto-runtime-$V.tgz" &&
+  node -e 'import("@leanto/runtime").then(rt => console.log(rt.VERSION))')
+(cd ts && npm install --save-exact "@leanto/runtime@$V")   # only if NPM_TOKEN published it
+
+# Go: the module tag runtime/go/v$V
+mkdir go && (cd go && go mod init example.com/t &&
+  go get "github.com/jordw/leanto/runtime/go@v$V" &&
+  printf 'package main\nimport ("fmt"; "github.com/jordw/leanto/runtime/go/rt")\nfunc main() { fmt.Println(rt.Version_%s) }\n' "$(echo "$V" | tr . _)" > main.go &&
+  go run .)
+
+# Rust: git dependency at the tag
+cargo new -q rs && (cd rs &&
+  printf 'leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v%s", default-features = false, features = ["bigint"] }\n' "$V" >> Cargo.toml &&
+  printf 'fn main() { println!("{}", leanto_rt::VERSION_%s); }\n' "$(echo "$V" | tr . _)" > src/main.rs &&
+  cargo run -q)
+
+# Python 3.12+
+python3 -m venv py && py/bin/pip install -q "leanto-runtime @ git+https://github.com/jordw/leanto@v$V#subdirectory=runtime/py" &&
+  py/bin/python -c 'import leanto_rt as rt; print(rt.VERSION)'
+
+# Ruby
+mkdir rb && (cd rb &&
+  printf 'source "https://rubygems.org"\ngem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v%s", glob: "runtime/rb/*.gemspec"\n' "$V" > Gemfile &&
+  bundle install --quiet && bundle exec ruby -e 'require "leanto/runtime"; puts Leanto::Rt::VERSION')
+
+# Java 21+: JitPack (step 7 first)
+mvn -q dependency:get -DremoteRepositories=https://jitpack.io \
+  -Dartifact="com.github.jordw.leanto:leanto-runtime:v$V" &&
+  javap -constants -cp ~/.m2/repository/com/github/jordw/leanto/leanto-runtime/v$V/leanto-runtime-v$V.jar leanto.rt.Rt | grep VERSION_
+
+# Lake: a host project requiring leanto at the tag
+mkdir host && (cd host &&
+  cp "$OLDPWD/leanto-$V-linux-x64/lean-toolchain" . &&
+  printf 'name = "host"\n\n[[require]]\nname = "leanto"\ngit = "https://github.com/jordw/leanto.git"\nrev = "v%s"\n' "$V" > lakefile.toml &&
+  lake update && lake build Leanto)
+```
+
+The full check, generated code compiled and run against each installed
+runtime, is what `tests/runtimes/run.sh` does against a local copy; for the
+real tag, follow [guide.md](guide.md#install-the-runtime) in a fresh project
+with `leanto gen … --runtime package` for each language.
+
+## 9. After the release
+
+- `docs/findings.md`: note what the installs in step 8 found, dated.
+- Announce with the release link; the README's status line already points
+  at `v$V`.
