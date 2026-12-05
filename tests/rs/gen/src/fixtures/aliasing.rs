@@ -209,8 +209,7 @@ pub(crate) fn incr(x: List<Nat>) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = List::cons(head2 + 1, r2);
                     continue;
@@ -461,8 +460,7 @@ pub(crate) fn push_into(mut s: St, mut x: Nat) -> (St, List<St>) {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let s2 = s_stack.last().unwrap();
-                    s_stack = s_stack.pop();
+                    let s2 = s_stack.take_last();
                     let r2 = result;
                     let x102 = r2;
                     result = (x102.0, List::cons(s2, x102.1));

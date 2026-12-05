@@ -9,6 +9,7 @@
     clippy::collapsible_else_if,
     clippy::collapsible_match,
     clippy::needless_bool,
+    clippy::needless_late_init,
     clippy::manual_range_contains,
     clippy::redundant_closure
 )]
@@ -50,6 +51,7 @@ pub mod fixtures {
     pub mod spike;
     pub mod str_pos;
     pub mod strs;
+    pub mod tree_rec;
     pub mod trees;
     pub mod unused_param;
     pub mod updates;

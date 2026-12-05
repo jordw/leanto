@@ -18,8 +18,7 @@ pub fn sum_list(x: List<Nat>) -> Nat {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = head2 + r2;
                     continue;
@@ -50,8 +49,7 @@ pub fn double_all(x: List<Nat>) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = List::cons(2 * head2, r2);
                     continue;
@@ -82,8 +80,7 @@ pub fn max_list(x: List<Nat>) -> Nat {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     let m2 = r2;
                     if m2 < head2 {
@@ -121,17 +118,14 @@ pub fn alternate(x: List<Nat>, mut x2: bool) -> Nat {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let site = site_stack.last().unwrap();
-                    site_stack = site_stack.pop();
+                    let site = site_stack.take_last();
                     if site == 0 {
-                        let head2 = head_stack.last().unwrap();
-                        head_stack = head_stack.pop();
+                        let head2 = head_stack.take_last();
                         let r3 = result;
                         result = head2 + r3;
                         continue;
                     } else if site == 1 {
-                        let head3 = head_stack.last().unwrap();
-                        head_stack = head_stack.pop();
+                        let head3 = head_stack.take_last();
                         let r22 = result;
                         result = 2 * head3 + r22;
                         continue;
@@ -174,8 +168,7 @@ pub fn evens(x: List<Nat>) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r3 = result;
                     result = List::cons(head2, r3);
                     continue;
@@ -219,23 +212,19 @@ pub fn add_digits(x: List<Nat>, x2: List<Nat>, mut x3: Nat) -> List<Nat> {
                             return result;
                         } else {
                             depth = depth - 1;
-                            let site = site_stack.last().unwrap();
-                            site_stack = site_stack.pop();
+                            let site = site_stack.take_last();
                             if site == 0 {
-                                let x72 = x7_stack.last().unwrap();
-                                x7_stack = x7_stack.pop();
+                                let x72 = x7_stack.take_last();
                                 let r4 = result;
                                 result = List::cons(x72 % 10, r4);
                                 continue;
                             } else if site == 1 {
-                                let x132 = x13_stack.last().unwrap();
-                                x13_stack = x13_stack.pop();
+                                let x132 = x13_stack.take_last();
                                 let r22 = result;
                                 result = List::cons(x132 % 10, r22);
                                 continue;
                             } else if site == 2 {
-                                let x202 = x20_stack.last().unwrap();
-                                x20_stack = x20_stack.pop();
+                                let x202 = x20_stack.take_last();
                                 let r32 = result;
                                 result = List::cons(x202 % 10, r32);
                                 continue;
@@ -251,23 +240,19 @@ pub fn add_digits(x: List<Nat>, x2: List<Nat>, mut x3: Nat) -> List<Nat> {
                             return result2;
                         } else {
                             depth = depth - 1;
-                            let site2 = site_stack.last().unwrap();
-                            site_stack = site_stack.pop();
+                            let site2 = site_stack.take_last();
                             if site2 == 0 {
-                                let x73 = x7_stack.last().unwrap();
-                                x7_stack = x7_stack.pop();
+                                let x73 = x7_stack.take_last();
                                 let r5 = result2;
                                 result2 = List::cons(x73 % 10, r5);
                                 continue;
                             } else if site2 == 1 {
-                                let x133 = x13_stack.last().unwrap();
-                                x13_stack = x13_stack.pop();
+                                let x133 = x13_stack.take_last();
                                 let r23 = result2;
                                 result2 = List::cons(x133 % 10, r23);
                                 continue;
                             } else if site2 == 2 {
-                                let x203 = x20_stack.last().unwrap();
-                                x20_stack = x20_stack.pop();
+                                let x203 = x20_stack.take_last();
                                 let r33 = result2;
                                 result2 = List::cons(x203 % 10, r33);
                                 continue;
@@ -322,8 +307,7 @@ pub fn triangle(mut x: Nat) -> Nat {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let n2 = n_stack.last().unwrap();
-                    n_stack = n_stack.pop();
+                    let n2 = n_stack.take_last();
                     let r2 = result;
                     result = n2 + 1 + r2;
                     continue;
@@ -354,8 +338,7 @@ pub fn insert(x: Nat, x2: List<Nat>) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = List::cons(head2, r2);
                     continue;
@@ -370,8 +353,7 @@ pub fn insert(x: Nat, x2: List<Nat>) -> List<Nat> {
                         return result2;
                     } else {
                         depth = depth - 1;
-                        let head3 = head_stack.last().unwrap();
-                        head_stack = head_stack.pop();
+                        let head3 = head_stack.take_last();
                         let r3 = result2;
                         result2 = List::cons(head3, r3);
                         continue;
@@ -400,8 +382,7 @@ pub fn isort(x: List<Nat>) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
+                    let head2 = head_stack.take_last();
                     let r2 = result;
                     result = insert(head2, r2);
                     continue;
@@ -432,10 +413,8 @@ pub fn join_with(sep: String, mut x: List<String>) -> String {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let head2 = head_stack.last().unwrap();
-                    head_stack = head_stack.pop();
-                    let sep2 = sep_stack.last().unwrap();
-                    sep_stack = sep_stack.pop();
+                    let head2 = head_stack.take_last();
+                    let sep2 = sep_stack.take_last();
                     let r2 = result;
                     result = head2 + &sep2 + &r2;
                     continue;
@@ -451,10 +430,8 @@ pub fn join_with(sep: String, mut x: List<String>) -> String {
                         return result2;
                     } else {
                         depth = depth - 1;
-                        let head3 = head_stack.last().unwrap();
-                        head_stack = head_stack.pop();
-                        let sep3 = sep_stack.last().unwrap();
-                        sep_stack = sep_stack.pop();
+                        let head3 = head_stack.take_last();
+                        let sep3 = sep_stack.take_last();
                         let r3 = result2;
                         result2 = head3 + &sep3 + &r3;
                         continue;

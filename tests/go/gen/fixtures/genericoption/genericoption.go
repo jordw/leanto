@@ -439,6 +439,75 @@ func treeInsert(x tree[rt.Nat], x2 rt.Nat) tree[rt.Nat] {
 
 // treeToList is Lean's `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:159).
 func treeToList[A any](x tree[A]) []A {
+	return treeToListRec(x, 0)
+}
+
+// treeToListLoop is Lean's `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149).
+func treeToListLoop[A any](x tree[A]) []A {
+	frames := []uint64{}
+	treeStack := []tree[A]{}
+	valListStack := [][]A{}
+	valStack := []A{}
+	treeStack = rt.StackPush(treeStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			switch x2 := x2.(type) {
+			case treeLeaf[A]:
+				if len(frames) == 0 {
+					return nil
+				}
+				valListStack = rt.StackPush(valListStack, []A{})
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case treeNode[A]:
+				l2 := x2.L
+				v2 := x2.V
+				r2 := x2.R
+				valStack = rt.StackPush(valStack, v2)
+				treeStack = rt.StackPush(treeStack, r2)
+				frames = rt.StackPush(frames, uint64(1))
+				treeStack = rt.StackPush(treeStack, l2)
+				pc = uint64(0)
+				continue
+			default:
+				panic(rt.InvalidValue("Fixtures.GenericOption.Tree", x2))
+			}
+		}
+		if pc == uint64(1) {
+			toList5 := rt.StackTop(valListStack)
+			valListStack = rt.StackPop(valListStack)
+			r3 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			v3 := rt.StackTop(valStack)
+			valStack = rt.StackPop(valStack)
+			valListStack = rt.StackPush(valListStack, toList5)
+			valStack = rt.StackPush(valStack, v3)
+			frames = rt.StackPush(frames, uint64(2))
+			treeStack = rt.StackPush(treeStack, r3)
+			pc = uint64(0)
+			continue
+		}
+		toList7 := rt.StackTop(valListStack)
+		valListStack = rt.StackPop(valListStack)
+		v4 := rt.StackTop(valStack)
+		valStack = rt.StackPop(valStack)
+		toList8 := rt.StackTop(valListStack)
+		valListStack = rt.StackPop(valListStack)
+		if len(frames) == 0 {
+			return slices.Concat(slices.Concat(toList8, []A{v4}), toList7)
+		}
+		valListStack = rt.StackPush(valListStack, slices.Concat(slices.Concat(toList8, []A{v4}), toList7))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
+	}
+}
+
+// treeToListRec is Lean's `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149).
+func treeToListRec[A any](x tree[A], depth int) []A {
 	switch x := x.(type) {
 	case treeLeaf[A]:
 		return nil
@@ -446,7 +515,19 @@ func treeToList[A any](x tree[A]) []A {
 		l := x.L
 		v := x.V
 		r := x.R
-		return slices.Concat(slices.Concat(treeToList(l), []A{v}), treeToList(r))
+		var toList []A
+		if depth < 200 {
+			toList = treeToListRec(l, depth+1)
+		} else {
+			toList = treeToListLoop(l)
+		}
+		var toList2 []A
+		if depth < 200 {
+			toList2 = treeToListRec(r, depth+1)
+		} else {
+			toList2 = treeToListLoop(r)
+		}
+		return slices.Concat(slices.Concat(toList, []A{v}), toList2)
 	default:
 		panic(rt.InvalidValue("Fixtures.GenericOption.Tree", x))
 	}
@@ -466,6 +547,87 @@ func treeIsLeaf[A any](x tree[A]) bool {
 
 // treeMap is Lean's `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:169).
 func treeMap[A, B any](f func(A) B, x tree[A]) tree[B] {
+	return treeMapRec(f, x, 0)
+}
+
+// treeMapLoop is Lean's `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159).
+func treeMapLoop[A, B any](f func(A) B, x tree[A]) tree[B] {
+	frames := []uint64{}
+	treeStack := []tree[A]{}
+	fnStack := []func(A) B{}
+	treeStack2 := []tree[B]{}
+	valStack := []A{}
+	fnStack = rt.StackPush(fnStack, f)
+	treeStack = rt.StackPush(treeStack, x)
+	pc := uint64(0)
+	for {
+		if pc == uint64(0) {
+			x2 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			f2 := rt.StackTop(fnStack)
+			fnStack = rt.StackPop(fnStack)
+			switch x2 := x2.(type) {
+			case treeLeaf[A]:
+				if len(frames) == 0 {
+					return treeLeaf[B]{}
+				}
+				treeStack2 = rt.StackPush(treeStack2, tree[B](treeLeaf[B]{}))
+				pc = rt.StackTop(frames)
+				frames = rt.StackPop(frames)
+				continue
+			case treeNode[A]:
+				l2 := x2.L
+				v2 := x2.V
+				r2 := x2.R
+				fnStack = rt.StackPush(fnStack, f2)
+				valStack = rt.StackPush(valStack, v2)
+				treeStack = rt.StackPush(treeStack, r2)
+				frames = rt.StackPush(frames, uint64(1))
+				fnStack = rt.StackPush(fnStack, f2)
+				treeStack = rt.StackPush(treeStack, l2)
+				pc = uint64(0)
+				continue
+			default:
+				panic(rt.InvalidValue("Fixtures.GenericOption.Tree", x2))
+			}
+		}
+		if pc == uint64(1) {
+			map5 := rt.StackTop(treeStack2)
+			treeStack2 = rt.StackPop(treeStack2)
+			r3 := rt.StackTop(treeStack)
+			treeStack = rt.StackPop(treeStack)
+			v3 := rt.StackTop(valStack)
+			valStack = rt.StackPop(valStack)
+			f3 := rt.StackTop(fnStack)
+			fnStack = rt.StackPop(fnStack)
+			treeStack2 = rt.StackPush(treeStack2, map5)
+			fnStack = rt.StackPush(fnStack, f3)
+			valStack = rt.StackPush(valStack, v3)
+			frames = rt.StackPush(frames, uint64(2))
+			fnStack = rt.StackPush(fnStack, f3)
+			treeStack = rt.StackPush(treeStack, r3)
+			pc = uint64(0)
+			continue
+		}
+		map7 := rt.StackTop(treeStack2)
+		treeStack2 = rt.StackPop(treeStack2)
+		v4 := rt.StackTop(valStack)
+		valStack = rt.StackPop(valStack)
+		f4 := rt.StackTop(fnStack)
+		fnStack = rt.StackPop(fnStack)
+		map8 := rt.StackTop(treeStack2)
+		treeStack2 = rt.StackPop(treeStack2)
+		if len(frames) == 0 {
+			return treeNode[B]{L: map8, V: f4(v4), R: map7}
+		}
+		treeStack2 = rt.StackPush(treeStack2, tree[B](treeNode[B]{L: map8, V: f4(v4), R: map7}))
+		pc = rt.StackTop(frames)
+		frames = rt.StackPop(frames)
+	}
+}
+
+// treeMapRec is Lean's `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159).
+func treeMapRec[A, B any](f func(A) B, x tree[A], depth int) tree[B] {
 	switch x := x.(type) {
 	case treeLeaf[A]:
 		return treeLeaf[B]{}
@@ -473,7 +635,19 @@ func treeMap[A, B any](f func(A) B, x tree[A]) tree[B] {
 		l := x.L
 		v := x.V
 		r := x.R
-		return treeNode[B]{L: treeMap(f, l), V: f(v), R: treeMap(f, r)}
+		var map_ tree[B]
+		if depth < 200 {
+			map_ = treeMapRec(f, l, depth+1)
+		} else {
+			map_ = treeMapLoop(f, l)
+		}
+		var map2 tree[B]
+		if depth < 200 {
+			map2 = treeMapRec(f, r, depth+1)
+		} else {
+			map2 = treeMapLoop(f, r)
+		}
+		return treeNode[B]{L: map_, V: f(v), R: map2}
 	default:
 		panic(rt.InvalidValue("Fixtures.GenericOption.Tree", x))
 	}

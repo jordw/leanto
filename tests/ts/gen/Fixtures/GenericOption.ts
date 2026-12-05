@@ -403,6 +403,78 @@ function Tree_insert(x: Tree<bigint>, x2: bigint): Tree<bigint> {
 
 /** Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:159) */
 function Tree_toList<A>(x: Tree<A>): readonly A[] {
+  return Tree_toList_rec(x, 0);
+}
+
+/** Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149) */
+function Tree_toList_loop<A>(x: Tree<A>): readonly A[] {
+  let frames: readonly number[] = rt.stackNew();
+  let treeStack: readonly Tree<A>[] = rt.stackNew();
+  let valListStack: ReadonlyArray<readonly A[]> = rt.stackNew();
+  let valStack: readonly A[] = rt.stackNew();
+  treeStack = rt.stackPush(treeStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x2 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      switch (x2.tag) {
+        case "leaf": {
+          if (frames.length === 0) {
+            return [];
+          } else {
+            valListStack = rt.stackPush(valListStack, []);
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "node": {
+          const l2 = x2.l;
+          const v2 = x2.v;
+          const r2 = x2.r;
+          valStack = rt.stackPush(valStack, v2);
+          treeStack = rt.stackPush(treeStack, r2);
+          frames = rt.stackPush(frames, 1);
+          treeStack = rt.stackPush(treeStack, l2);
+          pc = 0;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const toList5 = rt.stackTop(valListStack);
+      valListStack = rt.stackPop(valListStack);
+      const r3 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      const v3 = rt.stackTop(valStack);
+      valStack = rt.stackPop(valStack);
+      valListStack = rt.stackPush(valListStack, toList5);
+      valStack = rt.stackPush(valStack, v3);
+      frames = rt.stackPush(frames, 2);
+      treeStack = rt.stackPush(treeStack, r3);
+      pc = 0;
+      continue;
+    } else {
+      const toList7 = rt.stackTop(valListStack);
+      valListStack = rt.stackPop(valListStack);
+      const v4 = rt.stackTop(valStack);
+      valStack = rt.stackPop(valStack);
+      const toList8 = rt.stackTop(valListStack);
+      valListStack = rt.stackPop(valListStack);
+      if (frames.length === 0) {
+        return [...[...toList8, v4], ...toList7];
+      } else {
+        valListStack = rt.stackPush(valListStack, [...[...toList8, v4], ...toList7]);
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149) */
+function Tree_toList_rec<A>(x: Tree<A>, depth: number): readonly A[] {
   switch (x.tag) {
     case "leaf": {
       return [];
@@ -411,7 +483,19 @@ function Tree_toList<A>(x: Tree<A>): readonly A[] {
       const l = x.l;
       const v = x.v;
       const r = x.r;
-      return [...[...Tree_toList(l), v], ...Tree_toList(r)];
+      let toList: readonly A[];
+      if (depth < 200) {
+        toList = Tree_toList_rec(l, depth + 1);
+      } else {
+        toList = Tree_toList_loop(l);
+      }
+      let toList2: readonly A[];
+      if (depth < 200) {
+        toList2 = Tree_toList_rec(r, depth + 1);
+      } else {
+        toList2 = Tree_toList_loop(r);
+      }
+      return [...[...toList, v], ...toList2];
     }
   }
 }
@@ -430,6 +514,90 @@ function Tree_isLeaf<A>(x: Tree<A>): boolean {
 
 /** Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:169) */
 function Tree_map<A, B>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
+  return Tree_map_rec(f, x, 0);
+}
+
+/** Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159) */
+function Tree_map_loop<A, B>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
+  let frames: readonly number[] = rt.stackNew();
+  let treeStack: readonly Tree<A>[] = rt.stackNew();
+  let fnStack: ReadonlyArray<((a0: A) => B)> = rt.stackNew();
+  let treeStack2: readonly Tree<B>[] = rt.stackNew();
+  let valStack: readonly A[] = rt.stackNew();
+  fnStack = rt.stackPush(fnStack, f);
+  treeStack = rt.stackPush(treeStack, x);
+  let pc: number = 0;
+  while (true) {
+    if (pc === 0) {
+      const x2 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      const f2 = rt.stackTop(fnStack);
+      fnStack = rt.stackPop(fnStack);
+      switch (x2.tag) {
+        case "leaf": {
+          if (frames.length === 0) {
+            return { tag: "leaf" };
+          } else {
+            treeStack2 = rt.stackPush(treeStack2, { tag: "leaf" });
+            pc = rt.stackTop(frames);
+            frames = rt.stackPop(frames);
+            continue;
+          }
+        }
+        case "node": {
+          const l2 = x2.l;
+          const v2 = x2.v;
+          const r2 = x2.r;
+          fnStack = rt.stackPush(fnStack, f2);
+          valStack = rt.stackPush(valStack, v2);
+          treeStack = rt.stackPush(treeStack, r2);
+          frames = rt.stackPush(frames, 1);
+          fnStack = rt.stackPush(fnStack, f2);
+          treeStack = rt.stackPush(treeStack, l2);
+          pc = 0;
+          continue;
+        }
+      }
+    } else if (pc === 1) {
+      const map5 = rt.stackTop(treeStack2);
+      treeStack2 = rt.stackPop(treeStack2);
+      const r3 = rt.stackTop(treeStack);
+      treeStack = rt.stackPop(treeStack);
+      const v3 = rt.stackTop(valStack);
+      valStack = rt.stackPop(valStack);
+      const f3 = rt.stackTop(fnStack);
+      fnStack = rt.stackPop(fnStack);
+      treeStack2 = rt.stackPush(treeStack2, map5);
+      fnStack = rt.stackPush(fnStack, f3);
+      valStack = rt.stackPush(valStack, v3);
+      frames = rt.stackPush(frames, 2);
+      fnStack = rt.stackPush(fnStack, f3);
+      treeStack = rt.stackPush(treeStack, r3);
+      pc = 0;
+      continue;
+    } else {
+      const map7 = rt.stackTop(treeStack2);
+      treeStack2 = rt.stackPop(treeStack2);
+      const v4 = rt.stackTop(valStack);
+      valStack = rt.stackPop(valStack);
+      const f4 = rt.stackTop(fnStack);
+      fnStack = rt.stackPop(fnStack);
+      const map8 = rt.stackTop(treeStack2);
+      treeStack2 = rt.stackPop(treeStack2);
+      if (frames.length === 0) {
+        return { tag: "node", l: map8, v: f4(v4), r: map7 };
+      } else {
+        treeStack2 = rt.stackPush(treeStack2, { tag: "node", l: map8, v: f4(v4), r: map7 });
+        pc = rt.stackTop(frames);
+        frames = rt.stackPop(frames);
+        continue;
+      }
+    }
+  }
+}
+
+/** Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159) */
+function Tree_map_rec<A, B>(f: ((a0: A) => B), x: Tree<A>, depth: number): Tree<B> {
   switch (x.tag) {
     case "leaf": {
       return { tag: "leaf" };
@@ -438,7 +606,19 @@ function Tree_map<A, B>(f: ((a0: A) => B), x: Tree<A>): Tree<B> {
       const l = x.l;
       const v = x.v;
       const r = x.r;
-      return { tag: "node", l: Tree_map(f, l), v: f(v), r: Tree_map(f, r) };
+      let map: Tree<B>;
+      if (depth < 200) {
+        map = Tree_map_rec(f, l, depth + 1);
+      } else {
+        map = Tree_map_loop(f, l);
+      }
+      let map2: Tree<B>;
+      if (depth < 200) {
+        map2 = Tree_map_rec(f, r, depth + 1);
+      } else {
+        map2 = Tree_map_loop(f, r);
+      }
+      return { tag: "node", l: map, v: f(v), r: map2 };
     }
   }
 }

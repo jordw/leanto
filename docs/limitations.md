@@ -63,17 +63,28 @@ hit the first two items below.
   character) print the message from leanto's definition (`Leanto.Impl`),
   not Lean's, and go on with the same value.
 - **Deep recursion:** recursion with one recursive call per step becomes a
-  loop, at any depth. Two recursive calls on one path (tree recursion) and
-  mutual recursion still use the host's call stack. A tail recursion (or a `for`
-  loop) whose closures capture its parameters stays a recursion in
-  TypeScript, Ruby, Python, Java and Go, whose closures would see the
-  loop's later values; Rust, whose closures capture a clone, runs it as a
-  loop (`Leanto.IR.tailLoops`, audit/rs R5).
+  loop, at any depth. Tree recursion over a recursive type (`l.size +
+  r.size`) and mutual recursion (`isEven`/`isOdd`, an evaluator over
+  `mutual` expression and statement types) run as ordinary calls up to 200
+  deep, then as a loop with explicit stacks; mutual tail calls are a loop.
+  Still on the host's stack: a recursive call inside a lambda
+  (`cs.attach.map fun c => c.depth`, the usual shape for a tree whose
+  children are a `List`: write the list recursion as a function of its own,
+  `Tree.sizeList`), and tree recursion over numbers only (`fib n`, which is
+  exponential, so never deep). In Rust, recursive fields are `Arc`s, so
+  cloning a deep tree is a reference count, but dropping one (and derived
+  `==` on one) is itself recursive: a function that consumes a 100,000-deep
+  tree needs no stack, but the end of a variable holding one may need a
+  larger thread stack (audit/rs R3).
+  A tail recursion (or a `for` loop) whose closures capture its
+  parameters stays a recursion in TypeScript, Ruby, Python, Java and Go,
+  whose closures would see the loop's later values; Rust, whose closures
+  capture a clone, runs it as a loop (`Leanto.IR.tailLoops`, audit/rs R5).
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
-  `attach` and `for` loops over them; their recursion uses the host's stack,
-  as above.
+  `attach` and `for` loops over them; recursion through `attach.map` and
+  other lambdas uses the host's stack, as above.
 - **Generic code at an `Option` type** (`lastOf` on a `List (Option Nat)`,
   `lastOf (α := Option β)` inside generic code over `β`, a structure with a
   field `Option α` at `α := Option _`) works: in TypeScript, Ruby and

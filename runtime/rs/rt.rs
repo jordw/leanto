@@ -1110,6 +1110,11 @@ impl<T: Clone> List<T> {
         self
     }
 
+    /// The top of a stack, popped and moved out (no clone: `stack_take`).
+    pub fn take_last(&mut self) -> T {
+        self.make_mut().pop_back().unwrap()
+    }
+
     /// `xs ++ ys`.
     pub fn append(mut self, ys: List<T>) -> List<T> {
         if self.is_empty() {

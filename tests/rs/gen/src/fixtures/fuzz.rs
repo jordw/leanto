@@ -419,7 +419,7 @@ pub struct AliasIn {
 pub enum Shape {
     Circle { r: Nat },
     Rect { w: Nat, h: Int },
-    Named { tag: String, inner: Arc<Option<Shape>> },
+    Named { tag: String, inner: Box<Option<Shape>> },
     Dot,
 }
 
@@ -433,7 +433,7 @@ pub enum Color {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tree {
     Leaf,
-    Node { l: Arc<Tree>, v: Int, r: Arc<Tree> },
+    Node { l: Box<Tree>, v: Int, r: Box<Tree> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -476,31 +476,28 @@ pub struct TreeStats {
 
 /// JSON codec of `FuzzCase` (Lean `Fixtures.Fuzz.FuzzCase`, docs/design.md §3.5).
 pub fn fuzz_case_codec() -> crate::rt::Codec<FuzzCase> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<FuzzCase>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &FuzzCase, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "id");
-                crate::rt::string_codec().encode_into(&v.id, out);
-                out.push(',');
-                crate::rt::json_key(out, "probe");
-                crate::rt::string_codec().encode_into(&v.probe, out);
-                out.push(',');
-                crate::rt::json_key(out, "input");
-                crate::rt::string_codec().encode_into(&v.input, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<FuzzCase, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a FuzzCase (an object)")?;
-                Ok(FuzzCase {
-                    id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
-                    probe: crate::rt::decode_field(o, path, "probe", &crate::rt::string_codec())?,
-                    input: crate::rt::decode_field(o, path, "input", &crate::rt::string_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &FuzzCase, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "id");
+            crate::rt::string_codec().encode_into(&v.id, out);
+            out.push(',');
+            crate::rt::json_key(out, "probe");
+            crate::rt::string_codec().encode_into(&v.probe, out);
+            out.push(',');
+            crate::rt::json_key(out, "input");
+            crate::rt::string_codec().encode_into(&v.input, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<FuzzCase, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a FuzzCase (an object)")?;
+            Ok(FuzzCase {
+                id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
+                probe: crate::rt::decode_field(o, path, "probe", &crate::rt::string_codec())?,
+                input: crate::rt::decode_field(o, path, "input", &crate::rt::string_codec())?,
+            })
+        },
+    )
 }
 
 impl FuzzCase {
@@ -518,31 +515,28 @@ impl FuzzCase {
 
 /// JSON codec of `FuzzResult` (Lean `Fixtures.Fuzz.FuzzResult`, docs/design.md §3.5).
 pub fn fuzz_result_codec() -> crate::rt::Codec<FuzzResult> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<FuzzResult>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &FuzzResult, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "id");
-                crate::rt::string_codec().encode_into(&v.id, out);
-                out.push(',');
-                crate::rt::json_key(out, "kind");
-                crate::rt::string_codec().encode_into(&v.kind, out);
-                out.push(',');
-                crate::rt::json_key(out, "text");
-                crate::rt::string_codec().encode_into(&v.text, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<FuzzResult, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a FuzzResult (an object)")?;
-                Ok(FuzzResult {
-                    id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
-                    kind: crate::rt::decode_field(o, path, "kind", &crate::rt::string_codec())?,
-                    text: crate::rt::decode_field(o, path, "text", &crate::rt::string_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &FuzzResult, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "id");
+            crate::rt::string_codec().encode_into(&v.id, out);
+            out.push(',');
+            crate::rt::json_key(out, "kind");
+            crate::rt::string_codec().encode_into(&v.kind, out);
+            out.push(',');
+            crate::rt::json_key(out, "text");
+            crate::rt::string_codec().encode_into(&v.text, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<FuzzResult, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a FuzzResult (an object)")?;
+            Ok(FuzzResult {
+                id: crate::rt::decode_field(o, path, "id", &crate::rt::string_codec())?,
+                kind: crate::rt::decode_field(o, path, "kind", &crate::rt::string_codec())?,
+                text: crate::rt::decode_field(o, path, "text", &crate::rt::string_codec())?,
+            })
+        },
+    )
 }
 
 impl FuzzResult {
@@ -560,31 +554,28 @@ impl FuzzResult {
 
 /// JSON codec of `NatIn` (Lean `Fixtures.Fuzz.NatIn`, docs/design.md §3.5).
 pub fn nat_in_codec() -> crate::rt::Codec<NatIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<NatIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &NatIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "a");
-                crate::rt::nat_codec().encode_into(&v.a, out);
-                out.push(',');
-                crate::rt::json_key(out, "b");
-                crate::rt::nat_codec().encode_into(&v.b, out);
-                out.push(',');
-                crate::rt::json_key(out, "k");
-                crate::rt::nat_codec().encode_into(&v.k, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<NatIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a NatIn (an object)")?;
-                Ok(NatIn {
-                    a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::nat_codec())?,
-                    k: crate::rt::decode_field(o, path, "k", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &NatIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "a");
+            crate::rt::nat_codec().encode_into(&v.a, out);
+            out.push(',');
+            crate::rt::json_key(out, "b");
+            crate::rt::nat_codec().encode_into(&v.b, out);
+            out.push(',');
+            crate::rt::json_key(out, "k");
+            crate::rt::nat_codec().encode_into(&v.k, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<NatIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a NatIn (an object)")?;
+            Ok(NatIn {
+                a: crate::rt::decode_field(o, path, "a", &crate::rt::nat_codec())?,
+                b: crate::rt::decode_field(o, path, "b", &crate::rt::nat_codec())?,
+                k: crate::rt::decode_field(o, path, "k", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl NatIn {
@@ -602,115 +593,112 @@ impl NatIn {
 
 /// JSON codec of `NatOut` (Lean `Fixtures.Fuzz.NatOut`, docs/design.md §3.5).
 pub fn nat_out_codec() -> crate::rt::Codec<NatOut> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<NatOut>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &NatOut, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "add");
-                crate::rt::nat_codec().encode_into(&v.add, out);
-                out.push(',');
-                crate::rt::json_key(out, "sub");
-                crate::rt::nat_codec().encode_into(&v.sub, out);
-                out.push(',');
-                crate::rt::json_key(out, "mul");
-                crate::rt::nat_codec().encode_into(&v.mul, out);
-                out.push(',');
-                crate::rt::json_key(out, "div");
-                crate::rt::nat_codec().encode_into(&v.div, out);
-                out.push(',');
-                crate::rt::json_key(out, "mod");
-                crate::rt::nat_codec().encode_into(&v.mod_, out);
-                out.push(',');
-                crate::rt::json_key(out, "shl");
-                crate::rt::nat_codec().encode_into(&v.shl, out);
-                out.push(',');
-                crate::rt::json_key(out, "shr");
-                crate::rt::nat_codec().encode_into(&v.shr, out);
-                out.push(',');
-                crate::rt::json_key(out, "land");
-                crate::rt::nat_codec().encode_into(&v.land, out);
-                out.push(',');
-                crate::rt::json_key(out, "lor");
-                crate::rt::nat_codec().encode_into(&v.lor, out);
-                out.push(',');
-                crate::rt::json_key(out, "xor");
-                crate::rt::nat_codec().encode_into(&v.xor, out);
-                out.push(',');
-                crate::rt::json_key(out, "pow");
-                crate::rt::nat_codec().encode_into(&v.pow, out);
-                out.push(',');
-                crate::rt::json_key(out, "lt");
-                crate::rt::bool_codec().encode_into(&v.lt, out);
-                out.push(',');
-                crate::rt::json_key(out, "le");
-                crate::rt::bool_codec().encode_into(&v.le, out);
-                out.push(',');
-                crate::rt::json_key(out, "eq");
-                crate::rt::bool_codec().encode_into(&v.eq, out);
-                out.push(',');
-                crate::rt::json_key(out, "max");
-                crate::rt::nat_codec().encode_into(&v.max, out);
-                out.push(',');
-                crate::rt::json_key(out, "min");
-                crate::rt::nat_codec().encode_into(&v.min, out);
-                out.push(',');
-                crate::rt::json_key(out, "pred");
-                crate::rt::nat_codec().encode_into(&v.pred, out);
-                out.push(',');
-                crate::rt::json_key(out, "repr");
-                crate::rt::string_codec().encode_into(&v.repr, out);
-                out.push(',');
-                crate::rt::json_key(out, "toU8");
-                crate::rt::uint8_codec().encode_into(&v.to_u8, out);
-                out.push(',');
-                crate::rt::json_key(out, "toU16");
-                crate::rt::uint16_codec().encode_into(&v.to_u16, out);
-                out.push(',');
-                crate::rt::json_key(out, "toU32");
-                crate::rt::uint32_codec().encode_into(&v.to_u32, out);
-                out.push(',');
-                crate::rt::json_key(out, "toU64");
-                crate::rt::uint64_codec().encode_into(&v.to_u64, out);
-                out.push(',');
-                crate::rt::json_key(out, "toInt");
-                crate::rt::int_codec().encode_into(&v.to_int, out);
-                out.push(',');
-                crate::rt::json_key(out, "subInt");
-                crate::rt::int_codec().encode_into(&v.sub_int, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<NatOut, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a NatOut (an object)")?;
-                Ok(NatOut {
-                    add: crate::rt::decode_field(o, path, "add", &crate::rt::nat_codec())?,
-                    sub: crate::rt::decode_field(o, path, "sub", &crate::rt::nat_codec())?,
-                    mul: crate::rt::decode_field(o, path, "mul", &crate::rt::nat_codec())?,
-                    div: crate::rt::decode_field(o, path, "div", &crate::rt::nat_codec())?,
-                    mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::nat_codec())?,
-                    shl: crate::rt::decode_field(o, path, "shl", &crate::rt::nat_codec())?,
-                    shr: crate::rt::decode_field(o, path, "shr", &crate::rt::nat_codec())?,
-                    land: crate::rt::decode_field(o, path, "land", &crate::rt::nat_codec())?,
-                    lor: crate::rt::decode_field(o, path, "lor", &crate::rt::nat_codec())?,
-                    xor: crate::rt::decode_field(o, path, "xor", &crate::rt::nat_codec())?,
-                    pow: crate::rt::decode_field(o, path, "pow", &crate::rt::nat_codec())?,
-                    lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
-                    le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
-                    eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
-                    max: crate::rt::decode_field(o, path, "max", &crate::rt::nat_codec())?,
-                    min: crate::rt::decode_field(o, path, "min", &crate::rt::nat_codec())?,
-                    pred: crate::rt::decode_field(o, path, "pred", &crate::rt::nat_codec())?,
-                    repr: crate::rt::decode_field(o, path, "repr", &crate::rt::string_codec())?,
-                    to_u8: crate::rt::decode_field(o, path, "toU8", &crate::rt::uint8_codec())?,
-                    to_u16: crate::rt::decode_field(o, path, "toU16", &crate::rt::uint16_codec())?,
-                    to_u32: crate::rt::decode_field(o, path, "toU32", &crate::rt::uint32_codec())?,
-                    to_u64: crate::rt::decode_field(o, path, "toU64", &crate::rt::uint64_codec())?,
-                    to_int: crate::rt::decode_field(o, path, "toInt", &crate::rt::int_codec())?,
-                    sub_int: crate::rt::decode_field(o, path, "subInt", &crate::rt::int_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &NatOut, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "add");
+            crate::rt::nat_codec().encode_into(&v.add, out);
+            out.push(',');
+            crate::rt::json_key(out, "sub");
+            crate::rt::nat_codec().encode_into(&v.sub, out);
+            out.push(',');
+            crate::rt::json_key(out, "mul");
+            crate::rt::nat_codec().encode_into(&v.mul, out);
+            out.push(',');
+            crate::rt::json_key(out, "div");
+            crate::rt::nat_codec().encode_into(&v.div, out);
+            out.push(',');
+            crate::rt::json_key(out, "mod");
+            crate::rt::nat_codec().encode_into(&v.mod_, out);
+            out.push(',');
+            crate::rt::json_key(out, "shl");
+            crate::rt::nat_codec().encode_into(&v.shl, out);
+            out.push(',');
+            crate::rt::json_key(out, "shr");
+            crate::rt::nat_codec().encode_into(&v.shr, out);
+            out.push(',');
+            crate::rt::json_key(out, "land");
+            crate::rt::nat_codec().encode_into(&v.land, out);
+            out.push(',');
+            crate::rt::json_key(out, "lor");
+            crate::rt::nat_codec().encode_into(&v.lor, out);
+            out.push(',');
+            crate::rt::json_key(out, "xor");
+            crate::rt::nat_codec().encode_into(&v.xor, out);
+            out.push(',');
+            crate::rt::json_key(out, "pow");
+            crate::rt::nat_codec().encode_into(&v.pow, out);
+            out.push(',');
+            crate::rt::json_key(out, "lt");
+            crate::rt::bool_codec().encode_into(&v.lt, out);
+            out.push(',');
+            crate::rt::json_key(out, "le");
+            crate::rt::bool_codec().encode_into(&v.le, out);
+            out.push(',');
+            crate::rt::json_key(out, "eq");
+            crate::rt::bool_codec().encode_into(&v.eq, out);
+            out.push(',');
+            crate::rt::json_key(out, "max");
+            crate::rt::nat_codec().encode_into(&v.max, out);
+            out.push(',');
+            crate::rt::json_key(out, "min");
+            crate::rt::nat_codec().encode_into(&v.min, out);
+            out.push(',');
+            crate::rt::json_key(out, "pred");
+            crate::rt::nat_codec().encode_into(&v.pred, out);
+            out.push(',');
+            crate::rt::json_key(out, "repr");
+            crate::rt::string_codec().encode_into(&v.repr, out);
+            out.push(',');
+            crate::rt::json_key(out, "toU8");
+            crate::rt::uint8_codec().encode_into(&v.to_u8, out);
+            out.push(',');
+            crate::rt::json_key(out, "toU16");
+            crate::rt::uint16_codec().encode_into(&v.to_u16, out);
+            out.push(',');
+            crate::rt::json_key(out, "toU32");
+            crate::rt::uint32_codec().encode_into(&v.to_u32, out);
+            out.push(',');
+            crate::rt::json_key(out, "toU64");
+            crate::rt::uint64_codec().encode_into(&v.to_u64, out);
+            out.push(',');
+            crate::rt::json_key(out, "toInt");
+            crate::rt::int_codec().encode_into(&v.to_int, out);
+            out.push(',');
+            crate::rt::json_key(out, "subInt");
+            crate::rt::int_codec().encode_into(&v.sub_int, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<NatOut, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a NatOut (an object)")?;
+            Ok(NatOut {
+                add: crate::rt::decode_field(o, path, "add", &crate::rt::nat_codec())?,
+                sub: crate::rt::decode_field(o, path, "sub", &crate::rt::nat_codec())?,
+                mul: crate::rt::decode_field(o, path, "mul", &crate::rt::nat_codec())?,
+                div: crate::rt::decode_field(o, path, "div", &crate::rt::nat_codec())?,
+                mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::nat_codec())?,
+                shl: crate::rt::decode_field(o, path, "shl", &crate::rt::nat_codec())?,
+                shr: crate::rt::decode_field(o, path, "shr", &crate::rt::nat_codec())?,
+                land: crate::rt::decode_field(o, path, "land", &crate::rt::nat_codec())?,
+                lor: crate::rt::decode_field(o, path, "lor", &crate::rt::nat_codec())?,
+                xor: crate::rt::decode_field(o, path, "xor", &crate::rt::nat_codec())?,
+                pow: crate::rt::decode_field(o, path, "pow", &crate::rt::nat_codec())?,
+                lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
+                le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
+                eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
+                max: crate::rt::decode_field(o, path, "max", &crate::rt::nat_codec())?,
+                min: crate::rt::decode_field(o, path, "min", &crate::rt::nat_codec())?,
+                pred: crate::rt::decode_field(o, path, "pred", &crate::rt::nat_codec())?,
+                repr: crate::rt::decode_field(o, path, "repr", &crate::rt::string_codec())?,
+                to_u8: crate::rt::decode_field(o, path, "toU8", &crate::rt::uint8_codec())?,
+                to_u16: crate::rt::decode_field(o, path, "toU16", &crate::rt::uint16_codec())?,
+                to_u32: crate::rt::decode_field(o, path, "toU32", &crate::rt::uint32_codec())?,
+                to_u64: crate::rt::decode_field(o, path, "toU64", &crate::rt::uint64_codec())?,
+                to_int: crate::rt::decode_field(o, path, "toInt", &crate::rt::int_codec())?,
+                sub_int: crate::rt::decode_field(o, path, "subInt", &crate::rt::int_codec())?,
+            })
+        },
+    )
 }
 
 impl NatOut {
@@ -728,31 +716,28 @@ impl NatOut {
 
 /// JSON codec of `IntIn` (Lean `Fixtures.Fuzz.IntIn`, docs/design.md §3.5).
 pub fn int_in_codec() -> crate::rt::Codec<IntIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<IntIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &IntIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "a");
-                crate::rt::int_codec().encode_into(&v.a, out);
-                out.push(',');
-                crate::rt::json_key(out, "b");
-                crate::rt::int_codec().encode_into(&v.b, out);
-                out.push(',');
-                crate::rt::json_key(out, "k");
-                crate::rt::nat_codec().encode_into(&v.k, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<IntIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a IntIn (an object)")?;
-                Ok(IntIn {
-                    a: crate::rt::decode_field(o, path, "a", &crate::rt::int_codec())?,
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::int_codec())?,
-                    k: crate::rt::decode_field(o, path, "k", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &IntIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "a");
+            crate::rt::int_codec().encode_into(&v.a, out);
+            out.push(',');
+            crate::rt::json_key(out, "b");
+            crate::rt::int_codec().encode_into(&v.b, out);
+            out.push(',');
+            crate::rt::json_key(out, "k");
+            crate::rt::nat_codec().encode_into(&v.k, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<IntIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a IntIn (an object)")?;
+            Ok(IntIn {
+                a: crate::rt::decode_field(o, path, "a", &crate::rt::int_codec())?,
+                b: crate::rt::decode_field(o, path, "b", &crate::rt::int_codec())?,
+                k: crate::rt::decode_field(o, path, "k", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl IntIn {
@@ -770,99 +755,96 @@ impl IntIn {
 
 /// JSON codec of `IntOut` (Lean `Fixtures.Fuzz.IntOut`, docs/design.md §3.5).
 pub fn int_out_codec() -> crate::rt::Codec<IntOut> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<IntOut>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &IntOut, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "add");
-                crate::rt::int_codec().encode_into(&v.add, out);
-                out.push(',');
-                crate::rt::json_key(out, "sub");
-                crate::rt::int_codec().encode_into(&v.sub, out);
-                out.push(',');
-                crate::rt::json_key(out, "mul");
-                crate::rt::int_codec().encode_into(&v.mul, out);
-                out.push(',');
-                crate::rt::json_key(out, "div");
-                crate::rt::int_codec().encode_into(&v.div, out);
-                out.push(',');
-                crate::rt::json_key(out, "mod");
-                crate::rt::int_codec().encode_into(&v.mod_, out);
-                out.push(',');
-                crate::rt::json_key(out, "ediv");
-                crate::rt::int_codec().encode_into(&v.ediv, out);
-                out.push(',');
-                crate::rt::json_key(out, "emod");
-                crate::rt::int_codec().encode_into(&v.emod, out);
-                out.push(',');
-                crate::rt::json_key(out, "bmod");
-                crate::rt::int_codec().encode_into(&v.bmod, out);
-                out.push(',');
-                crate::rt::json_key(out, "neg");
-                crate::rt::int_codec().encode_into(&v.neg, out);
-                out.push(',');
-                crate::rt::json_key(out, "toNat");
-                crate::rt::nat_codec().encode_into(&v.to_nat, out);
-                out.push(',');
-                crate::rt::json_key(out, "natAbs");
-                crate::rt::nat_codec().encode_into(&v.nat_abs, out);
-                out.push(',');
-                crate::rt::json_key(out, "lt");
-                crate::rt::bool_codec().encode_into(&v.lt, out);
-                out.push(',');
-                crate::rt::json_key(out, "le");
-                crate::rt::bool_codec().encode_into(&v.le, out);
-                out.push(',');
-                crate::rt::json_key(out, "eq");
-                crate::rt::bool_codec().encode_into(&v.eq, out);
-                out.push(',');
-                crate::rt::json_key(out, "max");
-                crate::rt::int_codec().encode_into(&v.max, out);
-                out.push(',');
-                crate::rt::json_key(out, "min");
-                crate::rt::int_codec().encode_into(&v.min, out);
-                out.push(',');
-                crate::rt::json_key(out, "pow");
-                crate::rt::int_codec().encode_into(&v.pow, out);
-                out.push(',');
-                crate::rt::json_key(out, "repr");
-                crate::rt::string_codec().encode_into(&v.repr, out);
-                out.push(',');
-                crate::rt::json_key(out, "divNat");
-                crate::rt::int_codec().encode_into(&v.div_nat, out);
-                out.push(',');
-                crate::rt::json_key(out, "modNat");
-                crate::rt::int_codec().encode_into(&v.mod_nat, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<IntOut, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a IntOut (an object)")?;
-                Ok(IntOut {
-                    add: crate::rt::decode_field(o, path, "add", &crate::rt::int_codec())?,
-                    sub: crate::rt::decode_field(o, path, "sub", &crate::rt::int_codec())?,
-                    mul: crate::rt::decode_field(o, path, "mul", &crate::rt::int_codec())?,
-                    div: crate::rt::decode_field(o, path, "div", &crate::rt::int_codec())?,
-                    mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::int_codec())?,
-                    ediv: crate::rt::decode_field(o, path, "ediv", &crate::rt::int_codec())?,
-                    emod: crate::rt::decode_field(o, path, "emod", &crate::rt::int_codec())?,
-                    bmod: crate::rt::decode_field(o, path, "bmod", &crate::rt::int_codec())?,
-                    neg: crate::rt::decode_field(o, path, "neg", &crate::rt::int_codec())?,
-                    to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
-                    nat_abs: crate::rt::decode_field(o, path, "natAbs", &crate::rt::nat_codec())?,
-                    lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
-                    le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
-                    eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
-                    max: crate::rt::decode_field(o, path, "max", &crate::rt::int_codec())?,
-                    min: crate::rt::decode_field(o, path, "min", &crate::rt::int_codec())?,
-                    pow: crate::rt::decode_field(o, path, "pow", &crate::rt::int_codec())?,
-                    repr: crate::rt::decode_field(o, path, "repr", &crate::rt::string_codec())?,
-                    div_nat: crate::rt::decode_field(o, path, "divNat", &crate::rt::int_codec())?,
-                    mod_nat: crate::rt::decode_field(o, path, "modNat", &crate::rt::int_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &IntOut, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "add");
+            crate::rt::int_codec().encode_into(&v.add, out);
+            out.push(',');
+            crate::rt::json_key(out, "sub");
+            crate::rt::int_codec().encode_into(&v.sub, out);
+            out.push(',');
+            crate::rt::json_key(out, "mul");
+            crate::rt::int_codec().encode_into(&v.mul, out);
+            out.push(',');
+            crate::rt::json_key(out, "div");
+            crate::rt::int_codec().encode_into(&v.div, out);
+            out.push(',');
+            crate::rt::json_key(out, "mod");
+            crate::rt::int_codec().encode_into(&v.mod_, out);
+            out.push(',');
+            crate::rt::json_key(out, "ediv");
+            crate::rt::int_codec().encode_into(&v.ediv, out);
+            out.push(',');
+            crate::rt::json_key(out, "emod");
+            crate::rt::int_codec().encode_into(&v.emod, out);
+            out.push(',');
+            crate::rt::json_key(out, "bmod");
+            crate::rt::int_codec().encode_into(&v.bmod, out);
+            out.push(',');
+            crate::rt::json_key(out, "neg");
+            crate::rt::int_codec().encode_into(&v.neg, out);
+            out.push(',');
+            crate::rt::json_key(out, "toNat");
+            crate::rt::nat_codec().encode_into(&v.to_nat, out);
+            out.push(',');
+            crate::rt::json_key(out, "natAbs");
+            crate::rt::nat_codec().encode_into(&v.nat_abs, out);
+            out.push(',');
+            crate::rt::json_key(out, "lt");
+            crate::rt::bool_codec().encode_into(&v.lt, out);
+            out.push(',');
+            crate::rt::json_key(out, "le");
+            crate::rt::bool_codec().encode_into(&v.le, out);
+            out.push(',');
+            crate::rt::json_key(out, "eq");
+            crate::rt::bool_codec().encode_into(&v.eq, out);
+            out.push(',');
+            crate::rt::json_key(out, "max");
+            crate::rt::int_codec().encode_into(&v.max, out);
+            out.push(',');
+            crate::rt::json_key(out, "min");
+            crate::rt::int_codec().encode_into(&v.min, out);
+            out.push(',');
+            crate::rt::json_key(out, "pow");
+            crate::rt::int_codec().encode_into(&v.pow, out);
+            out.push(',');
+            crate::rt::json_key(out, "repr");
+            crate::rt::string_codec().encode_into(&v.repr, out);
+            out.push(',');
+            crate::rt::json_key(out, "divNat");
+            crate::rt::int_codec().encode_into(&v.div_nat, out);
+            out.push(',');
+            crate::rt::json_key(out, "modNat");
+            crate::rt::int_codec().encode_into(&v.mod_nat, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<IntOut, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a IntOut (an object)")?;
+            Ok(IntOut {
+                add: crate::rt::decode_field(o, path, "add", &crate::rt::int_codec())?,
+                sub: crate::rt::decode_field(o, path, "sub", &crate::rt::int_codec())?,
+                mul: crate::rt::decode_field(o, path, "mul", &crate::rt::int_codec())?,
+                div: crate::rt::decode_field(o, path, "div", &crate::rt::int_codec())?,
+                mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::int_codec())?,
+                ediv: crate::rt::decode_field(o, path, "ediv", &crate::rt::int_codec())?,
+                emod: crate::rt::decode_field(o, path, "emod", &crate::rt::int_codec())?,
+                bmod: crate::rt::decode_field(o, path, "bmod", &crate::rt::int_codec())?,
+                neg: crate::rt::decode_field(o, path, "neg", &crate::rt::int_codec())?,
+                to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
+                nat_abs: crate::rt::decode_field(o, path, "natAbs", &crate::rt::nat_codec())?,
+                lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
+                le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
+                eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
+                max: crate::rt::decode_field(o, path, "max", &crate::rt::int_codec())?,
+                min: crate::rt::decode_field(o, path, "min", &crate::rt::int_codec())?,
+                pow: crate::rt::decode_field(o, path, "pow", &crate::rt::int_codec())?,
+                repr: crate::rt::decode_field(o, path, "repr", &crate::rt::string_codec())?,
+                div_nat: crate::rt::decode_field(o, path, "divNat", &crate::rt::int_codec())?,
+                mod_nat: crate::rt::decode_field(o, path, "modNat", &crate::rt::int_codec())?,
+            })
+        },
+    )
 }
 
 impl IntOut {
@@ -880,55 +862,52 @@ impl IntOut {
 
 /// JSON codec of `UIn` (Lean `Fixtures.Fuzz.UIn`, docs/design.md §3.5).
 pub fn u_in_codec() -> crate::rt::Codec<UIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<UIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &UIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "a8");
-                crate::rt::uint8_codec().encode_into(&v.a8, out);
-                out.push(',');
-                crate::rt::json_key(out, "b8");
-                crate::rt::uint8_codec().encode_into(&v.b8, out);
-                out.push(',');
-                crate::rt::json_key(out, "a16");
-                crate::rt::uint16_codec().encode_into(&v.a16, out);
-                out.push(',');
-                crate::rt::json_key(out, "b16");
-                crate::rt::uint16_codec().encode_into(&v.b16, out);
-                out.push(',');
-                crate::rt::json_key(out, "a32");
-                crate::rt::uint32_codec().encode_into(&v.a32, out);
-                out.push(',');
-                crate::rt::json_key(out, "b32");
-                crate::rt::uint32_codec().encode_into(&v.b32, out);
-                out.push(',');
-                crate::rt::json_key(out, "a64");
-                crate::rt::uint64_codec().encode_into(&v.a64, out);
-                out.push(',');
-                crate::rt::json_key(out, "b64");
-                crate::rt::uint64_codec().encode_into(&v.b64, out);
-                out.push(',');
-                crate::rt::json_key(out, "n");
-                crate::rt::nat_codec().encode_into(&v.n, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<UIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a UIn (an object)")?;
-                Ok(UIn {
-                    a8: crate::rt::decode_field(o, path, "a8", &crate::rt::uint8_codec())?,
-                    b8: crate::rt::decode_field(o, path, "b8", &crate::rt::uint8_codec())?,
-                    a16: crate::rt::decode_field(o, path, "a16", &crate::rt::uint16_codec())?,
-                    b16: crate::rt::decode_field(o, path, "b16", &crate::rt::uint16_codec())?,
-                    a32: crate::rt::decode_field(o, path, "a32", &crate::rt::uint32_codec())?,
-                    b32: crate::rt::decode_field(o, path, "b32", &crate::rt::uint32_codec())?,
-                    a64: crate::rt::decode_field(o, path, "a64", &crate::rt::uint64_codec())?,
-                    b64: crate::rt::decode_field(o, path, "b64", &crate::rt::uint64_codec())?,
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &UIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "a8");
+            crate::rt::uint8_codec().encode_into(&v.a8, out);
+            out.push(',');
+            crate::rt::json_key(out, "b8");
+            crate::rt::uint8_codec().encode_into(&v.b8, out);
+            out.push(',');
+            crate::rt::json_key(out, "a16");
+            crate::rt::uint16_codec().encode_into(&v.a16, out);
+            out.push(',');
+            crate::rt::json_key(out, "b16");
+            crate::rt::uint16_codec().encode_into(&v.b16, out);
+            out.push(',');
+            crate::rt::json_key(out, "a32");
+            crate::rt::uint32_codec().encode_into(&v.a32, out);
+            out.push(',');
+            crate::rt::json_key(out, "b32");
+            crate::rt::uint32_codec().encode_into(&v.b32, out);
+            out.push(',');
+            crate::rt::json_key(out, "a64");
+            crate::rt::uint64_codec().encode_into(&v.a64, out);
+            out.push(',');
+            crate::rt::json_key(out, "b64");
+            crate::rt::uint64_codec().encode_into(&v.b64, out);
+            out.push(',');
+            crate::rt::json_key(out, "n");
+            crate::rt::nat_codec().encode_into(&v.n, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<UIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a UIn (an object)")?;
+            Ok(UIn {
+                a8: crate::rt::decode_field(o, path, "a8", &crate::rt::uint8_codec())?,
+                b8: crate::rt::decode_field(o, path, "b8", &crate::rt::uint8_codec())?,
+                a16: crate::rt::decode_field(o, path, "a16", &crate::rt::uint16_codec())?,
+                b16: crate::rt::decode_field(o, path, "b16", &crate::rt::uint16_codec())?,
+                a32: crate::rt::decode_field(o, path, "a32", &crate::rt::uint32_codec())?,
+                b32: crate::rt::decode_field(o, path, "b32", &crate::rt::uint32_codec())?,
+                a64: crate::rt::decode_field(o, path, "a64", &crate::rt::uint64_codec())?,
+                b64: crate::rt::decode_field(o, path, "b64", &crate::rt::uint64_codec())?,
+                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl UIn {
@@ -946,87 +925,84 @@ impl UIn {
 
 /// JSON codec of `U8Out` (Lean `Fixtures.Fuzz.U8Out`, docs/design.md §3.5).
 pub fn u8_out_codec() -> crate::rt::Codec<U8Out> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<U8Out>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &U8Out, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "add");
-                crate::rt::uint8_codec().encode_into(&v.add, out);
-                out.push(',');
-                crate::rt::json_key(out, "sub");
-                crate::rt::uint8_codec().encode_into(&v.sub, out);
-                out.push(',');
-                crate::rt::json_key(out, "mul");
-                crate::rt::uint8_codec().encode_into(&v.mul, out);
-                out.push(',');
-                crate::rt::json_key(out, "div");
-                crate::rt::uint8_codec().encode_into(&v.div, out);
-                out.push(',');
-                crate::rt::json_key(out, "mod");
-                crate::rt::uint8_codec().encode_into(&v.mod_, out);
-                out.push(',');
-                crate::rt::json_key(out, "land");
-                crate::rt::uint8_codec().encode_into(&v.land, out);
-                out.push(',');
-                crate::rt::json_key(out, "lor");
-                crate::rt::uint8_codec().encode_into(&v.lor, out);
-                out.push(',');
-                crate::rt::json_key(out, "xor");
-                crate::rt::uint8_codec().encode_into(&v.xor, out);
-                out.push(',');
-                crate::rt::json_key(out, "shl");
-                crate::rt::uint8_codec().encode_into(&v.shl, out);
-                out.push(',');
-                crate::rt::json_key(out, "shr");
-                crate::rt::uint8_codec().encode_into(&v.shr, out);
-                out.push(',');
-                crate::rt::json_key(out, "compl");
-                crate::rt::uint8_codec().encode_into(&v.compl, out);
-                out.push(',');
-                crate::rt::json_key(out, "neg");
-                crate::rt::uint8_codec().encode_into(&v.neg, out);
-                out.push(',');
-                crate::rt::json_key(out, "lt");
-                crate::rt::bool_codec().encode_into(&v.lt, out);
-                out.push(',');
-                crate::rt::json_key(out, "le");
-                crate::rt::bool_codec().encode_into(&v.le, out);
-                out.push(',');
-                crate::rt::json_key(out, "eq");
-                crate::rt::bool_codec().encode_into(&v.eq, out);
-                out.push(',');
-                crate::rt::json_key(out, "toNat");
-                crate::rt::nat_codec().encode_into(&v.to_nat, out);
-                out.push(',');
-                crate::rt::json_key(out, "ofNat");
-                crate::rt::uint8_codec().encode_into(&v.of_nat, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<U8Out, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a U8Out (an object)")?;
-                Ok(U8Out {
-                    add: crate::rt::decode_field(o, path, "add", &crate::rt::uint8_codec())?,
-                    sub: crate::rt::decode_field(o, path, "sub", &crate::rt::uint8_codec())?,
-                    mul: crate::rt::decode_field(o, path, "mul", &crate::rt::uint8_codec())?,
-                    div: crate::rt::decode_field(o, path, "div", &crate::rt::uint8_codec())?,
-                    mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::uint8_codec())?,
-                    land: crate::rt::decode_field(o, path, "land", &crate::rt::uint8_codec())?,
-                    lor: crate::rt::decode_field(o, path, "lor", &crate::rt::uint8_codec())?,
-                    xor: crate::rt::decode_field(o, path, "xor", &crate::rt::uint8_codec())?,
-                    shl: crate::rt::decode_field(o, path, "shl", &crate::rt::uint8_codec())?,
-                    shr: crate::rt::decode_field(o, path, "shr", &crate::rt::uint8_codec())?,
-                    compl: crate::rt::decode_field(o, path, "compl", &crate::rt::uint8_codec())?,
-                    neg: crate::rt::decode_field(o, path, "neg", &crate::rt::uint8_codec())?,
-                    lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
-                    le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
-                    eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
-                    to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
-                    of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::uint8_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &U8Out, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "add");
+            crate::rt::uint8_codec().encode_into(&v.add, out);
+            out.push(',');
+            crate::rt::json_key(out, "sub");
+            crate::rt::uint8_codec().encode_into(&v.sub, out);
+            out.push(',');
+            crate::rt::json_key(out, "mul");
+            crate::rt::uint8_codec().encode_into(&v.mul, out);
+            out.push(',');
+            crate::rt::json_key(out, "div");
+            crate::rt::uint8_codec().encode_into(&v.div, out);
+            out.push(',');
+            crate::rt::json_key(out, "mod");
+            crate::rt::uint8_codec().encode_into(&v.mod_, out);
+            out.push(',');
+            crate::rt::json_key(out, "land");
+            crate::rt::uint8_codec().encode_into(&v.land, out);
+            out.push(',');
+            crate::rt::json_key(out, "lor");
+            crate::rt::uint8_codec().encode_into(&v.lor, out);
+            out.push(',');
+            crate::rt::json_key(out, "xor");
+            crate::rt::uint8_codec().encode_into(&v.xor, out);
+            out.push(',');
+            crate::rt::json_key(out, "shl");
+            crate::rt::uint8_codec().encode_into(&v.shl, out);
+            out.push(',');
+            crate::rt::json_key(out, "shr");
+            crate::rt::uint8_codec().encode_into(&v.shr, out);
+            out.push(',');
+            crate::rt::json_key(out, "compl");
+            crate::rt::uint8_codec().encode_into(&v.compl, out);
+            out.push(',');
+            crate::rt::json_key(out, "neg");
+            crate::rt::uint8_codec().encode_into(&v.neg, out);
+            out.push(',');
+            crate::rt::json_key(out, "lt");
+            crate::rt::bool_codec().encode_into(&v.lt, out);
+            out.push(',');
+            crate::rt::json_key(out, "le");
+            crate::rt::bool_codec().encode_into(&v.le, out);
+            out.push(',');
+            crate::rt::json_key(out, "eq");
+            crate::rt::bool_codec().encode_into(&v.eq, out);
+            out.push(',');
+            crate::rt::json_key(out, "toNat");
+            crate::rt::nat_codec().encode_into(&v.to_nat, out);
+            out.push(',');
+            crate::rt::json_key(out, "ofNat");
+            crate::rt::uint8_codec().encode_into(&v.of_nat, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<U8Out, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a U8Out (an object)")?;
+            Ok(U8Out {
+                add: crate::rt::decode_field(o, path, "add", &crate::rt::uint8_codec())?,
+                sub: crate::rt::decode_field(o, path, "sub", &crate::rt::uint8_codec())?,
+                mul: crate::rt::decode_field(o, path, "mul", &crate::rt::uint8_codec())?,
+                div: crate::rt::decode_field(o, path, "div", &crate::rt::uint8_codec())?,
+                mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::uint8_codec())?,
+                land: crate::rt::decode_field(o, path, "land", &crate::rt::uint8_codec())?,
+                lor: crate::rt::decode_field(o, path, "lor", &crate::rt::uint8_codec())?,
+                xor: crate::rt::decode_field(o, path, "xor", &crate::rt::uint8_codec())?,
+                shl: crate::rt::decode_field(o, path, "shl", &crate::rt::uint8_codec())?,
+                shr: crate::rt::decode_field(o, path, "shr", &crate::rt::uint8_codec())?,
+                compl: crate::rt::decode_field(o, path, "compl", &crate::rt::uint8_codec())?,
+                neg: crate::rt::decode_field(o, path, "neg", &crate::rt::uint8_codec())?,
+                lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
+                le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
+                eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
+                to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
+                of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::uint8_codec())?,
+            })
+        },
+    )
 }
 
 impl U8Out {
@@ -1044,87 +1020,84 @@ impl U8Out {
 
 /// JSON codec of `U16Out` (Lean `Fixtures.Fuzz.U16Out`, docs/design.md §3.5).
 pub fn u16_out_codec() -> crate::rt::Codec<U16Out> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<U16Out>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &U16Out, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "add");
-                crate::rt::uint16_codec().encode_into(&v.add, out);
-                out.push(',');
-                crate::rt::json_key(out, "sub");
-                crate::rt::uint16_codec().encode_into(&v.sub, out);
-                out.push(',');
-                crate::rt::json_key(out, "mul");
-                crate::rt::uint16_codec().encode_into(&v.mul, out);
-                out.push(',');
-                crate::rt::json_key(out, "div");
-                crate::rt::uint16_codec().encode_into(&v.div, out);
-                out.push(',');
-                crate::rt::json_key(out, "mod");
-                crate::rt::uint16_codec().encode_into(&v.mod_, out);
-                out.push(',');
-                crate::rt::json_key(out, "land");
-                crate::rt::uint16_codec().encode_into(&v.land, out);
-                out.push(',');
-                crate::rt::json_key(out, "lor");
-                crate::rt::uint16_codec().encode_into(&v.lor, out);
-                out.push(',');
-                crate::rt::json_key(out, "xor");
-                crate::rt::uint16_codec().encode_into(&v.xor, out);
-                out.push(',');
-                crate::rt::json_key(out, "shl");
-                crate::rt::uint16_codec().encode_into(&v.shl, out);
-                out.push(',');
-                crate::rt::json_key(out, "shr");
-                crate::rt::uint16_codec().encode_into(&v.shr, out);
-                out.push(',');
-                crate::rt::json_key(out, "compl");
-                crate::rt::uint16_codec().encode_into(&v.compl, out);
-                out.push(',');
-                crate::rt::json_key(out, "neg");
-                crate::rt::uint16_codec().encode_into(&v.neg, out);
-                out.push(',');
-                crate::rt::json_key(out, "lt");
-                crate::rt::bool_codec().encode_into(&v.lt, out);
-                out.push(',');
-                crate::rt::json_key(out, "le");
-                crate::rt::bool_codec().encode_into(&v.le, out);
-                out.push(',');
-                crate::rt::json_key(out, "eq");
-                crate::rt::bool_codec().encode_into(&v.eq, out);
-                out.push(',');
-                crate::rt::json_key(out, "toNat");
-                crate::rt::nat_codec().encode_into(&v.to_nat, out);
-                out.push(',');
-                crate::rt::json_key(out, "ofNat");
-                crate::rt::uint16_codec().encode_into(&v.of_nat, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<U16Out, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a U16Out (an object)")?;
-                Ok(U16Out {
-                    add: crate::rt::decode_field(o, path, "add", &crate::rt::uint16_codec())?,
-                    sub: crate::rt::decode_field(o, path, "sub", &crate::rt::uint16_codec())?,
-                    mul: crate::rt::decode_field(o, path, "mul", &crate::rt::uint16_codec())?,
-                    div: crate::rt::decode_field(o, path, "div", &crate::rt::uint16_codec())?,
-                    mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::uint16_codec())?,
-                    land: crate::rt::decode_field(o, path, "land", &crate::rt::uint16_codec())?,
-                    lor: crate::rt::decode_field(o, path, "lor", &crate::rt::uint16_codec())?,
-                    xor: crate::rt::decode_field(o, path, "xor", &crate::rt::uint16_codec())?,
-                    shl: crate::rt::decode_field(o, path, "shl", &crate::rt::uint16_codec())?,
-                    shr: crate::rt::decode_field(o, path, "shr", &crate::rt::uint16_codec())?,
-                    compl: crate::rt::decode_field(o, path, "compl", &crate::rt::uint16_codec())?,
-                    neg: crate::rt::decode_field(o, path, "neg", &crate::rt::uint16_codec())?,
-                    lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
-                    le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
-                    eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
-                    to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
-                    of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::uint16_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &U16Out, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "add");
+            crate::rt::uint16_codec().encode_into(&v.add, out);
+            out.push(',');
+            crate::rt::json_key(out, "sub");
+            crate::rt::uint16_codec().encode_into(&v.sub, out);
+            out.push(',');
+            crate::rt::json_key(out, "mul");
+            crate::rt::uint16_codec().encode_into(&v.mul, out);
+            out.push(',');
+            crate::rt::json_key(out, "div");
+            crate::rt::uint16_codec().encode_into(&v.div, out);
+            out.push(',');
+            crate::rt::json_key(out, "mod");
+            crate::rt::uint16_codec().encode_into(&v.mod_, out);
+            out.push(',');
+            crate::rt::json_key(out, "land");
+            crate::rt::uint16_codec().encode_into(&v.land, out);
+            out.push(',');
+            crate::rt::json_key(out, "lor");
+            crate::rt::uint16_codec().encode_into(&v.lor, out);
+            out.push(',');
+            crate::rt::json_key(out, "xor");
+            crate::rt::uint16_codec().encode_into(&v.xor, out);
+            out.push(',');
+            crate::rt::json_key(out, "shl");
+            crate::rt::uint16_codec().encode_into(&v.shl, out);
+            out.push(',');
+            crate::rt::json_key(out, "shr");
+            crate::rt::uint16_codec().encode_into(&v.shr, out);
+            out.push(',');
+            crate::rt::json_key(out, "compl");
+            crate::rt::uint16_codec().encode_into(&v.compl, out);
+            out.push(',');
+            crate::rt::json_key(out, "neg");
+            crate::rt::uint16_codec().encode_into(&v.neg, out);
+            out.push(',');
+            crate::rt::json_key(out, "lt");
+            crate::rt::bool_codec().encode_into(&v.lt, out);
+            out.push(',');
+            crate::rt::json_key(out, "le");
+            crate::rt::bool_codec().encode_into(&v.le, out);
+            out.push(',');
+            crate::rt::json_key(out, "eq");
+            crate::rt::bool_codec().encode_into(&v.eq, out);
+            out.push(',');
+            crate::rt::json_key(out, "toNat");
+            crate::rt::nat_codec().encode_into(&v.to_nat, out);
+            out.push(',');
+            crate::rt::json_key(out, "ofNat");
+            crate::rt::uint16_codec().encode_into(&v.of_nat, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<U16Out, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a U16Out (an object)")?;
+            Ok(U16Out {
+                add: crate::rt::decode_field(o, path, "add", &crate::rt::uint16_codec())?,
+                sub: crate::rt::decode_field(o, path, "sub", &crate::rt::uint16_codec())?,
+                mul: crate::rt::decode_field(o, path, "mul", &crate::rt::uint16_codec())?,
+                div: crate::rt::decode_field(o, path, "div", &crate::rt::uint16_codec())?,
+                mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::uint16_codec())?,
+                land: crate::rt::decode_field(o, path, "land", &crate::rt::uint16_codec())?,
+                lor: crate::rt::decode_field(o, path, "lor", &crate::rt::uint16_codec())?,
+                xor: crate::rt::decode_field(o, path, "xor", &crate::rt::uint16_codec())?,
+                shl: crate::rt::decode_field(o, path, "shl", &crate::rt::uint16_codec())?,
+                shr: crate::rt::decode_field(o, path, "shr", &crate::rt::uint16_codec())?,
+                compl: crate::rt::decode_field(o, path, "compl", &crate::rt::uint16_codec())?,
+                neg: crate::rt::decode_field(o, path, "neg", &crate::rt::uint16_codec())?,
+                lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
+                le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
+                eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
+                to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
+                of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::uint16_codec())?,
+            })
+        },
+    )
 }
 
 impl U16Out {
@@ -1142,87 +1115,84 @@ impl U16Out {
 
 /// JSON codec of `U32Out` (Lean `Fixtures.Fuzz.U32Out`, docs/design.md §3.5).
 pub fn u32_out_codec() -> crate::rt::Codec<U32Out> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<U32Out>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &U32Out, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "add");
-                crate::rt::uint32_codec().encode_into(&v.add, out);
-                out.push(',');
-                crate::rt::json_key(out, "sub");
-                crate::rt::uint32_codec().encode_into(&v.sub, out);
-                out.push(',');
-                crate::rt::json_key(out, "mul");
-                crate::rt::uint32_codec().encode_into(&v.mul, out);
-                out.push(',');
-                crate::rt::json_key(out, "div");
-                crate::rt::uint32_codec().encode_into(&v.div, out);
-                out.push(',');
-                crate::rt::json_key(out, "mod");
-                crate::rt::uint32_codec().encode_into(&v.mod_, out);
-                out.push(',');
-                crate::rt::json_key(out, "land");
-                crate::rt::uint32_codec().encode_into(&v.land, out);
-                out.push(',');
-                crate::rt::json_key(out, "lor");
-                crate::rt::uint32_codec().encode_into(&v.lor, out);
-                out.push(',');
-                crate::rt::json_key(out, "xor");
-                crate::rt::uint32_codec().encode_into(&v.xor, out);
-                out.push(',');
-                crate::rt::json_key(out, "shl");
-                crate::rt::uint32_codec().encode_into(&v.shl, out);
-                out.push(',');
-                crate::rt::json_key(out, "shr");
-                crate::rt::uint32_codec().encode_into(&v.shr, out);
-                out.push(',');
-                crate::rt::json_key(out, "compl");
-                crate::rt::uint32_codec().encode_into(&v.compl, out);
-                out.push(',');
-                crate::rt::json_key(out, "neg");
-                crate::rt::uint32_codec().encode_into(&v.neg, out);
-                out.push(',');
-                crate::rt::json_key(out, "lt");
-                crate::rt::bool_codec().encode_into(&v.lt, out);
-                out.push(',');
-                crate::rt::json_key(out, "le");
-                crate::rt::bool_codec().encode_into(&v.le, out);
-                out.push(',');
-                crate::rt::json_key(out, "eq");
-                crate::rt::bool_codec().encode_into(&v.eq, out);
-                out.push(',');
-                crate::rt::json_key(out, "toNat");
-                crate::rt::nat_codec().encode_into(&v.to_nat, out);
-                out.push(',');
-                crate::rt::json_key(out, "ofNat");
-                crate::rt::uint32_codec().encode_into(&v.of_nat, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<U32Out, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a U32Out (an object)")?;
-                Ok(U32Out {
-                    add: crate::rt::decode_field(o, path, "add", &crate::rt::uint32_codec())?,
-                    sub: crate::rt::decode_field(o, path, "sub", &crate::rt::uint32_codec())?,
-                    mul: crate::rt::decode_field(o, path, "mul", &crate::rt::uint32_codec())?,
-                    div: crate::rt::decode_field(o, path, "div", &crate::rt::uint32_codec())?,
-                    mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::uint32_codec())?,
-                    land: crate::rt::decode_field(o, path, "land", &crate::rt::uint32_codec())?,
-                    lor: crate::rt::decode_field(o, path, "lor", &crate::rt::uint32_codec())?,
-                    xor: crate::rt::decode_field(o, path, "xor", &crate::rt::uint32_codec())?,
-                    shl: crate::rt::decode_field(o, path, "shl", &crate::rt::uint32_codec())?,
-                    shr: crate::rt::decode_field(o, path, "shr", &crate::rt::uint32_codec())?,
-                    compl: crate::rt::decode_field(o, path, "compl", &crate::rt::uint32_codec())?,
-                    neg: crate::rt::decode_field(o, path, "neg", &crate::rt::uint32_codec())?,
-                    lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
-                    le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
-                    eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
-                    to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
-                    of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::uint32_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &U32Out, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "add");
+            crate::rt::uint32_codec().encode_into(&v.add, out);
+            out.push(',');
+            crate::rt::json_key(out, "sub");
+            crate::rt::uint32_codec().encode_into(&v.sub, out);
+            out.push(',');
+            crate::rt::json_key(out, "mul");
+            crate::rt::uint32_codec().encode_into(&v.mul, out);
+            out.push(',');
+            crate::rt::json_key(out, "div");
+            crate::rt::uint32_codec().encode_into(&v.div, out);
+            out.push(',');
+            crate::rt::json_key(out, "mod");
+            crate::rt::uint32_codec().encode_into(&v.mod_, out);
+            out.push(',');
+            crate::rt::json_key(out, "land");
+            crate::rt::uint32_codec().encode_into(&v.land, out);
+            out.push(',');
+            crate::rt::json_key(out, "lor");
+            crate::rt::uint32_codec().encode_into(&v.lor, out);
+            out.push(',');
+            crate::rt::json_key(out, "xor");
+            crate::rt::uint32_codec().encode_into(&v.xor, out);
+            out.push(',');
+            crate::rt::json_key(out, "shl");
+            crate::rt::uint32_codec().encode_into(&v.shl, out);
+            out.push(',');
+            crate::rt::json_key(out, "shr");
+            crate::rt::uint32_codec().encode_into(&v.shr, out);
+            out.push(',');
+            crate::rt::json_key(out, "compl");
+            crate::rt::uint32_codec().encode_into(&v.compl, out);
+            out.push(',');
+            crate::rt::json_key(out, "neg");
+            crate::rt::uint32_codec().encode_into(&v.neg, out);
+            out.push(',');
+            crate::rt::json_key(out, "lt");
+            crate::rt::bool_codec().encode_into(&v.lt, out);
+            out.push(',');
+            crate::rt::json_key(out, "le");
+            crate::rt::bool_codec().encode_into(&v.le, out);
+            out.push(',');
+            crate::rt::json_key(out, "eq");
+            crate::rt::bool_codec().encode_into(&v.eq, out);
+            out.push(',');
+            crate::rt::json_key(out, "toNat");
+            crate::rt::nat_codec().encode_into(&v.to_nat, out);
+            out.push(',');
+            crate::rt::json_key(out, "ofNat");
+            crate::rt::uint32_codec().encode_into(&v.of_nat, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<U32Out, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a U32Out (an object)")?;
+            Ok(U32Out {
+                add: crate::rt::decode_field(o, path, "add", &crate::rt::uint32_codec())?,
+                sub: crate::rt::decode_field(o, path, "sub", &crate::rt::uint32_codec())?,
+                mul: crate::rt::decode_field(o, path, "mul", &crate::rt::uint32_codec())?,
+                div: crate::rt::decode_field(o, path, "div", &crate::rt::uint32_codec())?,
+                mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::uint32_codec())?,
+                land: crate::rt::decode_field(o, path, "land", &crate::rt::uint32_codec())?,
+                lor: crate::rt::decode_field(o, path, "lor", &crate::rt::uint32_codec())?,
+                xor: crate::rt::decode_field(o, path, "xor", &crate::rt::uint32_codec())?,
+                shl: crate::rt::decode_field(o, path, "shl", &crate::rt::uint32_codec())?,
+                shr: crate::rt::decode_field(o, path, "shr", &crate::rt::uint32_codec())?,
+                compl: crate::rt::decode_field(o, path, "compl", &crate::rt::uint32_codec())?,
+                neg: crate::rt::decode_field(o, path, "neg", &crate::rt::uint32_codec())?,
+                lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
+                le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
+                eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
+                to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
+                of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::uint32_codec())?,
+            })
+        },
+    )
 }
 
 impl U32Out {
@@ -1240,87 +1210,84 @@ impl U32Out {
 
 /// JSON codec of `U64Out` (Lean `Fixtures.Fuzz.U64Out`, docs/design.md §3.5).
 pub fn u64_out_codec() -> crate::rt::Codec<U64Out> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<U64Out>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &U64Out, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "add");
-                crate::rt::uint64_codec().encode_into(&v.add, out);
-                out.push(',');
-                crate::rt::json_key(out, "sub");
-                crate::rt::uint64_codec().encode_into(&v.sub, out);
-                out.push(',');
-                crate::rt::json_key(out, "mul");
-                crate::rt::uint64_codec().encode_into(&v.mul, out);
-                out.push(',');
-                crate::rt::json_key(out, "div");
-                crate::rt::uint64_codec().encode_into(&v.div, out);
-                out.push(',');
-                crate::rt::json_key(out, "mod");
-                crate::rt::uint64_codec().encode_into(&v.mod_, out);
-                out.push(',');
-                crate::rt::json_key(out, "land");
-                crate::rt::uint64_codec().encode_into(&v.land, out);
-                out.push(',');
-                crate::rt::json_key(out, "lor");
-                crate::rt::uint64_codec().encode_into(&v.lor, out);
-                out.push(',');
-                crate::rt::json_key(out, "xor");
-                crate::rt::uint64_codec().encode_into(&v.xor, out);
-                out.push(',');
-                crate::rt::json_key(out, "shl");
-                crate::rt::uint64_codec().encode_into(&v.shl, out);
-                out.push(',');
-                crate::rt::json_key(out, "shr");
-                crate::rt::uint64_codec().encode_into(&v.shr, out);
-                out.push(',');
-                crate::rt::json_key(out, "compl");
-                crate::rt::uint64_codec().encode_into(&v.compl, out);
-                out.push(',');
-                crate::rt::json_key(out, "neg");
-                crate::rt::uint64_codec().encode_into(&v.neg, out);
-                out.push(',');
-                crate::rt::json_key(out, "lt");
-                crate::rt::bool_codec().encode_into(&v.lt, out);
-                out.push(',');
-                crate::rt::json_key(out, "le");
-                crate::rt::bool_codec().encode_into(&v.le, out);
-                out.push(',');
-                crate::rt::json_key(out, "eq");
-                crate::rt::bool_codec().encode_into(&v.eq, out);
-                out.push(',');
-                crate::rt::json_key(out, "toNat");
-                crate::rt::nat_codec().encode_into(&v.to_nat, out);
-                out.push(',');
-                crate::rt::json_key(out, "ofNat");
-                crate::rt::uint64_codec().encode_into(&v.of_nat, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<U64Out, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a U64Out (an object)")?;
-                Ok(U64Out {
-                    add: crate::rt::decode_field(o, path, "add", &crate::rt::uint64_codec())?,
-                    sub: crate::rt::decode_field(o, path, "sub", &crate::rt::uint64_codec())?,
-                    mul: crate::rt::decode_field(o, path, "mul", &crate::rt::uint64_codec())?,
-                    div: crate::rt::decode_field(o, path, "div", &crate::rt::uint64_codec())?,
-                    mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::uint64_codec())?,
-                    land: crate::rt::decode_field(o, path, "land", &crate::rt::uint64_codec())?,
-                    lor: crate::rt::decode_field(o, path, "lor", &crate::rt::uint64_codec())?,
-                    xor: crate::rt::decode_field(o, path, "xor", &crate::rt::uint64_codec())?,
-                    shl: crate::rt::decode_field(o, path, "shl", &crate::rt::uint64_codec())?,
-                    shr: crate::rt::decode_field(o, path, "shr", &crate::rt::uint64_codec())?,
-                    compl: crate::rt::decode_field(o, path, "compl", &crate::rt::uint64_codec())?,
-                    neg: crate::rt::decode_field(o, path, "neg", &crate::rt::uint64_codec())?,
-                    lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
-                    le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
-                    eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
-                    to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
-                    of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::uint64_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &U64Out, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "add");
+            crate::rt::uint64_codec().encode_into(&v.add, out);
+            out.push(',');
+            crate::rt::json_key(out, "sub");
+            crate::rt::uint64_codec().encode_into(&v.sub, out);
+            out.push(',');
+            crate::rt::json_key(out, "mul");
+            crate::rt::uint64_codec().encode_into(&v.mul, out);
+            out.push(',');
+            crate::rt::json_key(out, "div");
+            crate::rt::uint64_codec().encode_into(&v.div, out);
+            out.push(',');
+            crate::rt::json_key(out, "mod");
+            crate::rt::uint64_codec().encode_into(&v.mod_, out);
+            out.push(',');
+            crate::rt::json_key(out, "land");
+            crate::rt::uint64_codec().encode_into(&v.land, out);
+            out.push(',');
+            crate::rt::json_key(out, "lor");
+            crate::rt::uint64_codec().encode_into(&v.lor, out);
+            out.push(',');
+            crate::rt::json_key(out, "xor");
+            crate::rt::uint64_codec().encode_into(&v.xor, out);
+            out.push(',');
+            crate::rt::json_key(out, "shl");
+            crate::rt::uint64_codec().encode_into(&v.shl, out);
+            out.push(',');
+            crate::rt::json_key(out, "shr");
+            crate::rt::uint64_codec().encode_into(&v.shr, out);
+            out.push(',');
+            crate::rt::json_key(out, "compl");
+            crate::rt::uint64_codec().encode_into(&v.compl, out);
+            out.push(',');
+            crate::rt::json_key(out, "neg");
+            crate::rt::uint64_codec().encode_into(&v.neg, out);
+            out.push(',');
+            crate::rt::json_key(out, "lt");
+            crate::rt::bool_codec().encode_into(&v.lt, out);
+            out.push(',');
+            crate::rt::json_key(out, "le");
+            crate::rt::bool_codec().encode_into(&v.le, out);
+            out.push(',');
+            crate::rt::json_key(out, "eq");
+            crate::rt::bool_codec().encode_into(&v.eq, out);
+            out.push(',');
+            crate::rt::json_key(out, "toNat");
+            crate::rt::nat_codec().encode_into(&v.to_nat, out);
+            out.push(',');
+            crate::rt::json_key(out, "ofNat");
+            crate::rt::uint64_codec().encode_into(&v.of_nat, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<U64Out, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a U64Out (an object)")?;
+            Ok(U64Out {
+                add: crate::rt::decode_field(o, path, "add", &crate::rt::uint64_codec())?,
+                sub: crate::rt::decode_field(o, path, "sub", &crate::rt::uint64_codec())?,
+                mul: crate::rt::decode_field(o, path, "mul", &crate::rt::uint64_codec())?,
+                div: crate::rt::decode_field(o, path, "div", &crate::rt::uint64_codec())?,
+                mod_: crate::rt::decode_field(o, path, "mod", &crate::rt::uint64_codec())?,
+                land: crate::rt::decode_field(o, path, "land", &crate::rt::uint64_codec())?,
+                lor: crate::rt::decode_field(o, path, "lor", &crate::rt::uint64_codec())?,
+                xor: crate::rt::decode_field(o, path, "xor", &crate::rt::uint64_codec())?,
+                shl: crate::rt::decode_field(o, path, "shl", &crate::rt::uint64_codec())?,
+                shr: crate::rt::decode_field(o, path, "shr", &crate::rt::uint64_codec())?,
+                compl: crate::rt::decode_field(o, path, "compl", &crate::rt::uint64_codec())?,
+                neg: crate::rt::decode_field(o, path, "neg", &crate::rt::uint64_codec())?,
+                lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
+                le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
+                eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
+                to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
+                of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::uint64_codec())?,
+            })
+        },
+    )
 }
 
 impl U64Out {
@@ -1338,39 +1305,36 @@ impl U64Out {
 
 /// JSON codec of `UOut` (Lean `Fixtures.Fuzz.UOut`, docs/design.md §3.5).
 pub fn u_out_codec() -> crate::rt::Codec<UOut> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<UOut>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &UOut, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "w8");
-                u8_out_codec().encode_into(&v.w8, out);
-                out.push(',');
-                crate::rt::json_key(out, "w16");
-                u16_out_codec().encode_into(&v.w16, out);
-                out.push(',');
-                crate::rt::json_key(out, "w32");
-                u32_out_codec().encode_into(&v.w32, out);
-                out.push(',');
-                crate::rt::json_key(out, "w64");
-                u64_out_codec().encode_into(&v.w64, out);
-                out.push(',');
-                crate::rt::json_key(out, "conv");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.conv, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<UOut, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a UOut (an object)")?;
-                Ok(UOut {
-                    w8: crate::rt::decode_field(o, path, "w8", &u8_out_codec())?,
-                    w16: crate::rt::decode_field(o, path, "w16", &u16_out_codec())?,
-                    w32: crate::rt::decode_field(o, path, "w32", &u32_out_codec())?,
-                    w64: crate::rt::decode_field(o, path, "w64", &u64_out_codec())?,
-                    conv: crate::rt::decode_field(o, path, "conv", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &UOut, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "w8");
+            u8_out_codec().encode_into(&v.w8, out);
+            out.push(',');
+            crate::rt::json_key(out, "w16");
+            u16_out_codec().encode_into(&v.w16, out);
+            out.push(',');
+            crate::rt::json_key(out, "w32");
+            u32_out_codec().encode_into(&v.w32, out);
+            out.push(',');
+            crate::rt::json_key(out, "w64");
+            u64_out_codec().encode_into(&v.w64, out);
+            out.push(',');
+            crate::rt::json_key(out, "conv");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.conv, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<UOut, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a UOut (an object)")?;
+            Ok(UOut {
+                w8: crate::rt::decode_field(o, path, "w8", &u8_out_codec())?,
+                w16: crate::rt::decode_field(o, path, "w16", &u16_out_codec())?,
+                w32: crate::rt::decode_field(o, path, "w32", &u32_out_codec())?,
+                w64: crate::rt::decode_field(o, path, "w64", &u64_out_codec())?,
+                conv: crate::rt::decode_field(o, path, "conv", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+            })
+        },
+    )
 }
 
 impl UOut {
@@ -1388,39 +1352,36 @@ impl UOut {
 
 /// JSON codec of `OptIn` (Lean `Fixtures.Fuzz.OptIn`, docs/design.md §3.5).
 pub fn opt_in_codec() -> crate::rt::Codec<OptIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<OptIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &OptIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "xs");
-                crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))).encode_into(&v.xs, out);
-                out.push(',');
-                crate::rt::json_key(out, "e");
-                crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.e, out);
-                out.push(',');
-                crate::rt::json_key(out, "o");
-                crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::int_codec()))).encode_into(&v.o, out);
-                out.push(',');
-                crate::rt::json_key(out, "u");
-                crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.u, out);
-                out.push(',');
-                crate::rt::json_key(out, "d");
-                crate::rt::nat_codec().encode_into(&v.d, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<OptIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a OptIn (an object)")?;
-                Ok(OptIn {
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))))?,
-                    e: crate::rt::decode_field(o, path, "e", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())))?,
-                    o: crate::rt::decode_field(o, path, "o", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::int_codec()))))?,
-                    u: crate::rt::decode_field(o, path, "u", &crate::rt::option_codec(crate::rt::unit_codec()))?,
-                    d: crate::rt::decode_field(o, path, "d", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &OptIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "xs");
+            crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))).encode_into(&v.xs, out);
+            out.push(',');
+            crate::rt::json_key(out, "e");
+            crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.e, out);
+            out.push(',');
+            crate::rt::json_key(out, "o");
+            crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::int_codec()))).encode_into(&v.o, out);
+            out.push(',');
+            crate::rt::json_key(out, "u");
+            crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.u, out);
+            out.push(',');
+            crate::rt::json_key(out, "d");
+            crate::rt::nat_codec().encode_into(&v.d, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<OptIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a OptIn (an object)")?;
+            Ok(OptIn {
+                xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))))?,
+                e: crate::rt::decode_field(o, path, "e", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())))?,
+                o: crate::rt::decode_field(o, path, "o", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::int_codec()))))?,
+                u: crate::rt::decode_field(o, path, "u", &crate::rt::option_codec(crate::rt::unit_codec()))?,
+                d: crate::rt::decode_field(o, path, "d", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl OptIn {
@@ -1438,75 +1399,72 @@ impl OptIn {
 
 /// JSON codec of `OptOut` (Lean `Fixtures.Fuzz.OptOut`, docs/design.md §3.5).
 pub fn opt_out_codec() -> crate::rt::Codec<OptOut> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<OptOut>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &OptOut, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "xs");
-                crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))).encode_into(&v.xs, out);
-                out.push(',');
-                crate::rt::json_key(out, "flat");
-                crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.flat, out);
-                out.push(',');
-                crate::rt::json_key(out, "somes");
-                crate::rt::nat_codec().encode_into(&v.somes, out);
-                out.push(',');
-                crate::rt::json_key(out, "firstSome");
-                crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))).encode_into(&v.first_some, out);
-                out.push(',');
-                crate::rt::json_key(out, "sum");
-                crate::rt::nat_codec().encode_into(&v.sum, out);
-                out.push(',');
-                crate::rt::json_key(out, "e");
-                crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.e, out);
-                out.push(',');
-                crate::rt::json_key(out, "eMapped");
-                crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(&v.e_mapped, out);
-                out.push(',');
-                crate::rt::json_key(out, "eBound");
-                crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.e_bound, out);
-                out.push(',');
-                crate::rt::json_key(out, "eOpt");
-                crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.e_opt, out);
-                out.push(',');
-                crate::rt::json_key(out, "o");
-                crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::int_codec()))).encode_into(&v.o, out);
-                out.push(',');
-                crate::rt::json_key(out, "oJoin");
-                crate::rt::option_codec(crate::rt::int_codec()).encode_into(&v.o_join, out);
-                out.push(',');
-                crate::rt::json_key(out, "oDepth");
-                crate::rt::nat_codec().encode_into(&v.o_depth, out);
-                out.push(',');
-                crate::rt::json_key(out, "u");
-                crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.u, out);
-                out.push(',');
-                crate::rt::json_key(out, "uSome");
-                crate::rt::bool_codec().encode_into(&v.u_some, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<OptOut, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a OptOut (an object)")?;
-                Ok(OptOut {
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))))?,
-                    flat: crate::rt::decode_field(o, path, "flat", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
-                    somes: crate::rt::decode_field(o, path, "somes", &crate::rt::nat_codec())?,
-                    first_some: crate::rt::decode_field(o, path, "firstSome", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))))?,
-                    sum: crate::rt::decode_field(o, path, "sum", &crate::rt::nat_codec())?,
-                    e: crate::rt::decode_field(o, path, "e", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())))?,
-                    e_mapped: crate::rt::decode_field(o, path, "eMapped", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
-                    e_bound: crate::rt::decode_field(o, path, "eBound", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())))?,
-                    e_opt: crate::rt::decode_field(o, path, "eOpt", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
-                    o: crate::rt::decode_field(o, path, "o", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::int_codec()))))?,
-                    o_join: crate::rt::decode_field(o, path, "oJoin", &crate::rt::option_codec(crate::rt::int_codec()))?,
-                    o_depth: crate::rt::decode_field(o, path, "oDepth", &crate::rt::nat_codec())?,
-                    u: crate::rt::decode_field(o, path, "u", &crate::rt::option_codec(crate::rt::unit_codec()))?,
-                    u_some: crate::rt::decode_field(o, path, "uSome", &crate::rt::bool_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &OptOut, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "xs");
+            crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))).encode_into(&v.xs, out);
+            out.push(',');
+            crate::rt::json_key(out, "flat");
+            crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.flat, out);
+            out.push(',');
+            crate::rt::json_key(out, "somes");
+            crate::rt::nat_codec().encode_into(&v.somes, out);
+            out.push(',');
+            crate::rt::json_key(out, "firstSome");
+            crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))).encode_into(&v.first_some, out);
+            out.push(',');
+            crate::rt::json_key(out, "sum");
+            crate::rt::nat_codec().encode_into(&v.sum, out);
+            out.push(',');
+            crate::rt::json_key(out, "e");
+            crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.e, out);
+            out.push(',');
+            crate::rt::json_key(out, "eMapped");
+            crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(&v.e_mapped, out);
+            out.push(',');
+            crate::rt::json_key(out, "eBound");
+            crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.e_bound, out);
+            out.push(',');
+            crate::rt::json_key(out, "eOpt");
+            crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.e_opt, out);
+            out.push(',');
+            crate::rt::json_key(out, "o");
+            crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::int_codec()))).encode_into(&v.o, out);
+            out.push(',');
+            crate::rt::json_key(out, "oJoin");
+            crate::rt::option_codec(crate::rt::int_codec()).encode_into(&v.o_join, out);
+            out.push(',');
+            crate::rt::json_key(out, "oDepth");
+            crate::rt::nat_codec().encode_into(&v.o_depth, out);
+            out.push(',');
+            crate::rt::json_key(out, "u");
+            crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.u, out);
+            out.push(',');
+            crate::rt::json_key(out, "uSome");
+            crate::rt::bool_codec().encode_into(&v.u_some, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<OptOut, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a OptOut (an object)")?;
+            Ok(OptOut {
+                xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))))?,
+                flat: crate::rt::decode_field(o, path, "flat", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
+                somes: crate::rt::decode_field(o, path, "somes", &crate::rt::nat_codec())?,
+                first_some: crate::rt::decode_field(o, path, "firstSome", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec()))))?,
+                sum: crate::rt::decode_field(o, path, "sum", &crate::rt::nat_codec())?,
+                e: crate::rt::decode_field(o, path, "e", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())))?,
+                e_mapped: crate::rt::decode_field(o, path, "eMapped", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
+                e_bound: crate::rt::decode_field(o, path, "eBound", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::option_codec(crate::rt::nat_codec())))?,
+                e_opt: crate::rt::decode_field(o, path, "eOpt", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
+                o: crate::rt::decode_field(o, path, "o", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::option_codec(crate::rt::int_codec()))))?,
+                o_join: crate::rt::decode_field(o, path, "oJoin", &crate::rt::option_codec(crate::rt::int_codec()))?,
+                o_depth: crate::rt::decode_field(o, path, "oDepth", &crate::rt::nat_codec())?,
+                u: crate::rt::decode_field(o, path, "u", &crate::rt::option_codec(crate::rt::unit_codec()))?,
+                u_some: crate::rt::decode_field(o, path, "uSome", &crate::rt::bool_codec())?,
+            })
+        },
+    )
 }
 
 impl OptOut {
@@ -1524,31 +1482,28 @@ impl OptOut {
 
 /// JSON codec of `CharIn` (Lean `Fixtures.Fuzz.CharIn`, docs/design.md §3.5).
 pub fn char_in_codec() -> crate::rt::Codec<CharIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<CharIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &CharIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "c");
-                crate::rt::char_codec().encode_into(&v.c, out);
-                out.push(',');
-                crate::rt::json_key(out, "d");
-                crate::rt::char_codec().encode_into(&v.d, out);
-                out.push(',');
-                crate::rt::json_key(out, "n");
-                crate::rt::nat_codec().encode_into(&v.n, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<CharIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a CharIn (an object)")?;
-                Ok(CharIn {
-                    c: crate::rt::decode_field(o, path, "c", &crate::rt::char_codec())?,
-                    d: crate::rt::decode_field(o, path, "d", &crate::rt::char_codec())?,
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &CharIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "c");
+            crate::rt::char_codec().encode_into(&v.c, out);
+            out.push(',');
+            crate::rt::json_key(out, "d");
+            crate::rt::char_codec().encode_into(&v.d, out);
+            out.push(',');
+            crate::rt::json_key(out, "n");
+            crate::rt::nat_codec().encode_into(&v.n, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<CharIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a CharIn (an object)")?;
+            Ok(CharIn {
+                c: crate::rt::decode_field(o, path, "c", &crate::rt::char_codec())?,
+                d: crate::rt::decode_field(o, path, "d", &crate::rt::char_codec())?,
+                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl CharIn {
@@ -1566,91 +1521,88 @@ impl CharIn {
 
 /// JSON codec of `CharOut` (Lean `Fixtures.Fuzz.CharOut`, docs/design.md §3.5).
 pub fn char_out_codec() -> crate::rt::Codec<CharOut> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<CharOut>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &CharOut, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "toNat");
-                crate::rt::nat_codec().encode_into(&v.to_nat, out);
-                out.push(',');
-                crate::rt::json_key(out, "isAlpha");
-                crate::rt::bool_codec().encode_into(&v.is_alpha, out);
-                out.push(',');
-                crate::rt::json_key(out, "isDigit");
-                crate::rt::bool_codec().encode_into(&v.is_digit, out);
-                out.push(',');
-                crate::rt::json_key(out, "isUpper");
-                crate::rt::bool_codec().encode_into(&v.is_upper, out);
-                out.push(',');
-                crate::rt::json_key(out, "isLower");
-                crate::rt::bool_codec().encode_into(&v.is_lower, out);
-                out.push(',');
-                crate::rt::json_key(out, "isAlphanum");
-                crate::rt::bool_codec().encode_into(&v.is_alphanum, out);
-                out.push(',');
-                crate::rt::json_key(out, "isWhitespace");
-                crate::rt::bool_codec().encode_into(&v.is_whitespace, out);
-                out.push(',');
-                crate::rt::json_key(out, "toUpper");
-                crate::rt::char_codec().encode_into(&v.to_upper, out);
-                out.push(',');
-                crate::rt::json_key(out, "toLower");
-                crate::rt::char_codec().encode_into(&v.to_lower, out);
-                out.push(',');
-                crate::rt::json_key(out, "ofNat");
-                crate::rt::char_codec().encode_into(&v.of_nat, out);
-                out.push(',');
-                crate::rt::json_key(out, "ofNatVal");
-                crate::rt::nat_codec().encode_into(&v.of_nat_val, out);
-                out.push(',');
-                crate::rt::json_key(out, "str");
-                crate::rt::string_codec().encode_into(&v.str, out);
-                out.push(',');
-                crate::rt::json_key(out, "len");
-                crate::rt::nat_codec().encode_into(&v.len, out);
-                out.push(',');
-                crate::rt::json_key(out, "bytes");
-                crate::rt::nat_codec().encode_into(&v.bytes, out);
-                out.push(',');
-                crate::rt::json_key(out, "lt");
-                crate::rt::bool_codec().encode_into(&v.lt, out);
-                out.push(',');
-                crate::rt::json_key(out, "le");
-                crate::rt::bool_codec().encode_into(&v.le, out);
-                out.push(',');
-                crate::rt::json_key(out, "eq");
-                crate::rt::bool_codec().encode_into(&v.eq, out);
-                out.push(',');
-                crate::rt::json_key(out, "pair");
-                crate::rt::string_codec().encode_into(&v.pair, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<CharOut, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a CharOut (an object)")?;
-                Ok(CharOut {
-                    to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
-                    is_alpha: crate::rt::decode_field(o, path, "isAlpha", &crate::rt::bool_codec())?,
-                    is_digit: crate::rt::decode_field(o, path, "isDigit", &crate::rt::bool_codec())?,
-                    is_upper: crate::rt::decode_field(o, path, "isUpper", &crate::rt::bool_codec())?,
-                    is_lower: crate::rt::decode_field(o, path, "isLower", &crate::rt::bool_codec())?,
-                    is_alphanum: crate::rt::decode_field(o, path, "isAlphanum", &crate::rt::bool_codec())?,
-                    is_whitespace: crate::rt::decode_field(o, path, "isWhitespace", &crate::rt::bool_codec())?,
-                    to_upper: crate::rt::decode_field(o, path, "toUpper", &crate::rt::char_codec())?,
-                    to_lower: crate::rt::decode_field(o, path, "toLower", &crate::rt::char_codec())?,
-                    of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::char_codec())?,
-                    of_nat_val: crate::rt::decode_field(o, path, "ofNatVal", &crate::rt::nat_codec())?,
-                    str: crate::rt::decode_field(o, path, "str", &crate::rt::string_codec())?,
-                    len: crate::rt::decode_field(o, path, "len", &crate::rt::nat_codec())?,
-                    bytes: crate::rt::decode_field(o, path, "bytes", &crate::rt::nat_codec())?,
-                    lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
-                    le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
-                    eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
-                    pair: crate::rt::decode_field(o, path, "pair", &crate::rt::string_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &CharOut, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "toNat");
+            crate::rt::nat_codec().encode_into(&v.to_nat, out);
+            out.push(',');
+            crate::rt::json_key(out, "isAlpha");
+            crate::rt::bool_codec().encode_into(&v.is_alpha, out);
+            out.push(',');
+            crate::rt::json_key(out, "isDigit");
+            crate::rt::bool_codec().encode_into(&v.is_digit, out);
+            out.push(',');
+            crate::rt::json_key(out, "isUpper");
+            crate::rt::bool_codec().encode_into(&v.is_upper, out);
+            out.push(',');
+            crate::rt::json_key(out, "isLower");
+            crate::rt::bool_codec().encode_into(&v.is_lower, out);
+            out.push(',');
+            crate::rt::json_key(out, "isAlphanum");
+            crate::rt::bool_codec().encode_into(&v.is_alphanum, out);
+            out.push(',');
+            crate::rt::json_key(out, "isWhitespace");
+            crate::rt::bool_codec().encode_into(&v.is_whitespace, out);
+            out.push(',');
+            crate::rt::json_key(out, "toUpper");
+            crate::rt::char_codec().encode_into(&v.to_upper, out);
+            out.push(',');
+            crate::rt::json_key(out, "toLower");
+            crate::rt::char_codec().encode_into(&v.to_lower, out);
+            out.push(',');
+            crate::rt::json_key(out, "ofNat");
+            crate::rt::char_codec().encode_into(&v.of_nat, out);
+            out.push(',');
+            crate::rt::json_key(out, "ofNatVal");
+            crate::rt::nat_codec().encode_into(&v.of_nat_val, out);
+            out.push(',');
+            crate::rt::json_key(out, "str");
+            crate::rt::string_codec().encode_into(&v.str, out);
+            out.push(',');
+            crate::rt::json_key(out, "len");
+            crate::rt::nat_codec().encode_into(&v.len, out);
+            out.push(',');
+            crate::rt::json_key(out, "bytes");
+            crate::rt::nat_codec().encode_into(&v.bytes, out);
+            out.push(',');
+            crate::rt::json_key(out, "lt");
+            crate::rt::bool_codec().encode_into(&v.lt, out);
+            out.push(',');
+            crate::rt::json_key(out, "le");
+            crate::rt::bool_codec().encode_into(&v.le, out);
+            out.push(',');
+            crate::rt::json_key(out, "eq");
+            crate::rt::bool_codec().encode_into(&v.eq, out);
+            out.push(',');
+            crate::rt::json_key(out, "pair");
+            crate::rt::string_codec().encode_into(&v.pair, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<CharOut, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a CharOut (an object)")?;
+            Ok(CharOut {
+                to_nat: crate::rt::decode_field(o, path, "toNat", &crate::rt::nat_codec())?,
+                is_alpha: crate::rt::decode_field(o, path, "isAlpha", &crate::rt::bool_codec())?,
+                is_digit: crate::rt::decode_field(o, path, "isDigit", &crate::rt::bool_codec())?,
+                is_upper: crate::rt::decode_field(o, path, "isUpper", &crate::rt::bool_codec())?,
+                is_lower: crate::rt::decode_field(o, path, "isLower", &crate::rt::bool_codec())?,
+                is_alphanum: crate::rt::decode_field(o, path, "isAlphanum", &crate::rt::bool_codec())?,
+                is_whitespace: crate::rt::decode_field(o, path, "isWhitespace", &crate::rt::bool_codec())?,
+                to_upper: crate::rt::decode_field(o, path, "toUpper", &crate::rt::char_codec())?,
+                to_lower: crate::rt::decode_field(o, path, "toLower", &crate::rt::char_codec())?,
+                of_nat: crate::rt::decode_field(o, path, "ofNat", &crate::rt::char_codec())?,
+                of_nat_val: crate::rt::decode_field(o, path, "ofNatVal", &crate::rt::nat_codec())?,
+                str: crate::rt::decode_field(o, path, "str", &crate::rt::string_codec())?,
+                len: crate::rt::decode_field(o, path, "len", &crate::rt::nat_codec())?,
+                bytes: crate::rt::decode_field(o, path, "bytes", &crate::rt::nat_codec())?,
+                lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
+                le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
+                eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
+                pair: crate::rt::decode_field(o, path, "pair", &crate::rt::string_codec())?,
+            })
+        },
+    )
 }
 
 impl CharOut {
@@ -1668,39 +1620,36 @@ impl CharOut {
 
 /// JSON codec of `StrIn` (Lean `Fixtures.Fuzz.StrIn`, docs/design.md §3.5).
 pub fn str_in_codec() -> crate::rt::Codec<StrIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<StrIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &StrIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "s");
-                crate::rt::string_codec().encode_into(&v.s, out);
-                out.push(',');
-                crate::rt::json_key(out, "p");
-                crate::rt::string_codec().encode_into(&v.p, out);
-                out.push(',');
-                crate::rt::json_key(out, "r");
-                crate::rt::string_codec().encode_into(&v.r, out);
-                out.push(',');
-                crate::rt::json_key(out, "c");
-                crate::rt::char_codec().encode_into(&v.c, out);
-                out.push(',');
-                crate::rt::json_key(out, "n");
-                crate::rt::nat_codec().encode_into(&v.n, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<StrIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a StrIn (an object)")?;
-                Ok(StrIn {
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                    p: crate::rt::decode_field(o, path, "p", &crate::rt::string_codec())?,
-                    r: crate::rt::decode_field(o, path, "r", &crate::rt::string_codec())?,
-                    c: crate::rt::decode_field(o, path, "c", &crate::rt::char_codec())?,
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &StrIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "s");
+            crate::rt::string_codec().encode_into(&v.s, out);
+            out.push(',');
+            crate::rt::json_key(out, "p");
+            crate::rt::string_codec().encode_into(&v.p, out);
+            out.push(',');
+            crate::rt::json_key(out, "r");
+            crate::rt::string_codec().encode_into(&v.r, out);
+            out.push(',');
+            crate::rt::json_key(out, "c");
+            crate::rt::char_codec().encode_into(&v.c, out);
+            out.push(',');
+            crate::rt::json_key(out, "n");
+            crate::rt::nat_codec().encode_into(&v.n, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<StrIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a StrIn (an object)")?;
+            Ok(StrIn {
+                s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                p: crate::rt::decode_field(o, path, "p", &crate::rt::string_codec())?,
+                r: crate::rt::decode_field(o, path, "r", &crate::rt::string_codec())?,
+                c: crate::rt::decode_field(o, path, "c", &crate::rt::char_codec())?,
+                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl StrIn {
@@ -1718,135 +1667,132 @@ impl StrIn {
 
 /// JSON codec of `StrOut` (Lean `Fixtures.Fuzz.StrOut`, docs/design.md §3.5).
 pub fn str_out_codec() -> crate::rt::Codec<StrOut> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<StrOut>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &StrOut, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "length");
-                crate::rt::nat_codec().encode_into(&v.length, out);
-                out.push(',');
-                crate::rt::json_key(out, "bytes");
-                crate::rt::nat_codec().encode_into(&v.bytes, out);
-                out.push(',');
-                crate::rt::json_key(out, "push");
-                crate::rt::string_codec().encode_into(&v.push, out);
-                out.push(',');
-                crate::rt::json_key(out, "append");
-                crate::rt::string_codec().encode_into(&v.append, out);
-                out.push(',');
-                crate::rt::json_key(out, "chars");
-                crate::rt::list_codec(crate::rt::char_codec()).encode_into(&v.chars, out);
-                out.push(',');
-                crate::rt::json_key(out, "rev");
-                crate::rt::string_codec().encode_into(&v.rev, out);
-                out.push(',');
-                crate::rt::json_key(out, "splitOn");
-                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.split_on, out);
-                out.push(',');
-                crate::rt::json_key(out, "replace");
-                crate::rt::string_codec().encode_into(&v.replace, out);
-                out.push(',');
-                crate::rt::json_key(out, "startsWith");
-                crate::rt::bool_codec().encode_into(&v.starts_with, out);
-                out.push(',');
-                crate::rt::json_key(out, "endsWith");
-                crate::rt::bool_codec().encode_into(&v.ends_with, out);
-                out.push(',');
-                crate::rt::json_key(out, "contains");
-                crate::rt::bool_codec().encode_into(&v.contains, out);
-                out.push(',');
-                crate::rt::json_key(out, "containsStr");
-                crate::rt::bool_codec().encode_into(&v.contains_str, out);
-                out.push(',');
-                crate::rt::json_key(out, "isPrefixOf");
-                crate::rt::bool_codec().encode_into(&v.is_prefix_of, out);
-                out.push(',');
-                crate::rt::json_key(out, "take");
-                crate::rt::string_codec().encode_into(&v.take, out);
-                out.push(',');
-                crate::rt::json_key(out, "drop");
-                crate::rt::string_codec().encode_into(&v.drop, out);
-                out.push(',');
-                crate::rt::json_key(out, "takeEnd");
-                crate::rt::string_codec().encode_into(&v.take_end, out);
-                out.push(',');
-                crate::rt::json_key(out, "dropEnd");
-                crate::rt::string_codec().encode_into(&v.drop_end, out);
-                out.push(',');
-                crate::rt::json_key(out, "join");
-                crate::rt::string_codec().encode_into(&v.join, out);
-                out.push(',');
-                crate::rt::json_key(out, "lt");
-                crate::rt::bool_codec().encode_into(&v.lt, out);
-                out.push(',');
-                crate::rt::json_key(out, "le");
-                crate::rt::bool_codec().encode_into(&v.le, out);
-                out.push(',');
-                crate::rt::json_key(out, "eq");
-                crate::rt::bool_codec().encode_into(&v.eq, out);
-                out.push(',');
-                crate::rt::json_key(out, "cmp");
-                crate::lean::ordering_codec().encode_into(&v.cmp, out);
-                out.push(',');
-                crate::rt::json_key(out, "toNatOpt");
-                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.to_nat_opt, out);
-                out.push(',');
-                crate::rt::json_key(out, "toIntOpt");
-                crate::rt::option_codec(crate::rt::int_codec()).encode_into(&v.to_int_opt, out);
-                out.push(',');
-                crate::rt::json_key(out, "trim");
-                crate::rt::string_codec().encode_into(&v.trim, out);
-                out.push(',');
-                crate::rt::json_key(out, "front");
-                crate::rt::char_codec().encode_into(&v.front, out);
-                out.push(',');
-                crate::rt::json_key(out, "back");
-                crate::rt::char_codec().encode_into(&v.back, out);
-                out.push(',');
-                crate::rt::json_key(out, "get");
-                crate::rt::char_codec().encode_into(&v.get, out);
-                out.push(',');
-                crate::rt::json_key(out, "findC");
-                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.find_c, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<StrOut, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a StrOut (an object)")?;
-                Ok(StrOut {
-                    length: crate::rt::decode_field(o, path, "length", &crate::rt::nat_codec())?,
-                    bytes: crate::rt::decode_field(o, path, "bytes", &crate::rt::nat_codec())?,
-                    push: crate::rt::decode_field(o, path, "push", &crate::rt::string_codec())?,
-                    append: crate::rt::decode_field(o, path, "append", &crate::rt::string_codec())?,
-                    chars: crate::rt::decode_field(o, path, "chars", &crate::rt::list_codec(crate::rt::char_codec()))?,
-                    rev: crate::rt::decode_field(o, path, "rev", &crate::rt::string_codec())?,
-                    split_on: crate::rt::decode_field(o, path, "splitOn", &crate::rt::list_codec(crate::rt::string_codec()))?,
-                    replace: crate::rt::decode_field(o, path, "replace", &crate::rt::string_codec())?,
-                    starts_with: crate::rt::decode_field(o, path, "startsWith", &crate::rt::bool_codec())?,
-                    ends_with: crate::rt::decode_field(o, path, "endsWith", &crate::rt::bool_codec())?,
-                    contains: crate::rt::decode_field(o, path, "contains", &crate::rt::bool_codec())?,
-                    contains_str: crate::rt::decode_field(o, path, "containsStr", &crate::rt::bool_codec())?,
-                    is_prefix_of: crate::rt::decode_field(o, path, "isPrefixOf", &crate::rt::bool_codec())?,
-                    take: crate::rt::decode_field(o, path, "take", &crate::rt::string_codec())?,
-                    drop: crate::rt::decode_field(o, path, "drop", &crate::rt::string_codec())?,
-                    take_end: crate::rt::decode_field(o, path, "takeEnd", &crate::rt::string_codec())?,
-                    drop_end: crate::rt::decode_field(o, path, "dropEnd", &crate::rt::string_codec())?,
-                    join: crate::rt::decode_field(o, path, "join", &crate::rt::string_codec())?,
-                    lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
-                    le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
-                    eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
-                    cmp: crate::rt::decode_field(o, path, "cmp", &crate::lean::ordering_codec())?,
-                    to_nat_opt: crate::rt::decode_field(o, path, "toNatOpt", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                    to_int_opt: crate::rt::decode_field(o, path, "toIntOpt", &crate::rt::option_codec(crate::rt::int_codec()))?,
-                    trim: crate::rt::decode_field(o, path, "trim", &crate::rt::string_codec())?,
-                    front: crate::rt::decode_field(o, path, "front", &crate::rt::char_codec())?,
-                    back: crate::rt::decode_field(o, path, "back", &crate::rt::char_codec())?,
-                    get: crate::rt::decode_field(o, path, "get", &crate::rt::char_codec())?,
-                    find_c: crate::rt::decode_field(o, path, "findC", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &StrOut, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "length");
+            crate::rt::nat_codec().encode_into(&v.length, out);
+            out.push(',');
+            crate::rt::json_key(out, "bytes");
+            crate::rt::nat_codec().encode_into(&v.bytes, out);
+            out.push(',');
+            crate::rt::json_key(out, "push");
+            crate::rt::string_codec().encode_into(&v.push, out);
+            out.push(',');
+            crate::rt::json_key(out, "append");
+            crate::rt::string_codec().encode_into(&v.append, out);
+            out.push(',');
+            crate::rt::json_key(out, "chars");
+            crate::rt::list_codec(crate::rt::char_codec()).encode_into(&v.chars, out);
+            out.push(',');
+            crate::rt::json_key(out, "rev");
+            crate::rt::string_codec().encode_into(&v.rev, out);
+            out.push(',');
+            crate::rt::json_key(out, "splitOn");
+            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.split_on, out);
+            out.push(',');
+            crate::rt::json_key(out, "replace");
+            crate::rt::string_codec().encode_into(&v.replace, out);
+            out.push(',');
+            crate::rt::json_key(out, "startsWith");
+            crate::rt::bool_codec().encode_into(&v.starts_with, out);
+            out.push(',');
+            crate::rt::json_key(out, "endsWith");
+            crate::rt::bool_codec().encode_into(&v.ends_with, out);
+            out.push(',');
+            crate::rt::json_key(out, "contains");
+            crate::rt::bool_codec().encode_into(&v.contains, out);
+            out.push(',');
+            crate::rt::json_key(out, "containsStr");
+            crate::rt::bool_codec().encode_into(&v.contains_str, out);
+            out.push(',');
+            crate::rt::json_key(out, "isPrefixOf");
+            crate::rt::bool_codec().encode_into(&v.is_prefix_of, out);
+            out.push(',');
+            crate::rt::json_key(out, "take");
+            crate::rt::string_codec().encode_into(&v.take, out);
+            out.push(',');
+            crate::rt::json_key(out, "drop");
+            crate::rt::string_codec().encode_into(&v.drop, out);
+            out.push(',');
+            crate::rt::json_key(out, "takeEnd");
+            crate::rt::string_codec().encode_into(&v.take_end, out);
+            out.push(',');
+            crate::rt::json_key(out, "dropEnd");
+            crate::rt::string_codec().encode_into(&v.drop_end, out);
+            out.push(',');
+            crate::rt::json_key(out, "join");
+            crate::rt::string_codec().encode_into(&v.join, out);
+            out.push(',');
+            crate::rt::json_key(out, "lt");
+            crate::rt::bool_codec().encode_into(&v.lt, out);
+            out.push(',');
+            crate::rt::json_key(out, "le");
+            crate::rt::bool_codec().encode_into(&v.le, out);
+            out.push(',');
+            crate::rt::json_key(out, "eq");
+            crate::rt::bool_codec().encode_into(&v.eq, out);
+            out.push(',');
+            crate::rt::json_key(out, "cmp");
+            crate::lean::ordering_codec().encode_into(&v.cmp, out);
+            out.push(',');
+            crate::rt::json_key(out, "toNatOpt");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.to_nat_opt, out);
+            out.push(',');
+            crate::rt::json_key(out, "toIntOpt");
+            crate::rt::option_codec(crate::rt::int_codec()).encode_into(&v.to_int_opt, out);
+            out.push(',');
+            crate::rt::json_key(out, "trim");
+            crate::rt::string_codec().encode_into(&v.trim, out);
+            out.push(',');
+            crate::rt::json_key(out, "front");
+            crate::rt::char_codec().encode_into(&v.front, out);
+            out.push(',');
+            crate::rt::json_key(out, "back");
+            crate::rt::char_codec().encode_into(&v.back, out);
+            out.push(',');
+            crate::rt::json_key(out, "get");
+            crate::rt::char_codec().encode_into(&v.get, out);
+            out.push(',');
+            crate::rt::json_key(out, "findC");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.find_c, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<StrOut, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a StrOut (an object)")?;
+            Ok(StrOut {
+                length: crate::rt::decode_field(o, path, "length", &crate::rt::nat_codec())?,
+                bytes: crate::rt::decode_field(o, path, "bytes", &crate::rt::nat_codec())?,
+                push: crate::rt::decode_field(o, path, "push", &crate::rt::string_codec())?,
+                append: crate::rt::decode_field(o, path, "append", &crate::rt::string_codec())?,
+                chars: crate::rt::decode_field(o, path, "chars", &crate::rt::list_codec(crate::rt::char_codec()))?,
+                rev: crate::rt::decode_field(o, path, "rev", &crate::rt::string_codec())?,
+                split_on: crate::rt::decode_field(o, path, "splitOn", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                replace: crate::rt::decode_field(o, path, "replace", &crate::rt::string_codec())?,
+                starts_with: crate::rt::decode_field(o, path, "startsWith", &crate::rt::bool_codec())?,
+                ends_with: crate::rt::decode_field(o, path, "endsWith", &crate::rt::bool_codec())?,
+                contains: crate::rt::decode_field(o, path, "contains", &crate::rt::bool_codec())?,
+                contains_str: crate::rt::decode_field(o, path, "containsStr", &crate::rt::bool_codec())?,
+                is_prefix_of: crate::rt::decode_field(o, path, "isPrefixOf", &crate::rt::bool_codec())?,
+                take: crate::rt::decode_field(o, path, "take", &crate::rt::string_codec())?,
+                drop: crate::rt::decode_field(o, path, "drop", &crate::rt::string_codec())?,
+                take_end: crate::rt::decode_field(o, path, "takeEnd", &crate::rt::string_codec())?,
+                drop_end: crate::rt::decode_field(o, path, "dropEnd", &crate::rt::string_codec())?,
+                join: crate::rt::decode_field(o, path, "join", &crate::rt::string_codec())?,
+                lt: crate::rt::decode_field(o, path, "lt", &crate::rt::bool_codec())?,
+                le: crate::rt::decode_field(o, path, "le", &crate::rt::bool_codec())?,
+                eq: crate::rt::decode_field(o, path, "eq", &crate::rt::bool_codec())?,
+                cmp: crate::rt::decode_field(o, path, "cmp", &crate::lean::ordering_codec())?,
+                to_nat_opt: crate::rt::decode_field(o, path, "toNatOpt", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                to_int_opt: crate::rt::decode_field(o, path, "toIntOpt", &crate::rt::option_codec(crate::rt::int_codec()))?,
+                trim: crate::rt::decode_field(o, path, "trim", &crate::rt::string_codec())?,
+                front: crate::rt::decode_field(o, path, "front", &crate::rt::char_codec())?,
+                back: crate::rt::decode_field(o, path, "back", &crate::rt::char_codec())?,
+                get: crate::rt::decode_field(o, path, "get", &crate::rt::char_codec())?,
+                find_c: crate::rt::decode_field(o, path, "findC", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+            })
+        },
+    )
 }
 
 impl StrOut {
@@ -1864,39 +1810,36 @@ impl StrOut {
 
 /// JSON codec of `OpIn` (Lean `Fixtures.Fuzz.OpIn`, docs/design.md §3.5).
 pub fn op_in_codec() -> crate::rt::Codec<OpIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<OpIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &OpIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "op");
-                crate::rt::string_codec().encode_into(&v.op, out);
-                out.push(',');
-                crate::rt::json_key(out, "s");
-                crate::rt::string_codec().encode_into(&v.s, out);
-                out.push(',');
-                crate::rt::json_key(out, "p");
-                crate::rt::string_codec().encode_into(&v.p, out);
-                out.push(',');
-                crate::rt::json_key(out, "r");
-                crate::rt::string_codec().encode_into(&v.r, out);
-                out.push(',');
-                crate::rt::json_key(out, "n");
-                crate::rt::nat_codec().encode_into(&v.n, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<OpIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a OpIn (an object)")?;
-                Ok(OpIn {
-                    op: crate::rt::decode_field(o, path, "op", &crate::rt::string_codec())?,
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                    p: crate::rt::decode_field(o, path, "p", &crate::rt::string_codec())?,
-                    r: crate::rt::decode_field(o, path, "r", &crate::rt::string_codec())?,
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &OpIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "op");
+            crate::rt::string_codec().encode_into(&v.op, out);
+            out.push(',');
+            crate::rt::json_key(out, "s");
+            crate::rt::string_codec().encode_into(&v.s, out);
+            out.push(',');
+            crate::rt::json_key(out, "p");
+            crate::rt::string_codec().encode_into(&v.p, out);
+            out.push(',');
+            crate::rt::json_key(out, "r");
+            crate::rt::string_codec().encode_into(&v.r, out);
+            out.push(',');
+            crate::rt::json_key(out, "n");
+            crate::rt::nat_codec().encode_into(&v.n, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<OpIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a OpIn (an object)")?;
+            Ok(OpIn {
+                op: crate::rt::decode_field(o, path, "op", &crate::rt::string_codec())?,
+                s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                p: crate::rt::decode_field(o, path, "p", &crate::rt::string_codec())?,
+                r: crate::rt::decode_field(o, path, "r", &crate::rt::string_codec())?,
+                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl OpIn {
@@ -1914,23 +1857,20 @@ impl OpIn {
 
 /// JSON codec of `Text` (Lean `Fixtures.Fuzz.Text`, docs/design.md §3.5).
 pub fn text_codec() -> crate::rt::Codec<Text> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<Text>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &Text, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "text");
-                crate::rt::string_codec().encode_into(&v.text, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<Text, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a Text (an object)")?;
-                Ok(Text {
-                    text: crate::rt::decode_field(o, path, "text", &crate::rt::string_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &Text, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "text");
+            crate::rt::string_codec().encode_into(&v.text, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Text, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Text (an object)")?;
+            Ok(Text {
+                text: crate::rt::decode_field(o, path, "text", &crate::rt::string_codec())?,
+            })
+        },
+    )
 }
 
 impl Text {
@@ -1948,39 +1888,36 @@ impl Text {
 
 /// JSON codec of `ListIn` (Lean `Fixtures.Fuzz.ListIn`, docs/design.md §3.5).
 pub fn list_in_codec() -> crate::rt::Codec<ListIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<ListIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &ListIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "xs");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.xs, out);
-                out.push(',');
-                crate::rt::json_key(out, "ys");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.ys, out);
-                out.push(',');
-                crate::rt::json_key(out, "i");
-                crate::rt::nat_codec().encode_into(&v.i, out);
-                out.push(',');
-                crate::rt::json_key(out, "j");
-                crate::rt::nat_codec().encode_into(&v.j, out);
-                out.push(',');
-                crate::rt::json_key(out, "v");
-                crate::rt::nat_codec().encode_into(&v.v, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<ListIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a ListIn (an object)")?;
-                Ok(ListIn {
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    ys: crate::rt::decode_field(o, path, "ys", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    i: crate::rt::decode_field(o, path, "i", &crate::rt::nat_codec())?,
-                    j: crate::rt::decode_field(o, path, "j", &crate::rt::nat_codec())?,
-                    v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &ListIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "xs");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.xs, out);
+            out.push(',');
+            crate::rt::json_key(out, "ys");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.ys, out);
+            out.push(',');
+            crate::rt::json_key(out, "i");
+            crate::rt::nat_codec().encode_into(&v.i, out);
+            out.push(',');
+            crate::rt::json_key(out, "j");
+            crate::rt::nat_codec().encode_into(&v.j, out);
+            out.push(',');
+            crate::rt::json_key(out, "v");
+            crate::rt::nat_codec().encode_into(&v.v, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<ListIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a ListIn (an object)")?;
+            Ok(ListIn {
+                xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                ys: crate::rt::decode_field(o, path, "ys", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                i: crate::rt::decode_field(o, path, "i", &crate::rt::nat_codec())?,
+                j: crate::rt::decode_field(o, path, "j", &crate::rt::nat_codec())?,
+                v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl ListIn {
@@ -1998,159 +1935,156 @@ impl ListIn {
 
 /// JSON codec of `ListOut` (Lean `Fixtures.Fuzz.ListOut`, docs/design.md §3.5).
 pub fn list_out_codec() -> crate::rt::Codec<ListOut> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<ListOut>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &ListOut, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "getOpt");
-                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.get_opt, out);
-                out.push(',');
-                crate::rt::json_key(out, "getD");
-                crate::rt::nat_codec().encode_into(&v.get_d, out);
-                out.push(',');
-                crate::rt::json_key(out, "set");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.set, out);
-                out.push(',');
-                crate::rt::json_key(out, "take");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.take, out);
-                out.push(',');
-                crate::rt::json_key(out, "drop");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.drop, out);
-                out.push(',');
-                crate::rt::json_key(out, "extract");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.extract, out);
-                out.push(',');
-                crate::rt::json_key(out, "eraseIdx");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.erase_idx, out);
-                out.push(',');
-                crate::rt::json_key(out, "insertIdx");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.insert_idx, out);
-                out.push(',');
-                crate::rt::json_key(out, "rev");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.rev, out);
-                out.push(',');
-                crate::rt::json_key(out, "twice");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.twice, out);
-                out.push(',');
-                crate::rt::json_key(out, "zip");
-                crate::rt::list_codec(crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::int_codec())).encode_into(&v.zip, out);
-                out.push(',');
-                crate::rt::json_key(out, "headOpt");
-                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.head_opt, out);
-                out.push(',');
-                crate::rt::json_key(out, "lastOpt");
-                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.last_opt, out);
-                out.push(',');
-                crate::rt::json_key(out, "evens");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.evens, out);
-                out.push(',');
-                crate::rt::json_key(out, "sum");
-                crate::rt::nat_codec().encode_into(&v.sum, out);
-                out.push(',');
-                crate::rt::json_key(out, "replicate");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.replicate, out);
-                out.push(',');
-                crate::rt::json_key(out, "range");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.range, out);
-                out.push(',');
-                crate::rt::json_key(out, "contains");
-                crate::rt::bool_codec().encode_into(&v.contains, out);
-                out.push(',');
-                crate::rt::json_key(out, "idx");
-                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.idx, out);
-                out.push(',');
-                crate::rt::json_key(out, "erase");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.erase, out);
-                out.push(',');
-                crate::rt::json_key(out, "sorted");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.sorted, out);
-                out.push(',');
-                crate::rt::json_key(out, "rotate");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.rotate, out);
-                out.push(',');
-                crate::rt::json_key(out, "aGetOpt");
-                crate::rt::option_codec(crate::rt::int_codec()).encode_into(&v.a_get_opt, out);
-                out.push(',');
-                crate::rt::json_key(out, "aPush");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_push, out);
-                out.push(',');
-                crate::rt::json_key(out, "aPop");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_pop, out);
-                out.push(',');
-                crate::rt::json_key(out, "aSet");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_set, out);
-                out.push(',');
-                crate::rt::json_key(out, "aModify");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_modify, out);
-                out.push(',');
-                crate::rt::json_key(out, "aBackOpt");
-                crate::rt::option_codec(crate::rt::int_codec()).encode_into(&v.a_back_opt, out);
-                out.push(',');
-                crate::rt::json_key(out, "aExtract");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_extract, out);
-                out.push(',');
-                crate::rt::json_key(out, "aErase");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_erase, out);
-                out.push(',');
-                crate::rt::json_key(out, "aRev");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_rev, out);
-                out.push(',');
-                crate::rt::json_key(out, "aAppend");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_append, out);
-                out.push(',');
-                crate::rt::json_key(out, "aSum");
-                crate::rt::int_codec().encode_into(&v.a_sum, out);
-                out.push(',');
-                crate::rt::json_key(out, "aFilter");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_filter, out);
-                out.push(',');
-                crate::rt::json_key(out, "aSize");
-                crate::rt::nat_codec().encode_into(&v.a_size, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<ListOut, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a ListOut (an object)")?;
-                Ok(ListOut {
-                    get_opt: crate::rt::decode_field(o, path, "getOpt", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                    get_d: crate::rt::decode_field(o, path, "getD", &crate::rt::nat_codec())?,
-                    set: crate::rt::decode_field(o, path, "set", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    take: crate::rt::decode_field(o, path, "take", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    drop: crate::rt::decode_field(o, path, "drop", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    extract: crate::rt::decode_field(o, path, "extract", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    erase_idx: crate::rt::decode_field(o, path, "eraseIdx", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    insert_idx: crate::rt::decode_field(o, path, "insertIdx", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    rev: crate::rt::decode_field(o, path, "rev", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    twice: crate::rt::decode_field(o, path, "twice", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    zip: crate::rt::decode_field(o, path, "zip", &crate::rt::list_codec(crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::int_codec())))?,
-                    head_opt: crate::rt::decode_field(o, path, "headOpt", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                    last_opt: crate::rt::decode_field(o, path, "lastOpt", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                    evens: crate::rt::decode_field(o, path, "evens", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    sum: crate::rt::decode_field(o, path, "sum", &crate::rt::nat_codec())?,
-                    replicate: crate::rt::decode_field(o, path, "replicate", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    range: crate::rt::decode_field(o, path, "range", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    contains: crate::rt::decode_field(o, path, "contains", &crate::rt::bool_codec())?,
-                    idx: crate::rt::decode_field(o, path, "idx", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                    erase: crate::rt::decode_field(o, path, "erase", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    sorted: crate::rt::decode_field(o, path, "sorted", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    rotate: crate::rt::decode_field(o, path, "rotate", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    a_get_opt: crate::rt::decode_field(o, path, "aGetOpt", &crate::rt::option_codec(crate::rt::int_codec()))?,
-                    a_push: crate::rt::decode_field(o, path, "aPush", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_pop: crate::rt::decode_field(o, path, "aPop", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_set: crate::rt::decode_field(o, path, "aSet", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_modify: crate::rt::decode_field(o, path, "aModify", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_back_opt: crate::rt::decode_field(o, path, "aBackOpt", &crate::rt::option_codec(crate::rt::int_codec()))?,
-                    a_extract: crate::rt::decode_field(o, path, "aExtract", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_erase: crate::rt::decode_field(o, path, "aErase", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_rev: crate::rt::decode_field(o, path, "aRev", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_append: crate::rt::decode_field(o, path, "aAppend", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_sum: crate::rt::decode_field(o, path, "aSum", &crate::rt::int_codec())?,
-                    a_filter: crate::rt::decode_field(o, path, "aFilter", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a_size: crate::rt::decode_field(o, path, "aSize", &crate::rt::nat_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &ListOut, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "getOpt");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.get_opt, out);
+            out.push(',');
+            crate::rt::json_key(out, "getD");
+            crate::rt::nat_codec().encode_into(&v.get_d, out);
+            out.push(',');
+            crate::rt::json_key(out, "set");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.set, out);
+            out.push(',');
+            crate::rt::json_key(out, "take");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.take, out);
+            out.push(',');
+            crate::rt::json_key(out, "drop");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.drop, out);
+            out.push(',');
+            crate::rt::json_key(out, "extract");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.extract, out);
+            out.push(',');
+            crate::rt::json_key(out, "eraseIdx");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.erase_idx, out);
+            out.push(',');
+            crate::rt::json_key(out, "insertIdx");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.insert_idx, out);
+            out.push(',');
+            crate::rt::json_key(out, "rev");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.rev, out);
+            out.push(',');
+            crate::rt::json_key(out, "twice");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.twice, out);
+            out.push(',');
+            crate::rt::json_key(out, "zip");
+            crate::rt::list_codec(crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::int_codec())).encode_into(&v.zip, out);
+            out.push(',');
+            crate::rt::json_key(out, "headOpt");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.head_opt, out);
+            out.push(',');
+            crate::rt::json_key(out, "lastOpt");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.last_opt, out);
+            out.push(',');
+            crate::rt::json_key(out, "evens");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.evens, out);
+            out.push(',');
+            crate::rt::json_key(out, "sum");
+            crate::rt::nat_codec().encode_into(&v.sum, out);
+            out.push(',');
+            crate::rt::json_key(out, "replicate");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.replicate, out);
+            out.push(',');
+            crate::rt::json_key(out, "range");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.range, out);
+            out.push(',');
+            crate::rt::json_key(out, "contains");
+            crate::rt::bool_codec().encode_into(&v.contains, out);
+            out.push(',');
+            crate::rt::json_key(out, "idx");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.idx, out);
+            out.push(',');
+            crate::rt::json_key(out, "erase");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.erase, out);
+            out.push(',');
+            crate::rt::json_key(out, "sorted");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.sorted, out);
+            out.push(',');
+            crate::rt::json_key(out, "rotate");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.rotate, out);
+            out.push(',');
+            crate::rt::json_key(out, "aGetOpt");
+            crate::rt::option_codec(crate::rt::int_codec()).encode_into(&v.a_get_opt, out);
+            out.push(',');
+            crate::rt::json_key(out, "aPush");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_push, out);
+            out.push(',');
+            crate::rt::json_key(out, "aPop");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_pop, out);
+            out.push(',');
+            crate::rt::json_key(out, "aSet");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_set, out);
+            out.push(',');
+            crate::rt::json_key(out, "aModify");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_modify, out);
+            out.push(',');
+            crate::rt::json_key(out, "aBackOpt");
+            crate::rt::option_codec(crate::rt::int_codec()).encode_into(&v.a_back_opt, out);
+            out.push(',');
+            crate::rt::json_key(out, "aExtract");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_extract, out);
+            out.push(',');
+            crate::rt::json_key(out, "aErase");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_erase, out);
+            out.push(',');
+            crate::rt::json_key(out, "aRev");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_rev, out);
+            out.push(',');
+            crate::rt::json_key(out, "aAppend");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_append, out);
+            out.push(',');
+            crate::rt::json_key(out, "aSum");
+            crate::rt::int_codec().encode_into(&v.a_sum, out);
+            out.push(',');
+            crate::rt::json_key(out, "aFilter");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.a_filter, out);
+            out.push(',');
+            crate::rt::json_key(out, "aSize");
+            crate::rt::nat_codec().encode_into(&v.a_size, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<ListOut, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a ListOut (an object)")?;
+            Ok(ListOut {
+                get_opt: crate::rt::decode_field(o, path, "getOpt", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                get_d: crate::rt::decode_field(o, path, "getD", &crate::rt::nat_codec())?,
+                set: crate::rt::decode_field(o, path, "set", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                take: crate::rt::decode_field(o, path, "take", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                drop: crate::rt::decode_field(o, path, "drop", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                extract: crate::rt::decode_field(o, path, "extract", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                erase_idx: crate::rt::decode_field(o, path, "eraseIdx", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                insert_idx: crate::rt::decode_field(o, path, "insertIdx", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                rev: crate::rt::decode_field(o, path, "rev", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                twice: crate::rt::decode_field(o, path, "twice", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                zip: crate::rt::decode_field(o, path, "zip", &crate::rt::list_codec(crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::int_codec())))?,
+                head_opt: crate::rt::decode_field(o, path, "headOpt", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                last_opt: crate::rt::decode_field(o, path, "lastOpt", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                evens: crate::rt::decode_field(o, path, "evens", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                sum: crate::rt::decode_field(o, path, "sum", &crate::rt::nat_codec())?,
+                replicate: crate::rt::decode_field(o, path, "replicate", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                range: crate::rt::decode_field(o, path, "range", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                contains: crate::rt::decode_field(o, path, "contains", &crate::rt::bool_codec())?,
+                idx: crate::rt::decode_field(o, path, "idx", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                erase: crate::rt::decode_field(o, path, "erase", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                sorted: crate::rt::decode_field(o, path, "sorted", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                rotate: crate::rt::decode_field(o, path, "rotate", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                a_get_opt: crate::rt::decode_field(o, path, "aGetOpt", &crate::rt::option_codec(crate::rt::int_codec()))?,
+                a_push: crate::rt::decode_field(o, path, "aPush", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_pop: crate::rt::decode_field(o, path, "aPop", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_set: crate::rt::decode_field(o, path, "aSet", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_modify: crate::rt::decode_field(o, path, "aModify", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_back_opt: crate::rt::decode_field(o, path, "aBackOpt", &crate::rt::option_codec(crate::rt::int_codec()))?,
+                a_extract: crate::rt::decode_field(o, path, "aExtract", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_erase: crate::rt::decode_field(o, path, "aErase", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_rev: crate::rt::decode_field(o, path, "aRev", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_append: crate::rt::decode_field(o, path, "aAppend", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_sum: crate::rt::decode_field(o, path, "aSum", &crate::rt::int_codec())?,
+                a_filter: crate::rt::decode_field(o, path, "aFilter", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a_size: crate::rt::decode_field(o, path, "aSize", &crate::rt::nat_codec())?,
+            })
+        },
+    )
 }
 
 impl ListOut {
@@ -2168,27 +2102,24 @@ impl ListOut {
 
 /// JSON codec of `Key` (Lean `Fixtures.Fuzz.Key`, docs/design.md §3.5).
 pub fn key_codec() -> crate::rt::Codec<Key> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<Key>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &Key, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "s");
-                crate::rt::string_codec().encode_into(&v.s, out);
-                out.push(',');
-                crate::rt::json_key(out, "n");
-                crate::rt::int_codec().encode_into(&v.n, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<Key, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a Key (an object)")?;
-                Ok(Key {
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &Key, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "s");
+            crate::rt::string_codec().encode_into(&v.s, out);
+            out.push(',');
+            crate::rt::json_key(out, "n");
+            crate::rt::int_codec().encode_into(&v.n, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Key, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Key (an object)")?;
+            Ok(Key {
+                s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                n: crate::rt::decode_field(o, path, "n", &crate::rt::int_codec())?,
+            })
+        },
+    )
 }
 
 impl Key {
@@ -2206,102 +2137,99 @@ impl Key {
 
 /// JSON codec of `MapOp` (Lean `Fixtures.Fuzz.MapOp`, docs/design.md §3.5).
 pub fn map_op_codec() -> crate::rt::Codec<MapOp> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<MapOp>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &MapOp, out: &mut String| {
-                match v {
-                    MapOp::Insert { k: f0, v: f1 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "insert");
-                        out.push(',');
-                        crate::rt::json_key(out, "k");
-                        key_codec().encode_into(f0, out);
-                        out.push(',');
-                        crate::rt::json_key(out, "v");
-                        crate::rt::nat_codec().encode_into(f1, out);
-                        out.push('}');
-                    }
-                    MapOp::Erase { k: f0 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "erase");
-                        out.push(',');
-                        crate::rt::json_key(out, "k");
-                        key_codec().encode_into(f0, out);
-                        out.push('}');
-                    }
-                    MapOp::Get { k: f0 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "get");
-                        out.push(',');
-                        crate::rt::json_key(out, "k");
-                        key_codec().encode_into(f0, out);
-                        out.push('}');
-                    }
-                    MapOp::Alter { k: f0, d: f1 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "alter");
-                        out.push(',');
-                        crate::rt::json_key(out, "k");
-                        key_codec().encode_into(f0, out);
-                        out.push(',');
-                        crate::rt::json_key(out, "d");
-                        crate::rt::nat_codec().encode_into(f1, out);
-                        out.push('}');
-                    }
-                    MapOp::InsertIfNew { k: f0, v: f1 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "insertIfNew");
-                        out.push(',');
-                        crate::rt::json_key(out, "k");
-                        key_codec().encode_into(f0, out);
-                        out.push(',');
-                        crate::rt::json_key(out, "v");
-                        crate::rt::nat_codec().encode_into(f1, out);
-                        out.push('}');
-                    }
-                    MapOp::Pair { s: f0, n: f1 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "pair");
-                        out.push(',');
-                        crate::rt::json_key(out, "s");
-                        crate::rt::string_codec().encode_into(f0, out);
-                        out.push(',');
-                        crate::rt::json_key(out, "n");
-                        crate::rt::nat_codec().encode_into(f1, out);
-                        out.push('}');
-                    }
+    crate::rt::Codec::new(
+        |v: &MapOp, out: &mut String| {
+            match v {
+                MapOp::Insert { k, v } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "insert");
+                    out.push(',');
+                    crate::rt::json_key(out, "k");
+                    key_codec().encode_into(k, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "v");
+                    crate::rt::nat_codec().encode_into(v, out);
+                    out.push('}');
                 }
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<MapOp, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a MapOp (an object with a \"tag\")")?;
-                Ok(match crate::rt::decode_tag(o, path, "MapOp", &["insert", "erase", "get", "alter", "insertIfNew", "pair"])? {
-                    0 => MapOp::Insert {
-                        k: crate::rt::decode_field(o, path, "k", &key_codec())?,
-                        v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
-                    },
-                    1 => MapOp::Erase {
-                        k: crate::rt::decode_field(o, path, "k", &key_codec())?,
-                    },
-                    2 => MapOp::Get {
-                        k: crate::rt::decode_field(o, path, "k", &key_codec())?,
-                    },
-                    3 => MapOp::Alter {
-                        k: crate::rt::decode_field(o, path, "k", &key_codec())?,
-                        d: crate::rt::decode_field(o, path, "d", &crate::rt::nat_codec())?,
-                    },
-                    4 => MapOp::InsertIfNew {
-                        k: crate::rt::decode_field(o, path, "k", &key_codec())?,
-                        v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
-                    },
-                    _ => MapOp::Pair {
-                        s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                        n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                    },
-                })
-            },
-        )
-    });
-    CODEC.clone()
+                MapOp::Erase { k } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "erase");
+                    out.push(',');
+                    crate::rt::json_key(out, "k");
+                    key_codec().encode_into(k, out);
+                    out.push('}');
+                }
+                MapOp::Get { k } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "get");
+                    out.push(',');
+                    crate::rt::json_key(out, "k");
+                    key_codec().encode_into(k, out);
+                    out.push('}');
+                }
+                MapOp::Alter { k, d } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "alter");
+                    out.push(',');
+                    crate::rt::json_key(out, "k");
+                    key_codec().encode_into(k, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "d");
+                    crate::rt::nat_codec().encode_into(d, out);
+                    out.push('}');
+                }
+                MapOp::InsertIfNew { k, v } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "insertIfNew");
+                    out.push(',');
+                    crate::rt::json_key(out, "k");
+                    key_codec().encode_into(k, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "v");
+                    crate::rt::nat_codec().encode_into(v, out);
+                    out.push('}');
+                }
+                MapOp::Pair { s, n } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "pair");
+                    out.push(',');
+                    crate::rt::json_key(out, "s");
+                    crate::rt::string_codec().encode_into(s, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "n");
+                    crate::rt::nat_codec().encode_into(n, out);
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<MapOp, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a MapOp (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "MapOp", &["insert", "erase", "get", "alter", "insertIfNew", "pair"])? {
+                0 => MapOp::Insert {
+                    k: crate::rt::decode_field(o, path, "k", &key_codec())?,
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
+                },
+                1 => MapOp::Erase {
+                    k: crate::rt::decode_field(o, path, "k", &key_codec())?,
+                },
+                2 => MapOp::Get {
+                    k: crate::rt::decode_field(o, path, "k", &key_codec())?,
+                },
+                3 => MapOp::Alter {
+                    k: crate::rt::decode_field(o, path, "k", &key_codec())?,
+                    d: crate::rt::decode_field(o, path, "d", &crate::rt::nat_codec())?,
+                },
+                4 => MapOp::InsertIfNew {
+                    k: crate::rt::decode_field(o, path, "k", &key_codec())?,
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::nat_codec())?,
+                },
+                _ => MapOp::Pair {
+                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                },
+            })
+        },
+    )
 }
 
 impl MapOp {
@@ -2319,23 +2247,20 @@ impl MapOp {
 
 /// JSON codec of `MapIn` (Lean `Fixtures.Fuzz.MapIn`, docs/design.md §3.5).
 pub fn map_in_codec() -> crate::rt::Codec<MapIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<MapIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &MapIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "ops");
-                crate::rt::list_codec(map_op_codec()).encode_into(&v.ops, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<MapIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a MapIn (an object)")?;
-                Ok(MapIn {
-                    ops: crate::rt::decode_field(o, path, "ops", &crate::rt::list_codec(map_op_codec()))?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &MapIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "ops");
+            crate::rt::list_codec(map_op_codec()).encode_into(&v.ops, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<MapIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a MapIn (an object)")?;
+            Ok(MapIn {
+                ops: crate::rt::decode_field(o, path, "ops", &crate::rt::list_codec(map_op_codec()))?,
+            })
+        },
+    )
 }
 
 impl MapIn {
@@ -2353,47 +2278,44 @@ impl MapIn {
 
 /// JSON codec of `MapOut` (Lean `Fixtures.Fuzz.MapOut`, docs/design.md §3.5).
 pub fn map_out_codec() -> crate::rt::Codec<MapOut> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<MapOut>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &MapOut, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "m");
-                crate::rt::map_codec(key_codec(), crate::rt::nat_codec()).encode_into(&v.m, out);
-                out.push(',');
-                crate::rt::json_key(out, "pairs");
-                crate::rt::map_codec(crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::nat_codec()), crate::rt::nat_codec()).encode_into(&v.pairs, out);
-                out.push(',');
-                crate::rt::json_key(out, "keys");
-                crate::rt::set_codec(key_codec()).encode_into(&v.keys, out);
-                out.push(',');
-                crate::rt::json_key(out, "strs");
-                crate::rt::set_codec(crate::rt::string_codec()).encode_into(&v.strs, out);
-                out.push(',');
-                crate::rt::json_key(out, "gets");
-                crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.gets, out);
-                out.push(',');
-                crate::rt::json_key(out, "size");
-                crate::rt::nat_codec().encode_into(&v.size, out);
-                out.push(',');
-                crate::rt::json_key(out, "snapshot");
-                crate::rt::map_codec(key_codec(), crate::rt::nat_codec()).encode_into(&v.snapshot, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<MapOut, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a MapOut (an object)")?;
-                Ok(MapOut {
-                    m: crate::rt::decode_field(o, path, "m", &crate::rt::map_codec(key_codec(), crate::rt::nat_codec()))?,
-                    pairs: crate::rt::decode_field(o, path, "pairs", &crate::rt::map_codec(crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::nat_codec()), crate::rt::nat_codec()))?,
-                    keys: crate::rt::decode_field(o, path, "keys", &crate::rt::set_codec(key_codec()))?,
-                    strs: crate::rt::decode_field(o, path, "strs", &crate::rt::set_codec(crate::rt::string_codec()))?,
-                    gets: crate::rt::decode_field(o, path, "gets", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
-                    size: crate::rt::decode_field(o, path, "size", &crate::rt::nat_codec())?,
-                    snapshot: crate::rt::decode_field(o, path, "snapshot", &crate::rt::map_codec(key_codec(), crate::rt::nat_codec()))?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &MapOut, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "m");
+            crate::rt::map_codec(key_codec(), crate::rt::nat_codec()).encode_into(&v.m, out);
+            out.push(',');
+            crate::rt::json_key(out, "pairs");
+            crate::rt::map_codec(crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::nat_codec()), crate::rt::nat_codec()).encode_into(&v.pairs, out);
+            out.push(',');
+            crate::rt::json_key(out, "keys");
+            crate::rt::set_codec(key_codec()).encode_into(&v.keys, out);
+            out.push(',');
+            crate::rt::json_key(out, "strs");
+            crate::rt::set_codec(crate::rt::string_codec()).encode_into(&v.strs, out);
+            out.push(',');
+            crate::rt::json_key(out, "gets");
+            crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.gets, out);
+            out.push(',');
+            crate::rt::json_key(out, "size");
+            crate::rt::nat_codec().encode_into(&v.size, out);
+            out.push(',');
+            crate::rt::json_key(out, "snapshot");
+            crate::rt::map_codec(key_codec(), crate::rt::nat_codec()).encode_into(&v.snapshot, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<MapOut, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a MapOut (an object)")?;
+            Ok(MapOut {
+                m: crate::rt::decode_field(o, path, "m", &crate::rt::map_codec(key_codec(), crate::rt::nat_codec()))?,
+                pairs: crate::rt::decode_field(o, path, "pairs", &crate::rt::map_codec(crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::nat_codec()), crate::rt::nat_codec()))?,
+                keys: crate::rt::decode_field(o, path, "keys", &crate::rt::set_codec(key_codec()))?,
+                strs: crate::rt::decode_field(o, path, "strs", &crate::rt::set_codec(crate::rt::string_codec()))?,
+                gets: crate::rt::decode_field(o, path, "gets", &crate::rt::list_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
+                size: crate::rt::decode_field(o, path, "size", &crate::rt::nat_codec())?,
+                snapshot: crate::rt::decode_field(o, path, "snapshot", &crate::rt::map_codec(key_codec(), crate::rt::nat_codec()))?,
+            })
+        },
+    )
 }
 
 impl MapOut {
@@ -2411,51 +2333,48 @@ impl MapOut {
 
 /// JSON codec of `Mach` (Lean `Fixtures.Fuzz.Mach`, docs/design.md §3.5).
 pub fn mach_codec() -> crate::rt::Codec<Mach> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<Mach>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &Mach, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "cur");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.cur, out);
-                out.push(',');
-                crate::rt::json_key(out, "kept");
-                crate::rt::list_codec(crate::rt::list_codec(crate::rt::nat_codec())).encode_into(&v.kept, out);
-                out.push(',');
-                crate::rt::json_key(out, "xs");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.xs, out);
-                out.push(',');
-                crate::rt::json_key(out, "s");
-                crate::rt::string_codec().encode_into(&v.s, out);
-                out.push(',');
-                crate::rt::json_key(out, "strs");
-                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.strs, out);
-                out.push(',');
-                crate::rt::json_key(out, "m");
-                crate::rt::map_codec(crate::rt::nat_codec(), crate::rt::nat_codec()).encode_into(&v.m, out);
-                out.push(',');
-                crate::rt::json_key(out, "maps");
-                crate::rt::list_codec(crate::rt::map_codec(crate::rt::nat_codec(), crate::rt::nat_codec())).encode_into(&v.maps, out);
-                out.push(',');
-                crate::rt::json_key(out, "log");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.log, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<Mach, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a Mach (an object)")?;
-                Ok(Mach {
-                    cur: crate::rt::decode_field(o, path, "cur", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    kept: crate::rt::decode_field(o, path, "kept", &crate::rt::list_codec(crate::rt::list_codec(crate::rt::nat_codec())))?,
-                    xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                    strs: crate::rt::decode_field(o, path, "strs", &crate::rt::list_codec(crate::rt::string_codec()))?,
-                    m: crate::rt::decode_field(o, path, "m", &crate::rt::map_codec(crate::rt::nat_codec(), crate::rt::nat_codec()))?,
-                    maps: crate::rt::decode_field(o, path, "maps", &crate::rt::list_codec(crate::rt::map_codec(crate::rt::nat_codec(), crate::rt::nat_codec())))?,
-                    log: crate::rt::decode_field(o, path, "log", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &Mach, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "cur");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.cur, out);
+            out.push(',');
+            crate::rt::json_key(out, "kept");
+            crate::rt::list_codec(crate::rt::list_codec(crate::rt::nat_codec())).encode_into(&v.kept, out);
+            out.push(',');
+            crate::rt::json_key(out, "xs");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.xs, out);
+            out.push(',');
+            crate::rt::json_key(out, "s");
+            crate::rt::string_codec().encode_into(&v.s, out);
+            out.push(',');
+            crate::rt::json_key(out, "strs");
+            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.strs, out);
+            out.push(',');
+            crate::rt::json_key(out, "m");
+            crate::rt::map_codec(crate::rt::nat_codec(), crate::rt::nat_codec()).encode_into(&v.m, out);
+            out.push(',');
+            crate::rt::json_key(out, "maps");
+            crate::rt::list_codec(crate::rt::map_codec(crate::rt::nat_codec(), crate::rt::nat_codec())).encode_into(&v.maps, out);
+            out.push(',');
+            crate::rt::json_key(out, "log");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.log, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Mach, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Mach (an object)")?;
+            Ok(Mach {
+                cur: crate::rt::decode_field(o, path, "cur", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                kept: crate::rt::decode_field(o, path, "kept", &crate::rt::list_codec(crate::rt::list_codec(crate::rt::nat_codec())))?,
+                xs: crate::rt::decode_field(o, path, "xs", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                strs: crate::rt::decode_field(o, path, "strs", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                m: crate::rt::decode_field(o, path, "m", &crate::rt::map_codec(crate::rt::nat_codec(), crate::rt::nat_codec()))?,
+                maps: crate::rt::decode_field(o, path, "maps", &crate::rt::list_codec(crate::rt::map_codec(crate::rt::nat_codec(), crate::rt::nat_codec())))?,
+                log: crate::rt::decode_field(o, path, "log", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+            })
+        },
+    )
 }
 
 impl Mach {
@@ -2473,31 +2392,28 @@ impl Mach {
 
 /// JSON codec of `AliasIn` (Lean `Fixtures.Fuzz.AliasIn`, docs/design.md §3.5).
 pub fn alias_in_codec() -> crate::rt::Codec<AliasIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<AliasIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &AliasIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "start");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.start, out);
-                out.push(',');
-                crate::rt::json_key(out, "s");
-                crate::rt::string_codec().encode_into(&v.s, out);
-                out.push(',');
-                crate::rt::json_key(out, "script");
-                crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.script, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<AliasIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a AliasIn (an object)")?;
-                Ok(AliasIn {
-                    start: crate::rt::decode_field(o, path, "start", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                    script: crate::rt::decode_field(o, path, "script", &crate::rt::list_codec(crate::rt::nat_codec()))?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &AliasIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "start");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.start, out);
+            out.push(',');
+            crate::rt::json_key(out, "s");
+            crate::rt::string_codec().encode_into(&v.s, out);
+            out.push(',');
+            crate::rt::json_key(out, "script");
+            crate::rt::list_codec(crate::rt::nat_codec()).encode_into(&v.script, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<AliasIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a AliasIn (an object)")?;
+            Ok(AliasIn {
+                start: crate::rt::decode_field(o, path, "start", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+                s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                script: crate::rt::decode_field(o, path, "script", &crate::rt::list_codec(crate::rt::nat_codec()))?,
+            })
+        },
+    )
 }
 
 impl AliasIn {
@@ -2515,67 +2431,64 @@ impl AliasIn {
 
 /// JSON codec of `Shape` (Lean `Fixtures.Fuzz.Shape`, docs/design.md §3.5).
 pub fn shape_codec() -> crate::rt::Codec<Shape> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<Shape>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &Shape, out: &mut String| {
-                match v {
-                    Shape::Circle { r: f0 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "circle");
-                        out.push(',');
-                        crate::rt::json_key(out, "r");
-                        crate::rt::nat_codec().encode_into(f0, out);
-                        out.push('}');
-                    }
-                    Shape::Rect { w: f0, h: f1 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "rect");
-                        out.push(',');
-                        crate::rt::json_key(out, "w");
-                        crate::rt::nat_codec().encode_into(f0, out);
-                        out.push(',');
-                        crate::rt::json_key(out, "h");
-                        crate::rt::int_codec().encode_into(f1, out);
-                        out.push('}');
-                    }
-                    Shape::Named { tag: f0, inner: f1 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "named");
-                        out.push(',');
-                        crate::rt::json_key(out, "tag_");
-                        crate::rt::string_codec().encode_into(f0, out);
-                        out.push(',');
-                        crate::rt::json_key(out, "inner");
-                        crate::rt::arc_codec(crate::rt::option_codec(shape_codec())).encode_into(f1, out);
-                        out.push('}');
-                    }
-                    Shape::Dot => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "dot");
-                        out.push('}');
-                    }
+    crate::rt::Codec::new(
+        |v: &Shape, out: &mut String| {
+            match v {
+                Shape::Circle { r } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "circle");
+                    out.push(',');
+                    crate::rt::json_key(out, "r");
+                    crate::rt::nat_codec().encode_into(r, out);
+                    out.push('}');
                 }
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
-                Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "named", "dot"])? {
-                    0 => Shape::Circle {
-                        r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
-                    },
-                    1 => Shape::Rect {
-                        w: crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?,
-                        h: crate::rt::decode_field(o, path, "h", &crate::rt::int_codec())?,
-                    },
-                    2 => Shape::Named {
-                        tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
-                        inner: crate::rt::decode_field(o, path, "inner", &crate::rt::arc_codec(crate::rt::option_codec(shape_codec())))?,
-                    },
-                    _ => Shape::Dot,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+                Shape::Rect { w, h } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "rect");
+                    out.push(',');
+                    crate::rt::json_key(out, "w");
+                    crate::rt::nat_codec().encode_into(w, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "h");
+                    crate::rt::int_codec().encode_into(h, out);
+                    out.push('}');
+                }
+                Shape::Named { tag, inner } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "named");
+                    out.push(',');
+                    crate::rt::json_key(out, "tag_");
+                    crate::rt::string_codec().encode_into(tag, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "inner");
+                    crate::rt::box_codec(crate::rt::option_codec(shape_codec())).encode_into(inner, out);
+                    out.push('}');
+                }
+                Shape::Dot => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "dot");
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Shape, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Shape (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Shape", &["circle", "rect", "named", "dot"])? {
+                0 => Shape::Circle {
+                    r: crate::rt::decode_field(o, path, "r", &crate::rt::nat_codec())?,
+                },
+                1 => Shape::Rect {
+                    w: crate::rt::decode_field(o, path, "w", &crate::rt::nat_codec())?,
+                    h: crate::rt::decode_field(o, path, "h", &crate::rt::int_codec())?,
+                },
+                2 => Shape::Named {
+                    tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
+                    inner: crate::rt::decode_field(o, path, "inner", &crate::rt::box_codec(crate::rt::option_codec(shape_codec())))?,
+                },
+                _ => Shape::Dot,
+            })
+        },
+    )
 }
 
 impl Shape {
@@ -2593,25 +2506,22 @@ impl Shape {
 
 /// JSON codec of `Color` (Lean `Fixtures.Fuzz.Color`, docs/design.md §3.5).
 pub fn color_codec() -> crate::rt::Codec<Color> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<Color>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &Color, out: &mut String| {
-                crate::rt::json_str(out, match v {
-                    Color::Red => "red",
-                    Color::Green => "green",
-                    Color::Blue => "blue",
-                });
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<Color, crate::rt::DecodeError> {
-                Ok(match crate::rt::decode_enum(j, path, "Color", &["red", "green", "blue"])? {
-                    0 => Color::Red,
-                    1 => Color::Green,
-                    _ => Color::Blue,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &Color, out: &mut String| {
+            crate::rt::json_str(out, match v {
+                Color::Red => "red",
+                Color::Green => "green",
+                Color::Blue => "blue",
+            });
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Color, crate::rt::DecodeError> {
+            Ok(match crate::rt::decode_enum(j, path, "Color", &["red", "green", "blue"])? {
+                0 => Color::Red,
+                1 => Color::Green,
+                _ => Color::Blue,
+            })
+        },
+    )
 }
 
 impl Color {
@@ -2629,45 +2539,42 @@ impl Color {
 
 /// JSON codec of `Tree` (Lean `Fixtures.Fuzz.Tree`, docs/design.md §3.5).
 pub fn tree_codec() -> crate::rt::Codec<Tree> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<Tree>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &Tree, out: &mut String| {
-                match v {
-                    Tree::Leaf => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "leaf");
-                        out.push('}');
-                    }
-                    Tree::Node { l: f0, v: f1, r: f2 } => {
-                        out.push_str("{\"tag\":");
-                        crate::rt::json_str(out, "node");
-                        out.push(',');
-                        crate::rt::json_key(out, "l");
-                        crate::rt::arc_codec(tree_codec()).encode_into(f0, out);
-                        out.push(',');
-                        crate::rt::json_key(out, "v");
-                        crate::rt::int_codec().encode_into(f1, out);
-                        out.push(',');
-                        crate::rt::json_key(out, "r");
-                        crate::rt::arc_codec(tree_codec()).encode_into(f2, out);
-                        out.push('}');
-                    }
+    crate::rt::Codec::new(
+        |v: &Tree, out: &mut String| {
+            match v {
+                Tree::Leaf => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "leaf");
+                    out.push('}');
                 }
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<Tree, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a Tree (an object with a \"tag\")")?;
-                Ok(match crate::rt::decode_tag(o, path, "Tree", &["leaf", "node"])? {
-                    0 => Tree::Leaf,
-                    _ => Tree::Node {
-                        l: crate::rt::decode_field(o, path, "l", &crate::rt::arc_codec(tree_codec()))?,
-                        v: crate::rt::decode_field(o, path, "v", &crate::rt::int_codec())?,
-                        r: crate::rt::decode_field(o, path, "r", &crate::rt::arc_codec(tree_codec()))?,
-                    },
-                })
-            },
-        )
-    });
-    CODEC.clone()
+                Tree::Node { l, v, r } => {
+                    out.push_str("{\"tag\":");
+                    crate::rt::json_str(out, "node");
+                    out.push(',');
+                    crate::rt::json_key(out, "l");
+                    crate::rt::box_codec(tree_codec()).encode_into(l, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "v");
+                    crate::rt::int_codec().encode_into(v, out);
+                    out.push(',');
+                    crate::rt::json_key(out, "r");
+                    crate::rt::box_codec(tree_codec()).encode_into(r, out);
+                    out.push('}');
+                }
+            }
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Tree, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Tree (an object with a \"tag\")")?;
+            Ok(match crate::rt::decode_tag(o, path, "Tree", &["leaf", "node"])? {
+                0 => Tree::Leaf,
+                _ => Tree::Node {
+                    l: crate::rt::decode_field(o, path, "l", &crate::rt::box_codec(tree_codec()))?,
+                    v: crate::rt::decode_field(o, path, "v", &crate::rt::int_codec())?,
+                    r: crate::rt::decode_field(o, path, "r", &crate::rt::box_codec(tree_codec()))?,
+                },
+            })
+        },
+    )
 }
 
 impl Tree {
@@ -2685,111 +2592,108 @@ impl Tree {
 
 /// JSON codec of `Rec` (Lean `Fixtures.Fuzz.Rec`, docs/design.md §3.5).
 pub fn rec_codec() -> crate::rt::Codec<Rec> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<Rec>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &Rec, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "n");
-                crate::rt::nat_codec().encode_into(&v.n, out);
-                out.push(',');
-                crate::rt::json_key(out, "i");
-                crate::rt::int_codec().encode_into(&v.i, out);
-                out.push(',');
-                crate::rt::json_key(out, "u8");
-                crate::rt::uint8_codec().encode_into(&v.u8, out);
-                out.push(',');
-                crate::rt::json_key(out, "u16");
-                crate::rt::uint16_codec().encode_into(&v.u16, out);
-                out.push(',');
-                crate::rt::json_key(out, "u32");
-                crate::rt::uint32_codec().encode_into(&v.u32, out);
-                out.push(',');
-                crate::rt::json_key(out, "u64");
-                crate::rt::uint64_codec().encode_into(&v.u64, out);
-                out.push(',');
-                crate::rt::json_key(out, "b");
-                crate::rt::bool_codec().encode_into(&v.b, out);
-                out.push(',');
-                crate::rt::json_key(out, "s");
-                crate::rt::string_codec().encode_into(&v.s, out);
-                out.push(',');
-                crate::rt::json_key(out, "c");
-                crate::rt::char_codec().encode_into(&v.c, out);
-                out.push(',');
-                crate::rt::json_key(out, "u");
-                crate::rt::unit_codec().encode_into(&v.u, out);
-                out.push(',');
-                crate::rt::json_key(out, "on");
-                crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.on, out);
-                out.push(',');
-                crate::rt::json_key(out, "oon");
-                crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.oon, out);
-                out.push(',');
-                crate::rt::json_key(out, "ou");
-                crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.ou, out);
-                out.push(',');
-                crate::rt::json_key(out, "e");
-                crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(&v.e, out);
-                out.push(',');
-                crate::rt::json_key(out, "l");
-                crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.l, out);
-                out.push(',');
-                crate::rt::json_key(out, "a");
-                crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.a, out);
-                out.push(',');
-                crate::rt::json_key(out, "p");
-                crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::bool_codec())).encode_into(&v.p, out);
-                out.push(',');
-                crate::rt::json_key(out, "m");
-                crate::rt::map_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(&v.m, out);
-                out.push(',');
-                crate::rt::json_key(out, "hs");
-                crate::rt::set_codec(crate::rt::nat_codec()).encode_into(&v.hs, out);
-                out.push(',');
-                crate::rt::json_key(out, "shape");
-                shape_codec().encode_into(&v.shape, out);
-                out.push(',');
-                crate::rt::json_key(out, "color");
-                color_codec().encode_into(&v.color, out);
-                out.push(',');
-                crate::rt::json_key(out, "tree");
-                tree_codec().encode_into(&v.tree, out);
-                out.push(',');
-                crate::rt::json_key(out, "tag_");
-                crate::rt::string_codec().encode_into(&v.tag, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<Rec, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a Rec (an object)")?;
-                Ok(Rec {
-                    n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
-                    i: crate::rt::decode_field(o, path, "i", &crate::rt::int_codec())?,
-                    u8: crate::rt::decode_field(o, path, "u8", &crate::rt::uint8_codec())?,
-                    u16: crate::rt::decode_field(o, path, "u16", &crate::rt::uint16_codec())?,
-                    u32: crate::rt::decode_field(o, path, "u32", &crate::rt::uint32_codec())?,
-                    u64: crate::rt::decode_field(o, path, "u64", &crate::rt::uint64_codec())?,
-                    b: crate::rt::decode_field(o, path, "b", &crate::rt::bool_codec())?,
-                    s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
-                    c: crate::rt::decode_field(o, path, "c", &crate::rt::char_codec())?,
-                    u: crate::rt::decode_field(o, path, "u", &crate::rt::unit_codec())?,
-                    on: crate::rt::decode_field(o, path, "on", &crate::rt::option_codec(crate::rt::nat_codec()))?,
-                    oon: crate::rt::decode_field(o, path, "oon", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
-                    ou: crate::rt::decode_field(o, path, "ou", &crate::rt::option_codec(crate::rt::unit_codec()))?,
-                    e: crate::rt::decode_field(o, path, "e", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
-                    l: crate::rt::decode_field(o, path, "l", &crate::rt::list_codec(crate::rt::int_codec()))?,
-                    a: crate::rt::decode_field(o, path, "a", &crate::rt::list_codec(crate::rt::string_codec()))?,
-                    p: crate::rt::decode_field(o, path, "p", &crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::bool_codec())))?,
-                    m: crate::rt::decode_field(o, path, "m", &crate::rt::map_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
-                    hs: crate::rt::decode_field(o, path, "hs", &crate::rt::set_codec(crate::rt::nat_codec()))?,
-                    shape: crate::rt::decode_field(o, path, "shape", &shape_codec())?,
-                    color: crate::rt::decode_field(o, path, "color", &color_codec())?,
-                    tree: crate::rt::decode_field(o, path, "tree", &tree_codec())?,
-                    tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &Rec, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "n");
+            crate::rt::nat_codec().encode_into(&v.n, out);
+            out.push(',');
+            crate::rt::json_key(out, "i");
+            crate::rt::int_codec().encode_into(&v.i, out);
+            out.push(',');
+            crate::rt::json_key(out, "u8");
+            crate::rt::uint8_codec().encode_into(&v.u8, out);
+            out.push(',');
+            crate::rt::json_key(out, "u16");
+            crate::rt::uint16_codec().encode_into(&v.u16, out);
+            out.push(',');
+            crate::rt::json_key(out, "u32");
+            crate::rt::uint32_codec().encode_into(&v.u32, out);
+            out.push(',');
+            crate::rt::json_key(out, "u64");
+            crate::rt::uint64_codec().encode_into(&v.u64, out);
+            out.push(',');
+            crate::rt::json_key(out, "b");
+            crate::rt::bool_codec().encode_into(&v.b, out);
+            out.push(',');
+            crate::rt::json_key(out, "s");
+            crate::rt::string_codec().encode_into(&v.s, out);
+            out.push(',');
+            crate::rt::json_key(out, "c");
+            crate::rt::char_codec().encode_into(&v.c, out);
+            out.push(',');
+            crate::rt::json_key(out, "u");
+            crate::rt::unit_codec().encode_into(&v.u, out);
+            out.push(',');
+            crate::rt::json_key(out, "on");
+            crate::rt::option_codec(crate::rt::nat_codec()).encode_into(&v.on, out);
+            out.push(',');
+            crate::rt::json_key(out, "oon");
+            crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())).encode_into(&v.oon, out);
+            out.push(',');
+            crate::rt::json_key(out, "ou");
+            crate::rt::option_codec(crate::rt::unit_codec()).encode_into(&v.ou, out);
+            out.push(',');
+            crate::rt::json_key(out, "e");
+            crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(&v.e, out);
+            out.push(',');
+            crate::rt::json_key(out, "l");
+            crate::rt::list_codec(crate::rt::int_codec()).encode_into(&v.l, out);
+            out.push(',');
+            crate::rt::json_key(out, "a");
+            crate::rt::list_codec(crate::rt::string_codec()).encode_into(&v.a, out);
+            out.push(',');
+            crate::rt::json_key(out, "p");
+            crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::bool_codec())).encode_into(&v.p, out);
+            out.push(',');
+            crate::rt::json_key(out, "m");
+            crate::rt::map_codec(crate::rt::string_codec(), crate::rt::nat_codec()).encode_into(&v.m, out);
+            out.push(',');
+            crate::rt::json_key(out, "hs");
+            crate::rt::set_codec(crate::rt::nat_codec()).encode_into(&v.hs, out);
+            out.push(',');
+            crate::rt::json_key(out, "shape");
+            shape_codec().encode_into(&v.shape, out);
+            out.push(',');
+            crate::rt::json_key(out, "color");
+            color_codec().encode_into(&v.color, out);
+            out.push(',');
+            crate::rt::json_key(out, "tree");
+            tree_codec().encode_into(&v.tree, out);
+            out.push(',');
+            crate::rt::json_key(out, "tag_");
+            crate::rt::string_codec().encode_into(&v.tag, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<Rec, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a Rec (an object)")?;
+            Ok(Rec {
+                n: crate::rt::decode_field(o, path, "n", &crate::rt::nat_codec())?,
+                i: crate::rt::decode_field(o, path, "i", &crate::rt::int_codec())?,
+                u8: crate::rt::decode_field(o, path, "u8", &crate::rt::uint8_codec())?,
+                u16: crate::rt::decode_field(o, path, "u16", &crate::rt::uint16_codec())?,
+                u32: crate::rt::decode_field(o, path, "u32", &crate::rt::uint32_codec())?,
+                u64: crate::rt::decode_field(o, path, "u64", &crate::rt::uint64_codec())?,
+                b: crate::rt::decode_field(o, path, "b", &crate::rt::bool_codec())?,
+                s: crate::rt::decode_field(o, path, "s", &crate::rt::string_codec())?,
+                c: crate::rt::decode_field(o, path, "c", &crate::rt::char_codec())?,
+                u: crate::rt::decode_field(o, path, "u", &crate::rt::unit_codec())?,
+                on: crate::rt::decode_field(o, path, "on", &crate::rt::option_codec(crate::rt::nat_codec()))?,
+                oon: crate::rt::decode_field(o, path, "oon", &crate::rt::option_codec(crate::rt::option_codec(crate::rt::nat_codec())))?,
+                ou: crate::rt::decode_field(o, path, "ou", &crate::rt::option_codec(crate::rt::unit_codec()))?,
+                e: crate::rt::decode_field(o, path, "e", &crate::rt::except_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
+                l: crate::rt::decode_field(o, path, "l", &crate::rt::list_codec(crate::rt::int_codec()))?,
+                a: crate::rt::decode_field(o, path, "a", &crate::rt::list_codec(crate::rt::string_codec()))?,
+                p: crate::rt::decode_field(o, path, "p", &crate::rt::prod_codec(crate::rt::nat_codec(), crate::rt::prod_codec(crate::rt::string_codec(), crate::rt::bool_codec())))?,
+                m: crate::rt::decode_field(o, path, "m", &crate::rt::map_codec(crate::rt::string_codec(), crate::rt::nat_codec()))?,
+                hs: crate::rt::decode_field(o, path, "hs", &crate::rt::set_codec(crate::rt::nat_codec()))?,
+                shape: crate::rt::decode_field(o, path, "shape", &shape_codec())?,
+                color: crate::rt::decode_field(o, path, "color", &color_codec())?,
+                tree: crate::rt::decode_field(o, path, "tree", &tree_codec())?,
+                tag: crate::rt::decode_field(o, path, "tag_", &crate::rt::string_codec())?,
+            })
+        },
+    )
 }
 
 impl Rec {
@@ -2807,23 +2711,20 @@ impl Rec {
 
 /// JSON codec of `TreeIn` (Lean `Fixtures.Fuzz.TreeIn`, docs/design.md §3.5).
 pub fn tree_in_codec() -> crate::rt::Codec<TreeIn> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<TreeIn>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &TreeIn, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "t");
-                tree_codec().encode_into(&v.t, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<TreeIn, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a TreeIn (an object)")?;
-                Ok(TreeIn {
-                    t: crate::rt::decode_field(o, path, "t", &tree_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &TreeIn, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "t");
+            tree_codec().encode_into(&v.t, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<TreeIn, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a TreeIn (an object)")?;
+            Ok(TreeIn {
+                t: crate::rt::decode_field(o, path, "t", &tree_codec())?,
+            })
+        },
+    )
 }
 
 impl TreeIn {
@@ -2841,27 +2742,24 @@ impl TreeIn {
 
 /// JSON codec of `TreeStats` (Lean `Fixtures.Fuzz.TreeStats`, docs/design.md §3.5).
 pub fn tree_stats_codec() -> crate::rt::Codec<TreeStats> {
-    static CODEC: std::sync::LazyLock<crate::rt::Codec<TreeStats>> = std::sync::LazyLock::new(|| {
-        crate::rt::Codec::new(
-            |v: &TreeStats, out: &mut String| {
-                out.push('{');
-                crate::rt::json_key(out, "size");
-                crate::rt::nat_codec().encode_into(&v.size, out);
-                out.push(',');
-                crate::rt::json_key(out, "sum");
-                crate::rt::int_codec().encode_into(&v.sum, out);
-                out.push('}');
-            },
-            |j: &crate::rt::JsonValue, path: &str| -> Result<TreeStats, crate::rt::DecodeError> {
-                let o = crate::rt::decode_object(j, path, "a TreeStats (an object)")?;
-                Ok(TreeStats {
-                    size: crate::rt::decode_field(o, path, "size", &crate::rt::nat_codec())?,
-                    sum: crate::rt::decode_field(o, path, "sum", &crate::rt::int_codec())?,
-                })
-            },
-        )
-    });
-    CODEC.clone()
+    crate::rt::Codec::new(
+        |v: &TreeStats, out: &mut String| {
+            out.push('{');
+            crate::rt::json_key(out, "size");
+            crate::rt::nat_codec().encode_into(&v.size, out);
+            out.push(',');
+            crate::rt::json_key(out, "sum");
+            crate::rt::int_codec().encode_into(&v.sum, out);
+            out.push('}');
+        },
+        |j: &crate::rt::JsonValue, path: &str| -> Result<TreeStats, crate::rt::DecodeError> {
+            let o = crate::rt::decode_object(j, path, "a TreeStats (an object)")?;
+            Ok(TreeStats {
+                size: crate::rt::decode_field(o, path, "size", &crate::rt::nat_codec())?,
+                sum: crate::rt::decode_field(o, path, "sum", &crate::rt::int_codec())?,
+            })
+        },
+    )
 }
 
 impl TreeStats {
@@ -2877,7 +2775,7 @@ impl TreeStats {
     }
 }
 
-/// Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:272)
+/// Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:270)
 pub(crate) fn opt_probe_find(x: List<Option<Option<Nat>>>) -> Option<Option<Option<Nat>>> {
     let mut i = 0;
     loop {
@@ -2895,7 +2793,7 @@ pub(crate) fn opt_probe_find(x: List<Option<Option<Nat>>>) -> Option<Option<Opti
     }
 }
 
-/// Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:272)
+/// Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:270)
 pub(crate) fn opt_probe_foldl(mut x: Nat, x2: List<Option<Nat>>) -> Nat {
     let mut i = 0;
     loop {
@@ -2917,7 +2815,7 @@ pub(crate) fn opt_probe_foldl(mut x: Nat, x2: List<Option<Nat>>) -> Nat {
     }
 }
 
-/// Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:272)
+/// Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:270)
 pub(crate) fn opt_probe_filter_tr_loop(a: List<Option<Nat>>, mut a2: List<Option<Nat>>) -> List<Option<Nat>> {
     let mut i = 0;
     loop {
@@ -2936,7 +2834,7 @@ pub(crate) fn opt_probe_filter_tr_loop(a: List<Option<Nat>>, mut a2: List<Option
     }
 }
 
-/// Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:272)
+/// Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:270)
 pub(crate) fn opt_probe_map_tr_loop(a: List<Option<Option<Nat>>>, mut a2: List<Option<Nat>>) -> List<Option<Nat>> {
     let mut i = 0;
     loop {
@@ -3099,17 +2997,12 @@ pub fn uint_probe(x: UIn) -> UOut {
     }
 }
 
-/// `some (some n)` is `some n`. With `eOpt` and `findC` below, a shape
-/// whose Rust clippy rejected (`question_mark`, `manual_ok_err`,
-/// `map_identity`: audit/fuzz/REPORT.md FZ-14).
-///
 /// Lean: `Fixtures.Fuzz.flatten` (Fixtures/Fuzz.lean:266)
 pub(crate) fn flatten(o: Option<Option<Nat>>) -> Option<Nat> {
-    let val = o?;
-    val
+    o?
 }
 
-/// Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:272)
+/// Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:270)
 pub fn opt_probe(x: OptIn) -> OptOut {
     let x2 = x.xs.clone();
     let x3: List<Option<Nat>> = List::new();
@@ -3130,10 +3023,15 @@ pub fn opt_probe(x: OptIn) -> OptOut {
         let x16 = opt_probe_filter_tr_loop(flat.clone(), x3.clone()).length();
         let x17 = opt_probe_find(x2.clone());
         let x19 = opt_probe_foldl(Nat::from(0), flat.clone());
-        let y3 = x4.clone().ok();
-        let x22 = x.o.clone();
+        let y3 = match x4.clone() {
+            Ok(a4) => Some(a4),
+            Err(a3) => {
+                if a3.is_empty() { Some(None) } else { None }
+            }
+        };
+        let x26 = x.o.clone();
         let jp = |y4: Option<Int>| {
-            let y5 = match x22.clone() {
+            let y5 = match x26.clone() {
                 None => Nat::from(0),
                 Some(val2) => {
                     match val2 {
@@ -3144,8 +3042,8 @@ pub fn opt_probe(x: OptIn) -> OptOut {
                     }
                 }
             };
-            let x26 = x.u;
-            if x26.is_none() {
+            let x30 = x.u;
+            if x30.is_none() {
                 OptOut {
                     xs: x2.clone(),
                     flat: flat.clone(),
@@ -3156,10 +3054,10 @@ pub fn opt_probe(x: OptIn) -> OptOut {
                     e_mapped: y.clone(),
                     e_bound: y2.clone(),
                     e_opt: y3.clone(),
-                    o: x22.clone(),
+                    o: x26.clone(),
                     o_join: y4,
                     o_depth: y5,
-                    u: x26,
+                    u: x30,
                     u_some: false,
                 }
             } else {
@@ -3173,15 +3071,15 @@ pub fn opt_probe(x: OptIn) -> OptOut {
                     e_mapped: y.clone(),
                     e_bound: y2.clone(),
                     e_opt: y3.clone(),
-                    o: x22.clone(),
+                    o: x26.clone(),
                     o_join: y4,
                     o_depth: y5,
-                    u: x26,
+                    u: x30,
                     u_some: true,
                 }
             }
         };
-        match x22.clone() {
+        match x26.clone() {
             None => {
             }
             Some(val6) => {
@@ -3203,7 +3101,7 @@ pub fn opt_probe(x: OptIn) -> OptOut {
     jp2(Ok(y6))
 }
 
-/// Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:314)
+/// Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:312)
 pub fn char_probe(x: CharIn) -> CharOut {
     let s = x.c.to_string();
     let x12 = rt::char_of_nat(&x.n);
@@ -3229,59 +3127,59 @@ pub fn char_probe(x: CharIn) -> CharOut {
     }
 }
 
-/// Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:363)
+/// Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:361)
 pub fn str_probe(x: StrIn) -> StrOut {
-    let x7 = x.c;
-    let x11 = rt::str_chars(&x.s);
+    let x9 = x.c;
+    let x13 = rt::str_chars(&x.s);
     StrOut {
         length: rt::str_length(&x.s),
         bytes: rt::str_utf8_size(&x.s),
-        push: rt::str_push(x.s.clone(), x7),
+        push: rt::str_push(x.s.clone(), x9),
         append: x.s.clone() + &x.p,
-        chars: x11.clone(),
-        rev: x11.clone().reverse().iter().collect::<String>(),
+        chars: x13.clone(),
+        rev: x13.clone().reverse().iter().collect::<String>(),
         split_on: rt::str_split_on(&x.s, &x.p),
         replace: rt::str_replace(&x.s, &x.p, &x.r),
         starts_with: list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_1: char, b_1: char| a_1 == b_1)), rt::str_chars(&x.p), rt::str_chars(&x.s)),
         ends_with: list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_2: char, b_2: char| a_2 == b_2)), rt::str_chars(&x.p).reverse(), rt::str_chars(&x.s).reverse()),
-        contains: rt::str_chars(&x.s).any(|x_1| x_1 == x7),
+        contains: rt::str_chars(&x.s).any(|x_1| x_1 == x9),
         contains_str: rt::str_contains(&x.s, &x.p),
         is_prefix_of: list_is_prefix_of(inst_b_eq_of_decidable_eq(Arc::new(move |a_3: char, b_3: char| a_3 == b_3)), rt::str_chars(&x.p), rt::str_chars(&x.s)),
         take: rt::str_chars(&x.s).take(&x.n).iter().collect::<String>(),
         drop: rt::str_chars(&x.s).drop(&x.n).iter().collect::<String>(),
-        take_end: leanto_impl_string_take_end(&x.s, x.n.clone()),
-        drop_end: leanto_impl_string_drop_end(&x.s, x.n.clone()),
+        take_end: leanto_impl_string_take_end(x.s.clone(), x.n.clone()),
+        drop_end: leanto_impl_string_drop_end(x.s.clone(), x.n.clone()),
         join: rt::str_intercalate(&x.r, &List::cons(x.s.clone(), List::cons(x.p.clone(), List::cons(x.s.clone(), List::new())))),
         lt: x.s < x.p,
         le: !(x.p < x.s),
         eq: x.s == x.p,
         cmp: leanto_impl_string_compare(x.s.clone(), x.p.clone()),
-        to_nat_opt: leanto_impl_string_to_nat_(&x.s),
-        to_int_opt: leanto_impl_string_to_int_(&x.s),
-        trim: leanto_impl_string_trim_ascii_end(&list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&x.s)).iter().collect::<String>()),
-        front: string_slice_front(&x.s),
+        to_nat_opt: leanto_impl_string_to_nat_(x.s.clone()),
+        to_int_opt: leanto_impl_string_to_int_(x.s.clone()),
+        trim: leanto_impl_string_trim_ascii_end(list_drop_while(Arc::new(char_is_whitespace), rt::str_chars(&x.s)).iter().collect::<String>()),
+        front: string_slice_front(x.s.clone()),
         back: string_slice_back(x.s.clone()),
         get: rt::str_get(&x.s, &x.n),
-        find_c: rt::str_find(&x.s, &|c| c == x7, &Nat::from(0)),
+        find_c: rt::str_find(&x.s, &|c| c == x9, &Nat::from(0)).map(|x2| x2 * 2),
     }
 }
 
-/// Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389)
+/// Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:387)
 pub fn strs_probe(x: OpIn) -> Text {
     Text { text: run_strs(x.op, x.s + "|" + &x.p + "|" + &x.r + "|" + &x.n.to_string()) }
 }
 
-/// Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392)
+/// Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:390)
 pub fn pos_probe(x: OpIn) -> Text {
     Text { text: run_pos(x.op, x.s + "|" + &x.p + "|" + &x.n.to_string()) }
 }
 
-/// Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395)
+/// Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:393)
 pub fn cases_probe(x: OpIn) -> Text {
     Text { text: run(x.op, x.s) }
 }
 
-/// Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:444)
+/// Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:442)
 pub fn list_probe(x: ListIn) -> ListOut {
     let y = if x.i <= x.xs.length() { list_insert_idx_tr(x.xs.clone(), x.i.clone(), x.v.clone()) } else { x.xs.clone() };
     let x42 = inst_b_eq_of_decidable_eq(Arc::new(move |a: Nat, b: Nat| a == b));
@@ -3328,7 +3226,7 @@ pub fn list_probe(x: ListIn) -> ListOut {
     }
 }
 
-/// Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:498)
+/// Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:496)
 pub(crate) fn map_step(st: MapSt, op: MapOp) -> MapSt {
     match op {
         MapOp::Insert { k, v } => {
@@ -3372,7 +3270,7 @@ pub(crate) fn map_step(st: MapSt, op: MapOp) -> MapSt {
     }
 }
 
-/// Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:509)
+/// Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:507)
 pub fn map_probe(x: MapIn) -> MapOut {
     let x5: Map<Key, Nat> = Map::new();
     let x9: Map<(String, Nat), Nat> = Map::new();
@@ -3397,7 +3295,7 @@ pub fn map_probe(x: MapIn) -> MapOut {
     }
 }
 
-/// Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:536)
+/// Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:534)
 pub(crate) fn mach_step(st: Mach, op: Nat) -> Mach {
     let x6 = &op >> 4;
     let x9 = op % 16;
@@ -3460,7 +3358,7 @@ pub(crate) fn mach_step(st: Mach, op: Nat) -> Mach {
     }
 }
 
-/// Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:563)
+/// Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:561)
 pub fn alias_probe(x: AliasIn) -> Mach {
     let x6: List<Nat> = List::new();
     let x12: Map<Nat, Nat> = Map::new();
@@ -3476,41 +3374,167 @@ pub fn alias_probe(x: AliasIn) -> Mach {
     }, mach_step)
 }
 
-/// Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:606)
+/// Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:604)
 pub fn echo_rec(r: Rec) -> Rec {
     r
 }
 
-/// Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:611)
+/// Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:609)
 pub fn echo_tree(x: TreeIn) -> TreeIn {
     x
 }
 
-/// Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:613)
+/// Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611)
 pub(crate) fn tree_size(x: Tree) -> Nat {
+    tree_size_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611)
+pub(crate) fn tree_size_loop(x: Tree) -> Nat {
+    let mut frames: List<u64> = List::new();
+    let mut tree_stack: List<Tree> = List::new();
+    let mut nat_stack: List<Nat> = List::new();
+    tree_stack = tree_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = tree_stack.take_last();
+            match x2 {
+                Tree::Leaf => {
+                    if frames.is_empty() {
+                        return Nat::from(0);
+                    } else {
+                        nat_stack = nat_stack.push(Nat::from(0));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Tree::Node { l: l2, r: r2, .. } => {
+                    let l2 = *l2;
+                    let r2 = *r2;
+                    tree_stack = tree_stack.push(r2);
+                    frames = frames.push(1u64);
+                    tree_stack = tree_stack.push(l2);
+                    pc = 0u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let size5 = nat_stack.take_last();
+            let r3 = tree_stack.take_last();
+            nat_stack = nat_stack.push(size5);
+            frames = frames.push(2u64);
+            tree_stack = tree_stack.push(r3);
+            pc = 0u64;
+            continue;
+        } else {
+            let size7 = nat_stack.take_last();
+            let size8 = nat_stack.take_last();
+            if frames.is_empty() {
+                return size8 + 1 + size7;
+            } else {
+                nat_stack = nat_stack.push(size8 + 1 + size7);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611)
+pub(crate) fn tree_size_rec(x: Tree, depth: usize) -> Nat {
     match x {
         Tree::Leaf => Nat::from(0),
         Tree::Node { l, r, .. } => {
-            let l = Arc::unwrap_or_clone(l);
-            let r = Arc::unwrap_or_clone(r);
-            tree_size(l) + 1 + tree_size(r)
+            let l = *l;
+            let r = *r;
+            let size = if depth < 200 { tree_size_rec(l, depth + 1) } else { tree_size_loop(l) };
+            let size2 = if depth < 200 { tree_size_rec(r, depth + 1) } else { tree_size_loop(r) };
+            size + 1 + size2
         }
     }
 }
 
-/// Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:617)
+/// Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615)
 pub(crate) fn tree_sum(x: Tree) -> Int {
+    tree_sum_rec(x, 0)
+}
+
+/// Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615)
+pub(crate) fn tree_sum_loop(x: Tree) -> Int {
+    let mut frames: List<u64> = List::new();
+    let mut tree_stack: List<Tree> = List::new();
+    let mut int_stack: List<Int> = List::new();
+    tree_stack = tree_stack.push(x);
+    let mut pc = 0u64;
+    loop {
+        if pc == 0u64 {
+            let x2 = tree_stack.take_last();
+            match x2 {
+                Tree::Leaf => {
+                    if frames.is_empty() {
+                        return Int::from(0);
+                    } else {
+                        int_stack = int_stack.push(Int::from(0));
+                        pc = frames.last().unwrap();
+                        frames = frames.pop();
+                        continue;
+                    }
+                }
+                Tree::Node { l: l2, v: v2, r: r2 } => {
+                    let l2 = *l2;
+                    let r2 = *r2;
+                    int_stack = int_stack.push(v2);
+                    tree_stack = tree_stack.push(r2);
+                    frames = frames.push(1u64);
+                    tree_stack = tree_stack.push(l2);
+                    pc = 0u64;
+                    continue;
+                }
+            }
+        } else if pc == 1u64 {
+            let sum5 = int_stack.take_last();
+            let r3 = tree_stack.take_last();
+            let v3 = int_stack.take_last();
+            int_stack = int_stack.push(sum5);
+            int_stack = int_stack.push(v3);
+            frames = frames.push(2u64);
+            tree_stack = tree_stack.push(r3);
+            pc = 0u64;
+            continue;
+        } else {
+            let sum7_ = int_stack.take_last();
+            let v4 = int_stack.take_last();
+            let sum8 = int_stack.take_last();
+            if frames.is_empty() {
+                return sum8 + v4 + sum7_;
+            } else {
+                int_stack = int_stack.push(sum8 + v4 + sum7_);
+                pc = frames.last().unwrap();
+                frames = frames.pop();
+                continue;
+            }
+        }
+    }
+}
+
+/// Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615)
+pub(crate) fn tree_sum_rec(x: Tree, depth: usize) -> Int {
     match x {
         Tree::Leaf => Int::from(0),
         Tree::Node { l, v, r } => {
-            let l = Arc::unwrap_or_clone(l);
-            let r = Arc::unwrap_or_clone(r);
-            tree_sum(l) + v + tree_sum(r)
+            let l = *l;
+            let r = *r;
+            let sum = if depth < 200 { tree_sum_rec(l, depth + 1) } else { tree_sum_loop(l) };
+            let sum2 = if depth < 200 { tree_sum_rec(r, depth + 1) } else { tree_sum_loop(r) };
+            sum + v + sum2
         }
     }
 }
 
-/// Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:625)
+/// Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:623)
 pub fn tree_summary(x: TreeIn) -> TreeStats {
     TreeStats { size: tree_size(x.t.clone()), sum: tree_sum(x.t.clone()) }
 }

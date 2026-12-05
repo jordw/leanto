@@ -516,13 +516,87 @@ module Fixtures
 
     # Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:613)
     def tree_size(x)
+      tree_size_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611)
+    def tree_size_loop(x)
+      frames = ::Leanto::Rt.stack_new
+      tree_stack = ::Leanto::Rt.stack_new
+      nat_stack = ::Leanto::Rt.stack_new
+      tree_stack = ::Leanto::Rt.stack_push(tree_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x2 = ::Leanto::Rt.stack_top(tree_stack)
+          tree_stack = ::Leanto::Rt.stack_pop(tree_stack)
+          case x2
+          when Tree::Leaf
+            if frames.empty?
+              return 0
+            else
+              nat_stack = ::Leanto::Rt.stack_push(nat_stack, 0)
+              pc = ::Leanto::Rt.stack_top(frames)
+              frames = ::Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Tree::Node
+            l2 = x2.l
+            r2 = x2.r
+            tree_stack = ::Leanto::Rt.stack_push(tree_stack, r2)
+            frames = ::Leanto::Rt.stack_push(frames, 1)
+            tree_stack = ::Leanto::Rt.stack_push(tree_stack, l2)
+            pc = 0
+            next
+          else
+            ::Leanto::Rt.bad_ctor(x2, "Fixtures.Fuzz.Tree")
+          end
+        elsif pc == 1
+          size5 = ::Leanto::Rt.stack_top(nat_stack)
+          nat_stack = ::Leanto::Rt.stack_pop(nat_stack)
+          r3 = ::Leanto::Rt.stack_top(tree_stack)
+          tree_stack = ::Leanto::Rt.stack_pop(tree_stack)
+          nat_stack = ::Leanto::Rt.stack_push(nat_stack, size5)
+          frames = ::Leanto::Rt.stack_push(frames, 2)
+          tree_stack = ::Leanto::Rt.stack_push(tree_stack, r3)
+          pc = 0
+          next
+        else
+          size7 = ::Leanto::Rt.stack_top(nat_stack)
+          nat_stack = ::Leanto::Rt.stack_pop(nat_stack)
+          size8 = ::Leanto::Rt.stack_top(nat_stack)
+          nat_stack = ::Leanto::Rt.stack_pop(nat_stack)
+          if frames.empty?
+            return size8 + 1 + size7
+          else
+            nat_stack = ::Leanto::Rt.stack_push(nat_stack, size8 + 1 + size7)
+            pc = ::Leanto::Rt.stack_top(frames)
+            frames = ::Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611)
+    def tree_size_rec(x, depth)
       case x
       when Tree::Leaf
         0
       when Tree::Node
         l = x.l
         r = x.r
-        tree_size(l) + 1 + tree_size(r)
+        if depth < 200
+          size = tree_size_rec(l, depth + 1)
+        else
+          size = tree_size_loop(l)
+        end
+        if depth < 200
+          size2 = tree_size_rec(r, depth + 1)
+        else
+          size2 = tree_size_loop(r)
+        end
+        size + 1 + size2
       else
         ::Leanto::Rt.bad_ctor(x, "Fixtures.Fuzz.Tree")
       end
@@ -530,6 +604,77 @@ module Fixtures
 
     # Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:617)
     def tree_sum(x)
+      tree_sum_rec(x, 0)
+    end
+
+    # Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615)
+    def tree_sum_loop(x)
+      frames = ::Leanto::Rt.stack_new
+      tree_stack = ::Leanto::Rt.stack_new
+      int_stack = ::Leanto::Rt.stack_new
+      tree_stack = ::Leanto::Rt.stack_push(tree_stack, x)
+      pc = 0
+      while true
+        if pc == 0
+          x2 = ::Leanto::Rt.stack_top(tree_stack)
+          tree_stack = ::Leanto::Rt.stack_pop(tree_stack)
+          case x2
+          when Tree::Leaf
+            if frames.empty?
+              return 0
+            else
+              int_stack = ::Leanto::Rt.stack_push(int_stack, 0)
+              pc = ::Leanto::Rt.stack_top(frames)
+              frames = ::Leanto::Rt.stack_pop(frames)
+              next
+            end
+          when Tree::Node
+            l2 = x2.l
+            v2 = x2.v
+            r2 = x2.r
+            int_stack = ::Leanto::Rt.stack_push(int_stack, v2)
+            tree_stack = ::Leanto::Rt.stack_push(tree_stack, r2)
+            frames = ::Leanto::Rt.stack_push(frames, 1)
+            tree_stack = ::Leanto::Rt.stack_push(tree_stack, l2)
+            pc = 0
+            next
+          else
+            ::Leanto::Rt.bad_ctor(x2, "Fixtures.Fuzz.Tree")
+          end
+        elsif pc == 1
+          sum5 = ::Leanto::Rt.stack_top(int_stack)
+          int_stack = ::Leanto::Rt.stack_pop(int_stack)
+          r3 = ::Leanto::Rt.stack_top(tree_stack)
+          tree_stack = ::Leanto::Rt.stack_pop(tree_stack)
+          v3 = ::Leanto::Rt.stack_top(int_stack)
+          int_stack = ::Leanto::Rt.stack_pop(int_stack)
+          int_stack = ::Leanto::Rt.stack_push(int_stack, sum5)
+          int_stack = ::Leanto::Rt.stack_push(int_stack, v3)
+          frames = ::Leanto::Rt.stack_push(frames, 2)
+          tree_stack = ::Leanto::Rt.stack_push(tree_stack, r3)
+          pc = 0
+          next
+        else
+          sum7 = ::Leanto::Rt.stack_top(int_stack)
+          int_stack = ::Leanto::Rt.stack_pop(int_stack)
+          v4 = ::Leanto::Rt.stack_top(int_stack)
+          int_stack = ::Leanto::Rt.stack_pop(int_stack)
+          sum8 = ::Leanto::Rt.stack_top(int_stack)
+          int_stack = ::Leanto::Rt.stack_pop(int_stack)
+          if frames.empty?
+            return sum8 + v4 + sum7
+          else
+            int_stack = ::Leanto::Rt.stack_push(int_stack, sum8 + v4 + sum7)
+            pc = ::Leanto::Rt.stack_top(frames)
+            frames = ::Leanto::Rt.stack_pop(frames)
+            next
+          end
+        end
+      end
+    end
+
+    # Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615)
+    def tree_sum_rec(x, depth)
       case x
       when Tree::Leaf
         0
@@ -537,7 +682,17 @@ module Fixtures
         l = x.l
         v = x.v
         r = x.r
-        tree_sum(l) + v + tree_sum(r)
+        if depth < 200
+          sum = tree_sum_rec(l, depth + 1)
+        else
+          sum = tree_sum_loop(l)
+        end
+        if depth < 200
+          sum2 = tree_sum_rec(r, depth + 1)
+        else
+          sum2 = tree_sum_loop(r)
+        end
+        sum + v + sum2
       else
         ::Leanto::Rt.bad_ctor(x, "Fixtures.Fuzz.Tree")
       end
@@ -1782,6 +1937,6 @@ module Fixtures
 
     private_constant :MapSt
 
-    private_class_method :opt_probe_find, :opt_probe_foldl, :opt_probe_filter_tr_loop, :opt_probe_map_tr_loop, :flatten, :map_step, :mach_step, :tree_size, :tree_sum
+    private_class_method :opt_probe_find, :opt_probe_foldl, :opt_probe_filter_tr_loop, :opt_probe_map_tr_loop, :flatten, :map_step, :mach_step, :tree_size, :tree_size_loop, :tree_size_rec, :tree_sum, :tree_sum_loop, :tree_sum_rec
   end
 end

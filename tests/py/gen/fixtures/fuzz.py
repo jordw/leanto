@@ -624,7 +624,7 @@ class TreeStats:
 
 
 def _opt_probe_find(x: tuple[rt.Some[int | None] | None, ...]) -> rt.Some[rt.Some[int | None] | None] | None:
-    """Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `List.find?._at_.Fixtures.Fuzz.optProbe.spec_2` (Fixtures/Fuzz.lean:270)."""
     i: int = 0
     while True:
         if i >= len(x):
@@ -639,7 +639,7 @@ def _opt_probe_find(x: tuple[rt.Some[int | None] | None, ...]) -> rt.Some[rt.Som
 
 
 def _opt_probe_foldl(x: int, x2: tuple[int | None, ...]) -> int:
-    """Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `List.foldl._at_.Fixtures.Fuzz.optProbe.spec_3` (Fixtures/Fuzz.lean:270)."""
     i: int = 0
     while True:
         if i >= len(x2):
@@ -656,7 +656,7 @@ def _opt_probe_foldl(x: int, x2: tuple[int | None, ...]) -> int:
 
 
 def _opt_probe_filter_tr_loop(a: tuple[int | None, ...], a2: tuple[int | None, ...]) -> tuple[int | None, ...]:
-    """Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `List.filterTR.loop._at_.Fixtures.Fuzz.optProbe.spec_1` (Fixtures/Fuzz.lean:270)."""
     a2 = rt.rev_own(a2)
     i: int = 0
     while True:
@@ -673,7 +673,7 @@ def _opt_probe_filter_tr_loop(a: tuple[int | None, ...], a2: tuple[int | None, .
 
 
 def _opt_probe_map_tr_loop(a: tuple[rt.Some[int | None] | None, ...], a2: tuple[int | None, ...]) -> tuple[int | None, ...]:
-    """Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `List.mapTR.loop._at_.Fixtures.Fuzz.optProbe.spec_0` (Fixtures/Fuzz.lean:270)."""
     a2 = rt.rev_own(a2)
     i: int = 0
     while True:
@@ -747,14 +747,11 @@ def _flatten(o: rt.Some[int | None] | None) -> int | None:
         return None
     else:
         val = o.value
-        if val is None:
-            return None
-        else:
-            return val
+        return val
 
 
 def opt_probe(x: OptIn) -> OptOut:
-    """Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:272)."""
+    """Lean: `Fixtures.Fuzz.optProbe` (Fixtures/Fuzz.lean:270)."""
     x2 = x.xs
     x3: tuple[int | None, ...] = ()
     flat = _opt_probe_map_tr_loop(x2, x3)
@@ -780,15 +777,18 @@ def opt_probe(x: OptIn) -> OptOut:
         match x4:
             case rt.Ok(value=a4):
                 y3 = rt.Some(a4)
-            case rt.Err():
-                y3 = None
-        x22 = x.o
+            case rt.Err(error=a3):
+                if a3 == "":
+                    y3 = rt.Some(None)
+                else:
+                    y3 = None
+        x26 = x.o
         def jp(y4: int | None) -> OptOut:
             y5: int
-            if x22 is None:
+            if x26 is None:
                 y5 = 0
             else:
-                val2 = x22.value
+                val2 = x26.value
                 if val2 is None:
                     y5 = 1
                 else:
@@ -797,13 +797,13 @@ def opt_probe(x: OptIn) -> OptOut:
                         y5 = 2
                     else:
                         y5 = 3
-            x26 = x.u
-            if x26 is None:
-                return OptOut(xs=x2, flat=flat, somes=x16, first_some=x17, sum=x19, e=x4, e_mapped=y, e_bound=y2, e_opt=y3, o=x22, o_join=y4, o_depth=y5, u=x26, u_some=False)
+            x30 = x.u
+            if x30 is None:
+                return OptOut(xs=x2, flat=flat, somes=x16, first_some=x17, sum=x19, e=x4, e_mapped=y, e_bound=y2, e_opt=y3, o=x26, o_join=y4, o_depth=y5, u=x30, u_some=False)
             else:
-                return OptOut(xs=x2, flat=flat, somes=x16, first_some=x17, sum=x19, e=x4, e_mapped=y, e_bound=y2, e_opt=y3, o=x22, o_join=y4, o_depth=y5, u=x26, u_some=True)
-        if x22 is not None:
-            val6 = x22.value
+                return OptOut(xs=x2, flat=flat, somes=x16, first_some=x17, sum=x19, e=x4, e_mapped=y, e_bound=y2, e_opt=y3, o=x26, o_join=y4, o_depth=y5, u=x30, u_some=True)
+        if x26 is not None:
+            val6 = x26.value
             if val6 is not None:
                 val7 = val6.value
                 return jp(val7)
@@ -822,7 +822,7 @@ def opt_probe(x: OptIn) -> OptOut:
 
 
 def char_probe(x: CharIn) -> CharOut:
-    """Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:314)."""
+    """Lean: `Fixtures.Fuzz.charProbe` (Fixtures/Fuzz.lean:312)."""
     c = x.c
     s = c
     x12 = rt.char_of_nat(x.n)
@@ -831,33 +831,33 @@ def char_probe(x: CharIn) -> CharOut:
 
 
 def str_probe(x: StrIn) -> StrOut:
-    """Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:363)."""
+    """Lean: `Fixtures.Fuzz.strProbe` (Fixtures/Fuzz.lean:361)."""
     s = x.s
-    x7 = x.c
-    x9 = x.p
-    x11 = tuple(s)
-    x15 = x.r
-    x22 = x.n
-    return StrOut(length=len(s), bytes=rt.string_utf8_size(s), push=s + x7, append=s + x9, chars=x11, rev="".join(x11[::-1]), split_on=rt.string_split_on(s, x9), replace=rt.string_replace(s, x9, x15), starts_with=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_1, b_1: a_1 == b_1), tuple(x9), tuple(s)), ends_with=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_2, b_2: a_2 == b_2), tuple(x9)[::-1], tuple(s)[::-1]), contains=any(x_1 == x7 for x_1 in tuple(s)), contains_str=rt.string_contains(s, x9), is_prefix_of=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_3, b_3: a_3 == b_3), tuple(x9), tuple(s)), take="".join(tuple(s)[:x22]), drop="".join(tuple(s)[x22:]), take_end=leanto_impl_string_take_end(s, x22), drop_end=leanto_impl_string_drop_end(s, x22), join=x15.join((s, x9, s)), lt=s < x9, le=not x9 < s, eq=s == x9, cmp=leanto_impl_string_compare(s, x9), to_nat_opt=leanto_impl_string_to_nat_(s), to_int_opt=leanto_impl_string_to_int_(s), trim=leanto_impl_string_trim_ascii_end("".join(list_drop_while(char_is_whitespace, tuple(s)))), front=string_slice_front(s), back=string_slice_back(s), get=rt.string_get(s, x22), find_c=rt.option_map(lambda x2: x2, rt.string_find(s, lambda c: c == x7, 0)))
+    x9 = x.c
+    x11 = x.p
+    x13 = tuple(s)
+    x17 = x.r
+    x24 = x.n
+    return StrOut(length=len(s), bytes=rt.string_utf8_size(s), push=s + x9, append=s + x11, chars=x13, rev="".join(x13[::-1]), split_on=rt.string_split_on(s, x11), replace=rt.string_replace(s, x11, x17), starts_with=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_1, b_1: a_1 == b_1), tuple(x11), tuple(s)), ends_with=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_2, b_2: a_2 == b_2), tuple(x11)[::-1], tuple(s)[::-1]), contains=any(x_1 == x9 for x_1 in tuple(s)), contains_str=rt.string_contains(s, x11), is_prefix_of=list_is_prefix_of(inst_b_eq_of_decidable_eq(lambda a_3, b_3: a_3 == b_3), tuple(x11), tuple(s)), take="".join(tuple(s)[:x24]), drop="".join(tuple(s)[x24:]), take_end=leanto_impl_string_take_end(s, x24), drop_end=leanto_impl_string_drop_end(s, x24), join=x17.join((s, x11, s)), lt=s < x11, le=not x11 < s, eq=s == x11, cmp=leanto_impl_string_compare(s, x11), to_nat_opt=leanto_impl_string_to_nat_(s), to_int_opt=leanto_impl_string_to_int_(s), trim=leanto_impl_string_trim_ascii_end("".join(list_drop_while(char_is_whitespace, tuple(s)))), front=string_slice_front(s), back=string_slice_back(s), get=rt.string_get(s, x24), find_c=rt.option_map(lambda x2: x2 * 2, rt.string_find(s, lambda c: c == x9, 0)))
 
 
 def strs_probe(x: OpIn) -> Text:
-    """Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:389)."""
+    """Lean: `Fixtures.Fuzz.strsProbe` (Fixtures/Fuzz.lean:387)."""
     return Text(text=run_strs(x.op, x.s + "|" + x.p + "|" + x.r + "|" + rt.nat_repr(x.n)))
 
 
 def pos_probe(x: OpIn) -> Text:
-    """Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:392)."""
+    """Lean: `Fixtures.Fuzz.posProbe` (Fixtures/Fuzz.lean:390)."""
     return Text(text=run_pos(x.op, x.s + "|" + x.p + "|" + rt.nat_repr(x.n)))
 
 
 def cases_probe(x: OpIn) -> Text:
-    """Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:395)."""
+    """Lean: `Fixtures.Fuzz.casesProbe` (Fixtures/Fuzz.lean:393)."""
     return Text(text=run(x.op, x.s))
 
 
 def list_probe(x: ListIn) -> ListOut:
-    """Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:444)."""
+    """Lean: `Fixtures.Fuzz.listProbe` (Fixtures/Fuzz.lean:442)."""
     xs = x.xs
     ys = x.ys
     i = x.i
@@ -881,7 +881,7 @@ def list_probe(x: ListIn) -> ListOut:
 
 
 def _map_step(st: _MapSt, op: MapOp) -> _MapSt:
-    """Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:498)."""
+    """Lean: `Fixtures.Fuzz.mapStep` (Fixtures/Fuzz.lean:496)."""
     match op:
         case Insert(k=k, v=v):
             return replace(st, m=rt.map_insert(st.m, k, v), keys=rt.map_insert(st.keys, k, None), strs=rt.map_insert(st.strs, k.s, None))
@@ -914,7 +914,7 @@ def _map_step(st: _MapSt, op: MapOp) -> _MapSt:
 
 
 def map_probe(x: MapIn) -> MapOut:
-    """Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:509)."""
+    """Lean: `Fixtures.Fuzz.mapProbe` (Fixtures/Fuzz.lean:507)."""
     x5: Mapping[Key, int] = {}
     x9: Mapping[tuple[str, int], int] = {}
     x12: Mapping[Key, None] = {}
@@ -925,7 +925,7 @@ def map_probe(x: MapIn) -> MapOut:
 
 
 def _mach_step(st: Mach, op: int) -> Mach:
-    """Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:536)."""
+    """Lean: `Fixtures.Fuzz.machStep` (Fixtures/Fuzz.lean:534)."""
     x6 = op >> 4
     x9 = rt.nat_mod(op, 16)
     if x9 == 0:
@@ -981,7 +981,7 @@ def _mach_step(st: Mach, op: int) -> Mach:
 
 
 def alias_probe(x: AliasIn) -> Mach:
-    """Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:563)."""
+    """Lean: `Fixtures.Fuzz.aliasProbe` (Fixtures/Fuzz.lean:561)."""
     x3 = x.start
     x6: tuple[int, ...] = ()
     x12: Mapping[int, int] = {}
@@ -989,39 +989,179 @@ def alias_probe(x: AliasIn) -> Mach:
 
 
 def echo_rec(r: Rec) -> Rec:
-    """Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:606)."""
+    """Lean: `Fixtures.Fuzz.echoRec` (Fixtures/Fuzz.lean:604)."""
     return r
 
 
 def echo_tree(x: TreeIn) -> TreeIn:
-    """Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:611)."""
+    """Lean: `Fixtures.Fuzz.echoTree` (Fixtures/Fuzz.lean:609)."""
     return x
 
 
 def _tree_size(x: Tree) -> int:
-    """Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:613)."""
+    """Lean: `Fixtures.Fuzz.Tree.size` (Fixtures/Fuzz.lean:611)."""
+    return _tree_size_rec(x, 0)
+
+
+def _tree_size_loop(x: Tree) -> int:
+    """Lean: `Fixtures.Fuzz.Tree.size.loop` (Fixtures/Fuzz.lean:611)."""
+    frames: tuple[int, ...] = rt.stack_new()
+    tree_stack: tuple[Tree, ...] = rt.stack_new()
+    nat_stack: tuple[int, ...] = rt.stack_new()
+    tree_stack = rt.stack_push(tree_stack, x)
+    pc: int = 0
+    while True:
+        if pc == 0:
+            x2 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            match x2:
+                case Leaf():
+                    if len(frames) == 0:
+                        return 0
+                    else:
+                        nat_stack = rt.stack_push(nat_stack, 0)
+                        pc = rt.stack_top(frames)
+                        frames = rt.stack_pop(frames)
+                        continue
+                case Node(l=l2, r=r2):
+                    tree_stack = rt.stack_push(tree_stack, r2)
+                    frames = rt.stack_push(frames, 1)
+                    tree_stack = rt.stack_push(tree_stack, l2)
+                    pc = 0
+                    continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.Fuzz.Tree")
+        elif pc == 1:
+            size5 = rt.stack_top(nat_stack)
+            nat_stack = rt.stack_pop(nat_stack)
+            r3 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            nat_stack = rt.stack_push(nat_stack, size5)
+            frames = rt.stack_push(frames, 2)
+            tree_stack = rt.stack_push(tree_stack, r3)
+            pc = 0
+            continue
+        else:
+            size7 = rt.stack_top(nat_stack)
+            nat_stack = rt.stack_pop(nat_stack)
+            size8 = rt.stack_top(nat_stack)
+            nat_stack = rt.stack_pop(nat_stack)
+            if len(frames) == 0:
+                return size8 + 1 + size7
+            else:
+                nat_stack = rt.stack_push(nat_stack, size8 + 1 + size7)
+                pc = rt.stack_top(frames)
+                frames = rt.stack_pop(frames)
+                continue
+
+
+def _tree_size_rec(x: Tree, depth: int) -> int:
+    """Lean: `Fixtures.Fuzz.Tree.size.rec` (Fixtures/Fuzz.lean:611)."""
     match x:
         case Leaf():
             return 0
         case Node(l=l, r=r):
-            return _tree_size(l) + 1 + _tree_size(r)
+            size: int
+            if depth < 200:
+                size = _tree_size_rec(l, depth + 1)
+            else:
+                size = _tree_size_loop(l)
+            size2: int
+            if depth < 200:
+                size2 = _tree_size_rec(r, depth + 1)
+            else:
+                size2 = _tree_size_loop(r)
+            return size + 1 + size2
         case _:
             rt.not_a_value(x, "Fixtures.Fuzz.Tree")
 
 
 def _tree_sum(x: Tree) -> int:
-    """Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:617)."""
+    """Lean: `Fixtures.Fuzz.Tree.sum` (Fixtures/Fuzz.lean:615)."""
+    return _tree_sum_rec(x, 0)
+
+
+def _tree_sum_loop(x: Tree) -> int:
+    """Lean: `Fixtures.Fuzz.Tree.sum.loop` (Fixtures/Fuzz.lean:615)."""
+    frames: tuple[int, ...] = rt.stack_new()
+    tree_stack: tuple[Tree, ...] = rt.stack_new()
+    int_stack: tuple[int, ...] = rt.stack_new()
+    tree_stack = rt.stack_push(tree_stack, x)
+    pc: int = 0
+    while True:
+        if pc == 0:
+            x2 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            match x2:
+                case Leaf():
+                    if len(frames) == 0:
+                        return 0
+                    else:
+                        int_stack = rt.stack_push(int_stack, 0)
+                        pc = rt.stack_top(frames)
+                        frames = rt.stack_pop(frames)
+                        continue
+                case Node(l=l2, v=v2, r=r2):
+                    int_stack = rt.stack_push(int_stack, v2)
+                    tree_stack = rt.stack_push(tree_stack, r2)
+                    frames = rt.stack_push(frames, 1)
+                    tree_stack = rt.stack_push(tree_stack, l2)
+                    pc = 0
+                    continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.Fuzz.Tree")
+        elif pc == 1:
+            sum5 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            r3 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            v3 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            int_stack = rt.stack_push(int_stack, sum5)
+            int_stack = rt.stack_push(int_stack, v3)
+            frames = rt.stack_push(frames, 2)
+            tree_stack = rt.stack_push(tree_stack, r3)
+            pc = 0
+            continue
+        else:
+            sum7 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            v4 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            sum8 = rt.stack_top(int_stack)
+            int_stack = rt.stack_pop(int_stack)
+            if len(frames) == 0:
+                return sum8 + v4 + sum7
+            else:
+                int_stack = rt.stack_push(int_stack, sum8 + v4 + sum7)
+                pc = rt.stack_top(frames)
+                frames = rt.stack_pop(frames)
+                continue
+
+
+def _tree_sum_rec(x: Tree, depth: int) -> int:
+    """Lean: `Fixtures.Fuzz.Tree.sum.rec` (Fixtures/Fuzz.lean:615)."""
     match x:
         case Leaf():
             return 0
         case Node(l=l, v=v, r=r):
-            return _tree_sum(l) + v + _tree_sum(r)
+            sum_: int
+            if depth < 200:
+                sum_ = _tree_sum_rec(l, depth + 1)
+            else:
+                sum_ = _tree_sum_loop(l)
+            sum2: int
+            if depth < 200:
+                sum2 = _tree_sum_rec(r, depth + 1)
+            else:
+                sum2 = _tree_sum_loop(r)
+            return sum_ + v + sum2
         case _:
             rt.not_a_value(x, "Fixtures.Fuzz.Tree")
 
 
 def tree_summary(x: TreeIn) -> TreeStats:
-    """Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:625)."""
+    """Lean: `Fixtures.Fuzz.treeSummary` (Fixtures/Fuzz.lean:623)."""
     x2 = x.t
     return TreeStats(size=_tree_size(x2), sum=_tree_sum(x2))
 

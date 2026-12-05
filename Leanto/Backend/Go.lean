@@ -568,7 +568,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_at_drop" => arg 0
   | "list_drop" => arg 0
   | "stack_push" | "stack_pop" => arg 0
-  | "n53_eq" | "n53_lt" | "n53_le" | "i53_eq" | "i53_lt" | "i53_le" => some .bool
+  | "n53_eq" | "n53_lt" | "n53_le" | "i53_eq" | "i53_lt" | "i53_le" | "index_lt" => some .bool
   | "i53_lit" => some (.bounded true)
   | "n53_lit" | "n53_of_nat" | "n53_add" | "n53_sub" | "n53_mul" | "n53_div" | "n53_mod"
   | "n53_min" | "n53_max" | "i53_to_n53" => some (.bounded false)
@@ -959,6 +959,7 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_intercalate", [sep, xs] => rtCall "Intercalate" [← a sep (some .string), ← x xs (some (.list .string))]
   | "index_zero", [] => return .atom "0"
   | "index_add", [i, k] => return bin "+" (← a i (some .index)) (← a k (some .index))
+  | "index_lt", [i, k] => return bin "<" (← a i (some .index)) (← a k (some .index))
   | "list_done", [xs, i] => return bin ">=" (← a i (some .index)) (.call (.atom "len") [← a xs])
   | "list_at", [xs, i] => return .index (primary (← a xs)) (← a i (some .index))
   | "list_drop", [xs, i] => return .sliceFrom (primary (← a xs)) (← a i (some .index))

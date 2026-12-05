@@ -61,10 +61,8 @@ pub(crate) fn walk(s: String, mut p: Nat, mut x: Nat) -> List<String> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let p2 = p_stack.last().unwrap();
-                    p_stack = p_stack.pop();
-                    let s2 = s_stack.last().unwrap();
-                    s_stack = s_stack.pop();
+                    let p2 = p_stack.take_last();
+                    let s2 = s_stack.take_last();
                     let r2 = result;
                     result = List::cons(p2.to_string() + &rt::str_push(String::from(""), rt::str_get(&s2, &p2)), r2);
                     continue;
@@ -79,10 +77,8 @@ pub(crate) fn walk(s: String, mut p: Nat, mut x: Nat) -> List<String> {
                         return result2;
                     } else {
                         depth = depth - 1;
-                        let p3 = p_stack.last().unwrap();
-                        p_stack = p_stack.pop();
-                        let s3 = s_stack.last().unwrap();
-                        s_stack = s_stack.pop();
+                        let p3 = p_stack.take_last();
+                        let s3 = s_stack.take_last();
                         let r3 = result2;
                         result2 = List::cons(p3.to_string() + &rt::str_push(String::from(""), rt::str_get(&s3, &p3)), r3);
                         continue;
@@ -113,8 +109,7 @@ pub(crate) fn walk_back(s: &str, mut p: Nat, mut x: Nat) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let val2 = val_stack.last().unwrap();
-                    val_stack = val_stack.pop();
+                    let val2 = val_stack.take_last();
                     let r2 = result;
                     result = List::cons(val2, r2);
                     continue;
@@ -131,8 +126,7 @@ pub(crate) fn walk_back(s: &str, mut p: Nat, mut x: Nat) -> List<Nat> {
                             return result2;
                         } else {
                             depth = depth - 1;
-                            let val3 = val_stack.last().unwrap();
-                            val_stack = val_stack.pop();
+                            let val3 = val_stack.take_last();
                             let r3 = result2;
                             result2 = List::cons(val3, r3);
                             continue;
@@ -165,10 +159,8 @@ pub(crate) fn walk_slice(sl: String, mut p: Nat, mut x: Nat) -> List<String> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let p2 = p_stack.last().unwrap();
-                    p_stack = p_stack.pop();
-                    let sl2 = sl_stack.last().unwrap();
-                    sl_stack = sl_stack.pop();
+                    let p2 = p_stack.take_last();
+                    let sl2 = sl_stack.take_last();
                     let r2 = result;
                     result = List::cons(p2.to_string() + &rt::str_push(String::from(""), rt::str_get(&sl2, &p2)), r2);
                     continue;
@@ -183,10 +175,8 @@ pub(crate) fn walk_slice(sl: String, mut p: Nat, mut x: Nat) -> List<String> {
                         return result2;
                     } else {
                         depth = depth - 1;
-                        let p3 = p_stack.last().unwrap();
-                        p_stack = p_stack.pop();
-                        let sl3 = sl_stack.last().unwrap();
-                        sl_stack = sl_stack.pop();
+                        let p3 = p_stack.take_last();
+                        let sl3 = sl_stack.take_last();
                         let r3 = result2;
                         result2 = List::cons(p3.to_string() + &rt::str_push(String::from(""), rt::str_get(&sl3, &p3)), r3);
                         continue;
@@ -217,8 +207,7 @@ pub(crate) fn walk_iter(mut it: StringLegacyIterator, mut x: Nat) -> List<String
                     return result;
                 } else {
                     depth = depth - 1;
-                    let it2 = it_stack.last().unwrap();
-                    it_stack = it_stack.pop();
+                    let it2 = it_stack.take_last();
                     let r2 = result;
                     result = List::cons(it2.i.to_string() + &rt::str_push(String::from(""), string_legacy_iterator_curr(it2.clone())), r2);
                     continue;
@@ -238,8 +227,7 @@ pub(crate) fn walk_iter(mut it: StringLegacyIterator, mut x: Nat) -> List<String
                         return result2;
                     } else {
                         depth = depth - 1;
-                        let it3 = it_stack.last().unwrap();
-                        it_stack = it_stack.pop();
+                        let it3 = it_stack.take_last();
                         let r3 = result2;
                         result2 = List::cons(it3.i.to_string() + &rt::str_push(String::from(""), string_legacy_iterator_curr(it3.clone())), r3);
                         continue;
@@ -264,8 +252,7 @@ pub(crate) fn walk_raw(s: &str, mut p: Nat, mut x: Nat) -> List<Nat> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let p2 = p_stack.last().unwrap();
-                    p_stack = p_stack.pop();
+                    let p2 = p_stack.take_last();
                     let r2 = result;
                     result = List::cons(p2, r2);
                     continue;
@@ -280,8 +267,7 @@ pub(crate) fn walk_raw(s: &str, mut p: Nat, mut x: Nat) -> List<Nat> {
                         return result2;
                     } else {
                         depth = depth - 1;
-                        let p3 = p_stack.last().unwrap();
-                        p_stack = p_stack.pop();
+                        let p3 = p_stack.take_last();
                         let r3 = result2;
                         result2 = List::cons(p3, r3);
                         continue;
@@ -312,8 +298,7 @@ pub(crate) fn fields(s: &str, mut p: Nat, mut x: Nat) -> List<String> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let f2 = f_stack.last().unwrap();
-                    f_stack = f_stack.pop();
+                    let f2 = f_stack.take_last();
                     let r2 = result;
                     result = List::cons(f2, r2);
                     continue;
@@ -330,8 +315,7 @@ pub(crate) fn fields(s: &str, mut p: Nat, mut x: Nat) -> List<String> {
                         return result2;
                     } else {
                         depth = depth - 1;
-                        let f3 = f_stack.last().unwrap();
-                        f_stack = f_stack.pop();
+                        let f3 = f_stack.take_last();
                         let r3 = result2;
                         result2 = List::cons(f3, r3);
                         continue;

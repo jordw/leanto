@@ -29,6 +29,11 @@ class Substring_Raw:
 
 
 @dataclass(frozen=True, slots=True)
+class NatCast[R]:
+    nat_cast: Callable[[int], R]
+
+
+@dataclass(frozen=True, slots=True)
 class ToString[A]:
     to_string: Callable[[A], str]
 
@@ -197,6 +202,11 @@ def option_bind[A, B](x: A | None, x2: Callable[[A], B | None]) -> B | None:
 def option_join[A](x: rt.Some[A | None] | None) -> A | None:
     """Lean: `Option.join` (Init/Data/Option/Basic.lean:433)."""
     return option_bind_at_option_t(x, lambda a2: a2)
+
+
+def inst_nat_cast_int() -> NatCast[int]:
+    """Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63)."""
+    return NatCast(nat_cast=lambda n: n)
 
 
 def int_inst_inhabited() -> Inhabited[int]:

@@ -142,10 +142,23 @@ partial def normE : Expr → Expr
   | .lambda ps r b => .lambda ps r (normB b)
   | e => e
 
+/-- `let v := stack_top s; s := stack_pop s` (a frame popped: Unrecurse,
+Machine) as one `stack_take`, which moves the value out: `stack_top` clones
+it, a deep copy for a tree. -/
+partial def takeTops : List Stmt → List Stmt
+  | .let_ v t (.prim "stack_top" [.var s]) :: .assign [(s', .prim "stack_pop" [.var s''])] :: rest =>
+    if s == s' && s == s'' then .let_ v t (.prim "stack_take" [.var s]) :: takeTops rest
+    else .let_ v t (.prim "stack_top" [.var s]) :: takeTops (.assign [(s', .prim "stack_pop" [.var s''])] :: rest)
+  | .var_ v t (.prim "stack_top" [.var s]) :: .assign [(s', .prim "stack_pop" [.var s''])] :: rest =>
+    if s == s' && s == s'' then .var_ v t (.prim "stack_take" [.var s]) :: takeTops rest
+    else .var_ v t (.prim "stack_top" [.var s]) :: takeTops (.assign [(s', .prim "stack_pop" [.var s''])] :: rest)
+  | st :: rest => st :: takeTops rest
+  | [] => []
+
 /-- `normE` on every expression, and `if c { return true } else { return false }`
 as `return c` (clippy's `needless_bool`; `Decidable` lowers to such `if`s). -/
 partial def normB (b : List Stmt) : List Stmt :=
-  b.map fun (st : Stmt) => match st with
+  (takeTops b).map fun (st : Stmt) => match st with
     | .if_ c t e =>
       match normE c, normB t, normB e with
       | c, [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => .return_ c
@@ -1041,14 +1054,14 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | _ => return none
   | "&lam", [_, l] => typeOf l
   | "stack_push", _ | "stack_pop", _ => t0
-  | "n53_eq", _ | "n53_lt", _ | "n53_le", _ | "i53_eq", _ | "i53_lt", _ | "i53_le", _ => return some .bool
+  | "n53_eq", _ | "n53_lt", _ | "n53_le", _ | "i53_eq", _ | "i53_lt", _ | "i53_le", _ | "index_lt", _ => return some .bool
   | "n53_lit", _ | "n53_of_nat", _ | "n53_add", _ | "n53_sub", _ | "n53_mul", _ | "n53_div", _
   | "n53_mod", _ | "n53_min", _ | "n53_max", _ | "i53_to_n53", _ => return some (.bounded false)
   | "i53_lit", _ | "i53_of_int", _ | "i53_of_nat", _ | "i53_add", _ | "i53_sub", _ | "i53_mul", _ | "i53_div", _
   | "i53_mod", _ | "i53_min", _ | "i53_max", _ | "i53_neg", _ | "n53_to_i53", _ => return some (.bounded true)
   | "n53_to_nat", _ => return some .nat
   | "i53_to_int", _ => return some .int
-  | "stack_top", [a] => elem a
+  | "stack_top", [a] | "stack_take", [a] => elem a
   | "nat_eq", _ | "nat_lt", _ | "nat_le", _ | "int_eq", _ | "int_lt", _ | "int_le", _
   | "string_eq", _ | "bool_eq", _ | "enum_eq", _ | "bool_and", _ | "bool_or", _ | "bool_not", _
   | "list_any", _ | "list_all", _ | "list_contains", _ | "list_is_empty", _ | "list_done", _
@@ -1764,6 +1777,7 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "bool_not", [a] => return (s!"!{← v a Ty.bool 17}", 17)
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← v i Ty.index 14} + {← v k Ty.index 15}", 14)
+  | "index_lt", [i, k] => return (s!"{← v i Ty.index 10} < {← v k Ty.index 10}", 9)
   | "list_done", [xs, i] => return (s!"{← v i Ty.index 10} >= {← pl xs}.len()", 9)
   | "list_at", [xs, i] =>
     let s := s!"{← pl xs}[{← v i Ty.index 0}]"
@@ -1822,6 +1836,7 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "stack_new", [] => return (s!"{← useRt "List"}::new()", 19)
   | "stack_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
   | "stack_top", [a] => return (s!"{← pl a}.last().unwrap()", 19)
+  | "stack_take", [a] => return (s!"{← pl a}.take_last()", 19)
   | "stack_pop", [a] => return (s!"{← recv a}.pop()", 19)
   | "list_append", [a, b] => return (s!"{← recv a}.append({← v b})", 19)
   | "array_to_list_aux", [xs, acc] => return (s!"{← recv acc}.append({← v xs})", 19)
@@ -2723,10 +2738,42 @@ def markRecursionOnly (f : FnDecl) : FnDecl :=
   let r (n : String) : String := if only.contains n then "_" ++ n else n
   { f with params := f.params.map fun (n, t) => (r n, t), body := IR.renameBlock r f.body }
 
+/-- Assigns `x` anywhere in `b`? -/
+partial def assignsVar (x : String) (b : List Stmt) : Bool :=
+  b.any fun st => match st with
+    | .assign ts => ts.any (·.1 == x)
+    | .if_ _ t e => assignsVar x t || assignsVar x e
+    | .match_ _ _ arms d => arms.any (fun (.mk _ _ b) => assignsVar x b) || (d.map (assignsVar x)).getD false
+    | .loop b => assignsVar x b
+    | _ => false
+
+/-- In the arm of a `match` on `x` for a constructor without fields, `x`
+read as that constructor (`return x` in `| .leaf => .leaf`, as Lean compiles
+it): otherwise `x` is still used after the `match` and Rust clones the whole
+value to match on it (a deep copy, for a tree). -/
+partial def rebuildNullary (types : Std.HashMap Name TypeDecl) (b : List Stmt) : List Stmt :=
+  b.map fun st => match st with
+    | .match_ (.var x) ty@(.named t _) arms d =>
+      let arms := arms.map fun (.mk c bs body) =>
+        let body := rebuildNullary types body
+        let nullary := match types[t]? with
+          | some (.union _ _ ctors) => ctors.any fun k => k.name == c && k.fields.isEmpty
+          | _ => false
+        if nullary && !assignsVar x body then
+          .mk c bs (IR.substBlock {} ((({} : Std.HashMap String Expr)).insert x (.construct t c [])) body)
+        else .mk c bs body
+      .match_ (.var x) ty arms (d.map (rebuildNullary types))
+    | .match_ sc ty arms d =>
+      .match_ sc ty (arms.map fun (.mk c bs body) => .mk c bs (rebuildNullary types body))
+        (d.map (rebuildNullary types))
+    | .if_ c t e => .if_ c (rebuildNullary types t) (rebuildNullary types e)
+    | .loop body => .loop (rebuildNullary types body)
+    | st => st
+
 def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Rust
   let f := markRecursionOnly (f.uniqueLocals (localIdent (← read).fnIdents))
-  let body0 := normB (inlineProjections f.body)
+  let body0 := normB (inlineProjections (rebuildNullary (← read).types f.body))
   let cl := localClosures body0
   let borrowed := (← read).borrowed
   let (_, body) := liveBlock { cl, borrowed } body0 {} {}
@@ -2901,7 +2948,7 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   -- then true else false`, `'a' ≤ c ∧ c ≤ 'z'` in Lean's own `Char.isLower`, a
   -- `(f ·)` lambda), found by the corpus and the examples. Correctness lints stay on.
   let lib := s!"//! @generated by leanto from `{root}`. Do not edit.\n\n" ++
-    "#![allow(\n    clippy::type_complexity,\n    clippy::if_same_then_else,\n    clippy::let_and_return,\n    clippy::manual_map,\n    clippy::collapsible_if,\n    clippy::collapsible_else_if,\n    clippy::collapsible_match,\n    clippy::needless_bool,\n    clippy::manual_range_contains,\n    clippy::redundant_closure\n)]\n\npub mod rt;\n\n" ++
+    "#![allow(\n    clippy::type_complexity,\n    clippy::if_same_then_else,\n    clippy::let_and_return,\n    clippy::manual_map,\n    clippy::collapsible_if,\n    clippy::collapsible_else_if,\n    clippy::collapsible_match,\n    clippy::needless_bool,\n    clippy::needless_late_init,\n    clippy::manual_range_contains,\n    clippy::redundant_closure\n)]\n\npub mod rt;\n\n" ++
     modTree (mods.toList.map (modPath ·.name)) 0
   -- rust-version: rt.rs uses let-chains (`if let … && let …`), stable since
   -- Rust 1.88; license: the runtime's, which every crate carries (LICENSE)

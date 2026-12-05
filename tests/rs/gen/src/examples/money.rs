@@ -18,8 +18,7 @@ pub fn digits(mut n: Nat) -> List<char> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let n2 = n_stack.last().unwrap();
-                    n_stack = n_stack.pop();
+                    let n2 = n_stack.take_last();
                     let r2 = result;
                     result = r2.append(List::cons(rt::char_of_nat(&(48 + n2 % 10)), List::new()));
                     continue;
@@ -50,10 +49,8 @@ pub fn group_thousands(mut ds: List<char>) -> List<char> {
                     return result;
                 } else {
                     depth = depth - 1;
-                    let ds2 = ds_stack.last().unwrap();
-                    ds_stack = ds_stack.pop();
-                    let x42 = x4_stack.last().unwrap();
-                    x4_stack = x4_stack.pop();
+                    let ds2 = ds_stack.take_last();
+                    let x42 = x4_stack.take_last();
                     let r2 = result;
                     result = r2.append(List::cons(',', ds2.drop(&x42)));
                     continue;

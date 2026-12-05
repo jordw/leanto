@@ -15,6 +15,10 @@ export interface BEq<A> {
   readonly stopPos: bigint;
 }
 
+/** @internal */ export interface NatCast<R> {
+  readonly natCast: ((a0: bigint) => R);
+}
+
 /** @internal */ export interface ToString<A> {
   readonly toString: ((a0: A) => string);
 }
@@ -198,6 +202,11 @@ export type Ordering = "lt" | "eq" | "gt";
 /** Lean: `Option.join` (Init/Data/Option/Basic.lean:433) */
 /** @internal */ export function Option_join<A>(x: rt.Some<A | null> | null): A | null {
   return Option_bind_at_OptionT(x, (a2: A | null): A | null => a2);
+}
+
+/** Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63) */
+/** @internal */ export function instNatCastInt(): NatCast<bigint> {
+  return { natCast: (n: bigint): bigint => n };
 }
 
 /** Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76) */
