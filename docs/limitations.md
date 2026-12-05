@@ -57,7 +57,11 @@ hit the first two items below.
   not Lean's, and go on with the same value.
 - **Deep recursion:** recursion with one recursive call per step becomes a
   loop, at any depth. Two recursive calls on one path (tree recursion) and
-  mutual recursion still use the host's call stack.
+  mutual recursion still use the host's call stack. A tail recursion (or a `for`
+  loop) whose closures capture its parameters stays a recursion in
+  TypeScript, Ruby, Python, Java and Go, whose closures would see the
+  loop's later values; Rust, whose closures capture a clone, runs it as a
+  loop (`Leanto.IR.tailLoops`, audit/rs R5).
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
@@ -89,7 +93,10 @@ hit the first two items below.
   deeper text is a decode error, so a value of a recursive type nested
   deeper than that cannot be decoded. Encoding (`to_json`), `Debug`, `==`
   and dropping a deep value of a recursive type still recurse on the host's
-  stack in Rust (R3/R19 of audit/rs/REPORT.md).
+  stack in Rust (R3/R19 of audit/rs/REPORT.md): dropping a 1,000,000-link
+  chain overflows the main thread's stack. Recursive fields are `Arc`s
+  (a clone is a reference count, as in Lean), but an iterative `Drop`
+  would forbid the moves out of fields that generated `match`es make.
 - **Host values past a bound** (Rust): `Nat53`/`Int53` are `u64`/`i64`, and
   nothing stops a host from passing a value past 2^53 − 1, which no Lean
   value is. Arithmetic then computes Lean's definition on the value as

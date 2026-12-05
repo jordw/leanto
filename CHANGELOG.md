@@ -200,6 +200,19 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Fixed
 
+- Rust (audit/rs R1): `arr.set! i x` (and `eraseIdx!`, a field's `set!`)
+  in a loop no longer copies the whole array: a bounds check or size read
+  before the update no longer keeps it from moving.
+- Rust (R3): values of recursive types are held in `Arc`s instead of
+  `Box`es, so using a subtree twice no longer copies it.
+- Rust, Go, Java (R4): `UIntN` literals in lists, arrays, maps, generic
+  calls and mapped lists compile (they printed as `Nat`).
+- Rust (R5): a loop whose body builds a closure over the loop's variables
+  runs as a loop (it was a recursion that overflowed the stack at 100,000
+  iterations).
+- All languages (R7): `Array.modify` inside a loop no longer stores `()`
+  in the array (a compile error in Rust).
+- Rust (R12): `o.getD []` prints `unwrap_or_default()`, as clippy asks.
 - Rust: `Array.modify` cloned the element before calling `f` while the
   array still held it, so updating an array element of an array of arrays
   (`xs.modify i (·.push x)`) copied that element every time. It is now

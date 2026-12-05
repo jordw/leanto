@@ -7,6 +7,45 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Rust audit fixes in the printer and lowering (2026-12-05, audit/rs
+  R1, R3, R4, R5, R7, R12).** Each with a regression replayed in all six
+  languages unless it is Rust-only.
+  - *R1, `set!` copied the array.* `movable` refused to move `arr` in
+    `rt::panic_unless(i < arr.length(), …, arr.clone().set(…))` because an
+    earlier read borrowed it. A read under a primitive whose result borrows
+    nothing (comparisons, sizes, `contains`) is finished before anything to
+    its right runs, so it no longer blocks a later move; `panic`/
+    `panic_unless` print their value argument owned, and by-value receivers
+    (`xs.set`, `m.insert`, `s + …`) are owned positions, also in a struct
+    literal (a finished read is never printed as its `..base`). The
+    borrow checker verifies every move. `perf.setLoop`, `setField`,
+    `stepLoop` and the new `perf.setFor` now grow as Lean's in Rust.
+  - *R3, recursive fields were `Box`es:* a clone of a subtree copied it
+    whole (probe BoxClone at 10,000 nodes: 1.5 s; now 2 ms, linear;
+    `perf.recShare`). They are `Arc`s, moved out with
+    `Arc::unwrap_or_clone`. Recursive `Drop`/`==` remain (limitations.md).
+  - *R4, untyped literals.* `[1, 2] : List UInt8` printed
+    `Nat::from(1)`: the printers now pass the expected type down (cons
+    tails, push receivers, map keys and values, `map_get_d` keys, a generic
+    call's parameters unified with the expected result first, a list mapped
+    by a closure). Go and Java had the same gaps for the mapped list, the
+    generic call and the map key (Fixtures/Literals.lean).
+  - *R5, a loop whose closures capture its variables stayed recursive.*
+    Turning it into a loop everywhere gave wrong results in TypeScript (the
+    closures saw the last value), so `Lower` still keeps it recursive and a
+    Rust-only IR pass (`tailLoops`) makes it a loop: Rust's `move` closures
+    capture a clone (Fixtures/LoopClosures.lean; 300,000 iterations on a
+    2 MiB thread in tests/rs).
+  - *R7, `Array.modify` in a loop.* Lean's inlined `modifyMUnsafe` stores
+    `unsafeCast ()` in the slot while `f` runs; the IR carried
+    `array_set b i ()` (Rust: `b.set(&i, ())`, TS: `undefined`). Storing
+    `()` changes nothing anyone reads, so the IR drops it
+    (`dropUnitStoresE`; Fixtures/Modify.lean).
+  - *R12.* An empty-collection default prints `unwrap_or_default()`
+    (Fixtures/Defaults.lean, under the fixture crate's clippy gate).
+  - *Not reproduced:* a one-arm `match` failing clippy's `single_match`
+    (probe audit/rs/Probe/Match1.lean: seven shapes, `-D warnings` clean).
+
 - **External review of the Rust backend (2026-12-05).** Eight claims from
   a review (Gemini), each reproduced against Lean before any change.
   (1) Confirmed, fixed: `usesBigint` missed the string position functions
