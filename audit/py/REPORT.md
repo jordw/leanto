@@ -26,6 +26,34 @@ cd tests/py && PYTHONPATH=../../audit/py python3 -m pytest -q -p leakcheck_plugi
 
 `audit/py/gen` is committed so the Python scripts run without the dev image.
 
+## Status (2026-12-05, after the fixes)
+
+| Finding | Status | Commit |
+|---|---|---|
+| F1 big Nat/Int `toString`/JSON | **fixed**: 500-digit chunks (`rt.nat_repr`, `_parse_digits`); vectors `panicStr (2^20000)` | `353c8e97` |
+| F2 host-stack recursion | **partly fixed**: `==`/`hash`/`repr` of recursive types iterative (`rt.deep_eq`…); recursion of generated functions is left to the move off the stack (golden-panda); documented in limitations.md | `2f0b2cab` |
+| F3 `from pkg import __init__` | **fixed**: `from <parent> import <pkg> as alias`; fixture `Fixtures.PyOnly.Pkg.Child.bothLabels` (TypeScript has the same clash: `tsc` rejects an import named like a local, so it is Python-only) | `c33f0914` |
+| F4 type parameter shadows a class | **fixed**: renamed `A_` (`typeVarM`); fixture `Fixtures/PyOnly.lean` | `0655abda` |
+| F5 mypy --strict | **15 of 16 fixed**; the last is a mypy limitation (union in `A \| None`), documented; mypy is not in bin/test (not in the dev image, and not clean) | `5748fd07` |
+| F6 deep JSON → RecursionError | **fixed**: iterative parse/dump fallback, `DecodeError` "nested too deeply"; also decoders' paths were quadratic in depth (fixed) | `5bc936cc` |
+| F7 `_deep` race | **fixed**: limit only ever raised | `edd9c314` |
+| F8 host dicts | **fixed** for map fields and map arguments of exported functions (not inside tuples or type parameters: documented); decoders return `PMap` | `8443d295` |
+| F9 enum list literal | **fixed** with F15's tuple literals | `3a6c86fb` |
+| F10 complete match without `case _` | **fixed**: `rt.not_a_value` raises `TypeError` | `67c694f9` |
+| F11 modules written to one file | **fixed**: located error (also equal ignoring case); `Fixtures/PyClash`, tests/errors/PyClash.txt | `df3c1735` |
+| F12 lone surrogates | **fixed**: encoder raises `ValueError`; negative/`bool` Nat fields documented | `85047b25` |
+| F13 PMap/codec constants | **fixed** in part: lock-free reads of the newest version (13x → 3.4x, get misses 12x → 2x), codecs 3.4x → 2.0x plain json; `dataclasses.replace` unchanged | `73992764` |
+| F14 Python version | **fixed**: README/guide say 3.12+; generated `__init__.py` raises `ImportError` below 3.12 | `e24705ec` |
+| F15 style | list literals **fixed** (F9); helper names from specializations, `while True` loops, `sum(tuple(…))`, builtin-named fields: **open** | — |
+
+External review (Gemini) hypotheses, checked: the UTF-8 cache race is
+**confirmed** and fixed (`Python runtime: the UTF-8 encoding cache…`);
+`_deep` "per node" is half right (only the outermost call changed the
+limit: F7); F3 "a second module object" is **wrong** (it bound the
+`__init__` method-wrapper: `AttributeError`); "a local `_` colliding with
+an unused parameter `_`" is **wrong** (single, nested, two-parameter and
+loop shapes all matched Lean); ">4300-digit ints in the codec" is F1.
+
 ## Ranked findings
 
 Severity key: wrong result / crash / type unsoundness / perf / ergonomics / style.

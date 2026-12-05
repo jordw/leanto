@@ -78,6 +78,26 @@ hit the first two items below.
   then copies.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
+- **Python** (3.12 or later; audit/py/REPORT.md):
+  - Generated functions recurse on Python's stack (limit 1000) where they
+    recurse at all (tree and mutual recursion, above). `==`, `hash` and
+    `repr` of recursive types are iterative, at any depth. The JSON codecs
+    raise the process's recursion limit to 200,000 (never lower it) and read
+    and write JSON nested deeper than Python's `json` goes; values nested
+    deeper than about 35,000 levels fail with `DecodeError` ("nested too
+    deeply").
+  - Host values are not validated beyond their types: a map host code
+    passes is copied once where it enters (a map field of a structure it
+    builds, a map argument of a `@[leanto]` function whose result can hold
+    a map), but not inside a tuple or under a type parameter; a value
+    outside an enum or union raises `TypeError` where a `match` meets it;
+    a `Nat` field accepts a negative `int` or a `bool`.
+  - Encoding a `str` with a lone surrogate (`surrogateescape` file names)
+    raises `ValueError`: a Lean `String` cannot hold one, and the decoders
+    reject it too.
+  - The output passes `pyright --strict` (checked) and `mypy --strict`
+    except where `rt.option_map` and the like get an `Option` of a union
+    type: mypy solves `A | None` against `B | C | None` as `A = object`.
 
 ## Performance
 

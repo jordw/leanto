@@ -96,6 +96,10 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ### Changed
 
+- Python: list literals print as tuple literals; generated code passes
+  `mypy --strict` but for one mypy limitation (docs/limitations.md); the
+  generated package raises a clear `ImportError` below Python 3.12; PMap
+  reads skip the lock (3-6x faster) and codecs call nested codecs directly.
 - The runtime manifests say MIT (as LICENSE does), not Apache-2.0, and
   moved to installable layouts: runtime/go/go.mod (module
   `github.com/jordw/leanto/runtime/go`, was `…/runtime/go/rt`),
@@ -158,6 +162,24 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
   the `Lean` module goes from 126 functions to 61 (TypeScript 1131 lines to
   725, Ruby 1121 to 727, Python 1044 to 660, Rust 1020 to 656, Java 1156 to
   769, Go 1131 to 710), with a new conformance case covering the helpers.
+
+### Fixed
+
+- Python (audit/py/REPORT.md): `toString` and the JSON codecs of a
+  `Nat`/`Int` past 4300 digits (CPython's int ↔ str limit) no longer
+  raise; a module that is also a package is imported correctly under an
+  alias (was `from pkg import __init__`); a type parameter named like a
+  class is renamed (`A_`); deep JSON decodes (iterative fallback past
+  `json`'s C recursion), and hostile nesting is a `DecodeError`, never a
+  `RecursionError`; decoders no longer use memory quadratic in the depth;
+  codecs never lower the process's recursion limit (a race between
+  threads); host `dict`s are copied where they enter and decoded maps are
+  read-only; enum constants in list literals pass pyright; a value outside
+  an enum or union raises `TypeError` instead of returning `None`; two
+  modules that would be one file (`HTTPUtil`, `HttpUtil`) are an error;
+  encoding a lone surrogate raises `ValueError`; `==`/`hash`/`repr` of
+  deep recursive values; the runtime's UTF-8 cache under threads.
+
 
 ## [0.2.0] - 2026-11-30
 
