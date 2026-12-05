@@ -7,20 +7,15 @@ require_relative "../fixtures/lean_lib"
 require_relative "../fixtures/aliasing"
 require_relative "../fixtures/array_loops"
 require_relative "../fixtures/bounded"
-require_relative "../fixtures/collide"
 require_relative "../fixtures/deep"
 require_relative "../fixtures/finite"
 require_relative "../fixtures/generic_option"
-require_relative "../fixtures/globals"
 require_relative "../fixtures/nested_option"
-require_relative "../fixtures/partial"
 require_relative "../fixtures/perf"
-require_relative "../fixtures/printing"
 require_relative "../fixtures/str_pos"
 require_relative "../fixtures/strs"
+require_relative "../fixtures/tree_rec"
 require_relative "../fixtures/trees"
-require_relative "../fixtures/u_sizes"
-require_relative "../fixtures/py_only/pkg/child"
 
 module Fixtures
   module Cases
@@ -32,22 +27,22 @@ module Fixtures
 
     module_function
 
-    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:60)
+    # Lean: `Fixtures.Cases.isClose` (Fixtures/Cases.lean:50)
     def is_close(a)
       a == :close
     end
 
-    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:61)
+    # Lean: `Fixtures.Cases.differ` (Fixtures/Cases.lean:51)
     def differ(a, b)
       a != b
     end
 
-    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:62)
+    # Lean: `Fixtures.Cases.same` (Fixtures/Cases.lean:52)
     def same(a, b)
       a == b
     end
 
-    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:64)
+    # Lean: `Fixtures.Cases.action?` (Fixtures/Cases.lean:54)
     def action?(s)
       s = ::Leanto::Rt.str!(s)
       if s == "stop"
@@ -65,7 +60,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:75)
+    # Lean: `Fixtures.Cases.joinPoints` (Fixtures/Cases.lean:65)
     def join_points(o, m, x, credit)
       ::Leanto::Rt.int!(x)
       ::Leanto::Rt.nat!(credit)
@@ -124,7 +119,7 @@ module Fixtures
       jp2.(x - y6 + 1)
     end
 
-    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:90)
+    # Lean: `Fixtures.Cases.showOpt` (Fixtures/Cases.lean:80)
     def show_opt(o)
       if o.nil?
         "none"
@@ -134,7 +129,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:95)
+    # Lean: `Fixtures.Cases.trees` (Fixtures/Cases.lean:85)
     def trees(w, arg)
       w = ::Leanto::Rt.str!(w)
       arg = ::Leanto::Rt.str!(arg)
@@ -200,7 +195,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:123)
+    # Lean: `Fixtures.Cases.deep` (Fixtures/Cases.lean:113)
     def deep(which, n)
       which = ::Leanto::Rt.str!(which)
       ::Leanto::Rt.nat!(n)
@@ -230,7 +225,7 @@ module Fixtures
       end
     end
 
-    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:141)
+    # Lean: `Fixtures.Cases.run` (Fixtures/Cases.lean:131)
     def run(which, arg)
       which = ::Leanto::Rt.str!(which)
       arg = ::Leanto::Rt.str!(arg)
@@ -628,222 +623,142 @@ module Fixtures
             end
           end
         else
-          if head15 == "trees"
+          if head15 == "rec"
             if tail15.empty?
-              y27 = ["trees", *tail15]
+              y27 = ["rec", *tail15]
             else
               head17 = tail15[0]
               tail17 = tail15.drop(1)
               if tail17.empty?
-                return trees(head17, arg)
+                x331 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
+                if x331.nil?
+                  return ::Fixtures::TreeRec.run_rec(head17, 0)
+                else
+                  val17 = x331
+                  return ::Fixtures::TreeRec.run_rec(head17, val17)
+                end
               else
-                y27 = ["trees", *tail15]
+                y27 = ["rec", *tail15]
               end
             end
           else
-            if head15 == "nested"
+            if head15 == "trees"
               if tail15.empty?
-                y28 = ["nested", *tail15]
+                y28 = ["trees", *tail15]
               else
                 head18 = tail15[0]
                 tail18 = tail15.drop(1)
                 if tail18.empty?
-                  return ::Fixtures::NestedOption.run_nested(head18, arg)
+                  return trees(head18, arg)
                 else
-                  y28 = ["nested", *tail15]
+                  y28 = ["trees", *tail15]
                 end
               end
             else
-              if head15 == "strs"
+              if head15 == "nested"
                 if tail15.empty?
-                  y29 = ["strs", *tail15]
+                  y29 = ["nested", *tail15]
                 else
                   head19 = tail15[0]
                   tail19 = tail15.drop(1)
                   if tail19.empty?
-                    return ::Fixtures::Strs.run_strs(head19, arg)
+                    return ::Fixtures::NestedOption.run_nested(head19, arg)
                   else
-                    y29 = ["strs", *tail15]
+                    y29 = ["nested", *tail15]
                   end
                 end
               else
-                if head15 == "pos"
+                if head15 == "strs"
                   if tail15.empty?
-                    y30 = ["pos", *tail15]
+                    y30 = ["strs", *tail15]
                   else
                     head20 = tail15[0]
                     tail20 = tail15.drop(1)
                     if tail20.empty?
-                      return ::Fixtures::StrPos.run_pos(head20, arg)
+                      return ::Fixtures::Strs.run_strs(head20, arg)
                     else
-                      y30 = ["pos", *tail15]
+                      y30 = ["strs", *tail15]
                     end
                   end
                 else
-                  if head15 == "arrays"
+                  if head15 == "pos"
                     if tail15.empty?
-                      y31 = ["arrays", *tail15]
+                      y31 = ["pos", *tail15]
                     else
                       head21 = tail15[0]
                       tail21 = tail15.drop(1)
                       if tail21.empty?
-                        return ::Fixtures::ArrayLoops.run_arrays(head21, arg)
+                        return ::Fixtures::StrPos.run_pos(head21, arg)
                       else
-                        y31 = ["arrays", *tail15]
+                        y31 = ["pos", *tail15]
                       end
                     end
                   else
-                    if head15 == "generic"
+                    if head15 == "arrays"
                       if tail15.empty?
-                        y32 = ["generic", *tail15]
+                        y32 = ["arrays", *tail15]
                       else
                         head22 = tail15[0]
                         tail22 = tail15.drop(1)
                         if tail22.empty?
-                          return ::Fixtures::GenericOption.run_generic(head22, arg)
+                          return ::Fixtures::ArrayLoops.run_arrays(head22, arg)
                         else
-                          y32 = ["generic", *tail15]
+                          y32 = ["arrays", *tail15]
                         end
                       end
                     else
-                      if head15 == "partial"
+                      if head15 == "generic"
                         if tail15.empty?
-                          y33 = ["partial", *tail15]
+                          y33 = ["generic", *tail15]
                         else
                           head23 = tail15[0]
                           tail23 = tail15.drop(1)
                           if tail23.empty?
-                            return ::Fixtures::Partial.run_partial(head23, arg)
+                            return ::Fixtures::GenericOption.run_generic(head23, arg)
                           else
-                            y33 = ["partial", *tail15]
+                            y33 = ["generic", *tail15]
                           end
                         end
                       else
-                        if head15 == "usize"
+                        if head15 == "alias"
                           if tail15.empty?
-                            y34 = ["usize", *tail15]
+                            y34 = ["alias", *tail15]
                           else
                             head24 = tail15[0]
                             tail24 = tail15.drop(1)
                             if tail24.empty?
-                              return ::Fixtures::USizes.run_u_size(head24, arg)
+                              x377 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
+                              if x377.nil?
+                                return ::Fixtures::Aliasing.run_alias(head24, 0)
+                              else
+                                val18 = x377
+                                return ::Fixtures::Aliasing.run_alias(head24, val18)
+                              end
                             else
-                              y34 = ["usize", *tail15]
+                              y34 = ["alias", *tail15]
                             end
                           end
                         else
-                          if head15 == "print"
+                          if head15 == "perf"
                             if tail15.empty?
-                              y35 = ["print", *tail15]
+                              y35 = ["perf", *tail15]
                             else
                               head25 = tail15[0]
                               tail25 = tail15.drop(1)
                               if tail25.empty?
-                                return ::Fixtures::Printing.run_printing(head25, arg)
+                                x387 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
+                                if x387.nil?
+                                  return ::Fixtures::Perf.run_perf(head25, 0)
+                                else
+                                  val19 = x387
+                                  return ::Fixtures::Perf.run_perf(head25, val19)
+                                end
                               else
-                                y35 = ["print", *tail15]
+                                y35 = ["perf", *tail15]
                               end
                             end
                           else
-                            if head15 == "globals"
-                              if tail15.empty?
-                                y36 = ["globals", *tail15]
-                              else
-                                head26 = tail15[0]
-                                tail26 = tail15.drop(1)
-                                if tail26.empty?
-                                  return ::Fixtures::Globals.run_globals(head26, arg)
-                                else
-                                  y36 = ["globals", *tail15]
-                                end
-                              end
-                            else
-                              if head15 == "collide"
-                                if tail15.empty?
-                                  y37 = ["collide", *tail15]
-                                else
-                                  head27 = tail15[0]
-                                  tail27 = tail15.drop(1)
-                                  if tail27.empty?
-                                    return ::Fixtures::Collide.run_collide(head27, arg)
-                                  else
-                                    y37 = ["collide", *tail15]
-                                  end
-                                end
-                              else
-                                jp3 = ->(y38) { f3.(y38) }
-                                if head15 == "nest"
-                                  if tail15.empty?
-                                    return jp3.(["nest", *tail15])
-                                  else
-                                    head28 = tail15[0]
-                                    tail28 = tail15.drop(1)
-                                    if head28 == "both"
-                                      if tail28.empty?
-                                        x401 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
-                                        if x401.nil?
-                                          y39 = ::Fixtures::PyOnly::Pkg::Child.both_labels(0)
-                                        else
-                                          val17 = x401
-                                          y39 = ::Fixtures::PyOnly::Pkg::Child.both_labels(val17)
-                                        end
-                                      else
-                                        y39 = f3.(["nest", "both", *tail28])
-                                      end
-                                    else
-                                      return jp3.(["nest", *tail15])
-                                    end
-                                    return y39
-                                  end
-                                else
-                                  if head15 == "alias"
-                                    if tail15.empty?
-                                      y40 = ["alias", *tail15]
-                                    else
-                                      head29 = tail15[0]
-                                      tail29 = tail15.drop(1)
-                                      if tail29.empty?
-                                        x414 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
-                                        if x414.nil?
-                                          return ::Fixtures::Aliasing.run_alias(head29, 0)
-                                        else
-                                          val18 = x414
-                                          return ::Fixtures::Aliasing.run_alias(head29, val18)
-                                        end
-                                      else
-                                        y40 = ["alias", *tail15]
-                                      end
-                                    end
-                                  else
-                                    if head15 == "perf"
-                                      if tail15.empty?
-                                        y41 = ["perf", *tail15]
-                                      else
-                                        head30 = tail15[0]
-                                        tail30 = tail15.drop(1)
-                                        if tail30.empty?
-                                          x424 = ::Fixtures::LeanLib.leanto_impl_string_to_nat?(arg)
-                                          if x424.nil?
-                                            return ::Fixtures::Perf.run_perf(head30, 0)
-                                          else
-                                            val19 = x424
-                                            return ::Fixtures::Perf.run_perf(head30, val19)
-                                          end
-                                        else
-                                          y41 = ["perf", *tail15]
-                                        end
-                                      end
-                                    else
-                                      return f3.(x316)
-                                    end
-                                    return f3.(y41)
-                                  end
-                                  return f3.(y40)
-                                end
-                              end
-                              return f3.(y37)
-                            end
-                            return f3.(y36)
+                            return f3.(x316)
                           end
                           return f3.(y35)
                         end

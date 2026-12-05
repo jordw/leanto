@@ -24,6 +24,9 @@ public final class Lean {
   /** Lean: `Substring.Raw` */
   public record Substring_Raw(String str, BigInteger startPos, BigInteger stopPos) {}
 
+  /** Lean: `NatCast` */
+  public record NatCast<R>(Function<BigInteger, R> natCast) {}
+
   /** Lean: `ToString` */
   public record ToString<A>(Function<A, String> toString_) {}
 
@@ -204,6 +207,11 @@ public final class Lean {
   /** Lean: `Option.join` (Init/Data/Option/Basic.lean:433) */
   public static <A> Optional<A> Option_join(Optional<Optional<A>> x) {
     return Option_bind_at_OptionT(x, (Optional<A> a2) -> a2);
+  }
+
+  /** Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63) */
+  public static NatCast<BigInteger> instNatCastInt() {
+    return new NatCast<>((BigInteger n) -> n);
   }
 
   /** Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76) */

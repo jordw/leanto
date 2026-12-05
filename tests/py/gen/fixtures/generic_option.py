@@ -382,11 +382,85 @@ def _tree_insert(x: _Tree[int], x2: int) -> _Tree[int]:
 
 def _tree_to_list[A](x: _Tree[A]) -> tuple[A, ...]:
     """Lean: `Fixtures.GenericOption.Tree.toList` (Fixtures/GenericOption.lean:149)."""
+    return _tree_to_list_rec(x, 0)
+
+
+def _tree_to_list_loop[A](x: _Tree[A]) -> tuple[A, ...]:
+    """Lean: `Fixtures.GenericOption.Tree.toList.loop` (Fixtures/GenericOption.lean:149)."""
+    frames: tuple[int, ...] = rt.stack_new()
+    tree_stack: tuple[_Tree[A], ...] = rt.stack_new()
+    val_list_stack: tuple[tuple[A, ...], ...] = rt.stack_new()
+    val_stack: tuple[A, ...] = rt.stack_new()
+    tree_stack = rt.stack_push(tree_stack, x)
+    pc: int = 0
+    while True:
+        if pc == 0:
+            x2 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            match x2:
+                case _Leaf():
+                    if len(frames) == 0:
+                        return ()
+                    else:
+                        val_list_stack = rt.stack_push(val_list_stack, ())
+                        pc = rt.stack_top(frames)
+                        frames = rt.stack_pop(frames)
+                        continue
+                case _Node(l=l2, v=v2, r=r2):
+                    val_stack = rt.stack_push(val_stack, v2)
+                    tree_stack = rt.stack_push(tree_stack, r2)
+                    frames = rt.stack_push(frames, 1)
+                    tree_stack = rt.stack_push(tree_stack, l2)
+                    pc = 0
+                    continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.GenericOption.Tree")
+        elif pc == 1:
+            to_list5 = rt.stack_top(val_list_stack)
+            val_list_stack = rt.stack_pop(val_list_stack)
+            r3 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            v3 = rt.stack_top(val_stack)
+            val_stack = rt.stack_pop(val_stack)
+            val_list_stack = rt.stack_push(val_list_stack, to_list5)
+            val_stack = rt.stack_push(val_stack, v3)
+            frames = rt.stack_push(frames, 2)
+            tree_stack = rt.stack_push(tree_stack, r3)
+            pc = 0
+            continue
+        else:
+            to_list7 = rt.stack_top(val_list_stack)
+            val_list_stack = rt.stack_pop(val_list_stack)
+            v4 = rt.stack_top(val_stack)
+            val_stack = rt.stack_pop(val_stack)
+            to_list8 = rt.stack_top(val_list_stack)
+            val_list_stack = rt.stack_pop(val_list_stack)
+            if len(frames) == 0:
+                return to_list8 + (v4,) + to_list7
+            else:
+                val_list_stack = rt.stack_push(val_list_stack, to_list8 + (v4,) + to_list7)
+                pc = rt.stack_top(frames)
+                frames = rt.stack_pop(frames)
+                continue
+
+
+def _tree_to_list_rec[A](x: _Tree[A], depth: int) -> tuple[A, ...]:
+    """Lean: `Fixtures.GenericOption.Tree.toList.rec` (Fixtures/GenericOption.lean:149)."""
     match x:
         case _Leaf():
             return ()
         case _Node(l=l, v=v, r=r):
-            return _tree_to_list(l) + (v,) + _tree_to_list(r)
+            to_list: tuple[A, ...]
+            if depth < 200:
+                to_list = _tree_to_list_rec(l, depth + 1)
+            else:
+                to_list = _tree_to_list_loop(l)
+            to_list2: tuple[A, ...]
+            if depth < 200:
+                to_list2 = _tree_to_list_rec(r, depth + 1)
+            else:
+                to_list2 = _tree_to_list_loop(r)
+            return to_list + (v,) + to_list2
         case _:
             rt.not_a_value(x, "Fixtures.GenericOption.Tree")
 
@@ -404,11 +478,97 @@ def _tree_is_leaf[A](x: _Tree[A]) -> bool:
 
 def _tree_map[A, B](f: Callable[[A], B], x: _Tree[A]) -> _Tree[B]:
     """Lean: `Fixtures.GenericOption.Tree.map` (Fixtures/GenericOption.lean:159)."""
+    return _tree_map_rec(f, x, 0)
+
+
+def _tree_map_loop[A, B](f: Callable[[A], B], x: _Tree[A]) -> _Tree[B]:
+    """Lean: `Fixtures.GenericOption.Tree.map.loop` (Fixtures/GenericOption.lean:159)."""
+    frames: tuple[int, ...] = rt.stack_new()
+    tree_stack: tuple[_Tree[A], ...] = rt.stack_new()
+    fn_stack: tuple[Callable[[A], B], ...] = rt.stack_new()
+    tree_stack2: tuple[_Tree[B], ...] = rt.stack_new()
+    val_stack: tuple[A, ...] = rt.stack_new()
+    fn_stack = rt.stack_push(fn_stack, f)
+    tree_stack = rt.stack_push(tree_stack, x)
+    pc: int = 0
+    while True:
+        if pc == 0:
+            x2 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            f2 = rt.stack_top(fn_stack)
+            fn_stack = rt.stack_pop(fn_stack)
+            match x2:
+                case _Leaf():
+                    if len(frames) == 0:
+                        return _Leaf()
+                    else:
+                        tree_stack2 = rt.stack_push(tree_stack2, _Leaf())
+                        pc = rt.stack_top(frames)
+                        frames = rt.stack_pop(frames)
+                        continue
+                case _Node(l=l2, v=v2, r=r2):
+                    fn_stack = rt.stack_push(fn_stack, f2)
+                    val_stack = rt.stack_push(val_stack, v2)
+                    tree_stack = rt.stack_push(tree_stack, r2)
+                    frames = rt.stack_push(frames, 1)
+                    fn_stack = rt.stack_push(fn_stack, f2)
+                    tree_stack = rt.stack_push(tree_stack, l2)
+                    pc = 0
+                    continue
+                case _:
+                    rt.not_a_value(x2, "Fixtures.GenericOption.Tree")
+        elif pc == 1:
+            map5 = rt.stack_top(tree_stack2)
+            tree_stack2 = rt.stack_pop(tree_stack2)
+            r3 = rt.stack_top(tree_stack)
+            tree_stack = rt.stack_pop(tree_stack)
+            v3 = rt.stack_top(val_stack)
+            val_stack = rt.stack_pop(val_stack)
+            f3 = rt.stack_top(fn_stack)
+            fn_stack = rt.stack_pop(fn_stack)
+            tree_stack2 = rt.stack_push(tree_stack2, map5)
+            fn_stack = rt.stack_push(fn_stack, f3)
+            val_stack = rt.stack_push(val_stack, v3)
+            frames = rt.stack_push(frames, 2)
+            fn_stack = rt.stack_push(fn_stack, f3)
+            tree_stack = rt.stack_push(tree_stack, r3)
+            pc = 0
+            continue
+        else:
+            map7 = rt.stack_top(tree_stack2)
+            tree_stack2 = rt.stack_pop(tree_stack2)
+            v4 = rt.stack_top(val_stack)
+            val_stack = rt.stack_pop(val_stack)
+            f4 = rt.stack_top(fn_stack)
+            fn_stack = rt.stack_pop(fn_stack)
+            map8 = rt.stack_top(tree_stack2)
+            tree_stack2 = rt.stack_pop(tree_stack2)
+            if len(frames) == 0:
+                return _Node(l=map8, v=f4(v4), r=map7)
+            else:
+                tree_stack2 = rt.stack_push(tree_stack2, _Node(l=map8, v=f4(v4), r=map7))
+                pc = rt.stack_top(frames)
+                frames = rt.stack_pop(frames)
+                continue
+
+
+def _tree_map_rec[A, B](f: Callable[[A], B], x: _Tree[A], depth: int) -> _Tree[B]:
+    """Lean: `Fixtures.GenericOption.Tree.map.rec` (Fixtures/GenericOption.lean:159)."""
     match x:
         case _Leaf():
             return _Leaf()
         case _Node(l=l, v=v, r=r):
-            return _Node(l=_tree_map(f, l), v=f(v), r=_tree_map(f, r))
+            map_: _Tree[B]
+            if depth < 200:
+                map_ = _tree_map_rec(f, l, depth + 1)
+            else:
+                map_ = _tree_map_loop(f, l)
+            map2: _Tree[B]
+            if depth < 200:
+                map2 = _tree_map_rec(f, r, depth + 1)
+            else:
+                map2 = _tree_map_loop(f, r)
+            return _Node(l=map_, v=f(v), r=map2)
         case _:
             rt.not_a_value(x, "Fixtures.GenericOption.Tree")
 

@@ -353,7 +353,7 @@ partial def primitive (e : IR.Expr) : PM Bool := do
   match e with
   | .var n => return match (← get).locals[n]? with | some (_, boxed) => !boxed | none => true
   | .lit _ => return true
-  | .prim op _ => return (uintOp? op).isSome || op.startsWith "bool_" || op.endsWith "_eq"
+  | .prim op _ => return (uintOp? op).isSome || op == "n53_lit" || op == "i53_lit" || op.startsWith "bool_" || op.endsWith "_eq"
       || op.endsWith "_lt" || op.endsWith "_le"
   | .call f _ => return match (← read).sigs[f]? with
       | some (_, .var _) => false
@@ -634,6 +634,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "stack_pop", [st] => call "stackPop" [st] [ty.getD .unit]
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← expr i 14 (some .index)} + {← expr k 15 (some .index)}", 14)
+  | "index_lt", [i, k] => return (s!"{← expr i 11 (some .index)} < {← expr k 11 (some .index)}", 10)
   | "list_done", [xs, i] => return (s!"{← expr i 11 (some .index)} >= {← expr xs 19}.size()", 10)
   | "list_at", [xs, i] => return (s!"{← expr xs 19}.get({← expr i 1 (some .index)})", 19)
   | "list_drop", [xs@(.var _), i] =>

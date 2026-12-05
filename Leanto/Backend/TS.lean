@@ -451,6 +451,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "stack_pop", [st] => return (s!"{← rt "stackPop"}({← expr st 1})", 20)
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← expr i 11} + {← primIndex k}", 11)
+  | "index_lt", [i, k] => return (s!"{← expr i 10} < {← primIndex k}", 9)
   | "list_done", [xs, i] => return (s!"{← expr i 10} >= {← expr xs 19}.length", 9)
   | "list_at", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]!", 19)
   | "list_drop", [xs, i] => return (s!"{← expr xs 19}.slice({← expr i 1})", 19)

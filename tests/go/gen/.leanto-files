@@ -33,6 +33,7 @@ fixtures/semantics/semantics.go
 fixtures/spike/spike.go
 fixtures/strpos/strpos.go
 fixtures/strs/strs.go
+fixtures/treerec/treerec.go
 fixtures/trees/trees.go
 fixtures/unusedparam/unusedparam.go
 fixtures/updates/updates.go

@@ -27,6 +27,13 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - TypeScript: `rt.mapEquals`, `rt.valueEquals` and `rt.toMap`, to compare
   maps from generated code in host tests: `assert.deepStrictEqual` says any
   two such maps are equal (docs/typescript.md) (TS audit #6).
+- Tree recursion over a recursive type (`l.size + r.size`) and mutual
+  recursion (`isEven`/`isOdd`, evaluators over `mutual` types) no longer
+  use the host's stack below a depth of 200: deeper calls run as a loop
+  with explicit stacks (Leanto/Machine.lean), so a tree 100,000 deep works
+  in every language; shallow calls cost what they did. Mutual tail calls
+  are a loop. Each function of such a group gets two private helpers,
+  `f.rec` and `f.loop` (`f_rec`, `f_loop`, …).
 - Ruby: `sig/*.rbs`, RBS signatures of every generated module (structures
   as `Data` classes, enums as symbol unions, unions as modules their
   constructor classes include, functions and codecs) and of the runtime;

@@ -24,6 +24,12 @@ pub(crate) struct SubstringRaw {
 
 #[derive(Clone)]
 #[allow(dead_code)]
+pub(crate) struct NatCast<R> {
+    pub nat_cast: Arc<dyn Fn(Nat) -> R>,
+}
+
+#[derive(Clone)]
+#[allow(dead_code)]
 pub(crate) struct ToString<A> {
     pub to_string: Arc<dyn Fn(A) -> String>,
 }
@@ -187,6 +193,11 @@ pub(crate) fn option_bind<A: Clone + 'static, B: Clone + 'static>(x: Option<A>, 
 /// Lean: `Option.join` (Init/Data/Option/Basic.lean:433)
 pub(crate) fn option_join<A: Clone + 'static>(x: Option<Option<A>>) -> Option<A> {
     option_bind_at_option_t(x, Arc::new(move |a2: Option<A>| a2) as Arc<dyn Fn(Option<A>) -> Option<A>>)
+}
+
+/// Lean: `instNatCastInt` (Init/Data/Int/Basic.lean:63)
+pub(crate) fn inst_nat_cast_int() -> NatCast<Int> {
+    NatCast { nat_cast: Arc::new(move |n: Nat| Int::from(n)) }
 }
 
 /// Lean: `Int.instInhabited` (Init/Data/Int/Basic.lean:76)
