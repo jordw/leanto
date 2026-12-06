@@ -499,14 +499,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     -- `-(-a)`, not `--a`
     let s ← expr a 16
     return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 16)
-  | "int_div", [a, b] => return (s!"{← rt "int_div"}({← args [a, b]})", 19)
-  | "int_mod", [a, b] => return (s!"{← rt "int_mod"}({← args [a, b]})", 19)
   | "int_of_nat", [a] => exprP a
   | "int_to_nat", [a] => return (s!"{← rt "int_to_nat"}({← expr a 1})", 19)
   | "int_nat_abs", [a] => return (s!"{← expr a 19}.abs", 19)
-  | "nat_sub", [a, b] => return (s!"{← rt "nat_sub"}({← args [a, b]})", 19)
-  | "nat_div", [a, b] => return (s!"{← rt "nat_div"}({← args [a, b]})", 19)
-  | "nat_mod", [a, b] => return (s!"{← rt "nat_mod"}({← args [a, b]})", 19)
   -- `**` binds tighter than unary minus; bitwise operands are parenthesised
   | "nat_pow", [a, b] => return (s!"{← expr a 19} ** {← expr b 18}", 18)
   | "nat_land", [a, b] => return (s!"{← bitOperand a} & {← bitOperand b}", 12)
@@ -573,7 +568,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_range", [n] => return (s!"(0...{← expr n 14}).to_a", 19)
   | "list_head_d", [xs, d] => return (s!"{← rt "head_d"}({← args [xs, d]})", 19)
   | "list_get_bang", [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 19)
-  | "array_set", [xs, i, v] => return (s!"{← rt "array_set"}({← args [xs, i, v]})", 19)
   -- in-place updates of an array nothing else holds (Leanto/InPlace.lean)
   | "array_own", [xs] =>
     -- a literal (`#[a, b]`, `[]`) is a fresh array already (Leanto/Own.lean)
@@ -584,7 +578,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if freshLit xs then return (← expr xs 19, 19) else return (s!"{← expr xs 19}.dup", 19)
   | "array_push_owned", [a, x] => return (s!"{← rt "push_owned"}({← args [a, x]})", 19)
   | "list_append_owned", [a, b] => return (s!"{← rt "append_owned"}({← args [a, b]})", 19)
-  | "array_set_owned", [xs, i, v] => return (s!"{← rt "array_set_owned"}({← args [xs, i, v]})", 19)
   -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
   | "list_rev_own", [xs] | "list_unrev", [xs] => return (s!"{← expr xs 19}.reverse", 19)
   | "array_freeze", [xs] | "strbuf_str", [xs] => exprP xs
@@ -608,7 +601,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_replicate", [n, a] => return (s!"::Array.new({← args [n, a]})", 19)
   -- `o&.then { … }`: nil stays nil
   | "option_map", [f@(.lambda _ _ [.return_ _]), o] => withFn (← expr o 19) "then" [] f "&."
-  | "option_map", [f, o] => return (s!"{← rt "option_map"}({← args [f, o]})", 19)
   | "option_get_d", [o@(.var _), d] => return (s!"{← expr o 19}.nil? ? {← expr d 6} : {← expr o 6}", 5)
   | "option_get_d", [o, d] => return (s!"{← rt "get_d"}({← args [o, d]})", 19)
   | "option_is_some", [o] => return (s!"!{← expr o 19}.nil?", 17)
