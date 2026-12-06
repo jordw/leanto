@@ -25,6 +25,7 @@ import Fixtures.UserInstances
 import Fixtures.JsonNames
 import Fixtures.Fuzz
 import Fixtures.HostStep
+import Fixtures.PairFold
 import Fixtures.HostBoundary
 import Fixtures.GoHost
 

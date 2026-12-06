@@ -445,8 +445,8 @@ def append_owned[A](xs: tuple[A, ...], ys: tuple[A, ...]) -> tuple[A, ...]:
 
 
 def freeze_fields[T](x: T, *paths: str) -> T:
-    """`x` with the lists at the field paths `paths` (`"log"`, `"inner.buf"`)
-    made tuples: a structure whose arrays were updated in place, where
+    """`x` with the lists at the field paths `paths` (`"log"`, `"inner.buf"`;
+    `"fst"`, `"snd"`: a pair's components) made tuples: a structure whose arrays were updated in place, where
     something that does not own them sees it (Leanto/Own.lean, "Python")."""
     for p in paths:
         x = _freeze_at(x, p.split("."))
@@ -457,6 +457,13 @@ def _freeze_at[T](x: T, path: list[str]) -> T:
     if not path:
         return cast(T, tuple(cast(tuple[object, ...], x)))
     f = path[0]
+    if isinstance(x, tuple):
+        # a pair (`fst`, `snd`): a structure is a dataclass, never a tuple,
+        # and a path never goes into an array
+        a, b = cast(tuple[object, object], x)
+        if f == "fst":
+            return cast(T, (_freeze_at(a, path[1:]), b))
+        return cast(T, (a, _freeze_at(b, path[1:])))
     return cast(T, replace(cast(Any, x), **{f: _freeze_at(getattr(x, f), path[1:])}))
 
 
