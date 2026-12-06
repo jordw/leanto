@@ -341,6 +341,26 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   for any leanto change is the regeneration (~1200 gen runs), not the
   checkers, so a one-backend rerun needs shards or more cores to get well
   under 10 minutes.
+- **Arrays in map values (2026-12-06): measured, not done.** The idea
+  (samples/TypeScript FRICTION #6): `m[k]?` lends the array of a map value
+  owned with its map, the matching `m.insert k …` takes it back, anything
+  else revokes, so `{ rs with bookings := rs.bookings.push b }` inserted
+  back under `k` would push in place. Its upper bound on the sample was
+  measured first, by changing the sample's `List` bookings to an `Array`
+  (`push` on request) and hand-patching a scratch copy of the generated
+  `step` to push in place (all the change could do there: confirm and
+  cancel still `filter`/`map` the room's bookings, and every request scans
+  them, `clashes`). Best of 5, µs per event over 10k / 40k events in 20
+  rooms, two runs: `List` as written 8.9–13.7 / 5.9–6.6; `Array`, copying
+  9.7–12.0 / 6.1–7.5; `Array`, in place 7.3–10.3 / 6.5–7.4. The
+  differences are within run-to-run noise, and the sample as written
+  (`List`, `b :: bs`) gets nothing from it; its per-event cost is O(room)
+  whatever the push costs. Not worth the soundness rules (a lend is only
+  safe on paths where nothing else reads the map before the insert; the
+  sample's rejections return `s` itself inside the same arm), so it was not
+  built. Fixtures/MapValues.lean stays as must-not-alias coverage in all six
+  languages (the old value's array, the old map, the value grown under
+  another key, one value under two keys), for whoever tries it next.
 - **Consuming entry points: arguments not consumed, and every language
   (2026-12-06).** The consuming variant owned every array of *every*
   argument (so that a passed-through array stays owned), but the host
