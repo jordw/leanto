@@ -7,13 +7,15 @@
 #      not yet moved into the human-owned Specs/)
 #   1b. tests/lean/*.lean: #guard tests of Leanto.DecodeJson and
 #      Leanto.Workflow (runs, traces, replay verdicts)
-#   2. snapshots: Core IR (tests/ir), located errors (tests/errors: of
-#      lowering, and of codecs leanto gen refuses; tests/errors/ModuleClash.txt:
-#      modules that would share a file),
-#      generated TypeScript (tests/ts/gen) and Ruby (tests/rb/gen), and the
-#      conformance vectors computed by Lean (tests/vectors/*.lean →
-#      tests/vectors/*.json, shared by both languages) must match what is
-#      committed
+#   2. bin/gen core generates what the language tests run on, none of it
+#      committed: Core IR (tests/ir/Fixtures.json), Fixtures in every
+#      language (tests/<lang>/gen, tests/py/pyonly) and the conformance
+#      vectors computed by Lean (tests/vectors/*.lean → tests/vectors/*.json,
+#      shared by every language), whose checksums must match the committed
+#      tests/vectors/SHA256SUMS (a toolchain bump that changes Lean's results
+#      fails here); located errors must match the committed snapshots
+#      (tests/errors: of lowering, and of codecs leanto gen refuses;
+#      tests/errors/ModuleClash.txt: modules that would share a file)
 #   3. tsc (strict) over the generated code and the TS tests
 #   4. the TS behaviour tests (node --test); each --ts-imports style
 #      compiled with a matching tsconfig (tests/imports/run.sh); the
@@ -29,7 +31,7 @@
 #   7. Go: generated code (tests/go/gen) is gofmt-clean
 #      and passes go vet, staticcheck -checks all and go build; then the Go
 #      behaviour tests (go test in tests/go)
-#   8. Java: snapshot (tests/java/gen), javac (also over Fixtures.JavaTypeVars,
+#   8. Java: javac (also over Fixtures.JavaTypeVars,
 #      generated on its own: Java only)
 #      -Xlint:all -Werror, the JUnit 5 tests; two libraries generated with
 #      different --package prefixes on one classpath (tests/java/packages)
@@ -37,14 +39,13 @@
 #      exhaustive exploration) must give the expected verdicts, and its
 #      output must match tests/explore/explore.txt; likewise
 #      tests/explore/kit.sh (leanto-kit, the Raft assumption kit)
-#   9. Python: snapshot of the generated package (tests/py/gen, and
-#      tests/py/pyonly from Fixtures/PyOnly.lean),
-#      pyright --strict over it and
+#   9. Python: the generated package (tests/py/gen, and tests/py/pyonly
+#      from Fixtures/PyOnly.lean), pyright --strict over it and
 #      the tests, every module imported with warnings as errors, pytest
-#  10. Rust: snapshot of the generated crate (tests/rs/gen), cargo clippy
+#  10. Rust: the generated crate (tests/rs/gen), cargo clippy
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
-#      builds, regenerates TS and Ruby (snapshot tests/host/gen) and runs them;
+#      builds, generates TS and Ruby (tests/host/gen) and runs them;
 #      tests/rb/host does the same for Ruby-specific cases (tests/rb/host/gen);
 #      then tests/hardening: the standalone binary refuses a lean-toolchain
 #      naming another toolchain, and never writes or removes outside --out
@@ -57,7 +58,11 @@
 #  14. differential fuzzing, a fixed seed (tests/fuzz/, bin/fuzz): inputs
 #      Lean generates and evaluates, run through every language's generated
 #      code; known open bugs are listed in tests/fuzz/expected.tsv
-# `bin/test --update` rewrites the snapshots instead of comparing them.
+# `bin/test --update` rewrites the committed snapshots (tests/errors,
+# tests/explore/*.txt, the vectors' SHA256SUMS, apps/refund's replay report)
+# instead of comparing them. Generated code is never committed: bin/gen
+# writes it (`bin/test --prepare` runs only that), and bin/gen-diff <rev>
+# shows how it differs from another revision's.
 # `bin/test --perf` runs the scaling benchmarks instead (tests/perf/: a few
 # minutes): how each one's time grows in every language against Lean's, as
 # docs/costs.md expects.
@@ -68,21 +73,12 @@ update=false
 [ "${1:-}" = "--update" ] && update=true
 perf=false
 [ "${1:-}" = "--perf" ] && perf=true
+[ "${1:-}" = "--prepare" ] && exec "$root/bin/gen"
 
 dev() { "$root/bin/dev" "$@"; }
 # a command in the dev package (dev/lakefile.toml), where Examples, Fixtures,
 # Specs and Proofs are built; paths given to it are absolute (/work/...)
 devpkg() { "$root/bin/dev" --dev "$@"; }
-
-# The backends embed runtime/*/, and `leanto init` templates/, with
-# include_str, which Lake's content hashes don't track: rebuild them whenever
-# one of those files changes.
-sum="$(find runtime templates -type f | sort | xargs cat | cksum)"
-if [ "$(cat .lake/runtime.cksum 2>/dev/null)" != "$sum" ]; then
-  rm -rf .lake/build/lib/lean/Leanto/Backend .lake/build/ir/Leanto/Backend .lake/build/bin
-  rm -f .lake/build/lib/lean/Leanto/Scaffold.* .lake/build/ir/Leanto/Scaffold.*
-  mkdir -p .lake && echo "$sum" > .lake/runtime.cksum
-fi
 
 # The package hosts require (lakefile.toml) is the `Leanto` library and the
 # `leanto` command only: everything else is in dev/, so its module names
@@ -99,14 +95,13 @@ for m in Examples Fixtures Specs Proofs Corpus Explore; do
 done
 rm -f .lake/build/bin/leanto-explore*
 
-echo "== lake build (leanto, then dev/)"
-dev lake build 2>&1 | grep -v '^✔' || true
-devpkg lake build 2>&1 | grep -v '^✔' || true
-devpkg lake build >/dev/null
+# lake build (leanto, then dev/), then generate what the tests run on:
+# Fixtures in every language, the Core IR and the vectors (bin/gen)
+"$root/bin/gen" core
 
 # --- perf ---
 # The scaling benchmarks (Fixtures/Perf.lean, tests/perf/benches.tsv) timed
-# in Lean and in every language, on the committed generated code; then
+# in Lean and in every language, on the generated code (bin/gen); then
 # tests/perf/compare.py compares how the times grow (docs/costs.md).
 if $perf; then
   out=.lake/perf
@@ -148,10 +143,7 @@ tmp="$(mktemp -d "$root/.lake/test.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 rel="${tmp#"$root"/}"
 
-echo "== snapshots"
-# Every language is generated from one root, Fixtures (the test inputs and
-# the Examples), so each gets one tree: tests/<lang>/gen.
-devpkg lake exe leanto dump-ir Fixtures > "$tmp/Fixtures.json"
+echo "== snapshots (located errors), vectors (tests/vectors/SHA256SUMS)"
 devpkg lake exe leanto dump-ir Fixtures.Unsupported > /dev/null 2> "$tmp/Unsupported.txt" || true
 # codecs that could not check what the types promise are refused, with located
 # errors (tests/errors/CodecUnsupported.txt); --no-codecs generates the rest
@@ -165,17 +157,6 @@ for l in ts rb py go java rs; do
   then echo "$l: ok"; else echo "$l: failed"; fi >> "$tmp/ModuleClash.txt"
   cat "$tmp/clash.err" >> "$tmp/ModuleClash.txt"
 done
-devpkg lake exe leanto gen Fixtures --to ts --out "/work/$rel/gen" > /dev/null
-devpkg lake exe leanto gen Fixtures --to rb --out "/work/$rel/rbgen" > /dev/null
-# --- go: generate ---
-devpkg lake exe leanto gen Fixtures --to go --out "/work/$rel/gogen" > /dev/null
-# --- end go ---
-# conformance vectors: Lean's own runs, which the generated code must match
-for v in tests/vectors/*.lean; do
-  name="$(basename "$v" .lean | tr '[:upper:]' '[:lower:]')"
-  mkdir -p "$tmp/vectors"
-  devpkg lake env lean --run "/work/$v" > "$tmp/vectors/$name.json"
-done
 
 failed=false
 check() { # check <actual> <snapshot>
@@ -185,19 +166,19 @@ check() { # check <actual> <snapshot>
     failed=true
   fi
 }
-check "$tmp/Fixtures.json" tests/ir/Fixtures.json
 check "$tmp/Unsupported.txt" tests/errors/Unsupported.txt
 check "$tmp/CodecUnsupported.txt" tests/errors/CodecUnsupported.txt
 check "$tmp/ModuleClash.txt" tests/errors/ModuleClash.txt
-check "$tmp/gen" tests/ts/gen
-check "$tmp/rbgen" tests/rb/gen
-# --- go: snapshot ---
-check "$tmp/gogen" tests/go/gen
-# --- end go ---
-# vectors sit next to their Lean generators, so compare file by file
-for v in "$tmp"/vectors/*.json; do
-  check "$v" "tests/vectors/$(basename "$v")"
-done
+# conformance vectors (tests/vectors/*.json, bin/gen): Lean's own runs,
+# which the generated code must match. Only their checksums are committed,
+# so a change in Lean's results (a toolchain bump) or a vector file added or
+# removed shows up here
+(cd tests/vectors && export LC_ALL=C && sha256sum *.json) > "$tmp/SHA256SUMS"
+if $update; then cp "$tmp/SHA256SUMS" tests/vectors/SHA256SUMS
+elif ! diff -u tests/vectors/SHA256SUMS "$tmp/SHA256SUMS"; then
+  echo "tests/vectors: Lean's results differ from tests/vectors/SHA256SUMS (above; a toolchain bump? bin/test --update rewrites it)" >&2
+  failed=true
+fi
 # --- explore ---
 echo "== explore (bounded exhaustive exploration: tests/explore/run.sh)"
 dev sh tests/explore/run.sh > "$tmp/explore.txt"
@@ -231,62 +212,45 @@ echo "== every runtime installed from the repository's layout, offline (tests/ru
 dev sh tests/runtimes/fetch.sh "$rel"
 LEANTO_DEV_NETWORK=none dev sh tests/runtimes/run.sh "$rel"
 
-echo "== demo site (demo/build: the generated TS compiles into every page)"
-demo/build "$tmp/site" > /dev/null
-if grep -l -e '/\*SRC:' -e '<!--NAV-->' -e '/\*COMMON\*/' -e '/\*BUNDLE' "$tmp"/site/*.html; then
-  echo "demo pages with unreplaced placeholders (above)" >&2; exit 1
-fi
-
 echo "== ruby -wc"
 # `ruby -wc` exits 0 on warnings: fail on any output on stderr
 dev sh -c 'status=0; for f in $(find "$1" -name "*.rb" | sort); do
   out="$(ruby -wc "$f" 2>&1 >/dev/null)" || status=1
   if [ -n "$out" ]; then echo "$out"; status=1; fi
-done; exit $status' sh "$rel/rbgen"
+done; exit $status' sh tests/rb/gen
 
 echo "== minitest"
 dev ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
 echo "== rbs validate (sig/), and minitest again with RBS's runtime type checks"
-dev rbs -I "$rel/rbgen/sig" validate > /dev/null
-dev env RBS_TEST_TARGET='Fixtures::*,Examples::*' RBS_TEST_OPT="-I $rel/rbgen/sig" RBS_TEST_LOGLEVEL=error \
+dev rbs -I tests/rb/gen/sig validate > /dev/null
+dev env RBS_TEST_TARGET='Fixtures::*,Examples::*' RBS_TEST_OPT="-I tests/rb/gen/sig" RBS_TEST_LOGLEVEL=error \
   ruby -rrbs/test/setup -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
 # --- rust ---
-# The generated crate (tests/rs/gen, a snapshot like tests/ts/gen) must build
+# The generated crate (tests/rs/gen, written by bin/gen) must build
 # with no warnings and pass `cargo clippy -D warnings`; the tests crate
 # (tests/rs, a workspace holding both) replays the same expectations and
 # vectors as the TS and Ruby tests. Build output stays in .lake/rs-target.
-echo "== rust: snapshot"
-devpkg lake exe leanto gen Fixtures --to rs --out "/work/$rel/rsgen" > /dev/null
-check "$tmp/rsgen" tests/rs/gen
 # --- go ---
 echo "== gofmt, go vet, staticcheck, go build"
 # one container: the Go build cache lives only as long as it
 # (the generated tree is module leanto.gen)
 dev sh -c 'set -e
-  for d in "$1/gogen" /work/tests/go; do
+  for d in /work/tests/go/gen /work/tests/go; do
     cd "$d"; out="$(gofmt -l .)"; if [ -n "$out" ]; then echo "not gofmt-clean: $out"; exit 1; fi
     go vet ./... && staticcheck -checks all ./... && go build ./...
   done
   echo "== go test"
-  go test -count=1 ./...' sh "/work/$rel"
+  go test -count=1 ./...' sh
 # --- end go ---
 # --- java ---
-# Generated Java: snapshot (tests/java/gen), javac -Xlint:all -Werror over the
-# generated code and the tests, then the JUnit 5 tests (console launcher in
-# the dev image).
-echo "== java snapshot"
-devpkg lake exe leanto gen Fixtures --to java --out "/work/$rel/javagen" > /dev/null
-check "$tmp/javagen" tests/java/gen
+# Generated Java (tests/java/gen, written by bin/gen): javac -Xlint:all
+# -Werror over the generated code and the tests, then the JUnit 5 tests
+# (console launcher in the dev image).
 # Java only: types named like type parameters (Fixtures/JavaTypeVars.lean),
 # compiled on its own below
 devpkg lake exe leanto gen Fixtures.JavaTypeVars --to java --out "/work/$rel/javatv" > /dev/null
 # --- python ---
-echo "== python: snapshot"
-devpkg lake exe leanto gen Fixtures --to py --out "/work/$rel/pygen" > /dev/null
-check "$tmp/pygen" tests/py/gen
-# shapes only Python is tested on so far (Fixtures/PyOnly.lean)
-devpkg lake exe leanto gen Fixtures.PyOnly --to py --out "/work/$rel/pyonly" > /dev/null
-check "$tmp/pyonly" tests/py/pyonly
+echo "== python: a module clash is refused (tests/errors/PyClash.txt)"
 # two modules that would be one Python file: an error, not one file over
 # the other (Fixtures/PyClash.lean)
 if devpkg lake exe leanto gen Fixtures.PyClash --to py --out "/work/$rel/pyclash" > /dev/null 2> "$tmp/PyClash.txt"; then
@@ -322,7 +286,7 @@ rs "cargo test -q --locked"
 echo "== javac -Xlint:all -Werror"
 dev sh -c 'set -e
   jc() { javac --release 21 -Xlint:all -Werror -encoding UTF-8 "$@"; }
-  jc -d "$1/jout" $(find "$1/javagen" -name "*.java" | sort)
+  jc -d "$1/jout" $(find tests/java/gen -name "*.java" | sort)
   jc -d "$1/jtvout" $(find "$1/javatv" -name "*.java" | sort)
   jc -cp "$1/jout:$JUNIT_JAR" -d "$1/jout" tests/java/*.java' sh "$rel"
 echo "== junit"
@@ -347,11 +311,11 @@ echo "== visibility (@[leanto] is the API: tests/visibility.sh)"
 dev bash tests/visibility.sh
 # --- host ---
 echo "== host project (leanto as a Lake dependency: tests/host/run.sh)"
-if $update; then dev sh tests/host/run.sh --update; else dev sh tests/host/run.sh; fi
+dev sh tests/host/run.sh
 # --- end host ---
 # --- rb host ---
 echo "== ruby host project (Lean names that collide with Ruby's, two libraries: tests/rb/host/run.sh)"
-if $update; then dev sh tests/rb/host/run.sh --update; else dev sh tests/rb/host/run.sh; fi
+dev sh tests/rb/host/run.sh
 # --- end rb host ---
 echo "== hardening (lean-toolchain, --out, module arguments: tests/hardening/run.sh)"
 dev sh tests/hardening/run.sh
@@ -365,4 +329,10 @@ if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/r
 echo "== apps/refund (a workflow with effects; leanto replay: apps/refund/run.sh)"
 if $update; then dev sh apps/refund/run.sh --update; else dev sh apps/refund/run.sh; fi
 # --- end apps ---
+# (after apps/billing/run.sh, which generates the billing portal's code)
+echo "== demo site (demo/build: the generated TS compiles into every page)"
+demo/build "$tmp/site" > /dev/null
+if grep -l -e '/\*SRC:' -e '<!--NAV-->' -e '/\*COMMON\*/' -e '/\*BUNDLE' "$tmp"/site/*.html; then
+  echo "demo pages with unreplaced placeholders (above)" >&2; exit 1
+fi
 echo "all checks passed"

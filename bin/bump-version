@@ -7,10 +7,9 @@
 #
 # The places are PLACES below (the version leanto, each runtime and each
 # manifest name, which leanto checks when it builds; the install snippets in
-# the docs) and SNAPSHOTS (generated files that embed a runtime: bin/test
-# compares them with what leanto generates, so a bump that misses one fails
-# there). Every other tracked file that names the current version must be in
-# EXCLUDE (history: CHANGELOG.md, findings, audit reports), or --check (and
+# the docs). Generated code is not committed (bin/gen writes it), so a bump
+# has none to rewrite. Every other tracked file that names the current
+# version must be in EXCLUDE (history: CHANGELOG.md, findings, audit reports), or --check (and
 # the bump itself) stops: add it to PLACES or EXCLUDE.
 #
 # A line that tells history ("the first release after 0.2.0", "the tag
@@ -47,14 +46,6 @@ docs/guide.md
 docs/typescript.md
 tests/runtimes/rb/Gemfile
 init.sh'
-
-# Generated files (copies of a runtime): changed when they name the version.
-# Shell patterns over tracked paths.
-SNAPSHOTS='tests/*/gen/*
-tests/*/*/gen/*
-tests/*/*/*/gen/*
-tests/py/pyonly/*
-apps/*/gen/*'
 
 # Never changed: the version here is history.
 EXCLUDE='CHANGELOG.md
@@ -163,7 +154,7 @@ if [ "$old" = "$new" ]; then
   exit 0
 fi
 
-# The files to change: PLACES, plus snapshots naming the version.
+# The files to change: PLACES.
 : > "$tmp/files"
 echo "$PLACES" | while IFS= read -r f; do
   if [ ! -f "$f" ]; then echo "MISSED: $f is in PLACES but does not exist" >&2; echo "$f" >> "$tmp/gone"
@@ -173,8 +164,7 @@ done
 while IFS= read -r f; do
   if matches "$f" "$PLACES"; then :
   elif matches "$f" "$EXCLUDE"; then :
-  elif matches "$f" "$SNAPSHOTS"; then echo "$f" >> "$tmp/files"
-  else problem "$f names $old but is in neither PLACES, SNAPSHOTS nor EXCLUDE (bin/bump-version)"; grep -nF -e "$old" -e "$oldid" "$f" | sed 's/^/    /' >&2
+  else problem "$f names $old but is in neither PLACES nor EXCLUDE (bin/bump-version)"; grep -nF -e "$old" -e "$oldid" "$f" | sed 's/^/    /' >&2
   fi
 done < "$tmp/naming"
 

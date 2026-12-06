@@ -24,7 +24,7 @@ bin/dev sh -c 'cd audit/py && pyright'    # F3, F4, F9 on the probes (pyright st
 cd tests/py && PYTHONPATH=../../audit/py python3 -m pytest -q -p leakcheck_plugin   # builder-leak check (negative)
 ```
 
-`audit/py/gen` is committed so the Python scripts run without the dev image.
+`audit/py/gen` is not committed: run `audit/py/probe/run.sh` first.
 
 ## Status (2026-12-05, after the fixes)
 

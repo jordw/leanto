@@ -2,7 +2,8 @@
 # leanto in your project"). It is laid out as a host project would be: a
 # Lean project requiring leanto (by path here, by git in a real repo), its
 # logic in Billing/, specs and proofs beside it, the generated TypeScript
-# and Ruby committed under gen/, and the host code using them under host/.
+# and Ruby under gen/ (committed in a host repo; written by run.sh here), and
+# the host code using them under host/.
 # apps/billing/run.sh builds and checks all of it; bin/test runs it.
 name = "billing"
 defaultTargets = ["Billing", "Specs", "Proofs"]
