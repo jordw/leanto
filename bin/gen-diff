@@ -31,7 +31,7 @@ for a in "$@"; do
     *) [ -z "$target" ] || { echo "bin/gen-diff: one <rev> or <dir>" >&2; exit 2; }; target="$a" ;;
   esac
 done
-[ -n "$target" ] || { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ -n "$target" ] || { sed -n '2,/^set -e/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 out="$root/.lake/gen-diff"
 mkdir -p "$out"
