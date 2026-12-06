@@ -423,6 +423,63 @@ are no Lean value. Generated code assumes it never gets one:
   10^6–10^7 levels, and exceeding it ends the process (not a panic);
   compiled Lean goes about ten times deeper.
 
+### Python: values the host makes
+
+Python does not check types at run time, so leanto checks what host code
+passes in, where it enters, and raises `rt.InvalidValueError` (both a
+`ValueError` and a `TypeError`) naming where the bad value was, instead of
+computing an answer no Lean value gives:
+
+```
+leanto: Order.items[1].qty: -1 is not a Nat (an int ≥ 0)
+leanto: total(xs)[2]: True is not a Nat (an int ≥ 0)
+leanto: shout(s): 'caf\udce9' is not a String: it has a lone surrogate (U+DCE9 at index 3)
+```
+
+- **Where.** A dataclass your code constructs (`Item(name="pen", qty=2)`)
+  checks its fields in `__post_init__` (so does `dataclasses.replace`); a
+  `@[leanto]` function checks its arguments. Nested values are checked:
+  the elements of tuples, options, pairs, the keys and values of maps,
+  and the fields a generic type's arguments fix (`Box[int]` as a
+  parameter checks `box.val`). A structure is checked when it is made, so
+  checking stops at one. A callback you pass has each result checked.
+- **What.** A `Nat` is an `int` ≥ 0 (not a `bool`), an `Int` an `int`,
+  `UInt8`…`UInt64` in range, `Fin n` below `n`, a `List`/`Array` a
+  `tuple` (a `list` is refused, not converted), an enum one of its
+  strings, a union one of its classes, a `String` a `str` without lone
+  surrogates (a `surrogateescape` file name has them: decode it with
+  `errors="replace"` or reject it), a `Char` one code point, and a
+  structure's invariants (proof fields, `Fin`/`Vector` bounds) hold, as
+  the JSON decoders check them.
+- **Maps.** A `dict` is copied into leanto's own persistent map (`PMap`) on
+  the way in, at any depth, so changing your `dict` afterwards changes
+  nothing. A map generated code returned is taken as it is: pass maps back
+  as you got them. (`rt.PMap(...)` built by hand is not checked: build a
+  `dict`.)
+- **Cost.** O(1) for a structure, O(n) for a tuple or `dict` of n
+  elements (in C for numbers and strings, about 30 ns an element); a tuple
+  of 64 elements or more that passed a check is remembered (the last 8 per
+  type), so calling `f(xs, i)` in a loop checks `xs` once. docs/costs.md,
+  "Host values", has the measurements.
+- **Inside.** Generated code skips the checks: it constructs with
+  `Cls.unchecked(...)` and calls `f_unchecked`, the twin of a `@[leanto]`
+  function that other generated code calls. They are for values Lean
+  made; neither is in `__all__`.
+- **Recursion.** Importing generated code changes nothing. A function that
+  can recurse on the host stack (recursion through a lambda, or a tree
+  past Leanto/Machine.lean's 200 levels) and the codecs raise the
+  recursion limit to 200,000 while they run and restore it when the last
+  such call in any thread returns (`with rt.deep:`). Such functions call
+  their callbacks from Python, never from C, whose own limit is a few
+  thousand, so they recurse as deep as Lean: 20,000 levels through
+  `xs.map fun x => f x` is tested.
+- **Names.** A field named like a builtin the annotations use (`str`,
+  `int`, `bool`, `tuple`, `list`, `object`, `rt`) or `unchecked` gets a
+  `_` (`str_`), so `typing.get_type_hints` (dataclass tools, pydantic)
+  reads the annotations right; its JSON key stays Lean's (`"str"`).
+- **Type checkers.** The generated code and the runtime pass both
+  `pyright --strict` and `mypy --strict` (bin/test runs both).
+
 ### Several Java libraries in one application
 
 Java packages are global to a classpath. By default the generated packages
