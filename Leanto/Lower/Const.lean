@@ -689,6 +689,13 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   -- the map's type was checked where it was lowered
   if let some base := specBase? n then
     if let some op := mapPrims.lookup base then return .prim op vargs
+    -- `alter`/`modify` specialised to their function (in a loop's stored
+    -- LCNF): the function is inlined, even partly evaluated, into the
+    -- specialisation's bucket code, and no argument is left to pass
+    if let .str p op := base then
+      if (op == "alter" || op == "modify") &&
+          (p == `Std.DHashMap.Internal.Raw₀.Const || p == `Std.DHashMap.Internal.Raw₀) then
+        throwError "`HashMap.{op}` in a `for` loop (or another `do` block) is not supported yet: there Lean specialises `{op}` to the function it is given (`{n}`), which inlines the function into Lean's own hash table code and leaves none to translate. Outside a `do` block it is supported: fold instead of looping (`xs.foldl (fun m x => m.{op} x f) m`), or use `getD`/`get?` with `insert` and `erase`"
   if (`Std.HashMap).isPrefixOf n || (`Std.DHashMap).isPrefixOf n then
     let key := args[0]?.bind fun | .type t _ => some t | _ => none
     if let some k := key then
@@ -696,7 +703,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
         throwError "`{n}` on keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
     if mapOrdered.contains n then
       throwError "`{n}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)"
-    throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter`, `modify`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `ofList`, `ofArray`, `insertMany`"
+    throwError "`{n}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter` and `modify` (outside `do` blocks), `∪`, `∩`, `\\`, `filter`, `all`, `any`, `ofList`, `ofArray`, `insertMany`"
   if isExtern env n then
     throwError "`{n}` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet"
   match env.find? n with

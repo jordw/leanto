@@ -312,9 +312,13 @@ hit the first two items below.
   `insertIdx`), `Array.pop`, `String.toUpper`/`toLower`/`capitalize`/`map`,
   `String.quote`, an `Option` inside string interpolation (`s!"{some n}"`),
   `Int8`…`Int64`, and `HashMap` keys of type `Option`, `List` or a union.
-  `HashMap.alter` and `modify` are rejected when Lean specialises them
-  inside a loop (`…Const.modify._at_…spec_0 has no native mapping`), though
-  the message lists them as supported (audit/rb/REPORT.md #21).
+  `HashMap.alter` and `modify` in a `for` loop or another `do` block are
+  rejected, with a message that says so: there Lean specialises them to
+  the function they are given, inlining it into its own hash table code,
+  so no function is left to translate. Outside a `do` block they are
+  supported: fold instead (`xs.foldl (fun m x => m.alter x f) m`), or use
+  `getD`/`get?` with `insert` and `erase` (audit/rb/REPORT.md #21;
+  Fixtures/Batch14.lean).
 - **Python** (3.12 or later; audit/py/REPORT.md; [guide.md](guide.md#python-values-the-host-makes)):
   - Tree recursion over a recursive type and mutual recursion run as a
     loop past a depth of 200 (Leanto/Machine.lean), so they need no stack.
