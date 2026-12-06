@@ -1268,7 +1268,8 @@ def fnDecl (f : FnDecl) : PM String := do
     let cast ← if checked.any (·.2.2.isSome) then useStd "cast" else pure "cast"
     let calls := checked.map fun (x, c, copy) => match copy with
       | none => s!"        {c}({x})\n"
-      | some t => s!"        {x} = {cast}({t}, {c}({x}))\n"
+      -- (the type as a string: `Mapping[int, int]` would be built on every call)
+      | some t => s!"        {x} = {cast}({strLit t}, {c}({x}))\n"
     let args := checked.map fun (x, c, _) => s!"({strLit x}, {c}, {x})"
     let args := s!"({", ".intercalate args}{if args.length == 1 then "," else ""})"
     -- (`except … as e` unbinds `e`: not a parameter's name)
