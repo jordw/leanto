@@ -55,7 +55,7 @@ git diff --stat
 | `tests/runtimes/rb/Gemfile` | the tag of the gem (`tests/runtimes/run.sh` points it at a local copy) |
 | generated snapshots: `tests/*/gen`, `tests/py/pyonly`, `tests/rb/host/gen`, `tests/host/gen`, `apps/billing/gen` | the runtime copied next to generated code |
 
-It leaves alone `CHANGELOG.md`, `docs/findings.md`, `audit/` and every line
+It leaves alone `CHANGELOG.md`, `changes/`, `docs/findings.md`, `audit/` and every line
 that tells history ("after 0.2.0", "predates"). It stops, changing nothing,
 when another tracked file names the old version (add that file to `PLACES`,
 `SNAPSHOTS` or `EXCLUDE` in the script), when a place no longer names it,
@@ -71,9 +71,19 @@ in `docs/typescript.md` whether `@leanto/runtime` is on npm (step 6).
 
 ## 3. Changelog
 
-In `CHANGELOG.md`, rename `## [Unreleased]` to `## [$V] - <today>` and add
-an empty `## [Unreleased]` above it. The release workflow publishes that
-section as the release notes and fails without it. Check:
+Each change since the last release is a fragment in `changes/`
+(changes/README.md). Fold them into `CHANGELOG.md`:
+
+```sh
+bin/changelog            # checks every fragment, prints the section; changes nothing
+bin/changelog "$V"       # writes "## [$V] - <today, UTC>" above the last release; deletes the fragments
+git diff --stat CHANGELOG.md changes/
+```
+
+Read the section through once: fragments are written by different changes,
+so merge entries that say the same thing and fill the "Breaking changes"
+intro if it needs more than the default sentence. The release workflow
+publishes that section as the release notes and fails without it. Check:
 
 ```sh
 awk -v v="$V" 'index($0, "## [" v "]") == 1 { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md | head

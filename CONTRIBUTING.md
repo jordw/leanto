@@ -135,19 +135,42 @@ version.
 
 Versions are `0.MINOR.PATCH` (see [CHANGELOG.md](CHANGELOG.md#versioning)).
 [docs/releasing.md](docs/releasing.md) is the procedure, step by step with
-the commands: from a green `main`, through the version bump, the changelog,
-the tags and the release workflow, to installing every runtime from the real
-tag. [`bin/bump-version`](bin/bump-version) `<version>` sets the version in
-every place that names it (leanto, each runtime and its manifest, `init.sh`,
-the docs' install snippets, the generated snapshots), and `bin/bump-version
---check <version>` lists what it would change and fails when a place is
-missed. leanto does not build while the versions disagree
-(`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`).
+the commands: from a green `main`, through the version bump, the changelog
+(`bin/changelog`), the tags and the release workflow, to installing every
+runtime from the real tag. [`bin/bump-version`](bin/bump-version)
+`<version>` sets the version in every place that names it (leanto, each
+runtime and its manifest, `init.sh`, the docs' install snippets, the
+generated snapshots), and `bin/bump-version --check <version>` lists what it
+would change and fails when a place is missed. leanto does not build while
+the versions disagree (`Leanto/Backend/TSPackage.lean`,
+`Leanto/Backend/Runtime.lean`).
+
+## Changelog
+
+Every change a user could notice gets an entry, but not in `CHANGELOG.md`:
+add a file `changes/<slug>.md` (one per change, named after it) with its
+section in front matter, in the style of CHANGELOG.md's entries:
+
+```md
+---
+section: Fixed
+---
+- Ruby: `String.splitOn` with an empty separator looped forever; now it
+  returns the whole string, as Lean does (Fixtures/SplitOn.lean).
+```
+
+`section` is `Breaking`, `Added`, `Changed`, `Fixed` or `Security`.
+`bin/changelog` checks every fragment and prints the section they make. At
+release, `bin/changelog <version>` writes them into `CHANGELOG.md` and
+deletes them ([docs/releasing.md](docs/releasing.md), step 3). Two branches
+that each add a fragment never conflict; two that each appended to
+`CHANGELOG.md` always did.
 
 ## Pull requests
 
-Keep a pull request to one change, with its snapshot updates. Say in the
-description what changes in generated code and why. Bug reports that show
+Keep a pull request to one change, with its snapshot updates and its
+changelog fragment. Say in the description what changes in generated code
+and why. Bug reports that show
 generated code giving a different answer from Lean are the most valuable
 kind: please use the "Wrong output" issue template.
 

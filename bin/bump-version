@@ -10,8 +10,9 @@
 # the docs) and SNAPSHOTS (generated files that embed a runtime: bin/test
 # compares them with what leanto generates, so a bump that misses one fails
 # there). Every other tracked file that names the current version must be in
-# EXCLUDE (history: CHANGELOG.md, findings, audit reports), or --check (and
-# the bump itself) stops: add it to PLACES or EXCLUDE.
+# EXCLUDE (history: CHANGELOG.md and its fragments in changes/, findings,
+# audit reports), or --check (and the bump itself) stops: add it to PLACES
+# or EXCLUDE.
 #
 # A line that tells history ("the first release after 0.2.0", "the tag
 # v0.2.0 predates ...") is kept as it is: one containing "after <old>" or
@@ -56,8 +57,10 @@ tests/*/*/*/gen/*
 tests/py/pyonly/*
 apps/*/gen/*'
 
-# Never changed: the version here is history.
+# Never changed: the version here is history (changes/: changelog fragments,
+# bin/changelog).
 EXCLUDE='CHANGELOG.md
+changes/*
 bin/bump-version
 docs/findings.md
 audit/*'
