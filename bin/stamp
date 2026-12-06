@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# The verification stamp, .verified (CONTRIBUTING.md, "The verification
+# stamp"): a committed claim that bin/test passed, every required lane, on
+# exactly this tree. bin/test writes it; CI (.github/workflows/test.yml) only
+# checks it, without building anything.
+#   bin/stamp tree     the input hash: the git tree of HEAD with .verified
+#                      left out (so committing the stamp does not change it)
+#   bin/stamp lanes    the lanes a stamp must list (bin/test's default run)
+#   bin/stamp clean    exit 0 if the working tree is clean (tracked and
+#                      untracked files; .verified and ignored files aside),
+#                      else list what is not and exit 1
+#   bin/stamp check    exit 0 if .verified names this tree (`bin/stamp tree`)
+#                      and every required lane; else say what to run
+#   bin/stamp write <seconds> <full: yes|no> <lane>...
+#                      write .verified (bin/test does this when every lane
+#                      passed on a clean tree; it is not meant to be run by hand)
+# The stamp is text, one "key value" line each (lines starting # are comments):
+#   tree     the input hash
+#   lanes    the lanes that ran and passed
+#   full     yes if bin/test --full (lanes rbs and perf, the slow extras)
+#   image    the dev image's ID (docker/ itself is part of the tree)
+#   lean     lean-toolchain
+#   tools    the versions of node, ruby, python, java, go and rustc in the image
+#   date     when the run ended (UTC)
+#   machine  the architecture and cores it ran on
+#   wall     how long bin/test took, in seconds
+# It is a claim by whoever ran the tests, checked by hash, not a proof: the
+# scheduled full run (.github/workflows/slow.yml) is the backstop.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+STAMP=.verified
+# bin/test's default run: build first, then these (the longest first)
+REQUIRED="build fuzz rs apps init host java ts go py rb runtimes"
+
+tree() {
+  local d; d="$(mktemp -d)"
+  GIT_INDEX_FILE="$d/index" git read-tree HEAD
+  GIT_INDEX_FILE="$d/index" git rm --cached -q --ignore-unmatch -- "$STAMP" > /dev/null
+  GIT_INDEX_FILE="$d/index" git write-tree
+  rm -rf "$d"
+}
+
+clean() {
+  local dirty
+  dirty="$(git status --porcelain --untracked-files=all | grep -v " $STAMP\$" || true)"
+  [ -z "$dirty" ] && return 0
+  echo "$dirty"; return 1
+}
+
+check() {
+  local want got lanes missing="" l n
+  want="$(tree)"
+  fix="Run bin/test on a clean checkout of this commit (every lane; a few minutes),
+then commit the .verified it writes: bin/test --stamp does both."
+  if [ ! -f "$STAMP" ]; then
+    printf 'bin/stamp: no %s: this tree (%s) was never verified.\n%s\n' "$STAMP" "$want" "$fix" >&2; exit 1
+  fi
+  for k in tree lanes; do
+    n="$(grep -c "^$k " "$STAMP" || true)"
+    if [ "$n" != 1 ]; then
+      printf 'bin/stamp: %s has %s "%s" lines, not one (a merge of two stamps?).\n%s\n' "$STAMP" "$n" "$k" "$fix" >&2; exit 1
+    fi
+  done
+  got="$(sed -n 's/^tree //p' "$STAMP")"
+  if [ "$got" != "$want" ]; then
+    printf 'bin/stamp: %s is for tree %s, but this commit'"'"'s tree is %s:\nsomething changed after bin/test last passed (a commit, a merge, a rebase).\n%s\n' \
+      "$STAMP" "$got" "$want" "$fix" >&2
+    exit 1
+  fi
+  lanes=" $(sed -n 's/^lanes //p' "$STAMP") "
+  for l in $REQUIRED; do
+    case "$lanes" in *" $l "*) ;; *) missing="$missing $l" ;; esac
+  done
+  if [ -n "$missing" ]; then
+    printf 'bin/stamp: %s does not list lane(s)%s as passed (bin/test --lang runs only some).\n%s\n' "$STAMP" "$missing" "$fix" >&2
+    exit 1
+  fi
+  echo "bin/stamp: verified: tree $want; $(grep -E '^(lanes|full|date|machine|wall) ' "$STAMP" | tr '\n' ';' | sed 's/;$//; s/;/; /g')"
+}
+
+write() {
+  [ $# -ge 3 ] || { echo "usage: bin/stamp write <seconds> <yes|no> <lane>..." >&2; exit 2; }
+  local wall="$1" full="$2"; shift 2
+  local image id tools
+  image="$("$root/bin/dev" --image)"
+  id="$(docker image inspect --format '{{.Id}}' "$image")"
+  local probe
+  probe="$(cat <<'SH'
+printf 'node %s; ruby %s; python %s; java %s; go %s; %s\n' "$(node --version)" "$(ruby -e 'print RUBY_VERSION')" \
+  "$(python -c 'import platform; print(platform.python_version())')" \
+  "$(java -version 2>&1 | head -n 1 | cut -d'"' -f2)" "$(go env GOVERSION)" "$(rustc --version | cut -d' ' -f1-2)"
+SH
+)"
+  tools="$("$root/bin/dev" sh -c "$probe" 2>/dev/null | tr -d '\r')" || tools="unknown"
+  {
+    echo "# bin/test passed on this tree (bin/stamp; CONTRIBUTING.md, \"The verification stamp\")."
+    echo "# CI checks the tree line against the commit; the rest says how the run was made."
+    echo "tree $(tree)"
+    echo "lanes $*"
+    echo "full $full"
+    echo "image $id"
+    echo "lean $(cat lean-toolchain)"
+    echo "tools $tools"
+    echo "date $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "machine $(uname -m), $(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc) cores"
+    echo "wall ${wall}s"
+  } > "$STAMP.tmp"
+  mv "$STAMP.tmp" "$STAMP"
+}
+
+case "${1:-}" in
+  tree) tree ;;
+  lanes) echo "$REQUIRED" ;;
+  clean) clean ;;
+  check) check ;;
+  write) shift; write "$@" ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
+esac

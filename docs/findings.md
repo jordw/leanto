@@ -7,6 +7,31 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **CI: the "fuzz hang" was a stalled download; per-push CI is now a
+  stamp check (2026-12-06).** Run 47683482500, attempt 1: lane fuzz was
+  cancelled at its 30-minute timeout, but the fuzz code never ran. Its step
+  times (`gh api .../attempts/1/jobs`): the dev image (build-push-action
+  from the GHA cache) 714 s, against 28-51 s in the other twelve jobs; then
+  `actions/download-artifact` of the 682 MB `lake-build` artifact started at
+  18:30:00, logged "Starting download" and nothing more for 1074 s until
+  the cancel. On attempt 2 the same job took 3 minutes (fuzz 105 s). So it
+  was a runner/network stall with no step timeout, not a fuzz case. The
+  harness still had real gaps: one 600 s timeout for a driver's whole
+  batch, which then blamed the first unanswered case whether or not it was
+  the slow one; no timeout on Gen.lean or the drivers' builds; none per
+  lane. Now `fuzz.py` watches each driver line by line (every driver
+  flushes one result per case, in order), kills a driver silent for
+  `--case-timeout` seconds (30) with its process group, reports the case
+  as a `hang` with language, seed and repro, and restarts on the rest
+  (`tests/fuzz/watchdog_test.py`); `tests/lanes/run.sh` stops a lane after
+  `LEANTO_LANE_TIMEOUT` (1800 s). No local hang reproduced: see the
+  commit's report for the runs. Per the user ("CI needs to take 1-2
+  minutes"), the per-push `test.yml` now builds nothing: it checks the
+  committed `.verified` (bin/stamp: the git tree of HEAD without the
+  stamp, and the lanes that passed) and a few build-free checks. The suite,
+  gen artifact, fuzz, perf and corpus run in `slow.yml`, with a timeout on
+  every step that waits on the network.
+
 - **Rust: the sample app's cost model and API (2026-12-06).** From
   samples/Rust/FRICTION.md. (1) `m.insert k ((m.getD k #[]).push x)`
   printed `s.m.clone().insert(k, s.m.get_d(..).push(v))`: a method taking

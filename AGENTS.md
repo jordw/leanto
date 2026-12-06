@@ -31,11 +31,17 @@ Generated code behaves exactly like the Lean it came from.
   Resolve conflicts by keeping both sides' intent. Generated code is not
   committed (`bin/gen` writes it); `bin/gen-diff main` shows how your change
   moves it, and must print "byte-identical" for a pure refactor.
-- Validate once: one `bin/test` run (or `bin/test --update` after a
-  merge) on a clean tree. CI runs the full suite on `main` and is the
-  gate. Don't repeat a passing run. Run `bin/corpus`, `bin/test --perf`
-  and `bin/fuzz` only when your brief asks, or when you changed something
-  they measure.
+- Validate once: commit, then one `bin/test --stamp` on the clean tree
+  (after a merge, `bin/test --update`, commit what it rewrote, then
+  `bin/test --stamp`). It commits `.verified`, the stamp the per-push CI
+  checks instead of running the suite (CONTRIBUTING.md, "The verification
+  stamp"). Any later commit, a merge included, needs a new stamp. Never
+  write or edit `.verified` by hand. Don't repeat a passing run. Run
+  `bin/corpus`, `bin/test --perf` and `bin/fuzz` only when your brief
+  asks, or when you changed something they measure.
+- Per-push CI (`test.yml`) stays short, about a minute, and builds
+  nothing. A check that takes longer goes in a lane (local `bin/test`) or
+  in `slow.yml` (scheduled and by hand), never in `test.yml`.
 - Don't create git repositories or large scratch files inside the
   worktree; use `$TMPDIR`. Before reporting, delete any `.lake/test.*`
   left behind: nested repos there stop your work from being collected.

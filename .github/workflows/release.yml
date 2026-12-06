@@ -14,6 +14,10 @@
 # v<version> itself, JitPack builds runtime/java from it (jitpack.yml), and the
 # Go module github.com/jordw/leanto/runtime/go needs a tag of its own,
 # runtime/go/v<version> on the same commit, which the publish job pushes.
+# The generated code is not committed: the linux-x64 job generates it (bin/gen)
+# and the release attaches it as leanto-<version>-generated.tar.gz, so users
+# can diff versions. The publish job refuses a tag whose tree has no matching
+# verification stamp (bin/stamp check; CONTRIBUTING.md).
 # Run by hand (workflow_dispatch), it only builds the tarballs and keeps them
 # as workflow artifacts.
 name: release
@@ -31,7 +35,7 @@ jobs:
       matrix:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       LEANTO_DEV_IMAGE: leanto-dev:ci
     steps:
@@ -45,6 +49,33 @@ jobs:
           cache-from: type=gha,scope=dev-${{ matrix.runner }}
           cache-to: type=gha,mode=max,scope=dev-${{ matrix.runner }}
       - run: bin/release
+        timeout-minutes: 45
+      # The generated tree (bin/gen --list), built here: releases are rare,
+      # and the per-push CI builds nothing. Lake's output from slow.yml's
+      # cache, when there is one (Lake rebuilds whatever changed).
+      - if: matrix.runner == 'ubuntu-latest'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
+        with:
+          path: |
+            .lake/build
+            .lake/runtime.cksum
+            dev/.lake
+          key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+      - name: Generate (bin/gen) and pack the generated tree
+        if: matrix.runner == 'ubuntu-latest'
+        timeout-minutes: 40
+        run: |
+          bin/gen
+          mkdir -p generated
+          tar -czf generated/generated.tar.gz $(bin/gen --list)
+      - if: matrix.runner == 'ubuntu-latest'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: generated
+          path: generated/generated.tar.gz
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: leanto-${{ matrix.runner }}
@@ -78,12 +109,13 @@ jobs:
     if: github.ref_type == 'tag'
     needs: [linux, macos]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
-      # test.yml's generated tree for the tagged commit
-      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The tagged tree was verified (bin/stamp check)
+        run: bin/stamp check
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           # the tarballs only (the Docker build action also uploads build records)
@@ -110,19 +142,14 @@ jobs:
           if [ ! -s notes.md ]; then
             echo "CHANGELOG.md has no section '## [$VERSION]'" >&2; exit 1
           fi
-      # The generated code is not committed: attach the tree test.yml generated
-      # for this commit (bin/gen --list), so users can diff versions
-      - name: The generated tree (test.yml's gen artifact of this commit)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          run="$(gh run list --workflow test.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId -q '.[0].databaseId')"
-          if [ -n "$run" ] && gh run download "$run" -n gen -D "$RUNNER_TEMP/gen"; then
-            cp "$RUNNER_TEMP/gen/gen.tar.gz" "dist/leanto-$VERSION-generated.tar.gz"
-          else
-            echo "::warning::no passing test run of $GITHUB_SHA with a generated tree: the release has none"
-          fi
+      # The generated code is not committed: attach the tree the linux-x64
+      # job generated for this commit (bin/gen --list), so users can diff versions
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        timeout-minutes: 5
+        with:
+          name: generated
+          path: generated
+      - run: mv generated/generated.tar.gz "dist/leanto-$VERSION-generated.tar.gz"
       - name: Checksums
         run: cd dist && sha256sum *.tar.gz *.tgz > SHA256SUMS
       - name: Publish

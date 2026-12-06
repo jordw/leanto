@@ -23,11 +23,19 @@
 # lane's log is .lake/lanes/<lane>.log; a failed lane prints its name, its
 # last step, the end of its log and the log's path.
 #
-#   bin/test [--update] [--full] [--lang <lane>[,<lane>...]] [-j <n>]
+# The verification stamp: a run of every lane (no --lang) that passes on a
+# clean tree (nothing modified or untracked but .verified) writes .verified,
+# which names the tree and how it was tested (bin/stamp); commit it, as the
+# per-push CI checks it instead of running the suite (CONTRIBUTING.md, "The
+# verification stamp").
+#
+#   bin/test [--update] [--full] [--stamp] [--lang <lane>[,<lane>...]] [-j <n>]
 #   --update      rewrite the committed expectations (tests/errors,
 #                 tests/explore, the vectors' SHA256SUMS) instead of comparing
 #   --full        the slow extras too: lanes rbs and perf, billing in all six
 #                 languages, go vet and staticcheck (CI runs --full, but not perf)
+#   --stamp       require a clean tree, and commit the .verified a passing
+#                 run writes (git commit .verified)
 #   --lang        only these lanes (and build), e.g. --lang ts or --lang rb,py;
 #                 --lang build runs build alone
 #   -j <n>        lanes at once (default: the number of cores)
@@ -38,17 +46,21 @@
 #                 job ran its checks)
 # Scratch files go to a directory outside the repository (mktemp -d -t
 # leanto-test.XXXXXX, removed on exit), mounted into the containers.
+# A lane running longer than LEANTO_LANE_TIMEOUT seconds (default 1800;
+# build: LEANTO_BUILD_TIMEOUT, 7200) is stopped and fails as timed out.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-# the longest first, so the slowest lane starts first
-all="fuzz rs apps init host java ts go py rb runtimes"
-update=0 full=0 lanes="" par="" build_checks=1
+# the lanes a stamp needs (bin/stamp lanes), the longest first, so the
+# slowest lane starts first
+all="$("$root/bin/stamp" lanes | sed 's/\bbuild\b//')"
+update=0 full=0 lanes="" par="" build_checks=1 stamp=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --update) update=1 ;;
     --full) full=1 ;;
+    --stamp) stamp=1 ;;
     --perf) lanes="perf" ;;
     --prepare) exec "$root/bin/gen" ;;
     --lang) [ $# -ge 2 ] || { echo "bin/test: --lang <lane>[,<lane>...]" >&2; exit 2; }
@@ -69,6 +81,20 @@ for l in $lanes; do
     { echo "bin/test: no lane '$l' (lanes: build $all rbs perf)" >&2; exit 2; }
 done
 
+# Can this run stamp the tree? Every lane, with the build's checks, from a
+# clean tree; the tree is hashed now and again at the end.
+tree0=""
+if [ $gen_all = 1 ] && [ $build_checks = 1 ] && [ -n "$(echo $lanes)" ]; then
+  if dirty="$("$root/bin/stamp" clean)"; then
+    tree0="$("$root/bin/stamp" tree)"
+  elif [ $stamp = 1 ]; then
+    echo "bin/test --stamp: the tree is not clean (commit or remove these first):" >&2
+    echo "$dirty" | sed 's/^/  /' >&2; exit 2
+  fi
+elif [ $stamp = 1 ]; then
+  echo "bin/test --stamp: a stamp needs every lane and the build's checks (no --lang, no --no-build-checks)" >&2; exit 2
+fi
+
 scratch="$(mktemp -d -t leanto-test.XXXXXX)"
 trap 'chmod -R u+w "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
 logs="$root/.lake/lanes"
@@ -76,7 +102,9 @@ rm -rf "$logs"; mkdir -p "$logs"
 export LEANTO_DEV_MOUNT="$scratch"
 env=(env LEANTO_SCRATCH="$scratch" LEANTO_UPDATE=$update LEANTO_FULL=$full
   LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_BUILD_CHECKS=$build_checks LEANTO_GEN_ALL=$gen_all
-  ${par:+LEANTO_PARALLEL=$par} LEANTO_LOGS=/work/.lake/lanes)
+  ${par:+LEANTO_PARALLEL=$par} LEANTO_LOGS=/work/.lake/lanes
+  ${LEANTO_LANE_TIMEOUT:+LEANTO_LANE_TIMEOUT=$LEANTO_LANE_TIMEOUT}
+  ${LEANTO_BUILD_TIMEOUT:+LEANTO_BUILD_TIMEOUT=$LEANTO_BUILD_TIMEOUT})
 
 t0=$(date +%s)
 status=0
@@ -111,4 +139,24 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
 fi
 if [ $status = 0 ]; then echo "all checks passed"
 else echo "FAILED: $(cd "$logs" && grep -l '^fail' *.status 2>/dev/null | sed 's/\.status$//' | tr '\n' ' ')(see .lake/lanes/<lane>.log)" >&2; fi
+
+# the stamp: only if the tree is what it was when the run started
+if [ $status = 0 ] && [ -n "$tree0" ]; then
+  if "$root/bin/stamp" clean > /dev/null && [ "$("$root/bin/stamp" tree)" = "$tree0" ]; then
+    full_word=no; [ $full = 1 ] && full_word=yes
+    "$root/bin/stamp" write "$(( $(date +%s) - t0 ))" "$full_word" build $lanes
+    msg="Verified: bin/test passed on tree ${tree0:0:12}"
+    if [ $stamp = 1 ]; then
+      git add .verified && git commit -q -m "$msg" -- .verified
+      echo "stamped: committed .verified ($(git rev-parse --short HEAD), tree ${tree0:0:12})"
+    else
+      echo "stamped: wrote .verified (tree ${tree0:0:12}); commit it:"
+      echo "  git add .verified && git commit -m '$msg' -- .verified"
+    fi
+  else
+    echo "not stamped: the tree changed during the run (bin/test --update rewrote a snapshot?): commit, then run bin/test again"
+  fi
+elif [ $status = 0 ] && [ $gen_all = 1 ] && [ $build_checks = 1 ] && [ -n "$(echo $lanes)" ]; then
+  echo "not stamped: the tree is not clean (bin/stamp clean lists what); commit, then run bin/test again"
+fi
 exit $status

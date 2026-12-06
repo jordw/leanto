@@ -19,17 +19,26 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import queue
 import random
 import resource
+import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LANGS = ["ts", "rb", "py", "java", "go", "rs"]
-DRIVER_TIMEOUT = 600
+# A driver that produces no result for this long is stuck on its current case
+# (every driver prints and flushes one line per case, in order): it is killed,
+# the case is reported as a hang (language, case id, seed, repro) and fails
+# the run, and the driver starts again on the rest. --case-timeout changes it.
+CASE_TIMEOUT = 30.0
+# Gen.lean and the drivers' builds (javac, go build, cargo build)
+STEP_TIMEOUT = 900
 
 
 def log(msg: str) -> None:
@@ -41,8 +50,12 @@ def log(msg: str) -> None:
 def gen_cases(out: Path, args: list[str]) -> list[dict]:
     """Runs Gen.lean (from the dev package, where Fixtures is built)."""
     with open(out, "w", encoding="utf-8") as f:
-        r = subprocess.run(["lake", "env", "lean", "--run", str(ROOT / "tests/fuzz/Gen.lean"), *args],
-                           cwd=ROOT / "dev", stdout=f, stderr=subprocess.PIPE, text=True)
+        try:
+            r = subprocess.run(["lake", "env", "lean", "--run", str(ROOT / "tests/fuzz/Gen.lean"), *args],
+                               cwd=ROOT / "dev", stdout=f, stderr=subprocess.PIPE, text=True,
+                               timeout=STEP_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"fuzz: Gen.lean {' '.join(args)} took more than {STEP_TIMEOUT} s: stopped")
     if r.returncode != 0:
         # Lean's own panics (from `!` accessors the probes use on purpose) go to
         # stderr too: show only the end
@@ -52,6 +65,14 @@ def gen_cases(out: Path, args: list[str]) -> list[dict]:
 
 
 # --- the drivers ---
+
+def run_step(what: str, cmd: list[str], **kw) -> None:
+    """A build step, which must end within STEP_TIMEOUT."""
+    try:
+        subprocess.run(cmd, check=True, timeout=STEP_TIMEOUT, **kw)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"fuzz: {what} took more than {STEP_TIMEOUT} s: stopped")
+
 
 def build(langs: list[str], work: Path, java_classes: str | None) -> dict[str, list[str]]:
     """Builds what needs building; returns each language's driver command."""
@@ -69,24 +90,24 @@ def build(langs: list[str], work: Path, java_classes: str | None) -> dict[str, l
                 classes = str(work / "jout")
                 srcs = sorted(str(p) for p in (ROOT / "tests/java/gen").rglob("*.java"))
                 log("== fuzz: javac")
-                subprocess.run(["javac", "--release", "25", "-encoding", "UTF-8", "-nowarn", "-d", classes,
-                                *srcs, str(ROOT / "tests/java/Fuzz.java")], check=True)
+                run_step("javac", ["javac", "--release", "25", "-encoding", "UTF-8", "-nowarn", "-d", classes,
+                                   *srcs, str(ROOT / "tests/java/Fuzz.java")])
             else:
-                subprocess.run(["javac", "--release", "25", "-encoding", "UTF-8", "-cp", classes, "-d", classes,
-                                str(ROOT / "tests/java/Fuzz.java")], check=True)
+                run_step("javac", ["javac", "--release", "25", "-encoding", "UTF-8", "-cp", classes, "-d", classes,
+                                   str(ROOT / "tests/java/Fuzz.java")])
             cmds[lang] = ["java", "-cp", classes, "Fuzz"]
         elif lang == "go":
             exe = str(work / "fuzz-go")
             log("== fuzz: go build")
             env = dict(os.environ, GOCACHE=str(ROOT / ".lake/go-cache"), GOFLAGS="-mod=mod")
-            subprocess.run(["go", "build", "-o", exe, "./fuzz"], cwd=ROOT / "tests/go", env=env, check=True)
+            run_step("go build", ["go", "build", "-o", exe, "./fuzz"], cwd=ROOT / "tests/go", env=env)
             cmds[lang] = [exe]
         elif lang == "rs":
             log("== fuzz: cargo build")
             target = ROOT / ".lake/rs-target"
             env = dict(os.environ, CARGO_TARGET_DIR=str(target))
-            subprocess.run(["cargo", "build", "-q", "--locked", "--profile", "test", "--bin", "fuzz"], cwd=ROOT / "tests/rs",
-                           env=env, check=True)
+            run_step("cargo build", ["cargo", "build", "-q", "--locked", "--profile", "test", "--bin", "fuzz"],
+                     cwd=ROOT / "tests/rs", env=env)
             cmds[lang] = [str(target / "debug/fuzz")]
         else:
             raise SystemExit(f"fuzz: unknown language {lang} (one of {','.join(LANGS)})")
@@ -98,24 +119,56 @@ def no_core_dumps() -> None:
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
-def run_driver(cmd: list[str], cases: list[dict], work: Path, lang: str) -> dict[str, dict]:
+def watch(cmd: list[str], path: Path, work: Path, case_timeout: float) -> tuple[list[str], bytes, int, bool]:
+    """Runs a driver on the cases in `path`; returns its result lines, its
+    stderr, its exit code, and whether it was killed for producing no result
+    line within `case_timeout` seconds."""
+    err_path = path.with_suffix(".err")
+    with open(err_path, "wb") as err:
+        proc = subprocess.Popen([*cmd, str(path)], stdout=subprocess.PIPE, stderr=err, stdin=subprocess.DEVNULL,
+                                cwd=work, preexec_fn=no_core_dumps, start_new_session=True)
+        lines: queue.Queue[bytes | None] = queue.Queue()
+
+        def read() -> None:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                lines.put(line)
+            lines.put(None)
+        threading.Thread(target=read, daemon=True).start()
+        out: list[str] = []
+        hung = False
+        while True:
+            try:
+                line = lines.get(timeout=case_timeout)
+            except queue.Empty:
+                hung = True
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)  # the driver and anything it started
+                except ProcessLookupError:
+                    pass
+                break
+            if line is None:
+                break
+            out.append(line.decode("utf-8", "replace"))
+        code = proc.wait()
+    return out, err_path.read_bytes(), code, hung
+
+
+def run_driver(cmd: list[str], cases: list[dict], work: Path, lang: str,
+               case_timeout: float = CASE_TIMEOUT, seed: int | None = None) -> dict[str, dict]:
     """Every case's result. A driver that dies (a stack overflow in Rust or Go
     aborts the process) is charged with the case it was running and started
-    again on the rest."""
+    again on the rest; so is one that hangs (no result within case_timeout
+    seconds), which is killed and its case reported as a hang."""
     results: dict[str, dict] = {}
     todo = cases
     while todo:
         path = work / f"in-{lang}.jsonl"
         path.write_text("".join(json.dumps({"id": c["id"], "probe": c["probe"], "input": c["input"]},
                                            ensure_ascii=False) + "\n" for c in todo), encoding="utf-8")
-        try:
-            r = subprocess.run([*cmd, str(path)], capture_output=True, timeout=DRIVER_TIMEOUT, cwd=work,
-                               preexec_fn=no_core_dumps)
-            out, err, code = r.stdout, r.stderr, r.returncode
-        except subprocess.TimeoutExpired as e:
-            out, err, code = e.stdout or b"", (e.stderr or b"") + b"\n(timed out)", -1
+        out, err, code, hung = watch(cmd, path, work, case_timeout)
         got = 0
-        for line in out.decode("utf-8", "replace").split("\n"):
+        for line in out:
             try:
                 d = json.loads(line)
             except json.JSONDecodeError:
@@ -126,12 +179,20 @@ def run_driver(cmd: list[str], cases: list[dict], work: Path, lang: str) -> dict
         rest = [c for c in todo if c["id"] not in results]
         if not rest:
             break
+        stuck = rest[0]["id"]
+        if hung:
+            log(f"   {lang}: HANG on case {stuck}" + (f" (seed {seed})" if seed is not None else "")
+                + f": no result in {case_timeout:g} s, driver killed; repro: bin/fuzz --case {stuck} --lang {lang}")
+            results[stuck] = {"id": stuck, "kind": "hang",
+                              "text": f"no result within {case_timeout:g} s (the driver was killed)"}
+            todo = rest[1:]
+            continue
         if code == 0 and got == 0:
             raise SystemExit(f"fuzz: the {lang} driver printed nothing:\n{err.decode('utf-8', 'replace')[-3000:]}")
         tail = err.decode("utf-8", "replace").strip().splitlines()
         tail = [t for t in tail if not t.startswith("PANIC")][-6:]
-        results[rest[0]["id"]] = {"id": rest[0]["id"], "kind": "crash",
-                                  "text": f"driver exited ({code}): " + " | ".join(tail)[:1500]}
+        results[stuck] = {"id": stuck, "kind": "crash",
+                          "text": f"driver exited ({code}): " + " | ".join(tail)[:1500]}
         todo = rest[1:]
     return results
 
@@ -144,8 +205,8 @@ def verdict(case: dict, res: dict | None) -> str | None:
         return "no result"
     kind, text = res["kind"], res["text"]
     exp = case["expect"]
-    if kind == "crash":
-        return "crash"
+    if kind in ("crash", "hang"):
+        return kind
     if exp == "ok":
         if kind == "reject":
             return "rejected what Lean accepts"
@@ -154,7 +215,7 @@ def verdict(case: dict, res: dict | None) -> str | None:
         return None if kind == "reject" else "accepted what Lean rejects"
     if exp == "lenient":
         return None if kind == "reject" or text == case["out"] else "wrong output"
-    return None  # lenient-reject: anything but a crash
+    return None  # lenient-reject: anything but a crash or a hang
 
 
 def category(case: dict, problem: str) -> str:
@@ -211,10 +272,12 @@ class Failure:
     extra: list[str] = field(default_factory=list)
 
 
-def shrink(fs: list[Failure], cmds: dict[str, list[str]], work: Path) -> None:
+def shrink(fs: list[Failure], cmds: dict[str, list[str]], work: Path, case_timeout: float) -> None:
     """For each failure, the smallest size (same kind and case seed) that
     still fails the same way: one Gen.lean run and one run per language."""
     want: dict[str, list[str]] = {}
+    # a hang is not shrunk: each smaller size could cost another case timeout
+    fs = [f for f in fs if f.problem != "hang"]
     for f in fs:
         kind, cs, size = f.case["id"].split(":")
         want.setdefault(f.lang, []).extend(f"{kind}:{cs}:{s}" for s in range(int(size)))
@@ -224,7 +287,7 @@ def shrink(fs: list[Failure], cmds: dict[str, list[str]], work: Path) -> None:
     cases = {c["id"]: c for c in gen_cases(work / "shrink.jsonl", ["--case", ",".join(ids)])}
     results: dict[str, dict[str, dict]] = {}
     for lang, lids in want.items():
-        results[lang] = run_driver(cmds[lang], [cases[i] for i in dict.fromkeys(lids)], work, lang)
+        results[lang] = run_driver(cmds[lang], [cases[i] for i in dict.fromkeys(lids)], work, lang, case_timeout)
     for f in fs:
         kind, cs, size = f.case["id"].split(":")
         for s in range(int(size)):
@@ -287,6 +350,8 @@ def main() -> int:
     ap.add_argument("--kinds", help="only these kinds of case (Gen.lean: nat,int,uint,opt,char,str,...)")
     ap.add_argument("--case", help="replay these case ids (as printed by a repro line)")
     ap.add_argument("--no-shrink", action="store_true")
+    ap.add_argument("--case-timeout", type=float, default=CASE_TIMEOUT,
+                    help=f"seconds a driver may spend on one case before it counts as a hang (default {CASE_TIMEOUT:g})")
     ap.add_argument("--java-classes", help="compiled tests/java/gen (bin/test passes its own)")
     ap.add_argument("--out", default=str(ROOT / ".lake/fuzz"), help="work directory (default .lake/fuzz)")
     ap.add_argument("--max-report", type=int, default=3, help="failures printed per category (default 3)")
@@ -318,7 +383,7 @@ def main() -> int:
         ncases += len(cases)
         for lang in langs:
             t0 = time.time()
-            results = run_driver(cmds[lang], cases, work, lang)
+            results = run_driver(cmds[lang], cases, work, lang, a.case_timeout, run_seed)
             bad = 0
             for c in cases:
                 p = verdict(c, results.get(c["id"]))
@@ -341,7 +406,8 @@ def main() -> int:
     if failures:
         log(f"\n== fuzz: {len(failures)} divergences in {len(by_cat)} categories")
     if not a.no_shrink and not a.case:
-        shrink([f for fs in by_cat.values() if fs[0].xfail is None for f in fs[:a.max_report]], cmds, work)
+        shrink([f for fs in by_cat.values() if fs[0].xfail is None for f in fs[:a.max_report]], cmds, work,
+               a.case_timeout)
     for (lang, cat), fs in sorted(by_cat.items()):
         xf = fs[0].xfail
         if xf is not None:

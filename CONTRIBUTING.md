@@ -16,6 +16,7 @@ and rebuilds when `docker/` changes:
 bin/dev lake build          # leanto itself (what a host project gets)
 bin/dev --dev lake build    # the examples, fixtures, specs and proofs (dev/)
 bin/test                    # every check, in every language, lanes in parallel (a few minutes warm)
+bin/test --stamp            # the same, then commit .verified, the stamp CI checks
 bin/test --lang ts          # build, then one lane: after a change to one backend
 bin/gen                     # only generate what the tests run on (bin/test does this)
 bin/gen-diff main           # how generated code differs from main's
@@ -38,13 +39,14 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 | `tests/` | each language's test suite, run on generated code (`tests/<lang>/gen`, written by `bin/gen`, not committed); `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
 | `demo/` | the demo site: one page per example (`demo/build`) |
-| `bin/` | `dev` (run anything in the dev container), `test`, `gen` (generate the test trees), `gen-diff` (compare generated code with another revision's), `fuzz` (differential fuzzing, tests/fuzz/), `corpus`, `release` (a standalone binary and the npm runtime tarball) |
+| `bin/` | `dev` (run anything in the dev container), `test`, `gen` (generate the test trees), `gen-diff` (compare generated code with another revision's), `stamp` (the verification stamp, `.verified`), `fuzz` (differential fuzzing, tests/fuzz/), `corpus`, `release` (a standalone binary and the npm runtime tarball) |
 | `docs/` | design, findings, and what every primitive costs (`costs.md`) |
 
 ## The bar: `bin/test`
 
-Every change must pass `bin/test` on a clean tree, and CI runs it again on
-every push. It:
+Every change must pass `bin/test` on a clean tree, and every pushed commit
+carries the stamp that says so (`.verified`; "The verification stamp",
+below): CI checks the stamp, it does not rerun the suite. `bin/test`:
 
 - builds everything, which also runs `@[leanto]`'s elaboration-time checks and
   the `#guard_msgs` expectations in `Fixtures/Unsupported.lean`;
@@ -64,7 +66,59 @@ every push. It:
 - builds the demo site and runs [`apps/billing/run.sh`](apps/billing/run.sh)
   and [`apps/refund/run.sh`](apps/refund/run.sh).
 
-CI runs the same checks on every push and pull request, plus `--full`'s.
+### The verification stamp
+
+When `bin/test` runs every lane (no `--lang`) and passes on a clean tree
+(nothing modified or untracked but `.verified`), it writes `.verified`:
+
+```
+tree     the input hash: the git tree of HEAD, .verified left out
+lanes    the lanes that ran and passed
+full     yes for bin/test --full
+image    the dev image's ID; lean: lean-toolchain; tools: node, ruby, python, java, go, rustc
+date, machine, wall    when, where (arch, cores), how long
+```
+
+Commit it: `bin/test --stamp` refuses a dirty tree up front and commits
+`.verified` itself when the run passes; a plain `bin/test` writes it and
+prints the `git commit` command. Committing the stamp does not change the
+hash, since it is left out; any other change does, including a merge, a
+rebase onto a moved `main`, or a one-word doc fix. So whoever lands a merge
+runs `bin/test --stamp` on the result, then pushes. `bin/stamp tree`
+prints the hash and `bin/stamp check` does what CI does. Two branches'
+stamps merge without a conflict (`merge=union` in `.gitattributes`) into a
+file that `bin/stamp check` rejects, so a merge is never left with a stamp
+that looks valid.
+
+**The trust model.** A stamp is a claim by whoever ran the tests, checked
+by hash, not a proof. CI checks that the claim names exactly the tree it
+was pushed with and every required lane. It cannot check that the tests
+really ran, or ran on an honest machine. The backstop is
+[`slow.yml`](.github/workflows/slow.yml): it runs the full suite on `main`
+every night and reports any stamped commit it finds failing. A stamp
+produced any other way (editing `.verified`, `bin/stamp write` by hand) is
+a false claim. Don't make one.
+
+### CI
+
+**Per-push jobs stay short.** [`test.yml`](.github/workflows/test.yml), on
+every push and pull request, takes about a minute: no Lean build, no dev
+image, no language lanes. It checks the stamp (`bin/stamp check`) and runs
+checks that need no build: shellcheck, that the workflows parse,
+`bin/changelog`, `bin/bump-version --check`. A red `test` almost always
+means "run `bin/test --stamp` and push again".
+
+**Long checks go in [`slow.yml`](.github/workflows/slow.yml)**, scheduled
+and by hand (`gh workflow run slow.yml -f what=suite`), never on the push
+path. Nightly: the full suite as CI jobs (a build job, then one job per
+lane, `--full` but perf), the generated tree as the `gen` artifact (the
+demo site, `pages.yml`, deploys from it) with its diff against the previous
+night's, and about 40 minutes of fuzzing from a random seed. Weekly: perf
+and the corpus. Every job and every step that waits on the network has a
+timeout, and `bin/test` stops a lane that runs past `LEANTO_LANE_TIMEOUT`
+(default 30 minutes), so a hang fails with its lane and step named. A new
+check that takes more than a few seconds belongs in a lane, which runs
+locally and in `slow.yml`, not in `test.yml`.
 
 ### Lanes
 
@@ -83,9 +137,9 @@ was in, the end of its log and the log's path.
   those lanes.
 - `bin/test --full` adds the slow extras: lane `rbs` (the Ruby tests under
   RBS's runtime type checks), lane `perf`, billing in all six languages, and
-  `go vet` and `staticcheck`. CI runs `--full` (one job per lane, after a
-  build job), except perf, which `slow.yml` runs weekly; a `gen` job beside
-  the lanes uploads the generated tree and its diff.
+  `go vet` and `staticcheck`. `slow.yml` runs `--full` nightly (one job
+  per lane, after a build job), except perf, which it runs weekly; a `gen`
+  job beside the lanes uploads the generated tree and its diff.
 - Scratch files go to a directory outside the repository (`mktemp -d -t
   leanto-test.XXXXXX`), removed when bin/test exits.
 
@@ -100,9 +154,9 @@ tests run on their own, e.g. `bin/dev node --test "tests/ts/*.test.ts"`.
 generates at `<rev>` in a git worktree and diffs that against the working
 tree (`--full` for the whole diff). A change to `Leanto/` that leaves it
 byte-identical (`bin/gen-diff main` exits 0) is a refactor; one that changes
-it should say why in the commit message. CI uploads each run's generated
-tree as the `gen` artifact and writes its diffstat against the parent
-commit's into the job summary.
+it should say why in the commit message. The nightly `slow.yml` uploads
+the generated tree as the `gen` artifact and writes its diffstat against
+the previous night's into the job summary.
 
 What is still committed is small and deliberate: located errors
 (`tests/errors/*.txt`), the explorer's output (`tests/explore/*.txt`),

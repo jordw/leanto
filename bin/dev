@@ -10,6 +10,7 @@
 # repository (bin/test's scratch directory), at the same path.
 # LEANTO_DEV_CARGO_VOLUME names the volume kept as Cargo's registry (default
 # leanto-cargo-registry): a new name starts from an empty one, as CI does.
+# bin/dev --image prints the image's name (building it if needed).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 workdir=/work
@@ -24,6 +25,7 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   echo "bin/dev: building $image (docker/ changed or first run; a few minutes)" >&2
   docker build -q -t "$image" "$root/docker" >/dev/null
 fi
+if [ "${1:-}" = "--image" ]; then echo "$image"; exit 0; fi
 
 tty=()
 [ -t 0 ] && [ -t 1 ] && tty=(-it)

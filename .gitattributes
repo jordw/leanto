@@ -17,3 +17,9 @@
 # docs/findings.md: dated entries, each a block of its own; two branches that
 # each add one conflict on their neighbouring lines. Union keeps both.
 /docs/findings.md merge=union
+
+# .verified, the verification stamp (bin/stamp): every branch rewrites it, and
+# any merge needs a new one. Union merges two stamps without a conflict into
+# a file bin/stamp check rejects (two tree lines), until bin/test --stamp
+# writes the merge's own.
+/.verified merge=union

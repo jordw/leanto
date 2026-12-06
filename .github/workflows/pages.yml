@@ -1,18 +1,20 @@
 # The demo site (demo/, built by demo/build) on GitHub Pages. The pages run
 # the generated TypeScript (tests/ts/gen, apps/billing/gen/ts), which is not
-# committed: this takes it from the `gen` artifact of the test run of the
-# same commit (test.yml), so it needs only Node and tsc, not Lean.
+# committed: this takes it from the `gen` artifact of slow.yml's nightly full
+# suite on main (the per-push test.yml builds nothing), so it needs only Node
+# and tsc, not Lean, and the demo follows main nightly. By hand, it deploys
+# the newest successful run that has a generated tree.
 name: pages
 on:
   workflow_run:
-    workflows: [test]
+    workflows: [slow]
     types: [completed]
     branches: [main]
   workflow_dispatch:
 
 # Only the deploy job can write Pages (and mint the OIDC token Pages
 # deployment needs); the build job, which runs the repository's code, cannot.
-# actions: read is for the test run's artifact.
+# actions: read is for slow.yml's artifact.
 permissions:
   contents: read
   actions: read
@@ -23,37 +25,68 @@ concurrency:
 
 jobs:
   build:
-    # a push to main whose tests passed, or by hand (the newest passing run)
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    # a scheduled or dispatched slow.yml run on main that passed, or by hand
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      found: ${{ steps.run.outputs.found }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: The generated code (test.yml's gen artifact)
+      # which run's tree: the triggering one, or the newest with a gen artifact
+      - id: run
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          has_gen() { gh api "repos/$GH_REPO/actions/runs/$1/artifacts?name=gen" -q '.artifacts[0].id' | grep -q .; }
           if [ -z "$RUN" ]; then
-            RUN="$(gh run list --workflow test.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId -q '.[0].databaseId')"
-            [ -n "$RUN" ] || { echo "no passing test run of $GITHUB_SHA" >&2; exit 1; }
+            for r in $(gh run list --workflow slow.yml --branch main --status success --limit 20 --json databaseId -q '.[].databaseId'); do
+              if has_gen "$r"; then RUN="$r"; break; fi
+            done
+            SHA="$(gh run view "$RUN" --json headSha -q .headSha 2>/dev/null || true)"
           fi
+          if [ -z "$RUN" ] || ! has_gen "$RUN"; then
+            echo "::notice::slow.yml run ${RUN:-(none)} has no generated tree (not a suite run): nothing to deploy"
+            echo "found=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          { echo "found=true"; echo "run=$RUN"; echo "sha=$SHA"; } >> "$GITHUB_OUTPUT"
+      - if: steps.run.outputs.found == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+      - name: The generated code (slow.yml's gen artifact)
+        if: steps.run.outputs.found == 'true'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ steps.run.outputs.run }}
+        run: |
           gh run download "$RUN" -n gen -D "$RUNNER_TEMP/gen"
           tar -xzf "$RUNNER_TEMP/gen/gen.tar.gz"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - if: steps.run.outputs.found == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-      - run: npm install -g typescript@5.9.3
-      - run: TSC=tsc demo/build _site
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+      - if: steps.run.outputs.found == 'true'
+        timeout-minutes: 3
+        run: npm install -g typescript@5.9.3
+      - if: steps.run.outputs.found == 'true'
+        timeout-minutes: 5
+        run: TSC=tsc demo/build _site
+      - if: steps.run.outputs.found == 'true'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: _site
 
   deploy:
     needs: build
+    if: needs.build.outputs.found == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write

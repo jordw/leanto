@@ -5,18 +5,29 @@
 # its result and seconds to <lane>.status; one line per lane is printed as
 # it ends, with the end of its log if it failed. At most $LEANTO_PARALLEL
 # lanes run at once (default: the number of cores). Exit 1 if any failed.
+# A lane still running after $LEANTO_LANE_TIMEOUT seconds (default 1800;
+# build: $LEANTO_BUILD_TIMEOUT, default 7200, since a cold Lake build is
+# long) is stopped, with everything it started, and fails as "timed out":
+# a hang reports its lane and last step instead of waiting forever.
 set -uo pipefail
 cd /work
 logs="${LEANTO_LOGS:-/work/.lake/lanes}"
 mkdir -p "$logs"
 par="${LEANTO_PARALLEL:-$(nproc)}"
+limit="${LEANTO_LANE_TIMEOUT:-1800}"
 
 lane() { # lane <name>: run it, record and print its result
-  local name="$1" t0 t status
+  local name="$1" t0 t status limit="$limit"
+  [ "$name" = build ] && limit="${LEANTO_BUILD_TIMEOUT:-7200}"
   t0=$(date +%s)
-  bash "tests/lanes/$name.sh" > "$logs/$name.log" 2>&1 < /dev/null
+  timeout -k 10 "$limit" bash "tests/lanes/$name.sh" > "$logs/$name.log" 2>&1 < /dev/null
   status=$?
   t=$(( $(date +%s) - t0 ))
+  local timed_out=false
+  if [ $status = 124 ] || { [ $status = 137 ] && [ "$t" -ge "$limit" ]; }; then
+    timed_out=true
+    echo "TIMED OUT: lane $name stopped after ${limit}s (LEANTO_LANE_TIMEOUT), in the last step above" >> "$logs/$name.log"
+  fi
   if [ $status = 0 ]; then
     echo "pass $t" > "$logs/$name.status"
     printf 'PASS  %-9s %4ss\n' "$name" "$t"
@@ -24,6 +35,7 @@ lane() { # lane <name>: run it, record and print its result
     echo "fail $t" > "$logs/$name.status"
     local rel="${logs#/work/}" last
     last="$(grep "^== " "$logs/$name.log" | tail -n 1 | sed "s/^== \\[[0-9]*s\\] //")"
+    if $timed_out; then last="$last; TIMED OUT after ${limit}s"; fi
     printf 'FAIL  %-9s %4ss  in step "%s", exit %s; log: %s/%s.log\n%s\n' "$name" "$t" "${last#== }" "$status" \
       "$rel" "$name" "$(tail -n 25 "$logs/$name.log" | sed "s/^/  $name | /")"
   fi

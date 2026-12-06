@@ -1,60 +1,76 @@
-# The slow checks, weekly rather than on every push: the scaling benchmarks
-# (bin/test --perf: how each language's time grows against Lean's, as
-# docs/costs.md expects; a few minutes) and the vendored corpus (bin/corpus:
-# every task generated in every language and run against Lean's results;
-# ~45 minutes on 2 cores uncached, so it runs as 4 shards in parallel jobs,
-# merged by a last job). Both fit a free hosted runner (6-hour job limit).
-# The corpus is informational: its report is kept as an artifact and in the
-# run's summary, to compare with the committed corpus/REPORT.md.
-name: slow (weekly)
+# The long checks, off the push path (CONTRIBUTING.md, "CI"): pushes are
+# checked by the verification stamp (test.yml, about a minute); this runs the
+# real thing on main, so a mistaken or dishonest stamp is caught within a day.
+# Nothing here blocks a push.
+#   nightly   the full suite (bin/test --full but perf: a build job, then one
+#             job per lane), the generated tree as the `gen` artifact (pages.yml
+#             deploys the demo from it) with its diff against the previous
+#             night's in the job summary, and ~40 minutes of differential
+#             fuzzing from a new random seed (bin/fuzz)
+#   weekly    the scaling benchmarks (bin/test --perf) and the vendored corpus
+#             (bin/corpus, 4 shards; informational: its report is kept as an
+#             artifact and in the summary, to compare with corpus/REPORT.md)
+#   by hand   workflow_dispatch, choosing which
+# Every job and every step that waits on the network has a timeout, so a
+# stall fails with the step's name instead of running to GitHub's 6 hours.
+name: slow
 on:
   schedule:
-    - cron: "41 4 * * 0"   # Sundays, 04:41 UTC
+    - cron: "41 3 * * *"   # nightly, 03:41 UTC: suite and fuzz
+    - cron: "41 4 * * 0"   # Sundays, 04:41 UTC: perf and corpus
   workflow_dispatch:
+    inputs:
+      what:
+        description: "Which checks"
+        type: choice
+        options: [suite, fuzz, perf, corpus, nightly, weekly, all]
+        default: suite
+      seconds:
+        description: "fuzz: how long (seconds)"
+        default: "2400"
+      seed:
+        description: "fuzz: first seed (empty: random)"
+        default: ""
 
+# actions: read is for the previous night's generated tree (the gen diff).
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: slow-${{ github.ref }}-${{ github.event.schedule || inputs.what }}
+  cancel-in-progress: false
+
+env:
+  LEANTO_DEV_IMAGE: leanto-dev:ci
 
 jobs:
-  perf:
+  # --- the full suite: what bin/test --full runs, as CI jobs ---
+
+  build:
+    if: github.event.schedule == '41 3 * * *' || contains(fromJSON('["suite","nightly","all"]'), inputs.what)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      LEANTO_DEV_IMAGE: leanto-dev:ci
+    # a cold Lake build (new toolchain, no cache) is the long case
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The stamp this commit claims (bin/stamp check)
+        run: |
+          { echo '### The verification stamp under test'; echo '```'
+            bin/stamp check 2>&1 || true; cat .verified 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
         with:
           context: docker
           tags: leanto-dev:ci
           load: true
           cache-from: type=gha
-      - run: bin/test --perf
-
-  corpus:
-    name: corpus (shard ${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    env:
-      LEANTO_DEV_IMAGE: leanto-dev:ci
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: docker
-          tags: leanto-dev:ci
-          load: true
-          cache-from: type=gha
-
-      # Lake's build output (restore only: test.yml saves it; Lake rebuilds
-      # whatever changed).
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+          cache-to: type=gha,mode=max
+      # Lake's build output. Lake rebuilds whatever changed, so restoring an
+      # older cache is safe; the key moves with every commit so the newest is saved.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
         with:
           path: |
             .lake/build
@@ -62,20 +78,273 @@ jobs:
             dev/.lake
           key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+      - run: bin/test --lang build
+        timeout-minutes: 45
+      # what the lane jobs start from (tar keeps the times Lake compares;
+      # .lake/vectors.key lets them reuse the vectors)
+      - run: tar -cf lake-build.tar .lake/build .lake/runtime.cksum .lake/vectors.key dev/.lake tests/ir/Fixtures.json tests/*/gen tests/py/pyonly tests/vectors/*.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 10
+        with:
+          name: lake-build
+          path: lake-build.tar
+          retention-days: 1
+          compression-level: 1
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: logs-build
+          path: .lake/lanes/
 
+  lane:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # tests/lanes/<lane>.sh; perf runs weekly (job perf)
+        lane: [rbs, fuzz, rs, apps, init, host, java, ts, go, py, rb, runtimes]
+    name: lane ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 10
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      # (a stalled download of this ~700 MB artifact once held a job until
+      # its timeout: docs/findings.md, 2026-12-06)
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        timeout-minutes: 5
+        with:
+          name: lake-build
+      - run: tar -xf lake-build.tar && rm lake-build.tar
+        timeout-minutes: 3
+      # the Lake projects a lane builds itself (tests/host, the apps, ...)
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        with:
+          path: |
+            tests/host/.lake
+            tests/rb/host/.lake
+            apps/billing/.lake
+            apps/refund/.lake
+          key: lake-${{ matrix.lane }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ matrix.lane }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+      # build again only regenerates this lane's language (Lake finds
+      # everything built, the vectors are current); the build job ran its checks
+      - run: bin/test --full --no-build-checks --lang ${{ matrix.lane }}
+        timeout-minutes: 20
+        env:
+          LEANTO_LANE_TIMEOUT: "1080"
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: logs-${{ matrix.lane }}
+          path: .lake/lanes/
+
+  # Generated code is not committed: upload all of it (`bin/gen --list`: the
+  # build job's trees, and the host projects' and apps', generated here) as
+  # the `gen` artifact, which pages.yml deploys the demo from, and show how
+  # it differs from the previous night's in the job summary.
+  gen:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 10
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        timeout-minutes: 5
+        with:
+          name: lake-build
+      - run: tar -xf lake-build.tar && rm lake-build.tar
+        timeout-minutes: 3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 5
+        with:
+          path: |
+            tests/host/.lake
+            tests/rb/host/.lake
+            apps/billing/.lake
+            apps/refund/.lake
+          key: lake-gen-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-gen-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+      - run: bin/gen --no-build hosts apps
+        timeout-minutes: 10
+      - name: Pack the generated tree
+        run: tar -czf "$RUNNER_TEMP/gen.tar.gz" $(bin/gen --list)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 5
+        with:
+          name: gen
+          path: ${{ runner.temp }}/gen.tar.gz
+          if-no-files-found: error
+      - name: Generated code against the previous night's (job summary)
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/gen-diff.sh >> "$GITHUB_STEP_SUMMARY"
+
+  # Did the suite agree with the stamp? A stamp that names this tree while a
+  # lane failed was mistaken (or the lane is flaky): say so loudly.
+  verdict:
+    needs: [build, lane]
+    if: always() && needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - env:
+          BUILD: ${{ needs.build.result }}
+          LANES: ${{ needs.lane.result }}
+        run: |
+          stamped=no; bin/stamp check > /dev/null 2>&1 && stamped=yes
+          echo "build: $BUILD; lanes: $LANES; stamp names this tree: $stamped"
+          if [ "$BUILD" = success ] && [ "$LANES" = success ]; then exit 0; fi
+          if [ $stamped = yes ]; then
+            echo "::error::The full suite failed on a commit whose .verified says it passed ($(sed -n 's/^date //p' .verified), $(sed -n 's/^machine //p' .verified)): a mistaken stamp or a flaky lane. Rerun bin/test on this commit locally."
+          fi
+          exit 1
+
+  # --- differential fuzzing (tests/fuzz/README.md) ---
+  # Random inputs generated and evaluated by Lean (tests/fuzz/Gen.lean), run
+  # through every language's generated code, from a new random seed. A red
+  # run lists each divergence (or hang) shrunk, with its seed and a one-line
+  # repro (`bin/fuzz --case <id> --lang <lang>`); the log and failures.jsonl
+  # are kept as an artifact. Known open bugs are listed in
+  # tests/fuzz/expected.tsv and do not fail it.
+  fuzz:
+    if: github.event.schedule == '41 3 * * *' || contains(fromJSON('["fuzz","nightly","all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # Lake's build output (restore only: the build job saves it).
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
+        with:
+          path: |
+            .lake/build
+            .lake/runtime.cksum
+            dev/.lake
+          key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+      - name: bin/fuzz
+        timeout-minutes: 65
+        env:
+          SECONDS_BUDGET: ${{ inputs.seconds || '2400' }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          set -o pipefail
+          seed="${SEED:-$(( (RANDOM << 15 | RANDOM) + 1 ))}"
+          echo "seed $seed" >> "$GITHUB_STEP_SUMMARY"
+          bin/dev --dev lake build >/dev/null
+          bin/fuzz --seed "$seed" --count 2000 --time "$SECONDS_BUDGET" --max-report 5 2>&1 | tee fuzz.log
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f fuzz.log ]; then
+            { echo '```'; grep -E '^(== fuzz|   [a-z]+: |-- )' fuzz.log | tail -n 80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: fuzz-${{ github.run_id }}
+          path: |
+            fuzz.log
+            .lake/fuzz/failures.jsonl
+            .lake/fuzz/cases.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # --- weekly ---
+
+  perf:
+    if: github.event.schedule == '41 4 * * 0' || contains(fromJSON('["perf","weekly","all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - run: bin/test --perf
+        timeout-minutes: 65
+        env:
+          LEANTO_LANE_TIMEOUT: "3600"
+
+  corpus:
+    if: github.event.schedule == '41 4 * * 0' || contains(fromJSON('["corpus","weekly","all"]'), inputs.what)
+    name: corpus (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      # Lake's build output (restore only: the build job saves it; Lake
+      # rebuilds whatever changed).
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
+        with:
+          path: |
+            .lake/build
+            .lake/runtime.cksum
+            dev/.lake
+          key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
       # The corpus cache (corpus/cache.mjs): results keyed by the SHA-256 of
       # their inputs, so an older cache is safe to restore; a result whose
       # inputs changed is measured again. Saved under a new key every run.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
         with:
           path: .lake/corpus-cache
           key: corpus-cache-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             corpus-cache-${{ matrix.shard }}-
             corpus-cache-
-
       - run: bin/corpus --shard ${{ matrix.shard }}/4
+        timeout-minutes: 90
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 5
         with:
           name: corpus-shard-${{ matrix.shard }}
           path: .lake/corpus-shards/${{ matrix.shard }}-of-4.json
@@ -85,24 +354,25 @@ jobs:
     needs: corpus
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      LEANTO_DEV_IMAGE: leanto-dev:ci
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 10
         with:
           context: docker
           tags: leanto-dev:ci
           load: true
           cache-from: type=gha
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        timeout-minutes: 5
         with:
           pattern: corpus-shard-*
           merge-multiple: true
           path: .lake/corpus-shards
       # corpus/results.json and corpus/REPORT.md, as one unsharded run writes them
       - run: bin/corpus --merge .lake/corpus-shards/{1,2,3,4}-of-4.json
+        timeout-minutes: 15
       - name: Report (and how it differs from the committed one)
         if: always()
         run: |
