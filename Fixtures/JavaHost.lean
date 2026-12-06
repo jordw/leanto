@@ -12,14 +12,14 @@ namespace Fixtures.JavaHost
 /-- True for every `Nat` (`n - 1` truncates at 0). -/
 @[leanto] def natFact (n : Nat) : Bool := n - 1 ≤ n
 
-/-- True for every `UInt8`. -/
-@[leanto] def u8Fact (x : UInt8) : Bool := x.toNat < 256
+/-- True for every `UInt8` (below 256: `toUInt8` keeps it). -/
+@[leanto] def u8Fact (x : UInt8) : Bool := x.toNat.toUInt8 == x
 
 /-- True for every `UInt16`. -/
-@[leanto] def u16Fact (x : UInt16) : Bool := x.toNat < 65536
+@[leanto] def u16Fact (x : UInt16) : Bool := x.toNat.toUInt16 == x
 
-/-- True for every `Char`: a scalar value, never a surrogate. -/
-@[leanto] def charFact (c : Char) : Bool := c.toNat < 0xD800 || (0xDFFF < c.toNat && c.toNat ≤ 0x10FFFF)
+/-- True for every `Char`: a scalar value (`Char.ofNat` of a surrogate is `'\0'`). -/
+@[leanto] def charFact (c : Char) : Bool := Char.ofNat c.toNat == c
 
 /-- The length of a string, in code points. -/
 @[leanto] def strLen (s : String) : Nat := s.length
@@ -41,7 +41,7 @@ namespace Fixtures.JavaHost
   mark : Option Char
 
 /-- True for every `Reading`. -/
-@[leanto] def readingFact (r : Reading) : Bool := r.slot.val < 3 && r.values.all (·.toNat < 65536)
+@[leanto] def readingFact (r : Reading) : Bool := r.slot.val < 3 && r.values.all fun x => x.toNat.toUInt16 == x
 
 /-- A generic structure: the generated code cannot know `α`. -/
 @[leanto] structure Box (α : Type) where
