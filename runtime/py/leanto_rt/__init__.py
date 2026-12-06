@@ -1309,6 +1309,11 @@ def _is_pmap(x: object) -> bool:
     return type(x) is PMap
 
 
+_PMAP: type = PMap
+"""(`type(x) is _PMAP` is `_is_pmap(x)` without a call, and without
+narrowing `x` to `PMap[Unknown, Unknown]` for pyright)"""
+
+
 def _is_mapping(x: object) -> bool:
     return isinstance(x, Mapping)
 
@@ -1330,9 +1335,6 @@ def _same(a: object, b: object) -> bool:
 _PURE: set[Check] = {ck_nat, ck_int, ck_bool, ck_unit, ck_str, ck_char, ck_n53, ck_i53}
 """Checkers that return their argument itself, never a copy."""
 
-# A tuple of these: the element types checked in C (`map`, `min`), not
-# element by element in Python.
-_SCALAR_TYPES: dict[Check, type] = {ck_nat: int, ck_int: int, ck_bool: bool, ck_str: str}
 
 
 def _locate(c: Check, xs: Sequence[object], e: InvalidValueError) -> None:
@@ -1345,41 +1347,93 @@ def _locate(c: Check, xs: Sequence[object], e: InvalidValueError) -> None:
             return
 
 
+_SEEN_MIN = 64
+_SEEN_MAX = 8
+
+
+def _all_nat(xs: tuple[object, ...]) -> bool:
+    if len(xs) < 32:
+        for y in xs:
+            if type(y) is not int or y < 0:
+                return False
+        return True
+    return set(map(type, xs)) == {int} and min(cast(tuple[int, ...], xs)) >= 0
+
+
+def _all_int(xs: tuple[object, ...]) -> bool:
+    if len(xs) < 32:
+        for y in xs:
+            if type(y) is not int:
+                return False
+        return True
+    return set(map(type, xs)) == {int}
+
+
+def _all_bool(xs: tuple[object, ...]) -> bool:
+    if len(xs) < 32:
+        for y in xs:
+            if type(y) is not bool:
+                return False
+        return True
+    return set(map(type, xs)) == {bool}
+
+
+def _all_str(xs: tuple[object, ...]) -> bool:
+    """All `str`, all ASCII (a non-ASCII one is checked one by one)."""
+    if len(xs) < 32:
+        for y in xs:
+            if type(y) is not str or not y.isascii():
+                return False
+        return True
+    return set(map(type, xs)) == {str} and all(map(str.isascii, cast(tuple[str, ...], xs)))
+
+
+def _scalar_check(c: Check) -> Callable[[tuple[object, ...]], bool] | None:
+    """For a checker of a scalar type, a test of a whole tuple of values
+    (`True`: all valid; `False`: check them one by one, to find which, or
+    for a non-ASCII string), in C for a long one."""
+    table: dict[Check, Callable[[tuple[object, ...]], bool]] = {
+        ck_nat: _all_nat, ck_int: _all_int, ck_bool: _all_bool, ck_str: _all_str}
+    return table.get(c)
+
+
 @functools.cache
 def ck_tuple(c: Check) -> Check:
     """`List α`, `Array α`: a tuple of elements `c` accepts."""
-    scalar = _SCALAR_TYPES.get(c)
+    scalar = _scalar_check(c)
+    pure = c in _PURE
+    # the last few long tuples this checker passed, by identity: a tuple and
+    # what a pure checker accepts in it cannot change, so passing one again
+    # (a host calling `f(xs, i)` in a loop) costs O(1), not O(n)
+    seen: dict[int, tuple[object, ...]] = {}
+    lock = threading.Lock()
 
     def ck(x: object) -> object:
         if type(x) is not tuple:
             _bad("a List/Array (a tuple)", x)
         xs = cast(tuple[object, ...], x)
+        long = pure and len(xs) >= _SEEN_MIN
+        if long and seen.get(id(xs)) is xs:
+            return xs
         try:
-            if scalar is not None:
-                if not xs:
-                    return xs
-                # the common case in C: every element of the one right type
-                if set(map(type, xs)) == {scalar}:
-                    if c is ck_nat:
-                        if min(cast(tuple[int, ...], xs)) >= 0:
-                            return xs
-                    elif c is ck_str:
-                        if all(map(str.isascii, cast(tuple[str, ...], xs))):
-                            return xs
-                    else:
-                        return xs
+            # the common case in C: every element of the one right type, valid
+            if scalar is not None and scalar(xs):
+                pass
+            elif pure:
                 for y in xs:
                     c(y)
-                return xs
-            if c in _PURE:
-                for y in xs:
-                    c(y)
-                return xs
-            ys = tuple([c(y) for y in xs])
+            else:
+                ys = tuple([c(y) for y in xs])
+                return xs if all(map(_same, xs, ys)) else ys
         except InvalidValueError as e:
             _locate(c, xs, e)
             raise
-        return xs if all(map(_same, xs, ys)) else ys
+        if long:
+            with lock:
+                if len(seen) >= _SEEN_MAX:
+                    del seen[next(iter(seen))]
+                seen[id(xs)] = xs
+        return xs
 
     if c in _PURE:
         _PURE.add(ck)
@@ -1465,11 +1519,18 @@ def ck_map(k: Check, v: Check) -> Check:
     """`HashMap κ ν`, `HashSet κ`: a `PMap` as it is (leanto made it), any
     other `Mapping` checked and copied into a `PMap`."""
 
+    ks = _scalar_check(k)
+    vs = _scalar_check(v)
+
     def ck(x: object) -> object:
-        if _is_pmap(x):
+        if type(x) is _PMAP:
             return x
         if not _is_mapping(x):
             _bad("a HashMap (a Mapping)", x)
+        m = cast(Mapping[object, object], x)
+        # the common case in C: keys and values of scalar types, all valid
+        if ks is not None and vs is not None and ks(tuple(m.keys())) and vs(tuple(m.values())):
+            return PMap(dict(m))
         out: dict[object, object] = {}
         for key, val in cast(Mapping[object, object], x).items():
             try:
@@ -1622,28 +1683,28 @@ def _check_fields[T](x: T, spec: FieldChecks, prefix: str) -> T:
     return update(x, **dict(changed))
 
 
-def check_fields(x: object, spec: FieldChecks) -> None:
-    """`__post_init__` of a generated dataclass: check the fields host code
-    gave (`Point(x=-1)` raises `InvalidValueError` at `Point.x`), and copy a
-    host `dict` into a `PMap`."""
+def in_field(e: InvalidValueError, x: object, spec: FieldChecks) -> None:
+    """Internal (`__post_init__` of a generated dataclass, whose fields host
+    code gave): add to `e` the field it is about, the first that its checker
+    rejects (`Point.x`)."""
     for f, c in spec:
-        v = getattr(x, f)
         try:
-            w = c(v)
-        except InvalidValueError as e:
+            c(getattr(x, f))
+        except InvalidValueError:
             e.within(f"{type(x).__name__}.{f}")
-            raise
-        if w is not v:
-            object.__setattr__(x, f, w)
+            return
 
 
-def arg[T](c: Check, x: T, where: str) -> T:
-    """An argument of an exported function, checked (`where`: `f(x)`)."""
-    try:
-        return cast(T, c(x))
-    except InvalidValueError as e:
-        e.within(where)
-        raise
+def in_argument(e: InvalidValueError, fn: str, args: tuple[tuple[str, Check, object], ...]) -> None:
+    """Internal (an exported function checking what host code passed): add
+    to `e` the argument it is about, the first that its checker rejects
+    (`total(xs)`)."""
+    for name, c, x in args:
+        try:
+            c(x)
+        except InvalidValueError:
+            e.within(f"{fn}({name})")
+            return
 
 
 _UPDATE_FIELDS: dict[type, tuple[str, ...]] = {}

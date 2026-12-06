@@ -741,6 +741,11 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_head_d", [xs, d] => return (s!"{← rt "head_d"}({← args [xs, d]})", 16)
   | "list_get_bang", [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 16)
   | "array_set", [xs, i, v] => return (s!"{← rt "array_set"}({← args [xs, i, v]})", 16)
+  -- `(xs.map f).sum`: `sum([f(x) for x in xs])`, no tuple in between
+  | "list_sum", [.prim "list_map" [f, xs]] =>
+    match ← elemLambda f 2 with
+    | some (x, b) => return (s!"sum([{b} for {x} in {← expr xs 3}])", 16)
+    | none => return (s!"sum({← expr (.prim "list_map" [f, xs]) 1})", 16)
   | "list_sum", [xs] => return (s!"sum({← expr xs 1})", 16)
   | "list_contains", [xs, x] | "list_elem", [x, xs] => return (s!"{← expr x 7} in {← expr xs 7}", 6)
   | "list_is_empty", [xs] => return (s!"len({← expr xs 1}) == 0", 6)
@@ -1137,10 +1142,25 @@ def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool 
   -- into a `PMap` (audit/py F8), its invariants checked as decoders do
   let post ← if fs.isEmpty then pure "" else do
     let spec ← checkConst (← fieldChecks fs)
+    -- one checker call per field (in a `try`: free until it raises), the
+    -- field named only on failure (`rt.in_field`)
+    let calls ← fs.mapM fun f => do
+      let c ← checkConst (← checkOf f.ty f.refine)
+      let v := s!"self.{member f.name}"
+      return if checkKeeps f.ty then s!"            {c}({v})\n"
+        else s!"            object.__setattr__(self, {strLit (member f.name)}, {c}({v}))\n"
+    let err ← rt "InvalidValueError"
+    let checks := s!"        try:\n{String.join calls}        except {err} as e:\n" ++
+      s!"            {← rt "in_field"}(e, self, {spec})\n            raise\n"
+    let deepFns := (← read).deepFns
     let invLines ← invs.mapM fun (i, f, as) => do
       let args := ", ".intercalate (as.map fun a => s!"self.{member a}")
-      return s!"        if not {← callee f}({args}):\n            raise {← rt "InvalidValueError"}({strLit s!"a {name}: it {i.message}"}, self)\n"
-    pure (s!"\n    def __post_init__(self) -> None:\n        {← rt "check_fields"}(self, {spec})\n" ++ String.join invLines)
+      let fail := s!"raise {← rt "InvalidValueError"}({strLit s!"a {name}: it {i.message}"}, self)"
+      -- (a check that can recurse runs as an exported function would)
+      if deepFns.contains f then
+        return s!"        with {← rt "deep"}:\n            ok = {← callee f}({args})\n        if not ok:\n            {fail}\n"
+      return s!"        if not {← callee f}({args}):\n            {fail}\n"
+    pure (s!"\n    def __post_init__(self) -> None:\n{checks}" ++ String.join invLines)
   -- generated code constructing one: no checks (its values are Lean's)
   let mk ← if fs.isEmpty then pure "" else do
     let fnames := fs.map (member ·.name)
@@ -1238,12 +1258,25 @@ def fnDecl (f : FnDecl) : PM String := do
   let entry := f.exported && !ctx.mod.isHidden f.name
   let deep := entry && ctx.deepFns.contains f.name
   let split := entry && ctx.split.contains f.name
-  let checks ← if !entry then pure [] else f.params.filterMapM fun (n, t) => do
+  let checked ← if !entry then pure [] else f.params.filterMapM fun (n, t) => do
     if t matches .unit then return none
-    let c ← checkConst (← checkOf t)
-    let x ← localId n
-    let call := s!"{← rt "arg"}({c}, {x}, {strLit s!"{name}({x})"})"
-    return some (if checkKeeps t then s!"    {call}\n" else s!"    {x} = {call}\n")
+    let copy ← if checkKeeps t then pure none else do pure (some (← ty t))
+    return some (← localId n, ← checkConst (← checkOf t), copy)
+  -- one checker call per argument (in a `try`: free until it raises), the
+  -- argument named only on failure (`rt.in_argument`)
+  let checks ← if checked.isEmpty then pure [] else do
+    let cast ← if checked.any (·.2.2.isSome) then useStd "cast" else pure "cast"
+    let calls := checked.map fun (x, c, copy) => match copy with
+      | none => s!"        {c}({x})\n"
+      | some t => s!"        {x} = {cast}({t}, {c}({x}))\n"
+    let args := checked.map fun (x, c, _) => s!"({strLit x}, {c}, {x})"
+    let args := s!"({", ".intercalate args}{if args.length == 1 then "," else ""})"
+    -- (`except … as e` unbinds `e`: not a parameter's name)
+    let names ← f.params.mapM (localId ·.1)
+    let mut e := "e"
+    while names.contains e do e := e ++ "_"
+    pure [s!"    try:\n{String.join calls}    except {← rt "InvalidValueError"} as {e}:\n" ++
+      s!"        {← rt "in_argument"}({e}, {strLit name}, {args})\n        raise\n"]
   let recursive := ctx.cyclic.contains f.name
   let inline := deep && !split
   let body ← withReader ({ · with recursive }) (block f.body (if inline then 2 else 1))
