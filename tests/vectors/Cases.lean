@@ -129,7 +129,7 @@ def main : IO Unit := do
   -- the scaling benchmarks at small sizes (`Fixtures.Perf`; the names are
   -- tests/perf/benches.tsv's)
   let perfs := ["consLoop", "consShared", "consRec", "matchRec", "tailHelper", "dropLoop", "parserRest", "loopRest", "prependLoop",
-    "pushLoop", "pushShared", "setLoop", "setFor", "recShare", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "hostStep", "pairFold", "pairSplit", "pairTwins", "pairSnapshots", "pairNested", "pairLoop", "nestedField",
+    "pushLoop", "pushShared", "setLoop", "setFor", "recShare", "pushCalls", "pushField", "setField", "fieldPush", "stepLoop", "hostStep", "pairFold", "pairSplit", "pairTwins", "pairSnapshots", "pairNested", "pairLoop", "revFlat", "revFlatLoop", "runEffects", "nestedField",
     "fieldShared", "strPush", "strAppend", "strLength", "posWalk", "posOpt", "posFields", "posFresh", "posFindStr", "mapInsert",
     "mapShared", "mapTwoVersions", "mapGetPresent"].flatMap fun w => [0, 1, 7].map fun k => (s!"perf.{w}", toString k)
   -- hash tables in locals keyed by value (`Fixtures.MapKeys`)

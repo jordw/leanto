@@ -2,6 +2,7 @@ import Leanto
 import Fixtures.TreeRec
 import Fixtures.HostStep
 import Fixtures.PairFold
+import Fixtures.NestedFold
 
 /-! Scaling benchmarks: one per row of docs/costs.md that names one. Each
 `perf.<name>` (`runPerf`) does about `n` operations of one kind and returns
@@ -311,6 +312,9 @@ def countSteps : Spine → Nat
   -- a fold whose accumulator is a pair holding arrays (Fixtures/PairFold.lean)
   | "pairFold" => Fixtures.PairFold.check w n
   | "pairSplit" | "pairTwins" | "pairSnapshots" | "pairNested" | "pairLoop" => Fixtures.PairFold.check w n
+  | "revFlat" => Fixtures.NestedFold.check w n
+  | "revFlatLoop" => Fixtures.NestedFold.check w n
+  | "runEffects" => Fixtures.NestedFold.check w n
   | "fieldShared" => fieldSharedGo { log := #[], count := 0 } { log := #[], count := 0 } n
   | "nestedField" => (nestedGo { inner := { buf := #[], hits := 0 }, name := "o" } n).inner.buf.size
   -- tree and mutual recursion
