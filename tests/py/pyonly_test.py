@@ -40,9 +40,11 @@ def test_a_value_outside_the_type_raises() -> None:
 
     from gen.fixtures import spike as X
 
-    with pytest.raises(TypeError, match="'blue' is not a value of Fixtures.PyOnly.Kw"):
+    # (now an argument check names it before the match: rt.InvalidValueError,
+    # a TypeError and a ValueError)
+    with pytest.raises(TypeError, match=r"kw_code\(x\): 'blue' is not a Kw"):
         P.kw_code("blue")  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match="is not a value of Fixtures.Spike.Shape"):
+    with pytest.raises(TypeError, match=r"area\(x\): A\(x=1\) is not a Shape \(Circle or Rect or Empty\)"):
         X.area(P.A(x=1))  # type: ignore[arg-type]
 
 
