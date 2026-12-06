@@ -57,11 +57,23 @@ module Leanto
     # loop, through a structure field or across calls costs what Lean's does
     # (Lean updates in place when nothing else holds the map). Reading an
     # older version first gives it its own copy, which is what every update
-    # cost before. Iteration runs over a copy. The versions of one line share
-    # a lock, so threads may share them as they would any immutable value.
-    # A PMap reads like a frozen Hash (`to_h` gives one).
+    # cost before. Iteration runs over a copy. A PMap reads like a frozen
+    # Hash (`to_h` gives one).
+    #
+    # Threads may share versions as they would any immutable value. The
+    # versions of one line share a lock, which updates and older versions
+    # take. Reads of the newest version take no lock: an update detaches
+    # the version's Hash (`@data = nil`) before it changes it, so a read that
+    # finds the same Hash in `@data` after its lookup as before read it
+    # unchanged (Ruby's lock keeps each Hash operation whole); otherwise it
+    # reads again under the lock. A frozen PMap (`freeze`, which
+    # `Ractor.make_shareable` calls) holds its own frozen Hash and no lock,
+    # and its updates copy it: it can be shared with Ractors.
     class PMap
       include Enumerable
+
+      # no value (`fetch` without a default)
+      NONE = Object.new.freeze
 
       def initialize(data, lock = Mutex.new)
         @data = data
@@ -80,29 +92,50 @@ module Leanto
         m.send(:update!, sets, dels)
       end
 
-      def [](k) = @lock.synchronize { own[k] }
-      # `Hash#fetch`, without copying the entries (the block runs unlocked)
-      def fetch(k, *default)
-        found = true
-        v = @lock.synchronize do
-          d = own
-          d.key?(k) ? d[k] : (found = false)
+      def [](k)
+        d = @data
+        if d
+          v = d[k]
+          return v if @data.equal?(d)
         end
-        return v if found
+        @lock.synchronize { own[k] }
+      end
+
+      # The value of `k`, else `default` (Lean's `getD`).
+      def get_d(k, default)
+        d = @data
+        if d
+          v = d.fetch(k, default)
+          return v if @data.equal?(d)
+        end
+        @lock.synchronize { own.fetch(k, default) }
+      end
+
+      # `Hash#fetch`, without copying the entries (the block runs unlocked)
+      def fetch(k, default = NONE)
+        v = lookup(k)
+        return v unless v.equal?(NONE)
         return yield(k) if block_given?
-        return default[0] unless default.empty?
+        return default unless default.equal?(NONE)
 
         raise KeyError.new("key not found: #{k.inspect}", receiver: self, key: k)
       end
 
-      def key?(k) = @lock.synchronize { own.key?(k) }
+      def key?(k)
+        d = @data
+        if d
+          v = d.key?(k)
+          return v if @data.equal?(d)
+        end
+        @lock.synchronize { own.key?(k) }
+      end
       alias include? key?
       alias member? key?
       alias has_key? key?
-      def size = @lock.synchronize { own.size }
+      def size = read(&:size)
       alias length size
       def empty? = size.zero?
-      def to_h = @lock.synchronize { own.dup }.freeze
+      def to_h = frozen? ? @data : read(&:dup).freeze
       alias to_hash to_h
       def keys = to_h.keys.freeze
       def values = to_h.values.freeze
@@ -137,11 +170,51 @@ module Leanto
       def inspect = "#<PMap #{to_h.inspect}>"
       alias to_s inspect
 
+      # This version with entries of its own, frozen, and no lock: updates of
+      # it copy them. (`Ractor.make_shareable` calls this.)
+      def freeze
+        return self if frozen?
+
+        @lock.synchronize do
+          @data = own.dup.freeze
+          @succ = nil
+          @notes = nil
+        end
+        @lock = nil
+        super
+      end
+
       private
 
+      # The value of `k`, or `NONE`.
+      def lookup(k)
+        d = @data
+        if d
+          v = d.fetch(k, NONE)
+          return v if @data.equal?(d)
+        end
+        @lock.synchronize { own.fetch(k, NONE) }
+      end
+
+      # `yield` on this version's entries (the Hash itself: the block only
+      # reads), locked unless it is the newest version.
+      def read
+        d = @data
+        if d
+          v = yield(d)
+          return v if @data.equal?(d)
+        end
+        @lock.synchronize { yield(own) }
+      end
+
       def update!(sets, dels)
+        return PMap.update(@data, sets, dels) if frozen?
+
         @lock.synchronize do
           d = own
+          # detached before it changes: a lock-free read of this version
+          # that overlaps reads again under the lock
+          @data = nil
           undo = []
           dels.each { |k| undo << [k, true, d.delete(k)] if d.key?(k) }
           sets.each do |k, v|
@@ -149,7 +222,6 @@ module Leanto
             d[k] = v
           end
           out = PMap.new(d, @lock)
-          @data = nil
           @succ = out
           @notes = undo
           out
@@ -426,7 +498,7 @@ module Leanto
     def map_get_present(m, k) = m.fetch(k)
 
     # `m.getD k d`; correct for any value, including nil.
-    def map_get_d(m, k, d) = m.fetch(k, d)
+    def map_get_d(m, k, d) = m.is_a?(PMap) ? m.get_d(k, d) : m.fetch(k, d)
 
     def map_contains(m, k) = m.key?(k)
 
