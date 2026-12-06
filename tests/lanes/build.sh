@@ -55,6 +55,9 @@ if $checks; then
 
   step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
   for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
+
+  step "replayed suites lower without Lean's inlining (tests/replay/check-early.sh)"
+  bash tests/replay/check-early.sh
 fi
 
 # --- generation ---

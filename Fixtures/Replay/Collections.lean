@@ -13,7 +13,7 @@ open Fixtures.Replay Fixtures.Collections Std
   case% countOf ["a", "b", "a", "c", "a"] "a", case% countOf ["a", "b"] "z",
   case% lookup (ofPairs [(1, 10), (2, 20), (1, 11)]) 1, case% lookup (ofPairs [(1, 10)]) 3,
   case% lookupOr (ofPairs [(1, 10)]) 1, case% lookupOr (ofPairs [(1, 10)]) 2,
-  case% (tally ["x"])["x"]?, case% (ofPairs [(5, 1)])[5]?,
+  case% (tally ["x"])["x"]?, case% (ofPairs [(5, 1)])[5]?, case% (ofPairs [(10 ^ 23, 1)])[10 ^ 23]?,
   -- erase, insertIfNew, modify, alter, size, contains, isEmpty
   case% edit (ofPairs [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]), case% edit (ofPairs []),
   -- a map keyed by a structure

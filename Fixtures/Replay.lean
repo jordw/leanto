@@ -4,13 +4,16 @@ import Leanto
 # Replayed cases: one line of Lean, checked in every language
 
 A suite is a list of `Case`s, each written `case% f a b`: a call with its
-arguments. The call is the case's name (its source text), and the case
-encodes its result as a string with `Enc`. leanto translates the suite, and
-`enc`, into every language like any other code; Lean runs it too
-(tests/vectors/Replay.lean → replay.json), and each language's runner checks
-that its `run suite i` gives Lean's string for every case
-(CONTRIBUTING.md, "A regression test"). The suites are in
-`Fixtures/Replay/*.lean`, listed in `Fixtures.Replay.All`.
+arguments. The call's source text is the case's name, and the case encodes
+its result as a string with `Enc`. leanto translates the suite, and `enc`,
+into every language like any other code. Lean runs it too
+(tests/vectors/Replay.lean → replay.json), and each language's runner
+(tests/<lang>/replay*) checks that every case gives Lean's string
+(CONTRIBUTING.md, "Add a regression case"). The suites are in
+`Fixtures/Replay/*.lean`, listed in `Fixtures.Replay.All`. Keep each list
+of cases short (a few dozen): a longer one does not lower from leanto's own
+LCNF stage, and Lean's inlined code could fold a case into a constant
+(tests/replay/check-early.sh).
 -/
 
 namespace Fixtures.Replay

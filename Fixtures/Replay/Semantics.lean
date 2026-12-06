@@ -63,7 +63,8 @@ def hugeNats : List Nat := [2 ^ 20000, 10 ^ 4300, 10 ^ 4300 - 1]
 def call (fn : String) (args : List String) (run : Unit → String) : Case :=
   ⟨" ".intercalate (fn :: args), run⟩
 
-@[leanto] def cases : List Case := Id.run do
+/-- `Nat` arithmetic, comparisons, shifts, bitwise operations and powers. -/
+def natCases : List Case := Id.run do
   let mut out : Array Case := #[]
   for a in nats do
     for b in nats do
@@ -74,11 +75,21 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
       out := out.push (call "natShifts" [enc a, enc k] fun _ => enc (natShifts a k))
     for k in natPowers do
       out := out.push (call "natPow" [enc a, enc k] fun _ => enc (natPow a k))
+  return out.toList
+
+/-- `Int` arithmetic (Euclidean `/` and `%`), comparisons, negation. -/
+def intCases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for a in ints do
     out := out.push (call "intUnary" [enc a] fun _ => enc (intUnary a))
     for b in ints do
       out := out.push (call "intArith" [enc a, enc b] fun _ => enc (intArith a b))
       out := out.push (call "intCmp" [enc a, enc b] fun _ => enc (intCmp a b))
+  return out.toList
+
+/-- `UInt8`: wrapping, shifts modulo the width, `Nat.toUInt8`. -/
+def u8Cases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for a in uvals 8 do
     let x := a.toUInt8
     out := out.push (call "u8Unary" [enc a] fun _ => enc (u8Unary x))
@@ -91,6 +102,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
       out := out.push (call "u8Bits" [enc a, enc k.toUInt8] fun _ => enc (u8Bits x k.toUInt8))
   for k in nats do
     out := out.push (call "u8OfNat" [enc k] fun _ => enc (u8OfNat k))
+  return out.toList
+
+/-- `UInt16`. -/
+def u16Cases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for a in uvals 16 do
     let x := a.toUInt16
     out := out.push (call "u16Unary" [enc a] fun _ => enc (u16Unary x))
@@ -103,6 +119,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
       out := out.push (call "u16Bits" [enc a, enc k.toUInt16] fun _ => enc (u16Bits x k.toUInt16))
   for k in nats do
     out := out.push (call "u16OfNat" [enc k] fun _ => enc (u16OfNat k))
+  return out.toList
+
+/-- `UInt32`. -/
+def u32Cases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for a in uvals 32 do
     let x := a.toUInt32
     out := out.push (call "u32Unary" [enc a] fun _ => enc (u32Unary x))
@@ -115,6 +136,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
       out := out.push (call "u32Bits" [enc a, enc k.toUInt32] fun _ => enc (u32Bits x k.toUInt32))
   for k in nats do
     out := out.push (call "u32OfNat" [enc k] fun _ => enc (u32OfNat k))
+  return out.toList
+
+/-- `UInt64`, unsigned above 2^63. -/
+def u64Cases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for a in uvals 64 do
     let x := a.toUInt64
     out := out.push (call "u64Unary" [enc a] fun _ => enc (u64Unary x))
@@ -131,6 +157,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
   let half : UInt64 := 0x8000_0000_0000_0000
   for (xs, ys) in [([1000, big, 5, half], [1000, big, 6, half]), ([], []), ([half], [half, 1])] do
     out := out.push (call "u64PairsEq" [enc xs, enc ys] fun _ => enc (u64PairsEq xs ys))
+  return out.toList
+
+/-- `String`s of code points. -/
+def stringCases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for s in strings do
     out := out.push (call "strLen" [enc s] fun _ => enc (strLen s))
     out := out.push (call "strChars" [enc s] fun _ => enc (strChars s))
@@ -141,6 +172,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
       out := out.push (call "charsOps" [enc s, enc c] fun _ => enc (charsOps s c))
   for s in ["abba", "abcba", "aé𝄞éa"] do
     out := out.push (call "charsOps" [enc s, enc 'b'] fun _ => enc (charsOps s 'b'))
+  return out.toList
+
+/-- `Char`s. -/
+def charCases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for c in chars do
     out := out.push (call "charCode" [enc c] fun _ => enc (charCode c))
     out := out.push (call "charVsLits" [enc c] fun _ => enc (charVsLits c))
@@ -150,7 +186,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
       out := out.push (call "charCmp" [enc c, enc d] fun _ => enc (charCmp c d))
   for k in charNats do
     out := out.push (call "charOfNat" [enc k] fun _ => enc (charOfNat k))
-  -- panics return the type's default
+  return out.toList
+
+/-- Panics return the type's default. -/
+def panicCases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for xs in [[], [7], [1, 2, 3]] do
     for k in [0, 1, 2, 5] do
       out := out.push (call "bangs" [enc xs, enc k] fun _ => enc (bangs xs k))
@@ -164,6 +204,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
     out := out.push (call "optBang" [enc o] fun _ => enc (optBang o))
   for s in ["", "xy", "𝄞"] do
     out := out.push (call "panicChar" [enc s] fun _ => enc (panicChar s))
+  return out.toList
+
+/-- Hash sets and maps whose results do not depend on their order. -/
+def setCases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for (xs, ys) in [([], []), ([1, 2, 2, -3], [2]), ([5, 5], [5, 7]), ([0, 2 ^ 70, -(2 ^ 70)], [1])] do
     out := out.push (call "setOps" [enc xs, enc ys] fun _ => enc (setOps xs ys))
   let setInputs : List (List Int × List Int) := [([], []), ([1], []), ([], [2]), ([1, 2, 3], [2, 3, 4]),
@@ -186,6 +231,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
     ([2 ^ 70, 3], [("b", 5), ("c", 2), ("d", 1)])]
   for (xs, ps) in freeInputs do
     out := out.push (call "orderFree" [enc xs, enc ps] fun _ => enc (orderFree xs ps))
+  return out.toList
+
+/-- `List` and `Array` functions, `String.splitOn`. -/
+def listCases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for s in strings do
     out := out.push (call "distinctChars" [enc s] fun _ => enc (distinctChars s))
   for xs in [[], [7], [1, 2, 3], [5, 3, 10, 1]] do
@@ -195,6 +245,11 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
   for s in splitStrings do
     for sep in seps do
       out := out.push (call "strSplitOn" [enc s, enc sep] fun _ => enc (strSplitOn s sep))
+  return out.toList
+
+/-- An enum switch into a join point, simultaneous assignment, closures built in loops. -/
+def loopCases : List Case := Id.run do
+  let mut out : Array Case := #[]
   for (c, name) in [(Color.red, "red"), (.green, "green"), (.blue, "blue")] do
     for k in [0, 5, 2 ^ 64] do
       out := out.push (call "pick" [name, enc k] fun _ => enc (pick c k))
@@ -208,5 +263,10 @@ def call (fn : String) (args : List String) (run : Unit → String) : Case :=
       out := out.push (call "adders" [enc xs, enc y] fun _ => enc (adders xs y))
       out := out.push (call "pickers" [enc xs, enc y] fun _ => enc (pickers xs y))
   return out.toList
+
+/-- Every case, in sections: one long `do` block is too deep for the lowering
+leanto uses. -/
+@[leanto] def cases : List Case :=
+  natCases ++ intCases ++ u8Cases ++ u16Cases ++ u32Cases ++ u64Cases ++ stringCases ++ charCases ++ panicCases ++ setCases ++ listCases ++ loopCases
 
 end Fixtures.Replay.Semantics
