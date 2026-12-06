@@ -240,17 +240,33 @@ hit the first two items below.
   `rt.HashMap<K, V>`, which only generated code and `rt.mapOf`,
   `rt.mapOfList` and `rt.setOfList` make: a host `new Map(...)` does not
   type-check, and with structure or pair keys a lookup throws a
-  `TypeError` (a host `Map` compares object keys by identity). A key object
-  must have exactly its type's fields: one with an extra property (which
-  TypeScript's structural typing allows without a cast) is a different key
-  to the map, while generated `==` ignores the extra property.
-- **Unchecked host values (TypeScript):** generated functions trust their
-  arguments' types. A `number` where a `bigint` is expected, a negative
-  `Nat`, an out-of-range `UInt8`, a string with a lone surrogate or an
-  unknown union tag (all possible through `any` or JSON read without the
-  codecs) give wrong results or exceptions inside, not a clear error at the
-  boundary. Decode untrusted JSON with the generated codecs, which check
-  all of these; `rt.nat`/`rt.int` convert host numbers.
+  `TypeError` (a host `Map` compares object keys by identity). Keys compare
+  by their type's declared fields (a generated hash and `==` per key type),
+  so a key object with an extra property, which TypeScript's structural
+  typing allows without a cast, is the same key, as Lean's `==` says. One
+  case is refused rather than guessed at: a map the host built with
+  `rt.mapOf` that holds two keys differing only in extra properties (one
+  key to Lean, two entries to the host) throws a `TypeError` when generated
+  code first uses it, since nothing says which value Lean would keep.
+- **Host values at the boundary (TypeScript):** every `@[leanto]` function
+  checks its arguments on entry and throws a `TypeError` or `RangeError`
+  naming the argument and path (`leanto: o.first.qty: expected a natural
+  number, got -4`) for a value no Lean value is like: a `number` where a
+  `bigint` is expected, a negative `Nat`, an out-of-range `UIntN` or
+  `Fin n`, a string with a lone surrogate, an unknown union or enum tag, a
+  missing field. By default the check is O(1) per argument: it covers
+  fields of structures (nested ones too), options, pairs and union
+  payloads, but not the elements of lists, arrays and maps nor the
+  recursive parts of recursive types, which would cost a walk over the
+  value on every call. `rt.setArgChecks("deep")` checks those too (for
+  tests and development). Independently, a `match` on a union or enum
+  value whose tag is none of its constructors throws a `TypeError`
+  (`rt.badTag`) instead of falling through, so an unchecked list element
+  with a bad tag is still a named error. What stays unchecked by default
+  are scalars inside lists, arrays and maps (a `number` element can then
+  throw a plain `TypeError: Cannot mix BigInt` inside, or a negative `Nat`
+  element compute a result Lean cannot); decode untrusted JSON with the
+  generated codecs, which check everything, or turn on deep checks.
 - **Maps in host code (TypeScript):** a map from generated code is not a
   `Map` (`instanceof Map` is false, and it has one own property,
   `contents`). `assert.deepStrictEqual` compares two by their entries, but

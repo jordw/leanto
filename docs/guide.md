@@ -381,6 +381,19 @@ never share it. In Go, package `lean` holds the library's types
 exported for the other generated packages, and some update an argument in
 place, so code outside the generated module cannot import them.
 
+### TypeScript: values the host makes
+
+TypeScript's types are erased, and `any`, casts and JSON read without the
+codecs let any value through. A `@[leanto]` function checks its arguments
+on entry and throws a `TypeError`/`RangeError` naming the argument and the
+path for a value no Lean value is like (a `number` for a `bigint`, `-1n`
+for a `Nat`, `300n` for a `UInt8`, an unknown tag, a lone surrogate): in
+O(1) per argument by default, everything but list, array and map elements
+(`rt.setArgChecks("deep")` checks those too, O(size) per call). A `match`
+on an unknown tag always throws. Map keys compare by their type's declared
+fields, so a key with extra properties (a wider host object) is the same
+key. Details: [typescript.md](typescript.md#calling-generated-code).
+
 ### Go: values the host makes
 
 Go cannot express some of Lean's guarantees in types, so a few Go values

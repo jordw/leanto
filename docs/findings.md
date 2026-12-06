@@ -31,6 +31,34 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   `tests/vectors/*.lean` and every `.olean.hash` of leanto and dev/ is
   unchanged (conservative: Fixtures import all of `Leanto`, so any change to
   the compiler regenerates them).
+- **TypeScript at the host boundary: key types and argument checks
+  (2026-12-06, TS audit #3, #15, #18).** Value-keyed maps hashed
+  `Object.keys(v)`, so a key with an extra property (legal by structural
+  typing) was another key while generated `==` said equal. The map can't
+  know the key's type, but generated code does at every map operation: the
+  backend now finds the key type (a small `typeOf` over locals, fields,
+  calls and map operations; Lower rejects type-parameter keys, so it is
+  always concrete; in Fixtures only two string-literal keys went untyped,
+  which need nothing) and passes a `KeyFn` written per key type (`$key_T`,
+  `{ hash, eq }` from the declared fields). A map built by the host with
+  `rt.mapOf` is indexed by `keyOf` strings until generated code first gives
+  it a `KeyFn`, then indexed again once; two entries that collide then are
+  refused with a `TypeError`, since nothing says which value Lean would
+  keep. Measured: canonical strings per key (`'{"x":1n,"y":2n}'`) cost 166 ms
+  for 100k inserts + lookups in a bare `Map`, short ones 96 ms, a numeric
+  hash with a generated `eq` 28 ms (a `bigint`-keyed `Map`: 41 ms); the
+  generated `ptMap` went from 8× `natMap` to 1.0–1.5×. Argument checks: a
+  check function per argument type (`$chk_T`) replaces the top-level-only
+  `rt.nat`/`rt.uint` calls. Building path strings per field per call
+  (`p + ".x"`) cost more than the checks (firstSku: 64 ns over 7); passing
+  the path in two parts joined only on error, a char-code loop instead of
+  `isWellFormed` for short strings (20 → 10 ns) and `BigInt.asUintN` instead
+  of `1n << BigInt(bits)` (28 → 7 ns) brought a nine-value argument to
+  23 ns. Walking list elements is O(n) per call (47 µs for 1000 items),
+  which turns a host loop over an O(1) function quadratic, so it is opt-in
+  (`rt.setArgChecks("deep")`); a `default: return rt.badTag(…)` in every
+  union/enum `switch` makes an unchecked element with a bad tag a named
+  error anyway.
 - **The corpus is incremental (2026-12-06).** bin/corpus caches every
   step under the SHA-256 of its inputs (corpus/cache.mjs). Measured on 2
   cores (aarch64): cold, as 4 sequential shards, 596+592+636+634 s; warm
