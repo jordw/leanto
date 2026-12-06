@@ -145,7 +145,7 @@ how a value is shared rather than on the operation.
 | `x :: xs` while something else still holds `xs` | O(1): the tail is shared | O(n) | O(n) | O(n) | O(n) | O(n) | O(n): `make_mut` copies | TS, Ruby, Python, Java, Go, Rust | `perf.consShared` |
 | An array pushed to in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1): a list | O(1) | O(1) | O(1) unique | — | `perf.pushLoop` |
 | An array set in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique: a bounds check (`set!`) or a size read before the update does not keep the array (a `Copy` result); O(n) when the value reads the array | — | `perf.setLoop`, `perf.setFor` |
-| A value of a recursive type used twice (a subtree passed to a test, then to the recursion) | O(1): shared | O(1): a reference | O(1) | O(1) | O(1) | O(1) | O(1): recursive fields are `Arc`s (were `Box`es, which a clone copied whole: audit/rs R3) | — | `perf.recShare` |
+| A value of a recursive type used twice (a subtree passed to a test, then to the recursion) | O(1): shared | O(1): a reference | O(1) | O(1) | O(1) | O(1) | O(1): recursive fields are `rt::Rec`s, shared (were `Box`es, which a clone copied whole: audit/rs R3) | — | `perf.recShare` |
 | An array pushed to while something else holds it | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.pushShared` |
 | A structure's array field pushed to in a loop (`{ s with log := s.log.push x }`; Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) when moved | — | `perf.fieldPush` |
 | A field of a field pushed to in a loop (`{ o with inner := { o.inner with buf := o.inner.buf.push x } }`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique: `o.inner` is moved out of `o` while another field of `o` is still to be read (a partial move; liveness is by field path); was O(n), a clone | — | `perf.nestedField` |
@@ -177,6 +177,16 @@ parameters and of each runtime type is built once (a `LazyLock`) and cloned
 (an `Arc` increment) per use; the codec of a generic type at its arguments
 (`list_codec(nat_codec())`) is still built per call, and inside an encoder
 per encoded field value.
+
+In Rust, every drop of a list or a recursive field's value (`rt::Rec`)
+that is its last reference, and every `==`, `Ord`, `Hash`, `Debug` and
+codec step into one, counts its depth in a thread-local so that deep values
+never use the stack per level (docs/limitations.md, "Deep values in
+Rust"); decoding builds a JSON path only for an error (`rt::Path`), so a
+value n levels deep decodes in O(n), not O(n²). Measured against the code
+before (2026-12-06, `perf` release binary, n = 16,000, two runs each): the
+median benchmark 1.02×, `perf.recShare` about 1.15×, `perf.parserRest`
+1.05–1.15×, the others within run-to-run noise.
 
 In TypeScript, a `@[leanto]` function checks its arguments on entry
 (docs/typescript.md): by default O(1) per argument (every scalar, string,

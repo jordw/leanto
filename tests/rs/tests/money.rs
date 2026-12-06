@@ -16,7 +16,7 @@ fn format_and_parse_reproduce_every_lean_amount() {
     assert_eq!(cases.len(), 346);
     for c in cases {
         let f = format(int(s(c, "cents")));
-        let actual = json!({ "format": f.clone(), "parse": opt(parse(f)), "parsePlain": opt(parse(s(c, "plain").into())) });
+        let actual = json!({ "format": f.clone(), "parse": opt(parse(&f)), "parsePlain": opt(parse(s(c, "plain"))) });
         let expected = json!({ "format": c["format"], "parse": c["parse"], "parsePlain": c["parsePlain"] });
         assert_eq!(actual, expected, "{}", s(c, "cents"));
     }
@@ -28,6 +28,6 @@ fn parse_accepts_and_rejects_as_lean_does() {
     let cases = v["parse"].as_array().unwrap();
     assert_eq!(cases.len(), 63);
     for c in cases {
-        assert_eq!(opt(parse(s(c, "input").into())), c["parse"], "{:?}", s(c, "input"));
+        assert_eq!(opt(parse(s(c, "input"))), c["parse"], "{:?}", s(c, "input"));
     }
 }

@@ -1,13 +1,26 @@
 # Lane rs: the generated crate and the tests crate (tests/rs, a workspace
 # holding both) pass cargo clippy -D warnings; a crate of plain numbers has
 # no bignum dependency, one of string positions still turns on Nat; features
-# only add (--no-default-features, --features bigint); a type parameter named
+# only add (--no-default-features, --features bigint); redundant clones no
+# more than tests/rs/redundant-clones; a type parameter named
 # like a type of the crate; then cargo test. Build output: .lake/rs-target.
 . tests/lanes/lib.sh
 export CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings"
 rs() { (cd tests/rs && sh -c "$1"); }
 step "rust: cargo clippy -D warnings (generated crate, tests)"
 rs "cargo clippy -q --locked -p fixtures -- -D warnings && cargo clippy -q --locked --tests -p leanto-rs-tests -- -D warnings"
+# clippy::redundant_clone (a nursery lint) over the generated crate: the
+# count may only go down (tests/rs/redundant-clones; audit/rs R18)
+step "rust: redundant clones in the generated crate, at most tests/rs/redundant-clones"
+clones="$(rs "cargo clippy -q --locked -p fixtures -- --cap-lints warn -W clippy::redundant_clone 2>&1 | grep -c '^warning: redundant clone'" || true)"
+max="$(cat tests/rs/redundant-clones)"
+if $update; then echo "$clones" > tests/rs/redundant-clones
+elif [ "$clones" -gt "$max" ]; then
+  echo "generated Rust has $clones redundant clones, more than tests/rs/redundant-clones ($max): cargo clippy -p fixtures -- -W clippy::redundant_clone lists them" >&2
+  exit 1
+elif [ "$clones" -lt "$max" ]; then
+  echo "  $clones (fewer than $max: bin/test --update records it)"
+fi
 step "rust: a crate of plain numbers has no bignum dependency (Fixtures/PlainNumbers.lean)"
 grep -q '^default = \[\]' "$S/gen/plainrs/Cargo.toml" || { echo "Fixtures.PlainNumbers: the crate enables bigint" >&2; exit 1; }
 (cd "$S/gen/plainrs" && cargo clippy -q --offline -- -D warnings && tree="$(cargo tree --offline -e normal)" && ! echo "$tree" | grep -q num-)

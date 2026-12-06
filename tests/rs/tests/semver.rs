@@ -24,7 +24,7 @@ fn version_json(v: &Version) -> Value {
 }
 
 fn parsed(s: &str) -> Version {
-    version_parse(s.to_string()).unwrap_or_else(|| panic!("{s} parses"))
+    version_parse(s).unwrap_or_else(|| panic!("{s} parses"))
 }
 
 fn ordering(o: Ordering) -> &'static str {
@@ -41,7 +41,7 @@ fn parse_and_print() {
     let cases = v["parse"].as_array().unwrap();
     assert_eq!(cases.len(), 69);
     for c in cases {
-        let got = version_parse(s(c, "input").to_string()).map_or(Value::Null, |v| version_json(&v));
+        let got = version_parse(s(c, "input")).map_or(Value::Null, |v| version_json(&v));
         assert_eq!(got, c["result"], "{:?}", s(c, "input"));
     }
 }
@@ -61,13 +61,13 @@ fn precedence() {
 fn ranges() {
     let v = vectors("semver.json");
     for c in v["ranges"].as_array().unwrap() {
-        let got = range_parse(s(c, "range").to_string()).is_some();
+        let got = range_parse(s(c, "range")).is_some();
         assert_eq!(Value::Bool(got), c["valid"], "{:?}", s(c, "range"));
     }
     let cases = v["satisfies"].as_array().unwrap();
     assert_eq!(cases.len(), 999);
     for c in cases {
-        let got = satisfies(s(c, "range").to_string(), parsed(s(c, "version")));
+        let got = satisfies(s(c, "range"), parsed(s(c, "version")));
         assert_eq!(Value::Bool(got), c["result"], "{} in {:?}", s(c, "version"), s(c, "range"));
     }
 }

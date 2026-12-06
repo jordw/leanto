@@ -526,7 +526,9 @@ def isDerivedInstance (env : Environment) (inst : Expr) : Bool := Id.run do
   match (env.find? aux).bind (·.value?) with
   | some (.lam x _ _ _) => x.hasMacroScopes
   | some _ => true  -- `instInhabitedT.default`: a value
-  | none => false
+  -- a `partial` body with no value: the handlers' code for recursive and
+  -- mutual types (`instOrdT.ord`, `instBEqT.beq_1`)
+  | none => true
 
 /-- The classes host traits follow, with the names `IR.Module.traitImpls` uses. -/
 def traitClasses : List (Name × String) :=
@@ -549,12 +551,16 @@ def genericUserInstances : MetaM (Std.HashMap (Name × Name) Name) := do
 
 /-- How each user type in `types` gets its host traits (`IR.Module.traitImpls`),
 lowering the hand-written instances it calls (one that does not lower is not
-called: its trait is derived when that agrees with `==`, else left out).
+called, and its trait is left out).
 
 * `BEq`: hand-written and not equality by value (`nonValueBEq?`): `PartialEq`
   calls it.
-* `Ord`: hand-written: `Ord` calls it. With a hand-written `BEq` and no `Ord`,
-  no `Ord` (a structural one would disagree with `==`, which Rust forbids).
+* `Ord`: hand-written, or derived over a hand-written `BEq`: `Ord` calls it
+  when a `Std.LawfulBEqOrd` instance (or `Std.LawfulEqOrd`, with `LawfulBEq`
+  if `BEq` is hand-written) proves `compare` agrees with `==`, as Rust's
+  `Ord` must; otherwise there is no `Ord` (`(t, "Ord", none)`) and
+  `(t, "Compare", some f)` gives the host Lean's `compare` as a function.
+  With a hand-written `BEq` and no `Ord`, no `Ord`.
 * `Hashable`: only with a hand-written `BEq` (with a structural `==`, the
   derived `Hash` agrees with it, which is all `Hash` promises): a
   hand-written one is called, none means no `Hash`.
@@ -598,12 +604,29 @@ def traitImpls (types : List Name) (exported : Name → Bool) :
     let beq ← find ``BEq
     let beqUser := (beq.map (·.2)).getD false
     if let some (i, true) := beq then out := out ++ [(t, "BEq", ← lower i)]
+    -- Rust's `Ord` must agree with `==`: Lean's `compare` is `Ord` only when
+    -- a `LawfulBEqOrd` (or `LawfulEqOrd`, with an `==` that is `=`)
+    -- instance says so; otherwise only `lean_compare` calls it
+    let has (c : Name) (instArgs : Nat) : M Bool := Meta.MetaM.run' do
+      try
+        let _ ← Meta.synthInstance (← Meta.mkAppOptM c (#[some ty] ++ Array.replicate instArgs none))
+        pure true
+      catch _ => pure false
+    let lawful : M Bool := do
+      if beq.isSome && (← has ``Std.LawfulBEqOrd 2) then return true
+      if !(← has ``Std.LawfulEqOrd 1) then return false
+      return !beqUser || (← has ``LawfulBEq 1)
     match ← find ``Ord with
-    | some (i, true) =>
-      match ← lower i with
-      | some f => out := out ++ [(t, "Ord", some f)]
-      | none => if beqUser then out := out ++ [(t, "Ord", none)]
-    | some (_, false) => pure ()
+    | some (i, user) =>
+      -- a derived `compare` with a structural `==` is the derived `Ord`
+      if user || beqUser then
+        let ok ← lawful
+        if user || !ok then
+          match ← lower i with
+          | some f =>
+            if ok then out := out ++ [(t, "Ord", some f)]
+            else out := out ++ [(t, "Ord", none), (t, "Compare", some f)]
+          | none => out := out ++ [(t, "Ord", none)]
     | none => if beqUser then out := out ++ [(t, "Ord", none)]
     if beqUser then
       match ← find ``Hashable with

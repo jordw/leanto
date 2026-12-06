@@ -222,12 +222,16 @@ structure Module where
   /-- Rust only (`Lower.lowerAll (traits := true)`, audit/rs R8): types of
   this module whose host traits follow a hand-written Lean instance rather
   than the derived, structural ones. `(type, class, inst)` with `class` one
-  of `BEq`, `Ord`, `Hashable`, `Inhabited`: `some f` implements the
+  of `BEq`, `Ord`, `Hashable`, `Inhabited`, `Compare`: `some f` implements the
   matching trait (`PartialEq`/`Eq`, `PartialOrd`/`Ord`, `Hash`, `Default`)
   by calling the lowered instance `f`; `none` leaves it unimplemented
   (deriving it would contradict the Lean instance). A type with no entry
   for a class derives the trait (no `Default`). -/
   traitImpls : List (Name × String × Option Name) := []
+  /-- The Lean docstrings of this module's types (by type name), their
+  constructors (`T.<ctor>`, Lean's constructor name) and structure fields
+  (`T.<field>`, Lean's field name); Rust prints them (audit/rs R15). -/
+  docs : List (Name × String) := []
   deriving Inhabited
 
 /-- The decidable invariants a decoder checks on constructor `ctor` of

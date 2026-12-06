@@ -18,6 +18,8 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
+use std::cell::RefCell;
+use std::mem::ManuallyDrop;
 use std::ops::Deref;
 use std::sync::{Arc, LazyLock};
 
@@ -949,11 +951,21 @@ pub fn str_split_on(s: &str, sep: &str) -> List<String> {
 ///
 /// A `VecDeque` rather than a `Vec`: Lean's tail-recursive library code
 /// builds lists with `x :: acc`, which is O(1) at the front of a deque.
-pub struct List<T>(Arc<VecDeque<T>>);
+pub struct List<T>(ManuallyDrop<Arc<VecDeque<T>>>);
 
 impl<T> List<T> {
     pub fn new() -> List<T> {
-        List(Arc::new(VecDeque::new()))
+        List::wrap(VecDeque::new())
+    }
+
+    fn wrap(v: VecDeque<T>) -> List<T> {
+        List(ManuallyDrop::new(Arc::new(v)))
+    }
+
+    fn into_arc(self) -> Arc<VecDeque<T>> {
+        let mut me = ManuallyDrop::new(self);
+        // SAFETY: `me` is never used or dropped again
+        unsafe { ManuallyDrop::take(&mut me.0) }
     }
 
     #[cfg(feature = "bigint")]
@@ -971,7 +983,7 @@ impl<T> Default for List<T> {
 
 impl<T> Clone for List<T> {
     fn clone(&self) -> List<T> {
-        List(Arc::clone(&self.0))
+        List(ManuallyDrop::new(Arc::clone(&self.0)))
     }
 }
 
@@ -984,7 +996,7 @@ impl<T> Deref for List<T> {
 
 impl<T: PartialEq> PartialEq for List<T> {
     fn eq(&self, other: &List<T>) -> bool {
-        self.0 == other.0
+        deep_eq::<VecDeque<T>>(&self.0, &other.0)
     }
 }
 
@@ -993,43 +1005,53 @@ impl<T: Eq> Eq for List<T> {}
 /// Lexicographic, for `Map` keys (Lean's order is not involved).
 impl<T: PartialOrd> PartialOrd for List<T> {
     fn partial_cmp(&self, other: &List<T>) -> Option<std::cmp::Ordering> {
-        self.0.partial_cmp(&other.0)
+        deep_partial_cmp::<VecDeque<T>>(&self.0, &other.0)
     }
 }
 
 impl<T: Ord> Ord for List<T> {
     fn cmp(&self, other: &List<T>) -> std::cmp::Ordering {
-        self.0.cmp(&other.0)
+        deep_cmp::<VecDeque<T>>(&self.0, &other.0)
     }
 }
 
 impl<T: std::hash::Hash> std::hash::Hash for List<T> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.0.hash(state)
+        deep_hash::<VecDeque<T>, H>(&self.0, state)
     }
 }
 
 impl<T: fmt::Debug> fmt::Debug for List<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_list().entries(self.0.iter()).finish()
+        // a `VecDeque` prints as a slice does
+        deep_fmt::<VecDeque<T>>(&self.0, f)
+    }
+}
+
+/// The last reference to a list of lists of … drops its elements from a loop
+/// past [`DEEP_SEGMENT`] levels (`deep_drop`).
+impl<T> Drop for List<T> {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` is not used again
+        deep_drop(unsafe { ManuallyDrop::take(&mut self.0) });
     }
 }
 
 impl<T> From<Vec<T>> for List<T> {
     fn from(v: Vec<T>) -> List<T> {
-        List(Arc::new(VecDeque::from(v)))
+        List::wrap(VecDeque::from(v))
     }
 }
 
 impl<T, const K: usize> From<[T; K]> for List<T> {
     fn from(v: [T; K]) -> List<T> {
-        List(Arc::new(VecDeque::from(v)))
+        List::wrap(VecDeque::from(v))
     }
 }
 
 impl<T> FromIterator<T> for List<T> {
     fn from_iter<It: IntoIterator<Item = T>>(it: It) -> List<T> {
-        List(Arc::new(it.into_iter().collect()))
+        List::wrap(it.into_iter().collect())
     }
 }
 
@@ -1066,7 +1088,7 @@ impl<T: Clone> IntoIterator for List<T> {
     type Item = T;
     type IntoIter = IntoIter<T>;
     fn into_iter(self) -> IntoIter<T> {
-        match Arc::try_unwrap(self.0) {
+        match Arc::try_unwrap(self.into_arc()) {
             Ok(v) => IntoIter::Owned(v.into_iter()),
             Err(xs) => IntoIter::Shared(xs, 0),
         }
@@ -1088,7 +1110,7 @@ impl<T: Clone> List<T> {
     }
 
     fn into_deque(self) -> VecDeque<T> {
-        Arc::unwrap_or_clone(self.0)
+        Arc::unwrap_or_clone(self.into_arc())
     }
 
     /// `head :: tail`.
@@ -1237,7 +1259,7 @@ impl<T: Clone> List<T> {
         }
         let mut v = self.into_deque();
         v.truncate(n);
-        List(Arc::new(v))
+        List::wrap(v)
     }
 
     #[cfg(feature = "bigint")]
@@ -1256,7 +1278,7 @@ impl<T: Clone> List<T> {
         }
         let mut v = self.into_deque();
         v.drain(..i);
-        List(Arc::new(v))
+        List::wrap(v)
     }
 
     #[cfg(feature = "bigint")]
@@ -1345,7 +1367,7 @@ impl<T: Clone> List<T> {
     /// `List.replicate n a`.
     pub fn replicate(n: &Nat, a: T) -> List<T> {
         let n = n.to_usize().expect("leanto: length out of range");
-        List(Arc::new(std::iter::repeat_n(a, n).collect()))
+        List::wrap(std::iter::repeat_n(a, n).collect())
     }
 
     /// `List.mergeSort`, the same algorithm as Lean's (so the result is the
@@ -1395,6 +1417,616 @@ impl List<Nat> {
 impl List<Int> {
     pub fn sum(&self) -> Int {
         self.iter().fold(Int::ZERO, |a, b| a + b)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Recursive fields and deep values (docs/limitations.md, "Deep values")
+//
+// Lean frees, compares and encodes values of any depth without running out
+// of stack. Here every traversal that follows a recursive field (`Rec`) or
+// goes into a list (`List`) counts the levels it is in. The outermost such
+// call on a thread is the driver; a call `DEEP_SEGMENT` levels below it does
+// not descend, and the driver continues from there in a loop, so the host's
+// stack holds at most `DEEP_SEGMENT` levels at a time whatever the depth:
+// - drop: the deeper value (owned) is dropped later by the driver;
+// - `==`: the deeper pair is compared later (`==` is the conjunction of all
+//   its comparisons, so the order does not change the answer);
+// - `cmp`, `partial_cmp`, `Debug` and the JSON codecs: the pass is given
+//   up, the driver computes the deeper part first (in a pass of its own,
+//   remembering the result by address), then runs the pass again, which
+//   finds the result; each level is visited at most twice. Text printed or
+//   encoded for a deeper part is spliced in by the driver.
+// - `Hash`: levels past `DEEP_SEGMENT` are not hashed (equal values still
+//   hash equally, which is all `Hash` promises).
+// Deferred work refers to the parts by address. They are borrowed by the
+// driver's arguments for as long as it runs (the encoder keeps a clone of
+// what it defers, since codecs can encode temporary values); the trait impls
+// that call hand-written Lean instances, which can build temporary values in
+// the middle of a traversal, run `isolated`, with drivers of their own.
+
+/// How many recursive fields and nested lists a traversal (drop, `==`,
+/// `Ord`, `Hash`, `Debug`, the JSON codecs) enters on the host's stack
+/// before it continues from a loop (above).
+pub const DEEP_SEGMENT: usize = 64;
+
+type Addr = usize;
+type CmpAt = unsafe fn(Addr, Addr) -> Option<std::cmp::Ordering>;
+type DropAt = unsafe fn(*const ());
+type EqAt = unsafe fn(Addr, Addr) -> bool;
+type FmtAt = unsafe fn(Addr, bool) -> Result<String, fmt::Error>;
+type EncLater = Box<dyn Fn(&mut String)>;
+type DecLater = Box<dyn Fn() -> Result<Box<dyn std::any::Any>, DecodeError>>;
+
+/// A pass that gives up when it reaches a part it needs first (`need`);
+/// `memo`: the parts computed so far, by address.
+struct Pass<K, F, V> {
+    depth: usize,
+    need: Option<(K, F)>,
+    memo: std::collections::HashMap<K, V>,
+}
+
+impl<K, F, V> Default for Pass<K, F, V> {
+    fn default() -> Self {
+        Pass { depth: 0, need: None, memo: std::collections::HashMap::new() }
+    }
+}
+
+#[derive(Default)]
+struct Deep {
+    drop_depth: usize,
+    drop_later: Vec<(*const (), DropAt)>,
+    eq_depth: usize,
+    eq_later: Vec<(Addr, Addr, EqAt)>,
+    hash_depth: usize,
+    cmp: Pass<(Addr, Addr, Addr), CmpAt, Option<std::cmp::Ordering>>,
+    fmt: Pass<(Addr, Addr), FmtAt, usize>,
+    enc: Pass<(Addr, std::any::TypeId), EncLater, (usize, EncLater)>,
+    dec: Pass<(Addr, std::any::TypeId), DecLater, Box<dyn std::any::Any>>,
+    /// Text of the deeper parts (`fmt`, `enc`), spliced in where the pass
+    /// wrote `marker(i)`.
+    pieces: Vec<String>,
+}
+
+thread_local! {
+    static DEEP: RefCell<Deep> = RefCell::new(Deep::default());
+}
+
+/// `f` on this thread's traversal state; `None` while the thread exits (its
+/// thread-locals are gone: traversals then just recurse).
+fn with_deep<R>(f: impl FnOnce(&mut Deep) -> R) -> Option<R> {
+    DEEP.try_with(|d| f(&mut d.borrow_mut())).ok()
+}
+
+/// Runs `f` with traversals of its own: the trait impls calling hand-written
+/// Lean instances use it, since an instance can build temporary values in
+/// the middle of a traversal.
+pub fn isolated<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<Deep>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(s) = self.0.take() {
+                // the inner state is empty again, unless a panic left some:
+                // drop it outside the borrow
+                let inner = with_deep(|d| std::mem::replace(d, s));
+                drop(inner);
+            }
+        }
+    }
+    let _restore = Restore(with_deep(std::mem::take));
+    f()
+}
+
+/// Resets the state of one kind of traversal when its driver returns or
+/// unwinds; what it holds is dropped outside the state's borrow.
+struct EndDriver(fn(&mut Deep) -> Box<dyn std::any::Any>);
+
+impl Drop for EndDriver {
+    fn drop(&mut self) {
+        let left = with_deep(self.0);
+        drop(left);
+    }
+}
+
+unsafe fn drop_at<T>(p: *const ()) {
+    // SAFETY: `p` came from `Arc::into_raw` of an `Arc<T>` (`deep_drop`)
+    drop(unsafe { Arc::from_raw(p as *const T) })
+}
+
+/// Drops one reference to a recursive field's or a list's value; the last
+/// reference drops the value from a loop past `DEEP_SEGMENT` levels.
+fn deep_drop<T>(a: Arc<T>) {
+    // shared: only a count goes down (if another thread drops it meanwhile,
+    // the value's fields come back here on that thread)
+    if Arc::strong_count(&a) != 1 {
+        return;
+    }
+    let Some(level) = with_deep(|d| d.drop_depth) else { return };
+    if level >= DEEP_SEGMENT {
+        let p = Arc::into_raw(a) as *const ();
+        with_deep(|d| d.drop_later.push((p, drop_at::<T>)));
+        return;
+    }
+    with_deep(|d| d.drop_depth = level + 1);
+    if level > 0 {
+        drop(a);
+        with_deep(|d| d.drop_depth = level);
+        return;
+    }
+    // the driver; a panic (only a host value's own `Drop` can panic) leaks
+    // what is left rather than dropping it after its owner
+    let _end = EndDriver(|d| {
+        d.drop_depth = 0;
+        d.drop_later.clear();
+        Box::new(())
+    });
+    drop(a);
+    while let Some((p, f)) = with_deep(|d| {
+        d.drop_depth = 1;
+        d.drop_later.pop()
+    })
+    .flatten()
+    {
+        // SAFETY: each entry is a reference `deep_drop` took over
+        unsafe { f(p) }
+    }
+}
+
+unsafe fn eq_at<T: PartialEq>(a: Addr, b: Addr) -> bool {
+    // SAFETY: borrowed by the driver's arguments (above)
+    unsafe { *(a as *const T) == *(b as *const T) }
+}
+
+/// `a == b`, `DEEP_SEGMENT` levels at a time.
+fn deep_eq<T: PartialEq>(a: &T, b: &T) -> bool {
+    let Some(level) = with_deep(|d| d.eq_depth) else { return a == b };
+    let (pa, pb) = (a as *const T as Addr, b as *const T as Addr);
+    if level >= DEEP_SEGMENT {
+        with_deep(|d| d.eq_later.push((pa, pb, eq_at::<T>)));
+        return true;
+    }
+    with_deep(|d| d.eq_depth = level + 1);
+    if level > 0 {
+        let r = a == b;
+        with_deep(|d| d.eq_depth = level);
+        return r;
+    }
+    let _end = EndDriver(|d| {
+        d.eq_depth = 0;
+        d.eq_later.clear();
+        Box::new(())
+    });
+    let mut r = a == b;
+    while r {
+        let Some((x, y, f)) = with_deep(|d| {
+            d.eq_depth = 1;
+            d.eq_later.pop()
+        })
+        .flatten() else {
+            break;
+        };
+        // SAFETY: as in `eq_at`
+        r = unsafe { f(x, y) };
+    }
+    r
+}
+
+/// Hashes `v`, down to `DEEP_SEGMENT` levels (deeper levels are left out).
+fn deep_hash<T: std::hash::Hash, H: std::hash::Hasher>(v: &T, state: &mut H) {
+    let Some(level) = with_deep(|d| d.hash_depth) else { return v.hash(state) };
+    if level >= DEEP_SEGMENT {
+        return;
+    }
+    with_deep(|d| d.hash_depth = level + 1);
+    struct Back(usize);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            with_deep(|d| d.hash_depth = self.0);
+        }
+    }
+    let _back = Back(level);
+    v.hash(state)
+}
+
+unsafe fn cmp_at<T: Ord>(a: Addr, b: Addr) -> Option<std::cmp::Ordering> {
+    // SAFETY: borrowed by the driver's arguments (above)
+    unsafe { Some((*(a as *const T)).cmp(&*(b as *const T))) }
+}
+
+unsafe fn partial_cmp_at<T: PartialOrd>(a: Addr, b: Addr) -> Option<std::cmp::Ordering> {
+    // SAFETY: borrowed by the driver's arguments (above)
+    unsafe { (*(a as *const T)).partial_cmp(&*(b as *const T)) }
+}
+
+fn deep_cmp<T: Ord>(a: &T, b: &T) -> std::cmp::Ordering {
+    // `cmp_at` always gives `Some`
+    deep_order(a, b, cmp_at::<T>).unwrap_or(std::cmp::Ordering::Equal)
+}
+
+fn deep_partial_cmp<T: PartialOrd>(a: &T, b: &T) -> Option<std::cmp::Ordering> {
+    deep_order(a, b, partial_cmp_at::<T>)
+}
+
+/// `f` (`cmp` or `partial_cmp`) of `a` and `b`, by passes of at most
+/// `DEEP_SEGMENT` levels.
+fn deep_order<T>(a: &T, b: &T, f: CmpAt) -> Option<std::cmp::Ordering> {
+    let key = (a as *const T as Addr, b as *const T as Addr, f as Addr);
+    // SAFETY (calls of `f`): as in `cmp_at`
+    let Some(level) = with_deep(|d| d.cmp.depth) else { return unsafe { f(key.0, key.1) } };
+    if level >= DEEP_SEGMENT {
+        return with_deep(|d| match d.cmp.memo.get(&key) {
+            Some(r) => *r,
+            None => {
+                d.cmp.need.get_or_insert((key, f));
+                // ends a lexicographic comparison early; the pass is redone
+                Some(std::cmp::Ordering::Less)
+            }
+        })
+        .flatten();
+    }
+    with_deep(|d| d.cmp.depth = level + 1);
+    if level > 0 {
+        let r = unsafe { f(key.0, key.1) };
+        with_deep(|d| d.cmp.depth = level);
+        return r;
+    }
+    let _end = EndDriver(|d| {
+        d.cmp.depth = 0;
+        d.cmp.need = None;
+        Box::new(std::mem::take(&mut d.cmp.memo))
+    });
+    let mut todo: Vec<((Addr, Addr, Addr), CmpAt)> = Vec::new();
+    loop {
+        let (k, g) = todo.last().copied().unwrap_or((key, f));
+        with_deep(|d| {
+            d.cmp.depth = 1;
+            d.cmp.need = None;
+        });
+        let r = unsafe { g(k.0, k.1) };
+        match with_deep(|d| d.cmp.need.take()).flatten() {
+            Some(n) => todo.push(n),
+            None if todo.pop().is_none() => return r,
+            None => {
+                with_deep(|d| d.cmp.memo.insert(k, r));
+            }
+        }
+    }
+}
+
+/// Where the driver splices in piece `i`. JSON text never holds `\u{1}` (the
+/// encoder escapes control characters), nor does generated types' `Debug`.
+fn marker(i: usize) -> String {
+    format!("\u{1}{i}\u{2}")
+}
+
+/// `text` with every `marker(i)` replaced by `pieces[i]` (whose own markers
+/// are replaced too). `indent`: `{:#?}` text, where the lines of a piece are
+/// indented as the line it is spliced into.
+fn splice(text: &str, pieces: &[String], indent: bool) -> String {
+    let mut out = String::with_capacity(text.len() + pieces.iter().map(String::len).sum::<usize>());
+    let mut todo: Vec<(&str, usize)> = vec![(text, 0)];
+    let push = |out: &mut String, s: &str, pad: usize| {
+        if pad == 0 {
+            out.push_str(s);
+            return;
+        }
+        for (i, line) in s.split('\n').enumerate() {
+            if i > 0 {
+                out.push('\n');
+                out.extend(std::iter::repeat_n(' ', pad));
+            }
+            out.push_str(line);
+        }
+    };
+    while let Some((rest, pad)) = todo.pop() {
+        let Some(i) = rest.find('\u{1}') else {
+            push(&mut out, rest, pad);
+            continue;
+        };
+        push(&mut out, &rest[..i], pad);
+        let end = i + rest[i..].find('\u{2}').unwrap_or(rest.len() - i);
+        let piece = rest[i + 1..end].parse::<usize>().ok().and_then(|p| pieces.get(p));
+        let inner = if indent {
+            let line = &out[out.rfind('\n').map_or(0, |p| p + 1)..];
+            line.len() - line.trim_start_matches(' ').len()
+        } else {
+            0
+        };
+        todo.push((rest.get(end + 1..).unwrap_or(""), pad));
+        if let Some(p) = piece {
+            todo.push((p, inner));
+        }
+    }
+    out
+}
+
+unsafe fn fmt_at<T: fmt::Debug>(a: Addr, alternate: bool) -> Result<String, fmt::Error> {
+    // SAFETY: borrowed by the driver's argument (above)
+    let v = unsafe { &*(a as *const T) };
+    let mut s = String::new();
+    if alternate {
+        fmt::write(&mut s, format_args!("{v:#?}"))?;
+    } else {
+        fmt::write(&mut s, format_args!("{v:?}"))?;
+    }
+    Ok(s)
+}
+
+/// `Debug` of `v`, by passes of at most `DEEP_SEGMENT` levels: what `derive`
+/// would print, `{:#?}` included.
+fn deep_fmt<T: fmt::Debug>(v: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    let g: FmtAt = fmt_at::<T>;
+    let key = (v as *const T as Addr, g as Addr);
+    let Some(level) = with_deep(|d| d.fmt.depth) else { return v.fmt(f) };
+    if level >= DEEP_SEGMENT {
+        let piece = with_deep(|d| match d.fmt.memo.get(&key) {
+            Some(&i) => Some(i),
+            None => {
+                d.fmt.need.get_or_insert((key, g));
+                None
+            }
+        })
+        .flatten();
+        // without the piece the pass is redone
+        return piece.map_or(Err(fmt::Error), |i| f.write_str(&marker(i)));
+    }
+    with_deep(|d| d.fmt.depth = level + 1);
+    if level > 0 {
+        let r = v.fmt(f);
+        with_deep(|d| d.fmt.depth = level);
+        return r;
+    }
+    let _end = EndDriver(|d| {
+        d.fmt.depth = 0;
+        d.fmt.need = None;
+        d.fmt.memo.clear();
+        Box::new(std::mem::take(&mut d.pieces))
+    });
+    let alternate = f.alternate();
+    let mut todo: Vec<((Addr, Addr), FmtAt)> = Vec::new();
+    let text = loop {
+        let (k, h) = todo.last().copied().unwrap_or((key, g));
+        with_deep(|d| {
+            d.fmt.depth = 1;
+            d.fmt.need = None;
+        });
+        // SAFETY: as in `fmt_at`
+        let r = unsafe { h(k.0, alternate) };
+        match (with_deep(|d| d.fmt.need.take()).flatten(), r) {
+            (Some(n), _) => todo.push(n),
+            (None, Err(e)) => return Err(e),
+            (None, Ok(s)) => {
+                if todo.pop().is_none() {
+                    break s;
+                }
+                with_deep(|d| {
+                    d.fmt.memo.insert(k, d.pieces.len());
+                    d.pieces.push(s);
+                });
+            }
+        }
+    };
+    let pieces = with_deep(|d| std::mem::take(&mut d.pieces)).unwrap_or_default();
+    if pieces.is_empty() {
+        return f.write_str(&text);
+    }
+    f.write_str(&splice(&text, &pieces, alternate))
+}
+
+/// Encodes `v` (a recursive field's or a list's value, at address `addr`)
+/// with `enc`, by passes of at most `DEEP_SEGMENT` levels.
+fn deep_encode<L: Clone + 'static>(v: &L, addr: Addr, enc: &Encoder<L>, out: &mut String) {
+    let key = (addr, std::any::TypeId::of::<L>());
+    let Some(level) = with_deep(|d| d.enc.depth) else { return enc(v, out) };
+    if level >= DEEP_SEGMENT {
+        let piece = with_deep(|d| match d.enc.memo.get(&key) {
+            Some(&(i, _)) => Some(i),
+            None => {
+                if d.enc.need.is_none() {
+                    let (v, enc) = (v.clone(), enc.clone());
+                    d.enc.need = Some((key, Box::new(move |o: &mut String| enc(&v, o))));
+                }
+                None
+            }
+        })
+        .flatten();
+        // without the piece the pass is redone
+        if let Some(i) = piece {
+            out.push_str(&marker(i));
+        }
+        return;
+    }
+    with_deep(|d| d.enc.depth = level + 1);
+    if level > 0 {
+        enc(v, out);
+        with_deep(|d| d.enc.depth = level);
+        return;
+    }
+    let _end = EndDriver(|d| {
+        d.enc.depth = 0;
+        Box::new((d.enc.need.take(), std::mem::take(&mut d.enc.memo), std::mem::take(&mut d.pieces)))
+    });
+    let start = out.len();
+    let mut todo: Vec<((Addr, std::any::TypeId), EncLater)> = Vec::new();
+    loop {
+        with_deep(|d| d.enc.depth = 1);
+        let mut s = String::new();
+        match todo.last() {
+            None => enc(v, out),
+            Some((_, later)) => later(&mut s),
+        }
+        match with_deep(|d| d.enc.need.take()).flatten() {
+            Some(n) => {
+                if todo.is_empty() {
+                    out.truncate(start);
+                }
+                todo.push(n);
+            }
+            None => {
+                let Some((k, later)) = todo.pop() else { break };
+                with_deep(|d| {
+                    d.enc.memo.insert(k, (d.pieces.len(), later));
+                    d.pieces.push(s);
+                });
+            }
+        }
+    }
+    let pieces = with_deep(|d| std::mem::take(&mut d.pieces)).unwrap_or_default();
+    if !pieces.is_empty() {
+        let text = out.split_off(start);
+        out.push_str(&splice(&text, &pieces, false));
+    }
+}
+
+/// Decodes a recursive field's or a list's value with `dec`, by passes of at
+/// most `DEEP_SEGMENT` levels.
+fn deep_decode<L: Clone + 'static>(j: &JsonValue, path: &Path<'_>, dec: &Decoder<L>) -> Result<L, DecodeError> {
+    let key = (j as *const JsonValue as Addr, std::any::TypeId::of::<L>());
+    let Some(level) = with_deep(|d| d.dec.depth) else { return dec(j, path) };
+    // what a pass that needs a deeper part first returns (it is redone)
+    let redo = || DecodeError { path: String::new(), message: String::new() };
+    if level >= DEEP_SEGMENT {
+        return with_deep(|d| match d.dec.memo.get(&key).and_then(|v| v.downcast_ref::<L>()) {
+            Some(v) => Ok(v.clone()),
+            None => {
+                if d.dec.need.is_none() {
+                    let (dec, path) = (dec.clone(), path.keep());
+                    let at = key.0;
+                    let later: DecLater = Box::new(move || {
+                        // SAFETY: borrowed by the driver's argument (above)
+                        let j = unsafe { &*(at as *const JsonValue) };
+                        dec(j, &Path::Kept(&path)).map(|v| Box::new(v) as Box<dyn std::any::Any>)
+                    });
+                    d.dec.need = Some((key, later));
+                }
+                Err(redo())
+            }
+        })
+        .unwrap_or_else(|| Err(redo()));
+    }
+    with_deep(|d| d.dec.depth = level + 1);
+    if level > 0 {
+        let r = dec(j, path);
+        with_deep(|d| d.dec.depth = level);
+        return r;
+    }
+    let _end = EndDriver(|d| {
+        d.dec.depth = 0;
+        Box::new((d.dec.need.take(), std::mem::take(&mut d.dec.memo)))
+    });
+    let mut todo: Vec<((Addr, std::any::TypeId), DecLater)> = Vec::new();
+    loop {
+        with_deep(|d| d.dec.depth = 1);
+        let r = match todo.last() {
+            None => dec(j, path).map(|v| Box::new(v) as Box<dyn std::any::Any>),
+            Some((_, later)) => later(),
+        };
+        match (with_deep(|d| d.dec.need.take()).flatten(), r) {
+            (Some(n), _) => todo.push(n),
+            (None, Err(e)) => return Err(e),
+            (None, Ok(v)) => {
+                let Some((k, _)) = todo.pop() else {
+                    return match v.downcast::<L>() {
+                        Ok(v) => Ok(*v),
+                        Err(_) => Err(redo()),
+                    };
+                };
+                with_deep(|d| d.dec.memo.insert(k, v));
+            }
+        }
+    }
+}
+
+/// A field of a recursive type that holds the type itself (`next : Chain`,
+/// `next : Option Chain`): a shared, immutable value, as Lean's. Cloning
+/// one is a reference count; reading goes through `Deref`; build one with
+/// `Rec::new(v)` or `v.into()`.
+///
+/// Values can be as deep as memory allows, as in Lean: dropping, `==`,
+/// `Ord`, `Hash`, `Debug` and the JSON codecs go at most [`DEEP_SEGMENT`]
+/// recursive fields deep on the host's stack at a time.
+pub struct Rec<T>(ManuallyDrop<Arc<T>>);
+
+impl<T> Rec<T> {
+    pub fn new(v: T) -> Rec<T> {
+        Rec(ManuallyDrop::new(Arc::new(v)))
+    }
+
+    /// The value: moved out if this is its only reference, else cloned.
+    pub fn unwrap_or_clone(r: Rec<T>) -> T
+    where
+        T: Clone,
+    {
+        let mut me = ManuallyDrop::new(r);
+        // SAFETY: `me` is never used or dropped again
+        Arc::unwrap_or_clone(unsafe { ManuallyDrop::take(&mut me.0) })
+    }
+
+    /// Whether `a` and `b` are the same value in memory (not `==`).
+    pub fn ptr_eq(a: &Rec<T>, b: &Rec<T>) -> bool {
+        Arc::ptr_eq(&a.0, &b.0)
+    }
+
+    fn addr(&self) -> Addr {
+        Arc::as_ptr(&self.0) as Addr
+    }
+}
+
+impl<T> Drop for Rec<T> {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` is not used again
+        deep_drop(unsafe { ManuallyDrop::take(&mut self.0) });
+    }
+}
+
+impl<T> Clone for Rec<T> {
+    fn clone(&self) -> Rec<T> {
+        Rec(ManuallyDrop::new(Arc::clone(&self.0)))
+    }
+}
+
+impl<T> Deref for Rec<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T> From<T> for Rec<T> {
+    fn from(v: T) -> Rec<T> {
+        Rec::new(v)
+    }
+}
+
+impl<T: PartialEq> PartialEq for Rec<T> {
+    fn eq(&self, other: &Rec<T>) -> bool {
+        deep_eq::<T>(self, other)
+    }
+}
+
+impl<T: Eq> Eq for Rec<T> {}
+
+impl<T: PartialOrd> PartialOrd for Rec<T> {
+    fn partial_cmp(&self, other: &Rec<T>) -> Option<std::cmp::Ordering> {
+        deep_partial_cmp::<T>(self, other)
+    }
+}
+
+impl<T: Ord> Ord for Rec<T> {
+    fn cmp(&self, other: &Rec<T>) -> std::cmp::Ordering {
+        deep_cmp::<T>(self, other)
+    }
+}
+
+impl<T: std::hash::Hash> std::hash::Hash for Rec<T> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        deep_hash::<T, H>(self, state)
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Rec<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        deep_fmt::<T>(self, f)
     }
 }
 
@@ -1748,6 +2380,47 @@ pub enum JsonValue {
     Object(Vec<(String, JsonValue)>),
 }
 
+/// Dropped from a loop: deeply nested JSON does not use the host's stack.
+impl Drop for JsonValue {
+    fn drop(&mut self) {
+        // moves `v`'s members to `todo` when one of them holds more
+        fn nested(v: &mut JsonValue, todo: &mut Vec<JsonValue>) {
+            if !v.is_nested() {
+                return;
+            }
+            match v {
+                JsonValue::Array(xs) => todo.append(xs),
+                JsonValue::Object(kvs) => todo.extend(std::mem::take(kvs).into_iter().map(|(_, v)| v)),
+                _ => {}
+            }
+        }
+        if !self.is_nested() {
+            return;
+        }
+        let mut todo = Vec::new();
+        nested(self, &mut todo);
+        while let Some(mut v) = todo.pop() {
+            nested(&mut v, &mut todo);
+        }
+    }
+}
+
+impl JsonValue {
+    /// An array or object holding a non-empty array or object.
+    fn is_nested(&self) -> bool {
+        let holds = |v: &JsonValue| match v {
+            JsonValue::Array(xs) => !xs.is_empty(),
+            JsonValue::Object(kvs) => !kvs.is_empty(),
+            _ => false,
+        };
+        match self {
+            JsonValue::Array(xs) => xs.iter().any(holds),
+            JsonValue::Object(kvs) => kvs.iter().any(|(_, v)| holds(v)),
+            _ => false,
+        }
+    }
+}
+
 /// Malformed JSON given to a decoder: the JSON path of the first malformed
 /// value (`$.items[2].qty`) and what was wrong with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1764,20 +2437,21 @@ impl fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
-fn decode_error<T>(path: &str, message: String) -> Result<T, DecodeError> {
+fn decode_error<T>(path: &Path<'_>, message: String) -> Result<T, DecodeError> {
     Err(DecodeError { path: path.to_string(), message })
 }
 
-/// How deep arrays and objects may nest in JSON text given to a decoder:
-/// deeper input is a [`DecodeError`], not a stack overflow (which aborts the
-/// process). Every value of this encoding nests less deeply than its type
-/// does, except recursive types: a recursive value deeper than this cannot be
-/// decoded (docs/limitations.md).
-pub const MAX_JSON_DEPTH: usize = 512;
+/// Formerly how deep arrays and objects could nest in JSON text given to a
+/// decoder. Parsing and decoding no longer use the host's stack per level
+/// (`DEEP_SEGMENT`), so JSON nests as deep as its length allows, as in Lean,
+/// and `to_json` never writes what `from_json` refuses: deep input costs
+/// memory in proportion to its length, as wide input does.
+#[deprecated(note = "JSON nesting is no longer limited (docs/limitations.md, \"Deep values\")")]
+pub const MAX_JSON_DEPTH: usize = usize::MAX;
 
 /// Parse JSON text.
 pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
-    let mut p = JsonParser { s: text.as_bytes(), i: 0, depth: 0 };
+    let mut p = JsonParser { s: text.as_bytes(), i: 0 };
     p.ws();
     let v = p.value()?;
     p.ws();
@@ -1790,13 +2464,18 @@ pub fn parse_json(text: &str) -> Result<JsonValue, DecodeError> {
 struct JsonParser<'a> {
     s: &'a [u8],
     i: usize,
-    /// Arrays and objects open around the current position.
-    depth: usize,
+}
+
+/// An array or object being parsed (`JsonParser::value`): its members so
+/// far, and an object's keys and the key of the value being parsed.
+enum Open {
+    Array(Vec<JsonValue>),
+    Object(Vec<(String, JsonValue)>, std::collections::HashSet<String>, String),
 }
 
 impl JsonParser<'_> {
     fn fail<T>(&self, what: &str) -> Result<T, DecodeError> {
-        decode_error("$", format!("not JSON: {what} at byte {}", self.i))
+        decode_error(&Path::Text("$"), format!("not JSON: {what} at byte {}", self.i))
     }
 
     fn ws(&mut self) {
@@ -1814,87 +2493,108 @@ impl JsonParser<'_> {
         }
     }
 
+    /// A value, from a loop rather than recursion: nesting costs memory,
+    /// never the host's stack.
     fn value(&mut self) -> Result<JsonValue, DecodeError> {
-        match self.s.get(self.i) {
-            None => self.fail("unexpected end"),
-            Some(b'n') => self.lit("null", JsonValue::Null),
-            Some(b't') => self.lit("true", JsonValue::Bool(true)),
-            Some(b'f') => self.lit("false", JsonValue::Bool(false)),
-            Some(b'"') => Ok(JsonValue::Str(self.string()?)),
-            Some(b'[' | b'{') => {
-                if self.depth == MAX_JSON_DEPTH {
-                    return self.fail(&format!("nested more than {MAX_JSON_DEPTH} deep"));
+        let mut open: Vec<Open> = Vec::new();
+        loop {
+            // a value starts here
+            let mut v = match self.s.get(self.i) {
+                None => return self.fail("unexpected end"),
+                Some(b'n') => self.lit("null", JsonValue::Null)?,
+                Some(b't') => self.lit("true", JsonValue::Bool(true))?,
+                Some(b'f') => self.lit("false", JsonValue::Bool(false))?,
+                Some(b'"') => JsonValue::Str(self.string()?),
+                Some(b'[') => {
+                    self.i += 1;
+                    self.ws();
+                    if self.s.get(self.i) == Some(&b']') {
+                        self.i += 1;
+                        JsonValue::Array(Vec::new())
+                    } else {
+                        open.push(Open::Array(Vec::new()));
+                        continue;
+                    }
                 }
-                self.depth += 1;
-                let v = if self.s[self.i] == b'[' { self.array() } else { self.object() };
-                self.depth -= 1;
-                v
+                Some(b'{') => {
+                    self.i += 1;
+                    self.ws();
+                    if self.s.get(self.i) == Some(&b'}') {
+                        self.i += 1;
+                        JsonValue::Object(Vec::new())
+                    } else {
+                        let mut seen = std::collections::HashSet::new();
+                        let k = self.key(&mut seen)?;
+                        open.push(Open::Object(Vec::new(), seen, k));
+                        continue;
+                    }
+                }
+                Some(_) => self.number()?,
+            };
+            // `v` is complete: a member of the innermost open array or
+            // object, which may end here too
+            loop {
+                match open.last_mut() {
+                    None => return Ok(v),
+                    Some(Open::Array(xs)) => {
+                        xs.push(v);
+                        self.ws();
+                        match self.s.get(self.i) {
+                            Some(b',') => {
+                                self.i += 1;
+                                self.ws();
+                                break;
+                            }
+                            Some(b']') => {
+                                self.i += 1;
+                                let Some(Open::Array(xs)) = open.pop() else { unreachable!() };
+                                v = JsonValue::Array(xs);
+                            }
+                            _ => return self.fail("expected , or ]"),
+                        }
+                    }
+                    Some(Open::Object(kvs, seen, k)) => {
+                        kvs.push((std::mem::take(k), v));
+                        self.ws();
+                        match self.s.get(self.i) {
+                            Some(b',') => {
+                                self.i += 1;
+                                self.ws();
+                                *k = self.key(seen)?;
+                                break;
+                            }
+                            Some(b'}') => {
+                                self.i += 1;
+                                let Some(Open::Object(kvs, ..)) = open.pop() else { unreachable!() };
+                                v = JsonValue::Object(kvs);
+                            }
+                            _ => return self.fail("expected , or }"),
+                        }
+                    }
+                }
             }
-            Some(_) => self.number(),
         }
     }
 
-    fn array(&mut self) -> Result<JsonValue, DecodeError> {
-        self.i += 1;
-        let mut xs = Vec::new();
+    /// An object's key and its `:`, up to the value.
+    fn key(&mut self, seen: &mut std::collections::HashSet<String>) -> Result<String, DecodeError> {
+        if self.s.get(self.i) != Some(&b'"') {
+            return self.fail("expected a key");
+        }
+        let k = String::from_utf16_lossy(&self.string()?);
+        // Lean's parser rejects a repeated key (docs/design.md §3.5)
+        if !seen.insert(k.clone()) {
+            let mut q = String::new();
+            json_str(&mut q, &k);
+            return decode_error(&Path::Text("$"), format!("duplicate key {q} in an object"));
+        }
         self.ws();
-        if self.s.get(self.i) == Some(&b']') {
-            self.i += 1;
-            return Ok(JsonValue::Array(xs));
+        if self.s.get(self.i) != Some(&b':') {
+            return self.fail("expected :");
         }
-        loop {
-            self.ws();
-            xs.push(self.value()?);
-            self.ws();
-            match self.s.get(self.i) {
-                Some(b',') => self.i += 1,
-                Some(b']') => {
-                    self.i += 1;
-                    return Ok(JsonValue::Array(xs));
-                }
-                _ => return self.fail("expected , or ]"),
-            }
-        }
-    }
-
-    fn object(&mut self) -> Result<JsonValue, DecodeError> {
         self.i += 1;
-        let mut kvs = Vec::new();
-        let mut seen = std::collections::HashSet::new();
         self.ws();
-        if self.s.get(self.i) == Some(&b'}') {
-            self.i += 1;
-            return Ok(JsonValue::Object(kvs));
-        }
-        loop {
-            self.ws();
-            if self.s.get(self.i) != Some(&b'"') {
-                return self.fail("expected a key");
-            }
-            let k = String::from_utf16_lossy(&self.string()?);
-            // Lean's parser rejects a repeated key (docs/design.md §3.5)
-            if !seen.insert(k.clone()) {
-                let mut q = String::new();
-                json_str(&mut q, &k);
-                return decode_error("$", format!("duplicate key {q} in an object"));
-            }
-            self.ws();
-            if self.s.get(self.i) != Some(&b':') {
-                return self.fail("expected :");
-            }
-            self.i += 1;
-            self.ws();
-            kvs.push((k, self.value()?));
-            self.ws();
-            match self.s.get(self.i) {
-                Some(b',') => self.i += 1,
-                Some(b'}') => {
-                    self.i += 1;
-                    return Ok(JsonValue::Object(kvs));
-                }
-                _ => return self.fail("expected , or }"),
-            }
-        }
+        Ok(k)
     }
 
     fn digits(&mut self) -> usize {
@@ -2084,8 +2784,167 @@ fn describe(j: Option<&JsonValue>) -> String {
     }
 }
 
-fn expected<T>(path: &str, what: &str, j: Option<&JsonValue>) -> Result<T, DecodeError> {
+fn expected<T>(path: &Path<'_>, what: &str, j: Option<&JsonValue>) -> Result<T, DecodeError> {
     decode_error(path, format!("expected {what}, got {}", describe(j)))
+}
+
+/// Where a decoder is in a JSON document (`$.items[2].qty`), for the
+/// [`DecodeError`] it may return: a chain of keys and indices, written out
+/// only when an error names it, so that decoding a value `n` levels deep
+/// costs `O(n)`, not the `O(n²)` of writing every level's path.
+#[derive(Clone, Copy)]
+pub enum Path<'a> {
+    /// The document (`$`), or a path given as text.
+    Text(&'a str),
+    /// A member of the object at a path.
+    Key(&'a Path<'a>, &'a str),
+    /// An element of the array at a path.
+    Index(&'a Path<'a>, usize),
+    /// A path kept beyond the decoder's borrows (`deep_decode`).
+    Kept(&'a Arc<KeptPath>),
+}
+
+/// An owned [`Path`]: its last key or index, below its parent's.
+pub struct KeptPath {
+    up: Option<Arc<KeptPath>>,
+    step: Step,
+}
+
+enum Step {
+    Text(String),
+    Key(String),
+    Index(usize),
+}
+
+/// A step of a path, borrowed or owned.
+enum StepRef<'a> {
+    Text(&'a str),
+    Key(&'a str),
+    Index(usize),
+}
+
+impl StepRef<'_> {
+    fn write(&self, out: &mut String) {
+        match self {
+            StepRef::Text(s) => out.push_str(s),
+            StepRef::Index(i) => {
+                out.push('[');
+                out.push_str(&i.to_string());
+                out.push(']');
+            }
+            StepRef::Key(key) => {
+                let mut cs = key.chars();
+                let ident = cs.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+                    && cs.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+                if ident {
+                    out.push('.');
+                    out.push_str(key);
+                } else {
+                    out.push('[');
+                    json_str(out, key);
+                    out.push(']');
+                }
+            }
+        }
+    }
+}
+
+impl KeptPath {
+    fn step(&self) -> StepRef<'_> {
+        match &self.step {
+            Step::Text(s) => StepRef::Text(s),
+            Step::Key(k) => StepRef::Key(k),
+            Step::Index(i) => StepRef::Index(*i),
+        }
+    }
+}
+
+impl<'a> Path<'a> {
+    /// The steps from the document down to this path, the document's first.
+    fn steps(&self) -> Vec<StepRef<'a>> {
+        let mut out = Vec::new();
+        let mut at = *self;
+        loop {
+            match at {
+                Path::Text(s) => {
+                    out.push(StepRef::Text(s));
+                    break;
+                }
+                Path::Key(up, k) => {
+                    out.push(StepRef::Key(k));
+                    at = *up;
+                }
+                Path::Index(up, i) => {
+                    out.push(StepRef::Index(i));
+                    at = *up;
+                }
+                Path::Kept(k) => {
+                    let mut node: &'a KeptPath = k;
+                    loop {
+                        out.push(node.step());
+                        match &node.up {
+                            Some(up) => node = up,
+                            None => break,
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        out.reverse();
+        out
+    }
+
+    /// This path, owned: the steps below the nearest kept one are copied.
+    fn keep(&self) -> Arc<KeptPath> {
+        let mut steps = Vec::new();
+        let mut at = *self;
+        let mut up = loop {
+            match at {
+                Path::Text(s) => {
+                    steps.push(Step::Text(s.to_string()));
+                    break None;
+                }
+                Path::Key(p, k) => {
+                    steps.push(Step::Key(k.to_string()));
+                    at = *p;
+                }
+                Path::Index(p, i) => {
+                    steps.push(Step::Index(i));
+                    at = *p;
+                }
+                Path::Kept(k) => break Some(Arc::clone(k)),
+            }
+        };
+        while let Some(step) = steps.pop() {
+            up = Some(Arc::new(KeptPath { up, step }));
+        }
+        up.unwrap_or_else(|| Arc::new(KeptPath { up: None, step: Step::Text(String::new()) }))
+    }
+}
+
+impl fmt::Display for Path<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut s = String::new();
+        for step in self.steps() {
+            step.write(&mut s);
+        }
+        f.write_str(&s)
+    }
+}
+
+/// Dropped from a loop: the path of a value a million levels deep is a
+/// million `KeptPath`s long.
+impl Drop for KeptPath {
+    fn drop(&mut self) {
+        let mut up = self.up.take();
+        while let Some(p) = up {
+            match Arc::try_unwrap(p) {
+                Ok(mut node) => up = node.up.take(),
+                Err(_) => break,
+            }
+        }
+    }
 }
 
 /// `path` extended by an object key.
@@ -2107,7 +2966,7 @@ pub fn key_path(path: &str, key: &str) -> String {
 // between threads and kept in a `static`: the codecs of the runtime's types
 // and of generated types without parameters are built once (`LazyLock`).
 type Encoder<T> = Arc<dyn Fn(&T, &mut String) + Send + Sync>;
-type Decoder<T> = Arc<dyn Fn(&JsonValue, &str) -> Result<T, DecodeError> + Send + Sync>;
+type Decoder<T> = Arc<dyn Fn(&JsonValue, &Path<'_>) -> Result<T, DecodeError> + Send + Sync>;
 
 /// Encodes values of `T` as JSON text and decodes them back, validating.
 pub struct Codec<T> {
@@ -2127,7 +2986,7 @@ impl<T> Clone for Codec<T> {
 impl<T: 'static> Codec<T> {
     pub fn new(
         enc: impl Fn(&T, &mut String) + Send + Sync + 'static,
-        dec: impl Fn(&JsonValue, &str) -> Result<T, DecodeError> + Send + Sync + 'static,
+        dec: impl Fn(&JsonValue, &Path<'_>) -> Result<T, DecodeError> + Send + Sync + 'static,
     ) -> Codec<T> {
         Codec { enc: Arc::new(enc), dec: Arc::new(dec), nullable: false }
     }
@@ -2140,7 +2999,13 @@ impl<T: 'static> Codec<T> {
     /// `v` as JSON text.
     pub fn encode(&self, v: &T) -> String {
         let mut out = String::new();
-        (self.enc)(v, &mut out);
+        // the whole text, also when a codec calls it in the middle of
+        // encoding a deep value (`map_codec` sorts its entries' text)
+        if with_deep(|d| d.enc.depth).unwrap_or(0) == 0 {
+            (self.enc)(v, &mut out);
+        } else {
+            isolated(|| (self.enc)(v, &mut out));
+        }
         out
     }
 
@@ -2152,18 +3017,23 @@ impl<T: 'static> Codec<T> {
     /// A value from JSON text; the error names the JSON path of the first
     /// malformed value.
     pub fn decode(&self, text: &str) -> Result<T, DecodeError> {
-        (self.dec)(&parse_json(text)?, "$")
+        (self.dec)(&parse_json(text)?, &Path::Text("$"))
     }
 
     /// A value from parsed JSON at `path` (`$` for a whole document).
     pub fn decode_value(&self, j: &JsonValue, path: &str) -> Result<T, DecodeError> {
+        (self.dec)(j, &Path::Text(path))
+    }
+
+    /// A value from parsed JSON at `path`.
+    pub fn decode_at(&self, j: &JsonValue, path: &Path<'_>) -> Result<T, DecodeError> {
         (self.dec)(j, path)
     }
 }
 
 /// A string of decimal digits without leading zeros (and an optional `-`
 /// when `signed`, never `-0`), as text.
-fn decode_digits(j: &JsonValue, path: &str, what: &str, signed: bool) -> Result<String, DecodeError> {
+fn decode_digits(j: &JsonValue, path: &Path<'_>, what: &str, signed: bool) -> Result<String, DecodeError> {
     if let JsonValue::Str(u) = j {
         if let Ok(s) = String::from_utf16(u) {
             let d = if signed { s.strip_prefix('-').unwrap_or(&s) } else { &s };
@@ -2182,7 +3052,7 @@ pub fn nat_codec() -> Codec<Nat> {
     static CODEC: LazyLock<Codec<Nat>> = LazyLock::new(|| {
         Codec::new(
             |v: &Nat, out: &mut String| json_str(out, &v.to_string()),
-            |j: &JsonValue, path: &str| {
+            |j: &JsonValue, path: &Path<'_>| {
                 let s = decode_digits(j, path, "a Nat", false)?;
                 Ok(s.parse().unwrap_or_default())
             },
@@ -2197,7 +3067,7 @@ pub fn fin_codec(bound: &'static str) -> Codec<Nat> {
     let n: Nat = bound.parse().unwrap_or_default();
     Codec::new(
         |v: &Nat, out: &mut String| json_str(out, &v.to_string()),
-        move |j: &JsonValue, path: &str| {
+        move |j: &JsonValue, path: &Path<'_>| {
             let s = decode_digits(j, path, "a Nat", false)?;
             let v: Nat = s.parse().unwrap_or_default();
             if v >= n {
@@ -2214,7 +3084,7 @@ pub fn int_codec() -> Codec<Int> {
     static CODEC: LazyLock<Codec<Int>> = LazyLock::new(|| {
         Codec::new(
             |v: &Int, out: &mut String| json_str(out, &v.to_string()),
-            |j: &JsonValue, path: &str| {
+            |j: &JsonValue, path: &Path<'_>| {
                 let s = decode_digits(j, path, "an Int", true)?;
                 Ok(s.parse().unwrap_or_default())
             },
@@ -2226,7 +3096,7 @@ pub fn int_codec() -> Codec<Int> {
 fn uint_codec<T: TryFrom<u64> + Into<u64> + Copy + 'static>(bits: u32) -> Codec<T> {
     Codec::new(
         |v: &T, out: &mut String| json_str(out, &(*v).into().to_string()),
-        move |j: &JsonValue, path: &str| {
+        move |j: &JsonValue, path: &Path<'_>| {
             let s = decode_digits(j, path, &format!("a UInt{bits}"), false)?;
             match s.parse::<u64>().ok().and_then(|n| T::try_from(n).ok()) {
                 Some(n) => Ok(n),
@@ -2272,7 +3142,7 @@ pub fn n53_codec() -> Codec<u64> {
     static CODEC: LazyLock<Codec<u64>> = LazyLock::new(|| {
         Codec::new(
             |v: &u64, out: &mut String| out.push_str(&v.to_string()),
-            |j: &JsonValue, path: &str| match safe_integer(j) {
+            |j: &JsonValue, path: &Path<'_>| match safe_integer(j) {
                 Some(n) if n >= 0 => Ok(n as u64),
                 _ => expected(path, "a Nat53 (a whole number from 0 to 2^53 - 1)", Some(j)),
             },
@@ -2286,7 +3156,7 @@ pub fn i53_codec() -> Codec<i64> {
     static CODEC: LazyLock<Codec<i64>> = LazyLock::new(|| {
         Codec::new(
             |v: &i64, out: &mut String| out.push_str(&v.to_string()),
-            |j: &JsonValue, path: &str| match safe_integer(j) {
+            |j: &JsonValue, path: &Path<'_>| match safe_integer(j) {
                 Some(n) => Ok(n),
                 None => expected(path, "an Int53 (a whole number of magnitude below 2^53)", Some(j)),
             },
@@ -2299,7 +3169,7 @@ pub fn bool_codec() -> Codec<bool> {
     static CODEC: LazyLock<Codec<bool>> = LazyLock::new(|| {
         Codec::new(
             |v: &bool, out: &mut String| out.push_str(if *v { "true" } else { "false" }),
-            |j: &JsonValue, path: &str| match j {
+            |j: &JsonValue, path: &Path<'_>| match j {
                 JsonValue::Bool(b) => Ok(*b),
                 _ => expected(path, "a boolean", Some(j)),
             },
@@ -2313,7 +3183,7 @@ pub fn string_codec() -> Codec<String> {
     static CODEC: LazyLock<Codec<String>> = LazyLock::new(|| {
         Codec::new(
             |v: &String, out: &mut String| json_str(out, v),
-            |j: &JsonValue, path: &str| match j {
+            |j: &JsonValue, path: &Path<'_>| match j {
                 JsonValue::Str(u) => match String::from_utf16(u) {
                     Ok(s) => Ok(s),
                     Err(_) => decode_error(path, "a string with a lone surrogate is not a Lean String".to_string()),
@@ -2334,7 +3204,7 @@ pub fn char_codec() -> Codec<char> {
                 json_char(out, *v);
                 out.push('"');
             },
-            |j: &JsonValue, path: &str| {
+            |j: &JsonValue, path: &Path<'_>| {
                 if let JsonValue::Str(u) = j {
                     let mut cs = char::decode_utf16(u.iter().copied());
                     if let (Some(Ok(c)), None) = (cs.next(), cs.next()) {
@@ -2353,7 +3223,7 @@ pub fn unit_codec() -> Codec<()> {
     static CODEC: LazyLock<Codec<()>> = LazyLock::new(|| {
         Codec::new(
             |_: &(), out: &mut String| out.push_str("null"),
-            |j: &JsonValue, path: &str| match j {
+            |j: &JsonValue, path: &Path<'_>| match j {
                 JsonValue::Null => Ok(()),
                 _ => expected(path, "null (Unit)", Some(j)),
             },
@@ -2366,25 +3236,28 @@ pub fn unit_codec() -> Codec<()> {
 /// `List α` / `Array α`: a JSON array.
 pub fn list_codec<A: 'static>(a: Codec<A>) -> Codec<List<A>> {
     let d = a.clone();
-    Codec::new(
-        move |v: &List<A>, out: &mut String| {
-            out.push('[');
-            for (i, x) in v.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                a.encode_into(x, out);
+    let enc: Encoder<List<A>> = Arc::new(move |v: &List<A>, out: &mut String| {
+        out.push('[');
+        for (i, x) in v.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
             }
-            out.push(']');
-        },
-        move |j: &JsonValue, path: &str| match j {
-            JsonValue::Array(xs) => xs
-                .iter()
-                .enumerate()
-                .map(|(i, x)| d.decode_value(x, &format!("{path}[{i}]")))
-                .collect(),
-            _ => expected(path, "an array", Some(j)),
-        },
+            a.encode_into(x, out);
+        }
+        out.push(']');
+    });
+    let dec: Decoder<List<A>> = Arc::new(move |j: &JsonValue, path: &Path<'_>| match j {
+        JsonValue::Array(xs) => xs
+            .iter()
+            .enumerate()
+            .map(|(i, x)| d.decode_at(x, &Path::Index(path, i)))
+            .collect(),
+        _ => expected(path, "an array", Some(j)),
+    });
+    // lists of lists of … (a tree's children) by passes of `DEEP_SEGMENT` levels
+    Codec::new(
+        move |v: &List<A>, out: &mut String| deep_encode(v, Arc::as_ptr(&v.0) as Addr, &enc, out),
+        move |j: &JsonValue, path: &Path<'_>| deep_decode(j, path, &dec),
     )
 }
 
@@ -2394,11 +3267,11 @@ pub fn vector_codec<A: 'static>(a: Codec<A>, n: usize) -> Codec<List<A>> {
     let e = list.clone();
     Codec::new(
         move |v: &List<A>, out: &mut String| e.encode_into(v, out),
-        move |j: &JsonValue, path: &str| match j {
+        move |j: &JsonValue, path: &Path<'_>| match j {
             JsonValue::Array(xs) if xs.len() != n => {
                 decode_error(path, format!("expected a Vector of {n} elements, got an array of {}", xs.len()))
             }
-            _ => list.decode_value(j, path),
+            _ => list.decode_at(j, path),
         },
     )
 }
@@ -2424,13 +3297,13 @@ pub fn option_codec<A: 'static>(a: Codec<A>) -> Codec<Option<A>> {
             }
             Some(x) => a.encode_into(x, out),
         },
-        move |j: &JsonValue, path: &str| match j {
+        move |j: &JsonValue, path: &Path<'_>| match j {
             JsonValue::Null => Ok(None),
             _ if boxed => {
                 let o = decode_object(j, path, "null or {\"some\": ...}")?;
                 decode_field(o, path, "some", &d).map(Some)
             }
-            _ => d.decode_value(j, path).map(Some),
+            _ => d.decode_at(j, path).map(Some),
         },
     )
     .with_nullable()
@@ -2454,7 +3327,7 @@ pub fn except_codec<E: 'static, A: 'static>(e: Codec<E>, a: Codec<A>) -> Codec<R
             }
             out.push('}');
         },
-        move |j: &JsonValue, path: &str| {
+        move |j: &JsonValue, path: &Path<'_>| {
             let what = "{\"ok\": ...} or {\"error\": ...}";
             let o = decode_object(j, path, what)?;
             // exactly one of the two (docs/design.md §3.5)
@@ -2462,10 +3335,10 @@ pub fn except_codec<E: 'static, A: 'static>(e: Codec<E>, a: Codec<A>) -> Codec<R
                 return expected(path, what, Some(j));
             }
             if let Some(x) = member_of(o, "ok") {
-                return da.decode_value(x, &key_path(path, "ok")).map(Ok);
+                return da.decode_at(x, &Path::Key(path, "ok")).map(Ok);
             }
             if let Some(x) = member_of(o, "error") {
-                return de.decode_value(x, &key_path(path, "error")).map(Err);
+                return de.decode_at(x, &Path::Key(path, "error")).map(Err);
             }
             expected(path, what, Some(j))
         },
@@ -2483,10 +3356,10 @@ pub fn prod_codec<A: 'static, B: 'static>(a: Codec<A>, b: Codec<B>) -> Codec<(A,
             b.encode_into(&v.1, out);
             out.push(']');
         },
-        move |j: &JsonValue, path: &str| match j {
+        move |j: &JsonValue, path: &Path<'_>| match j {
             JsonValue::Array(xs) if xs.len() == 2 => Ok((
-                da.decode_value(&xs[0], &format!("{path}[0]"))?,
-                db.decode_value(&xs[1], &format!("{path}[1]"))?,
+                da.decode_at(&xs[0], &Path::Index(path, 0))?,
+                db.decode_at(&xs[1], &Path::Index(path, 1))?,
             )),
             _ => expected(path, "a pair (an array of 2 elements)", Some(j)),
         },
@@ -2515,17 +3388,17 @@ pub fn map_codec<K: Ord + 'static, V: 'static>(k: Codec<K>, v: Codec<V>) -> Code
             }
             out.push(']');
         },
-        move |j: &JsonValue, path: &str| {
+        move |j: &JsonValue, path: &Path<'_>| {
             let JsonValue::Array(es) = j else {
                 return expected(path, "an array of [key, value] pairs", Some(j));
             };
             let mut kvs = Vec::with_capacity(es.len());
             for (i, e) in es.iter().enumerate() {
-                let p = format!("{path}[{i}]");
+                let p = Path::Index(path, i);
                 match e {
                     JsonValue::Array(kv) if kv.len() == 2 => kvs.push((
-                        dk.decode_value(&kv[0], &format!("{p}[0]"))?,
-                        dv.decode_value(&kv[1], &format!("{p}[1]"))?,
+                        dk.decode_at(&kv[0], &Path::Index(&p, 0))?,
+                        dv.decode_at(&kv[1], &Path::Index(&p, 1))?,
                     )),
                     _ => return expected(&p, "a [key, value] pair", Some(e)),
                 }
@@ -2552,13 +3425,13 @@ pub fn set_codec<K: Ord + 'static>(k: Codec<K>) -> Codec<Map<K, ()>> {
             out.push_str(&es.join(","));
             out.push(']');
         },
-        move |j: &JsonValue, path: &str| {
+        move |j: &JsonValue, path: &Path<'_>| {
             let JsonValue::Array(es) = j else {
                 return expected(path, "an array (a set)", Some(j));
             };
             let mut xs = Vec::with_capacity(es.len());
             for (i, e) in es.iter().enumerate() {
-                xs.push((dk.decode_value(e, &format!("{path}[{i}]"))?, ()));
+                xs.push((dk.decode_at(e, &Path::Index(path, i))?, ()));
             }
             let n = xs.len();
             let m: Map<K, ()> = xs.into_iter().collect();
@@ -2570,14 +3443,16 @@ pub fn set_codec<K: Ord + 'static>(k: Codec<K>) -> Codec<Map<K, ()>> {
     )
 }
 
-/// A field of a type that holds itself (an `Arc`, so that a clone is a
-/// reference count, as in Lean): the codec of the pointed-to type.
-pub fn arc_codec<A: Send + Sync + 'static>(a: Codec<A>) -> Codec<Arc<A>> {
-    let d = a.clone();
+/// A field of a type that holds itself ([`Rec`]): the codec of the value it
+/// holds, by passes of at most [`DEEP_SEGMENT`] levels.
+pub fn rec_codec<A: 'static>(a: Codec<A>) -> Codec<Rec<A>> {
     let nullable = a.nullable;
+    let d = a.clone();
+    let enc: Encoder<Rec<A>> = Arc::new(move |v: &Rec<A>, out: &mut String| a.encode_into(v, out));
+    let dec: Decoder<Rec<A>> = Arc::new(move |j: &JsonValue, path: &Path<'_>| d.decode_at(j, path).map(Rec::new));
     let c = Codec::new(
-        move |v: &Arc<A>, out: &mut String| a.encode_into(v, out),
-        move |j: &JsonValue, path: &str| d.decode_value(j, path).map(Arc::new),
+        move |v: &Rec<A>, out: &mut String| deep_encode(v, v.addr(), &enc, out),
+        move |j: &JsonValue, path: &Path<'_>| deep_decode(j, path, &dec),
     );
     if nullable { c.with_nullable() } else { c }
 }
@@ -2585,7 +3460,7 @@ pub fn arc_codec<A: Send + Sync + 'static>(a: Codec<A>) -> Codec<Arc<A>> {
 // Helpers for the generated codecs of structures and unions.
 
 /// `j` as a JSON object: its members.
-pub fn decode_object<'a>(j: &'a JsonValue, path: &str, what: &str) -> Result<&'a [(String, JsonValue)], DecodeError> {
+pub fn decode_object<'a>(j: &'a JsonValue, path: &Path<'_>, what: &str) -> Result<&'a [(String, JsonValue)], DecodeError> {
     match j {
         JsonValue::Object(o) => Ok(o),
         _ => expected(path, what, Some(j)),
@@ -2594,9 +3469,9 @@ pub fn decode_object<'a>(j: &'a JsonValue, path: &str, what: &str) -> Result<&'a
 
 /// Member `key` of object `o` (at `path`), decoded; a missing member is an
 /// error. Members the type does not have are ignored.
-pub fn decode_field<T: 'static>(o: &[(String, JsonValue)], path: &str, key: &str, c: &Codec<T>) -> Result<T, DecodeError> {
+pub fn decode_field<T: 'static>(o: &[(String, JsonValue)], path: &Path<'_>, key: &str, c: &Codec<T>) -> Result<T, DecodeError> {
     match member_of(o, key) {
-        Some(v) => c.decode_value(v, &key_path(path, key)),
+        Some(v) => c.decode_at(v, &Path::Key(path, key)),
         None => decode_error(path, format!("missing field \"{key}\"")),
     }
 }
@@ -2614,19 +3489,19 @@ fn constructors(ty: &str, tags: &[&str]) -> String {
 }
 
 /// The `"tag"` of a union value: the index of one of `tags`.
-pub fn decode_tag(o: &[(String, JsonValue)], path: &str, ty: &str, tags: &[&str]) -> Result<usize, DecodeError> {
+pub fn decode_tag(o: &[(String, JsonValue)], path: &Path<'_>, ty: &str, tags: &[&str]) -> Result<usize, DecodeError> {
     let t = member_of(o, "tag");
     if let Some(JsonValue::Str(u)) = t {
         if let Some(i) = tags.iter().position(|x| x.encode_utf16().eq(u.iter().copied())) {
             return Ok(i);
         }
     }
-    expected(&key_path(path, "tag"), &constructors(ty, tags), t)
+    expected(&Path::Key(path, "tag"), &constructors(ty, tags), t)
 }
 
 /// A value of an enum-like inductive: the index of one of the constructor
 /// names `tags`.
-pub fn decode_enum(j: &JsonValue, path: &str, ty: &str, tags: &[&str]) -> Result<usize, DecodeError> {
+pub fn decode_enum(j: &JsonValue, path: &Path<'_>, ty: &str, tags: &[&str]) -> Result<usize, DecodeError> {
     if let JsonValue::Str(u) = j {
         if let Some(i) = tags.iter().position(|x| x.encode_utf16().eq(u.iter().copied())) {
             return Ok(i);

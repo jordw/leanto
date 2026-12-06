@@ -296,7 +296,10 @@ serde_json = "1"
 `);
     copyFileSync(`${root}tests/rs/Cargo.lock`, `${h}/Cargo.lock`);
     copyFileSync(`${root}corpus/harness/harness.rs.txt`, `${h}/src/harness.rs`);
-    const args = job.params.map((t, i) => `(${rsDec(t)})(&args[${i}])`).join(", ");
+    // decoded into locals, passed with `Arg::get` (by value, or as `&str`
+    // where the function only reads a string)
+    const lets = job.params.map((t, i) => `    let a${i} = (${rsDec(t)})(&args[${i}]);\n`).join("");
+    const args = job.params.map((_, i) => `Arg::get(&a${i})`).join(", ");
     writeFileSync(`${h}/src/main.rs`, `#![allow(unused_imports, clippy::all)]
 mod harness;
 use gen_crate::rt::{Int, List, Nat};
@@ -304,7 +307,7 @@ use harness::*;
 use serde_json::Value;
 
 fn call(args: &[Value]) -> Value {
-    (${rsEnc(job.ret)})(gen_crate::${modPath}::${fnName}(${args}))
+${lets}    (${rsEnc(job.ret)})(gen_crate::${modPath}::${fnName}(${args}))
 }
 
 fn main() {

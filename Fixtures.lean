@@ -22,6 +22,10 @@ import Fixtures.JavaNames.Ctors
 import Fixtures.JavaNames.ObjectMethods
 import Fixtures.Refined
 import Fixtures.UserInstances
+import Fixtures.LeanCompare
+import Fixtures.DeepValues
+import Fixtures.CopyTraits
+import Fixtures.UIntCompare
 import Fixtures.JsonNames
 import Fixtures.Fuzz
 import Fixtures.HostValues

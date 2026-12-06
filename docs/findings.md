@@ -285,6 +285,34 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   operation, the price of immutability. Checked with `-d=checkptr` and
   `-race` against math/big on ±2^31..2^200 boundaries (not run on a 32-bit
   target; it compiles for arm and 386).
+- **Rust deep values, Ord and API (2026-12-06).** Making drop, `==`,
+  `Debug` and the codecs iterative per type would have meant a state
+  machine per type and per trait; one runtime mechanism covers them all:
+  every traversal through a recursive field (`rt::Rec`, a wrapper whose own
+  `Drop` leaves generated matches free to move fields out) or a list counts
+  its depth in a thread-local, and past `DEEP_SEGMENT` (64) the outermost
+  call goes on from a loop. Drop and `==` defer the deeper part (owned, or
+  a conjunction); `cmp`, `Debug` and the codecs give up the pass, compute
+  the deeper part first and redo the pass, which finds it remembered by
+  address (each level is visited at most twice); printed and encoded text
+  is spliced in at markers, with `{:#?}`'s indentation taken from the line
+  it lands on, so the output is derive's exactly. Deferred work refers to
+  values by address, which is sound only while the driver's arguments
+  borrow them: trait impls that call hand-written Lean instances (which
+  can build temporaries mid-traversal) run `rt::isolated`, and the encoder
+  keeps a clone of what it defers (`map_codec` encodes temporaries). Two
+  surprises on the way: decoding was quadratic in depth regardless, since
+  every level formatted its JSON path (`$.rest.rest…`) up front (now a
+  linked `rt::Path`, written only for an error: 1,000,000 levels decode in
+  4 s at opt-level 1, were out of reach); and Lean's own interpreter
+  (`lean --run`) overflows on derived `==` of mutual types and on
+  `EncodeJson` at a million levels, so tests/vectors/DeepValues.lean
+  compares those at 100,000. Rust's `Ord` must agree with `==`, which Lean
+  does not promise: `Std.LawfulBEqOrd`/`LawfulEqOrd` instances are the
+  proof leanto now asks for before a `compare` becomes `Ord`
+  (`lean_compare` otherwise). Derived instances of recursive and mutual
+  types have `partial` bodies with no value, which `isDerivedInstance`
+  took for hand-written.
 - **Generated code is no longer committed (2026-12-06).** The trees under
   `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
   Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and

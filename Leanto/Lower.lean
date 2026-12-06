@@ -183,6 +183,21 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
       traitImpls := impls.filter (modOf ·.1 == m) : IR.Module }
   let errors ← s.errors.mapM fun e => do
     if e.loc.isSome then return e else return { e with loc := (← sourceLoc? e.decl) }
+  -- the docstrings of types, constructors and fields (a copy at nullable
+  -- arguments, `T._boxed.<shape>`, has its type's)
+  let modules ← modules.mapM fun m => do
+    let mut docs := []
+    for d in m.types do
+      let lean := match d.name with
+        | .str (.str t "_boxed") _ => t
+        | n => n
+      let members : List String := match d with
+        | .struct _ _ fs => fs.map fun f => if f.key.isEmpty then f.name else f.key
+        | .union _ _ cs => cs.map (·.jsonTag)
+        | .enum _ cs ts => cs.map (IR.enumTag cs ts)
+      for (key, n) in (d.name, lean) :: members.map fun c => (d.name ++ .mkSimple c, lean ++ .mkSimple c) do
+        if let some doc ← findDocString? env n then docs := docs ++ [(key, doc)]
+    return { m with docs }
   return (modules, errors)
 
 end Leanto.Lower

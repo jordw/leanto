@@ -47,7 +47,7 @@ def keywords : List String := [
 
 /-- Names generated code uses unqualified: a user type must not take them. -/
 def reservedTypes : List String := [
-  "Nat", "Int", "List", "Map", "Arc", "Box", "Option", "Result", "String", "Vec", "Some", "None",
+  "Nat", "Int", "List", "Map", "Rec", "Arc", "Box", "Option", "Result", "String", "Vec", "Some", "None",
   "Ok", "Err", "Self", "Fn", "Clone", "Copy", "Default"]
 
 def escape (s : String) : String := if keywords.contains s then s ++ "_" else s
@@ -283,6 +283,9 @@ structure LCtx where
   /-- Borrowed parameters of every function (`borrowedParams`): an argument
   there is a borrow that lasts through the call. -/
   borrowed : Std.HashMap Name (List Nat) := {}
+  /-- Variables a structure literal of the statement may print as its
+  `..base` (`baseReads`), which is evaluated after the fields. -/
+  bases : VSet := {}
 
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
 def valuePrims : List String :=
@@ -321,14 +324,18 @@ partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array 
     | none => acc
   | none => match e with
     | .lit _ | .var _ => acc
+    -- a call takes its arguments by value (but for borrowed parameters),
+    -- whatever it is under: they are finished before anything to its right
+    -- runs (`a + &f(x)`, `p(x) || q(x)`)
     | .call f as =>
       let bs := k.borrowed.getD f []
-      as.zipIdx.foldl (fun a (e, i) => occs k (vc && !bs.contains i) ic a e) acc
+      as.zipIdx.foldl (fun a (e, i) => occs k (!bs.contains i) ic a e) acc
     -- `rt::panic_unless(ok, &msg, value)`: `ok` is a finished `bool`
     | .prim "panic_unless" [c, m, d] => occs k vc ic (occs k false ic (occs k vc ic acc c) m) d
     | .prim "panic" [m, d] => occs k vc ic (occs k false ic acc m) d
     | .prim op as =>
-      if vc && finPrims.contains op then
+      -- (in any position: its result borrows nothing, `n == xs.length() && …`)
+      if finPrims.contains op then
         let sub := as.foldl (occs k false ic) #[]
         sub.foldl (fun a o => a.push { o with fin := true }) acc
       else if recvPrims.contains op then match as with
@@ -398,10 +405,10 @@ def movable (k : LCtx) (os : Array Occ) (live : VSet) (i : Nat) : Bool :=
   (if o.p.length ≤ 1 then !liveAt live o.x o.p else !liveVar live o.x) && !k.pinned.contains o.x &&
   os.all (fun o' => o'.x != o.x || !o'.lam) &&
   os.zipIdx.all fun (o', j) => j == i || o'.x != o.x || !overlap o.p o'.p ||
-    -- the last of several reads, after clones that have finished
-    -- (a struct literal may print a field read as its `..base`, evaluated
-    -- last; a finished borrow never is one)
-    (o.vctx && j < i && ((o'.vctx && !o.inCons) || (o'.fin && !o'.lam)))
+    -- the last of several reads, after clones that have finished (a
+    -- struct literal may print a read of its `..base` variable last, after
+    -- a field read; a finished borrow never is one)
+    (o.vctx && j < i && ((o'.vctx && !(o.inCons && k.bases.contains o.x)) || (o'.fin && !o'.lam)))
 
 mutual
 partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM Nat Expr := do
@@ -430,7 +437,7 @@ partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM
     | e => return e
 
 partial def annot (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : Expr :=
-  Id.run ((annotE k os live e).run' 0)
+  Id.run ((annotE { k with bases := baseReads {} e } os live e).run' 0)
 
 /-- Annotate `st`; `out` is live after it, `loopIn` at the head of the
 enclosing loop. Returns what is live before it. -/
@@ -451,7 +458,7 @@ partial def liveStmt (k : LCtx) (st : Stmt) (out loopIn : VSet) : VSet × Stmt :
     -- one tuple: `(a, b) = (e1, e2)`
     let tup := .prim "prod_mk" (ts.map (·.2))
     let os := occs k true false #[] tup
-    let es : List Expr := Id.run (((ts.map (·.2)).mapM (annotE k os live)).run' 0)
+    let es : List Expr := Id.run (((ts.map (·.2)).mapM (annotE { k with bases := baseReads {} tup } os live)).run' 0)
     (setUnion live (varsOf os tup), .assign ((ts.map (·.1)).zip es))
   | .return_ e =>
     let os := occs1 e
@@ -1199,8 +1206,8 @@ partial def useE (e : Expr) (m : Mode) (exp : Option Ty) (prec : Nat := 1) : PM 
 partial def pathStr (e : Expr) : PM String := do
   return (← pathStrB e).1
 
-/-- `pathStr`, and whether its last field is an `Arc` (a recursive field):
-moving it out is `Arc::unwrap_or_clone(x.f)`. -/
+/-- `pathStr`, and whether its last field is a `Rec` (a recursive field):
+moving it out is `Rec::unwrap_or_clone(x.f)`. -/
 partial def pathStrB (e : Expr) : PM (String × Bool) := do
   match pathOf? e with
   | some (x, fs) =>
@@ -1236,9 +1243,8 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
     if (pathOf? e).isSome then
       let (s, arc) ← pathStrB e
       if arc && (m == .val || m == .opnd) then
-        -- a moved recursive field: out of its `Arc` (a clone if shared)
-        useArc
-        return (s!"Arc::unwrap_or_clone({String.ofList (s.toList.drop 2).dropLast})", 19)
+        -- a moved recursive field: out of its `Rec` (a clone if shared)
+        return (s!"{← useRt "Rec"}::unwrap_or_clone({String.ofList (s.toList.drop 2).dropLast})", 19)
       return if m == .ref && !(← isRefParam e) then (s!"&{s}", 17) else (s, 19)
     let (s, p) ← exprP e exp
     return if m == .ref then (s!"&{paren p 17 s}", 17) else (s, p)
@@ -1394,7 +1400,7 @@ partial def movesFrom (x : String) (e : Expr) : Bool :=
 /-- A field initialiser, shortened to `f` when the value is the local `f`. -/
 partial def fieldInit (n : String) (e : Expr) (t : Option Ty) (boxed : Bool := false) : PM String := do
   let s ← argStr e t
-  let s ← if boxed then do useArc; pure s!"Arc::new({s})" else pure s
+  let s ← if boxed then do pure s!"{← useRt "Rec"}::new({s})" else pure s
   return if s == member n then s else s!"{member n}: {s}"
 
 /-- `T { a, b }`, one field per line when long. Field values are printed one
@@ -1573,6 +1579,33 @@ partial def arith (o : String) (p : Nat) (t : Ty) (a b : Expr) : PM (String × N
 partial def cmpOp (o : String) (t : Option Ty) (a b : Expr) : PM (String × Nat) := do
   -- a `UInt64` (or `USize`) as a `Nat` against another `Nat`: the runtime
   -- compares `u64` with `Nat` directly (no `Nat::from`, clippy's `cmp_owned`)
+  -- a `UIntN` as a `Nat` against a literal that fits a `u64`: compared as
+  -- `u64`s (`u64::from(x) < 65536`; `Nat::from(…) < 65536` is `cmp_owned`)
+  let small (e : Expr) : Option Nat := match e with
+    | .lit (.nat n) => if n < 2 ^ 64 then some n else none
+    | _ => none
+  let asU64 (e : Expr) : Option (Nat × Expr) := match e with
+    | .prim op [x] => [8, 16, 32, 64].find? (op == s!"uint{·}_to_nat") |>.map (·, x)
+    | _ => none
+  match asU64 a, asU64 b with
+  -- (past `u64`, the runtime compares a `u64` with the `Nat` literal)
+  | some (bits, x), _ =>
+    if b matches .lit (.nat _) then
+      let xs ← v x (some (.uint bits)) 19
+      let l := if bits == 64 then xs else s!"u64::from({xs})"
+      let r ← match small b with
+        | some n => pure (toString n)
+        | none => useE b .cmp t 10
+      return (s!"{l} {o} {r}", 9)
+  | _, some (bits, y) =>
+    if a matches .lit (.nat _) then
+      let ys ← v y (some (.uint bits)) 19
+      let r := if bits == 64 then ys else s!"u64::from({ys})"
+      let l ← match small a with
+        | some n => pure (toString n)
+        | none => useE a .cmp t 10
+      return (s!"{l} {o} {r}", 9)
+  | _, _ => pure ()
   match a, b with
   | .prim "uint64_to_nat" [x], _ =>
     if !isLit b && !(b matches .prim "uint64_to_nat" _) then
@@ -2318,8 +2351,7 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
       for (f, l) in usedBinds bs b do
         if ← isBoxed n c f then
           let lid ← localId l
-          useArc
-          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = Arc::unwrap_or_clone({lid});\n"
+          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = {← useRt "Rec"}::unwrap_or_clone({lid});\n"
       out := out ++ (← armStr (← pat c bs b) b ind m pre)
     if let some b := dflt then
       out := out ++ (← armStr "_" b ind m)
@@ -2339,12 +2371,18 @@ Lean type has a hand-written instance (`IR.Module.traitImpls`): then the
 trait calls it, or is left out where deriving it would contradict Lean's
 `==`. A type also lacks a derived trait one of its fields lacks. -/
 
+/-- The type a copy at nullable type arguments (`n._boxed.<shape>`,
+`Lower.namedTy`) copies. -/
+def copiedType? (n : Name) : Option Name :=
+  match n with
+  | .str (.str orig "_boxed") _ => some orig
+  | _ => none
+
 /-- The trait each class of `IR.Module.traitImpls` defines. -/
 def traitOfClass : List (String × String) := [("BEq", "Eq"), ("Ord", "Ord"), ("Hashable", "Hash")]
 
 /-- The (type, trait) pairs of `Eq`, `Ord`, `Hash` that types in `all` do
-not implement: left out by `traits`, or derived over a field that lacks it
-(an `Ord` that breaks ties field by field needs the fields' `Ord` too). -/
+not implement: left out by `traits`, or derived over a field that lacks it. -/
 def lackedTraits (all : List TypeDecl) (traits : Std.HashMap (Name × String) (Option Name)) :
     Std.HashSet (Name × String) := Id.run do
   let own (t : Name) (cls : String) : Bool := match traits[(t, cls)]? with
@@ -2362,39 +2400,12 @@ def lackedTraits (all : List TypeDecl) (traits : Std.HashMap (Name × String) (O
       for (cls, tr) in traitOfClass do
         if lacks.contains (d.name, tr) then continue
         let fieldLack := fields.any fun u => lacks.contains (u, tr)
-        -- a hand-written `==` or hash needs nothing of the fields, nor does
-        -- a hand-written order that agrees with a hand-written `==`
-        let needsFields := !own d.name cls || (cls == "Ord" && !own d.name "BEq")
+        -- a hand-written `==`, hash or order needs nothing of the fields
+        let needsFields := !own d.name cls
         if (tr != "Eq" && lacks.contains (d.name, "Eq")) || (fieldLack && needsFields) then
           lacks := lacks.insert (d.name, tr)
           changed := true
   return lacks
-
-/-- `std::cmp::Ordering` of two values of `d` (`a`, `b`: references) field by
-field, as `#[derive(Ord)]` orders them: an `Ord` that calls a Lean `compare`
-breaks its ties with this, so that it agrees with a structural `==`. -/
-def structuralCmp (d : TypeDecl) (name : String) : String :=
-  let cmp (x y : String) := s!"std::cmp::Ord::cmp({x}, {y})"
-  let chain : List String → String
-    | [] => "std::cmp::Ordering::Equal"
-    | c :: cs => cs.foldl (fun acc c => s!"{acc}.then_with(|| {c})") c
-  match d with
-  | .struct _ _ fs => chain (fs.map fun f => cmp s!"&self.{member f.name}" s!"&other.{member f.name}")
-  | .enum .. => cmp "&(*self as u32)" "&(*other as u32)"
-  | .union _ _ cs =>
-    let pat (c : Ctor) (p : String) : String :=
-      if c.fields.isEmpty then s!"{name}::{ctorName c.name}"
-      else s!"{name}::{ctorName c.name} \{ {", ".intercalate ((c.fields.zipIdx.map fun (f, i) => s!"{member f.name}: {p}{i}"))} }"
-    let tagArms := cs.zipIdx.map fun (c, i) =>
-      let p := if c.fields.isEmpty then s!"{name}::{ctorName c.name}" else s!"{name}::{ctorName c.name} \{ .. }"
-      s!"                        {p} => {i},\n"
-    let arms := (cs.filter (!·.fields.isEmpty)).map fun c =>
-      s!"                    ({pat c "a"}, {pat c "b"}) => {chain (c.fields.zipIdx.map fun (_, i) => cmp s!"a{i}" s!"b{i}")},\n"
-    let rest := if cs.length == 1 && cs.all (!·.fields.isEmpty) then "" else
-      "                    _ => std::cmp::Ord::cmp(&tag(self), &tag(other)),\n"
-    let tagFn := if rest.isEmpty then "" else
-      s!"                fn tag(v: &{name}) -> u32 \{\n                    match v \{\n{String.join tagArms}                    }\n                }\n"
-    s!"\{\n{tagFn}                match (self, other) \{\n{String.join arms}{rest}                }\n            }"
 
 /-- The `impl` blocks of the traits `d` (named `name`) implements by calling
 its Lean instances, and the traits it derives. -/
@@ -2411,15 +2422,22 @@ def traitImplsOf (d : TypeDecl) (name : String) : PM (List String × String) := 
   if !lacks "Eq" then
     match user "BEq" with
     | some f =>
-      impls := impls ++ s!"\nimpl std::cmp::PartialEq for {name} \{\n    fn eq(&self, other: &Self) -> bool \{\n        ({← useSymbol f}().{member "beq"})({sv}, {ov})\n    }\n}\n\nimpl std::cmp::Eq for {name} \{}\n"
+      -- `isolated`: the instance may build values while a deep `==` runs
+      -- (rt.rs, "Recursive fields and deep values")
+      impls := impls ++ s!"\nimpl std::cmp::PartialEq for {name} \{\n    fn eq(&self, other: &Self) -> bool \{\n        crate::rt::isolated(|| ({← useSymbol f}().{member "beq"})({sv}, {ov}))\n    }\n}\n\nimpl std::cmp::Eq for {name} \{}\n"
     | none => derives := derives ++ ["PartialEq", "Eq"]
+  -- Lean's `compare` as a method, whether or not it is also `Ord` (it is
+  -- when Lean proves it agrees with `==`, `Lower.traitImpls`)
+  if let some f := (user "Ord").orElse fun _ => user "Compare" then
+    let ord ← useSymbol ``Ordering
+    let why := if (user "Ord").isSome then "It is also this type's `Ord` (Lean proves it agrees with `==`)."
+      else "Not this type's `Ord`: Lean does not prove it agrees with `==` (a `Std.LawfulBEqOrd` instance would), which Rust's `Ord` must. Sort with `sort_by(T::lean_compare)`, stable like Lean's sorts."
+    impls := impls ++ s!"\nimpl {name} \{\n    /// Lean's `compare` on this type. {why}\n    pub fn lean_compare(&self, other: &Self) -> std::cmp::Ordering \{\n        match crate::rt::isolated(|| ({← useSymbol f}().{member "compare"})({sv}, {ov})) \{\n            {ord}::{ctorName "lt"} => std::cmp::Ordering::Less,\n            {ord}::{ctorName "eq"} => std::cmp::Ordering::Equal,\n            {ord}::{ctorName "gt"} => std::cmp::Ordering::Greater,\n        }\n    }\n}\n"
   if !lacks "Ord" then
     match user "Ord" with
-    | some f =>
-      let ord ← useSymbol ``Ordering
-      let tie := if (user "BEq").isSome then "std::cmp::Ordering::Equal" else structuralCmp d name
+    | some _ =>
       impls := impls ++ s!"\nimpl std::cmp::PartialOrd for {name} \{\n    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> \{\n        Some(std::cmp::Ord::cmp(self, other))\n    }\n}\n" ++
-        s!"\n/// Lean's `compare`{if (user "BEq").isSome then "" else ", its ties broken field by field (as `==` compares)"}.\nimpl std::cmp::Ord for {name} \{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering \{\n        match ({← useSymbol f}().{member "compare"})({sv}, {ov}) \{\n            {ord}::{ctorName "lt"} => std::cmp::Ordering::Less,\n            {ord}::{ctorName "gt"} => std::cmp::Ordering::Greater,\n            {ord}::{ctorName "eq"} => {tie}{if tie.endsWith "}" then "" else ","}\n        }\n    }\n}\n"
+        s!"\n/// Lean's `compare` (`lean_compare`).\nimpl std::cmp::Ord for {name} \{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering \{\n        self.lean_compare(other)\n    }\n}\n"
     | none => derives := derives ++ ["PartialOrd", "Ord"]
   if !lacks "Hash" then
     match user "Hashable" with
@@ -2429,6 +2447,22 @@ def traitImplsOf (d : TypeDecl) (name : String) : PM (List String × String) := 
   if let some f := user "Inhabited" then
     impls := impls ++ s!"\nimpl std::default::Default for {name} \{\n    fn default() -> Self \{\n        {← useSymbol f}().{member "default"}\n    }\n}\n"
   return (derives, impls)
+
+/-- Lean docstring `d` as `///` lines indented by `pad`. -/
+def docComment (pad : String) (d : String) : String :=
+  let ls := (d.trimAscii.toString.splitOn "\n").map fun (l : String) =>
+    if l.trimAscii.isEmpty then s!"{pad}///" else s!"{pad}/// {l.trimAsciiEnd.toString}"
+  String.join (ls.map (· ++ "\n"))
+
+/-- The docstring of type `t`, or of its member `c` (a constructor or a
+structure field, by its Lean name), as `///` lines (`IR.Module.docs`). -/
+def docOf (pad : String) (t : Name) (c : Option String := none) : PM String := do
+  let key := match c with
+    | some c => t ++ .mkSimple c
+    | none => t
+  return match (← read).mod.docs.lookup key with
+    | some d => docComment pad d
+    | none => ""
 
 def typeDecl (d : TypeDecl) : PM String := do
   let name ← useSymbol d.name
@@ -2450,20 +2484,31 @@ def typeDecl (d : TypeDecl) : PM String := do
   let derive := s!"{lint}#[derive({", ".intercalate derived})]"
   let fty (c : String) (f : Field) : PM String := do
     let t ← ty f.ty
-    if ← isBoxed d.name c f.name then useArc; return s!"Arc<{t}>"
+    if ← isBoxed d.name c f.name then return s!"{← useRt "Rec"}<{t}>"
     return t
+  -- the Lean docstrings (a copy at an `Option` names what it copies)
+  let tdoc ← docOf "" d.name
+  let tdoc := match copiedType? d.name with
+    | some orig =>
+      let line := s!"/// Lean's `{orig}` at an `Option` argument: a type of its own in every language (docs/design.md §3.3).\n"
+      if tdoc.isEmpty then line else tdoc ++ "///\n" ++ line
+    | none => tdoc
+  let derive := tdoc ++ derive
   match d with
   | .struct _ ps fs =>
     if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams (← read).typeIdents ps} \{}\n{impls}"
-    let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← fty "" f},\n"
+    let lines ← fs.mapM fun f => do
+      pure s!"{← docOf "    " d.name (some (if f.key.isEmpty then f.name else f.key))}    pub {member f.name}: {← fty "" f},\n"
     return s!"{derive}\n{vis}struct {name}{typeParams (← read).typeIdents ps} \{\n{String.join lines}}\n{impls}"
-  | .enum _ cs _ =>
-    return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n{impls}"
+  | .enum _ cs ts =>
+    let lines ← cs.mapM fun c => do pure s!"{← docOf "    " d.name (some (enumTag cs ts c))}    {ctorName c},\n"
+    return s!"{derive}\n{vis}enum {name} \{\n{String.join lines}}\n{impls}"
   | .union _ ps cs =>
     let lines ← cs.mapM fun c => do
-      if c.fields.isEmpty then return s!"    {ctorName c.name},\n"
+      let doc ← docOf "    " d.name (some c.jsonTag)
+      if c.fields.isEmpty then return s!"{doc}    {ctorName c.name},\n"
       let fs ← c.fields.mapM fun f => do pure s!"{member f.name}: {← fty c.name f}"
-      return s!"    {ctorName c.name} \{ {", ".intercalate fs} },\n"
+      return s!"{doc}    {ctorName c.name} \{ {", ".intercalate fs} },\n"
     return s!"{derive}\n{vis}enum {name}{typeParams (← read).typeIdents ps} \{\n{String.join lines}}\n{impls}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
@@ -2571,7 +2616,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let encVars := used.map fun p => (p, s!"e_{pv p}")
   let decVars := used.map fun p => (p, s!"d_{pv p}")
   let fieldCodec (vars : List (String × String)) (c : String) (f : Field) (r : Refine := .plain) : PM String := do
-    if ← isBoxed d.name c f.name then return s!"crate::rt::arc_codec({← codecOfR vars false r f.ty})"
+    if ← isBoxed d.name c f.name then return s!"crate::rt::rec_codec({← codecOfR vars false r f.ty})"
     codecOfR vars true r f.ty
   let encField (c : String) (f : Field) (val : String) : PM String := do
     return s!"crate::rt::json_key(out, {strLit f.jsonKey});\n" ++
@@ -2683,7 +2728,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let new_ :=
     s!"{padOf lvl}crate::rt::Codec::new(\n" ++
     s!"{padOf (lvl + 1)}{mv}|v: &{selfTy}, out: &mut String| {block (lvl + 1) enc},\n" ++
-    s!"{padOf (lvl + 1)}{mv}|j: &crate::rt::JsonValue, path: &str| -> Result<{selfTy}, crate::rt::DecodeError> {block (lvl + 1) dec},\n" ++
+    s!"{padOf (lvl + 1)}{mv}|j: &crate::rt::JsonValue, path: &crate::rt::Path<'_>| -> Result<{selfTy}, crate::rt::DecodeError> {block (lvl + 1) dec},\n" ++
     s!"{padOf lvl})"
   let body := if ps.isEmpty then
       s!"    static CODEC: std::sync::LazyLock<crate::rt::Codec<{selfTy}>> = std::sync::LazyLock::new(|| \{\n" ++
@@ -2974,6 +3019,17 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
     if sym.isType then acc.insert sym.ident else acc
   let traits : Std.HashMap (Name × String) (Option Name) := mods.foldl (init := {}) fun acc m =>
     m.traitImpls.foldl (init := acc) fun a (t, c, f) => a.insert (t, c) f
+  -- a copy of a generic type at an `Option` (`Holder._boxed.OptionT`,
+  -- audit/rs R14) has the traits of the type it copies: none that a
+  -- hand-written instance would define (a generic type's instance needs its
+  -- parameters' instances)
+  let traits := all.foldl (init := traits) fun acc d =>
+    match copiedType? d.name with
+    | some orig => traitOfClass.foldl (init := acc) fun a (cls, _) =>
+      match traits[(orig, cls)]? with
+      | some f => a.insert (d.name, cls) f
+      | none => a
+    | none => acc
   let lacks := lackedTraits all traits
   let boxed : Std.HashSet String := Std.HashSet.ofList (all.flatMap (boxedFields types))
   -- JSON codecs for every type with no function inside (as in TypeScript)
@@ -2991,9 +3047,9 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
         changed := true
   let statics := staticFns (mods.toList.flatMap (·.fns))
   -- the parameters and bodies as `fnDecl` prints them
-  -- crate-internal functions only: a public (`@[leanto]`) function keeps
-  -- taking `String`, the signature hosts already call
-  let borrowed := borrowedParams (mods.toList.flatMap fun m => (m.fns.filter (m.isHidden ·.name)).map fun f =>
+  -- public (`@[leanto]`) functions too: a host passes `&str` (or `&String`)
+  -- where the function only reads the string (audit/rs R16)
+  let borrowed := borrowedParams (mods.toList.flatMap fun m => m.fns.map fun f =>
     let f := markRecursionOnly (f.uniqueLocals (localIdent fnIdents))
     (f.name, f.params, normB (inlineProjections f.body)))
   let mut files := #[]
