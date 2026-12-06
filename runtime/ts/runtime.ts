@@ -499,6 +499,70 @@ export function appendOwned<A>(xs: readonly A[], ys: readonly A[]): readonly A[]
   return xs;
 }
 
+// Consuming entry points (`stepConsume`, Leanto/Own.lean): host code passes
+// values nothing else holds and never uses them again, so their arrays are
+// updated in place. A development build (`LEANTO_DEV=1` in the environment,
+// or `setDevChecks(true)`) records each consumed argument in a `WeakSet` and
+// throws a `ConsumedError` when one is passed to a consuming function again.
+
+// Both made on first use, so a bundle that never calls a consuming function
+// keeps none of this (tests/ts/treeshake.test.ts).
+let devChecks: boolean | null = null;
+let consumedSet: WeakSet<object> | null = null;
+
+/** Whether the development checks are on: `setDevChecks`, else whether the
+environment (through globalThis: no Node types needed) has `LEANTO_DEV=1`. */
+function dev(): boolean {
+  devChecks ??= (globalThis as { process?: { env?: Record<string, string | undefined> } })
+    .process?.env?.["LEANTO_DEV"] === "1";
+  return devChecks;
+}
+
+function consumed(): WeakSet<object> {
+  return (consumedSet ??= new WeakSet<object>());
+}
+
+/** Turn the development checks of consuming functions on or off (by
+default on when the environment has `LEANTO_DEV=1`). */
+export function setDevChecks(on: boolean): void {
+  devChecks = on;
+}
+
+/** A value passed to a consuming function (`stepConsume`) was passed to one
+before: its arrays may have been updated in place since, so it no longer
+holds the value it held. Pass the value the earlier call returned. Thrown
+only in a development build (`setDevChecks`). */
+export class ConsumedError extends Error {
+  override name = "ConsumedError";
+  constructor(what: string) {
+    super(`leanto: ${what} was consumed already (passed to a consuming function before, which may have updated its arrays in place): pass the value that call returned instead`);
+  }
+}
+
+/** A consuming function's argument `v` (`what`: function and parameter).
+Only arrays are updated in place, never structures, so a structure that
+comes back unchanged is the state to use; an array argument that comes back
+updated in place would be the same object as the stale one, so a
+development build gives the function a copy (O(n) per call there). */
+export function consumeArg<T>(v: T, what: string): T {
+  if (dev() && typeof v === "object" && v !== null) {
+    if (consumed().has(v)) throw new ConsumedError(what);
+    consumed().add(v);
+    if (Array.isArray(v)) return v.slice() as T;
+  }
+  return v;
+}
+
+/** A consuming function's result `r`; `held`: the places of `r` that may be
+an argument returned unchanged, which the caller owns again. */
+export function consumeRet<T>(r: T, ...held: unknown[]): T {
+  if (dev()) {
+    if (typeof r === "object" && r !== null) consumed().delete(r);
+    for (const h of held) if (typeof h === "object" && h !== null) consumed().delete(h);
+  }
+  return r;
+}
+
 // A list built by `::` holds its elements in reverse, in an array of its own
 // (Leanto/InPlace.lean); `x :: xs` is then `pushOwned`.
 
@@ -627,6 +691,9 @@ then holds at most one such stretch of notes and one copy: O(n), however
 many updates follow. */
 class PMap<K, V> implements ReadonlyMap<K, V> {
   declare readonly [hashMapBrand]: true;
+  /** What host tools that walk own properties see (`assert.deepStrictEqual`,
+  `structuredClone`): see `contentsView`. */
+  readonly contents: object;
   #data: Map<K, V> | null;
   #next: PMap<K, V> | null = null;
   #undo: Undo<K, V> = [];
@@ -638,7 +705,16 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
 
   constructor(data: Map<K, V>) {
     this.#data = data;
+    this.contents = new Proxy(this, contentsView);
     if (!inspectInstalled) installInspect();
+  }
+
+  /** `JSON.stringify`: `[[key, value], …]`, or a set's (every value
+  `undefined`) `[key, …]`, the shapes the generated codecs use (unsorted, and
+  the keys and values as `JSON.stringify` writes them: a `bigint` throws). */
+  toJSON(): unknown[] {
+    const es = [...this.#own()];
+    return es.every(([, v]) => v === undefined) ? es.map(([k]) => k) : es;
   }
 
   static byValue<K, V>(m: PMap<K, V>): boolean {
@@ -764,6 +840,29 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     return this.entries();
   }
 }
+
+/** A map's entries as host tools see them (TS audit #6). A version's
+entries live in private fields, or only as notes of how to undo a later
+version's updates, so tools that walk own properties saw an object with
+none: `assert.deepStrictEqual` called any two maps equal and
+`structuredClone` gave `{}`. Every map has one own property, `contents`,
+whose value is a `Proxy` with one property, `entries`: a host `Map` with the
+version's entries, made when read. So `deepStrictEqual` (and `deepEqual`)
+compare two maps by their entries, object keys by value, in any order and
+whatever their histories; `structuredClone` throws a `DataCloneError` (a
+`Proxy` cannot be cloned; clone `rt.toMap(m)`) instead of losing the
+entries. A `Proxy` per version costs about 30 ns, and nothing until read
+(docs/findings.md). */
+const contentsView: ProxyHandler<ReadonlyMap<unknown, unknown>> = {
+  get: (m, k) => (k === "entries" ? new Map(m) : undefined),
+  has: (_, k) => k === "entries",
+  ownKeys: () => ["entries"],
+  getOwnPropertyDescriptor: (m, k) =>
+    k === "entries" ? { value: new Map(m), writable: false, enumerable: true, configurable: true } : undefined,
+  set: () => false,
+  defineProperty: () => false,
+  deleteProperty: () => false,
+};
 
 /** Node's `console.log` shows a map's entries. Installed on the first map
 made, not as a method: bundlers keep a class with a computed method name
@@ -908,10 +1007,10 @@ export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefin
   return !PMap.some(a, (k) => !b.has(k));
 }
 
-// For host code and its tests. A map from generated code (`PMap`) keeps its
-// entries in private fields, so host tools see an object with no properties:
-// `assert.deepStrictEqual` calls any two such maps equal, `structuredClone`
-// and `JSON.stringify` give `{}`, and it is not `instanceof Map`.
+// For host code and its tests. A map from generated code (`PMap`) is not a
+// `Map` (`instanceof Map` is false); `assert.deepStrictEqual` compares two by
+// their entries (`contentsView`), `JSON.stringify` writes `[[k, v], …]` and
+// `structuredClone` throws (clone `toMap(m)`).
 
 /** Whether `a` and `b` are equal Lean values: numbers, strings, booleans,
 `null`/`undefined` by `===`, arrays element by element, maps and sets by

@@ -151,14 +151,21 @@ from `src/index.ts`, code generated into `src/logic/` is `./logic/Logic.js`.
   `HashMap` is expected, and a lookup by an object key in one passed with a
   cast throws a `TypeError`. A key object must have exactly its type's
   fields (an extra property makes it another key).
-  A map from generated code is not a `Map` and keeps its entries private:
-  `assert.deepStrictEqual` says any two such maps are equal, and
-  `structuredClone`/`JSON.stringify` give `{}`. Compare them with
-  `rt.mapEquals(a, b)` (or `rt.valueEquals` on values that contain maps),
-  and give host tools `rt.toMap(m)`, a `Map` copy that `deepStrictEqual`
-  and `structuredClone` handle;
-- functions never modify their arguments and keep no state between
-  calls; values they return can be shared freely;
+  A map from generated code is not a `Map` (`instanceof Map` is false),
+  but host tools see its entries: `assert.deepStrictEqual` and
+  `assert.deepEqual` compare two maps by their entries (in any order,
+  object keys by value, whatever updates made them), also inside
+  structures and arrays, through the map's one own property, `contents`;
+  `JSON.stringify` writes `[[key, value], …]` (a set: `[key, …]`), the
+  codecs' shape, unsorted, and throws on a `bigint` as it does for any
+  `bigint`; `structuredClone` throws a `DataCloneError` (a map cannot be
+  cloned as one). `rt.mapEquals(a, b)` (or `rt.valueEquals` on values that
+  contain maps) compares as Lean's `==` does, and `rt.toMap(m)` is a `Map`
+  copy for tools that need a `Map`, `structuredClone` among them;
+- functions never modify their arguments (except the consuming entry
+  points, `…Consume`, guide.md "Driving a state machine from host code")
+  and keep no state between calls; values they return can be shared
+  freely;
 - `panic!` and out-of-range `xs[i]!` behave as in Lean: print the message
   (`console.error`) and go on with the type's default, they do not throw.
 

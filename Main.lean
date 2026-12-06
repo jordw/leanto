@@ -221,8 +221,10 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
   -- calls, are updated in place (Leanto/Own.lean); lists built by `::` and
   -- strings too (Leanto/InPlace.lean). Rust counts references itself,
   -- JavaScript's strings are ropes. Python's owned arrays are lists, frozen
-  -- to tuples where ownership ends (Leanto/Own.lean, "Python")
-  let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods (sharedConsts := lang == "rb")
+  -- to tuples where ownership ends (Leanto/Own.lean, "Python"). TypeScript
+  -- also exports a consuming entry point (`stepConsume`) for a state machine
+  -- the host drives (Leanto/Own.lean, "The boundary with host code")
+  let mods := if ["ts", "rb", "java", "go"].contains lang then Leanto.IR.Own.run mods (sharedConsts := lang == "rb") (hostConsume := lang == "ts")
     else if lang == "py" then Leanto.IR.Own.run mods (freeze := true) else mods
   let mods := if lang == "rs" then mods else Leanto.IR.InPlace.inPlace
     { arrays := false, conses := true, strings := lang != "ts" } mods

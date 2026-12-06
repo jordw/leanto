@@ -251,12 +251,12 @@ hit the first two items below.
   codecs) give wrong results or exceptions inside, not a clear error at the
   boundary. Decode untrusted JSON with the generated codecs, which check
   all of these; `rt.nat`/`rt.int` convert host numbers.
-- **Maps in host tests (TypeScript):** a map from generated code is not a
-  `Map` and keeps its entries private, so `assert.deepStrictEqual` says any
-  two are equal (a test comparing them passes when it should fail), and
-  `structuredClone` and `JSON.stringify` give `{}`. Compare them with
-  `rt.mapEquals` / `rt.valueEquals`, or convert with `rt.toMap`
-  ([typescript.md](typescript.md)).
+- **Maps in host code (TypeScript):** a map from generated code is not a
+  `Map` (`instanceof Map` is false, and it has one own property,
+  `contents`). `assert.deepStrictEqual` compares two by their entries, but
+  `structuredClone` throws a `DataCloneError` (clone `rt.toMap(m)`), and
+  `JSON.stringify` throws on `bigint` keys or values, as for any `bigint`
+  (encode with the generated codecs) ([typescript.md](typescript.md)).
 - **Library functions real code meets often that are rejected** (with a
   located error, never translated approximately): `Nat.gcd`/`lcm`,
   `Nat.log2` (so `Nat.sqrt`), `Nat.pred`, `Int.tdiv`/`tmod`/`fdiv`/`fmod`,
@@ -379,10 +379,15 @@ language. Where the generated code still grows faster than the Lean
 - in Rust, an array `set` whose index reads the array, and a list tail
   taken in a `match` whose other branch returns the list;
 - a state machine host code drives one call at a time (`s = step(s, e)`
-  from TypeScript, Ruby, Java or Go): an exported function never updates
-  its arguments in place, so each call copies the arrays it updates, O(n)
-  per call where Lean's own loop is O(1). Keep the loop in Lean (a
-  `@[leanto]` function over a list of events) when the state is large.
+  from Ruby, Python, Java or Go): an exported function never updates its
+  arguments in place, so each call copies the arrays it updates, O(n) per
+  call where Lean's own loop is O(1). Keep the loop in Lean (a `@[leanto]`
+  function over a list of events) when the state is large. TypeScript has
+  consuming entry points (`s = stepConsume(s, e)`, O(1) per call), which
+  rely on the caller never using a consumed value again: a development
+  build (`LEANTO_DEV=1`) catches one passed to a consuming function again,
+  not other reads of it ([guide.md](guide.md), "Driving a state machine
+  from host code").
 
 [costs.md](costs.md) has every operation's cost in each language;
 [findings.md](findings.md) the measurements.

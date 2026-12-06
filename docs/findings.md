@@ -48,6 +48,48 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   for any leanto change is the regeneration (~1200 gen runs), not the
   checkers, so a one-backend rerun needs shards or more cores to get well
   under 10 minutes.
+- **Consuming entry points for host-driven state machines (2026-12-06).**
+  A host loop `s = step(s, e)` was quadratic in TypeScript (TS audit #10:
+  17 / 46 / 584 / 2,875 ms at 4k / 8k / 16k / 32k events), since an exported
+  function owns nothing on entry. With `hostConsume` (TypeScript only),
+  Own.lean also roots, for each exported function whose `consumes` is not
+  empty, the variant with *every* array of every argument owned (not only
+  the consumed ones: then a passed-through array stays owned in the result),
+  and TS exports it behind `stepConsume`: 0.22 / 0.40 / 0.79 / 1.49 ms.
+  Lesson: an owned variant's result is not necessarily owned everywhere (a
+  constant's array, one array in two fields), and a host chaining consuming
+  calls needs it to be. Copying the unowned places in the wrapper is
+  correct but copies on *every* call when only one branch returns a
+  constant (`stepReset`, its `0` event), since the summary is the
+  intersection over all `return`s; so the variant is analysed once more
+  with `copyRet`, which copies at each `return` only what that return does
+  not own, and becomes a hidden function of its own (`stepReset_consume`)
+  only when that changes it. A development build's reuse check
+  (`LEANTO_DEV=1`) marks consumed arguments in a `WeakSet`; two traps: an
+  argument returned unchanged (`if e == 0 then s`, also inside a pair) is
+  the caller's again, so the result and its argument-typed places
+  (`placesOfType`) are unmarked; and an array argument updated in place and
+  returned is the same object as the stale reference, so the dev build
+  hands the function a copy. Under `LEANTO_DEV=1` the loop is still linear
+  for structure states (1.9 / 4.8 / 8.6 / 16.8 ms).
+- **Generated maps and Node's deep equality (2026-12-06).** A `PMap` kept
+  its entries in private fields, so `assert.deepStrictEqual` saw two
+  objects with no own properties and called any two maps equal (TS audit
+  #6). `extends Map` is unsound here: an update hands the newest version
+  the `Map` and leaves old versions undo notes, so an old version's own
+  `Map` storage would hold newer entries (`structuredClone` would copy
+  them) unless every update copied. What Node's deep equality reads is own
+  enumerable properties, and a getter on each instance costs about 200 ns
+  per map version (`Object.defineProperty`, or an object literal with a
+  getter: 600 ns), doubling `mapInsert`. A `Proxy` created in the
+  constructor and stored in a plain field (`contents`) costs about 20 ns:
+  its `ownKeys`/`get` traps produce `entries`, a host `Map` of the
+  version's entries, only when something reads it. Node then compares two
+  maps entry by entry, order-insensitive, object keys by value, old
+  versions included, and `structuredClone` throws `DataCloneError` (a
+  `Proxy` cannot be cloned) instead of returning `{}`. Measured with 100k
+  `mapInsert`s (median of 5): overwriting 10 keys 23.8 → 25.8 ms, a
+  growing map 68 → 82 ms (noisy: 71–94), lookups unchanged.
 - **Generated code is no longer committed (2026-12-06).** The trees under
   `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
   Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and

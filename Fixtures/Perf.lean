@@ -1,5 +1,6 @@
 import Leanto
 import Fixtures.TreeRec
+import Fixtures.HostStep
 
 /-! Scaling benchmarks: one per row of docs/costs.md that names one. Each
 `perf.<name>` (`runPerf`) does about `n` operations of one kind and returns
@@ -301,6 +302,11 @@ def countSteps : Spine → Nat
   | "stepLoop" =>
     let l := stepLoopGo { log := Array.replicate n 0, count := 0 } n
     l.log.size + l.count
+  -- a state machine driven one event at a time: here Lean's loop; the
+  -- TypeScript runner (tests/ts/perf.ts) drives `stepConsume` from host code
+  | "hostStep" =>
+    let s := (List.range n).foldl (fun s i => Fixtures.HostStep.step s (i + 1)) { log := #[], count := 0 }
+    s.log.size + s.count
   | "fieldShared" => fieldSharedGo { log := #[], count := 0 } { log := #[], count := 0 } n
   | "nestedField" => (nestedGo { inner := { buf := #[], hits := 0 }, name := "o" } n).inner.buf.size
   -- tree and mutual recursion

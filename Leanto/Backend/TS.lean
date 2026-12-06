@@ -479,6 +479,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
       | .prim "array_push" [ys, _] | .prim "list_cons" [_, ys] => freshLit ys
       | _ => false
     if freshLit e then exprP e else return (s!"[...{← expr e 19}]", 20)
+  -- a consuming entry point's arguments and result (Leanto/Own.lean,
+  -- `hostConsume`): checked in a development build (`LEANTO_DEV=1`)
+  | "consume_arg", [a, .lit (.str n)] => return (s!"{← rt "consumeArg"}({← expr a 1}, {jsonString n})", 19)
+  | "consume_ret", es => return (s!"{← rt "consumeRet"}({← args es})", 19)
   | "array_push_owned", [a, x] => return (s!"{← rt "pushOwned"}({← args [a, x]})", 19)
   | "list_append_owned", [a, b] => return (s!"{← rt "appendOwned"}({← args [a, b]})", 19)
   | "array_set_owned", [xs, i, v] => return (s!"{← rt "setOwned"}({← args [xs, i, v]})", 19)
@@ -802,7 +806,13 @@ def fnDecl (f : FnDecl) : PM String := do
             let v := s!"{n}.{fieldId fd.name}"
             if let some c ← check v v fd.ty then out := out ++ s!"  {c}\n"
     pure out
-  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"
+  -- a consuming entry point (Leanto/Own.lean) says what it consumes
+  let lean := match f.body, f.doc with
+    | _ :: rest, some d =>
+      if let some (.return_ (.prim "consume_ret" _)) := rest.getLast? then s!"{d.replace "*/" "* /"}{src}"
+      else s!"Lean: `{f.name}`{src}"
+    | _, _ => s!"Lean: `{f.name}`{src}"
+  return s!"/** {lean} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"
 
 /-- Print one module. -/
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=
