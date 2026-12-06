@@ -1871,19 +1871,44 @@ def fnDocLine (goName : String) (f : FnDecl) : String := Id.run do
   if !cur.isEmpty then lines := lines.push cur
   return String.join (lines.toList.map fun l => s!"// {l}\n")
 
-/-- `name  type` lines of a struct, aligned like gofmt does. -/
-def structBody (fields : List (String × String)) : String :=
+/-- `name  type  tag` lines of a struct (the tag `""` for none), aligned
+like gofmt does. -/
+def structBody (fields : List (String × String × String)) : String :=
   if fields.isEmpty then "struct{}" else
+  let pad (s : String) (w : Nat) := s ++ String.ofList (List.replicate (w - s.length + 1) ' ')
   let w := fields.foldl (fun m (n, _) => max m n.length) 0
-  let lines := fields.map fun (n, t) => s!"\t{n}{String.ofList (List.replicate (w - n.length + 1) ' ')}{t}\n"
+  let tw := fields.foldl (fun m (_, t, _) => max m t.length) 0
+  let lines := fields.map fun (n, t, tag) =>
+    if tag.isEmpty then s!"\t{pad n w}{t}\n" else s!"\t{pad n w}{pad t tw}{tag}\n"
   s!"struct \{\n{String.join lines}}"
+
+/-- The struct tag `json:"key"` of a field whose codec key is `key`, or `""`
+when encoding/json could not spell it (a key it ignores, or a quote). -/
+def jsonTag (key : String) : String :=
+  let ok (c : Char) := c.isAlphanum || "!#$%&()*+-./:;<=>?@[]^_{|}~ ".contains c
+  if key.isEmpty || !key.all ok then "" else s!"`json:\"{key}\"`"
+
+/-- The Go names a type's methods for encoding/json would clash with. -/
+def jsonMethodNames : List String := ["MarshalJSON", "UnmarshalJSON"]
+
+/-- Does codable type `d` get `MarshalJSON`/`UnmarshalJSON` methods? Not when
+a field's Go name is one of theirs (Go rejects a field and a method of the
+same name; `assignAll` warns). -/
+def hasJsonMethods (d : TypeDecl) : Bool :=
+  let fs : List Field := match d with
+    | .struct _ _ fs => fs
+    | .union _ _ cs => cs.flatMap (·.fields)
+    | .enum .. => []
+  !fs.any fun f => jsonMethodNames.contains (exportName f.name)
 
 /-- A type's declaration, without its codec. -/
 def typeShape (d : TypeDecl) : PM String := do
   let ctx ← read
   let name := ((ctx.symbols[d.name]?).map (·.ident)).getD "X"
-  let fields (fs : List Field) : PM (List (String × String)) :=
-    fs.mapM fun f => return (exportName f.name, ← ty f.ty)
+  -- codable types' fields carry their codec key as a json tag
+  let tagged := ctx.codecNames.contains d.name
+  let fields (fs : List Field) : PM (List (String × String × String)) :=
+    fs.mapM fun f => return (exportName f.name, ← ty f.ty, if tagged then jsonTag f.jsonKey else "")
   match d with
   | .struct n ps fs =>
     return docLine name n none ++ s!"type {name}{typeParams ps} {structBody (← fields fs)}\n"
@@ -1918,8 +1943,53 @@ def typeShape (d : TypeDecl) : PM String := do
       out := out ++ s!"\nfunc ({cn}{tps}) {marker}({mps}) \{}\n"
     return out
 
+/-- `MarshalJSON` and `UnmarshalJSON` of codable type `d`, so encoding/json
+writes and reads exactly what its codec does. A union's are on its
+constructor structs (Go puts no methods on an interface): they write the
+whole union value, "tag" included, and read only that constructor. A generic
+type's refuse with an error naming its codec: encoding/json cannot pass
+them the codecs of the type arguments. -/
+def jsonMethods (d : TypeDecl) : PM String := do
+  let ctx ← read
+  let some sym := ctx.symbols[d.name]? | return ""
+  let some fn := ctx.codecNames[d.name]? | return ""
+  if !hasJsonMethods d then return ""
+  let name := sym.ident
+  let ps := TSCodec.params d
+  let tps := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map typeVar)}]"
+  let refuse ← rtName "NoEncodingJSON"
+  let marshal ← rtName "MarshalJSON"
+  let unmarshal ← rtName "UnmarshalJSON"
+  -- gofmt keeps a one-line body only when short: always write it on its own line
+  let fn1 (recv sig body : String) : String := s!"func ({recv}) {sig} \{\n\t{body}\n}\n"
+  -- the methods of Go type `t`: receiver `r`, `*` receiver `p`
+  let methods (r p marshalBody unmarshalBody : String) : String :=
+    s!"\n// MarshalJSON is the JSON {fn} writes, for encoding/json.\n" ++
+    fn1 r "MarshalJSON() ([]byte, error)" marshalBody ++
+    s!"\n// UnmarshalJSON reads JSON as {fn} does, for encoding/json.\n" ++
+    fn1 p "UnmarshalJSON(b []byte) error" unmarshalBody
+  let generic (t : String) : String :=
+    let err := s!"{refuse}({strLit name}, {strLit fn})"
+    s!"\n// MarshalJSON refuses: encoding/json cannot pass {fn} the codecs of\n// the type arguments. Use {fn}(…).\n" ++
+    fn1 s!"{t}{tps}" "MarshalJSON() ([]byte, error)" s!"return nil, {err}" ++
+    s!"\n// UnmarshalJSON refuses: use {fn}(…).\n" ++
+    fn1 s!"*{t}{tps}" "UnmarshalJSON([]byte) error" s!"return {err}"
+  match d with
+  | .union n _ cs =>
+    let arms ← cs.mapM fun c => do
+      let cn ← ctorOf n c.name
+      if !ps.isEmpty then return generic cn
+      return methods s!"c {cn}" s!"c *{cn}" s!"return {marshal}({fn}(), {name}(c))"
+        s!"return {← rtName "UnmarshalCtorJSON"}({fn}(), b, c, {strLit (TS.declIdent sym.module d.name)}, {strLit c.jsonTag})"
+    return String.join arms
+  | _ =>
+    if !ps.isEmpty then return generic name
+    return methods s!"v {name}" s!"v *{name}" s!"return {marshal}({fn}(), v)"
+      s!"return {unmarshal}({fn}(), b, v)"
+
 def typeDecl (d : TypeDecl) : PM String := do
-  if (← read).codecNames.contains d.name then return (← typeShape d) ++ "\n" ++ (← codecDecl d)
+  if (← read).codecNames.contains d.name then
+    return (← typeShape d) ++ "\n" ++ (← codecDecl d) ++ (← jsonMethods d)
   typeShape d
 
 def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
@@ -2178,6 +2248,8 @@ def assignAll (mods : Array Module) (codecs : Bool) :
             warns := warns ++ [s!"warning: Go: the JSON codec of `{t.name}` is `{c}` in package {pkgDir m.name}: `{base}` is {o}"]
         used := used.insert c s!"the JSON codec of `{t.name}`"
         codecNames := codecNames.insert t.name c
+        if !hasJsonMethods t then
+          warns := warns ++ [s!"warning: Go: `{t.name}` has a field named {" or ".intercalate jsonMethodNames}, so its Go type has no such methods and encoding/json does not write its codec's JSON; use `{c}()`"]
   return (symbols, ctors, codecNames, errs, warns)
 
 /-- Errors and warnings about Go names (`assignNames`), for `leanto gen`

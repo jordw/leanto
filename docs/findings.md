@@ -7,6 +7,27 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **encoding/json and the Go codecs (2026-12-06).** A fresh-user Go app
+  (FRICTION F6) found `json.Marshal` of generated values writing Go field
+  names (`"ID"`), `{}` for enums and `null` for a nil union, and
+  `json.Unmarshal` into a union failing. Generated types with a codec now
+  have `MarshalJSON`/`UnmarshalJSON` calling it (`rt.MarshalJSON`,
+  `rt.UnmarshalJSON`), so the two cannot disagree; fields carry `json:"<key>"`
+  tags for other tools. What Go allows and does not: an interface carries no
+  methods for encoding/json, so a union's methods go on its constructor
+  structs (marshal writes the whole union value with `"tag"`; unmarshal
+  accepts only that constructor, `rt.UnmarshalCtorJSON`). A bare nil union,
+  or one in a host slice or struct, is still `null`, and decoding into an
+  interface still fails: only a generated struct's codec sees the union's
+  type. A generic type's methods cannot get the type arguments' codecs, so
+  they refuse (`rt.NoEncodingJSON`), as `rt.Option`/`rt.HashMap` already did.
+  gofmt keeps a one-line func body only when the line is short (about 100
+  columns), so the methods are always written with the body on its own line.
+  encoding/json HTML-escapes `<>&` in a Marshaler's output (`\u003c`), so
+  `json.Marshal` equals the codec as a JSON value, and byte for byte only
+  through an Encoder with `SetEscapeHTML(false)`. Also: decode messages now
+  say "an Event"; the article is `Leanto.article` (Leanto/Article.lean),
+  shared by Lean's decoder and all six backends so their messages stay equal.
 - **Go host loops: the entry copy, consuming entry points, pair
   accumulators (2026-12-06).** A fresh-user Go app (samples/Go, a
   room-booking service whose state is maps of lists of bookings) found its

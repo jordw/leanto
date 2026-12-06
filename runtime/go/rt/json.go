@@ -143,6 +143,58 @@ func (c Codec[T]) DecodeJSON(j JSON, path string) (v T, err error) {
 	return c.Dec(j, RootPath(path)), nil
 }
 
+// encoding/json
+//
+// A generated type with a codec has MarshalJSON and UnmarshalJSON methods
+// that call these, so encoding/json writes and reads exactly the codec's JSON.
+
+// MarshalJSON is v as c writes it, or the *InvalidValueError of a value that
+// is no Lean value (a nil union inside v): a generated MarshalJSON method.
+func MarshalJSON[T any](c Codec[T], v T) ([]byte, error) {
+	text, err := c.TryEncode(v)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(text), nil
+}
+
+// UnmarshalJSON decodes b with c into *into, or returns the *DecodeError
+// (its path starts at $, the value encoding/json passed): a generated
+// UnmarshalJSON method.
+func UnmarshalJSON[T any](c Codec[T], b []byte, into *T) error {
+	v, err := c.Decode(string(b))
+	if err != nil {
+		return err
+	}
+	*into = v
+	return nil
+}
+
+// UnmarshalCtorJSON decodes b with the codec c of a union into *into, one of
+// its constructor structs, whose "tag" is tag; another constructor is a
+// *DecodeError at $.tag. typ names the union.
+func UnmarshalCtorJSON[U, C any](c Codec[U], b []byte, into *C, typ, tag string) error {
+	u, err := c.Decode(string(b))
+	if err != nil {
+		return err
+	}
+	v, ok := any(u).(C)
+	if !ok {
+		var want []byte
+		JSONStr(&want, tag)
+		return &DecodeError{Path: "$.tag", Message: "expected " + string(want) + ", the constructor of " + typ + " this Go struct holds, got another one"}
+	}
+	*into = v
+	return nil
+}
+
+// NoEncodingJSON is the error of the MarshalJSON and UnmarshalJSON methods of
+// a generic type typ, whose codec (codec, taking the codecs of the type
+// arguments) encoding/json cannot call.
+func NoEncodingJSON(typ, codec string) error {
+	return fmt.Errorf("leanto: encoding/json cannot encode or decode the generic type %s: use its codec, %s(<the codecs of its type arguments>)", typ, codec)
+}
+
 // Parsing
 
 // ParseJSON parses JSON text; it panics with a *DecodeError at $ naming the

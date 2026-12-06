@@ -450,10 +450,26 @@ enter:
   entries). Use `m.Equal(o, eq)` or `rt.MapEqual`. Other values compare
   with `==` as their Lean `BEq` would when they hold no slices and no maps
   (Go rejects `==` on slices at compile time).
-- **JSON.** Use the codecs (`<Type>Codec()`). `encoding/json` encodes
-  `rt.Nat` and `rt.Int` as the codecs do, refuses `rt.Option`, `rt.Except`
-  and `rt.HashMap` with an error, and cannot decode a union (an interface).
-  Input nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`.
+- **JSON.** The codecs (`<Type>Codec()`) are the format, and
+  `encoding/json` gives the same JSON: every generated type with a codec
+  has `MarshalJSON`/`UnmarshalJSON` that call it (Lean-name keys, `Nat`
+  and `Int` as strings, unions as `{"tag":…}`, maps as arrays of pairs),
+  and its fields carry `json:"<key>"` tags with the codec's keys. A nil
+  union inside a value is an error, not `null`, and `json.Marshal` then
+  `json.Unmarshal` gives back an equal value. `json.Marshal` escapes
+  `<`, `>` and `&` (`\u003c`; the same JSON value), unless an Encoder
+  has `SetEscapeHTML(false)`. A union is an interface, which carries no
+  methods for encoding/json: a constructor struct (`EventRequest{…}`, also
+  inside an `Event` variable) marshals as the whole union value, `"tag"`
+  included, and unmarshals only its own constructor; `json.Marshal` of a
+  nil `Event` is `null`, and `json.Unmarshal` into an `Event` (or a
+  `[]Event` field of your own struct) fails. Decode those with the codec
+  (`EventCodec().Decode`, or a `json.RawMessage` field and then the
+  codec); a union field of a generated struct is fine. A generic type's
+  methods refuse with an error: its codec needs the codecs of its type
+  arguments (`PairCodec(rt.NatCodec())`). `rt.Option`, `rt.Except` and
+  `rt.HashMap` on their own refuse too (use their codecs). Input nested
+  deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`.
 - **Names.** Exported names are MixedCaps. When two Lean names would give
   the same Go name, the choice does not depend on declaration order, and
   `leanto gen` prints a warning naming both Lean declarations: a function
