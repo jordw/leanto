@@ -31,6 +31,10 @@ class BookingNamesTest < Minitest::Test
     # (only the required ones: RBS's runtime checks (lane rbs) wrap the method
     # in one that also takes *rest, **kw and a block)
     assert_equal [%i[req slots], %i[req event]], M.method(:step).parameters.select { |k, _| k == :req }
+    # (lane rbs: RBS rejects the ill-typed call before leanto's check runs;
+    # lane rb checks the message)
+    return if ENV.key?("RBS_TEST_TARGET")
+
     err = assert_raises(Leanto::Rt::InvalidValueError) { M.step([], 7) }
     assert_equal "leanto: event: expected an Event, got 7", err.message
   end
