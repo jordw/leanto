@@ -373,7 +373,7 @@ can still use it:
 | Go | unexported (lowercase) | exported (Go has no package-to-package privacy) |
 | Java | `private` | package-private, or `public` across packages |
 | Python | `_`-prefixed, left out of `__all__` | left out of `__all__` |
-| Ruby | in `<Module>::LeanImpl` (types: `private_constant`) | in `<Module>::LeanImpl` |
+| Ruby | `private_class_method` in `<Module>::LeanImpl` (types: `private_constant`) | in `<Module>::LeanImpl` |
 
 Everything leanto generates from Lean's own library goes into one file:
 `Lean.ts`, `lean.py`, `lean/Lean.java`, package `lean` in Go, module `lean`
