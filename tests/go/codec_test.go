@@ -128,7 +128,7 @@ func kase(kind string, args []string) check {
 	case "regress.labeled":
 		return c(rt.ListCodec(regress.LabeledCodec()), []regress.Labeled{regress.MkItem("t"), regress.LabeledBlank{}})
 	case "regress.wide":
-		return c(rt.ProdCodec(regress.NarrowCodec(), regress.WideCodec()), pair(regress.Narrow2(regress.BumpA(wide())), regress.BumpA(wide())))
+		return c(rt.ProdCodec(regress.NarrowCodec(), regress.WideCodec()), pair(regress.NarrowFn(regress.BumpA(wide())), regress.BumpA(wide())))
 	case "regress.pt":
 		return c(rt.ListCodec(regress.PtCodec()), []regress.Pt{
 			{X: n(0), Y: z(-5)}, {X: n(7), Y: rt.IntFromString("123456789012345678901234567890")}})
@@ -538,10 +538,8 @@ func TestEncodersRejectInvalidValues(t *testing.T) {
 	}
 	invalid("nil union", func() (string, error) { return paxos.PacketCodec().TryEncode(paxos.Packet{}) },
 		"leanto: <nil> is not a value of the Lean type Msg (a zero value, or a conversion?)")
-	invalid("enum", func() (string, error) { return cart.TierCodec().TryEncode(cart.Tier("purple")) },
-		`leanto: "purple" is not a value of the Lean type Tier (a zero value, or a conversion?)`)
-	invalid("zero enum", func() (string, error) { return cart.TierCodec().TryEncode(cart.Tier("")) },
-		`leanto: "" is not a value of the Lean type Tier (a zero value, or a conversion?)`)
+	// an enum value that is no constructor cannot be written: cart.Tier is a
+	// struct with an unexported tag (audit/go G10; gohost_test.go)
 	for _, c := range []rune{-1, 0xd800, 0xdfff, 0x110000} {
 		invalid("rune", func() (string, error) { return rt.CharCodec().TryEncode(c) },
 			fmt.Sprintf("leanto: %d is not a value of the Lean type Char (a Unicode scalar value) (a zero value, or a conversion?)", c))

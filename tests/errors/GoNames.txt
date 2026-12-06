@@ -1,0 +1,3 @@
+warning: Go: function `Fixtures.GoNames.foo_bar` is `FooBar2` in package fixtures/gonames: `FooBar` is function `Fixtures.GoNames.fooBar`
+warning: Go: function `Fixtures.GoNames.stats` is `StatsFn` in package fixtures/gonames: `Stats` is type `Fixtures.GoNames.Stats`
+warning: Go: constructor `Fixtures.GoNames.Shape.circle` is `Shape_Circle` in package fixtures/gonames: `ShapeCircle` is type `Fixtures.GoNames.ShapeCircle`

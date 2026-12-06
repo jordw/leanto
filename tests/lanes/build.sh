@@ -84,6 +84,11 @@ if has_lane java; then
   # Java only: types named like type parameters (Fixtures/JavaTypeVars.lean)
   gen_job Fixtures.JavaTypeVars 0 "" "" gen Fixtures.JavaTypeVars --to java --out "$g/javatv"
 fi
+if has_lane go; then
+  # Go: names that collide are chosen deterministically, with a warning naming
+  # the Lean declarations (audit/go G19, Fixtures/GoNames.lean)
+  gen_job Fixtures.GoNames 0 "" "$e/GoNames.txt" gen Fixtures.GoNames --to go --out "$S/gonames"
+fi
 if has_lane py; then
   # two modules that would be one Python file: an error, not one file over
   # the other (Fixtures/PyClash.lean)
@@ -107,6 +112,7 @@ done < "$S/batch/Fixtures_ModuleClash_Root.got" > "$e/ModuleClash.txt"
 step "snapshots (located errors), vectors (tests/vectors/SHA256SUMS)"
 for f in Unsupported CodecUnsupported ModuleClash; do check "$e/$f.txt" "tests/errors/$f.txt"; done
 has_lane py && check "$e/PyClash.txt" tests/errors/PyClash.txt
+has_lane go && check "$e/GoNames.txt" tests/errors/GoNames.txt
 (cd tests/vectors && export LC_ALL=C && sha256sum *.json) > "$S/SHA256SUMS"
 if $update; then cp "$S/SHA256SUMS" tests/vectors/SHA256SUMS
 elif ! diff -u tests/vectors/SHA256SUMS "$S/SHA256SUMS"; then

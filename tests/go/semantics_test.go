@@ -10,12 +10,23 @@ package tests
 import (
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
 	"leanto.gen/fixtures/semantics"
 	"leanto.gen/rt"
 )
+
+// semColor is the Color named s (an enum is a sealed struct: its codec
+// reads the name).
+func semColor(s string) semantics.Color {
+	c, err := semantics.ColorCodec().Decode(strconv.Quote(s))
+	if err != nil {
+		panic(err)
+	}
+	return c
+}
 
 // semJSON is a result as the vectors encode it: numbers as decimal strings,
 // a right-nested Pair as a flat array.
@@ -243,7 +254,7 @@ func semRun(fn string, a []any) (res any, ok bool) {
 	case "strLen":
 		return semantics.StrLen(a[0].(string)), true
 	case "pick":
-		return semantics.Pick(semantics.Color(a[0].(string)), nat(1)), true
+		return semantics.Pick(semColor(a[0].(string)), nat(1)), true
 	case "swapLoop":
 		return semantics.SwapLoop(nat(0), nat(1), nat(2)), true
 	case "captureLoop":

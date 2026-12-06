@@ -587,8 +587,39 @@ lookups would miss (TS audit #3); the map functions also refuse such a map at
 run time. */
 export type HashMap<K, V> = ReadonlyMap<K, V> & { readonly [hashMapBrand]: true };
 
-/** A canonical string for a key: equal exactly when the keys are equal values. */
-function keyOf(v: unknown): string {
+/** How keys of one type compare, from the type: generated code writes one
+per key type (`$key_T`) from the type's declared fields only, so a key
+object with an extra property (a value of a wider host type, which
+structural typing admits) is the same key, as Lean's `==` says (TS audit
+#3). `hash` agrees with `eq`: equal keys have equal hashes. */
+export interface KeyFn<K> {
+  readonly hash: (k: K) => number;
+  readonly eq: (a: K, b: K) => boolean;
+}
+
+/** @internal A `bigint`'s hash (for `KeyFn`s): its low 32 bits mixed with
+the rest. */
+export function hashBig(v: bigint): number {
+  const n = Number(v);
+  return (n | 0) === n ? n : Number(BigInt.asIntN(32, v ^ (v >> 32n) ^ (v >> 64n)));
+}
+
+/** @internal A string's hash (FNV-1a over its UTF-16 code units). */
+export function hashStr(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return h;
+}
+
+/** @internal Two hashes combined. */
+export function hashMix(h: number, x: number): number {
+  return (Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + x) | 0;
+}
+
+/** A canonical string for a key: equal exactly when the keys are equal values.
+Used where the key's type is not known (no `KeyFn` given yet): it reads
+every own property, so only a `KeyFn` ignores extra ones. */
+export function keyOf(v: unknown): string {
   switch (typeof v) {
     case "bigint": return `${v}n`;
     case "string": return JSON.stringify(v);
@@ -603,56 +634,139 @@ function keyOf(v: unknown): string {
   }
 }
 
-/** A `Map` whose keys compare by value (`keyOf`): it stores the first key
-object of each value and finds it again from any equal one. */
-export class ValueMap<K, V> extends Map<K, V> {
-  readonly #keys = new Map<string, K>();
+/** An entry of a `ValueMap`'s index; `next`: another with the same hash. */
+interface Slot<K, V> {
+  readonly k: K;
+  v: V;
+  next: Slot<K, V> | undefined;
+}
 
-  constructor(entries?: Iterable<readonly [K, V]>) {
+/** A `Map` whose keys compare by value: by the `KeyFn` of their type once
+generated code has given one (`adopt`; a hash table on `hash` and `eq`),
+else by `keyOf` strings. It stores the first key object of each value and
+finds it again from any equal one; iteration is the base `Map`'s, in
+insertion order. */
+export class ValueMap<K, V> extends Map<K, V> {
+  #kf: KeyFn<K> | undefined;
+  /** With a `KeyFn`: hash → its entries. */
+  readonly #byHash = new Map<number, Slot<K, V>>();
+  /** Without one: `keyOf` → the entry. */
+  readonly #byKey = new Map<string, Slot<K, V>>();
+
+  constructor(entries?: Iterable<readonly [K, V]>, kf?: KeyFn<K>) {
     super();
+    this.#kf = kf ?? (entries instanceof ValueMap ? (entries as ValueMap<K, V>).#kf : undefined);
     if (entries !== undefined) for (const [k, v] of entries) this.set(k, v);
   }
 
+  keyFn(): KeyFn<K> | undefined {
+    return this.#kf;
+  }
+
+  /** Compare keys by `kf` from now on (the first one given wins: every
+  `KeyFn` of a type is the same). Keys indexed by `keyOf` are indexed again:
+  O(n), once per map. Two keys that only differed in properties their type
+  does not have are one key to Lean: the map cannot say which entry Lean
+  would keep, so that throws. */
+  adopt(kf: KeyFn<K>): void {
+    if (this.#kf !== undefined) return;
+    this.#kf = kf;
+    if (this.#byKey.size === 0) return;
+    for (const e of this.#byKey.values()) {
+      if (this.#find(e.k) !== undefined) {
+        throw new TypeError(`leanto: a map holds two keys that Lean's == calls equal (${keyOf(e.k)}): one has properties its type does not have; build maps of such keys with generated code, or with keys of exactly their type's fields`);
+      }
+      const h = kf.hash(e.k);
+      this.#byHash.set(h, { k: e.k, v: e.v, next: this.#byHash.get(h) });
+    }
+    this.#byKey.clear();
+  }
+
+  #find(k: K): Slot<K, V> | undefined {
+    const kf = this.#kf;
+    if (kf === undefined) return this.#byKey.get(keyOf(k));
+    for (let e = this.#byHash.get(kf.hash(k)); e !== undefined; e = e.next) if (kf.eq(e.k, k)) return e;
+    return undefined;
+  }
+
   override get(k: K): V | undefined {
-    const c = this.#keys.get(keyOf(k));
-    return c === undefined ? undefined : super.get(c);
+    const e = this.#find(k);
+    return e === undefined ? undefined : e.v;
   }
 
   override has(k: K): boolean {
-    return this.#keys.has(keyOf(k));
+    return this.#find(k) !== undefined;
   }
 
   override set(k: K, v: V): this {
-    // `super()` adds nothing, so `#keys` exists whenever `set` runs
-    const s = keyOf(k);
-    const c = this.#keys.get(s);
-    if (c === undefined) this.#keys.set(s, k);
-    return super.set(c === undefined ? k : c, v);
+    // `super()` adds nothing, so the fields exist whenever `set` runs
+    const kf = this.#kf;
+    if (kf === undefined) {
+      const s = keyOf(k);
+      const e = this.#byKey.get(s);
+      if (e !== undefined) {
+        e.v = v;
+        return super.set(e.k, v);
+      }
+      this.#byKey.set(s, { k, v, next: undefined });
+      return super.set(k, v);
+    }
+    const h = kf.hash(k);
+    const first = this.#byHash.get(h);
+    for (let e = first; e !== undefined; e = e.next) {
+      if (kf.eq(e.k, k)) {
+        e.v = v;
+        return super.set(e.k, v);
+      }
+    }
+    this.#byHash.set(h, { k, v, next: first });
+    return super.set(k, v);
   }
 
   override delete(k: K): boolean {
-    const s = keyOf(k);
-    const c = this.#keys.get(s);
-    if (c === undefined) return false;
-    this.#keys.delete(s);
-    return super.delete(c);
+    const kf = this.#kf;
+    if (kf === undefined) {
+      const s = keyOf(k);
+      const e = this.#byKey.get(s);
+      if (e === undefined) return false;
+      this.#byKey.delete(s);
+      return super.delete(e.k);
+    }
+    const h = kf.hash(k);
+    let prev: Slot<K, V> | undefined;
+    for (let e = this.#byHash.get(h); e !== undefined; prev = e, e = e.next) {
+      if (!kf.eq(e.k, k)) continue;
+      if (prev !== undefined) prev.next = e.next;
+      else if (e.next !== undefined) this.#byHash.set(h, e.next);
+      else this.#byHash.delete(h);
+      return super.delete(e.k);
+    }
+    return false;
   }
 
   override clear(): void {
-    this.#keys.clear();
+    this.#byHash.clear();
+    this.#byKey.clear();
     super.clear();
   }
 }
 
 /** `m`, for a lookup of `k`: a host `Map` (passed with a cast past the
 `HashMap` brand) would compare an object key by identity and miss. */
-function ours<K, V>(m: ReadonlyMap<K, V>, k: K): ReadonlyMap<K, V> {
+function ours<K, V>(m: ReadonlyMap<K, V>, k: K, kf?: KeyFn<K>): ReadonlyMap<K, V> {
   if (isObjectKey(k) && !(m instanceof PMap) && !(m instanceof ValueMap)) {
     throw new TypeError(
       "leanto: a map with object keys (pairs, structures) must come from generated code or rt.mapOf, not new Map: a host Map compares such keys by identity",
     );
   }
+  if (kf !== undefined) adopt(m, kf);
   return m;
+}
+
+/** Index `m`'s object keys by their type's `KeyFn` (`ValueMap.adopt`). */
+function adopt<K, V>(m: ReadonlyMap<K, V>, kf: KeyFn<K>): void {
+  if (m instanceof ValueMap) m.adopt(kf);
+  else if (m instanceof PMap) PMap.adopt(m, kf);
 }
 
 /** A modifiable copy of `m` that compares keys by value when `m` does. */
@@ -662,6 +776,12 @@ function copyMap<K, V>(m: ReadonlyMap<K, V>): Map<K, V> {
 
 function isObjectKey(k: unknown): boolean {
   return typeof k === "object" && k !== null;
+}
+
+/** The `KeyFn` `m` indexes its keys by, if it has one. */
+function kfOf<K, V>(m: ReadonlyMap<K, V>): KeyFn<K> | undefined {
+  const d = m instanceof PMap ? PMap.data(m) : m;
+  return d instanceof ValueMap ? d.keyFn() : undefined;
 }
 
 /** Whether `m` compares keys by value (holds a `ValueMap`). */
@@ -721,6 +841,15 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     return m.#own() instanceof ValueMap;
   }
 
+  static adopt<K, V>(m: PMap<K, V>, kf: KeyFn<K>): void {
+    const d = m.#own();
+    if (d instanceof ValueMap) d.adopt(kf);
+  }
+
+  static data<K, V>(m: PMap<K, V>): Map<K, V> {
+    return m.#own();
+  }
+
   /** This version's entries, held by it alone. */
   #own(): Map<K, V> {
     if (this.#data !== null) return this.#data;
@@ -753,12 +882,14 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     m: ReadonlyMap<K, V>,
     objectKeys: boolean,
     f: (set: (k: K, v: V) => void, del: (k: K) => void) => void,
+    kf?: KeyFn<K>,
   ): HashMap<K, V> {
     const old = m instanceof PMap && m.#readers === 0 ? m : null;
     let data = old !== null ? old.#own() : copyMap(m);
     let undo: Undo<K, V> | null = old !== null ? [] : null;
+    if (kf !== undefined && data instanceof ValueMap) data.adopt(kf);
     if (objectKeys && !(data instanceof ValueMap)) {
-      data = new ValueMap(data);
+      data = new ValueMap(data, kf);
       undo = null;
     } else if (old !== null && old.#run > 2 * data.size + 16) {
       // cut the line: `old` keeps its entries, the update gets a copy
@@ -884,47 +1015,58 @@ export function mapOf<K, V>(entries: Iterable<readonly [K, V]>): HashMap<K, V> {
   return mapInsertMany(mapEmpty<K, V>(), [...entries]);
 }
 
+// The map operations take the key type's `KeyFn` last where generated code
+// knows the key type (an object type: a structure, union, pair, …); without
+// one a map uses the one it was given before, else `keyOf`.
+
 export function mapEmpty<K, V>(): HashMap<K, V> {
   return new PMap(new Map<K, V>());
 }
 
-export function mapInsert<K, V>(m: HashMap<K, V>, k: K, v: V): HashMap<K, V> {
-  return PMap.edit(m, isObjectKey(k), (set) => set(k, v));
+export function mapInsert<K, V>(m: HashMap<K, V>, k: K, v: V, kf?: KeyFn<K>): HashMap<K, V> {
+  return PMap.edit(m, isObjectKey(k), (set) => set(k, v), kf);
 }
 
-export function mapInsertIfNew<K, V>(m: HashMap<K, V>, k: K, v: V): HashMap<K, V> {
-  return mapHas(m, k) ? m : mapInsert(m, k, v);
+export function mapInsertIfNew<K, V>(m: HashMap<K, V>, k: K, v: V, kf?: KeyFn<K>): HashMap<K, V> {
+  return mapHas(m, k, kf) ? m : mapInsert(m, k, v, kf);
 }
 
 /** `m[k]?` for a `V` that is not nullable. */
-export function mapGet<K, V>(m: HashMap<K, V>, k: K): V | null {
-  return ours(m, k).get(k) ?? null;
+export function mapGet<K, V>(m: HashMap<K, V>, k: K, kf?: KeyFn<K>): V | null {
+  return ours(m, k, kf).get(k) ?? null;
+}
+
+/** `m[k]` where Lean has a proof that `k` is in `m`. */
+export function mapGetIn<K, V>(m: HashMap<K, V>, k: K, kf?: KeyFn<K>): V {
+  return ours(m, k, kf).get(k) as V;
 }
 
 /** `m.contains k`. */
-export function mapHas<K, V>(m: HashMap<K, V>, k: K): boolean {
-  return ours(m, k).has(k);
+export function mapHas<K, V>(m: HashMap<K, V>, k: K, kf?: KeyFn<K>): boolean {
+  return ours(m, k, kf).has(k);
 }
 
 /** `m.getD k d`; correct for any `V`, including nullable ones. */
-export function mapGetD<K, V>(m: HashMap<K, V>, k: K, d: V): V {
-  return mapHas(m, k) ? (m.get(k) as V) : d;
+export function mapGetD<K, V>(m: HashMap<K, V>, k: K, d: V, kf?: KeyFn<K>): V {
+  const v = ours(m, k, kf).get(k);
+  // one lookup, unless the value is `undefined` (a `Unit` value)
+  return v !== undefined || m.has(k) ? (v as V) : d;
 }
 
-export function mapErase<K, V>(m: HashMap<K, V>, k: K): HashMap<K, V> {
-  if (!mapHas(m, k)) return m;
-  return PMap.edit(m, false, (_, del) => del(k));
+export function mapErase<K, V>(m: HashMap<K, V>, k: K, kf?: KeyFn<K>): HashMap<K, V> {
+  if (!mapHas(m, k, kf)) return m;
+  return PMap.edit(m, false, (_, del) => del(k), kf);
 }
 
 /** `m.alter k f`, for a `V` that is not nullable. */
-export function mapAlter<K, V>(m: HashMap<K, V>, k: K, f: (v: V | null) => V | null): HashMap<K, V> {
-  const v = f(mapHas(m, k) ? (m.get(k) as V) : null);
-  return v === null ? mapErase(m, k) : mapInsert(m, k, v);
+export function mapAlter<K, V>(m: HashMap<K, V>, k: K, f: (v: V | null) => V | null, kf?: KeyFn<K>): HashMap<K, V> {
+  const v = f(mapHas(m, k, kf) ? (m.get(k) as V) : null);
+  return v === null ? mapErase(m, k, kf) : mapInsert(m, k, v, kf);
 }
 
 /** `m[k]?` for a nullable `V`. */
-export function mapGetBoxed<K, V>(m: HashMap<K, V>, k: K): Some<V> | null {
-  return mapHas(m, k) ? { some: m.get(k) as V } : null;
+export function mapGetBoxed<K, V>(m: HashMap<K, V>, k: K, kf?: KeyFn<K>): Some<V> | null {
+  return mapHas(m, k, kf) ? { some: m.get(k) as V } : null;
 }
 
 /** `m.alter k f` for a nullable `V`. */
@@ -932,39 +1074,43 @@ export function mapAlterBoxed<K, V>(
   m: HashMap<K, V>,
   k: K,
   f: (v: Some<V> | null) => Some<V> | null,
+  kf?: KeyFn<K>,
 ): HashMap<K, V> {
-  const v = f(mapGetBoxed(m, k));
-  return v === null ? mapErase(m, k) : mapInsert(m, k, v.some);
+  const v = f(mapGetBoxed(m, k, kf));
+  return v === null ? mapErase(m, k, kf) : mapInsert(m, k, v.some, kf);
 }
 
-export function mapModify<K, V>(m: HashMap<K, V>, k: K, f: (v: V) => V): HashMap<K, V> {
-  return mapHas(m, k) ? mapInsert(m, k, f(m.get(k) as V)) : m;
+export function mapModify<K, V>(m: HashMap<K, V>, k: K, f: (v: V) => V, kf?: KeyFn<K>): HashMap<K, V> {
+  return mapHas(m, k, kf) ? mapInsert(m, k, f(m.get(k) as V), kf) : m;
 }
 
 /** `m₁ ∪ m₂`: on a key in both, the value from `m₂`. */
-export function mapUnion<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
+export function mapUnion<K, V>(a: HashMap<K, V>, b: HashMap<K, V>, kf?: KeyFn<K>): HashMap<K, V> {
   if (b.size === 0) return a;
   const entries = [...b];
   // object keys from the entries themselves: `b` may hold them in a plain
   // `Map` (a host map past the `HashMap` brand)
   return PMap.edit(a, byValue(b) || entries.some(([k]) => isObjectKey(k)), (set) => {
     for (const [k, v] of entries) set(k, v);
-  });
+  }, kf);
 }
 
 /** `m₁ ∩ m₂`: the entries of `m₁` whose key is in `m₂`. */
-export function mapInter<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
-  return mapFilter((k: K) => b.has(k), a);
+export function mapInter<K, V>(a: HashMap<K, V>, b: HashMap<K, V>, kf?: KeyFn<K>): HashMap<K, V> {
+  if (kf !== undefined) adopt(b, kf);
+  return mapFilter((k: K) => b.has(k), a, kf);
 }
 
 /** `m₁ \ m₂`: the entries of `m₁` whose key is not in `m₂`. */
-export function mapDiff<K, V>(a: HashMap<K, V>, b: HashMap<K, V>): HashMap<K, V> {
-  return mapFilter((k: K) => !b.has(k), a);
+export function mapDiff<K, V>(a: HashMap<K, V>, b: HashMap<K, V>, kf?: KeyFn<K>): HashMap<K, V> {
+  if (kf !== undefined) adopt(b, kf);
+  return mapFilter((k: K) => !b.has(k), a, kf);
 }
 
 /** `m.filter f` (and `HashSet.filter`, whose `f` ignores the `Unit` value). */
-export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: HashMap<K, V>): HashMap<K, V> {
-  const out = byValue(m) ? new ValueMap<K, V>() : new Map<K, V>();
+export function mapFilter<K, V>(f: (k: K, v: V) => boolean, m: HashMap<K, V>, kf?: KeyFn<K>): HashMap<K, V> {
+  if (kf !== undefined) adopt(m, kf);
+  const out = byValue(m) ? new ValueMap<K, V>(undefined, kf ?? kfOf(m)) : new Map<K, V>();
   for (const [k, v] of m) if (f(k, v)) out.set(k, v);
   return new PMap(out);
 }
@@ -978,31 +1124,32 @@ export function mapAny<K, V>(m: HashMap<K, V>, f: (k: K, v: V) => boolean): bool
 }
 
 /** `HashMap.ofList`/`insertMany`: on a repeated key, the last value. */
-export function mapInsertMany<K, V>(m: HashMap<K, V>, kvs: readonly (readonly [K, V])[]): HashMap<K, V> {
+export function mapInsertMany<K, V>(m: HashMap<K, V>, kvs: readonly (readonly [K, V])[], kf?: KeyFn<K>): HashMap<K, V> {
   if (kvs.length === 0) return m;
   return PMap.edit(m, kvs.some(([k]) => isObjectKey(k)), (set) => {
     for (const [k, v] of kvs) set(k, v);
-  });
+  }, kf);
 }
 
-export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[]): HashMap<K, V> {
-  return mapInsertMany(mapEmpty<K, V>(), kvs);
+export function mapOfList<K, V>(kvs: readonly (readonly [K, V])[], kf?: KeyFn<K>): HashMap<K, V> {
+  return mapInsertMany(mapEmpty<K, V>(), kvs, kf);
 }
 
-export function setOfList<K>(xs: readonly K[]): HashMap<K, undefined> {
-  return setInsertMany(mapEmpty<K, undefined>(), xs);
+export function setOfList<K>(xs: readonly K[], kf?: KeyFn<K>): HashMap<K, undefined> {
+  return setInsertMany(mapEmpty<K, undefined>(), xs, kf);
 }
 
 /** `HashSet.ofList`/`insertMany`. */
-export function setInsertMany<K>(m: HashMap<K, undefined>, xs: readonly K[]): HashMap<K, undefined> {
+export function setInsertMany<K>(m: HashMap<K, undefined>, xs: readonly K[], kf?: KeyFn<K>): HashMap<K, undefined> {
   if (xs.length === 0) return m;
   return PMap.edit(m, xs.some(isObjectKey), (set) => {
     for (const x of xs) set(x, undefined);
-  });
+  }, kf);
 }
 
 /** `s₁ == s₂` on sets: the same elements. */
-export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefined>): boolean {
+export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefined>, kf?: KeyFn<K>): boolean {
+  if (kf !== undefined) adopt(b, kf);
   if (a.size !== b.size) return false;
   return !PMap.some(a, (k) => !b.has(k));
 }
@@ -1158,6 +1305,164 @@ export function unreachable(): never {
   throw new Error("leanto: unreachable code was reached");
 }
 
+/** A `match` on a value of union or enum type `type` whose tag is none of
+the type's constructors (a value from `any` or JSON read without the
+codecs): no Lean value is like it, so generated code throws instead of
+falling through (TS audit #15). */
+export function badTag(type: string, v: unknown, arg?: string): never {
+  const tag = typeof v === "object" && v !== null && Object.hasOwn(v, "tag") ? (v as { tag: unknown }).tag : v;
+  throw new TypeError(`leanto: ${arg === undefined ? "" : arg + ": "}not a ${type}: ${showArg(tag)} is not one of its constructors`);
+}
+
+// ---------------------------------------------------------------------------
+// Argument checks. A `@[leanto]` function checks its arguments on entry
+// (`$chk…` functions it generates for each argument type), so a value no
+// Lean value is like (a `number` for a `Nat`, `-1n` for a `Nat`, `300n` for
+// a `UInt8`, an unknown tag, a lone surrogate, …) throws a `TypeError` or
+// `RangeError` that names it, instead of a wrong result (TS audit #15).
+// What is checked by default costs O(1) per argument, whatever its size:
+// everything but the elements of lists, arrays and maps and the recursive
+// parts of recursive types. `setArgChecks("deep")` checks those too (a walk
+// over every argument on every call: for tests and development).
+
+/** Whether arguments are checked to the last element (`setArgChecks`). */
+export let deepChecks = false;
+
+/** `"shallow"` (the default): every argument and what it holds except the
+elements of lists, arrays and maps and the recursive parts of recursive
+types, O(1) per argument. `"deep"`: all of it, O(size of the arguments) per
+call. */
+export function setArgChecks(mode: "shallow" | "deep"): void {
+  deepChecks = mode === "deep";
+}
+
+function showArg(v: unknown): string {
+  switch (typeof v) {
+    case "bigint": return `${v}n`;
+    case "string": return JSON.stringify(v.length > 40 ? v.slice(0, 40) + "…" : v);
+    case "number": return `${v} (a number)`;
+    case "undefined": return "undefined";
+    case "object": return v === null ? "null" : Array.isArray(v) ? "an array" : "an object";
+    default: return `a ${typeof v}`;
+  }
+}
+
+function argError(p: string, want: string, v: unknown): never {
+  throw new TypeError(`leanto: ${p}: expected ${want}, got ${showArg(v)}`);
+}
+
+// Each check takes the value's path in two parts, `p + f`, joined only when
+// it throws: a structure's check passes its fields' paths as (its own path,
+// ".field") without building a string per field per call.
+
+/** @internal */
+export function ckNat(v: unknown, p: string, f = ""): void {
+  if (typeof v !== "bigint") argError(p + f, "a Nat (a bigint)", v);
+  if (v < 0n) throw new RangeError(`leanto: ${p + f}: expected a natural number, got ${v}`);
+}
+
+/** @internal `Fin n`: a `Nat` below `n`. */
+export function ckFin(v: unknown, n: bigint, p: string, f = ""): void {
+  ckNat(v, p, f);
+  if ((v as bigint) >= n) throw new RangeError(`leanto: ${p + f}: ${v as bigint} is not below ${n} (a Fin ${n})`);
+}
+
+/** @internal */
+export function ckInt(v: unknown, p: string, f = ""): void {
+  if (typeof v !== "bigint") argError(p + f, "an Int (a bigint)", v);
+}
+
+/** @internal */
+export function ckUint(bits: number, v: unknown, p: string, f = ""): void {
+  if (typeof v !== "bigint") argError(p + f, `a UInt${bits} (a bigint)`, v);
+  if (BigInt.asUintN(bits, v) !== v) throw new RangeError(`leanto: ${p + f}: ${v} is out of range for UInt${bits}`);
+}
+
+/** @internal `Nat53` (`signed` false) or `Int53`. */
+export function ckN53(v: unknown, signed: boolean, p: string, f = ""): void {
+  if (typeof v !== "number" || !Number.isSafeInteger(v)) argError(p + f, `a${signed ? "n Int53" : " Nat53"} (a safe integer number)`, v);
+  if (!signed && v < 0) throw new RangeError(`leanto: ${p + f}: expected a Nat53, got ${v}`);
+}
+
+/** @internal */
+export function ckBool(v: unknown, p: string, f = ""): void {
+  if (typeof v !== "boolean") argError(p + f, "a Bool (a boolean)", v);
+}
+
+/** @internal */
+export function ckUnit(v: unknown, p: string, f = ""): void {
+  if (v !== undefined) argError(p + f, "Unit (undefined)", v);
+}
+
+/** Whether `s` is well-formed UTF-16 (no lone surrogate): a loop for short
+strings, `isWellFormed` (ES2024, where there is one) for long ones. */
+function wellFormed(s: string): boolean {
+  if (s.length > 64) {
+    const w = s as string & { isWellFormed?: () => boolean };
+    return w.isWellFormed !== undefined ? w.isWellFormed() : !/[\uD800-\uDFFF]/u.test(s);
+  }
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0xd800 || c > 0xdfff) continue;
+    if (c > 0xdbff) return false;
+    const d = s.charCodeAt(i + 1);
+    if (!(d >= 0xdc00 && d <= 0xdfff)) return false;
+    i++;
+  }
+  return true;
+}
+
+/** @internal */
+export function ckStr(v: unknown, p: string, f = ""): void {
+  if (typeof v !== "string") argError(p + f, "a String (a string)", v);
+  if (!wellFormed(v)) {
+    throw new RangeError(`leanto: ${p + f}: a string with a lone surrogate is not a Lean String`);
+  }
+}
+
+/** @internal */
+export function ckChar(v: unknown, p: string, f = ""): void {
+  if (typeof v !== "string" || v.length === 0 || v.length > 2 || [...v].length !== 1) argError(p + f, "a Char (a string of one code point)", v);
+  ckStr(v, p, f);
+}
+
+/** @internal An object (a structure, union value, `Some`, `Except`). */
+export function ckObj(v: unknown, p: string, f = ""): { readonly [k: string]: unknown } {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) argError(p + f, "an object", v);
+  return v as { readonly [k: string]: unknown };
+}
+
+/** @internal A list or array. */
+export function ckArr(v: unknown, p: string, f = ""): readonly unknown[] {
+  if (!Array.isArray(v)) argError(p + f, "an array", v);
+  return v;
+}
+
+/** @internal A pair. */
+export function ckPair(v: unknown, p: string, f = ""): readonly unknown[] {
+  if (!Array.isArray(v) || v.length !== 2) argError(p + f, "a pair (an array of 2)", v);
+  return v;
+}
+
+/** @internal An `Except`: whether it is `ok`. */
+export function ckExcept(v: unknown, p: string, f = ""): boolean {
+  const o = ckObj(v, p, f);
+  if (Object.hasOwn(o, "ok")) return true;
+  if (Object.hasOwn(o, "error")) return false;
+  return argError(p + f, "an Except ({ ok } or { error })", v);
+}
+
+/** @internal */
+export function ckFn(v: unknown, p: string, f = ""): void {
+  if (typeof v !== "function") argError(p + f, "a function", v);
+}
+
+/** @internal A map (or set): from generated code, `mapOf`, or a host `Map`. */
+export function ckMap(v: unknown, p: string, f = ""): ReadonlyMap<unknown, unknown> {
+  if (!(v instanceof Map) && !(v instanceof PMap)) argError(p + f, "a HashMap (rt.mapOf)", v);
+  return v as ReadonlyMap<unknown, unknown>;
+}
+
 // ---------------------------------------------------------------------------
 // Values at the boundary with app code. Generated code works on `bigint` for
 // `Nat`/`Int`/`UIntN`; these convert to and from the `number`s and strings an
@@ -1167,8 +1472,9 @@ export function unreachable(): never {
 non-negative `bigint`, or a string of decimal digits. Throws a `RangeError`
 on anything else (negative, fractional, `NaN`, above
 `Number.MAX_SAFE_INTEGER` as a `number`, malformed strings). `arg`, if
-given, names the value in the message: generated `@[leanto]` functions
-check their `Nat` arguments with it (`rt.nat(qty, "qty")`). */
+given, names the value in the message. (Generated `@[leanto]` functions
+check their arguments themselves, with `ckNat` & co., which take only a
+`bigint`.) */
 export function nat(n: number | bigint | string, arg?: string): bigint {
   const b = typeof n === "bigint" ? n : int(n);
   if (b < 0n) throw new RangeError(`leanto: ${arg === undefined ? "" : arg + ": "}expected a natural number, got ${String(n)}`);
@@ -1199,8 +1505,7 @@ would round. */
 /** A `UInt8`…`UInt64` from app input (as `int` takes it), checked to be in
 range: generated code trusts its arguments, and `u8inc(300n)` would wrap
 from a value Lean cannot have (TS audit #15). Throws a `RangeError`, which
-names `arg` if given (generated `@[leanto]` functions check their `UIntN`
-arguments with it). */
+names `arg` if given. */
 export function uint(bits: 8 | 16 | 32 | 64, n: number | bigint | string, arg?: string): bigint {
   const b = typeof n === "bigint" ? n : int(n);
   if (b < 0n || b >= 1n << BigInt(bits)) {
