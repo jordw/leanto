@@ -169,8 +169,10 @@ names it, except that a final `?` or `!` stays (Ruby has `valid?` and
 `get!`), and `'` is `_prime` (`get'` → `get_prime`), so that `get`,
 `get?`, `get!`, `get'` and `get_` are five different Ruby names. -/
 def fnIdent (mod n : Name) : String :=
+  -- `Prime`, which `snake` makes `_prime`, survives where a specialisation's
+  -- name keeps only letters and digits (`List.forIn'.loop._at_…`)
   let rec prime : Name → Name
-    | .str p s => .str (prime p) (s.replace "'" "_prime")
+    | .str p s => .str (prime p) (s.replace "'" "Prime")
     | .num p k => .num (prime p) k
     | .anonymous => .anonymous
   let mod := prime mod
@@ -200,18 +202,60 @@ def fnOrder (m : Module) : List Name :=
   let ex := (m.fns.filter (·.exported)).toArray.qsort lt |>.toList
   (ex ++ m.fns.filter (!·.exported)).map (·.name)
 
-/-- Exported functions of one module with the same Ruby name, numbered
-(`fnOrder`): a warning for each. -/
+/-- A Lean name as a Ruby method name, as written (`CountBelow`), when it
+is one Ruby allows and generated code does not use. -/
+def verbatim (id : String) : Option String :=
+  let (base, suf) := if id.length > 1 && (id.endsWith "?" || id.endsWith "!") then
+      ((id.dropEnd 1).toString, (id.takeEnd 1).toString) else (id, "")
+  match base.toList with
+  | c :: rest =>
+    if c.isAlpha && rest.all (fun c => c.isAlphanum || c == '_') && !keywords.contains base &&
+        !moduleMethods.contains (snake base) then some (base ++ suf) else none
+  | [] => none
+
+/-- The Ruby method names of a module's functions, and the functions
+numbered for want of another name. In `fnOrder`, each takes its snake-case
+name (`countBelow` → `count_below`); when that is taken, its name as
+written in Lean (`CountBelow`), so that the name is stable and says which
+function it is; only when that is taken too (or not a Ruby name), a number
+(`count_below_2`). -/
+def fnIdents (m : Module) : Std.HashMap Name String × List Name := Id.run do
+  let order := fnOrder m
+  let all : Std.HashSet String := order.foldl (fun s n => s.insert (methodName (fnIdent m.name n))) {}
+  let mut out : Std.HashMap Name String := {}
+  let mut used : Std.HashSet String := {}
+  let mut numbered : List Name := []
+  for n in order do
+    if out.contains n then continue
+    let id := fnIdent m.name n
+    let base := methodName id
+    let mut r := base
+    if used.contains base then
+      r := match verbatim id with
+        | some v => if !used.contains v && !all.contains v then v else ""
+        | none => ""
+      if r == "" then
+        numbered := numbered ++ [n]
+        -- `count_below_2`, but never another function's own name
+        let (stem, suf) := if id.length > 1 && (id.endsWith "?" || id.endsWith "!") then
+            ((id.dropEnd 1).toString, (id.takeEnd 1).toString) else (id, "")
+        let num (k : Nat) : String := methodName s!"{stem}{k}{suf}"
+        let mut k := 2
+        while used.contains (num k) || all.contains (num k) do k := k + 1
+        r := num k
+    used := used.insert r
+    out := out.insert n r
+  return (out, numbered)
+
+/-- Exported functions numbered for want of another Ruby name
+(`fnIdents`): a warning for each. -/
 def fnClashes (mods : Array Module) : List String := Id.run do
   let mut out := []
   for m in mods do
-    let mut seen : Std.HashMap String Name := {}
-    for n in fnOrder m do
+    let (ids, numbered) := fnIdents m
+    for n in numbered do
       unless m.fns.any (fun f => f.name == n && f.exported) do continue
-      let r := methodName (fnIdent m.name n)
-      if let some prev := seen[r]? then
-        out := out ++ [s!"warning: `{prev}` and `{n}` are both the Ruby method `{r}` of module `{m.name}`: `{prev}` keeps it, `{n}` is numbered; renaming one of them in Lean gives each its own name"]
-      else seen := seen.insert r n
+      out := out ++ [s!"warning: `{n}` of module `{m.name}` is the Ruby method `{ids.getD n ""}`: its own name is another function's; renaming it in Lean gives it its own"]
   return out
 
 /-! ## Printer state -/
@@ -1497,12 +1541,12 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
   for m in mods do
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them (`fnOrder`)
-    let ids := IR.declIdents (fnIdent m.name) methodName (fnOrder m)
+    let (ids, _) := fnIdents m
     for f in m.fns do
-      let id := ids.getD f.name (fnIdent m.name f.name)
+      let id := ids.getD f.name (methodName (fnIdent m.name f.name))
       -- Lean's library helpers are all plumbing already (`LeanLib`)
       let inner := m.name != `Lean && (!f.exported || checksArgs types f)
-      symbols := symbols.insert f.name { module := m.name, ident := methodName id, isType := false, inner }
+      symbols := symbols.insert f.name { module := m.name, ident := id, isType := false, inner }
     -- codecs: `line_item_codec`, a `_` added while it names a function
     let mut taken : Std.HashSet String := Std.HashSet.ofList (m.fns.filterMap fun f => symbols[f.name]?.map (·.ident))
     for t in m.types do
@@ -1514,7 +1558,14 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
   let files := mods.map fun m => (layout.modulePath m.name, printModule m symbols types codable layout guards)
   let sigs := mods.map fun m =>
     ("sig/" ++ String.ofList ((layout.modulePath m.name).toList.dropLast.dropLast.dropLast) ++ ".rbs", sigModule m symbols types codable layout)
-  let files := files ++ sigs |>.push ("sig/runtime.rbs", runtimeSig)
+  -- one file that loads the whole library: `require_relative "gen/shelf"`
+  -- for `leanto gen Shelf` (`shelf_all.rb` when a module is `shelf.rb`)
+  let entry : Array (String × String) := if root == `Lean then #[] else
+    let base := "/".intercalate (root.components.map (snake ∘ TS.sanitize ∘ (·.toString)))
+    let path := if files.any (·.1 == base ++ ".rb") then base ++ "_all.rb" else base ++ ".rb"
+    let reqs := (files.map (·.1)).qsort (· < ·) |>.toList.map fun f => s!"require_relative {strLit (relRequire path f)}\n"
+    #[(path, s!"# frozen_string_literal: true\n\n# @generated by leanto: loads every module generated from `{root}`. Do not edit.\n\n{String.join reqs}")]
+  let files := files ++ entry ++ sigs |>.push ("sig/runtime.rbs", runtimeSig)
   return files.push ("runtime.rb", runtimeSource)
 
 end Leanto.Backend.Ruby
