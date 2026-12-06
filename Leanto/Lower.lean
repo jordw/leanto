@@ -110,6 +110,8 @@ def prims : List (Name × String) := [
   (``Array.reverse, "list_reverse"), (``Array.back?, "list_last"),
   (``Array.all, "array_all"), (``Array.any, "array_any"), (``Array.foldl, "array_foldl"),
   (``Array.filter, "array_filter"), (``Array.extract, "array_extract"),
+  -- `find?` is written over `Id` (`forIn`); the list's search is the same
+  (``Array.find?, "list_find"),
   (``Array.modify, "array_modify"), (``Array.eraseIdx!, "array_erase_idx_bang"),
   (``Array.eraseIdx, "list_erase_idx"), (``Array.eraseIdxIfInBounds, "list_erase_idx"),
   (``Array.replicate, "list_replicate"), (``Array.range, "list_range"),
@@ -185,7 +187,8 @@ Lean's bucket layout and hash functions, which the generated code does not
 reproduce. -/
 
 /-- Key types of a native map. -/
-def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64]
+def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
+  ``Leanto.Nat53, ``Leanto.Int53]
 
 /-- Can values of `k` be keys of a native map? The builtin key types, and
 pairs, structures and enums built from them: every target compares those by
@@ -614,6 +617,8 @@ partial def nonValueBEq? (k inst : Expr) (fuel : Nat := 8) : MetaM (Option Expr)
       nonValueBEq? k (← Meta.synthInstance (← Meta.mkAppM ``BEq #[k])) fuel'
     else return some inst
   if c == ``instBEqOfDecidableEq then return none
+  -- (Leanto/Bounded.lean: `decide (a = b)`)
+  if c == ``Leanto.Nat53.instBEq || c == ``Leanto.Int53.instBEq then return none
   let some kn := k.getAppFn.constName? | return some inst
   if mapKeyTypes.contains kn then
     -- (`BEq.mk f`: a hand-written instance, passed explicitly)
@@ -2140,6 +2145,17 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``String.Slice.isEmpty => applyConst n args fun
     | [a] => .prim "string_eq" [a, .lit (.str "")]
     | vs => .prim "string_is_empty" vs
+  -- written over `Id` monads (`findSomeM?`, `findRevM?`) in the library:
+  -- redirected to plain loops with the same meaning (Leanto/Impl.lean)
+  | ``Array.findSome? | ``Array.findRev? | ``Array.findSomeRev? =>
+    let impl := match n with
+      | ``Array.findSome? => ``Leanto.Impl.arrayFindSome?
+      | ``Array.findRev? => ``Leanto.Impl.arrayFindRev?
+      | _ => ``Leanto.Impl.arrayFindSomeRev?
+    -- (the same type parameters, in the same order: at an `Option`, a copy)
+    let target := (← instCall? impl args).getD impl
+    ensureFn target (← read).self
+    applyConst impl args (.call target)
   | ``String.isNat | ``String.toNat? | ``String.isInt | ``String.toInt? =>
     let impl := match n with
       | ``String.isNat => ``Leanto.Impl.stringIsNat
@@ -3227,6 +3243,13 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
       if (m2.splitOn "@[implemented_by").length > 1 then throw e2
       if (m.splitOn "types as values").length > 1 && (m2.splitOn "types as values").length == 1 then
         orderedOpError n e2
+      -- a library function written over a monad (`Array.filterMap`,
+      -- `partition`, `zipWith`: `Id.instMonad`): name the way around it
+      let env ← getEnv
+      let lib := (src.getRoot == `Array || src.getRoot == `List) && !isUserModule env src
+      if lib && (m.splitOn "Id.instMonad").length > 1 && (m2.splitOn "types as values").length > 1 then
+        let fn := src.componentsRev.headD .anonymous
+        throwError "`{src}` is not supported yet: Lean's library writes it over a monad (`Id`), which leanto does not translate. Use the `List` version, which costs nothing (a `List` and an `Array` are the same value in generated code): `xs.toList.{fn} …` (and `.toArray` on an array result), or write it with `foldl`, `any`/`all`, `findIdx?`, `find?` or a `for` loop (docs/limitations.md)"
       orderedOpError n e
 
 /-- The module that defines `n`. -/

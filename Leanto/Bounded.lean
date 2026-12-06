@@ -191,6 +191,20 @@ theorem val_sub_of_le {a b : Int53} (h : (a.val - b.val).natAbs ≤ max53) :
 
 end Int53
 
+/-! Printing, hashing and ordering go through `val`, so `deriving Repr,
+Hashable, Ord` works on structures with `Nat53`/`Int53` fields, and both
+can be the keys of a `Std.HashMap` (leanto maps them to native keys,
+compared by value). -/
+
+instance : ToString Nat53 := ⟨fun n => toString n.val⟩
+instance : Repr Nat53 := ⟨fun n p => reprPrec n.val p⟩
+instance : Hashable Nat53 := ⟨fun n => hash n.val⟩
+instance : Ord Nat53 := ⟨fun a b => compare a.val b.val⟩
+instance : ToString Int53 := ⟨fun n => toString n.val⟩
+instance : Repr Int53 := ⟨fun n p => reprPrec n.val p⟩
+instance : Hashable Int53 := ⟨fun n => hash n.val⟩
+instance : Ord Int53 := ⟨fun a b => compare a.val b.val⟩
+
 instance : EncodeJson Nat53 := ⟨fun n => toString n.val, false⟩
 instance : EncodeJson Int53 := ⟨fun n => toString n.val, false⟩
 

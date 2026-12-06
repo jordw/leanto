@@ -345,4 +345,41 @@ def stringSplitInclusiveS (s p : String) : List String :=
   let last := parts.getLast?.getD ""
   (parts.take (parts.length - 1)).map (· ++ p) ++ (if last.isEmpty then [] else [last])
 
+/-! ### Array searches
+
+`Array.findSome?`, `findRev?` and `findSomeRev?` are written over `Id`
+monads (`findSomeM?`, `findSomeRevM?`), whose instance leanto cannot pass
+as a value. These are the same searches as plain loops over indices.
+(`Array.find?` maps to the list primitive `list_find`.) -/
+
+/-- `Array.findSome?`: the first `some` that `f` gives, from the front. -/
+def arrayFindSome? {α β} (f : α → Option β) (as : Array α) : Option β := go 0
+where
+  go (i : Nat) : Option β :=
+    if h : i < as.size then
+      match f as[i] with
+      | some b => some b
+      | none => go (i + 1)
+    else none
+  termination_by as.size - i
+
+/-- `Array.findSomeRev?`: the first `some` that `f` gives, from the back. -/
+def arrayFindSomeRev? {α β} (f : α → Option β) (as : Array α) : Option β := go as.size (Nat.le_refl _)
+where
+  go : (i : Nat) → i ≤ as.size → Option β
+    | 0, _ => none
+    | i + 1, h =>
+      match f (as[i]'(by omega)) with
+      | some b => some b
+      | none => go i (by omega)
+
+/-- `Array.findRev?`: the last element satisfying `p`. -/
+def arrayFindRev? {α} (p : α → Bool) (as : Array α) : Option α := go as.size (Nat.le_refl _)
+where
+  go : (i : Nat) → i ≤ as.size → Option α
+    | 0, _ => none
+    | i + 1, h =>
+      let x := as[i]'(by omega)
+      if p x then some x else go i (by omega)
+
 end Leanto.Impl
