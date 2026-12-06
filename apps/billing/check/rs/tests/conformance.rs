@@ -12,7 +12,7 @@ fn simulated_runs_match_lean() {
         let seed: u64 = s("seed").parse().unwrap();
         let fail_pct = Nat::from(s("failPct").parse::<u64>().unwrap());
         let steps = Nat::from(s("steps").parse::<u64>().unwrap());
-        let got = run_summary(simulate(seed, fail_pct, steps));
+        let got = run_summary(simulate(seed, &fail_pct, steps));
         assert_eq!(got, s("summary"), "seed {}, {} steps", s("seed"), s("steps"));
     }
 }
