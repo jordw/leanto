@@ -341,6 +341,41 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   for any leanto change is the regeneration (~1200 gen runs), not the
   checkers, so a one-backend rerun needs shards or more cores to get well
   under 10 minutes.
+- **Consuming entry points: arguments not consumed, and every language
+  (2026-12-06).** The consuming variant owned every array of *every*
+  argument (so that a passed-through array stays owned), but the host
+  promises only the consumed ones: `carry (s t : Log) := (step s, t)`
+  returned the host's `t` as an owned part of `carryConsume`'s result,
+  and passing that result to a consuming function in turn (which the guide
+  allows) changed the array the host still held in `t`
+  (Fixtures/HostStepDup.lean; TS and Go tests fail before the fix with
+  `held.log` = `[9, 2]`). `fullKey` now owns every array of the consumed
+  arguments only. The other shapes of one array in two places of a result
+  (`(s', s'.log)`, `(s', s')`, `{ a := xs, b := xs }`) were copied
+  already: an occurrence count above one never moves ownership. Second
+  part: `hostConsume` in Ruby, Python and Java (samples/Java FRICTION #5,
+  samples/Ruby #1). Host arrays there may not be updatable (a frozen Ruby
+  array, a Python tuple, `List.of`), so the runtimes' `*_owned` updates copy
+  such an array once, at its first update, and update the copy from then
+  on; a Java list that is not `Rt.Owned` (or a plain `ArrayList`) and a Ruby
+  array that is not frozen are updated in place, as the promise allows.
+  Python's owned arrays are `Owned` lists that must never reach anything
+  that does not own them, so the consuming wrapper's `consume_ret` changes
+  each result array's class in place to `Held` (O(1); both classes have no
+  slots), a list that compares, hashes, orders and concatenates as its
+  tuple; `ck_tuple` accepts it without walking it (generated code made
+  every element), so a `Held` array passed back is O(1) to check. Python
+  also needed the per-`return` copy (`copyRet`) without its freezes, or
+  `stepReset`'s constant branch made every call copy. The hidden copying
+  variant is now `step_consuming`: `step_consume`, its old name, is the
+  entry point's in Ruby and Python. Dev checks: Ruby has an identity
+  `ObjectSpace::WeakMap`, so it gets TS's `LEANTO_DEV=1` check; Java's
+  records compare by value (a `WeakHashMap` would call two equal states one)
+  and Python's slotted dataclasses and tuples cannot be weakly referenced,
+  so neither has one. The FRICTION #5 loop (`s = step(s, e)`, a pushed
+  `Log`), best of 3, 10k / 20k / 40k events: Java `step` 148 / 601 /
+  1,989 ms, `stepConsume` 0.4 / 0.5 / 0.8 ms; Ruby 42 / 128 / 466 ms vs
+  11 / 23 / 47 ms; Python 190 / 787 / 3,436 ms vs 13 / 27 / 67 ms.
 - **Consuming entry points for host-driven state machines (2026-12-06).**
   A host loop `s = step(s, e)` was quadratic in TypeScript (TS audit #10:
   17 / 46 / 584 / 2,875 ms at 4k / 8k / 16k / 32k events), since an exported
@@ -356,7 +391,7 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   constant (`stepReset`, its `0` event), since the summary is the
   intersection over all `return`s; so the variant is analysed once more
   with `copyRet`, which copies at each `return` only what that return does
-  not own, and becomes a hidden function of its own (`stepReset_consume`)
+  not own, and becomes a hidden function of its own (`stepReset_consuming`)
   only when that changes it. A development build's reuse check
   (`LEANTO_DEV=1`) marks consumed arguments in a `WeakSet`; two traps: an
   argument returned unchanged (`if e == 0 then s`, also inside a pair) is

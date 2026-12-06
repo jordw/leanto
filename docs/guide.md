@@ -740,9 +740,10 @@ updates its arguments in place (the host may still hold them), so a `step`
 that pushes onto an array in its state copies that array on every call:
 O(n) per event, quadratic overall, where Lean's own loop is O(1) per event.
 
-In TypeScript and Go, each `@[leanto]` function that would update an
-argument's arrays in place if it owned them also has a **consuming** entry
-point, named `<function>Consume` (Go: `<Function>Consume`):
+Each `@[leanto]` function that would update an argument's arrays in place
+if it owned them also has a **consuming** entry point: `<function>Consume`
+in TypeScript and Java, `<Function>Consume` in Go, `<function>_consume` in
+Ruby and Python. Rust needs none (below).
 
 ```lean
 structure Log where
@@ -767,9 +768,26 @@ for _, e := range events {
 }
 ```
 
+```ruby
+s = App::Log.new(log: [], count: 0)
+events.each { |e| s = App.step_consume(s, e) }
+```
+
+```python
+s = app.Log(log=(), count=0)
+for e in events:
+    s = app.step_consume(s, e)
+```
+
+```java
+App.Log s = new App.Log(List.of(), BigInteger.ZERO);
+for (BigInteger e : events) s = App.stepConsume(s, e);
+```
+
 `stepConsume(s, e)` returns what `step(s, e)` returns; 32,000 events take
 1.5 ms through `stepConsume` and 2.9 s through `step` in TypeScript
-(docs/findings.md), and Go's `StepConsume` is O(1) per event likewise.
+(docs/findings.md), and every language's consuming entry point is O(1)
+per event likewise (`bin/test --perf`, `perf.hostStep`).
 The price is a promise from the caller, as with a Rust move:
 
 - pass a value nothing else holds: one your code built or decoded, or one a
@@ -781,25 +799,52 @@ The price is a promise from the caller, as with a Rust move:
 
 To keep an old state, take it from a plain call (`const before = s; s =
 step(s, e)` copies) or don't consume it. The result of a consuming function
-owns all its arrays (one that holds a constant's array gets a copy), so
-`s = aConsume(s, e1); s = bConsume(s, e2)` chains freely. Only exported
-functions that update an argument in place get one: a function that only
-reads its arguments has no `…Consume`.
+owns all its arrays, and no two of its places share one (a constant's
+array, or one array the result holds twice, `(s', s'.log)`, gets a copy),
+so `s = aConsume(s, e1); s = bConsume(s, e2)` chains freely, and an array
+it hands you beside the state stays as it was while you go on consuming the
+state. Only exported functions that update an argument in place get one: a
+function that only reads its arguments has no `…Consume`.
+
+What each language hands you and takes:
+
+- **TypeScript, Go**: arrays and slices as usual. Go: a slice you keep from
+  a consumed value may see appended elements past its length, or a changed
+  element.
+- **Ruby**: plain arrays. A frozen array you pass (a decoder's, a constant)
+  is copied once, at its first update; never changed.
+- **Java**: the lists in a consuming function's result are `Rt.Owned`
+  (read-only to you, like every list leanto builds); a list you pass that
+  is not one (`List.of`, `Arrays.asList`) is copied once, at its first
+  update, and never changed. An `ArrayList` you pass is updated in place.
+- **Python**: the arrays in a consuming function's result are lists
+  (`rt.Held`) standing for tuples: they compare, hash, order and
+  concatenate as tuples, and plain functions and constructors take them;
+  a consuming function updates them in place. Tuples you pass are copied
+  once, at their first update.
+- **Rust** needs no consuming entry point: its functions take their
+  arguments by value, so `s = app::step(s, e)` moves the state in, and its
+  arrays (`rt::List`, an `Arc`) are updated in place when nothing else
+  holds them (`Arc::make_mut`; a clone you kept makes that call copy
+  once). State kept in a field moves out with `std::mem::take(&mut
+  self.state)` (or `std::mem::replace`): `self.state =
+  app::step(std::mem::take(&mut self.state), e)`. The compiler checks the
+  ownership; nothing is promised.
 
 A broken promise gives wrong results, not an error, so check it in tests.
-In Go there is no development check: a slice you keep from a consumed value
-(`log := s.Log; s = app.StepConsume(s, e)`) may see the appended elements
-past its length, or a changed element. In TypeScript:
-with `LEANTO_DEV=1` in the environment (or `rt.setDevChecks(true)`), the
-runtime records every value passed to a consuming function in a `WeakSet`
-and throws `rt.ConsumedError` (naming the function and parameter) when one
+In Go, Java and Python there is no development check. In TypeScript and
+Ruby, with `LEANTO_DEV=1` in the environment (or `rt.setDevChecks(true)`,
+`Leanto::Rt.dev_checks = true`), the runtime records every value passed to
+a consuming function (TypeScript: in a `WeakSet`; Ruby: an
+`ObjectSpace::WeakMap`, by identity) and throws `rt.ConsumedError`
+(`Leanto::Rt::ConsumedError`, naming the function and parameter) when one
 is passed to a consuming function again. It does not see reads of a stale
 value or of an array taken out of it, nor stale values passed to plain
-functions; and it costs a `WeakSet` lookup per argument, plus a copy of an
+functions; and it costs a weak-set lookup per argument, plus a copy of an
 argument that is itself an array (so in a development build such a
 function is O(n) per call).
 
-In the other languages, keep the loop in Lean when the state is large: a
+A loop in Lean is still the fastest when the events come in a batch: a
 `@[leanto]` function over the list of events updates in place
 (docs/costs.md, "Patterns"). Its accumulator may be a structure or a pair
 (`es.foldl (fun (s, out) e => …) (s, #[])`): either way the arrays in it are

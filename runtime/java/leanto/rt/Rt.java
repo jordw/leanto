@@ -1263,11 +1263,15 @@ public final class Rt {
     return new Owned<>(xs);
   }
 
-  /** `xs.push x` on a list from {@link #own}. */
+  /**
+   * `xs.push x` on a list from {@link #own}. Any other list (host code's, passed to a consuming
+   * function: Leanto/Own.lean) is copied first, once: the copy is the list updated in place from
+   * then on, and the host's list is never changed.
+   */
   public static <A> List<A> pushOwned(List<A> xs, A x) {
-    if (xs instanceof Owned<A> o) o.push(x);
-    else xs.add(x);
-    return xs;
+    Owned<A> o = xs instanceof Owned<A> w ? w : new Owned<>(xs);
+    o.push(x);
+    return o;
   }
 
   /** A list built by `::`, as a private list of its elements in reverse
@@ -1287,18 +1291,17 @@ public final class Rt {
 
   /** `xs ++ ys` on a list from {@link #own}; `ys` may be `xs` ({@code addAll} copies it first). */
   public static <A> List<A> appendOwned(List<A> xs, List<A> ys) {
-    if (xs instanceof Owned<A> o) o.pushAll(ys);
-    else xs.addAll(ys);
-    return xs;
+    Owned<A> o = xs instanceof Owned<A> w ? w : new Owned<>(xs);
+    o.pushAll(ys);
+    return o;
   }
 
   /** `xs.set i v` on a list from {@link #own}. */
   public static <A> List<A> setOwned(List<A> xs, BigInteger i, A v) {
-    if (i.compareTo(BigInteger.valueOf(xs.size())) < 0) {
-      if (xs instanceof Owned<A> o) o.put(i.intValue(), v);
-      else xs.set(i.intValue(), v);
-    }
-    return xs;
+    if (i.compareTo(BigInteger.valueOf(xs.size())) >= 0) return xs;
+    Owned<A> o = xs instanceof Owned<A> w ? w : new Owned<>(xs);
+    o.put(i.intValue(), v);
+    return o;
   }
 
   /** `List.sum` on `Nat`/`Int`. */

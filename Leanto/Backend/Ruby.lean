@@ -636,6 +636,15 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
   | "list_rev_own", [xs] | "list_unrev", [xs] => return (s!"{← expr xs 19}.reverse", 19)
   | "array_freeze", [xs] | "strbuf_str", [xs] => exprP xs
+  -- a consuming entry point's arguments and result (Leanto/Own.lean,
+  -- `hostConsume`): the development checks (`LEANTO_DEV=1`) in the runtime
+  | "consume_arg", [v, .lit (.str w)] =>
+    -- (`stepConsume: s` → `step_consume: s`, the method's Ruby name)
+    let w := match w.splitOn ": " with
+      | [f, p] => s!"{snake f}: {p}"
+      | _ => w
+    return (s!"{← rt "consume_arg"}({← expr v 1}, {strLit w})", 19)
+  | "consume_ret", es => return (s!"{← rt "consume_ret"}({← args es})", 19)
   | "strbuf_of", [s] => return (s!"::String.new({← expr s 1})", 19)
   | "strbuf_push", [b, x] | "strbuf_append", [b, x] => return (s!"({← expr b 13} << {← expr x 14})", 20)
   | "list_sum", [xs] => return (s!"{← expr xs 19}.sum", 19)
@@ -1074,7 +1083,8 @@ def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String
     if p.startsWith "_" then continue
     if let some c ← withReader ({ · with inner := false }) (checkExpr t .plain p (some (strLit p))) then
       checks := checks ++ (if mayConvert types t then s!"{pub1}{p} = {c}\n" else s!"{pub1}{c}\n")
-  let wrapper := s!"{pub}# Lean: `{f.name}`{src}\n{pub}def {sig}\n{checks}{pub1}{home}.{sym.ident}({", ".intercalate ps})\n{pub}end\n"
+  let (lean, more) := (Common.consumeDoc? f).getD (f.name.toString, "")
+  let wrapper := s!"{pub}# Lean: `{lean}`{src}{more}\n{pub}def {sig}\n{checks}{pub1}{home}.{sym.ident}({", ".intercalate ps})\n{pub}end\n"
   return (decl, some wrapper)
 
 /-! ## JSON codecs (docs/design.md §3.5)

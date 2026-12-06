@@ -1220,7 +1220,8 @@ def fnDecl (f : FnDecl) : PM String := do
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
-  let doc := s!"Lean: `{f.name}`{src}." |>.replace "\\" "\\\\" |>.replace "\"" "\\\""
+  let (lean, more) := (Common.consumeDoc? f).getD (f.name.toString, "")
+  let doc := s!"Lean: `{lean}`{src}{more}." |>.replace "\\" "\\\\" |>.replace "\"" "\\\""
   -- an exported function checks what host code passes (runtime/py, "Host
   -- values"), and one whose calls may recurse raises the recursion limit
   -- while it runs (`rt.deep`); generated code calling it calls
