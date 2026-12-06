@@ -1,15 +1,15 @@
 //! Fixtures/UserInstances.lean (audit/rs R8): the generated types' `==`,
-//! `Ord` (`<`, `sort`, `BTreeSet`), `Hash` (`HashSet`) and `Default` follow
-//! the Lean type's own instances. Expected values are Lean's
+//! `lean_compare`, `Hash` (`HashSet`) and `Default` follow the Lean type's
+//! own instances. Expected values are Lean's
 //! (tests/vectors/userinstances.json, from tests/vectors/UserInstances.lean).
 
 use std::cmp::Ordering;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::fmt::Debug;
 use std::hash::Hash;
 
 use fixtures::fixtures::user_instances::{
-    Cfg, Color, Key, Tagged, Wrap, cfg_at, color_eq, key_eq, keys, rev_compare, revs, shape_compare, shapes,
+    Cfg, Color, Key, Rev, Shape, Tagged, Task, Wrap, cfg_at, color_eq, key_eq, keys, rev_compare, revs, shape_compare, shapes,
     tagged_eq, task_compare, tasks, wrap_eq,
 };
 use fixtures::lean::Ordering as LeanOrdering;
@@ -44,36 +44,34 @@ fn check_eq<T: Eq + Hash + Clone + Debug>(what: &str, xs: &[T], v: &Value) {
     assert_eq!(set.len() as u64, v["distinct"].as_u64().unwrap(), "{what}: HashSet");
 }
 
-/// `cmp` as Lean's `compare` where that is not `.eq`; on a Lean tie, `Equal`
-/// exactly when `==` (Rust's `Ord` must agree with `==`). `sort` puts the
-/// same values as Lean's stable sort at each position, up to Lean's ties.
-fn check_ord<T: Ord + Clone + Debug>(what: &str, xs: &[T], v: &Value, compare: impl Fn(&T, &T) -> &'static str) {
+/// `lean_compare` as Lean's `compare`, and sorting with it (stable) puts the
+/// same values as Lean's stable sort at each position. None of these types
+/// has an `Ord`: Lean does not prove their `compare` agrees with `==`
+/// (tests/rs/tests/lean_compare.rs).
+fn check_ord<T: Clone + Debug>(
+    what: &str,
+    xs: &[T],
+    v: &Value,
+    lean_compare: impl Fn(&T, &T) -> Ordering,
+    compare: impl Fn(&T, &T) -> &'static str,
+) {
     for (i, a) in xs.iter().enumerate() {
         for (j, b) in xs.iter().enumerate() {
             let want = match lean_cmp(v, i, j) {
                 "lt" => Ordering::Less,
                 "gt" => Ordering::Greater,
-                _ if a == b => Ordering::Equal,
-                _ => {
-                    assert_ne!(a.cmp(b), Ordering::Equal, "{what}: {a:?} cmp {b:?}");
-                    continue;
-                }
+                _ => Ordering::Equal,
             };
-            assert_eq!(a.cmp(b), want, "{what}: {a:?} cmp {b:?}");
-            assert_eq!(a < b, lean_cmp(v, i, j) == "lt", "{what}: {a:?} < {b:?}");
+            assert_eq!(lean_compare(a, b), want, "{what}: {a:?} lean_compare {b:?}");
             assert_eq!(compare(a, b), lean_cmp(v, i, j), "{what}: generated compare");
         }
     }
     let mut sorted = xs.to_vec();
-    sorted.sort();
+    sorted.sort_by(&lean_compare);
     let lean: Vec<&T> = v["sorted"].as_array().unwrap().iter().map(|i| &xs[i.as_u64().unwrap() as usize]).collect();
     for (r, l) in sorted.iter().zip(lean) {
-        assert_eq!(compare(r, l), "eq", "{what}: sorted {sorted:?}");
+        assert_eq!(format!("{r:?}"), format!("{l:?}"), "{what}: sorted {sorted:?}");
     }
-    // a `BTreeSet` keeps the values `==` tells apart
-    let set: BTreeSet<T> = xs.iter().cloned().collect();
-    let distinct = xs.iter().enumerate().filter(|(i, a)| !xs[..*i].contains(a)).count();
-    assert_eq!(set.len(), distinct, "{what}: BTreeSet");
 }
 
 #[test]
@@ -97,13 +95,13 @@ fn hand_written_ord() {
     let v = vectors("userinstances.json");
     let rs = vec_of(revs());
     check_eq("Rev", &rs, &v["revs"]);
-    check_ord("Rev", &rs, &v["revs"], |a, b| ord_str(rev_compare(a.clone(), b.clone())));
+    check_ord("Rev", &rs, &v["revs"], Rev::lean_compare, |a, b| ord_str(rev_compare(a.clone(), b.clone())));
     let ts = vec_of(tasks());
     check_eq("Task", &ts, &v["tasks"]);
-    check_ord("Task", &ts, &v["tasks"], |a, b| ord_str(task_compare(a.clone(), b.clone())));
+    check_ord("Task", &ts, &v["tasks"], Task::lean_compare, |a, b| ord_str(task_compare(a.clone(), b.clone())));
     let ss = vec_of(shapes());
     check_eq("Shape", &ss, &v["shapes"]);
-    check_ord("Shape", &ss, &v["shapes"], |a, b| ord_str(shape_compare(a.clone(), b.clone())));
+    check_ord("Shape", &ss, &v["shapes"], Shape::lean_compare, |a, b| ord_str(shape_compare(a.clone(), b.clone())));
 }
 
 #[test]

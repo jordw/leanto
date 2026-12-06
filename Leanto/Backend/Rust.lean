@@ -2344,8 +2344,7 @@ trait calls it, or is left out where deriving it would contradict Lean's
 def traitOfClass : List (String × String) := [("BEq", "Eq"), ("Ord", "Ord"), ("Hashable", "Hash")]
 
 /-- The (type, trait) pairs of `Eq`, `Ord`, `Hash` that types in `all` do
-not implement: left out by `traits`, or derived over a field that lacks it
-(an `Ord` that breaks ties field by field needs the fields' `Ord` too). -/
+not implement: left out by `traits`, or derived over a field that lacks it. -/
 def lackedTraits (all : List TypeDecl) (traits : Std.HashMap (Name × String) (Option Name)) :
     Std.HashSet (Name × String) := Id.run do
   let own (t : Name) (cls : String) : Bool := match traits[(t, cls)]? with
@@ -2363,39 +2362,12 @@ def lackedTraits (all : List TypeDecl) (traits : Std.HashMap (Name × String) (O
       for (cls, tr) in traitOfClass do
         if lacks.contains (d.name, tr) then continue
         let fieldLack := fields.any fun u => lacks.contains (u, tr)
-        -- a hand-written `==` or hash needs nothing of the fields, nor does
-        -- a hand-written order that agrees with a hand-written `==`
-        let needsFields := !own d.name cls || (cls == "Ord" && !own d.name "BEq")
+        -- a hand-written `==`, hash or order needs nothing of the fields
+        let needsFields := !own d.name cls
         if (tr != "Eq" && lacks.contains (d.name, "Eq")) || (fieldLack && needsFields) then
           lacks := lacks.insert (d.name, tr)
           changed := true
   return lacks
-
-/-- `std::cmp::Ordering` of two values of `d` (`a`, `b`: references) field by
-field, as `#[derive(Ord)]` orders them: an `Ord` that calls a Lean `compare`
-breaks its ties with this, so that it agrees with a structural `==`. -/
-def structuralCmp (d : TypeDecl) (name : String) : String :=
-  let cmp (x y : String) := s!"std::cmp::Ord::cmp({x}, {y})"
-  let chain : List String → String
-    | [] => "std::cmp::Ordering::Equal"
-    | c :: cs => cs.foldl (fun acc c => s!"{acc}.then_with(|| {c})") c
-  match d with
-  | .struct _ _ fs => chain (fs.map fun f => cmp s!"&self.{member f.name}" s!"&other.{member f.name}")
-  | .enum .. => cmp "&(*self as u32)" "&(*other as u32)"
-  | .union _ _ cs =>
-    let pat (c : Ctor) (p : String) : String :=
-      if c.fields.isEmpty then s!"{name}::{ctorName c.name}"
-      else s!"{name}::{ctorName c.name} \{ {", ".intercalate ((c.fields.zipIdx.map fun (f, i) => s!"{member f.name}: {p}{i}"))} }"
-    let tagArms := cs.zipIdx.map fun (c, i) =>
-      let p := if c.fields.isEmpty then s!"{name}::{ctorName c.name}" else s!"{name}::{ctorName c.name} \{ .. }"
-      s!"                        {p} => {i},\n"
-    let arms := (cs.filter (!·.fields.isEmpty)).map fun c =>
-      s!"                    ({pat c "a"}, {pat c "b"}) => {chain (c.fields.zipIdx.map fun (_, i) => cmp s!"a{i}" s!"b{i}")},\n"
-    let rest := if cs.length == 1 && cs.all (!·.fields.isEmpty) then "" else
-      "                    _ => std::cmp::Ord::cmp(&tag(self), &tag(other)),\n"
-    let tagFn := if rest.isEmpty then "" else
-      s!"                fn tag(v: &{name}) -> u32 \{\n                    match v \{\n{String.join tagArms}                    }\n                }\n"
-    s!"\{\n{tagFn}                match (self, other) \{\n{String.join arms}{rest}                }\n            }"
 
 /-- The `impl` blocks of the traits `d` (named `name`) implements by calling
 its Lean instances, and the traits it derives. -/
@@ -2414,13 +2386,18 @@ def traitImplsOf (d : TypeDecl) (name : String) : PM (List String × String) := 
     | some f =>
       impls := impls ++ s!"\nimpl std::cmp::PartialEq for {name} \{\n    fn eq(&self, other: &Self) -> bool \{\n        ({← useSymbol f}().{member "beq"})({sv}, {ov})\n    }\n}\n\nimpl std::cmp::Eq for {name} \{}\n"
     | none => derives := derives ++ ["PartialEq", "Eq"]
+  -- Lean's `compare` as a method, whether or not it is also `Ord` (it is
+  -- when Lean proves it agrees with `==`, `Lower.traitImpls`)
+  if let some f := (user "Ord").orElse fun _ => user "Compare" then
+    let ord ← useSymbol ``Ordering
+    let why := if (user "Ord").isSome then "It is also this type's `Ord` (Lean proves it agrees with `==`)."
+      else "Not this type's `Ord`: Lean does not prove it agrees with `==` (a `Std.LawfulBEqOrd` instance would), which Rust's `Ord` must. Sort with `sort_by(T::lean_compare)`, stable like Lean's sorts."
+    impls := impls ++ s!"\nimpl {name} \{\n    /// Lean's `compare` on this type. {why}\n    pub fn lean_compare(&self, other: &Self) -> std::cmp::Ordering \{\n        match ({← useSymbol f}().{member "compare"})({sv}, {ov}) \{\n            {ord}::{ctorName "lt"} => std::cmp::Ordering::Less,\n            {ord}::{ctorName "eq"} => std::cmp::Ordering::Equal,\n            {ord}::{ctorName "gt"} => std::cmp::Ordering::Greater,\n        }\n    }\n}\n"
   if !lacks "Ord" then
     match user "Ord" with
-    | some f =>
-      let ord ← useSymbol ``Ordering
-      let tie := if (user "BEq").isSome then "std::cmp::Ordering::Equal" else structuralCmp d name
+    | some _ =>
       impls := impls ++ s!"\nimpl std::cmp::PartialOrd for {name} \{\n    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> \{\n        Some(std::cmp::Ord::cmp(self, other))\n    }\n}\n" ++
-        s!"\n/// Lean's `compare`{if (user "BEq").isSome then "" else ", its ties broken field by field (as `==` compares)"}.\nimpl std::cmp::Ord for {name} \{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering \{\n        match ({← useSymbol f}().{member "compare"})({sv}, {ov}) \{\n            {ord}::{ctorName "lt"} => std::cmp::Ordering::Less,\n            {ord}::{ctorName "gt"} => std::cmp::Ordering::Greater,\n            {ord}::{ctorName "eq"} => {tie}{if tie.endsWith "}" then "" else ","}\n        }\n    }\n}\n"
+        s!"\n/// Lean's `compare` (`lean_compare`).\nimpl std::cmp::Ord for {name} \{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering \{\n        self.lean_compare(other)\n    }\n}\n"
     | none => derives := derives ++ ["PartialOrd", "Ord"]
   if !lacks "Hash" then
     match user "Hashable" with

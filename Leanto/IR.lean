@@ -217,7 +217,7 @@ structure Module where
   /-- Rust only (`Lower.lowerAll (traits := true)`, audit/rs R8): types of
   this module whose host traits follow a hand-written Lean instance rather
   than the derived, structural ones. `(type, class, inst)` with `class` one
-  of `BEq`, `Ord`, `Hashable`, `Inhabited`: `some f` implements the
+  of `BEq`, `Ord`, `Hashable`, `Inhabited`, `Compare`: `some f` implements the
   matching trait (`PartialEq`/`Eq`, `PartialOrd`/`Ord`, `Hash`, `Default`)
   by calling the lowered instance `f`; `none` leaves it unimplemented
   (deriving it would contradict the Lean instance). A type with no entry

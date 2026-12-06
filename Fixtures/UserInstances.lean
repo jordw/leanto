@@ -5,8 +5,10 @@ import Leanto
 
 The generated functions use these instances as Lean does. In Rust, host code
 also compares, orders and hashes the generated types with `==`, `<`, `sort`,
-`HashSet` and `BTreeMap`: the types implement `PartialEq`, `Ord`, `Hash` and
-`Default` by calling the instances below, not field by field (audit/rs R8;
+`HashSet` and `BTreeMap`: the types implement `PartialEq`, `Hash` and
+`Default` by calling the instances below, not field by field, and have
+`lean_compare` for Lean's `compare` (`Ord` only where Lean proves it agrees
+with `==`: Fixtures/LeanCompare.lean) (audit/rs R8;
 tests/rs/tests/user_instances.rs replays tests/vectors/userinstances.json,
 Lean's own results on `keys`, `revs`, `tasks`, `shapes`, and the colors
 `[red, crimson, blue, red]`).
@@ -28,7 +30,7 @@ instance : Hashable Key := ⟨fun k => (lower k.name).length.toUInt64⟩
 
 @[leanto] def keyEq (a b : Key) : Bool := a == b
 
-/-- Derived `BEq`, reversed order. -/
+/-- Derived `BEq`, reversed order (no `LawfulBEqOrd`: Rust has no `Ord`). -/
 @[leanto] structure Rev where
   v : Nat
   deriving BEq, Hashable
@@ -39,8 +41,8 @@ instance : Ord Rev := ⟨fun a b => compare b.v a.v⟩
 
 @[leanto] def revCompare (a b : Rev) : Ordering := compare a b
 
-/-- An order by priority alone, coarser than the derived `==`: Rust's `Ord`
-breaks its ties field by field, so that it agrees with `==`. -/
+/-- An order by priority alone, coarser than the derived `==`: Rust has no
+`Ord` (it would disagree with `==`), only `lean_compare`. -/
 @[leanto] structure Task where
   pri : Nat
   name : String
