@@ -456,16 +456,74 @@ module Leanto
     end
 
     # Updates of an array that nothing else holds (Leanto/InPlace.lean
-    # decides which): in place, returning the array.
-    def push_owned(xs, x) = xs << x
+    # decides which): in place, returning the array. A frozen one (a
+    # decoder's, or one host code froze, passed to a consuming function) is
+    # copied first, once: the copy is the array updated in place from then on.
+    def push_owned(xs, x) = (xs.frozen? ? xs.dup : xs) << x
 
     # `ys` may be `xs` itself (`a ++ a`): `concat` copies it first
-    def append_owned(xs, ys) = xs.concat(ys)
+    def append_owned(xs, ys) = (xs.frozen? ? xs.dup : xs).concat(ys)
 
     def array_set_owned(xs, i, v)
-      xs[i] = v if i < xs.length
+      return xs if i >= xs.length
+
+      xs = xs.dup if xs.frozen?
+      xs[i] = v
       xs
     end
+
+    # Consuming entry points (`step_consume`, Leanto/Own.lean): host code
+    # passes values nothing else holds and never uses them again, so their
+    # arrays are updated in place. A development build (`LEANTO_DEV=1` in
+    # the environment, or `Leanto::Rt.dev_checks = true`) records each
+    # consumed argument (by identity, weakly) and raises `ConsumedError`
+    # when one is passed to a consuming function again.
+    class ConsumedError < StandardError
+      def initialize(what)
+        super("leanto: #{what} was consumed already (passed to a consuming function before, " \
+              "which may have updated its arrays in place): pass the value that call returned instead")
+      end
+    end
+
+    @dev_checks = nil
+    @consumed = nil
+
+    class << self
+      # Whether the development checks are on: set, else `LEANTO_DEV=1`.
+      def dev_checks = (@dev_checks = ENV["LEANTO_DEV"] == "1" if @dev_checks.nil?; @dev_checks)
+
+      # Turn the development checks of consuming functions on or off.
+      attr_writer :dev_checks
+
+      def consumed_set = (@consumed ||= ObjectSpace::WeakMap.new)
+    end
+
+    # A consuming function's argument `v` (`what`: function and parameter).
+    # Only arrays are updated in place, never structures, so a structure
+    # that comes back unchanged is the state to use; an array argument
+    # updated in place would come back as the same object as the stale one,
+    # so a development build gives the function a copy.
+    def consume_arg(v, what)
+      return v unless Rt.dev_checks && consumable?(v)
+      raise ConsumedError, what if Rt.consumed_set.key?(v)
+
+      Rt.consumed_set[v] = true
+      v.is_a?(Array) ? v.dup : v
+    end
+
+    # A consuming function's result `r`; `held`: its places that may be an
+    # argument returned unchanged, which the caller owns again.
+    def consume_ret(r, *held)
+      if Rt.dev_checks
+        Rt.consumed_set.delete(r) if consumable?(r)
+        held.each { |h| Rt.consumed_set.delete(h) if consumable?(h) }
+      end
+      r
+    end
+
+    # Values the development checks track: not numbers, symbols, `nil`,
+    # booleans or strings (which are never updated in place).
+    def consumable?(v) = !(v.nil? || v == true || v == false || v.is_a?(Numeric) || v.is_a?(Symbol) || v.is_a?(String))
 
     def option_map(f, o) = o.nil? ? nil : f.(o)
 

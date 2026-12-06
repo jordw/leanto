@@ -749,6 +749,11 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "list_rev_own", [xs] => call "revOwn" [xs] [ty.getD .unit]
   | "list_unrev", [xs] => call "unrev" [xs] [ty.getD .unit]
   | "array_freeze", [xs] => exprP xs ty
+  -- a consuming entry point's arguments and result (Leanto/Own.lean,
+  -- `hostConsume`): the values themselves (Java has no development checks;
+  -- a host list that is not `Rt.Owned` is copied at its first update)
+  | "consume_arg", [v, _] => exprP v ty
+  | "consume_ret", v :: _ => exprP v ty
   | "strbuf_of", [s] => return (s!"new {← lang "StringBuilder"}({← expr s 1 (some .string)})", 19)
   | "strbuf_push", [b, c] => method b "appendCodePoint" [c] [.strBuf, .char]
   | "strbuf_append", [b, t] => method b "append" [t] [.strBuf, .string]
@@ -1475,7 +1480,9 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   if let some impl := (← read).entries[f.name]? then
     let check (n : String) (t : Ty) : PM (Option String) :=
       hostInExpr s!"{f.name} argument {n}" t .plain (localId n)
-    let doc := s!"{pad}/** Lean: `{f.name}`{src}. Checks its arguments (an `IllegalArgumentException`, or a `NullPointerException`, for a value outside its Lean type). */\n"
+    let (lean, more) := (Common.consumeDoc? f).getD (f.name.toString, "")
+    let more := (more.replace "an array" "a list").replace "arrays" "lists"
+    let doc := s!"{pad}/** Lean: `{lean}`{src}{more}. Checks its arguments (an `IllegalArgumentException`, or a `NullPointerException`, for a value outside its Lean type). */\n"
     if f.curried > 0 then
       -- `def adder (k : Nat) : Nat → Nat`: `adder(k)` returns the function,
       -- which checks its own arguments

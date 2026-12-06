@@ -462,6 +462,83 @@ class Owned[A](list[A]):
         raise AssertionError("leanto: an array updated in place was compared")
 
 
+class Held[A](list[A]):
+    """An array a consuming function (`step_consume`, Leanto/Own.lean)
+    returned: the list it updated in place, now the host's, typed as the
+    tuple it stands for. It compares, hashes, orders and concatenates as
+    that tuple, so host code and plain functions can use it as one; the next
+    consuming function it is passed to updates it in place again (which is
+    why the host must not keep it, or the value holding it, after passing
+    it to one). Never made by copying: `consume_ret` changes the class of
+    the list in place (both have no slots of their own)."""
+
+    __slots__ = ()
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, tuple | Held):
+            return tuple(self) == tuple(cast(Sequence[object], other))
+        return False
+
+    @override
+    def __ne__(self, other: object) -> bool:
+        return not self == other
+
+    @override
+    def __hash__(self) -> int:  # type: ignore[override]
+        return hash(tuple(self))
+
+    @override
+    def __lt__(self, other: object) -> bool:
+        return tuple(self) < tuple(cast(Sequence[Any], other))
+
+    @override
+    def __le__(self, other: object) -> bool:
+        return tuple(self) <= tuple(cast(Sequence[Any], other))
+
+    @override
+    def __gt__(self, other: object) -> bool:
+        return tuple(self) > tuple(cast(Sequence[Any], other))
+
+    @override
+    def __ge__(self, other: object) -> bool:
+        return tuple(self) >= tuple(cast(Sequence[Any], other))
+
+    @override
+    def __add__(self, other: object) -> Any:
+        return tuple(self) + tuple(cast(Sequence[Any], other))
+
+    def __radd__(self, other: object) -> Any:
+        return tuple(cast(Sequence[Any], other)) + tuple(self)
+
+    @override
+    def __repr__(self) -> str:
+        return repr(tuple(self))
+
+
+def consume_arg[T](v: T, what: str) -> T:
+    """A consuming function's argument (`what`: function and parameter). Its
+    tuples are copied into lists at their first update, a `Held` list is
+    updated in place (`push_owned`). No development checks in Python."""
+    return v
+
+
+def consume_ret[T](r: T, *paths: str) -> T:
+    """A consuming function's result `r`, whose arrays at the field paths
+    `paths` (`""`: `r` itself; `"log"`, `"fst.log"`) are lists it updated in
+    place or made: each becomes `Held`, the host's, in place (O(1))."""
+    for p in paths:
+        x: object = r
+        for f in p.split(".") if p else []:
+            if isinstance(x, tuple):
+                x = cast(tuple[object, object], x)[0 if f == "fst" else 1]
+            else:
+                x = getattr(x, f)
+        if type(x) is Owned:
+            cast(Any, x).__class__ = Held
+    return r
+
+
 def own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     """A private, growable copy of `xs`."""
     return cast(tuple[A, ...], Owned(xs))
@@ -472,23 +549,34 @@ def rev_own[A](xs: tuple[A, ...]) -> tuple[A, ...]:
     return cast(tuple[A, ...], Owned(reversed(xs)))
 
 
+def _owned[A](xs: tuple[A, ...]) -> list[A]:
+    """`xs` as the list to update in place: itself when it is one, else (a
+    tuple host code passed to a consuming function, Leanto/Own.lean) a copy,
+    made once, that is the list updated in place from then on."""
+    return xs if isinstance(xs, list) else Owned(xs)
+
+
 def push_owned[A](xs: tuple[A, ...], x: A) -> tuple[A, ...]:
     """`xs.push x` on a list from `own` or `rev_own`."""
-    cast(list[A], xs).append(x)
-    return xs
+    ys = _owned(xs)
+    ys.append(x)
+    return cast(tuple[A, ...], ys)
 
 
 def set_owned[A](xs: tuple[A, ...], i: int, v: A) -> tuple[A, ...]:
     """`Array.set!` on a list from `own`: out of range leaves it unchanged."""
-    if i < len(xs):
-        cast(list[A], xs)[i] = v
-    return xs
+    if i >= len(xs):
+        return xs
+    ys = _owned(xs)
+    ys[i] = v
+    return cast(tuple[A, ...], ys)
 
 
 def append_owned[A](xs: tuple[A, ...], ys: tuple[A, ...]) -> tuple[A, ...]:
     """`xs ++ ys` on a list from `own`."""
-    cast(list[A], xs).extend(ys)
-    return xs
+    zs = _owned(xs)
+    zs.extend(ys)
+    return cast(tuple[A, ...], zs)
 
 
 def freeze_fields[T](x: T, *paths: str) -> T:
@@ -1417,6 +1505,10 @@ def ck_tuple(c: Check) -> Check:
 
     def ck(x: object) -> object:
         if type(x) is not tuple:
+            # an array a consuming function returned (`Held`): generated
+            # code made every element in it
+            if type(x) is Held:
+                return cast(object, x)
             _bad("a List/Array (a tuple)", x)
         xs = cast(tuple[object, ...], x)
         long = pure and len(xs) >= _SEEN_MIN

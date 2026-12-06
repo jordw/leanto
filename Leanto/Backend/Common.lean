@@ -15,6 +15,19 @@ namespace Leanto.Backend.Common
 open Lean (Name)
 open Leanto.IR
 
+/-! ## Consuming entry points -/
+
+/-- A consuming entry point's (Leanto/Own.lean, `consumeWrapper`: its body
+returns `consume_ret`) Lean name and what it consumes, from its doc (`Lean:
+`step`, consuming `s`: …`): `(step, ", consuming `s`: …")`. -/
+def consumeDoc? (f : FnDecl) : Option (String × String) := do
+  let d ← f.doc
+  let some (.return_ (.prim "consume_ret" _)) := f.body.getLast? | none
+  let rest ← (d.dropPrefix? "Lean: `").map (·.toString)
+  match rest.splitOn "`" with
+  | l :: ms => some (l, "`".intercalate ms)
+  | [] => none
+
 /-! ## Names (were in the TypeScript backend) -/
 
 def sanitize (s : String) : String :=

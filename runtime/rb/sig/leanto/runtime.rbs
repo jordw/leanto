@@ -20,6 +20,17 @@ module Leanto
 
     def self.require_version!: (String generated_by) -> void
 
+    # A value passed to a consuming function (`step_consume`) again, seen
+    # by the development checks (`LEANTO_DEV=1`).
+    class ConsumedError < StandardError
+      def initialize: (String what) -> void
+    end
+
+    # Whether the development checks of consuming functions are on, and
+    # turning them on or off.
+    def self.dev_checks: () -> bool
+    def self.dev_checks=: (bool) -> bool
+
     # Lean's `Except ε α`: `Ok[A] | Err[E]`.
     class Ok[A] < ::Data
       attr_reader value: A

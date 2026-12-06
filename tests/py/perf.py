@@ -8,6 +8,21 @@ import time
 from pathlib import Path
 
 from gen.fixtures import cases as C
+from gen.fixtures import host_step as HS
+
+
+def host_step(n: int) -> int:
+    """`perf.hostStep`: a state machine fed one event per call through its
+    consuming entry point (Lean's `perf.hostStep` is the same loop inside
+    Lean)."""
+    s = HS.Log(log=(), count=0)
+    for i in range(1, n + 1):
+        s = HS.step_consume(s, i)
+    return len(s.log) + s.count
+
+
+# benchmarks host code drives itself
+HOST = {"hostStep": host_step}
 
 
 def sample(w: str, n: int) -> float:
@@ -16,8 +31,9 @@ def sample(w: str, n: int) -> float:
     k = 0
     now = start
     sink = 0
+    host = HOST.get(w)
     while k == 0 or now - start < 0.02:
-        sink += len(C.run(f"perf.{w}", str(n)))
+        sink += host(n) if host is not None else len(C.run(f"perf.{w}", str(n)))
         k += 1
         now = time.perf_counter()
     if sink == 0:

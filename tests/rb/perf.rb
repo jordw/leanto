@@ -3,6 +3,18 @@
 # `bench<TAB>n<TAB>seconds per call` for every size in tests/perf/benches.tsv.
 # Not a test file (bin/test loads *_test.rb only).
 require_relative "gen/fixtures/cases"
+require_relative "gen/fixtures/host_step"
+
+# Benchmarks host code drives itself: `perf.hostStep`, a state machine fed
+# one event per call through its consuming entry point (Lean's
+# `perf.hostStep` is the same loop inside Lean).
+HOST = {
+  "hostStep" => lambda do |n|
+    s = Fixtures::HostStep::Log.new(log: [], count: 0)
+    (1..n).each { |i| s = Fixtures::HostStep.step_consume(s, i) }
+    s.log.length + s.count
+  end
+}.freeze
 
 def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
@@ -12,8 +24,9 @@ def sample(w, n)
   k = 0
   now = start
   sink = 0
+  host = HOST[w]
   while k.zero? || now - start < 0.02
-    sink += Fixtures::Cases.run("perf.#{w}", n.to_s).length
+    sink += host ? host.(n) : Fixtures::Cases.run("perf.#{w}", n.to_s).length
     k += 1
     now = clock
   end
