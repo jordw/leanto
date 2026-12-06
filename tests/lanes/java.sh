@@ -1,5 +1,6 @@
 # Lane java: javac -Xlint:all -Werror over the generated code, over
-# Fixtures.JavaTypeVars (generated on its own) and the tests; the JUnit 5
+# Fixtures.JavaTypeVars (generated on its own) and the tests; Error Prone's
+# default checks over both generated trees; the JUnit 5
 # tests; two libraries generated with different --package prefixes on one
 # classpath (tests/java/packages).
 . tests/lanes/lib.sh
@@ -9,6 +10,20 @@ rm -rf "$S/jout" "$S/jtvout"
 jc -d "$S/jout" $(find tests/java/gen -name "*.java" | sort)
 jc -d "$S/jtvout" $(find "$S/gen/javatv" -name "*.java" | sort)
 jc -cp "$S/jout:$JUNIT_JAR" -d "$S/jout" tests/java/*.java
+step "Error Prone (default checks, -Werror) over the generated code"
+# a javac plugin: javac's internals opened to it (errorprone.info/docs/installation)
+ep() {
+  javac $(for p in api file main model parser processing tree util code comp; do
+      printf -- '-J--add-exports=jdk.compiler/com.sun.tools.javac.%s=ALL-UNNAMED ' "$p"; done) \
+    -J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED \
+    -J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED \
+    -XDcompilePolicy=simple --should-stop=ifError=FLOW -XDaddTypeAnnotationsToSymbol=true \
+    -processorpath "$ERRORPRONE_PATH" -Xplugin:ErrorProne \
+    --release 21 -Xlint:all -Werror -encoding UTF-8 "$@"
+}
+rm -rf "$S/jep" "$S/jtvep"
+ep -d "$S/jep" $(find tests/java/gen -name "*.java" | sort)
+ep -d "$S/jtvep" $(find "$S/gen/javatv" -name "*.java" | sort)
 step "junit"
 java -jar /opt/junit/junit-platform-console-standalone.jar execute --class-path "$S/jout" \
   --scan-class-path --fail-if-no-tests --disable-banner --disable-ansi-colors --details=summary

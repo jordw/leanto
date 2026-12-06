@@ -128,7 +128,7 @@ What the generated code (and its runtime) needs, for each `--to`:
 | `rb` | Ruby 3.2+ | `required_ruby_version` in runtime/rb/leanto-runtime.gemspec; [ruby.md](ruby.md) |
 | `go` | Go 1.23+ | `go 1.23` in the generated `go.mod`; [go.md](go.md) |
 | `rs` | Rust 1.88+ | `rust-version = "1.88"` in the generated `Cargo.toml` |
-| `java` | Java 21+ (generated code and the runtime jar) | `--release 21` in runtime/java/pom.xml; [limitations.md](limitations.md) |
+| `java` | Java 21+ (generated code and the runtime jar) | `--release 21` in runtime/java/pom.xml; [java.md](java.md) |
 
 leanto itself needs exactly Lean v4.36.0 (above).
 
@@ -677,6 +677,9 @@ leanto: shout(s): 'caf\udce9' is not a String: it has a lone surrogate (U+DCE9 a
 
 ### Several Java libraries in one application
 
+The whole Java API (types, names, numbers, pairs, JSON, packaging,
+checkers): [java.md](java.md).
+
 Java packages are global to a classpath. By default the generated packages
 are named after your Lean modules (`billing`, `examples`), the Lean library
 helpers a library uses go into class `lean.Lean`, and the runtime into
@@ -725,18 +728,18 @@ a result Lean cannot:
 
 ```java
 JavaHost.natFact(BigInteger.valueOf(-1));
-// IllegalArgumentException: Fixtures.JavaHost.natFact argument n: -1 is not a Nat (it is negative)
+// IllegalArgumentException: Fixtures.JavaHost.natFact argument #1 n: -1 is not a Nat (it is negative)
 new JavaHost.Reading(BigInteger.valueOf(3), "t", List.of(), Optional.empty());
 // IllegalArgumentException: Fixtures.JavaHost.Reading.slot: 3 is not a Fin 3
 JavaHost.strLen(null);
-// NullPointerException: Fixtures.JavaHost.strLen argument s is null (Lean values are never null)
+// NullPointerException: Fixtures.JavaHost.strLen argument #1 s is null (Lean values are never null)
 ```
 
 Checked: `Nat` (not negative), `UInt8`/`UInt16`/`UInt32` (in range), `Char`
 (a Unicode scalar value), `String` (no lone surrogate), `Nat53`/`Int53`,
 `Fin n` and `Vector α n` fields, and null anywhere. Calls inside generated
 code skip the checks (an exported `f` is a public entry that checks and
-calls `f_unchecked`), so they cost your calls only, about O(1) per argument
+calls its body, `fUnchecked`), so they cost your calls only, about O(1) per argument
 (O(n) the first time a list or string of yours comes in). Not checked: a
 structure's proof fields (decode it with its codec, which checks them), a
 `Fin n` parameter of a function, scalars inside a value of a type parameter

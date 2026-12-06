@@ -99,19 +99,19 @@ class HostChecksTest {
   void scalarsOutsideTheirLeanTypeAreRefused() throws IOException {
     // Lean: natFact n is true for every Nat; Java gave false for -1
     assertEquals(true, cases().get("natFact [0]").get("result"));
-    invalid("Fixtures.JavaHost.natFact argument n: -1 is not a Nat", () -> JavaHost.natFact(n(-1)));
-    invalid("Fixtures.JavaHost.u8Fact argument x: 300 is not a UInt8", () -> JavaHost.u8Fact(300));
-    invalid("Fixtures.JavaHost.u8Fact argument x: -1 is not a UInt8", () -> JavaHost.u8Fact(-1));
-    invalid("Fixtures.JavaHost.u16Fact argument x: 65536 is not a UInt16", () -> JavaHost.u16Fact(65536));
-    invalid("Fixtures.JavaHost.charFact argument c: U+D800 is not a Char", () -> JavaHost.charFact(0xD800));
-    invalid("Fixtures.JavaHost.charFact argument c: U+DFFF is not a Char", () -> JavaHost.charFact(0xDFFF));
-    invalid("Fixtures.JavaHost.charFact argument c: U+110000 is not a Char", () -> JavaHost.charFact(0x110000));
-    invalid("Fixtures.JavaHost.charFact argument c: U+FFFFFFFF is not a Char", () -> JavaHost.charFact(-1));
-    invalid("Fixtures.JavaHost.strLen argument s: a string with a lone surrogate", () -> JavaHost.strLen("a\uD800b"));
-    invalid("Fixtures.JavaHost.strLen argument s: a string with a lone surrogate",
+    invalid("Fixtures.JavaHost.natFact argument #1 n: -1 is not a Nat", () -> JavaHost.natFact(n(-1)));
+    invalid("Fixtures.JavaHost.u8Fact argument #1 x: 300 is not a UInt8", () -> JavaHost.u8Fact(300));
+    invalid("Fixtures.JavaHost.u8Fact argument #1 x: -1 is not a UInt8", () -> JavaHost.u8Fact(-1));
+    invalid("Fixtures.JavaHost.u16Fact argument #1 x: 65536 is not a UInt16", () -> JavaHost.u16Fact(65536));
+    invalid("Fixtures.JavaHost.charFact argument #1 c: U+D800 is not a Char", () -> JavaHost.charFact(0xD800));
+    invalid("Fixtures.JavaHost.charFact argument #1 c: U+DFFF is not a Char", () -> JavaHost.charFact(0xDFFF));
+    invalid("Fixtures.JavaHost.charFact argument #1 c: U+110000 is not a Char", () -> JavaHost.charFact(0x110000));
+    invalid("Fixtures.JavaHost.charFact argument #1 c: U+FFFFFFFF is not a Char", () -> JavaHost.charFact(-1));
+    invalid("Fixtures.JavaHost.strLen argument #1 s: a string with a lone surrogate", () -> JavaHost.strLen("a\uD800b"));
+    invalid("Fixtures.JavaHost.strLen argument #1 s: a string with a lone surrogate",
         () -> JavaHost.strLen("x".repeat(100) + "\uDC00"));
-    refused(NullPointerException.class, "Fixtures.JavaHost.natFact argument n is null", () -> JavaHost.natFact(null));
-    refused(NullPointerException.class, "Fixtures.JavaHost.strLen argument s is null", () -> JavaHost.strLen(null));
+    refused(NullPointerException.class, "Fixtures.JavaHost.natFact argument #1 n is null", () -> JavaHost.natFact(null));
+    refused(NullPointerException.class, "Fixtures.JavaHost.strLen argument #1 s is null", () -> JavaHost.strLen(null));
     // a surrogate pair is one Char: fine
     assertEquals(cases().get("strLen [é😀]").get("result"), JavaHost.strLen("é😀").toString());
   }
@@ -121,20 +121,20 @@ class HostChecksTest {
     List<Optional<Pair<BigInteger, Long>>> xs = new ArrayList<>();
     xs.add(Optional.of(new Pair<>(n(1), 2L)));
     xs.add(Optional.of(new Pair<>(n(-3), 2L)));
-    invalid("Fixtures.JavaHost.nestedSum argument xs[_].some.1: -3 is not a Nat", () -> JavaHost.nestedSum(xs));
+    invalid("Fixtures.JavaHost.nestedSum argument #1 xs[_].some.1: -3 is not a Nat", () -> JavaHost.nestedSum(xs));
     // an immutable list is checked too (once: then it is wrapped as a list leanto built)
-    invalid("Fixtures.JavaHost.nestedSum argument xs[_].some.2: 256 is not a UInt8",
+    invalid("Fixtures.JavaHost.nestedSum argument #1 xs[_].some.2: 256 is not a UInt8",
         () -> JavaHost.nestedSum(List.of(Optional.of(new Pair<>(n(1), 256L)))));
     List<Optional<Pair<BigInteger, Long>>> withNull = new ArrayList<>();
     withNull.add(null);
-    refused(NullPointerException.class, "Fixtures.JavaHost.nestedSum argument xs[_] is null",
+    refused(NullPointerException.class, "Fixtures.JavaHost.nestedSum argument #1 xs[_] is null",
         () -> JavaHost.nestedSum(withNull));
     HashMap<String, BigInteger> m = new HashMap<>();
     m.put("a", n(-1));
-    invalid("Fixtures.JavaHost.mapSum argument m[_]: -1 is not a Nat", () -> JavaHost.mapSum(m));
+    invalid("Fixtures.JavaHost.mapSum argument #1 m[_]: -1 is not a Nat", () -> JavaHost.mapSum(m));
     HashMap<String, BigInteger> k = new HashMap<>();
     k.put("\uD800", n(1));
-    invalid("Fixtures.JavaHost.mapSum argument m (a key): a string with a lone surrogate", () -> JavaHost.mapSum(k));
+    invalid("Fixtures.JavaHost.mapSum argument #1 m (a key): a string with a lone surrogate", () -> JavaHost.mapSum(k));
   }
 
   @Test
@@ -187,9 +187,9 @@ class HostChecksTest {
     BiFunction<BigInteger, Long, BigInteger> f = JavaHost.adder2(n(1));
     assertEquals(cases().get("adder2 [1, 2, 3]").get("result"), f.apply(n(2), 3L).toString());
     // each step checks its own arguments
-    invalid("Fixtures.JavaHost.adder argument k: -1 is not a Nat", () -> JavaHost.adder(n(-1)));
-    invalid("Fixtures.JavaHost.adder argument x: -4 is not a Nat", () -> add3.apply(n(-4)));
-    invalid("Fixtures.JavaHost.adder2 argument y: 256 is not a UInt8", () -> f.apply(n(2), 256L));
+    invalid("Fixtures.JavaHost.adder argument #1 k: -1 is not a Nat", () -> JavaHost.adder(n(-1)));
+    invalid("Fixtures.JavaHost.adder argument #2 x: -4 is not a Nat", () -> add3.apply(n(-4)));
+    invalid("Fixtures.JavaHost.adder2 argument #3 y: 256 is not a UInt8", () -> f.apply(n(2), 256L));
     // a definition by pattern matching stays a function of its argument
     assertEquals(cases().get("halve [9]").get("result"), JavaHost.halve(n(9)).toString());
   }

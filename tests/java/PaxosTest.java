@@ -33,8 +33,8 @@ class PaxosTest {
       Paxos.Config cfg = new Paxos.Config(big(r.get("size")), big(r.get("dropPct")), big(r.get("timeoutPct")));
       Paxos.Cluster c = Paxos.simulate(cfg, Long.parseUnsignedLong((String) r.get("seed")), big(r.get("steps")));
       Map<String, Object> actual = new LinkedHashMap<>();
-      actual.put("chosen", Paxos.Cluster_chosen(c).stream().map(o -> o.orElse(null)).toList());
-      actual.put("agrees", Paxos.Cluster_agrees(c));
+      actual.put("chosen", Paxos.clusterChosen(c).stream().map(o -> o.orElse(null)).toList());
+      actual.put("agrees", Paxos.clusterAgrees(c));
       actual.put("delivered", c.delivered().toString());
       actual.put("dropped", c.dropped().toString());
       actual.put("inflight", String.valueOf(c.inflight().size()));
@@ -52,7 +52,7 @@ class PaxosTest {
     for (long seed = 0; seed < 500; seed++) {
       Paxos.Cluster c = Paxos.simulate(cfg, seed, T.n(600));
       final long s = seed;
-      assertTrue(Paxos.Cluster_agrees(c), () -> "seed " + s + ": " + Paxos.Cluster_chosen(c));
+      assertTrue(Paxos.clusterAgrees(c), () -> "seed " + s + ": " + Paxos.clusterChosen(c));
     }
   }
 }

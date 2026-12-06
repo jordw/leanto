@@ -37,11 +37,11 @@ class RaftTest {
 
   static Map<String, Object> summary(Raft.Cluster c) {
     Map<String, Object> s = new LinkedHashMap<>();
-    s.put("leaders", Raft.Cluster_leaders(c).stream()
+    s.put("leaders", Raft.clusterLeaders(c).stream()
         .map(p -> List.of(p.fst().toString(), p.snd().toString())).toList());
     s.put("terms", c.nodes().stream().map(n -> n.currentTerm().toString()).toList());
     s.put("committed", c.nodes().stream()
-        .map(n -> Raft.Node_committed(n).stream().map(e -> e.term() + ":" + e.cmd()).toList()).toList());
+        .map(n -> Raft.nodeCommitted(n).stream().map(e -> e.term() + ":" + e.cmd()).toList()).toList());
     s.put("logSizes", c.nodes().stream().map(n -> String.valueOf(n.log().size())).toList());
     s.put("delivered", c.delivered().toString());
     s.put("dropped", c.dropped().toString());
@@ -51,10 +51,10 @@ class RaftTest {
     s.put("requests", c.requests().toString());
     s.put("inflight", String.valueOf(c.inflight().size()));
     s.put("finalSeed", Long.toUnsignedString(c.seed()));
-    s.put("electionSafety", Raft.Cluster_electionSafety(c));
-    s.put("logMatching", Raft.Cluster_logMatching(c));
-    s.put("stateMachineSafety", Raft.Cluster_stateMachineSafety(c));
-    s.put("leaderCompleteness", Raft.Cluster_leaderCompleteness(c));
+    s.put("electionSafety", Raft.clusterElectionSafety(c));
+    s.put("logMatching", Raft.clusterLogMatching(c));
+    s.put("stateMachineSafety", Raft.clusterStateMachineSafety(c));
+    s.put("leaderCompleteness", Raft.clusterLeaderCompleteness(c));
     return s;
   }
 

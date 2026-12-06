@@ -40,12 +40,12 @@ class SemverTest {
     out.put("patch", v.patch().toString());
     out.put("pre", v.pre().stream().map(SemverTest::ident).toList());
     out.put("build", v.build());
-    out.put("printed", Semver.Version_toString(v));
+    out.put("printed", Semver.versionToString(v));
     return out;
   }
 
   static Semver.Version parsed(Object s) {
-    Optional<Semver.Version> v = Semver.Version_parse((String) s);
+    Optional<Semver.Version> v = Semver.versionParse((String) s);
     assertTrue(v.isPresent(), s + " parses");
     return v.get();
   }
@@ -55,7 +55,7 @@ class SemverTest {
     List<Map<String, Object>> cs = cases("parse");
     assertEquals(69, cs.size());
     for (Map<String, Object> c : cs) {
-      Object got = Semver.Version_parse((String) c.get("input")).map(SemverTest::json).orElse(null);
+      Object got = Semver.versionParse((String) c.get("input")).map(SemverTest::json).orElse(null);
       assertEquals(c.get("result"), got, String.valueOf(c.get("input")));
     }
   }
@@ -65,7 +65,7 @@ class SemverTest {
     List<Map<String, Object>> cs = cases("compare");
     assertEquals(1024, cs.size());
     for (Map<String, Object> c : cs) {
-      assertEquals(c.get("result"), Semver.Version_compare(parsed(c.get("a")), parsed(c.get("b"))).name(),
+      assertEquals(c.get("result"), Semver.versionCompare(parsed(c.get("a")), parsed(c.get("b"))).name(),
           c.get("a") + " vs " + c.get("b"));
     }
   }
@@ -73,7 +73,7 @@ class SemverTest {
   @Test
   void ranges() throws IOException {
     for (Map<String, Object> c : cases("ranges")) {
-      assertEquals(c.get("valid"), Semver.Range_parse((String) c.get("range")).isPresent(), String.valueOf(c.get("range")));
+      assertEquals(c.get("valid"), Semver.rangeParse((String) c.get("range")).isPresent(), String.valueOf(c.get("range")));
     }
     List<Map<String, Object>> cs = cases("satisfies");
     assertEquals(999, cs.size());

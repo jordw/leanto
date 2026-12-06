@@ -16,7 +16,7 @@ public final class Conformance {
     for (Object o : vectors) {
       Map<?, ?> v = (Map<?, ?>) o;
       String seed = (String) v.get("seed"), steps = (String) v.get("steps");
-      String got = Sim.Run_summary(Sim.simulate(Long.parseUnsignedLong(seed),
+      String got = Sim.runSummary(Sim.simulate(Long.parseUnsignedLong(seed),
           new BigInteger((String) v.get("failPct")), new BigInteger(steps)));
       if (!got.equals(v.get("summary"))) {
         System.err.println("billing: seed " + seed + ", " + steps + " steps differs from Lean");

@@ -119,6 +119,36 @@ def member (n : String) : String :=
   let s := Common.sanitize n
   if keywords.contains s || objectMethods.contains s || s == "CODEC" then s ++ "_" else s
 
+/-- `URL` → `url`, `HTTPServer` → `httpServer`, `State` → `state`: the
+leading capitals of a name made lower case, as Java writes an acronym at
+the start of a lowerCamelCase name. -/
+def lowerLead (s : String) : String :=
+  let cs := s.toList
+  let run := (cs.takeWhile Char.isUpper).length
+  let rest := cs.drop run
+  -- `HTTPServer`: the `S` starts the next word
+  let k := if run > 1 && (rest.head?.map Char.isLower).getD false then run - 1 else run
+  String.ofList ((cs.take k).map Char.toLower ++ cs.drop k)
+
+/-- A function's identifier: lowerCamelCase across its namespace, as Java
+names a method (`State.empty` → `stateEmpty`, `URL.parse` → `urlParse`),
+where `Common.declIdent` joins the parts with `_` (`State_empty`). A name
+with one part keeps `declIdent`'s spelling; so does a compiler
+specialisation (`_at_`) and a private library name (`_private…`), which host
+code never calls. -/
+def fnIdent (mod n : Name) : String :=
+  let base := Common.declIdent mod n
+  if n.components.contains `_at_ then base else
+  let rel := match (Common.modPrefixes mod).find? (fun p => p.isPrefixOf n && n != p) with
+    | some p => n.replacePrefix p .anonymous
+    | none => n
+  let parts := rel.components.map fun c => if c == `_boxed then "at" else Common.sanitize c.toString
+  match parts with
+  | [] | [_] => base
+  | p :: rest =>
+    if p.startsWith "_" || p.isEmpty then base
+    else lowerLead p ++ String.join (rest.map String.capitalize)
+
 def pascal (s : String) : String :=
   let s := Common.sanitize s
   match s.toList with
@@ -203,6 +233,10 @@ structure Ctx where
   tyAvoid : Std.HashSet String := {}
   /-- Locals of the current function that are reassigned (not effectively final). -/
   mutable : Std.HashSet String := {}
+  /-- Boolean locals (never reassigned) whose value the enclosing `if` has
+  decided: `if (x) { return x; }` is written `return true` (Error Prone:
+  AlreadyChecked). -/
+  known : Std.HashMap String Bool := {}
   /-- Types that get a JSON codec (no function inside; codecs on). -/
   codable : Std.HashSet Name := {}
   /-- The module's visibility (`IR.Module.hidden`, `shared`). -/
@@ -283,7 +317,7 @@ def useSymbol (n : Name) : PM String := do
     if s.module == ctx.module && !(s.isType && (ctx.scope.contains s.ident || (← get).taken.contains s.ident)) then
       return s.ident
     else return s!"{← classRef s.module}.{s.ident}"
-  | none => return escape (Common.declIdent ctx.module n)
+  | none => return escape (fnIdent ctx.module n)
 
 def addLocal (n : String) (t : Ty) (boxed : Bool := false) : PM Unit :=
   modify fun st => { st with locals := st.locals.insert n (t, boxed) }
@@ -490,7 +524,10 @@ partial def typeParamsOf (t : Name) : PM (List String) := do
 
 partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
   match e with
-  | .var n => return (localId n, 20)
+  | .var n =>
+    match (← read).known[n]? with
+    | some b => return (toString b, 20)
+    | none => return (localId n, 20)
   | .lit (.nat n) =>
     match ty with
     | some (.uint b) => return (longLit n b, 20)
@@ -622,7 +659,17 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "nat_eq", [a, b] | "int_eq", [a, b] => method a "equals" [b] [.nat, .nat]
   | "string_eq", [a, b] => method a "equals" [b]
   | "enum_eq", [a, b] => return (s!"{← expr a 10} == {← expr b 10}", 9)
-  | "bool_eq", [a, b] => return (s!"{← unboxed a "boolean" .bool} == {← unboxed b "boolean" .bool}", 9)
+  | "bool_eq", [a, b] =>
+    -- `y == x` with `x` known (above): `y`, or `!y`
+    let lit? (e : IR.Expr) : PM (Option Bool) := do
+      match e with
+      | .lit (.bool v) => return some v
+      | .var n => return (← read).known[n]?
+      | _ => return none
+    match ← lit? b, ← lit? a with
+    | some v, _ => if v then exprP a (some .bool) else return (s!"!{← expr a 17 (some .bool)}", 17)
+    | none, some v => if v then exprP b (some .bool) else return (s!"!{← expr b 17 (some .bool)}", 17)
+    | none, none => return (s!"{← unboxed a "boolean" .bool} == {← unboxed b "boolean" .bool}", 9)
   | "nat_lt", [a, b] | "int_lt", [a, b] => bigCmp a b "<"
   | "nat_le", [a, b] | "int_le", [a, b] => bigCmp a b "<="
   | "bool_not", [.prim "enum_eq" [a, b]] => return (s!"{← expr a 10} != {← expr b 10}", 9)
@@ -631,7 +678,12 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
     else return (s!"!{← expr (.prim cmp [a, b]) 17}", 17)
   | "bool_not", [a] => return (s!"!{← expr a 17}", 17)
   | "bool_and", [a, b] => return (s!"{← expr a 5} && {← expr b 6}", 5)
-  | "bool_or", [a, b] => return (s!"{← expr a 4} || {← expr b 5}", 4)
+  | "bool_or", [a, b] =>
+    -- an `&&` inside `||` in parentheses, as Error Prone asks (OperatorPrecedence)
+    let side (e : IR.Expr) (p : Nat) : PM String := do
+      let (s, q) ← exprP e none
+      return if q == 5 then s!"({s})" else paren q p s
+    return (s!"{← side a 4} || {← side b 5}", 4)
   | "string_append", [a, b] => return (s!"{← expr a 14} + {← expr b 15}", 14)
   -- an operand of a comparison promotes to `int`: a literal needs no cast
   | "char_eq", [a, b] => return (s!"{← charOpnd a true} == {← charOpnd b true}", 9)
@@ -845,10 +897,26 @@ partial def mapTys (ty : Option Ty) : List Ty :=
 -- Statements
 
 partial def block (b : List Stmt) (ind : Nat) : PM String := do
-  let mut out := ""
-  for s in b do
-    out := out ++ (← stmt s ind)
-  return out
+  match b with
+  | [] => return ""
+  | s :: rest =>
+    let out ← stmt s ind
+    -- after `if (x) { …return }`, the rest of the block knows `x` is false
+    -- (Error Prone: AlreadyChecked; `known`)
+    let fact : Option (String × Bool) ← match s with
+      | .if_ c t e =>
+        let mutable := (← read).mutable
+        let f := match c with
+          | .var n => if mutable.contains n then none else some (n, true)
+          | .prim "bool_not" [.var n] => if mutable.contains n then none else some (n, false)
+          | _ => none
+        pure (match f with
+          | some (n, tv) => if leaves t then some (n, !tv) else if leaves e then some (n, tv) else none
+          | none => none)
+      | _ => pure none
+    match fact with
+    | some (n, v) => return out ++ (← withReader (fun ctx => { ctx with known := ctx.known.insert n v }) (block rest ind))
+    | none => return out ++ (← block rest ind)
 
 /-- The expressions a statement evaluates itself (not those of nested blocks). -/
 partial def ownExprs : Stmt → List IR.Expr
@@ -884,6 +952,21 @@ partial def captureCopies (s : Stmt) (ind : Nat) : PM (String × Stmt) := do
     sub := sub.insert x (.var c)
   return (out, mapOwn (substExpr {} sub) s)
 
+/-- A loop body without the `continue`s that end it: each is the last
+statement on its path, so falling off the end of the body repeats the loop
+just as well, and Error Prone flags them (RedundantControlFlow). Only tail
+positions are touched: the last statement, and the tails of an `if`'s
+branches or a `match`'s arms in that place (`switch` arms are arrow arms,
+which never fall through). -/
+partial def dropTailContinue (b : List Stmt) : List Stmt :=
+  match b.getLast? with
+  | some .continue_ => b.dropLast
+  | some (.if_ c t e) => b.dropLast ++ [.if_ c (dropTailContinue t) (dropTailContinue e)]
+  | some (.match_ d t arms dflt) =>
+    b.dropLast ++ [.match_ d t (arms.map fun | .mk c bs body => .mk c bs (dropTailContinue body))
+      (dflt.map dropTailContinue)]
+  | _ => b
+
 partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind }) do
   let pad := padOf ind
   let (pre, s) ← captureCopies s ind
@@ -901,7 +984,7 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
     | .continue_ => pure s!"{pad}continue;\n"
     | .return_ e => do pure s!"{pad}return {← expr e 0 (← read).ret};\n"
     | .unreachable_ => do pure s!"{pad}throw {← rt "unreachable"}();\n"
-    | .loop b => do pure s!"{pad}while (true) \{\n{← block b (ind + 1)}{pad}}\n"
+    | .loop b => do pure s!"{pad}while (true) \{\n{← block (dropTailContinue b) (ind + 1)}{pad}}\n"
     | .if_ c t e => do pure s!"{pad}{← ifChain c t e ind}\n"
     | .match_ d t arms dflt => matchStmt d t arms dflt ind
   return pre ++ body
@@ -926,13 +1009,27 @@ partial def assign (ts : List (String × IR.Expr)) (ind : Nat) : PM String := do
 
 partial def ifChain (c : IR.Expr) (t e : List Stmt) (ind : Nat) : PM String := do
   let pad := padOf ind
+  -- what each branch knows of a boolean local the condition tests
+  let fact : Option (String × Bool) ← do
+    let mutable := (← read).mutable
+    match c with
+    | .var n => pure (if mutable.contains n then none else some (n, true))
+    | .prim "bool_not" [.var n] => pure (if mutable.contains n then none else some (n, false))
+    | _ => pure none
+  let knowing (v : Bool) (b : List Stmt) : PM String :=
+    match fact with
+    | some (n, tv) => withReader (fun ctx => { ctx with known := ctx.known.insert n (tv == v) }) (block b (ind + 1))
+    | none => block b (ind + 1)
   if t.isEmpty && !e.isEmpty then
-    return s!"if ({← expr (.prim "bool_not" [c]) 0 (some .bool)}) \{\n{← block e (ind + 1)}{pad}}"
-  let head := s!"if ({← expr c 0 (some .bool)}) \{\n{← block t (ind + 1)}{pad}}"
+    return s!"if ({← expr (.prim "bool_not" [c]) 0 (some .bool)}) \{\n{← knowing false e}{pad}}"
+  let head := s!"if ({← expr c 0 (some .bool)}) \{\n{← knowing true t}{pad}}"
   match e with
   | [] => return head
-  | [.if_ c2 t2 e2] => return s!"{head} else {← ifChain c2 t2 e2 ind}"
-  | _ => return s!"{head} else \{\n{← block e (ind + 1)}{pad}}"
+  | [.if_ c2 t2 e2] =>
+    match fact with
+    | some (n, tv) => return s!"{head} else {← withReader (fun ctx => { ctx with known := ctx.known.insert n !tv }) (ifChain c2 t2 e2 ind)}"
+    | none => return s!"{head} else {← ifChain c2 t2 e2 ind}"
+  | _ => return s!"{head} else \{\n{← knowing false e}{pad}}"
 
 /-- `T l = access;` for each bound field the body uses. -/
 partial def binds (bs : List (String × String)) (body : List Stmt) (access : String → PM String)
@@ -969,6 +1066,60 @@ partial def recordPattern (cls : String) (fields : List Field) (generic : Field 
     | none => pure s!"var {← fresh "unused"}"
   return s!"{cls}({", ".intercalate comps})"
 
+/-- Does every path through `b` leave it (`return`, `throw`, `continue`)? -/
+partial def leaves (b : List Stmt) : Bool :=
+  match b.getLast? with
+  | some (.return_ _) | some .unreachable_ | some .continue_ => true
+  | some (.if_ _ t e) => leaves t && leaves e
+  | some (.match_ _ _ arms d) =>
+    arms.all (fun | .mk _ _ ab => leaves ab) && (d.map leaves).getD true
+  | _ => false
+
+/-- Does `b` leave its block other than by falling off its end (a
+`return`, a `continue`, a loop)? A block that does cannot be an arm of a
+`switch` expression. -/
+partial def jumps (b : List Stmt) : Bool :=
+  b.any fun
+    | .return_ _ | .continue_ | .loop _ => true
+    | .if_ _ t e => jumps t || jumps e
+    | .match_ _ _ arms d => arms.any (fun | .mk _ _ ab => jumps ab) || (d.map jumps).getD false
+    | _ => false
+
+/-- How a `match` on `ty` can be written as one `switch` expression, which
+Error Prone asks for (RefactorSwitch): `some none` when every arm ends
+in a `return` (`return switch`), `some (some v)` when every arm ends by
+assigning `v` (`v = switch`), arms that only throw aside. An arm may run
+statements first (a block that `yield`s), or be such a `match` itself (a
+nested `switch`). Only a `switch` on a union, an enum or an `Except`. -/
+partial def switchMode (ty : Ty) (arms : List Arm) (dflt : Option (List Stmt)) :
+    PM (Option (Option String)) := do
+  let switchable ← match ty with
+    | .except .. => pure true
+    | .named n _ => pure (match (← read).types[n]? with
+        | some (.union ..) | some (.enum ..) => true
+        | _ => false)
+    | _ => pure false
+  if !switchable || arms.isEmpty then return none
+  let ks ← ((arms.map fun (a : Arm) => match a with | .mk _ _ ab => ab) ++ dflt.toList).mapM armKind
+  if ks.contains "no" then return none
+  let real := ks.filter (· != "any")
+  match real.head? with
+  | none => return none
+  | some k =>
+    if !real.all (· == k) then return none
+    return some (if k == "ret" then none else some (k.drop 4).toString)
+
+/-- `ret`, `asg:<v>`, `any` (throws) or `no` (see `switchMode`). -/
+partial def armKind (b : List Stmt) : PM String := do
+  if let [.match_ _ ty arms d] := b then
+    if (← switchMode ty arms d) == some none then return "ret"
+  if jumps b.dropLast then return "no"
+  match b.getLast? with
+  | some (.return_ _) => return "ret"
+  | some (.assign [(v, _)]) => return s!"asg:{v}"
+  | some .unreachable_ => return "any"
+  | _ => return "no"
+
 partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (List Stmt))
     (ind : Nat) : PM String := do
   let pad := padOf ind
@@ -982,11 +1133,38 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     let partB := s!"{← binds bsB bodyB accessB tyB (ind + 1)}{← block bodyB (ind + 1)}"
     return s!"{pad}if ({cond}) \{\n{partA}{pad}} else \{\n{partB}{pad}}\n"
   let none' : String → Ty := fun _ => .unit
+  -- one `switch` expression where it can be (`switchMode`)
+  let mode ← switchMode t arms dflt
+  let head := match mode with
+    | some none => s!"{pad}return switch ({x}) \{\n"
+    | some (some v) => s!"{pad}{localId v} = switch ({x}) \{\n"
+    | none => s!"{pad}switch ({x}) \{\n"
+  let close := if mode.isSome then s!"{pad}};\n" else s!"{pad}}\n"
+  let pad2 := pad1 ++ "  "
+  -- an arm of the expression: its value, or a block that yields it
+  let armBody (b : List Stmt) : PM String := do
+    if let [.match_ d2 t2 a2 df2] := b then
+      if mode == some none then
+        let s ← matchStmt d2 t2 a2 df2 (ind + 1)
+        -- `return switch (…) {…};` without its `return ` and `;`
+        let cs := s.toList.drop (pad1.length + "return ".length)
+        return String.ofList (cs.take (cs.length - 2)) ++ ";"
+    let last ← match b.getLast? with
+      | some (.return_ e) => pure s!"yield {← expr e 1 (← read).ret}"
+      | some (.assign [(v, e)]) => pure s!"yield {← expr e 1 (((← get).locals[v]?).map (·.1))}"
+      | _ => pure s!"throw {← rt "unreachable"}()"
+    let init := b.dropLast
+    if init.isEmpty then
+      return ((last.dropPrefix "yield ").toString) ++ ";"
+    return s!"\{\n{← block init (ind + 2)}{pad2}{last};\n{pad1}}"
   let arm (pat : String) (b : List Stmt) : PM String := do
+    if mode.isSome then return s!"{pad1}case {pat} -> {← armBody b}\n"
     return s!"{pad1}case {pat} -> \{\n{← block b (ind + 2)}{pad1}}\n"
   let dfltArm : PM String := do
     match dflt with
-    | some b => return s!"{pad1}default -> \{\n{← block b (ind + 2)}{pad1}}\n"
+    | some b =>
+      if mode.isSome then return s!"{pad1}default -> {← armBody b}\n"
+      return s!"{pad1}default -> \{\n{← block b (ind + 2)}{pad1}}\n"
     | none => return ""
   match t with
   | .list et =>
@@ -996,12 +1174,12 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
   | .option et => twoWay s!"{x}.isEmpty()" "none" "some" (fun _ => pure "") (fun _ => pure s!"{x}.get()") none' (fun _ => et)
   | .except e a =>
     let res ← rtJdk "Result"
-    let mut out := s!"{pad}switch ({x}) \{\n"
+    let mut out := head
     for .mk c bs b in arms do
       let (cls, f, fty) := if c == "ok" then (s!"{res}.Ok", "value", a) else (s!"{res}.Err", "error", e)
       let pat ← recordPattern cls [{ name := f, ty := fty }] (fun _ => true) (bs.map fun (_, l) => (f, l)) b (·.ty)
       out := out ++ (← arm pat b)
-    return out ++ (← dfltArm) ++ s!"{pad}}\n"
+    return out ++ (← dfltArm) ++ close
   | .named n targs =>
     let decl := (← read).types[n]?
     if arms.isEmpty then
@@ -1019,7 +1197,7 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
         if let some [.return_ e] := dflt then
           out := out ++ s!"{pad1}default -> {← expr e 1 ret};\n"
         return out ++ s!"{pad}};\n"
-      let mut out := s!"{pad}switch ({x}) \{\n"
+      let mut out := head
       for .mk c _ b in arms do
         out := out ++ (← arm (escape (Common.sanitize c)) b)
       match dflt with
@@ -1027,16 +1205,16 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
       | none =>
         let _ := cs
         out := out ++ s!"{pad1}default -> throw {← rt "unreachable"}();\n"
-      return out ++ s!"{pad}}\n"
+      return out ++ close
     | some (.union _ ps cs) =>
       let sub := ps.zip targs
-      let mut out := s!"{pad}switch ({x}) \{\n"
+      let mut out := head
       for .mk c bs b in arms do
         let fields := ((cs.find? (·.name == c)).map (·.fields)).getD []
         let generic (f : Field) : Bool := match f.ty with | .var _ => true | _ => false
         let pat ← recordPattern s!"{tyRef}.{← ctorName n c}" fields generic bs b (substTy sub ·.ty)
         out := out ++ (← arm pat b)
-      return out ++ (← dfltArm) ++ s!"{pad}}\n"
+      return out ++ (← dfltArm) ++ close
     | _ => return s!"{pad}throw {← rt "unreachable"}(); // unsupported match\n"
   | _ => return s!"{pad}throw {← rt "unreachable"}(); // unsupported match\n"
 end
@@ -1103,6 +1281,10 @@ end
 
 /-- Every name bound in a function, lambdas included. -/
 def allNames (b : List Stmt) : Std.HashSet String := namesB {} b
+
+/-- Where generated Javadoc sends a reader for the JSON format: a URL, since
+the host project has no copy of leanto's docs. -/
+def jsonDocUrl : String := "https://github.com/jordw/leanto/blob/main/docs/java.md#json"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -1259,7 +1441,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let ofFn := if ctx.deep.contains d.name then "ofRecursive" else "of"
   let build := s!"{codecT}.{ofFn}(\n" ++ ind 2 ["(v, out) -> {"] ++ ind 3 enc ++ ind 2 ["},", "(j, path) -> {"] ++
     ind 3 dec ++ ind 2 ["});"]
-  let doc := s!"{pad}/** JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5). */\n"
+  let doc := s!"{pad}/** JSON codec of `{tsName}` (Lean `{d.name}`; the format: {jsonDocUrl}). */\n"
   if !ps.isEmpty then
     let args := ", ".intercalate (tvs.map fun v => s!"{codecT}<{v}> c{v}")
     return doc ++ s!"{pad}public static {tp} {codecT}<{selfTy}> codec({args}) \{\n" ++
@@ -1271,9 +1453,20 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   -- an accessor `toJson()` would clash with the method
   let toJson := if fields.any (member ·.name == "toJson") then "" else
     let mods := match d with | .union .. => "default" | _ => "public"
-    s!"\n{pad}/** This value as JSON text (docs/design.md §3.5). */\n" ++
+    s!"\n{pad}/** This value as JSON text ({jsonDocUrl}). */\n" ++
     s!"{pad}{mods} {str} toJson() \{\n{pad}  return CODEC.encode(this);\n{pad}}\n"
-  return doc ++ s!"{pad}public static final {codecT}<{selfTy}> CODEC = {build}" ++ toJson ++
+  -- a union's codec in two private methods, not in lambdas: an initializer
+  -- that names the constructors' records (its subclasses) can deadlock with
+  -- one of them initializing on another thread (Error Prone:
+  -- ClassInitializationDeadlock)
+  let field ← match d with
+    | .union .. =>
+      let jv ← rtJdk "JsonValue"
+      pure (s!"{pad}public static final {codecT}<{selfTy}> CODEC = {codecT}.{ofFn}({selfTy}::encodeJson, {selfTy}::decodeJson);\n\n" ++
+        s!"{pad}private static void encodeJson({selfTy} v, {← lang "StringBuilder"} out) \{\n" ++ ind 1 enc ++ s!"{pad}}\n\n" ++
+        s!"{pad}private static {selfTy} decodeJson({jv} j, {str} path) \{\n" ++ ind 1 dec ++ s!"{pad}}\n")
+    | _ => pure s!"{pad}public static final {codecT}<{selfTy}> CODEC = {build}"
+  return doc ++ field ++ toJson ++
     s!"\n{pad}/** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */\n" ++
     s!"{pad}public static {selfTy} fromJson({str} text) \{\n{pad}  return CODEC.decode(text);\n{pad}}\n"
 
@@ -1478,8 +1671,12 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   -- copies their lists and maps (`hostIn`): a public entry that calls the
   -- body, which generated code calls directly (`splitEntries`)
   if let some impl := (← read).entries[f.name]? then
+    -- the position as well as the name (`Logic.step argument #2 x is
+    -- null`): a parameter Lean binds by pattern matching (`def step (s :
+    -- State) : Event → …`) has no name of its own and is `x` here
+    let pos := Std.HashMap.ofList (f.params.zipIdx.map fun ((n, _), i) => (n, i + 1))
     let check (n : String) (t : Ty) : PM (Option String) :=
-      hostInExpr s!"{f.name} argument {n}" t .plain (localId n)
+      hostInExpr s!"{f.name} argument #{pos.getD n 0} {n}" t .plain (localId n)
     let (lean, more) := (Common.consumeDoc? f).getD (f.name.toString, "")
     let more := (more.replace "an array" "a list").replace "arrays" "lists"
     let doc := s!"{pad}/** Lean: `{lean}`{src}{more}. Checks its arguments (an `IllegalArgumentException`, or a `NullPointerException`, for a value outside its Lean type). */\n"
@@ -1519,6 +1716,18 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + 1))
   return s!"{pad}/** Lean: {doc} */\n{pad}{acc}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
 
+/-- The Error Prone checks (default ones) that would flag what the Lean
+says rather than how leanto writes it, so a translation that keeps the
+Lean's meaning and names must not avoid them: the author's names
+(a constructor `String`, a field `List`: AvoidCommonTypeNames,
+VariableNameSameAsType), a parameter or a `private` definition the Lean
+does not use (UnusedVariable, UnusedMethod), an `Option (Option α)`
+(OptionalMapToOptional), and an `if` whose branches are equal
+(DuplicateBranches). bin/test runs every other default check, as errors
+(tests/lanes/java.sh; docs/java.md, "Checkers"). -/
+def errorProneSuppressed : String :=
+  "@java.lang.SuppressWarnings({\"AvoidCommonTypeNames\", \"VariableNameSameAsType\", \"UnusedVariable\", \"UnusedMethod\", \"OptionalMapToOptional\", \"DuplicateBranches\"})"
+
 def printModule (m : Module) (ctx0 : Ctx) : String :=
   let cls := className m.name
   let nested := m.types.filterMap fun t => ctx0.symbols[t.name]?.map (·.ident)
@@ -1547,7 +1756,7 @@ def printModule (m : Module) (ctx0 : Ctx) : String :=
   let imports := st.imports.toArray.qsort (· < ·) |>.toList
   let header := s!"// @generated by leanto from `{m.name}`. Do not edit.\npackage {ctx0.pkgPrefix}{packageOf m.name};\n"
   let imps := if imports.isEmpty then "" else "\n" ++ String.join (imports.map (s!"import {·};\n"))
-  s!"{header}{imps}\n/** Lean module `{m.name}`. */\npublic final class {cls} \{\n{body}}\n"
+  s!"{header}{imps}\n/** Lean module `{m.name}`. */\n{errorProneSuppressed}\npublic final class {cls} \{\n{body}}\n"
 
 /-- Two modules whose classes would be the same file: packages are lowercase
 and classes capitalised (`X.Util` and `X.util` are both `x/Util.java`), and
@@ -1619,6 +1828,25 @@ def splitEntries (mods : Array Module) :
             acc := acc.insert b a
   return (mods, entries, acc)
 
+/-- Lowering numbers a local whose name is a keyword of any target language
+(`end`, Ruby's, is `end2`). Java gives back the name when it is not a
+Java keyword and nothing else in the function would read the same:
+`available(…, BigInteger end)` like the record component `end()`. -/
+def restoreNames (f : FnDecl) : FnDecl :=
+  let names := IR.localsOfBlock (f.params.map (·.1)).toArray f.body
+  let set := Std.HashSet.ofList names.toList
+  let baseOf (n : String) : Option String :=
+    let stem := String.ofList (n.toList.reverse.dropWhile Char.isDigit).reverse
+    if stem.length < n.length && IR.reserved.contains stem && !keywords.contains stem
+        && !objectMethods.contains stem && (stem.toList.head?.map Char.isLower).getD false then
+      some stem else none
+  let cands := names.toList.filterMap fun n => (baseOf n).map (n, ·)
+  let r : Std.HashMap String String := cands.foldl (init := {}) fun m (n, b) =>
+    if !set.contains b && (cands.filter (·.2 == b)).length == 1 then m.insert n b else m
+  if r.isEmpty then f else
+  let ren (n : String) : String := r.getD n n
+  { f with params := f.params.map fun (n, t) => (ren n, t), body := IR.renameBlock ren f.body }
+
 /-- All generated files: (root-relative path, contents). With `pkgPrefix`
 (`--package com.acme`), every generated package, the Lean library's `lean`
 included, is under it, and so is the runtime when `prefixRuntime` (it is
@@ -1626,6 +1854,7 @@ written next to the code): two libraries generated with different prefixes
 share nothing and can be on one classpath (docs/guide.md). -/
 def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String := "")
     (prefixRuntime : Bool := false) : Array (String × String) := Id.run do
+  let mods := mods.map fun m => { m with fns := m.fns.map restoreNames }
   let (mods, entries, bodyAccess) := splitEntries mods
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
   let tids := Common.typeIdents mods
@@ -1642,9 +1871,9 @@ def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String :
     -- `foo?` and `foo_` are both `foo_`: number one of them, exported
     -- (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (Common.declIdent m.name) methodId (order.map (·.name))
+    let ids := IR.declIdents (fnIdent m.name) methodId (order.map (·.name))
     for f in m.fns do
-      let id := ids.getD f.name (Common.declIdent m.name f.name)
+      let id := ids.getD f.name (fnIdent m.name f.name)
       symbols := symbols.insert f.name { module := m.name, ident := methodId id, isType := false }
       sigs := sigs.insert f.name (f.params.map (·.2), f.ret)
   -- JSON codecs for every type with no function inside (as in TypeScript)

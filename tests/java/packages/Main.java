@@ -24,7 +24,7 @@ public final class Main {
     }
     Map<String, Object> semver = (Map<String, Object>) Json.parse(Files.readString(Path.of(args[0], "semver.json")));
     for (Map<String, Object> c : (List<Map<String, Object>>) semver.get("satisfies")) {
-      var v = b.two.examples.Semver.Version_parse((String) c.get("version")).orElseThrow();
+      var v = b.two.examples.Semver.versionParse((String) c.get("version")).orElseThrow();
       boolean got = b.two.examples.Semver.satisfies((String) c.get("range"), v);
       if (got != (Boolean) c.get("result")) throw new AssertionError(c + ": " + got);
       n++;

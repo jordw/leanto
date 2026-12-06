@@ -111,16 +111,16 @@ class CodecTest {
       case "raft.simulate" -> c(Raft.Cluster.CODEC, Raft.simulate(
           raftCfg(Integer.parseInt(args.get(0))), Long.parseUnsignedLong(args.get(1)), big(args.get(2))));
       case "paxos.step.propose" -> c(paxosStep.get(),
-          Paxos.step(Paxos.Node_init(n(1), List.of(n(0), n(2))), new Paxos.Event.Propose("v\"1\"")));
+          Paxos.step(Paxos.nodeInit(n(1), List.of(n(0), n(2))), new Paxos.Event.Propose("v\"1\"")));
       case "paxos.step.timeout" -> c(paxosStep.get(),
-          Paxos.step(Paxos.Node_init(n(1), List.of(n(0), n(2))), new Paxos.Event.Timeout()));
+          Paxos.step(Paxos.nodeInit(n(1), List.of(n(0), n(2))), new Paxos.Event.Timeout()));
       case "raft.step.timeout" -> c(raftStep.get(),
-          Raft.step(Raft.Node_init(n(1), List.of(n(0), n(2))), new Raft.Event.ElectionTimeout()));
+          Raft.step(Raft.nodeInit(n(1), List.of(n(0), n(2))), new Raft.Event.ElectionTimeout()));
       case "raft.step.request" -> c(raftStep.get(),
-          Raft.step(Raft.Node_init(n(1), List.of(n(0), n(2))), new Raft.Event.ClientRequest("set x")));
+          Raft.step(Raft.nodeInit(n(1), List.of(n(0), n(2))), new Raft.Event.ClientRequest("set x")));
       case "orset.run" -> c(Codecs.list(ORSet.Replica.CODEC),
           ORSet.run(n(3), ORSET_OPS.subList(0, Integer.parseInt(args.get(0)))));
-      case "semver.parse" -> c(Codecs.option(Semver.Version.CODEC), Semver.Version_parse(args.get(0)));
+      case "semver.parse" -> c(Codecs.option(Semver.Version.CODEC), Semver.versionParse(args.get(0)));
       case "cart.items" -> c(Codecs.list(Cart.LineItem.CODEC), List.of(
           new Cart.LineItem("a-1", n(250), n(3)), new Cart.LineItem("", n(0), big("18446744073709551616"))));
       case "cart.tiers" -> c(Codecs.list(Cart.Tier.CODEC), List.of(Cart.Tier.basic, Cart.Tier.silver, Cart.Tier.gold));
@@ -128,7 +128,7 @@ class CodecTest {
       case "spike.pairNat" -> c(Spike.Pair.codec(Codecs.NAT), Spike.swap(new Spike.Pair<>(n(1), n(2))));
       case "spike.shapes" -> c(Codecs.list(Spike.Shape.CODEC), List.of(
           new Spike.Shape.Circle(n(2)), new Spike.Shape.Rect(n(3), n(4)), new Spike.Shape.Empty()));
-      case "spike.posnat" -> c(Spike.PosNat.CODEC, Spike.PosNat_one());
+      case "spike.posnat" -> c(Spike.PosNat.CODEC, Spike.posNatOne());
       case "regress.odd" -> c(Codecs.list(Regress.Odd.CODEC), Regress.oddSample());
       case "regress.labeled" -> c(Codecs.list(Regress.Labeled.CODEC),
           List.of(Regress.mkItem("t"), new Regress.Labeled.Blank()));
@@ -183,10 +183,10 @@ class CodecTest {
       case "names.rate" -> c(JsonNames.Rate.CODEC, JsonNames.mkRate(big(args.get(0))));
       case "names.shapes" -> c(Codecs.list(JsonNames.Shape.CODEC), JsonNames.mkShapes(big(args.get(0))));
       case "names.dir" -> c(JsonNames.Dir.CODEC, JsonNames.mkDir(big(args.get(0))));
-      case "trees.full" -> c(Trees.Tree.CODEC, Trees.Tree_full(big(args.get(0)), big(args.get(1)), "n"));
-      case "trees.path" -> c(Trees.Tree.CODEC, Trees.Tree_path(big(args.get(0))));
-      case "trees.value" -> c(Trees.Value.CODEC, Trees.Value_sample(big(args.get(0))));
-      case "trees.expr" -> c(Trees.Expr.CODEC, Trees.Expr_chain(big(args.get(0))));
+      case "trees.full" -> c(Trees.Tree.CODEC, Trees.treeFull(big(args.get(0)), big(args.get(1)), "n"));
+      case "trees.path" -> c(Trees.Tree.CODEC, Trees.treePath(big(args.get(0))));
+      case "trees.value" -> c(Trees.Value.CODEC, Trees.valueSample(big(args.get(0))));
+      case "trees.expr" -> c(Trees.Expr.CODEC, Trees.exprChain(big(args.get(0))));
       default -> throw new AssertionError("no Java case for " + kind);
     };
   }
@@ -328,7 +328,7 @@ class CodecTest {
     assertTrue(text.contains("\"nextIndex\":[["), text);
     assertEquals(cl, Raft.Cluster.CODEC.decode(text));
     // a duplicate key in a map field is rejected at the field's path
-    String node = Raft.Node_init(n(1), List.of(n(0), n(2))).toJson();
+    String node = Raft.nodeInit(n(1), List.of(n(0), n(2))).toJson();
     String dup = node.replace("\"nextIndex\":[]", "\"nextIndex\":[[\"0\",\"1\"],[\"0\",\"2\"]]");
     assertEquals("$.nextIndex: duplicate key in a map", err(Raft.Node.CODEC, dup));
   }

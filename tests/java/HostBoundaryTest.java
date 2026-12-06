@@ -45,8 +45,8 @@ class HostBoundaryTest {
   void aListStoredByAFunctionKeepsItsValue() {
     // H2: `Node.init id peers` stores `peers`
     List<BigInteger> peers = nats(0, 2);
-    Paxos.Node n = Paxos.Node_init(BigInteger.ONE, peers);
-    Paxos.Node expected = Paxos.Node_init(BigInteger.ONE, List.copyOf(peers));
+    Paxos.Node n = Paxos.nodeInit(BigInteger.ONE, peers);
+    Paxos.Node expected = Paxos.nodeInit(BigInteger.ONE, List.copyOf(peers));
     peers.set(0, BigInteger.valueOf(7));
     peers.add(BigInteger.valueOf(8));
     assertEquals(expected, n);
@@ -62,7 +62,7 @@ class HostBoundaryTest {
     ORSet.State expected = new ORSet.State(Map.copyOf(adds), Map.of());
     adds.clear();
     assertEquals(expected, s);
-    assertEquals(true, ORSet.State_contains(s, "x"));
+    assertEquals(true, ORSet.stateContains(s, "x"));
     // a list of lists: the inner host lists are copied too
     List<BigInteger> inner = nats(1);
     List<List<BigInteger>> outer = new ArrayList<>(List.of(inner));
@@ -92,7 +92,7 @@ class HostBoundaryTest {
     assertSame(built, Rt.inList(built));
     List<BigInteger> imm = List.of(BigInteger.ONE);
     assertSame(imm, Rt.inList(imm));
-    Paxos.Node n = Paxos.Node_init(BigInteger.ONE, List.of(BigInteger.ZERO));
+    Paxos.Node n = Paxos.nodeInit(BigInteger.ONE, List.of(BigInteger.ZERO));
     assertSame(n.peers(), new Paxos.Node(n.id(), n.peers(), n.promised(), n.accepted(), n.ballot(),
         n.proposal(), n.phase(), n.promises(), n.acks(), n.maxRound(), n.chosen()).peers());
   }

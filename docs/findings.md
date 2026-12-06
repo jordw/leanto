@@ -118,6 +118,40 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   (ruff's usual exclusion rule). Its `target-version = "py312"` makes
   UP036 flag the deliberate `sys.version_info < (3, 12)` guard in
   `__init__.py`, which carries a `noqa`.
+- **Java from the sample app's seat (2026-12-06).** The Java sample's
+  FRICTION.md reported 3 Error Prone warnings (`RedundantControlFlow`), but
+  its build ran with `-Werror`, which stops Error Prone after the first file
+  with a warning: over every fixture, Error Prone 2.53's default checks gave
+  502 warnings. Most were how leanto writes Java: 274
+  `ClassInitializationDeadlock` (a union's `CODEC` initializer names the
+  constructor records, its subclasses; a real deadlock is possible because
+  the interface has a default method, `toJson`, so initializing a record
+  initializes the interface), 104 `AlreadyChecked` (`if (x) { return x; }`,
+  Lean's compiled form of `&&`/`||`), 42 `RefactorSwitch` (a `switch` whose
+  arms all `return`), 22 `OperatorPrecedence` (`a && b || c`), and the
+  trailing `continue`s. Fixed in the backend: the codec moves into two
+  private static methods the field references, a boolean local is written
+  as its known value inside the `if` that tests it, an all-`return` match
+  is one `return switch`, `&&` inside `||` gets parentheses, a loop body
+  drops its tail `continue`s. What remains flags the Lean itself (a
+  constructor named `String`, an unused parameter, `Option (Option α)`,
+  equal branches) and is suppressed per module class, by name
+  (`Java.errorProneSuppressed`); the runtime's identity comparisons are
+  deliberate (`ReferenceEquality`, suppressed on `Rt` with the reason).
+  The java lane now runs Error Prone (two jars in the dev image, about
+  40 s). Also from that log: function names are lowerCamelCase across
+  their namespace (`stateEmpty`, not `State_empty`; a static method on the
+  record was rejected because its members, `fromJson`, `CODEC` and the
+  accessors, would hide or clash with Lean's); Lean's union keyword list
+  numbers `end` to `end2` for Ruby, and Java now restores such a name when
+  it is not a Java keyword and nothing else in the function reads the
+  same; `xs[i]?` on a `List` was the library's walk (`List.get?Internal`,
+  a `BigInteger` decrement per element) and is redirected to an index
+  (`Leanto.Impl.listGet?`, every language). Enum constants keep Lean's
+  names (they are the JSON, `name()` and `valueOf`; docs/java.md, "Names").
+  Not done: naming a pattern-matched parameter (`x`) after its type, which
+  lowering could do for every language; Java's messages give its position
+  instead (`argument #2 x`).
 - **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
   rw/cool-hare and rw/golden-lion onto the Lower split and the four host
   fixes surfaced four breaks that neither branch had alone, plus one in
