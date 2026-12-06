@@ -15,6 +15,7 @@
 # its tree is kept in .lake/gen-diff/<sha> and reused next time. A revision
 # from before generated code stopped being committed (no bin/gen) is read
 # from its commit instead: bin/test kept that copy equal to what it generated.
+# Exit status: 0 byte-identical, 1 different, 2 could not generate.
 # For a refactor that must not change generated code:
 #   bin/gen-diff main && echo byte-identical
 set -euo pipefail
@@ -69,8 +70,10 @@ else
         cp -a --reflink=auto "$d" "$wt/$d"
       done
       # (apps' lake state includes their own generated files: cleared by bin/gen)
-      echo "== gen-diff: generating at $label in $wt" >&2
-      "$wt/bin/gen" >&2
+      echo "== gen-diff: generating at $label in $wt (log: $out/$sha.log)" >&2
+      if ! "$wt/bin/gen" > "$out/$sha.log" 2>&1; then
+        tail -n 40 "$out/$sha.log" >&2; echo "bin/gen-diff: bin/gen failed at $label (log above; worktree kept)" >&2; exit 2
+      fi
       collect "$wt" "$base"
       git worktree remove --force "$wt"
     else
@@ -87,8 +90,10 @@ else
 fi
 
 if $regen; then
-  echo "== gen-diff: generating this working tree (bin/gen)" >&2
-  "$root/bin/gen" >&2
+  echo "== gen-diff: generating this working tree (log: $out/work.log)" >&2
+  if ! "$root/bin/gen" > "$out/work.log" 2>&1; then
+    tail -n 40 "$out/work.log" >&2; echo "bin/gen-diff: bin/gen failed here (log above)" >&2; exit 2
+  fi
 fi
 cur="$out/work"
 collect "$root" "$cur"
