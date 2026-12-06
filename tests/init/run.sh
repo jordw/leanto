@@ -26,7 +26,8 @@
 #        its own, with require/replace); an old `go` line; --out outside it
 #   init.sh's "predates leanto init" hint, with stand-in lakes
 #   bin  the leanto binary run directly (no init.sh, no Lake project yet) in
-#        a TypeScript project with its own CLAUDE.md and a bundler tsconfig
+#        a TypeScript project with its own CLAUDE.md and a bundler tsconfig;
+#        and in one with no tsconfig.json (init writes one; plain tsc, node)
 # The build, gen and `leanto check` run inside init itself.
 set -eu
 root=$(pwd)
@@ -416,6 +417,28 @@ rendered "$h"
 before=$(tree "$h")
 (cd "$h" && "$leanto" init --leanto-path "$root" --no-build) > "$t/bin2.out" 2>&1 || { cat "$t/bin2.out"; fail "second leanto init failed"; }
 [ "$before" = "$(tree "$h")" ] || fail "the second leanto init changed files"
+
+echo "== init: a TypeScript project with no tsconfig.json"
+# init chooses .ts imports and writes a tsconfig.json that allows them, so
+# plain `tsc` checks and emits (rewriteRelativeImportExtensions); node runs
+# the output, which package.json (no "type") makes CommonJS
+h="$t/notsconfig"; mkdir -p "$h/src"
+printf '{"name": "plain", "private": true}\n' > "$h/package.json"
+cat > "$h/src/main.ts" <<'EOF'
+import { subtotal, discounted } from "./logic/Logic.ts";
+export const total: bigint = discounted(subtotal([{ sku: "a", unitCents: 250n, qty: 3 }]), 10n);
+EOF
+(cd "$h" && env -u LEAN_PATH -u LEAN_SYSROOT "$leanto" init --leanto-path "$root") > "$t/notsconfig.out" 2>&1 || { cat "$t/notsconfig.out"; fail "leanto init (no tsconfig) failed"; }
+grep -q '^  created   tsconfig.json' "$t/notsconfig.out" || { cat "$t/notsconfig.out"; fail "no tsconfig.json: init did not create one"; }
+if grep -q -- '--ts-imports' "$h/package.json"; then fail "no tsconfig.json: imports should be the default, .ts"; fi
+(cd "$h" && tsc) || fail "plain tsc (no tsconfig.json before init)"
+main=$(cd "$h" && find dist -name main.js | head -n 1)
+[ -n "$main" ] || fail "tsc emitted no main.js"
+(cd "$h" && node -e 'const assert = require("node:assert/strict"); assert.equal(require("./'"$main"'").total, 675n)') \
+  || fail "node on tsc's output (no tsconfig.json before init)"
+before=$(tree "$h")
+(cd "$h" && "$leanto" init --leanto-path "$root" --no-build) > "$t/notsconfig2.out" 2>&1 || { cat "$t/notsconfig2.out"; fail "second leanto init (no tsconfig) failed"; }
+[ "$before" = "$(tree "$h")" ] || fail "the second leanto init changed files (no tsconfig)"
 
 echo "== init: lake not on PATH (a shell opened before elan was installed)"
 # a home whose ~/.elan/bin/lake is the image's; PATH without /elan/bin

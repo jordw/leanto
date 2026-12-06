@@ -605,7 +605,9 @@ the real fix.
 - `HashMap.alter` and `modify` are rejected when Lean specialises them
   inside a loop (`…Raw₀.Const.modify._at_…spec_0 has no native mapping`).
   The message then lists `alter` and `modify` as supported, which
-  contradicts itself.
+  contradicts itself. *(2026-12-06: the message now says that they are not
+  supported in a `do` block, why, and what works: a fold. Lean inlines the
+  function into the specialisation, so it cannot be mapped.)*
 - The panic messages of `get!`, `head!`, `Option.get!` and `panic!` are
   identical to Lean's, checked line by line (`probe/panic_messages.lean`
   against `coll.rb`).

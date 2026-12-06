@@ -13,11 +13,12 @@ parent of the current directory when that is a Lake project):
   leanto (created, or completed with the libraries when `init.sh` or the
   user wrote only the `[[require]]`), `.gitignore`, a root module with an
   example, `Specs/<Name>.lean` and `Proofs/<Name>.lean`;
-- the host wiring: `package.json` scripts (TypeScript) or `bin/logic`
-  (other languages), `.gitattributes` marking the output generated, a CI
-  workflow, a block for coding agents in `AGENTS.md` and `CLAUDE.md`, the
-  generated directory excluded in the host's linter configuration (eslint,
-  RuboCop, Steep, ruff) and, for Java, added to Maven's or Gradle's sources;
+- the host wiring: `package.json` scripts (TypeScript; and a
+  `tsconfig.json` if there is none) or `bin/logic` (other languages),
+  `.gitattributes` marking the output generated, a CI workflow, a block for
+  coding agents in `AGENTS.md` and `CLAUDE.md`, the generated directory
+  excluded in the host's linter configuration (eslint, RuboCop, Steep, ruff)
+  and, for Java, added to Maven's or Gradle's sources;
 
 then builds the project, generates the code, runs `leanto check` and
 prints what to do next. The templates are in `templates/` (embedded here,
@@ -73,6 +74,7 @@ def tProofs : String := include_str "../templates/Proofs.lean"
 def tWorkflow : String := include_str "../templates/logic.yml"
 def tBinLogic : String := include_str "../templates/bin-logic"
 def tAgents : String := include_str "../templates/agents.md"
+def tTsconfig : String := include_str "../templates/tsconfig.json"
 
 def beginMarker : String := "<!-- leanto:begin (written by leanto init; it replaces this block only with --force) -->"
 def endMarker : String := "<!-- leanto:end -->"
@@ -1008,6 +1010,11 @@ def main (args : List String) : IO UInt32 := do
     placeSource c s!"{d}/Specs/{c.name}.lean" (← c.render tSpecs)
     placeSource c s!"{d}/Proofs/{c.name}.lean" (← c.render tProofs)
     if c.lang == "ts" then packageJson c else place c "bin/logic" (← c.render tBinLogic) (exec := true)
+    -- a TypeScript project with no tsconfig.json gets `.ts` imports
+    -- (`tsImportsFor`), which plain `tsc` rejects (TS5097) without one that
+    -- allows them: write it, once (it is the project's from then on)
+    if c.lang == "ts" && c.tsImports == "ts" && !(← (c.host / "tsconfig.json").pathExists) then
+      placeSource c "tsconfig.json" tTsconfig
     gitattributes c
     place c ".github/workflows/logic.yml" (← c.render tWorkflow)
     agentsBlock c "AGENTS.md"

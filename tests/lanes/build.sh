@@ -6,13 +6,14 @@
 #   (tests/lanes/gen.sh): the core trees in place, the other lanes' extra
 #   trees in the scratch directory, the located errors, and the vectors,
 #   whose checksums must match tests/vectors/SHA256SUMS; the error snapshots
-#   (tests/errors) must match; docs/costs.md lists every primitive, and
+#   (tests/errors) must match; docs/costs.md lists every primitive,
+#   bin/bump-version --check passes for the next patch version, and
 #   @[leanto] is the API (tests/visibility.sh).
 # Only the languages the run's lanes use are generated (all six when bin/test
 # runs every lane, or with --lang build).
 # LEANTO_BUILD_CHECKS=0 (bin/test --no-build-checks: CI's lane jobs, after
-# the build job ran them) skips the specs, tests/lean, docs/costs.md and
-# visibility.
+# the build job ran them) skips the specs, tests/lean, docs/costs.md,
+# bin/bump-version --check and visibility.
 . tests/lanes/lib.sh
 . tests/lanes/gen.sh
 checks=true; [ "${LEANTO_BUILD_CHECKS:-1}" = 0 ] && checks=false
@@ -129,6 +130,9 @@ end_snapshots
 if $checks; then
   step "docs/costs.md lists every primitive (tests/perf/check_costs.py)"
   python tests/perf/check_costs.py
+  step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
+  v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
+  sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null
   if [ "$langs" = "ts rb py java go rs" ]; then
     step "visibility (@[leanto] is the API: tests/visibility.sh)"
     bash tests/visibility.sh

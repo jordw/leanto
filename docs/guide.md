@@ -90,7 +90,7 @@ yourself, then regenerate.
 | `--name <Module>` | `Logic` |
 | `--go-module <path>` | Go: a module of its own with this path (a `go.mod` in `--out`, which your module then requires and replaces). Without it, when the host has a `go.mod`, the generated packages are part of the host's module: `leanto gen --module <its module path>/<out> --no-go-mod`, so `go build ./...` and `go vet ./...` cover them ([Go layout](#go-layout)) |
 | `--package <prefix>` | Java: the generated packages' prefix (`com.acme.logic`, `com.acme.lean`, `com.acme.leanto.rt`); default: `pom.xml`'s `groupId` or `build.gradle`'s `group` ([Java layout](#java-layout)) |
-| `--ts-imports ts\|js\|bare` | from `tsconfig.json`: `js` for `nodenext`/`node16`, `bare` for `bundler` or none set, `ts` with `allowImportingTsExtensions` or no tsconfig ([typescript.md](typescript.md#import-style-and-tsconfig)) |
+| `--ts-imports ts\|js\|bare` | from `tsconfig.json`: `js` for `nodenext`/`node16`, `bare` for `bundler` or none set, `ts` with `allowImportingTsExtensions` or `rewriteRelativeImportExtensions`, or with no tsconfig, when init writes one that allows them ([typescript.md](typescript.md#import-style-and-tsconfig)) |
 | `--no-build` | skip the build, generate and check at the end |
 | `--force` | replace leanto's files you changed (never your Lean sources, specs or proofs) |
 

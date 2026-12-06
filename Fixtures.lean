@@ -47,6 +47,7 @@ import Fixtures.BookingNames
 import Fixtures.CtorNames
 import Fixtures.ListGet
 import Fixtures.Replay.All
+import Fixtures.Batch14
 
 /-!
 # Fixtures: every test input

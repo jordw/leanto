@@ -348,29 +348,44 @@ partial def loopState (b : List Stmt) : Std.HashSet String :=
     go {} b
   (boundIn b).union (assigned b)
 
-/-- The operations whose lambda argument runs before they return and is
-not kept: a comprehension or a loop (`overElems`). -/
-def eagerElemOps : List String :=
-  ["list_map", "list_filter", "list_any", "list_all", "list_find", "list_sum",
-   "array_all", "array_any", "array_filter"]
+/-- Primitives that apply their function arguments before they return (a
+lambda passed to one is not kept: `capturesLate`). -/
+def eagerOps : List String :=
+  ["list_map", "list_map_idx", "list_filter", "list_filter_map", "list_any", "list_all",
+   "list_find", "list_foldl", "list_foldr", "list_partition", "list_zip_with", "list_sum",
+   "list_merge_sort", "array_all", "array_any", "array_filter", "array_foldl", "array_modify",
+   "option_map"]
 
-/-- Variables a lambda in `e` that may outlive `e`'s evaluation refers to:
-one stored, passed to a function or returned, not one an eager operation
-(`eagerElemOps`) runs on the spot (whose body is looked into instead). -/
-partial def escapingRefs (e : IR.Expr) (acc : Std.HashSet String := {}) : Std.HashSet String :=
-  match e with
-  | .lambda _ _ b => IR.lambdaRefsBlock true acc b
+mutual
+/-- Does a function value that outlives `e`'s evaluation (a lambda kept in
+the result, or passed where it may be kept) refer to `x`? A lambda passed
+to an `eagerOps` primitive is applied at once: only what is inside it
+counts. -/
+partial def capturesLate (x : String) : IR.Expr → Bool
+  | .lambda _ _ b => (IR.lambdaRefsBlock true {} b).contains x
   | .prim op as =>
-    if eagerElemOps.contains op then
-      as.foldl (init := acc) fun acc a => match a with
-        | .lambda _ _ [.return_ body] => escapingRefs body acc
-        | a => escapingRefs a acc
-    else as.foldl (fun acc a => escapingRefs a acc) acc
-  | .call _ as => as.foldl (fun acc a => escapingRefs a acc) acc
-  | .apply f as => as.foldl (fun acc a => escapingRefs a acc) (escapingRefs f acc)
-  | .field x _ => escapingRefs x acc
-  | .construct _ _ fs => fs.foldl (fun acc (_, a) => escapingRefs a acc) acc
-  | .var _ | .lit _ => acc
+    if eagerOps.contains op then as.any fun
+      | .lambda _ _ b => capturesLateB x b
+      | a => capturesLate x a
+    else as.any (capturesLate x)
+  | .call _ as => as.any (capturesLate x)
+  | .apply f as => capturesLate x f || as.any (capturesLate x)
+  | .field e _ => capturesLate x e
+  | .construct _ _ fs => fs.any (capturesLate x ·.2)
+  | _ => false
+
+partial def capturesLateB (x : String) (b : List IR.Stmt) : Bool :=
+  b.any fun
+    | .let_ _ _ e | .var_ _ _ e | .return_ e => capturesLate x e
+    | .assign ts => ts.any (capturesLate x ·.2)
+    | .match_ sc _ arms d =>
+      capturesLate x sc || arms.any (fun | .mk _ _ ab => capturesLateB x ab) ||
+        (match d with | some db => capturesLateB x db | none => false)
+    | .if_ c t e => capturesLate x c || capturesLateB x t || capturesLateB x e
+    | .loop lb => capturesLateB x lb
+    | _ => false
+
+end
 
 mutual
 partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
@@ -473,7 +488,10 @@ partial def noHoist (act : PM α) : PM (Option α) := do
   return some r
 
 /-- `f` as a one-element comprehension: `some (x, body)` when `f` is a
-one-parameter lambda literal with a one-expression body. -/
+one-parameter lambda literal with a one-expression body in which no lambda
+that outlives it captures the parameter (`capturesLate`). A comprehension
+rebinds its variable: a lambda made in one iteration that refers to it
+would see the last element, `[lambda b: a + b for a in xs]`. -/
 partial def elemLambda (f : IR.Expr) (prec : Nat) : PM (Option (String × String)) := do
   match f with
   | .lambda [(p, t)] _ [.return_ e] =>
@@ -481,7 +499,7 @@ partial def elemLambda (f : IR.Expr) (prec : Nat) : PM (Option (String × String
     -- variable is one cell for all its iterations, so every closure would
     -- see the last element (`[Adder(add=lambda k: n + k) for n in xs]`);
     -- `map(lambda n: …, xs)` gives each call its own `n`
-    if (escapingRefs e).contains p then return none
+    if capturesLate p e then return none
     noHoist do
       addLocal p t
       let x ← if (countExpr none {} e).contains p then localId p else pure "_"
@@ -693,7 +711,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     return (← overElems p xs 3 (fun x b xs => s!"next(({x} for {x} in {xs} if {b}), None)")
       (fun p xs => s!"next(filter({p}, {xs}), None)") (py := "find_of") (pyLit := false), 16)
   | "list_zip_with", [.lambda [(a, ta), (b, tb)] _ [.return_ e], xs, ys] =>
-    let r ← noHoist do
+    -- (not when a lambda in it captures `a` or `b`: `elemLambda`)
+    let r ← if capturesLate a e || capturesLate b e then pure none else noHoist do
       addLocal a ta; addLocal b tb
       return s!"tuple([{← expr e 2} for {← localId a}, {← localId b} in zip({← args [xs, ys]})])"
     match r with
@@ -719,6 +738,18 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     | some [x] => return (s!"({← expr x 1},)", 17)
     | some xs => return (s!"({← args xs})", 17)
     | none => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
+  -- an array literal (`#[a, b]`, pushes onto `#[]`): a tuple literal too, so
+  -- that the expected type reaches lambdas in it (`#[fun _ => 100]`: pyright
+  -- strict cannot type `lambda x: 100` through `rt.array_push((), …)`)
+  | "array_push", [a, x] => do
+    let rec pushes : IR.Expr → Option (List IR.Expr)
+      | .prim "array_empty" _ => some []
+      | .prim "array_push" [ys, y] => (pushes ys).map (· ++ [y])
+      | _ => none
+    match pushes a with
+    | some [] => return (s!"({← expr x 1},)", 17)
+    | some xs => return (s!"({← args (xs ++ [x])})", 17)
+    | none => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
   -- an array updated in place: a list typed as the tuple it stands for
   -- (Leanto/Own.lean, "Python"); a list built by `::` in reverse, a string
   -- built in place (Leanto/InPlace.lean)
@@ -875,6 +906,10 @@ partial def needsAnnot : IR.Expr → Bool
   -- a == b)`), or to such calls (`Array.instBEq (instBEqOfDecidableEq …)`):
   -- pyright cannot infer their parameters
   | .call _ as => as.all fun a => a matches .lambda .. || (a matches .call ..) && needsAnnot a
+  -- a list or array literal with a lambda in it: only the annotation types
+  -- the lambda's parameters
+  | .prim "list_cons" [h, t] => h matches .lambda .. || (t matches .prim "list_cons" _) && needsAnnot t
+  | .prim "array_push" [a, x] => x matches .lambda .. || (a matches .prim "array_push" _) && needsAnnot a
   | _ => false
 
 partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do

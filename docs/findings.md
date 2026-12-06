@@ -233,6 +233,58 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     shrinking map, and updates of old versions, read what Lean computes
     (tests/vectors/MapVersions.lean, `map_versions` in each language);
     with the cut's copy removed, the Python and Go tests fail.
+- **A correctness batch: plan item 14 (2026-12-06).** Fixtures/Batch14.lean
+  holds one case per item, replayed in all six languages against Lean
+  (tests/vectors/Batch14.lean).
+  - *`HashMap.alter`/`modify` in a loop cannot be mapped.* In a `do`
+    block leanto lowers the LCNF Lean stored, where `alter` is
+    specialised to its function: `Raw₀.Const.alter._at_.f.spec_0` takes
+    only the map, the key and the captured variables, and the function
+    is inlined into the bucket code, even partly evaluated (`none ↦ 1`
+    became the inserted value). No argument is left to pass to
+    `map_alter`, so the error now says so and names the fold, which goes
+    through the early LCNF and maps to `map_alter`/`map_modify`.
+  - *Function types are uncurried, so arity is the callee's to say.* Lean
+    merges `fun n => fun k => n + k` into one lambda of two parameters,
+    and `Nat → Nat → Nat` lowers to `.fn [Nat, Nat] Nat` whether the
+    source meant one function or two. Passed as `List.map`'s `f : α → β`
+    at `β := Nat → Nat`, the callee applies it to one argument.
+    `applyConst` now reads how many parameters the callee's declared
+    (uninstantiated) parameter type has, and curries a value with more
+    (`curryArgs`). Constructors storing such a value are not covered
+    (no case seen).
+  - *Late binding in Python comprehensions.* The curried value then
+    printed as `tuple([(lambda b: f(a, b)) for a in xs])`, where every
+    closure sees the last `a`. A comprehension is only used now when no
+    lambda that outlives an iteration captures its variable
+    (`capturesLate`; a lambda passed to an eager primitive such as
+    `array_all` is applied within the iteration, so the nested `all(all(…
+    for b in xs) for a in xs)` stays). Otherwise `map(lambda a: …, xs)`.
+  - *Rust closures in generic positions.* `List::new().push(Arc::new(|…|
+    …))` and `xs.map(|a| Arc::new(…))` infer `Arc<{closure}>`; there is
+    no coercion to `Arc<dyn Fn>` inside a generic call, so those are
+    cast. A `let`-bound closure is cast too: as `Arc<{closure}>` of a
+    closure that is `Copy`, passing it on as `&*f` tripped clippy's
+    needless_borrows_for_generic_args (30 `let`s in the test trees gain
+    the cast). A local closure (only ever called) is no longer cloned
+    into a closure that captures it: it borrows, so it is `Copy`.
+  - *Python array literals* (`#[a, b]`, pushes onto `#[]`) are tuple
+    literals, as list literals already were: pyright strict could not
+    type `lambda x: 100` through `rt.array_push((), …)`, and with the
+    annotation `needsAnnot` now adds for a literal holding a lambda, it
+    takes the parameter types from it.
+  - *Still reproducing from 2026-12-04, and not:* TS7022 on the `Option.map`
+    recursion's temporary and the unused half of `fun (k, _)` (TS6133) no
+    longer reproduce (the temporary is typed, only `fst` is bound); nor do
+    the Rust field `out` (fixed with Fixtures/CodecNames.lean) or Java's
+    nested record `Response.Payment` shadowing `Payment` (fixed with the
+    JDK-name scoping, 2026-12-05). Batch14 has each shape, compiled by
+    every language's strict checker.
+  - *`bin/bump-version` and history.* Five files named 0.3.0 after the
+    release; two PLACES lines ("installs work from 0.3.0 on") would have
+    been rewritten into a false claim. Lines with "from <old> on" or "in
+    <old>" are history now, and `bin/test` runs `--check` for the next
+    patch version.
 - **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
   rw/cool-hare and rw/golden-lion onto the Lower split and the four host
   fixes surfaced four breaks that neither branch had alone, plus one in
@@ -2189,7 +2241,9 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     is declared, as `RaftEnv.Restorable` does.
   - *Backend bugs found by generating the monitor*, each worked around in
     `Examples/RaftKit.lean` (comments there) and not fixed, since the
-    backends were being changed in parallel:
+    backends were being changed in parallel (2026-12-06: 1, 3 and 4 no
+    longer reproduce, Fixtures/Batch14.lean; the workarounds in RaftKit
+    are still there):
     1. TS: a recursion through `Option.map` (`takeOne p qs |>.map (q :: ·)`)
        compiles to a loop whose temporary (`const r2 = result`) has no type
        annotation; tsc strict reports TS7022 (implicit any).
@@ -2258,7 +2312,9 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     `Response` the field's type `Payment` resolves to that record
     (`Optional<Response.Payment> cannot be converted to
     Optional<Workflow.Payment>`, three javac errors); the type needs
-    qualifying (`Workflow.Payment`) where a nested name shadows it.
+    qualifying (`Workflow.Payment`) where a nested name shadows it
+    (2026-12-06: fixed by the JDK-name scoping of 2026-12-05; javac
+    compiles Fixtures/Batch14.lean's `Response.payment`).
     **Rust:** `resume`'s `match s.waiting, r` with a catch-all becomes, per
     state, a `match r { Response::X => return …, _ => {} }`, which `cargo
     clippy -D warnings` rejects (`single_match`, five times); the printer

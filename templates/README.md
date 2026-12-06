@@ -17,8 +17,9 @@ runs `lake exe leanto init`, so it uses none of these.
 | `logic.yml` | `.github/workflows/logic.yml` |
 | `bin-logic` | `bin/logic` (hosts other than TypeScript) |
 | `agents.md` | between markers in `AGENTS.md` and `CLAUDE.md` |
+| `tsconfig.json` | `tsconfig.json`, in a TypeScript project that has none (for the default `.ts` imports) |
 
-Everything but `Root.lean`, `Specs.lean` and `Proofs.lean` is leanto's:
+Everything but `Root.lean`, `Specs.lean`, `Proofs.lean` and `tsconfig.json` is leanto's:
 `leanto init` brings it up to date when it still holds what init last wrote
 (`<dir>/.leanto-init.json` records that), and `--force` replaces it. Those
-three are the user's once written: init never replaces them.
+four are the user's once written: init never replaces them.
