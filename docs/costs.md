@@ -46,13 +46,16 @@ fit a machine word. Converting a big number to or from decimal (`nat_repr`,
 digits in under 2 s). A `(log n)` entry is worse by a logarithmic factor only,
 which the benchmarks cannot resolve.
 
-Constant factors are not in the tables. One worth knowing: Go's `rt.Nat`
-and `rt.Int` keep a value of 2^64 or more as its bytes in a string (so that
-`==` and map keys work) and convert both operands to `big.Int` and the
-result back on every operation: still O(digits), but about 37 times slower
-than `math/big` with about 1,000 times the allocation on 4,000-digit
-numbers (audit/go G15). Code doing heavy big-number arithmetic should
-expect that.
+Constant factors are not in the tables. One worth knowing: values are
+immutable in every language, so each arithmetic operation on a big number
+allocates its result, where mutable code (`z.Add(z, x)` in Go) can reuse
+one. Go's `rt.Nat` and `rt.Int` keep the `big.Word` memory of a value of
+2^64 or more in a string (so that `==` and map keys work) and use it
+without copying: Fibonacci(20,000) by repeated `Add` (4,000-digit
+numbers) costs what `math/big` costs with a new `big.Int` per step, one
+allocation per operation, about 13 times the time of `math/big` adding in
+place (audit/go G15; in 0.3.0 every operation also copied both operands
+and the result, 40 times slower with 1,000 times the allocation).
 
 The JSON codecs are runtime code, not primitives, so they are outside
 this table. Go's and Python's decode in time linear in the input whatever
