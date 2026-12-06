@@ -10,8 +10,8 @@ Prints Core IR as typed Python 3.12 over native values (docs/design.md §3.3),
 mirroring the TypeScript and Ruby printers: structures are
 `@dataclass(frozen=True, slots=True)` classes built with keywords, enum-like
 inductives are `Literal["a", "b"]` aliases over strings, other inductives are
-one dataclass per constructor plus a `type Shape = Circle | Rect | Empty`
-alias, matched with `match`/`case Circle(r=r)`. `Option` is `T | None`,
+one dataclass per constructor plus a `type Shape = ShapeCircle | ShapeRect | ShapeEmpty`
+alias, matched with `match`/`case ShapeCircle(r=r)` (every constructor class is `<Type><Ctor>`). `Option` is `T | None`,
 `Except` is `rt.Ok`/`rt.Err`, `Prod` is a tuple, `List`/`Array` are
 `tuple[T, ...]`, every integer type is `int`. Generics use PEP 695 syntax.
 One package per output directory: a module per Lean module
@@ -348,6 +348,30 @@ partial def loopState (b : List Stmt) : Std.HashSet String :=
     go {} b
   (boundIn b).union (assigned b)
 
+/-- The operations whose lambda argument runs before they return and is
+not kept: a comprehension or a loop (`overElems`). -/
+def eagerElemOps : List String :=
+  ["list_map", "list_filter", "list_any", "list_all", "list_find", "list_sum",
+   "array_all", "array_any", "array_filter"]
+
+/-- Variables a lambda in `e` that may outlive `e`'s evaluation refers to:
+one stored, passed to a function or returned, not one an eager operation
+(`eagerElemOps`) runs on the spot (whose body is looked into instead). -/
+partial def escapingRefs (e : IR.Expr) (acc : Std.HashSet String := {}) : Std.HashSet String :=
+  match e with
+  | .lambda _ _ b => IR.lambdaRefsBlock true acc b
+  | .prim op as =>
+    if eagerElemOps.contains op then
+      as.foldl (init := acc) fun acc a => match a with
+        | .lambda _ _ [.return_ body] => escapingRefs body acc
+        | a => escapingRefs a acc
+    else as.foldl (fun acc a => escapingRefs a acc) acc
+  | .call _ as => as.foldl (fun acc a => escapingRefs a acc) acc
+  | .apply f as => as.foldl (fun acc a => escapingRefs a acc) (escapingRefs f acc)
+  | .field x _ => escapingRefs x acc
+  | .construct _ _ fs => fs.foldl (fun acc (_, a) => escapingRefs a acc) acc
+  | .var _ | .lit _ => acc
+
 mutual
 partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
   let (s, p) ← exprP e
@@ -453,6 +477,11 @@ one-parameter lambda literal with a one-expression body. -/
 partial def elemLambda (f : IR.Expr) (prec : Nat) : PM (Option (String × String)) := do
   match f with
   | .lambda [(p, t)] _ [.return_ e] =>
+    -- not when a lambda inside captures the element: a comprehension's
+    -- variable is one cell for all its iterations, so every closure would
+    -- see the last element (`[Adder(add=lambda k: n + k) for n in xs]`);
+    -- `map(lambda n: …, xs)` gives each call its own `n`
+    if (escapingRefs e).contains p then return none
     noHoist do
       addLocal p t
       let x ← if (countExpr none {} e).contains p then localId p else pure "_"
@@ -591,6 +620,12 @@ partial def rangeOf (xs a b : IR.Expr) : PM String := do
   return s!"{← expr xs 16}[{lo}:{← expr b 1}]"
 
 partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
+  -- `a <= x and x <= b` is `a <= x <= b`, which evaluates `x` once and
+  -- stops at the first false comparison, as `and` does (ruff PLR1716)
+  if let ("bool_and", [.prim c1 [l, m], .prim c2 [m', r]]) := (op, as) then
+    if let (some (_, o1, _, true), some (_, o2, _, true)) := (binOps.find? (·.1 == c1), binOps.find? (·.1 == c2)) then
+      if (Expr.toJson m).compress == (Expr.toJson m').compress then
+        return (s!"{← expr l 7} {o1} {← expr m 7} {o2} {← expr r 7}", 6)
   if let some (_, o, p, isCmp) := binOps.find? (·.1 == op) then
     if let [a, b] := as then
       if o == ">>" || o == "<<" then
@@ -602,13 +637,17 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if let some r ← uintPrim op as then return r
   match op, as with
   | "bool_not", [.prim eq [a, b]] =>
-    if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" || eq == "char_eq"
-        || eq == "enum_eq" then
+    if (binOps.find? (·.1 == eq)).any (·.2.1 == "==") then
       return (s!"{← expr a 7} != {← expr b 7}", 6)
     else return (s!"not {← expr (.prim eq [a, b]) 5}", 5)
+  -- `len(xs) != 0`, not `not len(xs) == 0` (ruff SIM201)
+  | "bool_not", [.prim "list_is_empty" [xs]] | "bool_not", [.prim "map_is_empty" [xs]] =>
+    return (s!"len({← expr xs 1}) != 0", 6)
   | "bool_not", [a] => return (s!"not {← expr a 5}", 5)
+  -- `-(-a)` is `a` (ruff B002 flags `-(-a)`, and `--a` means the same)
+  | "int_neg", [.prim "int_neg" [a]] | "i53_neg", [.prim "i53_neg" [a]] => exprP a
   | "int_neg", [a] =>
-    -- `-(-a)`, not `--a`
+    -- `-(-5)`, not `--5`
     let s ← expr a 13
     return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 13)
   | "int_of_nat", [a] => exprP a
@@ -713,7 +752,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "n53_lit", [.lit (.nat k)] | "i53_lit", [.lit (.nat k)] => return (toString k, 16)
   | "n53_of_nat", [x] => return (s!"{← rt "n53"}({← args [x]})", 16)
   | "i53_of_int", [x] | "i53_of_nat", [x] => return (s!"{← rt "i53"}({← args [x]})", 16)
-  | "n53_to_nat", [x] | "i53_to_int", [x] | "n53_to_i53", [x] => return (← expr x 16, 16)
+  | "n53_to_nat", [x] | "i53_to_int", [x] | "n53_to_i53", [x] => exprP x
   | "i53_to_n53", [x] => return (s!"max({← args [x]}, 0)", 16)
   | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"min({← args [x, y]})", 16)
   | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"max({← args [x, y]})", 16)
@@ -890,15 +929,40 @@ partial def ifStmt (c : IR.Expr) (t e : List Stmt) (ind : Nat) : PM String := do
   if t.isEmpty && e.isEmpty then return ""
   if t.isEmpty then
     return s!"{pad}if {← expr (.prim "bool_not" [c]) 0}:\n{← block e (ind + 1)}"
-  let mut out := s!"{pad}if {← expr c 0}:\n{← block t (ind + 1)}"
+  -- `return c`, not `if c: return True else: return False` (ruff SIM103)
+  match t, e with
+  | [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => return s!"{pad}return {← expr c 0}\n"
+  | [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] =>
+    return s!"{pad}return {← expr (.prim "bool_not" [c]) 0}\n"
+  | _, _ => pure ()
+  -- the branches `if`/`elif`, then `else`; consecutive ones with the same
+  -- body are one, their conditions joined by `or` (ruff SIM114; the
+  -- conditions are pure, so evaluating them in turn is the same)
+  let mut branches : Array (IR.Expr × List Stmt) := #[(c, t)]
   let mut e := e
   repeat
     match e with
     | [.if_ c2 t2 e2] =>
       if t2.isEmpty then break
-      out := out ++ s!"{pad}elif {← expr c2 0}:\n{← block t2 (ind + 1)}"
+      branches := branches.push (c2, t2)
       e := e2
     | _ => break
+  -- (each condition, then its body, printed once and in order, as before)
+  let mut groups : Array (List (String × Nat) × String) := #[]
+  for (c, b) in branches do
+    let cond ← exprP c
+    let body ← block b (ind + 1)
+    match groups.back? with
+    | some (cs, body') =>
+      if body' == body then groups := groups.pop.push (cs ++ [cond], body) else groups := groups.push ([cond], body)
+    | none => groups := groups.push ([cond], body)
+  let mut out := ""
+  for (cs, body) in groups do
+    let kw := if out.isEmpty then "if" else "elif"
+    let cond := match cs with
+      | [(c, p)] => paren p 0 c
+      | _ => " or ".intercalate (cs.map fun (c, p) => paren p 4 c)
+    out := out ++ s!"{pad}{kw} {cond}:\n{body}"
   if !e.isEmpty then
     out := out ++ s!"{pad}else:\n{← block e (ind + 1)}"
   return out
@@ -936,6 +1000,10 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     if partA.isEmpty && partB.isEmpty then return ""
     if partA.isEmpty then return s!"{pad}if {notCond}:\n{partB}"
     if partB.isEmpty then return s!"{pad}if {cond}:\n{partA}"
+    -- `return cond`, not `if cond: return True else: return False` (ruff SIM103)
+    let inner := padOf (ind + 1)
+    if partA == s!"{inner}return True\n" && partB == s!"{inner}return False\n" then return s!"{pad}return {cond}\n"
+    if partA == s!"{inner}return False\n" && partB == s!"{inner}return True\n" then return s!"{pad}return {notCond}\n"
     return s!"{pad}if {cond}:\n{partA}{pad}else:\n{partB}"
   let none' : String → Ty := fun _ => .unit
   match t with
@@ -1158,7 +1226,11 @@ def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool 
       s!"\n    @{ov}\n    def __hash__(self) -> int:\n        return {← rt "deep_hash"}(self)\n" ++
       s!"\n    @{ov}\n    def __repr__(self) -> str:\n        return {← rt "deep_repr"}(self)\n")
   let opts := if deep then "frozen=True, slots=True, eq=False" else "frozen=True, slots=True"
-  return s!"@{dc}({opts})\nclass {name}{← typeParams ps}:\n{body}{post}{mk}{deepMethods}"
+  -- (`pass` only when nothing follows: ruff PIE790)
+  let body := if lines.isEmpty && !(post ++ mk ++ deepMethods).isEmpty then "" else body
+  let rest := post ++ mk ++ deepMethods
+  let rest := if lines.isEmpty && rest.startsWith "\n" then rest.drop 1 |>.toString else rest
+  return s!"@{dc}({opts})\nclass {name}{← typeParams ps}:\n{body}{rest}"
 
 /-- For a generic type, at module level: how to check the fields of each of
 its classes given its type arguments' checkers (`rt.ck_generic`, used where
@@ -1423,6 +1495,69 @@ def codecDecl (d : TypeDecl) : PM String := do
     let args ← ps.mapM fun p => return s!"{codecVar p}: {codec}[{← typeVarM p}]"
     return s!"def {name}{← typeParams ps}({", ".intercalate args}) -> {codec}[{t}]:\n    \"\"\"{doc}\"\"\"\n\n{body}"
 
+/-! ## Import and `__all__` order (ruff's I001 and RUF022) -/
+
+/-- Natural order: runs of digits compare as numbers (`wrap8 < wrap64`). -/
+partial def natCmp : List Char → List Char → Ordering
+  | [], [] => .eq
+  | [], _ => .lt
+  | _, [] => .gt
+  | a@(x :: xs), b@(y :: ys) =>
+    if x.isDigit && y.isDigit then
+      let (da, ra) := a.span Char.isDigit
+      let (db, rb) := b.span Char.isDigit
+      match compare (String.ofList da).toNat! (String.ofList db).toNat! with
+      | .eq => natCmp ra rb
+      | o => o
+    else if x == y then natCmp xs ys
+    else compare x y
+
+/-- isort's kinds of names: constants (`MAX`, `P_`), classes (`Box`), the rest. -/
+def nameRank (s : String) : Nat :=
+  if s.length > 1 && s.any Char.isUpper && !s.any Char.isLower then 0
+  else if s.front.isUpper then 1 else 2
+
+/-- The order of the names of one `from … import` (case-insensitive). -/
+def importLt (a b : String) : Bool :=
+  match compare (nameRank a) (nameRank b) with
+  | .lt => true
+  | .gt => false
+  | .eq => match natCmp a.toLower.toList b.toLower.toList with
+    | .eq => natCmp a.toList b.toList == .lt
+    | o => o == .lt
+
+/-- The order of `__all__` (RUF022: case-sensitive). -/
+def allLt (a b : String) : Bool :=
+  match compare (nameRank a) (nameRank b) with
+  | .lt => true
+  | .gt => false
+  | .eq => natCmp a.toList b.toList == .lt
+
+/-- `from <src> import …` lines, in isort's order: furthest package first
+(`...` before `..` before `.`), then by module, then by first name; a long
+one wrapped as ruff wraps it (88 columns). -/
+def importLines (froms : Std.HashMap String (List String × List (String × String))) : List String := Id.run do
+  let mut stmts : Array ((Nat × String × String) × String) := #[]
+  for (src, (plain, as)) in froms.toList do
+    let nDots := (src.toList.takeWhile (· == '.')).length
+    let modName := (src.drop nDots).toString.toLower
+    let plain := plain.eraseDups.toArray.qsort importLt |>.toList
+    if let some first := plain.head? then
+      let line := s!"from {src} import {", ".intercalate plain}"
+      let line := if line.length <= 88 then line
+        else s!"from {src} import (\n" ++ String.join (plain.map fun n => s!"    {n},\n") ++ ")"
+      stmts := stmts.push ((nDots, modName, first), line)
+    for (n, a) in as.eraseDups do
+      stmts := stmts.push ((nDots, modName, n), s!"from {src} import {n} as {a}")
+  let lt (x y : (Nat × String × String) × String) : Bool :=
+    let ((d1, m1, f1), _) := x
+    let ((d2, m2, f2), _) := y
+    if d1 != d2 then d1 > d2
+    else match natCmp m1.toList m2.toList with
+      | .eq => importLt f1 f2
+      | o => o == .lt
+  return (stmts.qsort lt).toList.map (·.2)
+
 /-- The file of a Lean module, relative to the output root. A module that
 also has submodules is its package's `__init__.py`. -/
 def modulePath (dirs : Std.HashSet String) (m : Name) : String :=
@@ -1494,28 +1629,38 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   let typing := ["Literal", "cast", "override"].filter st.std.contains
   if !typing.isEmpty then stdLines := stdLines.push s!"from typing import {", ".intercalate typing}"
   let dots := String.ofList (List.replicate ((path.toList.filter (· == '/')).length + 1) '.')
-  let mut localLines : Array String := #[]
-  if st.usesRt then localLines := localLines.push s!"from {dots} import leanto_rt as rt"
+  -- per module imported from: plain names and `name as alias` pairs,
+  -- printed the way ruff's isort rules (I001) order them
+  let mut froms : Std.HashMap String (List String × List (String × String)) := {}
+  let addPlain (m : Std.HashMap String (List String × List (String × String))) (src n : String) :=
+    let (ps, as) := m.getD src ([], [])
+    m.insert src (ps ++ [n], as)
+  let addAs (m : Std.HashMap String (List String × List (String × String))) (src n a : String) :=
+    if n == a then addPlain m src n
+    else
+      let (ps, as) := m.getD src ([], [])
+      m.insert src (ps, as ++ [(n, a)])
+  if st.usesRt then froms := addAs froms dots "leanto_rt" "rt"
   let usedMods := (st.external.toArray.filterMap (symbols[·]?.map (·.module))).toList.eraseDups
   let usedMods := usedMods.toArray.qsort (fun a b => moduleParts a < moduleParts b) |>.toList
   for mod in usedMods do
     let (pkg, last) := relFrom path dirs mod
     let names := direct.filter (fun (n, s) => s.module == mod && st.external.contains n) |>.map (·.2.ident)
-    let names := names.eraseDups.toArray.qsort (· < ·) |>.toList
     if !names.isEmpty then
       let src := if last.isEmpty then pkg else (if pkg.endsWith "." then pkg ++ last else pkg ++ "." ++ last)
-      localLines := localLines.push s!"from {src} import {", ".intercalate names}"
+      for n in names do froms := addPlain froms src n
     if aliased.contains mod && (st.external.toList.any fun n => (symbols[n]?.map (·.module == mod)).getD false) then
       if last.isEmpty then
         -- a package (`a/b/__init__.py`): import the package itself from its
         -- parent (`from ..a import b as a_b`), never its `__init__`
         let parts := moduleParts mod
         let parent := ".".intercalate parts.dropLast
-        localLines := localLines.push s!"from {dots}{parent} import {parts.getLastD ""} as {alias mod}"
+        froms := addAs froms s!"{dots}{parent}" (parts.getLastD "") (alias mod)
       else
-        localLines := localLines.push s!"from {pkg} import {last} as {alias mod}"
+        froms := addAs froms pkg last (alias mod)
+  let localLines := importLines froms
   let header := s!"# @generated by leanto from `{m.name}`. Do not edit.\nfrom __future__ import annotations\n"
-  let groups := [stdLines.toList, localLines.toList].filter (!·.isEmpty)
+  let groups := [stdLines.toList, localLines].filter (!·.isEmpty)
   let imports := String.join (groups.map fun g => "\n" ++ String.join (g.map (· ++ "\n")))
   -- `__all__`: what host code sees (`@[leanto]` declarations, the types
   -- their signatures use, and the codecs)
@@ -1528,7 +1673,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
       else !m.isHidden n
   let pub := symbols.toList.filterMap fun (n, sym) =>
     if sym.module == m.name && isPublic n sym then some sym.ident else none
-  let pub := pub.eraseDups.toArray.qsort (· < ·) |>.toList
+  let pub := pub.eraseDups.toArray.qsort allLt |>.toList
   let all := s!"__all__: list[str] = [{", ".intercalate (pub.map fun i => s!"\"{i}\"")}]\n"
   header ++ imports ++ "\n" ++ all ++ "\n\n" ++ body
 
@@ -1625,6 +1770,21 @@ def callFacts (mods : Array Module) : Calls := Id.run do
     then s.insert f.name else s
   return { cyclic, deepFns := deep, split }
 
+/-- `ruff.toml` at the root of the generated package. Ruff takes the
+nearest configuration file for each file it checks, so this one, not the
+project's, applies to the generated code: ruff's default rules (which
+the code and the runtime pass; bin/test's py lane checks), whatever rule
+set or line length the project chose, and no `ruff format`, whose layout
+the printer does not reproduce (samples/Python F8). -/
+def ruffConfig : String :=
+  "# @generated by leanto. Do not edit.\n" ++
+  "# The code generated here passes ruff's default rules. This file keeps a\n" ++
+  "# project's own rule set and line length from applying to it, and\n" ++
+  "# `ruff format` from rewriting it (docs/python.md, \"Linters\").\n" ++
+  "target-version = \"py312\"\n\n" ++
+  "[format]\n" ++
+  "exclude = [\"*\"]\n"
+
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
@@ -1633,25 +1793,28 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
-    let typeIds := m.types.map fun t => className (tids.getD t.name (Common.declIdent m.name t.name))
-    let ctorNames := m.types.flatMap fun t => match t with
-      | .union _ _ cs => cs.map (className ·.name)
-      | _ => []
     -- a declaration host code does not see, used only in its own module,
     -- is `_`-prefixed (Python's convention for private names)
     let priv (n : Name) : String := if m.isLocal n then "_" else ""
+    let typeIds : Std.HashSet String := m.types.foldl (init := {}) fun s t =>
+      s.insert (priv t.name ++ className (tids.getD t.name (Common.declIdent m.name t.name)))
+    let mut ctorIds : Std.HashSet String := {}
     for t in m.types do
-      let tid := priv t.name ++ className (tids.getD t.name (Common.declIdent m.name t.name))
+      let base := tids.getD t.name (Common.declIdent m.name t.name)
+      let tid := priv t.name ++ className base
       symbols := symbols.insert t.name { module := m.name, ident := tid, kind := .type }
       types := types.insert t.name t
       if let .union n _ cs := t then
         for c in cs do
-          let cid := className c.name
-          -- a constructor class named like a type or another constructor
-          -- is prefixed with its type: `ShapeEmpty`
-          let clash := typeIds.contains cid || (ctorNames.filter (· == cid)).length > 1
-          let cid := if clash then className (tid ++ Common.constName c.name) else cid
-          let cid := if cid.startsWith "_" then cid else priv n ++ cid
+          -- a constructor class is always its type's name and its own
+          -- (`Shape.circle` → `ShapeCircle`), so that it depends on nothing
+          -- else in the module: adding a constructor to another type never
+          -- renames it (samples/Python F6). Only a name that is really
+          -- taken, by a type (`structure ShapeCircle`) or another type's
+          -- constructor (`A.bC`, `AB.c`), gets a `_`.
+          let mut cid := priv n ++ className (base ++ Common.constName c.name)
+          while typeIds.contains cid || ctorIds.contains cid do cid := cid ++ "_"
+          ctorIds := ctorIds.insert cid
           symbols := symbols.insert (n ++ Name.mkSimple c.name) { module := m.name, ident := cid, kind := .ctor }
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them, exported (`@[leanto]`) functions keeping their names first
@@ -1698,9 +1861,10 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
   -- the generated code needs 3.12 (`type X = …`, `class C[T]`): say so
   -- rather than fail with a SyntaxError in some module (audit/py F14)
   files := files.push ("__init__.py", initHeader ++ "import sys\n\n" ++
-    "if sys.version_info < (3, 12):\n" ++
+    "if sys.version_info < (3, 12):  # noqa: UP036 (ruff.toml's target is 3.12)\n" ++
     "    raise ImportError(\"code generated by leanto needs Python 3.12 or later\")\n")
   files := files.push ("py.typed", "")
+  files := files.push ("ruff.toml", ruffConfig)
   return files.push ("leanto_rt.py", runtimeSource)
 
 end Leanto.Backend.Python

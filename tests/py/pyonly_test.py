@@ -44,7 +44,7 @@ def test_a_value_outside_the_type_raises() -> None:
     # a TypeError and a ValueError)
     with pytest.raises(TypeError, match=r"kw_code\(kw\): 'blue' is not a Kw"):
         P.kw_code("blue")  # type: ignore[arg-type]
-    with pytest.raises(TypeError, match=r"area\(shape\): A\(x=1\) is not a Shape \(Circle or Rect or Empty\)"):
+    with pytest.raises(TypeError, match=r"area\(shape\): A\(x=1\) is not a Shape \(ShapeCircle or ShapeRect or ShapeEmpty\)"):
         X.area(P.A(x=1))  # type: ignore[arg-type]
 
 

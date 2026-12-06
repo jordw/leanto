@@ -32,9 +32,9 @@ def test_string_length_counts_code_points() -> None:
 
 
 def test_tagged_unions() -> None:
-    assert S.area(S.Circle(r=2)) == 12
-    assert S.area(S.Rect(w=3, h=4)) == 12
-    assert S.area(S.Empty()) == 0
+    assert S.area(S.ShapeCircle(r=2)) == 12
+    assert S.area(S.ShapeRect(w=3, h=4)) == 12
+    assert S.area(S.ShapeEmpty()) == 0
 
 
 def test_polymorphic_functions_and_structures() -> None:

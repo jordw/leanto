@@ -333,28 +333,45 @@ def curriedArity (n : Name) : CoreM Nat := do
         return k
   catch _ => return 0
 
-/-- The name a value parameter is generated with. A parameter Lean names
-itself (`x✝`: `def step (s : State) : Event → … | .request … => …`, whose
-`match` takes the event apart; in LCNF `x.63`, where a parameter the user
-named keeps its name, `s`) is named after its type when that is a
-structure or inductive (`event`), so that generated code and the errors of
-its argument checks say what it is; otherwise its binder's. -/
-def paramBinder (binder : Name) (t : Ty) : Name :=
-  let anon := match binder.eraseMacroScopes with
+/-- Which of `n`'s parameters the source never named: the binders of its
+definition's own `fun`s that the elaborator made (`x✝`, from a definition
+by pattern matching, `def step (s : State) : Event → State | .a => …`).
+LCNF renames them (`x.1`), so they are read from the definition. -/
+def unnamedParams (n : Name) : CoreM (Array Bool) := do
+  let some v := ((← getEnv).find? n).bind (·.value?) | return #[]
+  let rec lams (e : Expr) (acc : Array Bool) : Array Bool := match e with
+    | .lam b _ body _ => lams body (acc.push b.hasMacroScopes)
+    | .mdata _ e => lams e acc
+    | _ => acc
+  return lams v #[]
+
+/-- The name a value parameter is generated with. A parameter the source
+never named (`unnamedParams`, or a binder Lean made itself: `x✝`, in LCNF
+`x.63`, where a parameter the user named keeps its name, `s`) is named after
+its type when that is a structure or inductive declared outside Lean's own
+library (`event`, not `x`; samples/Python F10, samples/Ruby), so that
+generated code, keyword arguments (Python, Ruby) and the errors of its
+argument checks say what it is; otherwise its binder's. -/
+def paramBinder (p : Param .pure) (t : Ty) (unnamed : Bool) : CoreM Name := do
+  let binder := p.binderName
+  let anon := unnamed || match binder.eraseMacroScopes with
     | .num (.str .anonymous "x") _ => true
     | _ => binder.hasMacroScopes && localBase binder == "x"
-  if anon then
-    match t with
-    | .named (.str _ s) _ =>
-      match s.toList with
-      | c :: cs => if c.isAlpha then Name.mkSimple (String.ofList (c.toLower :: cs)) else binder
-      | [] => binder
-    | _ => binder
-  else binder
+  unless anon do return binder
+  let .named c _ := t | return binder
+  -- (a type of the module being elaborated has no module index)
+  if let some idx := (← getEnv).getModuleIdxFor? c then
+    let mod := (← getEnv).header.moduleNames[idx.toNat]!
+    if [`Init, `Std, `Lean, `Lake, `Leanto].contains mod.getRoot then return binder
+  let .str _ s := c.eraseMacroScopes | return binder
+  match s.toList with
+  | h :: t => if h.isAlpha then return Name.mkSimple (String.ofList (h.toLower :: t)) else return binder
+  | [] => return binder
 
 /-- Classify parameters into type parameters (bound as type variables), erased
 ones and value parameters. -/
-def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
+def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[])
+    (unnamed : Array Bool := #[]) :
     FnM (List String × List (String × Ty)) := do
   let mut tps := #[]
   let mut vps := #[]
@@ -372,7 +389,7 @@ def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
       modify fun s => { s with erased := s.erased.insert p.fvarId }
     else
       let t ← varTy p.fvarId p.type
-      vps := vps.push (← bind p.fvarId (paramBinder p.binderName t) t, t)
+      vps := vps.push (← bind p.fvarId (← paramBinder p t (unnamed[i]?.getD false)) t, t)
   return (tps.toList, vps.toList)
 
 end Leanto.Lower

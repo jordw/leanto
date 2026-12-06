@@ -44,6 +44,7 @@ import Fixtures.InhabitedDefault
 import Fixtures.MapUpdate
 import Fixtures.NestedFold
 import Fixtures.BookingNames
+import Fixtures.CtorNames
 
 /-!
 # Fixtures: every test input

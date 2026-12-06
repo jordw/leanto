@@ -74,7 +74,10 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
         extra := extra.push (Expr.fvar id)
         xtps := xtps.push x
     let key := ((inst.map (·.2)).getD #[]).map (·.map (·.instantiateRev extra))
-    let (tps, vps) ← lowerParams decl.params key
+    -- (an instance's parameters are its own, not a definition's `fun`s)
+    let unnamed ← unnamedParams src
+    let unnamed := if inst.isNone && decl.params.size == unnamed.size then unnamed else #[]
+    let (tps, vps) ← lowerParams decl.params key unnamed
     let ret ← ty (← LCNF.instantiateForall decl.type (decl.params.map (mkFVar ·.fvarId)))
     let body ← withReader (fun c => { c with selfParams := vps.map (·.1) }) (lowerCode code)
     let st ← get

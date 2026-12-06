@@ -1,6 +1,9 @@
 # Lane py: pyright --strict over the generated package and the tests, mypy
 # --strict over the generated package and its runtime (audit/py F5), every
-# generated module imported with warnings as errors, pytest.
+# generated module imported with warnings as errors, ruff's default rules
+# (through the generated ruff.toml, as from a host project's root) and
+# `ruff format --check` (the runtime is formatted, the generated ruff.toml
+# excludes the rest), pytest.
 . tests/lanes/lib.sh
 step "pyright --strict"
 pyright -p tests/py/pyrightconfig.json
@@ -9,5 +12,7 @@ step "mypy --strict"
 step "python -W error (import every generated module)"
 (cd tests/py && find gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
   python -W error -c "import importlib, sys; [importlib.import_module(m.strip()) for m in sys.stdin]")
+step "ruff check, ruff format --check"
+(cd tests/py && ruff check --no-cache gen pyonly && ruff format --check --no-cache gen pyonly)
 step "pytest"
 (cd tests/py && python -W error -m pytest -q -p no:cacheprovider .)

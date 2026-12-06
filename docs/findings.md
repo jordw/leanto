@@ -80,6 +80,44 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   the root's `TargetRubyVersion`, so without its own RuboCop parses as 2.7
   and reports Ruby 3 syntax as `Lint/Syntax` (RuboCop 1.93, samples/Ruby:
   780 offenses with the default config, 0 with the generated file).
+- **Python sample-app fixes: names, ruff, `!=` (2026-12-06).** A
+  fresh-user Python app (samples/Python FRICTION) found constructor
+  classes named by collision: a class got its type's prefix only when its
+  bare name clashed with another declaration in the module, so adding
+  `| rejected` to an unrelated type renamed `Rejected` to `EffectRejected`.
+  Any rule that looks at the rest of the module has that flaw; Python now
+  always writes `<Type><Ctor>` (Go's rule), and only a name really taken
+  gets a `_`. A definition by pattern matching binds its parameter as
+  `x✝`, which every backend printed as `x`; lowering now names a
+  macro-scoped parameter after its type when the type is not Lean's own
+  (`event`), in all six languages. `xs.filter (·.id != id)` went through a
+  `BEq` dictionary per call: `bne` inlines to `inst.beq a b` with `let
+  inst := instBEqOfDecidableEq (fun a b => a == b)` in a separate
+  statement, which the inliner's `.field (.call instBEqOfDecidableEq [d])
+  "beq"` rule never saw; a closed `d` bound by a `let` is now substituted
+  where it is applied. Ruff: its default rules in 0.17 include I, RUF,
+  SIM, B, C4, PIE and PLR checks. The sample's modules passed them and
+  the runtime had 8 findings, but the fixtures had 133: import order and
+  wrapping (I001: from-statements by package depth, module, then first
+  name; names case-insensitively in natural order, constants, classes,
+  the rest), `__all__` order (RUF022: the same groups, case-sensitive),
+  `a <= x and x <= b` (PLR1716, now chained), `not a == b`, `-(-a)`,
+  identical `elif` bodies (now one branch with `or`), `if c: return True
+  else: return False`, a `pass` before methods. All are fixed in the
+  printer, and bin/test's py lane runs `ruff check`. One finding was a
+  real bug: B023 pointed at a lambda inside a comprehension capturing the
+  comprehension's variable, which is one cell for all iterations, so
+  `xs.map fun n => ⟨fun k => n + k⟩` gave closures that all saw the last
+  `n` (`(13, 13, 13)` for Lean's `[11, 12, 13]`). Such a map is now
+  `map(lambda n: …, xs)`, one scope per element. The modules are not format-clean (ruff wraps at 88
+  columns with its own layout, which the printer does not reproduce), so
+  the generated package carries a `ruff.toml`: ruff uses the nearest
+  config per file, so that one keeps a project's rule set and line length
+  off the generated code and `[format] exclude = ["*"]` keeps `ruff
+  format` off it, while a file named explicitly is still formatted
+  (ruff's usual exclusion rule). Its `target-version = "py312"` makes
+  UP036 flag the deliberate `sys.version_info < (3, 12)` guard in
+  `__init__.py`, which carries a `noqa`.
 - **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
   rw/cool-hare and rw/golden-lion onto the Lower split and the four host
   fixes surfaced four breaks that neither branch had alone, plus one in

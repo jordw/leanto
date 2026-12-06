@@ -12,7 +12,7 @@ V: dict[str, Any] = json.loads((Path(__file__).parent / "../vectors/semver.json"
 
 
 def ident(i: S.Ident) -> dict[str, str]:
-    return {"num": str(i.n)} if isinstance(i, S.Num) else {"alnum": i.s}
+    return {"num": str(i.n)} if isinstance(i, S.IdentNum) else {"alnum": i.s}
 
 
 def as_json(v: S.Version) -> dict[str, Any]:

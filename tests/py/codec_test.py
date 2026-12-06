@@ -50,8 +50,8 @@ def c[T](codec: rt.Codec[T], value: T) -> Case[Any]:
 PAXOS_CFGS = (P.Config(3, 0, 2), P.Config(5, 10, 5), P.Config(7, 30, 10))
 RAFT_CFGS = (R.Config(3, 3, 10, 8, 0, 0, 0, 0), R.Config(5, 3, 8, 5, 1, 1, 10, 5))
 ORSET_OPS: tuple[O.Op, ...] = (
-    O.Add(0, "a"), O.Add(1, "b"), O.Add(0, "𝄞"), O.Remove(0, "a"), O.Merge(1, 0), O.Add(2, "é"),
-    O.Merge(2, 1), O.Remove(2, "b"), O.Add(1, "a"), O.Merge(0, 2))
+    O.OpAdd(0, "a"), O.OpAdd(1, "b"), O.OpAdd(0, "𝄞"), O.OpRemove(0, "a"), O.OpMerge(1, 0), O.OpAdd(2, "é"),
+    O.OpMerge(2, 1), O.OpRemove(2, "b"), O.OpAdd(1, "a"), O.OpMerge(0, 2))
 WIDE = G.Wide(1, 2, 3)
 PAXOS_STEP = rt.prod_codec(P.node_codec, rt.list_codec(P.packet_codec))
 RAFT_STEP = rt.prod_codec(R.node_codec, rt.list_codec(R.packet_codec))
@@ -60,20 +60,20 @@ U8, U16, U32, U64 = rt.uint_codec(8), rt.uint_codec(16), rt.uint_codec(32), rt.u
 KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
     "paxos.simulate": lambda a: c(P.cluster_codec, P.simulate(PAXOS_CFGS[int(a[0])], int(a[1]), int(a[2]))),
     "raft.simulate": lambda a: c(R.cluster_codec, R.simulate(RAFT_CFGS[int(a[0])], int(a[1]), int(a[2]))),
-    "paxos.step.propose": lambda _: c(PAXOS_STEP, P.step(P.node_init(1, (0, 2)), P.Propose('v"1"'))),
-    "paxos.step.timeout": lambda _: c(PAXOS_STEP, P.step(P.node_init(1, (0, 2)), P.Timeout())),
-    "raft.step.timeout": lambda _: c(RAFT_STEP, R.step(R.node_init(1, (0, 2)), R.ElectionTimeout())),
-    "raft.step.request": lambda _: c(RAFT_STEP, R.step(R.node_init(1, (0, 2)), R.ClientRequest("set x"))),
+    "paxos.step.propose": lambda _: c(PAXOS_STEP, P.step(P.node_init(1, (0, 2)), P.EventPropose('v"1"'))),
+    "paxos.step.timeout": lambda _: c(PAXOS_STEP, P.step(P.node_init(1, (0, 2)), P.EventTimeout())),
+    "raft.step.timeout": lambda _: c(RAFT_STEP, R.step(R.node_init(1, (0, 2)), R.EventElectionTimeout())),
+    "raft.step.request": lambda _: c(RAFT_STEP, R.step(R.node_init(1, (0, 2)), R.EventClientRequest("set x"))),
     "orset.run": lambda a: c(rt.list_codec(O.replica_codec), O.run(3, ORSET_OPS[: int(a[0])])),
     "semver.parse": lambda a: c(rt.option_codec(S.version_codec), S.version_parse(a[0])),
     "cart.items": lambda _: c(rt.list_codec(C.line_item_codec), (C.LineItem("a-1", 250, 3), C.LineItem("", 0, 2**64))),
     "cart.tiers": lambda _: c(rt.list_codec(C.tier_codec), ("basic", "silver", "gold")),
     "spike.pair": lambda _: c(X.pair_codec(rt.string_codec), X.swap(X.Pair("x", "y"))),
     "spike.pairNat": lambda _: c(X.pair_codec(rt.nat_codec), X.swap(X.Pair(1, 2))),
-    "spike.shapes": lambda _: c(rt.list_codec(X.shape_codec), (X.Circle(2), X.Rect(3, 4), X.Empty())),
+    "spike.shapes": lambda _: c(rt.list_codec(X.shape_codec), (X.ShapeCircle(2), X.ShapeRect(3, 4), X.ShapeEmpty())),
     "spike.posnat": lambda _: c(X.pos_nat_codec, X.pos_nat_one()),
     "regress.odd": lambda _: c(rt.list_codec(G.odd_codec), G.odd_sample()),
-    "regress.labeled": lambda _: c(rt.list_codec(G.labeled_codec), (G.mk_item("t"), G.Blank())),
+    "regress.labeled": lambda _: c(rt.list_codec(G.labeled_codec), (G.mk_item("t"), G.LabeledBlank())),
     "regress.wide": lambda _: c(rt.prod_codec(G.narrow_codec, G.wide_codec), (G.narrow(G.bump_a(WIDE)), G.bump_a(WIDE))),
     "regress.pt": lambda _: c(rt.list_codec(G.pt_codec), (G.Pt(0, -5), G.Pt(7, 123456789012345678901234567890))),
     "regress.widths": lambda _: c(rt.prod_codec(U8, U64), G.widths(4294967295)),
@@ -181,12 +181,12 @@ def test_random_values_round_trip_and_encode_deterministically() -> None:
     def msg() -> P.Msg:
         k = r(4)
         if k == 0:
-            return P.Prepare(ballot())
+            return P.MsgPrepare(ballot())
         if k == 1:
-            return P.Promise(ballot(), None if r(2) else (ballot(), s()))
+            return P.MsgPromise(ballot(), None if r(2) else (ballot(), s()))
         if k == 2:
-            return P.Nack(ballot(), ballot())
-        return P.Decided(s())
+            return P.MsgNack(ballot(), ballot())
+        return P.MsgDecided(s())
 
     def state() -> O.State:
         tags = many(lambda: (s(), O.Tag(big(), big())))
@@ -417,6 +417,6 @@ def test_eq_hash_repr_of_deep_values() -> None:
     assert a != T.chain_down(19_999)
     assert len({a, b}) == 1
     assert repr(T.chain_down(2)) == repr(T.chain_codec.decode(T.chain_codec.encode(T.chain_down(2))))
-    assert repr(a).startswith("Link(n=20000, next=Link(n=19999, next=")
+    assert repr(a).startswith("ChainLink(n=20000, next=ChainLink(n=19999, next=")
     t = T.tree_path(3)
     assert t == T.tree_path(3) and t != T.tree_path(4) and hash(t) == hash(T.tree_path(3))
