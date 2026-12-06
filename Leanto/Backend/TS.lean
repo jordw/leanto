@@ -35,6 +35,8 @@ structure Ctx where
   mod : Module := default
   /-- Identifiers this module declares: an import of the same name is aliased. -/
   own : Std.HashSet String := {}
+  /-- Every function's type parameters, parameter types and result type. -/
+  sigs : Std.HashMap Name (List String × List Ty × Ty) := {}
 
 structure St where
   imports : Std.HashMap Name (Array String) := {}
@@ -48,6 +50,10 @@ structure St where
   aliases : Std.HashMap Name String := {}
   /-- Every identifier imported so far, with the module it came from. -/
   imported : Std.HashMap String Name := {}
+  /-- Key functions and argument checks written so far (`helper`): their
+  code, and each one's identifier by what it is for. -/
+  helpers : Array String := #[]
+  helperNames : List (String × String) := []
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -191,6 +197,339 @@ partial def ty : Ty → PM String
 /-! ## Expressions -/
 
 def jsonString (s : String) : String := (Lean.Json.str s).compress
+
+/-! ## Key functions and argument checks
+
+Functions a module writes once per type it needs them for, after its
+declarations: a key's canonical string (`$key…`, passed to the map
+operations, TS audit #3) and an argument check (`$chk…`, called on entry to
+a `@[leanto]` function, TS audit #15). -/
+
+partial def substTy (s : List (String × Ty)) : Ty → Ty
+  | .var n => (s.lookup n).getD (.var n)
+  | .list t => .list (substTy s t)
+  | .array t => .array (substTy s t)
+  | .option t => .option (substTy s t)
+  | .except e a => .except (substTy s e) (substTy s a)
+  | .prod a b => .prod (substTy s a) (substTy s b)
+  | .map k v => .map (substTy s k) (substTy s v)
+  | .fn as r => .fn (as.map (substTy s)) (substTy s r)
+  | .named n as => .named n (as.map (substTy s))
+  | t => t
+
+partial def unifyTy (s : List (String × Ty)) : Ty → Ty → List (String × Ty)
+  | .var n, t => if (s.lookup n).isSome then s else (n, t) :: s
+  | .list a, .list b | .array a, .array b | .option a, .option b => unifyTy s a b
+  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d => unifyTy (unifyTy s a c) b d
+  | .fn as r, .fn bs r2 => (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) (unifyTy s r r2)
+  | .named n as, .named m bs => if n == m then (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) s else s
+  | _, _ => s
+
+partial def hasTyVar : Ty → Bool
+  | .var _ => true
+  | .list t | .array t | .option t => hasTyVar t
+  | .except a b | .prod a b | .map a b => hasTyVar a || hasTyVar b
+  | .fn as r => as.any hasTyVar || hasTyVar r
+  | .named _ as => as.any hasTyVar
+  | _ => false
+
+/-- The fields of a structure, or of each constructor of a union, at type
+arguments `args`. -/
+def declFields (d : TypeDecl) (args : List Ty) : List (String × List Field) :=
+  let inst (ps : List String) (fs : List Field) := fs.map fun f => { f with ty := substTy (ps.zip args) f.ty }
+  match d with
+  | .struct _ ps fs => [("", inst ps fs)]
+  | .union _ ps cs => cs.map fun c => (c.jsonTag, inst ps c.fields)
+  | .enum .. => []
+
+/-- Whether a value of type `t` can hold a value of the named type `target`
+(so checking it from `target`'s check would recurse). -/
+partial def reaches (types : Std.HashMap Name TypeDecl) (target : Name) (t : Ty) : Bool :=
+  go [] t
+where
+  go (seen : List Name) : Ty → Bool
+    | .list a | .array a | .option a => go seen a
+    | .except a b | .prod a b | .map a b => go seen a || go seen b
+    | .fn .. => false
+    | .named n as =>
+      n == target || as.any (go seen) ||
+        (!seen.contains n && match types[n]? with
+          | some d => (declFields d as).any fun (_, fs) => fs.any (go (n :: seen) ·.ty)
+          | none => false)
+    | _ => false
+
+/-- The identifier of the helper `key` names, writing it with `mk` (given
+the identifier) the first time. -/
+def helper (key base : String) (mk : String → PM String) : PM String := do
+  if let some n := (← get).helperNames.lookup key then return n
+  let taken := (← get).helperNames.map (·.2)
+  let n := if taken.contains base then s!"{base}{taken.length}" else base
+  modify fun st => { st with helperNames := (key, n) :: st.helperNames }
+  let code ← mk n
+  modify fun st => { st with helpers := st.helpers.push code }
+  return n
+
+def helperBase (kind : String) : Ty → PM String
+  | .named n [] => do
+    let ctx ← read
+    let id := match ctx.symbols[n]? with
+      | some s => s.ident
+      | none => declIdent ctx.module n
+    return s!"${kind}_{id}"
+  | _ => return s!"${kind}"
+
+/-- Whether keys of type `t` need a `KeyFn`: values that are objects or
+arrays (`Map` compares those by identity), at a type leanto knows. -/
+partial def needsKeyFn (types : Std.HashMap Name TypeDecl) : Ty → Bool
+  | .prod .. | .list _ | .array _ => true
+  | .option t => needsKeyFn types t
+  | .named n _ => match types[n]? with
+    | some (.enum ..) => false
+    | _ => true
+  | _ => false
+
+mutual
+/-- A hash of `v : t` (a variable or a path of fields) that equal values
+share: of the declared fields only. -/
+partial def hashExpr (t : Ty) (v : String) : PM String := do
+  match t with
+  | .nat | .int | .uint _ => return s!"{← rt "hashBig"}({v})"
+  | .bounded _ | .index => return s!"({v} | 0)"
+  | .bool => return s!"({v} ? 1 : 0)"
+  | .string | .char | .strBuf => return s!"{← rt "hashStr"}({v})"
+  | .unit => return "0"
+  | .option a =>
+    let inner ← if a.nullable then hashExpr a s!"{v}.some" else hashExpr a v
+    return s!"({v} === null ? 0 : ({inner} + 1) | 0)"
+  | .prod a b => return s!"{← rt "hashMix"}({← hashExpr a s!"{v}[0]"}, {← hashExpr b s!"{v}[1]"})"
+  | .named n _ =>
+    match (← read).types[n]? with
+    | some (.enum ..) => return s!"{← rt "hashStr"}({v})"
+    | some _ => return s!"{← keyHelper t}.hash({v})"
+    | none => return s!"{← rt "hashStr"}({← rt "keyOf"}({v}))"
+  | .list _ | .array _ => return s!"{← keyHelper t}.hash({v})"
+  | _ => return s!"{← rt "hashStr"}({← rt "keyOf"}({v}))"
+
+/-- Lean's `==` on `a b : t` (paths), as the derived `BEq` compares: the
+declared fields only. -/
+partial def eqExpr (t : Ty) (a b : String) : PM String := do
+  match t with
+  | .nat | .int | .uint _ | .bounded _ | .index | .bool | .string | .char | .strBuf | .unit =>
+    return s!"{a} === {b}"
+  | .option x =>
+    let inner ← if x.nullable then eqExpr x s!"{a}.some" s!"{b}.some" else eqExpr x a b
+    return s!"({a} === null ? {b} === null : {b} !== null && {inner})"
+  | .prod x y => return s!"({← eqExpr x s!"{a}[0]" s!"{b}[0]"} && {← eqExpr y s!"{a}[1]" s!"{b}[1]"})"
+  | .named n _ =>
+    match (← read).types[n]? with
+    | some (.enum ..) => return s!"{a} === {b}"
+    | some _ => return s!"{← keyHelper t}.eq({a}, {b})"
+    | none => return s!"{← rt "keyOf"}({a}) === {← rt "keyOf"}({b})"
+  | .list _ | .array _ => return s!"{← keyHelper t}.eq({a}, {b})"
+  | _ => return s!"{← rt "keyOf"}({a}) === {← rt "keyOf"}({b})"
+
+/-- A `KeyFn` (`{ hash, eq }`) for keys of type `t`: its identifier. -/
+partial def keyHelper (t : Ty) : PM String := do
+  helper s!"key {repr t}" (← helperBase "key" t) fun name => do
+    let head := s!"const {name}: {← rt "KeyFn"}<{← ty t}> = \{\n"
+    let types := (← read).types
+    let mixAll (hs : List String) : PM String := do
+      let mut h := "1"
+      for x in hs do h := s!"{← rt "hashMix"}({h}, {x})"
+      return h
+    match t with
+    | .named n args =>
+      match types[n]? with
+      | some d@(.struct ..) =>
+        let fs := ((declFields d args).head?.map (·.2)).getD []
+        let hs ← fs.mapM fun f => hashExpr f.ty s!"v.{fieldId f.name}"
+        let es ← fs.mapM fun f => eqExpr f.ty s!"a.{fieldId f.name}" s!"b.{fieldId f.name}"
+        let eq := if es.isEmpty then "true" else " && ".intercalate es
+        return s!"{head}  hash: (v) => {← mixAll hs},\n  eq: (a, b) => {eq},\n};\n"
+      | some d@(.union ..) =>
+        let tyName := jsonString n.toString
+        let mut hcases := ""
+        let mut ecases := ""
+        for (tg, fs) in declFields d args do
+          let hs ← fs.mapM fun f => hashExpr f.ty s!"v.{fieldId f.name}"
+          let es ← fs.mapM fun f => eqExpr f.ty s!"a.{fieldId f.name}" s!"(b as typeof a).{fieldId f.name}"
+          hcases := hcases ++ s!"      case {jsonString tg}: return {← mixAll (s!"{← rt "hashStr"}(v.tag)" :: hs)};\n"
+          ecases := ecases ++ s!"      case {jsonString tg}: return {if es.isEmpty then "true" else " && ".intercalate es};\n"
+        let dflt (x : String) : PM String := return s!"      default: return {← rt "badTag"}({tyName}, {x});\n"
+        return s!"{head}  hash: (v) => \{\n    switch (v.tag) \{\n{hcases}{← dflt "v"}    }\n  },\n" ++
+          s!"  eq: (a, b) => \{\n    if (a.tag !== b.tag) return false;\n    switch (a.tag) \{\n{ecases}{← dflt "a"}    }\n  },\n};\n"
+      | _ =>
+        return s!"{head}  hash: (v) => {← hashExpr t "v"},\n  eq: (a, b) => {← eqExpr t "a" "b"},\n};\n"
+    | .list x | .array x =>
+      let h ← hashExpr x "x"
+      let e ← eqExpr x "x" "(b[i] as typeof x)"
+      return s!"{head}  hash: (v) => v.reduce((h: number, x) => {← rt "hashMix"}(h, {h}), 1),\n" ++
+        s!"  eq: (a, b) => a.length === b.length && a.every((x, i) => {e}),\n};\n"
+    | _ =>
+      return s!"{head}  hash: (v) => {← hashExpr t "v"},\n  eq: (a, b) => {← eqExpr t "a" "b"},\n};\n"
+end
+
+/-- The `KeyFn` to pass to the map operations for keys of type `t`, if they
+need one and `t` is known. -/
+def keyFn? (t : Ty) : PM (Option String) := do
+  if hasTyVar t || !needsKeyFn (← read).types t then return none
+  return some (← keyHelper t)
+
+mutual
+/-- A statement checking `v : unknown` (an expression without effects) is a
+value of type `t`, naming it `p + f` (TS string expressions, joined only
+when it throws) if not. -/
+partial def checkStmt (t : Ty) (v p f : String) : PM (Option String) := do
+  let pf := if f == "\"\"" then p else s!"{p}, {f}"
+  match t with
+  | .nat => return some s!"{← rt "ckNat"}({v}, {pf});"
+  | .int => return some s!"{← rt "ckInt"}({v}, {pf});"
+  | .uint b => return some s!"{← rt "ckUint"}({b}, {v}, {pf});"
+  | .bounded s => return some s!"{← rt "ckN53"}({v}, {s}, {pf});"
+  | .bool => return some s!"{← rt "ckBool"}({v}, {pf});"
+  | .string | .strBuf => return some s!"{← rt "ckStr"}({v}, {pf});"
+  | .char => return some s!"{← rt "ckChar"}({v}, {pf});"
+  | .unit => return some s!"{← rt "ckUnit"}({v}, {pf});"
+  | .fn .. => return some s!"{← rt "ckFn"}({v}, {pf});"
+  | .var _ | .index => return none
+  -- `T | null` for a `T` with nothing to check (a type parameter)
+  | .option a => do
+    if (← checkStmt a "x" "p" "f").isNone then return none
+    return some s!"{← checkHelper t}({v}, {p}, {f});"
+  | _ => return some s!"{← checkHelper t}({v}, {p}, {f});"
+
+/-- A function `(v: unknown, p: string, f: string) => void` running
+`checkStmt t`. -/
+partial def checkHelper (t : Ty) : PM String := do
+  helper s!"chk {repr t}" (← helperBase "chk" t) fun name => do
+    let body ← checkBody t
+    return s!"function {name}(v: unknown, p: string, f: string): void \{\n{body}}\n"
+
+/-- The body of `checkHelper t`. Its parts' paths are `q` (`p + f`, built
+once where a part has its own check function) and a suffix. -/
+partial def checkBody (t : Ty) : PM String := do
+  let deep ← rt "deepChecks"
+  -- `const q = p + f;` if `stmts` use `q`
+  let withQ (stmts : List String) : String :=
+    if stmts.any (fun c => (c.splitOn "q, ").length > 1 || (c.splitOn "(q)").length > 1) then "  const q = p + f;\n" else ""
+  match t with
+  | .option a =>
+    let inner ← if a.nullable then checkStmt a s!"{← rt "ckObj"}(v, p, f)[\"some\"]" "p" "f + \".some\"" else checkStmt a "v" "p" "f"
+    return match inner with
+      | some s => s!"  if (v !== null) {s}\n"
+      | none => ""
+  | .prod a b =>
+    let ca ← checkStmt a "x[0]" "q" "\"[0]\""
+    let cb ← checkStmt b "x[1]" "q" "\"[1]\""
+    let cs := [ca, cb].filterMap id
+    if cs.isEmpty then return s!"  {← rt "ckPair"}(v, p, f);\n"
+    return s!"  const x = {← rt "ckPair"}(v, p, f);\n{withQ cs}" ++ String.join (cs.map (s!"  {·}\n"))
+  | .list a | .array a =>
+    match ← checkStmt a "x[i]" "q" "`[${i}]`" with
+    | some c => return s!"  const x = {← rt "ckArr"}(v, p, f);\n  if ({deep}) \{\n    const q = p + f;\n    for (let i = 0; i < x.length; i++) {c}\n  }\n"
+    | none => return s!"  {← rt "ckArr"}(v, p, f);\n"
+  | .map k a =>
+    let ck ← checkStmt k "k" "q" "\" (a key)\""
+    let ca ← checkStmt a "x" "q" "\" (a value)\""
+    if ck.isNone && ca.isNone then return s!"  {← rt "ckMap"}(v, p, f);\n"
+    let body := String.join ([ck, ca].filterMap id |>.map (s!" {·}"))
+    let (kb, xb) := (if ck.isSome then "k" else "_k", if ca.isSome then "x" else "_x")
+    return s!"  const m = {← rt "ckMap"}(v, p, f);\n  if ({deep}) \{\n    const q = p + f;\n    for (const [{kb}, {xb}] of m) \{{body} }\n  }\n"
+  | .except e a =>
+    let ca ← checkStmt a "(v as { readonly ok: unknown }).ok" "p" "f + \".ok\""
+    let ce ← checkStmt e "(v as { readonly error: unknown }).error" "p" "f + \".error\""
+    return s!"  if ({← rt "ckExcept"}(v, p, f)) \{ {ca.getD ""} } else \{ {ce.getD ""} }\n"
+  | .named n args =>
+    let types := (← read).types
+    let some d := types[n]? | return ""
+    let tyName := jsonString n.toString
+    let fieldChecks (fs : List Field) (ind : String) : PM (List String) := do
+      let mut out := []
+      for fd in fs do
+        let k := fieldId fd.name
+        let c ← match fd.refine, fd.ty with
+          | .fin b, .nat => pure (some s!"{← rt "ckFin"}(o[{jsonString k}], {b}n, q, {jsonString ("." ++ k)});")
+          | _, _ => checkStmt fd.ty s!"o[{jsonString k}]" "q" (jsonString ("." ++ k))
+        if let some c := c then
+          -- the recursive part of a recursive type: only in a deep check
+          out := out ++ [if reaches types n fd.ty then s!"{ind}if ({deep}) {c}\n" else s!"{ind}{c}\n"]
+      return out
+    match d with
+    | .enum _ cs ts =>
+      let cases := String.join (cs.map fun c => s!"    case {jsonString (enumTag cs ts c)}:\n")
+      return s!"  switch (v) \{\n{cases}      return;\n    default: {← rt "badTag"}({tyName}, v, p + f);\n  }\n"
+    | .struct .. =>
+      let fs := ((declFields d args).head?.map (·.2)).getD []
+      let body ← fieldChecks fs "  "
+      if body.isEmpty then return s!"  {← rt "ckObj"}(v, p, f);\n"
+      return s!"  const o = {← rt "ckObj"}(v, p, f);\n{withQ body}{String.join body}"
+    | .union .. =>
+      let mut arms := ""
+      let mut all := []
+      for (tg, fs) in declFields d args do
+        let body ← fieldChecks fs "      "
+        all := all ++ body
+        arms := arms ++ s!"    case {jsonString tg}:\n{String.join body}      return;\n"
+      return s!"  const o = {← rt "ckObj"}(v, p, f);\n{withQ all}  switch (o[\"tag\"]) \{\n{arms}    default: {← rt "badTag"}({tyName}, v, p + f);\n  }\n"
+  | _ => return ""
+end
+
+/-- The type of `e`, where it is a local, a field of one, a call or a map
+operation (enough to find the key type of a map operation). -/
+partial def typeOf (e : IR.Expr) : PM (Option Ty) := do
+  match e with
+  | .var n => return (← get).locals[n]?
+  | .lit (.nat _) => return some .nat
+  | .lit (.str _) => return some .string
+  | .lit (.char _) => return some .char
+  | .lit (.bool _) => return some .bool
+  | .lit .unit => return some .unit
+  | .field b f =>
+    match ← typeOf b with
+    | some (.named n args) =>
+      match (← read).types[n]? with
+      | some d@(.struct ..) =>
+        return (((declFields d args).head?.map (·.2)).getD [] |>.find? (·.name == f)).map (·.ty)
+      | _ => return none
+    | _ => return none
+  | .call f as =>
+    let some (_, ps, r) := (← read).sigs[f]? | return none
+    if !hasTyVar r then return some r
+    let ats ← as.mapM typeOf
+    let s := (ps.zip ats).foldl (fun s (p, a) => match a with
+      | some a => unifyTy s p a
+      | none => s) []
+    let r := substTy s r
+    return if hasTyVar r then none else some r
+  | .construct t _ _ => return some (.named t [])
+  | .apply f _ => match ← typeOf f with
+    | some (.fn _ r) => return some r
+    | _ => return none
+  | .prim op as =>
+    match op, as with
+    | "map_insert", m :: _ | "map_insert_if_new", m :: _ | "map_erase", m :: _ | "map_alter", m :: _
+    | "map_modify", m :: _ | "map_union", m :: _ | "map_inter", m :: _ | "map_diff", m :: _
+    | "map_insert_many", m :: _ | "map_alter_boxed", m :: _ | "array_own", m :: _ => typeOf m
+    | "map_filter", [_, m] | "set_filter", [_, m] => typeOf m
+    | "prod_fst", [p] => return match ← typeOf p with | some (.prod a _) => some a | _ => none
+    | "prod_snd", [p] => return match ← typeOf p with | some (.prod _ b) => some b | _ => none
+    | _, _ => return none
+  | _ => return none
+
+/-- The `KeyFn` argument (`, $key_T`) for a map operation on `m` with key
+`k`, or nothing. -/
+def keyArg (m : IR.Expr) (k : Option IR.Expr := none) : PM String := do
+  let kt ← match ← typeOf m with
+    | some (.map kt _) => pure (some kt)
+    | _ => match k with
+      | some k => typeOf k
+      | none => pure none
+  match kt with
+  | some kt => return match ← keyFn? kt with
+    | some f => s!", {f}"
+    | none => ""
+  | none => return ""
+
 
 /-- Binary operators: (TS operator, precedence). -/
 def binOps : List (String × String × Nat) := [
@@ -479,6 +818,10 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
       | .prim "array_push" [ys, _] | .prim "list_cons" [_, ys] => freshLit ys
       | _ => false
     if freshLit e then exprP e else return (s!"[...{← expr e 19}]", 20)
+  -- a consuming entry point's arguments and result (Leanto/Own.lean,
+  -- `hostConsume`): checked in a development build (`LEANTO_DEV=1`)
+  | "consume_arg", [a, .lit (.str n)] => return (s!"{← rt "consumeArg"}({← expr a 1}, {jsonString n})", 19)
+  | "consume_ret", es => return (s!"{← rt "consumeRet"}({← args es})", 19)
   | "array_push_owned", [a, x] => return (s!"{← rt "pushOwned"}({← args [a, x]})", 19)
   | "list_append_owned", [a, b] => return (s!"{← rt "appendOwned"}({← args [a, b]})", 19)
   | "array_set_owned", [xs, i, v] => return (s!"{← rt "setOwned"}({← args [xs, i, v]})", 19)
@@ -532,28 +875,41 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_get_d", [xs, i, d] => return (s!"{← rt "arrayGetD"}({← args [xs, i, d]})", 19)
   | "list_merge_sort", [xs, le] => return (s!"{← rt "mergeSort"}({← args [xs, le]})", 19)
   | "map_empty", [] => return (s!"{← rt "mapEmpty"}()", 19)
-  | "map_insert", [m, k, v] => return (s!"{← rt "mapInsert"}({← args [m, k, v]})", 19)
-  | "map_insert_if_new", [m, k, v] => return (s!"{← rt "mapInsertIfNew"}({← args [m, k, v]})", 19)
-  | "map_get", [m, k] => return (s!"{← rt "mapGet"}({← expr m 1}, {← expr k 1})", 19)
-  | "map_get_present", [m, k] => return (s!"{← expr m 19}.get({← expr k 1})!", 19)
-  | "map_get_d", [m, k, d] => return (s!"{← rt "mapGetD"}({← args [m, k, d]})", 19)
-  | "map_contains", [m, k] => return (s!"{← rt "mapHas"}({← expr m 1}, {← expr k 1})", 19)
-  | "map_erase", [m, k] => return (s!"{← rt "mapErase"}({← args [m, k]})", 19)
+  -- operations on keys pass the key type's `KeyFn` (`keyArg`) when the
+  -- keys are objects: `rt.keyOf` would read their every property (TS audit #3)
+  | "map_insert", [m, k, v] => return (s!"{← rt "mapInsert"}({← args [m, k, v]}{← keyArg m k})", 19)
+  | "map_insert_if_new", [m, k, v] => return (s!"{← rt "mapInsertIfNew"}({← args [m, k, v]}{← keyArg m k})", 19)
+  | "map_get", [m, k] => return (s!"{← rt "mapGet"}({← expr m 1}, {← expr k 1}{← keyArg m k})", 19)
+  | "map_get_present", [m, k] =>
+    let ka ← keyArg m k
+    if ka.isEmpty then return (s!"{← expr m 19}.get({← expr k 1})!", 19)
+    return (s!"{← rt "mapGetIn"}({← args [m, k]}{ka})", 19)
+  | "map_get_d", [m, k, d] => return (s!"{← rt "mapGetD"}({← args [m, k, d]}{← keyArg m k})", 19)
+  | "map_contains", [m, k] => return (s!"{← rt "mapHas"}({← expr m 1}, {← expr k 1}{← keyArg m k})", 19)
+  | "map_erase", [m, k] => return (s!"{← rt "mapErase"}({← args [m, k]}{← keyArg m k})", 19)
   | "map_size", [m] => return (s!"BigInt({← expr m 19}.size)", 19)
   | "map_is_empty", [m] => return (s!"{← expr m 19}.size === 0", 8)
-  | "map_alter", [m, k, f] => return (s!"{← rt "mapAlter"}({← args [m, k, f]})", 19)
-  | "map_modify", [m, k, f] => return (s!"{← rt "mapModify"}({← args [m, k, f]})", 19)
-  | "map_union", [a, b] => return (s!"{← rt "mapUnion"}({← args [a, b]})", 19)
-  | "map_inter", [a, b] => return (s!"{← rt "mapInter"}({← args [a, b]})", 19)
-  | "map_diff", [a, b] => return (s!"{← rt "mapDiff"}({← args [a, b]})", 19)
-  | "map_filter", [f, m] | "set_filter", [f, m] => return (s!"{← rt "mapFilter"}({← args [f, m]})", 19)
+  | "map_alter", [m, k, f] => return (s!"{← rt "mapAlter"}({← args [m, k, f]}{← keyArg m k})", 19)
+  | "map_modify", [m, k, f] => return (s!"{← rt "mapModify"}({← args [m, k, f]}{← keyArg m k})", 19)
+  | "map_union", [a, b] => return (s!"{← rt "mapUnion"}({← args [a, b]}{← keyArg a})", 19)
+  | "map_inter", [a, b] => return (s!"{← rt "mapInter"}({← args [a, b]}{← keyArg a})", 19)
+  | "map_diff", [a, b] => return (s!"{← rt "mapDiff"}({← args [a, b]}{← keyArg a})", 19)
+  | "map_filter", [f, m] | "set_filter", [f, m] => return (s!"{← rt "mapFilter"}({← args [f, m]}{← keyArg m})", 19)
   | "map_all", [m, f] | "set_all", [m, f] => return (s!"{← rt "mapAll"}({← args [m, f]})", 19)
   | "map_any", [m, f] | "set_any", [m, f] => return (s!"{← rt "mapAny"}({← args [m, f]})", 19)
-  | "map_of_list", [xs] => return (s!"{← rt "mapOfList"}({← expr xs 1})", 19)
-  | "map_insert_many", [m, xs] => return (s!"{← rt "mapInsertMany"}({← args [m, xs]})", 19)
-  | "set_of_list", [xs] => return (s!"{← rt "setOfList"}({← expr xs 1})", 19)
-  | "set_insert_many", [m, xs] => return (s!"{← rt "setInsertMany"}({← args [m, xs]})", 19)
-  | "set_eq", [a, b] => return (s!"{← rt "setEq"}({← args [a, b]})", 19)
+  | "map_of_list", [xs] =>
+    let ka ← match ← typeOf xs with
+      | some (.list (.prod k _)) | some (.array (.prod k _)) => pure ((← keyFn? k).map (", " ++ ·) |>.getD "")
+      | _ => pure ""
+    return (s!"{← rt "mapOfList"}({← expr xs 1}{ka})", 19)
+  | "map_insert_many", [m, xs] => return (s!"{← rt "mapInsertMany"}({← args [m, xs]}{← keyArg m})", 19)
+  | "set_of_list", [xs] =>
+    let ka ← match ← typeOf xs with
+      | some (.list k) | some (.array k) => pure ((← keyFn? k).map (", " ++ ·) |>.getD "")
+      | _ => pure ""
+    return (s!"{← rt "setOfList"}({← expr xs 1}{ka})", 19)
+  | "set_insert_many", [m, xs] => return (s!"{← rt "setInsertMany"}({← args [m, xs]}{← keyArg m})", 19)
+  | "set_eq", [a, b] => return (s!"{← rt "setEq"}({← args [a, b]}{← keyArg a})", 19)
   -- entries in the host's order, only where Lean's order cannot matter
   | "map_keys", [m] => return (s!"[...{← expr m 19}.keys()]", 20)
   | "map_to_list", [m] => return (s!"[...{← expr m 19}.entries()]", 20)
@@ -569,8 +925,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_head_boxed", [xs] => return (s!"{← rt "listHeadBoxed"}({← args [xs]})", 19)
   | "list_last_boxed", [xs] => return (s!"{← rt "listLastBoxed"}({← args [xs]})", 19)
   | "list_filter_map_boxed", [f, xs] => return (s!"{← rt "filterMapBoxed"}({← args [f, xs]})", 19)
-  | "map_get_boxed", [m, k] => return (s!"{← rt "mapGetBoxed"}({← args [m, k]})", 19)
-  | "map_alter_boxed", [m, k, f] => return (s!"{← rt "mapAlterBoxed"}({← args [m, k, f]})", 19)
+  | "map_get_boxed", [m, k] => return (s!"{← rt "mapGetBoxed"}({← args [m, k]}{← keyArg m k})", 19)
+  | "map_alter_boxed", [m, k, f] => return (s!"{← rt "mapAlterBoxed"}({← args [m, k, f]}{← keyArg m k})", 19)
   | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)
   | "prod_fst", [p] => return (s!"{← expr p 19}[0]", 19)
   | "prod_snd", [p] => return (s!"{← expr p 19}[1]", 19)
@@ -697,6 +1053,10 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     if let some b := dflt then
       out := out ++ s!"{pad1}default: \{\n{← block b (ind + 2)}"
       out := out ++ (if terminates b then "" else s!"{pad1}  break;\n") ++ s!"{pad1}}\n"
+    else if let some d := decl then
+      -- a tag no constructor has (a value from `any`, or JSON read without
+      -- the codecs): a named error, not a fall-through (TS audit #15)
+      out := out ++ s!"{pad1}default:\n{pad1}  return {← rt "badTag"}({jsonString d.name.toString}, {x});\n"
     return out ++ s!"{pad}}\n"
   | _ => return s!"{pad}{← rt "unreachable"}(); // unsupported match\n"
 
@@ -781,37 +1141,34 @@ def fnDecl (f : FnDecl) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let exp ← exportKw f.name
-  -- arguments from host code (a `@[leanto]` function's): a `bigint` for a
-  -- `Nat` or `UIntN`, and for those fields of a structure argument, is in
-  -- range, else a `RangeError` names it. Not checked: `Int` (any `bigint`),
-  -- `Nat53`, and numbers inside lists, arrays, options, unions and nested
-  -- structures, which would cost a walk over the value (docs/typescript.md)
-  let check (v label : String) : Ty → PM (Option String)
-    | .nat => return some s!"{← rt "nat"}({v}, {jsonString label});"
-    | .uint b => return some s!"{← rt "uint"}({b}, {v}, {jsonString label});"
-    | _ => return none
+  -- arguments from host code (a `@[leanto]` function's) are checked on
+  -- entry (`checkStmt`, TS audit #15): a value no Lean value is like throws
+  -- a `TypeError`/`RangeError` naming it. By default in O(1) per argument
+  -- (not the elements of lists, arrays and maps, nor the recursive parts of
+  -- recursive types); `rt.setArgChecks("deep")` checks those too.
   let checks ← if !f.exported then pure "" else do
-    let types := (← read).types
     let mut out := ""
     for (n, t) in f.params do
       unless used.contains n do continue
-      if let some c ← check n n t then out := out ++ s!"  {c}\n"
-      if let .named tn [] := t then
-        if let some (.struct _ [] fs) := types.get? tn then
-          for fd in fs do
-            let v := s!"{n}.{fieldId fd.name}"
-            if let some c ← check v v fd.ty then out := out ++ s!"  {c}\n"
+      if let some c ← checkStmt t n (jsonString n) "\"\"" then out := out ++ s!"  {c}\n"
     pure out
-  return s!"/** Lean: `{f.name}`{src} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"
+  -- a consuming entry point (Leanto/Own.lean) says what it consumes
+  let lean := match f.body, f.doc with
+    | _ :: rest, some d =>
+      if let some (.return_ (.prim "consume_ret" _)) := rest.getLast? then s!"{d.replace "*/" "* /"}{src}"
+      else s!"Lean: `{f.name}`{src}"
+    | _, _ => s!"Lean: `{f.name}`{src}"
+  return s!"/** {lean} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"
 
 /-- Print one module. -/
-def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : String :=
+def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
+    (sigs : Std.HashMap Name (List String × List Ty × Ty)) : String :=
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
-    return "\n".intercalate (ts ++ fs)
+    return "\n".intercalate (ts ++ fs ++ (← get).helpers.toList)
   let own := symbols.fold (fun acc _ s => if s.module == m.name then acc.insert s.ident else acc) {}
-  let (body, st) := (body.run { module := m.name, symbols, types, mod := m, own }).run {}
+  let (body, st) := (body.run { module := m.name, symbols, types, mod := m, own, sigs }).run {}
   let rtImport := if st.usesRt then [s!"import * as rt from \"{relImport m.name "runtime.ts"}\";"] else []
   let imports := st.imports.toList.toArray.qsort (fun a b => a.1.lt b.1) |>.toList.map fun (mod, ids) =>
     let key (i : String) := if i.startsWith "type " then i.drop 5 |>.toString else i
@@ -902,7 +1259,9 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
     let ids := IR.declIdents (declIdent m.name) id (order.map (·.name))
     for f in m.fns do
       symbols := symbols.insert f.name { module := m.name, ident := ids.getD f.name (declIdent m.name f.name), isType := false }
-  let files := mods.map fun m => (modulePath m.name, printModule m symbols types)
+  let sigs : Std.HashMap Name (List String × List Ty × Ty) :=
+    mods.foldl (fun acc m => m.fns.foldl (fun acc f => acc.insert f.name (f.typeParams, f.params.map (·.2), f.ret)) acc) {}
+  let files := mods.map fun m => (modulePath m.name, printModule m symbols types sigs)
   return files.push ("runtime.ts", runtimeSource)
 
 end Leanto.Backend.TS

@@ -381,47 +381,81 @@ never share it. In Go, package `lean` holds the library's types
 exported for the other generated packages, and some update an argument in
 place, so code outside the generated module cannot import them.
 
+### TypeScript: values the host makes
+
+TypeScript's types are erased, and `any`, casts and JSON read without the
+codecs let any value through. A `@[leanto]` function checks its arguments
+on entry and throws a `TypeError`/`RangeError` naming the argument and the
+path for a value no Lean value is like (a `number` for a `bigint`, `-1n`
+for a `Nat`, `300n` for a `UInt8`, an unknown tag, a lone surrogate): in
+O(1) per argument by default, everything but list, array and map elements
+(`rt.setArgChecks("deep")` checks those too, O(size) per call). A `match`
+on an unknown tag always throws. Map keys compare by their type's declared
+fields, so a key with extra properties (a wider host object) is the same
+key. Details: [typescript.md](typescript.md#calling-generated-code).
+
 ### Go: values the host makes
 
-Go cannot express some of Lean's guarantees in types, so a few Go values
-are no Lean value. Generated code assumes it never gets one:
+Go cannot express some of Lean's guarantees in types. Generated code
+closes the gaps where Go allows, and checks the rest where host values
+enter:
 
-- **Zero values and conversions.** An enum is a `string` type
-  (`type Color string`), a union an interface: `Color("purple")`, the zero
-  value `""`, and a union field left out of a struct literal (`nil`)
-  type-check. A match on one panics with an `*rt.InvalidValueError`
-  naming the Lean type and the value; `Encode` panics with it too, and
-  `TryEncode` returns it. Use the constants (`ColorRed`) and set every
-  field.
-- **Strings and runes.** A Lean `String` is valid UTF-8 and a `Char` a
-  Unicode scalar value. Pass only such values (`utf8.ValidString`,
-  `rt.IsScalar`): functions do not check their arguments (that would cost
-  O(n) on every call), and on invalid input their results break Lean's own
-  theorems; the encoders reject them.
-- **Slices are kept, not copied.** A function may return (inside its
-  result) a slice you passed it. Do not write to a slice after passing it:
-  the Lean value holding it would change.
-- **Equality.** `==` on an `rt.HashMap`, or on a struct holding one,
-  compares versions, not entries; use `m.Equal(o, eq)` or `rt.MapEqual`.
-  Other values compare with `==` as their Lean `BEq` would only when they
-  hold no slices and no maps (Go rejects `==` on slices at compile time).
+- **Enums are sealed.** An enum is a struct with an unexported tag
+  (`type Color struct{ tag uint8 }`) and one variable per constructor
+  (`ColorRed`, `ColorGreen`): code outside the package cannot make a value
+  that is no constructor (`Color("purple")` does not compile). The zero
+  value is the first constructor, so a field left out of a struct literal
+  is that constructor. `c.String()` is the constructor's Lean name; compare
+  with `==` and `switch` as before. Do not assign to the variables.
+- **Arguments are checked.** An exported (`@[leanto]`) function checks
+  what it is passed, also inside structures, lists, arrays, options,
+  pairs, `Except`s, maps and the results of functions it is passed: a
+  `string` must be valid UTF-8, a `rune` a Unicode scalar value
+  (`rt.IsScalar`), a union not `nil` (a union field left out of a struct
+  literal), a `Nat53`/`Int53` within ±(2^53 − 1). Otherwise it panics with
+  an `*rt.InvalidValueError` naming the Lean type, the value and the
+  argument (`Arg`). Values under a type parameter of a generic function
+  are not looked into. The check walks the argument (about 27 ns per tree
+  node, 17 ns per string of a 1,000-string slice, allocating nothing), so
+  an exported function whose own work is O(1) pays O(n) for a large
+  argument; calls between generated functions of one package skip it.
+  The JSON encoders check the same things (`TryEncode` returns the error).
+- **Slices are copied when the result may keep them.** An exported
+  function whose result can hold a slice (or a function, or a value of a
+  type parameter) copies the slices it is passed, so writing to your slice
+  afterwards does not change the Lean value it returned. One that cannot
+  keep them only reads them during the call.
+- **Equality.** `rt.HashMap` is not comparable: Go rejects `==` on it, and
+  on structs holding one, at compile time (it would compare versions, not
+  entries). Use `m.Equal(o, eq)` or `rt.MapEqual`. Other values compare
+  with `==` as their Lean `BEq` would when they hold no slices and no maps
+  (Go rejects `==` on slices at compile time).
 - **JSON.** Use the codecs (`<Type>Codec()`). `encoding/json` encodes
   `rt.Nat` and `rt.Int` as the codecs do, refuses `rt.Option`, `rt.Except`
   and `rt.HashMap` with an error, and cannot decode a union (an interface).
   Input nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`.
-- **Names.** Exported names are MixedCaps; when two Lean names give the
-  same Go name (`fooBar`, `foo_bar`; a type `ShapeCircle` next to the
-  constructor `Shape.circle`; a function `fooCodec` next to `Foo`'s codec),
-  the later one gets a number (`FooBar2`). Lean module names map to
-  lowercase directories; two modules equal up to case are rejected.
+- **Names.** Exported names are MixedCaps. When two Lean names would give
+  the same Go name, the choice does not depend on declaration order, and
+  `leanto gen` prints a warning naming both Lean declarations: a function
+  named like a type gets `Fn` (`audit` next to `Audit`: `AuditFn`), a
+  constructor named like another declaration is `<Type>_<Ctor>`
+  (`Shape.circle` next to a type `ShapeCircle`: `Shape_Circle`), a codec
+  `<Type>_Codec`, and two types or two functions (`fooBar`, `foo_bar`) are
+  numbered in the order of their Lean names (`FooBar`, `FooBar2`). Subscript
+  digits are digits (`P₁`: `P1`). A collision none of these resolve is an
+  error. Lean module names map to lowercase directories; two modules equal
+  up to case are rejected.
 - **Deep recursion.** Tree recursion over a recursive type and mutual
-  recursion run as a loop past a depth of 200 (Leanto/Machine.lean), so
-  they never run out of stack. What still uses the goroutine's stack:
-  recursion through a lambda (or under a lazy `&&`/`||`), and tree
-  recursion over numbers only (`fib`, exponential, so never deep). Go's
-  limit (1 GB by default, `debug.SetMaxStack`) is reached around
-  10^6–10^7 levels, and exceeding it ends the process (not a panic);
-  compiled Lean goes about ten times deeper.
+  recursion run as a loop past a depth of 200 (Leanto/Machine.lean). What
+  still recurses on the goroutine's stack (recursion through a lambda or
+  under a lazy `&&`/`||`, tree recursion over numbers) counts its depth:
+  every `rt.StackChunk` (4,096) nested calls it continues on a new
+  goroutine, so Go's stack limit (which ends the process) is never
+  reached, and past `rt.MaxDepth` (1,000,000, a variable the host may set)
+  it panics with an `*rt.DepthError`, which the host can recover from. A
+  closure that escapes the call that made it counts from that call's
+  depth, so a long chain of such closures can reach the limit with a
+  shallow stack.
 
 ### Rust: calling the generated API
 
@@ -485,6 +519,66 @@ you can. The lists leanto returns are read-only: their mutators throw
 `UnsupportedOperationException`, and none is a view of yours. Not followed:
 a list inside a value of a generic type parameter, and the lists a function
 value of yours returns to leanto; keep those unchanged.
+
+## Driving a state machine from host code
+
+The usual shape of an app: the state lives in host code and each request or
+message applies one event, `s = step(s, e)`. A generated function never
+updates its arguments in place (the host may still hold them), so a `step`
+that pushes onto an array in its state copies that array on every call:
+O(n) per event, quadratic overall, where Lean's own loop is O(1) per event.
+
+In TypeScript, each `@[leanto]` function that would update an argument's
+arrays in place if it owned them also has a **consuming** entry point, named
+`<function>Consume`:
+
+```lean
+structure Log where
+  log : Array Nat
+  count : Nat
+
+@[leanto] def step (s : Log) (e : Nat) : Log :=
+  if e == 0 then s else { s with log := s.log.push e, count := s.count + 1 }
+```
+
+```ts
+import { stepConsume, type Log } from "./gen/App.ts";
+
+let s: Log = { log: [], count: 0n };
+for (const e of events) s = stepConsume(s, e); // O(1) per event, in place
+```
+
+`stepConsume(s, e)` returns what `step(s, e)` returns; 32,000 events take
+1.5 ms through `stepConsume` and 2.9 s through `step` (docs/findings.md).
+The price is a promise from the caller, as with a Rust move:
+
+- pass a value nothing else holds: one your code built or decoded, or one a
+  consuming function returned;
+- never use the value you passed again, nor an array you read out of it
+  (`const log = s.log; s = stepConsume(s, e)`: `log` may have changed), nor
+  a value a plain (non-consuming) function made from it, which may share its
+  arrays (`step(s, 0)` returns `s` itself).
+
+To keep an old state, take it from a plain call (`const before = s; s =
+step(s, e)` copies) or don't consume it. The result of a consuming function
+owns all its arrays (one that holds a constant's array gets a copy), so
+`s = aConsume(s, e1); s = bConsume(s, e2)` chains freely. Only exported
+functions that update an argument in place get one: a function that only
+reads its arguments has no `…Consume`.
+
+A broken promise gives wrong results, not an error, so check it in tests:
+with `LEANTO_DEV=1` in the environment (or `rt.setDevChecks(true)`), the
+runtime records every value passed to a consuming function in a `WeakSet`
+and throws `rt.ConsumedError` (naming the function and parameter) when one
+is passed to a consuming function again. It does not see reads of a stale
+value or of an array taken out of it, nor stale values passed to plain
+functions; and it costs a `WeakSet` lookup per argument, plus a copy of an
+argument that is itself an array (so in a development build such a
+function is O(n) per call).
+
+In the other languages, keep the loop in Lean when the state is large: a
+`@[leanto]` function over the list of events updates in place
+(docs/costs.md, "Patterns").
 
 ## Errors in your editor
 

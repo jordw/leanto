@@ -1,0 +1,16 @@
+# Import lists every new test input or proof file adds a line to. Lean has
+# no glob imports, so each new Fixtures/<Name>.lean is imported in
+# Fixtures.lean (the root leanto generates every language's tests from), and
+# each new Proofs/<Name>.lean in Proofs/Axioms.lean (the axiom check). Two
+# branches that each add one append next to the same line, which git calls a
+# conflict; `merge=union` keeps both sides' lines instead. Edit these files
+# only to add, remove or reorder imports: a union merge of other edits keeps
+# both versions of a line (an import of a removed module then fails
+# `lake build`, loudly). Local `git merge` honours this; GitHub's merge
+# button may not (merge locally, as main is landed).
+/Fixtures.lean merge=union
+/Proofs/Axioms.lean merge=union
+
+# docs/findings.md: dated entries, each a block of its own; two branches that
+# each add one conflict on their neighbouring lines. Union keeps both.
+/docs/findings.md merge=union

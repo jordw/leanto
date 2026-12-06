@@ -89,7 +89,7 @@ func TestReviewFindings(t *testing.T) {
 	eq(t, []rt.Int{regress.NegNeg(z(5)), regress.NegNeg(z(-2)), regress.NegNegLit(z(2))}, zs(5, -2, 6))
 	eq(t, []rt.Nat{regress.Payload(z(0)), regress.Payload(z(4)), regress.Payload(z(-1)), regress.Payload(z(-5))},
 		nats(1, 5, 0, 8))
-	eq(t, regress.Narrow2(regress.Wide{A: n(1), B: n(2), C: n(3)}), regress.Narrow{A: n(1), B: n(2)})
+	eq(t, regress.NarrowFn(regress.Wide{A: n(1), B: n(2), C: n(3)}), regress.Narrow{A: n(1), B: n(2)})
 	eq(t, regress.BumpA(regress.Wide{A: n(1), B: n(2), C: n(3)}), regress.Wide{A: n(2), B: n(2), C: n(3)})
 	eq(t, []string{regress.LabelOf(regress.MkItem("x")), regress.LabelOf(regress.LabeledBlank{})}, []string{"x1", "?"})
 	eq(t, []rt.Nat{regress.Foo(n(3)), regress.Foo2(n(3)), regress.FooBoth(n(3)), regress.Doubles(n(1), n(2))},

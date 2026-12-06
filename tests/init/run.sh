@@ -1,7 +1,8 @@
 #!/bin/sh
 # `leanto init` and init.sh end to end (run inside the dev image, from the
-# repo root: bin/dev sh tests/init/run.sh; bin/test runs it). Fresh host
-# projects in .lake/init-test, leanto required from this checkout
+# repo root: bin/dev sh tests/init/run.sh [<dir>]; bin/test runs it). Fresh host
+# projects in <dir> (default ${TMPDIR:-/tmp}/leanto-init-test: outside the
+# repository), leanto required from this checkout
 # (--leanto-path; elan is already in the image, so init.sh installs nothing):
 #   ts   init.sh in a TypeScript project (tsconfig nodenext: --ts-imports js);
 #        tsc strict over the generated code and a host file that calls it;
@@ -15,7 +16,7 @@
 set -eu
 root=$(pwd)
 leanto="$root/.lake/build/bin/leanto"
-t="$root/.lake/init-test"
+t="${1:-${TMPDIR:-/tmp}/leanto-init-test}"
 rm -rf "$t" && mkdir -p "$t"
 fail() { echo "tests/init: $*" >&2; exit 1; }
 

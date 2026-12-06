@@ -6,15 +6,28 @@
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { run } from "./gen/Fixtures/Cases.ts";
+import { stepConsume, type Log } from "./gen/Fixtures/HostStep.ts";
+
+/** Benchmarks host code drives itself: `perf.hostStep`, a state machine fed
+one event per call through its consuming entry point (Lean's `perf.hostStep`
+is the same loop inside Lean). */
+const hostBenches: Record<string, (n: number) => number> = {
+  hostStep: (n) => {
+    let s: Log = { log: [], count: 0n };
+    for (let i = 1; i <= n; i++) s = stepConsume(s, BigInt(i));
+    return s.log.length + Number(s.count);
+  },
+};
 
 /** Seconds per call: calls repeated for at least 20 ms. */
 function sample(w: string, n: number): number {
+  const host = hostBenches[w];
   const start = performance.now();
   let k = 0;
   let now = start;
   let sink = 0;
   while (k === 0 || now - start < 20) {
-    sink += run(`perf.${w}`, String(n)).length;
+    sink += host !== undefined ? host(n) : run(`perf.${w}`, String(n)).length;
     k++;
     now = performance.now();
   }

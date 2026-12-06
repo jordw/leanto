@@ -10,10 +10,17 @@
 //      cargo clippy -D warnings; a checker failure is a failure, kind "check"), run each language's
 //      harness (corpus/harness/) on every case and compare with Lean's result.
 // Writes corpus/results.json; corpus/report.mjs turns it into REPORT.md.
-//   node corpus/run.mjs [--only id,id] [--jobs N]
+// Steps 1-3 reuse results from the cache (corpus/cache.mjs) when nothing that
+// decides them changed; --no-cache reruns everything (and refreshes the cache).
+//   node corpus/run.mjs [--only id,id] [--jobs N] [--no-cache] [--cache DIR]
+//   node corpus/run.mjs --shard I/N ...   measure shard I of N (1-based) into
+//                                         .lake/corpus-shards/I-of-N.json
+//   node corpus/run.mjs --merge FILE...   all N shards -> corpus/results.json
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync, copyFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { cpus } from "node:os";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { Cache, treeHash } from "./cache.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const work = `${root}.lake/corpus`;
@@ -21,16 +28,32 @@ const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
 const only = opt("--only")?.split(",");
 const jobs = Number(opt("--jobs") ?? cpus().length);
+const shardArg = opt("--shard");
+const merge = argv.includes("--merge") ? argv.slice(argv.indexOf("--merge") + 1) : null;
+const shardsDir = `${root}.lake/corpus-shards`;
 const LANGS = ["ts", "rb", "java", "go", "py", "rs"];
 const TIMEOUT = 120_000;
 
+// a step whose command timed out depends on load: its result is never cached
+const step = new AsyncLocalStorage();
 function sh(cmd, args, { cwd = root, timeout = TIMEOUT, env } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now();
     execFile(cmd, args, { cwd, env, timeout, maxBuffer: 1 << 28, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
-      resolve({ code: err ? (err.killed ? "timeout" : err.code ?? 1) : 0, stdout, stderr, ms: Date.now() - t0 });
+      const code = err ? (err.killed ? "timeout" : err.code ?? 1) : 0;
+      if (code === "timeout" && step.getStore()) step.getStore().timedOut = true;
+      resolve({ code, stdout, stderr, ms: Date.now() - t0 });
     });
   });
+}
+// run f; cache its result under kind/key unless something in it timed out
+async function cached(kind, key, f, { looked = false } = {}) {
+  const hit = looked ? undefined : cache.get(kind, key);
+  if (hit !== undefined) return hit;
+  const s = { timedOut: false };
+  const r = await step.run(s, f);
+  if (!s.timedOut) cache.put(kind, key, r);
+  return r;
 }
 // run in the dev package (dev/lakefile.toml), where the Corpus library is built
 const devpkg = `${root}dev`;
@@ -188,9 +211,40 @@ async function check(lang, dir) {
   return fail(await sh("pyright", ["-p", `${dir}/pyrightconfig.json`]));
 }
 
-async function runLang(lang, id, dir, jobFile, job) {
-  const g = await leanto("gen", `Corpus.Verina.${id}`, "--to", lang, "--out", dir);
-  if (g.code !== 0) return { status: "fail", kind: "gen", detail: clip(g.stderr || g.stdout) };
+// gens: the task's cached `gen` records by language (updated here)
+async function runLang(lang, id, dir, jobFile, job, gens) {
+  const generate = async () => {
+    rmSync(dir, { recursive: true, force: true });
+    const g = await leanto("gen", `Corpus.Verina.${id}`, "--to", lang, "--out", dir);
+    // the generated code as written, before the checkers add anything to dir
+    return g.code !== 0 ? { code: g.code, detail: clip(g.stderr || g.stdout) } : { code: 0, tree: treeHash(dir) };
+  };
+  let gen = gens.langs[lang], fresh = false;
+  if (!gen) {
+    gen = await generate();
+    fresh = true;
+    if (gen.code !== "timeout") { gens.langs[lang] = gen; gens.dirty = true; }
+  }
+  if (gen.code !== 0) return { status: "fail", kind: "gen", detail: gen.detail };
+  let key = cache.verdictKey(lang, job, gen.tree);
+  const lookedUp = key;
+  const hit = cache.get("verdict", key);
+  if (hit !== undefined) return hit;
+  if (!fresh) {
+    // the verdict must be measured, so the code is needed after all
+    const again = await generate();
+    if (again.code !== 0 || again.tree !== gen.tree) {
+      // leanto gave different output for the same inputs: say so, use the new one
+      console.log(`warning: ${id} ${lang}: leanto gen output differs from the cached one for the same inputs`);
+      gens.langs[lang] = again; gens.dirty = true;
+      if (again.code !== 0) return { status: "fail", kind: "gen", detail: again.detail };
+      key = cache.verdictKey(lang, job, again.tree);
+    }
+  }
+  return cached("verdict", key, () => measureLang(lang, id, dir, jobFile, job), { looked: key === lookedUp });
+}
+
+async function measureLang(lang, id, dir, jobFile, job) {
   const checked = await check(lang, dir);
   const r = await runBehaviour(lang, id, dir, jobFile, job);
   // a behaviour failure comes first; clean behaviour with a checker failure is a "check" failure
@@ -326,7 +380,9 @@ async function measure(entry) {
   const t0 = Date.now();
   const res = { id, name, upstream: entry.status, tests: entry.tests };
   // 1. Lean's results
-  const v = await sh("lake", ["env", "lean", "--run", `${root}corpus/vectors/${id}.lean`], { cwd: devpkg });
+  const vecFile = `${root}corpus/vectors/${id}.lean`;
+  const v = await cached("vec", cache.vecKey(vecFile),
+    async () => { const { code, stdout, stderr } = await sh("lake", ["env", "lean", "--run", vecFile], { cwd: devpkg }); return { code, stdout, stderr }; });
   let cases = null;
   if (v.code === 0) {
     cases = JSON.parse(v.stdout);
@@ -334,8 +390,15 @@ async function measure(entry) {
   } else {
     res.vectorsError = clip(v.stderr || v.stdout, 800);
   }
-  // 2. lowering
-  const ir = await leanto("dump-ir", `Corpus.Verina.${id}`);
+  // 2. lowering (dump-ir and gen are cached together: both are leanto on the task's module)
+  const genKey = cache.genKey(`${root}corpus/Corpus/Verina/${id}.lean`);
+  const gens = cache.get("gen", genKey) ?? { langs: {} };
+  if (!gens.ir) {
+    const { code, stdout, stderr } = await leanto("dump-ir", `Corpus.Verina.${id}`);
+    gens.ir = { code, stdout, stderr };
+    if (code !== "timeout") gens.dirty = true;
+  }
+  const ir = gens.ir;
   res.lowered = ir.code === 0;
   if (!res.lowered) {
     res.errors = parseErrors(ir.stderr);
@@ -358,9 +421,10 @@ async function measure(entry) {
       const jobFile = `${dir}/job.json`;
       writeFileSync(jobFile, JSON.stringify(job));
       res.langs = {};
-      for (const l of LANGS) res.langs[l] = await runLang(l, id, `${dir}/${l}`, jobFile, job);
+      for (const l of LANGS) res.langs[l] = await runLang(l, id, `${dir}/${l}`, jobFile, job, gens);
     }
   }
+  if (gens.dirty) { delete gens.dirty; cache.put("gen", genKey, gens); }
   res.ms = Date.now() - t0;
   const summary = LANGS.map((l) => `${l}:${res.langs[l].status}${res.langs[l].kind ? `(${res.langs[l].kind})` : ""}`).join(" ");
   console.log(`${id} ${res.lowered ? "lowered" : "NOT lowered"} ${summary} ${(res.ms / 1000).toFixed(1)}s`);
@@ -379,7 +443,65 @@ function parseErrors(stderr) {
 }
 
 const manifest = JSON.parse(readFileSync(`${root}corpus/manifest.json`, "utf8"));
-const todo = manifest.filter((e) => e.status !== "excluded" && (!only || only.includes(e.id)));
+const order = (a, b) => a.id.localeCompare(b.id, "en", { numeric: true });
+const excluded = manifest.filter((e) => e.status === "excluded").map(({ id, name, error }) => ({ id, name, error }));
+function writeResults(functions, seconds, jobs, leantoCommit) {
+  writeFileSync(`${root}corpus/results.json`, JSON.stringify({
+    corpus: "VERINA (sunblaze-ucb/verina@66b3ce5)", leanto: leantoCommit,
+    seconds, jobs, excluded, functions,
+  }, null, 1) + "\n");
+}
+
+// Shard I of N: the tasks split by their time in the committed results.json
+// (longest first, each to the least loaded shard), so every shard computes
+// the same split and the shards take about the same time. Each task also
+// costs a second, so times from a cached run (near 0) still spread evenly.
+function shardOf(todo, n) {
+  const prev = new Map((existsSync(`${root}corpus/results.json`)
+    ? JSON.parse(readFileSync(`${root}corpus/results.json`, "utf8")).functions : [])
+    .map((f) => [f.id, 1000 + (f.ms ?? 0)]));
+  const load = Array(n).fill(0), of = new Map();
+  const byCost = [...todo].sort((a, b) => (prev.get(b.id) ?? 1000) - (prev.get(a.id) ?? 1000) || order(a, b));
+  for (const e of byCost) {
+    const s = load.indexOf(Math.min(...load));
+    of.set(e.id, s + 1);
+    load[s] += prev.get(e.id) ?? 1000;
+  }
+  return of;
+}
+
+if (merge) {
+  // every shard of one split, each once, together covering every task
+  const shards = merge.map((f) => JSON.parse(readFileSync(f, "utf8")));
+  const n = shards[0]?.of;
+  const fail = (m) => { console.error(`--merge: ${m}`); process.exit(1); };
+  if (!n) fail("no shard files");
+  const got = shards.map((s) => s.shard).sort((a, b) => a - b);
+  if (shards.some((s) => s.of !== n) || got.join() !== Array.from({ length: n }, (_, i) => i + 1).join())
+    fail(`need shards 1..${n} once each, got ${shards.map((s) => `${s.shard}/${s.of}`).join(", ")}`);
+  if (new Set(shards.map((s) => s.leanto)).size !== 1) fail("shards measured different leanto commits");
+  const want = manifest.filter((e) => e.status !== "excluded").map((e) => e.id).sort();
+  const all = shards.flatMap((s) => s.functions).sort(order);
+  if (all.map((f) => f.id).sort().join() !== want.join()) fail("the shards do not cover every task exactly once");
+  writeResults(all, Math.max(...shards.map((s) => s.seconds)), shards[0].jobs, shards[0].leanto);
+  console.log(`merged ${n} shards: ${all.length} functions`);
+  process.exit(0);
+}
+
+const noCache = argv.includes("--no-cache");
+const cache = new Cache(root, { dir: opt("--cache") ?? process.env.LEANTO_CORPUS_CACHE ?? `${root}.lake/corpus-cache`, read: !noCache });
+cache.setLeanto(`${root}.lake/build/bin/leanto`);
+cache.setTools();
+
+let todo = manifest.filter((e) => e.status !== "excluded" && (!only || only.includes(e.id)));
+let shard = null;
+if (shardArg) {
+  const m = shardArg.match(/^(\d+)\/(\d+)$/);
+  shard = m && { i: Number(m[1]), n: Number(m[2]) };
+  if (!shard || shard.i < 1 || shard.i > shard.n || only) { console.error("--shard I/N, 1 <= I <= N, without --only"); process.exit(1); }
+  const of = shardOf(todo, shard.n);
+  todo = todo.filter((e) => of.get(e.id) === shard.i);
+}
 const t0 = Date.now();
 mkdirSync(work, { recursive: true });
 const results = [];
@@ -387,19 +509,23 @@ let next = 0;
 await Promise.all(Array.from({ length: jobs }, async () => {
   while (next < todo.length) results.push(await measure(todo[next++]));
 }));
-const order = (a, b) => a.id.localeCompare(b.id, "en", { numeric: true });
 results.sort(order);
 let all = results;
 let seconds = Math.round((Date.now() - t0) / 1000);
+const commit = process.env.LEANTO_COMMIT ?? null;
+console.log(`cache: ${noCache ? "not read (--no-cache); " : ""}${cache.summary()}`);
+if (shard) {
+  mkdirSync(shardsDir, { recursive: true });
+  const f = `${shardsDir}/${shard.i}-of-${shard.n}.json`;
+  writeFileSync(f, JSON.stringify({ shard: shard.i, of: shard.n, leanto: commit, seconds, jobs, functions: results }) + "\n");
+  console.log(`measured shard ${shard.i}/${shard.n}: ${results.length} functions in ${seconds} s -> ${f.slice(root.length)}`);
+  process.exit(0);
+}
 if (only && existsSync(`${root}corpus/results.json`)) {
   // merge into the previous full run (whose duration is kept)
   const prev = JSON.parse(readFileSync(`${root}corpus/results.json`, "utf8"));
   all = [...prev.functions.filter((r) => !only.includes(r.id)), ...results].sort(order);
   seconds = prev.seconds;
 }
-const excluded = manifest.filter((e) => e.status === "excluded").map(({ id, name, error }) => ({ id, name, error }));
-writeFileSync(`${root}corpus/results.json`, JSON.stringify({
-  corpus: "VERINA (sunblaze-ucb/verina@66b3ce5)", leanto: process.env.LEANTO_COMMIT ?? null,
-  seconds, jobs, excluded, functions: all,
-}, null, 1) + "\n");
+writeResults(all, seconds, jobs, commit);
 console.log(`measured ${results.length} functions in ${Math.round((Date.now() - t0) / 1000)} s`);
