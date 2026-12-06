@@ -1,4 +1,4 @@
-import Leanto
+import Leanto import Leanto.Backend.Paths
 
 /-! Two Lean modules whose names differ only in case or underscores get one
 generated file (Leanto/Backend/Paths.lean, audit/rs R6): `leanto gen`

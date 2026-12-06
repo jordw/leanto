@@ -1,0 +1,37 @@
+import Leanto.Lang
+import Leanto.Backend.Java
+
+/-! # `leanto gen --to java` (Leanto/Lang.lean) -/
+
+namespace Leanto.Langs
+
+open Lean (Name)
+open Leanto.Backend
+
+/-- The runtime as a package (`--runtime package`): `f` drops the files
+the package provides. -/
+private def pkg (o : GenOptions) (f : Array (String × String) → Array (String × String))
+    (files : Array (String × String)) : Array (String × String) :=
+  if o.runtime.getD .file == .package then f files else files
+
+/-- A Java package name: dot-separated identifiers (`com.acme.billing`). -/
+def javaPackageName (p : String) : Bool :=
+  (p.splitOn ".").all fun c =>
+    match c.toList with
+    | h :: t => (h.isAlpha || h == '_') && t.all (fun ch => ch.isAlphanum || ch == '_') &&
+        !Java.keywords.contains c
+    | [] => false
+
+def java : Lang where
+  code := "java"
+  name := "Java"
+  moduleFile := Java.modulePath
+  optionsOk o := o.javaPackage.all javaPackageName
+  emit _ o mods := do
+    if let some err := Java.pathClash? mods then
+      IO.eprintln s!"error: {err}"
+      return .error 1
+    let runtime := o.runtime.getD .file
+    return .ok <| pkg o Runtime.java (Java.generate mods (!o.noCodecs) (o.javaPackage.getD "") (runtime == .file))
+
+end Leanto.Langs

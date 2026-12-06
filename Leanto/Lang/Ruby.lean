@@ -1,0 +1,38 @@
+import Leanto.Lang
+import Leanto.Backend.Ruby
+
+/-! # `leanto gen --to rb` (Leanto/Lang.lean) -/
+
+namespace Leanto.Langs
+
+open Lean (Name)
+open Leanto.Backend
+
+/-- The runtime as a package (`--runtime package`): `f` drops the files
+the package provides. -/
+private def pkg (o : GenOptions) (f : Array (String × String) → Array (String × String))
+    (files : Array (String × String)) : Array (String × String) :=
+  if o.runtime.getD .file == .package then f files else files
+
+private def rbNamespace (o : GenOptions) : Except String (List String) :=
+  match o.rbNamespace with
+  | some ns => Ruby.parseNamespace ns
+  | none => .ok []
+
+def rb : Lang where
+  code := "rb"
+  name := "Ruby"
+  moduleFile m := "/".intercalate (m.components.map (Common.snake ∘ Common.sanitize ∘ (·.toString))) ++ ".rb"
+  prepare o := do
+    match rbNamespace o with
+    | .error e => IO.eprintln e; return some 2
+    | .ok _ => return none
+  emit mod o mods := do
+    let ns := (rbNamespace o).toOption.getD []
+    let errs := Ruby.rootClashes mods ns
+    for e in errs do IO.eprintln e
+    if !errs.isEmpty then return .error 1
+    for c in Ruby.fnClashes mods do IO.eprintln c
+    return .ok <| pkg o Runtime.ruby (Ruby.generate mods (!o.noCodecs) mod ns)
+
+end Leanto.Langs

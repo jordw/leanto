@@ -1,4 +1,4 @@
-import Leanto
+import Leanto import Leanto.Backend.Java
 import Std.Data.HashSet
 import Std.Data.HashMap
 

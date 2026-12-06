@@ -1,4 +1,4 @@
-import Leanto
+import Leanto import Leanto.Backend.Rust
 import Std.Data.HashSet
 
 /-!
