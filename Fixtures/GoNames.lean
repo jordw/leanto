@@ -32,6 +32,6 @@ namespace Fixtures.GoNames
   marshalJSON : String
   n : Nat
 
-@[leanto] def wire (n : Nat) : Wire := { marshalJSON := "x", n }
+@[leanto] def mkWire (n : Nat) : Wire := { marshalJSON := "x", n }
 
 end Fixtures.GoNames

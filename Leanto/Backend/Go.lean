@@ -1894,12 +1894,14 @@ def jsonMethodNames : List String := ["MarshalJSON", "UnmarshalJSON"]
 /-- Does codable type `d` get `MarshalJSON`/`UnmarshalJSON` methods? Not when
 a field's Go name is one of theirs (Go rejects a field and a method of the
 same name; `assignAll` warns). -/
-def hasJsonMethods (d : TypeDecl) : Bool :=
+def jsonMethodClash (d : TypeDecl) : Option Field :=
   let fs : List Field := match d with
     | .struct _ _ fs => fs
     | .union _ _ cs => cs.flatMap (·.fields)
     | .enum .. => []
-  !fs.any fun f => jsonMethodNames.contains (exportName f.name)
+  fs.find? fun f => jsonMethodNames.contains (exportName f.name)
+
+def hasJsonMethods (d : TypeDecl) : Bool := (jsonMethodClash d).isNone
 
 /-- A type's declaration, without its codec. -/
 def typeShape (d : TypeDecl) : PM String := do
@@ -2248,8 +2250,9 @@ def assignAll (mods : Array Module) (codecs : Bool) :
             warns := warns ++ [s!"warning: Go: the JSON codec of `{t.name}` is `{c}` in package {pkgDir m.name}: `{base}` is {o}"]
         used := used.insert c s!"the JSON codec of `{t.name}`"
         codecNames := codecNames.insert t.name c
-        if !hasJsonMethods t then
-          warns := warns ++ [s!"warning: Go: `{t.name}` has a field named {" or ".intercalate jsonMethodNames}, so its Go type has no such methods and encoding/json does not write its codec's JSON; use `{c}()`"]
+        if let some f := jsonMethodClash t then
+          let g := exportName f.name
+          warns := warns ++ [s!"warning: Go: `{t.name}` has a field `{f.name}` (Go `{g}`), so its Go type has no MarshalJSON/UnmarshalJSON methods and encoding/json does not write its codec's JSON; use `{c}()` or rename the field"]
   return (symbols, ctors, codecNames, errs, warns)
 
 /-- Errors and warnings about Go names (`assignNames`), for `leanto gen`
