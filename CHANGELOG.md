@@ -18,6 +18,43 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Breaking (Java)
+
+- Exported functions check the arguments host code passes, and public
+  records their components: a negative `Nat`, a `UInt8`/`UInt16`/`UInt32`
+  out of range, a surrogate `Char`, a `String` with a lone surrogate, a
+  `Fin n` field out of range, a `Vector` of the wrong size, or null now
+  throws `IllegalArgumentException` (`NullPointerException` for null)
+  instead of giving a result Lean cannot. Migration: pass Lean values (or
+  decode untrusted input with the generated codecs); catch these where
+  host input is not validated yet.
+- A definition that returns a function written with `fun`
+  (`def adder (k : Nat) : Nat → Nat := fun x => x + k`) is exported as
+  returning one: `adder(k)` is a `Function<BigInteger, BigInteger>`.
+  Migration: `adder(k, x)` → `adder(k).apply(x)`.
+- `Codec.decode` accepts JSON nested up to 100,000 arrays and objects (was
+  512; `-Dleanto.maxJsonDepth=<n>` changes it), and `encode` throws
+  `IllegalArgumentException` for a value whose JSON would nest deeper.
+  Migration: none, unless you relied on the 512 limit; set the property
+  to keep a lower one.
+- Records of recursive types implement `leanto.rt.Rt.Deep` (a method
+  `leanto$components()`) and override `equals`, `hashCode` and `toString`
+  (same results as before, without recursion; `hashCode` values differ).
+  Migration: none, unless you stored hash codes.
+- The runtime's `Rt.inList(xs, in)`, `inMap`, `inOption`, `inPair` and
+  `inResult` overloads without a `what` argument are gone (generated code
+  calls the checking ones). Migration: regenerate.
+
+### Fixed (Java)
+
+- `equals`, `hashCode` and `toString` of a value nested thousands of levels
+  deep overflowed the stack (at 1,000 levels on a 512 KB thread stack); a
+  list inside a value of a type parameter was not copied, so host changes
+  reached the Lean value; decoding a deeply nested document built its JSON
+  path per level (quadratic).
+- `Nat` division and modulo are computed on `long`s when both fit (about
+  6% faster on the audit's Collatz benchmark).
+
 ## [0.3.0] - 2026-12-05
 
 ### Breaking changes since 0.2

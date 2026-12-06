@@ -208,55 +208,7 @@ public final class Rt {
     return new Frozen<>(new ArrayList<>(xs));
   }
 
-  /** {@link #inList} of a list whose elements may be host lists or maps ({@code in}). */
-  public static <A> List<A> inList(List<A> xs, java.util.function.UnaryOperator<A> in) {
-    if (xs instanceof Frozen || xs instanceof Owned) return xs;
-    ArrayList<A> out = new ArrayList<>(xs.size());
-    boolean same = IMMUTABLE.contains(xs.getClass());
-    for (A x : xs) {
-      A y = in.apply(x);
-      same &= y == x;
-      out.add(y);
-    }
-    return same ? xs : new Frozen<>(out);
-  }
-
-  /** {@link #inList} for a map. */
-  public static <K, V> Map<K, V> inMap(Map<K, V> m) {
-    if (m instanceof PMap || IMMUTABLE.contains(m.getClass())) return m;
-    return PMap.of(new HashMap<>(m));
-  }
-
-  /** {@link #inMap} of a map whose keys or values may be host lists or maps. */
-  public static <K, V> Map<K, V> inMap(Map<K, V> m, java.util.function.UnaryOperator<K> k, java.util.function.UnaryOperator<V> v) {
-    if (m instanceof PMap) return m;
-    HashMap<K, V> out = new HashMap<>();
-    boolean same = IMMUTABLE.contains(m.getClass());
-    for (Map.Entry<K, V> e : m.entrySet()) {
-      K k2 = k.apply(e.getKey());
-      V v2 = v.apply(e.getValue());
-      same &= k2 == e.getKey() && v2 == e.getValue();
-      out.put(k2, v2);
-    }
-    return same ? m : PMap.of(out);
-  }
-
-  /** An {@code Option} of a list or map from host code. */
-  public static <A> Optional<A> inOption(Optional<A> o, java.util.function.UnaryOperator<A> in) {
-    if (o.isEmpty()) return o;
-    A y = in.apply(o.get());
-    return y == o.get() ? o : Optional.of(y);
-  }
-
-  /** A pair holding a list or map from host code. */
-  public static <A, B> Pair<A, B> inPair(Pair<A, B> p, java.util.function.UnaryOperator<A> a, java.util.function.UnaryOperator<B> b) {
-    A x = a.apply(p.fst());
-    B y = b.apply(p.snd());
-    return x == p.fst() && y == p.snd() ? p : new Pair<>(x, y);
-  }
-
-  /** An {@code Except} holding a list or map from host code. */
-  public static <E, A> Result<E, A> inResult(Result<E, A> r, java.util.function.UnaryOperator<E> e, java.util.function.UnaryOperator<A> a) {
+  private static <E, A> Result<E, A> inResult(Result<E, A> r, java.util.function.UnaryOperator<E> e, java.util.function.UnaryOperator<A> a) {
     return switch (r) {
       case Result.Ok<E, A>(A x) -> {
         A y = a.apply(x);

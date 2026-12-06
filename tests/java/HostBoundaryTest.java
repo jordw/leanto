@@ -66,7 +66,7 @@ class HostBoundaryTest {
     // a list of lists: the inner host lists are copied too
     List<BigInteger> inner = nats(1);
     List<List<BigInteger>> outer = new ArrayList<>(List.of(inner));
-    List<List<BigInteger>> kept = Rt.inList(outer, Rt::inList);
+    List<List<BigInteger>> kept = Rt.inList(outer, xs -> Rt.inList(xs, "inner"), "outer");
     inner.add(BigInteger.TWO);
     outer.clear();
     assertEquals(List.of(List.of(BigInteger.ONE)), kept);

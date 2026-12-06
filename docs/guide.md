@@ -452,14 +452,54 @@ way: each library's packages are its own. `--package` exists for Java only
 Lean values never change, but a Java `List` or `Map` can. A `@[leanto]`
 function keeps the lists and maps your code passes it, and a generated
 record its components, only if your code cannot change them afterwards: a
-list leanto built, or an immutable JDK list or map (`List.of`, `List.copyOf`,
-`Map.of`). Anything else (an `ArrayList`, a `HashMap`, a `LinkedList`) is
-copied on the way in, at any depth of lists, maps, `Optional`s and pairs: an
-O(n) copy where `List.copyOf` costs nothing. So pass immutable lists where
-you can. The lists leanto returns are read-only: their mutators throw
-`UnsupportedOperationException`, and none is a view of yours. Not followed:
-a list inside a value of a generic type parameter, and the lists a function
-value of yours returns to leanto; keep those unchanged.
+list leanto built is kept as is (O(1)); an immutable JDK list or map
+(`List.of`, `List.copyOf`, `Map.of`) is checked once and wrapped; anything
+else (an `ArrayList`, a `HashMap`, a `LinkedList`) is copied on the way in,
+at any depth of lists, maps, `Optional`s and pairs, and inside a value of a
+type parameter (a `Box<A>` holding an `ArrayList`). So pass lists leanto
+returned, or immutable ones, where you can. The lists leanto returns are
+read-only: their mutators throw `UnsupportedOperationException`, and none is
+a view of yours. Not followed: the lists a function value of yours returns
+to leanto; keep those unchanged.
+
+### Values your code passes in (Java)
+
+Java's types say less than Lean's: a `Nat` is a `BigInteger`, a `UInt8` a
+`long`, a `Char` an `int`, and any reference may be null. So a `@[leanto]`
+function checks the arguments your code passes, and a public record its
+components, at any depth (list elements, options, pairs, map keys and
+values), and refuses a value that is not a Lean value instead of computing
+a result Lean cannot:
+
+```java
+JavaHost.natFact(BigInteger.valueOf(-1));
+// IllegalArgumentException: Fixtures.JavaHost.natFact argument n: -1 is not a Nat (it is negative)
+new JavaHost.Reading(BigInteger.valueOf(3), "t", List.of(), Optional.empty());
+// IllegalArgumentException: Fixtures.JavaHost.Reading.slot: 3 is not a Fin 3
+JavaHost.strLen(null);
+// NullPointerException: Fixtures.JavaHost.strLen argument s is null (Lean values are never null)
+```
+
+Checked: `Nat` (not negative), `UInt8`/`UInt16`/`UInt32` (in range), `Char`
+(a Unicode scalar value), `String` (no lone surrogate), `Nat53`/`Int53`,
+`Fin n` and `Vector α n` fields, and null anywhere. Calls inside generated
+code skip the checks (an exported `f` is a public entry that checks and
+calls `f_unchecked`), so they cost your calls only, about O(1) per argument
+(O(n) the first time a list or string of yours comes in). Not checked: a
+structure's proof fields (decode it with its codec, which checks them), a
+`Fin n` parameter of a function, scalars inside a value of a type parameter
+(Java erases it), and what your function values return
+([limitations.md](limitations.md)).
+
+### Functions that return functions (Java)
+
+A definition that returns a function, written with `fun`, is exported as
+one: `@[leanto] def adder (k : Nat) : Nat → Nat := fun x => x + k` is
+`Function<BigInteger, BigInteger> adder(BigInteger k)`, so `adder(k)` is
+Lean's `adder k` (two curried arguments are a `BiFunction`, and so on). A
+definition by pattern matching (`def f : Nat → Nat | 0 => … | n + 1 => …`)
+is an ordinary method of its arguments, as are the other languages' exports
+of both.
 
 ## Errors in your editor
 

@@ -87,24 +87,16 @@ hit the first two items below.
   parameters stays a recursion in TypeScript, Ruby, Python, Java and Go,
   whose closures would see the loop's later values; Rust, whose closures
   capture a clone, runs it as a loop (`Leanto.IR.tailLoops`, audit/rs R5).
-  In Java, the JSON codecs also use the host's stack (one or two frames
-  per level), as do a recursion through a lambda (`Rose.depth` folding over
-  children: three frames per level, the function, `Rt.foldl` and the
-  lambda) and the methods the JVM generates
-  for records (`equals`, `hashCode`, `toString`, which host code also calls,
-  for instance by putting values in a `HashSet`); derived `==` on a
-  recursive type is a loop. Measured on a value nested n levels deep
-  (audit/java, `StackOverflowError` from the first n listed):
-
-  | Java, n levels deep | default thread stack | `-Xss512k` (common for thread pools) |
-  |---|---|---|
-  | through `foldl` and a lambda | 10,000 | 1,000 |
-  | `toJson`, `fromJson` | 10,000 (decoding is now refused past 512 levels) | 3,000 (`toJson`), 1,000 (`fromJson`) |
-  | record `hashCode`, `toString` | 10,000 | 1,000 |
-  | record `equals` | 3,000 | 1,000 |
-
-  Lean runs all of these at 100,000. For deeper values run the work on a
-  thread with a bigger stack (`new Thread(null, task, "deep", 512 << 20)`).
+  In Java, a recursion through a lambda (`Rose.depth` folding over
+  children: three frames per level, the function, `Rt.foldl` and the lambda)
+  also uses the host's stack: a `StackOverflowError` from about 10,000
+  levels (1,000 at `-Xss512k`, common for thread pools); Lean runs it at
+  100,000. Run such work on a thread with a bigger stack
+  (`new Thread(null, task, "deep", 512 << 20)`). The record methods
+  host code calls (`equals`, `hashCode`, `toString`, a `HashSet` of values)
+  are loops on recursive types (`Rt.Deep`: no overflow at any depth, at any
+  stack size), and the JSON codecs move a deep value to a thread of their own
+  (below).
 - **JSON nesting:** decoders never overflow the stack on deep JSON; past
   a limit they throw their `DecodeError`. Lean has no limit. Per language:
   - TypeScript: none (a work stack once the call stack runs out;
@@ -116,10 +108,17 @@ hit the first two items below.
   - Go: 100,000 (`rt.MaxJSONDepth`).
   - Rust: 512 arrays and objects (`rt::MAX_JSON_DEPTH`; see "Deep values in
     Rust" below).
-  - Java: 512 arrays and objects (`$: nested too deeply (more than 512
-    arrays and objects)`).
+  - Java: 100,000 arrays and objects (`$: nested too deeply (more than
+    100000 arrays and objects)`; the system property `leanto.maxJsonDepth`
+    changes it). The parser is a loop; a document nested more than 200
+    levels is decoded on a thread with a 1 GiB stack (reserved, used as
+    needed: about 300 MB at 1,000,000 levels), whatever the caller's
+    stack, and so is a recursive value encoded more than 200 levels deep.
+    `encode` refuses (an `IllegalArgumentException`) a value whose JSON
+    would nest past the limit, so it never writes what the decoders refuse:
+    Lean's `Chain.down 100000` (100,001 levels) is refused by default.
 
-  So in Java and Rust a recursive value deeper than that (a `Chain` of more
+  So in Rust a recursive value deeper than that (a `Chain` of more
   than about 250 links, a tree of depth above about 250 whose node is an
   object holding an array of children) encodes but does not decode.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
@@ -143,11 +142,13 @@ hit the first two items below.
 - **Java lists and maps from host code** are copied when a `@[leanto]`
   function or a record constructor receives a mutable one (`ArrayList`,
   `HashMap`, `LinkedList`; O(n)), so later host changes cannot reach a Lean
-  value; immutable JDK collections and lists leanto built are kept as they
-  are (guide.md, "Lists and maps your code passes in"). Not covered: lists
-  inside a value of a generic type parameter (`Pair<A, B>` at `A :=
-  List Nat` passed where the function is generic) and lists returned by a
-  host function value: the host must not change those afterwards.
+  value; immutable JDK collections are checked once and wrapped (O(n) once,
+  then O(1)), and lists leanto built are kept as they are (guide.md, "Lists
+  and maps your code passes in"). A value at a type parameter (`Box<A>`'s
+  field, `firstOf<A, B>(Pair<A, B>)`) is copied by its run-time class
+  (`Rt.inAny`: lists, maps, options, pairs, at any depth). Not covered:
+  lists returned by a host function value: the host must not change those
+  afterwards.
 - **`panic!`** and the `!` accessors print Lean's message to stderr and
   return the type's `default`, as Lean does.
 - **JSON codecs check what Lean's types promise.** `Fin n`, `Vector α n`,
@@ -172,13 +173,26 @@ hit the first two items below.
   without the refinement, then build values with a function that checks
   it. Values built by generated code always hold; host code that builds a
   record or object directly (not through a decoder) is not checked.
-- **Values host code passes in must be in their Lean type.** Records and
-  `@[leanto]` functions do not check scalars on entry: a negative `Nat` or
-  `Int` where a `Nat` is expected, a `UInt8` of 300, a surrogate `Char`, a
-  `Fin 3` of 7, or a structure whose proof field is false gives a result
-  Lean cannot (in Java, `natFact(-1)` is `false` for a theorem that holds
-  for every `Nat`). Decode untrusted input with the generated codecs,
-  which check all of these.
+- **Values host code passes in must be in their Lean type.** Lean's types
+  promise more than the host's: a `Nat` is never negative, a `UInt8` is below
+  256, a `Char` is not a surrogate, a `String` is valid UTF-8, a `Fin 3` is
+  below 3, nothing is null. Java checks: an exported function's public entry
+  checks its arguments and a public record its components, at any depth of
+  lists, arrays, options, pairs, `Except` and maps (an
+  `IllegalArgumentException`, or a `NullPointerException` for null, naming
+  the function and argument or the record field and the path inside it, as
+  `Fixtures.JavaHost.nestedSum argument xs[_].some.1: -3 is not a Nat`).
+  Generated code calls the unchecked body (`natFact_unchecked`), so
+  recursion and internal calls pay nothing; records built by generated code
+  check O(1) per field (lists leanto built and strings checked lately are
+  not scanned again). Measured on Paxos and the scaling benchmarks: within
+  a few percent (docs/costs.md). Not checked in Java: proof fields and
+  invariants of structures (`decide` of them runs only in the decoders), a
+  `Fin n` function parameter (its bound is not in the IR), the scalars inside
+  a value of a type parameter (a host-built `Box<BigInteger>` passed where a
+  `Box Nat` is expected: Java erases the argument), and the results of host
+  function values. Decode untrusted input with the generated codecs, which
+  check proof fields and invariants too.
   would return `null` where Lean returns `some none`, so TypeScript bounds
   those parameters `extends {}` and tsc rejects it (Ruby and Python cannot
   check it). Call it at a non-`Option` type, or export a function at the
