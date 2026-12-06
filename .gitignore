@@ -31,3 +31,7 @@ __pycache__/
 /apps/billing/vectors/billing.json
 /apps/refund/gen/
 /apps/refund/vectors/refund.json
+
+# audit probes: regenerate with each audit/<lang> script
+/audit/*/gen/
+/audit/ts/probe/out/
