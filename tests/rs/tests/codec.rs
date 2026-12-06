@@ -113,7 +113,7 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             let ops: List<OrOp> = orset_ops().into_iter().take(arg(0).parse().unwrap()).collect();
             c(rt::list_codec(replica_codec()), orset_run(Nat::from(3), ops))
         }
-        "semver.parse" => c(rt::option_codec(version_codec()), version_parse(arg(0).to_string())),
+        "semver.parse" => c(rt::option_codec(version_codec()), version_parse(arg(0))),
         "cart.items" => c(
             rt::list_codec(line_item_codec()),
             List::from(vec![
@@ -201,9 +201,9 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             rt::map_codec(rt::string_codec(), rt::option_codec(rt::nat_codec())),
             [("a".to_string(), None), ("b".to_string(), Some(Nat::from(2)))].into_iter().collect::<Map<_, _>>(),
         ),
-        "nested.slots" => c(slots_codec(), mk_slots(parse_nested(arg(0).to_string()), arg(1) == "t")),
-        "generic.holder" => c(holder_at_option_t_codec(rt::nat_codec()), mk_holder(parse_opts(arg(0).to_string()))),
-        "generic.holderOpts" => c(holder_at_option_t_codec(rt::nat_codec()), holder_of_opts(parse_opts(arg(0).to_string()))),
+        "nested.slots" => c(slots_codec(), mk_slots(parse_nested(arg(0)), arg(1) == "t")),
+        "generic.holder" => c(holder_at_option_t_codec(rt::nat_codec()), mk_holder(parse_opts(arg(0)))),
+        "generic.holderOpts" => c(holder_at_option_t_codec(rt::nat_codec()), holder_of_opts(parse_opts(arg(0)))),
         // JSON keys and tags are Lean's names, not the generated identifiers
         "names.rate" => c(json_names::rate_codec(), json_names::mk_rate(nat(arg(0)))),
         "names.shapes" => c(rt::list_codec(json_names::shape_codec()), json_names::mk_shapes(nat(arg(0)))),

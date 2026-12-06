@@ -81,3 +81,21 @@ pub fn run(call: fn(&[Value]) -> Value) {
     }
     println!("{}", Value::Array(out));
 }
+
+/// An argument as the generated function takes it: a clone, or a `&str` of a
+/// `String` where the function only reads it.
+pub trait Arg<'a, T> {
+    fn get(&'a self) -> T;
+}
+
+impl<'a, T: Clone> Arg<'a, T> for T {
+    fn get(&'a self) -> T {
+        self.clone()
+    }
+}
+
+impl<'a> Arg<'a, &'a str> for String {
+    fn get(&'a self) -> &'a str {
+        self
+    }
+}

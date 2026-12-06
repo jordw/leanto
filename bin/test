@@ -264,6 +264,18 @@ fi
 rs() { dev env CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" sh -c "cd tests/rs && $1"; }
 echo "== rust: cargo clippy -D warnings (generated crate, tests)"
 rs "cargo clippy -q --locked -p fixtures -- -D warnings && cargo clippy -q --locked --tests -p leanto-rs-tests -- -D warnings"
+# clippy::redundant_clone (a nursery lint) over the generated crate: the
+# count may only go down (tests/rs/redundant-clones: audit/rs R18)
+echo "== rust: redundant clones in the generated crate, at most tests/rs/redundant-clones"
+clones="$(rs "cargo clippy -q --locked -p fixtures -- --cap-lints warn -W clippy::redundant_clone 2>&1 | grep -c '^warning: redundant clone'" || true)"
+max="$(cat tests/rs/redundant-clones)"
+if $update; then echo "$clones" > tests/rs/redundant-clones
+elif [ "$clones" -gt "$max" ]; then
+  echo "generated Rust has $clones redundant clones, more than tests/rs/redundant-clones ($max): cargo clippy -p fixtures -- -W clippy::redundant_clone lists them" >&2
+  exit 1
+elif [ "$clones" -lt "$max" ]; then
+  echo "  $clones (fewer than $max: bin/test --update records it)"
+fi
 echo "== rust: a crate of plain numbers has no bignum dependency (Fixtures/PlainNumbers.lean)"
 dev --dev lake exe leanto gen Fixtures.PlainNumbers --to rs --out "/work/$rel/plainrs" > /dev/null
 grep -q '^default = \[\]' "$tmp/plainrs/Cargo.toml" || { echo "Fixtures.PlainNumbers: the crate enables bigint" >&2; exit 1; }

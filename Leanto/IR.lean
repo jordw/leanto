@@ -223,6 +223,10 @@ structure Module where
   (deriving it would contradict the Lean instance). A type with no entry
   for a class derives the trait (no `Default`). -/
   traitImpls : List (Name × String × Option Name) := []
+  /-- The Lean docstrings of this module's types (by type name), their
+  constructors (`T.<ctor>`, Lean's constructor name) and structure fields
+  (`T.<field>`, Lean's field name); Rust prints them (audit/rs R15). -/
+  docs : List (Name × String) := []
   deriving Inhabited
 
 /-- The decidable invariants a decoder checks on constructor `ctor` of

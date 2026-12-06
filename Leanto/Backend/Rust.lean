@@ -284,6 +284,9 @@ structure LCtx where
   /-- Borrowed parameters of every function (`borrowedParams`): an argument
   there is a borrow that lasts through the call. -/
   borrowed : Std.HashMap Name (List Nat) := {}
+  /-- Variables a structure literal of the statement may print as its
+  `..base` (`baseReads`), which is evaluated after the fields. -/
+  bases : VSet := {}
 
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
 def valuePrims : List String :=
@@ -322,14 +325,18 @@ partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array 
     | none => acc
   | none => match e with
     | .lit _ | .var _ => acc
+    -- a call takes its arguments by value (but for borrowed parameters),
+    -- whatever it is under: they are finished before anything to its right
+    -- runs (`a + &f(x)`, `p(x) || q(x)`)
     | .call f as =>
       let bs := k.borrowed.getD f []
-      as.zipIdx.foldl (fun a (e, i) => occs k (vc && !bs.contains i) ic a e) acc
+      as.zipIdx.foldl (fun a (e, i) => occs k (!bs.contains i) ic a e) acc
     -- `rt::panic_unless(ok, &msg, value)`: `ok` is a finished `bool`
     | .prim "panic_unless" [c, m, d] => occs k vc ic (occs k false ic (occs k vc ic acc c) m) d
     | .prim "panic" [m, d] => occs k vc ic (occs k false ic acc m) d
     | .prim op as =>
-      if vc && finPrims.contains op then
+      -- (in any position: its result borrows nothing, `n == xs.length() && …`)
+      if finPrims.contains op then
         let sub := as.foldl (occs k false ic) #[]
         sub.foldl (fun a o => a.push { o with fin := true }) acc
       else if recvPrims.contains op then match as with
@@ -399,10 +406,10 @@ def movable (k : LCtx) (os : Array Occ) (live : VSet) (i : Nat) : Bool :=
   (if o.p.length ≤ 1 then !liveAt live o.x o.p else !liveVar live o.x) && !k.pinned.contains o.x &&
   os.all (fun o' => o'.x != o.x || !o'.lam) &&
   os.zipIdx.all fun (o', j) => j == i || o'.x != o.x || !overlap o.p o'.p ||
-    -- the last of several reads, after clones that have finished
-    -- (a struct literal may print a field read as its `..base`, evaluated
-    -- last; a finished borrow never is one)
-    (o.vctx && j < i && ((o'.vctx && !o.inCons) || (o'.fin && !o'.lam)))
+    -- the last of several reads, after clones that have finished (a
+    -- struct literal may print a read of its `..base` variable last, after
+    -- a field read; a finished borrow never is one)
+    (o.vctx && j < i && ((o'.vctx && !(o.inCons && k.bases.contains o.x)) || (o'.fin && !o'.lam)))
 
 mutual
 partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM Nat Expr := do
@@ -431,7 +438,7 @@ partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM
     | e => return e
 
 partial def annot (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : Expr :=
-  Id.run ((annotE k os live e).run' 0)
+  Id.run ((annotE { k with bases := baseReads {} e } os live e).run' 0)
 
 /-- Annotate `st`; `out` is live after it, `loopIn` at the head of the
 enclosing loop. Returns what is live before it. -/
@@ -452,7 +459,7 @@ partial def liveStmt (k : LCtx) (st : Stmt) (out loopIn : VSet) : VSet × Stmt :
     -- one tuple: `(a, b) = (e1, e2)`
     let tup := .prim "prod_mk" (ts.map (·.2))
     let os := occs k true false #[] tup
-    let es : List Expr := Id.run (((ts.map (·.2)).mapM (annotE k os live)).run' 0)
+    let es : List Expr := Id.run (((ts.map (·.2)).mapM (annotE { k with bases := baseReads {} tup } os live)).run' 0)
     (setUnion live (varsOf os tup), .assign ((ts.map (·.1)).zip es))
   | .return_ e =>
     let os := occs1 e
@@ -2338,6 +2345,13 @@ Lean type has a hand-written instance (`IR.Module.traitImpls`): then the
 trait calls it, or is left out where deriving it would contradict Lean's
 `==`. A type also lacks a derived trait one of its fields lacks. -/
 
+/-- The type a copy at nullable type arguments (`n._boxed.<shape>`,
+`Lower.namedTy`) copies. -/
+def copiedType? (n : Name) : Option Name :=
+  match n with
+  | .str (.str orig "_boxed") _ => some orig
+  | _ => none
+
 /-- The trait each class of `IR.Module.traitImpls` defines. -/
 def traitOfClass : List (String × String) := [("BEq", "Eq"), ("Ord", "Ord"), ("Hashable", "Hash")]
 
@@ -2408,6 +2422,22 @@ def traitImplsOf (d : TypeDecl) (name : String) : PM (List String × String) := 
     impls := impls ++ s!"\nimpl std::default::Default for {name} \{\n    fn default() -> Self \{\n        {← useSymbol f}().{member "default"}\n    }\n}\n"
   return (derives, impls)
 
+/-- Lean docstring `d` as `///` lines indented by `pad`. -/
+def docComment (pad : String) (d : String) : String :=
+  let ls := (d.trimAscii.toString.splitOn "\n").map fun (l : String) =>
+    if l.trimAscii.isEmpty then s!"{pad}///" else s!"{pad}/// {l.trimAsciiEnd.toString}"
+  String.join (ls.map (· ++ "\n"))
+
+/-- The docstring of type `t`, or of its member `c` (a constructor or a
+structure field, by its Lean name), as `///` lines (`IR.Module.docs`). -/
+def docOf (pad : String) (t : Name) (c : Option String := none) : PM String := do
+  let key := match c with
+    | some c => t ++ .mkSimple c
+    | none => t
+  return match (← read).mod.docs.lookup key with
+    | some d => docComment pad d
+    | none => ""
+
 def typeDecl (d : TypeDecl) : PM String := do
   let name ← useSymbol d.name
   let hasFn ← match d with
@@ -2430,18 +2460,29 @@ def typeDecl (d : TypeDecl) : PM String := do
     let t ← ty f.ty
     if ← isBoxed d.name c f.name then return s!"{← useRt "Rec"}<{t}>"
     return t
+  -- the Lean docstrings (a copy at an `Option` names what it copies)
+  let tdoc ← docOf "" d.name
+  let tdoc := match copiedType? d.name with
+    | some orig =>
+      let line := s!"/// Lean's `{orig}` at an `Option` argument: a type of its own in every language (docs/design.md §3.3).\n"
+      if tdoc.isEmpty then line else tdoc ++ "///\n" ++ line
+    | none => tdoc
+  let derive := tdoc ++ derive
   match d with
   | .struct _ ps fs =>
     if fs.isEmpty then return s!"{derive}\n{vis}struct {name}{typeParams (← read).typeIdents ps} \{}\n{impls}"
-    let lines ← fs.mapM fun f => do pure s!"    pub {member f.name}: {← fty "" f},\n"
+    let lines ← fs.mapM fun f => do
+      pure s!"{← docOf "    " d.name (some (if f.key.isEmpty then f.name else f.key))}    pub {member f.name}: {← fty "" f},\n"
     return s!"{derive}\n{vis}struct {name}{typeParams (← read).typeIdents ps} \{\n{String.join lines}}\n{impls}"
-  | .enum _ cs _ =>
-    return s!"{derive}\n{vis}enum {name} \{\n{String.join (cs.map (s!"    {ctorName ·},\n"))}}\n{impls}"
+  | .enum _ cs ts =>
+    let lines ← cs.mapM fun c => do pure s!"{← docOf "    " d.name (some (enumTag cs ts c))}    {ctorName c},\n"
+    return s!"{derive}\n{vis}enum {name} \{\n{String.join lines}}\n{impls}"
   | .union _ ps cs =>
     let lines ← cs.mapM fun c => do
-      if c.fields.isEmpty then return s!"    {ctorName c.name},\n"
+      let doc ← docOf "    " d.name (some c.jsonTag)
+      if c.fields.isEmpty then return s!"{doc}    {ctorName c.name},\n"
       let fs ← c.fields.mapM fun f => do pure s!"{member f.name}: {← fty c.name f}"
-      return s!"    {ctorName c.name} \{ {", ".intercalate fs} },\n"
+      return s!"{doc}    {ctorName c.name} \{ {", ".intercalate fs} },\n"
     return s!"{derive}\n{vis}enum {name}{typeParams (← read).typeIdents ps} \{\n{String.join lines}}\n{impls}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
@@ -2952,6 +2993,17 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
     if sym.isType then acc.insert sym.ident else acc
   let traits : Std.HashMap (Name × String) (Option Name) := mods.foldl (init := {}) fun acc m =>
     m.traitImpls.foldl (init := acc) fun a (t, c, f) => a.insert (t, c) f
+  -- a copy of a generic type at an `Option` (`Holder._boxed.OptionT`,
+  -- audit/rs R14) has the traits of the type it copies: none that a
+  -- hand-written instance would define (a generic type's instance needs its
+  -- parameters' instances)
+  let traits := all.foldl (init := traits) fun acc d =>
+    match copiedType? d.name with
+    | some orig => traitOfClass.foldl (init := acc) fun a (cls, _) =>
+      match traits[(orig, cls)]? with
+      | some f => a.insert (d.name, cls) f
+      | none => a
+    | none => acc
   let lacks := lackedTraits all traits
   let boxed : Std.HashSet String := Std.HashSet.ofList (all.flatMap (boxedFields types))
   -- JSON codecs for every type with no function inside (as in TypeScript)
@@ -2969,9 +3021,9 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
         changed := true
   let statics := staticFns (mods.toList.flatMap (·.fns))
   -- the parameters and bodies as `fnDecl` prints them
-  -- crate-internal functions only: a public (`@[leanto]`) function keeps
-  -- taking `String`, the signature hosts already call
-  let borrowed := borrowedParams (mods.toList.flatMap fun m => (m.fns.filter (m.isHidden ·.name)).map fun f =>
+  -- public (`@[leanto]`) functions too: a host passes `&str` (or `&String`)
+  -- where the function only reads the string (audit/rs R16)
+  let borrowed := borrowedParams (mods.toList.flatMap fun m => m.fns.map fun f =>
     let f := markRecursionOnly (f.uniqueLocals (localIdent fnIdents))
     (f.name, f.params, normB (inlineProjections f.body)))
   let mut files := #[]
