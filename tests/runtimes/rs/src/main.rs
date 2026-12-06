@@ -19,12 +19,12 @@ fn main() {
             }
             "subtotal" => println!("subtotal\t{}", subtotal(items.clone().expect("items first"))),
             "version" => {
-                let v = version_parse(f[1].to_string()).expect("a version");
+                let v = version_parse(f[1]).expect("a version");
                 println!("version\t{}\t{}", f[1], version_to_string(v));
             }
             "satisfies" => {
-                let v = version_parse(f[2].to_string()).expect("a version");
-                println!("satisfies\t{}\t{}\t{}", f[1], f[2], satisfies(f[1].to_string(), v));
+                let v = version_parse(f[2]).expect("a version");
+                println!("satisfies\t{}\t{}\t{}", f[1], f[2], satisfies(f[1], v));
             }
             _ => panic!("unknown line: {line}"),
         }

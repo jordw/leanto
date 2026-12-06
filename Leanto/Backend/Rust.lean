@@ -1580,6 +1580,33 @@ partial def arith (o : String) (p : Nat) (t : Ty) (a b : Expr) : PM (String × N
 partial def cmpOp (o : String) (t : Option Ty) (a b : Expr) : PM (String × Nat) := do
   -- a `UInt64` (or `USize`) as a `Nat` against another `Nat`: the runtime
   -- compares `u64` with `Nat` directly (no `Nat::from`, clippy's `cmp_owned`)
+  -- a `UIntN` as a `Nat` against a literal that fits a `u64`: compared as
+  -- `u64`s (`u64::from(x) < 65536`; `Nat::from(…) < 65536` is `cmp_owned`)
+  let small (e : Expr) : Option Nat := match e with
+    | .lit (.nat n) => if n < 2 ^ 64 then some n else none
+    | _ => none
+  let asU64 (e : Expr) : Option (Nat × Expr) := match e with
+    | .prim op [x] => [8, 16, 32, 64].find? (op == s!"uint{·}_to_nat") |>.map (·, x)
+    | _ => none
+  match asU64 a, asU64 b with
+  -- (past `u64`, the runtime compares a `u64` with the `Nat` literal)
+  | some (bits, x), _ =>
+    if b matches .lit (.nat _) then
+      let xs ← v x (some (.uint bits)) 19
+      let l := if bits == 64 then xs else s!"u64::from({xs})"
+      let r ← match small b with
+        | some n => pure (toString n)
+        | none => useE b .cmp t 10
+      return (s!"{l} {o} {r}", 9)
+  | _, some (bits, y) =>
+    if a matches .lit (.nat _) then
+      let ys ← v y (some (.uint bits)) 19
+      let r := if bits == 64 then ys else s!"u64::from({ys})"
+      let l ← match small a with
+        | some n => pure (toString n)
+        | none => useE a .cmp t 10
+      return (s!"{l} {o} {r}", 9)
+  | _, _ => pure ()
   match a, b with
   | .prim "uint64_to_nat" [x], _ =>
     if !isLit b && !(b matches .prim "uint64_to_nat" _) then
