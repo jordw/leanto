@@ -65,7 +65,7 @@ fn generated_raft_reproduces_every_lean_run_exactly() {
     assert_eq!(runs.len(), 180);
     for r in runs {
         let seed: u64 = s(r, "seed").parse().unwrap();
-        let c = simulate(config_of(r), seed, nat(s(r, "steps")));
+        let c = simulate(&config_of(r), seed, nat(s(r, "steps")));
         let mut expected = r.as_object().unwrap().clone();
         for k in INPUTS {
             expected.remove(k);
@@ -95,7 +95,7 @@ fn runs_elect_leaders_commit_entries_and_stay_safe_on_more_seeds() {
             drop_pct: Nat::from(10),
             dup_pct: Nat::from(5),
         };
-        let c = simulate(cfg, seed, Nat::from(800));
+        let c = simulate(&cfg, seed, Nat::from(800));
         let sm = summary(&c);
         for k in [
             "electionSafety",

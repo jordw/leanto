@@ -34,14 +34,14 @@ fn grid(rows: &[&[u64]]) -> List<List<Nat>> {
 fn decidable_is_a_bool() {
     let odd: Vec<bool> = [3, -3, 4, 0]
         .iter()
-        .map(|&v| is_odd(Int::from(v)))
+        .map(|&v| is_odd(&Int::from(v)))
         .collect();
     assert_eq!(odd, [true, true, false, false]);
     assert_eq!(
         [
-            not_below(Nat::from(1u64), Nat::from(2u64)),
-            not_below(Nat::from(2u64), Nat::from(2u64)),
-            not_below(Nat::from(3u64), Nat::from(2u64)),
+            not_below(&Nat::from(1u64), &Nat::from(2u64)),
+            not_below(&Nat::from(2u64), &Nat::from(2u64)),
+            not_below(&Nat::from(3u64), &Nat::from(2u64)),
         ],
         [false, true, true]
     );
@@ -52,9 +52,9 @@ fn decidable_is_a_bool() {
         .map(|&v| is_pow2(Int::from(v)))
         .collect();
     assert_eq!(pow2, [true, true, false, true, false, false]);
-    assert_eq!(first_odd(ints(&[2, 4, -3, 5])), Some(Nat::from(2u64)));
-    assert_eq!(first_odd(ints(&[2, 4])), None);
-    assert_eq!(first_odd(List::new()), None);
+    assert_eq!(first_odd(&ints(&[2, 4, -3, 5])), Some(Nat::from(2u64)));
+    assert_eq!(first_odd(&ints(&[2, 4])), None);
+    assert_eq!(first_odd(&List::new()), None);
 }
 
 #[test]
@@ -86,28 +86,28 @@ fn names_that_collide_in_snake_case() {
     // `CountBelow`/`countBelow`, `N`/`n`, `aB`/`a_b`: the exported function
     // and the parameter keep their names
     assert_eq!(
-        count_below(ints(&[1, 2, 3, 4, 5]), Int::from(3)),
+        count_below(ints(&[1, 2, 3, 4, 5]), &Int::from(3)),
         Nat::from(2u64)
     );
-    assert_eq!(count_below(List::new(), Int::from(10)), Nat::from(0u64));
+    assert_eq!(count_below(List::new(), &Int::from(10)), Nat::from(0u64));
     assert_eq!(
-        count_below(ints(&[-1, 0, 1]), Int::from(0)),
+        count_below(ints(&[-1, 0, 1]), &Int::from(0)),
         Nat::from(1u64)
     );
     assert_eq!(
-        count_below2(ints(&[1, 2, 3, 4, 5]), Int::from(3)),
+        count_below2(ints(&[1, 2, 3, 4, 5]), &Int::from(3)),
         Nat::from(2u64)
     );
     let roots: Vec<Nat> = [16u64, 26, 0, 1, 15, 99]
         .iter()
-        .map(|&v| square_root(Nat::from(v)))
+        .map(|&v| square_root(&Nat::from(v)))
         .collect();
     assert_eq!(
         roots,
         nats(&[4, 5, 0, 1, 3, 9]).into_iter().collect::<Vec<_>>()
     );
     assert_eq!(
-        case_params(Nat::from(1u64), Nat::from(2u64)),
+        case_params(&Nat::from(1u64), &Nat::from(2u64)),
         Nat::from(12u64)
     );
 }
@@ -116,15 +116,15 @@ fn names_that_collide_in_snake_case() {
 fn get_bang_on_arrays_of_arrays() {
     let g = || grid(&[&[1, 2], &[3, 4]]);
     let n = |v: u64| Nat::from(v);
-    assert_eq!(set_cell(g(), n(1), n(0), n(9)), grid(&[&[1, 2], &[9, 4]]));
-    assert_eq!(set_cell(g(), n(5), n(0), n(9)), g());
-    assert_eq!(cell(g(), n(1), n(1)), n(4));
-    assert_eq!(cell(g(), n(2), n(0)), n(0));
-    assert_eq!(cell(g(), n(0), n(7)), n(0));
+    assert_eq!(set_cell(g(), &n(1), &n(0), n(9)), grid(&[&[1, 2], &[9, 4]]));
+    assert_eq!(set_cell(g(), &n(5), &n(0), n(9)), g());
+    assert_eq!(cell(&g(), &n(1), &n(1)), n(4));
+    assert_eq!(cell(&g(), &n(2), &n(0)), n(0));
+    assert_eq!(cell(&g(), &n(0), &n(7)), n(0));
     let rs = List::from([ints(&[1, -2]), ints(&[3])]);
-    assert_eq!(row(rs.clone(), n(0)), ints(&[1, -2]));
-    assert_eq!(row(rs.clone(), n(1)), ints(&[3]));
-    assert_eq!(row(rs, n(2)), List::new());
+    assert_eq!(row(&rs.clone(), &n(0)), ints(&[1, -2]));
+    assert_eq!(row(&rs.clone(), &n(1)), ints(&[3]));
+    assert_eq!(row(&rs, &n(2)), List::new());
 }
 
 /// Found by a code review; the values are checked by `#guard` in Fixtures/Regress.lean.
@@ -132,11 +132,11 @@ fn get_bang_on_arrays_of_arrays() {
 fn review_findings() {
     let z = Int::from;
     assert_eq!(
-        vec![neg_neg(z(5)), neg_neg(z(-2)), neg_neg_lit(z(2))],
+        vec![neg_neg(&z(5)), neg_neg(&z(-2)), neg_neg_lit(&z(2))],
         vec![z(5), z(-2), z(6)]
     );
     assert_eq!(
-        [0, 4, -1, -5].map(|v| payload(z(v))).to_vec(),
+        [0, 4, -1, -5].map(|v| payload(&z(v))).to_vec(),
         vec![Nat::from(1), Nat::from(5), Nat::from(0), Nat::from(8)]
     );
     let n = Nat::from;
@@ -148,7 +148,7 @@ fn review_findings() {
         vec!["x1", "?"]
     );
     assert_eq!(
-        vec![foo_(n(3)), foo_2(n(3)), foo_both(n(3)), doubles(n(1), n(2))],
+        vec![foo_(&n(3)), foo_2(&n(3)), foo_both(&n(3)), doubles(&n(1), &n(2))],
         vec![n(4), n(6), n(406), n(12)]
     );
 }
@@ -167,15 +167,15 @@ fn utf8_bytes_and_uint_width_conversions() {
 fn review_2026_11_29() {
     // keys with a derived `BEq`; host-order lists as a haystack
     assert_eq!(
-        [swatches(nats(&[0, 1, 2, 3, 4, 5, 6, 7])), swatches(nats(&[])), dec_keys(nats(&[0, 1, 2, 3, 4, 5, 6]))],
+        [swatches(&nats(&[0, 1, 2, 3, 4, 5, 6, 7])), swatches(&nats(&[])), dec_keys(&nats(&[0, 1, 2, 3, 4, 5, 6]))],
         [Nat::from(6u64), Nat::from(0u64), Nat::from(6u64)]
     );
     assert_eq!(
         [
-            doubled_has(nats(&[1, 2, 3]), Nat::from(4u64)),
-            doubled_has(nats(&[1, 2, 3]), Nat::from(3u64)),
-            big_elem(nats(&[1, 5]), Nat::from(5u64)),
-            big_elem(nats(&[1, 5]), Nat::from(1u64))
+            doubled_has(&nats(&[1, 2, 3]), &Nat::from(4u64)),
+            doubled_has(&nats(&[1, 2, 3]), &Nat::from(3u64)),
+            big_elem(&nats(&[1, 5]), &Nat::from(5u64)),
+            big_elem(&nats(&[1, 5]), &Nat::from(1u64))
         ],
         [true, false, true, false]
     );
@@ -183,7 +183,7 @@ fn review_2026_11_29() {
 
 #[test]
 fn module_under_a_module_with_its_own_file() {
-    assert_eq!(fixtures::fixtures::regress::child::via_parent(Nat::from(3u64)), "p406");
+    assert_eq!(fixtures::fixtures::regress::child::via_parent(&Nat::from(3u64)), "p406");
 }
 
 #[test]
@@ -191,52 +191,52 @@ fn huge_nat_exponents_shifts_indices_and_code_points() {
     let n = |s: &str| -> Nat { s.parse().unwrap() };
     let big = n("18446744073709551616");
     assert_eq!(
-        [pow_e(n("1"), big.clone()), pow_e(n("0"), big.clone()), pow_e(n("2"), n("10")), pow_e(n("0"), n("0"))],
+        [pow_e(&n("1"), &big.clone()), pow_e(&n("0"), &big.clone()), pow_e(&n("2"), &n("10")), pow_e(&n("0"), &n("0"))],
         [n("1"), n("0"), n("1024"), n("1")]
     );
     assert_eq!(
         [
-            shl_e(n("0"), big.clone()),
-            shl_e(n("3"), n("4")),
-            shr_e(n("5"), big.clone()),
-            shr_e(n("5"), n("2147483648")),
-            shr_e(n("1180591620717411303424"), n("64"))
+            shl_e(&n("0"), &big.clone()),
+            shl_e(&n("3"), &n("4")),
+            shr_e(&n("5"), &big.clone()),
+            shr_e(&n("5"), &n("2147483648")),
+            shr_e(&n("1180591620717411303424"), &n("64"))
         ],
         [n("0"), n("48"), n("0"), n("0"), n("64")]
     );
     assert_eq!(
-        [lit_pow(n("1")), lit_pow(n("0")), lit_shl(n("0")), lit_shr(n("1099511627776"))],
+        [lit_pow(&n("1")), lit_pow(&n("0")), lit_shl(&n("0")), lit_shr(&n("1099511627776"))],
         [n("1"), n("0"), n("0"), n("0")]
     );
     assert_eq!(
-        [char_e(n("4294967361")), char_e(n("65")), char_e(n("55296")), char_e(n("1114111")), char_e(n("18446744073709551681"))],
+        [char_e(&n("4294967361")), char_e(&n("65")), char_e(&n("55296")), char_e(&n("1114111")), char_e(&n("18446744073709551681"))],
         [n("0"), n("65"), n("0"), n("1114111"), n("0")]
     );
     for i in [big.clone(), n("4294967297")] {
-        assert_eq!(list_get_d(nats(&[1, 2, 3]), i.clone()), n("7"));
+        assert_eq!(list_get_d(&nats(&[1, 2, 3]), &i.clone()), n("7"));
         assert_eq!(
             [
                 list_set(nats(&[1, 2, 3]), i.clone()),
-                list_erase(nats(&[1, 2, 3]), i.clone()),
-                list_take(nats(&[1, 2, 3]), i.clone()),
-                list_drop(nats(&[1, 2, 3]), i.clone())
+                list_erase(nats(&[1, 2, 3]), &i.clone()),
+                list_take(nats(&[1, 2, 3]), &i.clone()),
+                list_drop(nats(&[1, 2, 3]), &i.clone())
             ],
             [nats(&[1, 2, 3]), nats(&[1, 2, 3]), nats(&[1, 2, 3]), nats(&[])]
         );
-        assert_eq!(arr_get_d(nats(&[1, 2, 3]), i.clone()), n("7"));
+        assert_eq!(arr_get_d(&nats(&[1, 2, 3]), &i.clone()), n("7"));
         assert_eq!(
-            [arr_set(nats(&[1, 2, 3]), i.clone()), arr_take(nats(&[1, 2, 3]), i.clone()), arr_modify(nats(&[1, 2, 3]), i.clone())],
+            [arr_set(nats(&[1, 2, 3]), &i.clone()), arr_take(nats(&[1, 2, 3]), &i.clone()), arr_modify(nats(&[1, 2, 3]), &i.clone())],
             [nats(&[1, 2, 3]), nats(&[1, 2, 3]), nats(&[1, 2, 3])]
         );
     }
-    assert_eq!(list_get_d(nats(&[1, 2, 3]), n("1")), n("2"));
+    assert_eq!(list_get_d(&nats(&[1, 2, 3]), &n("1")), n("2"));
     assert_eq!(
         [
             list_set(nats(&[1, 2, 3]), n("1")),
-            list_erase(nats(&[1, 2, 3]), n("1")),
-            list_take(nats(&[1, 2, 3]), n("1")),
-            list_drop(nats(&[1, 2, 3]), n("1")),
-            arr_modify(nats(&[1, 2, 3]), n("1"))
+            list_erase(nats(&[1, 2, 3]), &n("1")),
+            list_take(nats(&[1, 2, 3]), &n("1")),
+            list_drop(nats(&[1, 2, 3]), &n("1")),
+            arr_modify(nats(&[1, 2, 3]), &n("1"))
         ],
         [nats(&[1, 9, 3]), nats(&[1, 3]), nats(&[1]), nats(&[2, 3]), nats(&[1, 3, 3])]
     );
@@ -266,10 +266,10 @@ fn builtin_constructors_as_functions() {
 fn bang_accessors_out_of_range() {
     // (the messages go to stderr, which the other languages' tests check)
     let n = |k: u64| Nat::from(k);
-    assert_eq!([bang_list(nats(&[1, 2]), n(5)), bang_arr(nats(&[1, 2]), n(5))], [n(0), n(0)]);
-    assert_eq!([erase_bang(nats(&[1, 2]), n(5)), set_bang(nats(&[1, 2]), n(5))], [nats(&[]), nats(&[1, 2])]);
-    assert_eq!([bang_list(nats(&[1, 2]), n(1)), bang_arr(nats(&[1, 2]), n(0))], [n(2), n(1)]);
-    assert_eq!([erase_bang(nats(&[1, 2]), n(0)), set_bang(nats(&[1, 2]), n(1))], [nats(&[2]), nats(&[1, 9])]);
+    assert_eq!([bang_list(&nats(&[1, 2]), &n(5)), bang_arr(&nats(&[1, 2]), &n(5))], [n(0), n(0)]);
+    assert_eq!([erase_bang(nats(&[1, 2]), &n(5)), set_bang(nats(&[1, 2]), &n(5))], [nats(&[]), nats(&[1, 2])]);
+    assert_eq!([bang_list(&nats(&[1, 2]), &n(1)), bang_arr(&nats(&[1, 2]), &n(0))], [n(2), n(1)]);
+    assert_eq!([erase_bang(nats(&[1, 2]), &n(0)), set_bang(nats(&[1, 2]), &n(1))], [nats(&[2]), nats(&[1, 9])]);
 }
 
 #[test]
@@ -281,8 +281,8 @@ fn types_and_constructors_whose_names_collide() {
 fn and_inside_a_lambda_argument_append_in_a_do_block() {
     let ps = |xs: &[(&str, u64)]| -> List<(String, Nat)> { xs.iter().map(|&(s, k)| (s.to_string(), Nat::from(k))).collect() };
     assert_eq!(
-        [live_tag(ps(&[("a", 1), ("b", 2)]), ps(&[("a", 1)]), "a".to_string()), live_tag(ps(&[("a", 1), ("a", 2)]), ps(&[("a", 1)]), "a".to_string())],
+        [live_tag(&ps(&[("a", 1), ("b", 2)]), ps(&[("a", 1)]), "a".to_string()), live_tag(&ps(&[("a", 1), ("a", 2)]), ps(&[("a", 1)]), "a".to_string())],
         [false, true]
     );
-    assert_eq!(append_loop([nats(&[1]), nats(&[]), nats(&[2, 3])].into_iter().collect()), nats(&[1, 2, 3]));
+    assert_eq!(append_loop(&[nats(&[1]), nats(&[]), nats(&[2, 3])].into_iter().collect()), nats(&[1, 2, 3]));
 }

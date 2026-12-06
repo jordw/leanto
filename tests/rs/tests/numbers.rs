@@ -14,24 +14,24 @@ fn i(n: i64) -> Int {
 
 #[test]
 fn int_div_and_mod_are_euclidean_and_zero_safe() {
-    assert_eq!(div_mod(i(7), i(2)), (i(3), i(1)));
-    assert_eq!(div_mod(i(-7), i(2)), (i(-4), i(1)));
-    assert_eq!(div_mod(i(7), i(-2)), (i(-3), i(1)));
-    assert_eq!(div_mod(i(-7), i(-2)), (i(4), i(1)));
-    assert_eq!(div_mod(i(-6), i(3)), (i(-2), i(0)));
-    assert_eq!(div_mod(i(5), i(0)), (i(0), i(5)));
-    assert_eq!(div_mod(i(-5), i(0)), (i(0), i(-5)));
+    assert_eq!(div_mod(&i(7), &i(2)), (i(3), i(1)));
+    assert_eq!(div_mod(&i(-7), &i(2)), (i(-4), i(1)));
+    assert_eq!(div_mod(&i(7), &i(-2)), (i(-3), i(1)));
+    assert_eq!(div_mod(&i(-7), &i(-2)), (i(4), i(1)));
+    assert_eq!(div_mod(&i(-6), &i(3)), (i(-2), i(0)));
+    assert_eq!(div_mod(&i(5), &i(0)), (i(0), i(5)));
+    assert_eq!(div_mod(&i(-5), &i(0)), (i(0), i(-5)));
 }
 
 #[test]
 fn int_arithmetic_and_conversions() {
-    assert_eq!(int_ops(i(3), i(4)), i(-3 + 8 - (3 - 4)));
-    assert_eq!(clamp_to_nat(i(-3)), Nat::from(0));
-    assert_eq!(clamp_to_nat(i(3)), Nat::from(3));
-    assert_eq!(abs_diff(Nat::from(3), Nat::from(10)), Nat::from(7));
-    assert!(is_neg(i(-1)));
-    assert!(!is_neg(i(0)));
-    assert_eq!([sign(i(-5)), sign(i(0)), sign(i(9))], [i(-1), i(0), i(1)]);
+    assert_eq!(int_ops(&i(3), &i(4)), i(-3 + 8 - (3 - 4)));
+    assert_eq!(clamp_to_nat(&i(-3)), Nat::from(0));
+    assert_eq!(clamp_to_nat(&i(3)), Nat::from(3));
+    assert_eq!(abs_diff(&Nat::from(3), &Nat::from(10)), Nat::from(7));
+    assert!(is_neg(&i(-1)));
+    assert!(!is_neg(&i(0)));
+    assert_eq!([sign(&i(-5)), sign(&i(0)), sign(&i(9))], [i(-1), i(0), i(1)]);
 }
 
 #[test]

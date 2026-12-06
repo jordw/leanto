@@ -15,7 +15,7 @@ fn format_and_parse_reproduce_every_lean_amount() {
     let cases = v["format"].as_array().unwrap();
     assert_eq!(cases.len(), 346);
     for c in cases {
-        let f = format(int(s(c, "cents")));
+        let f = format(&int(s(c, "cents")));
         let actual = json!({ "format": f.clone(), "parse": opt(parse(&f)), "parsePlain": opt(parse(s(c, "plain"))) });
         let expected = json!({ "format": c["format"], "parse": c["parse"], "parsePlain": c["parsePlain"] });
         assert_eq!(actual, expected, "{}", s(c, "cents"));

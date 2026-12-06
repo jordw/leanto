@@ -20,7 +20,7 @@ fn generated_paxos_reproduces_every_lean_run_exactly() {
             timeout_pct: nat(s(r, "timeoutPct")),
         };
         let seed: u64 = s(r, "seed").parse().unwrap();
-        let c = simulate(cfg, seed, nat(s(r, "steps")));
+        let c = simulate(&cfg, seed, nat(s(r, "steps")));
         let actual = json!({
             "chosen": cluster_chosen(c.clone()).iter().collect::<Vec<_>>(),
             "agrees": cluster_agrees(c.clone()),
@@ -56,7 +56,7 @@ fn agreement_holds_on_many_more_seeds_than_the_vectors_cover() {
             drop_pct: Nat::from(20),
             timeout_pct: Nat::from(5),
         };
-        let c = simulate(cfg, seed, Nat::from(600));
+        let c = simulate(&cfg, seed, Nat::from(600));
         assert!(
             cluster_agrees(c.clone()),
             "seed {seed}: {:?}",

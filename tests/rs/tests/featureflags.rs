@@ -17,7 +17,7 @@ fn generated_rollouts_reproduce_every_lean_bucket() {
         let actual = json!({
             "hash": fnv1a(format!("{flag}:{user}").bytes().collect()).to_string(),
             "bucket": bucket(flag.into(), user).to_string(),
-            "inRollout": percents.iter().map(|p| in_rollout(flag.into(), user, nat(p))).collect::<Vec<_>>(),
+            "inRollout": percents.iter().map(|p| in_rollout(flag.into(), user, &nat(p))).collect::<Vec<_>>(),
         });
         let expected = json!({ "hash": c["hash"], "bucket": c["bucket"], "inRollout": c["inRollout"] });
         assert_eq!(actual, expected, "{flag:?} {user:?}");

@@ -1156,8 +1156,8 @@ impl<T: Clone> List<T> {
         self.into_iter().map(f).collect()
     }
 
-    pub fn filter(self, mut p: impl FnMut(T) -> bool) -> List<T> {
-        self.into_iter().filter(|x| p(x.clone())).collect()
+    pub fn filter(self, mut p: impl FnMut(&T) -> bool) -> List<T> {
+        self.into_iter().filter(|x| p(x)).collect()
     }
 
     pub fn filter_map<U>(self, f: impl FnMut(T) -> Option<U>) -> List<U> {
@@ -1169,22 +1169,24 @@ impl<T: Clone> List<T> {
         self.into_iter().fold(init, f)
     }
 
-    pub fn any(&self, mut p: impl FnMut(T) -> bool) -> bool {
-        self.iter().any(|x| p(x.clone()))
+    /// The predicates of `any`, `all`, `find`, `filter` and `partition` (and
+    /// their `_range` forms) borrow each element: nothing is cloned to test it.
+    pub fn any(&self, p: impl FnMut(&T) -> bool) -> bool {
+        self.iter().any(p)
     }
 
-    pub fn all(&self, mut p: impl FnMut(T) -> bool) -> bool {
-        self.iter().all(|x| p(x.clone()))
+    pub fn all(&self, p: impl FnMut(&T) -> bool) -> bool {
+        self.iter().all(p)
     }
 
     /// `List.find?`.
-    pub fn find(&self, mut p: impl FnMut(T) -> bool) -> Option<T> {
-        self.iter().find(|x| p((*x).clone())).cloned()
+    pub fn find(&self, mut p: impl FnMut(&T) -> bool) -> Option<T> {
+        self.iter().find(|x| p(x)).cloned()
     }
 
     /// (elements satisfying `p`, the rest), in order.
-    pub fn partition(self, mut p: impl FnMut(T) -> bool) -> (List<T>, List<T>) {
-        let (yes, no): (Vec<T>, Vec<T>) = self.into_iter().partition(|x| p(x.clone()));
+    pub fn partition(self, mut p: impl FnMut(&T) -> bool) -> (List<T>, List<T>) {
+        let (yes, no): (Vec<T>, Vec<T>) = self.into_iter().partition(|x| p(x));
         (List::from(yes), List::from(no))
     }
 
@@ -1344,23 +1346,23 @@ impl<T: Clone> List<T> {
 
     #[cfg(feature = "bigint")]
     /// `Array.any xs p start stop`.
-    pub fn any_range(&self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> bool {
+    pub fn any_range(&self, p: impl FnMut(&T) -> bool, start: &Nat, stop: &Nat) -> bool {
         let r = range_of(self.len(), start, stop);
-        self.range(r).any(|x| p(x.clone()))
+        self.range(r).any(p)
     }
 
     #[cfg(feature = "bigint")]
     /// `Array.all xs p start stop`.
-    pub fn all_range(&self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> bool {
+    pub fn all_range(&self, p: impl FnMut(&T) -> bool, start: &Nat, stop: &Nat) -> bool {
         let r = range_of(self.len(), start, stop);
-        self.range(r).all(|x| p(x.clone()))
+        self.range(r).all(p)
     }
 
     #[cfg(feature = "bigint")]
     /// `Array.filter p xs start stop`.
-    pub fn filter_range(self, mut p: impl FnMut(T) -> bool, start: &Nat, stop: &Nat) -> List<T> {
+    pub fn filter_range(self, mut p: impl FnMut(&T) -> bool, start: &Nat, stop: &Nat) -> List<T> {
         let r = range_of(self.len(), start, stop);
-        self.range(r).filter(|x| p((*x).clone())).cloned().collect()
+        self.range(r).filter(|x| p(x)).cloned().collect()
     }
 
     #[cfg(feature = "bigint")]
@@ -2143,16 +2145,35 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
         self.get_opt(k).expect("leanto: key present")
     }
 
-    /// `m.alter k f`.
-    pub fn alter(self, k: K, f: impl FnOnce(Option<V>) -> Option<V>) -> Map<K, V> {
+    /// `m.alter k f`. On a map nothing else holds, the value is taken out
+    /// and passed to `f` as the only reference to it, so an array inside
+    /// the map updates in place, as in Lean. The stored key stays, as
+    /// `BTreeMap::insert` keeps it.
+    pub fn alter(mut self, k: K, f: impl FnOnce(Option<V>) -> Option<V>) -> Map<K, V> {
+        if let Some(m) = Arc::get_mut(&mut self.0) {
+            let (k, old) = match m.remove_entry(&k) {
+                Some((k0, v)) => (k0, Some(v)),
+                None => (k, None),
+            };
+            if let Some(v) = f(old) {
+                m.insert(k, v);
+            }
+            return self;
+        }
         match f(self.get_opt(&k)) {
             Some(v) => self.insert(k, v),
             None => self.erase(&k),
         }
     }
 
-    /// `m.modify k f`.
-    pub fn modify(self, k: K, f: impl FnOnce(V) -> V) -> Map<K, V> {
+    /// `m.modify k f`: in place on a map nothing else holds (see `alter`).
+    pub fn modify(mut self, k: K, f: impl FnOnce(V) -> V) -> Map<K, V> {
+        if let Some(m) = Arc::get_mut(&mut self.0) {
+            if let Some((k0, v)) = m.remove_entry(&k) {
+                m.insert(k0, f(v));
+            }
+            return self;
+        }
         match self.get_opt(&k) {
             Some(v) => self.insert(k, f(v)),
             None => self,
@@ -2172,19 +2193,19 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
 
     /// `m₁ ∩ m₂`: the entries of `self` whose key is in `o`.
     pub fn inter(self, o: &Map<K, V>) -> Map<K, V> {
-        self.filter(|k, _| o.contains_key(&k))
+        self.filter(|k, _| o.contains_key(k))
     }
 
     /// `m₁ \ m₂`: the entries of `self` whose key is not in `o`.
     pub fn diff(self, o: &Map<K, V>) -> Map<K, V> {
-        self.filter(|k, _| !o.contains_key(&k))
+        self.filter(|k, _| !o.contains_key(k))
     }
 
     /// `m.filter f`.
     /// The predicate runs once per entry (a Lean closure may panic, which
     /// prints a message each time).
-    pub fn filter(mut self, mut f: impl FnMut(K, V) -> bool) -> Map<K, V> {
-        let drop: Vec<K> = self.iter().filter(|(k, v)| !f((*k).clone(), (*v).clone())).map(|(k, _)| k.clone()).collect();
+    pub fn filter(mut self, mut f: impl FnMut(&K, &V) -> bool) -> Map<K, V> {
+        let drop: Vec<K> = self.iter().filter(|(k, v)| !f(k, v)).map(|(k, _)| k.clone()).collect();
         if drop.is_empty() {
             return self;
         }
@@ -2196,13 +2217,13 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
     }
 
     /// `m.all f`.
-    pub fn all(&self, mut f: impl FnMut(K, V) -> bool) -> bool {
-        self.iter().all(|(k, v)| f(k.clone(), v.clone()))
+    pub fn all(&self, mut f: impl FnMut(&K, &V) -> bool) -> bool {
+        self.iter().all(|(k, v)| f(k, v))
     }
 
     /// `m.any f`.
-    pub fn any(&self, mut f: impl FnMut(K, V) -> bool) -> bool {
-        self.iter().any(|(k, v)| f(k.clone(), v.clone()))
+    pub fn any(&self, mut f: impl FnMut(&K, &V) -> bool) -> bool {
+        self.iter().any(|(k, v)| f(k, v))
     }
 
     /// The keys (in key order): only used where Lean's order cannot matter.
@@ -2235,18 +2256,18 @@ impl<K: Ord + Clone, V: Clone> Map<K, V> {
 /// `Std.HashSet α` is a `Map<α, ()>`.
 impl<K: Ord + Clone> Map<K, ()> {
     /// `s.filter p`.
-    pub fn set_filter(self, mut p: impl FnMut(K) -> bool) -> Map<K, ()> {
+    pub fn set_filter(self, mut p: impl FnMut(&K) -> bool) -> Map<K, ()> {
         self.filter(|k, _| p(k))
     }
 
     /// `s.all p`.
-    pub fn set_all(&self, mut p: impl FnMut(K) -> bool) -> bool {
-        self.keys().all(|k| p(k.clone()))
+    pub fn set_all(&self, p: impl FnMut(&K) -> bool) -> bool {
+        self.keys().all(p)
     }
 
     /// `s.any p`.
-    pub fn set_any(&self, mut p: impl FnMut(K) -> bool) -> bool {
-        self.keys().any(|k| p(k.clone()))
+    pub fn set_any(&self, p: impl FnMut(&K) -> bool) -> bool {
+        self.keys().any(p)
     }
 
     /// `s.insertMany xs` (and `HashSet.ofList`).

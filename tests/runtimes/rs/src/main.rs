@@ -20,7 +20,7 @@ fn main() {
             "subtotal" => println!("subtotal\t{}", subtotal(items.clone().expect("items first"))),
             "version" => {
                 let v = version_parse(f[1]).expect("a version");
-                println!("version\t{}\t{}", f[1], version_to_string(v));
+                println!("version\t{}\t{}", f[1], version_to_string(&v));
             }
             "satisfies" => {
                 let v = version_parse(f[2]).expect("a version");

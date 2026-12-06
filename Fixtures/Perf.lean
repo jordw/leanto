@@ -2,6 +2,7 @@ import Leanto
 import Fixtures.TreeRec
 import Fixtures.HostStep
 import Fixtures.PairFold
+import Fixtures.MapUpdate
 
 /-! Scaling benchmarks: one per row of docs/costs.md that names one. Each
 `perf.<name>` (`runPerf`) does about `n` operations of one kind and returns
@@ -343,6 +344,10 @@ def countSteps : Spine → Nat
   -- maps
   | "mapInsert" => (build n).size
   | "mapShared" => insertSharedGo {} {} n
+  -- an array inside a map appended to (Fixtures/MapUpdate.lean)
+  | "mapGetDInsert" => Fixtures.MapUpdate.run w n
+  | "mapAlterPush" => Fixtures.MapUpdate.run w n
+  | "mapModifyPush" => Fixtures.MapUpdate.run w n
   | "mapTwoVersions" =>
     let m1 := build n
     let m2 := m1.insert n n

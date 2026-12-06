@@ -77,7 +77,7 @@ macro_rules! assert_not_ord {
 fn lawful_compare_is_ord() {
     let v = vectors("leancompare.json");
     let xs = vec_of(scores());
-    check("Score", &xs, &v["scores"], Score::lean_compare, |a, b| from_lean(score_compare(a.clone(), b.clone())));
+    check("Score", &xs, &v["scores"], Score::lean_compare, |a, b| from_lean(score_compare(&a.clone(), &b.clone())));
     for (i, a) in xs.iter().enumerate() {
         for (j, b) in xs.iter().enumerate() {
             let want = ordering(v["scores"]["cmp"][i][j].as_str().unwrap());
@@ -98,7 +98,7 @@ fn lawful_compare_is_ord() {
 fn coarser_compare_is_not_ord() {
     let v = vectors("leancompare.json");
     let js = vec_of(jobs());
-    check("Job", &js, &v["jobs"], Job::lean_compare, |a, b| from_lean(job_compare(a.clone(), b.clone())));
+    check("Job", &js, &v["jobs"], Job::lean_compare, |a, b| from_lean(job_compare(&a.clone(), &b.clone())));
     // the generated `mergeSort` agrees too
     let mut sorted = js.clone();
     sorted.sort_by(Job::lean_compare);

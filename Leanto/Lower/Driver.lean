@@ -571,7 +571,7 @@ called, and its trait is left out).
 * `Hashable`: only with a hand-written `BEq` (with a structural `==`, the
   derived `Hash` agrees with it, which is all `Hash` promises): a
   hand-written one is called, none means no `Hash`.
-* `Inhabited`: hand-written: `Default` returns its value.
+* `Inhabited`: derived or hand-written: `Default` returns its value.
 
 Generic types (whose instances take their parameters' instances) leave out
 every trait a hand-written instance would define. -/
@@ -640,7 +640,9 @@ def traitImpls (types : List Name) (exported : Name → Bool) :
       | some (i, true) => out := out ++ [(t, "Hashable", ← lower i)]
       | some (_, false) => pure ()
       | none => out := out ++ [(t, "Hashable", none)]
-    if let some (i, true) ← find ``Inhabited then
+    -- derived or hand-written: `Default` returns Lean's `default` (a derived
+    -- one was left out, samples/Rust friction 3)
+    if let some (i, _) ← find ``Inhabited then
       if let some f ← lower i then out := out ++ [(t, "Inhabited", some f)]
   return out
 

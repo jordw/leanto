@@ -40,6 +40,8 @@ import Fixtures.WellFormed
 import Fixtures.Nat53Keys
 import Fixtures.HostStepDup
 import Fixtures.MapValues
+import Fixtures.InhabitedDefault
+import Fixtures.MapUpdate
 
 /-!
 # Fixtures: every test input

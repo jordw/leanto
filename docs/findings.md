@@ -7,6 +7,44 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Rust: the sample app's cost model and API (2026-12-06).** From
+  samples/Rust/FRICTION.md. (1) `m.insert k ((m.getD k #[]).push x)`
+  printed `s.m.clone().insert(k, s.m.get_d(..).push(v))`: a method taking
+  its receiver by value evaluates the receiver first, and the argument still
+  reads it, so the ownership analysis had to clone the whole map. Lean's
+  IR is A-normal, so Lean evaluates the argument first; the backend now
+  does too (`hoistB`: an argument of a `recvPrims` method that reads the
+  receiver's path becomes a `let` before the statement; the receiver is a
+  field path, which cannot fail, so the order is unobservable). This also
+  covers `xs.set i (xs[j] + 1)`. (2) `rt::Map::alter`/`modify` cloned the
+  value out (`get_opt`), so an array in a map was always shared when
+  `f` pushed; with `Arc::get_mut` they now `remove_entry` and reinsert under
+  the stored key (what `BTreeMap::insert` kept before). Perf runner, n =
+  16000/32000: `perf.mapGetDInsert` 4.9 s → 8 ms per call, `mapAlterPush`
+  409 → 3.1 ms, `mapModifyPush` 388 → 3.0 ms; all now grow like Lean.
+  The same benchmarks show TS, Python, Java and Go (and Ruby for `modify`)
+  growing about quadratically on an array inside a map updated by
+  `alter`/`modify` (docs/costs.md rows; not fixed here). (3) Predicates of
+  `any`/`all`/`find`/`filter`/`partition` (lists, maps, sets) get `&T`:
+  the closure's parameters are pinned (never moved) and printed through
+  `refLocals` (`x.clone()`/`*x` where a value is needed, `x` by reference).
+  (4) The same printing lends parameters: a non-`Copy` parameter whose
+  every read is in place or by reference (`readsOnlyB`; a `match`
+  scrutinee, a `let`, a by-value argument or a capturing `Arc` closure
+  counts as taking it) is `&T`; 460 of the fixture crate's functions
+  borrow something now, and the clone ratchet went from 66 to 59. Callers
+  in tests/rs were migrated with rustc's own "consider borrowing"
+  suggestions (machine-applied from `--message-format=json`). (5)
+  `deriving Inhabited` gave no `Default` only because `traitImpls` kept
+  hand-written instances; the derived one lowers fine. The friction log's
+  struct-literal instance (with empty maps) also gives `Default`
+  (Fixtures/InhabitedDefault.lean); its failure was not reproduced.
+  (6) `#![cfg_attr(rustfmt, rustfmt::skip)]` as an inner attribute works
+  on stable (rustc never sets `cfg(rustfmt)`) and rustfmt honours it, per
+  file, also when an editor formats one file. Sample app (100k commands,
+  50 rooms): 3.4–3.6 s → 1.13 s, outputs and final state byte-identical;
+  its `insert`/`getD` form at 5,000 rooms 0.27 s (7.98 s in the log).
+
 - **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
   rw/cool-hare and rw/golden-lion onto the Lower split and the four host
   fixes surfaced four breaks that neither branch had alone, plus one in
