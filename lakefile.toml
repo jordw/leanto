@@ -6,7 +6,7 @@
 # never clash with a host's.
 name = "leanto"
 version = "0.3.0"
-defaultTargets = ["Leanto", "leanto"]
+defaultTargets = ["Leanto", "leanto", "leanto-init", "leanto-ts", "leanto-rb", "leanto-py", "leanto-go", "leanto-rs", "leanto-java"]
 
 [[lean_lib]]
 name = "Leanto"

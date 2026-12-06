@@ -28,11 +28,12 @@ if [ "$(cat .lake/runtime.cksum 2>/dev/null)" != "$sum" ]; then
 fi
 
 # The package hosts require (lakefile.toml) is the `Leanto` library and the
-# `leanto` command only: everything else is in dev/, so its module names
-# (Specs.*, Examples.*) never clash with a host's.
+# `leanto` commands (`leanto`, `leanto-init`, `leanto-<lang>`) only:
+# everything else is in dev/, so its module names (Specs.*, Examples.*)
+# never clash with a host's.
 libs="$(sed -n 's/^name = "\(.*\)"$/\1/p' lakefile.toml | LC_ALL=C sort | tr '\n' ' ')"
-if [ "$libs" != "Leanto leanto leanto " ]; then
-  echo "lakefile.toml declares more than the Leanto library and the leanto command: $libs" >&2; exit 1
+if [ "$(echo "$libs" | tr ' ' '\n' | grep -v '^$' | grep -cvx 'Leanto\|leanto\|leanto-[a-z]*')" != 0 ]; then
+  echo "lakefile.toml declares more than the Leanto library and the leanto commands: $libs" >&2; exit 1
 fi
 
 # Before dev/ existed these were built into the root package's output, where
