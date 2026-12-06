@@ -804,7 +804,7 @@ stays `null`/`nil`/`None`. Every other `Option` is unchanged.
 `Lower` marks the primitives that build or take apart a boxed `Option` with
 a `_boxed` suffix (`option_some_boxed`, `list_find_boxed`, …; `Option.map`
 has `option_map_boxed_in`, `_out` and `_both`, after which side boxes). A
-`match` on one is recognised by its type (`Ty.boxesOption`). Java, Go and
+`match` on one is recognised by its type (`.option t` with `t.nullable`). Java, Go and
 Rust have real option types, so `eraseOptionBoxes` drops the suffixes for
 them.
 
@@ -817,11 +817,6 @@ printed `f_at_OptionT`; `Lower.instCall?`, `lowerTy.namedTy`). -/
 /-- Values that can be `null`/`nil`/`None` in TypeScript, Ruby and Python. -/
 def Ty.nullable : Ty → Bool
   | .option _ | .unit => true
-  | _ => false
-
-/-- An `Option` that boxes its value (its argument is nullable). -/
-def Ty.boxesOption : Ty → Bool
-  | .option t => t.nullable
   | _ => false
 
 /-- `op` without its `_boxed…` suffix. -/
