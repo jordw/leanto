@@ -39,8 +39,11 @@ Generated code behaves exactly like the Lean it came from.
   worktree; use `$TMPDIR`. Before reporting, delete any `.lake/test.*`
   left behind: nested repos there stop your work from being collected.
 - Record what you learned: a dated entry in
-  [docs/findings.md](docs/findings.md), and a changelog entry as
-  CONTRIBUTING.md describes.
+  [docs/findings.md](docs/findings.md), and a changelog fragment,
+  `changes/<slug>.md` (CONTRIBUTING.md, "Changelog"; never CHANGELOG.md
+  itself).
+- A new test or fixture goes in files of its own (CONTRIBUTING.md, "A
+  regression test or a new fixture"), so parallel branches don't conflict.
 
 ## Reporting
 
