@@ -147,11 +147,11 @@ if [ $status = 0 ] && [ -n "$tree0" ]; then
     "$root/bin/stamp" write "$(( $(date +%s) - t0 ))" "$full_word" build $lanes
     msg="Verified: bin/test passed on tree ${tree0:0:12}"
     if [ $stamp = 1 ]; then
-      git commit -q -m "$msg" -- .verified
+      git add .verified && git commit -q -m "$msg" -- .verified
       echo "stamped: committed .verified ($(git rev-parse --short HEAD), tree ${tree0:0:12})"
     else
       echo "stamped: wrote .verified (tree ${tree0:0:12}); commit it:"
-      echo "  git commit -m '$msg' -- .verified"
+      echo "  git add .verified && git commit -m '$msg' -- .verified"
     fi
   else
     echo "not stamped: the tree changed during the run (bin/test --update rewrote a snapshot?): commit, then run bin/test again"
