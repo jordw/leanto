@@ -24,16 +24,16 @@ leanto() { (cd /work/dev && lake exe leanto "$@"); }
 # does this run include lane $1?
 has_lane() { case ",${LEANTO_LANES:-}," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
-snapshots_differ=false
+snapshots_differ=""
 check() { # check <actual> <snapshot>: equal, or rewritten with --update
   if $update; then
     rm -rf "$2"; mkdir -p "$(dirname "$2")"; cp -r "$1" "$2"
   elif ! diff -ru "$2" "$1"; then
-    snapshots_differ=true
+    snapshots_differ="$snapshots_differ $2"
   fi
 }
 end_snapshots() {
-  if $snapshots_differ; then
-    echo "snapshots differ (bin/test --update rewrites them)" >&2; exit 1
+  if [ -n "$snapshots_differ" ]; then
+    echo "snapshots differ (diffs above; bin/test --update rewrites them):$snapshots_differ" >&2; exit 1
   fi
 }
