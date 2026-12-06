@@ -623,6 +623,13 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     let target := (← instCall? impl args).getD impl
     ensureFn target (← read).self
     applyConst impl args (.call target)
+  -- `xs[i]?` on a list: the library walks it, an index into the array that
+  -- holds it is O(1) (Leanto/Impl.lean)
+  | ``List.get?Internal =>
+    let impl := ``Leanto.Impl.listGet?
+    let target := (← instCall? impl args).getD impl
+    ensureFn target (← read).self
+    applyConst impl args (.call target)
   | ``String.isNat | ``String.toNat? | ``String.isInt | ``String.toInt? =>
     let impl := match n with
       | ``String.isNat => ``Leanto.Impl.stringIsNat

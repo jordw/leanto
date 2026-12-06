@@ -38,6 +38,7 @@ import Fixtures.ListLiteralUnion
 import Fixtures.ArrayFind
 import Fixtures.WellFormed
 import Fixtures.Nat53Keys
+import Fixtures.ListGet
 
 /-!
 # Fixtures: every test input

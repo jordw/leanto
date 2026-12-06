@@ -382,4 +382,15 @@ where
       let x := as[i]'(by omega)
       if p x then some x else go i (by omega)
 
+/-! ### List indexing
+
+`xs[i]?` on a `List` is `List.get?Internal`, which the library defines by
+walking the list: translated as written, it is a loop that counts `i` down
+(a big-integer subtraction per element). Generated code holds a list as an
+array, so this definition, which indexes it, is O(1). -/
+
+/-- `List.get?Internal` (`xs[i]?`): the element at `i`, if there is one. -/
+def listGet? {α} (as : List α) (i : Nat) : Option α :=
+  if h : i < as.length then some (as.toArray[i]'(by simpa using h)) else none
+
 end Leanto.Impl
