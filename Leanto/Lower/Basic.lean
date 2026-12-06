@@ -139,7 +139,11 @@ def localBase (n : Name) : String :=
   let cs := s.toList.dropWhile (· == '_')
   let cs := cs.map fun c => match greek.lookup c with
     | some l => l
-    | none => if c.isAlphanum then c else '_'
+    | none =>
+      if c.isAlphanum then c
+      -- a subscript digit is the digit (`s₁` is `s1`, not `s_`)
+      else if '₀'.toNat ≤ c.toNat && c.toNat ≤ '₉'.toNat then Char.ofNat ('0'.toNat + (c.toNat - '₀'.toNat))
+      else '_'
   -- never a leading `_` either (`η` would be `_`): the backends mark an
   -- unused parameter with one, and `_` + `_` is `__`, the name of `ηη`
   let cs := match cs with
