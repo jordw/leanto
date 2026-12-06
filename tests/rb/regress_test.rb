@@ -40,10 +40,11 @@ class RegressTest < Minitest::Test
   end
 
   # `CountBelow`/`countBelow`, `N`/`n` and `aB`/`a_b` are each one name in
-  # snake_case: the exported function and the parameter keep theirs
+  # snake_case: the exported function and the parameter keep theirs, and
+  # `CountBelow` its Lean name
   def test_names_that_collide_in_snake_case
     assert_equal [2, 0, 1], [R.count_below([1, 2, 3, 4, 5], 3), R.count_below([], 10), R.count_below([-1, 0, 1], 0)]
-    assert_equal 2, R.count_below2([1, 2, 3, 4, 5], 3)
+    assert_equal 2, R.CountBelow([1, 2, 3, 4, 5], 3)
     assert_equal [4, 5, 0, 1, 3, 9], [16, 26, 0, 1, 15, 99].map { R.square_root(_1) }
     assert_equal 12, R.case_params(1, 2)
   end

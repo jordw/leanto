@@ -42,6 +42,19 @@ module Leanto
                        "or regenerate the code with leanto #{VERSION}"
     end
 
+    # Recursion that stays on Ruby's stack (a function calling itself inside
+    # a lambda, the codecs of recursive types) moves to a fresh stack every
+    # `STACK_LEVELS` levels: a Fiber's own. Ruby's stacks have a fixed size,
+    # set when the process starts, and a Fiber's is small: it holds 100 to
+    # 400 levels of `xs.map { |x| f(x) }` and 50 to 100 of a decoder (more
+    # overflows it, which can end the process), so 25 leaves room for larger
+    # frames. `Thread.current[:leanto_depth]` (a Fiber-local) counts the
+    # codecs' levels; a function counts its own (a `depth` parameter).
+    STACK_LEVELS = 25
+
+    # The block's value, computed on a stack of its own.
+    def self.on_fresh_stack(&) = Fiber.new(blocking: true, &).resume
+
     # Lean's `Except ε α`.
     Ok = Data.define(:value)
     Err = Data.define(:error)
@@ -903,6 +916,7 @@ module Leanto
       attr_reader :path, :reason
 
       def initialize(path, reason)
+        path = path.to_s
         super("#{path}: #{reason}")
         @path = path
         @reason = reason
@@ -914,38 +928,115 @@ module Leanto
       # Whether the encoding can be `null` (`Unit`, `Option`).
       attr_reader :nullable
 
-      def initialize(enc, dec, nullable: false)
+      # `deep`: values can nest without bound through this codec (a
+      # structure's or union's, which may be recursive): it counts the depth
+      # (`STACK_LEVELS`). The runtime's own codecs pass false.
+      def initialize(enc, dec, nullable: false, deep: true)
         @enc = enc
         @dec = dec
         @nullable = nullable
+        @deep = deep
         freeze
       end
+
+      # A codec values cannot nest through without bound (the runtime's own).
+      def self.shallow(enc, dec, nullable: false) = new(enc, dec, nullable:, deep: false)
 
       # `v` as JSON text. A value nested too deeply for Ruby's stack (a few
       # thousand levels) raises `EncodeError`.
       # no nesting limit (`JSON`'s default is 100): a deep tree is valid data
+      # A value too deep for `JSON.generate`'s stack is written without one
+      # (`Rt.generate_deep`), the same text.
       def encode(v)
-        JSON.generate(@enc.(v), max_nesting: false)
-      rescue SystemStackError
-        raise EncodeError, "leanto: the value is nested too deeply to encode on Ruby's stack"
+        data = encode_value(v)
+        begin
+          JSON.generate(data, max_nesting: false)
+        rescue SystemStackError
+          Rt.generate_deep(data)
+        end
       end
 
       # `v` as JSON data (Hash, Array, String, …; for `JSON.generate` along
-      # with other data).
-      def encode_value(v) = @enc.(v)
+      # with other data). A deep value is followed on fresh stacks
+      # (`Rt.on_fresh_stack`), as deep as memory allows.
+      def encode_value(v)
+        return @enc.(v) unless @deep
+
+        t = Thread.current
+        d = t[:leanto_depth] || 0
+        return Rt.on_fresh_stack { encode_value(v) } if d >= Rt::STACK_LEVELS
+
+        t[:leanto_depth] = d + 1
+        begin
+          @enc.(v)
+        ensure
+          t[:leanto_depth] = d
+        end
+      end
 
       # A value from JSON text. Raises `DecodeError` naming the JSON path
       # (`$.items[2].qty`) of the first malformed value, and for a document
-      # nested deeper than `MAX_NESTING` or than Ruby's stack allows.
+      # nested deeper than `MAX_NESTING` or than the JSON parser's stack.
       def decode(text) = decode_value(Rt.parse_json(text))
 
-      # A value from parsed JSON (`JSON.parse`), `path` being where `j` is.
+      # A value from parsed JSON (`JSON.parse`), `path` being where `j` is
+      # (a string, or what the decoders pass on). A deep value is followed on
+      # fresh stacks (`Rt.on_fresh_stack`).
       def decode_value(j, path = "$")
-        @dec.(j, path)
+        return @dec.(j, path) unless @deep
+
+        t = Thread.current
+        d = t[:leanto_depth] || 0
+        return Rt.on_fresh_stack { decode_value(j, path) } if d >= Rt::STACK_LEVELS
+
+        t[:leanto_depth] = d + 1
+        begin
+          @dec.(j, path)
+        ensure
+          t[:leanto_depth] = d
+        end
       rescue SystemStackError
         raise DecodeError.new(path, "nested too deeply to decode on Ruby's stack")
       end
     end
+
+    # What `JSON.generate` writes of `data` (arrays, string-keyed hashes and
+    # scalars), with a work list instead of the stack: for data nested
+    # deeper than its stack allows.
+    def self.generate_deep(data)
+      out = +""
+      todo = [data]
+      until todo.empty?
+        x = todo.pop
+        case x
+        when Text then out << x.s
+        when Array
+          out << "["
+          todo << CLOSE_ARRAY
+          (x.size - 1).downto(0) do |i|
+            todo << x[i]
+            todo << COMMA if i.positive?
+          end
+        when Hash
+          out << "{"
+          todo << CLOSE_OBJECT
+          pairs = x.to_a
+          (pairs.size - 1).downto(0) do |i|
+            todo << pairs[i][1]
+            todo << Text.new("#{JSON.generate(pairs[i][0].to_s)}:")
+            todo << COMMA if i.positive?
+          end
+        else out << JSON.generate(x)
+        end
+      end
+      out
+    end
+
+    # Text `generate_deep` writes as it is.
+    Text = Data.define(:s)
+    COMMA = Text.new(",")
+    CLOSE_ARRAY = Text.new("]")
+    CLOSE_OBJECT = Text.new("}")
 
     # A value that `Codec#encode` cannot write.
     class EncodeError < StandardError; end
@@ -953,7 +1044,7 @@ module Leanto
     # The deepest JSON document a decoder parses. Generated decoders recurse,
     # and Ruby's stack ends before this in most of them: either way the
     # result is a `DecodeError`.
-    MAX_NESTING = 10_000
+    MAX_NESTING = 100_000
 
     ESCAPE = /\\(?:u(\h{4})|["\\\/bfnrt]|(.|\z))/m
 
@@ -1095,8 +1186,40 @@ module Leanto
 
     def fail_decode(path, expected, j) = raise(DecodeError.new(path, "expected #{expected}, got #{describe(j)}"))
 
+    # Where a decoder is in a document: `$` (or the path a host gave) and
+    # the object keys and array indices down from it. Built in O(1) per
+    # level, written out (`$.items[2].qty`) only for an error.
+    class Path
+      def initialize(parent, key)
+        @parent = parent
+        @key = key
+        freeze
+      end
+
+      def to_s
+        keys = []
+        p = self
+        while p.is_a?(Path)
+          keys << p.key
+          p = p.parent
+        end
+        out = +p.to_s
+        keys.reverse_each do |k|
+          out << if k.is_a?(Integer) then "[#{k}]"
+                 elsif k.match?(/\A[A-Za-z_$][A-Za-z0-9_$]*\z/) then ".#{k}"
+                 else "[#{Rt.js_string(k)}]"
+                 end
+        end
+        out
+      end
+
+      protected
+
+      attr_reader :parent, :key
+    end
+
     # `path` extended by an object key.
-    def key_path(path, key) = key.match?(/\A[A-Za-z_$][A-Za-z0-9_$]*\z/) ? "#{path}.#{key}" : "#{path}[#{js_string(key)}]"
+    def key_path(path, key) = Path.new(path, key)
 
     def decode_big(j, path, what, signed)
       re = signed ? /\A(0|-?[1-9][0-9]*)\z/ : /\A(0|[1-9][0-9]*)\z/
@@ -1117,19 +1240,19 @@ module Leanto
     ID = ->(v) { v }
 
     # `Nat`: a string of decimal digits, `"0"` or without leading zeros.
-    NAT_CODEC = Codec.new(->(v) { nat!(v).to_s }, ->(j, path) { decode_big(j, path, "a Nat", false) })
+    NAT_CODEC = Codec.shallow(->(v) { nat!(v).to_s }, ->(j, path) { decode_big(j, path, "a Nat", false) })
     # `Int`: a string of decimal digits with an optional `-` (never `"-0"`).
-    INT_CODEC = Codec.new(->(v) { int!(v).to_s }, ->(j, path) { decode_big(j, path, "an Int", true) })
+    INT_CODEC = Codec.shallow(->(v) { int!(v).to_s }, ->(j, path) { decode_big(j, path, "an Int", true) })
     # `Nat53`: a JSON number.
-    N53_CODEC = Codec.new(->(v) { n53!(v) }, ->(j, path) { decode_53(j, path, "a Nat53 (a whole number from 0 to 2^53 - 1)", false) })
+    N53_CODEC = Codec.shallow(->(v) { n53!(v) }, ->(j, path) { decode_53(j, path, "a Nat53 (a whole number from 0 to 2^53 - 1)", false) })
     # `Int53`: a JSON number.
-    I53_CODEC = Codec.new(->(v) { i53!(v) }, lambda { |j, path|
+    I53_CODEC = Codec.shallow(->(v) { i53!(v) }, lambda { |j, path|
       decode_53(j, path, "an Int53 (a whole number of magnitude below 2^53)", true)
     })
-    BOOL_CODEC = Codec.new(ID, ->(j, path) { [true, false].include?(j) ? j : fail_decode(path, "a boolean", j) })
+    BOOL_CODEC = Codec.shallow(ID, ->(j, path) { [true, false].include?(j) ? j : fail_decode(path, "a boolean", j) })
     # Lean strings are Unicode scalar values: a lone surrogate is rejected
     # (Ruby has none in valid UTF-8; `JSON.parse` rejects an escaped one).
-    STRING_CODEC = Codec.new(ID, lambda { |j, path|
+    STRING_CODEC = Codec.shallow(ID, lambda { |j, path|
       fail_decode(path, "a string", j) unless j.is_a?(String)
       unless j.valid_encoding? && (j.encoding == Encoding::UTF_8 || j.ascii_only?)
         surrogate = j.b.match?(/\xED[\xA0-\xBF]/n)
@@ -1138,12 +1261,12 @@ module Leanto
       j
     })
     # `Char`: a string of exactly one code point (not a surrogate).
-    CHAR_CODEC = Codec.new(ID, lambda { |j, path|
+    CHAR_CODEC = Codec.shallow(ID, lambda { |j, path|
       ok = j.is_a?(String) && j.valid_encoding? && (j.encoding == Encoding::UTF_8 || j.ascii_only?) && j.length == 1
       ok ? j : fail_decode(path, "a Char (a string of one code point)", j)
     })
     # `Unit`: `null`.
-    UNIT_CODEC = Codec.new(->(_v) {}, ->(j, path) { j.nil? ? nil : fail_decode(path, "null (Unit)", j) }, nullable: true)
+    UNIT_CODEC = Codec.shallow(->(_v) {}, ->(j, path) { j.nil? ? nil : fail_decode(path, "null (Unit)", j) }, nullable: true)
 
     def nat_codec = NAT_CODEC
     def int_codec = INT_CODEC
@@ -1155,7 +1278,7 @@ module Leanto
     def unit_codec = UNIT_CODEC
 
     UINT_CODECS = [8, 16, 32, 64].to_h do |bits|
-      [bits, Codec.new(->(v) { uint!(v, bits).to_s }, lambda { |j, path|
+      [bits, Codec.shallow(->(v) { uint!(v, bits).to_s }, lambda { |j, path|
         n = decode_big(j, path, "a UInt#{bits}", false)
         raise DecodeError.new(path, "#{n} is out of range for UInt#{bits}") if n >> bits != 0
 
@@ -1168,18 +1291,18 @@ module Leanto
 
     # `List α` / `Array α`: a JSON array.
     def list_codec(a)
-      Codec.new(
+      Codec.shallow(
         ->(v) { v.map { |x| a.encode_value(x) } },
         lambda { |j, path|
           fail_decode(path, "an array", j) unless j.is_a?(Array)
-          j.each_with_index.map { |x, i| a.decode_value(x, "#{path}[#{i}]") }.freeze
+          j.each_with_index.map { |x, i| a.decode_value(x, Path.new(path, i)) }.freeze
         }
       )
     end
 
     # `Fin n`: a `Nat` below `n`.
     def fin_codec(bound)
-      Codec.new(->(v) { nat!(v).to_s }, lambda { |j, path|
+      Codec.shallow(->(v) { nat!(v).to_s }, lambda { |j, path|
         n = decode_big(j, path, "a Nat", false)
         raise DecodeError.new(path, "#{n} is out of range for Fin #{bound}") if n >= bound
 
@@ -1190,7 +1313,7 @@ module Leanto
     # `Vector α n`: a JSON array of exactly `n` elements.
     def vector_codec(a, size)
       list = list_codec(a)
-      Codec.new(
+      Codec.shallow(
         ->(v) { list.encode_value(v) },
         lambda { |j, path|
           if j.is_a?(Array) && j.length != size
@@ -1207,7 +1330,7 @@ module Leanto
     def option_codec(a)
       raise ArgumentError, "leanto: option_codec of a nullable codec: use boxed_option_codec" if a.nullable
 
-      Codec.new(
+      Codec.shallow(
         ->(v) { v.nil? ? nil : a.encode_value(v) },
         ->(j, path) { j.nil? ? nil : a.decode_value(j, path) },
         nullable: true
@@ -1218,7 +1341,7 @@ module Leanto
     # `Option Unit`), whose values are boxed (`Some`): `null` for `none`,
     # `{"some": v}` for `some v`.
     def boxed_option_codec(a)
-      Codec.new(
+      Codec.shallow(
         ->(v) { v.nil? ? nil : { "some" => a.encode_value(v.value) } },
         lambda { |j, path|
           next nil if j.nil?
@@ -1233,7 +1356,7 @@ module Leanto
 
     # `Except ε α`: `{"ok": v}` or `{"error": e}`.
     def except_codec(e, a)
-      Codec.new(
+      Codec.shallow(
         ->(v) { v.is_a?(Ok) ? { "ok" => a.encode_value(v.value) } : { "error" => e.encode_value(v.error) } },
         lambda { |j, path|
           o = decode_object(j, path, EXCEPT_SHAPE)
@@ -1249,11 +1372,11 @@ module Leanto
 
     # `α × β`: a 2-element array.
     def prod_codec(a, b)
-      Codec.new(
+      Codec.shallow(
         ->(v) { [a.encode_value(v[0]), b.encode_value(v[1])] },
         lambda { |j, path|
           fail_decode(path, "a pair (an array of 2 elements)", j) unless j.is_a?(Array) && j.size == 2
-          [a.decode_value(j[0], "#{path}[0]"), b.decode_value(j[1], "#{path}[1]")].freeze
+          [a.decode_value(j[0], Path.new(path, 0)), b.decode_value(j[1], Path.new(path, 1))].freeze
         }
       )
     end
@@ -1262,7 +1385,7 @@ module Leanto
     # text of the key in code point order (Lean's iteration order is not
     # reproduced, §3.4). Duplicate keys are rejected.
     def map_codec(k, v)
-      Codec.new(
+      Codec.shallow(
         lambda { |m|
           m.map { |x, y| [k.encode_value(x), v.encode_value(y)] }.sort_by { |e| JSON.generate(e[0], max_nesting: false) }
         },
@@ -1270,9 +1393,9 @@ module Leanto
           fail_decode(path, "an array of [key, value] pairs", j) unless j.is_a?(Array)
           out = {}
           j.each_with_index do |e, i|
-            p = "#{path}[#{i}]"
+            p = Path.new(path, i)
             fail_decode(p, "a [key, value] pair", e) unless e.is_a?(Array) && e.size == 2
-            out[k.decode_value(e[0], "#{p}[0]")] = v.decode_value(e[1], "#{p}[1]")
+            out[k.decode_value(e[0], Path.new(p, 0))] = v.decode_value(e[1], Path.new(p, 1))
           end
           raise DecodeError.new(path, "duplicate key in a map") if out.size != j.size
 
@@ -1284,11 +1407,11 @@ module Leanto
     # `Std.HashSet α` (a hash to `nil`): an array of the elements, sorted by
     # their JSON text. Duplicates are rejected.
     def set_codec(k)
-      Codec.new(
+      Codec.shallow(
         ->(m) { m.keys.map { |x| k.encode_value(x) }.sort_by { |e| JSON.generate(e, max_nesting: false) } },
         lambda { |j, path|
           fail_decode(path, "an array (a set)", j) unless j.is_a?(Array)
-          out = j.each_with_index.to_h { |x, i| [k.decode_value(x, "#{path}[#{i}]"), nil] }
+          out = j.each_with_index.to_h { |x, i| [k.decode_value(x, Path.new(path, i)), nil] }
           raise DecodeError.new(path, "duplicate element in a set") if out.size != j.size
 
           out.freeze
@@ -1302,7 +1425,7 @@ module Leanto
     # the symbols `table` maps them to.
     def enum_codec(type, table)
       syms = table.invert.freeze
-      Codec.new(
+      Codec.shallow(
         ->(v) { syms.fetch(v) { bad_ctor(v, type) } },
         lambda { |j, path|
           table.fetch(j) { fail_decode(path, constructors(type, table.keys), j) }
