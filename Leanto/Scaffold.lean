@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Leanto.Host
 import Leanto.Backend.Ruby
+import Leanto.Backend.Go
 
 /-!
 # `leanto init`: scaffold a Lean project for leanto in a host repository
@@ -38,6 +39,9 @@ def usage : String :=
                                (default: src/logic, lib/logic, logic_gen, gen/logic, src/main/java)
   --name <Name>                the root Lean module (default: Logic)
   --ts-imports ts|js|bare      TypeScript import style (default: from tsconfig.json)
+  --go-module <path>           Go: generate a module of its own with this path (and a go.mod
+                               in --out) instead of packages of the host's module (default
+                               when go.mod is found: <its module path>/<out>, no go.mod)
   --host <dir>                 the host project (default: the current directory, or its
                                parent when the current directory is a Lake project)
   --ref <tag|commit>           the leanto version a new lakefile.toml requires (default: v" ++
@@ -79,6 +83,13 @@ structure Config where
   out : String
   name : String
   tsImports : String
+  /-- Go: the generated packages' module path (`leanto gen --module`). -/
+  goModule : String := ""
+  /-- Go: the packages join the host's module (`--no-go-mod`), rather than
+  being a module of their own. -/
+  goInHost : Bool := false
+  /-- Go: the host go.mod's `go` version, when older than generated code needs. -/
+  goOld : Option String := none
   source : Sum String String
   force : Bool
   build : Bool
@@ -98,14 +109,14 @@ def Config.outFromDir (c : Config) : String :=
     let depth := (c.dir.splitOn "/").filter (fun s => !s.isEmpty && s != ".") |>.length
     String.join (List.replicate depth "../") ++ c.out
 
-def Config.genOpts (c : Config) : String :=
-  if c.lang == "ts" && c.tsImports != "ts" then s!" --ts-imports {c.tsImports}"
-  else if c.lang == "go" then s!" --module {c.name.toLower}"
-  else ""
-
 def shQuote (s : String) : String :=
   if s.toList.all (fun (ch : Char) => ch.isAlphanum || "/._-+:=@".toList.contains ch) && !s.isEmpty then s
   else "'" ++ s.replace "'" "'\\''" ++ "'"
+
+def Config.genOpts (c : Config) : String :=
+  if c.lang == "ts" && c.tsImports != "ts" then s!" --ts-imports {c.tsImports}"
+  else if c.lang == "go" then s!" --module {shQuote c.goModule}{if c.goInHost then " --no-go-mod" else ""}"
+  else ""
 
 /-- The commands, run from the host's root. Elan's bin directory goes last
 on PATH: `lake` is found right after init.sh installed elan, before a new
@@ -132,12 +143,23 @@ def langNotes : String → String
   | "py" => "structures are frozen dataclasses with snake_case fields, lists are tuples."
   | _ => "structures are plain records or structs; `Nat` and `Int` are big integers (`Leanto.Nat53` is a 64-bit one)."
 
+/-- Go: the import path of the root module's package. -/
+def Config.goImport (c : Config) : String :=
+  s!"{c.goModule}/{Leanto.Backend.Go.pkgDir c.name.toName}"
+
+def Config.notes (c : Config) : String :=
+  let n := (langNotes c.lang).replace "Logic." (c.name ++ ".")
+  if c.lang == "go" then
+    n ++ s!" Import `\"{c.goImport}\"` (the runtime: `\"{c.goModule}/rt\"`)." ++
+      (if c.goInHost then s!" The packages are part of this module, so `go build ./...`, `go vet ./...` and `go test ./...` cover them." else "")
+  else n
+
 def Config.vars (c : Config) : List (String × String) :=
   [("name", c.name), ("dir", c.dir), ("out", c.out), ("lang", c.lang),
    ("lang_name", langName c.lang), ("gen", c.gen), ("check", c.check),
    ("out_from_dir", c.outFromDir), ("gen_opts", c.genOpts),
    ("nat_type", natType c.lang),
-   ("lang_notes", (langNotes c.lang).replace "Logic." (c.name ++ "."))]
+   ("lang_notes", c.notes)]
 
 def Config.render (c : Config) (t : String) : String :=
   c.vars.foldl (fun s (k, v) => s.replace ("{{" ++ k ++ "}}") v) t
@@ -333,6 +355,7 @@ structure Opts where
   out : Option String := none
   name : String := "Logic"
   tsImports : Option String := none
+  goModule : Option String := none
   ref : String := s!"v{Leanto.Host.version}"
   path : Option String := none
   force : Bool := false
@@ -346,6 +369,7 @@ def parse : Opts → List String → Except String Opts
   | o, "--out" :: v :: r => parse { o with out := some v } r
   | o, "--name" :: v :: r => parse { o with name := v } r
   | o, "--ts-imports" :: v :: r => parse { o with tsImports := some v } r
+  | o, "--go-module" :: v :: r => parse { o with goModule := some v } r
   | o, "--ref" :: v :: r => parse { o with ref := v } r
   | o, "--leanto-path" :: v :: r => parse { o with path := some v } r
   | o, "--force" :: r => parse { o with force := true } r
@@ -357,6 +381,46 @@ def parse : Opts → List String → Except String Opts
 
 def hasLakefile (d : FilePath) : IO Bool := do
   return (← (d / "lakefile.toml").pathExists) || (← (d / "lakefile.lean").pathExists)
+
+/-- A go.mod directive's argument: `<word> <arg> // comment`, quotes removed. -/
+def goModArg (word : String) (text : String) : Option String :=
+  (text.splitOn "\n").findSome? fun l =>
+    let l := ((l.splitOn "//").headD "").trimAscii.toString
+    if l.startsWith (word ++ " ") || l.startsWith (word ++ "\t") then
+      let a := (l.drop word.length).trimAscii.toString
+      let a := if a.startsWith "\"" && a.endsWith "\"" && a.length ≥ 2 then ((a.drop 1).dropEnd 1).toString else a
+      if a.isEmpty then none else some a
+    else none
+
+/-- `1.21`, `1.21.3`, `1.21rc1` → (1, 21). -/
+def goVersionPair (v : String) : Option (Nat × Nat) :=
+  match v.splitOn "." with
+  | ma :: mi :: _ => do
+    let mi := (mi.takeWhile Char.isDigit).toString
+    return (← ma.toNat?, ← mi.toNat?)
+  | _ => none
+
+/-- The Go settings: inside the host's module when it has a go.mod (the
+packages' path is the module's path and `out`), unless `--go-module` names
+a module of their own. -/
+def configureGo (host : FilePath) (o : Opts) (name out : String) :
+    IO (Except String (String × Bool × Option String)) := do
+  if let some m := o.goModule then
+    if m.isEmpty then return .error "--go-module: give a module path"
+    return .ok (m, false, none)
+  let some text ← readIfExists (host / "go.mod")
+    | IO.println s!"leanto init: no go.mod in {host}: the generated code is a module of its own, {name.toLower} (--go-module chooses its path)"
+      return .ok (name.toLower, false, none)
+  let some modPath := goModArg "module" text
+    | return .error s!"{host / "go.mod"} has no module line: fix it, or pass --go-module <path> for a module of its own"
+  let comps := (out.splitOn "/").filter (fun s => !s.isEmpty && s != ".")
+  if out.startsWith "/" || comps.contains ".." || comps.isEmpty then
+    return .error s!"--out {out} is not inside go.mod's module ({host}): give a directory inside it, or pass --go-module <path> for a module of its own"
+  let old := (goModArg "go" text).filter fun v =>
+    match goVersionPair v, goVersionPair Leanto.Backend.Go.goVersion with
+    | some a, some b => a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)
+    | _, _ => false
+  return .ok (modPath ++ "/" ++ "/".intercalate comps, true, old)
 
 /-- Resolve the options against the file system. -/
 def configure (o : Opts) : IO (Except String Config) := do
@@ -396,9 +460,16 @@ def configure (o : Opts) : IO (Except String Config) := do
     | none => if lang == "ts" then tsImportsFor host else pure "ts"
   unless ["ts", "js", "bare"].contains tsImports do
     return .error s!"--ts-imports {tsImports}: one of ts, js, bare"
+  if o.goModule.isSome && lang != "go" then
+    return .error "--go-module is for Go hosts (--lang go)"
+  let out := ((o.out.getD (defaultOut lang)).dropEndWhile (· == '/')).toString
+  let (goModule, goInHost, goOld) ← if lang != "go" then pure ("", false, none) else
+    match ← configureGo host o o.name out with
+    | .ok r => pure r
+    | .error e => return .error e
   return .ok {
-    host, dir, lang, name := o.name, tsImports, force := o.force, build := o.build
-    out := ((o.out.getD (defaultOut lang)).dropEndWhile (· == '/')).toString
+    host, dir, lang, name := o.name, tsImports, force := o.force, build := o.build, out
+    goModule, goInHost, goOld
     source := match o.path with | some p => .inl p | none => .inr o.ref }
 
 /-! ## Running it -/
@@ -423,10 +494,17 @@ def nextSteps (c : Config) (built : Bool) : String :=
       s!"import \{ subtotal, discounted, type LineItem } from the path from your file to {file}{eg}; Nat is bigint"
     | "rb" => s!"require_relative \"{c.out}/{c.name.toLower}\"; {c.name}.subtotal([...])"
     | "py" => s!"from {c.out.replace "/" "."}.{c.name.toLower} import subtotal, discounted"
-    | "go" => s!"module {c.name.toLower} in {c.out}/ (add `replace {c.name.toLower} => ./{c.out}` to go.mod)"
+    | "go" =>
+      if c.goInHost then
+        s!"import \"{c.goImport}\" (the runtime: \"{c.goModule}/rt\"); the packages in {c.out}/ are part of your module, so `go build ./...` and `go vet ./...` cover them"
+      else
+        s!"module {c.goModule} in {c.out}/: `go mod edit -require={c.goModule}@v0.0.0 -replace={c.goModule}=./{c.out}` in your module, then import \"{c.goImport}\""
     | "rs" => s!"the crate in {c.out}/ (add it as a path dependency in Cargo.toml)"
     | _ => s!"the package {c.name.toLower} in {c.out}/"
   "\nNext:\n" ++
+  (match c.goOld with
+    | some v => s!"  - go.mod says go {v}, and the generated code needs go {Leanto.Backend.Go.goVersion} or later: run `go mod edit -go={Leanto.Backend.Go.goVersion}`.\n"
+    | none => "") ++
   (if built then "" else s!"  - Build and generate: {c.gen}\n") ++
   s!"  - Use the generated code: {use}\n" ++
   s!"  - Edit {d}/{c.name}.lean, then `{c.gen}` regenerates {c.out}/. Never edit {c.out}/ by hand.\n" ++

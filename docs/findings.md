@@ -35,6 +35,20 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   184 MB, in every language with the pass (Fixtures/PairFold.lean). Not
   done: a diagnostic naming each loop that copies an array it could update
   in place (friction log's suggestion).
+- **`leanto init` for Go: the host's module, not a module of its own
+  (2026-12-06).** A fresh-user Go sample (samples/Go/FRICTION.md, F5) found
+  init's Go default, a separate module `logic` wired in with `replace`,
+  fights Go modules: imports `logic/logic` and `logic/rt` (no dot in the
+  path, a generic `rt`), `go install …@latest` impossible for anyone (a
+  `replace` in the app's go.mod), and the generated packages outside
+  `./...` for vet, lint and test. The hint also omitted the `require` the
+  `replace` needs. `gen --no-go-mod --module <host module>/<out>` already
+  did the right thing (and deletes a stale nested go.mod); only init's
+  default was wrong. Init now reads go.mod's `module` line (quotes and
+  `//` comments allowed) and joins the output path to it; `--go-module`
+  keeps the old layout. The generated code's `go 1.23` floor used to sit in
+  its own go.mod; inside the host's module the host's `go` line governs,
+  so init now compares it and prints `go mod edit -go=1.23` when older.
 - **Each CI lane starts with an empty Cargo registry (2026-12-06).** Once
   the lanes ran as separate CI jobs, lane apps failed on billing's Rust
   check (`no matching package named serde_json`, offline). Before, the

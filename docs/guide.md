@@ -63,9 +63,26 @@ text it adds to your files is added once.
 | `--out <dir>` | `src/logic` (ts), `lib/logic` (rb), `logic_gen` (py), `gen/logic` (go, rs), `src/main/java` (java) |
 | `--dir <dir>` | `logic` |
 | `--name <Module>` | `Logic` |
+| `--go-module <path>` | Go: a module of its own with this path (a `go.mod` in `--out`, which your module then requires and replaces). Without it, when the host has a `go.mod`, the generated packages are part of the host's module: `leanto gen --module <its module path>/<out> --no-go-mod`, so `go build ./...` and `go vet ./...` cover them ([Go layout](#go-layout)) |
 | `--ts-imports ts\|js\|bare` | from `tsconfig.json`: `js` for `nodenext`/`node16`, `bare` for `bundler` or none set, `ts` with `allowImportingTsExtensions` or no tsconfig ([typescript.md](typescript.md#import-style-and-tsconfig)) |
 | `--no-build` | skip the build, generate and check at the end |
 | `--force` | replace files that differ (by default they are kept) |
+
+### Go layout
+
+In a Go project (one with a `go.mod`), `init` generates into your own
+module: with `module example.com/shop` in `go.mod` and the default
+`--out gen/logic`, `bin/logic gen` runs `leanto gen Logic --to go --out
+../gen/logic --module example.com/shop/gen/logic --no-go-mod`, and your code
+imports `example.com/shop/gen/logic/logic` (the runtime is
+`example.com/shop/gen/logic/rt`). There is no second `go.mod`, no
+`replace`, `go install …@latest` works, and `./...` holds the generated
+packages. The generated code needs `go 1.23` or later in `go.mod`; `init`
+says when yours is older. With `--go-module <path>` (`--go-module logic`
+is the layout of leanto 0.3.0 and earlier) the code is a module of its own
+in `gen/logic/`, which your module requires with `go mod edit
+-require=logic@v0.0.0 -replace=logic=./gen/logic`. Without a `go.mod`,
+`init` writes that layout with the module path `logic`.
 
 The template files are in [`templates/`](../templates/) (built into
 leanto). The rest of this guide is what `init` set up, in detail; the
