@@ -12,9 +12,10 @@
 # version must be in EXCLUDE (history: CHANGELOG.md and its fragments in changes/, findings, audit reports), or --check (and
 # the bump itself) stops: add it to PLACES or EXCLUDE.
 #
-# A line that tells history ("the first release after 0.2.0", "the tag
-# v0.2.0 predates ...") is kept as it is: one containing "after <old>" or
-# "predates". A version is replaced only where it is not part of a longer
+# A line that tells history ("the first release after 0.2.0", "installs
+# work from 0.3.0 on", "in 0.3.0 every operation copied", "the tag v0.2.0
+# predates ...") is kept as it is: one containing "after <old>", "from <old>
+# on", "in <old>" or "predates". A version is replaced only where it is not part of a longer
 # number (0.2.0 in 10.2.0 or 0.2.01 is not), and its identifier form
 # (0_2_0, as in rt.Version_0_2_0) with it.
 #
@@ -44,16 +45,22 @@ runtime/java/pom.xml
 README.md
 docs/guide.md
 docs/typescript.md
+docs/go.md
 tests/runtimes/rb/Gemfile
 init.sh'
 
 # Never changed: the version here is history (changes/: changelog fragments,
-# bin/changelog).
+# bin/changelog; docs/releasing.md's example version and its one-off notes;
+# test inputs), or a version of something else (the semver example's data).
 EXCLUDE='CHANGELOG.md
 changes/*
 bin/bump-version
 docs/findings.md
-audit/*'
+docs/releasing.md
+audit/*
+Fixtures/*
+tests/vectors/Semver.lean
+demo/semver/*'
 
 # Lines (leading blanks ignored) that must be in a file once it is bumped:
 # the versions leanto checks when it builds (Leanto/Backend/Runtime.lean,
@@ -116,7 +123,7 @@ rewrite() {
       }
       return out s
     }
-    index($0, "after " old) || index($0, "predates") { print; next }
+    index($0, "after " old) || index($0, "from " old " on") || index($0, "in " old) || index($0, "predates") { print; next }
     { print rep(rep($0, old, new), oldid, newid) }' "$1"
 }
 
@@ -126,7 +133,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 # Every tracked file naming the current version (either form), outside lines
 # that tell history.
 git ls-files -z | xargs -0 grep -nF -e "$old" -e "$oldid" -- 2>/dev/null \
-  | grep -v -e "after $old" -e predates | cut -d: -f1 | LC_ALL=C sort -u > "$tmp/naming" || true
+  | grep -v -F -e "after $old" -e "from $old on" -e "in $old" -e predates | cut -d: -f1 | LC_ALL=C sort -u > "$tmp/naming" || true
 
 problems=0
 problem() { echo "MISSED: $*" >&2; problems=$((problems + 1)); }
@@ -188,7 +195,7 @@ while IFS= read -r f; do
       /^> / { print "  + " substr($0, 3) }'
   fi
   # what still names the old version, outside lines that tell history
-  if grep -nF -e "$old" -e "$oldid" "$tmp/out/$f" | grep -v -e "after $old" -e predates > "$tmp/left"; then
+  if grep -nF -e "$old" -e "$oldid" "$tmp/out/$f" | grep -v -F -e "after $old" -e "from $old on" -e "in $old" -e predates > "$tmp/left"; then
     sed "s|^|$f:|" "$tmp/left" > "$tmp/left2"
     while IFS= read -r l; do
       # a longer number (e.g. 10.2.0) is not the version: only report whole ones
