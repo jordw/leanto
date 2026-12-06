@@ -323,8 +323,9 @@ Rules:
 
 These are where naive translations silently diverge. Each runtime implements
 them, and conformance vectors must include cases that exercise them: they are
-`Fixtures/Semantics.lean`, whose Lean results (`tests/vectors/semantics.json`,
-~7000 cases) every language replays.
+`Fixtures/Semantics.lean`, whose cases (`Fixtures/Replay/Semantics.lean`,
+~8,500) every language replays against Lean's results
+(`tests/vectors/replay.json`).
 
 - **`Nat` subtraction truncates at 0**: `3 - 5 = 0`.
 - **Division by zero returns 0** (`Nat` and `Int`, `/` and `%`). JS, Python and
@@ -757,7 +758,7 @@ these is the library function, on a `String` and (with `Slice.copy`) on a
 `String` positions (not yet `String.Slice.Pos`), `rawGet?`, `rawGetBang`,
 `rawNext`, `posGet?`, `posGetBang`, `posNext?`, `posNextBang`, `pos?`,
 `posBang`, `sliceFrom`, `sliceTo`. Checked only by the conformance vectors
-(tests/vectors/Semantics.lean): `stringReplaceP`/`C` (the library has no
+(tests/vectors/): `stringReplaceP`/`C` (the library has no
 lemmas about `replace`); the repeating `String`-pattern functions
 `stringTakeWhileS`, `stringDropWhileS`, `stringTakeEndWhileS`,
 `stringDropEndWhileS`, `stringAllS`; `stringSplitS` and the three

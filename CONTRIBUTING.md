@@ -34,7 +34,7 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 | `Specs/`, `Proofs/` | specifications and their proofs |
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be |
 | `apps/refund/` | a workflow with effects (`Leanto.Step`) run by TypeScript, Ruby and Python hosts, and `leanto replay` of their traces |
-| `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
+| `Fixtures/` | test inputs, including the semantics edge cases and expected errors; `Fixtures/Replay/` the cases every language replays |
 | `tests/` | each language's test suite, run on generated code (`tests/<lang>/gen`, written by `bin/gen`, not committed); `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
 | `demo/` | the demo site: one page per example (`demo/build`) |
@@ -113,11 +113,57 @@ instead of comparing them; review that diff before committing it.
 
 ### Never hand-write an expected value
 
-Expected results come from Lean, never from a person: write a
+Expected results come from Lean, never from a person. For a function's
+result on given arguments, add a replayed case (below): one line of Lean,
+checked in all six languages. For anything bigger (a simulation, a codec), write a
 `tests/vectors/<Name>.lean` that runs the Lean and prints JSON, and have each
 language's tests replay it (see `tests/vectors/Paxos.lean` and its users).
 The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
 `#eval` it.
+
+### Add a regression case
+
+A case is one line in a suite under `Fixtures/Replay/`:
+
+```lean
+case% isOdd (-3),
+```
+
+That is a call of a `@[leanto]` function with literal arguments. leanto
+translates the suite into every language, so each language runs the same
+call and encodes its result as text with `Enc` (`Fixtures/Replay.lean`).
+`tests/vectors/Replay.lean` runs the suites in Lean and writes Lean's
+strings to `tests/vectors/replay.json`. One runner per language
+(`tests/<lang>/replay*`) checks every case against them. No per-language
+code is needed, and the case's name is its source text, so a failure reads
+`isOdd (-3): got false; Lean: isOdd (-3) = true`.
+
+1. Write the function in a fixture (`Fixtures/Regress.lean`, or a module of
+   its own: "A regression test or a new fixture", below).
+2. Add `case% f a b,` lines to the suite that tests that fixture
+   (`Fixtures/Replay/Regress.lean`, `Numbers`, `Collections`, `Semantics`).
+   For a new fixture module, add a suite `Fixtures/Replay/<Name>.lean`
+   (copy `Numbers.lean`) and list it in `Fixtures/Replay/All.lean` (an
+   import and a `⟨"<name>", <Name>.cases⟩ ::` line; the file merges with
+   `merge=union`).
+3. A result of your own structure type needs an `Enc` instance next to the
+   suite (see `Regress.lean`). Results whose order comes from a hash map,
+   such as `HashMap.toList`, are rejected by leanto; encode `size` or
+   lookups instead.
+4. `bin/gen core` (or `bin/test`), then e.g. `bin/dev node --test
+   tests/ts/replay.test.ts`.
+
+Keep each list of cases to a few dozen lines: split a long suite into
+sections, as `Regress.lean` does. A list literal or `do` block that is too
+deep does not lower from leanto's own LCNF stage. leanto would then use the
+code Lean's compiler stored after inlining, where a call such as
+`powE 1 (2 ^ 64)` is folded into `1` and nothing runs. Lane build checks for
+this (`tests/replay/check-early.sh`).
+
+What a replayed case cannot check stays in the hand-written tests of each
+language: what host code sees and does, such as error types and messages,
+what goes to stderr, host-side lookups and aliasing, threads, and the API's
+shape (`api_shape.rs`, the codec tests).
 
 ## Common changes
 
@@ -129,10 +175,13 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
   test file per language, which each runner finds by its name:
   `tests/ts/<name>.test.ts`, `tests/rb/<name>_test.rb`,
   `tests/py/<name>_test.py`, `tests/go/<name>_test.go`,
-  `tests/java/<Name>Test.java`, `tests/rs/tests/<name>.rs`. Then a changelog
-  fragment (Changelog, below). Appending to the shared `Fixtures/Cases.lean`,
-  `Fixtures/Regress.lean`, `tests/vectors/Cases.lean` or `regress` tests
-  works too, but two branches that do it conflict.
+  `tests/java/<Name>Test.java`, `tests/rs/tests/<name>.rs`. Most fixtures
+  need no test files at all: a replayed suite `Fixtures/Replay/<Name>.lean`
+  checks results in every language ("Add a regression case", above). Then a
+  changelog fragment (Changelog, below). Appending to the shared
+  `Fixtures/Regress.lean` and `Fixtures/Replay/Regress.lean`,
+  `Fixtures/Cases.lean` or `tests/vectors/Cases.lean` works too, but two
+  branches that append next to each other conflict (an easy merge).
 - **Closing a gap.** Pick one from [`corpus/REPORT.md`](corpus/REPORT.md) or
   the "Open" items in [docs/findings.md](docs/findings.md). Add a minimal case
   to `Fixtures/`, fix it in `Leanto/Lower/` so every backend benefits, and
@@ -150,8 +199,8 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
   (`Leanto/Backend/Ruby.lean`) is the shortest to read.
 - **Runtime semantics.** The runtimes in `runtime/*/` restore Lean's
   behaviour where host languages differ (docs/design.md §3.4). Any change
-  needs a vector in `tests/vectors/Semantics.lean` that exercises it in all six
-  languages. The backends embed the runtimes with `include_str`; `bin/test`
+  needs a case in `Fixtures/Replay/Semantics.lean` that exercises it in all
+  six languages. The backends embed the runtimes with `include_str`; `bin/test`
   rebuilds them when a runtime file changes.
 
 ## Specs and proofs

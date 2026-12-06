@@ -10,6 +10,9 @@
 # button may not (merge locally, as main is landed).
 /Fixtures.lean merge=union
 /Proofs/Axioms.lean merge=union
+# The suites replayed in every language: an import and a `⟨name, cases⟩ ::`
+# line per suite (Fixtures/Replay/All.lean).
+/Fixtures/Replay/All.lean merge=union
 
 # docs/findings.md: dated entries, each a block of its own; two branches that
 # each add one conflict on their neighbouring lines. Union keeps both.

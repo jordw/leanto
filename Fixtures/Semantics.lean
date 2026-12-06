@@ -5,9 +5,9 @@ import Std.Data.HashSet
 # Semantics every runtime must preserve (docs/design.md §3.4)
 
 One fixture for the edge cases of Lean semantics and for the code shapes some
-backends print specially. Expected values are Lean's own results, computed by
-`tests/vectors/Semantics.lean` into `tests/vectors/semantics.json`, which every
-language's test suite replays against its generated code.
+backends print specially. Its cases are `Fixtures/Replay/Semantics.lean`,
+which every language replays against Lean's own results
+(`tests/vectors/replay.json`).
 
 - `Nat`: subtraction truncates, division and modulo by zero are 0, shifts by
   any amount, values beyond 64 bits (where runtimes switch to big integers).

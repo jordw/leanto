@@ -46,6 +46,7 @@ import Fixtures.NestedFold
 import Fixtures.BookingNames
 import Fixtures.CtorNames
 import Fixtures.ListGet
+import Fixtures.Replay.All
 
 /-!
 # Fixtures: every test input

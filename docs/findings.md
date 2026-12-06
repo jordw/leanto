@@ -181,6 +181,31 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   root module at the crate root (lib.rs); init cannot fix it. init.sh still
   writes its release's `lean-toolchain` with `--ref main`.
 
+- **Replayed test suites (2026-12-06).** The `regress`, `numbers`,
+  `collections` and `semantics` tests wrote each expected value once per
+  language. They are now Lean lists of `case% f a b` (`Fixtures/Replay/`),
+  translated by leanto like any fixture, so the call runs in generated code
+  and `Enc` (also translated) turns its result into text. Lean's text is
+  `tests/vectors/replay.json`, and one 30–50-line runner per language
+  compares the two. Three things learned. (1) A literal list of ~150 cases
+  hits "maximum recursion depth" in leanto's `early` LCNF stage. leanto
+  then silently lowers the `stored` LCNF, which Lean's compiler has
+  already inlined, so `powE 1 (2 ^ 64)` became the constant `"1"` and
+  `CountBelow` became a call of `countBelow`. The case still passed while
+  testing nothing. Suites are therefore split into sections, and
+  `tests/replay/check-early.sh` (lane build) fails if any replay definition
+  needs the fallback. That fallback (Lower/Driver.lean, `lowerFn`) is also
+  silent for ordinary fixtures (Open: should it warn?). (2) The same
+  fallback added two redundant Rust clones (`x.clone().erase_idx_bang(..)`
+  on a literal); with the sections they are gone and the ratchet stays
+  at 66. (3) Calling from generated code covers renamed functions
+  (`foo_` is `foo_2` in TypeScript), but not how host
+  values enter (`&str` vs `String`, `bigint` checks), which stays with the
+  codec, boundary and `api_shape` tests. `tests/vectors/Semantics.lean` now
+  writes only the `Nat`/`Int`/`panicStr` vectors that Go's bignat test and
+  Python's codec test read directly: the old file, filtered to those
+  functions, unchanged. The 319 duplicate cases it had (shift amounts equal
+  to operands) are gone from the replayed suite.
 - **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
   rw/cool-hare and rw/golden-lion onto the Lower split and the four host
   fixes surfaced four breaks that neither branch had alone, plus one in
