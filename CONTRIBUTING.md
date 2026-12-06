@@ -89,7 +89,8 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
   approximately-right code. Add the case to `Fixtures/Unsupported.lean` under
   `#guard_msgs` with the error `@[leanto]` reports.
 - **Adding a language.** A backend is one file in `Leanto/Backend/` plus a
-  runtime in `runtime/<lang>/`. Port the tests in `tests/ts/`, replay
+  runtime in `runtime/<lang>/`; it imports the shared names and codec helpers
+  from `Leanto/Backend/Common.lean`, never another backend. Port the tests in `tests/ts/`, replay
   `tests/vectors/`, add a harness to `apps/billing/check/`, and add the
   language to `bin/test` and `bin/corpus`. The Ruby backend
   (`Leanto/Backend/Ruby.lean`) is the shortest to read.

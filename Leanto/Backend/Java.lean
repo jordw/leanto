@@ -1,7 +1,6 @@
 import Lean
 import Leanto.IR
-import Leanto.Backend.TS
-import Leanto.Backend.TSCodec
+import Leanto.Backend.Common
 
 /-!
 # Java backend
@@ -105,7 +104,7 @@ def objectMethods : List String := [
 
 def escape (s : String) : String := if keywords.contains s then s ++ "_" else s
 
-def localId (n : String) : String := escape (TS.sanitize n)
+def localId (n : String) : String := escape (Common.sanitize n)
 
 /-- A static method: a keyword, or a name of `Object`'s methods (a static
 `hashCode()` or `wait(long)` cannot hide the instance method), gets `_`. -/
@@ -115,11 +114,11 @@ def methodId (s : String) : String :=
 /-- A record component (and its accessor): not a keyword, not an `Object`
 method, and not `CODEC`, the static codec field of a codable record. -/
 def member (n : String) : String :=
-  let s := TS.sanitize n
+  let s := Common.sanitize n
   if keywords.contains s || objectMethods.contains s || s == "CODEC" then s ++ "_" else s
 
 def pascal (s : String) : String :=
-  let s := TS.sanitize s
+  let s := Common.sanitize s
   match s.toList with
   | c :: rest => if c.isAlpha then String.ofList (c.toUpper :: rest) else "C" ++ s
   | [] => "C"
@@ -140,7 +139,7 @@ def className (m : Name) : String :=
 def packageOf (m : Name) : String :=
   let cs := m.components.map (·.toString)
   let cs := if cs.length > 1 then cs.dropLast else cs
-  ".".intercalate (cs.map fun c => escape (TS.sanitize c).toLower)
+  ".".intercalate (cs.map fun c => escape (Common.sanitize c).toLower)
 
 def fqClass (m : Name) : String := s!"{packageOf m}.{className m}"
 
@@ -273,7 +272,7 @@ def useSymbol (n : Name) : PM String := do
     if s.module == ctx.module && !(s.isType && (ctx.scope.contains s.ident || (← get).taken.contains s.ident)) then
       return s.ident
     else return s!"{← classRef s.module}.{s.ident}"
-  | none => return escape (TS.declIdent ctx.module n)
+  | none => return escape (Common.declIdent ctx.module n)
 
 def addLocal (n : String) (t : Ty) (boxed : Bool := false) : PM Unit :=
   modify fun st => { st with locals := st.locals.insert n (t, boxed) }
@@ -505,7 +504,7 @@ partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
   | .field e f => return (s!"{← expr e 19}.{member f}()", 19)
   | .construct t c fs =>
     match (← read).types[t]? with
-    | some (.enum ..) => return (s!"{← useSymbol t}.{escape (TS.sanitize c)}", 19)
+    | some (.enum ..) => return (s!"{← useSymbol t}.{escape (Common.sanitize c)}", 19)
     | some decl =>
       let fields ← ctorFields t c
       let generic := !(← typeParamsOf t).isEmpty
@@ -998,13 +997,13 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
         let ret := (← read).ret
         let mut out := s!"{pad}return switch ({x}) \{\n"
         for (c, e) in simple do
-          out := out ++ s!"{pad1}case {escape (TS.sanitize c)} -> {← expr e 1 ret};\n"
+          out := out ++ s!"{pad1}case {escape (Common.sanitize c)} -> {← expr e 1 ret};\n"
         if let some [.return_ e] := dflt then
           out := out ++ s!"{pad1}default -> {← expr e 1 ret};\n"
         return out ++ s!"{pad}};\n"
       let mut out := s!"{pad}switch ({x}) \{\n"
       for .mk c _ b in arms do
-        out := out ++ (← arm (escape (TS.sanitize c)) b)
+        out := out ++ (← arm (escape (Common.sanitize c)) b)
       match dflt with
       | some _ => out := out ++ (← dfltArm)
       | none =>
@@ -1164,11 +1163,11 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let some sym := ctx.symbols[d.name]? | return ""
   let self ← typeRef d.name
   -- errors name the type as the TypeScript codecs do
-  let tsName := TS.declIdent sym.module d.name
+  let tsName := Common.declIdent sym.module d.name
   let cs ← codecsRef
   let codecT ← rtJdk "Codec"
   let str ← lang "String"
-  let ps := TSCodec.params d
+  let ps := Common.params d
   let tvs ← ps.mapM typeVar
   let vars := ps.zip (tvs.map ("c" ++ ·))
   let tp := if ps.isEmpty then "" else s!"<{", ".intercalate tvs}>"
@@ -1209,7 +1208,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
           [s!"var v = new {selfTy}({args});"] ++ chk ++ ["return v;"]
         pure (enc, s!"var o = {cs}.decodeObject(j, path, {what});" :: ret)
     | .enum _ ctors ts =>
-      let arms := ctors.map fun c => s!"  case {escape (TS.sanitize c)} -> {strLit (enumTag ctors ts c)};"
+      let arms := ctors.map fun c => s!"  case {escape (Common.sanitize c)} -> {strLit (enumTag ctors ts c)};"
       let tags := ", ".intercalate (ctors.map (strLit ∘ enumTag ctors ts))
       pure ([s!"{cs}.str(out, switch (v) \{"] ++ arms ++ ["});"],
         [s!"return {self}.values()[{cs}.decodeEnum(j, path, {strLit tsName}, {tags})];"])
@@ -1322,7 +1321,7 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   -- type in `Codecs.NAT`), its enum constants, its constructor records
   let scope : List String := match d with
     | .struct _ _ fs => fs.map (member ·.name)
-    | .enum _ cs _ => cs.map (escape ∘ TS.sanitize)
+    | .enum _ cs _ => cs.map (escape ∘ Common.sanitize)
     | .union .. => []
   let ctors ← match d with
     | .union n _ cs => cs.mapM (ctorName n ·.name)
@@ -1338,7 +1337,7 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
     let body := if inner.isEmpty then "{}" else s!"\{\n{inner}{pad}}"
     return s!"{doc}{pad}{access (← read).mod d.name}record {name}{← typeParams ps}({← comps fs}) {body}\n"
   | .enum _ cs _ =>
-    let consts := ", ".intercalate (cs.map (escape ∘ TS.sanitize))
+    let consts := ", ".intercalate (cs.map (escape ∘ Common.sanitize))
     let consts := if codec.isEmpty then consts else consts ++ ";\n\n" ++ String.ofList (codec.toList.reverse.dropWhile (· == '\n')).reverse
     return s!"{doc}{pad}{access (← read).mod d.name}enum {name} \{\n{pad}  {consts}\n{pad}}\n"
   | .union n ps cs =>
@@ -1431,23 +1430,23 @@ share nothing and can be on one classpath (docs/guide.md). -/
 def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String := "")
     (prefixRuntime : Bool := false) : Array (String × String) := Id.run do
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
-  let tids := TS.typeIdents mods
+  let tids := Common.typeIdents mods
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut sigs : Std.HashMap Name (List Ty × Ty) := {}
   for m in mods do
     let cls := className m.name
     for t in m.types do
-      let id := pascal (tids.getD t.name (TS.declIdent m.name t.name))
+      let id := pascal (tids.getD t.name (Common.declIdent m.name t.name))
       let id := if id == cls then id ++ "_" else id
       symbols := symbols.insert t.name { module := m.name, ident := id, isType := true }
       types := types.insert t.name t
     -- `foo?` and `foo_` are both `foo_`: number one of them, exported
     -- (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) methodId (order.map (·.name))
+    let ids := IR.declIdents (Common.declIdent m.name) methodId (order.map (·.name))
     for f in m.fns do
-      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      let id := ids.getD f.name (Common.declIdent m.name f.name)
       symbols := symbols.insert f.name { module := m.name, ident := methodId id, isType := false }
       sigs := sigs.insert f.name (f.params.map (·.2), f.ret)
   -- JSON codecs for every type with no function inside (as in TypeScript)
@@ -1457,7 +1456,7 @@ def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String :
   while changed do
     changed := false
     for d in all do
-      if codable.contains d.name && !(TSCodec.fieldTys d).all (TSCodec.codable codable.contains) then
+      if codable.contains d.name && !(Common.fieldTys d).all (Common.codable codable.contains) then
         codable := codable.erase d.name
         changed := true
   let packages := mods.foldl (init := {}) fun (acc : Std.HashMap String (List String)) m =>

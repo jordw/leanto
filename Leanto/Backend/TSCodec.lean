@@ -2,6 +2,7 @@ import Lean
 import Leanto.IR
 import Leanto.Backend.TS
 import Leanto.Backend.TSImports
+import Leanto.Backend.Common
 
 /-!
 # TypeScript JSON codecs
@@ -23,7 +24,8 @@ namespace Leanto.Backend.TSCodec
 
 open Lean (Name)
 open Leanto.IR
-open Leanto.Backend.TS (declIdent modulePath relImport typeVar fieldId jsonString)
+open Leanto.Backend.TS (modulePath relImport jsonString)
+open Leanto.Backend.Common (declIdent typeVar fieldId codable params fieldTys)
 
 /-- The codec file of a module, relative to the output root. -/
 def codecPath (m : Name) : String :=
@@ -69,9 +71,6 @@ def importFn (n : Name) : CM String := do
   let ids := (← get).fnImports.getD m #[]
   modify fun st => { st with fnImports := st.fnImports.insert m (ids.push id) }
   return id
-
-/-- Whether values of `t` have a JSON encoding (given the codable types). -/
-def codable (ok : Name → Bool) : Ty → Bool := Ty.codable ok
 
 /-- The TS expression of the codec of `t`. -/
 partial def codecOf : Ty → CM String
@@ -229,15 +228,6 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
     return plain ++ s!"{ind}*encodeSteps(v): rt.Steps<rt.Json> {← encSwitch "" encFieldStep}" ++
       s!"{ind}*decodeSteps(j, path) {← decSwitch "" decFieldStep}"
 
-def params : TypeDecl → List String
-  | .struct _ ps _ | .union _ ps _ => ps
-  | .enum .. => []
-
-def fieldTys : TypeDecl → List Ty
-  | .struct _ _ fs => fs.map (·.ty)
-  | .union _ _ cs => cs.flatMap (·.fields.map (·.ty))
-  | .enum .. => []
-
 partial def mentions (v : String) : Ty → Bool
   | .var w => v == w
   | .list t | .array t | .option t => mentions v t
@@ -322,7 +312,7 @@ def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap N
 def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
   -- the same type identifiers and type parameters as `TS.generate`'s
   let mods := TS.renameTyVars mods
-  let tids := TS.typeIdents mods
+  let tids := Common.typeIdents mods
   let all := mods.toList.flatMap fun m => m.types.map (m.name, ·)
   -- drop types with function fields, then whatever contains a dropped type
   let mut ok : Std.HashSet Name := Std.HashSet.ofList (IR.codecCandidates mods)

@@ -1,7 +1,6 @@
 import Lean
 import Leanto.IR
-import Leanto.Backend.TS
-import Leanto.Backend.TSCodec
+import Leanto.Backend.Common
 import Leanto.Backend.Runtime
 
 /-!
@@ -80,7 +79,7 @@ def words (s : String) : List String := Id.run do
 /-- An exported Go name in MixedCaps: `unitCents` → `UnitCents`,
 `Cluster_init_forInLoop` → `ClusterInitForInLoop`, `id` → `ID`. -/
 def exportName (s : String) : String :=
-  let parts := ((TS.sanitize s).splitOn "_").filter (!·.isEmpty)
+  let parts := ((Common.sanitize s).splitOn "_").filter (!·.isEmpty)
   let word (w : String) : String :=
     let l := w.toLower
     if initialisms.contains l && (w == l || w == l.capitalize) then w.toUpper else w.capitalize
@@ -101,7 +100,7 @@ def unexport (s : String) : String :=
 
 /-- A local variable (before making it unique within its function). -/
 def localBase (n : String) (avoid : List String) : String :=
-  let s := TS.sanitize n
+  let s := Common.sanitize n
   let s := match s.toList with
     | c :: rest => if c.isUpper then String.ofList (c.toLower :: rest) else s
     | [] => "x"
@@ -111,7 +110,7 @@ def typeVar (n : String) : String := exportName n
 
 /-- A directory name for one component of a Lean module name. -/
 def pathComp (c : String) : String :=
-  let s := (TS.sanitize c).toLower
+  let s := (Common.sanitize c).toLower
   let s := match s.toList with
     | c :: _ => if c.isAlpha then s else "x" ++ s
     | [] => "x"
@@ -365,7 +364,7 @@ def qualify (m : Name) (ident : String) : PM String := do
 def symbolOf (n : Name) : PM String := do
   match (← read).symbols[n]? with
   | some s => qualify s.module s.ident
-  | none => return exportName (TS.declIdent (← read).module n)
+  | none => return exportName (Common.declIdent (← read).module n)
 
 def ctorOf (t : Name) (c : String) : PM String := do
   let ctx ← read
@@ -1454,7 +1453,7 @@ def codecRef (n : Name) : PM String := do
   let ctx ← read
   match ctx.symbols[n]?, ctx.codecNames[n]? with
   | some s, some c => qualify s.module c
-  | _, _ => return exportName (TS.declIdent ctx.module n) ++ "Codec"
+  | _, _ => return exportName (Common.declIdent ctx.module n) ++ "Codec"
 
 /-- The codec of `t`; `vars` gives the codec parameter of each type variable. -/
 partial def codecOf (vars : List (String × String)) : Ty → PM String
@@ -1507,8 +1506,8 @@ def codecDecl (d : TypeDecl) : PM String := do
   let some fn := ctx.codecNames[d.name]? | return ""
   let name := sym.ident
   -- errors name the type as the TypeScript codecs do
-  let tsName := TS.declIdent sym.module d.name
-  let ps := TSCodec.params d
+  let tsName := Common.declIdent sym.module d.name
+  let ps := Common.params d
   let vars := ps.map fun p => (p, "c" ++ typeVar p)
   let tps := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map typeVar)}]"
   let selfTy := name ++ tps
@@ -1754,7 +1753,7 @@ def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.Ha
   -- unexported
   let vis (n : Name) (s : String) : String := if m.isLocal n then unexport s else s
   for t in m.types do
-    let s := uniq used (vis t.name (exportName (TS.declIdent m.name t.name)))
+    let s := uniq used (vis t.name (exportName (Common.declIdent m.name t.name)))
     used := used.insert s
     symbols := symbols.insert t.name { module := m.name, ident := s }
   for t in m.types do
@@ -1769,7 +1768,7 @@ def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.Ha
       ctors := ctors.insert (t.name, c) s
   -- exported (`@[leanto]`) functions keep their names first
   for f in m.fns.filter (·.exported) ++ m.fns.filter (!·.exported) do
-    let s := uniq used (vis f.name (exportName (TS.declIdent m.name f.name)))
+    let s := uniq used (vis f.name (exportName (Common.declIdent m.name f.name)))
     used := used.insert s
     symbols := symbols.insert f.name { module := m.name, ident := s }
   return (symbols, ctors)
@@ -1805,7 +1804,7 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
   while changed do
     changed := false
     for d in all do
-      if codable.contains d.name && !(TSCodec.fieldTys d).all (TSCodec.codable codable.contains) then
+      if codable.contains d.name && !(Common.fieldTys d).all (Common.codable codable.contains) then
         codable := codable.erase d.name
         changed := true
   -- `<Type>Codec`, unless the package has that name already

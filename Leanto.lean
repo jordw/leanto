@@ -12,6 +12,7 @@ import Leanto.Lower
 import Leanto.Check
 import Leanto.Specs
 import Leanto.Summary
+import Leanto.Backend.Common
 import Leanto.Backend.TS
 import Leanto.Backend.TSImports
 import Leanto.Backend.TSCodec

@@ -977,6 +977,8 @@ Leanto.lean, Leanto/              the library
                                   disambiguation for renaming backends
   Lower.lean                      LCNF → Core IR: collects dependencies,
                                   checks the subset, located errors
+  Backend/Common.lean             names and codec helpers every backend
+                                  imports (no backend imports another)
   Backend/TS.lean                 Core IR → TypeScript
   Backend/Ruby.lean               Core IR → Ruby (mirrors TS.lean)
   Backend/Python.lean             Core IR → typed Python 3.12 (a package)

@@ -1,8 +1,6 @@
 import Lean
 import Leanto.IR
-import Leanto.Backend.TS
-import Leanto.Backend.Ruby
-import Leanto.Backend.TSCodec
+import Leanto.Backend.Common
 
 /-!
 # Python backend
@@ -75,15 +73,15 @@ def escape (s : String) : String :=
 
 /-- A function or local: `unitCents` → `unit_cents` (as in Ruby). -/
 def snakeId (n : String) : String :=
-  let s := Ruby.snake (TS.sanitize n)
+  let s := Common.snake (Common.sanitize n)
   escape (if s.isEmpty then "x" else if s.front.isDigit then "n" ++ s else s)
 
 /-- A dataclass field: only keywords need escaping. -/
 def member (n : String) : String :=
-  let s := Ruby.snake (TS.sanitize n)
+  let s := Common.snake (Common.sanitize n)
   if keywords.contains s then s ++ "_" else s
 
-def className (s : String) : String := escape (Ruby.constName s)
+def className (s : String) : String := escape (Common.constName s)
 
 def typeVar (n : String) : String := escape n.capitalize
 
@@ -91,7 +89,7 @@ def typeVar (n : String) : String := escape n.capitalize
 `init`, `data`, `list`, `basic`). -/
 def moduleParts (m : Name) : List String :=
   m.components.map fun c =>
-    let s := Ruby.snake (TS.sanitize c.toString)
+    let s := Common.snake (Common.sanitize c.toString)
     if keywords.contains s || s == "leanto_rt" then s ++ "_" else s
 
 /-! ## Printer state -/
@@ -145,7 +143,7 @@ def useSymbol (n : Name) : PM String := do
       modify fun st => { st with external := st.external.insert n }
       return ctx.refs.getD n s.ident
     return s.ident
-  | none => return snakeId (TS.declIdent ctx.module n)
+  | none => return snakeId (Common.declIdent ctx.module n)
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
@@ -458,7 +456,7 @@ partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
     | b :: n => some (b, "_".intercalate n)
     | _ => none) | return none
   let some bits := bitsStr.toNat? | return none
-  let m := Ruby.mask bits
+  let m := Common.mask bits
   let wrap (e : String) : String := s!"({e}) & {m}"
   let bin (o : String) (p : Nat) : PM String := match as with
     | [a, b] => return s!"{← expr a p} {o} {← expr b (p + 1)}"
@@ -1022,7 +1020,7 @@ the TypeScript decoders', word for word. -/
 /-- The symbol of the codec of type `n`. -/
 def codecSym (n : Name) : Name := .str n "«leanto codec»"
 
-def codecVar (p : String) : String := "c_" ++ Ruby.snake (typeVar p)
+def codecVar (p : String) : String := "c_" ++ Common.snake (typeVar p)
 
 partial def codecOf : Ty → PM String
   | .nat => rt "nat_codec"
@@ -1138,11 +1136,11 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
     s!"    return {codec}(encode, decode)\n"
 
 def codecDecl (d : TypeDecl) : PM String := do
-  let tsName := TS.declIdent (← read).module d.name
+  let tsName := Common.declIdent (← read).module d.name
   let name ← useSymbol (codecSym d.name)
   let codec ← rt "Codec"
   let doc := s!"JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5)."
-  match d, TSCodec.params d with
+  match d, Common.params d with
   | .enum _ cs ts, _ =>
     return s!"{name}: {codec}[{← useSymbol d.name}] = {← rt "enum_codec"}({strLit tsName}, {tagTuple (cs.map (enumTag cs ts))})\n\"\"\"{doc}\"\"\"\n"
   | _, [] =>
@@ -1251,12 +1249,12 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
-  let tids := TS.typeIdents mods
+  let tids := Common.typeIdents mods
   let codable := if codecs then IR.codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
-    let typeIds := m.types.map fun t => className (tids.getD t.name (TS.declIdent m.name t.name))
+    let typeIds := m.types.map fun t => className (tids.getD t.name (Common.declIdent m.name t.name))
     let ctorNames := m.types.flatMap fun t => match t with
       | .union _ _ cs => cs.map (className ·.name)
       | _ => []
@@ -1264,7 +1262,7 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
     -- is `_`-prefixed (Python's convention for private names)
     let priv (n : Name) : String := if m.isLocal n then "_" else ""
     for t in m.types do
-      let tid := priv t.name ++ className (tids.getD t.name (TS.declIdent m.name t.name))
+      let tid := priv t.name ++ className (tids.getD t.name (Common.declIdent m.name t.name))
       symbols := symbols.insert t.name { module := m.name, ident := tid, kind := .type }
       types := types.insert t.name t
       if let .union n _ cs := t then
@@ -1273,15 +1271,15 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
           -- a constructor class named like a type or another constructor
           -- is prefixed with its type: `ShapeEmpty`
           let clash := typeIds.contains cid || (ctorNames.filter (· == cid)).length > 1
-          let cid := if clash then className (tid ++ Ruby.constName c.name) else cid
+          let cid := if clash then className (tid ++ Common.constName c.name) else cid
           let cid := if cid.startsWith "_" then cid else priv n ++ cid
           symbols := symbols.insert (n ++ Name.mkSimple c.name) { module := m.name, ident := cid, kind := .ctor }
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them, exported (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) snakeId (order.map (·.name))
+    let ids := IR.declIdents (Common.declIdent m.name) snakeId (order.map (·.name))
     for f in m.fns do
-      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      let id := ids.getD f.name (Common.declIdent m.name f.name)
       let sid := snakeId id
       let sid := if sid.startsWith "_" then sid else priv f.name ++ sid
       symbols := symbols.insert f.name { module := m.name, ident := sid, kind := .fn }
@@ -1290,7 +1288,7 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
       if sym.module == m.name then s.insert sym.ident else s
     for t in m.types do
       if codable.contains t.name then
-        let mut id := Ruby.snake (TS.sanitize (tids.getD t.name (TS.declIdent m.name t.name))) ++ "_codec"
+        let mut id := Common.snake (Common.sanitize (tids.getD t.name (Common.declIdent m.name t.name))) ++ "_codec"
         while taken.contains id || taken.contains ("_" ++ id) do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, kind := .fn }
