@@ -10,9 +10,10 @@
 #   --full                      print the whole diff, not only its stat
 #   --no-gen                    use what is generated here already
 #
-# <rev> is generated in a git worktree (.lake/gen-diff/wt-<sha>) whose Lake
-# build output starts as a copy of this one, so only what differs is rebuilt;
-# its tree is kept in .lake/gen-diff/<sha> and reused next time. A revision
+# <rev> is generated in a git worktree ($TMPDIR/leanto-gen-diff/wt-<sha>, or
+# under $LEANTO_GEN_DIFF_DIR) whose Lake build output starts as a copy of
+# this one, so only what differs is rebuilt; its tree is kept there as <sha>/
+# and reused next time. A revision
 # from before generated code stopped being committed (no bin/gen) is read
 # from its commit instead: bin/test kept that copy equal to what it generated.
 # Exit status: 0 byte-identical, 1 different, 2 could not generate.
@@ -33,7 +34,8 @@ for a in "$@"; do
 done
 [ -n "$target" ] || { sed -n '2,/^set -e/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
-out="$root/.lake/gen-diff"
+# outside the repository: git worktrees and a scratch repository live here
+out="${LEANTO_GEN_DIFF_DIR:-${TMPDIR:-/tmp}/leanto-gen-diff}"
 mkdir -p "$out"
 
 # collect <tree> <dest>: copy what <tree>'s `bin/gen --list` names (or, for a
