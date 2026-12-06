@@ -383,45 +383,66 @@ place, so code outside the generated module cannot import them.
 
 ### Go: values the host makes
 
-Go cannot express some of Lean's guarantees in types, so a few Go values
-are no Lean value. Generated code assumes it never gets one:
+Go cannot express some of Lean's guarantees in types. Generated code
+closes the gaps where Go allows, and checks the rest where host values
+enter:
 
-- **Zero values and conversions.** An enum is a `string` type
-  (`type Color string`), a union an interface: `Color("purple")`, the zero
-  value `""`, and a union field left out of a struct literal (`nil`)
-  type-check. A match on one panics with an `*rt.InvalidValueError`
-  naming the Lean type and the value; `Encode` panics with it too, and
-  `TryEncode` returns it. Use the constants (`ColorRed`) and set every
-  field.
-- **Strings and runes.** A Lean `String` is valid UTF-8 and a `Char` a
-  Unicode scalar value. Pass only such values (`utf8.ValidString`,
-  `rt.IsScalar`): functions do not check their arguments (that would cost
-  O(n) on every call), and on invalid input their results break Lean's own
-  theorems; the encoders reject them.
-- **Slices are kept, not copied.** A function may return (inside its
-  result) a slice you passed it. Do not write to a slice after passing it:
-  the Lean value holding it would change.
-- **Equality.** `==` on an `rt.HashMap`, or on a struct holding one,
-  compares versions, not entries; use `m.Equal(o, eq)` or `rt.MapEqual`.
-  Other values compare with `==` as their Lean `BEq` would only when they
-  hold no slices and no maps (Go rejects `==` on slices at compile time).
+- **Enums are sealed.** An enum is a struct with an unexported tag
+  (`type Color struct{ tag uint8 }`) and one variable per constructor
+  (`ColorRed`, `ColorGreen`): code outside the package cannot make a value
+  that is no constructor (`Color("purple")` does not compile). The zero
+  value is the first constructor, so a field left out of a struct literal
+  is that constructor. `c.String()` is the constructor's Lean name; compare
+  with `==` and `switch` as before. Do not assign to the variables.
+- **Arguments are checked.** An exported (`@[leanto]`) function checks
+  what it is passed, also inside structures, lists, arrays, options,
+  pairs, `Except`s, maps and the results of functions it is passed: a
+  `string` must be valid UTF-8, a `rune` a Unicode scalar value
+  (`rt.IsScalar`), a union not `nil` (a union field left out of a struct
+  literal), a `Nat53`/`Int53` within ±(2^53 − 1). Otherwise it panics with
+  an `*rt.InvalidValueError` naming the Lean type, the value and the
+  argument (`Arg`). Values under a type parameter of a generic function
+  are not looked into. The check walks the argument (about 27 ns per tree
+  node, 17 ns per string of a 1,000-string slice, allocating nothing), so
+  an exported function whose own work is O(1) pays O(n) for a large
+  argument; calls between generated functions of one package skip it.
+  The JSON encoders check the same things (`TryEncode` returns the error).
+- **Slices are copied when the result may keep them.** An exported
+  function whose result can hold a slice (or a function, or a value of a
+  type parameter) copies the slices it is passed, so writing to your slice
+  afterwards does not change the Lean value it returned. One that cannot
+  keep them only reads them during the call.
+- **Equality.** `rt.HashMap` is not comparable: Go rejects `==` on it, and
+  on structs holding one, at compile time (it would compare versions, not
+  entries). Use `m.Equal(o, eq)` or `rt.MapEqual`. Other values compare
+  with `==` as their Lean `BEq` would when they hold no slices and no maps
+  (Go rejects `==` on slices at compile time).
 - **JSON.** Use the codecs (`<Type>Codec()`). `encoding/json` encodes
   `rt.Nat` and `rt.Int` as the codecs do, refuses `rt.Option`, `rt.Except`
   and `rt.HashMap` with an error, and cannot decode a union (an interface).
   Input nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`.
-- **Names.** Exported names are MixedCaps; when two Lean names give the
-  same Go name (`fooBar`, `foo_bar`; a type `ShapeCircle` next to the
-  constructor `Shape.circle`; a function `fooCodec` next to `Foo`'s codec),
-  the later one gets a number (`FooBar2`). Lean module names map to
-  lowercase directories; two modules equal up to case are rejected.
+- **Names.** Exported names are MixedCaps. When two Lean names would give
+  the same Go name, the choice does not depend on declaration order, and
+  `leanto gen` prints a warning naming both Lean declarations: a function
+  named like a type gets `Fn` (`audit` next to `Audit`: `AuditFn`), a
+  constructor named like another declaration is `<Type>_<Ctor>`
+  (`Shape.circle` next to a type `ShapeCircle`: `Shape_Circle`), a codec
+  `<Type>_Codec`, and two types or two functions (`fooBar`, `foo_bar`) are
+  numbered in the order of their Lean names (`FooBar`, `FooBar2`). Subscript
+  digits are digits (`P₁`: `P1`). A collision none of these resolve is an
+  error. Lean module names map to lowercase directories; two modules equal
+  up to case are rejected.
 - **Deep recursion.** Tree recursion over a recursive type and mutual
-  recursion run as a loop past a depth of 200 (Leanto/Machine.lean), so
-  they never run out of stack. What still uses the goroutine's stack:
-  recursion through a lambda (or under a lazy `&&`/`||`), and tree
-  recursion over numbers only (`fib`, exponential, so never deep). Go's
-  limit (1 GB by default, `debug.SetMaxStack`) is reached around
-  10^6–10^7 levels, and exceeding it ends the process (not a panic);
-  compiled Lean goes about ten times deeper.
+  recursion run as a loop past a depth of 200 (Leanto/Machine.lean). What
+  still recurses on the goroutine's stack (recursion through a lambda or
+  under a lazy `&&`/`||`, tree recursion over numbers) counts its depth:
+  every `rt.StackChunk` (4,096) nested calls it continues on a new
+  goroutine, so Go's stack limit (which ends the process) is never
+  reached, and past `rt.MaxDepth` (1,000,000, a variable the host may set)
+  it panics with an `*rt.DepthError`, which the host can recover from. A
+  closure that escapes the call that made it counts from that call's
+  depth, so a long chain of such closures can reach the limit with a
+  shallow stack.
 
 ### Several Java libraries in one application
 
