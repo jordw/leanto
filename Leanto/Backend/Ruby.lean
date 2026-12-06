@@ -1,5 +1,6 @@
 import Lean
 import Leanto.IR
+import Leanto.Unrecurse
 import Leanto.Backend.TS
 import Leanto.Backend.TSCodec
 
@@ -896,7 +897,6 @@ def guarded (types : Std.HashMap Name TypeDecl) (m : Module) (n : Name) (ctor : 
 and `lean_with`, for generated code, do not. `cls` is the class's name in
 messages (`Shape::Circle`). -/
 def guardBody (n : Name) (ctor : String) (cls : String) (fs : List Field) (ind : Nat) : PM String := do
-  let pad := padOf ind
   let types := (← read).types
   let mut lines : Array String := #[]
   let mut fixes : Array (String × String) := #[]
@@ -1418,11 +1418,53 @@ def libModule (mods : Array Module) (root : Name) : Name := Id.run do
     i := i + 1
   return n
 
+/-! ## Tail recursion whose lambdas capture a parameter
+
+`Lower` keeps such a function recursive (in Ruby, a lambda made in a loop
+would see the loop's later values of the variable), so it used Ruby's stack:
+SystemStackError at about 10,000 iterations (audit/rb #7). Here it becomes a
+loop (`IR.tailLoop`) whose body starts by copying the captured parameters
+into locals of its own (`i_ = i`), which the body reads: printed as `loop
+do … end`, whose block gives each iteration fresh locals
+(`capturesLoopLocal`), so each lambda keeps its iteration's value. -/
+
+/-- `b` with the targets of its assignments (outside lambdas) renamed by `r`. -/
+partial def renameAssigns (r : String → String) (b : List Stmt) : List Stmt := b.map fun
+  | .assign ts => .assign (ts.map fun (n, e) => (r n, e))
+  | .if_ c t e => .if_ c (renameAssigns r t) (renameAssigns r e)
+  | .match_ x t arms d =>
+    .match_ x t (arms.map fun | .mk c bs body => .mk c bs (renameAssigns r body)) (d.map (renameAssigns r))
+  | .loop body => .loop (renameAssigns r body)
+  | st => st
+
+/-- `f` as a loop when its only self calls are tail calls, the parameters
+its lambdas capture copied per iteration; `f` unchanged otherwise. -/
+def tailLoopFresh (f : FnDecl) : FnDecl :=
+  match tailLoop f with
+  | some g@{ body := [.loop b], .. } =>
+    let captured := lambdaRefsBlock false {} b
+    let ps := g.params.filter (captured.contains ·.1)
+    if ps.isEmpty then g else Id.run do
+      let mut taken : Std.HashSet String := Std.HashSet.ofList (localsOfBlock (g.params.map (·.1)).toArray b).toList
+      let mut fresh : List (String × String) := []
+      for (p, _) in ps do
+        let mut q := p ++ "_"
+        while taken.contains q do q := q ++ "_"
+        taken := taken.insert q
+        fresh := fresh ++ [(p, q)]
+      let to (n : String) : String := (fresh.lookup n).getD n
+      let back (n : String) : String := ((fresh.find? (·.2 == n)).map (·.1)).getD n
+      let copies := ps.map fun (p, t) => Stmt.let_ (to p) t (.var p)
+      return { g with body := [.loop (copies ++ renameAssigns back (renameBlock to b))] }
+  | some g => g
+  | none => f
+
 /-- All generated files: (root-relative path, contents). `root` is the module
 generated (`leanto gen <root>`: Lean's library helpers go under it), `ns`
 the modules of `--rb-namespace`. -/
 def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns : List String := []) :
     Array (String × String) := Id.run do
+  let mods := mods.map fun m => { m with fns := m.fns.map tailLoopFresh }
   let layout : Layout := { lib := if root == `Lean then `Lean else libModule mods root, ns }
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
   let tids := TS.typeIdents mods

@@ -10,3 +10,4 @@ import Shelf.Names
 import Shelf.Maps
 import Shelf.Generic
 import Shelf.Nested
+import Shelf.Loops
