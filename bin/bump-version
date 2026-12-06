@@ -46,12 +46,15 @@ README.md
 docs/guide.md
 docs/typescript.md
 docs/go.md
+docs/java.md
+docs/ruby.md
 tests/runtimes/rb/Gemfile
 init.sh'
 
 # Never changed: the version here is history (changes/: changelog fragments,
 # bin/changelog; docs/releasing.md's example version and its one-off notes;
-# test inputs), or a version of something else (the semver example's data).
+# test inputs, such as tests/init/run.sh's tag in a scratch repository),
+# or a version of something else (the semver example's data).
 EXCLUDE='CHANGELOG.md
 changes/*
 bin/bump-version
@@ -60,6 +63,7 @@ docs/releasing.md
 audit/*
 Fixtures/*
 tests/vectors/Semver.lean
+tests/init/run.sh
 demo/semver/*'
 
 # Lines (leading blanks ignored) that must be in a file once it is bumped:
