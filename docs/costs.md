@@ -142,7 +142,7 @@ how a value is shared rather than on the operation.
 | `toString` and JSON of a `Nat`/`Int` of d digits past 4300 (CPython's int ↔ str limit) | its bignum library's | the host's bignum conversion | the same | the host's in 500-digit chunks, divide and conquer, so the limit never applies (`rt.nat_repr`; a million digits ≈ 1 s each way) | the host's | the host's | the host's | — (no benchmark; bound request sizes) | |
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | An exported (`@[leanto]`) function called by host code in a loop (`s = step(s, e)`) that updates an array of its argument | O(1) unique | O(n) per call: exported functions never update host values in place (Own.lean, "The boundary with host code") | O(n) | O(n) | O(n) | O(n) | O(1) when moved | TS, Ruby, Python, Java, Go | |
-| A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`; a canonical string per operation, about 4.6× a `bigint` key) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
+| A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`: a hash and `==` generated per key type, from its declared fields; 100k inserts + lookups with `{x, y}` keys about 1.0–1.5× `bigint` keys, was 4.6–8×) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
 | A string's positions walked with the `Option` and panicking forms (`p.get?`, `p.next?`, `p.get!`, `p.prev?`, `s.pos? off`, …: `Leanto.Impl` functions) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1): the functions borrow the string (`s: &str`, a parameter only read); was O(n), a clone per call | — | `perf.posOpt` |
 
@@ -157,16 +157,19 @@ parameters and of each runtime type is built once (a `LazyLock`) and cloned
 (`list_codec(nat_codec())`) is still built per call, and inside an encoder
 per encoded field value.
 
-In TypeScript, a `@[leanto]` function checks each `Nat` and `UIntN`
-argument on entry, and each such field of a structure argument
-(`rt.nat(qty, "qty")`, docs/typescript.md): O(1) per checked value per
-call, not a walk over lists. Measured (Node, the dev image): `perf.pushCalls`
-(`bin/test --perf`'s TypeScript row, through the exported `runPerf`)
-took 0.045/0.088/0.19/0.45 ms at 2000…16000 before and
-0.045/0.085/0.17/0.44 ms after, within noise; a call that does almost
-nothing (`Fixtures.Regress.lineTotal`, five checked values) went from
-about 24 ns to 64 ns, about 8 ns per check. Functions that generated
-code calls internally, and helpers, check nothing.
+In TypeScript, a `@[leanto]` function checks its arguments on entry
+(docs/typescript.md): by default O(1) per argument (every scalar, string,
+tag and field reachable without entering a list, array or map or a
+recursive part of a recursive type), about 3–8 ns per checked value.
+Measured (Node 24, the dev image, Fixtures/HostBoundary.lean): `dec(5n)`
+(one `Nat`) is within noise of the same body unchecked (5 ns against
+12 ns, both noise-bound); `firstSku(order)`, whose `Order` argument holds
+nine checked values (a list, two options, a structure of three fields),
+costs 30 ns against 7 ns unchecked, the same with 2 or 1000 items. With
+`rt.setArgChecks("deep")` the same call costs 100 ns with 2 items and
+47 µs with 1000: O(size of the arguments) per call, which is why it is not
+the default. Functions that generated code calls internally, and helpers,
+check nothing.
 
 In Ruby, a constant (a definition without parameters, such as a lookup
 table `def tbl : Array Nat := #[…]`) is computed once, as in Lean, and kept

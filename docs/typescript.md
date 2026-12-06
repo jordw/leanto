@@ -116,22 +116,30 @@ from `src/index.ts`, code generated into `src/logic/` is `./logic/Logic.js`.
 - a constant (`@[leanto] def freeShippingCents : Nat := 5000`) is a function
   of no arguments: call it, `freeShippingCents()` (it is computed at each
   call; keep it a literal or cache the result);
-- every `Nat` and `UInt8`…`UInt64` argument of a `@[leanto]` function is
-  checked on entry, and so is every such field of a structure argument:
-  `cartTotal(items, -500n)` throws `RangeError: leanto: discount: expected a
-  natural number, got -500`, and a `UInt8` field `code: 256n` of an argument
-  `line` throws `leanto: line.code: 256 is out of range for UInt8`, where
-  generated code would otherwise compute a result Lean cannot (a total above
-  the subtotal; the proofs assume the arguments are what their types say).
-  **Not checked** (each would cost a walk over the value on every call):
-  numbers inside a list or array (`items: readonly LineItem[]`, so an item's
-  `qty: -3n` goes through), an `Option`, a tuple, a map, a union or a
-  structure inside a structure; `Nat53`/`Int53` `number`s; strings (`rt.str`
-  checks one). Check those where your input comes in, with `rt.nat`,
-  `rt.uint` and `rt.str` ([below](#bigint-at-the-boundary)), or decode it
-  with the [JSON codecs](#json-when-values-leave-the-process), which check
-  everything. Functions that are not `@[leanto]` (helpers, and what
-  generated code calls internally) check nothing;
+- every argument of a `@[leanto]` function is checked on entry, and so is
+  what it holds, down through structures, options, pairs and union
+  payloads: its type (`bigint`, `string`, `boolean`, an object, an array),
+  `Nat` ≥ 0, `UIntN` and `Fin n` in range, strings without a lone
+  surrogate, union and enum tags among the constructors. `cartTotal(items,
+  -500n)` throws `RangeError: leanto: discount: expected a natural number,
+  got -500`, a `UInt8` field `code: 256n` of an argument `line` throws
+  `leanto: line.code: 256 is out of range for UInt8`, `area({ tag:
+  "triangle" })` throws `TypeError: leanto: s: not a Shape: "triangle" is
+  not one of its constructors`, where generated code would otherwise
+  compute a result Lean cannot (the proofs assume the arguments are what
+  their types say). This costs O(1) per argument, a few nanoseconds per
+  checked value: the elements of lists, arrays and maps and the recursive
+  parts of recursive types are **not** checked by default (`items:
+  readonly LineItem[]`, so an item's `qty: -3n` goes through), since that
+  would be a walk over the value on every call. `rt.setArgChecks("deep")`
+  checks them too, O(size of the arguments) per call: turn it on in tests
+  and development. A `match` on a union or enum value with an unknown tag
+  always throws (`rt.badTag`), checked or not. Check list elements where
+  your input comes in, with `rt.nat`, `rt.uint` and `rt.str`
+  ([below](#bigint-at-the-boundary)), or decode it with the [JSON
+  codecs](#json-when-values-leave-the-process), which check everything.
+  Functions that are not `@[leanto]` (helpers, and what generated code
+  calls internally) check nothing;
 
 - structures are `readonly` interfaces: build them as object literals;
 - enum-like inductives are string unions (`"basic" | "gold"`), other
@@ -149,8 +157,9 @@ from `src/index.ts`, code generated into `src/logic/` is `./logic/Logic.js`.
   `rt.mapOfList` and `rt.setOfList` make. Keys compare by value; a host
   `new Map` compares objects by identity, so tsc rejects it where a
   `HashMap` is expected, and a lookup by an object key in one passed with a
-  cast throws a `TypeError`. A key object must have exactly its type's
-  fields (an extra property makes it another key).
+  cast throws a `TypeError`. Keys compare by their type's declared
+  fields: a key object with an extra property is the same key, as `==`
+  says.
   A map from generated code is not a `Map` and keeps its entries private:
   `assert.deepStrictEqual` says any two such maps are equal, and
   `structuredClone`/`JSON.stringify` give `{}`. Compare them with
@@ -211,6 +220,7 @@ your app's numbers come in and go out, with the runtime's checked helpers:
 | `rt.uint(bits: 8 \| 16 \| 32 \| 64, n: number \| bigint \| string): bigint` | a `UInt8`…`UInt64`; also throws when `n` is out of the type's range |
 | `rt.str(s: string): string` | a `String`; throws a `RangeError` on a lone surrogate, which no Lean string holds |
 | `rt.toNumber(b: bigint): number` | back to `number`, for indices, UI or JSON; throws a `RangeError` outside ±`Number.MAX_SAFE_INTEGER` instead of rounding |
+| `rt.setArgChecks(mode: "shallow" \| "deep"): void` | how much a `@[leanto]` function checks of its arguments on entry: `"shallow"` (the default) everything but list, array and map elements and recursive parts, O(1) per argument; `"deep"` all of it, O(size) per call |
 
 Do not pass `number`s where `bigint`s are expected (`tsc` rejects it), and
 do not use `Number(b)` on results that can be large: `rt.toNumber` says when
@@ -219,8 +229,8 @@ serializing (`String(b)` keeps every digit). Pass `UInt8`…`UInt64`
 values in range (`0n ≤ v < 2n ** 64n` for `UInt64`; `rt.uint` checks):
 generated code wraps its own arithmetic the way Lean does, and a
 `@[leanto]` function checks its own arguments ([Calling generated
-code](#calling-generated-code)), but values inside lists and other
-containers are taken as given.
+code](#calling-generated-code)), but values inside lists, arrays and maps
+are taken as given unless `rt.setArgChecks("deep")` is on.
 
 ## JSON, when values leave the process
 

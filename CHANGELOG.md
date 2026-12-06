@@ -18,6 +18,32 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Breaking
+
+- TypeScript: `@[leanto]` functions check every argument on entry, through
+  structures, options, pairs and union payloads (not list/array/map
+  elements unless `rt.setArgChecks("deep")`), and throw a
+  `TypeError`/`RangeError` for a value no Lean value is like. Code that
+  passed e.g. a `number` for a `bigint` and relied on it working
+  now throws. Migration: convert with `rt.nat`/`rt.int`/`rt.uint`/`rt.str`
+  or decode with the codecs.
+- TypeScript: a `match` on a union or enum value with an unknown tag throws
+  a `TypeError` (`rt.badTag`) instead of returning `undefined`. Migration:
+  none for valid values.
+- TypeScript: `rt.KeyFn` and the optional last argument of the `rt.map*`
+  functions are new; `rt.ValueMap` indexes by a generated hash and `==`
+  once it has one. A host `rt.mapOf` map holding two keys equal to Lean
+  (differing in extra properties) now throws on first use. Migration:
+  build such maps with keys of exactly their type's fields.
+
+### Fixed
+
+- TypeScript: a map key with an extra property (a wider host object) is the
+  same key, as Lean's `==` says (TS audit #3); structure keys cost about
+  what `bigint` keys do (TS audit #18: was 4.6–8×).
+- TypeScript: invalid host arguments are named errors at the boundary, not
+  wrong results (TS audit #15).
+
 ## [0.3.0] - 2026-12-05
 
 ### Breaking changes since 0.2
