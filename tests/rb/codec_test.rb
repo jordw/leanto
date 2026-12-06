@@ -335,14 +335,19 @@ class CodecTest < Minitest::Test
   # A Tree chain of n + 1 nodes: 2n + 2 nested arrays and objects.
   def deep_tree(n) = ('{"tag":"node","label":"","children":[' * (n + 1)) + ("]}" * (n + 1))
 
+  # Deep values decode (the decoder moves to a fresh stack every
+  # Rt::STACK_LEVELS levels) up to Rt::MAX_NESTING; deeper JSON, or JSON of
+  # the wrong shape however deep, is a DecodeError, never a stack overflow
   def test_deeply_nested_json_is_a_decode_error_not_a_stack_overflow
     [10_001, 100_000].each do |n|
       [[Rt.list_codec(Rt.nat_codec), ("[" * n) + ("]" * n)],
-       [Rt.unit_codec, ('{"a":' * n) + "null" + ("}" * n)],
-       [Fixtures::Trees.tree_codec, deep_tree(n)]].each do |codec, text|
+       [Rt.unit_codec, ('{"a":' * n) + "null" + ("}" * n)]].each do |codec, text|
         assert_raises(Rt::DecodeError) { codec.decode(text) }
       end
     end
+    assert_raises(Rt::DecodeError) { Fixtures::Trees.tree_codec.decode(deep_tree(Rt::MAX_NESTING / 2)) }
+    text = deep_tree(10_001)
+    assert_equal text, Fixtures::Trees.tree_codec.encode(Fixtures::Trees.tree_codec.decode(text))
   end
 
   def test_decode_errors_carry_path_and_reason

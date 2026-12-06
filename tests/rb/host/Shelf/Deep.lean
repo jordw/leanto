@@ -14,6 +14,17 @@ def nest : Nat → Ev
 
 @[leanto] def mk (k : Nat) : Ev := nest k
 
+/-- Recursion through a lambda (`attach.map`), the usual shape over a
+nested inductive (finding #18 of audit/rb/REPORT.md). -/
+@[leanto] def evCount : Ev → Nat
+  | .batch evs => 1 + (evs.attach.map fun ⟨e, _⟩ => evCount e).sum
+  | .leaf _ => 1
+
+/-- The same through `foldl`. -/
+@[leanto] def evSum : Ev → Nat
+  | .batch evs => evs.attach.foldl (fun acc ⟨e, _⟩ => acc + evSum e) 0
+  | .leaf n => n
+
 /-- `{"tag":"batch","evs":[` `k` times around a leaf. -/
 def nested (k : Nat) : String := Leanto.EncodeJson.encodeJson (nest k)
 

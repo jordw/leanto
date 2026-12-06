@@ -233,7 +233,8 @@ The literal form is also a readability problem for any lookup table.
 
 ### 6. JSON: deep values raise SystemStackError, not DecodeError; parsing has no depth limit
 
-**Status (2026-12-05): fixed.** `MAX_NESTING` 10,000 and stack overflow give `DecodeError`/`EncodeError`. tests/rb/host/expect/Deep.lean. Iterative codecs not done (documented depth in limitations.md).
+**Status (2026-12-05): fixed.** `MAX_NESTING` 10,000 and stack overflow give `DecodeError`/`EncodeError`. tests/rb/host/expect/Deep.lean.
+**Status (2026-12-06): fixed further.** Generated codecs move to a fresh Fiber's stack every 25 levels (`Leanto::Rt::STACK_LEVELS`), paths are built lazily, and a value too deep for `JSON.generate` is written with a work list: 20,000 levels decode and 100,000 encode, as in Lean; `MAX_NESTING` is 100,000. tests/rb/host/expect/Deep.lean.
 **Crash on hostile input. Ruby. Confirmed.** Repros: `json_hostile.rb`,
 `depth_limits.rb`; `probe/expect_depth.lean` shows Lean at depth 100,000.
 
@@ -264,6 +265,7 @@ Ruby frames per level, through lambdas, `decode_field` and `list_codec`.
 ### 7. A loop that stores a closure capturing its variable stays recursive: SystemStackError at about 10,000 iterations
 
 **Status (2026-12-05): open here; being fixed in Lower/Unrecurse separately. Repro kept.**
+**Status (2026-12-06): fixed for Ruby.** The Ruby backend makes such a function a loop (`IR.tailLoop`) whose body first copies the captured parameters (`i_ = i`), printed as `loop do`: 100,000 iterations. tests/rb/host/expect/Loops.lean.
 **Crash. All backends; Ruby's stack is the smallest. Confirmed.** Repros:
 `closure_recursion.rb`, `expect/closure.rb`.
 
@@ -295,7 +297,8 @@ inside the body. TypeScript: `const k_ = k`.
 
 ### 8. Host values are not checked: an unknown enum symbol returns `nil`, and unions have no common type
 
-**Status (2026-12-05): fixed.** `case` gets `else bad_ctor`, unions are marker modules, `@[leanto]` functions check numeric arguments, codecs check what they encode, `sig/*.rbs` is generated and checked (rbs validate, rbs/test/setup). Not done: `Data` initialize guards (fields inside structures are not checked; limitations.md). tests/rb/host/expect/Host.lean.
+**Status (2026-12-05): fixed.** `case` gets `else bad_ctor`, unions are marker modules, `@[leanto]` functions check numeric arguments, codecs check what they encode, `sig/*.rbs` is generated and checked (rbs validate, rbs/test/setup). tests/rb/host/expect/Host.lean.
+**Status (2026-12-06): fixed deeply.** Structures and union values check their fields when host code builds them (`new`, `[]`, `with`; `Leanto::Rt.guard`), and `@[leanto]` functions their arguments, inside lists, options, pairs, `Except` and maps, with `Fin`, `Vector` and invariants; `Leanto::Rt::InvalidValueError` names the path. Generated code uses `lean_new`/`lean_with` and `LeanImpl` bodies, unchecked. `area(Circle.new(r: -2))` raises. tests/rb/host/expect/Nested.lean.
 **Type unsoundness and ergonomics. Ruby. Confirmed.** Repro: `host_boundary.rb`.
 
 ```lean
@@ -340,7 +343,8 @@ def level_rank(x)
 
 ### 9. Host strings that are not UTF-8 give wrong results
 
-**Status (2026-12-05): fixed.** `str!`/`char!` at `@[leanto]` functions' String/Char arguments. Strings inside structures and lists are not checked. tests/rb/host/expect/Text.lean.
+**Status (2026-12-05): fixed.** `str!`/`char!` at `@[leanto]` functions' String/Char arguments. tests/rb/host/expect/Text.lean.
+**Status (2026-12-06): fixed deeply.** Strings inside structures, lists, maps and results are converted or rejected too (#8). tests/rb/host/expect/Nested.lean.
 **Wrong result (host input). Ruby. Confirmed.** Repro: `encodings.rb`.
 
 Strings tagged ASCII-8BIT come from `File.binread`, sockets and some HTTP
@@ -384,6 +388,7 @@ or reject `USize` outside the array-index pattern.
 ### 11. `?`, `!` and `'` all become `_`; clashes are numbered, so a new function can take an existing Ruby name
 
 **Status (2026-12-05): fixed.** `?`/`!` kept, `'` → `_prime`, clashes numbered in a fixed order (exported, canonical name first) with a warning. Clashes are not rejected: corpus verina_basic_57 has `countBelow` and `CountBelow`. tests/rb/host/expect/Fns.lean.
+**Status (2026-12-06):** the second of two clashing names keeps its Lean name (`CountBelow`), so no name depends on another function; a number (and the warning) only if that is taken too. A specialisation's `'` is `_prime` too (`for_in_prime`, was `for_inprime`). tests/rb/host/expect/Clash.lean.
 **Ergonomics (silent wrong call across versions). Ruby. Confirmed.** Repro:
 `rename.rb`.
 
@@ -451,7 +456,8 @@ under one host-chosen module. That would also fix the shared `::Lean` in #3.
 
 ### 14. `PMap`, the map type host code receives: not a Hash, and reads take a Mutex
 
-**Status (2026-12-05): fixed** (Hash methods, `to_json`, one-lock `getD`). Reads still take the lock (limitations.md). tests/rb/host/expect/Maps.lean.
+**Status (2026-12-05): fixed** (Hash methods, `to_json`, one-lock `getD`). tests/rb/host/expect/Maps.lean.
+**Status (2026-12-06): reads without the lock.** An update detaches the version's Hash before changing it, so a read of the newest version that finds the same Hash after its lookup takes no lock: `getD` 1.25x a Hash's read (was 3.7x; YJIT 1.27x, was 4.3x), `[]` 1.0–1.6x. `PMap#freeze` (`Ractor.make_shareable`) makes a map shareable. tests/rb/host/expect/MapShare.lean (4 threads, a Ractor).
 **Ergonomics and constant-factor perf. Ruby runtime. Confirmed.** Repros:
 `perf_micro.rb`, `json_hostile.rb`.
 
@@ -529,6 +535,7 @@ constants.
 ### 18. Mutual and tree recursion use Ruby's stack: about 10,000 frames
 
 **Status (2026-12-05): documented** (limitations.md, Ruby: stack figures and `RUBY_THREAD_VM_STACK_SIZE`).
+**Status (2026-12-06): fixed for recursion through a lambda.** A function that calls itself inside a lambda counts its depth and continues on a fresh Fiber's stack every 25 levels: `evCount` and `evSum` give Lean's answer at 100,000 levels (no `RUBY_THREAD_VM_STACK_SIZE`). Mutual recursion already runs as a loop (Machine). Still on the stack: mutual recursion through a lambda, and Ruby's own `==`/`hash`/`inspect` of deep values. tests/rb/host/expect/Deep.lean.
 **Crash at depth. All backends (documented); Ruby-specific limit. Confirmed.**
 Repro: `expect/long.rb`.
 
@@ -547,6 +554,7 @@ the real fix.
 ### 19. Readability and idiom of the output
 
 **Status (2026-12-05): open,** except the literals (#5).
+**Status (2026-12-06):** the instance plumbing and every other function host code does not call are in `<Module>::LeanImpl`, so a module's methods are its `@[leanto]` functions and codecs (tests/rb/host/expect/Clash.lean). The other style points stay open.
 **Style. Ruby. Confirmed by reading.** Sources: gen/, apps/billing/gen/rb, tests/rb/gen.
 
 - Constants with underscores, which RuboCop flags as
@@ -569,7 +577,8 @@ the real fix.
 
 ### 20. Packaging
 
-**Status (2026-12-05): fixed** on main (lib/leanto/runtime.rb, by the install-from-GitHub work); the gem now also ships `sig/leanto/runtime.rbs`. No single entry file per library yet.
+**Status (2026-12-05): fixed** on main (lib/leanto/runtime.rb, by the install-from-GitHub work); the gem now also ships `sig/leanto/runtime.rbs`.
+**Status (2026-12-06):** `leanto gen Shelf --to rb` writes `shelf.rb`, which requires every generated module. tests/rb/host/expect/Clash.lean.
 **Ergonomics. Confirmed by reading.**
 
 - runtime/rb/leanto-runtime.gemspec has `require_paths = ["."]` and the

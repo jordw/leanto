@@ -19,6 +19,44 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   ...) and fuzz's build; billing's check crate now has its own lock and
   `cargo fetch --locked`. `LEANTO_DEV_CARGO_VOLUME=fresh-$RANDOM bin/test
   --full --no-build-checks --lang <lane>` reproduces CI's empty registry.
+- **Ruby: host values checked deeply, deep recursion on Fiber stacks,
+  lock-free map reads (2026-12-06).** Findings #6, #7, #8, #9, #11, #14,
+  #18, #19 and #20 of audit/rb/REPORT.md. What was learned:
+  - *Checking at construction is free inside generated code.* `Data.define`
+    puts `new` and `[]` on the class's own singleton, so
+    `alias_method :lean_new, :new` keeps the C constructor for generated
+    code, and a module prepended to the singleton (and one for `with`)
+    checks host-built values (`Leanto::Rt.guard`). `lean_new` costs what
+    `new` did (0.48 µs for one field); a checked `new` 0.69 µs. Overriding
+    `initialize` instead would check generated code's values too (+50%),
+    and an unchecked path through `Data#initialize.bind_call` costs +33%.
+    Since a structure was checked when built, a check of one inside a value
+    is `is_a?`, so no check ever recurses. A list is O(n): with a block per
+    element 0.23 µs an element, with `all?(Integer)` and `min` 0.03 µs.
+  - *Exported functions in a loop:* a checked public method calls the body
+    in `<Module>::LeanImpl`, which generated code calls directly, so an
+    exported function called by another never pays the O(n) list check.
+    Putting every non-exported function there also hides the instance
+    plumbing (#19).
+  - *Ruby cannot grow a stack at run time* (`RUBY_THREAD_VM_STACK_SIZE` is
+    read at start; `Thread.new` takes no size), but every Fiber has its own:
+    recursion that stays recursive continues on a fresh Fiber every 25
+    levels. A Fiber's stack is small (VM 128 KB): it held 414 levels of
+    `xs.map { |x| f(x) }` (the main thread 3,742), fewer than 100 levels of
+    a generated decoder, and overflowing one can end the process with a
+    segmentation fault rather than SystemStackError, hence 25. 100,000
+    levels of `evCount` take 148 ms and about 190 MB (the frames, whatever
+    the number of Fibers). JSON paths built as strings per level were
+    quadratic in the depth; `Leanto::Rt::Path` nodes are O(1).
+  - *A seqlock without a counter:* a map version's Hash belongs to one
+    version at a time, and an update now detaches it (`@data = nil`) before
+    changing it, so a lock-free read that sees the same Hash in `@data`
+    after its lookup as before read a consistent version (each Hash
+    operation is whole under the GVL; st.c retries a lookup a rehash
+    interrupted). `getD` went from 3.7x a Hash read to 1.25x.
+  - Open: mutual recursion through a lambda; Ruby's own `==`/`hash`/
+    `inspect` on deep values; `Fin n` parameters (the bound is not in the
+    IR signature); values of a type parameter.
 - **Where bin/test's time goes, and running it in lanes (2026-12-06).**
   Measured on a 2-core, 4 GB machine. One `leanto` process importing
   Fixtures maps 1.6 GB, but only ~95 MB of it is anonymous: the rest is the

@@ -1,5 +1,6 @@
 import Lean
 import Leanto.IR
+import Leanto.Unrecurse
 import Leanto.Backend.Common
 
 /-!
@@ -50,7 +51,9 @@ def dataMethods : List String := [
   "eql", "equal", "deconstruct", "deconstruct_keys", "initialize", "initialize_copy", "is_a",
   "kind_of", "instance_of", "respond_to", "singleton_class", "define_singleton_method",
   "enum_for", "to_enum", "yield_self", "instance_eval", "instance_exec", "__send__", "__id__",
-  "nil", "public_methods", "singleton_methods"]
+  "nil", "public_methods", "singleton_methods",
+  -- what `Leanto::Rt.guard` gives a class that checks host-built values
+  "lean_with", "lean_checked"]
 
 /-- Methods of `Module`, and `Kernel` methods generated code or Ruby itself
 calls on a module: a generated module function must not replace them. -/
@@ -97,6 +100,12 @@ structure Layout where
   lib : Name := `Lean
   /-- Modules every generated module is nested in (`--rb-namespace`). -/
   ns : List String := []
+  /-- The submodule of each module holding the functions host code does
+  not call (`LeanImpl`, numbered past a constant of that name). -/
+  impls : Std.HashMap Name String := {}
+
+/-- The submodule of `m` holding the functions host code does not call. -/
+def Layout.impl (l : Layout) (m : Name) : String := l.impls.getD m "LeanImpl"
 
 /-- The Lean module whose Ruby module and file a module gets. -/
 def Layout.source (l : Layout) (m : Name) : Name := if m == `Lean then l.lib else m
@@ -124,8 +133,10 @@ names it, except that a final `?` or `!` stays (Ruby has `valid?` and
 `get!`), and `'` is `_prime` (`get'` → `get_prime`), so that `get`,
 `get?`, `get!`, `get'` and `get_` are five different Ruby names. -/
 def fnIdent (mod n : Name) : String :=
+  -- `Prime`, which `snake` makes `_prime`, survives where a specialisation's
+  -- name keeps only letters and digits (`List.forIn'.loop._at_…`)
   let rec prime : Name → Name
-    | .str p s => .str (prime p) (s.replace "'" "_prime")
+    | .str p s => .str (prime p) (s.replace "'" "Prime")
     | .num p k => .num (prime p) k
     | .anonymous => .anonymous
   let mod := prime mod
@@ -155,18 +166,60 @@ def fnOrder (m : Module) : List Name :=
   let ex := (m.fns.filter (·.exported)).toArray.qsort lt |>.toList
   (ex ++ m.fns.filter (!·.exported)).map (·.name)
 
-/-- Exported functions of one module with the same Ruby name, numbered
-(`fnOrder`): a warning for each. -/
+/-- A Lean name as a Ruby method name, as written (`CountBelow`), when it
+is one Ruby allows and generated code does not use. -/
+def verbatim (id : String) : Option String :=
+  let (base, suf) := if id.length > 1 && (id.endsWith "?" || id.endsWith "!") then
+      ((id.dropEnd 1).toString, (id.takeEnd 1).toString) else (id, "")
+  match base.toList with
+  | c :: rest =>
+    if c.isAlpha && rest.all (fun c => c.isAlphanum || c == '_') && !keywords.contains base &&
+        !moduleMethods.contains (snake base) then some (base ++ suf) else none
+  | [] => none
+
+/-- The Ruby method names of a module's functions, and the functions
+numbered for want of another name. In `fnOrder`, each takes its snake-case
+name (`countBelow` → `count_below`); when that is taken, its name as
+written in Lean (`CountBelow`), so that the name is stable and says which
+function it is; only when that is taken too (or not a Ruby name), a number
+(`count_below_2`). -/
+def fnIdents (m : Module) : Std.HashMap Name String × List Name := Id.run do
+  let order := fnOrder m
+  let all : Std.HashSet String := order.foldl (fun s n => s.insert (methodName (fnIdent m.name n))) {}
+  let mut out : Std.HashMap Name String := {}
+  let mut used : Std.HashSet String := {}
+  let mut numbered : List Name := []
+  for n in order do
+    if out.contains n then continue
+    let id := fnIdent m.name n
+    let base := methodName id
+    let mut r := base
+    if used.contains base then
+      r := match verbatim id with
+        | some v => if !used.contains v && !all.contains v then v else ""
+        | none => ""
+      if r == "" then
+        numbered := numbered ++ [n]
+        -- `count_below_2`, but never another function's own name
+        let (stem, suf) := if id.length > 1 && (id.endsWith "?" || id.endsWith "!") then
+            ((id.dropEnd 1).toString, (id.takeEnd 1).toString) else (id, "")
+        let num (k : Nat) : String := methodName s!"{stem}{k}{suf}"
+        let mut k := 2
+        while used.contains (num k) || all.contains (num k) do k := k + 1
+        r := num k
+    used := used.insert r
+    out := out.insert n r
+  return (out, numbered)
+
+/-- Exported functions numbered for want of another Ruby name
+(`fnIdents`): a warning for each. -/
 def fnClashes (mods : Array Module) : List String := Id.run do
   let mut out := []
   for m in mods do
-    let mut seen : Std.HashMap String Name := {}
-    for n in fnOrder m do
+    let (ids, numbered) := fnIdents m
+    for n in numbered do
       unless m.fns.any (fun f => f.name == n && f.exported) do continue
-      let r := methodName (fnIdent m.name n)
-      if let some prev := seen[r]? then
-        out := out ++ [s!"warning: `{prev}` and `{n}` are both the Ruby method `{r}` of module `{m.name}`: `{prev}` keeps it, `{n}` is numbered; renaming one of them in Lean gives each its own name"]
-      else seen := seen.insert r n
+      out := out ++ [s!"warning: `{n}` of module `{m.name}` is the Ruby method `{ids.getD n ""}`: its own name is another function's; renaming it in Lean gives it its own"]
   return out
 
 /-! ## Printer state -/
@@ -175,6 +228,10 @@ structure Symbol where
   module : Name
   ident : String
   isType : Bool
+  /-- A function body in the module's `LeanImpl` (`Layout.impl`), which
+  generated code calls (every function but Lean's library helpers): the
+  module's own methods are the public ones host code calls. -/
+  inner : Bool := false
 
 structure Ctx where
   module : Name
@@ -188,6 +245,16 @@ structure Ctx where
   codecVars : List (String × String) := []
   /-- The module: the invariants its decoders check. -/
   mod : Module := default
+  /-- Printing a function of the module's `LeanImpl`. -/
+  inner : Bool := false
+  /-- The function being printed and its depth parameter, when it calls
+  itself inside a lambda (`selfInLambda`): its self calls count the depth
+  and move to a fresh stack every `Leanto::Rt::STACK_LEVELS` levels. -/
+  deep : Option (Name × String) := none
+  /-- The structures and constructors (`"<type>/<ctor>"`, `""` for a
+  structure) whose classes check what host code builds (`guarded`):
+  generated code builds them with `lean_new`. -/
+  guards : Std.HashSet String := {}
 
 structure St where
   requires : Std.HashSet Name := {}
@@ -200,17 +267,33 @@ structure St where
 
 abbrev PM := ReaderT Ctx (StateM St)
 
+/-- The Ruby module holding symbol `s`: `::Billing::Invoice`, or its
+`LeanImpl` for a function host code does not call. -/
+def symbolHome (s : Symbol) : PM String := do
+  let ctx ← read
+  if s.module != ctx.module then
+    modify fun st => { st with requires := st.requires.insert s.module }
+  -- absolute: a constant of the current module or of one around it (a Lean
+  -- type `Fixtures`, a module `X.Fixtures`) must not shadow it
+  let base := s!"::{ctx.layout.moduleConst s.module}"
+  return if s.inner then s!"{base}::{ctx.layout.impl s.module}" else base
+
 def useSymbol (n : Name) : PM String := do
   let ctx ← read
   match ctx.symbols[n]? with
   | some s =>
-    if s.module != ctx.module then
-      modify fun st => { st with requires := st.requires.insert s.module }
-      -- absolute: a constant of the current module or of one around it
-      -- (a Lean type `Fixtures`, a module `X.Fixtures`) must not shadow it
-      return s!"::{ctx.layout.moduleConst s.module}{if s.isType then "::" else "."}{s.ident}"
+    if s.module != ctx.module || (!s.isType && s.inner != ctx.inner) then
+      return s!"{← symbolHome s}{if s.isType then "::" else "."}{s.ident}"
     return s.ident
   | none => return methodName (Common.declIdent ctx.module n)
+
+/-- A call of function `n` from anywhere (an instance method of a `Data`
+class too): `::M.f(` or `::M::LeanImpl.f(`, to be followed by `args)`. -/
+def fnRef (n : Name) : PM String := do
+  let ctx ← read
+  match ctx.symbols[n]? with
+  | some s => return s!"{← symbolHome s}.{s.ident}("
+  | none => return s!"{methodName (Common.declIdent ctx.module n)}("
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
@@ -349,7 +432,16 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit (.char c) => return (strLit (String.singleton c), 20)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return ("nil", 20)
-  | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
+  | .call f as => do
+    match (← read).deep with
+    | some (g, d) =>
+      if f == g then
+        let name ← useSymbol f
+        let a ← args as
+        let withDepth := if as.isEmpty then s!"{d} + 1" else s!"{a}, {d} + 1"
+        return (s!"{d} < {← rtConst "STACK_LEVELS"} ? {name}({withDepth}) : {← rt "on_fresh_stack"} \{ {name}({a}) }", 5)
+      return (s!"{← useSymbol f}({← args as})", 19)
+    | none => return (s!"{← useSymbol f}({← args as})", 19)
   | .apply f as => return (s!"{← expr f 19}.({← args as})", 19)
   | .field e f => return (s!"{← expr e 19}.{member f}", 19)
   | .construct t c fs => do
@@ -357,10 +449,14 @@ partial def exprP : IR.Expr → PM (String × Nat)
     | some (.enum ..) => return (":" ++ localId c, 20)
     | some (.union ..) =>
       let cls := s!"{← useSymbol t}::{ctorConst c}"
-      if fs.isEmpty then return (s!"{cls}.new", 19)
-      return (s!"{cls}.new({← kwargs fs})", 19)
+      let new := if (← read).guards.contains s!"{t}/{c}" then "lean_new" else "new"
+      if fs.isEmpty then return (s!"{cls}.{new}", 19)
+      return (s!"{cls}.{new}({← kwargs fs})", 19)
     | _ =>
       let cls ← useSymbol t
+      let g := (← read).guards.contains s!"{t}/"
+      let new := if g then "lean_new" else "new"
+      let withM := if g then "lean_with" else "with"
       -- `{ x with f := v }` copies most fields of `x`: print `x.with(f: v)`
       let locals : Std.HashMap String Ty := (← get).locals
       let copied (x : String) : Nat := (fs.filter fun (n, e) =>
@@ -380,11 +476,11 @@ partial def exprP : IR.Expr → PM (String × Nat)
           let rest := fs.filter fun (n, e) => !(match e with
             | .field (.var y) f => y == x && f == n | _ => false)
           if rest.isEmpty then return (localId x, 20)
-          return (s!"{localId x}.with({← kwargs rest})", 19)
-        else return (s!"{cls}.new({← kwargs fs})", 19)
+          return (s!"{localId x}.{withM}({← kwargs rest})", 19)
+        else return (s!"{cls}.{new}({← kwargs fs})", 19)
       | none =>
-        if fs.isEmpty then return (s!"{cls}.new", 19)
-        return (s!"{cls}.new({← kwargs fs})", 19)
+        if fs.isEmpty then return (s!"{cls}.{new}", 19)
+        return (s!"{cls}.{new}({← kwargs fs})", 19)
   | .lambda ps _ body => return (← lambda ps body, 20)
   | .prim op as => prim op as
 
@@ -703,27 +799,231 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
   | _ => return s!"{pad}{← rt "unreachable"} # unsupported match\n"
 end
 
+/-! ## Values from host code
+
+What generated code takes from host code is checked where it enters
+(docs/guide.md, "Ruby: values the host makes"): the arguments of
+`@[leanto]` functions, and the fields of the structures and union values
+host code builds (`Item.new`, `Item[...]`, `item.with(...)`), when it
+builds them. Generated code builds its own with `lean_new`/`lean_with`,
+which do not check. So a value inside a structure was checked when that
+structure was built, and a check of a structure or union is `is_a?`. -/
+
+/-- Whether a value of type `t` from host code is checked at all (a type
+parameter's, `Unit`'s are not). -/
+partial def needsCheck (types : Std.HashMap Name TypeDecl) : Ty → Bool
+  | .var _ | .unit | .index | .strBuf => false
+  | .option t => needsCheck types t
+  | .named n _ => types.contains n
+  | _ => true
+
+/-- Whether the check of `t` can return another object than it was given: a
+string converted to UTF-8 (`str!`), or something holding one, or a host
+function wrapped to check its result. -/
+partial def mayConvert (types : Std.HashMap Name TypeDecl) : Ty → Bool
+  | .string | .char => true
+  | .list t | .array t | .option t => mayConvert types t
+  | .except a b | .prod a b | .map a b => mayConvert types a || mayConvert types b
+  | .fn _ r => needsCheck types r
+  | _ => false
+
+/-- An expression that checks `v` (an expression without side effects), of
+type `t` refined by `r`, and is its value (`Leanto::Rt` raises
+`InvalidValueError` naming `lbl`, a Ruby string literal, or nothing for
+`nil`); `none` if nothing is checked. `d` numbers block parameters. -/
+partial def checkExpr (t : Ty) (r : Refine) (v : String) (lbl : Option String) (d : Nat := 0) :
+    PM (Option String) := do
+  let types := (← read).types
+  let atArg := match lbl with | some a => s!", {a}" | none => ""
+  let call (f : String) (extra : String := "") : PM (Option String) := do
+    return some s!"{← rt f}({v}{extra}{atArg})"
+  let x := s!"x{d}"
+  -- the check of an element, in a block or a lambda: its path is added by
+  -- the container's check
+  let sub (t : Ty) (r : Refine) : PM (Option String) := checkExpr t r x none (d + 1)
+  let lam (c : Option String) : String := match c with
+    | some c => s!"->({x}) \{ {c} }"
+    | none => "nil"
+  let rs (n : Nat) : List Refine := r.argsOf n
+  match t, r with
+  | .nat, .fin n => call "fin!" s!", {n}"
+  | .nat, _ => call "nat!"
+  | .int, _ => call "int!"
+  | .uint b, _ => call "uint!" s!", {b}"
+  | .bounded false, _ => call "n53!"
+  | .bounded true, _ => call "i53!"
+  | .bool, _ => call "bool!"
+  | .string, _ => call "str!"
+  | .char, _ => call "char!"
+  | .list t, _ | .array t, _ =>
+    let (size, er) := match r with
+      | .vector n e => (some n, e)
+      | r => (none, (r.argsOf 1).headD .plain)
+    let sizeArg := match size with | some n => s!", size: {n}" | none => ""
+    -- the commonest elements, checked by Ruby's own loops (`Leanto::Rt.nats!`)
+    let fast : Option String ← match size, er, t with
+      | none, .plain, .nat => pure (some s!"{← rt "nats!"}({v}{atArg})")
+      | none, .plain, .int => pure (some s!"{← rt "ints!"}({v}{atArg})")
+      | none, .plain, .uint b => pure (some s!"{← rt "uints!"}({v}, {b}{atArg})")
+      | none, .plain, .named n _ => match types[n]? with
+        | some (.struct ..) | some (.union ..) => do
+          let some sym := (← read).symbols[n]? | pure none
+          pure (some s!"{← rt "list_of!"}({v}, {← symbolHome sym}::{sym.ident}, {strLit sym.ident}{atArg})")
+        | _ => pure none
+      | _, _, _ => pure none
+    if let some f := fast then return some f
+    match ← sub t er with
+    | some c => return some s!"{← rt "list!"}({v}{atArg}{sizeArg}) \{ |{x}| {c} }"
+    | none => return some s!"{← rt "list!"}({v}{atArg}{sizeArg})"
+  | .option t, _ =>
+    if t.nullable then
+      match ← sub t ((rs 1).headD .plain) with
+      | some c => return some s!"{← rt "some!"}({v}{atArg}) \{ |{x}| {c} }"
+      | none => return some s!"{← rt "some!"}({v}{atArg})"
+    -- `nil`, or a value checked as itself (at the same path)
+    match ← checkExpr t ((rs 1).headD .plain) x lbl (d + 1) with
+    | some c => return some s!"{← rt "opt!"}({v}) \{ |{x}| {c} }"
+    | none => return none
+  | .except e a, _ =>
+    let ers := rs 2
+    call "except!" s!", {lam (← sub a (ers.getD 1 .plain))}, {lam (← sub e (ers.getD 0 .plain))}"
+  | .prod a b, _ =>
+    let prs := rs 2
+    call "pair!" s!", {lam (← sub a (prs.getD 0 .plain))}, {lam (← sub b (prs.getD 1 .plain))}"
+  | .map k .unit, _ => call "map!" s!", {lam (← sub k ((rs 2).headD .plain))}, nil"
+  | .map k w, _ =>
+    let mrs := rs 2
+    call "map!" s!", {lam (← sub k (mrs.getD 0 .plain))}, {lam (← sub w (mrs.getD 1 .plain))}"
+  | .fn _ ret, _ =>
+    match ← sub ret .plain with
+    | some c => return some s!"{← rt "fn!"}({v}{atArg}) \{ |{x}| {c} }"
+    | none => call "fn!"
+  | .named n _, _ =>
+    -- absolute: inside a union's module, a constructor class can have the
+    -- name of the type a field refers to (`Response::Payment` and `Payment`)
+    let some sym := (← read).symbols[n]? | return none
+    let ref := s!"{← symbolHome sym}::{sym.ident}"
+    match types[n]? with
+    | some (.enum ..) => call "enum!" s!", {ref}, {strLit sym.ident}"
+    | some _ => call "is!" s!", {ref}, {strLit sym.ident}"
+    | none => return none
+  | _, _ => return none
+
+/-- Whether host code's values of a structure or constructor with fields
+`fs` are checked when built (they get `lean_new`). -/
+def guarded (types : Std.HashMap Name TypeDecl) (m : Module) (n : Name) (ctor : String)
+    (fs : List Field) : Bool :=
+  fs.any (fun f => needsCheck types f.ty || !f.refine.isPlain) ||
+    m.invariants.any fun i => i.type == n && i.ctor == ctor
+
+/-- What makes a `Data` class check the values host code builds (`guarded`):
+`new`, `[]` and `with` check the fields (`lean_checked`), and `lean_new`
+and `lean_with`, for generated code, do not. `cls` is the class's name in
+messages (`Shape::Circle`). -/
+def guardBody (n : Name) (ctor : String) (cls : String) (fs : List Field) (ind : Nat) : PM String := do
+  let types := (← read).types
+  let mut lines : Array String := #[]
+  let mut fixes : Array (String × String) := #[]
+  for f in fs do
+    let m := member f.name
+    let some c ← checkExpr f.ty f.refine m (some (strLit s!"{cls}.{m}")) | continue
+    if mayConvert types f.ty then
+      let l := s!"lean_{m}"
+      lines := lines.push s!"{l} = {c}"
+      fixes := fixes.push (m, l)
+    else lines := lines.push c
+  -- the invariants a decoder checks (proof fields, bounds between fields)
+  for i in (← read).mod.invariants do
+    if i.type != n || i.ctor != ctor then continue
+    match i.check with
+    | .ok (f, as) =>
+      let args := ", ".intercalate (as.map member)
+      lines := lines.push s!"{← rt "bad_value"}(self, {strLit s!"a {cls} whose {i.field} holds ({i.prop})"}) unless {← fnRef f}{args})"
+    | .error why =>
+      lines := lines.push s!"{← rt "bad_value"}(self, {strLit s!"a {cls} built by Lean code: its {i.field} ({i.prop}) cannot be checked here ({why})"})"
+  let result := if fixes.isEmpty then "self" else
+    let same := " && ".intercalate (fixes.toList.map fun (m, l) => s!"{l}.equal?({m})")
+    let kw := ", ".intercalate (fixes.toList.map fun (m, l) => s!"{m}: {l}")
+    s!"{same} ? self : lean_with({kw})"
+  let p1 := padOf (ind + 1)
+  let p2 := padOf (ind + 2)
+  return s!"{p1}# values host code builds are checked; generated code builds with lean_new and lean_with\n" ++
+    s!"{p1}{← rt "guard"}(self)\n\n" ++
+    s!"{p1}private def lean_checked\n" ++ String.join (lines.toList.map (s!"{p2}" ++ · ++ "\n")) ++
+    s!"{p2}{result}\n{p1}end\n"
+
 /-! ## Declarations -/
 
 def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let pad := padOf ind
   let name ← useSymbol d.name
   let dc := (← read).dataConst
+  let types := (← read).types
+  let m := (← read).mod
   let define (fs : List Field) : String :=
     if fs.isEmpty then s!"{dc}.define" else s!"{dc}.define({", ".intercalate (fs.map (":" ++ member ·.name))})"
   match d with
-  | .struct _ _ fs => return s!"{pad}{name} = {define fs}\n"
+  | .struct n _ fs =>
+    if !guarded types m n "" fs then return s!"{pad}{name} = {define fs}\n"
+    return s!"{pad}{name} = {define fs} do\n{← guardBody n "" name fs ind}{pad}end\n"
   | .enum _ cs _ => return s!"{pad}{name} = %i[{" ".intercalate (cs.map localId)}].freeze\n"
-  | .union _ _ cs =>
+  | .union n _ cs =>
     -- each constructor's class includes the type's module, so that
     -- `v.is_a?(Shape)` (and RBS's `Shape`) means any `Shape`
     let self := "::" ++ "::".intercalate ((← read).layout.consts (← read).module ++ [name])
-    let lines := cs.map fun c => s!"{pad}  {ctorConst c.name} = {define c.fields} \{ include {self} }\n"
+    let lines ← cs.mapM fun c => do
+      let cn := ctorConst c.name
+      if !guarded types m n c.name c.fields then
+        return s!"{pad}  {cn} = {define c.fields} \{ include {self} }\n"
+      return s!"{pad}  {cn} = {define c.fields} do\n{pad}    include {self}\n\n{← guardBody n c.name s!"{name}::{cn}" c.fields (ind + 1)}{pad}  end\n"
     return s!"{pad}module {name}\n{String.join lines}{pad}end\n"
 
-def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
+mutual
+/-- Does `e` call `f` inside a lambda (`inLam`: `e` is in one)? -/
+partial def callsInLambda (f : Name) (inLam : Bool) : IR.Expr → Bool
+  | .call g as => (inLam && g == f) || as.any (callsInLambda f inLam)
+  | .lambda _ _ b => callsInLambdaBlock f true b
+  | .prim _ as => as.any (callsInLambda f inLam)
+  | .apply g as => callsInLambda f inLam g || as.any (callsInLambda f inLam)
+  | .field e _ => callsInLambda f inLam e
+  | .construct _ _ fs => fs.any (callsInLambda f inLam ·.2)
+  | _ => false
+
+partial def callsInLambdaBlock (f : Name) (inLam : Bool) (b : List Stmt) : Bool := b.any fun
+  | .let_ _ _ e | .var_ _ _ e | .return_ e => callsInLambda f inLam e
+  | .assign ts => ts.any (callsInLambda f inLam ·.2)
+  | .if_ c t e => callsInLambda f inLam c || callsInLambdaBlock f inLam t || callsInLambdaBlock f inLam e
+  | .match_ x _ arms d => callsInLambda f inLam x || arms.any (fun (.mk _ _ b) => callsInLambdaBlock f inLam b) ||
+      (d.map (callsInLambdaBlock f inLam)).getD false
+  | .loop b => callsInLambdaBlock f inLam b
+  | _ => false
+end
+
+/-- Does `f` call itself inside a lambda (`xs.map fun x => f x`)? Such a
+recursion stays on the host's stack (Leanto/Machine.lean leaves it). -/
+def selfInLambda (f : FnDecl) : Bool := callsInLambdaBlock f.name false f.body
+
+/-- A function host code calls: `@[leanto]`, not `@[leanto private]` or
+Lean `private`. -/
+def isPublic (m : Module) (f : FnDecl) : Bool := f.exported && !m.isHidden f.name
+
+/-- A function: its body, printed at `ind` (in `LeanImpl` when `inner`), and
+for a function host code calls (`isPublic`) its public method, which checks
+the arguments (`needsCheck`; an unused one is not checked) and calls the
+body. Generated code calls the body. -/
+def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String) := do
   -- `N` and `n` are both `n` in Ruby
   let f := f.uniqueLocals localId
+  -- recursion through a lambda stays on Ruby's stack: count its depth
+  let deep := if selfInLambda f then
+      let names := localsOfBlock (f.params.map (·.1)).toArray f.body
+      let taken (d : String) : Bool := names.any (localId · == d)
+      some (f.name, Id.run do
+        let mut d := "depth"
+        while taken d do d := d ++ "_"
+        return d)
+    else none
+  withReader ({ · with inner, deep }) do
   modify fun st => { st with locals := {} }
   let pad := padOf ind
   let name ← useSymbol f.name
@@ -731,11 +1031,16 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
   let ps ← f.params.mapM fun (n, t) => do
     addLocal n t
     return if used.contains n then localId n else "_" ++ localId n
+  -- the body's own parameter (`depth = 0`), not the public method's
+  let psBody := match deep with
+    | some (_, d) => ps ++ [s!"{d} = 0"]
+    | none => ps
   let src := match f.source with
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let sig := if ps.isEmpty then name else s!"{name}({", ".intercalate ps})"
-  let head := s!"{pad}# Lean: `{f.name}`{src}\n{pad}def {sig}\n"
+  let sigBody := if psBody.isEmpty then name else s!"{name}({", ".intercalate psBody})"
+  let head := s!"{pad}# Lean: `{f.name}`{src}\n{pad}def {sigBody}\n"
   -- a constant the host does not call: computed once, as Lean does, and
   -- shared, frozen (Leanto/Own.lean then never updates it in place)
   let atomic := match f.body with
@@ -749,27 +1054,27 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
       | [.return_ e] => withReader ({ · with ind := ind + 1 }) (expr e 1)
       | b => pure s!"-> \{\n{← block b (ind + 2) true}{pad1}}.()"
     let frozen ← rt "frozen"
-    return head ++ s!"{pad1}{← rt "memo"}(self, :{memo}) \{ {frozen}({value}) }\n{pad}end\n"
-  -- arguments from host code: numbers of the parameter's kind, strings in UTF-8
-  let checks ← if !f.exported then pure "" else do
-    let mut out := ""
-    for ((n, t), p) in f.params.zip ps do
-      if p.startsWith "_" then continue
-      let c? ← match t with
-        | .nat => pure (some s!"{← rt "nat!"}({p})")
-        | .int => pure (some s!"{← rt "int!"}({p})")
-        | .uint b => pure (some s!"{← rt "uint!"}({p}, {b})")
-        | .bounded false => pure (some s!"{← rt "n53!"}({p})")
-        | .bounded true => pure (some s!"{← rt "i53!"}({p})")
-        -- a string in another encoding (`File.binread`, a socket) as UTF-8
-        | .string => pure (some s!"{p} = {← rt "str!"}({p})")
-        | .char => pure (some s!"{p} = {← rt "char!"}({p})")
-        | _ => pure none
-      let _ := n
-      if let some c := c? then out := out ++ s!"{padOf (ind + 1)}{c}\n"
-    pure out
+    return (head ++ s!"{pad1}{← rt "memo"}(self, :{memo}) \{ {frozen}({value}) }\n{pad}end\n", none)
   let body ← block f.body (ind + 1) true
-  return head ++ s!"{checks}{body}{pad}end\n"
+  let decl := head ++ s!"{body}{pad}end\n"
+  -- every body is in `LeanImpl` (`generate`); a function host code calls
+  -- also gets a public method there, which checks the arguments first
+  let m := (← read).mod
+  if !inner || !isPublic m f then return (decl, none)
+  -- the public method: arguments from host code checked (numbers of the
+  -- parameter's kind, strings in UTF-8, lists element by element, …)
+  let some sym := (← read).symbols[f.name]? | return (decl, none)
+  let home ← symbolHome sym
+  let pub := padOf (ind - 1)
+  let pub1 := padOf ind
+  let types := (← read).types
+  let mut checks := ""
+  for ((_, t), p) in f.params.zip ps do
+    if p.startsWith "_" then continue
+    if let some c ← withReader ({ · with inner := false }) (checkExpr t .plain p (some (strLit p))) then
+      checks := checks ++ (if mayConvert types t then s!"{pub1}{p} = {c}\n" else s!"{pub1}{c}\n")
+  let wrapper := s!"{pub}# Lean: `{f.name}`{src}\n{pub}def {sig}\n{checks}{pub1}{home}.{sym.ident}({", ".intercalate ps})\n{pub}end\n"
+  return (decl, some wrapper)
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -875,8 +1180,9 @@ def wrapped (opn cls : String) (items : List String) (ind col : Nat) : String :=
 def hashLit (items : List String) (ind col : Nat) : String :=
   if items.isEmpty then "{}" else wrapped "{ " " }" items ind col
 
+/-- `cls` is `C.new` or `C.lean_new`. -/
 def newCall (cls : String) (args : List String) (ind col : Nat) : String :=
-  if args.isEmpty then s!"{cls}.new" else wrapped s!"{cls}.new(" ")" args ind col
+  if args.isEmpty then cls else wrapped s!"{cls}(" ")" args ind col
 
 /-- `Leanto::Rt::Codec.new(<encode>, <decode>)` at indentation `ind`. -/
 def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
@@ -886,12 +1192,14 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
       let cls ← useSymbol d.name
+      -- decoded values are checked by the decoder: built unchecked
+      let cls := if (← read).guards.contains s!"{d.name}/" then cls ++ ".lean_new" else cls ++ ".new"
       let what := strLit s!"a {tsName} (an object)"
       let decs ← fs.mapM decField
       let chk ← checkLines d.name "" s!"{pad}    "
       let dec := if fs.isEmpty then
-          if chk.isEmpty then s!"{pad}    {obj}(j, path, {what})\n{pad}    {cls}.new\n"
-          else s!"{pad}    {obj}(j, path, {what})\n{pad}    v = {cls}.new\n" ++ String.join chk ++ s!"{pad}    v\n"
+          if chk.isEmpty then s!"{pad}    {obj}(j, path, {what})\n{pad}    {cls}\n"
+          else s!"{pad}    {obj}(j, path, {what})\n{pad}    v = {cls}\n" ++ String.join chk ++ s!"{pad}    v\n"
         else if chk.isEmpty then s!"{pad}    o = {obj}(j, path, {what})\n{pad}    {newCall cls decs (ind + 2) 0}\n"
         else s!"{pad}    o = {obj}(j, path, {what})\n{pad}    v = {newCall cls decs (ind + 2) 4}\n" ++
           String.join chk ++ s!"{pad}    v\n"
@@ -904,7 +1212,8 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
       let encArm (c : Ctor) (ind col : Nat) : PM String := do
         return hashLit (s!"\"tag\" => {strLit c.jsonTag}" :: (← c.fields.mapM encField)) ind col
       let decArm (c : Ctor) (ind col : Nat) : PM String := do
-        return newCall s!"{tyRef}::{ctorConst c.name}" (← c.fields.mapM decField) ind col
+        let new := if (← read).guards.contains s!"{n}/{c.name}" then "lean_new" else "new"
+        return newCall s!"{tyRef}::{ctorConst c.name}.{new}" (← c.fields.mapM decField) ind col
       let dec0 := s!"{pad}    o = {obj}(j, path, {what})\n"
       match cs with
       | [c] =>
@@ -955,27 +1264,43 @@ def codecDecl (d : TypeDecl) (ind : Nat) : PM String := do
     return doc ++ s!"{pad}def {name}({", ".intercalate (vars.map (·.2))})\n{locals}{pad}  {body}\n{pad}end\n"
 
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (codable : Std.HashSet Name := {}) (layout : Layout := {}) : String :=
+    (codable : Std.HashSet Name := {}) (layout : Layout := {}) (guards : Std.HashSet String := {}) : String :=
   let comps := layout.consts m.name
   let depth := comps.length
   let body : PM String := do
     let ts ← m.types.mapM (typeDecl · depth)
-    let fs ← m.fns.mapM (fnDecl · depth)
+    -- functions host code calls (`@[leanto]`) in the module, every other in
+    -- its `LeanImpl`: the module's methods are its API
+    let mut pub : List String := []
+    let mut inn : List String := []
+    for f in m.fns do
+      let inner := (symbols[f.name]?.map (·.inner)).getD false
+      let (decl, wrapper) ← fnDecl f (if inner then depth + 1 else depth) inner
+      if inner then inn := inn ++ [decl] else pub := pub ++ [decl]
+      if let some w := wrapper then pub := pub ++ [w]
     let cs ← (m.types.filter (codable.contains ·.name)).mapM (codecDecl · depth)
-    let fs := fs ++ cs
+    let fs := pub ++ cs
     let mf := if fs.isEmpty then [] else [s!"{padOf depth}module_function\n"]
-    -- declarations host code does not see, used only in this module, are
-    -- private: their constants and module functions can't be named from outside
+    -- types host code does not see, used only in this module, are private:
+    -- their constants can't be named from outside
     let sym (n : Name) := (symbols[n]?).map (":" ++ ·.ident)
-    let privFns := (m.fns.filter (m.isLocal ·.name)).filterMap (sym ·.name)
     let privTypes := (m.types.filter (m.isLocal ·.name)).filterMap (sym ·.name)
-    let privs := (if privTypes.isEmpty then [] else [s!"{padOf depth}private_constant {", ".intercalate privTypes}\n"]) ++
-      (if privFns.isEmpty then [] else [s!"{padOf depth}private_class_method {", ".intercalate privFns}\n"])
-    return "\n".intercalate (ts ++ mf ++ fs ++ privs)
+    let privs := if privTypes.isEmpty then [] else [s!"{padOf depth}private_constant {", ".intercalate privTypes}\n"]
+    -- of those, the ones used only in this module are private (not the
+    -- invariant checks, which its classes and codecs call)
+    let privFns := (m.fns.filter fun f => m.isLocal f.name && !m.checkFns.contains f.name &&
+      (symbols[f.name]?.map (·.inner)).getD false).filterMap (sym ·.name)
+    let privs1 := if privFns.isEmpty then "" else
+      s!"\n{padOf (depth + 1)}private_class_method {", ".intercalate privFns}\n"
+    let impl := if inn.isEmpty then [] else
+      let p := padOf depth
+      [s!"{p}# The bodies of the functions above and what they use, unchecked: generated code calls them, host code should not.\n{p}module {layout.impl m.name}\n{padOf (depth + 1)}module_function\n\n" ++
+        "\n".intercalate inn ++ privs1 ++ s!"{p}end\n"]
+    return "\n".intercalate (ts ++ mf ++ fs ++ privs ++ impl)
   -- always `::Data`: inside `module Init`, a generated `Init::Data` module
   -- (from `Init.Data.*`, loaded first or not) would shadow the class
   let dataConst := "::Data"
-  let ctx : Ctx := { module := m.name, layout, symbols, types, dataConst, mod := m }
+  let ctx : Ctx := { module := m.name, layout, symbols, types, dataConst, mod := m, guards }
   let (body, st) := (body.run ctx).run {}
   let here := layout.modulePath m.name
   let rtReq := if st.usesRt then [relRequire here "runtime.rb"] else []
@@ -1084,8 +1409,10 @@ def sigModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Hash
       let selfPath := "::" ++ "::".intercalate (comps ++ [name])
       let classes := cs.map fun c => dataClass (ctorConst c.name) ps c.fields (some selfPath) (depth + 1)
       items := items ++ [s!"{pad}module {name}{gen}\n{"\n".intercalate classes}{pad}end\n"]
+  -- the module's methods: its `@[leanto]` functions (the others are in
+  -- `LeanImpl`, generated code's own)
   for f in m.fns do
-    if m.isLocal f.name then continue
+    if (m.name == `Lean && m.isLocal f.name) || (m.name != `Lean && !isPublic m f) then continue
     let q := sigQuant (f.params.flatMap (tyVars ·.2) ++ tyVars f.ret)
     let ps := ", ".intercalate (f.params.map (ty ·.2))
     items := items ++ [s!"{pad}def self.{ident f.name}: {q}({ps}) -> {ty f.ret}\n"]
@@ -1161,11 +1488,53 @@ def libModule (mods : Array Module) (root : Name) : Name := Id.run do
     i := i + 1
   return n
 
+/-! ## Tail recursion whose lambdas capture a parameter
+
+`Lower` keeps such a function recursive (in Ruby, a lambda made in a loop
+would see the loop's later values of the variable), so it used Ruby's stack:
+SystemStackError at about 10,000 iterations (audit/rb #7). Here it becomes a
+loop (`IR.tailLoop`) whose body starts by copying the captured parameters
+into locals of its own (`i_ = i`), which the body reads: printed as `loop
+do … end`, whose block gives each iteration fresh locals
+(`capturesLoopLocal`), so each lambda keeps its iteration's value. -/
+
+/-- `b` with the targets of its assignments (outside lambdas) renamed by `r`. -/
+partial def renameAssigns (r : String → String) (b : List Stmt) : List Stmt := b.map fun
+  | .assign ts => .assign (ts.map fun (n, e) => (r n, e))
+  | .if_ c t e => .if_ c (renameAssigns r t) (renameAssigns r e)
+  | .match_ x t arms d =>
+    .match_ x t (arms.map fun | .mk c bs body => .mk c bs (renameAssigns r body)) (d.map (renameAssigns r))
+  | .loop body => .loop (renameAssigns r body)
+  | st => st
+
+/-- `f` as a loop when its only self calls are tail calls, the parameters
+its lambdas capture copied per iteration; `f` unchanged otherwise. -/
+def tailLoopFresh (f : FnDecl) : FnDecl :=
+  match tailLoop f with
+  | some g@{ body := [.loop b], .. } =>
+    let captured := lambdaRefsBlock false {} b
+    let ps := g.params.filter (captured.contains ·.1)
+    if ps.isEmpty then g else Id.run do
+      let mut taken : Std.HashSet String := Std.HashSet.ofList (localsOfBlock (g.params.map (·.1)).toArray b).toList
+      let mut fresh : List (String × String) := []
+      for (p, _) in ps do
+        let mut q := p ++ "_"
+        while taken.contains q do q := q ++ "_"
+        taken := taken.insert q
+        fresh := fresh ++ [(p, q)]
+      let to (n : String) : String := (fresh.lookup n).getD n
+      let back (n : String) : String := ((fresh.find? (·.2 == n)).map (·.1)).getD n
+      let copies := ps.map fun (p, t) => Stmt.let_ (to p) t (.var p)
+      return { g with body := [.loop (copies ++ renameAssigns back (renameBlock to b))] }
+  | some g => g
+  | none => f
+
 /-- All generated files: (root-relative path, contents). `root` is the module
 generated (`leanto gen <root>`: Lean's library helpers go under it), `ns`
 the modules of `--rb-namespace`. -/
 def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns : List String := []) :
     Array (String × String) := Id.run do
+  let mods := mods.map fun m => { m with fns := m.fns.map tailLoopFresh }
   let layout : Layout := { lib := if root == `Lean then `Lean else libModule mods root, ns }
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
   let tids := Common.typeIdents mods
@@ -1176,12 +1545,34 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
     for t in m.types do
       symbols := symbols.insert t.name { module := m.name, ident := constName (tids.getD t.name (Common.declIdent m.name t.name)), isType := true }
       types := types.insert t.name t
+  -- the classes that check what host code builds (`guarded`)
+  let mut guards : Std.HashSet String := {}
+  for m in mods do
+    for t in m.types do
+      match t with
+      | .struct n _ fs => if guarded types m n "" fs then guards := guards.insert s!"{n}/"
+      | .union n _ cs =>
+        for c in cs do
+          if guarded types m n c.name c.fields then guards := guards.insert s!"{n}/{c.name}"
+      | .enum .. => pure ()
+  -- `LeanImpl`, numbered past a type or a module of that name
+  let mut impls : Std.HashMap Name String := {}
+  for m in mods do
+    let mut k := 1
+    let taken (c : String) : Bool := m.types.any (fun t => (symbols[t.name]?.map (·.ident)) == some c) ||
+      mods.any (fun o => o.name == .str m.name c)
+    while taken (if k == 1 then "LeanImpl" else s!"LeanImpl{k}") do k := k + 1
+    if k > 1 then impls := impls.insert m.name s!"LeanImpl{k}"
+  let layout := { layout with impls }
+  for m in mods do
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them (`fnOrder`)
-    let ids := IR.declIdents (fnIdent m.name) methodName (fnOrder m)
+    let (ids, _) := fnIdents m
     for f in m.fns do
-      let id := ids.getD f.name (fnIdent m.name f.name)
-      symbols := symbols.insert f.name { module := m.name, ident := methodName id, isType := false }
+      let id := ids.getD f.name (methodName (fnIdent m.name f.name))
+      -- Lean's library helpers are all plumbing already (`LeanLib`)
+      let inner := m.name != `Lean
+      symbols := symbols.insert f.name { module := m.name, ident := id, isType := false, inner }
     -- codecs: `line_item_codec`, a `_` added while it names a function
     let mut taken : Std.HashSet String := Std.HashSet.ofList (m.fns.filterMap fun f => symbols[f.name]?.map (·.ident))
     for t in m.types do
@@ -1190,10 +1581,17 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
         while taken.contains id do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, isType := false }
-  let files := mods.map fun m => (layout.modulePath m.name, printModule m symbols types codable layout)
+  let files := mods.map fun m => (layout.modulePath m.name, printModule m symbols types codable layout guards)
   let sigs := mods.map fun m =>
     ("sig/" ++ String.ofList ((layout.modulePath m.name).toList.dropLast.dropLast.dropLast) ++ ".rbs", sigModule m symbols types codable layout)
-  let files := files ++ sigs |>.push ("sig/runtime.rbs", runtimeSig)
+  -- one file that loads the whole library: `require_relative "gen/shelf"`
+  -- for `leanto gen Shelf` (`shelf_all.rb` when a module is `shelf.rb`)
+  let entry : Array (String × String) := if root == `Lean then #[] else
+    let base := "/".intercalate (root.components.map (snake ∘ Common.sanitize ∘ (·.toString)))
+    let path := if files.any (·.1 == base ++ ".rb") then base ++ "_all.rb" else base ++ ".rb"
+    let reqs := (files.map (·.1)).qsort (· < ·) |>.toList.map fun f => s!"require_relative {strLit (relRequire path f)}\n"
+    #[(path, s!"# frozen_string_literal: true\n\n# @generated by leanto: loads every module generated from `{root}`. Do not edit.\n\n{String.join reqs}")]
+  let files := files ++ entry ++ sigs |>.push ("sig/runtime.rbs", runtimeSig)
   return files.push ("runtime.rb", runtimeSource)
 
 end Leanto.Backend.Ruby

@@ -40,10 +40,11 @@ class RegressTest < Minitest::Test
   end
 
   # `CountBelow`/`countBelow`, `N`/`n` and `aB`/`a_b` are each one name in
-  # snake_case: the exported function and the parameter keep theirs
+  # snake_case: the exported function and the parameter keep theirs, and
+  # `CountBelow` its Lean name
   def test_names_that_collide_in_snake_case
     assert_equal [2, 0, 1], [R.count_below([1, 2, 3, 4, 5], 3), R.count_below([], 10), R.count_below([-1, 0, 1], 0)]
-    assert_equal 2, R.count_below2([1, 2, 3, 4, 5], 3)
+    assert_equal 2, R.CountBelow([1, 2, 3, 4, 5], 3)
     assert_equal [4, 5, 0, 1, 3, 9], [16, 26, 0, 1, 15, 99].map { R.square_root(_1) }
     assert_equal 12, R.case_params(1, 2)
   end
@@ -60,10 +61,10 @@ class RegressTest < Minitest::Test
   def test_data_define_with_a_data_module_loaded_first
     lean = File.expand_path("gen/fixtures/lean_lib.rb", __dir__)
     script = "module Fixtures; module LeanLib; module Data; end; end; end; require #{lean.dump}; " \
-             "print Fixtures::LeanLib::BEq.new(beq: 1).beq"
+             "print Fixtures::LeanLib::BEq.new(beq: ->(a, b) { a == b }).beq.(1, 1)"
     out, err, status = Open3.capture3(RbConfig.ruby, "-w", "-e", script)
     assert status.success?, err
-    assert_equal "1", out
+    assert_equal "true", out
   end
 
   # Found by a code review; the values are checked by `#guard` in Fixtures/Regress.lean.
