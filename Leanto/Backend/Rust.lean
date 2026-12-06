@@ -48,7 +48,7 @@ def keywords : List String := [
 
 /-- Names generated code uses unqualified: a user type must not take them. -/
 def reservedTypes : List String := [
-  "Nat", "Int", "List", "Map", "Arc", "Box", "Option", "Result", "String", "Vec", "Some", "None",
+  "Nat", "Int", "List", "Map", "Rec", "Arc", "Box", "Option", "Result", "String", "Vec", "Some", "None",
   "Ok", "Err", "Self", "Fn", "Clone", "Copy", "Default"]
 
 def escape (s : String) : String := if keywords.contains s then s ++ "_" else s
@@ -1200,8 +1200,8 @@ partial def useE (e : Expr) (m : Mode) (exp : Option Ty) (prec : Nat := 1) : PM 
 partial def pathStr (e : Expr) : PM String := do
   return (← pathStrB e).1
 
-/-- `pathStr`, and whether its last field is an `Arc` (a recursive field):
-moving it out is `Arc::unwrap_or_clone(x.f)`. -/
+/-- `pathStr`, and whether its last field is a `Rec` (a recursive field):
+moving it out is `Rec::unwrap_or_clone(x.f)`. -/
 partial def pathStrB (e : Expr) : PM (String × Bool) := do
   match pathOf? e with
   | some (x, fs) =>
@@ -1237,9 +1237,8 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
     if (pathOf? e).isSome then
       let (s, arc) ← pathStrB e
       if arc && (m == .val || m == .opnd) then
-        -- a moved recursive field: out of its `Arc` (a clone if shared)
-        useArc
-        return (s!"Arc::unwrap_or_clone({String.ofList (s.toList.drop 2).dropLast})", 19)
+        -- a moved recursive field: out of its `Rec` (a clone if shared)
+        return (s!"{← useRt "Rec"}::unwrap_or_clone({String.ofList (s.toList.drop 2).dropLast})", 19)
       return if m == .ref && !(← isRefParam e) then (s!"&{s}", 17) else (s, 19)
     let (s, p) ← exprP e exp
     return if m == .ref then (s!"&{paren p 17 s}", 17) else (s, p)
@@ -1395,7 +1394,7 @@ partial def movesFrom (x : String) (e : Expr) : Bool :=
 /-- A field initialiser, shortened to `f` when the value is the local `f`. -/
 partial def fieldInit (n : String) (e : Expr) (t : Option Ty) (boxed : Bool := false) : PM String := do
   let s ← argStr e t
-  let s ← if boxed then do useArc; pure s!"Arc::new({s})" else pure s
+  let s ← if boxed then do pure s!"{← useRt "Rec"}::new({s})" else pure s
   return if s == member n then s else s!"{member n}: {s}"
 
 /-- `T { a, b }`, one field per line when long. Field values are printed one
@@ -2319,8 +2318,7 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
       for (f, l) in usedBinds bs b do
         if ← isBoxed n c f then
           let lid ← localId l
-          useArc
-          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = Arc::unwrap_or_clone({lid});\n"
+          pre := pre ++ s!"{padOf (ind + 2)}let {lid} = {← useRt "Rec"}::unwrap_or_clone({lid});\n"
       out := out ++ (← armStr (← pat c bs b) b ind m pre)
     if let some b := dflt then
       out := out ++ (← armStr "_" b ind m)
@@ -2384,7 +2382,9 @@ def traitImplsOf (d : TypeDecl) (name : String) : PM (List String × String) := 
   if !lacks "Eq" then
     match user "BEq" with
     | some f =>
-      impls := impls ++ s!"\nimpl std::cmp::PartialEq for {name} \{\n    fn eq(&self, other: &Self) -> bool \{\n        ({← useSymbol f}().{member "beq"})({sv}, {ov})\n    }\n}\n\nimpl std::cmp::Eq for {name} \{}\n"
+      -- `isolated`: the instance may build values while a deep `==` runs
+      -- (rt.rs, "Recursive fields and deep values")
+      impls := impls ++ s!"\nimpl std::cmp::PartialEq for {name} \{\n    fn eq(&self, other: &Self) -> bool \{\n        crate::rt::isolated(|| ({← useSymbol f}().{member "beq"})({sv}, {ov}))\n    }\n}\n\nimpl std::cmp::Eq for {name} \{}\n"
     | none => derives := derives ++ ["PartialEq", "Eq"]
   -- Lean's `compare` as a method, whether or not it is also `Ord` (it is
   -- when Lean proves it agrees with `==`, `Lower.traitImpls`)
@@ -2392,7 +2392,7 @@ def traitImplsOf (d : TypeDecl) (name : String) : PM (List String × String) := 
     let ord ← useSymbol ``Ordering
     let why := if (user "Ord").isSome then "It is also this type's `Ord` (Lean proves it agrees with `==`)."
       else "Not this type's `Ord`: Lean does not prove it agrees with `==` (a `Std.LawfulBEqOrd` instance would), which Rust's `Ord` must. Sort with `sort_by(T::lean_compare)`, stable like Lean's sorts."
-    impls := impls ++ s!"\nimpl {name} \{\n    /// Lean's `compare` on this type. {why}\n    pub fn lean_compare(&self, other: &Self) -> std::cmp::Ordering \{\n        match ({← useSymbol f}().{member "compare"})({sv}, {ov}) \{\n            {ord}::{ctorName "lt"} => std::cmp::Ordering::Less,\n            {ord}::{ctorName "eq"} => std::cmp::Ordering::Equal,\n            {ord}::{ctorName "gt"} => std::cmp::Ordering::Greater,\n        }\n    }\n}\n"
+    impls := impls ++ s!"\nimpl {name} \{\n    /// Lean's `compare` on this type. {why}\n    pub fn lean_compare(&self, other: &Self) -> std::cmp::Ordering \{\n        match crate::rt::isolated(|| ({← useSymbol f}().{member "compare"})({sv}, {ov})) \{\n            {ord}::{ctorName "lt"} => std::cmp::Ordering::Less,\n            {ord}::{ctorName "eq"} => std::cmp::Ordering::Equal,\n            {ord}::{ctorName "gt"} => std::cmp::Ordering::Greater,\n        }\n    }\n}\n"
   if !lacks "Ord" then
     match user "Ord" with
     | some _ =>
@@ -2428,7 +2428,7 @@ def typeDecl (d : TypeDecl) : PM String := do
   let derive := s!"{lint}#[derive({", ".intercalate derived})]"
   let fty (c : String) (f : Field) : PM String := do
     let t ← ty f.ty
-    if ← isBoxed d.name c f.name then useArc; return s!"Arc<{t}>"
+    if ← isBoxed d.name c f.name then return s!"{← useRt "Rec"}<{t}>"
     return t
   match d with
   | .struct _ ps fs =>
@@ -2549,7 +2549,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let encVars := used.map fun p => (p, s!"e_{pv p}")
   let decVars := used.map fun p => (p, s!"d_{pv p}")
   let fieldCodec (vars : List (String × String)) (c : String) (f : Field) (r : Refine := .plain) : PM String := do
-    if ← isBoxed d.name c f.name then return s!"crate::rt::arc_codec({← codecOfR vars false r f.ty})"
+    if ← isBoxed d.name c f.name then return s!"crate::rt::rec_codec({← codecOfR vars false r f.ty})"
     codecOfR vars true r f.ty
   let encField (c : String) (f : Field) (val : String) : PM String := do
     return s!"crate::rt::json_key(out, {strLit f.jsonKey});\n" ++
@@ -2661,7 +2661,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let new_ :=
     s!"{padOf lvl}crate::rt::Codec::new(\n" ++
     s!"{padOf (lvl + 1)}{mv}|v: &{selfTy}, out: &mut String| {block (lvl + 1) enc},\n" ++
-    s!"{padOf (lvl + 1)}{mv}|j: &crate::rt::JsonValue, path: &str| -> Result<{selfTy}, crate::rt::DecodeError> {block (lvl + 1) dec},\n" ++
+    s!"{padOf (lvl + 1)}{mv}|j: &crate::rt::JsonValue, path: &crate::rt::Path<'_>| -> Result<{selfTy}, crate::rt::DecodeError> {block (lvl + 1) dec},\n" ++
     s!"{padOf lvl})"
   let body := if ps.isEmpty then
       s!"    static CODEC: std::sync::LazyLock<crate::rt::Codec<{selfTy}>> = std::sync::LazyLock::new(|| \{\n" ++

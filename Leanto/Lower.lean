@@ -3702,7 +3702,9 @@ def isDerivedInstance (env : Environment) (inst : Expr) : Bool := Id.run do
   match (env.find? aux).bind (·.value?) with
   | some (.lam x _ _ _) => x.hasMacroScopes
   | some _ => true  -- `instInhabitedT.default`: a value
-  | none => false
+  -- a `partial` body with no value: the handlers' code for recursive and
+  -- mutual types (`instOrdT.ord`, `instBEqT.beq_1`)
+  | none => true
 
 /-- The classes host traits follow, with the names `IR.Module.traitImpls` uses. -/
 def traitClasses : List (Name × String) :=

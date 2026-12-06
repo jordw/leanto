@@ -23,6 +23,7 @@ import Fixtures.JavaNames.ObjectMethods
 import Fixtures.Refined
 import Fixtures.UserInstances
 import Fixtures.LeanCompare
+import Fixtures.DeepValues
 import Fixtures.JsonNames
 import Fixtures.Fuzz
 
