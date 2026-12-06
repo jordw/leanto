@@ -162,6 +162,16 @@ parameters and of each runtime type is built once (a `LazyLock`) and cloned
 (`list_codec(nat_codec())`) is still built per call, and inside an encoder
 per encoded field value.
 
+In Rust, every drop of a list or a recursive field's value (`rt::Rec`)
+that is its last reference, and every `==`, `Ord`, `Hash`, `Debug` and
+codec step into one, counts its depth in a thread-local so that deep values
+never use the stack per level (docs/limitations.md, "Deep values in
+Rust"); decoding builds a JSON path only for an error (`rt::Path`), so a
+value n levels deep decodes in O(n), not O(n²). Measured against the code
+before (2026-12-06, `perf` release binary, n = 16,000, two runs each): the
+median benchmark 1.02×, `perf.recShare` about 1.15×, `perf.parserRest`
+1.05–1.15×, the others within run-to-run noise.
+
 In TypeScript, a `@[leanto]` function checks its arguments on entry
 (docs/typescript.md): by default O(1) per argument (every scalar, string,
 tag and field reachable without entering a list, array or map or a
