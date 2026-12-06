@@ -417,6 +417,6 @@ def test_eq_hash_repr_of_deep_values() -> None:
     assert a != T.chain_down(19_999)
     assert len({a, b}) == 1
     assert repr(T.chain_down(2)) == repr(T.chain_codec.decode(T.chain_codec.encode(T.chain_down(2))))
-    assert repr(a).startswith("Link(n=20000, next=Link(n=19999, next=")
+    assert repr(a).startswith("ChainLink(n=20000, next=ChainLink(n=19999, next=")
     t = T.tree_path(3)
     assert t == T.tree_path(3) and t != T.tree_path(4) and hash(t) == hash(T.tree_path(3))
