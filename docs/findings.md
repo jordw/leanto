@@ -7,6 +7,39 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **A fresh TypeScript user's friction (2026-12-06).** A sample app (a
+  room-booking service, `~/files/samples/TypeScript` in the project's file
+  store, FRICTION.md) found, in order of cost:
+  - *tsc strict failed on generated code* (TS2322): an unannotated `let`
+    bound to a list literal holding a structure update with a union field
+    became `const ys = [{ …, st: { tag: "a" } }, ...xs]`, and TypeScript
+    widens a literal's `tag` to `string` in an unannotated array or object.
+    The emitter annotated such a `const` only for enums. It now also does
+    when the type mentions a user type and the expression builds an object
+    literal outside a lambda (`hasConstruct`), which is exactly where
+    widening comes from. Fixtures/ListLiteralUnion.lean is the repro (also
+    through an `Option`, a pair and an `Array`).
+  - *`Array.find?`, `findSome?`, `findRev?`, `findSomeRev?`* were "types as
+    values (`Id.instMonad`)": the library writes them over `Id`. `find?`
+    maps to `list_find` (same meaning, same arguments); the others redirect
+    to index loops in Leanto/Impl.lean, through `instCall?` so that a call
+    at an `Option` element goes to a copy (without it, tsc rejected the
+    nested-`Option` instance). The same error from any other `Array`
+    library function (`filterMap`, `partition`, `zipWith`, `count`) now
+    names the function and the `List` version, which costs nothing.
+  - *`Nat53` could not be an id*: no `Hashable`, `Repr`, `ToString` or
+    `Ord`, so `HashMap Nat53 _` and `deriving Repr` failed in Lean before
+    leanto saw them, and its `BEq` instance was not recognised as equality
+    by value. Both fixed (Leanto/Bounded.lean, `mapKeyTypes`,
+    `nonValueBEq?`); Fixtures/Nat53Keys.lean checks keys in all six
+    languages. Advice to use `Nat53` only helps once this works.
+  - *Generated TS under typescript-eslint `recommendedTypeChecked`*: 18
+    findings, 6 from empty `if (x === null) {} else {…}` blocks the emitter
+    wrote for an empty arm, 12 in runtime.ts. Both fixed, measured on the
+    sample (0 findings); no linter runs in CI, so this can regress.
+  - Not fixed here: `Array.filterMap` and friends (above), and `toString`
+    of an `Option` (`s!"{o}"`), which reaches `String.Internal.isPrefixOf`
+    (an `@[extern]` with no primitive).
 - **Each CI lane starts with an empty Cargo registry (2026-12-06).** Once
   the lanes ran as separate CI jobs, lane apps failed on billing's Rust
   check (`no matching package named serde_json`, offline). Before, the

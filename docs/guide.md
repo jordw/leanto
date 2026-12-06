@@ -381,6 +381,42 @@ never share it. In Go, package `lean` holds the library's types
 exported for the other generated packages, and some update an argument in
 place, so code outside the generated module cannot import them.
 
+### Numbers: `Nat`, or `Nat53` for ids, counts and times
+
+`Nat` and `Int` never overflow, so every language gets them as a big
+integer (`bigint` in TypeScript, `BigInteger` in Java, `rt.Nat` in Go and
+Rust), and host code converts at every call (`rt.nat(id)` in TypeScript).
+Most of an app's numbers never come near 2⁵³: ids, counts, quantities,
+sizes, timestamps in milliseconds. Declare those `Leanto.Nat53` (or
+`Leanto.Int53`) and they are each language's plain number (`number`,
+`long`, `uint64`/`int64`, `u64`/`i64`, `int`), with nothing to convert:
+
+```lean
+open Leanto
+
+@[leanto] structure Booking where
+  id : Nat53          -- an id
+  room : Nat53        -- the key of a map below
+  start : Nat53       -- milliseconds since the epoch
+  guests : Nat53      -- a count
+  priceCents : Nat    -- money that is summed: keep it unbounded
+
+@[leanto] structure State where
+  rooms : Std.HashMap Nat53 (List Booking)
+```
+
+They are maps' and sets' keys, print with `toString` and `s!"…"`, and
+derive `Repr`, `Hashable`, `Ord` and `DecidableEq` in structures that hold
+them. Their `+`, `-` and `*` saturate at 2⁵³ − 1 instead of growing past
+it, which for these numbers never happens (and `val_add_of_le` proves it
+does not where that matters); their JSON is a plain number. Keep `Nat` for
+values that are summed or multiplied without a bound you know (money
+totals, scores), and convert between the two with `n.val` and
+`Nat53.ofNat n` (which saturates). [typescript.md](typescript.md#plain-numbers-leantonat53-and-leantoint53)
+has the details. A `Nat53` is decided in Lean, when you write the type:
+nothing at generation time maps `Nat` to a smaller type, because a `Nat`
+that grows past it would then come out differently from Lean.
+
 ### TypeScript: values the host makes
 
 TypeScript's types are erased, and `any`, casts and JSON read without the
@@ -554,6 +590,85 @@ function is O(n) per call).
 In the other languages, keep the loop in Lean when the state is large: a
 `@[leanto]` function over the list of events updates in place
 (docs/costs.md, "Patterns").
+
+## Checking state you load against a proof's premise
+
+A guarantee about a state machine usually has a premise: "if no two
+confirmed bookings overlap before an event, none do after it",
+`Consistent s → Consistent (step s e).1`. States that came from `step`
+satisfy it. A state your app *loads* (decoded from JSON, a database, a
+file someone edited) need not: the codecs check that a value has the right
+shape, not that it satisfies your invariants, and on a state that breaks
+the premise the proof says nothing.
+
+So check the premise where state comes in. Write it as a `Bool` function
+leanto generates, prove that it implies the premise, and run it on every
+state you decode. The worked example is
+[Fixtures/WellFormed.lean](../Fixtures/WellFormed.lean) (built and
+generated in every language by `bin/test`):
+
+```lean
+@[leanto] structure Ledger where
+  entries : List Nat
+  total : Nat
+
+/-- What the guarantee assumes: the total is the sum. -/
+def Consistent (l : Ledger) : Prop := l.total = l.entries.sum
+
+@[leanto] def record (l : Ledger) (amount : Nat) : Ledger :=
+  { entries := amount :: l.entries, total := l.total + amount }
+
+/-- The guarantee. -/
+theorem record_consistent (l : Ledger) (a : Nat) (h : Consistent l) :
+    Consistent (record l a) := by
+  simp only [Consistent, record, List.sum_cons] at *
+  omega
+
+/-- The check the host runs on a decoded ledger. -/
+@[leanto] def wellFormed (l : Ledger) : Bool := l.total == l.entries.sum
+
+/-- What makes the check worth running. -/
+theorem wellFormed_sound (l : Ledger) (h : wellFormed l = true) : Consistent l := by
+  simpa [wellFormed, Consistent] using h
+```
+
+```ts
+import { record, wellFormed, type Ledger } from "./logic/Logic.js";
+import { decodeLedger } from "./logic/Logic.codec.js";
+
+function load(json: unknown): Ledger {
+  const l = decodeLedger(json);   // throws rt.DecodeError on a wrong shape
+  if (!wellFormed(l)) throw new Error("ledger: total is not the sum of its entries");
+  return l;                       // record_consistent now applies to it
+}
+```
+
+State that a spec of this shape belongs in `Specs/` alongside the guarantee
+(`def wellFormedIsConsistent : Prop := ∀ l, wellFormed l = true →
+Consistent l`), so `leanto check` keeps the check honest when either side
+changes: a `wellFormed` that misses a case no longer proves.
+
+When the premise is decidable as written (no `∀` over all `Nat`s, say), Lean
+writes the check for you, and the soundness proof is one lemma:
+
+```lean
+instance (l : Ledger) : Decidable (Consistent l) := inferInstanceAs (Decidable (_ = _))
+
+@[leanto] def wellFormed' (l : Ledger) : Bool := decide (Consistent l)
+
+theorem wellFormed'_sound (l : Ledger) (h : wellFormed' l = true) : Consistent l :=
+  of_decide_eq_true h
+```
+
+A premise over a map (`∀ r rs, s.rooms[r]? = some rs → NoOverlap rs.bookings`)
+is not decidable as written: write the `Bool` check over the map's entries
+(`s.rooms.toList.all fun (_, rs) => noOverlapB rs.bookings`, which leanto
+accepts because `all` ignores the order) and prove it implies the premise
+(`Std.HashMap.mem_toList_iff_getElem?_eq_some` connects the two).
+
+The check costs a pass over the state (O(size)) once per load, not per
+event. Run it where untrusted state enters; a state a generated function
+returned needs no check.
 
 ## Errors in your editor
 
