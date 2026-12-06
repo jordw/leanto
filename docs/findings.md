@@ -7,6 +7,34 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Go host loops: the entry copy, consuming entry points, pair
+  accumulators (2026-12-06).** A fresh-user Go app (samples/Go, a
+  room-booking service whose state is maps of lists of bookings) found its
+  per-event `Step` quadratic: 10,000 events took 3.4–6.2 s and allocated
+  3.8 GB on a 2-core box (Lean-side batch: 0.2 s). The profile was the
+  entry copy (`enterStateCopy`: every map rebuilt, every slice cloned,
+  because the result could keep them), not the step. Generated code never
+  writes a slice it did not make, so the copy only guarded against the host
+  writing a slice it passed; it now only checks (audit G18's first
+  recommendation, documented instead). Same workload: 0.96–1.14 s and
+  183 MB. What remains is the check walk (every union and string in the
+  state, allocation-free): measured by hand-editing the generated code,
+  about 0.37 s of the 10k-event run, with the step itself about 0.33 s.
+  Skipping it for maps generated code made would need a "validated" mark on
+  `rt.HashMap` versions that host inserts clear: not done. That app's
+  `step` updates nothing in place (`b :: bs` copies), so it gets no
+  `StepConsume`; Fixtures/HostStep's does: `perf.hostStep` through
+  `StepConsume` 0.2–2.7 ms at 4k–32k events, through `Step` 0.16 s, 0.70 s,
+  2.5 s at 4k, 8k, 16k. Second finding: its batch `run` folded over
+  `(state, outputs)` copied the outputs on every push (1.23–1.36 s, 1.25 GB
+  vs 0.20 s with a structure accumulator). Two causes: the ownership
+  analysis had no places inside pairs, and Lean hoists the closed lambda
+  of `fx.foldl (·.push ·) acc` out of the loop as `let f := fun …`, and a
+  fold whose function is a variable was opaque. Pairs are now places
+  (`fst`, `snd`), and such a lambda is put back into its one fold: 0.20 s,
+  184 MB, in every language with the pass (Fixtures/PairFold.lean). Not
+  done: a diagnostic naming each loop that copies an array it could update
+  in place (friction log's suggestion).
 - **Each CI lane starts with an empty Cargo registry (2026-12-06).** Once
   the lanes ran as separate CI jobs, lane apps failed on billing's Rust
   check (`no matching package named serde_json`, offline). Before, the
