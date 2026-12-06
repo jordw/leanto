@@ -818,7 +818,9 @@ class PMap[K, V](Mapping[K, V]):
 
     __slots__ = ("_data", "_lock", "_next", "_run", "_undo")
 
-    def __init__(self, data: dict[K, V], lock: threading.Lock | None = None, run: int = 0) -> None:
+    def __init__(
+        self, data: dict[K, V], lock: threading.Lock | None = None, run: int = 0
+    ) -> None:
         self._data: dict[K, V] | None = data
         self._next: PMap[K, V] | None = None
         # what to restore, last first, to get this version from `_next`: a
@@ -899,7 +901,9 @@ class PMap[K, V](Mapping[K, V]):
                 c = dict(d)
                 c[k] = v
                 return PMap(c)
-            undo: list[tuple[K, bool, V | None]] = [(k, True, d[k]) if k in d else (k, False, None)]
+            undo: list[tuple[K, bool, V | None]] = [
+                (k, True, d[k]) if k in d else (k, False, None)
+            ]
             self._data = None
             try:
                 d[k] = v
