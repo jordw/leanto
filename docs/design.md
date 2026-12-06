@@ -975,8 +975,9 @@ Leanto.lean, Leanto/              the library
   Lcnf.lean                       LCNF input (toDecl + early passes), dump-lcnf
   IR.lean                         Core IR, JSON, temp inlining, name
                                   disambiguation for renaming backends
-  Lower.lean                      LCNF → Core IR: collects dependencies,
+  Lower.lean, Lower/              LCNF → Core IR: collects dependencies,
                                   checks the subset, located errors
+                                  (Lower.lean lists its parts)
   Backend/Common.lean             names and codec helpers every backend
                                   imports (no backend imports another)
   Backend/TS.lean                 Core IR → TypeScript
