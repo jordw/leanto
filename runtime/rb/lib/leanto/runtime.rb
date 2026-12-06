@@ -88,13 +88,15 @@ module Leanto
       # no value (`fetch` without a default)
       NONE = Object.new.freeze
 
-      def initialize(data, lock = Mutex.new)
+      def initialize(data, lock = Mutex.new, run = 0)
         @data = data
         @succ = nil
         # what to restore, last first, to get this version from `@succ`: a
         # key, whether it was present, and its value then
         @notes = nil
         @lock = lock
+        # the notes left since this line's last copy (newest version only)
+        @run = run
       end
 
       # `m` with the pairs `sets` set and the keys `dels` deleted: in place
@@ -103,6 +105,13 @@ module Leanto
         return PMap.new(m.to_h.except(*dels).merge!(sets.to_h)) unless m.is_a?(PMap)
 
         m.send(:update!, sets, dels)
+      end
+
+      # `update(m, [[k, v]])`, the common case, without its arrays and loops.
+      def self.insert(m, k, v)
+        return update(m, [[k, v]]) unless m.is_a?(PMap)
+
+        m.send(:insert!, k, v)
       end
 
       def [](k)
@@ -225,6 +234,11 @@ module Leanto
 
         @lock.synchronize do
           d = own
+          # Cut the line once its notes outnumber 2n + 16: this version
+          # keeps its entries and the update gets a copy (amortized O(1)),
+          # so a kept older version holds O(n), not every later update.
+          return PMap.new(d.except(*dels).merge!(sets.to_h)) if @run > (2 * d.size) + 16
+
           # detached before it changes: a lock-free read of this version
           # that overlaps reads again under the lock
           @data = nil
@@ -234,9 +248,28 @@ module Leanto
             undo << (d.key?(k) ? [k, true, d[k]] : [k, false, nil])
             d[k] = v
           end
-          out = PMap.new(d, @lock)
+          out = PMap.new(d, @lock, @run + undo.size)
           @succ = out
           @notes = undo
+          @run = 0
+          out
+        end
+      end
+
+      def insert!(k, v)
+        return PMap.update(@data, [[k, v]]) if frozen?
+
+        @lock.synchronize do
+          d = own
+          return PMap.new(d.merge(k => v)) if @run > (2 * d.size) + 16
+
+          @data = nil
+          note = d.key?(k) ? [k, true, d[k]] : [k, false, nil]
+          d[k] = v
+          out = PMap.new(d, @lock, @run + 1)
+          @succ = out
+          @notes = [note]
+          @run = 0
           out
         end
       end
@@ -262,6 +295,7 @@ module Leanto
         @data = d
         @succ = nil
         @notes = nil
+        @run = 0
         d
       end
     end
@@ -502,7 +536,7 @@ module Leanto
     # mapped (Lean's order is its hash order).
     def map_empty = {}.freeze
 
-    def map_insert(m, k, v) = PMap.update(m, [[k, v]])
+    def map_insert(m, k, v) = PMap.insert(m, k, v)
 
     def map_insert_if_new(m, k, v) = m.key?(k) ? m : map_insert(m, k, v)
 

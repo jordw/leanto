@@ -37,6 +37,8 @@ public final class PMap<K, V> extends AbstractMap<K, V> {
   // otherwise: the next version, and what to restore (last first) to get this one from it
   private PMap<K, V> next;
   private List<Undo<K, V>> undo;
+  // the notes left since this line's last copy (newest version only)
+  private int run;
 
   private PMap(HashMap<K, V> data, StampedLock lock) {
     this.data = data;
@@ -69,6 +71,7 @@ public final class PMap<K, V> extends AbstractMap<K, V> {
     data = d;
     next = null;
     undo = null;
+    run = 0;
     return d;
   }
 
@@ -100,6 +103,13 @@ public final class PMap<K, V> extends AbstractMap<K, V> {
     long w = old.lock.writeLock();
     try {
       HashMap<K, V> d = old.own();
+      if (old.run > 2 * d.size() + 16) {
+        // Cut the line once its notes outnumber 2n + 16: `old` keeps its entries and the update
+        // gets a copy (amortized O(1)), so a kept older version holds O(n), not every later update.
+        HashMap<K, V> c = new HashMap<>(d);
+        f.apply(c::put, c::remove);
+        return of(c);
+      }
       List<Undo<K, V>> u = new ArrayList<>(1);
       f.apply(
           (k, v) -> {
@@ -111,9 +121,38 @@ public final class PMap<K, V> extends AbstractMap<K, V> {
             d.remove(k);
           });
       PMap<K, V> out = new PMap<>(d, old.lock);
+      out.run = old.run + u.size();
       old.data = null;
       old.next = out;
       old.undo = u;
+      old.run = 0;
+      return out;
+    } finally {
+      old.lock.unlockWrite(w);
+    }
+  }
+
+  /** {@code edit(m, (set, del) -> set.accept(k, v))}, the common case, without its lambdas. */
+  public static <K, V> Map<K, V> insert(Map<K, V> m, K k, V v) {
+    if (!(m instanceof PMap<K, V> old)) return edit(m, (set, del) -> set.accept(k, v));
+    long w = old.lock.writeLock();
+    try {
+      HashMap<K, V> d = old.own();
+      if (old.run > 2 * d.size() + 16) {
+        HashMap<K, V> c = new HashMap<>(d);
+        c.put(k, v);
+        return of(c);
+      }
+      int n = d.size();
+      V was = d.put(k, v);
+      // (a null value: present if the size did not change)
+      boolean had = was != null || d.size() == n;
+      PMap<K, V> out = new PMap<>(d, old.lock);
+      out.run = old.run + 1;
+      old.data = null;
+      old.next = out;
+      old.undo = List.of(new Undo<>(k, had, was));
+      old.run = 0;
       return out;
     } finally {
       old.lock.unlockWrite(w);
