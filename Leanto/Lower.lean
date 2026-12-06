@@ -1,4 +1,5 @@
 import Leanto.Attr
+import Leanto.Lower.PrimTable
 import Leanto.Lower.Prims
 import Leanto.Lower.Basic
 import Leanto.Lower.Types
@@ -22,7 +23,9 @@ that contains it (`LowerError`). All errors are collected, not just the first.
 
 This file is the entry point, `lowerAll`; the rest is in Leanto/Lower/, all
 in namespace `Leanto.Lower`, each file importing the ones before it:
-* `Prims`: the library functions that are runtime primitives, `HashMap` checks
+* `PrimTable`: the library functions that are runtime primitives (beside
+  the rest, imported by `Const`)
+* `Prims`: `HashMap` checks, typed and boxed primitives, rejected types
 * `Basic`: errors, the lowering state `M`, names
 * `Types`: `lowerTy`, instance and `BEq` analysis, what decoders check
 * `Fn`: the state of lowering one function (`FnM`), variables, `instCall?`

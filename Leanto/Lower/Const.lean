@@ -1,4 +1,5 @@
 import Leanto.Lower.Fn
+import Leanto.Lower.PrimTable
 
 /-!
 # Lowering: constants
