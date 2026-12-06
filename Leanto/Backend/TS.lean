@@ -969,7 +969,11 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
     -- `const r = result; result = f(r)` is TS7022 without one)
     let mutables := (← get).mutables
     let copiesMutable := match e with | .var x => mutables.contains x | _ => false
-    let annot ← if needsAnnot e || copiesMutable || (mentionsEnum types t && !(t matches .named ..) && !(e matches .var _))
+    -- (and where a list, option, pair, … is built around an object literal
+    -- of a user type: `[{ st: { tag: "a" } }, ...xs]` widens `tag` to
+    -- `string`, TS2322; tests: Fixtures/ListLiteralUnion.lean)
+    let builtAround := !(t matches .named ..) && mentionsUserType types t && hasConstruct e
+    let annot ← if needsAnnot e || copiesMutable || builtAround || (mentionsEnum types t && !(t matches .named ..) && !(e matches .var _))
       then (do pure s!": {← ty t}") else pure ""
     let v ← expr e 1
     -- a copy of a union-typed variable assigned in a loop is cast to its
@@ -997,15 +1001,31 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
   | .return_ e => return s!"{pad}return {← expr e 0};\n"
   | .unreachable_ => return s!"{pad}return {← rt "unreachable"}();\n"
   | .loop b => return s!"{pad}while (true) \{\n{← block b (ind + 1)}{pad}}\n"
-  | .if_ c t e => return s!"{pad}{← ifChain c t e ind}\n"
+  | .if_ c t e =>
+    let r ← ifChain c t e ind
+    return if r.isEmpty then "" else s!"{pad}{r}\n"
   | .match_ d t arms dflt => matchStmt d t arms dflt ind
 
 partial def ifChain (c : IR.Expr) (t e : List Stmt) (ind : Nat) : PM String := do
   let pad := String.join (List.replicate ind "  ")
-  let head := s!"if ({← expr c 0}) \{\n{← block t (ind + 1)}{pad}}"
-  match e with
-  | [.if_ c2 t2 e2] => return s!"{head} else {← ifChain c2 t2 e2 ind}"
-  | _ => return s!"{head} else \{\n{← block e (ind + 1)}{pad}}"
+  let cs ← expr c 0
+  let tb ← block t (ind + 1)
+  -- (no empty block, which linters flag: `no-empty`; the IR's conditions
+  -- have no effects, so an `if` with nothing in it goes)
+  let rest ← match e with
+    | [.if_ c2 t2 e2] => do
+      let r ← ifChain c2 t2 e2 ind
+      pure (if r.isEmpty then none else some r)
+    | _ => do
+      let eb ← block e (ind + 1)
+      pure (if eb.isEmpty then none else some s!"\{\n{eb}{pad}}")
+  match tb.isEmpty, rest with
+  | true, none => return ""
+  | true, some r =>
+    if e matches [.if_ ..] then return s!"if ({cs}) \{\n{pad}} else {r}"
+    return s!"if (!({cs})) {r}"
+  | false, none => return s!"if ({cs}) \{\n{tb}{pad}}"
+  | false, some r => return s!"if ({cs}) \{\n{tb}{pad}} else {r}"
 
 /-- Bindings of an arm's fields that its body uses. -/
 partial def binds (scrut : String) (bs : List (String × String)) (body : List Stmt)
@@ -1029,18 +1049,24 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
   let pad := String.join (List.replicate ind "  ")
   let pad1 := pad ++ "  "
   let x ← expr d 19
-  let twoWay (cond : String) (a b : String) (accessA accessB : String → PM String) := do
+  let twoWay (cond : String) (a b : String) (accessA accessB : String → PM String) (negCond := s!"!({cond})") := do
     let (bsA, bodyA) := armOf arms dflt a
     let (bsB, bodyB) := armOf arms dflt b
-    return s!"{pad}if ({cond}) \{\n{← binds x bsA bodyA accessA (ind + 1)}{← block bodyA (ind + 1)}{pad}} else \{\n{← binds x bsB bodyB accessB (ind + 1)}{← block bodyB (ind + 1)}{pad}}\n"
+    let ta := (← binds x bsA bodyA accessA (ind + 1)) ++ (← block bodyA (ind + 1))
+    let tb := (← binds x bsB bodyB accessB (ind + 1)) ++ (← block bodyB (ind + 1))
+    -- (no empty block, which linters flag: `no-empty`)
+    if ta.isEmpty && tb.isEmpty then return ""
+    if ta.isEmpty then return s!"{pad}if ({negCond}) \{\n{tb}{pad}}\n"
+    if tb.isEmpty then return s!"{pad}if ({cond}) \{\n{ta}{pad}}\n"
+    return s!"{pad}if ({cond}) \{\n{ta}{pad}} else \{\n{tb}{pad}}\n"
   match t with
   | .list et =>
     let et ← ty et
     twoWay s!"{x}.length === 0" "nil" "cons" (fun _ => pure "")
-      (fun f => pure (if f == "head" then s!"{x}[0] as {et}" else s!"{x}.slice(1)"))
+      (fun f => pure (if f == "head" then s!"{x}[0] as {et}" else s!"{x}.slice(1)")) s!"{x}.length !== 0"
   | .option et =>
     twoWay s!"{x} === null" "none" "some" (fun _ => pure "")
-      (fun _ => pure (if et.nullable then s!"{x}.some" else x))
+      (fun _ => pure (if et.nullable then s!"{x}.some" else x)) s!"{x} !== null"
   | .except .. => twoWay s!"\"ok\" in {x}" "ok" "error" (fun f => pure s!"{x}.{f}") (fun f => pure s!"{x}.{f}")
   | .named n _ =>
     let decl := (← read).types[n]?
@@ -1078,6 +1104,22 @@ partial def mentionsEnum (types : Std.HashMap Name TypeDecl) : Ty → Bool
   | .named n as => (match types.get? n with | some (.enum ..) => true | _ => false) || as.any (mentionsEnum types)
   | .list t | .array t | .option t => mentionsEnum types t
   | .except a b | .prod a b | .map a b => mentionsEnum types a || mentionsEnum types b
+  | _ => false
+
+/-- Does `t` mention a type declared in the program (a structure, union or
+enum)? -/
+partial def mentionsUserType (types : Std.HashMap Name TypeDecl) : Ty → Bool
+  | .named n as => types.contains n || as.any (mentionsUserType types)
+  | .list t | .array t | .option t => mentionsUserType types t
+  | .except a b | .prod a b | .map a b => mentionsUserType types a || mentionsUserType types b
+  | _ => false
+
+/-- Does `e` build an object literal (a constructor) outside any lambda? -/
+partial def hasConstruct : IR.Expr → Bool
+  | .construct .. => true
+  | .call _ as | .prim _ as => as.any hasConstruct
+  | .apply f as => hasConstruct f || as.any hasConstruct
+  | .field e _ => hasConstruct e
   | _ => false
 
 partial def needsAnnot : IR.Expr → Bool
