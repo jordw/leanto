@@ -2114,12 +2114,9 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
   | ``Array.mk => applyConst n args (.prim "array_to_list")
   | ``Char.mk => applyConst n args fun vs => .prim "char_of_nat" [.prim "uint32_to_nat" vs]
   -- `@[extern]` string functions whose Lean bodies work on UTF-8 bytes
-  | ``String.decLE => applyConst n args fun
-    | [a, b] => .prim "bool_not" [.prim "string_lt" [b, a]]
-    | vs => .prim "string_le" vs
-  | ``String.isEmpty => applyConst n args fun
-    | [a] => .prim "string_eq" [a, .lit (.str "")]
-    | vs => .prim "string_is_empty" vs
+  -- (`applyConst` always gives `mk` every value argument)
+  | ``String.decLE => applyConst n args fun vs => .prim "bool_not" [.prim "string_lt" vs.reverse]
+  | ``String.isEmpty => applyConst n args fun vs => .prim "string_eq" (vs ++ [.lit (.str "")])
   | ``String.splitOnAux =>
     let st ← get
     match args with
@@ -2137,9 +2134,7 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
     applyConst n args fun
       | [p, s] => .call ``Leanto.Impl.stringStartsWith [s, p]
       | vs => .call ``Leanto.Impl.stringStartsWith vs.reverse
-  | ``String.Slice.isEmpty => applyConst n args fun
-    | [a] => .prim "string_eq" [a, .lit (.str "")]
-    | vs => .prim "string_is_empty" vs
+  | ``String.Slice.isEmpty => applyConst n args fun vs => .prim "string_eq" (vs ++ [.lit (.str "")])
   | ``String.isNat | ``String.toNat? | ``String.isInt | ``String.toInt? =>
     let impl := match n with
       | ``String.isNat => ``Leanto.Impl.stringIsNat

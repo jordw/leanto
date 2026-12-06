@@ -74,8 +74,7 @@ running out of its stack ends the process.
 | `bool_{and,or,not,eq}`, `char_{eq,lt,le,of_nat,to_nat,val}`, `enum_eq`, `prod_{mk,fst,snd}`, `except_{ok,error}`, `go_{err,is_error,value}`, `panic`, `panic_unless` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `option_{none,some,some_boxed,is_some,is_none,get_d,get_d_boxed}`, `option_map`, `option_map_boxed_{in,out,both}` | O(1) (+ the function) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `stack_{new,push,top,pop}` (the frames of a recursive function made a loop, Leanto/Unrecurse.lean and Leanto/Machine.lean), `stack_take` (Rust: a top read and popped at once, moved out instead of cloned) | O(1) (the call stack) | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | — | |
-| `string_eq`, `string_lt`, `string_le` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
-| `string_is_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `string_eq`, `string_lt` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
 | `string_length` | O(1): the string stores its length | O(n): counts code points | O(n); O(1) for an ASCII-only string | O(1) | O(n) (`codePointCount`); O(1) for a Latin-1 string | O(n) (`RuneCountInString`) | O(n) (`chars().count()`) | TS, Ruby, Java, Go, Rust | `perf.strLength` |
 | `string_push` | O(1) unique, O(n) shared | O(1): V8 concatenates lazily | O(n): `+` copies; O(1) in a loop or fold that only appends (a builder, `strbuf_push`) | same | same | same | O(1) when moved, O(n) when cloned | — | `perf.strPush` |
 | `string_append` | O(m) unique, O(n + m) shared | O(1) (lazy) | O(n + m); O(m) in a loop or fold that only appends (a builder, `strbuf_append`) | same | same | same | O(m) when moved, O(n + m) when cloned | — | `perf.strAppend` |
