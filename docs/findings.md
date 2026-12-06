@@ -7,6 +7,22 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Where bin/test's time goes, and running it in lanes (2026-12-06).**
+  Measured on a 2-core, 4 GB machine. One `leanto` process importing
+  Fixtures maps 1.6 GB, but only ~95 MB of it is anonymous: the rest is the
+  `.olean` files, shared page cache, so leanto processes in parallel are
+  cheap. A second `importModules` in the same process is not: memory grew
+  to 2.7 GB and the kernel killed it, and `Environment.freeRegions` on the
+  first environment segfaulted (the lowering cache still pointed into it).
+  So `leanto batch` takes one module per process. Import is ~0.9 s and
+  lowering Fixtures ~3 s (twice for Rust, whose lowering derives traits), so
+  one batch for Fixtures' dump-ir and six gens takes ~10 s instead of ~28 s.
+  The slow parts are elsewhere: `lean --run tests/vectors/DeepCodecs.lean`
+  takes ~57 s (interpreted; Cases 16 s, Raft 8 s), and the Ruby tests under
+  RBS's runtime type checks took 390 s in one run (plain Minitest: 26 s),
+  240 s of it in raft_test.rb (64 s in a quieter run: timings on this
+  machine vary by 2-3x with load). A lane silently passed when the signatures were missing:
+  RBS checks nothing without them, so lane rbs now refuses a missing `sig/`.
 - **Map keys checked on every operation (2026-12-05).** The check that a
   map's key `BEq` is equality by value (`nonValueBEq?`) ran on table types
   and on `ofList`, so a table that only lived in a local slipped through
