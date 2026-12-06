@@ -6,7 +6,7 @@
 step "javac -Xlint:all -Werror"
 jc() { javac --release 21 -Xlint:all -Werror -encoding UTF-8 "$@"; }
 rm -rf "$S/jout" "$S/jtvout"
-jc -d "$S/jout" $(find "$S/gen/java" -name "*.java" | sort)
+jc -d "$S/jout" $(find tests/java/gen -name "*.java" | sort)
 jc -d "$S/jtvout" $(find "$S/gen/javatv" -name "*.java" | sort)
 jc -cp "$S/jout:$JUNIT_JAR" -d "$S/jout" tests/java/*.java
 step "junit"

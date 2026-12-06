@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# How the generated code differs between another revision and this working
+# tree: every path `bin/gen --list` names (Fixtures in every language, the
+# Core IR, the vectors, the host projects and the apps).
+#   bin/gen-diff <rev>          generate here (bin/gen) and at <rev>, print the
+#                               diffstat; exit 0 when byte-identical, 1 if not
+#   bin/gen-diff <dir>          compare against a tree already generated, laid
+#                               out like the repository (CI: the parent
+#                               commit's artifact)
+#   --full                      print the whole diff, not only its stat
+#   --no-gen                    use what is generated here already
+#
+# <rev> is generated in a git worktree ($TMPDIR/leanto-gen-diff/wt-<sha>, or
+# under $LEANTO_GEN_DIFF_DIR) whose Lake build output starts as a copy of
+# this one, so only what differs is rebuilt; its tree is kept there as <sha>/
+# and reused next time. A revision
+# from before generated code stopped being committed (no bin/gen) is read
+# from its commit instead: bin/test kept that copy equal to what it generated.
+# Exit status: 0 byte-identical, 1 different, 2 could not generate.
+# For a refactor that must not change generated code:
+#   bin/gen-diff main && echo byte-identical
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+target="" regen=true full=false
+for a in "$@"; do
+  case "$a" in
+    --full) full=true ;;
+    --no-gen) regen=false ;;
+    -*) echo "bin/gen-diff: unknown option $a" >&2; exit 2 ;;
+    *) [ -z "$target" ] || { echo "bin/gen-diff: one <rev> or <dir>" >&2; exit 2; }; target="$a" ;;
+  esac
+done
+[ -n "$target" ] || { sed -n '2,/^set -e/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+# outside the repository: git worktrees and a scratch repository live here
+out="${LEANTO_GEN_DIFF_DIR:-${TMPDIR:-/tmp}/leanto-gen-diff}"
+mkdir -p "$out"
+
+# collect <tree> <dest>: copy what <tree>'s `bin/gen --list` names (or, for a
+# tree without bin/gen, this one's) into <dest>, at the same paths
+collect() {
+  local src="$1" dest="$2" list p
+  if [ -x "$src/bin/gen" ]; then list="$("$src/bin/gen" --list)"; else list="$("$root/bin/gen" --list)"; fi
+  rm -rf "$dest"; mkdir -p "$dest"
+  ( cd "$src"
+    for p in $list; do  # unquoted: tests/vectors/*.json expands here
+      [ -e "$p" ] || continue
+      cp -a --parents "$p" "$dest/"
+    done )
+}
+
+if [ -d "$target" ]; then
+  base="$out/given"
+  collect "$(cd "$target" && pwd)" "$base"
+  label="$target"
+else
+  sha="$(git rev-parse --verify --quiet "$target^{commit}")" || { echo "bin/gen-diff: $target is neither a revision nor a directory" >&2; exit 2; }
+  base="$out/$sha"
+  label="$target ($(git rev-parse --short "$sha"))"
+  if [ ! -e "$base.done" ]; then
+    if git cat-file -e "$sha:bin/gen" 2>/dev/null; then
+      wt="$out/wt-$sha"
+      git worktree remove --force "$wt" 2>/dev/null || rm -rf "$wt"
+      git worktree prune
+      git worktree add --detach --force "$wt" "$sha" > /dev/null
+      # start from this tree's build output: Lake rebuilds only what differs
+      for d in .lake/build .lake/runtime.cksum dev/.lake tests/host/.lake tests/rb/host/.lake apps/billing/.lake apps/refund/.lake; do
+        [ -e "$d" ] || continue
+        mkdir -p "$wt/$(dirname "$d")"
+        cp -a --reflink=auto "$d" "$wt/$d"
+      done
+      # (apps' lake state includes their own generated files: cleared by bin/gen)
+      echo "== gen-diff: generating at $label in $wt (log: $out/$sha.log)" >&2
+      if ! "$wt/bin/gen" > "$out/$sha.log" 2>&1; then
+        tail -n 40 "$out/$sha.log" >&2; echo "bin/gen-diff: bin/gen failed at $label (log above; worktree kept)" >&2; exit 2
+      fi
+      collect "$wt" "$base"
+      git worktree remove --force "$wt"
+    else
+      # before bin/gen: the generated code was committed
+      echo "== gen-diff: $label predates bin/gen: reading its committed generated code" >&2
+      tmp="$out/archive-$sha"
+      rm -rf "$tmp"; mkdir -p "$tmp"
+      git archive "$sha" tests apps | tar -x -C "$tmp"
+      collect "$tmp" "$base"
+      rm -rf "$tmp"
+    fi
+    touch "$base.done"
+  fi
+fi
+
+if $regen; then
+  echo "== gen-diff: generating this working tree (log: $out/work.log)" >&2
+  if ! "$root/bin/gen" > "$out/work.log" 2>&1; then
+    tail -n 40 "$out/work.log" >&2; echo "bin/gen-diff: bin/gen failed here (log above)" >&2; exit 2
+  fi
+fi
+cur="$out/work"
+collect "$root" "$cur"
+
+echo "== gen-diff: $label → working tree"
+# each tree as a git tree object in a scratch repository, so paths in the
+# diff are the repository's own
+export GIT_DIR="$out/repo.git" GIT_INDEX_FILE="$out/repo.index"
+[ -d "$GIT_DIR" ] || git init -q --bare "$GIT_DIR"
+tree() { rm -f "$GIT_INDEX_FILE"; git --work-tree="$1" add -A -f . && git write-tree; }
+t1="$(tree "$base")"
+t2="$(tree "$cur")"
+if [ "$t1" = "$t2" ]; then
+  echo "generated code is byte-identical ($(git ls-tree -r "$t2" | wc -l) files)"
+  exit 0
+fi
+if $full; then git diff --no-color "$t1" "$t2"
+else git diff --no-color --stat=200 "$t1" "$t2"
+fi
+exit 1

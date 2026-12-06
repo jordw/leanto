@@ -1,19 +1,20 @@
 #!/bin/sh
 # Ruby-specific end-to-end checks (inside the dev image, from the repository
-# root: bin/dev sh tests/rb/host/run.sh [--update]). tests/rb/host is a host
+# root: bin/dev sh tests/rb/host/run.sh [--gen]). tests/rb/host is a host
 # Lean project (like tests/host) whose names collide with Ruby's. This
-# builds it, generates Ruby for each library (snapshot: gen/), turns each
-# expect/X.lean into a check script whose expected values Lean computes, and
-# runs them; then the scripts in this directory that load several generated
-# trees into one process.
+# builds it, generates Ruby for each library (gen/, not committed; --gen
+# stops there), turns each expect/X.lean into a check script whose expected
+# values Lean computes, and runs them; then the scripts in this directory
+# that load several generated trees into one process.
 set -eu
 cd "$(dirname "$0")"
 lake build -q 2>&1 | grep -v '^✔' || true
 lake build -q > /dev/null
 out=.lake/regen
-rm -rf "$out"
-lake exe leanto gen Shelf --to rb --out "$out/shelf" > /dev/null
-lake exe leanto gen Other --to rb --out "$out/other" > /dev/null
+rm -rf "$out" gen
+mkdir -p "$out"
+lake exe leanto gen Shelf --to rb --out gen/shelf > /dev/null
+lake exe leanto gen Other --to rb --out gen/other > /dev/null
 # a root module named like a Ruby core module is refused, and generated
 # under --rb-namespace
 if lake exe leanto gen Comparable --to rb --out "$out/refused" > /dev/null 2> "$out/refused.txt"; then
@@ -21,11 +22,8 @@ if lake exe leanto gen Comparable --to rb --out "$out/refused" > /dev/null 2> "$
 fi
 grep -q "Ruby's own" "$out/refused.txt" || { cat "$out/refused.txt"; exit 1; }
 rm -rf "$out/refused" "$out/refused.txt"
-lake exe leanto gen Comparable --to rb --out "$out/comparable" --rb-namespace Shelfware::Gen > /dev/null
-if [ "${1:-}" = "--update" ]; then
-  rm -rf gen && mkdir gen && cp -r "$out"/* gen/
-fi
-diff -ru gen "$out"
+lake exe leanto gen Comparable --to rb --out gen/comparable --rb-namespace Shelfware::Gen > /dev/null
+[ "${1:-}" = "--gen" ] && exit 0
 for f in $(find gen -name "*.rb" | sort); do
   err="$(ruby -wc "$f" 2>&1 >/dev/null)"; if [ -n "$err" ]; then echo "$err"; exit 1; fi
 done
@@ -45,4 +43,4 @@ for f in *_test.rb; do
   echo "== $f"
   ruby -w "$f"
 done
-echo "tests/rb/host: build, gen rb, snapshot, checks ok"
+echo "tests/rb/host: build, gen rb, checks ok"

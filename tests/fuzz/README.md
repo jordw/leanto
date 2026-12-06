@@ -84,8 +84,8 @@ bug is fixed (audit/fuzz/REPORT.md lists them all).
   minute), after the language suites, on the code they just checked.
 - `.github/workflows/fuzz.yml`: nightly, a random seed, about 40 minutes.
 - By hand: `bin/fuzz --time …` after touching a backend or a runtime.
-  `bin/fuzz` uses the committed `tests/<lang>/gen`; after changing a backend
-  run `bin/test --update` (or `bin/test`) first.
+  `bin/fuzz` first regenerates `tests/<lang>/gen` (`bin/gen core`), so it
+  always runs the current backends.
 
 To add a probe: a `@[leanto]` function from one codec type to another in
 `Fixtures/Fuzz.lean`, a kind in `Gen.lean` (`kinds`, `genCase`), and one line

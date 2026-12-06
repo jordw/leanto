@@ -3,7 +3,7 @@
 # behaviour tests (go test in tests/go).
 . tests/lanes/lib.sh
 if $full; then step "gofmt, go vet, staticcheck, go build"; else step "gofmt, go build (go vet and staticcheck: --full)"; fi
-for d in "$S/gen/go" /work/tests/go; do
+for d in /work/tests/go/gen /work/tests/go; do
   (cd "$d"
    out="$(gofmt -l .)"; if [ -n "$out" ]; then echo "not gofmt-clean ($d): $out"; exit 1; fi
    if $full; then go vet ./... && staticcheck -checks all ./...; fi

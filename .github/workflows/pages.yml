@@ -1,17 +1,21 @@
 # The demo site (demo/, built by demo/build) on GitHub Pages. The pages run
-# the committed generated TypeScript (tests/ts/gen), which bin/test keeps
-# current, so this needs only Node and tsc, not Lean.
+# the generated TypeScript (tests/ts/gen, apps/billing/gen/ts), which is not
+# committed: this takes it from the `gen` artifact of the test run of the
+# same commit (test.yml), so it needs only Node and tsc, not Lean.
 name: pages
 on:
-  push:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
     branches: [main]
-    paths: [demo/**, tests/ts/gen/**, apps/billing/gen/ts/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 # Only the deploy job can write Pages (and mint the OIDC token Pages
 # deployment needs); the build job, which runs the repository's code, cannot.
+# actions: read is for the test run's artifact.
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: pages
@@ -19,9 +23,25 @@ concurrency:
 
 jobs:
   build:
+    # a push to main whose tests passed, or by hand (the newest passing run)
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: The generated code (test.yml's gen artifact)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ -z "$RUN" ]; then
+            RUN="$(gh run list --workflow test.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId -q '.[0].databaseId')"
+            [ -n "$RUN" ] || { echo "no passing test run of $GITHUB_SHA" >&2; exit 1; }
+          fi
+          gh run download "$RUN" -n gen -D "$RUNNER_TEMP/gen"
+          tar -xzf "$RUNNER_TEMP/gen/gen.tar.gz"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24

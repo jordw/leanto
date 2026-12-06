@@ -1,7 +1,8 @@
 # bin/test on every push and pull request: the same checks as locally, in
 # the same dev image (docker/Dockerfile), every language. A build job (lake
-# build, leanto check, the generated trees against the snapshots) hands its
-# Lake output to one job per lane (tests/lanes/<lane>.sh), which run at once.
+# build, leanto check, generation, the snapshots) hands its Lake output and
+# generated trees to one job per lane (tests/lanes/<lane>.sh), which run at
+# once, and to the gen job (the generated tree as an artifact, and its diff).
 name: test
 on:
   push:
@@ -9,10 +10,13 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Least privilege: the jobs only read the repository (the Docker layer and
-# Lake caches and the artifacts use the Actions runtime token, not GITHUB_TOKEN).
+# Least privilege: the jobs only read the repository, and the parent
+# commit's generated tree (actions: read) for the gen diff. The Docker layer
+# and Lake caches and the artifacts use the Actions runtime token, not
+# GITHUB_TOKEN.
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: test-${{ github.ref }}
@@ -49,10 +53,13 @@ jobs:
           key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
 
+      # specs, tests/lean, every language and the vectors generated in place
+      # (bin/gen core), the snapshots
       - run: bin/test --lang build
 
-      # what every lane job starts from (tar keeps the times Lake compares)
-      - run: tar -cf lake-build.tar .lake/build .lake/runtime.cksum dev/.lake
+      # what the lane jobs start from (tar keeps the times Lake compares;
+      # .lake/vectors.key lets them reuse the vectors)
+      - run: tar -cf lake-build.tar .lake/build .lake/runtime.cksum .lake/vectors.key dev/.lake tests/ir/Fixtures.json tests/*/gen tests/py/pyonly tests/vectors/*.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lake-build
@@ -73,9 +80,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # tests/lanes/<lane>.sh; perf is left out, as before (a benchmark,
-        # run by hand: bin/test --lang perf)
-        lane: [rbs, fuzz, rs, apps, init, host, vectors, java, ts, go, py, rb, runtimes]
+        # tests/lanes/<lane>.sh; perf is left out, as before (slow.yml runs
+        # it weekly: bin/test --perf)
+        lane: [rbs, fuzz, rs, apps, init, host, java, ts, go, py, rb, runtimes]
     name: lane ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -104,8 +111,8 @@ jobs:
           key: lake-${{ matrix.lane }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ matrix.lane }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
 
-      # build again only regenerates (Lake finds everything built); the
-      # build job ran its checks
+      # build again only regenerates this lane's language (Lake finds
+      # everything built, the vectors are current); the build job ran its checks
       - run: bin/test --full --no-build-checks --lang ${{ matrix.lane }}
 
       - if: failure()
@@ -113,3 +120,53 @@ jobs:
         with:
           name: logs-${{ matrix.lane }}
           path: .lake/lanes/
+
+  # Generated code is not committed: upload all of it (`bin/gen --list`:
+  # the build job's trees, and the host projects' and apps', generated
+  # here), and show how it differs from the parent commit's in the job
+  # summary. Visible, not blocking: the lanes are the check.
+  gen:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # the parent commit, for the gen diff
+          fetch-depth: 2
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: lake-build
+      - run: tar -xf lake-build.tar && rm lake-build.tar
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            tests/host/.lake
+            tests/rb/host/.lake
+            apps/billing/.lake
+            apps/refund/.lake
+          key: lake-gen-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-gen-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+      - run: bin/gen --no-build hosts apps
+      - name: Pack the generated tree
+        if: always()
+        run: tar -czf "$RUNNER_TEMP/gen.tar.gz" --ignore-failed-read $(bin/gen --list) 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: gen
+          path: ${{ runner.temp }}/gen.tar.gz
+          if-no-files-found: warn
+      - name: Generated code against the parent commit's (job summary)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/gen-diff.sh >> "$GITHUB_STEP_SUMMARY"

@@ -17,6 +17,8 @@ bin/dev lake build          # leanto itself (what a host project gets)
 bin/dev --dev lake build    # the examples, fixtures, specs and proofs (dev/)
 bin/test                    # every check, in every language, lanes in parallel (a few minutes warm)
 bin/test --lang ts          # build, then one lane: after a change to one backend
+bin/gen                     # only generate what the tests run on (bin/test does this)
+bin/gen-diff main           # how generated code differs from main's
 bin/fuzz --time 600         # differential fuzzing against Lean, every language (tests/fuzz/)
 ```
 
@@ -33,10 +35,10 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 | `apps/billing/` | a realistic app built on leanto, laid out as a host repository would be |
 | `apps/refund/` | a workflow with effects (`Leanto.Step`) run by TypeScript, Ruby and Python hosts, and `leanto replay` of their traces |
 | `Fixtures/` | test inputs, including the semantics edge cases and expected errors |
-| `tests/` | generated-code snapshots and each language's test suite; `tests/vectors/` computes the expected values with Lean |
+| `tests/` | each language's test suite, run on generated code (`tests/<lang>/gen`, written by `bin/gen`, not committed); `tests/vectors/` computes the expected values with Lean |
 | `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
 | `demo/` | the demo site: one page per example (`demo/build`) |
-| `bin/` | `dev` (run anything in the dev container), `test`, `fuzz` (differential fuzzing, tests/fuzz/), `corpus`, `release` (a standalone binary and the npm runtime tarball) |
+| `bin/` | `dev` (run anything in the dev container), `test`, `gen` (generate the test trees), `gen-diff` (compare generated code with another revision's), `fuzz` (differential fuzzing, tests/fuzz/), `corpus`, `release` (a standalone binary and the npm runtime tarball) |
 | `docs/` | design, findings, and what every primitive costs (`costs.md`) |
 
 ## The bar: `bin/test`
@@ -49,12 +51,14 @@ every push. It:
 - runs `leanto check Specs proposals Proofs` (every spec proved, no
   `sorry`, standard axioms only; `proposals/` holds proposed specs not yet
   moved into the human-owned `Specs/`, see proposals/README.md);
-- compares generated code with the committed snapshots (`tests/ir`,
-  `tests/errors`, `tests/<lang>/gen`, `tests/host/gen`, `apps/billing/gen`,
-  `apps/refund/gen`);
+- generates Fixtures in every language, the Core IR and the conformance
+  vectors (`bin/gen`; none of it is committed, see below), and compares
+  located errors with the committed snapshots (`tests/errors`,
+  `tests/explore/*.txt`);
 - runs each language's strictest checker over the generated code and its
   tests, and the tests themselves;
-- replays the conformance vectors (`tests/vectors/*.json`, computed by Lean);
+- replays the conformance vectors (`tests/vectors/*.json`, computed by Lean
+  at test time), whose checksums must match `tests/vectors/SHA256SUMS`;
 - runs the Lean-side tests in `tests/lean/` (the JSON decoder, workflow
   replay);
 - builds the demo site and runs [`apps/billing/run.sh`](apps/billing/run.sh)
@@ -65,29 +69,47 @@ CI runs the same checks on every push and pull request, plus `--full`'s.
 ### Lanes
 
 `bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's
-header says what it checks). Lane `build` runs first (lake build, specs,
-`tests/lean`, every generated tree through `leanto batch`, one process per
-module, and the snapshots); then the others run in parallel in one dev
-container: `ts rb py java go rs` (one language each), `host`, `init`,
-`apps`, `fuzz`, `vectors`, and `runtimes` (in a second container with no
-network). Each lane logs to `.lake/lanes/<lane>.log`; a failed lane prints its
-name, the step it was in, the end of its log and the log's path.
+header says what it checks). Lane `build` runs first: lake build, specs,
+`tests/lean`, then what `bin/gen core` writes, in place (through the same
+`tests/lanes/gen.sh`: one `leanto batch` process per module, and the vectors
+only when their inputs changed), and the snapshots. Then the other lanes
+run in parallel in one dev container and use those trees: `ts rb py java go
+rs` (one language each), `host`, `init`, `apps` (with the demo site),
+`fuzz`, and `runtimes` (in a second container, with no network). Each lane
+logs to `.lake/lanes/<lane>.log`; a failed lane prints its name, the step it
+was in, the end of its log and the log's path.
 
-- `bin/test --lang rb,py` runs build and those lanes only.
+- `bin/test --lang rb,py` runs build (generating only those languages) and
+  those lanes.
 - `bin/test --full` adds the slow extras: lane `rbs` (the Ruby tests under
   RBS's runtime type checks), lane `perf`, billing in all six languages, and
   `go vet` and `staticcheck`. CI runs `--full` (one job per lane, after a
-  build job), except perf, which `slow.yml` runs weekly.
+  build job), except perf, which `slow.yml` runs weekly; a `gen` job beside
+  the lanes uploads the generated tree and its diff.
 - Scratch files go to a directory outside the repository (`mktemp -d -t
   leanto-test.XXXXXX`), removed when bin/test exits.
 
-### Snapshots
+### Generated code and snapshots
 
-`bin/test --update` rewrites the snapshots instead of comparing them. Review
-the diff before committing it: **it is the change in generated code**, and a
-reviewer reads it as such. A change to `Leanto/` that leaves every snapshot
-unchanged is a refactor; one that changes them should say why in the commit
-message.
+Generated code is never committed: `bin/gen` writes it where each
+language's tests expect it (`bin/gen --list` names every path; all are in
+`.gitignore`), and `bin/test` runs it first. After `bin/gen`, one language's
+tests run on their own, e.g. `bin/dev node --test "tests/ts/*.test.ts"`.
+
+**The change in generated code** is what `bin/gen-diff <rev>` prints: it
+generates at `<rev>` in a git worktree and diffs that against the working
+tree (`--full` for the whole diff). A change to `Leanto/` that leaves it
+byte-identical (`bin/gen-diff main` exits 0) is a refactor; one that changes
+it should say why in the commit message. CI uploads each run's generated
+tree as the `gen` artifact and writes its diffstat against the parent
+commit's into the job summary.
+
+What is still committed is small and deliberate: located errors
+(`tests/errors/*.txt`), the explorer's output (`tests/explore/*.txt`),
+apps/refund's replay report, and the checksums of Lean's vectors
+(`tests/vectors/SHA256SUMS`, `apps/*/vectors/SHA256SUMS`: a toolchain bump
+that changes a result fails `bin/test`). `bin/test --update` rewrites these
+instead of comparing them; review that diff before committing it.
 
 ### Never hand-write an expected value
 
@@ -159,7 +181,7 @@ the commands: from a green `main`, through the version bump, the changelog,
 the tags and the release workflow, to installing every runtime from the real
 tag. [`bin/bump-version`](bin/bump-version) `<version>` sets the version in
 every place that names it (leanto, each runtime and its manifest, `init.sh`,
-the docs' install snippets, the generated snapshots), and `bin/bump-version
+the docs' install snippets), and `bin/bump-version
 --check <version>` lists what it would change and fails when a place is
 missed. leanto does not build while the versions disagree
 (`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`).

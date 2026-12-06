@@ -1,8 +1,8 @@
 # Lane host: bounded exhaustive exploration (tests/explore: Paxos and its
 # mutants, a host project's model; output against tests/explore/explore.txt)
 # and the assumption kit (leanto-kit); tests/host, a host Lean project
-# requiring leanto by path (build, regenerate TS and Ruby, snapshot
-# tests/host/gen, run them); tests/hardening: the standalone binary refuses a
+# requiring leanto by path (build, generate TS and Ruby into tests/host/gen,
+# run them); tests/hardening: the standalone binary refuses a
 # lean-toolchain naming another toolchain, and never writes or removes
 # outside --out. (One lane: all of them build in tests/host.)
 . tests/lanes/lib.sh
@@ -14,6 +14,6 @@ sh tests/explore/kit.sh > "$S/kit.txt"
 check "$S/kit.txt" tests/explore/kit.txt
 end_snapshots
 step "host project (leanto as a Lake dependency: tests/host/run.sh)"
-if $update; then sh tests/host/run.sh --update; else sh tests/host/run.sh; fi
+sh tests/host/run.sh
 step "hardening (lean-toolchain, --out, module arguments: tests/hardening/run.sh)"
 sh tests/hardening/run.sh

@@ -2,19 +2,20 @@
 # Run leanto's checks in the dev container, as lanes (tests/lanes/<lane>.sh;
 # each file's header says what it checks):
 #   build     lake build (leanto, dev/), leanto check/summary of Specs,
-#             proposals and Proofs, tests/lean, then every generated tree,
-#             IR dump and error snapshot (leanto batch: one process per
-#             module), compared with what is committed; docs/costs.md;
-#             tests/visibility.sh
+#             proposals and Proofs, tests/lean, then generation in place
+#             (what bin/gen core writes: leanto batch, one process per
+#             module) of the languages the lanes use, and the conformance
+#             vectors (tests/vectors/SHA256SUMS); the error snapshots;
+#             docs/costs.md; tests/visibility.sh
 #   ts rb py java go rs
 #             one language each: compilers and linters over the generated
 #             code, the behaviour tests, that language's extra checks
 #   host      tests/explore, tests/host, tests/hardening
 #   init      leanto init and init.sh in fresh host projects
-#   apps      apps/billing (TS and Ruby; all six with --full), apps/refund
+#   apps      apps/billing (TS and Ruby; all six with --full), apps/refund,
+#             the demo site
 #   fuzz      differential fuzzing, a fixed seed, every language
 #   runtimes  every runtime installed from the repository's layout (no network)
-#   vectors   the conformance vectors, Lean's own runs
 #   rbs       the Ruby tests under RBS's runtime type checks (--full)
 #   perf      the scaling benchmarks (--full, or --lang perf)
 # build runs first, alone, in one container; then the other lanes run in
@@ -23,13 +24,15 @@
 # last step, the end of its log and the log's path.
 #
 #   bin/test [--update] [--full] [--lang <lane>[,<lane>...]] [-j <n>]
-#   --update      rewrite the snapshots instead of comparing them
+#   --update      rewrite the committed expectations (tests/errors,
+#                 tests/explore, the vectors' SHA256SUMS) instead of comparing
 #   --full        the slow extras too: lanes rbs and perf, billing in all six
 #                 languages, go vet and staticcheck (CI runs --full, but not perf)
 #   --lang        only these lanes (and build), e.g. --lang ts or --lang rb,py;
 #                 --lang build runs build alone
 #   -j <n>        lanes at once (default: the number of cores)
 #   --perf        the same as --lang perf
+#   --prepare     only generate (bin/gen)
 #   --no-build-checks
 #                 build only builds and generates (CI's lane jobs: the build
 #                 job ran its checks)
@@ -40,13 +43,14 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 # the longest first, so the slowest lane starts first
-all="fuzz rs apps init host vectors java ts go py rb runtimes"
+all="fuzz rs apps init host java ts go py rb runtimes"
 update=0 full=0 lanes="" par="" build_checks=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --update) update=1 ;;
     --full) full=1 ;;
     --perf) lanes="perf" ;;
+    --prepare) exec "$root/bin/gen" ;;
     --lang) [ $# -ge 2 ] || { echo "bin/test: --lang <lane>[,<lane>...]" >&2; exit 2; }
             lanes="$(echo "$2" | tr ',' ' ')"; shift ;;
     -j) [ $# -ge 2 ] || { echo "bin/test: -j <n>" >&2; exit 2; }; par="$2"; shift ;;
@@ -55,8 +59,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-if [ -z "$lanes" ]; then lanes="$all"; [ $full = 1 ] && lanes="rbs $lanes perf"; fi
+gen_all=0
+if [ -z "$lanes" ]; then lanes="$all"; gen_all=1; [ $full = 1 ] && lanes="rbs $lanes perf"; fi
 lanes="$(echo "$lanes" | sed 's/\bbuild\b//g')"
+# --lang build: everything generated, as bin/gen core does
+[ -z "$(echo $lanes)" ] && gen_all=1
 for l in $lanes; do
   [ -f "tests/lanes/$l.sh" ] && [ "$l" != lib ] && [ "$l" != run ] ||
     { echo "bin/test: no lane '$l' (lanes: build $all rbs perf)" >&2; exit 2; }
@@ -68,7 +75,7 @@ logs="$root/.lake/lanes"
 rm -rf "$logs"; mkdir -p "$logs"
 export LEANTO_DEV_MOUNT="$scratch"
 env=(env LEANTO_SCRATCH="$scratch" LEANTO_UPDATE=$update LEANTO_FULL=$full
-  LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_BUILD_CHECKS=$build_checks
+  LEANTO_LANES="$(echo $lanes | tr ' ' ',')" LEANTO_BUILD_CHECKS=$build_checks LEANTO_GEN_ALL=$gen_all
   ${par:+LEANTO_PARALLEL=$par} LEANTO_LOGS=/work/.lake/lanes)
 
 t0=$(date +%s)

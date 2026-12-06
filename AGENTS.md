@@ -11,7 +11,7 @@ Generated code behaves exactly like the Lean it came from.
 - If leanto can't translate something faithfully, it rejects it with a
   location and a reason. Never generate approximately-right code.
 - Never hand-edit generated code (`*/gen/`, anything leanto writes):
-  change the generator and regenerate.
+  change the generator and regenerate (`bin/gen`).
 - A fix in lowering (`Leanto/Lower*`, `Leanto/IR*`) beats a fix in one
   backend; add a `Fixtures/` case that runs in all six languages.
 
@@ -28,8 +28,9 @@ Generated code behaves exactly like the Lean it came from.
   messages that say what changed and why. Don't push; whoever started you
   lands your work.
 - Before your final checks: `git fetch origin main && git merge origin/main`.
-  Resolve conflicts by keeping both sides' intent. Don't merge generated files
-  by hand: take either side, then regenerate (`bin/test --update`).
+  Resolve conflicts by keeping both sides' intent. Generated code is not
+  committed (`bin/gen` writes it); `bin/gen-diff main` shows how your change
+  moves it, and must print "byte-identical" for a pure refactor.
 - Validate once: one `bin/test` run (or `bin/test --update` after a
   merge) on a clean tree. CI runs the full suite on `main` and is the
   gate. Don't repeat a passing run. Run `bin/corpus`, `bin/test --perf`

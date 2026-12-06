@@ -2,13 +2,15 @@
 # inside the dev container from the repository root (/work). The environment:
 #   LEANTO_SCRATCH  the run's scratch directory (outside the repository:
 #                   bin/test makes it with mktemp and removes it on exit);
-#                   build writes the generated trees there, the other lanes
-#                   read them
+#                   build generates the core trees in place (bin/gen --list)
+#                   and a few lanes' extra trees here ($S/gen), and the other
+#                   lanes read them
 #   LEANTO_UPDATE   1: rewrite snapshots instead of comparing (bin/test --update)
 #   LEANTO_FULL     1: the slow extras too (bin/test --full)
 #   LEANTO_LANES    the lanes of this run (build generates only what they need)
 #   LEANTO_JOBS     how many processes a lane may run at once
 #   LEANTO_BUILD_CHECKS  0: build only builds and generates (CI's lane jobs)
+#   LEANTO_GEN_ALL  1: build generates every language (every lane runs)
 set -euo pipefail
 cd /work
 S="${LEANTO_SCRATCH:?run lanes through bin/test}"

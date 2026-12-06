@@ -4,10 +4,10 @@
 #            [--kinds nat,str,...] [--case ID[,ID...]] [--no-shrink]
 # Lean (tests/fuzz/Gen.lean) generates the inputs and computes the expected
 # outputs; each language runs them through its generated code
-# (tests/<lang>/gen, refreshed by bin/test --update). Prints the seed, every
+# (tests/<lang>/gen, written first by bin/gen core). Prints the seed, every
 # divergence shrunk to its smallest size, and a one-line repro for each.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-"$root/bin/dev" --dev lake build Fixtures >/dev/null
+"$root/bin/gen" core >&2
 exec "$root/bin/dev" python tests/fuzz/fuzz.py "$@"

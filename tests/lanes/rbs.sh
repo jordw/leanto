@@ -5,8 +5,8 @@
 . tests/lanes/lib.sh
 step "minitest with RBS's runtime type checks (one process per test method, $jobs at once)"
 # (RBS checks nothing, silently, without the signatures)
-[ -d "$S/gen/rb/sig" ] || { echo "rbs: no $S/gen/rb/sig (build generates it when lane rbs runs)" >&2; exit 1; }
-export RBS_TEST_TARGET='Fixtures::*,Examples::*' RBS_TEST_OPT="-I $S/gen/rb/sig" RBS_TEST_LOGLEVEL=error
+[ -d tests/rb/gen/sig ] || { echo "rbs: no tests/rb/gen/sig (build generates it when lane rbs runs)" >&2; exit 1; }
+export RBS_TEST_TARGET='Fixtures::*,Examples::*' RBS_TEST_OPT="-I tests/rb/gen/sig" RBS_TEST_LOGLEVEL=error
 mkdir -p "$S/rbs"
 for f in tests/rb/*_test.rb; do
   sed -n 's/^ *def \(test_[A-Za-z0-9_]*[?!]\{0,1\}\).*/\1/p' "$f" | sed "s|^|$f |"
