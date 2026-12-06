@@ -20,25 +20,27 @@ hand).
 | G7 | **fixed** | `X.Main` is `package main_` |
 | G8 | **fixed** | a top-level `Rt` goes to `rt_/` (and a top-level `lean` other than Lean's to `lean_/`) |
 | G9 | **fixed** (rejected) | `leanto gen` exits 1 naming both modules, in every language (`CaseClash`) |
-| G10 | **partly** | enums stay `string` types; a match meeting a non-constructor value or a `nil` union panics with `rt.InvalidValue("Probe.Host.Shape", x)`, wildcard arms list their constructors so invalid values never take them; zero values documented (guide.md, "Go: values the host makes") |
-| G11 | **not fixed** (documented) | limitations.md, guide.md: Go's stack limit ends the process around 10^6–10^7 levels |
+| G10 | **fixed** (2026-12-06) | enums are structs with an unexported tag (`Color("purple")` does not compile; zero value = first constructor; `String()`); a `nil` union passed to an exported function, nested too, panics there with `*rt.InvalidValueError` naming the argument (`tests/go/gohost_test.go`); a union is a sealed interface, `nil` its only invalid value |
+| G11 | **fixed** (2026-12-06) | functions in a call-graph cycle count their depth: every `rt.StackChunk` (4,096) calls they continue on a new goroutine, past `rt.MaxDepth` (1,000,000) they panic with a recoverable `*rt.DepthError` (`TestGoHostDeepLambdaRecursion`; 900,000 deep returns Lean's answer). A chain of closures with no function in a cycle is still not counted |
 | G12 | **fixed** | `MarshalJSON`/`UnmarshalJSON`: `Nat`, `Int` as the codecs; `Option`, `Except`, `HashMap` return an error naming the codec (unions: documented) |
 | G13 | **fixed** | Lean's functions in `internal/leanfn`; package `lean` keeps the types |
-| G14 | **partly** | encoders reject invalid UTF-8 and non-scalar runes (G4); function arguments are not checked (an O(n) check per call), the precondition is documented |
-| G15 | **not fixed** (documented) | costs.md |
+| G14 | **fixed** (2026-12-06) | exported functions check strings, runes (and `Nat53`/`Int53`) in their arguments, nested in structures, lists, options, pairs, maps and host functions' results: `*rt.InvalidValueError` with `Arg`; O(argument) per host call, ~27 ns per tree node, no allocation (guide.md); not under a type parameter |
+| G15 | **fixed** | words in place (`tests/go/bignat_test.go`); costs.md |
 | G16 | **fixed** | `--no-go-mod` (`nested_module.sh` prints 42) |
-| G17 | **fixed** | `HashMap.Equal`, `rt.MapEqual`; `==` documented |
-| G18 | **documented** | guide.md |
-| G19 | **documented** | guide.md (rejecting collisions at elaboration time is left open) |
+| G17 | **fixed** (2026-12-06) | `rt.HashMap` holds a `[0]func()`: `==` on it, or on a struct holding it, does not compile; `Equal`, `rt.MapEqual` compare entries |
+| G18 | **fixed** (2026-12-06) | an exported function whose result may hold a slice (a slice, a function or a type parameter in its result type) copies the slices it is passed (`TestGoHostSliceCopied`) |
+| G19 | **fixed** (2026-12-06) | deterministic names with a gen-time warning naming the Lean declarations: `AuditFn` (function next to a type), `Shape_Circle`, `Type_Codec`, same-kind collisions numbered in Lean-name order, subscripts as digits; unresolvable collisions are an error; the warnings are snapshot in `tests/errors/GoNames.txt` (`Fixtures/GoNames.lean`) |
 | G20 | **not fixed** | style only |
 
 The tests in `driver/` that failed on purpose now pass for G4 and G10
 (`TestZeroValueEncode`, `TestInvalidEnumEncode`, `TestInvalidChar`,
-`TestNilUnionPanics`) and G2 (`TestDeepParseCrash`); `TestInvalidUTF8`
-(G14, arguments), `TestDeepRecursion` (G11), `TestHostMutatesSlice`
-(G18), `TestEncodingJSON` (G12: unions, and `Option` now an error) and
-`TestMapEquality` (G17: `==` still compares versions) still fail, by
-design. `patch_generic.sh` is gone: G1 needs no hand patch.
+`TestNilUnionPanics`) and G2 (`TestDeepParseCrash`); `TestEncodingJSON`
+(G12: unions, and `Option` now an error) still fails, by design. The
+fixes of 2026-12-06 (G10, G11, G14, G17, G18, G19) are tested in
+tests/go/gohost_test.go (Fixtures/GoHost.lean); the driver tests written
+against the old API (`TestInvalidUTF8`, `TestDeepRecursion`,
+`TestHostMutatesSlice`, `TestMapEquality`, the enum conversions) need
+porting to it (not done: the driver is not part of bin/test). `patch_generic.sh` is gone: G1 needs no hand patch.
 
 ## How to run
 
@@ -441,6 +443,23 @@ flags it. Also `Nat.String()` on small values uses `fmt.Sprint`: 106 ns
 vs 42 ns for `strconv.FormatUint` (golangci-lint `perfsprint`).
 - Responsible: `runtime/go/rt/rt.go:38-67` (representation, `Big()`),
   `:99` (`String`).
+- **Fixed (2026-12-06):** a big value's string now holds the memory of its
+  `[]big.Word` (little-endian, normalized; `Int` keeps its sign in `small`),
+  viewed in place as an operand (`SetBits` over `unsafe.Slice`; math/big
+  never writes an operand) and taken over from the result without a copy.
+  `String` on small values uses `strconv`. Same benchmark, arm64, 2 cores
+  (numbers vary ±15% between runs):
+
+  | | ns/op | B/op | allocs/op |
+  |---|---|---|---|
+  | `rt.Nat` before | 58,563,419–66,512,843 | 95,600,091 | 139,357 |
+  | `rt.Nat` after | 15,576,629–22,565,036 | 19,253,403 | 19,912 |
+  | `*big.Int`, new result per `Add` | 19,120,446–22,128,425 | 19,897,801 | 40,003 |
+  | `*big.Int`, in place | 1,311,319–1,693,155 | 84,272 | 92 |
+
+  What is left is immutability's own cost (one new result per operation),
+  the same as `math/big` used without reuse. `Nat.String()` on a small
+  value: 144–182 → 74–81 ns/op; `Low64` of a big value 7–8.5 → 3 ns/op.
 - Fix: avoid the double conversion on big values, e.g. hold an immutable
   `*big.Int` (never mutated after construction) next to the canonical
   string, building the string only when the value is compared with `==`

@@ -59,6 +59,31 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   (`rt.setArgChecks("deep")`); a `default: return rt.badTag(…)` in every
   union/enum `switch` makes an unchecked element with a bad tag a named
   error anyway.
+- **Go: checking what the host passes in (2026-12-06).** audit/go G10,
+  G11, G14, G17, G18, G19. Exported functions now check strings, runes,
+  `nil` unions and `Nat53`/`Int53`, nested, and copy slices their result
+  may keep; to keep calls inside generated code free of the check, an
+  exported function that needs it is a wrapper over an unexported
+  implementation, which calls from the same package use. Measured
+  (`Tree.full 4 8`, 87,381 nodes, arm64): the check of a tree is 2.4 ms
+  (27 ns a node) and allocates nothing, against 2.8 ms for `Tree.depth`
+  itself. The first version allocated 4 MB per check: a type switch arm
+  returning its binder `v` boxes a new interface value, so the check must
+  return the original `x` when nothing changed. gofmt splits a one-line
+  function literal that holds another literal or runs past about 100
+  characters, so the helpers take `func(T, string) T` and are passed by
+  name instead of wrapped in literals. Recursion left on the goroutine's
+  stack counts its depth and hops to a new goroutine every 4,096 calls
+  (Go's stack overflow is a fatal error, not a panic, and its 1 GB limit is
+  per goroutine): about 10% on a wide tree, and on a 20,000-deep path the
+  new goroutines' stack growth costs about 70 ns a level against a stack
+  already grown; 900,000 levels deep returns Lean's answer in 0.9 s.
+  Enums became structs with an unexported tag (the zero value is the first
+  constructor): no conversion makes an invalid one, which removes their
+  check. Name collisions: an error for a function named like a type would
+  have rejected `Examples.RaftKit.audit` and six fixtures, so it is a
+  rename (`AuditFn`) with a warning instead, and numbering follows the Lean
+  names, not declaration order.
 - **The corpus is incremental (2026-12-06).** bin/corpus caches every
   step under the SHA-256 of its inputs (corpus/cache.mjs). Measured on 2
   cores (aarch64): cold, as 4 sequential shards, 596+592+636+634 s; warm
@@ -118,6 +143,27 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   `Proxy` cannot be cloned) instead of returning `{}`. Measured with 100k
   `mapInsert`s (median of 5): overwriting 10 keys 23.8 → 25.8 ms, a
   growing map 68 → 82 ms (noisy: 71–94), lookups unchanged.
+- **Go big numbers kept as words, in place (2026-12-06).** `rt.Nat` and
+  `rt.Int` kept a value ≥ 2^64 as big-endian bytes in a string, so every
+  operation built two `big.Int`s (copy + `SetBytes`) and copied the result
+  back (`Bytes()` + `string`): 40× slower than `math/big`, 1,000× the
+  allocation (audit/go G15). The string now holds the memory of the
+  normalized `[]big.Word` (`unsafe.String`/`unsafe.Slice`), which is still
+  one representation per value, so `==` and map keys work unchanged; an
+  operand is a `big.Int` viewed over it with `SetBits` (math/big never writes
+  an operand, and a fresh result never aliases one) and a result's words
+  become the new string. Only strings made that way are viewed (word
+  alignment). `Int` keeps its sign in `small` (±1) so the words stay aligned,
+  and `ToInt`/`NatAbs` share a big magnitude between `Nat` and `Int`. A
+  result whose buffer is much larger than its words (a small difference of
+  big numbers) is copied, so it cannot pin the buffer. Two traps on the way:
+  a `[2]big.Word` stack buffer for small operands escapes (math/big's
+  parameters leak to the heap) and cost two allocations per call even when
+  unused; and `bin/gen --help` runs `bin/gen`. Fibonacci(20,000) now costs
+  what `math/big` costs with a new result per `Add`: one allocation per
+  operation, the price of immutability. Checked with `-d=checkptr` and
+  `-race` against math/big on ±2^31..2^200 boundaries (not run on a 32-bit
+  target; it compiles for arm and 386).
 - **Generated code is no longer committed (2026-12-06).** The trees under
   `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
   Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and

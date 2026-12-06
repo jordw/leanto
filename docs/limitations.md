@@ -307,16 +307,22 @@ hit the first two items below.
     except where `rt.option_map` and the like get an `Option` of a union
     type: mypy solves `A | None` against `B | C | None` as `A = object`.
 - **Go host values** ([guide.md](guide.md#go-values-the-host-makes)):
-  enums are `string` types and unions interfaces, so a conversion
-  (`Color("purple")`) or a zero value (a union field left `nil`) is no Lean
-  value; generated code panics with `*rt.InvalidValueError` when it meets
-  one. Strings and runes from the host must be valid UTF-8 and scalar
-  values (not checked on entry). Slices passed in are kept, not copied.
-  `==` on maps compares versions. Exported names that collide are
-  numbered (`FooBar2`). Recursion through a lambda stays on the
-  goroutine's stack and ends the process (Go's stack limit is not a panic)
-  around 10^6–10^7 levels deep; tree recursion over a recursive type and
-  mutual recursion run as a loop past a depth of 200.
+  enums are sealed structs (no conversion makes a value that is no
+  constructor; the zero value is the first constructor); exported
+  functions check strings, runes, `nil` unions and `Nat53`/`Int53` in
+  their arguments, nested too, and panic with `*rt.InvalidValueError`
+  naming the argument, but do not look under a type parameter; the check
+  is O(size of the argument) on every call from the host. Slices are
+  copied on entry only when the result may keep them. `rt.HashMap` is not
+  comparable. Colliding exported names are renamed deterministically
+  (`AuditFn`, `Shape_Circle`, `FooBar2` in Lean-name order) with a
+  warning. Recursion left on the goroutine's stack continues on a new
+  goroutine every 4,096 calls and panics with `*rt.DepthError` past
+  `rt.MaxDepth` (1,000,000) instead of ending the process; a chain of
+  closures that escaped the calls that made them counts as deep. A chain
+  of closures calling closures (no generated function in a cycle, such as
+  a continuation built in a loop and then applied) is not counted and can
+  still exhaust the stack.
 
 ### Ruby
 

@@ -83,7 +83,7 @@ func TestSemver(t *testing.T) {
 		}
 	}
 	for _, c := range vs.Compare {
-		if got := string(semver.VersionCompare(semverParsed(t, c.A), semverParsed(t, c.B))); got != c.Result {
+		if got := semver.VersionCompare(semverParsed(t, c.A), semverParsed(t, c.B)).String(); got != c.Result {
 			t.Errorf("%s vs %s: got %s, want %s", c.A, c.B, got, c.Result)
 		}
 	}

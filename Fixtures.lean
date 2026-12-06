@@ -26,6 +26,7 @@ import Fixtures.JsonNames
 import Fixtures.Fuzz
 import Fixtures.HostStep
 import Fixtures.HostBoundary
+import Fixtures.GoHost
 
 /-!
 # Fixtures: every test input
