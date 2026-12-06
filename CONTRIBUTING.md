@@ -40,10 +40,10 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 | `bin/` | `dev` (run anything in the dev container), `test`, `gen` (generate the test trees), `gen-diff` (compare generated code with another revision's), `fuzz` (differential fuzzing, tests/fuzz/), `corpus`, `release` (a standalone binary and the npm runtime tarball) |
 | `docs/` | design, findings, and what every primitive costs (`costs.md`) |
 
-## The bar: `bin/test`, twice
+## The bar: `bin/test`
 
-Every change must pass `bin/test`, twice in a row (the second run catches
-anything the first one wrote). It:
+Every change must pass `bin/test` on a clean tree, and CI runs it again on
+every push. It:
 
 - builds everything, which also runs `@[leanto]`'s elaboration-time checks and
   the `#guard_msgs` expectations in `Fixtures/Unsupported.lean`;
