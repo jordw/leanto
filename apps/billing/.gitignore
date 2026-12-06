@@ -1,4 +1,3 @@
 /.lake/
 /check/rs/gen/
 /check/rs/target/
-/check/rs/Cargo.lock

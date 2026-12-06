@@ -7,6 +7,18 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Each CI lane starts with an empty Cargo registry (2026-12-06).** Once
+  the lanes ran as separate CI jobs, lane apps failed on billing's Rust
+  check (`no matching package named serde_json`, offline). Before, the
+  sequential bin/test had built tests/rs (`--locked`, networked) earlier on
+  the same machine, which happened to leave the crates in the registry;
+  billing's check crate has the only dependency (serde_json) no other crate
+  has, and no lock. Every Rust build that runs `--offline` must be preceded,
+  in its own lane, by a networked `--locked` step over a committed lock
+  covering it: tests/rs's lock covers lane rs's `--offline` crates (plainrs,
+  ...) and fuzz's build; billing's check crate now has its own lock and
+  `cargo fetch --locked`. `LEANTO_DEV_CARGO_VOLUME=fresh-$RANDOM bin/test
+  --full --no-build-checks --lang <lane>` reproduces CI's empty registry.
 - **Where bin/test's time goes, and running it in lanes (2026-12-06).**
   Measured on a 2-core, 4 GB machine. One `leanto` process importing
   Fixtures maps 1.6 GB, but only ~95 MB of it is anonymous: the rest is the

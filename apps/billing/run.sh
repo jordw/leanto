@@ -77,9 +77,13 @@ fi
 
 if on rs; then
   echo "== billing: Rust (clippy -D warnings, conformance)"
+  # check/rs/Cargo.lock's crates (serde_json, ...) into Cargo's registry: the
+  # one networked step, so a clean machine (CI's empty registry) has them;
+  # --locked fails if the lock no longer fits Cargo.toml or the generated crate
+  (cd check/rs && cargo fetch -q --locked)
   (cd check/rs && CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" \
-    cargo clippy -q --offline -p billing -- -D warnings &&
-    CARGO_TARGET_DIR=/work/.lake/rs-target cargo test -q --offline)
+    cargo clippy -q --locked --offline -p billing -- -D warnings &&
+    CARGO_TARGET_DIR=/work/.lake/rs-target cargo test -q --locked --offline)
 fi
 
 echo "billing: all checks passed"
