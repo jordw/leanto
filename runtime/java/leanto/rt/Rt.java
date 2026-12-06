@@ -208,55 +208,7 @@ public final class Rt {
     return new Frozen<>(new ArrayList<>(xs));
   }
 
-  /** {@link #inList} of a list whose elements may be host lists or maps ({@code in}). */
-  public static <A> List<A> inList(List<A> xs, java.util.function.UnaryOperator<A> in) {
-    if (xs instanceof Frozen || xs instanceof Owned) return xs;
-    ArrayList<A> out = new ArrayList<>(xs.size());
-    boolean same = IMMUTABLE.contains(xs.getClass());
-    for (A x : xs) {
-      A y = in.apply(x);
-      same &= y == x;
-      out.add(y);
-    }
-    return same ? xs : new Frozen<>(out);
-  }
-
-  /** {@link #inList} for a map. */
-  public static <K, V> Map<K, V> inMap(Map<K, V> m) {
-    if (m instanceof PMap || IMMUTABLE.contains(m.getClass())) return m;
-    return PMap.of(new HashMap<>(m));
-  }
-
-  /** {@link #inMap} of a map whose keys or values may be host lists or maps. */
-  public static <K, V> Map<K, V> inMap(Map<K, V> m, java.util.function.UnaryOperator<K> k, java.util.function.UnaryOperator<V> v) {
-    if (m instanceof PMap) return m;
-    HashMap<K, V> out = new HashMap<>();
-    boolean same = IMMUTABLE.contains(m.getClass());
-    for (Map.Entry<K, V> e : m.entrySet()) {
-      K k2 = k.apply(e.getKey());
-      V v2 = v.apply(e.getValue());
-      same &= k2 == e.getKey() && v2 == e.getValue();
-      out.put(k2, v2);
-    }
-    return same ? m : PMap.of(out);
-  }
-
-  /** An {@code Option} of a list or map from host code. */
-  public static <A> Optional<A> inOption(Optional<A> o, java.util.function.UnaryOperator<A> in) {
-    if (o.isEmpty()) return o;
-    A y = in.apply(o.get());
-    return y == o.get() ? o : Optional.of(y);
-  }
-
-  /** A pair holding a list or map from host code. */
-  public static <A, B> Pair<A, B> inPair(Pair<A, B> p, java.util.function.UnaryOperator<A> a, java.util.function.UnaryOperator<B> b) {
-    A x = a.apply(p.fst());
-    B y = b.apply(p.snd());
-    return x == p.fst() && y == p.snd() ? p : new Pair<>(x, y);
-  }
-
-  /** An {@code Except} holding a list or map from host code. */
-  public static <E, A> Result<E, A> inResult(Result<E, A> r, java.util.function.UnaryOperator<E> e, java.util.function.UnaryOperator<A> a) {
+  private static <E, A> Result<E, A> inResult(Result<E, A> r, java.util.function.UnaryOperator<E> e, java.util.function.UnaryOperator<A> a) {
     return switch (r) {
       case Result.Ok<E, A>(A x) -> {
         A y = a.apply(x);
@@ -269,6 +221,512 @@ public final class Rt {
     };
   }
 
+  // Values at the boundary with host code (docs/guide.md, "Values your code passes in"):
+  // a `@[leanto]` function checks its arguments, and a public record its
+  // components, against their Lean types, which Java's cannot express (a
+  // `Nat` is a `BigInteger`, a `UInt8` a `long`, a `Char` an `int`, and any
+  // reference may be null). A value outside its Lean type throws (null: a
+  // NullPointerException; otherwise an IllegalArgumentException) naming
+  // where it was passed (`what`), instead of giving a result Lean cannot.
+  // Lists and maps leanto built are trusted (their elements were checked
+  // when they came in): their check is O(1); a host list is checked once, as
+  // it is copied (or, immutable, wrapped).
+
+  private static NullPointerException isNull(String what) {
+    return new NullPointerException(what + " is null (Lean values are never null)");
+  }
+
+  private static IllegalArgumentException notIn(String what, Object v, String type) {
+    return new IllegalArgumentException(what + ": " + v + " is not a " + type);
+  }
+
+  /** A reference that must not be null (every Lean value). */
+  public static <A> A inSome(A x, String what) {
+    if (x == null) throw isNull(what);
+    return x;
+  }
+
+  /** A {@code Nat}: not negative. */
+  public static BigInteger inNat(BigInteger x, String what) {
+    if (x == null) throw isNull(what);
+    if (x.signum() < 0) throw notIn(what, x, "Nat (it is negative)");
+    return x;
+  }
+
+  /** A {@code Fin n}: a {@code Nat} below {@code n}. */
+  public static BigInteger inFin(BigInteger x, BigInteger n, String what) {
+    if (x == null) throw isNull(what);
+    if (x.signum() < 0 || x.compareTo(n) >= 0) throw notIn(what, x, "Fin " + n);
+    return x;
+  }
+
+  /** A {@code UInt8}, {@code UInt16} or {@code UInt32} ({@code bits}): in [0, 2^bits). */
+  public static long inUInt(long x, int bits, String what) {
+    if (bits < 64 && (x >>> bits) != 0) throw notIn(what, x, "UInt" + bits);
+    return x;
+  }
+
+  /** {@link #inUInt(long, int, String)} of a boxed value. */
+  public static Long inUInt(Long x, int bits, String what) {
+    if (x == null) throw isNull(what);
+    inUInt(x.longValue(), bits, what);
+    return x;
+  }
+
+  /** A {@code Char}: a Unicode scalar value (not a surrogate, at most U+10FFFF). */
+  public static int inChar(int c, String what) {
+    if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
+      throw notIn(what, "U+" + Integer.toHexString(c).toUpperCase(java.util.Locale.ROOT), "Char (a Unicode scalar value)");
+    }
+    return c;
+  }
+
+  /** {@link #inChar(int, String)} of a boxed value. */
+  public static Integer inChar(Integer c, String what) {
+    if (c == null) throw isNull(what);
+    inChar(c.intValue(), what);
+    return c;
+  }
+
+  /** A {@code Leanto.Nat53} ({@code signed} false) or {@code Int53}: magnitude at most 2^53 - 1. */
+  public static long in53(long x, boolean signed, String what) {
+    if (x > MAX53 || x < (signed ? -MAX53 : 0)) throw notIn(what, x, signed ? "Int53" : "Nat53");
+    return x;
+  }
+
+  /** {@link #in53(long, boolean, String)} of a boxed value. */
+  public static Long in53(Long x, boolean signed, String what) {
+    if (x == null) throw isNull(what);
+    in53(x.longValue(), signed, what);
+    return x;
+  }
+
+  // strings checked lately, by identity: a record updated in a loop passes
+  // the same String again (a race only loses an entry: Strings are immutable)
+  private static final String[] CHECKED = new String[64];
+
+  /** A {@code String}: Lean's are UTF-8, so a Java string with a lone surrogate is none. */
+  public static String inString(String s, String what) {
+    if (s == null) throw isNull(what);
+    int n = s.length();
+    if (n <= 32) {
+      checkScalars(s, what);
+      return s;
+    }
+    int slot = System.identityHashCode(s) & (CHECKED.length - 1);
+    if (CHECKED[slot] == s) return s;
+    checkScalars(s, what);
+    CHECKED[slot] = s;
+    return s;
+  }
+
+  private static void checkScalars(String s, String what) {
+    int n = s.length();
+    for (int i = 0; i < n; i++) {
+      char c = s.charAt(i);
+      if (Character.isSurrogate(c)) {
+        if (Character.isHighSurrogate(c) && i + 1 < n && Character.isLowSurrogate(s.charAt(i + 1))) {
+          i++;
+          continue;
+        }
+        throw new IllegalArgumentException(what + ": a string with a lone surrogate (U+"
+            + Integer.toHexString(c).toUpperCase(java.util.Locale.ROOT) + " at index " + i
+            + ") is not a Lean String (valid UTF-8)");
+      }
+    }
+  }
+
+  /** A list from host code, its elements checked and kept or copied by {@code in}. */
+  public static <A> List<A> inList(List<A> xs, java.util.function.UnaryOperator<A> in, String what) {
+    if (xs == null) throw isNull(what);
+    if (xs instanceof Frozen || xs instanceof Owned) return xs;
+    ArrayList<A> out = new ArrayList<>(xs.size());
+    boolean same = IMMUTABLE.contains(xs.getClass());
+    for (A x : xs) {
+      A y = in.apply(x);
+      same &= y == x;
+      out.add(y);
+    }
+    // an immutable list, checked: wrapped (O(1)) so that it is not checked again
+    return new Frozen<>(same ? xs : out);
+  }
+
+  /** {@link #inList(List, java.util.function.UnaryOperator, String)} of elements checked for null only. */
+  public static <A> List<A> inList(List<A> xs, String what) {
+    return inList(xs, x -> inSome(x, what), what);
+  }
+
+  /** A {@code Vector α n} from host code: exactly {@code n} elements. */
+  public static <A> List<A> inVector(List<A> xs, long n, java.util.function.UnaryOperator<A> in, String what) {
+    List<A> ys = inList(xs, in, what);
+    if (ys.size() != n) {
+      throw new IllegalArgumentException(what + ": a list of " + ys.size() + " elements is not a Vector of " + n);
+    }
+    return ys;
+  }
+
+  /** A map from host code, its keys and values checked and kept or copied. */
+  public static <K, V> Map<K, V> inMap(Map<K, V> m, java.util.function.UnaryOperator<K> k, java.util.function.UnaryOperator<V> v, String what) {
+    if (m == null) throw isNull(what);
+    if (m instanceof PMap) return m;
+    HashMap<K, V> out = new HashMap<>();
+    for (Map.Entry<K, V> e : m.entrySet()) out.put(k.apply(e.getKey()), v.apply(e.getValue()));
+    return PMap.of(out);
+  }
+
+  /** An {@code Option} from host code. */
+  public static <A> Optional<A> inOption(Optional<A> o, java.util.function.UnaryOperator<A> in, String what) {
+    if (o == null) throw isNull(what);
+    if (o.isEmpty()) return o;
+    A y = in.apply(o.get());
+    return y == o.get() ? o : Optional.of(y);
+  }
+
+  /** A pair from host code. */
+  public static <A, B> Pair<A, B> inPair(Pair<A, B> p, java.util.function.UnaryOperator<A> a, java.util.function.UnaryOperator<B> b, String what) {
+    if (p == null) throw isNull(what);
+    A x = a.apply(p.fst());
+    B y = b.apply(p.snd());
+    return x == p.fst() && y == p.snd() ? p : new Pair<>(x, y);
+  }
+
+  /** An {@code Except} from host code. */
+  public static <E, A> Result<E, A> inResult(Result<E, A> r, java.util.function.UnaryOperator<E> e, java.util.function.UnaryOperator<A> a, String what) {
+    if (r == null) throw isNull(what);
+    return inResult(r, e, a);
+  }
+
+  /**
+   * A value of a type parameter from host code ({@code A} in {@code Box<A>}): its Lean type is not
+   * known here (Java erases it), so only what every Lean value satisfies is checked (not null), and
+   * the lists and maps it holds, at any depth, are kept or copied by their run-time class.
+   */
+  @SuppressWarnings("unchecked")
+  public static <A> A inAny(A x, String what) {
+    if (x == null) throw isNull(what);
+    Object y = switch (x) {
+      case Frozen<?> f -> f;
+      case Owned<?> o -> o;
+      case PMap<?, ?> m -> m;
+      case List<?> xs -> inList((List<Object>) xs, e -> inAny(e, what), what);
+      case Map<?, ?> m -> inMap((Map<Object, Object>) m, k -> inAny(k, what), v -> inAny(v, what), what);
+      case Optional<?> o -> inOption((Optional<Object>) o, e -> inAny(e, what), what);
+      case Pair<?, ?> p -> inPair((Pair<Object, Object>) p, e -> inAny(e, what), e -> inAny(e, what), what);
+      case Result<?, ?> r -> inResult((Result<Object, Object>) r, e -> inAny(e, what), e -> inAny(e, what), what);
+      default -> x;
+    };
+    return (A) y;
+  }
+
+  // equals, hashCode and toString of recursive types (audit/java D1): the
+  // records of a recursive type (and of the types recursive with it) override
+  // the methods the JVM generates, which recurse once per level and overflow
+  // the stack on a value a few thousand levels deep (a HashSet of them, a
+  // log line), with these loops over an explicit stack. They agree with the
+  // generated ones: equal components (lists element by element, maps entry
+  // by entry), the same hash for equal values, and the same text.
+
+  /** A record of a recursive type: its components, in order. */
+  public interface Deep {
+    /** The record's components, in declaration order. */
+    Object[] leanto$components();
+  }
+
+  /** A stack of objects that may hold null. */
+  private static final class Work {
+    private Object[] a = new Object[32];
+    private int n;
+
+    void push(Object x) {
+      if (n == a.length) a = java.util.Arrays.copyOf(a, n * 2);
+      a[n++] = x;
+    }
+
+    Object pop() {
+      Object x = a[--n];
+      a[n] = null;
+      return x;
+    }
+
+    boolean isEmpty() {
+      return n == 0;
+    }
+  }
+
+  /** {@code a.equals(b)} for a record of a recursive type, without recursion. */
+  public static boolean deepEquals(Deep a, Object b) {
+    Work w = new Work();
+    w.push(a);
+    w.push(b);
+    while (!w.isEmpty()) {
+      Object y = w.pop();
+      Object x = w.pop();
+      if (x == y) continue;
+      if (x == null || y == null) return false;
+      switch (x) {
+        case Deep dx -> {
+          if (x.getClass() != y.getClass()) return false;
+          Object[] fx = dx.leanto$components();
+          Object[] fy = ((Deep) y).leanto$components();
+          for (int i = fx.length - 1; i >= 0; i--) {
+            w.push(fx[i]);
+            w.push(fy[i]);
+          }
+        }
+        case List<?> lx -> {
+          if (!(y instanceof List<?> ly) || lx.size() != ly.size()) return false;
+          java.util.Iterator<?> ix = lx.iterator();
+          java.util.Iterator<?> iy = ly.iterator();
+          while (ix.hasNext()) {
+            w.push(ix.next());
+            w.push(iy.next());
+          }
+        }
+        case Optional<?> ox -> {
+          if (!(y instanceof Optional<?> oy) || ox.isPresent() != oy.isPresent()) return false;
+          if (ox.isPresent()) {
+            w.push(ox.get());
+            w.push(oy.get());
+          }
+        }
+        case Pair<?, ?> px -> {
+          if (!(y instanceof Pair<?, ?> py)) return false;
+          w.push(px.fst());
+          w.push(py.fst());
+          w.push(px.snd());
+          w.push(py.snd());
+        }
+        case Result.Ok<?, ?> rx -> {
+          if (!(y instanceof Result.Ok<?, ?> ry)) return false;
+          w.push(rx.value());
+          w.push(ry.value());
+        }
+        case Result.Err<?, ?> rx -> {
+          if (!(y instanceof Result.Err<?, ?> ry)) return false;
+          w.push(rx.error());
+          w.push(ry.error());
+        }
+        case Map<?, ?> mx -> {
+          if (!(y instanceof Map<?, ?> my) || mx.size() != my.size()) return false;
+          for (Map.Entry<?, ?> e : mx.entrySet()) {
+            Object k = e.getKey();
+            if (!my.containsKey(k)) return false;
+            w.push(e.getValue());
+            w.push(my.get(k));
+          }
+        }
+        default -> {
+          if (!x.equals(y)) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /** {@code a.hashCode()} for a record of a recursive type, without recursion. */
+  public static int deepHash(Deep a) {
+    return hashOf(a);
+  }
+
+  private static int hashOf(Object a) {
+    Work w = new Work();
+    w.push(a);
+    int h = 17;
+    while (!w.isEmpty()) {
+      Object x = w.pop();
+      int k;
+      switch (x) {
+        case null -> k = 0;
+        case Deep d -> {
+          k = x.getClass().getName().hashCode();
+          for (Object c : d.leanto$components()) w.push(c);
+        }
+        case List<?> l -> {
+          k = 0x51ed27 + l.size();
+          for (Object e : l) w.push(e);
+        }
+        case Optional<?> o -> {
+          k = o.isPresent() ? 0x3c6ef3 : 0x3c6ef2;
+          o.ifPresent(w::push);
+        }
+        case Pair<?, ?> p -> {
+          k = 0x2545f4;
+          w.push(p.fst());
+          w.push(p.snd());
+        }
+        case Result.Ok<?, ?> r -> {
+          k = 0x6a09e6;
+          w.push(r.value());
+        }
+        case Result.Err<?, ?> r -> {
+          k = 0x6a09e7;
+          w.push(r.error());
+        }
+        case Map<?, ?> m -> {
+          // the entries in any order: a sum (each entry's hash its own loop)
+          k = 0x7f4a7c + m.size();
+          for (Map.Entry<?, ?> e : m.entrySet()) {
+            k += hashOf(e.getKey()) ^ hashOf(e.getValue());
+          }
+        }
+        default -> k = x.hashCode();
+      }
+      h = h * 31 + k;
+    }
+    return h;
+  }
+
+  private static final ClassValue<String[]> COMPONENT_NAMES = new ClassValue<>() {
+    @Override
+    protected String[] computeValue(Class<?> c) {
+      java.lang.reflect.RecordComponent[] rc = c.getRecordComponents();
+      String[] out = new String[rc == null ? 0 : rc.length];
+      for (int i = 0; i < out.length; i++) out[i] = rc[i].getName();
+      return out;
+    }
+  };
+
+  /** Text appended as is by {@link #deepString}. */
+  private record Text(String s) {}
+
+  /** {@code a.toString()} for a record of a recursive type (the JVM's format), without recursion. */
+  public static String deepString(Deep a) {
+    StringBuilder out = new StringBuilder();
+    Work w = new Work();
+    w.push(a);
+    while (!w.isEmpty()) {
+      Object x = w.pop();
+      switch (x) {
+        case Text t -> out.append(t.s());
+        case Deep d -> {
+          String[] names = COMPONENT_NAMES.get(x.getClass());
+          Object[] cs = d.leanto$components();
+          out.append(x.getClass().getSimpleName()).append('[');
+          w.push(new Text("]"));
+          for (int i = cs.length - 1; i >= 0; i--) {
+            w.push(cs[i]);
+            w.push(new Text((i > 0 ? ", " : "") + (i < names.length ? names[i] : "?") + "="));
+          }
+        }
+        case List<?> l -> {
+          out.append('[');
+          w.push(new Text("]"));
+          Object[] es = l.toArray();
+          for (int i = es.length - 1; i >= 0; i--) {
+            w.push(es[i]);
+            if (i > 0) w.push(new Text(", "));
+          }
+        }
+        case Optional<?> o -> {
+          if (o.isEmpty()) {
+            out.append("Optional.empty");
+          } else {
+            out.append("Optional[");
+            w.push(new Text("]"));
+            w.push(o.get());
+          }
+        }
+        case Pair<?, ?> p -> {
+          out.append("Pair[fst=");
+          w.push(new Text("]"));
+          w.push(p.snd());
+          w.push(new Text(", snd="));
+          w.push(p.fst());
+        }
+        case Result.Ok<?, ?> r -> {
+          out.append("Ok[value=");
+          w.push(new Text("]"));
+          w.push(r.value());
+        }
+        case Result.Err<?, ?> r -> {
+          out.append("Err[error=");
+          w.push(new Text("]"));
+          w.push(r.error());
+        }
+        case Map<?, ?> m -> {
+          out.append('{');
+          w.push(new Text("}"));
+          List<Map.Entry<?, ?>> es = new ArrayList<>(m.entrySet());
+          for (int i = es.size() - 1; i >= 0; i--) {
+            w.push(es.get(i).getValue());
+            w.push(new Text("="));
+            w.push(es.get(i).getKey());
+            if (i > 0) w.push(new Text(", "));
+          }
+        }
+        case null -> out.append("null");
+        default -> out.append(x);
+      }
+    }
+    return out.toString();
+  }
+
+  // Deep values and the JSON codecs: generated codecs recurse once per level,
+  // so a value nested more deeply than INLINE_LEVELS (of JSON arrays and
+  // objects when decoding, of a recursive type's values when encoding) is
+  // decoded or encoded on a thread of its own with a large stack, whatever
+  // the caller's thread stack (a pool's -Xss512k), up to JsonValue.MAX_DEPTH.
+
+  /** The depth past which {@link Codec#decode} and {@link Codec#encode} move to a large stack. */
+  static final int INLINE_LEVELS = 200;
+
+  /** The stack of a thread decoding or encoding a deep value (reserved, used as needed). */
+  static final long BIG_STACK = 1L << 30;
+
+  /** Thrown by a recursive type's codec past {@link #INLINE_LEVELS} levels, caught by encode. */
+  static final class TooDeep extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+    static final TooDeep INSTANCE = new TooDeep();
+
+    private TooDeep() {
+      super(null, null, false, false);
+    }
+  }
+
+  // per thread: the levels being encoded, and 1 inside Codec.encode (2 on its large stack)
+  private static final ThreadLocal<int[]> ENCODING = ThreadLocal.withInitial(() -> new int[2]);
+
+  static int[] encoding() {
+    return ENCODING.get();
+  }
+
+  /**
+   * {@code task}'s result, computed on a new thread with a {@link #BIG_STACK} stack; its
+   * exception rethrown here; {@code tooDeep}'s if even that stack overflows.
+   */
+  @SuppressWarnings("unchecked")
+  static <T> T onBigStack(java.util.function.Supplier<T> task, java.util.function.Supplier<RuntimeException> tooDeep) {
+    Object[] out = new Object[2];
+    Thread t = new Thread(null, () -> {
+      try {
+        out[0] = task.get();
+      } catch (Throwable e) {
+        out[1] = e;
+      }
+    }, "leanto-deep-value", BIG_STACK);
+    t.setDaemon(true);
+    t.start();
+    boolean interrupted = false;
+    while (true) {
+      try {
+        t.join();
+        break;
+      } catch (InterruptedException e) {
+        interrupted = true;
+      }
+    }
+    if (interrupted) Thread.currentThread().interrupt();
+    switch (out[1]) {
+      case null -> {
+        return (T) out[0];
+      }
+      case StackOverflowError e -> throw tooDeep.get();
+      case RuntimeException e -> throw e;
+      case Error e -> throw e;
+      default -> throw new IllegalStateException((Throwable) out[1]);
+    }
+  }
+
   // Nat and Int
 
   /** `Nat` subtraction truncates at zero: `3 - 5 = 0`. */
@@ -278,12 +736,17 @@ public final class Rt {
 
   /** `Nat` division by zero is zero (`BigInteger.divide` throws). */
   public static BigInteger natDiv(BigInteger a, BigInteger b) {
-    return b.signum() == 0 ? BigInteger.ZERO : a.divide(b);
+    if (b.signum() == 0) return BigInteger.ZERO;
+    // both below 2^63: long division (BigInteger's allocates a MutableBigInteger each time)
+    if (a.bitLength() < 64 && b.bitLength() < 64) return BigInteger.valueOf(a.longValue() / b.longValue());
+    return a.divide(b);
   }
 
   /** `Nat` modulo zero is the dividend. */
   public static BigInteger natMod(BigInteger a, BigInteger b) {
-    return b.signum() == 0 ? a : a.mod(b);
+    if (b.signum() == 0) return a;
+    if (a.bitLength() < 64 && b.bitLength() < 64) return BigInteger.valueOf(a.longValue() % b.longValue());
+    return a.mod(b);
   }
 
   /**

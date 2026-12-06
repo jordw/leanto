@@ -25,11 +25,44 @@ public interface Codec<T> {
     return false;
   }
 
-  /** {@code v} as JSON text. */
+  /**
+   * {@code v} as JSON text. A value of a recursive type nested deeper than the calling thread's
+   * stack would allow is encoded on a thread with a large stack (as {@link #decode} decodes it);
+   * one whose JSON would nest deeper than {@link JsonValue#MAX_DEPTH} levels, which no decoder
+   * would accept, is refused with an {@code IllegalArgumentException}.
+   */
   default String encode(T v) {
-    StringBuilder out = new StringBuilder();
-    encodeInto(v, out);
-    return out.toString();
+    int[] st = Rt.encoding();
+    if (st[1] != 0) {
+      // inside an encode already (a codec calling encode)
+      StringBuilder out = new StringBuilder();
+      encodeInto(v, out);
+      return out.toString();
+    }
+    st[1] = 1;
+    try {
+      StringBuilder out = new StringBuilder();
+      encodeInto(v, out);
+      return out.toString();
+    } catch (Rt.TooDeep e) {
+      // past Rt.INLINE_LEVELS levels of a recursive type: again, on a large stack
+      String text = Rt.onBigStack(() -> {
+        int[] big = Rt.encoding();
+        big[1] = 2;
+        StringBuilder out = new StringBuilder();
+        encodeInto(v, out);
+        return out.toString();
+      }, () -> new IllegalArgumentException(
+          "the value is nested too deeply to encode on this JVM's stack"));
+      if (JsonValue.nesting(text) > JsonValue.MAX_DEPTH) {
+        throw new IllegalArgumentException("the value's JSON would nest more than " + JsonValue.MAX_DEPTH
+            + " arrays and objects, which the decoders refuse");
+      }
+      return text;
+    } finally {
+      st[0] = 0;
+      st[1] = 0;
+    }
   }
 
   /**
@@ -38,7 +71,35 @@ public interface Codec<T> {
    * @throws DecodeError naming the JSON path of the first malformed value
    */
   default T decode(String text) {
-    return decodeValue(JsonValue.parse(text), "$");
+    JsonValue.Parsed p = JsonValue.parseDepth(text);
+    // the codecs recurse once per level: a deep document decodes on a large stack
+    if (p.depth() <= Rt.INLINE_LEVELS) return decodeValue(p.value(), "$");
+    return Rt.onBigStack(() -> decodeValue(p.value(), "$"), () -> new DecodeError("$",
+        "nested too deeply to decode on this JVM's stack (" + p.depth() + " arrays and objects)"));
+  }
+
+  /**
+   * The codec of a recursive type: {@link #of}, counting the levels it encodes so that {@link
+   * #encode} can move a deep value to a large stack.
+   */
+  static <T> Codec<T> ofRecursive(BiConsumer<T, StringBuilder> enc, BiFunction<JsonValue, String, T> dec) {
+    return new Codec<T>() {
+      @Override
+      public void encodeInto(T v, StringBuilder out) {
+        int[] st = Rt.encoding();
+        if (st[1] == 1 && ++st[0] > Rt.INLINE_LEVELS) throw Rt.TooDeep.INSTANCE;
+        try {
+          enc.accept(v, out);
+        } finally {
+          if (st[1] == 1) st[0]--;
+        }
+      }
+
+      @Override
+      public T decodeValue(JsonValue j, String path) {
+        return dec.apply(j, path);
+      }
+    };
   }
 
   /** The codec of an encoder and a decoder. */

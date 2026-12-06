@@ -1,6 +1,7 @@
 import Lean
 import Leanto.IR
 import Leanto.Backend.Common
+import Leanto.Own
 
 /-!
 # Java backend
@@ -213,6 +214,15 @@ structure Ctx where
   /-- The package of the generated `Fn{k}` interfaces (k > 6): under the
   prefix whenever there is one (they are generated, not in the runtime jar). -/
   fnPkg : String := "leanto.rt"
+  /-- Exported functions whose arguments are checked (`hostIn`): a public
+  entry that checks them and calls the body, printed as this function, which
+  generated code calls instead (`splitEntries`). -/
+  entries : Std.HashMap Name Name := {}
+  /-- The access of each such body: other modules may call it. -/
+  bodyAccess : Std.HashMap Name String := {}
+  /-- Types on a cycle of types (`recursiveTypes`): their records override
+  `equals`, `hashCode` and `toString` with loops (`Rt.Deep`). -/
+  deep : Std.HashSet Name := {}
 
 structure St where
   requires : Std.HashSet Name := {}
@@ -433,6 +443,8 @@ partial def primitive (e : IR.Expr) : PM Bool := do
   | .lit _ => return true
   | .prim op _ => return (uintOp? op).isSome || op == "n53_lit" || op == "i53_lit" || op.startsWith "bool_" || op.endsWith "_eq"
       || op.endsWith "_lt" || op.endsWith "_le"
+      -- `Rt.charOfNat` returns an `int` (`(int)` before it is a redundant cast: -Xlint)
+      || op == "char_of_nat"
   | .call f _ => return match (← read).sigs[f]? with
       | some (_, .var _) => false
       | _ => true
@@ -1237,7 +1249,9 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
           pure ([s!"return switch ({call}) \{"] ++ darms.flatten ++ ["};"])
       pure (["switch (v) {"] ++ arms.flatten ++ ["}"], s!"var o = {cs}.decodeObject(j, path, {what});" :: dec)
   -- `Codec.of(encoder, decoder)`, its first line unindented
-  let build := s!"{codecT}.of(\n" ++ ind 2 ["(v, out) -> {"] ++ ind 3 enc ++ ind 2 ["},", "(j, path) -> {"] ++
+  -- a recursive type's counts its levels (`Codec.encode` moves a deep value to a large stack)
+  let ofFn := if ctx.deep.contains d.name then "ofRecursive" else "of"
+  let build := s!"{codecT}.{ofFn}(\n" ++ ind 2 ["(v, out) -> {"] ++ ind 3 enc ++ ind 2 ["},", "(j, path) -> {"] ++
     ind 3 dec ++ ind 2 ["});"]
   let doc := s!"{pad}/** JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5). */\n"
   if !ps.isEmpty then
@@ -1262,54 +1276,137 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
 def typeParams (ps : List String) : PM String := do
   if ps.isEmpty then return "" else return s!"<{", ".intercalate (← ps.mapM typeVar)}>"
 
-/-- How a value of type `t` that host code passes in is kept or copied
-(`Rt.inList`, `Rt.inMap`…), so that the host changing its own list or map
-afterwards cannot change a Lean value (a `@[leanto]` function's parameters,
-a record's components); `none` when the type holds no list or map outside
-a record (records copy their own components). A list leanto built is kept as
-is: the check is O(1). Type variables and function values are not
-followed (docs/guide.md). -/
-partial def hostIn (t : Ty) (depth : Nat := 0) : PM (Option (String → String)) := do
-  let x := s!"in${depth}"
-  let lam (t : Ty) : PM String := do
-    match ← hostIn t (depth + 1) with
-    | some f => pure s!"{x} -> {f x}"
-    | none => pure s!"{x} -> {x}"
-  let rtc ← rt ""
-  match t with
-  | .list a | .array a =>
-    if (← hostIn a (depth + 1)).isNone then return some fun e => s!"{rtc}inList({e})"
-    let l ← lam a
-    return some fun e => s!"{rtc}inList({e}, {l})"
-  | .map k v =>
-    if (← hostIn k (depth + 1)).isNone && (← hostIn v (depth + 1)).isNone then
-      return some fun e => s!"{rtc}inMap({e})"
-    let (lk, lv) := (← lam k, ← lam v)
-    return some fun e => s!"{rtc}inMap({e}, {lk}, {lv})"
-  | .option a =>
-    if (← hostIn a (depth + 1)).isNone then return none
-    let l ← lam a
-    return some fun e => s!"{rtc}inOption({e}, {l})"
-  | .prod a b =>
-    if (← hostIn a (depth + 1)).isNone && (← hostIn b (depth + 1)).isNone then return none
-    let (la, lb) := (← lam a, ← lam b)
-    return some fun e => s!"{rtc}inPair({e}, {la}, {lb})"
-  | .except e a =>
-    if (← hostIn e (depth + 1)).isNone && (← hostIn a (depth + 1)).isNone then return none
-    let (le, la) := (← lam e, ← lam a)
-    return some fun v => s!"{rtc}inResult({v}, {le}, {la})"
-  | _ => return none
+/-- What a value host code passes in needs at the boundary (`hostIn`). -/
+inductive HostIn where
+  /-- Nothing: a primitive whose every value is a Lean value (`long` for `UInt64`). -/
+  | nothing
+  /-- Only not to be null. -/
+  | nonNull
+  /-- `f e` checks `e` (and copies the lists and maps in it). -/
+  | fn (f : String → String)
 
-/-- The compact constructor of a record whose components need `hostIn`
-(empty if none do). -/
-def compactCtor (name acc : String) (fs : List Field) (pad : String) : PM String := do
+instance : Inhabited HostIn := ⟨.nothing⟩
+
+/-- How a value of type `t` (refined by `r`) that host code passes in is
+checked and kept or copied (`Rt.inNat`, `Rt.inList`…, docs/guide.md):
+a value outside its Lean type (a negative `Nat`, a `UInt8` of 300, a
+surrogate `Char`, a string with a lone surrogate, a `Fin 3` of 7, null)
+throws, naming `what`, and a list or map the host may change afterwards is
+copied, so that it cannot change a Lean value. At depth 0 the value has the
+type's unboxed Java type; inside a list, option… its boxed one. Lists and
+maps leanto built are kept as they are without looking at their elements
+(O(1)); structures check their own components; a type parameter's value
+(erased in Java) gets the checks every Lean value needs (`Rt.inAny`: not
+null, and its lists and maps copied). -/
+partial def hostIn (what : String) (t : Ty) (r : Refine := .plain) (depth : Nat := 0) : PM HostIn := do
+  let x := s!"in{depth}"
+  let rtc ← rt ""
+  let w (s : String) := strLit s
+  let boxed := depth > 0
+  -- a lambda checking an element of type `t`
+  let lam (wh : String) (t : Ty) (r : Refine) : PM String := do
+    match ← hostIn wh t r (depth + 1) with
+    | .fn f => pure s!"{x} -> {f x}"
+    | _ => pure s!"{x} -> {rtc}inSome({x}, {w wh})"
+  let rs (n : Nat) := r.argsOf n
+  match t with
+  | .nat => match r with
+    | .fin n => do
+      let b ← bigLit n
+      return .fn fun e => s!"{rtc}inFin({e}, {b}, {w what})"
+    | _ => return .fn fun e => s!"{rtc}inNat({e}, {w what})"
+  | .uint b =>
+    if b < 64 then return .fn fun e => s!"{rtc}inUInt({e}, {b}, {w what})"
+    else return if boxed then .nonNull else .nothing
+  | .char => return .fn fun e => s!"{rtc}inChar({e}, {w what})"
+  | .bounded signed => return .fn fun e => s!"{rtc}in53({e}, {signed}, {w what})"
+  | .string => return .fn fun e => s!"{rtc}inString({e}, {w what})"
+  | .bool | .index => return if boxed then .nonNull else .nothing
+  | .int | .unit | .fn .. | .named .. | .strBuf => return .nonNull
+  | .var _ => return .fn fun e => s!"{rtc}inAny({e}, {w what})"
+  | .list a | .array a =>
+    match r with
+    | .vector n er =>
+      let l ← lam s!"{what}[_]" a er
+      return .fn fun e => s!"{rtc}inVector({e}, {min n 9223372036854775807}L, {l}, {w what})"
+    | _ =>
+      let r0 := (rs 1).headD .plain
+      match ← hostIn s!"{what}[_]" a r0 (depth + 1) with
+      | .fn _ =>
+        let l ← lam s!"{what}[_]" a r0
+        return .fn fun e => s!"{rtc}inList({e}, {l}, {w what})"
+      | _ => return .fn fun e => s!"{rtc}inList({e}, {w what})"
+  | .map k v =>
+    let (lk, lv) := (← lam s!"{what} (a key)" k ((rs 2).getD 0 .plain), ← lam s!"{what}[_]" v ((rs 2).getD 1 .plain))
+    return .fn fun e => s!"{rtc}inMap({e}, {lk}, {lv}, {w what})"
+  | .option a =>
+    let l ← lam s!"{what}.some" a ((rs 1).headD .plain)
+    return .fn fun e => s!"{rtc}inOption({e}, {l}, {w what})"
+  | .prod a b =>
+    let (la, lb) := (← lam s!"{what}.1" a ((rs 2).getD 0 .plain), ← lam s!"{what}.2" b ((rs 2).getD 1 .plain))
+    return .fn fun e => s!"{rtc}inPair({e}, {la}, {lb}, {w what})"
+  | .except e a =>
+    let (le, la) := (← lam s!"{what}.error" e ((rs 2).getD 0 .plain), ← lam s!"{what}.ok" a ((rs 2).getD 1 .plain))
+    return .fn fun v => s!"{rtc}inResult({v}, {le}, {la}, {w what})"
+
+/-- `e` checked and kept or copied as `hostIn` says, or `none`. -/
+def hostInExpr (what : String) (t : Ty) (r : Refine) (e : String) : PM (Option String) := do
+  match ← hostIn what t r with
+  | .nothing => return none
+  | .nonNull => return some s!"{← rt "inSome"}({e}, {strLit what})"
+  | .fn f => return some (f e)
+
+/-- The compact constructor of a record of Lean type `ty` (or constructor
+`ty.c`), which checks its components (`hostIn`; empty if none needs it). -/
+def compactCtor (ty : String) (name acc : String) (fs : List Field) (pad : String) : PM String := do
   let mut lines := ""
   for f in fs do
-    if let some g ← hostIn f.ty then
-      let m := member f.name
-      lines := lines ++ s!"{pad}  {m} = {g m};\n"
+    let m := member f.name
+    if let some g ← hostInExpr s!"{ty}.{f.name}" f.ty f.refine m then
+      lines := lines ++ s!"{pad}  {m} = {g};\n"
   if lines.isEmpty then return ""
   return s!"{pad}{acc}{name} \{\n{lines}{pad}}\n"
+
+/-- The members of a record of a recursive type (`Ctx.deep`): `equals`,
+`hashCode` and `toString` as the runtime's loops over an explicit stack
+(the ones the JVM generates recurse once per level: audit/java D1), and the
+components they read. -/
+def deepMembers (fs : List Field) (pad : String) : PM String := do
+  let rtc ← rtJdk "Rt"
+  let obj ← lang "Object"
+  let str ← lang "String"
+  let cs := ", ".intercalate (fs.map (member ·.name))
+  return s!"{pad}@Override\n{pad}public boolean equals({obj} o) \{\n{pad}  return {rtc}.deepEquals(this, o);\n{pad}}\n\n" ++
+    s!"{pad}@Override\n{pad}public int hashCode() \{\n{pad}  return {rtc}.deepHash(this);\n{pad}}\n\n" ++
+    s!"{pad}@Override\n{pad}public {str} toString() \{\n{pad}  return {rtc}.deepString(this);\n{pad}}\n\n" ++
+    s!"{pad}@Override\n{pad}public {obj}[] leanto$components() \{\n{pad}  return new {obj}[] \{{cs}};\n{pad}}\n"
+
+/-- Types that reach themselves through their fields (directly, through
+lists, options… or other types): their values can be nested arbitrarily
+deep. Function values are not followed (they compare by identity). -/
+def recursiveTypes (types : Std.HashMap Name TypeDecl) : Std.HashSet Name := Id.run do
+  let rec refs (acc : Array Name) : Ty → Array Name
+    | .named n as => as.foldl refs (acc.push n)
+    | .list t | .array t | .option t => refs acc t
+    | .except a b | .prod a b | .map a b => refs (refs acc a) b
+    | _ => acc
+  let next (n : Name) : Array Name := match types[n]? with
+    | some d => (Common.fieldTys d).foldl refs #[]
+    | none => #[]
+  let mut out : Std.HashSet Name := {}
+  for (n, _) in types.toList do
+    let mut seen : Std.HashSet Name := {}
+    let mut todo := next n
+    let mut found := false
+    while !todo.isEmpty && !found do
+      let m := todo.back!
+      todo := todo.pop
+      if m == n then found := true
+      else if !seen.contains m then
+        seen := seen.insert m
+        todo := todo ++ next m
+    if found then out := out.insert n
+  return out
 
 def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let pad := padOf ind
@@ -1332,10 +1429,13 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
   | .struct _ ps fs =>
     -- only host code can pass a host list: records it can construct
     let acc := access (← read).mod d.name
-    let ctor ← if acc == "public " then compactCtor name acc fs (pad ++ "  ") else pure ""
-    let inner := if ctor.isEmpty || codec.isEmpty then ctor ++ codec else ctor ++ "\n" ++ codec
+    let ctor ← if acc == "public " then compactCtor (toString d.name) name acc fs (pad ++ "  ") else pure ""
+    let isDeep := (← read).deep.contains d.name
+    let deepM ← if isDeep then deepMembers fs (pad ++ "  ") else pure ""
+    let inner := "\n".intercalate ([ctor, deepM, codec].filter (!·.isEmpty))
     let body := if inner.isEmpty then "{}" else s!"\{\n{inner}{pad}}"
-    return s!"{doc}{pad}{access (← read).mod d.name}record {name}{← typeParams ps}({← comps fs}) {body}\n"
+    let impl ← if isDeep then pure s!" implements {← rtJdk "Rt"}.Deep" else pure ""
+    return s!"{doc}{pad}{access (← read).mod d.name}record {name}{← typeParams ps}({← comps fs}){impl} {body}\n"
   | .enum _ cs _ =>
     let consts := ", ".intercalate (cs.map (escape ∘ Common.sanitize))
     let consts := if codec.isEmpty then consts else consts ++ ";\n\n" ++ String.ofList (codec.toList.reverse.dropWhile (· == '\n')).reverse
@@ -1344,9 +1444,13 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
     let tp ← typeParams ps
     let lines ← cs.mapM fun c => do
       let rn ← ctorName n c.name
-      let ctor ← if access (← read).mod d.name == "public " then compactCtor rn "public " c.fields (pad ++ "    ") else pure ""
-      let body := if ctor.isEmpty then "{}" else s!"\{\n{ctor}{pad}  }"
-      pure s!"{pad}  record {rn}{tp}({← comps c.fields}) implements {name}{tp} {body}\n"
+      let ctor ← if access (← read).mod d.name == "public " then compactCtor s!"{n}.{c.name}" rn "public " c.fields (pad ++ "    ") else pure ""
+      let isDeep := (← read).deep.contains d.name
+      let deepM ← if isDeep then deepMembers c.fields (pad ++ "    ") else pure ""
+      let inner := "\n".intercalate ([ctor, deepM].filter (!·.isEmpty))
+      let body := if inner.isEmpty then "{}" else s!"\{\n{inner}{pad}  }"
+      let impl ← if isDeep then pure s!", {← rtJdk "Rt"}.Deep" else pure ""
+      pure s!"{pad}  record {rn}{tp}({← comps c.fields}) implements {name}{tp}{impl} {body}\n"
     let codec := if codec.isEmpty then "" else "\n" ++ codec
     return s!"{doc}{pad}{access (← read).mod d.name}sealed interface {name}{tp} \{\n{String.join lines}{codec}{pad}}\n"
 
@@ -1364,19 +1468,48 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let tp := (← typeParams f.typeParams) ++ (if f.typeParams.isEmpty then "" else " ")
-  -- an exported function keeps or copies the lists and maps host code passes
-  -- (`hostIn`): the host may change its own afterwards
-  let mut entry := ""
-  let mut copied : List String := []
-  if f.exported then
+  -- an exported function checks the arguments host code passes and keeps or
+  -- copies their lists and maps (`hostIn`): a public entry that calls the
+  -- body, which generated code calls directly (`splitEntries`)
+  if let some impl := (← read).entries[f.name]? then
+    let check (n : String) (t : Ty) : PM (Option String) :=
+      hostInExpr s!"{f.name} argument {n}" t .plain (localId n)
+    let doc := s!"{pad}/** Lean: `{f.name}`{src}. Checks its arguments (an `IllegalArgumentException`, or a `NullPointerException`, for a value outside its Lean type). */\n"
+    if f.curried > 0 then
+      -- `def adder (k : Nat) : Nat → Nat`: `adder(k)` returns the function,
+      -- which checks its own arguments
+      let k := f.params.length - f.curried
+      let (front, back) := (f.params.take k, f.params.drop k)
+      let ps := ps.take k
+      let mut lines := ""
+      let mut as := #[]
+      for (n, t) in front do
+        match ← check n t with
+        | some g =>
+          let v ← fresh (localId n)
+          lines := lines ++ s!"{pad}  {← jty t} {v} = {g};\n"
+          as := as.push v
+        | none => as := as.push (localId n)
+      for (n, t) in back do
+        as := as.push ((← check n t).getD (localId n))
+      let lam := match back with
+        | [(n, _)] => localId n
+        | _ => s!"({", ".intercalate (back.map fun (p : String × Ty) => localId p.1)})"
+      let body := lines ++ s!"{pad}  return {lam} -> {← useSymbol impl}({", ".intercalate as.toList});\n"
+      return s!"{doc}{pad}{access (← read).mod f.name}static {tp}{← jty (.fn (back.map fun (p : String × Ty) => p.2) f.ret)} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
+    let mut checks := ""
     for (n, t) in f.params do
-      if let some g ← hostIn t then
-        entry := entry ++ s!"{pad}  {localId n} = {g (localId n)};\n"
-        copied := n :: copied
-  let mutable := (mutableVars f.body).insertMany copied
-  let body ← withReader ({ · with ret := f.ret, mutable }) (block f.body (ind + 1))
-  let body := entry ++ body
-  return s!"{pad}/** Lean: `{f.name}`{src} */\n{pad}{access (← read).mod f.name}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
+      if let some g ← check n t then
+        checks := checks ++ s!"{pad}  {localId n} = {g};\n"
+    let as := f.params.map (localId ·.1)
+    let body := checks ++ s!"{pad}  return {← useSymbol impl}({", ".intercalate as});\n"
+    return s!"{doc}{pad}{access (← read).mod f.name}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
+  let acc := ((← read).bodyAccess[f.name]?).getD (access (← read).mod f.name)
+  let doc := if (← read).bodyAccess.contains f.name then
+      s!"`{f.name.getPrefix}`{src}, without the checks of its public entry (generated code calls this)"
+    else s!"`{f.name}`{src}"
+  let body ← withReader ({ · with ret := f.ret, mutable := mutableVars f.body }) (block f.body (ind + 1))
+  return s!"{pad}/** Lean: {doc} */\n{pad}{acc}static {tp}{← jty f.ret} {name}({", ".intercalate ps}) \{\n{body}{pad}}\n"
 
 def printModule (m : Module) (ctx0 : Ctx) : String :=
   let cls := className m.name
@@ -1422,6 +1555,62 @@ def pathClash? (mods : Array Module) : Option String := Id.run do
     seen := seen.insert p.toLower m.name
   return none
 
+mutual
+/-- The functions a block calls, lambdas included. -/
+partial def callsInE (acc : Array Name) : IR.Expr → Array Name
+  | .call f as => as.foldl callsInE (acc.push f)
+  | .prim _ as => as.foldl callsInE acc
+  | .apply f as => as.foldl callsInE (callsInE acc f)
+  | .field e _ => callsInE acc e
+  | .construct _ _ as => as.foldl (fun a (_, e) => callsInE a e) acc
+  | .lambda _ _ b => callsInB acc b
+  | _ => acc
+
+partial def callsInB (acc : Array Name) (b : List Stmt) : Array Name :=
+  (IR.Own.exprsOf b).foldl callsInE acc
+end
+
+def callsIn (b : List Stmt) : Array Name := callsInB #[] b
+
+/-- The exported functions whose arguments `hostIn` checks get a public
+entry that checks them and calls the function's body, which becomes a
+function `<f>.unchecked`; every call in generated code goes to the body, so
+only host code pays for the checks (a recursive call checks nothing).
+Returns the modules, each entry's body, and each body's access: `public`
+when a module of another package calls it, package-private when only
+modules of its own do, `private` otherwise. -/
+def splitEntries (mods : Array Module) :
+    Array Module × Std.HashMap Name Name × Std.HashMap Name String := Id.run do
+  let checked (f : FnDecl) : Bool :=
+    f.exported && (f.curried > 0 || f.params.any fun (_, t) => match t with
+      | .uint 64 | .bool | .index => false
+      | _ => true)
+  let mut entries : Std.HashMap Name Name := {}
+  let mut home : Std.HashMap Name Name := {}
+  for m in mods do
+    for f in m.fns do
+      if checked f then
+        entries := entries.insert f.name (f.name.str "unchecked")
+        home := home.insert (f.name.str "unchecked") m.name
+  if entries.isEmpty then return (mods, {}, {})
+  let mods := mods.map fun m => { m with fns := m.fns.flatMap fun f =>
+    let f' := { f with body := IR.Own.renameCallsB entries f.body }
+    match entries[f.name]? with
+    | some b => [f', { f' with name := b, exported := false, doc := none }]
+    | none => [f'] }
+  -- who calls each body
+  let mut acc : Std.HashMap Name String := {}
+  for (_, b) in entries.toList do acc := acc.insert b "private "
+  for m in mods do
+    for f in m.fns do
+      if entries.contains f.name then continue
+      for b in callsIn f.body do
+        if let some h := home[b]? then
+          if h != m.name then
+            let a := if packageOf h == packageOf m.name && acc[b]? != some "public " then "" else "public "
+            acc := acc.insert b a
+  return (mods, entries, acc)
+
 /-- All generated files: (root-relative path, contents). With `pkgPrefix`
 (`--package com.acme`), every generated package, the Lean library's `lean`
 included, is under it, and so is the runtime when `prefixRuntime` (it is
@@ -1429,6 +1618,7 @@ written next to the code): two libraries generated with different prefixes
 share nothing and can be on one classpath (docs/guide.md). -/
 def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String := "")
     (prefixRuntime : Bool := false) : Array (String × String) := Id.run do
+  let (mods, entries, bodyAccess) := splitEntries mods
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
   let tids := Common.typeIdents mods
   let mut symbols : Std.HashMap Name Symbol := {}
@@ -1468,7 +1658,8 @@ def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String :
   let rtPkg := if prefixRuntime then pfx ++ "leanto.rt" else "leanto.rt"
   let fnPkg := pfx ++ "leanto.rt"
   let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable, packages, tyAvoid,
-                      pkgPrefix := pfx, rtPkg, fnPkg }
+                      pkgPrefix := pfx, rtPkg, fnPkg, entries, bodyAccess,
+                      deep := recursiveTypes types }
   let files := mods.map fun m => (dir ++ modulePath m.name, printModule m ctx0)
   let under (pkg : String) (f : String × String) : String × String :=
     if pkg == "leanto.rt" then f

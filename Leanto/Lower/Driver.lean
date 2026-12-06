@@ -83,7 +83,9 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
     let doc ← Lean.findDocString? (← getEnv) n
     let requires ← if exported then erasedRequirements n else pure []
-    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported, doc, requires }
+    let curried ← if exported && inst.isNone then curriedArity n else pure 0
+    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported, doc, requires,
+                        curried := min curried vps.length }
     -- non-tail self recursion: a loop with explicit stacks (Leanto/Unrecurse.lean)
     let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
       match st.tys[id]? with | some t => m.insert v t | none => m

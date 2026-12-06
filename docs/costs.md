@@ -32,7 +32,12 @@ small numbers (Go and Rust have a 64-bit fast path; the other languages
 were not measured). Measured (audit/java, `Probe/Bench.lean`,
 best of 3): Collatz step counts for 1..10⁶ in `Nat` take 580 ms in compiled
 Lean and 6.7 s in Java (11.5×); in `UInt64` with a `Nat` fuel counter, 149
-ms and 2.1 s. In a hot arithmetic loop whose values fit, use `UInt64`,
+ms and 2.1 s. Java's `Nat` division and modulo compute on `long`s when both
+operands fit (`BigInteger.mod` allocates a `MutableBigInteger` per call),
+which takes the Collatz count to 6.3–6.6 s (`Fixtures/JavaHost.lean`
+`collatz`, best of 5); the rest is one `BigInteger` allocation per
+operation, which only another representation of `Nat` (a `long` until it
+overflows, a different public type) would remove. In a hot arithmetic loop whose values fit, use `UInt64`,
 `Nat53` or `Int53` (`Leanto.Nat53`: the host's plain number, a `long` in
 Java) and keep `Nat` for values that can grow.
 
@@ -59,12 +64,24 @@ and the result, 40 times slower with 1,000 times the allocation).
 
 The JSON codecs are runtime code, not primitives, so they are outside
 this table. Go's and Python's decode in time linear in the input whatever
-the nesting: a value's JSON path is built only when decoding fails (Python:
-a `DecodeError` collects the steps as it unwinds). (Ruby, Java and Rust
+the nesting: a value's JSON path is built only when decoding fails (Python
+and Java: a `DecodeError` collects the steps as it unwinds). (Ruby and Rust
 still build each level's path eagerly: O(depth²) on deeply nested values,
 audit/fuzz FZ-08, FZ-11, FZ-12.) Python fails values nested deeper than
 about 35,000 levels with a `DecodeError`; Go rejects nesting deeper than `rt.MaxJSONDepth` (100,000), since
-running out of its stack ends the process.
+running out of its stack ends the process; so does Java (`leanto.maxJsonDepth`,
+100,000), which decodes a document deeper than 200 levels on a thread of its
+own with a 1 GiB stack (about 0.5 s for 100,000 levels).
+
+**Java's boundary checks.** An exported function's public entry checks the
+arguments host code passes, and a public record its components
+(docs/limitations.md, "Values host code passes in"): O(1) per scalar, O(n)
+for a list, map or string the first time it comes in (a list leanto built,
+or one checked before, is O(1); so is a string checked lately). Calls
+inside generated code go to the unchecked body. Measured (best of 25 at
+n = 16,000; the same generated code with and without the check lines):
+Paxos 200 runs and the scaling benchmarks above 10 ms differ by −6% to +6%,
+within the noise of the measurement.
 
 ## Primitives
 

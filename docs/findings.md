@@ -171,6 +171,40 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   have rejected `Examples.RaftKit.audit` and six fixtures, so it is a
   rename (`AuditFn`) with a warning instead, and numbering follows the Lean
   names, not declaration order.
+- **Java's boundary with host code (2026-12-06).** Java's types cannot say
+  what Lean's do (a `Nat` is a `BigInteger`, a `UInt8` a `long`, any
+  reference may be null), so `natFact(-1)` gave `false` for a theorem true
+  of every `Nat` (audit/java H4). Checking in the exported function itself
+  would make every internal and recursive call pay, and repeat O(n) string
+  and list scans; instead an exported function with something to check is
+  a public entry that checks and calls the body (`f_unchecked`), and every
+  call in generated code is renamed to the body (`splitEntries` in
+  Java.lean). Records cannot skip their compact constructor, so those
+  checks must stay O(1) on values generated code built: lists leanto built
+  are trusted (their elements were checked as they came in), an immutable
+  JDK list is checked once and wrapped as one, and strings longer than 32
+  units go through a 64-entry identity cache (a record updated in a loop
+  passes the same `String` again). Measured with and without the check
+  lines on the same generated code: within the noise (a first, shorter run
+  suggested +36% on Paxos: JIT variance; best of 25 settles it).
+  Lesson: time A/B variants of JVM code with many repetitions, alternating.
+  Recursive records (audit D1) now override `equals`/`hashCode`/`toString`
+  with one runtime loop over `Rt.Deep.leanto$components()`; equality goes
+  through lists, options, pairs, `Except` and maps element by element, so
+  it agrees with the JVM's generated methods. Deep JSON: the parser became
+  a loop, and the typed codecs, which recurse once per level, run on a
+  thread with a 1 GiB stack when the document (or the value being encoded)
+  is deeper than 200 levels; 1,000,000 levels fit (measured), 100,000 is
+  the default limit (`leanto.maxJsonDepth`). Building the JSON path per
+  level made decoding quadratic (a 100,000-deep document ran out of heap):
+  `DecodeError` now collects the steps as it unwinds, as Python's does. A
+  curried result (`def adder (k : Nat) : Nat → Nat := fun x => …`) is not
+  visible in the IR (LCNF has both parameters) nor in the type (`Nat → Nat →
+  Nat` either way); it is in the binder names: the elaborator names an
+  arrow's binder `a` in the `_internal` macro scope, and a written `fun x`
+  keeps `x`, while a definition by pattern matching binds `x✝`. Lower
+  records the count (`FnDecl.curried`) for exported functions; only Java
+  uses it so far.
 - **The corpus is incremental (2026-12-06).** bin/corpus caches every
   step under the SHA-256 of its inputs (corpus/cache.mjs). Measured on 2
   cores (aarch64): cold, as 4 sequential shards, 596+592+636+634 s; warm

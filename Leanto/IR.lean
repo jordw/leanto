@@ -173,6 +173,11 @@ structure FnDecl where
   erased, `Fin n` and `{x // p x}` become their carrier): `h : i < xs.size`
   (Rust prints them in the docs: audit/rs R13). -/
   requires : List String := []
+  /-- How many of the last `params` Lean's signature puts in the result type
+  (`def adder (k : Nat) : Nat → Nat := fun x => …` has one: `adder k` is a
+  function); a backend may export the function as returning a function of
+  them. Set for exported functions only. -/
+  curried : Nat := 0
   deriving Inhabited
 
 /-- A proposition a decoder checks on the decoded fields of a constructor:
