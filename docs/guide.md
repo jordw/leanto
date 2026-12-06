@@ -125,7 +125,7 @@ What the generated code (and its runtime) needs, for each `--to`:
 |---|---|---|
 | `ts` | Node 18+; tsconfig `"target": "es2020"` or later | `engines` in runtime/ts/package.json; [typescript.md](typescript.md) |
 | `py` | Python 3.12+ (older ones get an `ImportError` on import) | the generated `__init__.py`; `requires-python` in runtime/py/pyproject.toml |
-| `rb` | Ruby 3.2+ | `required_ruby_version` in runtime/rb/leanto-runtime.gemspec |
+| `rb` | Ruby 3.2+ | `required_ruby_version` in runtime/rb/leanto-runtime.gemspec; [ruby.md](ruby.md) |
 | `go` | Go 1.23+ | `go 1.23` in the generated `go.mod`; [go.md](go.md) |
 | `rs` | Rust 1.88+ | `rust-version = "1.88"` in the generated `Cargo.toml` |
 | `java` | Java 21+ (generated code and the runtime jar) | `--release 21` in runtime/java/pom.xml; [limitations.md](limitations.md) |
@@ -155,7 +155,8 @@ options and maps too ([Ruby: values the host makes](#ruby-values-the-host-makes)
 a value Lean would not accept raises `Leanto::Rt::InvalidValueError` (an
 ArgumentError). Ruby methods keep Lean's `?` and `!` (`valid?`), and `'`
 becomes `_prime`; of two functions with one snake-case name (`countBelow`,
-`CountBelow`), the second keeps its Lean name. `leanto gen Billing` also
+`CountBelow`), the second keeps its Lean name (a private helper gets a
+number instead, `count_below_2`). [ruby.md](ruby.md) has the whole Ruby API. `leanto gen Billing` also
 writes `billing.rb`, which requires every generated file.
 
 The other commands:
@@ -536,6 +537,9 @@ enter:
   shallow stack.
 
 ### Ruby: values the host makes
+
+The whole Ruby API (types, `PMap`, JSON, errors, RuboCop and Steep):
+[ruby.md](ruby.md).
 
 Ruby has no static types, so generated code checks what host code gives it,
 where it enters, and raises `Leanto::Rt::InvalidValueError` (an

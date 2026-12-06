@@ -253,7 +253,8 @@ copy. [`apps/billing/`](apps/billing/) is a complete example: subscription
 billing written in Lean, with its proofs, and the TypeScript and Ruby code
 that uses it. For TypeScript specifics (imports, `bigint`, JSON, the runtime as the npm
 package `@leanto/runtime` for apps with several generated trees) see
-[docs/typescript.md](docs/typescript.md).
+[docs/typescript.md](docs/typescript.md); for Go, [docs/go.md](docs/go.md); for Ruby
+(`Data` classes, `PMap`, RBS, RuboCop and Steep), [docs/ruby.md](docs/ruby.md).
 
 ## How we know the generated code is right
 
@@ -315,6 +316,7 @@ written in Lean. The design and the reasoning behind it are in
 | [docs/guide.md](docs/guide.md) | setting up a project, the commands, exploring state machines, errors in your editor |
 | [docs/typescript.md](docs/typescript.md) | using the generated TypeScript |
 | [docs/go.md](docs/go.md) | using the generated Go: types at the boundary, numbers, JSON, `…Consume`, layout |
+| [docs/ruby.md](docs/ruby.md) | using the generated Ruby: types at the boundary, `PMap`, errors, JSON, driving a state machine, RuboCop and Steep |
 | [docs/workflows.md](docs/workflows.md) | workflows with effects, trace recording, `leanto replay` |
 | [docs/agents.md](docs/agents.md) | a `CLAUDE.md` snippet for repositories that use leanto |
 | [docs/examples.md](docs/examples.md) | the example programs and what is proved about each |

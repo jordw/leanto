@@ -7,6 +7,41 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Ruby sample app: nested list builders, names, RuboCop (2026-12-06).**
+  A fresh-user Ruby app (samples/Ruby, FRICTION #1) found its Lean-side
+  `run` quadratic: 1.14 s at 40,000 events. The cause was in
+  Leanto/InPlace.lean, shared by TypeScript, Ruby, Python, Java and Go
+  (Rust counts references): a fold that conses onto its accumulator holds
+  it as a reversed builder, but an inner fold whose initial accumulator is
+  the outer one's reversed a copy of it on entry and back on exit
+  (`list_unrev (fold f (list_rev_own acc) xs)`), O(size) per inner fold.
+  Three more shapes hid the same cost: Lean hoists a closed inner lambda out
+  of the outer one (`let f := fun acc x => x :: acc`), so `ownFold` saw no
+  lambda; a `for` loop is a function of its own (`List.forIn'.loop`
+  specialisation) whose builder parameter was reversed per call; and the
+  app's accumulator is a pair `(state, effects)`. Now `list_unrev (g …
+  (list_rev_own v) …)` counts as an in-place update of a builder `v`
+  (`revBuildOnto`), a closed single-use fold lambda is put back
+  (`inlineFoldFns`), a private function whose list parameter is a builder
+  it returns takes and returns the builder (`builderCalls`, to a fixpoint,
+  so loops nest at any depth), and a pair accumulator's list component is
+  a builder when the fold's result is only projected (`pairFolds`). Ruby,
+  10k/20k/40k elements, before → after: `revFlat` 0.13/0.48/1.75 s →
+  0.006/0.019/0.022 s; the `for` form 0.16/0.49/1.61 s → 0.003/0.006/0.011 s;
+  the app's pair shape 0.12/0.27/1.35 s → 0.007/0.014/0.029 s (the
+  generated bodies before and after, timed side by side). Still quadratic,
+  as documented: a builder read in other ways (`revFlatPeek` reads the
+  head). Also from the log: a `Data` member may be a Ruby keyword
+  (`Data.define(:end)`; `b.end`, `new(end: 1)`, `with(end: 1)` and RBS's
+  `attr_reader end:` all work; only a bare `end` inside the class's own
+  methods needs `self.end`), so the `end_` rename was dropped. RuboCop uses
+  the nearest `.rubocop.yml` per file: a nested one with
+  `DisabledByDefault: true` silences every cop on the generated tree when
+  RuboCop runs from the host's root, but a nested `AllCops: Exclude` does
+  not (files are still inspected), and a nested config does not inherit
+  the root's `TargetRubyVersion`, so without its own RuboCop parses as 2.7
+  and reports Ruby 3 syntax as `Lint/Syntax` (RuboCop 1.93, samples/Ruby:
+  780 offenses with the default config, 0 with the generated file).
 - **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
   rw/cool-hare and rw/golden-lion onto the Lower split and the four host
   fixes surfaced four breaks that neither branch had alone, plus one in
