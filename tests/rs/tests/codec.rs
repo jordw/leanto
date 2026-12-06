@@ -89,11 +89,11 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
     Some(match kind {
         "paxos.simulate" => c(
             paxos::cluster_codec(),
-            paxos::simulate(paxos_cfg(arg(0).parse().unwrap()), arg(1).parse().unwrap(), nat(arg(2))),
+            paxos::simulate(&paxos_cfg(arg(0).parse().unwrap()), arg(1).parse().unwrap(), nat(arg(2))),
         ),
         "raft.simulate" => c(
             raft::cluster_codec(),
-            raft::simulate(raft_cfg(arg(0).parse().unwrap()), arg(1).parse().unwrap(), nat(arg(2))),
+            raft::simulate(&raft_cfg(arg(0).parse().unwrap()), arg(1).parse().unwrap(), nat(arg(2))),
         ),
         "paxos.step.propose" => c(
             paxos_step(),
@@ -111,7 +111,7 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
         ),
         "orset.run" => {
             let ops: List<OrOp> = orset_ops().into_iter().take(arg(0).parse().unwrap()).collect();
-            c(rt::list_codec(replica_codec()), orset_run(Nat::from(3), ops))
+            c(rt::list_codec(replica_codec()), orset_run(&Nat::from(3), ops))
         }
         "semver.parse" => c(rt::option_codec(version_codec()), version_parse(arg(0))),
         "cart.items" => c(
@@ -122,10 +122,10 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             ]),
         ),
         "cart.tiers" => c(rt::list_codec(tier_codec()), List::from(vec![Tier::Basic, Tier::Silver, Tier::Gold])),
-        "trees.full" => c(trees::tree_codec(), trees::tree_full(nat(arg(0)), nat(arg(1)), "n".to_string())),
+        "trees.full" => c(trees::tree_codec(), trees::tree_full(&nat(arg(0)), &nat(arg(1)), "n".to_string())),
         "trees.path" => c(trees::tree_codec(), trees::tree_path(nat(arg(0)))),
         "trees.value" => c(trees::value_codec(), trees::value_sample(nat(arg(0)))),
-        "trees.expr" => c(trees::expr_codec(), trees::expr_chain(nat(arg(0)))),
+        "trees.expr" => c(trees::expr_codec(), trees::expr_chain(&nat(arg(0)))),
         "spike.pair" => c(
             pair_codec(rt::string_codec()),
             swap(Pair { fst: "x".to_string(), snd: "y".to_string() }),
@@ -173,9 +173,9 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
         "classes.order" => c(
             rt::list_codec(ordering_codec()),
             List::from(vec![
-                order(Nat::from(1), Nat::from(2)),
-                order(Nat::from(2), Nat::from(2)),
-                order(Nat::from(3), Nat::from(2)),
+                order(&Nat::from(1), &Nat::from(2)),
+                order(&Nat::from(2), &Nat::from(2)),
+                order(&Nat::from(3), &Nat::from(2)),
             ]),
         ),
         "builtin.strings" => c(
@@ -207,7 +207,7 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
         // JSON keys and tags are Lean's names, not the generated identifiers
         "names.rate" => c(json_names::rate_codec(), json_names::mk_rate(nat(arg(0)))),
         "names.shapes" => c(rt::list_codec(json_names::shape_codec()), json_names::mk_shapes(nat(arg(0)))),
-        "names.dir" => c(json_names::dir_codec(), json_names::mk_dir(nat(arg(0)))),
+        "names.dir" => c(json_names::dir_codec(), json_names::mk_dir(&nat(arg(0)))),
         "builtin.uints" => c(
             rt::prod_codec(
                 rt::uint8_codec(),
@@ -398,7 +398,7 @@ fn nat53_and_int53_are_json_numbers() {
 #[test]
 fn structures_with_map_fields_round_trip() {
     // Raft nodes hold `next_index`/`match_index : HashMap Nat Nat`
-    let c = raft::simulate(raft_cfg(1), 99, Nat::from(400));
+    let c = raft::simulate(&raft_cfg(1), 99, Nat::from(400));
     let codec = raft::cluster_codec();
     let text = codec.encode(&c);
     assert!(text.contains(r#""nextIndex":[["#), "{text}");

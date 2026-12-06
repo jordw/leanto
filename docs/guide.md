@@ -631,9 +631,23 @@ leanto: shout(s): 'caf\udce9' is not a String: it has a lone surrogate (U+DCE9 a
 
 ### Rust: calling the generated API
 
-- A function that only reads a `String` takes `&str` (pass `"text"` or
-  `&s`); one that keeps or changes it takes `String`. Lean docstrings of
-  functions, types, fields and constructors are the crate's rustdoc.
+- A function that only reads a parameter borrows it: a `String` as `&str`
+  (pass `"text"` or `&s`), any other type that is not `Copy` (a structure,
+  a list, a map, a `Nat`) as `&T` (`available(&state, &room, …)`). One that
+  keeps or updates a value takes it by value (`step(state, event)`): it is
+  moved, so a map or an array it updates is updated in place when nothing
+  else holds it. To drive such a function from a `&mut self` method, take
+  the state out and put the result back:
+  `let s = std::mem::take(&mut self.state); self.state = step(s, e);`
+  (every type with a Lean `Inhabited` instance, derived or hand-written,
+  implements `Default`). Lean docstrings of functions, types, fields and
+  constructors are the crate's rustdoc.
+- The root module's items are also at the crate root: `logic::State` as
+  well as `logic::logic::State`.
+- Generated files start with `#![cfg_attr(rustfmt, rustfmt::skip)]`:
+  `cargo fmt` (with the crate a workspace member) and an editor's
+  format-on-save leave them as leanto wrote them, so they keep matching
+  `leanto gen`'s output.
 - A field that holds its own type (`next : Chain`, `next : Option Chain`)
   is an `rt::Rec<T>`: build it with `Rec::new(v)` (or `v.into()`), read it
   through `Deref`. Values of any depth drop, compare, print and encode
@@ -735,8 +749,12 @@ of both.
 ## Driving a state machine from host code
 
 The usual shape of an app: the state lives in host code and each request or
-message applies one event, `s = step(s, e)`. A generated function never
-updates its arguments in place (the host may still hold them), so a `step`
+message applies one event, `s = step(s, e)`. In Rust, ownership already
+says who holds a value: `step` takes the state by value, and a state you
+move in (`step(s, e)`, or `std::mem::take(&mut self.state)`) is updated in
+place, O(1) per event; a function that only reads it borrows it (Rust:
+calling the generated API). In the other languages a generated function
+never updates its arguments in place (the host may still hold them), so a `step`
 that pushes onto an array in its state copies that array on every call:
 O(n) per event, quadratic overall, where Lean's own loop is O(1) per event.
 

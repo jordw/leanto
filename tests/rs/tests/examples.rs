@@ -43,10 +43,10 @@ fn tier_pct_matches_each_enum_constructor() {
 
 #[test]
 fn nat_subtraction_truncates_at_zero() {
-    assert_eq!(pos_nat_pred(PosNat { val: Nat::from(1) }), Nat::from(0));
+    assert_eq!(pos_nat_pred(&PosNat { val: Nat::from(1) }), Nat::from(0));
     // stdOps: s.length + (n - 3) + xs.length, a.push n
     assert_eq!(
-        std_ops("ab", Nat::from(1), nats(&[7]), nats(&[1])),
+        std_ops("ab", Nat::from(1), &nats(&[7]), nats(&[1])),
         (Nat::from(3), nats(&[1, 1]))
     );
 }
@@ -54,7 +54,7 @@ fn nat_subtraction_truncates_at_zero() {
 #[test]
 fn string_length_counts_code_points() {
     assert_eq!(
-        std_ops("👍é", Nat::from(3), List::new(), List::new()),
+        std_ops("👍é", Nat::from(3), &List::new(), List::new()),
         (Nat::from(2), nats(&[3]))
     );
 }
@@ -100,7 +100,7 @@ fn self_tail_recursion_over_a_list_runs_as_a_loop_in_linear_time() {
     // 10^6 elements: a loop that copied the tail each step would never finish
     let xs: List<Nat> = (0..1_000_000u64).map(Nat::from).collect();
     assert_eq!(
-        sum_acc(xs, Nat::from(0)),
+        sum_acc(&xs, Nat::from(0)),
         Nat::from(999_999 * 1_000_000 / 2)
     );
     assert_eq!(drop_small(nats(&[1, 2, 30, 4])), nats(&[30, 4]));
@@ -117,9 +117,9 @@ fn a_lambda_capturing_a_parameter_sees_the_value_of_its_own_iteration() {
 
 #[test]
 fn join_points_and_user_calls() {
-    assert_eq!(classify(Nat::from(11), "!"), "big!");
-    assert_eq!(classify(Nat::from(10), "!"), "small!");
+    assert_eq!(classify(&Nat::from(11), "!"), "big!");
+    assert_eq!(classify(&Nat::from(10), "!"), "small!");
     // z = x + 1 = 3; z*z + z*x + y*z + x*y*z = 9 + 6 + 15 + 30
-    assert_eq!(join_pt(true, Nat::from(2), Nat::from(5)), Nat::from(60));
-    assert_eq!(quad(Nat::from(3)), Nat::from(12));
+    assert_eq!(join_pt(true, &Nat::from(2), &Nat::from(5)), Nat::from(60));
+    assert_eq!(quad(&Nat::from(3)), Nat::from(12));
 }

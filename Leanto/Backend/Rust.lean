@@ -287,6 +287,15 @@ structure LCtx where
   /-- Variables a structure literal of the statement may print as its
   `..base` (`baseReads`), which is evaluated after the fields. -/
   bases : VSet := {}
+  /-- The lambda being annotated is a predicate the runtime lends each
+  element to (`refLamPrims`): its parameters are references, never moved. -/
+  refLam : Bool := false
+
+/-- Primitives whose function argument the runtime calls with references
+(`xs.any(|x| …)` gets a `&T`): nothing is cloned to test an element. -/
+def refLamPrims : List String :=
+  ["list_any", "list_all", "list_find", "list_filter", "list_partition", "array_any", "array_all",
+   "array_filter", "map_filter", "map_all", "map_any", "set_filter", "set_all", "set_any"]
 
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
 def valuePrims : List String :=
@@ -425,11 +434,17 @@ partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM
       let pre := fv.fold (init := #[]) fun acc v =>
         if liveVar live v || k.pinned.contains v || (os.filter (·.x == v)).size > 1 then acc.push v
         else acc
-      let k' := { k with pinned := setUnion k.pinned fv }
+      let pinned := setUnion k.pinned fv
+      let pinned := if k.refLam then ps.foldl (·.insert ·.1) pinned else pinned
+      let k' := { k with pinned, refLam := false }
       let (_, b') := liveBlock k' b {} {}
       return .prim "&lam" [.lit (.str (",".intercalate (sortStrs pre.toList))), .lambda ps r b']
     | .call f as => return .call f (← as.mapM (annotE k os live))
-    | .prim op as => return .prim op (← as.mapM (annotE k os live))
+    | .prim op as =>
+      let k := { k with refLam := false }
+      let lend := refLamPrims.contains op
+      return .prim op (← as.mapM fun a =>
+        annotE (if lend && a matches .lambda .. then { k with refLam := true } else k) os live a)
     | .apply f as => do
       let f' ← annotE k os live f
       return .apply f' (← as.mapM (annotE k os live))
@@ -713,11 +728,97 @@ partial def onlyRefB (bor : Std.HashMap Name (List Nat)) (x : String) (b : List 
     | _ => true
 end
 
+/-! ### Borrowed parameters of other types
+
+A parameter of a type that is not `Copy` (a structure, a list, a map, a
+`Nat`, …) is a reference (`s: &State`) when the function only reads it:
+every read of it (or of a field path of it) is one the printer prints in
+place or by reference (a method receiver such as `s.rooms.contains_key(…)`,
+a comparison or arithmetic operand, a borrowed argument of a call, a
+closure the runtime calls in place), never one that takes the value (a
+call argument by value, a structure field, a `match` scrutinee, a `let`).
+So the caller lends instead of moving or cloning, and the body clones
+nothing it did not clone before. (samples/Rust friction 7, clippy's
+`needless_pass_by_value`.) -/
+
+/-- Argument positions of primitives the printer prints in place or by
+reference (`pl`, `rf`). -/
+def placeArgs : List (String × Nat) :=
+  [("array_all", 0), ("array_all", 2), ("array_all", 3), ("array_any", 0), ("array_any", 2),
+   ("array_any", 3), ("array_erase_idx_bang", 1), ("array_extract", 1), ("array_extract", 2),
+   ("array_filter", 2), ("array_filter", 3), ("array_foldl", 3), ("array_foldl", 4),
+   ("array_get", 0), ("array_get", 1), ("array_get_d", 0), ("array_get_d", 1),
+   ("array_modify", 1), ("array_set", 1), ("array_size", 0), ("char_of_nat", 0),
+   ("i53_of_int", 0), ("int_nat_abs", 0), ("int_repr", 0), ("int_to_nat", 0), ("list_all", 0),
+   ("list_any", 0), ("list_at", 0), ("list_contains", 0), ("list_contains", 1), ("list_done", 0),
+   ("list_dropn", 0), ("list_erase_idx", 1), ("list_find", 1), ("list_head", 0),
+   ("list_head_d", 0), ("list_is_empty", 0), ("list_last", 0), ("list_length", 0),
+   ("list_range", 0), ("list_replicate", 0), ("list_sum", 0), ("list_take", 0),
+   ("list_zip_idx", 1), ("map_all", 0), ("map_any", 0), ("map_contains", 0), ("map_contains", 1),
+   ("map_diff", 1), ("map_erase", 1), ("map_get", 0), ("map_get", 1), ("map_get_d", 0),
+   ("map_get_d", 1), ("map_get_present", 0), ("map_get_present", 1), ("map_inter", 1),
+   ("map_is_empty", 0), ("map_keys", 0), ("map_size", 0), ("map_to_list", 0), ("map_union", 1),
+   ("map_values", 0), ("n53_of_nat", 0), ("nat_pow", 1), ("nat_repr", 0), ("option_is_none", 0),
+   ("option_is_some", 0), ("set_all", 0), ("set_any", 0), ("set_eq", 0), ("set_eq", 1)]
+
+/-- Primitives whose closure argument is printed as a plain closure the
+runtime calls in place (`fnArg`): it borrows what it captures. -/
+def fnArgPrims : List String :=
+  ["array_all", "array_any", "array_filter", "array_foldl", "array_modify", "list_all", "list_any",
+   "list_filter", "list_filter_map", "list_find", "list_foldl", "list_foldr", "list_map",
+   "list_map_idx", "list_merge_sort", "list_partition", "list_zip_with", "map_all", "map_alter",
+   "map_any", "map_filter", "map_modify", "option_map", "set_all", "set_any", "set_filter",
+   "string_find", "string_rev_find"]
+
+mutual
+/-- Does every read of `x` in `e` leave its value in place? `val`: `e` is
+in a position that takes a value. -/
+partial def readsOnlyE (bor : Std.HashMap Name (List Nat)) (x : String) (val : Bool) (e : Expr) : Bool :=
+  match pathOf? e with
+  | some (y, _) => y != x || !val
+  | none => match e with
+    | .call g as =>
+      let bs := bor.getD g []
+      as.zipIdx.all fun (a, i) => readsOnlyE bor x (!bs.contains i) a
+    | .prim op as =>
+      as.zipIdx.all fun (a, i) => match a with
+        | .lambda _ _ b =>
+          -- a closure the runtime calls in place borrows `x`
+          if fnArgPrims.contains op then readsOnlyB bor x b true else !(refsB {} b).contains x
+        | _ =>
+          readsOnlyE bor x (val && !(finPrims.contains op || placeArgs.contains (op, i) ||
+            refArgs.contains (op, i))) a
+    | .apply f as => readsOnlyE bor x false f && as.all (readsOnlyE bor x true)
+    | .field b _ => readsOnlyE bor x true b
+    | .construct _ _ fs => fs.all (readsOnlyE bor x true ·.2)
+    | .lambda _ _ b => !(refsB {} b).contains x
+    | _ => true
+
+/-- `readsOnlyE` over a block, which must not rebind `x`. `inLam`: a closure
+the runtime calls in place, where `x` is captured and so never moved:
+any read of it costs what it did before. -/
+partial def readsOnlyB (bor : Std.HashMap Name (List Nat)) (x : String) (b : List Stmt) (inLam : Bool := false) : Bool :=
+  let e (val : Bool) (ex : Expr) : Bool := readsOnlyE bor x (val && !inLam) ex
+  b.all fun st => match st with
+    | .let_ n _ ex | .var_ n _ ex => n != x && e true ex
+    | .declare n _ => n != x
+    | .return_ ex => e true ex
+    | .assign ts => ts.all fun (n, ex) => n != x && e true ex
+    | .match_ sc _ arms d =>
+      e true sc &&
+        arms.all (fun | .mk _ bs b => bs.all (·.2 != x) && readsOnlyB bor x b inLam) &&
+        (d.map (readsOnlyB bor x · inLam)).getD true
+    | .if_ c t f => e false c && readsOnlyB bor x t inLam && readsOnlyB bor x f inLam
+    | .loop b => readsOnlyB bor x b inLam
+    | _ => true
+end
+
 /-- The borrowed parameters (indices) of every function, from each
 function's name, parameters and body as printed. -/
-def borrowedParams (fns : List (Name × List (String × Ty) × List Stmt)) : Std.HashMap Name (List Nat) := Id.run do
+def borrowedParams (fns : List (Name × List (String × Ty) × List Stmt)) (lendable : Ty → Bool := fun _ => false) :
+    Std.HashMap Name (List Nat) := Id.run do
   let mut bor : Std.HashMap Name (List Nat) := fns.foldl (init := {}) fun m (f, ps, _) =>
-    let is := ps.zipIdx.filterMap fun ((_, t), i) => if t == .string then some i else none
+    let is := ps.zipIdx.filterMap fun ((_, t), i) => if t == .string || lendable t then some i else none
     if is.isEmpty then m else m.insert f is
   let mut changed := true
   while changed do
@@ -726,7 +827,8 @@ def borrowedParams (fns : List (Name × List (String × Ty) × List Stmt)) : Std
       let is := bor.getD f []
       if is.isEmpty then continue
       let keep := is.filter fun i => match ps[i]? with
-        | some (x, _) => onlyRefB bor x b
+        | some (x, .string) => onlyRefB bor x b
+        | some (x, _) => readsOnlyB bor x b
         | none => false
       if keep.length != is.length then
         changed := true
@@ -796,6 +898,10 @@ structure Ctx where
   /-- This function's borrowed parameters (`&str`): read by reference
   without another `&`. -/
   refParams : VSet := {}
+  /-- Parameters of a closure the runtime lends elements to (`&T`,
+  `refLamPrims`): read by reference without another `&`, and cloned (or
+  dereferenced, if `Copy`) where a value is needed. -/
+  refLocals : VSet := {}
 
 structure St where
   rtNames : Std.HashSet String := {}
@@ -1233,6 +1339,13 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
     let copy ← match ← typeOf p with
       | some t => isCopy t
       | none => pure false
+    if let .var x := p then
+      if (← read).refLocals.contains x then
+        match m with
+        | .val => return if copy then (s!"*{s}", 17) else (s!"{s}.clone()", 19)
+        | .opnd => return if copy then (s!"*{s}", 17) else (s, 19)
+        | .cmp => return (s!"*{s}", 17)
+        | .place | .ref => return (s, 19)
     match m with
     | .val => return if copy then (s, 19) else (s!"{s}.clone()", 19)
     | .opnd => return if copy then (s, 19) else (s!"&{s}", 17)
@@ -1253,7 +1366,7 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
 /-- A borrowed (`&str`) parameter of the function being printed. -/
 partial def isRefParam (e : Expr) : PM Bool := do
   match e with
-  | .var x => return (← read).refParams.contains x
+  | .var x => return (← read).refParams.contains x || (← read).refLocals.contains x
   | _ => return false
 
 partial def litP (l : Lit) (m : Mode) (exp : Option Ty) : PM (String × Nat) := do
@@ -1368,9 +1481,10 @@ partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (St
   let bs := (← read).borrowed.getD f []
   let args ← as.mapIdxM fun i a =>
     if bs.contains i then
-      match a with
-      | .lit (.str s) => pure (strLit s)
-      | _ => rf a (some .string)
+      match a, pts[i]?.getD none with
+      | .lit (.str s), _ => pure (strLit s)
+      | _, some .string => rf a (some .string)
+      | _, t => rf a t
     else argStr a (pts[i]?.getD none)
   return (s!"{id}{fish}({", ".intercalate args})", 19)
 
@@ -1528,16 +1642,28 @@ partial def isIdLam (f : Expr) : Bool :=
 
 /-- A closure passed to a runtime method (`map`, `fold`, …): a plain closure
 that borrows what it captures. -/
-partial def fnArg (f : Expr) : PM String := do
+partial def fnArg (f : Expr) (lend : Bool := false) : PM String := do
   match f with
   | .prim "&lam" [_, .lambda ps r b] | .lambda ps r b =>
-    match ← etaP ps b with
+    match ← (if lend then pure none else etaP ps b) with
     | some (.call g _) => useSymbol g
     | some f => return s!"&*{← pl f 17}"
     | none =>
-      let ps ← ps.mapM fun (n, _) => paramName n b
-      return s!"|{", ".intercalate ps}| {← lambdaBody r b}"
-  | e => return s!"&*{← pl e 17}"
+      let ps' ← ps.mapM fun (n, _) => paramName n b
+      let body ← if lend then
+          withReader (fun c => { c with refLocals := ps.foldl (·.insert ·.1) c.refLocals }) (lambdaBody r b)
+        else lambdaBody r b
+      return s!"|{", ".intercalate ps'}| {body}"
+  | e =>
+    if !lend then return s!"&*{← pl e 17}"
+    -- a function value given references: called with clones
+    let ps ← match ← typeOf (unkeep e) with
+      | some (.fn ps _) => pure ps
+      | _ => pure [Ty.unit]
+    let names := (List.range ps.length).map fun i => s!"a{i}"
+    let args ← (names.zip ps).mapM fun (n, t) => do
+      return if (← isCopy t) then s!"*{n}" else s!"{n}.clone()"
+    return s!"|{", ".intercalate names}| {← pl e 19}({", ".intercalate args})"
 
 /-- A function value: `Arc::new(move |x: T| …)`; captured variables still
 needed outside are cloned into it first (`pre`). -/
@@ -1558,16 +1684,20 @@ partial def arcLambda (ps : List (String × Ty)) (r : Ty) (b : List Stmt) (pre :
     | _ => return (s!"{← pl f 19}.clone()", 19)
   | none =>
   let params ← ps.mapM fun (n, t) => do pure s!"{← paramName n b}: {← ty t}"
-  let arc := wrap s!"Arc::new(move |{", ".intercalate params}| {← lambdaBody r b})"
+  -- a lent element captured is cloned into the closure (`pre`): owned there
+  let body ← withReader (fun c => { c with refLocals := preVars.foldl (·.erase ·) c.refLocals }) (lambdaBody r b)
+  let arc := wrap s!"Arc::new(move |{", ".intercalate params}| {body})"
   let env := (← read).env
-  let clones ← preVars.filterM fun x => do
+  let refLocals := (← read).refLocals
+  let copies ← preVars.filterM fun x => do
     match env[x]? with
-    | some t => return !(← isCopy t)
-    | none => return true
+    | some t => isCopy t
+    | none => return false
+  let clones := preVars.filter fun x => !copies.contains x || refLocals.contains x
   if clones.isEmpty then return (arc, wp)
   let lets ← clones.mapM fun x => do
     let id ← localId x
-    pure s!"let {id} = {id}.clone();"
+    pure (if copies.contains x then s!"let {id} = *{id};" else s!"let {id} = {id}.clone();")
   return (s!"\{ {" ".intercalate lets} {arc} }", 20)
 
 /-- `a o b` on `Nat`/`Int`: operands moved or borrowed, literals bare. -/
@@ -1906,12 +2036,12 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
         | some (.fn (t :: _) _) => pure (some t)
         | _ => pure none
     return (s!"{← v xs (pt.map .list) 19}.map({← fnArg f})", 19)
-  | "list_filter", [p, xs] => return (s!"{← recv xs}.filter({← fnArg p})", 19)
+  | "list_filter", [p, xs] => return (s!"{← recv xs}.filter({← fnArg p true})", 19)
   | "list_filter_map", [f, xs] => return (s!"{← recv xs}.filter_map({← fnArg f})", 19)
-  | "list_any", [xs, p] => return (s!"{← pl xs}.any({← fnArg p})", 19)
-  | "list_all", [xs, p] => return (s!"{← pl xs}.all({← fnArg p})", 19)
-  | "list_find", [p, xs] => return (s!"{← pl xs}.find({← fnArg p})", 19)
-  | "list_partition", [p, xs] => return (s!"{← recv xs}.partition({← fnArg p})", 19)
+  | "list_any", [xs, p] => return (s!"{← pl xs}.any({← fnArg p true})", 19)
+  | "list_all", [xs, p] => return (s!"{← pl xs}.all({← fnArg p true})", 19)
+  | "list_find", [p, xs] => return (s!"{← pl xs}.find({← fnArg p true})", 19)
+  | "list_partition", [p, xs] => return (s!"{← recv xs}.partition({← fnArg p true})", 19)
   | "list_zip", [xs, ys] => return (s!"{← recv xs}.zip({← v ys})", 19)
   | "list_zip_with", [f, xs, ys] => return (s!"{← recv xs}.zip_with({← v ys}, {← fnArg f})", 19)
   | "list_foldr", [f, init, xs] => return (s!"{← recv xs}.foldr({← v init exp}, {← fnArg f})", 19)
@@ -1934,11 +2064,11 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "array_foldl", [f, init, xs, a, b] =>
     return (s!"{← recv xs}.fold_range({← v init exp}, {← fnArg f}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
   | "array_any", [xs, f, a, b] =>
-    return (s!"{← pl xs}.any_range({← fnArg f}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
+    return (s!"{← pl xs}.any_range({← fnArg f true}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
   | "array_all", [xs, f, a, b] =>
-    return (s!"{← pl xs}.all_range({← fnArg f}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
+    return (s!"{← pl xs}.all_range({← fnArg f true}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
   | "array_filter", [f, xs, a, b] =>
-    return (s!"{← recv xs}.filter_range({← fnArg f}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
+    return (s!"{← recv xs}.filter_range({← fnArg f true}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
   | "option_none", [] => return ("None", 20)
   | "option_some", [x] =>
     let it := match exp with | some (.option t) => some t | _ => none
@@ -1997,14 +2127,14 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "map_union", [a, b] => return (s!"{← recv a}.union({← rf b})", 19)
   | "map_inter", [a, b] => return (s!"{← recv a}.inter({← rf b})", 19)
   | "map_diff", [a, b] => return (s!"{← recv a}.diff({← rf b})", 19)
-  | "map_filter", [f, m] => return (s!"{← recv m}.filter({← fnArg f})", 19)
-  | "map_all", [m, f] => return (s!"{← pl m}.all({← fnArg f})", 19)
-  | "map_any", [m, f] => return (s!"{← pl m}.any({← fnArg f})", 19)
+  | "map_filter", [f, m] => return (s!"{← recv m}.filter({← fnArg f true})", 19)
+  | "map_all", [m, f] => return (s!"{← pl m}.all({← fnArg f true})", 19)
+  | "map_any", [m, f] => return (s!"{← pl m}.any({← fnArg f true})", 19)
   | "map_of_list", [xs] => return (s!"{← useRt "Map"}::new().insert_many({← v xs})", 19)
   | "map_insert_many", [m, xs] => return (s!"{← recv m}.insert_many({← v xs})", 19)
-  | "set_filter", [f, m] => return (s!"{← recv m}.set_filter({← fnArg f})", 19)
-  | "set_all", [m, f] => return (s!"{← pl m}.set_all({← fnArg f})", 19)
-  | "set_any", [m, f] => return (s!"{← pl m}.set_any({← fnArg f})", 19)
+  | "set_filter", [f, m] => return (s!"{← recv m}.set_filter({← fnArg f true})", 19)
+  | "set_all", [m, f] => return (s!"{← pl m}.set_all({← fnArg f true})", 19)
+  | "set_any", [m, f] => return (s!"{← pl m}.set_any({← fnArg f true})", 19)
   | "set_of_list", [xs] => return (s!"{← useRt "Map"}::new().set_insert_many({← v xs})", 19)
   | "set_insert_many", [m, xs] => return (s!"{← recv m}.set_insert_many({← v xs})", 19)
   | "set_eq", [a, b] => return (s!"{← pl a 10} == {← pl b 10}", 9)
@@ -2636,9 +2766,13 @@ def codecDecl (d : TypeDecl) : PM String := do
     let loc (f : String) := s!"f_{member f}"
     let lets ← fs.mapM fun f => do return s!"let {loc f.name} = {← decExpr c f};\n"
     let tests ← chks.mapM fun (i, fn, as) => do
-      let args ← as.mapM fun a => do
+      let bs := ctx.borrowed.getD fn []
+      let args ← as.zipIdx.mapM fun (a, j) => do
         let some f := fs.find? (·.name == a) | return loc a
-        if ← isBoxed d.name c f.name then return s!"(*{loc a}).clone()"
+        -- a check that only reads the field borrows it
+        if bs.contains j then
+          if ← isBoxed d.name c f.name then return s!"&*{loc a}"
+          return s!"&{loc a}"
         if ← isCopy f.ty then return loc a
         return s!"{loc a}.clone()"
       let msg := s!"{strLit i.message}.to_string()"
@@ -2878,20 +3012,188 @@ partial def rebuildNullary (types : Std.HashMap Name TypeDecl) (b : List Stmt) :
     | .loop body => .loop (rebuildNullary types body)
     | st => st
 
+/-! ### Arguments before the receiver
+
+A primitive printed as a method taking its receiver by value
+(`recvPrims`: `m.insert(k, v)`) evaluates the receiver first, so an
+argument that reads it (`m.insert k ((m.getD k #[]).push x)`) keeps it
+alive, and the receiver is cloned: a copy of the whole map on every call,
+where Lean, which evaluates the argument first (its IR is in A-normal form),
+updates in place. `hoistB` evaluates such an argument into a `let` before
+the statement, so the receiver can move. The receiver is a path (a field
+read, which cannot fail), and expressions are pure, so evaluating the
+argument first changes nothing observable. Nothing is hoisted out of a
+closure or the right operand of `&&`/`||`, which may not run. -/
+
+/-- Does `e` read a path of `x` overlapping `p` outside closures? -/
+partial def readsPath (x : String) (p : List String) (e : Expr) : Bool :=
+  match pathOf? e with
+  | some (y, q) => y == x && overlap p q
+  | none => match e with
+    | .call _ as | .prim _ as => as.any (readsPath x p)
+    | .apply f as => readsPath x p f || as.any (readsPath x p)
+    | .field e _ => readsPath x p e
+    | .construct _ _ as => as.any (readsPath x p ·.2)
+    | _ => false
+
+/-- The name of an argument hoisted out of primitive `op` at index `i`. -/
+def hoistName (op : String) (i : Nat) : String :=
+  match op, i with
+  | "map_insert", 2 | "map_insert_if_new", 2 | "array_set", 2 => "value"
+  | "map_insert", 1 | "map_insert_if_new", 1 | "map_alter", 1 | "map_modify", 1
+  | "map_erase", 1 => "key"
+  | "array_set", 1 | "array_modify", 1 | "array_erase_idx_bang", 1 | "list_erase_idx", 1 => "idx"
+  | _, _ => "arg"
+
+structure HSt where
+  /-- The `let`s hoisted out of the current statement. -/
+  lets : Array Stmt := #[]
+  /-- The Rust identifiers of the function's locals. -/
+  used : VSet := {}
+  /-- The types of the hoisted locals. -/
+  env : Std.HashMap String Ty := {}
+
+abbrev HM := StateT HSt PM
+
+/-- A fresh local named `base` (or `base2`, …) whose Rust identifier no
+other local has. -/
+def freshLocal (base : String) : HM String := do
+  let fnIdents := (← read).fnIdents
+  let used := (← get).used
+  let taken (n : String) : Bool := used.contains (localIdent fnIdents n)
+  let mut n := base
+  let mut i := 2
+  while taken n do
+    n := s!"{base}{i}"
+    i := i + 1
+  modify fun st => { st with used := used.insert (localIdent fnIdents n) }
+  return n
+
+mutual
+partial def hoistE (e : Expr) : HM Expr := do
+  match e with
+  | .prim op (a0 :: rest) =>
+    if op == "bool_and" || op == "bool_or" then
+      return .prim op ((← hoistE a0) :: rest)
+    let a0 ← hoistE a0
+    let rest ← rest.mapM hoistE
+    match recvPrims.contains op, pathOf? a0 with
+    | true, some (x, p) =>
+      let rest ← rest.zipIdx.mapM fun (a, i) => do
+        if a matches .lambda .. || !readsPath x p a then return a
+        let extra := (← get).env
+        let some t ← withReader (fun c => { c with env := extra.fold (·.insert ·  ·) c.env }) (typeOf a)
+          | return a
+        let n ← freshLocal (hoistName op (i + 1))
+        modify fun st => { st with lets := st.lets.push (.let_ n t a), env := st.env.insert n t }
+        return .var n
+      return .prim op (a0 :: rest)
+    | _, _ => return .prim op (a0 :: rest)
+  | .call f as => return .call f (← as.mapM hoistE)
+  | .apply f as => return .apply (← hoistE f) (← as.mapM hoistE)
+  | .field b f => return .field (← hoistE b) f
+  | .construct t c fs => return .construct t c (← fs.mapM fun (n, a) => do pure (n, ← hoistE a))
+  | .lambda ps r b => return .lambda ps r (← hoistB b)
+  | e => return e
+
+/-- `hoistE` on each statement's expressions; the hoisted `let`s go just
+before it. -/
+partial def hoistB (b : List Stmt) : HM (List Stmt) := do
+  let mut out : Array Stmt := #[]
+  for st in b do
+    let saved := (← get).lets
+    modify fun st => { st with lets := #[] }
+    let st ← match st with
+      | .let_ n t e => do pure (.let_ n t (← hoistE e))
+      | .var_ n t e => do pure (.var_ n t (← hoistE e))
+      | .assign ts => do pure (.assign (← ts.mapM fun (n, e) => do pure (n, ← hoistE e)))
+      | .return_ e => do pure (.return_ (← hoistE e))
+      | .if_ c t e => do
+        let c ← hoistE c
+        let hs := (← get).lets
+        let t ← hoistB t
+        let e ← hoistB e
+        modify fun st => { st with lets := hs }
+        pure (.if_ c t e)
+      | .match_ sc ty arms d => do
+        let sc ← hoistE sc
+        let hs := (← get).lets
+        let arms ← arms.mapM fun (.mk c bs body) => do pure (Arm.mk c bs (← hoistB body))
+        let d ← d.mapM hoistB
+        modify fun st => { st with lets := hs }
+        pure (.match_ sc ty arms d)
+      | .loop body => do pure (.loop (← hoistB body))
+      | st => pure st
+    out := (out ++ (← get).lets).push st
+    modify fun st => { st with lets := saved }
+  return out.toList
+end
+
+/-- The `let`s of a block, outside closures. -/
+partial def blockLets (b : List Stmt) : List (String × Expr) :=
+  b.flatMap fun st => match st with
+    | .let_ n _ e => [(n, e)]
+    | .match_ _ _ arms d => arms.flatMap (fun | .mk _ _ b => blockLets b) ++ (d.map blockLets).getD []
+    | .if_ _ t e => blockLets t ++ blockLets e
+    | .loop b => blockLets b
+    | _ => []
+
+/-- Readable names for the compiler's temporaries (`x63`): one bound to a
+field read is named after the field (`let owner = s.owner`), one bound to a
+call after the function (`let quorum = quorum(n)` is `quorum2`); others keep
+theirs (samples/Rust friction 13). Locals are unique (`uniqueLocals`), so a
+renaming is a substitution. -/
+def nameTemps (fnIdents : Std.HashSet String) (ps : List (String × Ty)) (b : List Stmt) : List Stmt := Id.run do
+  let isTemp (n : String) : Bool :=
+    let id := localIdent fnIdents n
+    id.startsWith "x" && id.length > 1 && (id.drop 1).all Char.isDigit
+  let mut used : VSet := (bindsB (refsB {} b) b).fold (init := {}) fun acc n => acc.insert (localIdent fnIdents n)
+  used := ps.foldl (fun acc (n, _) => acc.insert (localIdent fnIdents n)) used
+  let mut ren : Std.HashMap String String := {}
+  for (n, e) in blockLets b do
+    if !isTemp n then continue
+    let base? : Option String := match e with
+      | .field _ f => if f == "0" || f == "1" then none else some (snakeId f)
+      | .call g _ => match g.componentsRev with
+        | .str _ c :: _ => if c.startsWith "inst" then none else some (snakeId c)
+        | _ => none
+      | _ => none
+    let some base := base? | continue
+    let mut cand := base
+    let mut i := 2
+    while used.contains cand || fnIdents.contains cand || keywords.contains cand do
+      cand := s!"{base}{i}"
+      i := i + 1
+    used := used.insert cand
+    ren := ren.insert n cand
+  if ren.isEmpty then return b
+  return IR.renameBlock (fun n => ren.getD n n) b
+
 def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Rust
   let f := markRecursionOnly (f.uniqueLocals (localIdent (← read).fnIdents))
   let body0 := normB (inlineProjections (rebuildNullary (← read).types f.body))
+  let body0 := nameTemps (← read).fnIdents f.params body0
+  let env0 : Std.HashMap String Ty := f.params.foldl (fun m (n, t) => m.insert n t) {}
+  let fnIdents := (← read).fnIdents
+  let names := (bindsB (refsB {} body0) body0).fold (init := ({} : VSet)) fun s n =>
+    s.insert (localIdent fnIdents n)
+  let names := f.params.foldl (fun s (n, _) => s.insert (localIdent fnIdents n)) names
+  let body0 ← withReader ({ · with env := ← collectEnv body0 env0 }) do
+    pure (← (hoistB body0).run' { used := names })
   let cl := localClosures body0
   let borrowed := (← read).borrowed
-  let (_, body) := liveBlock { cl, borrowed } body0 {} {}
   let bs := borrowed.getD f.name []
-  let refParams : VSet := f.params.zipIdx.foldl (init := {}) fun s ((n, _), i) =>
-    if bs.contains i then s.insert n else s
+  let refParams : VSet := f.params.zipIdx.foldl (init := {}) fun s ((n, t), i) =>
+    if bs.contains i && t == .string then s.insert n else s
+  -- borrowed parameters of other types: `&T`, read in place, never moved
+  let refLocals : VSet := f.params.zipIdx.foldl (init := {}) fun s ((n, t), i) =>
+    if bs.contains i && t != .string then s.insert n else s
+  let (_, body) := liveBlock { cl, borrowed, pinned := refLocals } body0 {} {}
   let env0 := f.params.foldl (fun m (n, t) => m.insert n t) {}
   let env ← collectEnv body env0
   let localFns := cl.fold (fun s n _ => s.insert n) {}
-  withReader ({ · with env, localFns, retTy := f.ret, refParams }) do
+  withReader ({ · with env, localFns, retTy := f.ret, refParams, refLocals }) do
     let name ← useSymbol f.name
     let used := countBlock none {} body
     let assigned := assignTargets body
@@ -2899,6 +3201,7 @@ def fnDecl (f : FnDecl) : PM String := do
       let id ← localId n
       let id := if used.contains n then id else "_" ++ id
       if refParams.contains n then return s!"{id}: &str"
+      if refLocals.contains n then return s!"{id}: &{← ty t}"
       let id := if assigned.contains n then "mut " ++ id else id
       pure s!"{id}: {← ty t}"
     let static := (← read).staticFns.contains f.name || hasLambda f.body ||
@@ -2922,6 +3225,12 @@ def fnDecl (f : FnDecl) : PM String := do
       String.join (f.requires.map fun r => s!"/// - `{r}`\n") ++ "///\n"
     return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
 
+/-- The first line after a generated file's `//!` header: rustfmt leaves
+the file as leanto wrote it (`cargo fmt`, or an editor formatting on save,
+would otherwise rewrite generated code, which `leanto gen` would then
+change back). Stable Rust: `rustfmt` is a `cfg` only rustfmt sets. -/
+def rustfmtSkip : String := "#![cfg_attr(rustfmt, rustfmt::skip)]\n"
+
 def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
@@ -2942,7 +3251,7 @@ def printModule (m : Module) (ctx : Ctx) : String :=
     | [x] => s!"use {modRust mod}::{x};"
     | _ => s!"use {modRust mod}::\{{", ".intercalate ids}};"
   let uses := arcUse ++ rtUse ++ imports
-  let header := s!"//! @generated by leanto from `{m.name}`. Do not edit.\n"
+  let header := s!"//! @generated by leanto from `{m.name}`. Do not edit.\n{rustfmtSkip}"
   header ++ (if uses.isEmpty then "" else "\n" ++ "\n".intercalate uses ++ "\n") ++ "\n" ++ body
 
 /-- `pub mod` declarations for a set of module paths, nested. A module that
@@ -3050,7 +3359,20 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   -- the parameters and bodies as `fnDecl` prints them
   -- public (`@[leanto]`) functions too: a host passes `&str` (or `&String`)
   -- where the function only reads the string (audit/rs R16)
-  let borrowed := borrowedParams (mods.toList.flatMap fun m => m.fns.map fun f =>
+  -- and a parameter of any other type that is not `Copy` (and not a
+  -- function or a type parameter) that the function only reads (`&State`)
+  let rec copyTy : Ty → Bool
+    | .bool | .uint _ | .bounded _ | .index | .unit | .char => true
+    | .option t => copyTy t
+    | .prod a b | .except a b => copyTy a && copyTy b
+    | .named n _ => match types[n]? with
+      | some (.enum ..) => true
+      | _ => false
+    | _ => false
+  let lendable (t : Ty) : Bool := !copyTy t && match t with
+    | .fn .. | .var _ | .strBuf => false
+    | _ => true
+  let borrowed := borrowedParams (lendable := lendable) (mods.toList.flatMap fun m => m.fns.map fun f =>
     let f := markRecursionOnly (f.uniqueLocals (localIdent fnIdents))
     (f.name, f.params, normB (inlineProjections f.body)))
   let mut files := #[]
@@ -3066,9 +3388,12 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   -- branches, `let x := e; x`, a hand-written `Option.map`, nested `if`s, `if c
   -- then true else false`, `'a' ≤ c ∧ c ≤ 'z'` in Lean's own `Char.isLower`, a
   -- `(f ·)` lambda), found by the corpus and the examples. Correctness lints stay on.
-  let lib := s!"//! @generated by leanto from `{root}`. Do not edit.\n\n" ++
+  let lib := s!"//! @generated by leanto from `{root}`. Do not edit.\n{rustfmtSkip}\n" ++
     "#![allow(\n    clippy::type_complexity,\n    clippy::if_same_then_else,\n    clippy::let_and_return,\n    clippy::manual_map,\n    clippy::collapsible_if,\n    clippy::collapsible_else_if,\n    clippy::collapsible_match,\n    clippy::needless_bool,\n    clippy::needless_late_init,\n    clippy::manual_range_contains,\n    clippy::redundant_closure\n)]\n\npub mod rt;\n\n" ++
-    modTree (mods.toList.map (modPath ·.name)) 0
+    modTree (mods.toList.map (modPath ·.name)) 0 ++
+    -- the root module's items at the crate root too: `logic::State`, not
+    -- only `logic::logic::State` (samples/Rust friction 14)
+    (if mods.any (·.name == root) then s!"\npub use {modRust root}::*;\n" else "")
   -- rust-version: rt.rs uses let-chains (`if let … && let …`), stable since
   -- Rust 1.88; license: the runtime's, which every crate carries (LICENSE)
   let head := s!"# @generated by leanto from `{root}`. Do not edit.\n[package]\nname = \"{crate}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"{rustVersion}\"\nlicense = \"MIT\"\npublish = false\n\n"
@@ -3093,6 +3418,10 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   let rt := if uses then
       "\n".intercalate ((runtimeSource.splitOn "\n").filter (·.replace " " "" != "#[cfg(feature=\"bigint\")]"))
     else runtimeSource
+  -- after the runtime's `//!` doc lines
+  let rtLines := rt.splitOn "\n"
+  let docs := rtLines.takeWhile (·.startsWith "//!")
+  let rt := "\n".intercalate (docs ++ [rustfmtSkip.trimAsciiEnd.toString] ++ rtLines.drop docs.length)
   return files ++ #[("src/lib.rs", lib), ("src/rt.rs", rt), ("Cargo.toml", cargo)]
 
 end Leanto.Backend.Rust

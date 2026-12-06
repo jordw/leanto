@@ -26,11 +26,11 @@ fn t<T: 'static>(codec: Codec<T>, f: impl Fn(T) -> Value + 'static) -> Check {
 fn decoders_accept_and_reject_refined_values_as_lean_does() {
     let check = |ty: &str| -> Check {
         match ty {
-            "Table" => t(table_codec(), |v| Value::from(at_cursor(v).to_string())),
+            "Table" => t(table_codec(), |v| Value::from(at_cursor(&v).to_string())),
             "Grid" => t(grid_codec(), |_| Value::Null),
-            "Pos" => t(pos_codec(), |v| Value::from(pos_fact(v))),
-            "Range" => t(range_codec(), |v| Value::from(range_width(v).to_string())),
-            "Cursor" => t(cursor_codec(), |v| Value::from(cursor_at(nats(&[10, 20, 30, 40]), v).to_string())),
+            "Pos" => t(pos_codec(), |v| Value::from(pos_fact(&v))),
+            "Range" => t(range_codec(), |v| Value::from(range_width(&v).to_string())),
+            "Cursor" => t(cursor_codec(), |v| Value::from(cursor_at(&nats(&[10, 20, 30, 40]), &v).to_string())),
             "Evens" => t(evens_codec(), |_| Value::Null),
             "Shape" => t(shape_codec(), |v| Value::from(shape_area(v).to_string())),
             "Boxes" => t(boxes_codec(), |_| Value::Null),

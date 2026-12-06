@@ -19,7 +19,7 @@ fn version_json(v: &Version) -> Value {
         .collect();
     json!({
         "major": v.major.to_string(), "minor": v.minor.to_string(), "patch": v.patch.to_string(),
-        "pre": pre, "build": v.build.iter().collect::<Vec<_>>(), "printed": version_to_string(v.clone()),
+        "pre": pre, "build": v.build.iter().collect::<Vec<_>>(), "printed": version_to_string(&v.clone()),
     })
 }
 

@@ -29,11 +29,11 @@ fn generated_or_set_reproduces_every_lean_run() {
     assert_eq!(runs.len(), 120);
     for (k, r) in runs.iter().enumerate() {
         let ops: List<Op> = r["ops"].as_array().unwrap().iter().map(op).collect();
-        let rs = run(nat(s(r, "n")), ops);
+        let rs = run(&nat(s(r, "n")), ops);
         let want = r["replicas"].as_array().unwrap();
         assert_eq!(rs.len(), want.len(), "run {k}");
         for (i, (x, w)) in rs.iter().zip(want).enumerate() {
-            let mut elements: Vec<String> = state_elements(x.state.clone()).keys().cloned().collect();
+            let mut elements: Vec<String> = state_elements(&x.state.clone()).keys().cloned().collect();
             elements.sort();
             let actual = json!({
                 "elements": elements, "clock": x.clock.to_string(),
@@ -45,7 +45,7 @@ fn generated_or_set_reproduces_every_lean_run() {
             assert_eq!(actual, expected, "run {k} replica {i}");
             for e in ["a", "b", "c", "d", "", "é", "𝄞"] {
                 let has = w["elements"].as_array().unwrap().iter().any(|v| v == e);
-                assert_eq!(state_contains(x.state.clone(), e.to_string()), has, "run {k} replica {i} {e:?}");
+                assert_eq!(state_contains(&x.state.clone(), e.to_string()), has, "run {k} replica {i} {e:?}");
             }
         }
     }
