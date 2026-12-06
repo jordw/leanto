@@ -477,30 +477,33 @@ unsafe def replay (args : List String) : IO UInt32 := do
 
 /-! ## `leanto eval`: an expression's value, as JSON (Leanto/Eval.lean) -/
 
-/-- Elaborate `Leanto.Eval.applyN (<expr>) "<arg>"...` in `env`, `mod`'s
-namespace open, and evaluate it. -/
-unsafe def evalText (env : Environment) (mod : Name) (expr : String) (args : Array String) :
-    IO (Except String String) := do
-  let act : CoreM (Except String String) := do
-    let stx ← match Parser.runParserCategory (← getEnv) `term expr "<expr>" with
-      | .ok s => pure s
-      | .error e => return .error s!"not a Lean term: {e}"
-    let term : Term := ⟨stx⟩
-    let term ← if (← getEnv).isNamespace mod then `(open $(mkIdent mod):ident in $term) else pure term
-    let fn := mkIdent (.str `Leanto.Eval s!"apply{args.size}")
-    let lits : Array Term := args.map fun a => quote a
-    let call ← `($fn ($term) $lits*)
-    (Elab.Term.TermElabM.run' do
-      try
-        let t ← Elab.Term.elabType (← `(Except String String))
-        let e ← Elab.Term.withoutErrToSorry do
-          let e ← Elab.Term.elabTermEnsuringType call t
-          Elab.Term.synthesizeSyntheticMVarsNoPostponing
-          instantiateMVars e
-        if e.hasMVar || e.hasSorry then return .error "cannot elaborate it"
-        Meta.evalExpr (Except String String) t e
-      catch ex => return .error (← ex.toMessageData.toString)).run'
-  runCore env act
+/-- The program `leanto eval` runs: `Leanto.Eval.applyN (<expr>) "<arg>"...`
+elaborated in `mod`'s namespace, its result printed. (Through `lean --run`,
+Lean's own front end: elaborating and evaluating in leanto's process needs
+realizations of imported constants, which `importModules` does not set up.) -/
+def evalProgram (mod : Name) (expr : String) (args : Array String) (derive : Array String) : String :=
+  let call := s!"Leanto.Eval.apply{args.size} ({expr})" ++ String.join (args.toList.map (" " ++ ·.quote))
+  s!"import {mod}\nimport Leanto.Eval\n\n" ++ String.join (derive.toList.map (· ++ "\n")) ++ s!"\nnamespace {mod}\ndef «leanto eval» : Except String String :=\n  {call}\nend {mod}\n\n" ++
+  s!"def main : IO UInt32 := do\n  match {mod}.«leanto eval» with\n  | .ok json => IO.println json; return 0\n  | .error e => IO.eprintln s!\"leanto eval: \{e}\"; return 1\n"
+
+/-- `deriving instance Leanto.EncodeJson for T` (and `DecodeJson`) for each
+`@[leanto]` type of `mod` that has none (by the name Lean gives an instance,
+derived or written as `instance : Leanto.EncodeJson T`), in the order they
+are declared, so that a type's fields' instances come first. -/
+def evalDerivations (mod : Name) : IO (Array String) := do
+  let env ← loadEnv mod
+  let types := (Leanto.exportedDecls env).filter fun n =>
+    match env.find? n with | some (.inductInfo _) => true | _ => false
+  let pos (n : Name) : Nat × Nat := match env.getModuleIdxFor? n with
+    | some i => (i.toNat, ((env.header.moduleData[i.toNat]?.map (·.constNames)).getD #[]).idxOf n)
+    | none => (0, 0)
+  let types := types.qsort fun a b => let (p, q) := (pos a, pos b); p.1 < q.1 || (p.1 == q.1 && p.2 < q.2)
+  let mut out := #[]
+  for t in types do
+    for cls in ["EncodeJson", "DecodeJson"] do
+      let inst := t.getPrefix ++ Name.mkSimple s!"inst{cls}{t.getString!}"
+      unless env.contains inst do out := out.push s!"deriving instance Leanto.{cls} for {t}"
+  return out
 
 /-- `leanto eval <Module> <expr> [<file.json>|-]...` -/
 unsafe def eval : List String → IO UInt32
@@ -511,13 +514,22 @@ unsafe def eval : List String → IO UInt32
     for f in files do
       try args := args.push (← if f == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile f)
       catch e => IO.eprintln s!"leanto eval: {f}: {e}"; return 2
+    let derive ← evalDerivations mod.toName
     let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
-    initSearchPath sysroot sp
-    let env ← importModules #[{ module := mod.toName }, { module := `Leanto.Eval }] {}
-      (trustLevel := 1024) (loadExts := true)
-    match ← evalText env mod.toName expr args with
-    | .ok json => IO.println json; return 0
-    | .error e => IO.eprintln s!"leanto eval: {expr}: {e}"; return 1
+    let (h, file) ← IO.FS.createTempFile
+    h.putStr (evalProgram mod.toName expr args derive)
+    h.flush
+    let out ← IO.Process.output {
+      cmd := (sysroot / "bin" / "lean").toString, args := #["--run", file.toString]
+      env := #[("LEAN_PATH", some (System.SearchPath.toString sp))] }
+    try IO.FS.removeFile file catch _ => pure ()
+    if out.exitCode == 0 then IO.print out.stdout; return 0
+    -- Lean's messages name the temporary file: name the expression instead
+    if out.exitCode != 1 || !out.stderr.startsWith "leanto eval:" then
+      IO.eprintln s!"leanto eval: {expr}: Lean reports (the value needs Leanto.EncodeJson, \
+        the arguments Leanto.DecodeJson):"
+    IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<expr>")
+    return 1
   | _ => do IO.eprintln usage; return 2
 
 /-- `leanto batch <file>`: run many commands in one process, so the module

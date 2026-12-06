@@ -996,8 +996,10 @@ Leanto.lean, Leanto/              the library
   Explore/Attr.lean               @[leanto_explore], leanto_explore_models%
   Explore/Cli.lean                the explorer's command line (leanto
                                   explore, and compiled explorers)
-Main.lean                         `leanto` CLI: list, dump-lcnf, dump-ir, gen,
-                                  check, summary, replay
+Main.lean, Leanto/Cli.lean        `leanto` CLI: list, dump-lcnf, dump-ir, gen,
+                                  check, summary, replay, eval, init (Cli.lean;
+                                  Leanto/Lang/ one record per language,
+                                  Leanto/Exe/ the one-language executables)
 Examples/                         showcase programs: Billing, Paxos, Raft;
                                   RaftKit: Raft's assumption kit (§3.8)
   Explore/                        explorer models (@[leanto_explore]): Paxos,
