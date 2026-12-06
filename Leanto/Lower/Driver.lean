@@ -1,6 +1,7 @@
 import Leanto.Lower.Code
 import Leanto.Lower.Insts
 import Leanto.Lcnf
+import Leanto.IR.Simplify
 import Leanto.Unrecurse
 import Leanto.Machine
 

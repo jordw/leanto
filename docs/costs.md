@@ -6,7 +6,7 @@ leanto translates control flow one for one: a Lean loop is a loop, a
 recursive call a call, a `match` a `match`. Generated code can therefore
 only grow faster than Lean in one way: an operation costing more in the
 host than in Lean. Those operations are a closed set, the IR's primitives
-(`.prim` in Leanto/IR.lean, produced by Leanto/Lower.lean and the IR
+(`.prim` in Leanto/IR.lean, produced by Leanto/Lower/ and the IR
 passes) and a few shapes the printers emit themselves (Patterns, below).
 This file lists all of them with their cost in Lean and in each language.
 

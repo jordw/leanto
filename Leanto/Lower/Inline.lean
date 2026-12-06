@@ -1,5 +1,6 @@
 import Lean
 import Leanto.IR
+import Leanto.IR.Simplify
 
 /-!
 # Lowering: calls, reachability and inlining

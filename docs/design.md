@@ -709,7 +709,7 @@ and not in compiled Lean, never the reverse.)
 
 `@[implemented_by g]` on a user function `f`, reached by exported code (its
 definition, not only a proof, uses `f`): rejected, with an error naming `f`
-and `g`, before any LCNF is taken (`checkTrusted` in Leanto/Lower.lean).
+and `g`, before any LCNF is taken (`checkTrusted` in Leanto/Lower/Driver.lean).
 Proofs are about `f`, Lean runs `g` (`#eval`, compiled code, and so every
 conformance vector Lean computes) and never checks that they agree, so
 there is no consistent choice: translating `f` (what the `early` LCNF has)
@@ -973,8 +973,9 @@ Leanto.lean, Leanto/              the library
                                   build output (--root, lake-manifest.json)
   Attr.lean                       @[leanto] / @[leanto private] attribute + exportedDecls
   Lcnf.lean                       LCNF input (toDecl + early passes), dump-lcnf
-  IR.lean                         Core IR, JSON, temp inlining, name
-                                  disambiguation for renaming backends
+  IR.lean                         Core IR, JSON, name disambiguation for
+                                  renaming backends
+  IR/Simplify.lean                temp inlining, dead lets, boolean shapes
   Lower.lean, Lower/              LCNF → Core IR: collects dependencies,
                                   checks the subset, located errors
                                   (Lower.lean lists its parts)
