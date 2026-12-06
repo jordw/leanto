@@ -7,6 +7,18 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Generated code is no longer committed (2026-12-06).** The trees under
+  `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
+  Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and
+  every change to a backend rewrote them, so parallel branches always
+  conflicted. `bin/gen` now writes them in place (gitignored) and `bin/test`
+  runs it first; what bin/test diffed against snapshots is caught instead by
+  the six languages' checkers and tests on that code, and by
+  `tests/vectors/SHA256SUMS` for Lean's own results. Output changes stay
+  visible: `bin/gen-diff <rev>` (a worktree build seeded from this one's
+  Lake output: about 3 minutes on 2 cores) and CI's job summary. On the
+  0.3.0 tree the regenerated output was byte-identical to the committed one;
+  `tests/vectors/deep.json` had no generator and no reader and is gone.
 - **Map keys checked on every operation (2026-12-05).** The check that a
   map's key `BEq` is equality by value (`nonValueBEq?`) ran on table types
   and on `ofList`, so a table that only lived in a local slipped through
