@@ -309,8 +309,8 @@ def countSteps : Spine → Nat
     let s := (List.range n).foldl (fun s i => Fixtures.HostStep.step s (i + 1)) { log := #[], count := 0 }
     s.log.size + s.count
   -- a fold whose accumulator is a pair holding arrays (Fixtures/PairFold.lean)
-  | "pairFold" | "pairSplit" | "pairTwins" | "pairSnapshots" | "pairNested" | "pairLoop" =>
-    Fixtures.PairFold.check w n
+  | "pairFold" => Fixtures.PairFold.check w n
+  | "pairSplit" | "pairTwins" | "pairSnapshots" | "pairNested" | "pairLoop" => Fixtures.PairFold.check w n
   | "fieldShared" => fieldSharedGo { log := #[], count := 0 } { log := #[], count := 0 } n
   | "nestedField" => (nestedGo { inner := { buf := #[], hits := 0 }, name := "o" } n).inner.buf.size
   -- tree and mutual recursion
