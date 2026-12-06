@@ -1,0 +1,128 @@
+#!/bin/sh
+# Fold the changelog fragments in changes/ into CHANGELOG.md (CONTRIBUTING.md,
+# "Changelog"; docs/releasing.md, step 3).
+#   bin/changelog                       check every fragment and print the
+#                                       section a release would get; change nothing
+#   bin/changelog <X.Y.Z> [YYYY-MM-DD]  write that section into CHANGELOG.md as
+#                                       "## [X.Y.Z] - <date>" (default: today, UTC)
+#                                       above the previous release, and delete
+#                                       the fragments
+#
+# A fragment is changes/<slug>.md, one per change: front matter naming its
+# section, then the entry (Keep a Changelog bullets, as in CHANGELOG.md):
+#
+#   ---
+#   section: Fixed
+#   ---
+#   - Python: `Int.toNat` of a negative ... (Fixtures/Foo.lean).
+#
+# The sections, in the order they are written: Breaking, Added, Changed,
+# Fixed, Security. Within a section, fragments are in file-name order.
+# changes/README.md is not a fragment. The release workflow publishes the
+# "## [X.Y.Z]" section as the release notes, so this runs before tagging.
+set -eu
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+SECTIONS='Breaking Added Changed Fixed Security'
+
+usage() { echo "usage: bin/changelog [<major.minor.patch> [YYYY-MM-DD]]" >&2; exit 2; }
+version=
+date=
+case $# in
+  0) ;;
+  1|2) version="$1"; date="${2:-$(date -u +%Y-%m-%d)}" ;;
+  *) usage ;;
+esac
+if [ -n "$version" ]; then
+  echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || usage
+  echo "$date" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' || usage
+fi
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/changelog.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+# The fragments, in file-name order.
+: > "$tmp/fragments"
+for f in changes/*.md; do
+  [ -f "$f" ] || continue
+  [ "$f" = changes/README.md ] && continue
+  echo "$f" >> "$tmp/fragments"
+done
+LC_ALL=C sort -o "$tmp/fragments" "$tmp/fragments"
+
+# Each fragment: its section (into $tmp/<section>) and its body (appended
+# there, without leading or trailing blank lines).
+problems=0
+while IFS= read -r f; do
+  if ! awk -v f="$f" -v sections=" $SECTIONS " -v out="$tmp" '
+      NR == 1 { if ($0 != "---") { print f ": must start with a front matter line ---" > "/dev/stderr"; bad = 1; exit 1 } fm = 1; next }
+      fm && $0 == "---" { fm = 0; next }
+      fm {
+        if (match($0, /^section:[ \t]*/)) {
+          s = substr($0, RLENGTH + 1); sub(/[ \t]+$/, "", s)
+          if (index(sections, " " s " ") == 0) { print f ": section \"" s "\" is not one of" sections > "/dev/stderr"; bad = 1; exit 1 }
+          section = s
+        } else if ($0 !~ /^[ \t]*$/) { print f ": unknown front matter line: " $0 > "/dev/stderr"; bad = 1; exit 1 }
+        next
+      }
+      { lines[++n] = $0 }
+      END {
+        if (bad) exit 1
+        if (fm) { print f ": front matter is not closed with ---" > "/dev/stderr"; exit 1 }
+        if (section == "") { print f ": no \"section:\" in the front matter" > "/dev/stderr"; exit 1 }
+        first = 1; while (first <= n && lines[first] ~ /^[ \t]*$/) first++
+        last = n; while (last >= first && lines[last] ~ /^[ \t]*$/) last--
+        if (first > last) { print f ": no entry after the front matter" > "/dev/stderr"; exit 1 }
+        for (i = first; i <= last; i++) print lines[i] >> (out "/" section)
+      }' "$f"; then
+    problems=$((problems + 1))
+  fi
+done < "$tmp/fragments"
+[ "$problems" -eq 0 ] || { echo "bin/changelog: $problems bad fragment(s); nothing changed" >&2; exit 1; }
+
+# The previous release ("## [A.B.C]"), for "Breaking changes since A.B".
+prev="$(sed -n 's/^## \[\([0-9][0-9]*\.[0-9][0-9]*\)\.[0-9][0-9]*\].*/\1/p' CHANGELOG.md | head -n 1)"
+
+# The section, into $tmp/section.
+{
+  if [ -n "$version" ]; then echo "## [$version] - $date"; else echo "## [Unreleased] (not written: bin/changelog <version> writes it)"; fi
+  for s in $SECTIONS; do
+    [ -f "$tmp/$s" ] || continue
+    echo
+    if [ "$s" = Breaking ]; then
+      if [ -n "$prev" ]; then echo "### Breaking changes since $prev"; else echo "### Breaking changes"; fi
+      echo
+      echo "Regenerate your code and review the diff (see Versioning); these change"
+      echo "what host code sees:"
+    else
+      echo "### $s"
+    fi
+    echo
+    cat "$tmp/$s"
+  done
+} > "$tmp/section"
+
+n="$(wc -l < "$tmp/fragments" | tr -d ' ')"
+if [ -z "$version" ]; then
+  cat "$tmp/section"
+  echo
+  echo "bin/changelog: $n fragment(s) in changes/, all well-formed" >&2
+  exit 0
+fi
+
+[ "$n" -gt 0 ] || { echo "bin/changelog: no fragments in changes/: nothing to release" >&2; exit 1; }
+if grep -q "^## \[$version\]" CHANGELOG.md; then
+  echo "bin/changelog: CHANGELOG.md has a section [$version] already" >&2; exit 1
+fi
+grep -q '^## \[[0-9]' CHANGELOG.md || { echo "bin/changelog: no '## [X.Y.Z]' section in CHANGELOG.md to write above" >&2; exit 1; }
+
+# Above the first release section.
+awk -v sec="$tmp/section" '
+  !done && /^## \[[0-9]/ { while ((getline l < sec) > 0) print l; print ""; done = 1 }
+  { print }' CHANGELOG.md > "$tmp/CHANGELOG.md"
+cat "$tmp/CHANGELOG.md" > CHANGELOG.md
+while IFS= read -r f; do rm -f "$f"; done < "$tmp/fragments"
+echo "CHANGELOG.md: [$version] - $date from $n fragment(s), which are deleted. Check it:"
+echo "  git diff CHANGELOG.md changes/"
