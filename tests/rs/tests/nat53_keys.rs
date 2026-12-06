@@ -13,7 +13,7 @@ fn maps_keyed_by_nat53_agree_with_lean() {
     for c in v["cases"].as_array().expect("an array") {
         let (s, k, want) = (c["s"].as_str().unwrap(), c["k"].as_str().unwrap(), c["result"].as_str().unwrap());
         let k: u64 = k.parse().expect("a number");
-        assert_eq!(summary(s.to_string(), k), want, "{s} {k}");
+        assert_eq!(summary(s, k), want, "{s} {k}");
     }
     for c in v["stores"].as_array().expect("an array") {
         let json = c["json"].as_str().unwrap();

@@ -7,6 +7,21 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
+  rw/cool-hare and rw/golden-lion onto the Lower split and the four host
+  fixes surfaced four breaks that neither branch had alone, plus one in
+  cool-hare itself. (1) Python's `foldInit` casts a fold's initial value to
+  the accumulator type only when the value is visibly empty; cool-hare's
+  pair accumulators start at `(St.unchecked(…), rt.own(()))`, and with
+  misty-koala's `St.unchecked` (not `St(…)`) mypy typed the accumulator
+  `tuple[St, tuple[Never, ...]]`. `rt.own(())` inside a value now counts
+  as empty. (2) golden-lion's Rust test passed a `String` where
+  swift-penguin's API takes `&str`. (3) cool-hare's Go init test built the
+  template's `qty` with `rt.NatOf`; golden-lion's template makes it
+  `Nat53` (`uint64`). (4) The perf lane's `costs.worse` splits the "Worse
+  than Lean" cell on commas, so cool-hare's "Lean's loop in Ruby, Python
+  and Java" read as "Python is worse": reworded. A sentence in that cell
+  must not start a comma-separated part with a language's name.
 - **encoding/json and the Go codecs (2026-12-06).** A fresh-user Go app
   (FRICTION F6) found `json.Marshal` of generated values writing Go field
   names (`"ID"`), `{}` for enums and `null` for a nil union, and

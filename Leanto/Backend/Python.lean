@@ -370,6 +370,8 @@ partial def foldInit (f init : IR.Expr) : PM String := do
     let types := (← read).types
     let rec empty : IR.Expr → Bool
       | .prim "list_nil" [] | .prim "array_empty" _ | .prim "option_none" [] => true
+      -- (`rt.own(())` inside a pair: Own's in-place pair accumulators)
+      | .prim "array_own" [e] => empty e
       | .construct t _ _ => match types[t]? with | some (.union ..) => true | _ => false
       | .prim "prod_mk" [a, b] => empty a || empty b
       | _ => false

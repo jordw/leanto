@@ -146,7 +146,7 @@ import (
 )
 
 func main() {
-	items := []logic.LineItem{{Sku: "a", UnitCents: rt.NatOf(250), Qty: rt.NatOf(3)}, {Sku: "b", UnitCents: rt.NatOf(99), Qty: rt.NatOf(1)}}
+	items := []logic.LineItem{{Sku: "a", UnitCents: rt.NatOf(250), Qty: 3}, {Sku: "b", UnitCents: rt.NatOf(99), Qty: 1}}
 	s := logic.Subtotal(items)
 	fmt.Println(s, logic.Discounted(s, rt.NatOf(15)), logic.Discounted(rt.NatOf(10), rt.NatOf(200)))
 }
