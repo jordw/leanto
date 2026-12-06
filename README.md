@@ -158,9 +158,10 @@ exactly what Lean writes, so values can travel between services in
 different languages.
 
 Prices here are `Nat`, Lean's natural numbers, which never overflow, so
-they become each language's big integers. If your numbers always stay
-below 2⁵³, use `Leanto.Nat53` instead and get plain `number`s, `long`s
-and `u64`s.
+they become each language's big integers. For ids, counts, quantities and
+timestamps, which stay below 2⁵³, declare `Leanto.Nat53` instead and get
+plain `number`s, `long`s and `u64`s, with nothing to convert at the
+boundary ([guide](docs/guide.md#numbers-nat-or-nat53-for-ids-counts-and-times)).
 
 ## Why you might want this
 

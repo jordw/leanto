@@ -58,7 +58,7 @@ cat > "$h/tsconfig.json" <<EOF
 EOF
 cat > "$h/src/main.ts" <<'EOF'
 import { subtotal, discounted, type LineItem } from "./logic/Logic.js";
-const items: readonly LineItem[] = [{ sku: "a", unitCents: 250n, qty: 3n }];
+const items: readonly LineItem[] = [{ sku: "a", unitCents: 250n, qty: 3 }];
 export const total: bigint = discounted(subtotal(items), 10n);
 EOF
 (cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/ts.out" 2>&1 || { cat "$t/ts.out"; fail "init.sh (ts) failed"; }
@@ -76,7 +76,7 @@ rendered "$h"
   import assert from "node:assert/strict";
   import { subtotal, discounted } from "./build/logic/Logic.js";
   import { total } from "./build/main.js";
-  assert.equal(subtotal([{ sku: "a", unitCents: 250n, qty: 3n }, { sku: "b", unitCents: 99n, qty: 1n }]), 849n);
+  assert.equal(subtotal([{ sku: "a", unitCents: 250n, qty: 3 }, { sku: "b", unitCents: 99n, qty: 1 }]), 849n);
   assert.equal(discounted(849n, 15n), 722n);
   assert.equal(discounted(10n, 200n), 0n);
   assert.equal(total, 675n);') && rm -rf "$h/build" || fail "node (ts host)"
