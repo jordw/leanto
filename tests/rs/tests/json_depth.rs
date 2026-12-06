@@ -16,7 +16,7 @@ fn deep_input_is_rejected() {
     on_small_stack(|| {
         let n = 1_000_000;
         for (text, msg) in [
-            (format!("{}{}", "[".repeat(n), "]".repeat(n)), "expected a Expr"),
+            (format!("{}{}", "[".repeat(n), "]".repeat(n)), "expected an Expr"),
             ("{\"a\":".repeat(n) + "1" + &"}".repeat(n), "expected a constructor of Expr"),
             ("[".repeat(n), "not JSON: unexpected end"),
         ] {

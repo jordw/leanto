@@ -15,8 +15,12 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   pair accumulators start at `(St.unchecked(…), rt.own(()))`, and with
   misty-koala's `St.unchecked` (not `St(…)`) mypy typed the accumulator
   `tuple[St, tuple[Never, ...]]`. `rt.own(())` inside a value now counts
-  as empty. (2) golden-lion's Rust test passed a `String` where
-  swift-penguin's API takes `&str`. (3) cool-hare's Go init test built the
+  as empty. (2) golden-lion's Rust tests (array_find, nat53_keys)
+  passed a `String` where swift-penguin's API takes `&str`, and
+  swift-penguin's json_depth test expected "a Expr", which cool-hare's
+  article fix makes "an Expr"; the new fixtures (pair_fold, nat53_keys)
+  add 5 redundant Rust clones, so the ratchet went from 61 to 66
+  (`bin/test --update`). (3) cool-hare's Go init test built the
   template's `qty` with `rt.NatOf`; golden-lion's template makes it
   `Nat53` (`uint64`). (4) The perf lane's `costs.worse` splits the "Worse
   than Lean" cell on commas, so cool-hare's "Lean's loop in Ruby, Python
