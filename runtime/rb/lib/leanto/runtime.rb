@@ -805,10 +805,10 @@ module Leanto
     end
 
     # A value of the enum-like inductive `type`, whose symbols are `syms`.
-    def enum!(v, syms, type, at = nil) = syms.include?(v) ? v : bad_value(v, "a #{type} (#{syms.map(&:inspect).join(', ')})", at)
+    def enum!(v, syms, type, at = nil) = syms.include?(v) ? v : bad_value(v, "#{article(type)} #{type} (#{syms.map(&:inspect).join(', ')})", at)
 
     # A value of the structure or union `cls` (checked when it was built).
-    def is!(v, cls, type, at = nil) = v.is_a?(cls) ? v : bad_value(v, "a #{type}", at)
+    def is!(v, cls, type, at = nil) = v.is_a?(cls) ? v : bad_value(v, "#{article(type)} #{type}", at)
 
     # `yield` on the value inside, its path being `outer` (and `at` around it).
     def inside(at, outer)

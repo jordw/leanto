@@ -39,6 +39,7 @@ import Fixtures.ArrayFind
 import Fixtures.WellFormed
 import Fixtures.Nat53Keys
 import Fixtures.NestedFold
+import Fixtures.BookingNames
 
 /-!
 # Fixtures: every test input

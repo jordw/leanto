@@ -78,10 +78,17 @@ def localId (n : String) : String :=
   let s := snake n
   if keywords.contains s then s ++ "_" else s
 
-/-- A `Data` member. -/
+/-- A `Data` member. A keyword stays as it is (`Data.define(:end)`:
+`b.end`, `new(end: 1)` and `with(end: 1)` are all Ruby), unless it is also
+a method every object has (`class`, `then`, `nil?`). -/
 def member (n : String) : String :=
   let s := snake n
-  if keywords.contains s || dataMethods.contains s then s ++ "_" else s
+  if dataMethods.contains s then s ++ "_" else s
+
+/-- A member read inside its own class's methods: `self.end` for a keyword. -/
+def selfMember (n : String) : String :=
+  let m := member n
+  if keywords.contains m then s!"self.{m}" else m
 
 /-- A module function. -/
 def methodName (n : String) : String :=
@@ -180,13 +187,15 @@ def verbatim (id : String) : Option String :=
 
 /-- The Ruby method names of a module's functions, and the functions
 numbered for want of another name. In `fnOrder`, each takes its snake-case
-name (`countBelow` → `count_below`); when that is taken, its name as
-written in Lean (`CountBelow`), so that the name is stable and says which
-function it is; only when that is taken too (or not a Ruby name), a number
+name (`countBelow` → `count_below`); when that is taken, an exported
+function's name as written in Lean (`CountBelow`), so that the name is
+stable and says which function it is; only when that is taken too (or not
+a Ruby name), and for every function host code does not call, a number
 (`count_below_2`). -/
 def fnIdents (m : Module) : Std.HashMap Name String × List Name := Id.run do
   let order := fnOrder m
   let all : Std.HashSet String := order.foldl (fun s n => s.insert (methodName (fnIdent m.name n))) {}
+  let exported : Std.HashSet Name := m.fns.foldl (fun s f => if f.exported then s.insert f.name else s) {}
   let mut out : Std.HashMap Name String := {}
   let mut used : Std.HashSet String := {}
   let mut numbered : List Name := []
@@ -196,8 +205,11 @@ def fnIdents (m : Module) : Std.HashMap Name String × List Name := Id.run do
     let base := methodName id
     let mut r := base
     if used.contains base then
+      -- only a function host code calls keeps its Lean spelling: a private
+      -- helper (a specialisation, a loop) is numbered, so that every name
+      -- in a backtrace is snake_case
       r := match verbatim id with
-        | some v => if !used.contains v && !all.contains v then v else ""
+        | some v => if exported.contains n && !used.contains v && !all.contains v then v else ""
         | none => ""
       if r == "" then
         numbered := numbered ++ [n]
@@ -927,7 +939,7 @@ def guardBody (n : Name) (ctor : String) (cls : String) (fs : List Field) (ind :
   let mut fixes : Array (String × String) := #[]
   for f in fs do
     let m := member f.name
-    let some c ← checkExpr f.ty f.refine m (some (strLit s!"{cls}.{m}")) | continue
+    let some c ← checkExpr f.ty f.refine (selfMember f.name) (some (strLit s!"{cls}.{m}")) | continue
     if mayConvert types f.ty then
       let l := s!"lean_{m}"
       lines := lines.push s!"{l} = {c}"
@@ -938,12 +950,12 @@ def guardBody (n : Name) (ctor : String) (cls : String) (fs : List Field) (ind :
     if i.type != n || i.ctor != ctor then continue
     match i.check with
     | .ok (f, as) =>
-      let args := ", ".intercalate (as.map member)
+      let args := ", ".intercalate (as.map selfMember)
       lines := lines.push s!"{← rt "bad_value"}(self, {strLit s!"a {cls} whose {i.field} holds ({i.prop})"}) unless {← fnRef f}{args})"
     | .error why =>
       lines := lines.push s!"{← rt "bad_value"}(self, {strLit s!"a {cls} built by Lean code: its {i.field} ({i.prop}) cannot be checked here ({why})"})"
   let result := if fixes.isEmpty then "self" else
-    let same := " && ".intercalate (fixes.toList.map fun (m, l) => s!"{l}.equal?({m})")
+    let same := " && ".intercalate (fixes.toList.map fun (m, l) => s!"{l}.equal?({if keywords.contains m then s!"self.{m}" else m})")
     let kw := ", ".intercalate (fixes.toList.map fun (m, l) => s!"{m}: {l}")
     s!"{same} ? self : lean_with({kw})"
   let p1 := padOf (ind + 1)
