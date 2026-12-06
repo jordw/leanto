@@ -590,35 +590,102 @@ module Leanto
       v
     end
 
-    # Checks of values from host code, where generated code takes them (the
-    # arguments of `@[leanto]` functions) and where codecs encode them: a
-    # value of the wrong kind raises ArgumentError, as Lean would not accept
-    # it. Each returns the value.
-    def bad_value(v, what) = raise(ArgumentError, "leanto: expected #{what}, got #{v.inspect[0, 100]}")
+    # Checks of values from host code (docs/guide.md, "Ruby: values the host
+    # makes"), where generated code takes them: the arguments of `@[leanto]`
+    # functions, the fields of structures host code builds (`Item.new`,
+    # `Item[...]`, `item.with(...)`; generated code builds them with
+    # `lean_new` and `lean_with`, unchecked), and what codecs encode. A value
+    # that is not one of the Lean type raises `InvalidValueError`, as Lean
+    # would not accept it. Each check returns the value, or a copy of it in
+    # UTF-8 where a string in it was in another encoding (`str!`).
+    #
+    # Inside a value, a structure or union is checked by its class alone
+    # (`is_a?`): it was checked when it was built. A list is checked element
+    # by element (O(n)), a map from host code (a `Hash`) entry by entry; a
+    # `PMap` is generated code's own. A function from host code is wrapped
+    # so that what it returns is checked. A value of a type parameter is not
+    # checked.
+
+    # A value from host code that is not a value of the Lean type it is given
+    # as. `path` says where in the argument or structure it is
+    # (`Item.tags[2]`), nil at the top.
+    class InvalidValueError < ArgumentError
+      attr_reader :path, :expected, :value
+
+      def initialize(path, expected, value)
+        @path = path
+        @expected = expected
+        @value = value
+        super("leanto: #{path ? "#{path}: " : ''}expected #{expected}, got #{value.inspect[0, 100]}")
+      end
+
+      # The same error, `outer` (an argument, a field, an index) around its path.
+      def within(outer)
+        p = path.nil? ? outer : "#{outer}#{path.start_with?('[', '.') ? '' : '.'}#{path}"
+        InvalidValueError.new(p, expected, value).tap { |e| e.set_backtrace(backtrace) if backtrace }
+      end
+    end
+
+    def bad_value(v, what, at = nil) = raise(InvalidValueError.new(at, what, v))
 
     # Not a value of the (enum-like or union) type `type`: no constructor
     # matched, which no Lean value does.
     def bad_ctor(v, type) = bad_value(v, "a #{type}")
 
-    def nat!(v) = v.is_a?(Integer) && v >= 0 ? v : bad_value(v, "a Nat (an Integer, at least 0)")
+    def nat!(v, at = nil) = v.is_a?(Integer) && v >= 0 ? v : bad_value(v, "a Nat (an Integer, at least 0)", at)
 
-    def int!(v) = v.is_a?(Integer) ? v : bad_value(v, "an Int (an Integer)")
+    def int!(v, at = nil) = v.is_a?(Integer) ? v : bad_value(v, "an Int (an Integer)", at)
 
-    def uint!(v, bits)
-      v.is_a?(Integer) && v >= 0 && (v >> bits).zero? ? v : bad_value(v, "a UInt#{bits} (an Integer from 0 to 2^#{bits} - 1)")
+    def uint!(v, bits, at = nil)
+      return v if v.is_a?(Integer) && v >= 0 && (v >> bits).zero?
+
+      bad_value(v, "a UInt#{bits} (an Integer from 0 to 2^#{bits} - 1)", at)
     end
 
-    def n53!(v) = v.is_a?(Integer) && v >= 0 && v <= MAX53 ? v : bad_value(v, "a Nat53 (an Integer from 0 to 2^53 - 1)")
+    def n53!(v, at = nil)
+      v.is_a?(Integer) && v >= 0 && v <= MAX53 ? v : bad_value(v, "a Nat53 (an Integer from 0 to 2^53 - 1)", at)
+    end
 
-    def i53!(v) = v.is_a?(Integer) && v.abs <= MAX53 ? v : bad_value(v, "an Int53 (an Integer of magnitude below 2^53)")
+    def i53!(v, at = nil)
+      v.is_a?(Integer) && v.abs <= MAX53 ? v : bad_value(v, "an Int53 (an Integer of magnitude below 2^53)", at)
+    end
+
+    # What `guard` puts before a `Data` class's own `new` and `[]`, and its
+    # `with`: each checks the value built (`lean_checked`, a private method
+    # of the class).
+    module CheckedNew
+      def new(...) = super.__send__(:lean_checked)
+      def [](...) = new(...)
+    end
+
+    module CheckedWith
+      def with(...) = super.__send__(:lean_checked)
+    end
+
+    # Makes the `Data` class `cls` check the values host code builds:
+    # `new`, `[]` and `with` call its private `lean_checked`, which raises
+    # `InvalidValueError` for a field that is not of its Lean type (and
+    # returns the value, or a copy with strings in UTF-8). Generated code
+    # builds values with `lean_new` and `lean_with`, which do not check.
+    def guard(cls)
+      cls.singleton_class.alias_method(:lean_new, :new)
+      cls.alias_method(:lean_with, :with)
+      cls.singleton_class.prepend(CheckedNew)
+      cls.prepend(CheckedWith)
+    end
+
+    # `Fin n`: a `Nat` below `n`.
+    def fin!(v, n, at = nil) = v.is_a?(Integer) && v >= 0 && v < n ? v : bad_value(v, "a Fin #{n} (an Integer from 0 to #{n - 1})", at)
+
+    # `true` or `false` (Ruby would take any value as a condition).
+    def bool!(v, at = nil) = v == true || v == false ? v : bad_value(v, "a Bool (true or false)", at)
 
     # A Lean `String` is Unicode text. Ruby compares and measures a string by
     # its encoding tag, so one in another encoding (binary from
     # `File.binread` or a socket, Latin-1) is converted to UTF-8 here; one
-    # that is not valid text raises ArgumentError. Free for a valid UTF-8
-    # string.
-    def str!(s)
-      bad_value(s, "a String") unless s.is_a?(String)
+    # that is not valid text raises. Free for a valid UTF-8 string.
+    def str!(s, at = nil)
+      bad_value(s, "a String", at) unless s.is_a?(String)
       return s if s.encoding == Encoding::UTF_8 && s.valid_encoding?
 
       u = if [Encoding::BINARY, Encoding::US_ASCII, Encoding::UTF_8].include?(s.encoding)
@@ -632,13 +699,121 @@ module Leanto
           end
       return u.freeze if u&.valid_encoding?
 
-      bad_value(s, "a String of valid #{s.encoding == Encoding::BINARY ? 'UTF-8' : s.encoding} text")
+      bad_value(s, "a String of valid #{s.encoding == Encoding::BINARY ? 'UTF-8' : s.encoding} text", at)
     end
 
     # A `Char`: a string of one code point.
-    def char!(c)
-      c = str!(c)
-      c.length == 1 ? c : bad_value(c, "a Char (a String of one code point)")
+    def char!(c, at = nil)
+      c = str!(c, at)
+      c.length == 1 ? c : bad_value(c, "a Char (a String of one code point)", at)
+    end
+
+    # A value of the enum-like inductive `type`, whose symbols are `syms`.
+    def enum!(v, syms, type, at = nil) = syms.include?(v) ? v : bad_value(v, "a #{type} (#{syms.map(&:inspect).join(', ')})", at)
+
+    # A value of the structure or union `cls` (checked when it was built).
+    def is!(v, cls, type, at = nil) = v.is_a?(cls) ? v : bad_value(v, "a #{type}", at)
+
+    # `yield` on the value inside, its path being `outer` (and `at` around it).
+    def inside(at, outer)
+      yield
+    rescue InvalidValueError => e
+      raise e.within(at ? "#{at}#{outer}" : outer)
+    end
+
+    # A `List` or `Array` (of `size` elements, for a `Vector`): each element
+    # checked by the block, if one is given.
+    def list!(v, at = nil, size: nil)
+      bad_value(v, "an Array", at) unless v.is_a?(Array)
+      bad_value(v, "an Array of #{size} elements (a Vector)", at) if size && v.size != size
+      return v unless block_given?
+
+      out = nil
+      v.each_with_index do |x, i|
+        y = begin
+          yield x
+        rescue InvalidValueError => e
+          raise e.within("#{at}[#{i}]")
+        end
+        next if y.equal?(x) && out.nil?
+
+        out ||= v[0, i]
+        out << y
+      end
+      out ? out.freeze : v
+    end
+
+    # An `Option` that is not boxed: nil, or a value the block checks.
+    def opt!(v, at = nil) = v.nil? ? v : yield(v)
+
+    # An `Option` whose value can be nil (`Option (Option α)`): nil or `Some`.
+    def some!(v, at = nil)
+      return v if v.nil?
+
+      bad_value(v, "nil or a Leanto::Rt::Some", at) unless v.is_a?(Some)
+      return v unless block_given?
+
+      x = inside(at, ".value") { yield v.value }
+      x.equal?(v.value) ? v : Some.new(x)
+    end
+
+    # An `Except`: `Ok` or `Err`, the value checked by `ok`, the error by `err`
+    # (lambdas, or nil for no check).
+    def except!(v, ok, err, at = nil)
+      if v.is_a?(Ok)
+        x = ok ? inside(at, ".value") { ok.(v.value) } : v.value
+        x.equal?(v.value) ? v : Ok.new(x)
+      elsif v.is_a?(Err)
+        x = err ? inside(at, ".error") { err.(v.error) } : v.error
+        x.equal?(v.error) ? v : Err.new(x)
+      else
+        bad_value(v, "a Leanto::Rt::Ok or Leanto::Rt::Err", at)
+      end
+    end
+
+    # A pair (`α × β`): an Array of two, each checked by its lambda (or nil).
+    def pair!(v, fst, snd, at = nil)
+      bad_value(v, "a pair (an Array of 2 elements)", at) unless v.is_a?(Array) && v.size == 2
+      a = fst ? inside(at, "[0]") { fst.(v[0]) } : v[0]
+      b = snd ? inside(at, "[1]") { snd.(v[1]) } : v[1]
+      a.equal?(v[0]) && b.equal?(v[1]) ? v : [a, b].freeze
+    end
+
+    # A `HashMap`/`HashSet`: a `PMap` (generated code's own) as it is; a
+    # `Hash` with each key and value checked by its lambda (or nil).
+    def map!(v, key, val, at = nil)
+      return v if v.is_a?(PMap)
+
+      bad_value(v, "a Hash", at) unless v.is_a?(Hash)
+      return v if key.nil? && val.nil?
+
+      changed = false
+      out = v.to_h do |k, x|
+        k2 = begin
+          key ? key.(k) : k
+        rescue InvalidValueError => e
+          raise e.within("#{at}.keys[#{k.inspect[0, 40]}]")
+        end
+        x2 = begin
+          val ? val.(x) : x
+        rescue InvalidValueError => e
+          raise e.within("#{at}[#{k.inspect[0, 40]}]")
+        end
+        changed ||= !k2.equal?(k) || !x2.equal?(x)
+        [k2, x2]
+      end
+      changed ? out.freeze : v
+    end
+
+    # A function from host code: callable, and wrapped so that what it
+    # returns is checked by the block (when one is given).
+    def fn!(v, at = nil, &check)
+      bad_value(v, "a Proc (a function)", at) unless v.respond_to?(:call)
+      return v unless check
+
+      lambda do |*args|
+        inside(at, "(...)") { check.(v.(*args)) }
+      end
     end
 
     # Code that Lean proved unreachable.

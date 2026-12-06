@@ -60,10 +60,10 @@ class RegressTest < Minitest::Test
   def test_data_define_with_a_data_module_loaded_first
     lean = File.expand_path("gen/fixtures/lean_lib.rb", __dir__)
     script = "module Fixtures; module LeanLib; module Data; end; end; end; require #{lean.dump}; " \
-             "print Fixtures::LeanLib::BEq.new(beq: 1).beq"
+             "print Fixtures::LeanLib::BEq.new(beq: ->(a, b) { a == b }).beq.(1, 1)"
     out, err, status = Open3.capture3(RbConfig.ruby, "-w", "-e", script)
     assert status.success?, err
-    assert_equal "1", out
+    assert_equal "true", out
   end
 
   # Found by a code review; the values are checked by `#guard` in Fixtures/Regress.lean.
