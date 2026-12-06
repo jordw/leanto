@@ -78,11 +78,10 @@ hit the first two items below.
   (`cs.attach.map fun c => c.depth`, the usual shape for a tree whose
   children are a `List`: write the list recursion as a function of its own,
   `Tree.sizeList`), and tree recursion over numbers only (`fib n`, which is
-  exponential, so never deep). In Rust, recursive fields are `Arc`s, so
-  cloning a deep tree is a reference count, but dropping one (and derived
-  `==` on one) is itself recursive: a function that consumes a 100,000-deep
-  tree needs no stack, but the end of a variable holding one may need a
-  larger thread stack (audit/rs R3).
+  exponential, so never deep). In Rust, recursive fields are `rt::Rec`s,
+  so cloning a deep tree is a reference count, and dropping, comparing,
+  hashing, printing and encoding one never overflows the stack ("Deep
+  values in Rust" below).
   A tail recursion (or a `for` loop) whose closures capture its
   parameters stays a recursion in TypeScript, Ruby, Python, Java and Go,
   whose closures would see the loop's later values; Rust, whose closures
@@ -114,14 +113,14 @@ hit the first two items below.
   - Ruby: 10,000 (`MAX_NESTING`; less if Ruby's stack runs out first, also
     a `DecodeError`).
   - Go: 100,000 (`rt.MaxJSONDepth`).
-  - Rust: 512 arrays and objects (`rt::MAX_JSON_DEPTH`; see "Deep values in
-    Rust" below).
+  - Rust: none (the parser and the decoders nest on the heap: "Deep values
+    in Rust" below).
   - Java: 512 arrays and objects (`$: nested too deeply (more than 512
     arrays and objects)`).
 
-  So in Java and Rust a recursive value deeper than that (a `Chain` of more
-  than about 250 links, a tree of depth above about 250 whose node is an
-  object holding an array of children) encodes but does not decode.
+  So in Java a recursive value deeper than that (a `Chain` of more than
+  about 250 links, a tree of depth above about 250 whose node is an object
+  holding an array of children) encodes but does not decode.
 - **Nested and mutual inductive types** (a tree whose nodes hold a `List` of
   children, a JSON-like value nested through `Array` and pairs, `mutual`
   expression and statement types) work, with structural or mutual recursion,
@@ -191,14 +190,21 @@ hit the first two items below.
   and `A.A` (both `a/A.java`) or a top-level module named like a runtime
   file (Ruby's `Runtime`). `leanto gen` rejects them, naming both modules;
   rename one (Leanto/Backend/Paths.lean).
-- **Deep values in Rust:** decoding stops at 512 levels (the JSON codecs
-  above), so a value of a recursive type nested deeper than that cannot be
-  decoded. Encoding (`to_json`), `Debug`, `==`
-  and dropping a deep value of a recursive type still recurse on the host's
-  stack in Rust (R3/R19 of audit/rs/REPORT.md): dropping a 1,000,000-link
-  chain overflows the main thread's stack. Recursive fields are `Arc`s
-  (a clone is a reference count, as in Lean), but an iterative `Drop`
-  would forbid the moves out of fields that generated `match`es make.
+- **Deep values in Rust** are as deep as memory allows, as in Lean
+  (audit/rs R3, R19): a recursive field is an `rt::Rec<T>` (a shared
+  value: a clone is a reference count; build one with `Rec::new(v)` or
+  `v.into()`), and dropping, `==`, `Ord`, `Hash`, `Debug`, `to_json` and
+  `from_json` go at most `rt::DEEP_SEGMENT` (64) recursive fields or nested
+  lists deep on the host's stack at a time, then go on from a loop (a
+  1,000,000-link chain does all of these on a 1 MiB thread:
+  tests/rs/tests/deep_values.rs). JSON text nests without limit: the parser
+  is a loop, `to_json` never writes what `from_json` refuses, and deep
+  input costs memory in proportion to its length, as wide input does
+  (`rt::MAX_JSON_DEPTH` is deprecated). Left on the host's stack: the
+  derived traits of `rt::JsonValue` other than `Drop`, and recursion through
+  a type other than `Rec` and `List` (a `Map` of trees). `Hash` leaves out
+  what is deeper than 64 levels (equal values still hash equally); past 64
+  levels a comparison or a printout costs about twice its usual time.
 - **Host values past a bound** (Rust): `Nat53`/`Int53` are `u64`/`i64`, and
   nothing stops a host from passing a value past 2^53 − 1, which no Lean
   value is. Arithmetic then computes Lean's definition on the value as
@@ -211,18 +217,22 @@ hit the first two items below.
 - **Rust's `==`, `Ord`, `Hash` and `Default`** follow the Lean type's
   instances: derived field by field when the instance is derived (or there
   is none), else calling the hand-written `BEq`, `Ord`, `Hashable`,
-  `Inhabited` (audit/rs R8). Where that cannot be done consistently the
-  trait is missing, so host code that needs it does not compile: no `Ord`
-  for a type with a hand-written `BEq` and no `Ord` (a structural one would
-  disagree with `==`); no `Hash` for one whose `Hashable` is missing or
-  uses what leanto does not translate (`hash` of a `String`); none of the
-  three for a generic type with a hand-written instance (it needs its
-  parameters' instances), nor for a type copied per `Option` depth
-  (`BoxAtOptionNat`), which keeps the derived ones; and a type that holds
-  a field of such a type lacks it too. An `Ord` coarser than a structural
-  `==` (`compare` by one field) breaks Lean's ties field by field, so
-  `sort` orders tied values differently from Lean's stable sort, and `<`
-  can hold between values Lean's `compare` calls equal.
+  `Inhabited` (audit/rs R8). Rust's `Ord` must agree with `==`, which Lean
+  does not promise: a hand-written `compare` (or a derived one over a
+  hand-written `==`) is the type's `Ord` only when a `Std.LawfulBEqOrd`
+  instance (or `Std.LawfulEqOrd`, with `LawfulBEq` for a hand-written
+  `==`) proves it agrees; otherwise the type has no `Ord`, and
+  `lean_compare` is Lean's `compare`: `xs.sort_by(T::lean_compare)` sorts
+  as Lean's stable sorts do (Fixtures/LeanCompare.lean). Rust's `sort` may
+  panic on a `compare` that is not a total order, where Lean's gives some
+  order. Where a trait cannot be consistent it is missing, so host code
+  that needs it does not compile: no `Ord` for a type with a hand-written
+  `BEq` and no `Ord`; no `Hash` for one whose `Hashable` is missing or uses
+  what leanto does not translate (`hash` of a `String`); none of the three
+  for a generic type with a hand-written instance (it needs its parameters'
+  instances), nor for its copies at an `Option` (`SlotAtOptionT`,
+  Fixtures/CopyTraits.lean); and a type that holds a field of such a type
+  lacks it too.
 - **Function values and codecs are `Send + Sync`** in Rust
   (`Arc<dyn Fn(…) + Send + Sync>`): a generic function that builds or takes
   a closure requires `T: Send + Sync` of its type parameters.

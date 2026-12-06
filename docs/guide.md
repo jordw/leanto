@@ -423,6 +423,31 @@ are no Lean value. Generated code assumes it never gets one:
   10^6–10^7 levels, and exceeding it ends the process (not a panic);
   compiled Lean goes about ten times deeper.
 
+### Rust: calling the generated API
+
+- A function that only reads a `String` takes `&str` (pass `"text"` or
+  `&s`); one that keeps or changes it takes `String`. Lean docstrings of
+  functions, types, fields and constructors are the crate's rustdoc.
+- A field that holds its own type (`next : Chain`, `next : Option Chain`)
+  is an `rt::Rec<T>`: build it with `Rec::new(v)` (or `v.into()`), read it
+  through `Deref`. Values of any depth drop, compare, print and encode
+  without overflowing the stack (docs/limitations.md, "Deep values in
+  Rust").
+- `==`, `Hash` and `Default` follow the type's Lean instances. A type whose
+  Lean `compare` is hand-written has `lean_compare`, for
+  `xs.sort_by(T::lean_compare)` (stable, like Lean's sorts); it is also
+  the type's `Ord` (`<`, `sort`, `BTreeMap` keys) only when Lean proves it
+  agrees with `==`, with a `Std.LawfulBEqOrd` instance (or
+  `Std.LawfulEqOrd`):
+
+  ```lean
+  instance : Std.LawfulEqOrd Score where
+    compare_self {a} := Nat.compare_eq_eq.mpr rfl
+    eq_of_compare {a b} h := by
+      have h' : b.v = a.v := Nat.compare_eq_eq.mp h
+      cases a; cases b; simp_all
+  ```
+
 ### Several Java libraries in one application
 
 Java packages are global to a classpath. By default the generated packages
