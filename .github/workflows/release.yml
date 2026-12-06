@@ -80,6 +80,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # test.yml's generated tree for the tagged commit
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -107,6 +109,19 @@ jobs:
             on { print }' CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then
             echo "CHANGELOG.md has no section '## [$VERSION]'" >&2; exit 1
+          fi
+      # The generated code is not committed: attach the tree test.yml generated
+      # for this commit (bin/gen --list), so users can diff versions
+      - name: The generated tree (test.yml's gen artifact of this commit)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run="$(gh run list --workflow test.yml --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId -q '.[0].databaseId')"
+          if [ -n "$run" ] && gh run download "$run" -n gen -D "$RUNNER_TEMP/gen"; then
+            cp "$RUNNER_TEMP/gen/gen.tar.gz" "dist/leanto-$VERSION-generated.tar.gz"
+          else
+            echo "::warning::no passing test run of $GITHUB_SHA with a generated tree: the release has none"
           fi
       - name: Checksums
         run: cd dist && sha256sum *.tar.gz *.tgz > SHA256SUMS
