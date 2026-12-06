@@ -17,3 +17,4 @@ runs `lake exe leanto init`, so it uses none of these.
 | `logic.yml` | `.github/workflows/logic.yml` |
 | `bin-logic` | `bin/logic` (hosts other than TypeScript) |
 | `agents.md` | between markers in `AGENTS.md` and `CLAUDE.md` |
+| `tsconfig.json` | `tsconfig.json`, in a TypeScript project that has none (for the default `.ts` imports) |

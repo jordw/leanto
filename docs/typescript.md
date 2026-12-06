@@ -87,9 +87,14 @@ runtime):
 
 | `--ts-imports` | Specifiers | Use with |
 |---|---|---|
-| `ts` (default) | `./Domain.ts` | Vite, Bun, Deno, Node 22.18+/23.6+ running `.ts` directly, `tsx`; `tsc --noEmit` with `"allowImportingTsExtensions": true` |
+| `ts` (default) | `./Domain.ts` | Vite, Bun, Deno, Node 22.18+/23.6+ running `.ts` directly, `tsx`; `tsc --noEmit` with `"allowImportingTsExtensions": true`, or `tsc` emitting with `"rewriteRelativeImportExtensions": true` (TypeScript 5.7+) |
 | `bare` | `./Domain` | bundlers (Vite, webpack, esbuild, Next.js); `tsc` with `"moduleResolution": "bundler"` |
 | `js` | `./Domain.js` | `tsc` emitting for Node: `"module"`/`"moduleResolution": "nodenext"` (or `node16`); ESM with `"type": "module"` in package.json, CommonJS without it (not with `verbatimModuleSyntax`, which then rejects every `import`/`export`, TS1295/TS1287) |
+
+`leanto init` in a project with no `tsconfig.json` writes one for `ts`
+(`nodenext`, `rewriteRelativeImportExtensions`, `strict`, output in
+`dist/`), so that plain `tsc` checks and emits the generated code;
+afterwards it is yours to change.
 
 Each is checked by `bin/test` ([`tests/imports/`](../tests/imports/): `tsc
 --noEmit` with bundler resolution for `bare`; `tsc` emit with `nodenext`,
