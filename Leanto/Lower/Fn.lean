@@ -333,9 +333,38 @@ def curriedArity (n : Name) : CoreM Nat := do
         return k
   catch _ => return 0
 
+/-- Which of `n`'s parameters the source never named: the binders of its
+definition's own `fun`s that the elaborator made (`x✝`, from a definition
+by pattern matching, `def step (s : State) : Event → State | .a => …`).
+LCNF renames them (`x.1`), so they are read from the definition. -/
+def unnamedParams (n : Name) : CoreM (Array Bool) := do
+  let some v := ((← getEnv).find? n).bind (·.value?) | return #[]
+  let rec lams (e : Expr) (acc : Array Bool) : Array Bool := match e with
+    | .lam b _ body _ => lams body (acc.push b.hasMacroScopes)
+    | .mdata _ e => lams e acc
+    | _ => acc
+  return lams v #[]
+
+/-- The name of a value parameter: an unnamed one (`unnamedParams`) is
+named after its type when that type is declared outside Lean's own library:
+`event`, not `x` (samples/Python F10). A host sees it as a keyword argument
+(Python, Ruby) and in error messages. -/
+def paramBinder (p : Param .pure) (unnamed : Bool) : CoreM Name := do
+  unless unnamed do return p.binderName
+  let some c := p.type.getAppFn.constName? | return p.binderName
+  -- (a type of the module being elaborated has no module index)
+  if let some idx := (← getEnv).getModuleIdxFor? c then
+    let mod := (← getEnv).header.moduleNames[idx.toNat]!
+    if [`Init, `Std, `Lean, `Lake, `Leanto].contains mod.getRoot then return p.binderName
+  let .str _ s := c.eraseMacroScopes | return p.binderName
+  match s.toList with
+  | h :: t => if h.isUpper then return Name.mkSimple (String.ofList (h.toLower :: t)) else return p.binderName
+  | [] => return p.binderName
+
 /-- Classify parameters into type parameters (bound as type variables), erased
 ones and value parameters. -/
-def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
+def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[])
+    (unnamed : Array Bool := #[]) :
     FnM (List String × List (String × Ty)) := do
   let mut tps := #[]
   let mut vps := #[]
@@ -353,7 +382,7 @@ def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
       modify fun s => { s with erased := s.erased.insert p.fvarId }
     else
       let t ← varTy p.fvarId p.type
-      vps := vps.push (← bind p.fvarId p.binderName t, t)
+      vps := vps.push (← bind p.fvarId (← paramBinder p (unnamed[i]?.getD false)) t, t)
   return (tps.toList, vps.toList)
 
 end Leanto.Lower

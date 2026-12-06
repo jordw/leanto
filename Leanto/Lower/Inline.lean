@@ -189,16 +189,18 @@ def orderingTests : List (Name × String × Bool) :=
    (``Ordering.isLE, "gt", true), (``Ordering.isGE, "lt", true), (``Ordering.isNe, "eq", true)]
 
 /-- Inline the library functions `tbl` (parameters and body) in `e`.
-`natCastInt` holds the variables bound to `instNatCastInt`. -/
+`natCastInt` holds the variables bound to `instNatCastInt`, `beqs` those
+bound to `instBEqOfDecidableEq d` and their `d` (`beqLets`). -/
 partial def inlineLib (tbl : Std.HashMap Name (List String × IR.Expr))
-    (natCastInt : Std.HashSet String) (fuel : Nat) (e : IR.Expr) : InlM IR.Expr := do
-  let go := inlineLib tbl natCastInt fuel
+    (natCastInt : Std.HashSet String) (beqs : Std.HashMap String IR.Expr) (fuel : Nat) (e : IR.Expr) :
+    InlM IR.Expr := do
+  let go := inlineLib tbl natCastInt beqs fuel
   let reduced (r : Option (List String × Std.HashMap String IR.Expr)) (body : IR.Expr) (e : IR.Expr) :
       InlM IR.Expr := do
     match r with
     | some (bound, m) =>
       let r ← instantiate body bound m
-      if fuel == 0 then return r else inlineLib tbl natCastInt (fuel - 1) r
+      if fuel == 0 then return r else inlineLib tbl natCastInt beqs (fuel - 1) r
     | none => return e
   let again (e : IR.Expr) : InlM IR.Expr :=
     match e with
@@ -221,6 +223,14 @@ partial def inlineLib (tbl : Std.HashMap Name (List String × IR.Expr))
         return if neg then .prim "bool_not" [t] else t
       | none => again e
     | .field (.call ``instBEqOfDecidableEq [d]) "beq" => return d
+    -- `x.beq a b` with `let x := instBEqOfDecidableEq d` (what `!=` and
+    -- `bne` compile to, e.g. in `xs.filter (·.id != id)`): `d a b`, so a
+    -- derived or library equality is `a != b`, not a call through a
+    -- dictionary (samples/Python F12)
+    | .apply (.field (.var x) "beq") as =>
+      match beqs[x]? with
+      | some (.lambda ps _ [.return_ b]) => reduced (betaReduce? (ps.map (·.1)) b as) b e
+      | _ => again e
     -- a field of a dictionary built in place (`BEq.mk fun a b => a == b`)
     | .field (.construct t c fs) f => return (fs.lookup f).getD (.field (.construct t c fs) f)
     | .apply (.lambda ps _ [.return_ b]) as => reduced (betaReduce? (ps.map (·.1)) b as) b e
@@ -246,6 +256,26 @@ partial def natCastIntLets (b : List IR.Stmt) (acc : Std.HashSet String := {}) :
     | .loop b => natCastIntLets b acc
     | _ => acc
 
+/-- The variables of `b` bound to `instBEqOfDecidableEq d` or `BEq.mk d` where `d` is a
+closed lambda `fun a b => …` (it mentions only its parameters), and their
+`d`: substituting it where the variable is applied changes nothing, even in
+a loop. -/
+partial def beqLetsIR (b : List IR.Stmt) (acc : Std.HashMap String IR.Expr := {}) : Std.HashMap String IR.Expr :=
+  b.foldl (init := acc) fun acc st => match st with
+    | .let_ n _ (.call ``instBEqOfDecidableEq [d@(.lambda ps _ [.return_ body])])
+    -- (a dictionary built in place, `BEq.mk fun a b => a == b`: `String`'s)
+    | .let_ n _ (.construct _ _ [("beq", d@(.lambda ps _ [.return_ body]))]) =>
+      let pns := ps.map (·.1)
+      if (varsOf body).all pns.contains && (innerScope body ([], [])).any (·.1.isEmpty) then acc.insert n d
+      else acc
+    | .let_ _ _ (.lambda _ _ lb) => beqLetsIR lb acc
+    | .match_ _ _ arms d =>
+      let acc := arms.foldl (fun a (.mk _ _ b) => beqLetsIR b a) acc
+      match d with | some b => beqLetsIR b acc | none => acc
+    | .if_ _ t e => beqLetsIR e (beqLetsIR t acc)
+    | .loop b => beqLetsIR b acc
+    | _ => acc
+
 /-- Inline the small library functions (`isLib`) of `fns` everywhere. -/
 def inlineSmallLib (isLib : Name → Bool) (fns : Array IR.FnDecl) : Array IR.FnDecl := Id.run do
   let mut fns := fns
@@ -268,8 +298,9 @@ def inlineSmallLib (isLib : Name → Bool) (fns : Array IR.FnDecl) : Array IR.Fn
       | _ => acc
     fns := fns.map fun f =>
       let nci := natCastIntLets f.body
+      let beqs := beqLetsIR f.body
       let names := IR.localsOfBlock (f.params.map (·.1)).toArray f.body
-      let body := (mapExprsM (inlineLib tbl nci 8) f.body).run' (Std.HashSet.ofArray names)
+      let body := (mapExprsM (inlineLib tbl nci beqs 8) f.body).run' (Std.HashSet.ofArray names)
       { f with body := IR.dropDead body }
   return fns
 
