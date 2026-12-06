@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"leanto.gen/fixtures/regress"
+	"leanto.gen/rt"
 )
 
 // stderrOf runs f with os.Stderr captured and returns the lines it printed.
@@ -51,4 +52,16 @@ func TestBangAccessorsPrintLeansPanicMessage(t *testing.T) {
 		regress.SetBang(nats(1, 2), n(1))
 	})
 	eq(t, len(msgs), 0)
+}
+
+// Host slices: an update leaves its argument as it was, and nil is the empty
+// list (the results themselves: Fixtures/Replay/Regress.lean).
+func TestHostSlicesAreArgumentsOnly(t *testing.T) {
+	a := [][]rt.Nat{nats(1, 2), nats(3, 4)}
+	regress.SetCell(a, n(1), n(0), n(9))
+	regress.SetCell(a, n(5), n(0), n(9))
+	eq(t, a, [][]rt.Nat{nats(1, 2), nats(3, 4)}, "unchanged")
+	eq(t, regress.FirstOdd(nil), regress.FirstOdd([]rt.Int{}))
+	eq(t, regress.SameList(nil, nil), regress.SameList([]rt.Int{}, []rt.Int{}))
+	eq(t, regress.IsSublist(nil, nil), regress.IsSublist([]rt.Int{}, []rt.Int{}))
 }

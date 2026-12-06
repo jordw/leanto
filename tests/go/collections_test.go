@@ -21,6 +21,9 @@ func TestHostLookupsCompareKeysByValueAndUpdatesNeverModifyTheirArgument(t *test
 	_ = collections.Edit(m)
 	eq(t, m.Size(), n(3))
 	eq(t, m.Get(n(1)), rt.Some(n(1)))
+	// nil is the empty list
+	eq(t, collections.Edit(collections.OfPairs(nil)), collections.Edit(collections.OfPairs([]rt.Pair[rt.Nat, rt.Nat]{})))
+	eq(t, collections.LastOf(nil), collections.LastOf([]rt.Nat{}))
 }
 
 func TestImmutableSlicesAreNeverWrittenThrough(t *testing.T) {
