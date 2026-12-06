@@ -53,8 +53,8 @@ class DeepValuesTest {
 
   private static Object value(String kind, BigInteger n) {
     return switch (kind) {
-      case "trees.chain" -> Trees.Chain_down(n);
-      case "trees.path" -> Trees.Tree_path(n);
+      case "trees.chain" -> Trees.chainDown(n);
+      case "trees.path" -> Trees.treePath(n);
       default -> throw new IllegalArgumentException(kind);
     };
   }
@@ -111,18 +111,18 @@ class DeepValuesTest {
   @Test
   void recordMethodsOfDeepValuesDoNotOverflow() {
     BigInteger n = BigInteger.valueOf(100_000);
-    Trees.Chain a = Trees.Chain_down(n);
-    Trees.Chain b = Trees.Chain_down(n);
-    Trees.Chain c = Trees.Chain_down(n.subtract(BigInteger.ONE));
-    Trees.Tree t = Trees.Tree_path(n);
+    Trees.Chain a = Trees.chainDown(n);
+    Trees.Chain b = Trees.chainDown(n);
+    Trees.Chain c = Trees.chainDown(n.subtract(BigInteger.ONE));
+    Trees.Tree t = Trees.treePath(n);
     smallStack(() -> {
       assertEquals(a, b);
       assertEquals(a.hashCode(), b.hashCode());
       assertNotEquals(a, c);
       Set<Trees.Chain> set = new HashSet<>(List.of(a, c));
       assertTrue(set.contains(b));
-      assertEquals(t, Trees.Tree_path(n));
-      assertEquals(t.hashCode(), Trees.Tree_path(n).hashCode());
+      assertEquals(t, Trees.treePath(n));
+      assertEquals(t.hashCode(), Trees.treePath(n).hashCode());
       String s = a.toString();
       assertTrue(s.startsWith("Link[n=100000, next=Optional[Link[n=99999, next=Optional[Link[n=99998,"), s.substring(0, 80));
       assertTrue(t.toString().startsWith("Node[label=99999, children=[Node[label=99998, children=["));

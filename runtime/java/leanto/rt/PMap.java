@@ -22,6 +22,8 @@ import java.util.function.Function;
  * share a lock, so threads may share them as they would any immutable value. Unmodifiable: the
  * {@link Map} mutators throw.
  */
+// NonApiType: the versions share one HashMap (its clone is the copy), in private members only
+@SuppressWarnings("NonApiType")
 public final class PMap<K, V> extends AbstractMap<K, V> {
   /** A key, whether it was present, and its value then. */
   private record Undo<K, V>(K key, boolean had, V value) {}

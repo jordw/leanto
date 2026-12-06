@@ -55,13 +55,13 @@ class ORSetTest {
       List<Map<String, Object>> expected = ((List<Map<String, Object>>) r.get("replicas")).stream()
           .map(x -> replica((List<?>) x.get("elements"), x.get("clock"), x.get("adds"), x.get("removed"))).toList();
       List<Map<String, Object>> actual = rs.stream()
-          .map(x -> replica(List.copyOf(ORSet.State_elements(x.state()).keySet()), x.clock(),
+          .map(x -> replica(List.copyOf(ORSet.stateElements(x.state()).keySet()), x.clock(),
               x.state().adds().size(), x.state().removed().size())).toList();
       assertEquals(expected, actual, "run " + k);
       for (int i = 0; i < rs.size(); i++) {
         List<?> want = (List<?>) ((List<Map<String, Object>>) r.get("replicas")).get(i).get("elements");
         for (String e : ELEMS) {
-          assertEquals(want.contains(e), ORSet.State_contains(rs.get(i).state(), e), "run " + k + " replica " + i + " " + e);
+          assertEquals(want.contains(e), ORSet.stateContains(rs.get(i).state(), e), "run " + k + " replica " + i + " " + e);
         }
       }
     }

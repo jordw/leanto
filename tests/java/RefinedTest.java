@@ -42,10 +42,10 @@ class RefinedTest {
       "Table", new T<>(Refined.Table.CODEC, t -> Refined.atCursor(t).toString()),
       "Grid", new T<>(Refined.Grid.CODEC, null),
       "Pos", new T<>(Refined.Pos.CODEC, Refined::posFact),
-      "Range", new T<>(Refined.Range.CODEC, r -> Refined.Range_width(r).toString()),
-      "Cursor", new T<>(Refined.Cursor.CODEC, c -> Refined.Cursor_at(XS, c).toString()),
+      "Range", new T<>(Refined.Range.CODEC, r -> Refined.rangeWidth(r).toString()),
+      "Cursor", new T<>(Refined.Cursor.CODEC, c -> Refined.cursorAt(XS, c).toString()),
       "Evens", new T<>(Refined.Evens.CODEC, null),
-      "Shape", new T<>(Refined.Shape.CODEC, s -> Refined.Shape_area(s).toString()),
+      "Shape", new T<>(Refined.Shape.CODEC, s -> Refined.shapeArea(s).toString()),
       "Boxes", new T<>(Refined.Boxes.CODEC, null));
 
   @Test

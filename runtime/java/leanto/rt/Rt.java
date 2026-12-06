@@ -19,6 +19,11 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /** Helpers called by generated code. */
+// ReferenceEquality: identity is what these comparisons mean (a result that is
+// its argument keeps sharing it; ASCII is a sentinel; a cache keyed by the
+// string object), never a stand-in for equals (Error Prone runs on this file:
+// tests/lanes/java.sh)
+@SuppressWarnings("ReferenceEquality")
 public final class Rt {
   private Rt() {}
 
@@ -676,6 +681,8 @@ public final class Rt {
   /** Thrown by a recursive type's codec past {@link #INLINE_LEVELS} levels, caught by encode. */
   static final class TooDeep extends RuntimeException {
     private static final long serialVersionUID = 1L;
+    // one stackless instance, thrown and caught as a signal (never reported)
+    @SuppressWarnings("StaticAssignmentOfThrowable")
     static final TooDeep INSTANCE = new TooDeep();
 
     private TooDeep() {
@@ -716,15 +723,12 @@ public final class Rt {
       }
     }
     if (interrupted) Thread.currentThread().interrupt();
-    switch (out[1]) {
-      case null -> {
-        return (T) out[0];
-      }
-      case StackOverflowError e -> throw tooDeep.get();
-      case RuntimeException e -> throw e;
-      case Error e -> throw e;
-      default -> throw new IllegalStateException((Throwable) out[1]);
-    }
+    Object err = out[1];
+    if (err == null) return (T) out[0];
+    if (err instanceof StackOverflowError) throw tooDeep.get();
+    if (err instanceof RuntimeException e) throw e;
+    if (err instanceof Error e) throw e;
+    throw new IllegalStateException((Throwable) err);
   }
 
   // Nat and Int
@@ -852,6 +856,8 @@ public final class Rt {
    * by the string object last passed (an equal string held elsewhere would be
    * compared character by character on every lookup). */
   private static final java.util.LinkedHashMap<String, byte[]> UTF8_CACHE = new java.util.LinkedHashMap<>();
+  // compared by identity, never by its components' values
+  @SuppressWarnings("ArrayRecordComponent")
   private record Utf8Last(String s, byte[] u) {}
   private static volatile Utf8Last utf8Last = new Utf8Last(null, ASCII);
 

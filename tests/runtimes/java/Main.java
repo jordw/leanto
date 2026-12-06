@@ -30,9 +30,9 @@ public final class Main {
         }
         case "subtotal" -> out.append("subtotal\t").append(Cart.subtotal(items)).append('\n');
         case "version" -> out.append("version\t").append(f[1]).append('\t')
-            .append(Semver.Version_toString(Semver.Version_parse(f[1]).orElseThrow())).append('\n');
+            .append(Semver.versionToString(Semver.versionParse(f[1]).orElseThrow())).append('\n');
         case "satisfies" -> out.append("satisfies\t").append(f[1]).append('\t').append(f[2]).append('\t')
-            .append(Semver.satisfies(f[1], Semver.Version_parse(f[2]).orElseThrow())).append('\n');
+            .append(Semver.satisfies(f[1], Semver.versionParse(f[2]).orElseThrow())).append('\n');
         default -> throw new IllegalArgumentException("unknown line: " + line);
       }
     }

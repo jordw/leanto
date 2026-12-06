@@ -188,7 +188,7 @@ hit the first two items below.
   lists, arrays, options, pairs, `Except` and maps (an
   `IllegalArgumentException`, or a `NullPointerException` for null, naming
   the function and argument or the record field and the path inside it, as
-  `Fixtures.JavaHost.nestedSum argument xs[_].some.1: -3 is not a Nat`).
+  `Fixtures.JavaHost.nestedSum argument #1 xs[_].some.1: -3 is not a Nat`).
   Generated code calls the unchecked body (`natFact_unchecked`), so
   recursion and internal calls pay nothing; records built by generated code
   check O(1) per field (lists leanto built and strings checked lately are

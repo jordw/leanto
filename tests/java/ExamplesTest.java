@@ -31,7 +31,7 @@ class ExamplesTest {
 
   @Test
   void natSubtractionTruncatesAtZero() {
-    assertEquals(T.n(0), Spike.PosNat_pred(new Spike.PosNat(T.n(1))));
+    assertEquals(T.n(0), Spike.posNatPred(new Spike.PosNat(T.n(1))));
     // stdOps: s.length + (n - 3) + xs.length, a.push n
     assertEquals(new Pair<>(T.n(3), T.ns(1, 1)), Spike.stdOps("ab", T.n(1), T.ns(7), T.ns(1)));
   }

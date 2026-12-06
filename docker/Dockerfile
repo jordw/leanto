@@ -80,6 +80,20 @@ RUN arch="$(dpkg --print-architecture)"; case "$arch" in \
  && curl -sSfL -o "$JUNIT_JAR" \
       "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/${JUNIT_VERSION}/junit-platform-console-standalone-${JUNIT_VERSION}.jar" \
  && echo "$JUNIT_SHA256  $JUNIT_JAR" | sha256sum -c -
+# Error Prone (a javac plugin: two jars), so the java lane checks the
+# generated code with its default checks too (Java sample FRICTION.md #6).
+ARG ERRORPRONE_VERSION=2.53.0
+ARG ERRORPRONE_SHA256=061d7c4d4207d4f028809a0db7d6e7c9611530bdc5df38d606306c2cdebeb21c
+ARG EP_DATAFLOW_VERSION=3.41.0-eisop1
+ARG EP_DATAFLOW_SHA256=10434fba4e53f55fa9c76904cde414b918932548c9dfc4e2d634ac05ff7a7d10
+ENV ERRORPRONE_PATH=/opt/errorprone/error_prone_core.jar:/opt/errorprone/dataflow-errorprone.jar
+RUN mkdir -p /opt/errorprone \
+ && curl -sSfL -o /opt/errorprone/error_prone_core.jar \
+      "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_core/${ERRORPRONE_VERSION}/error_prone_core-${ERRORPRONE_VERSION}-with-dependencies.jar" \
+ && echo "$ERRORPRONE_SHA256  /opt/errorprone/error_prone_core.jar" | sha256sum -c - \
+ && curl -sSfL -o /opt/errorprone/dataflow-errorprone.jar \
+      "https://repo1.maven.org/maven2/io/github/eisop/dataflow-errorprone/${EP_DATAFLOW_VERSION}/dataflow-errorprone-${EP_DATAFLOW_VERSION}.jar" \
+ && echo "$EP_DATAFLOW_SHA256  /opt/errorprone/dataflow-errorprone.jar" | sha256sum -c -
 # --- end java ---
 
 # --- python toolchain ---
