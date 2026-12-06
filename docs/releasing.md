@@ -53,12 +53,11 @@ git diff --stat
 | `README.md`, `docs/guide.md`, `docs/typescript.md`, `runtime/ts/README.md` | the latest-release link, the `rev = "v…"` pins, `leanto --version` output, the install snippets for every language |
 | `init.sh` | `ref=v…` (the release the script belongs to; `tests/init/run.sh` checks it) and the tag in its usage comment |
 | `tests/runtimes/rb/Gemfile` | the tag of the gem (`tests/runtimes/run.sh` points it at a local copy) |
-| generated snapshots: `tests/*/gen`, `tests/py/pyonly`, `tests/rb/host/gen`, `tests/host/gen`, `apps/billing/gen` | the runtime copied next to generated code |
 
-It leaves alone `CHANGELOG.md`, `docs/findings.md`, `audit/` and every line
+It leaves alone `CHANGELOG.md`, `changes/`, `docs/findings.md`, `audit/` and every line
 that tells history ("after 0.2.0", "predates"). It stops, changing nothing,
 when another tracked file names the old version (add that file to `PLACES`,
-`SNAPSHOTS` or `EXCLUDE` in the script), when a place no longer names it,
+or `EXCLUDE` in the script), when a place no longer names it,
 or when a manifest would not end up with the exact version line leanto
 checks (`REQUIRED`: a manifest left at some third version).
 
@@ -71,9 +70,19 @@ in `docs/typescript.md` whether `@leanto/runtime` is on npm (step 6).
 
 ## 3. Changelog
 
-In `CHANGELOG.md`, rename `## [Unreleased]` to `## [$V] - <today>` and add
-an empty `## [Unreleased]` above it. The release workflow publishes that
-section as the release notes and fails without it. Check:
+Each change since the last release is a fragment in `changes/`
+(changes/README.md). Fold them into `CHANGELOG.md`:
+
+```sh
+bin/changelog            # checks every fragment, prints the section; changes nothing
+bin/changelog "$V"       # writes "## [$V] - <today, UTC>" above the last release; deletes the fragments
+git diff --stat CHANGELOG.md changes/
+```
+
+Read the section through once: fragments are written by different changes,
+so merge entries that say the same thing and fill the "Breaking changes"
+intro if it needs more than the default sentence. The release workflow
+publishes that section as the release notes and fails without it. Check:
 
 ```sh
 awk -v v="$V" 'index($0, "## [" v "]") == 1 { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md | head
@@ -83,11 +92,13 @@ awk -v v="$V" 'index($0, "## [" v "]") == 1 { on = 1; next } on && /^## \[/ { ex
 
 ```sh
 bin/dev lake build      # leanto's version self-checks: names any runtime line that disagrees
-bin/test                # every snapshot must match: the bump already rewrote the generated runtimes
+bin/test                # generated code is regenerated (bin/gen), with the new runtimes
+bin/gen-diff v<previous> --no-gen   # what changed in generated code since the last release
 ```
 
-If `bin/test` reports a snapshot difference beyond the version, something
-else changed the generated code: look at it before `bin/test --update`.
+Generated code is not committed, so the bump has none to rewrite; expect
+`bin/gen-diff` to show the version in every runtime copy and version check,
+and look at anything else it shows.
 `tests/runtimes` installs every runtime at the new tag from a local copy of
 the repository (with GitHub's layout and tags), and `tests/npm` installs the
 packed npm tarball, so a version left behind fails there. Then build the
@@ -121,8 +132,11 @@ Pushing `v$V` runs [`release`](../.github/workflows/release.yml):
    (`runtime/ts/pack.sh`).
 2. `macos`: `bin/release --native`: `leanto-$V-darwin-arm64.tar.gz`.
 3. `publish`: checks that the tag is `v` + `lakefile.toml`'s version, takes
-   the release notes from `CHANGELOG.md`, writes `SHA256SUMS`, creates the
-   GitHub release with all of them, then pushes `runtime/go/v$V`.
+   the release notes from `CHANGELOG.md`, adds `leanto-$V-generated.tar.gz`
+   (the generated tree of the tagged commit: test.yml's `gen` artifact, so
+   users can diff versions; a warning and none if that run is missing),
+   writes `SHA256SUMS`, creates the GitHub release with all of them, then
+   pushes `runtime/go/v$V`.
 4. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime` with
    provenance, if the repository has the secret `NPM_TOKEN`; without it, a
    notice and nothing published.
@@ -131,7 +145,7 @@ Pushing `v$V` runs [`release`](../.github/workflows/release.yml):
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 gh release view "v$V" --json assets -q '.assets[].name'
 # leanto-$V-darwin-arm64.tar.gz leanto-$V-linux-arm64.tar.gz leanto-$V-linux-x64.tar.gz
-# leanto-runtime-$V.tgz SHA256SUMS
+# leanto-$V-generated.tar.gz leanto-runtime-$V.tgz SHA256SUMS
 git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
 npm view "@leanto/runtime@$V" version                 # only if NPM_TOKEN is set
 ```

@@ -71,8 +71,9 @@ next to it, so there is no package to install; for TypeScript,
 instead (install exactly version $version).
 EOF
 
-# smoke test: the staged binary against tests/host, outside Lake
-run sh -c 'cd tests/host && lake build -q'
+# smoke test: the staged binary against tests/host, outside Lake, must
+# write what `lake exe leanto` writes there
+run sh -c 'cd tests/host && lake build -q && rm -rf gen && lake exe leanto gen Shop --to ts --out gen/ts >/dev/null'
 smoke="$here/.lake/release/smoke"
 run sh -c "cd / && rm -rf '$smoke' && env -u LEAN_PATH -u LEAN_SYSROOT \
   '$here/.lake/release/$name/bin/leanto' --root '$here/tests/host' gen Shop --to ts --out '$smoke' >/dev/null"

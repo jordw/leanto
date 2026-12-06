@@ -1,20 +1,17 @@
 #!/bin/sh
 # End-to-end test of leanto as a Lake dependency (run inside the dev image,
-# from the repo root: bin/dev sh tests/host/run.sh). tests/host is a host
-# Lean project requiring leanto by path; this does what a host repo's CI
-# does: build, regenerate TypeScript and Ruby, fail if the committed
-# generated code (tests/host/gen) differs, then run the generated code.
+# from the repo root: bin/dev sh tests/host/run.sh [--gen]). tests/host is a
+# host Lean project requiring leanto by path; this does what a host repo's
+# CI does: build, generate TypeScript and Ruby (gen/, not committed: bin/gen
+# --list), then run the generated code. --gen stops after generating.
 set -eu
 cd "$(dirname "$0")"
 lake build -q
 out=.lake/regen
-rm -rf "$out"
-lake exe leanto gen Shop --to ts --out "$out/ts" > /dev/null
-lake exe leanto gen Shop --to rb --out "$out/rb" > /dev/null
-if [ "${1:-}" = "--update" ]; then
-  rm -rf gen && mkdir gen && cp -r "$out/ts" "$out/rb" gen/
-fi
-diff -ru gen "$out"
+rm -rf "$out" gen
+lake exe leanto gen Shop --to ts --out gen/ts > /dev/null
+lake exe leanto gen Shop --to rb --out gen/rb > /dev/null
+[ "${1:-}" = "--gen" ] && exit 0
 # the leanto binary run outside Lake (as the release binary is), from
 # another directory: --root, lake-manifest.json, lean --print-prefix
 bin="$(pwd)/../../.lake/build/bin/leanto"
@@ -35,4 +32,4 @@ ruby -w -e '
   items = [c::LineItem.new(sku: "a", unit_cents: 250, qty: 3), c::LineItem.new(sku: "b", unit_cents: 99, qty: 1)]
   raise "subtotal" unless c.subtotal(items) == 849 && c.subtotal([]) == 0
   raise "discounted" unless c.discounted(849, 15) == 722 && c.discounted(10, 200) == 0'
-echo "host project: build, gen ts+rb, snapshot, node and ruby checks ok"
+echo "host project: build, gen ts+rb, node and ruby checks ok"

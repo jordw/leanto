@@ -1,18 +1,21 @@
 #!/bin/sh
 # Everything a host repo's CI would check for the billing app, plus
 # conformance in all six languages. Runs in the dev image, from the repo root:
-#   bin/dev sh apps/billing/run.sh [--update]
-# (bin/test runs it). --update rewrites gen/ and vectors/billing.json.
+#   bin/dev sh apps/billing/run.sh [--gen|--update]
+# (bin/test runs it). gen/ and vectors/billing.json are generated, not
+# committed; vectors/SHA256SUMS is, so a change in Lean's own results (a
+# toolchain bump) fails here: --update rewrites it. --gen stops after
+# generating. BILLING_LANGS="ts rb" skips the Python, Java, Go and Rust
+# conformance (bin/test does, except with --full).
 set -eu
 cd "$(dirname "$0")"
-update=false
-[ "${1:-}" = "--update" ] && update=true
-same() { # same <committed> <fresh>: equal, or rewritten with --update
-  if $update; then rm -rf "$1"; cp -r "$2" "$1"; else diff -ru "$1" "$2"; fi
-}
+mode="${1:-}"
+langs="${BILLING_LANGS:-ts rb py java go rs}"
+on() { case " $langs " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 echo "== billing: lake build (logic, specs, proofs)"
 lake build -q
+if [ "$mode" != "--gen" ]; then
 echo "== billing: leanto check Specs Proofs"
 # (not `| tail`: sh has no pipefail, so the pipe would hide a failure)
 if out="$(lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
@@ -20,25 +23,28 @@ else echo "$out"; exit 1; fi
 
 echo "== billing: the tested-only spec (vectors/Dates.lean)"
 lake env lean --run vectors/Dates.lean
+fi
 
-echo "== billing: committed generated code is current (gen/ts, gen/rb)"
-rm -rf .lake/regen
-lake exe leanto gen Billing --to ts --out .lake/regen/ts > /dev/null
-lake exe leanto gen Billing --to rb --out .lake/regen/rb > /dev/null
-mkdir -p gen
-same gen/ts .lake/regen/ts
-same gen/rb .lake/regen/rb
+echo "== billing: generate TypeScript and Ruby (gen/ts, gen/rb)"
+rm -rf gen
+lake exe leanto gen Billing --to ts --out gen/ts > /dev/null
+lake exe leanto gen Billing --to rb --out gen/rb > /dev/null
 
-echo "== billing: vectors (Lean's own runs)"
+echo "== billing: vectors (Lean's own runs; vectors/SHA256SUMS)"
 lake env lean --run vectors/Vectors.lean > .lake/billing.json
-same vectors/billing.json .lake/billing.json
+mv .lake/billing.json vectors/billing.json
+[ "$mode" = "--gen" ] && exit 0
+if [ "$mode" = "--update" ]; then (cd vectors && sha256sum billing.json > SHA256SUMS)
+elif ! (cd vectors && sha256sum -c --quiet SHA256SUMS); then
+  echo "billing: vectors/billing.json is not what vectors/SHA256SUMS says: Lean's results changed (run.sh --update rewrites it)" >&2; exit 1
+fi
 
-echo "== billing: generate Python, Java, Go, Rust"
+echo "== billing: generate$(on py && echo ' Python')$(on java && echo ' Java')$(on go && echo ' Go')$(on rs && echo ' Rust')"
 rm -rf .lake/conf check/rs/gen
-lake exe leanto gen Billing --to py --out .lake/conf/pygen > /dev/null
-lake exe leanto gen Billing --to java --out .lake/conf/java > /dev/null
-lake exe leanto gen Billing --to go --out .lake/conf/go > /dev/null
-lake exe leanto gen Billing --to rs --out check/rs/gen > /dev/null
+if on py; then lake exe leanto gen Billing --to py --out .lake/conf/pygen > /dev/null; fi
+if on java; then lake exe leanto gen Billing --to java --out .lake/conf/java > /dev/null; fi
+if on go; then lake exe leanto gen Billing --to go --out .lake/conf/go > /dev/null; fi
+if on rs; then lake exe leanto gen Billing --to rs --out check/rs/gen > /dev/null; fi
 
 echo "== billing: TypeScript (tsc strict, conformance)"
 tsc -p tsconfig.json
@@ -50,22 +56,30 @@ for f in $(find gen/rb -name "*.rb" | sort); do
 done
 ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' check/*_test.rb host/rb/*_test.rb
 
-echo "== billing: Python (pyright strict, conformance)"
-pyright -p check/pyrightconfig.json > /dev/null
-python -W error -m pytest -q -p no:cacheprovider check/test_conformance.py
+if on py; then
+  echo "== billing: Python (pyright strict, conformance)"
+  pyright -p check/pyrightconfig.json > /dev/null
+  python -W error -m pytest -q -p no:cacheprovider check/test_conformance.py
+fi
 
-echo "== billing: Java (javac -Xlint:all -Werror, conformance)"
-javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/conf/jout \
-  $(find .lake/conf/java -name "*.java" | sort) check/Conformance.java ../../tests/java/Json.java
-java -cp .lake/conf/jout Conformance vectors/billing.json
+if on java; then
+  echo "== billing: Java (javac -Xlint:all -Werror, conformance)"
+  javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/conf/jout \
+    $(find .lake/conf/java -name "*.java" | sort) check/Conformance.java ../../tests/java/Json.java
+  java -cp .lake/conf/jout Conformance vectors/billing.json
+fi
 
-echo "== billing: Go (gofmt, go vet, staticcheck, conformance)"
-(cd .lake/conf/go && out="$(gofmt -l .)" && [ -z "$out" ] && go vet ./... && staticcheck -checks all ./...)
-(cd check/go && go test -count=1 ./...)
+if on go; then
+  echo "== billing: Go (gofmt, go vet, staticcheck, conformance)"
+  (cd .lake/conf/go && out="$(gofmt -l .)" && [ -z "$out" ] && go vet ./... && staticcheck -checks all ./...)
+  (cd check/go && go test -count=1 ./...)
+fi
 
-echo "== billing: Rust (clippy -D warnings, conformance)"
-(cd check/rs && CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" \
-  cargo clippy -q --offline -p billing -- -D warnings &&
-  CARGO_TARGET_DIR=/work/.lake/rs-target cargo test -q --offline)
+if on rs; then
+  echo "== billing: Rust (clippy -D warnings, conformance)"
+  (cd check/rs && CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings" \
+    cargo clippy -q --offline -p billing -- -D warnings &&
+    CARGO_TARGET_DIR=/work/.lake/rs-target cargo test -q --offline)
+fi
 
 echo "billing: all checks passed"

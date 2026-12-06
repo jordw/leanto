@@ -2,8 +2,8 @@
 # Fixtures/Visibility.lean in every language: `price`, `usesLeanto` and
 # `Quote` are public; `roundUp` (`@[leanto private]`), `addTax` and `total`
 # (untagged, used) and `Scratch` are private; `unused` (`@[leanto private]`,
-# used by nothing) is not generated. Reads the snapshots under tests/*/gen,
-# which bin/test has just compared with fresh output.
+# used by nothing) is not generated. Reads the trees under tests/*/gen, which
+# bin/test has just generated (bin/gen).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 failed=false

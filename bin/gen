@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Generate everything bin/test and the language test suites run on, in place
+# (none of it is committed; .gitignore lists it):
+#   core   the Fixtures root, Core IR and every language:
+#          tests/ir/Fixtures.json, tests/{ts,rb,py,java,go,rs}/gen,
+#          tests/py/pyonly (Fixtures.PyOnly); and the conformance vectors,
+#          Lean's own #eval results: tests/vectors/<name>.json from
+#          tests/vectors/<Name>.lean (bin/test checks them against
+#          tests/vectors/SHA256SUMS)
+#   hosts  tests/host/gen and tests/rb/host/gen (their run.sh --gen)
+#   apps   apps/billing/gen, apps/refund/gen and their vectors (run.sh --gen)
+# Usage: bin/gen [--no-build] [core|hosts|apps ...]   (default: all three)
+#        bin/gen --list    the generated paths, one per line (for CI's
+#                          artifact and bin/gen-diff)
+# Each tree is removed first, so it is exactly what leanto writes now. After
+# bin/gen, each language's tests run standalone (for example
+# `bin/dev node --test "tests/ts/*.test.ts"`).
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+paths() {
+  cat <<'EOF'
+tests/ir/Fixtures.json
+tests/ts/gen
+tests/rb/gen
+tests/py/gen
+tests/py/pyonly
+tests/java/gen
+tests/go/gen
+tests/rs/gen
+tests/vectors/*.json
+tests/host/gen
+tests/rb/host/gen
+apps/billing/gen
+apps/billing/vectors/billing.json
+apps/refund/gen
+apps/refund/vectors/refund.json
+EOF
+}
+if [ "${1:-}" = "--list" ]; then paths; exit; fi
+
+build=true
+[ "${1:-}" = "--no-build" ] && { build=false; shift; }
+parts=("$@")
+[ ${#parts[@]} -eq 0 ] && parts=(core hosts apps)
+
+dev() { "$root/bin/dev" "$@"; }
+devpkg() { "$root/bin/dev" --dev "$@"; }
+
+if $build; then
+  # The backends embed runtime/*/, and `leanto init` templates/, with
+  # include_str, which Lake's content hashes don't track: rebuild them
+  # whenever one of those files changes.
+  sum="$(find runtime templates -type f | sort | xargs cat | cksum)"
+  if [ "$(cat .lake/runtime.cksum 2>/dev/null)" != "$sum" ]; then
+    rm -rf .lake/build/lib/lean/Leanto/Backend .lake/build/ir/Leanto/Backend .lake/build/bin
+    rm -f .lake/build/lib/lean/Leanto/Scaffold.* .lake/build/ir/Leanto/Scaffold.*
+    mkdir -p .lake && echo "$sum" > .lake/runtime.cksum
+  fi
+  echo "== gen: lake build (leanto, then dev/)"
+  dev lake build 2>&1 | grep -v '^✔' || true
+  devpkg lake build 2>&1 | grep -v '^✔' || true
+  devpkg lake build >/dev/null
+fi
+
+core() {
+  # Every language is generated from one root, Fixtures (the test inputs and
+  # the Examples), so each gets one tree: tests/<lang>/gen. bin/test's lane
+  # build does the same, through the same script (tests/lanes/gen.sh: one
+  # leanto process per module, the vectors only when their inputs changed).
+  echo "== gen: Core IR, Fixtures in every language, vectors (tests/lanes/gen.sh)"
+  local scratch
+  scratch="$(mktemp -d -t leanto-gen.XXXXXX)"
+  LEANTO_DEV_MOUNT="$scratch" dev env LEANTO_SCRATCH="$scratch" bash tests/lanes/gen.sh ||
+    { rm -rf "$scratch"; return 1; }
+  rm -rf "$scratch"
+}
+
+for p in "${parts[@]}"; do
+  case "$p" in
+    core) core ;;
+    hosts)
+      echo "== gen: tests/host, tests/rb/host"
+      dev sh tests/host/run.sh --gen
+      dev sh tests/rb/host/run.sh --gen ;;
+    apps)
+      echo "== gen: apps/billing, apps/refund"
+      dev sh apps/billing/run.sh --gen
+      dev sh apps/refund/run.sh --gen ;;
+    *) echo "bin/gen: unknown part $p (core, hosts, apps)" >&2; exit 2 ;;
+  esac
+done

@@ -29,6 +29,9 @@ def usage : String :=
        leanto gen <Module> --to rb ... [--rb-namespace <A::B>]
                                                   nest every generated module in A::B (needed
                                                   when a root module is named like Ruby's own)
+       leanto batch <file>                        run the commands listed in <file>, one per line
+                                                  (<stdout file>\\t<stderr file>\\t<command>), all
+                                                  naming one module, imported and lowered once
        leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
                       [--exact] [--no-symmetry] [--json] [query]
                                                   explore a model tagged @[leanto_explore] (Leanto.Explore):
@@ -50,6 +53,12 @@ def usage : String :=
 
 initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
 
+/-- Set by `leanto batch`: its jobs, which all name one module, share one
+imported environment and one lowering per `traits`. -/
+initialize batchRef : IO.Ref Bool ← IO.mkRef false
+initialize envCache : IO.Ref (Option (Name × Environment)) ← IO.mkRef none
+initialize lowerCache : IO.Ref (Array ((Name × Bool) × Array Leanto.IR.Module × Array String)) ← IO.mkRef #[]
+
 /-- The trust level leanto imports with: 0, so any declaration leanto itself
 adds to the environment is checked by the kernel. (Imported declarations are
 never re-checked by `importModules`, at any trust level: `leanto check`
@@ -60,9 +69,13 @@ def trustLevel : UInt32 := 0
 info, instances and other extension state are missing, and the LCNF passes
 silently do less (e.g. `match_1` is not inlined into `cases`). -/
 def loadEnv (mod : Name) : IO Environment := do
+  if let some (m, env) ← envCache.get then
+    if m == mod then return env
   let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
   initSearchPath sysroot sp
-  importModules #[{ module := mod }] {} (trustLevel := trustLevel) (loadExts := true)
+  let env ← importModules #[{ module := mod }] {} (trustLevel := trustLevel) (loadExts := true)
+  if ← batchRef.get then envCache.set (some (mod, env))
+  return env
 
 def runCore (env : Environment) (x : CoreM α) : IO α := do
   let (a, _) ← x.toIO { fileName := "<leanto>", fileMap := default } { env }
@@ -79,9 +92,15 @@ def dumpLcnf (mod : Name) (args : List String) : IO UInt32 := do
 
 /-- Lower everything reachable from the `@[leanto]` decls of `mod`; print errors. -/
 def lowerModule (mod : Name) (traits := false) : IO (Option (Array Leanto.IR.Module)) := do
-  let env ← loadEnv mod
-  let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
-  for e in errors do IO.eprintln e.render
+  let (mods, errors) ← match (← lowerCache.get).find? (·.1 == (mod, traits)) with
+    | some (_, r) => pure r
+    | none => do
+      let env ← loadEnv mod
+      let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
+      let r := (mods, errors.map (·.render))
+      if ← batchRef.get then lowerCache.modify (·.push ((mod, traits), r))
+      pure r
+  for e in errors do IO.eprintln e
   return if errors.isEmpty then some mods else none
 
 def dumpIr (mod : Name) : IO UInt32 := do
@@ -475,6 +494,45 @@ unsafe def replay (args : List String) : IO UInt32 := do
       | .invalid _ => code := 2
   return code
 
+/-- `leanto batch <file>`: run many commands in one process, so the module
+they name is imported and lowered once rather than once per command
+(bin/test's generation step). Every line names the same module: an
+imported environment is not freed, so run one batch per module. Each line is
+`<stdout file>\t<stderr file>\t<command and arguments, separated by spaces>`
+(an empty file name discards that output; `#` starts a comment line); for
+each, one line `<exit code>\t<line>` is printed. Exit 0 once every line ran. -/
+unsafe def batch (run : List String → IO UInt32) (file : System.FilePath) : IO UInt32 := do
+  batchRef.set true
+  let open_ (p : String) : IO IO.FS.Stream := do
+    if p.isEmpty then return IO.FS.Stream.ofBuffer (← IO.mkRef {})
+    if let some d := (p : System.FilePath).parent then IO.FS.createDirAll d
+    return IO.FS.Stream.ofHandle (← IO.FS.Handle.mk p .write)
+  let out ← IO.getStdout
+  for line in (← IO.FS.lines file) do
+    if line.all Char.isWhitespace || line.startsWith "#" then continue
+    let [o, e, cmd] := line.splitOn "\t"
+      | IO.eprintln s!"leanto batch: not <stdout>\t<stderr>\t<command>: {line}"; return 2
+    let args := (cmd.splitOn " ").filter (!·.isEmpty)
+    -- one module per batch: an imported environment is never freed (Fixtures'
+    -- takes 1.6 GB), so a second one would only add to it
+    if let some (m, _) ← envCache.get then
+      if args[1]?.map String.toName != some m then
+        IO.eprintln s!"leanto batch: every line must name {m} (one module per batch): {line}"; return 2
+    let (so, se) := (← open_ o, ← open_ e)
+    let oldOut ← IO.setStdout so
+    let oldErr ← IO.setStderr se
+    -- (importing clears it again)
+    enableInitializersExecution
+    let code ← try run args catch ex => do
+      IO.eprintln s!"uncaught exception: {ex}"
+      pure 1
+    so.flush; se.flush
+    _ ← IO.setStdout oldOut
+    _ ← IO.setStderr oldErr
+    out.putStrLn s!"{code}\t{cmd}"
+    out.flush
+  return 0
+
 unsafe def run : List String → IO UInt32
   | ["list", mod] => do
     let env ← loadEnv mod.toName
@@ -494,6 +552,7 @@ unsafe def run : List String → IO UInt32
   | "summary" :: rest => summary rest
   | "explore" :: rest => explore rest
   | "replay" :: rest => unsafe replay rest
+  | ["batch", file] => batch run file
   | _ => do
     IO.eprintln usage
     return 2
