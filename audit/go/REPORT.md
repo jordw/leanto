@@ -25,7 +25,7 @@ hand).
 | G12 | **fixed** | `MarshalJSON`/`UnmarshalJSON`: `Nat`, `Int` as the codecs; `Option`, `Except`, `HashMap` return an error naming the codec (unions: documented) |
 | G13 | **fixed** | Lean's functions in `internal/leanfn`; package `lean` keeps the types |
 | G14 | **fixed** (2026-12-06) | exported functions check strings, runes (and `Nat53`/`Int53`) in their arguments, nested in structures, lists, options, pairs, maps and host functions' results: `*rt.InvalidValueError` with `Arg`; O(argument) per host call, ~27 ns per tree node, no allocation (guide.md); not under a type parameter |
-| G15 | **not fixed** (documented) | costs.md |
+| G15 | **fixed** | words in place (`tests/go/bignat_test.go`); costs.md |
 | G16 | **fixed** | `--no-go-mod` (`nested_module.sh` prints 42) |
 | G17 | **fixed** (2026-12-06) | `rt.HashMap` holds a `[0]func()`: `==` on it, or on a struct holding it, does not compile; `Equal`, `rt.MapEqual` compare entries |
 | G18 | **fixed** (2026-12-06) | an exported function whose result may hold a slice (a slice, a function or a type parameter in its result type) copies the slices it is passed (`TestGoHostSliceCopied`) |
@@ -443,6 +443,23 @@ flags it. Also `Nat.String()` on small values uses `fmt.Sprint`: 106 ns
 vs 42 ns for `strconv.FormatUint` (golangci-lint `perfsprint`).
 - Responsible: `runtime/go/rt/rt.go:38-67` (representation, `Big()`),
   `:99` (`String`).
+- **Fixed (2026-12-06):** a big value's string now holds the memory of its
+  `[]big.Word` (little-endian, normalized; `Int` keeps its sign in `small`),
+  viewed in place as an operand (`SetBits` over `unsafe.Slice`; math/big
+  never writes an operand) and taken over from the result without a copy.
+  `String` on small values uses `strconv`. Same benchmark, arm64, 2 cores
+  (numbers vary ±15% between runs):
+
+  | | ns/op | B/op | allocs/op |
+  |---|---|---|---|
+  | `rt.Nat` before | 58,563,419–66,512,843 | 95,600,091 | 139,357 |
+  | `rt.Nat` after | 15,576,629–22,565,036 | 19,253,403 | 19,912 |
+  | `*big.Int`, new result per `Add` | 19,120,446–22,128,425 | 19,897,801 | 40,003 |
+  | `*big.Int`, in place | 1,311,319–1,693,155 | 84,272 | 92 |
+
+  What is left is immutability's own cost (one new result per operation),
+  the same as `math/big` used without reuse. `Nat.String()` on a small
+  value: 144–182 → 74–81 ns/op; `Low64` of a big value 7–8.5 → 3 ns/op.
 - Fix: avoid the double conversion on big values, e.g. hold an immutable
   `*big.Int` (never mutated after construction) next to the canonical
   string, building the string only when the value is compared with `==`

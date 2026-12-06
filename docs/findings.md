@@ -49,6 +49,27 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   for any leanto change is the regeneration (~1200 gen runs), not the
   checkers, so a one-backend rerun needs shards or more cores to get well
   under 10 minutes.
+- **Go big numbers kept as words, in place (2026-12-06).** `rt.Nat` and
+  `rt.Int` kept a value ≥ 2^64 as big-endian bytes in a string, so every
+  operation built two `big.Int`s (copy + `SetBytes`) and copied the result
+  back (`Bytes()` + `string`): 40× slower than `math/big`, 1,000× the
+  allocation (audit/go G15). The string now holds the memory of the
+  normalized `[]big.Word` (`unsafe.String`/`unsafe.Slice`), which is still
+  one representation per value, so `==` and map keys work unchanged; an
+  operand is a `big.Int` viewed over it with `SetBits` (math/big never writes
+  an operand, and a fresh result never aliases one) and a result's words
+  become the new string. Only strings made that way are viewed (word
+  alignment). `Int` keeps its sign in `small` (±1) so the words stay aligned,
+  and `ToInt`/`NatAbs` share a big magnitude between `Nat` and `Int`. A
+  result whose buffer is much larger than its words (a small difference of
+  big numbers) is copied, so it cannot pin the buffer. Two traps on the way:
+  a `[2]big.Word` stack buffer for small operands escapes (math/big's
+  parameters leak to the heap) and cost two allocations per call even when
+  unused; and `bin/gen --help` runs `bin/gen`. Fibonacci(20,000) now costs
+  what `math/big` costs with a new result per `Add`: one allocation per
+  operation, the price of immutability. Checked with `-d=checkptr` and
+  `-race` against math/big on ±2^31..2^200 boundaries (not run on a 32-bit
+  target; it compiles for arm and 386).
 - **Generated code is no longer committed (2026-12-06).** The trees under
   `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
   Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and

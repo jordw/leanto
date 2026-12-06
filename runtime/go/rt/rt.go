@@ -21,9 +21,11 @@ import (
 	"math/bits"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
+	"unsafe"
 )
 
 // Version is the leanto version this runtime belongs to.
@@ -269,16 +271,73 @@ func Deeper[T any](depth int, k func() T) T {
 }
 
 // Nat is Lean's Nat: an arbitrary-precision natural number. Values below 2^64
-// are a plain uint64; larger ones keep their big-endian bytes in a string, so a
-// Nat is immutable, never shares a mutable big.Int, and compares with ==
-// (each value has exactly one representation). The zero value is 0.
+// are a plain uint64; larger ones keep their magnitude in a string holding
+// the memory of its big.Word slice (see wordsString), so a Nat is immutable,
+// never shares a mutable big.Int, and compares with == (each value has
+// exactly one representation). The zero value is 0.
 type Nat struct {
 	small uint64
-	big   string // magnitude bytes when the value is ≥ 2^64, else ""
+	big   string // the magnitude's words when the value is ≥ 2^64, else ""
 }
 
 // NatOf returns n as a Nat.
 func NatOf(n uint64) Nat { return Nat{small: n} }
+
+// A big Nat or Int keeps its magnitude as the memory of a []big.Word
+// (little-endian words, the highest one not zero) viewed as a string, so
+// that an operation reads its operands in place and keeps its result
+// without copying either: math/big never writes to an operand, and nothing
+// writes to a result's words once they are a string. Only strings made by
+// wordsString may be viewed as words (they are word-aligned), and the
+// words of one value are always the same bytes, so == compares values.
+const wordBytes = bits.UintSize / 8
+
+// wordsString is w's memory as a string, without copying. Nothing may
+// write to w afterwards.
+func wordsString(w []big.Word) string {
+	return unsafe.String((*byte)(unsafe.Pointer(unsafe.SliceData(w))), len(w)*wordBytes)
+}
+
+// stringWords is the words of a string that wordsString made, without
+// copying; they must not be written to.
+func stringWords(s string) []big.Word {
+	return unsafe.Slice((*big.Word)(unsafe.Pointer(unsafe.StringData(s))), len(s)/wordBytes)
+}
+
+// ownedWords is the magnitude of z as a string. z is a result nothing else
+// holds, and must not be used afterwards. Its words are kept in place
+// unless they would keep a much larger buffer alive (a small difference of
+// two large numbers).
+func ownedWords(z *big.Int) string {
+	w := z.Bits()
+	if cap(w) > 2*len(w)+8 {
+		w = slices.Clone(w)
+	}
+	return wordsString(w)
+}
+
+// copiedWords is the magnitude of b as a string, copied: b is the caller's.
+func copiedWords(b *big.Int) string {
+	return wordsString(slices.Clone(b.Bits()))
+}
+
+// view sets z to n, without copying a big n, and returns z, which must not
+// be written to.
+func (n Nat) view(z *big.Int) *big.Int {
+	if n.big == "" {
+		return z.SetUint64(n.small)
+	}
+	return z.SetBits(stringWords(n.big))
+}
+
+// natOwned is z (not negative) as a Nat, keeping z's words: z is a result
+// nothing else holds, and must not be used afterwards.
+func natOwned(z *big.Int) Nat {
+	if z.IsUint64() {
+		return Nat{small: z.Uint64()}
+	}
+	return Nat{big: ownedWords(z)}
+}
 
 // splitDigits is the most digits bigOfDigits converts directly.
 const splitDigits = 1024
@@ -326,7 +385,7 @@ func NatFromString(s string) Nat {
 	if !ok || b.Sign() < 0 {
 		panic(fmt.Sprintf("rt.NatFromString: %q", s))
 	}
-	return NatFromBig(b)
+	return natOwned(b)
 }
 
 // NatFromBig converts b (which must not be negative) without retaining it.
@@ -337,7 +396,7 @@ func NatFromBig(b *big.Int) Nat {
 	if b.IsUint64() {
 		return Nat{small: b.Uint64()}
 	}
-	return Nat{big: string(b.Bytes())}
+	return Nat{big: copiedWords(b)}
 }
 
 // Big returns n as a new big.Int, which the caller may modify.
@@ -345,7 +404,7 @@ func (n Nat) Big() *big.Int {
 	if n.big == "" {
 		return new(big.Int).SetUint64(n.small)
 	}
-	return new(big.Int).SetBytes([]byte(n.big))
+	return new(big.Int).SetBits(slices.Clone(stringWords(n.big)))
 }
 
 // Uint64 returns n and whether it fits in a uint64.
@@ -357,12 +416,11 @@ func (n Nat) Low64() uint64 {
 	if n.big == "" {
 		return n.small
 	}
-	b := []byte(n.big)
-	var v uint64
-	for _, c := range b[max(0, len(b)-8):] {
-		v = v<<8 | uint64(c)
+	w := stringWords(n.big) // at least 64 bits
+	if bits.UintSize == 32 {
+		return uint64(w[1])<<32 | uint64(w[0])
 	}
-	return v
+	return uint64(w[0])
 }
 
 // Int returns n as an int index; Lean proved it in range, so it panics if not.
@@ -375,9 +433,10 @@ func (n Nat) Int() int {
 
 func (n Nat) String() string {
 	if n.big == "" {
-		return fmt.Sprint(n.small)
+		return strconv.FormatUint(n.small, 10)
 	}
-	return n.Big().String()
+	var x big.Int
+	return n.view(&x).String()
 }
 
 func (n Nat) IsZero() bool { return n == Nat{} }
@@ -388,7 +447,8 @@ func (n Nat) Add(m Nat) Nat {
 			return Nat{small: s}
 		}
 	}
-	return NatFromBig(new(big.Int).Add(n.Big(), m.Big()))
+	var x, y, z big.Int
+	return natOwned(z.Add(n.view(&x), m.view(&y)))
 }
 
 // Sub truncates at zero: 3 - 5 = 0.
@@ -399,7 +459,8 @@ func (n Nat) Sub(m Nat) Nat {
 	if n.big == "" {
 		return Nat{small: n.small - m.small}
 	}
-	return NatFromBig(new(big.Int).Sub(n.Big(), m.Big()))
+	var x, y, z big.Int
+	return natOwned(z.Sub(n.view(&x), m.view(&y)))
 }
 
 func (n Nat) Mul(m Nat) Nat {
@@ -408,7 +469,8 @@ func (n Nat) Mul(m Nat) Nat {
 			return Nat{small: lo}
 		}
 	}
-	return NatFromBig(new(big.Int).Mul(n.Big(), m.Big()))
+	var x, y, z big.Int
+	return natOwned(z.Mul(n.view(&x), m.view(&y)))
 }
 
 // Div is 0 when m is 0.
@@ -419,7 +481,8 @@ func (n Nat) Div(m Nat) Nat {
 	if n.big == "" && m.big == "" {
 		return Nat{small: n.small / m.small}
 	}
-	return NatFromBig(new(big.Int).Quo(n.Big(), m.Big()))
+	var x, y, z big.Int
+	return natOwned(z.Quo(n.view(&x), m.view(&y)))
 }
 
 // Mod is n when m is 0.
@@ -430,7 +493,8 @@ func (n Nat) Mod(m Nat) Nat {
 	if n.big == "" && m.big == "" {
 		return Nat{small: n.small % m.small}
 	}
-	return NatFromBig(new(big.Int).Rem(n.Big(), m.Big()))
+	var x, y, z big.Int
+	return natOwned(z.Rem(n.view(&x), m.view(&y)))
 }
 
 func (n Nat) Cmp(m Nat) int {
@@ -443,20 +507,8 @@ func (n Nat) Cmp(m Nat) int {
 		}
 		return 0
 	}
-	if len(n.big) != len(m.big) {
-		// a longer magnitude is larger ("" is any value below 2^64)
-		if len(n.big) < len(m.big) {
-			return -1
-		}
-		return 1
-	}
-	switch {
-	case n.big < m.big:
-		return -1
-	case n.big > m.big:
-		return 1
-	}
-	return 0
+	var x, y big.Int
+	return n.view(&x).Cmp(m.view(&y))
 }
 
 func (n Nat) Lt(m Nat) bool { return n.Cmp(m) < 0 }
@@ -489,7 +541,8 @@ func (n Nat) Shl(m Nat) Nat {
 	if n.big == "" && m.small < 64 && n.small>>(64-m.small) == 0 {
 		return Nat{small: n.small << m.small}
 	}
-	return NatFromBig(new(big.Int).Lsh(n.Big(), uint(m.small)))
+	var x, z big.Int
+	return natOwned(z.Lsh(n.view(&x), uint(m.small)))
 }
 
 // Shr is n / 2^m.
@@ -503,19 +556,20 @@ func (n Nat) Shr(m Nat) Nat {
 		}
 		return Nat{small: n.small >> m.small}
 	}
-	return NatFromBig(new(big.Int).Rsh(n.Big(), uint(m.small)))
+	var x, z big.Int
+	return natOwned(z.Rsh(n.view(&x), uint(m.small)))
 }
 
 // Pow is n^m (0^0 = 1).
 func (n Nat) Pow(m Nat) Nat {
-	e, ok := m.Uint64()
-	if !ok {
+	if m.big != "" {
 		if n.small <= 1 && n.big == "" {
 			return n
 		}
 		panic("rt: Nat.Pow: exponent too large")
 	}
-	return NatFromBig(new(big.Int).Exp(n.Big(), new(big.Int).SetUint64(e), nil))
+	var x, y, z big.Int
+	return natOwned(z.Exp(n.view(&x), m.view(&y), nil))
 }
 
 // And is Nat.land (bitwise and).
@@ -523,7 +577,8 @@ func (n Nat) And(m Nat) Nat {
 	if n.big == "" && m.big == "" {
 		return Nat{small: n.small & m.small}
 	}
-	return NatFromBig(new(big.Int).And(n.Big(), m.Big()))
+	var x, y, z big.Int
+	return natOwned(z.And(n.view(&x), m.view(&y)))
 }
 
 // Or is Nat.lor (bitwise or).
@@ -531,7 +586,8 @@ func (n Nat) Or(m Nat) Nat {
 	if n.big == "" && m.big == "" {
 		return Nat{small: n.small | m.small}
 	}
-	return NatFromBig(new(big.Int).Or(n.Big(), m.Big()))
+	var x, y, z big.Int
+	return natOwned(z.Or(n.view(&x), m.view(&y)))
 }
 
 // Xor is Nat.xor (bitwise exclusive or).
@@ -539,23 +595,28 @@ func (n Nat) Xor(m Nat) Nat {
 	if n.big == "" && m.big == "" {
 		return Nat{small: n.small ^ m.small}
 	}
-	return NatFromBig(new(big.Int).Xor(n.Big(), m.Big()))
+	var x, y, z big.Int
+	return natOwned(z.Xor(n.view(&x), m.view(&y)))
 }
 
 // ToInt is Lean's Int.ofNat.
 func (n Nat) ToInt() Int {
-	if n.big == "" && n.small <= math.MaxInt64 {
+	if n.big != "" {
+		return Int{small: 1, big: n.big} // the same magnitude, shared
+	}
+	if n.small <= math.MaxInt64 {
 		return Int{small: int64(n.small)}
 	}
-	return IntFromBig(n.Big())
+	var z big.Int
+	return Int{small: 1, big: ownedWords(z.SetUint64(n.small))}
 }
 
 // Int is Lean's Int: an arbitrary-precision integer, a plain int64 when it
-// fits, else its sign and magnitude bytes in a string (immutable, and
-// comparable with ==). The zero value is 0.
+// fits, else its sign in small (1 or -1) and its magnitude's words in big as
+// for Nat (immutable, and comparable with ==). The zero value is 0.
 type Int struct {
-	small int64
-	big   string // "-" or "+" then the magnitude bytes, when outside int64
+	small int64  // the value, or its sign (1 or -1) when big != ""
+	big   string // the magnitude's words when outside int64, else ""
 }
 
 // IntOf returns n as an Int.
@@ -567,7 +628,7 @@ func IntFromString(s string) Int {
 	if !ok {
 		panic(fmt.Sprintf("rt.IntFromString: %q", s))
 	}
-	return IntFromBig(b)
+	return intOwned(b)
 }
 
 // IntFromBig converts b without retaining it.
@@ -575,11 +636,29 @@ func IntFromBig(b *big.Int) Int {
 	if b.IsInt64() {
 		return Int{small: b.Int64()}
 	}
-	sign := "+"
-	if b.Sign() < 0 {
-		sign = "-"
+	return Int{small: int64(b.Sign()), big: copiedWords(b)}
+}
+
+// intOwned is z as an Int, keeping z's words: z is a result nothing else
+// holds, and must not be used afterwards.
+func intOwned(z *big.Int) Int {
+	if z.IsInt64() {
+		return Int{small: z.Int64()}
 	}
-	return Int{big: sign + string(new(big.Int).Abs(b).Bytes())}
+	return Int{small: int64(z.Sign()), big: ownedWords(z)}
+}
+
+// view sets z to a, without copying a big a, and returns z, which must not
+// be written to.
+func (a Int) view(z *big.Int) *big.Int {
+	if a.big == "" {
+		return z.SetInt64(a.small)
+	}
+	z.SetBits(stringWords(a.big))
+	if a.small < 0 {
+		z.Neg(z)
+	}
+	return z
 }
 
 // Big returns a as a new big.Int, which the caller may modify.
@@ -587,21 +666,27 @@ func (a Int) Big() *big.Int {
 	if a.big == "" {
 		return big.NewInt(a.small)
 	}
-	b := new(big.Int).SetBytes([]byte(a.big[1:]))
-	if a.big[0] == '-' {
+	b := new(big.Int).SetBits(slices.Clone(stringWords(a.big)))
+	if a.small < 0 {
 		b.Neg(b)
 	}
 	return b
 }
 
 // Int64 returns a and whether it fits in an int64.
-func (a Int) Int64() (int64, bool) { return a.small, a.big == "" }
+func (a Int) Int64() (int64, bool) {
+	if a.big != "" {
+		return 0, false
+	}
+	return a.small, true
+}
 
 func (a Int) String() string {
 	if a.big == "" {
-		return fmt.Sprint(a.small)
+		return strconv.FormatInt(a.small, 10)
 	}
-	return a.Big().String()
+	var x big.Int
+	return a.view(&x).String()
 }
 
 func (a Int) Add(b Int) Int {
@@ -611,7 +696,8 @@ func (a Int) Add(b Int) Int {
 			return Int{small: s}
 		}
 	}
-	return IntFromBig(new(big.Int).Add(a.Big(), b.Big()))
+	var x, y, z big.Int
+	return intOwned(z.Add(a.view(&x), b.view(&y)))
 }
 
 func (a Int) Sub(b Int) Int {
@@ -621,7 +707,8 @@ func (a Int) Sub(b Int) Int {
 			return Int{small: s}
 		}
 	}
-	return IntFromBig(new(big.Int).Sub(a.Big(), b.Big()))
+	var x, y, z big.Int
+	return intOwned(z.Sub(a.view(&x), b.view(&y)))
 }
 
 func (a Int) Mul(b Int) Int {
@@ -634,7 +721,8 @@ func (a Int) Mul(b Int) Int {
 			return Int{small: int64(lo)}
 		}
 	}
-	return IntFromBig(new(big.Int).Mul(a.Big(), b.Big()))
+	var x, y, z big.Int
+	return intOwned(z.Mul(a.view(&x), b.view(&y)))
 }
 
 func absU(x int64) uint64 {
@@ -648,7 +736,8 @@ func (a Int) Neg() Int {
 	if a.big == "" && a.small != math.MinInt64 {
 		return Int{small: -a.small}
 	}
-	return IntFromBig(new(big.Int).Neg(a.Big()))
+	var x, z big.Int
+	return intOwned(z.Neg(a.view(&x)))
 }
 
 // Div is Euclidean (Lean's Int.ediv: the remainder is never negative), and 0
@@ -668,7 +757,8 @@ func (a Int) Div(b Int) Int {
 		}
 		return Int{small: q}
 	}
-	return IntFromBig(new(big.Int).Div(a.Big(), b.Big())) // big.Int.Div is Euclidean
+	var x, y, z big.Int
+	return intOwned(z.Div(a.view(&x), b.view(&y))) // big.Int.Div is Euclidean
 }
 
 // Mod is Euclidean (Lean's Int.emod: in [0, |b|)), and a when b is 0.
@@ -687,7 +777,8 @@ func (a Int) Mod(b Int) Int {
 		}
 		return Int{small: r}
 	}
-	return IntFromBig(new(big.Int).Mod(a.Big(), b.Big())) // big.Int.Mod is Euclidean
+	var x, y, z big.Int
+	return intOwned(z.Mod(a.view(&x), b.view(&y))) // big.Int.Mod is Euclidean
 }
 
 func (a Int) Cmp(b Int) int {
@@ -700,7 +791,8 @@ func (a Int) Cmp(b Int) int {
 		}
 		return 0
 	}
-	return a.Big().Cmp(b.Big())
+	var x, y big.Int
+	return a.view(&x).Cmp(b.view(&y))
 }
 
 func (a Int) Lt(b Int) bool { return a.Cmp(b) < 0 }
@@ -710,13 +802,10 @@ func (a Int) Ge(b Int) bool { return a.Cmp(b) >= 0 }
 
 // ToNat is Lean's Int.toNat: negative values become 0.
 func (a Int) ToNat() Nat {
-	if a.Lt(Int{}) {
+	if a.small < 0 { // a negative value, or the sign of one
 		return Nat{}
 	}
-	if a.big == "" {
-		return Nat{small: uint64(a.small)}
-	}
-	return NatFromBig(a.Big())
+	return a.NatAbs()
 }
 
 // NatAbs is Lean's Int.natAbs.
@@ -724,7 +813,11 @@ func (a Int) NatAbs() Nat {
 	if a.big == "" {
 		return Nat{small: absU(a.small)}
 	}
-	return NatFromBig(new(big.Int).Abs(a.Big()))
+	var x big.Int
+	if m := x.SetBits(stringWords(a.big)); m.IsUint64() {
+		return Nat{small: m.Uint64()} // 2^63 ≤ |a| < 2^64
+	}
+	return Nat{big: a.big} // the same magnitude, shared
 }
 
 // Unsigned are the Go types of Lean's UInt8 to UInt64.
@@ -1812,7 +1905,7 @@ func I53(n Int) int64 {
 	if v, ok := n.Int64(); ok {
 		return sat53(v)
 	}
-	if n.Big().Sign() > 0 {
+	if n.small > 0 { // the sign of a big n
 		return Max53
 	}
 	return -Max53
