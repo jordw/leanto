@@ -68,6 +68,8 @@ Fixtures/Unsupported.lean:152:1: error: type depends on a value (dependent types
   in `Fixtures.Unsupported.unchecked`
 Fixtures/Unsupported.lean:346:1: error: `Fixtures.Unsupported.inc` is replaced in compiled code by the `@[csimp]` lemma `Fixtures.Unsupported.inc_eq`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`
   in `Fixtures.Unsupported.useInc`
+Fixtures/Unsupported.lean:455:1: error: `Array.filterMap` is not supported yet: Lean's library writes it over a monad (`Id`), which leanto does not translate. Use the `List` version, which costs nothing (a `List` and an `Array` are the same value in generated code): `xs.toList.filterMap …` (and `.toArray` on an array result), or write it with `foldl`, `any`/`all`, `findIdx?`, `find?` or a `for` loop (docs/limitations.md)
+  in `Array.filterMap`, needed by `Fixtures.Unsupported.bigOnes`
 Fixtures/Unsupported.lean:412:1: error: a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents
   in `String.Slice.Pos.str`, needed by `Fixtures.Unsupported.slicePosStr`
 Fixtures/Unsupported.lean:93:1: error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)

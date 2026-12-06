@@ -612,6 +612,17 @@ def lowerConst (n : Name) (args : Array (Arg .pure)) : FnM IR.Expr := do
       | [p, s] => .call ``Leanto.Impl.stringStartsWith [s, p]
       | vs => .call ``Leanto.Impl.stringStartsWith vs.reverse
   | ``String.Slice.isEmpty => applyConst n args fun vs => .prim "string_eq" (vs ++ [.lit (.str "")])
+  -- written over `Id` monads (`findSomeM?`, `findRevM?`) in the library:
+  -- redirected to plain loops with the same meaning (Leanto/Impl.lean)
+  | ``Array.findSome? | ``Array.findRev? | ``Array.findSomeRev? =>
+    let impl := match n with
+      | ``Array.findSome? => ``Leanto.Impl.arrayFindSome?
+      | ``Array.findRev? => ``Leanto.Impl.arrayFindRev?
+      | _ => ``Leanto.Impl.arrayFindSomeRev?
+    -- (the same type parameters, in the same order: at an `Option`, a copy)
+    let target := (← instCall? impl args).getD impl
+    ensureFn target (← read).self
+    applyConst impl args (.call target)
   | ``String.isNat | ``String.toNat? | ``String.isInt | ``String.toInt? =>
     let impl := match n with
       | ``String.isNat => ``Leanto.Impl.stringIsNat

@@ -20,7 +20,15 @@ below). Commit `src/gen`
 and regenerate it in the same change as the Lean it comes from (in CI,
 regenerate and `git diff --exit-code src/gen` to catch drift). Mark it
 `linguist-generated` in `.gitattributes` and leave it out of your linter and
-formatter: every file starts with `// @generated … Do not edit.`
+formatter (`ignores: ["src/gen/"]` in `eslint.config.js`): every file starts
+with `// @generated … Do not edit.` Generated code passes `tsc --strict`
+(with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and the rest
+of tests/ts/tsconfig.json) on every test run. It also passed
+typescript-eslint's `recommendedTypeChecked` with no findings when last
+checked by hand (on a sample app, December 2026), but no linter runs on it
+in CI, and stricter or stylistic rule sets (`strictTypeChecked`,
+`stylistic`, formatters) will flag it: that is why it is excluded, not
+fixed by hand (a fix belongs in leanto, and is regenerated).
 
 ## One runtime for several trees: the npm package
 
@@ -96,7 +104,11 @@ generated code is ES2022 modules with `bigint` literals, so it needs
 
 Every `@[leanto]` function is an exported function with the Lean name
 (namespaces joined by `_`: `Cluster.agrees` is `Cluster_agrees`), and its
-doc comment points back to the Lean source. Values are what you would
+doc comment points back to the Lean source. The `_` keeps the name
+greppable back to Lean and can never collide with another declaration
+(`State.ofRooms` and a top-level `stateOfRooms` are both legal Lean); if
+you want an idiomatic name at your boundary, re-export it once:
+`export { State_ofRooms as stateOfRooms } from "./logic/Logic.js"`. Values are what you would
 write by hand ([design.md §3.3](design.md)):
 
 ```ts
@@ -217,8 +229,11 @@ range when decoding.
 ## `bigint` at the boundary
 
 `Nat`, `Int` and `UInt8`…`UInt64` are `bigint`, always: that is what makes
-`3 - 5 = 0`, wrapping and values past 2⁵³ come out as in Lean. Convert where
-your app's numbers come in and go out, with the runtime's checked helpers:
+`3 - 5 = 0`, wrapping and values past 2⁵³ come out as in Lean. If you find
+yourself converting ids, counts or timestamps at every call, declare them
+`Leanto.Nat53`/`Int53` in Lean instead (above): they are `number`s. Otherwise
+convert where your app's numbers come in and go out, with the runtime's
+checked helpers:
 
 | Helper | Does |
 |---|---|

@@ -103,6 +103,8 @@ def prims : List (Name × String) := [
   (``Array.reverse, "list_reverse"), (``Array.back?, "list_last"),
   (``Array.all, "array_all"), (``Array.any, "array_any"), (``Array.foldl, "array_foldl"),
   (``Array.filter, "array_filter"), (``Array.extract, "array_extract"),
+  -- `find?` is written over `Id` (`forIn`); the list's search is the same
+  (``Array.find?, "list_find"),
   (``Array.modify, "array_modify"), (``Array.eraseIdx!, "array_erase_idx_bang"),
   (``Array.eraseIdx, "list_erase_idx"), (``Array.eraseIdxIfInBounds, "list_erase_idx"),
   (``Array.replicate, "list_replicate"), (``Array.range, "list_range"),

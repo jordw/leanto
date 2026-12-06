@@ -310,6 +310,13 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
       if (m2.splitOn "@[implemented_by").length > 1 then throw e2
       if (m.splitOn "types as values").length > 1 && (m2.splitOn "types as values").length == 1 then
         orderedOpError n e2
+      -- a library function written over a monad (`Array.filterMap`,
+      -- `partition`, `zipWith`: `Id.instMonad`): name the way around it
+      let env ← getEnv
+      let lib := (src.getRoot == `Array || src.getRoot == `List) && !isUserModule env src
+      if lib && (m.splitOn "Id.instMonad").length > 1 && (m2.splitOn "types as values").length > 1 then
+        let fn := src.componentsRev.headD .anonymous
+        throwError "`{src}` is not supported yet: Lean's library writes it over a monad (`Id`), which leanto does not translate. Use the `List` version, which costs nothing (a `List` and an `Array` are the same value in generated code): `xs.toList.{fn} …` (and `.toArray` on an array result), or write it with `foldl`, `any`/`all`, `findIdx?`, `find?` or a `for` loop (docs/limitations.md)"
       orderedOpError n e
 
 /-- The module that defines `n`. -/

@@ -34,6 +34,14 @@ hit the first two items below.
   is its contents. Positions within the slice work.
 - **`for` over a `Subarray`** (`for x in arr[a:b]`): loop over
   `arr.extract a b` instead. `for` over an `Array` works.
+- **`Array` library functions written over a monad** (`Id`) that leanto
+  has no mapping for, among them `filterMap`, `partition`, `zipWith` and
+  `count`: the error names the function and the way around it, the `List`
+  version (`(xs.toList.filterMap f).toArray`), which costs nothing since a
+  `List` and an `Array` are the same value in generated code. `map`,
+  `filter`, `foldl`, `foldr`, `any`, `all`, `find?`, `findSome?`,
+  `findRev?`, `findSomeRev?`, `findIdx?`, `contains`, `mapIdx` and
+  `zipIdx` work.
 - **Modules whose names differ only in case** (`App.Util` and `App.util`):
   Java packages are lowercase and Rust and Python modules snake_case, so
   both would be one file. `leanto gen` stops with an error naming both

@@ -29,7 +29,8 @@ Lean's bucket layout and hash functions, which the generated code does not
 reproduce. -/
 
 /-- Key types of a native map. -/
-def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64]
+def mapKeyTypes : List Name := [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
+  ``Leanto.Nat53, ``Leanto.Int53]
 
 /-- Can values of `k` be keys of a native map? The builtin key types, and
 pairs, structures and enums built from them: every target compares those by

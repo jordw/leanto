@@ -190,6 +190,8 @@ partial def nonValueBEq? (k inst : Expr) (fuel : Nat := 8) : MetaM (Option Expr)
       nonValueBEq? k (← Meta.synthInstance (← Meta.mkAppM ``BEq #[k])) fuel'
     else return some inst
   if c == ``instBEqOfDecidableEq then return none
+  -- (Leanto/Bounded.lean: `decide (a = b)`)
+  if c == ``Leanto.Nat53.instBEq || c == ``Leanto.Int53.instBEq then return none
   let some kn := k.getAppFn.constName? | return some inst
   if mapKeyTypes.contains kn then
     -- (`BEq.mk f`: a hand-written instance, passed explicitly)

@@ -447,4 +447,14 @@ error: `partial` (and `opaque`) definitions are not supported: Lean proves nothi
 termination_by 101 - n
 decreasing_by omega
 
+/--
+error: `Array.filterMap` is not supported yet: Lean's library writes it over a monad (`Id`), which leanto does not translate. Use the `List` version, which costs nothing (a `List` and an `Array` are the same value in generated code): `xs.toList.filterMap …` (and `.toArray` on an array result), or write it with `foldl`, `any`/`all`, `findIdx?`, `find?` or a `for` loop (docs/limitations.md)
+  in `Array.filterMap`, needed by `Fixtures.Unsupported.bigOnes`
+-/
+#guard_msgs in
+@[leanto] def bigOnes (xs : Array Nat) : Array Nat := xs.filterMap fun x => if x > 2 then some x else none
+
+/-- The `List` version: supported. -/
+@[leanto] def bigOnes' (xs : Array Nat) : Array Nat := (xs.toList.filterMap fun x => if x > 2 then some x else none).toArray
+
 end Fixtures.Unsupported

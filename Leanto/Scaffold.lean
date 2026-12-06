@@ -137,11 +137,16 @@ def natType : String → String
   | "java" => "`BigInteger`" | "go" => "`rt.Nat`" | "rs" => "`Nat` (its runtime's big integer)"
   | _ => "a big integer"
 
+def nat53Type : String → String
+  | "ts" => "`number`" | "rb" => "`Integer`" | "py" => "`int`"
+  | "java" => "`long`" | "go" => "`uint64`" | "rs" => "`u64`"
+  | _ => "a 64-bit integer"
+
 def langNotes : String → String
-  | "ts" => "`Nat` and `Int` are `bigint` (convert at the boundary with the runtime's helpers; `Leanto.Nat53` is a plain `number`), structures are readonly interfaces, `Option` is `T | null`. https://github.com/jordw/leanto/blob/main/docs/typescript.md"
+  | "ts" => "`Nat` and `Int` are `bigint` (convert at the boundary with the runtime's helpers, `rt.nat(n)`); declare ids, counts and timestamps `Leanto.Nat53`/`Int53` instead and they are plain `number`s. Structures are readonly interfaces, `Option` is `T | null`. https://github.com/jordw/leanto/blob/main/docs/typescript.md"
   | "rb" => "structures are `Data` objects with snake_case fields, functions are module functions (`Logic.subtotal(items)`)."
   | "py" => "structures are frozen dataclasses with snake_case fields, lists are tuples."
-  | _ => "structures are plain records or structs; `Nat` and `Int` are big integers (`Leanto.Nat53` is a 64-bit one)."
+  | _ => "structures are plain records or structs; `Nat` and `Int` are big integers; declare ids, counts and timestamps `Leanto.Nat53`/`Int53` and they are plain 64-bit integers."
 
 /-- Go: the import path of the root module's package. -/
 def Config.goImport (c : Config) : String :=
@@ -158,7 +163,7 @@ def Config.vars (c : Config) : List (String × String) :=
   [("name", c.name), ("dir", c.dir), ("out", c.out), ("lang", c.lang),
    ("lang_name", langName c.lang), ("gen", c.gen), ("check", c.check),
    ("out_from_dir", c.outFromDir), ("gen_opts", c.genOpts),
-   ("nat_type", natType c.lang),
+   ("nat_type", natType c.lang), ("nat53_type", nat53Type c.lang),
    ("lang_notes", c.notes)]
 
 def Config.render (c : Config) (t : String) : String :=
@@ -491,7 +496,7 @@ def nextSteps (c : Config) (built : Bool) : String :=
       let file := s!"{c.out}/{c.name}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}"
       -- the specifier is relative to the importing file, not the host's root
       let eg := if c.out.startsWith "src/" then s!" (from src/index.ts: \"./{(c.out.drop 4).toString}/{c.name}{if c.tsImports == "bare" then "" else "." ++ c.tsImports}\")" else ""
-      s!"import \{ subtotal, discounted, type LineItem } from the path from your file to {file}{eg}; Nat is bigint"
+      s!"import \{ subtotal, discounted, type LineItem } from the path from your file to {file}{eg}; Nat is bigint, Nat53 a number"
     | "rb" => s!"require_relative \"{c.out}/{c.name.toLower}\"; {c.name}.subtotal([...])"
     | "py" => s!"from {c.out.replace "/" "."}.{c.name.toLower} import subtotal, discounted"
     | "go" =>
