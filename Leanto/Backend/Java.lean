@@ -444,6 +444,8 @@ partial def primitive (e : IR.Expr) : PM Bool := do
   | .lit _ => return true
   | .prim op _ => return (uintOp? op).isSome || op == "n53_lit" || op == "i53_lit" || op.startsWith "bool_" || op.endsWith "_eq"
       || op.endsWith "_lt" || op.endsWith "_le"
+      -- `Rt.charOfNat` returns an `int` (`(int)` before it is a redundant cast: -Xlint)
+      || op == "char_of_nat"
   | .call f _ => return match (← read).sigs[f]? with
       | some (_, .var _) => false
       | _ => true
