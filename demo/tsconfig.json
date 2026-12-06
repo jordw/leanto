@@ -1,5 +1,5 @@
 {
-  // Compiles the committed generated TypeScript of every example (tests/ts/gen,
+  // Compiles the generated TypeScript of every example (tests/ts/gen, bin/gen;
   // from Examples/*.lean) into one AMD file; demo/build inlines it, with
   // loader.js, into each page. Nothing on the site is hand-written logic.
   "compilerOptions": {

@@ -212,12 +212,6 @@ echo "== every runtime installed from the repository's layout, offline (tests/ru
 dev sh tests/runtimes/fetch.sh "$rel"
 LEANTO_DEV_NETWORK=none dev sh tests/runtimes/run.sh "$rel"
 
-echo "== demo site (demo/build: the generated TS compiles into every page)"
-demo/build "$tmp/site" > /dev/null
-if grep -l -e '/\*SRC:' -e '<!--NAV-->' -e '/\*COMMON\*/' -e '/\*BUNDLE' "$tmp"/site/*.html; then
-  echo "demo pages with unreplaced placeholders (above)" >&2; exit 1
-fi
-
 echo "== ruby -wc"
 # `ruby -wc` exits 0 on warnings: fail on any output on stderr
 dev sh -c 'status=0; for f in $(find "$1" -name "*.rb" | sort); do
@@ -335,4 +329,10 @@ if $update; then dev sh apps/billing/run.sh --update; else dev sh apps/billing/r
 echo "== apps/refund (a workflow with effects; leanto replay: apps/refund/run.sh)"
 if $update; then dev sh apps/refund/run.sh --update; else dev sh apps/refund/run.sh; fi
 # --- end apps ---
+# (after apps/billing/run.sh, which generates the billing portal's code)
+echo "== demo site (demo/build: the generated TS compiles into every page)"
+demo/build "$tmp/site" > /dev/null
+if grep -l -e '/\*SRC:' -e '<!--NAV-->' -e '/\*COMMON\*/' -e '/\*BUNDLE' "$tmp"/site/*.html; then
+  echo "demo pages with unreplaced placeholders (above)" >&2; exit 1
+fi
 echo "all checks passed"
