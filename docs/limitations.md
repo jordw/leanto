@@ -447,18 +447,18 @@ language. Where the generated code still grows faster than the Lean
   on the first read in each synchronous run of host code);
 - in Rust, an array `set` whose index reads the array, and a list tail
   taken in a `match` whose other branch returns the list;
-- a state machine host code drives one call at a time (`s = step(s, e)`
-  from Ruby, Python or Java): an exported function never updates its
-  arguments in place, so each call copies the arrays it updates, O(n) per
-  call where Lean's own loop is O(1). Keep the loop in Lean (a `@[leanto]`
-  function over a list of events) when the state is large. TypeScript and
-  Go have consuming entry points (`s = stepConsume(s, e)`, O(1) per call),
+- a state machine host code drives one call at a time (`s = step(s, e)`):
+  an exported function never updates its arguments in place, so each call
+  copies the arrays it updates, O(n) per call where Lean's own loop is
+  O(1). Every language but Rust has consuming entry points (`s =
+  stepConsume(s, e)`, `step_consume` in Ruby and Python, O(1) per call),
   which rely on the caller never using a consumed value again: in
-  TypeScript a development build (`LEANTO_DEV=1`) catches one passed to a
-  consuming function again, not other reads of it; Go has no such check
-  ([guide.md](guide.md), "Driving a state machine from host code"). Go
-  still checks each argument on entry, O(n) per call in the values that
-  need a check (unions, strings), allocating nothing.
+  TypeScript and Ruby a development build (`LEANTO_DEV=1`) catches one
+  passed to a consuming function again, not other reads of it; Go, Java
+  and Python have no such check ([guide.md](guide.md), "Driving a state
+  machine from host code"). Rust takes arguments by value, so its `step`
+  consumes already. Go still checks each argument on entry, O(n) per call
+  in the values that need a check (unions, strings), allocating nothing.
 
 [costs.md](costs.md) has every operation's cost in each language;
 [findings.md](findings.md) the measurements.
