@@ -384,6 +384,7 @@ built by `::` always). -/
 structure Langs where
   strings : Bool
 
+/-- The folds. They read their list (third argument) element by element. -/
 def isFold (op : String) : Bool := op == "list_foldl" || op == "array_foldl"
 
 def ownFold (l : Langs) : Expr → Expr
