@@ -3,6 +3,7 @@ import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.Common
 import Leanto.Backend.Runtime
+import Leanto.Backend.GoPaths
 
 /-!
 # Go backend
@@ -114,34 +115,6 @@ def localBase (n : String) (avoid : List String) : String :=
   if keywords.contains s || predeclared.contains s || avoid.contains s then s ++ "_" else s
 
 def typeVar (n : String) : String := exportName n
-
-/-- A directory name for one component of a Lean module name. -/
-def pathComp (c : String) : String :=
-  let s := (Common.sanitize c).toLower
-  let s := match s.toList with
-    | c :: _ => if c.isAlpha then s else "x" ++ s
-    | [] => "x"
-  if ["internal", "vendor", "testdata"].contains s then s ++ "_" else s
-
-/-- The functions of Lean's library (the module `Lean`): generated code
-calls them across packages, so they are exported, and some are owned
-variants that update an argument in place (Leanto/Own.lean). They go to a
-package under `internal/`, which host code outside the generated module
-cannot import; the library's types (`Ordering`, `BEq`), which hosts use,
-stay in package `lean`. -/
-def leanFns : Name := .str .anonymous "leanto internal: Lean's functions"
-
-/-- The package directory of a Lean module, relative to the module root. -/
-def pkgDir (m : Name) : String :=
-  if m == leanFns then "internal/leanfn" else
-  -- `rt/` and `lean/` at the top are the runtime's and Lean's library's
-  -- (the module `Lean`)
-  let comps := m.components.map (pathComp ·.toString)
-  let top := m.components.head?.map (·.toString)
-  let comps := match comps with
-    | c :: rest => (if c == "rt" || (c == "lean" && top != some "Lean") then c ++ "_" else c) :: rest
-    | [] => []
-  "/".intercalate comps
 
 /-- A package's name: its directory's last component (`main` would be a
 program, not a package). -/
@@ -2292,8 +2265,6 @@ partial def reachesFn (graph : Std.HashMap Name (List Name)) (seen : Std.HashSet
     if n == target then true
     else if seen.contains n then reachesFn graph seen rest target
     else reachesFn graph (seen.insert n) ((graph.getD n []) ++ rest) target
-
-def goVersion : String := "1.23"
 
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : Bool := true)

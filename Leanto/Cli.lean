@@ -1,0 +1,624 @@
+import Lean
+import Leanto
+import Leanto.Lang
+import Leanto.Eval
+import Leanto.Backend.PathCheck
+import Leanto.Backend.TyVars
+import Leanto.Scaffold
+
+/-!
+# The `leanto` command line
+
+Every command, for the languages an executable was built with
+(`Leanto.Lang`): `leanto` (Main.lean) has all six, `leanto-ts` (and the
+others, Leanto/Exe/) one. Each executable's `main` is `Leanto.Cli.main`
+with its languages.
+-/
+
+open Lean
+
+namespace Leanto.Cli
+
+def usage : String :=
+  s!"usage: leanto [--root <dir>] <command>            <dir>: the host Lean project (default: .)
+       leanto --version
+       leanto list <Module>                       list declarations tagged @[leanto]
+       leanto dump-lcnf <Module> [--stage stored|fresh|early] [Decl...]
+                                                  print LCNF of @[leanto] defs (and extra decls)
+       leanto dump-ir <Module>                    print Core IR as JSON
+       leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir> [--runtime file|package] [--no-codecs]
+                                                  generate TypeScript, Ruby, Python, Java, Go or Rust into <dir>;
+                                                  --runtime package imports the runtime installed from
+                                                  {Leanto.Host.repository} at leanto's exact version
+                                                  (docs/guide.md, \"Install the runtime\") instead of
+                                                  writing it next to the code (the default, file);
+                                                  --no-codecs skips the JSON codecs
+       leanto gen <Module> --to ts ... [--ts-imports ts|js|bare]
+                                                  import specifiers ending in .ts (default), .js
+                                                  (tsc emit, node16/nodenext) or bare (bundlers);
+                                                  --ts-runtime is another name for --runtime
+       leanto gen <Module> --to go ... [--module <path>] [--no-go-mod]
+                                                  the generated module's path (default leanto.gen);
+                                                  --no-go-mod writes no go.mod: the packages are
+                                                  part of the host's module (--module <its path>/<dir>)
+       leanto gen <Module> --to rb ... [--rb-namespace <A::B>]
+                                                  nest every generated module in A::B (needed
+                                                  when a root module is named like Ruby's own)
+       leanto batch <file>                        run the commands listed in <file>, one per line
+                                                  (<stdout file>\\t<stderr file>\\t<command>), all
+                                                  naming one module, imported and lowered once
+       leanto explore <Module> [<model>] [--<bound> N]... [--depth D] [--max-states M] [--timeout S]
+                      [--exact] [--no-symmetry] [--json] [query]
+                                                  explore a model tagged @[leanto_explore] (Leanto.Explore):
+                                                  check (default) | violates P | witness P | differ P Q
+                                                  | scenario ACTION... | explore | list
+       leanto gen <Module> --to java ... [--package <prefix>]
+                                                  put every generated package under <prefix>
+                                                  (com.acme.billing), the Lean library helpers and,
+                                                  with --runtime file, the runtime included, so
+                                                  that several generated libraries share a classpath
+       leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
+       leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
+       leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]
+                                                  run a trace a host recorded through the Lean
+                                                  workflow; report the first step that differs
+                                                  (exit 1), or that it agrees (exit 0)
+       leanto eval <Module> <expr> [<file.json>|-]...
+                                                  print <expr>'s value as JSON (the generated codecs'
+                                                  format), applied to arguments decoded from the
+                                                  files (- is stdin): Lean's answers for host tests
+       leanto init [options]                      set up a Lean project for leanto in a host
+                                                  repository (leanto init --help)"
+
+initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
+
+/-- Set by `leanto batch`: its jobs, which all name one module, share one
+imported environment and one lowering per `traits`. -/
+initialize batchRef : IO.Ref Bool ← IO.mkRef false
+initialize envCache : IO.Ref (Option (Name × Environment)) ← IO.mkRef none
+initialize lowerCache : IO.Ref (Array ((Name × Bool) × Array Leanto.IR.Module × Array String)) ← IO.mkRef #[]
+
+/-- The trust level leanto imports with: 0, so any declaration leanto itself
+adds to the environment is checked by the kernel. (Imported declarations are
+never re-checked by `importModules`, at any trust level: `leanto check`
+trusts the `.olean` files `lake build` wrote.) -/
+def trustLevel : UInt32 := 0
+
+/-- Import `mod` with environment extensions loaded: without `loadExts`, matcher
+info, instances and other extension state are missing, and the LCNF passes
+silently do less (e.g. `match_1` is not inlined into `cases`). -/
+def loadEnv (mod : Name) : IO Environment := do
+  if let some (m, env) ← envCache.get then
+    if m == mod then return env
+  let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+  initSearchPath sysroot sp
+  let env ← importModules #[{ module := mod }] {} (trustLevel := trustLevel) (loadExts := true)
+  if ← batchRef.get then envCache.set (some (mod, env))
+  return env
+
+def runCore (env : Environment) (x : CoreM α) : IO α := do
+  let (a, _) ← x.toIO { fileName := "<leanto>", fileMap := default } { env }
+  return a
+
+def dumpLcnf (mod : Name) (args : List String) : IO UInt32 := do
+  let (stage, names) := match args with
+    | "--stage" :: s :: rest => (Leanto.Lcnf.Stage.ofString? s, rest)
+    | rest => (some .early, rest)
+  let some stage := stage | IO.eprintln usage; return 2
+  let env ← loadEnv mod
+  runCore env <| Leanto.Lcnf.dump stage (names.toArray.map String.toName)
+  return 0
+
+/-- Lower everything reachable from the `@[leanto]` decls of `mod`; print errors. -/
+def lowerModule (mod : Name) (traits := false) : IO (Option (Array Leanto.IR.Module)) := do
+  let (mods, errors) ← match (← lowerCache.get).find? (·.1 == (mod, traits)) with
+    | some (_, r) => pure r
+    | none => do
+      let env ← loadEnv mod
+      let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
+      let r := (mods, errors.map (·.render))
+      if ← batchRef.get then lowerCache.modify (·.push ((mod, traits), r))
+      pure r
+  for e in errors do IO.eprintln e
+  return if errors.isEmpty then some mods else none
+
+def dumpIr (mod : Name) : IO UInt32 := do
+  let some mods ← lowerModule mod | return 1
+  IO.println (Lean.toJson mods).pretty
+  return 0
+
+/-! ## Writing into `--out`
+
+`--out` may hold anything (it is often a directory in the user's repository,
+which a pull request can fill with symlinks), so leanto writes and removes
+only regular files reached through real directories inside it: never through a
+symlink, never a directory, never a path that leaves it. -/
+
+/-- The name of the file in `--out` that lists what the last run wrote. -/
+def manifestName : String := ".leanto-files"
+
+/-- A plain relative path: components separated by `/`, none empty, `.` or
+`..`, and no `\\` or `:` (Windows separators and drive letters), so it
+cannot leave the directory it is joined to. -/
+def safeRelative (p : String) : Bool :=
+  !p.isEmpty && (p.splitOn "/").all fun c =>
+    !c.isEmpty && c != "." && c != ".." && !c.any (fun ch => ch == '\\' || ch == ':' || ch == '\x00')
+
+/-- The type of the entry at `p` itself (a symlink is `.symlink`, not what it
+points to), or `none` if there is none. -/
+def entryType? (p : System.FilePath) : IO (Option IO.FS.FileType) := do
+  try return some (← p.symlinkMetadata).type
+  catch | .noFileOrDirectory .. => return none
+        | e => throw e
+
+/-- `out / rel` if every directory between them is a real directory (not a
+symlink): missing ones are created with `create`, else give `none`. Throws if
+`rel` is not `safeRelative` or a directory on the way is not a directory. -/
+def underOut (out : System.FilePath) (rel : String) (create : Bool) :
+    IO (Option System.FilePath) := do
+  unless safeRelative rel do
+    throw <| IO.userError s!"{rel}: not a plain relative path inside {out}"
+  let mut dir := out
+  for part in (rel.splitOn "/").dropLast do
+    dir := dir / part
+    match ← entryType? dir with
+    | some .dir => pure ()
+    | none => if create then IO.FS.createDir dir else return none
+    | some _ => throw <| IO.userError <|
+        s!"{dir}: not a directory (a symlink or a file): leanto writes only inside {out}"
+  return some (out / rel)
+
+/-- Write `files` into `out`, then the manifest. `.leanto-files` in `out` lists
+what the previous run wrote: files it lists that this run does not write
+are stale and removed. Files leanto did not write are never touched; neither is
+anything the manifest names that is not a regular file inside `out` (the
+manifest is a file in the user's tree, so it is not trusted). -/
+def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Unit := do
+  let paths := files.map (·.1)
+  IO.FS.createDirAll out
+  let manifest := out / manifestName
+  let old ← match ← entryType? manifest with
+    | none => pure #[]
+    | some .file => IO.FS.lines manifest
+    | some _ => throw <| IO.userError s!"{manifest}: not a regular file (a symlink or a directory)"
+  for p in old do
+    if p.isEmpty || paths.contains p then continue
+    try
+      let some file ← underOut out p (create := false) | continue
+      match ← entryType? file with
+      | none => pure ()
+      | some .file =>
+        IO.FS.removeFile file
+        IO.println s!"removed {file}"
+      | some _ => throw <| IO.userError s!"{file}: not a regular file (a symlink or a directory)"
+    catch e => IO.eprintln s!"leanto: not removed: {e}"
+  for (path, contents) in files do
+    let some file ← underOut out path (create := true) | unreachable!
+    match ← entryType? file with
+    | none | some .file => IO.FS.writeFile file contents
+    | some _ => throw <| IO.userError <|
+        s!"{file}: not a regular file (a symlink or a directory): leanto writes only inside {out}"
+    IO.println s!"wrote {file}"
+  IO.FS.writeFile manifest <| String.join <|
+    (paths.qsort (· < ·)).toList.map (· ++ "\n")
+
+def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOptions) : IO UInt32 := do
+  if let some code ← lang.prepare o then return code
+  let tsCodecs := !o.noCodecs
+  let langCode := lang.code
+  -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
+  -- calling the hand-written Lean instances they follow (audit/rs R8)
+  let some mods ← lowerModule mod (traits := langCode == "rs") | return 1
+  -- a type parameter no field uses is an error in Rust and in strict
+  -- TypeScript; it carries nothing at run time, so no language gets it
+  -- two modules whose names differ only in case or underscores would get one
+  -- file (Leanto/Backend/PathCheck.lean): reject before writing anything
+  if let some e := Leanto.Backend.Paths.moduleClashBy lang.name lang.moduleFile (mods.map (·.name)) then
+    IO.eprintln s!"error: {e}"; return 1
+  let mods := Leanto.IR.dropUnusedTypeParams mods
+  -- a codec that could not check what Lean's types promise is not written
+  -- (docs/limitations.md, "JSON codecs")
+  if tsCodecs then
+    let errs := Leanto.IR.codecErrors mods
+    unless errs.isEmpty do
+      for e in errs do IO.eprintln e.render
+      return 1
+  -- type parameters that print like each other or like a type they see
+  -- (`{a A}`; `t` beside a structure `T`) are renamed for every language
+  let mods := Leanto.Backend.TyVars.renameTyVars mods
+  -- Java, Go and Rust options nest natively: no boxed `Option`s (IR.lean)
+  let mods := if ["java", "go", "rs"].contains langCode then Leanto.IR.eraseOptionBoxes mods else mods
+  let mods := if langCode == "rs" then Leanto.IR.dropUnitLets (Leanto.IR.dropEmptyMatches mods) else mods
+  -- tail recursion `Lower` kept because a closure captures a parameter: a
+  -- loop in Rust, whose closures capture clones (Leanto/Unrecurse.lean)
+  let mods := if langCode == "rs" then Leanto.IR.tailLoops mods else mods
+  -- arrays nothing else holds, in variables, structure fields and across
+  -- calls, are updated in place (Leanto/Own.lean); lists built by `::` and
+  -- strings too (Leanto/InPlace.lean). Rust counts references itself,
+  -- JavaScript's strings are ropes. Python's owned arrays are lists, frozen
+  -- to tuples where ownership ends (Leanto/Own.lean, "Python"). Every
+  -- language but Rust (whose by-value arguments are consumed already) also
+  -- exports a consuming entry point (`stepConsume`, `StepConsume`,
+  -- `step_consume`) for a state machine the host drives (Leanto/Own.lean, "The boundary with host code")
+  let mods := if ["ts", "rb", "java", "go"].contains langCode then Leanto.IR.Own.run mods (sharedConsts := langCode == "rb") (hostConsume := true)
+    else if langCode == "py" then Leanto.IR.Own.run mods (freeze := true) (hostConsume := true) else mods
+  let mods := if langCode == "rs" then mods else Leanto.IR.InPlace.inPlace
+    { strings := langCode != "ts" } mods
+  let files ← match ← lang.emit mod o mods with
+    | .ok files => pure files
+    | .error code => return code
+  if let some e := Leanto.Backend.Paths.fileClashBy lang.name lang.moduleFile (mods.map (·.name)) (files.map (·.1)) then
+    IO.eprintln s!"error: {e}"; return 1
+  -- Two modules written to one file lose one of them: Go lowercases package
+  -- directories (`Probe.CaseA`, `Probe.Casea`), and on macOS and Windows any
+  -- two paths that differ only in case are one file.
+  let mut seen : Std.HashMap String String := {}
+  for (p, _) in files do
+    if let some q := seen[p.toLower]? then
+      let key (n : Name) : String := (String.ofList (n.toString.toList.filter Char.isAlphanum)).toLower
+      let clash := mods.toList.filter fun m => mods.any fun m' => m'.name != m.name && key m'.name == key m.name
+      let which := if clash.isEmpty then "two modules" else " and ".intercalate (clash.map (s!"`{·.name}`"))
+      IO.eprintln s!"leanto: {which} would be written to one file ({if q == p then p else s!"{q}, {p}"}: paths equal up to letter case); rename one"
+      return 1
+    seen := seen.insert p.toLower p
+  writeOut out files
+  return 0
+
+/-! ## `leanto check` and `leanto summary`: Specs ↔ Proofs (Leanto/Specs.lean) -/
+
+/-- A `check`/`summary` argument as a module name: `Specs`, `Specs.Money`,
+and the path forms `Specs/`, `./Specs/Money.lean` all work. `none` if it is
+not one (empty, or a component that is empty, `.` or `..`). -/
+def moduleArg? (arg : String) : Option String := Id.run do
+  let mut a := arg
+  while a.startsWith "./" do a := (a.drop 2).toString
+  while a.endsWith "/" do a := (a.dropEnd 1).toString
+  if a.endsWith ".lean" then a := (a.dropEnd 5).toString
+  let parts := a.splitOn "/" |>.flatMap (·.splitOn ".")
+  if parts.any (·.isEmpty) then return none
+  return some (".".intercalate parts)
+
+/-- `Specs` names the module `Specs.lean` if it exists, plus every module in
+the directory `Specs/`. -/
+partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Name) := do
+  let some m := moduleArg? arg
+    | throw <| IO.userError s!"{arg}: not a module name (Specs.Money) or a path to one (Specs/Money.lean)"
+  let base : System.FilePath := root / (m.replace "." "/")
+  let pre := base.toString ++ "/"
+  let mut mods := #[]
+  if ← (base.addExtension "lean").pathExists then mods := mods.push m.toName
+  if ← base.isDir then
+    let files ← base.walkDir
+    for f in files.qsort (·.toString < ·.toString) do
+      let rel := (f.withExtension "").toString
+      if f.extension == some "lean" && rel.startsWith pre then
+        mods := mods.push (m ++ "." ++ (rel.drop pre.length).toString.replace "/" ".").toName
+  -- an existing directory with no modules (proposals/ with none open) is empty
+  if mods.isEmpty && !(← base.isDir) then throw <| IO.userError s!"no module or directory {arg} in {root}"
+  return mods
+
+def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Report)) := do
+  if args.isEmpty then IO.eprintln usage; return none
+  -- the same project setup as `gen` (`--root`, toolchain check, search path)
+  let root? ← rootRef.get
+  let mods ← args.toArray.flatMapM (expandModule (root?.getD "."))
+  let (sysroot, sp) ← Leanto.Host.setup root?
+  initSearchPath sysroot sp
+  let env ← importModules (mods.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+  let r ← runCore env (Leanto.Specs.check mods.contains mods.contains)
+  return some (env, r)
+
+def checkSpecs (args : List String) : IO UInt32 := do
+  let some (_, r) ← specReport args | return 2
+  IO.print r.render
+  return if r.ok then 0 else 1
+
+def summary (args : List String) : IO UInt32 := do
+  let some (env, r) ← specReport args | return 2
+  IO.print (← runCore env (Leanto.Summary.render r).run')
+  return 0
+
+/-- Parse the options after `gen <Module> --to <lang> --out <dir>`:
+`--runtime file|package` and `--no-codecs` for every language,
+`--ts-imports ts|js|bare` and `--ts-runtime` (another name for `--runtime`)
+for ts, `--module <path>` and `--no-go-mod` for go, `--rb-namespace <A::B>` for rb, `--package <prefix>`
+for java. -/
+def genOptions (lang : String) : List String → GenOptions → Option GenOptions
+  | [], o => some o
+  | "--runtime" :: v :: rest, o => do
+    if o.runtime.isSome then none
+    genOptions lang rest { o with runtime := some (← Leanto.Backend.Runtime.RuntimeMode.ofString? v) }
+  | "--ts-runtime" :: v :: rest, o => do
+    if lang != "ts" || o.runtime.isSome then none
+    genOptions lang rest { o with runtime := some (← Leanto.Backend.Runtime.RuntimeMode.ofString? v) }
+  | "--ts-imports" :: v :: rest, o => do
+    if lang != "ts" || o.tsImports.isSome then none
+    genOptions lang rest { o with tsImports := some v }
+  | "--module" :: path :: rest, o => do
+    if lang != "go" || o.goModule.isSome then none
+    genOptions lang rest { o with goModule := some path }
+  | "--rb-namespace" :: ns :: rest, o => do
+    if lang != "rb" || o.rbNamespace.isSome then none
+    genOptions lang rest { o with rbNamespace := some ns }
+  | "--package" :: p :: rest, o => do
+    if lang != "java" || o.javaPackage.isSome then none
+    genOptions lang rest { o with javaPackage := some p }
+  | "--no-go-mod" :: rest, o =>
+    if lang != "go" || o.noGoMod then none else genOptions lang rest { o with noGoMod := true }
+  | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
+  | _, _ => none
+
+/-! ## `leanto explore`: models tagged `@[leanto_explore]` (Leanto/Explore) -/
+
+/-- The longest prefix of `n` (`n` itself included) that is a built module. -/
+def findModule (n : Name) : IO (Option Name) := do
+  let mut cur := n
+  while !cur.isAnonymous do
+    try
+      if ← (← findOLean cur).pathExists then return some cur
+    catch _ => pure ()
+    cur := cur.getPrefix
+  return none
+
+/-- `leanto explore <Module> [<model>] ...` or `leanto explore <Module>.<decl> ...`:
+import the module, evaluate the `@[leanto_explore]` entries it sees (Lean's
+interpreter runs the model; the search itself is compiled into leanto), and
+run the explorer's command line (`Leanto.Explore.Cli`) on them. -/
+unsafe def explore : List String → IO UInt32
+  | [] | ["--help"] => do IO.eprintln usage; return 2
+  | target :: rest => do
+    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+    initSearchPath sysroot sp
+    let some mod ← findModule target.toName
+      | IO.eprintln s!"leanto explore: no built module {target} or prefix of it (run `lake build` first?)"; return 2
+    let env ← importModules #[{ module := mod }] {} (trustLevel := 1024) (loadExts := true)
+    let decls := Leanto.Explore.exploreDecls env
+    let mut found := #[]
+    for d in decls do
+      match env.evalConst Leanto.Explore.ModelEntry {} (Leanto.Explore.entryName d) (checkMeta := false) with
+      | .ok e => found := found.push e
+      | .error err => IO.eprintln s!"leanto explore: {d}: {err}"; return 2
+    let entries := found.toList
+    let prog := s!"leanto explore {mod}"
+    if entries.isEmpty then
+      IO.eprintln s!"leanto explore: no model tagged @[leanto_explore] in {mod} or its imports"; return 2
+    if mod.toString != target then
+      return ← Leanto.Explore.Cli.run prog entries (target :: rest)
+    match rest, entries with
+    | m :: _, _ =>
+      if entries.any (Leanto.Explore.Cli.ModelEntry.answers · m) then Leanto.Explore.Cli.run prog entries rest
+      else if let [e] := entries then Leanto.Explore.Cli.run prog entries (e.name :: rest)
+      else if m == "list" then Leanto.Explore.Cli.run prog entries ["list"]
+      else do
+        IO.eprintln s!"leanto explore: no model {m} in {mod}; known: {", ".intercalate (entries.map (·.name))}"
+        return 2
+    | [], [e] => Leanto.Explore.Cli.run prog entries [e.name]
+    | [], _ => Leanto.Explore.Cli.run prog entries ["list"]
+
+/-! ## `leanto replay`: a host's trace against the Lean model (Leanto/Workflow.lean) -/
+
+/-- The longest prefix of `n` that is a module on the search path. -/
+def moduleOf? (n : Name) : IO (Option Name) := do
+  let sp ← searchPathRef.get
+  let mut p := n.getPrefix
+  while !p.isAnonymous do
+    if (← sp.findModuleWithExt "olean" p).isSome then return some p
+    p := p.getPrefix
+  return none
+
+/-- Elaborate `Leanto.Workflow.replayText <wf> "<wf>"` in `env` and evaluate
+it: the replay function of the workflow named `wf`. -/
+unsafe def replayFn (env : Environment) (wf : Name) : IO (Except String (String → Leanto.Workflow.Report)) := do
+  let act : CoreM (Except String (String → Leanto.Workflow.Report)) := do
+    let ty ← `(String → Leanto.Workflow.Report)
+    let stx ← `(Leanto.Workflow.replayText $(mkIdent wf) $(quote wf.toString))
+    let r ← (Elab.Term.TermElabM.run' do
+      try
+        let some _ := (← getEnv).find? wf | return Except.error s!"no declaration {wf}"
+        let t ← Elab.Term.elabType ty
+        let e ← Elab.Term.withoutErrToSorry do
+          let e ← Elab.Term.elabTermEnsuringType stx t
+          Elab.Term.synthesizeSyntheticMVarsNoPostponing
+          instantiateMVars e
+        if e.hasMVar || e.hasSorry then return .error s!"{wf}: cannot elaborate its replay"
+        return .ok (← Meta.evalExpr (String → Leanto.Workflow.Report) t e)
+      catch ex => return .error s!"{wf} is not a Leanto.Workflow whose types have Leanto.EncodeJson and Leanto.DecodeJson instances: {← ex.toMessageData.toString}").run'
+    return r
+  runCore env act
+
+unsafe def replay (args : List String) : IO UInt32 := do
+  let (files, opts) := args.span (!·.startsWith "--")
+  let (wfOpt, modOpt) ← match opts with
+    | [] => pure (none, none)
+    | ["--workflow", w] => pure (some w.toName, none)
+    | ["--module", m] => pure (none, some m.toName)
+    | ["--workflow", w, "--module", m] | ["--module", m, "--workflow", w] => pure (some w.toName, some m.toName)
+    | _ => IO.eprintln usage; return 2
+  if files.isEmpty then IO.eprintln usage; return 2
+  let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+  initSearchPath sysroot sp
+  let mut code : UInt32 := 0
+  -- one environment per module, one replay function per workflow
+  let mut envs : Std.HashMap Name Environment := {}
+  let mut fns : Std.HashMap Name (String → Leanto.Workflow.Report) := {}
+  for file in files do
+    -- a trace, or an array of traces (a vectors file)
+    let text ← try IO.FS.readFile file catch e => IO.eprintln s!"{file}: {e}"; return 2
+    let traces ← match Json.parse text with
+      | .ok (.arr ts) => pure (ts.toList.zipIdx.map fun (t, i) => (s!"{file}[{i}]", t))
+      | .ok t => pure [(file, t)]
+      | .error e => IO.eprintln s!"{file}: not JSON: {e}"; return 2
+    for (label, trace) in traces do
+      let wf ← match wfOpt, trace.getObjVal? "workflow" with
+        | some w, _ => pure w
+        | none, .ok (.str w) => pure w.toName
+        | none, _ => IO.eprintln s!"{label}: no \"workflow\" (the workflow's Lean name): pass --workflow <Name>"; return 2
+      let fn ← match fns[wf]? with
+        | some f => pure f
+        | none =>
+          let some mod ← match modOpt with
+              | some m => pure (some m)
+              | none => moduleOf? wf
+            | IO.eprintln s!"{label}: no module on the search path holds {wf}: pass --module <Module>"; return 2
+          let env ← match envs[mod]? with
+            | some e => pure e
+            | none => importModules #[{ module := mod }, { module := `Leanto.Workflow }] {} (trustLevel := 1024) (loadExts := true)
+          envs := envs.insert mod env
+          match ← replayFn env wf with
+          | .ok f => fns := fns.insert wf f; pure f
+          | .error e => IO.eprintln s!"{label}: {e}"; return 2
+      let r := fn trace.compress
+      IO.print s!"{label}: {r.text}"
+      match r.verdict with
+      | .agrees .. => pure ()
+      | .diverges .. => code := max code 1
+      | .invalid _ => code := 2
+  return code
+
+/-! ## `leanto eval`: an expression's value, as JSON (Leanto/Eval.lean) -/
+
+/-- The program `leanto eval` runs: `Leanto.Eval.applyN (<expr>) "<arg>"...`
+elaborated in `mod`'s namespace, its result printed. (Through `lean --run`,
+Lean's own front end: elaborating and evaluating in leanto's process needs
+realizations of imported constants, which `importModules` does not set up.) -/
+def evalProgram (mod : Name) (expr : String) (args : Array String) (derive : Array String) : String :=
+  let call := s!"Leanto.Eval.apply{args.size} ({expr})" ++ String.join (args.toList.map (" " ++ ·.quote))
+  s!"import {mod}\nimport Leanto.Eval\n\n" ++ String.join (derive.toList.map (· ++ "\n")) ++ s!"\nnamespace {mod}\ndef «leanto eval» : Except String String :=\n  {call}\nend {mod}\n\n" ++
+  s!"def main : IO UInt32 := do\n  match {mod}.«leanto eval» with\n  | .ok json => IO.println json; return 0\n  | .error e => IO.eprintln s!\"leanto eval: \{e}\"; return 1\n"
+
+/-- `deriving instance Leanto.EncodeJson for T` (and `DecodeJson`) for each
+`@[leanto]` type of `mod` that has none (by the name Lean gives an instance,
+derived or written as `instance : Leanto.EncodeJson T`), in the order they
+are declared, so that a type's fields' instances come first. -/
+def evalDerivations (mod : Name) : IO (Array String) := do
+  let env ← loadEnv mod
+  let types := (Leanto.exportedDecls env).filter fun n =>
+    match env.find? n with | some (.inductInfo _) => true | _ => false
+  let pos (n : Name) : Nat × Nat := match env.getModuleIdxFor? n with
+    | some i => (i.toNat, ((env.header.moduleData[i.toNat]?.map (·.constNames)).getD #[]).idxOf n)
+    | none => (0, 0)
+  let types := types.qsort fun a b => let (p, q) := (pos a, pos b); p.1 < q.1 || (p.1 == q.1 && p.2 < q.2)
+  let mut out := #[]
+  for t in types do
+    for cls in ["EncodeJson", "DecodeJson"] do
+      let inst := t.getPrefix ++ Name.mkSimple s!"inst{cls}{t.getString!}"
+      unless env.contains inst do out := out.push s!"deriving instance Leanto.{cls} for {t}"
+  return out
+
+/-- `leanto eval <Module> <expr> [<file.json>|-]...` -/
+unsafe def eval : List String → IO UInt32
+  | mod :: expr :: files => do
+    if files.length > Leanto.Eval.maxArgs then
+      IO.eprintln s!"leanto eval: at most {Leanto.Eval.maxArgs} argument files"; return 2
+    let mut args := #[]
+    for f in files do
+      try args := args.push (← if f == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile f)
+      catch e => IO.eprintln s!"leanto eval: {f}: {e}"; return 2
+    let derive ← evalDerivations mod.toName
+    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+    let (h, file) ← IO.FS.createTempFile
+    h.putStr (evalProgram mod.toName expr args derive)
+    h.flush
+    let out ← IO.Process.output {
+      cmd := (sysroot / "bin" / "lean").toString, args := #["--run", file.toString]
+      env := #[("LEAN_PATH", some (System.SearchPath.toString sp))] }
+    try IO.FS.removeFile file catch _ => pure ()
+    if out.exitCode == 0 then IO.print out.stdout; return 0
+    -- Lean's messages name the temporary file: name the expression instead
+    if out.exitCode != 1 || !out.stderr.startsWith "leanto eval:" then
+      IO.eprintln s!"leanto eval: {expr}: Lean reports (the value needs Leanto.EncodeJson, \
+        the arguments Leanto.DecodeJson):"
+    IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<expr>")
+    return 1
+  | _ => do IO.eprintln usage; return 2
+
+/-- `leanto batch <file>`: run many commands in one process, so the module
+they name is imported and lowered once rather than once per command
+(bin/test's generation step). Every line names the same module: an
+imported environment is not freed, so run one batch per module. Each line is
+`<stdout file>\t<stderr file>\t<command and arguments, separated by spaces>`
+(an empty file name discards that output; `#` starts a comment line); for
+each, one line `<exit code>\t<line>` is printed. Exit 0 once every line ran. -/
+unsafe def batch (run : List String → IO UInt32) (file : System.FilePath) : IO UInt32 := do
+  batchRef.set true
+  let open_ (p : String) : IO IO.FS.Stream := do
+    if p.isEmpty then return IO.FS.Stream.ofBuffer (← IO.mkRef {})
+    if let some d := (p : System.FilePath).parent then IO.FS.createDirAll d
+    return IO.FS.Stream.ofHandle (← IO.FS.Handle.mk p .write)
+  let out ← IO.getStdout
+  for line in (← IO.FS.lines file) do
+    if line.all Char.isWhitespace || line.startsWith "#" then continue
+    let [o, e, cmd] := line.splitOn "\t"
+      | IO.eprintln s!"leanto batch: not <stdout>\t<stderr>\t<command>: {line}"; return 2
+    let args := (cmd.splitOn " ").filter (!·.isEmpty)
+    -- one module per batch: an imported environment is never freed (Fixtures'
+    -- takes 1.6 GB), so a second one would only add to it
+    if let some (m, _) ← envCache.get then
+      if args[1]?.map String.toName != some m then
+        IO.eprintln s!"leanto batch: every line must name {m} (one module per batch): {line}"; return 2
+    let (so, se) := (← open_ o, ← open_ e)
+    let oldOut ← IO.setStdout so
+    let oldErr ← IO.setStderr se
+    -- (importing clears it again)
+    enableInitializersExecution
+    let code ← try run args catch ex => do
+      IO.eprintln s!"uncaught exception: {ex}"
+      pure 1
+    so.flush; se.flush
+    _ ← IO.setStdout oldOut
+    _ ← IO.setStderr oldErr
+    out.putStrLn s!"{code}\t{cmd}"
+    out.flush
+  return 0
+
+/-- `gen`'s language: one this executable was built with. -/
+def findLang (langs : List Lang) (code : String) : Except String Lang :=
+  match langs.find? (·.code == code) with
+  | some l => .ok l
+  | none =>
+    if ["ts", "rb", "py", "go", "java", "rs"].contains code then
+      .error s!"leanto: this executable generates {", ".intercalate (langs.map (·.name))} only: \
+        for --to {code}, run `lake exe leanto-{code}` (or `lake exe leanto`, every language)"
+    else .error usage
+
+unsafe def run (langs : List Lang) : List String → IO UInt32
+  | ["list", mod] => do
+    let env ← loadEnv mod.toName
+    for n in Leanto.exportedDecls env do
+      IO.println n
+    return 0
+  | "dump-lcnf" :: mod :: rest => dumpLcnf mod.toName rest
+  | ["dump-ir", mod] => dumpIr mod.toName
+  | "gen" :: mod :: "--to" :: code :: "--out" :: out :: opts =>
+    match findLang langs code, genOptions code opts {} with
+    | .ok lang, some o =>
+      if lang.optionsOk o then gen lang mod.toName out o else do IO.eprintln usage; return 2
+    | .error e, _ => do IO.eprintln e; return 2
+    | _, none => do IO.eprintln usage; return 2
+  | "init" :: rest => Leanto.Scaffold.main rest
+  | "check" :: rest => checkSpecs rest
+  | "summary" :: rest => summary rest
+  | "eval" :: rest => eval rest
+  | "explore" :: rest => explore rest
+  | "replay" :: rest => unsafe replay rest
+  | ["batch", file] => batch (run langs) file
+  | _ => do
+    IO.eprintln usage
+    return 2
+
+/-- Every command but `--version` imports the host's modules with their
+environment extensions loaded (`loadExts := true`: the `@[leanto]` attribute,
+matcher info, instances), which Lean allows only after
+`enableInitializersExecution`, because loading them runs the `initialize`
+declarations of the imported modules. So leanto runs the host project's
+initializers, as `lean` and `lake build` do: run it only on projects whose
+code you would build (SECURITY.md, "Running leanto on a project"). -/
+unsafe def main (langs : List Lang) (args : List String) : IO UInt32 := do
+  enableInitializersExecution
+  match args with
+  | ["--version"] =>
+    IO.println s!"leanto {Leanto.Host.version} (Lean {Lean.versionString})"; return 0
+  | "--root" :: dir :: rest => rootRef.set (some dir); run langs rest
+  | _ => run langs args
+
+end Leanto.Cli

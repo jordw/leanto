@@ -1,0 +1,43 @@
+import Lean
+import Leanto.IR
+import Leanto.Backend.Runtime
+
+/-!
+# A language `leanto gen` can generate
+
+The command line (Leanto/Cli.lean) knows no backend: each executable passes
+it the languages it was built with (`Lang`, one per backend in
+Leanto/Lang/). `leanto` has all six; `leanto-ts`, `leanto-rb`, `leanto-py`,
+`leanto-go`, `leanto-rs` and `leanto-java` one each, so that a host project
+builds only its own language's backend (`leanto init` uses those).
+-/
+
+namespace Leanto
+
+/-- `leanto gen` options, in any order, each at most once (parsed by
+`Leanto.Cli.genOptions`; values a language checks itself are kept as text). -/
+structure GenOptions where
+  runtime : Option Leanto.Backend.Runtime.RuntimeMode := none
+  tsImports : Option String := none
+  goModule : Option String := none
+  rbNamespace : Option String := none
+  javaPackage : Option String := none
+  noGoMod : Bool := false
+  noCodecs : Bool := false
+
+structure Lang where
+  /-- What `--to` names: `ts`, `rb`, `py`, `go`, `rs`, `java`. -/
+  code : String
+  /-- `TypeScript`, `Ruby`, ... -/
+  name : String
+  /-- The file module `m` is written to, relative to `--out`. -/
+  moduleFile : Lean.Name → String
+  /-- Whether the options' values suit this language (else: usage, exit 2). -/
+  optionsOk : GenOptions → Bool := fun _ => true
+  /-- Checks before anything is lowered: an exit code to stop with. -/
+  prepare : GenOptions → IO (Option UInt32) := fun _ => pure none
+  /-- The files for `mods` (after the passes every language shares), or
+  the exit code, its reasons printed. -/
+  emit : Lean.Name → GenOptions → Array IR.Module → IO (Except UInt32 (Array (String × String)))
+
+end Leanto

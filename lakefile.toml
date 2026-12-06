@@ -1,11 +1,12 @@
 # The package a host project requires: the `Leanto` library (the
-# `@[leanto]` attribute and the compiler) and the `leanto` command, nothing
+# `@[leanto]` attribute and the compiler; the backends are in Leanto/Backend,
+# built for the commands that use them) and the `leanto` commands, nothing
 # else. leanto's own examples, fixtures, specs, proofs, corpus and explorer
 # are a separate package in dev/ (dev/lakefile.toml), so their module names
 # never clash with a host's.
 name = "leanto"
 version = "0.3.0"
-defaultTargets = ["Leanto", "leanto"]
+defaultTargets = ["Leanto", "leanto", "leanto-init", "leanto-ts", "leanto-rb", "leanto-py", "leanto-go", "leanto-rs", "leanto-java"]
 
 [[lean_lib]]
 name = "Leanto"
@@ -13,4 +14,41 @@ name = "Leanto"
 [[lean_exe]]
 name = "leanto"
 root = "Main"
+supportInterpreter = true
+
+# The same command with one language's backend each (Leanto/Lang.lean), and
+# `leanto init` alone: what a host project builds (`leanto init` writes
+# scripts that run its language's), so that it compiles one backend, not six.
+[[lean_exe]]
+name = "leanto-init"
+root = "Leanto.Exe.Init"
+
+[[lean_exe]]
+name = "leanto-ts"
+root = "Leanto.Exe.TS"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "leanto-rb"
+root = "Leanto.Exe.Ruby"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "leanto-py"
+root = "Leanto.Exe.Python"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "leanto-go"
+root = "Leanto.Exe.Go"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "leanto-rs"
+root = "Leanto.Exe.Rust"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "leanto-java"
+root = "Leanto.Exe.Java"
 supportInterpreter = true

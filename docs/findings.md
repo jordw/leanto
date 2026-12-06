@@ -152,6 +152,35 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   Not done: naming a pattern-matched parameter (`x`) after its type, which
   lowering could do for every language; Java's messages give its position
   instead (`argument #2 x`).
+- **Init and the host workflow, from the six sample apps (2026-12-06).**
+  (1) A host built all six backends because the command line imported them
+  all and `import Leanto` did too; Lake builds an executable's whole import
+  closure. The CLI (Leanto/Cli.lean) now takes the languages as data
+  (`Leanto.Lang`), with one executable per language plus `leanto-init`; the
+  few things shared code took from backends (type-variable renaming, path
+  clashes, Go's package paths, Ruby's constants) moved to small modules.
+  Cold init.sh, TypeScript host, Lean already downloaded, 2 vCPUs: 321 s
+  before, 208 s after; what remains is Lean's own C compile of the lowering.
+  Adding an import line to a fixture shifts every generated `(File.lean:N)`
+  comment: put it on the `import Leanto` line to stay byte-identical.
+  (2) `leanto eval` first elaborated and ran `Meta.evalExpr` in leanto's
+  process, which fails in 4.36 with "Environment.realizeConst:
+  `realizedImportedConsts` is empty" even for `"hi"` (the compiler realizes
+  constants of imported declarations, and the environment `importModules`
+  returns is not set up for that outside the front end); `@[nospecialize]`
+  did not help. Writing a small program and running `lean --run` (the front
+  end) works, at a few seconds' start-up. `Nat53`/`Int53` had `EncodeJson`
+  but no `DecodeJson`. (3) elan reads `lean-toolchain` in the current
+  directory, so `lake -d logic` from the host's root fails where elan has no
+  default toolchain (init.sh installs it with none): scripts that keep the
+  caller's directory set `ELAN_TOOLCHAIN` from the project's file. (4) Init
+  could not tell a file it wrote from one the user edited, so a rerun with
+  `--out` half-applied and `--force` would overwrite the rules; it now
+  records options and hashes in `<dir>/.leanto-init.json`. Open: the Rust
+  `logic::logic::State` stutter needs the Rust backend to re-export the
+  root module at the crate root (lib.rs); init cannot fix it. init.sh still
+  writes its release's `lean-toolchain` with `--ref main`.
+
 - **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
   rw/cool-hare and rw/golden-lion onto the Lower split and the four host
   fixes surfaced four breaks that neither branch had alone, plus one in

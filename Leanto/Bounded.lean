@@ -1,4 +1,5 @@
 import Leanto.Json
+import Leanto.JsonDecode
 
 /-!
 # Bounded integers: numbers the host can hold natively
@@ -207,5 +208,18 @@ instance : Ord Int53 := ⟨fun a b => compare a.val b.val⟩
 
 instance : EncodeJson Nat53 := ⟨fun n => toString n.val, false⟩
 instance : EncodeJson Int53 := ⟨fun n => toString n.val, false⟩
+
+/- The decoders, as the generated ones read them: a JSON integer in range
+(so that `leanto eval` reads arguments a host wrote). -/
+instance : DecodeJson Nat53 where
+  decodeJson j path := match j with
+    | .num ⟨m, 0⟩ => if h : 0 ≤ m ∧ m.toNat ≤ max53 then pure ⟨m.toNat, h.2⟩
+      else DecodeJson.expected path "a Nat53 (an integer from 0 to 2^53 - 1)" j
+    | _ => DecodeJson.expected path "a Nat53 (an integer from 0 to 2^53 - 1)" j
+instance : DecodeJson Int53 where
+  decodeJson j path := match j with
+    | .num ⟨m, 0⟩ => if h : m.natAbs ≤ max53 then pure ⟨m, h⟩
+      else DecodeJson.expected path "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)" j
+    | _ => DecodeJson.expected path "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)" j
 
 end Leanto
