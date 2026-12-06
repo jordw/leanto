@@ -206,6 +206,33 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   Python's codec test read directly: the old file, filtered to those
   functions, unchanged. The 319 duplicate cases it had (shift amounts equal
   to operands) are gone from the replayed suite.
+- **Kept map versions in Ruby, Python, Java and Go (2026-12-06).** The
+  TS fix for audit #5 (cut a line of map versions once its undo notes
+  outnumber 2n + 16) ported to the other four runtimes. A host keeping
+  version 0 of a 10-key map while applying 400,000 updates kept, live,
+  64 MB (Ruby), 99 MB (Python), 55 MB (Java) and 29 MB (Go); now under
+  0.03 MB in each (`bin/test --perf`, tests/perf/versions.py).
+  - *The check cost more than the copy.* The copy is about 0.5 entries per
+    update (Python: 485 cuts of a 1,024-entry dict, 4 µs each, per million
+    updates, 2 ms in all), but the check and the count on every update
+    made `map_insert` 8–17% slower in Ruby and Python (about 100 ns of
+    bytecode), Java +20%, Go +8%. Two changes paid for it. Single-key
+    `map_insert` (and Python's `map_erase`) skip the generic update's
+    arrays, loops and lambdas. In Go, the count moved from each version
+    into what a line shares with its lock (`mapLine`): a 56-byte version
+    fell into the 64-byte size class, and the new version and its one
+    undo note are now one allocation. A shared count can only run ahead
+    of a path's own notes, so it copies sooner, never later.
+  - *Measured on the newest version* (1M updates of a 1,024-key map, then
+    1M reads; best of 5–7; ns per call, before → after): Ruby insert 1,268
+    → 1,048, read 248 → 247; Python insert 1,033 → 937, read 391 → 392,
+    erase + insert 2,130 → 1,955; Java insert 50 → 47, read 21 → 21; Go
+    insert 101 → 96, read 47 → 38. Ruby's lock-free reads are untouched:
+    a cut leaves the old version its Hash and gives the update a copy.
+  - Every kept version of 1,500 inserts and erases on a growing and
+    shrinking map, and updates of old versions, read what Lean computes
+    (tests/vectors/MapVersions.lean, `map_versions` in each language);
+    with the cut's copy removed, the Python and Go tests fail.
 - **Integrating the Go and TS sample-app branches (2026-12-06).** Merging
   rw/cool-hare and rw/golden-lion onto the Lower split and the four host
   fixes surfaced four breaks that neither branch had alone, plus one in
@@ -1174,9 +1201,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
     needs only the byte↔UTF-16 conversion of its start and result. An old
     map version reaches every later one through the undo chain (Baker's
     trick); every ~2n updates the newest copies once and cuts the chain,
-    so a kept version holds O(n) (Ruby, Python, Java and Go have the same
-    design and the same retention, not fixed). A module-level cache of
-    host strings is scoped to one synchronous run by a queued microtask.
+    so a kept version holds O(n) (Ruby, Python, Java and Go had the same
+    design and the same retention: fixed 2026-12-06, see that entry). A
+    module-level cache of host strings is scoped to one synchronous run by
+    a queued microtask.
     esbuild keeps a class whose method key is a call (`[Symbol.for(…)]`),
     and everything it references. Node's `deepStrictEqual` sees only own
     enumerable properties, so any two maps with private storage are

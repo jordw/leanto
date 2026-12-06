@@ -456,7 +456,8 @@ them, and conformance vectors must include cases that exercise them: they are
   Rust needs none of this (`Arc::make_mut` sees the count).
   An old version reaches every later one through the notes, so a version
   host code keeps would keep every update made after it (TS audit #5: +36
-  MB per 100,000 updates of a 10-key map). TypeScript cuts the line: once
+  MB per 100,000 updates of a 10-key map). Every runtime with versions
+  (TypeScript, Ruby, Python, Java, Go) cuts the line: once
   the notes since its last copy outnumber 2n + 16, the next update copies
   the map (O(1) per update amortized) and the version before it keeps its
   own entries, so a kept version holds O(n) notes and one copy.

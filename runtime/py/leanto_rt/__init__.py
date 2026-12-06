@@ -816,15 +816,17 @@ class PMap[K, V](Mapping[K, V]):
     before. Iteration runs over a copy. The versions of one line share a lock,
     so threads may share them as they would any immutable value."""
 
-    __slots__ = ("_data", "_lock", "_next", "_undo")
+    __slots__ = ("_data", "_lock", "_next", "_run", "_undo")
 
-    def __init__(self, data: dict[K, V], lock: threading.Lock | None = None) -> None:
+    def __init__(self, data: dict[K, V], lock: threading.Lock | None = None, run: int = 0) -> None:
         self._data: dict[K, V] | None = data
         self._next: PMap[K, V] | None = None
         # what to restore, last first, to get this version from `_next`: a
         # key, whether it was present, and its value then
         self._undo: list[tuple[K, bool, V | None]] = []
         self._lock = lock if lock is not None else threading.Lock()
+        # the notes left since this line's last copy (newest version only)
+        self._run = run
 
     def _own(self) -> dict[K, V]:
         """This version's entries, held by it alone (call with the lock held)."""
@@ -843,7 +845,7 @@ class PMap[K, V](Mapping[K, V]):
                     data[k] = cast(V, x)
                 else:
                     del data[k]
-        self._data, self._next, self._undo = data, None, []
+        self._data, self._next, self._undo, self._run = data, None, [], 0
         return data
 
     def updated(
@@ -853,6 +855,16 @@ class PMap[K, V](Mapping[K, V]):
         deleted, made in place: this version keeps a note to undo it."""
         with self._lock:
             d = self._own()
+            if self._run > 2 * len(d) + 16:
+                # Cut the line once its notes outnumber 2n + 16: this version
+                # keeps its entries and the update gets a copy (amortized
+                # O(1)), so a kept older version holds O(n), not every later
+                # update.
+                c = dict(d)
+                for k in dels:
+                    c.pop(k, None)
+                c.update(sets)
+                return PMap(c)
             # detach first: a read without the lock that saw `d` checks that
             # it is still this version's afterwards (`_read`)
             self._data = None
@@ -872,8 +884,51 @@ class PMap[K, V](Mapping[K, V]):
                         del d[k]
                 self._data = d
                 raise
-            out = PMap(d, self._lock)
-            self._next, self._undo = out, undo
+            out = PMap(d, self._lock, self._run + len(undo))
+            self._next, self._undo, self._run = out, undo, 0
+            return out
+
+    def inserted(self, k: K, v: V) -> PMap[K, V]:
+        """`updated(((k, v),))`, the common case, without its loops."""
+        with self._lock:
+            d = self._data
+            if d is None:
+                d = self._own()
+            run = self._run
+            if run > 2 * len(d) + 16:
+                c = dict(d)
+                c[k] = v
+                return PMap(c)
+            undo: list[tuple[K, bool, V | None]] = [(k, True, d[k]) if k in d else (k, False, None)]
+            self._data = None
+            try:
+                d[k] = v
+            except BaseException:
+                self._data = d
+                raise
+            out = PMap(d, self._lock, run + 1)
+            self._next, self._undo, self._run = out, undo, 0
+            return out
+
+    def erased(self, k: K) -> PMap[K, V]:
+        """`updated(dels=(k,))`, for a key `k` in the map, without its loops."""
+        with self._lock:
+            d = self._data
+            if d is None:
+                d = self._own()
+            run = self._run
+            if run > 2 * len(d) + 16:
+                c = dict(d)
+                del c[k]
+                return PMap(c)
+            self._data = None
+            try:
+                undo: list[tuple[K, bool, V | None]] = [(k, True, d.pop(k))]
+            except BaseException:
+                self._data = d
+                raise
+            out = PMap(d, self._lock, run + 1)
+            self._next, self._undo, self._run = out, undo, 0
             return out
 
     # Reads of the newest version skip the lock (audit/py F13): read the
@@ -962,7 +1017,7 @@ def _entries[K, V](m: Mapping[K, V]) -> list[tuple[K, V]]:
 
 
 def map_insert[K, V](m: Mapping[K, V], k: K, v: V) -> Mapping[K, V]:
-    return _update(m, ((k, v),))
+    return m.inserted(k, v) if isinstance(m, PMap) else _update(m, ((k, v),))
 
 
 def map_insert_if_new[K, V](m: Mapping[K, V], k: K, v: V) -> Mapping[K, V]:
@@ -975,7 +1030,9 @@ def map_get_d[K, V](m: Mapping[K, V], k: K, d: V) -> V:
 
 
 def map_erase[K, V](m: Mapping[K, V], k: K) -> Mapping[K, V]:
-    return _update(m, dels=(k,)) if k in m else m
+    if k not in m:
+        return m
+    return m.erased(k) if isinstance(m, PMap) else _update(m, dels=(k,))
 
 
 def map_alter[K, V](

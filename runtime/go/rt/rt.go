@@ -1500,13 +1500,23 @@ type HashMap[K comparable, V any] struct {
 }
 
 type mapVersion[K comparable, V any] struct {
-	mu *sync.RWMutex
+	mu *mapLine
 	// the newest version: its entries (never nil); otherwise nil
 	m map[K]V
 	// otherwise: the next version, and what to restore (last first) to get
 	// this one from it
 	next *mapVersion[K, V]
 	undo []mapUndo[K, V]
+}
+
+// mapLine is what the versions of one line share: their lock, and the notes
+// left since the line's last copy. Updates of an older version (after it
+// rebuilt its entries) count there too: a count above a path's own only
+// copies sooner, still at most once per 2n + 16 notes. Kept here, not in
+// each version, a version stays in Go's 48-byte size class.
+type mapLine struct {
+	sync.RWMutex
+	run int
 }
 
 // A key, whether it was present, and its value then.
@@ -1521,7 +1531,7 @@ func ownedMap[K comparable, V any](m map[K]V) HashMap[K, V] {
 	if m == nil {
 		m = map[K]V{}
 	}
-	return HashMap[K, V]{v: &mapVersion[K, V]{mu: new(sync.RWMutex), m: m}}
+	return HashMap[K, V]{v: &mapVersion[K, V]{mu: new(mapLine), m: m}}
 }
 
 // own returns v's entries, held by v alone (call with the write lock held).
@@ -1549,6 +1559,12 @@ func (v *mapVersion[K, V]) own() map[K]V {
 	v.m, v.next, v.undo = m, nil, nil
 	return m
 }
+
+// cut says whether an update of v, with n entries, starts a new line on a
+// copy (v keeps its entries): once the notes since the line's last copy
+// outnumber 2n + 16. Amortized O(1) per update, and a kept older version
+// holds O(n), not every later update.
+func (v *mapVersion[K, V]) cut(n int) bool { return v.mu.run > 2*n+16 }
 
 // acquire locks v's line and returns v's entries; release with v.release(w).
 func (v *mapVersion[K, V]) acquire() (m map[K]V, w bool) {
@@ -1591,6 +1607,12 @@ func (h HashMap[K, V]) edit(f func(set func(K, V), del func(K))) HashMap[K, V] {
 	o := h.v
 	o.mu.Lock()
 	m := o.own()
+	if o.cut(len(m)) {
+		c := maps.Clone(m)
+		o.mu.Unlock()
+		f(func(k K, v V) { c[k] = v }, func(k K) { delete(c, k) })
+		return ownedMap(c)
+	}
 	var u []mapUndo[K, V]
 	f(func(k K, v V) {
 		old, had := m[k]
@@ -1604,6 +1626,7 @@ func (h HashMap[K, V]) edit(f func(set func(K, V), del func(K))) HashMap[K, V] {
 	})
 	n := &mapVersion[K, V]{mu: o.mu, m: m}
 	o.m, o.next, o.undo = nil, n, u
+	o.mu.run += len(u)
 	o.mu.Unlock()
 	return HashMap[K, V]{v: n}
 }
@@ -1679,10 +1702,22 @@ func (h HashMap[K, V]) Insert(k K, v V) HashMap[K, V] {
 	o := h.v
 	o.mu.Lock()
 	m := o.own()
+	if o.cut(len(m)) {
+		c := maps.Clone(m)
+		o.mu.Unlock()
+		c[k] = v
+		return ownedMap(c)
+	}
 	old, had := m[k]
 	m[k] = v
-	n := &mapVersion[K, V]{mu: o.mu, m: m}
-	o.m, o.next, o.undo = nil, n, []mapUndo[K, V]{{k, had, old}}
+	// the new version and o's note in one allocation (o reaches both)
+	p := &struct {
+		v    mapVersion[K, V]
+		note [1]mapUndo[K, V]
+	}{v: mapVersion[K, V]{mu: o.mu, m: m}, note: [1]mapUndo[K, V]{{k, had, old}}}
+	n := &p.v
+	o.m, o.next, o.undo = nil, n, p.note[:]
+	o.mu.run++
 	o.mu.Unlock()
 	return HashMap[K, V]{v: n}
 }

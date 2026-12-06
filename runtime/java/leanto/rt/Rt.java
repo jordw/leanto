@@ -1462,7 +1462,7 @@ public final class Rt {
 
   /** `m.insert k v`. */
   public static <K, V> Map<K, V> mapInsert(Map<K, V> m, K k, V v) {
-    return PMap.edit(m, (set, del) -> set.accept(k, v));
+    return PMap.insert(m, k, v);
   }
 
   /** `m.insertIfNew k v`. */
