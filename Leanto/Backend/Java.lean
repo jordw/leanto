@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.TS
 import Leanto.Backend.TSCodec
@@ -1217,7 +1218,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
       return s!"if (!{← fnRef f}({args})) throw new {err}(path, {strLit i.message});"
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
-      let what := strLit s!"a {tsName} (an object)"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object)"
       if fs.isEmpty then
         let chk ← checks ""
         let ret := if chk.isEmpty then [s!"return new {selfTy}();"] else
@@ -1241,7 +1242,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
         let body := ["out.append('{');", s!"{cs}.key(out, \"tag\");", s!"{cs}.str(out, {strLit c.jsonTag});"] ++
           (← encFields c.fields (fun f => s!"c.{member f.name}()") false) ++ ["out.append('}');"]
         return [s!"  case {r}{tp} c -> \{"] ++ body.map ("    " ++ ·) ++ ["  }"]
-      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object with a \"tag\")"
       let tags := ", ".intercalate (ctors.map (strLit ·.jsonTag))
       let build (c : Ctor) : PM String := do
         return s!"new {self}.{← ctorName d.name c.name}{tp}({← decArgs c.fields})"

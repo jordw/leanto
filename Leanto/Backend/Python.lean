@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.TS
 import Leanto.Backend.Ruby
@@ -1139,7 +1140,7 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
       let cls ← useSymbol d.name
-      let what := strLit s!"a {tsName} (an object)"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object)"
       let decs ← fs.mapM decField
       let dec ← if fs.isEmpty then pure s!"        {obj}(j, path, {what})\n        {← checkedReturn d.name "" s!"{cls}()" 2}"
         else pure s!"        o = {obj}(j, path, {what})\n        {← checkedReturn d.name "" (itemLines s!"{cls}(" ")" decs 2) 2}"
@@ -1150,7 +1151,7 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
         return s!"return {itemLines "{" "}" (s!"\"tag\": {strLit c.jsonTag}" :: (← c.fields.mapM encField)) ind}\n"
       let decArm (c : Ctor) (cls : String) (ind : Nat) : PM String := do
         checkedReturn n c.name (itemLines s!"{cls}(" ")" (← c.fields.mapM decField) ind) ind
-      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object with a \"tag\")"
       let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tagTuple (cs.map (·.jsonTag))})"
       let mut enc := ""
       let mut dec := s!"        o = {obj}(j, path, {what})\n"

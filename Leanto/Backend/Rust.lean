@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.TS
 import Leanto.Backend.Ruby
@@ -2612,7 +2613,7 @@ def codecDecl (d : TypeDecl) : PM String := do
           return (if i > 0 then "out.push(',');\n" else "") ++ (← encField "" f s!"&v.{member f.name}")
         pure s!"out.push('\{');\n{String.join parts}out.push('}');"
       let fields ← fs.mapM (decField "")
-      let what := strLit s!"a {tsName} (an object)"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object)"
       let checked ← checkedDec "" fs fun items =>
         if items.isEmpty then s!"{rustName} \{}" else s!"{rustName} \{ {", ".intercalate items} }"
       let dec := match checked with
@@ -2653,7 +2654,7 @@ def codecDecl (d : TypeDecl) : PM String := do
           block 0 (open_ ++ String.join parts ++ "out.push('}');")
       let enc := s!"match v \{\n{ind 1 ("\n".intercalate arms)}\n}"
       let tags := ", ".intercalate (cs.map (strLit ·.jsonTag))
-      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object with a \"tag\")"
       let build (c : Ctor) : PM String := do
         let checked ← checkedDec c.name c.fields fun items =>
           if items.isEmpty then s!"{rustName}::{ctorName c.name}"

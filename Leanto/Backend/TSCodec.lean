@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.TS
 import Leanto.Backend.TSImports
@@ -188,7 +189,7 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
   | .struct _ _ fs =>
     let enc ← fs.mapM encField
     let dec ← fs.mapM decField
-    let decObj := s!"const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object)"});"
+    let decObj := s!"const o = rt.decodeObject(j, path, {jsonString s!"{Leanto.withArticle name} (an object)"});"
     let encBody := if nests d then s!"rt.inCodec ? ({obj enc}) : rt.encodeOutermost({self}, v)" else s!"({obj enc})"
     -- the invariants (`Fin`/`Vector` bounds are in the field codecs) on the built value
     let chk ← checkLines d.name "" (ind ++ "  ")
@@ -220,7 +221,7 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
         return s!"{ind}    case {jsonString c.jsonTag}: \{\n" ++
           s!"{ind}      const v = {obj (s!"tag: {jsonString c.jsonTag} as const" :: (← c.fields.mapM fld))};\n" ++
           String.join chk ++ s!"{ind}      return v;\n{ind}    }\n"
-      return s!"\{\n{guard}{ind}  const o = rt.decodeObject(j, path, {jsonString s!"a {name} (an object with a \"tag\")"});\n" ++
+      return s!"\{\n{guard}{ind}  const o = rt.decodeObject(j, path, {jsonString s!"{Leanto.withArticle name} (an object with a \"tag\")"});\n" ++
         s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
     let guardEnc := if nests d then s!"{ind}  if (!rt.inCodec) return rt.encodeOutermost({self}, v);\n" else ""
     let plain := s!"{ind}encode: (v): rt.Json => {← encSwitch guardEnc encField}" ++

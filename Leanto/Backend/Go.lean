@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.TS
 import Leanto.Backend.TSCodec
@@ -1586,7 +1587,7 @@ def codecDecl (d : TypeDecl) : PM String := do
     return [s!"v := {e}"] ++ chk.flatten ++ ["return v"]
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
-      let what := strLit s!"a {tsName} (an object)"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object)"
       if fs.isEmpty then
         pure (["*out = append(*out, \"{}\"...)"], s!"{decodeObject}(j, path, {what})" :: (← checked "" s!"{selfTy}\{}"))
       else
@@ -1604,7 +1605,7 @@ def codecDecl (d : TypeDecl) : PM String := do
         let body := [s!"{tag}(out, {strLit c.jsonTag})"] ++ (← encFields "c" c.fields false) ++ ["*out = append(*out, '}')"]
         return s!"case {cn}{tps}:" :: body.map ("\t" ++ ·)
       let sw := if cs.any (!·.fields.isEmpty) then "switch c := v.(type) {" else "switch v.(type) {"
-      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object with a \"tag\")"
       let tags := ", ".intercalate (cs.map (strLit ·.jsonTag))
       let build (c : Ctor) : PM String := do
         return s!"{← ctorOf n c.name}{tps}\{{← decFields c.fields}}"
