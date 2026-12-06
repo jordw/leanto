@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Article
 import Leanto.IR
 import Leanto.Unrecurse
 import Leanto.Backend.Common
@@ -1194,7 +1195,7 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
       let cls ← useSymbol d.name
       -- decoded values are checked by the decoder: built unchecked
       let cls := if (← read).guards.contains s!"{d.name}/" then cls ++ ".lean_new" else cls ++ ".new"
-      let what := strLit s!"a {tsName} (an object)"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object)"
       let decs ← fs.mapM decField
       let chk ← checkLines d.name "" s!"{pad}    "
       let dec := if fs.isEmpty then
@@ -1207,7 +1208,7 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
     | .union n _ cs =>
       let tyRef ← useSymbol n
       let tags := s!"[{", ".intercalate (cs.map (strLit ·.jsonTag))}]"
-      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object with a \"tag\")"
       let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tags})"
       let encArm (c : Ctor) (ind col : Nat) : PM String := do
         return hashLit (s!"\"tag\" => {strLit c.jsonTag}" :: (← c.fields.mapM encField)) ind col

@@ -79,7 +79,7 @@ Values the generated code returns to the host may be arrays it updated in
 place before returning; it never updates them afterwards.
 
 So a state machine the host drives (`s = step(s, e)`, one call per event)
-copies its arrays on every call. With `hostConsume` (TypeScript), each
+copies its arrays on every call. With `hostConsume` (TypeScript, Go), each
 exported function that would update an argument's arrays in place if it
 owned them also gets a *consuming* entry point, `stepConsume`: the variant
 with every array of every argument owned (the host promises that nothing
@@ -88,7 +88,8 @@ wrapper that copies the arrays of the result that variant does not own
 (a constant's, or one array in two places: rare) so that its result can be
 passed to a consuming function in turn. The wrapper marks the consumed
 arguments (`consume_arg`) and the result (`consume_ret`), which the runtime
-checks in a development build (TypeScript: `LEANTO_DEV=1`).
+checks in a development build (TypeScript: `LEANTO_DEV=1`; Go has no such
+checks and prints both as the value itself).
 
 ## Python
 
@@ -148,16 +149,40 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
   | .named n as => .named n (as.map (substTy s))
   | t => t
 
-/-- The name and fields (with their types at `t`'s arguments) of a structure type. -/
+/-- The name `structFields` gives a pair (`α × β`), whose components are
+places like a structure's fields: `fst` and `snd` (Lean has no structure
+of this name). -/
+def pairName : Name := .str .anonymous "«pair»"
+
+/-- The name and fields (with their types at `t`'s arguments) of a structure
+type, or of a pair (`pairName`, fields `fst` and `snd`). -/
 def structFields (te : TyEnv) : Ty → Option (Name × List (String × Ty))
+  | .prod a b => some (pairName, [("fst", a), ("snd", b)])
   | .named n args =>
     match te.decls[n]? with
     | some (.struct _ ps fs) => some (n, fs.map fun f => (f.name, substTy (ps.zip args) f.ty))
     | _ => none
   | _ => none
 
+/-- `e`'s field `f`, of a structure named `n` (`.field`) or a pair
+(`pairName`: `prod_fst`, `prod_snd`). -/
+def fieldOf (n : Name) (e : Expr) (f : String) : Expr :=
+  if n == pairName then .prim (if f == "fst" then "prod_fst" else "prod_snd") [e] else .field e f
+
+/-- A value of structure `n` (constructor `c`) or pair (`pairName`) from its
+fields. -/
+def construct (n : Name) (c : String) (fs : List (String × Expr)) : Expr :=
+  if n == pairName then .prim "prod_mk" (fs.map (·.2)) else .construct n c fs
+
+/-- `e` as a value built from fields: a structure's constructor, or a pair
+(`prod_mk`), with its field names. -/
+def fieldsBuilt? : Expr → Option (List (String × Expr))
+  | .construct _ _ as => some as
+  | .prim "prod_mk" [a, b] => some [("fst", a), ("snd", b)]
+  | _ => none
+
 /-- The places of type array or list under a value of type `t`, through
-structure fields. -/
+structure fields and pair components. -/
 partial def seqPaths (te : TyEnv) (t : Ty) (depth : Nat := 8) : List Path :=
   match t with
   | .array _ | .list _ => [[]]
@@ -174,20 +199,23 @@ partial def copyPaths (te : TyEnv) (e : Expr) (t : Ty) (paths : List Path) : Opt
   else if paths.contains [] then some (.prim "array_own" [e])
   else do
     let (n, fs) ← structFields te t
-    let ctor ← te.ctors[n]?
+    let ctor ← if n == pairName then some "" else te.ctors[n]?
     let args ← fs.mapM fun (f, ft) =>
       let sub := paths.filterMap fun p => match p with
         | g :: rest => if g == f then some rest else none
         | [] => none
-      return (f, ← copyPaths te (.field e f) ft sub)
-    return .construct n ctor args
+      return (f, ← copyPaths te (fieldOf n e f) ft sub)
+    return construct n ctor args
 
 /-! ## Places and liveness -/
 
-/-- `e` as a place: a variable and a chain of fields. -/
+/-- `e` as a place: a variable and a chain of fields and pair components
+(`fst`, `snd`). -/
 partial def place? : Expr → Option (String × Path)
   | .var v => some (v, [])
   | .field e f => (place? e).map fun (v, p) => (v, p ++ [f])
+  | .prim "prod_fst" [e] => (place? e).map fun (v, p) => (v, p ++ ["fst"])
+  | .prim "prod_snd" [e] => (place? e).map fun (v, p) => (v, p ++ ["snd"])
   | _ => none
 
 abbrev Live := List (String × Path)
@@ -481,13 +509,13 @@ partial def canAdopt (te : TyEnv) (e : Expr) (t : Ty) (p : Path) : Bool :=
   match p with
   | [] => true
   | f :: rest =>
-    match e with
-    | .construct _ _ as => match as.find? (·.1 == f), structFields te t with
+    match fieldsBuilt? e with
+    | some as => match as.find? (·.1 == f), structFields te t with
       | some (_, x), some (_, fs) => match fs.find? (·.1 == f) with
         | some (_, ft) => canAdopt te x ft rest
         | none => false
       | _, _ => false
-    | _ => (place? e).isSome
+    | none => (place? e).isSome
 
 /-- `e` with candidate copies (placeholders `__own?`, resolved at the end) at
 the places `need`. -/
@@ -499,12 +527,13 @@ partial def adoptE (te : TyEnv) (e : Expr) (t : Ty) (need : List (Path × Nat)) 
     let sub (f : String) := need.filterMap fun (p, id) => match p with
       | g :: rest => if g == f then some (rest, id) else none
       | [] => none
-    match e, structFields te t with
-    | .construct n c as, some (_, fs) =>
-      .construct n c (as.map fun (f, x) =>
+    match fieldsBuilt? e, structFields te t with
+    | some as, some (n, fs) =>
+      let c := match e with | .construct _ c _ => c | _ => ""
+      construct n c (as.map fun (f, x) =>
         (f, adoptE te x (((fs.find? (·.1 == f)).map (·.2)).getD .unit) (sub f)))
-    | _, some (n, fs) =>
-      .construct n (te.ctors.getD n "mk") (fs.map fun (f, ft) => (f, adoptE te (.field e f) ft (sub f)))
+    | none, some (n, fs) =>
+      construct n (te.ctors.getD n "mk") (fs.map fun (f, ft) => (f, adoptE te (fieldOf n e f) ft (sub f)))
     | _, none => e
 
 mutual
@@ -533,6 +562,18 @@ partial def ex (k : Kind) (e : Expr) (extra : Nat := 0) : M (Expr × Res) := do
   | .field inner f =>
     let (inner', r) ← ex k inner
     return (.field inner' f, under f r)
+  -- a pair's component, of a value that is no place (a call's result)
+  | .prim "prod_fst" [inner] =>
+    let (inner', r) ← ex k inner
+    return (.prim "prod_fst" [inner'], under "fst" r)
+  | .prim "prod_snd" [inner] =>
+    let (inner', r) ← ex k inner
+    return (.prim "prod_snd" [inner'], under "snd" r)
+  -- a pair is built like a structure: it owns what its components own
+  | .prim "prod_mk" [a, b] =>
+    let (a', ra) ← ex .consume a
+    let (b', rb) ← ex .consume b
+    return (.prim "prod_mk" [a', b'], ra.map (fun (p, o) => ("fst" :: p, o)) ++ rb.map fun (p, o) => ("snd" :: p, o))
   | .lit _ | .var _ => return (e, [])
   | .lambda ps r b => return (← lambdaE ps r b, [])
   | .apply f as =>
@@ -1080,6 +1121,79 @@ def consumeWrapper (te : TyEnv) (f : FnDecl) (name variant : Name) (cons : Key) 
     doc := some s!"Lean: `{f.name}`, consuming {", ".intercalate ((f.params.zip cons).filterMap fun ((n, _), c) => if c.isEmpty then none else some s!"`{n}`")}: its arrays are updated in place, so pass a value nothing else holds and never use it, or an array read from it, again",
     body := [.let_ res f.ret (.call variant args)] ++ pre ++ [.return_ (.prim "consume_ret" (.var out :: marks))] }
 
+/-! ## Fold functions bound to a name
+
+Lean hoists a closed lambda out of the loop that uses it: `fx.foldl (·.push ·)
+acc` inside a fold's function becomes `let f := fun a x => a.push x` before
+the outer fold. A fold whose function is a variable is opaque to the
+analysis, so its accumulator was copied on every push (samples/Go F2). A
+lambda bound by `let`, closed (it mentions only its parameters and its own
+locals) and used exactly once, as the function of a fold whose accumulator
+holds arrays, is put back in place first (`inlineFoldFns`). -/
+
+/-- The folds in `e` whose function is the variable `v`. -/
+partial def foldFnUses (v : String) : Expr → Nat
+  | .prim op (f :: rest) =>
+    (if isFold op && (match f with | .var w => w == v | _ => false) then 1 else foldFnUses v f) +
+      rest.foldl (· + foldFnUses v ·) 0
+  | .prim _ [] | .lit _ | .var _ => 0
+  | .call _ as => as.foldl (· + foldFnUses v ·) 0
+  | .apply f as => as.foldl (· + foldFnUses v ·) (foldFnUses v f)
+  | .field e _ => foldFnUses v e
+  | .construct _ _ as => as.foldl (fun n (_, e) => n + foldFnUses v e) 0
+  | .lambda _ _ b => (exprsOf b).foldl (· + foldFnUses v ·) 0
+
+/-- `e` with the fold whose function is the variable `v` given `lam`. -/
+partial def putFoldFn (v : String) (lam : Expr) : Expr → Expr
+  | .prim op (f :: rest) =>
+    let f' := if isFold op && (match f with | .var w => w == v | _ => false) then lam else putFoldFn v lam f
+    .prim op (f' :: rest.map (putFoldFn v lam))
+  | .call g as => .call g (as.map (putFoldFn v lam))
+  | .apply f as => .apply (putFoldFn v lam f) (as.map (putFoldFn v lam))
+  | .field e f => .field (putFoldFn v lam e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, putFoldFn v lam e))
+  | .lambda ps r b => .lambda ps r (mapExprs (putFoldFn v lam) b)
+  | e => e
+
+mutual
+/-- `inlineFoldFns` in every block of `e` (lambda bodies). -/
+partial def inlineFoldFnsE (te : TyEnv) : Expr → Expr
+  | .prim op as => .prim op (as.map (inlineFoldFnsE te))
+  | .call g as => .call g (as.map (inlineFoldFnsE te))
+  | .apply f as => .apply (inlineFoldFnsE te f) (as.map (inlineFoldFnsE te))
+  | .field e f => .field (inlineFoldFnsE te e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, inlineFoldFnsE te e))
+  | .lambda ps r b => .lambda ps r (inlineFoldFns te b)
+  | e => e
+
+/-- A closed lambda bound by `let` and used once, as the function of a fold
+whose accumulator holds arrays, put in that fold (see above). -/
+partial def inlineFoldFns (te : TyEnv) : List Stmt → List Stmt
+  | [] => []
+  | st :: rest =>
+    let rest := inlineFoldFns te rest
+    let st : Stmt := match st with
+      | .let_ n t e => .let_ n t (inlineFoldFnsE te e)
+      | .var_ n t e => .var_ n t (inlineFoldFnsE te e)
+      | .assign ts => .assign (ts.map fun (n, e) => (n, inlineFoldFnsE te e))
+      | .return_ e => .return_ (inlineFoldFnsE te e)
+      | .if_ c a b => .if_ (inlineFoldFnsE te c) (inlineFoldFns te a) (inlineFoldFns te b)
+      | .match_ sc ty arms d =>
+        .match_ (inlineFoldFnsE te sc) ty (arms.map fun | .mk c bs b => .mk c bs (inlineFoldFns te b))
+          (d.map (inlineFoldFns te))
+      | .loop b => .loop (inlineFoldFns te b)
+      | st => st
+    match st with
+    | .let_ f _ lam@(.lambda ps@((_, accTy) :: _) _ body) =>
+      let free := (usesB [] body).map (fun (pl : String × Path) => pl.1) |>.filter fun v => !ps.any (·.1 == v) && !(boundIn body).contains v
+      let uses := (usesB [] rest).filter (fun (pl : String × Path) => pl.1 == f) |>.length
+      let folds := (exprsOf rest).foldl (· + foldFnUses f ·) 0
+      if free.isEmpty && uses == 1 && folds == 1 && !(seqPaths te accTy).isEmpty then
+        mapExprs (putFoldFn f lam) rest
+      else st :: rest
+    | _ => st :: rest
+end
+
 /-- The pass (TypeScript, Ruby, Java and Go; Python with `freeze`).
 `sharedConsts`: the backend computes each constant (a function without
 parameters) once and shares its value (Ruby), so no caller owns a
@@ -1092,6 +1206,10 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) (hostCon
     for d in m.types do te := { te with decls := te.decls.insert d.name d }
   for f in allFns do
     for e in exprsOf f.body do te := { te with ctors := ctorsE te.ctors e }
+  -- a fold's function hoisted out of a loop, put back (see above)
+  let mods : Array Module := mods.map fun m =>
+    { m with fns := m.fns.map fun (f : FnDecl) => { f with body := inlineFoldFns te f.body } }
+  let allFns := mods.toList.flatMap (·.fns)
   let fns : Std.HashMap Name FnDecl := allFns.foldl (fun m f => m.insert f.name f) {}
   let mut ctx : Ctx := { te, fns, consumable := {}, rets := {}, freeze }
   -- Python: host code gets tuples (and a constant's value may be cached)

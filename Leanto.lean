@@ -6,6 +6,7 @@ import Leanto.IR.Simplify
 import Leanto.InPlace
 import Leanto.Own
 import Leanto.Json
+import Leanto.Article
 import Leanto.JsonDecode
 import Leanto.Workflow
 import Leanto.Bounded

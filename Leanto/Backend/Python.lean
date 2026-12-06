@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Article
 import Leanto.IR
 import Leanto.Backend.Common
 
@@ -1370,7 +1371,7 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
       let cls ← useSymbol d.name
-      let what := strLit s!"a {tsName} (an object)"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object)"
       let decs ← fs.mapM decField
       let dec ← if fs.isEmpty then pure s!"        {obj}(j, path, {what})\n        {← checkedReturn d.name "" s!"{cls}()" 2}"
         else pure s!"        o = {obj}(j, path, {what})\n        {← checkedReturn d.name "" (itemLines s!"{cls}.unchecked(" ")" decs 2) 2}"
@@ -1383,7 +1384,7 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
         -- (one name per constructor: mypy types a local by its first value)
         checkedReturn n c.name (itemLines (if c.fields.isEmpty then s!"{cls}(" else s!"{cls}.unchecked(") ")" (← c.fields.mapM decField) ind) ind
           s!"v_{Common.snake cls}"
-      let what := strLit s!"a {tsName} (an object with a \"tag\")"
+      let what := strLit s!"{Leanto.withArticle tsName} (an object with a \"tag\")"
       let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tagTuple (cs.map (·.jsonTag))})"
       let mut enc := ""
       let mut dec := s!"        o = {obj}(j, path, {what})\n"

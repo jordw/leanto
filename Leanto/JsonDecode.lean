@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Article
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Leanto.Json
@@ -237,12 +238,12 @@ def mkBody (indVal : InductiveVal) : TermElabM Term := do
   else if isStruct then
     let (c, fs) := ctors[0]!
     let body ← build c fs
-    `(Bind.bind (Leanto.DecodeJson.object j path $(quote s!"a {typeStr} (an object)")) fun o => $body)
+    `(Bind.bind (Leanto.DecodeJson.object j path $(quote s!"{Leanto.withArticle typeStr} (an object)")) fun o => $body)
   else
     let mut alts := #[]
     for (c, fs) in ctors do
       alts := alts.push (← `(Lean.Parser.Term.matchAltExpr| | $(quote c.eraseMacroScopes.getString!) => $(← build c fs)))
-    `(Bind.bind (Leanto.DecodeJson.object j path $(quote s!"a {typeStr} (an object with a \"tag\")")) fun o =>
+    `(Bind.bind (Leanto.DecodeJson.object j path $(quote s!"{Leanto.withArticle typeStr} (an object with a \"tag\")")) fun o =>
         Bind.bind (Leanto.DecodeJson.tag o path $(quote typeStr) $(quote ctorNames)) fun t =>
         match t with
         $alts:matchAlt*

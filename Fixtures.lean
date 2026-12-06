@@ -30,6 +30,7 @@ import Fixtures.JsonNames
 import Fixtures.Fuzz
 import Fixtures.HostValues
 import Fixtures.HostStep
+import Fixtures.PairFold
 import Fixtures.HostBoundary
 import Fixtures.GoHost
 import Fixtures.JavaHost

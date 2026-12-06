@@ -62,7 +62,12 @@ fi
 cd "$dir"
 echo "init.sh: running lake exe leanto init in $dir/ (the first time, Lake downloads Lean $toolchain and builds leanto)"
 lake exe leanto init --host "$here" --dir "$dir" "$@" || { s=$?
-  [ $s = 2 ] && echo "init.sh: if leanto printed its usage, leanto $ref predates leanto init: try --ref main" >&2
+  # a leanto without `init` prints its general usage for `init --help`; one
+  # with it, init's own. Only then is the version the problem.
+  if [ $s = 2 ] && [ -z "$path" ] && [ "$ref" != main ] \
+     && ! lake exe leanto init --help 2>&1 | grep -q 'usage: leanto init'; then
+    echo "init.sh: leanto $ref predates leanto init: try --ref main" >&2
+  fi
   exit $s; }
 # elan's installer added ~/.elan/bin to PATH in ~/.profile and the like,
 # which this shell's parent has not read (the generated scripts find lake anyway)

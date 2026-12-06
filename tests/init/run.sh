@@ -10,6 +10,10 @@
 #        kept as it is
 #   rb   init.sh in a Ruby project; the generated Ruby run with warnings on
 #   py   init.sh in a Python project; the generated package imported and run
+#   go   init.sh in a Go module: the packages join it (go list/build/vet
+#        ./... cover them, a host program runs); --go-module (a module of
+#        its own, with require/replace); an old `go` line; --out outside it
+#   init.sh's "predates leanto init" hint, with stand-in lakes
 #   bin  the leanto binary run directly (no init.sh, no Lake project yet) in
 #        a TypeScript project with its own CLAUDE.md and a bundler tsconfig
 # The build, gen and `leanto check` run inside init itself.
@@ -128,6 +132,85 @@ items = (LineItem(sku="a", unit_cents=250, qty=3), LineItem(sku="b", unit_cents=
 assert subtotal(items) == 849
 assert discounted(849, 15) == 722 and discounted(10, 200) == 0') || fail "python (py host)"
 
+echo "== init: Go host, through init.sh (the packages join the host's module)"
+h="$t/go"; mkdir -p "$h/cmd/shop"
+printf 'module example.com/shop\n\ngo 1.23\n' > "$h/go.mod"
+cat > "$h/cmd/shop/main.go" <<'EOF'
+package main
+
+import (
+	"fmt"
+
+	"example.com/shop/gen/logic/logic"
+	"example.com/shop/gen/logic/rt"
+)
+
+func main() {
+	items := []logic.LineItem{{Sku: "a", UnitCents: rt.NatOf(250), Qty: rt.NatOf(3)}, {Sku: "b", UnitCents: rt.NatOf(99), Qty: rt.NatOf(1)}}
+	s := logic.Subtotal(items)
+	fmt.Println(s, logic.Discounted(s, rt.NatOf(15)), logic.Discounted(rt.NatOf(10), rt.NatOf(200)))
+}
+EOF
+(cd "$h" && sh "$root/init.sh" --yes --leanto-path "$root") > "$t/go.out" 2>&1 || { cat "$t/go.out"; fail "init.sh (go) failed"; }
+grep -qF 'lake exe leanto gen Logic --to go --out ../gen/logic --module example.com/shop/gen/logic --no-go-mod' "$h/bin/logic" \
+  || { cat "$h/bin/logic"; fail "bin/logic (go): not generating into the host's module"; }
+[ ! -e "$h/gen/logic/go.mod" ] || fail "go: a nested go.mod in gen/logic"
+grep -qF 'import "example.com/shop/gen/logic/logic"' "$t/go.out" || { cat "$t/go.out"; fail "go: the import hint"; }
+if grep -q -- '-replace\|add .replace' "$t/go.out"; then fail "go: a replace hint in the default layout"; fi
+grep -qF 'Import `"example.com/shop/gen/logic/logic"`' "$h/AGENTS.md" || fail "go: the agents block's import path"
+rendered "$h"
+# ./... covers the generated packages: go list, build and vet see them
+(cd "$h" && go list ./...) > "$t/go.list" || fail "go list (go host)"
+grep -qx 'example.com/shop/gen/logic/logic' "$t/go.list" && grep -qx 'example.com/shop/gen/logic/rt' "$t/go.list" \
+  || { cat "$t/go.list"; fail "go: ./... does not hold the generated packages"; }
+(cd "$h" && go build ./... && go vet ./...) || fail "go build/vet ./... (go host)"
+[ "$(cd "$h" && go run ./cmd/shop)" = "849 722 0" ] || fail "go run (go host)"
+(cd "$h" && bin/logic check) > /dev/null || fail "bin/logic check (go host)"
+
+echo "== init: Go, a module of its own (--go-module), and an old go version"
+h="$t/gomod"; mkdir -p "$h/cmd/shop"
+printf 'module example.com/shop\n\ngo 1.23\n' > "$h/go.mod"
+sed 's|example.com/shop/gen/logic/|logic/|' "$t/go/cmd/shop/main.go" > "$h/cmd/shop/main.go"
+(cd "$h" && "$leanto" init --leanto-path "$root" --go-module logic) > "$t/gomod.out" 2>&1 || { cat "$t/gomod.out"; fail "leanto init --go-module failed"; }
+grep -qF -- '--out ../gen/logic --module logic ;;' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (--go-module logic)"; }
+grep -qF '`go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic`' "$t/gomod.out" || { cat "$t/gomod.out"; fail "--go-module: the require/replace hint"; }
+(cd "$h" && go mod edit -require=logic@v0.0.0 -replace=logic=./gen/logic && go build ./... && go vet ./...) || fail "go build (--go-module host)"
+[ "$(cd "$h" && go run ./cmd/shop)" = "849 722 0" ] || fail "go run (--go-module host)"
+# moving to the default layout, as changes/init-go-host-module.md says
+rm "$h/bin/logic"
+(cd "$h/logic" && lake exe leanto init --no-build) > "$t/gomove.out" 2>&1 || { cat "$t/gomove.out"; fail "init (moving to the host's module)"; }
+(cd "$h" && bin/logic gen) > "$t/gomove-gen.out" 2>&1 || { cat "$t/gomove-gen.out"; fail "bin/logic gen (moving to the host's module)"; }
+[ ! -e "$h/gen/logic/go.mod" ] || fail "go: gen kept the old gen/logic/go.mod"
+(cd "$h" && go mod edit -droprequire=logic -dropreplace=logic \
+  && sed -i 's|"logic/|"example.com/shop/gen/logic/|' cmd/shop/main.go && go build ./... && go vet ./...) || fail "go build (moved to the host's module)"
+cmp "$h/cmd/shop/main.go" "$t/go/cmd/shop/main.go" || fail "go: the moved imports"
+h="$t/goold"; mkdir -p "$h"
+printf 'module "example.com/old" // comment\n\ngo 1.21.4\n' > "$h/go.mod"
+(cd "$h" && "$leanto" init --leanto-path "$root" --no-build --out internal/rules/) > "$t/goold.out" 2>&1 || { cat "$t/goold.out"; fail "leanto init (go 1.21) failed"; }
+grep -qF -- '--out ../internal/rules --module example.com/old/internal/rules --no-go-mod' "$h/bin/logic" || { cat "$h/bin/logic"; fail "bin/logic (--out internal/rules)"; }
+grep -qF 'go.mod says go 1.21.4, and the generated code needs go 1.23 or later: run `go mod edit -go=1.23`' "$t/goold.out" || { cat "$t/goold.out"; fail "no go-version hint"; }
+if (cd "$h" && "$leanto" init --leanto-path "$root" --no-build --out ../elsewhere) > "$t/goout.out" 2>&1; then fail "--out outside the Go module was accepted"; fi
+grep -q 'is not inside go.mod' "$t/goout.out" || { cat "$t/goout.out"; fail "the --out ../elsewhere refusal"; }
+
+echo "== init: init.sh's hint about old leantos, only for one without init"
+# stand-in lakes (init.sh puts $ELAN_HOME/bin first on PATH): one whose
+# leanto predates init (general usage), one with init
+fakes="$t/fakelake"; mkdir -p "$fakes/old/bin" "$fakes/new/bin" "$t/hint"
+printf '#!/bin/sh\necho "usage: leanto [--root <dir>] <command>" >&2\nexit 2\n' > "$fakes/old/bin/lake"
+printf '#!/bin/sh\ncase "$*" in *--help*) echo "usage: leanto init [options]"; exit 0;; esac\necho "leanto init: no package.json, ... go.mod ...: pass --lang" >&2\nexit 2\n' > "$fakes/new/bin/lake"
+chmod +x "$fakes/old/bin/lake" "$fakes/new/bin/lake"
+hint() { # hint <old|new> <init.sh options>: init.sh's output (it must fail)
+  k=$1; shift; rm -rf "$t/hint/logic"
+  if (cd "$t/hint" && ELAN_HOME="$fakes/$k" sh "$root/init.sh" --yes "$@") > "$t/hint.out" 2>&1; then fail "init.sh with a failing leanto succeeded"; fi
+}
+hint old --ref v0.1.0
+grep -q 'leanto v0.1.0 predates leanto init: try --ref main' "$t/hint.out" || { cat "$t/hint.out"; fail "init.sh: no hint for a leanto without init"; }
+hint old --ref main
+if grep -q predates "$t/hint.out"; then fail "init.sh: the hint with --ref main"; fi
+hint new --ref v0.1.0
+if grep -q predates "$t/hint.out"; then fail "init.sh: the hint for a leanto that has init"; fi
+grep -q 'pass --lang' "$t/hint.out" || { cat "$t/hint.out"; fail "init.sh: leanto's own error is not shown"; }
+
 echo "== init: the leanto binary directly, no init.sh"
 h="$t/bin"; mkdir -p "$h/src"
 printf '{"name": "web", "dependencies": {}}\n' > "$h/package.json"
@@ -173,4 +256,4 @@ echo '{}' > "$t/elan/package.json"
 grep -q 'open a new terminal or run \. ~/\.elan/env' "$t/elan.out" || { cat "$t/elan.out"; fail "init.sh: no new-terminal hint after installing elan"; }
 if grep -q 'open a new terminal' "$t/ts.out"; then fail "init.sh: the new-terminal hint without installing elan"; fi
 
-echo "init: init.sh (ts, rb, py) and leanto init: build, gen, check, tsc/node/ruby/python, idempotence ok"
+echo "init: init.sh (ts, rb, py, go) and leanto init: build, gen, check, tsc/node/ruby/python/go, idempotence ok"

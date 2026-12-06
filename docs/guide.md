@@ -63,9 +63,26 @@ text it adds to your files is added once.
 | `--out <dir>` | `src/logic` (ts), `lib/logic` (rb), `logic_gen` (py), `gen/logic` (go, rs), `src/main/java` (java) |
 | `--dir <dir>` | `logic` |
 | `--name <Module>` | `Logic` |
+| `--go-module <path>` | Go: a module of its own with this path (a `go.mod` in `--out`, which your module then requires and replaces). Without it, when the host has a `go.mod`, the generated packages are part of the host's module: `leanto gen --module <its module path>/<out> --no-go-mod`, so `go build ./...` and `go vet ./...` cover them ([Go layout](#go-layout)) |
 | `--ts-imports ts\|js\|bare` | from `tsconfig.json`: `js` for `nodenext`/`node16`, `bare` for `bundler` or none set, `ts` with `allowImportingTsExtensions` or no tsconfig ([typescript.md](typescript.md#import-style-and-tsconfig)) |
 | `--no-build` | skip the build, generate and check at the end |
 | `--force` | replace files that differ (by default they are kept) |
+
+### Go layout
+
+In a Go project (one with a `go.mod`), `init` generates into your own
+module: with `module example.com/shop` in `go.mod` and the default
+`--out gen/logic`, `bin/logic gen` runs `leanto gen Logic --to go --out
+../gen/logic --module example.com/shop/gen/logic --no-go-mod`, and your code
+imports `example.com/shop/gen/logic/logic` (the runtime is
+`example.com/shop/gen/logic/rt`). There is no second `go.mod`, no
+`replace`, `go install …@latest` works, and `./...` holds the generated
+packages. The generated code needs `go 1.23` or later in `go.mod`; `init`
+says when yours is older. With `--go-module <path>` (`--go-module logic`
+is the layout of leanto 0.3.0 and earlier) the code is a module of its own
+in `gen/logic/`, which your module requires with `go mod edit
+-require=logic@v0.0.0 -replace=logic=./gen/logic`. Without a `go.mod`,
+`init` writes that layout with the module path `logic`.
 
 The template files are in [`templates/`](../templates/) (built into
 leanto). The rest of this guide is what `init` set up, in detail; the
@@ -109,7 +126,7 @@ What the generated code (and its runtime) needs, for each `--to`:
 | `ts` | Node 18+; tsconfig `"target": "es2020"` or later | `engines` in runtime/ts/package.json; [typescript.md](typescript.md) |
 | `py` | Python 3.12+ (older ones get an `ImportError` on import) | the generated `__init__.py`; `requires-python` in runtime/py/pyproject.toml |
 | `rb` | Ruby 3.2+ | `required_ruby_version` in runtime/rb/leanto-runtime.gemspec |
-| `go` | Go 1.23+ | `go 1.23` in the generated `go.mod` |
+| `go` | Go 1.23+ | `go 1.23` in the generated `go.mod`; [go.md](go.md) |
 | `rs` | Rust 1.88+ | `rust-version = "1.88"` in the generated `Cargo.toml` |
 | `java` | Java 21+ (generated code and the runtime jar) | `--release 21` in runtime/java/pom.xml; [limitations.md](limitations.md) |
 
@@ -400,6 +417,8 @@ key. Details: [typescript.md](typescript.md#calling-generated-code).
 
 ### Go: values the host makes
 
+The whole Go API (types, numbers, JSON, layout): [go.md](go.md).
+
 Go cannot express some of Lean's guarantees in types. Generated code
 closes the gaps where Go allows, and checks the rest where host values
 enter:
@@ -424,20 +443,39 @@ enter:
   an exported function whose own work is O(1) pays O(n) for a large
   argument; calls between generated functions of one package skip it.
   The JSON encoders check the same things (`TryEncode` returns the error).
-- **Slices are copied when the result may keep them.** An exported
-  function whose result can hold a slice (or a function, or a value of a
-  type parameter) copies the slices it is passed, so writing to your slice
-  afterwards does not change the Lean value it returned. One that cannot
-  keep them only reads them during the call.
+- **Slices are shared, never copied or written.** An exported function
+  reads the slices it is passed and may keep them in its result (`Wrap(xs)`
+  returns a value holding `xs` itself), so a call costs no O(n) copy. A
+  Lean value never changes: don't write to a slice after passing it (`xs[0]
+  = …`), or the values that hold it change too; pass `slices.Clone(xs)` if
+  you must. Generated code never writes a slice it did not make itself,
+  and never appends into the room past a slice's length (only a consuming
+  entry point does, below).
 - **Equality.** `rt.HashMap` is not comparable: Go rejects `==` on it, and
   on structs holding one, at compile time (it would compare versions, not
   entries). Use `m.Equal(o, eq)` or `rt.MapEqual`. Other values compare
   with `==` as their Lean `BEq` would when they hold no slices and no maps
   (Go rejects `==` on slices at compile time).
-- **JSON.** Use the codecs (`<Type>Codec()`). `encoding/json` encodes
-  `rt.Nat` and `rt.Int` as the codecs do, refuses `rt.Option`, `rt.Except`
-  and `rt.HashMap` with an error, and cannot decode a union (an interface).
-  Input nested deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`.
+- **JSON.** The codecs (`<Type>Codec()`) are the format, and
+  `encoding/json` gives the same JSON: every generated type with a codec
+  has `MarshalJSON`/`UnmarshalJSON` that call it (Lean-name keys, `Nat`
+  and `Int` as strings, unions as `{"tag":…}`, maps as arrays of pairs),
+  and its fields carry `json:"<key>"` tags with the codec's keys. A nil
+  union inside a value is an error, not `null`, and `json.Marshal` then
+  `json.Unmarshal` gives back an equal value. `json.Marshal` escapes
+  `<`, `>` and `&` (`\u003c`; the same JSON value), unless an Encoder
+  has `SetEscapeHTML(false)`. A union is an interface, which carries no
+  methods for encoding/json: a constructor struct (`EventRequest{…}`, also
+  inside an `Event` variable) marshals as the whole union value, `"tag"`
+  included, and unmarshals only its own constructor; `json.Marshal` of a
+  nil `Event` is `null`, and `json.Unmarshal` into an `Event` (or a
+  `[]Event` field of your own struct) fails. Decode those with the codec
+  (`EventCodec().Decode`, or a `json.RawMessage` field and then the
+  codec); a union field of a generated struct is fine. A generic type's
+  methods refuse with an error: its codec needs the codecs of its type
+  arguments (`PairCodec(rt.NatCodec())`). `rt.Option`, `rt.Except` and
+  `rt.HashMap` on their own refuse too (use their codecs). Input nested
+  deeper than `rt.MaxJSONDepth` (100,000) is a `DecodeError`.
 - **Names.** Exported names are MixedCaps. When two Lean names would give
   the same Go name, the choice does not depend on declaration order, and
   `leanto gen` prints a warning naming both Lean declarations: a function
@@ -666,9 +704,9 @@ updates its arguments in place (the host may still hold them), so a `step`
 that pushes onto an array in its state copies that array on every call:
 O(n) per event, quadratic overall, where Lean's own loop is O(1) per event.
 
-In TypeScript, each `@[leanto]` function that would update an argument's
-arrays in place if it owned them also has a **consuming** entry point, named
-`<function>Consume`:
+In TypeScript and Go, each `@[leanto]` function that would update an
+argument's arrays in place if it owned them also has a **consuming** entry
+point, named `<function>Consume` (Go: `<Function>Consume`):
 
 ```lean
 structure Log where
@@ -686,8 +724,16 @@ let s: Log = { log: [], count: 0n };
 for (const e of events) s = stepConsume(s, e); // O(1) per event, in place
 ```
 
+```go
+var s app.Log
+for _, e := range events {
+	s = app.StepConsume(s, e) // O(1) per event, appends in place
+}
+```
+
 `stepConsume(s, e)` returns what `step(s, e)` returns; 32,000 events take
-1.5 ms through `stepConsume` and 2.9 s through `step` (docs/findings.md).
+1.5 ms through `stepConsume` and 2.9 s through `step` in TypeScript
+(docs/findings.md), and Go's `StepConsume` is O(1) per event likewise.
 The price is a promise from the caller, as with a Rust move:
 
 - pass a value nothing else holds: one your code built or decoded, or one a
@@ -704,7 +750,10 @@ owns all its arrays (one that holds a constant's array gets a copy), so
 functions that update an argument in place get one: a function that only
 reads its arguments has no `…Consume`.
 
-A broken promise gives wrong results, not an error, so check it in tests:
+A broken promise gives wrong results, not an error, so check it in tests.
+In Go there is no development check: a slice you keep from a consumed value
+(`log := s.Log; s = app.StepConsume(s, e)`) may see the appended elements
+past its length, or a changed element. In TypeScript:
 with `LEANTO_DEV=1` in the environment (or `rt.setDevChecks(true)`), the
 runtime records every value passed to a consuming function in a `WeakSet`
 and throws `rt.ConsumedError` (naming the function and parameter) when one
@@ -716,7 +765,15 @@ function is O(n) per call).
 
 In the other languages, keep the loop in Lean when the state is large: a
 `@[leanto]` function over the list of events updates in place
-(docs/costs.md, "Patterns").
+(docs/costs.md, "Patterns"). Its accumulator may be a structure or a pair
+(`es.foldl (fun (s, out) e => …) (s, #[])`): either way the arrays in it are
+updated in place.
+
+Go also checks every argument on entry (strings valid UTF-8, unions not
+`nil`), through slices and maps: a state holding n values that need a check
+(a union, a string) costs O(n) per call even through `…Consume`, though it
+allocates nothing ("Arguments are checked", above). A state of numbers
+costs nothing.
 
 ## Errors in your editor
 

@@ -7,6 +7,73 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **encoding/json and the Go codecs (2026-12-06).** A fresh-user Go app
+  (FRICTION F6) found `json.Marshal` of generated values writing Go field
+  names (`"ID"`), `{}` for enums and `null` for a nil union, and
+  `json.Unmarshal` into a union failing. Generated types with a codec now
+  have `MarshalJSON`/`UnmarshalJSON` calling it (`rt.MarshalJSON`,
+  `rt.UnmarshalJSON`), so the two cannot disagree; fields carry `json:"<key>"`
+  tags for other tools. What Go allows and does not: an interface carries no
+  methods for encoding/json, so a union's methods go on its constructor
+  structs (marshal writes the whole union value with `"tag"`; unmarshal
+  accepts only that constructor, `rt.UnmarshalCtorJSON`). A bare nil union,
+  or one in a host slice or struct, is still `null`, and decoding into an
+  interface still fails: only a generated struct's codec sees the union's
+  type. A generic type's methods cannot get the type arguments' codecs, so
+  they refuse (`rt.NoEncodingJSON`), as `rt.Option`/`rt.HashMap` already did.
+  gofmt keeps a one-line func body only when the line is short (about 100
+  columns), so the methods are always written with the body on its own line.
+  encoding/json HTML-escapes `<>&` in a Marshaler's output (`\u003c`), so
+  `json.Marshal` equals the codec as a JSON value, and byte for byte only
+  through an Encoder with `SetEscapeHTML(false)`. Also: decode messages now
+  say "an Event"; the article is `Leanto.article` (Leanto/Article.lean),
+  shared by Lean's decoder and all six backends so their messages stay equal.
+- **Go host loops: the entry copy, consuming entry points, pair
+  accumulators (2026-12-06).** A fresh-user Go app (samples/Go, a
+  room-booking service whose state is maps of lists of bookings) found its
+  per-event `Step` quadratic: 10,000 events took 3.4–6.2 s and allocated
+  3.8 GB on a 2-core box (Lean-side batch: 0.2 s). The profile was the
+  entry copy (`enterStateCopy`: every map rebuilt, every slice cloned,
+  because the result could keep them), not the step. Generated code never
+  writes a slice it did not make, so the copy only guarded against the host
+  writing a slice it passed; it now only checks (audit G18's first
+  recommendation, documented instead). Same workload: 0.96–1.14 s and
+  183 MB. What remains is the check walk (every union and string in the
+  state, allocation-free): measured by hand-editing the generated code,
+  about 0.37 s of the 10k-event run, with the step itself about 0.33 s.
+  Skipping it for maps generated code made would need a "validated" mark on
+  `rt.HashMap` versions that host inserts clear: not done. That app's
+  `step` updates nothing in place (`b :: bs` copies), so it gets no
+  `StepConsume`; Fixtures/HostStep's does: `perf.hostStep` through
+  `StepConsume` 0.2–2.7 ms at 4k–32k events, through `Step` 0.16 s, 0.70 s,
+  2.5 s at 4k, 8k, 16k. Second finding: its batch `run` folded over
+  `(state, outputs)` copied the outputs on every push (1.23–1.36 s, 1.25 GB
+  vs 0.20 s with a structure accumulator). Two causes: the ownership
+  analysis had no places inside pairs, and Lean hoists the closed lambda
+  of `fx.foldl (·.push ·) acc` out of the loop as `let f := fun …`, and a
+  fold whose function is a variable was opaque. Pairs are now places
+  (`fst`, `snd`), and such a lambda is put back into its one fold: 0.20 s,
+  184 MB, in every language with the pass (Fixtures/PairFold.lean). Not
+  done: a diagnostic naming each loop that copies an array it could update
+  in place (friction log's suggestion).
+- **`leanto init` for Go: the host's module, not a module of its own
+  (2026-12-06).** A fresh-user Go sample (samples/Go/FRICTION.md, F5) found
+  init's Go default, a separate module `logic` wired in with `replace`,
+  fights Go modules: imports `logic/logic` and `logic/rt` (no dot in the
+  path, a generic `rt`), `go install …@latest` impossible for anyone (a
+  `replace` in the app's go.mod), and the generated packages outside
+  `./...` for vet, lint and test. The hint also omitted the `require` the
+  `replace` needs. `gen --no-go-mod --module <host module>/<out>` already
+  did the right thing (and deletes a stale nested go.mod); only init's
+  default was wrong. Init now reads go.mod's `module` line (quotes and
+  `//` comments allowed) and joins the output path to it; `--go-module`
+  keeps the old layout. The generated code's `go 1.23` floor used to sit in
+  its own go.mod; inside the host's module the host's `go` line governs,
+  so init now compares it and prints `go mod edit -go=1.23` when older.
+  The same sample's F9: init.sh's "predates leanto init" hint keyed only on
+  exit status 2, which `leanto init` also uses for its own usage errors;
+  asking that leanto for `init --help` tells the two apart without
+  capturing init's output.
 - **Each CI lane starts with an empty Cargo registry (2026-12-06).** Once
   the lanes ran as separate CI jobs, lane apps failed on billing's Rust
   check (`no matching package named serde_json`, offline). Before, the

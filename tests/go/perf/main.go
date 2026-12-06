@@ -12,15 +12,36 @@ import (
 	"time"
 
 	"leanto.gen/fixtures/cases"
+	"leanto.gen/fixtures/hoststep"
+	"leanto.gen/rt"
 )
+
+// hostBenches are the benchmarks host code drives itself: `perf.hostStep`,
+// a state machine fed one event per call through its consuming entry point
+// (Lean's `perf.hostStep` is the same loop inside Lean).
+var hostBenches = map[string]func(n int) int{
+	"hostStep": func(n int) int {
+		var s hoststep.Log
+		for i := 1; i <= n; i++ {
+			s = hoststep.StepConsume(s, rt.NatOf(uint64(i)))
+		}
+		c, _ := s.Count.Uint64()
+		return len(s.Log) + int(c)
+	},
+}
 
 // sample is seconds per call: calls repeated for at least 20 ms.
 func sample(w string, n int) float64 {
 	start := time.Now()
 	k := 0
 	sink := 0
+	host := hostBenches[w]
 	for k == 0 || time.Since(start) < 20*time.Millisecond {
-		sink += len(cases.Run("perf."+w, strconv.Itoa(n)))
+		if host != nil {
+			sink += host(n)
+		} else {
+			sink += len(cases.Run("perf."+w, strconv.Itoa(n)))
+		}
 		k++
 	}
 	if sink == 0 {

@@ -28,7 +28,7 @@ hand).
 | G15 | **fixed** | words in place (`tests/go/bignat_test.go`); costs.md |
 | G16 | **fixed** | `--no-go-mod` (`nested_module.sh` prints 42) |
 | G17 | **fixed** (2026-12-06) | `rt.HashMap` holds a `[0]func()`: `==` on it, or on a struct holding it, does not compile; `Equal`, `rt.MapEqual` compare entries |
-| G18 | **fixed** (2026-12-06) | an exported function whose result may hold a slice (a slice, a function or a type parameter in its result type) copies the slices it is passed (`TestGoHostSliceCopied`) |
+| G18 | **documented** (2026-12-06) | first fixed by copying the slices an exported function's result may hold; that copy made host-driven state machines quadratic (samples/Go F1), so it was removed again: the result shares the slices it is passed, and the docs forbid writing one afterwards (guide.md, docs/go.md; `TestGoHostSliceShared`) |
 | G19 | **fixed** (2026-12-06) | deterministic names with a gen-time warning naming the Lean declarations: `AuditFn` (function next to a type), `Shape_Circle`, `Type_Codec`, same-kind collisions numbered in Lean-name order, subscripts as digits; unresolvable collisions are an error; the warnings are snapshot in `tests/errors/GoNames.txt` (`Fixtures/GoNames.lean`) |
 | G20 | **not fixed** | style only |
 

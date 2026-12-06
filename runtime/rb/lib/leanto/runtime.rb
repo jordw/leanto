@@ -715,7 +715,18 @@ module Leanto
 
     # Not a value of the (enum-like or union) type `type`: no constructor
     # matched, which no Lean value does.
-    def bad_ctor(v, type) = bad_value(v, "a #{type}")
+    def bad_ctor(v, type) = bad_value(v, "#{article(type)} #{type}")
+
+    # "an" before a vowel sound, else "a", as Leanto.article (Leanto/Article.lean)
+    # picks it for the codecs' messages.
+    def article(word)
+      w = word.downcase
+      if w.start_with?("u")
+        w.match?(/\Au[^aeiou][aeiou]/) ? "a" : "an"
+      else
+        w.match?(/\A[aeio]/) ? "an" : "a"
+      end
+    end
 
     def nat!(v, at = nil) = v.is_a?(Integer) && v >= 0 ? v : bad_value(v, "a Nat (an Integer, at least 0)", at)
 
