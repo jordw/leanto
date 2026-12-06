@@ -1,18 +1,12 @@
-// Maps from generated code (rt PMap) in host tests (TS audit #6). A PMap
-// keeps its entries in private fields, so `assert.deepStrictEqual` calls any
-// two of them equal; `rt.mapEquals`, `rt.valueEquals` and `rt.toMap` are
-// what host code compares them with (docs/typescript.md). The maps compared
-// are built by generated code (Fixtures/Collections.lean) or `rt.mapOf`.
+// Maps from generated code (rt PMap) in host tests (TS audit #6):
+// `rt.mapEquals`, `rt.valueEquals` and `rt.toMap` (docs/typescript.md).
+// `assert.deepStrictEqual` on the maps themselves: tests/ts/maptools.test.ts.
+// The maps compared are built by generated code (Fixtures/Collections.lean)
+// or `rt.mapOf`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as rt from "./gen/runtime.ts";
 import { ofPairs, tally } from "./gen/Fixtures/Collections.ts";
-
-test("deepStrictEqual cannot tell generated maps apart (why mapEquals exists)", () => {
-  // documented in docs/typescript.md; if this starts failing, the
-  // documentation is out of date
-  assert.deepStrictEqual(tally(["a"]), tally(["b", "b"]));
-});
 
 test("mapEquals compares entries, whatever the maps' histories", () => {
   assert.ok(rt.mapEquals(tally(["a", "b", "a"]), tally(["b", "a", "a"])));

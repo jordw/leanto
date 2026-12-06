@@ -46,13 +46,16 @@ fit a machine word. Converting a big number to or from decimal (`nat_repr`,
 digits in under 2 s). A `(log n)` entry is worse by a logarithmic factor only,
 which the benchmarks cannot resolve.
 
-Constant factors are not in the tables. One worth knowing: Go's `rt.Nat`
-and `rt.Int` keep a value of 2^64 or more as its bytes in a string (so that
-`==` and map keys work) and convert both operands to `big.Int` and the
-result back on every operation: still O(digits), but about 37 times slower
-than `math/big` with about 1,000 times the allocation on 4,000-digit
-numbers (audit/go G15). Code doing heavy big-number arithmetic should
-expect that.
+Constant factors are not in the tables. One worth knowing: values are
+immutable in every language, so each arithmetic operation on a big number
+allocates its result, where mutable code (`z.Add(z, x)` in Go) can reuse
+one. Go's `rt.Nat` and `rt.Int` keep the `big.Word` memory of a value of
+2^64 or more in a string (so that `==` and map keys work) and use it
+without copying: Fibonacci(20,000) by repeated `Add` (4,000-digit
+numbers) costs what `math/big` costs with a new `big.Int` per step, one
+allocation per operation, about 13 times the time of `math/big` adding in
+place (audit/go G15; in 0.3.0 every operation also copied both operands
+and the result, 40 times slower with 1,000 times the allocation).
 
 The JSON codecs are runtime code, not primitives, so they are outside
 this table. Go's and Python's decode in time linear in the input whatever
@@ -89,6 +92,7 @@ running out of its stack ends the process.
 | `array_push` | O(1) unique, O(n) shared | O(n): a new array; O(1) where Leanto/Own.lean proves it unique (`array_push_owned`, Patterns below) | same | same (a new tuple; in place on a list) | same | same | O(1) unique, O(n) shared | — | `perf.pushField` |
 | `array_set`, `array_modify` | O(1) unique, O(n) shared | O(n); `array_set` O(1) where Leanto/Own.lean proves it unique (`array_set_owned`); `array_modify` always O(n) | same | same | same | same | O(1) unique, O(n) shared; a bounds check or size read before the update does not keep it (its result borrows nothing); O(n) when the value reads the array | — | `perf.setField` |
 | `array_own` (Leanto/Own.lean: the private copy a loop or fold makes on entry, when nothing owned is passed in) | — (no copy) | O(n) per entry into the loop; none when the caller passes an array it owns (an owned variant, `pushGo_owned`) | same | same (a list, `rt.own`) | same | same | not used | — | `perf.pushCalls` |
+| `consume_arg`, `consume_ret` (TypeScript: a consuming entry point's arguments and result, Leanto/Own.lean `hostConsume`) | — | O(1): returns the value; a development build (`LEANTO_DEV=1`) adds a `WeakSet` lookup per argument and result | not used | not used | not used | not used | not used | — | |
 | `array_push_owned`, `array_set_owned`, `list_append_owned` | O(1), O(1), O(m) (unique) | O(1), O(1), O(m), in place | same | same (on the list) | same | same | not used | — | |
 | `list_rev_own`, `list_unrev` (Leanto/InPlace.lean: a list built by cons is held reversed in a private array, copied on entry into the loop and reversed back where it is returned) | — (no copy) | O(n) per entry and per return | O(n) | O(n) | O(n) | O(n) | not used | TS, Ruby, Python, Java, Go (only for a loop entered many times with a long list; one entry is linear overall) | |
 | `array_freeze` (the builder returned reversed, which Lean computes in O(n)); in Python also an owned array where ownership ends (Leanto/Own.lean, "Python") | — | O(1): the array itself | O(1) | O(n): `tuple(…)`, once where ownership ends (the next update would copy too); O(1) on a tuple | O(1) | O(1) | not used | — | |
@@ -131,6 +135,7 @@ how a value is shared rather than on the operation.
 | A structure's array field pushed to in a loop (`{ s with log := s.log.push x }`; Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) when moved | — | `perf.fieldPush` |
 | A field of a field pushed to in a loop (`{ o with inner := { o.inner with buf := o.inner.buf.push x } }`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique: `o.inner` is moved out of `o` while another field of `o` is still to be read (a partial move; liveness is by field path); was O(n), a clone | — | `perf.nestedField` |
 | A step function that updates its state's array, called in a loop (`s := step s i`: an owned variant, `step_owned`) | O(1) unique | O(1), in place | O(1) | O(1) | O(1) | O(1) | O(1) unique, as `array_set` | — | `perf.stepLoop` |
+| A state machine host code drives one call at a time (`s = step(s, e)`): an exported function never updates its arguments in place, so each call copies the arrays it updates; TypeScript's consuming entry point (`stepConsume`, guide.md) owns them | O(1) unique | O(n) per call through `step`; O(1) through `stepConsume`, in place (a `return` that puts an array it does not own in the result, a constant's, copies that array) | O(n) per call | O(n) per call | O(n) per call | O(n) per call | O(1) unique (moved) | — (`perf.hostStep` is Lean's loop in the other languages; the TS runner drives `stepConsume`) | `perf.hostStep` |
 | An array updated in place, then seen where nothing owns it (returned by a `@[leanto]` function, passed to a function that does not update it, stored, compared, captured) | O(1) | O(1): the array itself | O(1) | O(n) once: the list made a tuple (`array_freeze`, `freeze_fields`) | O(1) | O(1) | O(1) | — (once per escape; where it recurs in a loop, the next update copies everywhere) | |
 | A structure's array field updated while something else holds the old structure | O(n): copies | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.fieldShared` |
 | A map inserted into while something else holds it | O(n): copies | O(1): versions | O(1) | O(1) | O(1) | O(1) | O(n) | — | `perf.mapShared` |
@@ -143,7 +148,7 @@ how a value is shared rather than on the operation.
 | `toString` and JSON of a `Nat`/`Int` of d digits past 4300 (CPython's int ↔ str limit) | its bignum library's | the host's bignum conversion | the same | the host's in 500-digit chunks, divide and conquer, so the limit never applies (`rt.nat_repr`; a million digits ≈ 1 s each way) | the host's | the host's | the host's | — (no benchmark; bound request sizes) | |
 | A closure capturing a list, array or map | O(1) (one more reference) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) (`Arc` clone) | — | |
 | An exported (`@[leanto]`) function called by host code in a loop (`s = step(s, e)`) that updates an array of its argument | O(1) unique | O(n) per call: exported functions never update host values in place (Own.lean, "The boundary with host code") | O(n) | O(n) | O(n) | O(n) | O(1) when moved | TS, Ruby, Python, Java, Go | |
-| A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`; a canonical string per operation, about 4.6× a `bigint` key) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
+| A map key that is a structure, pair or enum | O(size of the key) to hash | O(size of the key) (`rt.ValueMap`: a hash and `==` generated per key type, from its declared fields; 100k inserts + lookups with `{x, y}` keys about 1.0–1.5× `bigint` keys, was 4.6–8×) | O(size) | O(size) | O(size) | O(size) | O(size · log n) | — | |
 | A string's positions walked with `get` and `next` (`if h : p = s.endPos then … else … p.next h`) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.posWalk` |
 | A string's positions walked with the `Option` and panicking forms (`p.get?`, `p.next?`, `p.get!`, `p.prev?`, `s.pos? off`, …: `Leanto.Impl` functions) | O(1) per step | O(1) per step (one UTF-8 copy of the string) | O(1) | O(1) | O(1) | O(1) | O(1): the functions borrow the string (`s: &str`, a parameter only read); was O(n), a clone per call | — | `perf.posOpt` |
 
@@ -158,16 +163,19 @@ parameters and of each runtime type is built once (a `LazyLock`) and cloned
 (`list_codec(nat_codec())`) is still built per call, and inside an encoder
 per encoded field value.
 
-In TypeScript, a `@[leanto]` function checks each `Nat` and `UIntN`
-argument on entry, and each such field of a structure argument
-(`rt.nat(qty, "qty")`, docs/typescript.md): O(1) per checked value per
-call, not a walk over lists. Measured (Node, the dev image): `perf.pushCalls`
-(`bin/test --perf`'s TypeScript row, through the exported `runPerf`)
-took 0.045/0.088/0.19/0.45 ms at 2000…16000 before and
-0.045/0.085/0.17/0.44 ms after, within noise; a call that does almost
-nothing (`Fixtures.Regress.lineTotal`, five checked values) went from
-about 24 ns to 64 ns, about 8 ns per check. Functions that generated
-code calls internally, and helpers, check nothing.
+In TypeScript, a `@[leanto]` function checks its arguments on entry
+(docs/typescript.md): by default O(1) per argument (every scalar, string,
+tag and field reachable without entering a list, array or map or a
+recursive part of a recursive type), about 3–8 ns per checked value.
+Measured (Node 24, the dev image, Fixtures/HostBoundary.lean): `dec(5n)`
+(one `Nat`) is within noise of the same body unchecked (5 ns against
+12 ns, both noise-bound); `firstSku(order)`, whose `Order` argument holds
+nine checked values (a list, two options, a structure of three fields),
+costs 30 ns against 7 ns unchecked, the same with 2 or 1000 items. With
+`rt.setArgChecks("deep")` the same call costs 100 ns with 2 items and
+47 µs with 1000: O(size of the arguments) per call, which is why it is not
+the default. Functions that generated code calls internally, and helpers,
+check nothing.
 
 In Ruby, a constant (a definition without parameters, such as a lookup
 table `def tbl : Array Nat := #[…]`) is computed once, as in Lean, and kept

@@ -78,6 +78,18 @@ call passes owned arguments has only its owned variant, under its own name.
 Values the generated code returns to the host may be arrays it updated in
 place before returning; it never updates them afterwards.
 
+So a state machine the host drives (`s = step(s, e)`, one call per event)
+copies its arrays on every call. With `hostConsume` (TypeScript), each
+exported function that would update an argument's arrays in place if it
+owned them also gets a *consuming* entry point, `stepConsume`: the variant
+with every array of every argument owned (the host promises that nothing
+else holds them and that it never uses the arguments again), behind a
+wrapper that copies the arrays of the result that variant does not own
+(a constant's, or one array in two places: rare) so that its result can be
+passed to a consuming function in turn. The wrapper marks the consumed
+arguments (`consume_arg`) and the result (`consume_ret`), which the runtime
+checks in a development build (TypeScript: `LEANTO_DEV=1`).
+
 ## Python
 
 Python's arrays are tuples, which cannot change. An owned array is a list
@@ -154,6 +166,21 @@ partial def seqPaths (te : TyEnv) (t : Ty) (depth : Nat := 8) : List Path :=
     match structFields te t with
     | some (_, fs) => fs.flatMap fun (f, ft) => (seqPaths te ft (depth - 1)).map (f :: ·)
     | none => []
+
+/-- `e` (a variable of type `t`) with the arrays at `paths` copied
+(`array_own`); `none` when a structure on the way cannot be rebuilt. -/
+partial def copyPaths (te : TyEnv) (e : Expr) (t : Ty) (paths : List Path) : Option Expr :=
+  if paths.isEmpty then some e
+  else if paths.contains [] then some (.prim "array_own" [e])
+  else do
+    let (n, fs) ← structFields te t
+    let ctor ← te.ctors[n]?
+    let args ← fs.mapM fun (f, ft) =>
+      let sub := paths.filterMap fun p => match p with
+        | g :: rest => if g == f then some rest else none
+        | [] => none
+      return (f, ← copyPaths te (.field e f) ft sub)
+    return .construct n ctor args
 
 /-! ## Places and liveness -/
 
@@ -278,6 +305,10 @@ structure Ctx where
   /-- Python: an owned array is a list, which must never reach anything that
   does not own it (see "Python" above): freeze it where ownership ends. -/
   freeze : Bool := false
+  /-- A consuming entry point's variant (`hostConsume`): the function's
+  result type. Each `return` copies the arrays of the result it does not
+  own, so the caller owns them all. -/
+  copyRet : Option Ty := none
 
 structure St where
   owned : List Own := []
@@ -665,7 +696,7 @@ partial def foldE (op : String) (acc : String) (t : Ty) (ps : List (String × Ty
     let owned := h.map fun (p, o) => ({ var := acc, path := p, origins := o } : Own)
     let tys := ((acc, t) :: ps).foldl (fun m (n, ty) => m.insert n ty) save.tys
     set { save with used := save.used, owned, rets := [], conts := [], tys, keep := h.map (fun (pr : Path × List Nat) => pr.1), pre := [] }
-    let (b, _) ← block body [] []
+    let (b, _) ← withReader ({ · with copyRet := none }) (block body [] [])
     body' := b
     let backs := (← get).rets
     let h' : Res := h.filterMap fun (p, o) =>
@@ -695,7 +726,7 @@ partial def lambdaE (ps : List (String × Ty)) (r : Ty) (b : List Stmt) : M Expr
   let save ← get
   let tys := ps.foldl (fun m (n, ty) => m.insert n ty) save.tys
   set { save with owned := [], rets := [], conts := [], tys, keep := [], pre := [] }
-  let (b', _) ← block b [] []
+  let (b', _) ← withReader ({ · with copyRet := none }) (block b [] [])
   let s ← get
   set { save with used := s.used, next := s.next, calls := s.calls }
   return .lambda ps r b'
@@ -760,6 +791,17 @@ partial def stmt (st : Stmt) (la head : Live) : M (List Stmt × Bool) := do
       let r := r.filter fun (p, _) => keep.contains p
       modify fun s => { s with rets := s.rets ++ [r] }
       return (pre ++ [.return_ e''], false)
+    if let some t := (← read).copyRet then
+      -- every array of the result owned: those it holds already (their
+      -- copies made), the others copied here
+      for (_, o) in r do markUsed o
+      let te := (← read).te
+      let missing := (seqPaths te t).filter fun p => !r.any (·.1 == p)
+      if !missing.isEmpty then
+        let tmp := s!"ret{← fresh}"
+        if let some c := copyPaths te (.var tmp) t missing then
+          modify fun s => { s with rets := s.rets ++ [(seqPaths te t).map (·, [always])] }
+          return ([.let_ tmp t e', .return_ c], false)
     modify fun s => { s with rets := s.rets ++ [r] }
     return ([.return_ e'], false)
   | .if_ c t e =>
@@ -1002,11 +1044,51 @@ partial def ctorsE (acc : Std.HashMap Name String) : Expr → Std.HashMap Name S
   | .lambda _ _ b => (exprsOf b).foldl ctorsE acc
   | _ => acc
 
+/-- Every array place of every parameter: the key of a consuming entry point. -/
+def fullKey (te : TyEnv) (f : FnDecl) : Key := f.params.map fun (_, t) => seqPaths te t
+
+/-- The places of a value `e` of type `t`, through structure fields and pairs,
+whose type is one of `tys`: where a consuming function's result may hold one
+of its arguments unchanged (`consume_ret` clears their marks). -/
+partial def placesOfType (te : TyEnv) (tys : List Ty) (e : Expr) (t : Ty) (depth : Nat := 4) : List Expr :=
+  let here := if tys.contains t then [e] else []
+  if depth == 0 then here else
+  here ++ match t with
+    | .prod a b => placesOfType te tys (.prim "prod_fst" [e]) a (depth - 1) ++
+        placesOfType te tys (.prim "prod_snd" [e]) b (depth - 1)
+    | _ => match structFields te t with
+      | some (_, fs) => fs.flatMap fun (f, ft) => placesOfType te tys (.field e f) ft (depth - 1)
+      | none => []
+
+/-- The consuming entry point of exported `f` (`hostConsume`): its arguments
+marked consumed, the owned variant `variant` called, and the arrays of the
+result that the variant does not own (`owned`) copied. -/
+def consumeWrapper (te : TyEnv) (f : FnDecl) (name variant : Name) (cons : Key) (owned : List Path) :
+    Option FnDecl := do
+  let names := f.params.map (·.1)
+  let res := (List.range (names.length + 1)).map (fun i => if i == 0 then "result" else s!"result{i}")
+    |>.find? (!names.contains ·) |>.getD "result_"
+  let label := match name with
+    | .str _ s => s
+    | n => n.toString
+  let consumed := (f.params.zip (cons ++ List.replicate f.params.length [])).filter (!·.2.isEmpty) |>.map (·.1)
+  let args := f.params.map fun (n, t) =>
+    if consumed.contains (n, t) then .prim "consume_arg" [.var n, .lit (.str s!"{label}: {n}")] else Expr.var n
+  let missing := (seqPaths te f.ret).filter (!owned.contains ·)
+  let copied ← copyPaths te (.var res) f.ret missing
+  let (pre, out) := if missing.isEmpty then ([], res) else ([Stmt.let_ s!"{res}_" f.ret copied], s!"{res}_")
+  let marks := (placesOfType te (consumed.map (·.2)) (.var out) f.ret).filter fun | .var _ => false | _ => true
+  return { f with
+    name, exported := true, requires := f.requires,
+    doc := some s!"Lean: `{f.name}`, consuming {", ".intercalate ((f.params.zip cons).filterMap fun ((n, _), c) => if c.isEmpty then none else some s!"`{n}`")}: its arrays are updated in place, so pass a value nothing else holds and never use it, or an array read from it, again",
+    body := [.let_ res f.ret (.call variant args)] ++ pre ++ [.return_ (.prim "consume_ret" (.var out :: marks))] }
+
 /-- The pass (TypeScript, Ruby, Java and Go; Python with `freeze`).
 `sharedConsts`: the backend computes each constant (a function without
 parameters) once and shares its value (Ruby), so no caller owns a
 constant's result. -/
-def run (mods : Array Module) (freeze := false) (sharedConsts := false) : Array Module := Id.run do
+def run (mods : Array Module) (freeze := false) (sharedConsts := false) (hostConsume := false) :
+    Array Module := Id.run do
   let allFns := mods.toList.flatMap (·.fns)
   let mut te : TyEnv := {}
   for m in mods do
@@ -1035,8 +1117,12 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) : Array 
       if new != old then
         changed := true
         ctx := { ctx with consumable := ctx.consumable.insert f.name new }
-    -- every variant reachable from the functions as they are
-    let mut work : List (Name × Key) := allFns.map fun f => (f.name, f.params.map fun _ => [])
+    -- every variant reachable from the functions as they are (and, with
+    -- `hostConsume`, each exported function's consuming variant)
+    let consumeRoots : List (Name × Key) := if !hostConsume then [] else
+      allFns.filterMap fun f =>
+        if f.exported && !(ctx.consumable.getD f.name []).all (·.isEmpty) then some (f.name, fullKey te f) else none
+    let mut work : List (Name × Key) := allFns.map (fun f => (f.name, f.params.map fun _ => [])) ++ consumeRoots
     let mut seen : Std.HashSet String := {}
     results := {}
     while !work.isEmpty do
@@ -1082,8 +1168,22 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) : Array 
     return seen
   -- reachable variants now (key strings)
   let mut live : Std.HashSet String := {}
+  let consumers : List FnDecl := if !hostConsume then [] else
+    allFns.filter fun f => f.exported && !(ctx.consumable.getD f.name []).all (·.isEmpty)
+  -- each consuming variant with each `return` copying what it does not own
+  -- (a constant's array, one array in two places): when that changes it, a
+  -- hidden function of its own (`step_consume`), so that other callers of
+  -- the variant do not copy
+  let copying : Std.HashMap Name Result := consumers.foldl (init := {}) fun m f =>
+    let rc := analyze { ctx with copyRet := some f.ret } f (fullKey te f)
+    match results.get? (keyStr f.name (fullKey te f)) with
+    | some (_, _, r) => if bodyEq rc.body r.body then m else m.insert f.name rc
+    | none => m
   let mut work : List String := (allFns.filter fun f => f.exported || !wasReachable.contains f.name).map
-    fun f => keyStr f.name (f.params.map fun _ => [])
+    (fun f => keyStr f.name (f.params.map fun _ => [])) ++ consumers.flatMap fun f =>
+      match copying[f.name]? with
+      | some rc => rc.calls.map fun (g, k) => keyStr g k
+      | none => [keyStr f.name (fullKey te f)]
   while !work.isEmpty do
     let ks := work.head!
     work := work.tail!
@@ -1121,6 +1221,41 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) : Array 
         names := names.insert ref n
         out := out ++ [{ f with name := n, body := r.body, exported := false }]
     newFns := newFns.insert f.name out
+  -- consuming entry points (`hostConsume`): `stepConsume`, where the
+  -- consuming variant is not the function itself (it updates in place)
+  let mut wrappers : Std.HashSet Name := {}
+  for f in consumers do
+    let some (_, _, r) := results.get? (keyStr f.name (fullKey te f)) | continue
+    -- no update in place: nothing to gain
+    if bodyEq r.body (orig f) then continue
+    let base := match f.name with
+      | .str p s => fun (sfx : String) => Name.str p (s ++ sfx)
+      | n => fun (sfx : String) => Name.str n sfx
+    let fresh (n0 : Name) (mk : Nat → Name) : Name := Id.run do
+      let mut n := n0
+      let mut i := 2
+      while usedNames.contains n do
+        n := mk i
+        i := i + 1
+      return n
+    -- the variant with each `return` copying what it does not own (a
+    -- constant's array, one array in two places): its own hidden function
+    -- when that changes it, so other callers of the variant do not copy
+    let mut vname := f.name
+    let mut owned := r.ret
+    if let some rc := copying[f.name]? then
+      vname := fresh (.str f.name "consume") fun i => .str f.name s!"consume{i}"
+      owned := rc.ret
+      usedNames := usedNames.insert vname
+      newFns := newFns.insert f.name ((newFns.getD f.name []) ++ [{ f with name := vname, body := rc.body, exported := false }])
+    else
+      let some v := names[variantRef f.name (fullKey te f)]? | continue
+      vname := v
+    let n := fresh (base "Consume") fun i => base s!"Consume{i}"
+    let some w := consumeWrapper te f n vname (ctx.consumable.getD f.name []) owned | continue
+    usedNames := usedNames.insert n
+    wrappers := wrappers.insert n
+    newFns := newFns.insert f.name ((newFns.getD f.name []) ++ [w])
   -- the modules
   let rename (f : FnDecl) : FnDecl := { f with body := renameCallsB names f.body }
   let fnsOut : Std.HashMap Name (List FnDecl) := newFns.fold (fun acc n fs => acc.insert n (fs.map rename)) {}
@@ -1135,7 +1270,7 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) : Array 
   return mods.map fun m =>
     let fs := m.fns.flatMap fun f => fnsOut.getD f.name []
     let newNames := fs.filterMap fun f => if m.fns.any (·.name == f.name) then none else some f.name
-    let hidden := m.hidden ++ newNames
+    let hidden := m.hidden ++ newNames.filter (!wrappers.contains ·)
     let shared := m.shared ++ newNames.filterMap fun n =>
       match (users.getD n []).filter (· != m.name) with
       | [] => none

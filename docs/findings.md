@@ -68,6 +68,59 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   `tests/vectors/*.lean` and every `.olean.hash` of leanto and dev/ is
   unchanged (conservative: Fixtures import all of `Leanto`, so any change to
   the compiler regenerates them).
+- **TypeScript at the host boundary: key types and argument checks
+  (2026-12-06, TS audit #3, #15, #18).** Value-keyed maps hashed
+  `Object.keys(v)`, so a key with an extra property (legal by structural
+  typing) was another key while generated `==` said equal. The map can't
+  know the key's type, but generated code does at every map operation: the
+  backend now finds the key type (a small `typeOf` over locals, fields,
+  calls and map operations; Lower rejects type-parameter keys, so it is
+  always concrete; in Fixtures only two string-literal keys went untyped,
+  which need nothing) and passes a `KeyFn` written per key type (`$key_T`,
+  `{ hash, eq }` from the declared fields). A map built by the host with
+  `rt.mapOf` is indexed by `keyOf` strings until generated code first gives
+  it a `KeyFn`, then indexed again once; two entries that collide then are
+  refused with a `TypeError`, since nothing says which value Lean would
+  keep. Measured: canonical strings per key (`'{"x":1n,"y":2n}'`) cost 166 ms
+  for 100k inserts + lookups in a bare `Map`, short ones 96 ms, a numeric
+  hash with a generated `eq` 28 ms (a `bigint`-keyed `Map`: 41 ms); the
+  generated `ptMap` went from 8× `natMap` to 1.0–1.5×. Argument checks: a
+  check function per argument type (`$chk_T`) replaces the top-level-only
+  `rt.nat`/`rt.uint` calls. Building path strings per field per call
+  (`p + ".x"`) cost more than the checks (firstSku: 64 ns over 7); passing
+  the path in two parts joined only on error, a char-code loop instead of
+  `isWellFormed` for short strings (20 → 10 ns) and `BigInt.asUintN` instead
+  of `1n << BigInt(bits)` (28 → 7 ns) brought a nine-value argument to
+  23 ns. Walking list elements is O(n) per call (47 µs for 1000 items),
+  which turns a host loop over an O(1) function quadratic, so it is opt-in
+  (`rt.setArgChecks("deep")`); a `default: return rt.badTag(…)` in every
+  union/enum `switch` makes an unchecked element with a bad tag a named
+  error anyway.
+- **Go: checking what the host passes in (2026-12-06).** audit/go G10,
+  G11, G14, G17, G18, G19. Exported functions now check strings, runes,
+  `nil` unions and `Nat53`/`Int53`, nested, and copy slices their result
+  may keep; to keep calls inside generated code free of the check, an
+  exported function that needs it is a wrapper over an unexported
+  implementation, which calls from the same package use. Measured
+  (`Tree.full 4 8`, 87,381 nodes, arm64): the check of a tree is 2.4 ms
+  (27 ns a node) and allocates nothing, against 2.8 ms for `Tree.depth`
+  itself. The first version allocated 4 MB per check: a type switch arm
+  returning its binder `v` boxes a new interface value, so the check must
+  return the original `x` when nothing changed. gofmt splits a one-line
+  function literal that holds another literal or runs past about 100
+  characters, so the helpers take `func(T, string) T` and are passed by
+  name instead of wrapped in literals. Recursion left on the goroutine's
+  stack counts its depth and hops to a new goroutine every 4,096 calls
+  (Go's stack overflow is a fatal error, not a panic, and its 1 GB limit is
+  per goroutine): about 10% on a wide tree, and on a 20,000-deep path the
+  new goroutines' stack growth costs about 70 ns a level against a stack
+  already grown; 900,000 levels deep returns Lean's answer in 0.9 s.
+  Enums became structs with an unexported tag (the zero value is the first
+  constructor): no conversion makes an invalid one, which removes their
+  check. Name collisions: an error for a function named like a type would
+  have rejected `Examples.RaftKit.audit` and six fixtures, so it is a
+  rename (`AuditFn`) with a warning instead, and numbering follows the Lean
+  names, not declaration order.
 - **The corpus is incremental (2026-12-06).** bin/corpus caches every
   step under the SHA-256 of its inputs (corpus/cache.mjs). Measured on 2
   cores (aarch64): cold, as 4 sequential shards, 596+592+636+634 s; warm
@@ -85,6 +138,69 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   for any leanto change is the regeneration (~1200 gen runs), not the
   checkers, so a one-backend rerun needs shards or more cores to get well
   under 10 minutes.
+- **Consuming entry points for host-driven state machines (2026-12-06).**
+  A host loop `s = step(s, e)` was quadratic in TypeScript (TS audit #10:
+  17 / 46 / 584 / 2,875 ms at 4k / 8k / 16k / 32k events), since an exported
+  function owns nothing on entry. With `hostConsume` (TypeScript only),
+  Own.lean also roots, for each exported function whose `consumes` is not
+  empty, the variant with *every* array of every argument owned (not only
+  the consumed ones: then a passed-through array stays owned in the result),
+  and TS exports it behind `stepConsume`: 0.22 / 0.40 / 0.79 / 1.49 ms.
+  Lesson: an owned variant's result is not necessarily owned everywhere (a
+  constant's array, one array in two fields), and a host chaining consuming
+  calls needs it to be. Copying the unowned places in the wrapper is
+  correct but copies on *every* call when only one branch returns a
+  constant (`stepReset`, its `0` event), since the summary is the
+  intersection over all `return`s; so the variant is analysed once more
+  with `copyRet`, which copies at each `return` only what that return does
+  not own, and becomes a hidden function of its own (`stepReset_consume`)
+  only when that changes it. A development build's reuse check
+  (`LEANTO_DEV=1`) marks consumed arguments in a `WeakSet`; two traps: an
+  argument returned unchanged (`if e == 0 then s`, also inside a pair) is
+  the caller's again, so the result and its argument-typed places
+  (`placesOfType`) are unmarked; and an array argument updated in place and
+  returned is the same object as the stale reference, so the dev build
+  hands the function a copy. Under `LEANTO_DEV=1` the loop is still linear
+  for structure states (1.9 / 4.8 / 8.6 / 16.8 ms).
+- **Generated maps and Node's deep equality (2026-12-06).** A `PMap` kept
+  its entries in private fields, so `assert.deepStrictEqual` saw two
+  objects with no own properties and called any two maps equal (TS audit
+  #6). `extends Map` is unsound here: an update hands the newest version
+  the `Map` and leaves old versions undo notes, so an old version's own
+  `Map` storage would hold newer entries (`structuredClone` would copy
+  them) unless every update copied. What Node's deep equality reads is own
+  enumerable properties, and a getter on each instance costs about 200 ns
+  per map version (`Object.defineProperty`, or an object literal with a
+  getter: 600 ns), doubling `mapInsert`. A `Proxy` created in the
+  constructor and stored in a plain field (`contents`) costs about 20 ns:
+  its `ownKeys`/`get` traps produce `entries`, a host `Map` of the
+  version's entries, only when something reads it. Node then compares two
+  maps entry by entry, order-insensitive, object keys by value, old
+  versions included, and `structuredClone` throws `DataCloneError` (a
+  `Proxy` cannot be cloned) instead of returning `{}`. Measured with 100k
+  `mapInsert`s (median of 5): overwriting 10 keys 23.8 → 25.8 ms, a
+  growing map 68 → 82 ms (noisy: 71–94), lookups unchanged.
+- **Go big numbers kept as words, in place (2026-12-06).** `rt.Nat` and
+  `rt.Int` kept a value ≥ 2^64 as big-endian bytes in a string, so every
+  operation built two `big.Int`s (copy + `SetBytes`) and copied the result
+  back (`Bytes()` + `string`): 40× slower than `math/big`, 1,000× the
+  allocation (audit/go G15). The string now holds the memory of the
+  normalized `[]big.Word` (`unsafe.String`/`unsafe.Slice`), which is still
+  one representation per value, so `==` and map keys work unchanged; an
+  operand is a `big.Int` viewed over it with `SetBits` (math/big never writes
+  an operand, and a fresh result never aliases one) and a result's words
+  become the new string. Only strings made that way are viewed (word
+  alignment). `Int` keeps its sign in `small` (±1) so the words stay aligned,
+  and `ToInt`/`NatAbs` share a big magnitude between `Nat` and `Int`. A
+  result whose buffer is much larger than its words (a small difference of
+  big numbers) is copied, so it cannot pin the buffer. Two traps on the way:
+  a `[2]big.Word` stack buffer for small operands escapes (math/big's
+  parameters leak to the heap) and cost two allocations per call even when
+  unused; and `bin/gen --help` runs `bin/gen`. Fibonacci(20,000) now costs
+  what `math/big` costs with a new result per `Add`: one allocation per
+  operation, the price of immutability. Checked with `-d=checkptr` and
+  `-race` against math/big on ±2^31..2^200 boundaries (not run on a 32-bit
+  target; it compiles for arm and 386).
 - **Generated code is no longer committed (2026-12-06).** The trees under
   `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
   Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and

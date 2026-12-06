@@ -32,7 +32,7 @@ default), brisk-crane's in-place updates (38 aliasing shapes + host values passe
 prototype pollution through the codecs (none possible), and declaration emit with
 `isolatedDeclarations` (clean; no `any` in the `.d.ts` surface).
 
-## Status (2026-12-05)
+## Status (2026-12-05; #3, #15, #18 on 2026-12-06)
 
 Fixes on main after this report, one commit per finding (`git log --grep "TS audit #"`): the last
 column of the table below says **fixed**, **partly** or **not**, and docs/findings.md (2026-12-05,
@@ -49,7 +49,7 @@ here; **suspected** = read in the code, not run.
 |---|---|---|---|
 | 1 | crash, type | Partial application of a function value prints as a call with too few arguments (`List.eraseDups` crashes on every type) | confirmed; **fixed** (Lower `applyVar`, all six; Fixtures/Partial.lean) |
 | 2 | wrong | Field and constructor names renamed in TS (`δ`→`d`, `x'`→`x_`, `_hidden`→`hidden`, `__proto__`→`proto__`) but not in Lean's JSON: codecs reject Lean's output | confirmed; **fixed** (IR `Field.json`/`Ctor.json`, all six codecs; Fixtures/JsonNames.lean) |
-| 3 | wrong, type | Value-keyed maps break at the host boundary: a host `new Map`, or a key with an extra property (legal by structural typing, no cast), silently misses or duplicates keys | confirmed; **partly**: `rt.HashMap` brand + `TypeError` on a host `Map` with object keys; a key with an extra property still differs |
+| 3 | wrong, type | Value-keyed maps break at the host boundary: a host `new Map`, or a key with an extra property (legal by structural typing, no cast), silently misses or duplicates keys | confirmed; **fixed**: `rt.HashMap` brand + `TypeError` on a host `Map` with object keys; keys compare by a hash and `==` generated per key type from its declared fields (`$key_T`, 2026-12-06), so a key with an extra property is the same key; a host `rt.mapOf` holding two keys that differ only in extra properties is a named `TypeError` (tests/ts/hostboundary.test.ts) |
 | 4 | perf (DoS) | rustic-crow `strFindStr` is O(n·m) on non-ASCII strings: 2.3 s vs Lean's 1.1 ms at 80 KB | confirmed (merged); **fixed** (TS; Java's search is still O(n·m)) |
 | 5 | perf (memory) | Keeping an old version of a map retains every later update (`PMap` undo chain): +36 MB per 100k updates of a 10-key map | confirmed; **fixed** (TS; Ruby/Python/Java/Go PMaps not) |
 | 6 | ergo (test integrity) | Generated maps are opaque to host tools: `assert.deepStrictEqual` says any two maps are equal, `structuredClone` gives `{}`, `instanceof Map` is false | confirmed; **partly**: `rt.mapEquals`/`rt.valueEquals`/`rt.toMap`, documented; `PMap` is not a `Map` |
@@ -61,10 +61,10 @@ here; **suspected** = read in the code, not run.
 | 12 | type | Generic exported functions accept nullable type arguments that change their meaning (`lastOf<bigint \| null>`, `lastOf<undefined>`) | confirmed (merged; documented for `Option`) |
 | 13 | perf (memory) | rustic-crow's module-level UTF-8 cache retains the last strings and their copies: ~200 MB after four 20 MB searches | confirmed (merged); **fixed** |
 | 14 | type | `break;` after `while (true)` fails `allowUnreachableCode: false` | confirmed; **fixed** (tests/ts/tsconfig.json has the strictest settings) |
-| 15 | ergo | No runtime guard at the boundary: `number` for `bigint` throws deep inside or returns a `number`; out-of-range `UIntN`, negative `Nat`, lone surrogates, invalid union tags flow through | confirmed (partly documented); **partly**: `rt.uint`, `rt.str`, documented; no dev-mode argument check, no default arm for a bad tag |
+| 15 | ergo | No runtime guard at the boundary: `number` for `bigint` throws deep inside or returns a `number`; out-of-range `UIntN`, negative `Nat`, lone surrogates, invalid union tags flow through | confirmed (partly documented); **fixed** (2026-12-06): every `@[leanto]` function checks its arguments on entry (`$chk_T`: types, `Nat` sign, `UIntN`/`Fin` range, lone surrogates, tags, through structures, options, pairs and union payloads; O(1) per argument), `rt.setArgChecks("deep")` adds list/array/map elements; every union/enum `switch` has `default: return rt.badTag(…)`. Not by default: scalars inside lists (documented). `keep(xs)` aliasing is not addressed |
 | 16 | perf | Tree-shaking keeps `PMap`, `ValueMap`, `keyOf` (and on merged, `new TextEncoder()` at import) in a bundle that uses only `natSub` | confirmed; **fixed** (cheap part: maps and UTF-8 codecs drop out of a bundle) |
 | 17 | ergo | Codec edge cases: `uintCodec` parses a 1 MB digit string before its range check and echoes all of it in the error; `decodeTag` accepts an inherited `tag` | confirmed; **fixed** (length check, `hasOwn`, hoisted `rt.uint8Codec`…) |
-| 18 | perf | Structure keys (`ValueMap`) cost ~4.6× bigint keys (stringified key per operation) | confirmed (constant factor); **not** (constant factor, documented; wants a per-type key function, as #3) |
+| 18 | perf | Structure keys (`ValueMap`) cost ~4.6× bigint keys (stringified key per operation) | confirmed (constant factor); **fixed** (2026-12-06, with #3): a generated hash and `==` per key type; `ptMap` vs `natMap` (100k inserts + lookups) 1.0–1.5× (was 4.6×, 8× on this box) |
 | 19 | style | Readability of generated code: `X_LegacyRangeForInLoop` helpers with `Range` objects instead of `for`, compiler temporaries (`x53`, `y2`), panic messages concatenated at runtime, redundant spread fields | confirmed; **not** |
 | — | known | Tree recursion and mutual recursion overflow at 10^5 (documented in limitations.md) | confirmed, documented |
 
@@ -139,6 +139,7 @@ here; **suspected** = read in the code, not run.
 - **Repro:** `hostmaps.test.ts`. Map `a` holds `{1,2}→1` and map `b` holds `{9,9}→2`. `assert.deepStrictEqual(a, b)` passes and `notDeepStrictEqual` throws. `structuredClone(a).size` is `undefined`, `a instanceof Map` is `false`, `JSON.stringify(a)` is `{}`, and `new Map(a).get({x:1n,y:2n})` is `undefined`.
 - **Cause:** `PMap` (`runtime.ts:401`) keeps its entries in private fields and does not extend `Map`, so Node's deep equality sees two objects with no own properties. Host test suites comparing generated maps pass when they should fail.
 - **Fix:** make `PMap extends Map` and keep the newest version's entries in the `Map` itself (old versions materialize into their own `Map` storage). Or at least export `rt.mapEquals`/`rt.toMap` and document that `deepStrictEqual` cannot compare generated maps.
+- **Status (2026-12-06): fixed** for `deepStrictEqual`, `deepEqual` and `JSON.stringify`; `structuredClone` now throws. `extends Map` is unsound with versions: an old version's own `Map` storage would hold the newest entries (or cost O(n) per update to keep), so `structuredClone` would copy wrong entries. Instead every `PMap` has one own property, `contents`, a `Proxy` whose one property `entries` is a host `Map` of that version's entries, made when read: Node's deep equality compares two maps by entries (any order, object keys by value, old versions too), and `structuredClone` throws `DataCloneError` instead of returning `{}`. `toJSON` writes `[[k, v], …]` (a set `[k, …]`). About 20 ns per map version (+8% on `mapInsert`), nothing on reads. `instanceof Map` is still false. Tests: `tests/ts/maptools.test.ts`.
 
 ### 7. `USize` does not wrap
 
@@ -163,6 +164,7 @@ here; **suspected** = read in the code, not run.
 - **Repro:** `perf.test.ts`. A host loop `s = step(s, e)` over `@[leanto] def step (s : St) (e : Nat) : St := { s with log := s.log.push e, … }` takes 15 / 37 / 452 / 2339 ms at 4k / 8k / 16k / 32k events (exponent 2.4). The same loop inside Lean (`steps`) takes under 1 ms. The exported `step` is `{ log: [...s.log, e], … }`, and the owned variant `step_owned` is not exported.
 - **Cause:** by design (`Own.lean` §"The boundary with host code"): an exported function never assumes it owns its arguments. But this is the usual way an app uses a state machine (one event per request or message), and the limitations page lists it only indirectly.
 - **Fix:** export the owned variant under a documented name (`step_consume(s, e)`: "s must not be used afterwards"), or accept an option object. Also state this cost in docs/costs.md "Patterns" ("an exported function called in a host loop: O(n) per call").
+- **Status (2026-12-06): fixed.** Each exported function that would update an argument's arrays in place if it owned them has a consuming entry point `stepConsume` (Own.lean `hostConsume`: the variant with every argument array owned; a `return` that holds an array it does not own, such as a constant's, copies it, so results chain). 4k/8k/16k/32k events: 0.22 / 0.40 / 0.79 / 1.49 ms (was 17 / 46 / 584 / 2,875 ms through `step`). `LEANTO_DEV=1` records consumed arguments in a `WeakSet` and throws `rt.ConsumedError` on reuse. `perf.hostStep` (`bin/test --perf`), `tests/ts/consume.test.ts`, `tests/ts/consume-dev.test.ts`; docs/guide.md "Driving a state machine from host code".
 
 ### 11. Identifier collisions emit non-compiling TS
 

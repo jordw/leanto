@@ -240,23 +240,39 @@ hit the first two items below.
   `rt.HashMap<K, V>`, which only generated code and `rt.mapOf`,
   `rt.mapOfList` and `rt.setOfList` make: a host `new Map(...)` does not
   type-check, and with structure or pair keys a lookup throws a
-  `TypeError` (a host `Map` compares object keys by identity). A key object
-  must have exactly its type's fields: one with an extra property (which
-  TypeScript's structural typing allows without a cast) is a different key
-  to the map, while generated `==` ignores the extra property.
-- **Unchecked host values (TypeScript):** generated functions trust their
-  arguments' types. A `number` where a `bigint` is expected, a negative
-  `Nat`, an out-of-range `UInt8`, a string with a lone surrogate or an
-  unknown union tag (all possible through `any` or JSON read without the
-  codecs) give wrong results or exceptions inside, not a clear error at the
-  boundary. Decode untrusted JSON with the generated codecs, which check
-  all of these; `rt.nat`/`rt.int` convert host numbers.
-- **Maps in host tests (TypeScript):** a map from generated code is not a
-  `Map` and keeps its entries private, so `assert.deepStrictEqual` says any
-  two are equal (a test comparing them passes when it should fail), and
-  `structuredClone` and `JSON.stringify` give `{}`. Compare them with
-  `rt.mapEquals` / `rt.valueEquals`, or convert with `rt.toMap`
-  ([typescript.md](typescript.md)).
+  `TypeError` (a host `Map` compares object keys by identity). Keys compare
+  by their type's declared fields (a generated hash and `==` per key type),
+  so a key object with an extra property, which TypeScript's structural
+  typing allows without a cast, is the same key, as Lean's `==` says. One
+  case is refused rather than guessed at: a map the host built with
+  `rt.mapOf` that holds two keys differing only in extra properties (one
+  key to Lean, two entries to the host) throws a `TypeError` when generated
+  code first uses it, since nothing says which value Lean would keep.
+- **Host values at the boundary (TypeScript):** every `@[leanto]` function
+  checks its arguments on entry and throws a `TypeError` or `RangeError`
+  naming the argument and path (`leanto: o.first.qty: expected a natural
+  number, got -4`) for a value no Lean value is like: a `number` where a
+  `bigint` is expected, a negative `Nat`, an out-of-range `UIntN` or
+  `Fin n`, a string with a lone surrogate, an unknown union or enum tag, a
+  missing field. By default the check is O(1) per argument: it covers
+  fields of structures (nested ones too), options, pairs and union
+  payloads, but not the elements of lists, arrays and maps nor the
+  recursive parts of recursive types, which would cost a walk over the
+  value on every call. `rt.setArgChecks("deep")` checks those too (for
+  tests and development). Independently, a `match` on a union or enum
+  value whose tag is none of its constructors throws a `TypeError`
+  (`rt.badTag`) instead of falling through, so an unchecked list element
+  with a bad tag is still a named error. What stays unchecked by default
+  are scalars inside lists, arrays and maps (a `number` element can then
+  throw a plain `TypeError: Cannot mix BigInt` inside, or a negative `Nat`
+  element compute a result Lean cannot); decode untrusted JSON with the
+  generated codecs, which check everything, or turn on deep checks.
+- **Maps in host code (TypeScript):** a map from generated code is not a
+  `Map` (`instanceof Map` is false, and it has one own property,
+  `contents`). `assert.deepStrictEqual` compares two by their entries, but
+  `structuredClone` throws a `DataCloneError` (clone `rt.toMap(m)`), and
+  `JSON.stringify` throws on `bigint` keys or values, as for any `bigint`
+  (encode with the generated codecs) ([typescript.md](typescript.md)).
 - **Library functions real code meets often that are rejected** (with a
   located error, never translated approximately): `Nat.gcd`/`lcm`,
   `Nat.log2` (so `Nat.sqrt`), `Nat.pred`, `Int.tdiv`/`tmod`/`fdiv`/`fmod`,
@@ -293,16 +309,22 @@ hit the first two items below.
     is `rt.InvalidValueError`: a Lean `String` cannot hold one, and the
     decoders reject it too.
 - **Go host values** ([guide.md](guide.md#go-values-the-host-makes)):
-  enums are `string` types and unions interfaces, so a conversion
-  (`Color("purple")`) or a zero value (a union field left `nil`) is no Lean
-  value; generated code panics with `*rt.InvalidValueError` when it meets
-  one. Strings and runes from the host must be valid UTF-8 and scalar
-  values (not checked on entry). Slices passed in are kept, not copied.
-  `==` on maps compares versions. Exported names that collide are
-  numbered (`FooBar2`). Recursion through a lambda stays on the
-  goroutine's stack and ends the process (Go's stack limit is not a panic)
-  around 10^6–10^7 levels deep; tree recursion over a recursive type and
-  mutual recursion run as a loop past a depth of 200.
+  enums are sealed structs (no conversion makes a value that is no
+  constructor; the zero value is the first constructor); exported
+  functions check strings, runes, `nil` unions and `Nat53`/`Int53` in
+  their arguments, nested too, and panic with `*rt.InvalidValueError`
+  naming the argument, but do not look under a type parameter; the check
+  is O(size of the argument) on every call from the host. Slices are
+  copied on entry only when the result may keep them. `rt.HashMap` is not
+  comparable. Colliding exported names are renamed deterministically
+  (`AuditFn`, `Shape_Circle`, `FooBar2` in Lean-name order) with a
+  warning. Recursion left on the goroutine's stack continues on a new
+  goroutine every 4,096 calls and panics with `*rt.DepthError` past
+  `rt.MaxDepth` (1,000,000) instead of ending the process; a chain of
+  closures that escaped the calls that made them counts as deep. A chain
+  of closures calling closures (no generated function in a cycle, such as
+  a continuation built in a loop and then applied) is not counted and can
+  still exhaust the stack.
 
 ### Ruby
 
@@ -381,10 +403,15 @@ language. Where the generated code still grows faster than the Lean
 - in Rust, an array `set` whose index reads the array, and a list tail
   taken in a `match` whose other branch returns the list;
 - a state machine host code drives one call at a time (`s = step(s, e)`
-  from TypeScript, Ruby, Java or Go): an exported function never updates
-  its arguments in place, so each call copies the arrays it updates, O(n)
-  per call where Lean's own loop is O(1). Keep the loop in Lean (a
-  `@[leanto]` function over a list of events) when the state is large.
+  from Ruby, Python, Java or Go): an exported function never updates its
+  arguments in place, so each call copies the arrays it updates, O(n) per
+  call where Lean's own loop is O(1). Keep the loop in Lean (a `@[leanto]`
+  function over a list of events) when the state is large. TypeScript has
+  consuming entry points (`s = stepConsume(s, e)`, O(1) per call), which
+  rely on the caller never using a consumed value again: a development
+  build (`LEANTO_DEV=1`) catches one passed to a consuming function again,
+  not other reads of it ([guide.md](guide.md), "Driving a state machine
+  from host code").
 
 [costs.md](costs.md) has every operation's cost in each language;
 [findings.md](findings.md) the measurements.
