@@ -66,24 +66,15 @@ fi
 
 core() {
   # Every language is generated from one root, Fixtures (the test inputs and
-  # the Examples), so each gets one tree: tests/<lang>/gen.
-  echo "== gen: Core IR, Fixtures in every language, vectors"
-  mkdir -p tests/ir
-  devpkg lake exe leanto dump-ir Fixtures > tests/ir/Fixtures.json
-  for l in ts rb py java go rs; do
-    rm -rf "tests/$l/gen"
-    devpkg lake exe leanto gen Fixtures --to "$l" --out "/work/tests/$l/gen" > /dev/null
-  done
-  # shapes only Python is tested on so far (Fixtures/PyOnly.lean)
-  rm -rf tests/py/pyonly
-  devpkg lake exe leanto gen Fixtures.PyOnly --to py --out /work/tests/py/pyonly > /dev/null
-  # conformance vectors: Lean's own runs, which the generated code must match
-  rm -f tests/vectors/*.json
-  for v in tests/vectors/*.lean; do
-    name="$(basename "$v" .lean | tr '[:upper:]' '[:lower:]')"
-    devpkg lake env lean --run "/work/$v" > "tests/vectors/$name.json.tmp"
-    mv "tests/vectors/$name.json.tmp" "tests/vectors/$name.json"
-  done
+  # the Examples), so each gets one tree: tests/<lang>/gen. bin/test's lane
+  # build does the same, through the same script (tests/lanes/gen.sh: one
+  # leanto process per module, the vectors only when their inputs changed).
+  echo "== gen: Core IR, Fixtures in every language, vectors (tests/lanes/gen.sh)"
+  local scratch
+  scratch="$(mktemp -d -t leanto-gen.XXXXXX)"
+  LEANTO_DEV_MOUNT="$scratch" dev env LEANTO_SCRATCH="$scratch" bash tests/lanes/gen.sh ||
+    { rm -rf "$scratch"; return 1; }
+  rm -rf "$scratch"
 }
 
 for p in "${parts[@]}"; do

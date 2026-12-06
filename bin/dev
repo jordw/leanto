@@ -6,6 +6,8 @@
 #   bin/dev --dev lake build                            # and everything in dev/
 #   bin/dev --dev lake exe leanto list Examples.Cart
 # LEANTO_DEV_NETWORK=none runs it with no network (bin/test's offline steps).
+# LEANTO_DEV_MOUNT=<dir> also mounts <dir>, a directory outside the
+# repository (bin/test's scratch directory), at the same path.
 # LEANTO_DEV_CARGO_VOLUME names the volume kept as Cargo's registry (default
 # leanto-cargo-registry): a new name starts from an empty one, as CI does.
 set -euo pipefail
@@ -27,10 +29,12 @@ tty=()
 [ -t 0 ] && [ -t 1 ] && tty=(-it)
 net=()
 [ -n "${LEANTO_DEV_NETWORK:-}" ] && net=(--network "$LEANTO_DEV_NETWORK")
+mnt=()
+[ -n "${LEANTO_DEV_MOUNT:-}" ] && mnt=(-v "$LEANTO_DEV_MOUNT:$LEANTO_DEV_MOUNT")
 
 # Run as the host user so files written to the repo (.lake, generated code)
 # are not owned by root.
-exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} \
+exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -v "$root":/work -w "$workdir" \
   -v leanto-elan-toolchains:/elan/toolchains \

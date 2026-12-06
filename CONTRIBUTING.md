@@ -15,7 +15,8 @@ and rebuilds when `docker/` changes:
 ```sh
 bin/dev lake build          # leanto itself (what a host project gets)
 bin/dev --dev lake build    # the examples, fixtures, specs and proofs (dev/)
-bin/test                    # every check, in every language (a few minutes warm)
+bin/test                    # every check, in every language, lanes in parallel (a few minutes warm)
+bin/test --lang ts          # build, then one lane: after a change to one backend
 bin/gen                     # only generate what the tests run on (bin/test does this)
 bin/gen-diff main           # how generated code differs from main's
 bin/fuzz --time 600         # differential fuzzing against Lean, every language (tests/fuzz/)
@@ -63,7 +64,30 @@ every push. It:
 - builds the demo site and runs [`apps/billing/run.sh`](apps/billing/run.sh)
   and [`apps/refund/run.sh`](apps/refund/run.sh).
 
-CI runs the same `bin/test` on every push and pull request.
+CI runs the same checks on every push and pull request, plus `--full`'s.
+
+### Lanes
+
+`bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's
+header says what it checks). Lane `build` runs first: lake build, specs,
+`tests/lean`, then what `bin/gen core` writes, in place (through the same
+`tests/lanes/gen.sh`: one `leanto batch` process per module, and the vectors
+only when their inputs changed), and the snapshots. Then the other lanes
+run in parallel in one dev container and use those trees: `ts rb py java go
+rs` (one language each), `host`, `init`, `apps` (with the demo site),
+`fuzz`, and `runtimes` (in a second container, with no network). Each lane
+logs to `.lake/lanes/<lane>.log`; a failed lane prints its name, the step it
+was in, the end of its log and the log's path.
+
+- `bin/test --lang rb,py` runs build (generating only those languages) and
+  those lanes.
+- `bin/test --full` adds the slow extras: lane `rbs` (the Ruby tests under
+  RBS's runtime type checks), lane `perf`, billing in all six languages, and
+  `go vet` and `staticcheck`. CI runs `--full` (one job per lane, after a
+  build job), except perf, which `slow.yml` runs weekly; a `gen` job beside
+  the lanes uploads the generated tree and its diff.
+- Scratch files go to a directory outside the repository (`mktemp -d -t
+  leanto-test.XXXXXX`), removed when bin/test exits.
 
 ### Generated code and snapshots
 
