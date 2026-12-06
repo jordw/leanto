@@ -16,7 +16,11 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 - Regenerate your code whenever you change the leanto version, and review the
   diff: it is the change in your generated code.
 
-## [Unreleased]
+## Unreleased
+
+Changes not yet released are in [changes/](changes/), one file per change
+(changes/README.md); `bin/changelog <version>` writes them in here, as that
+version's section, at release.
 
 ## [0.3.0] - 2026-12-05
 

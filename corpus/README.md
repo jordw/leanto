@@ -6,7 +6,8 @@ Java, Go and Rust reproduce Lean's results and pass the checkers bin/test runs
 (tsc strict, ruby -wc, pyright --strict, javac -Xlint:all -Werror,
 gofmt/go vet/staticcheck, cargo clippy -D warnings; a checker failure counts
 as a failure, kind `check`). Results: [REPORT.md](REPORT.md) (generated) and
-[results.json](results.json). Run with `bin/corpus` (not part of `bin/test`).
+[results.json](results.json). Run with `bin/corpus` (not part of `bin/test`;
+reruns reuse unchanged results, see Cache).
 
 ## Source
 
@@ -52,6 +53,40 @@ specs and proofs do), so few tasks were lost to it.
   type is skipped and counted, never guessed.
 - `run.mjs` (per function: vectors, `dump-ir`, then `gen` + harness for each
   language) → `results.json`; `report.mjs` → `REPORT.md`.
+- `cache.mjs`: the cache below.
+
+## Cache, shards
+
+A rerun only measures what changed. Each step's result is stored in
+`.lake/corpus-cache/` (`--cache DIR` or `LEANTO_CORPUS_CACHE` to move it)
+under the SHA-256 of everything that decides it, and reused only when that
+hash is the same:
+
+| step | its key covers |
+|---|---|
+| Lean's results (`vec/`) | the vectors file and the source of every repository module it imports, transitively |
+| `dump-ir`, `gen` (`gen/`) | the leanto executable's bytes (everything compiled in, the runtimes too), `runtime/`, the task's module and its imports |
+| one language's verdict (`verdict/`) | every file `gen` wrote for it, the job (function, IR signature, Lean's cases), the harnesses, the checker configs (`tests/ts`, `tests/py`, `tests/rs`), the tool versions in the dev image |
+
+Every key also covers `run.mjs`, `cache.mjs`, the toolchain, the lakefiles
+and manifests, `docker/` and the machine architecture; editing the runner
+reruns everything. A result where a command timed out is never stored (it
+depends on load), and a task with an import the cache can't resolve to a file
+is not cached. So a docs-only change reruns nothing, a change to one backend
+regenerates every task (gen is ~1 s a language) but reruns only the verdicts
+whose generated code changed, and a change to lowering reruns what it
+changed. `bin/corpus --no-cache` measures everything again (and refreshes
+the cache); it gives the same results.json, timings aside.
+
+`bin/corpus --shard I/N` measures shard I of N (tasks split by their times
+in the committed results.json, so every shard computes the same split) into
+`.lake/corpus-shards/I-of-N.json`; `bin/corpus --merge FILE...` checks that
+the N files cover every task once and writes results.json and REPORT.md as
+one run would (`seconds` is the slowest shard's). `.github/workflows/slow.yml`
+runs 4 shards in parallel jobs, each with its own `actions/cache` of the
+corpus cache, and merges them. `LEANTO_CORPUS_RW=1 bin/corpus` also fetches
+and sends the cache through the rw file store (`corpus-cache/`), for agents
+on the same template; entries are content-addressed, so sharing them is safe.
 
 ## What was changed, mechanically (vendor.mjs)
 
