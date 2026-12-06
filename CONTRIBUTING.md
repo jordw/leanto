@@ -15,7 +15,8 @@ and rebuilds when `docker/` changes:
 ```sh
 bin/dev lake build          # leanto itself (what a host project gets)
 bin/dev --dev lake build    # the examples, fixtures, specs and proofs (dev/)
-bin/test                    # every check, in every language (a few minutes warm)
+bin/test                    # every check, in every language, lanes in parallel (a few minutes warm)
+bin/test --lang ts          # build, then one lane: after a change to one backend
 bin/gen                     # only generate what the tests run on (bin/test does this)
 bin/gen-diff main           # how generated code differs from main's
 bin/fuzz --time 600         # differential fuzzing against Lean, every language (tests/fuzz/)
@@ -63,7 +64,30 @@ every push. It:
 - builds the demo site and runs [`apps/billing/run.sh`](apps/billing/run.sh)
   and [`apps/refund/run.sh`](apps/refund/run.sh).
 
-CI runs the same `bin/test` on every push and pull request.
+CI runs the same checks on every push and pull request, plus `--full`'s.
+
+### Lanes
+
+`bin/test` is a dispatcher over `tests/lanes/<lane>.sh` (each file's
+header says what it checks). Lane `build` runs first: lake build, specs,
+`tests/lean`, then what `bin/gen core` writes, in place (through the same
+`tests/lanes/gen.sh`: one `leanto batch` process per module, and the vectors
+only when their inputs changed), and the snapshots. Then the other lanes
+run in parallel in one dev container and use those trees: `ts rb py java go
+rs` (one language each), `host`, `init`, `apps` (with the demo site),
+`fuzz`, and `runtimes` (in a second container, with no network). Each lane
+logs to `.lake/lanes/<lane>.log`; a failed lane prints its name, the step it
+was in, the end of its log and the log's path.
+
+- `bin/test --lang rb,py` runs build (generating only those languages) and
+  those lanes.
+- `bin/test --full` adds the slow extras: lane `rbs` (the Ruby tests under
+  RBS's runtime type checks), lane `perf`, billing in all six languages, and
+  `go vet` and `staticcheck`. CI runs `--full` (one job per lane, after a
+  build job), except perf, which `slow.yml` runs weekly; a `gen` job beside
+  the lanes uploads the generated tree and its diff.
+- Scratch files go to a directory outside the repository (`mktemp -d -t
+  leanto-test.XXXXXX`), removed when bin/test exits.
 
 ### Generated code and snapshots
 
@@ -97,6 +121,18 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
 
 ## Common changes
 
+- **A regression test or a new fixture.** Give it files of its own, so
+  that it merges with every other branch's untouched: a module
+  `Fixtures/<Name>.lean`, imported in `Fixtures.lean` (append the line; it
+  merges with `merge=union`, see `.gitattributes`); if it needs Lean's
+  expected values, a `tests/vectors/<Name>.lean` (every one is run); and a
+  test file per language, which each runner finds by its name:
+  `tests/ts/<name>.test.ts`, `tests/rb/<name>_test.rb`,
+  `tests/py/<name>_test.py`, `tests/go/<name>_test.go`,
+  `tests/java/<Name>Test.java`, `tests/rs/tests/<name>.rs`. Then a changelog
+  fragment (Changelog, below). Appending to the shared `Fixtures/Cases.lean`,
+  `Fixtures/Regress.lean`, `tests/vectors/Cases.lean` or `regress` tests
+  works too, but two branches that do it conflict.
 - **Closing a gap.** Pick one from [`corpus/REPORT.md`](corpus/REPORT.md) or
   the "Open" items in [docs/findings.md](docs/findings.md). Add a minimal case
   to `Fixtures/`, fix it in `Leanto/Lower.lean` so every backend benefits, and
@@ -153,19 +189,41 @@ version.
 
 Versions are `0.MINOR.PATCH` (see [CHANGELOG.md](CHANGELOG.md#versioning)).
 [docs/releasing.md](docs/releasing.md) is the procedure, step by step with
-the commands: from a green `main`, through the version bump, the changelog,
-the tags and the release workflow, to installing every runtime from the real
-tag. [`bin/bump-version`](bin/bump-version) `<version>` sets the version in
-every place that names it (leanto, each runtime and its manifest, `init.sh`,
-the docs' install snippets), and `bin/bump-version
---check <version>` lists what it would change and fails when a place is
-missed. leanto does not build while the versions disagree
-(`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`).
+the commands: from a green `main`, through the version bump, the changelog
+(`bin/changelog`), the tags and the release workflow, to installing every
+runtime from the real tag. [`bin/bump-version`](bin/bump-version)
+`<version>` sets the version in every place that names it (leanto, each
+runtime and its manifest, `init.sh`, the docs' install snippets), and `bin/bump-version --check <version>` lists what it
+would change and fails when a place is missed. leanto does not build while
+the versions disagree (`Leanto/Backend/TSPackage.lean`,
+`Leanto/Backend/Runtime.lean`).
+
+## Changelog
+
+Every change a user could notice gets an entry, but not in `CHANGELOG.md`:
+add a file `changes/<slug>.md` (one per change, named after it) with its
+section in front matter, in the style of CHANGELOG.md's entries:
+
+```md
+---
+section: Fixed
+---
+- Ruby: `String.splitOn` with an empty separator looped forever; now it
+  returns the whole string, as Lean does (Fixtures/SplitOn.lean).
+```
+
+`section` is `Breaking`, `Added`, `Changed`, `Fixed` or `Security`.
+`bin/changelog` checks every fragment and prints the section they make. At
+release, `bin/changelog <version>` writes them into `CHANGELOG.md` and
+deletes them ([docs/releasing.md](docs/releasing.md), step 3). Two branches
+that each add a fragment never conflict; two that each appended to
+`CHANGELOG.md` always did.
 
 ## Pull requests
 
-Keep a pull request to one change, with its snapshot updates. Say in the
-description what changes in generated code and why. Bug reports that show
+Keep a pull request to one change, with its snapshot updates and its
+changelog fragment. Say in the description what changes in generated code
+and why. Bug reports that show
 generated code giving a different answer from Lean are the most valuable
 kind: please use the "Wrong output" issue template.
 

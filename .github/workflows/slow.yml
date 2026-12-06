@@ -2,7 +2,8 @@
 # (bin/test --perf: how each language's time grows against Lean's, as
 # docs/costs.md expects; a few minutes) and the vendored corpus (bin/corpus:
 # every task generated in every language and run against Lean's results;
-# ~30 minutes on 2 cores). Both fit a free hosted runner (6-hour job limit).
+# ~45 minutes on 2 cores uncached, so it runs as 4 shards in parallel jobs,
+# merged by a last job). Both fit a free hosted runner (6-hour job limit).
 # The corpus is informational: its report is kept as an artifact and in the
 # run's summary, to compare with the committed corpus/REPORT.md.
 name: slow (weekly)
@@ -32,8 +33,13 @@ jobs:
       - run: bin/test --perf
 
   corpus:
+    name: corpus (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       LEANTO_DEV_IMAGE: leanto-dev:ci
     steps:
@@ -45,7 +51,58 @@ jobs:
           tags: leanto-dev:ci
           load: true
           cache-from: type=gha
-      - run: bin/corpus
+
+      # Lake's build output (restore only: test.yml saves it; Lake rebuilds
+      # whatever changed).
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .lake/build
+            .lake/runtime.cksum
+            dev/.lake
+          key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+
+      # The corpus cache (corpus/cache.mjs): results keyed by the SHA-256 of
+      # their inputs, so an older cache is safe to restore; a result whose
+      # inputs changed is measured again. Saved under a new key every run.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .lake/corpus-cache
+          key: corpus-cache-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            corpus-cache-${{ matrix.shard }}-
+            corpus-cache-
+
+      - run: bin/corpus --shard ${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: corpus-shard-${{ matrix.shard }}
+          path: .lake/corpus-shards/${{ matrix.shard }}-of-4.json
+          if-no-files-found: error
+
+  corpus-report:
+    needs: corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LEANTO_DEV_IMAGE: leanto-dev:ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: corpus-shard-*
+          merge-multiple: true
+          path: .lake/corpus-shards
+      # corpus/results.json and corpus/REPORT.md, as one unsharded run writes them
+      - run: bin/corpus --merge .lake/corpus-shards/{1,2,3,4}-of-4.json
       - name: Report (and how it differs from the committed one)
         if: always()
         run: |

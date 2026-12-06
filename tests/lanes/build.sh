@@ -1,0 +1,132 @@
+# Lane build: runs first, alone; every other lane uses what it leaves.
+#   lake build of leanto and of the dev package (dev/: the examples,
+#   fixtures, specs and proofs; it also runs the @[leanto] elaboration-time
+#   checks and Proofs/Axioms.lean), leanto check and summary of Specs,
+#   proposals and Proofs, the Lean-side tests (tests/lean); then generation
+#   (tests/lanes/gen.sh): the core trees in place, the other lanes' extra
+#   trees in the scratch directory, the located errors, and the vectors,
+#   whose checksums must match tests/vectors/SHA256SUMS; the error snapshots
+#   (tests/errors) must match; docs/costs.md lists every primitive, and
+#   @[leanto] is the API (tests/visibility.sh).
+# Only the languages the run's lanes use are generated (all six when bin/test
+# runs every lane, or with --lang build).
+# LEANTO_BUILD_CHECKS=0 (bin/test --no-build-checks: CI's lane jobs, after
+# the build job ran them) skips the specs, tests/lean, docs/costs.md and
+# visibility.
+. tests/lanes/lib.sh
+. tests/lanes/gen.sh
+checks=true; [ "${LEANTO_BUILD_CHECKS:-1}" = 0 ] && checks=false
+
+# The backends embed runtime/*/, and `leanto init` templates/, with
+# include_str, which Lake's content hashes don't track: rebuild them whenever
+# one of those files changes.
+sum="$(find runtime templates -type f | sort | xargs cat | cksum)"
+if [ "$(cat .lake/runtime.cksum 2>/dev/null)" != "$sum" ]; then
+  rm -rf .lake/build/lib/lean/Leanto/Backend .lake/build/ir/Leanto/Backend .lake/build/bin
+  rm -f .lake/build/lib/lean/Leanto/Scaffold.* .lake/build/ir/Leanto/Scaffold.*
+  mkdir -p .lake && echo "$sum" > .lake/runtime.cksum
+fi
+
+# The package hosts require (lakefile.toml) is the `Leanto` library and the
+# `leanto` command only: everything else is in dev/, so its module names
+# (Specs.*, Examples.*) never clash with a host's.
+libs="$(sed -n 's/^name = "\(.*\)"$/\1/p' lakefile.toml | LC_ALL=C sort | tr '\n' ' ')"
+if [ "$libs" != "Leanto leanto leanto " ]; then
+  echo "lakefile.toml declares more than the Leanto library and the leanto command: $libs" >&2; exit 1
+fi
+
+# Before dev/ existed these were built into the root package's output, where
+# a host's `lake env` still finds them: remove any left from then.
+for m in Examples Fixtures Specs Proofs Corpus Explore; do
+  rm -rf ".lake/build/lib/lean/$m" ".lake/build/lib/lean/$m".* ".lake/build/ir/$m" ".lake/build/ir/$m".*
+done
+rm -f .lake/build/bin/leanto-explore*
+
+step "lake build (leanto, then dev/)"
+lake build 2>&1 | grep -v '^✔' || true
+(cd dev && lake build 2>&1 | grep -v '^✔') || true
+(cd dev && lake build > /dev/null)
+
+if $checks; then
+  step "leanto check Specs proposals Proofs (every spec proved, no sorry, standard axioms)"
+  if out="$(leanto --root .. check Specs proposals Proofs)"; then echo "$out" | tail -n 1
+  else echo "$out"; exit 1; fi
+  leanto --root .. summary Specs proposals Proofs > /dev/null
+
+  step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
+  for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
+fi
+
+# --- generation ---
+# the languages the lanes of this run use
+if [ "${LEANTO_GEN_ALL:-}" = 1 ] || has_lane fuzz || has_lane perf; then langs="ts rb py java go rs"
+else
+  langs=""
+  for l in ts rb py java go rs; do has_lane "$l" && langs="$langs $l"; done
+  has_lane rbs && [[ " $langs " != *" rb "* ]] && langs="$langs rb"
+  # the demo site (lane apps) compiles the generated TypeScript
+  has_lane apps && [[ " $langs " != *" ts "* ]] && langs="$langs ts"
+fi
+gen_core $langs
+g="$S/gen"; e="$S/errors"
+rm -rf "$g" "$e"; mkdir -p "$g" "$e"
+# located errors of lowering
+gen_job Fixtures.Unsupported 1 "" "$e/Unsupported.txt" dump-ir Fixtures.Unsupported
+# codecs that could not check what the types promise are refused, with
+# located errors; --no-codecs generates the rest
+gen_job Fixtures.CodecUnsupported 1 "" "$e/CodecUnsupported.txt" gen Fixtures.CodecUnsupported --to ts --out "$S/cu"
+gen_job Fixtures.CodecUnsupported 0 "" "" gen Fixtures.CodecUnsupported --to ts --out "$S/cu" --no-codecs
+# two modules that get one file in some languages (Fixtures/ModuleClash.lean)
+for l in ts rb py go java rs; do
+  gen_job Fixtures.ModuleClash.Root - "" "$e/clash-$l.err" gen Fixtures.ModuleClash.Root --to "$l" --out "$S/clash/$l"
+done
+if has_lane java; then
+  # Java only: types named like type parameters (Fixtures/JavaTypeVars.lean)
+  gen_job Fixtures.JavaTypeVars 0 "" "" gen Fixtures.JavaTypeVars --to java --out "$g/javatv"
+fi
+if has_lane py; then
+  # two modules that would be one Python file: an error, not one file over
+  # the other (Fixtures/PyClash.lean)
+  gen_job Fixtures.PyClash 1 "" "$e/PyClash.txt" gen Fixtures.PyClash --to py --out "$S/pyclash"
+fi
+if has_lane rs; then
+  # a type parameter named like a type of the crate (α is A_ next to struct A)
+  gen_job Fixtures.PyOnly 0 "" "" gen Fixtures.PyOnly --to rs --out "$g/pyonlyrs"
+  # a crate of plain numbers has no bignum dependency; string positions
+  # alone still turn on Nat
+  gen_job Fixtures.PlainNumbers 0 "" "" gen Fixtures.PlainNumbers --to rs --out "$g/plainrs"
+  gen_job Fixtures.PlainStrPos 0 "" "" gen Fixtures.PlainStrPos --to rs --out "$g/plainposrs"
+fi
+gen_run
+while IFS=$'\t' read -r code cmd; do
+  l="$(echo "$cmd" | sed 's/.* --to \([a-z]*\) .*/\1/')"
+  if [ "$code" = 0 ]; then echo "$l: ok"; else echo "$l: failed"; fi
+  cat "$e/clash-$l.err"
+done < "$S/batch/Fixtures_ModuleClash_Root.got" > "$e/ModuleClash.txt"
+
+step "snapshots (located errors), vectors (tests/vectors/SHA256SUMS)"
+for f in Unsupported CodecUnsupported ModuleClash; do check "$e/$f.txt" "tests/errors/$f.txt"; done
+has_lane py && check "$e/PyClash.txt" tests/errors/PyClash.txt
+(cd tests/vectors && export LC_ALL=C && sha256sum *.json) > "$S/SHA256SUMS"
+if $update; then cp "$S/SHA256SUMS" tests/vectors/SHA256SUMS
+elif ! diff -u tests/vectors/SHA256SUMS "$S/SHA256SUMS"; then
+  echo "tests/vectors: Lean's results differ from tests/vectors/SHA256SUMS (above; a toolchain bump? bin/test --update rewrites it)" >&2
+  snapshots_differ="$snapshots_differ tests/vectors/SHA256SUMS"
+fi
+end_snapshots
+# --- end generation ---
+
+if $checks; then
+  step "docs/costs.md lists every primitive (tests/perf/check_costs.py)"
+  python tests/perf/check_costs.py
+  if [ "$langs" = "ts rb py java go rs" ]; then
+    step "visibility (@[leanto] is the API: tests/visibility.sh)"
+    bash tests/visibility.sh
+  fi
+fi
+
+if has_lane runtimes; then
+  # the networked half of the runtimes lane, which runs with no network
+  step "the crates leanto-rt depends on, into Cargo's registry (tests/runtimes/fetch.sh)"
+  sh tests/runtimes/fetch.sh "$S"
+fi

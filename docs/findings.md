@@ -7,6 +7,47 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Where bin/test's time goes, and running it in lanes (2026-12-06).**
+  Measured on a 2-core, 4 GB machine. One `leanto` process importing
+  Fixtures maps 1.6 GB, but only ~95 MB of it is anonymous: the rest is the
+  `.olean` files, shared page cache, so leanto processes in parallel are
+  cheap. A second `importModules` in the same process is not: memory grew
+  to 2.7 GB and the kernel killed it, and `Environment.freeRegions` on the
+  first environment segfaulted (the lowering cache still pointed into it).
+  So `leanto batch` takes one module per process. Import is ~0.9 s and
+  lowering Fixtures ~3 s (twice for Rust, whose lowering derives traits), so
+  one batch for Fixtures' dump-ir and six gens takes ~10 s instead of ~28 s.
+  The slow parts are elsewhere: `lean --run tests/vectors/DeepCodecs.lean`
+  takes ~57 s (interpreted; Cases 16 s, Raft 8 s), and the Ruby tests under
+  RBS's runtime type checks took 390 s in one run (plain Minitest: 26 s),
+  240 s of it in raft_test.rb (64 s in a quieter run: timings on this
+  machine vary by 2-3x with load). A lane silently passed when the
+  signatures were missing: RBS checks nothing without them, so lane rbs now
+  refuses a missing `sig/`. Once generated code was no longer committed,
+  regenerating `tests/rs/gen` in place on every run gave each file a new
+  time and cargo rebuilt the crate every run (the rs lane went from 19 s to
+  279 s): the build lane now writes the trees elsewhere and copies only the
+  files that changed. The vectors are skipped when a key over the toolchain,
+  `tests/vectors/*.lean` and every `.olean.hash` of leanto and dev/ is
+  unchanged (conservative: Fixtures import all of `Leanto`, so any change to
+  the compiler regenerates them).
+- **The corpus is incremental (2026-12-06).** bin/corpus caches every
+  step under the SHA-256 of its inputs (corpus/cache.mjs). Measured on 2
+  cores (aarch64): cold, as 4 sequential shards, 596+592+636+634 s; warm
+  with nothing changed 6 s; after a docs-only change 8 s; after a change to
+  one backend's output (Ruby's header comment) 619 s, of which ~42 s rebuild
+  leanto and most of the rest is regenerating all six languages for 170
+  tasks (`leanto gen` is ~0.85 s, nearly all of it importing the
+  environment): only the 161 Ruby verdicts reran. `--no-cache` took 2791 s.
+  The cold-sharded-merged, warm, `--no-cache` and post-backend-change
+  results.json are identical apart from timings and the commit field, and
+  match the committed v0.3.0 results. Two things learned: the leanto
+  executable rebuilt from the same sources is byte-identical (the gen cache,
+  keyed on its bytes, hit after reverting the backend change), so keying on
+  the executable instead of on its sources costs nothing; and the cost floor
+  for any leanto change is the regeneration (~1200 gen runs), not the
+  checkers, so a one-backend rerun needs shards or more cores to get well
+  under 10 minutes.
 - **Generated code is no longer committed (2026-12-06).** The trees under
   `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
   Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and
@@ -19,6 +60,20 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   Lake output: about 3 minutes on 2 cores) and CI's job summary. On the
   0.3.0 tree the regenerated output was byte-identical to the committed one;
   `tests/vectors/deep.json` had no generator and no reader and is gone.
+- **Merge hotspots, the files every change appended to (2026-12-06).**
+  Counted over 0.3.0's merges (files both sides changed): CHANGELOG.md 84,
+  bin/test 58, tests/vectors/Cases.lean 41, docs/findings.md 71,
+  dev/lakefile.toml 13, Fixtures.lean 11, Fixtures/Cases.lean 12. Now:
+  changelog entries are fragments (`changes/`, `bin/changelog`); the
+  Fixtures library is a glob in dev/lakefile.toml (Lake builds the same 61
+  modules: every fixture was a root or imported by one); Fixtures.lean and
+  Proofs/Axioms.lean, import lists Lean cannot glob, merge with
+  `merge=union` (.gitattributes), which keeps both sides' appended imports
+  where a plain merge conflicts on them; each language's runner already
+  found tests by file name, so a regression in files of its own merges
+  untouched. Left: bin/test's lists (the lanes work), and the shared files
+  people choose to append to (this file, Cases/Regress).
+
 - **Map keys checked on every operation (2026-12-05).** The check that a
   map's key `BEq` is equality by value (`nonValueBEq?`) ran on table types
   and on `ofList`, so a table that only lived in a local slipped through

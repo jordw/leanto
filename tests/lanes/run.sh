@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Run lanes (tests/lanes/<lane>.sh) in parallel, in the dev container from the
+# repository root: bin/test calls `bin/dev bash tests/lanes/run.sh <lane>...`.
+# Each lane's output goes to $LEANTO_LOGS/<lane>.log (default .lake/lanes),
+# its result and seconds to <lane>.status; one line per lane is printed as
+# it ends, with the end of its log if it failed. At most $LEANTO_PARALLEL
+# lanes run at once (default: the number of cores). Exit 1 if any failed.
+set -uo pipefail
+cd /work
+logs="${LEANTO_LOGS:-/work/.lake/lanes}"
+mkdir -p "$logs"
+par="${LEANTO_PARALLEL:-$(nproc)}"
+
+lane() { # lane <name>: run it, record and print its result
+  local name="$1" t0 t status
+  t0=$(date +%s)
+  bash "tests/lanes/$name.sh" > "$logs/$name.log" 2>&1 < /dev/null
+  status=$?
+  t=$(( $(date +%s) - t0 ))
+  if [ $status = 0 ]; then
+    echo "pass $t" > "$logs/$name.status"
+    printf 'PASS  %-9s %4ss\n' "$name" "$t"
+  else
+    echo "fail $t" > "$logs/$name.status"
+    local rel="${logs#/work/}" last
+    last="$(grep "^== " "$logs/$name.log" | tail -n 1 | sed "s/^== \\[[0-9]*s\\] //")"
+    printf 'FAIL  %-9s %4ss  in step "%s", exit %s; log: %s/%s.log\n%s\n' "$name" "$t" "${last#== }" "$status" \
+      "$rel" "$name" "$(tail -n 25 "$logs/$name.log" | sed "s/^/  $name | /")"
+  fi
+  return $status
+}
+
+failed=0
+for name in "$@"; do
+  [ -f "tests/lanes/$name.sh" ] || { echo "tests/lanes/run.sh: no lane $name" >&2; exit 2; }
+  rm -f "$logs/$name.status"
+  while [ "$(jobs -rp | wc -l)" -ge "$par" ]; do wait -n || failed=1; done
+  lane "$name" &
+done
+while [ "$(jobs -rp | wc -l)" -gt 0 ]; do wait -n || failed=1; done
+# (a lane that ended between two checks above is waited for here)
+wait || failed=1
+for name in "$@"; do grep -q '^pass' "$logs/$name.status" 2>/dev/null || failed=1; done
+exit $failed

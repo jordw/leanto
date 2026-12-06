@@ -1,24 +1,47 @@
 #!/usr/bin/env bash
 # Measure leanto on the vendored corpus (corpus/README.md). Not part of
-# bin/test: it takes ~30 minutes on 2 cores. Steps, all in the dev container:
-#   1. lake build (leanto) and lake build Corpus (the vendored tasks)
+# bin/test: uncached it takes ~45 minutes on 2 cores; a rerun reuses every
+# result whose inputs did not change (corpus/cache.mjs, .lake/corpus-cache).
+# Steps, all in the dev container:
+#   1. lake build (leanto) and lake build Corpus (the vendored tasks, in dev/)
 #   2. corpus/run.mjs: per function, Lean's results (corpus/vectors/*.json),
 #      dump-ir (lowered or not, and why), then generated TS, Ruby, Java, Go,
 #      Python and Rust, type-checked as in bin/test and run on the same inputs
 #      -> corpus/results.json
 #   3. corpus/report.mjs -> corpus/REPORT.md
 #   bin/corpus [--only id,id] [--jobs N]     (--only merges into results.json)
+#   bin/corpus --no-cache                    rerun everything (refreshes the cache)
+#   bin/corpus --shard I/N                   step 2 for shard I of N only, into
+#                                            .lake/corpus-shards/I-of-N.json
+#   bin/corpus --merge FILE...               all N shard files -> steps 2 (merged) and 3
 #   bin/corpus --report                      (only step 3)
+# LEANTO_CORPUS_RW=1 also shares the cache through the rw file store
+# (corpus-cache/): fetched before step 2, sent after it.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 dev() { "$root/bin/dev" "$@"; }
-if [ "${1:-}" != "--report" ]; then
-  echo "== lake build, lake build Corpus (in the dev package, dev/)"
-  dev lake build >/dev/null
-  dev sh -c 'cd dev && lake build >/dev/null && lake build Corpus >/dev/null'
-  echo "== corpus/run.mjs"
-  dev env LEANTO_COMMIT="$(git rev-parse --short HEAD)" node corpus/run.mjs "$@"
-fi
+rw_sync() { # get|put
+  [ "${LEANTO_CORPUS_RW:-}" = 1 ] || return 0
+  if ! command -v rw >/dev/null; then echo "LEANTO_CORPUS_RW=1: no rw command" >&2; return 0; fi
+  mkdir -p .lake/corpus-cache
+  if [ "$1" = get ]; then rw files get --update corpus-cache .lake/ || true
+  else rw files put --update .lake/corpus-cache corpus-cache || true; fi
+}
+case "${1:-}" in
+  --report) ;;
+  --merge)
+    echo "== corpus/run.mjs --merge"
+    dev node corpus/run.mjs "$@" ;;
+  *)
+    echo "== lake build, lake build Corpus (in the dev package, dev/)"
+    dev lake build >/dev/null
+    dev sh -c 'cd dev && lake build Corpus >/dev/null'
+    rw_sync get
+    echo "== corpus/run.mjs"
+    dev env LEANTO_COMMIT="$(git rev-parse --short HEAD)" node corpus/run.mjs "$@"
+    rw_sync put
+    for a in "$@"; do [ "$a" = --shard ] && exit 0; done ;;
+esac
 echo "== corpus/report.mjs"
 dev node corpus/report.mjs
