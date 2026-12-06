@@ -22,11 +22,14 @@ not build when they disagree (`Leanto/Backend/Runtime.lean`,
 ```sh
 git switch main && git pull --ff-only
 git status --short          # nothing
+bin/stamp check             # .verified names this tree
 gh run list --branch main --workflow test.yml --limit 1   # completed, success
 ```
 
-Also run the weekly [`slow`](../.github/workflows/slow.yml) workflow by hand
-and wait for it (`gh workflow run slow.yml && gh run watch`).
+The per-push `test` only checks the verification stamp (CONTRIBUTING.md,
+"The verification stamp"), so also run the full suite in CI by hand and wait
+for it (`gh workflow run slow.yml -f what=all && gh run watch`); the
+corpus and perf take an hour or so.
 
 ## 2. Bump the version
 
@@ -113,13 +116,14 @@ ls dist/
 
 ```sh
 git add -A && git commit -m "Release $V"
+bin/test --stamp        # the release commit's own stamp (release.yml checks it)
 git push origin main
 gh run watch "$(gh run list --branch main --workflow test.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 git tag -a "v$V" -m "leanto $V"
 git push origin "v$V"
 ```
 
-Tag only after `test` passed on that commit. Do not push `runtime/go/v$V`
+Tag only after `test` passed on that commit (its stamp matches). Do not push `runtime/go/v$V`
 yourself: the release workflow does, after the GitHub release succeeded.
 
 ## 6. The release workflow
@@ -131,10 +135,13 @@ Pushing `v$V` runs [`release`](../.github/workflows/release.yml):
    smoke-tested against `tests/host`; on x64 also `leanto-runtime-$V.tgz`
    (`runtime/ts/pack.sh`).
 2. `macos`: `bin/release --native`: `leanto-$V-darwin-arm64.tar.gz`.
-3. `publish`: checks that the tag is `v` + `lakefile.toml`'s version, takes
-   the release notes from `CHANGELOG.md`, adds `leanto-$V-generated.tar.gz`
-   (the generated tree of the tagged commit: test.yml's `gen` artifact, so
-   users can diff versions; a warning and none if that run is missing),
+   The x64 job also runs `bin/gen` and packs the generated tree
+   (`bin/gen --list`), since nothing on the push path builds it.
+3. `publish`: checks that the tagged tree has a matching verification stamp
+   (`bin/stamp check`) and that the tag is `v` + `lakefile.toml`'s
+   version, takes the release notes from `CHANGELOG.md`, adds
+   `leanto-$V-generated.tar.gz` (the x64 job's generated tree of the
+   tagged commit, so users can diff versions),
    writes `SHA256SUMS`, creates the GitHub release with all of them, then
    pushes `runtime/go/v$V`.
 4. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime` with
