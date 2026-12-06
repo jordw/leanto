@@ -680,6 +680,18 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     | some [x] => return (s!"({← expr x 1},)", 17)
     | some xs => return (s!"({← args xs})", 17)
     | none => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
+  -- an array literal (`#[a, b]`, pushes onto `#[]`): a tuple literal too, so
+  -- that the expected type reaches lambdas in it (`#[fun _ => 100]`: pyright
+  -- strict cannot type `lambda x: 100` through `rt.array_push((), …)`)
+  | "array_push", [a, x] => do
+    let rec pushes : IR.Expr → Option (List IR.Expr)
+      | .prim "array_empty" _ => some []
+      | .prim "array_push" [ys, y] => (pushes ys).map (· ++ [y])
+      | _ => none
+    match pushes a with
+    | some [] => return (s!"({← expr x 1},)", 17)
+    | some xs => return (s!"({← args (xs ++ [x])})", 17)
+    | none => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
   -- an array updated in place: a list typed as the tuple it stands for
   -- (Leanto/Own.lean, "Python"); a list built by `::` in reverse, a string
   -- built in place (Leanto/InPlace.lean)
@@ -836,6 +848,10 @@ partial def needsAnnot : IR.Expr → Bool
   -- a == b)`), or to such calls (`Array.instBEq (instBEqOfDecidableEq …)`):
   -- pyright cannot infer their parameters
   | .call _ as => as.all fun a => a matches .lambda .. || (a matches .call ..) && needsAnnot a
+  -- a list or array literal with a lambda in it: only the annotation types
+  -- the lambda's parameters
+  | .prim "list_cons" [h, t] => h matches .lambda .. || (t matches .prim "list_cons" _) && needsAnnot t
+  | .prim "array_push" [a, x] => x matches .lambda .. || (a matches .prim "array_push" _) && needsAnnot a
   | _ => false
 
 partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
