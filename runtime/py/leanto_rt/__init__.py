@@ -788,7 +788,7 @@ class PMap[K, V](Mapping[K, V]):
                 c = dict(d)
                 c[k] = v
                 return PMap(c)
-            note: tuple[K, bool, V | None] = (k, True, d[k]) if k in d else (k, False, None)
+            undo: list[tuple[K, bool, V | None]] = [(k, True, d[k]) if k in d else (k, False, None)]
             self._data = None
             try:
                 d[k] = v
@@ -796,7 +796,7 @@ class PMap[K, V](Mapping[K, V]):
                 self._data = d
                 raise
             out = PMap(d, self._lock, run + 1)
-            self._next, self._undo, self._run = out, [note], 0
+            self._next, self._undo, self._run = out, undo, 0
             return out
 
     def erased(self, k: K) -> PMap[K, V]:
@@ -812,12 +812,12 @@ class PMap[K, V](Mapping[K, V]):
                 return PMap(c)
             self._data = None
             try:
-                note: tuple[K, bool, V | None] = (k, True, d.pop(k))
+                undo: list[tuple[K, bool, V | None]] = [(k, True, d.pop(k))]
             except BaseException:
                 self._data = d
                 raise
             out = PMap(d, self._lock, run + 1)
-            self._next, self._undo, self._run = out, [note], 0
+            self._next, self._undo, self._run = out, undo, 0
             return out
 
     # Reads of the newest version skip the lock (audit/py F13): read the
