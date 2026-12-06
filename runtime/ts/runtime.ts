@@ -499,6 +499,70 @@ export function appendOwned<A>(xs: readonly A[], ys: readonly A[]): readonly A[]
   return xs;
 }
 
+// Consuming entry points (`stepConsume`, Leanto/Own.lean): host code passes
+// values nothing else holds and never uses them again, so their arrays are
+// updated in place. A development build (`LEANTO_DEV=1` in the environment,
+// or `setDevChecks(true)`) records each consumed argument in a `WeakSet` and
+// throws a `ConsumedError` when one is passed to a consuming function again.
+
+// Both made on first use, so a bundle that never calls a consuming function
+// keeps none of this (tests/ts/treeshake.test.ts).
+let devChecks: boolean | null = null;
+let consumedSet: WeakSet<object> | null = null;
+
+/** Whether the development checks are on: `setDevChecks`, else whether the
+environment (through globalThis: no Node types needed) has `LEANTO_DEV=1`. */
+function dev(): boolean {
+  devChecks ??= (globalThis as { process?: { env?: Record<string, string | undefined> } })
+    .process?.env?.["LEANTO_DEV"] === "1";
+  return devChecks;
+}
+
+function consumed(): WeakSet<object> {
+  return (consumedSet ??= new WeakSet<object>());
+}
+
+/** Turn the development checks of consuming functions on or off (by
+default on when the environment has `LEANTO_DEV=1`). */
+export function setDevChecks(on: boolean): void {
+  devChecks = on;
+}
+
+/** A value passed to a consuming function (`stepConsume`) was passed to one
+before: its arrays may have been updated in place since, so it no longer
+holds the value it held. Pass the value the earlier call returned. Thrown
+only in a development build (`setDevChecks`). */
+export class ConsumedError extends Error {
+  override name = "ConsumedError";
+  constructor(what: string) {
+    super(`leanto: ${what} was consumed already (passed to a consuming function before, which may have updated its arrays in place): pass the value that call returned instead`);
+  }
+}
+
+/** A consuming function's argument `v` (`what`: function and parameter).
+Only arrays are updated in place, never structures, so a structure that
+comes back unchanged is the state to use; an array argument that comes back
+updated in place would be the same object as the stale one, so a
+development build gives the function a copy (O(n) per call there). */
+export function consumeArg<T>(v: T, what: string): T {
+  if (dev() && typeof v === "object" && v !== null) {
+    if (consumed().has(v)) throw new ConsumedError(what);
+    consumed().add(v);
+    if (Array.isArray(v)) return v.slice() as T;
+  }
+  return v;
+}
+
+/** A consuming function's result `r`; `held`: the places of `r` that may be
+an argument returned unchanged, which the caller owns again. */
+export function consumeRet<T>(r: T, ...held: unknown[]): T {
+  if (dev()) {
+    if (typeof r === "object" && r !== null) consumed().delete(r);
+    for (const h of held) if (typeof h === "object" && h !== null) consumed().delete(h);
+  }
+  return r;
+}
+
 // A list built by `::` holds its elements in reverse, in an array of its own
 // (Leanto/InPlace.lean); `x :: xs` is then `pushOwned`.
 

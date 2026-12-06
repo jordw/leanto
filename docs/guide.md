@@ -461,6 +461,66 @@ you can. The lists leanto returns are read-only: their mutators throw
 a list inside a value of a generic type parameter, and the lists a function
 value of yours returns to leanto; keep those unchanged.
 
+## Driving a state machine from host code
+
+The usual shape of an app: the state lives in host code and each request or
+message applies one event, `s = step(s, e)`. A generated function never
+updates its arguments in place (the host may still hold them), so a `step`
+that pushes onto an array in its state copies that array on every call:
+O(n) per event, quadratic overall, where Lean's own loop is O(1) per event.
+
+In TypeScript, each `@[leanto]` function that would update an argument's
+arrays in place if it owned them also has a **consuming** entry point, named
+`<function>Consume`:
+
+```lean
+structure Log where
+  log : Array Nat
+  count : Nat
+
+@[leanto] def step (s : Log) (e : Nat) : Log :=
+  if e == 0 then s else { s with log := s.log.push e, count := s.count + 1 }
+```
+
+```ts
+import { stepConsume, type Log } from "./gen/App.ts";
+
+let s: Log = { log: [], count: 0n };
+for (const e of events) s = stepConsume(s, e); // O(1) per event, in place
+```
+
+`stepConsume(s, e)` returns what `step(s, e)` returns; 32,000 events take
+1.5 ms through `stepConsume` and 2.9 s through `step` (docs/findings.md).
+The price is a promise from the caller, as with a Rust move:
+
+- pass a value nothing else holds: one your code built or decoded, or one a
+  consuming function returned;
+- never use the value you passed again, nor an array you read out of it
+  (`const log = s.log; s = stepConsume(s, e)`: `log` may have changed), nor
+  a value a plain (non-consuming) function made from it, which may share its
+  arrays (`step(s, 0)` returns `s` itself).
+
+To keep an old state, take it from a plain call (`const before = s; s =
+step(s, e)` copies) or don't consume it. The result of a consuming function
+owns all its arrays (one that holds a constant's array gets a copy), so
+`s = aConsume(s, e1); s = bConsume(s, e2)` chains freely. Only exported
+functions that update an argument in place get one: a function that only
+reads its arguments has no `…Consume`.
+
+A broken promise gives wrong results, not an error, so check it in tests:
+with `LEANTO_DEV=1` in the environment (or `rt.setDevChecks(true)`), the
+runtime records every value passed to a consuming function in a `WeakSet`
+and throws `rt.ConsumedError` (naming the function and parameter) when one
+is passed to a consuming function again. It does not see reads of a stale
+value or of an array taken out of it, nor stale values passed to plain
+functions; and it costs a `WeakSet` lookup per argument, plus a copy of an
+argument that is itself an array (so in a development build such a
+function is O(n) per call).
+
+In the other languages, keep the loop in Lean when the state is large: a
+`@[leanto]` function over the list of events updates in place
+(docs/costs.md, "Patterns").
+
 ## Errors in your editor
 
 `@[leanto]` also checks the declaration while Lean elaborates it, so an

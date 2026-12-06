@@ -18,6 +18,32 @@ leanto is versioned `0.MINOR.PATCH` until its output settles:
 
 ## [Unreleased]
 
+### Added
+
+- TypeScript: a consuming entry point `<function>Consume` for each
+  `@[leanto]` function that would update an argument's arrays in place if
+  it owned them, for state machines the host drives one event at a time
+  (`s = stepConsume(s, e)`: O(1) per event where `step` copies, O(n)).
+  The caller must not use a consumed value again; `LEANTO_DEV=1` (or
+  `rt.setDevChecks(true)`) throws `rt.ConsumedError` when one is passed to
+  a consuming function again (docs/guide.md, "Driving a state machine from
+  host code"; TS audit #10).
+
+### Fixed
+
+- TypeScript: `assert.deepStrictEqual` (and `deepEqual`) called any two
+  maps from generated code equal; they now compare entries. `JSON.stringify`
+  of a map writes `[[key, value], …]` (a set: `[key, …]`) instead of `{}`
+  (TS audit #6).
+
+### Breaking
+
+- TypeScript: `structuredClone` of a generated map throws `DataCloneError`
+  where it returned `{}`; a map has one own property, `contents` (seen by
+  `Object.keys` and spread). Migration: clone `rt.toMap(m)`.
+- TypeScript: a test that relied on `deepStrictEqual` passing for maps
+  with different entries now fails. Migration: none; the test was wrong.
+
 ## [0.3.0] - 2026-12-05
 
 ### Breaking changes since 0.2

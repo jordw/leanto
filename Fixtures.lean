@@ -24,6 +24,7 @@ import Fixtures.Refined
 import Fixtures.UserInstances
 import Fixtures.JsonNames
 import Fixtures.Fuzz
+import Fixtures.HostStep
 
 /-!
 # Fixtures: every test input

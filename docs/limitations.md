@@ -379,10 +379,15 @@ language. Where the generated code still grows faster than the Lean
 - in Rust, an array `set` whose index reads the array, and a list tail
   taken in a `match` whose other branch returns the list;
 - a state machine host code drives one call at a time (`s = step(s, e)`
-  from TypeScript, Ruby, Java or Go): an exported function never updates
-  its arguments in place, so each call copies the arrays it updates, O(n)
-  per call where Lean's own loop is O(1). Keep the loop in Lean (a
-  `@[leanto]` function over a list of events) when the state is large.
+  from Ruby, Python, Java or Go): an exported function never updates its
+  arguments in place, so each call copies the arrays it updates, O(n) per
+  call where Lean's own loop is O(1). Keep the loop in Lean (a `@[leanto]`
+  function over a list of events) when the state is large. TypeScript has
+  consuming entry points (`s = stepConsume(s, e)`, O(1) per call), which
+  rely on the caller never using a consumed value again: a development
+  build (`LEANTO_DEV=1`) catches one passed to a consuming function again,
+  not other reads of it ([guide.md](guide.md), "Driving a state machine
+  from host code").
 
 [costs.md](costs.md) has every operation's cost in each language;
 [findings.md](findings.md) the measurements.
