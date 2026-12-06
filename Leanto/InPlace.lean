@@ -1,36 +1,22 @@
 import Leanto.IR
 
 /-!
-# In-place array updates (garbage-collected targets)
+# Lists and strings built in place (garbage-collected targets)
 
-Lean updates an array in place when nothing else holds it (its reference
-count is 1); a host array has no such count, so `arr.push x`, `l ++ m` and
-`arr.set! i v` copy the whole array and a loop that grows an array one
-element at a time is quadratic (docs/findings.md). This pass finds the
-updates whose old value no other code can see and turns them into updates
-in place, for TypeScript, Ruby, Java and Go (Rust has its own reference
-counts; Python's tuples cannot change). Maps need no pass: their runtimes
-keep versions (design.md §3.4, "Map updates").
+Lean updates a value in place when nothing else holds it (its reference
+count is 1); a host value has no such count, so a loop that builds a list
+with `::` or a string with `push` and `++` copies it at every step and is
+quadratic (docs/findings.md). This pass finds the variables and fold
+accumulators that are only built up that way, and otherwise only read in
+ways that keep nothing, and makes builders of them: lists built by `::` for
+TypeScript, Ruby, Java, Go and Python, strings for Java, Go, Ruby and Python
+(JavaScript's strings are ropes; Rust counts references itself). Arrays are
+Leanto/Own.lean's: it updates the arrays nothing else holds in place, in
+variables, structure fields and across calls, and uses `ownedOp`, `toOwned`
+and `borrows` from here. Maps need no pass: their runtimes keep versions
+(design.md §3.4, "Map updates").
 
-It looks at two shapes, and only at variables of array or list type:
-
-* **A loop variable** `v` (a parameter, or a `var_`) whose every use in the
-  function is one of: `v := push v x` (or `append`, `set`; in an `assign`
-  whose other right-hand sides do not mention `v`), a read that keeps no
-  reference to `v` (`size`, an element at an index, the loop's end test), or
-  anything inside a `return`. It must not appear in a lambda, be rebound, be
-  stored, passed to a call or bound to another name. Then no other variable
-  ever holds `v`'s array while the function runs, except what a `return`
-  takes after the last update. `v` gets a private copy once, on entry (or at
-  its `var_`), and its updates happen in place.
-* **A fold accumulator**: `foldl (fun acc x => …) init xs` whose function
-  returns `acc`, `push acc x` (or `append`, `set`), or an empty array, and
-  otherwise only reads `acc` as above. The fold owns `init`'s copy and each
-  step's result.
-
-Everything else is left as it is, copying as before. The owned forms are the
-primitives `array_own` (a private copy), `array_push_owned`,
-`list_append_owned` and `array_set_owned`. -/
+Everything else is left as it is, copying as before. -/
 
 namespace Leanto.IR.InPlace
 
@@ -102,19 +88,7 @@ partial def borrowsOnlyIn (bs : List String) (v : String) : Expr → Bool
   | .construct _ _ as => as.all (borrowsOnlyIn bs v ·.2)
   | .lambda _ _ b => !blockUses v b
 
-/-- Every occurrence of `v` in `e` is the array of a read in `borrows`. -/
-def borrowsOnly (v : String) (e : Expr) : Bool := borrowsOnlyIn borrows v e
-
-/-- `e` is an update of `v` with an in-place form, its other arguments only
-reading `v` (they are evaluated before the update). -/
-partial def isUpdate (v : String) : Expr → Bool
-  | .prim op (.var n :: rest) => n == v && (ownedOp op).isSome && rest.all (borrowsOnly v)
-  -- `arr.set! i x`: the update behind its bounds test (`panic_unless ok msg
-  -- (array_set …)`), whose arguments are evaluated before it
-  | .prim "panic_unless" [ok, msg, e] => borrowsOnly v ok && borrowsOnly v msg && isUpdate v e
-  | _ => false
-
-/-- The in-place form of an update (`isUpdate`). Appending one element is a push. -/
+/-- The in-place form of an update (`ownedOp`). Appending one element is a push. -/
 partial def toOwned : Expr → Expr
   | .prim "list_append" [a, .prim "list_cons" [x, .prim "list_nil" []]] => .prim "array_push_owned" [a, x]
   | .prim "panic_unless" [ok, msg, e] => .prim "panic_unless" [ok, msg, toOwned e]
@@ -123,9 +97,12 @@ partial def toOwned : Expr → Expr
 
 /-! ## Loop variables -/
 
-/-- Whether every use of `v` in `b` is allowed for a loop variable (see the
-module doc), and whether there is an update. `upd v e`: `e` is an update of
-`v` that may be done in place; `rd v e`: `e` reads `v` without keeping it. -/
+/-- Whether every use of `v` in `b` is allowed for a loop variable, and
+whether there is an update: each use is an update `v := upd v …` (in an
+`assign` whose other right-hand sides do not mention `v`), a read `rd v e`
+that keeps nothing, or inside a `return`; `v` is not in a lambda, rebound,
+stored or bound to another name. `upd v e`: `e` is an update of `v` that may
+be done in place; `rd v e`: `e` reads `v` without keeping it. -/
 partial def loopOkWith (upd rd : String → Expr → Bool) (v : String) (b : List Stmt) : Option Bool :=
   b.foldlM (init := false) fun u st => match st with
     | .let_ n _ e => if n != v && rd v e then some u else none
@@ -152,19 +129,7 @@ partial def loopOkWith (upd rd : String → Expr → Bool) (v : String) (b : Lis
     | .return_ e => if inLambda v e then none else some u
     | .continue_ | .unreachable_ => some u
 
-def loopOk (v : String) (b : List Stmt) : Option Bool := loopOkWith isUpdate borrowsOnly v b
-
-/-- `b` with the updates `v := op v …` in place. -/
-partial def ownUpdates (v : String) (b : List Stmt) : List Stmt :=
-  b.map fun st => match st with
-    | .assign ts => .assign (ts.map fun (n, e) => if n == v then (n, toOwned e) else (n, e))
-    | .match_ sc t arms d =>
-      .match_ sc t (arms.map fun | .mk c bs body => .mk c bs (ownUpdates v body)) (d.map (ownUpdates v))
-    | .if_ c t e => .if_ c (ownUpdates v t) (ownUpdates v e)
-    | .loop body => .loop (ownUpdates v body)
-    | st => st
-
-/-- The `var_`s of array type in `b`, outside lambdas. -/
+/-- The `var_`s of list or array type in `b`, outside lambdas. -/
 partial def seqVars (b : List Stmt) : List String :=
   b.flatMap fun
     | .var_ n t _ => if isSeq t then [n] else []
@@ -172,28 +137,6 @@ partial def seqVars (b : List Stmt) : List String :=
     | .if_ _ t e => seqVars t ++ seqVars e
     | .loop body => seqVars body
     | _ => []
-
-/-- `b` with `var_ v _ e` initialised to a private copy of `e`. -/
-partial def ownInit (v : String) (b : List Stmt) : List Stmt :=
-  b.map fun st => match st with
-    | .var_ n t e => if n == v then .var_ n t (.prim "array_own" [e]) else st
-    | .match_ sc t arms d =>
-      .match_ sc t (arms.map fun | .mk c bs body => .mk c bs (ownInit v body)) (d.map (ownInit v))
-    | .if_ c t e => .if_ c (ownInit v t) (ownInit v e)
-    | .loop body => .loop (ownInit v body)
-    | st => st
-
-def loopVars (f : FnDecl) : FnDecl := Id.run do
-  let mut body := f.body
-  let mut entry : List (String × Expr) := []
-  for (p, t) in f.params do
-    if isSeq t && loopOk p body == some true then
-      body := ownUpdates p body
-      entry := entry ++ [(p, .prim "array_own" [.var p])]
-  for v in seqVars body do
-    if loopOk v body == some true then
-      body := ownInit v (ownUpdates v body)
-  return { f with body := if entry.isEmpty then body else .assign entry :: body }
 
 /-! ## Fold accumulators -/
 
@@ -210,12 +153,6 @@ structure Kind where
   rd : String → Expr → Bool
   conv : Expr → Expr
   fresh : Expr → Option Expr
-
-def arrays : Kind where
-  upd := isUpdate
-  rd := borrowsOnly
-  conv := toOwned
-  fresh e := if isEmptySeq e then some (.prim "array_own" [e]) else none
 
 /-- Whether `b`, the body of a fold's function, may own its accumulator
 `acc`; and `b` with its returns rewritten. -/
@@ -442,10 +379,9 @@ def strVars (f : FnDecl) : FnDecl := Id.run do
 
 /-! ## Folds -/
 
-/-- Which kinds of variable the pass makes builders of, per language. -/
+/-- Which kinds of variable the pass makes builders of, per language (lists
+built by `::` always). -/
 structure Langs where
-  arrays : Bool
-  conses : Bool
   strings : Bool
 
 def isFold (op : String) : Bool := op == "list_foldl" || op == "array_foldl"
@@ -453,11 +389,7 @@ def isFold (op : String) : Bool := op == "list_foldl" || op == "array_foldl"
 def ownFold (l : Langs) : Expr → Expr
   | e@(.prim op (.lambda ps@((acc, t) :: rest) r body :: init :: more)) =>
     if !isFold op then e
-    else if l.arrays && isSeq t && updatesIn arrays acc body then
-      match foldBody arrays acc body with
-      | some body => .prim op (.lambda ps r body :: .prim "array_own" [init] :: more)
-      | none => e
-    else if l.conses && isList t && updatesIn conses acc body then
+    else if isList t && updatesIn conses acc body then
       match foldBody conses acc body with
       | some body => .prim "list_unrev" [.prim op (.lambda ps r body :: revOwn init :: more)]
       | none => e
@@ -490,12 +422,11 @@ partial def foldsExpr (l : Langs) (e : Expr) : Expr :=
 partial def foldsBlock (l : Langs) (b : List Stmt) : List Stmt := mapExprs (foldsExpr l) b
 end
 
-/-- The pass. Arrays: TypeScript, Ruby, Java and Go; lists built by `::`:
-those and Python; strings: Java, Go, Ruby and Python. -/
+/-- The pass. Lists built by `::`: TypeScript, Ruby, Java, Go and Python;
+strings (`l.strings`): Java, Go, Ruby and Python. -/
 def inPlace (l : Langs) (mods : Array Module) : Array Module :=
   mods.map fun m => { m with fns := m.fns.map fun f =>
-    let f := if l.arrays then loopVars f else f
-    let f := if l.conses then consVars f else f
+    let f := consVars f
     let f := if l.strings then strVars f else f
     { f with body := foldsBlock l f.body } }
 
