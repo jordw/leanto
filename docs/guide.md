@@ -132,10 +132,14 @@ For Ruby it also writes `sig/` (RBS signatures of the generated modules and
 `sig/runtime.rbs`, for `rbs`/Steep), and takes `--rb-namespace A::B`, which
 nests every generated module in a module of yours: needed when a Lean root
 module is named like one of Ruby's (`Comparable`, `Set`, `Data`), which
-leanto otherwise refuses. `@[leanto]` functions check their arguments
-(numbers of the right kind, strings converted to UTF-8; docs/limitations.md)
-and raise ArgumentError for a value Lean would not accept; Ruby methods keep
-Lean's `?` and `!` (`valid?`), and `'` becomes `_prime`.
+leanto otherwise refuses. `@[leanto]` functions check their arguments, and
+structures check their fields when host code builds them, inside lists,
+options and maps too ([Ruby: values the host makes](#ruby-values-the-host-makes)):
+a value Lean would not accept raises `Leanto::Rt::InvalidValueError` (an
+ArgumentError). Ruby methods keep Lean's `?` and `!` (`valid?`), and `'`
+becomes `_prime`; of two functions with one snake-case name (`countBelow`,
+`CountBelow`), the second keeps its Lean name. `leanto gen Billing` also
+writes `billing.rb`, which requires every generated file.
 
 The other commands:
 
@@ -369,7 +373,7 @@ can still use it:
 | Go | unexported (lowercase) | exported (Go has no package-to-package privacy) |
 | Java | `private` | package-private, or `public` across packages |
 | Python | `_`-prefixed, left out of `__all__` | left out of `__all__` |
-| Ruby | `private_constant` / `private_class_method` | public |
+| Ruby | in `<Module>::LeanImpl` (types: `private_constant`) | in `<Module>::LeanImpl` |
 
 Everything leanto generates from Lean's own library goes into one file:
 `Lean.ts`, `lean.py`, `lean/Lean.java`, package `lean` in Go, module `lean`
@@ -422,6 +426,43 @@ are no Lean value. Generated code assumes it never gets one:
   limit (1 GB by default, `debug.SetMaxStack`) is reached around
   10^6–10^7 levels, and exceeding it ends the process (not a panic);
   compiled Lean goes about ten times deeper.
+
+### Ruby: values the host makes
+
+Ruby has no static types, so generated code checks what host code gives it,
+where it enters, and raises `Leanto::Rt::InvalidValueError` (an
+`ArgumentError`, with `path`, `expected` and `value`) for anything that is
+no Lean value:
+
+- **Structures and union values** check their fields when host code builds
+  them: `Item.new(qty: -2)`, `Item[...]` and `item.with(qty: -2)` raise
+  (`Item.qty: expected a Nat (an Integer, at least 0), got -2`). A field
+  holds a value of its Lean type: an Integer in range for `Nat`, `Int`,
+  `UIntN`, `Fin n`, `Nat53`; `true` or `false` for `Bool`; text for
+  `String` (converted to UTF-8 from another encoding, so `File.binread`
+  data is fine) and one code point for `Char`; one of the enum's symbols; an
+  instance of the structure or union; an Array whose elements are checked
+  the same way (and of `n` elements for a `Vector`); `nil` or a value for
+  an `Option`; `Ok`/`Err`, a pair, a Hash for a map; a callable for a
+  function, whose results are then checked. A structure's invariant
+  (`pos : n > 0`) is checked too. Generated code builds its values with
+  `lean_new` and `lean_with`, which skip the checks: they cost nothing
+  inside generated code. A structure or union inside a value is checked
+  by its class alone, since it was checked when it was built.
+- **Arguments of `@[leanto]` functions** are checked the same way, inside
+  lists, options, pairs and maps (`total([1, -2])` raises at `xs[1]`). The
+  check of a list is O(n) per call; generated code calls the unchecked
+  body (`<Module>::LeanImpl`), so a function calling another pays nothing.
+- **Not checked:** values of a type parameter (a generic structure's
+  fields, the elements of a `List α`); a `PMap` (a map generated code
+  returned; a `Hash` is checked); objects made without `new`
+  (`allocate`, `Marshal.load`).
+- **Deep values.** Recursion that stays recursive (a function calling
+  itself inside a lambda, `evs.attach.map fun e => count e`) and the JSON
+  codecs move to a fresh `Fiber` stack every 25 levels, so Lean's answer
+  comes back at any depth memory allows (100,000 levels of a nested
+  inductive: about 150 ms and 190 MB). Mutual recursion through a lambda
+  is not covered (see docs/limitations.md).
 
 ### Several Java libraries in one application
 

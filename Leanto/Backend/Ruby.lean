@@ -909,6 +909,17 @@ partial def checkExpr (t : Ty) (r : Refine) (v : String) (lbl : Option String) (
       | .vector n e => (some n, e)
       | r => (none, (r.argsOf 1).headD .plain)
     let sizeArg := match size with | some n => s!", size: {n}" | none => ""
+    -- the commonest elements, checked by Ruby's own loops (`Leanto::Rt.nats!`)
+    let fast : Option String ← match size, er, t with
+      | none, .plain, .nat => pure (some s!"{← rt "nats!"}({v}{atArg})")
+      | none, .plain, .int => pure (some s!"{← rt "ints!"}({v}{atArg})")
+      | none, .plain, .uint b => pure (some s!"{← rt "uints!"}({v}, {b}{atArg})")
+      | none, .plain, .named n _ => match types[n]? with
+        | some (.struct ..) | some (.union ..) =>
+          pure (some s!"{← rt "list_of!"}({v}, {← useSymbol n}, {strLit (← useSymbol n)}{atArg})")
+        | _ => pure none
+      | _, _, _ => pure none
+    if let some f := fast then return some f
     match ← sub t er with
     | some c => return some s!"{← rt "list!"}({v}{atArg}{sizeArg}) \{ |{x}| {c} }"
     | none => return some s!"{← rt "list!"}({v}{atArg}{sizeArg})"

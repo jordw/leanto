@@ -828,6 +828,34 @@ module Leanto
       out ? out.freeze : v
     end
 
+    # Lists of the commonest element types, checked by Ruby's own loops
+    # (`all?(Integer)`, `min`): `list!` with the element's check, only to
+    # say which element is wrong.
+    def nats!(v, at = nil)
+      return v if v.is_a?(Array) && v.all?(Integer) && (v.empty? || v.min >= 0)
+
+      list!(v, at) { |x| nat!(x) }
+    end
+
+    def ints!(v, at = nil)
+      return v if v.is_a?(Array) && v.all?(Integer)
+
+      list!(v, at) { |x| int!(x) }
+    end
+
+    def uints!(v, bits, at = nil)
+      return v if v.is_a?(Array) && v.all?(Integer) && (v.empty? || (v.min >= 0 && (v.max >> bits).zero?))
+
+      list!(v, at) { |x| uint!(x, bits) }
+    end
+
+    # A list of values of the structure or union `cls`.
+    def list_of!(v, cls, type, at = nil)
+      return v if v.is_a?(Array) && v.all?(cls)
+
+      list!(v, at) { |x| is!(x, cls, type) }
+    end
+
     # An `Option` that is not boxed: nil, or a value the block checks.
     def opt!(v, at = nil) = v.nil? ? v : yield(v)
 
