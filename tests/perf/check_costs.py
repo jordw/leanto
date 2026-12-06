@@ -1,5 +1,5 @@
 """bin/test's check that docs/costs.md is complete: every primitive the
-compiler produces (Leanto/Lower.lean's tables, `prim "…"` anywhere in
+compiler produces (the tables in Leanto/Lower/, `prim "…"` anywhere in
 Leanto/) or a printer handles (Leanto/Backend/*.lean) has a row, every row's
 primitive still exists, and every scaling benchmark (tests/perf/benches.tsv)
 is measured by exactly one row and run by `Fixtures.Perf.runPerf` and the
@@ -18,16 +18,16 @@ BACKENDS = ["TS", "Ruby", "Python", "Java", "Go", "Rust"]
 UINT_OPS = {"add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr", "not", "eq", "lt", "le",
             "to_nat", "of_nat"}
 # strings the patterns above find that are not primitives: `Ordering`'s
-# constructors (Lower.lean's `orderingTests`)
+# constructors (`orderingTests`, Leanto/Lower/)
 NOT_PRIMS = {"gt"}
 
 
 def produced() -> dict[str, str]:
     """Primitive names the compiler produces, with where."""
     out: dict[str, str] = {}
-    lower = (ROOT / "Leanto/Lower.lean").read_text()
-    for m in re.finditer(r"\(``?[\w.!?'₀]+(?:\s*\+\+[^,]*)?, \"([a-z][a-z0-9_]*)\"", lower):
-        out.setdefault(m.group(1), "Leanto/Lower.lean (table)")
+    for f in [ROOT / "Leanto/Lower.lean", *sorted((ROOT / "Leanto/Lower").glob("*.lean"))]:
+        for m in re.finditer(r"\(``?[\w.!?'₀]+(?:\s*\+\+[^,]*)?, \"([a-z][a-z0-9_]*)\"", f.read_text()):
+            out.setdefault(m.group(1), f"{f.relative_to(ROOT)} (table)")
     for f in sorted((ROOT / "Leanto").rglob("*.lean")):
         for m in re.finditer(r"prim \"([a-z][a-z0-9_]*)\"", f.read_text()):
             out.setdefault(m.group(1), str(f.relative_to(ROOT)))

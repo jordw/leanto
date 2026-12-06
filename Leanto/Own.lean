@@ -122,7 +122,7 @@ namespace Leanto.IR.Own
 
 open Lean (Name)
 open Leanto.IR
-open Leanto.IR.InPlace (ownedOp toOwned borrows)
+open Leanto.IR.InPlace (ownedOp toOwned borrows isFold)
 
 abbrev Path := List String
 
@@ -428,9 +428,6 @@ partial def readOnly (v : String) (p : Path) (e : Expr) : Bool :=
     | .construct _ _ as => as.all (readOnly v p ·.2)
     | .lambda _ _ b => !(usesB [] b).any fun (w, q) => w == v && overlaps p q
     | .lit _ | .var _ => true
-
-/-- Folds read their list (third argument) element by element. -/
-def isFold (op : String) : Bool := op == "list_foldl" || op == "array_foldl"
 
 /-- The occurrences of places in `e` that only *read* the array there and
 keep nothing of it once evaluated: the array argument of a reader (a size,

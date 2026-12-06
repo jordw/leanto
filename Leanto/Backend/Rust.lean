@@ -1,7 +1,6 @@
 import Lean
 import Leanto.IR
-import Leanto.Backend.TS
-import Leanto.Backend.Ruby
+import Leanto.Backend.Common
 
 /-!
 # Rust backend
@@ -59,11 +58,11 @@ def squeeze (s : String) : String :=
   String.ofList (s.toList.foldl (fun acc c => if c == '_' && acc.head? == some '_' then acc else c :: acc) []).reverse
 
 /-- A snake_case identifier: locals, fields, functions, modules. -/
-def snakeId (s : String) : String := escape (squeeze (Ruby.snake (TS.sanitize s)))
+def snakeId (s : String) : String := escape (squeeze (Common.snake (Common.sanitize s)))
 
 /-- An UpperCamelCase identifier: types and variants. -/
 def camel (s : String) : String :=
-  let parts := ((TS.sanitize s).splitOn "_").filter (!·.isEmpty)
+  let parts := ((Common.sanitize s).splitOn "_").filter (!·.isEmpty)
   let s := String.join (parts.map String.capitalize)
   let s := if s.isEmpty then "T" else if s.front.isDigit then "T" ++ s else s
   if reservedTypes.contains s then s ++ "_" else s
@@ -818,7 +817,7 @@ def useSymbol (n : Name) : PM String := do
         importedBy := st.importedBy.insert s.ident s.module
         imports := st.imports.insert s.module ((st.imports.getD s.module {}).insert s.ident) }
       return s.ident
-  | none => return snakeId (TS.declIdent ctx.module n)
+  | none => return snakeId (Common.declIdent ctx.module n)
 
 /-- A local's Rust identifier: snake_case, `_` appended if a function has it. -/
 def localIdent (fnIdents : Std.HashSet String) (n : String) : String :=
@@ -2558,7 +2557,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let some sym := ctx.symbols[d.name]? | return ""
   let rustName := sym.ident
   -- errors name the type as the TypeScript codecs do
-  let tsName := TS.declIdent sym.module d.name
+  let tsName := Common.declIdent sym.module d.name
   let fn := codecIdent ctx.fnIdents rustName
   let ps := declParams d
   let fieldTys : List Ty := match d with
@@ -2952,7 +2951,7 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
     -- `Point_2d` and `Point2d` are both `Point2d`: number the later one
     let mut typeIdents : Std.HashSet String := {}
     for t in m.types do
-      let base := camel (TS.declIdent m.name t.name)
+      let base := camel (Common.declIdent m.name t.name)
       let mut id := base
       let mut k := 2
       while typeIdents.contains id do
@@ -2964,9 +2963,9 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
     -- `CountLessThan` and `countLessThan` are both `count_less_than`: number
     -- one of them, exported (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) snakeId (order.map (·.name))
+    let ids := IR.declIdents (Common.declIdent m.name) snakeId (order.map (·.name))
     for f in m.fns do
-      let id := snakeId (ids.getD f.name (TS.declIdent m.name f.name))
+      let id := snakeId (ids.getD f.name (Common.declIdent m.name f.name))
       symbols := symbols.insert f.name { module := m.name, ident := id, isType := false }
       sigs := sigs.insert f.name f
       fnIdents := fnIdents.insert id

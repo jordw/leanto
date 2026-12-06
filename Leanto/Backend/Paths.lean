@@ -1,4 +1,5 @@
 import Lean
+import Leanto.Backend.Common
 import Leanto.Backend.TS
 import Leanto.Backend.Ruby
 import Leanto.Backend.Python
@@ -31,7 +32,7 @@ open Lean (Name)
 `<path>/__init__.py`, which is the same directory: `<path>.py` keys it. -/
 def moduleFile (lang : String) (m : Name) : String :=
   match lang with
-  | "rb" => "/".intercalate (m.components.map (Ruby.snake ∘ TS.sanitize ∘ (·.toString))) ++ ".rb"
+  | "rb" => "/".intercalate (m.components.map (Common.snake ∘ Common.sanitize ∘ (·.toString))) ++ ".rb"
   | "py" => "/".intercalate (Python.moduleParts m) ++ ".py"
   | "go" => s!"{Go.pkgDir m}/{Go.pkgName m}.go"
   | "java" => Java.modulePath m

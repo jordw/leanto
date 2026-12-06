@@ -1,8 +1,6 @@
 import Lean
 import Leanto.IR
-import Leanto.Backend.TS
-import Leanto.Backend.Ruby
-import Leanto.Backend.TSCodec
+import Leanto.Backend.Common
 
 /-!
 # Python backend
@@ -75,15 +73,15 @@ def escape (s : String) : String :=
 
 /-- A function or local: `unitCents` → `unit_cents` (as in Ruby). -/
 def snakeId (n : String) : String :=
-  let s := Ruby.snake (TS.sanitize n)
+  let s := Common.snake (Common.sanitize n)
   escape (if s.isEmpty then "x" else if s.front.isDigit then "n" ++ s else s)
 
 /-- A dataclass field: only keywords need escaping. -/
 def member (n : String) : String :=
-  let s := Ruby.snake (TS.sanitize n)
+  let s := Common.snake (Common.sanitize n)
   if keywords.contains s then s ++ "_" else s
 
-def className (s : String) : String := escape (Ruby.constName s)
+def className (s : String) : String := escape (Common.constName s)
 
 def typeVar (n : String) : String := escape n.capitalize
 
@@ -91,7 +89,7 @@ def typeVar (n : String) : String := escape n.capitalize
 `init`, `data`, `list`, `basic`). -/
 def moduleParts (m : Name) : List String :=
   m.components.map fun c =>
-    let s := Ruby.snake (TS.sanitize c.toString)
+    let s := Common.snake (Common.sanitize c.toString)
     if keywords.contains s || s == "leanto_rt" then s ++ "_" else s
 
 /-! ## Printer state -/
@@ -145,7 +143,7 @@ def useSymbol (n : Name) : PM String := do
       modify fun st => { st with external := st.external.insert n }
       return ctx.refs.getD n s.ident
     return s.ident
-  | none => return snakeId (TS.declIdent ctx.module n)
+  | none => return snakeId (Common.declIdent ctx.module n)
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
@@ -458,7 +456,7 @@ partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
     | b :: n => some (b, "_".intercalate n)
     | _ => none) | return none
   let some bits := bitsStr.toNat? | return none
-  let m := Ruby.mask bits
+  let m := Common.mask bits
   let wrap (e : String) : String := s!"({e}) & {m}"
   let bin (o : String) (p : Nat) : PM String := match as with
     | [a, b] => return s!"{← expr a p} {o} {← expr b (p + 1)}"
@@ -535,20 +533,15 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     -- `-(-a)`, not `--a`
     let s ← expr a 13
     return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 13)
-  | "int_div", [a, b] => return (s!"{← rt "int_div"}({← args [a, b]})", 16)
-  | "int_mod", [a, b] => return (s!"{← rt "int_mod"}({← args [a, b]})", 16)
   | "int_of_nat", [a] => exprP a
   | "int_to_nat", [a] => return (s!"max({← expr a 1}, 0)", 16)
   | "int_nat_abs", [a] => return (s!"abs({← expr a 1})", 16)
-  | "nat_sub", [a, b] => return (s!"{← rt "nat_sub"}({← args [a, b]})", 16)
-  | "nat_div", [a, b] => return (s!"{← rt "nat_div"}({← args [a, b]})", 16)
-  | "nat_mod", [a, b] => return (s!"{← rt "nat_mod"}({← args [a, b]})", 16)
   -- Python strings are sequences of code points, like Lean's
   -- `**` binds tighter than unary minus on its left; bitwise operands are
   -- parenthesised unless unary or tighter
+  -- only for a literal exponent: `int ** int` is `Any` to mypy otherwise, so
+  -- other exponents are `rt.nat_pow` (audit/py F5)
   | "nat_pow", [a, b@(.lit (.nat _))] => return (s!"{← expr a 15} ** {← expr b 13}", 14)
-  -- `int ** int` is `Any` to mypy unless the exponent is a literal (audit/py F5)
-  | "nat_pow", [a, b] => return (s!"{← rt "nat_pow"}({← args [a, b]})", 16)
   | "nat_land", [a, b] => return (s!"{← bitOperand a} & {← bitOperand b}", 9)
   | "nat_xor", [a, b] => return (s!"{← bitOperand a} ^ {← bitOperand b}", 8)
   | "nat_lor", [a, b] => return (s!"{← bitOperand a} | {← bitOperand b}", 7)
@@ -599,7 +592,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     | some [x] => return (s!"({← expr x 1},)", 17)
     | some xs => return (s!"({← args xs})", 17)
     | none => return (s!"{← rt "list_cons"}({← args [h, t]})", 16)
-  | "array_push", [a, x] => return (s!"{← rt "array_push"}({← args [a, x]})", 16)
   -- an array updated in place: a list typed as the tuple it stands for
   -- (Leanto/Own.lean, "Python"); a list built by `::` in reverse, a string
   -- built in place (Leanto/InPlace.lean)
@@ -639,9 +631,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"max({← args [x, y]})", 16)
   | "i53_neg", [x] => return (s!"-{← expr x 13}", 13)
   | "stack_new", [] => return (s!"{← rt "stack_new"}()", 16)
-  | "stack_push", [st, x] => return (s!"{← rt "stack_push"}({← args [st, x]})", 16)
-  | "stack_top", [st] => return (s!"{← rt "stack_top"}({← args [st]})", 16)
-  | "stack_pop", [st] => return (s!"{← rt "stack_pop"}({← args [st]})", 16)
   | "index_zero", [] => return ("0", 17)
   | "index_add", [i, k] => return (s!"{← expr i 11} + {← expr k 12}", 11)
   | "index_lt", [i, k] => return (s!"{← expr i 7} < {← expr k 7}", 6)
@@ -655,7 +644,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_range", [n] => return (s!"tuple(range({← expr n 1}))", 16)
   | "list_head_d", [xs, d] => return (s!"{← rt "head_d"}({← args [xs, d]})", 16)
   | "list_get_bang", [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 16)
-  | "array_set", [xs, i, v] => return (s!"{← rt "array_set"}({← args [xs, i, v]})", 16)
   | "list_sum", [xs] => return (s!"sum({← expr xs 1})", 16)
   | "list_contains", [xs, x] | "list_elem", [x, xs] => return (s!"{← expr x 7} in {← expr xs 7}", 6)
   | "list_is_empty", [xs] => return (s!"len({← expr xs 1}) == 0", 6)
@@ -668,7 +656,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_dropn", [n, xs] => return (s!"{← expr xs 16}[{← expr n 1}:]", 16)
   | "list_zip", [xs, ys] => return (s!"tuple(zip({← args [xs, ys]}))", 16)
   | "list_replicate", [n, a] => return (s!"({← expr a 1},) * {← expr n 13}", 12)
-  | "option_map", [f, o] => return (s!"{← rt "option_map"}({← args [f, o]})", 16)
   | "option_get_d", [o@(.var _), d] => return (s!"{← expr d 3} if {← expr o 7} is None else {← expr o 2}", 2)
   | "option_get_d", [o, d] => return (s!"{← rt "get_d"}({← args [o, d]})", 16)
   | "option_is_some", [o] => return (s!"{← expr o 7} is not None", 6)
@@ -693,35 +680,15 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     return (s!"{← useStd "functools"}.reduce({fS}, {← rangeOf xs a b}, {← foldInit f init})", 16)
   | "array_extract", [xs, a, b] =>
     if fullRange xs a b then exprP xs else return (← rangeOf xs a b, 16)
-  | "array_erase_idx_bang", [xs, i] => return (s!"{← rt "array_erase_idx_bang"}({← args [xs, i]})", 16)
-  | "array_modify", [xs, i, f] => return (s!"{← rt "array_modify"}({← args [xs, i, f]})", 16)
-  | "array_get_d", [xs, i, d] => return (s!"{← rt "array_get_d"}({← args [xs, i, d]})", 16)
   | "list_merge_sort", [xs, le] => return (s!"{← rt "merge_sort"}({← args [xs, le]})", 16)
   | "map_empty", [] => return ("{}", 17)
-  | "map_insert", [m, k, v] => return (s!"{← rt "map_insert"}({← args [m, k, v]})", 16)
-  | "map_insert_if_new", [m, k, v] => return (s!"{← rt "map_insert_if_new"}({← args [m, k, v]})", 16)
   | "map_get", [m, k] => return (s!"{← expr m 16}.get({← expr k 1})", 16)
   | "map_get_present", [m, k] => return (s!"{← expr m 16}[{← expr k 1}]", 16)
-  | "map_get_d", [m, k, d] => return (s!"{← rt "map_get_d"}({← args [m, k, d]})", 16)
   | "map_contains", [m, k] => return (s!"{← expr k 7} in {← expr m 7}", 6)
-  | "map_erase", [m, k] => return (s!"{← rt "map_erase"}({← args [m, k]})", 16)
   | "map_size", [m] => return (s!"len({← expr m 1})", 16)
   | "map_is_empty", [m] => return (s!"len({← expr m 1}) == 0", 6)
-  | "map_alter", [m, k, f] => return (s!"{← rt "map_alter"}({← args [m, k, f]})", 16)
-  | "map_modify", [m, k, f] => return (s!"{← rt "map_modify"}({← args [m, k, f]})", 16)
-  | "map_union", [a, b] => return (s!"{← rt "map_union"}({← args [a, b]})", 16)
-  | "map_inter", [a, b] => return (s!"{← rt "map_inter"}({← args [a, b]})", 16)
-  | "map_diff", [a, b] => return (s!"{← rt "map_diff"}({← args [a, b]})", 16)
-  | "map_filter", [f, m] => return (s!"{← rt "map_filter"}({← args [f, m]})", 16)
-  | "map_all", [m, f] => return (s!"{← rt "map_all"}({← args [m, f]})", 16)
-  | "map_any", [m, f] => return (s!"{← rt "map_any"}({← args [m, f]})", 16)
   | "map_of_list", [xs] => return (s!"{← rt "map_of_list"}({← expr xs 1})", 16)
-  | "map_insert_many", [m, xs] => return (s!"{← rt "map_insert_many"}({← args [m, xs]})", 16)
-  | "set_filter", [f, m] => return (s!"{← rt "set_filter"}({← args [f, m]})", 16)
-  | "set_all", [m, f] => return (s!"{← rt "set_all"}({← args [m, f]})", 16)
-  | "set_any", [m, f] => return (s!"{← rt "set_any"}({← args [m, f]})", 16)
   | "set_of_list", [xs] => return (s!"{← rt "set_of_list"}({← expr xs 1})", 16)
-  | "set_insert_many", [m, xs] => return (s!"{← rt "set_insert_many"}({← args [m, xs]})", 16)
   | "map_keys", [m] => return (s!"tuple({← expr m 1})", 16)
   | "map_to_list", [m] => return (s!"tuple({← expr m 16}.items())", 16)
   | "map_values", [m] => return (s!"tuple({← expr m 16}.values())", 16)
@@ -1053,7 +1020,7 @@ the TypeScript decoders', word for word. -/
 /-- The symbol of the codec of type `n`. -/
 def codecSym (n : Name) : Name := .str n "«leanto codec»"
 
-def codecVar (p : String) : String := "c_" ++ Ruby.snake (typeVar p)
+def codecVar (p : String) : String := "c_" ++ Common.snake (typeVar p)
 
 partial def codecOf : Ty → PM String
   | .nat => rt "nat_codec"
@@ -1169,11 +1136,11 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
     s!"    return {codec}(encode, decode)\n"
 
 def codecDecl (d : TypeDecl) : PM String := do
-  let tsName := TS.declIdent (← read).module d.name
+  let tsName := Common.declIdent (← read).module d.name
   let name ← useSymbol (codecSym d.name)
   let codec ← rt "Codec"
   let doc := s!"JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5)."
-  match d, TSCodec.params d with
+  match d, Common.params d with
   | .enum _ cs ts, _ =>
     return s!"{name}: {codec}[{← useSymbol d.name}] = {← rt "enum_codec"}({strLit tsName}, {tagTuple (cs.map (enumTag cs ts))})\n\"\"\"{doc}\"\"\"\n"
   | _, [] =>
@@ -1282,12 +1249,12 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
-  let tids := TS.typeIdents mods
-  let codable := if codecs then Ruby.codableTypes mods else {}
+  let tids := Common.typeIdents mods
+  let codable := if codecs then IR.codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
-    let typeIds := m.types.map fun t => className (tids.getD t.name (TS.declIdent m.name t.name))
+    let typeIds := m.types.map fun t => className (tids.getD t.name (Common.declIdent m.name t.name))
     let ctorNames := m.types.flatMap fun t => match t with
       | .union _ _ cs => cs.map (className ·.name)
       | _ => []
@@ -1295,7 +1262,7 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
     -- is `_`-prefixed (Python's convention for private names)
     let priv (n : Name) : String := if m.isLocal n then "_" else ""
     for t in m.types do
-      let tid := priv t.name ++ className (tids.getD t.name (TS.declIdent m.name t.name))
+      let tid := priv t.name ++ className (tids.getD t.name (Common.declIdent m.name t.name))
       symbols := symbols.insert t.name { module := m.name, ident := tid, kind := .type }
       types := types.insert t.name t
       if let .union n _ cs := t then
@@ -1304,15 +1271,15 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
           -- a constructor class named like a type or another constructor
           -- is prefixed with its type: `ShapeEmpty`
           let clash := typeIds.contains cid || (ctorNames.filter (· == cid)).length > 1
-          let cid := if clash then className (tid ++ Ruby.constName c.name) else cid
+          let cid := if clash then className (tid ++ Common.constName c.name) else cid
           let cid := if cid.startsWith "_" then cid else priv n ++ cid
           symbols := symbols.insert (n ++ Name.mkSimple c.name) { module := m.name, ident := cid, kind := .ctor }
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them, exported (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) snakeId (order.map (·.name))
+    let ids := IR.declIdents (Common.declIdent m.name) snakeId (order.map (·.name))
     for f in m.fns do
-      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      let id := ids.getD f.name (Common.declIdent m.name f.name)
       let sid := snakeId id
       let sid := if sid.startsWith "_" then sid else priv f.name ++ sid
       symbols := symbols.insert f.name { module := m.name, ident := sid, kind := .fn }
@@ -1321,7 +1288,7 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
       if sym.module == m.name then s.insert sym.ident else s
     for t in m.types do
       if codable.contains t.name then
-        let mut id := Ruby.snake (TS.sanitize (tids.getD t.name (TS.declIdent m.name t.name))) ++ "_codec"
+        let mut id := Common.snake (Common.sanitize (tids.getD t.name (Common.declIdent m.name t.name))) ++ "_codec"
         while taken.contains id || taken.contains ("_" ++ id) do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, kind := .fn }

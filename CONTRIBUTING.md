@@ -26,7 +26,7 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 
 | Path | Contents |
 |---|---|
-| `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean`, `Backend/` (one file per language), `Explore/` (the explorer) |
+| `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean` and `Lower/`, `Backend/` (one file per language, plus `Common.lean`), `Explore/` (the explorer) |
 | `Main.lean` | the `leanto` command line |
 | `dev/` | the Lake package for everything below that is not leanto itself (examples, fixtures, specs, proofs, corpus, explorer); the root package is only `Leanto` and `leanto` |
 | `runtime/` | the small runtime each language's generated code uses (`runtime/ts/pack.sh` builds TypeScript's as the npm package `@leanto/runtime`) |
@@ -135,7 +135,7 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
   works too, but two branches that do it conflict.
 - **Closing a gap.** Pick one from [`corpus/REPORT.md`](corpus/REPORT.md) or
   the "Open" items in [docs/findings.md](docs/findings.md). Add a minimal case
-  to `Fixtures/`, fix it in `Leanto/Lower.lean` so every backend benefits, and
+  to `Fixtures/`, fix it in `Leanto/Lower/` so every backend benefits, and
   rerun `bin/corpus --only <task>` (the full corpus, `bin/corpus`, takes about
   30 minutes).
 - **An unsupported construct.** If leanto cannot translate something
@@ -143,7 +143,8 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
   approximately-right code. Add the case to `Fixtures/Unsupported.lean` under
   `#guard_msgs` with the error `@[leanto]` reports.
 - **Adding a language.** A backend is one file in `Leanto/Backend/` plus a
-  runtime in `runtime/<lang>/`. Port the tests in `tests/ts/`, replay
+  runtime in `runtime/<lang>/`; it imports the shared names and codec helpers
+  from `Leanto/Backend/Common.lean`, never another backend. Port the tests in `tests/ts/`, replay
   `tests/vectors/`, add a harness to `apps/billing/check/`, and add the
   language to `bin/test` and `bin/corpus`. The Ruby backend
   (`Leanto/Backend/Ruby.lean`) is the shortest to read.

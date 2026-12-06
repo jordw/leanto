@@ -6,7 +6,7 @@ leanto translates control flow one for one: a Lean loop is a loop, a
 recursive call a call, a `match` a `match`. Generated code can therefore
 only grow faster than Lean in one way: an operation costing more in the
 host than in Lean. Those operations are a closed set, the IR's primitives
-(`.prim` in Leanto/IR.lean, produced by Leanto/Lower.lean and the IR
+(`.prim` in Leanto/IR.lean, produced by Leanto/Lower/ and the IR
 passes) and a few shapes the printers emit themselves (Patterns, below).
 This file lists all of them with their cost in Lean and in each language.
 
@@ -77,8 +77,7 @@ running out of its stack ends the process.
 | `bool_{and,or,not,eq}`, `char_{eq,lt,le,of_nat,to_nat,val}`, `enum_eq`, `prod_{mk,fst,snd}`, `except_{ok,error}`, `go_{err,is_error,value}`, `panic`, `panic_unless` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `option_{none,some,some_boxed,is_some,is_none,get_d,get_d_boxed}`, `option_map`, `option_map_boxed_{in,out,both}` | O(1) (+ the function) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `stack_{new,push,top,pop}` (the frames of a recursive function made a loop, Leanto/Unrecurse.lean and Leanto/Machine.lean), `stack_take` (Rust: a top read and popped at once, moved out instead of cloned) | O(1) (the call stack) | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | — | |
-| `string_eq`, `string_lt`, `string_le` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
-| `string_is_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `string_eq`, `string_lt` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
 | `string_length` | O(1): the string stores its length | O(n): counts code points | O(n); O(1) for an ASCII-only string | O(1) | O(n) (`codePointCount`); O(1) for a Latin-1 string | O(n) (`RuneCountInString`) | O(n) (`chars().count()`) | TS, Ruby, Java, Go, Rust | `perf.strLength` |
 | `string_push` | O(1) unique, O(n) shared | O(1): V8 concatenates lazily | O(n): `+` copies; O(1) in a loop or fold that only appends (a builder, `strbuf_push`) | same | same | same | O(1) when moved, O(n) when cloned | — | `perf.strPush` |
 | `string_append` | O(m) unique, O(n + m) shared | O(1) (lazy) | O(n + m); O(m) in a loop or fold that only appends (a builder, `strbuf_append`) | same | same | same | O(m) when moved, O(n + m) when cloned | — | `perf.strAppend` |
@@ -111,7 +110,6 @@ running out of its stack ends the process.
 | `list_length`, `array_size`, `list_last`, `list_last_boxed` | O(n) list, O(1) array | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `list_reverse`, `list_map`, `list_map_idx`, `list_filter`, `list_filter_map`, `list_filter_map_boxed`, `list_foldl`, `list_foldr`, `list_any`, `list_all`, `list_find`, `list_find_boxed`, `list_contains`, `list_elem`, `list_sum`, `list_zip`, `list_zip_with`, `list_zip_idx`, `list_partition`, `list_replicate`, `list_range`, `list_erase_idx`, `array_erase_idx_bang`, `array_all`, `array_any`, `array_filter`, `array_foldl` | O(n) (+ the function) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
 | `list_merge_sort` | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | — | |
-| `list_at_drop` (never produced: a name left in Go.lean's type inference) | — | — | — | — | — | — | — | — | |
 | `map_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `map_insert`, `map_insert_if_new`, `map_erase`, `map_alter`, `map_alter_boxed`, `map_modify` | O(1) unique, O(n) shared | O(1) on the newest version (a `PMap`, design.md §3.4); an older one copies O(n) once; amortized O(1) more: a copy every 2n + 16 updates, so a kept older version holds O(n), not O(updates) | O(1) on the newest version; an older one copies O(n) once; a kept older version holds every later update (O(updates)) | same as Ruby | same as Ruby | same as Ruby | O(log n) unique (a `BTreeMap`), O(n) shared | Rust (log n) | `perf.mapInsert` |
 | `map_get`, `map_get_d`, `map_get_present`, `map_get_boxed`, `map_contains`, `map_size`, `map_is_empty` | O(1) | O(1); the first read of an older version rebuilds it, O(n) once | same | same | same | same | O(log n) | Rust (log n) | `perf.mapTwoVersions`, `perf.mapGetPresent` |

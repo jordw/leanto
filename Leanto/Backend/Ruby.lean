@@ -1,7 +1,6 @@
 import Lean
 import Leanto.IR
-import Leanto.Backend.TS
-import Leanto.Backend.TSCodec
+import Leanto.Backend.Common
 
 /-!
 # Ruby backend
@@ -30,6 +29,7 @@ namespace Leanto.Backend.Ruby
 
 open Lean (Name)
 open Leanto.IR
+open Leanto.Backend.Common (snake constName mask)
 
 def runtimeSource : String := include_str "../../runtime/rb/lib/leanto/runtime.rb"
 
@@ -69,21 +69,6 @@ def moduleMethods : List String := dataMethods ++ [
   "extended", "prepended", "inherited", "instance_methods", "ruby2_keywords", "module_function",
   "remove_method", "undef_method", "alias_method", "private_instance_methods", "freeze"]
 
-/-- `unitCents` → `unit_cents`, `instBEqMoney` → `inst_b_eq_money`,
-`Cluster_init_forInLoop` → `cluster_init_for_in_loop`. -/
-def snake (s : String) : String := Id.run do
-  let cs := s.toList.toArray
-  let mut out := ""
-  for i in [0:cs.size] do
-    let c := cs[i]!
-    if c.isUpper && i > 0 then
-      let prev := cs[i - 1]!
-      let nextLower := match cs[i + 1]? with | some n => n.isLower | none => false
-      if prev != '_' && (prev.isLower || prev.isDigit || (prev.isUpper && nextLower)) then
-        out := out.push '_'
-    out := out.push c.toLower
-  return out
-
 /-- A local variable. -/
 def localId (n : String) : String :=
   let s := snake n
@@ -102,12 +87,6 @@ def methodName (n : String) : String :=
   let (base, suf) := if s.length > 1 && (s.endsWith "?" || s.endsWith "!") then
       ((s.dropEnd 1).toString, (s.takeEnd 1).toString) else (s, "")
   if keywords.contains base || moduleMethods.contains base then base ++ "_" ++ suf else s
-
-def constName (s : String) : String :=
-  let s := TS.sanitize s
-  match s.toList with
-  | c :: rest => if c.isAlpha then String.ofList (c.toUpper :: rest) else "C" ++ s
-  | [] => "C"
 
 /-- Where the generated modules go. -/
 structure Layout where
@@ -132,28 +111,13 @@ def Layout.moduleConst (l : Layout) (m : Name) : String := "::".intercalate (l.c
 
 /-- The file of a Lean module, relative to the output root. -/
 def Layout.modulePath (l : Layout) (m : Name) : String :=
-  "/".intercalate ((l.source m).components.map (snake ∘ TS.sanitize ∘ (·.toString))) ++ ".rb"
+  "/".intercalate ((l.source m).components.map (snake ∘ Common.sanitize ∘ (·.toString))) ++ ".rb"
 
 /-- `toPath` (a file under the output root) relative to the file `fromPath`. -/
 def relRequire (fromPath : String) (toPath : String) : String :=
   let depth := (fromPath.splitOn "/").length - 1
   let p := String.ofList (toPath.toList.take (toPath.length - 3))
   String.join (List.replicate depth "../") ++ p
-
-/-- The types of `mods` that have a JSON codec (docs/design.md §3.5): all but
-those with a function field and whatever contains one of them (as in
-`TSCodec.codecFiles`). -/
-def codableTypes (mods : Array Module) : Std.HashSet Name := Id.run do
-  let all := mods.toList.flatMap (·.types)
-  let mut ok : Std.HashSet Name := Std.HashSet.ofList (IR.codecCandidates mods)
-  let mut changed := true
-  while changed do
-    changed := false
-    for d in all do
-      if ok.contains d.name && !(TSCodec.fieldTys d).all (TSCodec.codable ok.contains) then
-        ok := ok.erase d.name
-        changed := true
-  return ok
 
 /-- The name of a function before `methodName` and numbering: as TypeScript
 names it, except that a final `?` or `!` stays (Ruby has `valid?` and
@@ -168,9 +132,9 @@ def fnIdent (mod n : Name) : String :=
   match prime n with
   | .str p s =>
     if s.length > 1 && (s.endsWith "?" || s.endsWith "!") then
-      TS.declIdent mod (.str p (s.dropEnd 1).toString) ++ (s.takeEnd 1).toString
-    else TS.declIdent mod (.str p s)
-  | n => TS.declIdent mod n
+      Common.declIdent mod (.str p (s.dropEnd 1).toString) ++ (s.takeEnd 1).toString
+    else Common.declIdent mod (.str p s)
+  | n => Common.declIdent mod n
 
 /-- Whether a function's Ruby name reads back as its Lean name: `countBelow`
 (`count_below`), `get_`, `valid?`; not `CountBelow`. -/
@@ -246,7 +210,7 @@ def useSymbol (n : Name) : PM String := do
       -- (a Lean type `Fixtures`, a module `X.Fixtures`) must not shadow it
       return s!"::{ctx.layout.moduleConst s.module}{if s.isType then "::" else "."}{s.ident}"
     return s.ident
-  | none => return methodName (TS.declIdent ctx.module n)
+  | none => return methodName (Common.declIdent ctx.module n)
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
@@ -277,12 +241,6 @@ def strLit (s : String) : String := Id.run do
       | c => if c.toNat < 32 || c.toNat == 127 then
           s!"\\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}" else c.toString
   return out ++ "\""
-
-/-- `0xFF`, `0xFFFF`, `0xFFFF_FFFF`, `0xFFFF_FFFF_FFFF_FFFF`. -/
-def mask (bits : Nat) : String :=
-  let groups := List.replicate (bits / 16) "FFFF"
-  let rest := if bits % 16 == 8 then ["FF"] else []
-  "0x" ++ "_".intercalate (rest ++ groups)
 
 /- Ruby precedence, tightest first: atom 20, call 19, `!`/`~` 17, unary `-`
 16, `* / %` 15, `+ -` 14, `<< >>` 13, `&` 12, `| ^` 11, `< <= > >=` 10,
@@ -499,14 +457,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     -- `-(-a)`, not `--a`
     let s ← expr a 16
     return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 16)
-  | "int_div", [a, b] => return (s!"{← rt "int_div"}({← args [a, b]})", 19)
-  | "int_mod", [a, b] => return (s!"{← rt "int_mod"}({← args [a, b]})", 19)
   | "int_of_nat", [a] => exprP a
   | "int_to_nat", [a] => return (s!"{← rt "int_to_nat"}({← expr a 1})", 19)
   | "int_nat_abs", [a] => return (s!"{← expr a 19}.abs", 19)
-  | "nat_sub", [a, b] => return (s!"{← rt "nat_sub"}({← args [a, b]})", 19)
-  | "nat_div", [a, b] => return (s!"{← rt "nat_div"}({← args [a, b]})", 19)
-  | "nat_mod", [a, b] => return (s!"{← rt "nat_mod"}({← args [a, b]})", 19)
   -- `**` binds tighter than unary minus; bitwise operands are parenthesised
   | "nat_pow", [a, b] => return (s!"{← expr a 19} ** {← expr b 18}", 18)
   | "nat_land", [a, b] => return (s!"{← bitOperand a} & {← bitOperand b}", 12)
@@ -573,7 +526,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_range", [n] => return (s!"(0...{← expr n 14}).to_a", 19)
   | "list_head_d", [xs, d] => return (s!"{← rt "head_d"}({← args [xs, d]})", 19)
   | "list_get_bang", [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 19)
-  | "array_set", [xs, i, v] => return (s!"{← rt "array_set"}({← args [xs, i, v]})", 19)
   -- in-place updates of an array nothing else holds (Leanto/InPlace.lean)
   | "array_own", [xs] =>
     -- a literal (`#[a, b]`, `[]`) is a fresh array already (Leanto/Own.lean)
@@ -584,7 +536,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     if freshLit xs then return (← expr xs 19, 19) else return (s!"{← expr xs 19}.dup", 19)
   | "array_push_owned", [a, x] => return (s!"{← rt "push_owned"}({← args [a, x]})", 19)
   | "list_append_owned", [a, b] => return (s!"{← rt "append_owned"}({← args [a, b]})", 19)
-  | "array_set_owned", [xs, i, v] => return (s!"{← rt "array_set_owned"}({← args [xs, i, v]})", 19)
   -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
   | "list_rev_own", [xs] | "list_unrev", [xs] => return (s!"{← expr xs 19}.reverse", 19)
   | "array_freeze", [xs] | "strbuf_str", [xs] => exprP xs
@@ -608,7 +559,6 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_replicate", [n, a] => return (s!"::Array.new({← args [n, a]})", 19)
   -- `o&.then { … }`: nil stays nil
   | "option_map", [f@(.lambda _ _ [.return_ _]), o] => withFn (← expr o 19) "then" [] f "&."
-  | "option_map", [f, o] => return (s!"{← rt "option_map"}({← args [f, o]})", 19)
   | "option_get_d", [o@(.var _), d] => return (s!"{← expr o 19}.nil? ? {← expr d 6} : {← expr o 6}", 5)
   | "option_get_d", [o, d] => return (s!"{← rt "get_d"}({← args [o, d]})", 19)
   | "option_is_some", [o] => return (s!"!{← expr o 19}.nil?", 17)
@@ -832,7 +782,7 @@ word. -/
 /-- The symbol of the codec of type `n`. -/
 def codecSym (n : Name) : Name := .str n "«leanto codec»"
 
-def codecVar (p : String) : String := "c_" ++ snake (TS.typeVar p)
+def codecVar (p : String) : String := "c_" ++ snake (Common.typeVar p)
 
 partial def codecOf : Ty → PM String
   | .nat => rt "nat_codec"
@@ -985,10 +935,10 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
 
 def codecDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let pad := padOf ind
-  let tsName := TS.declIdent (← read).module d.name
+  let tsName := Common.declIdent (← read).module d.name
   let name ← useSymbol (codecSym d.name)
   let doc := s!"{pad}# JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5).\n"
-  match d, TSCodec.params d with
+  match d, Common.params d with
   | .enum _ cs ts, _ =>
     let table := ", ".intercalate (cs.map fun c => s!"{strLit (enumTag cs ts c)} => :{localId c}")
     return doc ++ s!"{pad}def {name}\n{pad}  {← rt "memo"}(self, :@{name}) \{ {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze) }\n{pad}end\n"
@@ -1142,7 +1092,7 @@ def sigModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Hash
   for d in m.types do
     if !codable.contains d.name then continue
     let some sym := symbols[codecSym d.name]? | continue
-    let ps := TSCodec.params d
+    let ps := Common.params d
     let self := ty (.named d.name (ps.map .var))
     let args := ", ".intercalate (ps.map fun p => s!"::Leanto::Rt::Codec[{sigVar p}]")
     items := items ++ [s!"{pad}def self.{sym.ident}: {sigQuant ps}({args}) -> ::Leanto::Rt::Codec[{self}]\n"]
@@ -1218,13 +1168,13 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
     Array (String × String) := Id.run do
   let layout : Layout := { lib := if root == `Lean then `Lean else libModule mods root, ns }
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
-  let tids := TS.typeIdents mods
-  let codable := if codecs then codableTypes mods else {}
+  let tids := Common.typeIdents mods
+  let codable := if codecs then IR.codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
     for t in m.types do
-      symbols := symbols.insert t.name { module := m.name, ident := constName (tids.getD t.name (TS.declIdent m.name t.name)), isType := true }
+      symbols := symbols.insert t.name { module := m.name, ident := constName (tids.getD t.name (Common.declIdent m.name t.name)), isType := true }
       types := types.insert t.name t
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them (`fnOrder`)
@@ -1236,7 +1186,7 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
     let mut taken : Std.HashSet String := Std.HashSet.ofList (m.fns.filterMap fun f => symbols[f.name]?.map (·.ident))
     for t in m.types do
       if codable.contains t.name then
-        let mut id := snake (tids.getD t.name (TS.declIdent m.name t.name)) ++ "_codec"
+        let mut id := snake (tids.getD t.name (Common.declIdent m.name t.name)) ++ "_codec"
         while taken.contains id do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, isType := false }

@@ -2,6 +2,7 @@ import Leanto.Host
 import Leanto.Attr
 import Leanto.Impl
 import Leanto.IR
+import Leanto.IR.Simplify
 import Leanto.InPlace
 import Leanto.Own
 import Leanto.Json
@@ -12,6 +13,7 @@ import Leanto.Lower
 import Leanto.Check
 import Leanto.Specs
 import Leanto.Summary
+import Leanto.Backend.Common
 import Leanto.Backend.TS
 import Leanto.Backend.TSImports
 import Leanto.Backend.TSCodec
