@@ -35,9 +35,11 @@ public sealed interface JsonValue {
    * The deepest nesting of arrays and objects {@link #parse} accepts (a {@link DecodeError}
    * past it), as Go's decoders: parsing is a loop, and a document nested deeper than a thread's
    * stack allows decodes on a thread of its own with a large stack ({@link Codec#decode}), so a
-   * deep document is rejected, never a {@code StackOverflowError} (docs/limitations.md).
+   * deep document is rejected, never a {@code StackOverflowError} (docs/limitations.md). The
+   * system property {@code leanto.maxJsonDepth} changes it (a 1,000,000-deep document takes about
+   * 3 s and a few hundred MB of stack to decode).
    */
-  int MAX_DEPTH = 100_000;
+  int MAX_DEPTH = Integer.getInteger("leanto.maxJsonDepth", 100_000);
 
   /** Parse JSON text; a {@link DecodeError} at {@code $} names the byte where it is not JSON. */
   static JsonValue parse(String text) {
