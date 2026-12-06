@@ -79,17 +79,22 @@ Values the generated code returns to the host may be arrays it updated in
 place before returning; it never updates them afterwards.
 
 So a state machine the host drives (`s = step(s, e)`, one call per event)
-copies its arrays on every call. With `hostConsume` (TypeScript, Go), each
-exported function that would update an argument's arrays in place if it
-owned them also gets a *consuming* entry point, `stepConsume`: the variant
-with every array of every argument owned (the host promises that nothing
-else holds them and that it never uses the arguments again), behind a
-wrapper that copies the arrays of the result that variant does not own
-(a constant's, or one array in two places: rare) so that its result can be
-passed to a consuming function in turn. The wrapper marks the consumed
-arguments (`consume_arg`) and the result (`consume_ret`), which the runtime
-checks in a development build (TypeScript: `LEANTO_DEV=1`; Go has no such
-checks and prints both as the value itself).
+copies its arrays on every call. With `hostConsume` (every language but
+Rust, whose by-value arguments are consumed already), each exported
+function that would update an argument's arrays in place if it owned them
+also gets a *consuming* entry point, `stepConsume`: the variant with every
+array of every argument it consumes owned (the host promises that nothing
+else holds them and that it never uses those arguments again; an argument
+it does not consume owns nothing, since the host may still hold it),
+behind a wrapper that copies the arrays of the result that variant does
+not own (a constant's, one array in two places, an array of an argument
+not consumed) so that every place of its result holds an array of its own
+and it can be passed to a consuming function in turn. The wrapper marks
+the consumed arguments (`consume_arg`) and the result (`consume_ret`),
+which the runtime checks in a development build (TypeScript and Ruby:
+`LEANTO_DEV=1`; Go and Java have no such checks and print both as the
+value itself; Python's `consume_ret` makes the result's lists the host's,
+see "Python").
 
 ## Python
 
@@ -117,6 +122,16 @@ whose ownership comes only from copies that were not made holds a tuple
 (ownership that needs no copy has origin `always`). An update in place also
 needs every other read of its array in the same statement to be a reader's
 (`allowed`): `arr.push (f arr)` would pass `f` the list.
+
+A consuming entry point (`step_consume`) is where host code does hold
+lists: its variant returns the lists it owns as they are (the wrapper
+copies the others with `array_own`), and the wrapper's `consume_ret`, given
+the paths of the result's arrays, makes each `Owned` list a `Held` one, in
+place: the host's, which compares, hashes and concatenates as the tuple it
+stands for, so host code and plain functions can use it as one. Its next
+update, in a consuming function, is in place again; a tuple passed to one
+is copied into a list at its first update (`push_owned` and the others
+take either).
 -/
 
 namespace Leanto.IR.Own
@@ -822,7 +837,7 @@ partial def stmt (st : Stmt) (la head : Live) : M (List Stmt × Bool) := do
     setStmt (usesE [] e) []
     let (e', r) ← ex .consume e
     let pre ← takePre
-    if (← read).freeze then
+    if (← read).freeze && (← read).copyRet.isNone then
       -- what the caller does not own is frozen
       let keep := (← get).keep
       let e'' ← frz e' (r.filter fun (p, _) => !keep.contains p)
@@ -830,6 +845,7 @@ partial def stmt (st : Stmt) (la head : Live) : M (List Stmt × Bool) := do
       modify fun s => { s with rets := s.rets ++ [r] }
       return (pre ++ [.return_ e''], false)
     if let some t := (← read).copyRet then
+      -- (Python too: nothing frozen, the lists go to the host as they are)
       -- every array of the result owned: those it holds already (their
       -- copies made), the others copied here
       for (_, o) in r do markUsed o
@@ -1082,8 +1098,15 @@ partial def ctorsE (acc : Std.HashMap Name String) : Expr → Std.HashMap Name S
   | .lambda _ _ b => (exprsOf b).foldl ctorsE acc
   | _ => acc
 
-/-- Every array place of every parameter: the key of a consuming entry point. -/
-def fullKey (te : TyEnv) (f : FnDecl) : Key := f.params.map fun (_, t) => seqPaths te t
+/-- The key of a consuming entry point: every array place of every parameter
+it consumes (`cons`, the function's `consumes`), not only the consumed
+places, so that an array of such a parameter passed through stays owned in
+the result. A parameter it does not consume owns nothing: the host made no
+promise about it and may still hold it, so an array of it in the result is
+copied (`carry s t := (step s, t)`, Fixtures/HostStepDup.lean). -/
+def fullKey (te : TyEnv) (f : FnDecl) (cons : Key) : Key :=
+  (f.params.zip (cons ++ List.replicate f.params.length [])).map fun ((_, t), c) =>
+    if c.isEmpty then [] else seqPaths te t
 
 /-- The places of a value `e` of type `t`, through structure fields and pairs,
 whose type is one of `tys`: where a consuming function's result may hold one
@@ -1101,8 +1124,8 @@ partial def placesOfType (te : TyEnv) (tys : List Ty) (e : Expr) (t : Ty) (depth
 /-- The consuming entry point of exported `f` (`hostConsume`): its arguments
 marked consumed, the owned variant `variant` called, and the arrays of the
 result that the variant does not own (`owned`) copied. -/
-def consumeWrapper (te : TyEnv) (f : FnDecl) (name variant : Name) (cons : Key) (owned : List Path) :
-    Option FnDecl := do
+def consumeWrapper (te : TyEnv) (f : FnDecl) (name variant : Name) (cons : Key) (owned : List Path)
+    (freeze := false) : Option FnDecl := do
   let names := f.params.map (·.1)
   let res := (List.range (names.length + 1)).map (fun i => if i == 0 then "result" else s!"result{i}")
     |>.find? (!names.contains ·) |>.getD "result_"
@@ -1115,7 +1138,11 @@ def consumeWrapper (te : TyEnv) (f : FnDecl) (name variant : Name) (cons : Key) 
   let missing := (seqPaths te f.ret).filter (!owned.contains ·)
   let copied ← copyPaths te (.var res) f.ret missing
   let (pre, out) := if missing.isEmpty then ([], res) else ([Stmt.let_ s!"{res}_" f.ret copied], s!"{res}_")
-  let marks := (placesOfType te (consumed.map (·.2)) (.var out) f.ret).filter fun | .var _ => false | _ => true
+  -- Python (`freeze`): the paths of the result's arrays, lists the host
+  -- now holds (`rt.consume_ret`, "Python" above); else the places that may
+  -- be an argument returned unchanged (TypeScript's development checks)
+  let marks := if freeze then (seqPaths te f.ret).map fun p => Expr.lit (.str (".".intercalate p))
+    else (placesOfType te (consumed.map (·.2)) (.var out) f.ret).filter fun | .var _ => false | _ => true
   return { f with
     name, exported := true, requires := f.requires,
     doc := some s!"Lean: `{f.name}`, consuming {", ".intercalate ((f.params.zip cons).filterMap fun ((n, _), c) => if c.isEmpty then none else some s!"`{n}`")}: its arrays are updated in place, so pass a value nothing else holds and never use it, or an array read from it, again",
@@ -1236,7 +1263,7 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) (hostCon
     -- `hostConsume`, each exported function's consuming variant)
     let consumeRoots : List (Name × Key) := if !hostConsume then [] else
       allFns.filterMap fun f =>
-        if f.exported && !(ctx.consumable.getD f.name []).all (·.isEmpty) then some (f.name, fullKey te f) else none
+        if f.exported && !(ctx.consumable.getD f.name []).all (·.isEmpty) then some (f.name, fullKey te f (ctx.consumable.getD f.name [])) else none
     let mut work : List (Name × Key) := allFns.map (fun f => (f.name, f.params.map fun _ => [])) ++ consumeRoots
     let mut seen : Std.HashSet String := {}
     results := {}
@@ -1287,18 +1314,19 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) (hostCon
     allFns.filter fun f => f.exported && !(ctx.consumable.getD f.name []).all (·.isEmpty)
   -- each consuming variant with each `return` copying what it does not own
   -- (a constant's array, one array in two places): when that changes it, a
-  -- hidden function of its own (`step_consume`), so that other callers of
+  -- hidden function of its own (`step_consuming`: not `step_consume`, which is the
+  -- entry point's name in Ruby and Python), so that other callers of
   -- the variant do not copy
   let copying : Std.HashMap Name Result := consumers.foldl (init := {}) fun m f =>
-    let rc := analyze { ctx with copyRet := some f.ret } f (fullKey te f)
-    match results.get? (keyStr f.name (fullKey te f)) with
+    let rc := analyze { ctx with copyRet := some f.ret } f (fullKey te f (ctx.consumable.getD f.name []))
+    match results.get? (keyStr f.name (fullKey te f (ctx.consumable.getD f.name []))) with
     | some (_, _, r) => if bodyEq rc.body r.body then m else m.insert f.name rc
     | none => m
   let mut work : List String := (allFns.filter fun f => f.exported || !wasReachable.contains f.name).map
     (fun f => keyStr f.name (f.params.map fun _ => [])) ++ consumers.flatMap fun f =>
       match copying[f.name]? with
       | some rc => rc.calls.map fun (g, k) => keyStr g k
-      | none => [keyStr f.name (fullKey te f)]
+      | none => [keyStr f.name (fullKey te f (ctx.consumable.getD f.name []))]
   while !work.isEmpty do
     let ks := work.head!
     work := work.tail!
@@ -1340,7 +1368,7 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) (hostCon
   -- consuming variant is not the function itself (it updates in place)
   let mut wrappers : Std.HashSet Name := {}
   for f in consumers do
-    let some (_, _, r) := results.get? (keyStr f.name (fullKey te f)) | continue
+    let some (_, _, r) := results.get? (keyStr f.name (fullKey te f (ctx.consumable.getD f.name []))) | continue
     -- no update in place: nothing to gain
     if bodyEq r.body (orig f) then continue
     let base := match f.name with
@@ -1359,15 +1387,15 @@ def run (mods : Array Module) (freeze := false) (sharedConsts := false) (hostCon
     let mut vname := f.name
     let mut owned := r.ret
     if let some rc := copying[f.name]? then
-      vname := fresh (.str f.name "consume") fun i => .str f.name s!"consume{i}"
+      vname := fresh (.str f.name "consuming") fun i => .str f.name s!"consuming{i}"
       owned := rc.ret
       usedNames := usedNames.insert vname
       newFns := newFns.insert f.name ((newFns.getD f.name []) ++ [{ f with name := vname, body := rc.body, exported := false }])
     else
-      let some v := names[variantRef f.name (fullKey te f)]? | continue
+      let some v := names[variantRef f.name (fullKey te f (ctx.consumable.getD f.name []))]? | continue
       vname := v
     let n := fresh (base "Consume") fun i => base s!"Consume{i}"
-    let some w := consumeWrapper te f n vname (ctx.consumable.getD f.name []) owned | continue
+    let some w := consumeWrapper te f n vname (ctx.consumable.getD f.name []) owned freeze | continue
     usedNames := usedNames.insert n
     wrappers := wrappers.insert n
     newFns := newFns.insert f.name ((newFns.getD f.name []) ++ [w])
