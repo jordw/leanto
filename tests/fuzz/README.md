@@ -63,7 +63,12 @@ status 1 means a divergence not listed in `expected.tsv`.
    `ok`, `reject` (a `DecodeError`) or `crash` (anything else; `decoding: `
    when it happened while decoding). A driver that dies (a stack overflow
    aborts Rust and Go) is charged with the case it was on and restarted on
-   the rest.
+   the rest. So is one that hangs: a driver that prints no result for
+   `--case-timeout` seconds (default 30; each driver flushes one line per
+   case) is killed with everything it started, and its case is reported as
+   a `hang` with its language, seed and repro line. A hang fails the run
+   and is not shrunk. `tests/fuzz/watchdog_test.py` checks this with a fake
+   driver, first thing in lane fuzz.
 5. **Comparing and shrinking** (`fuzz.py`): `ok` cases must match Lean's
    text exactly; `reject` cases must be rejected. Failures are grouped by
    language and category (kind and probe, or for `bad` the mutation); the
@@ -82,7 +87,7 @@ bug is fixed (audit/fuzz/REPORT.md lists them all).
 
 - `bin/test`: a fixed seed, a few hundred cases, every language (under a
   minute), after the language suites, on the code they just checked.
-- `.github/workflows/fuzz.yml`: nightly, a random seed, about 40 minutes.
+- `.github/workflows/slow.yml` (job fuzz): nightly, a random seed, about 40 minutes.
 - By hand: `bin/fuzz --time …` after touching a backend or a runtime.
   `bin/fuzz` first regenerates `tests/<lang>/gen` (`bin/gen core`), so it
   always runs the current backends.
