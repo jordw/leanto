@@ -26,17 +26,24 @@ read first:
    install [elan](https://github.com/leanprover/elan), Lean's version
    manager, into `~/.elan` (no sudo; `--yes` answers for you);
 2. it writes `logic/lean-toolchain` (Lean v4.36.0) and a `logic/lakefile.toml`
-   that requires leanto at the script's release (`--ref <tag|commit>`, or
-   `--leanto-path <dir>` for a local checkout). It refuses to replace a
-   toolchain naming another Lean, or a lakefile that does not require
-   leanto, without `--force`;
-3. it runs `lake exe leanto init` in `logic/` with all your options. The
-   first time, Lake downloads Lean and builds leanto (a few minutes).
+   that requires leanto at the script's release (`--ref <tag|branch|commit>`,
+   or `--leanto-path <dir>` for a local checkout). A branch is pinned to the
+   commit it names now (`--ref main` writes `rev = "<that commit>"`, with a
+   comment), so a later `lake update` never moves leanto by itself: to
+   update, run `init.sh --ref main` again in a new checkout, or put a newer
+   tag or commit in `rev` and run `lake update leanto` in `logic/`. It
+   refuses to replace a toolchain naming another Lean, or a lakefile that
+   does not require leanto, without `--force`;
+3. it runs `lake exe leanto-init` in `logic/` with all your options: `leanto
+   init` without any backend, so the first build is small. The scripts it
+   writes run `leanto-<lang>` (`leanto-ts`, `leanto-rb`, ...): leanto with
+   your language's backend only. The first time, Lake downloads Lean and
+   builds leanto and that one backend (a few minutes).
 
 `leanto init` does the rest. It works without the script too, if you have
 Lean: run the [release binary](#running-leanto)'s
 `leanto init` in your project's root (it writes `lean-toolchain` and
-`lakefile.toml` itself), or `lake exe leanto init` in a Lean project that
+`lakefile.toml` itself), or `lake exe leanto-init` in a Lean project that
 already requires leanto. It writes:
 
 | File | What |
@@ -45,28 +52,47 @@ already requires leanto. It writes:
 | `logic/Logic.lean` | the root module, with a small example: a `@[leanto]` structure and functions |
 | `logic/Specs/Logic.lean`, `logic/Proofs/Logic.lean` | two promises about the example, and their proofs |
 | `logic/.gitignore` | `.lake` |
-| `package.json` (TypeScript) | scripts `logic:gen` (build, then generate) and `logic:check` (`leanto check Specs Proofs`); the rest of the file is left as it was |
-| `bin/logic` (other languages) | `bin/logic gen`, `bin/logic check` |
+| `logic/.leanto-init.json` | the options you gave, and what init wrote (below); commit it |
+| `package.json` (TypeScript) | scripts `logic:gen` (build the rules, then generate), `logic:check` (build everything, then `leanto check Specs Proofs`) and `logic:eval` ([golden tests](#golden-tests-expected-values-from-lean)); the rest of the file is left as it was |
+| `bin/logic` (other languages) | `bin/logic gen`, `bin/logic check`, `bin/logic eval` |
 | `.gitattributes` | the output directory marked `linguist-generated` |
 | `.github/workflows/logic.yml` | CI: every promise proved, generated code current (the appendix's step 7) |
 | `AGENTS.md`, `CLAUDE.md` | a block for coding agents, between `<!-- leanto:begin … -->` and `<!-- leanto:end -->` markers, appended to what is there |
+| your linter's configuration, if you have one | the output excluded: eslint flat config (`{ ignores: ["src/logic/"] }`, or `.eslintignore` beside an `.eslintrc`), `.rubocop.yml` (`AllCops: Exclude`) and `Steepfile` (`signature "lib/logic/sig"`, `ignore "lib/logic"`), ruff (`extend-exclude`, in `ruff.toml` or pyproject.toml's `[tool.ruff]` when it names ruff). The generated Go passes `go vet`, staticcheck and golangci-lint's defaults, so Go needs nothing |
+| `pom.xml` or `build.gradle` (Java) | the output added as a source root: `build-helper-maven-plugin`'s `add-source`, or `sourceSets["main"].java.srcDir(...)` |
 
 Then it builds, generates and runs `leanto check`, and prints what to do
-next. Run it again whenever you like: files that already hold what it
-would write are left alone, files that differ are kept and listed (with
-`--force` it replaces them, and the agents block between its markers), and
-text it adds to your files is added once.
+next, with your module's names and import path. `gen` builds only the
+rules (`lake build Logic`), so a proof you are still fixing never stops you
+regenerating; `check` (and CI) build the specs and proofs too.
+
+**Running it again.** Run it whenever you like. Two kinds of files:
+
+- yours: `Logic.lean`, `Specs/`, `Proofs/`. Init creates them when they
+  are missing and never replaces them, not even with `--force`;
+- leanto's: everything else. A file of leanto's that still holds what init
+  wrote last (`logic/.leanto-init.json` keeps its hash) is brought up to
+  date; one you changed is kept and listed, and `--force` replaces it. Text
+  init added to your files (a `.gitattributes` line, a linter exclude,
+  `package.json`'s scripts) is added once, and replaced when it changes.
+
+Init remembers the options you gave (in `logic/.leanto-init.json`): a later
+run without them keeps them. So `init --out <new dir>` moves the output
+everywhere at once: `bin/logic` (or the scripts), CI, the agents block,
+`.gitattributes` and the linter excludes. Delete the old output directory
+yourself, then regenerate.
 
 | Option | Default, or what it does |
 |---|---|
 | `--lang ts\|rb\|py\|go\|rs\|java` | from `package.json`, `Gemfile`, `pyproject.toml`/`setup.py`/`requirements.txt`, `go.mod`, `Cargo.toml`, `pom.xml`/`build.gradle`, in that order |
-| `--out <dir>` | `src/logic` (ts), `lib/logic` (rb), `logic_gen` (py), `gen/logic` (go, rs), `src/main/java` (java) |
+| `--out <dir>` | `src/logic` (ts), `lib/logic` (rb), `logic_gen` (py; in a src layout `src/<package>/logic_gen`), `gen/logic` (go, rs), `src/generated/java` (java) |
 | `--dir <dir>` | `logic` |
 | `--name <Module>` | `Logic` |
 | `--go-module <path>` | Go: a module of its own with this path (a `go.mod` in `--out`, which your module then requires and replaces). Without it, when the host has a `go.mod`, the generated packages are part of the host's module: `leanto gen --module <its module path>/<out> --no-go-mod`, so `go build ./...` and `go vet ./...` cover them ([Go layout](#go-layout)) |
+| `--package <prefix>` | Java: the generated packages' prefix (`com.acme.logic`, `com.acme.lean`, `com.acme.leanto.rt`); default: `pom.xml`'s `groupId` or `build.gradle`'s `group` ([Java layout](#java-layout)) |
 | `--ts-imports ts\|js\|bare` | from `tsconfig.json`: `js` for `nodenext`/`node16`, `bare` for `bundler` or none set, `ts` with `allowImportingTsExtensions` or no tsconfig ([typescript.md](typescript.md#import-style-and-tsconfig)) |
 | `--no-build` | skip the build, generate and check at the end |
-| `--force` | replace files that differ (by default they are kept) |
+| `--force` | replace leanto's files you changed (never your Lean sources, specs or proofs) |
 
 ### Go layout
 
@@ -84,13 +110,38 @@ in `gen/logic/`, which your module requires with `go mod edit
 -require=logic@v0.0.0 -replace=logic=./gen/logic`. Without a `go.mod`,
 `init` writes that layout with the module path `logic`.
 
+### Python layout
+
+In a src layout (`src/<package>/__init__.py`, as `uv init --package` makes
+it), `init` generates inside your package, `src/<package>/logic_gen`, so
+that the installed package and its console scripts import it: `from
+<package>.logic_gen.logic import ...` (the generated code imports itself
+relatively). The package is pyproject.toml's project name, or the only one
+in `src/`. Otherwise it generates `logic_gen/` at the root.
+
+### Java layout
+
+`init` generates into `src/generated/java`, a source root of its own:
+`src/main/java` stays yours, and `.gitattributes`, CI and the agents block
+mark only the generated one. It adds that root to the build: to `pom.xml`,
+`build-helper-maven-plugin` (`add-source`, phase `generate-sources`); to
+`build.gradle`, `sourceSets["main"].java.srcDir("src/generated/java")`. With
+`pom.xml`'s `groupId` `com.acme`, the packages are `com.acme.logic` (your
+rules), `com.acme.lean` (Lean's library) and `com.acme.leanto.rt` (the
+runtime), so that two generated libraries never share a package
+([Several Java libraries in one application](#several-java-libraries-in-one-application)).
+`--package` chooses another prefix.
+
 The template files are in [`templates/`](../templates/) (built into
 leanto). The rest of this guide is what `init` set up, in detail; the
 [appendix](#appendix-setting-up-by-hand) does the same by hand.
 
 ## Running leanto
 
-`lake exe leanto <command>` in `logic/` (what the scripts `init` writes run), or
+`lake exe leanto <command>` in `logic/`, or `lake exe leanto-<lang>
+<command>` (`leanto-ts`, `leanto-rb`, `leanto-py`, `leanto-go`, `leanto-rs`,
+`leanto-java`: every command, `gen` for that language only; what the scripts
+`init` writes run, since it builds one backend instead of six), or
 
 **Without Lake: the standalone binary.** Each
 [release](https://github.com/jordw/leanto/releases) has it for linux-x64,
@@ -167,6 +218,7 @@ The other commands:
 | `leanto explore <Module> [<model>] [query]` | bounded exhaustive exploration of your own state machine (below) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
+| `leanto eval <Module> <expr> [<file.json>\|-]...` | the value of `<expr>` (a Lean term, `<Module>`'s namespace open) applied to arguments read from the files (`-`: standard input), printed as one line of JSON in the generated codecs' format; [golden tests](#golden-tests-expected-values-from-lean) |
 | `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
 
 For a coding agent working in your repository, [agents.md](agents.md) is a
@@ -732,6 +784,36 @@ definition by pattern matching (`def f : Nat → Nat | 0 => … | n + 1 => …`)
 is an ordinary method of its arguments, as are the other languages' exports
 of both.
 
+## Golden tests: expected values from Lean
+
+Host tests of the generated code should compare with Lean's answers, not
+with values someone typed. `bin/logic eval` (TypeScript: `npm run -s
+logic:eval --`) prints the value of a Lean expression as JSON, in the
+format the generated codecs read (strings for `Nat`s, `[[key, value], ...]`
+for maps, `{"tag": ...}` for inductives):
+
+```sh
+bin/logic eval 'subtotal [{ sku := "a", unitCents := 250, qty := 3 }]'      # prints "750"
+bin/logic eval discounted price.json percent.json   # files holding "849" and "15": prints "722"
+bin/logic eval run test/events.json > test/golden/run.json
+```
+
+The expression is elaborated in your root module (`Logic`, its namespace
+open). Each file after it is one argument, decoded at the type the function
+takes (`-` reads standard input), up to four. Arguments and result are read
+and printed with `Leanto.DecodeJson` and `Leanto.EncodeJson`; for your
+module's `@[leanto]` types that have neither, `eval` derives them (`deriving
+instance Leanto.EncodeJson for T`, the generated codecs' format), so you need
+to write `deriving Leanto.EncodeJson, Leanto.DecodeJson` only on other types
+the values contain. So a
+golden test is: write the input with the generated encoder (or by hand, as
+JSON), run `bin/logic eval '<function>' input.json > expected.json` (commit
+both, or run it in the test), then decode `expected.json` with the generated
+decoder and compare it with what the generated function returns. The
+evaluation runs in Lean's interpreter (`lean --run`, a few seconds to
+start): fine for test inputs, slow for millions of steps. It is `leanto eval <Module> <expr> [<file>...]`
+underneath ([Commands](#commands)).
+
 ## Driving a state machine from host code
 
 The usual shape of an app: the state lives in host code and each request or
@@ -1012,7 +1094,8 @@ namespace Billing
 ```
 
 **5. Generate**, from `logic/` (the first `lake exe leanto` builds the
-command, about a minute):
+command, a few minutes; `lake exe leanto-rb`, with one language's backend, is
+quicker to build):
 
 ```sh
 lake exe leanto list Billing                                  # what is tagged
@@ -1051,7 +1134,7 @@ generates; files it did not write are left alone. A `bin/logic` script:
 # bin/logic: regenerate the code generated from logic/
 set -eu
 cd "$(dirname "$0")/../logic"
-lake build
+lake build Billing            # the rules only: an unfinished proof does not block this
 lake exe leanto gen Billing --to rb --out ../app/logic/generated
 lake exe leanto gen Billing --to ts --out ../app/javascript/logic
 ```

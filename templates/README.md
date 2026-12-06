@@ -17,3 +17,8 @@ runs `lake exe leanto init`, so it uses none of these.
 | `logic.yml` | `.github/workflows/logic.yml` |
 | `bin-logic` | `bin/logic` (hosts other than TypeScript) |
 | `agents.md` | between markers in `AGENTS.md` and `CLAUDE.md` |
+
+Everything but `Root.lean`, `Specs.lean` and `Proofs.lean` is leanto's:
+`leanto init` brings it up to date when it still holds what init last wrote
+(`<dir>/.leanto-init.json` records that), and `--force` replaces it. Those
+three are the user's once written: init never replaces them.
