@@ -264,8 +264,9 @@ structure Symbol where
   module : Name
   ident : String
   isType : Bool
-  /-- A function host code does not call: in the module's `LeanImpl`
-  (`Layout.impl`), not among its public functions. -/
+  /-- A function body in the module's `LeanImpl` (`Layout.impl`), which
+  generated code calls (every function but Lean's library helpers): the
+  module's own methods are the public ones host code calls. -/
   inner : Bool := false
 
 structure Ctx where
@@ -915,8 +916,9 @@ partial def checkExpr (t : Ty) (r : Refine) (v : String) (lbl : Option String) (
       | none, .plain, .int => pure (some s!"{← rt "ints!"}({v}{atArg})")
       | none, .plain, .uint b => pure (some s!"{← rt "uints!"}({v}, {b}{atArg})")
       | none, .plain, .named n _ => match types[n]? with
-        | some (.struct ..) | some (.union ..) =>
-          pure (some s!"{← rt "list_of!"}({v}, {← useSymbol n}, {strLit (← useSymbol n)}{atArg})")
+        | some (.struct ..) | some (.union ..) => do
+          let some sym := (← read).symbols[n]? | pure none
+          pure (some s!"{← rt "list_of!"}({v}, {← symbolHome sym}::{sym.ident}, {strLit sym.ident}{atArg})")
         | _ => pure none
       | _, _, _ => pure none
     if let some f := fast then return some f
@@ -947,9 +949,13 @@ partial def checkExpr (t : Ty) (r : Refine) (v : String) (lbl : Option String) (
     | some c => return some s!"{← rt "fn!"}({v}{atArg}) \{ |{x}| {c} }"
     | none => call "fn!"
   | .named n _, _ =>
+    -- absolute: inside a union's module, a constructor class can have the
+    -- name of the type a field refers to (`Response::Payment` and `Payment`)
+    let some sym := (← read).symbols[n]? | return none
+    let ref := s!"{← symbolHome sym}::{sym.ident}"
     match types[n]? with
-    | some (.enum ..) => call "enum!" s!", {← useSymbol n}, {strLit (← useSymbol n)}"
-    | some _ => call "is!" s!", {← useSymbol n}, {strLit (← useSymbol n)}"
+    | some (.enum ..) => call "enum!" s!", {ref}, {strLit sym.ident}"
+    | some _ => call "is!" s!", {ref}, {strLit sym.ident}"
     | none => return none
   | _, _ => return none
 
@@ -1047,16 +1053,14 @@ end
 recursion stays on the host's stack (Leanto/Machine.lean leaves it). -/
 def selfInLambda (f : FnDecl) : Bool := callsInLambdaBlock f.name false f.body
 
-/-- Whether `@[leanto]` function `f` checks an argument (`needsCheck`; an
-unused one is not checked): host code then calls a public method that
-checks them and calls `f`'s body in `LeanImpl`, which generated code calls. -/
-def checksArgs (types : Std.HashMap Name TypeDecl) (f : FnDecl) : Bool :=
-  f.exported && (let used := countBlock none {} f.body
-    f.params.any fun (n, t) => used.contains n && needsCheck types t)
+/-- A function host code calls: `@[leanto]`, not `@[leanto private]` or
+Lean `private`. -/
+def isPublic (m : Module) (f : FnDecl) : Bool := f.exported && !m.isHidden f.name
 
 /-- A function: its body, printed at `ind` (in `LeanImpl` when `inner`), and
-for a function that checks its arguments (`checksArgs`) the public method
-host code calls, which checks them and calls the body. -/
+for a function host code calls (`isPublic`) its public method, which checks
+the arguments (`needsCheck`; an unused one is not checked) and calls the
+body. Generated code calls the body. -/
 def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String) := do
   -- `N` and `n` are both `n` in Ruby
   let f := f.uniqueLocals localId
@@ -1103,7 +1107,10 @@ def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String
     return (head ++ s!"{pad1}{← rt "memo"}(self, :{memo}) \{ {frozen}({value}) }\n{pad}end\n", none)
   let body ← block f.body (ind + 1) true
   let decl := head ++ s!"{body}{pad}end\n"
-  if !checksArgs (← read).types f then return (decl, none)
+  -- every body is in `LeanImpl` (`generate`); a function host code calls
+  -- also gets a public method there, which checks the arguments first
+  let m := (← read).mod
+  if !inner || !isPublic m f then return (decl, none)
   -- the public method: arguments from host code checked (numbers of the
   -- parameter's kind, strings in UTF-8, lists element by element, …)
   let some sym := (← read).symbols[f.name]? | return (decl, none)
@@ -1329,10 +1336,16 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     let sym (n : Name) := (symbols[n]?).map (":" ++ ·.ident)
     let privTypes := (m.types.filter (m.isLocal ·.name)).filterMap (sym ·.name)
     let privs := if privTypes.isEmpty then [] else [s!"{padOf depth}private_constant {", ".intercalate privTypes}\n"]
+    -- of those, the ones used only in this module are private (not the
+    -- invariant checks, which its classes and codecs call)
+    let privFns := (m.fns.filter fun f => m.isLocal f.name && !m.checkFns.contains f.name &&
+      (symbols[f.name]?.map (·.inner)).getD false).filterMap (sym ·.name)
+    let privs1 := if privFns.isEmpty then "" else
+      s!"\n{padOf (depth + 1)}private_class_method {", ".intercalate privFns}\n"
     let impl := if inn.isEmpty then [] else
       let p := padOf depth
-      [s!"{p}# What the functions above use: not for host code (generated code calls it).\n{p}module {layout.impl m.name}\n{padOf (depth + 1)}module_function\n\n" ++
-        "\n".intercalate inn ++ s!"{p}end\n"]
+      [s!"{p}# The bodies of the functions above and what they use, unchecked: generated code calls them, host code should not.\n{p}module {layout.impl m.name}\n{padOf (depth + 1)}module_function\n\n" ++
+        "\n".intercalate inn ++ privs1 ++ s!"{p}end\n"]
     return "\n".intercalate (ts ++ mf ++ fs ++ privs ++ impl)
   -- always `::Data`: inside `module Init`, a generated `Init::Data` module
   -- (from `Init.Data.*`, loaded first or not) would shadow the class
@@ -1449,7 +1462,7 @@ def sigModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Hash
   -- the module's methods: its `@[leanto]` functions (the others are in
   -- `LeanImpl`, generated code's own)
   for f in m.fns do
-    if (m.name == `Lean && m.isLocal f.name) || (m.name != `Lean && !f.exported) then continue
+    if (m.name == `Lean && m.isLocal f.name) || (m.name != `Lean && !isPublic m f) then continue
     let q := sigQuant (f.params.flatMap (tyVars ·.2) ++ tyVars f.ret)
     let ps := ", ".intercalate (f.params.map (ty ·.2))
     items := items ++ [s!"{pad}def self.{ident f.name}: {q}({ps}) -> {ty f.ret}\n"]
@@ -1608,7 +1621,7 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
     for f in m.fns do
       let id := ids.getD f.name (methodName (fnIdent m.name f.name))
       -- Lean's library helpers are all plumbing already (`LeanLib`)
-      let inner := m.name != `Lean && (!f.exported || checksArgs types f)
+      let inner := m.name != `Lean
       symbols := symbols.insert f.name { module := m.name, ident := id, isType := false, inner }
     -- codecs: `line_item_codec`, a `_` added while it names a function
     let mut taken : Std.HashSet String := Std.HashSet.ofList (m.fns.filterMap fun f => symbols[f.name]?.map (·.ident))

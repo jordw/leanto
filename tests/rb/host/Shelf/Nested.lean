@@ -73,6 +73,19 @@ generated code calls the unchecked body, so this stays linear. -/
 @[leanto] def prefixTotals (xs : List Nat) : List Nat :=
   (List.range xs.length).map fun i => total (xs.take (i + 1))
 
+/-- A constructor named like the structure its field holds: inside
+`module Response`, `Payment` is the constructor's class (apps/refund). -/
+@[leanto] structure Payment where
+  cents : Nat
+
+@[leanto] inductive Response where
+  | payment (p : Payment)
+  | none
+
+@[leanto] def paid : Response → Nat
+  | .payment p => p.cents
+  | .none => 0
+
 def line0 : Line := { name := "café", qty := 2, tags := ["x", "y"], level := .high, note := some 3, slot := 1, ok := true }
 
 end Shelf.Nested

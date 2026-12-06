@@ -13,6 +13,6 @@ def checks : List String := [
   -- the module's methods are its @[leanto] functions (and codecs); the
   -- others are in LeanImpl
   raw "chk(\"public methods\", -> { C.singleton_methods.sort }, %i[CountBelow count_below count_below? doubled])",
-  raw "chk(\"helper is internal\", -> { C::LeanImpl.respond_to?(:helper) && !C.respond_to?(:helper) }, true)"]
+  raw "chk(\"helper is internal\", -> { C::LeanImpl.respond_to?(:helper, true) && !C.respond_to?(:helper, true) }, true)"]
 
 #eval emit checks

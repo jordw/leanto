@@ -5,6 +5,18 @@ module Leanto
   module Rt
     VERSION: String
     MAX_NESTING: Integer
+    STACK_LEVELS: Integer
+
+    # The block's value, computed on a fresh Fiber's stack.
+    def self.on_fresh_stack: [T] () { () -> T } -> T
+
+    # A value from host code that is no value of its Lean type.
+    class InvalidValueError < ArgumentError
+      attr_reader path: String?
+      attr_reader expected: String
+      attr_reader value: untyped
+      def initialize: (String? path, String expected, untyped value) -> void
+    end
 
     def self.require_version!: (String generated_by) -> void
 
@@ -59,6 +71,8 @@ module Leanto
       def transform_values: [U] () { (V) -> U } -> Hash[K, U]
       def to_json: (*untyped) -> String
       def dig: (K, *untyped) -> untyped
+      def get_d: [D] (K, D) -> (V | D)
+      def freeze: () -> self
     end
 
     # A map from generated code: a `PMap`, or a frozen Hash.
@@ -67,7 +81,7 @@ module Leanto
     class DecodeError < StandardError
       attr_reader path: String
       attr_reader reason: String
-      def initialize: (String path, String reason) -> void
+      def initialize: (_ToS path, String reason) -> void
     end
 
     class EncodeError < StandardError
@@ -75,11 +89,12 @@ module Leanto
 
     class Codec[T]
       attr_reader nullable: bool
-      def initialize: (^(T) -> untyped enc, ^(untyped, String) -> T dec, ?nullable: bool) -> void
+      def initialize: (^(T) -> untyped enc, ^(untyped, untyped) -> T dec, ?nullable: bool, ?deep: bool) -> void
+      def self.shallow: [T] (^(T) -> untyped enc, ^(untyped, untyped) -> T dec, ?nullable: bool) -> Codec[T]
       def encode: (T) -> String
       def encode_value: (T) -> untyped
       def decode: (String) -> T
-      def decode_value: (untyped, ?String) -> T
+      def decode_value: (untyped, ?_ToS) -> T
     end
 
     def self.nat_codec: () -> Codec[Integer]

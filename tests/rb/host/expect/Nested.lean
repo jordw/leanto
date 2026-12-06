@@ -32,7 +32,11 @@ def checks : List String := [loadTree "shelf",
   chk "okOr error" "N.ok_or(Leanto::Rt::Err.new(error: \"ab\".b))" (okOr (.error "ab")),
   chk "lens binary" "N.lens([\"café\".b, \"x\"])" (lens ["café", "x"]),
   chk "prefixTotals" "N.prefix_totals([1, 2, 3])" (prefixTotals [1, 2, 3]),
+  chk "a field named like a constructor" "N.paid(N::Response::Payment.new(p: N::Payment.new(cents: 7)))"
+    (paid (.payment ⟨7⟩)),
   -- values Lean does not have: an error, never a result
+  raises "the constructor's class for the structure" "Leanto::Rt::InvalidValueError"
+    "N::Response::Payment.new(p: N::Response::Payment.new(p: N::Payment.new(cents: 7)))",
   raises "area of a negative radius" "Leanto::Rt::InvalidValueError" "N.area(N::Shape::Circle.new(r: -2))",
   raises "a Float radius" "Leanto::Rt::InvalidValueError" "N::Shape::Circle.new(r: 1.5)",
   raises "a radius given positionally" "Leanto::Rt::InvalidValueError" "N::Shape::Circle.new(-2)",
