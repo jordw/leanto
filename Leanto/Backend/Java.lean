@@ -621,7 +621,6 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "bool_and", [a, b] => return (s!"{← expr a 5} && {← expr b 6}", 5)
   | "bool_or", [a, b] => return (s!"{← expr a 4} || {← expr b 5}", 4)
   | "string_append", [a, b] => return (s!"{← expr a 14} + {← expr b 15}", 14)
-  | "string_length", [s] => call "stringLength" [s]
   -- an operand of a comparison promotes to `int`: a literal needs no cast
   | "char_eq", [a, b] => return (s!"{← charOpnd a true} == {← charOpnd b true}", 9)
   | "string_lt", [a, b] => return (s!"{← rt "stringLt"}({← args [a, b]})", 19)
@@ -630,14 +629,9 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "char_of_nat", [a] => call "charOfNat" [a] [.nat]
   | "char_to_nat", [c] => return (s!"{← bigInt}.valueOf({← expr c 1 (some .char)})", 19)
   | "char_val", [c] => return (s!"{← lang "Integer"}.toUnsignedLong({← expr c 1 (some .char)})", 19)
-  | "string_to_list", [s] => call "stringToList" [s]
-  | "string_to_utf8", [s] => call "stringToUtf8" [s]
-  | "string_of_list", [cs] => call "stringOfList" [cs]
   | "string_push", [s, c] => return (s!"{← expr s 14} + {← lang "Character"}.toString({← expr c 1 (some .char)})", 14)
   | "string_singleton", [c] => return (s!"{← lang "Character"}.toString({← expr c 1 (some .char)})", 19)
   | "string_split_on", [s, sep] => call "splitOn" [s, sep]
-  | "string_contains", [s, p] => call "stringContains" [s, p]
-  | "string_replace", [s, p, r] => call "stringReplace" [s, p, r]
   | "panic", [m, d] => return (s!"{← rt "panic"}({← expr m 1}, {← expr d 1 ty})", 19)
   | "panic_unless", [c, m, v] =>
     return (s!"{← rt "panicUnless"}({← expr c 1 (some .bool)}, {← expr m 1}, {← expr v 1 ty})", 19)
@@ -718,9 +712,7 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
     return (s!"{← unboxed x "long" (.bounded false)} == {← unboxed y "long" (.bounded false)}", 9)
   | "n53_lt", [x, y] | "i53_lt", [x, y] => return (s!"{← expr x 11} < {← expr y 11}", 10)
   | "n53_le", [x, y] | "i53_le", [x, y] => return (s!"{← expr x 11} <= {← expr y 11}", 10)
-  | "stack_new", [] => call "stackNew" []
   | "stack_push", [st, x] => call "stackPush" [st, x] [ty.getD .unit, elemTy.getD .nat]
-  | "stack_top", [st] => call "stackTop" [st]
   | "stack_pop", [st] => call "stackPop" [st] [ty.getD .unit]
   | "index_zero", [] => return ("0", 20)
   | "index_add", [i, k] => return (s!"{← expr i 14 (some .index)} + {← expr k 15 (some .index)}", 14)
@@ -782,10 +774,8 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
     if fullRange xs a b then exprP xs ty
     else call "extract" [xs, a, b] [.unit, .nat, .nat]
   -- maps
-  | "map_empty", [] => call "mapEmpty" []
   | "map_insert", [m, k, v] => call "mapInsert" [m, k, v] (mapTys ty)
   | "map_insert_if_new", [m, k, v] => call "mapInsertIfNew" [m, k, v] (mapTys ty)
-  | "map_get", [m, k] => call "mapGet" [m, k]
   | "map_get_present", [m, k] => method m "get" [k]
   | "map_get_d", [m, k, d] =>
     let kt : Ty ← match m with
@@ -793,28 +783,16 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
       | _ => pure .unit
     call "mapGetD" [m, k, d] [.unit, kt, ty.getD .nat]
   | "map_contains", [m, k] => method m "containsKey" [k]
-  | "map_erase", [m, k] => call "mapErase" [m, k]
   | "map_size", [m] => return (s!"{← bigInt}.valueOf({← expr m 19}.size())", 19)
   | "map_is_empty", [m] => method m "isEmpty" []
   | "map_alter", [m, k, f] => return (s!"{← rt "mapAlter"}({← args [m, k]}, {← fnArg f})", 19)
   | "map_modify", [m, k, f] => return (s!"{← rt "mapModify"}({← args [m, k]}, {← fnArg f})", 19)
-  | "map_union", [a, b] => call "mapUnion" [a, b]
-  | "map_inter", [a, b] => call "mapInter" [a, b]
-  | "map_diff", [a, b] => call "mapDiff" [a, b]
   | "map_filter", [f, m] => return (s!"{← rt "mapFilter"}({← fnArg f}, {← expr m 1})", 19)
   | "map_all", [m, f] => return (s!"{← rt "mapAll"}({← expr m 1}, {← fnArg f})", 19)
   | "map_any", [m, f] => return (s!"{← rt "mapAny"}({← expr m 1}, {← fnArg f})", 19)
-  | "map_of_list", [xs] => call "mapOfList" [xs]
-  | "map_insert_many", [m, xs] => call "mapInsertMany" [m, xs]
   | "set_filter", [f, m] => return (s!"{← rt "setFilter"}({← fnArg f}, {← expr m 1})", 19)
   | "set_all", [m, f] => return (s!"{← rt "setAll"}({← expr m 1}, {← fnArg f})", 19)
   | "set_any", [m, f] => return (s!"{← rt "setAny"}({← expr m 1}, {← fnArg f})", 19)
-  | "set_of_list", [xs] => call "setOfList" [xs]
-  | "set_insert_many", [m, xs] => call "setInsertMany" [m, xs]
-  | "set_eq", [a, b] => call "setEq" [a, b]
-  | "map_keys", [m] => call "mapKeys" [m]
-  | "map_to_list", [m] => call "mapToList" [m]
-  | "map_values", [m] => call "mapValues" [m]
   -- Option, Prod, Except
   | "option_map", [f, o] => method o "map" [f]
   | "option_get_d", [o, d] => method o "orElse" [d] [.unit, ty.getD .nat]
