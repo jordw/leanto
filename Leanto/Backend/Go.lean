@@ -20,8 +20,10 @@ package `rt` (`runtime/go/rt/rt.go`, and `rt/json.go` for the JSON codecs:
   constructor); other inductives a sealed interface (an unexported marker
   method) with one struct per constructor, matched with a type switch.
 - An exported function checks its arguments (`enterE`: strings, runes,
-  `nil` unions, nested too) and copies slices its result may keep; a
-  function in a cycle of the call graph counts its depth (`deep`).
+  `nil` unions, nested too) without copying them: generated code never
+  updates a slice it did not make, so the result may share the argument's
+  slices (docs/go.md). A function in a cycle of the call graph counts its
+  depth (`deep`).
 - `Option`/`Except`/`Prod`/`Std.HashMap` are `rt.Option[T]`, `rt.Except[E, A]`,
   `rt.Pair[A, B]`, `rt.HashMap[K, V]`; `List`/`Array` are slices that are never
   modified.
@@ -602,6 +604,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "list_map" => (fnRet (arg 0)).map .list
   | "list_reverse" | "list_erase_idx" | "array_set" | "array_push" | "array_modify"
   | "array_own" | "array_push_owned" | "array_set_owned" | "list_rev_own" | "list_unrev" | "array_freeze"
+  | "consume_arg" | "consume_ret"
   | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_at_drop" => arg 0
   | "list_drop" => arg 0
   | "stack_push" | "stack_pop" => arg 0
@@ -991,6 +994,9 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   | "string_replace", [s, p, r] =>
     rtCall "StrReplace" [← a s (some .string), ← a p (some .string), ← a r (some .string)]
   | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]
+  -- a consuming entry point's arguments and result (Leanto/Own.lean,
+  -- `hostConsume`): the values themselves (Go has no development checks)
+  | "consume_arg", [v, _] | "consume_ret", v :: _ => x v (exp.orElse fun _ => s v)
   | "panic_unless", [c, m, v] =>
     rtCall "PanicUnless" [← a c (some .bool), ← a m (some .string), ← x v (exp.orElse fun _ => s v)]
   | "nat_repr", [v] => return method (← x v (some .nat)) "String" []
@@ -1647,21 +1653,6 @@ partial def needsCheck (types : Std.HashMap Name TypeDecl) (seen : List Name) : 
       | _ => false)
   | _ => false
 
-/-- Does a value of type `t` hold a slice (or, `holds`, anything that may
-hold one: a function, a type parameter)? -/
-partial def hasSlice (types : Std.HashMap Name TypeDecl) (holds : Bool) (seen : List Name) : Ty → Bool
-  | .list _ | .array _ => true
-  | .fn as r => holds || as.any (hasSlice types holds seen) || hasSlice types holds seen r
-  | .var _ => holds
-  | .option t => hasSlice types holds seen t
-  | .except a b | .prod a b | .map a b => hasSlice types holds seen a || hasSlice types holds seen b
-  | .named n as => as.any (hasSlice types holds seen) || (!seen.contains n &&
-      match types[n]? with
-      | some (.union _ _ cs) => cs.any fun c => c.fields.any fun f => hasSlice types holds (n :: seen) f.ty
-      | some (.struct _ _ fs) => fs.any fun f => hasSlice types holds (n :: seen) f.ty
-      | _ => false)
-  | _ => false
-
 /-- Does a value of type `t` hold a function? -/
 partial def hasFn (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty → Bool
   | .fn .. => true
@@ -1674,9 +1665,9 @@ partial def hasFn (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty �
       | _ => false)
   | _ => false
 
-/-- Does argument type `t` need code on entry, `cp`: copying its slices? -/
-def enterWork (types : Std.HashMap Name TypeDecl) (cp : Bool) (t : Ty) : Bool :=
-  needsCheck types [] t || (cp && hasSlice types false [] t)
+/-- Does argument type `t` need code on entry (a check)? -/
+def enterWork (types : Std.HashMap Name TypeDecl) (t : Ty) : Bool :=
+  needsCheck types [] t
 
 /-- The type variables in `t`, in order. -/
 partial def tyVars : Ty → List String
@@ -1688,34 +1679,33 @@ partial def tyVars : Ty → List String
   | _ => []
 
 mutual
-/-- The checked (and, `cp`, copied) value of `x : t` (evaluated once), or
-`none` when it needs nothing; `arg` is the Go string literal naming the
-argument. -/
-partial def enterE (t : Ty) (x : String) (cp : Bool) (arg : String) : PM (Option String) := do
-  return (← checkFn t cp).map fun f => s!"{f}({x}, {arg})"
+/-- The checked value of `x : t` (evaluated once), or `none` when it needs
+nothing; `arg` is the Go string literal naming the argument. -/
+partial def enterE (t : Ty) (x : String) (arg : String) : PM (Option String) := do
+  return (← checkFn t).map fun f => s!"{f}({x}, {arg})"
 
 /-- The function (`func(T, string) T`, the string naming the argument)
-checking (and, `cp`, copying) a value of type `t`, or `none` when it needs
-nothing: the runtime's for a scalar, else a helper of the package. -/
-partial def checkFn (t : Ty) (cp : Bool) : PM (Option String) := do
+checking a value of type `t`, or `none` when it needs nothing: the
+runtime's for a scalar, else a helper of the package. -/
+partial def checkFn (t : Ty) : PM (Option String) := do
   let types := (← read).types
-  if !enterWork types cp t then return none
+  if !enterWork types t then return none
   match t with
   | .string => return some (← rtName "CheckString")
   | .char => return some (← rtName "CheckChar")
   | .bounded false => return some (← rtName "CheckN53")
   | .bounded true => return some (← rtName "CheckI53")
   | _ =>
-    let h ← enterHelper t cp
+    let h ← enterHelper t
     let vars := (tyVars t).eraseDups
     return some (if vars.isEmpty then h else s!"{h}[{", ".intercalate (vars.map typeVar)}]")
 
-/-- The package's function checking (and, `cp`, copying) a value of
-type `t` (made on first use). -/
-partial def enterHelper (t : Ty) (cp : Bool) : PM String := do
+/-- The package's function checking a value of type `t` (made on first
+use). -/
+partial def enterHelper (t : Ty) : PM String := do
   let ctx ← read
   let tyS ← ty t
-  let key := s!"{tyS}|{cp}"
+  let key := tyS
   if let some h := (← get).enterNames[key]? then return h
   let what := match t with
     | .named n _ => exportName ((ctx.symbols[n]?.map (·.ident)).getD "Value")
@@ -1726,7 +1716,7 @@ partial def enterHelper (t : Ty) (cp : Bool) : PM String := do
     | .map .. => "Map"
     | .fn .. => "Fn"
     | _ => "Value"
-  let base := "enter" ++ what ++ (if cp then "Copy" else "")
+  let base := "enter" ++ what
   let pkg := unexportedNames ctx.symbols ctx.ctors ctx.module ++ ctx.impls.toList.map (·.2)
   let used := (← get).enterNames.toList.map (·.2)
   let mut h := base
@@ -1736,17 +1726,17 @@ partial def enterHelper (t : Ty) (cp : Bool) : PM String := do
     k := k + 1
   modify fun st => { st with enterNames := st.enterNames.insert key h }
   -- the function checking a component, or nil when it needs nothing
-  let fn (t : Ty) : PM String := do return (← checkFn t cp).getD "nil"
+  let fn (t : Ty) : PM String := do return (← checkFn t).getD "nil"
   let vars := (tyVars t).eraseDups
   let sig := s!"func {h}{typeParams vars}(x {tyS}, arg string) {tyS}"
   let body ← match t with
     | .list e | .array e =>
-      let rebuild := (cp && hasSlice ctx.types false [] t) || hasFn ctx.types [] e
+      let rebuild := hasFn ctx.types [] e
       pure s!"\treturn {← rtName "EnterSlice"}(x, {if rebuild then "true" else "false"}, arg, {← fn e})\n"
     | .option e => pure s!"\treturn {← rtName "EnterOption"}(x, arg, {← fn e})\n"
     | .except a b => pure s!"\treturn {← rtName "EnterExcept"}(x, arg, {← fn a}, {← fn b})\n"
     | .map kt vt =>
-      let rebuild := (cp && hasSlice ctx.types false [] vt) || hasFn ctx.types [] vt
+      let rebuild := hasFn ctx.types [] vt
       pure s!"\treturn {← rtName "EnterMap"}(x, {if rebuild then "true" else "false"}, arg, {← fn kt}, {← fn vt})\n"
     | .prod a b => pure s!"\treturn {← rtName "EnterPair"}(x, arg, {← fn a}, {← fn b})\n"
     | .fn as r => do
@@ -1754,25 +1744,24 @@ partial def enterHelper (t : Ty) (cp : Bool) : PM String := do
       -- calls it
       let ps := as.zipIdx.map fun (_, i) => s!"a{i}"
       let call := s!"x({", ".intercalate ps})"
-      let body := (← enterE r call cp "arg").getD call
+      let body := (← enterE r call "arg").getD call
       let psT ← (as.zip ps).mapM fun (a, p) => return s!"{p} {← ty a}"
       pure s!"\treturn func({", ".intercalate psT}) {← ty r} \{\n\t\treturn {body}\n\t}\n"
-    | .named n as => namedBody n as cp
+    | .named n as => namedBody n as
     | _ => pure "\treturn x\n"
-  let doc := s!"// {h} checks a {tyS} passed to an exported function" ++
-    (if cp then ", copying its slices.\n" else ".\n")
+  let doc := s!"// {h} checks a {tyS} passed to an exported function.\n"
   modify fun st => { st with enterCode := st.enterCode.push (doc ++ sig ++ " {\n" ++ body ++ "}\n") }
   return h
 
 /-- The body of `enterHelper` for a structure or union `n as`. -/
-partial def namedBody (n : Name) (as : List Ty) (cp : Bool) : PM String := do
+partial def namedBody (n : Name) (as : List Ty) : PM String := do
   let ctx ← read
   match ctx.types[n]? with
     | some (.struct _ ps fs) => do
       let sub := Std.HashMap.ofList (ps.zip as)
       let lines ← fs.filterMapM fun f => do
         let fx := s!"x.{exportName f.name}"
-        return (← enterE (subst sub f.ty) fx cp "arg").map fun e => s!"\t{fx} = {e}\n"
+        return (← enterE (subst sub f.ty) fx "arg").map fun e => s!"\t{fx} = {e}\n"
       pure (String.join lines ++ "\treturn x\n")
     | some (.union _ ps cs) => do
       let sub := Std.HashMap.ofList (ps.zip as)
@@ -1783,12 +1772,10 @@ partial def namedBody (n : Name) (as : List Ty) (cp : Bool) : PM String := do
         let cn := (← ctorOf n c.name) ++ tyArgs
         let lines ← c.fields.filterMapM fun f => do
           let fx := s!"v.{exportName f.name}"
-          return (← enterE (subst sub f.ty) fx cp "arg").map fun e => s!"\t\t{fx} = {e}\n"
-        -- the checked value is `x` itself unless a field changes (a copy, a
-        -- wrapped function): returning `v` would box a new interface value
-        let changes := c.fields.any fun f =>
-          let ft := subst sub f.ty
-          (cp && hasSlice ctx.types false [] ft) || hasFn ctx.types [] ft
+          return (← enterE (subst sub f.ty) fx "arg").map fun e => s!"\t\t{fx} = {e}\n"
+        -- the checked value is `x` itself unless a field changes (a wrapped
+        -- function): returning `v` would box a new interface value
+        let changes := c.fields.any fun f => hasFn ctx.types [] (subst sub f.ty)
         if lines.isEmpty then plain := plain ++ [cn]
         else if changes then work := work ++ [s!"\tcase {cn}:\n{String.join lines}\t\treturn v\n"]
         else
@@ -1854,6 +1841,34 @@ def docLine (goName : String) (lean : Name) (src : Option SourceLoc) : String :=
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   s!"// {goName} is Lean's `{lean}`{loc}.\n"
+
+/-- The doc comment of a function: for a consuming entry point
+(Leanto/Own.lean, `consumeWrapper`: its body returns `consume_ret`), what
+it consumes, from its doc (`Lean: `step`, consuming `s`: …`). -/
+def fnDocLine (goName : String) (f : FnDecl) : String := Id.run do
+  let some d := f.doc | return docLine goName f.name f.source
+  let some (.return_ (.prim "consume_ret" _)) := f.body.getLast? | return docLine goName f.name f.source
+  let some rest := d.dropPrefix? "Lean: `" | return docLine goName f.name f.source
+  let (lean, more) := match rest.toString.splitOn "`" with
+    | l :: ms => (l, "`".intercalate ms)
+    | [] => ("", "")
+  let loc := match f.source with
+    | some l => s!" ({l.file}:{l.line})"
+    | none => ""
+  let more := ((more.replace "an array" "a slice").replace "arrays" "slices").replace "\n" " "
+  -- `, consuming `s`: …` → `// StepConsume is Lean's `step` (…), consuming …`
+  let text := s!"{goName} is Lean's `{lean}`{loc}{more}."
+  -- wrapped like gofmt leaves a comment: at about 76 columns
+  let mut lines : Array String := #[]
+  let mut cur := ""
+  for w in text.splitOn " " do
+    if cur.isEmpty then cur := w
+    else if cur.length + 1 + w.length > 76 then
+      lines := lines.push cur
+      cur := w
+    else cur := cur ++ " " ++ w
+  if !cur.isEmpty then lines := lines.push cur
+  return String.join (lines.toList.map fun l => s!"// {l}\n")
 
 /-- `name  type` lines of a struct, aligned like gofmt does. -/
 def structBody (fields : List (String × String)) : String :=
@@ -1942,15 +1957,14 @@ def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
     let ps' := ps ++ (if deep then [s!"{depthVar} int"] else [])
     let implDecl := s!"func {implName}{tps}({", ".intercalate ps'}) {retTy} \{\n{prologue}{body}}\n"
     match impl with
-    | none => return docLine name f.name f.source ++ implDecl
+    | none => return fnDocLine name f ++ implDecl
     | some i =>
-      -- the exported wrapper: check (and copy) the arguments, then run the
+      -- the exported wrapper: check the arguments, then run the
       -- implementation
-      let cp := hasSlice ctx.types true [] f.ret
       let checks ← (f.params.zip pnames).filterMapM fun ((_, t), p) => do
-        return (← enterE t p cp (strLit p)).map fun e => s!"\t{p} = {e}\n"
+        return (← enterE t p (strLit p)).map fun e => s!"\t{p} = {e}\n"
       let call := s!"{i}{inst}({", ".intercalate (pnames ++ (if deep then ["0"] else []))})"
-      return docLine name f.name f.source ++
+      return fnDocLine name f ++
         s!"func {name}{tps}({", ".intercalate ps}) {retTy} \{\n{String.join checks}\treturn {call}\n}\n\n" ++
         s!"// {i} is {name} without the argument checks.\n" ++ implDecl
 
@@ -2236,8 +2250,7 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
       if let some c := codecNames[t.name]? then used := used.insert c
     for f in m.fns do
       if !f.exported then continue
-      let cp := hasSlice types true [] f.ret
-      if !(deep.contains f.name || f.params.any fun (_, t) => enterWork types cp t) then continue
+      if !(deep.contains f.name || f.params.any fun (_, t) => enterWork types t) then continue
       let base := unexport ((symbols[f.name]?.map (·.ident)).getD "f")
       let mut i := base
       let mut k := 2

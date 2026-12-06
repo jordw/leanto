@@ -1,7 +1,7 @@
 // What a Go host passes to generated code (audit/go G10, G11, G14, G17,
 // G18, G19; Fixtures/GoHost.lean): exported functions check strings,
-// runes and unions in their arguments, nested too, and copy the slices
-// their result keeps; enums are sealed structs; maps are not comparable;
+// runes and unions in their arguments, nested too, and share (never
+// copy or write) the slices they are passed; enums are sealed structs; maps are not comparable;
 // recursion through a lambda never ends the process. Expected values are
 // Lean's (tests/vectors/GoHost.lean).
 package tests
@@ -53,13 +53,18 @@ func panicsInvalid(t *testing.T, label string, f func()) *rt.InvalidValueError {
 	return got
 }
 
-// G18: a slice the result keeps is copied on entry.
-func TestGoHostSliceCopied(t *testing.T) {
+// G18: a slice the result keeps is shared, not copied (an O(n) copy per
+// call, samples/Go F1): generated code never writes a slice it did not
+// make, and host code must not write one it passed (docs/go.md).
+func TestGoHostSliceShared(t *testing.T) {
 	v := goHostVectors(t)
 	xs := nats(1, 2)
 	l := gohost.Wrap(xs)
-	xs[0] = n(100)
+	if &l.Entries[0] != &xs[0] {
+		t.Error("Wrap copied its argument")
+	}
 	eq(t, gohost.Total(l), natOf(v["total.wrap12"]))
+	eq(t, xs, nats(1, 2))
 	tags := []string{"a", "b"}
 	o := order()
 	o.Tags = tags
