@@ -9,7 +9,7 @@
 # manifest name, which leanto checks when it builds; the install snippets in
 # the docs). Generated code is not committed (bin/gen writes it), so a bump
 # has none to rewrite. Every other tracked file that names the current
-# version must be in EXCLUDE (history: CHANGELOG.md, findings, audit reports), or --check (and
+# version must be in EXCLUDE (history: CHANGELOG.md and its fragments in changes/, findings, audit reports), or --check (and
 # the bump itself) stops: add it to PLACES or EXCLUDE.
 #
 # A line that tells history ("the first release after 0.2.0", "the tag
@@ -47,8 +47,10 @@ docs/typescript.md
 tests/runtimes/rb/Gemfile
 init.sh'
 
-# Never changed: the version here is history.
+# Never changed: the version here is history (changes/: changelog fragments,
+# bin/changelog).
 EXCLUDE='CHANGELOG.md
+changes/*
 bin/bump-version
 docs/findings.md
 audit/*'

@@ -40,6 +40,20 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   Lake output: about 3 minutes on 2 cores) and CI's job summary. On the
   0.3.0 tree the regenerated output was byte-identical to the committed one;
   `tests/vectors/deep.json` had no generator and no reader and is gone.
+- **Merge hotspots, the files every change appended to (2026-12-06).**
+  Counted over 0.3.0's merges (files both sides changed): CHANGELOG.md 84,
+  bin/test 58, tests/vectors/Cases.lean 41, docs/findings.md 71,
+  dev/lakefile.toml 13, Fixtures.lean 11, Fixtures/Cases.lean 12. Now:
+  changelog entries are fragments (`changes/`, `bin/changelog`); the
+  Fixtures library is a glob in dev/lakefile.toml (Lake builds the same 61
+  modules: every fixture was a root or imported by one); Fixtures.lean and
+  Proofs/Axioms.lean, import lists Lean cannot glob, merge with
+  `merge=union` (.gitattributes), which keeps both sides' appended imports
+  where a plain merge conflicts on them; each language's runner already
+  found tests by file name, so a regression in files of its own merges
+  untouched. Left: bin/test's lists (the lanes work), and the shared files
+  people choose to append to (this file, Cases/Regress).
+
 - **Map keys checked on every operation (2026-12-05).** The check that a
   map's key `BEq` is equality by value (`nonValueBEq?`) ran on table types
   and on `ofList`, so a table that only lived in a local slipped through

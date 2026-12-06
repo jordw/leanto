@@ -97,6 +97,18 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
 
 ## Common changes
 
+- **A regression test or a new fixture.** Give it files of its own, so
+  that it merges with every other branch's untouched: a module
+  `Fixtures/<Name>.lean`, imported in `Fixtures.lean` (append the line; it
+  merges with `merge=union`, see `.gitattributes`); if it needs Lean's
+  expected values, a `tests/vectors/<Name>.lean` (every one is run); and a
+  test file per language, which each runner finds by its name:
+  `tests/ts/<name>.test.ts`, `tests/rb/<name>_test.rb`,
+  `tests/py/<name>_test.py`, `tests/go/<name>_test.go`,
+  `tests/java/<Name>Test.java`, `tests/rs/tests/<name>.rs`. Then a changelog
+  fragment (Changelog, below). Appending to the shared `Fixtures/Cases.lean`,
+  `Fixtures/Regress.lean`, `tests/vectors/Cases.lean` or `regress` tests
+  works too, but two branches that do it conflict.
 - **Closing a gap.** Pick one from [`corpus/REPORT.md`](corpus/REPORT.md) or
   the "Open" items in [docs/findings.md](docs/findings.md). Add a minimal case
   to `Fixtures/`, fix it in `Leanto/Lower.lean` so every backend benefits, and
@@ -153,19 +165,41 @@ version.
 
 Versions are `0.MINOR.PATCH` (see [CHANGELOG.md](CHANGELOG.md#versioning)).
 [docs/releasing.md](docs/releasing.md) is the procedure, step by step with
-the commands: from a green `main`, through the version bump, the changelog,
-the tags and the release workflow, to installing every runtime from the real
-tag. [`bin/bump-version`](bin/bump-version) `<version>` sets the version in
-every place that names it (leanto, each runtime and its manifest, `init.sh`,
-the docs' install snippets), and `bin/bump-version
---check <version>` lists what it would change and fails when a place is
-missed. leanto does not build while the versions disagree
-(`Leanto/Backend/TSPackage.lean`, `Leanto/Backend/Runtime.lean`).
+the commands: from a green `main`, through the version bump, the changelog
+(`bin/changelog`), the tags and the release workflow, to installing every
+runtime from the real tag. [`bin/bump-version`](bin/bump-version)
+`<version>` sets the version in every place that names it (leanto, each
+runtime and its manifest, `init.sh`, the docs' install snippets), and `bin/bump-version --check <version>` lists what it
+would change and fails when a place is missed. leanto does not build while
+the versions disagree (`Leanto/Backend/TSPackage.lean`,
+`Leanto/Backend/Runtime.lean`).
+
+## Changelog
+
+Every change a user could notice gets an entry, but not in `CHANGELOG.md`:
+add a file `changes/<slug>.md` (one per change, named after it) with its
+section in front matter, in the style of CHANGELOG.md's entries:
+
+```md
+---
+section: Fixed
+---
+- Ruby: `String.splitOn` with an empty separator looped forever; now it
+  returns the whole string, as Lean does (Fixtures/SplitOn.lean).
+```
+
+`section` is `Breaking`, `Added`, `Changed`, `Fixed` or `Security`.
+`bin/changelog` checks every fragment and prints the section they make. At
+release, `bin/changelog <version>` writes them into `CHANGELOG.md` and
+deletes them ([docs/releasing.md](docs/releasing.md), step 3). Two branches
+that each add a fragment never conflict; two that each appended to
+`CHANGELOG.md` always did.
 
 ## Pull requests
 
-Keep a pull request to one change, with its snapshot updates. Say in the
-description what changes in generated code and why. Bug reports that show
+Keep a pull request to one change, with its snapshot updates and its
+changelog fragment. Say in the description what changes in generated code
+and why. Bug reports that show
 generated code giving a different answer from Lean are the most valuable
 kind: please use the "Wrong output" issue template.
 
