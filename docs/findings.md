@@ -21,8 +21,16 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   takes ~57 s (interpreted; Cases 16 s, Raft 8 s), and the Ruby tests under
   RBS's runtime type checks took 390 s in one run (plain Minitest: 26 s),
   240 s of it in raft_test.rb (64 s in a quieter run: timings on this
-  machine vary by 2-3x with load). A lane silently passed when the signatures were missing:
-  RBS checks nothing without them, so lane rbs now refuses a missing `sig/`.
+  machine vary by 2-3x with load). A lane silently passed when the
+  signatures were missing: RBS checks nothing without them, so lane rbs now
+  refuses a missing `sig/`. Once generated code was no longer committed,
+  regenerating `tests/rs/gen` in place on every run gave each file a new
+  time and cargo rebuilt the crate every run (the rs lane went from 19 s to
+  279 s): the build lane now writes the trees elsewhere and copies only the
+  files that changed. The vectors are skipped when a key over the toolchain,
+  `tests/vectors/*.lean` and every `.olean.hash` of leanto and dev/ is
+  unchanged (conservative: Fixtures import all of `Leanto`, so any change to
+  the compiler regenerates them).
 - **Generated code is no longer committed (2026-12-06).** The trees under
   `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
   Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and

@@ -23,20 +23,37 @@ gen_job() {
   printf '%s\t%s\n' "$2" "${*:5}" >> "$f.want"
 }
 
-# gen_core <lang>...: queue the core trees of these languages
+# gen_core <lang>...: queue the core trees of these languages. They are
+# written to $S/core first; gen_run then makes each tree in place exactly
+# what leanto wrote, but leaves a file that did not change alone, so its
+# time does too (cargo, for one, rebuilds what looks newer).
+core_trees=()
 gen_core() {
-  rm -rf "$S/batch"; mkdir -p "$S/batch" tests/ir
-  gen_job Fixtures 0 /work/tests/ir/Fixtures.json "" dump-ir Fixtures
+  rm -rf "$S/batch" "$S/core"; mkdir -p "$S/batch" "$S/core"
+  core_trees=()
+  gen_job Fixtures 0 "$S/core/Fixtures.json" "" dump-ir Fixtures
   local l
   for l in "$@"; do
-    rm -rf "tests/$l/gen"
-    gen_job Fixtures 0 "" "" gen Fixtures --to "$l" --out "/work/tests/$l/gen"
+    core_trees+=("tests/$l/gen")
+    gen_job Fixtures 0 "" "" gen Fixtures --to "$l" --out "$S/core/tests/$l/gen"
   done
   if [[ " $* " == *" py "* ]]; then
     # shapes only Python is tested on so far (Fixtures/PyOnly.lean)
-    rm -rf tests/py/pyonly
-    gen_job Fixtures.PyOnly 0 "" "" gen Fixtures.PyOnly --to py --out /work/tests/py/pyonly
+    core_trees+=(tests/py/pyonly)
+    gen_job Fixtures.PyOnly 0 "" "" gen Fixtures.PyOnly --to py --out "$S/core/tests/py/pyonly"
   fi
+}
+
+# sync_tree <from> <to>: <to> holds exactly <from>'s files afterwards; a
+# file whose contents did not change is not touched
+sync_tree() {
+  local f
+  mkdir -p "$2"
+  (cd "$2" && find . -type f) | while read -r f; do [ -f "$1/$f" ] || rm -f "$2/$f"; done
+  find "$2" -depth -mindepth 1 -type d -empty -delete
+  (cd "$1" && find . -type f) | while read -r f; do
+    cmp -s "$1/$f" "$2/$f" || { mkdir -p "$(dirname "$2/$f")"; cp "$1/$f" "$2/$f"; }
+  done
 }
 
 vectors_key() {
@@ -57,8 +74,7 @@ gen_run() {
       [ -s "tests/vectors/$name.json" ] || vectors=true
     done
   fi
-  rm -f .lake/vectors.key
-  $vectors && rm -f tests/vectors/*.json
+  if $vectors; then rm -f .lake/vectors.key tests/vectors/*.json; fi
   step "generate: leanto batch, one process per module ($(ls "$S"/batch/*.jobs | wc -l)), and the vectors ($($vectors && echo "lean --run, the slowest first" || echo "current: .lake/vectors.key"))"
   {
     ls "$S"/batch/*.jobs | sed 's/\.jobs$//; s/^/batch /'
@@ -89,6 +105,10 @@ gen_run() {
     fi
   done
   $failed && exit 1
+  local t
+  for t in "${core_trees[@]}"; do sync_tree "$S/core/$t" "$t"; done
+  mkdir -p tests/ir
+  cmp -s "$S/core/Fixtures.json" tests/ir/Fixtures.json || cp "$S/core/Fixtures.json" tests/ir/Fixtures.json
   $vectors && echo "$key" > .lake/vectors.key
   return 0
 }
