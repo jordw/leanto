@@ -79,6 +79,18 @@ The same holds in `apps/billing/vectors/`. If you are unsure what Lean does,
 
 ## Common changes
 
+- **A regression test or a new fixture.** Give it files of its own, so
+  that it merges with every other branch's untouched: a module
+  `Fixtures/<Name>.lean`, imported in `Fixtures.lean` (append the line; it
+  merges with `merge=union`, see `.gitattributes`); if it needs Lean's
+  expected values, a `tests/vectors/<Name>.lean` (every one is run); and a
+  test file per language, which each runner finds by its name:
+  `tests/ts/<name>.test.ts`, `tests/rb/<name>_test.rb`,
+  `tests/py/<name>_test.py`, `tests/go/<name>_test.go`,
+  `tests/java/<Name>Test.java`, `tests/rs/tests/<name>.rs`. Then a changelog
+  fragment (Changelog, below). Appending to the shared `Fixtures/Cases.lean`,
+  `Fixtures/Regress.lean`, `tests/vectors/Cases.lean` or `regress` tests
+  works too, but two branches that do it conflict.
 - **Closing a gap.** Pick one from [`corpus/REPORT.md`](corpus/REPORT.md) or
   the "Open" items in [docs/findings.md](docs/findings.md). Add a minimal case
   to `Fixtures/`, fix it in `Leanto/Lower.lean` so every backend benefits, and
