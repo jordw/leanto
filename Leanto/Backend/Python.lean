@@ -348,6 +348,45 @@ partial def loopState (b : List Stmt) : Std.HashSet String :=
     go {} b
   (boundIn b).union (assigned b)
 
+/-- Primitives that apply their function arguments before they return (a
+lambda passed to one is not kept: `capturesLate`). -/
+def eagerOps : List String :=
+  ["list_map", "list_map_idx", "list_filter", "list_filter_map", "list_any", "list_all",
+   "list_find", "list_foldl", "list_foldr", "list_partition", "list_zip_with", "list_sum",
+   "list_merge_sort", "array_all", "array_any", "array_filter", "array_foldl", "array_modify",
+   "option_map"]
+
+mutual
+/-- Does a function value that outlives `e`'s evaluation (a lambda kept in
+the result, or passed where it may be kept) refer to `x`? A lambda passed
+to an `eagerOps` primitive is applied at once: only what is inside it
+counts. -/
+partial def capturesLate (x : String) : IR.Expr → Bool
+  | .lambda _ _ b => (IR.lambdaRefsBlock true {} b).contains x
+  | .prim op as =>
+    if eagerOps.contains op then as.any fun
+      | .lambda _ _ b => capturesLateB x b
+      | a => capturesLate x a
+    else as.any (capturesLate x)
+  | .call _ as => as.any (capturesLate x)
+  | .apply f as => capturesLate x f || as.any (capturesLate x)
+  | .field e _ => capturesLate x e
+  | .construct _ _ fs => fs.any (capturesLate x ·.2)
+  | _ => false
+
+partial def capturesLateB (x : String) (b : List IR.Stmt) : Bool :=
+  b.any fun
+    | .let_ _ _ e | .var_ _ _ e | .return_ e => capturesLate x e
+    | .assign ts => ts.any (capturesLate x ·.2)
+    | .match_ sc _ arms d =>
+      capturesLate x sc || arms.any (fun | .mk _ _ ab => capturesLateB x ab) ||
+        (match d with | some db => capturesLateB x db | none => false)
+    | .if_ c t e => capturesLate x c || capturesLateB x t || capturesLateB x e
+    | .loop lb => capturesLateB x lb
+    | _ => false
+
+end
+
 mutual
 partial def expr (e : IR.Expr) (prec : Nat := 0) : PM String := do
   let (s, p) ← exprP e
@@ -449,10 +488,14 @@ partial def noHoist (act : PM α) : PM (Option α) := do
   return some r
 
 /-- `f` as a one-element comprehension: `some (x, body)` when `f` is a
-one-parameter lambda literal with a one-expression body. -/
+one-parameter lambda literal with a one-expression body in which no lambda
+that outlives it captures the parameter (`capturesLate`). A comprehension
+rebinds its variable: a lambda made in one iteration that refers to it
+would see the last element, `[lambda b: a + b for a in xs]`. -/
 partial def elemLambda (f : IR.Expr) (prec : Nat) : PM (Option (String × String)) := do
   match f with
   | .lambda [(p, t)] _ [.return_ e] =>
+    if capturesLate p e then return none
     noHoist do
       addLocal p t
       let x ← if (countExpr none {} e).contains p then localId p else pure "_"
@@ -654,7 +697,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     return (← overElems p xs 3 (fun x b xs => s!"next(({x} for {x} in {xs} if {b}), None)")
       (fun p xs => s!"next(filter({p}, {xs}), None)") (py := "find_of") (pyLit := false), 16)
   | "list_zip_with", [.lambda [(a, ta), (b, tb)] _ [.return_ e], xs, ys] =>
-    let r ← noHoist do
+    -- (not when a lambda in it captures `a` or `b`: `elemLambda`)
+    let r ← if capturesLate a e || capturesLate b e then pure none else noHoist do
       addLocal a ta; addLocal b tb
       return s!"tuple([{← expr e 2} for {← localId a}, {← localId b} in zip({← args [xs, ys]})])"
     match r with

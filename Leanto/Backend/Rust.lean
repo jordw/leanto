@@ -1337,6 +1337,14 @@ type. -/
 partial def elemStr (a : Expr) (t : Option Ty) : PM String := do
   match a, t with
   | .lit (.nat n), some (.uint bits) => return s!"{n}_u{bits}"
+  -- a closure: cast to `Arc<dyn Fn>`, or the collection's element type is
+  -- inferred from it (`List::new().push(Arc::new(…))`, `#[fun _ => 100]`)
+  | .prim "&lam" [.lit (.str pre), .lambda ps r b], _ =>
+    let (s, p) ← arcLambda ps r b pre true
+    return paren p 1 s
+  | .lambda ps r b, _ =>
+    let (s, p) ← arcLambda ps r b "" true
+    return paren p 1 s
   | _, _ => argStr a t
 
 partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (String × Nat) := do
@@ -1512,6 +1520,10 @@ partial def etaP (ps : List (String × Ty)) (b : List Stmt) : PM (Option Expr) :
 /-- A closure body: an expression, or a block. -/
 partial def lambdaBody (r : Ty) (b : List Stmt) : PM String := withReader ({ · with retTy := r }) do
   match b with
+  -- a closure returning a closure (`fun a => fun b => …`): its return type
+  -- is inferred, as `Arc<{closure}>`, unless the inner one is cast
+  | [.return_ (.prim "&lam" [.lit (.str pre), .lambda ps r' b'])] => return (← arcLambda ps r' b' pre true).1
+  | [.return_ (.lambda ps r' b')] => return (← arcLambda ps r' b' "" true).1
   | [.return_ e] => v e r 0
   | _ =>
     let ind := (← read).ind
@@ -1560,7 +1572,10 @@ partial def arcLambda (ps : List (String × Ty)) (r : Ty) (b : List Stmt) (pre :
   let params ← ps.mapM fun (n, t) => do pure s!"{← paramName n b}: {← ty t}"
   let arc := wrap s!"Arc::new(move |{", ".intercalate params}| {← lambdaBody r b})"
   let env := (← read).env
+  let localFns := (← read).localFns
   let clones ← preVars.filterM fun x => do
+    -- a local closure borrows what it captures: it is `Copy`
+    if localFns.contains x then return false
     match env[x]? with
     | some t => return !(← isCopy t)
     | none => return true
@@ -2101,6 +2116,15 @@ partial def stmt (s : Stmt) (ind : Nat) (m : BMode) (mutable : Bool := false) : 
         let params ← ps.mapM fun (p, t) => do pure s!"{← paramName p b}: {← ty t}"
         return s!"{pad}let {id} = |{", ".intercalate params}| {← lambdaBody r b};\n"
       | _ => pure ()
+    -- a function value: `Arc<dyn Fn>`, not `Arc<{closure}>`, so that it has
+    -- one type wherever it goes, and passing it on as `&*f` is a borrow the
+    -- callee needs (of a closure that is `Copy`, clippy's
+    -- needless_borrows_for_generic_args)
+    match e with
+    | .prim "&lam" [.lit (.str pre), .lambda ps r b] =>
+      return s!"{pad}let {id} = {(← arcLambda ps r b pre true).1};\n"
+    | .lambda ps r b => return s!"{pad}let {id} = {(← arcLambda ps r b "" true).1};\n"
+    | _ => pure ()
     let annot ← if needsAnnot e then (do pure s!": {← ty t}") else pure ""
     return s!"{pad}let {id}{annot} = {← argStr e t};\n"
   | .declare n t => return s!"{pad}let {if mutable then "mut " else ""}{← localId n}: {← ty t};\n"

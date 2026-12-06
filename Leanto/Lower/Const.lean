@@ -160,6 +160,37 @@ def typeInfo (n : Name) : FnM TypeInfo := do
   | some i => return i
   | none => throwError "internal: no type info for `{n}`"
 
+/-- The value arguments of a call to a function of LCNF type `lcnfType`, as
+`valueArgs`, with each function value curried to the parameters the callee
+applies. Function types are uncurried (`Nat → Nat → Nat` is `.fn [Nat, Nat]
+Nat`), and Lean merges `fun n => fun k => n + k` into one lambda of two
+parameters; passed as `List.map`'s `f : α → β` (at `β := Nat → Nat`), the
+callee applies it to one argument and expects a function back. Only the
+callee's declared parameter type says how many it applies: there, such a
+value becomes `fun a => fun b => g a b`. -/
+def curryArgs (lcnfType : Expr) (args : Array (Arg .pure)) : FnM (List IR.Expr) := do
+  let mut out := #[]
+  let mut t := lcnfType
+  for a in args do
+    let d? := match t with | .forallE _ d _ _ => some d | _ => none
+    t := match t with | .forallE _ _ b _ => b | t => t
+    let some e := (← valueArgs #[a]).head? | continue
+    let .fvar id := a | out := out.push e; continue
+    let applied := d?.map (·.getForallBinderNames.length) |>.getD 0
+    match (← get).tys[id]? with
+    | some (.fn ps r) =>
+      if applied > 0 && ps.length > applied then
+        let mut first := #[]
+        for pt in ps.take applied do first := first.push (← fresh `a, pt)
+        let mut rest := #[]
+        for pt in ps.drop applied do rest := rest.push (← fresh `b, pt)
+        let call := IR.Expr.apply e ((first ++ rest).toList.map (.var ·.1))
+        out := out.push (.lambda first.toList (.fn (ps.drop applied) r)
+          [.return_ (.lambda rest.toList r [.return_ call])])
+      else out := out.push e
+    | _ => out := out.push e
+  return out.toList
+
 /-- Apply `n` (of LCNF type `lcnfType`) to `args`, building the full
 application with `mk`. Fewer arguments than parameters give a lambda over the
 rest (eta expansion); more give an application of the result. -/
@@ -171,9 +202,9 @@ def applyConst (n : Name) (args : Array (Arg .pure)) (mk : List IR.Expr → IR.E
       let some ci := (← getEnv).find? n | throwError "`{n}` not found"
       Meta.MetaM.run' (toLCNFType ci.type)
   let arity := lcnfType.getForallBinderNames.length
-  if args.size == arity then return mk (← valueArgs args)
+  if args.size == arity then return mk (← curryArgs lcnfType args)
   if args.size > arity then
-    let first ← valueArgs (args.extract 0 arity)
+    let first ← curryArgs lcnfType (args.extract 0 arity)
     return .apply (mk first) (← valueArgs (args.extract arity args.size))
   let mut rest ← LCNF.instantiateForall lcnfType (args.map (·.toExpr))
   let mut ps := #[]
@@ -185,7 +216,7 @@ def applyConst (n : Name) (args : Array (Arg .pure)) (mk : List IR.Expr → IR.E
       rest := body
     | _ => break
   let ret ← ty rest
-  return .lambda ps.toList ret [.return_ (mk ((← valueArgs args) ++ ps.toList.map (.var ·.1)))]
+  return .lambda ps.toList ret [.return_ (mk ((← curryArgs lcnfType args) ++ ps.toList.map (.var ·.1)))]
 
 /-- A typed primitive or hash table operation `n args` as the primitive `op`.
 Instance arguments are dropped, even when a `let` shared with other calls
