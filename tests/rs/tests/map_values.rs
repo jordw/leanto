@@ -44,7 +44,7 @@ fn rooms_in_a_map_stepped_from_host_code_are_leans() {
         let (mut p, mut q) = (init(), init());
         let mut peeks: Vec<List<Nat>> = vec![];
         let mut keeps: Vec<Map<Nat, Room>> = vec![];
-        for e in events.iter().filter(|e| e[0] == Nat::from(0u64)) {
+        for e in events.iter().filter(|e| e[0] == 0u64) {
             let (p2, l) = book_peek(p, e[1].clone(), e[3].clone());
             p = p2;
             peeks.push(l);
