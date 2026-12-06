@@ -287,29 +287,31 @@ hit the first two items below.
   `HashMap.alter` and `modify` are rejected when Lean specialises them
   inside a loop (`…Const.modify._at_…spec_0 has no native mapping`), though
   the message lists them as supported (audit/rb/REPORT.md #21).
-- **Python** (3.12 or later; audit/py/REPORT.md):
+- **Python** (3.12 or later; audit/py/REPORT.md; [guide.md](guide.md#python-values-the-host-makes)):
   - Tree recursion over a recursive type and mutual recursion run as a
     loop past a depth of 200 (Leanto/Machine.lean), so they need no stack.
-    Importing generated code raises the process's recursion limit to
-    200,000 (it is never lowered); that now matters only for recursion
-    through a lambda, which stays recursive. Recursion through a generator
-    inside `tuple(...)` still meets CPython's C limit (a few thousand).
-    `==`, `hash` and `repr` of recursive types are iterative, at any depth.
-    The JSON codecs read and write JSON nested deeper than Python's `json`
-    goes; values nested deeper than about 35,000 levels fail with
-    `DecodeError` ("nested too deeply").
-  - Host values are not validated beyond their types: a map host code
-    passes is copied once where it enters (a map field of a structure it
-    builds, a map argument of a `@[leanto]` function whose result can hold
-    a map), but not inside a tuple or under a type parameter; a value
-    outside an enum or union raises `TypeError` where a `match` meets it;
-    a `Nat` field accepts a negative `int` or a `bool`.
+    Recursion through a lambda stays recursive: such a function calls its
+    callbacks from Python, not from C (whose limit is a few thousand), and
+    runs with the recursion limit raised to 200,000 (`rt.deep`, restored
+    when the last such call returns; importing changes nothing): about
+    200,000 levels when each level is one call (`depthVia 199000` runs),
+    then a `RecursionError`. `==`, `hash` and `repr` of recursive types are iterative, at
+    any depth. The JSON codecs read and write JSON nested deeper than
+    Python's `json` goes; values nested deeper than about 35,000 levels
+    fail with `DecodeError` ("nested too deeply").
+  - Values host code builds are checked where they enter (a dataclass it
+    constructs, an argument of a `@[leanto]` function), nested values
+    included, and a `dict` is copied into a `PMap`: a value of no Lean type
+    is `rt.InvalidValueError`, never a wrong answer. A tuple or `dict` costs
+    O(n) per check (tuples of 64 or more elements are remembered once
+    checked). Not checked: a map built as `rt.PMap(...)` by hand, and
+    values made with `Cls.unchecked(...)` or passed to `f_unchecked`
+    (generated code's own entry points), or changed with
+    `object.__setattr__`. An invariant no decoder can check (a type with
+    no codec) is not checked at construction either.
   - Encoding a `str` with a lone surrogate (`surrogateescape` file names)
-    raises `ValueError`: a Lean `String` cannot hold one, and the decoders
-    reject it too.
-  - The output passes `pyright --strict` (checked) and `mypy --strict`
-    except where `rt.option_map` and the like get an `Option` of a union
-    type: mypy solves `A | None` against `B | C | None` as `A = object`.
+    is `rt.InvalidValueError`: a Lean `String` cannot hold one, and the
+    decoders reject it too.
 - **Go host values** ([guide.md](guide.md#go-values-the-host-makes)):
   enums are sealed structs (no conversion makes a value that is no
   constructor; the zero value is the first constructor); exported

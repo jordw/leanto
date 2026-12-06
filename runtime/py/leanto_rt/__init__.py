@@ -9,13 +9,14 @@ Python's int is arbitrary precision, like Lean's Nat and Int.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
 import threading
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, Final, Literal, Never, NoReturn, Protocol, cast, overload, override
 
 VERSION: Final = "0.3.0"
@@ -180,7 +181,7 @@ def list_foldr[A, B](f: Callable[[A, B], B], init: B, xs: tuple[A, ...]) -> B:
 
 def list_map_idx[A, B](f: Callable[[int, A], B], xs: tuple[A, ...]) -> tuple[B, ...]:
     """`List.mapIdx`/`Array.mapIdx`: `f` gets each element's index."""
-    return tuple(f(i, x) for i, x in enumerate(xs))
+    return tuple([f(i, x) for i, x in enumerate(xs)])
 
 
 def list_zip_idx[A](xs: tuple[A, ...], n: int) -> tuple[tuple[A, int], ...]:
@@ -346,7 +347,53 @@ def string_replace(s: str, p: str, r: str) -> str:
 
 def filter_map[A, B](f: Callable[[A], B | None], xs: tuple[A, ...]) -> tuple[B, ...]:
     """`List.filterMap`."""
-    return tuple(y for x in xs if (y := f(x)) is not None)
+    return tuple([y for x in xs if (y := f(x)) is not None])
+
+
+# The callbacks of a function that recurses (Leanto/Backend/Python.lean,
+# `Ctx.recursive`): called from these Python loops, never from C (`map`,
+# `functools.reduce`, a generator consumed by `tuple`), so the recursion is
+# limited by the recursion limit (`deep`), not by C's own limit.
+
+
+def foldl[A, B](f: Callable[[B, A], B], xs: Iterable[A], init: B) -> B:
+    """`List.foldl f init xs` (`functools.reduce` with the callback called from Python)."""
+    for x in xs:
+        init = f(init, x)
+    return init
+
+
+def map_list[A, B](f: Callable[[A], B], xs: tuple[A, ...]) -> tuple[B, ...]:
+    return tuple([f(x) for x in xs])
+
+
+def filter_list[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> tuple[A, ...]:
+    return tuple([x for x in xs if p(x)])
+
+
+def any_of[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> bool:
+    for x in xs:
+        if p(x):
+            return True
+    return False
+
+
+def all_of[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> bool:
+    for x in xs:
+        if not p(x):
+            return False
+    return True
+
+
+def find_of[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> A | None:
+    for x in xs:
+        if p(x):
+            return x
+    return None
+
+
+def zip_with[A, B, C](f: Callable[[A, B], C], xs: tuple[A, ...], ys: tuple[B, ...]) -> tuple[C, ...]:
+    return tuple([f(x, y) for x, y in zip(xs, ys)])
 
 
 def partition[A](p: Callable[[A], bool], xs: tuple[A, ...]) -> tuple[tuple[A, ...], tuple[A, ...]]:
@@ -457,7 +504,7 @@ def _freeze_at[T](x: T, path: list[str]) -> T:
     if not path:
         return cast(T, tuple(cast(tuple[object, ...], x)))
     f = path[0]
-    return cast(T, replace(cast(Any, x), **{f: _freeze_at(getattr(x, f), path[1:])}))
+    return update(x, **{f: _freeze_at(getattr(x, f), path[1:])})
 
 
 def unrev[A](xs: tuple[A, ...]) -> tuple[A, ...]:
@@ -581,6 +628,13 @@ def option_map[A, B](f: Callable[[A], B], o: A | None) -> B | None:
     return None if o is None else f(o)
 
 
+def option_map_by_f[A, B](f: Callable[[A], B], o: object) -> B | None:
+    """`option_map` for an `Option` of a union type, typed by `f` alone: mypy
+    solves `A | None` against `B | C | None` as `A = object` and then
+    rejects `f` (audit/py F5)."""
+    return None if o is None else f(cast(A, o))
+
+
 def get_d[A](o: A | None, d: A) -> A:
     """`Option.getD`."""
     return d if o is None else o
@@ -621,7 +675,7 @@ def list_last_boxed[A](xs: tuple[A, ...]) -> Some[A] | None:
 
 
 def list_filter_map_boxed[A, B](f: Callable[[A], Some[B] | None], xs: tuple[A, ...]) -> tuple[B, ...]:
-    return tuple(y.value for x in xs if (y := f(x)) is not None)
+    return tuple([y.value for x in xs if (y := f(x)) is not None])
 
 
 # `Std.HashMap` with keys of a builtin type (compared by value) is a
@@ -770,19 +824,6 @@ class PMap[K, V](Mapping[K, V]):
         return f"PMap({self.snapshot()!r})"
 
 
-def map_in[K, V](m: Mapping[K, V]) -> Mapping[K, V]:
-    """A map from host code, as generated code holds it: a `PMap` as is,
-    any other `Mapping` (a host `dict`) copied once, so the host changing it
-    later cannot change a value holding it."""
-    return m if isinstance(m, PMap) else PMap(dict(m))
-
-
-def freeze_map_field[K, V](obj: object, name: str, m: Mapping[K, V]) -> None:
-    """`__post_init__` of a dataclass with a map field: `map_in` on it."""
-    if not isinstance(m, PMap):
-        object.__setattr__(obj, name, PMap(dict(m)))
-
-
 def _update[K, V](m: Mapping[K, V], sets: Iterable[tuple[K, V]] = (), dels: Iterable[K] = ()) -> Mapping[K, V]:
     """`m` with the entries `sets` set and the keys `dels` deleted: in place
     when `m` is a `PMap`, otherwise on a copy (a host `dict` never changes)."""
@@ -860,11 +901,19 @@ def map_filter[K, V](f: Callable[[K, V], bool], m: Mapping[K, V]) -> Mapping[K, 
 
 
 def map_all[K, V](m: Mapping[K, V], f: Callable[[K, V], bool]) -> bool:
-    return all(f(k, v) for k, v in _entries(m))
+    # loops, not `all(<generator>)`: a callback called from C counts against
+    # C's recursion limit (see `deep`)
+    for k, v in _entries(m):
+        if not f(k, v):
+            return False
+    return True
 
 
 def map_any[K, V](m: Mapping[K, V], f: Callable[[K, V], bool]) -> bool:
-    return any(f(k, v) for k, v in _entries(m))
+    for k, v in _entries(m):
+        if f(k, v):
+            return True
+    return False
 
 
 def map_insert_many[K, V](m: Mapping[K, V], kvs: tuple[tuple[K, V], ...]) -> Mapping[K, V]:
@@ -886,11 +935,17 @@ def set_filter[K](p: Callable[[K], bool], m: Mapping[K, None]) -> Mapping[K, Non
 
 
 def set_all[K](m: Mapping[K, None], p: Callable[[K], bool]) -> bool:
-    return all(p(k) for k in m)
+    for k in m:
+        if not p(k):
+            return False
+    return True
 
 
 def set_any[K](m: Mapping[K, None], p: Callable[[K], bool]) -> bool:
-    return any(p(k) for k in m)
+    for k in m:
+        if p(k):
+            return True
+    return False
 
 
 def set_insert_many[K](m: Mapping[K, None], xs: tuple[K, ...]) -> Mapping[K, None]:
@@ -1056,13 +1111,660 @@ def deep_repr(a: object) -> str:
 
 def not_a_value(x: object, type_: str) -> NoReturn:
     """A `match` on a value of a Lean type that is none of its constructors:
-    host code made it (`"blue"` for an enum, an instance of another class)."""
-    raise TypeError(f"leanto: {x!r} is not a value of {type_}")
+    host code made it (`"blue"` for an enum, an instance of another class)
+    and it was not checked (`cast`, `object.__setattr__`)."""
+    raise InvalidValueError(f"a value of {type_}", x)
 
 
 def unreachable() -> NoReturn:
     """Code that Lean proved unreachable."""
     raise AssertionError("leanto: unreachable code was reached")
+
+
+# Host values (audit/py F8, F12; docs/guide.md, "Values host code makes").
+# Generated code only ever makes values of their Lean types, but host code
+# can build any Python value: `-1` or `True` for a `Nat`, `"blue"` for an
+# enum, a `dict` it keeps changing, a `str` with a lone surrogate. Such a
+# value is checked where it enters: a dataclass host code constructs checks
+# its fields in `__post_init__` (generated code constructs with
+# `Cls.unchecked(...)`, which skips that), and an exported (`@[leanto]`)
+# function checks its arguments. A check walks the parts of the value that
+# are plain Python data (tuples, options, maps, numbers, strings) and stops
+# at a generated dataclass, which was checked when it was made, so it costs
+# O(1) for a structure and O(n) for a tuple of n elements. A map from host
+# code (a `dict`) is copied into a `PMap` on the way, so the host changing
+# it later cannot change a value that holds it; a `PMap` is leanto's and is
+# taken as it is.
+
+type Check = Callable[[object], Any]
+"""Checks a host value of one Lean type: returns it, or a copy (a host
+`dict` made a `PMap`), or raises `InvalidValueError`."""
+
+
+class InvalidValueError(ValueError, TypeError):
+    """A value host code made that is no value of its Lean type (`-1` for a
+    `Nat`, `"blue"` for an enum, a `str` with a lone surrogate). `path` says
+    where it was (`Point.x`, `total(xs)[2]`)."""
+
+    def __init__(self, expected: str, value: object) -> None:
+        super().__init__(expected, value)
+        self.expected = expected
+        """What the value should have been (`a Nat (an int ≥ 0)`)."""
+        self.value = value
+        """The value found."""
+        self._steps: list[str] = []
+
+    def within(self, step: str) -> None:
+        """Internal: the error is at `step` (`.x`, `[2]`) below where it is
+        caught (steps are added innermost first)."""
+        self._steps.append(step)
+
+    @property
+    def path(self) -> str:
+        """Where the value was: `Point.x`, `total(xs)[2].qty`."""
+        return "".join(reversed(self._steps))
+
+    @override
+    def __str__(self) -> str:
+        shown = repr(self.value)
+        if len(shown) > 80:
+            shown = shown[:77] + "..."
+        where = f"{self.path}: " if self._steps else ""
+        return f"leanto: {where}{shown} is not {self.expected}"
+
+
+def _bad(expected: str, x: object) -> NoReturn:
+    raise InvalidValueError(expected, x)
+
+
+def _lone_surrogate(s: str) -> str | None:
+    """A description of the first lone surrogate of `s`, or `None`."""
+    if s.isascii():
+        return None
+    m = _SURROGATE.search(s)
+    return None if m is None else f"U+{ord(m.group()):04X} at index {m.start()}"
+
+
+def ck_nat(x: object) -> object:
+    if type(x) is int and x >= 0:
+        return x
+    _bad("a Nat (an int ≥ 0)", x)
+
+
+def ck_int(x: object) -> object:
+    if type(x) is int:
+        return x
+    _bad("an Int (an int)", x)
+
+
+def ck_bool(x: object) -> object:
+    if type(x) is bool:
+        return x
+    _bad("a Bool (True or False)", x)
+
+
+def ck_unit(x: object) -> object:
+    if x is None:
+        return x
+    _bad("Unit (None)", x)
+
+
+def ck_str(x: object) -> object:
+    if type(x) is str:
+        bad = _lone_surrogate(x)
+        if bad is None:
+            return x
+        _bad(f"a String: it has a lone surrogate ({bad})", x)
+    _bad("a String (a str)", x)
+
+
+def ck_char(x: object) -> object:
+    if type(x) is str and len(x) == 1:
+        if not 0xD800 <= ord(x) <= 0xDFFF:
+            return x
+        _bad(f"a Char: it is a lone surrogate (U+{ord(x):04X})", x)
+    _bad("a Char (a str of one code point)", x)
+
+
+def ck_n53(x: object) -> object:
+    if type(x) is int and 0 <= x <= _SAFE:
+        return x
+    _bad("a Nat53 (an int from 0 to 2^53 - 1)", x)
+
+
+def ck_i53(x: object) -> object:
+    if type(x) is int and -_SAFE <= x <= _SAFE:
+        return x
+    _bad("an Int53 (an int of magnitude below 2^53)", x)
+
+
+@functools.cache
+def ck_uint(bits: int) -> Check:
+    """`UInt8`…`UInt64`, `USize`: an int from 0 to `2^bits - 1`."""
+    top = 1 << bits
+
+    def ck(x: object) -> object:
+        if type(x) is int and 0 <= x < top:
+            return x
+        _bad(f"a UInt{bits} (an int from 0 to 2^{bits} - 1)", x)
+
+    _PURE.add(ck)
+    return ck
+
+
+@functools.cache
+def ck_fin(bound: int) -> Check:
+    """`Fin n`: an int from 0 to `n - 1`."""
+
+    def ck(x: object) -> object:
+        if type(x) is int and 0 <= x < bound:
+            return x
+        _bad(f"a Fin {bound} (an int from 0 to {bound - 1})", x)
+
+    _PURE.add(ck)
+    return ck
+
+
+def ck_any(x: object) -> object:
+    """A value of a type parameter: no type to check against, but a host
+    `dict` anywhere in it is copied into a `PMap` and a `str` is checked for
+    lone surrogates. Stops at a generated dataclass (checked when made)."""
+    t = type(x)
+    if t is tuple:
+        xs = cast(tuple[object, ...], x)
+        ys = tuple([ck_any(y) for y in xs])
+        return xs if all(map(_same, xs, ys)) else ys
+    if t is str:
+        return ck_str(x)
+    if _is_pmap(x):
+        return x
+    if _is_mapping(x):
+        m = cast(Mapping[object, object], x)
+        return _HostMap({ck_any(k): ck_any(v) for k, v in m.items()})
+    if t is Some:
+        some = cast(Some[object], x)
+        w = ck_any(some.value)
+        return some if w is some.value else Some(w)
+    if t is Ok:
+        ok = cast(Ok[object], x)
+        w = ck_any(ok.value)
+        return ok if w is ok.value else Ok(w)
+    if t is Err:
+        err = cast(Err[object], x)
+        w = ck_any(err.error)
+        return err if w is err.error else Err(w)
+    return x
+
+
+class _HostMap[K, V](PMap[K, V]):
+    """A host map copied where its type was not known (under a type
+    parameter): its keys and values are still checked where it is
+    (`ck_map`)."""
+
+    __slots__ = ()
+
+
+def _is_pmap(x: object) -> bool:
+    """A map leanto made (not a `_HostMap`)."""
+    return type(x) is PMap
+
+
+_PMAP: type = PMap
+"""(`type(x) is _PMAP` is `_is_pmap(x)` without a call, and without
+narrowing `x` to `PMap[Unknown, Unknown]` for pyright)"""
+
+
+def _is_mapping(x: object) -> bool:
+    return isinstance(x, Mapping)
+
+
+def _list_size(x: object) -> int:
+    """The length of `x` if it is a list (JSON array), else -1."""
+    return len(cast(list[object], x)) if type(x) is list else -1
+
+
+def _tuple_size(x: object) -> int:
+    """The length of `x` if it is a tuple, else -1."""
+    return len(cast(tuple[object, ...], x)) if type(x) is tuple else -1
+
+
+def _same(a: object, b: object) -> bool:
+    return a is b
+
+
+_PURE: set[Check] = {ck_nat, ck_int, ck_bool, ck_unit, ck_str, ck_char, ck_n53, ck_i53}
+"""Checkers that return their argument itself, never a copy."""
+
+
+
+def _locate(c: Check, xs: Sequence[object], e: InvalidValueError) -> None:
+    """Add the index of the first element of `xs` that `c` rejects to `e`."""
+    for i, x in enumerate(xs):
+        try:
+            c(x)
+        except InvalidValueError:
+            e.within(f"[{i}]")
+            return
+
+
+_SEEN_MIN = 64
+_SEEN_MAX = 8
+
+
+def _all_nat(xs: tuple[object, ...]) -> bool:
+    if len(xs) < 32:
+        for y in xs:
+            if type(y) is not int or y < 0:
+                return False
+        return True
+    return set(map(type, xs)) == {int} and min(cast(tuple[int, ...], xs)) >= 0
+
+
+def _all_int(xs: tuple[object, ...]) -> bool:
+    if len(xs) < 32:
+        for y in xs:
+            if type(y) is not int:
+                return False
+        return True
+    return set(map(type, xs)) == {int}
+
+
+def _all_bool(xs: tuple[object, ...]) -> bool:
+    if len(xs) < 32:
+        for y in xs:
+            if type(y) is not bool:
+                return False
+        return True
+    return set(map(type, xs)) == {bool}
+
+
+def _all_str(xs: tuple[object, ...]) -> bool:
+    """All `str`, all ASCII (a non-ASCII one is checked one by one)."""
+    if len(xs) < 32:
+        for y in xs:
+            if type(y) is not str or not y.isascii():
+                return False
+        return True
+    return set(map(type, xs)) == {str} and all(map(str.isascii, cast(tuple[str, ...], xs)))
+
+
+def _scalar_check(c: Check) -> Callable[[tuple[object, ...]], bool] | None:
+    """For a checker of a scalar type, a test of a whole tuple of values
+    (`True`: all valid; `False`: check them one by one, to find which, or
+    for a non-ASCII string), in C for a long one."""
+    table: dict[Check, Callable[[tuple[object, ...]], bool]] = {
+        ck_nat: _all_nat, ck_int: _all_int, ck_bool: _all_bool, ck_str: _all_str}
+    return table.get(c)
+
+
+@functools.cache
+def ck_tuple(c: Check) -> Check:
+    """`List α`, `Array α`: a tuple of elements `c` accepts."""
+    scalar = _scalar_check(c)
+    pure = c in _PURE
+    # the last few long tuples this checker passed, by identity: a tuple and
+    # what a pure checker accepts in it cannot change, so passing one again
+    # (a host calling `f(xs, i)` in a loop) costs O(1), not O(n)
+    seen: dict[int, tuple[object, ...]] = {}
+    lock = threading.Lock()
+
+    def ck(x: object) -> object:
+        if type(x) is not tuple:
+            _bad("a List/Array (a tuple)", x)
+        xs = cast(tuple[object, ...], x)
+        long = pure and len(xs) >= _SEEN_MIN
+        if long and seen.get(id(xs)) is xs:
+            return xs
+        try:
+            # the common case in C: every element of the one right type, valid
+            if scalar is not None and scalar(xs):
+                pass
+            elif pure:
+                for y in xs:
+                    c(y)
+            else:
+                ys = tuple([c(y) for y in xs])
+                return xs if all(map(_same, xs, ys)) else ys
+        except InvalidValueError as e:
+            _locate(c, xs, e)
+            raise
+        if long:
+            with lock:
+                if len(seen) >= _SEEN_MAX:
+                    del seen[next(iter(seen))]
+                seen[id(xs)] = xs
+        return xs
+
+    if c in _PURE:
+        _PURE.add(ck)
+    return ck
+
+
+@functools.cache
+def ck_vector(c: Check, size: int) -> Check:
+    """`Vector α n`: a tuple of exactly `n` elements `c` accepts."""
+    tup = ck_tuple(c)
+
+    def ck(x: object) -> object:
+        if _tuple_size(x) not in (size, -1):
+            _bad(f"a Vector of {size} elements (a tuple)", x)
+        return tup(x)
+
+    if c in _PURE:
+        _PURE.add(ck)
+    return ck
+
+
+@functools.cache
+def ck_option(c: Check) -> Check:
+    """`Option α` (not boxed): `None` or a value `c` accepts."""
+
+    def ck(x: object) -> object:
+        return None if x is None else c(x)
+
+    if c in _PURE:
+        _PURE.add(ck)
+    return ck
+
+
+@functools.cache
+def ck_boxed_option(c: Check) -> Check:
+    """`Option α` of a nullable `α` (boxed): `None` or `Some(v)`."""
+
+    def ck(x: object) -> object:
+        if x is None:
+            return x
+        if type(x) is not Some:
+            _bad("an Option of an Option or Unit (None or rt.Some(...))", x)
+        some = cast(Some[object], x)
+        try:
+            w = c(some.value)
+        except InvalidValueError as e:
+            e.within(".value")
+            raise
+        return some if w is some.value else Some(w)
+
+    if c in _PURE:
+        _PURE.add(ck)
+    return ck
+
+
+@functools.cache
+def ck_pair(a: Check, b: Check) -> Check:
+    """`α × β`: a tuple of two."""
+
+    def ck(x: object) -> object:
+        if _tuple_size(x) != 2:
+            _bad("a pair (a tuple of two)", x)
+        p = cast(tuple[object, object], x)
+        try:
+            u = a(p[0])
+        except InvalidValueError as e:
+            e.within("[0]")
+            raise
+        try:
+            v = b(p[1])
+        except InvalidValueError as e:
+            e.within("[1]")
+            raise
+        return p if u is p[0] and v is p[1] else (u, v)
+
+    if a in _PURE and b in _PURE:
+        _PURE.add(ck)
+    return ck
+
+
+@functools.cache
+def ck_map(k: Check, v: Check) -> Check:
+    """`HashMap κ ν`, `HashSet κ`: a `PMap` as it is (leanto made it), any
+    other `Mapping` checked and copied into a `PMap`."""
+
+    ks = _scalar_check(k)
+    vs = _scalar_check(v)
+
+    def ck(x: object) -> object:
+        if type(x) is _PMAP:
+            return x
+        if not _is_mapping(x):
+            _bad("a HashMap (a Mapping)", x)
+        m = cast(Mapping[object, object], x)
+        # the common case in C: keys and values of scalar types, all valid
+        if ks is not None and vs is not None and ks(tuple(m.keys())) and vs(tuple(m.values())):
+            return PMap(dict(m))
+        out: dict[object, object] = {}
+        for key, val in cast(Mapping[object, object], x).items():
+            try:
+                kk = k(key)
+            except InvalidValueError as e:
+                e.within(f"[{key!r}] (a key)")
+                raise
+            try:
+                out[kk] = v(val)
+            except InvalidValueError as e:
+                e.within(f"[{key!r}]")
+                raise
+        return PMap(out)
+
+    return ck
+
+
+@functools.cache
+def ck_except(e: Check, a: Check) -> Check:
+    """`Except ε α`: `rt.Ok(v)` or `rt.Err(e)`."""
+
+    def ck(x: object) -> object:
+        t = type(x)
+        if t is Ok:
+            ok = cast(Ok[object], x)
+            try:
+                w = a(ok.value)
+            except InvalidValueError as err:
+                err.within(".value")
+                raise
+            return ok if w is ok.value else Ok(w)
+        if t is Err:
+            er = cast(Err[object], x)
+            try:
+                w = e(er.error)
+            except InvalidValueError as err:
+                err.within(".error")
+                raise
+            return er if w is er.error else Err(w)
+        _bad("an Except (rt.Ok(...) or rt.Err(...))", x)
+
+    if e in _PURE and a in _PURE:
+        _PURE.add(ck)
+    return ck
+
+
+@functools.cache
+def ck_fn(ret: Check) -> Check:
+    """A function host code passes: callable; what it returns is checked
+    each time generated code calls it."""
+
+    def ck(x: object) -> object:
+        if not callable(x):
+            _bad("a function (a callable)", x)
+        f = x
+
+        def checked(*args: object) -> object:
+            r = f(*args)
+            try:
+                return ret(r)
+            except InvalidValueError as e:
+                e.within(" (its result)")
+                raise
+
+        return checked
+
+    return ck
+
+
+@functools.cache
+def ck_enum(name: str, tags: tuple[str, ...]) -> Check:
+    """An enum (a `Literal` of strings): one of `tags`."""
+    ok = frozenset(tags)
+    what = f"a {name} (one of {', '.join(map(repr, tags))})"
+
+    def ck(x: object) -> object:
+        if type(x) is str and x in ok:
+            return x
+        _bad(what, x)
+
+    _PURE.add(ck)
+    return ck
+
+
+def _class_what(name: str, classes: tuple[type, ...]) -> str:
+    names = [c.__name__ for c in classes]
+    return f"a {name}" if names == [name] else f"a {name} ({' or '.join(names)})"
+
+
+@functools.cache
+def ck_class(name: str, classes: tuple[type, ...]) -> Check:
+    """A structure or union without type arguments: an instance of one of
+    `classes` (its fields were checked when it was made)."""
+    what = _class_what(name, classes)
+
+    def ck(x: object) -> object:
+        if isinstance(x, classes):
+            return x
+        _bad(what, x)
+
+    _PURE.add(ck)
+    return ck
+
+
+type FieldChecks = tuple[tuple[str, Check], ...]
+
+_GENERIC: dict[type, Callable[..., FieldChecks]] = {}
+
+
+def generic_fields(cls: type, fields: Callable[..., FieldChecks]) -> None:
+    """Internal: how to check the fields of `cls`, a generic dataclass, given
+    the checkers of its type arguments (at an exported function's argument,
+    where the arguments are known)."""
+    _GENERIC[cls] = fields
+
+
+@functools.cache
+def ck_generic(name: str, classes: tuple[type, ...], args: tuple[Check, ...]) -> Check:
+    """A structure or union with type arguments: an instance of one of
+    `classes`, whose fields of the parameters' types are checked as the
+    arguments' types."""
+    what = _class_what(name, classes)
+    specs: dict[type, FieldChecks] = {}
+
+    def ck(x: object) -> object:
+        t = type(x)
+        spec = specs.get(t)
+        if spec is None:
+            if not isinstance(x, classes):
+                _bad(what, x)
+            spec = specs[t] = _GENERIC[t](*args) if t in _GENERIC else ()
+        return _check_fields(x, spec, "")
+
+    return ck
+
+
+def _check_fields[T](x: T, spec: FieldChecks, prefix: str) -> T:
+    changed: list[tuple[str, object]] = []
+    for f, c in spec:
+        v = getattr(x, f)
+        try:
+            w = c(v)
+        except InvalidValueError as e:
+            e.within(f"{prefix}.{f}")
+            raise
+        if w is not v:
+            changed.append((f, w))
+    if not changed:
+        return x
+    return update(x, **dict(changed))
+
+
+def in_field(e: InvalidValueError, x: object, spec: FieldChecks) -> None:
+    """Internal (`__post_init__` of a generated dataclass, whose fields host
+    code gave): add to `e` the field it is about, the first that its checker
+    rejects (`Point.x`)."""
+    for f, c in spec:
+        try:
+            c(getattr(x, f))
+        except InvalidValueError:
+            e.within(f"{type(x).__name__}.{f}")
+            return
+
+
+def in_argument(e: InvalidValueError, fn: str, args: tuple[tuple[str, Check, object], ...]) -> None:
+    """Internal (an exported function checking what host code passed): add
+    to `e` the argument it is about, the first that its checker rejects
+    (`total(xs)`)."""
+    for name, c, x in args:
+        try:
+            c(x)
+        except InvalidValueError:
+            e.within(f"{fn}({name})")
+            return
+
+
+_UPDATE_FIELDS: dict[type, tuple[str, ...]] = {}
+
+
+def update[T](x: T, **changes: object) -> T:
+    """`x` with some fields changed (`{ x with f := v }`), as
+    `dataclasses.replace` but without `__post_init__`'s checks: generated
+    code made the new values."""
+    t = type(x)
+    names = _UPDATE_FIELDS.get(t)
+    if names is None:
+        names = _UPDATE_FIELDS[t] = tuple(cast(dict[str, object], getattr(t, "__dataclass_fields__")))
+    o = object.__new__(t)
+    for f in names:
+        object.__setattr__(o, f, changes[f] if f in changes else getattr(x, f))
+    return o
+
+
+# Recursion. Generated functions recurse where Lean does: tree and mutual
+# recursion run as a loop past a depth of 200 (Leanto/Machine.lean), but
+# recursion through a lambda (`xs.map fun x => f x`) stays on the host
+# stack, and so do the codecs. Python's default limit of 1000 frames would
+# stop them near 300 levels, so `deep` raises the limit to `_DEEP` while
+# they run and restores it when the last such call in any thread returns:
+# importing generated code changes nothing (audit/py F2, F7). Python frames
+# live on the heap since 3.11, so a higher limit costs only memory; the
+# generated code avoids calls through C (a generator in `tuple(...)`,
+# `functools.reduce`) on such paths, which C's own limit would stop.
+
+_DEEP = 200_000
+
+
+class _DeepScope:
+    __slots__ = ("_lock", "_users", "_saved")
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._users = 0
+        self._saved = 0
+
+    def __enter__(self) -> None:
+        with self._lock:
+            if self._users == 0:
+                self._saved = sys.getrecursionlimit()
+                if self._saved < _DEEP:
+                    sys.setrecursionlimit(_DEEP)
+            self._users += 1
+
+    def __exit__(self, *exc: object) -> None:
+        with self._lock:
+            self._users -= 1
+            # restore it unless host code changed it meanwhile
+            if self._users == 0 and self._saved < _DEEP and sys.getrecursionlimit() == _DEEP:
+                sys.setrecursionlimit(self._saved)
+
+
+deep: Final = _DeepScope()
+"""`with rt.deep:` raises the recursion limit to `_DEEP` until the last
+`with` in any thread ends (generated functions that recurse, and codecs)."""
 
 
 # JSON codecs (docs/design.md §3.5): the codecs of the builtin types and the
@@ -1295,29 +1997,6 @@ def _parse_deep(text: str) -> object:
             bad(m.start())
 
 
-_DEEP = 200_000
-
-
-def _deep() -> None:
-    """Raise the recursion limit to at least `_DEEP` (at import, and again
-    before each codec call in case host code lowered it). Codecs recurse a few
-    frames per level of the data, so a tree a few hundred levels deep (valid
-    data, which the TypeScript and Rust codecs read) would pass Python's
-    default limit of 1000. Python frames live on the heap since 3.11, and the
-    C stack has its own limit (3.12), so a higher limit costs only memory.
-    The limit is process-wide: it is only ever raised, never restored, so a
-    codec in one thread cannot lower it under another (audit/py F7)."""
-    if sys.getrecursionlimit() < _DEEP:
-        sys.setrecursionlimit(_DEEP)
-
-
-# Generated functions recurse where Lean does (a tree's size, a fold over an
-# expression), and Lean runs those thousands of levels deep: so does Python
-# once the limit is raised, its frames living on the heap since 3.11
-# (audit/fuzz FZ-09). Raised when generated code is imported, never lowered.
-_deep()
-
-
 class Codec[T]:
     """Encodes values of `T` as JSON and decodes them back, validating."""
 
@@ -1331,23 +2010,23 @@ class Codec[T]:
 
     def encode(self, v: T) -> str:
         """`v` as JSON text."""
-        _deep()
-        return _dumps(self._enc(v))
+        with deep:
+            return _dumps(self._enc(v))
 
     def encode_value(self, v: T) -> Json:
         """`v` as JSON data (for `json.dumps` along with other data)."""
-        _deep()
-        return self._enc(v)
+        with deep:
+            return self._enc(v)
 
     def decode(self, text: str | bytes) -> T:
         """A value from JSON text. Raises `DecodeError` naming the JSON path
         (`$.items[2].qty`) of the first malformed value."""
-        _deep()
-        j = parse_json(text)
-        try:
-            return self._dec(j, "$")
-        except RecursionError:
-            raise DecodeError("$", f"nested too deeply (over {_DEEP} levels)") from None
+        with deep:
+            j = parse_json(text)
+            try:
+                return self._dec(j, "$")
+            except RecursionError:
+                raise DecodeError("$", f"nested too deeply (over {_DEEP} levels)") from None
 
     @property
     def encoder(self) -> Callable[[T], Json]:
@@ -1372,11 +2051,11 @@ class Codec[T]:
 
     def decode_value(self, j: object, path: str = "$") -> T:
         """A value from parsed JSON (`json.loads`), `path` being where `j` is."""
-        _deep()
-        try:
-            return self._dec(j, path)
-        except RecursionError:
-            raise DecodeError(path, f"nested too deeply (over {_DEEP} levels)") from None
+        with deep:
+            try:
+                return self._dec(j, path)
+            except RecursionError:
+                raise DecodeError(path, f"nested too deeply (over {_DEEP} levels)") from None
 
 
 _ESCAPES = {'"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f"}
@@ -1479,7 +2158,11 @@ def _decode_big(j: object, path: str, what: str, signed: bool) -> int:
 
 
 def _enc_big(v: int) -> Json:
-    return nat_repr(v)
+    return nat_repr(cast(int, ck_int(v)))
+
+
+def _enc_nat(v: int) -> Json:
+    return nat_repr(cast(int, ck_nat(v)))
 
 
 def _dec_nat(j: object, path: str) -> int:
@@ -1490,7 +2173,7 @@ def _dec_int(j: object, path: str) -> int:
     return _decode_big(j, path, "an Int", True)
 
 
-nat_codec: Codec[int] = Codec(_enc_big, _dec_nat)
+nat_codec: Codec[int] = Codec(_enc_nat, _dec_nat)
 """`Nat`: a string of decimal digits, `"0"` or without leading zeros."""
 
 int_codec: Codec[int] = Codec(_enc_big, _dec_int)
@@ -1512,7 +2195,12 @@ def uint_codec(bits: int) -> Codec[int]:
                 raise DecodeError(path, f"{n} is out of range for UInt{bits}")
             return n
 
-        c = _uint_codecs[bits] = Codec(_enc_big, dec)
+        check = ck_uint(bits)
+
+        def enc(v: int) -> Json:
+            return nat_repr(cast(int, check(v)))
+
+        c = _uint_codecs[bits] = Codec(enc, dec)
     return c
 
 
@@ -1527,8 +2215,12 @@ def _decode_53(j: object, path: str, what: str, signed: bool) -> int:
     _fail(path, what, j)
 
 
-def _enc_53(v: int) -> Json:
-    return v
+def _enc_n53(v: int) -> Json:
+    return cast(int, ck_n53(v))
+
+
+def _enc_i53(v: int) -> Json:
+    return cast(int, ck_i53(v))
 
 
 def _dec_n53(j: object, path: str) -> int:
@@ -1539,15 +2231,15 @@ def _dec_i53(j: object, path: str) -> int:
     return _decode_53(j, path, "an Int53 (a whole number of magnitude below 2^53)", True)
 
 
-n53_codec: Codec[int] = Codec(_enc_53, _dec_n53)
+n53_codec: Codec[int] = Codec(_enc_n53, _dec_n53)
 """`Nat53`: a JSON number."""
 
-i53_codec: Codec[int] = Codec(_enc_53, _dec_i53)
+i53_codec: Codec[int] = Codec(_enc_i53, _dec_i53)
 """`Int53`: a JSON number."""
 
 
 def _enc_bool(v: bool) -> Json:
-    return v
+    return cast(bool, ck_bool(v))
 
 
 def _dec_bool(j: object, path: str) -> bool:
@@ -1562,12 +2254,14 @@ _SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def _enc_str(v: str) -> Json:
-    # a host string can hold one (`surrogateescape` file names): the JSON
-    # would hold it raw, unwritable as UTF-8 and rejected by the decoders
-    m = _SURROGATE.search(v)
-    if m is not None:
-        raise ValueError(f"leanto: a string with a lone surrogate (U+{ord(m.group()):04X} at index {m.start()}) is not a Lean String")
-    return v
+    # a host string can hold a lone surrogate (`surrogateescape` file names):
+    # no Lean String holds one, and the JSON would hold it raw, unwritable as
+    # UTF-8 and rejected by the decoders: `InvalidValueError`
+    return cast(str, ck_str(v))
+
+
+def _enc_char(v: str) -> Json:
+    return cast(str, ck_char(v))
 
 
 def _dec_string(j: object, path: str) -> str:
@@ -1588,7 +2282,7 @@ def _dec_char(j: object, path: str) -> str:
     return j
 
 
-char_codec: Codec[str] = Codec(_enc_str, _dec_char)
+char_codec: Codec[str] = Codec(_enc_char, _dec_char)
 """`Char`: a string of exactly one code point (not a surrogate)."""
 
 
@@ -1640,7 +2334,12 @@ def fin_codec(bound: int) -> Codec[int]:
             raise DecodeError(path, f"{n} is out of range for Fin {bound}")
         return n
 
-    return Codec(_enc_big, dec)
+    check = ck_fin(bound)
+
+    def enc(v: int) -> Json:
+        return nat_repr(cast(int, check(v)))
+
+    return Codec(enc, dec)
 
 
 def vector_codec[A](a: Codec[A], size: int) -> Codec[tuple[A, ...]]:
@@ -1648,13 +2347,12 @@ def vector_codec[A](a: Codec[A], size: int) -> Codec[tuple[A, ...]]:
     lst = list_codec(a)
 
     def dec(j: object, path: str) -> tuple[A, ...]:
-        if isinstance(j, list):
-            got = len(cast(list[object], j))
-            if got != size:
-                raise DecodeError(path, f"expected a Vector of {size} elements, got an array of {got}")
-        return lst.decode_value(cast(object, j), path)
+        got = _list_size(j)
+        if got not in (size, -1):
+            raise DecodeError(path, f"expected a Vector of {size} elements, got an array of {got}")
+        return lst.decoder(j, path)
 
-    return Codec(lst.encode_value, dec)
+    return Codec(lst.encoder, dec)
 
 
 def option_codec[A](a: Codec[A]) -> Codec[A | None]:
@@ -1664,7 +2362,7 @@ def option_codec[A](a: Codec[A]) -> Codec[A | None]:
         raise TypeError("leanto: option_codec of a nullable codec: use boxed_option_codec")
 
     def enc(v: A | None) -> Json:
-        return None if v is None else a.encode_value(v)
+        return None if v is None else a.encoder(v)
 
     def dec(j: object, path: str) -> A | None:
         return None if j is None else a.decode_in(j, path, "")
@@ -1681,7 +2379,7 @@ def boxed_option_codec[A](a: Codec[A]) -> Codec[Some[A] | None]:
     `{"some": v}` for `some v`."""
 
     def enc(v: Some[A] | None) -> Json:
-        return None if v is None else {"some": a.encode_value(v.value)}
+        return None if v is None else {"some": a.encoder(v.value)}
 
     def dec(j: object, path: str) -> Some[A] | None:
         if j is None:
@@ -1697,8 +2395,8 @@ def except_codec[E, A](e: Codec[E], a: Codec[A]) -> Codec[Except[E, A]]:
 
     def enc(v: Except[E, A]) -> Json:
         if isinstance(v, Ok):
-            return {"ok": a.encode_value(v.value)}
-        return {"error": e.encode_value(v.error)}
+            return {"ok": a.encoder(v.value)}
+        return {"error": e.encoder(v.error)}
 
     def dec(j: object, path: str) -> Except[E, A]:
         o = decode_object(j, path, _EXCEPT)
@@ -1722,7 +2420,7 @@ def prod_codec[A, B](a: Codec[A], b: Codec[B]) -> Codec[tuple[A, B]]:
     """`α × β`: a 2-element array."""
 
     def enc(v: tuple[A, B]) -> Json:
-        return [a.encode_value(v[0]), b.encode_value(v[1])]
+        return [a.encoder(v[0]), b.encoder(v[1])]
 
     def dec(j: object, path: str) -> tuple[A, B]:
         xs = _as_list(j)
@@ -1739,7 +2437,7 @@ def map_codec[K, V](k: Codec[K], v: Codec[V]) -> Codec[Mapping[K, V]]:
     reproduced, §3.4). Duplicate keys are rejected."""
 
     def enc(m: Mapping[K, V]) -> Json:
-        es = [(k.encode_value(x), v.encode_value(y)) for x, y in m.items()]
+        es = [(k.encoder(x), v.encoder(y)) for x, y in m.items()]
         es.sort(key=lambda e: _dumps(e[0]))
         return [[x, y] for x, y in es]
 
@@ -1766,7 +2464,7 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
     their JSON text. Duplicates are rejected."""
 
     def enc(m: Mapping[K, None]) -> Json:
-        return sorted([k.encode_value(x) for x in m], key=_dumps)
+        return sorted([k.encoder(x) for x in m], key=_dumps)
 
     def dec(j: object, path: str) -> Mapping[K, None]:
         if not isinstance(j, list):

@@ -76,14 +76,50 @@ def snakeId (n : String) : String :=
   let s := Common.snake (Common.sanitize n)
   escape (if s.isEmpty then "x" else if s.front.isDigit then "n" ++ s else s)
 
-/-- A dataclass field: only keywords need escaping. -/
+/-- Names a dataclass's annotations use: a field named
+like one would shadow it in the class namespace, where
+`typing.get_type_hints` (dataclass tools, pydantic) looks first, so
+`str: str` would read as the field (audit/py F15). `unchecked` is the
+generated constructor without checks. -/
+def annotationNames : List String := ["int", "str", "bool", "tuple", "list", "object", "rt", "unchecked"]
+
+/-- A dataclass field: keywords, and names its class's annotations use, get
+a `_` (`str` → `str_`; its JSON key stays `str`). -/
 def member (n : String) : String :=
   let s := Common.snake (Common.sanitize n)
-  if keywords.contains s then s ++ "_" else s
+  if keywords.contains s || annotationNames.contains s then s ++ "_" else s
 
 def className (s : String) : String := escape (Common.constName s)
 
 def typeVar (n : String) : String := escape n.capitalize
+
+/-- A function's name before snake-casing: `Common.declIdent`'s, but readable
+where that one spells out compiler internals (audit/py F15): a private
+declaration is named by its user name (`_private.Init.Data.List.Impl.0.List.eraseTR.go`
+→ `List_eraseTR_go`), a specialisation the compiler made inside Lean's own
+library by the function alone (`List.toString._at_.Lean.Elab.Tactic.Omega.omegaImpl.spec_3`
+→ `List_toString`, not `Elab_Tactic_Omega_omegaImpl_toString`), and
+`spec_N` parts are dropped. Names that then collide are numbered
+(`IR.declIdents`). -/
+partial def fnIdent (mod n : Name) : String :=
+  let noSpec (n : Name) : Name := n.components.foldl (init := .anonymous) fun acc c =>
+    if c.toString.startsWith "spec_" && (c.toString.drop 5).all Char.isDigit then acc else acc ++ c
+  let user (n : Name) : Name := (Lean.privateToUserName? n).getD n
+  let cs := n.components
+  match cs.findIdx? (· == `_at_) with
+  | some i =>
+    let site := user ((cs.drop (i + 1)).foldl (· ++ ·) .anonymous)
+    let fn := user ((cs.take i).foldl (· ++ ·) .anonymous)
+    if [`Lean, `Init, `Std, `Lake].contains site.getRoot then fnIdent mod fn
+    else
+      -- as `Common.declIdent`: after the site, then the function
+      -- (`List.forIn'.loop._at_.M.Cluster.init.spec_1` → `Cluster_init_forInLoop`)
+      let f := fn.components.drop 1 |>.map fun c => String.ofList (c.toString.toList.filter Char.isAlphanum)
+      let f := match f with
+        | [] => "spec"
+        | c :: rest => c ++ String.join (rest.map String.capitalize)
+      s!"{fnIdent mod (noSpec site)}_{f}"
+  | none => Common.declIdent mod (noSpec (user n))
 
 /-- The module path components of a Lean module (`Init.Data.List.Basic` →
 `init`, `data`, `list`, `basic`). -/
@@ -119,6 +155,21 @@ structure Ctx where
   codecVars : List (String × String) := []
   /-- The module: the invariants its decoders check. -/
   mod : Module := default
+  /-- Printing a function of a recursion cycle (`cyclic`): no calls back
+  into Python from C (a generator in `tuple(...)`, `map`, `functools.reduce`),
+  which C's own recursion limit stops near 1500 levels (audit/py F2). -/
+  recursive : Bool := false
+  /-- Functions in a cycle of the call graph (they recurse on the host stack). -/
+  cyclic : Std.HashSet Name := {}
+  /-- Functions whose calls may recurse (they reach a cycle): an exported one
+  runs in `with rt.deep:`. -/
+  deepFns : Std.HashSet Name := {}
+  /-- Exported functions with a `<name>_unchecked` twin that generated code
+  calls: the exported one checks its arguments first. -/
+  split : Std.HashSet Name := {}
+  /-- Checker expressions of the type parameters of the field checks being
+  printed (`c_a`). -/
+  checkVars : List (String × String) := []
 
 structure St where
   /-- Symbols of other modules used. -/
@@ -132,6 +183,11 @@ structure St where
   pending : Array String := #[]
   /-- Names taken in the function being printed (for fresh `def` names). -/
   taken : Std.HashSet String := {}
+  /-- Module-level checkers of host values (`_ck1 = rt.ck_tuple(rt.ck_nat)`),
+  printed after the types. -/
+  checks : Array (String × String) := #[]
+  /-- Module-level code printed with the checkers (generic types' field checks). -/
+  checkDefs : Array String := #[]
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -143,7 +199,12 @@ def useSymbol (n : Name) : PM String := do
       modify fun st => { st with external := st.external.insert n }
       return ctx.refs.getD n s.ident
     return s.ident
-  | none => return snakeId (Common.declIdent ctx.module n)
+  | none => return snakeId (fnIdent ctx.module n)
+
+/-- A function generated code calls: an exported function's
+`<name>_unchecked` when it has one (`Ctx.split`). -/
+def callee (n : Name) : PM String := do
+  if (← read).split.contains n then useSymbol (.str n "«leanto unchecked»") else useSymbol n
 
 def rt (f : String) : PM String := do
   modify fun st => { st with usesRt := true }
@@ -303,8 +364,12 @@ partial def foldInit (f init : IR.Expr) : PM String := do
     -- `()` (in the initial value) is `tuple[()]` to mypy, which then types
     -- the accumulator by it, not by the function (audit/py F5): cast it to
     -- the accumulator's type
+    -- (likewise `None`, and a constructor of a union type, typed as its
+    -- class: mypy would type the accumulator by them)
+    let types := (← read).types
     let rec empty : IR.Expr → Bool
-      | .prim "list_nil" [] | .prim "array_empty" _ => true
+      | .prim "list_nil" [] | .prim "array_empty" _ | .prim "option_none" [] => true
+      | .construct t _ _ => match types[t]? with | some (.union ..) => true | _ => false
       | .prim "prod_mk" [a, b] => empty a || empty b
       | _ => false
     let acc : Option Ty ← match f with
@@ -354,7 +419,7 @@ partial def fnValue (ps : List (String × Ty)) (ret : Ty) (body : List Stmt) : P
   | [.return_ (.call f as)] =>
     let isParam (p : String × Ty) (a : IR.Expr) : Bool := match a with | .var v => v == p.1 | _ => false
     if !ps.isEmpty && as.length == ps.length && (ps.zip as).all (fun (p, a) => isParam p a) then
-      return (← useSymbol f, 17)
+      return (← callee f, 17)
   | _ => pure ()
   match body with
   | [.return_ e] =>
@@ -398,7 +463,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit (.char c) => return (strLit (String.singleton c), 17)
   | .lit (.bool b) => return (if b then "True" else "False", 17)
   | .lit .unit => return ("None", 17)
-  | .call f as => return (s!"{← useSymbol f}({← args as})", 16)
+  | .call f as => return (s!"{← callee f}({← args as})", 16)
   | .apply f as => return (s!"{← expr f 16}({← args as})", 16)
   | .field e f => return (s!"{← expr e 16}.{member f}", 16)
   | .construct t c fs => do
@@ -408,7 +473,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
     | some (.enum _ cs ts) => return (strLit (enumTag cs ts c), 17)
     | some (.union ..) =>
       let cls ← useSymbol (t ++ Name.mkSimple c)
-      return (s!"{cls}({← kwargs fs})", 16)
+      return (← newOf cls fs, 16)
     | decl =>
       let cls ← useSymbol t
       let generic := match decl with | some (.struct _ ps _) => !ps.isEmpty | _ => true
@@ -431,11 +496,17 @@ partial def exprP : IR.Expr → PM (String × Nat)
           let rest := fs.filter fun (n, e) => !(match e with
             | .field (.var y) f => y == x && f == n | _ => false)
           if rest.isEmpty then return (← localId x, 17)
-          return (s!"{← useStd "replace"}({← localId x}, {← kwargs rest})", 16)
-        else return (s!"{cls}({← kwargs fs})", 16)
-      | none => return (s!"{cls}({← kwargs fs})", 16)
+          return (s!"{← rt "update"}({← localId x}, {← kwargs rest})", 16)
+        else return (← newOf cls fs, 16)
+      | none => return (← newOf cls fs, 16)
   | .lambda ps r body => fnValue ps r body
   | .prim op as => prim op as
+
+/-- A value of dataclass `cls` that generated code makes: not checked
+(`unchecked`, which a class without fields lacks). -/
+partial def newOf (cls : String) (fs : List (String × IR.Expr)) : PM String := do
+  if fs.isEmpty then return s!"{cls}()"
+  return s!"{cls}.unchecked({← kwargs fs})"
 
 partial def kwargs (fs : List (String × IR.Expr)) : PM String := do
   let fs ← fs.mapM fun (n, e) => return s!"{member n}={← expr e 1}"
@@ -491,13 +562,17 @@ partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
 literal, else `whole (f, xs)` over the function value. -/
 partial def overElems (f xs : IR.Expr) (bodyPrec : Nat)
     (lit : String → String → String → String) (whole : String → String → String)
-    (range : Option (IR.Expr × IR.Expr) := none) : PM String := do
+    (range : Option (IR.Expr × IR.Expr) := none) (py : String := "") (pyLit := true) : PM String := do
   let xsS ← match range with
     | some (a, b) => rangeOf xs a b
     | none => expr xs 3
-  match ← elemLambda f bodyPrec with
-  | some (x, b) => return lit x b xsS
-  | none => return whole (← expr f 1) xsS
+  -- in a recursive function: `lit` only when it is a list comprehension
+  -- (inlined, no frame of its own), else `rt.<py>(f, xs)` (audit/py F2)
+  let recursive := (← read).recursive && !py.isEmpty
+  if !recursive || pyLit then
+    if let some (x, b) ← elemLambda f bodyPrec then return lit x b xsS
+  if recursive then return s!"{← rt py}({← expr f 1}, {xsS})"
+  return whole (← expr f 1) xsS
 
 /-- `start`/`stop` arguments that cover the whole array `xs`. -/
 partial def fullRange (xs a b : IR.Expr) : Bool :=
@@ -551,32 +626,42 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_to_utf8", [s] => return (s!"tuple({← expr s 16}.encode())", 16)
   | "string_of_list", [cs] => return (s!"\"\".join({← expr cs 1})", 16)
   | "string_singleton", [c] => exprP c
+  -- in a function that recurses (`Ctx.recursive`), a callback is called
+  -- from Python (`rt.foldl`, a list comprehension), never from C
+  -- (`functools.reduce`, `map`, a generator in `tuple(...)`), so that the
+  -- recursion is not stopped by C's own limit (audit/py F2)
   | "list_foldl", [f, init, xs] =>
     let fS ← expr f 1
+    if (← read).recursive then
+      return (s!"{← rt "foldl"}({fS}, {← expr xs 1}, {← foldInit f init})", 16)
     return (s!"{← useStd "functools"}.reduce({fS}, {← expr xs 1}, {← foldInit f init})", 16)
   | "list_map", [f, xs] =>
-    return (← overElems f xs 2 (fun x b xs => s!"tuple({b} for {x} in {xs})")
-      (fun f xs => s!"tuple(map({f}, {xs}))"), 16)
+    return (← overElems f xs 2 (fun x b xs => s!"tuple([{b} for {x} in {xs}])")
+      (fun f xs => s!"tuple(map({f}, {xs}))") (py := "map_list"), 16)
   | "list_filter", [p, xs] =>
-    return (← overElems p xs 3 (fun x b xs => s!"tuple({x} for {x} in {xs} if {b})")
-      (fun p xs => s!"tuple(filter({p}, {xs}))"), 16)
+    return (← overElems p xs 3 (fun x b xs => s!"tuple([{x} for {x} in {xs} if {b}])")
+      (fun p xs => s!"tuple(filter({p}, {xs}))") (py := "filter_list"), 16)
   | "list_any", [xs, p] =>
     return (← overElems p xs 2 (fun x b xs => s!"any({b} for {x} in {xs})")
-      (fun p xs => s!"any(map({p}, {xs}))"), 16)
+      (fun p xs => s!"any(map({p}, {xs}))") (py := "any_of") (pyLit := false), 16)
   | "list_all", [xs, p] =>
     return (← overElems p xs 2 (fun x b xs => s!"all({b} for {x} in {xs})")
-      (fun p xs => s!"all(map({p}, {xs}))"), 16)
+      (fun p xs => s!"all(map({p}, {xs}))") (py := "all_of") (pyLit := false), 16)
   | "list_find", [p, xs] =>
     return (← overElems p xs 3 (fun x b xs => s!"next(({x} for {x} in {xs} if {b}), None)")
-      (fun p xs => s!"next(filter({p}, {xs}), None)"), 16)
+      (fun p xs => s!"next(filter({p}, {xs}), None)") (py := "find_of") (pyLit := false), 16)
   | "list_zip_with", [.lambda [(a, ta), (b, tb)] _ [.return_ e], xs, ys] =>
     let r ← noHoist do
       addLocal a ta; addLocal b tb
-      return s!"tuple({← expr e 2} for {← localId a}, {← localId b} in zip({← args [xs, ys]}))"
+      return s!"tuple([{← expr e 2} for {← localId a}, {← localId b} in zip({← args [xs, ys]})])"
     match r with
     | some r => return (r, 16)
-    | none => return (s!"tuple(map({← args [as[0]!, xs, ys]}))", 16)
-  | "list_zip_with", [f, xs, ys] => return (s!"tuple(map({← args [f, xs, ys]}))", 16)
+    | none =>
+      if (← read).recursive then return (s!"{← rt "zip_with"}({← args [as[0]!, xs, ys]})", 16)
+      return (s!"tuple(map({← args [as[0]!, xs, ys]}))", 16)
+  | "list_zip_with", [f, xs, ys] =>
+    if (← read).recursive then return (s!"{← rt "zip_with"}({← args [f, xs, ys]})", 16)
+    return (s!"tuple(map({← args [f, xs, ys]}))", 16)
   | "list_length", [xs] | "array_size", [xs] => return (s!"len({← expr xs 1})", 16)
   | "list_reverse", [xs] => return (s!"{← expr xs 16}[::-1]", 16)
   | "list_nil", [] => return ("()", 17)
@@ -644,6 +729,11 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_range", [n] => return (s!"tuple(range({← expr n 1}))", 16)
   | "list_head_d", [xs, d] => return (s!"{← rt "head_d"}({← args [xs, d]})", 16)
   | "list_get_bang", [inst, xs, i] => return (s!"{← rt "get_bang"}({← args [inst, xs, i]})", 16)
+  -- `(xs.map f).sum`: `sum([f(x) for x in xs])`, no tuple in between
+  | "list_sum", [.prim "list_map" [f, xs]] =>
+    match ← elemLambda f 2 with
+    | some (x, b) => return (s!"sum([{b} for {x} in {← expr xs 3}])", 16)
+    | none => return (s!"sum({← expr (.prim "list_map" [f, xs]) 1})", 16)
   | "list_sum", [xs] => return (s!"sum({← expr xs 1})", 16)
   | "list_contains", [xs, x] | "list_elem", [x, xs] => return (s!"{← expr x 7} in {← expr xs 7}", 6)
   | "list_is_empty", [xs] => return (s!"len({← expr xs 1}) == 0", 6)
@@ -656,6 +746,13 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "list_dropn", [n, xs] => return (s!"{← expr xs 16}[{← expr n 1}:]", 16)
   | "list_zip", [xs, ys] => return (s!"tuple(zip({← args [xs, ys]}))", 16)
   | "list_replicate", [n, a] => return (s!"({← expr a 1},) * {← expr n 13}", 12)
+  | "option_map", [f, o] =>
+    -- an `Option` of a union type: `rt.option_map_by_f` (audit/py F5)
+    let types := (← read).types
+    let union := match f with
+      | .lambda [(_, .named n _)] _ _ => match types[n]? with | some (.union ..) => true | _ => false
+      | _ => false
+    return (s!"{← rt (if union then "option_map_by_f" else "option_map")}({← args [f, o]})", 16)
   | "option_get_d", [o@(.var _), d] => return (s!"{← expr d 3} if {← expr o 7} is None else {← expr o 2}", 2)
   | "option_get_d", [o, d] => return (s!"{← rt "get_d"}({← args [o, d]})", 16)
   | "option_is_some", [o] => return (s!"{← expr o 7} is not None", 6)
@@ -668,15 +765,17 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "string_intercalate", [sep, xs] => return (s!"{← expr sep 16}.join({← expr xs 1})", 16)
   | "array_all", [xs, p, a, b] =>
     return (← overElems p xs 2 (fun x b xs => s!"all({b} for {x} in {xs})")
-      (fun p xs => s!"all(map({p}, {xs}))") (some (a, b)), 16)
+      (fun p xs => s!"all(map({p}, {xs}))") (some (a, b)) (py := "all_of") (pyLit := false), 16)
   | "array_any", [xs, p, a, b] =>
     return (← overElems p xs 2 (fun x b xs => s!"any({b} for {x} in {xs})")
-      (fun p xs => s!"any(map({p}, {xs}))") (some (a, b)), 16)
+      (fun p xs => s!"any(map({p}, {xs}))") (some (a, b)) (py := "any_of") (pyLit := false), 16)
   | "array_filter", [p, xs, a, b] =>
-    return (← overElems p xs 3 (fun x b xs => s!"tuple({x} for {x} in {xs} if {b})")
-      (fun p xs => s!"tuple(filter({p}, {xs}))") (some (a, b)), 16)
+    return (← overElems p xs 3 (fun x b xs => s!"tuple([{x} for {x} in {xs} if {b}])")
+      (fun p xs => s!"tuple(filter({p}, {xs}))") (some (a, b)) (py := "filter_list"), 16)
   | "array_foldl", [f, init, xs, a, b] =>
     let fS ← expr f 1
+    if (← read).recursive then
+      return (s!"{← rt "foldl"}({fS}, {← rangeOf xs a b}, {← foldInit f init})", 16)
     return (s!"{← useStd "functools"}.reduce({fS}, {← rangeOf xs a b}, {← foldInit f init})", 16)
   | "array_extract", [xs, a, b] =>
     if fullRange xs a b then exprP xs else return (← rangeOf xs a b, 16)
@@ -925,17 +1024,129 @@ def recursiveType (types : Std.HashMap Name TypeDecl) (n : Name) : Bool := Id.ru
   -- (the loop above visits each type once; more steps than types: give up)
   return todo.contains n
 
-def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool := false) : PM String := do
+/-! ## Host values
+
+What host code passes in is checked where it enters (runtime/py, "Host
+values"): a dataclass it constructs checks its fields (`__post_init__`), an
+exported function its arguments. Generated code constructs with
+`Cls.unchecked(...)` and calls `f_unchecked`, which skip the checks. -/
+
+/-- A Python tuple literal of strings. -/
+def strTuple (xs : List String) : String :=
+  s!"({", ".intercalate (xs.map strLit)}{if xs.length == 1 then "," else ""})"
+
+/-- The checker of host values of type `t` (refined by `r`, as decoders
+are): an expression of the runtime's `ck_*` combinators. -/
+partial def checkOf (t : Ty) (r : Refine := .plain) : PM String := do
+  if let .fin n := r then return s!"{← rt "ck_fin"}({n})"
+  if let (.vector n e, .array a) := (r, t) then return s!"{← rt "ck_vector"}({← checkOf a e}, {n})"
+  let rs := match r with | .args rs => rs | _ => []
+  let sub (i : Nat) (t : Ty) : PM String := checkOf t (rs.getD i .plain)
+  match t with
+  | .nat | .index => rt "ck_nat"
+  | .int => rt "ck_int"
+  | .uint b => return s!"{← rt "ck_uint"}({b})"
+  | .bounded signed => rt (if signed then "ck_i53" else "ck_n53")
+  | .bool => rt "ck_bool"
+  | .string => rt "ck_str"
+  | .char => rt "ck_char"
+  | .unit => rt "ck_unit"
+  | .strBuf => rt "ck_any"
+  | .list a | .array a => return s!"{← rt "ck_tuple"}({← sub 0 a})"
+  | .option a => return s!"{← rt (if a.nullable then "ck_boxed_option" else "ck_option")}({← sub 0 a})"
+  | .except e a => return s!"{← rt "ck_except"}({← sub 0 e}, {← sub 1 a})"
+  | .prod a b => return s!"{← rt "ck_pair"}({← sub 0 a}, {← sub 1 b})"
+  | .map k v => return s!"{← rt "ck_map"}({← sub 0 k}, {← sub 1 v})"
+  | .fn _ ret => return s!"{← rt "ck_fn"}({← checkOf ret})"
+  | .var v => match (← read).checkVars.lookup v with
+    | some c => return c
+    | none => rt "ck_any"
+  | .named n as =>
+    match (← read).types[n]? with
+    | some (.enum _ cs ts) =>
+      return s!"{← rt "ck_enum"}({strLit (← useSymbol n)}, {strTuple (cs.map (enumTag cs ts))})"
+    | some d =>
+      let classes ← match d with
+        | .union _ _ cs => cs.mapM fun c => useSymbol (n ++ Name.mkSimple c.name)
+        | _ => do pure [← useSymbol n]
+      let cls := s!"({", ".intercalate classes}{if classes.length == 1 then "," else ""})"
+      let name := strLit (← useSymbol n)
+      if as.isEmpty then return s!"{← rt "ck_class"}({name}, {cls})"
+      let args ← as.zipIdx.mapM fun (a, i) => sub i a
+      return s!"{← rt "ck_generic"}({name}, {cls}, ({", ".intercalate args}{if args.length == 1 then "," else ""}))"
+    | none => rt "ck_any"
+
+/-- Does the checker of `t` always return its argument itself (no map, no
+function, nothing of a type parameter)? Then a checked argument need not be
+reassigned. -/
+partial def checkKeeps : Ty → Bool
+  | .map .. | .fn .. | .var _ | .strBuf => false
+  | .list a | .array a | .option a => checkKeeps a
+  | .except a b | .prod a b => checkKeeps a && checkKeeps b
+  | .named _ as => as.all checkKeeps
+  | _ => true
+
+/-- A module-level checker (`_ck3`) for expression `e`, shared by equal ones. -/
+def checkConst (e : String) : PM String := do
+  let st ← get
+  if let some (n, _) := st.checks.find? (·.2 == e) then return n
+  let globals := (← read).globals
+  let mut n := s!"_ck{st.checks.size + 1}"
+  while globals.contains n do n := n ++ "_"
+  modify fun st => { st with checks := st.checks.push (n, e) }
+  return n
+
+/-- The field checks of a dataclass (`(("x", rt.ck_nat), …)`). -/
+def fieldChecks (fs : List Field) : PM String := do
+  let items ← fs.mapM fun f => return s!"({strLit (member f.name)}, {← checkOf f.ty f.refine})"
+  return s!"({", ".intercalate items}{if items.length == 1 then "," else ""})"
+
+def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool := false)
+    (invs : List (Invariant × Name × List String) := []) : PM String := do
   let dc ← useStd "dataclass"
   let lines ← fs.mapM fun f => return s!"    {member f.name}: {← ty f.ty}\n"
   let body := if lines.isEmpty then "    pass\n" else String.join lines
-  -- a map from host code (a `dict` is a `Mapping`) is copied once, so the
-  -- host changing its dict later cannot change this value (audit/py F8)
-  let maps := fs.filter fun f => match f.ty with | .map .. => true | _ => false
-  let post ← if maps.isEmpty then pure "" else do
-    let fz ← rt "freeze_map_field"
-    let ls := maps.map fun f => s!"        {fz}(self, {strLit (member f.name)}, self.{member f.name})\n"
-    pure s!"\n    def __post_init__(self) -> None:\n{String.join ls}"
+  -- host code constructing one: its fields are checked, a `dict` copied
+  -- into a `PMap` (audit/py F8), its invariants checked as decoders do
+  let post ← if fs.isEmpty then pure "" else do
+    let spec ← checkConst (← fieldChecks fs)
+    -- one checker call per field (in a `try`: free until it raises), the
+    -- field named only on failure (`rt.in_field`)
+    let calls ← fs.mapM fun f => do
+      let c ← checkConst (← checkOf f.ty f.refine)
+      let v := s!"self.{member f.name}"
+      return if checkKeeps f.ty then s!"            {c}({v})\n"
+        else s!"            object.__setattr__(self, {strLit (member f.name)}, {c}({v}))\n"
+    let err ← rt "InvalidValueError"
+    let checks := s!"        try:\n{String.join calls}        except {err} as e:\n" ++
+      s!"            {← rt "in_field"}(e, self, {spec})\n            raise\n"
+    let deepFns := (← read).deepFns
+    let invLines ← invs.mapM fun (i, f, as) => do
+      let args := ", ".intercalate (as.map fun a => s!"self.{member a}")
+      let fail := s!"raise {← rt "InvalidValueError"}({strLit s!"a {name}: it {i.message}"}, self)"
+      -- (a check that can recurse runs as an exported function would)
+      if deepFns.contains f then
+        return s!"        with {← rt "deep"}:\n            ok = {← callee f}({args})\n        if not ok:\n            {fail}\n"
+      return s!"        if not {← callee f}({args}):\n            {fail}\n"
+    pure (s!"\n    def __post_init__(self) -> None:\n{checks}" ++ String.join invLines)
+  -- generated code constructing one: no checks (its values are Lean's)
+  let mk ← if fs.isEmpty then pure "" else do
+    let fnames := fs.map (member ·.name)
+    let mut o := "o"
+    while fnames.contains o do o := o ++ "_"
+    -- (a static method of a generic class has type parameters of its own:
+    -- the class's are unknown in `Box.unchecked(…)`)
+    let sub := ps.map fun p => (p, Ty.var (p ++ "1"))
+    let params ← fs.mapM fun f => return s!"{member f.name}: {← ty (substTy sub f.ty)}"
+    let tvs ← ps.mapM fun p => typeVarM (p ++ "1")
+    let selfTy := if ps.isEmpty then name else s!"{name}[{", ".intercalate tvs}]"
+    let sets := fnames.map fun f => s!"        object.__setattr__({o}, {strLit f}, {f})\n"
+    let tps := if ps.isEmpty then "" else s!"[{", ".intercalate tvs}]"
+    let newO ← if ps.isEmpty then pure s!"        {o}: {selfTy} = object.__new__({name})\n"
+      else do pure s!"        {o} = {← useStd "cast"}({selfTy}, object.__new__({name}))\n"
+    pure (s!"\n    @staticmethod\n    def unchecked{tps}({", ".intercalate params}) -> {selfTy}:\n" ++
+      s!"        \"\"\"Internal: a `{name}` of values generated code made, not checked.\"\"\"\n" ++
+      newO ++ String.join sets ++ s!"        return {o}\n")
   -- a recursive type: `==`, `hash` and `repr` without recursion through C
   -- (the dataclass ones stop near 1000 levels: audit/py F2)
   let deepMethods ← if !deep then pure "" else do
@@ -944,12 +1155,33 @@ def dataclass (name : String) (ps : List String) (fs : List Field) (deep : Bool 
       s!"\n    @{ov}\n    def __hash__(self) -> int:\n        return {← rt "deep_hash"}(self)\n" ++
       s!"\n    @{ov}\n    def __repr__(self) -> str:\n        return {← rt "deep_repr"}(self)\n")
   let opts := if deep then "frozen=True, slots=True, eq=False" else "frozen=True, slots=True"
-  return s!"@{dc}({opts})\nclass {name}{← typeParams ps}:\n{body}{post}{deepMethods}"
+  return s!"@{dc}({opts})\nclass {name}{← typeParams ps}:\n{body}{post}{mk}{deepMethods}"
+
+/-- For a generic type, at module level: how to check the fields of each of
+its classes given its type arguments' checkers (`rt.ck_generic`, used where
+the arguments are known: an exported function's parameter `Box[int]`). -/
+def genericFields (ps : List String) (classes : List (String × List Field)) : PM Unit := do
+  if ps.isEmpty then return
+  let vars := ps.map fun p => (p, "c_" ++ Common.snake (typeVar p))
+  let check ← rt "Check"
+  let fc ← rt "FieldChecks"
+  let reg ← rt "generic_fields"
+  let globals := (← read).globals
+  for (cls, fs) in classes do
+    let mut fn := s!"_{Common.snake (cls.dropWhile (· == '_')).toString}_fields"
+    while globals.contains fn do fn := fn ++ "_"
+    let spec ← withReader ({ · with checkVars := vars }) (fieldChecks fs)
+    let params := ", ".intercalate (vars.map fun (_, c) => s!"{c}: {check}")
+    let text := s!"def {fn}({params}) -> {fc}:\n    return {spec}\n\n\n{reg}({cls}, {fn})\n"
+    modify fun st => { st with checkDefs := st.checkDefs.push text }
 
 def typeDecl (d : TypeDecl) : PM (List String) := do
   let name ← useSymbol d.name
+  let mod := (← read).mod
   match d with
-  | .struct _ ps fs => return [← dataclass name ps fs (recursiveType (← read).types d.name)]
+  | .struct _ ps fs =>
+    genericFields ps [(name, fs)]
+    return [← dataclass name ps fs (recursiveType (← read).types d.name) (mod.checksOf d.name "")]
   | .enum _ cs ts =>
     return [s!"type {name} = {← useStd "Literal"}[{", ".intercalate (cs.map (strLit ∘ enumTag cs ts))}]
 "]
@@ -958,6 +1190,8 @@ def typeDecl (d : TypeDecl) : PM (List String) := do
       let used := c.fields.flatMap (tyVars ·.ty)
       let cps := ps.filter used.contains
       dataclass (← useSymbol (n ++ Name.mkSimple c.name)) cps c.fields (recursiveType (← read).types n)
+        (mod.checksOf n c.name)
+    genericFields ps (← cs.mapM fun c => do return (← useSymbol (n ++ Name.mkSimple c.name), c.fields))
     let alts ← cs.mapM fun c => do
       let used := c.fields.flatMap (tyVars ·.ty)
       let cps := ps.filter used.contains
@@ -966,9 +1200,13 @@ def typeDecl (d : TypeDecl) : PM (List String) := do
       return if cps.isEmpty then cls else s!"{cls}[{", ".intercalate vs}]"
     return classes ++ [s!"type {name}{← typeParams ps} = {" | ".intercalate alts}\n"]
 
+/-- The symbol of `<f>_unchecked`, an exported function without its checks. -/
+def uncheckedSym (n : Name) : Name := .str n "«leanto unchecked»"
+
 def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Python
-  let globals := (← read).globals
+  let ctx ← read
+  let globals := ctx.globals
   let f := f.uniqueLocals fun n => let s := snakeId n; if globals.contains s then s ++ "_" else s
   let taken := (countBlock none {} f.body).fold (init := ({} : Std.HashSet String)) fun s n _ => s.insert (snakeId n)
   modify fun st => { st with locals := {}, taken }
@@ -980,21 +1218,37 @@ def fnDecl (f : FnDecl) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let doc := s!"Lean: `{f.name}`{src}." |>.replace "\\" "\\\\" |>.replace "\"" "\\\""
-  let body ← block f.body 1
-  -- a map host code passes (a `dict`) is copied once, so the host changing
-  -- it later cannot change a value that holds it (audit/py F8)
-  -- (only where the result can hold it: a lookup copies nothing)
-  let rec holds : Ty → Bool
-    | .map .. | .named .. | .var _ | .fn .. => true
-    | .list t | .array t | .option t => holds t
-    | .except e a | .prod e a => holds e || holds a
-    | _ => false
-  let body ← if !f.exported || !holds f.ret then pure body else do
-    let ins ← f.params.filterMapM fun (n, t) => do
-      match t with
-      | .map .. => return some s!"    {← localId n} = {← rt "map_in"}({← localId n})\n"
-      | _ => return none
-    pure (String.join ins ++ body)
+  -- an exported function checks what host code passes (runtime/py, "Host
+  -- values"), and one whose calls may recurse raises the recursion limit
+  -- while it runs (`rt.deep`); generated code calling it calls
+  -- `<name>_unchecked` when it has one (`split`), which skips both
+  -- (a `@[leanto]` function host code does not see is not an entry point)
+  let entry := f.exported && !ctx.mod.isHidden f.name
+  let deep := entry && ctx.deepFns.contains f.name
+  let split := entry && ctx.split.contains f.name
+  let checked ← if !entry then pure [] else f.params.filterMapM fun (n, t) => do
+    if t matches .unit then return none
+    let copy ← if checkKeeps t then pure none else do pure (some (← ty t))
+    return some (← localId n, ← checkConst (← checkOf t), copy)
+  -- one checker call per argument (in a `try`: free until it raises), the
+  -- argument named only on failure (`rt.in_argument`)
+  let checks ← if checked.isEmpty then pure [] else do
+    let cast ← if checked.any (·.2.2.isSome) then useStd "cast" else pure "cast"
+    let calls := checked.map fun (x, c, copy) => match copy with
+      | none => s!"        {c}({x})\n"
+      -- (the type as a string: `Mapping[int, int]` would be built on every call)
+      | some t => s!"        {x} = {cast}({strLit t}, {c}({x}))\n"
+    let args := checked.map fun (x, c, _) => s!"({strLit x}, {c}, {x})"
+    let args := s!"({", ".intercalate args}{if args.length == 1 then "," else ""})"
+    -- (`except … as e` unbinds `e`: not a parameter's name)
+    let names ← f.params.mapM (localId ·.1)
+    let mut e := "e"
+    while names.contains e do e := e ++ "_"
+    pure [s!"    try:\n{String.join calls}    except {← rt "InvalidValueError"} as {e}:\n" ++
+      s!"        {← rt "in_argument"}({e}, {strLit name}, {args})\n        raise\n"]
+  let recursive := ctx.cyclic.contains f.name
+  let inline := deep && !split
+  let body ← withReader ({ · with recursive }) (block f.body (if inline then 2 else 1))
   -- a type parameter only in the result (`instInhabitedList : Inhabited (List α)`)
   -- is instantiated by the caller's annotation; pyright flags it as unsolvable,
   -- and one that occurs once in the signature, not as a type argument
@@ -1007,7 +1261,17 @@ def fnDecl (f : FnDecl) : PM String := do
     | _ => false
   let once (v : String) : Bool := (sigVars.filter (· == v)).length == 1 && bare v
   let ignore := if f.typeParams.any (fun v => !argVars.contains v || once v) then "  # pyright: ignore[reportInvalidTypeVarUse]" else ""
-  return s!"def {name}{← typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n    \"\"\"{doc}\"\"\"\n{body}"
+  let sig (n : String) : PM String := do
+    return s!"def {n}{← typeParams f.typeParams}({", ".intercalate ps}) -> {← ty f.ret}:{ignore}\n"
+  let withDeep ← if deep then (do pure s!"    with {← rt "deep"}:\n") else pure ""
+  if split then
+    let impl ← useSymbol (uncheckedSym f.name)
+    let args ← f.params.mapM (localId ·.1)
+    let callI := s!"{impl}({", ".intercalate args})"
+    let ret := if deep then s!"{withDeep}        return {callI}\n" else s!"    return {callI}\n"
+    return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{ret}\n\n" ++
+      s!"{← sig impl}    \"\"\"`{name}` without checking its arguments (generated code calls this).\"\"\"\n{body}"
+  return s!"{← sig name}    \"\"\"{doc}\"\"\"\n{String.join checks}{withDeep}{body}"
 
 /-! ## JSON codecs (docs/design.md §3.5)
 
@@ -1073,7 +1337,7 @@ def encField (f : Field) : PM String := do
   let v := s!"v.{member f.name}"
   let e ← match f.ty with
     | .string | .bool | .char => pure v
-    | t => pure s!"{← codecOf t}.encode_value({v})"
+    | t => pure s!"{← codecOf t}.encoder({v})"
   return s!"{strLit f.jsonKey}: {e}"
 
 def decField (f : Field) : PM String := do
@@ -1082,12 +1346,12 @@ def decField (f : Field) : PM String := do
 /-- `return <e>` at indentation `ind` (its first line unindented), or, when
 constructor `ctor` of type `n` has invariants, `v = <e>`, a check of each
 on `v` that raises, and `return v`. -/
-def checkedReturn (n : Name) (ctor : String) (e : String) (ind : Nat) : PM String := do
+def checkedReturn (n : Name) (ctor : String) (e : String) (ind : Nat) (v : String := "v") : PM String := do
   let chk ← ((← read).mod.checksOf n ctor).mapM fun (i, f, as) => do
-    let args := ", ".intercalate (as.map fun a => s!"v.{member a}")
-    return s!"{padOf ind}if not {← useSymbol f}({args}):\n{padOf (ind + 1)}raise {← rt "DecodeError"}(path, {strLit i.message})\n"
+    let args := ", ".intercalate (as.map fun a => s!"{v}.{member a}")
+    return s!"{padOf ind}if not {← callee f}({args}):\n{padOf (ind + 1)}raise {← rt "DecodeError"}(path, {strLit i.message})\n"
   if chk.isEmpty then return s!"return {e}\n"
-  return s!"v = {e}\n" ++ String.join chk ++ s!"{padOf ind}return v\n"
+  return s!"{v} = {e}\n" ++ String.join chk ++ s!"{padOf ind}return {v}\n"
 
 /-- `opn`, the items one per line at indentation `ind + 1`, `cls`. -/
 def itemLines (opn cls : String) (items : List String) (ind : Nat) : String :=
@@ -1109,14 +1373,16 @@ def codecBody (d : TypeDecl) (tsName : String) (t : String) : PM String := do
       let what := strLit s!"a {tsName} (an object)"
       let decs ← fs.mapM decField
       let dec ← if fs.isEmpty then pure s!"        {obj}(j, path, {what})\n        {← checkedReturn d.name "" s!"{cls}()" 2}"
-        else pure s!"        o = {obj}(j, path, {what})\n        {← checkedReturn d.name "" (itemLines s!"{cls}(" ")" decs 2) 2}"
+        else pure s!"        o = {obj}(j, path, {what})\n        {← checkedReturn d.name "" (itemLines s!"{cls}.unchecked(" ")" decs 2) 2}"
       pure (s!"        return {itemLines "{" "}" (← fs.mapM encField) 2}\n", dec)
     | .union n _ cs =>
       let arms ← cs.mapM fun c => do return (c, ← useSymbol (n ++ Name.mkSimple c.name))
       let encArm (c : Ctor) (ind : Nat) : PM String := do
         return s!"return {itemLines "{" "}" (s!"\"tag\": {strLit c.jsonTag}" :: (← c.fields.mapM encField)) ind}\n"
       let decArm (c : Ctor) (cls : String) (ind : Nat) : PM String := do
-        checkedReturn n c.name (itemLines s!"{cls}(" ")" (← c.fields.mapM decField) ind) ind
+        -- (one name per constructor: mypy types a local by its first value)
+        checkedReturn n c.name (itemLines (if c.fields.isEmpty then s!"{cls}(" else s!"{cls}.unchecked(") ")" (← c.fields.mapM decField) ind) ind
+          s!"v_{Common.snake cls}"
       let what := strLit s!"a {tsName} (an object with a \"tag\")"
       let decTag := s!"{← rt "decode_tag"}(o, path, {strLit tsName}, {tagTuple (cs.map (·.jsonTag))})"
       let mut enc := ""
@@ -1170,18 +1436,30 @@ def relFrom (fromPath : String) (dirs : Std.HashSet String) (toM : Name) : Strin
     | last :: rest => (dots ++ ".".intercalate rest.reverse, last)
     | [] => (dots, "")
 
+/-- What the call graph says about each function (`Ctx.cyclic`, `deepFns`, `split`). -/
+structure Calls where
+  cyclic : Std.HashSet Name := {}
+  deepFns : Std.HashSet Name := {}
+  split : Std.HashSet Name := {}
+
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (dirs : Std.HashSet String) (codable : Std.HashSet Name := {}) : String := Id.run do
+    (dirs : Std.HashSet String) (codable : Std.HashSet Name := {}) (calls : Calls := {}) : String := Id.run do
   let path := modulePath dirs m.name
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
     let cs ← (m.types.filter (codable.contains ·.name)).mapM codecDecl
-    return "\n\n".intercalate (ts.flatten ++ fs ++ cs)
+    -- the checkers of host values, after the classes they name
+    let st ← get
+    let consts := st.checks.toList.map fun (n, e) => s!"{n} = {e}\n"
+    let checks := if consts.isEmpty && st.checkDefs.isEmpty then [] else
+      st.checkDefs.toList ++ (if consts.isEmpty then [] else [String.join consts])
+    return "\n\n".intercalate (ts.flatten ++ checks ++ fs ++ cs)
   -- pass 1: which symbols of other modules are used
   let own : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
     if sym.module == m.name then s.insert sym.ident else s
-  let ctx0 : Ctx := { module := m.name, symbols, types, globals := own.insertMany moduleLevel, mod := m }
+  let ctx0 : Ctx := { module := m.name, symbols, types, globals := own.insertMany moduleLevel, mod := m,
+                      cyclic := calls.cyclic, deepFns := calls.deepFns, split := calls.split }
   let (_, st0) := (body.run ctx0).run {}
   let ext := st0.external.toArray.qsort (fun a b => a.lt b) |>.toList
   let extSyms := ext.filterMap fun n => symbols[n]?.map (n, ·)
@@ -1199,7 +1477,8 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   let globals := ((own.insertMany moduleLevel).insertMany (direct.map (·.2.ident))).insertMany
     (aliased.map alias)
   -- pass 2
-  let ctx : Ctx := { module := m.name, symbols, types, refs, globals, mod := m }
+  let ctx : Ctx := { module := m.name, symbols, types, refs, globals, mod := m,
+                     cyclic := calls.cyclic, deepFns := calls.deepFns, split := calls.split }
   let (body, st) := (body.run ctx).run {}
   -- imports
   let mut stdLines : Array String := #[]
@@ -1239,12 +1518,108 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
   let isPublic (n : Name) (sym : Symbol) : Bool :=
     match sym.kind with
     | .ctor => !m.isHidden n.getPrefix
-    | _ => if n.isStr && n.getString! == "«leanto codec»" then !m.isHidden n.getPrefix else !m.isHidden n
+    | _ =>
+      if n.isStr && n.getString! == "«leanto codec»" then !m.isHidden n.getPrefix
+      else if n.isStr && n.getString! == "«leanto unchecked»" then false
+      else !m.isHidden n
   let pub := symbols.toList.filterMap fun (n, sym) =>
     if sym.module == m.name && isPublic n sym then some sym.ident else none
   let pub := pub.eraseDups.toArray.qsort (· < ·) |>.toList
   let all := s!"__all__: list[str] = [{", ".intercalate (pub.map fun i => s!"\"{i}\"")}]\n"
   header ++ imports ++ "\n" ++ all ++ "\n\n" ++ body
+
+mutual
+/-- The functions an expression calls, lambdas included. -/
+partial def callsE (acc : Std.HashSet Name) : IR.Expr → Std.HashSet Name
+  | .call f as => as.foldl callsE (acc.insert f)
+  | .prim _ as => as.foldl callsE acc
+  | .apply f as => as.foldl callsE (callsE acc f)
+  | .field x _ => callsE acc x
+  | .construct _ _ as => as.foldl (fun a (_, x) => callsE a x) acc
+  | .lambda _ _ b => callsB acc b
+  | .var _ | .lit _ => acc
+
+partial def callsB (acc : Std.HashSet Name) (b : List Stmt) : Std.HashSet Name :=
+  b.foldl (init := acc) fun acc st => match st with
+    | .let_ _ _ x | .var_ _ _ x | .return_ x => callsE acc x
+    | .assign ts => ts.foldl (fun a (_, x) => callsE a x) acc
+    | .match_ x _ arms d =>
+      let acc := arms.foldl (fun a (.mk _ _ b) => callsB a b) (callsE acc x)
+      match d with | some b => callsB acc b | none => acc
+    | .if_ c t e => callsB (callsB (callsE acc c) t) e
+    | .loop b => callsB acc b
+    | _ => acc
+end
+
+/-- Tarjan's strongly connected components: the functions on a cycle. -/
+partial def cyclicFns (graph : Std.HashMap Name (Array Name)) : Std.HashSet Name := Id.run do
+  let nodes := graph.toArray.map (·.1)
+  let rec visit (v : Name) : StateM (Std.HashMap Name Nat × Std.HashMap Name Nat × Array Name ×
+      Std.HashSet Name × Nat × Std.HashSet Name) Unit := do
+    let (idx, low, stack, onStack, next, out) ← get
+    set (idx.insert v next, low.insert v next, stack.push v, onStack.insert v, next + 1, out)
+    for w in graph.getD v #[] do
+      if !graph.contains w then continue
+      let (idx, _, _, onStack, _, _) ← get
+      if !idx.contains w then
+        visit w
+        let (idx, low, stack, onStack, next, out) ← get
+        set (idx, low.insert v (min (low.getD v 0) (low.getD w 0)), stack, onStack, next, out)
+      else if onStack.contains w then
+        let (_, low, stack, onStack', next, out) ← get
+        set (idx, low.insert v (min (low.getD v 0) (idx.getD w 0)), stack, onStack', next, out)
+    let (idx, low, stack, onStack, next, out) ← get
+    if low.getD v 0 == idx.getD v 0 then
+      let mut stack := stack
+      let mut onStack := onStack
+      let mut comp : Array Name := #[]
+      repeat
+        match stack.back? with
+        | none => break
+        | some w =>
+          stack := stack.pop
+          onStack := onStack.erase w
+          comp := comp.push w
+          if w == v then break
+      let selfLoop := (graph.getD v #[]).contains v
+      let out := if comp.size > 1 || selfLoop then comp.foldl (·.insert ·) out else out
+      set (idx, low, stack, onStack, next, out)
+  let mut st : Std.HashMap Name Nat × Std.HashMap Name Nat × Array Name × Std.HashSet Name × Nat ×
+    Std.HashSet Name := ({}, {}, #[], {}, 0, {})
+  for v in nodes do
+    if !st.1.contains v then
+      st := ((visit v).run st).2
+  return st.2.2.2.2.2
+
+/-- The call graph's facts the printer needs (`Calls`). -/
+def callFacts (mods : Array Module) : Calls := Id.run do
+  let fns := mods.flatMap (·.fns.toArray)
+  let entries : Std.HashSet Name := mods.foldl (init := {}) fun s m =>
+    m.fns.foldl (init := s) fun s f => if f.exported && !m.isHidden f.name then s.insert f.name else s
+  let graph : Std.HashMap Name (Array Name) := fns.foldl (init := {}) fun g f =>
+    g.insert f.name (callsB {} f.body).toArray
+  let cyclic := cyclicFns graph
+  -- the functions that reach a cycle: backwards from it
+  let mut callers : Std.HashMap Name (Array Name) := {}
+  for (f, gs) in graph do
+    for g in gs do
+      callers := callers.insert g ((callers.getD g #[]).push f)
+  let mut deep := cyclic
+  let mut todo := cyclic.toList
+  while true do
+    match todo with
+    | [] => break
+    | g :: rest =>
+      todo := rest
+      for f in callers.getD g #[] do
+        if !deep.contains f then
+          deep := deep.insert f
+          todo := f :: todo
+  -- exported functions that generated code calls and that check something
+  let split := fns.foldl (init := {}) fun s f =>
+    if entries.contains f.name && callers.contains f.name && (deep.contains f.name || f.params.any (!·.2 matches .unit))
+    then s.insert f.name else s
+  return { cyclic, deepFns := deep, split }
 
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
@@ -1277,9 +1652,9 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them, exported (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (Common.declIdent m.name) snakeId (order.map (·.name))
+    let ids := IR.declIdents (fnIdent m.name) snakeId (order.map (·.name))
     for f in m.fns do
-      let id := ids.getD f.name (Common.declIdent m.name f.name)
+      let id := ids.getD f.name (fnIdent m.name f.name)
       let sid := snakeId id
       let sid := if sid.startsWith "_" then sid else priv f.name ++ sid
       symbols := symbols.insert f.name { module := m.name, ident := sid, kind := .fn }
@@ -1292,13 +1667,25 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
         while taken.contains id || taken.contains ("_" ++ id) do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, kind := .fn }
+  -- `<name>_unchecked`: an exported function without its checks
+  let calls := callFacts mods
+  for m in mods do
+    let mut taken : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
+      if sym.module == m.name then s.insert sym.ident else s
+    for f in m.fns do
+      if calls.split.contains f.name then
+        let base := (symbols[f.name]?.map (·.ident)).getD (snakeId f.name.toString)
+        let mut id := base ++ "_unchecked"
+        while taken.contains id do id := id ++ "_"
+        taken := taken.insert id
+        symbols := symbols.insert (uncheckedSym f.name) { module := m.name, ident := id, kind := .fn }
   -- every proper prefix of a module path is a package directory
   let mut dirs : Std.HashSet String := {}
   for m in mods do
     let parts := moduleParts m.name
     for k in [1:parts.length] do
       dirs := dirs.insert ("/".intercalate (parts.take k))
-  let mut files := mods.map fun m => (modulePath dirs m.name, printModule m symbols types dirs codable)
+  let mut files := mods.map fun m => (modulePath dirs m.name, printModule m symbols types dirs codable calls)
   let initHeader := "# @generated by leanto. Do not edit.\n"
   let hasInit := files.map (·.1)
   for d in dirs.toArray.qsort (· < ·) do

@@ -85,19 +85,21 @@ RUN arch="$(dpkg --print-architecture)"; case "$arch" in \
 # --- python toolchain ---
 # CPython 3.12 (python-build-standalone; Debian bookworm only has 3.11),
 # pytest, setuptools (the runtime package's build backend: tests/runtimes installs
-# it offline with pip --no-build-isolation) and pyright (an npm package, run by
-# the Node above).
+# it offline with pip --no-build-isolation), mypy (bin/test checks the
+# generated code with mypy --strict too: many Python shops gate on it) and
+# pyright (an npm package, run by the Node above).
 RUN arch="$(dpkg --print-architecture)"; case "$arch" in amd64) arch=x86_64;; arm64) arch=aarch64;; esac; \
     mkdir -p /opt/python \
  && curl -sSfL "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-${arch}-unknown-linux-gnu-install_only.tar.gz" \
     | tar -xz -C /opt/python --strip-components=1 \
- && /opt/python/bin/python3 -m pip install --no-cache-dir --disable-pip-version-check pytest==9.2.0 setuptools==84.2.1 \
+ && /opt/python/bin/python3 -m pip install --no-cache-dir --disable-pip-version-check pytest==9.2.0 setuptools==84.2.1 mypy==2.4.1 \
  && ln -s /opt/python/bin/python3.12 /usr/local/bin/python3.12 \
  && ln -s /opt/python/bin/python3.12 /usr/local/bin/python \
  && ln -s /opt/python/bin/pytest /usr/local/bin/pytest \
+ && ln -s /opt/python/bin/mypy /usr/local/bin/mypy \
  && npm install -g --prefix /opt/node pyright@1.1.414 \
  && npm cache clean --force \
- && python --version && pytest --version && pyright --version
+ && python --version && pytest --version && mypy --version && pyright --version
 # --- end python ---
 
 # Mount points for bin/dev's volumes. A fresh named volume copies the

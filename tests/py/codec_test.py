@@ -358,16 +358,19 @@ def test_big_nat_past_cpython_digit_limit() -> None:
         assert str(e.value) == f"$: {digits} is out of range for UInt64"
 
 
-def test_codecs_never_lower_the_recursion_limit() -> None:
+def test_codecs_restore_the_recursion_limit() -> None:
     # audit/py F7: codecs raised the process-wide limit and restored it, so a
-    # small decode in one thread could lower it under another's deep decode
+    # small decode in one thread could lower it under another's deep decode;
+    # then it was raised once and never lowered. Now it is raised while any
+    # codec (or recursive function) runs and restored when the last one
+    # returns (rt.deep; recursion_test.py runs the threads)
     import sys
 
     old = sys.getrecursionlimit()
     try:
         sys.setrecursionlimit(1000)
         assert rt.nat_codec.decode('"1"') == 1
-        assert sys.getrecursionlimit() >= 200_000  # raised, and left raised
+        assert sys.getrecursionlimit() == 1000  # restored
         sys.setrecursionlimit(250_000)
         assert rt.nat_codec.encode(1) == '"1"'
         assert sys.getrecursionlimit() == 250_000  # never lowered

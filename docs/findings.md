@@ -57,6 +57,43 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   - Open: mutual recursion through a lambda; Ruby's own `==`/`hash`/
     `inspect` on deep values; `Fin n` parameters (the bound is not in the
     IR signature); values of a type parameter.
+- **Python checks host values where they enter (2026-12-06).** Python
+  checks no types at run time, so a host could pass `-1` or `True` for a
+  `Nat`, `"blue"` for an enum, or a `dict` it kept changing, and generated
+  code computed with it: `half(-1)` was `-1`, a host `dict` inside a tuple
+  or a `Box[HashMap …]` changed under a Lean value. Checking every
+  argument deeply on every call would make `f(xs, i)` O(n), and checking
+  in `__post_init__` would make every internal construction O(size). The
+  split that works: generated code constructs with `Cls.unchecked(...)`
+  (a static method setting the slots: faster than the dataclass
+  `__init__`) and calls `f_unchecked`, the twin of an exported function
+  other generated code calls; host code goes through `__post_init__` and
+  the exported function, which run type-directed checkers (`rt.ck_*`,
+  built once per type at import), each called in one `try` (free until it
+  raises: about 70 ns an argument, where a helper call doing the same,
+  `rt.arg`, cost 270 ns) and naming the argument or field only on failure. A dataclass instance was checked when
+  it was made, so a check stops there: O(1) per structure, O(n) per tuple
+  or map. Two traps: a host map copied under a type parameter (type
+  unknown at construction) must stay checkable later, so it is a
+  `_HostMap` that a typed check (`Box[HashMap String Nat]` as an argument)
+  still checks; and narrowing in strict pyright (`isinstance(x, PMap)`
+  gives `PMap[Unknown, Unknown]`) needs `bool`-returning helpers. Scalars
+  in a tuple or map are checked in C (`set(map(type, xs))`, `min`), and a
+  tuple of 64+ elements that passed is remembered by identity (the last
+  8 per checker: tuples and what a pure checker accepts in them cannot
+  change), so `f(xs, i)` in a loop checks `xs` once.
+- **Recursion through a lambda in CPython (2026-12-06).** Raising the
+  recursion limit is not enough: a callback called from C (`map`,
+  `functools.reduce`, a generator consumed by `tuple(...)`, `all(...)`)
+  adds a C frame per level, and C's own limit stops it near 1,500
+  whatever `sys.setrecursionlimit` says. List comprehensions are inlined
+  in 3.12 (no frame), and a Python loop calling the callback is a
+  Python-to-Python call, which needs no C stack since 3.11. So functions
+  on a call-graph cycle print `rt.foldl`, `rt.map_list`, `rt.any_of`…
+  and list comprehensions; `depthVia 199000` runs. The limit itself is
+  raised only while a recursive function or a codec runs (`with
+  rt.deep:`, a count of users under a lock, restored when the last one
+  returns): importing generated code no longer changes the process.
 - **Where bin/test's time goes, and running it in lanes (2026-12-06).**
   Measured on a 2-core, 4 GB machine. One `leanto` process importing
   Fixtures maps 1.6 GB, but only ~95 MB of it is anonymous: the rest is the
