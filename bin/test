@@ -41,7 +41,8 @@
 #      tests/explore/kit.sh (leanto-kit, the Raft assumption kit)
 #   9. Python: the generated package (tests/py/gen, and tests/py/pyonly
 #      from Fixtures/PyOnly.lean), pyright --strict over it and
-#      the tests, every module imported with warnings as errors, pytest
+#      the tests, mypy --strict over it, every module imported with
+#      warnings as errors, pytest
 #  10. Rust: the generated crate (tests/rs/gen), cargo clippy
 #      -D warnings over it and the tests, cargo test (tests/rs)
 #  11. host: tests/host, a host Lean project requiring leanto by path,
@@ -297,6 +298,8 @@ dev sh tests/java/packages/run.sh "$rel"
 # --- end java ---
 echo "== pyright --strict"
 dev pyright -p tests/py/pyrightconfig.json
+echo "== mypy --strict (generated code and runtime; audit/py F5)"
+dev sh -c 'cd tests/py && mypy --strict --cache-dir /work/.lake/mypy-cache -p gen -p pyonly'
 echo "== python -W error (import every generated module)"
 dev bash -c 'set -euo pipefail; cd tests/py && find gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
   python -W error -c "import importlib, sys; [importlib.import_module(m.strip()) for m in sys.stdin]"'

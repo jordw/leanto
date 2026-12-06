@@ -95,6 +95,34 @@ def className (s : String) : String := escape (Ruby.constName s)
 
 def typeVar (n : String) : String := escape n.capitalize
 
+/-- A function's name before snake-casing: `TS.declIdent`'s, but readable
+where that one spells out compiler internals (audit/py F15): a private
+declaration is named by its user name (`_private.Init.Data.List.Impl.0.List.eraseTR.go`
+→ `List_eraseTR_go`), a specialisation the compiler made inside Lean's own
+library by the function alone (`List.toString._at_.Lean.Elab.Tactic.Omega.omegaImpl.spec_3`
+→ `List_toString`, not `Elab_Tactic_Omega_omegaImpl_toString`), and
+`spec_N` parts are dropped. Names that then collide are numbered
+(`IR.declIdents`). -/
+partial def fnIdent (mod n : Name) : String :=
+  let noSpec (n : Name) : Name := n.components.foldl (init := .anonymous) fun acc c =>
+    if c.toString.startsWith "spec_" && (c.toString.drop 5).all Char.isDigit then acc else acc ++ c
+  let user (n : Name) : Name := (Lean.privateToUserName? n).getD n
+  let cs := n.components
+  match cs.findIdx? (· == `_at_) with
+  | some i =>
+    let site := user ((cs.drop (i + 1)).foldl (· ++ ·) .anonymous)
+    let fn := user ((cs.take i).foldl (· ++ ·) .anonymous)
+    if [`Lean, `Init, `Std, `Lake].contains site.getRoot then fnIdent mod fn
+    else
+      -- as `TS.declIdent`: after the site, then the function
+      -- (`List.forIn'.loop._at_.M.Cluster.init.spec_1` → `Cluster_init_forInLoop`)
+      let f := fn.components.drop 1 |>.map fun c => String.ofList (c.toString.toList.filter Char.isAlphanum)
+      let f := match f with
+        | [] => "spec"
+        | c :: rest => c ++ String.join (rest.map String.capitalize)
+      s!"{fnIdent mod (noSpec site)}_{f}"
+  | none => TS.declIdent mod (noSpec (user n))
+
 /-- The module path components of a Lean module (`Init.Data.List.Basic` →
 `init`, `data`, `list`, `basic`). -/
 def moduleParts (m : Name) : List String :=
@@ -173,7 +201,7 @@ def useSymbol (n : Name) : PM String := do
       modify fun st => { st with external := st.external.insert n }
       return ctx.refs.getD n s.ident
     return s.ident
-  | none => return snakeId (TS.declIdent ctx.module n)
+  | none => return snakeId (fnIdent ctx.module n)
 
 /-- A function generated code calls: an exported function's
 `<name>_unchecked` when it has one (`Ctx.split`). -/
@@ -1152,7 +1180,7 @@ def genericFields (ps : List String) (classes : List (String × List Field)) : P
   let reg ← rt "generic_fields"
   let globals := (← read).globals
   for (cls, fs) in classes do
-    let mut fn := s!"_{Ruby.snake cls}_fields"
+    let mut fn := s!"_{Ruby.snake (cls.dropWhile (· == '_')).toString}_fields"
     while globals.contains fn do fn := fn ++ "_"
     let spec ← withReader ({ · with checkVars := vars }) (fieldChecks fs)
     let params := ", ".intercalate (vars.map fun (_, c) => s!"{c}: {check}")
@@ -1622,9 +1650,9 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
     -- `CountBelow` and `countBelow` are both `count_below`: number one of
     -- them, exported (`@[leanto]`) functions keeping their names first
     let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (TS.declIdent m.name) snakeId (order.map (·.name))
+    let ids := IR.declIdents (fnIdent m.name) snakeId (order.map (·.name))
     for f in m.fns do
-      let id := ids.getD f.name (TS.declIdent m.name f.name)
+      let id := ids.getD f.name (fnIdent m.name f.name)
       let sid := snakeId id
       let sid := if sid.startsWith "_" then sid else priv f.name ++ sid
       symbols := symbols.insert f.name { module := m.name, ident := sid, kind := .fn }

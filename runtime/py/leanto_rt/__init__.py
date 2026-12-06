@@ -1280,7 +1280,7 @@ def ck_any(x: object) -> object:
         return x
     if _is_mapping(x):
         m = cast(Mapping[object, object], x)
-        return PMap({ck_any(k): ck_any(v) for k, v in m.items()})
+        return _HostMap({ck_any(k): ck_any(v) for k, v in m.items()})
     if t is Some:
         some = cast(Some[object], x)
         w = ck_any(some.value)
@@ -1296,8 +1296,17 @@ def ck_any(x: object) -> object:
     return x
 
 
+class _HostMap[K, V](PMap[K, V]):
+    """A host map copied where its type was not known (under a type
+    parameter): its keys and values are still checked where it is
+    (`ck_map`)."""
+
+    __slots__ = ()
+
+
 def _is_pmap(x: object) -> bool:
-    return isinstance(x, PMap)
+    """A map leanto made (not a `_HostMap`)."""
+    return type(x) is PMap
 
 
 def _is_mapping(x: object) -> bool:
