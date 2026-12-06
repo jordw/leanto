@@ -784,12 +784,17 @@ public final class Rt {
 
   /** `Nat` division by zero is zero (`BigInteger.divide` throws). */
   public static BigInteger natDiv(BigInteger a, BigInteger b) {
-    return b.signum() == 0 ? BigInteger.ZERO : a.divide(b);
+    if (b.signum() == 0) return BigInteger.ZERO;
+    // both below 2^63: long division (BigInteger's allocates a MutableBigInteger each time)
+    if (a.bitLength() < 64 && b.bitLength() < 64) return BigInteger.valueOf(a.longValue() / b.longValue());
+    return a.divide(b);
   }
 
   /** `Nat` modulo zero is the dividend. */
   public static BigInteger natMod(BigInteger a, BigInteger b) {
-    return b.signum() == 0 ? a : a.mod(b);
+    if (b.signum() == 0) return a;
+    if (a.bitLength() < 64 && b.bitLength() < 64) return BigInteger.valueOf(a.longValue() % b.longValue());
+    return a.mod(b);
   }
 
   /**

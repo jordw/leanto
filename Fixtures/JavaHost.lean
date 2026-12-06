@@ -71,4 +71,17 @@ namespace Fixtures.JavaHost
 /-- Uses `adder` internally, at full application. -/
 @[leanto] def addAll (k : Nat) (xs : List Nat) : List Nat := xs.map (adder k)
 
+/-- Collatz steps of `x`, at most `fuel` (audit/java P1: `Nat` arithmetic in a loop). -/
+def collatzSteps (fuel x acc : Nat) : Nat :=
+  match fuel with
+  | 0 => acc
+  | f + 1 => if x ≤ 1 then acc else collatzSteps f (if x % 2 == 0 then x / 2 else 3 * x + 1) (acc + 1)
+
+/-- Collatz steps summed over `1..n`. -/
+@[leanto] def collatz (n : Nat) : Nat := Id.run do
+  let mut total := 0
+  for i in [1:n+1] do
+    total := total + collatzSteps 1000 i 0
+  return total
+
 end Fixtures.JavaHost
