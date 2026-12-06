@@ -567,7 +567,7 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "list_map" => (fnRet (arg 0)).map .list
   | "list_reverse" | "list_erase_idx" | "array_set" | "array_push" | "array_modify"
   | "array_own" | "array_push_owned" | "array_set_owned" | "list_rev_own" | "list_unrev" | "array_freeze"
-  | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_at_drop" => arg 0
+  | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" => arg 0
   | "list_drop" => arg 0
   | "stack_push" | "stack_pop" => arg 0
   | "n53_eq" | "n53_lt" | "n53_le" | "i53_eq" | "i53_lt" | "i53_le" | "index_lt" => some .bool
