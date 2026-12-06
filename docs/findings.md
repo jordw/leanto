@@ -49,6 +49,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   keeps the old layout. The generated code's `go 1.23` floor used to sit in
   its own go.mod; inside the host's module the host's `go` line governs,
   so init now compares it and prints `go mod edit -go=1.23` when older.
+  The same sample's F9: init.sh's "predates leanto init" hint keyed only on
+  exit status 2, which `leanto init` also uses for its own usage errors;
+  asking that leanto for `init --help` tells the two apart without
+  capturing init's output.
 - **Each CI lane starts with an empty Cargo registry (2026-12-06).** Once
   the lanes ran as separate CI jobs, lane apps failed on billing's Rust
   check (`no matching package named serde_json`, offline). Before, the

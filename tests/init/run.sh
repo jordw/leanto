@@ -13,6 +13,7 @@
 #   go   init.sh in a Go module: the packages join it (go list/build/vet
 #        ./... cover them, a host program runs); --go-module (a module of
 #        its own, with require/replace); an old `go` line; --out outside it
+#   init.sh's "predates leanto init" hint, with stand-in lakes
 #   bin  the leanto binary run directly (no init.sh, no Lake project yet) in
 #        a TypeScript project with its own CLAUDE.md and a bundler tsconfig
 # The build, gen and `leanto check` run inside init itself.
@@ -190,6 +191,25 @@ grep -qF -- '--out ../internal/rules --module example.com/old/internal/rules --n
 grep -qF 'go.mod says go 1.21.4, and the generated code needs go 1.23 or later: run `go mod edit -go=1.23`' "$t/goold.out" || { cat "$t/goold.out"; fail "no go-version hint"; }
 if (cd "$h" && "$leanto" init --leanto-path "$root" --no-build --out ../elsewhere) > "$t/goout.out" 2>&1; then fail "--out outside the Go module was accepted"; fi
 grep -q 'is not inside go.mod' "$t/goout.out" || { cat "$t/goout.out"; fail "the --out ../elsewhere refusal"; }
+
+echo "== init: init.sh's hint about old leantos, only for one without init"
+# stand-in lakes (init.sh puts $ELAN_HOME/bin first on PATH): one whose
+# leanto predates init (general usage), one with init
+fakes="$t/fakelake"; mkdir -p "$fakes/old/bin" "$fakes/new/bin" "$t/hint"
+printf '#!/bin/sh\necho "usage: leanto [--root <dir>] <command>" >&2\nexit 2\n' > "$fakes/old/bin/lake"
+printf '#!/bin/sh\ncase "$*" in *--help*) echo "usage: leanto init [options]"; exit 0;; esac\necho "leanto init: no package.json, ... go.mod ...: pass --lang" >&2\nexit 2\n' > "$fakes/new/bin/lake"
+chmod +x "$fakes/old/bin/lake" "$fakes/new/bin/lake"
+hint() { # hint <old|new> <init.sh options>: init.sh's output (it must fail)
+  k=$1; shift; rm -rf "$t/hint/logic"
+  if (cd "$t/hint" && ELAN_HOME="$fakes/$k" sh "$root/init.sh" --yes "$@") > "$t/hint.out" 2>&1; then fail "init.sh with a failing leanto succeeded"; fi
+}
+hint old --ref v0.1.0
+grep -q 'leanto v0.1.0 predates leanto init: try --ref main' "$t/hint.out" || { cat "$t/hint.out"; fail "init.sh: no hint for a leanto without init"; }
+hint old --ref main
+if grep -q predates "$t/hint.out"; then fail "init.sh: the hint with --ref main"; fi
+hint new --ref v0.1.0
+if grep -q predates "$t/hint.out"; then fail "init.sh: the hint for a leanto that has init"; fi
+grep -q 'pass --lang' "$t/hint.out" || { cat "$t/hint.out"; fail "init.sh: leanto's own error is not shown"; }
 
 echo "== init: the leanto binary directly, no init.sh"
 h="$t/bin"; mkdir -p "$h/src"
