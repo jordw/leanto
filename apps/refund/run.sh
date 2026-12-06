@@ -1,36 +1,42 @@
 #!/bin/sh
 # Everything a host repo's CI would check for the refund workflow. Runs in
 # the dev image, from the repo root:
-#   bin/dev sh apps/refund/run.sh [--update]
-# (bin/test runs it). --update rewrites gen/, vectors/refund.json and
-# vectors/replay-patched.txt.
+#   bin/dev sh apps/refund/run.sh [--gen|--update]
+# (bin/test runs it). gen/ and vectors/refund.json are generated, not
+# committed; vectors/SHA256SUMS and vectors/replay-patched.txt are, and
+# --update rewrites them. --gen stops after generating.
 set -eu
 cd "$(dirname "$0")"
+mode="${1:-}"
 update=false
-[ "${1:-}" = "--update" ] && update=true
+[ "$mode" = "--update" ] && update=true
 same() { # same <committed> <fresh>: equal, or rewritten with --update
   if $update; then rm -rf "$1"; cp -r "$2" "$1"; else diff -ru "$1" "$2"; fi
 }
 
 echo "== refund: lake build (workflow, specs, proofs)"
 lake build -q
+if [ "$mode" != "--gen" ]; then
 echo "== refund: leanto check Specs Proofs"
 # (not `| tail`: sh has no pipefail, so the pipe would hide a failure)
 if out="$(lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
 else echo "$out"; exit 1; fi
+fi
 
-echo "== refund: committed generated code is current (gen/ts, gen/rb, gen/py/logic)"
-rm -rf .lake/regen
-lake exe leanto gen Refund --to ts --out .lake/regen/ts > /dev/null
-lake exe leanto gen Refund --to rb --out .lake/regen/rb > /dev/null
-lake exe leanto gen Refund --to py --out .lake/regen/py/logic > /dev/null
-same gen/ts .lake/regen/ts
-same gen/rb .lake/regen/rb
-same gen/py .lake/regen/py
+echo "== refund: generate TypeScript, Ruby and Python (gen/ts, gen/rb, gen/py/logic)"
+rm -rf gen
+lake exe leanto gen Refund --to ts --out gen/ts > /dev/null
+lake exe leanto gen Refund --to rb --out gen/rb > /dev/null
+lake exe leanto gen Refund --to py --out gen/py/logic > /dev/null
 
-echo "== refund: vectors (Lean's own runs)"
+echo "== refund: vectors (Lean's own runs; vectors/SHA256SUMS)"
 lake env lean --run vectors/Vectors.lean > .lake/refund.json
-same vectors/refund.json .lake/refund.json
+mv .lake/refund.json vectors/refund.json
+[ "$mode" = "--gen" ] && exit 0
+if $update; then (cd vectors && sha256sum refund.json > SHA256SUMS)
+elif ! (cd vectors && sha256sum -c --quiet SHA256SUMS); then
+  echo "refund: vectors/refund.json is not what vectors/SHA256SUMS says: Lean's results changed (run.sh --update rewrites it)" >&2; exit 1
+fi
 echo "== refund: leanto replay agrees with every vector"
 lake exe leanto replay vectors/refund.json > .lake/replay-vectors.txt
 grep -c "agrees with the model" .lake/replay-vectors.txt
