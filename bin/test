@@ -231,6 +231,10 @@ dev env RBS_TEST_TARGET='Fixtures::*,Examples::*' RBS_TEST_OPT="-I tests/rb/gen/
 # (tests/rs, a workspace holding both) replays the same expectations and
 # vectors as the TS and Ruby tests. Build output stays in .lake/rs-target.
 # --- go ---
+# Go: names that collide are chosen deterministically, with a warning naming
+# the Lean declarations (audit/go G19, Fixtures/GoNames.lean)
+devpkg lake exe leanto gen Fixtures.GoNames --to go --out "/work/$rel/gonames" > /dev/null 2> "$tmp/GoNames.txt"
+check "$tmp/GoNames.txt" tests/errors/GoNames.txt
 echo "== gofmt, go vet, staticcheck, go build"
 # one container: the Go build cache lives only as long as it
 # (the generated tree is module leanto.gen)

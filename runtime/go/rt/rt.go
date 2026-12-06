@@ -48,12 +48,21 @@ var ErrUnreachable = fmt.Errorf("leanto: unreachable code was reached")
 // (Color("purple"), or Color's zero value ""), a string that is not UTF-8,
 // a rune that is no Unicode scalar value. Lean code never makes one; a
 // host does, by leaving a field out or by a conversion.
+//
+// An exported function checks its arguments when it is called (strings,
+// runes and unions, also inside structures, lists, options and maps) and
+// panics with one naming the argument (Arg), so the error points at the
+// call that passed the value.
 type InvalidValueError struct {
 	Type  string // the Lean type
 	Value any
+	Arg   string // the argument of the exported function holding it, if known
 }
 
 func (e *InvalidValueError) Error() string {
+	if e.Arg != "" {
+		return fmt.Sprintf("leanto: argument %s holds %#v, which is not a value of the Lean type %s", e.Arg, e.Value, e.Type)
+	}
 	return fmt.Sprintf("leanto: %#v is not a value of the Lean type %s (a zero value, or a conversion?)", e.Value, e.Type)
 }
 
@@ -67,6 +76,196 @@ func InvalidValue(typ string, v any) *InvalidValueError {
 // negative, not a surrogate, at most U+10FFFF.
 func IsScalar(c rune) bool {
 	return c >= 0 && c <= 0x10ffff && (c < 0xd800 || c > 0xdfff)
+}
+
+// CheckString is s, if it is a Lean String (valid UTF-8); otherwise it
+// panics with an *InvalidValueError naming arg. Exported functions call it
+// on their arguments.
+func CheckString(s string, arg string) string {
+	if !utf8.ValidString(s) {
+		panic(&InvalidValueError{Type: "String (valid UTF-8)", Value: s, Arg: arg})
+	}
+	return s
+}
+
+// CheckChar is c, if it is a Lean Char (a Unicode scalar value); otherwise
+// it panics with an *InvalidValueError naming arg.
+func CheckChar(c rune, arg string) rune {
+	if !IsScalar(c) {
+		panic(&InvalidValueError{Type: "Char (a Unicode scalar value)", Value: c, Arg: arg})
+	}
+	return c
+}
+
+// InvalidArg is the error of argument arg holding v, a nil union of the
+// Lean type typ.
+func InvalidArg(typ string, v any, arg string) *InvalidValueError {
+	return &InvalidValueError{Type: typ, Value: v, Arg: arg}
+}
+
+// EnterSlice is xs as an exported function keeps it: each element checked
+// by f (nil: nothing to check; arg names the argument). With rebuild (the
+// function's result may hold xs, which the caller could later write to, or
+// f wraps a function), the result is a new slice of f's results; otherwise
+// xs itself, after f has checked every element.
+func EnterSlice[T any](xs []T, rebuild bool, arg string, f func(T, string) T) []T {
+	if !rebuild || xs == nil {
+		if f != nil {
+			for _, x := range xs {
+				f(x, arg)
+			}
+		}
+		return xs
+	}
+	if f == nil {
+		return slices.Clone(xs)
+	}
+	out := make([]T, len(xs))
+	for i, x := range xs {
+		out[i] = f(x, arg)
+	}
+	return out
+}
+
+// EnterOption is o with its value through f.
+func EnterOption[T any](o Option[T], arg string, f func(T, string) T) Option[T] {
+	if v, ok := o.Get(); ok && f != nil {
+		return Some(f(v, arg))
+	}
+	return o
+}
+
+// EnterExcept is e with its error through fe and its value through fa
+// (nil: unchanged).
+func EnterExcept[E, A any](e Except[E, A], arg string, fe func(E, string) E, fa func(A, string) A) Except[E, A] {
+	if e.ok {
+		if fa != nil {
+			e.value = fa(e.value, arg)
+		}
+	} else if fe != nil {
+		e.err = fe(e.err, arg)
+	}
+	return e
+}
+
+// EnterPair is p with its components through fa and fb (nil: unchanged).
+func EnterPair[A, B any](p Pair[A, B], arg string, fa func(A, string) A, fb func(B, string) B) Pair[A, B] {
+	if fa != nil {
+		p.Fst = fa(p.Fst, arg)
+	}
+	if fb != nil {
+		p.Snd = fb(p.Snd, arg)
+	}
+	return p
+}
+
+// EnterMap is m with its keys checked by fk and its values by fv (nil:
+// nothing to check); a new map of their results with rebuild, else m.
+func EnterMap[K comparable, V any](m HashMap[K, V], rebuild bool, arg string, fk func(K, string) K, fv func(V, string) V) HashMap[K, V] {
+	if fk == nil && fv == nil {
+		return m
+	}
+	if !rebuild {
+		m.check(arg, fk, fv)
+		return m
+	}
+	out := make(map[K]V, m.Len())
+	for k, v := range m.entries() {
+		if fk != nil {
+			k = fk(k, arg)
+		}
+		if fv != nil {
+			v = fv(v, arg)
+		}
+		out[k] = v
+	}
+	return ownedMap(out)
+}
+
+// check runs fk and fv on every entry (under the read lock, released if
+// one panics).
+func (h HashMap[K, V]) check(arg string, fk func(K, string) K, fv func(V, string) V) {
+	if h.v == nil {
+		return
+	}
+	m, w := h.v.acquire()
+	defer h.v.release(w)
+	for k, v := range m {
+		if fk != nil {
+			fk(k, arg)
+		}
+		if fv != nil {
+			fv(v, arg)
+		}
+	}
+}
+
+// CheckN53 is n, if it is a Leanto.Nat53 (at most Max53); otherwise it
+// panics with an *InvalidValueError naming arg.
+func CheckN53(n uint64, arg string) uint64 {
+	if n > Max53 {
+		panic(&InvalidValueError{Type: "Leanto.Nat53 (at most 2^53 - 1)", Value: n, Arg: arg})
+	}
+	return n
+}
+
+// CheckI53 is n, if it is a Leanto.Int53 (magnitude at most Max53);
+// otherwise it panics with an *InvalidValueError naming arg.
+func CheckI53(n int64, arg string) int64 {
+	if n > Max53 || n < -Max53 {
+		panic(&InvalidValueError{Type: "Leanto.Int53 (magnitude at most 2^53 - 1)", Value: n, Arg: arg})
+	}
+	return n
+}
+
+// DepthError is the panic value of a recursion deeper than MaxDepth calls
+// (a recursion that generated code runs on the goroutine's stack: through
+// a lambda, under a lazy && or ||). It replaces Go's own stack overflow,
+// which ends the process.
+type DepthError struct{ Depth int }
+
+func (e *DepthError) Error() string {
+	return fmt.Sprintf("leanto: recursion deeper than %d calls (rt.MaxDepth)", e.Depth)
+}
+
+// MaxDepth is how deep generated code recurses on the goroutine's stack
+// before it panics with a *DepthError. A recursion continues on a new
+// goroutine every StackChunk calls, so Go's own stack limit (1 GB per
+// goroutine, which ends the process) is never reached; MaxDepth bounds the
+// memory it takes instead. Set it before calling generated code.
+var MaxDepth = 1_000_000
+
+// StackChunk is how many recursive calls run on one goroutine's stack.
+const StackChunk = 4096
+
+// Deeper runs k, the call at recursion depth depth (a multiple of
+// StackChunk), on a new goroutine and returns its result; a panic in k is
+// re-raised here, with the same value.
+func Deeper[T any](depth int, k func() T) T {
+	if depth >= MaxDepth {
+		panic(&DepthError{Depth: MaxDepth})
+	}
+	var (
+		res      T
+		panicVal any
+		panicked = true
+		done     = make(chan struct{})
+	)
+	go func() {
+		defer close(done)
+		defer func() {
+			if panicked {
+				panicVal = recover()
+			}
+		}()
+		res = k()
+		panicked = false
+	}()
+	<-done
+	if panicked {
+		panic(panicVal)
+	}
+	return res
 }
 
 // Nat is Lean's Nat: an arbitrary-precision natural number. Values below 2^64
@@ -1197,10 +1396,13 @@ func MergeSort[A any](xs []A, le func(A, A) bool) []A {
 // versions of one line share a lock, so goroutines may share them as they
 // would any immutable value.
 //
-// == on two HashMaps (or on structs holding them) compares versions, not
-// entries: two maps with the same entries are != unless one is the other.
-// Equal compares entries.
+// HashMap is not comparable (Go rejects == on it, and on structs holding
+// one, at compile time, as on slices): == would compare versions, not
+// entries. Equal and MapEqual compare entries.
 type HashMap[K comparable, V any] struct {
+	// a HashMap is not comparable: == would compare versions, not entries
+	// (use Equal or MapEqual)
+	_ [0]func()
 	v *mapVersion[K, V]
 }
 

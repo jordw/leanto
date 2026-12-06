@@ -29,7 +29,7 @@ name = "Fixtures"
 srcDir = ".."
 roots = ["Fixtures", "Fixtures.Unsupported", "Fixtures.PlainNumbers", "Fixtures.PlainStrPos", "Fixtures.ModuleClash",
   "Fixtures.ModuleClash.Root", "Fixtures.Explore", "Fixtures.JavaTypeVars", "Fixtures.CodecUnsupported", "Fixtures.PyOnly",
-  "Fixtures.PyClash", "Fixtures.SpecCheck"]
+  "Fixtures.PyClash", "Fixtures.SpecCheck", "Fixtures.GoNames"]
 
 [[lean_lib]]
 name = "Specs"

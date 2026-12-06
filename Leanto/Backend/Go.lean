@@ -14,10 +14,14 @@ package `rt` (`runtime/go/rt/rt.go`, and `rt/json.go` for the JSON codecs:
 
 - `Nat`/`Int` are `rt.Nat`/`rt.Int`, immutable values with methods for Lean's
   arithmetic (`a.Add(b)`, `a.Sub(b)` truncates); `UIntN` is `uintN`.
-- Structures are structs (value semantics); enum-like inductives a named
-  `string` type with one constant per constructor; other inductives a sealed
-  interface (an unexported marker method) with one struct per constructor,
-  matched with a type switch.
+- Structures are structs (value semantics); enum-like inductives a struct
+  with an unexported tag and one variable per constructor (so host code
+  cannot convert a string or number to one; the zero value is the first
+  constructor); other inductives a sealed interface (an unexported marker
+  method) with one struct per constructor, matched with a type switch.
+- An exported function checks its arguments (`enterE`: strings, runes,
+  `nil` unions, nested too) and copies slices its result may keep; a
+  function in a cycle of the call graph counts its depth (`deep`).
 - `Option`/`Except`/`Prod`/`Std.HashMap` are `rt.Option[T]`, `rt.Except[E, A]`,
   `rt.Pair[A, B]`, `rt.HashMap[K, V]`; `List`/`Array` are slices that are never
   modified.
@@ -334,12 +338,25 @@ structure Ctx where
   codecNames : Std.HashMap Name String := {}
   /-- The module: the invariants its decoders check. -/
   mod : Module := default
+  /-- Exported functions printed as a wrapper that checks the arguments and
+  calls an unexported implementation: the implementation's identifier,
+  which calls from the same package use. -/
+  impls : Std.HashMap Name String := {}
+  /-- Functions that recurse on the goroutine's stack (in a cycle of the
+  call graph): they take the recursion depth as a last parameter. -/
+  deep : Std.HashSet Name := {}
+  /-- The depth parameter of the (deep) function being printed. -/
+  depthVar : Option String := none
 
 structure St where
   imports : Std.HashSet Name := {}
   usesRt : Bool := false
   usesSlices : Bool := false
   freshUsed : List String := []
+  /-- The argument-checking helpers of the package: key → identifier, and
+  their code in order. -/
+  enterNames : Std.HashMap String String := {}
+  enterCode : Array String := #[]
 
 abbrev PM := ReaderT Ctx (StateM St)
 
@@ -371,6 +388,24 @@ def ctorOf (t : Name) (c : String) : PM String := do
   let ctx ← read
   let m := (ctx.symbols[t]?.map (·.module)).getD ctx.module
   qualify m ((ctx.ctors[(t, c)]?).getD (exportName c))
+
+/-- How to call function `f` from here: the Go function, and the depth
+argument it takes (a deep function: one more than this function's depth,
+or 0 from a function that does not count). Within its package an exported
+function with a wrapper (`impls`) is called through its implementation,
+which skips the argument checks. -/
+def callTarget (f : Name) : PM (String × Option String) := do
+  let ctx ← read
+  let viaImpl := match ctx.impls[f]?, ctx.symbols[f]? with
+    | some i, some s => if s.module == ctx.module then some i else none
+    | _, _ => none
+  let depthArg := if !ctx.deep.contains f then none else
+    match ctx.impls[f]?, viaImpl with
+    | some _, none => none  -- the exported wrapper, from another package
+    | _, _ => some (match ctx.depthVar with | some d => s!"{d}+1" | none => "0")
+  match viaImpl with
+  | some i => return (i, depthArg)
+  | none => return (← symbolOf f, depthArg)
 
 def lname (n : String) : PM String := do
   return ((← read).names[n]?).getD (localBase n [])
@@ -732,12 +767,14 @@ partial def natLit (k : Nat) (exp : Option Ty) (exact : Bool) : PM GoE := do
 
 partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := do
   let ctx ← read
-  let fe := GoE.atom (← symbolOf f)
+  let (fe, extra) ← callTarget f
+  let fe := GoE.atom fe
+  let callR (fe : GoE) (args : List GoE) : GoE := .call fe (args ++ extra.toList.map GoE.atom)
   match ctx.fns[f]? with
-  | none => return .call fe (← as.mapM (gexpr · none))
+  | none => return callR fe (← as.mapM (gexpr · none))
   | some d =>
     if d.typeParams.isEmpty then
-      return .call fe (← (d.params.zip as).mapM fun ((_, pt), a) => gexpr a pt)
+      return callR fe (← (d.params.zip as).mapM fun ((_, pt), a) => gexpr a pt)
     -- a generic function: find the instantiation from the arguments and the expected type
     let vars := d.typeParams
     let s := match exp with | some t => unify vars d.ret t {} | none => {}
@@ -758,11 +795,11 @@ partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := d
     let inferable := vars.all fun v => d.params.any fun (_, pt) => hasVar [v] pt
     if resolved && !inferable then
       let tys ← vars.mapM fun v => ty (s.getD v (.var v))
-      return .call (.inst fe tys) (← (d.params.zip as).mapM fun ((_, pt), a) => gexpr a (subst s pt))
+      return callR (.inst fe tys) (← (d.params.zip as).mapM fun ((_, pt), a) => gexpr a (subst s pt))
     -- (only the unresolved variables: a resolved one may stand for a type
     -- variable of the caller with the same name)
     let open_ := vars.filter (!s.contains ·)
-    return .call fe (← (d.params.zip as).mapM fun ((_, pt), a) =>
+    return callR fe (← (d.params.zip as).mapM fun ((_, pt), a) =>
       gexpr a (if hasVar open_ (subst s pt) then none else some (subst s pt)) true)
 
 partial def construct (t : Name) (c : String) (fs : List (String × IR.Expr)) (exp : Option Ty)
@@ -1535,7 +1572,9 @@ def codecDecl (d : TypeDecl) : PM String := do
   let checked (c : String) (e : String) : PM (List String) := do
     let chk ← (ctx.mod.checksOf d.name c).mapM fun (i, f, as) => do
       let args := ", ".intercalate (as.map fun a => s!"v.{exportName a}")
-      return [s!"if !{← symbolOf f}({args}) \{",
+      let (fe, extra) ← callTarget f
+      let args := ", ".intercalate ((if args.isEmpty then [] else [args]) ++ extra.toList)
+      return [s!"if !{fe}({args}) \{",
         s!"\tpanic(&{← rtName "DecodeError"}\{Path: path.String(), Message: {strLit i.message}})", "}"]
     if chk.isEmpty then return [s!"return {e}"]
     return [s!"v := {e}"] ++ chk.flatten ++ ["return v"]
@@ -1550,7 +1589,7 @@ def codecDecl (d : TypeDecl) : PM String := do
     | .enum n cs ts =>
       let consts ← cs.mapM (ctorOf n)
       let tags := ", ".intercalate (cs.map (strLit ∘ enumTag cs ts))
-      pure ([s!"{← rtName "JSONEnum"}(out, string(v), {strLit tsName}, {tags})"],
+      pure ([s!"{← rtName "JSONEnum"}(out, v.String(), {strLit tsName}, {tags})"],
         [s!"return []{name}\{{", ".intercalate consts}}[{← rtName "DecodeEnum"}(j, path, {strLit tsName}, {tags})]"])
     | .union n _ cs =>
       let tag ← rtName "JSONTag"
@@ -1582,6 +1621,187 @@ def codecDecl (d : TypeDecl) : PM String := do
     s!"\t\tEnc: func(v {selfTy}, out *[]byte) \{\n{lines 3 enc}\t\t},\n" ++
     s!"\t\tDec: func(j {jsonT}, path *{pathT}) {selfTy} \{\n{lines 3 dec}\t\t},\n" ++
     "\t}\n}\n"
+
+/-! ## Arguments of exported functions
+
+Go's types let a host pass values that are no Lean values: a string that is
+not UTF-8, a rune that is no scalar value, a `nil` union, a `Nat53` above
+its bound. An exported (`@[leanto]`) function checks its arguments, also
+inside structures, lists, options, maps and the results of functions it is
+passed, and panics with an `*rt.InvalidValueError` naming the argument.
+It also copies the slices it is passed when its result may hold them (a
+slice, a function or a type parameter in the result type), so a host that
+later writes to its slice does not change the Lean value returned. Values
+under a type parameter are not looked into. -/
+
+/-- Does a value of type `t` hold something an exported function checks? -/
+partial def needsCheck (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty → Bool
+  | .string | .char | .bounded _ => true
+  | .list t | .array t | .option t => needsCheck types seen t
+  | .except a b | .prod a b | .map a b => needsCheck types seen a || needsCheck types seen b
+  | .fn _ r => needsCheck types seen r
+  | .named n as => as.any (needsCheck types seen) || (!seen.contains n &&
+      match types[n]? with
+      | some (.union ..) => true
+      | some (.struct _ _ fs) => fs.any fun f => needsCheck types (n :: seen) f.ty
+      | _ => false)
+  | _ => false
+
+/-- Does a value of type `t` hold a slice (or, `holds`, anything that may
+hold one: a function, a type parameter)? -/
+partial def hasSlice (types : Std.HashMap Name TypeDecl) (holds : Bool) (seen : List Name) : Ty → Bool
+  | .list _ | .array _ => true
+  | .fn as r => holds || as.any (hasSlice types holds seen) || hasSlice types holds seen r
+  | .var _ => holds
+  | .option t => hasSlice types holds seen t
+  | .except a b | .prod a b | .map a b => hasSlice types holds seen a || hasSlice types holds seen b
+  | .named n as => as.any (hasSlice types holds seen) || (!seen.contains n &&
+      match types[n]? with
+      | some (.union _ _ cs) => cs.any fun c => c.fields.any fun f => hasSlice types holds (n :: seen) f.ty
+      | some (.struct _ _ fs) => fs.any fun f => hasSlice types holds (n :: seen) f.ty
+      | _ => false)
+  | _ => false
+
+/-- Does a value of type `t` hold a function? -/
+partial def hasFn (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty → Bool
+  | .fn .. => true
+  | .list t | .array t | .option t => hasFn types seen t
+  | .except a b | .prod a b | .map a b => hasFn types seen a || hasFn types seen b
+  | .named n as => as.any (hasFn types seen) || (!seen.contains n &&
+      match types[n]? with
+      | some (.union _ _ cs) => cs.any fun c => c.fields.any fun f => hasFn types (n :: seen) f.ty
+      | some (.struct _ _ fs) => fs.any fun f => hasFn types (n :: seen) f.ty
+      | _ => false)
+  | _ => false
+
+/-- Does argument type `t` need code on entry, `cp`: copying its slices? -/
+def enterWork (types : Std.HashMap Name TypeDecl) (cp : Bool) (t : Ty) : Bool :=
+  needsCheck types [] t || (cp && hasSlice types false [] t)
+
+/-- The type variables in `t`, in order. -/
+partial def tyVars : Ty → List String
+  | .var n => [n]
+  | .list t | .array t | .option t => tyVars t
+  | .except a b | .prod a b | .map a b => tyVars a ++ tyVars b
+  | .fn as r => as.flatMap tyVars ++ tyVars r
+  | .named _ as => as.flatMap tyVars
+  | _ => []
+
+mutual
+/-- The checked (and, `cp`, copied) value of `x : t` (evaluated once), or
+`none` when it needs nothing; `arg` is the Go string literal naming the
+argument. -/
+partial def enterE (t : Ty) (x : String) (cp : Bool) (arg : String) : PM (Option String) := do
+  return (← checkFn t cp).map fun f => s!"{f}({x}, {arg})"
+
+/-- The function (`func(T, string) T`, the string naming the argument)
+checking (and, `cp`, copying) a value of type `t`, or `none` when it needs
+nothing: the runtime's for a scalar, else a helper of the package. -/
+partial def checkFn (t : Ty) (cp : Bool) : PM (Option String) := do
+  let types := (← read).types
+  if !enterWork types cp t then return none
+  match t with
+  | .string => return some (← rtName "CheckString")
+  | .char => return some (← rtName "CheckChar")
+  | .bounded false => return some (← rtName "CheckN53")
+  | .bounded true => return some (← rtName "CheckI53")
+  | _ =>
+    let h ← enterHelper t cp
+    let vars := (tyVars t).eraseDups
+    return some (if vars.isEmpty then h else s!"{h}[{", ".intercalate (vars.map typeVar)}]")
+
+/-- The package's function checking (and, `cp`, copying) a value of
+type `t` (made on first use). -/
+partial def enterHelper (t : Ty) (cp : Bool) : PM String := do
+  let ctx ← read
+  let tyS ← ty t
+  let key := s!"{tyS}|{cp}"
+  if let some h := (← get).enterNames[key]? then return h
+  let what := match t with
+    | .named n _ => exportName ((ctx.symbols[n]?.map (·.ident)).getD "Value")
+    | .list _ | .array _ => "Slice"
+    | .option _ => "Option"
+    | .except .. => "Except"
+    | .prod .. => "Pair"
+    | .map .. => "Map"
+    | .fn .. => "Fn"
+    | _ => "Value"
+  let base := "enter" ++ what ++ (if cp then "Copy" else "")
+  let pkg := unexportedNames ctx.symbols ctx.ctors ctx.module ++ ctx.impls.toList.map (·.2)
+  let used := (← get).enterNames.toList.map (·.2)
+  let mut h := base
+  let mut k := 2
+  while pkg.contains h || used.contains h do
+    h := s!"{base}{k}"
+    k := k + 1
+  modify fun st => { st with enterNames := st.enterNames.insert key h }
+  -- the function checking a component, or nil when it needs nothing
+  let fn (t : Ty) : PM String := do return (← checkFn t cp).getD "nil"
+  let vars := (tyVars t).eraseDups
+  let sig := s!"func {h}{typeParams vars}(x {tyS}, arg string) {tyS}"
+  let body ← match t with
+    | .list e | .array e =>
+      let rebuild := (cp && hasSlice ctx.types false [] t) || hasFn ctx.types [] e
+      pure s!"\treturn {← rtName "EnterSlice"}(x, {if rebuild then "true" else "false"}, arg, {← fn e})\n"
+    | .option e => pure s!"\treturn {← rtName "EnterOption"}(x, arg, {← fn e})\n"
+    | .except a b => pure s!"\treturn {← rtName "EnterExcept"}(x, arg, {← fn a}, {← fn b})\n"
+    | .map kt vt =>
+      let rebuild := (cp && hasSlice ctx.types false [] vt) || hasFn ctx.types [] vt
+      pure s!"\treturn {← rtName "EnterMap"}(x, {if rebuild then "true" else "false"}, arg, {← fn kt}, {← fn vt})\n"
+    | .prod a b => pure s!"\treturn {← rtName "EnterPair"}(x, arg, {← fn a}, {← fn b})\n"
+    | .fn as r => do
+      -- a host function: its results are checked where generated code
+      -- calls it
+      let ps := as.zipIdx.map fun (_, i) => s!"a{i}"
+      let call := s!"x({", ".intercalate ps})"
+      let body := (← enterE r call cp "arg").getD call
+      let psT ← (as.zip ps).mapM fun (a, p) => return s!"{p} {← ty a}"
+      pure s!"\treturn func({", ".intercalate psT}) {← ty r} \{\n\t\treturn {body}\n\t}\n"
+    | .named n as => namedBody n as cp
+    | _ => pure "\treturn x\n"
+  let doc := s!"// {h} checks a {tyS} passed to an exported function" ++
+    (if cp then ", copying its slices.\n" else ".\n")
+  modify fun st => { st with enterCode := st.enterCode.push (doc ++ sig ++ " {\n" ++ body ++ "}\n") }
+  return h
+
+/-- The body of `enterHelper` for a structure or union `n as`. -/
+partial def namedBody (n : Name) (as : List Ty) (cp : Bool) : PM String := do
+  let ctx ← read
+  match ctx.types[n]? with
+    | some (.struct _ ps fs) => do
+      let sub := Std.HashMap.ofList (ps.zip as)
+      let lines ← fs.filterMapM fun f => do
+        let fx := s!"x.{exportName f.name}"
+        return (← enterE (subst sub f.ty) fx cp "arg").map fun e => s!"\t{fx} = {e}\n"
+      pure (String.join lines ++ "\treturn x\n")
+    | some (.union _ ps cs) => do
+      let sub := Std.HashMap.ofList (ps.zip as)
+      let tyArgs ← if as.isEmpty then pure "" else do pure s!"[{", ".intercalate (← as.mapM ty)}]"
+      let mut work : List String := []
+      let mut plain : List String := []
+      for c in cs do
+        let cn := (← ctorOf n c.name) ++ tyArgs
+        let lines ← c.fields.filterMapM fun f => do
+          let fx := s!"v.{exportName f.name}"
+          return (← enterE (subst sub f.ty) fx cp "arg").map fun e => s!"\t\t{fx} = {e}\n"
+        -- the checked value is `x` itself unless a field changes (a copy, a
+        -- wrapped function): returning `v` would box a new interface value
+        let changes := c.fields.any fun f =>
+          let ft := subst sub f.ty
+          (cp && hasSlice ctx.types false [] ft) || hasFn ctx.types [] ft
+        if lines.isEmpty then plain := plain ++ [cn]
+        else if changes then work := work ++ [s!"\tcase {cn}:\n{String.join lines}\t\treturn v\n"]
+        else
+          let checks := lines.map fun l => (l.splitOn " = ").getLast!
+          work := work ++ [s!"\tcase {cn}:\n{String.join (checks.map ("\t\t" ++ ·))}\t\treturn x\n"]
+      let invalid := s!"panic({← rtName "InvalidArg"}({strLit n.toString}, x, arg))\n"
+      if work.isEmpty then
+        pure s!"\tif x == nil \{\n\t\t{invalid}\t}\n\treturn x\n"
+      else
+        let plainArm := if plain.isEmpty then "" else s!"\tcase {", ".intercalate plain}:\n\t\treturn x\n"
+        pure (s!"\tswitch v := x.(type) \{\n{String.join work}{plainArm}\t}\n\t" ++ invalid)
+    | _ => pure "\treturn x\n"
+end
 
 /-! ## Declarations -/
 
@@ -1654,10 +1874,19 @@ def typeShape (d : TypeDecl) : PM String := do
   | .enum n cs ts =>
     let consts ← cs.mapM fun c => ctorOf n c
     let w := consts.foldl (fun m c => max m c.length) 0
-    -- the value is the JSON string, Lean's name (the codec writes `string(v)`)
-    let lines := (consts.zip cs).map fun (k, c) =>
-      s!"\t{k}{String.ofList (List.replicate (w - k.length + 1) ' ')}{name} = {strLit (enumTag cs ts c)}\n"
-    return docLine name n none ++ s!"type {name} string\n\nconst (\n{String.join lines})\n"
+    -- a struct with an unexported tag: code outside the package cannot make
+    -- a value that is no constructor (`Color("purple")` does not compile),
+    -- and the zero value is the first constructor
+    let lines := (consts.zipIdx).map fun (k, i) =>
+      s!"\t{k}{String.ofList (List.replicate (w - k.length + 1) ' ')}= {name}\{{i}}\n"
+    let tagTy := if cs.length ≤ 256 then "uint8" else if cs.length ≤ 65536 then "uint16" else "uint32"
+    let doc := docLine name n none ++
+      s!"// Its values are the variables below; the zero value is {consts.headD name}.\n"
+    let vars := if cs.isEmpty then "" else s!"\nvar (\n{String.join lines})\n"
+    let str := if cs.isEmpty then "" else
+      s!"\n// String is the constructor's Lean name (its JSON string).\nfunc (v {name}) String() string \{\n" ++
+      s!"\treturn [...]string\{{", ".intercalate (cs.map (strLit ∘ enumTag cs ts))}}[v.tag]\n}\n"
+    return doc ++ s!"type {name} struct\{ tag {tagTy} }\n" ++ vars ++ str
   | .union n ps cs =>
     let marker := "is" ++ name
     let tps := if ps.isEmpty then "" else s!"[{", ".intercalate (ps.map typeVar)}]"
@@ -1681,14 +1910,49 @@ def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
   let ctx ← read
   let locals := collectLocals ctx.types f.body (Std.HashMap.ofList f.params)
   let names := localNames (f.params.map (·.1)) locals
-    (aliasNames ++ unexportedNames ctx.symbols ctx.ctors ctx.module)
+    (aliasNames ++ unexportedNames ctx.symbols ctx.ctors ctx.module ++ ctx.impls.toList.map (·.2))
   modify fun st => { st with freshUsed := [] }
-  withReader (fun c => { c with locals, names, ret := f.ret }) do
+  let deep := ctx.deep.contains f.name
+  -- the depth parameter of a deep function: a name no local has
+  let depthVar := Id.run do
+    let taken := names.toList.map (·.2) ++ aliasNames ++ unexportedNames ctx.symbols ctx.ctors ctx.module
+    let mut d := "depth"
+    let mut k := 2
+    while taken.contains d do
+      d := s!"depth{k}"
+      k := k + 1
+    return d
+  withReader (fun c => { c with locals, names, ret := f.ret, depthVar := if deep then some depthVar else none }) do
     let name ← symbolOf f.name
+    let impl := ctx.impls[f.name]?
     let ps ← f.params.mapM fun (n, t) => return s!"{← lname n} {← ty t}"
+    let pnames ← f.params.mapM fun (n, _) => lname n
+    let retTy ← ty f.ret
+    let tps := typeParams f.typeParams
+    let inst := if f.typeParams.isEmpty then "" else s!"[{", ".intercalate (f.typeParams.map typeVar)}]"
+    let implName := impl.getD name
+    -- a deep function continues on a new goroutine every rt.StackChunk
+    -- calls, and panics with an *rt.DepthError past rt.MaxDepth
+    let prologue ← if !deep then pure "" else do
+      let chunk ← rtName "StackChunk"
+      let args := ", ".intercalate (pnames ++ [s!"{depthVar}+1"])
+      pure (s!"\tif {depthVar}%{chunk} == {chunk}-1 \{\n" ++
+        s!"\t\treturn {← rtName "Deeper"}({depthVar}, func() {retTy} \{ return {implName}{inst}({args}) })\n\t}\n")
     let body ← block f.body 1
-    return docLine name f.name f.source ++
-      s!"func {name}{typeParams f.typeParams}({", ".intercalate ps}) {← ty f.ret} \{\n{body}}\n"
+    let ps' := ps ++ (if deep then [s!"{depthVar} int"] else [])
+    let implDecl := s!"func {implName}{tps}({", ".intercalate ps'}) {retTy} \{\n{prologue}{body}}\n"
+    match impl with
+    | none => return docLine name f.name f.source ++ implDecl
+    | some i =>
+      -- the exported wrapper: check (and copy) the arguments, then run the
+      -- implementation
+      let cp := hasSlice ctx.types true [] f.ret
+      let checks ← (f.params.zip pnames).filterMapM fun ((_, t), p) => do
+        return (← enterE t p cp (strLit p)).map fun e => s!"\t{p} = {e}\n"
+      let call := s!"{i}{inst}({", ".intercalate (pnames ++ (if deep then ["0"] else []))})"
+      return docLine name f.name f.source ++
+        s!"func {name}{tps}({", ".intercalate ps}) {retTy} \{\n{String.join checks}\treturn {call}\n}\n\n" ++
+        s!"// {i} is {name} without the argument checks.\n" ++ implDecl
 
 /-- Print one module (one Go file). -/
 def printModule (m : Module) (ctx : Ctx) : String := Id.run do
@@ -1702,7 +1966,8 @@ def printModule (m : Module) (ctx : Ctx) : String := Id.run do
   let mut aliases : Std.HashMap Name String := {}
   -- an alias is none of the file's own package-level names (a helper
   -- `util` next to an import of package `util`)
-  let mut taken : List String := ["rt", "slices"] ++ unexportedNames ctx.symbols ctx.ctors m.name
+  let mut taken : List String := ["rt", "slices"] ++ unexportedNames ctx.symbols ctx.ctors m.name ++
+    (ctx.impls.toList.filterMap fun (n, i) => if (ctx.symbols[n]?.map (·.module)) == some m.name then some i else none)
   -- nor the locals of the JSON codecs (`codecDecl`)
   let codecLocals := ["v", "out", "j", "path", "o", "c"]
   for mod in mods do
@@ -1716,6 +1981,7 @@ def printModule (m : Module) (ctx : Ctx) : String := Id.run do
     taken := a :: taken
     aliases := aliases.insert mod a
   let (text, st) := ((body taken).run { ctx with aliases }).run {}
+  let text := if st.enterCode.isEmpty then text else text ++ "\n" ++ "\n".intercalate st.enterCode.toList
   let std := if st.usesSlices then ["\t\"slices\"\n"] else []
   let pkgRt := ctx.runtime == .package
   let rtGroup := if st.usesRt && pkgRt then [s!"\t{strLit (Host.goRuntimeModule ++ "/rt")}\n"] else []
@@ -1737,26 +2003,77 @@ def printModule (m : Module) (ctx : Ctx) : String := Id.run do
     s!"// Package {pkgName m.name} is generated from {if m.name == leanFns then "the functions of the Lean module Lean" else s!"the Lean module {m.name}"}.\npackage {pkgName m.name}\n\n"
   return header ++ imports ++ text
 
-/-- Unique package-level names for one module's declarations. -/
+/-- The Go identifier of declaration `n` of module `m` (before
+disambiguation): subscript digits are digits (`P₁` → `P1`), as elsewhere
+they would all be `_` and collide. -/
+def declGoIdent (m n : Name) : String :=
+  let sub (c : Char) : Char :=
+    if c.toNat ≥ 0x2080 && c.toNat ≤ 0x2089 then Char.ofNat (c.toNat - 0x2080 + '0'.toNat) else c
+  let n' := n.components.foldl (init := Name.anonymous) fun acc c => match c with
+    | .str _ s => .str acc (s.map sub)
+    | .num _ k => .num acc k
+    | .anonymous => acc
+  exportName (TS.declIdent m n')
+
+/-- Unique package-level names for one module's declarations, and a
+warning for each name host code sees (types, constructors, `@[leanto]`
+functions, codecs) that is not its plain Go name, naming the Lean
+declarations. Every choice is deterministic (it does not depend on the
+order of declarations): an exported function named like a type is
+`<Name>Fn` (`audit` next to `Audit`: `AuditFn`), a constructor that
+collides `<Type>_<Ctor>` (`Shape_Circle`, next to a type `ShapeCircle`);
+two types or two exported functions that collide (`fooBar`, `foo_bar`)
+are numbered in the order of their Lean names (`FooBar`, `FooBar2`).
+A collision none of these resolve is an error. Declarations host code does
+not call (unexported, or helpers only other generated packages use) are
+numbered. -/
 def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.HashMap (Name × String) String) :
-    Std.HashMap Name Symbol × Std.HashMap (Name × String) String := Id.run do
-  let mut used : Std.HashSet String := {}
+    Std.HashMap Name Symbol × Std.HashMap (Name × String) String × List String × List String := Id.run do
+  -- Go name → the Lean declaration holding it (for messages)
+  let mut used : Std.HashMap String String := {}
   let mut symbols := symbols
   let mut ctors := ctors
-  let uniq (used : Std.HashSet String) (s : String) : String := Id.run do
+  let mut errs : List String := []
+  let mut warns : List String := []
+  let uniq (used : Std.HashMap String String) (s : String) : String := Id.run do
     let mut r := s
     let mut k := 2
     while used.contains r do
       r := s!"{s}{k}"
       k := k + 1
     return r
+  let pkg := pkgDir m.name
+  let clash (what : String) (s : String) (other : String) : String :=
+    s!"error: Go: {what} and {other} would both be `{s}` in package {pkg}; rename one"
   -- a declaration host code does not see, used only in this package, is
   -- unexported
   let vis (n : Name) (s : String) : String := if m.isLocal n then unexport s else s
-  for t in m.types do
-    let s := uniq used (vis t.name (exportName (TS.declIdent m.name t.name)))
-    used := used.insert s
+  let byName {α} (f : α → Name) (xs : List α) : List α :=
+    (xs.toArray.qsort fun a b => (f a).toString < (f b).toString).toList
+  let renamed (what s plain o : String) : String :=
+    s!"warning: Go: {what} is `{s}` in package {pkg}: `{plain}` is {o}"
+  for t in byName TypeDecl.name m.types do
+    let plain := vis t.name (declGoIdent m.name t.name)
+    let mut s := plain
+    let what := s!"type `{t.name}`"
+    if let some o := used[s]? then
+      s := uniq used s
+      if !m.isLocal t.name then warns := warns ++ [renamed what s plain o]
+    used := used.insert s what
     symbols := symbols.insert t.name { module := m.name, ident := s }
+  -- exported (`@[leanto]`) functions keep their names first, then the
+  -- constructors, then everything else
+  let fnName (f : FnDecl) := vis f.name (declGoIdent m.name f.name)
+  for f in byName FnDecl.name (m.fns.filter (·.exported)) do
+    let plain := fnName f
+    let mut s := plain
+    let what := s!"function `{f.name}`"
+    if let some o := used[s]? then
+      if o.startsWith "type" && !used.contains (plain ++ "Fn") then s := plain ++ "Fn"
+      else s := uniq used s
+      warns := warns ++ [renamed what s plain o]
+    used := used.insert s what
+    symbols := symbols.insert f.name { module := m.name, ident := s }
   for t in m.types do
     let tn := (symbols[t.name]?.map (·.ident)).getD ""
     let cs := match t with
@@ -1764,40 +2081,52 @@ def assignNames (m : Module) (symbols : Std.HashMap Name Symbol) (ctors : Std.Ha
       | .union _ _ cs => cs.map (fun (c : Ctor) => c.name)
       | _ => []
     for c in cs do
-      let s := uniq used (tn ++ exportName c)
-      used := used.insert s
+      let what := s!"constructor `{t.name}.{c}`"
+      let mut s := tn ++ exportName c
+      if let some o := used[s]? then
+        let alt := s!"{tn}_{exportName c}"
+        if used.contains alt then
+          errs := errs ++ [clash what s o]
+          s := uniq used s
+        else
+          warns := warns ++ [renamed what alt s o]
+          s := alt
+      used := used.insert s what
       ctors := ctors.insert (t.name, c) s
-  -- exported (`@[leanto]`) functions keep their names first
-  for f in m.fns.filter (·.exported) ++ m.fns.filter (!·.exported) do
-    let s := uniq used (vis f.name (exportName (TS.declIdent m.name f.name)))
-    used := used.insert s
+  for f in m.fns.filter (!·.exported) do
+    let s := uniq used (fnName f)
+    used := used.insert s s!"function `{f.name}`"
     symbols := symbols.insert f.name { module := m.name, ident := s }
-  return (symbols, ctors)
+  return (symbols, ctors, errs, warns)
 
-def goVersion : String := "1.23"
-
-/-- All generated files: (root-relative path, contents). -/
-def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : Bool := true)
-    (runtime : Runtime.RuntimeMode := .file) : Array (String × String) := Id.run do
-  -- Lean's functions in their own internal package (`leanFns`); its types,
-  -- which those functions use, are then shared with it
-  let mods := mods.flatMap fun m =>
+/-- Split Lean's library module: its functions go to their own internal
+package (`leanFns`); its types, which those functions use, are then shared
+with it. -/
+def splitLean (mods : Array Module) : Array Module :=
+  mods.flatMap fun m =>
     if m.name != `Lean || m.fns.isEmpty then #[m] else
     let tys := m.types.map (·.name)
     let shared := m.shared.map fun (n, us) => if tys.contains n then (n, us ++ [leanFns]) else (n, us)
     let shared := shared ++ (tys.filter fun n => !m.shared.any (·.1 == n)).map (·, [leanFns])
     let fnMod := { m with name := leanFns, types := [] }
     if m.types.isEmpty then #[fnMod] else #[{ m with fns := [], shared }, fnMod]
+
+/-- The names of every declaration and codec: symbols, constructors,
+codecs, and the errors and warnings of `assignNames` (and of codecs: a
+codec whose name is taken is `<Type>_Codec`). -/
+def assignAll (mods : Array Module) (codecs : Bool) :
+    Std.HashMap Name Symbol × Std.HashMap (Name × String) String × Std.HashMap Name String ×
+      List String × List String := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut ctors : Std.HashMap (Name × String) String := {}
-  let mut types : Std.HashMap Name TypeDecl := {}
-  let mut fns : Std.HashMap Name FnDecl := {}
+  let mut errs : List String := []
+  let mut warns : List String := []
   for m in mods do
-    let r := assignNames m symbols ctors
-    symbols := r.1
-    ctors := r.2
-    for t in m.types do types := types.insert t.name t
-    for f in m.fns do fns := fns.insert f.name f
+    let (s, c, e, w) := assignNames m symbols ctors
+    symbols := s
+    ctors := c
+    errs := errs ++ e
+    warns := warns ++ w
   -- JSON codecs for every type with no function inside (as in TypeScript)
   let all := mods.toList.flatMap (·.types)
   let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (IR.codecCandidates mods) else {}
@@ -1811,24 +2140,115 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
   -- `<Type>Codec`, unless the package has that name already
   let mut codecNames : Std.HashMap Name String := {}
   for m in mods do
-    let mut used : Std.HashSet String := {}
-    for (_, s) in symbols.toList do
-      if s.module == m.name then used := used.insert s.ident
+    let mut used : Std.HashMap String String := {}
+    for (n, s) in symbols.toList do
+      if s.module == m.name then used := used.insert s.ident s!"`{n}`"
     for t in m.types do
       for (k, c) in ctors.toList do
-        if k.1 == t.name then used := used.insert c
+        if k.1 == t.name then used := used.insert c s!"constructor `{t.name}.{k.2}`"
     for t in m.types do
       if codable.contains t.name then
-        let base := ((symbols[t.name]?).map (·.ident)).getD "X" ++ "Codec"
+        let tn := ((symbols[t.name]?).map (·.ident)).getD "X"
+        let base := tn ++ "Codec"
         let mut c := base
-        let mut k := 2
-        while used.contains c do
-          c := s!"{base}{k}"
-          k := k + 1
-        used := used.insert c
+        if let some o := used[base]? then
+          c := tn ++ "_Codec"
+          if used.contains c then
+            errs := errs ++ [s!"error: Go: the JSON codec of `{t.name}` and {o} would both be `{base}` in package {pkgDir m.name}; rename one"]
+            let mut k := 2
+            while used.contains c do
+              c := s!"{base}{k}"
+              k := k + 1
+          else
+            warns := warns ++ [s!"warning: Go: the JSON codec of `{t.name}` is `{c}` in package {pkgDir m.name}: `{base}` is {o}"]
+        used := used.insert c s!"the JSON codec of `{t.name}`"
         codecNames := codecNames.insert t.name c
+  return (symbols, ctors, codecNames, errs, warns)
+
+/-- Errors and warnings about Go names (`assignNames`), for `leanto gen`
+to print before generating; it stops on an error. -/
+def nameDiagnostics (mods : Array Module) (codecs : Bool := true) : List String × List String :=
+  let (_, _, _, errs, warns) := assignAll (splitLean mods) codecs
+  (errs, warns)
+
+mutual
+/-- The functions `e` calls (lambdas included). -/
+partial def callsOfExpr (acc : Array Name) : IR.Expr → Array Name
+  | .call f as => as.foldl callsOfExpr (acc.push f)
+  | .prim _ as => as.foldl callsOfExpr acc
+  | .apply f as => as.foldl callsOfExpr (callsOfExpr acc f)
+  | .field e _ => callsOfExpr acc e
+  | .construct _ _ fs => fs.foldl (fun a (_, e) => callsOfExpr a e) acc
+  | .lambda _ _ b => callsOfBlock acc b
+  | _ => acc
+
+partial def callsOfBlock (acc : Array Name) (b : List Stmt) : Array Name :=
+  b.foldl (init := acc) fun acc st => match st with
+    | .let_ _ _ e | .var_ _ _ e | .return_ e => callsOfExpr acc e
+    | .assign ts => ts.foldl (fun a (_, e) => callsOfExpr a e) acc
+    | .match_ sc _ arms d =>
+      let acc := arms.foldl (fun a (.mk _ _ b) => callsOfBlock a b) (callsOfExpr acc sc)
+      match d with | some b => callsOfBlock acc b | none => acc
+    | .if_ c t e => callsOfBlock (callsOfBlock (callsOfExpr acc c) t) e
+    | .loop b => callsOfBlock acc b
+    | _ => acc
+end
+
+/-- Is `target` reachable in `graph` from `work`? -/
+partial def reachesFn (graph : Std.HashMap Name (List Name)) (seen : Std.HashSet Name) (work : List Name)
+    (target : Name) : Bool :=
+  match work with
+  | [] => false
+  | n :: rest =>
+    if n == target then true
+    else if seen.contains n then reachesFn graph seen rest target
+    else reachesFn graph (seen.insert n) ((graph.getD n []) ++ rest) target
+
+def goVersion : String := "1.23"
+
+/-- All generated files: (root-relative path, contents). -/
+def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : Bool := true)
+    (runtime : Runtime.RuntimeMode := .file) : Array (String × String) := Id.run do
+  let mods := splitLean mods
+  let (symbols, ctors, codecNames, _, _) := assignAll mods codecs
+  let mut types : Std.HashMap Name TypeDecl := {}
+  let mut fns : Std.HashMap Name FnDecl := {}
+  for m in mods do
+    for t in m.types do types := types.insert t.name t
+    for f in m.fns do fns := fns.insert f.name f
+  -- functions in a cycle of the call graph (lambdas included): what
+  -- Unrecurse and Machine leave recursive runs on the goroutine's stack
+  let callees (f : FnDecl) : List Name := (callsOfBlock #[] f.body).toList.eraseDups
+  let graph : Std.HashMap Name (List Name) := fns.fold (fun g n f => g.insert n (callees f)) {}
+  let mut deep : Std.HashSet Name := {}
+  for (n, cs) in graph.toList do
+    if reachesFn graph {} cs n then deep := deep.insert n
+  -- exported functions that check their arguments or count the depth: a
+  -- wrapper, and the implementation under an unexported name
+  let mut impls : Std.HashMap Name String := {}
+  for m in mods do
+    let mut used : Std.HashSet String := {}
+    for (_, sy) in symbols.toList do
+      if sy.module == m.name then used := used.insert sy.ident
+    for (k, c) in ctors.toList do
+      if (symbols[k.1]?.map (·.module)) == some m.name then used := used.insert c
+    for t in m.types do
+      if let some c := codecNames[t.name]? then used := used.insert c
+    for f in m.fns do
+      if !f.exported then continue
+      let cp := hasSlice types true [] f.ret
+      if !(deep.contains f.name || f.params.any fun (_, t) => enterWork types cp t) then continue
+      let base := unexport ((symbols[f.name]?.map (·.ident)).getD "f")
+      let mut i := base
+      let mut k := 2
+      while used.contains i || keywords.contains i || predeclared.contains i do
+        i := s!"{base}{k}"
+        k := k + 1
+      used := used.insert i
+      impls := impls.insert f.name i
   let files := mods.map fun m =>
-    let ctx : Ctx := { module := m.name, modPath, runtime, symbols, ctors, types, fns, codecNames, mod := m }
+    let ctx : Ctx := { module := m.name, modPath, runtime, symbols, ctors, types, fns, codecNames, mod := m,
+                       impls, deep }
     (s!"{pkgDir m.name}/{pkgName m.name}.go", printModule m ctx)
   if runtime == .package then
     -- the runtime module at leanto's version (its tag `runtime/go/v<version>`)

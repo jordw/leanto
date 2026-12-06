@@ -218,6 +218,11 @@ def gen (mod : Name) (lang : String) (out : System.FilePath) (goModule := "leant
     for e in errs do IO.eprintln e
     if !errs.isEmpty then return 1
     for c in Leanto.Backend.Ruby.fnClashes mods do IO.eprintln c
+  if lang == "go" then
+    let (errs, warns) := Leanto.Backend.Go.nameDiagnostics mods tsCodecs
+    for w in warns do IO.eprintln w
+    for e in errs do IO.eprintln e
+    if !errs.isEmpty then return 1
   let files := match lang with
     | "rb" => pkg Leanto.Backend.Runtime.ruby (Leanto.Backend.Ruby.generate mods tsCodecs mod rbNs)
     | "rs" => pkg Leanto.Backend.Runtime.rust (Leanto.Backend.Rust.generate mod mods tsCodecs)
