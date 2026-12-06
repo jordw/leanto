@@ -627,6 +627,9 @@ then holds at most one such stretch of notes and one copy: O(n), however
 many updates follow. */
 class PMap<K, V> implements ReadonlyMap<K, V> {
   declare readonly [hashMapBrand]: true;
+  /** What host tools that walk own properties see (`assert.deepStrictEqual`,
+  `structuredClone`): see `contentsView`. */
+  readonly contents: object;
   #data: Map<K, V> | null;
   #next: PMap<K, V> | null = null;
   #undo: Undo<K, V> = [];
@@ -638,7 +641,16 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
 
   constructor(data: Map<K, V>) {
     this.#data = data;
+    this.contents = new Proxy(this, contentsView);
     if (!inspectInstalled) installInspect();
+  }
+
+  /** `JSON.stringify`: `[[key, value], …]`, or a set's (every value
+  `undefined`) `[key, …]`, the shapes the generated codecs use (unsorted, and
+  the keys and values as `JSON.stringify` writes them: a `bigint` throws). */
+  toJSON(): unknown[] {
+    const es = [...this.#own()];
+    return es.every(([, v]) => v === undefined) ? es.map(([k]) => k) : es;
   }
 
   static byValue<K, V>(m: PMap<K, V>): boolean {
@@ -764,6 +776,29 @@ class PMap<K, V> implements ReadonlyMap<K, V> {
     return this.entries();
   }
 }
+
+/** A map's entries as host tools see them (TS audit #6). A version's
+entries live in private fields, or only as notes of how to undo a later
+version's updates, so tools that walk own properties saw an object with
+none: `assert.deepStrictEqual` called any two maps equal and
+`structuredClone` gave `{}`. Every map has one own property, `contents`,
+whose value is a `Proxy` with one property, `entries`: a host `Map` with the
+version's entries, made when read. So `deepStrictEqual` (and `deepEqual`)
+compare two maps by their entries, object keys by value, in any order and
+whatever their histories; `structuredClone` throws a `DataCloneError` (a
+`Proxy` cannot be cloned; clone `rt.toMap(m)`) instead of losing the
+entries. A `Proxy` per version costs about 30 ns, and nothing until read
+(docs/findings.md). */
+const contentsView: ProxyHandler<ReadonlyMap<unknown, unknown>> = {
+  get: (m, k) => (k === "entries" ? new Map(m) : undefined),
+  has: (_, k) => k === "entries",
+  ownKeys: () => ["entries"],
+  getOwnPropertyDescriptor: (m, k) =>
+    k === "entries" ? { value: new Map(m), writable: false, enumerable: true, configurable: true } : undefined,
+  set: () => false,
+  defineProperty: () => false,
+  deleteProperty: () => false,
+};
 
 /** Node's `console.log` shows a map's entries. Installed on the first map
 made, not as a method: bundlers keep a class with a computed method name
@@ -908,10 +943,10 @@ export function setEq<K>(a: ReadonlyMap<K, undefined>, b: ReadonlyMap<K, undefin
   return !PMap.some(a, (k) => !b.has(k));
 }
 
-// For host code and its tests. A map from generated code (`PMap`) keeps its
-// entries in private fields, so host tools see an object with no properties:
-// `assert.deepStrictEqual` calls any two such maps equal, `structuredClone`
-// and `JSON.stringify` give `{}`, and it is not `instanceof Map`.
+// For host code and its tests. A map from generated code (`PMap`) is not a
+// `Map` (`instanceof Map` is false); `assert.deepStrictEqual` compares two by
+// their entries (`contentsView`), `JSON.stringify` writes `[[k, v], …]` and
+// `structuredClone` throws (clone `toMap(m)`).
 
 /** Whether `a` and `b` are equal Lean values: numbers, strings, booleans,
 `null`/`undefined` by `===`, arrays element by element, maps and sets by

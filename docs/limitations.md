@@ -251,12 +251,12 @@ hit the first two items below.
   codecs) give wrong results or exceptions inside, not a clear error at the
   boundary. Decode untrusted JSON with the generated codecs, which check
   all of these; `rt.nat`/`rt.int` convert host numbers.
-- **Maps in host tests (TypeScript):** a map from generated code is not a
-  `Map` and keeps its entries private, so `assert.deepStrictEqual` says any
-  two are equal (a test comparing them passes when it should fail), and
-  `structuredClone` and `JSON.stringify` give `{}`. Compare them with
-  `rt.mapEquals` / `rt.valueEquals`, or convert with `rt.toMap`
-  ([typescript.md](typescript.md)).
+- **Maps in host code (TypeScript):** a map from generated code is not a
+  `Map` (`instanceof Map` is false, and it has one own property,
+  `contents`). `assert.deepStrictEqual` compares two by their entries, but
+  `structuredClone` throws a `DataCloneError` (clone `rt.toMap(m)`), and
+  `JSON.stringify` throws on `bigint` keys or values, as for any `bigint`
+  (encode with the generated codecs) ([typescript.md](typescript.md)).
 - **Library functions real code meets often that are rejected** (with a
   located error, never translated approximately): `Nat.gcd`/`lcm`,
   `Nat.log2` (so `Nat.sqrt`), `Nat.pred`, `Int.tdiv`/`tmod`/`fdiv`/`fmod`,
