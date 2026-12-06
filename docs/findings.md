@@ -7,6 +7,23 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **The corpus is incremental (2026-12-06).** bin/corpus caches every
+  step under the SHA-256 of its inputs (corpus/cache.mjs). Measured on 2
+  cores (aarch64): cold, as 4 sequential shards, 596+592+636+634 s; warm
+  with nothing changed 6 s; after a docs-only change 8 s; after a change to
+  one backend's output (Ruby's header comment) 619 s, of which ~42 s rebuild
+  leanto and most of the rest is regenerating all six languages for 170
+  tasks (`leanto gen` is ~0.85 s, nearly all of it importing the
+  environment): only the 161 Ruby verdicts reran. `--no-cache` took 2791 s.
+  The cold-sharded-merged, warm, `--no-cache` and post-backend-change
+  results.json are identical apart from timings and the commit field, and
+  match the committed v0.3.0 results. Two things learned: the leanto
+  executable rebuilt from the same sources is byte-identical (the gen cache,
+  keyed on its bytes, hit after reverting the backend change), so keying on
+  the executable instead of on its sources costs nothing; and the cost floor
+  for any leanto change is the regeneration (~1200 gen runs), not the
+  checkers, so a one-backend rerun needs shards or more cores to get well
+  under 10 minutes.
 - **Generated code is no longer committed (2026-12-06).** The trees under
   `tests/*/gen`, `tests/py/pyonly`, the host projects' and apps' `gen/`, the
   Core IR snapshot and Lean's vectors were 585 files and 386,840 lines, and
