@@ -42,6 +42,8 @@ import Fixtures.HostStepDup
 import Fixtures.MapValues
 import Fixtures.InhabitedDefault
 import Fixtures.MapUpdate
+import Fixtures.NestedFold
+import Fixtures.BookingNames
 
 /-!
 # Fixtures: every test input

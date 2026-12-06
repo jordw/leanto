@@ -333,6 +333,25 @@ def curriedArity (n : Name) : CoreM Nat := do
         return k
   catch _ => return 0
 
+/-- The name a value parameter is generated with. A parameter Lean names
+itself (`x✝`: `def step (s : State) : Event → … | .request … => …`, whose
+`match` takes the event apart; in LCNF `x.63`, where a parameter the user
+named keeps its name, `s`) is named after its type when that is a
+structure or inductive (`event`), so that generated code and the errors of
+its argument checks say what it is; otherwise its binder's. -/
+def paramBinder (binder : Name) (t : Ty) : Name :=
+  let anon := match binder.eraseMacroScopes with
+    | .num (.str .anonymous "x") _ => true
+    | _ => binder.hasMacroScopes && localBase binder == "x"
+  if anon then
+    match t with
+    | .named (.str _ s) _ =>
+      match s.toList with
+      | c :: cs => if c.isAlpha then Name.mkSimple (String.ofList (c.toLower :: cs)) else binder
+      | [] => binder
+    | _ => binder
+  else binder
+
 /-- Classify parameters into type parameters (bound as type variables), erased
 ones and value parameters. -/
 def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
@@ -353,7 +372,7 @@ def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
       modify fun s => { s with erased := s.erased.insert p.fvarId }
     else
       let t ← varTy p.fvarId p.type
-      vps := vps.push (← bind p.fvarId p.binderName t, t)
+      vps := vps.push (← bind p.fvarId (paramBinder p.binderName t) t, t)
   return (tps.toList, vps.toList)
 
 end Leanto.Lower
