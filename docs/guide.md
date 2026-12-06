@@ -126,7 +126,7 @@ What the generated code (and its runtime) needs, for each `--to`:
 | `ts` | Node 18+; tsconfig `"target": "es2020"` or later | `engines` in runtime/ts/package.json; [typescript.md](typescript.md) |
 | `py` | Python 3.12+ (older ones get an `ImportError` on import) | the generated `__init__.py`; `requires-python` in runtime/py/pyproject.toml |
 | `rb` | Ruby 3.2+ | `required_ruby_version` in runtime/rb/leanto-runtime.gemspec |
-| `go` | Go 1.23+ | `go 1.23` in the generated `go.mod` |
+| `go` | Go 1.23+ | `go 1.23` in the generated `go.mod`; [go.md](go.md) |
 | `rs` | Rust 1.88+ | `rust-version = "1.88"` in the generated `Cargo.toml` |
 | `java` | Java 21+ (generated code and the runtime jar) | `--release 21` in runtime/java/pom.xml; [limitations.md](limitations.md) |
 
@@ -412,6 +412,8 @@ fields, so a key with extra properties (a wider host object) is the same
 key. Details: [typescript.md](typescript.md#calling-generated-code).
 
 ### Go: values the host makes
+
+The whole Go API (types, numbers, JSON, layout): [go.md](go.md).
 
 Go cannot express some of Lean's guarantees in types. Generated code
 closes the gaps where Go allows, and checks the rest where host values
