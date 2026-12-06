@@ -124,7 +124,7 @@ What the generated code (and its runtime) needs, for each `--to`:
 | `--to` | Needs | Where it is stated |
 |---|---|---|
 | `ts` | Node 18+; tsconfig `"target": "es2020"` or later | `engines` in runtime/ts/package.json; [typescript.md](typescript.md) |
-| `py` | Python 3.12+ (older ones get an `ImportError` on import) | the generated `__init__.py`; `requires-python` in runtime/py/pyproject.toml |
+| `py` | Python 3.12+ (older ones get an `ImportError` on import) | the generated `__init__.py`; `requires-python` in runtime/py/pyproject.toml; [python.md](python.md) |
 | `rb` | Ruby 3.2+ | `required_ruby_version` in runtime/rb/leanto-runtime.gemspec |
 | `go` | Go 1.23+ | `go 1.23` in the generated `go.mod`; [go.md](go.md) |
 | `rs` | Rust 1.88+ | `rust-version = "1.88"` in the generated `Cargo.toml` |
@@ -574,6 +574,9 @@ no Lean value:
 
 ### Python: values the host makes
 
+The whole Python API (types, constructor classes, codecs and the JSON
+format, state machines, ruff): [python.md](python.md).
+
 Python does not check types at run time, so leanto checks what host code
 passes in, where it enters, and raises `rt.InvalidValueError` (both a
 `ValueError` and a `TypeError`) naming where the bad value was, instead of
@@ -799,7 +802,8 @@ functions; and it costs a `WeakSet` lookup per argument, plus a copy of an
 argument that is itself an array (so in a development build such a
 function is O(n) per call).
 
-In the other languages, keep the loop in Lean when the state is large: a
+In the other languages, keep the loop in Lean when the state is large (what
+one Python `step` costs, part by part: [python.md](python.md#driving-a-state-machine)): a
 `@[leanto]` function over the list of events updates in place
 (docs/costs.md, "Patterns"). Its accumulator may be a structure or a pair
 (`es.foldl (fun (s, out) e => …) (s, #[])`): either way the arrays in it are
