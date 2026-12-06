@@ -1252,7 +1252,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
 def generate (mods : Array Module) (codecs := true) : Array (String × String) := Id.run do
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
   let tids := TS.typeIdents mods
-  let codable := if codecs then Ruby.codableTypes mods else {}
+  let codable := if codecs then IR.codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do

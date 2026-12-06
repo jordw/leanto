@@ -140,21 +140,6 @@ def relRequire (fromPath : String) (toPath : String) : String :=
   let p := String.ofList (toPath.toList.take (toPath.length - 3))
   String.join (List.replicate depth "../") ++ p
 
-/-- The types of `mods` that have a JSON codec (docs/design.md §3.5): all but
-those with a function field and whatever contains one of them (as in
-`TSCodec.codecFiles`). -/
-def codableTypes (mods : Array Module) : Std.HashSet Name := Id.run do
-  let all := mods.toList.flatMap (·.types)
-  let mut ok : Std.HashSet Name := Std.HashSet.ofList (IR.codecCandidates mods)
-  let mut changed := true
-  while changed do
-    changed := false
-    for d in all do
-      if ok.contains d.name && !(TSCodec.fieldTys d).all (TSCodec.codable ok.contains) then
-        ok := ok.erase d.name
-        changed := true
-  return ok
-
 /-- The name of a function before `methodName` and numbering: as TypeScript
 names it, except that a final `?` or `!` stays (Ruby has `valid?` and
 `get!`), and `'` is `_prime` (`get'` → `get_prime`), so that `get`,
@@ -1211,7 +1196,7 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
   let layout : Layout := { lib := if root == `Lean then `Lean else libModule mods root, ns }
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
   let tids := TS.typeIdents mods
-  let codable := if codecs then codableTypes mods else {}
+  let codable := if codecs then IR.codableTypes mods else {}
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   for m in mods do
