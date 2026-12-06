@@ -15,10 +15,10 @@ ELEMS = ["a", "b", "c", "d", "", "é", "𝄞"]
 
 def op(o: dict[str, str]) -> O.Op:
     if o["op"] == "add":
-        return O.Add(replica=int(o["replica"]), elem=o["elem"])
+        return O.OpAdd(replica=int(o["replica"]), elem=o["elem"])
     if o["op"] == "remove":
-        return O.Remove(replica=int(o["replica"]), elem=o["elem"])
-    return O.Merge(dst=int(o["dst"]), src=int(o["src"]))
+        return O.OpRemove(replica=int(o["replica"]), elem=o["elem"])
+    return O.OpMerge(dst=int(o["dst"]), src=int(o["src"]))
 
 
 def test_generated_or_set_reproduces_every_lean_run() -> None:

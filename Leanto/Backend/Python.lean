@@ -10,8 +10,8 @@ Prints Core IR as typed Python 3.12 over native values (docs/design.md §3.3),
 mirroring the TypeScript and Ruby printers: structures are
 `@dataclass(frozen=True, slots=True)` classes built with keywords, enum-like
 inductives are `Literal["a", "b"]` aliases over strings, other inductives are
-one dataclass per constructor plus a `type Shape = Circle | Rect | Empty`
-alias, matched with `match`/`case Circle(r=r)`. `Option` is `T | None`,
+one dataclass per constructor plus a `type Shape = ShapeCircle | ShapeRect | ShapeEmpty`
+alias, matched with `match`/`case ShapeCircle(r=r)` (every constructor class is `<Type><Ctor>`). `Option` is `T | None`,
 `Except` is `rt.Ok`/`rt.Err`, `Prod` is a tuple, `List`/`Array` are
 `tuple[T, ...]`, every integer type is `int`. Generics use PEP 695 syntax.
 One package per output directory: a module per Lean module

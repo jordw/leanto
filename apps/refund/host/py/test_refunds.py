@@ -23,7 +23,7 @@ class World:
 
     def provider_refund(self, payment_id: str, amount_cents: int, idempotency_key: str) -> w.ProviderResult:
         self.keys.append(idempotency_key)
-        return self.script.pop(0) if self.script else w.Accepted(ref=f"pr_{idempotency_key}")
+        return self.script.pop(0) if self.script else w.ProviderResultAccepted(ref=f"pr_{idempotency_key}")
 
     def record_refund(self, refund_id: str, payment_id: str, amount_cents: int, provider_ref: str) -> None:
         p = self.payments[payment_id]
@@ -48,9 +48,9 @@ def save(name: str, trace: Trace) -> None:
 
 
 def test_retried_then_refunded() -> None:
-    world = World(w.Unavailable(), w.Unavailable())
+    world = World(w.ProviderResultUnavailable(), w.ProviderResultUnavailable())
     trace = Trace(request("re_1", 2500))
-    assert refund(world, request("re_1", 2500), trace) == w.Refunded(provider_ref="pr_re_1")
+    assert refund(world, request("re_1", 2500), trace) == w.OutcomeRefunded(provider_ref="pr_re_1")
     assert world.keys == ["re_1", "re_1", "re_1"]
     assert world.slept == [1000, 2000]
     assert world.payments["pay_1"].refunded_cents == 3500
@@ -59,9 +59,9 @@ def test_retried_then_refunded() -> None:
 
 
 def test_given_up() -> None:
-    world = World(w.Unavailable(), w.Unavailable(), w.Unavailable())
+    world = World(w.ProviderResultUnavailable(), w.ProviderResultUnavailable(), w.ProviderResultUnavailable())
     trace = Trace(request("re_1", 2500))
-    assert refund(world, request("re_1", 2500), trace) == w.Failed(reason="the provider was unavailable 3 times")
+    assert refund(world, request("re_1", 2500), trace) == w.OutcomeFailed(reason="the provider was unavailable 3 times")
     assert world.payments["pay_1"].refunded_cents == 1000
     save("given-up", trace)
 
@@ -70,5 +70,5 @@ def test_no_such_payment() -> None:
     world = World()
     trace = Trace(dataclasses.replace(request("re_1", 10), payment_id="pay_404"))
     out = refund(world, dataclasses.replace(request("re_1", 10), payment_id="pay_404"), trace)
-    assert out == w.Rejected(reason="no payment pay_404")
+    assert out == w.OutcomeRejected(reason="no payment pay_404")
     save("no-payment", trace)

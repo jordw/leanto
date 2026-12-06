@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from typing import Protocol
 
-from logic.lean import Await, Done, Leanto_Step, leanto_step_codec
+from logic.lean import Leanto_StepAwait, Leanto_StepDone, Leanto_Step, leanto_step_codec
 from logic.refund import workflow as w
 
 STEP_CODEC = leanto_step_codec(w.state_codec, w.request_codec, w.outcome_codec)
@@ -23,19 +23,19 @@ class Effects(Protocol):
 
 def perform(fx: Effects, q: w.Request) -> w.Response:
     match q:
-        case w.LoadPayment(payment_id=pid):
+        case w.RequestLoadPayment(payment_id=pid):
             return w.ResponsePayment(payment=fx.load_payment(pid))
-        case w.ProviderRefund(payment_id=pid, amount_cents=cents, idempotency_key=key):
+        case w.RequestProviderRefund(payment_id=pid, amount_cents=cents, idempotency_key=key):
             return w.ResponseProvider(result=fx.provider_refund(pid, cents, key))
-        case w.Sleep(ms=ms):
+        case w.RequestSleep(ms=ms):
             fx.sleep(ms)
-            return w.TimerFired()
-        case w.RecordRefund(refund_id=rid, payment_id=pid, amount_cents=cents, provider_ref=ref):
+            return w.ResponseTimerFired()
+        case w.RequestRecordRefund(refund_id=rid, payment_id=pid, amount_cents=cents, provider_ref=ref):
             fx.record_refund(rid, pid, cents, ref)
-            return w.Recorded()
+            return w.ResponseRecorded()
         case w.RequestNotify(customer=customer, message=message):
             fx.email(customer, message)
-            return w.Notified()
+            return w.ResponseNotified()
 
 
 class Trace:
@@ -62,9 +62,9 @@ def refund(fx: Effects, request: w.RefundRequest, trace: Trace | None = None) ->
     while True:
         trace.step(step)
         match step:
-            case Done(result=result):
+            case Leanto_StepDone(result=result):
                 return result
-            case Await(state=state, request=q):
+            case Leanto_StepAwait(state=state, request=q):
                 r = perform(fx, q)
                 trace.response(r)
                 step = w.resume(state, r)

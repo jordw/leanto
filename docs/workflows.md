@@ -55,7 +55,7 @@ process (the Ruby host in apps/refund does this).
 
 The generated `start` and `resume` are ordinary functions; `Step` is a union
 (`Leanto_Step` in TypeScript, `<Module>::LeanLib::Leanto_Step::Await`/`Done` in Ruby,
-`Await`/`Done` in Python). The interpreter is a loop:
+`Leanto_StepAwait`/`Leanto_StepDone` in Python, from the generated `lean.py`). The interpreter is a loop:
 
 ```ts
 let step = start(request);

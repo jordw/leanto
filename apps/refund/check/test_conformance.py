@@ -7,7 +7,7 @@ import json
 import pathlib
 from typing import Any
 
-from logic.lean import Await, leanto_step_codec
+from logic.lean import Leanto_StepAwait, leanto_step_codec
 from logic.refund import workflow as w
 
 STEP = leanto_step_codec(w.state_codec, w.request_codec, w.outcome_codec)
@@ -22,5 +22,5 @@ def test_vectors() -> None:
             assert STEP.encode_value(step) == e["step"], f"vector {i}, step {k}"
             if e["response"] is None:
                 break
-            assert isinstance(step, Await)
+            assert isinstance(step, Leanto_StepAwait)
             step = w.resume(step.state, w.response_codec.decode_value(e["response"]))

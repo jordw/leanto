@@ -176,8 +176,8 @@ def test_structural_recursion_thousands_deep() -> None:
     # Python's default limit (1000) stopped it; Lean runs it
     from gen.fixtures import fuzz as F
 
-    t: F.Tree = F.Leaf()
+    t: F.Tree = F.TreeLeaf()
     for _ in range(50_000):
-        t = F.Node(l=t, v=1, r=F.Leaf())
+        t = F.TreeNode(l=t, v=1, r=F.TreeLeaf())
     s = F.tree_summary(F.TreeIn(t=t))
     assert (s.size, s.sum) == (50_000, 50_000)
