@@ -28,7 +28,9 @@ class BookingNamesTest < Minitest::Test
 
   # The parameter Lean names `x✝` (a `match` on it) is named after its type.
   def test_matched_parameter_is_named_after_its_type
-    assert_equal [%i[req slots], %i[req event]], M.method(:step).parameters
+    # (only the required ones: RBS's runtime checks (lane rbs) wrap the method
+    # in one that also takes *rest, **kw and a block)
+    assert_equal [%i[req slots], %i[req event]], M.method(:step).parameters.select { |k, _| k == :req }
     err = assert_raises(Leanto::Rt::InvalidValueError) { M.step([], 7) }
     assert_equal "leanto: event: expected an Event, got 7", err.message
   end

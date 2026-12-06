@@ -32,15 +32,15 @@ fn rooms_in_a_map_stepped_from_host_code_are_leans() {
             .collect();
         let evs: List<_> = events
             .iter()
-            .map(|e| mk_ev(e[0].clone(), e[1].clone(), e[2].clone(), e[3].clone()))
+            .map(|e| mk_ev(&e[0], e[1].clone(), e[2].clone(), e[3].clone()))
             .collect();
         let mut s = init();
         for e in evs.iter() {
             s = step(s, e.clone());
         }
         assert_eq!(s.n.to_string(), c["n"].as_str().unwrap(), "{at}");
-        assert_eq!(dump_j(dump(s)), c["rooms"], "{at}");
-        assert_eq!(dump_j(dump(run(init(), evs))), c["rooms"], "{at}");
+        assert_eq!(dump_j(dump(&s)), c["rooms"], "{at}");
+        assert_eq!(dump_j(dump(&run(init(), evs))), c["rooms"], "{at}");
         let (mut p, mut q) = (init(), init());
         let mut peeks: Vec<List<Nat>> = vec![];
         let mut keeps: Vec<Map<Nat, Room>> = vec![];
@@ -52,13 +52,13 @@ fn rooms_in_a_map_stepped_from_host_code_are_leans() {
             q = q2;
             keeps.push(m);
         }
-        assert_eq!(dump_j(dump(p)), c["peek"], "{at}");
+        assert_eq!(dump_j(dump(&p)), c["peek"], "{at}");
         let peeks_j: Vec<Value> = peeks
             .iter()
             .map(|l| json!(l.iter().map(|x| x.to_string()).collect::<Vec<_>>()))
             .collect();
         assert_eq!(Value::Array(peeks_j), c["peeks"], "{at}");
-        assert_eq!(dump_j(dump(q)), c["keep"], "{at}");
+        assert_eq!(dump_j(dump(&q)), c["keep"], "{at}");
         let keeps_j: Vec<Value> = keeps.into_iter().map(|m| dump_j(dump_map(m))).collect();
         assert_eq!(Value::Array(keeps_j), c["keeps"], "{at}");
     }
