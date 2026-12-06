@@ -32,20 +32,50 @@ public sealed interface JsonValue {
   record Obj(Map<String, JsonValue> members) implements JsonValue {}
 
   /**
-   * The deepest nesting of arrays and objects {@link #parse} accepts: the codecs recurse once per
-   * level, so a deeper document is rejected (a {@link DecodeError}) before it can overflow the
-   * stack. Every backend has the same limit (docs/limitations.md).
+   * The deepest nesting of arrays and objects {@link #parse} accepts (a {@link DecodeError}
+   * past it), as Go's decoders: parsing is a loop, and a document nested deeper than a thread's
+   * stack allows decodes on a thread of its own with a large stack ({@link Codec#decode}), so a
+   * deep document is rejected, never a {@code StackOverflowError} (docs/limitations.md).
    */
-  int MAX_DEPTH = 512;
+  int MAX_DEPTH = 100_000;
 
   /** Parse JSON text; a {@link DecodeError} at {@code $} names the byte where it is not JSON. */
   static JsonValue parse(String text) {
+    return parseDepth(text).value();
+  }
+
+  /** A parsed document and how deeply its arrays and objects nest. */
+  record Parsed(JsonValue value, int depth) {}
+
+  /** {@link #parse}, and the document's nesting. */
+  static Parsed parseDepth(String text) {
     Parser p = new Parser(utf8(text));
     p.ws();
     JsonValue v = p.value();
     p.ws();
     if (p.i != p.s.length) throw p.fail("trailing input");
-    return v;
+    return new Parsed(v, p.maxDepth);
+  }
+
+  /** How deeply the arrays and objects of JSON text {@code s} (well formed) nest. */
+  static int nesting(CharSequence s) {
+    int d = 0;
+    int max = 0;
+    boolean str = false;
+    for (int k = 0; k < s.length(); k++) {
+      char c = s.charAt(k);
+      if (str) {
+        if (c == '\\') k++;
+        else if (c == '"') str = false;
+      } else if (c == '"') {
+        str = true;
+      } else if (c == '[' || c == '{') {
+        max = Math.max(max, ++d);
+      } else if (c == ']' || c == '}') {
+        d--;
+      }
+    }
+    return max;
   }
 
   /**
@@ -89,6 +119,7 @@ public sealed interface JsonValue {
     private final byte[] s;
     private int i;
     private int depth;
+    private int maxDepth;
 
     private Parser(byte[] s) {
       this.s = s;
@@ -102,6 +133,7 @@ public sealed interface JsonValue {
       if (++depth > MAX_DEPTH) {
         throw new DecodeError("$", "nested too deeply (more than " + MAX_DEPTH + " arrays and objects)");
       }
+      if (depth > maxDepth) maxDepth = depth;
     }
 
     private int peek() {
@@ -120,76 +152,98 @@ public sealed interface JsonValue {
       return v;
     }
 
-    private JsonValue value() {
-      int c = peek();
+    /** An array or object being parsed: its elements, or its members and the pending key. */
+    private static final class Open {
+      final List<JsonValue> xs;
+      final Map<String, JsonValue> kvs;
+      String key;
+
+      Open(boolean array) {
+        xs = array ? new ArrayList<>() : null;
+        kvs = array ? null : new LinkedHashMap<>();
+      }
+
+      JsonValue close() {
+        return xs != null ? new Arr(Collections.unmodifiableList(xs)) : new Obj(Collections.unmodifiableMap(kvs));
+      }
+    }
+
+    /** A scalar, or null when {@code c} opens an array or object. */
+    private JsonValue scalar(int c) {
       if (c == -1) throw fail("unexpected end");
       if (c == 'n') return lit("null", new Null());
       if (c == 't') return lit("true", new Bool(true));
       if (c == 'f') return lit("false", new Bool(false));
       if (c == '"') return new Str(string());
-      if (c == '[') {
-        enter();
-        i++;
-        List<JsonValue> xs = new ArrayList<>();
-        ws();
-        if (peek() == ']') {
-          i++;
-          depth--;
-          return new Arr(Collections.unmodifiableList(xs));
-        }
-        while (true) {
-          ws();
-          xs.add(value());
-          ws();
-          if (peek() == ',') {
-            i++;
-          } else if (peek() == ']') {
-            i++;
-            depth--;
-            return new Arr(Collections.unmodifiableList(xs));
-          } else {
-            throw fail("expected , or ]");
-          }
-        }
-      }
-      if (c == '{') {
-        enter();
-        i++;
-        Map<String, JsonValue> kvs = new LinkedHashMap<>();
-        ws();
-        if (peek() == '}') {
-          i++;
-          depth--;
-          return new Obj(Collections.unmodifiableMap(kvs));
-        }
-        while (true) {
-          ws();
-          if (peek() != '"') throw fail("expected a key");
-          String k = string();
-          // Lean's parser rejects a repeated key (docs/design.md §3.5)
-          if (kvs.containsKey(k)) {
-            StringBuilder q = new StringBuilder();
-            Codecs.str(q, k);
-            throw new DecodeError("$", "duplicate key " + q + " in an object");
-          }
-          ws();
-          if (peek() != ':') throw fail("expected :");
-          i++;
-          ws();
-          kvs.put(k, value());
-          ws();
-          if (peek() == ',') {
-            i++;
-          } else if (peek() == '}') {
-            i++;
-            depth--;
-            return new Obj(Collections.unmodifiableMap(kvs));
-          } else {
-            throw fail("expected , or }");
-          }
-        }
-      }
+      if (c == '[' || c == '{') return null;
       return number();
+    }
+
+    /** The key of an object member and its colon. */
+    private String key(Map<String, JsonValue> kvs) {
+      ws();
+      if (peek() != '"') throw fail("expected a key");
+      String k = string();
+      // Lean's parser rejects a repeated key (docs/design.md §3.5)
+      if (kvs.containsKey(k)) {
+        StringBuilder q = new StringBuilder();
+        Codecs.str(q, k);
+        throw new DecodeError("$", "duplicate key " + q + " in an object");
+      }
+      ws();
+      if (peek() != ':') throw fail("expected :");
+      i++;
+      ws();
+      return k;
+    }
+
+    /** A value, with an explicit stack of the open arrays and objects (no recursion). */
+    private JsonValue value() {
+      ArrayList<Open> stack = new ArrayList<>();
+      while (true) {
+        // a value starts here
+        int c = peek();
+        JsonValue v = scalar(c);
+        if (v == null) {
+          enter();
+          i++;
+          Open o = new Open(c == '[');
+          ws();
+          int end = c == '[' ? ']' : '}';
+          if (peek() == end) {
+            i++;
+            depth--;
+            v = o.close();
+          } else {
+            if (o.kvs != null) o.key = key(o.kvs);
+            else ws();
+            stack.add(o);
+            continue;
+          }
+        }
+        // v is complete: add it to the innermost open container, closing those that end
+        while (true) {
+          if (stack.isEmpty()) return v;
+          Open o = stack.getLast();
+          if (o.xs != null) o.xs.add(v);
+          else o.kvs.put(o.key, v);
+          ws();
+          int end = o.xs != null ? ']' : '}';
+          if (peek() == ',') {
+            i++;
+            if (o.kvs != null) o.key = key(o.kvs);
+            else ws();
+            break;
+          } else if (peek() == end) {
+            i++;
+            depth--;
+            stack.removeLast();
+            v = o.close();
+          } else {
+            throw fail(o.xs != null ? "expected , or ]" : "expected , or }");
+          }
+        }
+      }
     }
 
     private int digits() {

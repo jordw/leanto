@@ -407,13 +407,13 @@ class CodecTest {
 
   @Test
   void deeplyNestedJsonIsADecodeErrorNotAStackOverflow() {
-    String tooDeep = "$: nested too deeply (more than 512 arrays and objects)";
-    // 512 levels decode; 513 do not
-    assertEquals(255, depth(Trees.Tree.CODEC.decode(deepTree(255))));
-    assertEquals(tooDeep, err(Trees.Tree.CODEC, deepTree(256)));
+    String tooDeep = "$: nested too deeply (more than 100000 arrays and objects)";
+    // 100,000 levels decode (on a large stack past 200); 100,001 do not
+    assertEquals(49_999, depth(Trees.Tree.CODEC.decode(deepTree(49_999))));
+    assertEquals(tooDeep, err(Trees.Tree.CODEC, deepTree(50_000)));
     assertEquals("$[0]: expected a Nat as a string of decimal digits, got an array",
-        err(Codecs.list(Codecs.NAT), "[".repeat(512) + "]".repeat(512)));
-    for (int n : new int[] {513, 10_000, 100_000}) {
+        err(Codecs.list(Codecs.NAT), "[".repeat(100_000) + "]".repeat(100_000)));
+    for (int n : new int[] {100_001, 1_000_000}) {
       assertEquals(tooDeep, err(Codecs.list(Codecs.NAT), "[".repeat(n) + "]".repeat(n)));
       assertEquals(tooDeep, err(Codecs.UNIT, "{\"a\":".repeat(n) + "null" + "}".repeat(n)));
       assertEquals(tooDeep, err(Trees.Tree.CODEC, deepTree(n)));

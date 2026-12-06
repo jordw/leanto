@@ -1514,6 +1514,43 @@ def erasedRequirements (n : Name) : CoreM (List String) := do
         return out.toList
   catch _ => return []
 
+/-- How many value parameters at the end of `n`'s signature are in its
+result type, bound by a `fun` the definition writes (`def adder (k : Nat) :
+Nat → Nat := fun x => x + k`: one, so `adder k` is the function), read from
+the binder names: the elaborator names an arrow's binder `a` in the
+`_internal` macro scope (a `(_ : Nat)` before the colon has its own module's
+scope), and a `fun x` keeps the name `x`. A definition by pattern matching
+(`def f : Nat → Nat | 0 => …`) binds them with hygienic names: 0, it is a
+function of those parameters as usual. Also 0 when one of them is not an
+explicit value (a proof, a type, an instance: erased, so the count would
+not match `params`). -/
+def curriedArity (n : Name) : CoreM Nat := do
+  let some ci := (← getEnv).find? n | return 0
+  try
+    Meta.MetaM.run' do
+      Meta.forallTelescope ci.type fun xs _ => do
+        let mut k := 0
+        for x in xs.reverse do
+          let d ← x.fvarId!.getDecl
+          let arrow := d.userName.hasMacroScopes && (extractMacroScopes d.userName).ctx == `_internal
+          if !arrow then break
+          let t ← instantiateMVars d.type
+          if !d.binderInfo.isExplicit || (← Meta.isProp t) || t.isSort || (t.isForall && t.getForallBody.isSort) then
+            return 0
+          k := k + 1
+        if k == 0 then return 0
+        -- the definition's own `fun`s, with the names written
+        let some v := ci.value? | return 0
+        let rec lams (e : Expr) (acc : Array Name) : Array Name := match e with
+          | .lam b _ body _ => lams body (acc.push b)
+          | .mdata _ e => lams e acc
+          | _ => acc
+        let names := lams v #[]
+        if names.size < xs.size then return 0
+        if (names.extract (xs.size - k) xs.size).any (·.hasMacroScopes) then return 0
+        return k
+  catch _ => return 0
+
 /-- Classify parameters into type parameters (bound as type variables), erased
 ones and value parameters. -/
 def lowerParams (ps : Array (Param .pure)) (key : Array (Option Expr) := #[]) :
@@ -3001,7 +3038,9 @@ def lowerFnAt (stage : Leanto.Lcnf.Stage) (n : Name) (exported : Bool)
     let body := if st.loops then Leanto.IR.cursorize vps st.used [Stmt.loop body] else body
     let doc ← Lean.findDocString? (← getEnv) n
     let requires ← if exported then erasedRequirements n else pure []
-    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported, doc, requires }
+    let curried ← if exported && inst.isNone then curriedArity n else pure 0
+    let f : FnDecl := { name := n, typeParams := tps ++ xtps.toList, params := vps, ret, body, source := ← sourceLoc? n, exported, doc, requires,
+                        curried := min curried vps.length }
     -- non-tail self recursion: a loop with explicit stacks (Leanto/Unrecurse.lean)
     let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
       match st.tys[id]? with | some t => m.insert v t | none => m

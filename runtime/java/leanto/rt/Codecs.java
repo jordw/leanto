@@ -121,6 +121,24 @@ public final class Codecs {
     return s.append(']').toString();
   }
 
+  /** {@code c}'s value of {@code j}, step {@code step} of the value at {@code path}. */
+  private static <T> T decodeAt(Codec<T> c, JsonValue j, String path, String step) {
+    try {
+      return c.decodeValue(j, path);
+    } catch (DecodeError e) {
+      throw e.within(step);
+    }
+  }
+
+  /** {@code c}'s value of {@code j}, element {@code i} of the array at {@code path}. */
+  private static <T> T decodeAt(Codec<T> c, JsonValue j, String path, int i) {
+    try {
+      return c.decodeValue(j, path);
+    } catch (DecodeError e) {
+      throw e.within("[" + i + "]");
+    }
+  }
+
   private static <T> Codec<T> nullable(Codec<T> c) {
     return new Codec<T>() {
       @Override
@@ -315,7 +333,7 @@ public final class Codecs {
         (j, path) -> {
           if (!(j instanceof JsonValue.Arr(List<JsonValue> xs))) throw expected(path, "an array", j);
           List<A> out = new ArrayList<>(xs.size());
-          for (int i = 0; i < xs.size(); i++) out.add(a.decodeValue(xs.get(i), path + "[" + i + "]"));
+          for (int i = 0; i < xs.size(); i++) out.add(decodeAt(a, xs.get(i), path, i));
           return Rt.frozen(out);
         });
   }
@@ -383,8 +401,8 @@ public final class Codecs {
           Map<String, JsonValue> o = decodeObject(j, path, what);
           // exactly one of the two (docs/design.md §3.5)
           if (o.containsKey("ok") && o.containsKey("error")) throw expected(path, what, j);
-          if (o.containsKey("ok")) return new Result.Ok<E, A>(a.decodeValue(o.get("ok"), keyPath(path, "ok")));
-          if (o.containsKey("error")) return new Result.Err<E, A>(e.decodeValue(o.get("error"), keyPath(path, "error")));
+          if (o.containsKey("ok")) return new Result.Ok<E, A>(decodeAt(a, o.get("ok"), path, ".ok"));
+          if (o.containsKey("error")) return new Result.Err<E, A>(decodeAt(e, o.get("error"), path, ".error"));
           throw expected(path, what, j);
         });
   }
@@ -401,8 +419,8 @@ public final class Codecs {
         },
         (j, path) -> {
           if (j instanceof JsonValue.Arr(List<JsonValue> xs) && xs.size() == 2) {
-            A x = a.decodeValue(xs.get(0), path + "[0]");
-            return new Pair<>(x, b.decodeValue(xs.get(1), path + "[1]"));
+            A x = decodeAt(a, xs.get(0), path, 0);
+            return new Pair<>(x, decodeAt(b, xs.get(1), path, 1));
           }
           throw expected(path, "a pair (an array of 2 elements)", j);
         });
@@ -443,12 +461,15 @@ public final class Codecs {
           if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array of [key, value] pairs", j);
           HashMap<K, V> m = new HashMap<>();
           for (int i = 0; i < es.size(); i++) {
-            String p = path + "[" + i + "]";
             if (!(es.get(i) instanceof JsonValue.Arr(List<JsonValue> kv) && kv.size() == 2)) {
-              throw expected(p, "a [key, value] pair", es.get(i));
+              throw expected(path, "a [key, value] pair", es.get(i)).within("[" + i + "]");
             }
-            K x = k.decodeValue(kv.get(0), p + "[0]");
-            m.put(x, v.decodeValue(kv.get(1), p + "[1]"));
+            try {
+              K x = decodeAt(k, kv.get(0), path, 0);
+              m.put(x, decodeAt(v, kv.get(1), path, 1));
+            } catch (DecodeError e) {
+              throw e.within("[" + i + "]");
+            }
           }
           if (m.size() != es.size()) throw new DecodeError(path, "duplicate key in a map");
           return PMap.of(m);
@@ -470,7 +491,7 @@ public final class Codecs {
         (j, path) -> {
           if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array (a set)", j);
           HashMap<K, Unit> m = new HashMap<>();
-          for (int i = 0; i < es.size(); i++) m.put(k.decodeValue(es.get(i), path + "[" + i + "]"), Unit.UNIT);
+          for (int i = 0; i < es.size(); i++) m.put(decodeAt(k, es.get(i), path, i), Unit.UNIT);
           if (m.size() != es.size()) throw new DecodeError(path, "duplicate element in a set");
           return PMap.of(m);
         });
@@ -491,7 +512,11 @@ public final class Codecs {
   public static <T> T decodeField(Map<String, JsonValue> o, String path, String key, Codec<T> c) {
     JsonValue v = o.get(key);
     if (v == null) throw new DecodeError(path, "missing field \"" + key + "\"");
-    return c.decodeValue(v, keyPath(path, key));
+    try {
+      return c.decodeValue(v, path);
+    } catch (DecodeError e) {
+      throw e.within(keyPath("", key));
+    }
   }
 
   private static String constructors(String type, String[] tags) {
@@ -514,7 +539,7 @@ public final class Codecs {
   public static int decodeTag(Map<String, JsonValue> o, String path, String type, String... tags) {
     JsonValue t = o.get("tag");
     int i = indexOf(t, tags);
-    if (i < 0) throw expected(keyPath(path, "tag"), constructors(type, tags), t);
+    if (i < 0) throw expected(path, constructors(type, tags), t).within(".tag");
     return i;
   }
 
