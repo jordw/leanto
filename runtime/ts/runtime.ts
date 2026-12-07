@@ -2326,22 +2326,28 @@ export class WorkflowRecorder<I, S, R, P, A> {
 
 // ---- Float (IEEE-754 binary64, Lean's `Float`): a JS `number`. ----
 
-// A shared buffer: the functions below are synchronous and single-threaded.
-const f64Bytes = new ArrayBuffer(8);
-const f64View = new DataView(f64Bytes);
+// A shared buffer for the bit conversions, allocated on first use (the
+// functions are synchronous and single-threaded). Not a module-level new,
+// so a bundler's tree-shaking sees no side effect.
+let f64View: DataView | undefined;
+function f64Bits(): DataView {
+  return f64View ?? (f64View = new DataView(new ArrayBuffer(8)));
+}
 
 /** `Float.ofBits`: the double with the given IEEE-754 bits. */
 export function floatFromBits(bits: bigint): number {
-  f64View.setBigUint64(0, BigInt.asUintN(64, bits));
-  return f64View.getFloat64(0);
+  const v = f64Bits();
+  v.setBigUint64(0, BigInt.asUintN(64, bits));
+  return v.getFloat64(0);
 }
 
 /** `Float.toBits`: the IEEE-754 bits of the double, as a `bigint`. A NaN's
 payload is kept, as Lean's `Float.toBits` would (all NaN bit patterns are
 propositionally equal to `Float.nan`, so no code can tell them apart). */
 export function floatToBits(x: number): bigint {
-  f64View.setFloat64(0, x);
-  return f64View.getBigUint64(0);
+  const v = f64Bits();
+  v.setFloat64(0, x);
+  return v.getBigUint64(0);
 }
 
 /** `Float.toString`: C's `%f` — six decimals of the exact binary value,

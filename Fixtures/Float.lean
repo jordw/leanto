@@ -15,6 +15,16 @@ namespace Fixtures.Float
 
 open Fixtures.Replay
 
+/-- `0.0 / 0.0` (a `NaN`): a def, because every suite term printing a literal
+`x / x` compiles to an identical operand pair in every language, which Java's
+Error Prone rejects (`IdentityBinaryExpression`); `Float.nan`/`inf` fold to
+their bit patterns. -/
+@[leanto] def nan : Float := _root_.Float.nan
+/-- `1.0 / 0.0` (`+Inf`). -/
+@[leanto] def inf : Float := _root_.Float.inf
+/-- `-(1.0 / 0.0)` (`-Inf`). -/
+@[leanto] def negInf : Float := -_root_.Float.inf
+
 @[leanto] def add (a b : Float) : Float := a + b
 @[leanto] def sub (a b : Float) : Float := a - b
 @[leanto] def mul (a b : Float) : Float := a * b

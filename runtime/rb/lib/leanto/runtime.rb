@@ -1634,11 +1634,23 @@ module Leanto
     end
 
     # `Float.ofNat`/`Nat.toFloat`, `Float.ofInt`, `UInt64.toFloat`…: the
-    # nearest double, ties to even (`Integer#to_f`); beyond the range, `±Inf`.
-    def self.float_of_nat(n) = n.to_f
-    def self.float_of_int(n) = n.to_f
-    def self.float_from_u64(n) = n.to_f
-    def self.float_from_i64(n) = n.to_f
+    # nearest double, ties to even (`Integer#to_f`); beyond the range, `±Inf`
+    # (Ruby 3.4 warns on the overflow, so it is handled first).
+    def self.float_of_nat(n)
+      return Float::INFINITY if n > Float::MAX
+
+      n.to_f
+    end
+
+    def self.float_of_int(n)
+      return Float::INFINITY if n > Float::MAX
+      return -Float::INFINITY if n < -Float::MAX
+
+      n.to_f
+    end
+
+    def self.float_from_u64(n) = (n > Float::MAX ? Float::INFINITY : n.to_f)
+    def self.float_from_i64(n) = (n > Float::MAX ? Float::INFINITY : (n < -Float::MAX ? -Float::INFINITY : n.to_f))
     def self.float_from_u32(n) = n.to_f
     def self.float_from_i32(n) = n.to_f
     def self.float_from_u16(n) = n.to_f
@@ -1711,16 +1723,26 @@ module Leanto
     def self.negative_zero?(x) = x.zero? && (1.0 / x).negative?
 
     # `Float.floor`/`ceil`/`round`/`trunc` return Floats here (Ruby's
-    # `Float#floor` gives an Integer and raises on `±Inf`; C's return the
-    # argument's rounding, `±Inf` included).
-    def self.float_floor(x) = x.finite? ? x.floor.to_f : x
-    def self.float_ceil(x) = x.finite? ? x.ceil.to_f : x
+    # `Float#floor` gives an Integer, loses `-0.0` and raises on `±Inf`; C's
+    # return the argument's rounding, `±0.0` and `±Inf` included).
+    def self.float_floor(x) = finite_round(x, :floor)
+    def self.float_ceil(x) = finite_round(x, :ceil)
     # C `round`: half away from zero (Ruby's `Float#round` does that too,
     # for a finite value).
-    def self.float_round(x) = x.finite? ? x.round.to_f : x
-    def self.float_trunc(x) = x.finite? ? x.truncate.to_f : x
+    def self.float_round(x) = finite_round(x, :round)
+    def self.float_trunc(x) = finite_round(x, :truncate)
+    def self.finite_round(x, m)
+      return x if x.nan? || x.infinite? || x.zero?
+
+      x.public_send(m).to_f
+    end
     def self.float_abs(x) = x.abs
-    def self.float_sqrt(x) = Math.sqrt(x)
+    def self.float_sqrt(x) = x.negative? ? Float::NAN : Math.sqrt(x)
+    def self.float_is_nan(x) = x.nan?
+    def self.float_is_inf(x) = x.infinite? != nil
+    def self.float_is_finite(x) = x.finite?
+    def self.float_of_bits(b) = f64_from_bits(b)
+    def self.float_to_bits(x) = f64_to_bits(x)
 
     # `Float.pow`: C `pow` (Ruby's `**` on `Float` is C `pow`, and a result
     # exactly ±1 for a `±1` base with any exponent, `NaN`/`±Inf` included).

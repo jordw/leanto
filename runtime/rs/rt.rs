@@ -3639,7 +3639,45 @@ pub fn float_to_string(x: f64) -> String {
     format!("{}{}.{}", if neg { "-" } else { "" }, a, b)
 }
 
+/// `Float.minimum`/`Float.maximum`: IEEE 754-2019 (NaN propagates,
+/// `-0 < +0`). Rust's `f64::min`/`max` return the non-NaN operand instead.
+pub fn float_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        return f64::NAN;
+    }
+    if a == b {
+        if a == 0.0 {
+            return if a.is_sign_negative() || b.is_sign_negative() { -0.0 } else { 0.0 };
+        }
+        return a;
+    }
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+/// `Float.maximum` (see `float_min`).
+pub fn float_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        return f64::NAN;
+    }
+    if a == b {
+        if a == 0.0 {
+            return if a.is_sign_negative() && b.is_sign_negative() { -0.0 } else { 0.0 };
+        }
+        return a;
+    }
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
 /// `Float.ofNat`/`Nat.toFloat`: the nearest double, ties to even.
+#[cfg(feature = "bigint")]
 pub fn float_of_nat(n: Nat) -> f64 {
     match n.to_u64() {
         Some(x) => x as f64,
@@ -3648,6 +3686,7 @@ pub fn float_of_nat(n: Nat) -> f64 {
 }
 
 /// `Float.ofInt`.
+#[cfg(feature = "bigint")]
 pub fn float_of_int(n: Int) -> f64 {
     match n.to_i64() {
         Some(x) => x as f64,
@@ -3672,6 +3711,7 @@ pub fn float_of_int(n: Int) -> f64 {
 /// path (`m ≥ 2^53` or `e > 22`) is a correctly rounded decimal parse
 /// (`f64::from_str`, C `strtod`), which is what Lean's
 /// `Float.Model.ofScientific` specifies.
+#[cfg(feature = "bigint")]
 pub fn float_of_scientific(m: &Nat, s: bool, e: &Nat) -> f64 {
     let mf = float_of_nat(m.clone());
     let ef = float_of_nat(e.clone());

@@ -2091,8 +2091,14 @@ func (*HashMap[K, V]) UnmarshalJSON([]byte) error { return noEncodingJSON("Map")
 // Float64FromBits is Float.ofBits: the double with the given IEEE-754 bits.
 func Float64FromBits(bits uint64) float64 { return math.Float64frombits(bits) }
 
+// FloatOfBits is the same, under the primitive's name.
+func FloatOfBits(bits uint64) float64 { return math.Float64frombits(bits) }
+
 // Float64ToBits is Float.toBits: the IEEE-754 bits (a NaN's payload kept, as in Lean).
 func Float64ToBits(x float64) uint64 { return math.Float64bits(x) }
+
+// FloatToBits is the same, under the primitive's name.
+func FloatToBits(x float64) uint64 { return math.Float64bits(x) }
 
 // FloatToString is Float.toString: C's %f — six decimals of the exact binary
 // value, rounding half to even; NaN, inf, -inf, -0.000000 for -0.0. Go's
@@ -2137,9 +2143,10 @@ func FloatToString(x float64) string {
 		q = N.Lsh(N, uint(K))
 	} else {
 		d := -K
-		q = N.Rsh(N, uint(d))
+		// `r` first: `N` is consumed by the shift
 		r := new(big.Int).Set(N)
 		r = r.And(r, new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), uint(d)), big.NewInt(1)))
+		q = N.Rsh(N, uint(d))
 		t := new(big.Int).Mul(big.NewInt(2), r)
 		cmp := t.Cmp(new(big.Int).Lsh(big.NewInt(1), uint(d)))
 		if cmp > 0 || (cmp == 0 && q.Bit(0) == 1) {
@@ -2198,9 +2205,9 @@ func FloatToUint(x float64, bits uint) uint64 {
 	return uint64(x)
 }
 
-func FloatToUint8(x float64) uint64  { return FloatToUint(x, 8) }
-func FloatToUint16(x float64) uint64 { return FloatToUint(x, 16) }
-func FloatToUint32(x float64) uint64 { return FloatToUint(x, 32) }
+func FloatToUint8(x float64) uint8   { return uint8(FloatToUint(x, 8)) }
+func FloatToUint16(x float64) uint16 { return uint16(FloatToUint(x, 16)) }
+func FloatToUint32(x float64) uint32 { return uint32(FloatToUint(x, 32)) }
 func FloatToUint64(x float64) uint64 { return FloatToUint(x, 64) }
 
 // FloatToInt8…FloatToInt64: truncate toward zero; NaN becomes 0; the range
@@ -2225,9 +2232,9 @@ func FloatToInt(x float64, bits uint) int64 {
 	return int64(x)
 }
 
-func FloatToInt8(x float64) int64  { return FloatToInt(x, 8) }
-func FloatToInt16(x float64) int64 { return FloatToInt(x, 16) }
-func FloatToInt32(x float64) int64 { return FloatToInt(x, 32) }
+func FloatToInt8(x float64) int8   { return int8(FloatToInt(x, 8)) }
+func FloatToInt16(x float64) int16 { return int16(FloatToInt(x, 16)) }
+func FloatToInt32(x float64) int32 { return int32(FloatToInt(x, 32)) }
 func FloatToInt64(x float64) int64 { return FloatToInt(x, 64) }
 
 // FloatOfScientific is Float.ofScientific m s e: m×10^e with the decimal
@@ -2281,6 +2288,10 @@ func FloatSqrt(x float64) float64 { return math.Sqrt(x) }
 func FloatNeg(x float64) float64 { return -x }
 
 // FloatIsNaN/FloatIsInf/FloatIsFinite.
-func FloatIsNaN(x float64) bool    { return math.IsNaN(x) }
+func FloatIsNaN(x float64) bool { return math.IsNaN(x) }
+
+// The primitive's name for the generated code: `float_is_nan` → `FloatIsNan`.
+func FloatIsNan(x float64) bool { return math.IsNaN(x) }
+
 func FloatIsInf(x float64) bool    { return math.IsInf(x, 0) }
 func FloatIsFinite(x float64) bool { return !math.IsInf(x, 0) && !math.IsNaN(x) }

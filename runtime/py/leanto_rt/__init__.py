@@ -2800,7 +2800,7 @@ _MASK_F = (1 << 52) - 1  # the mantissa's 52 bits
 
 def f64_from_bits(bits: int) -> float:
     """`Float.ofBits`: the double with the given IEEE-754 bits."""
-    return _struct.unpack(">d", bits.to_bytes(8, "big"))[0]
+    return float(_struct.unpack(">d", bits.to_bytes(8, "big"))[0])
 
 
 def f64_to_bits(x: float) -> int:
@@ -2851,11 +2851,19 @@ def float_to_string(x: float) -> str:
 
 def float_of_nat(n: int) -> float:
     """`Float.ofNat`/`Nat.toFloat`, `Float.ofInt`, `UInt64.toFloat`…: the
-    nearest double, ties to even; beyond the range, `±Inf`."""
-    return float(n)
+    nearest double, ties to even; beyond the range, `±Inf` (Python's `float`
+    of a huge int raises `OverflowError`)."""
+    try:
+        return float(n)
+    except OverflowError:
+        return math.inf
 
 
-float_of_int = float_of_nat
+def float_of_int(n: int) -> float:
+    try:
+        return float(n)
+    except OverflowError:
+        return math.inf if n > 0 else -math.inf
 float_from_u64 = float_of_nat
 float_from_i64 = float_of_nat
 float_from_u32 = float_of_nat
@@ -2966,7 +2974,9 @@ def float_abs(x: float) -> float:
 
 
 def float_sqrt(x: float) -> float:
-    return math.sqrt(x)
+    """`Float.sqrt`: C's `sqrt` (Python's `math.sqrt` raises on a negative;
+    C's returns `NaN`)."""
+    return math.nan if x < 0 else math.sqrt(x)
 
 
 def float_neg(x: float) -> float:
@@ -2982,7 +2992,9 @@ def float_min(a: float, b: float) -> float:
         if a == 0:
             return -0.0 if (math.copysign(1.0, a) < 0 or math.copysign(1.0, b) < 0) else 0.0
         return a
-    return a if a < b else b
+    if a < b:
+        return a
+    return b
 
 
 def float_max(a: float, b: float) -> float:
@@ -2993,13 +3005,22 @@ def float_max(a: float, b: float) -> float:
         if a == 0:
             return -0.0 if (math.copysign(1.0, a) < 0 and math.copysign(1.0, b) < 0) else 0.0
         return a
-    return a if a > b else b
+    if a > b:
+        return a
+    return b
 
 
 def float_pow(x: float, y: float) -> float:
-    """`Float.pow`: C `pow` (Python's `**` on floats, whose edge cases match
-    C99's: `±1` to any power is `1`)."""
-    return x**y
+    """`Float.pow`: C `pow`. Python's `math.pow` raises where C returns a
+    value: on `0 ** negative` and on overflow (C gives `±Inf`)."""
+    if x == 0 and y < 0:
+        return math.copysign(math.inf, x)  # `-0 ** -odd` is -Inf
+    try:
+        return math.pow(x, y)
+    except OverflowError:
+        # the sign: `-2^odd` is negative, the rest positive
+        r = math.inf
+        return -r if x < 0 and y % 2 == 1 else r
 
 
 def float_add(a: float, b: float) -> float:
@@ -3015,7 +3036,14 @@ def float_mul(a: float, b: float) -> float:
 
 
 def float_div(a: float, b: float) -> float:
-    return a / b
+    """`Float.div`: IEEE division by zero (Python's `/` raises
+    `ZeroDivisionError`; C's gives `±Inf`, or `NaN` for `0/0`)."""
+    if b != 0:
+        return a / b
+    if a == 0:
+        return math.nan
+    r = math.copysign(math.inf, a)
+    return -r if math.copysign(1.0, b) < 0 else r
 
 
 def float_eq(a: float, b: float) -> bool:

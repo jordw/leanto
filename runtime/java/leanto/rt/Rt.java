@@ -1635,6 +1635,11 @@ public final class Rt {
   // ---- Float (IEEE-754 binary64, Lean's {@code Float}): a Java {@code double}. ----
 
   /** {@code Float.ofBits}: the double with the given IEEE-754 bits. */
+  public static double floatOfBits(long bits) {
+    return Double.longBitsToDouble(bits);
+  }
+
+  /** `Float.ofBits`, as the codecs' decoder calls it. */
   public static double floatFromBits(long bits) {
     return Double.longBitsToDouble(bits);
   }
@@ -1724,58 +1729,62 @@ public final class Rt {
     return (byte) n;
   }
 
-  /** {@code Float.toUInt8}…{@code Float.toUInt64}: truncate toward zero; {@code NaN} and
-   * negative values become {@code 0}; the range clamps to {@code 2^bits - 1} (Lean's C runtime). */
-  public static BigInteger floatToUint(double x, int bits) {
-    if (Double.isNaN(x) || x <= 0) return BigInteger.ZERO;
-    BigInteger bound = BigInteger.ONE.shiftLeft(bits);
-    if (x >= bound.doubleValue()) return bound.subtract(BigInteger.ONE);
-    if (bits == 64 && x >= 0x1p63) {
-      // the truncated value is not a `long`: `2^63 + (x - 2^63)`
-      return BigInteger.valueOf(0x8000000000000000L).add(BigInteger.valueOf((long) (x - 0x1p63)));
+  /** `Float.toUInt8`…{@code Float.toUInt64}: truncate toward zero; {@code NaN} and
+   * negative values become {@code 0}; the range clamps to {@code 2^bits - 1} (Lean's C runtime).
+   * The result is a {@code long}: the truncated integer's low bits (a {@code UInt64} of
+   * {@code 2^63} or more is a negative {@code long}, as Java's codecs and the other runtimes
+   * represent it). */
+  public static long floatToUint(double x, int bits) {
+    if (Double.isNaN(x) || x <= 0) return 0;
+    if ((bits == 64 && x >= 0x1p64) || (bits < 64 && x >= (double) (1L << bits))) {
+      return -1L >>> (64 - bits); // 2^bits - 1
     }
-    return BigInteger.valueOf((long) x);
+    if (bits == 64 && x >= 0x1p63) {
+      // the truncated value is 2^63 + (x - 2^63): a negative long
+      return (long) (x - 0x1p63) + Long.MIN_VALUE;
+    }
+    return (long) x;
   }
 
-  public static BigInteger floatToUint8(double x) {
+  public static long floatToUint8(double x) {
     return floatToUint(x, 8);
   }
 
-  public static BigInteger floatToUint16(double x) {
+  public static long floatToUint16(double x) {
     return floatToUint(x, 16);
   }
 
-  public static BigInteger floatToUint32(double x) {
+  public static long floatToUint32(double x) {
     return floatToUint(x, 32);
   }
 
-  public static BigInteger floatToUint64(double x) {
+  public static long floatToUint64(double x) {
     return floatToUint(x, 64);
   }
 
   /** {@code Float.toInt8}…{@code Float.toInt64}: truncate toward zero; {@code NaN} becomes
    * {@code 0}; the range clamps to {@code ±2^(bits-1)}. */
-  public static BigInteger floatToInt(double x, int bits) {
-    if (Double.isNaN(x)) return BigInteger.ZERO;
-    BigInteger hi = BigInteger.ONE.shiftLeft(bits - 1);
-    if (x >= hi.doubleValue()) return hi.subtract(BigInteger.ONE);
-    if (x < -hi.doubleValue()) return hi.negate();
-    return BigInteger.valueOf((long) x);
+  public static long floatToInt(double x, int bits) {
+    if (Double.isNaN(x)) return 0;
+    long hi = 1L << (bits - 1);
+    if (x >= (double) hi) return bits == 64 ? Long.MAX_VALUE : hi - 1;
+    if (x < -(double) hi) return bits == 64 ? Long.MIN_VALUE : -hi;
+    return (long) x;
   }
 
-  public static BigInteger floatToInt8(double x) {
+  public static long floatToInt8(double x) {
     return floatToInt(x, 8);
   }
 
-  public static BigInteger floatToInt16(double x) {
+  public static long floatToInt16(double x) {
     return floatToInt(x, 16);
   }
 
-  public static BigInteger floatToInt32(double x) {
+  public static long floatToInt32(double x) {
     return floatToInt(x, 32);
   }
 
-  public static BigInteger floatToInt64(double x) {
+  public static long floatToInt64(double x) {
     return floatToInt(x, 64);
   }
 
@@ -1808,5 +1817,13 @@ public final class Rt {
 
   public static double floatCeil(double x) {
     return Math.ceil(x);
+  }
+
+  /** {@code Float.pow}: C {@code pow}. Java's {@code Math.pow} differs on {@code ±1}
+   * with a {@code NaN} or {@code ±Inf} exponent ({@code Math.pow(1, NaN)} is
+   * {@code NaN}; C gives {@code 1}). */
+  public static double floatPow(double x, double y) {
+    if ((x == 1.0 || x == -1.0) && (Double.isNaN(y) || Double.isInfinite(y))) return 1.0;
+    return Math.pow(x, y);
   }
 }

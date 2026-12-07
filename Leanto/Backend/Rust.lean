@@ -1796,8 +1796,12 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "float_round", [a] => return (s!"{← v a Ty.float}.round()", 19)
   | "float_abs", [a] => return (s!"{← v a Ty.float}.abs()", 19)
   | "float_sqrt", [a] => return (s!"{← v a Ty.float}.sqrt()", 19)
-  | "float_min", [a, b] => return (s!"{← v a Ty.float}.min({← v b Ty.float})", 19)
-  | "float_max", [a, b] => return (s!"{← v a Ty.float}.max({← v b Ty.float})", 19)
+  | "float_min", [a, b] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_min({← v a Ty.float}, {← v b Ty.float})", 19)
+  | "float_max", [a, b] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_max({← v a Ty.float}, {← v b Ty.float})", 19)
   | "float_is_nan", [a] => return (s!"{← v a Ty.float}.is_nan()", 19)
   | "float_is_inf", [a] => return (s!"{← v a Ty.float}.is_infinite()", 19)
   | "float_is_finite", [a] => return (s!"{← v a Ty.float}.is_finite()", 19)
