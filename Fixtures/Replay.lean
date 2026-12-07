@@ -11,9 +11,7 @@ into every language like any other code. Lean runs it too
 (tests/<lang>/replay*) checks that every case gives Lean's string
 (CONTRIBUTING.md, "Add a regression case"). The suites are in
 `Fixtures/Replay/*.lean`, listed in `Fixtures.Replay.All`. Keep each list
-of cases short (a few dozen): a longer one does not lower from leanto's own
-LCNF stage, and Lean's inlined code could fold a case into a constant
-(tests/replay/check-early.sh).
+of cases short (a few dozen) so each module stays fast to build and lower.
 -/
 
 namespace Fixtures.Replay

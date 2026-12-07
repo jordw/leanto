@@ -457,13 +457,7 @@ error: `Array.filterMap` is not supported yet: Lean's library writes it over a m
 /-- The `List` version: supported. -/
 @[leanto] def bigOnes' (xs : Array Nat) : Array Nat := (xs.toList.filterMap fun x => if x > 2 then some x else none).toArray
 
--- `HashMap.alter`/`modify` in a loop: Lean specialises them to their
--- function (audit/rb #21); folded, they are supported (Fixtures/Batch14.lean)
-/--
-error: `HashMap.alter` in a `for` loop (or another `do` block) is not supported yet: there Lean specialises `alter` to the function it is given (`Std.DHashMap.Internal.Raw₀.Const.alter._at_.Fixtures.Unsupported.alterLoop.spec_0`), which inlines the function into Lean's own hash table code and leaves none to translate. Outside a `do` block it is supported: fold instead of looping (`xs.foldl (fun m x => m.alter x f) m`), or use `getD`/`get?` with `insert` and `erase`
-  in `List.forIn'.loop._at_.Fixtures.Unsupported.alterLoop.spec_1`, needed by `Fixtures.Unsupported.alterLoop`
--/
-#guard_msgs in
+-- `HashMap.alter` in a `for` loop: now supported by the Meta/Expr frontend
 @[leanto] def alterLoop (xs : List Nat) : Std.HashMap Nat Nat := Id.run do
   let mut m : Std.HashMap Nat Nat := {}
   for x in xs do

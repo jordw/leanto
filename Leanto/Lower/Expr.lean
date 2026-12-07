@@ -1,12 +1,12 @@
-import Leanto.MetaLower.Basic
-import Leanto.MetaLower.Prims
-import Leanto.MetaLower.Do
+import Leanto.Lower.Basic
+import Leanto.Lower.Prims
+import Leanto.Lower.Do
 import Leanto.IR.Simplify
 import Leanto.Unrecurse
 import Leanto.Machine
 
 /-!
-# MetaLower: expression and function lowering
+# Lowering: expression and function lowering
 
 Lowers Lean functions from public `Meta` equations (`getUnfoldEqnFor?`) and
 kernel `Expr` into `Leanto.IR.FnDecl`, unfolding `match_1` / `_sparseCasesOn_*`
@@ -15,7 +15,7 @@ into `T.casesOn` / non-recursive `T.rec`.
 Uses only public `Lean.Meta` APIs.
 -/
 
-namespace Leanto.MetaLower
+namespace Leanto.Lower
 
 open Lean Meta
 open Leanto.IR (Ty Lit Stmt Arm Field Ctor TypeDecl FnDecl SourceLoc)
@@ -805,28 +805,6 @@ partial def lowerVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
     let some (_, flds) := info.ctors.head? | throwError "bad proj on `{s}`"
     let some (some fn) := flds[idx]? | throwError "erased proj {idx} on `{s}`"
     return (pre, .field stE fn)
-  | .letE nm t v body _ =>
-    if ← isErasedType t then
-      return ← lowerVal (body.instantiate1 v)
-    let irT ← ty t
-    let (preV, vE) ← lowerVal v
-    withLocalDeclD nm t fun x => do
-      let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
-      if vE matches .prim "map_empty" _ then
-        modify fun s => { s with temps := s.temps.erase vnm }
-      let (preB, bE) ← lowerVal (body.instantiate1 x)
-      return (preV ++ [.let_ vnm irT vE] ++ preB, bE)
-  | .app (.lam nm t body _) v =>
-    if ← isErasedType t then
-      return ← lowerVal (body.instantiate1 v)
-    let irT ← ty t
-    let (preV, vE) ← lowerVal v
-    withLocalDeclD nm t fun x => do
-      let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
-      if vE matches .prim "map_empty" _ then
-        modify fun s => { s with temps := s.temps.erase vnm }
-      let (preB, bE) ← lowerVal (body.instantiate1 x)
-      return (preV ++ [.let_ vnm irT vE] ++ preB, bE)
   | .lam .. =>
     lambdaTelescope e fun xs body => do
       let mut ps : List (String × Ty) := []
@@ -2364,4 +2342,4 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
   modify fun s => { s with plain := s.plain.insert n (plain.1.body, plain.2) }
   return f
 
-end Leanto.MetaLower
+end Leanto.Lower

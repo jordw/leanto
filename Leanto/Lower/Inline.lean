@@ -12,7 +12,7 @@ inlined. They use only the IR. Part of `Leanto.Lower` (Leanto/Lower.lean).
 
 namespace Leanto.Lower
 
-open Lean Compiler LCNF
+open Lean
 open Leanto.IR (Ty Stmt Arm Field Ctor TypeDecl FnDecl SourceLoc Refine Invariant)
 
 mutual

@@ -1,51 +1,21 @@
 import Leanto.Attr
-import Leanto.Lower.PrimTable
-import Leanto.Lower.Prims
-import Leanto.Lower.Basic
-import Leanto.Lower.Types
-import Leanto.Lower.Fn
-import Leanto.Lower.Const
-import Leanto.Lower.Code
-import Leanto.Lower.Insts
-import Leanto.Lower.Inline
 import Leanto.Lower.Driver
 
 /-!
-# LCNF → Core IR
+# Lowering: public `Meta`/`Expr` → Core IR
 
-Lowers the `early` LCNF of `Leanto.Lcnf` (docs/design.md §3.1, docs/findings.md) to `Leanto.IR`.
-Starting from the `@[leanto]` declarations, it follows calls into other user
-functions and the types they mention, so the result is closed apart from the
-runtime primitives in `prims`.
-
-Anything outside the supported subset is an error located at the declaration
-that contains it (`LowerError`). All errors are collected, not just the first.
-
-This file is the entry point, `lowerAll`; the rest is in Leanto/Lower/, all
-in namespace `Leanto.Lower`, each file importing the ones before it:
-* `PrimTable`: the library functions that are runtime primitives (beside
-  the rest, imported by `Const`)
-* `Prims`: `HashMap` checks, typed and boxed primitives, rejected types
-* `Basic`: errors, the lowering state `M`, names
-* `Types`: `lowerTy`, instance and `BEq` analysis, what decoders check
-* `Fn`: the state of lowering one function (`FnM`), variables, `instCall?`
-* `Const`: calls of constants (`lowerConst`, `applyConst`, `tablePrim`)
-* `Code`: `lowerCode`, `lowerLetValue`, `lowerCases`
-* `Insts`: instance arguments of typed primitives, loop indices (beside `Code`)
-* `Driver`: `lowerFnAt`, `lowerFn`, the queue (`lowerRoots`), `machinePass`,
-  `libraryModule`, Rust's host traits
-* `Inline`: IR-to-IR passes (reachability, `enum_eq`, small library
-  functions inlined); it imports only `Leanto.IR`
+Lowers Lean declarations tagged `@[leanto]` and everything they reach directly
+from kernel `Expr` and public `Lean.Meta` APIs (zero LCNF / compiler-internal
+IR imports) into `Leanto.IR.Module`.
 -/
 
 namespace Leanto.Lower
 
-open Lean Compiler LCNF
-open Leanto.IR (Ty Stmt Arm Field Ctor TypeDecl FnDecl SourceLoc Refine Invariant)
+open Lean Meta
 
 /-- Lower every `@[leanto]` declaration of `env` and everything it uses,
 grouped by the Lean module that defines it (modules sorted by name). -/
-def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerError) := do
+def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerError) := MetaM.run' do
   let env ← getEnv
   let tagged := Leanto.exportedDecls env
   let go : M (List (Name × String × Option Name)) := do
@@ -65,6 +35,7 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
     return impls
   let (impls, s) ← go.run {}
   let ((), s) ← lowerChecks.run s
+  let env ← getEnv
   -- calls of a function that is just `a == b` on an enum-like inductive (a
   -- derived `BEq`): the comparison itself, where it is used
   let eqFns : NameSet := s.fns.foldl (init := {}) fun acc f =>
@@ -122,11 +93,11 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
   -- source order within each module; Lean's library (`Init`, `Std`, …) is one
   -- module, `Lean`, in the order Lean imports it (dependencies first)
   let lib := libraryModule env
-  let modIdx (n : Name) : Nat := (env.getModuleIdxFor? n).map (·.toNat) |>.getD 0
+  let modIdx (n : Name) : Nat := (env.getModuleIdxFor? ((boxedBase? n).getD n)).map (·.toNat) |>.getD 0
   let line (n : Name) : CoreM Nat := do
-    -- `f.loop` and `f.rec` (Leanto/Machine.lean): after `f`
+    -- `f.loop*` and `f.rec` (Leanto/Machine.lean, Leanto/Lower/Do.lean): after `f`
     let n := match n with
-      | .str p s => if (s == "loop" || s == "rec") && (env.find? n).isNone then p else n
+      | .str p s => if isHelperSuffix s && (env.find? n).isNone then p else n
       | n => n
     return (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0
   let key (n : Name) : CoreM (Nat × Nat) := do
@@ -178,11 +149,11 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
     let hid := names.filter hidden
     { name := m, types := mtypes, fns := mfns, hidden := hid,
       shared := hid.filterMap fun n => (users[n]?).map (n, ·),
-      classes := mtypes.filterMap fun d => if isClass env d.name then some d.name else none
-      invariants := (mtypes.filter (!hidden ·.name)).flatMap fun d => (s.types[d.name]?.map (·.invariants)).getD []
+      classes := mtypes.filterMap fun d => if isClass env d.name then some d.name else none,
+      invariants := (mtypes.filter (!hidden ·.name)).flatMap fun d => (s.types[d.name]?.map (·.invariants)).getD [],
       traitImpls := impls.filter (modOf ·.1 == m) : IR.Module }
   let errors ← s.errors.mapM fun e => do
-    if e.loc.isSome then return e else return { e with loc := (← sourceLoc? e.decl) }
+    if e.loc.isSome then return e else return { e with loc := (← resolveSourceLoc? e.decl) }
   -- the docstrings of types, constructors and fields (a copy at nullable
   -- arguments, `T._boxed.<shape>`, has its type's)
   let modules ← modules.mapM fun m => do

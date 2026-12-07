@@ -141,7 +141,7 @@ how a value is shared rather than on the operation.
 
 | Pattern | Lean | TS | Ruby | Python | Java | Go | Rust | Worse than Lean | Benchmarks |
 |---|---|---|---|---|---|---|---|---|---|
-| A `match` taking `x :: xs` apart outside a loop (the tail) | O(1) | O(n): `xs.slice(1)` | O(1): `drop(1)` shares | O(n): `xs[1:]` | O(1): `subList` | O(1): a slice | O(n) when another branch uses the list (`x.clone().skip(1)`), else O(1) | TS, Python, Rust | `perf.tailHelper`, `perf.parserRest` |
+| A `match` taking `x :: xs` apart outside a loop (the tail) | O(1) | O(n): `xs.slice(1)` | O(1): `drop(1)` shares | O(n): `xs[1:]` | O(1): `subList` | O(1): a slice | O(1): `x.skip(1)` moves (`O(n)` only if another branch uses `x`) | TS, Python | `perf.tailHelper`, `perf.parserRest` |
 | A list walked in a loop, or by a recursion made a loop (Unrecurse) | O(1) per step | O(1): an index | O(1) | O(1) | O(1) | O(1) | O(1) | — | `perf.matchRec` |
 | `x :: xs` while something else still holds `xs` | O(1): the tail is shared | O(n) | O(n) | O(n) | O(n) | O(n) | O(n): `make_mut` copies | TS, Ruby, Python, Java, Go, Rust | `perf.consShared` |
 | An array pushed to in a loop (Leanto/Own.lean) | O(1) unique | O(1), in place | O(1) | O(1): a list | O(1) | O(1) | O(1) unique | — | `perf.pushLoop` |

@@ -38,9 +38,9 @@ fn a_million_links_compare_hash_and_drop() {
         let v = vectors("deepvalues.json");
         let n = n_of(&v, "n");
         let w = &v["nest"];
-        let a = nest_build(Nat::from(n));
-        let b = nest_build(Nat::from(n));
-        let c = nest_build_off(Nat::from(n));
+        let a = nest_build(&Nat::from(n));
+        let b = nest_build(&Nat::from(n));
+        let c = nest_build_off(&Nat::from(n));
         assert_eq!(nest_length(a.clone()), Nat::from(n_of(w, "length")));
         assert_eq!(a == b, w["eqSame"].as_bool().unwrap());
         assert_eq!(a == c, w["eqOff"].as_bool().unwrap());
@@ -69,7 +69,7 @@ fn a_million_links_compare_hash_and_drop() {
 fn a_million_links_print() {
     on_small_stack(|| {
         let n = 1_000_000;
-        let a = nest_build(Nat::from(n as u64));
+        let a = nest_build(&Nat::from(n as u64));
         // what `#[derive(Debug)]` prints, built here
         let mut want = String::new();
         for i in 1..=n {
@@ -98,14 +98,14 @@ fn pretty_debug_is_derive_s_past_the_segment() {
     // deeper than `rt::DEEP_SEGMENT`, shallow enough for `Mirror`'s
     // recursion; inside lists, options and other values too
     let n = 3 * rt::DEEP_SEGMENT as u64 + 5;
-    let a = nest_build(Nat::from(n));
+    let a = nest_build(&Nat::from(n));
     let mut m = Mirror::Stop;
     for i in (1..=n).rev() {
         m = Mirror::More { n: Nat::from(i), rest: Box::new(m) };
     }
     assert_eq!(format!("{a:#?}"), format!("{m:#?}"));
     assert_eq!(format!("{a:?}"), format!("{m:?}"));
-    let xs = rt::List::from([a.clone(), nest_build(Nat::from(2u64))]);
+    let xs = rt::List::from([a.clone(), nest_build(&Nat::from(2u64))]);
     let ms = vec![m, Mirror::More { n: Nat::from(1u64), rest: Box::new(Mirror::More { n: Nat::from(2u64), rest: Box::new(Mirror::Stop) }) }];
     assert_eq!(format!("{:#?}", (Some(&xs), 7)), format!("{:#?}", (Some(&ms), 7)));
     assert_eq!(format!("{:?}", (Some(&xs), 7)), format!("{:?}", (Some(&ms), 7)));
@@ -116,21 +116,21 @@ fn deep_json_round_trips() {
     on_small_stack(|| {
         let v = vectors("deepvalues.json");
         let (n, m) = (n_of(&v, "n"), n_of(&v, "m"));
-        let small = nest_build(Nat::from(3u64));
+        let small = nest_build(&Nat::from(3u64));
         assert_eq!(small.to_json(), v["nest"]["small"].as_str().unwrap());
-        let a = nest_build(Nat::from(m));
+        let a = nest_build(&Nat::from(m));
         let text = a.to_json();
         same_text("Nest", &text, &v["nest"]["json"]);
         assert_eq!(Nest::from_json(&text).as_ref(), Ok(&a));
         // a million: what `to_json` writes, `from_json` reads back
-        let a = nest_build(Nat::from(n));
+        let a = nest_build(&Nat::from(n));
         let text = a.to_json();
         let back = Nest::from_json(&text).unwrap();
         assert!(back == a);
         // mutual types
-        let p = ping_build(Nat::from(m));
-        assert_eq!(p == ping_build(Nat::from(m)), v["ping"]["eqSame"].as_bool().unwrap());
-        assert_eq!(p == ping_build(Nat::from(m - 1)), v["ping"]["eqShorter"].as_bool().unwrap());
+        let p = ping_build(&Nat::from(m));
+        assert_eq!(p == ping_build(&Nat::from(m)), v["ping"]["eqSame"].as_bool().unwrap());
+        assert_eq!(p == ping_build(&Nat::from(m - 1)), v["ping"]["eqShorter"].as_bool().unwrap());
         let text = p.to_json();
         same_text("Ping", &text, &v["ping"]["json"]);
         assert!(Ping::from_json(&text).unwrap() == p);

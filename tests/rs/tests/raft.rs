@@ -51,8 +51,8 @@ fn summary(c: &Cluster) -> Value {
         "requests": c.requests.to_string(),
         "inflight": c.inflight.len().to_string(),
         "finalSeed": c.seed.to_string(),
-        "electionSafety": cluster_election_safety(c.clone()),
-        "logMatching": cluster_log_matching(c.clone()),
+        "electionSafety": cluster_election_safety(&c),
+        "logMatching": cluster_log_matching(&c),
         "stateMachineSafety": cluster_state_machine_safety(c.clone()),
         "leaderCompleteness": cluster_leader_completeness(c.clone()),
     })

@@ -11,11 +11,9 @@ import Leanto.JsonDecode
 import Leanto.Workflow
 import Leanto.Bounded
 import Leanto.Lower
-import Leanto.MetaLower
 import Leanto.Check
 import Leanto.Specs
 import Leanto.Summary
 import Leanto.Backend.Common
 import Leanto.Backend.Runtime
-import Leanto.Lcnf
 import Leanto.Explore

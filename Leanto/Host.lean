@@ -12,10 +12,10 @@ the same under each package directory in `<root>/lake-manifest.json`, and Init/S
 the Lean toolchain (`LEAN_SYSROOT`, or `lean --print-prefix` run in the root,
 so elan picks the root's `lean-toolchain`).
 
-leanto's frontend reads Lean compiler internals (LCNF) that change between
-releases, so the host must use exactly the Lean version leanto was written
-for: checked when leanto is compiled (below) and, for the standalone binary,
-against the host's `lean-toolchain` before anything is imported.
+Lean `.olean` files and standard-library definitions vary between releases, so
+the host must use the Lean version leanto was built against: checked when
+leanto is compiled (below) and, for the standalone binary, against the host's
+`lean-toolchain` before anything is imported.
 -/
 
 namespace Leanto.Host
@@ -49,10 +49,10 @@ def toolchain : String := s!"leanprover/lean4:v{leanVersion}"
 def mismatch (found : String) : String :=
   s!"leanto {version} requires Lean {leanVersion} ({toolchain}), but this project uses {found}. " ++
   s!"Pin it: put `{toolchain}` in the project's lean-toolchain file " ++
-  "(leanto reads Lean compiler internals that change between releases)."
+  "(leanto loads `.olean` files built with that Lean release)."
 
 -- A host project compiling leanto with another Lean fails here, with the
--- message above, instead of (only) in the compiler internals leanto uses.
+-- message above, instead of on version-specific stdlib differences.
 open Elab Command in
 run_cmd do
   unless Lean.versionString == leanVersion do

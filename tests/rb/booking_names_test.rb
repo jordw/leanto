@@ -50,7 +50,7 @@ class BookingNamesTest < Minitest::Test
   def test_private_helpers_are_snake_case
     impl = Fixtures::NestedFold::LeanImpl
     names = impl.singleton_class.private_instance_methods(false) + impl.singleton_methods
-    assert_includes names, :rev_flat_loop_for_in_prime_loop2
+    assert_includes names, :rev_flat_loop_loop1
     refute_empty names
     names.each { |n| assert_match(/\A[a-z0-9_]+[?!]?\z/, n.to_s) }
   end

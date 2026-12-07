@@ -124,7 +124,7 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
         "cart.tiers" => c(rt::list_codec(tier_codec()), List::from(vec![Tier::Basic, Tier::Silver, Tier::Gold])),
         "trees.full" => c(trees::tree_codec(), trees::tree_full(&nat(arg(0)), &nat(arg(1)), "n".to_string())),
         "trees.path" => c(trees::tree_codec(), trees::tree_path(nat(arg(0)))),
-        "trees.value" => c(trees::value_codec(), trees::value_sample(nat(arg(0)))),
+        "trees.value" => c(trees::value_codec(), trees::value_sample(&nat(arg(0)))),
         "trees.expr" => c(trees::expr_codec(), trees::expr_chain(&nat(arg(0)))),
         "spike.pair" => c(
             pair_codec(rt::string_codec()),

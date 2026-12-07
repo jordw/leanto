@@ -1,15 +1,15 @@
-import Leanto.MetaLower.Basic
+import Leanto.Lower.Basic
 import Leanto.IR.Simplify
 
 /-!
-# MetaLower: `do`-blocks (`Id`, `Except`, `ForIn`, `ForIn'`)
+# Lowering: `do`-blocks (`Id`, `Except`, `Option`, `ForIn`, `ForIn'`)
 
 Lowers `Bind.bind`, `SeqRight.seqRight`, `ForIn.forIn`, `ForIn'.forIn'`,
 and local `__do_jp` join points directly from kernel `Expr` into clean
 Core IR loops using only public `Lean.Meta` APIs.
 -/
 
-namespace Leanto.MetaLower
+namespace Leanto.Lower
 
 open Lean Meta
 open Leanto.IR (Ty Stmt Arm)
@@ -1109,10 +1109,11 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
         let (preXs, xsV) ← h.lowerVal xsN
         let xsParam ← fresh `_xs (isTemp := false)
         let nextIdx ← fresh `_iNext (isTemp := false)
-        let loopFnRet := match dm with | .id => stTy | .except e => .except e stTy
+        let loopFnRet := match dm with | .id => stTy | .except e => .except e stTy | .option => .option stTy
         let onDoneR (f : Leanto.IR.Expr) : List Stmt :=
-          [.return_ (match dm with | .id => f | .except _ => .prim "except_ok" [f])]
-        let onErrR (e : Leanto.IR.Expr) : List Stmt := [.return_ (.prim "except_error" [e])]
+          [.return_ (match dm with | .id => f | .except _ => .prim "except_ok" [f] | .option => .prim someOp [f])]
+        let onErrR (e : Leanto.IR.Expr) : List Stmt :=
+          [.return_ (match dm with | .option => .prim "option_none" [] | _ => .prim "except_error" [e])]
         let stepStmts ← lowerForInStep h dm stTy stVar none stepBody onDoneR onErrR
         let fnSt ← get
         let mut nameTys : Std.HashMap String Ty := fnSt.names.fold (init := {}) fun m id nm =>
@@ -1383,4 +1384,4 @@ partial def lowerStepLet (h : DoHooks) (dm : DoMonad) (stTy : Ty) (stVar : Strin
 
 end
 
-end Leanto.MetaLower
+end Leanto.Lower

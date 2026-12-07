@@ -12,8 +12,8 @@ private code (docs/guide.md, "What to tag").
 something reaches it, but keeps it private. A Lean `private def` is private
 either way.
 
-The attribute is applied after compilation (so the compiler's stored LCNF of
-the declaration exists) and then runs `checkHook`, which `Leanto.Check`
+The attribute is applied after elaboration/compilation (so equation lemmas and
+kernel definitions exist) and then runs `checkHook`, which `Leanto.Check`
 sets to leanto's lowering: unsupported constructs are reported while Lean
 elaborates the file (docs/design.md §1). A module that imports only
 `Leanto.Attr` (the corpus does) gets the tag without the check.

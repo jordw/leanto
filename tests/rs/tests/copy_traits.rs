@@ -26,7 +26,7 @@ fn copy_has_no_structural_eq() {
     let xs: Vec<SlotAtOptionT<Nat>> = slots().iter().cloned().collect();
     for (i, a) in xs.iter().enumerate() {
         for (j, b) in xs.iter().enumerate() {
-            assert_eq!(slot_eq(a.clone(), b.clone()), v["eq"][i][j].as_bool().unwrap(), "{a:?} == {b:?}");
+            assert_eq!(slot_eq(a, b), v["eq"][i][j].as_bool().unwrap(), "{a:?} == {b:?}");
         }
     }
 }
