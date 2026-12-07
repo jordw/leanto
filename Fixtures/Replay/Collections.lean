@@ -11,6 +11,10 @@ open Fixtures.Replay Fixtures.Collections Std
 @[leanto] def cases : List Case := [
   -- `HashMap`: insert, getD, get? (`m[k]?`) on a native map
   case% countOf ["a", "b", "a", "c", "a"] "a", case% countOf ["a", "b"] "z",
+  -- `HashMap.toList` reaching only order-blind sinks (`any`/`all`/`length`/`contains`,
+  -- the `verina_advanced_29` `freq.toList.any` shape; `contains` over pairs)
+  case% mapSinks (HashMap.ofList [("a", 1), ("b", 2), ("c", 10)]),
+  case% mapSinks (HashMap.ofList [("a", 1), ("b", 2)]), case% mapSinks (HashMap.ofList []),
   case% lookup (ofPairs [(1, 10), (2, 20), (1, 11)]) 1, case% lookup (ofPairs [(1, 10)]) 3,
   case% lookupOr (ofPairs [(1, 10)]) 1, case% lookupOr (ofPairs [(1, 10)]) 2,
   case% (tally ["x"])["x"]?, case% (ofPairs [(5, 1)])[5]?, case% (ofPairs [(10 ^ 23, 1)])[10 ^ 23]?,
