@@ -225,6 +225,7 @@ structure FnState where
   names : Std.HashMap FVarId String := {}
   tys : Std.HashMap FVarId Ty := {}
   tyVars : Std.HashMap FVarId String := {}
+  ctorIdxVars : Std.HashMap FVarId (Name × Expr) := {}
   used : Std.HashSet String := {}
   temps : Std.HashSet String := {}
   loops : Bool := false
