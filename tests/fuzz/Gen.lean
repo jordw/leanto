@@ -644,7 +644,7 @@ canonicalises a NaN payload at once — so the recorded inputs and expected
 outputs exercise the exact raw bits the generated code must reproduce (a
 non-canonical NaN input, and `toBits` of it, are the differential test
 item 1). -/
-def genFloat (size : Nat) : G UInt64 := do
+def genFloat (_size : Nat) : G UInt64 := do
   return UInt64.ofNat (← genUN 64)
 
 def kinds : List String := ["nat", "int", "uint", "float", "opt", "char", "str", "strs", "pos", "cases", "list", "map",
