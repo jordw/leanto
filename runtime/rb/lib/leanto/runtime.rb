@@ -1792,10 +1792,23 @@ module Leanto
     def self.float_of_bits(b) = f64_from_bits(b)
     def self.float_to_bits(x) = f64_to_bits(x)
 
-    # `Float.pow`: C `pow` (Ruby's `**` on `Float` is C `pow`, and a result
-    # exactly ±1 for a `±1` base with any exponent, `NaN`/`±Inf` included); a
-    # `NaN` result is the one canonical `NaN`.
-    def self.float_pow(x, y) = canon(x**y)
+    # `Float.pow`: C `pow`. Ruby's `**` raises a `RangeError` where C returns
+    # a value: a negative base with a non-integral exponent is a Complex in
+    # Ruby (C: `NaN`, or `±0`/`±Inf` by the exponent's sign for `x = -∞`), and
+    # so is a `NaN` exponent with a negative base (C: `NaN`).
+    def self.float_pow(x, y)
+      if x.negative? && (y.nan? || (y.finite? && y.floor != y))
+        return Float::NAN if x.finite? || y.nan? # and -∞ with a NaN exponent
+
+        y > 0 ? Float::INFINITY : 0.0 # x = -∞, a non-integral exponent: |x|^y
+      else
+        begin
+          canon(x**y)
+        rescue RangeError
+          Float::NAN
+        end
+      end
+    end
 
     FLOAT_CODEC = Codec.shallow(
       ->(v) { "0x#{f64_to_bits(v).to_s(16).rjust(16, "0")}" },

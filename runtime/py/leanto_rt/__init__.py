@@ -3020,12 +3020,19 @@ def float_max(a: float, b: float) -> float:
 
 def float_pow(x: float, y: float) -> float:
     """`Float.pow`: C `pow`. Python's `math.pow` raises where C returns a
-    value: on `0 ** negative` and on overflow (C gives `±Inf`). A `NaN`
-    result is the one canonical `NaN`."""
+    value: on `0 ** negative` (C gives `±Inf`), on a negative base with a
+    non-integral exponent (C gives `NaN`), and on overflow (C gives `±Inf`)."""
     if x == 0 and y < 0:
-        return math.copysign(math.inf, x)  # `-0 ** -odd` is -Inf
+        # `pow (±0, y)` is `±Inf`, `-Inf` only for a negative odd integer
+        # `y` (`math.pow(-0.0, -0.5)` raises instead)
+        if math.copysign(1.0, x) < 0 and math.isfinite(y) and y % 2 == 1:
+            return -math.inf
+        return math.inf
     try:
         return _canon(math.pow(x, y))
+    except ValueError:
+        # a negative base with a non-integral exponent (`math.pow(-2.0, 0.5)`)
+        return math.nan
     except OverflowError:
         # the sign: `-2^odd` is negative, the rest positive
         r = math.inf
