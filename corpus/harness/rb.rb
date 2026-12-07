@@ -2,6 +2,10 @@
 # Same protocol as ts.mjs: prints a JSON array, per case {"got": …} or {"error": …}.
 require "json"
 
+def f64_from_bits(s)
+  [s[2..].to_i(16)].pack("Q>").unpack1("G")
+end
+
 file, job_file = ARGV
 job = JSON.parse(File.read(job_file))
 src = File.read(file)
@@ -31,6 +35,7 @@ def dec(t, j)
   case kind(t)
   when "nat", "int", "uint" then Integer(j, 10)
   when "bool", "string", "char" then j
+  when "float" then f64_from_bits(j)
   when "unit" then nil
   when "list", "array" then j.map { |x| dec(t["of"], x) }.freeze
   when "option" then j.nil? ? nil : dec(t["of"], j)
@@ -53,6 +58,9 @@ def enc(t, v)
     raise "expected a one-character String, got #{v.inspect}" unless v.is_a?(String) && v.length == 1
     v
   when "unit" then nil
+  when "float"
+    raise "expected Float, got #{v.inspect}" unless v.is_a?(Float)
+    "0x#{[v].pack("G").unpack1("Q>").to_s(16).rjust(16, "0")}"
   when "list", "array" then v.map { |x| enc(t["of"], x) }
   when "option" then v.nil? ? nil : enc(t["of"], v)
   when "prod" then [enc(t["fst"], v[0]), enc(t["snd"], v[1])]

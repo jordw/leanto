@@ -23,6 +23,12 @@ pub fn dec_char(j: &Value) -> char {
 pub fn dec_uint(j: &Value) -> u64 {
     j.as_str().unwrap().parse().unwrap()
 }
+pub fn dec_float(j: &Value) -> f64 {
+    f64::from_bits(u64::from_str_radix(j.as_str().unwrap().trim_start_matches("0x"), 16).unwrap())
+}
+pub fn enc_float(x: f64) -> Value {
+    json!(format!("0x{:016x}", x.to_bits()))
+}
 pub fn dec_list<T>(j: &Value, f: impl Fn(&Value) -> T) -> List<T> {
     j.as_array().unwrap().iter().map(f).collect()
 }

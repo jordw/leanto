@@ -6,8 +6,10 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
+	"strings"
 
 	"leanto.gen/rt"
 )
@@ -23,6 +25,16 @@ func decInt(j any) rt.Int { return rt.IntFromString(j.(string)) }
 func decBool(j any) bool  { return j.(bool) }
 func decStr(j any) string { return j.(string) }
 func decChar(j any) rune  { return []rune(j.(string))[0] }
+func decFloat(j any) float64 {
+	bits, err := strconv.ParseUint(strings.TrimPrefix(j.(string), "0x"), 16, 64)
+	if err != nil {
+		panic(err)
+	}
+	return math.Float64frombits(bits)
+}
+func encFloat(x float64) any {
+	return fmt.Sprintf("0x%016x", math.Float64bits(x))
+}
 func decUint(j any, bits int) uint64 {
 	n, err := strconv.ParseUint(j.(string), 10, bits)
 	if err != nil {

@@ -71,6 +71,22 @@ public final class Harness {
     return s.length() > 400 ? s.substring(0, 400) : s;
   }
 
+  static double decFloat(Object j) {
+    String s = (String) j;
+    if (!s.startsWith("0x") || s.length() != 18) throw new RuntimeException("bad float " + s);
+    long bits = 0;
+    for (int i = 2; i < 18; i++) {
+      int d = Character.digit(s.charAt(i), 16);
+      if (d < 0) throw new RuntimeException("bad float " + s);
+      bits = (bits << 4) | d;
+    }
+    return Double.longBitsToDouble(bits);
+  }
+
+  static Object encFloat(double x) {
+    return String.format(""0x%016x"", Double.doubleToRawLongBits(x));
+  }
+
   static String kind(Object t) {
     return t instanceof String s ? s : (String) ((Map<?, ?>) t).get("k");
   }
@@ -85,6 +101,7 @@ public final class Harness {
       case "uint": return new BigInteger((String) j).longValue();
       case "bool", "string": return j;
       case "char": return ((String) j).codePointAt(0);
+      case "float": return decFloat(j);
       case "unit": return leanto.rt.Unit.UNIT;
       case "list", "array": {
         List<Object> xs = new ArrayList<>();
@@ -110,6 +127,7 @@ public final class Harness {
       case "bool": return (Boolean) v;
       case "string": return (String) v;
       case "char": return Character.toString((Integer) v);
+      case "float": return encFloat((Double) v);
       case "unit": return null;
       case "list", "array": {
         List<Object> xs = new ArrayList<>();

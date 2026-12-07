@@ -6,6 +6,7 @@ module is imported by its dotted path from the tree's parent directory."""
 
 import importlib
 import json
+import struct
 import os
 import re
 import sys
@@ -31,6 +32,14 @@ sys.path.insert(0, d)
 f = getattr(importlib.import_module(".".join(parts)), m.group(1))
 
 
+def f64_from_bits(bits):
+    return struct.unpack(">d", bits.to_bytes(8, "big"))[0]
+
+
+def f64_to_bits(x):
+    return int.from_bytes(struct.pack(">d", x), "big")
+
+
 def kind(t):
     return t if isinstance(t, str) else t["k"]
 
@@ -39,6 +48,8 @@ def dec(t, j):
     k = kind(t)
     if k in ("nat", "int", "uint"):
         return int(j)
+    if k == "float":
+        return f64_from_bits(int(j, 16))
     if k in ("bool", "string", "char"):
         return j
     if k == "unit":
@@ -72,6 +83,10 @@ def enc(t, v):
         return v
     if k == "unit":
         return None
+    if k == "float":
+        if type(v) is not float:
+            raise TypeError(f"expected float, got {type(v).__name__} {v!r}")
+        return "0x" + format(f64_to_bits(v), "016x")
     if k in ("list", "array"):
         return [enc(t["of"], x) for x in v]
     if k == "option":

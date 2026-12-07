@@ -3,6 +3,13 @@
 // cases (arguments and Lean's result, JSON as in docs/design.md §3.5). Prints one JSON
 // array: per case {"got": <result encoded as JSON>} or {"error": "<message>"}.
 import { readFileSync } from "node:fs";
+
+// `Float` (a JS `number`) as its IEEE-754 bits, and back (the codecs encode
+// a Float as "0x" + the 16 hex digits of its bits, docs/design.md §3.5).
+const f64Buf = new ArrayBuffer(8);
+const f64View = new DataView(f64Buf);
+function f64FromBits(bits) { f64View.setBigUint64(0, BigInt(bits)); return f64View.getFloat64(0); }
+function f64ToBits(x) { f64View.setFloat64(0, x); return f64View.getBigUint64(0); }
 import { pathToFileURL } from "node:url";
 
 const [file, jobFile] = process.argv.slice(2);
@@ -18,6 +25,7 @@ const k = (t) => (typeof t === "string" ? t : t.k);
 function dec(t, j) {
   switch (k(t)) {
     case "nat": case "int": case "uint": return BigInt(j);
+    case "float": return f64FromBits(BigInt(j));
     case "bool": case "string": case "char": return j;
     case "unit": return undefined;
     case "list": case "array": return j.map((x) => dec(t.of, x));
@@ -35,6 +43,9 @@ function enc(t, v) {
     case "char":
       if (typeof v !== "string" || [...v].length !== 1) throw new Error(`expected a one-code-point string, got ${String(v)}`);
       return v;
+    case "float":
+      if (typeof v !== "number") throw new Error(`expected a number, got ${typeof v} ${String(v)}`);
+      return "0x" + f64ToBits(v).toString(16).padStart(16, "0");
     case "unit": return null;
     case "list": case "array": return Array.from(v, (x) => enc(t.of, x));
     case "option": return v === null || v === undefined ? null : enc(t.of, v);
