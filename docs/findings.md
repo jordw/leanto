@@ -7,6 +7,58 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **The Float review fixes, found by differential testing (2026-12-08).** An
+  independent review of the Float work (a sibling's fork) found five real
+  divergences from Lean, all confirmed by `#eval` on this machine:
+  1. **Lean canonicalises every NaN** to 0x7ff8000000000000, including at
+     `Float.ofBits` — `(Float.toBits (Float.ofBits 0xFFF8000000000001))` is
+     0x7ff8… . The runtimes canonicalised only add/sub/mul/div/neg (and
+     min/max in rb/py/rs), so a payload from JSON or `ofBits` leaked through
+     `sqrt`/`floor`/`round`/`abs`/`toBits` (and min/max in ts/go/java) in all
+     six languages. Fix: canonicalise at decode (the codecs, matching Lean's
+     `DecodeJson`, which goes through `Float.ofBits`), in `float_of_bits`,
+     and in the wrappers of sqrt/floor/ceil/round/abs/min/max/pow (the hosts'
+     `Math.*` methods keep an operand's payload on some platforms).
+  2. **`Float.pow` of a negative base with a non-integral exponent** is NaN
+     in Lean; Python's `math.pow` raises ValueError and Ruby's `**` raises
+     RangeError (a Complex). Python's raise set is a negative *finite* base
+     with a non-integral exponent (`math.pow(-Inf, 0.5)` is +Inf, `-0.0` is
+     handled by the `x == 0 ∧ y < 0` guard — which was also wrong for
+     `-0.0` with a non-integral negative `y`, giving -Inf where C gives
+     +Inf); Ruby raises for a negative base with any non-integral or NaN
+     exponent, so Ruby's wrapper pre-computes the C answers (`±0`/`±Inf` by
+     the exponent's sign when `x = -Inf`; NaN otherwise) and rescues any
+     other RangeError as NaN.
+  3. **Ruby's `float_of_nat`/`float_of_int` boundary**: the wrapper returned
+     `∞` for `n > Float::MAX`, but Lean's correctly rounded conversion gives
+     `Float::MAX` up to the midpoint `2^1024 - 2^970` (ties to even); Ruby's
+     own `Integer#to_f` is correct there and warns only past `2^1024`. The
+     guard's only remaining job is avoiding the Ruby 3.4 “Integer out of
+     Float range” warning at the true overflow.
+  4. **`Float.toInt8`..`toInt64` lowered silently** to a foreign struct
+     `{toUInt16: UInt16}` (this toolchain's `Int8`.. are structures over
+     `UInt8`..): TypeScript did not compile, Python/Ruby ran with a plain
+     int. They are rejected with a located error, and the `Int8`..`Int64`/
+     `ISize` types too (like `Float32`).
+  5. **The shared `Common.constPrimTy` had no float rows**, so Rust's
+     `primTy` typed `float_eq`/`float_to_string`/`float_to_uint*`/
+     `float_to_bits` as `.float` (the `t0` fallback) — the exact drift the
+     one-table design exists to rule out. All float prims now classify.
+  The fuzz protocol's Float inputs were raw `Float` values built by
+  `Float.ofBits`, which canonicalised a NaN before the input was recorded, so
+  the whole suite was blind to payloads; the probe now carries the raw
+  `UInt64` bits and builds the Floats itself, and the replay suite covers the
+  ​`0xFFF8000000000001` payload family (`bits` of every op on it = canonical).
+  **`pow` was added to the differential probe and then removed**: Lean's
+  `Float.pow` is its C runtime's `pow` (libm), and Go's `math.Pow` is its own
+  software implementation that disagrees with libm at the last ulp on ~0.15%
+  of random inputs (3 of 2000 at seed 12 — the other five languages call
+  libm and matched at 10,000 cases, 0 divergences). No host can be bit-locked
+  to glibc's pow, so bit-exact `pow` is out of the probe's scope (as in the
+  original design); its reproducible semantics (NaN for negative base and
+  non-integral exponent, ±0/±Inf signs, the overflow boundary) stay in the
+  replay suite.
+
 - **One primitive-result-type classification for Go and Rust (2026-12-07).**
   `Leanto/Backend/Common.lean` now owns the *arg-dependent* primitive-result
   rules too, not just the constant ones (`constPrimTy`): `primRule` maps each

@@ -584,9 +584,11 @@ vectors:
   `Char` → a string of one code point; `Unit` → `null`.
 - `Float` → the string of its IEEE-754 bits, `"0x"` + 16 hex digits
   (`0x4008000000000000` for `3.0`), so every value round-trips exactly in
-  every language: `-0.0` and `±Inf` keep their bits, a NaN's bits move
-  unchanged (Lean's `Float` has one NaN, though, and operations produce
-  it). Decoders take exactly that form.
+  every language: `-0.0`, `±Inf` and subnormals keep their bits. Lean has
+  one NaN (0x7ff8000000000000): its `Float.ofBits` — and so its decoder —
+  canonicalises a non-canonical payload at once, and the generated decoders
+  and every Float operation do the same, so a NaN's bits are always the
+  canonical ones. Decoders take exactly that form.
 - Structures → objects keyed by Lean field names exactly as written
   (camelCase, and `get?`, `head!`, `x'` too, though the generated property
   is `get_`), in declaration order; proof fields are left out.
