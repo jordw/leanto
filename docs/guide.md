@@ -1112,11 +1112,10 @@ my-app/
 ```
 
 **2. Pin Lean v4.36.0.** `logic/lean-toolchain` must say
-`leanprover/lean4:v4.36.0`. leanto reads Lean compiler internals that change
-between releases, so it supports exactly the version it was written for; with
-any other, building leanto fails with an error naming the version to pin.
-Each leanto release supports one Lean version, and new stable Lean releases
-are followed within about four weeks
+`leanprover/lean4:v4.36.0`. Each leanto release is built and tested against
+the `.olean` format and standard library of one Lean release; with any other,
+building leanto fails with an error naming the version to pin. New stable
+Lean releases are followed within about four weeks
 ([CONTRIBUTING.md](../CONTRIBUTING.md#lean-versions)).
 
 **3. Require leanto.** In `logic/lakefile.toml`:

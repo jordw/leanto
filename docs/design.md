@@ -228,20 +228,28 @@ Conformance vectors (JSON, produced by evaluating the real Lean code)
 
 All backends are written **in Lean** so there is one toolchain.
 
-### 3.1 Why LCNF, not Expr or IR
-- Raw `Expr` encodes `match` and recursion as auxiliary matchers and
-  `brecOn`/`WellFounded` terms, which are painful to recover.
+### 3.1 Why public `Lean.Meta` / `Expr`, not LCNF or IR
 - Lean's `IR` (λRC) is untyped and full of RC/boxing instructions.
-- LCNF (the new compiler's intermediate form) has already compiled `match`
-  into `cases`, and still carries types. It is the right input.
-- **Decided by the M0 spike (findings.md): we do not read the LCNF that Lean stores.**
-  `baseExt` is saved after `implemented_by` replacement and `specialize`, so
-  it contains `List.foldl._at_…spec_0`, `Array.foldlMUnsafe`, `USize`. leanto
-  runs `toDecl` itself, with `@[csimp]` switched off, followed by the first
-  base passes (`pullInstances`, `cse`, `simp {inlineDefs := false}`,
-  `findJoinPoints`, `pullFunDecls`, `reduceJpArity`): `Leanto/Lcnf.lean`,
-  `leanto dump-lcnf`. The result keeps `List.foldl f 0 items` with `f` a local
-  lambda, calls user functions by name, and resolves `+` to `Nat.add`.
+- Earlier versions of leanto lowered from LCNF (`Lean.Compiler.LCNF`,
+  running `toDecl` + early passes with `@[csimp]` disabled to avoid
+  compiler specialization of `List.foldl`/`Array.forIn'`/`HashMap.alter`).
+  That coupled leanto tightly to private compiler internals that change
+  between Lean releases, and still required workarounds for compiler
+  specialization (`HashMap.alter` inside `do`-loops, `stored` LCNF fallback
+  on large list literals).
+- leanto now lowers directly from kernel `Expr` and public `Lean.Meta` APIs
+  (`Leanto/Lower.lean`, `Leanto/Lower/{Prims,Basic,Do,Expr,Driver,Inline}.lean`),
+  with zero imports of `Lean.Compiler.LCNF`:
+  - `Meta.getUnfoldEqnFor?` yields clean equational definitions with
+    `brecOn`/`WellFounded.fix`/mutual recursion encodings already removed.
+  - Unfolding `match_1` / `_sparseCasesOn_*` matchers recovers plain
+    `T.casesOn` and non-recursive `T.rec` splits directly.
+  - `do`-blocks (`Id`, `Except`, `Option`, `ForIn`, `ForIn'`) lower directly
+    to `Stmt.loop` over `Array`/`List`/`Vector`/`ByteArray` and Lean 4.36
+    `Nat` ranges (`Std.Legacy.Range`, `Std.Rco`..`Std.Ric`).
+  - Library calls (`List.foldl`, `HashMap.alter`, etc.) remain unspecialized,
+    so `HashMap.alter` inside `for` loops lowers cleanly and order-blind
+    table sinks like `freq.toList.any` stay recognizable.
 
 ### 3.2 Core IR (the original sketch; `Leanto/IR.lean` is the real one)
 
@@ -974,13 +982,12 @@ Leanto.lean, Leanto/              the library
                                   lean-toolchain), finding a host project's
                                   build output (--root, lake-manifest.json)
   Attr.lean                       @[leanto] / @[leanto private] attribute + exportedDecls
-  Lcnf.lean                       LCNF input (toDecl + early passes), dump-lcnf
   IR.lean                         Core IR, JSON, name disambiguation for
                                   renaming backends
   IR/Simplify.lean                temp inlining, dead lets, boolean shapes
-  Lower.lean, Lower/              LCNF → Core IR: collects dependencies,
+  Lower.lean, Lower/              public Meta/Expr → Core IR: collects dependencies,
                                   checks the subset, located errors
-                                  (Lower.lean lists its parts)
+                                  (Lower/{Prims,Basic,Do,Expr,Driver,Inline}.lean)
   Backend/Common.lean             names and codec helpers every backend
                                   imports (no backend imports another)
   Backend/TS.lean                 Core IR → TypeScript
@@ -998,7 +1005,7 @@ Leanto.lean, Leanto/              the library
   Explore/Attr.lean               @[leanto_explore], leanto_explore_models%
   Explore/Cli.lean                the explorer's command line (leanto
                                   explore, and compiled explorers)
-Main.lean, Leanto/Cli.lean        `leanto` CLI: list, dump-lcnf, dump-ir, gen,
+Main.lean, Leanto/Cli.lean        `leanto` CLI: list, dump-ir, gen,
                                   check, summary, replay, eval, init (Cli.lean;
                                   Leanto/Lang/ one record per language,
                                   Leanto/Exe/ the one-language executables)

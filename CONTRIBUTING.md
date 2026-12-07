@@ -208,11 +208,7 @@ code is needed, and the case's name is its source text, so a failure reads
    tests/ts/replay.test.ts`.
 
 Keep each list of cases to a few dozen lines: split a long suite into
-sections, as `Regress.lean` does. A list literal or `do` block that is too
-deep does not lower from leanto's own LCNF stage. leanto would then use the
-code Lean's compiler stored after inlining, where a call such as
-`powE 1 (2 ^ 64)` is folded into `1` and nothing runs. Lane build checks for
-this (`tests/replay/check-early.sh`).
+sections, as `Regress.lean` does, so each module stays fast to build and lower.
 
 What a replayed case cannot check stays in the hand-written tests of each
 language: what host code sees and does, such as error types and messages,
@@ -276,10 +272,12 @@ Use core Lean only (no Mathlib): `omega`, `simp`, `decide`, `grind`.
 
 ## Lean versions
 
-leanto reads Lean compiler internals (LCNF), which change between Lean
-releases, so **each leanto release supports exactly one Lean version**: the
-one in `lean-toolchain`. `Leanto/Host.lean` refuses any other, with a message
-naming the version to pin.
+Lean `.olean` files and standard-library definitions vary between releases,
+so **each leanto release supports one Lean version**: the one in
+`lean-toolchain`. `Leanto/Host.lean` refuses any other, with a message naming
+the version to pin. (leanto's frontend uses only public `Lean.Meta` / kernel
+`Expr` APIs — no LCNF compiler internals — which makes porting to new Lean
+releases much smaller.)
 
 We aim to support each new stable Lean release within about four weeks of
 its release. The [`lean-latest`](.github/workflows/lean-latest.yml) workflow

@@ -7,6 +7,40 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Replaced LCNF frontend with public `Lean.Meta`/`Expr` lowering (2026-12-07).**
+  `Leanto/Lcnf.lean` and the old `Leanto/Lower/` (which depended on
+  `Lean.Compiler.LCNF`, `toDecl`, early passes, and `stored` LCNF fallbacks)
+  have been replaced by a zero-LCNF frontend in `Leanto/Lower.lean` and
+  `Leanto/Lower/{Prims,Basic,Do,Expr,Driver,Inline}.lean` using only public
+  `Lean.Meta` and kernel `Expr` APIs (`Meta.getUnfoldEqnFor?`, matcher
+  unfolding to `T.casesOn`/non-recursive `T.rec`, direct `Id`/`Except`/`Option`
+  `ForIn`/`ForIn'` lowering over `Array`/`List`/`Vector`/`ByteArray` and
+  `Std.Legacy.Range`/`Std.Rco`..`Std.Ric`). Key outcomes measured before
+  cutover:
+  - **Zero `Lean.Compiler.LCNF` imports** anywhere in `Leanto/`. Also closed
+    two trust-boundary holes from the old frontend (`taintOf` now catches user
+    custom axioms directly and `@[implemented_by]` no longer trusts any `_`-prefixed
+    name unconditionally).
+  - **VERINA corpus (`bin/corpus`, 170 tasks × 6 languages)**: 165/170 lowered
+    (+1 over LCNF's 164/170: `verina_advanced_29` now safely lowers because
+    `freq.toList.any` stays unspecialized as an order-blind sink), **162/162
+    runnable tasks pass** in all 6 languages (0 failures across 954 cases/lang),
+    5/5 remaining rejections are the documented intentional rejections (3
+    order-dependent `HashMap`/`HashSet.toList`, 2 `Float`).
+  - **Performance & generated-code quality (`bin/test --perf` + 20-module diff)**:
+    0 regressions across all 47 × 6 = 282 scaling benchmarks; Rust is now O(1)
+    instead of O(n) on `perf.tailHelper` and `perf.parserRest` (`docs/costs.md`
+    updated); Rust `clippy::redundant_clone` dropped from 72 to 62; `Own` now
+    proves `Examples.Paxos.Cluster.tick` consumes `c`; `HashMap.alter` inside
+    `for` loops (`Fixtures/Unsupported.lean:alterLoop`) now lowers cleanly;
+    6-language batch compile/gen wall-clock is 1.00× LCNF (26.79s vs 26.71s).
+  - Removed obsolete LCNF-only CLI/test artifacts (`leanto dump-lcnf`,
+    `tests/replay/check-early.sh`). Updated 4 Rust integration test files
+    (`copy_traits`, `raft`, `codec`, `deep_values`) where cleaner IR lets
+    `borrowedParams` infer `&T` on 6 functions, and updated
+    `tests/rb/booking_names_test.rb` from LCNF's `:rev_flat_loop_for_in_prime_loop2`
+    to `:rev_flat_loop_loop1`.
+
 - **CI: the "fuzz hang" was a stalled download; per-push CI is now a
   stamp check (2026-12-06).** Run 47683482500, attempt 1: lane fuzz was
   cancelled at its 30-minute timeout, but the fuzz code never ran. Its step
