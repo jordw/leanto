@@ -165,12 +165,40 @@ private def freshHelperName (self : Name) : FnM Name := do
   let st ← getThe State
   let taken (cand : Name) : Bool :=
     st.fnSeen.contains cand || st.fns.any (·.name == cand) || (env.find? cand).isSome
-  let first := root.str "loop"
-  if !taken first then return first
-  let mut k := 2
+  -- Reserve `<root>.loop` for `Leanto.Machine`; `Do` helpers use `loop1`, `loop2`, …
+  let mut k := 1
   while taken (root.str s!"loop{k}") do
     k := k + 1
   return root.str s!"loop{k}"
+
+/-- Collect types of local bindings in `b` so `Machine` knows every temp's type. -/
+private partial def collectDoStmtTys (m : Std.HashMap String Ty) (b : List Stmt) : Std.HashMap String Ty :=
+  b.foldl (init := m) fun m st => match st with
+    | .let_ n t _ | .var_ n t _ | .declare n t => if m.contains n then m else m.insert n t
+    | .if_ _ t e => collectDoStmtTys (collectDoStmtTys m t) e
+    | .match_ _ _ arms d =>
+      let m := arms.foldl (fun a arm => match arm with | .mk _ _ ab => collectDoStmtTys a ab) m
+      match d with | some db => collectDoStmtTys m db | none => m
+    | .loop lb => collectDoStmtTys m lb
+    | _ => m
+
+/-- Rewrite `stVar := v; continue` tail yields in a `forIn` step body into tail
+calls to `helperName`, producing a loop-free body for `Leanto.Machine`. -/
+private partial def yieldToTailCall (stVar : String) (mkCall : Leanto.IR.Expr → Leanto.IR.Expr) :
+    List Stmt → Option (List Stmt)
+  | [] => some []
+  | .assign [(n, v)] :: .continue_ :: rest =>
+    if n == stVar && rest.isEmpty then some [.return_ (mkCall v)] else none
+  | .continue_ :: _ => none
+  | .if_ c t e :: rest => do
+    return .if_ c (← yieldToTailCall stVar mkCall t) (← yieldToTailCall stVar mkCall e) ::
+      (← yieldToTailCall stVar mkCall rest)
+  | .match_ sc ty arms d :: rest => do
+    let arms' ← arms.mapM fun | .mk c bs ab => return Arm.mk c bs (← yieldToTailCall stVar mkCall ab)
+    let d' ← match d with | some db => some <$> yieldToTailCall stVar mkCall db | none => pure none
+    return .match_ sc ty arms' d' :: (← yieldToTailCall stVar mkCall rest)
+  | .loop _ :: _ => none
+  | st :: rest => do return st :: (← yieldToTailCall stVar mkCall rest)
 
 /-- Is `e` a `MonadExcept.throw` / `MonadExceptOf.throw` / `Except.error`? -/
 private def unwrapThrow? (dm : DoMonad) (e : Expr) : Option Expr :=
@@ -1001,6 +1029,75 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
     let mkLoopBody (onDone onErr : Leanto.IR.Expr → List Stmt) : FnM (List Stmt) := do
       let stepStmts ← lowerForInStep h dm stTy stVar none stepBody onDone onErr
       return [.if_ doneCond (onDone (.var stVar)) []] ++ bindElemAndStep ++ stepStmts
+    -- In `noLoop` (`plain`) mode for `Leanto.Machine`, outline a loop-free tail-recursive
+    -- helper for `.seq` loops so mutually recursive functions with `for` loops (e.g.
+    -- `Fixtures.Trees.Value.sum`) can be transformed into stack-safe state machines.
+    if (← read).noLoop then
+      if let .seq xsTy xsN := coll then
+        let (preXs, xsV) ← h.lowerVal xsN
+        let xsParam ← fresh `_xs (isTemp := false)
+        let nextIdx ← fresh `_iNext (isTemp := false)
+        let loopFnRet := match dm with | .id => stTy | .except e => .except e stTy
+        let onDoneR (f : Leanto.IR.Expr) : List Stmt :=
+          [.return_ (match dm with | .id => f | .except _ => .prim "except_ok" [f])]
+        let onErrR (e : Leanto.IR.Expr) : List Stmt := [.return_ (.prim "except_error" [e])]
+        let stepStmts ← lowerForInStep h dm stTy stVar none stepBody onDoneR onErrR
+        let fnSt ← get
+        let mut nameTys : Std.HashMap String Ty := fnSt.names.fold (init := {}) fun m id nm =>
+          match fnSt.tys[id]? with | some t => m.insert nm t | none => m
+        for (v, t) in extraTys do
+          if !nameTys.contains v then nameTys := nameTys.insert v t
+        if let .var v := initV then
+          if !nameTys.contains v then nameTys := nameTys.insert v stTy
+        let bound0 : Std.HashSet String :=
+          Std.HashSet.ofList [xsParam, idxVar, stVar, elemVar, nextIdx]
+        let extraFvs := (freeVarsBlock bound0 {} stepStmts).toList.toArray.qsort (· < ·) |>.toList
+        let mut extraParams : List (String × Ty) := []
+        let mut allTyped := true
+        for v in extraFvs do
+          match nameTys[v]? with
+          | some t => extraParams := extraParams ++ [(v, t)]
+          | none => allTyped := false
+        let helperParams : List (String × Ty) :=
+          [(xsParam, xsTy), (idxVar, .index), (stVar, stTy)] ++ extraParams
+        let sigTyVars := helperParams.foldl (fun a (_, t) => collectTyVarsTy a t)
+          (collectTyVarsTy {} loopFnRet)
+        let self := (← read).self
+        let helperName ← freshHelperName self
+        let mkRecCall (nextSt : Leanto.IR.Expr) : Leanto.IR.Expr :=
+          .call helperName ([.var xsParam, .var nextIdx, nextSt] ++ extraParams.map fun (v, _) => .var v)
+        if allTyped then
+          if let some recStep := yieldToTailCall stVar mkRecCall stepStmts then
+            let rawRecBody : List Stmt := [
+              .if_ (.prim "list_done" [.var xsParam, .var idxVar]) (onDoneR (.var stVar)) (
+                [ .let_ elemVar elemTy (.prim "list_at" [.var xsParam, .var idxVar]),
+                  .let_ nextIdx .index (.prim "index_add" [.var idxVar, .lit (.nat 1)]) ] ++ recStep
+              )
+            ]
+            let recBody := Leanto.IR.inlineTemps fnSt.temps
+              (Leanto.IR.simpBool (Leanto.IR.inlineTemps fnSt.temps rawRecBody))
+            let recBody := Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE recBody)
+            let bodyTyVars := collectTyVarsBlock sigTyVars recBody
+            if bodyTyVars.toList.all sigTyVars.contains then
+              let tps := sigTyVars.toList.toArray.qsort (· < ·) |>.toList
+              let helperFn : Leanto.IR.FnDecl := {
+                name := helperName
+                typeParams := tps
+                params := helperParams
+                ret := loopFnRet
+                body := recBody
+                source := ← sourceLoc? self
+                exported := false
+              }
+              let helperTys := collectDoStmtTys (helperParams.foldl (fun m (n, t) => m.insert n t) nameTys) recBody
+              modifyThe State fun s => { s with
+                fnSeen := s.fnSeen.insert helperName
+                fns := s.fns.push helperFn
+                plain := s.plain.insert helperName (recBody, helperTys)
+              }
+              let callExpr := Leanto.IR.Expr.call helperName
+                ([xsV, .prim "index_zero" [], initV] ++ extraParams.map fun (v, _) => .var v)
+              return preXs ++ preInit ++ deliver dest callExpr
     if !canInline then
       let loopFnRet := match dm with | .id => stTy | .except e => .except e stTy
       let innerStmts ← mkLoopBody
@@ -1011,6 +1108,18 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
       let helperBody := Leanto.IR.inlineTemps fnSt.temps
         (Leanto.IR.simpBool (Leanto.IR.inlineTemps fnSt.temps rawLoopBody))
       let helperBody := Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE helperBody)
+      -- Reuse `initV` parameter directly as the loop accumulator when it is not read
+      -- elsewhere in the helper body: lets `InPlace.builderParam?` turn nested `for`
+      -- loops (`revFlatLoop`) into O(n) shared builders instead of O(n²).
+      let helperBody := match initV with
+        | .var accParam =>
+          let withoutInit := helperBody.filter fun
+            | .var_ n _ (.var v) => !(n == stVar && v == accParam)
+            | _ => true
+          if withoutInit.length + 1 == helperBody.length && !(freeVarsBlock {} {} withoutInit).contains accParam then
+            Leanto.IR.renameBlock (fun x => if x == stVar then accParam else x) withoutInit
+          else helperBody
+        | _ => helperBody
       -- Build variable → IR type map from current function state
       let mut nameTys : Std.HashMap String Ty := fnSt.names.fold (init := {}) fun m id nm =>
         match fnSt.tys[id]? with | some t => m.insert nm t | none => m
