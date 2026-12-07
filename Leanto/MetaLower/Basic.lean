@@ -1,14 +1,10 @@
-import Lean
-import Leanto.IR
-import Leanto.Bounded
-import Leanto.Impl
-import Leanto.Json
+import Leanto.MetaLower.Prims
 
 /-!
-# MetaLower: state, trust checks, naming and type lowering
+# MetaLower: state, trust checks, naming, `BEq` validation, invariants and type lowering
 
 Part of the Option A (`Meta`/`Expr`) frontend (`Leanto/MetaLower.lean`).
-Uses only public `Lean.Meta` APIs — zero imports of `Lean.Compiler.LCNF`.
+Uses only public `Lean.Meta` APIs — zero imports of compiler-internal IR.
 -/
 
 namespace Leanto.MetaLower
@@ -35,8 +31,21 @@ def LowerError.render (e : LowerError) : String :=
     | none => ""
   s!"{where_}error: {e.body}"
 
+/-- For a nullable-shape instance `f._boxed.<types>` (or a specialisation
+`f._at_.g.spec_N`), the source declaration it was made for. -/
+def specTarget? (n : Name) : Option Name := do
+  let cs := n.components
+  if let some i := cs.findIdx? (· == `_boxed) then
+    guard (i > 0)
+    return (cs.take i).foldl (· ++ ·) .anonymous
+  let i ← cs.findIdx? (· == `_at_)
+  let rest := (cs.drop (i + 1)).dropLast
+  guard !rest.isEmpty
+  return rest.foldl (· ++ ·) .anonymous
+
 partial def sourceLoc? (n : Name) : CoreM (Option SourceLoc) := do
   let env ← getEnv
+  if let some g := specTarget? n then return ← sourceLoc? g
   let some ranges ← findDeclarationRanges? n | return none
   let some idx := env.getModuleIdxFor? n | return none
   let mod := env.header.moduleNames[idx.toNat]!
@@ -52,6 +61,7 @@ structure TypeInfo where
   ctors : List (Name × List (Option String))
   isStruct : Bool
   isEnum : Bool
+  /-- What decoders check beyond the fields' types (`ctorChecks`). -/
   invariants : List Invariant := []
   deriving Inhabited
 
@@ -73,6 +83,8 @@ structure State where
   tyInstNames : Std.HashMap String Name := {}
   /-- Trusted constants already verified by `checkTrust`. -/
   trusted : NameSet := {}
+  /-- Cached user `@[csimp]` replacements whose proofs use `sorryAx` or non-standard axioms. -/
+  badCSimp : Option (NameMap Name) := none
 
 abbrev M := StateRefT State MetaM
 
@@ -85,32 +97,79 @@ def isUserModule (env : Environment) (n : Name) : Bool :=
 
 def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
-/-- Tightened trust check on kernel constants:
-rejects `sorryAx`, custom user `axiom`s, `partial`/`opaque` user defs, and
-user `@[implemented_by]` (only exempting Lean's `*.ctorIdx._impl`). -/
-partial def checkTrust (n : Name) : M Unit := do
-  if (← get).trusted.contains n then return
-  modify fun s => { s with trusted := s.trusted.insert n }
+/-- What leanto says of a `partial def` (or `opaque`), with rewrites Lean accepts. -/
+def partialMsg : String :=
+  "`partial` (and `opaque`) definitions are not supported: Lean proves nothing about them, so no spec can hold of them. " ++
+  "Recurse on a smaller argument (`xs` of `x :: xs`, `n` of `n + 1`: structural recursion); " ++
+  "or keep the recursion and say what decreases, `termination_by <measure>` after the body " ++
+  "(and `decreasing_by omega` or `decreasing_by simp_wf; omega` if Lean cannot see it decrease); " ++
+  "or add a fuel parameter (`fuel : Nat`, one less on each call, a default result at `0`) " ++
+  "and pass a bound from the caller"
+
+/-- User `@[csimp]` lemmas whose proof uses `sorryAx` or a non-standard axiom:
+the function each replaces ↦ the lemma. -/
+def badCSimps : M (NameMap Name) := do
+  if let some m := (← get).badCSimp then return m
   let env ← getEnv
-  if n == ``sorryAx then
-    throwError "`{n}`: `sorry` (`sorryAx`) is not allowed in exported code or its dependencies"
-  match env.find? n with
-  | some (.axiomInfo _) =>
-    if !standardAxioms.contains n && isUserModule env n then
-      throwError "custom axiom `{n}` is not allowed in exported code or its dependencies"
-  | some (.opaqueInfo _) =>
-    if isUserModule env n then
-      throwError "`partial` (and `opaque`) definitions (`{n}`) are not supported: Lean proves nothing about them, so no spec can hold of them"
-  | some ci =>
-    if isUserModule env n then
-      if let some g := Lean.Compiler.implementedByAttr.getParam? env n then
-        let isCtorIdx := n.getString! == "ctorIdx" && g.getString! == "_impl"
-        unless isCtorIdx do
-          throwError "`{n}` has `@[implemented_by {g}]`, which leanto does not support"
-      let deps := ci.type.getUsedConstants ++ ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
-      for d in deps do
-        if d != n then checkTrust d
-  | none => pure ()
+  let mut m : NameMap Name := {}
+  for (f, e) in (Lean.Compiler.CSimp.ext.getState env).map.toList do
+    if isUserModule env e.thmName then
+      let axs ← Lean.collectAxioms e.thmName
+      if axs.any (!standardAxioms.contains ·) then
+        m := m.insert f e.thmName
+  modify fun s => { s with badCSimp := some m }
+  return m
+
+/-- Tightened trust check on kernel constants:
+rejects `sorryAx`, custom user `axiom`s, `partial`/`opaque` user defs,
+`unsafe` user defs, user `@[implemented_by]` (only exempting Lean's
+`*.ctorIdx._impl`), and user `@[csimp]` lemmas whose proofs depend on
+`sorryAx` or non-standard axioms. Only marks a constant trusted after it
+and its transitive dependencies succeed. -/
+partial def checkTrust (n : Name) : M Unit := do
+  let bad ← badCSimps
+  let src := (specTarget? n).getD n
+  go bad true {} src
+where
+  go (bad : NameMap Name) (inCode : Bool) (visiting : NameSet) (n : Name) : M Unit := do
+    if visiting.contains n then return
+    if inCode && (← get).trusted.contains n then return
+    let env ← getEnv
+    if n == ``sorryAx then
+      throwError "`{n}`: `sorry` (`sorryAx`) is not allowed in exported code or its dependencies"
+    if inCode then
+      if let some lem := bad.find? n then
+        throwError "`{n}` is replaced in compiled code by the `@[csimp]` lemma `{lem}`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`"
+    let visiting := visiting.insert n
+    match env.find? n with
+    | some (.axiomInfo _) =>
+      if !standardAxioms.contains n && isUserModule env n then
+        throwError "custom axiom `{n}` is not allowed in exported code or its dependencies"
+    | some (.opaqueInfo _) =>
+      if inCode && isUserModule env n then
+        throwError partialMsg
+    | some ci =>
+      if isUserModule env n then
+        if inCode && ci.isUnsafe then
+          throwError "`unsafe` definitions (`{n}`) are not supported: Lean does not check them, and proofs cannot see into them. Write it as an ordinary (safe) definition"
+        let nextInCode := inCode && !(ci matches .thmInfo _)
+        if nextInCode then
+          if let some g := Lean.Compiler.implementedByAttr.getParam? env n then
+            let isCtorIdx := match n, g with
+              | .str _ "ctorIdx", .str _ "_impl" => true
+              | _, _ => false
+            unless isCtorIdx do
+              throwError "`{n}` has `@[implemented_by {g}]`, which leanto does not support: Lean runs `{g}`, proofs are about `{n}`, and nothing checks that the two agree. Remove the attribute, or keep `{n}` out of exported code"
+        let deps := ci.type.getUsedConstants ++ ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+        for d in deps do
+          if d != n then go bad nextInCode visiting d
+      else if inCode then
+        for d in ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[] do
+          if let some lem := bad.find? d then
+            throwError "`{d}` is replaced in compiled code by the `@[csimp]` lemma `{lem}`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`"
+    | none => pure ()
+    if inCode then
+      modify fun s => { s with trusted := s.trusted.insert n }
 
 /-! ## Naming helpers -/
 
@@ -215,8 +274,84 @@ inductive DoMonad where
   | except (errTy : Ty)
   deriving BEq
 
-/-! ## Type lowering (directly from kernel `Expr` & `InductiveVal`) -/
+/-! ## `BEq` validation for native `Std.HashMap` / `Std.HashSet` keys -/
 
+/-- Is `inst : BEq k` (`k` a key accepted by `isValueKey`) equality by value,
+which is how every generated map compares keys? If not, returns the offending
+instance expression. -/
+partial def nonValueBEq? (k inst : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
+  let inst ← instantiateMVars inst
+  let env ← getEnv
+  let fuel' ← match fuel with | 0 => return some inst | f + 1 => pure f
+  let some c := inst.getAppFn.constName? |
+    if inst.hasFVar && !k.hasFVar then
+      nonValueBEq? k (← Meta.synthInstance (← Meta.mkAppM ``BEq #[k])) fuel'
+    else return some inst
+  if c == ``instBEqOfDecidableEq then return none
+  if c == ``Leanto.Nat53.instBEq || c == ``Leanto.Int53.instBEq then return none
+  let some kn := k.getAppFn.constName? | return some inst
+  if mapKeyTypes.contains kn then
+    return if isUserModule env c || c == ``BEq.mk then some inst else none
+  if kn == ``Prod then
+    let #[a, b] := k.getAppArgs | return some inst
+    let #[_, _, ia, ib] := inst.getAppArgs | return some inst
+    unless c == ``instBEqProd do return some inst
+    if let some bad ← nonValueBEq? a ia fuel' then return some bad
+    return ← nonValueBEq? b ib fuel'
+  match env.find? kn with
+  | some (.defnInfo dv) =>
+    let unfolded := (mkAppN (dv.value.instantiateLevelParams dv.levelParams k.getAppFn.constLevels!) k.getAppArgs).headBeta
+    nonValueBEq? unfolded inst fuel'
+  | some (.inductInfo iv) =>
+    let beq (x y : Expr) : MetaM Expr := Meta.mkAppOptM ``BEq.beq #[k, inst, x, y]
+    let us := k.getAppFn.constLevels!
+    try
+      if iv.ctors.length == 1 then
+        let ctor := iv.ctors.head!
+        let cv ← getConstInfoCtor ctor
+        let cty := cv.type.instantiateLevelParams cv.levelParams us
+        Meta.forallTelescope cty fun as _ => Meta.forallTelescope cty fun bs _ => do
+          let mut eqs := #[]
+          for a in as, b in bs do
+            let t ← Meta.inferType a
+            let i ← Meta.synthInstance (← Meta.mkAppM ``BEq #[t])
+            if let some bad ← nonValueBEq? t i fuel' then return some bad
+            eqs := eqs.push (← Meta.mkAppOptM ``BEq.beq #[t, i, a, b])
+          let rhs := match eqs.back? with
+            | none => mkConst ``Bool.true
+            | some last => eqs.pop.foldr (fun e acc => mkApp2 (mkConst ``and) e acc) last
+          let ok ← Meta.isDefEq (← beq (mkAppN (mkConst ctor us) as) (mkAppN (mkConst ctor us) bs)) rhs
+          return if ok then none else some inst
+      else
+        let cs := iv.ctors.toArray.map (mkConst · us)
+        for ci in cs, i in [0:cs.size] do
+          for cj in cs, j in [0:cs.size] do
+            unless ← Meta.isDefEq (← beq ci cj) (toExpr (i == j)) do return some inst
+        return none
+    catch _ => return some inst
+  | _ => return some inst
+
+/-- The error for a map or set keyed by `k` whose `BEq` instance `inst` is not
+equality by value, if it is not. -/
+def keyBEqError? (what : String) (k : Expr) (inst? : Option Expr := none) : MetaM (Option MessageData) := do
+  let inst ← match inst? with
+    | some i => pure i
+    | none =>
+      try Meta.synthInstance (← Meta.mkAppM ``BEq #[k])
+      catch _ => return none
+  let some bad ← nonValueBEq? k inst | return none
+  let bad := if bad.getAppFn.isConst && !bad.isAppOf ``BEq.mk then m!"`{bad}`"
+    else m!"(a hand-written `BEq.mk …`)"
+  return some m!"{what} with keys of type `{k}` is not supported: its `BEq` instance {bad} is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter"
+
+/-- Whether `e` is an error produced by `keyBEqError?`. -/
+def isKeyBEqError (e : Exception) : CoreM Bool := do
+  return ((← e.toMessageData.toString).splitOn "is not equality by value").length > 1
+
+/-! ## Type helpers -/
+
+/-- Positions of instance-implicit parameters of an inductive type
+(`structure Map (K V) [BEq K]`: position 2). -/
 def instParams (iv : InductiveVal) : List Nat := Id.run do
   let mut e := iv.type
   let mut out := []
@@ -228,74 +363,431 @@ def instParams (iv : InductiveVal) : List Nat := Id.run do
     | _ => break
   return out
 
-def effectTypes : List Name := [``IO, ``EIO, ``BaseIO, ``ST, ``EST, ``Task, ``IO.Ref, ``ST.Ref]
+/-- For `BEq T` with `T` a builtin type, the primitive that is its `==`. -/
+def nativeBEq? (ty : Expr) : Option String :=
+  match ty with
+  | .app (.const ``BEq _) (.const t _) =>
+    if t == ``String then some "string_eq" else if t == ``Nat then some "nat_eq"
+    else if t == ``Int then some "int_eq" else if t == ``Char then some "char_eq"
+    else if t == ``Bool then some "bool_eq" else none
+  | _ => none
+
+/-- The free variables of `e`, in order of first occurrence, after `acc`. -/
+partial def fvarsInOrder (e : Expr) (acc : Array FVarId) : Array FVarId :=
+  match e with
+  | .fvar id => if acc.contains id then acc else acc.push id
+  | .app f a => fvarsInOrder a (fvarsInOrder f acc)
+  | .forallE _ d b _ | .lam _ d b _ => fvarsInOrder b (fvarsInOrder d acc)
+  | .letE _ t v b _ => fvarsInOrder b (fvarsInOrder v (fvarsInOrder t acc))
+  | .mdata _ e | .proj _ _ e => fvarsInOrder e acc
+  | _ => acc
+
+/-- A short name for a type (`Option (Option Nat)` → `OptionOptionNat`). -/
+partial def tyTagOf : Ty → String
+  | .nat | .index => "Nat" | .int => "Int" | .bool => "Bool" | .string => "String"
+  | .unit => "Unit" | .char => "Char" | .uint b => s!"UInt{b}"
+  | .bounded s => if s then "Int53" else "Nat53"
+  | .list t => "List" ++ tyTagOf t | .array t => "Array" ++ tyTagOf t
+  | .option t => "Option" ++ tyTagOf t
+  | .except a b => "Except" ++ tyTagOf a ++ tyTagOf b
+  | .prod a b => "Prod" ++ tyTagOf a ++ tyTagOf b
+  | .map a b => "Map" ++ tyTagOf a ++ tyTagOf b
+  | .fn _ _ => "Fn"
+  | .named n as => (match n with | .str _ s => String.ofList (s.toList.filter Char.isAlphanum) | _ => "T") ++ String.join (as.map tyTagOf)
+  | .var v => v.capitalize
+  | .strBuf => "StrBuf"
+
+/-- `t` with type parameters replaced. -/
+partial def tySubstVars (sub : List (String × Ty)) : Ty → Ty
+  | .var v => (sub.lookup v).getD (.var v)
+  | .named n as => .named n (as.map (tySubstVars sub))
+  | .fn as r => .fn (as.map (tySubstVars sub)) (tySubstVars sub r)
+  | .list t => .list (tySubstVars sub t)
+  | .array t => .array (tySubstVars sub t)
+  | .option t => .option (tySubstVars sub t)
+  | .except a b => .except (tySubstVars sub a) (tySubstVars sub b)
+  | .prod a b => .prod (tySubstVars sub a) (tySubstVars sub b)
+  | .map a b => .map (tySubstVars sub a) (tySubstVars sub b)
+  | t => t
+
+/-- The shape of nullable type `t`: `Option (Option Nat)` →
+`Option (Option #i)`, with `Nat` pushed to `holes`. -/
+def tyShape (t : Ty) (holes : Array Ty) : Ty × Array Ty :=
+  match t with
+  | .option a =>
+    if a.nullable then
+      let (a', hs) := tyShape a holes
+      (.option a', hs)
+    else (.option (.var s!"#{holes.size}"), holes.push a)
+  | t => (t, holes)
+
+/-! ## Decoder refinements and invariants (`ctorChecks`)
+
+`Fin n` lowers to `.nat`, `Vector α n` to `.array α`, and proof fields are
+erased. Decoders building values from untrusted JSON must check these
+refinements (`IR.Refine`) and propositions (`IR.Invariant`, decided by
+generated `T.<field>_ok` functions added to the environment). -/
+
+/-- A natural number literal `b` stands for, if closed and evaluable. -/
+def natValue? (b : Expr) : MetaM (Option Nat) := do
+  let b ← instantiateMVars b
+  if b.hasFVar || b.hasLooseBVars || b.hasMVar then return none
+  if let some n ← (Meta.evalNat b).run then return some n
+  let b ← Meta.whnf b
+  if let some n := b.rawNatLit? then return some n
+  return none
+
+/-- What a decoder must check of a value of kernel type `e` (lowered as `t`)
+beyond `t`; an error when it cannot (uncomputable bound, nested subtype, etc.). -/
+partial def refineOf (e : Expr) (t : Ty) : MetaM (Except String Refine) := do
+  let e ← Meta.whnfR e
+  let some n := e.getAppFn.constName? | return .ok .plain
+  let as := e.getAppArgs
+  let args (pairs : List (Expr × Ty)) : MetaM (Except String Refine) := do
+    let mut rs := #[]
+    for (a, t) in pairs do
+      match ← refineOf a t with
+      | .ok r => rs := rs.push r
+      | .error m => return .error m
+    return .ok (if rs.all (·.isPlain) then .plain else .args rs.toList)
+  match n, as, t with
+  | ``Fin, #[b], _ =>
+    match ← natValue? b with
+    | some k => return .ok (.fin k)
+    | none => return .error s!"the bound of `{← Meta.ppExpr e}` inside another type is not a number leanto can compute"
+  | ``Vector, #[a, b], .array t' =>
+    let some k ← natValue? b
+      | return .error s!"the size of `{← Meta.ppExpr e}` inside another type is not a number leanto can compute"
+    return (← refineOf a t').map (.vector k ·)
+  | ``Subtype, #[_, p], _ =>
+    return .error s!"the proposition of a subtype inside another type (`{← Meta.ppExpr p}`) is not checked"
+  | ``String.Pos, _, _ | ``String.Slice.Pos, _, _ =>
+    return .error s!"whether a `{n}` is a valid position is not checked"
+  | ``List, #[a], .list t' | ``Array, #[a], .array t' | ``Option, #[a], .option t' => args [(a, t')]
+  | ``Prod, #[a, b], .prod ta tb | ``Except, #[a, b], .except ta tb => args [(a, ta), (b, tb)]
+  | ``Std.HashMap, #[k, v, _, _], .map tk tv => args [(k, tk), (v, tv)]
+  | ``Std.HashSet, #[k, _, _], .map tk _ => args [(k, tk)]
+  | _, _, .named m tys =>
+    let some (.inductInfo iv) := (← getEnv).find? n | return .ok .plain
+    let inst := instParams iv
+    let as := as.toList.zipIdx.filterMap fun (a, i) => if inst.contains i then none else some a
+    if m == n && as.length == tys.length then return ← args (as.zip tys)
+    -- a `_boxed` copy at other arguments: only if nothing is refined
+    match ← args (as.map (·, Ty.unit)) with
+    | .ok .plain => return .ok .plain
+    | .ok _ => return .error s!"`{← Meta.ppExpr e}` at these arguments has a copy whose decoder would not check them"
+    | .error m => return .error m
+  | _, _, _ => return .ok .plain
+
+/-- A field's refinement, and the proposition about it a decoder must check
+on the decoded fields when its bound depends on another field (`Fin n`,
+`Vector α n`, `{x // p x}` at the top of the field). -/
+def fieldRefine (x : Expr) (t : Ty) : MetaM (Except String Refine × Option Expr) := do
+  let e ← Meta.whnfR (← Meta.inferType x)
+  let as := e.getAppArgs
+  match e.getAppFn.constName?, as, t with
+  | some ``Fin, #[b], _ =>
+    if (← natValue? b).isNone && b.hasFVar then
+      return (.ok .plain, some (← Meta.mkAppM ``LT.lt #[← Meta.mkAppM ``Fin.val #[x], b]))
+    return (← refineOf e t, none)
+  | some ``Vector, #[a, b], .array t' =>
+    if (← natValue? b).isNone && b.hasFVar then
+      let r := (← refineOf a t').map fun r => if r.isPlain then .plain else .args [r]
+      return (r, some (← Meta.mkEq (← Meta.mkAppM ``Vector.size #[x]) b))
+    return (← refineOf e t, none)
+  | some ``Subtype, #[a, p], _ =>
+    return (← refineOf a t, some (Expr.headBeta (.app p (← Meta.mkAppM ``Subtype.val #[x]))))
+  | _, _, _ => return (← refineOf e t, none)
+
+/-- `{base}.{field}_ok` (`_ok2`, … if taken): the function deciding a
+constructor's invariant about `field`. -/
+def checkName (base : Name) (field : String) : CoreM Name := do
+  let mut n := base.str s!"{field}_ok"
+  let mut i := 2
+  while (← getEnv).contains n do
+    n := base.str s!"{field}_ok{i}"
+    i := i + 1
+  return n
+
+/-- The invariants of constructor `cv` of type `ty` (IR constructor name
+`ctor`), and the refinements of its data fields (`fields`: `none` for a proof).
+Runs directly on kernel `cv.type` and adds the `Bool`-valued check functions
+(`T.<field>_ok`) to the environment. -/
+def ctorChecks (ty : Name) (ctor : String) (cv : ConstructorVal) (isStruct : Bool)
+    (fields : List (Option (Name × Field))) : MetaM (List (Option (Name × Field)) × List Invariant) := do
+  let loc (field : Name) : CoreM (Option SourceLoc) := do
+    if let some l ← sourceLoc? (if isStruct then ty ++ field else cv.name) then return some l
+    sourceLoc? ty
+  let (fs, pending) ← withNewMCtxDepth <| Meta.forallTelescope cv.type fun xs _ => do
+    let params := xs.extract 0 cv.numParams
+    let xs := xs.extract cv.numParams xs.size
+    if xs.size != fields.length then
+      throwError "internal: `{cv.name}` has {xs.size} fields, expected {fields.length}"
+    let mut out := #[]
+    let mut pending : Array (Name × String × Except String (Expr × List String)) := #[]
+    for (x, f?) in xs.toList.zip fields do
+      let lname := (← x.fvarId!.getDecl).userName
+      let prop? ← match f? with
+        | none => pure (some (← Meta.inferType x))
+        | some (b, f) =>
+          let (r, p?) ← fieldRefine x f.ty
+          match r with
+          | .ok r => out := out.push (some (b, { f with refine := r }))
+          | .error m =>
+            out := out.push f?
+            pending := pending.push (lname, ← (do return toString (← Meta.ppExpr (← Meta.inferType x))), .error m)
+          pure p?
+      let some p := prop? | continue
+      let text := (toString (← Meta.ppExpr p)).replace "\n" " "
+      let text := " ".intercalate ((text.splitOn " ").filter (· != ""))
+      pending := pending.push (lname, text, ← decideFn params xs fields p)
+      if f?.isNone then out := out.push none
+    return (out.toList, pending)
+  let mut invs := []
+  for (field, prop, chk) in pending do
+    let check ← match chk with
+      | .error m => pure (.error m)
+      | .ok (value, args) =>
+        let base := if isStruct then ty else cv.name
+        let n ← checkName base (localBase field)
+        let vty ← withNewMCtxDepth (instantiateMVars (← Meta.inferType value))
+        let dv : DefinitionVal := { name := n, levelParams := cv.levelParams, type := vty, value := value, hints := ReducibilityHints.abbrev, safety := DefinitionSafety.safe }
+        addDecl (Declaration.defnDecl dv)
+        pure (.ok (n, args))
+    invs := invs ++ [{ type := ty, ctor := ctor, field := field.toString, prop := prop, check := check, loc := (← loc field) : Invariant }]
+  return (fs, invs)
+where
+  /-- `fun <type params> <fields p reads> => decide p`, and the IR names of
+  those fields; or why there is none. -/
+  decideFn (params xs : Array Expr) (fields : List (Option (Name × Field))) (p : Expr) :
+      MetaM (Except String (Expr × List String)) := do
+    let uses (e : Expr) (x : Expr) : Bool := e.containsFVar x.fvarId!
+    let used := (xs.toList.zip fields).filter fun (x, _) => uses p x
+    if used.any (·.2.isNone) then return .error "it is about another proof field"
+    let used := used.filterMap fun (x, f?) => f?.map fun (_, f) => (x, f.name)
+    let mut needed := #[]
+    for q in params do
+      let mut need := uses p q
+      for (x, _) in used do
+        if uses (← Meta.inferType x) q then need := true
+      if need then
+        unless (← Meta.inferType q).isSort do return .error "it depends on a parameter of the type that is not a type"
+        needed := needed.push q
+    let dec ← try Meta.mkDecide p
+      catch _ => return .error "it is not decidable (no `Decidable` instance)"
+    let value ← instantiateMVars (← Meta.mkLambdaFVars (needed ++ used.toArray.map (·.1)) dec)
+    if value.hasFVar || value.hasMVar then
+      return .error "deciding it needs an instance parameter of the type"
+    return .ok (value, used.map (·.2))
+
+/-! ## Type lowering (directly from kernel `Expr` & `InductiveVal`) -/
+
+/-- Reject a type whose field or constructor names would collide in generated
+code (equal after dropping underscores and ignoring case). -/
+def checkDistinct (what : String) (names : List (Name × String)) : M Unit := do
+  let key (s : String) : String := String.ofList (s.toList.filter (· != '_') |>.map Char.toLower)
+  let mut seen : Std.HashMap String (Name × String) := {}
+  for (orig, ir) in names do
+    if let some (prev, prevIr) := seen[key ir]? then
+      if prevIr == ir then
+        throwError "{what}: `{prev}` and `{orig}` would both be named `{ir}` in generated code; rename one of them"
+      else
+        throwError "{what}: `{prev}` and `{orig}` differ only in case or underscores, which generated Ruby, Python, Rust and Go names do not keep apart; rename one of them"
+    seen := seen.insert (key ir) (orig, ir)
 
 mutual
+
+/-- Type parameters of an already-lowered user type `n`. -/
+partial def typeParams (n : Name) : M (List String) := do
+  return match (← get).types[n]? with
+    | some { decl := .struct _ ps _, .. } | some { decl := .union _ ps _, .. } => ps
+    | _ => []
+
+/-- Whether a field of user type `n` wraps type parameter `p` in `Option`,
+directly or through another user type. -/
+partial def optionParam (n : Name) (p : String) (seen : List Name := []) : M Bool := do
+  let fields : List Field := match (← get).types[n]? with
+    | some { decl := .struct _ _ fs, .. } => fs
+    | some { decl := .union _ _ cs, .. } => cs.flatMap (·.fields)
+    | _ => []
+  for f in fields do
+    if ← wrapsOption n p (n :: seen) f.ty then return true
+  return false
+
+partial def wrapsOption (n : Name) (p : String) (seen : List Name) : Ty → M Bool
+  | .option (.var q) => return q == p
+  | .option t | .list t | .array t => wrapsOption n p seen t
+  | .except a b | .prod a b | .map a b => do
+    return (← wrapsOption n p seen a) || (← wrapsOption n p seen b)
+  | .fn as r => do
+    for a in r :: as do
+      if ← wrapsOption n p seen a then return true
+    return false
+  | .named m ts => do
+    for t in ts do
+      if ← wrapsOption n p seen t then return true
+    if seen.contains m then return false
+    for (q, t) in (← typeParams m).zip ts do
+      if t == .var p && (← optionParam m q seen) then return true
+    return false
+  | _ => return false
+
+/-- A field type after substitution: its user types at nullable arguments
+become `_boxed` copies too. -/
+partial def normTy : Ty → M Ty
+  | .named n as => do namedTy n (← as.mapM normTy)
+  | .fn as r => do return .fn (← as.mapM normTy) (← normTy r)
+  | .list t => do return .list (← normTy t)
+  | .array t => do return .array (← normTy t)
+  | .option t => do return .option (← normTy t)
+  | .except a b => do return .except (← normTy a) (← normTy b)
+  | .prod a b => do return .prod (← normTy a) (← normTy b)
+  | .map a b => do return .map (← normTy a) (← normTy b)
+  | t => pure t
+
+/-- The copy of user type `n` (parameters `ps`) at `key`, whose shapes have
+`nHoles` holes `#0`, `#1`, …. -/
+partial def ensureTypeInst (n : Name) (ps : List String) (key : List (Option Ty)) (nHoles : Nat) : M Name := do
+  let k := s!"{n}|{reprStr key}"
+  if let some m := (← get).tyInstNames[k]? then return m
+  let ps' := (ps.zip key).filterMap fun (p, k) => if k.isNone then some p else none
+  let mut xs : List String := []
+  for _ in List.range nHoles do
+    let mut x := "t"
+    let mut i := 2
+    while ps'.contains x || xs.contains x do
+      x := s!"t{i}"
+      i := i + 1
+    xs := xs ++ [x]
+  let vs := (List.range nHoles).map (s!"#{·}")
+  let ren := vs.zip (xs.map Ty.var)
+  let key := key.map (·.map (tySubstVars ren))
+  let tag := String.join (key.filterMap (·.map tyTagOf))
+  let mut m := (n.str "_boxed").str tag
+  let mut i := 2
+  while (← get).types.contains m do
+    m := (n.str "_boxed").str s!"{tag}{i}"
+    i := i + 1
+  let some info := (← get).types[n]? | throwError "internal: no type info for `{n}`"
+  -- reserve the name (the type may refer to itself)
+  modify fun s => { s with tyInstNames := s.tyInstNames.insert k m, types := s.types.insert m info }
+  let sub := (ps.zip key).filterMap fun (p, k) => k.map (p, ·)
+  let ps' := ps' ++ xs
+  let fix (f : Field) : M Field := do return { f with ty := ← normTy (tySubstVars sub f.ty) }
+  let decl ← match info.decl with
+    | .struct _ _ fs => pure (TypeDecl.struct m ps' (← fs.mapM fix))
+    | .union _ _ cs => pure (TypeDecl.union m ps' (← cs.mapM fun c => do return { c with fields := ← c.fields.mapM fix }))
+    | d => pure d
+  let refined := match info.decl with
+    | .struct _ _ fs => fs.any (!·.refine.isPlain)
+    | .union _ _ cs => cs.any (·.fields.any (!·.refine.isPlain))
+    | _ => false
+  let why := "it is a copy of the type at an `Option` type argument, which leanto's decoders do not check"
+  let invariants := info.invariants.map fun i =>
+    { i with type := m, check := if i.check matches .ok _ then .error why else i.check }
+  let loc ← sourceLoc? n
+  let invariants := if refined then
+      invariants ++ [{ type := m, ctor := "", field := "_", prop := "its refined fields", check := .error why, loc }]
+    else invariants
+  modify fun s => { s with types := s.types.insert m { info with decl, invariants }, typeOrder := s.typeOrder.push m }
+  return m
+
+/-- User type `n` at `tys`. A field `Option α` of a type instantiated with a
+nullable `α` is a boxed `Option`: such an instantiation gets a `_boxed` copy
+at that shape (`n._boxed.<types>`). -/
+partial def namedTy (n : Name) (tys : List Ty) : M Ty := do
+  let ps ← typeParams n
+  let mut key : List (Option Ty) := []
+  let mut holes : Array Ty := #[]
+  for (p, t) in ps.zip tys do
+    if t.nullable && (← optionParam n p) then
+      let (sh, hs) := tyShape t holes
+      holes := hs
+      key := key ++ [some sh]
+    else key := key ++ [none]
+  if key.all (·.isNone) then return .named n tys
+  let rest := (tys.zip key).filterMap fun (t, k) => if k.isNone then some t else none
+  return .named (← ensureTypeInst n ps key holes.size) (rest ++ holes.toList)
+
 partial def ensureType (n : Name) : M TypeInfo := do
   if let some info := (← get).types[n]? then return info
   let env ← getEnv
   let some (.inductInfo iv) := env.find? n | throwError "not an inductive type: `{n}`"
   if iv.numIndices > 0 then throwError "indexed inductive `{n}` is not supported"
-  let inst := instParams iv
+  -- reserve the name (recursive types refer to themselves); undo on error
   modify fun s => { s with types := s.types.insert n default }
-  let tparams ← forallTelescope iv.type fun xs _ => do
-    let mut tps : List String := []
-    let mut used : Std.HashSet String := {}
-    for i in [0:iv.numParams] do
-      if inst.contains i then continue
-      let x := xs[i]!
-      let ld ← x.fvarId!.getDecl
-      let base := localBase ld.userName
-      let mut nm := base; let mut k := 2
-      while used.contains nm do nm := s!"{base}{k}"; k := k + 1
-      used := used.insert nm
-      tps := tps ++ [nm]
-    return tps
-  let isStruct := iv.ctors.length == 1 && (getStructureInfo? env n).isSome
-  let sFields := (getStructureInfo? env n).map (·.fieldNames) |>.getD #[]
-  let mut ctorsInfo : List (Name × List (Option String)) := []
-  let mut irCtors : List Ctor := []
-  for cname in iv.ctors do
-    let some (.ctorInfo cv) := env.find? cname | throwError "missing ctor `{cname}`"
-    let (irFields, fieldMap) ← forallTelescope cv.type fun xs _ => do
-      let mut fvs : Std.HashMap FVarId String := {}
-      let mut tpIdx := 0
+  try
+    let inst := instParams iv
+    let tparams ← forallTelescope iv.type fun xs _ => do
+      let mut tps : List String := []
+      let mut used : Std.HashSet String := {}
       for i in [0:iv.numParams] do
         if inst.contains i then continue
-        if let some nm := tparams[tpIdx]? then
-          fvs := fvs.insert xs[i]!.fvarId! nm
-        tpIdx := tpIdx + 1
-      let mut fs : List Field := []
-      let mut fmap : List (Option String) := []
-      let mut fi := 0
-      for i in [iv.numParams:xs.size] do
         let x := xs[i]!
         let ld ← x.fvarId!.getDecl
-        if ← isProp ld.type then
-          fmap := fmap ++ [none]
-        else
-          let rawName := if isStruct && fi < sFields.size then sFields[fi]! else ld.userName
-          let fname := sanitizeField rawName
-          let key := match rawName with | .str _ s => s | _ => fname
-          let ft ← lowerTy fvs ld.type
-          fs := fs ++ [{ name := fname, ty := ft, key := if key == fname then "" else key }]
-          fmap := fmap ++ [some fname]
-        fi := fi + 1
-      return (fs, fmap)
-    let rawCtor := match cname with | .str _ s => s | _ => "mk"
-    let cnameId := sanitizeField cname
-    irCtors := irCtors ++ [{ name := cnameId, fields := irFields, tag := if rawCtor == cnameId then "" else rawCtor }]
-    ctorsInfo := ctorsInfo ++ [(cname, fieldMap)]
-  let isEnum := !isStruct && irCtors.all (·.fields.isEmpty) && tparams.isEmpty
-  let decl : TypeDecl :=
-    if isStruct then .struct n tparams (irCtors.head!.fields)
-    else if isEnum then .enum n (irCtors.map (·.name)) (irCtors.map (·.jsonTag))
-    else .union n tparams irCtors
-  let info : TypeInfo := { decl, numParams := iv.numParams, ctors := ctorsInfo, isStruct, isEnum }
-  modify fun s => { s with types := s.types.insert n info, typeOrder := s.typeOrder.push n }
-  return info
+        let base := localBase ld.userName
+        let mut nm := base; let mut k := 2
+        while used.contains nm do nm := s!"{base}{k}"; k := k + 1
+        used := used.insert nm
+        tps := tps ++ [nm]
+      return tps
+    let isStruct := isStructure env n
+    let mut ctorsInfo : List (Name × List (Option String)) := []
+    let mut irCtors : List Ctor := []
+    let mut invariants : List Invariant := []
+    for cname in iv.ctors do
+      let some (.ctorInfo cv) := env.find? cname | throwError "missing ctor `{cname}`"
+      let ctorFields ← forallTelescope cv.type fun xs _ => do
+        let mut fvs : Std.HashMap FVarId String := {}
+        let mut tpIdx := 0
+        for i in [0:iv.numParams] do
+          if inst.contains i then continue
+          if let some nm := tparams[tpIdx]? then
+            fvs := fvs.insert xs[i]!.fvarId! nm
+          tpIdx := tpIdx + 1
+        let mut fs : List (Option (Name × Field)) := []
+        for i in [iv.numParams:xs.size] do
+          let x := xs[i]!
+          let ld ← x.fvarId!.getDecl
+          if ← isProp ld.type then
+            fs := fs ++ [none]
+          else
+            let rawName := ld.userName
+            let fname := localBase rawName
+            let key := Leanto.EncodeJson.Deriving.key rawName
+            let ft ← lowerTy fvs ld.type
+            fs := fs ++ [some (rawName, { name := fname, ty := ft, key })]
+        return fs
+      checkDistinct s!"fields of `{if iv.ctors.length == 1 then n else cname}`"
+        (ctorFields.filterMap id |>.map fun (o, f) => (o, f.name))
+      let cnameId := sanitizeField cname
+      let (ctorFields, invs) ← ctorChecks n (if isStruct then "" else cnameId) cv isStruct ctorFields
+      invariants := invariants ++ invs
+      irCtors := irCtors ++ [{ name := cnameId, fields := ctorFields.filterMap (·.map (·.2)), tag := cname.getString! }]
+      ctorsInfo := ctorsInfo ++ [(cname, ctorFields.map (·.map (·.2.name)))]
+    checkDistinct s!"constructors of `{n}`"
+      (iv.ctors.map fun c => (Name.mkSimple c.getString!, sanitizeField c))
+    let isEnum := !isStruct && tparams.isEmpty && irCtors.all (·.fields.isEmpty)
+    if isEnum then
+      invariants := invariants.map fun i => { i with check := .error "a constructor of an enum-like type (no data fields) has nothing it could be checked against" }
+    let decl : TypeDecl :=
+      if isStruct then .struct n tparams (irCtors.head!.fields)
+      else if isEnum then .enum n (irCtors.map (·.name)) (irCtors.map (·.jsonTag))
+      else .union n tparams irCtors
+    let info : TypeInfo := { decl, numParams := iv.numParams, ctors := ctorsInfo, isStruct, isEnum, invariants }
+    modify fun s => { s with types := s.types.insert n info, typeOrder := s.typeOrder.push n }
+    return info
+  catch e =>
+    modify fun s => { s with types := s.types.erase n }
+    throw e
 
 partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
+  -- Reject effectful and internal types before `whnfR` unfolds abbreviations (e.g. `IO` → `EIO`)
+  if let some n := e.getAppFn.constName? then
+    if effectTypes.contains n then
+      throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app (docs/design.md §3.6–3.7)"
+    if internalTypes.contains n then
+      throwError "`{n}` (a Lean runtime type) is not supported"
   let e ← whnfR e
   match e with
   | .fvar id =>
@@ -322,6 +814,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
     | ``Bool, #[] | ``Decidable, #[_] => return .bool
     | ``String, #[] | ``String.Slice, #[] => return .string
     | ``String.Pos.Raw, #[] | ``String.Pos, #[_] | ``String.Slice.Pos, #[_] => return .nat
+    | ``Std.Iter, #[α, β] =>
+      let α ← whnfR α
+      if isSplitIter α then return .list (← lowerTy fvars β)
+      throwError "unsupported type `{← ppExpr e}`"
     | ``Char, #[] => return .char
     | ``Unit, #[] | ``PUnit, _ => return .unit
     | ``UInt8, #[] => return .uint 8
@@ -340,12 +836,22 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
     | ``Option, #[a] => return .option (← lowerTy fvars a)
     | ``Except, #[x, a] => return .except (← lowerTy fvars x) (← lowerTy fvars a)
     | ``Prod, #[a, b] | ``MProd, #[a, b] => return .prod (← lowerTy fvars a) (← lowerTy fvars b)
-    | ``Std.HashMap, #[k, v, _, _] => return .map (← lowerTy fvars k) (← lowerTy fvars v)
-    | ``Std.HashSet, #[k, _, _] => return .map (← lowerTy fvars k) .unit
+    | ``Std.HashSet, #[k, inst, _] =>
+      unless isValueKey (← getEnv) k do
+        throwError "`Std.HashSet` of `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
+      if let some m ← keyBEqError? "`Std.HashSet`" k (some inst) then throwError m
+      return .map (← lowerTy fvars k) .unit
+    | ``Std.HashMap, #[k, v, inst, _] =>
+      unless isValueKey (← getEnv) k do
+        throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
+      if let some m ← keyBEqError? "`Std.HashMap`" k (some inst) then throwError m
+      return .map (← lowerTy fvars k) (← lowerTy fvars v)
     | ``Float, _ | ``Float32, _ => throwError "`Float` is not supported: use `Int` cents or fixed-point"
     | n, as =>
       if effectTypes.contains n then
-        throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app"
+        throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app (docs/design.md §3.6–3.7)"
+      if internalTypes.contains n then
+        throwError "`{n}` (a Lean runtime type) is not supported"
       let env ← getEnv
       match env.find? n with
       | some (.defnInfo dv) =>
@@ -355,8 +861,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
         let _ ← ensureType n
         let inst := instParams iv
         let args := as.toList.zipIdx.filterMap fun (a, i) => if inst.contains i then none else some a
-        return .named n (← args.mapM (lowerTy fvars))
+        let tys ← args.mapM (lowerTy fvars)
+        namedTy n tys
       | _ => throwError "unsupported type `{← ppExpr e}`"
+
 end
 
 def ty (e : Expr) : FnM Ty := do
