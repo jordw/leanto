@@ -22,6 +22,711 @@ Changes not yet released are in [changes/](changes/), one file per change
 (changes/README.md); `bin/changelog <version>` writes them in here, as that
 version's section, at release.
 
+## [0.4.0] - 2026-12-07
+
+### Breaking changes since 0.3
+
+Regenerate your code and review the diff (see Versioning); these change
+what host code sees:
+
+- Go: `encoding/json` now writes and reads exactly the JSON codecs' format
+  (FRICTION F6). Every generated type with a codec has `MarshalJSON` and
+  `UnmarshalJSON` methods that call `<Type>Codec()`: Lean-name keys, Nat and
+  Int as strings, unions with `"tag"`, maps as the codec writes them, and a
+  nil union inside a value is an error, not `null`. A union's methods are on
+  its constructor structs (a constructor struct writes the whole union value,
+  `"tag"` included, and reads only its own constructor). A generic type's
+  methods refuse with an error naming its codec, which needs the type
+  arguments' codecs. Struct fields carry `json:"<key>"` tags with the codec's
+  keys (ASCII keys encoding/json can spell).
+  **Migration:** code that called `json.Marshal` on generated values got
+  Go field names (`"ID"`), `{}` for enums and `null` for nil unions; it now
+  gets the codec's JSON (`"id"`, `"basic"`) or an error. Use
+  `json.RawMessage` and the codec to decode a bare union (an interface)
+  value, or a slice or map of them, from a host struct. A Lean field named
+  `marshalJSON`/`unmarshalJSON` leaves its type without these methods
+  (`leanto gen` warns).
+- Go: enums are structs with an unexported tag, not `string` types; the
+  zero value is the first constructor. Migration: replace `Color("red")`
+  with `ColorRed` (or `ColorCodec().Decode`), and `string(c)` with
+  `c.String()`.
+- Go: `rt.HashMap` (and any struct holding one) is not comparable.
+  Migration: replace `a == b` with `rt.MapEqual(a, b)` or `a.Equal(b, eq)`.
+- Go: colliding exported names are chosen deterministically, with a
+  warning from `leanto gen`: a function named like a type is `<Name>Fn`
+  (was `<Name>2`), a constructor `<Type>_<Ctor>` and a codec
+  `<Type>_Codec` (were numbered), two functions or types are numbered in
+  the order of their Lean names (was declaration order), subscript digits
+  are digits (`P₁` is `P1`, was `P`). Migration: use the names the warning
+  prints (`regress.Narrow2` → `regress.NarrowFn`).
+- Go: a function in a call-graph cycle that is not `@[leanto]` takes the
+  recursion depth as a last parameter (generated code calls these; host
+  code calls the `@[leanto]` functions, whose signatures are unchanged).
+  Migration: none for `@[leanto]` functions.
+- Go: an exported function no longer copies the slices it is passed when
+  its result may keep them (it still checks them). The copy cost O(size of
+  the argument) on every call, and a state machine driven one event at a
+  time from Go was quadratic: the samples/Go room-booking workload (10,000
+  events through `Step`) went from 3.4 s and 3.8 GB allocated to about
+  1 s and 0.18 GB (docs/findings.md). The result may now share your
+  slices (`Wrap(xs)` holds `xs` itself). Migration: don't write to a slice
+  after passing it to generated code; where you must, pass a copy
+  (`logic.Wrap(slices.Clone(xs))`). Generated code itself never writes a
+  slice it did not make, nor past a slice's length (except a consuming
+  entry point, `…Consume`).
+- `leanto init` in a Go project (one with a `go.mod`) now generates into
+  the host's own module: `bin/logic gen` runs `leanto gen … --module
+  <go.mod's module path>/<out> --no-go-mod`, so the code imports
+  `example.com/shop/gen/logic/logic` and `…/gen/logic/rt` (not
+  `logic/logic` and `logic/rt`), there is no nested `go.mod` and no
+  `replace`, `go install …@latest` works, and `go build ./...`/`go vet
+  ./...` cover the generated packages. The old layout, a module of its own,
+  is `leanto init --go-module logic` (any path). `init` warns when
+  go.mod's `go` line is older than the generated code needs (1.23), and
+  refuses an `--out` outside the module. Hosts without a `go.mod` keep the
+  module `logic`; its hint now gives the `require` that `replace` needs.
+  To move an existing project: delete `bin/logic` and run `lake exe leanto
+  init --no-build` in `logic/` (it writes the new `bin/logic` and leaves
+  your other files alone), run `bin/logic gen` (it deletes
+  `gen/logic/go.mod`), drop `require logic …` and `replace logic => …`
+  from your go.mod (`go mod edit -droprequire=logic -dropreplace=logic`),
+  and change the imports `"logic/…"` to `"<your module>/gen/logic/…"`. To
+  keep the old layout instead, nothing changes until you rerun `init`, which
+  reports `bin/logic` as kept (differs); `init --go-module logic` writes it
+  as before.
+- `leanto init` for Java generates into `src/generated/java` (it was
+  `src/main/java`, Maven's and Gradle's root for hand-written code, which
+  the agents block and `.gitattributes` then marked "never edit"), adds that
+  root to `pom.xml` (`build-helper-maven-plugin`, `add-source`) or
+  `build.gradle`(`.kts`) (`sourceSets["main"].java.srcDir`), and takes
+  `--package <prefix>` (`leanto gen --package`), by default `pom.xml`'s
+  `groupId` or `build.gradle`'s `group`: the packages are `com.acme.logic`,
+  `com.acme.lean` and `com.acme.leanto.rt`, not top-level `logic`, `lean`
+  and `leanto.rt`. **Migration:** nothing changes until init is rerun (it reports your
+  `bin/logic` as kept). To keep the old layout on rerun, pass `--out
+  src/main/java --package ''`. To move: rerun `lake exe leanto-init --force
+  --no-build` in `logic/`, delete the old generated files from
+  `src/main/java` (those `src/main/java/.leanto-files` lists, and that
+  file), run `bin/logic gen`, and change the imports `logic.*` to
+  `<groupId>.logic.*`.
+- `leanto init` for Python detects a src layout (`src/<package>/__init__.py`,
+  as `uv init --package` makes it) and generates into
+  `src/<package>/logic_gen`, so that the installed package and its console
+  scripts import it (`from <package>.logic_gen.logic import ...`); the
+  package is pyproject.toml's project name, or the only one in `src/`. Go
+  (the host's module) and TypeScript keep their layouts (tests/init/run.sh).
+- `leanto init` run again: `--force` no longer replaces your Lean sources,
+  specs or proofs (`Logic.lean`, `Specs/`, `Proofs/`): once written they are
+  yours, and init reports them as `yours`. It still replaces leanto's own
+  files (`bin/logic`, the scripts, CI, the agents block). New file
+  `<dir>/.leanto-init.json` (commit it) records the options you gave and
+  what init wrote: a later run without the options keeps them, and a file
+  of leanto's that still holds what init wrote is brought up to date
+  without `--force`. So `init --out <new>` now moves the output in
+  `bin/logic` (or package.json's scripts), CI, the AGENTS.md/CLAUDE.md
+  block, `.gitattributes` and the linter excludes at once, instead of
+  updating `.gitattributes` alone. The "Next" hint names your module's
+  import path (a Python src layout too) and your own `@[leanto]` names
+  once you have replaced the example. **Migration:** a project set up
+  before this has no `.leanto-init.json`, so the first rerun reports
+  leanto's files that changed as kept: run `lake exe leanto-init --force
+  --no-build` in `logic/` once to bring them up to date (your Lean is not
+  touched), then commit `logic/.leanto-init.json`. To change an option you
+  gave (`--go-module`, `--package`, ...), give it again, or remove it from
+  `options` in that file (tests/init/run.sh).
+- Java: exported functions check the arguments host code passes, and public
+  records their components, at any depth (list elements, options, pairs,
+  map keys and values): a negative `Nat`, a `UInt8`/`UInt16`/`UInt32` out of
+  range, a surrogate `Char`, a `String` with a lone surrogate, a `Fin n`
+  field out of range, a `Vector` of the wrong size, or null now throws
+  `IllegalArgumentException` (`NullPointerException` for null) naming where
+  it was passed, instead of giving a result Lean cannot (`natFact(-1)` was
+  `false` for a theorem true of every `Nat`). Generated code calls the
+  unchecked body (`f_unchecked`). Migration: pass Lean values (decode
+  untrusted input with the generated codecs); catch these where host input
+  is not validated yet (Fixtures/JavaHost.lean, tests/java/HostChecksTest.java).
+- Java: a definition that returns a function written with `fun`
+  (`def adder (k : Nat) : Nat → Nat := fun x => x + k`) is exported returning
+  one: `adder(k)` is a `Function<BigInteger, BigInteger>` (two curried
+  parameters a `BiFunction`…). A definition by pattern matching keeps its
+  arguments. Migration: `adder(k, x)` → `adder(k).apply(x)`.
+- Java: `Codec.decode` accepts JSON nested up to 100,000 arrays and objects
+  (was 512; the system property `leanto.maxJsonDepth` changes it), decoding
+  a document deeper than 200 levels on a thread with a 1 GiB stack; `encode`
+  throws `IllegalArgumentException` for a value whose JSON would nest deeper
+  than that. Migration: none, unless you relied on the 512 limit
+  (`-Dleanto.maxJsonDepth=512` keeps it).
+- Java: records of recursive types implement `leanto.rt.Rt.Deep` (a method
+  `leanto$components()`) and override `equals`, `hashCode` and `toString`
+  with loops (same equality and text; different hash codes). Migration:
+  none, unless you stored hash codes.
+- Java: the runtime's `Rt.inList(xs, in)`, `inMap`, `inOption`, `inPair` and
+  `inResult` overloads without a `what` argument are gone. Migration:
+  regenerate; call the overloads taking a `what` string.
+- Java: a function in a namespace is lowerCamelCase, as Java names a
+  method: Lean `State.empty` is `Logic.stateEmpty()` (was
+  `State_empty()`), `URL.parse` is `urlParse`, `Node.init` is `nodeInit`.
+  A function without a namespace is unchanged (`step`). Migration: rename
+  the calls (`Logic.State_empty()` → `Logic.stateEmpty()`); `javac` names
+  each one.
+- Java: the messages of an argument check name the argument's position
+  as well as its name: `Logic.step argument #2 x is null` (was `argument
+  x`), since a parameter Lean binds by pattern matching has no name of its
+  own. Migration: update tests that compare these messages.
+- `import Leanto` (the library a host's Lean imports) no longer imports the
+  backends (`Leanto.Backend.TS`, `.Ruby`, `.Python`, `.Go`, `.Java`,
+  `.Rust`, `.Paths`), so building a host's rules no longer elaborates all
+  six. Lean code that calls a backend directly imports it: `import
+  Leanto.Backend.Rust`. The `leanto` command line moved from `Main.lean`
+  to `Leanto/Cli.lean` (`Main.lean` is now the `leanto` executable's root).
+- Python: every constructor class is named `<Type><Ctor>`
+  (`Effect.rejected` is `EffectRejected`, `Shape.circle` is
+  `ShapeCircle`). A class was prefixed only when its bare name collided
+  with another declaration in the module, so `Effect.rejected` was
+  `Rejected` until an unrelated type gained a `rejected`, which renamed it
+  (samples/Python F6). Only a name really taken by a type or another
+  type's constructor now gets a `_` (`ShapeCircle_` next to `structure
+  ShapeCircle`). Migration: rename imports, `isinstance` and `case`
+  patterns from the bare name to the prefixed one (`Rejected` →
+  `EffectRejected`, `Circle(r=r)` → `ShapeCircle(r=r)`); a class that was
+  already prefixed keeps its name. pyright or mypy lists every place.
+- Python: a dataclass field named `str`, `int`, `bool`, `tuple`, `list`,
+  `object`, `rt` or `unchecked` is now `str_` (and so on); its JSON key is
+  unchanged. Migration: rename the keyword and attribute (`Named(str_=…)`,
+  `n.str_`).
+- Python: invalid host values raise `rt.InvalidValueError` where they
+  enter (they used to be computed with, or raised `TypeError` deep in a
+  `match`). Migration: pass valid values; `except TypeError` and
+  `except ValueError` still catch it.
+- Python: a `List`/`Array` argument or field must be a `tuple` (a `list`
+  was accepted, and compared unequal to Lean's results). Migration:
+  `tuple(xs)`.
+- Python: the recursion limit is no longer raised for the whole process on
+  import. Migration: host code that relied on it raises it itself.
+- Python: `rt.map_in` and `rt.freeze_map_field` are gone, and encoding a
+  `str` with a lone surrogate raises `rt.InvalidValueError` (still a
+  `ValueError`). Migration: none for host code that uses the generated API.
+- Ruby: functions host code does not call (helpers, type-class instance
+  plumbing such as `inst_b_eq_…`) moved from `<Module>` to
+  `<Module>::LeanImpl`; a module's methods are now its `@[leanto]`
+  functions and codecs. Migration: call the `@[leanto]` function, or tag the
+  helper `@[leanto]`.
+- Ruby: of two functions with one snake-case name, the second keeps its Lean
+  name instead of a number (`CountBelow`, was `count_below2`). Migration:
+  `M.count_below2(…)` → `M.CountBelow(…)`.
+- Ruby: a structure or union built by host code with a field Lean would not
+  accept (`Circle.new(r: -2)`, a String tag in a `List Nat`, `nil` for a
+  `Bool`) now raises `Leanto::Rt::InvalidValueError` (an ArgumentError), and
+  so does an `@[leanto]` function given such a value inside a list, option,
+  pair, map or result; before, generated code computed with it. Migration:
+  pass Lean values; rescue `ArgumentError` where input comes from outside.
+- Ruby: argument errors are `Leanto::Rt::InvalidValueError` (still an
+  `ArgumentError`), with `path`, `expected` and `value`.
+- Rust: a recursive field is an `rt::Rec<T>`, not an `Arc<T>` (its drop,
+  `==`, `Ord`, `Hash`, `Debug` and codecs no longer overflow the stack on
+  deep values). Migration: build fields with `Rec::new(v)` (or `v.into()`)
+  instead of `Arc::new(v)`; reading through `Deref` is unchanged.
+- Rust: a type whose Lean `compare` is hand-written (or derived over a
+  hand-written `==`) has `Ord` only when a `Std.LawfulBEqOrd` or
+  `Std.LawfulEqOrd` instance proves it agrees with `==`; it always has
+  `lean_compare`. Migration: `xs.sort()` becomes
+  `xs.sort_by(T::lean_compare)`, `a < b` becomes
+  `a.lean_compare(&b).is_lt()`, or prove the instance in Lean.
+- Rust: a copy of a generic type at an `Option` (`SlotAtOptionT`) has the
+  type's own traits, so none that a hand-written Lean instance would
+  define. Migration: compare with the generated functions (`slot_eq`).
+- Rust: a public function that only reads a `String` takes `&str`.
+  Migration: pass `&s` or `"text"` (drop `.to_string()`/`.into()`).
+- Rust: decoders take an `rt::Path` (built only when an error names it),
+  and `rt::MAX_JSON_DEPTH` is deprecated (`usize::MAX`: JSON nests without
+  limit). Migration: only host code that wrote a decoder by hand with
+  `Codec::new` changes its closure to `|j, path: &rt::Path<'_>|`;
+  `Codec::decode_value(j, "$")` still takes a string.
+- Ruby: a structure field named like a Ruby keyword keeps its name, since
+  `Data` allows it: Lean's `«end»` is `b.end`, `Booking.new(end: 11)`,
+  `b.with(end: 12)` and `Booking.members` has `:end` (was `end_`). Fields
+  named like a method every object has (`class`, `hash`, `then`) still get
+  a `_`. **Migration:** rename `end_` (and `def_`, `if_`, `begin_`, … for
+  other keyword fields) to the plain name in calls, keyword arguments and
+  RBS-typed code; in a pattern bind it to another name (`in
+  Booking(start:, end: stop)`). Error messages and the JSON key (`"end"`)
+  now agree with the member (samples/Ruby #7).
+- All languages: a parameter Lean names itself (`x✝`: a function that
+  takes its last argument apart with `match`, `def step (s : State) :
+  Event → … | .request … => …`) is named after its type when that is a
+  structure or inductive: `step(s, event)` and argument errors say `event`
+  (was `x`). **Migration:** only for callers that pass it by name
+  (Python's `step(s, x=…)`); positional calls are unchanged
+  (Fixtures/BookingNames.lean; samples/Ruby #8).
+- Rust: a generated function that only reads a parameter of a type that is
+  not `Copy` (a structure, a list, a map, a `Nat`, …) now borrows it:
+  `available(s: &State, room: &Nat, …)`, as a `String` it only reads was
+  already `&str` (clippy's `needless_pass_by_value`; samples/Rust friction
+  7). A function that keeps or updates a value still takes it by value.
+  Migration: add `&` at the call (`available(&self.state, &room, …)`
+  instead of `available(self.state.clone(), room, …)`); rustc's "consider
+  borrowing here" suggestion is the fix at every call site. A function
+  passed as a `fn(T) -> U` pointer becomes a closure,
+  `|x| check(&x)`.
+- Rust: the runtime's `List::any`, `all`, `find`, `filter`, `partition`
+  (and `any_range`, `all_range`, `filter_range`), `Map::any`, `all`,
+  `filter` and `set_any`, `set_all`, `set_filter` call their predicate
+  with a reference (`FnMut(&T) -> bool`) instead of a clone of each
+  element (5× faster on the sample app's `available`; friction 6).
+  Migration for host code calling them directly: take `&T` in the closure
+  (`xs.any(|x| *x > 3)`).
+- TypeScript: `@[leanto]` functions check every argument on entry, through
+  structures, options, pairs and union payloads (list, array and map
+  elements too with `rt.setArgChecks("deep")`), and throw a named
+  `TypeError`/`RangeError` for a value no Lean value is like (TS audit
+  #15). A host that passed e.g. a `number` for a `bigint` now gets that
+  error. Migration: convert with `rt.nat`/`rt.int`/`rt.uint`/`rt.str`, or
+  decode with the codecs.
+- TypeScript: a `match` on a union or enum value whose tag is none of its
+  constructors throws a `TypeError` (`rt.badTag`) instead of returning
+  `undefined`. Migration: none for valid values.
+- TypeScript: map operations take the key type's `rt.KeyFn` (a generated
+  hash and `==`) as an optional last argument. A map built with `rt.mapOf`
+  that holds two keys Lean calls equal (differing only in extra properties)
+  throws a `TypeError` when generated code first uses it. Migration: build
+  such maps with keys of exactly their type's fields.
+- TypeScript: `structuredClone` of a generated map throws `DataCloneError`
+  where it returned `{}`, and a map has one own property, `contents` (seen
+  by `Object.keys` and spread). Migration: clone `rt.toMap(m)`. A test that
+  relied on `deepStrictEqual` passing for maps with different entries now
+  fails: the test was wrong.
+
+### Added
+
+- `Array.find?`, `Array.findSome?`, `Array.findRev?` and
+  `Array.findSomeRev?` are supported in every language (they were rejected
+  as "types as values (`Id.instMonad`)"). Other `Array` library functions
+  written over `Id` (`filterMap`, `partition`, `zipWith`, `count`) are still
+  rejected, now with an error naming the `List` version to use
+  (Fixtures/ArrayFind.lean, docs/limitations.md).
+- Ruby, Python and Java: consuming entry points, as TypeScript and Go have
+  (`step_consume` in Ruby and Python, `stepConsume` in Java), for each
+  `@[leanto]` function that would update an argument's arrays in place if
+  it owned them: a host loop `s = step_consume(s, e)` is O(1) per event
+  where `step` copies (samples/Java FRICTION #5, samples/Ruby #1,
+  samples/Python). Ruby checks the promise in a development build
+  (`LEANTO_DEV=1` or `Leanto::Rt.dev_checks = true`: `Leanto::Rt::ConsumedError`);
+  a frozen Ruby array, a Python tuple or a Java list that is not
+  `Rt.Owned` (`List.of`) passed to one is copied once, at its first
+  update, never changed. Python's consuming functions return their arrays
+  as `rt.Held` lists, which compare, hash, order and concatenate as the
+  tuples they stand for. docs/guide.md, "Driving a state machine from host
+  code", now covers every language, and says why Rust needs none.
+- Go: a consuming entry point `<Function>Consume` for each `@[leanto]`
+  function that would update an argument's slices in place if it owned
+  them, as TypeScript has (`s = app.StepConsume(s, e)`: O(1) per event
+  where `Step` copies the slices it updates, O(n)). The caller passes a
+  value nothing else holds and never uses it, or a slice read from it,
+  again; Go has no development check of that promise (docs/guide.md,
+  "Driving a state machine from host code"; docs/go.md; samples/Go F1).
+- docs/go.md: using the generated Go (the types at the boundary,
+  `rt.NatOf`/`Uint64`, `rt.Pair`, maps, codecs and encoding/json, errors
+  and panics, `…Consume`, the layout in the host's module, lint status),
+  like docs/typescript.md (samples/Go F4).
+- docs/guide.md, "Checking state you load against a proof's premise": the
+  `wellFormed` check plus a soundness proof, run on decoded state, with a
+  worked example that bin/test builds and generates (Fixtures/WellFormed.lean),
+  and `decide` for premises that are decidable. docs/proposals/api-json.md
+  proposes an opt-in API JSON codec (numbers, objects for string-keyed maps).
+- `leanto init` excludes the generated code in the host's linter
+  configuration, when there is one: an eslint flat config gets `{ ignores:
+  ["src/logic/"] }` at the head of its array (an `.eslintrc` project a line
+  in `.eslintignore`), `.rubocop.yml` an `AllCops: Exclude` entry, a
+  `Steepfile`'s first target `signature "lib/logic/sig"` and `ignore
+  "lib/logic"`, ruff `extend-exclude` (in `ruff.toml`, or in pyproject.toml's
+  `[tool.ruff]` when it names ruff). Where it cannot place the line safely
+  it prints it for you to add. Go needs nothing: the generated code passes
+  `go vet`, staticcheck and golangci-lint's defaults (tests/init/run.sh).
+- docs/java.md: using the generated Java: types at the boundary and
+  names, `BigInteger` or `long` (`Nat53`), pairs, JSON, state machines,
+  packaging (JitPack, `--runtime file`), and checkers (Error Prone).
+- `leanto eval <Module> <expr> [<file.json>|-]...` (and `bin/logic eval`,
+  `npm run -s logic:eval --`): the value of a Lean expression, applied to
+  arguments decoded from JSON files, printed as JSON in the generated
+  codecs' format, so a host's golden tests get their expected values from
+  Lean without a hand-written Lean program. It derives
+  `Leanto.EncodeJson`/`DecodeJson` for the module's `@[leanto]` types that
+  have none. `Leanto.Nat53` and `Int53` get the `DecodeJson` instance they
+  lacked (a JSON integer in range, as the generated decoders read them).
+  Guide: "Golden tests" (tests/init/run.sh, against the generated
+  TypeScript, Ruby and Java).
+- `Leanto.Nat53` and `Int53` have `Hashable`, `Repr`, `ToString` and `Ord`
+  instances and can be the keys of a `Std.HashMap`/`HashSet` in every
+  language, so they work for ids (Fixtures/Nat53Keys.lean). The guide
+  ("Numbers: `Nat`, or `Nat53` for ids, counts and times"), README and
+  `leanto init`'s notes recommend them for ids, counts and timestamps; the
+  default representation of `Nat` is unchanged.
+- TypeScript: passing a `number` where a `Nat`/`Int` is expected, or a
+  `bigint` where a `Nat53`/`Int53` is, throws a message that says how to
+  convert it (`rt.nat(5)`, `rt.toNumber(5n)`) or to declare the type
+  `Nat53`.
+- Python: docs/python.md, the Python counterpart of typescript.md and
+  go.md: types at the boundary, constructor classes, tuples, maps, codecs
+  (`encode`, `decode`, `encode_value`, `decode_value`, `rt.DecodeError`)
+  and the JSON format, what a `step` costs, mypy/pyright and ruff.
+- Python: the generated package has a `ruff.toml` (ruff's default rules,
+  target 3.12, `ruff format` excluded), so `ruff check .` and `ruff format
+  --check .` pass from a host project's root whatever rule set it uses
+  (samples/Python F8: 104 findings with a typical rule set, 2 files
+  reformatted). Generated code and the runtime pass ruff's default rules
+  (133 findings over the fixtures before: import order, `__all__` order,
+  `a <= x and x <= b`, `not a == b`, repeated `elif` bodies, …), and the
+  runtime is `ruff format`-clean; bin/test's py lane runs both checks, and
+  the dev image has ruff 0.17.6.
+- Ruby: docs/ruby.md, the Ruby counterpart of docs/typescript.md and
+  docs/go.md: layout, types at the boundary, `PMap`, errors, driving a
+  state machine, the JSON format (enums are `:over_capacity` in Ruby and
+  Lean's `"overCapacity"` in JSON), RuboCop and Steep setup, and lint
+  status (samples/Ruby #2, #9).
+- Ruby: `leanto gen --to rb` writes `.rubocop.yml` at the root of the
+  generated tree (`DisabledByDefault: true`, `TargetRubyVersion: 3.2`), so
+  RuboCop run from the host project reports nothing in generated code
+  (was about 800 offenses on samples/Ruby). Steep: ignore the tree and use
+  its signatures (`signature "sig", "lib/logic/sig"`, `ignore "lib/logic"`;
+  docs/ruby.md). A private helper whose snake-case name another function
+  has is numbered (`…_loop2`) instead of keeping Lean's camelCase spelling
+  (samples/Ruby #6, #12).
+- TypeScript: a consuming entry point `<function>Consume` for each
+  `@[leanto]` function that would update an argument's arrays in place if
+  it owned them, for state machines the host drives one event at a time
+  (`s = stepConsume(s, e)`: O(1) per event where `step` copies, O(n)).
+  The caller must not use a consumed value again; `LEANTO_DEV=1` (or
+  `rt.setDevChecks(true)`) throws `rt.ConsumedError` when one is passed to
+  a consuming function again (docs/guide.md, "Driving a state machine from
+  host code"; TS audit #10).
+
+### Changed
+
+- `bin/test` runs in lanes (`tests/lanes/<lane>.sh`): lane build (lake
+  build, specs, generation, snapshots) first, then the other lanes in
+  parallel in one dev container, each with its log in `.lake/lanes/`; a
+  failed lane prints its name, step and the end of its log. `--lang ts[,rb]`
+  runs build and those lanes only; `--full` adds the RBS-checked Ruby tests,
+  billing in all six languages, `go vet`/`staticcheck` and perf. Generation
+  is one `leanto batch` process per module (`leanto batch <file>`: many
+  commands on one module, imported and lowered once), and the vectors are
+  rerun only when their inputs change. Scratch files moved out of the
+  repository (`mktemp -d -t leanto-test.XXXXXX`). CI runs a build job, then
+  one job per lane.
+- Per-push CI takes about a minute: it checks `.verified`, a stamp that
+  `bin/test --stamp` commits when every lane passed on a clean tree (the
+  git tree hash without the stamp, the lanes, the image and tool versions),
+  and runs a few build-free checks. The full suite, the generated-tree
+  artifact, long fuzzing, perf and the corpus run in the scheduled
+  `slow.yml`; the demo site deploys from its nightly run and the release
+  workflow generates the tree it attaches. `bin/fuzz` reports a case that
+  hangs (`--case-timeout`, 30 s) with its language, seed and repro instead
+  of waiting, and `bin/test` stops a lane after `LEANTO_LANE_TIMEOUT`.
+- `bin/corpus` is incremental: each result (Lean's vectors, `dump-ir`/`gen`,
+  each language's verdict) is cached in `.lake/corpus-cache` under a hash of
+  everything that decides it, so a docs-only rerun takes seconds and a
+  one-backend change reruns only that language. `--no-cache` measures
+  everything; `--shard I/N` and `--merge` split the run across CI jobs
+  (slow.yml runs 4 shards). See corpus/README.md, "Cache, shards".
+- Go: big `rt.Nat`/`rt.Int` values (2^64 and above) keep their `big.Word`s
+  in place instead of bytes that every operation copied in and out: big
+  arithmetic is several times faster with a fifth of the allocation
+  (Fibonacci(20,000): 60 → 19 ms, 139,357 → 19,912 allocations), the same as
+  `math/big` with a new result per operation. `String()` on small values
+  uses `strconv`. API and `==` unchanged (audit/go G15).
+- A host project builds only its own language's backend. New executables
+  `leanto-ts`, `leanto-rb`, `leanto-py`, `leanto-go`, `leanto-rs` and
+  `leanto-java` (every command, `gen` for that language only) and
+  `leanto-init` (`leanto init` with no backend); `leanto` still has all six.
+  init.sh runs `leanto-init`, and the scripts init writes run
+  `leanto-<lang>`. A cold `init.sh` in a TypeScript project (Lean already
+  downloaded, 2 vCPUs) went from 321 s to 208 s. Existing projects keep
+  `lake exe leanto` in their scripts until they rerun init (init-rerun.md).
+- `leanto init`'s example (`logic/Logic.lean`) declares `LineItem.qty` a
+  `Leanto.Nat53`, so it is a plain number in the host (`qty: 3`, not `3n`, in
+  TypeScript), and its doc comment says when to use `Nat53`. Projects
+  already initialised are not changed (init keeps files that differ).
+- `!=` on a type whose equality is derived or decidable (`xs.filter
+  (·.id != id)`) compiles to a plain `!=`, not a call through a `BEq`
+  dictionary built per call (samples/Python F12), in every language.
+- Contributors: `Leanto/Lower.lean` is split into `Leanto/Lower/` (primitive
+  tables, types, constants, code, the driver, inlining; `Lower.lean` lists
+  the parts and keeps `lowerAll`), IR's simplifier passes are in
+  `Leanto/IR/Simplify.lean`, and the helpers backends shared (names, codec
+  helpers) are in `Leanto/Backend/Common.lean`, so no backend imports another.
+  Dead code went too (InPlace's array rules, never enabled since Own.lean;
+  63 prim arms equal to their backend's fallback). Generated code is
+  byte-identical.
+- Tests: Fixtures/MapValues.lean, arrays held in `HashMap` values that host
+  code steps and keeps (a room's old log, the old map, a value under two
+  keys), checked against Lean in all six languages. Updating such arrays in
+  place was measured on samples/TypeScript and not done: within noise
+  there (docs/findings.md, "Arrays in map values").
+- Replaced the LCNF (`Lean.Compiler.LCNF`) lowering frontend with a public
+  `Lean.Meta` / kernel `Expr` frontend (`Leanto/Lower/`), removing all
+  compiler-internal LCNF dependencies and `leanto dump-lcnf`. `HashMap.alter`
+  and `modify` now work inside `for` loops, Rust `x :: xs` tail matching
+  outside loops is now O(1) (`docs/costs.md`), Rust redundant clones dropped,
+  and VERINA corpus coverage rose to 165/170 lowered (162/162 runnable passing
+  in all six languages).
+- Ruby: map reads take no lock (`getD` 1.25x a Hash read, was 3.7x), and a
+  frozen map can be shared with a Ractor (`Ractor.make_shareable`; updating
+  it copies) (audit/rb #14; tests/rb/host/expect/MapShare.lean).
+- Ruby: `leanto gen Billing --to rb` also writes `billing.rb`, which
+  requires every generated file (audit/rb #20).
+- Contributors: a regression case is one line of Lean, `case% f a b` in a
+  suite under `Fixtures/Replay/`. leanto translates the suite into all six
+  languages, Lean computes the expected results
+  (`tests/vectors/Replay.lean` writes `replay.json`), and one generic runner
+  per language (`tests/<lang>/replay*`) checks every case. The `regress`,
+  `numbers`, `collections` and `semantics` tests moved there; each language
+  keeps only what host code observes (panic messages on stderr, argument
+  checks, host lookups, threads). See CONTRIBUTING.md, "Add a regression
+  case".
+- Rust: every type with a Lean `Inhabited` instance implements `Default`,
+  derived ones too (only hand-written instances did; samples/Rust friction
+  3, Fixtures/InhabitedDefault.lean), so `std::mem::take(&mut self.state)`
+  works. The root module's items are re-exported at the crate root
+  (`logic::State` beside `logic::logic::State`; friction 14). Generated
+  files start with `#![cfg_attr(rustfmt, rustfmt::skip)]`, so `cargo fmt`
+  and format-on-save leave them alone (friction 11), and the compiler's
+  temporaries bound to a field or a call are named after it
+  (`let owner = …`, not `let x63 = …`; friction 13).
+- A local or parameter with a subscript keeps its digit in generated code:
+  `s₁ e₁ s₂ e₂` are `s1, e1, s2, e2`, not `s_, e_, s_2, e_2`
+  (Fixtures/Batch14.lean).
+- TypeScript: generated code and runtime.ts pass typescript-eslint's
+  `recommendedTypeChecked` (18 findings before: empty `if` blocks,
+  `unbound-method` on codecs, `no-this-alias`, …). An `if` with an empty
+  branch is written with the condition negated instead. `Codec.encode` and
+  `decode` declare `this: void`, so `xs.map(codec.encode)` passes
+  `unbound-method`; point-free decoding over an array still wants
+  `decode<Type>` (`Array.map` would pass the index as the path).
+  A hand-written `Codec` object whose `encode`/`decode` use `this` no
+  longer type-checks; build it with `rt.codec(impl)` instead, whose `impl`
+  may.
+
+### Fixed
+
+- CI: lane apps failed on a clean machine (`no matching package named
+  serde_json`, offline): billing's Rust conformance crate had no committed
+  Cargo.lock and built `--offline` from a registry nothing had filled.
+  `apps/billing/check/rs/Cargo.lock` is now committed and
+  `apps/billing/run.sh` fetches it (`cargo fetch --locked`, networked)
+  before the `--locked --offline` clippy and tests.
+- `bin/bump-version` keeps lines that tell history ("installs work from
+  0.3.0 on", "in 0.3.0 every operation copied"), which it would have
+  rewritten to the new version; `docs/go.md`'s `go get …@v<version>` is
+  bumped; test inputs, the semver example's data and docs/releasing.md's
+  example version are not. `bin/test` runs `bin/bump-version --check` for
+  the next patch version, so a file that names the version in a new place
+  fails there rather than at release.
+- TypeScript and Go: a consuming entry point treated the arrays of an
+  argument it does not consume as its own, so it could hand the host's
+  array back as part of its result (`carry (s t : Log) := (step s, t)`:
+  `carryConsume(s, t, e)[1].log` was `t.log`). The guide says such a
+  result may be passed to a consuming function in turn, which then changed
+  the array the host still held in `t`. An argument a consuming function
+  does not consume now owns nothing: its arrays in the result are copied,
+  so every place of the result holds an array of its own
+  (Fixtures/HostStepDup.lean, which also covers one array in two places of
+  a result).
+- A lambda that returns a lambda (`xs.map fun n => fun k => n + k`), which
+  Lean merges into one function of two parameters, is curried again where
+  the callee applies it to fewer arguments (`List.map`, a generic user
+  function): Python raised `TypeError: <lambda>() missing 1 required
+  positional argument: 'k'`, and Ruby generated `xs.map { |n, k| n + k }`.
+  Python also no longer builds such closures in a comprehension, where
+  every one of them saw the last element (`[lambda b: f(a, b) for a in
+  xs]`), and Rust casts a closure stored in a list or array literal, or
+  returned from a closure, to `Arc<dyn Fn>` (it inferred `Arc<{closure}>`
+  and did not compile; Fixtures/Batch14.lean).
+- Decode errors said "a Event (an object with a \"tag\")"; they now use
+  "an" before a vowel sound ("an Event", "a Unit"), in Lean's
+  `Leanto.DecodeJson` and every language's codecs alike, and in Ruby's
+  "expected a/an <Type>" argument errors (FRICTION F10).
+- Go: exported functions check what the host passes in, also nested in
+  structures, lists, options, pairs, maps and host functions' results:
+  invalid UTF-8, a rune that is no scalar value, a `nil` union, a
+  `Nat53`/`Int53` out of range panic with `*rt.InvalidValueError` naming
+  the argument, instead of breaking Lean's theorems or failing later
+  (audit/go G10, G14). Slices are copied when the result may keep them, so
+  a host writing to its slice afterwards no longer changes a returned
+  value (G18). Recursion left on the goroutine's stack (through a lambda)
+  continues on a new goroutine every 4,096 calls and panics with a
+  recoverable `*rt.DepthError` past `rt.MaxDepth` instead of ending the
+  process (G11). Fixtures/GoHost.lean, tests/go/gohost_test.go.
+- `bin/logic gen` (and `npm run logic:gen`) ran a full `lake build`, so one
+  broken proof stopped you regenerating the code. It now builds only the
+  rules (`lake build Logic`); `bin/logic check` and CI still build and check
+  the specs and proofs. Existing projects get the new script when they rerun
+  `leanto init` (see init-rerun.md) (tests/init/run.sh).
+- `init.sh --ref main` (and `leanto init --ref <branch>`) wrote `rev =
+  "main"` into `logic/lakefile.toml`, so the next `lake update` silently
+  moved the project to a newer leanto and runtime. A branch is now pinned to
+  the commit it names (`git ls-remote`), with a comment saying how to update:
+  rerun `init.sh --ref main`, or put a tag or commit in `rev` and run `lake
+  update leanto`. Tags and commits are written as given (tests/init/run.sh).
+- init.sh printed "if leanto printed its usage, leanto … predates leanto
+  init: try --ref main" after any usage error of `leanto init` (exit 2),
+  even with `--ref main` and when the error was leanto's own (no host
+  project found). It now says so only when `--ref` is not `main`, no
+  `--leanto-path` is given, and that leanto's `init --help` is not init's
+  usage, i.e. when the leanto really predates `init` (tests/init/run.sh,
+  with stand-in lakes).
+- `leanto init` in a TypeScript project with no `tsconfig.json` writes one
+  (`nodenext`, `rewriteRelativeImportExtensions`, `strict`, output in
+  `dist/`): the generated code imports `./Name.ts`, which plain `tsc`
+  rejected without such a setting (TS5097). tests/init checks `tsc` and
+  `node` on its output.
+- Java: `equals`, `hashCode` and `toString` of a value of a recursive type
+  nested thousands of levels deep overflowed the stack (at 1,000 levels on
+  a 512 KB thread stack, for instance in a `HashSet`); toJson and fromJson
+  did from 3,000 levels (tests/java/DeepValuesTest.java, at 100,000).
+  Decoding a deep document built its JSON path per level (quadratic); a
+  `DecodeError` now collects the path as it unwinds.
+- Java: a host list inside a value of a type parameter (`Box<A>`, a generic
+  function's `Pair<A, B>`) was kept, so later host changes reached the Lean
+  value; it is copied like the others.
+- Java: `Nat` division and modulo compute on `long`s when both operands fit
+  (about 6% faster on the audit's Collatz benchmark).
+- Java: generated code passes Error Prone's default checks (it had three
+  `RedundantControlFlow` warnings, a `continue` at the end of a loop body,
+  in `lean/Lean.java`); bin/test's java lane now runs Error Prone over
+  every fixture.
+- Java: a parameter or local named like a keyword of another target
+  language but not of Java keeps its name: `available(…, BigInteger end)`,
+  was `end2`.
+- `xs[i]?` on a `List` is O(1) in every language (an index into the
+  array that holds the list); it was a loop over the first `i` elements
+  with a big-integer subtraction each (Fixtures/ListGet.lean).
+- Java: generated Javadoc points at the JSON format's documentation by URL
+  (docs/java.md, "JSON"), not at `docs/design.md`, which a host project
+  does not have.
+- Ruby, Python, Java and Go: a map version that host code keeps no longer
+  keeps every later update alive (400,000 updates with version 0 kept held
+  29–99 MB, now under 0.03 MB). As in TypeScript, an update copies the map
+  once its line's undo notes outnumber 2n + 16 (amortized O(1)). Single-key
+  inserts on the newest version are faster than before (Ruby 17%, Python
+  9%, Java 6%, Go 5%), and Go map reads 19%.
+- TypeScript, Ruby, Python, Java, Go: a list built with `x :: acc` in a
+  fold or `for` loop nested in another, onto the outer one's accumulator
+  (`xss.foldl (fun acc xs => xs.foldl (fun acc x => x :: acc) acc) []`),
+  also when the accumulator is a component of a pair (`(s, out)`), was
+  quadratic: every inner fold or loop reversed a copy of the whole
+  accumulator on entry and on exit. It is now one builder, reversed once
+  (Leanto/InPlace.lean: an inner fold builds onto the outer builder, a
+  closed lambda Lean hoisted out of the outer fold is put back, a private
+  loop function takes and returns the builder). Ruby, 40,000 elements:
+  1.75 s → 0.02 s (`revFlat`), 1.61 s → 0.01 s (`for` loops), 1.35 s →
+  0.03 s (the pair shape of samples/Ruby's `run`). Benchmarks
+  `perf.revFlat`, `perf.revFlatLoop`, `perf.runEffects`
+  (Fixtures/NestedFold.lean; samples/Ruby #1).
+- TypeScript, Ruby, Python, Java, Go: a fold or loop whose accumulator is a
+  pair holding arrays (`es.foldl (fun (s, out) e => …) (s, #[])`) copied an
+  array on every push; it is now updated in place, as a structure's field
+  is: a pair's components are places in the ownership analysis
+  (Leanto/Own.lean). A closed lambda Lean hoists out of a loop
+  (`fx.foldl (·.push ·) out`) is put back into the fold that uses it
+  first, so it is analysed too. samples/Go's batch `run` over a pair went
+  from a copy per push to in place (Fixtures/PairFold.lean,
+  `perf.pairFold`; samples/Go F2). Functions returning a pair may now
+  return owned arrays, so more callers update in place.
+- Python: a closure made per element of a `map` and kept
+  (`xs.map fun n => ⟨fun k => n + k⟩`) saw the last element, because the
+  map was a comprehension, whose variable is one cell for all iterations:
+  `(13, 13, 13)` for Lean's `[11, 12, 13]`. Such a map is now
+  `map(lambda n: …, xs)` (Fixtures/CtorNames.lean, `addAll`).
+- Python: a fold whose initial accumulator is a pair holding a fresh
+  growable array (`(s, rt.own(()))`, from in-place pair accumulators)
+  now casts it to the accumulator's type, as an empty initial value
+  already was; `mypy --strict` typed the array `tuple[Never, ...]` and
+  rejected the fold (Fixtures/PairFold.lean).
+- Python: values host code builds are checked where they enter: a
+  dataclass it constructs (`__post_init__`) and the arguments of a
+  `@[leanto]` function, nested values included (tuple elements, options,
+  pairs, map keys and values, the fields a generic type's arguments fix).
+  A negative or `bool` `Nat`, an out-of-range `UInt`/`Fin`, an unknown enum
+  tag or union class, a `str` with a lone surrogate, a broken invariant:
+  each is `rt.InvalidValueError` (a `ValueError` and a `TypeError`) naming
+  the path (`Order.items[1].qty`), never a wrong answer. A host `dict` is
+  copied into a `PMap` at any depth, under type parameters too (it was
+  copied only as a field or an argument). Fixtures/HostValues.lean;
+  docs/guide.md, "Python: values the host makes".
+- Python: importing generated code no longer raises the process's recursion
+  limit; codecs and functions that can recurse raise it while they run and
+  restore it when the last such call returns, in any thread. Recursion
+  through a lambda or `List.map` no longer stops at C's recursion limit
+  (callbacks are called from Python on those paths): 20,000 levels are
+  tested, about 200,000 run.
+- Python: the generated code and runtime pass `mypy --strict` (an `Option`
+  of a union failed), checked by bin/test's py lane (mypy 2.4.1 in the dev
+  image).
+- Python: helper names no longer spell out compiler internals
+  (`_private_init_data_list_impl_0_list_erase_tr_go` is `_list_erase_tr_go`;
+  a specialisation made inside Lean's library is named after the function).
+- Python: an array literal of functions (`#[fun _ => 100]`) is a tuple
+  literal, typed by the annotation where it is bound, so pyright `--strict`
+  no longer reports the lambda's parameter as unknown (it was built with
+  `rt.array_push((), lambda x: 100)`; Fixtures/Batch14.lean).
+- Ruby: values inside host values are checked: structure and union fields
+  when host code builds them (`new`, `[]`, `with`), list elements, options,
+  pairs, `Except`, maps, `Fin` bounds, `Vector` sizes, invariants, and the
+  results of host functions; strings inside them are converted to UTF-8
+  (audit/rb #8, #9; tests/rb/host/expect/Nested.lean). Generated code builds
+  values with `lean_new`/`lean_with`, unchecked.
+- Ruby: a loop whose closures capture its variable ran as a recursion and
+  raised SystemStackError at about 10,000 iterations; it is a loop with a
+  copy of the variable per iteration (audit/rb #7; expect/Loops.lean).
+- Ruby: recursion through a lambda (over a nested inductive with
+  `attach.map`) and the JSON codecs continue on a fresh Fiber's stack every
+  25 levels: Lean's answer at 100,000 levels, decoding to `MAX_NESTING`
+  (now 100,000), encoding at any depth (audit/rb #6, #18;
+  expect/Deep.lean).
+- Rust: an `Ord` coarser than `==` (`compare` by one field) broke Lean's
+  ties field by field, so `sort` and `<` disagreed with Lean; such a type
+  now has `lean_compare` and no `Ord` (Fixtures/LeanCompare.lean).
+- Rust: dropping, `==`, `Ord`, `Hash`, `Debug`, `to_json` and `from_json`
+  of a value a million levels deep no longer overflow the stack, and JSON
+  decodes at any depth (was 512 levels) in time linear in its depth (was
+  quadratic: every level built its path string) (Fixtures/DeepValues.lean).
+- Rust: derived `BEq`/`Ord` on recursive and mutual types count as derived
+  (a mutual `deriving BEq` gave no `PartialEq`).
+- Rust: Lean docstrings of types, structure fields and constructors are
+  rustdoc comments.
+- Rust: `x.toNat < 65536` on a `UIntN` compares `u64`s
+  (`u64::from(x) < 65536`); the generated `Nat::from(…) < 65536` failed
+  `cargo clippy -D warnings` (`cmp_owned`) (Fixtures/UIntCompare.lean).
+- Ruby: an argument or field check of a union or enum said "expected a
+  Event"; it now picks the article as the codecs do ("expected an Event",
+  `Leanto::Rt.article`).
+- Rust: `m.insert k ((m.getD k d).push x)` copied the whole map on every
+  call (the map was cloned before the argument that reads it ran), and
+  `m.alter`/`m.modify` copied the value they update (an array inside a map
+  never updated in place): both were O(n) per call where Lean is O(1).
+  Arguments that read a method's receiver are now evaluated first (a
+  `let`), so the map moves; `alter`/`modify` take the value out of a map
+  nothing else holds and pass it to the function. New benchmarks
+  `perf.mapGetDInsert`, `perf.mapAlterPush`, `perf.mapModifyPush`
+  (Fixtures/MapUpdate.lean; samples/Rust friction 4, 5).
+- TypeScript: a `let` bound to a list, option, pair or array literal that
+  holds a structure update with a union field (`let ys := { x with st := .a }
+  :: xs`) came out as an unannotated `const`, whose `tag` TypeScript widened
+  to `string`, failing `tsc --strict` (TS2322). Such a `const` is now
+  annotated with its type (Fixtures/ListLiteralUnion.lean).
+- TypeScript: a map key with an extra property (a wider host object, legal
+  by structural typing) is the same key, as Lean's `==` says, instead of a
+  different one (TS audit #3); structure keys now cost about what `bigint`
+  keys do (TS audit #18: 100k inserts + lookups 1.0–1.5×, was 4.6–8×).
+- TypeScript: invalid host arguments (a `number` for a `Nat`, a negative
+  `Nat`, `300n` for a `UInt8`, an unknown tag, a lone surrogate, a missing
+  field) are named errors at the boundary, not wrong results (TS audit #15;
+  Fixtures/HostBoundary.lean, tests/ts/hostboundary.test.ts).
+- TypeScript: `assert.deepStrictEqual` (and `deepEqual`) called any two
+  maps from generated code equal; they now compare entries.
+  `JSON.stringify` of a map writes `[[key, value], …]` (a set: `[key, …]`)
+  instead of `{}` (TS audit #6).
+
 ## [0.3.0] - 2026-12-05
 
 ### Breaking changes since 0.2

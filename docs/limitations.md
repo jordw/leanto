@@ -200,10 +200,6 @@ hit the first two items below.
   `Box Nat` is expected: Java erases the argument), and the results of host
   function values. Decode untrusted input with the generated codecs, which
   check proof fields and invariants too.
-  would return `null` where Lean returns `some none`, so TypeScript bounds
-  those parameters `extends {}` and tsc rejects it (Ruby and Python cannot
-  check it). Call it at a non-`Option` type, or export a function at the
-  concrete `Option` type, which leanto then copies.
 - **Module names** must stay apart after each language's renaming: two
   modules whose names differ only in case or underscores (`HTTPServer`,
   `HttpServer`, `Http_Server`) would share a file (Ruby, Python and Rust
@@ -266,8 +262,6 @@ hit the first two items below.
   `for` loop over an array, which Lean makes a `USize`, stays a `Nat` in
   the generated code (it never wraps: it is below the array's size), so
   loops generate the same code as before.
-- **`panic!`** and the `!` accessors print Lean's message to stderr and
-  return the type's `default`, as Lean does.
 - **Maps from host code (TypeScript):** a map or set parameter is an
   `rt.HashMap<K, V>`, which only generated code and `rt.mapOf`,
   `rt.mapOfList` and `rt.setOfList` make: a host `new Map(...)` does not

@@ -3,7 +3,7 @@
 # Using leanto in your project
 
 leanto is a Lake dependency of a Lean project inside your repo. Pin a
-release tag (`rev = "v0.3.0"`) or a commit and bump it deliberately, since
+release tag (`rev = "v0.4.0"`) or a commit and bump it deliberately, since
 generated code can change between versions
 ([CHANGELOG.md](../CHANGELOG.md#versioning) says what changed). [`apps/billing/`](../apps/billing/)
 in this repo is a complete worked example (a subscription billing app with
@@ -15,7 +15,7 @@ and `tests/host/` a minimal one; `bin/test` runs both.
 In your project's root:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.3.0/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.4.0/init.sh | sh
 ```
 
 (`…/leanto/<tag>/init.sh | sh` requires that release; for the
@@ -105,7 +105,7 @@ imports `example.com/shop/gen/logic/logic` (the runtime is
 `replace`, `go install …@latest` works, and `./...` holds the generated
 packages. The generated code needs `go 1.23` or later in `go.mod`; `init`
 says when yours is older. With `--go-module <path>` (`--go-module logic`
-is the layout of leanto 0.3.0 and earlier) the code is a module of its own
+is the layout of leanto 0.4.0 and earlier) the code is a module of its own
 in `gen/logic/`, which your module requires with `go mod edit
 -require=logic@v0.0.0 -replace=logic=./gen/logic`. Without a `go.mod`,
 `init` writes that layout with the module path `logic`.
@@ -156,7 +156,7 @@ binary's version). Run it in `logic/` or with `--root`:
 
 ```sh
 leanto --root logic gen Billing --to rb --out app/logic/generated
-leanto --version        # leanto 0.3.0 (Lean 4.36.0)
+leanto --version        # leanto 0.4.0 (Lean 4.36.0)
 ```
 
 It finds the project's build output (`.lake/build/lib/lean`, and that of each
@@ -373,25 +373,25 @@ leanto writes no runtime and the code imports one installed as a package,
 so several generated trees (two `gen` roots, or two projects in one app)
 share one runtime: one `DecodeError`, one map type, one copy of the code.
 Every runtime installs straight from this public repository at the release
-tag `v<version>`, with no registry account (the forms for leanto 0.3.0;
+tag `v<version>`, with no registry account (the forms for leanto 0.4.0;
 the version is always leanto's own):
 
 | `--to` | install the runtime | generated code imports |
 |---|---|---|
-| `ts` | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.3.0/leanto-runtime-0.3.0.tgz` (the release's tarball of `@leanto/runtime`) | `@leanto/runtime` |
-| `go` | `go get github.com/jordw/leanto/runtime/go@v0.3.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.3.0`) | `github.com/jordw/leanto/runtime/go/rt` |
-| `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.3.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
-| `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.3.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
-| `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.3.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
-| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.3.0` (Gradle: `implementation("com.github.jordw:leanto:v0.3.0")`) | `leanto.rt.*` from the jar (Java 21+) |
+| `ts` | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.4.0/leanto-runtime-0.4.0.tgz` (the release's tarball of `@leanto/runtime`) | `@leanto/runtime` |
+| `go` | `go get github.com/jordw/leanto/runtime/go@v0.4.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.4.0`) | `github.com/jordw/leanto/runtime/go/rt` |
+| `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.4.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
+| `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.4.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
+| `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.4.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
+| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.4.0` (Gradle: `implementation("com.github.jordw:leanto:v0.4.0")`) | `leanto.rt.*` from the jar (Java 21+) |
 
 The runtime's helpers are leanto's internals and change between versions,
 so generated code needs the runtime of exactly the leanto version that
 generated it: pin the tag (never a branch), and regenerate and bump it in
 one change. Each language checks it: code naming another version fails to
-compile (`rt.Version_0_3_0` in Go, `rt::VERSION_0_3_0` in Rust,
-`Rt.VERSION_0_3_0` in Java; `tsc` and pyright reject the
-`requireVersion("0.3.0")`/`require_version("0.3.0")` call, whose parameter
+compile (`rt.Version_0_4_0` in Go, `rt::VERSION_0_4_0` in Rust,
+`Rt.VERSION_0_4_0` in Java; `tsc` and pyright reject the
+`requireVersion("0.4.0")`/`require_version("0.4.0")` call, whose parameter
 is typed with the installed version) and, where nothing compiles it, to load
 (TypeScript, Python, Ruby), naming both versions.
 
@@ -1127,7 +1127,7 @@ defaultTargets = ["Billing"]
 [[require]]
 name = "leanto"
 git = "https://github.com/jordw/leanto.git"
-rev = "v0.3.0"   # a release tag, or a commit
+rev = "v0.4.0"   # a release tag, or a commit
 
 [[lean_lib]]
 name = "Billing"
@@ -1141,7 +1141,7 @@ open Lake DSL
 
 package logic
 
-require leanto from git "https://github.com/jordw/leanto.git" @ "v0.3.0"
+require leanto from git "https://github.com/jordw/leanto.git" @ "v0.4.0"
 
 @[default_target]
 lean_lib Billing

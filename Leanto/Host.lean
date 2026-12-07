@@ -22,7 +22,7 @@ namespace Leanto.Host
 open Lean System
 
 /-- leanto's version (as in lakefile.toml). -/
-def version : String := "0.3.0"
+def version : String := "0.4.0"
 
 /-- The npm package the TypeScript runtime is published as (`leanto gen --to ts
 --ts-runtime package` imports it). Its version is always `version`: checked

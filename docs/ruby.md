@@ -34,7 +34,7 @@ edit.`; mark the directory `linguist-generated` in `.gitattributes`.
 
 With `--runtime package` no `runtime.rb` is written: the code does `require
 "leanto/runtime"`, the gem at exactly leanto's version (Gemfile: `gem
-"leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.3.0",
+"leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.4.0",
 glob: "runtime/rb/*.gemspec"`; [guide.md](guide.md#install-the-runtime)).
 Two generated trees in one process then share one runtime, so their maps
 and errors are the same classes. Without it, two trees must come from the
