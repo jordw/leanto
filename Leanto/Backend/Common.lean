@@ -107,6 +107,73 @@ def fieldTys : TypeDecl → List Ty
   | .union _ _ cs => cs.flatMap (·.fields.map (·.ty))
   | .enum .. => []
 
+/-! ## Primitive result types (Go and Rust share one table) -/
+
+/-- `uint<bits>_<name>` → the bit width and the name after `uint<bits>_`,
+what the Go and Rust backends parse before classifying a `uint*` primitive.
+(Each backend also keeps a copy where it needs one for other things; this is
+only the one the result-type table needs.) -/
+def uintOp? (op : String) : Option (Nat × String) := do
+  if !op.startsWith "uint" then none
+  let rest := (op.drop 4).toString
+  match rest.splitOn "_" with
+  | b :: n => (·, "_".intercalate n) <$> b.toNat?
+  | _ => none
+
+/-- The result type of a primitive that is constant: it does not depend on
+its arguments' types (every `nat_add · _` is a `Nat`; `string_split_on` a
+`List String`; `uint8_add` a `UInt8`; …). This is the one table the Go
+(`synthPrim`) and Rust (`primTy`) backends consult, so the two hand-written
+primitive-result tables cannot drift apart: a new primitive with a constant
+result type is added here, once, not to one backend and not the other.
+
+The set is the union of the two backends' constant cases, which agree on
+every primitive the conformance suite covers. `go_is_error` is Go-only but
+harmless here (Rust never emits it); the `uint*` primitives are constant
+given the op name, so they are included too. Arg-dependent primitives
+(`list_foldl`, `prod_fst`, `map_get`, `panic`, …) stay in each backend,
+whose arg-typing monads differ. -/
+def constPrimTy (op : String) : Option Ty :=
+  if let some (bits, name) := uintOp? op then
+    if name == "to_nat" then some .nat
+    else if ["eq", "lt", "le"].contains name then some .bool
+    else some (.uint bits)
+  else
+  match op with
+  | "nat_eq" | "nat_lt" | "nat_le" | "int_eq" | "int_lt" | "int_le" | "string_eq"
+  | "bool_eq" | "enum_eq" | "bool_and" | "bool_or" | "bool_not" | "list_any"
+  | "list_all" | "list_contains" | "list_is_empty" | "list_done" | "list_elem"
+  | "array_any" | "array_all" | "map_contains" | "map_is_empty" | "map_all" | "map_any"
+  | "set_all" | "set_any" | "set_eq" | "option_is_some" | "option_is_none"
+  | "char_eq" | "char_lt" | "char_le" | "string_lt" | "string_contains"
+  | "string_is_valid" | "n53_eq" | "n53_lt" | "n53_le" | "i53_eq" | "i53_lt"
+  | "i53_le" | "index_lt" | "go_is_error" => some .bool
+  | "char_of_nat" | "string_get" => some .char
+  | "char_to_nat" | "string_utf8_size" | "string_prev" | "string_length"
+  | "list_length" | "array_size" | "map_size" | "int_to_nat" | "int_nat_abs"
+  | "n53_to_nat" | "nat_pow" | "nat_land" | "nat_lor" | "nat_xor"
+  | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr"
+  | "nat_shl" | "nat_max" | "nat_min" => some .nat
+  | "int_add" | "int_sub" | "int_mul" | "int_div" | "int_mod" | "int_neg"
+  | "int_of_nat" | "i53_to_int" => some .int
+  | "char_val" => some (.uint 32)
+  | "string_to_list" => some (.list .char)
+  | "string_to_utf8" => some (.array (.uint 8))
+  | "string_of_list" | "string_push" | "string_singleton" | "string_append"
+  | "nat_repr" | "int_repr" | "string_intercalate" | "string_extract"
+  | "string_replace" | "strbuf_str" => some .string
+  | "strbuf_of" | "strbuf_push" | "strbuf_append" => some .strBuf
+  | "string_split_on" => some (.list .string)
+  | "list_range" => some (.list .nat)
+  | "string_find" | "string_rev_find" | "string_find_str" => some (.option .nat)
+  | "index_zero" | "index_add" => some .index
+  | "n53_lit" | "n53_of_nat" | "n53_add" | "n53_sub" | "n53_mul" | "n53_div"
+  | "n53_mod" | "n53_min" | "n53_max" | "i53_to_n53" => some (.bounded false)
+  | "i53_lit" | "i53_of_int" | "i53_of_nat" | "i53_add" | "i53_sub" | "i53_mul"
+  | "i53_div" | "i53_mod" | "i53_min" | "i53_max" | "i53_neg" | "n53_to_i53" =>
+    some (.bounded true)
+  | _ => none
+
 /-! ## Ruby-style names and literals (were in the Ruby backend; Python and Rust use them) -/
 
 /-- `unitCents` → `unit_cents`, `instBEqMoney` → `inst_b_eq_money`,

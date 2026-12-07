@@ -528,50 +528,15 @@ partial def instOf (ctx : Ctx) (ps : List String) (fds : List Field) (fs : List 
     | _, _ => s
 
 partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty :=
+  match Common.constPrimTy op with
+  | some t => some t
+  | none =>
+  -- arg-dependent primitives: the result's type comes from the arguments'
   let s := synth ctx
   let arg (i : Nat) : Option Ty := (as[i]?).bind s
-  if op.startsWith "uint" then
-    let rest := (op.drop 4).toString
-    match rest.splitOn "_" with
-    | b :: n =>
-      let name := "_".intercalate n
-      match b.toNat? with
-      | some bits =>
-        if ["eq", "lt", "le"].contains name then some .bool
-        else if name == "to_nat" then some .nat
-        else some (.uint bits)
-      | none => none
-    | _ => none
-  else
   match op with
-  | "nat_eq" | "nat_lt" | "nat_le" | "int_eq" | "int_lt" | "int_le" | "string_eq" | "bool_eq" | "enum_eq"
-  | "bool_and" | "bool_or" | "bool_not" | "list_done" | "list_contains" | "list_elem"
-  | "list_any" | "list_all" | "list_is_empty" | "option_is_some" | "option_is_none"
-  | "array_all" | "array_any" | "map_contains" | "map_is_empty" | "go_is_error"
-  | "char_eq" | "char_lt" | "char_le" | "string_lt" => some .bool
-  | "char_of_nat" => some .char
-  | "char_to_nat" => some .nat
-  | "char_val" => some (.uint 32)
-  | "string_to_list" => some (.list .char)
-  | "string_to_utf8" => some (.array (.uint 8))
-  | "string_of_list" | "string_push" | "string_singleton" | "strbuf_str" => some .string
-  | "strbuf_of" | "strbuf_push" | "strbuf_append" => some .strBuf
-  | "string_split_on" => some (.list .string)
-  | "string_contains" | "string_is_valid" => some .bool
-  | "string_get" => some .char
-  | "string_extract" => some .string
-  | "string_utf8_size" | "string_prev" => some .nat
-  | "string_find" | "string_rev_find" | "string_find_str" => some (.option .nat)
-  | "string_replace" => some .string
   | "panic" => arg 1
   | "panic_unless" => arg 2
-  | "nat_pow" | "nat_land" | "nat_lor" | "nat_xor"
-  | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr" | "nat_shl" | "nat_max"
-  | "nat_min" | "string_length" | "list_length" | "array_size" | "int_to_nat" | "int_nat_abs"
-  | "map_size" => some .nat
-  | "int_add" | "int_sub" | "int_mul" | "int_div" | "int_mod" | "int_neg" | "int_of_nat" => some .int
-  | "string_append" | "nat_repr" | "int_repr" | "string_intercalate" => some .string
-  | "index_zero" | "index_add" => some .index
   | "list_foldl" => (arg 1).orElse fun _ => fnRet (arg 0)
   | "array_foldl" => (arg 1).orElse fun _ => fnRet (arg 0)
   | "list_map" => (fnRet (arg 0)).map .list
@@ -581,14 +546,6 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" => arg 0
   | "list_drop" => arg 0
   | "stack_push" | "stack_pop" => arg 0
-  | "n53_eq" | "n53_lt" | "n53_le" | "i53_eq" | "i53_lt" | "i53_le" | "index_lt" => some .bool
-  | "i53_lit" => some (.bounded true)
-  | "n53_lit" | "n53_of_nat" | "n53_add" | "n53_sub" | "n53_mul" | "n53_div" | "n53_mod"
-  | "n53_min" | "n53_max" | "i53_to_n53" => some (.bounded false)
-  | "i53_of_int" | "i53_of_nat" | "i53_add" | "i53_sub" | "i53_mul" | "i53_div" | "i53_mod"
-  | "i53_min" | "i53_max" | "i53_neg" | "n53_to_i53" => some (.bounded true)
-  | "n53_to_nat" => some .nat
-  | "i53_to_int" => some .int
   | "stack_top" => elemOf (arg 0)
   | "list_filter" | "array_filter" | "list_take" | "list_dropn" | "list_append"
   | "list_append_owned" => (arg 1).orElse fun _ => arg 0
@@ -597,7 +554,6 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
     if op == "list_get_bang" then elemOf (arg 1) else elemOf (arg 0)
   | "list_head_d" => (elemOf (arg 0)).orElse fun _ => arg 1
   | "list_filter_map" => (optInner (fnRet (arg 0))).map .list
-  | "list_range" => some (.list .nat)
   | "list_sum" => elemOf (arg 0)
   | "list_find" => (elemOf (arg 1)).map .option
   | "list_head" | "list_last" => (elemOf (arg 0)).map .option
@@ -619,7 +575,6 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   | "map_insert" | "map_insert_if_new" | "map_erase" | "map_alter" | "map_modify"
   | "map_union" | "map_inter" | "map_diff" | "map_insert_many" | "set_insert_many" => arg 0
   | "map_filter" | "set_filter" => arg 1
-  | "map_all" | "map_any" | "set_all" | "set_any" | "set_eq" => some .bool
   | "map_of_list" => match elemOf (arg 0) with | some (.prod k v) => some (.map k v) | _ => none
   | "set_of_list" => (elemOf (arg 0)).map (.map · .unit)
   | "map_keys" => match arg 0 with | some (.map k _) => some (.list k) | _ => none

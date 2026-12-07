@@ -1149,6 +1149,10 @@ partial def typeOf (e : Expr) : PM (Option Ty) := do
   | .prim op as => primTy op as
 
 partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
+  match Common.constPrimTy op with
+  | some t => return some t
+  | none =>
+  -- arg-dependent primitives: the result's type comes from the arguments'
   let t0 : PM (Option Ty) := match as with | a :: _ => typeOf a | [] => pure none
   let elem (x : Expr) : PM (Option Ty) := do
     match ← typeOf x with
@@ -1158,10 +1162,6 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     match ← typeOf f with
     | some (.fn _ r) => return some r
     | _ => return none
-  if let some (bits, name) := uintOp? op then
-    if ["eq", "lt", "le"].contains name then return some .bool
-    if name == "to_nat" then return some .nat
-    return some (.uint bits)
   match op, as with
   | "&keep", [p] => typeOf p
   | "&try", [p] => match ← typeOf p with
@@ -1169,41 +1169,9 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
     | _ => return none
   | "&lam", [_, l] => typeOf l
   | "stack_push", _ | "stack_pop", _ => t0
-  | "n53_eq", _ | "n53_lt", _ | "n53_le", _ | "i53_eq", _ | "i53_lt", _ | "i53_le", _ | "index_lt", _ => return some .bool
-  | "n53_lit", _ | "n53_of_nat", _ | "n53_add", _ | "n53_sub", _ | "n53_mul", _ | "n53_div", _
-  | "n53_mod", _ | "n53_min", _ | "n53_max", _ | "i53_to_n53", _ => return some (.bounded false)
-  | "i53_lit", _ | "i53_of_int", _ | "i53_of_nat", _ | "i53_add", _ | "i53_sub", _ | "i53_mul", _ | "i53_div", _
-  | "i53_mod", _ | "i53_min", _ | "i53_max", _ | "i53_neg", _ | "n53_to_i53", _ => return some (.bounded true)
-  | "n53_to_nat", _ => return some .nat
-  | "i53_to_int", _ => return some .int
   | "stack_top", [a] | "stack_take", [a] => elem a
-  | "nat_eq", _ | "nat_lt", _ | "nat_le", _ | "int_eq", _ | "int_lt", _ | "int_le", _
-  | "string_eq", _ | "bool_eq", _ | "enum_eq", _ | "bool_and", _ | "bool_or", _ | "bool_not", _
-  | "list_any", _ | "list_all", _ | "list_contains", _ | "list_is_empty", _ | "list_done", _
-  | "array_any", _ | "array_all", _ | "map_contains", _ | "map_is_empty", _
-  | "map_all", _ | "map_any", _ | "set_all", _ | "set_any", _ | "set_eq", _
-  | "option_is_some", _ | "option_is_none", _
-  | "char_eq", _ | "char_lt", _ | "char_le", _ | "string_lt", _ => return some .bool
-  | "char_of_nat", _ => return some .char
-  | "char_to_nat", _ => return some .nat
-  | "char_val", _ => return some (.uint 32)
-  | "string_to_list", _ => return some (.list .char)
-  | "string_to_utf8", _ => return some (.array (.uint 8))
-  | "string_of_list", _ | "string_push", _ | "string_singleton", _ => return some .string
-  | "string_split_on", _ => return some (.list .string)
-  | "string_contains", _ | "string_is_valid", _ => return some .bool
-  | "string_get", _ => return some .char
-  | "string_extract", _ => return some .string
-  | "string_utf8_size", _ | "string_prev", _ => return some .nat
-  | "string_find", _ | "string_rev_find", _ | "string_find_str", _ => return some (.option .nat)
-  | "string_replace", _ => return some .string
   | "panic", [_, d] => typeOf d
   | "panic_unless", [_, _, d] => typeOf d
-  | "int_to_nat", _ | "int_nat_abs", _ | "string_length", _ | "list_length", _ | "array_size", _
-  | "map_size", _ => return some .nat
-  | "int_of_nat", _ => return some .int
-  | "string_append", _ | "nat_repr", _ | "int_repr", _ | "string_intercalate", _ => return some .string
-  | "index_zero", _ | "index_add", _ => return some .index
   | "list_sum", [xs] => elem xs
   | "list_at", [xs, _] | "array_get", [xs, _] | "array_get_d", [xs, _, _] | "list_head_d", [xs, _] =>
     elem xs
@@ -1221,7 +1189,6 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "list_map_idx", [f, _] => return (← retOf f).map .list
   | "list_zip_idx", [xs, _] => return (← elem xs).map fun t => .list (.prod t .nat)
   | "list_partition", [_, xs] => return (← typeOf xs).map fun t => .prod t t
-  | "list_range", _ => return some (.list .nat)
   | "list_replicate", [_, a] => return (← typeOf a).map .list
   | "list_cons", [h, t] => match ← typeOf t with
     | some t => return some t
@@ -1262,11 +1229,6 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   | "map_get_d", [m, _, _] | "map_get_present", [m, _] => match ← typeOf m with
     | some (.map _ v) => return some v
     | _ => return none
-  | "nat_add", _ | "nat_sub", _ | "nat_mul", _ | "nat_div", _ | "nat_mod", _ | "nat_shl", _
-  | "nat_shr", _ | "nat_max", _ | "nat_min", _
-  | "nat_pow", _ | "nat_land", _ | "nat_lor", _ | "nat_xor", _ => return some .nat
-  | "int_add", _ | "int_sub", _ | "int_mul", _ | "int_div", _ | "int_mod", _ | "int_neg", _ =>
-    return some .int
   | "list_nil", _ | "array_empty", _ | "map_empty", _ | "option_none", _ | "except_ok", _
   | "except_error", _ => return none
   -- the remaining list and map updates return their first argument's type
