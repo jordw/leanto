@@ -958,6 +958,8 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     return some (preM ++ preD ++ preE, res)
   -- String positions, searches, slices, patterns
   if let some r ← lowerPosConst? c lvls args then return some r
+  if (`Std.Iter).isPrefixOf c || (`Std.IterM).isPrefixOf c then
+    throwError iterError
   if let some impl := stringPlainFn? c then
     match impl with
     | none => return some (← applyConst c lvls args fun | [x] => x | vs => vs.head!)
@@ -1212,6 +1214,8 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     return some (← lowerTablePrim c lvls args op withUnit)
   if (`Std.HashSet).isPrefixOf c then
     if setOrdered.contains c then
+      if (← read).inDo then
+        throwError "`{c}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead"
       throwError "`{c}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)"
     throwError "`{c}` has no native mapping yet; supported on `Std.HashSet`: `insert`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `emptyWithCapacity`/`\{}`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `==`, `ofList`, `ofArray`, `insertMany`"
   -- `Std.HashMap` rejections
@@ -1221,6 +1225,8 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
       unless isValueKey env k do
         throwError "`{c}` on keys of type `{← ppExpr k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
     if mapOrdered.contains c then
+      if (← read).inDo then
+        throwError "`{c}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead"
       throwError "`{c}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)"
     throwError "`{c}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter` and `modify` (outside `do` blocks), `∪`, `∩`, `\\`, `filter`, `all`, `any`, `ofList`, `ofArray`, `insertMany`"
   if Lean.isExtern env c then
@@ -1886,6 +1892,87 @@ def concreteLevelsFor (ci : ConstantInfo) : List Level :=
 
 /-! ## Top-level function lowering (`lowerFn`) -/
 
+/-- The hash table (`Std.HashMap`, `HashSet`, `DHashMap`) that constant `c`
+works on, for messages, and its specificity rank (3 for an operation, 2 for a
+constructor, 0 for an internal). -/
+private def hashTableOf? (c : Name) : Option (String × Nat) :=
+  if c == ``Std.HashSet then some ("`Std.HashSet`", 1)
+  else if c == ``Std.HashMap then some ("`Std.HashMap`", 1)
+  else if c == ``Std.HashSet.mk then some ("`Std.HashSet`", 2)
+  else if c == ``Std.HashMap.mk then some ("`Std.HashMap`", 2)
+  else if (`Std.HashSet).isPrefixOf c || (`Std.HashMap).isPrefixOf c then
+    if c.getString!.startsWith "inst" then none else some (s!"`{c}`", 3)
+  else if (`Std.DHashMap).isPrefixOf c then some ("`Std.HashMap`", 0)
+  else none
+
+/-- Pre-check every hash table type and operation in `body` so local tables
+(built from `∅` or `emptyWithCapacity`, or with a local `let` `BEq` instance)
+report the innermost/most-specific operation that best names what the user wrote. -/
+private partial def checkTableKeys (body : Expr) : FnM Unit := do
+  let (_, errs) ← (walk {} body).run #[]
+  let best := errs.foldl (init := none) fun acc (p, m) =>
+    match acc with
+    | some (q, _) => if p > q then some (p, m) else acc
+    | none => some (p, m)
+  if let some (_, m) := best then throwError m
+where
+  check (what : String) (rank : Nat) (k : Expr) (inst? : Option Expr) :
+      StateT (Array (Nat × MessageData)) FnM Unit := do
+    let k ← whnfR k
+    if k.hasFVar || k.hasLooseBVars || !isValueKey (← getEnv) k then return
+    if let some m ← keyBEqError? what k inst? then
+      modify (·.push (rank, m))
+  checkTy (t : Expr) : StateT (Array (Nat × MessageData)) FnM Unit := do
+    let found := t.find? fun e => match e.getAppFn.constName? with
+      | some n => n == ``Std.HashMap || n == ``Std.HashSet || n == ``Std.DHashMap || n == ``Std.DHashMap.Raw
+      | none => false
+    let some e := found | return
+    let some k := e.getAppArgs[0]? | return
+    let what := if e.isAppOf ``Std.HashSet then "`Std.HashSet`" else "`Std.HashMap`"
+    let rank := if e.isAppOf ``Std.HashSet || e.isAppOf ``Std.HashMap then 1 else 0
+    check what rank k none
+  walk (beqEnv : Std.HashMap FVarId Expr) (e : Expr) : StateT (Array (Nat × MessageData)) FnM Unit := do
+    match e with
+    | .mdata _ inner | .proj _ _ inner => walk beqEnv inner
+    | .letE nm t v b _ =>
+      checkTy t
+      walk beqEnv v
+      withLocalDeclD nm t fun x => do
+        let beqEnv' := if t.consumeMData.isAppOf ``BEq then beqEnv.insert x.fvarId! v else beqEnv
+        walk beqEnv' (b.instantiate1 x)
+    | .app (.lam nm t b _) v =>
+      checkTy t
+      walk beqEnv v
+      withLocalDeclD nm t fun x => do
+        let beqEnv' := if t.consumeMData.isAppOf ``BEq then beqEnv.insert x.fvarId! v else beqEnv
+        walk beqEnv' (b.instantiate1 x)
+    | .lam nm t b _ =>
+      checkTy t
+      withLocalDeclD nm t fun x => walk beqEnv (b.instantiate1 x)
+    | .app .. =>
+      let fn := e.getAppFn
+      let args := e.getAppArgs
+      if !fn.isConst then walk beqEnv fn
+      for a in args do
+        walk beqEnv a
+      if let some c := fn.constName? then
+        if let some (what, rank) := hashTableOf? c then
+          let env ← getEnv
+          if let some ci := env.find? c then
+            let mut tyWalk := ci.type.instantiateLevelParams ci.levelParams fn.constLevels!
+            for a in args do
+              match tyWalk with
+              | .forallE _ d b _ =>
+                if d.isAppOf ``BEq then
+                  if let some k := args[0]? then
+                    let inst := match a.consumeMData with
+                      | .fvar id => beqEnv[id]?.getD a
+                      | _ => a
+                    check what rank k (some inst)
+                tyWalk := b.instantiate1 a
+              | _ => break
+    | _ => pure ()
+
 /-- Walk the leading lambdas of `fnExpr`, substituting `key[i]` directly when present,
 then lower the body to a `FnDecl`. -/
 partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
@@ -1913,6 +2000,7 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
           let vnm ← bindVar x.fvarId! pBinder irT
           walkFnParams n src exported hasInst noLoop plain unnamed xtps key (body.instantiate1 x) (i + 1) tps (vps ++ [(vnm, irT)])
   | body =>
+    checkTableKeys body
     let ret ← tyOfExpr body
     let irBody ← withReader (fun c => { c with selfParams := vps.map (·.1), noLoop }) (lowerTo body .ret)
     let st ← get
@@ -2042,7 +2130,16 @@ def lowerFn (n : Name) (exported : Bool) : M FnDecl := do
         let key := ((inst.map (·.2)).getD #[]).map (·.map (·.instantiateRev extra))
         walkFnParams n src exported inst.isSome noLoop plain unnamed xtps key fnExpr 0 [] []
     withExtraTyVars 0 #[] []
-  let (f, tys) ← (go (noLoop := false)).run { self := n, selfParams := [] } |>.run' {}
+  let saved ← get
+  let (f, tys) ←
+    try (go (noLoop := false)).run { self := n, selfParams := [] } |>.run' {}
+    catch e =>
+      let lib := (src.getRoot == `Array || src.getRoot == `List) && !isUserModule env src
+      if lib && fnExpr.getUsedConstants.contains ``Id.instMonad then
+        set saved
+        let fn := src.componentsRev.headD .anonymous
+        throwError "`{src}` is not supported yet: Lean's library writes it over a monad (`Id`), which leanto does not translate. Use the `List` version, which costs nothing (a `List` and an `Array` are the same value in generated code): `xs.toList.{fn} …` (and `.toArray` on an array result), or write it with `foldl`, `any`/`all`, `findIdx?`, `find?` or a `for` loop (docs/limitations.md)"
+      throw e
   -- Keep recursive if a lambda captures a loop parameter
   let captured := Leanto.IR.lambdaRefsBlock false {} f.body
   let (f, tys) ←

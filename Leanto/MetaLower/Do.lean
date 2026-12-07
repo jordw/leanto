@@ -720,7 +720,7 @@ mutual
 `ForIn'`, `__do_jp`, `if`/`dite`/`cond`, `match`/`casesOn`, `throw`, `pure`)
 into `dest`. -/
 partial def lowerDoExpr (h : DoHooks) (dm : DoMonad) (jp : Option JpTarget) (e : Expr)
-    (dest : Dest) : FnM (List Stmt) := do
+    (dest : Dest) : FnM (List Stmt) := withReader (fun c => { c with inDo := true }) do
   let e ← h.normHead e
   -- Fall-through call to active `__do_jp`
   if let some jt := jp then

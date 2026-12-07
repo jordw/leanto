@@ -65,6 +65,17 @@ structure TypeInfo where
   invariants : List Invariant := []
   deriving Inhabited
 
+/-- Cached trust-check findings for a user declaration (`sorryAx`, `@[implemented_by]`,
+unproved `@[csimp]`, `partial`/`opaque`, `unsafe`, custom user `axiom`). -/
+structure Taint where
+  sorry? : Option (List Name) := none
+  impl? : Option (List Name) := none
+  csimp? : Option (List Name) := none
+  opaque? : Option Name := none
+  unsafe? : Option Name := none
+  axiom? : Option Name := none
+  deriving Inhabited
+
 structure State where
   types : Std.HashMap Name TypeInfo := {}
   typeOrder : Array Name := #[]
@@ -81,6 +92,8 @@ structure State where
   instNames : Std.HashMap (Name × Array (Option Expr)) Name := {}
   instVars : NameMap (Array Name) := {}
   tyInstNames : Std.HashMap String Name := {}
+  /-- Cached trust-check results by declaration. -/
+  taint : Std.HashMap Name Taint := {}
   /-- Trusted constants already verified by `checkTrust`. -/
   trusted : NameSet := {}
   /-- Cached user `@[csimp]` replacements whose proofs use `sorryAx` or non-standard axioms. -/
@@ -120,56 +133,84 @@ def badCSimps : M (NameMap Name) := do
   modify fun s => { s with badCSimp := some m }
   return m
 
+/-- A replacement Lean generates itself (`T.ctorIdx` is implemented by
+`T.ctorIdx._impl` for every inductive `T`): Lean's code, trusted like the
+library's. A user's own `@[implemented_by g]` names a declaration they wrote. -/
+def leanGenerated (g : Name) : Bool :=
+  match g with
+  | .str _ s => s.startsWith "_"
+  | _ => true
+
+/-- Transitive trust-taint of declaration `c`, walking user declarations it uses. -/
+partial def taintOf (visiting : NameSet) (c : Name) : M Taint := do
+  if let some t := (← get).taint[c]? then return t
+  if visiting.contains c then return {}
+  let env ← getEnv
+  let bad ← badCSimps
+  let mut t : Taint := {}
+  if c == ``sorryAx then t := { sorry? := some [] }
+  if let some lem := bad.find? c then t := { t with csimp? := some [lem] }
+  if isUserModule env c then
+    if let some g := Lean.Compiler.implementedByAttr.getParam? env c then
+      if !leanGenerated g then t := { t with impl? := some [] }
+    match env.find? c with
+    | some (.axiomInfo _) =>
+      if !standardAxioms.contains c then t := { t with axiom? := some c }
+    | some (.opaqueInfo _) =>
+      t := { t with opaque? := some c }
+    | some ci =>
+      let code := !(ci matches .thmInfo _)
+      if code && ci.isUnsafe then t := { t with unsafe? := some c }
+      let deps := ci.type.getUsedConstants ++ ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
+      let visiting := visiting.insert c
+      for d in deps do
+        if d == c then continue
+        let td ← taintOf visiting d
+        if t.sorry?.isNone then t := { t with sorry? := td.sorry?.map (d :: ·) }
+        if code then
+          if t.impl?.isNone then t := { t with impl? := td.impl?.map (d :: ·) }
+          if t.csimp?.isNone then t := { t with csimp? := td.csimp?.map (d :: ·) }
+          if t.opaque?.isNone then t := { t with opaque? := td.opaque? }
+          if t.unsafe?.isNone then t := { t with unsafe? := td.unsafe? }
+          if t.axiom?.isNone then t := { t with axiom? := td.axiom? }
+    | none => pure ()
+  modify fun s => { s with taint := s.taint.insert c t }
+  return t
+
 /-- Tightened trust check on kernel constants:
 rejects `sorryAx`, custom user `axiom`s, `partial`/`opaque` user defs,
 `unsafe` user defs, user `@[implemented_by]` (only exempting Lean's
 `*.ctorIdx._impl`), and user `@[csimp]` lemmas whose proofs depend on
-`sorryAx` or non-standard axioms. Only marks a constant trusted after it
-and its transitive dependencies succeed. -/
-partial def checkTrust (n : Name) : M Unit := do
-  let bad ← badCSimps
+`sorryAx` or non-standard axioms. -/
+def checkTrust (n : Name) : M Unit := do
+  let env ← getEnv
   let src := (specTarget? n).getD n
-  go bad true {} src
-where
-  go (bad : NameMap Name) (inCode : Bool) (visiting : NameSet) (n : Name) : M Unit := do
-    if visiting.contains n then return
-    if inCode && (← get).trusted.contains n then return
-    let env ← getEnv
-    if n == ``sorryAx then
-      throwError "`{n}`: `sorry` (`sorryAx`) is not allowed in exported code or its dependencies"
-    if inCode then
-      if let some lem := bad.find? n then
-        throwError "`{n}` is replaced in compiled code by the `@[csimp]` lemma `{lem}`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`"
-    let visiting := visiting.insert n
-    match env.find? n with
-    | some (.axiomInfo _) =>
-      if !standardAxioms.contains n && isUserModule env n then
-        throwError "custom axiom `{n}` is not allowed in exported code or its dependencies"
-    | some (.opaqueInfo _) =>
-      if inCode && isUserModule env n then
-        throwError partialMsg
-    | some ci =>
-      if isUserModule env n then
-        if inCode && ci.isUnsafe then
-          throwError "`unsafe` definitions (`{n}`) are not supported: Lean does not check them, and proofs cannot see into them. Write it as an ordinary (safe) definition"
-        let nextInCode := inCode && !(ci matches .thmInfo _)
-        if nextInCode then
-          if let some g := Lean.Compiler.implementedByAttr.getParam? env n then
-            let isCtorIdx := match n, g with
-              | .str _ "ctorIdx", .str _ "_impl" => true
-              | _, _ => false
-            unless isCtorIdx do
-              throwError "`{n}` has `@[implemented_by {g}]`, which leanto does not support: Lean runs `{g}`, proofs are about `{n}`, and nothing checks that the two agree. Remove the attribute, or keep `{n}` out of exported code"
-        let deps := ci.type.getUsedConstants ++ ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[]
-        for d in deps do
-          if d != n then go bad nextInCode visiting d
-      else if inCode then
-        for d in ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[] do
-          if let some lem := bad.find? d then
-            throwError "`{d}` is replaced in compiled code by the `@[csimp]` lemma `{lem}`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`"
-    | none => pure ()
-    if inCode then
-      modify fun s => { s with trusted := s.trusted.insert n }
+  let some ci := env.find? src | return
+  let chain (p : List Name) : String :=
+    if p.isEmpty then "" else s!" (through {", ".intercalate (p.map (s!"`{·}`"))})"
+  if isUserModule env src then
+    let t ← taintOf {} src
+    if let some p := t.sorry? then
+      throwError "`{src}` depends on `sorryAx`{chain p.dropLast}: a `sorry`, even in a proof, is not supported in exported code and its dependencies (the generated code would compute values that the types rule out). Prove it, or keep it out of exported code"
+    if let some p := t.impl? then
+      let f := p.getLast?.getD src
+      let g := (Lean.Compiler.implementedByAttr.getParam? env f).getD .anonymous
+      throwError "`{f}` has `@[implemented_by {g}]`{chain p.dropLast}, which leanto does not support: Lean runs `{g}`, proofs are about `{f}`, and nothing checks that the two agree (Lean's stored code may even have `{g}` inlined). Remove the attribute, or keep `{f}` out of exported code"
+    if let some p := t.csimp? then
+      let lem := p.getLast?.getD .anonymous
+      let rest := p.dropLast
+      throwError "`{rest.getLast?.getD src}` is replaced in compiled code by the `@[csimp]` lemma `{lem}`, whose proof uses `sorryAx` or a non-standard axiom{chain rest.dropLast}: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`"
+    if let some _ := t.opaque? then
+      throwError partialMsg
+    if let some u := t.unsafe? then
+      throwError "`unsafe` definitions (`{u}`) are not supported: Lean does not check them, and proofs cannot see into them. Write it as an ordinary (safe) definition"
+    if let some a := t.axiom? then
+      throwError "custom axiom `{a}` is not allowed in exported code or its dependencies"
+  else
+    let bad ← badCSimps
+    for d in ((ci.value? (allowOpaque := true)).map (·.getUsedConstants)).getD #[] do
+      if let some lem := bad.find? d then
+        throwError "`{d}` is replaced in compiled code by the `@[csimp]` lemma `{lem}`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`"
 
 /-! ## Naming helpers -/
 
@@ -220,6 +261,7 @@ structure FnCtx where
   selfParams : List String
   inLambda : Bool := false
   noLoop : Bool := false
+  inDo : Bool := false
 
 structure FnState where
   names : Std.HashMap FVarId String := {}
@@ -855,7 +897,8 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
     | ``Std.Iter, #[α, β] =>
       let α ← whnfR α
       if isSplitIter α then return .list (← lowerTy fvars β)
-      throwError "unsupported type `{← ppExpr e}`"
+      throwError iterError
+    | ``Std.IterM, _ => throwError iterError
     | ``Char, #[] => return .char
     | ``Unit, #[] | ``PUnit, _ => return .unit
     | ``UInt8, #[] => return .uint 8

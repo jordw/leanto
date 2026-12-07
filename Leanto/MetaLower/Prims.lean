@@ -423,6 +423,10 @@ def isSplitIter (α : Expr) : Bool :=
 def slicePositionsError : MessageData :=
   m!"a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents"
 
+/-- Error message for unsupported `Std.Iter` / `Std.IterM` iterators. -/
+def iterError : MessageData :=
+  m!"Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters"
+
 /-- A string function taking a pattern (`String.dropWhile s pat`,
 `String.Slice.contains s pat`, …): the operation's name in `Leanto.Impl`
 and the positions of the string, the pattern, and (for `replace`) the

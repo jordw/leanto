@@ -299,14 +299,15 @@ def refLamPrims : List String :=
 
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
 def valuePrims : List String :=
-  ["prod_mk", "option_some", "except_ok", "except_error", "list_cons", "array_push", "list_append",
-   "int_of_nat", "stack_push"]
+  ["prod_mk", "option_some", "option_some_boxed", "except_ok", "except_error", "list_cons",
+   "array_push", "list_append", "int_of_nat", "stack_push",
+   "nat_max", "nat_min", "map_insert", "map_insert_if_new"]
 
 /-- Primitives printed as a method of their first argument taken by value
 (`xs.set(&i, x)`): that argument is evaluated first, as an owned value. -/
 def recvPrims : List String :=
   ["array_set", "array_modify", "array_erase_idx_bang", "array_extract", "list_erase_idx",
-   "list_drop", "list_reverse", "map_insert", "map_insert_if_new", "map_erase", "map_alter",
+   "list_drop", "list_reverse", "map_erase", "map_alter",
    "map_modify", "map_union", "map_inter", "map_diff", "map_insert_many", "set_insert_many",
    "string_push", "string_append"]
 
