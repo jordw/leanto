@@ -45,6 +45,38 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   72 → 36 since the frontend cutover (a plain run only reports "fewer than max");
   `bin/test --update` recorded it.
 
+- **`Float` (IEEE-754 binary64) supported end to end (2026-12-07).** One of
+  the two remaining corpus gaps (verina_basic_25, verina_basic_63). IR has a
+  `.float` type and `float_*` primitives (Leanto/Lower/Prims.lean); a `Float`
+  in JSON is its bits as `"0x"` + 16 hex digits (docs/design.md §3.5), so
+  values round-trip exactly in every language. What the differential tests
+  against Lean's VM (a `FloatProbe` fuzz kind over random bit patterns:
+  40,000+ cases × 6 languages, zero divergence) pinned down:
+  - **`Float.toString` is C `%f`** (six decimals of the exact binary value,
+    ties to even; `NaN`/`inf`/`-inf`/`-0.000000`), so `toFixed`/`%f`/Java's
+    `Formatter`/etc. were not usable: the runtimes compute the exact decimal
+    expansion (a value is `M·5^6·2^(E+6)`, an integer or `N/2^d`, both exact
+    in the host's big integer; Rust uses `i128` plus decimal digit doubling).
+  - **A NaN result is Lean's one canonical NaN** (`0x7ff8…`): every host
+    flips or keeps the sign depending on the operation (`-NaN`, `nan / -0`),
+    so the arithmetic runs through canonicalizing runtime wrappers
+    (`floatAdd`..`floatDiv`, `floatNeg`).
+  - **`Float.round` is C `round`** (half away from zero) and `|x| ≥ 2^52`
+    returns `x` itself (`|x| + 0.5` rounds a ulp up); Ruby's `Float#round`
+    returns an `Integer` (loses `-0.0`), Python's `/` and `math.pow` raise
+    where C returns `±Inf`/`NaN`, Rust's `f64::min`/`max` ignore `NaN`,
+    Java's `Math.pow(1, NaN)` is `NaN`, Go's `fmt %f` prints `+Inf`, and
+    Ruby/Python/Java/Go/Rust conversions to `Float` of huge integers raise or
+    warn where Lean gives `±Inf`.
+  - **`Float.ofScientific`** (literals reach it through `OfScientific`/
+    `OfNat`/`Float.ofNat`) lowers as a runtime primitive: the fast path
+    (`m < 2^53 ∧ e ≤ 22`) is Lean's own arithmetic; the slow path
+    (`m ≥ 2^53` or `e > 22`) is a correctly rounded decimal parse, which is
+    what Lean's `Float.Model.ofScientific` specifies; the replay cases pin
+    the slow path on `5e-324`, `1e300`, `2.5` and friends.
+  - `Float.toInt8..toInt64` lower as primitives but their `IntN` result
+    types are not an IR type yet (a located error; the signed fixed-width
+    types would be the next step).
 - **Replaced LCNF frontend with public `Lean.Meta`/`Expr` lowering (2026-12-07).**
   `Leanto/Lcnf.lean` and the old `Leanto/Lower/` (which depended on
   `Lean.Compiler.LCNF`, `toDecl`, early passes, and `stored` LCNF fallbacks)
