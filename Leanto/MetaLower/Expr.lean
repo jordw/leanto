@@ -473,6 +473,7 @@ partial def normHead (e : Expr) (fuel : Nat := 32) : FnM Expr := do
     if c == ``Subtype.val then if let some r ← peelAt 3 2 then return r
     if c == ``Fin.mk then if let some r ← peelAt 3 1 then return r
     if c == ``Fin.val then if let some r ← peelAt 2 1 then return r
+    if c == ``Fin.cast then if let some r ← peelAt 4 3 then return r
     if c == ``Vector.mk then if let some r ← peelAt 4 2 then return r
     if c == ``Vector.toArray then if let some r ← peelAt 3 2 then return r
     if c == ``Array.mk then if let some r ← peelAt 2 1 then return r
@@ -662,16 +663,20 @@ partial def lowerPosConst? (n : Name) (lvls : List Level) (args : Array Expr) :
   return none
 
 /-- Try to optimize `Nat.beq`/`Nat.decEq`/`instDecidableEqNat` on enum `ctorIdx`s
-into `enum_eq`. -/
+(including `let`-bound `ctorIdx` variables) into `enum_eq`. -/
 partial def tryEnumEq? (args : Array Expr) : FnM (Option (List Stmt × Leanto.IR.Expr)) := do
   if args.size != 2 then return none
   let env ← getEnv
   let a0 ← normHead args[0]!
   let a1 ← normHead args[1]!
+  let resolveCtorIdx (e : Expr) : FnM (Option (Name × Expr)) := do
+    if let some r := ctorIdxExpr? env e then return some r
+    if let .fvar id := e then return (← get).ctorIdxVars[id]?
+    return none
   let handle (tn : Name) (xE : Expr) (other : Expr) : FnM (Option (List Stmt × Leanto.IR.Expr)) := do
     unless isEnumLike env tn do return none
     let info ← ensureType tn
-    if let some (tn', yE) := ctorIdxExpr? env other then
+    if let some (tn', yE) ← resolveCtorIdx other then
       if tn' != tn then return none
       let (p1, x) ← lowerVal xE
       let (p2, y) ← lowerVal yE
@@ -681,9 +686,9 @@ partial def tryEnumEq? (args : Array Expr) : FnM (Option (List Stmt × Leanto.IR
       let (p1, x) ← lowerVal xE
       return some (p1, .prim "enum_eq" [x, .construct tn (sanitizeField cname) []])
     return none
-  if let some (tn, xE) := ctorIdxExpr? env a0 then
+  if let some (tn, xE) ← resolveCtorIdx a0 then
     return ← handle tn xE a1
-  if let some (tn, yE) := ctorIdxExpr? env a1 then
+  if let some (tn, yE) ← resolveCtorIdx a1 then
     return ← handle tn yE a0
   return none
 
@@ -742,22 +747,30 @@ partial def lowerVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
     if ← isErasedType t then
       return ← lowerVal (body.instantiate1 v)
     let irT ← ty t
-    let (preV, vE) ← lowerVal v
+    let vN ← normHead v
+    let cidx? := ctorIdxExpr? (← getEnv) vN
+    let (preV, vE) ← lowerVal vN
     withLocalDeclD nm t fun x => do
       let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
       if vE matches .prim "map_empty" _ then
         modify fun s => { s with temps := s.temps.erase vnm }
+      if let some ci := cidx? then
+        modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
       let (preB, bE) ← lowerVal (body.instantiate1 x)
       return (preV ++ (.let_ vnm irT vE :: preB), bE)
   | .app (.lam nm t body _) v =>
     if ← isErasedType t then
       return ← lowerVal (body.instantiate1 v)
     let irT ← ty t
-    let (preV, vE) ← lowerVal v
+    let vN ← normHead v
+    let cidx? := ctorIdxExpr? (← getEnv) vN
+    let (preV, vE) ← lowerVal vN
     withLocalDeclD nm t fun x => do
       let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
       if vE matches .prim "map_empty" _ then
         modify fun s => { s with temps := s.temps.erase vnm }
+      if let some ci := cidx? then
+        modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
       let (preB, bE) ← lowerVal (body.instantiate1 x)
       return (preV ++ (.let_ vnm irT vE :: preB), bE)
   | _ =>
@@ -1043,6 +1056,36 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         | _, _ => (.lit .unit, .lit .unit)
       let size := Leanto.IR.Expr.prim (if isArray then "array_size" else "list_length") [xs]
       .prim "panic_unless" [.prim "nat_lt" [i, size], .lit (.str msg), .prim op vs]
+    -- ANF-bind non-atom `xs` and `i` so `panic_unless` never evaluates them twice
+    -- and `Own.lean` can track owned chains like `(h.log.push i).set! 0 i`.
+    match res with
+    | .prim "panic_unless" [.prim "nat_lt" [iE, .prim szOp [xsE]], msgE, .prim op' vs] =>
+      if let some aExpr := args[0]? then
+        let elemTy ← ty aExpr
+        let xsTy := if isArray then Ty.array elemTy else Ty.list elemTy
+        let mut pre' := pre
+        let (xsRef, vs) ← match xsE with
+          | .var _ => pure (xsE, vs)
+          | _ =>
+            let nm ← fresh `_xs (isTemp := false)
+            pre' := pre' ++ [.let_ nm xsTy xsE]
+            let vs' := match op', vs with
+              | "list_get_bang", [d, _, i'] => [d, .var nm, i']
+              | _, _ :: rest => .var nm :: rest
+              | _, _ => vs
+            pure (Leanto.IR.Expr.var nm, vs')
+        let (iRef, vs) ← match iE with
+          | .var _ | .lit _ => pure (iE, vs)
+          | _ =>
+            let nm ← fresh `_idx (isTemp := false)
+            pre' := pre' ++ [.let_ nm .nat iE]
+            let vs' := match op', vs with
+              | "list_get_bang", [d, xs', _] => [d, xs', .var nm]
+              | _, xs' :: _ :: rest => xs' :: .var nm :: rest
+              | _, _ => vs
+            pure (Leanto.IR.Expr.var nm, vs')
+        return some (pre', .prim "panic_unless" [.prim "nat_lt" [iRef, .prim szOp [xsRef]], msgE, .prim op' vs])
+    | _ => pure ()
     return some (pre, res)
   -- Order-blind sinks (`HashSet.ofList`, `List.length`, `List.any`, `List.all`, `List.contains`, `List.elem`, `List.isEmpty`)
   if let some sinkPos := orderBlindSinks.lookup c then
@@ -1082,7 +1125,16 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
   -- Standard primitives (with `_boxed` marks and partial application via `applyConst`)
   if let some op := lookupPrim? c then
     let op' ← boxedOp c args op
-    return some (← applyConst c lvls args (.prim op'))
+    let uintLitBits? : Option Nat := match op' with
+      | "uint8_of_nat" => some 8
+      | "uint16_of_nat" => some 16
+      | "uint32_of_nat" => some 32
+      | "uint64_of_nat" => some 64
+      | _ => none
+    return some (← applyConst c lvls args fun vs =>
+      match uintLitBits?, vs with
+      | some b, [.lit (.nat k)] => .lit (.nat (k % (1 <<< b)))
+      | _, _ => .prim op' vs)
   -- `Std.HashSet` primitives and rejections
   if let some (_, op, withUnit) := setPrims.find? (·.1 == c) then
     if let some k := args[0]? then
@@ -1164,6 +1216,7 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         let (preA, vs) ← lowerValueArgs extraArgs
         let res ← applyIrFn fieldExpr fieldTy vs
         return some (pre ++ preA, res)
+    let c := (lookupTrRedirect? env c).getD c
     let target := (← instCall? c args).getD c
     queueFn target (some (← read).self)
     return some (← applyConst c lvls args (.call target))
@@ -1222,23 +1275,31 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
     if ← isErasedType t then
       return ← lowerTo (body.instantiate1 v) dest
     let irT ← ty t
-    let (pre, vE) ← lowerVal v
+    let vN ← normHead v
+    let cidx? := ctorIdxExpr? (← getEnv) vN
+    let (pre, vE) ← lowerVal vN
     return ← withLocalDeclD nm t fun x => do
       let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
       -- Keep typed `let` for `map_empty` so backends know the map's key/value types
       if vE matches .prim "map_empty" _ then
         modify fun s => { s with temps := s.temps.erase vnm }
+      if let some ci := cidx? then
+        modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
       let kStmts ← lowerTo (body.instantiate1 x) dest
       return pre ++ (.let_ vnm irT vE :: kStmts)
   if let .app (.lam nm t body _) v := e then
     if ← isErasedType t then
       return ← lowerTo (body.instantiate1 v) dest
     let irT ← ty t
-    let (pre, vE) ← lowerVal v
+    let vN ← normHead v
+    let cidx? := ctorIdxExpr? (← getEnv) vN
+    let (pre, vE) ← lowerVal vN
     return ← withLocalDeclD nm t fun x => do
       let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
       if vE matches .prim "map_empty" _ then
         modify fun s => { s with temps := s.temps.erase vnm }
+      if let some ci := cidx? then
+        modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
       let kStmts ← lowerTo (body.instantiate1 x) dest
       return pre ++ (.let_ vnm irT vE :: kStmts)
   if e.getAppFn.isLambda && e.getAppNumArgs > 0 then

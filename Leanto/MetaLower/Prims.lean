@@ -118,6 +118,7 @@ def prims : List (Name × String) := [
   (``Array.replicate, "list_replicate"), (``Array.range, "list_range"),
   (``Array.getD, "array_get_d"), (``Array.zipIdx, "list_zip_idx"),
   (``Array.set!, "array_set"), (``Array.setIfInBounds, "array_set"), (``Array.set, "array_set"),
+  (``Vector.get, "array_get"),
   -- Option, Except, Prod
   (``Option.map, "option_map"), (``Option.getD, "option_get_d"),
   (``Option.isSome, "option_is_some"), (``Option.isNone, "option_is_none"),
@@ -179,6 +180,21 @@ def bangOps : List (Name × String × Bool) := [
   (``Array.eraseIdx!, "array_erase_idx_bang", true),
   (``Array.set!, "array_set", true)
 ]
+
+/-- Tail-recursive stdlib replacements (`@[csimp]` in Lean's compiler), checked
+against `env.contains` so they stay resilient across Lean versions and avoid
+quadratic `List.flatten` or explicit-stack `Unrecurse` loops. -/
+def trRedirects : List (Name × Name) := [
+  (``List.takeWhile, `List.takeWhileTR),
+  (``List.erase, `List.eraseTR),
+  (``List.flatMap, `List.flatMapTR),
+  (``List.flatten, `List.flattenTR)
+]
+
+def lookupTrRedirect? (env : Environment) (n : Name) : Option Name :=
+  match trRedirects.lookup n with
+  | some tr => if env.contains tr then some tr else none
+  | none => none
 
 /-- `USize` operations on a `for` loop's index or size (which lower as `Nat`). -/
 def loopIndexOps : List (Name × String) := [
