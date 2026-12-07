@@ -37,6 +37,9 @@ instance : Enc Bool := ⟨fun b => if b then "true" else "false"⟩
 instance : Enc String := ⟨quote⟩
 instance : Enc Char := ⟨fun c => "'" ++ escape c ++ "'"⟩
 instance : Enc UInt8 := ⟨fun n => toString n.toNat⟩
+/-- A `Float` as `Float.toString` (C `%f`), which the runtimes reproduce
+exactly (docs/design.md §3.3). -/
+instance : Enc Float := ⟨fun x => Float.toString x⟩
 instance : Enc UInt16 := ⟨fun n => toString n.toNat⟩
 instance : Enc UInt32 := ⟨fun n => toString n.toNat⟩
 instance : Enc UInt64 := ⟨fun n => toString n.toNat⟩

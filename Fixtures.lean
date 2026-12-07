@@ -28,6 +28,7 @@ import Fixtures.CopyTraits
 import Fixtures.UIntCompare
 import Fixtures.JsonNames
 import Fixtures.Fuzz
+import Fixtures.Float
 import Fixtures.HostValues
 import Fixtures.HostStep
 import Fixtures.PairFold

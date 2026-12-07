@@ -2,6 +2,7 @@ import Fixtures.Replay.Regress
 import Fixtures.Replay.Numbers
 import Fixtures.Replay.Collections
 import Fixtures.Replay.Semantics
+import Fixtures.Replay.Float
 
 /-! Every replayed suite (`Fixtures.Replay`): Lean writes their results to
 tests/vectors/replay.json (tests/vectors/Replay.lean), and each language's
@@ -17,6 +18,7 @@ namespace Fixtures.Replay
   ⟨"numbers", Numbers.cases⟩ ::
   ⟨"collections", Collections.cases⟩ ::
   ⟨"semantics", Semantics.cases⟩ ::
+  ⟨"float", Float.cases⟩ ::
   []
 
 end Fixtures.Replay
