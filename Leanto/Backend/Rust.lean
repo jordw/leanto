@@ -1774,7 +1774,9 @@ partial def sintPrim (bits : Nat) (name : String) (as : List Expr) : PM (Option 
   | "of_uint", [a] => return some (s!"{← v a (some (.uint bits)) 19} as i{bits}", 19)
   | name', [a] =>
     if name'.startsWith "to_sint" then
-      return some (s!"{← v a (some (.sint bits)) 19} as i{bits}", 19)
+      -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
+      let toBits := (name'.drop 7).toNat!
+      return some (s!"{← v a (some (.sint bits)) 19} as i{toBits}", 19)
     else return none
   | _, _ => return none
 

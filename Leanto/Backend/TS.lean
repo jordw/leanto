@@ -665,7 +665,8 @@ partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
   | "of_bool", [a] => return some (s!"{← expr a 15} ? 1n : 0n", 19)
   | name', [a] =>
     if name'.startsWith "to_sint" then
-      return some (wrap (← expr a 1), 19)
+      -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
+      return some (s!"BigInt.asIntN({(name'.drop 7).toNat!}, {← expr a 1})", 19)
     else return none
   | _, _ => return none
 

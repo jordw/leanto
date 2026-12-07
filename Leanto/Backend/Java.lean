@@ -697,9 +697,15 @@ partial def sintPrim (bits : Nat) (name : String) (as : List IR.Expr) : PM (Opti
   | name', [a] =>
     if name'.startsWith "to_sint" then
       -- `sint<s>_to_sint<t>`: the argument is typed by its source width, but
-      -- all widths are `long` in Java, so any `.sint` works (wrapping to the
-      -- target happens below)
-      return some (wrap (← expr a 1 (some (.sint bits))), 19)
+      -- all widths are `long` in Java, so any `.sint` works (truncation to the
+      -- target width `t`, in the name, happens below)
+      let toBits := (name'.drop 7).toNat!
+      let twrap : String → String := match toBits with
+        | 8 => fun v => s!"(long)(byte)({v})"
+        | 16 => fun v => s!"(long)(short)({v})"
+        | 32 => fun v => s!"(long)(int)({v})"
+        | _ => id
+      return some (twrap (← expr a 1 (some (.sint bits))), 19)
     else return none
   | _, _ => return none
 

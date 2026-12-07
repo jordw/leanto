@@ -41,6 +41,13 @@ instance : Enc UInt8 := ⟨fun n => toString n.toNat⟩
 exactly (docs/design.md §3.3). -/
 instance : Enc Float := ⟨fun x => Float.toString x⟩
 instance : Enc UInt16 := ⟨fun n => toString n.toNat⟩
+/-- `Int8`..`Int64`, `ISize`: the signed value (`IntN.toInt`), as the codecs
+and `Dur`/`test` vectors write it. -/
+instance : Enc Int8 := ⟨fun n => toString n.toInt⟩
+instance : Enc Int16 := ⟨fun n => toString n.toInt⟩
+instance : Enc Int32 := ⟨fun n => toString n.toInt⟩
+instance : Enc Int64 := ⟨fun n => toString n.toInt⟩
+instance : Enc ISize := ⟨fun n => toString n.toInt⟩
 instance : Enc UInt32 := ⟨fun n => toString n.toNat⟩
 instance : Enc UInt64 := ⟨fun n => toString n.toNat⟩
 instance [Enc α] : Enc (List α) := ⟨fun xs => "[" ++ ", ".intercalate (xs.map enc) ++ "]"⟩

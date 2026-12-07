@@ -852,7 +852,10 @@ partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option GoE) := do
       -- `sint{s}_to_sint{t}`: truncate to the target width (Go's intN
       -- conversion wraps and reinterprets; widening an in-range value is
       -- the identity)
-      do let x ← g a; return some (iN x)
+      -- `g` types the argument at the source width; cast to the target `t`
+      let toBits := (name'.drop 7).toNat!
+      let x ← g a
+      return some ((if toBits == 64 then x else .call (.atom s!"int{toBits}") [x]))
     else return none
   | _, _ => return none
 

@@ -614,7 +614,11 @@ partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
   | "of_bool", [a] => return some (s!"{← expr a 1} ? 1 : 0", 3)
   | name', [a] =>
     if name'.startsWith "to_sint" then
-      return some (wrap (← expr a 1), 12)
+      -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
+      let toBits := (name'.drop 7).toNat!
+      let th2 := 2 ^ (toBits - 1)
+      let tm := mask toBits
+      return some (s!"(({← expr a 1} + {th2}) & {tm}) - {th2}", 12)
     else return none
   | _, _ => return none
 
