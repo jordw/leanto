@@ -66,7 +66,6 @@ a NaN, so the generated code must too), `±0`, subnormals, ties. -/
   round : Float
   abs : Float
   sqrt : Float
-  pow : Float
   toU64 : UInt64
   toU16 : UInt16
   toU8 : UInt8
@@ -81,7 +80,7 @@ a NaN, so the generated code must too), `±0`, subnormals, ties. -/
     eq := a == b, lt := a < b, le := a ≤ b,
     isNan := a.isNaN, isInf := a.isInf, isFinite := a.isFinite,
     floor := Float.floor a, round := Float.round a, abs := Float.abs a,
-    sqrt := Float.sqrt a, pow := Float.pow a b,
+    sqrt := Float.sqrt a,
     toU64 := Float.toUInt64 a, toU16 := Float.toUInt16 a, toU8 := Float.toUInt8 a,
     bits := Float.toBits a, str := Float.toString a }
 
