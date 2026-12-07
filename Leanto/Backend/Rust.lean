@@ -1746,8 +1746,11 @@ partial def sintPrim (bits : Nat) (name : String) (as : List Expr) : PM (Option 
   | "add", [a, b] => return some (s!"{← sRecv a}.wrapping_add({← v b t})", 19)
   | "sub", [a, b] => return some (s!"{← sRecv a}.wrapping_sub({← v b t})", 19)
   | "mul", [a, b] => return some (s!"{← sRecv a}.wrapping_mul({← v b t})", 19)
-  | "div", [a, b] => return some (s!"\{ let b = {← v b t 0}; {← sRecv a}.checked_div(b).unwrap_or(if b == 0 \{ {zero} } else \{ {minv} }) }", 20)
-  | "mod", [a, b] => return some (s!"\{ let a = {← v a t 0}; a.checked_rem({← v b t}).unwrap_or(a) }", 20)
+  | "div", [a, b] => return some (s!"{← sRecv a}.checked_div({← v b t}).unwrap_or(if {← v b t} == 0 \{ {zero} } else \{ {minv} })", 20)
+  | "mod", [a, b] =>
+    -- `checked_rem` is `None` for both divisors of 0 and `min % -1` (which
+    -- Lean gives as the dividend and 0)
+    return some (s!"{← sRecv a}.checked_rem({← v b t}).unwrap_or(if {← v b t} == 0 \{ {← v a t} } else \{ {zero} })", 20)
   | "and", [a, b] => return some (s!"{← bitOpnd a t} & {← bitOpnd b t}", 12)
   | "or", [a, b] => return some (s!"{← bitOpnd a t} | {← bitOpnd b t}", 10)
   | "xor", [a, b] => return some (s!"{← bitOpnd a t} ^ {← bitOpnd b t}", 11)
@@ -1759,17 +1762,18 @@ partial def sintPrim (bits : Nat) (name : String) (as : List Expr) : PM (Option 
   | "eq", [a, b] => return some (s!"{← v a t 10} == {← v b t 10}", 9)
   | "lt", [a, b] => return some (s!"{← v a t 10} < {← v b t 10}", 9)
   | "le", [a, b] => return some (s!"{← v a t 10} <= {← v b t 10}", 9)
-  | "pow", [a, b] => return some (s!"rt::sint_pow{bits}({← sRecv a}, {← rf b (some .nat)})", 19)
+  | "pow", [a, b] => return some (s!"crate::rt::sint_pow{bits}({← sRecv a}, {← rf b (some .nat)})", 19)
   | "to_nat", [a] => do
     let n ← useRt "Nat"
     let x ← v a t 10
     return some (s!"if {x} < 0 \{ {n}::from(0u64) } else \{ {n}::from({x} as u64) }", 20)
   | "to_int", [a] => do
     let i ← useRt "Int"
-    return some (s!"{i}::from({← v a t 10} as i64)", 19)
+    let x ← v a t 10
+    return some (s!"{i}::from({if bits == 64 then x else s!"{x} as i64"})", 19)
   | "to_uint", [a] => return some (s!"{← v a t 19} as u{bits}", 19)
   | "of_nat", [a] => return some (s!"{← pl a}.to_i{bits}_wrapping()", 19)
-  | "of_int", [a] => return some (s!"rt::sint_of_int{bits}({← rf a (some .int)})", 19)
+  | "of_int", [a] => return some (s!"crate::rt::sint_of_int{bits}({← rf a (some .int)})", 19)
   | "of_bool", [a] => return some (s!"if {← v a (some .bool) 1} \{ 1i{bits} } else \{ 0i{bits} }", 20)
   | "of_uint", [a] => return some (s!"{← v a (some (.uint bits)) 19} as i{bits}", 19)
   | name', [a] =>
@@ -1927,10 +1931,10 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "float_to_int16", [x] => return (s!"{← v x Ty.float} as i16", 19)
   | "float_to_int32", [x] => return (s!"{← v x Ty.float} as i32", 19)
   | "float_to_int64", [x] => return (s!"{← v x Ty.float} as i64", 19)
-  | "float_from_int8", [n] => return (s!"{← v n (some (.sint 8))} as f64", 19)
-  | "float_from_int16", [n] => return (s!"{← v n (some (.sint 16))} as f64", 19)
-  | "float_from_int32", [n] => return (s!"{← v n (some (.sint 32))} as f64", 19)
-  | "float_from_int64", [n] => return (s!"{← v n (some (.sint 64))} as f64", 19)
+  | "float_from_int8", [n] => return (s!"crate::rt::float_from_int8({← v n (some (.sint 8))})", 19)
+  | "float_from_int16", [n] => return (s!"crate::rt::float_from_int16({← v n (some (.sint 16))})", 19)
+  | "float_from_int32", [n] => return (s!"crate::rt::float_from_int32({← v n (some (.sint 32))})", 19)
+  | "float_from_int64", [n] => return (s!"crate::rt::float_from_int64({← v n (some (.sint 64))})", 19)
   | "float_of_scientific", [m, s, e] => do
     let _ ← useRt "self"
     return (s!"rt::float_of_scientific(&{← v m Ty.nat}, {← v s Ty.bool}, &{← v e Ty.nat})", 19)

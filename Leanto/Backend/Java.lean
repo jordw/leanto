@@ -653,11 +653,11 @@ clamps negatives to 0; `of_nat`/`of_int` take the value modulo the width.
 `uint<bits>_to_sint<bits>` (`of_uint`) reinterprets the unsigned bits. -/
 partial def sintPrim (bits : Nat) (name : String) (as : List IR.Expr) : PM (Option (String × Nat)) := do
   let s := Ty.sint bits
-  let wrap (v : String) : String := match bits with
-    | 8 => s!"(long)(byte)({v})"
-    | 16 => s!"(long)(short)({v})"
-    | 32 => s!"(long)(int)({v})"
-    | _ => v
+  let sue ← rt "sintSignExtend"
+  -- the runtime sign-extends the low `bits` bits; no inline casts (Error
+  -- Prone's `UnnecessaryParentheses` would flag the redundant parens on a
+  -- simple operand)
+  let wrap (v : String) : String := s!"{sue}({v}, {bits})"
   let bop (o : String) (p : Nat) : PM String := match as with
     | [a, b] => return wrap s!"{← expr a p s} {o} {← expr b (p + 1) s}"
     | _ => return "?"
@@ -681,13 +681,13 @@ partial def sintPrim (bits : Nat) (name : String) (as : List IR.Expr) : PM (Opti
   | "shr", [a, b] => return some (wrap s!"{← expr a 15 s} >> {← shiftBy b}", 15)
   | "pow", [a, b] => return some (wrap s!"{← rt "sintPow"}({← expr a 1 s}, {← expr b 1 (some .nat)}, {bits})", 19)
   | "eq", [a, b] => return some (s!"{← unboxed a "long" s} == {← unboxed b "long" s}", 8)
-  | "lt", _ => return some (← bop "<" 9, 9)
-  | "le", _ => return some (← bop "<=" 9, 9)
+  | "lt", [a, b] => return some (s!"{← unboxed a "long" s} < {← unboxed b "long" s}", 9)
+  | "le", [a, b] => return some (s!"{← unboxed a "long" s} <= {← unboxed b "long" s}", 9)
   | "to_nat", [a] => return some (s!"{← bigInt}.valueOf({← rt "sintToNat"}({← expr a 1 s}, {bits}))", 19)
   | "to_int", [a] => return some (s!"{← bigInt}.valueOf({← expr a 1 s})", 19)
   | "to_uint", [a] =>
     let x ← expr a 1 s
-    return some (if bits == 64 then (x, 19) else (s!"({x}) & {mask bits}L", 6))
+    return some (if bits == 64 then (x, 19) else (s!"{x} & {mask bits}", 6))
   | "of_nat", [a] => return some (s!"{← rt "sintOfNat"}({← expr a 1 (some .nat)}, {bits})", 19)
   | "of_int", [a] => return some (s!"{← rt "sintOfInt"}({← expr a 1 (some .int)}, {bits})", 19)
   | "of_bool", [a] => do
@@ -700,11 +700,7 @@ partial def sintPrim (bits : Nat) (name : String) (as : List IR.Expr) : PM (Opti
       -- all widths are `long` in Java, so any `.sint` works (truncation to the
       -- target width `t`, in the name, happens below)
       let toBits := (name'.drop 7).toNat!
-      let twrap : String → String := match toBits with
-        | 8 => fun v => s!"(long)(byte)({v})"
-        | 16 => fun v => s!"(long)(short)({v})"
-        | 32 => fun v => s!"(long)(int)({v})"
-        | _ => id
+      let twrap : String → String := fun v => s!"{sue}({v}, {toBits})"
       return some (twrap (← expr a 1 (some (.sint bits))), 19)
     else return none
   | _, _ => return none

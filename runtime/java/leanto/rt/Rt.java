@@ -1085,12 +1085,12 @@ public final class Rt {
 
   /** The low `bits` bits of `v`, sign-extended back to a long. */
   public static long sintSignExtend(long v, int bits) {
-    switch (bits) {
-      case 8: return (long) (byte) v;
-      case 16: return (long) (short) v;
-      case 32: return (long) (int) v;
-      default: return v;
-    }
+    return switch (bits) {
+      case 8 -> (long) (byte) v;
+      case 16 -> (long) (short) v;
+      case 32 -> (long) (int) v;
+      default -> v;
+    };
   }
 
   /** `IntN` signed multiplication wrapping to the width. */
@@ -1863,9 +1863,16 @@ public final class Rt {
    * {@code 0}; the range clamps to {@code ±2^(bits-1)}. */
   public static long floatToInt(double x, int bits) {
     if (Double.isNaN(x)) return 0;
+    if (bits == 64) {
+      // `Long.MAX` `(long)` casts beyond it are undefined; the representable
+      // double nearest above `Long.MAX` is exactly `2^63`
+      if (x >= (double) Long.MAX_VALUE) return Long.MAX_VALUE;
+      if (x < (double) Long.MIN_VALUE) return Long.MIN_VALUE;
+      return (long) x;
+    }
     long hi = 1L << (bits - 1);
-    if (x >= (double) hi) return bits == 64 ? Long.MAX_VALUE : hi - 1;
-    if (x < -(double) hi) return bits == 64 ? Long.MIN_VALUE : -hi;
+    if (x >= hi) return hi - 1;
+    if (x < -(double) hi) return -hi;
     return (long) x;
   }
 

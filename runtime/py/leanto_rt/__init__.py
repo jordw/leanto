@@ -2484,7 +2484,7 @@ def sint_codec(bits: int) -> Codec[int]:
             return cast(int, check(n))
 
         def enc(v: int) -> Json:
-            return int_repr(cast(int, check(v)))
+            return nat_repr(cast(int, check(v)))
 
         c = _sint_codecs[bits] = Codec(enc, dec)
     return c

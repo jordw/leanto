@@ -631,7 +631,7 @@ partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
   let some (bits, name) := Common.sintOpAny? op | return none
   let m := Common.mask bits
   let half := 2 ^ (bits - 1)
-  let wrap (e : String) : String := s!"(({e} + {half}) & {m}) - {half}"
+  let wrap (e : String) : String := s!"((({e}) + {half}) & {m}) - {half}"
   let bin (o : String) (p : Nat) : PM String := match as with
     | [a, b] => return s!"{← expr a p} {o} {← expr b (p + 1)}"
     | _ => return "?"
@@ -645,8 +645,8 @@ partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
   | "add", _ => return some (wrap (← bin "+" 11), 9)
   | "sub", _ => return some (wrap (← bin "-" 11), 9)
   | "mul", _ => return some (wrap (← bin "*" 12), 9)
-  | "div", [a, b] => return some (s!"{← rt "sint_div"}({← args [a, b]})", 16)
-  | "mod", [a, b] => return some (s!"{← rt "sint_mod"}({← args [a, b]})", 16)
+  | "div", [a, b] => return some (wrap s!"{← rt "sint_div"}({← args [a, b]})", 16)
+  | "mod", [a, b] => return some (wrap s!"{← rt "sint_mod"}({← args [a, b]})", 16)
   | "and", _ => return some (wrap (← bin "&" 7), 9)
   | "or", _ => return some (wrap (← bin "|" 5), 9)
   | "xor", _ => return some (wrap (← bin "^" 6), 9)

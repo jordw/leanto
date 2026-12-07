@@ -48,7 +48,7 @@ use num_bigint::{BigInt, BigUint};
 #[cfg(feature = "bigint")]
 use num_integer::Integer;
 #[cfg(feature = "bigint")]
-use num_traits::{Signed, ToPrimitive};
+use num_traits::{One, Signed, ToPrimitive};
 
 // ---------------------------------------------------------------------------
 // Nat
@@ -147,10 +147,6 @@ impl Nat {
     pub fn to_i8_wrapping(&self) -> i8 {
         self.to_u64_wrapping() as i8
     }
-
-    /// `IntN.pow` / `IntN.ofInt`'s repeated multiplies and an `Int`'s low bits
-    /// need `Int`/`BigInt`; the signed fixed-width helpers that do are gated
-    /// on `bigint` (their callers use `Nat`/`Int`, which require it).
 }
 
 #[cfg(feature = "bigint")]
@@ -634,7 +630,16 @@ pub fn sint_pow16(a: i16, n: &Nat) -> i16 { sint_pow_generic(16, a as i64, n) as
 #[cfg(feature = "bigint")]
 pub fn sint_pow32(a: i32, n: &Nat) -> i32 { sint_pow_generic(32, a as i64, n) as i32 }
 #[cfg(feature = "bigint")]
-pub fn sint_pow64(a: i64, n: &Nat) -> i64 { sint_pow_generic(64, a as i64, n) }
+pub fn sint_pow64(a: i64, n: &Nat) -> i64 { sint_pow_generic(64, a, n) }
+
+/// `Int8.toFloat`: exact.
+pub fn float_from_int8(n: i8) -> f64 { n as f64 }
+/// `Int16.toFloat`: exact.
+pub fn float_from_int16(n: i16) -> f64 { n as f64 }
+/// `Int32.toFloat`: exact.
+pub fn float_from_int32(n: i32) -> f64 { n as f64 }
+/// `Int64.toFloat`: the nearest `f64` (ties to even).
+pub fn float_from_int64(n: i64) -> f64 { n as f64 }
 
 #[cfg(feature = "bigint")]
 impl From<Nat> for Int {

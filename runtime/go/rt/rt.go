@@ -904,7 +904,7 @@ func SintOfInt[T Signed](i Int) T {
 }
 
 // SintToNat is Lean's IntN.toNat: negative values map to 0.
-func SintToNat[T Signed](a T) Nat {
+func SIntToNat[T Signed](a T) Nat {
 	if a < 0 {
 		return Nat{}
 	}

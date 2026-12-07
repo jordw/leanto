@@ -836,8 +836,8 @@ partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option GoE) := do
   | "of_nat", [a] => do
     let x ← gexpr a (some .nat)
     let low := method x "Low64" []
-    let u := if bits == 64 then low else .call (.atom s!"uint{bits}") [low]
-    return some (iN u)
+    -- `int{bits}(u64)` reinterprets the low `bits` bits twos-complement
+    return some (.call (.atom s!"int{bits}") [low])
   | "of_int", [a] => do
     let x ← gexpr a (some .int)
     return some (.call (.atom s!"rt.SintOfInt[int{bits}]") [x])
@@ -849,13 +849,12 @@ partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option GoE) := do
     return some (iN x)
   | name', [a] =>
     if name'.startsWith "to_sint" then
-      -- `sint{s}_to_sint{t}`: truncate to the target width (Go's intN
-      -- conversion wraps and reinterprets; widening an in-range value is
-      -- the identity)
-      -- `g` types the argument at the source width; cast to the target `t`
+      -- `sint{s}_to_sint{t}`: `g` types the argument at the source width;
+      -- Go's `int{t}(x)` conversion truncates to `t` bits (widening an
+      -- in-range value is the identity)
       let toBits := (name'.drop 7).toNat!
       let x ← g a
-      return some ((if toBits == 64 then x else .call (.atom s!"int{toBits}") [x]))
+      return some (.call (.atom s!"int{toBits}") [x])
     else return none
   | _, _ => return none
 
