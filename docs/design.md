@@ -316,6 +316,7 @@ Rules:
 | tagged union | `{ tag: "x", ... }` | frozen dataclass per ctor + `type T = A \| B` alias | `Data` class per ctor in a module | `sealed interface` + one `record` per ctor | sealed interface (unexported marker method) + struct per ctor, type switch | `pub enum` with struct variants; recursive fields `Box`ed |
 | `Nat` / `Int` | `bigint` | `int` | `Integer` | `BigInteger` | `rt.Nat` / `rt.Int`: immutable, `uint64`/`int64` fast path, big values as bytes in a string (`==` works) | `rt::Nat` / `rt::Int` (`u64`/`i64`, promoted to `num-bigint`) |
 | `UInt64` etc. (`USize` is `UInt64`: 64-bit platforms only) | `bigint` + masking | `int` + masking | `Integer` + masking | `long` + masking (`UInt64`: bit pattern, unsigned ops) | `uint8`…`uint64` (native wrap; shifts `% N`; `rt.UDiv`/`UMod` for ÷0) | `u64` etc., `wrapping_*`, shifts modulo width |
+| `Float` | `number` | `float` | `Float` | `double` | `float64` | `f64` |
 | `Bool` / `String` | `boolean` / `string` | `bool` / `str` | `true/false` / `String` | `boolean` / `String` (length in code points) | `bool` / `string` (`rt.StrLength` counts runes) | `bool` / `String` |
 | `Char` (a Unicode scalar value) | `string` of one code point; `<`/`<=` through `rt.charLt`/`charLe` (code points), native only against a literal below U+D800 | `str` of one code point (compares by code point) | `String` of one code point (UTF-8 byte order = code point order) | `int` code point (`Integer` boxed; `char` is a UTF-16 unit and cannot hold astral ones); literals `(int) 'a'`, `0x1D11E` | `rune` | `char` |
 | `Option α` | `α \| null`; `rt.Some<A> \| null` (`{ some: v }`) when `α` is an `Option` or `Unit` | `α \| None`; `rt.Some[A] \| None` likewise | `nil` or the value; `Rt::Some.new(v)` likewise | `Optional<A>` (nests without boxing) | `rt.Option[T]` (a struct: nesting never collapses) | `Option<A>` (nesting is fine) |
@@ -581,6 +582,11 @@ vectors:
   JSON numbers; `UIntN` below 2^N.
 - `Bool` → boolean; `String` → string (a lone surrogate is rejected);
   `Char` → a string of one code point; `Unit` → `null`.
+- `Float` → the string of its IEEE-754 bits, `"0x"` + 16 hex digits
+  (`0x4008000000000000` for `3.0`), so every value round-trips exactly in
+  every language: `-0.0` and `±Inf` keep their bits, a NaN's bits move
+  unchanged (Lean's `Float` has one NaN, though, and operations produce
+  it). Decoders take exactly that form.
 - Structures → objects keyed by Lean field names exactly as written
   (camelCase, and `get?`, `head!`, `x'` too, though the generated property
   is `get_`), in declaration order; proof fields are left out.
@@ -705,8 +711,14 @@ do-blocks with `let mut`/`for`/`return`/`break`.
 
 Always rejected in exported code and its dependencies, with a located error:
 `partial`, `unsafe`, `@[extern]` (other than the library ones with a
-primitive), `dbg_trace`, `IO`, `ST`, `Float` (money must be `Int` cents or
-fixed-point), `sorry`. Proofs and `Prop`-typed arguments are erased.
+primitive), `dbg_trace`, `IO`, `ST`, `Float32` (a 32-bit float does not
+round-trip a `Float`), `sorry`. Proofs and `Prop`-typed arguments are erased.
+`Float` itself (IEEE-754 binary64, §3.3) is supported, edge for edge: NaN
+(which is one value: every operation produces the canonical NaN),
+±Infinity, ±0, ties-to-even rounding, division by zero, `Float.toString`
+(C `%f`), and the truncating `Float.toUInt8`..`toUInt64`. `Float`'s
+conversions to `Int8`..`Int64` need the signed fixed-width types, which are
+not in the IR yet, so calling them fails with a located error.
 
 `panic!` and the `!` accessors (`xs[i]!`, `get!`, `Array.set!`, …) are
 supported as Lean runs them: print Lean's message (the same text, read from

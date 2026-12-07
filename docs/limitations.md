@@ -4,8 +4,8 @@
 
 leanto rejects what it can't translate faithfully, with an error at the
 Lean line that uses it; it never guesses. On the
-[corpus](../corpus/REPORT.md), 164 of 170 programs translate; the other 6
-hit the first two items below.
+[corpus](../corpus/REPORT.md), 166 of 170 programs translate; the other 4
+hit the first item below.
 
 ## Not supported
 
@@ -19,9 +19,11 @@ hit the first two items below.
   table lives, since generated maps compare keys field by field); and `toList`/`keys`/`values` are allowed when the result only
   reaches order-blind code (`HashSet.ofList (s.toList.map f)`, `any`,
   `length`). Otherwise keep a list of the keys next to the map.
-- **`Float`, `IO` and `partial` definitions**, on purpose (2 corpus programs
-  use `Float`): floating-point rules differ between languages, and effects
-  belong in your app.
+- **`IO` and `partial` definitions**, on purpose: effects belong in your
+  app, and leanto proves nothing about a `partial` function. `Float`
+  (IEEE-754 binary64) is supported, exactly as Lean's, on the edges (NaN,
+  ±Inf, ±0, ties-to-even rounding, division by zero, `Float.toString`, the
+  truncating `toUInt8`..`toUInt64`); `Float32` is not.
 - **Types that depend on values**, other than `Fin n` (a `Nat`) and
   `Vector α n` (an array): `structure Sized (n : Nat)` is rejected.
 - **Lean's iterators (`Std.Iter`)**, except the pieces of a split as a list:
