@@ -26,6 +26,7 @@ const probes: Record<string, Probe> = {
   natProbe: probe(C.NatInCodec, F.natProbe, C.NatOutCodec),
   intProbe: probe(C.IntInCodec, F.intProbe, C.IntOutCodec),
   uintProbe: probe(C.UInCodec, F.uintProbe, C.UOutCodec),
+  sintProbe: probe(C.SInCodec, F.sintProbe, C.SOutCodec),
   optProbe: probe(C.OptInCodec, F.optProbe, C.OptOutCodec),
   charProbe: probe(C.CharInCodec, F.charProbe, C.CharOutCodec),
   strProbe: probe(C.StrInCodec, F.strProbe, C.StrOutCodec),
