@@ -321,7 +321,7 @@ def finPrims : List String :=
    "string_contains", "option_is_some", "option_is_none",
    -- arithmetic: a fresh number (`acc.length() + i`)
    "nat_add", "nat_sub", "nat_mul", "nat_div", "nat_mod", "nat_pow", "nat_shl", "nat_shr",
-   "nat_land", "nat_lor", "nat_xor", "nat_max", "nat_min", "nat_repr",
+   "nat_land", "nat_lor", "nat_xor", "nat_repr",
    "int_add", "int_sub", "int_mul", "int_div", "int_mod", "int_neg", "int_repr"]
 
 /-- The reads of `e`, in evaluation order. -/
@@ -1731,23 +1731,24 @@ partial def cmpOp (o : String) (t : Option Ty) (a b : Expr) : PM (String × Nat)
   let small (e : Expr) : Option Nat := match e with
     | .lit (.nat n) => if n < 2 ^ 64 then some n else none
     | _ => none
-  let asU64 (e : Expr) : Option (Nat × Expr) := match e with
-    | .prim op [x] => [8, 16, 32, 64].find? (op == s!"uint{·}_to_nat") |>.map (·, x)
+  let asU64 (e : Expr) : Option (Option Nat × Expr) := match e with
+    | .prim "char_to_nat" [x] => some (none, x)
+    | .prim op [x] => [8, 16, 32, 64].find? (op == s!"uint{·}_to_nat") |>.map (fun b => (some b, x))
     | _ => none
   match asU64 a, asU64 b with
   -- (past `u64`, the runtime compares a `u64` with the `Nat` literal)
-  | some (bits, x), _ =>
+  | some (mbits, x), _ =>
     if b matches .lit (.nat _) then
-      let xs ← v x (some (.uint bits)) 19
-      let l := if bits == 64 then xs else s!"u64::from({xs})"
+      let xs ← v x (some (match mbits with | some bits => .uint bits | none => .char)) 19
+      let l := if mbits == some 64 then xs else s!"u64::from({xs})"
       let r ← match small b with
         | some n => pure (toString n)
         | none => useE b .cmp t 10
       return (s!"{l} {o} {r}", 9)
-  | _, some (bits, y) =>
+  | _, some (mbits, y) =>
     if a matches .lit (.nat _) then
-      let ys ← v y (some (.uint bits)) 19
-      let r := if bits == 64 then ys else s!"u64::from({ys})"
+      let ys ← v y (some (match mbits with | some bits => .uint bits | none => .char)) 19
+      let r := if mbits == some 64 then ys else s!"u64::from({ys})"
       let l ← match small a with
         | some n => pure (toString n)
         | none => useE a .cmp t 10

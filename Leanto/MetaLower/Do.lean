@@ -997,9 +997,44 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
         ]
         pure (preR, inits, done, step, rExtra)
     let tempsNow := (← get).temps
+    let simplifyKnownOptMatch (optVal : Leanto.IR.Expr) (innerTy : Ty) (arms : List Arm)
+        (d : Option (List Stmt)) : Option (List Stmt) :=
+      match optVal with
+      | .prim "option_some" [v] | .prim "option_some_boxed" [v] =>
+        match arms.find? (fun | .mk "some" _ _ => true | _ => false) with
+        | some (.mk _ bs ab) =>
+          match bs.lookup "val" with
+          | some bn => some (.let_ bn innerTy v :: ab)
+          | none => some ab
+        | none => d
+      | .prim "option_none" [] =>
+        match arms.find? (fun | .mk "none" _ _ => true | _ => false) with
+        | some (.mk _ _ ab) => some ab
+        | none => d
+      | _ => none
+    let simplifyKnownExit (n : String) (val : Leanto.IR.Expr) (k : List Stmt) : Option (List Stmt) :=
+      let k := Leanto.IR.dropDead k
+      let notFree (x : String) (arms : List Arm) (d : Option (List Stmt)) : Bool :=
+        !arms.any (fun arm => match arm with
+          | .mk _ bs ab =>
+            let bnd := bs.foldl (fun s (_, l) => s.insert l) {}
+            (freeVarsBlock bnd {} ab).contains x) &&
+        !(d.map (fun db => (freeVarsBlock {} {} db).contains x)).getD false
+      match val, k with
+      | .prim "prod_mk" [a, _], [.match_ (.prim "prod_fst" [.var n']) (.option innerTy) arms d] =>
+        if n' == n && notFree n arms d then simplifyKnownOptMatch a innerTy arms d else none
+      | .prim "prod_mk" [a, _], [.let_ f _ (.prim "prod_fst" [.var n']), .match_ (.var f') (.option innerTy) arms d] =>
+        if n' == n && f' == f && notFree n arms d && notFree f arms d then
+          simplifyKnownOptMatch a innerTy arms d
+        else none
+      | _, [.match_ (.var n') (.option innerTy) arms d] =>
+        if n' == n && notFree n arms d then simplifyKnownOptMatch val innerTy arms d else none
+      | _, _ => none
     let cleanBindExit (n : String) (t : Ty) (k : List Stmt) (val : Leanto.IR.Expr) : List Stmt :=
       let k' := Leanto.IR.inlineTemps tempsNow k
-      match k' with
+      if let some simplified := simplifyKnownExit n val k' then
+        simplified
+      else match k' with
       | [.return_ (.var n')] => if n == n' then [.return_ val] else .let_ n t val :: k'
       | [.return_ (.prim "except_ok" [.var n'])] =>
         if n == n' then [.return_ (.prim "except_ok" [val])] else .let_ n t val :: k'

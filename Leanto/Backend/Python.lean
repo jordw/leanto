@@ -931,12 +931,18 @@ partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
       | .list a | .array a | .option a => hasEnum a
       | .prod a b | .map a b | .except a b => hasEnum a || hasEnum b
       | _ => false
+    let rec hasUnion : Ty → Bool
+      | .named c args => (match types[c]? with | some (.union ..) => true | _ => false) || args.any hasUnion
+      | .list a | .array a | .option a => hasUnion a
+      | .prod a b | .map a b | .except a b => hasUnion a || hasUnion b
+      | _ => false
     let wide := match e with
       | .construct c _ _ => match types[c]? with
         | some (.enum ..) => true
         | some (.struct _ ps _) | some (.union _ ps _) => !ps.isEmpty
         | none => false
-      | .prim _ _ | .call _ _ => !(t matches .named ..) && hasEnum t
+      | .prim _ _ => !(t matches .named ..) && hasEnum t
+      | .call _ _ => !(t matches .named ..) && (hasEnum t || (t matches .option _ && hasUnion t))
       | _ => false
     let annot ← if needsAnnot e || wide then (do pure s!": {← ty t}") else pure ""
     return s!"{pad}{← localId n}{annot} = {v}\n"

@@ -49,7 +49,7 @@ def isRecursor (env : Environment) (c : Name) : Bool :=
 /-- An inductive whose constructors take no arguments (and no parameters):
 an enum in every backend. `Bool` is the host's own boolean. -/
 def isEnumLike (env : Environment) (tn : Name) : Bool :=
-  tn != ``Bool && match env.find? tn with
+  tn != ``Bool && tn != ``Unit && tn != ``PUnit && match env.find? tn with
   | some (.inductInfo iv) =>
     iv.numParams == 0 && iv.numIndices == 0 && iv.ctors.all fun c =>
       match env.find? c with
@@ -256,23 +256,58 @@ partial def countLooseBVar (idx : Nat) : Expr → Nat
   | .mdata _ e | .proj _ _ e => countLooseBVar idx e
   | _ => 0
 
+/-- Approximate AST size of `e`, capped at `limit`. -/
+partial def exprSize (e : Expr) (limit : Nat := 32) : Nat :=
+  go e 0
+where
+  go (e : Expr) (acc : Nat) : Nat :=
+    if acc >= limit then acc
+    else match e with
+      | .app f a => go a (go f (acc + 1))
+      | .lam _ _ b _ => go b (acc + 1)
+      | .letE _ _ v b _ => go b (go v (acc + 1))
+      | .mdata _ e | .proj _ _ e => go e acc
+      | _ => acc + 1
+
 /-- Beta-reduce `mkAppN f args`, binding non-trivial value arguments used more than
 once in a `letE` instead of duplicating them (prevents exponential blowup in e.g.
-`max (f l) (f r)` or `compare (f x) (g y)`). -/
-partial def safeBetaN (f : Expr) (args : Array Expr) : MetaM Expr := do
+`max (f l) (f r)` or `compare (f x) (g y)`). When `isMatcher` is true, only
+`let`-binds large shared join points (`exprSize > 24`) that take ≥1 value arg. -/
+partial def safeBetaN (f : Expr) (args : Array Expr) (isMatcher := false) : MetaM Expr := do
   let rec go (cur : Expr) (i : Nat) : MetaM Expr := do
     if h : i < args.size then
       let a := args[i]
       match cur.consumeMData with
       | .lam nm t b _ =>
-        let isTrivial := a.isFVar || a.isLit || a.isConst || (← isErasedType t)
-        if isTrivial || countLooseBVar 0 b ≤ 1 then
+        let isOfNatLit := a.isAppOf ``OfNat.ofNat && a.getAppNumArgs >= 2 && a.getAppArgs[1]!.isLit
+        let isTrivial := a.isFVar || a.isLit || a.isConst || isOfNatLit || (← isErasedType t)
+        let shouldBind ← do
+          if isTrivial || countLooseBVar 0 b ≤ 1 then pure false
+          else if isMatcher then
+            if exprSize a 32 ≤ 24 then pure false
+            else
+              -- Only let-bind non-arrow values or arrows with ≥1 runtime parameter
+              let tW ← whnfR t
+              if tW.isForall then
+                let mut n := 0
+                let mut curT := tW
+                while curT.isForall do
+                  match curT with
+                  | .forallE _ d body _ =>
+                    if !(← isErasedType d) then n := n + 1
+                    curT := body
+                  | _ => break
+                pure (n > 0)
+              else pure true
+          else pure true
+        if !shouldBind then
           go (b.instantiate1 a) (i + 1)
         else
-          let rest ← withLocalDeclD nm t fun x => do
+          let bindNm := if isMatcher then nm else Name.mkSimple s!"_{localBase nm}"
+          let rest ← withLocalDeclD bindNm t fun x => do
             let inner ← go (b.instantiate1 x) (i + 1)
             return inner.abstract #[x]
-          return .letE nm t a rest false
+          return .letE bindNm t a rest false
       | _ => return mkAppN cur (args.extract i args.size)
     else
       return cur
@@ -350,6 +385,7 @@ partial def reduceClassApp (e : Expr) (fuel : Nat := 32) : MetaM Expr := do
     c == ``NatCast.natCast || c == ``IntCast.intCast ||
     c == `Array.getElem? || c == `Array.getElem! ||
     c == ``decidableGetElem? || c == `decidableGetElem! ||
+    (c == ``Except.map && args.size == 5) ||
     c.getString!.startsWith "inst"
   if !shouldUnfold then return e
   if isClassProj then
@@ -373,20 +409,20 @@ partial def reduceClassApp (e : Expr) (fuel : Nat := 32) : MetaM Expr := do
       if v' != e then return ← reduceClassApp v' (fuel - 1)
   return e
 
-/-- Unfold a `match_1` or `_sparseCasesOn_*` one step cleanly. -/
+/-- Unfold a `match_1` or `_sparseCasesOn_*` one step cleanly without duplicating large fallback arms. -/
 def unfoldMatcher? (e : Expr) : MetaM (Option Expr) := do
   let e := e.consumeMData
   if let some mapp ← matchMatcherApp? e then
     let mci ← getConstInfo mapp.matcherName
     if let some v := mci.value? then
       let val := v.instantiateLevelParams mci.levelParams e.getAppFn.constLevels!
-      return some (mkAppN val e.getAppArgs).headBeta
+      return some (← safeBetaN val e.getAppArgs (isMatcher := true))
   let some c := e.getAppFn.constName? | return none
   if c.getString!.startsWith "_sparseCasesOn" || c.getString!.startsWith "match_" then
     let ci ← getConstInfo c
     if let some v := ci.value? then
       let val := v.instantiateLevelParams ci.levelParams e.getAppFn.constLevels!
-      return some (mkAppN val e.getAppArgs).headBeta
+      return some (← safeBetaN val e.getAppArgs (isMatcher := true))
   return none
 
 /-- Count non-erased value arrows in `t` (uninstantiated parameter type). -/
@@ -488,10 +524,15 @@ partial def normHead (e : Expr) (fuel : Nat := 32) : FnM Expr := do
     if c == ``Subtype.val then if let some r ← peelAt 3 2 then return r
     if c == ``Fin.mk then if let some r ← peelAt 3 1 then return r
     if c == ``Fin.val then if let some r ← peelAt 2 1 then return r
+    if c == ``Fin.cast || c == ``Fin.castLE then if let some r ← peelAt 4 3 then return r
+    if c == ``Fin.castLT then if let some r ← peelAt 4 2 then return r
+    if c == ``Fin.castAdd then if let some r ← peelAt 3 2 then return r
+    if c == ``Fin.castSucc then if let some r ← peelAt 2 1 then return r
     if c == ``Vector.mk then if let some r ← peelAt 4 2 then return r
     if c == ``Vector.toArray then if let some r ← peelAt 3 2 then return r
+    if c == ``Vector.cast then if let some r ← peelAt 5 4 then return r
     if c == ``Array.mk then if let some r ← peelAt 2 1 then return r
-    if c == ``Array.toList then if let some r ← peelAt 2 1 then return r
+    if c == ``Array.toList || c == ``List.toArray then if let some r ← peelAt 2 1 then return r
     if c == ``List.attach || c == ``Array.attach then if let some r ← peelAt 2 1 then return r
     if c == ``List.attachWith || c == ``Array.attachWith then if let some r ← peelAt 4 1 then return r
     if c == ``List.unattach || c == ``Array.unattach then if let some r ← peelAt 3 2 then return r
@@ -741,6 +782,28 @@ partial def lowerVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
     let some (_, flds) := info.ctors.head? | throwError "bad proj on `{s}`"
     let some (some fn) := flds[idx]? | throwError "erased proj {idx} on `{s}`"
     return (pre, .field stE fn)
+  | .letE nm t v body _ =>
+    if ← isErasedType t then
+      return ← lowerVal (body.instantiate1 v)
+    let irT ← ty t
+    let (preV, vE) ← lowerVal v
+    withLocalDeclD nm t fun x => do
+      let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
+      if vE matches .prim "map_empty" _ then
+        modify fun s => { s with temps := s.temps.erase vnm }
+      let (preB, bE) ← lowerVal (body.instantiate1 x)
+      return (preV ++ [.let_ vnm irT vE] ++ preB, bE)
+  | .app (.lam nm t body _) v =>
+    if ← isErasedType t then
+      return ← lowerVal (body.instantiate1 v)
+    let irT ← ty t
+    let (preV, vE) ← lowerVal v
+    withLocalDeclD nm t fun x => do
+      let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
+      if vE matches .prim "map_empty" _ then
+        modify fun s => { s with temps := s.temps.erase vnm }
+      let (preB, bE) ← lowerVal (body.instantiate1 x)
+      return (preV ++ [.let_ vnm irT vE] ++ preB, bE)
   | .lam .. =>
     lambdaTelescope e fun xs body => do
       let mut ps : List (String × Ty) := []
@@ -930,6 +993,8 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
   if c == ``instDecidableEqNat || c == ``Nat.decEq || c == ``Nat.beq then
     if let some r ← tryEnumEq? args then return some r
   if let some (.const tn _) := (env.find? c).bind (decEqOf? ·.type) then
+    if (tn == ``Unit || tn == ``PUnit) && args.size == 2 then
+      return some ([], .lit (.bool true))
     if isEnumLike env tn && args.size == 2 then
       let (p1, a) ← lowerVal args[0]!
       let (p2, b) ← lowerVal args[1]!
@@ -951,7 +1016,13 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     return some (← applyConst c lvls args fun vs =>
       .prim "int_neg" [.prim "int_of_nat" [.prim "nat_add" (vs ++ [.lit (.nat 1)])]])
   | ``List.nil => return some (← applyConst c lvls args (.prim "list_nil"))
-  | ``List.cons => return some (← applyConst c lvls args (.prim "list_cons"))
+  | ``List.cons =>
+    let (pre, res) ← applyConst c lvls args (.prim "list_cons")
+    if let .prim "list_cons" [.lambda ps r body, tl] := res then
+      let fnTy := Ty.fn (ps.map (·.2)) r
+      let tmp ← fresh `_f (isTemp := false)
+      return some (pre ++ [.let_ tmp fnTy (.lambda ps r body)], .prim "list_cons" [.var tmp, tl])
+    return some (pre, res)
   | ``Option.none => return some (← applyConst c lvls args (.prim "option_none"))
   | ``Option.some =>
     let op ← match args[0]? with
@@ -969,6 +1040,14 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     return some (← applyConst c lvls args fun | [v] => v | vs => vs.headD (.lit .unit))
   | ``Array.empty | ``Array.mkEmpty | ``Array.emptyWithCapacity =>
     return some ([], .prim "array_empty" [])
+  | ``Array.usize =>
+    return some (← applyConst c lvls args fun vs => .prim "uint64_of_nat" [.prim "array_size" vs])
+  | ``Array.uget =>
+    return some (← applyConst c lvls args fun
+      | [xs, i] => .prim "array_get" [xs, .prim "uint64_to_nat" [i]]
+      | vs => .prim "array_get" vs)
+  | ``Vector.get =>
+    return some (← applyConst c lvls args (.prim "array_get") (skipParam := fun i _ _ => i == 1))
   | ``Char.ofNat | ``Char.ofNatAux =>
     if let some a := args[0]? then
       if let some n := (← normHead a).nat? then
@@ -1013,7 +1092,9 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     queueFn target (some (← read).self)
     return some (← applyConst impl lvls args (.call target))
   | ``Std.HashMap.emptyWithCapacity | ``Std.DHashMap.Raw.mk =>
-    return some ([], .prim "map_empty" [])
+    let mTy ← tyOfExpr e
+    let tmp ← fresh `_m (isTemp := false)
+    return some ([.let_ tmp mTy (.prim "map_empty" [])], .var tmp)
   | ``Std.HashMap.mk | ``Std.HashSet.mk =>
     let i := if c == ``Std.HashMap.mk then 4 else 3
     let some mExpr := args[i]? | throwError "partial application of `{c}` is not supported"
@@ -1028,6 +1109,15 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         | _, _ => (.lit .unit, .lit .unit)
       let size := Leanto.IR.Expr.prim (if isArray then "array_size" else "list_length") [xs]
       .prim "panic_unless" [.prim "nat_lt" [i, size], .lit (.str msg), .prim op vs]
+    -- Bind inline `Inhabited` constructor in a typed `let` so Go/Java know its type argument
+    if op == "list_get_bang" then
+      if let .prim "panic_unless" [cond, msgE, .prim "list_get_bang" [instE, xsE, iE]] := res then
+        if !(instE matches .var _) then
+          if let some instArg := args[1]? then
+            let instTy ← tyOfExpr instArg
+            let tmp ← fresh `_inst (isTemp := false)
+            return some (pre ++ [.let_ tmp instTy instE],
+              .prim "panic_unless" [cond, msgE, .prim "list_get_bang" [.var tmp, xsE, iE]])
     return some (pre, res)
   -- Order-blind sinks (`HashSet.ofList`, `List.length`, `List.any`, `List.all`, `List.contains`, `List.elem`, `List.isEmpty`)
   if let some sinkPos := orderBlindSinks.lookup c then
@@ -1057,7 +1147,13 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
       return some (← applyConst c lvls args (.prim op') (skipParam := skipInst) (orderFreePos? := some sinkPos))
     else if let some op := lookupPrim? c then
       let op' ← boxedOp c args op
-      return some (← applyConst c lvls args (.prim op') (orderFreePos? := some sinkPos))
+      let (pre, res) ← applyConst c lvls args (fun vs =>
+        match op', vs with
+        | "list_length", [.prim "list_nil" []] | "list_length", [.prim "array_empty" []]
+        | "array_size", [.prim "list_nil" []] | "array_size", [.prim "array_empty" []] => .lit (.nat 0)
+        | "list_is_empty", [.prim "list_nil" []] | "list_is_empty", [.prim "array_empty" []] => .lit (.bool true)
+        | _, _ => .prim op' vs) (orderFreePos? := some sinkPos)
+      return some (pre, res)
   -- Typed primitives (`List.sum`, `List.contains`, `List.elem`, `Array.contains`, `Std.HashMap.*`)
   if let some op ← typedPrimOf? env c args then
     return some (← lowerTablePrim c lvls args (← boxedOp c args op))
@@ -1067,14 +1163,52 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
   -- Standard primitives (with `_boxed` marks and partial application via `applyConst`)
   if let some op := lookupPrim? c then
     let op' ← boxedOp c args op
-    return some (← applyConst c lvls args (.prim op'))
-  -- `Std.HashSet` primitives and rejections
+    let (pre, res) ← applyConst c lvls args fun vs =>
+      match op', vs with
+      | "list_length", [.prim "list_nil" []] | "list_length", [.prim "array_empty" []]
+      | "array_size", [.prim "list_nil" []] | "array_size", [.prim "array_empty" []] => .lit (.nat 0)
+      | "list_is_empty", [.prim "list_nil" []] | "list_is_empty", [.prim "array_empty" []] => .lit (.bool true)
+      | "uint8_of_nat", [.lit (.nat n)] => .lit (.nat (n % (1 <<< 8)))
+      | "uint16_of_nat", [.lit (.nat n)] => .lit (.nat (n % (1 <<< 16)))
+      | "uint32_of_nat", [.lit (.nat n)] => .lit (.nat (n % (1 <<< 32)))
+      | "uint64_of_nat", [.lit (.nat n)] => .lit (.nat (n % (1 <<< 64)))
+      | "uint8_add", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a + b) % (1 <<< 8)))
+      | "uint16_add", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a + b) % (1 <<< 16)))
+      | "uint32_add", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a + b) % (1 <<< 32)))
+      | "uint64_add", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a + b) % (1 <<< 64)))
+      | "uint8_sub", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a + (1 <<< 8) - b % (1 <<< 8)) % (1 <<< 8)))
+      | "uint16_sub", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a + (1 <<< 16) - b % (1 <<< 16)) % (1 <<< 16)))
+      | "uint32_sub", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a + (1 <<< 32) - b % (1 <<< 32)) % (1 <<< 32)))
+      | "uint64_sub", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a + (1 <<< 64) - b % (1 <<< 64)) % (1 <<< 64)))
+      | "uint8_mul", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a * b) % (1 <<< 8)))
+      | "uint16_mul", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a * b) % (1 <<< 16)))
+      | "uint32_mul", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a * b) % (1 <<< 32)))
+      | "uint64_mul", [.lit (.nat a), .lit (.nat b)] => .lit (.nat ((a * b) % (1 <<< 64)))
+      | _, _ => .prim op' vs
+    -- Bind bare list/array literals used as `foldl`/`foldr` init in a typed `let` so Python mypy/pyright infer the accumulator type
+    if op' == "list_foldl" || op' == "array_foldl" || op' == "list_foldr" then
+      if let .prim p [fE, initE, xsE] := res then
+        let needsInitBind := match initE with
+          | .prim "list_nil" _ | .prim "array_empty" _ | .prim "list_cons" _ | .prim "array_push" _ => true
+          | _ => false
+        if needsInitBind then
+          let initTy ← tyOfExpr e
+          let tmp ← fresh `_init (isTemp := false)
+          return some (pre ++ [.let_ tmp initTy initE], .prim p [fE, .var tmp, xsE])
+    if let .prim "array_push" [arrE, .lambda ps r body] := res then
+      let fnTy := Ty.fn (ps.map (·.2)) r
+      let tmp ← fresh `_f (isTemp := false)
+      return some (pre ++ [.let_ tmp fnTy (.lambda ps r body)], .prim "array_push" [arrE, .var tmp])
+    return some (pre, res)
   if let some (_, op, withUnit) := setPrims.find? (·.1 == c) then
     if let some k := args[0]? then
       let k ← whnfR k
       unless isValueKey env k do
         throwError "`{c}` on elements of type `{← ppExpr k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
-    if op == "map_empty" then return some ([], .prim op [])
+    if op == "map_empty" then
+      let mTy ← tyOfExpr e
+      let tmp ← fresh `_m (isTemp := false)
+      return some ([.let_ tmp mTy (.prim op [])], .var tmp)
     return some (← lowerTablePrim c lvls args op withUnit)
   if (`Std.HashSet).isPrefixOf c then
     if setOrdered.contains c then
@@ -1149,11 +1283,48 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         let (preA, vs) ← lowerValueArgs extraArgs
         let res ← applyIrFn fieldExpr fieldTy vs
         return some (pre ++ preA, res)
+    let c := match (Lean.Compiler.CSimp.ext.getState env).map.find? c with
+      | some entry =>
+        let skipCSimp := c == ``WellFounded.fix || c == ``WellFounded.fixF ||
+          c == ``Acc.rec || c == ``Acc.ndrec || c == ``Acc.ndrecOn || c == ``Nat.rec ||
+          c == ``Thunk.fn || c == ``Array.instDecidableEq || c == ``Array.instDecidableEqEmp ||
+          c == ``Array.instDecidableEmpEq || c == ``String.toList || c == ``String.utf8EncodeChar ||
+          c == ``String.Slice.Pos.next || c == ``ByteArray.append || c == ``Array.pmap || c == ``Vector.pmap
+        if !skipCSimp && env.contains entry.toDeclName then entry.toDeclName else c
+      | none => c
     let target := (← instCall? c args).getD c
     queueFn target (some (← read).self)
     let specKey := ((← getThe State).insts.find? target).map (·.2) |>.getD #[]
     let skipSpec (i : Nat) (_ : Expr) (_ : BinderInfo) : Bool := (specKey[i]?.join).isSome
-    return some (← applyConst c lvls args (.call target) (skipParam := skipSpec))
+    let (pre, res) ← applyConst c lvls args (.call target) (skipParam := skipSpec)
+    -- Zero-arg generic calls (e.g. `Array.instInhabited`) need a typed `let` so TS/Go/Rust know their type args
+    if let .call _ [] := res then
+      if !args.isEmpty then
+        let rTy ← tyOfExpr e
+        let tmp ← fresh `_c (isTemp := false)
+        return some (pre ++ [.let_ tmp rTy res], .var tmp)
+    -- Bind bare `list_nil` / `array_empty` arguments to self or polymorphic calls in typed `let`s
+    if target == (← read).self || args.size > (match res with | .call _ vs => vs.length | _ => args.size) then
+      if let .call g vs := res then
+        if vs.any (fun | .prim "list_nil" [] | .prim "array_empty" [] => true | _ => false) then
+          let mut pre' := pre
+          let mut vs' := []
+          let mut valArgs : Array Expr := #[]
+          for a in args, i in [0:args.size] do
+            if !(skipSpec i a .default) && !(← isErasedArg a) then
+              valArgs := valArgs.push a
+          for (v, idx) in vs.zipIdx do
+            match v with
+            | .prim "list_nil" [] | .prim "array_empty" [] =>
+              if let some aExpr := valArgs[idx]? then
+                let aTy ← tyOfExpr aExpr
+                let tmp ← fresh `_nil (isTemp := false)
+                pre' := pre' ++ [.let_ tmp aTy v]
+                vs' := vs' ++ [.var tmp]
+              else vs' := vs' ++ [v]
+            | _ => vs' := vs' ++ [v]
+          return some (pre', .call g vs')
+    return some (pre, res)
   | some (.inductInfo _) => throwError "types as values are not supported: `{c}`"
   | _ => return none
 
@@ -1212,6 +1383,13 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
   if let .letE nm t v body _ := e then
     if ← isErasedType t then
       return ← lowerTo (body.instantiate1 v) dest
+    if nm.eraseMacroScopes == `__do_jp then
+      let hooks : DoHooks := { normHead := normHead, unfoldMatcher? := unfoldMatcher?, lowerVal := lowerVal, lowerTo := lowerTo }
+      let dm ← match ← tyOfExpr e with
+        | .except errTy _ => pure (DoMonad.except errTy)
+        | .option _ => pure .option
+        | _ => pure .id
+      return ← lowerDoLet hooks dm none nm t v body dest
     let irT ← ty t
     let (pre, vE) ← lowerVal v
     return ← withLocalDeclD nm t fun x => do
@@ -1739,7 +1917,55 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
     let irBody ← withReader (fun c => { c with selfParams := vps.map (·.1), noLoop }) (lowerTo body .ret)
     let st ← get
     let irBody := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps irBody))
-    let irBody := Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE irBody)
+    let rec simpKnownMatch (b : List Stmt) : List Stmt :=
+      let pickOpt (optV : Leanto.IR.Expr) (innerTy : Ty) (arms : List Arm) (d : Option (List Stmt)) : Option (List Stmt) :=
+        match optV with
+        | .prim "option_some" [v] | .prim "option_some_boxed" [v] =>
+          match arms.find? (fun | .mk "some" _ _ => true | _ => false) with
+          | some (.mk _ bs ab) =>
+            match bs.lookup "val" with
+            | some bn => some (.let_ bn innerTy v :: simpKnownMatch ab)
+            | none => some (simpKnownMatch ab)
+          | none => d.map simpKnownMatch
+        | .prim "option_none" [] =>
+          match arms.find? (fun | .mk "none" _ _ => true | _ => false) with
+          | some (.mk _ _ ab) => some (simpKnownMatch ab)
+          | none => d.map simpKnownMatch
+        | _ => none
+      match b with
+      | [] => []
+      | .let_ n t (.prim "prod_mk" [a, b']) :: .match_ (.prim "prod_fst" [.var n']) (.option innerTy) arms d :: rest =>
+        if n' == n then
+          match pickOpt a innerTy arms d with
+          | some chosen =>
+            let tail := chosen ++ simpKnownMatch rest
+            if (Leanto.IR.countBlock none {} tail).contains n then .let_ n t (.prim "prod_mk" [a, b']) :: tail else tail
+          | none => .let_ n t (.prim "prod_mk" [a, b']) ::
+              .match_ (.prim "prod_fst" [.var n']) (.option innerTy)
+                (arms.map fun | .mk c bs ab => .mk c bs (simpKnownMatch ab)) (d.map simpKnownMatch) ::
+              simpKnownMatch rest
+        else
+          .let_ n t (.prim "prod_mk" [a, b']) ::
+            simpKnownMatch (.match_ (.prim "prod_fst" [.var n']) (.option innerTy) arms d :: rest)
+      | .let_ n t optV :: .match_ (.var n') (.option innerTy) arms d :: rest =>
+        if n' == n then
+          match pickOpt optV innerTy arms d with
+          | some chosen =>
+            let tail := chosen ++ simpKnownMatch rest
+            if (Leanto.IR.countBlock none {} tail).contains n then .let_ n t optV :: tail else tail
+          | none => .let_ n t optV ::
+              .match_ (.var n') (.option innerTy)
+                (arms.map fun | .mk c bs ab => .mk c bs (simpKnownMatch ab)) (d.map simpKnownMatch) ::
+              simpKnownMatch rest
+        else
+          .let_ n t optV :: simpKnownMatch (.match_ (.var n') (.option innerTy) arms d :: rest)
+      | .if_ c t e :: rest => .if_ c (simpKnownMatch t) (simpKnownMatch e) :: simpKnownMatch rest
+      | .match_ sc ty arms d :: rest =>
+        .match_ sc ty (arms.map fun | .mk c bs ab => .mk c bs (simpKnownMatch ab)) (d.map simpKnownMatch) ::
+          simpKnownMatch rest
+      | .loop lb :: rest => .loop (simpKnownMatch lb) :: simpKnownMatch rest
+      | st :: rest => st :: simpKnownMatch rest
+    let irBody := Leanto.IR.dropDead (simpKnownMatch (Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE irBody)))
     let irBody := if st.loops then Leanto.IR.cursorize vps st.used [.loop irBody] else irBody
     let doc ← Lean.findDocString? (← getEnv) src
     let requires ← if exported && !hasInst then erasedRequirements src else pure []
@@ -1749,8 +1975,18 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
       source := ← sourceLoc? src, exported, doc, requires,
       curried := min curried vps.length
     }
+    let rec collectStmtTys (acc : Std.HashMap String Ty) (b : List Stmt) : Std.HashMap String Ty :=
+      b.foldl (init := acc) fun acc st => match st with
+        | .let_ nm t _ | .var_ nm t _ | .declare nm t => acc.insert nm t
+        | .if_ _ t e => collectStmtTys (collectStmtTys acc t) e
+        | .match_ _ _ arms d =>
+          let acc := arms.foldl (fun a (.mk _ _ ab) => collectStmtTys a ab) acc
+          match d with | some db => collectStmtTys acc db | none => acc
+        | .loop lb => collectStmtTys acc lb
+        | _ => acc
     let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
       match st.tys[id]? with | some t => m.insert v t | none => m
+    let tys := collectStmtTys tys irBody
     if plain then return (f, tys)
     return ((Leanto.IR.unrecurse f tys).getD f, tys)
 

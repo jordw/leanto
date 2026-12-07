@@ -340,8 +340,7 @@ def unrecurse (f : FnDecl) (tys : Std.HashMap String Ty) : Option FnDecl := Id.r
   let loop := Stmt.loop body
   -- walk list parameters by index, as for tail-recursive loops (`cursorize`),
   -- unless a frame saves one (it would save the cursor's whole array)
-  let core := if saved.any (fun v => f.params.any (·.1 == v)) then [loop]
-    else cursorize f.params st.used [loop]
+  let core := cursorize (f.params.filter fun (v, _) => !saved.contains v) st.used [loop]
   let body := pre ++ core
   -- the `·` names above are placeholders: give them real, unique names
   let placeholders := (localsOfBlock #[] body).toList.filter (·.contains '·') |>.eraseDups

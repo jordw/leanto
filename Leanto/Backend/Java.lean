@@ -478,6 +478,9 @@ partial def primitive (e : IR.Expr) : PM Bool := do
   | .lit _ => return true
   | .prim op _ => return (uintOp? op).isSome || op == "n53_lit" || op == "i53_lit" || op.startsWith "bool_" || op.endsWith "_eq"
       || op.endsWith "_lt" || op.endsWith "_le"
+      || op == "option_is_some" || op == "option_is_none" || op == "list_is_empty"
+      || op == "map_is_empty" || op == "map_contains" || op == "string_contains"
+      || op == "list_any" || op == "list_all" || op == "array_any" || op == "array_all"
       -- `Rt.charOfNat` returns an `int` (`(int)` before it is a redundant cast: -Xlint)
       || op == "char_of_nat"
   | .call f _ => return match (← read).sigs[f]? with

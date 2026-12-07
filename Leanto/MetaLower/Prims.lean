@@ -106,7 +106,6 @@ def prims : List (Name × String) := [
   (``Array.empty, "array_empty"),
   (``Array.toList, "array_to_list"), (``Array.toListAppend, "list_append"),
   (`Array.getInternal, "array_get"), (`Array.get!Internal, "list_get_bang"),
-  (``Array.usize, "array_size"), (``Array.uget, "array_get"),
   (``Array.map, "list_map"), (``Array.mapIdx, "list_map_idx"),
   (``Array.append, "list_append"), (``Array.isEmpty, "list_is_empty"),
   (``Array.reverse, "list_reverse"), (``Array.back?, "list_last"),
