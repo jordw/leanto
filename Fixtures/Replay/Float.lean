@@ -26,6 +26,11 @@ open Fixtures.Replay Fixtures.Float
   case% sqrt 2.0, case% sqrt 4.0, case% sqrt (-1.0), case% sqrt 0.0,
   case% pow 2.0 10.0, case% pow 2.0 (-1.0), case% pow (-2.0) 3.0, case% pow 1.0 nan,
   case% pow (0.0) (-1.0), case% pow 0.0 0.0, case% pow 16.0 0.5, case% pow 2.0 1024.0,
+  -- a negative base with a non-integral exponent is `NaN` (Python's
+  -- `math.pow` and Ruby's `**` raise on it: their runtimes must not)
+  case% pow (-2.0) 0.5, case% pow (-2.0) 1.5, case% pow (-2.0) (-0.5),
+  case% pow (-0.5) 0.5, case% pow (-Float.inf) 0.5, case% pow (-Float.inf) (-0.5),
+  case% pow (-2.0) 1024.0, case% pow 0.5 1024.0,
   -- floor, ceil, round (C's: half away from zero)
   case% floor 1.5, case% floor (-1.5), case% floor 0.0, case% floor (-0.0),
   case% floor inf, case% floor (5e-324), case% floor 1e300,
@@ -51,6 +56,13 @@ open Fixtures.Replay Fixtures.Float
   case% ofNatBits (3 ^ 65), case% ofNatBits 123456789012345678901234567890,
   case% ofNatBits (2 ^ 100 + 1), case% ofNatBits (2 ^ 200),
   case% ofInt (-5), case% ofInt (-9007199254740993), case% ofInt 0, case% ofInt (-(2 ^ 1024)),
+  -- the boundary of the correctly rounded Nat/Int-to-Float conversion: past
+  -- `Float::MAX` (2^1024 - 2^971) up to the midpoint (2^1024 - 2^970) the
+  -- result is `Float::MAX`, and `±Float::MAX` for the negative side (Ruby's
+  -- guard used to return `±∞`)
+  case% ofNatBits (2 ^ 1024 - 2 ^ 971 + 1), case% ofNatBits (2 ^ 1024 - 2 ^ 970),
+  case% ofNatBits (2 ^ 1024 - 2 ^ 970 - 1),
+  case% bits (ofInt (-(2 ^ 1024 - 2 ^ 971 + 1))), case% bits (ofInt (-(2 ^ 1024))),
   case% ofScientificBits 25 1 1, case% ofScientificBits 25 0 1, case% ofScientificBits 1 0 300,
   case% ofScientificBits 5 1 324, case% ofScientificBits 9007199254740993 0 0, case% ofScientificBits 1 1 23,
   case% ofScientificBits 123456789012345678901234567890 0 0, case% ofScientificBits 1 1 45,
@@ -75,7 +87,24 @@ open Fixtures.Replay Fixtures.Float
   case% bits 1.0, case% bits (-0.0), case% bits nan, case% bits (5e-324),
   case% bits (1e300), case% bits (0.1), case% fromBits 4613937818241073152,
   case% fromBits 9223372036854775808, case% fromBits 18446744073709551615, case% fromBits 0,
-  case% fromBits 1, case% fromBits 9218868437227405312, case% fromBits 18444492273895866368
+  case% fromBits 1, case% fromBits 9218868437227405312, case% fromBits 18444492273895866368,
+  -- a non-canonical NaN payload (0xFFF8000000000001): Lean's `Float.ofBits`
+  -- canonicalises it to 0x7FF8000000000000, so every operation on it — and
+  -- `toBits` of it — must give the canonical bits (item 1 of the differential
+  -- review; the hosts' raw decode and sqrt/floor/round/abs/min/max used to
+  -- keep the payload)
+  case% bits (fromBits 18444492273895866369), case% bits (fromBits 9221120237041090562),
+  case% bits (fromBits 18442240474082181121), case% bits (fromBits 9223372036854775807),
+  case% bits (sqrt (fromBits 18444492273895866369)), case% bits (floor (fromBits 18444492273895866369)),
+  case% bits (ceil (fromBits 18444492273895866369)), case% bits (round (fromBits 18444492273895866369)),
+  case% bits (abs (fromBits 18444492273895866369)), case% bits (neg (fromBits 18444492273895866369)),
+  case% bits (add (fromBits 18444492273895866369) 1.0), case% bits (sub (fromBits 18444492273895866369) 1.0),
+  case% bits (mul (fromBits 18444492273895866369) 1.0), case% bits (div (fromBits 18444492273895866369) 1.0),
+  case% bits (pow (fromBits 18444492273895866369) 1.0),
+  case% bits (minf (fromBits 18444492273895866369) 1.0), case% bits (maxf 1.0 (fromBits 18444492273895866369)),
+  case% bits (minf (fromBits 18446744073709551615) (fromBits 18444492273895866369)),
+  case% bits (maxf (fromBits 9221120237041090562) (fromBits 18442240474082181121)),
+  case% toU64 (fromBits 18444492273895866369), case% eq (fromBits 18444492273895866369) nan
 ]
 
 end Fixtures.Replay.Float

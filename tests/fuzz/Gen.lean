@@ -637,10 +637,15 @@ def genNumStr (size : Nat) : G String := do
   | 1 => return String.join (← listOf (← below 6) (pick ["0", "1", "9", "_", "-", "+", " ", "١", "e", "."]))
   | _ => return toString (← genNat size)
 
-/-- A random `Float`: every bit pattern, so `±Inf`, every NaN, `±0`,
-subnormals and ties are always represented (`Float.ofBits`). -/
-def genFloat (_size : Nat) : G Float := do
-  return Float.ofBits (UInt64.ofNat (← genUN 64))
+/-- A random `Float` as its raw IEEE-754 bits: every bit pattern, so `±Inf`,
+every NaN payload, `±0`, subnormals and ties are always represented. The
+probe (`floatProbe`) builds the `Float`s with `Float.ofBits`, and Lean
+canonicalises a NaN payload at once — so the recorded inputs and expected
+outputs exercise the exact raw bits the generated code must reproduce (a
+non-canonical NaN input, and `toBits` of it, are the differential test
+item 1). -/
+def genFloat (size : Nat) : G UInt64 := do
+  return UInt64.ofNat (← genUN 64)
 
 def kinds : List String := ["nat", "int", "uint", "float", "opt", "char", "str", "strs", "pos", "cases", "list", "map",
   "alias", "rec", "tree", "bad", "deep"]

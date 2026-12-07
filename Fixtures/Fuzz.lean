@@ -40,12 +40,13 @@ open Std
 
 /-! ## `Float` -/
 
-/-- Two `Float`s, every bit pattern equally likely (the generator uses
-`Float.ofBits`), so the edges are always exercised: `±Inf`, every NaN,
-`±0`, subnormals, ties. -/
+/-- Two `Float`s as their raw IEEE-754 bits, every bit pattern equally
+likely (the generator picks a random `UInt64`), so the edges are always
+exercised: `±Inf`, every NaN *payload* (Lean's `Float.ofBits` canonicalises
+a NaN, so the generated code must too), `±0`, subnormals, ties. -/
 @[leanto] structure FloatIn where
-  a : Float
-  b : Float
+  a : UInt64
+  b : UInt64
 
 @[leanto] structure FloatOut where
   add : Float
@@ -65,6 +66,7 @@ open Std
   round : Float
   abs : Float
   sqrt : Float
+  pow : Float
   toU64 : UInt64
   toU16 : UInt16
   toU8 : UInt8
@@ -72,14 +74,16 @@ open Std
   str : String
 
 @[leanto] def floatProbe (x : FloatIn) : FloatOut :=
-  { add := x.a + x.b, sub := x.a - x.b, mul := x.a * x.b, div := x.a / x.b,
-    neg := -x.a, min := min x.a x.b, max := max x.a x.b,
-    eq := x.a == x.b, lt := x.a < x.b, le := x.a ≤ x.b,
-    isNan := x.a.isNaN, isInf := x.a.isInf, isFinite := x.a.isFinite,
-    floor := Float.floor x.a, round := Float.round x.a, abs := Float.abs x.a,
-    sqrt := Float.sqrt x.a,
-    toU64 := Float.toUInt64 x.a, toU16 := Float.toUInt16 x.a, toU8 := Float.toUInt8 x.a,
-    bits := Float.toBits x.a, str := Float.toString x.a }
+  let a := Float.ofBits x.a
+  let b := Float.ofBits x.b
+  { add := a + b, sub := a - b, mul := a * b, div := a / b,
+    neg := -a, min := min a b, max := max a b,
+    eq := a == b, lt := a < b, le := a ≤ b,
+    isNan := a.isNaN, isInf := a.isInf, isFinite := a.isFinite,
+    floor := Float.floor a, round := Float.round a, abs := Float.abs a,
+    sqrt := Float.sqrt a, pow := Float.pow a b,
+    toU64 := Float.toUInt64 a, toU16 := Float.toUInt16 a, toU8 := Float.toUInt8 a,
+    bits := Float.toBits a, str := Float.toString a }
 
 /-! ## `Nat` -/
 
