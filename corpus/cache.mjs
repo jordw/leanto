@@ -129,7 +129,7 @@ export class Cache {
 
   genKey(modFile) {
     const c = this.closure(modFile);
-    return c && sha("gen", this.common, this.leanto, ...c);
+    return c && sha("gen", this.common, this.leanto, process.env.LEANTO_FRONTEND ?? "", ...c);
   }
 
   verdictKey(lang, job, code) {

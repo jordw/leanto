@@ -94,6 +94,12 @@ impl<'a, T: Clone> Arg<'a, T> for T {
     }
 }
 
+impl<'a, T> Arg<'a, &'a T> for T {
+    fn get(&'a self) -> &'a T {
+        self
+    }
+}
+
 impl<'a> Arg<'a, &'a str> for String {
     fn get(&'a self) -> &'a str {
         self
