@@ -177,7 +177,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # npm provenance: the OIDC token that signs the package's build statement
+      # npm provenance + Trusted Publishing: the OIDC token both signs the
+      # package's build statement and mints the (short-lived) npm token, so no
+      # long-lived NPM_TOKEN secret is ever stored. npm 10.4+ (node 24 ships
+      # npm 11) uses it automatically in GitHub Actions when id-token: write
+      # is present and no registry auth token is set. Requires a Trusted
+      # Publisher connection on npm (below) bound to this repo.
       id-token: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -187,18 +192,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
-      - name: Publish @leanto/runtime (needs the secret NPM_TOKEN)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish @leanto/runtime (Trusted Publishing via OIDC)
         run: |
           version="${GITHUB_REF_NAME#v}"
           tgz="dist/leanto-runtime-$version.tgz"
           if [ ! -f "$tgz" ]; then
             echo "no $tgz (the package's version must be the tag's): $(ls dist)" >&2; exit 1
           fi
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::notice::NPM_TOKEN is not set: @leanto/runtime $version was not published to npm"
-            exit 0
-          fi
+          # no auth token: npm mints a short-lived one from GitHub's OIDC token
           npm publish "$tgz" --access public --provenance
