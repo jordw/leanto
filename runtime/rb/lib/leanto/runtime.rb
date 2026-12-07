@@ -1646,23 +1646,28 @@ module Leanto
     end
 
     # `Float.ofNat`/`Nat.toFloat`, `Float.ofInt`, `UInt64.toFloat`…: the
-    # nearest double, ties to even (`Integer#to_f`); beyond the range, `±Inf`
-    # (Ruby 3.4 warns on the overflow, so it is handled first).
+    # nearest double, ties to even (`Integer#to_f`). Only past the midpoint
+    # between `Float::MAX` and `2^1024` (`2^1024 - 2^970`, ties to even) does
+    # `Integer#to_f` overflow to `±Inf` — and Ruby 3.4 warns there, so the
+    # overflow is handled first; the band up to it rounds to `Float::MAX`,
+    # like Lean (`n.to_f` of `2^1024 - 2^971 + 1` is `Float::MAX`).
+    OVERFLOW_NAT = (1 << 1024) - (1 << 970)
+
     def self.float_of_nat(n)
-      return Float::INFINITY if n > Float::MAX
+      return Float::INFINITY if n >= OVERFLOW_NAT
 
       n.to_f
     end
 
     def self.float_of_int(n)
-      return Float::INFINITY if n > Float::MAX
-      return -Float::INFINITY if n < -Float::MAX
+      return Float::INFINITY if n >= OVERFLOW_NAT
+      return -Float::INFINITY if n <= -OVERFLOW_NAT
 
       n.to_f
     end
 
-    def self.float_from_u64(n) = (n > Float::MAX ? Float::INFINITY : n.to_f)
-    def self.float_from_i64(n) = (n > Float::MAX ? Float::INFINITY : (n < -Float::MAX ? -Float::INFINITY : n.to_f))
+    def self.float_from_u64(n) = (n >= OVERFLOW_NAT ? Float::INFINITY : n.to_f)
+    def self.float_from_i64(n) = (n >= OVERFLOW_NAT ? Float::INFINITY : (n <= -OVERFLOW_NAT ? -Float::INFINITY : n.to_f))
     def self.float_from_u32(n) = n.to_f
     def self.float_from_i32(n) = n.to_f
     def self.float_from_u16(n) = n.to_f
