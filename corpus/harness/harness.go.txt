@@ -30,7 +30,9 @@ func decFloat(j any) float64 {
 	if err != nil {
 		panic(err)
 	}
-	return math.Float64frombits(bits)
+	// a NaN is Lean's one canonical NaN, whatever payload the bits carried
+	// (Lean's decoder canonicalises)
+	return rt.FloatOfBits(bits)
 }
 func encFloat(x float64) any {
 	return fmt.Sprintf("0x%016x", math.Float64bits(x))

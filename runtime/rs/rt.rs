@@ -3108,7 +3108,7 @@ pub fn float_codec() -> Codec<f64> {
                 };
                 bits = bits << 4 | d as u64;
             }
-            Ok(f64::from_bits(bits))
+            Ok(float_of_bits(bits))
         },
     )
 }
@@ -3642,15 +3642,47 @@ pub fn float_to_string(x: f64) -> String {
 /// `Float.neg`: the sign is flipped, except a NaN, which keeps its canonical
 /// bits (Lean's `Float` has one NaN).
 pub fn float_neg(x: f64) -> f64 {
-    if x.is_nan() {
-        f64::from_bits(0x7ff8000000000000)
-    } else {
-        -x
-    }
+    canon(-x)
+}
+
+/// `Float.ofBits`: the double with the given IEEE-754 bits. A NaN is Lean's
+/// one canonical NaN, whatever payload the bits carried (Lean's
+/// `Float.ofBits` canonicalises it; a non-canonical payload could not exist
+/// in Lean, so the hosts' must not either).
+pub fn float_of_bits(bits: u64) -> f64 {
+    canon(f64::from_bits(bits))
+}
+
+/// `Float.floor`/`ceil`/`round`/`abs`/`sqrt`: the host's operation; a NaN
+/// result is Lean's one canonical NaN, whatever the operand's payload (on
+/// some platforms the host would keep it).
+pub fn float_floor(x: f64) -> f64 {
+    canon(x.floor())
+}
+
+pub fn float_ceil(x: f64) -> f64 {
+    canon(x.ceil())
+}
+
+pub fn float_round(x: f64) -> f64 {
+    canon(x.round())
+}
+
+pub fn float_abs(x: f64) -> f64 {
+    canon(x.abs())
+}
+
+pub fn float_sqrt(x: f64) -> f64 {
+    canon(x.sqrt())
+}
+
+/// `Float.pow`: C `pow`; a NaN result is Lean's one canonical NaN.
+pub fn float_pow(x: f64, y: f64) -> f64 {
+    canon(x.powf(y))
 }
 
 #[inline]
-fn canon_nan(r: f64) -> f64 {
+fn canon(r: f64) -> f64 {
     if r.is_nan() {
         f64::from_bits(0x7ff8000000000000)
     } else {
@@ -3661,11 +3693,11 @@ fn canon_nan(r: f64) -> f64 {
 /// The arithmetic: a NaN result is Lean's one canonical NaN, whatever the
 /// operands' signs and payloads (`nan / -0` would flip its sign).
 pub fn float_add(a: f64, b: f64) -> f64 {
-    canon_nan(a + b)
+    canon(a + b)
 }
 
 pub fn float_sub(a: f64, b: f64) -> f64 {
-    canon_nan(a - b)
+    canon(a - b)
 }
 
 pub fn float_mul(a: f64, b: f64) -> f64 {
@@ -3673,14 +3705,14 @@ pub fn float_mul(a: f64, b: f64) -> f64 {
 }
 
 pub fn float_div(a: f64, b: f64) -> f64 {
-    canon_nan(a / b)
+    canon(a / b)
 }
 
 /// `Float.minimum`/`Float.maximum`: IEEE 754-2019 (NaN propagates,
 /// `-0 < +0`). Rust's `f64::min`/`max` return the non-NaN operand instead.
 pub fn float_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
-        return f64::NAN;
+        return f64::from_bits(0x7ff8000000000000);
     }
     if a == b {
         if a == 0.0 {
@@ -3698,7 +3730,7 @@ pub fn float_min(a: f64, b: f64) -> f64 {
 /// `Float.maximum` (see `float_min`).
 pub fn float_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
-        return f64::NAN;
+        return f64::from_bits(0x7ff8000000000000);
     }
     if a == b {
         if a == 0.0 {

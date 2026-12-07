@@ -1808,11 +1808,23 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "float_neg", [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_neg({← v a Ty.float})", 19)
-  | "float_floor", [a] => return (s!"{← v a Ty.float}.floor()", 19)
-  | "float_ceil", [a] => return (s!"{← v a Ty.float}.ceil()", 19)
-  | "float_round", [a] => return (s!"{← v a Ty.float}.round()", 19)
-  | "float_abs", [a] => return (s!"{← v a Ty.float}.abs()", 19)
-  | "float_sqrt", [a] => return (s!"{← v a Ty.float}.sqrt()", 19)
+  -- a NaN result must be Lean's one canonical NaN: the host's methods would
+  -- keep a NaN operand's payload on some platforms (Lean's all give 0x7ff8…)
+  | "float_floor", [a] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_floor({← v a Ty.float})", 19)
+  | "float_ceil", [a] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_ceil({← v a Ty.float})", 19)
+  | "float_round", [a] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_round({← v a Ty.float})", 19)
+  | "float_abs", [a] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_abs({← v a Ty.float})", 19)
+  | "float_sqrt", [a] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_sqrt({← v a Ty.float})", 19)
   | "float_min", [a, b] => do
     let _ ← useRt "self"
     return (s!"rt::float_min({← v a Ty.float}, {← v b Ty.float})", 19)
@@ -1822,12 +1834,16 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "float_is_nan", [a] => return (s!"{← v a Ty.float}.is_nan()", 19)
   | "float_is_inf", [a] => return (s!"{← v a Ty.float}.is_infinite()", 19)
   | "float_is_finite", [a] => return (s!"{← v a Ty.float}.is_finite()", 19)
-  | "float_pow", [a, b] => return (s!"{← v a Ty.float}.powf({← v b Ty.float})", 19)
+  | "float_pow", [a, b] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_pow({← v a Ty.float}, {← v b Ty.float})", 19)
   | "float_to_string", [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_to_string({← v a Ty.float})", 19)
   | "float_to_bits", [a] => return (s!"{← v a Ty.float}.to_bits()", 19)
-  | "float_of_bits", [a] => return (s!"f64::from_bits({← v a (some (.uint 64))})", 19)
+  | "float_of_bits", [a] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_of_bits({← v a (some (.uint 64))})", 19)
   | "float_of_nat", [n] => do
     let _ ← useRt "self"
     return (s!"rt::float_of_nat({← v n Ty.nat})", 19)

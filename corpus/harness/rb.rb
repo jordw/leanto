@@ -2,8 +2,11 @@
 # Same protocol as ts.mjs: prints a JSON array, per case {"got": …} or {"error": …}.
 require "json"
 
+# the codecs' decode: a NaN is Lean's one canonical NaN (0x7ff8000000000000),
+# whatever payload the JSON bits carried (Lean's decoder canonicalises)
 def f64_from_bits(s)
-  [s[2..].to_i(16)].pack("Q>").unpack1("G")
+  x = [s[2..].to_i(16)].pack("Q>").unpack1("G")
+  x.nan? ? [0x7ff8000000000000].pack("Q>").unpack1("G") : x
 end
 
 file, job_file = ARGV

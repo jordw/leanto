@@ -8,7 +8,10 @@ import { readFileSync } from "node:fs";
 // a Float as "0x" + the 16 hex digits of its bits, docs/design.md §3.5).
 const f64Buf = new ArrayBuffer(8);
 const f64View = new DataView(f64Buf);
-function f64FromBits(bits) { f64View.setBigUint64(0, BigInt(bits)); return f64View.getFloat64(0); }
+// the codecs' decode: a NaN is Lean's one canonical NaN (0x7ff8000000000000),
+// whatever payload the JSON bits carried (Lean's decoder canonicalises)
+const f64NaN = f64FromBits(0x7ff8000000000000n);
+function f64FromBits(bits) { f64View.setBigUint64(0, BigInt(bits)); const x = f64View.getFloat64(0); return Number.isNaN(x) ? f64NaN : x; }
 function f64ToBits(x) { f64View.setFloat64(0, x); return f64View.getBigUint64(0); }
 import { pathToFileURL } from "node:url";
 

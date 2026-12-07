@@ -2799,8 +2799,11 @@ _MASK_F = (1 << 52) - 1  # the mantissa's 52 bits
 
 
 def f64_from_bits(bits: int) -> float:
-    """`Float.ofBits`: the double with the given IEEE-754 bits."""
-    return float(_struct.unpack(">d", bits.to_bytes(8, "big"))[0])
+    """`Float.ofBits`: the double with the given IEEE-754 bits. A NaN is
+    Lean's one canonical NaN, whatever payload the bits carried (Lean's
+    `Float.ofBits` canonicalises it; a non-canonical payload could not exist
+    in Lean, so the hosts' must not either)."""
+    return _canon(float(_struct.unpack(">d", bits.to_bytes(8, "big"))[0]))
 
 
 def f64_to_bits(x: float) -> int:
@@ -2943,9 +2946,10 @@ def float_of_scientific(m: int, s: bool, e: int) -> float:
 
 def _fl_round(x: float, f: Callable[[float], int]) -> float:
     # `math.floor`/`ceil`/`trunc` return an `int` (and reject `NaN`/`±Inf`);
-    # C's return a Float, `±Inf` and `-0.0` included.
+    # C's return a Float, `±Inf` and `-0.0` included (a NaN as the canonical
+    # one: the host's payload could differ on another platform).
     if math.isnan(x) or math.isinf(x) or x == 0:
-        return x
+        return _canon(x)
     return float(f(x))
 
 
@@ -2966,18 +2970,19 @@ def float_round(x: float) -> float:
     Python's `round` is banker's (half to even). `|x| ≥ 2^52` is already an
     integer: `|x| + 0.5` would round up a ulp."""
     if math.isnan(x) or math.isinf(x) or x == 0 or abs(x) >= 1 << 52:
-        return x
+        return _canon(x)
     return math.copysign(math.floor(abs(x) + 0.5), x)
 
 
 def float_abs(x: float) -> float:
-    return abs(x)
+    return _canon(abs(x))
 
 
 def float_sqrt(x: float) -> float:
     """`Float.sqrt`: C's `sqrt` (Python's `math.sqrt` raises on a negative;
-    C's returns `NaN`)."""
-    return math.nan if x < 0 else math.sqrt(x)
+    C's returns `NaN`). A NaN result is the canonical one, whatever the
+    operand's payload."""
+    return _canon(math.nan if x < 0 else math.sqrt(x))
 
 
 def float_neg(x: float) -> float:
@@ -3015,11 +3020,12 @@ def float_max(a: float, b: float) -> float:
 
 def float_pow(x: float, y: float) -> float:
     """`Float.pow`: C `pow`. Python's `math.pow` raises where C returns a
-    value: on `0 ** negative` and on overflow (C gives `±Inf`)."""
+    value: on `0 ** negative` and on overflow (C gives `±Inf`). A `NaN`
+    result is the one canonical `NaN`."""
     if x == 0 and y < 0:
         return math.copysign(math.inf, x)  # `-0 ** -odd` is -Inf
     try:
-        return math.pow(x, y)
+        return _canon(math.pow(x, y))
     except OverflowError:
         # the sign: `-2^odd` is negative, the rest positive
         r = math.inf

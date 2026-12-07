@@ -669,12 +669,14 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "float_eq", [a, b] => return (s!"{← expr a 9 (some .float)} == {← expr b 10 (some .float)}", 9)
   | "float_lt", [a, b] => return (s!"{← expr a 10 (some .float)} < {← expr b 10 (some .float)}", 10)
   | "float_le", [a, b] => return (s!"{← expr a 10 (some .float)} <= {← expr b 10 (some .float)}", 10)
-  | "float_floor", [a] => return (s!"Math.floor({← expr a 1 (some .float)})", 19)
-  | "float_ceil", [a] => return (s!"Math.ceil({← expr a 1 (some .float)})", 19)
-  | "float_abs", [a] => return (s!"Math.abs({← expr a 1 (some .float)})", 19)
-  | "float_sqrt", [a] => return (s!"Math.sqrt({← expr a 1 (some .float)})", 19)
-  | "float_min", [a, b] => return (s!"Math.min({← args [a, b] [.float, .float]})", 19)
-  | "float_max", [a, b] => return (s!"Math.max({← args [a, b] [.float, .float]})", 19)
+  -- each NaN result is Lean's one canonical NaN: the hosts' native `Math.*`
+  -- would keep a NaN operand's payload (Lean's ops all give 0x7ff8…)
+  | "float_floor", [a] => call "floatFloor" [a] [.float]
+  | "float_ceil", [a] => call "floatCeil" [a] [.float]
+  | "float_abs", [a] => call "floatAbs" [a] [.float]
+  | "float_sqrt", [a] => call "floatSqrt" [a] [.float]
+  | "float_min", [a, b] => call "floatMin" [a, b] [.float, .float]
+  | "float_max", [a, b] => call "floatMax" [a, b] [.float, .float]
   | "float_is_nan", [a] => return (s!"Double.isNaN({← expr a 1 (some .float)})", 19)
   | "float_is_inf", [a] => return (s!"Double.isInfinite({← expr a 1 (some .float)})", 19)
   | "float_is_finite", [a] => return (s!"Double.isFinite({← expr a 1 (some .float)})", 19)

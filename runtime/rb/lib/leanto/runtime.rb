@@ -1596,7 +1596,19 @@ module Leanto
     # The double's IEEE-754 bits, and the double with those bits (`Q>` and
     # `G` are big-endian, so the bit pattern is stable on every platform).
     def self.f64_to_bits(x) = [x].pack("G").unpack1("Q>")
-    def self.f64_from_bits(bits) = [bits].pack("Q>").unpack1("G")
+
+    # A `NaN` result is Lean's one canonical `NaN`, whatever the operands'
+    # signs and payloads (on some platforms a host operation keeps a NaN
+    # operand's payload; Lean has one `NaN`, 0x7ff8000000000000).
+    def self.canon(x)
+      x.nan? ? Float::NAN : x
+    end
+
+    # `Float.ofBits`: the double with the given IEEE-754 bits. A NaN is the
+    # canonical one, whatever payload the bits carried (Lean's `Float.ofBits`
+    # canonicalises it; a non-canonical payload could not exist in Lean, so
+    # the hosts' must not either).
+    def self.f64_from_bits(bits) = canon([bits].pack("Q>").unpack1("G"))
 
     # `Float.toString`: C's `%f` — six decimals of the exact binary value,
     # rounding half to even; `NaN`, `inf`, `-inf`, `-0.000000` for `-0.0`.
@@ -1753,27 +1765,27 @@ module Leanto
     # C `round`: half away from zero (Ruby's `Float#round` does that too,
     # for a finite value; it returns an Integer, so `-0.0` keeps its sign).
     def self.float_round(x)
-      return x if x.nan? || x.infinite? || x.zero?
+      return canon(x) if x.nan? || x.infinite? || x.zero?
       return -0.0 if x.negative? && x.round.zero? # `round (-0.5, 0)` is `-0`
 
       x.round.to_f
     end
     def self.float_trunc(x) = finite_round(x, :truncate)
     def self.finite_round(x, m)
-      return x if x.nan? || x.infinite? || x.zero?
+      return canon(x) if x.nan? || x.infinite? || x.zero?
 
       x.public_send(m).to_f
     end
-    def self.float_abs(x) = x.abs
+    def self.float_abs(x) = canon(x.abs)
     def self.float_sqrt(x)
       return x if x.zero? # `sqrt (-0.0)` is `-0.0`
       return Float::NAN if x.negative?
 
-      Math.sqrt(x)
+      canon(Math.sqrt(x))
     end
     # `Float.neg`: the sign is flipped, except a `NaN`, which keeps its
     # canonical bits (Lean's `Float` has one `NaN`).
-    def self.float_neg(x) = x.nan? ? Float::NAN : -x
+    def self.float_neg(x) = canon(-x)
     def self.float_is_nan(x) = x.nan?
     def self.float_is_inf(x) = x.infinite? != nil
     def self.float_is_finite(x) = x.finite?
@@ -1781,8 +1793,9 @@ module Leanto
     def self.float_to_bits(x) = f64_to_bits(x)
 
     # `Float.pow`: C `pow` (Ruby's `**` on `Float` is C `pow`, and a result
-    # exactly ±1 for a `±1` base with any exponent, `NaN`/`±Inf` included).
-    def self.float_pow(x, y) = x**y
+    # exactly ±1 for a `±1` base with any exponent, `NaN`/`±Inf` included); a
+    # `NaN` result is the one canonical `NaN`.
+    def self.float_pow(x, y) = canon(x**y)
 
     FLOAT_CODEC = Codec.shallow(
       ->(v) { "0x#{f64_to_bits(v).to_s(16).rjust(16, "0")}" },

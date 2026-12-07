@@ -6,6 +6,7 @@ module is imported by its dotted path from the tree's parent directory."""
 
 import importlib
 import json
+import math
 import struct
 import os
 import re
@@ -32,8 +33,14 @@ sys.path.insert(0, d)
 f = getattr(importlib.import_module(".".join(parts)), m.group(1))
 
 
+_F64_CANON_NAN = struct.unpack(">d", (0x7FF8000000000000).to_bytes(8, "big"))[0]
+
+
 def f64_from_bits(bits):
-    return struct.unpack(">d", bits.to_bytes(8, "big"))[0]
+    # a NaN is Lean's one canonical NaN, whatever payload the bits carried
+    # (Lean's decoder canonicalises)
+    x = struct.unpack(">d", bits.to_bytes(8, "big"))[0]
+    return _F64_CANON_NAN if math.isnan(x) else x
 
 
 def f64_to_bits(x):

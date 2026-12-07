@@ -2334,11 +2334,14 @@ function f64Bits(): DataView {
   return f64View ?? (f64View = new DataView(new ArrayBuffer(8)));
 }
 
-/** `Float.ofBits`: the double with the given IEEE-754 bits. */
+/** `Float.ofBits`: the double with the given IEEE-754 bits. A NaN is
+Lean's one canonical NaN (0x7ff8…), whatever payload the bits carried
+(Lean's `Float.ofBits` canonicalises it; a non-canonical payload could not
+exist in Lean, so the hosts' must not either). */
 export function floatFromBits(bits: bigint): number {
   const v = f64Bits();
   v.setBigUint64(0, BigInt.asUintN(64, bits));
-  return v.getFloat64(0);
+  return canon(v.getFloat64(0));
 }
 
 /** `Float.toBits`: the IEEE-754 bits of the double, as a `bigint`. A NaN's
@@ -2442,9 +2445,20 @@ export function floatOfScientific(m: bigint, s: boolean, e: bigint): number {
 `Math.round` rounds half toward `+∞` (`Math.round(-2.5)` is `-2`). */
 export function floatRound(x: number): number {
   // `|x| ≥ 2^52` is already an integer: `|x| + 0.5` would round up a ulp
-  if (!Number.isFinite(x) || Math.abs(x) >= 4503599627370496) return x;
+  if (!Number.isFinite(x) || Math.abs(x) >= 4503599627370496) return canon(x);
   return Math.sign(x) * Math.floor(Math.abs(x) + 0.5);
 }
+
+// `Float.floor`/`ceil`/`abs`/`sqrt`/`min`/`max`: the host's native double
+// operation; a NaN result is the one canonical NaN (Lean's, whatever the
+// operand's payload; on some platforms a host's NaN propagation would keep
+// the input payload).
+export const floatFloor = (x: number): number => canon(Math.floor(x));
+export const floatCeil = (x: number): number => canon(Math.ceil(x));
+export const floatAbs = (x: number): number => canon(Math.abs(x));
+export const floatSqrt = (x: number): number => canon(Math.sqrt(x));
+export const floatMin = (a: number, b: number): number => canon(Math.min(a, b));
+export const floatMax = (a: number, b: number): number => canon(Math.max(a, b));
 
 /** The NaN every operation produces: Lean's `Float` has one `NaN` (its model
 canonicalises; the host's sign-flipping `-NaN` would differ). */
@@ -2472,7 +2486,7 @@ export const floatDiv = (a: number, b: number): number => canon(a / b);
 C gives `1`). */
 export function floatPow(x: number, y: number): number {
   if ((x === 1 || x === -1) && (y === Infinity || y === -Infinity || Number.isNaN(y))) return 1;
-  return Math.pow(x, y);
+  return canon(Math.pow(x, y));
 }
 
 /** `Float`'s JSON encoding (docs/design.md §3.5): the IEEE-754 bits as a

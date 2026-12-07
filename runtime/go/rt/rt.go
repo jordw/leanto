@@ -2089,10 +2089,15 @@ func (*HashMap[K, V]) UnmarshalJSON([]byte) error { return noEncodingJSON("Map")
 // ---- Float (IEEE-754 binary64, Lean's Float): a Go float64. ----
 
 // Float64FromBits is Float.ofBits: the double with the given IEEE-754 bits.
-func Float64FromBits(bits uint64) float64 { return math.Float64frombits(bits) }
+// A NaN is Lean's one canonical NaN (0x7ff8…), whatever payload the bits
+// carried (Lean's Float.ofBits canonicalises it; a non-canonical payload
+// could not exist in Lean, so the hosts' must not either).
+func Float64FromBits(bits uint64) float64 {
+	return floatCanon(math.Float64frombits(bits))
+}
 
 // FloatOfBits is the same, under the primitive's name.
-func FloatOfBits(bits uint64) float64 { return math.Float64frombits(bits) }
+func FloatOfBits(bits uint64) float64 { return Float64FromBits(bits) }
 
 // Float64ToBits is Float.toBits: the IEEE-754 bits (a NaN's payload kept, as in Lean).
 func Float64ToBits(x float64) uint64 { return math.Float64bits(x) }
@@ -2264,14 +2269,14 @@ func FloatOfScientific(m Nat, s bool, e Nat) float64 {
 // |x| ≥ 2^52 is already an integer: |x| + 0.5 would round up a ulp.
 func FloatRound(x float64) float64 {
 	if math.IsNaN(x) || math.IsInf(x, 0) || x == 0 || math.Abs(x) >= 4503599627370496 {
-		return x
+		return floatCanon(x)
 	}
 	return math.Copysign(math.Floor(math.Abs(x)+0.5), x)
 }
 
-// FloatFloor/FloatCeil, C's.
-func FloatFloor(x float64) float64 { return math.Floor(x) }
-func FloatCeil(x float64) float64  { return math.Ceil(x) }
+// FloatFloor/FloatCeil, C's (a NaN result is the one canonical NaN).
+func FloatFloor(x float64) float64 { return floatCanon(math.Floor(x)) }
+func FloatCeil(x float64) float64  { return floatCanon(math.Ceil(x)) }
 
 // FloatAdd/FloatSub/FloatMul/FloatDiv: the arithmetic; a NaN result is
 // Lean's one canonical NaN, whatever the operands' signs and payloads
@@ -2289,16 +2294,19 @@ func FloatMul(a, b float64) float64 { return floatCanon(a * b) }
 func FloatDiv(a, b float64) float64 { return floatCanon(a / b) }
 
 // FloatMin/FloatMax: IEEE 754-2019 minimum/maximum (NaN propagates,
-// -0 < +0) — Go's math.Min/Math.Max already are.
-func FloatMin(x, y float64) float64 { return math.Min(x, y) }
-func FloatMax(x, y float64) float64 { return math.Max(x, y) }
+// -0 < +0) — Go's math.Min/Math.Max already are. A NaN result is the one
+// canonical NaN (math.Min keeps a NaN operand's payload).
+func FloatMin(x, y float64) float64 { return floatCanon(math.Min(x, y)) }
+func FloatMax(x, y float64) float64 { return floatCanon(math.Max(x, y)) }
 
-// FloatPow is Float.pow: C pow (Go's math.Pow follows the same special cases).
-func FloatPow(x, y float64) float64 { return math.Pow(x, y) }
+// FloatPow is Float.pow: C pow (Go's math.Pow follows the same special
+// cases); a NaN result is the one canonical NaN.
+func FloatPow(x, y float64) float64 { return floatCanon(math.Pow(x, y)) }
 
-// FloatAbs/FloatSqrt.
-func FloatAbs(x float64) float64  { return math.Abs(x) }
-func FloatSqrt(x float64) float64 { return math.Sqrt(x) }
+// FloatAbs/FloatSqrt: a NaN result is the one canonical NaN (math.Abs/Sqrt
+// keep a NaN operand's payload).
+func FloatAbs(x float64) float64  { return floatCanon(math.Abs(x)) }
+func FloatSqrt(x float64) float64 { return floatCanon(math.Sqrt(x)) }
 
 // FloatNeg is Float.neg: the sign is flipped, except a NaN, which keeps its
 // canonical bits (Lean's Float has one NaN; `math.NaN`'s bits are not them).

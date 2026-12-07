@@ -1634,14 +1634,22 @@ public final class Rt {
 
   // ---- Float (IEEE-754 binary64, Lean's {@code Float}): a Java {@code double}. ----
 
-  /** {@code Float.ofBits}: the double with the given IEEE-754 bits. */
+  /** The canonical NaN of Lean's `Float` (0x7ff8000000000000): the one NaN
+   * every operation produces, whatever the operands' payloads. */
+  public static final double CANON_NAN = Double.longBitsToDouble(0x7ff8000000000000L);
+
+  /** {@code Float.ofBits}: the double with the given IEEE-754 bits. A NaN is
+   * the canonical one, whatever payload the bits carried (Lean's
+   * {@code Float.ofBits} canonicalises it; a non-canonical payload could not
+   * exist in Lean, so the hosts' must not either). */
   public static double floatOfBits(long bits) {
-    return Double.longBitsToDouble(bits);
+    double x = Double.longBitsToDouble(bits);
+    return Double.isNaN(x) ? CANON_NAN : x;
   }
 
   /** `Float.ofBits`, as the codecs' decoder calls it. */
   public static double floatFromBits(long bits) {
-    return Double.longBitsToDouble(bits);
+    return floatOfBits(bits);
   }
 
   /** {@code Float.toBits}: the IEEE-754 bits (a NaN's payload kept, as in Lean). */
@@ -1807,17 +1815,37 @@ public final class Rt {
    * {@code Math.round} rounds half toward {@code +∞} and returns a {@code long}. */
   public static double floatRound(double x) {
     // `|x| ≥ 2^52` is already an integer: `|x| + 0.5` would round up a ulp
-    if (Double.isNaN(x) || Double.isInfinite(x) || x == 0 || Math.abs(x) >= 4503599627370496.0) return x;
+    if (Double.isNaN(x) || Double.isInfinite(x) || x == 0 || Math.abs(x) >= 4503599627370496.0) return canonNaN(x);
     return Math.copySign(Math.floor(Math.abs(x) + 0.5), x);
   }
 
-  /** {@code Float.floor}/{@code ceil}: C's (the value itself for {@code NaN}/{@code ±Inf}). */
+  /** {@code Float.floor}/{@code ceil}: C's (the value itself for {@code NaN}/{@code ±Inf},
+   * a NaN as the canonical one). */
   public static double floatFloor(double x) {
-    return Math.floor(x);
+    return canonNaN(Math.floor(x));
   }
 
   public static double floatCeil(double x) {
-    return Math.ceil(x);
+    return canonNaN(Math.ceil(x));
+  }
+
+  /** {@code Float.abs}/{@code sqrt}/{@code min}/{@code max}: the host's operation,
+   * a NaN result as the one canonical NaN (Lean's, whatever the operands' payloads;
+   * {@code Math.sqrt}/{@code min}/{@code max} would keep an operand's payload). */
+  public static double floatAbs(double x) {
+    return canonNaN(Math.abs(x));
+  }
+
+  public static double floatSqrt(double x) {
+    return canonNaN(Math.sqrt(x));
+  }
+
+  public static double floatMin(double a, double b) {
+    return canonNaN(Math.min(a, b));
+  }
+
+  public static double floatMax(double a, double b) {
+    return canonNaN(Math.max(a, b));
   }
 
   /** {@code Float.neg}: the sign is flipped, except a {@code NaN}, which keeps its
@@ -1853,6 +1881,6 @@ public final class Rt {
    * {@code NaN}; C gives {@code 1}). */
   public static double floatPow(double x, double y) {
     if ((x == 1.0 || x == -1.0) && (Double.isNaN(y) || Double.isInfinite(y))) return 1.0;
-    return Math.pow(x, y);
+    return canonNaN(Math.pow(x, y));
   }
 }

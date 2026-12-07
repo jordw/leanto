@@ -80,7 +80,10 @@ public final class Harness {
       if (d < 0) throw new RuntimeException("bad float " + s);
       bits = (bits << 4) | d;
     }
-    return Double.longBitsToDouble(bits);
+    // a NaN is Lean's one canonical NaN, whatever payload the bits carried
+    // (Lean's decoder canonicalises)
+    double x = Double.longBitsToDouble(bits);
+    return Double.isNaN(x) ? Double.longBitsToDouble(0x7ff8000000000000L) : x;
   }
 
   static Object encFloat(double x) {

@@ -857,7 +857,8 @@ func UnitCodec() Codec[Unit] {
 
 // FloatCodec is the codec of Float: its IEEE-754 bits as a string of 16 hex
 // digits, "0x…" (docs/design.md §3.5), so every value round-trips exactly
-// (-0, ±Inf, a NaN's bits, subnormals).
+// (-0, ±Inf, a NaN's bits, subnormals). A decoded NaN is the one canonical
+// NaN: Lean's decoder (Float.ofBits) canonicalises a payload.
 func FloatCodec() Codec[float64] {
 	return Codec[float64]{
 		Enc: func(v float64, out *[]byte) {
@@ -878,7 +879,7 @@ func FloatCodec() Codec[float64] {
 				}
 				bits = bits<<4 | d
 			}
-			return math.Float64frombits(bits)
+			return FloatOfBits(bits)
 		},
 	}
 }
