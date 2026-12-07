@@ -64,6 +64,8 @@ Fixtures/Unsupported.lean:55:1: error: `for` over a `Subarray` (`arr[a:b]`) is n
   in `Fixtures.Unsupported.sumSlice`
 Fixtures/Unsupported.lean:300:1: error: `Fixtures.Unsupported.sq` has `@[implemented_by Fixtures.Unsupported.sqImpl]`, which leanto does not support: Lean runs `Fixtures.Unsupported.sqImpl`, proofs are about `Fixtures.Unsupported.sq`, and nothing checks that the two agree (Lean's stored code may even have `Fixtures.Unsupported.sqImpl` inlined). Remove the attribute, or keep `Fixtures.Unsupported.sq` out of exported code
   in `Fixtures.Unsupported.sumSq`
+Fixtures/Unsupported.lean:478:1: error: `Float.toInt16` is not supported: leanto has no signed fixed-width integer type (`Int8`..`Int64` are structures over `UIntN` in the toolchain), so the result could not be represented faithfully. `Float.toUInt8`..`toUInt64` (the same truncation, unsigned) and `Float.ofInt`/`Nat.toFloat` (the other direction) are supported
+  in `Fixtures.Unsupported.to16`
 Fixtures/Unsupported.lean:152:1: error: type depends on a value (dependent types are not supported)
   in `Fixtures.Unsupported.unchecked`
 Fixtures/Unsupported.lean:346:1: error: `Fixtures.Unsupported.inc` is replaced in compiled code by the `@[csimp]` lemma `Fixtures.Unsupported.inc_eq`, whose proof uses `sorryAx` or a non-standard axiom: the replacement is not known to agree with the definition. Prove the lemma with the standard axioms, or remove `@[csimp]`
