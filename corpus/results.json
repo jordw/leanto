@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "223be8850",
+ "leanto": "b53203d8",
  "seconds": 2573,
  "jobs": 2,
  "excluded": [
@@ -1174,50 +1174,41 @@
    "name": "longestGoodSubarray",
    "upstream": "ok",
    "tests": 5,
-   "lowered": true,
-   "sig": {
-    "params": [
-     {
-      "of": "nat",
-      "k": "list"
-     },
-     "nat"
-    ],
-    "ret": "nat"
-   },
+   "lowered": false,
+   "errors": [
+    {
+     "loc": "Corpus/Verina/verina_advanced_29.lean:25:1",
+     "msg": "`Std.HashMap.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead",
+     "in": "List.forIn'.loop._at_.longestGoodSubarray.spec_3"
+    }
+   ],
    "langs": {
     "ts": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 156
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rb": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 147
+     "status": "skip",
+     "reason": "not lowered"
     },
     "java": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 79
+     "status": "skip",
+     "reason": "not lowered"
     },
     "go": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 13
+     "status": "skip",
+     "reason": "not lowered"
     },
     "py": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 86
+     "status": "skip",
+     "reason": "not lowered"
     },
     "rs": {
-     "status": "pass",
-     "cases": 5,
-     "ms": 12
+     "status": "skip",
+     "reason": "not lowered"
     }
    },
-   "ms": 5492
+   "ms": 3267
   },
   {
    "id": "verina_advanced_30",
