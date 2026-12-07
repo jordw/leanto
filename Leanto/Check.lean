@@ -1,6 +1,7 @@
 import Lean
 import Leanto.Attr
 import Leanto.Lower
+import Leanto.MetaLower
 
 /-!
 # Elaboration-time checks for `@[leanto]`
@@ -32,12 +33,27 @@ register_option leanto.check.warn : Bool := {
   descr := "report `@[leanto]` check failures as warnings instead of errors"
 }
 
+register_option leanto.frontend : String := {
+  defValue := "lcnf"
+  descr := "frontend to use for @[leanto] checks: lcnf or meta"
+}
+
 /-- Functions lowered (successfully or not) by earlier checks in this file. -/
 initialize checkedExt : EnvExtension NameSet ← registerEnvExtension (pure {})
+
+/-- Functions lowered by the `meta` frontend earlier in this file. -/
+initialize checkedMetaExt : EnvExtension NameSet ← registerEnvExtension (pure {})
 
 /-- Check `n`; return the errors without logging them. -/
 def errorsFor (n : Name) : CoreM (Array Lower.LowerError) := do
   let env ← getEnv
+  if leanto.frontend.get (← getOptions) == "meta" then
+    let cached := checkedMetaExt.getState env
+    let skip (m : Name) := cached.contains m ||
+      ((env.getModuleIdxFor? m).isSome && isTagged env m)
+    let ((), s) ← withoutModifyingEnv <| Meta.MetaM.run' <| (MetaLower.lowerRoots #[n] (· == n)).run { skip }
+    modifyEnv (checkedMetaExt.modifyState · fun c => c.append s.fnSeen)
+    return s.errors.map fun e => { decl := e.decl, msg := e.msg, loc := e.loc, via := e.via }
   let cached := checkedExt.getState env
   -- `@[leanto]` decls of imported modules were checked when they were built
   let skip (m : Name) := cached.contains m ||
