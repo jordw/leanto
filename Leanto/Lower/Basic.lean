@@ -135,11 +135,13 @@ def badCSimps : M (NameMap Name) := do
 
 /-- A replacement Lean generates itself (`T.ctorIdx` is implemented by
 `T.ctorIdx._impl` for every inductive `T`): Lean's code, trusted like the
-library's. A user's own `@[implemented_by g]` names a declaration they wrote. -/
-def leanGenerated (g : Name) : Bool :=
-  match g with
-  | .str _ s => s.startsWith "_"
-  | _ => true
+library's. A user's own `@[implemented_by g]` (even if `g` starts with `_`)
+is never exempt. -/
+def leanGenerated (env : Environment) (c g : Name) : Bool :=
+  match c with
+  | .str ind "ctorIdx" =>
+    g == c.str "_impl" && match env.find? ind with | some (.inductInfo _) => true | _ => false
+  | _ => false
 
 /-- Transitive trust-taint of declaration `c`, walking user declarations it uses. -/
 partial def taintOf (visiting : NameSet) (c : Name) : M Taint := do
@@ -152,7 +154,7 @@ partial def taintOf (visiting : NameSet) (c : Name) : M Taint := do
   if let some lem := bad.find? c then t := { t with csimp? := some [lem] }
   if isUserModule env c then
     if let some g := Lean.Compiler.implementedByAttr.getParam? env c then
-      if !leanGenerated g then t := { t with impl? := some [] }
+      if !leanGenerated env c g then t := { t with impl? := some [] }
     match env.find? c with
     | some (.axiomInfo _) =>
       if !standardAxioms.contains c then t := { t with axiom? := some c }
