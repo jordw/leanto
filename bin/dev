@@ -10,6 +10,13 @@
 # repository (bin/test's scratch directory), at the same path.
 # LEANTO_DEV_CARGO_VOLUME names the volume kept as Cargo's registry (default
 # leanto-cargo-registry): a new name starts from an empty one, as CI does.
+# LEANTO_DEV_CACHE_VOLUME names the volume kept as the Lake build output (.lake:
+# the compiled dependencies and modules, which root and dev/ both write into).
+# Without it the 17G of oleans live on the session disk and are lost whenever
+# this machine sleeps or is restarted, forcing a cold rebuild of dev/ (the
+# slowest part of every verification). The default keeps the cache across
+# sessions; pin a fresh name (or `LEANTO_DEV_CACHE_VOLUME=`) for a CI-style
+# cold run.
 # bin/dev --image prints the image's name (building it if needed).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,8 +42,22 @@ mnt=()
 [ -n "${LEANTO_DEV_MOUNT:-}" ] && mnt=(-v "$LEANTO_DEV_MOUNT:$LEANTO_DEV_MOUNT")
 
 # Run as the host user so files written to the repo (.lake, generated code)
-# are not owned by root.
+# are not owned by root. The Lake build caches (this package's .lake and the
+# dev package's dev/.lake) are persisted in named volumes like the Cargo
+# registry, so they survive a wake/restart instead of forcing a cold rebuild.
+# Set LEANTO_DEV_CACHE_VOLUME= (empty) for a CI-style cold run.
+cache=()
+if [ -z "${LEANTO_DEV_CACHE_VOLUME+set}" ]; then
+  base="${LEANTO_DEV_CACHE_VOLUME:-leanto-lake-build}"
+  if [ -n "$base" ]; then
+    cache=(-v "$base":/work/.lake -v "${base}-dev":/work/dev/.lake)
+  fi
+fi
+if [ -n "${LEANTO_DEV_CACHE_VOLUME:-}" ]; then
+  cache=(-v "$LEANTO_DEV_CACHE_VOLUME":/work/.lake -v "${LEANTO_DEV_CACHE_VOLUME}-dev":/work/dev/.lake)
+fi
 exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} \
+  ${cache[@]+"${cache[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -v "$root":/work -w "$workdir" \
   -v leanto-elan-toolchains:/elan/toolchains \
