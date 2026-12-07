@@ -250,6 +250,7 @@ inductive Dest where
   | bind (name : String) (ty : Ty) (k : List Stmt)
   | assign (name : String) (k : List Stmt)
   | bindExcept (name : String) (okTy errTy : Ty) (k : List Stmt) (errExit : Leanto.IR.Expr → List Stmt)
+  | bindOption (name : String) (valTy : Ty) (k : List Stmt) (noneExit : List Stmt)
 
 def deliver (d : Dest) (e : Leanto.IR.Expr) : List Stmt :=
   match d with
@@ -268,10 +269,22 @@ def deliver (d : Dest) (e : Leanto.IR.Expr) : List Stmt :=
          .mk "error" [("error", ev)] (errExit (.var ev)),
          .mk "ok" [("ok", n)] k
        ] none]
+  | .bindOption n valTy k noneExit =>
+    match e with
+    | .prim "option_some" [v] | .prim "option_some_boxed" [v] => .let_ n valTy v :: k
+    | .prim "option_none" [] => noneExit
+    | _ =>
+      let tmp := s!"_opt_{n}"
+      [.let_ tmp (.option valTy) e,
+       .match_ (.var tmp) (.option valTy) [
+         .mk "none" [] noneExit,
+         .mk "some" [("val", n)] k
+       ] none]
 
 inductive DoMonad where
   | id
   | except (errTy : Ty)
+  | option
   deriving BEq
 
 /-! ## `BEq` validation for native `Std.HashMap` / `Std.HashSet` keys -/
@@ -902,6 +915,7 @@ def tyOfExpr (e : Expr) : FnM Ty := do
 def detectMonad (m : Expr) : FnM (Option DoMonad) := do
   let m ← whnfR m
   if m.isConstOf ``Id then return some .id
+  if m.isConstOf ``Option then return some .option
   if m.isAppOfArity ``Except 1 then
     return some (.except (← ty m.appArg!))
   return none

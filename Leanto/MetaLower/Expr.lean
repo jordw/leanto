@@ -112,28 +112,60 @@ partial def nullableShape (t : Expr) (holes : Array FVarId) : FnM (Expr × Array
   | .const ``PUnit _ | .const ``Unit _ => return (.const ``Unit [], holes)
   | _ => return (t', holes)
 
-/-- Shape-keyed generic function instantiation for nullable type arguments (`Option`, `Unit`).
+/-- Shape-keyed generic function instantiation for nullable type arguments (`Option`, `Unit`)
+and higher-kinded monad arguments (`Option`, `Except ε`, with their `[Monad m]` instances).
 Produces `n._boxed.<shape>` in `State.insts` and `State.instVars`. -/
 def instCall? (n : Name) (args : Array Expr) : FnM (Option Name) := do
-  let mut key : Array (Option Expr) := #[]
-  let mut any := false
-  let mut holes : Array FVarId := #[]
-  for a in args do
-    let isTypeArg ← do
-      if ← isProp a then pure false
-      else
-        try
-          let aty ← whnfR (← inferType a)
-          pure aty.isSort
-        catch _ => pure false
-    if isTypeArg then
-      if ← nullableArg a then
-        any := true
-        let (sh, hs) ← nullableShape a holes
-        holes := hs
-        key := key.push (some sh)
-      else key := key.push none
-    else key := key.push none
+  let env ← getEnv
+  let buildKey (xs : Array Expr) : FnM (Array (Option Expr) × Bool × Array FVarId) := do
+    let mut key : Array (Option Expr) := #[]
+    let mut any := false
+    let mut holes : Array FVarId := #[]
+    let mut specFVars : Std.HashSet FVarId := {}
+    for a in args, i in [0:args.size] do
+      let mut handled := false
+      if let some x := xs[i]? then
+        let ld ← x.fvarId!.getDecl
+        let ptyW ← whnfR ld.type
+        -- Higher-kinded monad type constructor (`m : Type u → Type v`) at `Option` or `Except ε`
+        if let .forallE _ dom cod _ := ptyW then
+          if dom.isSort && cod.isSort then
+            let aW ← whnfR a
+            let aEta := aW.eta
+            if aEta.isConstOf ``Option || aEta.isAppOfArity ``Except 1 then
+              any := true
+              specFVars := specFVars.insert x.fvarId!
+              key := key.push (some aEta)
+              handled := true
+        -- Typeclass instance parameter depending on a specialized monad (`[Monad m]`, etc.)
+        if !handled && ld.binderInfo.isInstImplicit && specFVars.any fun fv => ld.type.containsFVar fv then
+          let st ← get
+          let okFVars := (fvarsInOrder a #[]).all fun id => st.tyVars.contains id
+          if okFVars then
+            any := true
+            key := key.push (some a)
+            handled := true
+      if !handled then
+        let isTypeArg ← do
+          if ← isProp a then pure false
+          else
+            try
+              let aty ← whnfR (← inferType a)
+              pure aty.isSort
+            catch _ => pure false
+        if isTypeArg then
+          if ← nullableArg a then
+            any := true
+            let (sh, hs) ← nullableShape a holes
+            holes := hs
+            key := key.push (some sh)
+          else key := key.push none
+        else key := key.push none
+    return (key, any, holes)
+  let (key, any, holes) ← match env.find? n with
+    | some ci => forallBoundedTelescope ci.type (some args.size) fun xs _ => buildKey xs
+    | none => buildKey #[]
+  let mut key := key
   unless any do return none
   while key.back? == some none do key := key.pop
   if key.any (·.any (optionDepth · > maxShapeDepth)) then
@@ -208,7 +240,6 @@ def stopClassUnfold (c : Name) : Bool :=
   (typedPrims.find? (·.1 == c)).isSome ||
   c == ``Bind.bind || c == ``Pure.pure || c == ``ForIn.forIn || c == ``ForIn'.forIn' ||
   c == ``MonadExcept.throw || c == ``MonadExceptOf.throw || c == ``SeqRight.seqRight ||
-  c == ``SeqLeft.seqLeft || c == ``Functor.map ||
   c == ``Std.HashMap.emptyWithCapacity || c == ``Std.HashSet.emptyWithCapacity ||
   c == ``Std.HashMap.mk || c == ``Std.HashSet.mk ||
   c == ``panic || c == ``panicCore || c == ``panicWithPosWithDecl ||
@@ -790,6 +821,10 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     | some (.except _) =>
       let (pre, v) ← lowerVal args[3]!
       return some (pre, .prim "except_ok" [v])
+    | some .option =>
+      let op := if ← nullableArg args[2]! then "option_some_boxed" else "option_some"
+      let (pre, v) ← lowerVal args[3]!
+      return some (pre, .prim op [v])
     | none => return none
   if (c == ``MonadExcept.throw || c == ``MonadExceptOf.throw) && args.size >= 5 then
     let (pre, v) ← lowerVal args.back!
@@ -912,6 +947,9 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
   | ``Unit.unit | ``PUnit.unit => return some ([], .lit .unit)
   | ``Nat.zero => return some ([], .lit (.nat 0))
   | ``Nat.succ => return some (← applyConst c lvls args fun vs => .prim "nat_add" (vs ++ [.lit (.nat 1)]))
+  | ``Int.negSucc =>
+    return some (← applyConst c lvls args fun vs =>
+      .prim "int_neg" [.prim "int_of_nat" [.prim "nat_add" (vs ++ [.lit (.nat 1)])]])
   | ``List.nil => return some (← applyConst c lvls args (.prim "list_nil"))
   | ``List.cons => return some (← applyConst c lvls args (.prim "list_cons"))
   | ``Option.none => return some (← applyConst c lvls args (.prim "option_none"))
@@ -1113,7 +1151,9 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         return some (pre ++ preA, res)
     let target := (← instCall? c args).getD c
     queueFn target (some (← read).self)
-    return some (← applyConst c lvls args (.call target))
+    let specKey := ((← getThe State).insts.find? target).map (·.2) |>.getD #[]
+    let skipSpec (i : Nat) (_ : Expr) (_ : BinderInfo) : Bool := (specKey[i]?.join).isSome
+    return some (← applyConst c lvls args (.call target) (skipParam := skipSpec))
   | some (.inductInfo _) => throwError "types as values are not supported: `{c}`"
   | _ => return none
 
@@ -1147,12 +1187,16 @@ partial def selfTailCall? (e : Expr) : FnM (Option (List Stmt × List Leanto.IR.
   if ctx.inLambda || ctx.noLoop then return none
   let some c := e.getAppFn.constName? | return none
   let args := e.getAppArgs
-  let target ← match (← getThe State).insts.find? ctx.self with
-    | some (base, _) =>
-      if c == base then pure ((← instCall? c args).getD c) else pure c
-    | none => pure c
+  let (target, specKey) ← match (← getThe State).insts.find? ctx.self with
+    | some (base, key) =>
+      if c == base then
+        let t := (← instCall? c args).getD c
+        pure (t, if t == ctx.self then key else #[])
+      else pure (c, #[])
+    | none => pure (c, #[])
   if target != ctx.self then return none
-  let (pre, vs) ← lowerValueArgs args
+  let keptArgs := args.zipIdx.filterMap fun (a, i) => if (specKey[i]?.join).isSome then none else some a
+  let (pre, vs) ← lowerValueArgs keptArgs
   if vs.length == ctx.selfParams.length then return some (pre, vs)
   return none
 
@@ -1305,12 +1349,11 @@ partial def lowerCasesOnWith (c : Name) (args : Array Expr) (cont : Expr → FnM
   | ``Unit | ``PUnit =>
     let (_, alts, extra) := splitArgs 0 1
     cont (← finishArm alts[0]! 0 extra)
-  | ``Bool | ``Decidable =>
-    let numP := if indName == ``Decidable then 1 else 0
-    let (scrut, alts, extra) := splitArgs numP 2
+  | ``Bool =>
+    let (scrut, alts, extra) := splitArgs 0 2
     let (pre, cond) ← lowerVal scrut
-    let fBody ← lambdaTelescope alts[0]! fun _ b => cont (mkAppN b extra).headBeta
-    let tBody ← lambdaTelescope alts[1]! fun _ b => cont (mkAppN b extra).headBeta
+    let fBody ← cont (← finishArm alts[0]! 0 extra)
+    let tBody ← cont (← finishArm alts[1]! 0 extra)
     return pre ++ [.if_ cond tBody fBody]
   | ``Nat =>
     let (scrut, alts, extra) := splitArgs 0 2
@@ -1407,20 +1450,22 @@ partial def lowerCasesOnWith (c : Name) (args : Array Expr) (cont : Expr → FnM
             let body ← finishArm ((b.instantiate1 x2).instantiate1 x1) (minorNIh 0 2) extra
             return pre ++ lets ++ (← cont body)
       | _ => cont (← finishArm alts[0]! (minorNIh 0 2) extra)
-  | ``Subtype | ``Fin | ``Vector | ``String.Pos | ``String.Slice.Pos | ``Char | ``Leanto.Nat53 | ``Leanto.Int53 =>
+  | ``Decidable | ``Subtype | ``Fin | ``Vector | ``String.Pos | ``String.Slice.Pos | ``Char | ``Leanto.Nat53 | ``Leanto.Int53 =>
     let numP := match indName with
-      | ``Fin | ``String.Pos | ``String.Slice.Pos => 1
+      | ``Decidable | ``Fin | ``String.Pos | ``String.Slice.Pos => 1
       | ``Subtype | ``Vector => 2
       | _ => 0
     let (scrut, alts, extra) := splitArgs numP 1
     let (pre, scV) ← lowerVal scrut
     let (valExpr, valTy) ← match indName with
+      | ``Decidable => pure (scV, Ty.bool)
       | ``Char => pure (Leanto.IR.Expr.prim "char_val" [scV], Ty.uint 32)
       | ``Leanto.Nat53 => pure (.prim "n53_to_nat" [scV], Ty.nat)
       | ``Leanto.Int53 => pure (.prim "i53_to_int" [scV], Ty.int)
       | _ => pure (scV, ← tyOfExpr scrut)
     -- Two fields: `(val, proof)` — bind `val`, erase `proof`
-    let (vnm, bodyS) ← peelValAndProofWith alts[0]! (← inferType scrut) valTy (minorNIh 0 2) extra cont
+    let scrutTyE ← if indName == ``Decidable then pure (mkConst ``Bool []) else inferType scrut
+    let (vnm, bodyS) ← peelValAndProofWith alts[0]! scrutTyE valTy (minorNIh 0 2) extra cont
     let used := Leanto.IR.countBlock none {} bodyS
     if used.contains vnm then
       return pre ++ [.let_ vnm valTy valExpr] ++ bodyS
