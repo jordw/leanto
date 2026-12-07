@@ -71,6 +71,7 @@ def usage : String :=
                                                   repository (leanto init --help)"
 
 initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
+initialize frontendRef : IO.Ref (Option String) ← IO.mkRef none
 
 /-- Set by `leanto batch`: its jobs, which all name one module, share one
 imported environment and one lowering per `traits`. -/
@@ -111,12 +112,18 @@ def dumpLcnf (mod : Name) (args : List String) : IO UInt32 := do
 
 /-- Lower everything reachable from the `@[leanto]` decls of `mod`; print errors. -/
 def lowerModule (mod : Name) (traits := false) : IO (Option (Array Leanto.IR.Module)) := do
+  let fe := (← frontendRef.get).getD ((← IO.getEnv "LEANTO_FRONTEND").getD "lcnf")
   let (mods, errors) ← match (← lowerCache.get).find? (·.1 == (mod, traits)) with
     | some (_, r) => pure r
     | none => do
       let env ← loadEnv mod
-      let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
-      let r := (mods, errors.map (·.render))
+      let r ←
+        if fe == "meta" then
+          let (mods, errors) ← runCore env (Leanto.MetaLower.lowerAll traits)
+          pure (mods, errors.map (·.render))
+        else
+          let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
+          pure (mods, errors.map (·.render))
       if ← batchRef.get then lowerCache.modify (·.push ((mod, traits), r))
       pure r
   for e in errors do IO.eprintln e
@@ -613,12 +620,19 @@ matcher info, instances), which Lean allows only after
 declarations of the imported modules. So leanto runs the host project's
 initializers, as `lean` and `lake build` do: run it only on projects whose
 code you would build (SECURITY.md, "Running leanto on a project"). -/
+unsafe def parseGlobal (args : List String) : IO (List String) := do
+  match args with
+  | "--root" :: dir :: rest => rootRef.set (some dir); parseGlobal rest
+  | "--frontend" :: fe :: rest => frontendRef.set (some fe); parseGlobal rest
+  | rest => return rest
+
 unsafe def main (langs : List Lang) (args : List String) : IO UInt32 := do
   enableInitializersExecution
   match args with
   | ["--version"] =>
     IO.println s!"leanto {Leanto.Host.version} (Lean {Lean.versionString})"; return 0
-  | "--root" :: dir :: rest => rootRef.set (some dir); run langs rest
-  | _ => run langs args
+  | _ =>
+    let rest ← parseGlobal args
+    run langs rest
 
 end Leanto.Cli
