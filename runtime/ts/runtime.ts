@@ -2458,3 +2458,8 @@ export const floatCodec: Codec<number> = {
     fail(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", j);
   },
 };
+
+/** `Float`: any number is one. */
+export function ckFloat(v: unknown, p: string, f = ""): void {
+  if (typeof v !== "number") fail(p + f, "a Float (a number)", v);
+}

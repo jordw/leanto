@@ -1051,9 +1051,7 @@ partial def hasVar : Ty → Bool
   | _ => false
 
 /-- The IEEE-754 bits as `0x…` (16 hex digits). -/
-def bitsHex (b : UInt64) : String :=
-  let h := String.ofList (Nat.toDigits 16 b.toNat)
-  String.join (List.replicate (16 - h.length) "0") ++ h
+def bitsHex (b : UInt64) : String := Leanto.IR.hex16 b.toNat
 
 partial def ty : Ty → PM String
   | .nat => useRt "Nat"
@@ -1111,7 +1109,7 @@ def bindTy (t : Ty) (c f : String) : PM Ty := do
   | _ => return .unit
 
 partial def isCopy : Ty → PM Bool
-  | .bool | .uint _ | .bounded _ | .index | .unit | .char => return true
+  | .bool | .float | .uint _ | .bounded _ | .index | .unit | .char => return true
   | .option t => isCopy t
   | .prod a b | .except a b => do return (← isCopy a) && (← isCopy b)
   | .named n _ => do

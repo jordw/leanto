@@ -84,7 +84,7 @@ public final class Harness {
   }
 
   static Object encFloat(double x) {
-    return String.format(""0x%016x"", Double.doubleToRawLongBits(x));
+    return String.format("0x%016x", Double.doubleToRawLongBits(x));
   }
 
   static String kind(Object t) {

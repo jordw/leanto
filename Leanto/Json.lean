@@ -1,6 +1,7 @@
 import Lean
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Leanto.IR
 
 /-!
 # The JSON encoding, in Lean (docs/design.md §3.5)
@@ -71,8 +72,7 @@ def sorted (xs : List (String × String)) : List (String × String) :=
 
 /-- The IEEE-754 bits of `f` as a string of 16 lowercase hex digits. -/
 def floatBitsHex (f : Float) : String :=
-  let h := (f.toBits.toNat).toDigits 16
-  String.ofList (List.replicate (16 - h.length) '0' ++ h)
+  Leanto.IR.hex16 f.toBits.toNat
 
 /-- `Float` as `"0x"` and the 16 hex digits of its IEEE-754 bits, so a
 value round-trips exactly in every language (`-0`, `±Inf`, NaN's bits,

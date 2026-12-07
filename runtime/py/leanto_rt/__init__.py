@@ -2785,6 +2785,12 @@ def decode_tag[T: str](
     _fail(key_path(path, "tag"), _constructors(type_, tags), t)
 
 
+def ck_float(x: object) -> object:
+    if type(x) is float:
+        return x
+    _bad("a Float (a float)", x)
+
+
 # ---- Float (IEEE-754 binary64, Lean's `Float`): a Python `float`. ----
 
 import struct as _struct
@@ -2802,6 +2808,12 @@ def f64_to_bits(x: float) -> int:
     kept, as in Lean (all NaN bit patterns are propositionally equal, but
     `Float.ofBits`/`toBits` move them unchanged)."""
     return int.from_bytes(_struct.pack(">d", x), "big")
+
+
+# the primitives' names (`Float.ofBits`/`Float.toBits`), as the generated
+# code calls them
+float_of_bits = f64_from_bits
+float_to_bits = f64_to_bits
 
 
 def float_to_string(x: float) -> str:

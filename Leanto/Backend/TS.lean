@@ -337,6 +337,7 @@ partial def checkStmt (t : Ty) (v p f : String) : PM (Option String) := do
   | .uint b => return some s!"{← rt "ckUint"}({b}, {v}, {pf});"
   | .bounded s => return some s!"{← rt "ckN53"}({v}, {s}, {pf});"
   | .bool => return some s!"{← rt "ckBool"}({v}, {pf});"
+  | .float => return some s!"{← rt "ckFloat"}({v}, {pf});"
   | .string | .strBuf => return some s!"{← rt "ckStr"}({v}, {pf});"
   | .char => return some s!"{← rt "ckChar"}({v}, {pf});"
   | .unit => return some s!"{← rt "ckUnit"}({v}, {pf});"
@@ -421,6 +422,7 @@ partial def checkBody (t : Ty) : PM String := do
         all := all ++ body
         arms := arms ++ s!"    case {jsonString tg}:\n{String.join body}      return;\n"
       return s!"  const o = {← rt "ckObj"}(v, p, f);\n{withQ all}  switch (o[\"tag\"]) \{\n{arms}    default: {← rt "badTag"}({tyName}, v, p + f);\n  }\n"
+  | .float => return s!"  {← rt "ckFloat"}(v, p, f);\n"
   | _ => return ""
 end
 
@@ -434,6 +436,7 @@ partial def typeOf (e : IR.Expr) : PM (Option Ty) := do
   | .lit (.char _) => return some .char
   | .lit (.bool _) => return some .bool
   | .lit .unit => return some .unit
+  | .lit (.float _) => return some .float
   | .field b f =>
     match ← typeOf b with
     | some (.named n args) =>
@@ -495,6 +498,13 @@ def binOps : List (String × String × Nat) := [
   ("bool_and", "&&", 4), ("bool_or", "||", 3)]
 
 def paren (p : Nat) (min : Nat) (s : String) : String := if p < min then s!"({s})" else s
+
+/-- `float_to_uint64` → `Uint64`: the width part of a to/from-float
+conversion primitive, capitalized (the TS runtime's `floatToUint64`, …). -/
+def simp (op : String) : String :=
+  match op.splitOn "_" with
+  | _ :: "to" :: rest | _ :: "from" :: rest => String.join (rest.map String.capitalize)
+  | _ => op
 
 mutual
 /-- Print `e`; the result binds at least as tightly as `prec` (20 = atom). -/
@@ -644,6 +654,24 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "float_sqrt", [a] => return (s!"Math.sqrt({← expr a 1})", 19)
   | "float_min", [a, b] => return (s!"Math.min({← expr a 1}, {← expr b 1})", 19)
   | "float_max", [a, b] => return (s!"Math.max({← expr a 1}, {← expr b 1})", 19)
+  | "float_round", [a] => return (s!"{← rt "floatRound"}({← expr a 1})", 19)
+  | "float_pow", [a, b] => return (s!"{← rt "floatPow"}({← args [a, b]})", 19)
+  | "float_to_string", [a] => return (s!"{← rt "floatToString"}({← expr a 1})", 19)
+  | "float_is_nan", [a] => return (s!"Number.isNaN({← expr a 1})", 19)
+  | "float_is_inf", [a] => return (s!"{← expr a 1} === Infinity || {← expr a 1} === -Infinity", 8)
+  | "float_is_finite", [a] => return (s!"Number.isFinite({← expr a 1})", 19)
+  | "float_of_nat", [n] | "float_from_uint64", [n] | "float_from_int64", [n] | "float_of_int", [n] =>
+    return (s!"{← rt (if op == "float_of_int" then "floatOfInt" else "floatOfNat")}({← expr n 1})", 19)
+  | "float_from_uint32", [n] | "float_from_int32", [n] | "float_from_uint16", [n] | "float_from_int16", [n]
+  | "float_from_uint8", [n] | "float_from_int8", [n] =>
+    return (s!"{← rt s!"floatFrom{simp op}"}({← expr n 1})", 19)
+  | "float_to_uint64", [x] | "float_to_uint32", [x] | "float_to_uint16", [x] | "float_to_uint8", [x] =>
+    return (s!"{← rt s!"floatTo{simp op}"}({← expr x 1})", 19)
+  | "float_to_int64", [x] | "float_to_int32", [x] | "float_to_int16", [x] | "float_to_int8", [x] =>
+    return (s!"{← rt s!"floatTo{simp op}"}({← expr x 1})", 19)
+  | "float_of_bits", [x] => return (s!"{← rt "floatFromBits"}({← expr x 1})", 19)
+  | "float_to_bits", [x] => return (s!"{← rt "floatToBits"}({← expr x 1})", 19)
+  | "float_of_scientific", [m, s, e] => return (s!"{← rt "floatOfScientific"}({← args [m, s, e]})", 19)
   | "int_neg", [a] => return (s!"-{negOpnd (← expr a 15)}", 15)
   | "int_div", [a, b] => return (s!"{← rt "intDiv"}({← args [a, b]})", 19)
   | "int_mod", [a, b] => return (s!"{← rt "intMod"}({← args [a, b]})", 19)

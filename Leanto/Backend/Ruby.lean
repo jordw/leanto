@@ -332,9 +332,7 @@ def rtConst (c : String) : PM String := do
   return s!"::Leanto::Rt::{c}"
 
 /-- The IEEE-754 bits as `0x…` (16 hex digits). -/
-def bitsHex (b : UInt64) : String :=
-  let h := String.ofList (Nat.toDigits 16 b.toNat)
-  String.join (List.replicate (16 - h.length) "0") ++ h
+def bitsHex (b : UInt64) : String := Leanto.IR.hex16 b.toNat
 
 def addLocal (n : String) (t : Ty) : PM Unit :=
   modify fun st => { st with locals := st.locals.insert n t }
@@ -377,6 +375,8 @@ def binOps : List (String × String × Nat × Bool) := [
   ("nat_lt", "<", 10, true), ("nat_le", "<=", 10, true),
   ("int_add", "+", 14, false), ("int_sub", "-", 14, false), ("int_mul", "*", 15, false),
   ("int_lt", "<", 10, true), ("int_le", "<=", 10, true),
+  ("float_add", "+", 14, false), ("float_sub", "-", 14, false), ("float_mul", "*", 15, false), ("float_div", "/", 15, false),
+  ("float_eq", "==", 9, true), ("float_lt", "<", 10, true), ("float_le", "<=", 10, true),
   ("bool_and", "&&", 8, false), ("bool_or", "||", 7, false),
   ("list_append", "+", 14, false), ("nat_shr", ">>", 13, true), ("nat_shl", "<<", 13, true)]
 
@@ -585,6 +585,9 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "bool_not", [a] => return (s!"!{← expr a 17}", 17)
   | "int_neg", [a] =>
     -- `-(-a)`, not `--a`
+    let s ← expr a 16
+    return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 16)
+  | "float_neg", [a] =>
     let s ← expr a 16
     return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 16)
   | "int_of_nat", [a] => exprP a

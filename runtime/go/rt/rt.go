@@ -2235,9 +2235,10 @@ func FloatToInt64(x float64) int64 { return FloatToInt(x, 64) }
 // slow path (m ≥ 2^53 or e > 22) is a correctly rounded decimal parse
 // (strconv.ParseFloat, C strtod), which is what Lean's Float.Model
 // specifies.
-func FloatOfScientific(m Nat, s bool, e int64) float64 {
-	if m.Cmp(NatOf(1<<53)) < 0 && e <= 22 {
-		p := math.Pow(10, float64(e)) // exact for e ≤ 22
+func FloatOfScientific(m Nat, s bool, e Nat) float64 {
+	ei, ok := e.Uint64()
+	if m.Cmp(NatOf(1<<53)) < 0 && ok && int64(ei) <= 22 {
+		p := math.Pow(10, float64(ei)) // exact for e ≤ 22
 		mv, _ := new(big.Float).SetInt(m.Big()).Float64()
 		if s {
 			return mv / p
@@ -2248,7 +2249,7 @@ func FloatOfScientific(m Nat, s bool, e int64) float64 {
 	if s {
 		sign = "e-"
 	}
-	f, _ := strconv.ParseFloat(m.String()+sign+strconv.FormatInt(e, 10), 64)
+	f, _ := strconv.ParseFloat(m.String()+sign+e.String(), 64)
 	return f
 }
 

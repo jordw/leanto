@@ -101,6 +101,22 @@ structure Ctor where
 
 def Ctor.jsonTag (c : Ctor) : String := if c.tag.isEmpty then c.name else c.tag
 
+/-- The digit character for a value below 16 (`'0'`…`'9'`, `'a'`…`'f'`);
+`Nat.toDigits` stops at base 10 (`'*'` beyond), so the backends' hex
+literals and the codecs use this. -/
+def hexDigitChar (n : Nat) : Char :=
+  if n < 10 then Char.ofNat ('0'.toNat + n) else Char.ofNat ('a'.toNat + n - 10)
+
+/-- `n` as 16 lowercase hex digits, zero-padded. -/
+def hex16 (n : Nat) : String :=
+  let rec digits (n : Nat) (acc : List Char) : List Char :=
+    if h : n = 0 then (if acc.isEmpty then ['0'] else acc)
+    else
+      have : n / 16 < n := Nat.div_lt_self (Nat.pos_of_ne_zero h) (by decide)
+      digits (n / 16) (hexDigitChar (n % 16) :: acc)
+  let h := digits n []
+  String.ofList (List.replicate (16 - h.length) '0' ++ h)
+
 /-- The IEEE-754 bit pattern of `+NaN`: the quiet NaN `Float.nan` folds to. -/
 def nanBits : UInt64 := 0x7FF0000000000000 + 0x8000000000000
 
@@ -966,7 +982,7 @@ instance : ToJson Lit where
     | .char c => obj "char" [("value", c.toNat)]
     | .bool b => obj "bool" [("value", b)]
     | .unit => obj "unit" []
-    | .float bits => obj "float" [("bits", s!"0x{String.ofList (Nat.toDigits 16 bits.toNat) |> fun d => String.join (List.replicate (16 - d.length) "0") ++ d}")]
+    | .float bits => obj "float" [("bits", s!"0x{hex16 bits.toNat}")]
 
 partial def Refine.toJson : Refine → Json
   | .plain => .null

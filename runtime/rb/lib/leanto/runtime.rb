@@ -1591,9 +1591,6 @@ module Leanto
       v = const_get(c)
       Ractor.make_shareable(v) unless v.is_a?(Module)
     end
-  end
-end
-
     # ---- Float (IEEE-754 binary64, Lean's `Float`): a Ruby `Float`. ----
 
     # The double's IEEE-754 bits, and the double with those bits (`Q>` and
@@ -1737,3 +1734,7 @@ end
       }
     )
     def float_codec = FLOAT_CODEC
+
+  end
+end
+

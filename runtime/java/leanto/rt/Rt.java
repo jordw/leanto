@@ -1783,9 +1783,9 @@ public final class Rt {
    * when {@code s} ({@code 2.5} is {@code 25, true, 1}), as Lean's fast path; the slow path
    * ({@code m ≥ 2^53} or {@code e > 22}) is a correctly rounded decimal parse, which is what
    * Lean's {@code Float.Model.ofScientific} specifies. */
-  public static double floatOfScientific(BigInteger m, boolean s, int e) {
-    if (m.compareTo(BigInteger.ONE.shiftLeft(53)) < 0 && e <= 22) {
-      double p = Math.pow(10, e); // exact for e ≤ 22
+  public static double floatOfScientific(BigInteger m, boolean s, BigInteger e) {
+    if (m.compareTo(BigInteger.ONE.shiftLeft(53)) < 0 && e.compareTo(BigInteger.valueOf(22)) <= 0) {
+      double p = Math.pow(10, e.intValue()); // exact for e ≤ 22
       double mv = m.doubleValue();
       return s ? mv / p : mv * p;
     }

@@ -422,9 +422,7 @@ partial def hasVar (vars : List String) : Ty → Bool
   | _ => false
 
 /-- The IEEE-754 bits as `0x…` (16 hex digits). -/
-def bitsHex (b : UInt64) : String :=
-  let h := String.ofList (Nat.toDigits 16 b.toNat)
-  String.join (List.replicate (16 - h.length) "0") ++ h
+def bitsHex (b : UInt64) : String := Leanto.IR.hex16 b.toNat
 
 partial def ty : Ty → PM String
   | .nat => return s!"{render (← rtE "Nat")}"

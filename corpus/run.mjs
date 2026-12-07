@@ -63,7 +63,7 @@ const leanto = (...a) => sh("lake", ["env", `${root}.lake/build/bin/leanto`, ...
 const k = (t) => (typeof t === "string" ? t : t.k);
 function unsupported(t, inOption = false) {
   switch (k(t)) {
-    case "nat": case "int": case "bool": case "string": case "char": return null;
+    case "nat": case "int": case "bool": case "string": case "char": case "float": return null;
     case "uint": return [8, 16, 32, 64].includes(t.bits) ? null : `UInt${t.bits}`;
     case "list": case "array": return unsupported(t.of);
     case "option": return inOption ? "nested Option" : unsupported(t.of, true);
@@ -78,6 +78,7 @@ function goTy(t) {
   switch (k(t)) {
     case "nat": return "rt.Nat";
     case "int": return "rt.Int";
+    case "float": return "float64";
     case "bool": return "bool";
     case "string": return "string";
     case "char": return "rune";
@@ -92,6 +93,7 @@ function goDec(t) { // a Go func(any) T
   switch (k(t)) {
     case "nat": return "decNat";
     case "int": return "decInt";
+    case "float": return "decFloat";
     case "bool": return "decBool";
     case "string": return "decStr";
     case "char": return "decChar";
@@ -105,6 +107,7 @@ function goEnc(t) { // a Go func(T) any
   switch (k(t)) {
     case "nat": return "encNat";
     case "int": return "encInt";
+    case "float": return "encFloat";
     case "bool": return "encBool";
     case "string": return "encStr";
     case "char": return "encChar";
@@ -120,6 +123,7 @@ function rsTy(t) {
   switch (k(t)) {
     case "nat": return "Nat";
     case "int": return "Int";
+    case "float": return "f64";
     case "bool": return "bool";
     case "string": return "String";
     case "char": return "char";
@@ -134,6 +138,7 @@ function rsDec(t) { // a Rust Fn(&Value) -> T
   switch (k(t)) {
     case "nat": return "dec_nat";
     case "int": return "dec_int";
+    case "float": return "dec_float";
     case "bool": return "dec_bool";
     case "string": return "dec_str";
     case "char": return "dec_char";
@@ -147,6 +152,7 @@ function rsEnc(t) { // a Rust Fn(T) -> Value
   switch (k(t)) {
     case "nat": return "enc_nat";
     case "int": return "enc_int";
+    case "float": return "enc_float";
     case "bool": return "enc_bool";
     case "string": return "enc_str";
     case "char": return "enc_char";
