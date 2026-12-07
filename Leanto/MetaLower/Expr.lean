@@ -216,32 +216,48 @@ def stopClassUnfold (c : Name) : Bool :=
   c == ``Decidable.isTrue || c == ``Decidable.isFalse || c == ``Decidable.intro ||
   c == ``instDecidableTrue || c == ``instDecidableFalse
 
-/-- Count occurrences of loose `bvar idx` in `e`. -/
-partial def countLooseBVar (idx : Nat) : Expr → Nat
-  | .bvar i => if i == idx then 1 else 0
-  | .app f a => countLooseBVar idx f + countLooseBVar idx a
-  | .lam _ d b _ | .forallE _ d b _ => countLooseBVar idx d + countLooseBVar (idx + 1) b
-  | .letE _ t v b _ => countLooseBVar idx t + countLooseBVar idx v + countLooseBVar (idx + 1) b
-  | .mdata _ e | .proj _ _ e => countLooseBVar idx e
-  | _ => 0
+/-- Count runtime occurrences of loose `bvar idx` in `e`, skipping erased `Prop`
+arguments (`decide`/`Decidable.decide` proposition arg, `Eq`, `LT.lt`, `LE.le`, …). -/
+partial def countRuntimeBVar (idx : Nat) (e : Expr) : Nat :=
+  let e := e.consumeMData
+  let fn := e.getAppFn
+  let args := e.getAppArgs
+  if let some c := fn.constName? then
+    if (c == ``Decidable.decide || c == ``decide) && args.size >= 2 then
+      (args.extract 1 args.size).foldl (fun acc a => acc + countRuntimeBVar idx a) 0
+    else if c == ``Eq || c == ``Ne || c == ``HEq || c == ``And || c == ``Or || c == ``Not || c == ``Iff ||
+            c == ``LT.lt || c == ``LE.le || c == ``GT.gt || c == ``GE.ge then
+      0
+    else match e with
+      | .app f a => countRuntimeBVar idx f + countRuntimeBVar idx a
+      | _ => 0
+  else match e with
+    | .bvar i => if i == idx then 1 else 0
+    | .app f a => countRuntimeBVar idx f + countRuntimeBVar idx a
+    | .lam _ d b _ | .forallE _ d b _ => countRuntimeBVar idx d + countRuntimeBVar (idx + 1) b
+    | .letE _ t v b _ => countRuntimeBVar idx t + countRuntimeBVar idx v + countRuntimeBVar (idx + 1) b
+    | .proj _ _ e => countRuntimeBVar idx e
+    | _ => 0
 
 /-- Beta-reduce `mkAppN f args`, binding non-trivial value arguments used more than
-once in a `letE` instead of duplicating them (prevents exponential blowup in e.g.
-`max (f l) (f r)` or `compare (f x) (g y)`). -/
+once at runtime in a `letE` instead of duplicating them (prevents exponential blowup
+in e.g. `max (f l) (f r)` or `compare (f x) (g y)`). -/
 partial def safeBetaN (f : Expr) (args : Array Expr) : MetaM Expr := do
   let rec go (cur : Expr) (i : Nat) : MetaM Expr := do
     if h : i < args.size then
       let a := args[i]
       match cur.consumeMData with
       | .lam nm t b _ =>
-        let isTrivial := a.isFVar || a.isLit || a.isConst || (← isErasedType t)
-        if isTrivial || countLooseBVar 0 b ≤ 1 then
+        let isNatLit := a.isAppOf ``OfNat.ofNat && a.getAppNumArgs >= 2 && a.getAppArgs[1]!.consumeMData.isLit
+        let isTrivial := a.isFVar || a.isLit || a.isConst || isNatLit || (← isErasedType t)
+        if isTrivial || countRuntimeBVar 0 b ≤ 1 then
           go (b.instantiate1 a) (i + 1)
         else
           let rest ← withLocalDeclD nm t fun x => do
             let inner ← go (b.instantiate1 x) (i + 1)
             return inner.abstract #[x]
-          return .letE nm t a rest false
+          let tmpNm := Name.mkSimple s!"_{localBase nm}"
+          return .letE tmpNm t a rest false
       | _ => return mkAppN cur (args.extract i args.size)
     else
       return cur
@@ -722,7 +738,31 @@ partial def lowerVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
       let rt ← tyOfExpr body
       let b ← withReader (fun c => { c with inLambda := true }) (lowerTo body .ret)
       return ([], .lambda ps rt b)
+  | .letE nm t v body _ =>
+    if ← isErasedType t then
+      return ← lowerVal (body.instantiate1 v)
+    let irT ← ty t
+    let (preV, vE) ← lowerVal v
+    withLocalDeclD nm t fun x => do
+      let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
+      if vE matches .prim "map_empty" _ then
+        modify fun s => { s with temps := s.temps.erase vnm }
+      let (preB, bE) ← lowerVal (body.instantiate1 x)
+      return (preV ++ (.let_ vnm irT vE :: preB), bE)
+  | .app (.lam nm t body _) v =>
+    if ← isErasedType t then
+      return ← lowerVal (body.instantiate1 v)
+    let irT ← ty t
+    let (preV, vE) ← lowerVal v
+    withLocalDeclD nm t fun x => do
+      let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
+      if vE matches .prim "map_empty" _ then
+        modify fun s => { s with temps := s.temps.erase vnm }
+      let (preB, bE) ← lowerVal (body.instantiate1 x)
+      return (preV ++ (.let_ vnm irT vE :: preB), bE)
   | _ =>
+    if e.getAppFn.isLambda && e.getAppNumArgs > 0 then
+      return ← lowerVal e.headBeta
     if let some res ← tryLowerPureApp e then return res
     let t ← tyOfExpr e
     let tmp ← fresh `_t (isTemp := true)
@@ -891,6 +931,19 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
       return some (pre, .prim (if op == "Contains" then "string_contains" else "string_replace") vs)
     queueFn impl (some (← read).self)
     return some (pre, .call impl vs)
+  -- Short-circuiting `&&` / `||` when the RHS has statements (`pre` non-empty)
+  if (c == ``Bool.and || c == ``and || c == ``Bool.or || c == ``or) && args.size == 2 then
+    let isAnd := c == ``Bool.and || c == ``and
+    let (preA, va) ← lowerVal args[0]!
+    let (preB, vb) ← lowerVal args[1]!
+    if preB.isEmpty then
+      return some (preA, .prim (if isAnd then "bool_and" else "bool_or") [va, vb])
+    let tmp ← fresh `_b (isTemp := true)
+    let br := if isAnd then
+        Stmt.if_ va (preB ++ [.assign [(tmp, vb)]]) [.assign [(tmp, .lit (.bool false))]]
+      else
+        Stmt.if_ va [.assign [(tmp, .lit (.bool true))]] (preB ++ [.assign [(tmp, vb)]])
+    return some (preA ++ [.declare tmp .bool, br], .var tmp)
   -- `enum_eq` optimization on enum-like inductives
   if c == ``instDecidableEqNat || c == ``Nat.decEq || c == ``Nat.beq then
     if let some r ← tryEnumEq? args then return some r
@@ -1219,6 +1272,15 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
       let tS ← lowerTo args[2]! dest
       let fS ← lowerTo args[3]! dest
       return pre ++ [.if_ cond tS fS]
+    if (c == ``Bool.and || c == ``and || c == ``Bool.or || c == ``or) && args.size == 2 then
+      let isAnd := c == ``Bool.and || c == ``and
+      let (preA, va) ← lowerVal args[0]!
+      let (preB, vb) ← lowerVal args[1]!
+      if preB.isEmpty then
+        return preA ++ deliver dest (.prim (if isAnd then "bool_and" else "bool_or") [va, vb])
+      let tS ← if isAnd then lowerTo args[1]! dest else pure (deliver dest (.lit (.bool true)))
+      let fS ← if isAnd then pure (deliver dest (.lit (.bool false))) else lowerTo args[1]! dest
+      return preA ++ [.if_ va tS fS]
     let hooks : DoHooks := { normHead := normHead, unfoldMatcher? := unfoldMatcher?, lowerVal := lowerVal, lowerTo := lowerTo }
     if c == ``Bind.bind && args.size == 6 then
       if let some dm ← detectMonad args[0]! then
@@ -1663,6 +1725,55 @@ def concreteLevelsFor (ci : ConstantInfo) : List Level :=
 
 /-! ## Top-level function lowering (`lowerFn`) -/
 
+/-- Collect declared / let / var local types from an IR block so `Unrecurse` and
+`Machine` know the types of synthetic temps (e.g. `.declare tmp t` from value-position
+`if`/`match`). -/
+private partial def collectStmtTys (m : Std.HashMap String Ty) (b : List Stmt) : Std.HashMap String Ty :=
+  b.foldl (init := m) fun m st => match st with
+    | .let_ n t _ | .var_ n t _ | .declare n t => if m.contains n then m else m.insert n t
+    | .if_ _ t e => collectStmtTys (collectStmtTys m t) e
+    | .match_ _ _ arms d =>
+      let m := arms.foldl (fun a arm => match arm with | .mk _ _ ab => collectStmtTys a ab) m
+      match d with | some db => collectStmtTys m db | none => m
+    | .loop lb => collectStmtTys m lb
+    | _ => m
+
+private partial def stmtAssignsVar (v : String) : Stmt → Bool
+  | .assign ts => ts.any (·.1 == v)
+  | .if_ _ t e => t.any (stmtAssignsVar v) || e.any (stmtAssignsVar v)
+  | .match_ _ _ arms d =>
+    arms.any (fun | .mk _ _ ab => ab.any (stmtAssignsVar v)) || (d.map (·.any (stmtAssignsVar v))).getD false
+  | .loop b => b.any (stmtAssignsVar v)
+  | _ => false
+
+private partial def substFieldExpr (base field rep : String) : Leanto.IR.Expr → Leanto.IR.Expr
+  | .field (.var b) f => if b == base && f == field then .var rep else .field (.var b) f
+  | .field e f => .field (substFieldExpr base field rep e) f
+  | .call fn as => .call fn (as.map (substFieldExpr base field rep))
+  | .prim op as => .prim op (as.map (substFieldExpr base field rep))
+  | .apply fn as => .apply (substFieldExpr base field rep fn) (as.map (substFieldExpr base field rep))
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, substFieldExpr base field rep e))
+  | .lambda ps r b =>
+    if ps.any (fun (p, _) => p == base || p == rep) then .lambda ps r b
+    else .lambda ps r (Leanto.IR.mapExprs (substFieldExpr base field rep) b)
+  | e => e
+
+/-- Common-subexpression reuse for `let x := base.field` (from Lean's struct update
+`let __src := b.st; { __src with log := b.st.log.push i }`), rewriting later `base.field`
+reads to `x` so `Leanto.IR.Own` sees no alias between `x` and `base.field`. -/
+private partial def cseFieldLets : List Stmt → List Stmt
+  | [] => []
+  | .let_ x t (.field (.var base) f) :: rest =>
+    let rest' :=
+      if base == x || rest.any (stmtAssignsVar base) then rest
+      else Leanto.IR.mapExprs (substFieldExpr base f x) rest
+    .let_ x t (.field (.var base) f) :: cseFieldLets rest'
+  | .if_ c t e :: rest => .if_ c (cseFieldLets t) (cseFieldLets e) :: cseFieldLets rest
+  | .match_ sc ty arms d :: rest =>
+    .match_ sc ty (arms.map fun | .mk c bs ab => .mk c bs (cseFieldLets ab)) (d.map cseFieldLets) :: cseFieldLets rest
+  | .loop b :: rest => .loop (cseFieldLets b) :: cseFieldLets rest
+  | st :: rest => st :: cseFieldLets rest
+
 /-- Walk the leading lambdas of `fnExpr`, substituting `key[i]` directly when present,
 then lower the body to a `FnDecl`. -/
 partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
@@ -1693,6 +1804,7 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
     let ret ← tyOfExpr body
     let irBody ← withReader (fun c => { c with selfParams := vps.map (·.1), noLoop }) (lowerTo body .ret)
     let st ← get
+    let irBody := cseFieldLets irBody
     let irBody := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps irBody))
     let irBody := Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE irBody)
     let irBody := if st.loops then Leanto.IR.cursorize vps st.used [.loop irBody] else irBody
@@ -1706,6 +1818,7 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
     }
     let tys := st.names.fold (init := ({} : Std.HashMap String Ty)) fun m id v =>
       match st.tys[id]? with | some t => m.insert v t | none => m
+    let tys := collectStmtTys tys irBody
     if plain then return (f, tys)
     return ((Leanto.IR.unrecurse f tys).getD f, tys)
 
