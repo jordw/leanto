@@ -1997,7 +1997,7 @@ def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
       let chunk ← rtName "StackChunk"
       let args := ", ".intercalate (pnames ++ [s!"{depthVar}+1"])
       pure (s!"\tif {depthVar}%{chunk} == {chunk}-1 \{\n" ++
-        s!"\t\treturn {← rtName "Deeper"}({depthVar}, func() {retTy} \{ return {implName}{inst}({args}) })\n\t}\n")
+        s!"\t\treturn {← rtName "Deeper"}({depthVar}, func() {retTy} \{\n\t\t\treturn {implName}{inst}({args})\n\t\t})\n\t}\n")
     let body ← block f.body 1
     let ps' := ps ++ (if deep then [s!"{depthVar} int"] else [])
     let implDecl := s!"func {implName}{tps}({", ".intercalate ps'}) {retTy} \{\n{prologue}{body}}\n"

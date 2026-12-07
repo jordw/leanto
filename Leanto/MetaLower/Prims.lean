@@ -106,7 +106,6 @@ def prims : List (Name × String) := [
   (``Array.empty, "array_empty"),
   (``Array.toList, "array_to_list"), (``Array.toListAppend, "list_append"),
   (`Array.getInternal, "array_get"), (`Array.get!Internal, "list_get_bang"),
-  (``Array.usize, "array_size"), (``Array.uget, "array_get"),
   (``Array.map, "list_map"), (``Array.mapIdx, "list_map_idx"),
   (``Array.append, "list_append"), (``Array.isEmpty, "list_is_empty"),
   (``Array.reverse, "list_reverse"), (``Array.back?, "list_last"),
@@ -439,6 +438,10 @@ def isSplitIter (α : Expr) : Bool :=
 /-- Error message for accessing a `String.Slice`'s underlying string or bounds. -/
 def slicePositionsError : MessageData :=
   m!"a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents"
+
+/-- Error message for unsupported `Std.Iter` / `Std.IterM` iterators. -/
+def iterError : MessageData :=
+  m!"Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters"
 
 /-- A string function taking a pattern (`String.dropWhile s pat`,
 `String.Slice.contains s pat`, …): the operation's name in `Leanto.Impl`

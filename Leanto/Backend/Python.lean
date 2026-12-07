@@ -525,7 +525,6 @@ partial def exprP : IR.Expr → PM (String × Nat)
       let cls ← useSymbol (t ++ Name.mkSimple c)
       return (← newOf cls fs, 16)
     | decl =>
-      let cls ← useSymbol t
       let generic := match decl with | some (.struct _ ps _) => !ps.isEmpty | _ => true
       -- `{ x with f := v }` copies most fields of `x`: `replace(x, f=v)`
       let locals : Std.HashMap String Ty := (← get).locals
@@ -547,8 +546,12 @@ partial def exprP : IR.Expr → PM (String × Nat)
             | .field (.var y) f => y == x && f == n | _ => false)
           if rest.isEmpty then return (← localId x, 17)
           return (s!"{← rt "update"}({← localId x}, {← kwargs rest})", 16)
-        else return (← newOf cls fs, 16)
-      | none => return (← newOf cls fs, 16)
+        else
+          let cls ← useSymbol t
+          return (← newOf cls fs, 16)
+      | none =>
+        let cls ← useSymbol t
+        return (← newOf cls fs, 16)
   | .lambda ps r body => fnValue ps r body
   | .prim op as => prim op as
 
@@ -931,12 +934,18 @@ partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
       | .list a | .array a | .option a => hasEnum a
       | .prod a b | .map a b | .except a b => hasEnum a || hasEnum b
       | _ => false
+    let rec hasUnion : Ty → Bool
+      | .named c args => (match types[c]? with | some (.union ..) => true | _ => false) || args.any hasUnion
+      | .list a | .array a | .option a => hasUnion a
+      | .prod a b | .map a b | .except a b => hasUnion a || hasUnion b
+      | _ => false
     let wide := match e with
       | .construct c _ _ => match types[c]? with
         | some (.enum ..) => true
         | some (.struct _ ps _) | some (.union _ ps _) => !ps.isEmpty
         | none => false
-      | .prim _ _ | .call _ _ => !(t matches .named ..) && hasEnum t
+      | .prim _ _ => !(t matches .named ..) && hasEnum t
+      | .call _ _ => !(t matches .named ..) && (hasEnum t || (t matches .option _ && hasUnion t))
       | _ => false
     let annot ← if needsAnnot e || wide then (do pure s!": {← ty t}") else pure ""
     return s!"{pad}{← localId n}{annot} = {v}\n"
