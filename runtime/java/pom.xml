@@ -32,5 +32,17 @@
   <build>
     <sourceDirectory>.</sourceDirectory>
     <resources/>
+    <plugins>
+      <!-- JitPack's Maven resolves maven-compiler-plugin to the default 3.1,
+           which neither honors maven.compiler.release (added in 3.6) nor
+           supports source/target 5 on a JDK 21 ("Source option 5 is no
+           longer supported"). Pin a modern plugin; <release>21</release>
+           targeting comes from maven.compiler.release above. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+      </plugin>
+    </plugins>
   </build>
 </project>
