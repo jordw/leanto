@@ -1,6 +1,6 @@
 {
  "corpus": "VERINA (sunblaze-ucb/verina@66b3ce5)",
- "leanto": "9046a3106",
+ "leanto": "223be8850",
  "seconds": 2573,
  "jobs": 2,
  "excluded": [
@@ -1217,7 +1217,7 @@
      "ms": 12
     }
    },
-   "ms": 41393
+   "ms": 5492
   },
   {
    "id": "verina_advanced_30",
