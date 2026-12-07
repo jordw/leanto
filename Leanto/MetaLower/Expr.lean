@@ -1336,12 +1336,21 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
     if (c == ``Bool.and || c == ``and || c == ``Bool.or || c == ``or) && args.size == 2 then
       let isAnd := c == ``Bool.and || c == ``and
       let (preA, va) ← lowerVal args[0]!
-      let (preB, vb) ← lowerVal args[1]!
-      if preB.isEmpty then
-        return preA ++ deliver dest (.prim (if isAnd then "bool_and" else "bool_or") [va, vb])
-      let tS ← if isAnd then lowerTo args[1]! dest else pure (deliver dest (.lit (.bool true)))
-      let fS ← if isAnd then pure (deliver dest (.lit (.bool false))) else lowerTo args[1]! dest
-      return preA ++ [.if_ va tS fS]
+      let rhsStmts ← lowerTo args[1]! dest
+      match dest, rhsStmts with
+      | .ret, [.return_ vb] =>
+        return preA ++ [.return_ (.prim (if isAnd then "bool_and" else "bool_or") [va, vb])]
+      | .assign n [], [.assign [(n', vb)]] =>
+        if n == n' then
+          return preA ++ [.assign [(n, .prim (if isAnd then "bool_and" else "bool_or") [va, vb])]]
+        else
+          let tS := if isAnd then rhsStmts else deliver dest (.lit (.bool true))
+          let fS := if isAnd then deliver dest (.lit (.bool false)) else rhsStmts
+          return preA ++ [.if_ va tS fS]
+      | _, _ =>
+        let tS := if isAnd then rhsStmts else deliver dest (.lit (.bool true))
+        let fS := if isAnd then deliver dest (.lit (.bool false)) else rhsStmts
+        return preA ++ [.if_ va tS fS]
     let hooks : DoHooks := { normHead := normHead, unfoldMatcher? := unfoldMatcher?, lowerVal := lowerVal, lowerTo := lowerTo }
     if c == ``Bind.bind && args.size == 6 then
       if let some dm ← detectMonad args[0]! then
