@@ -156,6 +156,20 @@ def constPrimTy (op : String) : Option Ty :=
   | "nat_shl" | "nat_max" | "nat_min" => some .nat
   | "int_add" | "int_sub" | "int_mul" | "int_div" | "int_mod" | "int_neg"
   | "int_of_nat" | "i53_to_int" => some .int
+  | "float_add" | "float_sub" | "float_mul" | "float_div" | "float_neg"
+  | "float_floor" | "float_ceil" | "float_round" | "float_abs" | "float_min"
+  | "float_max" | "float_sqrt" | "float_pow" | "float_of_bits"
+  | "float_of_nat" | "float_of_int" | "float_of_scientific"
+  | "float_from_uint8" | "float_from_uint16" | "float_from_uint32" | "float_from_uint64"
+  | "float_from_int8" | "float_from_int16" | "float_from_int32" | "float_from_int64" => some .float
+  | "float_eq" | "float_lt" | "float_le" | "float_is_nan" | "float_is_inf"
+  | "float_is_finite" => some .bool
+  | "float_to_string" => some .string
+  | "float_to_uint8" => some (.uint 8)
+  | "float_to_uint16" => some (.uint 16)
+  | "float_to_uint32" => some (.uint 32)
+  | "float_to_uint64" => some (.uint 64)
+  | "float_to_bits" => some (.uint 64)
   | "char_val" => some (.uint 32)
   | "string_to_list" => some (.list .char)
   | "string_to_utf8" => some (.array (.uint 8))
