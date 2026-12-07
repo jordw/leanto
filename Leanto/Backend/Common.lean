@@ -331,7 +331,7 @@ are classified here all the same, and Rust never emits them. -/
 def primRule (op : String) : Option PrimRule :=
   match op with
   -- result is the type of an argument
-  | "panic" | "array_to_list_aux" | "map_filter" | "set_filter" | "&lam" => some (.arg 1)
+  | "panic" | "map_filter" | "set_filter" | "&lam" => some (.arg 1)
   | "panic_unless" => some (.arg 2)
   | "&keep"
   | "array_to_list" | "list_reverse" | "list_erase_idx" | "array_set" | "array_push"
@@ -346,7 +346,7 @@ def primRule (op : String) : Option PrimRule :=
   -- untyped literal tail or default)
   | "list_foldl" | "list_foldr" | "array_foldl" => some (.argOrFnRet 1 0)
   | "list_append" | "list_append_owned" | "list_filter" | "array_filter" | "list_take"
-  | "list_dropn" => some (.argOrArg 1 0)
+  | "list_dropn" | "array_to_list_aux" => some (.argOrArg 1 0)
   | "list_cons" => some (.cons 1 0)
   | "option_get_d" => some (.argOrOptInner 1 0)
   -- result is an element type (a list's or array's)
