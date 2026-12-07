@@ -91,6 +91,12 @@ within the noise of the measurement.
 | `nat_pow`, `nat_repr`, `int_repr` | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | — | |
 | `n53_{add,sub,mul,div,mod,min,max,eq,lt,le,lit,of_nat,to_nat,to_i53}`, `i53_{add,sub,mul,div,mod,min,max,neg,eq,lt,le,lit,of_int,of_nat,to_int,to_n53}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `uint{8,16,32,64}_{add,sub,mul,div,mod,and,or,xor,shl,shr,not,eq,lt,le,to_nat,of_nat}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `float_{add,sub,mul,div,neg,eq,lt,le,is_nan,is_inf,is_finite,floor,ceil,round,abs,min,max,sqrt}`, `float_of_bits`, `float_to_bits`, `float_from_uint{8,16,32,64}`, `float_from_int{8,16,32,64}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `float_pow` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `float_of_nat`, `float_of_int` | O(1) on a word, O(digits) on a big one | the same | the same | the same | the same | the same | the same | — | |
+| `float_to_uint{8,16,32,64}`, `float_to_int{8,16,32,64}` (truncate toward zero with clamping) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `float_to_string` (C `%f`: six decimals of the exact binary value, ties to even; the runtime computes the decimal expansion exactly) | O(1) in Lean (C `%f`), O(digits) printed in the runtimes (a big value prints hundreds of digits) | the runtimes' | same | same | same | same | same | — | |
+| `float_of_scientific` (literals and `Float.ofScientific`; the fast path is one arithmetic op, the slow path a correctly rounded decimal parse) | O(1) fast, O(digits) slow | O(1) fast, O(digits) slow (a parse) | same | same | same | same | same | — | |
 | `bool_{and,or,not,eq}`, `char_{eq,lt,le,of_nat,to_nat,val}`, `enum_eq`, `prod_{mk,fst,snd}`, `except_{ok,error}`, `go_{err,is_error,value}`, `panic`, `panic_unless` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `option_{none,some,some_boxed,is_some,is_none,get_d,get_d_boxed}`, `option_map`, `option_map_boxed_{in,out,both}` | O(1) (+ the function) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `stack_{new,push,top,pop}` (the frames of a recursive function made a loop, Leanto/Unrecurse.lean and Leanto/Machine.lean), `stack_take` (Rust: a top read and popped at once, moved out instead of cloned) | O(1) (the call stack) | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | O(1), in place | — | |
