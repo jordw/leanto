@@ -351,6 +351,11 @@ partial def reduceClassApp (e : Expr) (fuel : Nat := 32) : MetaM Expr := do
       return e
   if c.getString!.startsWith "inst" && isUserModule env c && args.isEmpty then
     return e
+  -- Keep bare `Inhabited` dictionary values as function calls rather than unfolding
+  -- to untyped `Inhabited.mk ...` (which breaks Go's `list_get_bang` type inference);
+  -- `Inhabited.default inst` still reduces via the `.proj` branch above.
+  if c.getString!.startsWith "instInhabited" || c.getString!.endsWith "instInhabited" then
+    return e
   if let some ci := env.find? c then
     if let some val := ci.value? then
       let val := val.instantiateLevelParams ci.levelParams fn.constLevels!
@@ -1828,6 +1833,60 @@ private partial def substFieldExpr (base field rep : String) : Leanto.IR.Expr �
     else .lambda ps r (Leanto.IR.mapExprs (substFieldExpr base field rep) b)
   | e => e
 
+/-- Inside the `cons head tail` arm of `match xs with | cons head tail => body`,
+replace `list_cons head tail` (emitted by Lean's fallback pattern arms like
+`| ' ' :: t => ... | xs => xs`) with `xs` on paths before `xs`/`head`/`tail` are
+reassigned, so `cursorize` produces an O(1) slice (`list_drop xs i`) instead of
+re-copying `[head, *xs.drop(i + 1)]` (fixes O(n²) in `perf.parserRest`). -/
+private partial def reuseConsExpr (scVar hnm tnm : String) : Leanto.IR.Expr → Leanto.IR.Expr
+  | .prim "list_cons" [.var h, .var t] =>
+    if h == hnm && t == tnm then .var scVar else .prim "list_cons" [.var h, .var t]
+  | .prim op as => .prim op (as.map (reuseConsExpr scVar hnm tnm))
+  | .call fn as => .call fn (as.map (reuseConsExpr scVar hnm tnm))
+  | .apply fn as => .apply (reuseConsExpr scVar hnm tnm fn) (as.map (reuseConsExpr scVar hnm tnm))
+  | .field e f => .field (reuseConsExpr scVar hnm tnm e) f
+  | .construct t c as => .construct t c (as.map fun (n, e) => (n, reuseConsExpr scVar hnm tnm e))
+  | e => e
+
+private partial def reuseConsScrut (scVar hnm tnm : String) : List Stmt → List Stmt
+  | [] => []
+  | .let_ n t e :: rest => .let_ n t (reuseConsExpr scVar hnm tnm e) :: reuseConsScrut scVar hnm tnm rest
+  | .var_ n t e :: rest => .var_ n t (reuseConsExpr scVar hnm tnm e) :: reuseConsScrut scVar hnm tnm rest
+  | .return_ e :: rest => .return_ (reuseConsExpr scVar hnm tnm e) :: rest
+  | .assign ts :: rest =>
+    let ts' := ts.map fun (n, e) => (n, reuseConsExpr scVar hnm tnm e)
+    let clobbers := ts.any fun (n, _) => n == scVar || n == hnm || n == tnm
+    .assign ts' :: (if clobbers then rest else reuseConsScrut scVar hnm tnm rest)
+  | .if_ c t e :: rest =>
+    let clobbers := t.any (stmtAssignsVar scVar) || e.any (stmtAssignsVar scVar)
+    .if_ (reuseConsExpr scVar hnm tnm c) (reuseConsScrut scVar hnm tnm t) (reuseConsScrut scVar hnm tnm e) ::
+      (if clobbers then rest else reuseConsScrut scVar hnm tnm rest)
+  | .match_ sc ty arms d :: rest =>
+    let clobbers := arms.any (fun | .mk _ _ ab => ab.any (stmtAssignsVar scVar)) ||
+      (d.map (·.any (stmtAssignsVar scVar))).getD false
+    .match_ (reuseConsExpr scVar hnm tnm sc) ty
+      (arms.map fun | .mk c bs ab => .mk c bs (reuseConsScrut scVar hnm tnm ab))
+      (d.map (reuseConsScrut scVar hnm tnm)) ::
+      (if clobbers then rest else reuseConsScrut scVar hnm tnm rest)
+  | .loop b :: rest =>
+    if b.any (stmtAssignsVar scVar) then .loop b :: rest
+    else .loop (reuseConsScrut scVar hnm tnm b) :: reuseConsScrut scVar hnm tnm rest
+  | st :: rest => st :: reuseConsScrut scVar hnm tnm rest
+
+private partial def reuseListCons : List Stmt → List Stmt
+  | [] => []
+  | .match_ (.var scVar) ty arms d :: rest =>
+    let arms' := arms.map fun
+      | .mk "cons" [("head", hnm), ("tail", tnm)] ab =>
+        .mk "cons" [("head", hnm), ("tail", tnm)] (reuseListCons (reuseConsScrut scVar hnm tnm ab))
+      | .mk c bs ab => .mk c bs (reuseListCons ab)
+    .match_ (.var scVar) ty arms' (d.map reuseListCons) :: reuseListCons rest
+  | .match_ sc ty arms d :: rest =>
+    .match_ sc ty (arms.map fun | .mk c bs ab => .mk c bs (reuseListCons ab)) (d.map reuseListCons) :: reuseListCons rest
+  | .if_ c t e :: rest => .if_ c (reuseListCons t) (reuseListCons e) :: reuseListCons rest
+  | .loop b :: rest => .loop (reuseListCons b) :: reuseListCons rest
+  | st :: rest => st :: reuseListCons rest
+
 /-- Common-subexpression reuse for `let x := base.field` (from Lean's struct update
 `let __src := b.st; { __src with log := b.st.log.push i }`), rewriting later `base.field`
 reads to `x` so `Leanto.IR.Own` sees no alias between `x` and `base.field`. -/
@@ -1874,7 +1933,7 @@ partial def walkFnParams (n src : Name) (exported hasInst noLoop plain : Bool)
     let ret ← tyOfExpr body
     let irBody ← withReader (fun c => { c with selfParams := vps.map (·.1), noLoop }) (lowerTo body .ret)
     let st ← get
-    let irBody := cseFieldLets irBody
+    let irBody := cseFieldLets (reuseListCons irBody)
     let irBody := Leanto.IR.inlineTemps st.temps (Leanto.IR.simpBool (Leanto.IR.inlineTemps st.temps irBody))
     let irBody := Leanto.IR.dropDead (Leanto.IR.mapExprs Leanto.IR.dropUnitStoresE irBody)
     let irBody := if st.loops then Leanto.IR.cursorize vps st.used [.loop irBody] else irBody
