@@ -375,7 +375,6 @@ def binOps : List (String × String × Nat × Bool) := [
   ("nat_lt", "<", 10, true), ("nat_le", "<=", 10, true),
   ("int_add", "+", 14, false), ("int_sub", "-", 14, false), ("int_mul", "*", 15, false),
   ("int_lt", "<", 10, true), ("int_le", "<=", 10, true),
-  ("float_add", "+", 14, false), ("float_sub", "-", 14, false), ("float_mul", "*", 15, false), ("float_div", "/", 15, false),
   ("float_eq", "==", 9, true), ("float_lt", "<", 10, true), ("float_le", "<=", 10, true),
   ("bool_and", "&&", 8, false), ("bool_or", "||", 7, false),
   ("list_append", "+", 14, false), ("nat_shr", ">>", 13, true), ("nat_shl", "<<", 13, true)]
@@ -587,9 +586,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
     -- `-(-a)`, not `--a`
     let s ← expr a 16
     return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 16)
-  | "float_neg", [a] =>
-    let s ← expr a 16
-    return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 16)
+  | "float_neg", [a] => return (s!"{← rt "float_neg"}({← expr a 1})", 19)
   | "int_of_nat", [a] => exprP a
   | "int_to_nat", [a] => return (s!"{← rt "int_to_nat"}({← expr a 1})", 19)
   | "int_nat_abs", [a] => return (s!"{← expr a 19}.abs", 19)

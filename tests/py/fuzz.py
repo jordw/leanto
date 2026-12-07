@@ -35,6 +35,7 @@ PROBES: dict[str, Callable[[str], Callable[[], str]]] = {
     "echoRec": probe(F.rec_codec, F.echo_rec, F.rec_codec),
     "echoTree": probe(F.tree_in_codec, F.echo_tree, F.tree_in_codec),
     "treeSummary": probe(F.tree_in_codec, F.tree_summary, F.tree_stats_codec),
+    "floatProbe": probe(F.float_in_codec, F.float_probe, F.float_out_codec),
 }
 
 

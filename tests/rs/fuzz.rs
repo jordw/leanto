@@ -61,6 +61,7 @@ fn probes() -> Vec<(&'static str, Probe)> {
         ("echoRec", probe(f::rec_codec(), f::echo_rec, f::rec_codec())),
         ("echoTree", probe(f::tree_in_codec(), f::echo_tree, f::tree_in_codec())),
         ("treeSummary", probe(f::tree_in_codec(), f::tree_summary, f::tree_stats_codec())),
+        ("floatProbe", probe(f::float_in_codec(), f::float_probe, f::float_out_codec())),
     ]
 }
 

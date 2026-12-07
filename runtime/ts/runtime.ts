@@ -2441,8 +2441,31 @@ export function floatOfScientific(m: bigint, s: boolean, e: bigint): number {
 /** `Float.round`: nearest integer, half away from zero (C `round`); JS's
 `Math.round` rounds half toward `+∞` (`Math.round(-2.5)` is `-2`). */
 export function floatRound(x: number): number {
+  // `|x| ≥ 2^52` is already an integer: `|x| + 0.5` would round up a ulp
+  if (!Number.isFinite(x) || Math.abs(x) >= 4503599627370496) return x;
   return Math.sign(x) * Math.floor(Math.abs(x) + 0.5);
 }
+
+/** The NaN every operation produces: Lean's `Float` has one `NaN` (its model
+canonicalises; the host's sign-flipping `-NaN` would differ). */
+export const floatNaN = floatFromBits(0x7ff8000000000000n);
+
+/** `Float.neg`: the sign is flipped, except a `NaN` keeps its canonical bits
+(Lean's). */
+export function floatNeg(x: number): number {
+  return Number.isNaN(x) ? floatNaN : -x;
+}
+
+// The arithmetic ops: a `NaN` result is the one canonical NaN, whatever the
+// operands' signs and payloads (Lean's `Float` has one `NaN`; a host's
+// `NaN / -0` would flip its sign).
+function canon(x: number): number {
+  return Number.isNaN(x) ? floatNaN : x;
+}
+export const floatAdd = (a: number, b: number): number => canon(a + b);
+export const floatSub = (a: number, b: number): number => canon(a - b);
+export const floatMul = (a: number, b: number): number => canon(a * b);
+export const floatDiv = (a: number, b: number): number => canon(a / b);
 
 /** `Float.pow`: C `pow`. JS's `Math.pow` differs on `±1` with a `±Inf` or
 `NaN` exponent (`Math.pow(-1, Infinity)` and `Math.pow(1, NaN)` are `NaN`;

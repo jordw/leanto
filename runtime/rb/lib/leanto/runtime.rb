@@ -1702,6 +1702,29 @@ module Leanto
       end
     end
 
+    # The arithmetic ops: a `NaN` result is the one canonical `NaN`, whatever
+    # the operands' signs and payloads (Lean's `Float` has one `NaN`; `nan / -0`
+    # would flip its sign).
+    def self.float_add(a, b)
+      r = a + b
+      r.nan? ? Float::NAN : r
+    end
+
+    def self.float_sub(a, b)
+      r = a - b
+      r.nan? ? Float::NAN : r
+    end
+
+    def self.float_mul(a, b)
+      r = a * b
+      r.nan? ? Float::NAN : r
+    end
+
+    def self.float_div(a, b)
+      r = a / b
+      r.nan? ? Float::NAN : r
+    end
+
     # `Float.minimum`/`Float.maximum`: `NaN` propagates, `-0 < +0`. Ruby's
     # `[x, y].min` (=`<=>`) raises on `NaN`; these follow IEEE 754-2019.
     def self.float_min(a, b)
@@ -1728,8 +1751,13 @@ module Leanto
     def self.float_floor(x) = finite_round(x, :floor)
     def self.float_ceil(x) = finite_round(x, :ceil)
     # C `round`: half away from zero (Ruby's `Float#round` does that too,
-    # for a finite value).
-    def self.float_round(x) = finite_round(x, :round)
+    # for a finite value; it returns an Integer, so `-0.0` keeps its sign).
+    def self.float_round(x)
+      return x if x.nan? || x.infinite? || x.zero?
+      return -0.0 if x.negative? && x.round.zero? # `round (-0.5, 0)` is `-0`
+
+      x.round.to_f
+    end
     def self.float_trunc(x) = finite_round(x, :truncate)
     def self.finite_round(x, m)
       return x if x.nan? || x.infinite? || x.zero?
@@ -1737,7 +1765,15 @@ module Leanto
       x.public_send(m).to_f
     end
     def self.float_abs(x) = x.abs
-    def self.float_sqrt(x) = x.negative? ? Float::NAN : Math.sqrt(x)
+    def self.float_sqrt(x)
+      return x if x.zero? # `sqrt (-0.0)` is `-0.0`
+      return Float::NAN if x.negative?
+
+      Math.sqrt(x)
+    end
+    # `Float.neg`: the sign is flipped, except a `NaN`, which keeps its
+    # canonical bits (Lean's `Float` has one `NaN`).
+    def self.float_neg(x) = x.nan? ? Float::NAN : -x
     def self.float_is_nan(x) = x.nan?
     def self.float_is_inf(x) = x.infinite? != nil
     def self.float_is_finite(x) = x.finite?

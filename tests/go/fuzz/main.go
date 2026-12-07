@@ -47,6 +47,7 @@ var probes = map[string]probe{
 	"echoRec":     mk(fuzz.RecCodec(), fuzz.EchoRec, fuzz.RecCodec()),
 	"echoTree":    mk(fuzz.TreeInCodec(), fuzz.EchoTree, fuzz.TreeInCodec()),
 	"treeSummary": mk(fuzz.TreeInCodec(), fuzz.TreeSummary, fuzz.TreeStatsCodec()),
+	"floatProbe":  mk(fuzz.FloatInCodec(), fuzz.FloatProbe, fuzz.FloatOutCodec()),
 }
 
 func clip(s string) string {

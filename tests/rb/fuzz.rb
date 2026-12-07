@@ -25,7 +25,8 @@ PROBES = {
   "aliasProbe" => [F.alias_in_codec, F.method(:alias_probe), F.mach_codec],
   "echoRec" => [F.rec_codec, F.method(:echo_rec), F.rec_codec],
   "echoTree" => [F.tree_in_codec, F.method(:echo_tree), F.tree_in_codec],
-  "treeSummary" => [F.tree_in_codec, F.method(:tree_summary), F.tree_stats_codec]
+  "treeSummary" => [F.tree_in_codec, F.method(:tree_summary), F.tree_stats_codec],
+  "floatProbe" => [F.float_in_codec, F.method(:float_probe), F.float_out_codec]
 }.freeze
 
 # Error messages may quote invalid UTF-8 (a parser's cut-off excerpt).

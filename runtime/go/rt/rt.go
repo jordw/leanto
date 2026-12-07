@@ -2261,8 +2261,9 @@ func FloatOfScientific(m Nat, s bool, e Nat) float64 {
 }
 
 // FloatRound is Float.round: nearest integer, half away from zero (C round).
+// |x| ≥ 2^52 is already an integer: |x| + 0.5 would round up a ulp.
 func FloatRound(x float64) float64 {
-	if math.IsNaN(x) || math.IsInf(x, 0) || x == 0 {
+	if math.IsNaN(x) || math.IsInf(x, 0) || x == 0 || math.Abs(x) >= 4503599627370496 {
 		return x
 	}
 	return math.Copysign(math.Floor(math.Abs(x)+0.5), x)
@@ -2271,6 +2272,21 @@ func FloatRound(x float64) float64 {
 // FloatFloor/FloatCeil, C's.
 func FloatFloor(x float64) float64 { return math.Floor(x) }
 func FloatCeil(x float64) float64  { return math.Ceil(x) }
+
+// FloatAdd/FloatSub/FloatMul/FloatDiv: the arithmetic; a NaN result is
+// Lean's one canonical NaN, whatever the operands' signs and payloads
+// (`nan / -0` would flip its sign).
+func floatCanon(r float64) float64 {
+	if math.IsNaN(r) {
+		return math.Float64frombits(0x7ff8000000000000)
+	}
+	return r
+}
+
+func FloatAdd(a, b float64) float64 { return floatCanon(a + b) }
+func FloatSub(a, b float64) float64 { return floatCanon(a - b) }
+func FloatMul(a, b float64) float64 { return floatCanon(a * b) }
+func FloatDiv(a, b float64) float64 { return floatCanon(a / b) }
 
 // FloatMin/FloatMax: IEEE 754-2019 minimum/maximum (NaN propagates,
 // -0 < +0) — Go's math.Min/Math.Max already are.
@@ -2284,8 +2300,14 @@ func FloatPow(x, y float64) float64 { return math.Pow(x, y) }
 func FloatAbs(x float64) float64  { return math.Abs(x) }
 func FloatSqrt(x float64) float64 { return math.Sqrt(x) }
 
-// FloatNeg.
-func FloatNeg(x float64) float64 { return -x }
+// FloatNeg is Float.neg: the sign is flipped, except a NaN, which keeps its
+// canonical bits (Lean's Float has one NaN; `math.NaN`'s bits are not them).
+func FloatNeg(x float64) float64 {
+	if math.IsNaN(x) {
+		return math.Float64frombits(0x7ff8000000000000)
+	}
+	return -x
+}
 
 // FloatIsNaN/FloatIsInf/FloatIsFinite.
 func FloatIsNaN(x float64) bool { return math.IsNaN(x) }

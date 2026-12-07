@@ -38,6 +38,7 @@ const probes: Record<string, Probe> = {
   echoRec: probe(C.RecCodec, F.echoRec, C.RecCodec),
   echoTree: probe(C.TreeInCodec, F.echoTree, C.TreeInCodec),
   treeSummary: probe(C.TreeInCodec, F.treeSummary, C.TreeStatsCodec),
+  floatProbe: probe(C.FloatInCodec, F.floatProbe, C.FloatOutCodec),
 };
 
 function errText(e: unknown): string {

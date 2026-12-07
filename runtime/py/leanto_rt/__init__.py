@@ -2963,8 +2963,9 @@ def float_trunc(x: float) -> float:
 
 def float_round(x: float) -> float:
     """`Float.round`: nearest integer, half away from zero (C `round`);
-    Python's `round` is banker's (half to even)."""
-    if math.isnan(x) or math.isinf(x) or x == 0:
+    Python's `round` is banker's (half to even). `|x| ≥ 2^52` is already an
+    integer: `|x| + 0.5` would round up a ulp."""
+    if math.isnan(x) or math.isinf(x) or x == 0 or abs(x) >= 1 << 52:
         return x
     return math.copysign(math.floor(abs(x) + 0.5), x)
 
@@ -2980,7 +2981,9 @@ def float_sqrt(x: float) -> float:
 
 
 def float_neg(x: float) -> float:
-    return -x
+    """`Float.neg`: the sign is flipped, except a `NaN`, which keeps its
+    canonical bits (`math.nan`; Lean's `Float` has one `NaN`)."""
+    return math.nan if math.isnan(x) else -x
 
 
 def float_min(a: float, b: float) -> float:
@@ -3023,23 +3026,32 @@ def float_pow(x: float, y: float) -> float:
         return -r if x < 0 and y % 2 == 1 else r
 
 
+def _canon(x: float) -> float:
+    # a `NaN` result is Lean's one canonical `NaN`, whatever the operands'
+    # signs and payloads (`nan / -0` would flip its sign)
+    return math.nan if math.isnan(x) else x
+
+
 def float_add(a: float, b: float) -> float:
-    return a + b
+    return _canon(a + b)
 
 
 def float_sub(a: float, b: float) -> float:
-    return a - b
+    return _canon(a - b)
 
 
 def float_mul(a: float, b: float) -> float:
-    return a * b
+    return _canon(a * b)
 
 
 def float_div(a: float, b: float) -> float:
     """`Float.div`: IEEE division by zero (Python's `/` raises
-    `ZeroDivisionError`; C's gives `±Inf`, or `NaN` for `0/0`)."""
+    `ZeroDivisionError`; C's gives `±Inf`, or `NaN` for `0/0` and for a
+    `NaN` dividend)."""
+    if math.isnan(a):
+        return math.nan
     if b != 0:
-        return a / b
+        return _canon(a / b)
     if a == 0:
         return math.nan
     r = math.copysign(math.inf, a)

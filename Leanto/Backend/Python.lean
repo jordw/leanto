@@ -331,8 +331,8 @@ def binOps : List (String × String × Nat × Bool) := [
   ("string_push", "+", 11, false),
   ("int_add", "+", 11, false), ("int_sub", "-", 11, false), ("int_mul", "*", 12, false),
   ("int_lt", "<", 6, true), ("int_le", "<=", 6, true),
-  ("float_add", "+", 11, false), ("float_sub", "-", 11, false), ("float_mul", "*", 12, false),
-  -- `float_div` is a runtime call: Python's `/` raises on a zero divisor
+  -- `float_add`..`float_div` are runtime calls (Python's `/` raises on a
+  -- zero divisor, and a NaN result must be Lean's one canonical NaN)
   ("float_eq", "==", 6, true), ("float_lt", "<", 6, true), ("float_le", "<=", 6, true),
   ("bool_and", "and", 4, false), ("bool_or", "or", 3, false),
   ("nat_shr", ">>", 10, false), ("nat_shl", "<<", 10, false)]

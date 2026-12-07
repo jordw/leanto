@@ -28,6 +28,8 @@ deriving instance Inhabited for Tree, Shape, Color, Key, MapOp
 deriving instance EncodeJson for NatOut, IntOut, U8Out, U16Out, U32Out, U64Out, UOut, OptOut, CharOut,
   StrOut, ListOut, Key, MapOut, Mach, Shape, Color, Tree, Rec, TreeIn, Text, TreeStats
 deriving instance EncodeJson for NatIn, IntIn, UIn, OptIn, CharIn, StrIn, OpIn, ListIn, MapOp, MapIn, AliasIn
+deriving instance Inhabited for FloatIn
+deriving instance EncodeJson for FloatIn, FloatOut
 
 /-! ## Random numbers: splitmix64 -/
 
@@ -635,13 +637,20 @@ def genNumStr (size : Nat) : G String := do
   | 1 => return String.join (← listOf (← below 6) (pick ["0", "1", "9", "_", "-", "+", " ", "١", "e", "."]))
   | _ => return toString (← genNat size)
 
-def kinds : List String := ["nat", "int", "uint", "opt", "char", "str", "strs", "pos", "cases", "list", "map",
+/-- A random `Float`: every bit pattern, so `±Inf`, every NaN, `±0`,
+subnormals and ties are always represented (`Float.ofBits`). -/
+def genFloat (_size : Nat) : G Float := do
+  return Float.ofBits (UInt64.ofNat (← genUN 64))
+
+def kinds : List String := ["nat", "int", "uint", "float", "opt", "char", "str", "strs", "pos", "cases", "list", "map",
   "alias", "rec", "tree", "bad", "deep"]
 
 def genCase (kind : String) (size : Nat) : G Case := do
   match kind with
   | "nat" => return okCase "natProbe" ({ a := (← genNat size), b := (← genNat size), k := (← genNat size)} : NatIn) natProbe
   | "int" => return okCase "intProbe" ({ a := (← genInt size), b := (← genInt size), k := (← genNat size)} : IntIn) intProbe
+  | "float" =>
+    return okCase "floatProbe" ({ a := (← genFloat size), b := (← genFloat size) } : FloatIn) floatProbe
   | "uint" =>
     let a8 ← genUN 8; let b8 ← genUN 8; let a16 ← genUN 16; let b16 ← genUN 16
     let a32 ← genUN 32; let b32 ← genUN 32; let a64 ← genUN 64; let b64 ← genUN 64

@@ -3639,6 +3639,43 @@ pub fn float_to_string(x: f64) -> String {
     format!("{}{}.{}", if neg { "-" } else { "" }, a, b)
 }
 
+/// `Float.neg`: the sign is flipped, except a NaN, which keeps its canonical
+/// bits (Lean's `Float` has one NaN).
+pub fn float_neg(x: f64) -> f64 {
+    if x.is_nan() {
+        f64::from_bits(0x7ff8000000000000)
+    } else {
+        -x
+    }
+}
+
+#[inline]
+fn canon_nan(r: f64) -> f64 {
+    if r.is_nan() {
+        f64::from_bits(0x7ff8000000000000)
+    } else {
+        r
+    }
+}
+
+/// The arithmetic: a NaN result is Lean's one canonical NaN, whatever the
+/// operands' signs and payloads (`nan / -0` would flip its sign).
+pub fn float_add(a: f64, b: f64) -> f64 {
+    canon_nan(a + b)
+}
+
+pub fn float_sub(a: f64, b: f64) -> f64 {
+    canon_nan(a - b)
+}
+
+pub fn float_mul(a: f64, b: f64) -> f64 {
+    canon_nan(a * b)
+}
+
+pub fn float_div(a: f64, b: f64) -> f64 {
+    canon_nan(a / b)
+}
+
 /// `Float.minimum`/`Float.maximum`: IEEE 754-2019 (NaN propagates,
 /// `-0 < +0`). Rust's `f64::min`/`max` return the non-NaN operand instead.
 pub fn float_min(a: f64, b: f64) -> f64 {

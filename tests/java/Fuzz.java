@@ -9,6 +9,8 @@
 import fixtures.Fuzz.AliasIn;
 import fixtures.Fuzz.CharIn;
 import fixtures.Fuzz.CharOut;
+import fixtures.Fuzz.FloatIn;
+import fixtures.Fuzz.FloatOut;
 import fixtures.Fuzz.FuzzCase;
 import fixtures.Fuzz.FuzzResult;
 import fixtures.Fuzz.IntIn;
@@ -76,6 +78,7 @@ final class Fuzz {
     PROBES.put("echoRec", probe(Rec.CODEC, fixtures.Fuzz::echoRec, Rec.CODEC));
     PROBES.put("echoTree", probe(TreeIn.CODEC, fixtures.Fuzz::echoTree, TreeIn.CODEC));
     PROBES.put("treeSummary", probe(TreeIn.CODEC, fixtures.Fuzz::treeSummary, TreeStats.CODEC));
+    PROBES.put("floatProbe", probe(FloatIn.CODEC, fixtures.Fuzz::floatProbe, FloatOut.CODEC));
   }
 
   private static String errText(Throwable e) {

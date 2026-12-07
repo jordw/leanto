@@ -1042,6 +1042,16 @@ partial def unify (s : List (String × Ty)) : Ty → Ty → List (String × Ty)
   | .named n as, .named m bs => if n == m then (as.zip bs).foldl (fun s (a, b) => unify s a b) s else s
   | _, _ => s
 
+/-- Does `t` contain a `Float` (`f64`), anywhere (`Float` fields break the
+derived `Eq`/`Ord`/`Hash`, which `f64` does not have)? -/
+def hasFloat : Ty → Bool
+  | .float => true
+  | .list t | .array t | .option t => hasFloat t
+  | .except a b | .prod a b | .map a b => hasFloat a || hasFloat b
+  | .named _ as => as.any hasFloat
+  | .fn as r => as.any hasFloat || hasFloat r
+  | _ => false
+
 partial def hasVar : Ty → Bool
   | .var _ => true
   | .list t | .array t | .option t => hasVar t
@@ -1780,17 +1790,24 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "int_of_nat", [a] => return (s!"{← useRt "Int"}::from({← v a Ty.nat})", 19)
   | "int_to_nat", [a] => return (s!"{← pl a}.to_nat()", 19)
   | "int_nat_abs", [a] => return (s!"{← pl a}.nat_abs()", 19)
-  | "float_add", [a, b] => arith "+" 14 .float a b
-  | "float_sub", [a, b] => arith "-" 14 .float a b
-  | "float_mul", [a, b] => arith "*" 15 .float a b
-  | "float_div", [a, b] => arith "/" 15 .float a b
+  | "float_add", [a, b] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_add({← v a Ty.float}, {← v b Ty.float})", 19)
+  | "float_sub", [a, b] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_sub({← v a Ty.float}, {← v b Ty.float})", 19)
+  | "float_mul", [a, b] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_mul({← v a Ty.float}, {← v b Ty.float})", 19)
+  | "float_div", [a, b] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_div({← v a Ty.float}, {← v b Ty.float})", 19)
   | "float_eq", [a, b] => cmpOp "==" (some .float) a b
   | "float_lt", [a, b] => cmpOp "<" (some .float) a b
   | "float_le", [a, b] => cmpOp "<=" (some .float) a b
-  | "float_neg", [a] =>
-    -- `-(-a)`, not `--a` (clippy's `double_neg`)
-    let s ← useE a .opnd Ty.float 17
-    return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 17)
+  | "float_neg", [a] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_neg({← v a Ty.float})", 19)
   | "float_floor", [a] => return (s!"{← v a Ty.float}.floor()", 19)
   | "float_ceil", [a] => return (s!"{← v a Ty.float}.ceil()", 19)
   | "float_round", [a] => return (s!"{← v a Ty.float}.round()", 19)
@@ -2505,12 +2522,15 @@ def lackedTraits (all : List TypeDecl) (traits : Std.HashMap (Name × String) (O
     changed := false
     for d in all do
       let fields := d.fieldTys.flatMap Ty.names
+      -- a `Float` field: `f64` has no `Eq`/`Ord`/`Hash` (Lean's `Float` has
+      -- a `BEq`, but no lawful `Ord`/`Hash` for the type to build on)
+      let float := d.fieldTys.any hasFloat
       for (cls, tr) in traitOfClass do
         if lacks.contains (d.name, tr) then continue
         let fieldLack := fields.any fun u => lacks.contains (u, tr)
         -- a hand-written `==`, hash or order needs nothing of the fields
         let needsFields := !own d.name cls
-        if (tr != "Eq" && lacks.contains (d.name, "Eq")) || (fieldLack && needsFields) then
+        if float || (tr != "Eq" && lacks.contains (d.name, "Eq")) || (fieldLack && needsFields) then
           lacks := lacks.insert (d.name, tr)
           changed := true
   return lacks

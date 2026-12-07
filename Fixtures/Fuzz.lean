@@ -38,6 +38,49 @@ open Std
   kind : String
   text : String
 
+/-! ## `Float` -/
+
+/-- Two `Float`s, every bit pattern equally likely (the generator uses
+`Float.ofBits`), so the edges are always exercised: `±Inf`, every NaN,
+`±0`, subnormals, ties. -/
+@[leanto] structure FloatIn where
+  a : Float
+  b : Float
+
+@[leanto] structure FloatOut where
+  add : Float
+  sub : Float
+  mul : Float
+  div : Float
+  neg : Float
+  min : Float
+  max : Float
+  eq : Bool
+  lt : Bool
+  le : Bool
+  isNan : Bool
+  isInf : Bool
+  isFinite : Bool
+  floor : Float
+  round : Float
+  abs : Float
+  sqrt : Float
+  toU64 : UInt64
+  toU16 : UInt16
+  toU8 : UInt8
+  bits : UInt64
+  str : String
+
+@[leanto] def floatProbe (x : FloatIn) : FloatOut :=
+  { add := x.a + x.b, sub := x.a - x.b, mul := x.a * x.b, div := x.a / x.b,
+    neg := -x.a, min := min x.a x.b, max := max x.a x.b,
+    eq := x.a == x.b, lt := x.a < x.b, le := x.a ≤ x.b,
+    isNan := x.a.isNaN, isInf := x.a.isInf, isFinite := x.a.isFinite,
+    floor := Float.floor x.a, round := Float.round x.a, abs := Float.abs x.a,
+    sqrt := Float.sqrt x.a,
+    toU64 := Float.toUInt64 x.a, toU16 := Float.toUInt16 x.a, toU8 := Float.toUInt8 x.a,
+    bits := Float.toBits x.a, str := Float.toString x.a }
+
 /-! ## `Nat` -/
 
 @[leanto] structure NatIn where

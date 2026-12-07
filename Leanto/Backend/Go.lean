@@ -827,14 +827,17 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     ("nat_lor", "Or"), ("nat_xor", "Xor")]
   let intM : List (String × String) := [("int_add", "Add"), ("int_sub", "Sub"), ("int_mul", "Mul"),
     ("int_div", "Div"), ("int_mod", "Mod"), ("int_lt", "Lt"), ("int_le", "Le")]
-  let floatM : List (String × String) := [("float_add", "+"), ("float_sub", "-"), ("float_mul", "*"),
-    ("float_div", "/"), ("float_lt", "<"), ("float_le", "<=")]
+  let floatM : List (String × String) := [("float_lt", "<"), ("float_le", "<=")]
   if let some (_, m) := natM.find? (·.1 == op) then
     if let [l, r] := as then return ← numOp .nat m l r
   if let some (_, m) := intM.find? (·.1 == op) then
     if let [l, r] := as then return ← numOp .int m l r
   if let some (_, m) := floatM.find? (·.1 == op) then
     if let [l, r] := as then return ← floatOp m l r
+  -- `float_add`..`float_div` are `rt.FloatAdd`..: a NaN result must be
+  -- Lean's one canonical NaN (`FloatDiv` of `a/±0` gives `±Inf`)
+  if (["float_add", "float_sub", "float_mul", "float_div"].contains op) && (as.length == 2) then
+    return ← rtCall (String.join ((op.splitOn "_").map String.capitalize)) [← gexpr as[0]! (some .float), ← gexpr as[1]! (some .float)]
   if let some t := eqTy op then
     if let [l, r] := as then return ← eqOp t l r false
   let elemT (xs : IR.Expr) : Option Ty := (elemOf exp).orElse fun _ => elemOf (s xs)

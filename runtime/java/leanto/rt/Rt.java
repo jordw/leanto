@@ -1806,7 +1806,8 @@ public final class Rt {
   /** {@code Float.round}: nearest integer, half away from zero (C {@code round}); Java's
    * {@code Math.round} rounds half toward {@code +∞} and returns a {@code long}. */
   public static double floatRound(double x) {
-    if (Double.isNaN(x) || Double.isInfinite(x) || x == 0) return x;
+    // `|x| ≥ 2^52` is already an integer: `|x| + 0.5` would round up a ulp
+    if (Double.isNaN(x) || Double.isInfinite(x) || x == 0 || Math.abs(x) >= 4503599627370496.0) return x;
     return Math.copySign(Math.floor(Math.abs(x) + 0.5), x);
   }
 
@@ -1817,6 +1818,34 @@ public final class Rt {
 
   public static double floatCeil(double x) {
     return Math.ceil(x);
+  }
+
+  /** {@code Float.neg}: the sign is flipped, except a {@code NaN}, which keeps its
+   * canonical bits (Lean's {@code Float} has one {@code NaN}). */
+  public static double floatNeg(double x) {
+    return Double.isNaN(x) ? Double.NaN : -x;
+  }
+
+  private static double canonNaN(double r) {
+    return Double.isNaN(r) ? Double.NaN : r;
+  }
+
+  /** The arithmetic: a {@code NaN} result is Lean's one canonical {@code NaN},
+   * whatever the operands' signs and payloads ({@code nan / -0} would flip its sign). */
+  public static double floatAdd(double a, double b) {
+    return canonNaN(a + b);
+  }
+
+  public static double floatSub(double a, double b) {
+    return canonNaN(a - b);
+  }
+
+  public static double floatMul(double a, double b) {
+    return canonNaN(a * b);
+  }
+
+  public static double floatDiv(double a, double b) {
+    return canonNaN(a / b);
   }
 
   /** {@code Float.pow}: C {@code pow}. Java's {@code Math.pow} differs on {@code ±1}
