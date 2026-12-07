@@ -7,6 +7,24 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **One primitive-result-type classification for Go and Rust (2026-12-07).**
+  `Leanto/Backend/Common.lean` now owns the *arg-dependent* primitive-result
+  rules too, not just the constant ones (`constPrimTy`): `primRule` maps each
+  op (`list_foldl`, `list_zip*`, `prod_fst/snd`, `map_*`, `option_*`, `panic`,
+  `&keep`/`&try`/`&lam`, and the Go-only `go_value`/`go_err`/`array_to_list*`,
+  plus the always-`none` `list_nil` group) to a `PrimRule` (arg/elem/fn-ret/
+  option/list/prod/map shapes, with the ≤-arity fallbacks — `list_cons`'s
+  untyped `[]` tail, `list_append`'s, `option_get_d`'s empty default,
+  `list_head_d`'s, the foldl family), and one `primRuleTy` interprets it. Each
+  backend only supplies its argument typing (Go's pure `synth`; Rust's
+  `typeOf`, run over every argument up front and looked up by position —
+  `typeOf` has no state effects, so eager is safe). A pure refactor:
+  byte-identical (`bin/gen-diff 9046a3106`), `bin/test --lang go,rs` passes.
+  **Trap**: `&lam`'s lambda is argument *1* (argument 0 is the capture-prefix
+  string literal), and Rust's `list_cons` falls back to `list` of the head's
+  type when the tail is an untyped `[]`; both were easy to get wrong when
+  folding the tables into one, and both change generated output.
+
 - **Replaced LCNF frontend with public `Lean.Meta`/`Expr` lowering (2026-12-07).**
   `Leanto/Lcnf.lean` and the old `Leanto/Lower/` (which depended on
   `Lean.Compiler.LCNF`, `toDecl`, early passes, and `stored` LCNF fallbacks)
