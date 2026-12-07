@@ -580,12 +580,11 @@ private def lowerCasesOnWith (h : DoHooks) (c : Name) (args : Array Expr)
   | ``Unit | ``PUnit =>
     let (_, alts, extra) := splitArgs 0 1
     cont (← dropIh alts[0]! 0 extra)
-  | ``Bool | ``Decidable =>
-    let numP := if indName == ``Decidable then 1 else 0
-    let (scrut, alts, extra) := splitArgs numP 2
+  | ``Bool =>
+    let (scrut, alts, extra) := splitArgs 0 2
     let (pre, cond) ← h.lowerVal scrut
-    let fBody ← lambdaTelescope alts[0]! fun _ b => cont (mkAppN b extra).headBeta
-    let tBody ← lambdaTelescope alts[1]! fun _ b => cont (mkAppN b extra).headBeta
+    let fBody ← cont (← dropIh alts[0]! 0 extra)
+    let tBody ← cont (← dropIh alts[1]! 0 extra)
     return pre ++ [.if_ cond tBody fBody]
   | ``Nat =>
     let (scrut, alts, extra) := splitArgs 0 2
@@ -633,12 +632,12 @@ private def lowerCasesOnWith (h : DoHooks) (c : Name) (args : Array Expr)
     let (pre, scV) ← h.lowerVal scrut
     let (anm, bnm, bodyS) ← peelTwo alts[0]! aTyExpr aTy bTyExpr bTy 0 extra
     return pre ++ [.let_ anm aTy (.prim "prod_fst" [scV]), .let_ bnm bTy (.prim "prod_snd" [scV])] ++ bodyS
-  | ``Subtype | ``Fin | ``Array | ``Vector =>
-    let numP := if indName == ``Fin || indName == ``Array then 1 else 2
+  | ``Subtype | ``Fin | ``Decidable | ``Array | ``Vector =>
+    let numP := if indName == ``Fin || indName == ``Decidable || indName == ``Array then 1 else 2
     let (scrut, alts, extra) := splitArgs numP 1
     let (pre, scV) ← h.lowerVal scrut
-    let scTyExpr ← inferType scrut
-    let scTy ← ty scTyExpr
+    let scTyExpr ← if indName == ``Decidable then pure (mkConst ``Bool []) else inferType scrut
+    let scTy ← if indName == ``Decidable then pure Ty.bool else ty scTyExpr
     let (vnm, bodyS) ← peelOnePlusProps alts[0]! scTyExpr scTy extra
     return pre ++ [.let_ vnm scTy scV] ++ bodyS
   | _ =>

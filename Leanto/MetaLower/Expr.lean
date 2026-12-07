@@ -319,7 +319,7 @@ partial def reduceClassApp (e : Expr) (fuel : Nat := 32) : MetaM Expr := do
     c == ``NatCast.natCast || c == ``IntCast.intCast ||
     c == `Array.getElem? || c == `Array.getElem! ||
     c == ``decidableGetElem? || c == `decidableGetElem! ||
-    c.getString!.startsWith "inst"
+    (c.getString!.startsWith "inst" && !c.getString!.startsWith "instInhabited")
   if !shouldUnfold then return e
   if isClassProj then
     if let some info := env.getProjectionFnInfo? c then
@@ -970,10 +970,11 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     queueFn target (some (← read).self)
     return some (← applyConst impl lvls args (.call target))
   | ``List.get?Internal =>
-    let impl := ``Leanto.Impl.listGet?
-    let target := (← instCall? impl args).getD impl
-    queueFn target (some (← read).self)
-    return some (← applyConst impl lvls args (.call target))
+    if env.contains ``Leanto.Impl.listGet? then
+      let impl := ``Leanto.Impl.listGet?
+      let target := (← instCall? impl args).getD impl
+      queueFn target (some (← read).self)
+      return some (← applyConst impl lvls args (.call target))
   | ``Std.HashMap.emptyWithCapacity | ``Std.DHashMap.Raw.mk =>
     return some ([], .prim "map_empty" [])
   | ``Std.HashMap.mk | ``Std.HashSet.mk =>
@@ -990,7 +991,36 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         | _, _ => (.lit .unit, .lit .unit)
       let size := Leanto.IR.Expr.prim (if isArray then "array_size" else "list_length") [xs]
       .prim "panic_unless" [.prim "nat_lt" [i, size], .lit (.str msg), .prim op vs]
-    return some (pre, res)
+    -- Bind non-var `inst` / `xs` / `i` so Go knows generic `Inhabited[T]` types and
+    -- `xs`/`i` are evaluated only once inside `panic_unless`.
+    match res with
+    | .prim "panic_unless" [_, msgE, .prim p vs] =>
+      let mut pre := pre
+      let bindIf (nm : Name) (tExpr : Expr) (e : Leanto.IR.Expr) (allowLit : Bool) : FnM (List Stmt × Leanto.IR.Expr) := do
+        if (e matches .var _) || (allowLit && (e matches .lit _)) then return ([], e)
+        let t ← tyOfExpr tExpr
+        let v ← fresh nm (isTemp := false)
+        return ([.let_ v t e], .var v)
+      let (vs', xsE, iE) ← match p, vs with
+        | "list_get_bang", [instE, xsE, iE] =>
+          if args.size >= 4 then
+            let (p0, instE) ← bindIf `inst args[1]! instE false
+            let (p1, xsE) ← bindIf `xs args[2]! xsE false
+            let (p2, iE) ← bindIf `idx args[3]! iE true
+            pre := pre ++ p0 ++ p1 ++ p2
+            pure ([instE, xsE, iE], xsE, iE)
+          else pure (vs, xsE, iE)
+        | _, xsE :: iE :: rest =>
+          if args.size >= 3 then
+            let (p1, xsE) ← bindIf `xs args[1]! xsE false
+            let (p2, iE) ← bindIf `idx args[2]! iE true
+            pre := pre ++ p1 ++ p2
+            pure (xsE :: iE :: rest, xsE, iE)
+          else pure (vs, xsE, iE)
+        | _, _ => pure (vs, .lit .unit, .lit .unit)
+      let size := Leanto.IR.Expr.prim (if isArray then "array_size" else "list_length") [xsE]
+      return some (pre, .prim "panic_unless" [.prim "nat_lt" [iE, size], msgE, .prim p vs'])
+    | _ => return some (pre, res)
   -- Order-blind sinks (`HashSet.ofList`, `List.length`, `List.any`, `List.all`, `List.contains`, `List.elem`, `List.isEmpty`)
   if let some sinkPos := orderBlindSinks.lookup c then
     if let some (_, op, _) := setPrims.find? (·.1 == c) then
@@ -1305,12 +1335,11 @@ partial def lowerCasesOnWith (c : Name) (args : Array Expr) (cont : Expr → FnM
   | ``Unit | ``PUnit =>
     let (_, alts, extra) := splitArgs 0 1
     cont (← finishArm alts[0]! 0 extra)
-  | ``Bool | ``Decidable =>
-    let numP := if indName == ``Decidable then 1 else 0
-    let (scrut, alts, extra) := splitArgs numP 2
+  | ``Bool =>
+    let (scrut, alts, extra) := splitArgs 0 2
     let (pre, cond) ← lowerVal scrut
-    let fBody ← lambdaTelescope alts[0]! fun _ b => cont (mkAppN b extra).headBeta
-    let tBody ← lambdaTelescope alts[1]! fun _ b => cont (mkAppN b extra).headBeta
+    let fBody ← cont (← finishArm alts[0]! 0 extra)
+    let tBody ← cont (← finishArm alts[1]! 0 extra)
     return pre ++ [.if_ cond tBody fBody]
   | ``Nat =>
     let (scrut, alts, extra) := splitArgs 0 2
@@ -1407,20 +1436,21 @@ partial def lowerCasesOnWith (c : Name) (args : Array Expr) (cont : Expr → FnM
             let body ← finishArm ((b.instantiate1 x2).instantiate1 x1) (minorNIh 0 2) extra
             return pre ++ lets ++ (← cont body)
       | _ => cont (← finishArm alts[0]! (minorNIh 0 2) extra)
-  | ``Subtype | ``Fin | ``Vector | ``String.Pos | ``String.Slice.Pos | ``Char | ``Leanto.Nat53 | ``Leanto.Int53 =>
+  | ``Subtype | ``Fin | ``Decidable | ``Vector | ``String.Pos | ``String.Slice.Pos | ``Char | ``Leanto.Nat53 | ``Leanto.Int53 =>
     let numP := match indName with
-      | ``Fin | ``String.Pos | ``String.Slice.Pos => 1
+      | ``Fin | ``Decidable | ``String.Pos | ``String.Slice.Pos => 1
       | ``Subtype | ``Vector => 2
       | _ => 0
     let (scrut, alts, extra) := splitArgs numP 1
     let (pre, scV) ← lowerVal scrut
-    let (valExpr, valTy) ← match indName with
-      | ``Char => pure (Leanto.IR.Expr.prim "char_val" [scV], Ty.uint 32)
-      | ``Leanto.Nat53 => pure (.prim "n53_to_nat" [scV], Ty.nat)
-      | ``Leanto.Int53 => pure (.prim "i53_to_int" [scV], Ty.int)
-      | _ => pure (scV, ← tyOfExpr scrut)
+    let (valExpr, valTy, valTyExpr) ← match indName with
+      | ``Decidable => pure (scV, Ty.bool, mkConst ``Bool [])
+      | ``Char => pure (Leanto.IR.Expr.prim "char_val" [scV], Ty.uint 32, mkConst ``UInt32 [])
+      | ``Leanto.Nat53 => pure (.prim "n53_to_nat" [scV], Ty.nat, mkConst ``Nat [])
+      | ``Leanto.Int53 => pure (.prim "i53_to_int" [scV], Ty.int, mkConst ``Int [])
+      | _ => pure (scV, ← tyOfExpr scrut, ← inferType scrut)
     -- Two fields: `(val, proof)` — bind `val`, erase `proof`
-    let (vnm, bodyS) ← peelValAndProofWith alts[0]! (← inferType scrut) valTy (minorNIh 0 2) extra cont
+    let (vnm, bodyS) ← peelValAndProofWith alts[0]! valTyExpr valTy (minorNIh 0 2) extra cont
     let used := Leanto.IR.countBlock none {} bodyS
     if used.contains vnm then
       return pre ++ [.let_ vnm valTy valExpr] ++ bodyS
