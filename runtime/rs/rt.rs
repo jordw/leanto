@@ -3701,7 +3701,7 @@ pub fn float_sub(a: f64, b: f64) -> f64 {
 }
 
 pub fn float_mul(a: f64, b: f64) -> f64 {
-    canon_nan(a * b)
+    canon(a * b)
 }
 
 pub fn float_div(a: f64, b: f64) -> f64 {

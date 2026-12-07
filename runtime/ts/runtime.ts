@@ -2472,9 +2472,14 @@ export function floatNeg(x: number): number {
 
 // The arithmetic ops: a `NaN` result is the one canonical NaN, whatever the
 // operands' signs and payloads (Lean's `Float` has one `NaN`; a host's
-// `NaN / -0` would flip its sign).
+// `NaN / -0` would flip its sign). The bits are built here, not from
+// `floatNaN`: `floatFromBits`/`canon` run while `floatNaN` is still being
+// initialised at module load.
 function canon(x: number): number {
-  return Number.isNaN(x) ? floatNaN : x;
+  if (!Number.isNaN(x)) return x;
+  const v = f64Bits();
+  v.setBigUint64(0, 0x7ff8000000000000n);
+  return v.getFloat64(0);
 }
 export const floatAdd = (a: number, b: number): number => canon(a + b);
 export const floatSub = (a: number, b: number): number => canon(a - b);
