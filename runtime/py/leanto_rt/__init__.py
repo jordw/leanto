@@ -1444,6 +1444,21 @@ def ck_uint(bits: int) -> Check:
 
 
 @functools.cache
+def ck_sint(bits: int) -> Check:
+    """`Int8`…`Int64`, `ISize`: an int in `[-2^(bits-1), 2^(bits-1)-1]`."""
+    lo = -(1 << (bits - 1))
+    hi = (1 << (bits - 1)) - 1
+
+    def ck(x: object) -> object:
+        if type(x) is int and lo <= x <= hi:
+            return x
+        _bad(f"an Int{bits} (an int from -2^{bits - 1} to 2^{bits - 1} - 1)", x)
+
+    _PURE.add(ck)
+    return ck
+
+
+@functools.cache
 def ck_fin(bound: int) -> Check:
     """`Fin n`: an int from 0 to `n - 1`."""
 
@@ -2450,6 +2465,31 @@ def uint_codec(bits: int) -> Codec[int]:
     return c
 
 
+_sint_codecs: dict[int, Codec[int]] = {}
+
+
+def sint_codec(bits: int) -> Codec[int]:
+    """`Int8`…`Int64`, `ISize`: a string of decimal digits, an optional `-`
+    (never `-0`), in `[-2^(bits-1), 2^(bits-1)-1]`."""
+    c = _sint_codecs.get(bits)
+    if c is None:
+        check = ck_sint(bits)
+
+        def dec(j: object, path: str) -> int:
+            s = _decode_big(j, path, f"an Int{bits}", True)
+            try:
+                n = int(s)
+            except ValueError:
+                raise DecodeError(path, f"{s} is out of range for Int{bits}")
+            return cast(int, check(n))
+
+        def enc(v: int) -> Json:
+            return int_repr(cast(int, check(v)))
+
+        c = _sint_codecs[bits] = Codec(enc, dec)
+    return c
+
+
 _SAFE = 2**53 - 1
 
 
@@ -2916,6 +2956,22 @@ def float_to_int(x: float, bits: int) -> int:
     return int(x)
 
 
+def float_from_int8(x: int) -> float:
+    return float(x)
+
+
+def float_from_int16(x: int) -> float:
+    return float(x)
+
+
+def float_from_int32(x: int) -> float:
+    return float(x)
+
+
+def float_from_int64(x: int) -> float:
+    return float(x)
+
+
 def float_to_int8(x: float) -> int:
     return float_to_int(x, 8)
 
@@ -2942,6 +2998,43 @@ def float_of_scientific(m: int, s: bool, e: int) -> float:
         p = 10.0**e  # exact for e ≤ 22
         return (m / p) if s else (m * p)
     return float(f"{m}{'e-' if s else 'e'}{e}")
+
+
+# IntN (signed fixed-width; Python `int` holds the value, wrapped to width)
+
+
+def sint_div(a: int, b: int) -> int:
+    """`IntN.div`: truncating (Python `//` floors); by zero is 0."""
+    if b == 0:
+        return 0
+    q = abs(a) // abs(b)
+    return -q if (a < 0) != (b < 0) else q
+
+
+def sint_mod(a: int, b: int) -> int:
+    """`IntN.mod` (`BitVec.srem`, sign of the dividend); by zero is the dividend."""
+    if b == 0:
+        return a
+    return a - sint_div(a, b) * b
+
+
+def sint_shift(a: int, bits: int) -> int:
+    """`IntN` shift amount: `(amount smod bits)` made non-negative."""
+    return (a % bits + bits) % bits
+
+
+def sint_pow(bits: int, a: int, n: int) -> int:
+    """`IntN.pow`, wrapping each multiply (the exponent is a `Nat`)."""
+    acc = 1
+    base = a
+    half = 1 << (bits - 1)
+    mask = (1 << bits) - 1
+    while n:
+        if n & 1:
+            acc = ((acc * base + half) & mask) - half
+        base = ((base * base + half) & mask) - half
+        n >>= 1
+    return acc
 
 
 def _fl_round(x: float, f: Callable[[float], int]) -> float:

@@ -82,6 +82,28 @@ instance : DecodeJson UInt8 := ⟨fun j p => (uint 8 j p).map UInt8.ofNat, false
 instance : DecodeJson UInt16 := ⟨fun j p => (uint 16 j p).map UInt16.ofNat, false⟩
 instance : DecodeJson UInt32 := ⟨fun j p => (uint 32 j p).map UInt32.ofNat, false⟩
 instance : DecodeJson UInt64 := ⟨fun j p => (uint 64 j p).map UInt64.ofNat, false⟩
+/-- A signed decimal digit string (an optional `-`, never `-0`, no leading
+zeros) in `[-2^(bits-1), 2^(bits-1)-1]`, as the `Int8`..`Int64`/`ISize`
+decoders take (`docs/design.md §3.5`). -/
+def sint (bits : Nat) (j : Json) (path : String) : Except String Int := do
+  let n ← match j with
+    | .str s =>
+      if s.startsWith "-" then
+        let d := (s.drop 1).toString
+        if canonicalDigits d && d != "0" then pure (-(d.toNat! : Int))
+        else expected path s!"an Int{bits} as a string of decimal digits" j
+      else if canonicalDigits s then pure (s.toNat! : Int)
+      else expected path s!"an Int{bits} as a string of decimal digits" j
+    | _ => expected path s!"an Int{bits} as a string of decimal digits" j
+  let low : Int := -((1 : Int) <<< (bits - 1))
+  let high : Int := (1 <<< (bits - 1)) - 1
+  if low ≤ n && n ≤ high then pure n else fail path s!"expected an Int{bits}, got {n}"
+
+instance : DecodeJson Int8 := ⟨fun j p => (sint 8 j p).map Int8.ofInt, false⟩
+instance : DecodeJson Int16 := ⟨fun j p => (sint 16 j p).map Int16.ofInt, false⟩
+instance : DecodeJson Int32 := ⟨fun j p => (sint 32 j p).map Int32.ofInt, false⟩
+instance : DecodeJson Int64 := ⟨fun j p => (sint 64 j p).map Int64.ofInt, false⟩
+instance : DecodeJson ISize := ⟨fun j p => (sint 64 j p).map ISize.ofInt, false⟩
 /-- 16 hex digits (lowercase) as a `Nat`. -/
 def hexDigitsToNat (s : String) : Nat :=
   s.foldl (init := 0) fun acc c =>

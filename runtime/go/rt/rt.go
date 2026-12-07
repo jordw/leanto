@@ -825,6 +825,11 @@ type Unsigned interface {
 	~uint8 | ~uint16 | ~uint32 | ~uint64
 }
 
+// Signed are the Go types of Lean's Int8 to Int64 (ISize is Int64). Twos-complement.
+type Signed interface {
+	~int8 | ~int16 | ~int32 | ~int64
+}
+
 // UDiv is Lean's UIntN division: 0 when b is 0 (Go panics).
 func UDiv[T Unsigned](a, b T) T {
 	if b == 0 {
@@ -843,6 +848,83 @@ func UMod[T Unsigned](a, b T) T {
 
 // UNat is Lean's UIntN.toNat.
 func UNat[T Unsigned](a T) Nat { return NatOf(uint64(a)) }
+
+// SDiv is Lean's IntN division (truncating, `BitVec.sdiv`): 0 when b is 0,
+// and `min/-1` wraps to `min` (Go defines signed division to wrap).
+func SDiv[T Signed](a, b T) T {
+	if b == 0 {
+		return 0
+	}
+	return a / b
+}
+
+// SMod is Lean's IntN modulo (`BitVec.srem`, sign of the dividend): a when
+// b is 0 (the dividend), and `min % -1` is 0. Go's `%` matches the sign rule.
+func SMod[T Signed](a, b T) T {
+	if b == 0 {
+		return a
+	}
+	return a % b
+}
+
+// SIntAbs is Lean's IntN.abs: wraps at `min` (`-min` overflows to `min`).
+func SIntAbs[T Signed](a T) T {
+	if a < 0 {
+		return -a
+	}
+	return a
+}
+
+// SShiftCount is Lean's IntN shift amount: `(amount smod bits)` made
+// non-negative (the RHS's twos-complement value, taken modulo the width).
+func SShiftCount(n int64, bits uint) uint {
+	m := int(bits)
+	r := n % int64(m)
+	if r < 0 {
+		r += int64(m)
+	}
+	return uint(r)
+}
+
+// SintOfNat is Lean's IntN.ofNat: the natural's value modulo the width,
+// interpreted twos-complement. Go's `T(u64)` conversion truncates to `N`
+// bits and reinterprets them signed.
+func SintOfNat[T Signed](n Nat) T { return T(n.Low64()) }
+
+// SintOfInt is Lean's IntN.ofInt: the integer's value modulo the width,
+// interpreted twos-complement (`big.Int.Mod` is Euclidean, so `i mod 2^64`
+// is non-negative; the low N bits of that are the twos-complement low N bits
+// of i, sign and all).
+func SintOfInt[T Signed](i Int) T {
+	m := big.NewInt(1)
+	m.Lsh(m, 64)
+	z := i.Big()
+	z.Mod(z, m)
+	return T(z.Uint64())
+}
+
+// SintToNat is Lean's IntN.toNat: negative values map to 0.
+func SintToNat[T Signed](a T) Nat {
+	if a < 0 {
+		return Nat{}
+	}
+	return NatOf(uint64(a))
+}
+
+// SPow is Lean's IntN.pow, wrapping each multiply (the exponent is a Nat).
+func SPow[T Signed](a T, n Nat) T {
+	acc := T(1)
+	base := a
+	one := NatOf(1)
+	for !n.IsZero() {
+		if n.Low64()&1 == 1 {
+			acc *= base
+		}
+		base *= base
+		n = n.Shr(one)
+	}
+	return acc
+}
 
 // StrLength is Lean's String.length: Unicode code points, not bytes.
 func StrLength(s string) Nat { return NatOf(uint64(utf8.RuneCountInString(s))) }

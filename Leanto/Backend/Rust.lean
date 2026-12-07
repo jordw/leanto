@@ -1072,6 +1072,7 @@ partial def ty : Ty → PM String
   | .char => return "char"
   | .unit => return "()"
   | .uint b => return s!"u{b}"
+  | .sint b => return s!"i{b}"
   | .bounded false => return "u64"
   | .bounded true => return "i64"
   | .index => return "usize"
@@ -1119,7 +1120,7 @@ def bindTy (t : Ty) (c f : String) : PM Ty := do
   | _ => return .unit
 
 partial def isCopy : Ty → PM Bool
-  | .bool | .float | .uint _ | .bounded _ | .index | .unit | .char => return true
+  | .bool | .float | .uint _ | .sint _ | .bounded _ | .index | .unit | .char => return true
   | .option t => isCopy t
   | .prod a b | .except a b => do return (← isCopy a) && (← isCopy b)
   | .named n _ => do
@@ -1146,6 +1147,7 @@ partial def typeOf (e : Expr) : PM (Option Ty) := do
   | .lit (.bool _) => return some .bool
   | .lit .unit => return some .unit
   | .lit (.float _) => return some .float
+  | .lit (.sint b _) => return some (.sint b)
   | .field b f => match ← typeOf b with
     | some t => fieldTy t f
     | none => return none
@@ -1319,6 +1321,7 @@ partial def litP (l : Lit) (m : Mode) (exp : Option Ty) : PM (String × Nat) := 
   | .bool b => return (toString b, 20)
   | .unit => return ("()", 20)
   | .float b => return (s!"f64::from_bits(0x{bitsHex b}u64)", 20)
+  | .sint b n => return (s!"{n}i{b}", 20)
 
 /-- An owned value of `e` (the default way to print an expression). -/
 partial def v (e : Expr) (exp : Option Ty := none) (prec : Nat := 1) : PM String := useE e .val exp prec
@@ -1720,6 +1723,61 @@ partial def uintPrim (bits : Nat) (name : String) (as : List Expr) : PM (Option 
   | "of_nat", [a] => return some (s!"{← pl a}.to_u{bits}_wrapping()", 19)
   | _, _ => return none
 
+/-- `sint<bits>_<op>` and the inter-width / uint-to-sint conversions: `iN`
+values. `wrapping_*` for the wrap; `/` `%` are `checked_div`/`checked_rem`
+with Lean's by-0 results (0 and the dividend, `min / -1` wraps to `min`);
+shifts move by the amount modulo the width; `as` between integer types
+truncates sign-extends for the inter-width and uint255-to-sint conversions.
+`to_nat` clamps negatives to 0; `of_nat`/`of_int`/`pow`/`to_int` need `Nat`
+or `Int`, which pull in the `bigint` feature (their helpers are gated there). -/
+partial def sintPrim (bits : Nat) (name : String) (as : List Expr) : PM (Option (String × Nat)) := do
+  let t := Ty.sint bits
+  let sRecv (a : Expr) : PM String := match a with
+    | .lit (.sint _ k) => return s!"{k}i{bits}"
+    | _ => v a (some t) 19
+  let shiftBy (b : Expr) : PM String := match b with
+    | .lit (.sint _ k) => return s!"{k % (bits : Int)}u32"
+    | _ => do
+      let s ← v b (some t)
+      return s!"({s}.rem_euclid({bits})) as u32"
+  let zero := s!"0i{bits}"
+  let minv := if bits == 64 then "i64::MIN" else s!"{-(2 ^ (bits - 1))}i{bits}"
+  match name, as with
+  | "add", [a, b] => return some (s!"{← sRecv a}.wrapping_add({← v b t})", 19)
+  | "sub", [a, b] => return some (s!"{← sRecv a}.wrapping_sub({← v b t})", 19)
+  | "mul", [a, b] => return some (s!"{← sRecv a}.wrapping_mul({← v b t})", 19)
+  | "div", [a, b] => return some (s!"\{ let b = {← v b t 0}; {← sRecv a}.checked_div(b).unwrap_or(if b == 0 \{ {zero} } else \{ {minv} }) }", 20)
+  | "mod", [a, b] => return some (s!"\{ let a = {← v a t 0}; a.checked_rem({← v b t}).unwrap_or(a) }", 20)
+  | "and", [a, b] => return some (s!"{← bitOpnd a t} & {← bitOpnd b t}", 12)
+  | "or", [a, b] => return some (s!"{← bitOpnd a t} | {← bitOpnd b t}", 10)
+  | "xor", [a, b] => return some (s!"{← bitOpnd a t} ^ {← bitOpnd b t}", 11)
+  | "not", [a] => return some (s!"!{← v a t 17}", 17)
+  | "neg", [a] => return some (s!"{← sRecv a}.wrapping_neg()", 19)
+  | "abs", [a] => return some (s!"{← sRecv a}.wrapping_abs()", 19)
+  | "shl", [a, b] => return some (s!"{← sRecv a}.wrapping_shl({← shiftBy b})", 19)
+  | "shr", [a, b] => return some (s!"{← sRecv a}.wrapping_shr({← shiftBy b})", 19)
+  | "eq", [a, b] => return some (s!"{← v a t 10} == {← v b t 10}", 9)
+  | "lt", [a, b] => return some (s!"{← v a t 10} < {← v b t 10}", 9)
+  | "le", [a, b] => return some (s!"{← v a t 10} <= {← v b t 10}", 9)
+  | "pow", [a, b] => return some (s!"rt::sint_pow{bits}({← sRecv a}, {← rf b (some .nat)})", 19)
+  | "to_nat", [a] => do
+    let n ← useRt "Nat"
+    let x ← v a t 10
+    return some (s!"if {x} < 0 \{ {n}::from(0u64) } else \{ {n}::from({x} as u64) }", 20)
+  | "to_int", [a] => do
+    let i ← useRt "Int"
+    return some (s!"{i}::from({← v a t 10} as i64)", 19)
+  | "to_uint", [a] => return some (s!"{← v a t 19} as u{bits}", 19)
+  | "of_nat", [a] => return some (s!"{← pl a}.to_i{bits}_wrapping()", 19)
+  | "of_int", [a] => return some (s!"rt::sint_of_int{bits}({← rf a (some .int)})", 19)
+  | "of_bool", [a] => return some (s!"if {← v a (some .bool) 1} \{ 1i{bits} } else \{ 0i{bits} }", 20)
+  | "of_uint", [a] => return some (s!"{← v a (some (.uint bits)) 19} as i{bits}", 19)
+  | name', [a] =>
+    if name'.startsWith "to_sint" then
+      return some (s!"{← v a (some (.sint bits)) 19} as i{bits}", 19)
+    else return none
+  | _, _ => return none
+
 /-- A shift amount as the `u32` that `wrapping_shl` takes. -/
 partial def shiftAmt (b : Expr) (bits : Nat) : PM String := do
   let s ← v b (some (.uint bits))
@@ -1747,6 +1805,11 @@ partial def elemTy (xs : Expr) : PM (Option Ty) := do
 partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String × Nat) := do
   if let some (bits, name) := uintOp? op then
     if let some r ← uintPrim bits name as then return r
+  -- the signed fixed-width primitives (`Common.sintOpAny?` gives both the
+  -- width and the op: `sint<bits>_<op>`, `sint<s>_to_sint<t>`, and the
+  -- reinterpret `uint<bits>_to_sint<bits>`)
+  if let some (b, name) := Common.sintOpAny? op then
+    if let some r ← sintPrim b name as then return r
   let listTy : PM (Option Ty) := match exp with
     | some (.list t) | some (.array t) => pure (some t)
     | _ => pure none
@@ -1858,6 +1921,14 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "float_to_uint32", [x] => return (s!"{← v x Ty.float} as u32", 19)
   | "float_to_uint16", [x] => return (s!"{← v x Ty.float} as u16", 19)
   | "float_to_uint8", [x] => return (s!"{← v x Ty.float} as u8", 19)
+  | "float_to_int8", [x] => return (s!"{← v x Ty.float} as i8", 19)
+  | "float_to_int16", [x] => return (s!"{← v x Ty.float} as i16", 19)
+  | "float_to_int32", [x] => return (s!"{← v x Ty.float} as i32", 19)
+  | "float_to_int64", [x] => return (s!"{← v x Ty.float} as i64", 19)
+  | "float_from_int8", [n] => return (s!"{← v n (some (.sint 8))} as f64", 19)
+  | "float_from_int16", [n] => return (s!"{← v n (some (.sint 16))} as f64", 19)
+  | "float_from_int32", [n] => return (s!"{← v n (some (.sint 32))} as f64", 19)
+  | "float_from_int64", [n] => return (s!"{← v n (some (.sint 64))} as f64", 19)
   | "float_of_scientific", [m, s, e] => do
     let _ ← useRt "self"
     return (s!"rt::float_of_scientific(&{← v m Ty.nat}, {← v s Ty.bool}, &{← v e Ty.nat})", 19)
@@ -2691,6 +2762,7 @@ partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM
   | .nat => return "crate::rt::nat_codec()"
   | .int => return "crate::rt::int_codec()"
   | .uint b => return s!"crate::rt::uint{b}_codec()"
+  | .sint b => return s!"crate::rt::sint{b}_codec()"
   | .bounded false => return "crate::rt::n53_codec()"
   | .bounded true => return "crate::rt::i53_codec()"
   | .bool => return "crate::rt::bool_codec()"
@@ -3376,7 +3448,7 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   -- and a parameter of any other type that is not `Copy` (and not a
   -- function or a type parameter) that the function only reads (`&State`)
   let rec copyTy : Ty → Bool
-    | .bool | .uint _ | .bounded _ | .index | .unit | .char => true
+    | .bool | .uint _ | .sint _ | .bounded _ | .index | .unit | .char => true
     | .option t => copyTy t
     | .prod a b | .except a b => copyTy a && copyTy b
     | .named n _ => match types[n]? with

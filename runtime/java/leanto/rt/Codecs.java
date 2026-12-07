@@ -227,6 +227,25 @@ public final class Codecs {
         });
   }
 
+  /**
+   * {@code Int8}…{@code Int64}: a string of decimal digits, an optional {@code -}
+   * (never {@code "-0"}), in {@code [-2^(bits-1), 2^(bits-1)-1]}; a {@code long}
+   * holding the signed value (sign-extended for the narrow widths).
+   */
+  public static Codec<Long> sint(int bits) {
+    BigInteger lo = BigInteger.ONE.shiftLeft(bits - 1).negate();
+    BigInteger hi = BigInteger.ONE.shiftLeft(bits - 1).subtract(BigInteger.ONE);
+    return Codec.of(
+        (v, out) -> quoted(out, Long.toString(v)),
+        (j, path) -> {
+          String s = digits(j, path, "an Int" + bits, true);
+          BigInteger n = new BigInteger(s);
+          if (n.compareTo(lo) < 0 || n.compareTo(hi) > 0)
+            throw new DecodeError(path, s + " is out of range for Int" + bits);
+          return n.longValue();
+        });
+  }
+
   /** {@code Fin n}: a {@code Nat} below {@code n} (given as decimal digits). */
   public static Codec<BigInteger> fin(String bound) {
     BigInteger n = new BigInteger(bound);

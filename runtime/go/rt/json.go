@@ -728,6 +728,34 @@ func Uint32Codec() Codec[uint32] { return uintCodec[uint32](32) }
 // Uint64Codec is the codec of UInt64: like Nat, below 2^64.
 func Uint64Codec() Codec[uint64] { return uintCodec[uint64](64) }
 
+// sintCodec is the codec of IntN: a string of decimal digits, an optional
+// leading - (never "-0"), in [-2^(bits-1), 2^(bits-1)-1].
+func sintCodec[T Signed](bits int) Codec[T] {
+	return Codec[T]{
+		Enc: func(v T, out *[]byte) { quoted(out, strconv.FormatInt(int64(v), 10)) },
+		Dec: func(j JSON, path *Path) T {
+			s := decodeDigits(j, path, fmt.Sprintf("an Int%d", bits), true)
+			n, err := strconv.ParseInt(s, 10, bits)
+			if err != nil {
+				decodeFail(path, fmt.Sprintf("%s is out of range for Int%d", s, bits))
+			}
+			return T(n)
+		},
+	}
+}
+
+// Sint8Codec is the codec of Int8: -128..127.
+func Sint8Codec() Codec[int8] { return sintCodec[int8](8) }
+
+// Sint16Codec is the codec of Int16: -32768..32767.
+func Sint16Codec() Codec[int16] { return sintCodec[int16](16) }
+
+// Sint32Codec is the codec of Int32: -2^31..2^31-1.
+func Sint32Codec() Codec[int32] { return sintCodec[int32](32) }
+
+// Sint64Codec is the codec of Int64 and ISize: -2^63..2^63-1.
+func Sint64Codec() Codec[int64] { return sintCodec[int64](64) }
+
 // safeInteger is a JSON number that is a whole number of magnitude at most
 // 2^53 - 1.
 func safeInteger(j JSON) (int64, bool) {

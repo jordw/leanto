@@ -434,6 +434,7 @@ partial def ty : Ty → PM String
   | .char => return "rune"
   | .unit => return s!"{render (← rtE "Unit")}"
   | .uint b => return s!"uint{b}"
+  | .sint b => return s!"int{b}"
   | .bounded false => return "uint64"
   | .bounded true => return "int64"
   | .index => return "int"
@@ -506,6 +507,7 @@ partial def synth (ctx : Ctx) : IR.Expr → Option Ty
   | .lit (.bool _) => some .bool
   | .lit .unit => some .unit
   | .lit (.float _) => some .float
+  | .lit (.sint b _) => some (.sint b)
   | .call f as => do
     let d ← ctx.fns[f]?
     if d.typeParams.isEmpty then return d.ret
@@ -634,6 +636,7 @@ partial def gexpr (e : IR.Expr) (exp : Option Ty) (exact : Bool := false) : PM G
   | .lit (.bool b) => return .atom (toString b)
   | .lit .unit => return .composite (← ty .unit) []
   | .lit (.float b) => return .atom (s!"rt.Float64FromBits(0x{bitsHex b})")
+  | .lit (.sint b n) => return .call (.atom s!"int{b}") [.atom (toString n)]
   | .call f as => callE f as exp
   | .apply f as => do
     let fe ← gexpr f none
@@ -787,6 +790,73 @@ partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option GoE) := do
     return some (if bits == 64 then low else .call (.atom s!"uint{bits}") [low])
   | _, _ => return none
 
+/-- `sint<bits>_<op>` and the inter-width / uint-to-sint conversions: `intN`
+values. Wraparound is Go's native signed arithmetic; `/` `%` need the
+`rt.SDiv`/`SMod` guards (by 0, and `min / -1` wraps to `min`); shifts move by
+`(amount smod bits)` made non-negative; `to_nat` clamps negatives to 0;
+`of_nat`/`of_int` take the value modulo the width (Go's `intN(u64)`
+conversion reinterprets the low `N` bits two's-complement). -/
+partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option GoE) := do
+  let some (bits, name) := Common.sintOpAny? op | return none
+  let t := .sint bits
+  let g (e : IR.Expr) : PM GoE := gexpr e (some t) true
+  let b2 (o : String) : PM (Option GoE) := match as with
+    | [a, b] => return some (bin o (← g a) (← g b))
+    | _ => return none
+  let shiftBy (b : IR.Expr) : PM GoE := match b with
+    | .lit (.sint _ k) => return .atom (toString (k % (bits : Int)))
+    | _ => do
+      let bE ← gexpr b (some t)
+      rtCall "SShiftCount" [.call (.atom "int64") [bE], .atom (toString bits)]
+  let iN (e : GoE) : GoE := if bits == 64 then e else .call (.atom s!"int{bits}") [e]
+  match name, as with
+  | "add", _ => b2 "+"
+  | "sub", _ => b2 "-"
+  | "mul", _ => b2 "*"
+  | "div", [a, b] => do let x ← g a; let y ← g b; return some (← rtCall "SDiv" [x, y])
+  | "mod", [a, b] => do let x ← g a; let y ← g b; return some (← rtCall "SMod" [x, y])
+  | "and", _ => b2 "&"
+  | "or", _ => b2 "|"
+  | "xor", _ => b2 "^"
+  | "not", [a] => do let x ← g a; return some (.unary "^" (primary x))
+  | "neg", [a] => do let x ← g a; return some (.unary "-" (primary x))
+  | "abs", [a] => do let x ← g a; return some (← rtCall "SIntAbs" [x])
+  | "shl", [a, b] => do let x ← g a; let s ← shiftBy b; return some (bin "<<" x s)
+  | "shr", [a, b] => do let x ← g a; let s ← shiftBy b; return some (bin ">>" x s)
+  | "pow", [a, b] => do let x ← g a; let n ← gexpr b (some .nat); return some (← rtCall "SPow" [x, n])
+  | "eq", _ => b2 "=="
+  | "lt", _ => b2 "<"
+  | "le", _ => b2 "<="
+  | "to_nat", [a] => do let x ← g a; return some (← rtCall "SIntToNat" [x])
+  | "to_int", [a] => do
+    let x ← g a
+    let x' := primary x
+    return some (← rtCall "IntOf" [(if bits == 64 then x' else .call (.atom "int64") [x'])])
+  | "to_uint", [a] => do let x ← g a; return some (.call (.atom s!"uint{bits}") [x])
+  | "of_nat", [a] => do
+    let x ← gexpr a (some .nat)
+    let low := method x "Low64" []
+    let u := if bits == 64 then low else .call (.atom s!"uint{bits}") [low]
+    return some (iN u)
+  | "of_int", [a] => do
+    let x ← gexpr a (some .int)
+    return some (.call (.atom s!"rt.SintOfInt[int{bits}]") [x])
+  | "of_bool", [a] => do
+    let x ← gexpr a (some .bool)
+    return some (.call (.atom s!"int{bits}") [.call (.atom "int64") [x]])
+  | "of_uint", [a] => do
+    let x ← gexpr a (some (.uint bits)) true
+    return some (iN x)
+  | name', [a] =>
+    if name'.startsWith "to_sint" then
+      -- `sint{s}_to_sint{t}`: truncate to the target width (Go's intN
+      -- conversion wraps and reinterprets; widening an in-range value is
+      -- the identity)
+      do let x ← g a; return some (iN x)
+    else return none
+  | _, _ => return none
+
+
 /-- A method call on a number: `a.Add(b)`. A literal left operand of a
 comparison is moved to the right (`n.Gt(10)` for `10 < n`). -/
 partial def numOp (t : Ty) (m : String) (a b : IR.Expr) : PM GoE := do
@@ -821,6 +891,7 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   let a (e : IR.Expr) (t : Option Ty := none) : PM GoE := gexpr e t
   if op.startsWith "uint" then
     if let some r ← uintPrim op as then return r
+  if let some r ← sintPrim op as then return r
   let natM : List (String × String) := [("nat_add", "Add"), ("nat_sub", "Sub"), ("nat_mul", "Mul"),
     ("nat_div", "Div"), ("nat_mod", "Mod"), ("nat_lt", "Lt"), ("nat_le", "Le"), ("nat_shr", "Shr"),
     ("nat_shl", "Shl"), ("nat_max", "Max"), ("nat_min", "Min"), ("nat_pow", "Pow"), ("nat_land", "And"),
@@ -1404,6 +1475,7 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
   | .int => return s!"{← rtName "IntCodec"}()"
   | .float => return s!"{← rtName "FloatCodec"}()"
   | .uint b => return s!"{← rtName s!"Uint{b}Codec"}()"
+  | .sint b => return s!"{← rtName s!"Sint{b}Codec"}()"
   | .bounded false => return s!"{← rtName "N53Codec"}()"
   | .bounded true => return s!"{← rtName "I53Codec"}()"
   | .bool => return s!"{← rtName "BoolCodec"}()"

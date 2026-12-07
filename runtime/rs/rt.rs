@@ -127,6 +127,30 @@ impl Nat {
     pub fn to_u8_wrapping(&self) -> u8 {
         self.to_u64_wrapping() as u8
     }
+
+    /// The value modulo 2^64, interpreted signed (`Int64.ofNat`).
+    pub fn to_i64_wrapping(&self) -> i64 {
+        self.to_u64_wrapping() as i64
+    }
+
+    /// The value modulo 2^32, interpreted signed (`Int32.ofNat`).
+    pub fn to_i32_wrapping(&self) -> i32 {
+        self.to_u64_wrapping() as i32
+    }
+
+    /// The value modulo 2^16, interpreted signed (`Int16.ofNat`).
+    pub fn to_i16_wrapping(&self) -> i16 {
+        self.to_u64_wrapping() as i16
+    }
+
+    /// The value modulo 2^8, interpreted signed (`Int8.ofNat`).
+    pub fn to_i8_wrapping(&self) -> i8 {
+        self.to_u64_wrapping() as i8
+    }
+
+    /// `IntN.pow` / `IntN.ofInt`'s repeated multiplies and an `Int`'s low bits
+    /// need `Int`/`BigInt`; the signed fixed-width helpers that do are gated
+    /// on `bigint` (their callers use `Nat`/`Int`, which require it).
 }
 
 #[cfg(feature = "bigint")]
@@ -551,6 +575,66 @@ impl From<i64> for Int {
         Int(I::Small(n))
     }
 }
+
+/// `IntN.ofInt`: `i` modulo the width, interpreted signed (twos-complement
+/// low `bits` bits). Needs `bigint`; the caller uses `Int`, which requires it.
+#[cfg(feature = "bigint")]
+fn sint_from_big(bits: u32, b: &BigInt) -> i64 {
+    let mask = (BigInt::one() << bits) - BigInt::one();
+    let masked = b & mask; // the low `bits` bits, twos-complement
+    if bits >= 64 {
+        return masked.to_u64().unwrap_or(0) as i64;
+    }
+    let v = masked.to_u64().unwrap_or(0);
+    let half = 1i64 << (bits - 1);
+    if v >= half as u64 { (v as i64) - (1i64 << bits) } else { v as i64 }
+}
+
+/// `Int8.ofInt`.
+#[cfg(feature = "bigint")]
+pub fn sint_of_int8(i: &Int) -> i8 { sint_from_big(8, &i.to_big()) as i8 }
+/// `Int16.ofInt`.
+#[cfg(feature = "bigint")]
+pub fn sint_of_int16(i: &Int) -> i16 { sint_from_big(16, &i.to_big()) as i16 }
+/// `Int32.ofInt`.
+#[cfg(feature = "bigint")]
+pub fn sint_of_int32(i: &Int) -> i32 { sint_from_big(32, &i.to_big()) as i32 }
+/// `Int64.ofInt`.
+#[cfg(feature = "bigint")]
+pub fn sint_of_int64(i: &Int) -> i64 { sint_from_big(64, &i.to_big()) }
+
+/// `IntN.pow`: `a^n` with each multiply wrapped to the width; `n` is a `Nat`
+/// (any size; squared over its bits).
+#[cfg(feature = "bigint")]
+fn sint_pow_generic(bits: u32, a: i64, n: &Nat) -> i64 {
+    let mut acc = sint_from_big(bits, &BigInt::from(1));
+    let mut base = a;
+    let e = n.to_big();
+    for i in 0..e.bits() {
+        if e.bit(i) { acc = sint_mul_by(acc, base, bits); }
+        base = sint_mul_by(base, base, bits);
+    }
+    acc
+}
+
+#[cfg(feature = "bigint")]
+fn sint_mul_by(a: i64, b: i64, bits: u32) -> i64 {
+    match bits {
+        8 => (a as i8).wrapping_mul(b as i8) as i64,
+        16 => (a as i16).wrapping_mul(b as i16) as i64,
+        32 => (a as i32).wrapping_mul(b as i32) as i64,
+        _ => a.wrapping_mul(b),
+    }
+}
+
+#[cfg(feature = "bigint")]
+pub fn sint_pow8(a: i8, n: &Nat) -> i8 { sint_pow_generic(8, a as i64, n) as i8 }
+#[cfg(feature = "bigint")]
+pub fn sint_pow16(a: i16, n: &Nat) -> i16 { sint_pow_generic(16, a as i64, n) as i16 }
+#[cfg(feature = "bigint")]
+pub fn sint_pow32(a: i32, n: &Nat) -> i32 { sint_pow_generic(32, a as i64, n) as i32 }
+#[cfg(feature = "bigint")]
+pub fn sint_pow64(a: i64, n: &Nat) -> i64 { sint_pow_generic(64, a as i64, n) }
 
 #[cfg(feature = "bigint")]
 impl From<Nat> for Int {
@@ -3179,6 +3263,45 @@ pub fn uint32_codec() -> Codec<u32> {
 /// `UInt64`: like `Nat`, below 2^64.
 pub fn uint64_codec() -> Codec<u64> {
     static CODEC: LazyLock<Codec<u64>> = LazyLock::new(|| uint_codec(64));
+    CODEC.clone()
+}
+
+/// `IntN`: a string of decimal digits, an optional leading `-` (never `-0`),
+/// in `[-2^(bits-1), 2^(bits-1)-1]`.
+fn sint_codec<T: TryFrom<i64> + Into<i64> + Copy + 'static>(bits: u32) -> Codec<T> {
+    Codec::new(
+        |v: &T, out: &mut String| json_str(out, &(*v).into().to_string()),
+        move |j: &JsonValue, path: &Path<'_>| {
+            let s = decode_digits(j, path, &format!("an Int{bits}"), true)?;
+            match s.parse::<i64>().ok().and_then(|n| T::try_from(n).ok()) {
+                Some(n) => Ok(n),
+                None => decode_error(path, format!("{s} is out of range for Int{bits}")),
+            }
+        },
+    )
+}
+
+/// `Int8`: -128..127.
+pub fn sint8_codec() -> Codec<i8> {
+    static CODEC: LazyLock<Codec<i8>> = LazyLock::new(|| sint_codec(8));
+    CODEC.clone()
+}
+
+/// `Int16`: -32768..32767.
+pub fn sint16_codec() -> Codec<i16> {
+    static CODEC: LazyLock<Codec<i16>> = LazyLock::new(|| sint_codec(16));
+    CODEC.clone()
+}
+
+/// `Int32`: -2^31..2^31-1.
+pub fn sint32_codec() -> Codec<i32> {
+    static CODEC: LazyLock<Codec<i32>> = LazyLock::new(|| sint_codec(32));
+    CODEC.clone()
+}
+
+/// `Int64`/`ISize`: -2^63..2^63-1.
+pub fn sint64_codec() -> Codec<i64> {
+    static CODEC: LazyLock<Codec<i64>> = LazyLock::new(|| sint_codec(64));
     CODEC.clone()
 }
 

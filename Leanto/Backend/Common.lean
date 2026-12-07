@@ -109,6 +109,15 @@ def fieldTys : TypeDecl → List Ty
 
 /-! ## Primitive result types (Go and Rust share one table) -/
 
+/-- `sint<bits>_<name>` → the bit width and the name after `sint<bits>_`
+(the signed fixed-width primitives). -/
+def sintOp? (op : String) : Option (Nat × String) := do
+  if !op.startsWith "sint" then none
+  let rest := (op.drop 4).toString
+  match rest.splitOn "_" with
+  | b :: n => (·, "_".intercalate n) <$> b.toNat?
+  | _ => none
+
 /-- `uint<bits>_<name>` → the bit width and the name after `uint<bits>_`,
 what the Go and Rust backends parse before classifying a `uint*` primitive.
 (Each backend also keeps a copy where it needs one for other things; this is
@@ -119,6 +128,17 @@ def uintOp? (op : String) : Option (Nat × String) := do
   match rest.splitOn "_" with
   | b :: n => (·, "_".intercalate n) <$> b.toNat?
   | _ => none
+
+/-- A signed fixed-width primitive's `(bits, name)`: `sint<bits>_<op>`, the
+inter-width `sint<s>_to_sint<t>` (name `to_sint<t>`), and the reinterpret
+`uint<bits>_to_sint<bits>` (name `of_uint`). -/
+def sintOpAny? (op : String) : Option (Nat × String) :=
+  match sintOp? op with
+  | some (b, n) => some (b, n)
+  | none =>
+    match op.splitOn "_to_sint" with
+    | [pre, _] => (uintOp? pre).map fun (b, _) => (b, "of_uint")
+    | _ => none
 
 /-- The result type of a primitive that is constant: it does not depend on
 its arguments' types (every `nat_add · _` is a `Nat`; `string_split_on` a
@@ -136,8 +156,20 @@ whose arg-typing monads differ. -/
 def constPrimTy (op : String) : Option Ty :=
   if let some (bits, name) := uintOp? op then
     if name == "to_nat" then some .nat
+    else if name == "to_sint" || name.startsWith "to_sint" then
+      -- `uint<bits>_to_sint<bits2>`: reinterpret the unsigned bits as signed
+      (name.drop 7).toNat?.map fun b => .sint b
     else if ["eq", "lt", "le"].contains name then some .bool
     else some (.uint bits)
+  else if let some (bits, name) := sintOp? op then
+    if name == "to_nat" then some .nat
+    else if name == "to_int" then some .int
+    else if name == "to_uint" then some (.uint bits)
+    else if name == "to_sint" || name.startsWith "to_sint" then
+      -- `sint<bits>_to_sint<bits2>`: truncate/widen to the target width
+      (name.drop 7).toNat?.map fun b => .sint b
+    else if ["eq", "lt", "le"].contains name then some .bool
+    else some (.sint bits)
   else
   match op with
   | "nat_eq" | "nat_lt" | "nat_le" | "int_eq" | "int_lt" | "int_le" | "string_eq"
@@ -169,6 +201,10 @@ def constPrimTy (op : String) : Option Ty :=
   | "float_to_uint16" => some (.uint 16)
   | "float_to_uint32" => some (.uint 32)
   | "float_to_uint64" => some (.uint 64)
+  | "float_to_int8" => some (.sint 8)
+  | "float_to_int16" => some (.sint 16)
+  | "float_to_int32" => some (.sint 32)
+  | "float_to_int64" => some (.sint 64)
   | "float_to_bits" => some (.uint 64)
   | "char_val" => some (.uint 32)
   | "string_to_list" => some (.list .char)
