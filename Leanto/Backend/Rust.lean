@@ -307,7 +307,7 @@ def valuePrims : List String :=
 (`xs.set(&i, x)`): that argument is evaluated first, as an owned value. -/
 def recvPrims : List String :=
   ["array_set", "array_modify", "array_erase_idx_bang", "array_extract", "list_erase_idx",
-   "list_drop", "list_reverse", "map_erase", "map_alter",
+   "list_drop", "list_reverse", "map_insert", "map_insert_if_new", "map_erase", "map_alter",
    "map_modify", "map_union", "map_inter", "map_diff", "map_insert_many", "set_insert_many",
    "string_push", "string_append"]
 
@@ -349,10 +349,11 @@ partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array 
       if finPrims.contains op then
         let sub := as.foldl (occs k false ic) #[]
         sub.foldl (fun a o => a.push { o with fin := true }) acc
+      else if valuePrims.contains op then as.foldl (occs k vc ic) acc
       else if recvPrims.contains op then match as with
         | a0 :: rest => rest.foldl (occs k false ic) (occs k vc ic acc a0)
         | [] => acc
-      else as.foldl (occs k (vc && valuePrims.contains op) ic) acc
+      else as.foldl (occs k false ic) acc
     | .apply f as => as.foldl (occs k vc ic) (occs k false ic acc f)
     | .field e _ => occs k false ic acc e
     | .construct _ _ as => as.foldl (fun a (_, e) => occs k vc true a e) acc
