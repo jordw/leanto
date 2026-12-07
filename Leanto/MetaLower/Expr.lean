@@ -1059,7 +1059,16 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
   -- Standard primitives (with `_boxed` marks and partial application via `applyConst`)
   if let some op := lookupPrim? c then
     let op' ← boxedOp c args op
-    return some (← applyConst c lvls args (.prim op'))
+    let (pre, res) ← applyConst c lvls args (.prim op')
+    -- Bind polymorphic empty `init` values (`[]`, `#[]`, `{}`, `none`) in folds
+    -- so Rust/Go get the accumulator's concrete type annotation before the closure.
+    if op' == "list_foldl" || op' == "list_foldr" || op' == "array_foldl" then
+      if let .prim p (f :: (init@(.prim ip [])) :: rest) := res then
+        if ip == "list_nil" || ip == "array_empty" || ip == "map_empty" || ip == "option_none" then
+          let initTy ← tyOfExpr e
+          let nm ← fresh `init (isTemp := false)
+          return some (pre ++ [.let_ nm initTy init], .prim p (f :: .var nm :: rest))
+    return some (pre, res)
   -- `Std.HashSet` primitives and rejections
   if let some (_, op, withUnit) := setPrims.find? (·.1 == c) then
     if let some k := args[0]? then
