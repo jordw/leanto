@@ -622,6 +622,25 @@ partial def applyConst (n : Name) (lvls : List Level) (args : Array Expr)
       return (pre, mk vs)
     return (pre, .lambda ps ret [.return_ (mk (vs ++ ps.map (.var ·.1)))])
 
+/-- If `n` is an order-blind sink (`orderBlindSinks`) whose list argument (at
+that table's position `pos`) comes from a `HashMap`/`HashSet` iterator
+(`toList`, `keys`, …) or an order-blind `List` operation over one (`map`,
+`filter`, `filterMap`), then `some pos`. The sink's result does not observe
+the collection's order (`length`, `any`, `all`, `contains`, `elem`, `isEmpty`,
+`HashSet.ofList` on an ordered iterator are all order-blind), so the
+collection can be lowered as an order-free `iterOps` primitive instead of
+being rejected. -/
+partial def orderFreeSinkPos? (n : Name) (args : Array Expr) : FnM (Option Nat) := do
+  match orderBlindSinks.lookup n with
+  | some pos =>
+    if let some collArg := args[pos]? then
+      let collNorm ← normHead collArg
+      if collNorm.getAppFn.constName?.any fun h =>
+          (iterOps.lookup h).isSome || (orderBlindMaps.lookup h).isSome then
+        return some pos
+    return none
+  | none => return none
+
 /-- Lower `e` in an order-free position (`HashSet.ofList (s.toList.map f)`,
 `m.keys.length`, etc.), allowing `iterOps` through `orderBlindMaps`. -/
 partial def lowerOrderFreeVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
@@ -1372,7 +1391,12 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     queueFn target (some (← read).self)
     let specKey := ((← getThe State).insts.find? target).map (·.2) |>.getD #[]
     let skipSpec (i : Nat) (_ : Expr) (_ : BinderInfo) : Bool := (specKey[i]?.join).isSome
-    let (pre, res) ← applyConst c lvls args (.call target) (skipParam := skipSpec)
+    -- An order-blind sink without a native primitive (`List.contains`/`List.elem`
+    -- over a non-value element, e.g. pairs) still ignores its collection's order;
+    -- lower that collection as an order-free `iterOps` primitive (`map_to_list`,
+    -- `map_keys`, …) before falling back to the compiled Lean definition.
+    let sinkOF ← orderFreeSinkPos? c args
+    let (pre, res) ← applyConst c lvls args (.call target) (skipParam := skipSpec) (orderFreePos? := sinkOF)
     -- Zero-arg generic calls (e.g. `Array.instInhabited`) need a typed `let` so TS/Go/Rust know their type args
     if let .call _ [] := res then
       if !args.isEmpty then

@@ -24,6 +24,26 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   string literal), and Rust's `list_cons` falls back to `list` of the head's
   type when the tail is an untyped `[]`; both were easy to get wrong when
   folding the tables into one, and both change generated output.
+- **`toList` under `contains`/`elem` was not order-free for non-value elements (2026-12-07).**
+  The `verina_advanced_29` claim was almost true: `freq.toList.any` lowers (its
+  collection is a plain-prim sink), but `m.toList.contains`/`List.elem` over a
+  pair or structure element did not — `List.contains`/`List.elem` have a typed
+  primitive only for `Nat`/`Int`/`String`/`Char`/`Bool` elements, and for a tuple
+  they fell back to the compiled Lean definition (`call List.elem`), whose
+  `applyConst` lowered the collection normally and so hit the `Std.HashMap.toList`
+  rejection even though membership is order-blind. The order-blind sink analysis
+  (`orderBlindSinks`) already named the collection's argument position; the generic
+  call path now runs `orderFreeSinkPos?` and lowers that argument as an order-free
+  `iterOps` primitive (`map_to_list`, `map_keys`, …) before falling back to the
+  compiled definition. The `verina_advanced_35/55`, `verina_basic_22` rejections
+  stay: their `toList` results reach `find?`, `foldl`, `filter`-to-a-list and
+  `mergeSort`-to-an-array, whose values do observe order. `mapSinks`
+  (`Fixtures/Collections.lean`) replays `any`/`all`/`length`/`contains` over
+  `HashMap.toList` (pairs) in all six languages; corpus: `verina_advanced_29`
+  lowers and reproduces Lean in all six (162/162 runnable behaviour-correct, up
+  from 161). Bonus: the Rust redundant-clone ratchet had silently drifted
+  72 → 36 since the frontend cutover (a plain run only reports "fewer than max");
+  `bin/test --update` recorded it.
 
 - **Replaced LCNF frontend with public `Lean.Meta`/`Expr` lowering (2026-12-07).**
   `Leanto/Lcnf.lean` and the old `Leanto/Lower/` (which depended on

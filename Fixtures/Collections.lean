@@ -22,6 +22,13 @@ open Std
 @[leanto] def ofPairs (ps : List (Nat × Nat)) : HashMap Nat Nat :=
   ps.foldl (fun m (k, v) => m.insert k v) {}
 
+/-- `HashMap.toList` reaching only order-blind sinks: `any`, `all`,
+`length` and `contains` do not observe the hash table's order (the
+`verina_advanced_29` `freq.toList.any` shape). -/
+@[leanto] def mapSinks (m : HashMap String Nat) : Bool × Bool × Nat × Bool :=
+  (m.toList.any (fun (_, v) => v > 2), m.toList.all (fun (_, v) => v > 0),
+   m.toList.length, m.toList.contains ("b", 2))
+
 @[leanto] def lookup (m : HashMap Nat Nat) (k : Nat) : Option Nat := m[k]?
 
 /-- `∈` and `m[k]` with its proof of membership. -/
