@@ -174,6 +174,220 @@ def constPrimTy (op : String) : Option Ty :=
     some (.bounded true)
   | _ => none
 
+/-! ## Argument-dependent primitive result rules (Go and Rust share one table)
+
+The constant-result primitives above depend on nothing but the op name. The
+rest take their result type from their arguments' types (`list_foldl`'s
+accumulator, `prod_fst`'s first component, `map_get`'s value, `&keep`'s
+subject, …). `primRule` is the same one table the Go (`synthPrim`) and Rust
+(`primTy`) backends consult for those too, so the two hand-written
+primitive-result tables cannot drift apart. Both backends interpret a rule
+with the same `primRuleTy`, feeding it their own argument typing (Go is pure
+`Option Ty`; Rust types every argument up front in its `PM` monad and looks
+each up by position). The classification of every argument-dependent op is
+shared; only a backend's terminal fallback (Go `_ => none`, Rust `_, _ =>
+t0` for the ops this table does not classify) stays per-backend. -/
+
+/-- How an argument-dependent primitive's result type follows from its
+arguments. `i`/`j` are argument positions, shared by both backends; a
+missing argument yields `none`, which a backend may recover with a fallback
+of its own. `elemOf`, `fnRetOf` and `optInner` below are shared projections
+on a `Ty` (a list's/array's element, a function's return, an option's inner). -/
+inductive PrimRule where
+  /-- The type of argument `i`. -/
+  | arg (of : Nat)
+  /-- The type of argument `i`, or of argument `j` when the `i` one is not
+  told (`list_append`, `list_append_owned`, `list_filter`, `array_filter`,
+  `list_take`, `list_dropn`: the tail is an empty, untyped literal). -/
+  | argOrArg (i j : Nat)
+  /-- The type of argument `i`, or `list (arg j)` when the `i` one is not told
+  (`list_cons`: a `[]` tail is untyped). -/
+  | cons (i j : Nat)
+  /-- The type of argument `i`, or the inner of an `option (arg j)` when the
+  `i` one is not told (`option_get_d`). -/
+  | argOrOptInner (i j : Nat)
+  /-- The element type of argument `i`, or the type of argument `j` when it is
+  not told (`list_head_d`: a `[]` is untyped). -/
+  | elemOrArg (i j : Nat)
+  /-- The type of argument `i`, or the return of argument `j` when it is not
+  told (`list_foldl`, `list_foldr`, `array_foldl`). -/
+  | argOrFnRet (i j : Nat)
+  /-- The element type of argument `i` (a list or array). -/
+  | elem (of : Nat)
+  /-- `option (elem i)` (`list_head`, `list_last`, `list_find`). -/
+  | optElem (of : Nat)
+  /-- The return type of argument `i` (a function). -/
+  | fnRet (of : Nat)
+  /-- `option (fnRet i)` (`option_map`). -/
+  | optFnRet (of : Nat)
+  /-- `list (fnRet i)` (`list_map`, `list_zip_with`, `list_map_idx`). -/
+  | listFnRet (of : Nat)
+  /-- `list (optInner (fnRet i))` (`list_filter_map`). -/
+  | listOptFnRet (of : Nat)
+  /-- `option` of argument `i` (`option_some`). -/
+  | optArg (of : Nat)
+  /-- `list` of argument `i` (`list_replicate`). -/
+  | listArg (of : Nat)
+  /-- The inner type of an `option` argument (`&try`). -/
+  | optInner (of : Nat)
+  /-- `prod (arg i) (arg j)` (`prod_mk`). -/
+  | prod (i j : Nat)
+  /-- The first component of a `prod` argument (`prod_fst`). -/
+  | fst (of : Nat)
+  /-- The second component of a `prod` argument (`prod_snd`). -/
+  | snd (of : Nat)
+  /-- `list (prod (elem i) (elem j))` (`list_zip`). -/
+  | listProd (i j : Nat)
+  /-- `list (prod (elem i) nat)` (`list_zip_idx`). -/
+  | listProdNatElem (of : Nat)
+  /-- `prod (arg i) (arg i)` (`list_partition`). -/
+  | prodArg (of : Nat)
+  /-- A `map`: from a `prod (elem i)`, the `map k v` it pairs into (`map_of_list`). -/
+  | mapFromElem (of : Nat)
+  /-- A `map`: `map (elem i) unit` (`set_of_list`). -/
+  | mapUnitElem (of : Nat)
+  /-- A `map`'s key type as a list: `list k` of a `map (arg i)` (`map_keys`). -/
+  | listMapKey (of : Nat)
+  /-- A `map`'s pairs as a list: `list (prod k v)` of a `map (arg i)` (`map_to_list`). -/
+  | listMapPairs (of : Nat)
+  /-- A `map`'s value type as a list: `list v` of a `map (arg i)` (`map_values`). -/
+  | listMapValue (of : Nat)
+  /-- `option` of a `map (arg i)`'s value type (`map_get`). -/
+  | optMapValue (of : Nat)
+  /-- A `map (arg i)`'s value type (`map_get_present`, `map_get_d`). -/
+  | mapValue (of : Nat)
+  /-- The inner of an `option` or `except` argument (Go's `go_value`). -/
+  | optOrExceptInner (of : Nat)
+  /-- The error type of an `except` argument (Go's `go_err`). -/
+  | exceptErr (of : Nat)
+  /-- Always `none` (`list_nil`, `array_empty`, `map_empty`, …). -/
+  | none
+  deriving Inhabited, BEq, Repr
+
+/-- The element of a list or array argument. -/
+def elemOf : Option Ty → Option Ty
+  | some (.list t) | some (.array t) => some t
+  | _ => none
+
+/-- The return type of a function argument. -/
+def fnRetOf : Option Ty → Option Ty
+  | some (.fn _ r) => some r
+  | _ => none
+
+/-- The inner type of an `option` argument. -/
+def optInner : Option Ty → Option Ty
+  | some (.option t) => some t
+  | _ => none
+
+/-- Interpret a `PrimRule` with `arg : Nat → Option Ty` giving each argument
+position's type (nothing when it cannot be told or the position does not
+exist). Both backends call this with the same rule from `primRule`, so the
+type logic itself is shared too; only how `arg` obtains a position's type
+(Go's pure `synth`, Rust's `typeOf` run up front) differs. -/
+def primRuleTy (arg : Nat → Option Ty) (rule : PrimRule) : Option Ty :=
+  match rule with
+  | .arg i => arg i
+  | .argOrArg i j => match arg i with | some t => some t | none => arg j
+  | .cons i j => match arg i with | some t => some t | none => (arg j).map .list
+  | .argOrOptInner i j => match arg i with | some t => some t | none => optInner (arg j)
+  | .elemOrArg i j => match elemOf (arg i) with | some t => some t | none => arg j
+  | .argOrFnRet i j => match arg i with | some t => some t | none => fnRetOf (arg j)
+  | .elem i => elemOf (arg i)
+  | .optElem i => (elemOf (arg i)).map .option
+  | .fnRet i => fnRetOf (arg i)
+  | .optFnRet i => (fnRetOf (arg i)).map .option
+  | .listFnRet i => (fnRetOf (arg i)).map .list
+  | .listOptFnRet i => (optInner (fnRetOf (arg i))).map .list
+  | .optArg i => (arg i).map .option
+  | .listArg i => (arg i).map .list
+  | .optInner i => optInner (arg i)
+  | .prod i j => match arg i, arg j with
+    | some a, some b => some (.prod a b) | _, _ => none
+  | .fst i => match arg i with | some (.prod a _) => some a | _ => none
+  | .snd i => match arg i with | some (.prod _ b) => some b | _ => none
+  | .listProd i j => match elemOf (arg i), elemOf (arg j) with
+    | some a, some b => some (.list (.prod a b)) | _, _ => none
+  | .listProdNatElem i => (elemOf (arg i)).map fun t => .list (.prod t .nat)
+  | .prodArg i => (arg i).map fun t => .prod t t
+  | .mapFromElem i => match elemOf (arg i) with | some (.prod k v) => some (.map k v) | _ => none
+  | .mapUnitElem i => (elemOf (arg i)).map (.map · .unit)
+  | .listMapKey i => match arg i with | some (.map k _) => some (.list k) | _ => none
+  | .listMapPairs i => match arg i with | some (.map k v) => some (.list (.prod k v)) | _ => none
+  | .listMapValue i => match arg i with | some (.map _ v) => some (.list v) | _ => none
+  | .optMapValue i => match arg i with | some (.map _ v) => some (.option v) | _ => none
+  | .mapValue i => match arg i with | some (.map _ v) => some v | _ => none
+  | .optOrExceptInner i => match arg i with | some (.option t) | some (.except _ t) => some t | _ => none
+  | .exceptErr i => match arg i with | some (.except e _) => some e | _ => none
+  | .none => none
+
+/-- The result-type rule for an argument-dependent primitive (`list_foldl`, …),
+one when it is not classified here and the backend's own fallback applies.
+This is the table the Go (`synthPrim`) and Rust (`primTy`) backends both
+consult; the rules are the union of the two backends' argument-dependent
+cases, which agree on every primitive the conformance suite covers. The
+constant-result primitives (`nat_add`, `string_split_on`, `uint*`, …) are
+`constPrimTy` above; the few Go-only ops (`go_value`, `go_err`, `array_to_list*`)
+are classified here all the same, and Rust never emits them. -/
+def primRule (op : String) : Option PrimRule :=
+  match op with
+  -- result is the type of an argument
+  | "panic" | "array_to_list_aux" | "map_filter" | "set_filter" | "&lam" => some (.arg 1)
+  | "panic_unless" => some (.arg 2)
+  | "&keep"
+  | "array_to_list" | "list_reverse" | "list_erase_idx" | "array_set" | "array_push"
+  | "array_modify" | "array_own" | "array_push_owned" | "array_set_owned"
+  | "list_rev_own" | "list_unrev" | "array_freeze" | "consume_arg" | "consume_ret"
+  | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_drop"
+  | "stack_push" | "stack_pop"
+  | "map_insert" | "map_insert_if_new" | "map_erase" | "map_alter" | "map_modify"
+  | "map_union" | "map_inter" | "map_diff" | "map_insert_many" | "set_insert_many"
+  => some (.arg 0)
+  -- result is an argument, or another when the first is not told (an empty,
+  -- untyped literal tail or default)
+  | "list_foldl" | "list_foldr" | "array_foldl" => some (.argOrFnRet 1 0)
+  | "list_append" | "list_append_owned" | "list_filter" | "array_filter" | "list_take"
+  | "list_dropn" => some (.argOrArg 1 0)
+  | "list_cons" => some (.cons 1 0)
+  | "option_get_d" => some (.argOrOptInner 1 0)
+  -- result is an element type (a list's or array's)
+  | "stack_top" | "stack_take" | "list_sum" | "list_at" | "array_get" | "array_get_d"
+  => some (.elem 0)
+  | "list_head_d" => some (.elemOrArg 0 1)
+  | "list_get_bang" => some (.elem 1)
+  -- result is `option (elem i)`
+  | "list_head" | "list_last" => some (.optElem 0)
+  | "list_find" => some (.optElem 1)
+  -- result is a function's return, shaped
+  | "list_map" | "list_zip_with" | "list_map_idx" => some (.listFnRet 0)
+  | "option_map" => some (.optFnRet 0)
+  | "list_filter_map" => some (.listOptFnRet 0)
+  -- result is an argument, shaped
+  | "option_some" => some (.optArg 0)
+  | "list_replicate" => some (.listArg 1)
+  | "&try" => some (.optInner 0)
+  -- result is a pair of arguments or of their elements
+  | "prod_mk" => some (.prod 0 1)
+  | "list_zip" => some (.listProd 0 1)
+  | "list_zip_idx" => some (.listProdNatElem 0)
+  | "list_partition" => some (.prodArg 1)
+  | "prod_fst" => some (.fst 0)
+  | "prod_snd" => some (.snd 0)
+  -- result is a map, list of one, or one of a map's key/value types
+  | "map_of_list" => some (.mapFromElem 0)
+  | "set_of_list" => some (.mapUnitElem 0)
+  | "map_keys" => some (.listMapKey 0)
+  | "map_to_list" => some (.listMapPairs 0)
+  | "map_values" => some (.listMapValue 0)
+  | "map_get" => some (.optMapValue 0)
+  | "map_get_present" | "map_get_d" => some (.mapValue 0)
+  -- Go-only results
+  | "go_value" => some (.optOrExceptInner 0)
+  | "go_err" => some (.exceptErr 0)
+  -- always `none`
+  | "list_nil" | "array_empty" | "map_empty" | "option_none" | "except_ok" | "except_error"
+  => some .none
+  | _ => none
+
 /-! ## Ruby-style names and literals (were in the Ruby backend; Python and Rust use them) -/
 
 /-- `unitCents` → `unit_cents`, `instBEqMoney` → `inst_b_eq_money`,

@@ -531,60 +531,14 @@ partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty 
   match Common.constPrimTy op with
   | some t => some t
   | none =>
-  -- arg-dependent primitives: the result's type comes from the arguments'
+  -- argument-dependent primitives: where its result type comes from is the
+  -- shared one-table classification `Common.primRule`, interpreted with this
+  -- backend's argument typing by `Common.primRuleTy` (Go is pure `Option Ty`).
   let s := synth ctx
   let arg (i : Nat) : Option Ty := (as[i]?).bind s
-  match op with
-  | "panic" => arg 1
-  | "panic_unless" => arg 2
-  | "list_foldl" => (arg 1).orElse fun _ => fnRet (arg 0)
-  | "array_foldl" => (arg 1).orElse fun _ => fnRet (arg 0)
-  | "list_map" => (fnRet (arg 0)).map .list
-  | "list_reverse" | "list_erase_idx" | "array_set" | "array_push" | "array_modify"
-  | "array_own" | "array_push_owned" | "array_set_owned" | "list_rev_own" | "list_unrev" | "array_freeze"
-  | "consume_arg" | "consume_ret"
-  | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" => arg 0
-  | "list_drop" => arg 0
-  | "stack_push" | "stack_pop" => arg 0
-  | "stack_top" => elemOf (arg 0)
-  | "list_filter" | "array_filter" | "list_take" | "list_dropn" | "list_append"
-  | "list_append_owned" => (arg 1).orElse fun _ => arg 0
-  | "list_cons" => (arg 1).orElse fun _ => (arg 0).map .list
-  | "list_at" | "array_get" | "list_get_bang" | "array_get_d" =>
-    if op == "list_get_bang" then elemOf (arg 1) else elemOf (arg 0)
-  | "list_head_d" => (elemOf (arg 0)).orElse fun _ => arg 1
-  | "list_filter_map" => (optInner (fnRet (arg 0))).map .list
-  | "list_sum" => elemOf (arg 0)
-  | "list_find" => (elemOf (arg 1)).map .option
-  | "list_head" | "list_last" => (elemOf (arg 0)).map .option
-  | "list_zip_with" => (fnRet (arg 0)).map .list
-  | "list_foldr" => (arg 1).orElse fun _ => fnRet (arg 0)
-  | "list_map_idx" => (fnRet (arg 0)).map .list
-  | "list_zip_idx" => (elemOf (arg 0)).map fun t => .list (.prod t .nat)
-  | "list_partition" => (arg 1).map fun t => .prod t t
-  | "list_zip" => do return .list (.prod (← elemOf (arg 0)) (← elemOf (arg 1)))
-  | "list_replicate" => (arg 1).map .list
-  | "option_map" => (fnRet (arg 0)).map .option
-  | "option_get_d" => (arg 1).orElse fun _ => optInner (arg 0)
-  | "option_some" => (arg 0).map .option
-  | "array_to_list" => arg 0
-  | "array_to_list_aux" => (arg 1).orElse fun _ => arg 0
-  | "prod_mk" => do return .prod (← arg 0) (← arg 1)
-  | "prod_fst" => match arg 0 with | some (.prod a _) => some a | _ => none
-  | "prod_snd" => match arg 0 with | some (.prod _ b) => some b | _ => none
-  | "map_insert" | "map_insert_if_new" | "map_erase" | "map_alter" | "map_modify"
-  | "map_union" | "map_inter" | "map_diff" | "map_insert_many" | "set_insert_many" => arg 0
-  | "map_filter" | "set_filter" => arg 1
-  | "map_of_list" => match elemOf (arg 0) with | some (.prod k v) => some (.map k v) | _ => none
-  | "set_of_list" => (elemOf (arg 0)).map (.map · .unit)
-  | "map_keys" => match arg 0 with | some (.map k _) => some (.list k) | _ => none
-  | "map_to_list" => match arg 0 with | some (.map k v) => some (.list (.prod k v)) | _ => none
-  | "map_values" => match arg 0 with | some (.map _ v) => some (.list v) | _ => none
-  | "map_get" => match arg 0 with | some (.map _ v) => some (.option v) | _ => none
-  | "map_get_present" | "map_get_d" => match arg 0 with | some (.map _ v) => some v | _ => none
-  | "go_value" => match arg 0 with | some (.option t) | some (.except _ t) => some t | _ => none
-  | "go_err" => match arg 0 with | some (.except e _) => some e | _ => none
-  | _ => none
+  match Common.primRule op with
+  | some rule => Common.primRuleTy arg rule
+  | none => none
 end
 
 /-! ## Record updates

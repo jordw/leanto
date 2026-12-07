@@ -1152,87 +1152,20 @@ partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
   match Common.constPrimTy op with
   | some t => return some t
   | none =>
-  -- arg-dependent primitives: the result's type comes from the arguments'
+  -- argument-dependent primitives: where its result type comes from is the
+  -- shared one-table classification `Common.primRule`, interpreted by
+  -- `Common.primRuleTy`. Every argument's type is computed up front (typeOf has
+  -- no state effects — it only reads the environment and the signatures), the
+  -- rule looks each position up by index, and both backends share the exact
+  -- same computation from the same rule.
+  let atys ← as.mapM typeOf
+  let argt (i : Nat) : Option Ty := (atys[i]?).getD none
+  match Common.primRule op with
+  | some rule => return Common.primRuleTy argt rule
+  | none =>
+  -- no rule: these ops return their first argument's type
   let t0 : PM (Option Ty) := match as with | a :: _ => typeOf a | [] => pure none
-  let elem (x : Expr) : PM (Option Ty) := do
-    match ← typeOf x with
-    | some (.list t) | some (.array t) => return some t
-    | _ => return none
-  let retOf (f : Expr) : PM (Option Ty) := do
-    match ← typeOf f with
-    | some (.fn _ r) => return some r
-    | _ => return none
-  match op, as with
-  | "&keep", [p] => typeOf p
-  | "&try", [p] => match ← typeOf p with
-    | some (.option t) => return some t
-    | _ => return none
-  | "&lam", [_, l] => typeOf l
-  | "stack_push", _ | "stack_pop", _ => t0
-  | "stack_top", [a] | "stack_take", [a] => elem a
-  | "panic", [_, d] => typeOf d
-  | "panic_unless", [_, _, d] => typeOf d
-  | "list_sum", [xs] => elem xs
-  | "list_at", [xs, _] | "array_get", [xs, _] | "array_get_d", [xs, _, _] | "list_head_d", [xs, _] =>
-    elem xs
-  | "list_find", [_, xs] | "list_head", [xs] | "list_last", [xs] => return (← elem xs).map .option
-  | "list_map", [f, _] => return (← retOf f).map .list
-  | "list_foldl", [_, init, _] | "array_foldl", [_, init, _, _, _] => typeOf init
-  | "list_filter_map", [f, _] => match ← retOf f with
-    | some (.option t) => return some (.list t)
-    | _ => return none
-  | "list_zip", [xs, ys] => match ← elem xs, ← elem ys with
-    | some a, some b => return some (.list (.prod a b))
-    | _, _ => return none
-  | "list_zip_with", [f, _, _] => return (← retOf f).map .list
-  | "list_foldr", [_, init, _] => typeOf init
-  | "list_map_idx", [f, _] => return (← retOf f).map .list
-  | "list_zip_idx", [xs, _] => return (← elem xs).map fun t => .list (.prod t .nat)
-  | "list_partition", [_, xs] => return (← typeOf xs).map fun t => .prod t t
-  | "list_replicate", [_, a] => return (← typeOf a).map .list
-  | "list_cons", [h, t] => match ← typeOf t with
-    | some t => return some t
-    | none => return (← typeOf h).map .list
-  | "list_filter", [_, xs] | "array_filter", [_, xs, _, _] | "list_take", [_, xs] | "list_dropn", [_, xs] =>
-    typeOf xs
-  | "list_merge_sort", [xs, _] => typeOf xs
-  | "option_map", [f, _] => return (← retOf f).map .option
-  | "option_get_d", [_, d] => typeOf d
-  | "option_some", [x] => return (← typeOf x).map .option
-  | "prod_mk", [a, b] => match ← typeOf a, ← typeOf b with
-    | some a, some b => return some (.prod a b)
-    | _, _ => return none
-  | "prod_fst", [p] => match ← typeOf p with
-    | some (.prod a _) => return some a
-    | _ => return none
-  | "prod_snd", [p] => match ← typeOf p with
-    | some (.prod _ b) => return some b
-    | _ => return none
-  | "map_union", [m, _] | "map_inter", [m, _] | "map_diff", [m, _] | "map_insert_many", [m, _]
-  | "set_insert_many", [m, _] | "map_filter", [_, m] | "set_filter", [_, m] => typeOf m
-  | "map_of_list", [xs] => match ← elem xs with
-    | some (.prod k v) => return some (.map k v)
-    | _ => return none
-  | "set_of_list", [xs] => return (← elem xs).map (.map · .unit)
-  | "map_keys", [m] => match ← typeOf m with
-    | some (.map k _) => return some (.list k)
-    | _ => return none
-  | "map_to_list", [m] => match ← typeOf m with
-    | some (.map k v) => return some (.list (.prod k v))
-    | _ => return none
-  | "map_values", [m] => match ← typeOf m with
-    | some (.map _ v) => return some (.list v)
-    | _ => return none
-  | "map_get", [m, _] => match ← typeOf m with
-    | some (.map _ v) => return some (.option v)
-    | _ => return none
-  | "map_get_d", [m, _, _] | "map_get_present", [m, _] => match ← typeOf m with
-    | some (.map _ v) => return some v
-    | _ => return none
-  | "list_nil", _ | "array_empty", _ | "map_empty", _ | "option_none", _ | "except_ok", _
-  | "except_error", _ => return none
-  -- the remaining list and map updates return their first argument's type
-  | _, _ => t0
+  t0
 end
 
 partial def containsFn (seen : List Name) : Ty → PM Bool
