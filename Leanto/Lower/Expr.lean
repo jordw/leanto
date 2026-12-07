@@ -930,6 +930,8 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
     return some (preF ++ preA, res)
   let some c := fn.constName? | return none
   let lvls := fn.constLevels!
+  if rejectedFloatToInt? c then
+    throwError "`{c}` is not supported: leanto has no signed fixed-width integer type (`Int8`..`Int64` are structures over `UIntN` in the toolchain), so the result could not be represented faithfully. `Float.toUInt8`..`toUInt64` (the same truncation, unsigned) and `Float.ofInt`/`Nat.toFloat` (the other direction) are supported"
   if c == ``sorryAx then
     throwError "`sorry` (`sorryAx`) is not allowed in exported code or its dependencies"
   if c == ``ite || c == ``dite || c == ``cond || c == ``Bind.bind || c == ``ForIn.forIn ||

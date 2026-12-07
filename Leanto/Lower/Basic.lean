@@ -909,6 +909,8 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
     | ``UInt16, #[] => return .uint 16
     | ``UInt32, #[] => return .uint 32
     | ``UInt64, #[] | ``USize, #[] => return .uint 64
+    | ``Int8, _ | ``Int16, _ | ``Int32, _ | ``Int64, _ | ``ISize, _ =>
+      throwError "`{n}` (a signed fixed-width integer) is not supported: leanto has no signed fixed-width integer type (`Int8`..`Int64` are structures over `UInt8`.. in this Lean, so the type would only exist as a foreign struct). Use `Int` (arbitrary precision), or `UInt8`..`UInt64` for the unsigned fixed-width types"
     | ``Fin, #[_] => return .nat
     | ``Vector, #[a, _] => return .array (← lowerTy fvars a)
     | ``Leanto.Nat53, #[] => return .bounded false

@@ -156,6 +156,21 @@ def floatPrims : List (Name × String) := [
   (``Int32.toFloat, "float_from_int32"), (``Int64.toFloat, "float_from_int64"), (``ISize.toFloat, "float_from_int64")
 ]
 
+/-- `Float.toInt8`..`toInt64`/: rejected with a located error, whatever the
+context: the toolchain's signed fixed-width types (`Int8`..) are structures
+over `UInt8`.., so leanto has no Core IR type for their result and lowering
+one would emit a shape-shifted foreign struct (TypeScript does not compile,
+Python/Ruby silently run a plain int). `Float.toUInt8`..`toUInt64` and
+`Int.toFloat` (`Float.ofInt`) cover the same truncation and the conversions
+that do round-trip. -/
+def rejectedFloatToInt : List Name := [
+  ``Float.toInt8, ``Float.toInt16, ``Float.toInt32, ``Float.toInt64, ``Float.toISize
+]
+
+/-- Whether `c` is one of the rejected `Float.toInt8`..`toInt64` conversions. -/
+def rejectedFloatToInt? (c : Name) : Bool :=
+  rejectedFloatToInt.contains c
+
 /-- `Int` primitives (arbitrary precision; `/` and `%` are Euclidean). -/
 def intPrims : List (Name × String) := [
   (``Int.add, "int_add"), (``Int.sub, "int_sub"), (``Int.mul, "int_mul"), (``Int.neg, "int_neg"),

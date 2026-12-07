@@ -464,4 +464,17 @@ error: `Array.filterMap` is not supported yet: Lean's library writes it over a m
     m := m.alter x fun | none => some 1 | some n => some (n + 1)
   return m
 
+-- The signed fixed-width conversions (`Float.toInt8`..`toInt64`) are
+-- rejected with a located error: their results have no Core IR type (this
+-- Lean's `Int8`.. are structures over `UInt8`..), so lowering one would
+-- emit a foreign struct (docs/limitations.md, "located error, never
+-- translated approximately"). The same holds for the `Int8`..`Int64` types
+-- themselves.
+/--
+error: `Float.toInt16` is not supported: leanto has no signed fixed-width integer type (`Int8`..`Int64` are structures over `UIntN` in the toolchain), so the result could not be represented faithfully. `Float.toUInt8`..`toUInt64` (the same truncation, unsigned) and `Float.ofInt`/`Nat.toFloat` (the other direction) are supported
+  in `Fixtures.Unsupported.to16`
+-/
+#guard_msgs in
+@[leanto] def to16 (x : Float) : UInt16 := (x.toInt16).toUInt16
+
 end Fixtures.Unsupported
