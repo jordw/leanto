@@ -276,6 +276,18 @@ inductive DoMonad where
 
 /-! ## `BEq` validation for native `Std.HashMap` / `Std.HashSet` keys -/
 
+/-- Whether `e` is a projection out of (or mentions) one of Lean's `Std.*Package`
+order packages (`Std.PreorderPackage`, `Std.LinearOrderPackage`, …). -/
+partial def ofOrderPackage (e : Expr) : Bool :=
+  match e.consumeMData with
+  | .proj tn _ st => (tn.getPrefix == `Std && tn.getString!.endsWith "Package") || ofOrderPackage st
+  | .const c _ =>
+    (c.getPrefix == `Std && c.getString!.endsWith "Package") ||
+    c.getString!.endsWith "OrderPackage" ||
+    (c.getPrefix.getPrefix == `Std && c.getPrefix.getString!.endsWith "Package")
+  | .app f a => ofOrderPackage f || ofOrderPackage a
+  | _ => false
+
 /-- Is `inst : BEq k` (`k` a key accepted by `isValueKey`) equality by value,
 which is how every generated map compares keys? If not, returns the offending
 instance expression. -/
@@ -284,7 +296,7 @@ partial def nonValueBEq? (k inst : Expr) (fuel : Nat := 8) : MetaM (Option Expr)
   let env ← getEnv
   let fuel' ← match fuel with | 0 => return some inst | f + 1 => pure f
   let some c := inst.getAppFn.constName? |
-    if inst.hasFVar && !k.hasFVar then
+    if (inst.hasFVar || ofOrderPackage inst) && !k.hasFVar then
       nonValueBEq? k (← Meta.synthInstance (← Meta.mkAppM ``BEq #[k])) fuel'
     else return some inst
   if c == ``instBEqOfDecidableEq then return none
@@ -363,14 +375,27 @@ def instParams (iv : InductiveVal) : List Nat := Id.run do
     | _ => break
   return out
 
-/-- For `BEq T` with `T` a builtin type, the primitive that is its `==`. -/
-def nativeBEq? (ty : Expr) : Option String :=
-  match ty with
-  | .app (.const ``BEq _) (.const t _) =>
-    if t == ``String then some "string_eq" else if t == ``Nat then some "nat_eq"
-    else if t == ``Int then some "int_eq" else if t == ``Char then some "char_eq"
-    else if t == ``Bool then some "bool_eq" else none
-  | _ => none
+/-- For `BEq T` with `T` a builtin type, the element type and the primitive that
+is its `==`. -/
+def nativeBEq? (t : Expr) : MetaM (Option (Expr × String)) := do
+  let t ← whnfR t
+  match t with
+  | .app (.const ``BEq _) elemTy =>
+    let elemTy' ← whnfR elemTy
+    match elemTy'.getAppFn.constName? with
+    | some ``String => return some (elemTy', "string_eq")
+    | some ``Nat => return some (elemTy', "nat_eq")
+    | some ``Int => return some (elemTy', "int_eq")
+    | some ``Char => return some (elemTy', "char_eq")
+    | some ``Bool => return some (elemTy', "bool_eq")
+    | some ``UInt8 => return some (elemTy', "uint8_eq")
+    | some ``UInt16 => return some (elemTy', "uint16_eq")
+    | some ``UInt32 => return some (elemTy', "uint32_eq")
+    | some ``UInt64 | some ``USize => return some (elemTy', "uint64_eq")
+    | some ``Leanto.Nat53 => return some (elemTy', "n53_eq")
+    | some ``Leanto.Int53 => return some (elemTy', "i53_eq")
+    | _ => return none
+  | _ => return none
 
 /-- The free variables of `e`, in order of first occurrence, after `acc`. -/
 partial def fvarsInOrder (e : Expr) (acc : Array FVarId) : Array FVarId :=

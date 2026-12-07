@@ -46,16 +46,6 @@ def isRecursor (env : Environment) (c : Name) : Bool :=
   | some (.recInfo _) => true
   | _ => false
 
-/-- The free variables of `e`, in order of first occurrence, after `acc`. -/
-partial def fvarsInOrder (e : Expr) (acc : Array FVarId) : Array FVarId :=
-  match e with
-  | .fvar id => if acc.contains id then acc else acc.push id
-  | .app f a => fvarsInOrder a (fvarsInOrder f acc)
-  | .forallE _ d b _ | .lam _ d b _ => fvarsInOrder b (fvarsInOrder d acc)
-  | .letE _ t v b _ => fvarsInOrder b (fvarsInOrder v (fvarsInOrder t acc))
-  | .mdata _ e | .proj _ _ e => fvarsInOrder e acc
-  | _ => acc
-
 /-- An inductive whose constructors take no arguments (and no parameters):
 an enum in every backend. `Bool` is the host's own boolean. -/
 def isEnumLike (env : Environment) (tn : Name) : Bool :=
@@ -76,313 +66,7 @@ def decEqOf? (t : Expr) : Option Expr :=
     if a == b then some a else none
   | _ => none
 
-/-- For `BEq T` with `T` a builtin type, the primitive that is its `==`.
-Lean sometimes reaches such an instance through `Std.*Package` order packages,
-structures with `Prop`/`LT` fields that have no runtime form. -/
-def nativeBEq? (t : Expr) : MetaM (Option (Expr × String)) := do
-  let t ← whnfR t
-  match t with
-  | .app (.const ``BEq _) elemTy =>
-    let elemTy' ← whnfR elemTy
-    match elemTy'.getAppFn.constName? with
-    | some ``String => return some (elemTy', "string_eq")
-    | some ``Nat => return some (elemTy', "nat_eq")
-    | some ``Int => return some (elemTy', "int_eq")
-    | some ``Char => return some (elemTy', "char_eq")
-    | some ``Bool => return some (elemTy', "bool_eq")
-    | some ``UInt8 => return some (elemTy', "uint8_eq")
-    | some ``UInt16 => return some (elemTy', "uint16_eq")
-    | some ``UInt32 => return some (elemTy', "uint32_eq")
-    | some ``UInt64 | some ``USize => return some (elemTy', "uint64_eq")
-    | some ``Leanto.Nat53 => return some (elemTy', "n53_eq")
-    | some ``Leanto.Int53 => return some (elemTy', "i53_eq")
-    | _ => return none
-  | _ => return none
-
-/-- Whether `e` is a projection out of (or mentions) one of Lean's `Std.*Package`
-order packages (`Std.PreorderPackage`, `Std.LinearOrderPackage`, …). -/
-partial def ofOrderPackage (e : Expr) : Bool :=
-  match e.consumeMData with
-  | .proj tn _ st => (tn.getPrefix == `Std && tn.getString!.endsWith "Package") || ofOrderPackage st
-  | .const c _ =>
-    (c.getPrefix == `Std && c.getString!.endsWith "Package") ||
-    c.getString!.endsWith "OrderPackage" ||
-    (c.getPrefix.getPrefix == `Std && c.getPrefix.getString!.endsWith "Package")
-  | .app f a => ofOrderPackage f || ofOrderPackage a
-  | _ => false
-
-/-! ## Fallback primitive tables (complementing `Prims.lookupPrim?`) -/
-
-def extraPrims : List (Name × String) := [
-  (``Leanto.Nat53.instDecidableLt, "n53_lt"), (``Leanto.Nat53.instDecidableLe, "n53_le"),
-  (``Leanto.Int53.instDecidableLt, "i53_lt"), (``Leanto.Int53.instDecidableLe, "i53_le"),
-  (``instDecidableEqNat, "nat_eq"),
-  (``instDecidableEqString, "string_eq"), (``String.Slice.beq, "string_eq"),
-  (``String.decidableLT, "string_lt"),
-  (``Bool.Internal.and, "bool_and"), (``Bool.Internal.or, "bool_or"), (``Bool.Internal.not, "bool_not"),
-  (``instDecidableEqBool, "bool_eq"),
-  (``instDecidableNot, "bool_not"), (``instDecidableAnd, "bool_and"), (``instDecidableOr, "bool_or"),
-  (``List.filterMapTR, "list_filter_map"), (``List.getLast?, "list_last"),
-  (``List.appendTR, "list_append"), (``List.lengthTR, "list_length"),
-  (``List.mapTR, "list_map"), (``List.filterTR, "list_filter"),
-  (``List.takeTR, "list_take"), (``List.replicateTR, "list_replicate"),
-  (``List.zipWithTR, "list_zip_with"), (``List.eraseIdxTR, "list_erase_idx"),
-  (``List.MergeSort.Internal.mergeSortTR, "list_merge_sort"),
-  (``List.mergeSort, "list_merge_sort"),
-  (``List.foldr, "list_foldr"), (``List.foldrTR, "list_foldr"),
-  (``List.mapIdx, "list_map_idx"), (``Array.mapIdx, "list_map_idx"),
-  (``List.zipIdx, "list_zip_idx"), (``List.zipIdxTR, "list_zip_idx"), (``Array.zipIdx, "list_zip_idx"),
-  (``List.getD, "array_get_d"),
-  (``Array.toListAppend, "list_append"), (``List.toArrayAux, "array_to_list_aux"),
-  (``Array.getInternal, "array_get"),
-  (``Array.usize, "array_size"), (``Array.uget, "array_get"),
-  (``Array.map, "list_map"), (``Array.append, "list_append"), (``Array.isEmpty, "list_is_empty"),
-  (``Array.reverse, "list_reverse"), (``Array.back?, "list_last"),
-  (``Array.all, "array_all"), (``Array.any, "array_any"), (``Array.foldl, "array_foldl"),
-  (``Array.filter, "array_filter"), (``Array.find?, "list_find"),
-  (``Array.modify, "array_modify"), (``Array.eraseIdx!, "array_erase_idx_bang"),
-  (``Array.eraseIdx, "list_erase_idx"), (``Array.eraseIdxIfInBounds, "list_erase_idx"),
-  (``Array.replicate, "list_replicate"), (``Array.range, "list_range"),
-  (``Char.ofNatAux, "char_of_nat"), (``Char.val, "char_val"),
-  (``Char.instDecidableLt, "char_lt"), (``Char.instDecidableLe, "char_le"),
-  (``instDecidableEqChar, "char_eq"),
-  (``String.toListImpl, "string_to_list"), (``String.toList, "string_to_list"),
-  (``String.mk, "string_of_list"), (``String.ofList, "string_of_list"),
-  (``String.push, "string_push"), (``String.singleton, "string_singleton"),
-  (``String.toUTF8, "string_to_utf8"), (``String.toByteArray, "string_to_utf8"),
-  (``ByteArray.foldl, "array_foldl"), (``ByteArray.size, "array_size"),
-  (`Int.instDecidableEq, "int_eq"), (`instDecidableEqInt, "int_eq")
-]
-
-def uintPrimsTable : List (Name × String) := Id.run do
-  let mut out := #[]
-  for (tyName, bits) in [(`UInt8, 8), (`UInt16, 16), (`UInt32, 32), (`UInt64, 64), (`USize, 64)] do
-    for (op, p) in [("add", "add"), ("sub", "sub"), ("mul", "mul"), ("div", "div"), ("mod", "mod"),
-        ("land", "and"), ("lor", "or"), ("xor", "xor"), ("shiftLeft", "shl"), ("shiftRight", "shr"),
-        ("complement", "not"), ("decEq", "eq"), ("decLt", "lt"), ("decLe", "le"), ("toNat", "to_nat"),
-        ("ofNat", "of_nat"), ("ofNatLT", "of_nat")] do
-      out := out.push (tyName ++ Name.mkSimple op, s!"uint{bits}_{p}")
-    out := out.push (`Nat ++ Name.mkSimple s!"to{tyName}", s!"uint{bits}_of_nat")
-    out := out.push (Name.mkSimple s!"instDecidableEq{tyName}", s!"uint{bits}_eq")
-  return out.toList
-
-def uintConv? (n : Name) : Option (Nat × Nat) :=
-  let ws := [(`UInt8, 8), (`UInt16, 16), (`UInt32, 32), (`UInt64, 64), (`USize, 64)]
-  ws.findSome? fun (a, wa) => ws.findSome? fun (b, wb) =>
-    if a != b && n == a.str s!"to{b}" then some (wa, wb) else none
-
-def primLookup? (n : Name) : Option String :=
-  lookupPrim? n <|> extraPrims.lookup n <|> uintPrimsTable.lookup n
-
-/-! ## HashMap, HashSet, Typed & Boxed Primitives -/
-
-def mapKeyTypes : List Name :=
-  [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
-   ``Leanto.Nat53, ``Leanto.Int53]
-
-partial def isValueKey (env : Environment) (k : Expr) (fuel : Nat := 8) : Bool :=
-  match fuel, k.getAppFn.constName? with
-  | 0, _ | _, none => false
-  | fuel + 1, some n =>
-    if mapKeyTypes.contains n then true
-    else if n == ``Prod then k.getAppArgs.all (isValueKey env · fuel)
-    else match env.find? n with
-      | some (.inductInfo iv) =>
-        !iv.isRec && iv.numIndices == 0 && iv.numParams == 0 && !iv.ctors.isEmpty &&
-        iv.ctors.all fun c => match env.find? c with
-          | some (.ctorInfo cv) =>
-            cv.numFields == 0 || (iv.ctors.length == 1 &&
-              (fieldTypes cv.type).all (isValueKey env · fuel))
-          | _ => false
-      | some (.defnInfo dv) => k.getAppArgs.isEmpty && isValueKey env dv.value fuel
-      | _ => false
-where
-  fieldTypes : Expr → List Expr
-    | .forallE _ d b _ => if b.hasLooseBVars then [mkConst `«dependent»] else d :: fieldTypes b
-    | _ => []
-
-partial def nonValueBEq? (k inst : Expr) (fuel : Nat := 8) : MetaM (Option Expr) := do
-  let inst ← instantiateMVars inst
-  let env ← getEnv
-  let fuel' ← match fuel with | 0 => return some inst | f + 1 => pure f
-  let some c := inst.getAppFn.constName? |
-    if (inst.hasFVar || ofOrderPackage inst) && !k.hasFVar then
-      nonValueBEq? k (← Meta.synthInstance (← Meta.mkAppM ``BEq #[k])) fuel'
-    else return some inst
-  if c == ``instBEqOfDecidableEq then return none
-  if c == ``Leanto.Nat53.instBEq || c == ``Leanto.Int53.instBEq then return none
-  let some kn := k.getAppFn.constName? | return some inst
-  if mapKeyTypes.contains kn then
-    return if isUserModule env c || c == ``BEq.mk then some inst else none
-  if kn == ``Prod then
-    let #[a, b] := k.getAppArgs | return some inst
-    let #[_, _, ia, ib] := inst.getAppArgs | return some inst
-    unless c == ``instBEqProd do return some inst
-    if let some bad ← nonValueBEq? a ia fuel' then return some bad
-    return ← nonValueBEq? b ib fuel'
-  match env.find? kn with
-  | some (.defnInfo dv) =>
-    nonValueBEq? (dv.value.instantiateLevelParams dv.levelParams k.getAppFn.constLevels!) inst fuel'
-  | some (.inductInfo iv) =>
-    let beq (x y : Expr) : MetaM Expr := Meta.mkAppOptM ``BEq.beq #[k, inst, x, y]
-    let us := k.getAppFn.constLevels!
-    try
-      if iv.ctors.length == 1 then
-        let ctor := iv.ctors.head!
-        let cv ← getConstInfoCtor ctor
-        let cty := cv.type.instantiateLevelParams cv.levelParams us
-        Meta.forallTelescope cty fun as _ => Meta.forallTelescope cty fun bs _ => do
-          let mut eqs := #[]
-          for a in as, b in bs do
-            let t ← Meta.inferType a
-            let i ← Meta.synthInstance (← Meta.mkAppM ``BEq #[t])
-            if let some bad ← nonValueBEq? t i fuel' then return some bad
-            eqs := eqs.push (← Meta.mkAppOptM ``BEq.beq #[t, i, a, b])
-          let rhs := match eqs.back? with
-            | none => mkConst ``Bool.true
-            | some last => eqs.pop.foldr (fun e acc => mkApp2 (mkConst ``and) e acc) last
-          let ok ← Meta.isDefEq (← beq (mkAppN (mkConst ctor us) as) (mkAppN (mkConst ctor us) bs)) rhs
-          return if ok then none else some inst
-      else
-        let cs := iv.ctors.toArray.map (mkConst · us)
-        for ci in cs, i in [0:cs.size] do
-          for cj in cs, j in [0:cs.size] do
-            unless ← Meta.isDefEq (← beq ci cj) (toExpr (i == j)) do return some inst
-        return none
-    catch _ => return some inst
-  | _ => return some inst
-
-def keyBEqError? (what : String) (k : Expr) (inst? : Option Expr := none) : MetaM (Option MessageData) := do
-  let inst ← match inst? with
-    | some i => pure i
-    | none =>
-      try Meta.synthInstance (← Meta.mkAppM ``BEq #[k])
-      catch _ => return none
-  let some bad ← nonValueBEq? k inst | return none
-  let bad := if bad.getAppFn.isConst && !bad.isAppOf ``BEq.mk then m!"`{bad}`"
-    else m!"(a hand-written `BEq.mk …`)"
-  return some m!"{what} with keys of type `{← ppExpr k}` is not supported: its `BEq` instance {bad} is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter"
-
-def mapPrims : List (Name × String) := [
-  (``Std.HashMap.insert, "map_insert"), (``Std.HashMap.get?, "map_get"),
-  (``Std.HashMap.get, "map_get_present"),
-  (``Std.HashMap.getD, "map_get_d"), (``Std.HashMap.contains, "map_contains"),
-  (``Std.HashMap.erase, "map_erase"), (``Std.HashMap.size, "map_size"),
-  (``Std.HashMap.isEmpty, "map_is_empty"), (``Std.HashMap.insertIfNew, "map_insert_if_new"),
-  (``Std.HashMap.alter, "map_alter"), (``Std.HashMap.modify, "map_modify"),
-  (``Std.HashMap.union, "map_union"), (``Std.HashMap.inter, "map_inter"),
-  (``Std.HashMap.diff, "map_diff"), (``Std.HashMap.filter, "map_filter"),
-  (``Std.HashMap.all, "map_all"), (``Std.HashMap.any, "map_any"),
-  (``Std.HashMap.ofList, "map_of_list"), (``Std.HashMap.ofArray, "map_of_list"),
-  (``Std.HashMap.insertMany, "map_insert_many"),
-  (``Std.DHashMap.Internal.Raw₀.Const.get?, "map_get"),
-  (``Std.DHashMap.Internal.Raw₀.Const.get, "map_get_present"),
-  (``Std.DHashMap.Internal.Raw₀.Const.getD, "map_get_d"),
-  (``Std.DHashMap.Internal.Raw₀.contains, "map_contains"),
-  (``Std.DHashMap.Internal.Raw₀.insertIfNew, "map_insert_if_new"),
-  (``Std.DHashMap.Internal.Raw₀.insert, "map_insert"),
-  (``Std.DHashMap.Internal.Raw₀.erase, "map_erase"),
-  (``Std.DHashMap.contains, "map_contains"),
-  (``Std.DHashMap.Const.get?, "map_get"),
-  (``Std.DHashMap.Const.get, "map_get_present"),
-  (``Std.DHashMap.Const.getD, "map_get_d"),
-  (``Std.DHashMap.insert, "map_insert"),
-  (``Std.DHashMap.insertIfNew, "map_insert_if_new"),
-  (``Std.DHashMap.erase, "map_erase"),
-  (``Std.DHashMap.size, "map_size"),
-  (``Std.DHashMap.isEmpty, "map_is_empty")
-]
-
-def setPrims : List (Name × String × Bool) := [
-  (``Std.HashSet.insert, "map_insert", true), (``Std.HashSet.contains, "map_contains", false),
-  (``Std.HashSet.erase, "map_erase", false), (``Std.HashSet.size, "map_size", false),
-  (``Std.HashSet.isEmpty, "map_is_empty", false),
-  (``Std.HashSet.emptyWithCapacity, "map_empty", false),
-  (``Std.HashSet.union, "map_union", false), (``Std.HashSet.inter, "map_inter", false),
-  (``Std.HashSet.diff, "map_diff", false), (``Std.HashSet.filter, "set_filter", false),
-  (``Std.HashSet.all, "set_all", false), (``Std.HashSet.any, "set_any", false),
-  (``Std.HashSet.beq, "set_eq", false), (``Std.HashSet.ofList, "set_of_list", false),
-  (``Std.HashSet.ofArray, "set_of_list", false), (``Std.HashSet.insertMany, "set_insert_many", false)
-]
-
-def arrayArgOps : List String := ["map_of_list", "map_insert_many", "set_of_list", "set_insert_many"]
-
-def setOrdered : List Name := [``Std.HashSet.toList, ``Std.HashSet.toArray, ``Std.HashSet.fold,
-  ``Std.HashSet.foldM, ``Std.HashSet.forM, ``Std.HashSet.forIn, ``Std.HashSet.partition]
-
-def mapOrdered : List Name := [``Std.HashMap.toList, ``Std.HashMap.toArray, ``Std.HashMap.fold,
-  ``Std.HashMap.foldM, ``Std.HashMap.keys, ``Std.HashMap.keysArray, ``Std.HashMap.values,
-  ``Std.HashMap.valuesArray, ``Std.HashMap.forM, ``Std.HashMap.forIn, ``Std.HashMap.partition]
-
-def iterOps : List (Name × String) := [
-  (``Std.HashSet.toList, "map_keys"), (``Std.HashMap.keys, "map_keys"),
-  (``Std.HashMap.toList, "map_to_list"), (``Std.HashMap.values, "map_values")
-]
-
-def orderBlindMaps : List (Name × Nat) := [
-  (``List.map, 3), (``List.mapTR, 3), (``List.filter, 2),
-  (``List.filterTR, 2), (``List.filterMap, 3), (``List.filterMapTR, 3)
-]
-
-def orderBlindSinks : List (Name × Nat) := [
-  (``Std.HashSet.ofList, 3), (``Std.HashSet.insertMany, 6),
-  (``List.length, 1), (``List.lengthTR, 1), (``List.any, 1), (``List.all, 1),
-  (``List.contains, 2), (``List.elem, 3), (``List.isEmpty, 1)
-]
-
-def typedPrims : List (Name × List Name × String) := [
-  (``List.sum, [``Nat, ``Int], "list_sum"),
-  (``List.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
-  (``Array.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
-  (``List.elem, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_elem")
-] ++ mapPrims.map fun (n, op) => (n, [], op)
-
-def typedPrimOf? (env : Environment) (n : Name) (args : Array Expr) : MetaM (Option String) := do
-  let some (_, tys, op) := typedPrims.find? (·.1 == n) | return none
-  let some t := args[0]? | return none
-  let t ← whnfR t
-  if tys.isEmpty then
-    return if isValueKey env t then some op else none
-  let some c := t.constName? | return none
-  return if tys.contains c then some op else none
-
-def badCollection? (n : Name) (args : Array Expr) : MetaM (Option Expr) := do
-  let rho := if n == ``Std.HashSet.insertMany then args[3]?
-    else if n == ``Std.HashMap.insertMany then args[4]? else none
-  match rho with
-  | some t =>
-    let t ← whnfR t
-    if t.isAppOf ``List || t.isAppOf ``Array then return none else return some t
-  | none => return none
-
-def listOfCollection (n : Name) (args : Array Expr) (vs : List Leanto.IR.Expr) : MetaM (List Leanto.IR.Expr) := do
-  let rho := if n == ``Std.HashSet.insertMany then args[3]?
-    else if n == ``Std.HashMap.insertMany then args[4]? else none
-  let isArr ← do
-    if n == ``Std.HashMap.ofArray || n == ``Std.HashSet.ofArray then pure true
-    else match rho with
-      | some t => pure ((← whnfR t).isAppOf ``Array)
-      | none => pure false
-  if isArr then
-    match vs.reverse with
-    | xs :: rest => return (Leanto.IR.Expr.prim "array_to_list" [xs] :: rest).reverse
-    | [] => return vs
-  else return vs
-
 /-! ## Nested Option Boxing & Shape-Keyed Instantiation -/
-
-def boxedPrims : List String :=
-  ["list_find", "list_head", "list_last", "option_get_d", "list_filter_map", "map_get", "map_alter"]
-
-def boxAgnosticPrims : List String := ["option_is_some", "option_is_none"]
-
-partial def optionBVars (e : Expr) (depth : Nat := 0) (acc : List Nat := []) : List Nat :=
-  match e with
-  | .app (.const ``Option _) (.bvar k) => if k < depth then (depth - 1 - k) :: acc else acc
-  | .app f a => optionBVars a depth (optionBVars f depth acc)
-  | .forallE _ d b _ | .lam _ d b _ => optionBVars b (depth + 1) (optionBVars d depth acc)
-  | .mdata _ e => optionBVars e depth acc
-  | _ => acc
 
 def nullableArg (t : Expr) : FnM Bool := do
   try return (← ty t).nullable catch _ => return false
@@ -488,127 +172,7 @@ def instCall? (n : Name) (args : Array Expr) : FnM (Option Name) := do
     instVars := s.instVars.insert m names }
   return some m
 
-/-! ## String, Slice, Pos & `!` accessor helpers -/
-
-def slicePositionsError : MessageData :=
-  m!"a `String.Slice`'s underlying string and its bounds in that string (`str`, `startInclusive`, `endExclusive`, `Slice.Pos.str`) are not supported: leanto represents a slice by its contents. Positions within the slice (`startPos`, `endPos`, `find?`, `Pos.get`, …) work, and `copy` gives the contents"
-
-def stringPatternFn? (n : Name) : Option (String × Nat × Nat × Option Nat) :=
-  if n.getPrefix != `String && n.getPrefix != ``String.Slice then none else
-  match n with
-  | .str _ x =>
-    let base : Option String := match x with
-      | "takeWhile" => some "TakeWhile" | "dropWhile" => some "DropWhile"
-      | "takeEndWhile" => some "TakeEndWhile" | "dropEndWhile" => some "DropEndWhile"
-      | "dropPrefix?" => some "DropPrefix?" | "dropSuffix?" => some "DropSuffix?"
-      | "dropPrefix" => some "DropPrefix" | "dropSuffix" => some "DropSuffix"
-      | "startsWith" => some "StartsWith" | "endsWith" => some "EndsWith"
-      | "contains" | "any" => some "Contains" | "all" => some "All"
-      | "replace" => some "Replace"
-      | _ => none
-    base.map fun b => match b with
-      | "Contains" => (b, 4, 5, none)
-      | "Replace" => (b, 6, 7, some 9)
-      | _ => (b, 1, 2, none)
-  | _ => none
-
-def stringPlainFn? (n : Name) : Option (Option Name) :=
-  let both (x : String) : Bool := n == Name.mkStr `String x || n == Name.mkStr ``String.Slice x
-  if both "take" then some (some ``Leanto.Impl.stringTake)
-  else if both "drop" then some (some ``Leanto.Impl.stringDrop)
-  else if both "takeEnd" then some (some ``Leanto.Impl.stringTakeEnd)
-  else if both "dropEnd" then some (some ``Leanto.Impl.stringDropEnd)
-  else if both "trimAscii" then some (some ``Leanto.Impl.stringTrimAscii)
-  else if both "trimAsciiStart" then some (some ``Leanto.Impl.stringTrimAsciiStart)
-  else if both "trimAsciiEnd" then some (some ``Leanto.Impl.stringTrimAsciiEnd)
-  else if n == ``String.Slice.copy || n == ``String.Slice.toString || n == ``String.toSlice then some none
-  else none
-
-inductive PosFn where
-  | prim (op : String)
-  | impl (f : Name)
-  | arg (i : Nat)
-  | atEnd
-  | eq
-  | next
-  | atEndRaw
-  | zero
-
-def posFns : List (Name × PosFn) := [
-  (``String.utf8ByteSize, .prim "string_utf8_size"), (``String.Slice.utf8ByteSize, .prim "string_utf8_size"),
-  (``String.rawEndPos, .prim "string_utf8_size"), (``String.Slice.rawEndPos, .prim "string_utf8_size"),
-  (``String.endPos, .prim "string_utf8_size"), (``String.Slice.endPos, .prim "string_utf8_size"),
-  (``String.startPos, .zero), (``String.Slice.startPos, .zero),
-  (``String.Pos.Raw.get, .prim "string_get"), (``String.get, .prim "string_get"),
-  (``String.Pos.Raw.get', .prim "string_get"), (``String.get', .prim "string_get"),
-  (``String.decodeChar, .prim "string_get"),
-  (``String.Pos.get, .prim "string_get"), (``String.Slice.Pos.get, .prim "string_get"),
-  (``String.Pos.Raw.isValid, .prim "string_is_valid"), (``String.Pos.Raw.isValidForSlice, .prim "string_is_valid"),
-  (``String.Pos.Raw.prev, .prim "string_prev"), (``String.prev, .prim "string_prev"),
-  (``String.Pos.Raw.extract, .prim "string_extract"), (``String.extract, .prim "string_extract"),
-  (``String.Pos.Raw.get?, .impl ``Leanto.Impl.rawGet?), (``String.get?, .impl ``Leanto.Impl.rawGet?),
-  (``String.Pos.Raw.get!, .impl ``Leanto.Impl.rawGetBang), (``String.get!, .impl ``Leanto.Impl.rawGetBang),
-  (``String.Pos.Raw.next, .next), (``String.next, .next),
-  (``String.Pos.Raw.next', .next), (``String.next', .next),
-  (``String.Pos.Raw.atEnd, .atEndRaw), (``String.atEnd, .atEndRaw),
-  (``String.Pos.next, .next), (``String.Slice.Pos.next, .next), (``String.Slice.Pos.nextFast, .next),
-  (``String.Pos.get?, .impl ``Leanto.Impl.posGet?), (``String.Slice.Pos.get?, .impl ``Leanto.Impl.posGet?),
-  (``String.Pos.get!, .impl ``Leanto.Impl.posGetBang), (``String.Slice.Pos.get!, .impl ``Leanto.Impl.posGetBang),
-  (``String.Pos.next?, .impl ``Leanto.Impl.posNext?), (``String.Slice.Pos.next?, .impl ``Leanto.Impl.posNext?),
-  (``String.Pos.next!, .impl ``Leanto.Impl.posNextBang), (``String.Slice.Pos.next!, .impl ``Leanto.Impl.posNextBang),
-  (``String.Pos.prev, .prim "string_prev"), (``String.Slice.Pos.prev, .prim "string_prev"),
-  (``String.Pos.prev?, .impl ``Leanto.Impl.posPrev?), (``String.Slice.Pos.prev?, .impl ``Leanto.Impl.posPrev?),
-  (``String.Pos.prev!, .impl ``Leanto.Impl.posPrevBang), (``String.Slice.Pos.prev!, .impl ``Leanto.Impl.posPrevBang),
-  (``String.pos?, .impl ``Leanto.Impl.pos?), (``String.Slice.pos?, .impl ``Leanto.Impl.pos?),
-  (``String.pos!, .impl ``Leanto.Impl.posBang), (``String.Slice.pos!, .impl ``Leanto.Impl.posBang),
-  (``String.pos, .arg 0), (``String.Slice.pos, .arg 0),
-  (``String.Pos.toSlice, .arg 0), (``String.Pos.ofToSlice, .arg 0),
-  (``String.instDecidableEqPos, .eq), (``String.Slice.instDecidableEqPos, .eq),
-  (``instDecidableEqRaw, .eq),
-  (``String.instDecidableIsAtEnd, .atEnd), (``String.instDecidableIsAtEnd_1, .atEnd),
-  (``String.sliceFrom, .impl ``Leanto.Impl.sliceFrom), (``String.Slice.sliceFrom, .impl ``Leanto.Impl.sliceFrom),
-  (``String.sliceTo, .impl ``Leanto.Impl.sliceTo), (``String.Slice.sliceTo, .impl ``Leanto.Impl.sliceTo),
-  (``String.slice, .prim "string_extract"), (``String.Slice.slice, .prim "string_extract"),
-  (``String.Slice.mk, .prim "string_extract"),
-  (``String.slice?, .impl ``Leanto.Impl.slice?), (``String.Slice.slice?, .impl ``Leanto.Impl.slice?),
-  (``String.slice!, .impl ``Leanto.Impl.sliceBang), (``String.Slice.slice!, .impl ``Leanto.Impl.sliceBang)
-]
-
-def stringSearchFn? (n : Name) : Option (String × Nat × List Nat) :=
-  match n with
-  | ``String.find? | ``String.Slice.find? => some ("stringFind?", 0, [4, 5])
-  | ``String.find | ``String.Slice.find => some ("stringFind", 0, [4, 5])
-  | ``String.revFind? => some ("stringRevFind?", 0, [4, 5])
-  | ``String.Slice.revFind? => some ("stringRevFind?", 3, [4, 5])
-  | ``String.Pos.find | ``String.Slice.Pos.find => some ("posFind", 0, [4, 5, 6])
-  | ``String.Pos.revFind? | ``String.Slice.Pos.revFind? => some ("posRevFind?", 0, [4, 5, 6])
-  | ``String.split | ``String.Slice.split => some ("stringSplit", 0, [3, 4])
-  | ``String.splitInclusive | ``String.Slice.splitInclusive => some ("stringSplitInclusive", 0, [2, 3])
-  | _ => none
-
-def isSplitIter (α : Expr) : Bool :=
-  α.getAppFn.isConstOf ``String.Slice.SplitInclusiveIterator ||
-    α.getAppFn.isConstOf ``String.Slice.SplitIterator ||
-    (α.getAppFn.isConstOf ``Std.Iterators.Types.FilterMap &&
-      (α.getAppArgs[0]?.map (·.getAppFn.isConstOf ``String.Slice.SplitIterator)).getD false)
-
-def splitIterOp? (n : Name) (args : Array Expr) : MetaM Bool := do
-  if n != ``Std.Iter.toList && n != ``Std.Iter.toArray then return false
-  if let some α := args[0]? then
-    if isSplitIter (← whnfR α) then return true
-  if let some it := args[3]? then
-    let itFn := it.consumeMData.getAppFn.constName?
-    if itFn == some ``String.split || itFn == some ``String.Slice.split ||
-       itFn == some ``String.splitInclusive || itFn == some ``String.Slice.splitInclusive then
-      return true
-  return false
-
-def bangOps : List (Name × String × Bool) := [
-  (``List.get!Internal, "list_get_bang", false),
-  (``Array.get!Internal, "list_get_bang", true),
-  (``Array.eraseIdx!, "array_erase_idx_bang", true),
-  (``Array.set!, "array_set", true)
-]
+/-! ## `!` accessor panic message extraction -/
 
 /-- Extract the exact panic message Lean prints when `!` accessor `n` panics. -/
 def bangMessage (n : Name) : CoreM String := do
@@ -632,7 +196,7 @@ def bangMessage (n : Name) : CoreM String := do
 /-- Constants that should NOT be unfolded by `reduceClassApp` because `Expr.lean`
 handles them directly as primitives, monad combinators, or redirects. -/
 def stopClassUnfold (c : Name) : Bool :=
-  (primLookup? c).isSome ||
+  (lookupPrim? c).isSome ||
   (uintConv? c).isSome ||
   (posFns.lookup c).isSome ||
   (stringPlainFn? c).isSome ||
@@ -980,7 +544,7 @@ partial def lowerOrderFreeVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := 
       if let [m] := vs then
         return (pre, .prim op [m])
     if let some pos := orderBlindMaps.lookup c then
-      if let some op := primLookup? c then
+      if let some op := lookupPrim? c then
         let op' ← boxedOp c args op
         return ← applyConst c fn.constLevels! args (.prim op') (orderFreePos? := some pos)
   lowerVal e
@@ -1453,7 +1017,7 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
       let skipInst (_ : Nat) (d : Expr) (bi : BinderInfo) : Bool :=
         bi.isInstImplicit || d.isAppOf ``BEq || d.isAppOf ``Hashable || d.isAppOf ``Add || d.isAppOf ``Zero
       return some (← applyConst c lvls args (.prim op') (skipParam := skipInst) (orderFreePos? := some sinkPos))
-    else if let some op := primLookup? c then
+    else if let some op := lookupPrim? c then
       let op' ← boxedOp c args op
       return some (← applyConst c lvls args (.prim op') (orderFreePos? := some sinkPos))
   -- Typed primitives (`List.sum`, `List.contains`, `List.elem`, `Array.contains`, `Std.HashMap.*`)
@@ -1463,7 +1027,7 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
   if let some (a, b) := uintConv? c then
     return some (← applyConst c lvls args fun vs => .prim s!"uint{b}_of_nat" [.prim s!"uint{a}_to_nat" vs])
   -- Standard primitives (with `_boxed` marks and partial application via `applyConst`)
-  if let some op := primLookup? c then
+  if let some op := lookupPrim? c then
     let op' ← boxedOp c args op
     return some (← applyConst c lvls args (.prim op'))
   -- `Std.HashSet` primitives and rejections
@@ -1659,12 +1223,15 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
     if c == ``Bind.bind && args.size == 6 then
       if let some dm ← detectMonad args[0]! then
         return ← lowerBind hooks dm args[2]! args[4]! args[5]! dest
+    if c == ``SeqRight.seqRight && args.size == 6 then
+      if let some dm ← detectMonad args[0]! then
+        return ← lowerSeqRight hooks dm args[2]! args[4]! args[5]! dest
     if c == ``ForIn.forIn && args.size == 8 then
       if let some dm ← detectMonad args[0]! then
-        return ← lowerForInDispatch hooks dm args[1]! args[2]! args[4]! args[5]! args[6]! args[7]! (hasProof := false) dest
+        return ← lowerForIn hooks dm args[2]! args[4]! args[5]! args[6]! args[7]! dest
     if c == ``ForIn'.forIn' && args.size == 9 then
       if let some dm ← detectMonad args[0]! then
-        return ← lowerForInDispatch hooks dm args[1]! args[2]! args[5]! args[6]! args[7]! args[8]! (hasProof := true) dest
+        return ← lowerForIn' hooks dm args[2]! args[5]! args[6]! args[7]! args[8]! dest
     let env ← getEnv
     if Lean.isCasesOnRecursor env c || isRecursor env c then
       return ← lowerCasesOn c args dest
@@ -1676,196 +1243,6 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
     if let some (pre, v) ← tryLowerPureApp e then
       return pre ++ deliver dest v
     throwError "unsupported expression: `{← ppExpr e}`"
-
-/-- Dispatch `ForIn.forIn` and `ForIn'.forIn'` over `List`/`Array` (delegating to `Do.lowerForIn`
-with a fallback supporting `casesOn` inside loop steps) and over `Std.Legacy.Range`/`Std.Range`. -/
-partial def lowerForInDispatch (hooks : DoHooks) (dm : DoMonad) (collTyExpr elemTyExpr stTyExpr xsExpr initExpr bodyExpr : Expr)
-    (hasProof : Bool) (dest : Dest) : FnM (List Stmt) := do
-  let collTy ← whnfR collTyExpr
-  let isRange := collTy.isConstOf ``Std.Legacy.Range || collTy.isConstOf `Std.Range
-  -- Strip the membership proof binder for `ForIn'`
-  let bodyExpr ← if hasProof then
-      match bodyExpr.consumeMData with
-      | .lam n1 t1 (.lam _ _ b _) bi1 =>
-        pure (.lam n1 t1 (b.instantiate1 (.const ``Unit.unit [])) bi1)
-      | other => pure other
-    else pure bodyExpr
-  if !isRange then
-    -- Try `Do.lowerForIn` first; fall back to our extended step lowerer if the body contains `casesOn`.
-    let savedFn ← get
-    let savedSt ← getThe State
-    try
-      return ← lowerForIn hooks dm elemTyExpr stTyExpr xsExpr initExpr bodyExpr dest
-    catch _ =>
-      set savedFn
-      set savedSt
-      return ← lowerLoopForIn dm (isRange := false) elemTyExpr stTyExpr xsExpr initExpr bodyExpr dest
-  return ← lowerLoopForIn dm (isRange := true) elemTyExpr stTyExpr xsExpr initExpr bodyExpr dest
-
-/-- Extract `(start, stop, step)` expressions from a `Std.Legacy.Range` / `Std.Range` expression. -/
-partial def rangeComponents (rExpr : Expr) : FnM (List Stmt × Leanto.IR.Expr × Leanto.IR.Expr × Leanto.IR.Expr) := do
-  let r ← normHead rExpr
-  let fn := r.getAppFn
-  let args := r.getAppArgs
-  if fn.isConstOf ``Std.Legacy.Range.mk || fn.isConstOf `Std.Range.mk then
-    if args.size >= 3 then
-      let (p1, s) ← lowerVal args[0]!
-      let (p2, e) ← lowerVal args[1]!
-      let (p3, st) ← lowerVal args[2]!
-      return (p1 ++ p2 ++ p3, s, e, st)
-  -- Fallback: unfold range expression or project fields
-  let (p, rv) ← lowerVal r
-  return (p, .field rv "start", .field rv "stop", .field rv "step")
-
-/-- Extended `forIn` lowering supporting `Std.Legacy.Range`/`Std.Range` and `casesOn` inside loop steps. -/
-partial def lowerLoopForIn (dm : DoMonad) (isRange : Bool) (elemTyExpr stTyExpr xsExpr initExpr bodyExpr : Expr)
-    (dest : Dest) : FnM (List Stmt) := do
-  let (preInit, initV) ← lowerVal initExpr
-  let elemTy ← ty elemTyExpr
-  let stTy ← ty stTyExpr
-  let (elemNm, stNm, mkStep) : Name × Name × (Expr → Expr → Expr) := match bodyExpr.consumeMData with
-    | .lam n1 _ (.lam n2 _ b _) _ => (n1, n2, fun e s => (b.instantiate1 s).instantiate1 e)
-    | _ => (`x, `s, fun e s => mkApp2 bodyExpr e s)
-  let stVar ← fresh stNm
-  withLocalDeclD elemNm elemTyExpr fun elemX =>
-    withLocalDeclD stNm stTyExpr fun stX => do
-      let elemVar ← bindVar elemX.fvarId! elemNm elemTy
-      modify fun s => { s with names := s.names.insert stX.fvarId! stVar, tys := s.tys.insert stX.fvarId! stTy }
-      let stepBody := mkStep elemX stX
-      let finishLoop (finalExpr : Leanto.IR.Expr) : List Stmt :=
-        match dm with
-        | .id => deliver dest finalExpr
-        | .except _ => deliver dest (.prim "except_ok" [finalExpr])
-      let canInline : Bool := match dest with
-        | .ret => true
-        | .bind _ _ k | .assign _ k | .bindExcept _ _ _ k _ =>
-          !k.isEmpty && (k.getLast? matches some (.return_ _) | some (.if_ ..) | some (.match_ ..))
-      let buildLoop (onDone onErr : Leanto.IR.Expr → List Stmt) : FnM (List Stmt × List Stmt) := do
-        let stepStmts ← lowerLoopStep dm stTy stVar stepBody onDone onErr
-        if isRange then
-          let (preR, startV, stopV, stepV) ← rangeComponents xsExpr
-          let idxVar ← fresh `_i
-          let stopVar ← fresh `_stop (isTemp := true)
-          let stepVar ← fresh `_step (isTemp := true)
-          let stepIsOne := stepV matches .lit (.nat 1)
-          let initStmts : List Stmt :=
-            [.var_ idxVar .nat startV, .let_ stopVar .nat stopV] ++
-            (if stepIsOne then [] else [.let_ stepVar .nat stepV]) ++
-            [.var_ stVar stTy initV]
-          let adv := if stepIsOne then Leanto.IR.Expr.lit (.nat 1) else .var stepVar
-          let loopBody : List Stmt := [
-            .if_ (.prim "bool_not" [.prim "nat_lt" [.var idxVar, .var stopVar]]) (onDone (.var stVar)) [],
-            .let_ elemVar .nat (.var idxVar),
-            .assign [(idxVar, .prim "nat_add" [.var idxVar, adv])]
-          ] ++ stepStmts
-          return (preR ++ preInit, initStmts ++ [.loop loopBody])
-        else
-          let (preXs, xsV) ← lowerVal xsExpr
-          let idxVar ← fresh `_i
-          let xsVar ← fresh `_xs (isTemp := true)
-          let initStmts : List Stmt := [
-            .let_ xsVar (.array elemTy) xsV,
-            .var_ idxVar .index (.prim "index_zero" []),
-            .var_ stVar stTy initV
-          ]
-          let loopBody : List Stmt := [
-            .if_ (.prim "list_done" [.var xsVar, .var idxVar]) (onDone (.var stVar)) [],
-            .let_ elemVar elemTy (.prim "list_at" [.var xsVar, .var idxVar]),
-            .assign [(idxVar, .prim "index_add" [.var idxVar, .lit (.nat 1)])]
-          ] ++ stepStmts
-          return (preXs ++ preInit, initStmts ++ [.loop loopBody])
-      if !canInline then
-        let loopFnRet := match dm with | .id => stTy | .except e => .except e stTy
-        let (pre, stmts) ← buildLoop
-          (fun f => [.return_ (match dm with | .id => f | .except _ => .prim "except_ok" [f])])
-          (fun e => [.return_ (.prim "except_error" [e])])
-        let lam := Leanto.IR.Expr.lambda [] loopFnRet stmts
-        return pre ++ deliver dest (.apply lam [])
-      let (pre, stmts) ← buildLoop finishLoop (fun e => deliver dest (.prim "except_error" [e]))
-      return pre ++ stmts
-
-partial def lowerLoopStep (dm : DoMonad) (stTy : Ty) (stVar : String) (e : Expr)
-    (onDone : Leanto.IR.Expr → List Stmt) (onErr : Leanto.IR.Expr → List Stmt) : FnM (List Stmt) := do
-  let e ← normHead e
-  if let .letE nm t v body _ := e then
-    if ← isErasedType t then
-      return ← lowerLoopStep dm stTy stVar (body.instantiate1 v) onDone onErr
-    if nm.eraseMacroScopes == `__do_jp then
-      return ← lowerLoopStep dm stTy stVar (body.instantiate1 v).headBeta onDone onErr
-    let irT ← ty t
-    let (pre, vE) ← lowerVal v
-    return ← withLocalDeclD nm t fun x => do
-      let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
-      let rest ← lowerLoopStep dm stTy stVar (body.instantiate1 x) onDone onErr
-      return pre ++ (.let_ vnm irT vE :: rest)
-  if let .app (.lam nm t body _) v := e then
-    if ← isErasedType t then
-      return ← lowerLoopStep dm stTy stVar (body.instantiate1 v) onDone onErr
-    if nm.eraseMacroScopes == `__do_jp then
-      return ← lowerLoopStep dm stTy stVar (body.instantiate1 v).headBeta onDone onErr
-    let irT ← ty t
-    let (pre, vE) ← lowerVal v
-    return ← withLocalDeclD nm t fun x => do
-      let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
-      let rest ← lowerLoopStep dm stTy stVar (body.instantiate1 x) onDone onErr
-      return pre ++ (.let_ vnm irT vE :: rest)
-  if e.getAppFn.isLambda && e.getAppNumArgs > 0 then
-    return ← lowerLoopStep dm stTy stVar e.headBeta onDone onErr
-  if let some unfolded ← unfoldMatcher? e then
-    return ← lowerLoopStep dm stTy stVar unfolded onDone onErr
-  let fn := e.getAppFn
-  let args := e.getAppArgs
-  if let some c := fn.constName? then
-    if c == ``ite && args.size == 5 then
-      let (pre, cond) ← lowerVal args[2]!
-      let tS ← lowerLoopStep dm stTy stVar args[3]! onDone onErr
-      let fS ← lowerLoopStep dm stTy stVar args[4]! onDone onErr
-      return pre ++ [.if_ cond tS fS]
-    if c == ``dite && args.size == 5 then
-      let (pre, cond) ← lowerVal args[2]!
-      let lowerDiteBranch (branch : Expr) (prop : Expr) : FnM (List Stmt) := do
-        match branch.consumeMData with
-        | .lam nm t b _ =>
-          withLocalDeclD nm t fun x => lowerLoopStep dm stTy stVar (b.instantiate1 x) onDone onErr
-        | _ =>
-          withLocalDeclD `h prop fun x => lowerLoopStep dm stTy stVar (mkApp branch x).headBeta onDone onErr
-      let tS ← lowerDiteBranch args[3]! args[1]!
-      let fS ← lowerDiteBranch args[4]! (mkApp (.const ``Not []) args[1]!)
-      return pre ++ [.if_ cond tS fS]
-    if c == ``cond && args.size == 4 then
-      let (pre, cond) ← lowerVal args[1]!
-      let tS ← lowerLoopStep dm stTy stVar args[2]! onDone onErr
-      let fS ← lowerLoopStep dm stTy stVar args[3]! onDone onErr
-      return pre ++ [.if_ cond tS fS]
-    if c == ``Pure.pure && args.size == 4 then
-      let inner ← normHead args[3]!
-      if inner.isAppOf ``ForInStep.yield then
-        let (pre, v) ← lowerVal inner.getAppArgs.back!
-        return pre ++ [.assign [(stVar, v)], .continue_]
-      if inner.isAppOf ``ForInStep.done then
-        let (pre, v) ← lowerVal inner.getAppArgs.back!
-        return pre ++ onDone v
-    if c == ``Bind.bind && args.size == 6 then
-      let ma ← normHead args[4]!
-      let cont := args[5]!
-      if (ma.isAppOf ``MonadExcept.throw || ma.isAppOf ``MonadExceptOf.throw) && ma.getAppNumArgs >= 5 then
-        let (pre, ev) ← lowerVal ma.getAppArgs.back!
-        return pre ++ onErr ev
-      let (xNm, mkK) : Name × (Expr → Expr) := match cont.consumeMData with
-        | .lam nm _ b _ => (nm, fun x => b.instantiate1 x)
-        | _ => (`v, fun x => mkApp cont x)
-      let irATy ← ty args[2]!
-      return ← withLocalDeclD xNm args[2]! fun x => do
-        let xnm ← bindVar x.fvarId! xNm irATy (isTemp := isTempBinder xNm)
-        let rest ← lowerLoopStep dm stTy stVar (mkK x) onDone onErr
-        match dm with
-        | .id => lowerTo ma (.bind xnm irATy rest)
-        | .except errTy => lowerTo ma (.bindExcept xnm irATy errTy rest onErr)
-    -- Handle `casesOn` / non-recursive `rec` inside loop steps (e.g. `match log[i]?`, `match x with | ⟨x, _⟩ =>`)
-    let env ← getEnv
-    if Lean.isCasesOnRecursor env c || isRecursor env c then
-      return ← lowerCasesOnWith c args (fun armBody => lowerLoopStep dm stTy stVar armBody onDone onErr)
-  throwError "unsupported expression inside `forIn` body: `{← ppExpr e}`"
 
 partial def lowerCasesOn (c : Name) (args : Array Expr) (dest : Dest) : FnM (List Stmt) :=
   lowerCasesOnWith c args (fun body => lowerTo body dest)

@@ -95,9 +95,9 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
   let lib := libraryModule env
   let modIdx (n : Name) : Nat := (env.getModuleIdxFor? ((boxedBase? n).getD n)).map (·.toNat) |>.getD 0
   let line (n : Name) : CoreM Nat := do
-    -- `f.loop` and `f.rec` (Leanto/Machine.lean): after `f`
+    -- `f.loop*` and `f.rec` (Leanto/Machine.lean, Leanto/MetaLower/Do.lean): after `f`
     let n := match n with
-      | .str p s => if (s == "loop" || s == "rec") && (env.find? n).isNone then p else n
+      | .str p s => if isHelperSuffix s && (env.find? n).isNone then p else n
       | n => n
     return (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0
   let key (n : Name) : CoreM (Nat × Nat) := do

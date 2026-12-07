@@ -28,13 +28,17 @@ def boxedBase? (n : Name) : Option Name := do
 def resolveSourceLoc? (n : Name) : CoreM (Option SourceLoc) := do
   sourceLoc? ((boxedBase? n).getD n)
 
-/-- The module that defines `n` (handling `Machine`'s `.loop`/`.rec`, `_boxed`
+/-- Whether `s` is a generated helper suffix (`loop`, `loop2`, …, or `rec`). -/
+def isHelperSuffix (s : String) : Bool :=
+  s == "loop" || s == "rec" || (s.startsWith "loop" && s.length > 4 && (s.drop 4).all Char.isDigit)
+
+/-- The module that defines `n` (handling `Machine` / `Do`'s `.loop*`/`.rec`, `_boxed`
 copies, and `ctorChecks`'s `T.<field>_ok` / `T.ctor.<field>_ok`). -/
 partial def moduleOf (env : Environment) (n : Name) : Name :=
   match n with
-  -- `f.loop` and `f.rec` (Leanto/Machine.lean) are where `f` is
+  -- `f.loop*` and `f.rec` (Leanto/Machine.lean, Leanto/MetaLower/Do.lean) are where `f` is
   | .str p s =>
-    if (s == "loop" || s == "rec") && (env.find? n).isNone then moduleOf env p else byName
+    if isHelperSuffix s && (env.find? n).isNone then moduleOf env p else byName
   | _ => byName
 where
   byName : Name :=

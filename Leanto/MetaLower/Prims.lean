@@ -145,7 +145,7 @@ def uintPrims : List (Name × String) := Id.run do
     for (op, p) in [("add", "add"), ("sub", "sub"), ("mul", "mul"), ("div", "div"), ("mod", "mod"),
         ("land", "and"), ("lor", "or"), ("xor", "xor"), ("shiftLeft", "shl"), ("shiftRight", "shr"),
         ("complement", "not"), ("decEq", "eq"), ("beq", "eq"), ("decLt", "lt"), ("blt", "lt"),
-        ("decLe", "le"), ("ble", "le"), ("toNat", "to_nat"), ("ofNat", "of_nat")] do
+        ("decLe", "le"), ("ble", "le"), ("toNat", "to_nat"), ("ofNat", "of_nat"), ("ofNatLT", "of_nat")] do
       out := out.push (ty ++ Name.mkSimple op, s!"uint{bits}_{p}")
     out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", s!"uint{bits}_of_nat")
     out := out.push (Name.mkSimple s!"instDecidableEq{ty}", s!"uint{bits}_eq")
@@ -222,6 +222,7 @@ where
 /-- `Std.HashMap` operations with a native primitive. -/
 def mapPrims : List (Name × String) := [
   (``Std.HashMap.insert, "map_insert"), (``Std.HashMap.get?, "map_get"),
+  (``Std.HashMap.get, "map_get_present"),
   (``Std.HashMap.getD, "map_get_d"), (``Std.HashMap.contains, "map_contains"),
   (``Std.HashMap.erase, "map_erase"), (``Std.HashMap.size, "map_size"),
   (``Std.HashMap.isEmpty, "map_is_empty"), (``Std.HashMap.insertIfNew, "map_insert_if_new"),
@@ -238,7 +239,16 @@ def mapPrims : List (Name × String) := [
   (`Std.DHashMap.Internal.Raw₀.contains, "map_contains"),
   (`Std.DHashMap.Internal.Raw₀.insertIfNew, "map_insert_if_new"),
   (`Std.DHashMap.Internal.Raw₀.insert, "map_insert"),
-  (`Std.DHashMap.Internal.Raw₀.erase, "map_erase")
+  (`Std.DHashMap.Internal.Raw₀.erase, "map_erase"),
+  (`Std.DHashMap.contains, "map_contains"),
+  (`Std.DHashMap.Const.get?, "map_get"),
+  (`Std.DHashMap.Const.get, "map_get_present"),
+  (`Std.DHashMap.Const.getD, "map_get_d"),
+  (`Std.DHashMap.insert, "map_insert"),
+  (`Std.DHashMap.insertIfNew, "map_insert_if_new"),
+  (`Std.DHashMap.erase, "map_erase"),
+  (`Std.DHashMap.size, "map_size"),
+  (`Std.DHashMap.isEmpty, "map_is_empty")
 ]
 
 /-- `Std.HashSet α` is a map from `α` to `Unit` (`Ty.map α .unit`):
@@ -268,24 +278,29 @@ def arrayArgOps : List String := ["map_of_list", "map_insert_many", "set_of_list
 
 /-- The collection type of an `insertMany` call, when it is neither a `List`
 nor an `Array` (inserting from another table depends on its order). -/
-def badCollection? (n : Name) (args : Array Expr) : Option Expr :=
+def badCollection? (n : Name) (args : Array Expr) : MetaM (Option Expr) := do
   let rho := if n == ``Std.HashSet.insertMany then args[3]?
     else if n == ``Std.HashMap.insertMany then args[4]? else none
   match rho with
-  | some t => if t.isAppOf ``List || t.isAppOf ``Array then none else some t
-  | none => none
+  | some t =>
+    let t ← whnfR t
+    if t.isAppOf ``List || t.isAppOf ``Array then return none else return some t
+  | none => return none
 
 /-- Convert the collection argument to a list when the call passes an `Array`. -/
-def listOfCollection (n : Name) (args : Array Expr) (vs : List IR.Expr) : List IR.Expr :=
+def listOfCollection (n : Name) (args : Array Expr) (vs : List IR.Expr) : MetaM (List IR.Expr) := do
   let rho := if n == ``Std.HashSet.insertMany then args[3]?
     else if n == ``Std.HashMap.insertMany then args[4]? else none
-  let isArray := n == ``Std.HashMap.ofArray || n == ``Std.HashSet.ofArray ||
-    (match rho with | some t => t.isAppOf ``Array | none => false)
+  let isArray ← do
+    if n == ``Std.HashMap.ofArray || n == ``Std.HashSet.ofArray then pure true
+    else match rho with
+      | some t => pure ((← whnfR t).isAppOf ``Array)
+      | none => pure false
   if isArray then
     match vs.reverse with
-    | xs :: rest => (IR.Expr.prim "array_to_list" [xs] :: rest).reverse
-    | [] => vs
-  else vs
+    | xs :: rest => return (IR.Expr.prim "array_to_list" [xs] :: rest).reverse
+    | [] => return vs
+  else return vs
 
 /-- `Std.HashSet` operations rejected because their result depends on the
 order of the elements. -/
@@ -360,12 +375,14 @@ def typedPrims : List (Name × List Name × String) := [
 ] ++ mapPrims.map fun (n, op) => (n, [], op)
 
 /-- The typed primitive for `n` applied to kernel `args`, if any. -/
-def typedPrimOf? (env : Environment) (n : Name) (args : Array Expr) : Option String := do
-  let (_, tys, op) ← typedPrims.find? (·.1 == n)
-  let t ← args[0]?
-  if tys.isEmpty then return ← if isValueKey env t then some op else none
-  let some c := t.constName? | none
-  if tys.contains c then some op else none
+def typedPrimOf? (env : Environment) (n : Name) (args : Array Expr) : MetaM (Option String) := do
+  let some (_, tys, op) := typedPrims.find? (·.1 == n) | return none
+  let some t := args[0]? | return none
+  let t ← whnfR t
+  if tys.isEmpty then
+    return if isValueKey env t then some op else none
+  let some c := t.constName? | return none
+  return if tys.contains c then some op else none
 
 /-- Primitives with a `_boxed` variant, for when their type wraps a nullable
 type argument in `Option`. `Option.map` has `option_map_boxed_in`/`_out`/`_both`. -/
@@ -535,8 +552,15 @@ def stringSearchFn? (n : Name) : Option (String × Nat × List Nat) :=
   | _ => none
 
 /-- `Std.Iter.toList it` or `toArray` of the iterator of a `split` (`isSplitIter`). -/
-def splitIterOp? (n : Name) (args : Array Expr) : Bool :=
-  (n == ``Std.Iter.toList || n == ``Std.Iter.toArray) &&
-    match args[0]? with | some α => isSplitIter α | none => false
+def splitIterOp? (n : Name) (args : Array Expr) : MetaM Bool := do
+  if n != ``Std.Iter.toList && n != ``Std.Iter.toArray then return false
+  if let some α := args[0]? then
+    if isSplitIter (← whnfR α) then return true
+  if let some it := args[3]? then
+    let itFn := it.consumeMData.getAppFn.constName?
+    if itFn == some ``String.split || itFn == some ``String.Slice.split ||
+       itFn == some ``String.splitInclusive || itFn == some ``String.Slice.splitInclusive then
+      return true
+  return false
 
 end Leanto.MetaLower
