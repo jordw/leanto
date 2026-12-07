@@ -188,6 +188,7 @@ def tyOf (v : String) : GM (Option Ty) := return (← get).tys[v]?
 /-- A short name for a stack of `t`s. -/
 partial def tyLabel : Ty → String
   | .nat => "nat" | .int => "int" | .bool => "bool" | .string => "str" | .unit => "unit"
+  | .float => "float"
   | .char => "char" | .uint b => s!"u{b}" | .index => "idx" | .bounded false => "n53"
   | .bounded true => "i53" | .strBuf => "buf" | .var _ => "val"
   | .list t | .array t => tyLabel t ++ "List"

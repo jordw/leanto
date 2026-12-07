@@ -2085,3 +2085,201 @@ func (HashMap[K, V]) MarshalJSON() ([]byte, error) { return nil, noEncodingJSON(
 
 // UnmarshalJSON refuses: use rt.MapCodec (or rt.SetCodec).
 func (*HashMap[K, V]) UnmarshalJSON([]byte) error { return noEncodingJSON("Map") }
+
+// ---- Float (IEEE-754 binary64, Lean's Float): a Go float64. ----
+
+// Float64FromBits is Float.ofBits: the double with the given IEEE-754 bits.
+func Float64FromBits(bits uint64) float64 { return math.Float64frombits(bits) }
+
+// Float64ToBits is Float.toBits: the IEEE-754 bits (a NaN's payload kept, as in Lean).
+func Float64ToBits(x float64) uint64 { return math.Float64bits(x) }
+
+// FloatToString is Float.toString: C's %f — six decimals of the exact binary
+// value, rounding half to even; NaN, inf, -inf, -0.000000 for -0.0. Go's
+// fmt %f prints "+Inf" for positive infinity, so the digits are computed
+// here exactly (the value is M·2^E with M < 2^53, so |x|·10^6 = M·5^6·2^(E+6)
+// is an integer or N/2^d, both exact in math/big).
+func FloatToString(x float64) string {
+	if math.IsNaN(x) {
+		return "NaN"
+	}
+	if math.IsInf(x, 1) {
+		return "inf"
+	}
+	if math.IsInf(x, -1) {
+		return "-inf"
+	}
+	neg := x < 0 || (x == 0 && math.Signbit(x))
+	v := math.Abs(x)
+	if v == 0 {
+		if neg {
+			return "-0.000000"
+		}
+		return "0.000000"
+	}
+	b := math.Float64bits(v)
+	e := (b >> 52) & 0x7FF
+	m := b & 0xFFFFFFFFFFFFF
+	var M *big.Int
+	if e == 0 {
+		M = new(big.Int).SetUint64(m)
+	} else {
+		M = new(big.Int).SetUint64(m + 0x10000000000000)
+	}
+	E := int64(e) - 1075
+	if e == 0 {
+		E = -1074
+	}
+	K := E + 6
+	N := M.Mul(M, big.NewInt(15625)) // |x|·10^6, exact (M < 2^53)
+	var q *big.Int
+	if K >= 0 {
+		q = N.Lsh(N, uint(K))
+	} else {
+		d := -K
+		q = N.Rsh(N, uint(d))
+		r := new(big.Int).Set(N)
+		r = r.And(r, new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), uint(d)), big.NewInt(1)))
+		t := new(big.Int).Mul(big.NewInt(2), r)
+		cmp := t.Cmp(new(big.Int).Lsh(big.NewInt(1), uint(d)))
+		if cmp > 0 || (cmp == 0 && q.Bit(0) == 1) {
+			q.Add(q, big.NewInt(1))
+		}
+	}
+	dig := q.String()
+	for len(dig) < 7 {
+		dig = "0" + dig
+	}
+	prefix := ""
+	if neg {
+		prefix = "-"
+	}
+	return prefix + dig[:len(dig)-6] + "." + dig[len(dig)-6:]
+}
+
+// FloatOfNat is Float.ofNat/Nat.toFloat, FloatOfInt Float.ofInt, and the
+// UInt64.toFloat-family: the nearest double, ties to even; beyond the
+// range, ±Inf.
+func FloatOfNat(n Nat) float64 {
+	f, _ := new(big.Float).SetInt(n.Big()).Float64()
+	return f
+}
+
+func FloatOfInt(n Int) float64 {
+	f, _ := new(big.Float).SetInt(n.view(new(big.Int))).Float64()
+	return f
+}
+
+func FloatFromUint64(n uint64) float64 { return float64(n) }
+func FloatFromInt64(n int64) float64   { return float64(n) }
+func FloatFromUint32(n uint32) float64 { return float64(n) }
+func FloatFromInt32(n int32) float64   { return float64(n) }
+func FloatFromUint16(n uint16) float64 { return float64(n) }
+func FloatFromInt16(n int16) float64   { return float64(n) }
+func FloatFromUint8(n uint8) float64   { return float64(n) }
+func FloatFromInt8(n int8) float64     { return float64(n) }
+
+// FloatToUint8…FloatToUint64: truncate toward zero; NaN and negative values
+// become 0; the range clamps to 2^bits - 1 (Lean's C runtime).
+func FloatToUint(x float64, bits uint) uint64 {
+	if math.IsNaN(x) || x <= 0 {
+		return 0
+	}
+	if bits == 64 {
+		if x >= math.MaxUint64 {
+			return math.MaxUint64
+		}
+		return uint64(x)
+	}
+	bound := uint64(1) << bits
+	if x >= float64(bound) {
+		return bound - 1
+	}
+	return uint64(x)
+}
+
+func FloatToUint8(x float64) uint64  { return FloatToUint(x, 8) }
+func FloatToUint16(x float64) uint64 { return FloatToUint(x, 16) }
+func FloatToUint32(x float64) uint64 { return FloatToUint(x, 32) }
+func FloatToUint64(x float64) uint64 { return FloatToUint(x, 64) }
+
+// FloatToInt8…FloatToInt64: truncate toward zero; NaN becomes 0; the range
+// clamps to ±2^(bits-1).
+func FloatToInt(x float64, bits uint) int64 {
+	if math.IsNaN(x) {
+		return 0
+	}
+	hi := uint64(1) << (bits - 1)
+	if x >= float64(hi) {
+		if bits == 64 {
+			return math.MaxInt64
+		}
+		return int64(hi - 1)
+	}
+	if x < -float64(hi) {
+		if bits == 64 {
+			return math.MinInt64
+		}
+		return -int64(hi)
+	}
+	return int64(x)
+}
+
+func FloatToInt8(x float64) int64  { return FloatToInt(x, 8) }
+func FloatToInt16(x float64) int64 { return FloatToInt(x, 16) }
+func FloatToInt32(x float64) int64 { return FloatToInt(x, 32) }
+func FloatToInt64(x float64) int64 { return FloatToInt(x, 64) }
+
+// FloatOfScientific is Float.ofScientific m s e: m×10^e with the decimal
+// point shifted left when s (2.5 is 25, true, 1), as Lean's fast path; the
+// slow path (m ≥ 2^53 or e > 22) is a correctly rounded decimal parse
+// (strconv.ParseFloat, C strtod), which is what Lean's Float.Model
+// specifies.
+func FloatOfScientific(m Nat, s bool, e int64) float64 {
+	if m.Cmp(NatOf(1<<53)) < 0 && e <= 22 {
+		p := math.Pow(10, float64(e)) // exact for e ≤ 22
+		mv, _ := new(big.Float).SetInt(m.Big()).Float64()
+		if s {
+			return mv / p
+		}
+		return mv * p
+	}
+	sign := "e"
+	if s {
+		sign = "e-"
+	}
+	f, _ := strconv.ParseFloat(m.String()+sign+strconv.FormatInt(e, 10), 64)
+	return f
+}
+
+// FloatRound is Float.round: nearest integer, half away from zero (C round).
+func FloatRound(x float64) float64 {
+	if math.IsNaN(x) || math.IsInf(x, 0) || x == 0 {
+		return x
+	}
+	return math.Copysign(math.Floor(math.Abs(x)+0.5), x)
+}
+
+// FloatFloor/FloatCeil, C's.
+func FloatFloor(x float64) float64 { return math.Floor(x) }
+func FloatCeil(x float64) float64  { return math.Ceil(x) }
+
+// FloatMin/FloatMax: IEEE 754-2019 minimum/maximum (NaN propagates,
+// -0 < +0) — Go's math.Min/Math.Max already are.
+func FloatMin(x, y float64) float64 { return math.Min(x, y) }
+func FloatMax(x, y float64) float64 { return math.Max(x, y) }
+
+// FloatPow is Float.pow: C pow (Go's math.Pow follows the same special cases).
+func FloatPow(x, y float64) float64 { return math.Pow(x, y) }
+
+// FloatAbs/FloatSqrt.
+func FloatAbs(x float64) float64  { return math.Abs(x) }
+func FloatSqrt(x float64) float64 { return math.Sqrt(x) }
+
+// FloatNeg.
+func FloatNeg(x float64) float64 { return -x }
+
+// FloatIsNaN/FloatIsInf/FloatIsFinite.
+func FloatIsNaN(x float64) bool    { return math.IsNaN(x) }
+func FloatIsInf(x float64) bool    { return math.IsInf(x, 0) }
+func FloatIsFinite(x float64) bool { return !math.IsInf(x, 0) && !math.IsNaN(x) }

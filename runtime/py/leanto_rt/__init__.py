@@ -2783,3 +2783,264 @@ def decode_tag[T: str](
         if isinstance(t, str) and t == x:
             return x
     _fail(key_path(path, "tag"), _constructors(type_, tags), t)
+
+
+# ---- Float (IEEE-754 binary64, Lean's `Float`): a Python `float`. ----
+
+import struct as _struct
+
+_MASK_F = (1 << 52) - 1  # the mantissa's 52 bits
+
+
+def f64_from_bits(bits: int) -> float:
+    """`Float.ofBits`: the double with the given IEEE-754 bits."""
+    return _struct.unpack(">d", bits.to_bytes(8, "big"))[0]
+
+
+def f64_to_bits(x: float) -> int:
+    """`Float.toBits`: the IEEE-754 bits of the double. A NaN's payload is
+    kept, as in Lean (all NaN bit patterns are propositionally equal, but
+    `Float.ofBits`/`toBits` move them unchanged)."""
+    return int.from_bytes(_struct.pack(">d", x), "big")
+
+
+def float_to_string(x: float) -> str:
+    """`Float.toString`: C's `%f` — six decimals of the exact binary value,
+    rounding half to even; `NaN`, `inf`, `-inf`, `-0.000000` for `-0.0`.
+    (Python's `format(x, '.6f')` matches C's, but the conversion is spelled
+    out in the same exact terms as the other runtimes so they agree.)
+    """
+    if math.isnan(x):
+        return "NaN"
+    if math.isinf(x):
+        return "inf" if x > 0 else "-inf"
+    neg = math.copysign(1.0, x) < 0
+    v = abs(x)
+    if v == 0:
+        return "-0.000000" if neg else "0.000000"
+    b = f64_to_bits(v)
+    e = (b >> 52) & 0x7FF
+    m = b & _MASK_F
+    M = m if e == 0 else m + (1 << 52)
+    E = -1074 if e == 0 else e - 1075
+    N = M * 15625  # |x|·10^6, exact (M < 2^53)
+    K = E + 6
+    if K >= 0:
+        q = N << K
+    else:
+        d = -K
+        q = N >> d
+        t = 2 * (N & ((1 << d) - 1))
+        if t > (1 << d) or (t == (1 << d) and q % 2 == 1):
+            q += 1
+    s = str(q).rjust(7, "0")
+    return ("-" if neg else "") + s[:-6] + "." + s[-6:]
+
+
+def float_of_nat(n: int) -> float:
+    """`Float.ofNat`/`Nat.toFloat`, `Float.ofInt`, `UInt64.toFloat`…: the
+    nearest double, ties to even; beyond the range, `±Inf`."""
+    return float(n)
+
+
+float_of_int = float_of_nat
+float_from_u64 = float_of_nat
+float_from_i64 = float_of_nat
+float_from_u32 = float_of_nat
+float_from_i32 = float_of_nat
+float_from_u16 = float_of_nat
+float_from_i16 = float_of_nat
+float_from_u8 = float_of_nat
+float_from_i8 = float_of_nat
+
+
+def float_to_uint(x: float, bits: int) -> int:
+    """`Float.toUInt8`…`Float.toUInt64`: truncate toward zero; `NaN` and
+    negative values become `0`; the range clamps to `2^bits - 1`."""
+    if math.isnan(x) or x <= 0:
+        return 0
+    if x >= 1 << bits:
+        return (1 << bits) - 1
+    return int(x)
+
+
+def float_to_uint8(x: float) -> int:
+    return float_to_uint(x, 8)
+
+
+def float_to_uint16(x: float) -> int:
+    return float_to_uint(x, 16)
+
+
+def float_to_uint32(x: float) -> int:
+    return float_to_uint(x, 32)
+
+
+def float_to_uint64(x: float) -> int:
+    return float_to_uint(x, 64)
+
+
+def float_to_int(x: float, bits: int) -> int:
+    """`Float.toInt8`…`Float.toInt64`: truncate toward zero; `NaN` becomes
+    `0`; the range clamps to `±2^(bits-1)`."""
+    if math.isnan(x):
+        return 0
+    hi = 1 << (bits - 1)
+    if x >= hi:
+        return hi - 1
+    if x < -hi:
+        return -hi
+    return int(x)
+
+
+def float_to_int8(x: float) -> int:
+    return float_to_int(x, 8)
+
+
+def float_to_int16(x: float) -> int:
+    return float_to_int(x, 16)
+
+
+def float_to_int32(x: float) -> int:
+    return float_to_int(x, 32)
+
+
+def float_to_int64(x: float) -> int:
+    return float_to_int(x, 64)
+
+
+def float_of_scientific(m: int, s: bool, e: int) -> float:
+    """`Float.ofScientific m s e`: `m × 10^e` with the decimal point shifted
+    left when `s` (`2.5` is `25, True, 1`), as Lean's fast path; the slow
+    path (`m ≥ 2^53` or `e > 22`) is a correctly rounded decimal parse
+    (C `strtod`), which is what Lean's `Float.Model.ofScientific` specifies.
+    """
+    if m < 1 << 53 and e <= 22:
+        p = 10.0**e  # exact for e ≤ 22
+        return (m / p) if s else (m * p)
+    return float(f"{m}{'e-' if s else 'e'}{e}")
+
+
+def _fl_round(x: float, f: Callable[[float], int]) -> float:
+    # `math.floor`/`ceil`/`trunc` return an `int` (and reject `NaN`/`±Inf`);
+    # C's return a Float, `±Inf` and `-0.0` included.
+    if math.isnan(x) or math.isinf(x) or x == 0:
+        return x
+    return float(f(x))
+
+
+def float_floor(x: float) -> float:
+    return _fl_round(x, math.floor)
+
+
+def float_ceil(x: float) -> float:
+    return _fl_round(x, math.ceil)
+
+
+def float_trunc(x: float) -> float:
+    return _fl_round(x, math.trunc)
+
+
+def float_round(x: float) -> float:
+    """`Float.round`: nearest integer, half away from zero (C `round`);
+    Python's `round` is banker's (half to even)."""
+    if math.isnan(x) or math.isinf(x) or x == 0:
+        return x
+    return math.copysign(math.floor(abs(x) + 0.5), x)
+
+
+def float_abs(x: float) -> float:
+    return abs(x)
+
+
+def float_sqrt(x: float) -> float:
+    return math.sqrt(x)
+
+
+def float_neg(x: float) -> float:
+    return -x
+
+
+def float_min(a: float, b: float) -> float:
+    """`Float.minimum`: `NaN` propagates, `-0 < +0` (Python's `min` ignores
+    `NaN` and keeps its first argument on a `±0` tie)."""
+    if math.isnan(a) or math.isnan(b):
+        return math.nan
+    if a == b:
+        if a == 0:
+            return -0.0 if (math.copysign(1.0, a) < 0 or math.copysign(1.0, b) < 0) else 0.0
+        return a
+    return a if a < b else b
+
+
+def float_max(a: float, b: float) -> float:
+    """`Float.maximum`: `NaN` propagates, `-0 < +0`."""
+    if math.isnan(a) or math.isnan(b):
+        return math.nan
+    if a == b:
+        if a == 0:
+            return -0.0 if (math.copysign(1.0, a) < 0 and math.copysign(1.0, b) < 0) else 0.0
+        return a
+    return a if a > b else b
+
+
+def float_pow(x: float, y: float) -> float:
+    """`Float.pow`: C `pow` (Python's `**` on floats, whose edge cases match
+    C99's: `±1` to any power is `1`)."""
+    return x**y
+
+
+def float_add(a: float, b: float) -> float:
+    return a + b
+
+
+def float_sub(a: float, b: float) -> float:
+    return a - b
+
+
+def float_mul(a: float, b: float) -> float:
+    return a * b
+
+
+def float_div(a: float, b: float) -> float:
+    return a / b
+
+
+def float_eq(a: float, b: float) -> bool:
+    return a == b
+
+
+def float_lt(a: float, b: float) -> bool:
+    return a < b
+
+
+def float_le(a: float, b: float) -> bool:
+    return a <= b
+
+
+def float_is_nan(x: float) -> bool:
+    return math.isnan(x)
+
+
+def float_is_inf(x: float) -> bool:
+    return math.isinf(x)
+
+
+def float_is_finite(x: float) -> bool:
+    return math.isfinite(x)
+
+
+def _dec_float(j: object, path: str) -> float:
+    if isinstance(j, str) and len(j) == 18 and j.startswith("0x"):
+        hex = j[2:]
+        if len(hex) == 16 and all(c in "0123456789abcdef" for c in hex):
+            return f64_from_bits(int(hex, 16))
+    _fail(path, 'a Float (its IEEE-754 bits as "0x" and 16 hex digits)', j)
+    raise AssertionError("unreachable")
+
+
+float_codec: Codec[float] = Codec(
+    lambda v: "0x" + format(f64_to_bits(v), "016x"),
+    _dec_float,
+)
+"""`Float`: the IEEE-754 bits as a string of 16 hex digits, `"0x…"`."""

@@ -28,6 +28,17 @@ type JSONNull struct{}
 // JSONNumber is a number, as written.
 type JSONNumber string
 
+// hexDigit decodes one lowercase hex digit.
+func hexDigit(c rune) (uint64, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return uint64(c - '0'), true
+	case c >= 'a' && c <= 'f':
+		return uint64(c-'a') + 10, true
+	}
+	return 0, false
+}
+
 // JSONString is a string, as UTF-16 units.
 type JSONString []uint16
 
@@ -841,6 +852,34 @@ func UnitCodec() Codec[Unit] {
 			return Unit{}
 		},
 		Nullable: true,
+	}
+}
+
+// FloatCodec is the codec of Float: its IEEE-754 bits as a string of 16 hex
+// digits, "0x…" (docs/design.md §3.5), so every value round-trips exactly
+// (-0, ±Inf, a NaN's bits, subnormals).
+func FloatCodec() Codec[float64] {
+	return Codec[float64]{
+		Enc: func(v float64, out *[]byte) {
+			*out = append(*out, '"')
+			*out = append(*out, fmt.Sprintf("0x%016x", math.Float64bits(v))...)
+			*out = append(*out, '"')
+		},
+		Dec: func(j JSON, path *Path) float64 {
+			u, ok := j.(JSONString)
+			if !ok || len(u) != 18 || u[0] != '0' || u[1] != 'x' {
+				expected(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", j)
+			}
+			var bits uint64
+			for _, c := range u[2:] {
+				d, ok := hexDigit(rune(c))
+				if !ok {
+					expected(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", j)
+				}
+				bits = bits<<4 | d
+			}
+			return math.Float64frombits(bits)
+		},
 	}
 }
 

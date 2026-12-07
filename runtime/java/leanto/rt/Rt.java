@@ -286,6 +286,17 @@ public final class Rt {
     return c;
   }
 
+  /** A {@code Float}: any {@code double} is one (a NaN included, as in Lean). */
+  public static double inFloat(double x, String what) {
+    return x;
+  }
+
+  /** {@link #inFloat(double, String)} of a boxed value. */
+  public static Double inFloat(Double x, String what) {
+    if (x == null) throw isNull(what);
+    return x;
+  }
+
   /** {@link #inChar(int, String)} of a boxed value. */
   public static Integer inChar(Integer c, String what) {
     if (c == null) throw isNull(what);
@@ -1619,5 +1630,183 @@ public final class Rt {
   /** Code that Lean proved unreachable: {@code throw Rt.unreachable();}. */
   public static IllegalStateException unreachable() {
     return new IllegalStateException("leanto: unreachable code was reached");
+  }
+
+  // ---- Float (IEEE-754 binary64, Lean's {@code Float}): a Java {@code double}. ----
+
+  /** {@code Float.ofBits}: the double with the given IEEE-754 bits. */
+  public static double floatFromBits(long bits) {
+    return Double.longBitsToDouble(bits);
+  }
+
+  /** {@code Float.toBits}: the IEEE-754 bits (a NaN's payload kept, as in Lean). */
+  public static long floatToBits(double x) {
+    return Double.doubleToRawLongBits(x);
+  }
+
+  /** {@code Float.toString}: C's {@code %f} — six decimals of the exact binary value,
+   * rounding half to even; {@code NaN}, {@code inf}, {@code -inf}, {@code -0.000000} for
+   * {@code -0.0}. Java's {@code String.format("%f")} is not correctly rounded to the exact
+   * value (it prints {@code 1e30} without its exact digits) and prints {@code Infinity}, so
+   * the digits are computed here exactly (the value is {@code M · 2^E} with {@code M < 2^53},
+   * so {@code |x|·10^6 = M·5^6·2^(E+6)} is an integer or {@code N / 2^d}, both exact in
+   * {@code BigInteger}). */
+  public static String floatToString(double x) {
+    if (Double.isNaN(x)) return "NaN";
+    if (x == Double.POSITIVE_INFINITY) return "inf";
+    if (x == Double.NEGATIVE_INFINITY) return "-inf";
+    boolean neg = x < 0 || (x == 0 && 1.0 / x < 0);
+    double v = Math.abs(x);
+    if (v == 0) return neg ? "-0.000000" : "0.000000";
+    long b = Double.doubleToRawLongBits(v);
+    int e = (int) ((b >>> 52) & 0x7FF);
+    long m = b & 0xFFFFFFFFFFFFFL;
+    BigInteger M = BigInteger.valueOf(m).add(e == 0 ? BigInteger.ZERO : BigInteger.valueOf(0x10000000000000L));
+    long E = e == 0 ? -1074 : e - 1075;
+    BigInteger N = M.multiply(BigInteger.valueOf(15625));
+    BigInteger q;
+    BigInteger two = BigInteger.valueOf(2);
+    if (E + 6 >= 0) {
+      q = N.shiftLeft((int) (E + 6));
+    } else {
+      int d = (int) -(E + 6);
+      q = N.shiftRight(d);
+      BigInteger r = N.and(BigInteger.ONE.shiftLeft(d).subtract(BigInteger.ONE));
+      BigInteger t = two.multiply(r);
+      int cmp = t.compareTo(BigInteger.ONE.shiftLeft(d));
+      if (cmp > 0 || (cmp == 0 && q.testBit(0))) q = q.add(BigInteger.ONE);
+    }
+    String dig = q.toString();
+    while (dig.length() < 7) dig = "0" + dig;
+    return (neg ? "-" : "") + dig.substring(0, dig.length() - 6) + "." + dig.substring(dig.length() - 6);
+  }
+
+  /** {@code Float.ofNat}, {@code Nat.toFloat}, {@code Float.ofInt}, {@code UInt64.toFloat}…:
+   * the nearest double, ties to even; beyond the range, {@code ±Inf}. */
+  public static double floatOfNat(BigInteger n) {
+    return n.doubleValue();
+  }
+
+  public static double floatOfInt(BigInteger n) {
+    return n.doubleValue();
+  }
+
+  /** {@code UInt8}…{@code UInt32}: an exact value. */
+  public static double floatFromUint64(BigInteger n) {
+    return n.doubleValue();
+  }
+
+  public static double floatFromInt64(BigInteger n) {
+    return n.doubleValue();
+  }
+
+  public static double floatFromUint32(long n) {
+    return n & 0xFFFFFFFFL;
+  }
+
+  public static double floatFromInt32(long n) {
+    return n;
+  }
+
+  public static double floatFromUint16(long n) {
+    return n & 0xFFFFL;
+  }
+
+  public static double floatFromInt16(long n) {
+    return n;
+  }
+
+  public static double floatFromUint8(long n) {
+    return n & 0xFFL;
+  }
+
+  public static double floatFromInt8(long n) {
+    return (byte) n;
+  }
+
+  /** {@code Float.toUInt8}…{@code Float.toUInt64}: truncate toward zero; {@code NaN} and
+   * negative values become {@code 0}; the range clamps to {@code 2^bits - 1} (Lean's C runtime). */
+  public static BigInteger floatToUint(double x, int bits) {
+    if (Double.isNaN(x) || x <= 0) return BigInteger.ZERO;
+    BigInteger bound = BigInteger.ONE.shiftLeft(bits);
+    if (x >= bound.doubleValue()) return bound.subtract(BigInteger.ONE);
+    if (bits == 64 && x >= 0x1p63) {
+      // the truncated value is not a `long`: `2^63 + (x - 2^63)`
+      return BigInteger.valueOf(0x8000000000000000L).add(BigInteger.valueOf((long) (x - 0x1p63)));
+    }
+    return BigInteger.valueOf((long) x);
+  }
+
+  public static BigInteger floatToUint8(double x) {
+    return floatToUint(x, 8);
+  }
+
+  public static BigInteger floatToUint16(double x) {
+    return floatToUint(x, 16);
+  }
+
+  public static BigInteger floatToUint32(double x) {
+    return floatToUint(x, 32);
+  }
+
+  public static BigInteger floatToUint64(double x) {
+    return floatToUint(x, 64);
+  }
+
+  /** {@code Float.toInt8}…{@code Float.toInt64}: truncate toward zero; {@code NaN} becomes
+   * {@code 0}; the range clamps to {@code ±2^(bits-1)}. */
+  public static BigInteger floatToInt(double x, int bits) {
+    if (Double.isNaN(x)) return BigInteger.ZERO;
+    BigInteger hi = BigInteger.ONE.shiftLeft(bits - 1);
+    if (x >= hi.doubleValue()) return hi.subtract(BigInteger.ONE);
+    if (x < -hi.doubleValue()) return hi.negate();
+    return BigInteger.valueOf((long) x);
+  }
+
+  public static BigInteger floatToInt8(double x) {
+    return floatToInt(x, 8);
+  }
+
+  public static BigInteger floatToInt16(double x) {
+    return floatToInt(x, 16);
+  }
+
+  public static BigInteger floatToInt32(double x) {
+    return floatToInt(x, 32);
+  }
+
+  public static BigInteger floatToInt64(double x) {
+    return floatToInt(x, 64);
+  }
+
+  /** {@code Float.ofScientific m s e}: {@code m × 10^e} with the decimal point shifted left
+   * when {@code s} ({@code 2.5} is {@code 25, true, 1}), as Lean's fast path; the slow path
+   * ({@code m ≥ 2^53} or {@code e > 22}) is a correctly rounded decimal parse, which is what
+   * Lean's {@code Float.Model.ofScientific} specifies. */
+  public static double floatOfScientific(BigInteger m, boolean s, int e) {
+    if (m.compareTo(BigInteger.ONE.shiftLeft(53)) < 0 && e <= 22) {
+      double p = Math.pow(10, e); // exact for e ≤ 22
+      double mv = m.doubleValue();
+      return s ? mv / p : mv * p;
+    }
+    // the slow path: a correctly rounded decimal parse (C `strtod`), which
+    // is what Lean's `Float.Model.ofScientific` specifies
+    return Double.parseDouble(m.toString() + (s ? "e-" : "e") + e);
+  }
+
+  /** {@code Float.round}: nearest integer, half away from zero (C {@code round}); Java's
+   * {@code Math.round} rounds half toward {@code +∞} and returns a {@code long}. */
+  public static double floatRound(double x) {
+    if (Double.isNaN(x) || Double.isInfinite(x) || x == 0) return x;
+    return Math.copySign(Math.floor(Math.abs(x) + 0.5), x);
+  }
+
+  /** {@code Float.floor}/{@code ceil}: C's (the value itself for {@code NaN}/{@code ±Inf}). */
+  public static double floatFloor(double x) {
+    return Math.floor(x);
+  }
+
+  public static double floatCeil(double x) {
+    return Math.ceil(x);
   }
 }

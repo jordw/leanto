@@ -1593,3 +1593,147 @@ module Leanto
     end
   end
 end
+
+    # ---- Float (IEEE-754 binary64, Lean's `Float`): a Ruby `Float`. ----
+
+    # The double's IEEE-754 bits, and the double with those bits (`Q>` and
+    # `G` are big-endian, so the bit pattern is stable on every platform).
+    def self.f64_to_bits(x) = [x].pack("G").unpack1("Q>")
+    def self.f64_from_bits(bits) = [bits].pack("Q>").unpack1("G")
+
+    # `Float.toString`: C's `%f` — six decimals of the exact binary value,
+    # rounding half to even; `NaN`, `inf`, `-inf`, `-0.000000` for `-0.0`.
+    # Ruby's `sprintf("%f")` prints `Inf`/`-Inf` (not `inf`), so the digits
+    # are computed exactly instead (the value is `M · 2^E` with `M < 2^53`,
+    # so `|x|·10^6 = M·5^6·2^(E+6)` is an integer or `N / 2^d`, both exact
+    # in Ruby's arbitrary-precision Integer).
+    def self.float_to_string(x)
+      return "NaN" if x.nan?
+      return "inf" if x.infinite? == 1
+      return "-inf" if x.infinite? == -1
+
+      neg = x.negative? || (x.zero? && (1.0 / x).negative?)
+      v = x.abs
+      return neg ? "-0.000000" : "0.000000" if v.zero?
+
+      b = f64_to_bits(v)
+      e = (b >> 52) & 0x7ff
+      m = b & 0xfffffffffffff
+      m = e.zero? ? m : m + 0x10000000000000
+      e = e.zero? ? -1074 : e - 1075
+      n = m * 15_625 # |x|·10^6, exact (m < 2^53)
+      k = e + 6
+      q = if k >= 0
+        n << k
+      else
+        d = -k
+        q = n >> d
+        t = 2 * (n & ((1 << d) - 1))
+        q += 1 if t > (1 << d) || (t == (1 << d) && q.odd?)
+        q
+      end
+      s = q.to_s.rjust(7, "0")
+      "#{neg ? "-" : ""}#{s[0...-6]}.#{s[-6..]}"
+    end
+
+    # `Float.ofNat`/`Nat.toFloat`, `Float.ofInt`, `UInt64.toFloat`…: the
+    # nearest double, ties to even (`Integer#to_f`); beyond the range, `±Inf`.
+    def self.float_of_nat(n) = n.to_f
+    def self.float_of_int(n) = n.to_f
+    def self.float_from_u64(n) = n.to_f
+    def self.float_from_i64(n) = n.to_f
+    def self.float_from_u32(n) = n.to_f
+    def self.float_from_i32(n) = n.to_f
+    def self.float_from_u16(n) = n.to_f
+    def self.float_from_i16(n) = n.to_f
+    def self.float_from_u8(n) = n.to_f
+    def self.float_from_i8(n) = n.to_f
+
+    # `Float.toUInt8`…`Float.toUInt64`: truncate toward zero; `NaN` and
+    # negative values become `0`; the range clamps to `2^bits - 1` (Lean's
+    # C runtime).
+    def self.float_to_uint(x, bits)
+      return 0 if x.nan? || x <= 0
+
+      bound = 1 << bits
+      x >= bound ? bound - 1 : x.to_i
+    end
+    def self.float_to_uint8(x) = float_to_uint(x, 8)
+    def self.float_to_uint16(x) = float_to_uint(x, 16)
+    def self.float_to_uint32(x) = float_to_uint(x, 32)
+    def self.float_to_uint64(x) = float_to_uint(x, 64)
+
+    # `Float.toInt8`…`Float.toInt64`: truncate toward zero; `NaN` becomes
+    # `0`; the range clamps to `±2^(bits-1)`.
+    def self.float_to_int(x, bits)
+      return 0 if x.nan?
+
+      hi = 1 << (bits - 1)
+      return hi - 1 if x >= hi
+      return -hi if x < -hi
+
+      x.to_i
+    end
+    def self.float_to_int8(x) = float_to_int(x, 8)
+    def self.float_to_int16(x) = float_to_int(x, 16)
+    def self.float_to_int32(x) = float_to_int(x, 32)
+    def self.float_to_int64(x) = float_to_int(x, 64)
+
+    # `Float.ofScientific m s e`: `m × 10^e` with the decimal point shifted
+    # left when `s` (`2.5` is `25, true, 1`), as Lean's fast path; the slow
+    # path (`m ≥ 2^53` or `e > 22`) is a correctly rounded decimal parse
+    # (`String#to_f`, C `strtod`), which is what Lean's `Float.Model`
+    # specifies.
+    def self.float_of_scientific(m, s, e)
+      if m < 9_007_199_254_740_992 && e <= 22
+        p10 = 10.0**e
+        s ? m.to_f / p10 : m.to_f * p10
+      else
+        "#{m}#{s ? "e-" : "e"}#{e}".to_f
+      end
+    end
+
+    # `Float.minimum`/`Float.maximum`: `NaN` propagates, `-0 < +0`. Ruby's
+    # `[x, y].min` (=`<=>`) raises on `NaN`; these follow IEEE 754-2019.
+    def self.float_min(a, b)
+      return Float::NAN if a.nan? || b.nan?
+      if a == b
+        return -0.0 if a.zero? && (negative_zero?(a) || negative_zero?(b))
+        return a
+      end
+      a < b ? a : b
+    end
+    def self.float_max(a, b)
+      return Float::NAN if a.nan? || b.nan?
+      if a == b
+        return a unless a.zero?
+        return negative_zero?(a) && negative_zero?(b) ? -0.0 : 0.0
+      end
+      a > b ? a : b
+    end
+    def self.negative_zero?(x) = x.zero? && (1.0 / x).negative?
+
+    # `Float.floor`/`ceil`/`round`/`trunc` return Floats here (Ruby's
+    # `Float#floor` gives an Integer and raises on `±Inf`; C's return the
+    # argument's rounding, `±Inf` included).
+    def self.float_floor(x) = x.finite? ? x.floor.to_f : x
+    def self.float_ceil(x) = x.finite? ? x.ceil.to_f : x
+    # C `round`: half away from zero (Ruby's `Float#round` does that too,
+    # for a finite value).
+    def self.float_round(x) = x.finite? ? x.round.to_f : x
+    def self.float_trunc(x) = x.finite? ? x.truncate.to_f : x
+    def self.float_abs(x) = x.abs
+    def self.float_sqrt(x) = Math.sqrt(x)
+
+    # `Float.pow`: C `pow` (Ruby's `**` on `Float` is C `pow`, and a result
+    # exactly ±1 for a `±1` base with any exponent, `NaN`/`±Inf` included).
+    def self.float_pow(x, y) = x**y
+
+    FLOAT_CODEC = Codec.shallow(
+      ->(v) { "0x#{f64_to_bits(v).to_s(16).rjust(16, "0")}" },
+      lambda { |j, path|
+        ok = j.is_a?(String) && j.length == 18 && j.start_with?("0x") && j[2..].match?(/\A[0-9a-f]{16}\z/)
+        ok ? f64_from_bits(j[2..].to_i(16)) : fail_decode(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", j)
+      }
+    )
+    def float_codec = FLOAT_CODEC

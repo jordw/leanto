@@ -1050,9 +1050,15 @@ partial def hasVar : Ty → Bool
   | .named _ as => as.any hasVar
   | _ => false
 
+/-- The IEEE-754 bits as `0x…` (16 hex digits). -/
+def bitsHex (b : UInt64) : String :=
+  let h := String.ofList (Nat.toDigits 16 b.toNat)
+  String.join (List.replicate (16 - h.length) "0") ++ h
+
 partial def ty : Ty → PM String
   | .nat => useRt "Nat"
   | .int => useRt "Int"
+  | .float => return "f64"
   | .bool => return "bool"
   | .string | .strBuf => return "String"
   | .char => return "char"
@@ -1131,6 +1137,7 @@ partial def typeOf (e : Expr) : PM (Option Ty) := do
   | .lit (.char _) => return some .char
   | .lit (.bool _) => return some .bool
   | .lit .unit => return some .unit
+  | .lit (.float _) => return some .float
   | .field b f => match ← typeOf b with
     | some t => fieldTy t f
     | none => return none
@@ -1303,6 +1310,7 @@ partial def litP (l : Lit) (m : Mode) (exp : Option Ty) : PM (String × Nat) := 
     | _ => return (strLit s, 20)
   | .bool b => return (toString b, 20)
   | .unit => return ("()", 20)
+  | .float b => return (s!"f64::from_bits(0x{bitsHex b}u64)", 20)
 
 /-- An owned value of `e` (the default way to print an expression). -/
 partial def v (e : Expr) (exp : Option Ty := none) (prec : Nat := 1) : PM String := useE e .val exp prec
@@ -1774,6 +1782,50 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "int_of_nat", [a] => return (s!"{← useRt "Int"}::from({← v a Ty.nat})", 19)
   | "int_to_nat", [a] => return (s!"{← pl a}.to_nat()", 19)
   | "int_nat_abs", [a] => return (s!"{← pl a}.nat_abs()", 19)
+  | "float_add", [a, b] => arith "+" 14 .float a b
+  | "float_sub", [a, b] => arith "-" 14 .float a b
+  | "float_mul", [a, b] => arith "*" 15 .float a b
+  | "float_div", [a, b] => arith "/" 15 .float a b
+  | "float_eq", [a, b] => cmpOp "==" (some .float) a b
+  | "float_lt", [a, b] => cmpOp "<" (some .float) a b
+  | "float_le", [a, b] => cmpOp "<=" (some .float) a b
+  | "float_neg", [a] =>
+    -- `-(-a)`, not `--a` (clippy's `double_neg`)
+    let s ← useE a .opnd Ty.float 17
+    return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 17)
+  | "float_floor", [a] => return (s!"{← v a Ty.float}.floor()", 19)
+  | "float_ceil", [a] => return (s!"{← v a Ty.float}.ceil()", 19)
+  | "float_round", [a] => return (s!"{← v a Ty.float}.round()", 19)
+  | "float_abs", [a] => return (s!"{← v a Ty.float}.abs()", 19)
+  | "float_sqrt", [a] => return (s!"{← v a Ty.float}.sqrt()", 19)
+  | "float_min", [a, b] => return (s!"{← v a Ty.float}.min({← v b Ty.float})", 19)
+  | "float_max", [a, b] => return (s!"{← v a Ty.float}.max({← v b Ty.float})", 19)
+  | "float_is_nan", [a] => return (s!"{← v a Ty.float}.is_nan()", 19)
+  | "float_is_inf", [a] => return (s!"{← v a Ty.float}.is_infinite()", 19)
+  | "float_is_finite", [a] => return (s!"{← v a Ty.float}.is_finite()", 19)
+  | "float_pow", [a, b] => return (s!"{← v a Ty.float}.powf({← v b Ty.float})", 19)
+  | "float_to_string", [a] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_to_string({← v a Ty.float})", 19)
+  | "float_to_bits", [a] => return (s!"{← v a Ty.float}.to_bits()", 19)
+  | "float_of_bits", [a] => return (s!"f64::from_bits({← v a (some (.uint 64))})", 19)
+  | "float_of_nat", [n] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_of_nat({← v n Ty.nat})", 19)
+  | "float_of_int", [n] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_of_int({← v n Ty.int})", 19)
+  | "float_from_uint64", [n] => return (s!"{← v n (some (.uint 64))} as f64", 19)
+  | "float_from_uint32", [n] => return (s!"{← v n (some (.uint 32))} as f64", 19)
+  | "float_from_uint16", [n] => return (s!"{← v n (some (.uint 16))} as f64", 19)
+  | "float_from_uint8", [n] => return (s!"{← v n (some (.uint 8))} as f64", 19)
+  | "float_to_uint64", [x] => return (s!"{← v x Ty.float} as u64", 19)
+  | "float_to_uint32", [x] => return (s!"{← v x Ty.float} as u32", 19)
+  | "float_to_uint16", [x] => return (s!"{← v x Ty.float} as u16", 19)
+  | "float_to_uint8", [x] => return (s!"{← v x Ty.float} as u8", 19)
+  | "float_of_scientific", [m, s, e] => do
+    let _ ← useRt "self"
+    return (s!"rt::float_of_scientific(&{← v m Ty.nat}, {← v s Ty.bool}, &{← v e Ty.nat})", 19)
   | "string_append", [a, b] =>
     let r ← match b with
       | .lit (.str s) => pure (strLit s)
@@ -2604,6 +2656,7 @@ partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM
   | .bounded false => return "crate::rt::n53_codec()"
   | .bounded true => return "crate::rt::i53_codec()"
   | .bool => return "crate::rt::bool_codec()"
+  | .float => return "crate::rt::float_codec()"
   | .string => return "crate::rt::string_codec()"
   | .char => return "crate::rt::char_codec()"
   | .unit => return "crate::rt::unit_codec()"

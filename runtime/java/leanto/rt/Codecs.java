@@ -317,6 +317,28 @@ public final class Codecs {
         throw expected(path, "null (Unit)", j);
       }));
 
+  /**
+   * {@code Float} (a {@code double}): its IEEE-754 bits as a string of 16 hex digits, {@code
+   * "0x…"} (docs/design.md §3.5), so every value round-trips exactly ({@code -0.0}, {@code ±Inf},
+   * a NaN's bits, subnormals). NaN is preserved bit for bit ({@code doubleToRawLongBits}).
+   */
+  public static final Codec<Double> FLOAT = Codec.of(
+      (v, out) -> {
+        out.append('"').append("0x").append(String.format("%016x", Rt.floatToBits(v))).append('"');
+      },
+      (j, path) -> {
+        if (j instanceof JsonValue.Str(String s) && s.length() == 18 && s.startsWith("0x")) {
+          long bits = 0;
+          for (int i = 2; i < 18; i++) {
+            int d = Character.digit(s.charAt(i), 16);
+            if (d < 0) throw expected(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", j);
+            bits = (bits << 4) | d;
+          }
+          return Rt.floatFromBits(bits);
+        }
+        throw expected(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", j);
+      });
+
   // Containers
 
   /** {@code List α} / {@code Array α}: a JSON array. */

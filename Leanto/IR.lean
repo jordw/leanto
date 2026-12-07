@@ -21,6 +21,8 @@ open Lean (Json ToJson toJson Name)
 
 inductive Ty where
   | nat | int | bool | string | unit
+  /-- IEEE-754 binary64 (`Float`); `docs/design.md §3.3` -/
+  | float
   /-- A Unicode scalar value (code point), Lean's `Char`. -/
   | char
   | uint (bits : Nat)
@@ -51,6 +53,9 @@ inductive Lit where
   | char (c : Char)
   | bool (b : Bool)
   | unit
+  /-- A `Float` by its IEEE-754 bits: the exact value literals and
+  `Float.ofBits` fold to (`float_of_bits`, `float_of_scientific`). -/
+  | float (bits : UInt64)
   deriving Inhabited, BEq, Repr
 
 /-- What a decoder checks of a value beyond its `Ty`: Lean's refinements
@@ -95,6 +100,13 @@ structure Ctor where
   deriving Inhabited, BEq, Repr
 
 def Ctor.jsonTag (c : Ctor) : String := if c.tag.isEmpty then c.name else c.tag
+
+/-- The IEEE-754 bit pattern of `+NaN`: the quiet NaN `Float.nan` folds to. -/
+def nanBits : UInt64 := 0x7FF0000000000000 + 0x8000000000000
+
+/-- Whether a `Float` bit pattern is a NaN (exponent all ones, mantissa nonzero). -/
+def isNaNBits (b : UInt64) : Bool :=
+  (b &&& 0x7FF0000000000000) == 0x7FF0000000000000 && (b &&& 0xFFFFFFFFFFFFF) != 0
 
 inductive TypeDecl where
   | struct (n : Name) (params : List String) (fields : List Field)
@@ -426,6 +438,14 @@ def peephole : String → List Expr → Expr
   -- the `sep == ""` guard of an inlined `String.splitOn "…"`
   | "string_eq", [.lit (.str a), .lit (.str b)] => .lit (.bool (a == b))
   | "bool_not", [.lit (.bool b)] => .lit (.bool !b)
+  -- `Float.ofBits` of a literal is the literal itself
+  | "float_of_bits", [.lit (.nat b)] => .lit (.float b.toUInt64)
+  | "float_to_bits", [.lit (.float b)] => .lit (.nat b.toNat)
+  -- IEEE-754 equality of two literals: `NaN` equals nothing (not even
+  -- itself), `+0` equals `-0`
+  | "float_eq", [.lit (.float a), .lit (.float b)] =>
+    if isNaNBits a || isNaNBits b then .lit (.bool false)
+    else .lit (.bool (a == b || (a == 0 && b == 0)))
   | op, as => .prim op as
 
 mutual
@@ -934,6 +954,7 @@ partial def Ty.toJson : Ty → Json
   | .var n => obj "var" [("name", n)]
   | .index => "index"
   | .bounded s => obj "bounded" [("signed", s)]
+  | .float => "float"
   | .strBuf => "strBuf"
 
 instance : ToJson Ty := ⟨Ty.toJson⟩
@@ -945,6 +966,7 @@ instance : ToJson Lit where
     | .char c => obj "char" [("value", c.toNat)]
     | .bool b => obj "bool" [("value", b)]
     | .unit => obj "unit" []
+    | .float bits => obj "float" [("bits", s!"0x{String.ofList (Nat.toDigits 16 bits.toNat) |> fun d => String.join (List.replicate (16 - d.length) "0") ++ d}")]
 
 partial def Refine.toJson : Refine → Json
   | .plain => .null

@@ -331,6 +331,11 @@ def rtConst (c : String) : PM String := do
   modify fun st => { st with usesRt := true }
   return s!"::Leanto::Rt::{c}"
 
+/-- The IEEE-754 bits as `0x…` (16 hex digits). -/
+def bitsHex (b : UInt64) : String :=
+  let h := String.ofList (Nat.toDigits 16 b.toNat)
+  String.join (List.replicate (16 - h.length) "0") ++ h
+
 def addLocal (n : String) (t : Ty) : PM Unit :=
   modify fun st => { st with locals := st.locals.insert n t }
 
@@ -460,6 +465,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit (.char c) => return (strLit (String.singleton c), 20)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return ("nil", 20)
+  | .lit (.float b) => return (s!"{← rt "f64_from_bits"}(0x{bitsHex b})", 20)
   | .call f as => do
     match (← read).deep with
     | some (g, d) =>
@@ -1134,6 +1140,7 @@ partial def codecOf : Ty → PM String
   | .bounded false => rt "n53_codec"
   | .bounded true => rt "i53_codec"
   | .bool => rt "bool_codec"
+  | .float => rt "float_codec"
   | .string => rt "string_codec"
   | .char => rt "char_codec"
   | .unit => rt "unit_codec"
@@ -1375,6 +1382,7 @@ def sigOpt (t : String) : String :=
 
 partial def sigTy (l : Layout) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : Ty → String
   | .nat | .int | .uint _ | .bounded _ | .index => "::Integer"
+  | .float => "::Float"
   | .string | .char | .strBuf => "::String"
   | .bool => "bool"
   | .unit => "nil"

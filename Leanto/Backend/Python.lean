@@ -219,6 +219,11 @@ def localId (n : String) : PM String := do
   let s := snakeId n
   return if (← read).globals.contains s then s ++ "_" else s
 
+/-- The IEEE-754 bits as `0x…` (16 hex digits). -/
+def bitsHex (b : UInt64) : String :=
+  let h := String.ofList (Nat.toDigits 16 b.toNat)
+  String.join (List.replicate (16 - h.length) "0") ++ h
+
 def addLocal (n : String) (t : Ty) : PM Unit :=
   modify fun st => { st with locals := st.locals.insert n t }
 
@@ -250,6 +255,7 @@ def typeParams (ps : List String) : PM String := do
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ | .index => return "int"
   | .bounded _ => return "int"
+  | .float => return "float"
   | .bool => return "bool"
   | .string | .char => return "str"
   | .strBuf => return "list[str]"
@@ -327,6 +333,8 @@ def binOps : List (String × String × Nat × Bool) := [
   ("string_push", "+", 11, false),
   ("int_add", "+", 11, false), ("int_sub", "-", 11, false), ("int_mul", "*", 12, false),
   ("int_lt", "<", 6, true), ("int_le", "<=", 6, true),
+  ("float_add", "+", 11, false), ("float_sub", "-", 11, false), ("float_mul", "*", 12, false), ("float_div", "/", 12, false),
+  ("float_eq", "==", 6, true), ("float_lt", "<", 6, true), ("float_le", "<=", 6, true),
   ("bool_and", "and", 4, false), ("bool_or", "or", 3, false),
   ("nat_shr", ">>", 10, false), ("nat_shl", "<<", 10, false)]
 
@@ -513,6 +521,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit (.char c) => return (strLit (String.singleton c), 17)
   | .lit (.bool b) => return (if b then "True" else "False", 17)
   | .lit .unit => return ("None", 17)
+  | .lit (.float b) => return (s!"{← rt "f64_from_bits"}(0x{bitsHex b})", 17)
   | .call f as => return (s!"{← callee f}({← args as})", 16)
   | .apply f as => return (s!"{← expr f 16}({← args as})", 16)
   | .field e f => return (s!"{← expr e 16}.{member f}", 16)
@@ -1160,6 +1169,7 @@ partial def checkOf (t : Ty) (r : Refine := .plain) : PM String := do
   match t with
   | .nat | .index => rt "ck_nat"
   | .int => rt "ck_int"
+  | .float => rt "ck_float"
   | .uint b => return s!"{← rt "ck_uint"}({b})"
   | .bounded signed => rt (if signed then "ck_i53" else "ck_n53")
   | .bool => rt "ck_bool"
@@ -1413,6 +1423,7 @@ partial def codecOf : Ty → PM String
   | .bounded false => rt "n53_codec"
   | .bounded true => rt "i53_codec"
   | .bool => rt "bool_codec"
+  | .float => rt "float_codec"
   | .string => rt "string_codec"
   | .char => rt "char_codec"
   | .unit => rt "unit_codec"

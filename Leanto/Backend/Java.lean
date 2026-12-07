@@ -342,6 +342,7 @@ partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   | .nat | .int => bigInt
   | .uint _ => if boxed then lang "Long" else return "long"
   | .bounded _ => if boxed then lang "Long" else return "long"
+  | .float => if boxed then lang "Double" else return "double"
   | .bool => if boxed then lang "Boolean" else return "boolean"
   | .index => if boxed then lang "Integer" else return "int"
   -- a code point: Java's `char` is a UTF-16 unit and cannot hold astral ones
@@ -540,6 +541,7 @@ partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
   | .lit (.char c) => return (charLit c, 17)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return (s!"{← rtJdk "Unit"}.UNIT", 19)
+  | .lit (.float b) => return (s!"Double.longBitsToDouble({longLit b.toNat 64})", 20)
   | .call f as =>
     -- a generic function's parameters at the expected result type: an
     -- argument that is a literal (`twice 3` at `List UInt8`) has no type of its own
@@ -659,6 +661,23 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "nat_mul", [a, b] | "int_mul", [a, b] => method a "multiply" [b] [.nat, .nat]
   | "int_sub", [a, b] => method a "subtract" [b] [.nat, .nat]
   | "int_neg", [a] => method a "negate" []  [.nat]
+  | "float_add", [a, b] => return (s!"{← expr a 11 (some .float)} + {← expr b 12 (some .float)}", 11)
+  | "float_sub", [a, b] => return (s!"{← expr a 11 (some .float)} - {← expr b 12 (some .float)}", 11)
+  | "float_mul", [a, b] => return (s!"{← expr a 12 (some .float)} * {← expr b 13 (some .float)}", 12)
+  | "float_div", [a, b] => return (s!"{← expr a 12 (some .float)} / {← expr b 13 (some .float)}", 12)
+  | "float_neg", [a] => return (s!"-{← expr a 14 (some .float)}", 14)
+  | "float_eq", [a, b] => return (s!"{← expr a 9 (some .float)} == {← expr b 10 (some .float)}", 9)
+  | "float_lt", [a, b] => return (s!"{← expr a 10 (some .float)} < {← expr b 10 (some .float)}", 10)
+  | "float_le", [a, b] => return (s!"{← expr a 10 (some .float)} <= {← expr b 10 (some .float)}", 10)
+  | "float_floor", [a] => return (s!"Math.floor({← expr a 1 (some .float)})", 19)
+  | "float_ceil", [a] => return (s!"Math.ceil({← expr a 1 (some .float)})", 19)
+  | "float_abs", [a] => return (s!"Math.abs({← expr a 1 (some .float)})", 19)
+  | "float_sqrt", [a] => return (s!"Math.sqrt({← expr a 1 (some .float)})", 19)
+  | "float_min", [a, b] => return (s!"Math.min({← args [a, b] [.float, .float]})", 19)
+  | "float_max", [a, b] => return (s!"Math.max({← args [a, b] [.float, .float]})", 19)
+  | "float_is_nan", [a] => return (s!"Double.isNaN({← expr a 1 (some .float)})", 19)
+  | "float_is_inf", [a] => return (s!"Double.isInfinite({← expr a 1 (some .float)})", 19)
+  | "float_is_finite", [a] => return (s!"Double.isFinite({← expr a 1 (some .float)})", 19)
   | "nat_eq", [a, b] | "int_eq", [a, b] => method a "equals" [b] [.nat, .nat]
   | "string_eq", [a, b] => method a "equals" [b]
   | "enum_eq", [a, b] => return (s!"{← expr a 10} == {← expr b 10}", 9)
@@ -1315,6 +1334,7 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
   | .bounded false => return s!"{← codecsRef}.NAT53"
   | .bounded true => return s!"{← codecsRef}.INT53"
   | .bool => return s!"{← codecsRef}.BOOL"
+  | .float => return s!"{← codecsRef}.FLOAT"
   | .string => return s!"{← codecsRef}.STRING"
   | .char => return s!"{← codecsRef}.CHAR"
   | .unit | .fn .. | .index | .strBuf => return s!"{← codecsRef}.UNIT"
@@ -1521,6 +1541,7 @@ partial def hostIn (what : String) (t : Ty) (r : Refine := .plain) (depth : Nat 
     if b < 64 then return .fn fun e => s!"{rtc}inUInt({e}, {b}, {w what})"
     else return if boxed then .nonNull else .nothing
   | .char => return .fn fun e => s!"{rtc}inChar({e}, {w what})"
+  | .float => return .fn fun e => s!"{rtc}inFloat({e}, {w what})"
   | .bounded signed => return .fn fun e => s!"{rtc}in53({e}, {signed}, {w what})"
   | .string => return .fn fun e => s!"{rtc}inString({e}, {w what})"
   | .bool | .index => return if boxed then .nonNull else .nothing

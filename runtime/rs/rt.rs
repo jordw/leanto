@@ -3082,6 +3082,37 @@ pub fn nat_codec() -> Codec<Nat> {
     CODEC.clone()
 }
 
+/// `Float`: its IEEE-754 bits as a string of 16 hex digits, `"0x…"` (docs/design.md §3.5),
+/// so every value round-trips exactly (`-0.0`, `±Inf`, a NaN's bits, subnormals).
+pub fn float_codec() -> Codec<f64> {
+    Codec::new(
+        |v: &f64, out: &mut String| {
+            out.push('"');
+            out.push_str(&format!("0x{:016x}", v.to_bits()));
+            out.push('"');
+        },
+        |j: &JsonValue, path: &Path<'_>| {
+            let u = match j {
+                JsonValue::Str(u) => u,
+                _ => return expected(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", Some(j)),
+            };
+            if u.len() != 18 || u[0] != '0' as u16 || u[1] != 'x' as u16 {
+                return expected(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", Some(j));
+            }
+            let mut bits: u64 = 0;
+            for c in &u[2..] {
+                let d = match *c {
+                    0x30..=0x39 => c - 0x30,
+                    0x61..=0x66 => c - 0x61 + 10,
+                    _ => return expected(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", Some(j)),
+                };
+                bits = bits << 4 | d as u64;
+            }
+            Ok(f64::from_bits(bits))
+        },
+    )
+}
+
 /// `Fin n`: a `Nat` below `n` (given as decimal digits).
 #[cfg(feature = "bigint")]
 pub fn fin_codec(bound: &'static str) -> Codec<Nat> {
@@ -3529,4 +3560,127 @@ pub fn decode_enum(j: &JsonValue, path: &Path<'_>, ty: &str, tags: &[&str]) -> R
         }
     }
     expected(path, &constructors(ty, tags), Some(j))
+}
+
+// ---------------------------------------------------------------------------
+// Float (IEEE-754 binary64, Lean's Float): a Rust `f64`.
+
+/// Double the little-endian decimal digits in place (used for `2^k` of the
+/// significand, which can exceed `u128`).
+fn double_decimal(d: &mut Vec<u8>) {
+    let mut carry = 0u8;
+    for x in d.iter_mut() {
+        let v = *x * 2 + carry;
+        *x = v % 10;
+        carry = v / 10;
+    }
+    if carry > 0 {
+        d.push(carry);
+    }
+}
+
+/// `Float.toString`: C's `%f` — six decimals of the exact binary value,
+/// rounding half to even; `NaN`, `inf`, `-inf`, `-0.000000` for `-0.0`.
+/// (Rust's `{:.6}` formats correctly but the conversion is spelled out in
+/// the same exact terms as the other runtimes so they agree.)
+pub fn float_to_string(x: f64) -> String {
+    if x.is_nan() {
+        return "NaN".to_string();
+    }
+    if x == f64::INFINITY {
+        return "inf".to_string();
+    }
+    if x == f64::NEG_INFINITY {
+        return "-inf".to_string();
+    }
+    let neg = x < 0.0 || (x == 0.0 && x.is_sign_negative());
+    let v = x.abs();
+    if v == 0.0 {
+        return if neg { "-0.000000".to_string() } else { "0.000000".to_string() };
+    }
+    let b = v.to_bits();
+    let e = ((b >> 52) & 0x7FF) as i64;
+    let m = b & 0xFFFFFFFFFFFFF;
+    let (m, exp) = if e == 0 { (m, -1074) } else { (m + (1 << 52), e - 1075) };
+    let n: u128 = m as u128 * 15625; // |x|·10^6, exact (m < 2^53)
+    let k = exp + 6; // i64
+    let digits = if k >= 0 {
+        // the value is an integer n·2^k: its decimal digits by doubling
+        let mut d: Vec<u8> = n.to_string().into_bytes().into_iter().map(|c| c - b'0').rev().collect();
+        for _ in 0..k {
+            double_decimal(&mut d);
+        }
+        let mut s: String = d.iter().rev().map(|x| (b'0' + x) as char).collect();
+        while s.len() < 7 {
+            s.insert(0, '0');
+        }
+        s
+    } else {
+        let d = -k; // ≤ 1074 + 52 + 6
+        let q: u128 = if d < 128 {
+            let p = 1u128 << d;
+            let mut q = n >> d;
+            let two_r = 2 * (n & (p - 1));
+            if two_r > p || (two_r == p && q % 2 == 1) {
+                q += 1;
+            }
+            q
+        } else {
+            // q = 0 (n < 2^67 ≤ 2^128 ≤ 2^d) and no rounding (2n < 2^d)
+            0
+        };
+        let mut s = q.to_string();
+        while s.len() < 7 {
+            s.insert(0, '0');
+        }
+        s
+    };
+    let (a, b) = digits.split_at(digits.len() - 6);
+    format!("{}{}.{}", if neg { "-" } else { "" }, a, b)
+}
+
+/// `Float.ofNat`/`Nat.toFloat`: the nearest double, ties to even.
+pub fn float_of_nat(n: Nat) -> f64 {
+    match n.to_u64() {
+        Some(x) => x as f64,
+        None => ToPrimitive::to_f64(&n.to_big()).unwrap_or(f64::INFINITY),
+    }
+}
+
+/// `Float.ofInt`.
+pub fn float_of_int(n: Int) -> f64 {
+    match n.to_i64() {
+        Some(x) => x as f64,
+        None => {
+            let b = n.to_big();
+            match ToPrimitive::to_f64(&b) {
+                Some(x) => x,
+                None => {
+                    if b.sign() == num_bigint::Sign::Minus {
+                        f64::NEG_INFINITY
+                    } else {
+                        f64::INFINITY
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `Float.ofScientific m s e`: `m × 10^e` with the decimal point shifted
+/// left when `s` (`2.5` is `25, true, 1`), as Lean's fast path; the slow
+/// path (`m ≥ 2^53` or `e > 22`) is a correctly rounded decimal parse
+/// (`f64::from_str`, C `strtod`), which is what Lean's
+/// `Float.Model.ofScientific` specifies.
+pub fn float_of_scientific(m: &Nat, s: bool, e: &Nat) -> f64 {
+    let mf = float_of_nat(m.clone());
+    let ef = float_of_nat(e.clone());
+    if m < &Nat::from(1u64 << 53) && ef <= 22.0 {
+        let p = 10f64.powi(ef as i32); // exact for e ≤ 22
+        return if s { mf / p } else { mf * p };
+    }
+    let e_s = if s { "-" } else { "" };
+    format!("{}e{}{}", m, e_s, e)
+        .parse()
+        .unwrap_or(if s { 0.0 } else { f64::INFINITY })
 }

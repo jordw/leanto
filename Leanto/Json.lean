@@ -69,6 +69,17 @@ def obj (kvs : List (String × String)) : String :=
 def sorted (xs : List (String × String)) : List (String × String) :=
   (xs.toArray.qsort (fun a b => a.1 < b.1)).toList
 
+/-- The IEEE-754 bits of `f` as a string of 16 lowercase hex digits. -/
+def floatBitsHex (f : Float) : String :=
+  let h := (f.toBits.toNat).toDigits 16
+  String.ofList (List.replicate (16 - h.length) '0' ++ h)
+
+/-- `Float` as `"0x"` and the 16 hex digits of its IEEE-754 bits, so a
+value round-trips exactly in every language (`-0`, `±Inf`, NaN's bits,
+subnormals; docs/design.md §3.5, "Float"). The digits are the bits a `#{eval}`
+host reads back with the `floatCodec`s. -/
+instance : EncodeJson Float := ⟨fun f => str ("0x" ++ floatBitsHex f), false⟩
+
 instance : EncodeJson Nat := ⟨fun n => str (toString n), false⟩
 instance : EncodeJson Int := ⟨fun n => str (toString n), false⟩
 instance : EncodeJson UInt8 := ⟨fun n => str (toString n.toNat), false⟩

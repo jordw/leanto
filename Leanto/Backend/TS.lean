@@ -122,6 +122,7 @@ partial def atomic (t : String) : Bool := !(t.any fun c => c == ' ')
 partial def ty : Ty → PM String
   | .nat | .int | .uint _ => return "bigint"
   | .bounded _ => return "number"
+  | .float => return "number"
   | .bool => return "boolean"
   | .string | .char | .strBuf => return "string"
   | .unit => return "undefined"
@@ -489,6 +490,8 @@ def binOps : List (String × String × Nat) := [
   ("nat_lt", "<", 9), ("nat_le", "<=", 9),
   ("int_add", "+", 11), ("int_sub", "-", 11), ("int_mul", "*", 12),
   ("int_eq", "===", 8), ("int_lt", "<", 9), ("int_le", "<=", 9),
+  ("float_add", "+", 11), ("float_sub", "-", 11), ("float_mul", "*", 12), ("float_div", "/", 12),
+  ("float_eq", "===", 8), ("float_lt", "<", 9), ("float_le", "<=", 9),
   ("bool_and", "&&", 4), ("bool_or", "||", 3)]
 
 def paren (p : Nat) (min : Nat) (s : String) : String := if p < min then s!"({s})" else s
@@ -510,6 +513,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit (.char c) => return (jsonString (String.singleton c), 20)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return ("undefined", 20)
+  | .lit (.float b) => return (s!"{← rt "floatFromBits"}({b.toNat}n)", 20)
   | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
   | .apply f as => return (s!"{← expr f 19}({← args as})", 19)
   | .field e f => return (s!"{← expr e 19}.{fieldId f}", 19)
@@ -633,6 +637,13 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   match op, as with
   | "bool_not", [.prim "enum_eq" [a, b]] => return (s!"{← expr a 9} !== {← expr b 9}", 8)
   | "bool_not", [a] => return (s!"!{← expr a 15}", 15)
+  | "float_neg", [a] => return (s!"-{negOpnd (← expr a 15)}", 15)
+  | "float_floor", [a] => return (s!"Math.floor({← expr a 1})", 19)
+  | "float_ceil", [a] => return (s!"Math.ceil({← expr a 1})", 19)
+  | "float_abs", [a] => return (s!"Math.abs({← expr a 1})", 19)
+  | "float_sqrt", [a] => return (s!"Math.sqrt({← expr a 1})", 19)
+  | "float_min", [a, b] => return (s!"Math.min({← expr a 1}, {← expr b 1})", 19)
+  | "float_max", [a, b] => return (s!"Math.max({← expr a 1}, {← expr b 1})", 19)
   | "int_neg", [a] => return (s!"-{negOpnd (← expr a 15)}", 15)
   | "int_div", [a, b] => return (s!"{← rt "intDiv"}({← args [a, b]})", 19)
   | "int_mod", [a, b] => return (s!"{← rt "intMod"}({← args [a, b]})", 19)

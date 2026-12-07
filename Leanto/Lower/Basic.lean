@@ -468,6 +468,7 @@ partial def fvarsInOrder (e : Expr) (acc : Array FVarId) : Array FVarId :=
 /-- A short name for a type (`Option (Option Nat)` → `OptionOptionNat`). -/
 partial def tyTagOf : Ty → String
   | .nat | .index => "Nat" | .int => "Int" | .bool => "Bool" | .string => "String"
+  | .float => "Float"
   | .unit => "Unit" | .char => "Char" | .uint b => s!"UInt{b}"
   | .bounded s => if s then "Int53" else "Nat53"
   | .list t => "List" ++ tyTagOf t | .array t => "Array" ++ tyTagOf t
@@ -930,7 +931,8 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
         throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
       if let some m ← keyBEqError? "`Std.HashMap`" k (some inst) then throwError m
       return .map (← lowerTy fvars k) (← lowerTy fvars v)
-    | ``Float, _ | ``Float32, _ => throwError "`Float` is not supported: use `Int` cents or fixed-point"
+    | ``Float, #[] => return .float
+    | ``Float32, _ => throwError "`Float32` is not supported: leanto supports `Float` (IEEE-754 binary64) only; a 32-bit float does not round-trip every `Float` value"
     | n, as =>
       if effectTypes.contains n then
         throwError "`{n}` is not allowed in exported code: effects (`IO`, `ST`, …) stay in the host app (docs/design.md §3.6–3.7)"

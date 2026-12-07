@@ -126,6 +126,36 @@ def prims : List (Name × String) := [
   (``MProd.mk, "prod_mk"), (``MProd.fst, "prod_fst"), (``MProd.snd, "prod_snd")
 ]
 
+/-- `Float` primitives (IEEE-754 binary64; `docs/design.md §3.3`). Arithmetic,
+`==`/`<`/`≤` and `sqrt`/`abs` are the host double's. The rest need Lean's
+edge semantics (NaN, `±Inf`, `±0`, truncation, C `%f` printing), which the
+runtimes provide. `Float.ofInt` lowers through the prims below
+(`Float.ofNat`/`Float.ofInt`). -/
+def floatPrims : List (Name × String) := [
+  (``Float.add, "float_add"), (``Float.sub, "float_sub"), (``Float.mul, "float_mul"), (``Float.div, "float_div"),
+  (``Float.neg, "float_neg"),
+  (``Float.beq, "float_eq"), (``Float.decLt, "float_lt"), (``Float.decLe, "float_le"),
+  (``Float.isNaN, "float_is_nan"), (``Float.isInf, "float_is_inf"), (``Float.isFinite, "float_is_finite"),
+  (``Float.floor, "float_floor"), (``Float.ceil, "float_ceil"), (``Float.round, "float_round"),
+  (``Float.abs, "float_abs"),
+  (``Float.minimum, "float_min"), (``Float.maximum, "float_max"),
+  (``Float.sqrt, "float_sqrt"), (``Float.pow, "float_pow"),
+  (``Float.toString, "float_to_string"),
+  (``Float.ofNat, "float_of_nat"), (``Nat.toFloat, "float_of_nat"),
+  (``Float.ofInt, "float_of_int"), (``Int.toFloat, "float_of_int"),
+  (``Float.toUInt8, "float_to_uint8"), (``Float.toUInt16, "float_to_uint16"),
+  (``Float.toUInt32, "float_to_uint32"), (``Float.toUInt64, "float_to_uint64"), (``Float.toUSize, "float_to_uint64"),
+  (``Float.toInt8, "float_to_int8"), (``Float.toInt16, "float_to_int16"),
+  (``Float.toInt32, "float_to_int32"), (``Float.toInt64, "float_to_int64"), (``Float.toISize, "float_to_int64"),
+  (``Float.ofBits, "float_of_bits"), (``Float.toBits, "float_to_bits"),
+  (``Float.ofScientific, "float_of_scientific"),
+  -- the fixed-width to-float conversions are exact (`Float.ofNat`-style rounding)
+  (``UInt8.toFloat, "float_from_uint8"), (``UInt16.toFloat, "float_from_uint16"),
+  (``UInt32.toFloat, "float_from_uint32"), (``UInt64.toFloat, "float_from_uint64"), (``USize.toFloat, "float_from_uint64"),
+  (``Int8.toFloat, "float_from_int8"), (``Int16.toFloat, "float_from_int16"),
+  (``Int32.toFloat, "float_from_int32"), (``Int64.toFloat, "float_from_int64"), (``ISize.toFloat, "float_from_int64")
+]
+
 /-- `Int` primitives (arbitrary precision; `/` and `%` are Euclidean). -/
 def intPrims : List (Name × String) := [
   (``Int.add, "int_add"), (``Int.sub, "int_sub"), (``Int.mul, "int_mul"), (``Int.neg, "int_neg"),
@@ -150,13 +180,18 @@ def uintPrims : List (Name × String) := Id.run do
     out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", s!"uint{bits}_of_nat")
     out := out.push (Name.mkSimple s!"instDecidableEq{ty}", s!"uint{bits}_eq")
   return out.toList
-
 /-- All plain runtime primitives combined (backward-compatible name). -/
-def primTable : List (Name × String) := prims ++ intPrims ++ uintPrims
+def primTable : List (Name × String) := prims ++ intPrims ++ uintPrims ++ floatPrims
 
 /-- Look up a plain runtime primitive for `n`. -/
 def lookupPrim? (n : Name) : Option String :=
-  prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n
+  prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n <|> floatPrims.lookup n
+
+/-- `Float` conversions that round to the nearest even (`Float.ofNat` and
+`Nat.toFloat`, `Int.toFloat`, `UInt64.toFloat`…): the runtime primitives. -/
+def floatFromPrims : List String := ["float_of_nat", "float_of_int", "float_from_uint64", "float_from_int64", "float_from_uint32", "float_from_int32", "float_from_uint8", "float_from_int8", "float_from_uint16", "float_from_int16"]
+
+
 
 /-- Casts along an equation (identities at run time), with the index of the
 value argument they return. -/

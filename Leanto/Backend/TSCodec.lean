@@ -82,6 +82,7 @@ partial def codecOf : Ty → CM String
   | .bounded false => return "rt.n53Codec"
   | .bounded true => return "rt.i53Codec"
   | .bool => return "rt.boolCodec"
+  | .float => return "rt.floatCodec"
   | .string => return "rt.stringCodec"
   | .char => return "rt.charCodec"
   | .unit => return "rt.unitCodec"
@@ -153,7 +154,7 @@ def checkLines (n : Name) (ctor : String) (ind : String) : CM (List String) := d
 /-- Whether a field of type `t` holds no value that can nest: its codec is
 called directly in the `Steps` forms (TS audit #9). -/
 def leaf : Ty → Bool
-  | .nat | .int | .uint _ | .bounded _ | .bool | .string | .char | .unit => true
+  | .nat | .int | .uint _ | .bounded _ | .bool | .float | .string | .char | .unit => true
   | _ => false
 
 /-- `encField` in `encodeSteps`: a nested value goes to the work stack. -/

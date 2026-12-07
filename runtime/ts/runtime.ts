@@ -2323,3 +2323,138 @@ export class WorkflowRecorder<I, S, R, P, A> {
     return JSON.stringify(this.trace());
   }
 }
+
+// ---- Float (IEEE-754 binary64, Lean's `Float`): a JS `number`. ----
+
+// A shared buffer: the functions below are synchronous and single-threaded.
+const f64Bytes = new ArrayBuffer(8);
+const f64View = new DataView(f64Bytes);
+
+/** `Float.ofBits`: the double with the given IEEE-754 bits. */
+export function floatFromBits(bits: bigint): number {
+  f64View.setBigUint64(0, BigInt.asUintN(64, bits));
+  return f64View.getFloat64(0);
+}
+
+/** `Float.toBits`: the IEEE-754 bits of the double, as a `bigint`. A NaN's
+payload is kept, as Lean's `Float.toBits` would (all NaN bit patterns are
+propositionally equal to `Float.nan`, so no code can tell them apart). */
+export function floatToBits(x: number): bigint {
+  f64View.setFloat64(0, x);
+  return f64View.getBigUint64(0);
+}
+
+/** `Float.toString`: C's `%f` — six decimals of the exact binary value,
+rounding half to even; `NaN`, `inf`, `-inf`, and `-0.000000` for `-0.0`.
+JS's `toFixed` rounds ties up, prints `Infinity`, loses `-0`, and switches
+to exponential at 1e21, so the digits are computed exactly instead (the
+value is `M · 2^E` with `M < 2^53`, so `|x|·10^6 = M·5^6·2^(E+6)` is an
+integer or `N / 2^d`, both exact in `bigint`). */
+export function floatToString(x: number): string {
+  if (Number.isNaN(x)) return "NaN";
+  if (x === Infinity) return "inf";
+  if (x === -Infinity) return "-inf";
+  const neg = x < 0 || (x === 0 && 1 / x < 0);
+  const v = Math.abs(x);
+  if (v === 0) return neg ? "-0.000000" : "0.000000";
+  const b = floatToBits(v);
+  const e = Number((b >> 52n) & 0x7ffn);
+  const m = b & 0xfffffffffffffn;
+  const M = e === 0 ? m : m + 0x10000000000000n;
+  const E = e === 0 ? -1074 : e - 1075;
+  const N = M * 15625n;
+  const K = E + 6;
+  let q: bigint;
+  if (K >= 0) {
+    q = N << BigInt(K);
+  } else {
+    const d = BigInt(-K);
+    q = N >> d;
+    const t = 2n * (N & ((1n << d) - 1n));
+    if (t > 1n << d) q += 1n;
+    else if (t === 1n << d && q % 2n === 1n) q += 1n;
+  }
+  const s = q.toString().padStart(7, "0");
+  return (neg ? "-" : "") + s.slice(0, s.length - 6) + "." + s.slice(s.length - 6);
+}
+
+/** `Float.ofNat`/`Nat.toFloat`, `Float.ofInt`, `UInt64.toFloat`…: the
+nearest double, ties to even; beyond the range, `±Inf` (`Number` of a
+`bigint` rounds exactly that way). `UInt8`…`UInt32` values fit exactly. */
+export const floatOfNat = (n: bigint): number => Number(n);
+export const floatOfInt = (n: bigint): number => Number(n);
+export const floatFromUint64 = (n: bigint): number => Number(n);
+export const floatFromInt64 = (n: bigint): number => Number(n);
+export const floatFromUint32 = (n: bigint): number => Number(n);
+export const floatFromInt32 = (n: bigint): number => Number(n);
+export const floatFromUint16 = (n: bigint): number => Number(n);
+export const floatFromInt16 = (n: bigint): number => Number(n);
+export const floatFromUint8 = (n: bigint): number => Number(n);
+export const floatFromInt8 = (n: bigint): number => Number(n);
+
+/** `Float.toUInt8`…`Float.toUInt64`: truncate toward zero; `NaN` and
+negative values become `0`; the range clamps to `2^bits - 1` (Lean's C
+runtime, docs/design.md §3.3). */
+function floatToUint(x: number, bits: number): bigint {
+  if (Number.isNaN(x) || x <= 0) return 0n;
+  const bound = 1n << BigInt(bits);
+  if (x >= Number(bound)) return bound - 1n;
+  return BigInt(Math.trunc(x));
+}
+export const floatToUint8 = (x: number): bigint => floatToUint(x, 8);
+export const floatToUint16 = (x: number): bigint => floatToUint(x, 16);
+export const floatToUint32 = (x: number): bigint => floatToUint(x, 32);
+export const floatToUint64 = (x: number): bigint => floatToUint(x, 64);
+
+/** `Float.toInt8`…`Float.toInt64`: truncate toward zero; `NaN` becomes
+`0`; the range clamps to `±2^(bits-1)`. */
+function floatToInt(x: number, bits: number): bigint {
+  if (Number.isNaN(x)) return 0n;
+  const hi = 1n << BigInt(bits - 1);
+  if (x >= Number(hi)) return hi - 1n;
+  if (x < -Number(hi)) return -hi;
+  return BigInt(Math.trunc(x));
+}
+export const floatToInt8 = (x: number): bigint => floatToInt(x, 8);
+export const floatToInt16 = (x: number): bigint => floatToInt(x, 16);
+export const floatToInt32 = (x: number): bigint => floatToInt(x, 32);
+export const floatToInt64 = (x: number): bigint => floatToInt(x, 64);
+
+/** `Float.ofScientific m s e`: `m × 10^e` with the decimal point shifted
+left when `s` (`2.5` is `25, true, 1`), as Lean's fast path; the slow path
+(`m ≥ 2^53` or `e > 22`) is a correctly rounded decimal parse, which is
+what Lean's `Float.Model.ofScientific` specifies. */
+export function floatOfScientific(m: bigint, s: boolean, e: bigint): number {
+  if (m < 9007199254740992n && e <= 22n) {
+    const p = Math.pow(10, Number(e)); // exact for e ≤ 22
+    return s ? Number(m) / p : Number(m) * p;
+  }
+  return Number(`${m}${s ? "e-" : "e"}${e}`);
+}
+
+/** `Float.round`: nearest integer, half away from zero (C `round`); JS's
+`Math.round` rounds half toward `+∞` (`Math.round(-2.5)` is `-2`). */
+export function floatRound(x: number): number {
+  return Math.sign(x) * Math.floor(Math.abs(x) + 0.5);
+}
+
+/** `Float.pow`: C `pow`. JS's `Math.pow` differs on `±1` with a `±Inf` or
+`NaN` exponent (`Math.pow(-1, Infinity)` and `Math.pow(1, NaN)` are `NaN`;
+C gives `1`). */
+export function floatPow(x: number, y: number): number {
+  if ((x === 1 || x === -1) && (y === Infinity || y === -Infinity || Number.isNaN(y))) return 1;
+  return Math.pow(x, y);
+}
+
+/** `Float`'s JSON encoding (docs/design.md §3.5): the IEEE-754 bits as a
+string of 16 lowercase hex digits, `"0x…"`, so every value round-trips
+exactly (`-0`, `NaN`'s bits, subnormals, `±Inf`). */
+export const floatCodec: Codec<number> = {
+  encode: (v) => "0x" + floatToBits(v).toString(16).padStart(16, "0"),
+  decode: (j, path = "$") => {
+    if (typeof j === "string" && /^0x[0-9a-f]{16}$/.test(j)) {
+      return floatFromBits(BigInt(j));
+    }
+    fail(path, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)", j);
+  },
+};

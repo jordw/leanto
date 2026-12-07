@@ -82,6 +82,21 @@ instance : DecodeJson UInt8 := ⟨fun j p => (uint 8 j p).map UInt8.ofNat, false
 instance : DecodeJson UInt16 := ⟨fun j p => (uint 16 j p).map UInt16.ofNat, false⟩
 instance : DecodeJson UInt32 := ⟨fun j p => (uint 32 j p).map UInt32.ofNat, false⟩
 instance : DecodeJson UInt64 := ⟨fun j p => (uint 64 j p).map UInt64.ofNat, false⟩
+/-- 16 hex digits (lowercase) as a `Nat`. -/
+def hexDigitsToNat (s : String) : Nat :=
+  s.foldl (init := 0) fun acc c =>
+    acc * 16 + (if '0' ≤ c && c ≤ '9' then c.toNat - '0'.toNat
+      else if 'a' ≤ c && c ≤ 'f' then c.toNat - 'a'.toNat + 10 else 0)
+
+instance : DecodeJson Float where
+  decodeJson j p := match j with
+    | .str s =>
+      let hex := (s.drop 2).toString
+      if s.length == 18 && s.startsWith "0x" && hex.all fun c =>
+          ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f') then
+        pure (Float.ofBits (UInt64.ofNat (hexDigitsToNat hex)))
+      else expected p "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)" j
+    | _ => expected p "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)" j
 instance : DecodeJson Bool where
   decodeJson | .bool b, _ => pure b | j, p => expected p "a boolean" j
 instance : DecodeJson String where

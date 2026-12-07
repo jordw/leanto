@@ -421,9 +421,15 @@ partial def hasVar (vars : List String) : Ty → Bool
   | .named _ as => as.any (hasVar vars)
   | _ => false
 
+/-- The IEEE-754 bits as `0x…` (16 hex digits). -/
+def bitsHex (b : UInt64) : String :=
+  let h := String.ofList (Nat.toDigits 16 b.toNat)
+  String.join (List.replicate (16 - h.length) "0") ++ h
+
 partial def ty : Ty → PM String
   | .nat => return s!"{render (← rtE "Nat")}"
   | .int => return s!"{render (← rtE "Int")}"
+  | .float => return "float64"
   | .bool => return "bool"
   | .string => return "string"
   | .strBuf => return s!"{render (← rtE "StrBuf")}"
@@ -501,6 +507,7 @@ partial def synth (ctx : Ctx) : IR.Expr → Option Ty
   | .lit (.char _) => some .char
   | .lit (.bool _) => some .bool
   | .lit .unit => some .unit
+  | .lit (.float _) => some .float
   | .call f as => do
     let d ← ctx.fns[f]?
     if d.typeParams.isEmpty then return d.ret
@@ -628,6 +635,7 @@ partial def gexpr (e : IR.Expr) (exp : Option Ty) (exact : Bool := false) : PM G
   | .lit (.char c) => return .atom (runeLit c)
   | .lit (.bool b) => return .atom (toString b)
   | .lit .unit => return .composite (← ty .unit) []
+  | .lit (.float b) => return .atom (s!"rt.Float64FromBits(0x{bitsHex b})")
   | .call f as => callE f as exp
   | .apply f as => do
     let fe ← gexpr f none
@@ -801,8 +809,12 @@ partial def eqOp (t : Ty) (a b : IR.Expr) (neg : Bool) : PM GoE := do
 
 partial def eqTy : String → Option Ty
   | "nat_eq" => some .nat | "int_eq" => some .int | "string_eq" => some .string
-  | "bool_eq" => some .bool
+  | "bool_eq" => some .bool | "float_eq" => some .float
   | _ => none
+
+/-- A `Float` binary operator: the native Go one, both operands typed`float64`. -/
+partial def floatOp (m : String) (a b : IR.Expr) : PM GoE := do
+  return bin m (← gexpr a (some .float) true) (← gexpr b (some .float))
 
 partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bool) : PM GoE := do
   let ctx ← read
@@ -817,10 +829,14 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     ("nat_lor", "Or"), ("nat_xor", "Xor")]
   let intM : List (String × String) := [("int_add", "Add"), ("int_sub", "Sub"), ("int_mul", "Mul"),
     ("int_div", "Div"), ("int_mod", "Mod"), ("int_lt", "Lt"), ("int_le", "Le")]
+  let floatM : List (String × String) := [("float_add", "+"), ("float_sub", "-"), ("float_mul", "*"),
+    ("float_div", "/"), ("float_lt", "<"), ("float_le", "<=")]
   if let some (_, m) := natM.find? (·.1 == op) then
     if let [l, r] := as then return ← numOp .nat m l r
   if let some (_, m) := intM.find? (·.1 == op) then
     if let [l, r] := as then return ← numOp .int m l r
+  if let some (_, m) := floatM.find? (·.1 == op) then
+    if let [l, r] := as then return ← floatOp m l r
   if let some t := eqTy op then
     if let [l, r] := as then return ← eqOp t l r false
   let elemT (xs : IR.Expr) : Option Ty := (elemOf exp).orElse fun _ => elemOf (s xs)
@@ -1385,6 +1401,7 @@ def codecRef (n : Name) : PM String := do
 partial def codecOf (vars : List (String × String)) : Ty → PM String
   | .nat => return s!"{← rtName "NatCodec"}()"
   | .int => return s!"{← rtName "IntCodec"}()"
+  | .float => return s!"{← rtName "FloatCodec"}()"
   | .uint b => return s!"{← rtName s!"Uint{b}Codec"}()"
   | .bounded false => return s!"{← rtName "N53Codec"}()"
   | .bounded true => return s!"{← rtName "I53Codec"}()"

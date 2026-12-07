@@ -900,6 +900,17 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         if let some v ← unfoldDefinition? e then
           let v' := v.headBeta
           if v' != e then return some (← lowerVal v')
+  -- `Float`'s special values: their bits are public (the model's `pack` of
+  -- `.notANumber` / `.infinity`); a `Float.nan`/`Float.inf` constant is the
+  -- literal value. Everything else (`2.5`, `1e300`, `(5 : Float)`, variable
+  -- `Float.ofNat`/`ofInt`/`ofScientific` calls) lowers through the runtime
+  -- primitives `float_of_scientific`, `float_of_nat`, `float_of_int` and
+  -- `float_of_bits`, which reproduce Lean's rounding exactly (
+  -- docs/design.md §3.3).
+  if !e.isApp && e.isConstOf ``Float.nan then
+    return some ([], .lit (.float Leanto.IR.nanBits))
+  if !e.isApp && e.isConstOf ``Float.inf then
+    return some ([], .lit (.float 0x7FF0000000000000))
   let fn := e.getAppFn
   let args := e.getAppArgs
   -- Local function application (fvar or arbitrary non-const head like a dictionary field projection)
