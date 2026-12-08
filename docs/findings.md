@@ -7,6 +7,28 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **`bin/dev`'s Lake cache volume broke CI and the release, and was not
+  needed: removed (2026-12-08).** Since 7eaad9fcb, `bin/dev` mounted a
+  named volume over `/work/.lake` and `/work/dev/.lake`, so Lake's output
+  went to the volume, not the checkout. Everything inside one container
+  still agreed (so `bin/test --stamp` passed), but every step that reads
+  `.lake` from the host broke: `slow.yml`'s build job failed packing its
+  artifact (`tar: .lake/vectors.key: Cannot stat`, run 48113635715) and
+  its lanes would have unpacked into a directory the volume then hid; and
+  `bin/release` checked `--version` on the volume's binary (0.5.0) but
+  copied the checkout's (a stale 0.4.0 here), so a local release would have
+  packed 0.4.0 under the name 0.5.0, and the release workflow's fresh
+  runner would have failed at the `cp`. The volume's premise, that the
+  session disk loses `.lake` when the machine sleeps or restarts, did not
+  hold here: the checkout's own 17G `.lake` survived every sleep and was
+  carried into new sessions from their clean point. The volume only kept a
+  second (and third: one per checkout path, plus the original shared one)
+  copy, about 31G on a disk at 89%. `bin/dev` is back to its 0.4.0 form;
+  `bin/release` now checks that the binary it packs is byte-identical to
+  the one Lake built (`cmp`, in the container) and still reports the
+  version after `strip`. Not reproduced: whatever cold rebuild motivated
+  the volume.
+
 - **Java's `==` on a boxed `Double` is reference equality: a collection's
   `BEq` on `Float` must unbox (2026-12-08).** `float_eq` in the Java
   backend printed `a == b` straight from `expr`, so inside a generic

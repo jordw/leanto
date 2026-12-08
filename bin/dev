@@ -10,15 +10,6 @@
 # repository (bin/test's scratch directory), at the same path.
 # LEANTO_DEV_CARGO_VOLUME names the volume kept as Cargo's registry (default
 # leanto-cargo-registry): a new name starts from an empty one, as CI does.
-# LEANTO_DEV_CACHE_VOLUME names the volume kept as the Lake build output (.lake:
-# the compiled dependencies and modules, which root and dev/ both write into).
-# Without it the 17G of oleans live on the session disk and are lost whenever
-# this machine sleeps or is restarted, forcing a cold rebuild of dev/ (the
-# slowest part of every verification). The default volume is per checkout (its
-# name hashes this checkout's path), so a clone or a bin/gen-diff worktree
-# gets its own cache instead of sharing (and thrashing) the canonical
-# checkout's; pin an exact name for a deliberately shared cache, or
-# `LEANTO_DEV_CACHE_VOLUME=` for a CI-style cold run.
 # bin/dev --image prints the image's name (building it if needed).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,36 +35,8 @@ mnt=()
 [ -n "${LEANTO_DEV_MOUNT:-}" ] && mnt=(-v "$LEANTO_DEV_MOUNT:$LEANTO_DEV_MOUNT")
 
 # Run as the host user so files written to the repo (.lake, generated code)
-# are not owned by root. The Lake build caches (this package's .lake and the
-# dev package's dev/.lake) are persisted in named volumes like the Cargo
-# registry, so they survive a wake/restart instead of forcing a cold rebuild.
-# Set LEANTO_DEV_CACHE_VOLUME= (empty) for a CI-style cold run.
-# The cache volume name carries a hash of this checkout's path, so a clone or
-# a bin/gen-diff worktree gets its own cache instead of sharing (and
-# thrashing) the canonical checkout's. LEANTO_DEV_CACHE_VOLUME sets an exact
-# volume name (a deliberate shared cache); LEANTO_DEV_CACHE_VOLUME= (empty)
-# disables the cache (a CI-style cold run).
-cache=()
-if [ -z "${LEANTO_DEV_CACHE_VOLUME+set}" ]; then
-  base="leanto-lake-build-$(printf '%s' "$root" | cksum | cut -d' ' -f1)"
-else
-  base="$LEANTO_DEV_CACHE_VOLUME"
-fi
-if [ -n "$base" ]; then
-  # A new named volume starts root-owned (nothing at its mount point in the
-  # image seeds it), and the build runs as the host user, so its first write
-  # to /work/.lake would fail with "Permission denied". Give a volume we
-  # create to the host user, once.
-  for v in "$base" "${base}-dev"; do
-    if ! docker volume inspect "$v" >/dev/null 2>&1; then
-      docker volume create "$v" >/dev/null
-      docker run --rm --user 0:0 -v "$v":/v "$image" chown "$(id -u):$(id -g)" /v
-    fi
-  done
-  cache=(-v "$base":/work/.lake -v "${base}-dev":/work/dev/.lake)
-fi
+# are not owned by root.
 exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} \
-  ${cache[@]+"${cache[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -v "$root":/work -w "$workdir" \
   -v leanto-elan-toolchains:/elan/toolchains \

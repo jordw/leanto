@@ -45,11 +45,20 @@ name="leanto-$version-$os-$arch"
 stage="$root/.lake/release/$name"
 rm -rf "$stage" && mkdir -p "$stage/bin" dist
 cp .lake/build/bin/leanto "$stage/bin/leanto"
+# the copy is the binary the build just made and checked: a .lake the build
+# saw elsewhere (a volume over the container's /work/.lake) once left a stale
+# one here, and the release packed it under the new version
+run cmp "$here/.lake/build/bin/leanto" "$here/.lake/release/$name/bin/leanto" || {
+  echo "the binary copied for the release is not the one lake built: is .lake mounted elsewhere in the dev container (bin/dev)?" >&2; exit 1; }
 # Strip local symbols only: the interpreter (supportInterpreter) finds the
 # compiled Init/Std/Lean functions by their exported names at run time.
 # GNU strip keeps the dynamic symbol table; macOS strip needs -x to keep them.
 if [ "$os" = darwin ]; then strip_flags=-x; else strip_flags=; fi
 run strip $strip_flags "${here}/.lake/release/$name/bin/leanto" 2>/dev/null || true
+# and the binary packed, stripped, still says this version
+out="$(run "$here/.lake/release/$name/bin/leanto" --version)"
+case "$out" in "leanto $version "*) ;; *)
+  echo "the packed leanto --version says '$out', expected $version" >&2; exit 1;; esac
 cp LICENSE lean-toolchain "$stage/"
 cat > "$stage/README.txt" <<EOF
 leanto $version ($os-$arch), for Lean projects pinned to $toolchain.

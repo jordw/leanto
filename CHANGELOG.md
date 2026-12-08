@@ -99,7 +99,6 @@ what host code sees:
   `panic`, references), not just the constant-result ones. Each backend keeps
   only its own argument typing and its terminal fallback, so the two
   backends' hand-written tables cannot drift. Generated code is unchanged.
-
 - Rust: a parameter that the generated code borrows is never moved inside
   the function body, a guard against a borrow outliving a move (Rust
   `E0505`).
