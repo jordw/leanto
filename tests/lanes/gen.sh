@@ -35,7 +35,11 @@ gen_core() {
   local l
   for l in "$@"; do
     core_trees+=("tests/$l/gen")
-    gen_job Fixtures 0 "" "" gen Fixtures --to "$l" --out "$S/core/tests/$l/gen"
+    # Rust's test and host code is generated against `&`-borrowed read-only
+    # parameters (--borrow-params, leanto's opt-in); a host that does not
+    # pass the flag gets the default by-value ABI (pinned in tests/lanes/rs.sh)
+    if [ "$l" = rs ]; then rs_opts=--borrow-params; else rs_opts=; fi
+    gen_job Fixtures 0 "" "" gen Fixtures --to "$l" --out "$S/core/tests/$l/gen" $rs_opts
   done
   if [[ " $* " == *" py "* ]]; then
     # shapes only Python is tested on so far (Fixtures/PyOnly.lean)

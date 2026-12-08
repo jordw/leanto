@@ -80,7 +80,9 @@ gen_job Fixtures.CodecUnsupported 1 "" "$e/CodecUnsupported.txt" gen Fixtures.Co
 gen_job Fixtures.CodecUnsupported 0 "" "" gen Fixtures.CodecUnsupported --to ts --out "$S/cu" --no-codecs
 # two modules that get one file in some languages (Fixtures/ModuleClash.lean)
 for l in ts rb py go java rs; do
-  gen_job Fixtures.ModuleClash.Root - "" "$e/clash-$l.err" gen Fixtures.ModuleClash.Root --to "$l" --out "$S/clash/$l"
+  # Rust opts in to &-borrowed read-only parameters (the default is by value)
+  if [ "$l" = rs ]; then rs_opts=--borrow-params; else rs_opts=; fi
+  gen_job Fixtures.ModuleClash.Root - "" "$e/clash-$l.err" gen Fixtures.ModuleClash.Root --to "$l" --out "$S/clash/$l" $rs_opts
 done
 if has_lane java; then
   # Java only: types named like type parameters (Fixtures/JavaTypeVars.lean)
@@ -98,11 +100,16 @@ if has_lane py; then
 fi
 if has_lane rs; then
   # a type parameter named like a type of the crate (α is A_ next to struct A)
-  gen_job Fixtures.PyOnly 0 "" "" gen Fixtures.PyOnly --to rs --out "$g/pyonlyrs"
+  gen_job Fixtures.PyOnly 0 "" "" gen Fixtures.PyOnly --to rs --out "$g/pyonlyrs" --borrow-params
   # a crate of plain numbers has no bignum dependency; string positions
   # alone still turn on Nat
-  gen_job Fixtures.PlainNumbers 0 "" "" gen Fixtures.PlainNumbers --to rs --out "$g/plainrs"
-  gen_job Fixtures.PlainStrPos 0 "" "" gen Fixtures.PlainStrPos --to rs --out "$g/plainposrs"
+  gen_job Fixtures.PlainNumbers 0 "" "" gen Fixtures.PlainNumbers --to rs --out "$g/plainrs" --borrow-params
+  gen_job Fixtures.PlainStrPos 0 "" "" gen Fixtures.PlainStrPos --to rs --out "$g/plainposrs" --borrow-params
+  # read-only parameters: by-value ABI by default (leanto gen --to rs), and
+  # `&`-borrowed with --borrow-params (tests/lanes/rs.sh checks both compile
+  # and that only --borrow-params emits `&T`/`&str`)
+  gen_job Fixtures.BorrowRegress 0 "" "" gen Fixtures.BorrowRegress --to rs --out "$g/borrow_val"
+  gen_job Fixtures.BorrowRegress 0 "" "" gen Fixtures.BorrowRegress --to rs --out "$g/borrow_ref" --borrow-params
 fi
 gen_run
 while IFS=$'\t' read -r code cmd; do

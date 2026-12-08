@@ -34,5 +34,26 @@ rs "cargo build -q --locked -p fixtures --features bigint"
 (cd "$S/gen/plainrs" && cargo clippy -q --offline --all-features -- -D warnings)
 step "rust: a type parameter named like a type of the crate (Fixtures/PyOnly.lean: α is A_ next to struct A)"
 (cd "$S/gen/pyonlyrs" && cargo clippy -q --offline -- -D warnings)
+step "rust: read-only params are by value by default; &T/&str only with --borrow-params (Leanto/Backend/Rust.lean)"
+val="$S/gen/borrow_val/src/fixtures/borrow_regress.rs"
+ref="$S/gen/borrow_ref/src/fixtures/borrow_regress.rs"
+# by value (leanto gen --to rs, no flag): a read-only Pool/String stays owned
+if ! grep -qE "fn consume_pool\(pool: Pool\)" "$val" || grep -qE "fn consume_pool\(pool: &Pool\)" "$val"; then
+  echo "by-value default did not keep a read-only parameter owned:"; grep -nE "fn (consume_pool|str_inplace_and_reuse)\(" "$val" || true; exit 1
+fi
+if ! grep -qE "fn str_inplace_and_reuse\(a: String, b: String, c: String\)" "$val"; then
+  echo "by-value default borrowed a String parameter:"; grep -nE "fn str_inplace_and_reuse\\(" "$val" || true; exit 1
+fi
+# --borrow-params opts in: &T and &str appear
+if ! grep -qE "fn consume_pool\(pool: &Pool\)" "$ref"; then
+  echo "--borrow-params did not emit &T:"; grep -nE "fn consume_pool\\(" "$ref" || true; exit 1
+fi
+if ! grep -qE "fn str_inplace_and_reuse\(a: String, b: &str" "$ref"; then
+  echo "--borrow-params did not emit &str:"; grep -nE "fn str_inplace_and_reuse\\(" "$ref" || true; exit 1
+fi
+# both ABI forms compile and lint clean (the borrow checker is the arbiter)
+for d in "$S/gen/borrow_val" "$S/gen/borrow_ref"; do
+  (cd "$d" && cargo clippy -q --offline -- -D warnings) || { echo "rust: generated crate under $d fails clippy"; exit 1; }
+done
 step "rust: cargo test"
 rs "cargo test -q --locked"
