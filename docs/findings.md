@@ -7,6 +7,27 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Two breaking changes to Rust host code passed every test (2026-12-08).**
+  0.4.0 made `&T`/`&str` borrowing of read-only parameters the default, and
+  the next minor version made it opt-in again. Each changed what host code
+  calls, and nothing flagged either: the tests regenerate their own host code,
+  so they followed the change silently, and only a diff of generated code
+  (`bin/gen-diff`) showed it. `tests/abi/` now snapshots the public API that
+  generated code shows host code (four modules, six languages, Rust by value
+  and with `--borrow-params`), compared by the build lane, so such a change is
+  a reviewed diff. The snapshot is read from generated code, not the Core IR,
+  because the backend chooses the Rust ABI. Its extraction uses each
+  language's printer where one is exact (`tsc --declaration`, `javac
+  -Xprint`, the RBS the generator writes) and small printers elsewhere. Two
+  things the first draft got wrong: `javac -Xprint` wraps long declarations
+  onto continuation lines, and `tsc`'s declarations keep docstrings that cite
+  Lean's line numbers, so an edit above a function changed its snapshot until
+  comments were removed. Not covered: the runtimes, the `Lean` helper modules
+  (`lean`, `Lean`), and any module beyond the four. Open: the generated Rust
+  crate exposes `pub mod lean` and `pub mod rt` (`src/lib.rs`), so those are
+  public to host code though outside the snapshot; whether that is intended is
+  a question for the Rust backend.
+
 - **`bin/dev`'s Lake cache volume broke CI and the release, and was not
   needed: removed (2026-12-08).** Since 7eaad9fcb, `bin/dev` mounted a
   named volume over `/work/.lake` and `/work/dev/.lake`, so Lake's output

@@ -56,7 +56,8 @@ below): CI checks the stamp, it does not rerun the suite. `bin/test`:
 - generates Fixtures in every language, the Core IR and the conformance
   vectors (`bin/gen`; none of it is committed, see below), and compares
   located errors with the committed snapshots (`tests/errors`,
-  `tests/explore/*.txt`);
+  `tests/explore/*.txt`), and the public API of generated code with
+  `tests/abi/*.txt` (below, "The public API snapshot");
 - runs each language's strictest checker over the generated code and its
   tests, and the tests themselves;
 - replays the conformance vectors (`tests/vectors/*.json`, computed by Lean
@@ -159,11 +160,44 @@ the generated tree as the `gen` artifact and writes its diffstat against
 the previous night's into the job summary.
 
 What is still committed is small and deliberate: located errors
-(`tests/errors/*.txt`), the explorer's output (`tests/explore/*.txt`),
-apps/refund's replay report, and the checksums of Lean's vectors
+(`tests/errors/*.txt`), the explorer's output (`tests/explore/*.txt`), the
+public API of generated code (`tests/abi/*.txt`, below), apps/refund's
+replay report, and the checksums of Lean's vectors
 (`tests/vectors/SHA256SUMS`, `apps/*/vectors/SHA256SUMS`: a toolchain bump
 that changes a result fails `bin/test`). `bin/test --update` rewrites these
 instead of comparing them; review that diff before committing it.
+
+### The public API snapshot
+
+`tests/abi/<Module>.<lang>.txt` records what generated code shows host code,
+for the modules hosts use (`Examples.Money`, `Examples.Validators`,
+`Examples.Cart`, `Examples.FeatureFlags`) in every language: each module's
+own declarations, with names, parameter names and types, return types, and
+the fields and variants of its types, codec entry points included. Rust has
+two snapshots, `<Module>.rs.txt` (parameters by value, the default) and
+`<Module>.rs-borrow.txt` (`--borrow-params`).
+
+The snapshot is read from the generated code, not from the Core IR: the Rust
+ABI is chosen by the backend, so only the text it emits shows it. Each
+language's tool prints its declarations where one does so exactly: `tsc
+--declaration` (TypeScript), `javac -Xprint` (Java), the RBS signatures the
+generator writes (Ruby). `tests/abi-print/` has the printers for the rest:
+Python (its syntax tree), Go (`go/parser`, the exported declarations) and
+Rust (`rs.awk`, the `pub` items). `tests/abi.sh` runs them over the trees the
+build lane generates (`leanto gen <Module> --to <lang>`, one per module and
+language, and `--borrow-params` for `rs-borrow`). Comments are left out (the
+docstrings cite Lean's line numbers), and so are the runtimes and the `Lean`
+helper modules: they are not the module's API. Nothing in a snapshot is
+typed by hand.
+
+A diff in a snapshot is a **breaking-change review item**: a host that calls
+the old name or signature stops compiling or running, as the two Rust
+parameter-borrowing changes in CHANGELOG.md did. Review it as that change, and give it a changelog
+fragment in the **Breaking** section (Changelog, below) that tells hosts what
+to do. A change that the diff shows but is not breaking (a new function, a
+new field with a default) gets an `Added` fragment instead. To add a module,
+queue its trees in the `build` lane (`tests/lanes/build.sh`) and run
+`bin/test --update`.
 
 ### Never hand-write an expected value
 
