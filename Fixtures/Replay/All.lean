@@ -3,6 +3,7 @@ import Fixtures.Replay.Numbers
 import Fixtures.Replay.Collections
 import Fixtures.Replay.Semantics
 import Fixtures.Replay.Float
+import Fixtures.Replay.FloatColl
 import Fixtures.Replay.IntN
 
 /-! Every replayed suite (`Fixtures.Replay`): Lean writes their results to
@@ -20,6 +21,7 @@ namespace Fixtures.Replay
   ⟨"collections", Collections.cases⟩ ::
   ⟨"semantics", Semantics.cases⟩ ::
   ⟨"float", Float.cases⟩ ::
+  ⟨"floatColl", FloatColl.cases⟩ ::
   ⟨"intn", IntN.cases⟩ ::
   []
 

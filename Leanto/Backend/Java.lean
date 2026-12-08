@@ -738,7 +738,10 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "float_mul", [a, b] => call "floatMul" [a, b] [.float, .float]
   | "float_div", [a, b] => call "floatDiv" [a, b] [.float, .float]
   | "float_neg", [a] => call "floatNeg" [a] [.float]
-  | "float_eq", [a, b] => return (s!"{← expr a 9 (some .float)} == {← expr b 10 (some .float)}", 9)
+  -- `==` on boxed `Double` operands (a generic `BEq` lambda's) is reference
+  -- equality; unbox like the IntN/UInt code, so a boxed operand prints
+  -- `(double) a == (double) b` and a primitive one stays bare
+  | "float_eq", [a, b] => return (s!"{← unboxed a "double" .float} == {← unboxed b "double" .float}", 9)
   | "float_lt", [a, b] => return (s!"{← expr a 10 (some .float)} < {← expr b 10 (some .float)}", 10)
   | "float_le", [a, b] => return (s!"{← expr a 10 (some .float)} <= {← expr b 10 (some .float)}", 10)
   -- each NaN result is Lean's one canonical NaN: the hosts' native `Math.*`

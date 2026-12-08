@@ -71,6 +71,13 @@ a NaN, so the generated code must too), `±0`, subnormals, ties. -/
   toU8 : UInt8
   bits : UInt64
   str : String
+  -- `Float` inside a list: collection `==` and lookups use the same IEEE
+  -- `==` (a boxed host float must compare by value, never by reference)
+  listEq : Bool
+  contains : Bool
+  count : Nat
+  erase : List Float
+  dups : List Float
 
 @[leanto] def floatProbe (x : FloatIn) : FloatOut :=
   let a := Float.ofBits x.a
@@ -82,7 +89,12 @@ a NaN, so the generated code must too), `±0`, subnormals, ties. -/
     floor := Float.floor a, round := Float.round a, abs := Float.abs a,
     sqrt := Float.sqrt a,
     toU64 := Float.toUInt64 a, toU16 := Float.toUInt16 a, toU8 := Float.toUInt8 a,
-    bits := Float.toBits a, str := Float.toString a }
+    bits := Float.toBits a, str := Float.toString a,
+    listEq := ([a, b] : List Float) == [a, b],
+    contains := ([a, b] : List Float).contains a,
+    count := ([a, a, b] : List Float).count a,
+    erase := ([a, b] : List Float).erase a,
+    dups := ([a, a, b] : List Float).eraseDups }
 
 /-! ## `Nat` -/
 

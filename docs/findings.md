@@ -7,6 +7,33 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Java's `==` on a boxed `Double` is reference equality: a collection's
+  `BEq` on `Float` must unbox (2026-12-08).** `float_eq` in the Java
+  backend printed `a == b` straight from `expr`, so inside a generic
+  `BEq` lambda — printed with the boxed element type (`new Lean.BEq<>
+  ((Double a, Double b) -> a == b)`) — `==` compared references, not
+  values. Every Java `Double` is a fresh reference, so `[0.0].contains
+  (-0.0)` was `false` (Lean: `true`), `[0.0, 0.0].count (-0.0)` was `0`
+  (Lean: `2`), `[-0.0, 1.0].erase 0.0` left the `-0.0` (Lean: `[1.0]`),
+  `[0.0, -0.0, nan, nan].eraseDups` kept both zeros (Lean: `[0.0, nan,
+  nan]`), and `[nan] == [nan]` was `true` (Lean: `false`). Every #eval
+  above is Lean's, and TS/Python matched Lean where Java did not. No
+  fixture had a `Float` inside a collection (the Float suite compares
+  scalars, whose operands are primitive `double`s), so the bug never
+  surfaced. The fix is the same pattern the IntN/UInt comparisons use,
+  `unboxed a "double" .float`: a primitive operand stays bare, a boxed
+  one prints `(double) a`, and `(double) a == (double) b` is a value
+  comparison. Nice confirmation: the java lane's Error Prone *rejects*
+  the buggy output (`[BoxedPrimitiveEquality]`), because its `Objects.
+  equals` suggestion would be wrong for `Float` anyway (NaN). New
+  regression: `Fixtures/FloatColl` + `Fixtures/Replay/FloatColl`
+  (List/Array/Option `==`, `contains`, `count`, `erase`, `eraseDups` on
+  `0.0`/`-0.0`/`NaN` and a one-value-two-boxes pair, `third`/`twoSixths`),
+  plus a `Float`-in-a-list shape in the fuzz probe (`FloatOut` gains
+  `listEq`/`contains`/`count`/`erase`/`dups`). The java lane failed the
+  new replay (compile, in the generated code) before the one-line fix and
+  passes after.
+
 - **Docker named volumes are machine-global: `bin/dev`'s cache volume is
   now keyed by the checkout path (2026-12-08).** `bin/dev` persisted the
   Lake build output in one named volume, `leanto-lake-build`, for every
