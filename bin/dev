@@ -60,6 +60,16 @@ else
   base="$LEANTO_DEV_CACHE_VOLUME"
 fi
 if [ -n "$base" ]; then
+  # A new named volume starts root-owned (nothing at its mount point in the
+  # image seeds it), and the build runs as the host user, so its first write
+  # to /work/.lake would fail with "Permission denied". Give a volume we
+  # create to the host user, once.
+  for v in "$base" "${base}-dev"; do
+    if ! docker volume inspect "$v" >/dev/null 2>&1; then
+      docker volume create "$v" >/dev/null
+      docker run --rm --user 0:0 -v "$v":/v "$image" chown "$(id -u):$(id -g)" /v
+    fi
+  done
   cache=(-v "$base":/work/.lake -v "${base}-dev":/work/dev/.lake)
 fi
 exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} \

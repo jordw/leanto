@@ -52,6 +52,10 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   `LEANTO_DEV_CACHE_VOLUME` still names a deliberate shared cache, and
   empty still disables it). The first build after the change uses a new,
   empty volume (a cold build). The old volumes are left in place.
+  A new named volume starts root-owned (nothing in the image seeds its
+  mount point), and the build runs as the host user, so the first cold
+  build died with "Permission denied" on `/work/.lake`; `bin/dev` now
+  creates a missing volume itself and gives it to the host user once.
 
 - **VERINA corpus rerun after the Float fix: 167/170 lowered, 164/164
   runnable tasks behaviour-correct (2026-12-08).** `bin/corpus` at commit
