@@ -7,6 +7,45 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Dogfooding Float and IntN in Examples, 2026-12-08.** The user-facing
+  examples now prove the Float / signed fixed-width features in realistic
+  money and validator code, so the features are validated where a host would
+  actually use them, not just in `Fixtures/Replay`. `Examples/Money` added a
+  whole-cent `roundCents` (a Float → `Int64`), currency conversion at a
+  `Float` rate, a percentage (interest/discount) path, a wrapping `Int64`
+  cents ledger, and truncating period splits; `Examples/Validators` added
+  fixed-width integer fields: `fitsI8/16/32` fits-checks, signed decimal
+  `parseI8/16/32` that reject on overflow, `floatToI32`, and the 8-bit
+  length/checksum bytes of a frame. Two semantics were worth `#eval`ing
+  rather than assuming:
+  1. **`Float.round` is C's `round`, ties half-away-from-zero, NOT banker's
+     (ties-to-even).** `#eval Float.round 2.5 = 3`, `round 124.5 = 125`,
+     `round (-123.5) = -124`. A developer reaching for "round to the nearest
+     cent" and expecting banker's rounding is wrong; the docstring on
+     `roundCents` says this explicitly (the `apps/billing` app implements
+     banker's rounding by hand when it needs it).
+  2. **`Float.toString` (C `%f`, 6 decimals) does not round-trip a `Float`**
+     — `5e-324` prints `0.000000` and `1e300` cannot be reconstructed from
+     its `%f` string — so the conformance vectors carry each Float's IEEE-754
+     *bits* (as decimal, §3.5) and each language test rebuilds the double
+     through its runtime's `floatFromBits`/`float_of_bits`/`FloatOfBits`/
+     `f64_from_bits`/`floatFromBits`. Without that, a test that feeds the
+     printed value back would compare `round(0.0)` (0) with Lean's
+     `round(5e-324)` (also 0) and pass only by luck.
+  The `Int8/16/32` fits-check is the narrow-then-widen round trip
+  (`v.toInt8.toInt64 == v`): truncating then sign-extending recovers `v` only
+  when it never left the range (`(128 : Int64).toInt8.toInt64 = -128`,
+  `(-129)… = 127`, `Int64.min… = 0`), so it is exactly an overflow guard and
+  replaces an explicit bounds test. `ledgerBalance` demonstrates Int64
+  wrapping (`Int64.maxValue + 1 = Int64.minValue`) and `splitCharge` /
+  `chargeRemainder` the IntN truncating `/ %` (`-7 / 2 = -3`, `-7 % 2 = -1`)
+  as a real period-split, not a fixture case. Expected values all come from
+  Lean's own runs (tests/vectors/Money.lean, tests/vectors/Validators.lean),
+  replayed in all six languages; the Rust lane additionally generates
+  `Examples.Money` and `Examples.Validators` under both the by-value default
+  and `--borrow-params` and lints both, proving the examples hold under
+  either readonly-parameter ABI.
+
 - **Rust read-only-parameter borrowing made opt-in, 2026-12-08.** The Rust
   backend borrowed read-only parameters (`&T`; `&str` for `String`, per
   `borrowedParams`, Backend/Rust.lean) by default — a generated-ABI change a
