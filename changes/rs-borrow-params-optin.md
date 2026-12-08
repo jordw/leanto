@@ -1,5 +1,5 @@
 ---
-section: Changed
+section: Breaking
 ---
 - Rust read-only-parameter borrowing is now **opt-in** and IR-visible.
   `leanto gen --to rs` emits every parameter by value (leanto's own calling
