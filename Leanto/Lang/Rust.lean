@@ -18,6 +18,6 @@ def rs : Lang where
   code := "rs"
   name := "Rust"
   moduleFile := Rust.modFile
-  emit mod o mods := return .ok <| pkg o Runtime.rust (Rust.generate mod mods (!o.noCodecs))
+  emit mod o mods := return .ok <| pkg o Runtime.rust (Rust.generate mod mods (codecs := !o.noCodecs) (borrow := o.borrowParams))
 
 end Leanto.Langs

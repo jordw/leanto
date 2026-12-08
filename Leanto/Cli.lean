@@ -39,6 +39,9 @@ def usage : String :=
                                                   the generated module's path (default leanto.gen);
                                                   --no-go-mod writes no go.mod: the packages are
                                                   part of the host's module (--module <its path>/<dir>)
+       leanto gen <Module> --to rs ... [--borrow-params]
+                                                  emit read-only parameters by reference (&T, &str)
+                                                  instead of by value (leanto's own ABI; the default)
        leanto gen <Module> --to rb ... [--rb-namespace <A::B>]
                                                   nest every generated module in A::B (needed
                                                   when a root module is named like Ruby's own)
@@ -310,7 +313,8 @@ def summary (args : List String) : IO UInt32 := do
 `--runtime file|package` and `--no-codecs` for every language,
 `--ts-imports ts|js|bare` and `--ts-runtime` (another name for `--runtime`)
 for ts, `--module <path>` and `--no-go-mod` for go, `--rb-namespace <A::B>` for rb, `--package <prefix>`
-for java. -/
+for java, and `--borrow-params` for rs (emit read-only parameters by
+reference, `&T`/`&str`, instead of by value; off by default). -/
 def genOptions (lang : String) : List String → GenOptions → Option GenOptions
   | [], o => some o
   | "--runtime" :: v :: rest, o => do
@@ -333,6 +337,8 @@ def genOptions (lang : String) : List String → GenOptions → Option GenOption
     genOptions lang rest { o with javaPackage := some p }
   | "--no-go-mod" :: rest, o =>
     if lang != "go" || o.noGoMod then none else genOptions lang rest { o with noGoMod := true }
+  | "--borrow-params" :: rest, o =>
+    if lang != "rs" || o.borrowParams then none else genOptions lang rest { o with borrowParams := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
   | _, _ => none
 

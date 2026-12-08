@@ -680,6 +680,11 @@ partial def termB (b : List Stmt) : Option (Option (List String)) :=
 
 /-! ## Borrowed string parameters
 
+Read-only-parameter borrowing is **opt-in**: `generate`'s `borrow` flag
+(`leanto gen --to rs --borrow-params`); off, no parameter is `&`-borrowed and
+the ABI is exactly by value. The analysis below only runs when that flag is
+set.
+
 A `String` parameter is printed `&str` when the function only reads it:
 every occurrence is an argument the printer prints by reference (`refArgs`:
 `rt::str_*`, a comparison, a panic message, the right of `+`) or is passed on
@@ -732,7 +737,8 @@ end
 
 /-! ### Borrowed parameters of other types
 
-A parameter of a type that is not `Copy` (a structure, a list, a map, a
+Gated by `generate`'s `borrow` flag (opt-in; `--borrow-params`). When set,
+a parameter of a type that is not `Copy` (a structure, a list, a map, a
 `Nat`, …) is a reference (`s: &State`) when the function only reads it:
 every read of it (or of a field path of it) is one the printer prints in
 place or by reference (a method receiver such as `s.rooms.contains_key(…)`,
@@ -816,7 +822,8 @@ partial def readsOnlyB (bor : Std.HashMap Name (List Nat)) (x : String) (b : Lis
 end
 
 /-- The borrowed parameters (indices) of every function, from each
-function's name, parameters and body as printed. -/
+function's name, parameters and body as printed. Only consulted when
+`generate`'s `borrow` flag (opt-in) is set. -/
 def borrowedParams (fns : List (Name × List (String × Ty) × List Stmt)) (lendable : Ty → Bool := fun _ => false) :
     Std.HashMap Name (List Nat) := Id.run do
   let mut bor : Std.HashMap Name (List Nat) := fns.foldl (init := {}) fun m (f, ps, _) =>
@@ -3281,7 +3288,15 @@ def fnDecl (f : FnDecl) : PM String := do
   -- borrowed parameters of other types: `&T`, read in place, never moved
   let refLocals : VSet := f.params.zipIdx.foldl (init := {}) fun s ((n, t), i) =>
     if bs.contains i && t != .string then s.insert n else s
-  let (_, body) := liveBlock { cl, borrowed, pinned := refLocals } body0 {} {}
+  -- a borrowed parameter (a `&T` or `&str` reference for the whole call) can
+  -- never be moved out of: both kinds are `pinned`, so `movable` never emits
+  -- a move for one. (`refLocals` is in the analysis already; `refParams`
+  -- (String `&str`) is added so that a borrow never outlives a move of the
+  -- same value (Rust `E0505`): defensively, even a parameter the analysis
+  -- classifies read-only is never mutated or moved. audit/rs, the
+  -- borrow-vs-move class. -/
+  let pinned := refLocals.fold (init := refParams) (fun s p => s.insert p)
+  let (_, body) := liveBlock { cl, borrowed, pinned } body0 {} {}
   let env0 := f.params.foldl (fun m (n, t) => m.insert n t) {}
   let env ← collectEnv body env0
   let localFns := cl.fold (fun s n _ => s.insert n) {}
@@ -3388,8 +3403,17 @@ def usesBigint (src : String) : Bool :=
      "str_find(", "str_rev_find(", "str_find_str(", "char_of_nat(", "n53_of_nat(", "i53_of_int(", "nat_codec(", "int_codec(", "fin_codec(", ".length()", ".size()", ".map_idx(",
      ".zip_idx(", "_range(", "::range(", ".sum()"].any fun s => (src.splitOn s).length > 1
 
-/-- All generated files: (path relative to the crate root, contents). -/
-def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array (String × String) := Id.run do
+/-- All generated files: (path relative to the crate root, contents).
+
+`borrow` makes the emitter opt in to read-only-parameter borrowing: read-only
+parameters are emitted by reference (`&T`; `&str` for `String`) instead of by
+value. Off by default, because the borrow decision is an ABI change a host
+did not opt into does not expect: leanto's own calling convention is by value
+(`borrowed := {}` restores exactly that). When on, the decision lives here —
+global to a generation, computed by `borrowedParams` and carried in `Ctx.borrowed`
+(`refParams`/`refLocals` in `fnDecl`) — and is thereby IR-visible at the printer:
+no parameter is `&`-borrowed unless `borrow` is set. -/
+def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow : Bool := false) : Array (String × String) := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut sigs : Std.HashMap Name FnDecl := {}
@@ -3464,9 +3488,11 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) : Array
   let lendable (t : Ty) : Bool := !copyTy t && match t with
     | .fn .. | .var _ | .strBuf => false
     | _ => true
-  let borrowed := borrowedParams (lendable := lendable) (mods.toList.flatMap fun m => m.fns.map fun f =>
+  -- read-only-parameter borrowing is opt-in (`--borrow-params`): by default
+  -- no parameter is emitted `&T`/`&str`, so the ABI is exactly by value
+  let borrowed := if borrow then borrowedParams (lendable := lendable) (mods.toList.flatMap fun m => m.fns.map fun f =>
     let f := markRecursionOnly (f.uniqueLocals (localIdent fnIdents))
-    (f.name, f.params, normB (inlineProjections f.body)))
+    (f.name, f.params, normB (inlineProjections f.body))) else {}
   let mut files := #[]
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})

@@ -24,6 +24,10 @@ structure GenOptions where
   javaPackage : Option String := none
   noGoMod : Bool := false
   noCodecs : Bool := false
+  /-- Rust only: emit read-only parameters by reference (`&T`, `&str`)
+  instead of by value. Off by default (the by-value ABI); backend/Rust
+  computes the borrow decision only when this is set. -/
+  borrowParams : Bool := false
 
 structure Lang where
   /-- What `--to` names: `ts`, `rb`, `py`, `go`, `rs`, `java`. -/
