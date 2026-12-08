@@ -2563,11 +2563,12 @@ export const floatSub = (a: number, b: number): number => canon(a - b);
 export const floatMul = (a: number, b: number): number => canon(a * b);
 export const floatDiv = (a: number, b: number): number => canon(a / b);
 
-/** `Float.pow`: C `pow`. JS's `Math.pow` differs on `±1` with a `±Inf` or
-`NaN` exponent (`Math.pow(-1, Infinity)` and `Math.pow(1, NaN)` are `NaN`;
-C gives `1`). */
+/** `Float.pow`: C `pow`. JS's `Math.pow` differs on `±1` with a `±Inf`
+exponent (`Math.pow(±1, ±Inf)` is `NaN`; C gives `1`) and on `1` with a
+`NaN` exponent (`Math.pow(1, NaN)` is `NaN`; C gives `1`; `Math.pow(-1,
+NaN)` is `NaN`, as C). */
 export function floatPow(x: number, y: number): number {
-  if ((x === 1 || x === -1) && (y === Infinity || y === -Infinity || Number.isNaN(y))) return 1;
+  if ((x === 1 && !Number.isFinite(y)) || (x === -1 && (y === Infinity || y === -Infinity))) return 1;
   return canon(Math.pow(x, y));
 }
 

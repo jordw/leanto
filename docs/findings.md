@@ -7,6 +7,37 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **`Float.pow`'s `±1` special values were wrong in two runtimes, fixed;
+  and `pow`'s portability caveat documented (2026-12-08).** Lean's
+  `Float.pow` is its C runtime's `pow`, whose special values are
+  `pow 1 nan = 1`, `pow (-1) nan = NaN`, `pow (±1) (±inf) = 1` (each
+  `#eval`ed before being committed). TypeScript's and Java's wrappers had
+  one over-broad special case: `(x == ±1 && (y == ±inf || nan)) -> 1`, so
+  `pow (-1) nan` returned `1` instead of `NaN` (`Math.pow(-1, NaN)` and
+  `Math.pow(-1.0, Double.NaN)` already return `NaN`, so falling through is
+  the fix). The special case is now `x = 1` with a non-finite `y`
+  (JS/Java's `Math.pow(1, NaN)` is `NaN` where C gives `1`), plus
+  `x = -1` with a `±Inf` `y`. Cases `pow (-1.0) nan`, `pow (-1.0) inf`,
+  `pow (-1.0) (-inf)` added to `Fixtures/Replay/Float.lean`; Go, Python,
+  Ruby and Rust never had the bug (they leave `pow` to the host: Go's
+  `math.Pow` and the other runtimes' libm `powf`/`**`/`math.pow`). To say
+  the other runtimes need no change I checked each one's special values, and
+  none special-cases `x = -1`.
+  **The pow caveat, stated where users see it.** `pow` follows the host's
+  `pow` (libm where there is one) and is *not* bit-identical across
+  platforms: Go's `math.Pow` is its own software implementation that
+  disagrees with glibc's libm at the last ulp on ~0.15% of random inputs (3
+  of 2000 at seed 12; the other five languages call libm and agreed on
+  10,000 cases). So "edge for edge" in the user docs now says exactly that:
+  `Float`'s edges (NaN, ±Inf, ±0, ties-to-even rounding, division by zero,
+  `toString`, truncation) are reproduced, and `pow`'s reproducible cases
+  (special values, negative base with non-integral exponent, overflow
+  boundary, ±0/±Inf signs) are pinned by the replay suite, but `pow`'s low
+  bits can differ between hosts. `pow` stays supported; it is not rejected.
+  This corrects an earlier claim in this log (the pow note under the Float
+  spike) only in the sense that the *docs* overclaimed: the design never
+  promised bit-exact `pow`, and the probe keeps it out of scope.
+
 - **Dogfooding Float and IntN in Examples, 2026-12-08.** The user-facing
   examples now prove the Float / signed fixed-width features in realistic
   money and validator code, so the features are validated where a host would

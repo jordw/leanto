@@ -25,6 +25,7 @@ open Fixtures.Replay Fixtures.Float
   case% maxf nan (1.0), case% minf inf 0.0, case% maxf (-inf) (-1e308),
   case% sqrt 2.0, case% sqrt 4.0, case% sqrt (-1.0), case% sqrt 0.0,
   case% pow 2.0 10.0, case% pow 2.0 (-1.0), case% pow (-2.0) 3.0, case% pow 1.0 nan,
+  case% pow (-1.0) nan, case% pow (-1.0) inf, case% pow (-1.0) (-inf),
   case% pow (0.0) (-1.0), case% pow 0.0 0.0, case% pow 16.0 0.5, case% pow 2.0 1024.0,
   -- a negative base with a non-integral exponent is `NaN` (Python's
   -- `math.pow` and Ruby's `**` raise on it: their runtimes must not)

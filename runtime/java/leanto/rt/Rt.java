@@ -1973,10 +1973,12 @@ public final class Rt {
   }
 
   /** {@code Float.pow}: C {@code pow}. Java's {@code Math.pow} differs on {@code ±1}
-   * with a {@code NaN} or {@code ±Inf} exponent ({@code Math.pow(1, NaN)} is
-   * {@code NaN}; C gives {@code 1}). */
+   * with a {@code ±Inf} exponent ({@code Math.pow(±1, ±Inf)} is {@code NaN};
+   * C gives {@code 1}) and on {@code 1} with a {@code NaN} exponent
+   * ({@code Math.pow(1, NaN)} is {@code NaN}; C gives {@code 1};
+   * {@code Math.pow(-1, NaN)} is {@code NaN}, as C). */
   public static double floatPow(double x, double y) {
-    if ((x == 1.0 || x == -1.0) && (Double.isNaN(y) || Double.isInfinite(y))) return 1.0;
+    if ((x == 1.0 && (Double.isNaN(y) || Double.isInfinite(y))) || (x == -1.0 && Double.isInfinite(y))) return 1.0;
     return canonNaN(Math.pow(x, y));
   }
 }
