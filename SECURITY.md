@@ -78,7 +78,9 @@ is checked (`docker/install-elan.sh`, used by the dev image and the
 workflows). Each workflow's `GITHUB_TOKEN` is read-only except where a job
 needs more: the release's `publish` job (`contents: write`, to create the
 release and push the Go module tag), its `npm` job (`id-token: write`, for
-npm provenance; the token is `NPM_TOKEN`), and the Pages `deploy` job
+npm Trusted Publishing: npm mints a short-lived token from the workflow's
+GitHub OIDC token and uses it for the publish and for provenance, so no
+long-lived `NPM_TOKEN` secret is stored), and the Pages `deploy` job
 (`pages: write`, `id-token: write`).
 
 ## Supported versions

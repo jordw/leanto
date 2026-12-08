@@ -378,7 +378,7 @@ the version is always leanto's own):
 
 | `--to` | install the runtime | generated code imports |
 |---|---|---|
-| `ts` | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.4.0/leanto-runtime-0.4.0.tgz` (the release's tarball of `@leanto/runtime`) | `@leanto/runtime` |
+| `ts` | `npm install --save-exact @leanto/runtime@0.4.0` (published on npm with provenance at every leanto release; the release's tarball `https://github.com/jordw/leanto/releases/download/v0.4.0/leanto-runtime-0.4.0.tgz` works too) | `@leanto/runtime` |
 | `go` | `go get github.com/jordw/leanto/runtime/go@v0.4.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.4.0`) | `github.com/jordw/leanto/runtime/go/rt` |
 | `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.4.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
 | `py` | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.4.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
@@ -403,9 +403,11 @@ for `--runtime` with `--to ts`.
 with the package layout (the tag `v0.2.0` predates it). To use a commit
 between releases, build from a checkout (`bin/release` writes the npm
 tarball; the other forms take a local path or `file://` URL in place of the
-GitHub one). Registries (npm, crates.io, PyPI,
-RubyGems, Maven Central, a Go vanity path) are future work: the names are
-`@leanto/runtime`, `leanto-rt`, `leanto-runtime` and
+GitHub one). The npm registry is live: `@leanto/runtime` is published (with
+provenance) at every leanto release from 0.4.0 on (release.yml, Trusted
+Publishing). The other registries (crates.io, PyPI,
+RubyGems, Maven Central, a Go vanity path) are future work: the intended
+names are `leanto-rt`, `leanto-runtime` and
 `com.github.jordw.leanto:leanto-runtime`. [`tests/runtimes/`](../tests/runtimes/)
 installs every runtime this way from a local copy of the repository, offline,
 and runs two generated trees on it; [`tests/npm/`](../tests/npm/) does the

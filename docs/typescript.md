@@ -40,9 +40,9 @@ errors. With `--runtime package` (or `--ts-runtime package`) the generated code 
 package `@leanto/runtime` instead, and no `runtime.ts` is written:
 
 ```sh
-# exactly leanto's version: the tarball attached to its GitHub release
-# (the package is not on npm yet)
-npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.4.0/leanto-runtime-0.4.0.tgz
+# exactly leanto's version: the npm package @leanto/runtime (published at
+# every leanto release), or the tarball attached to its GitHub release
+npm install --save-exact @leanto/runtime@0.4.0
 leanto gen MyApp.Billing --to ts --out src/gen/billing --runtime package
 leanto gen MyApp.Rollout --to ts --out src/gen/rollout --runtime package
 ```
@@ -67,9 +67,11 @@ type-checks with `"types": []`. It works with every `--ts-imports` style
 (bundlers, `tsc` with `nodenext`, Node). [`tests/npm/`](../tests/npm/) is a
 host app that installs the packed tarball, uses two separately generated
 trees, type-checks under the strictest settings with `"types": []` and runs
-under Node. **It is not on npm yet** (the release workflow publishes it there only
-once the repository has an `NPM_TOKEN` secret): install the tarball attached
-to the GitHub release, `npm install --save-exact
+under Node. It is published on npm as `@leanto/runtime` at the same version
+as every leanto release (from 0.4.0 on, with provenance), so install it as
+`npm install --save-exact @leanto/runtime@<version>`; the tarball attached
+to the GitHub release works too,
+`npm install --save-exact
 https://github.com/jordw/leanto/releases/download/v<version>/leanto-runtime-<version>.tgz`
 (from 0.3.0 on; [guide.md](guide.md#install-the-runtime)
 has every language), or build it with `bin/release`

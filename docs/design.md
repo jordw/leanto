@@ -1228,8 +1228,10 @@ for Lean's library, `src/rt.rs`).
   whose parameter type is the installed runtime's version, so a mismatch
   fails `tsc` and throws at load. `runtime/ts/pack.sh` builds it (tsc to
   ES2022 + .d.ts with `"types": []`, `npm pack`, reproducible); bin/release
-  packs it and the release workflow publishes it on a tag when the secret
-  `NPM_TOKEN` exists. Every other language has the same option, `gen
+  packs it and the release workflow publishes it on a tag, by npm Trusted
+  Publishing (npm mints a short-lived token from the job's GitHub OIDC
+  token; no long-lived `NPM_TOKEN` secret is stored). Every other language
+  has the same option, `gen
   --runtime package` (Leanto/Backend/Runtime.lean): the runtime is
   installed straight from the repository at the release tag (a Go module
   in runtime/go with its own tag `runtime/go/v<version>`, a Cargo git

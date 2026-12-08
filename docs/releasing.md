@@ -144,9 +144,13 @@ Pushing `v$V` runs [`release`](../.github/workflows/release.yml):
    tagged commit, so users can diff versions),
    writes `SHA256SUMS`, creates the GitHub release with all of them, then
    pushes `runtime/go/v$V`.
-4. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime` with
-   provenance, if the repository has the secret `NPM_TOKEN`; without it, a
-   notice and nothing published.
+4. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime`, by
+   npm Trusted Publishing: npm mints a short-lived token from the job's
+   GitHub OIDC token (`id-token: write`), so no long-lived `NPM_TOKEN`
+   secret is stored, and the same token signs the package's provenance
+   automatically. Requires the Trusted Publisher connection on npm bound to
+   this repository and its `npm` environment; without the connection the
+   publish fails and nothing is published.
 
 ```sh
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
@@ -154,7 +158,7 @@ gh release view "v$V" --json assets -q '.assets[].name'
 # leanto-$V-darwin-arm64.tar.gz leanto-$V-linux-arm64.tar.gz leanto-$V-linux-x64.tar.gz
 # leanto-$V-generated.tar.gz leanto-runtime-$V.tgz SHA256SUMS
 git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
-npm view "@leanto/runtime@$V" version                 # only if NPM_TOKEN is set
+npm view "@leanto/runtime@$V" version   # Trusted Publishing: the OIDC token mints the npm token; no NPM_TOKEN secret
 ```
 
 If it fails before `publish`, fix it on `main`, then move the tag (nothing

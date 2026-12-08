@@ -4,11 +4,12 @@
 # publishes a GitHub release with the tarballs, their SHA-256 sums and the
 # CHANGELOG.md section for that version. It also packs the TypeScript runtime
 # as the npm package @leanto/runtime (bin/release, linux-x64), attaches it to
-# the release, and publishes it to npm at the same version, if the
-# repository has the secret NPM_TOKEN (an npm automation token allowed to
-# publish @leanto/runtime), with npm provenance (the job's OIDC token, so
-# the package names the workflow run that built it); without the secret that
-# step says so and does nothing.
+# the release, and publishes it to npm at the same version, by npm Trusted
+# Publishing: npm mints a short-lived token from the job's GitHub OIDC token
+# (id-token: write), so no long-lived NPM_TOKEN secret is stored, and the
+# same OIDC token signs the package's provenance (the package names the
+# workflow run that built it). Requires the Trusted Publisher connection on
+# npm bound to this repository and its "npm" environment.
 # The other runtimes are installed straight from this repository at the tag
 # (docs/guide.md, "Install the runtime"): Cargo, pip and Bundler use the tag
 # v<version> itself, JitPack builds runtime/java from it (jitpack.yml), and the
