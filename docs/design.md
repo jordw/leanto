@@ -731,6 +731,13 @@ round-trip a `Float`), `sorry`. Proofs and `Prop`-typed arguments are erased.
 ±Infinity, ±0, ties-to-even rounding, division by zero, `Float.toString`
 (C `%f`), the truncating `Float.toUInt8`..`toUInt64` and the signed
 `Float.toInt8`..`toInt64` (toward zero, `NaN` to 0, clamped to the range).
+One caveat: `Float.pow` is the host's `pow` (libm where there is one), and
+`pow` is not bit-identical across platforms (Go's `math.Pow` disagrees with
+glibc's libm at the last ulp on ~0.15% of random inputs; the other runtimes
+call their host's libm). `pow`'s reproducible cases (NaN for a negative
+base with a non-integral exponent, `±0`/`±Inf` signs, the overflow
+boundary, the `±1`/`NaN`/`±Inf` special values) are pinned by the replay
+suite, but its low bits can differ between hosts.
 
 `panic!` and the `!` accessors (`xs[i]!`, `get!`, `Array.set!`, …) are
 supported as Lean runs them: print Lean's message (the same text, read from

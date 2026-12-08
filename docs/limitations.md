@@ -23,7 +23,11 @@ hit the first item below.
   app, and leanto proves nothing about a `partial` function. `Float`
   (IEEE-754 binary64) is supported, exactly as Lean's, on the edges (NaN,
   ±Inf, ±0, ties-to-even rounding, division by zero, `Float.toString`, the
-  truncating `toUInt8`..`toUInt64`); `Float32` is not.
+  truncating `toUInt8`..`toUInt64`); `Float32` is not. One caveat:
+  `Float.pow` follows the host's `pow` (its libm), which is not
+  bit-identical across platforms (`docs/findings.md`, the `pow` note):
+  `pow`'s special values and reproducible cases are pinned by the replay
+  suite, but the last ulp can differ between hosts.
 - **Types that depend on values**, other than `Fin n` (a `Nat`) and
   `Vector α n` (an array): `structure Sized (n : Nat)` is rejected.
 - **Lean's iterators (`Std.Iter`)**, except the pieces of a split as a list:

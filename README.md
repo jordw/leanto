@@ -283,6 +283,8 @@ bugs, and four kinds of checks run on every change:
 - **`IO` and `partial` definitions**, on purpose: side effects belong in
   your app, and leanto proves nothing about a `partial` function. `Float`
   (IEEE-754 binary64) is supported, edge for edge; `Float32` is not.
+  (One caveat: `Float.pow` follows the host's `pow`, so it is not
+  bit-identical across platforms.)
 - **Iterating a hash map in Lean's order**, which comes from Lean's hash
   table internals. Membership, insertion, set operations and so on all work.
 - **Some kinds of types:** types that depend on values other than `Fin n`
