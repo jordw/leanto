@@ -690,9 +690,13 @@ leanto: shout(s): 'caf\udce9' is not a String: it has a lone surrogate (U+DCE9 a
 
 ### Rust: calling the generated API
 
-- A function that only reads a parameter borrows it: a `String` as `&str`
-  (pass `"text"` or `&s`), any other type that is not `Copy` (a structure,
-  a list, a map, a `Nat`) as `&T` (`available(&state, &room, …)`). One that
+- Parameters are by value, leanto's own calling convention: a host that
+  does not opt in gets exactly the by-value ABI and passes owned values
+  (`step(state, event)`, `available(state, room, …)`). With `leanto gen
+  --to rs --borrow-params`, a function that only reads a parameter instead
+  borrows it: a `String` as `&str` (pass `"text"` or `&s`), any other type
+  that is not `Copy` (a structure, a list, a map, a `Nat`) as `&T`
+  (`available(&state, &room, …)`). One that
   keeps or updates a value takes it by value (`step(state, event)`): it is
   moved, so a map or an array it updates is updated in place when nothing
   else holds it. To drive such a function from a `&mut self` method, take

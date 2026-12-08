@@ -7,6 +7,34 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Rust read-only-parameter borrowing made opt-in, 2026-12-08.** The Rust
+  backend borrowed read-only parameters (`&T`; `&str` for `String`, per
+  `borrowedParams`, Backend/Rust.lean) by default — a generated-ABI change a
+  downstream host written for the by-value convention finds breaking, and the
+  decision was neither toggleable nor visible in the IR. Now `leanto gen
+  --to rs` emits every parameter by value (leanto's own calling convention,
+  the exact by-value ABI), and `--borrow-params` opts into borrowing; the
+  decision is a single `generate` flag (`borrow`), global, and carried in
+  `Ctx.borrowed`/`refParams`/`refLocals`. The repository's own Rust tests and
+  host code opt in, so `bin/gen-diff main` is byte-identical (888 files); the
+  rs lane pins both forms (tests/lanes/rs.sh + Fixtures/BorrowRegress.lean):
+  the by-value default has no `&`-parameters, `--borrow-params` adds them, and
+  both compile and lint clean. **A defensive guard for the borrow-vs-move
+  class (Rust `E0505`, a borrow that outlives a move of the same value):** a
+  borrowed parameter is `pinned` in `fnDecl`'s `liveBlock`, both `&T`
+  (`refLocals`, already pinned) and `&str` (`refParams`, newly), so `movable`
+  never emits a move for one. Read-only params are never moved anyway (the
+  analysis's whole point), so the guard is byte-neutral; I could not reproduce
+  the downstream `RwPolicy.Pool.wantWarm` E0505 — every candidate shape I
+  built (a mutating receiver and a move in one tuple, an in-place update then
+  a move, `&str` reuse behind `&`, a closure capture with a value-position
+  inner read, a loop rebuilding a borrowed param) compiled cleanly, because
+  the generator emits a clone on the earlier occurrence and moves only the
+  last, in-place receiver borrows are call-scoped, and `&T`/`&str` param reads
+  are always cloned rather than moved. The downstream module is not in this
+  tree, so the fix here is the class-level guard plus the regression fixture,
+  not a proof that `wantWarm` itself now compiles.
+
 - **Signed fixed-width integers (`Int8`..`Int64`, `ISize`), 2026-12-08.**
   Added as a first-class `Ty.sint bits` alongside `UIntN`, deriving each
   semantics from Lean by `#eval` rather than trusting the source docs
