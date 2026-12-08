@@ -146,7 +146,7 @@ def ruby (files : Array (String × String)) : Array (String × String) :=
 /-- The Java runtime files the jar has (the rest of `leanto/rt/`, `Fn<k>`
 interfaces of more arguments than the runtime's, stay generated). -/
 def javaRuntimeFiles : List String :=
-  ["Rt", "Pair", "PMap", "Result", "Unit", "Fn3", "Fn4", "Fn5", "Fn6",
+  ["Rt", "Pair", "PMap", "TreeMap", "Result", "Unit", "Fn3", "Fn4", "Fn5", "Fn6",
    "Codec", "Codecs", "DecodeError", "JsonValue"].map (s!"leanto/rt/{·}.java")
 
 /-- Java: no runtime sources; each class using the runtime refers to the

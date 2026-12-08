@@ -370,6 +370,31 @@ def setPrims : List (Name × String × Bool) := [
   (``Std.HashSet.ofArray, "set_of_list", false), (``Std.HashSet.insertMany, "set_insert_many", false)
 ]
 
+/-! ## `Std.TreeMap` and `Std.TreeSet` (ordered; docs/design.md §3.3.1) -/
+
+/-- Ordered map and set operations with a primitive: `(name, op, appendsUnit)`.
+A set's `insert` appends the unit value; the comparator argument is dropped. -/
+def orderedPrims : List (Name × String × Bool) := [
+  (``Std.TreeMap.empty, "tmap_empty", false), (``Std.TreeMap.insert, "tmap_insert", false),
+  (``Std.TreeMap.erase, "tmap_erase", false), (``Std.TreeMap.get?, "tmap_get", false),
+  (``Std.TreeMap.getD, "tmap_get_d", false), (``Std.TreeMap.contains, "tmap_contains", false),
+  (``Std.TreeMap.size, "tmap_size", false), (``Std.TreeMap.isEmpty, "tmap_is_empty", false),
+  (``Std.TreeMap.toList, "tmap_to_list", false), (``Std.TreeMap.keys, "tmap_keys", false),
+  (``Std.TreeMap.values, "tmap_values", false), (``Std.TreeMap.foldl, "tmap_foldl", false),
+  (``Std.TreeMap.filter, "tmap_filter", false), (``Std.TreeMap.any, "tmap_any", false),
+  (``Std.TreeMap.all, "tmap_all", false), (``Std.TreeMap.ofList, "tmap_of_list", false),
+  (``Std.TreeMap.ofArray, "tmap_of_list", false),
+  (``Std.TreeMap.minKey?, "tmap_min_key", false), (``Std.TreeMap.maxKey?, "tmap_max_key", false),
+  (``Std.TreeSet.empty, "tmap_empty", false), (``Std.TreeSet.insert, "tmap_insert", true),
+  (``Std.TreeSet.erase, "tmap_erase", false), (``Std.TreeSet.contains, "tmap_contains", false),
+  (``Std.TreeSet.size, "tmap_size", false), (``Std.TreeSet.isEmpty, "tmap_is_empty", false),
+  (``Std.TreeSet.toList, "tmap_keys", false), (``Std.TreeSet.foldl, "tmap_set_foldl", false),
+  (``Std.TreeSet.filter, "tmap_set_filter", false), (``Std.TreeSet.any, "tmap_set_any", false),
+  (``Std.TreeSet.all, "tmap_set_all", false), (``Std.TreeSet.ofList, "tmap_set_of_list", false),
+  (``Std.TreeSet.ofArray, "tmap_set_of_list", false),
+  (``Std.TreeSet.min?, "tmap_min_key", false), (``Std.TreeSet.max?, "tmap_max_key", false)
+]
+
 /-- Look up a `Std.HashMap` native primitive. -/
 def lookupMapPrim? (n : Name) : Option String := mapPrims.lookup n
 

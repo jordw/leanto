@@ -397,6 +397,7 @@ partial def subst (s : Std.HashMap String Ty) : Ty → Ty
   | .except e a => .except (subst s e) (subst s a)
   | .prod a b => .prod (subst s a) (subst s b)
   | .map k v => .map (subst s k) (subst s v)
+  | .tmap k v => .tmap (subst s k) (subst s v)
   | .fn as r => .fn (as.map (subst s)) (subst s r)
   | .named n as => .named n (as.map (subst s))
   | t => t
@@ -407,7 +408,7 @@ partial def unify (vars : List String) (pat t : Ty) (s : Std.HashMap String Ty) 
   | .var n, t => if vars.contains n && !s.contains n then s.insert n t else s
   | .list a, .list b | .array a, .array b | .option a, .option b | .list a, .array b
   | .array a, .list b => unify vars a b s
-  | .except e a, .except e2 a2 | .prod e a, .prod e2 a2 | .map e a, .map e2 a2 =>
+  | .except e a, .except e2 a2 | .prod e a, .prod e2 a2 | .map e a, .map e2 a2 | .tmap e a, .tmap e2 a2 =>
     unify vars a a2 (unify vars e e2 s)
   | .fn as r, .fn bs r2 => (as.zip bs).foldl (fun s (a, b) => unify vars a b s) (unify vars r r2 s)
   | .named n as, .named m bs => if n == m then (as.zip bs).foldl (fun s (a, b) => unify vars a b s) s else s
@@ -416,7 +417,7 @@ partial def unify (vars : List String) (pat t : Ty) (s : Std.HashMap String Ty) 
 partial def hasVar (vars : List String) : Ty → Bool
   | .var n => vars.contains n
   | .list t | .array t | .option t => hasVar vars t
-  | .except a b | .prod a b | .map a b => hasVar vars a || hasVar vars b
+  | .except a b | .prod a b | .map a b | .tmap a b => hasVar vars a || hasVar vars b
   | .fn as r => as.any (hasVar vars) || hasVar vars r
   | .named _ as => as.any (hasVar vars)
   | _ => false
@@ -443,6 +444,7 @@ partial def ty : Ty → PM String
   | .except e a => return s!"{render (← rtE "Except")}[{← ty e}, {← ty a}]"
   | .prod a b => return s!"{render (← rtE "Pair")}[{← ty a}, {← ty b}]"
   | .map k v => return s!"{render (← rtE "HashMap")}[{← ty k}, {← ty v}]"
+  | .tmap k v => return s!"{render (← rtE "TreeMap")}[{← ty k}, {← ty v}]"
   | .fn as r => do
     let r' ← ty r
     return s!"func({", ".intercalate (← as.mapM ty)}) {r'}"
@@ -678,7 +680,7 @@ partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := d
     -- type Go could infer, and none the function can observe (Go's generic
     -- code is parametric here): instantiate it at `rt.Unit`.
     let emptyArg : IR.Expr → Bool
-      | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] => true
+      | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] | .prim "tmap_empty" _ => true
       | _ => false
     let s := vars.foldl (init := s) fun s v =>
       let uses := (d.params.zip as).filter fun ((_, pt), _) => hasVar [v] pt
@@ -894,6 +896,9 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
   if op.startsWith "uint" then
     if let some r ← uintPrim op as then return r
   if let some r ← sintPrim op as then return r
+  -- ordered maps (docs/design.md §3.3.1): the constructors are typed below, the rest methods
+  if op.startsWith "tmap_" && !["tmap_empty", "tmap_of_list", "tmap_set_of_list"].contains op then
+    return ← tmapPrim op as exp
   let natM : List (String × String) := [("nat_add", "Add"), ("nat_sub", "Sub"), ("nat_mul", "Mul"),
     ("nat_div", "Div"), ("nat_mod", "Mod"), ("nat_lt", "Lt"), ("nat_le", "Le"), ("nat_shr", "Shr"),
     ("nat_shl", "Shl"), ("nat_max", "Max"), ("nat_min", "Min"), ("nat_pow", "Pow"), ("nat_land", "And"),
@@ -1163,6 +1168,14 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     match exp with
     | some (.except et aT) => return .call (.inst (← rtE "Err") [← ty aT]) [← x v (some et)]
     | _ => rtCall "Err" [← x v]
+  | "tmap_empty", [_] =>
+    match exp with
+    | some (.tmap k v) => return .call (.inst (← rtE "TreeEmpty") [← ty k, ← ty v]) []
+    | _ => return .call (← rtE "TreeEmpty") []
+  | "tmap_of_list", [_, xs] =>
+    rtCall "TreeOfEntries" [← x xs (match exp with | some (.tmap k v) => some (.list (.prod k v)) | _ => s xs)]
+  | "tmap_set_of_list", [_, xs] =>
+    rtCall "TreeSetOf" [← x xs (match exp with | some (.tmap k _) => some (.list k) | _ => s xs)]
   | "map_empty", [] =>
     match exp with
     | some (.map k v) => return .call (.inst (← rtE "EmptyMap") [← ty k, ← ty v]) []
@@ -1217,6 +1230,51 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     else fallback
   | _, _ => fallback
 
+/-- Ordered map and set primitives (`tmap_*`, docs/design.md §3.3.1): methods of
+`rt.TreeMap`, typed by the map's type (synthesised, else the expected type). -/
+partial def tmapPrim (op : String) (as : List IR.Expr) (exp : Option Ty) : PM GoE := do
+  let ctx ← read
+  let s := synth ctx
+  -- the map argument: the first, except for the folds and filters (`f` first)
+  let mapPos : Nat := match op with
+    | "tmap_foldl" | "tmap_set_foldl" => 2
+    | "tmap_filter" | "tmap_set_filter" => 1
+    | _ => 0
+  let some m := as[mapPos]? | fallbackPrim op as
+  let mt : Option Ty := (s m).orElse fun _ => exp
+  let (kt, vt) : Option Ty × Option Ty := match mt with
+    | some (.tmap k v) => (some k, some v) | _ => (none, none)
+  let recv ← gexpr m mt true
+  let others := (as.eraseIdx mapPos).map fun e => e
+  let meth (n : String) (ts : List (Option Ty)) : PM GoE := do
+    return method recv n (← (others.zip ts).mapM fun (e, t) => gexpr e t)
+  match op with
+  | "tmap_insert" => meth "Insert" [kt, vt]
+  | "tmap_erase" => meth "Erase" [kt]
+  | "tmap_get" => meth "Get" [kt]
+  | "tmap_get_d" => meth "GetD" [kt, vt]
+  | "tmap_contains" => meth "Contains" [kt]
+  | "tmap_size" => meth "Size" []
+  | "tmap_is_empty" => meth "IsEmpty" []
+  | "tmap_to_list" => meth "Entries" []
+  | "tmap_keys" => meth "Keys" []
+  | "tmap_values" => meth "Values" []
+  | "tmap_min_key" => meth "MinKey" []
+  | "tmap_max_key" => meth "MaxKey" []
+  | "tmap_all" => meth "All" [do return .fn [← kt, ← vt] .bool]
+  | "tmap_any" => meth "Any" [do return .fn [← kt, ← vt] .bool]
+  | "tmap_set_all" => meth "AllKeys" [do return .fn [← kt] .bool]
+  | "tmap_set_any" => meth "AnyKeys" [do return .fn [← kt] .bool]
+  | "tmap_filter" => meth "Filter" [do return .fn [← kt, ← vt] .bool]
+  | "tmap_set_filter" => meth "FilterKeys" [do return .fn [← kt] .bool]
+  | "tmap_foldl" =>
+    let f := as[0]!
+    rtCall "TreeFoldl" [← gexpr f none, ← gexpr as[1]! none, recv]
+  | "tmap_set_foldl" =>
+    let f := as[0]!
+    rtCall "TreeSetFoldl" [← gexpr f none, ← gexpr as[1]! none, recv]
+  | _ => fallbackPrim op as
+
 partial def fallbackPrim (op : String) (as : List IR.Expr) : PM GoE := do
   let parts := op.splitOn "_"
   rtCall (String.join (parts.map String.capitalize)) (← as.mapM (gexpr · none))
@@ -1236,7 +1294,7 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
   match s with
   | .let_ n t e =>
     match e with
-    | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] | .prim "option_none" [] =>
+    | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] | .prim "option_none" [] | .prim "tmap_empty" _ =>
       return s!"{pad}var {← lname n} {← ty t}\n"
     | _ =>
       -- `let n2 := { n with f := v }`: copy into `n2` itself
@@ -1490,6 +1548,8 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
   | .prod a b => return s!"{← rtName "ProdCodec"}({← codecOf vars a}, {← codecOf vars b})"
   | .map k .unit => return s!"{← rtName "SetCodec"}({← codecOf vars k})"
   | .map k v => return s!"{← rtName "MapCodec"}({← codecOf vars k}, {← codecOf vars v})"
+  | .tmap k .unit => return s!"{← rtName "TreeSetCodec"}({← codecOf vars k})"
+  | .tmap k v => return s!"{← rtName "TreeMapCodec"}({← codecOf vars k}, {← codecOf vars v})"
   | .named n [] => return s!"{← codecRef n}()"
   | .named n as => return s!"{← codecRef n}({", ".intercalate (← as.mapM (codecOf vars))})"
   | .var v => match vars.lookup v with
@@ -1513,6 +1573,8 @@ partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM
     | .prod a b => return s!"{← rtName "ProdCodec"}({← sub 0 a}, {← sub 1 b})"
     | .map k .unit => return s!"{← rtName "SetCodec"}({← sub 0 k})"
     | .map k v => return s!"{← rtName "MapCodec"}({← sub 0 k}, {← sub 1 v})"
+    | .tmap k .unit => return s!"{← rtName "TreeSetCodec"}({← sub 0 k})"
+    | .tmap k v => return s!"{← rtName "TreeMapCodec"}({← sub 0 k}, {← sub 1 v})"
     | .named n as@(_ :: _) =>
       return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf vars t
@@ -1618,6 +1680,7 @@ under a type parameter are not looked into. -/
 partial def needsCheck (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty → Bool
   | .string | .char | .bounded _ => true
   | .list t | .array t | .option t => needsCheck types seen t
+  | .tmap _ _ => false
   | .except a b | .prod a b | .map a b => needsCheck types seen a || needsCheck types seen b
   | .fn _ r => needsCheck types seen r
   | .named n as => as.any (needsCheck types seen) || (!seen.contains n &&
@@ -1631,7 +1694,7 @@ partial def needsCheck (types : Std.HashMap Name TypeDecl) (seen : List Name) : 
 partial def hasFn (types : Std.HashMap Name TypeDecl) (seen : List Name) : Ty → Bool
   | .fn .. => true
   | .list t | .array t | .option t => hasFn types seen t
-  | .except a b | .prod a b | .map a b => hasFn types seen a || hasFn types seen b
+  | .except a b | .prod a b | .map a b | .tmap a b => hasFn types seen a || hasFn types seen b
   | .named n as => as.any (hasFn types seen) || (!seen.contains n &&
       match types[n]? with
       | some (.union _ _ cs) => cs.any fun c => c.fields.any fun f => hasFn types (n :: seen) f.ty
@@ -1647,7 +1710,7 @@ def enterWork (types : Std.HashMap Name TypeDecl) (t : Ty) : Bool :=
 partial def tyVars : Ty → List String
   | .var n => [n]
   | .list t | .array t | .option t => tyVars t
-  | .except a b | .prod a b | .map a b => tyVars a ++ tyVars b
+  | .except a b | .prod a b | .map a b | .tmap a b => tyVars a ++ tyVars b
   | .fn as r => as.flatMap tyVars ++ tyVars r
   | .named _ as => as.flatMap tyVars
   | _ => []
@@ -1688,6 +1751,7 @@ partial def enterHelper (t : Ty) : PM String := do
     | .except .. => "Except"
     | .prod .. => "Pair"
     | .map .. => "Map"
+    | .tmap .. => "TreeMap"
     | .fn .. => "Fn"
     | _ => "Value"
   let base := "enter" ++ what
@@ -1712,6 +1776,7 @@ partial def enterHelper (t : Ty) : PM String := do
     | .map kt vt =>
       let rebuild := hasFn ctx.types [] vt
       pure s!"\treturn {← rtName "EnterMap"}(x, {if rebuild then "true" else "false"}, arg, {← fn kt}, {← fn vt})\n"
+    | .tmap _ _ => pure "\treturn x\n"
     | .prod a b => pure s!"\treturn {← rtName "EnterPair"}(x, arg, {← fn a}, {← fn b})\n"
     | .fn as r => do
       -- a host function: its results are checked where generated code

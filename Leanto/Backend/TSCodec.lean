@@ -95,6 +95,8 @@ partial def codecOf : Ty → CM String
   | .prod a b => return s!"rt.prodCodec({← codecOf a}, {← codecOf b})"
   | .map k .unit => return s!"rt.setCodec({← codecOf k})"
   | .map k v => return s!"rt.mapCodec({← codecOf k}, {← codecOf v})"
+  | .tmap k .unit => return s!"rt.treeSetCodec({← codecOf k})"
+  | .tmap k v => return s!"rt.treeMapCodec({← codecOf k}, {← codecOf v})"
   | .named n [] => codecRef n
   | .named n as => return s!"{← codecRef n}({", ".intercalate (← as.mapM codecOf)})"
   | .var v => return ((← read).vars.lookup v).getD "undefined"
@@ -121,6 +123,8 @@ where
     | .prod a b => return s!"rt.prodCodec({← sub 0 a}, {← sub 1 b})"
     | .map k .unit => return s!"rt.setCodec({← sub 0 k})"
     | .map k v => return s!"rt.mapCodec({← sub 0 k}, {← sub 1 v})"
+    | .tmap k .unit => return s!"rt.treeSetCodec({← sub 0 k})"
+    | .tmap k v => return s!"rt.treeMapCodec({← sub 0 k}, {← sub 1 v})"
     | .named n as@(_ :: _) =>
       return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf t
@@ -234,7 +238,7 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
 partial def mentions (v : String) : Ty → Bool
   | .var w => v == w
   | .list t | .array t | .option t => mentions v t
-  | .except a b | .prod a b | .map a b => mentions v a || mentions v b
+  | .except a b | .prod a b | .map a b | .tmap a b => mentions v a || mentions v b
   | .named _ as => as.any (mentions v)
   | .fn as r => as.any (mentions v) || mentions v r
   | _ => false

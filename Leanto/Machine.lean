@@ -193,7 +193,7 @@ partial def tyLabel : Ty → String
   | .bounded true => "i53" | .strBuf => "buf" | .var _ => "val"
   | .list t | .array t => tyLabel t ++ "List"
   | .option t => tyLabel t ++ "Opt"
-  | .except .. => "result" | .prod .. => "pair" | .map .. => "map" | .fn .. => "fn"
+  | .except .. => "result" | .prod .. => "pair" | .map .. => "map" | .tmap .. => "tmap" | .fn .. => "fn"
   | .named n _ =>
     let s := n.getString!
     match s.toList with

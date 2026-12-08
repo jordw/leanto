@@ -266,6 +266,7 @@ partial def ty : Ty → PM String
   | .except e a => return s!"{← rt "Except"}[{← ty e}, {← ty a}]"
   | .prod a b => return s!"tuple[{← ty a}, {← ty b}]"
   | .map k v => return s!"{← useStd "Mapping"}[{← ty k}, {← ty v}]"
+  | .tmap k v => return s!"{← rt "TreeMap"}[{← ty k}, {← ty v}]"
   | .fn as r => return s!"{← useStd "Callable"}[[{", ".intercalate (← as.mapM ty)}], {← ty r}]"
   | .named n [] => useSymbol n
   | .named n as => return s!"{← useSymbol n}[{", ".intercalate (← as.mapM ty)}]"
@@ -280,6 +281,7 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
   | .except e a => .except (substTy s e) (substTy s a)
   | .prod a b => .prod (substTy s a) (substTy s b)
   | .map k v => .map (substTy s k) (substTy s v)
+  | .tmap k v => .tmap (substTy s k) (substTy s v)
   | .fn as r => .fn (as.map (substTy s)) (substTy s r)
   | .named n as => .named n (as.map (substTy s))
   | t => t
@@ -288,7 +290,7 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
 partial def tyVars : Ty → List String
   | .var n => [n]
   | .list t | .array t | .option t => tyVars t
-  | .except a b | .prod a b | .map a b => tyVars a ++ tyVars b
+  | .except a b | .prod a b | .map a b | .tmap a b => tyVars a ++ tyVars b
   | .fn as r => as.flatMap tyVars ++ tyVars r
   | .named _ as => as.flatMap tyVars
   | _ => []
@@ -933,6 +935,30 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "map_to_list", [m] => return (s!"tuple({← expr m 16}.items())", 16)
   | "map_values", [m] => return (s!"tuple({← expr m 16}.values())", 16)
   | "set_eq", [a, b] => return (s!"{← expr a 16}.keys() == {← expr b 16}.keys()", 6)
+  -- ordered maps (`Std.TreeMap`, `Std.TreeSet`): a persistent tree in key order
+  | "tmap_empty", [_] => return (s!"{← rt "tree_map_empty"}()", 16)
+  | "tmap_insert", [m, k, v] => return (s!"{← rt "tree_map_insert"}({← args [m, k, v]})", 16)
+  | "tmap_erase", [m, k] => return (s!"{← rt "tree_map_erase"}({← args [m, k]})", 16)
+  | "tmap_get", [m, k] => return (s!"{← rt "tree_map_get"}({← args [m, k]})", 16)
+  | "tmap_get_d", [m, k, d] => return (s!"{← rt "tree_map_get_d"}({← args [m, k, d]})", 16)
+  | "tmap_contains", [m, k] => return (s!"{← rt "tree_map_has"}({← args [m, k]})", 16)
+  | "tmap_size", [m] => return (s!"len({← expr m 1})", 16)
+  | "tmap_is_empty", [m] => return (s!"len({← expr m 1}) == 0", 6)
+  | "tmap_to_list", [m] => return (s!"{← rt "tree_map_entries"}({← expr m 1})", 16)
+  | "tmap_keys", [m] => return (s!"{← rt "tree_map_keys"}({← expr m 1})", 16)
+  | "tmap_values", [m] => return (s!"{← rt "tree_map_values"}({← expr m 1})", 16)
+  | "tmap_foldl", [f, init, m] => return (s!"{← rt "tree_map_foldl"}({← args [f, init, m]})", 16)
+  | "tmap_set_foldl", [f, init, m] => return (s!"{← rt "tree_set_foldl"}({← args [f, init, m]})", 16)
+  | "tmap_filter", [f, m] => return (s!"{← rt "tree_map_filter"}({← args [f, m]})", 16)
+  | "tmap_set_filter", [f, m] => return (s!"{← rt "tree_set_filter"}({← args [f, m]})", 16)
+  | "tmap_all", [m, f] => return (s!"{← rt "tree_map_all"}({← args [m, f]})", 16)
+  | "tmap_any", [m, f] => return (s!"{← rt "tree_map_any"}({← args [m, f]})", 16)
+  | "tmap_set_all", [m, f] => return (s!"{← rt "tree_set_all"}({← args [m, f]})", 16)
+  | "tmap_set_any", [m, f] => return (s!"{← rt "tree_set_any"}({← args [m, f]})", 16)
+  | "tmap_of_list", [_, xs] => return (s!"{← rt "tree_map_of"}({← expr xs 1})", 16)
+  | "tmap_set_of_list", [_, xs] => return (s!"{← rt "tree_set_of"}({← expr xs 1})", 16)
+  | "tmap_min_key", [m] => return (s!"{← rt "tree_map_min_key"}({← expr m 1})", 16)
+  | "tmap_max_key", [m] => return (s!"{← rt "tree_map_max_key"}({← expr m 1})", 16)
   | "option_none", [] => return ("None", 17)
   | "option_some", [x] => exprP x
   | "option_some_boxed", [x] => return (s!"{← rt "Some"}({← expr x 1})", 16)
@@ -966,7 +992,7 @@ would be too narrow)? -/
 partial def needsAnnot : IR.Expr → Bool
   | .prim "array_own" [e] => needsAnnot e
   | .prim "list_nil" _ | .prim "array_empty" _ | .prim "option_none" _ | .prim "except_ok" _
-  | .prim "except_error" _ | .prim "map_empty" _ | .lit .unit => true
+  | .prim "except_error" _ | .prim "map_empty" _ | .prim "tmap_empty" _ | .lit .unit => true
   -- a generic function with no arguments (`Array.instInhabited`): only the
   -- annotation instantiates it
   | .call _ [] => true
@@ -997,12 +1023,12 @@ partial def stmtCore (s : Stmt) (ind : Nat) : PM String := do
     let rec hasEnum : Ty → Bool
       | .named c args => (match types[c]? with | some (.enum ..) => true | _ => false) || args.any hasEnum
       | .list a | .array a | .option a => hasEnum a
-      | .prod a b | .map a b | .except a b => hasEnum a || hasEnum b
+      | .prod a b | .map a b | .tmap a b | .except a b => hasEnum a || hasEnum b
       | _ => false
     let rec hasUnion : Ty → Bool
       | .named c args => (match types[c]? with | some (.union ..) => true | _ => false) || args.any hasUnion
       | .list a | .array a | .option a => hasUnion a
-      | .prod a b | .map a b | .except a b => hasUnion a || hasUnion b
+      | .prod a b | .map a b | .tmap a b | .except a b => hasUnion a || hasUnion b
       | _ => false
     let wide := match e with
       | .construct c _ _ => match types[c]? with
@@ -1186,7 +1212,7 @@ def recursiveType (types : Std.HashMap Name TypeDecl) (n : Name) : Bool := Id.ru
   let rec named : Ty → List Name
     | .named m as => m :: as.flatMap named
     | .list t | .array t | .option t => named t
-    | .except a b | .prod a b | .map a b => named a ++ named b
+    | .except a b | .prod a b | .map a b | .tmap a b => named a ++ named b
     | .fn as r => as.flatMap named ++ named r
     | _ => []
   let start := (types[n]?.map fieldTys).getD [] |>.flatMap named
@@ -1239,6 +1265,7 @@ partial def checkOf (t : Ty) (r : Refine := .plain) : PM String := do
   | .except e a => return s!"{← rt "ck_except"}({← sub 0 e}, {← sub 1 a})"
   | .prod a b => return s!"{← rt "ck_pair"}({← sub 0 a}, {← sub 1 b})"
   | .map k v => return s!"{← rt "ck_map"}({← sub 0 k}, {← sub 1 v})"
+  | .tmap k v => return s!"{← rt "ck_tree_map"}({← sub 0 k}, {← sub 1 v})"
   | .fn _ ret => return s!"{← rt "ck_fn"}({← checkOf ret})"
   | .var v => match (← read).checkVars.lookup v with
     | some c => return c
@@ -1262,7 +1289,7 @@ partial def checkOf (t : Ty) (r : Refine := .plain) : PM String := do
 function, nothing of a type parameter)? Then a checked argument need not be
 reassigned. -/
 partial def checkKeeps : Ty → Bool
-  | .map .. | .fn .. | .var _ | .strBuf => false
+  | .map .. | .tmap .. | .fn .. | .var _ | .strBuf => false
   | .list a | .array a | .option a => checkKeeps a
   | .except a b | .prod a b => checkKeeps a && checkKeeps b
   | .named _ as => as.all checkKeeps
@@ -1493,6 +1520,8 @@ partial def codecOf : Ty → PM String
   | .prod a b => return s!"{← rt "prod_codec"}({← codecOf a}, {← codecOf b})"
   | .map k .unit => return s!"{← rt "set_codec"}({← codecOf k})"
   | .map k v => return s!"{← rt "map_codec"}({← codecOf k}, {← codecOf v})"
+  | .tmap k .unit => return s!"{← rt "tree_set_codec"}({← codecOf k})"
+  | .tmap k v => return s!"{← rt "tree_map_codec"}({← codecOf k}, {← codecOf v})"
   | .named n [] => useSymbol (codecSym n)
   | .named n as => return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.mapM codecOf)})"
   | .var v => return ((← read).codecVars.lookup v).getD "None"
@@ -1517,6 +1546,8 @@ partial def codecOfR (r : Refine) (t : Ty) : PM String := do
     | .prod a b => return s!"{← rt "prod_codec"}({← sub 0 a}, {← sub 1 b})"
     | .map k .unit => return s!"{← rt "set_codec"}({← sub 0 k})"
     | .map k v => return s!"{← rt "map_codec"}({← sub 0 k}, {← sub 1 v})"
+    | .tmap k .unit => return s!"{← rt "tree_set_codec"}({← sub 0 k})"
+    | .tmap k v => return s!"{← rt "tree_map_codec"}({← sub 0 k}, {← sub 1 v})"
     | .named n as@(_ :: _) =>
       return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf t

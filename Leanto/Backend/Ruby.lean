@@ -923,6 +923,7 @@ partial def mayConvert (types : Std.HashMap Name TypeDecl) : Ty → Bool
   | .string | .char => true
   | .list t | .array t | .option t => mayConvert types t
   | .except a b | .prod a b | .map a b => mayConvert types a || mayConvert types b
+  | .tmap _ _ => true
   | .fn _ r => needsCheck types r
   | _ => false
 
@@ -995,6 +996,7 @@ partial def checkExpr (t : Ty) (r : Refine) (v : String) (lbl : Option String) (
   | .map k w, _ =>
     let mrs := rs 2
     call "map!" s!", {lam (← sub k (mrs.getD 0 .plain))}, {lam (← sub w (mrs.getD 1 .plain))}"
+  | .tmap _ _, _ => call "tree_map!" ""
   | .fn _ ret, _ =>
     match ← sub ret .plain with
     | some c => return some s!"{← rt "fn!"}({v}{atArg}) \{ |{x}| {c} }"
@@ -1211,6 +1213,8 @@ partial def codecOf : Ty → PM String
   | .prod a b => return s!"{← rt "prod_codec"}({← codecOf a}, {← codecOf b})"
   | .map k .unit => return s!"{← rt "set_codec"}({← codecOf k})"
   | .map k v => return s!"{← rt "map_codec"}({← codecOf k}, {← codecOf v})"
+  | .tmap k .unit => return s!"{← rt "tree_set_codec"}({← codecOf k})"
+  | .tmap k v => return s!"{← rt "tree_map_codec"}({← codecOf k}, {← codecOf v})"
   | .named n [] => useSymbol (codecSym n)
   | .named n as => return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.mapM codecOf)})"
   | .var v => return ((← read).codecVars.lookup v).getD "nil"
@@ -1235,6 +1239,8 @@ partial def codecOfR (r : Refine) (t : Ty) : PM String := do
     | .prod a b => return s!"{← rt "prod_codec"}({← sub 0 a}, {← sub 1 b})"
     | .map k .unit => return s!"{← rt "set_codec"}({← sub 0 k})"
     | .map k v => return s!"{← rt "map_codec"}({← sub 0 k}, {← sub 1 v})"
+    | .tmap k .unit => return s!"{← rt "tree_set_codec"}({← sub 0 k})"
+    | .tmap k v => return s!"{← rt "tree_map_codec"}({← sub 0 k}, {← sub 1 v})"
     | .named n as@(_ :: _) =>
       return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf t
@@ -1451,6 +1457,7 @@ partial def sigTy (l : Layout) (symbols : Std.HashMap Name Symbol) (types : Std.
   | .except e a => s!"(::Leanto::Rt::Ok[{sigTy l symbols types a}] | ::Leanto::Rt::Err[{sigTy l symbols types e}])"
   | .prod a b => s!"[{sigTy l symbols types a}, {sigTy l symbols types b}]"
   | .map k v => s!"::Leanto::Rt::map[{sigTy l symbols types k}, {sigTy l symbols types v}]"
+  | .tmap k v => s!"::Leanto::Rt::TreeMap[{sigTy l symbols types k}, {sigTy l symbols types v}]"
   | .fn as r =>
     let r := sigTy l symbols types r
     s!"^({", ".intercalate (as.map (sigTy l symbols types))}) -> {r}"
@@ -1469,7 +1476,7 @@ partial def sigTy (l : Layout) (symbols : Std.HashMap Name Symbol) (types : Std.
 /-- Every type variable in `t`, in order. -/
 partial def tyVars : Ty → List String
   | .list t | .array t | .option t => tyVars t
-  | .except a b | .prod a b | .map a b => tyVars a ++ tyVars b
+  | .except a b | .prod a b | .map a b | .tmap a b => tyVars a ++ tyVars b
   | .fn as r => as.flatMap tyVars ++ tyVars r
   | .named _ as => as.flatMap tyVars
   | .var v => [v]

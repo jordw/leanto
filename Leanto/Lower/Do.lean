@@ -118,7 +118,7 @@ end
 private partial def collectTyVarsTy (acc : Std.HashSet String) : Ty → Std.HashSet String
   | .var n => acc.insert n
   | .list t | .array t | .option t => collectTyVarsTy acc t
-  | .except e a | .prod e a | .map e a => collectTyVarsTy (collectTyVarsTy acc e) a
+  | .except e a | .prod e a | .map e a | .tmap e a => collectTyVarsTy (collectTyVarsTy acc e) a
   | .fn as r => as.foldl collectTyVarsTy (collectTyVarsTy acc r)
   | .named _ as => as.foldl collectTyVarsTy acc
   | _ => acc
@@ -381,6 +381,16 @@ private def classifyCollection (h : DoHooks) (xsExpr : Expr) (elemTy : Ty) : FnM
     throwError "`for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr.extract a b` instead"
   if collTy.isAppOf ``Std.Iter || collTy.isAppOf ``Std.IterM then
     throwError "Lean's iterators (`Std.Iter`: `s.split p` in a `for` loop or a fold, `(s.split p).map f`, `s.positions`, `s.chars`, …) are not supported, except the pieces of a split as a list: take `(s.split p).toList` (or `toArray`) and loop over that, or `s.toList` for the characters"
+  -- An ordered map or set loops over its entries (or keys) in key order: the list
+  -- `Std.TreeMap.toList` (`Std.TreeSet.toList`) lowers to (docs/design.md §3.3.1)
+  if collTy.isAppOf ``Std.TreeMap && collTy.getAppNumArgs == 3 then
+    let as := collTy.getAppArgs
+    let lst := mkAppN (mkConst ``Std.TreeMap.toList collTy.getAppFn.constLevels!) (as ++ #[xsN])
+    return .seq (.list elemTy) lst
+  if collTy.isAppOf ``Std.TreeSet && collTy.getAppNumArgs == 2 then
+    let as := collTy.getAppArgs
+    let lst := mkAppN (mkConst ``Std.TreeSet.toList collTy.getAppFn.constLevels!) (as ++ #[xsN])
+    return .seq (.list elemTy) lst
   if collTy.isAppOf ``Std.HashMap || collTy.isAppOf ``Std.DHashMap then
     throwError "`for` over `Std.HashMap` is not supported: iteration order depends on Lean's hash table layout, which is not reproduced by generated code. Iterate over a list of the keys instead"
   if collTy.isAppOf ``Std.HashSet then

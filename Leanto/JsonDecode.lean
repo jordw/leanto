@@ -2,6 +2,8 @@ import Lean
 import Leanto.Article
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Std.Data.TreeMap
+import Std.Data.TreeSet
 import Leanto.Json
 
 /-!
@@ -195,6 +197,34 @@ instance {κ ν : Type} [BEq κ] [Hashable κ] [DecodeJson κ] [DecodeJson ν] :
       if m.contains k then fail s!"{path}[{i}]" "duplicate key"
       m := m.insert k v
     return m
+
+/-- An ordered map from `[key, value]` pairs whose keys are strictly increasing
+(docs/design.md §3.3.1): a repeated or out-of-order key is an error. -/
+instance {κ ν : Type} {cmp : κ → κ → Ordering} [DecodeJson κ] [DecodeJson ν] :
+    DecodeJson (Std.TreeMap κ ν cmp) where
+  decodeJson j path := do
+    let kvs : Array (κ × ν) ← array j path
+    let mut m : Std.TreeMap κ ν cmp := {}
+    let mut prev : Option κ := none
+    for h : i in [0:kvs.size] do
+      let (k, v) := kvs[i]
+      if let some p := prev then
+        unless cmp p k == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing"
+      prev := some k
+      m := m.insert k v
+    return m
+
+instance {α : Type} {cmp : α → α → Ordering} [DecodeJson α] : DecodeJson (Std.TreeSet α cmp) where
+  decodeJson j path := do
+    let xs : Array α ← array j path
+    let mut s : Std.TreeSet α cmp := {}
+    let mut prev : Option α := none
+    for h : i in [0:xs.size] do
+      if let some p := prev then
+        unless cmp p xs[i] == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing"
+      prev := some xs[i]
+      s := s.insert xs[i]
+    return s
 
 instance [BEq α] [Hashable α] [DecodeJson α] : DecodeJson (Std.HashSet α) where
   decodeJson j path := do

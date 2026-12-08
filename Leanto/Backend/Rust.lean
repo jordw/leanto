@@ -295,13 +295,14 @@ structure LCtx where
 (`xs.any(|x| …)` gets a `&T`): nothing is cloned to test an element. -/
 def refLamPrims : List String :=
   ["list_any", "list_all", "list_find", "list_filter", "list_partition", "array_any", "array_all",
-   "array_filter", "map_filter", "map_all", "map_any", "set_filter", "set_all", "set_any"]
+   "array_filter", "map_filter", "map_all", "map_any", "set_filter", "set_all", "set_any",
+   "tmap_filter", "tmap_all", "tmap_any", "tmap_set_filter", "tmap_set_all", "tmap_set_any"]
 
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
 def valuePrims : List String :=
   ["prod_mk", "option_some", "option_some_boxed", "except_ok", "except_error", "list_cons",
    "array_push", "list_append", "int_of_nat", "stack_push",
-   "nat_max", "nat_min", "map_insert", "map_insert_if_new"]
+   "nat_max", "nat_min", "map_insert", "map_insert_if_new", "tmap_insert"]
 
 /-- Primitives printed as a method of their first argument taken by value
 (`xs.set(&i, x)`): that argument is evaluated first, as an owned value. -/
@@ -309,7 +310,7 @@ def recvPrims : List String :=
   ["array_set", "array_modify", "array_erase_idx_bang", "array_extract", "list_erase_idx",
    "list_drop", "list_reverse", "map_insert", "map_insert_if_new", "map_erase", "map_alter",
    "map_modify", "map_union", "map_inter", "map_diff", "map_insert_many", "set_insert_many",
-   "string_push", "string_append"]
+   "tmap_insert", "tmap_erase", "string_push", "string_append"]
 
 /-- Primitives whose result is a fresh value that borrows nothing from their
 arguments (`Copy` results, sizes, comparisons). -/
@@ -318,6 +319,7 @@ def finPrims : List String :=
    "char_eq", "char_lt", "char_le", "bool_eq", "enum_eq", "eq", "lt", "le",
    "n53_eq", "n53_lt", "n53_le", "i53_eq", "i53_lt", "i53_le",
    "array_size", "list_length", "string_length", "string_utf8_size", "map_size",
+   "tmap_size", "tmap_is_empty", "tmap_contains", "tmap_all", "tmap_any", "tmap_set_all", "tmap_set_any",
    "list_is_empty", "map_is_empty", "map_contains", "list_contains", "list_elem",
    "string_contains", "option_is_some", "option_is_none",
    -- arithmetic: a fresh number (`acc.length() + i`)
@@ -767,7 +769,11 @@ def placeArgs : List (String × Nat) :=
    ("map_get_d", 1), ("map_get_present", 0), ("map_get_present", 1), ("map_inter", 1),
    ("map_is_empty", 0), ("map_keys", 0), ("map_size", 0), ("map_to_list", 0), ("map_union", 1),
    ("map_values", 0), ("n53_of_nat", 0), ("nat_pow", 1), ("nat_repr", 0), ("option_is_none", 0),
-   ("option_is_some", 0), ("set_all", 0), ("set_any", 0), ("set_eq", 0), ("set_eq", 1)]
+   ("option_is_some", 0), ("set_all", 0), ("set_any", 0), ("set_eq", 0), ("set_eq", 1),
+   ("tmap_contains", 0), ("tmap_contains", 1), ("tmap_get", 0), ("tmap_get", 1), ("tmap_get_d", 0),
+   ("tmap_get_d", 1), ("tmap_erase", 1), ("tmap_keys", 0), ("tmap_to_list", 0), ("tmap_values", 0),
+   ("tmap_min_key", 0), ("tmap_max_key", 0), ("tmap_size", 0), ("tmap_is_empty", 0),
+   ("tmap_all", 0), ("tmap_any", 0), ("tmap_set_all", 0), ("tmap_set_any", 0)]
 
 /-- Primitives whose closure argument is printed as a plain closure the
 runtime calls in place (`fnArg`): it borrows what it captures. -/
@@ -776,7 +782,8 @@ def fnArgPrims : List String :=
    "list_filter", "list_filter_map", "list_find", "list_foldl", "list_foldr", "list_map",
    "list_map_idx", "list_merge_sort", "list_partition", "list_zip_with", "map_all", "map_alter",
    "map_any", "map_filter", "map_modify", "option_map", "set_all", "set_any", "set_filter",
-   "string_find", "string_rev_find"]
+   "tmap_foldl", "tmap_set_foldl", "tmap_filter", "tmap_set_filter", "tmap_all", "tmap_any",
+   "tmap_set_all", "tmap_set_any", "string_find", "string_rev_find"]
 
 mutual
 /-- Does every read of `x` in `e` leave its value in place? `val`: `e` is
@@ -1044,7 +1051,8 @@ partial def unify (s : List (String × Ty)) : Ty → Ty → List (String × Ty)
   | .var n, t => if (s.lookup n).isSome then s else (n, t) :: s
   | .list a, .list b | .array a, .array b | .list a, .array b | .array a, .list b
   | .option a, .option b => unify s a b
-  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d => unify (unify s a c) b d
+  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d | .tmap a b, .tmap c d =>
+    unify (unify s a c) b d
   | .fn as r, .fn bs r2 => (as.zip bs).foldl (fun s (a, b) => unify s a b) (unify s r r2)
   | .named n as, .named m bs => if n == m then (as.zip bs).foldl (fun s (a, b) => unify s a b) s else s
   | _, _ => s
@@ -1054,7 +1062,7 @@ derived `Eq`/`Ord`/`Hash`, which `f64` does not have)? -/
 def hasFloat : Ty → Bool
   | .float => true
   | .list t | .array t | .option t => hasFloat t
-  | .except a b | .prod a b | .map a b => hasFloat a || hasFloat b
+  | .except a b | .prod a b | .map a b | .tmap a b => hasFloat a || hasFloat b
   | .named _ as => as.any hasFloat
   | .fn as r => as.any hasFloat || hasFloat r
   | _ => false
@@ -1062,7 +1070,7 @@ def hasFloat : Ty → Bool
 partial def hasVar : Ty → Bool
   | .var _ => true
   | .list t | .array t | .option t => hasVar t
-  | .except a b | .prod a b | .map a b => hasVar a || hasVar b
+  | .except a b | .prod a b | .map a b | .tmap a b => hasVar a || hasVar b
   | .fn as r => as.any hasVar || hasVar r
   | .named _ as => as.any hasVar
   | _ => false
@@ -1088,6 +1096,7 @@ partial def ty : Ty → PM String
   | .except e a => return s!"Result<{← ty a}, {← ty e}>"
   | .prod a b => return s!"({← ty a}, {← ty b})"
   | .map k v => do return s!"{← useRt "Map"}<{← ty k}, {← ty v}>"
+  | .tmap k v => do return s!"{← useRt "TreeMap"}<{← ty k}, {← ty v}>"
   | .fn as r => do
     useArc
     let ret ← if r == .unit then pure "" else do pure s!" -> {← ty r}"
@@ -1195,7 +1204,7 @@ end
 partial def containsFn (seen : List Name) : Ty → PM Bool
   | .fn .. => return true
   | .list t | .array t | .option t => containsFn seen t
-  | .except a b | .prod a b | .map a b => do return (← containsFn seen a) || (← containsFn seen b)
+  | .except a b | .prod a b | .map a b | .tmap a b => do return (← containsFn seen a) || (← containsFn seen b)
   | .named n as => do
     if ← as.anyM (containsFn seen) then return true
     if seen.contains n then return false
@@ -1222,8 +1231,8 @@ def singleValue? (b : List Stmt) (m : BMode) : Option (List (String × Expr)) :=
 
 /-- `let x = e` needs a type when nothing else determines it. -/
 def needsAnnot : Expr → Bool
-  | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "option_none" _
-  | .prim "except_ok" _ | .prim "except_error" _ | .prim "stack_new" _ => true
+  | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "tmap_empty" _
+  | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ | .prim "stack_new" _ => true
   | _ => false
 
 mutual
@@ -1398,7 +1407,7 @@ partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (St
       -- collections) has no type rustc could infer, and none the function
       -- can observe: instantiate it at `()` (`f::<_, ()>(None)`).
       let emptyArg : Expr → Bool
-        | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] => true
+        | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] | .prim "tmap_empty" _ => true
         | _ => false
       let mentions (v : String) (t : Ty) : Bool := subst [(v, .unit)] t != t
       let free := d.typeParams.filter fun v =>
@@ -1802,12 +1811,13 @@ partial def shiftAmt (b : Expr) (bits : Nat) : PM String := do
 partial def mapTyOf (m : Expr) (exp : Option Ty) : PM (Option Ty) := do
   match exp with
   | some (.map k v) => return some (.map k v)
+  | some (.tmap k v) => return some (.tmap k v)
   | _ => typeOf m
 
 /-- A map's key and value types. -/
 partial def mapKV (m : Expr) (exp : Option Ty) : PM (Option Ty × Option Ty) := do
   match ← mapTyOf m exp with
-  | some (.map k v) => return (some k, some v)
+  | some (.map k v) | some (.tmap k v) => return (some k, some v)
   | _ => return (none, none)
 
 partial def elemTy (xs : Expr) : PM (Option Ty) := do
@@ -2226,6 +2236,34 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
   | "map_keys", [m] => return (s!"{← pl m}.key_list()", 19)
   | "map_to_list", [m] => return (s!"{← pl m}.to_list()", 19)
   | "map_values", [m] => return (s!"{← pl m}.value_list()", 19)
+  -- ordered maps (`Std.TreeMap`, `Std.TreeSet`; docs/design.md §3.3.1): a persistent AVL tree
+  | "tmap_empty", [_] => return (s!"{← useRt "TreeMap"}::new()", 19)
+  | "tmap_insert", [m, k, x] => do
+    let (kt, vt) ← mapKV m exp
+    return (s!"{← v m (← mapTyOf m exp) 19}.insert({← v k kt}, {← v x vt})", 19)
+  | "tmap_erase", [m, k] => return (s!"{← recv m}.erase({← rf k})", 19)
+  | "tmap_get", [m, k] => return (s!"{← pl m}.get_opt({← rf k})", 19)
+  | "tmap_get_d", [m, k, d] => do
+    let (kt, vt) ← mapKV m none
+    return (s!"{← pl m}.get_d({← rf k kt}, {← v d vt})", 19)
+  | "tmap_contains", [m, k] => return (s!"{← pl m}.contains_key({← rf k})", 19)
+  | "tmap_size", [m] => return (s!"{← pl m}.size()", 19)
+  | "tmap_is_empty", [m] => return (s!"{← pl m}.is_empty()", 19)
+  | "tmap_to_list", [m] => return (s!"{← pl m}.to_list()", 19)
+  | "tmap_keys", [m] => return (s!"{← pl m}.key_list()", 19)
+  | "tmap_values", [m] => return (s!"{← pl m}.value_list()", 19)
+  | "tmap_min_key", [m] => return (s!"{← pl m}.min_key()", 19)
+  | "tmap_max_key", [m] => return (s!"{← pl m}.max_key()", 19)
+  | "tmap_foldl", [f, init, m] => return (s!"{← pl m}.foldl({← v init}, {← fnArg f})", 19)
+  | "tmap_set_foldl", [f, init, m] => return (s!"{← pl m}.foldl_keys({← v init}, {← fnArg f})", 19)
+  | "tmap_filter", [f, m] => return (s!"{← recv m}.filter({← fnArg f true})", 19)
+  | "tmap_set_filter", [f, m] => return (s!"{← recv m}.filter_keys({← fnArg f true})", 19)
+  | "tmap_all", [m, f] => return (s!"{← pl m}.all({← fnArg f true})", 19)
+  | "tmap_any", [m, f] => return (s!"{← pl m}.any({← fnArg f true})", 19)
+  | "tmap_set_all", [m, f] => return (s!"{← pl m}.all_keys({← fnArg f true})", 19)
+  | "tmap_set_any", [m, f] => return (s!"{← pl m}.any_keys({← fnArg f true})", 19)
+  | "tmap_of_list", [_, xs] => return (s!"{← useRt "TreeMap"}::of_list({← v xs})", 19)
+  | "tmap_set_of_list", [_, xs] => return (s!"{← useRt "TreeMap"}::of_keys({← v xs})", 19)
   | op, _ => return (s!"compile_error!(\"leanto: no Rust mapping for {op}\")", 19)
 
 -- Statements
@@ -2750,7 +2788,7 @@ The text is the TypeScript codecs' and Lean's `Leanto.EncodeJson`'s. -/
 partial def codableTy (ok : Name → Bool) : Ty → Bool
   | .fn .. | .index => false
   | .list t | .array t | .option t => codableTy ok t
-  | .except a b | .prod a b | .map a b => codableTy ok a && codableTy ok b
+  | .except a b | .prod a b | .map a b | .tmap a b => codableTy ok a && codableTy ok b
   | .named n as => ok n && as.all (codableTy ok)
   | _ => true
 
@@ -2789,6 +2827,8 @@ partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM
   | .prod a b => return s!"crate::rt::prod_codec({← codecOf vars false a}, {← codecOf vars false b})"
   | .map k .unit => return s!"crate::rt::set_codec({← codecOf vars false k})"
   | .map k v => return s!"crate::rt::map_codec({← codecOf vars false k}, {← codecOf vars false v})"
+  | .tmap k .unit => return s!"crate::rt::tree_set_codec({← codecOf vars false k})"
+  | .tmap k v => return s!"crate::rt::tree_map_codec({← codecOf vars false k}, {← codecOf vars false v})"
   | .named n [] => return s!"{← codecRef n}()"
   | .named n as => return s!"{← codecRef n}({", ".intercalate (← as.mapM (codecOf vars false))})"
   | .var v => match vars.lookup v with
@@ -2813,6 +2853,8 @@ partial def codecOfR (vars : List (String × String)) (direct : Bool) (r : Refin
     | .prod a b => return s!"crate::rt::prod_codec({← sub 0 a}, {← sub 1 b})"
     | .map k .unit => return s!"crate::rt::set_codec({← sub 0 k})"
     | .map k v => return s!"crate::rt::map_codec({← sub 0 k}, {← sub 1 v})"
+    | .tmap k .unit => return s!"crate::rt::tree_set_codec({← sub 0 k})"
+    | .tmap k v => return s!"crate::rt::tree_map_codec({← sub 0 k}, {← sub 1 v})"
     | .named n as@(_ :: _) =>
       return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf vars direct t
@@ -2822,7 +2864,7 @@ partial def mentionsVar (v : String) (key : Bool) : Ty → Bool
   | .var w => !key && v == w
   | .list t | .array t | .option t => mentionsVar v key t
   | .except a b | .prod a b => mentionsVar v key a || mentionsVar v key b
-  | .map k x => mentionsVar v false k || (if key then mentionsVar v true x else mentionsVar v false x)
+  | .map k x | .tmap k x => mentionsVar v false k || (if key then mentionsVar v true x else mentionsVar v false x)
   | .named _ as => as.any (mentionsVar v key)
   | .fn as r => as.any (mentionsVar v key) || mentionsVar v key r
   | _ => false
@@ -3029,7 +3071,7 @@ partial def hasLambda (b : List Stmt) : Bool :=
 def hasFnTy : Ty → Bool
   | .fn .. => true
   | .list t | .array t | .option t => hasFnTy t
-  | .except a b | .prod a b | .map a b => hasFnTy a || hasFnTy b
+  | .except a b | .prod a b | .map a b | .tmap a b => hasFnTy a || hasFnTy b
   | .named _ as => as.any hasFnTy
   | _ => false
 
@@ -3138,9 +3180,9 @@ partial def readsPath (x : String) (p : List String) (e : Expr) : Bool :=
 /-- The name of an argument hoisted out of primitive `op` at index `i`. -/
 def hoistName (op : String) (i : Nat) : String :=
   match op, i with
-  | "map_insert", 2 | "map_insert_if_new", 2 | "array_set", 2 => "value"
+  | "map_insert", 2 | "map_insert_if_new", 2 | "array_set", 2 | "tmap_insert", 2 => "value"
   | "map_insert", 1 | "map_insert_if_new", 1 | "map_alter", 1 | "map_modify", 1
-  | "map_erase", 1 => "key"
+  | "map_erase", 1 | "tmap_insert", 1 | "tmap_erase", 1 => "key"
   | "array_set", 1 | "array_modify", 1 | "array_erase_idx_bang", 1 | "list_erase_idx", 1 => "idx"
   | _, _ => "arg"
 
