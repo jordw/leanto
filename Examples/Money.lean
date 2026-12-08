@@ -69,4 +69,59 @@ termination_by ds.length
   | '$' :: rest => (parseUnsigned rest).map (Int.ofNat ·)
   | _ => none
 
+/-! ## Float and Int64: conversion, percentages, a wrapping ledger
+
+These are the amounts a real billing app settles: a currency conversion at
+a `Float` rate rounded to a whole cent, a discount/interest percentage,
+truncating splits across billing periods, and a ledger that holds cents as
+`Int64`. The rounding, division and wraparound follow `Float` and `Int64`
+exactly as Lean defines them (§3.4 of docs/design.md), so the generated
+gives the same answers in every language.
+
+The rounding is `Float.round`, which is C's `round`: to the nearest cent,
+**ties half-away-from-zero** (`round 123.5 = 124`, `round (-123.5) = -124`,
+`round 124.5 = 125`). It is deliberately *not* banker's rounding; the
+`Proofs`-free `apps/billing` app implements that by hand when it needs it.
+-/
+
+/-- Round a Float number of cents to a whole-cent `Int64`: `Float.round`
+to the nearest cent (ties half-away-from-zero), then `Float.toInt64`, which
+truncates toward zero, maps NaN to 0 and clamps at the `Int64` boundaries
+(out-of-range or infinite amounts settle at the boundary rather than
+wrapping). -/
+@[leanto] def roundCents (x : Float) : Int64 := Float.toInt64 (Float.round x)
+
+/-- Convert an amount of cents to another currency at `rate` target units
+per base unit: `amountCents` (exact in a `Float` while `|amountCents| ≤
+2^53`) times `rate`, rounded to the nearest cent by `roundCents`. `-12345`
+at 1.15 is `-14196.…` cents. -/
+@[leanto] def convertCents (amountCents : Int64) (rate : Float) : Int64 :=
+  roundCents (amountCents.toFloat * rate)
+
+/-- `pct` percent of `amountCents`, rounded to the nearest cent by
+`roundCents`: the discount/interest path that settles a fraction of a cent
+into a whole-cent `Int64`. A negative amount or rate reverses the sign as
+`Float` arithmetic says. -/
+@[leanto] def percentOf (amountCents : Int64) (pct : Float) : Int64 :=
+  roundCents (amountCents.toFloat * (pct / 100.0))
+
+/-- Add two amounts of cents. `Int64` wraps modulo 2^64, so an overflowing
+ledger folds quietly to its two's-complement value: the wrap is the
+behaviour, not an error (`Int64.maxValue + 1 = Int64.minValue`). -/
+@[leanto] def centsAdd (a b : Int64) : Int64 := a + b
+
+/-- The running balance of a list of signed cent charges, wrapping on
+overflow (`foldl` of `centsAdd`). -/
+@[leanto] def ledgerBalance (charges : List Int64) : Int64 := charges.foldl centsAdd 0
+
+/-- Split `amount` into `n` equal `Int64` charges, truncating toward zero
+(`n ≠ 0`; `Int64` `/` is the twos-complement machine op, so `-7 / 2 = -3`;
+`n = 0` gives 0). The last charge takes the remainder, so a period by
+period sum of the quotient plus `chargeRemainder` is exact. -/
+@[leanto] def splitCharge (amount : Int64) (n : Int64) : Int64 := amount / n
+
+/-- The cent remainder of `splitCharge`, with the dividend's sign (`Int64`
+`%`: `-7 % 2 = -1`), which the last period absorbs. -/
+@[leanto] def chargeRemainder (amount : Int64) (n : Int64) : Int64 := amount % n
+
 end Examples.Money
