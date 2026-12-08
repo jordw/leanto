@@ -73,4 +73,91 @@ modulo 97, computed digit group by digit group. -/
   let d := 98 - r
   String.ofList [digitChar (d / 10), digitChar (d % 10)]
 
+/-! ## Fixed-width integer fields
+
+`parseI8`/`parseI16`/`parseI32` read a signed decimal field into a
+fixed-width integer, **rejecting** a value that would not fit — a wire
+validator never lets a length or offset wrap silently. `fitsI*` are the
+same check as an `Int64` → `IntN` → `Int64` round trip: narrowing truncates
+and widening sign-extends, so the trip recovers the value only when it
+never left the range. `wireCount` and `byteChecksum` fold a payload down to
+the one-byte width a frame's header carries, and `Float.toInt32` shows the
+`Float → IntN` conversion a host-side (external) caller brings in.
+-/
+
+/-- `v` fits the signed `Int8` range: `Int64.toInt8` truncates and
+`Int8.toInt64` sign-extends, so `v.toInt8.toInt64 == v` only when `v` is
+`-128..127` (`(128 : Int64).toInt8.toInt64 = -128 ≠ 128`). -/
+@[leanto] def fitsI8 (v : Int64) : Bool := v.toInt8.toInt64 == v
+
+/-- `v` fits the signed `Int16` range. -/
+@[leanto] def fitsI16 (v : Int64) : Bool := v.toInt16.toInt64 == v
+
+/-- `v` fits the signed `Int32` range. -/
+@[leanto] def fitsI32 (v : Int64) : Bool := v.toInt32.toInt64 == v
+
+/-- The `Int64` value of a decimal digit character (`digitVal c`). -/
+@[leanto] def digitI64 (c : Char) : Int64 := Int64.ofNat (digitVal c)
+
+/-- Accumulate decimal digits (leading digit first) into a non-negative
+`Int64`. `none` on a non-digit, or when the value would overflow `Int64`
+(`Int64.ofNat` wraps out of range, so the bound is checked before each
+step: reject `A * 10 + d > Int64.maxValue` rather than let it wrap). -/
+@[leanto] def accI64 (A : Int64) : List Char → Option Int64
+  | [] => some A
+  | c :: cs =>
+    if c.isDigit then
+      let d := digitI64 c
+      if A > (Int64.maxValue - d) / 10 then none
+      else accI64 (A * 10 + d) cs
+    else none
+
+/-- A signed decimal integer as `Int64`: an optional leading `-` then a
+non-empty digit string. `none` on an empty string, a lone `-`, a non-digit,
+or an overflow past `Int64.maxValue`. (`Int64.minValue` cannot be spelled
+because the magnitude is read as a non-negative `Int64`; never an issue for
+the fixed-width fields below, whose magnitudes are far smaller.) -/
+@[leanto] def parseInt64 (s : String) : Option Int64 :=
+  match s.toList with
+  | [] => none
+  | '-' :: rest => if rest.isEmpty then none else (accI64 0 rest).map (-·)
+  | cs => accI64 0 cs
+
+/-- A signed decimal field as `Int8`, `none` when it does not fit (±127). -/
+@[leanto] def parseI8 (s : String) : Option Int8 :=
+  (parseInt64 s).bind fun v => if fitsI8 v then some v.toInt8 else none
+
+/-- A signed decimal field as `Int16`, `none` when it does not fit (±32767). -/
+@[leanto] def parseI16 (s : String) : Option Int16 :=
+  (parseInt64 s).bind fun v => if fitsI16 v then some v.toInt16 else none
+
+/-- A signed decimal field as `Int32`, `none` when it does not fit. -/
+@[leanto] def parseI32 (s : String) : Option Int32 :=
+  (parseInt64 s).bind fun v => if fitsI32 v then some v.toInt32 else none
+
+/-- Read a wire `Int32` from a host `Float` magnitude: `Float.toInt32`
+truncates toward zero, maps NaN to 0 and clamps at `±2^31`. -/
+@[leanto] def floatToI32 (x : Float) : Int32 := Float.toInt32 x
+
+/-- The 8-bit wire count of `payload`: its length narrowed to `Int8` (wraps
+past 127), the byte a frame's header actually carries (`frameValid` then
+rejects a mismatch). -/
+@[leanto] def wireCount (payload : String) : Int8 := Int64.ofNat payload.length |>.toInt8
+
+/-- A one-byte additive checksum of a payload's digit values: the running
+`Int64` sum narrowed to `Int8` (truncating), the signed byte a wire carries
+and a validator compares — without a `mod`, so a long payload's checksum
+wraps, not errors. -/
+@[leanto] def byteChecksum (payload : String) : Int8 :=
+  let sum := payload.toList.foldl (fun acc c => acc + digitI64 c) 0
+  sum.toInt8
+
+/-- A fixed-width frame is valid when the 8-bit `count` matches the payload's
+length and the 8-bit `checksum` matches `byteChecksum` of the payload.
+`count`/`checksum` are `Int8` (the wire's bytes), so a count of `-1` (the
+wrapped length of a 255-char payload) is the real byte; the length is
+compared through `Int64` so a negative count can never match a length. -/
+@[leanto] def frameValid (count checksum : Int8) (payload : String) : Bool :=
+  count.toInt64 == Int64.ofNat payload.length && byteChecksum payload == checksum
+
 end Examples.Validators
