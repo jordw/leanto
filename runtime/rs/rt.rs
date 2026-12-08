@@ -3921,3 +3921,388 @@ pub fn float_of_scientific(m: &Nat, s: bool, e: &Nat) -> f64 {
         .parse()
         .unwrap_or(if s { 0.0 } else { f64::INFINITY })
 }
+
+// ---------------------------------------------------------------------------
+// `Std.TreeMap` and `Std.TreeSet` (docs/design.md §3.3.1): a persistent AVL
+// tree in key order, its nodes shared by `Arc`. An update copies the nodes on
+// its path (O(log n)); an older version stays exact, so no copy-on-write is
+// needed. Keys compare by `Ord`, which for Nat, Int, String, char, bool and the
+// unsigned integers is Lean's `compare` (a String's `Ord` is its UTF-8 bytes').
+
+type TreeLink<K, V> = Option<Arc<TreeNode<K, V>>>;
+
+struct TreeNode<K, V> {
+    key: K,
+    value: V,
+    left: TreeLink<K, V>,
+    right: TreeLink<K, V>,
+    height: u32,
+    size: usize,
+}
+
+fn tree_height<K, V>(t: &TreeLink<K, V>) -> u32 {
+    t.as_ref().map_or(0, |n| n.height)
+}
+
+fn tree_size<K, V>(t: &TreeLink<K, V>) -> usize {
+    t.as_ref().map_or(0, |n| n.size)
+}
+
+fn tree_node<K, V>(key: K, value: V, left: TreeLink<K, V>, right: TreeLink<K, V>) -> TreeLink<K, V> {
+    let height = 1 + tree_height(&left).max(tree_height(&right));
+    let size = 1 + tree_size(&left) + tree_size(&right);
+    Some(Arc::new(TreeNode { key, value, left, right, height, size }))
+}
+
+/// A node whose subtrees differ in height by at most 2, rotated into balance.
+fn tree_balance<K: Clone, V: Clone>(key: K, value: V, left: TreeLink<K, V>, right: TreeLink<K, V>) -> TreeLink<K, V> {
+    let (hl, hr) = (tree_height(&left), tree_height(&right));
+    if hl > hr + 1 {
+        let l = left.expect("left-heavy node has a left child");
+        if tree_height(&l.left) >= tree_height(&l.right) {
+            return tree_node(l.key.clone(), l.value.clone(), l.left.clone(), tree_node(key, value, l.right.clone(), right));
+        }
+        let lr = l.right.clone().expect("left-right child");
+        return tree_node(
+            lr.key.clone(),
+            lr.value.clone(),
+            tree_node(l.key.clone(), l.value.clone(), l.left.clone(), lr.left.clone()),
+            tree_node(key, value, lr.right.clone(), right),
+        );
+    }
+    if hr > hl + 1 {
+        let r = right.expect("right-heavy node has a right child");
+        if tree_height(&r.right) >= tree_height(&r.left) {
+            return tree_node(r.key.clone(), r.value.clone(), tree_node(key, value, left, r.left.clone()), r.right.clone());
+        }
+        let rl = r.left.clone().expect("right-left child");
+        return tree_node(
+            rl.key.clone(),
+            rl.value.clone(),
+            tree_node(key, value, left, rl.left.clone()),
+            tree_node(r.key.clone(), r.value.clone(), rl.right.clone(), r.right.clone()),
+        );
+    }
+    tree_node(key, value, left, right)
+}
+
+fn tree_insert<K: Ord + Clone, V: Clone>(t: &TreeLink<K, V>, k: K, v: V) -> TreeLink<K, V> {
+    match t {
+        None => tree_node(k, v, None, None),
+        Some(n) => match k.cmp(&n.key) {
+            std::cmp::Ordering::Less => tree_balance(n.key.clone(), n.value.clone(), tree_insert(&n.left, k, v), n.right.clone()),
+            std::cmp::Ordering::Greater => tree_balance(n.key.clone(), n.value.clone(), n.left.clone(), tree_insert(&n.right, k, v)),
+            std::cmp::Ordering::Equal => tree_node(k, v, n.left.clone(), n.right.clone()),
+        },
+    }
+}
+
+fn tree_erase_min<K: Clone, V: Clone>(n: &TreeNode<K, V>) -> TreeLink<K, V> {
+    match &n.left {
+        None => n.right.clone(),
+        Some(l) => tree_balance(n.key.clone(), n.value.clone(), tree_erase_min(l), n.right.clone()),
+    }
+}
+
+fn tree_erase<K: Ord + Clone, V: Clone>(t: &TreeLink<K, V>, k: &K) -> TreeLink<K, V> {
+    let n = t.as_ref()?;
+    match k.cmp(&n.key) {
+        std::cmp::Ordering::Less => tree_balance(n.key.clone(), n.value.clone(), tree_erase(&n.left, k), n.right.clone()),
+        std::cmp::Ordering::Greater => tree_balance(n.key.clone(), n.value.clone(), n.left.clone(), tree_erase(&n.right, k)),
+        std::cmp::Ordering::Equal => match (&n.left, &n.right) {
+            (None, _) => n.right.clone(),
+            (_, None) => n.left.clone(),
+            (Some(_), Some(r)) => {
+                let mut m = r;
+                while let Some(next) = &m.left {
+                    m = next;
+                }
+                tree_balance(m.key.clone(), m.value.clone(), n.left.clone(), tree_erase_min(r))
+            }
+        },
+    }
+}
+
+fn tree_find<'a, K: Ord, V>(mut t: &'a TreeLink<K, V>, k: &K) -> Option<&'a TreeNode<K, V>> {
+    while let Some(n) = t {
+        match k.cmp(&n.key) {
+            std::cmp::Ordering::Equal => return Some(n),
+            std::cmp::Ordering::Less => t = &n.left,
+            std::cmp::Ordering::Greater => t = &n.right,
+        }
+    }
+    None
+}
+
+/// A balanced tree of sorted entries, in linear time.
+fn tree_build<K: Clone, V: Clone>(es: &[(K, V)]) -> TreeLink<K, V> {
+    if es.is_empty() {
+        return None;
+    }
+    let mid = es.len() / 2;
+    tree_node(es[mid].0.clone(), es[mid].1.clone(), tree_build(&es[..mid]), tree_build(&es[mid + 1..]))
+}
+
+fn tree_collect<'a, K, V>(t: &'a TreeLink<K, V>, out: &mut Vec<&'a TreeNode<K, V>>) {
+    if let Some(n) = t {
+        tree_collect(&n.left, out);
+        out.push(n);
+        tree_collect(&n.right, out);
+    }
+}
+
+/// The nodes of a tree, in key order.
+fn tree_nodes<K, V>(t: &TreeLink<K, V>) -> Vec<&TreeNode<K, V>> {
+    let mut out = Vec::with_capacity(tree_size(t));
+    tree_collect(t, &mut out);
+    out
+}
+
+/// `Std.TreeMap K V` (a `Std.TreeSet K` is `TreeMap<K, ()>`).
+pub struct TreeMap<K, V>(TreeLink<K, V>);
+
+impl<K, V> Clone for TreeMap<K, V> {
+    fn clone(&self) -> TreeMap<K, V> {
+        TreeMap(self.0.clone())
+    }
+}
+
+impl<K, V> Default for TreeMap<K, V> {
+    fn default() -> TreeMap<K, V> {
+        TreeMap(None)
+    }
+}
+
+impl<K: Ord + Clone, V: Clone> TreeMap<K, V> {
+    pub fn new() -> TreeMap<K, V> {
+        TreeMap(None)
+    }
+
+    pub fn insert(self, k: K, v: V) -> TreeMap<K, V> {
+        TreeMap(tree_insert(&self.0, k, v))
+    }
+
+    pub fn erase(self, k: &K) -> TreeMap<K, V> {
+        TreeMap(tree_erase(&self.0, k))
+    }
+
+    /// `m[k]?`.
+    pub fn get_opt(&self, k: &K) -> Option<V> {
+        tree_find(&self.0, k).map(|n| n.value.clone())
+    }
+
+    /// `m.getD k d`.
+    pub fn get_d(&self, k: &K, d: V) -> V {
+        self.get_opt(k).unwrap_or(d)
+    }
+
+    pub fn contains_key(&self, k: &K) -> bool {
+        tree_find(&self.0, k).is_some()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
+    #[cfg(feature = "bigint")]
+    pub fn size(&self) -> Nat {
+        Nat::from_usize(tree_size(&self.0))
+    }
+
+    /// `m.filter f`, keeping the entries `f` holds for.
+    pub fn filter(self, mut f: impl FnMut(&K, &V) -> bool) -> TreeMap<K, V> {
+        let kept: Vec<(K, V)> = tree_nodes(&self.0).into_iter().filter(|n| f(&n.key, &n.value)).map(|n| (n.key.clone(), n.value.clone())).collect();
+        TreeMap(tree_build(&kept))
+    }
+
+    /// The set's `filter`.
+    pub fn filter_keys(self, mut f: impl FnMut(&K) -> bool) -> TreeMap<K, V> {
+        self.filter(|k, _| f(k))
+    }
+
+    pub fn all(&self, mut f: impl FnMut(&K, &V) -> bool) -> bool {
+        tree_nodes(&self.0).into_iter().all(|n| f(&n.key, &n.value))
+    }
+
+    pub fn any(&self, mut f: impl FnMut(&K, &V) -> bool) -> bool {
+        tree_nodes(&self.0).into_iter().any(|n| f(&n.key, &n.value))
+    }
+
+    pub fn all_keys(&self, mut f: impl FnMut(&K) -> bool) -> bool {
+        tree_nodes(&self.0).into_iter().all(|n| f(&n.key))
+    }
+
+    pub fn any_keys(&self, mut f: impl FnMut(&K) -> bool) -> bool {
+        tree_nodes(&self.0).into_iter().any(|n| f(&n.key))
+    }
+
+    /// `m.foldl f init`: `f acc k v` over the entries in key order.
+    pub fn foldl<D>(&self, init: D, mut f: impl FnMut(D, &K, &V) -> D) -> D {
+        tree_nodes(&self.0).into_iter().fold(init, |acc, n| f(acc, &n.key, &n.value))
+    }
+
+    /// The set's `foldl`.
+    pub fn foldl_keys<D>(&self, init: D, mut f: impl FnMut(D, &K) -> D) -> D {
+        tree_nodes(&self.0).into_iter().fold(init, |acc, n| f(acc, &n.key))
+    }
+
+    pub fn min_key(&self) -> Option<K> {
+        let mut t = self.0.as_ref()?;
+        while let Some(l) = &t.left {
+            t = l;
+        }
+        Some(t.key.clone())
+    }
+
+    pub fn max_key(&self) -> Option<K> {
+        let mut t = self.0.as_ref()?;
+        while let Some(r) = &t.right {
+            t = r;
+        }
+        Some(t.key.clone())
+    }
+
+    /// The keys, in key order.
+    pub fn key_list(&self) -> List<K> {
+        tree_nodes(&self.0).into_iter().map(|n| n.key.clone()).collect()
+    }
+
+    /// The entries, in key order.
+    pub fn to_list(&self) -> List<(K, V)> {
+        tree_nodes(&self.0).into_iter().map(|n| (n.key.clone(), n.value.clone())).collect()
+    }
+
+    /// The values, in key order.
+    pub fn value_list(&self) -> List<V> {
+        tree_nodes(&self.0).into_iter().map(|n| n.value.clone()).collect()
+    }
+
+    /// `Std.TreeMap.ofList`: a later pair for a key replaces an earlier one.
+    pub fn of_list(xs: List<(K, V)>) -> TreeMap<K, V> {
+        xs.into_iter().fold(TreeMap::new(), |m, (k, v)| m.insert(k, v))
+    }
+}
+
+impl<K: Ord + Clone> TreeMap<K, ()> {
+    /// `Std.TreeSet.ofList`.
+    pub fn of_keys(xs: List<K>) -> TreeMap<K, ()> {
+        xs.into_iter().fold(TreeMap::new(), |m, k| m.insert(k, ()))
+    }
+}
+
+impl<K: PartialEq, V: PartialEq> PartialEq for TreeMap<K, V> {
+    fn eq(&self, other: &TreeMap<K, V>) -> bool {
+        let (a, b) = (tree_nodes(&self.0), tree_nodes(&other.0));
+        a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| x.key == y.key && x.value == y.value)
+    }
+}
+
+impl<K: Eq, V: Eq> Eq for TreeMap<K, V> {}
+
+impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for TreeMap<K, V> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let nodes = tree_nodes(&self.0);
+        f.debug_map().entries(nodes.iter().map(|n| (&n.key, &n.value))).finish()
+    }
+}
+
+/// `Std.TreeMap κ ν`: an array of `[key, value]` pairs in key order; decoding
+/// requires strictly increasing keys (docs/design.md §3.3.1).
+pub fn tree_map_codec<K: Ord + Clone + 'static, V: Clone + 'static>(k: Codec<K>, v: Codec<V>) -> Codec<TreeMap<K, V>> {
+    let dk = k.clone();
+    let dv = v.clone();
+    Codec::new(
+        move |m: &TreeMap<K, V>, out: &mut String| {
+            out.push('[');
+            for (i, n) in tree_nodes(&m.0).into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push('[');
+                k.encode_into(&n.key, out);
+                out.push(',');
+                v.encode_into(&n.value, out);
+                out.push(']');
+            }
+            out.push(']');
+        },
+        move |j: &JsonValue, path: &Path<'_>| {
+            let JsonValue::Array(es) = j else {
+                return expected(path, "an array of [key, value] pairs", Some(j));
+            };
+            let mut kvs: Vec<(K, V)> = Vec::with_capacity(es.len());
+            for (i, e) in es.iter().enumerate() {
+                let p = Path::Index(path, i);
+                match e {
+                    JsonValue::Array(kv) if kv.len() == 2 => {
+                        let key = dk.decode_at(&kv[0], &Path::Index(&p, 0))?;
+                        if kvs.last().is_some_and(|(prev, _): &(K, V)| *prev >= key) {
+                            return decode_error(&p, "keys must be strictly increasing: this key is not after the one before it".to_string());
+                        }
+                        kvs.push((key, dv.decode_at(&kv[1], &Path::Index(&p, 1))?));
+                    }
+                    _ => return expected(&p, "a [key, value] pair", Some(e)),
+                }
+            }
+            Ok(TreeMap(tree_build(&kvs)))
+        },
+    )
+}
+
+/// `Std.TreeSet α`: an array of the elements in key order (strictly increasing on decode).
+pub fn tree_set_codec<K: Ord + Clone + 'static>(k: Codec<K>) -> Codec<TreeMap<K, ()>> {
+    let dk = k.clone();
+    Codec::new(
+        move |m: &TreeMap<K, ()>, out: &mut String| {
+            out.push('[');
+            for (i, n) in tree_nodes(&m.0).into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                k.encode_into(&n.key, out);
+            }
+            out.push(']');
+        },
+        move |j: &JsonValue, path: &Path<'_>| {
+            let JsonValue::Array(es) = j else {
+                return expected(path, "an array (a set)", Some(j));
+            };
+            let mut kvs: Vec<(K, ())> = Vec::with_capacity(es.len());
+            for (i, e) in es.iter().enumerate() {
+                let key = dk.decode_at(e, &Path::Index(path, i))?;
+                if kvs.last().is_some_and(|(prev, _): &(K, ())| *prev >= key) {
+                    return decode_error(&Path::Index(path, i), "keys must be strictly increasing: this key is not after the one before it".to_string());
+                }
+                kvs.push((key, ()));
+            }
+            Ok(TreeMap(tree_build(&kvs)))
+        },
+    )
+}
+
+impl<K: PartialOrd, V: PartialOrd> PartialOrd for TreeMap<K, V> {
+    fn partial_cmp(&self, other: &TreeMap<K, V>) -> Option<std::cmp::Ordering> {
+        let a: Vec<(&K, &V)> = tree_nodes(&self.0).into_iter().map(|n| (&n.key, &n.value)).collect();
+        let b: Vec<(&K, &V)> = tree_nodes(&other.0).into_iter().map(|n| (&n.key, &n.value)).collect();
+        a.partial_cmp(&b)
+    }
+}
+
+impl<K: Ord, V: Ord> Ord for TreeMap<K, V> {
+    fn cmp(&self, other: &TreeMap<K, V>) -> std::cmp::Ordering {
+        let a: Vec<(&K, &V)> = tree_nodes(&self.0).into_iter().map(|n| (&n.key, &n.value)).collect();
+        let b: Vec<(&K, &V)> = tree_nodes(&other.0).into_iter().map(|n| (&n.key, &n.value)).collect();
+        a.cmp(&b)
+    }
+}
+
+impl<K: std::hash::Hash, V: std::hash::Hash> std::hash::Hash for TreeMap<K, V> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let mut nodes = Vec::new();
+        tree_collect(&self.0, &mut nodes);
+        for n in nodes {
+            n.key.hash(state);
+            n.value.hash(state);
+        }
+    }
+}

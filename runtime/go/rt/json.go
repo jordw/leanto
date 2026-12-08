@@ -1198,3 +1198,80 @@ func DecodeEnum(j JSON, path *Path, typ string, tags ...string) int {
 	}
 	return i
 }
+
+// treeIncreasing is the TreeMap of decoded pairs, which must have strictly
+// increasing keys (docs/design.md §3.3.1): a repeated or out-of-order key is
+// a DecodeError at its path.
+func treeIncreasing[K any, V any](kvs []Pair[K, V], path *Path, cmp func(a, b K) int) TreeMap[K, V] {
+	for i := 1; i < len(kvs); i++ {
+		if cmp(kvs[i-1].Fst, kvs[i].Fst) >= 0 {
+			decodeFail(path.Index(i), "keys must be strictly increasing: this key is not after the one before it")
+		}
+	}
+	return TreeMap[K, V]{root: treeBuild(kvs, 0, len(kvs)), cmp: cmp}
+}
+
+// TreeMapCodec is the codec of Std.TreeMap κ ν: an array of [key, value]
+// pairs in key order, which decoding requires to be strictly increasing.
+func TreeMapCodec[K any, V any](k Codec[K], v Codec[V]) Codec[TreeMap[K, V]] {
+	return Codec[TreeMap[K, V]]{
+		Enc: func(m TreeMap[K, V], out *[]byte) {
+			*out = append(*out, '[')
+			for i, kv := range m.Entries() {
+				if i > 0 {
+					*out = append(*out, ',')
+				}
+				*out = append(*out, '[')
+				k.Enc(kv.Fst, out)
+				*out = append(*out, ',')
+				v.Enc(kv.Snd, out)
+				*out = append(*out, ']')
+			}
+			*out = append(*out, ']')
+		},
+		Dec: func(j JSON, path *Path) TreeMap[K, V] {
+			es, ok := j.(JSONArray)
+			if !ok {
+				expected(path, "an array of [key, value] pairs", j)
+			}
+			kvs := make([]Pair[K, V], 0, len(es))
+			for i, e := range es {
+				p := path.Index(i)
+				kv, ok := e.(JSONArray)
+				if !ok || len(kv) != 2 {
+					expected(p, "a [key, value] pair", e)
+				}
+				kvs = append(kvs, Pair[K, V]{k.Dec(kv[0], p.Index(0)), v.Dec(kv[1], p.Index(1))})
+			}
+			return treeIncreasing(kvs, path, TreeCmpOf[K]())
+		},
+	}
+}
+
+// TreeSetCodec is the codec of Std.TreeSet α: an array of the elements in key
+// order (strictly increasing on decode).
+func TreeSetCodec[K any](k Codec[K]) Codec[TreeMap[K, Unit]] {
+	return Codec[TreeMap[K, Unit]]{
+		Enc: func(m TreeMap[K, Unit], out *[]byte) {
+			*out = append(*out, '[')
+			for i, kv := range m.Entries() {
+				if i > 0 {
+					*out = append(*out, ',')
+				}
+				k.Enc(kv.Fst, out)
+			}
+			*out = append(*out, ']')
+		},
+		Dec: func(j JSON, path *Path) TreeMap[K, Unit] {
+			es, ok := j.(JSONArray)
+			if !ok {
+				expected(path, "an array (a set)", j)
+			}
+			kvs := make([]Pair[K, Unit], 0, len(es))
+			for i, e := range es {
+				kvs = append(kvs, Pair[K, Unit]{k.Dec(e, path.Index(i)), Unit{}})
+			}
+			return treeIncreasing(kvs, path, TreeCmpOf[K]())
+		},
+	}
+}

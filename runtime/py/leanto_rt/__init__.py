@@ -2775,6 +2775,313 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
     return Codec(enc, dec)
 
 
+# ---------------------------------------------------------------------------
+# `Std.TreeMap` and `Std.TreeSet` (docs/design.md §3.3.1): a persistent AVL
+# tree in key order. A node is never changed once made: an update copies the
+# nodes on its path (O(log n)) and shares the rest, so an older version stays
+# exact. Keys are `int`s (Nat, Int, UIntN), `bool`s (Bool) or `str`s (String,
+# Char), which Python orders as Lean does: strings by code point.
+
+
+class _TNode:
+    __slots__ = ("height", "key", "left", "right", "size", "value")
+
+    def __init__(self, key: object, value: object, left: _TNode | None, right: _TNode | None) -> None:
+        self.key = key
+        self.value = value
+        self.left = left
+        self.right = right
+        self.height = 1 + max(_th(left), _th(right))
+        self.size = 1 + _ts(left) + _ts(right)
+
+
+def _th(n: _TNode | None) -> int:
+    return 0 if n is None else n.height
+
+
+def _ts(n: _TNode | None) -> int:
+    return 0 if n is None else n.size
+
+
+def _tbalance(key: object, value: object, left: _TNode | None, right: _TNode | None) -> _TNode:
+    hl = _th(left)
+    hr = _th(right)
+    if hl > hr + 1:
+        l = cast(_TNode, left)
+        if _th(l.left) >= _th(l.right):
+            return _TNode(l.key, l.value, l.left, _TNode(key, value, l.right, right))
+        lr = cast(_TNode, l.right)
+        return _TNode(lr.key, lr.value, _TNode(l.key, l.value, l.left, lr.left), _TNode(key, value, lr.right, right))
+    if hr > hl + 1:
+        r = cast(_TNode, right)
+        if _th(r.right) >= _th(r.left):
+            return _TNode(r.key, r.value, _TNode(key, value, left, r.left), r.right)
+        rl = cast(_TNode, r.left)
+        return _TNode(rl.key, rl.value, _TNode(key, value, left, rl.left), _TNode(r.key, r.value, rl.right, r.right))
+    return _TNode(key, value, left, right)
+
+
+def _tinsert(n: _TNode | None, k: object, v: object) -> _TNode:
+    if n is None:
+        return _TNode(k, v, None, None)
+    if k < n.key:  # type: ignore[operator]
+        return _tbalance(n.key, n.value, _tinsert(n.left, k, v), n.right)
+    if n.key < k:  # type: ignore[operator]
+        return _tbalance(n.key, n.value, n.left, _tinsert(n.right, k, v))
+    return _TNode(k, v, n.left, n.right)
+
+
+def _teraseMin(n: _TNode) -> _TNode | None:
+    if n.left is None:
+        return n.right
+    return _tbalance(n.key, n.value, _teraseMin(n.left), n.right)
+
+
+def _terase(n: _TNode | None, k: object) -> _TNode | None:
+    if n is None:
+        return None
+    if k < n.key:  # type: ignore[operator]
+        l = _terase(n.left, k)
+        return n if l is n.left else _tbalance(n.key, n.value, l, n.right)
+    if n.key < k:  # type: ignore[operator]
+        r = _terase(n.right, k)
+        return n if r is n.right else _tbalance(n.key, n.value, n.left, r)
+    if n.left is None:
+        return n.right
+    if n.right is None:
+        return n.left
+    m = n.right
+    while m.left is not None:
+        m = m.left
+    return _tbalance(m.key, m.value, n.left, _teraseMin(n.right))
+
+
+def _tfind(n: _TNode | None, k: object) -> _TNode | None:
+    while n is not None:
+        if k < n.key:  # type: ignore[operator]
+            n = n.left
+        elif n.key < k:  # type: ignore[operator]
+            n = n.right
+        else:
+            return n
+    return None
+
+
+def _tbuild(es: list[tuple[object, object]], lo: int, hi: int) -> _TNode | None:
+    if lo >= hi:
+        return None
+    mid = (lo + hi) // 2
+    return _TNode(es[mid][0], es[mid][1], _tbuild(es, lo, mid), _tbuild(es, mid + 1, hi))
+
+
+def _twalk(n: _TNode | None, out: list[tuple[object, object]]) -> None:
+    if n is not None:
+        _twalk(n.left, out)
+        out.append((n.key, n.value))
+        _twalk(n.right, out)
+
+
+class TreeMap[K, V](Mapping[K, V]):
+    """`Std.TreeMap K V` (a `Std.TreeSet K` maps to `None`): a persistent map
+    in key order. Read-only; updates return a new map (`tree_map_insert`)."""
+
+    __slots__ = ("root",)
+
+    def __init__(self, root: _TNode | None) -> None:
+        self.root = root
+
+    @override
+    def __getitem__(self, k: K) -> V:
+        n = _tfind(self.root, k)
+        if n is None:
+            raise KeyError(k)
+        return cast(V, n.value)
+
+    @override
+    def __iter__(self) -> Iterator[K]:
+        return iter([k for k, _ in self.entries()])
+
+    @override
+    def __len__(self) -> int:
+        return _ts(self.root)
+
+    def entries(self) -> list[tuple[K, V]]:
+        out: list[tuple[object, object]] = []
+        _twalk(self.root, out)
+        return cast(list[tuple[K, V]], out)
+
+
+_TREE_EMPTY: Final = TreeMap[Any, Any](None)
+
+
+def tree_map_empty() -> TreeMap[Any, Any]:
+    return _TREE_EMPTY
+
+
+def tree_map_of[K, V](kvs: tuple[tuple[K, V], ...]) -> TreeMap[K, V]:
+    """`Std.TreeMap.ofList`: a later pair for a key replaces an earlier one."""
+    root: _TNode | None = None
+    for k, v in kvs:
+        root = _tinsert(root, k, v)
+    return TreeMap(root)
+
+
+def tree_set_of[K](xs: tuple[K, ...]) -> TreeMap[K, None]:
+    return tree_map_of(tuple((x, None) for x in xs))
+
+
+def tree_map_insert[K, V](m: TreeMap[K, V], k: K, v: V) -> TreeMap[K, V]:
+    return TreeMap(_tinsert(m.root, k, v))
+
+
+def tree_map_erase[K, V](m: TreeMap[K, V], k: K) -> TreeMap[K, V]:
+    r = _terase(m.root, k)
+    return m if r is m.root else TreeMap(r)
+
+
+def tree_map_get[K, V](m: TreeMap[K, V], k: K) -> V | None:
+    n = _tfind(m.root, k)
+    return None if n is None else cast(V, n.value)
+
+
+def tree_map_get_d[K, V](m: TreeMap[K, V], k: K, d: V) -> V:
+    n = _tfind(m.root, k)
+    return d if n is None else cast(V, n.value)
+
+
+def tree_map_has[K, V](m: TreeMap[K, V], k: K) -> bool:
+    return _tfind(m.root, k) is not None
+
+
+def tree_map_entries[K, V](m: TreeMap[K, V]) -> tuple[tuple[K, V], ...]:
+    return tuple(m.entries())
+
+
+def tree_map_keys[K, V](m: TreeMap[K, V]) -> tuple[K, ...]:
+    return tuple(k for k, _ in m.entries())
+
+
+def tree_map_values[K, V](m: TreeMap[K, V]) -> tuple[V, ...]:
+    return tuple(v for _, v in m.entries())
+
+
+def tree_map_foldl[K, V, D](f: Callable[[D, K, V], D], init: D, m: TreeMap[K, V]) -> D:
+    acc = init
+    for k, v in m.entries():
+        acc = f(acc, k, v)
+    return acc
+
+
+def tree_set_foldl[K, D](f: Callable[[D, K], D], init: D, m: TreeMap[K, None]) -> D:
+    acc = init
+    for k, _ in m.entries():
+        acc = f(acc, k)
+    return acc
+
+
+def tree_map_filter[K, V](f: Callable[[K, V], bool], m: TreeMap[K, V]) -> TreeMap[K, V]:
+    kept = [(k, v) for k, v in m.entries() if f(k, v)]
+    return TreeMap(_tbuild(cast(list[tuple[object, object]], kept), 0, len(kept)))
+
+
+def tree_set_filter[K](f: Callable[[K], bool], m: TreeMap[K, None]) -> TreeMap[K, None]:
+    return tree_map_filter(lambda k, _: f(k), m)
+
+
+def tree_map_all[K, V](m: TreeMap[K, V], f: Callable[[K, V], bool]) -> bool:
+    return all(f(k, v) for k, v in m.entries())
+
+
+def tree_map_any[K, V](m: TreeMap[K, V], f: Callable[[K, V], bool]) -> bool:
+    return any(f(k, v) for k, v in m.entries())
+
+
+def tree_set_all[K](m: TreeMap[K, None], f: Callable[[K], bool]) -> bool:
+    return all(f(k) for k, _ in m.entries())
+
+
+def tree_set_any[K](m: TreeMap[K, None], f: Callable[[K], bool]) -> bool:
+    return any(f(k) for k, _ in m.entries())
+
+
+def tree_map_min_key[K, V](m: TreeMap[K, V]) -> K | None:
+    n = m.root
+    if n is None:
+        return None
+    while n.left is not None:
+        n = n.left
+    return cast(K, n.key)
+
+
+def tree_map_max_key[K, V](m: TreeMap[K, V]) -> K | None:
+    n = m.root
+    if n is None:
+        return None
+    while n.right is not None:
+        n = n.right
+    return cast(K, n.key)
+
+
+def ck_tree_map(k: Check, v: Check) -> Check:
+    """`TreeMap κ ν`, `TreeSet κ`: a `TreeMap` as leanto made it (a host dict is refused)."""
+
+    def ck(x: object) -> object:
+        if type(x) is TreeMap:
+            return cast(TreeMap[object, object], x)
+        _bad("a TreeMap (rt.tree_map_of, or a codec)", x)
+
+    return ck
+
+
+def _tree_increasing(kvs: list[tuple[object, object]], path: str) -> None:
+    """Decoded keys must be strictly increasing (docs/design.md §3.3.1)."""
+    for i in range(1, len(kvs)):
+        if not kvs[i - 1][0] < kvs[i][0]:  # type: ignore[operator]
+            raise DecodeError(
+                f"{path}[{i}]", "keys must be strictly increasing: this key is not after the one before it"
+            )
+
+
+def tree_map_codec[K, V](k: Codec[K], v: Codec[V]) -> Codec[TreeMap[K, V]]:
+    """`Std.TreeMap κ ν`: an array of `[key, value]` pairs in key order; the
+    keys must be strictly increasing."""
+
+    def enc(m: TreeMap[K, V]) -> Json:
+        return [[k.encoder(x), v.encoder(y)] for x, y in m.entries()]
+
+    def dec(j: object, path: str) -> TreeMap[K, V]:
+        if not isinstance(j, list):
+            _fail(path, "an array of [key, value] pairs", j)
+        es = cast(list[object], j)
+        kvs: list[tuple[object, object]] = []
+        for i, e in enumerate(es):
+            kv = _as_list(e)
+            if kv is None or len(kv) != 2:
+                _fail(f"{path}[{i}]", "a [key, value] pair", e)
+            kvs.append((k.decode_in(kv[0], path, f"[{i}][0]"), v.decode_in(kv[1], path, f"[{i}][1]")))
+        _tree_increasing(kvs, path)
+        return TreeMap(_tbuild(kvs, 0, len(kvs)))
+
+    return Codec(enc, dec)
+
+
+def tree_set_codec[K](k: Codec[K]) -> Codec[TreeMap[K, None]]:
+    """`Std.TreeSet α`: an array of the elements in key order (strictly increasing)."""
+
+    def enc(m: TreeMap[K, None]) -> Json:
+        return [k.encoder(x) for x, _ in m.entries()]
+
+    def dec(j: object, path: str) -> TreeMap[K, None]:
+        if not isinstance(j, list):
+            _fail(path, "an array (a set)", j)
+        xs = cast(list[object], j)
+        kvs: list[tuple[object, object]] = [(k.decode_in(x, path, f"[{i}]"), None) for i, x in enumerate(xs)]
+        _tree_increasing(kvs, path)
+        return TreeMap(_tbuild(kvs, 0, len(kvs)))
+
+    return Codec(enc, dec)
+
+
 def _constructors(type_: str, tags: tuple[str, ...]) -> str:
     return f"a constructor of {type_} ({', '.join(_js_string(t) for t in tags)})"
 

@@ -300,6 +300,150 @@ module Leanto
       end
     end
 
+    # `Std.TreeMap` and `Std.TreeSet` (a set maps to nil; docs/design.md
+    # §3.3.1): a persistent AVL tree in key order. A node is never changed once
+    # made, so an update copies the nodes on its path and shares the rest. Keys
+    # are Integers or Strings (`<=>`: a String's UTF-8 bytes order as its code
+    # points do) or true/false.
+    class TreeMap
+      include Enumerable
+
+      Node = Struct.new(:key, :value, :left, :right, :height, :size)
+
+      attr_reader :root
+
+      def initialize(root)
+        @root = root
+        freeze
+      end
+
+      def size = TreeMap.sizeof(@root)
+
+      # The entries in key order, as [key, value] pairs.
+      def entries
+        out = []
+        TreeMap.walk(@root) { |n| out << [n.key, n.value] }
+        out
+      end
+
+      def each(&block) = entries.each(&block)
+
+      def self.height(n) = n ? n.height : 0
+
+      def self.sizeof(n) = n ? n.size : 0
+
+      def self.node(key, value, left, right)
+        Node.new(key, value, left, right, 1 + [height(left), height(right)].max,
+                 1 + sizeof(left) + sizeof(right)).freeze
+      end
+
+      # Lean's `compare` on the key types: the sign of `a` against `b`.
+      def self.cmp(a, b)
+        return (a == b ? 0 : (a ? 1 : -1)) if a == true || a == false
+        a <=> b
+      end
+
+      # A node whose subtrees differ in height by at most 2, rotated into balance.
+      def self.balance(key, value, left, right)
+        hl = height(left)
+        hr = height(right)
+        if hl > hr + 1
+          l = left
+          return node(l.key, l.value, l.left, node(key, value, l.right, right)) if height(l.left) >= height(l.right)
+          lr = l.right
+          return node(lr.key, lr.value, node(l.key, l.value, l.left, lr.left), node(key, value, lr.right, right))
+        end
+        if hr > hl + 1
+          r = right
+          return node(r.key, r.value, node(key, value, left, r.left), r.right) if height(r.right) >= height(r.left)
+          rl = r.left
+          return node(rl.key, rl.value, node(key, value, left, rl.left), node(r.key, r.value, rl.right, r.right))
+        end
+        node(key, value, left, right)
+      end
+
+      def self.insert(n, k, v)
+        return node(k, v, nil, nil) if n.nil?
+        c = cmp(k, n.key)
+        return balance(n.key, n.value, insert(n.left, k, v), n.right) if c < 0
+        return balance(n.key, n.value, n.left, insert(n.right, k, v)) if c > 0
+        node(k, v, n.left, n.right)
+      end
+
+      def self.erase_min(n)
+        return n.right if n.left.nil?
+        balance(n.key, n.value, erase_min(n.left), n.right)
+      end
+
+      def self.erase(n, k)
+        return nil if n.nil?
+        c = cmp(k, n.key)
+        if c < 0
+          l = erase(n.left, k)
+          return l.equal?(n.left) ? n : balance(n.key, n.value, l, n.right)
+        end
+        if c > 0
+          r = erase(n.right, k)
+          return r.equal?(n.right) ? n : balance(n.key, n.value, n.left, r)
+        end
+        return n.right if n.left.nil?
+        return n.left if n.right.nil?
+        m = n.right
+        m = m.left until m.left.nil?
+        balance(m.key, m.value, n.left, erase_min(n.right))
+      end
+
+      def self.find(n, k)
+        while n
+          c = cmp(k, n.key)
+          return n if c.zero?
+          n = c < 0 ? n.left : n.right
+        end
+        nil
+      end
+
+      # A balanced tree of the sorted pairs `kvs[lo...hi]`, in linear time.
+      def self.build(kvs, lo, hi)
+        return nil if lo >= hi
+        mid = (lo + hi) / 2
+        node(kvs[mid][0], kvs[mid][1], build(kvs, lo, mid), build(kvs, mid + 1, hi))
+      end
+
+      def self.walk(n, &block)
+        return if n.nil?
+        walk(n.left, &block)
+        block.call(n)
+        walk(n.right, &block)
+      end
+
+      def self.walk_min(n)
+        n = n.left until n.left.nil?
+        n
+      end
+
+      def self.walk_max(n)
+        n = n.right until n.right.nil?
+        n
+      end
+
+      # The map of pairs whose keys are strictly increasing (a decoded value).
+      def self.from_increasing(kvs, path)
+        kvs.each_cons(2).with_index(1) do |(a, b), i|
+          next if cmp(a[0], b[0]).negative?
+
+          raise DecodeError.new(Path.new(path, i), "keys must be strictly increasing: this key is not after the one before it")
+        end
+        new(build(kvs, 0, kvs.size))
+      end
+
+      # The map of pairs (in any order, a later pair for a key replacing an earlier one).
+      def self.of(kvs)
+        new(kvs.reduce(nil) { |n, (k, v)| insert(n, k, v) })
+      end
+    end
+
+    EMPTY_TREE_MAP = TreeMap.new(nil)
+
     module_function
 
     # `Nat` subtraction truncates at zero: `3 - 5 = 0`.
@@ -1065,7 +1209,16 @@ module Leanto
       changed ? out.freeze : v
     end
 
+    # A `Std.TreeMap` or `TreeSet` from host code: one leanto made (a codec, or
+    # the tmap_ functions), never a plain Hash.
+    def tree_map!(v, at = nil)
+      return v if v.is_a?(TreeMap)
+
+      bad_value(v, "a TreeMap (Leanto::Rt.tmap_of_list, or a codec)", at)
+    end
+
     # A function from host code: callable, and wrapped so that what it
+    # returns is checked by the block (when one is given).
     # returns is checked by the block (when one is given).
     def fn!(v, at = nil, &check)
       bad_value(v, "a Proc (a function)", at) unless v.respond_to?(:call)
@@ -1589,6 +1742,89 @@ module Leanto
           raise DecodeError.new(path, "duplicate key in a map") if out.size != j.size
 
           out.freeze
+        }
+      )
+    end
+
+    # `Std.TreeMap` and `Std.TreeSet` (docs/design.md §3.3.1). The kind names
+    # the key type; keys compare alike here (TreeMap.cmp).
+    def tmap_empty(_kind = nil) = EMPTY_TREE_MAP
+
+    def tmap_insert(m, k, v) = TreeMap.new(TreeMap.insert(m.root, k, v))
+
+    def tmap_erase(m, k)
+      r = TreeMap.erase(m.root, k)
+      r.equal?(m.root) ? m : TreeMap.new(r)
+    end
+
+    def tmap_get(m, k) = TreeMap.find(m.root, k)&.value
+
+    def tmap_get_d(m, k, d)
+      n = TreeMap.find(m.root, k)
+      n ? n.value : d
+    end
+
+    def tmap_contains(m, k) = !TreeMap.find(m.root, k).nil?
+
+    def tmap_size(m) = m.size
+
+    def tmap_is_empty(m) = m.root.nil?
+
+    def tmap_to_list(m) = m.entries.freeze
+
+    def tmap_keys(m) = m.entries.map(&:first).freeze
+
+    def tmap_values(m) = m.entries.map(&:last).freeze
+
+    def tmap_foldl(f, init, m) = m.entries.reduce(init) { |acc, (k, v)| f.(acc, k, v) }
+
+    def tmap_set_foldl(f, init, m) = m.entries.reduce(init) { |acc, (k, _)| f.(acc, k) }
+
+    def tmap_filter(f, m) = TreeMap.new(TreeMap.build(kept = m.entries.select { |k, v| f.(k, v) }, 0, kept.size))
+
+    def tmap_set_filter(f, m) = TreeMap.new(TreeMap.build(kept = m.entries.select { |k, _| f.(k) }, 0, kept.size))
+
+    def tmap_all(m, f) = m.entries.all? { |k, v| f.(k, v) }
+
+    def tmap_any(m, f) = m.entries.any? { |k, v| f.(k, v) }
+
+    def tmap_set_all(m, f) = m.entries.all? { |k, _| f.(k) }
+
+    def tmap_set_any(m, f) = m.entries.any? { |k, _| f.(k) }
+
+    def tmap_of_list(_kind, kvs) = TreeMap.of(kvs)
+
+    def tmap_set_of_list(_kind, xs) = TreeMap.of(xs.map { |x| [x, nil] })
+
+    def tmap_min_key(m) = m.root && TreeMap.walk_min(m.root).key
+
+    def tmap_max_key(m) = m.root && TreeMap.walk_max(m.root).key
+
+    # `Std.TreeMap κ ν`: an array of [key, value] pairs in key order (strictly
+    # increasing keys, on decode).
+    def tree_map_codec(k, v)
+      Codec.shallow(
+        ->(m) { m.entries.map { |x, y| [k.encode_value(x), v.encode_value(y)] } },
+        lambda { |j, path|
+          fail_decode(path, "an array of [key, value] pairs", j) unless j.is_a?(Array)
+          kvs = j.each_with_index.map do |e, i|
+            p = Path.new(path, i)
+            fail_decode(p, "a [key, value] pair", e) unless e.is_a?(Array) && e.size == 2
+            [k.decode_value(e[0], Path.new(p, 0)), v.decode_value(e[1], Path.new(p, 1))]
+          end
+          TreeMap.from_increasing(kvs, path)
+        }
+      )
+    end
+
+    # `Std.TreeSet α`: an array of the elements in key order (strictly increasing).
+    def tree_set_codec(k)
+      Codec.shallow(
+        ->(m) { m.entries.map { |x, _| k.encode_value(x) } },
+        lambda { |j, path|
+          fail_decode(path, "an array (a set)", j) unless j.is_a?(Array)
+          kvs = j.each_with_index.map { |x, i| [k.decode_value(x, Path.new(path, i)), nil] }
+          TreeMap.from_increasing(kvs, path)
         }
       )
     end
