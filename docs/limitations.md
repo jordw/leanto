@@ -4,13 +4,13 @@
 
 leanto rejects what it can't translate faithfully, with an error at the
 Lean line that uses it; it never guesses. On the
-[corpus](../corpus/REPORT.md), 166 of 170 programs translate; the other 4
+[corpus](../corpus/REPORT.md), 167 of 170 programs translate; the other 3
 hit the first item below.
 
 ## Not supported
 
 - **Iterating a `HashMap`/`HashSet` in Lean's order** (`toList`, `fold`,
-  `keys`, `for` over a map; 4 corpus programs). Lean's order comes from its
+  `keys`, `for` over a map; 3 corpus programs). Lean's order comes from its
   hash table layout and insertion history, which host maps don't reproduce.
   Membership, insertion, removal, size, `∪`, `∩`, `\`, `filter`, `all`,
   `any`, `==`, `ofList` and `insertMany` work; keys can be pairs, structures

@@ -7,6 +7,38 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **VERINA corpus rerun after the Float fix: 167/170 lowered, 164/164
+  runnable tasks behaviour-correct (2026-12-08).** `bin/corpus` at commit
+  f9ac63179 (2 cores, default `--jobs 2`, no lean `--run` aborts on this
+  7-GiB machine): **167/170 lowered (98.2%)**, the harness can build and
+  run 164, and all 164 reproduce Lean in every language (0 behaviour
+  mismatches, 963 test cases). That reconciles the docs, which had drifted
+  (corpus/REPORT.md said 164 lowered / 161 correct from b53203d8 and
+  "Float is not supported", while README said 162 and docs/limitations.md
+  said 166/170): the mapsinks change already added verina_advanced_29
+  (162/162 runnable), and the Float task work landed verina_basic_25
+  (`sumAndAverage`) and verina_basic_63 (`has_close_elements`), the last
+  two Float-blocked tasks — both now lower and pass in all six languages,
+  with their Lean-computed vectors committed for the first time
+  (`corpus/vectors/verina_basic_25.json`, `verina_basic_63.json`, Floats
+  as their IEEE-754 bits). The commit that let them through is 2b7ac10f8
+  ("Corpus: the two Float tasks lower…", cherry-picked from calm-fox
+  ae4b48674): it added the missing `Corpus.Enc Float` instance (the
+  vectors' previous error was `synthInstanceFailed` — Lean could not
+  encode a `Float` result) and the harness' Float-bits decode, but
+  deliberately left results.json and the two vector jsons for "a fresh
+  corpus regeneration"; this run is that regeneration. Only 3 tasks stay
+  unlowered, all order-dependent table output: verina_advanced_35,
+  verina_advanced_55, verina_basic_22 (`toList`/folds of
+  `Std.HashMap`/`HashSet`). The report's per-language numbers (164 / 0 / 6
+  skip) are the same in every language; the skips are the 3
+  lowered-but-not-runnable (verina_advanced_10, verina_basic_70,
+  verina_basic_104: no Lean results because the vectors cannot encode a
+  function or a user structure) plus the same 3 counted in each
+  language's "not run". Also updated the number-quoting docs (README
+  "162 programs", docs/limitations.md "166 of 170", the mapsinks
+  changelog fragment) to 164/167.
+
 - **`Float.pow`'s `±1` special values were wrong in two runtimes, fixed;
   and `pow`'s portability caveat documented (2026-12-08).** Lean's
   `Float.pow` is its C runtime's `pow`, whose special values are

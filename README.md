@@ -13,7 +13,7 @@ language, which behaves exactly like the Lean. Your app calls it like any
 other function. Nothing from Lean ships with your app.
 
 > **Status: early, but real.** A full subscription billing app, Paxos, Raft,
-> and 162 programs from a public benchmark produce the same results as Lean
+> and 164 programs from a public benchmark produce the same results as Lean
 > in all six languages. Only part of Lean is supported, and leanto needs
 > exactly Lean v4.36.0. [v0.4.0](https://github.com/jordw/leanto/releases/tag/v0.4.0)
 > has binaries for macOS (Apple silicon) and Linux (x64, arm64).
