@@ -46,10 +46,13 @@ lines="$(wc -l < "$d/expected.txt")"
 # gen <lang> <app dir> [extra options]: both trees into <app>/gen/{cart,semver}
 gen() {
   lang="$1"; app="$2"; shift 2
+  # Rust opts in to &-borrowed read-only parameters (the default is by value);
+  # this host program calls the generated crates accordingly (version_to_string(&v))
+  if [ "$lang" = rs ]; then rs_opts=--borrow-params; else rs_opts=; fi
   for m in Cart Semver; do
     lower="$(echo "$m" | tr '[:upper:]' '[:lower:]')"
     (cd "$root/dev" && lake exe leanto gen "Examples.$m" --to "$lang" --out "$app/gen/$lower" \
-      --runtime package "$@" > /dev/null)
+      --runtime package $rs_opts "$@" > /dev/null)
   done
   if find "$app/gen" -name 'rt.go' -o -name 'rt.rs' -o -name 'leanto_rt.py' -o -name 'runtime.rb' \
       -o -name 'Rt.java' | grep -q .; then

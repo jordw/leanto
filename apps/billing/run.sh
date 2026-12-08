@@ -44,7 +44,7 @@ rm -rf .lake/conf check/rs/gen
 if on py; then lake exe leanto gen Billing --to py --out .lake/conf/pygen > /dev/null; fi
 if on java; then lake exe leanto gen Billing --to java --out .lake/conf/java > /dev/null; fi
 if on go; then lake exe leanto gen Billing --to go --out .lake/conf/go > /dev/null; fi
-if on rs; then lake exe leanto gen Billing --to rs --out check/rs/gen > /dev/null; fi
+if on rs; then lake exe leanto gen Billing --to rs --out check/rs/gen --borrow-params > /dev/null; fi
 
 echo "== billing: TypeScript (tsc strict, conformance)"
 tsc -p tsconfig.json
