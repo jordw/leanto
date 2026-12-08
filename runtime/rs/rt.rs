@@ -3809,9 +3809,15 @@ pub fn float_pow(x: f64, y: f64) -> f64 {
     canon(x.powf(y))
 }
 
+/// Lean's one NaN in place of any NaN. The test is on the bits, not
+/// `r.is_nan()`: with `r.is_nan()`, the optimiser removed the branch around
+/// `sqrt` (rustc 1.99, opt-level 1 and 3, x86-64 and aarch64: the code was a
+/// bare `sqrtsd`), so the hardware's NaN came out, and on x86-64 that is the
+/// default NaN with the sign bit set (0xfff8000000000000). An integer compare
+/// on the bits is kept.
 #[inline]
 fn canon(r: f64) -> f64 {
-    if r.is_nan() {
+    if (r.to_bits() & 0x7fff_ffff_ffff_ffff) > 0x7ff0_0000_0000_0000 {
         f64::from_bits(0x7ff8000000000000)
     } else {
         r
