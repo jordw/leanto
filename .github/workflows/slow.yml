@@ -7,9 +7,13 @@
 #             deploys the demo from it) with its diff against the previous
 #             night's in the job summary, and ~40 minutes of differential
 #             fuzzing from a new random seed (bin/fuzz)
-#   weekly    the scaling benchmarks (bin/test --perf) and the vendored corpus
+#   weekly    the scaling benchmarks (bin/test --perf), the vendored corpus
 #             (bin/corpus, 4 shards; informational: its report is kept as an
 #             artifact and in the summary, to compare with corpus/REPORT.md)
+#             and the release rehearsal (job release)
+#   release   by hand (`what=release`), and Sundays with weekly: the release
+#             path rehearsed without a tag: bin/release, then what it packs
+#             is checked (docs/releasing.md, step 4). Publishes nothing.
 #   by hand   workflow_dispatch, choosing which
 # Every job and every step that waits on the network has a timeout, so a
 # stall fails with the step's name instead of running to GitHub's 6 hours.
@@ -23,7 +27,7 @@ on:
       what:
         description: "Which checks"
         type: choice
-        options: [suite, fuzz, perf, corpus, nightly, weekly, all]
+        options: [suite, fuzz, perf, corpus, release, nightly, weekly, all]
         default: suite
       seconds:
         description: "fuzz: how long (seconds)"
@@ -385,3 +389,58 @@ jobs:
           path: |
             corpus/REPORT.md
             corpus/results.json
+
+  # --- the release path, rehearsed (docs/releasing.md, step 4) ---
+  # release.yml's linux-x64 job, with no tag: bin/release in the dev image,
+  # then what a release would publish, checked: dist/ holds exactly the two
+  # files it names, the packed binary says the version lakefile.toml says,
+  # and the npm tarball installs and says it. Publishes nothing, needs no
+  # secrets. The real install of a published tag is verify-release.yml.
+  release:
+    if: github.event.schedule == '41 4 * * 0' || contains(fromJSON('["release","weekly","all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - run: bin/release
+        timeout-minutes: 45
+      - name: dist/ holds exactly the files the release publishes (linux-x64)
+        timeout-minutes: 2
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
+          want="$(printf '%s\n' "leanto-$version-linux-x64.tar.gz" "leanto-runtime-$version.tgz" | sort | paste -sd' ' -)"
+          got="$(ls -A dist | sort | paste -sd' ' -)"
+          if [ "$got" != "$want" ]; then
+            echo "::error::dist/ holds: $got; expected: $want" >&2; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          { echo "### Release rehearsal, leanto $version (no tag; nothing published)"
+            echo '```'; (cd dist && sha256sum ./*); echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: The packed binary says the version (leanto --version, on this runner)
+        timeout-minutes: 3
+        run: |
+          tar -xzf "dist/leanto-$VERSION-linux-x64.tar.gz" -C "$RUNNER_TEMP"
+          got="$("$RUNNER_TEMP/leanto-$VERSION-linux-x64/bin/leanto" --version)"
+          echo "$got"
+          case "$got" in "leanto $VERSION "*) ;; *) echo "::error::leanto --version says '$got', expected leanto $VERSION" >&2; exit 1 ;; esac
+      - name: The npm tarball installs and imports, and says the version
+        timeout-minutes: 10
+        run: |
+          tgz="$GITHUB_WORKSPACE/dist/leanto-runtime-$VERSION.tgz"
+          app="$RUNNER_TEMP/npm-app"
+          mkdir -p "$app" && cd "$app"
+          npm init -y > /dev/null
+          npm install --save-exact --no-audit --no-fund "$tgz"
+          got="$(node -e 'import("@leanto/runtime").then((rt) => console.log(rt.VERSION))')"
+          echo "@leanto/runtime: $got"
+          if [ "$got" != "$VERSION" ]; then
+            echo "::error::@leanto/runtime says '$got', expected $VERSION" >&2; exit 1
+          fi
