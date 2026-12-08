@@ -1,0 +1,346 @@
+#!/usr/bin/env bash
+# Install a published leanto release from its real tag, in every language, the
+# way a user does (docs/releasing.md, step 8), and check the version each
+# install prints:
+#   bin/verify-release <version> [--only ts,go,rs,py,rb,java,lake] [--strict]
+#
+#   binary  the release's binary tarball for this platform, checked against
+#           SHA256SUMS; its `leanto --version`. Always run.
+#   ts      the release's npm tarball (leanto-runtime-<v>.tgz, checksum
+#           verified; npm installs that very file), then @leanto/runtime@<v>
+#           from npm when it is published
+#   go      module github.com/jordw/leanto/runtime/go at the tag runtime/go/v<v>
+#   rs      leanto-rt as a Cargo git dependency at the tag v<v>
+#   py      leanto-runtime from git+https at the tag v<v> (pip; Python 3.12+)
+#   rb      leanto-runtime from git at the tag v<v> (Bundler)
+#   java    the runtime's jar from JitPack, com.github.jordw:leanto:v<v>
+#   lake    a host Lake project requiring leanto at the tag v<v>, with the
+#           lean-toolchain of the release's tarball
+#
+# Every install runs in an empty directory under mktemp -d, with no checkout
+# of leanto around, and prints the version it installed: it must be <version>.
+# Nothing is skipped silently. A language whose toolchain is missing is
+# SKIPPED and says why; so is an install that does not apply (npm, when
+# @leanto/runtime@<version> is not on npm). --strict makes any skip a failure.
+# A failure names the language and the step it failed in, and prints the end
+# of that step's log. Exit status: 0 when nothing failed (and, with --strict,
+# nothing was skipped); 1 otherwise; 2 for bad arguments.
+#
+# Run it in the dev image, which has every toolchain (bin/dev
+# bin/verify-release 0.4.0), or on a bare machine, where the languages whose
+# tools are missing are SKIPPED. The image sets GOPROXY=off and GOFLAGS=-mod=mod;
+# the Go step resets them to Go's defaults, as a user has them. Maven is not
+# in the image, so the Java step fetches the jar from JitPack at the URL Maven
+# would use (docs/releasing.md, step 8, shows the Maven form).
+set -euo pipefail
+
+usage() {
+  echo "usage: bin/verify-release <version> [--only ts,go,rs,py,rb,java,lake] [--strict]" >&2
+  exit 2
+}
+
+version=""
+only=""
+strict=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --only) [ $# -ge 2 ] || usage; only="$2"; shift 2 ;;
+    --only=*) only="${1#--only=}"; shift ;;
+    --strict) strict=true; shift ;;
+    -h|--help) usage ;;
+    -*) echo "bin/verify-release: unknown option $1" >&2; usage ;;
+    *) [ -z "$version" ] || usage; version="$1"; shift ;;
+  esac
+done
+[ -n "$version" ] || usage
+if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "bin/verify-release: '$version' is not a version (X.Y.Z)" >&2; exit 2
+fi
+
+all="ts go rs py rb java lake"
+langs="$all"
+if [ -n "$only" ]; then
+  langs=""
+  for l in $(echo "$only" | tr ',' ' '); do
+    case " $all " in
+      *" $l "*) langs="$langs $l" ;;
+      *) echo "bin/verify-release: unknown language '$l' (of: $all)" >&2; exit 2 ;;
+    esac
+  done
+  [ -n "$langs" ] || usage
+fi
+
+die() { echo "verify-release: $*" >&2; exit 1; }
+
+os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+arch="$(uname -m)"
+case "$arch" in x86_64|amd64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; esac
+tag="v$version"
+asset="leanto-$version-$os-$arch.tar.gz"
+base="https://github.com/jordw/leanto/releases/download/$tag"
+# the Go module tag's identifier form (rt.Version_0_4_0, leanto_rt::VERSION_0_4_0)
+ident="$(echo "$version" | tr . _)"
+
+for t in curl tar awk; do
+  command -v "$t" >/dev/null 2>&1 || die "$t is needed to download and unpack the release"
+done
+command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 \
+  || die "sha256sum or shasum is needed to check the release's checksums"
+
+# Scratch space: nothing is written to a checkout. Removed on exit.
+d="$(mktemp -d)"
+trap 'rm -rf "$d"' EXIT
+mkdir -p "$d/logs" "$d/dl"
+
+# fetch <url> <file>: a release file, with retries and timeouts
+fetch() {
+  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 900 -o "$2" "$1"
+}
+
+# sha_check <name>: the release's SHA256SUMS line for <name>, checked against
+# the downloaded file in $d/dl
+sha_check() {
+  awk -v f="$1" '$2 == f' "$d/dl/SHA256SUMS" > "$d/dl/line.sum"
+  [ -s "$d/dl/line.sum" ] || die "SHA256SUMS of $tag has no line for $1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$d/dl" && sha256sum -c line.sum)
+  else
+    (cd "$d/dl" && shasum -a 256 -c line.sum)
+  fi
+}
+
+# The release's checksums come first: without them nothing can be verified.
+fetch "$base/SHA256SUMS" "$d/dl/SHA256SUMS" \
+  || die "release $tag has no SHA256SUMS at $base/SHA256SUMS: nothing to verify"
+
+# --- helpers used inside a language's subshell (its step, result and skip
+# go to files the parent reads; its log is the subshell's output) ---
+
+begin() { echo "$1" > "$STEPF"; echo "== $1"; }
+result() { echo "$*" > "$RESULTF"; }
+# skip <reason>: this language does not run here (exit status 3)
+skip() { echo "$*" > "$SKIPF"; exit 3; }
+# skip_piece <name> <reason>: one install of a language does not apply
+skip_piece() { echo "$1: SKIPPED, $2" >> "$PIECEF"; }
+# need <tool>...: each must be on PATH, or the language is SKIPPED
+need() {
+  local t missing=""
+  for t in "$@"; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
+  [ -z "$missing" ] || skip "not installed:$missing"
+}
+# want <printed> <what>: the version an install printed must be exactly ours
+want() {
+  [ "$1" = "$version" ] || die "$2 printed '$1', expected '$version'"
+}
+
+# --- one function per language (run in a subshell, in its own directory) ---
+
+lang_binary() {
+  begin "download $asset"
+  fetch "$base/$asset" "$d/dl/$asset"
+  begin "check $asset against SHA256SUMS"
+  sha_check "$asset"
+  begin "unpack $asset and run leanto --version"
+  mkdir -p "$d/binary"
+  tar -xzf "$d/dl/$asset" -C "$d/binary"
+  bin="$d/binary/leanto-$version-$os-$arch/bin/leanto"
+  [ -x "$bin" ] || die "$asset has no leanto-$version-$os-$arch/bin/leanto"
+  got="$("$bin" --version)"
+  case "$got" in
+    "leanto $version "*) ;;
+    *) die "leanto --version printed '$got', expected 'leanto $version (...)'" ;;
+  esac
+  result "$got; $asset checksum ok"
+}
+
+lang_ts() {
+  need node npm
+  local tgz="leanto-runtime-$version.tgz"
+  begin "download $tgz and check it against SHA256SUMS"
+  fetch "$base/$tgz" "$d/dl/$tgz"
+  sha_check "$tgz"
+  begin "npm install the release's tarball, and import it"
+  npm init -y > /dev/null
+  npm install --save-exact --no-audit --no-fund "$d/dl/$tgz"
+  got="$(node -e 'import("@leanto/runtime").then((rt) => console.log(rt.VERSION))')"
+  want "$got" "@leanto/runtime (the release's tarball)"
+  begin "npm: is @leanto/runtime@$version on npm?"
+  mkdir -p "$d/npm" && cd "$d/npm"
+  if seen="$(npm view "@leanto/runtime@$version" version 2>&1)"; then
+    begin "npm install @leanto/runtime@$version, and import it"
+    npm init -y > /dev/null
+    npm install --save-exact --no-audit --no-fund "@leanto/runtime@$version"
+    got="$(node -e 'import("@leanto/runtime").then((rt) => console.log(rt.VERSION))')"
+    want "$got" "@leanto/runtime@$version (npm)"
+    result "$version from the release tarball; @leanto/runtime@$version on npm: $got"
+  else
+    case "$seen" in
+      *E404*) skip_piece npm "@leanto/runtime@$version is not on npm"
+              result "$version from the release tarball; npm: SKIPPED (not on npm)" ;;
+      *) die "npm view @leanto/runtime@$version failed: $seen" ;;
+    esac
+  fi
+}
+
+lang_go() {
+  need go
+  # the dev image sets GOPROXY=off and GOFLAGS=-mod=mod; a user has Go's defaults
+  unset GOFLAGS GOTOOLCHAIN GOPRIVATE GONOPROXY GONOSUMDB GONOSUMCHECK
+  export GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org
+  begin "go mod init, then go get github.com/jordw/leanto/runtime/go@v$version"
+  go mod init example.com/verify
+  go get "github.com/jordw/leanto/runtime/go@$tag"
+  printf 'package main\n\nimport (\n\t"fmt"\n\n\t"github.com/jordw/leanto/runtime/go/rt"\n)\n\nfunc main() {\n\tfmt.Println(rt.Version)\n\t_ = rt.Version_%s\n}\n' "$ident" > main.go
+  begin "go run: print rt.Version"
+  got="$(go run .)"
+  want "$got" "the Go runtime"
+  result "$got (module github.com/jordw/leanto/runtime/go at runtime/go/$tag)"
+}
+
+lang_rs() {
+  need cargo git
+  begin "cargo new; leanto-rt as a git dependency at tag $tag"
+  cargo new -q --vcs none app
+  cd app
+  printf 'leanto-rt = { git = "https://github.com/jordw/leanto", tag = "%s", default-features = false, features = ["bigint"] }\n' "$tag" >> Cargo.toml
+  printf 'fn main() {\n    println!("{}", leanto_rt::VERSION);\n    let _ = leanto_rt::VERSION_%s;\n}\n' "$ident" > src/main.rs
+  begin "cargo run: print leanto_rt::VERSION"
+  got="$(cargo run -q)"
+  want "$got" "the Rust runtime"
+  result "$got (crate leanto-rt at $tag)"
+}
+
+lang_py() {
+  need git
+  local py="" p found
+  for p in python3.13 python3.12 python3 python; do
+    if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; then
+      py="$p"; break
+    fi
+  done
+  if [ -z "$py" ]; then
+    found="$(python3 -V 2>&1 || echo none)"
+    skip "needs Python 3.12 or later (python3 is: $found)"
+  fi
+  begin "venv with $py; pip install leanto-runtime from git+https at $tag (runtime/py)"
+  "$py" -m venv venv
+  venv/bin/pip install -q --disable-pip-version-check "leanto-runtime @ git+https://github.com/jordw/leanto@$tag#subdirectory=runtime/py"
+  begin "python: print leanto_rt.VERSION"
+  got="$(venv/bin/python -c 'import leanto_rt as rt; print(rt.VERSION)')"
+  want "$got" "the Python runtime"
+  result "$got (leanto-runtime from git at $tag, $py)"
+}
+
+lang_rb() {
+  need ruby bundle git
+  export BUNDLE_PATH="$PWD/vendor/bundle"
+  begin "bundle install: leanto-runtime from git at $tag (runtime/rb)"
+  printf 'source "https://rubygems.org"\ngem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "%s", glob: "runtime/rb/*.gemspec"\n' "$tag" > Gemfile
+  bundle install --quiet
+  begin "bundle exec: print Leanto::Rt::VERSION"
+  got="$(bundle exec ruby -e 'require "leanto/runtime"; puts Leanto::Rt::VERSION')"
+  want "$got" "the Ruby runtime"
+  result "$got (gem leanto-runtime from git at $tag)"
+}
+
+lang_java() {
+  need java curl
+  local jp="https://jitpack.io/com/github/jordw/leanto/$tag" code
+  begin "JitPack: leanto-$tag.pom (com.github.jordw:leanto:$tag)"
+  code="$(curl -sS --max-time 300 -o leanto.pom -w '%{http_code}' "$jp/leanto-$tag.pom")" || code=000
+  if [ "$code" != 200 ]; then
+    # a failed JitPack build is cached, and its log says why
+    log="$(curl -sS --max-time 60 "$jp/build.log" 2>/dev/null | grep -E 'ERROR|Build failed|exit code' | head -n 4 || true)"
+    [ -n "$log" ] || log="(no build log at $jp/build.log: JitPack may still be building it, or has not been asked yet)"
+    die "JitPack has no leanto-$tag.pom (HTTP $code). JitPack builds a tag on its first request (and caches a failed build); its build log says:
+$log"
+  fi
+  begin "JitPack: leanto-$tag.jar"
+  fetch "$jp/leanto-$tag.jar" leanto.jar
+  begin "java source launcher: print leanto.rt.Rt.VERSION from the jar"
+  printf 'public class Print { public static void main(String[] a) { System.out.println(leanto.rt.Rt.VERSION); } }\n' > Print.java
+  got="$(java -cp leanto.jar Print.java)"
+  want "$got" "the Java runtime"
+  result "$got (com.github.jordw:leanto:$tag from JitPack)"
+}
+
+lang_lake() {
+  need lake lean git
+  begin "host project: lean-toolchain from the release tarball; lakefile requiring leanto at $tag"
+  [ -f "$d/binary/leanto-$version-$os-$arch/lean-toolchain" ] \
+    || die "the release tarball has no lean-toolchain (did the binary step fail?)"
+  cp "$d/binary/leanto-$version-$os-$arch/lean-toolchain" .
+  printf 'name = "host"\n\n[[require]]\nname = "leanto"\ngit = "https://github.com/jordw/leanto.git"\nrev = "%s"\n' "$tag" > lakefile.toml
+  begin "lake update (clones leanto at $tag)"
+  lake update
+  begin "lake build Leanto"
+  lake build Leanto
+  begin "lake env lean --run: print Leanto.Host.version"
+  printf 'import Leanto.Host\n\ndef main : IO Unit := IO.println Leanto.Host.version\n' > Print.lean
+  got="$(lake env lean --run Print.lean)"
+  want "$got" "the Lake host project's leanto"
+  result "$got (require leanto at $tag, toolchain $(cat lean-toolchain))"
+}
+
+# --- the parent: run each piece, report it, and decide the exit status ---
+
+passed=""
+failed=""
+skipped=""
+pieces_skipped=0
+
+# run_piece <key>: its function in a subshell with errexit, in its own
+# directory, its output in $d/logs/<key>.log
+run_piece() {
+  local key="$1" rc=0
+  mkdir -p "$d/$key"
+  LOG="$d/logs/$key.log"
+  STEPF="$d/logs/$key.step"
+  RESULTF="$d/logs/$key.result"
+  SKIPF="$d/logs/$key.skip"
+  PIECEF="$d/logs/$key.pieces"
+  : > "$LOG"; : > "$STEPF"
+  echo "verify-release: $key ..." >&2
+  set +e
+  ( set -e; cd "$d/$key"; "lang_$key" ) > "$LOG" 2>&1
+  rc=$?
+  set -e
+  if [ -s "$PIECEF" ]; then
+    pieces_skipped=$((pieces_skipped + $(wc -l < "$PIECEF" | tr -d ' ')))
+  fi
+  case "$rc" in
+    0)
+      printf '%-7s PASS     %s\n' "$key" "$(cat "$RESULTF")"
+      passed="$passed $key"
+      ;;
+    3)
+      printf '%-7s SKIPPED  %s\n' "$key" "$(cat "$SKIPF")"
+      skipped="$skipped $key"
+      ;;
+    *)
+      printf '%-7s FAILED   during: %s\n' "$key" "$(cat "$STEPF")"
+      echo "verify-release: $key FAILED during '$(cat "$STEPF")'; the end of its log:" >&2
+      tail -n 12 "$LOG" | sed 's/^/    /' >&2
+      failed="$failed $key"
+      ;;
+  esac
+  # a passing language's skipped installs: say so, and count them for --strict
+  if [ "$rc" = 0 ] && [ -s "$PIECEF" ]; then
+    sed 's/^/         /' "$PIECEF"
+  fi
+}
+
+echo "verify-release $version ($os-$arch): release $tag, $base"
+for key in binary $langs; do
+  run_piece "$key"
+done
+
+echo
+echo "verify-release $version: passed:${passed:- none}; failed:${failed:- none}; skipped:${skipped:- none} (installs skipped: $pieces_skipped)"
+if [ -n "$failed" ]; then
+  exit 1
+fi
+if $strict && { [ -n "$skipped" ] || [ "$pieces_skipped" != 0 ]; }; then
+  echo "verify-release: --strict: a skip counts as a failure" >&2
+  exit 1
+fi
