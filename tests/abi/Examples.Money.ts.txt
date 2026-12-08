@@ -1,0 +1,14 @@
+export declare function digits(n: bigint): readonly string[];
+export declare function groupThousands(ds: readonly string[]): readonly string[];
+export declare function format(cents: bigint): string;
+export declare function digitsValue(ds: readonly string[]): bigint;
+export declare function canonical(ds: readonly string[]): boolean;
+export declare function parseUnsigned(cs: readonly string[]): bigint | null;
+export declare function parse(s: string): bigint | null;
+export declare function roundCents(x: number): bigint;
+export declare function convertCents(amountCents: bigint, rate: number): bigint;
+export declare function percentOf(amountCents: bigint, pct: number): bigint;
+export declare function centsAdd(a: bigint, b: bigint): bigint;
+export declare function ledgerBalance(charges: readonly bigint[]): bigint;
+export declare function splitCharge(amount: bigint, n: bigint): bigint;
+export declare function chargeRemainder(amount: bigint, n: bigint): bigint;

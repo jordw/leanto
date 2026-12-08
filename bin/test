@@ -5,8 +5,9 @@
 #             proposals and Proofs, tests/lean, then generation in place
 #             (what bin/gen core writes: leanto batch, one process per
 #             module) of the languages the lanes use, and the conformance
-#             vectors (tests/vectors/SHA256SUMS); the error snapshots;
-#             docs/costs.md; tests/visibility.sh
+#             vectors (tests/vectors/SHA256SUMS); the error snapshots and
+#             the public API snapshots (tests/abi); docs/costs.md;
+#             tests/visibility.sh
 #   ts rb py java go rs
 #             one language each: compilers and linters over the generated
 #             code, the behaviour tests, that language's extra checks
@@ -31,7 +32,8 @@
 #
 #   bin/test [--update] [--full] [--stamp] [--lang <lane>[,<lane>...]] [-j <n>]
 #   --update      rewrite the committed expectations (tests/errors,
-#                 tests/explore, the vectors' SHA256SUMS) instead of comparing
+#                 tests/explore, tests/abi, the vectors' SHA256SUMS)
+#                 instead of comparing
 #   --full        the slow extras too: lanes rbs and perf, billing in all six
 #                 languages, go vet and staticcheck (CI runs --full, but not perf)
 #   --stamp       require a clean tree, and commit the .verified a passing

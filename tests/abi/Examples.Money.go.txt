@@ -1,0 +1,14 @@
+func Digits(n rt.Nat) []rune
+func GroupThousands(ds []rune) []rune
+func Format(cents rt.Int) string
+func DigitsValue(ds []rune) rt.Nat
+func Canonical(ds []rune) bool
+func ParseUnsigned(cs []rune) rt.Option[rt.Nat]
+func Parse(s string) rt.Option[rt.Int]
+func RoundCents(x float64) int64
+func ConvertCents(amountCents int64, rate float64) int64
+func PercentOf(amountCents int64, pct float64) int64
+func CentsAdd(a int64, b int64) int64
+func LedgerBalance(charges []int64) int64
+func SplitCharge(amount int64, n int64) int64
+func ChargeRemainder(amount int64, n int64) int64

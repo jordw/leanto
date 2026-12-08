@@ -1,0 +1,25 @@
+package examples;
+@java.lang.SuppressWarnings({"AvoidCommonTypeNames", "VariableNameSameAsType", "UnusedVariable", "UnusedMethod", "OptionalMapToOptional", "DuplicateBranches"}) public final class Cart {
+public static enum Tier {
+basic, silver, gold;
+public static examples.Cart.Tier[] values();
+public static examples.Cart.Tier valueOf(java.lang.String name);
+public static final leanto.rt.Codec<examples.Cart.Tier> CODEC;
+public java.lang.String toJson();
+public static examples.Cart.Tier fromJson(java.lang.String text);
+}
+public static record LineItem(java.lang.String sku, java.math.BigInteger unitCents, java.math.BigInteger qty) {
+public LineItem {} /* compact constructor */ ;
+public static final leanto.rt.Codec<examples.Cart.LineItem> CODEC;
+public java.lang.String toJson();
+public static examples.Cart.LineItem fromJson(java.lang.String text);
+public final java.lang.String toString();
+public final int hashCode();
+public final boolean equals(java.lang.Object o);
+public java.lang.String sku();
+public java.math.BigInteger unitCents();
+public java.math.BigInteger qty();
+}
+public static java.math.BigInteger subtotal(java.util.List<examples.Cart.LineItem> items);
+public static java.math.BigInteger tierPct(examples.Cart.Tier tier);
+}

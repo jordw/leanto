@@ -1,0 +1,14 @@
+pub fn digits(mut n: Nat) -> List<char>
+pub fn group_thousands(mut ds: List<char>) -> List<char>
+pub fn format(cents: Int) -> String
+pub fn digits_value(ds: List<char>) -> Nat
+pub fn canonical(ds: List<char>) -> bool
+pub fn parse_unsigned(cs: List<char>) -> Option<Nat>
+pub fn parse(s: String) -> Option<Int>
+pub fn round_cents(x: f64) -> i64
+pub fn convert_cents(amount_cents: i64, rate: f64) -> i64
+pub fn percent_of(amount_cents: i64, pct: f64) -> i64
+pub fn cents_add(a: i64, b: i64) -> i64
+pub fn ledger_balance(charges: List<i64>) -> i64
+pub fn split_charge(amount: i64, n: i64) -> i64
+pub fn charge_remainder(amount: i64, n: i64) -> i64
