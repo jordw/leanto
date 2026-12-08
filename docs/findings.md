@@ -7,6 +7,25 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Docker named volumes are machine-global: `bin/dev`'s cache volume is
+  now keyed by the checkout path (2026-12-08).** `bin/dev` persisted the
+  Lake build output in one named volume, `leanto-lake-build`, for every
+  checkout on the machine, so a clone or a `bin/gen-diff <rev>` worktree
+  saw the canonical checkout's `.lake` mounted over their own: the
+  worktree's copied `.lake` (bin/gen-diff copies it so only what differs
+  rebuilds) was shadowed, concurrent checkouts thrashed one cache, and a
+  marker written into the volume was visible from an unrelated worktree.
+  Worse for correctness, not just isolation: the compiled `leanto` in the
+  shared volume embeds the runtimes via `include_str`, so a `bin/gen-diff
+  557b20b6a` run generated a tree carrying the *current* checkout's
+  `runtime.ts` bytes (its `floatPow`) — the worktree's generation silently
+  used the canonical checkout's build, not the revision's. A cache volume
+  must therefore be keyed by checkout path: `bin/dev` now names it
+  `leanto-lake-build-<cksum of the checkout path>` (an exact
+  `LEANTO_DEV_CACHE_VOLUME` still names a deliberate shared cache, and
+  empty still disables it). The first build after the change uses a new,
+  empty volume (a cold build). The old volumes are left in place.
+
 - **VERINA corpus rerun after the Float fix: 167/170 lowered, 164/164
   runnable tasks behaviour-correct (2026-12-08).** `bin/corpus` at commit
   f9ac63179 (2 cores, default `--jobs 2`, no lean `--run` aborts on this

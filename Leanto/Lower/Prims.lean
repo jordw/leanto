@@ -186,7 +186,20 @@ def uintPrims : List (Name × String) := Id.run do
 they differ from `Int.ediv`/`emod` (Euclidean). `div` by 0 is 0, `mod` by 0 is
 the dividend, and `min / -1` wraps to `min` (`-128 / -1 = -128`). Shifts move
 by `(amount smod bits)` made non-negative; right shifts are arithmetic.
-`ISize` is 64 bits wide (64-bit platforms only). -/
+`ISize` is 64 bits wide (64-bit platforms only).
+
+The cross-width conversion entries the loops below generate are mostly
+**unreachable**: Lean v4.36.0 ships only the *same-width* signed↔unsigned
+conversions (`Int8.toUInt8`, `UInt8.toInt8`, `UInt64.toInt64`; `#eval` a
+field like `Int8.toUInt16` or `UInt8.toInt16` and the environment does not
+contain it). The two loops that produce the dead entries are the
+`("toUInt8".."toUSize"/"toUInt", "to_uint")` conversions and the
+`UInt{8,16,32,64}`/`USize.toInt{bits}` entries. They are kept, because a
+future toolchain that adds those fields must not lower them through this
+table: a cross-width conversion sign-extends (the entries map to a
+truncating `to_uint`), so leaving the table without them is the safe
+failure. (The signed cross-width `Int8.toInt16`-style entries _are_
+reachable, as are `UIntN`'s own unsigned widenings.) -/
 def sintPrims : List (Name × String) := Id.run do
   let mut out := #[]
   for (ty, bits) in [(`Int8, 8), (`Int16, 16), (`Int32, 32), (`Int64, 64), (`ISize, 64)] do

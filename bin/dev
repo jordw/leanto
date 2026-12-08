@@ -14,9 +14,11 @@
 # the compiled dependencies and modules, which root and dev/ both write into).
 # Without it the 17G of oleans live on the session disk and are lost whenever
 # this machine sleeps or is restarted, forcing a cold rebuild of dev/ (the
-# slowest part of every verification). The default keeps the cache across
-# sessions; pin a fresh name (or `LEANTO_DEV_CACHE_VOLUME=`) for a CI-style
-# cold run.
+# slowest part of every verification). The default volume is per checkout (its
+# name hashes this checkout's path), so a clone or a bin/gen-diff worktree
+# gets its own cache instead of sharing (and thrashing) the canonical
+# checkout's; pin an exact name for a deliberately shared cache, or
+# `LEANTO_DEV_CACHE_VOLUME=` for a CI-style cold run.
 # bin/dev --image prints the image's name (building it if needed).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,15 +48,19 @@ mnt=()
 # dev package's dev/.lake) are persisted in named volumes like the Cargo
 # registry, so they survive a wake/restart instead of forcing a cold rebuild.
 # Set LEANTO_DEV_CACHE_VOLUME= (empty) for a CI-style cold run.
+# The cache volume name carries a hash of this checkout's path, so a clone or
+# a bin/gen-diff worktree gets its own cache instead of sharing (and
+# thrashing) the canonical checkout's. LEANTO_DEV_CACHE_VOLUME sets an exact
+# volume name (a deliberate shared cache); LEANTO_DEV_CACHE_VOLUME= (empty)
+# disables the cache (a CI-style cold run).
 cache=()
 if [ -z "${LEANTO_DEV_CACHE_VOLUME+set}" ]; then
-  base="${LEANTO_DEV_CACHE_VOLUME:-leanto-lake-build}"
-  if [ -n "$base" ]; then
-    cache=(-v "$base":/work/.lake -v "${base}-dev":/work/dev/.lake)
-  fi
+  base="leanto-lake-build-$(printf '%s' "$root" | cksum | cut -d' ' -f1)"
+else
+  base="$LEANTO_DEV_CACHE_VOLUME"
 fi
-if [ -n "${LEANTO_DEV_CACHE_VOLUME:-}" ]; then
-  cache=(-v "$LEANTO_DEV_CACHE_VOLUME":/work/.lake -v "${LEANTO_DEV_CACHE_VOLUME}-dev":/work/dev/.lake)
+if [ -n "$base" ]; then
+  cache=(-v "$base":/work/.lake -v "${base}-dev":/work/dev/.lake)
 fi
 exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} \
   ${cache[@]+"${cache[@]}"} \
