@@ -87,6 +87,16 @@ instance : EncodeJson UInt16 := ⟨fun n => str (toString n.toNat), false⟩
 instance : EncodeJson UInt32 := ⟨fun n => str (toString n.toNat), false⟩
 instance : EncodeJson UInt64 := ⟨fun n => str (toString n.toNat), false⟩
 instance : EncodeJson USize := ⟨fun n => str (toString n.toNat), false⟩
+/-- `Int8`…`Int64`, `ISize`: a string of decimal digits, an optional `-`
+(never `-0`), in `[-2^(bits-1), 2^(bits-1)-1]` (`docs/design.md §3.5`;
+the decoders check the range, as for `UIntN`). The value is the signed one
+(`IntN.toInt`; `IntN`'s structure over `UIntN` carries its twos-complement
+bits, not the number a host would print). -/
+instance : EncodeJson Int8 := ⟨fun n => str (toString n.toInt), false⟩
+instance : EncodeJson Int16 := ⟨fun n => str (toString n.toInt), false⟩
+instance : EncodeJson Int32 := ⟨fun n => str (toString n.toInt), false⟩
+instance : EncodeJson Int64 := ⟨fun n => str (toString n.toInt), false⟩
+instance : EncodeJson ISize := ⟨fun n => str (toString n.toInt), false⟩
 instance : EncodeJson Bool := ⟨fun b => if b then "true" else "false", false⟩
 instance : EncodeJson String := ⟨str, false⟩
 instance : EncodeJson Char := ⟨fun c => str c.toString, false⟩

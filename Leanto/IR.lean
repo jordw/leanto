@@ -26,6 +26,9 @@ inductive Ty where
   /-- A Unicode scalar value (code point), Lean's `Char`. -/
   | char
   | uint (bits : Nat)
+  /-- A signed fixed-width integer (`Int8`..`Int64`, `ISize`), twos-complement
+  wraparound semantics (`docs/design.md §3.3`). -/
+  | sint (bits : Nat)
   | list (t : Ty) | array (t : Ty) | option (t : Ty)
   | except (e a : Ty)
   | prod (a b : Ty)
@@ -53,6 +56,9 @@ inductive Lit where
   | char (c : Char)
   | bool (b : Bool)
   | unit
+  /-- A signed fixed-width literal: the signed value `n`, in
+  `[-2^(bits-1), 2^(bits-1)-1]` (`Int8.ofInt`/`ofNat` fold to). -/
+  | sint (bits : Nat) (n : Int)
   /-- A `Float` by its IEEE-754 bits: the exact value literals and
   `Float.ofBits` fold to (`float_of_bits`, `float_of_scientific`). -/
   | float (bits : UInt64)
@@ -116,6 +122,28 @@ def hex16 (n : Nat) : String :=
       digits (n / 16) (hexDigitChar (n % 16) :: acc)
   let h := digits n []
   String.ofList (List.replicate (16 - h.length) '0' ++ h)
+
+/-- `sint<bits>_<op>` → the width and `op` after `sint<bits>_` (the signed
+fixed-width primitives, mirroring `uint<bits>_<op>`). -/
+def sintOp? (op : String) : Option (Nat × String) := do
+  if !op.startsWith "sint" then none
+  let rest := (op.drop 4).toString
+  match rest.splitOn "_" with
+  | b :: n => (·, "_".intercalate n) <$> b.toNat?
+  | _ => none
+
+/-- `1 <<< bits`, the modulus a `sint bits` wraps by. -/
+def sintMod (bits : Nat) : Int := 1 <<< bits
+
+/-- `n` mod `2^bits`, made non-negative (`Int.%`, Lean's `emod`, is
+Euclidean): the twos-complement bit pattern of the wrapped value. -/
+def sintBits (n : Int) (bits : Nat) : Int := n % (1 <<< bits)
+
+/-- The signed value whose twos-complement bit pattern is `n mod 2^bits`: in
+`[-2^(bits-1), 2^(bits-1)-1]` (`Int8.ofInt`/`ofNat`). -/
+def sintSigned (n : Int) (bits : Nat) : Int :=
+  let k : Int := n % (1 <<< bits)
+  if k >= (1 <<< (bits - 1)) then k - (1 <<< bits) else k
 
 /-- The IEEE-754 bit pattern of `+NaN`: the quiet NaN `Float.nan` folds to. -/
 def nanBits : UInt64 := 0x7FF0000000000000 + 0x8000000000000
@@ -462,7 +490,21 @@ def peephole : String → List Expr → Expr
   | "float_eq", [.lit (.float a), .lit (.float b)] =>
     if isNaNBits a || isNaNBits b then .lit (.bool false)
     else .lit (.bool (a == b || (a == 0 && b == 0)))
-  | op, as => .prim op as
+  -- `sint<bits>_<op>` of literal operands fold to the wrapped signed value
+  | op, as =>
+    match sintOp? op, as with
+    | some (bits, "of_nat"), [.lit (.nat n)] => .lit (.sint bits (sintSigned (Int.ofNat n) bits))
+    | some (bits, "of_int"), [.prim "int_of_nat" [.lit (.nat n)]] => .lit (.sint bits (sintSigned (Int.ofNat n) bits))
+    | some (bits, "of_int"), [.prim "int_neg" [.prim "int_of_nat" [.lit (.nat n)]]] =>
+      .lit (.sint bits (sintSigned (-(Int.ofNat n)) bits))
+    | some (bits, "neg"), [.lit (.sint _ k)] => .lit (.sint bits (sintSigned (-k) bits))
+    | some (bits, "add"), [.lit (.sint b x), .lit (.sint c y)] =>
+      if b == c then .lit (.sint bits (sintSigned (x + y) bits)) else .prim op as
+    | some (bits, "sub"), [.lit (.sint b x), .lit (.sint c y)] =>
+      if b == c then .lit (.sint bits (sintSigned (x - y) bits)) else .prim op as
+    | some (bits, "mul"), [.lit (.sint b x), .lit (.sint c y)] =>
+      if b == c then .lit (.sint bits (sintSigned (x * y) bits)) else .prim op as
+    | _, _ => .prim op as
 
 mutual
 partial def substExpr (inl : Std.HashSet String) (s : Std.HashMap String Expr) : Expr → Expr
@@ -959,6 +1001,7 @@ partial def Ty.toJson : Ty → Json
   | .nat => "nat" | .int => "int" | .bool => "bool" | .string => "string" | .unit => "unit"
   | .char => "char"
   | .uint b => obj "uint" [("bits", b)]
+  | .sint b => obj "sint" [("bits", b)]
   | .list t => obj "list" [("of", t.toJson)]
   | .array t => obj "array" [("of", t.toJson)]
   | .option t => obj "option" [("of", t.toJson)]
@@ -982,6 +1025,7 @@ instance : ToJson Lit where
     | .char c => obj "char" [("value", c.toNat)]
     | .bool b => obj "bool" [("value", b)]
     | .unit => obj "unit" []
+    | .sint bits n => obj "sint" [("bits", bits), ("value", toString n)]
     | .float bits => obj "float" [("bits", s!"0x{hex16 bits.toNat}")]
 
 partial def Refine.toJson : Refine → Json

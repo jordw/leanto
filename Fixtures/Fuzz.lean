@@ -284,6 +284,131 @@ a NaN, so the generated code must too), `±0`, subnormals, ties. -/
     conv := [x.a64.toUInt8.toNat, x.a64.toUInt16.toNat, x.a64.toUInt32.toNat, x.a8.toUInt64.toNat,
       x.a32.toUInt64.toNat, x.a16.toUInt32.toNat, (x.a64 * x.a64).toNat, (x.a32 * x.a32).toNat] }
 
+/-! ## Signed fixed-width integers (`Int8`..`Int64`, `ISize`) -/
+
+@[leanto] structure SIn where
+  a8 : Int8
+  b8 : Int8
+  a16 : Int16
+  b16 : Int16
+  a32 : Int32
+  b32 : Int32
+  a64 : Int64
+  b64 : Int64
+  n : Nat
+
+@[leanto] structure S8Out where
+  add : Int8
+  sub : Int8
+  mul : Int8
+  div : Int8
+  mod : Int8
+  land : Int8
+  lor : Int8
+  xor : Int8
+  shl : Int8
+  shr : Int8
+  compl : Int8
+  neg : Int8
+  abs : Int8
+  pow : Int8
+  toInt : Int
+  toNat : Nat
+  toU : UInt8
+  lt : Bool
+  le : Bool
+  eq : Bool
+
+@[leanto] structure S16Out where
+  add : Int16
+  sub : Int16
+  mul : Int16
+  div : Int16
+  mod : Int16
+  shl : Int16
+  shr : Int16
+  neg : Int16
+  abs : Int16
+  toInt : Int
+  toNat : Nat
+  toU : UInt16
+  lt : Bool
+  le : Bool
+  eq : Bool
+
+@[leanto] structure S32Out where
+  add : Int32
+  sub : Int32
+  mul : Int32
+  div : Int32
+  mod : Int32
+  shl : Int32
+  shr : Int32
+  neg : Int32
+  abs : Int32
+  toInt : Int
+  toNat : Nat
+  toU : UInt32
+  lt : Bool
+  le : Bool
+  eq : Bool
+
+@[leanto] structure S64Out where
+  add : Int64
+  sub : Int64
+  mul : Int64
+  div : Int64
+  mod : Int64
+  shl : Int64
+  shr : Int64
+  neg : Int64
+  abs : Int64
+  toInt : Int
+  toNat : Nat
+  toU : UInt64
+  lt : Bool
+  le : Bool
+  eq : Bool
+
+@[leanto] structure SOut where
+  w8 : S8Out
+  w16 : S16Out
+  w32 : S32Out
+  w64 : S64Out
+  conv : List Nat
+  toFloat : Float
+  toFloat64bits : UInt64
+  fromFloat : Int8
+
+/-- `Int8..Int64` (`ISize`) operations, the sinks where the signed fixed-width
+semantics differ: wraparound, truncating `/` and `%`, shifts by the amount
+modulo the width, sign extension on widening, `toNat` clamping negatives, and
+the `IntN.toFloat`/`Float.toIntN` conversions. -/
+@[leanto] def sintProbe (x : SIn) : SOut :=
+  let w8 : S8Out := let a := x.a8; let b := x.b8
+    { add := a + b, sub := a - b, mul := a * b, div := a / b, mod := a % b, land := a &&& b,
+      lor := a ||| b, xor := a ^^^ b, shl := a <<< b, shr := a >>> b, compl := ~~~a, neg := -a,
+      abs := a.abs, pow := a ^ (x.n % 8), toInt := a.toInt, toNat := a.toNatClampNeg, toU := a.toUInt8,
+      lt := a < b, le := a ≤ b, eq := a == b }
+  let w16 : S16Out := let a := x.a16; let b := x.b16
+    { add := a + b, sub := a - b, mul := a * b, div := a / b, mod := a % b,
+      shl := a <<< b, shr := a >>> b, neg := -a, abs := a.abs, toInt := a.toInt, toNat := a.toNatClampNeg,
+      toU := a.toUInt16, lt := a < b, le := a ≤ b, eq := a == b }
+  let w32 : S32Out := let a := x.a32; let b := x.b32
+    { add := a + b, sub := a - b, mul := a * b, div := a / b, mod := a % b,
+      shl := a <<< b, shr := a >>> b, neg := -a, abs := a.abs, toInt := a.toInt, toNat := a.toNatClampNeg,
+      toU := a.toUInt32, lt := a < b, le := a ≤ b, eq := a == b }
+  let w64 : S64Out := let a := x.a64; let b := x.b64
+    { add := a + b, sub := a - b, mul := a * b, div := a / b, mod := a % b,
+      shl := a <<< b, shr := a >>> b, neg := -a, abs := a.abs, toInt := a.toInt, toNat := a.toNatClampNeg,
+      toU := a.toUInt64, lt := a < b, le := a ≤ b, eq := a == b }
+  { w8, w16, w32, w64,
+    conv := [x.a8.toInt16.toInt.toNat, x.a16.toInt8.toInt.toNat, x.a8.toInt64.toInt.toNat,
+      x.a32.toInt8.toInt.toNat, x.a64.toInt16.toInt.toNat, (x.a8.toUInt8.toNat),
+      (x.a8 * x.a8).toInt.toNat, (x.a32 * x.a32).toInt.toNat],
+    toFloat := x.a32.toFloat, toFloat64bits := x.a64.toFloat.toBits,
+    fromFloat := Float.toInt8 x.a8.toFloat }
+
 /-! ## Nested `Option` and `Except` -/
 
 @[leanto] structure OptIn where

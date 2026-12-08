@@ -1387,6 +1387,53 @@ export function ckUint(bits: number, v: unknown, p: string, f = ""): void {
   if (BigInt.asUintN(bits, v) !== v) throw new RangeError(`leanto: ${p + f}: ${v} is out of range for UInt${bits}`);
 }
 
+/** @internal */
+export function ckSint(bits: number, v: unknown, p: string, f = ""): void {
+  if (typeof v !== "bigint") argError(p + f, `an Int${bits} (a bigint)`, v);
+  if (BigInt.asIntN(bits, v) !== v) throw new RangeError(`leanto: ${p + f}: ${v} is out of range for Int${bits}`);
+}
+
+/** `IntN.div`: 0 when the divisor is 0 (JS bigint division throws, and
+ * never overflows: `min / -1` is `max+1`, which `BigInt.asIntN` wraps). */
+export function sintDiv(a: bigint, b: bigint): bigint {
+  return b === 0n ? 0n : a / b;
+}
+
+/** `IntN.mod` (`BitVec.srem`, sign of the dividend): the dividend when the
+ * divisor is 0 (JS bigint `%` throws). */
+export function sintMod(a: bigint, b: bigint): bigint {
+  return b === 0n ? a : a % b;
+}
+
+/** `IntN.abs`: wraps at `min` (`-min` overflows to `min`). */
+export function sintAbs(a: bigint): bigint {
+  return a < 0n ? -a : a;
+}
+
+/** `IntN` shift amount: `(amount smod bits)` made non-negative. */
+export function sintShift(a: bigint, bits: number): bigint {
+  const b = BigInt(bits);
+  const r = a % b;
+  return (r < 0n ? r + b : r) % b;
+}
+
+/** `IntN.pow`: wraps each multiply (any exponent, squared over its bits). */
+export function sintPow(bits: number, a: bigint, n: bigint): bigint {
+  let acc = 1n;
+  let base = a;
+  while (n > 0n) {
+    if (n & 1n) acc = BigInt.asIntN(bits, acc * base);
+    base = BigInt.asIntN(bits, base * base);
+    n >>= 1n;
+  }
+  return acc;
+}
+
+/** `IntN.toNat`: negatives map to 0. */
+export function sintToNat(a: bigint): bigint {
+  return a < 0n ? 0n : a;
+}
+
 /** @internal `Nat53` (`signed` false) or `Int53`. */
 export function ckN53(v: unknown, signed: boolean, p: string, f = ""): void {
   const want = signed ? "an Int53 (a whole number of magnitude at most 2^53 - 1)" : "a Nat53 (a whole number from 0 to 2^53 - 1)";
@@ -1930,6 +1977,36 @@ export const uint8Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(8);
 export const uint16Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(16);
 export const uint32Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(32);
 export const uint64Codec: Codec<bigint> = /* @__PURE__ */ uintCodec(64);
+
+const sintCodecs = new Map<number, Codec<bigint>>();
+
+/** `Int8`…`Int64`, `ISize`: a string of decimal digits, an optional leading
+ * `-` (never `-0`), in `[-2^(bits-1), 2^(bits-1)-1]`. */
+export function sintCodec(bits: number): Codec<bigint> {
+  let c = sintCodecs.get(bits);
+  if (c === undefined) {
+    const neg = -(1n << BigInt(bits - 1));
+    const pos = (1n << BigInt(bits - 1)) - 1n;
+    c = {
+      encode: (v) => v.toString(),
+      decode: (j, path = "$") => {
+        const n = decodeBig(j, path, `an Int${bits}`, true);
+        if (n < neg || n > pos) {
+          throw new DecodeError(path, `${n} is out of range for Int${bits}`);
+        }
+        return n;
+      },
+    };
+    sintCodecs.set(bits, c);
+  }
+  return c;
+}
+
+/** `Int8`…`Int64`, `ISize`: `sintCodec` at each width, for generated codecs. */
+export const sint8Codec: Codec<bigint> = /* @__PURE__ */ sintCodec(8);
+export const sint16Codec: Codec<bigint> = /* @__PURE__ */ sintCodec(16);
+export const sint32Codec: Codec<bigint> = /* @__PURE__ */ sintCodec(32);
+export const sint64Codec: Codec<bigint> = /* @__PURE__ */ sintCodec(64);
 
 export const boolCodec: Codec<boolean> = {
   encode: (v) => v,

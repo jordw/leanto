@@ -7,6 +7,30 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Signed fixed-width integers (`Int8`..`Int64`, `ISize`), 2026-12-08.**
+  Added as a first-class `Ty.sint bits` alongside `UIntN`, deriving each
+  semantics from Lean by `#eval` rather than trusting the source docs
+  (`Int8.mod 4 0 = 4`, the dividend, per `#eval`; `Int8.div 5 0 = 0`). The
+  `/` `%` are `BitVec.sdiv`/`srem`, i.e. **truncating** (C), NOT the
+  Euclidean `Int.ediv`/`emod`: `-7 / 2 = -3`, `-7 % 2 = -1` — a reader of
+  the Float work's §3.4 bullet on `Int` could wrongly assume the same.
+  `min / -1` wraps to `min` (with the dividend `0` for `%`). Shifts move by
+  the RHS's
+  `b.smod bits` interpreted as a `Nat` then modulo `bits`: for `Int8`,
+  `1 <<< (-1)` = `1 <<< 7` = `-128`. `IntN.toNat` is `toNatClampNeg` (negs
+  -> 0; there is no `Int8.toNat` in the toolchain). The toolchain really
+  ships `Int8..Int64` **and `ISize`** (over `USize`, 64-bit here).
+  `Float.toIntN` saturates (truncate toward zero, `NaN`->0, clamp to the
+  range), so unlike `UIntN`'s wrap it needs guards at Int64: Java's existing
+  `floatToInt` used `1L << 63` for `bits 64`, which overflows to `Long.MIN`
+  and clamped everything (now fixable only because the conversion was
+  rejected before). Rust's `checked_rem` is `None` for `min % -1` too, not
+  just `% 0`. Two host lint traps: Ruby and Python bind `+` tighter than
+  `&`, so the width-wrap operand needs parens, and Error Prone rejects the
+  inline `(long)(byte)(x)` casts on a simple operand (use a runtime
+  `sintSignExtend`). Verified by the replayed `Fixtures/Replay/IntN` suite
+  (240 cases across the six languages) and `bin/fuzz --kinds sint` (6400
+  cases x 6: 0 divergences).
 - **The Float review fixes, found by differential testing (2026-12-08).** An
   independent review of the Float work (a sibling's fork) found five real
   divergences from Lean, all confirmed by `#eval` on this machine:

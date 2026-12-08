@@ -450,6 +450,10 @@ def nativeBEq? (t : Expr) : MetaM (Option (Expr × String)) := do
     | some ``UInt16 => return some (elemTy', "uint16_eq")
     | some ``UInt32 => return some (elemTy', "uint32_eq")
     | some ``UInt64 | some ``USize => return some (elemTy', "uint64_eq")
+    | some ``Int8 => return some (elemTy', "sint8_eq")
+    | some ``Int16 => return some (elemTy', "sint16_eq")
+    | some ``Int32 => return some (elemTy', "sint32_eq")
+    | some ``Int64 | some ``ISize => return some (elemTy', "sint64_eq")
     | some ``Leanto.Nat53 => return some (elemTy', "n53_eq")
     | some ``Leanto.Int53 => return some (elemTy', "i53_eq")
     | _ => return none
@@ -469,7 +473,7 @@ partial def fvarsInOrder (e : Expr) (acc : Array FVarId) : Array FVarId :=
 partial def tyTagOf : Ty → String
   | .nat | .index => "Nat" | .int => "Int" | .bool => "Bool" | .string => "String"
   | .float => "Float"
-  | .unit => "Unit" | .char => "Char" | .uint b => s!"UInt{b}"
+  | .unit => "Unit" | .char => "Char" | .uint b => s!"UInt{b}" | .sint b => s!"Int{b}"
   | .bounded s => if s then "Int53" else "Nat53"
   | .list t => "List" ++ tyTagOf t | .array t => "Array" ++ tyTagOf t
   | .option t => "Option" ++ tyTagOf t
@@ -909,8 +913,10 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
     | ``UInt16, #[] => return .uint 16
     | ``UInt32, #[] => return .uint 32
     | ``UInt64, #[] | ``USize, #[] => return .uint 64
-    | ``Int8, _ | ``Int16, _ | ``Int32, _ | ``Int64, _ | ``ISize, _ =>
-      throwError "`{n}` (a signed fixed-width integer) is not supported: leanto has no signed fixed-width integer type (`Int8`..`Int64` are structures over `UInt8`.. in this Lean, so the type would only exist as a foreign struct). Use `Int` (arbitrary precision), or `UInt8`..`UInt64` for the unsigned fixed-width types"
+    | ``Int8, #[] => return .sint 8
+    | ``Int16, #[] => return .sint 16
+    | ``Int32, #[] => return .sint 32
+    | ``Int64, #[] | ``ISize, #[] => return .sint 64
     | ``Fin, #[_] => return .nat
     | ``Vector, #[a, _] => return .array (← lowerTy fvars a)
     | ``Leanto.Nat53, #[] => return .bounded false

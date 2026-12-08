@@ -27,7 +27,7 @@ deriving instance EncodeJson for Ordering
 deriving instance Inhabited for Tree, Shape, Color, Key, MapOp
 deriving instance EncodeJson for NatOut, IntOut, U8Out, U16Out, U32Out, U64Out, UOut, OptOut, CharOut,
   StrOut, ListOut, Key, MapOut, Mach, Shape, Color, Tree, Rec, TreeIn, Text, TreeStats
-deriving instance EncodeJson for NatIn, IntIn, UIn, OptIn, CharIn, StrIn, OpIn, ListIn, MapOp, MapIn, AliasIn
+deriving instance EncodeJson for NatIn, IntIn, UIn, SIn, S8Out, S16Out, S32Out, S64Out, SOut, OptIn, CharIn, StrIn, OpIn, ListIn, MapOp, MapIn, AliasIn
 deriving instance Inhabited for FloatIn
 deriving instance EncodeJson for FloatIn, FloatOut
 
@@ -647,7 +647,7 @@ item 1). -/
 def genFloat (_size : Nat) : G UInt64 := do
   return UInt64.ofNat (← genUN 64)
 
-def kinds : List String := ["nat", "int", "uint", "float", "opt", "char", "str", "strs", "pos", "cases", "list", "map",
+def kinds : List String := ["nat", "int", "uint", "sint", "float", "opt", "char", "str", "strs", "pos", "cases", "list", "map",
   "alias", "rec", "tree", "bad", "deep"]
 
 def genCase (kind : String) (size : Nat) : G Case := do
@@ -661,6 +661,17 @@ def genCase (kind : String) (size : Nat) : G Case := do
     let a32 ← genUN 32; let b32 ← genUN 32; let a64 ← genUN 64; let b64 ← genUN 64
     let x : UIn := { a8 := a8.toUInt8, b8 := b8.toUInt8, a16 := a16.toUInt16, b16 := b16.toUInt16, a32 := a32.toUInt32, b32 := b32.toUInt32, a64 := a64.toUInt64, b64 := b64.toUInt64, n := (← genNat size) }
     return okCase "uintProbe" x uintProbe
+  | "sint" =>
+    -- signed fixed-width: random values, seeded to the edges (0, ±1, the
+    -- boundaries `min`/`max`, `min` div/mod `-1`)
+    let genSN (w : Nat) : G Nat := do
+      match ← below 3 with
+      | 0 => pick [0, 1, (1 <<< (w - 1)), (1 <<< (w - 1)) - 1, (1 <<< w) - 1, 2, (1 <<< w) - 2]
+      | _ => genUN w
+    let a8 ← genSN 8; let b8 ← genSN 8; let a16 ← genSN 16; let b16 ← genSN 16
+    let a32 ← genSN 32; let b32 ← genSN 32; let a64 ← genSN 64; let b64 ← genSN 64
+    let x : SIn := { a8 := a8.toUInt8.toInt8, b8 := b8.toUInt8.toInt8, a16 := a16.toUInt16.toInt16, b16 := b16.toUInt16.toInt16, a32 := a32.toUInt32.toInt32, b32 := b32.toUInt32.toInt32, a64 := a64.toUInt64.toInt64, b64 := b64.toUInt64.toInt64, n := (← genNat (min size 4)) }
+    return okCase "sintProbe" x sintProbe
   | "opt" =>
     let genOO : G (Option (Option Nat)) := do
       match ← below 3 with | 0 => return none | 1 => return some none | _ => return some (some (← genNat size))

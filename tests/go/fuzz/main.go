@@ -35,6 +35,7 @@ var probes = map[string]probe{
 	"natProbe":    mk(fuzz.NatInCodec(), fuzz.NatProbe, fuzz.NatOutCodec()),
 	"intProbe":    mk(fuzz.IntInCodec(), fuzz.IntProbe, fuzz.IntOutCodec()),
 	"uintProbe":   mk(fuzz.UInCodec(), fuzz.UintProbe, fuzz.UOutCodec()),
+	"sintProbe":   mk(fuzz.SInCodec(), fuzz.SintProbe, fuzz.SOutCodec()),
 	"optProbe":    mk(fuzz.OptInCodec(), fuzz.OptProbe, fuzz.OptOutCodec()),
 	"charProbe":   mk(fuzz.CharInCodec(), fuzz.CharProbe, fuzz.CharOutCodec()),
 	"strProbe":    mk(fuzz.StrInCodec(), fuzz.StrProbe, fuzz.StrOutCodec()),

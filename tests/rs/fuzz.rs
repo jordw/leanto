@@ -49,6 +49,7 @@ fn probes() -> Vec<(&'static str, Probe)> {
         ("natProbe", probe(f::nat_in_codec(), f::nat_probe, f::nat_out_codec())),
         ("intProbe", probe(f::int_in_codec(), f::int_probe, f::int_out_codec())),
         ("uintProbe", probe(f::u_in_codec(), f::uint_probe, f::u_out_codec())),
+        ("sintProbe", probe(f::s_in_codec(), f::sint_probe, f::s_out_codec())),
         ("optProbe", probe(f::opt_in_codec(), f::opt_probe, f::opt_out_codec())),
         ("charProbe", probe(f::char_in_codec(), f::char_probe, f::char_out_codec())),
         ("strProbe", probe(f::str_in_codec(), f::str_probe, f::str_out_codec())),

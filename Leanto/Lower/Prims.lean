@@ -156,21 +156,6 @@ def floatPrims : List (Name × String) := [
   (``Int32.toFloat, "float_from_int32"), (``Int64.toFloat, "float_from_int64"), (``ISize.toFloat, "float_from_int64")
 ]
 
-/-- `Float.toInt8`..`toInt64`/: rejected with a located error, whatever the
-context: the toolchain's signed fixed-width types (`Int8`..) are structures
-over `UInt8`.., so leanto has no Core IR type for their result and lowering
-one would emit a shape-shifted foreign struct (TypeScript does not compile,
-Python/Ruby silently run a plain int). `Float.toUInt8`..`toUInt64` and
-`Int.toFloat` (`Float.ofInt`) cover the same truncation and the conversions
-that do round-trip. -/
-def rejectedFloatToInt : List Name := [
-  ``Float.toInt8, ``Float.toInt16, ``Float.toInt32, ``Float.toInt64, ``Float.toISize
-]
-
-/-- Whether `c` is one of the rejected `Float.toInt8`..`toInt64` conversions. -/
-def rejectedFloatToInt? (c : Name) : Bool :=
-  rejectedFloatToInt.contains c
-
 /-- `Int` primitives (arbitrary precision; `/` and `%` are Euclidean). -/
 def intPrims : List (Name × String) := [
   (``Int.add, "int_add"), (``Int.sub, "int_sub"), (``Int.mul, "int_mul"), (``Int.neg, "int_neg"),
@@ -195,12 +180,53 @@ def uintPrims : List (Name × String) := Id.run do
     out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", s!"uint{bits}_of_nat")
     out := out.push (Name.mkSimple s!"instDecidableEq{ty}", s!"uint{bits}_eq")
   return out.toList
+/-- Fixed-width signed primitives, `sint<bits>_<op>`; results wrap modulo
+`2^bits`, and `/`/`%` are the twos-complement machine ops (truncating,
+/docs/design.md §3.4): `-7 / 2 = -3`, `-7 % 2 = -1` (sign of the dividend), so
+they differ from `Int.ediv`/`emod` (Euclidean). `div` by 0 is 0, `mod` by 0 is
+the dividend, and `min / -1` wraps to `min` (`-128 / -1 = -128`). Shifts move
+by `(amount smod bits)` made non-negative; right shifts are arithmetic.
+`ISize` is 64 bits wide (64-bit platforms only). -/
+def sintPrims : List (Name × String) := Id.run do
+  let mut out := #[]
+  for (ty, bits) in [(`Int8, 8), (`Int16, 16), (`Int32, 32), (`Int64, 64), (`ISize, 64)] do
+    for (op, p) in [("ofInt", "of_int"), ("ofNat", "of_nat"), ("toInt", "to_int"),
+        ("toNatClampNeg", "to_nat"), ("toUInt8", "to_uint"), ("toUInt16", "to_uint"),
+        ("toUInt32", "to_uint"), ("toUInt64", "to_uint"), ("toUSize", "to_uint"),
+        ("toUInt", "to_uint"),
+        ("ofUInt8", "of_uint"), ("ofUInt16", "of_uint"), ("ofUInt32", "of_uint"),
+        ("ofUInt64", "of_uint"), ("ofUSize", "of_uint"), ("mk", "of_uint"),
+        ("neg", "neg"), ("add", "add"), ("sub", "sub"), ("mul", "mul"),
+        ("div", "div"), ("mod", "mod"), ("pow", "pow"), ("abs", "abs"),
+        ("complement", "not"), ("land", "and"), ("lor", "or"), ("xor", "xor"),
+        ("shiftLeft", "shl"), ("shiftRight", "shr"),
+        ("decEq", "eq"), ("beq", "eq"), ("decLt", "lt"), ("decLe", "le")] do
+      out := out.push (ty ++ Name.mkSimple op, s!"sint{bits}_{p}")
+    out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", s!"sint{bits}_of_nat")
+    out := out.push (`Int ++ Name.mkSimple s!"to{ty}", s!"sint{bits}_of_int")
+    out := out.push (`Bool ++ Name.mkSimple s!"to{ty}", s!"sint{bits}_of_bool")
+    out := out.push (Name.mkSimple s!"instDecidableEq{ty}", s!"sint{bits}_eq")
+    out := out.push (`UInt8 ++ Name.mkSimple s!"to{ty}", s!"uint8_to_sint{bits}")
+    out := out.push (`UInt16 ++ Name.mkSimple s!"to{ty}", s!"uint16_to_sint{bits}")
+    out := out.push (`UInt32 ++ Name.mkSimple s!"to{ty}", s!"uint32_to_sint{bits}")
+    out := out.push (`UInt64 ++ Name.mkSimple s!"to{ty}", s!"uint64_to_sint{bits}")
+    out := out.push (`USize ++ Name.mkSimple s!"to{ty}", s!"uint64_to_sint{bits}")
+  -- `Nat.toIntN`/`Int.toIntN` are `abbrev`s of `ofNat`/`ofInt`: covered by the
+  -- entries `Nat.toInt8` / `Int.toInt8` etc. above.
+  -- conversions between widths (`Int8.toInt16`, `Int32.toInt8`, …): truncate to
+  -- the target width (`signExtend`, so widening a value in range is the identity)
+  for (src, wf) in [(`Int8, 8), (`Int16, 16), (`Int32, 32), (`Int64, 64), (`ISize, 64)] do
+    for (dst, wt) in [(`Int8, 8), (`Int16, 16), (`Int32, 32), (`Int64, 64), (`ISize, 64)] do
+      if src != dst then
+        out := out.push (src ++ Name.mkSimple s!"to{dst}", s!"sint{wf}_to_sint{wt}")
+  return out.toList
+
 /-- All plain runtime primitives combined (backward-compatible name). -/
-def primTable : List (Name × String) := prims ++ intPrims ++ uintPrims ++ floatPrims
+def primTable : List (Name × String) := prims ++ intPrims ++ uintPrims ++ floatPrims ++ sintPrims
 
 /-- Look up a plain runtime primitive for `n`. -/
 def lookupPrim? (n : Name) : Option String :=
-  prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n <|> floatPrims.lookup n
+  prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n <|> floatPrims.lookup n <|> sintPrims.lookup n
 
 /-- `Float` conversions that round to the nearest even (`Float.ofNat` and
 `Nat.toFloat`, `Int.toFloat`, `UInt64.toFloat`…): the runtime primitives. -/
@@ -256,6 +282,7 @@ def loopIndexOps : List (Name × String) := [
 /-- Builtin key types of a native map/set. -/
 def mapKeyTypes : List Name := [
   ``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
+  ``Int8, ``Int16, ``Int32, ``Int64, ``ISize,
   ``Leanto.Nat53, ``Leanto.Int53
 ]
 

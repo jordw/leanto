@@ -465,6 +465,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return ("nil", 20)
   | .lit (.float b) => return (s!"{← rt "f64_from_bits"}(0x{bitsHex b})", 20)
+  | .lit (.sint _ n) => return (toString n, 20)
   | .call f as => do
     match (← read).deep with
     | some (g, d) =>
@@ -567,6 +568,60 @@ partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
   | "of_nat", [a] => return some (s!"{← bitOperand a} & {mask bits}", 12)
   | _, _ => return none
 
+/-- `sint<bits>_<op>` and the inter-width / uint-to-sint conversions: `Integer`
+arithmetic wrapped to the width (Ruby huge integers are arbitrary precision,
+so wraparound and the `min / -1` division overflow are explicit). Ruby `Integer#/`
+floors, so `/` truncates toward zero through `rt.sint_div` (and `%` matches:
+`rt.sint_mod` keeps the dividend's sign). Shifts move by the amount modulo
+the width; `to_nat` clamps negatives to 0; `of_nat`/`of_int` take the value
+modulo the width. `uint<bits>_to_sint<bits>` (`of_uint`) reinterprets. -/
+partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+  let some (bits, name) := Common.sintOpAny? op | return none
+  let half := 2 ^ (bits - 1)
+  let m := mask bits
+  let wrap (e : String) : String := s!"((({e}) + {half}) & {m}) - {half}"
+  let bin (o : String) (p : Nat) : PM String := match as with
+    | [a, b] => return s!"{← expr a p} {o} {← expr b (p + 1)}"
+    | _ => return "?"
+  let shiftBy (b : IR.Expr) : PM String := match b with
+    | .lit (.sint _ k) => return toString (k % (bits : Int))
+    | _ => return s!"{← rt "sint_shift"}({← expr b 1}, {bits})"
+  match name, as with
+  | "add", _ => return some (wrap (← bin "+" 14), 12)
+  | "sub", _ => return some (wrap (← bin "-" 14), 12)
+  | "mul", _ => return some (wrap (← bin "*" 15), 12)
+  | "div", [a, b] => return some (wrap s!"{← rt "sint_div"}({← args [a, b]})", 19)
+  | "mod", [a, b] => return some (wrap s!"{← rt "sint_mod"}({← args [a, b]})", 19)
+  | "and", _ => return some (wrap (← bin "&" 12), 8)
+  | "or", _ => return some (wrap (← bin "|" 11), 7)
+  | "xor", _ => return some (wrap (← bin "^" 11), 7)
+  | "shl", [a, b] => return some (wrap s!"{← expr a 16} << {← shiftBy b}", 12)
+  | "shr", [a, b] => return some (wrap s!"{← expr a 16} >> {← shiftBy b}", 13)
+  | "not", [a] => return some (wrap s!"~{← expr a 17}", 12)
+  | "neg", [a] => do
+    let s ← expr a 16
+    return some (wrap s!"-{if s.startsWith "-" then s!"({s})" else s}", 12)
+  | "abs", [a] => return some (wrap s!"{← expr a 19}.abs", 12)
+  | "pow", [a, b] => return some (wrap s!"{← rt "sint_pow"}({bits}, {← args [a, b]})", 19)
+  | "eq", _ => return some (← bin "==" 10, 9)
+  | "lt", _ => return some (← bin "<" 11, 10)
+  | "le", _ => return some (← bin "<=" 11, 10)
+  | "to_nat", [a] => return some (s!"[0, {← expr a 1}].max", 19)
+  | "to_int", [a] => return some (← exprP a)
+  | "to_uint", [a] => return some (s!"({← expr a 1}) & {m}", 12)
+  | "of_nat", [a] | "of_uint", [a] => return some (wrap (← expr a 1), 12)
+  | "of_int", [a] => return some (wrap (← expr a 1), 12)
+  | "of_bool", [a] => return some (s!"{← expr a 1} ? 1 : 0", 3)
+  | name', [a] =>
+    if name'.startsWith "to_sint" then
+      -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
+      let toBits := (name'.drop 7).toNat!
+      let th2 := 2 ^ (toBits - 1)
+      let tm := mask toBits
+      return some (s!"(({← expr a 1} + {th2}) & {tm}) - {th2}", 12)
+    else return none
+  | _, _ => return none
+
 partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   if let some (_, o, p, nonAssoc) := binOps.find? (·.1 == op) then
     if let [a, b] := as then
@@ -575,6 +630,7 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
       return (s!"{← expr a (if o == ">>" || o == "<<" then 16 else lp)} {o} {← expr b (p' + 1)}", p)
   if op.startsWith "uint" then
     if let some r ← uintPrim op as then return r
+  if let some r ← sintPrim op as then return r
   match op, as with
   | "bool_not", [.prim eq [a, b]] =>
     if eq == "nat_eq" || eq == "string_eq" || eq == "bool_eq" || eq == "int_eq" || eq == "char_eq"
@@ -893,6 +949,7 @@ partial def checkExpr (t : Ty) (r : Refine) (v : String) (lbl : Option String) (
   | .nat, _ => call "nat!"
   | .int, _ => call "int!"
   | .uint b, _ => call "uint!" s!", {b}"
+  | .sint b, _ => call "sint!" s!", {b}"
   | .bounded false, _ => call "n53!"
   | .bounded true, _ => call "i53!"
   | .bool, _ => call "bool!"
@@ -908,6 +965,7 @@ partial def checkExpr (t : Ty) (r : Refine) (v : String) (lbl : Option String) (
       | none, .plain, .nat => pure (some s!"{← rt "nats!"}({v}{atArg})")
       | none, .plain, .int => pure (some s!"{← rt "ints!"}({v}{atArg})")
       | none, .plain, .uint b => pure (some s!"{← rt "uints!"}({v}, {b}{atArg})")
+      | none, .plain, .sint b => pure (some s!"{← rt "sints!"}({v}, {b}{atArg})")
       | none, .plain, .named n _ => match types[n]? with
         | some (.struct ..) | some (.union ..) => do
           let some sym := (← read).symbols[n]? | pure none
@@ -1137,6 +1195,7 @@ partial def codecOf : Ty → PM String
   | .nat => rt "nat_codec"
   | .int => rt "int_codec"
   | .uint b => return s!"{← rt "uint_codec"}({b})"
+  | .sint b => return s!"{← rt "sint_codec"}({b})"
   | .bounded false => rt "n53_codec"
   | .bounded true => rt "i53_codec"
   | .bool => rt "bool_codec"
@@ -1381,7 +1440,7 @@ def sigOpt (t : String) : String :=
   if t.startsWith "(" || !t.any (fun c => c == ' ' || c == '|' || c == '^') then t ++ "?" else s!"({t})?"
 
 partial def sigTy (l : Layout) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl) : Ty → String
-  | .nat | .int | .uint _ | .bounded _ | .index => "::Integer"
+  | .nat | .int | .uint _ | .sint _ | .bounded _ | .index => "::Integer"
   | .float => "::Float"
   | .string | .char | .strBuf => "::String"
   | .bool => "bool"

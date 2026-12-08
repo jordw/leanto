@@ -308,6 +308,36 @@ module Leanto
     # `Nat` division by zero is zero (Ruby raises).
     def nat_div(a, b) = b.zero? ? 0 : a / b
 
+    # `IntN.div`: truncating (Ruby `/#` floors); by zero is 0.
+    def sint_div(a, b)
+      return 0 if b.zero?
+
+      q = a.abs / b.abs
+      (a.negative? == b.negative?) ? q : -q
+    end
+
+    # `IntN.mod` (`BitVec.srem`): sign of the dividend; by zero is the dividend.
+    def sint_mod(a, b)
+      b.zero? ? a : a - sint_div(a, b) * b
+    end
+
+    # `IntN` shift amount: `(amount smod bits)` made non-negative.
+    def sint_shift(a, bits) = (a % bits + bits) % bits
+
+    # `IntN.pow`, wrapping each multiply (the exponent is a `Nat`).
+    def sint_pow(bits, a, n)
+      mask = (1 << bits) - 1
+      half = 1 << (bits - 1)
+      acc = 1
+      base = a
+      while n.positive?
+        acc = ((acc * base + half) & mask) - half if (n & 1) == 1
+        base = ((base * base + half) & mask) - half
+        n >>= 1
+      end
+      acc
+    end
+
     # `Nat` modulo zero is the dividend (Ruby raises).
     def nat_mod(a, b) = b.zero? ? a : a % b
 
@@ -830,6 +860,12 @@ module Leanto
       bad_value(v, "a UInt#{bits} (an Integer from 0 to 2^#{bits} - 1)", at)
     end
 
+    def sint!(v, bits, at = nil)
+      low = -(1 << (bits - 1))
+      high = (1 << (bits - 1)) - 1
+      v.is_a?(Integer) && v >= low && v <= high ? v : bad_value(v, "an Int#{bits} (an Integer from -2^#{bits - 1} to 2^#{bits - 1} - 1)", at)
+    end
+
     def n53!(v, at = nil)
       v.is_a?(Integer) && v >= 0 && v <= MAX53 ? v : bad_value(v, "a Nat53 (an Integer from 0 to 2^53 - 1)", at)
     end
@@ -950,6 +986,14 @@ module Leanto
       return v if v.is_a?(Array) && v.all?(Integer) && (v.empty? || (v.min >= 0 && (v.max >> bits).zero?))
 
       list!(v, at) { |x| uint!(x, bits) }
+    end
+
+    def sints!(v, bits, at = nil)
+      low = -(1 << (bits - 1))
+      high = (1 << (bits - 1)) - 1
+      return v if v.is_a?(Array) && v.all?(Integer) && (v.empty? || (v.min >= low && v.max <= high))
+
+      list!(v, at) { |x| sint!(x, bits) }
     end
 
     # A list of values of the structure or union `cls`.
@@ -1420,6 +1464,20 @@ module Leanto
     # `UInt8`…`UInt64`, `USize`: like `Nat`, below `2^bits`.
     def uint_codec(bits) = UINT_CODECS.fetch(bits)
 
+    # `Int8`…`Int64`, `ISize`: a string of decimal digits, an optional `-`
+    # (never `-0`), in `[-2^(bits-1), 2^(bits-1)-1]`.
+    SINT_CODECS = [8, 16, 32, 64].to_h do |bits|
+      low = -(1 << (bits - 1))
+      high = (1 << (bits - 1)) - 1
+      [bits, Codec.shallow(->(v) { sint!(v, bits).to_s }, lambda { |j, path|
+        n = decode_big(j, path, "an Int#{bits}", true)
+        raise DecodeError.new(path, "#{n} is out of range for Int#{bits}") if n < low || n > high
+
+        n
+      })]
+    end
+    def sint_codec(bits) = SINT_CODECS.fetch(bits)
+
     # `List α` / `Array α`: a JSON array.
     def list_codec(a)
       Codec.shallow(
@@ -1674,6 +1732,13 @@ module Leanto
     def self.float_from_i16(n) = n.to_f
     def self.float_from_u8(n) = n.to_f
     def self.float_from_i8(n) = n.to_f
+
+    # the compiler's prim names for `IntN.toFloat` (`float_from_intN`); the
+    # generated calls reach the runtime by that name
+    def self.float_from_int8(n) = n.to_f
+    def self.float_from_int16(n) = n.to_f
+    def self.float_from_int32(n) = n.to_f
+    def self.float_from_int64(n) = n.to_f
 
     # `Float.toUInt8`…`Float.toUInt64`: truncate toward zero; `NaN` and
     # negative values become `0`; the range clamps to `2^bits - 1` (Lean's

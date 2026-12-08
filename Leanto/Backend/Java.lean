@@ -341,6 +341,7 @@ partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   match t with
   | .nat | .int => bigInt
   | .uint _ => if boxed then lang "Long" else return "long"
+  | .sint _ => if boxed then lang "Long" else return "long"
   | .bounded _ => if boxed then lang "Long" else return "long"
   | .float => if boxed then lang "Double" else return "double"
   | .bool => if boxed then lang "Boolean" else return "boolean"
@@ -429,6 +430,12 @@ def longLit (n : Nat) (bits : Nat) : String :=
   let n := n % 2 ^ bits
   if n < 2 ^ 63 then s!"{n}L" else s!"0x{hexDigits n}L"
 
+/-- A `long` literal holding the signed value `n` (already in
+`[-2^(bits-1), 2^(bits-1)-1]`). -/
+def sintLit (n : Int) (bits : Nat) : String :=
+  if bits == 64 && n == -9223372036854775808 then "Long.MIN_VALUE"
+  else s!"{n}L"
+
 def bigLit (n : Nat) : PM String := do
   let b ← bigInt
   match n with
@@ -477,7 +484,7 @@ partial def primitive (e : IR.Expr) : PM Bool := do
   match e with
   | .var n => return match (← get).locals[n]? with | some (_, boxed) => !boxed | none => true
   | .lit _ => return true
-  | .prim op _ => return (uintOp? op).isSome || op == "n53_lit" || op == "i53_lit" || op.startsWith "bool_" || op.endsWith "_eq"
+  | .prim op _ => return (uintOp? op).isSome || (Common.sintOp? op).isSome || op == "n53_lit" || op == "i53_lit" || op.startsWith "bool_" || op.endsWith "_eq"
       || op.endsWith "_lt" || op.endsWith "_le"
       || op == "option_is_some" || op == "option_is_none" || op == "list_is_empty"
       || op == "map_is_empty" || op == "map_contains" || op == "string_contains"
@@ -542,6 +549,7 @@ partial def exprP (e : IR.Expr) (ty : Option Ty) : PM (String × Nat) := do
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return (s!"{← rtJdk "Unit"}.UNIT", 19)
   | .lit (.float b) => return (s!"Double.longBitsToDouble({longLit b.toNat 64})", 20)
+  | .lit (.sint b n) => return (sintLit n b, 20)
   | .call f as =>
     -- a generic function's parameters at the expected result type: an
     -- argument that is a literal (`twice 3` at `List UInt8`) has no type of its own
@@ -637,6 +645,66 @@ partial def charOpnd (e : IR.Expr) (eq : Bool) : PM String := do
     return if l.startsWith "(int) " then (l.drop 6).toString else l
   | _ => if eq then unboxed e "int" .char else expr e 11 (some .char)
 
+/-- `sint<bits>_<op>` and the inter-width / uint-to-sint conversions: `long`
+values, sign-extended for the narrow widths (wrapped after every binary op).
+Java's `/` and `%` truncate like Lean; `Rt.sintDiv`/`sintMod` guard the by-0
+and `min / -1` cases; shifts move by the amount modulo the width; `to_nat`
+clamps negatives to 0; `of_nat`/`of_int` take the value modulo the width.
+`uint<bits>_to_sint<bits>` (`of_uint`) reinterprets the unsigned bits. -/
+partial def sintPrim (bits : Nat) (name : String) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+  let s := Ty.sint bits
+  let sue ← rt "sintSignExtend"
+  -- the runtime sign-extends the low `bits` bits; no inline casts (Error
+  -- Prone's `UnnecessaryParentheses` would flag the redundant parens on a
+  -- simple operand)
+  let wrap (v : String) : String := s!"{sue}({v}, {bits})"
+  let bop (o : String) (p : Nat) : PM String := match as with
+    | [a, b] => return wrap s!"{← expr a p s} {o} {← expr b (p + 1) s}"
+    | _ => return "?"
+  let shiftBy (b : IR.Expr) : PM String :=
+    match b with
+    | .lit (.sint _ k) => return toString (k % (bits : Int))
+    | _ => return s!"{← rt "sintShiftCount"}({← expr b 1 s}, {bits})"
+  match name, as with
+  | "add", _ => return some (← bop "+" 13, 13)
+  | "sub", _ => return some (← bop "-" 13, 13)
+  | "mul", _ => return some (← bop "*" 14, 14)
+  | "div", [a, b] => return some (wrap s!"{← rt "sintDiv"}({← args [a, b] [s, s]}, {bits})", 19)
+  | "mod", [a, b] => return some (wrap s!"{← rt "sintMod"}({← args [a, b] [s, s]}, {bits})", 19)
+  | "and", _ => return some (← bop "&" 7, 7)
+  | "or", _ => return some (← bop "|" 5, 5)
+  | "xor", _ => return some (← bop "^" 6, 6)
+  | "not", [a] => return some (wrap s!"~{← expr a 16 s}", 15)
+  | "neg", [a] => return some (wrap s!"-{← expr a 16 s}", 15)
+  | "abs", [a] => return some (wrap s!"{← rt "sintAbs"}({← expr a 1 s}, {bits})", 19)
+  | "shl", [a, b] => return some (wrap s!"{← expr a 15 s} << {← shiftBy b}", 15)
+  | "shr", [a, b] => return some (wrap s!"{← expr a 15 s} >> {← shiftBy b}", 15)
+  | "pow", [a, b] => return some (wrap s!"{← rt "sintPow"}({← expr a 1 s}, {← expr b 1 (some .nat)}, {bits})", 19)
+  | "eq", [a, b] => return some (s!"{← unboxed a "long" s} == {← unboxed b "long" s}", 8)
+  | "lt", [a, b] => return some (s!"{← unboxed a "long" s} < {← unboxed b "long" s}", 9)
+  | "le", [a, b] => return some (s!"{← unboxed a "long" s} <= {← unboxed b "long" s}", 9)
+  | "to_nat", [a] => return some (s!"{← bigInt}.valueOf({← rt "sintToNat"}({← expr a 1 s}, {bits}))", 19)
+  | "to_int", [a] => return some (s!"{← bigInt}.valueOf({← expr a 1 s})", 19)
+  | "to_uint", [a] =>
+    let x ← expr a 1 s
+    return some (if bits == 64 then (x, 19) else (s!"{x} & {mask bits}", 6))
+  | "of_nat", [a] => return some (s!"{← rt "sintOfNat"}({← expr a 1 (some .nat)}, {bits})", 19)
+  | "of_int", [a] => return some (s!"{← rt "sintOfInt"}({← expr a 1 (some .int)}, {bits})", 19)
+  | "of_bool", [a] => do
+    let x ← expr a 19 (some .bool)
+    return some (s!"{x} ? 1L : 0L", 3)
+  | "of_uint", [a] => return some (wrap (← expr a 1 (some (.uint bits))), 19)
+  | name', [a] =>
+    if name'.startsWith "to_sint" then
+      -- `sint<s>_to_sint<t>`: the argument is typed by its source width, but
+      -- all widths are `long` in Java, so any `.sint` works (truncation to the
+      -- target width `t`, in the name, happens below)
+      let toBits := (name'.drop 7).toNat!
+      let twrap : String → String := fun v => s!"{sue}({v}, {toBits})"
+      return some (twrap (← expr a 1 (some (.sint bits))), 19)
+    else return none
+  | _, _ => return none
+
 /-- `xs`, `start`, `stop` cover the whole array. -/
 partial def fullRange (xs a b : IR.Expr) : Bool :=
   match a, b with
@@ -653,6 +721,10 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
     return (s!"{← expr a 19 n}.compareTo({← expr b 1 n}) {o} 0", 10)
   if let some (bits, name) := uintOp? op then
     if let some r ← uintPrim bits name as then return r
+  -- the signed fixed-width primitives: `sint<bits>_<op>`, the inter-width
+  -- `sint<s>_to_sint<t>`, and the reinterpret `uint<bits>_to_sint<bits>`
+  if let some (bits, name) := Common.sintOpAny? op then
+    if let some r ← sintPrim bits name as then return r
   let elemTy : Option Ty := match ty with
     | some (.list t) | some (.array t) => some t
     | _ => none
@@ -680,6 +752,14 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "float_is_nan", [a] => return (s!"Double.isNaN({← expr a 1 (some .float)})", 19)
   | "float_is_inf", [a] => return (s!"Double.isInfinite({← expr a 1 (some .float)})", 19)
   | "float_is_finite", [a] => return (s!"Double.isFinite({← expr a 1 (some .float)})", 19)
+  | "float_to_int8", [x] => call "floatToInt8" [x] [.float]
+  | "float_to_int16", [x] => call "floatToInt16" [x] [.float]
+  | "float_to_int32", [x] => call "floatToInt32" [x] [.float]
+  | "float_to_int64", [x] => call "floatToInt64" [x] [.float]
+  | "float_from_int8", [x] => return (s!"(double){← expr x 1 (some (.sint 8))}", 19)
+  | "float_from_int16", [x] => return (s!"(double){← expr x 1 (some (.sint 16))}", 19)
+  | "float_from_int32", [x] => return (s!"(double){← expr x 1 (some (.sint 32))}", 19)
+  | "float_from_int64", [x] => return (s!"(double){← expr x 1 (some (.sint 64))}", 19)
   | "nat_eq", [a, b] | "int_eq", [a, b] => method a "equals" [b] [.nat, .nat]
   | "string_eq", [a, b] => method a "equals" [b]
   | "enum_eq", [a, b] => return (s!"{← expr a 10} == {← expr b 10}", 9)
@@ -1333,6 +1413,7 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
   | .nat => return s!"{← codecsRef}.NAT"
   | .int => return s!"{← codecsRef}.INT"
   | .uint b => return s!"{← codecsRef}.uint({b})"
+  | .sint b => return s!"{← codecsRef}.sint({b})"
   | .bounded false => return s!"{← codecsRef}.NAT53"
   | .bounded true => return s!"{← codecsRef}.INT53"
   | .bool => return s!"{← codecsRef}.BOOL"
@@ -1542,6 +1623,7 @@ partial def hostIn (what : String) (t : Ty) (r : Refine := .plain) (depth : Nat 
   | .uint b =>
     if b < 64 then return .fn fun e => s!"{rtc}inUInt({e}, {b}, {w what})"
     else return if boxed then .nonNull else .nothing
+  | .sint b => return .fn fun e => s!"{rtc}inSint({e}, {b}, {w what})"
   | .char => return .fn fun e => s!"{rtc}inChar({e}, {w what})"
   | .float => return .fn fun e => s!"{rtc}inFloat({e}, {w what})"
   | .bounded signed => return .fn fun e => s!"{rtc}in53({e}, {signed}, {w what})"

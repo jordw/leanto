@@ -264,6 +264,7 @@ them (`IR.Module.traitImpls`). -/
 
 private def traitMapKeyTypes : List Name :=
   [``Nat, ``Int, ``String, ``Char, ``Bool, ``UInt8, ``UInt16, ``UInt32, ``UInt64,
+   ``Int8, ``Int16, ``Int32, ``Int64, ``ISize,
    ``Leanto.Nat53, ``Leanto.Int53]
 
 /-- Is `inst : BEq k` equality by value? If not, return the instance to blame. -/

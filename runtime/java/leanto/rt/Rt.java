@@ -278,6 +278,21 @@ public final class Rt {
     return x;
   }
 
+  /** An {@code Int8}…{@code Int64}: a sign-extended long in [-2^(bits-1), 2^(bits-1)-1]. */
+  public static long inSint(long x, int bits, String what) {
+    long lo = bits == 64 ? Long.MIN_VALUE : -(1L << (bits - 1));
+    long hi = (1L << (bits - 1)) - 1;
+    if (x < lo || x > hi) throw notIn(what, x, "Int" + bits);
+    return x;
+  }
+
+  /** {@link #inSint(long, int, String)} of a boxed value. */
+  public static Long inSint(Long x, int bits, String what) {
+    if (x == null) throw isNull(what);
+    inSint(x.longValue(), bits, what);
+    return x;
+  }
+
   /** A {@code Char}: a Unicode scalar value (not a surrogate, at most U+10FFFF). */
   public static int inChar(int c, String what) {
     if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) {
@@ -1066,6 +1081,80 @@ public final class Rt {
     return a >= 0 ? n : n.add(BigInteger.ONE.shiftLeft(64));
   }
 
+  // IntN (as a sign-extended long)
+
+  /** The low `bits` bits of `v`, sign-extended back to a long. */
+  public static long sintSignExtend(long v, int bits) {
+    return switch (bits) {
+      case 8 -> (long) (byte) v;
+      case 16 -> (long) (short) v;
+      case 32 -> (long) (int) v;
+      default -> v;
+    };
+  }
+
+  /** `IntN` signed multiplication wrapping to the width. */
+  public static long sintMul(long a, long b, int bits) {
+    return sintSignExtend(a * b, bits);
+  }
+
+  /** `IntN` division (truncating, `BitVec.sdiv`): by zero is zero; `min / -1`
+   * wraps to `min` (Java throws on it for int64). */
+  public static long sintDiv(long a, long b, int bits) {
+    if (b == 0) return 0;
+    if (bits == 64 && a == Long.MIN_VALUE && b == -1) return Long.MIN_VALUE;
+    return a / b;
+  }
+
+  /** `IntN` modulo (`BitVec.srem`, sign of the dividend): modulo zero is the dividend. */
+  public static long sintMod(long a, long b, int bits) {
+    return b == 0 ? a : a % b;
+  }
+
+  /** `IntN.abs`: wraps at `min` (`-min` overflows to `min`). */
+  public static long sintAbs(long a, int bits) {
+    if (a < 0) return a == sintMin(bits) ? a : -a;
+    return a;
+  }
+
+  /** The minimum value of an `IntN`. */
+  public static long sintMin(int bits) {
+    return bits == 64 ? Long.MIN_VALUE : -(1L << (bits - 1));
+  }
+
+  /** `IntN` shift amount: `(amount smod bits)` made non-negative. */
+  public static long sintShiftCount(long a, int bits) {
+    long r = a % bits;
+    return r < 0 ? r + bits : r;
+  }
+
+  /** `IntN.pow`: wraps each multiply (the exponent is a Nat). */
+  public static long sintPow(long a, BigInteger n, int bits) {
+    long acc = 1, base = a;
+    BigInteger e = n;
+    while (e.signum() != 0) {
+      if (e.testBit(0)) acc = sintMul(acc, base, bits);
+      base = sintMul(base, base, bits);
+      e = e.shiftRight(1);
+    }
+    return acc;
+  }
+
+  /** `IntN.toNat`: negative values map to 0. */
+  public static long sintToNat(long a, int bits) {
+    return a < 0 ? 0 : a;
+  }
+
+  /** `IntN.ofNat`: the natural's value modulo the width, interpreted signed. */
+  public static long sintOfNat(BigInteger n, int bits) {
+    return sintSignExtend(n.longValue(), bits);
+  }
+
+  /** `IntN.ofInt`: the integer's value modulo the width, interpreted signed. */
+  public static long sintOfInt(BigInteger i, int bits) {
+    return sintSignExtend(i.longValue(), bits);
+  }
+
   // Lists
 
   /** `List.foldl f init xs`. */
@@ -1774,9 +1863,16 @@ public final class Rt {
    * {@code 0}; the range clamps to {@code ±2^(bits-1)}. */
   public static long floatToInt(double x, int bits) {
     if (Double.isNaN(x)) return 0;
+    if (bits == 64) {
+      // `Long.MAX` `(long)` casts beyond it are undefined; the representable
+      // double nearest above `Long.MAX` is exactly `2^63`
+      if (x >= (double) Long.MAX_VALUE) return Long.MAX_VALUE;
+      if (x < (double) Long.MIN_VALUE) return Long.MIN_VALUE;
+      return (long) x;
+    }
     long hi = 1L << (bits - 1);
-    if (x >= (double) hi) return bits == 64 ? Long.MAX_VALUE : hi - 1;
-    if (x < -(double) hi) return bits == 64 ? Long.MIN_VALUE : -hi;
+    if (x >= hi) return hi - 1;
+    if (x < -(double) hi) return -hi;
     return (long) x;
   }
 

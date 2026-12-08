@@ -23,6 +23,7 @@ PROBES: dict[str, Callable[[str], Callable[[], str]]] = {
     "natProbe": probe(F.nat_in_codec, F.nat_probe, F.nat_out_codec),
     "intProbe": probe(F.int_in_codec, F.int_probe, F.int_out_codec),
     "uintProbe": probe(F.u_in_codec, F.uint_probe, F.u_out_codec),
+    "sintProbe": probe(F.s_in_codec, F.sint_probe, F.s_out_codec),
     "optProbe": probe(F.opt_in_codec, F.opt_probe, F.opt_out_codec),
     "charProbe": probe(F.char_in_codec, F.char_probe, F.char_out_codec),
     "strProbe": probe(F.str_in_codec, F.str_probe, F.str_out_codec),

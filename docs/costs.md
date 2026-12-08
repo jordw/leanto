@@ -91,6 +91,7 @@ within the noise of the measurement.
 | `nat_pow`, `nat_repr`, `int_repr` | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | O(digits) | — | |
 | `n53_{add,sub,mul,div,mod,min,max,eq,lt,le,lit,of_nat,to_nat,to_i53}`, `i53_{add,sub,mul,div,mod,min,max,neg,eq,lt,le,lit,of_int,of_nat,to_int,to_n53}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `uint{8,16,32,64}_{add,sub,mul,div,mod,and,or,xor,shl,shr,not,eq,lt,le,to_nat,of_nat}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
+| `{neg,abs,pow,of_int,of_uint,of_bool,to_int,to_uint}` (the names the signed fixed-width printers match on; the arithmetic and comparison ops are those of the `uint{8,16,32,64}_…` row above) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `float_{add,sub,mul,div,neg,eq,lt,le,is_nan,is_inf,is_finite,floor,ceil,round,abs,min,max,sqrt}`, `float_of_bits`, `float_to_bits`, `float_from_uint{8,16,32,64}`, `float_from_int{8,16,32,64}` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `float_pow` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `float_of_nat`, `float_of_int` | O(1) on a word, O(digits) on a big one | the same | the same | the same | the same | the same | the same | — | |

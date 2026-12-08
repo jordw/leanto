@@ -120,7 +120,7 @@ def rt (f : String) : PM String := do
 partial def atomic (t : String) : Bool := !(t.any fun c => c == ' ')
 
 partial def ty : Ty → PM String
-  | .nat | .int | .uint _ => return "bigint"
+  | .nat | .int | .uint _ | .sint _ => return "bigint"
   | .bounded _ => return "number"
   | .float => return "number"
   | .bool => return "boolean"
@@ -243,7 +243,7 @@ mutual
 share: of the declared fields only. -/
 partial def hashExpr (t : Ty) (v : String) : PM String := do
   match t with
-  | .nat | .int | .uint _ => return s!"{← rt "hashBig"}({v})"
+  | .nat | .int | .uint _ | .sint _ => return s!"{← rt "hashBig"}({v})"
   | .bounded _ | .index => return s!"({v} | 0)"
   | .bool => return s!"({v} ? 1 : 0)"
   | .string | .char | .strBuf => return s!"{← rt "hashStr"}({v})"
@@ -264,7 +264,7 @@ partial def hashExpr (t : Ty) (v : String) : PM String := do
 declared fields only. -/
 partial def eqExpr (t : Ty) (a b : String) : PM String := do
   match t with
-  | .nat | .int | .uint _ | .bounded _ | .index | .bool | .string | .char | .strBuf | .unit =>
+  | .nat | .int | .uint _ | .sint _ | .bounded _ | .index | .bool | .string | .char | .strBuf | .unit =>
     return s!"{a} === {b}"
   | .option x =>
     let inner ← if x.nullable then eqExpr x s!"{a}.some" s!"{b}.some" else eqExpr x a b
@@ -335,6 +335,7 @@ partial def checkStmt (t : Ty) (v p f : String) : PM (Option String) := do
   | .nat => return some s!"{← rt "ckNat"}({v}, {pf});"
   | .int => return some s!"{← rt "ckInt"}({v}, {pf});"
   | .uint b => return some s!"{← rt "ckUint"}({b}, {v}, {pf});"
+  | .sint b => return some s!"{← rt "ckSint"}({b}, {v}, {pf});"
   | .bounded s => return some s!"{← rt "ckN53"}({v}, {s}, {pf});"
   | .bool => return some s!"{← rt "ckBool"}({v}, {pf});"
   | .float => return some s!"{← rt "ckFloat"}({v}, {pf});"
@@ -523,6 +524,7 @@ partial def exprP : IR.Expr → PM (String × Nat)
   | .lit (.bool b) => return (toString b, 20)
   | .lit .unit => return ("undefined", 20)
   | .lit (.float b) => return (s!"{← rt "floatFromBits"}({b.toNat}n)", 20)
+  | .lit (.sint _ n) => return (s!"{n}n", 20)
   | .call f as => return (s!"{← useSymbol f}({← args as})", 19)
   | .apply f as => return (s!"{← expr f 19}({← args as})", 19)
   | .field e f => return (s!"{← expr e 19}.{fieldId f}", 19)
@@ -621,6 +623,53 @@ partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × N
   | "of_nat", [a] => return some (wrap (← expr a 1), 19)
   | _, _ => return none
 
+/-- `sint<bits>_<op>` and the inter-width / uint-to-sint conversions: `bigint`
+arithmetic wrapped with `BigInt.asIntN` (JS bigint is arbitrary precision, so
+wraparound and the `min / -1` division overflow are explicit; JS bigint `/`
+truncates and `%` keeps the dividend's sign). `/` `%` by 0 need the
+`rt.sintDiv`/`sintMod` guards; shifts move by the amount modulo the width;
+`to_nat` clamps negatives to 0; `of_nat`/`of_int` take the value modulo the
+width. `uint<bits>_to_sint<bits>` (`of_uint`) reinterprets the unsigned bits. -/
+partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+  let some (bits, name) := Common.sintOpAny? op | return none
+  let wrap (e : String) := s!"BigInt.asIntN({bits}, {e})"
+  let bin (o : String) (_p : Nat) : PM String := match as with
+    | [a, b] => return s!"{← expr a 11} {o} {← expr b 12}"
+    | _ => return "?"
+  let shiftBy (b : IR.Expr) : PM String := match b with
+    | .lit (.sint _ k) => return s!"{k % (bits : Int)}n"
+    | _ => return s!"{← rt "sintShift"}({← expr b 1}, {bits})"
+  match name, as with
+  | "add", _ => return some (wrap (← bin "+" 11), 19)
+  | "sub", _ => return some (wrap (← bin "-" 11), 19)
+  | "mul", _ => return some (wrap (← bin "*" 12), 19)
+  | "div", [a, b] => return some (wrap s!"{← rt "sintDiv"}({← args [a, b]})", 19)
+  | "mod", [a, b] => return some (wrap s!"{← rt "sintMod"}({← args [a, b]})", 19)
+  | "and", _ => return some (wrap (← bin "&" 7), 7)
+  | "or", _ => return some (wrap (← bin "|" 5), 5)
+  | "xor", _ => return some (wrap (← bin "^" 6), 6)
+  | "shl", [a, b] => return some (wrap s!"{← expr a 10} << {← shiftBy b}", 19)
+  | "shr", [a, b] => return some (wrap s!"{← expr a 10} >> {← shiftBy b}", 19)
+  | "not", [a] => return some (wrap s!"~{← expr a 15}", 19)
+  | "neg", [a] => return some (wrap s!"-{negOpnd (← expr a 15)}", 19)
+  | "abs", [a] => return some (wrap s!"{← rt "sintAbs"}({← args [a]})", 19)
+  | "pow", [a, b] => return some (s!"{← rt "sintPow"}({bits}, {← args [a, b]})", 19)
+  | "eq", _ => return some (← bin "===" 8, 8)
+  | "lt", _ => return some (← bin "<" 9, 9)
+  | "le", _ => return some (← bin "<=" 9, 9)
+  | "to_nat", [a] => return some (s!"{← rt "sintToNat"}({← expr a 1})", 19)
+  | "to_int", [a] => return some (← exprP a)
+  | "to_uint", [a] => return some (s!"BigInt.asUintN({bits}, {← expr a 1})", 19)
+  | "of_nat", [a] | "of_uint", [a] => return some (wrap (← expr a 1), 19)
+  | "of_int", [a] => return some (wrap (← expr a 1), 19)
+  | "of_bool", [a] => return some (s!"{← expr a 15} ? 1n : 0n", 19)
+  | name', [a] =>
+    if name'.startsWith "to_sint" then
+      -- `sint<s>_to_sint<t>`: truncate to the target width `t` (in the name)
+      return some (s!"BigInt.asIntN({(name'.drop 7).toNat!}, {← expr a 1})", 19)
+    else return none
+  | _, _ => return none
+
 /-- The operand of a unary minus: `-(-a)`, never `--a` (in JS a
 pre-decrement). -/
 partial def negOpnd (s : String) : String := if s.startsWith "-" then s!"({s})" else s
@@ -643,6 +692,8 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   -- fixed width: `uint<bits>_<op>`
   if op.startsWith "uint" then
     if let some r ← uintPrim op as then return r
+  -- the signed fixed-width primitives
+  if let some r ← sintPrim op as then return r
   match op, as with
   | "bool_not", [.prim "enum_eq" [a, b]] => return (s!"{← expr a 9} !== {← expr b 9}", 8)
   | "bool_not", [a] => return (s!"!{← expr a 15}", 15)
