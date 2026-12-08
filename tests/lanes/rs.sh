@@ -55,5 +55,11 @@ fi
 for d in "$S/gen/borrow_val" "$S/gen/borrow_ref"; do
   (cd "$d" && cargo clippy -q --offline -- -D warnings) || { echo "rust: generated crate under $d fails clippy"; exit 1; }
 done
+# the Float/IntN examples (Examples/Money.lean, Examples/Validators.lean)
+# compile and lint clean under both ABIs too: by-value (money_val,
+# validators_val) and --borrow-params (money_ref, validators_ref)
+for d in "$S/gen/money_val" "$S/gen/money_ref" "$S/gen/validators_val" "$S/gen/validators_ref"; do
+  (cd "$d" && cargo clippy -q --offline -- -D warnings) || { echo "rust: generated Examples crate under $d fails clippy"; exit 1; }
+done
 step "rust: cargo test"
 rs "cargo test -q --locked"

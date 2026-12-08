@@ -110,6 +110,13 @@ if has_lane rs; then
   # and that only --borrow-params emits `&T`/`&str`)
   gen_job Fixtures.BorrowRegress 0 "" "" gen Fixtures.BorrowRegress --to rs --out "$g/borrow_val"
   gen_job Fixtures.BorrowRegress 0 "" "" gen Fixtures.BorrowRegress --to rs --out "$g/borrow_ref" --borrow-params
+  # the Float/IntN examples (Examples/Money.lean, Examples/Validators.lean)
+  # also compile and lint clean under both read-only-parameter ABIs: the
+  # by-value default and --borrow-params (tests/lanes/rs.sh lints them)
+  gen_job Examples.Money 0 "" "" gen Examples.Money --to rs --out "$g/money_val"
+  gen_job Examples.Money 0 "" "" gen Examples.Money --to rs --out "$g/money_ref" --borrow-params
+  gen_job Examples.Validators 0 "" "" gen Examples.Validators --to rs --out "$g/validators_val"
+  gen_job Examples.Validators 0 "" "" gen Examples.Validators --to rs --out "$g/validators_ref" --borrow-params
 fi
 gen_run
 while IFS=$'\t' read -r code cmd; do
