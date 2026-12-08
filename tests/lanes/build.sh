@@ -78,6 +78,8 @@ gen_job Fixtures.Unsupported 1 "" "$e/Unsupported.txt" dump-ir Fixtures.Unsuppor
 # located errors; --no-codecs generates the rest
 gen_job Fixtures.CodecUnsupported 1 "" "$e/CodecUnsupported.txt" gen Fixtures.CodecUnsupported --to ts --out "$S/cu"
 gen_job Fixtures.CodecUnsupported 0 "" "" gen Fixtures.CodecUnsupported --to ts --out "$S/cu" --no-codecs
+# ordered maps refused (`Std.TreeMap` keys, comparators, values; docs/design.md §3.3.1)
+gen_job Fixtures.OrderedMapUnsupported 1 "" "$e/OrderedMapUnsupported.txt" dump-ir Fixtures.OrderedMapUnsupported
 # two modules that get one file in some languages (Fixtures/ModuleClash.lean)
 for l in ts rb py go java rs; do
   # Rust opts in to &-borrowed read-only parameters (the default is by value)
@@ -126,7 +128,7 @@ while IFS=$'\t' read -r code cmd; do
 done < "$S/batch/Fixtures_ModuleClash_Root.got" > "$e/ModuleClash.txt"
 
 step "snapshots (located errors), vectors (tests/vectors/SHA256SUMS)"
-for f in Unsupported CodecUnsupported ModuleClash; do check "$e/$f.txt" "tests/errors/$f.txt"; done
+for f in Unsupported CodecUnsupported ModuleClash OrderedMapUnsupported; do check "$e/$f.txt" "tests/errors/$f.txt"; done
 has_lane py && check "$e/PyClash.txt" tests/errors/PyClash.txt
 has_lane go && check "$e/GoNames.txt" tests/errors/GoNames.txt
 (cd tests/vectors && export LC_ALL=C && sha256sum *.json) > "$S/SHA256SUMS"
