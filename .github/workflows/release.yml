@@ -175,6 +175,10 @@ jobs:
     if: github.ref_type == 'tag'
     needs: [publish]
     runs-on: ubuntu-latest
+    # must match the Environment name in the npm Trusted Publisher
+    # ( jordw/leanto, release.yml, npm ); without it the OIDC token
+    # carries no environment claim and npm rejects the publish.
+    environment: npm
     permissions:
       contents: read
       # npm provenance + Trusted Publishing: the OIDC token both signs the
