@@ -137,6 +137,12 @@ what host code sees:
   reproduces Lean in TypeScript, Ruby, Java, Go, Python and Rust — with the
   two Float tasks added since, 164 of 164 runnable tasks behaviour-correct
   (167/170 lowered; corpus/REPORT.md).
+- Rust: `Float.sqrt` of a negative number returned the NaN with its sign bit
+  set on x86-64 (0xfff8000000000000), not Lean's one NaN
+  (0x7ff8000000000000): the optimiser had removed the NaN check around
+  `sqrt`, so the hardware's default NaN came out (aarch64's is positive, so
+  it did not show there). The check now tests the bits; regression:
+  `Fixtures/Replay/Float.lean` and `tests/rs/tests/float_nan.rs`.
 
 ## [0.4.0] - 2026-12-07
 

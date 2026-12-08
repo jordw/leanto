@@ -7,6 +7,34 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Rust's `Float.sqrt` of a negative number gave the x86-64 default NaN,
+  not Lean's NaN: the NaN check around `sqrt` was optimised away (2026-12-08).**
+  The fuzzer's `floatProbe` failed on x86-64 CI only: `sqrt` of a negative
+  input came out as 0xfff8000000000000, Lean's answer is 0x7ff8000000000000.
+  `sqrtsd` of a negative number returns the "default NaN", whose sign bit is
+  set on x86-64. The runtime normalised it with `canon`, which tested
+  `r.is_nan()` and returned the constant. For `sqrt`, rustc 1.99 (LLVM, at
+  opt-level 1 and 3) removed that branch: the x86-64 assembly of
+  `fixtures::rt::float_sqrt` was a bare `sqrtsd %xmm0,%xmm0; retq`, and the
+  fuzz driver's `float_probe` stored that result straight into its `sqrt`
+  field. A constant argument was not affected (`case% sqrt (-1.0)` passes:
+  the compiler folds it), which is why the replayed cases passed. The other
+  Rust `canon` sites kept their NaN test in the x86-64 asm (`add`, `sub`,
+  `mul`, `div`, `neg`, `abs`, `floor`, `ceil`, `round`, `pow`, and `min`/`max`
+  by their own branches); the same minimal `canon` shape compiled to a bare
+  `fsqrt` on aarch64 too, but there the default NaN is positive, so
+  it did not show. Only x86-64 CI sees it, and the fuzz lane is where.
+  The fix: `canon` tests the bits (`(bits & 0x7fff…) > 0x7ff0…`), an
+  integer compare the optimiser keeps (checked in the x86-64 and aarch64 asm
+  at opt-level 1 and 3). Regression: `Fixtures/Replay/Float.lean` (literal
+  cases, all six languages) and `tests/rs/tests/float_nan.rs` (runtime values
+  read from `tests/vectors/floatnan.json`, Lean's results). Audit: Go's
+  `floatCanon` keeps its NaN branch on amd64 (`SQRTSD`, `UCOMISD` with
+  `JPC`, then the constant); Java's `canonNaN`, TypeScript's `canon`, Python's
+  `_canon` and Ruby's `canon` are NaN checks returning a constant
+  (`Double.NaN`, `math.nan`, `Float::NAN` all have bits 0x7ff8…), and their
+  `toBits` encodings are raw, so each relies on its operations' check; no
+  change, as CI's other five languages passed the same fuzz cases on x86-64.
 - **`bin/dev`'s Lake cache volume broke CI and the release, and was not
   needed: removed (2026-12-08).** Since 7eaad9fcb, `bin/dev` mounted a
   named volume over `/work/.lake` and `/work/dev/.lake`, so Lake's output
