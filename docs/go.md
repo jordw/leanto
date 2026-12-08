@@ -53,6 +53,7 @@ Lean source. Values are what you would write by hand:
 | `Except ε α` | `rt.Except[E, A]` | `rt.Ok[E](v)`, `rt.Err[A](e)`; `IsOk()`, `Value()`, `Err()` |
 | `List α`, `Array α` | `[]A` | never written by generated code ([below](#slices-shared-never-written)) |
 | `Std.HashMap κ ν`, `Std.HashSet κ` | `rt.HashMap[K, V]`, `rt.HashMap[K, rt.Unit]` | persistent ([below](#maps)) |
+| `Std.TreeMap κ ν`, `Std.TreeSet κ` | `rt.TreeMap[K, V]`, `rt.TreeMap[K, rt.Unit]` | persistent, in key order (`rt.TreeEmpty`, `rt.TreeOfEntries`); design §3.3.1 |
 | `α → β` | `func(A) B` | |
 | `Unit` | `rt.Unit` | |
 

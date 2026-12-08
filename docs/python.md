@@ -56,6 +56,7 @@ to the Lean source. Values are what you would write by hand:
 | `List α`, `Array α` | `tuple[A, ...]` | a tuple, never a `list` ([below](#tuples-not-lists)) |
 | `Std.HashMap κ ν` | `Mapping[K, V]` | pass a `dict`; you get back an `rt.PMap` ([below](#maps)) |
 | `Std.HashSet κ` | `Mapping[K, None]` | `k in s`; pass `dict.fromkeys(keys)` |
+| `Std.TreeMap κ ν`, `Std.TreeSet κ` | `rt.TreeMap[K, V]`, `rt.TreeMap[K, None]` | a persistent map in key order (design §3.3.1); pass one from `rt.tree_map_of` or a codec, not a `dict` |
 | `α → β` | `Callable[[A], B]` | |
 | `Unit` | `None` | |
 
@@ -207,6 +208,8 @@ The format is [design.md §3.5](design.md), the same in every language:
 | `List α`, `Array α`, `α × β` | an array |
 | `Std.HashMap κ ν` | an array of `[key, value]` pairs, sorted by the key's JSON text: `[["1",…],["10",…],["2",…]]` |
 | `Std.HashSet κ` | an array of keys, sorted likewise |
+| `Std.TreeMap κ ν` | an array of `[key, value]` pairs in key order (strictly increasing keys are required on decode) |
+| `Std.TreeSet κ` | an array of keys in key order |
 
 Lean writes the same JSON with `deriving Leanto.EncodeJson`, character for
 character, which is what the codecs are tested against. Hand-written input

@@ -61,6 +61,7 @@ Values are what you would write by hand:
 | `Except ε α` | `Leanto::Rt::Ok.new(value:)` / `Leanto::Rt::Err.new(error:)` | `case r in Leanto::Rt::Ok(value:)` |
 | `List α`, `Array α` | `Array` | results are frozen |
 | `Std.HashMap κ ν`, `Std.HashSet κ` | pass a `Hash`; get a `Leanto::Rt::PMap` back | [Maps](#maps-pmap) |
+| `Std.TreeMap κ ν`, `Std.TreeSet κ` | a `Leanto::Rt::TreeMap` (persistent, in key order; not a `Hash`) | design §3.3.1 |
 | `α → β` | a lambda (anything with `call`) | its results are checked |
 | `Unit` | `nil` | |
 

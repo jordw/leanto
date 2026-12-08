@@ -18,7 +18,22 @@ hit the first item below.
   DecidableEq`: a hand-written `BEq` on a key type is rejected, wherever the
   table lives, since generated maps compare keys field by field); and `toList`/`keys`/`values` are allowed when the result only
   reaches order-blind code (`HashSet.ofList (s.toList.map f)`, `any`,
-  `length`). Otherwise keep a list of the keys next to the map.
+  `length`). Otherwise keep a list of the keys next to the map, or use
+  `Std.TreeMap`/`Std.TreeSet` (below), which iterate in key order in every
+  language: when you need to iterate a map in a deterministic order, use
+  one.
+- **Ordered maps (`Std.TreeMap`, `Std.TreeSet`) beyond the v1 subset**
+  (docs/design.md §3.3.1; each is a located error that names it). The
+  keys are `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`, compared by
+  the builtin `compare` (the default comparator only): a comparator written
+  by hand, `lexOrd`, a user `Ord` instance or `deriving Ord` is refused, and
+  so are pair, `Option`, `List` and structure keys (Lean has no default `Ord`
+  for pairs; the others come later). Not yet: `get!`/`m[k]!` (use `getD` or
+  `get?`), `==`, `union`, `inter`, `diff`, `map`, `alter`, `modify`,
+  `insertIfNew`, `insertMany`, `minEntry?`, `maxEntry?`, `toArray` and
+  `keysArray`. A map whose values are `Option`s or `Unit` is refused too
+  (`TreeMap String (Option Nat)`): the value `none` and the absent key share
+  a representation in the generated code.
 - **`IO` and `partial` definitions**, on purpose: effects belong in your
   app, and leanto proves nothing about a `partial` function. `Float`
   (IEEE-754 binary64) is supported, exactly as Lean's, on the edges (NaN,

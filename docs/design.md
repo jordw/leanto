@@ -331,10 +331,12 @@ Rules:
 | `match` | `switch` on tag | `match` / `case ShapeCircle(r=r)` (`if xs`/`is None` for List/Option) | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` | `match` |
 | function values | arrow functions | `Callable` | lambdas | `java.util.function.Function` / `leanto.rt.Fn3`… | `func` values | `Arc<dyn Fn + Send + Sync>`; plain closures for `map`/`fold`/… |
 
-### 3.3.1 Ordered maps: `Std.TreeMap` and `Std.TreeSet` (designed 2026-12-08)
+### 3.3.1 Ordered maps: `Std.TreeMap` and `Std.TreeSet` (2026-12-08)
 
-Status: design, not yet implemented (docs/findings.md, same date). The
-`HashMap` mapping above cannot iterate in Lean's order (§3.4); `TreeMap`
+Status: implemented in all six languages (2026-12-08; the test inputs are
+Fixtures/OrderedMap.lean and Fixtures/Replay/OrderedMap.lean, the refusals
+Fixtures/OrderedMapUnsupported.lean; docs/findings.md has what was learned).
+The `HashMap` mapping above cannot iterate in Lean's order (§3.4); `TreeMap`
 can, because its order is part of its definition: the keys' `compare`.
 
 **Lean 4.36 facts** (checked with `#check` and `#eval`). `Std.TreeMap α β cmp`
@@ -356,15 +358,17 @@ that exist: `insert`, `erase`, `get?`, `m[k]?`, `m[k]!`, `getD`, `contains`,
 `ToJson` instance.
 
 **Supported in v1**; anything else is a located error that names it:
-`∅`/`empty`, `insert`, `erase`, `get?`/`m[k]?`, `get!`/`m[k]!` (panics as
-the `HashMap` accessors do), `getD`, `contains`/`∈`, `size`, `isEmpty`,
+`∅`/`empty`, `insert`, `erase`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `size`, `isEmpty`,
 `toList`, `keys`, `values` (maps), `toList`/`toArray` (sets), `foldl`, `for`
 over entries (`for (k, v) in m`) and over set elements, `ofList`/`ofArray`,
 `minKey?`/`maxKey?` (maps), `min?`/`max?` (sets), `filter`, `any`, `all`.
-`==` (`TreeMap.beq`) is in v1 only for scalar value types (below); it is the
-last item, and is left out of the release if it is not finished. Not in v1:
+`get!`/`m[k]!` is rejected in v1: its panic text is Lean's library text, which
+leanto would have to copy (§3.4), and `getD` is the total form.
+Not in v1: `==` (`TreeMap.beq`; a later step, for scalar values first),
 `union`, `inter`, `diff`, `map`, `alter`, `modify`, `insertIfNew`,
-`insertMany`, `minEntry?`, `maxEntry?`, `keysArray`.
+`insertMany`, `minEntry?`, `maxEntry?`, `keysArray`, `toArray`, `get!`.
+A map whose values are `Option`s or `Unit` is refused (a `none` value and an
+absent key share the representation in TypeScript, Python and Ruby).
 
 **Key types in v1**: `Nat`, `Int`, `String`, `Char`, `Bool`, `UInt8`,
 `UInt16`, `UInt32`, `UInt64`, with the comparator `@compare K inst` where
@@ -433,7 +437,7 @@ array of keys). The encoded text of a map is therefore determined by its
 contents, as for `HashMap`, and `toList` agrees with it. Decoders require
 the keys to be strictly increasing: a repeated or out-of-order key is
 rejected with a `DecodeError` at its path (`$[3]: keys must be strictly
-increasing: 2 follows 5`). Lean's `EncodeJson`/`DecodeJson` for the two
+increasing: this key is not after the one before it`). Lean's `EncodeJson`/`DecodeJson` for the two
 types (Leanto/Json.lean, JsonDecode.lean) do the same, so the vectors check
 it.
 

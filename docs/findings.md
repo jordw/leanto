@@ -7,6 +7,38 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Ordered maps (`Std.TreeMap`, `Std.TreeSet`): implemented (2026-12-08).**
+  The design above, built in all six languages (docs/design.md §3.3.1):
+  `Ty.tmap`, `tmap_*` primitives (Leanto/Lower/Prims.lean `orderedPrims`,
+  `lowerOrderedPrim`), a persistent AVL tree per runtime (`treeMapOf`,
+  `TreeMap` in Java, `rt::TreeMap` in Rust, `rt.TreeMap` in Go, …), and the
+  key-ordered JSON with strictly increasing keys on decode (Lean's
+  `EncodeJson`/`DecodeJson` too). Things learned on the way:
+  - `Std.TreeMap` has no default `Ord` for pairs (`Ord (Nat × Nat)` fails
+    to synthesize), and a user's `TreeMap (Nat × Nat) V` without an explicit
+    comparator is a Lean elaboration error, not a leanto one; a `#guard_msgs`
+    for pair keys must give `lexOrd.compare`.
+  - The comparator is an `autoParam (α → α → Ordering) _` in an explicit
+    `ofList cmp` argument, not a bare function type: the skip test must strip
+    `autoParam` (Expr.lean `lowerOrderedPrim`).
+  - Lowering reached the library definitions of `TreeMap.size` and friends
+    (`unsupported type β k`, from `DTreeMap`'s dependent value type): every
+    operation is a primitive, and a `for` loop over a map lowers to a loop over
+    `toList` (Do.lean `classifyCollection`).
+  - `m[k]!` lowers to `Std.TreeMap.get!`, which is not a primitive: rejected in
+    v1 (its panic text is Lean's library text, which leanto would have to copy).
+  - Lean's `TreeMap` values that are `Option` or `Unit` share a `null` with
+    the absent key in TypeScript, Python and Ruby, so they are refused.
+  - Rust: `clippy::redundant_clone` in the runtime's own tree code counts
+    against tests/rs/redundant-clones (two `left.clone().expect(…)`: a move).
+  - Java: `TreeMap.get` returns `V` or `null`, and a Lean `Option` is
+    `Optional`, so `tmap_get`/`min_key`/`max_key` wrap `Optional.ofNullable`.
+  Open: `==` (`TreeMap.beq`), `union`/`inter`/`diff`, `alter`/`modify`,
+  `insertIfNew`, `insertMany`, `toArray`, `keysArray`, `get!`, pair/option/list
+  keys (each needs its Lean order tested before a host copies it), and
+  performance: the tree is O(log n) per update as Lean is, but its constants
+  are not measured yet (`tests/perf`, `Fixtures/Perf.lean`, not added).
+
 - **Ordered maps (`Std.TreeMap`, `Std.TreeSet`): design (2026-12-08).**
   The fix for the iteration-order gap in docs/limitations.md. Checked in Lean
   4.36 (`lean` in the dev image, scratch files outside the repository):
