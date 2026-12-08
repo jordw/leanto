@@ -181,7 +181,8 @@ The snapshot is read from the generated code, not from the Core IR: the Rust
 ABI is chosen by the backend, so only the text it emits shows it. Each
 language's tool prints its declarations where one does so exactly: `tsc
 --declaration` (TypeScript), `javac -Xprint` (Java), the RBS signatures the
-generator writes (Ruby). `tests/abi-print/` has the printers for the rest:
+generator writes with Ruby's `Method#parameters` for the parameter names
+(Ruby, since RBS has none). `tests/abi-print/` has the printers for the rest:
 Python (its syntax tree), Go (`go/parser`, the exported declarations) and
 Rust (`rs.awk`, the `pub` items). `tests/abi.sh` runs them over the trees the
 build lane generates (`leanto gen <Module> --to <lang>`, one per module and

@@ -18,11 +18,13 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   a reviewed diff. The snapshot is read from generated code, not the Core IR,
   because the backend chooses the Rust ABI. Its extraction uses each
   language's printer where one is exact (`tsc --declaration`, `javac
-  -Xprint`, the RBS the generator writes) and small printers elsewhere. Two
+  -Xprint`, the RBS the generator writes) and small printers elsewhere. Three
   things the first draft got wrong: `javac -Xprint` wraps long declarations
-  onto continuation lines, and `tsc`'s declarations keep docstrings that cite
+  onto continuation lines; `tsc`'s declarations keep docstrings that cite
   Lean's line numbers, so an edit above a function changed its snapshot until
-  comments were removed. Not covered: the runtimes, the `Lean` helper modules
+  comments were removed; and the RBS the generator writes has no parameter
+  names, so a renamed Ruby parameter did not show until the names came from
+  Ruby's `Method#parameters` on the loaded module. Not covered: the runtimes, the `Lean` helper modules
   (`lean`, `Lean`), and any module beyond the four. Open: the generated Rust
   crate exposes `pub mod lean` and `pub mod rt` (`src/lib.rs`), so those are
   public to host code though outside the snapshot; whether that is intended is
