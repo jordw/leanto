@@ -22,3 +22,8 @@ module Examples
     def self.line_item_codec: () -> ::Leanto::Rt::Codec[::Examples::Cart::LineItem]
   end
 end
+# Method#parameters, from the loaded module:
+line_item_codec()
+subtotal(req items)
+tier_codec()
+tier_pct(req tier)

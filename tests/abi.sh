@@ -16,7 +16,8 @@
 # of its language where one prints them exactly:
 #   ts        tsc --declaration (the .d.ts of the module's files)
 #   java      javac -Xprint (the public members, without comments)
-#   rb        the RBS signatures the generator writes (sig/examples/*.rbs)
+#   rb        the RBS signatures the generator writes (sig/examples/*.rbs), and
+#             the parameter names from Ruby's Method#parameters (RBS has none)
 # and from the small printers in tests/abi-print/ elsewhere: py (the syntax
 # tree: __all__, public names, signatures, annotated fields), go (go/parser: the
 # exported declarations), rs (rs.awk: pub items, pub struct/enum bodies, impl
@@ -89,15 +90,35 @@ java_decls() {
   done
 }
 
+# rb_decls <tree> <Module> <file>...: the RBS signatures, then the module's
+# public singleton methods with their parameters' kinds and names: RBS carries
+# no parameter names, and Ruby's own Method#parameters reads them from the
+# loaded module
+rb_decls() {
+  tree="$1"; mod="$2"; shift 2
+  cat "$@"
+  echo "# Method#parameters, from the loaded module:"
+  for f in "$@"; do
+    rel="${f#"$tree"/sig/}"
+    ruby -I "$tree" -e '
+      require ARGV[0]
+      mod = Object.const_get(ARGV[1])
+      mod.singleton_methods(false).sort.each do |name|
+        params = mod.method(name).parameters.map { |kind, pname| "#{kind} #{pname}" }
+        puts "#{name}(#{params.join(", ")})"
+      end' "${rel%.rbs}" "$(echo "$mod" | sed 's/\./::/g')"
+  done
+}
+
 # print_module <tree> <lang dir> <Module>: the declarations of the module in
 # that language, to stdout
 print_module() {
   files="$(module_files "$1" "$2" "$3")"
   set -- "$1" "$2" "$3" $files
-  tree="$1"; lang="$2"; shift 3
+  tree="$1"; lang="$2"; mod="$3"; shift 3
   case "$lang" in
     ts) ts_decls "$tree" "$@" ;;
-    rb) cat "$@" ;;
+    rb) rb_decls "$tree" "$mod" "$@" ;;
     py) for f in "$@"; do python "$here/abi-print/py.py" "$f"; done ;;
     java) java_decls "$tree" "$@" ;;
     go) [ -x "$scratch/abi-go" ] || go build -o "$scratch/abi-go" "$here/abi-print/go.go"

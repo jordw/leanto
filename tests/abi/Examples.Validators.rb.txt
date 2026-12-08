@@ -51,3 +51,28 @@ module Examples
     def self.frame_valid: (::Integer, ::Integer, ::String) -> bool
   end
 end
+# Method#parameters, from the loaded module:
+acc_i64(req a, req x)
+byte_checksum(req payload)
+digit_char(req d)
+digit_i64(req c)
+digit_val(req c)
+fits_i16(req v)
+fits_i32(req v)
+fits_i8(req v)
+float_to_i32(req x)
+frame_valid(req count, req checksum, req payload)
+iban_check_digits(req country, req bban)
+iban_valid(req s)
+iban_value(req c)
+luhn_check_digit(req s)
+luhn_double(req d)
+luhn_sum(req x, req x2)
+luhn_valid(req s)
+mod97(req cs)
+normalize(req s)
+parse_i16(req s)
+parse_i32(req s)
+parse_i8(req s)
+parse_int64(req s)
+wire_count(req payload)

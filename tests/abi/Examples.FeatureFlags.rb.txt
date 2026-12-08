@@ -9,3 +9,7 @@ module Examples
     def self.in_rollout: (::String, ::String, ::Integer) -> bool
   end
 end
+# Method#parameters, from the loaded module:
+bucket(req flag, req user_id)
+fnv1a(req bytes)
+in_rollout(req flag, req user_id, req percent)
