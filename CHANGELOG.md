@@ -29,30 +29,13 @@ version's section, at release.
 Regenerate your code and review the diff (see Versioning); these change
 what host code sees:
 
-- Rust read-only-parameter borrowing is now **opt-in** and IR-visible.
-  `leanto gen --to rs` emits every parameter by value (leanto's own calling
-  convention, exactly the ABI before borrowing was introduced); a host that
-  wants it passes `--borrow-params`, which emits a read-only parameter as a
-  reference (`&T`; `&str` for a `String`) the way `Rust.borrowedParams`
-  decides. The decision is made once, in `Backend/Rust.generate` (its `borrow`
-  flag), and carried in `Ctx.borrowed`/`refParams`/`refLocals` to the printer:
-  no parameter is `&`-borrowed unless the flag is set. The repository's own
-  Rust tests and host code opt in (`tests/lanes/gen.sh`, `build.sh`,
-  `apps/billing/run.sh`), so their generated trees are unchanged and
-  `bin/gen-diff` stays byte-identical; `tests/lanes/rs.sh` pins both forms:
-  the by-value default has no `&`-parameters, `--borrow-params` adds them, and
-  both compile and lint clean (Fixtures/BorrowRegress.lean, generated in the
-  rs lane).
-- Defensive hardening of the Rust move analysis against the borrow-vs-move
-  class (a borrow that outlives a move of the same value, Rust `E0505`): a
-  borrowed parameter is `pinned` in `fnDecl`'s `liveBlock` — the `&str`
-  (`refParams`) kind together with the already-pinned `&T` (`refLocals`) — so
-  `movable` never emits a move for one, even one the read-only analysis
-  classified as never mutated or moved. A direct reproduction of the
-  downstream `wantWarm` failure was out of reach (the module is not available;
-  the generator already clones conservatively in every candidate shape
-  tried), so this is a class-level guard plus the regression fixture rather
-  than a proven fix of that one function.
+- Rust: read-only-parameter borrowing, the default in 0.4.0, is now
+  **opt-in**. `leanto gen --to rs` emits every parameter by value again (the
+  calling convention before 0.4.0). To keep 0.4.0's signatures (`&T`, and
+  `&str` for a `String`), pass `--borrow-params`. Host code that calls
+  generated Rust functions must match whichever form it generates.
+  `tests/lanes/rs.sh` checks that both forms compile and lint clean
+  (Fixtures/BorrowRegress.lean).
 
 ### Added
 
@@ -116,6 +99,10 @@ what host code sees:
   `panic`, references), not just the constant-result ones. Each backend keeps
   only its own argument typing and its terminal fallback, so the two
   backends' hand-written tables cannot drift. Generated code is unchanged.
+
+- Rust: a parameter that the generated code borrows is never moved inside
+  the function body, a guard against a borrow outliving a move (Rust
+  `E0505`).
 
 ### Fixed
 

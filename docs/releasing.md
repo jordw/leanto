@@ -206,7 +206,7 @@ tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --versi
 mkdir ts && (cd ts && npm init -y >/dev/null &&
   npm install --save-exact "https://github.com/jordw/leanto/releases/download/v$V/leanto-runtime-$V.tgz" &&
   node -e 'import("@leanto/runtime").then(rt => console.log(rt.VERSION))')
-(cd ts && npm install --save-exact "@leanto/runtime@$V")   # only if NPM_TOKEN published it
+(cd ts && npm install --save-exact "@leanto/runtime@$V")   # published by the release workflow's npm job (Trusted Publishing)
 
 # Go: the module tag runtime/go/v$V
 mkdir go && (cd go && go mod init example.com/t &&
