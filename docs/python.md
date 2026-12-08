@@ -44,6 +44,8 @@ to the Lean source. Values are what you would write by hand:
 | Lean | Python | Notes |
 |---|---|---|
 | `Nat`, `Int`, `UInt8` … `UInt64`, `Fin n` | `int` | arbitrary precision; Lean's arithmetic (`Nat` subtraction stops at 0, `/` by 0 is 0, `UIntN` wraps) |
+| `Int8` … `Int64`, `ISize` (64-bit) | `int` | wrapping; `/` and `%` truncate (sign of the dividend), `÷0` is 0, `min / -1` wraps |
+| `Float` | `float` | IEEE-754 binary64, edge for edge ([design.md §3.3](design.md)); `pow` follows the host's libm, not bit-identical across platforms |
 | `Bool`, `String`, `Char` | `bool`, `str`, `str` | a `Char` is a `str` of one code point |
 | `structure` | a `@dataclass(frozen=True, slots=True)` | build it with keywords: `Room(id=1, capacity=4)`; `==`, `match` and `dataclasses.replace` work |
 | an inductive whose constructors have no fields | `Literal["red", "green"]` | the Lean constructor names, as strings |
@@ -195,6 +197,8 @@ The format is [design.md §3.5](design.md), the same in every language:
 | Lean | JSON |
 |---|---|
 | `Nat`, `Int`, `UIntN` | a string of decimal digits: `"42"`, `"-7"` (so no precision is lost anywhere; declare a field `Leanto.Nat53` for a plain number, [guide.md](guide.md#numbers-nat-or-nat53-for-ids-counts-and-times)) |
+| `Int8` … `Int64`, `ISize` | a signed decimal string in `[-2^(bits-1), 2^(bits-1)-1]`: `"-7"` (the decoder range-checks; `"-0"` is never written) |
+| `Float` | its IEEE-754 bits as `"0x"` + 16 lower-case hex digits (every value round-trips exactly; `Float.pow` is the host's, not bit-identical across platforms) |
 | `Bool`, `String`, `Char` | `true`, `"text"`, `"c"` |
 | `structure` | an object keyed by the Lean field names (`«end»` is `"end"`, `roomOf` is `"roomOf"`, not `room_of`) |
 | an enum-like inductive | its constructor name: `"red"` |

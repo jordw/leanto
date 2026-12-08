@@ -7,8 +7,9 @@ The operations exactly as Lean's runtime does them, for the replayed cases
 (`Fixtures/Replay/Float.lean`) that check every language against Lean's
 answers, on the edges: NaN, ±Inf, ±0, ties-to-even rounding, division by
 zero, truncation, and `Float.toString` (C's `%f`). `Float32` is not
-supported; `Float`'s conversions to `Int8`..`Int64` need the signed
-fixed-width types, which leanto does not have.
+supported. `Float`'s conversions to `Int8`..`Int64` and back are the
+signed fixed-width primitives, covered with the IntN side in
+`Fixtures/IntN` (`Float.toIntN`, `IntN.toFloat`).
 -/
 
 namespace Fixtures.Float

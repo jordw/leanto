@@ -50,6 +50,8 @@ Values are what you would write by hand:
 | Lean | Ruby | Notes |
 |---|---|---|
 | `Nat`, `Int`, `UInt8` … `UInt64`, `Fin n`, `Leanto.Nat53` | `Integer` | checked on entry: `Nat` at least 0, `UIntN` and `Fin n` in range |
+| `Int8` … `Int64`, `ISize` (64-bit) | `Integer` | wrapping; `/` and `%` truncate (sign of the dividend), `÷0` is 0, `min / -1` wraps |
+| `Float` | `Float` | IEEE-754 binary64, edge for edge ([design.md §3.3](design.md)); `pow` follows the host's libm, not bit-identical across platforms |
 | `Bool`, `String`, `Char` | `true`/`false`, `String` (UTF-8), a one-code-point `String` | other encodings are converted to UTF-8, or rejected |
 | `structure` | a `Data` class: `Booking.new(id: 1, room: 2, …)`, `b.room`, `b.with(room: 3)` | fields in snake_case (`nextId` is `next_id`) |
 | an inductive whose constructors have no fields | a `Symbol`, the constructor's name in snake_case (`:over_capacity`); the type is a frozen array of them (`Rejection`) | JSON keeps Lean's name: `"overCapacity"` ([JSON](#json)) |
@@ -202,6 +204,8 @@ and the other scalars; a generic type's codec takes its arguments'
 |---|---|
 | structure | an object keyed by Lean's field names (`«end»` is `"end"`, `nextId` is `"nextId"`) |
 | `Nat`, `Int` | a decimal string, `"42"` (no precision lost past 2⁵³); `Nat53`/`Int53` are plain numbers |
+| `Int8` … `Int64`, `ISize` | a signed decimal string in `[-2^(bits-1), 2^(bits-1)-1]`: `"-7"` (the decoder range-checks; `"-0"` is never written) |
+| `Float` | its IEEE-754 bits as `"0x"` + 16 lower-case hex digits (every value round-trips exactly; `Float.pow` is the host's, not bit-identical across platforms) |
 | enum | Lean's constructor name, `"overCapacity"`, though Ruby's symbol is `:over_capacity` |
 | other inductive | an object with `"tag"` and the constructor's fields |
 | `Option` | `null` or the value |

@@ -496,7 +496,10 @@ that grows past it would then come out differently from Lean.
 ### TypeScript: values the host makes
 
 TypeScript's types are erased, and `any`, casts and JSON read without the
-codecs let any value through. A `@[leanto]` function checks its arguments
+codecs let any value through. `Float` is a `number` (IEEE-754 binary64;
+`Float.pow` follows the host's `Math.pow`, not bit-identical across
+platforms) and `Int8`..`Int64`/`ISize` are `bigint` (wrapping, truncated
+`/` `%`). A `@[leanto]` function checks its arguments
 on entry and throws a `TypeError`/`RangeError` naming the argument and the
 path for a value no Lean value is like (a `number` for a `bigint`, `-1n`
 for a `Nat`, `300n` for a `UInt8`, an unknown tag, a lone surrogate): in
@@ -526,7 +529,9 @@ enter:
   pairs, `Except`s, maps and the results of functions it is passed: a
   `string` must be valid UTF-8, a `rune` a Unicode scalar value
   (`rt.IsScalar`), a union not `nil` (a union field left out of a struct
-  literal), a `Nat53`/`Int53` within ±(2^53 − 1). Otherwise it panics with
+  literal), a `Nat53`/`Int53` within ±(2^53 − 1), an `Int8`..`Int64`/`ISize`
+  in range (`float64` for a `Float`: IEEE-754 binary64; `Float.pow`
+  follows the host's libm, not bit-identical across platforms). Otherwise it panics with
   an `*rt.InvalidValueError` naming the Lean type, the value and the
   argument (`Arg`). Values under a type parameter of a generic function
   are not looked into. The check walks the argument (about 27 ns per tree
@@ -550,7 +555,8 @@ enter:
 - **JSON.** The codecs (`<Type>Codec()`) are the format, and
   `encoding/json` gives the same JSON: every generated type with a codec
   has `MarshalJSON`/`UnmarshalJSON` that call it (Lean-name keys, `Nat`
-  and `Int` as strings, unions as `{"tag":…}`, maps as arrays of pairs),
+  and `Int` as strings, `Int8`..`Int64` signed decimal strings in range,
+  `Float` as its bits `"0x"` + 16 hex digits, unions as `{"tag":…}`, maps as arrays of pairs),
   and its fields carry `json:"<key>"` tags with the codec's keys. A nil
   union inside a value is an error, not `null`, and `json.Marshal` then
   `json.Unmarshal` gives back an equal value. `json.Marshal` escapes
@@ -604,7 +610,9 @@ no Lean value:
   them: `Item.new(qty: -2)`, `Item[...]` and `item.with(qty: -2)` raise
   (`Item.qty: expected a Nat (an Integer, at least 0), got -2`). A field
   holds a value of its Lean type: an Integer in range for `Nat`, `Int`,
-  `UIntN`, `Fin n`, `Nat53`; `true` or `false` for `Bool`; text for
+  `UIntN`, `Int8`..`Int64`/`ISize` (wrapping; `/` `%` truncate, `÷0` is 0),
+  `Fin n`, `Nat53`; a `Float` (IEEE-754 binary64; `Float.pow` follows the
+  host's libm) for a `Float`; `true` or `false` for `Bool`; text for
   `String` (converted to UTF-8 from another encoding, so `File.binread`
   data is fine) and one code point for `Char`; one of the enum's symbols; an
   instance of the structure or union; an Array whose elements are checked
@@ -654,7 +662,9 @@ leanto: shout(s): 'caf\udce9' is not a String: it has a lone surrogate (U+DCE9 a
   parameter checks `box.val`). A structure is checked when it is made, so
   checking stops at one. A callback you pass has each result checked.
 - **What.** A `Nat` is an `int` ≥ 0 (not a `bool`), an `Int` an `int`,
-  `UInt8`…`UInt64` in range, `Fin n` below `n`, a `List`/`Array` a
+  `UInt8`…`UInt64` in range, an `Int8`..`Int64`/`ISize` in range as its
+  signed value, a `Float` a `float` (IEEE-754 binary64; `Float.pow`
+  follows the host's libm, not bit-identical across platforms), `Fin n` below `n`, a `List`/`Array` a
   `tuple` (a `list` is refused, not converted), an enum one of its
   strings, a union one of its classes, a `String` a `str` without lone
   surrogates (a `surrogateescape` file name has them: decode it with
@@ -709,6 +719,11 @@ leanto: shout(s): 'caf\udce9' is not a String: it has a lone surrogate (U+DCE9 a
   constructors are the crate's rustdoc.
 - The root module's items are also at the crate root: `logic::State` as
   well as `logic::logic::State`.
+- A `Float` is an `f64` (IEEE-754 binary64, edge for edge,
+  [design.md §3.3](design.md); its `powf` follows the host's libm, not
+  bit-identical across platforms), and `Int8`..`Int64`/`ISize` are `i8`..
+  `i64` (wrapping with `wrapping_*`; `/` `%` truncate like Lean's, `÷0`
+  and `min / -1` through `rt::SDiv`/`SMod`).
 - Generated files start with `#![cfg_attr(rustfmt, rustfmt::skip)]`:
   `cargo fmt` (with the crate a workspace member) and an editor's
   format-on-save leave them as leanto wrote them, so they keep matching

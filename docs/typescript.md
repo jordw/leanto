@@ -135,10 +135,14 @@ from `src/index.ts`, code generated into `src/logic/` is `./logic/Logic.js`.
 - a constant (`@[leanto] def freeShippingCents : Nat := 5000`) is a function
   of no arguments: call it, `freeShippingCents()` (it is computed at each
   call; keep it a literal or cache the result);
+- `Float` is a `number` (IEEE-754 binary64, edge for edge, [design.md §3.3](design.md);
+  `Float.pow` follows the host's `Math.pow`, so it is not bit-identical to
+  other platforms' libm) and `Int8`..`Int64`/`ISize` are `bigint`
+  (wrapping; `/` `%` truncate, sign of the dividend, `÷0` is 0).
 - every argument of a `@[leanto]` function is checked on entry, and so is
   what it holds, down through structures, options, pairs and union
   payloads: its type (`bigint`, `string`, `boolean`, an object, an array),
-  `Nat` ≥ 0, `UIntN` and `Fin n` in range, strings without a lone
+  `Nat` ≥ 0, `UIntN`, `Int8`..`Int64`/`ISize` and `Fin n` in range, strings without a lone
   surrogate, union and enum tags among the constructors. `cartTotal(items,
   -500n)` throws `RangeError: leanto: discount: expected a natural number,
   got -500`, a `UInt8` field `code: 256n` of an argument `line` throws
@@ -266,7 +270,11 @@ are taken as given unless `rt.setArgChecks("deep")` is on.
 Values never need to be serialized to call generated code. To store them or
 send them over the wire, `leanto gen --to ts` also writes a codec file next
 to each module with types (`--no-codecs` leaves them out), following
-[design.md §3.5](design.md): numbers as decimal strings,
+[design.md §3.5](design.md): `Nat`/`Int`/`UIntN`/`Int8`..`Int64` as decimal
+strings (`IntN` signed, in `[-2^(bits-1), 2^(bits-1)-1]`, the decoder
+range-checks and `"-0"` is never written; `Nat53`/`Int53` as numbers),
+`Float` as its IEEE-754 bits `"0x"` + 16 lowercase hex digits (every
+value round-trips exactly),
 structures as objects, unions with a `"tag"`, maps as sorted `[key, value]`
 arrays.
 

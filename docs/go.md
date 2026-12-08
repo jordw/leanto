@@ -168,9 +168,12 @@ Values never need to be serialized to call generated code. To store them or
 send them, `leanto gen --to go` writes a codec per type (`--no-codecs` leaves
 them out), the format of [design.md §3.5](design.md): keys are Lean's field
 names (`«end»` is `"end"`), `Nat` and `Int` are decimal strings (`"42"`),
-enums are strings, other unions objects with a `"tag"`, maps arrays of
-`[key, value]` pairs, sets arrays. Lean writes the same JSON with `deriving
-Leanto.EncodeJson`, character for character.
+`UInt8`..`UInt64` decimal strings in range, `Int8`..`Int64`/`ISize` signed
+decimal strings in range (the decoder range-checks; `"-0"` is never
+written) and `Float` is its IEEE-754 bits as `"0x"` + 16 lowercase hex
+digits, enums are strings, other unions objects with a `"tag"`, maps
+arrays of `[key, value]` pairs, sets arrays. Lean writes the same JSON
+with `deriving Leanto.EncodeJson`, character for character.
 
 ```go
 c := logic.BookingCodec()

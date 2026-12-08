@@ -48,6 +48,8 @@ to the Lean source (`Lean: Logic.step (Logic.lean:103)`).
 | `Nat`, `Int` | `BigInteger` | arbitrary precision; a `Nat` is never negative ([below](#numbers-biginteger-or-long)) |
 | `Leanto.Nat53`, `Leanto.Int53` | `long` | within ±(2⁵³ − 1), checked on entry |
 | `UInt8` … `UInt64`, `USize` | `long` | Lean's wrapping arithmetic; `UInt64` holds its bits (compare with `Long.compareUnsigned`) |
+| `Int8` … `Int64`, `ISize` (64-bit) | `long` | wrapping (`Rt.sintSignExtend`/`sintDiv`/`sintMod`); `/` `%` truncate (sign of the dividend), `÷0` is 0, `min / -1` wraps |
+| `Float` | `double` | IEEE-754 binary64, edge for edge ([design.md §3.3](design.md)); `pow` follows the host's libm, not bit-identical across platforms |
 | `Bool`, `String` | `boolean`, `String` | a string has no lone surrogate |
 | `Char` | `int` | a code point: Java's `char` cannot hold one past U+FFFF |
 | `structure` | a `record`, components named as in Lean | `new Logic.Room(id, capacity)` |
@@ -209,6 +211,8 @@ them, every type without a function inside has a codec, the format Lean's
 | Lean | JSON |
 |---|---|
 | `Nat`, `Int`, `UIntN` | a string of decimal digits: `"42"` (no precision lost in any client) |
+| `Int8` … `Int64`, `ISize` | a signed decimal string in `[-2^(bits-1), 2^(bits-1)-1]`: `"-7"` (the decoder range-checks; `"-0"` is never written) |
+| `Float` | its IEEE-754 bits as `"0x"` + 16 lower-case hex digits |
 | `Nat53`, `Int53` | a number: `42` |
 | `Bool`, `String`, `Char` | `true`, `"text"`, `"c"` |
 | a structure | an object keyed by Lean's field names (`"end"`), in declaration order |
