@@ -105,7 +105,15 @@ open Fixtures.Replay Fixtures.Float
   case% bits (minf (fromBits 18444492273895866369) 1.0), case% bits (maxf 1.0 (fromBits 18444492273895866369)),
   case% bits (minf (fromBits 18446744073709551615) (fromBits 18444492273895866369)),
   case% bits (maxf (fromBits 9221120237041090562) (fromBits 18442240474082181121)),
-  case% toU64 (fromBits 18444492273895866369), case% eq (fromBits 18444492273895866369) nan
+  case% toU64 (fromBits 18444492273895866369), case% eq (fromBits 18444492273895866369) nan,
+  -- the NaN of `sqrt` of a negative number: x86-64's hardware NaN has its
+  -- sign bit set (0xFFF8000000000000), so it must come out as Lean's one NaN.
+  -- `floor` of -inf is -inf, not a NaN: it checks that its bits pass through.
+  -- These are literals, which the compiler folds; the runtime-value cases are
+  -- tests/rs/tests/float_nan.rs (tests/vectors/FloatNaN.lean)
+  case% bits (sqrt (fromBits 13835058055282163712)), case% bits (sqrt (fromBits 13887179369169947955)),
+  case% bits (sqrt (fromBits 18442240474082181120)), case% bits (sqrt (fromBits 18444492273895866368)),
+  case% bits (floor (fromBits 18442240474082181120)), case% bits (sqrt (fromBits 9223372036854775809))
 ]
 
 end Fixtures.Replay.Float
