@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { ibanCheckDigits, ibanValid, luhnCheckDigit, luhnValid, floatToI32, fitsI8, fitsI16, fitsI32, parseInt64, parseI8, parseI16, parseI32, wireCount, byteChecksum, frameValid, accI64, digitI64 } from "./gen/Examples/Validators.ts";
+import { ibanCheckDigits, ibanValid, luhnCheckDigit, luhnValid, floatToI32, fitsI8, fitsI16, fitsI32, parseInt64, parseI8, parseI16, parseI32, wireCount, byteChecksum, frameValid } from "./gen/Examples/Validators.ts";
 import * as rt from "./gen/runtime.ts";
 
 interface V {

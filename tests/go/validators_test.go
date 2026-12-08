@@ -67,10 +67,10 @@ func optN[T any](o rt.Option[T]) *string {
 func TestFixedWidthFields(t *testing.T) {
 	var v struct {
 		Fits []struct {
-			V      string `json:"v"`
-			FitsI8 bool   `json:"fitsI8"`
-			FitsI16 bool  `json:"fitsI16"`
-			FitsI32 bool  `json:"fitsI32"`
+			V       string `json:"v"`
+			FitsI8  bool   `json:"fitsI8"`
+			FitsI16 bool   `json:"fitsI16"`
+			FitsI32 bool   `json:"fitsI32"`
 		} `json:"fits"`
 		Parses []struct {
 			Input string  `json:"input"`

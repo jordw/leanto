@@ -60,7 +60,7 @@ func TestMoneyFormatAndParseReproduceEveryLeanAmount(t *testing.T) {
 	}
 }
 
-func i64(s string) int64   { n, _ := strconv.ParseInt(s, 10, 64); return n }
+func i64(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
 func fbits(t *testing.T, s string) float64 {
 	t.Helper()
 	b, err := strconv.ParseUint(s, 10, 64)
