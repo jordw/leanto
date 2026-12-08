@@ -326,8 +326,122 @@ Rules:
 | `List` / `Array` | `readonly T[]` | `tuple[T, ...]` | frozen `Array` | immutable `java.util.List` | `[]T`, never written through (`rt.Push` clips first) | `rt::List<T>` (`Arc<VecDeque>`, copy-on-write) |
 | `Std.HashMap` | `rt.HashMap` | `Mapping` over a fresh `dict` per update | frozen `Hash` | immutable `java.util.Map` | `rt.HashMap[K, V]` (copy on update) | `rt::Map<K, V>` (`Arc<BTreeMap>`) |
 | `Std.HashSet α` | the map type of `α` to `Unit` (`ReadonlyMap<A, undefined>`, …): `insert`, `contains`, `erase`, `size`, `isEmpty` are the map primitives | `Mapping[A, None]` | frozen `Hash` to `nil` | `Map<A, Unit>` | `rt.HashMap[A, rt.Unit]` | `rt::Map<A, ()>` |
+| `Std.TreeMap α β cmp` (ordered by the builtin `compare` of a scalar key type, §3.3.1) | `rt.TreeMap<K, V>` (persistent, in key order) | `TreeMap[K, V]` | `Leanto::Rt::TreeMap` | `leanto.rt.TreeMap<K, V>` (a comparator per map) | `rt.TreeMap[K, V]` (a comparator per map) | `rt::TreeMap<K, V>` (persistent, `Arc` nodes) |
+| `Std.TreeSet α cmp` | `rt.TreeMap<K, undefined>` | `TreeMap[K, None]` | `Leanto::Rt::TreeMap` to `nil` | `leanto.rt.TreeMap<K, Unit>` | `rt.TreeMap[K, rt.Unit]` | `rt::TreeMap<K, ()>` |
 | `match` | `switch` on tag | `match` / `case ShapeCircle(r=r)` (`if xs`/`is None` for List/Option) | `case/when` on the `Data` class | exhaustive pattern `switch` (record patterns) | `switch x := x.(type)` / `if x.IsNone()` | `match` |
 | function values | arrow functions | `Callable` | lambdas | `java.util.function.Function` / `leanto.rt.Fn3`… | `func` values | `Arc<dyn Fn + Send + Sync>`; plain closures for `map`/`fold`/… |
+
+### 3.3.1 Ordered maps: `Std.TreeMap` and `Std.TreeSet` (designed 2026-12-08)
+
+Status: design, not yet implemented (docs/findings.md, same date). The
+`HashMap` mapping above cannot iterate in Lean's order (§3.4); `TreeMap`
+can, because its order is part of its definition: the keys' `compare`.
+
+**Lean 4.36 facts** (checked with `#check` and `#eval`). `Std.TreeMap α β cmp`
+is a structure over `DTreeMap α (fun _ => β) cmp`; `Std.TreeSet α cmp` is a
+structure over `TreeMap α Unit cmp`. `cmp` is a parameter of the *type*: its
+default (`by exact compare`) makes `TreeMap String Nat` elaborate to
+`TreeMap String Nat (@compare String String.instOrd)`. Core has no
+`Ord (α × β)` instance, so a pair key needs an explicit `cmp`. Operations
+that exist: `insert`, `erase`, `get?`, `m[k]?`, `m[k]!`, `getD`, `contains`,
+`k ∈ m` (decidable), `size`, `isEmpty`, `toList`, `keys`, `values`,
+`keysArray`, `toArray`, `foldl` (`TreeMap` has no `fold`), `forIn`
+(`for (k, v) in m`), `ofList`, `ofArray`, `insertIfNew`, `alter`, `modify`,
+`filter`, `any`, `all`, `minKey?`, `maxKey?`, `minEntry?`, `maxEntry?`,
+`union`, `inter`, `diff`, `map`, `beq` (`==`, with `[BEq β]`). `TreeSet` has
+`insert`, `erase`, `contains`, `size`, `isEmpty`, `toList`, `toArray`,
+`ofList`, `ofArray`, `foldl` (no `fold`), `filter`, `any`, `all`, `min?`,
+`max?`, `forIn`, `union`. `TreeSet.keys` and `TreeMap.min?` do not exist.
+`ofList` with a repeated key keeps the last value. `TreeMap` has no
+`ToJson` instance.
+
+**Supported in v1**; anything else is a located error that names it:
+`∅`/`empty`, `insert`, `erase`, `get?`/`m[k]?`, `get!`/`m[k]!` (panics as
+the `HashMap` accessors do), `getD`, `contains`/`∈`, `size`, `isEmpty`,
+`toList`, `keys`, `values` (maps), `toList`/`toArray` (sets), `foldl`, `for`
+over entries (`for (k, v) in m`) and over set elements, `ofList`/`ofArray`,
+`minKey?`/`maxKey?` (maps), `min?`/`max?` (sets), `filter`, `any`, `all`.
+`==` (`TreeMap.beq`) is in v1 only for scalar value types (below); it is the
+last item, and is left out of the release if it is not finished. Not in v1:
+`union`, `inter`, `diff`, `map`, `alter`, `modify`, `insertIfNew`,
+`insertMany`, `minEntry?`, `maxEntry?`, `keysArray`.
+
+**Key types in v1**: `Nat`, `Int`, `String`, `Char`, `Bool`, `UInt8`,
+`UInt16`, `UInt32`, `UInt64`, with the comparator `@compare K inst` where
+`inst` is the library's instance: an allowlist of names (`instOrdNat`,
+`instOrdInt`, `String.instOrd`, `instOrdChar`, `instOrdBool`,
+`UInt8.instOrd`, …), so a user's own `Ord Nat` instance does not count.
+Rejected with a located error:
+- **any other comparator**: `fun a b => compare b a`, `lexOrd.compare`, a
+  hand-written `cmp`. The generated map orders keys by the builtin
+  `compare` of their type and nothing else.
+- **user `Ord` instances**, hand-written or `deriving Ord`, as `BEq` on a
+  `HashMap` key is rejected.
+- **pairs, `Option`, `List`**: Lean has an `Ord` for `Option` and `List`
+  (`instOrdOption`, `List.instOrd`); pairs have none by default. They come
+  in a later step, once their orders are tested against Lean.
+- **`Int8`..`Int64`, `ISize`, `Nat53`, `Int53`, `Float`, `Unit`**: no
+  allowlisted instance here, and v1 adds none.
+
+**The order each host implements** (Lean's `compare`, exactly):
+- `Nat`, `Int`: arbitrary precision, the ordinary order.
+- `UInt8`..`UInt64`: unsigned. Java's `UInt64` is a `long` bit pattern and
+  compares with `Long.compareUnsigned`.
+- `Bool`: `false < true`.
+- `Char` and `String`: by Unicode scalar value (code point). That is also
+  the UTF-8 byte order, so `"" < "a"`, `"a" < "ab"`, `"z" < "é"`, and
+  `"\u{E000}" < "😀"` (U+E000 is below U+1F600; UTF-16 orders them the other
+  way, so TypeScript and Java compare code points, not `<`/`compareTo`).
+  Python, Ruby, Go and Rust compare the UTF-8 bytes or code points directly.
+  The replay suite pins these cases against Lean's own results.
+
+**Representation.** One persistent AVL tree per map, in every language.
+Nodes (`key`, `value`, `left`, `right`, `height`, `size`) are never changed
+after they are made. An update copies the O(log n) nodes on its path and
+shares the rest, so an older version is still exact. Values are immutable
+everywhere (§3.4), so no version bookkeeping (Baker's trick, as `PMap` does
+for `HashMap`) is needed. Costs: insert, erase, get and contains are
+O(log n), shared or not, as in Lean; size O(1); `toList`, `keys`, `values`,
+`filter`, `any`, `all` O(n); `ofList` O(n log n); min and max O(log n). The
+comparator is stored in each map when the map is made (`tmap_empty`,
+`tmap_of_list`, a codec), so the operations take no key function.
+Rejected: a sorted array (every insert copies it, so n inserts are O(n²));
+the host's sorted maps (none in TypeScript, Python or Ruby; Java's and Go's
+are mutable and would need the version machinery; Rust's `BTreeMap` in an
+`Arc` costs O(n) when shared). An AVL tree is at most about 1.44·log₂ n
+high, so the recursive walks stay shallow (a million keys: 30 levels).
+
+**IR.** `Ty.tmap (k v : Ty)`; a `Std.TreeSet` is `tmap k .unit`, as a
+`HashSet` is `map k .unit`. Primitives, all `tmap_*`: `tmap_empty kind` and
+`tmap_of_list kind xs` / `tmap_set_of_list kind xs` take the key kind as a
+literal (`"nat"`, `"int"`, `"string"`, `"char"`, `"bool"`, `"uint8"`, …),
+because the map they make carries its comparator. `tmap_insert m k v`,
+`tmap_erase m k`, `tmap_get m k` (an `Option`), `tmap_get_d m k d`,
+`tmap_contains m k`, `tmap_size m`, `tmap_is_empty m`, `tmap_to_list m`
+(pairs in key order), `tmap_keys m`, `tmap_values m`, `tmap_foldl f init m`
+(`f acc k v`), `tmap_set_foldl f init m` (`f acc k`), `tmap_filter f m`,
+`tmap_set_filter f m`, `tmap_all m f`, `tmap_any m f`, `tmap_set_all m f`,
+`tmap_set_any m f`, `tmap_min_key m`, `tmap_max_key m`. A set's `insert` is
+`tmap_insert` with a `unit` value, and its `toList` is `tmap_keys`.
+Lowering (Leanto/Lower/): `lowerTy` maps both types once the key and
+comparator checks pass; the `cmp` argument is dropped from each call, as the
+`[BEq]` argument is for `HashMap`; a `for` loop over a map becomes a loop over
+`tmap_to_list` (over `tmap_keys` for a set), so no backend sees a `ForIn`.
+
+**JSON** (§3.5). An array of `[key, value]` pairs in key order (a set: an
+array of keys). The encoded text of a map is therefore determined by its
+contents, as for `HashMap`, and `toList` agrees with it. Decoders require
+the keys to be strictly increasing: a repeated or out-of-order key is
+rejected with a `DecodeError` at its path (`$[3]: keys must be strictly
+increasing: 2 follows 5`). Lean's `EncodeJson`/`DecodeJson` for the two
+types (Leanto/Json.lean, JsonDecode.lean) do the same, so the vectors check
+it.
+
+**Per language.** The table row above gives each type. Each runtime gets a
+`TreeMap` (the AVL tree, its comparator, the operations) next to its
+`HashMap`, and a codec `treeMapCodec(k, v)` (`tree_map_codec` in Python and
+Rust, `TreeMapCodec` in Go and Java) beside `mapCodec`. Sets are the map
+operations on `unit` values.
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
@@ -629,6 +743,9 @@ vectors:
   point order, so equal maps give equal text in every language, whatever
   their history. Decoders reject duplicate keys. Generated code represents
   `HashMap α Unit` as a set, so it is encoded as one.
+- `Std.TreeMap` → an array of `[key, value]` pairs in key order, `Std.TreeSet`
+  an array of keys in key order; decoders reject a key not greater than the
+  one before it (§3.3.1).
 - Text is what `JSON.stringify` writes: no whitespace, only `"`, `\` and
   characters below U+0020 escaped (`\b \t \n \f \r`, else `\u00xx`).
 - An object with a repeated key is rejected, anywhere in the text (Lean's

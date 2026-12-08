@@ -7,6 +7,36 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Ordered maps (`Std.TreeMap`, `Std.TreeSet`): design (2026-12-08).**
+  The fix for the iteration-order gap in docs/limitations.md. Checked in Lean
+  4.36 (`lean` in the dev image, scratch files outside the repository):
+  `TreeMap α β cmp` takes its comparator as a parameter of the type, and the
+  default is `@compare K inst` (`TreeMap String Nat` is
+  `TreeMap String Nat (@compare String String.instOrd)`), so a comparator
+  is checkable from the type. Core has `Ord` for `Nat`, `Int`, `String`,
+  `Char`, `Bool` and `UIntN` (`instOrdNat`, `String.instOrd`, `instOrdChar`,
+  `instOrdBool`, `UInt8.instOrd`, …), `Option` and `List`, but no `Ord` for
+  pairs (`Ord (Nat × String)` fails to synthesize), so a pair key needs an
+  explicit comparator; v1 rejects those. Orders observed by `#eval`:
+  `compare "" "a"` is `lt`; `compare "é" "z"` is `gt`; `compare "😀" ""`
+  is `gt` (code points: U+1F600 above U+E000, where UTF-16 says the
+  reverse); `compare "ab" "a"` is `gt`; `compare (-3 : Int) 2` is `lt`;
+  `compare false true` is `lt`; `compare (some 1) none` is `gt`;
+  `compare [1,2] [1,2,3]` is `lt`; `ofList` keeps the last of two equal
+  keys; `TreeMap` `==` compares contents. The library has `TreeMap.forIn`,
+  `foldl`, `keys`, `values`, `keysArray`, `minKey?`/`maxKey?`,
+  `minEntry?`/`maxEntry?`, but no `TreeMap.fold`, `min?`, `max?`, and no
+  `TreeSet.keys`; `m[k]?`, `m[k]!` and `k ∈ m` elaborate. Lowering today
+  reaches the library definitions (`unsupported type β k`, from
+  `DTreeMap`'s dependent value type), so every operation must be a
+  primitive. The design is docs/design.md §3.3.1: a persistent AVL tree in
+  all six runtimes (O(log n) per update, shared or not, as in Lean),
+  primitives `tmap_*`, JSON as key-ordered pairs with strictly increasing
+  keys checked on decode. Open: `==` for non-scalar values, pairs and
+  options as keys (both need their orders tested first), and whether Lean's
+  `TreeMap` iteration order matches `compare` on every host for `UInt64`
+  values above 2^63 (Java's `long`; tested in the fixture).
+
 - **`bin/dev`'s Lake cache volume broke CI and the release, and was not
   needed: removed (2026-12-08).** Since 7eaad9fcb, `bin/dev` mounted a
   named volume over `/work/.lake` and `/work/dev/.lake`, so Lake's output
