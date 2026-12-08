@@ -22,6 +22,136 @@ Changes not yet released are in [changes/](changes/), one file per change
 (changes/README.md); `bin/changelog <version>` writes them in here, as that
 version's section, at release.
 
+## [0.5.0] - 2026-12-08
+
+### Breaking changes since 0.4
+
+Regenerate your code and review the diff (see Versioning); these change
+what host code sees:
+
+- Rust read-only-parameter borrowing is now **opt-in** and IR-visible.
+  `leanto gen --to rs` emits every parameter by value (leanto's own calling
+  convention, exactly the ABI before borrowing was introduced); a host that
+  wants it passes `--borrow-params`, which emits a read-only parameter as a
+  reference (`&T`; `&str` for a `String`) the way `Rust.borrowedParams`
+  decides. The decision is made once, in `Backend/Rust.generate` (its `borrow`
+  flag), and carried in `Ctx.borrowed`/`refParams`/`refLocals` to the printer:
+  no parameter is `&`-borrowed unless the flag is set. The repository's own
+  Rust tests and host code opt in (`tests/lanes/gen.sh`, `build.sh`,
+  `apps/billing/run.sh`), so their generated trees are unchanged and
+  `bin/gen-diff` stays byte-identical; `tests/lanes/rs.sh` pins both forms:
+  the by-value default has no `&`-parameters, `--borrow-params` adds them, and
+  both compile and lint clean (Fixtures/BorrowRegress.lean, generated in the
+  rs lane).
+- Defensive hardening of the Rust move analysis against the borrow-vs-move
+  class (a borrow that outlives a move of the same value, Rust `E0505`): a
+  borrowed parameter is `pinned` in `fnDecl`'s `liveBlock` — the `&str`
+  (`refParams`) kind together with the already-pinned `&T` (`refLocals`) — so
+  `movable` never emits a move for one, even one the read-only analysis
+  classified as never mutated or moved. A direct reproduction of the
+  downstream `wantWarm` failure was out of reach (the module is not available;
+  the generator already clones conservatively in every candidate shape
+  tried), so this is a class-level guard plus the regression fixture rather
+  than a proven fix of that one function.
+
+### Added
+
+- The user-facing examples now dogfood the Float and signed fixed-width
+  (`Int8`..`Int64`, `ISize`) features in realistic host-shaped code, closing
+  the gap where only the synthetic `Fixtures/Replay` cases used them.
+  `Examples/Money` gained Float currency conversion, a percentage (interest /
+  discount) path, and a wrapping `Int64` cents ledger with truncating splits:
+  `roundCents` (a Float number of cents to a whole-cent `Int64`),
+  `convertCents` (at a `Float` rate), `percentOf`, `centsAdd`,
+  `ledgerBalance`, `splitCharge` / `chargeRemainder`. `Examples/Validators`
+  gained fixed-width integer fields: `fitsI8/16/32` (Int64 → IntN →
+  Int64 round-trip fits-checks), signed decimal `parseI8/16/32` that reject on
+  overflow, `floatToI32` (`Float.toIntN`), `wireCount` / `byteChecksum` (the
+  8-bit length/checksum bytes of a frame) and `frameValid`. Every new
+  function's expected values are computed by Lean (tests/vectors/Money.lean,
+  tests/vectors/Validators.lean, extended with a `bits` field carrying each
+  `Float`'s IEEE-754 bits) and replayed in all six languages
+  (tests/<lang>/money_* / validators_*). The Rust (tests/lanes/rs.sh) lane
+  also proves both the by-value default and `--borrow-params` compile and lint
+  clean for the new `Examples.Money` and `Examples.Validators` code.
+- `Float` (IEEE-754 binary64) is now supported: the arithmetic, comparisons,
+  `Float.ofNat`/`ofInt`/`ofScientific`, the truncating `Float.toUInt8`..
+  `toUInt64`, `isNaN`/`isInf`/`isFinite`, `floor`/`ceil`/`round`, `abs`,
+  `min`/`max`, `sqrt`, `pow` and `toString`, edge for edge (NaN, ±Inf, ±0,
+  ties-to-even rounding, division by zero; `pow` follows the host's libm,
+  so it is not bit-identical across platforms). A `Float` in JSON is its
+  IEEE-754 bits as `"0x"` + 16 hex digits, so every value round-trips
+  exactly in all six languages. `Float32` stays unsupported.
+- `Int8`..`Int64` and `ISize` (Lean's signed fixed-width integers, twos
+  complement over `UIntN`) are now supported in every backend and runtime,
+  with the exact Lean semantics: wrapping on overflow, truncating signed
+  `/` and `%` (sign of the dividend; `div` by 0 is 0, `mod` by 0 is the
+  dividend, `min / -1` wraps to `min`), shifts by the amount `smod` the
+  width, sign-extension on widening and truncation on narrowing, `toNat`
+  clamping negatives to 0, and the `IntN.toFloat` / `Float.toIntN`
+  round-trips (which the Float work had rejected). A signed fixed-width type
+  is a `Ty.sint bits` in the Core IR with `sint<bits>_<op>` primitives and a
+  JSON codec of signed decimal digits in `[-2^(bits-1), 2^(bits-1)-1]`. The
+  Go and Rust backends share one result-type table for them (`Common.lean`
+  `constPrimTy`/`sintOpAny?`). Fixtures (`Fixtures/IntN`), a replayed suite
+  (`Fixtures/Replay/IntN`), and a differential-fuzz kind (`sint`) cover the
+  edges; the expected values come from Lean.
+
+### Changed
+
+- The Float support's NaN handling now matches Lean exactly: Lean has one
+  NaN (0x7ff8000000000000), and its `Float.ofBits` (and so its JSON decoder)
+  canonicalises a non-canonical payload at once. The runtimes canonicalise a
+  NaN at JSON decode, in `Float.ofBits`, and in `sqrt`/`floor`/`ceil`/`round`/
+  `abs`/`min`/`max`/`pow`, so a payload can no longer leak through `toBits`.
+  `Float.pow` of a negative base with a non-integral exponent returns `NaN`
+  in every language (Python's `math.pow` and Ruby's `**` used to raise), and
+  Ruby's `Float.ofNat`/`ofInt` round the band past `Float::MAX` correctly
+  instead of returning `∞`. The Float primitive result types live in the
+  shared `Common.constPrimTy` table. The fuzz/replay protocol sends Float inputs as
+  their raw IEEE-754 bits, so non-canonical NaN payloads are exercised.
+- Internal: Go and Rust now consult one shared primitive-result-type table
+  (`Leanto/Backend/Common.lean` `primRule`/`primRuleTy`) for the
+  argument-dependent primitives too (fold/zip/pair/map/option extraction,
+  `panic`, references), not just the constant-result ones. Each backend keeps
+  only its own argument typing and its terminal fallback, so the two
+  backends' hand-written tables cannot drift. Generated code is unchanged.
+
+### Fixed
+
+- TypeScript and Java: `Float.pow (-1.0) nan` returned `1`; it is `NaN`,
+  as Lean's C `pow`. `Float.pow 1.0 nan` and `Float.pow (-1.0) (±inf)`
+  return `1` and stay so (`Fixtures/Replay/Float.lean`).
+- Java: a `Float` inside a collection compared by the collection's `BEq`
+  used reference equality on the boxed `Double`, so `[0.0].contains
+  (-0.0)` was false, `[0.0, 0.0].count (-0.0)` was 0, `[-0.0, 1.0].erase
+  0.0` left the `-0.0` behind and `[0.0, -0.0, nan, nan].eraseDups` kept
+  both zeros, while Lean says `true` / `2` / `[1.0]` / `[0.0, nan, nan]`.
+  `float_eq` now unboxes its operands (`(double) a == (double) b`, as
+  `IntN`/`UIntN` comparisons already do), so equality is by value, never
+  by reference. Regression: `Fixtures/FloatColl` (List/Array/Option `==`,
+  `contains`, `count`, `erase`, `eraseDups` on `0.0`/`-0.0`/`NaN`), and a
+  `Float`-inside-a-list shape in the differential fuzz probe.
+- Java: the JitPack build of `runtime/java` failed because Maven resolved
+  the compiler plugin to its default 3.1, which neither honors
+  `maven.compiler.release` nor supports source/target 5 on the JDK 21
+  JitPack installs ("Source option 5 is no longer supported"). Pin
+  `maven-compiler-plugin` 3.13.0 so `leanto-runtime` builds as Java 21 from
+  JitPack (runtime/java/pom.xml).
+- `Std.HashMap`/`HashSet` `toList` whose result reaches only an order-blind
+  consumer lowered for `any`, `all`, `length`, `isEmpty` and (for value-key
+  elements) `contains`/`elem`; `List.contains`/`List.elem` over a pair or
+  structure element fell back to compiled Lean and rejected the iterator even
+  though membership is order-blind. An order-blind sink whose collection
+  comes from a table iterator (or an order-blind `List` op over one) now
+  lowers that collection as an order-free `iterOps` primitive on every path,
+  including the compiled-definition fallback (Leanto/Lower/Expr.lean;
+  Fixtures/Collections.lean `mapSinks`, replayed in all six languages). The
+  VERINA corpus: `longestGoodSubarray` (verina_advanced_29) now lowers and
+  reproduces Lean in TypeScript, Ruby, Java, Go, Python and Rust — with the
+  two Float tasks added since, 164 of 164 runnable tasks behaviour-correct
+  (167/170 lowered; corpus/REPORT.md).
+
 ## [0.4.0] - 2026-12-07
 
 ### Breaking changes since 0.3

@@ -28,7 +28,7 @@ module Leanto
     SOURCE_HASH = File.binread(__FILE__).hash
 
     # The leanto version this runtime belongs to.
-    VERSION = "0.4.0"
+    VERSION = "0.5.0"
 
     # Generated code that requires the runtime as the installed gem
     # (`require "leanto/runtime"`) calls this when it is loaded, with the

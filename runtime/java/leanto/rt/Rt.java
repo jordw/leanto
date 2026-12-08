@@ -28,7 +28,7 @@ public final class Rt {
   private Rt() {}
 
   /** The leanto version this runtime belongs to. */
-  public static final String VERSION = "0.4.0";
+  public static final String VERSION = "0.5.0";
 
   /**
    * Exists only in this version of the runtime. Generated code compiled against
@@ -36,7 +36,7 @@ public final class Rt {
    * generated it, so a runtime of another version fails to compile ("cannot
    * find symbol"): the runtime's internals change between leanto versions.
    */
-  public static final String VERSION_0_4_0 = VERSION;
+  public static final String VERSION_0_5_0 = VERSION;
 
   private static final BigInteger INT_MAX = BigInteger.valueOf(Integer.MAX_VALUE);
 
