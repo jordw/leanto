@@ -124,11 +124,19 @@ while (step.tag === "await") step = run.resume(step.state, await perform(step.re
 log(run.text());                     // the trace, for leanto replay
 ```
 
-`rt.WorkflowRecorder` (in the runtime) is what it returns. In Ruby and
-Python, record with the generated codecs: apps/refund/host/rb/refund_jobs.rb
-keeps the trace next to the job's state, apps/refund/host/py/refunds.py in
-a small `Trace` class. Store traces where you keep logs; they contain the
-inputs and responses, so treat them as you treat those.
+`rt.WorkflowRecorder` (in the runtime) is what it returns.
+
+**Which languages have a generated recorder:** only TypeScript. Ruby,
+Python, Java, Go and Rust generate the workflow and its codecs, but no
+recorder; a host records the trace itself with those codecs. Ruby and
+Python hosts are in apps/refund/host/rb/refund_jobs.rb (the trace is kept
+next to the job's state) and apps/refund/host/py/refunds.py (a small
+`Trace` class). Java, Go and Rust have no host here: their checks in
+apps/refund/check/java, check/go and check/rs feed Lean's responses to the
+generated `start`/`resume` and build each trace in the format above, and
+must reproduce Lean's trace text byte for byte (vectors/refund.json).
+Store traces where you keep logs; they contain the inputs and responses,
+so treat them as you treat those.
 
 ## `leanto replay`: does production agree with the model?
 

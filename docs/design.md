@@ -1494,8 +1494,16 @@ response sequence: provider calls are idempotent (same key, payment and
 amount) and at most 3. Vectors: 51 traces (11 scenarios, 40 seeded random
 runs) replayed by the generated TS, Ruby and Python, which also check that
 the TS recorder writes Lean's trace text exactly. Java, Go and Rust
-generate too; Go compiles, Java and Rust hit two backend bugs (findings.md,
-2026-12-04).
+generate too and pass the same checks (2026-12-09: apps/refund/check/java,
+go, rs): each feeds Lean's responses to the generated `start`/`resume` and
+writes the trace, which must equal Lean's trace text byte for byte. Only
+TypeScript generates a trace recorder; the others record with their
+generated codecs (docs/workflows.md). The two backend bugs recorded on
+2026-12-04 (findings.md) no longer reproduce on Refund: Java's nested
+`Response.Payment` clash is fixed (qualified names, 2026-12-06). For Rust,
+the generated Refund `resume` passes `cargo clippy -D warnings`; the exact
+2026-12-04 shape (a per-state single-arm `match` with an empty catch-all)
+was not reproduced on 2026-12-09, so its fix is not confirmed.
 
 ### M5: the agent loop
 `Specs/` ↔ `Proofs/` check, `#print axioms` check, generated adapters + schema
