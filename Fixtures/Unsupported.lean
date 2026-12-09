@@ -59,7 +59,7 @@ error: `for` over a `Subarray` (`arr[a:b]`) is not supported yet: loop over `arr
   return acc
 
 /--
-error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)
+error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Use `Std.TreeMap` instead, whose `toList` lists the entries in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or iterate over a list of the keys (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)
   in `Fixtures.Unsupported.mapEntries`
 -/
 #guard_msgs in
@@ -67,7 +67,7 @@ error: `Std.HashMap.toList` is not supported: its result depends on the order of
 @[leanto] def mapEntries (m : Std.HashMap Nat Nat) : List (Nat × Nat) := m.toList
 
 /--
-error: `Std.HashSet.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead
+error: `Std.HashSet.toList` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Use `Std.TreeSet` instead, whose `toList` lists the elements in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or keep a list of the elements alongside the set
   in `Fixtures.Unsupported.setElems`
 -/
 #guard_msgs in
@@ -94,7 +94,7 @@ structures and enums of them (not lists). -/
 def entriesOf (m : Std.HashMap Nat Nat) : List (Nat × Nat) := m.toList
 
 /--
-error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)
+error: `Std.HashMap.toList` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Use `Std.TreeMap` instead, whose `toList` lists the entries in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or iterate over a list of the keys (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)
   in `Fixtures.Unsupported.entriesOf`, needed by `Fixtures.Unsupported.viaHelper`
 -/
 #guard_msgs in
@@ -269,7 +269,7 @@ error: `Std.HashSet.insert` with keys of type `Fixtures.Unsupported.Tagged` is n
 @[leanto] def localDerived (a b : Tagged) : Bool := ((∅ : Std.HashSet Tagged).insert a).contains b
 
 /--
-error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
+error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Use `Std.TreeSet` instead, whose `toList` lists the elements in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or keep a list of the elements alongside the set, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
   in `Fixtures.Unsupported.seenAsList`
 -/
 #guard_msgs in
@@ -279,7 +279,7 @@ in host order). -/
 @[leanto] def seenAsList (xss : List (List Nat)) (s : Std.HashSet Nat) : Bool := xss.contains s.toList
 
 /--
-error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
+error: `Std.HashSet.toList` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Use `Std.TreeSet` instead, whose `toList` lists the elements in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or keep a list of the elements alongside the set, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)
   in `Fixtures.Unsupported.elemAsList`
 -/
 #guard_msgs in
