@@ -13,7 +13,7 @@ fail() { echo "tests/stamp: $1" >&2; exit 1; }
 
 git -C "$root" worktree add -q --detach "$tmp/w" HEAD
 cd "$tmp/w"
-commit() { git add -A && git -c user.name=stamp-test -c user.email=stamp-test@example.com commit -q -m "$1"; }
+commit() { git add -A && git -c user.name=stamp-test -c user.email=stamp-test@example.com commit -q --allow-empty -m "$1"; }
 cp "$root/bin/stamp" bin/stamp
 commit "the bin/stamp under test"
 base="$(bin/stamp tree)"

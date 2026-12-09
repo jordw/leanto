@@ -1,11 +1,11 @@
 # leanto: design
 
 How leanto works and why, as built as of 2026-12-09, after 0.5.0; unreleased
-changes: see CHANGELOG.md. It is written so an
-agent picking up the project can start without the conversations that
-produced it. Read it before changing anything, and update it when a decision
-changes. What was learned on the way (spikes, backend notes, measurements,
-open questions) is the dated log in [findings.md](findings.md).
+changes: see CHANGELOG.md. It is written so that an agent new to the
+project can start work without the conversations that produced it. Read it
+before changing anything, and update it when a decision changes. Spikes,
+backend notes, measurements and open questions are in the dated log,
+[findings.md](findings.md).
 
 ## 1. What leanto is
 
@@ -18,41 +18,45 @@ shell around the generated code.
 
 The name: it's a shed propped against your app, and it's Lean *to* TS, Lean
 *to* Ruby, Lean *to* Python. TypeScript, Ruby and Python were the first
-targets; Java, Go and Rust followed on the same Core IR without IR changes.
+targets. Java, Go and Rust followed on the same Core IR without changing it.
 
 ### What exists today
 
 - **Six backends** (`leanto gen <Module> --to ts|rb|py|java|go|rs`) from one
-  Core IR, each with a small runtime, output that passes the language's
-  strictest checker (tsc strict, `ruby -wc`, pyright strict, javac
-  `-Xlint:all -Werror`, gofmt/go vet/staticcheck, cargo clippy `-D
-  warnings`), and a test suite in that language replaying the same expected
-  values and Lean-computed vectors (§4, §5).
+  Core IR. Each has a small runtime and a test suite in its language that
+  replays the same expected values and Lean-computed vectors (§4, §5). The
+  output passes each language's strictest checker: tsc strict, `ruby -wc`,
+  pyright strict, javac `-Xlint:all -Werror`, gofmt/go vet/staticcheck, and
+  cargo clippy `-D warnings`.
 - **Showcase programs** (`Examples/`): single-decree Paxos and Raft, Cart,
-  FeatureFlags, Money, ORSet, Semver and Validators in idiomatic Lean; the
-  generated Paxos and Raft clusters reproduce 240 and 180 Lean runs exactly in
-  every language. `apps/billing` is a subscription billing app laid out as a
-  host repository would be, and `apps/refund` a workflow run by TypeScript,
-  Ruby and Python hosts.
-- **Specs and proofs** for Paxos (agreement) and Raft (election safety), and
-  for FeatureFlags, Money, ORSet and Validators, in `Specs/` and `Proofs/`,
-  with an axiom check (`Proofs/Axioms.lean`: no `sorry`, only Lean's standard
-  axioms). Semver's spec is marked `@[leanto_unproved]`: checked by its tests
-  only.
-- **A bounded exhaustive explorer** (`leanto explore`, §5): BFS over the
-  reachable states of a Lean state machine, shortest counterexamples and
-  witnesses, for a user's own models (`@[leanto_explore]`) as well as
-  leanto's Paxos and Raft models and the mutants it must catch.
+  FeatureFlags, Money, ORSet, Semver and Validators, written in idiomatic
+  Lean. The generated Paxos and Raft clusters reproduce 240 and 180 Lean
+  runs exactly in every language. `apps/billing` is a subscription billing
+  app laid out as a host repository would be. `apps/refund` is a workflow
+  run by TypeScript, Ruby and Python hosts.
+- **Specs and proofs** in `Specs/` and `Proofs/` for Paxos (agreement), Raft
+  (election safety), FeatureFlags, Money, ORSet and Validators.
+  `Proofs/Axioms.lean` checks that no proof uses `sorry` or an axiom beyond
+  Lean's standard ones. Semver's spec is marked `@[leanto_unproved]`: only
+  its tests check it.
+- **A bounded exhaustive explorer** (`leanto explore`, §5). It runs a BFS
+  over the reachable states of a Lean state machine and reports shortest
+  counterexamples and witnesses. It works on a user's own models
+  (`@[leanto_explore]`) as well as leanto's Paxos and Raft models and the
+  mutants it must catch.
 - **A measurement corpus** (`corpus/`, `bin/corpus`): 170 VERINA tasks run
-  through every backend against Lean's own results (findings.md).
-- **An assumption kit for Raft** (§3.8, docs/assumptions.md): the
-  environment faults the spec allows as a Lean value proved equal to the
-  spec's model, `leanto-kit` showing which assumptions each safety
-  property needs, and a TS host harness auditing a host against them.
-- **Demos** (`demo/`): a site with a browser page per example (the billing portal, the Raft console, Paxos, an OR-Set, rollouts, money, check digits, semver) running the generated TS.
+  through every backend and compared with Lean's own results (findings.md).
+- **An assumption kit for Raft** (§3.8, docs/assumptions.md). It has three
+  parts: the environment faults the spec allows, as a Lean value proved
+  equal to the spec's model; `leanto-kit`, which shows which assumptions
+  each safety property needs; and a TS harness that audits a host against
+  them.
+- **Demos** (`demo/`): a site with a browser page per example, running the
+  generated TS. The pages cover the billing portal, the Raft console, Paxos,
+  an OR-Set, rollouts, money, check digits and semver.
 - **Language coverage**: `Float` (IEEE-754 binary64) and the signed fixed-width
   integers `Int8`..`Int64` and `ISize` (added in 0.5.0), and `Std.TreeMap` and
-  `Std.TreeSet` in their v1 subset (unreleased; §3.3.1), in all six languages.
+  `Std.TreeSet` (a subset of their operations, §3.3.1), in all six languages.
 - **The public API snapshot** (`tests/abi/`): what each generated module shows
   host code, per language, checked by `bin/test`; a change in it is a
   breaking-change review item (CONTRIBUTING.md, "The public API snapshot").
@@ -102,13 +106,13 @@ Lean) also exists elsewhere and is table stakes.
 
 **What leanto has to be better at, concretely:**
 
-1. **A better compiler, measurably.** leanfran converts the compiled
-   form after reference counting was inserted, so its output emulates
+1. **A better compiler, measurably.** leanfran converts Lean's compiled
+   form after reference counting has been inserted, so its output emulates
    Lean's runtime: constructor objects, `lean_inc`/`lean_dec`, tag numbers,
-   and a conversion step at every call between host values and Lean values.
-   leanto starts from the checked definitions (kernel `Expr` through the
-   public `Meta` API; its first versions used LCNF base phase, §3.1) and
-   emits code over **native host values**. Concretely:
+   and a conversion between host values and Lean values at every call.
+   leanto starts from the checked definitions, reading kernel `Expr` through
+   the public `Meta` API (its first versions used LCNF base phase, §3.1).
+   It emits code over **native host values**. Concretely:
    - **No conversion at the boundary.** Generated functions take and return
      the same frozen dataclasses, TS interfaces, and Ruby `Data` objects the
      app uses, which pass straight into ActiveRecord, JSON, and type checkers.
@@ -127,21 +131,21 @@ Lean) also exists elsewhere and is table stakes.
    - **Agent-grade diagnostics.** Out-of-subset code is rejected at the user's
      source location, with a suggested fix, before code generation, rather
      than failing later on a missing extern.
-   Readability comes along with these, but it is not the selling point.
-   **The cost is a harder lowering and more translation risk.** Pay it with
-   per-function conformance vectors (M2) plus differential testing against
-   native Lean, as leanfran does.
+   Readability comes with these, but it is not the selling point.
+   The cost is a harder lowering and more risk of a wrong translation. We
+   pay it with per-function conformance vectors (M2) and with differential
+   testing against native Lean, as leanfran does.
 2. **Ruby, done well.** No Lean or Dafny tool targets Ruby, and Rails is
    where business logic with many rules (billing, refunds, entitlements)
-   lives. This lead is real but thin: it lasts only as long as nobody adds a
+   lives. This lead is real but thin: it lasts only until someone adds a
    Ruby backend elsewhere.
-3. **A workflow, not only a compiler.** Lean lives in its own Lake project
-   (no Lean strings in host files). `Specs/` are human-owned and covered by
-   CODEOWNERS, proofs are kept separate, and PR summaries report proof tiers
-   with `#print axioms`/`sorry` checks. Effects stay outside Lean (`Step`, M4)
-   instead of IO externs, and incidents can be replayed. leanfran checks that
-   proofs compile but has nothing that keeps a human in charge of what is
-   claimed.
+3. **A workflow, not only a compiler.** Lean lives in its own Lake project,
+   with no Lean strings in host files. `Specs/` are human-owned and covered
+   by CODEOWNERS, and proofs are kept separate. PR summaries report proof
+   tiers with `#print axioms`/`sorry` checks. Effects stay outside Lean
+   (`Step`, M4) instead of going through IO externs, and incidents can be
+   replayed. leanfran checks that proofs compile, but nothing in it keeps a
+   human in charge of what is claimed.
 4. **Conformance per user function, inside the host's own test suite**
    (vitest/pytest/Minitest), not only conformance of the generator against
    Lean's C backend.
@@ -154,13 +158,14 @@ inputs):
 - the size of the diff in generated files after a Lean toolchain bump;
 - conformance: zero divergences from native Lean on the shared vectors.
 
-**What would make leanto's compiler pointless:** leanfran grows a path from
-LCNF to native values (that means a new frontend; all its emitters walk the
-IR after RC insertion), or the numbers above don't show a real gap.
+**What would make leanto's compiler pointless:** leanfran adds a path from
+LCNF to native values, or the numbers above don't show a real gap. (For
+leanfran that means a new frontend, since all its emitters walk the IR after
+RC insertion.)
 
 **What to borrow:** leanfran's differential testing against Lean's native
-backend, its marshalling of invariants in proof fields into runtime checks
-at the boundary, and Dafny's handling of the runtime library.
+backend; its marshalling of invariants in proof fields into runtime checks
+at the boundary; and Dafny's handling of the runtime library.
 
 ## 2. How it is used (target experience)
 
@@ -318,13 +323,17 @@ Rules:
 - Recursion is lowered to loops where possible (self tail calls at minimum).
 - Names are kept as Lean `Name`s in the IR; each backend applies its own
   casing and reserved-word escaping.
-- Lowering shapes (findings.md; first written against LCNF, §3.1): `x # i` → `field` (name from the
-  kernel `StructureInfo`); `cases` on a structure → `let`s of fields;
-  `cases` on `Bool` → `if_`; `Decidable` is a `Bool` (`d # 0` is the
-  identity); `⊥` → an unreachable runtime error; `jp`/`goto` → a local block
-  or function; local `fun` → `lambda`; `@C.mk ty… args` → `construct`;
-  `.type` args and type params are dropped from values and turned into `Ty`
-  generics; `lcErased`/`◾` params and args (proofs, `Prop`) are dropped.
+- Lowering shapes, first written against LCNF (§3.1; details in
+  findings.md):
+  - `x # i` → `field`, named from the kernel `StructureInfo`.
+  - `cases` on a structure → `let`s of its fields; `cases` on `Bool` → `if_`.
+  - `Decidable` is a `Bool` (`d # 0` is the identity).
+  - `⊥` → an unreachable runtime error.
+  - `jp`/`goto` → a local block or function; local `fun` → `lambda`.
+  - `@C.mk ty… args` → `construct`.
+  - `.type` args and type params are dropped from values and become `Ty`
+    generics.
+  - `lcErased`/`◾` params and args (proofs, `Prop`) are dropped.
 
 ### 3.3 Type mapping
 
@@ -352,11 +361,11 @@ Rules:
 
 ### 3.3.1 Ordered maps: `Std.TreeMap` and `Std.TreeSet` (2026-12-08)
 
-Status: implemented in all six languages (2026-12-08; the test inputs are
-Fixtures/OrderedMap.lean and Fixtures/Replay/OrderedMap.lean, the refusals
-Fixtures/OrderedMapUnsupported.lean; docs/findings.md has what was learned).
-The `HashMap` mapping above cannot iterate in Lean's order (§3.4); `TreeMap`
-can, because its order is part of its definition: the keys' `compare`.
+Implemented in all six languages. The test inputs are
+Fixtures/OrderedMap.lean and Fixtures/Replay/OrderedMap.lean, and the
+refusals are in Fixtures/OrderedMapUnsupported.lean. The `HashMap` mapping
+above cannot iterate in Lean's order (§3.4). `TreeMap` can, because its
+order is part of its definition: the keys' `compare`.
 
 **Lean 4.36 facts** (checked with `#check` and `#eval`). `Std.TreeMap α β cmp`
 is a structure over `DTreeMap α (fun _ => β) cmp`; `Std.TreeSet α cmp` is a
@@ -376,38 +385,41 @@ that exist: `insert`, `erase`, `get?`, `m[k]?`, `m[k]!`, `getD`, `contains`,
 `ofList` with a repeated key keeps the last value. `TreeMap` has no
 `ToJson` instance.
 
-**Supported in v1**; anything else is a located error that names it:
-`∅`/`empty`, `insert`, `erase`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `size`, `isEmpty`,
-`toList`, `keys`, `values` (maps), `toList`/`toArray` (sets), `foldl`, `for`
-over entries (`for (k, v) in m`) and over set elements, `ofList`/`ofArray`,
-`minKey?`/`maxKey?` (maps), `min?`/`max?` (sets), `filter`, `any`, `all`.
-`get!`/`m[k]!` is rejected in v1: its panic text is Lean's library text, which
-leanto would have to copy (§3.4), and `getD` is the total form.
-Not in v1: `==` (`TreeMap.beq`; a later step, for scalar values first),
+**Supported.** Anything else is a located error that names it:
+`∅`/`empty`, `insert`, `erase`, `get?`/`m[k]?`, `getD`, `contains`/`∈`,
+`size`, `isEmpty`, `toList`, `keys`, `values` (maps), `toList`/`toArray`
+(sets), `foldl`, `for` over entries (`for (k, v) in m`) and over set
+elements, `ofList`/`ofArray`, `minKey?`/`maxKey?` (maps), `min?`/`max?`
+(sets), `filter`, `any`, `all`.
+
+`get!`/`m[k]!` is rejected: its panic text is Lean's library text, which
+leanto would have to copy (§3.4), and `getD` is the total form. Also not
+supported: `==` (`TreeMap.beq`; planned, for scalar values first),
 `union`, `inter`, `diff`, `map`, `alter`, `modify`, `insertIfNew`,
 `insertMany`, `minEntry?`, `maxEntry?`, `keysArray`, `toArray`, `get!`.
-A map whose values are `Option`s or `Unit` is refused (a `none` value and an
-absent key share the representation in TypeScript, Python and Ruby).
+A map whose values are `Option`s or `Unit` is refused, because in
+TypeScript, Python and Ruby a `none` value and an absent key have the same
+representation.
 
-**Key types in v1**: `Nat`, `Int`, `String`, `Char`, `Bool`, `UInt8`,
-`UInt16`, `UInt32`, `UInt64`, with the comparator `@compare K inst` where
-`inst` is the library's instance: an allowlist of names (`instOrdNat`,
-`instOrdInt`, `String.instOrd`, `instOrdChar`, `instOrdBool`,
+**Key types**: `Nat`, `Int`, `String`, `Char`, `Bool`, `UInt8`, `UInt16`,
+`UInt32`, `UInt64`, with the comparator `@compare K inst`, where `inst` is
+the library's instance. The instances are an allowlist of names
+(`instOrdNat`, `instOrdInt`, `String.instOrd`, `instOrdChar`, `instOrdBool`,
 `UInt8.instOrd`, …), so a user's own `Ord Nat` instance does not count.
-Rejected with a located error:
+These are rejected with a located error:
 - **any other comparator**: `fun a b => compare b a`, `lexOrd.compare`, a
-  hand-written `cmp`. The generated map orders keys by the builtin
-  `compare` of their type and nothing else.
+  hand-written `cmp`. The generated map orders keys only by the builtin
+  `compare` of their type.
 - **user `Ord` instances**, hand-written or `deriving Ord`, as `BEq` on a
   `HashMap` key is rejected.
 - **pairs, `Option`, `List`**: Lean has an `Ord` for `Option` and `List`
-  (`instOrdOption`, `List.instOrd`); pairs have none by default. They come
-  in a later step, once their orders are tested against Lean.
-- **`Int8`..`Int64`, `ISize`, `Nat53`, `Int53`, `Float`, `Unit`**: no
-  allowlisted instance here, and v1 adds none.
+  (`instOrdOption`, `List.instOrd`); pairs have none by default. They will
+  be added once their orders are tested against Lean.
+- **`Int8`..`Int64`, `ISize`, `Nat53`, `Int53`, `Float`, `Unit`**: there is
+  no allowlisted instance for these.
 
-**The order each host implements** (Lean's `compare`, exactly):
-- `Nat`, `Int`: arbitrary precision, the ordinary order.
+**The order each host implements** (exactly Lean's `compare`):
+- `Nat`, `Int`: arbitrary precision, the usual order.
 - `UInt8`..`UInt64`: unsigned. Java's `UInt64` is a `long` bit pattern and
   compares with `Long.compareUnsigned`.
 - `Bool`: `false < true`.
@@ -428,11 +440,12 @@ O(log n), shared or not, as in Lean; size O(1); `toList`, `keys`, `values`,
 `filter`, `any`, `all` O(n); `ofList` O(n log n); min and max O(log n). The
 comparator is stored in each map when the map is made (`tmap_empty`,
 `tmap_of_list`, a codec), so the operations take no key function.
-Rejected: a sorted array (every insert copies it, so n inserts are O(n²));
-the host's sorted maps (none in TypeScript, Python or Ruby; Java's and Go's
-are mutable and would need the version machinery; Rust's `BTreeMap` in an
-`Arc` costs O(n) when shared). An AVL tree is at most about 1.44·log₂ n
-high, so the recursive walks stay shallow (a million keys: 30 levels).
+Alternatives considered and rejected: a sorted array, since every insert
+copies it and n inserts are O(n²); and the host's sorted maps. TypeScript,
+Python and Ruby have none. Java's and Go's are mutable and would need the
+version machinery. Rust's `BTreeMap` in an `Arc` costs O(n) when shared.
+An AVL tree is at most about 1.44·log₂ n high, so the recursive walks stay
+shallow (a million keys: 30 levels).
 
 **IR.** `Ty.tmap (k v : Ty)`; a `Std.TreeSet` is `tmap k .unit`, as a
 `HashSet` is `map k .unit`. Primitives, all `tmap_*`: `tmap_empty kind` and
@@ -446,19 +459,20 @@ because the map they make carries its comparator. `tmap_insert m k v`,
 `tmap_set_filter f m`, `tmap_all m f`, `tmap_any m f`, `tmap_set_all m f`,
 `tmap_set_any m f`, `tmap_min_key m`, `tmap_max_key m`. A set's `insert` is
 `tmap_insert` with a `unit` value, and its `toList` is `tmap_keys`.
-Lowering (Leanto/Lower/): `lowerTy` maps both types once the key and
-comparator checks pass; the `cmp` argument is dropped from each call, as the
-`[BEq]` argument is for `HashMap`; a `for` loop over a map becomes a loop over
-`tmap_to_list` (over `tmap_keys` for a set), so no backend sees a `ForIn`.
+Lowering (Leanto/Lower/) does three things. `lowerTy` maps both types once
+the key and comparator checks pass. The `cmp` argument is dropped from each
+call, as the `[BEq]` argument is for `HashMap`. A `for` loop over a map
+becomes a loop over `tmap_to_list` (over `tmap_keys` for a set), so no
+backend sees a `ForIn`.
 
-**JSON** (§3.5). An array of `[key, value]` pairs in key order (a set: an
-array of keys). The encoded text of a map is therefore determined by its
-contents, as for `HashMap`, and `toList` agrees with it. Decoders require
-the keys to be strictly increasing: a repeated or out-of-order key is
-rejected with a `DecodeError` at its path (`$[3]: keys must be strictly
-increasing: this key is not after the one before it`). Lean's `EncodeJson`/`DecodeJson` for the two
-types (Leanto/Json.lean, JsonDecode.lean) do the same, so the vectors check
-it.
+**JSON** (§3.5). A map is an array of `[key, value]` pairs in key order,
+and a set is an array of keys. The encoded text of a map is therefore
+determined by its contents, as for `HashMap`, and `toList` agrees with it.
+Decoders require the keys to be strictly increasing. A repeated or
+out-of-order key is rejected with a `DecodeError` at its path (`$[3]: keys
+must be strictly increasing: this key is not after the one before it`).
+Lean's `EncodeJson`/`DecodeJson` for the two types (Leanto/Json.lean,
+JsonDecode.lean) do the same, so the vectors check it.
 
 **Per language.** The table row above gives each type. Each runtime gets a
 `TreeMap` (the AVL tree, its comparator, the operations) next to its
@@ -468,11 +482,11 @@ operations on `unit` values.
 
 ### 3.4 Semantics that must be preserved (runtime primitives)
 
-These are where naive translations silently diverge. Each runtime implements
-them, and conformance vectors must include cases that exercise them: they are
-`Fixtures/Semantics.lean`, whose cases (`Fixtures/Replay/Semantics.lean`,
-~8,500) every language replays against Lean's results
-(`tests/vectors/replay.json`).
+These are the places where a naive translation silently diverges from Lean.
+Each runtime implements them, and the conformance vectors must exercise
+them. The fixtures are in `Fixtures/Semantics.lean` and their cases, about
+8,500, in `Fixtures/Replay/Semantics.lean`. Every language replays them against
+Lean's results (`tests/vectors/replay.json`).
 
 - **`Nat` subtraction truncates at 0**: `3 - 5 = 0`.
 - **Division by zero returns 0** (`Nat` and `Int`, `/` and `%`). JS, Python and
@@ -507,156 +521,185 @@ them, and conformance vectors must include cases that exercise them: they are
   `c.val` become `Char` comparisons.
 - **Strings are mapped as whole-string operations** where Lean has them:
   `toList`/`mk`/`ofList`, `push`, `singleton`, `splitOn`.
-  `splitOn ""` is `[s]`; otherwise the leftmost non-overlapping occurrences
-  with empty parts kept (Ruby's `split` drops trailing empties, maps `""` to
-  `[]` and treats `" "` as awk-style whitespace, so its runtime wraps it;
-  Java's `split` takes a regex and drops trailing empties, so its runtime
-  scans with `indexOf`).
+  `splitOn ""` is `[s]`. Otherwise it splits at the leftmost
+  non-overlapping occurrences and keeps empty parts. Ruby's `split` drops
+  trailing empties, maps `""` to `[]` and treats `" "` as awk-style
+  whitespace, so its runtime wraps it. Java's `split` takes a regex and
+  drops trailing empties, so its runtime scans with `indexOf`.
 - **A `String.Slice` is its contents.** Lean's `take`, `drop`, `takeEnd`,
   `dropEnd`, `takeWhile`, `dropWhile`, `takeEndWhile`, `dropEndWhile`,
   `dropPrefix?`, `dropSuffix?`, `dropPrefix`, `dropSuffix`, `trimAscii*`,
   `startsWith`, `endsWith`, `contains`/`any`, `all` and `replace` return or
-  take slices (byte positions into a string) and are generic in a pattern
-  (`Char`, `Char → Bool` or `String`). leanto represents a slice by the
-  string it covers, lowers `copy`/`toString`/`toSlice` to nothing, and
-  redirects each function, per pattern kind, to a definition over code
-  points in `Leanto.Impl`; `contains` and `replace` with a string pattern
-  are the host's substring search and replace instead (`strReplace` in
-  TypeScript splits and joins, since `replaceAll` reads `$&` in the
-  replacement; Ruby's `gsub` takes a block for the same reason with `\1`;
-  Java's replaces an empty pattern by code point, not UTF-16 unit). The
-  pattern's searcher and iterator instances are dropped. A slice's
-  underlying string and its bounds in it (`Slice.str`, `startInclusive`,
-  `endExclusive`, `Slice.Pos.str`) are rejected where Lean's compiler has
-  not already worked them out (`(s.toSlice.drop 1).str` is `s` by the time
-  leanto reads it); `String.Slice.mk str b e` is the contents between `b`
-  and `e`.
-- **String positions are UTF-8 byte offsets, as in Lean** (decided
-  2026-12-04). `String.Pos.Raw`, `String.Pos s` and `String.Slice.Pos s`
-  lower to a `Nat`, the offset `p.byteIdx` Lean computes with; the proof
-  that a position is valid is erased, and a slice's positions count from
-  the slice's start, which agrees with a slice being its contents. The
-  offset is the value, rather than a host index (a UTF-16 index in
-  TypeScript and Java, a code point index in Python), because Lean code
-  sees it: `p.byteIdx`, `⟨n⟩ : Pos.Raw`, `p + c` (`c.utf8Size` bytes on),
+  take slices (byte positions into a string). They are generic in a pattern:
+  `Char`, `Char → Bool` or `String`.
+  - leanto represents a slice by the string it covers and lowers
+    `copy`/`toString`/`toSlice` to nothing.
+  - Each function is redirected, per pattern kind, to a definition over
+    code points in `Leanto.Impl`. The pattern's searcher and iterator
+    instances are dropped.
+  - `contains` and `replace` with a string pattern use the host's substring
+    search and replace instead. In TypeScript, `strReplace` splits and
+    joins, since `replaceAll` reads `$&` in the replacement. Ruby's `gsub`
+    takes a block for the same reason with `\1`. Java's replaces an empty
+    pattern by code point, not UTF-16 unit.
+  - A slice's underlying string and its bounds in it (`Slice.str`,
+    `startInclusive`, `endExclusive`, `Slice.Pos.str`) are rejected unless
+    Lean's compiler has already worked them out (`(s.toSlice.drop 1).str`
+    is `s` by the time leanto reads it).
+  - `String.Slice.mk str b e` is the contents between `b` and `e`.
+- **String positions are UTF-8 byte offsets, as in Lean.**
+  `String.Pos.Raw`, `String.Pos s` and `String.Slice.Pos s` lower to a
+  `Nat`: the offset `p.byteIdx` that Lean computes with. The proof that a
+  position is valid is erased. A slice's positions count from the slice's
+  start, which is consistent with a slice being its contents.
+
+  The value is the byte offset rather than a host index (a UTF-16 index in
+  TypeScript and Java, a code point index in Python) because Lean code can
+  see it: `p.byteIdx`, `⟨n⟩ : Pos.Raw`, `p + c` (`c.utf8Size` bytes on),
   `offsetBy`, and positions in the middle of a character, which `Pos.Raw`
-  allows and a host index cannot express. Five runtime primitives give
-  Lean's meaning on any offset, mid-character and past the end included:
-  `string_utf8_size` (`utf8ByteSize`), `string_get` (`Pos.Raw.get`: the
-  character starting at the offset, else `'A'`, Lean's `default`),
-  `string_is_valid` (the end, or a character's first byte),
-  `string_prev` (the start of the character before, or of the one the
-  offset is inside; `p - 1` past the end) and `string_extract` (nothing
-  unless `b` starts a character before `e`; to the end if `e` is not a
-  position). Three more search from a position, so that a search costs
-  what it skips, as in Lean: `string_find` and `string_rev_find` with a
-  `Char` or a predicate, `string_find_str` with a string. Go, Rust and
-  Ruby index the string's own UTF-8 bytes. TypeScript, Java and Python
-  read a UTF-8 copy of a non-ASCII string, made on first use and kept for
-  the 4 strings used last (an ASCII string needs none: a byte offset is
-  its index; Python's `isascii` is O(1), TypeScript and Java check once
-  per string). TypeScript empties its cache once the host's synchronous
-  code is done (a microtask), so the copies do not outlive the call (TS
-  audit #13: a module-level cache held ~200 MB after four searches in
-  20 MB strings). Each cache entry is keyed by the string object last passed,
-  behind an O(1) test of the last string: an equal string held by another
-  object would otherwise be compared character by character on every
-  lookup (bin/test --perf found this: a parser was quadratic in all
-  three). Everything else is `Leanto.Impl` ("Positions") or written out by
-  Lower over those: `next` (`p + (get s p).utf8Size`, so `next` past the
-  end or mid-character gives Lean's `p + 1`), `atEnd`, `get?`, `get!`,
-  `next?`, `prev?`, `pos?`, `sliceFrom`/`sliceTo`/`slice?`, equality and
-  `IsAtEnd` decisions, and `split`/`splitInclusive` (the pieces of a
-  split are an iterator, `Std.Iter`, of which only `toList` and `toArray`
-  are supported: a `for` loop over it is inlined by Lean into the
-  iterator's internals; `split ""` matches before every character and at
-  the end, unlike `splitOn ""`). Library code over positions (the legacy
-  `String.Iterator`, `splitToList`, `Substring.Raw`, `offsetOfPos`,
-  `substrEq`) translates from Lean's own definitions. In Rust a string
-  passed to a function and used again is cloned, so the `Option` and
-  panicking forms (`get?`, `next?`, `pos?`, …), which are `Leanto.Impl`
-  functions, cost O(n) per call there; `get`, `next` and the searches do
-  not (docs/costs.md). Fixtures/StrPos.lean checks every byte offset of
-  text with 1- to 4-byte characters against Lean's own results.
+  allows and a host index cannot express.
+
+  Five runtime primitives give Lean's meaning on any offset, including
+  mid-character offsets and offsets past the end:
+  - `string_utf8_size` (`utf8ByteSize`).
+  - `string_get` (`Pos.Raw.get`): the character starting at the offset,
+    else `'A'`, Lean's `default`.
+  - `string_is_valid`: the offset is the end, or a character's first byte.
+  - `string_prev`: the start of the character before, or of the one the
+    offset is inside; `p - 1` past the end.
+  - `string_extract`: nothing unless `b` starts a character before `e`; to
+    the end if `e` is not a position.
+
+  Three more search from a position, so that a search costs what it skips,
+  as in Lean: `string_find` and `string_rev_find` with a `Char` or a
+  predicate, and `string_find_str` with a string.
+
+  Go, Rust and Ruby index the string's own UTF-8 bytes. TypeScript, Java
+  and Python read a UTF-8 copy of a non-ASCII string, made on first use and
+  kept for the 4 strings used last. An ASCII string needs no copy, since a
+  byte offset is its index. Python's `isascii` is O(1); TypeScript and Java
+  check once per string. TypeScript empties its cache once the host's
+  synchronous code is done (a microtask), so the copies do not outlive the
+  call; a module-level cache once held ~200 MB after four searches in
+  20 MB strings. Each cache entry is keyed by the string object last
+  passed, behind an O(1) test of the last string. Without that, an equal
+  string held by another object would be compared character by character
+  on every lookup, which made a parser quadratic in all three languages
+  (bin/test --perf caught it).
+
+  Everything else is in `Leanto.Impl` ("Positions") or written out by Lower
+  over those primitives:
+  - `next` is `p + (get s p).utf8Size`, so `next` past the end or
+    mid-character gives Lean's `p + 1`.
+  - `atEnd`, `get?`, `get!`, `next?`, `prev?`, `pos?`,
+    `sliceFrom`/`sliceTo`/`slice?`, and equality and `IsAtEnd` decisions.
+  - `split`/`splitInclusive`. The pieces of a split are an iterator,
+    `Std.Iter`, of which only `toList` and `toArray` are supported, because
+    Lean inlines a `for` loop over it into the iterator's internals.
+    `split ""` matches before every character and at the end, unlike
+    `splitOn ""`.
+
+  Library code over positions (the legacy `String.Iterator`,
+  `splitToList`, `Substring.Raw`, `offsetOfPos`, `substrEq`) translates
+  from Lean's own definitions. In Rust, a string passed to a function and
+  used again is cloned. So the `Option` and panicking forms (`get?`,
+  `next?`, `pos?`, …), which are `Leanto.Impl` functions, cost O(n) per
+  call there; `get`, `next` and the searches do not (docs/costs.md).
+  Fixtures/StrPos.lean checks every byte offset of text with 1- to 4-byte
+  characters against Lean's own results.
 - **Hash map and set iteration order is not reproduced.** `toList`, `fold`,
   `keys`, `forIn` and the like on `Std.HashMap`/`HashSet` are rejected with
-  an error naming the operation: Lean's order comes from its bucket layout,
+  an error naming the operation. Lean's order comes from its bucket layout,
   which depends on the hash functions (a MurmurHash variant for strings) and
-  on the whole insertion/erasure/resize history, so reproducing it would mean
-  emulating Lean's hash table in all six runtimes instead of using host maps.
-  Measured on the corpus (2026-11-28): this blocks 4 functions (verina
-  advanced_29/35/55, basic_22), all of which use the order in an
+  on the whole history of insertions, erasures and resizes. Reproducing it
+  would mean emulating Lean's hash table in all six runtimes instead of
+  using host maps. On the corpus this blocks 4 functions (verina
+  advanced_29/35/55, basic_22). All of them use the order in an
   order-independent way (`any`, a max fold, `find?` of a unique element,
-  `mergeSort` afterwards) that a checker cannot tell from an
-  order-dependent one. Order-independent operations are supported; in
-  do-blocks they reached the stored LCNF (when lowering started there, §3.1) as `Raw₀.insertIfNew`/`contains`
-  specialisations wrapped in `HashSet.mk`/`HashMap.mk`/`DHashMap.mk`, which
-  Lower sees through (only `Raw.mk` is a fresh, empty table).
+  `mergeSort` afterwards), but a checker cannot tell that from an
+  order-dependent use. Order-independent operations are supported. When
+  lowering started from the stored LCNF (§3.1), they reached it in
+  do-blocks as `Raw₀.insertIfNew`/`contains` specialisations wrapped in
+  `HashSet.mk`/`HashMap.mk`/`DHashMap.mk`, which Lower sees through (only
+  `Raw.mk` is a fresh, empty table).
 - **Map updates** must leave the old map as it was, and should not copy it.
   Lean updates a map in place when its reference count is 1, so a loop that
   inserts 16,000 keys is linear; copying on every insert made it quadratic
   in the garbage-collected languages (6.5 s in TypeScript). Their runtimes
-  now keep versions (Baker's trick): a map (`PMap` in TypeScript, Python,
-  Ruby and Java; `HashMap` in Go) is either the newest version of its line
-  of updates, holding a host map, or an older one, holding the next version
-  and the entries to restore. An update changes the host map in place, gives
-  it to the new version and turns the old one into an undo note, O(1)
-  whatever holds the old version. Reading an old version first rebuilds a
-  private copy for it from the newest one (what every update cost before),
-  after which it is the newest of its own line. Iteration runs over a copy,
-  since a callback may update the map being iterated. A host map passed in
-  is never changed: the first update copies it. The versions of one line
-  share a lock in Python, Ruby, Java and Go, so threads can share maps as
-  they would any immutable value; JavaScript has no shared memory. No
-  analysis is involved, so the result is correct however a map is aliased:
-  through variables, structures, lists, closures, other maps, or host code.
-  Rust needs none of this (`Arc::make_mut` sees the count).
+  therefore keep versions (Baker's trick). A map (`PMap` in TypeScript,
+  Python, Ruby and Java; `HashMap` in Go) is either the newest version of
+  its line of updates, holding a host map, or an older one, holding the
+  next version and the entries to restore.
+  - An update changes the host map in place, gives it to the new version
+    and turns the old one into an undo note. This is O(1) whatever holds
+    the old version.
+  - Reading an old version first rebuilds a private copy for it from the
+    newest one (the cost every update used to pay). After that it is the
+    newest of its own line.
+  - Iteration runs over a copy, since a callback may update the map being
+    iterated.
+  - A host map passed in is never changed: the first update copies it.
+  - The versions of one line share a lock in Python, Ruby, Java and Go, so
+    threads can share maps as they would any immutable value. JavaScript
+    has no shared memory.
+
+  No analysis is involved, so the result is correct however a map is
+  aliased: through variables, structures, lists, closures, other maps, or
+  host code. Rust needs none of this (`Arc::make_mut` sees the count).
+
   An old version reaches every later one through the notes, so a version
-  host code keeps would keep every update made after it (TS audit #5: +36
-  MB per 100,000 updates of a 10-key map). Every runtime with versions
-  (TypeScript, Ruby, Python, Java, Go) cuts the line: once
-  the notes since its last copy outnumber 2n + 16, the next update copies
-  the map (O(1) per update amortized) and the version before it keeps its
-  own entries, so a kept version holds O(n) notes and one copy.
+  that host code keeps would keep every update made after it (+36 MB per
+  100,000 updates of a 10-key map). Every runtime with versions
+  (TypeScript, Ruby, Python, Java, Go) therefore cuts the line. Once the
+  notes since its last copy outnumber 2n + 16, the next update copies the
+  map (O(1) per update amortized) and the version before it keeps its own
+  entries. A kept version then holds O(n) notes and one copy.
 - **Array updates in place.** Host arrays have no version or count, so
   `Leanto/Own.lean` decides statically which arrays nothing else can see.
   It tracks ownership per *place*: a variable and a chain of structure
-  fields (`s`, `s.log`, `s.a.b`). An update (`push`, `++`, `set`) whose
-  array is an owned place that is dead afterwards is done in place
-  (`array_push_owned`, …); a place moves with its value (a `let`, a field,
-  a `return`, an argument) only when it is dead after the statement, path
-  by path (`s.count` read later does not keep `s.log` alive), and occurs
-  nowhere else in it; any other use (an argument the callee does not
-  consume, a closure, a `match`) gives up ownership. Joins intersect;
-  loops and folds take a greatest fixpoint. Ownership starts only at a
-  private copy (`array_own`), placed on demand at a loop's or fold's entry
-  or at a literal, and written only when an in-place update consumes it.
-  Across calls, each function has the parameter places it consumes, and a
-  call that can pass those places owned (and dead) calls a hidden *owned
-  variant* of the callee (`step_owned`), whose result places are owned per
-  a summary (a greatest fixpoint over all variants). A `@[leanto]`
-  function, called by host code that may keep what it passes, never owns
-  its arguments: host values are never updated behind the host's back.
-  Not for Rust, which counts references itself. In Python, whose arrays
-  are tuples, an owned array is a list (`rt.own`, an `rt.Owned` list typed
-  as the tuple it stands for), and ownership never just ends: wherever an
-  owned place stops being owned while its value is still seen (an escape,
-  a join or loop back edge that does not keep it, a `return` its caller
-  does not own, every `return` of a `@[leanto]` function), it is made a
-  tuple again (`array_freeze`, `freeze_fields`). Lists therefore never
-  reach host code, `==`, hashing or a codec; an `Owned` list raises if
-  compared, so a mistake fails loudly instead of answering `False`.
+  fields (`s`, `s.log`, `s.a.b`).
+  - An update (`push`, `++`, `set`) is done in place (`array_push_owned`,
+    …) when its array is an owned place that is dead afterwards.
+  - A place moves with its value (a `let`, a field, a `return`, an
+    argument) only when it is dead after the statement and occurs nowhere
+    else in it. Deadness is per path: `s.count` read later does not keep
+    `s.log` alive.
+  - Any other use (an argument the callee does not consume, a closure, a
+    `match`) gives up ownership.
+  - Joins intersect; loops and folds take a greatest fixpoint.
+  - Ownership starts only at a private copy (`array_own`). The copy is
+    placed on demand at a loop's or fold's entry or at a literal, and
+    written only when an in-place update consumes it.
+  - Across calls, each function records the parameter places it consumes.
+    A call that can pass those places owned (and dead) calls a hidden
+    *owned variant* of the callee (`step_owned`). Its result places are
+    owned according to a summary, a greatest fixpoint over all variants.
+  - A `@[leanto]` function never owns its arguments, because host code
+    that calls it may keep what it passes. Host values are never updated
+    behind the host's back.
+
+  Rust does not use this; it counts references itself. In Python, whose
+  arrays are tuples, an owned array is a list (`rt.own`, an `rt.Owned` list
+  typed as the tuple it stands for). There, ownership never silently ends.
+  Wherever an owned place stops being owned while its value is still seen,
+  it is made a tuple again (`array_freeze`, `freeze_fields`). That happens
+  at an escape, at a join or loop back edge that does not keep it, at a
+  `return` its caller does not own, and at every `return` of a `@[leanto]`
+  function. Lists therefore never reach host code, `==`, hashing or a
+  codec. An `Owned` list raises if compared, so a mistake fails loudly
+  instead of answering `False`.
 - **Lists built by `::`.** `x :: xs` puts `x` in front, which copies a host
   array. A list variable (or `foldl` accumulator) that is only consed onto,
   and otherwise read only for its length or emptiness, holds a private array
   of its elements in reverse (`list_rev_own`, once), so `x :: v` is a push
   (`array_push_owned`). Where a `return` reads it, `list_unrev` gives the
   list (a reversed copy), and `v.reverse` there is the array itself
-  (`array_freeze`). Loops `Unrecurse` makes of a recursion that conses onto
-  its own result (`(f x) :: go xs`) are covered: the unwinding loop conses
-  onto `result`. In Python too, whose builder is a list the generated code
-  types as the tuple it stands for, and which `unrev`/`freeze` turn into a
-  tuple before anything else sees it.
+  (`array_freeze`). This also covers the loops `Unrecurse` makes from a
+  recursion that conses onto its own result (`(f x) :: go xs`): the
+  unwinding loop conses onto `result`. It applies in Python too. There the
+  builder is a list that the generated code types as the tuple it stands
+  for, and `unrev`/`freeze` turn it into a tuple before anything else sees
+  it.
 - **Strings built in place.** A string variable (or `foldl` accumulator)
   that is only appended to (`push`, `++`) and read only in a `return`
   becomes a builder of type `Ty.strBuf`: Java's `StringBuilder`, Go's
@@ -664,50 +707,55 @@ them, and conformance vectors must include cases that exercise them: they are
   (`strbuf_of`, `strbuf_push`, `strbuf_append`, `strbuf_str`). A parameter
   gets a builder of its own. Not for TypeScript, whose engines concatenate
   strings in constant time (ropes), or Rust, which appends in place already.
-- **Costs** are part of the semantics a user sees: generated code that is
-  quadratic where the Lean is linear is a bug of the same kind as a wrong
-  result. Since control flow is translated one for one, only an operation
-  can cost more in a host than in Lean, and the operations are a closed
-  set: [costs.md](costs.md) lists every primitive and printer pattern with
-  its cost in Lean and in each language, and marks the ones a language
-  pays asymptotically more for. `bin/test` fails when a primitive has no
-  row (tests/perf/check_costs.py); `bin/test --perf` times a benchmark per
-  marked row (Fixtures/Perf.lean) at four sizes in Lean and every language
+- **Costs** are part of the semantics a user sees. Generated code that is
+  quadratic where the Lean is linear has a bug of the same kind as a wrong
+  result. Control flow is translated one for one, so only an operation can
+  cost more in a host than in Lean, and the operations are a closed set.
+  [costs.md](costs.md) lists every primitive and printer pattern with its
+  cost in Lean and in each language, and marks the ones a language pays
+  asymptotically more for. `bin/test` fails when a primitive has no row
+  (tests/perf/check_costs.py). `bin/test --perf` times a benchmark per
+  marked row (Fixtures/Perf.lean) at four sizes in Lean and every language,
   and fails when the growth exponents disagree with the table
-  (tests/perf/compare.py). The marks are the list of what to fix.
+  (tests/perf/compare.py). The marked rows are the list of what to fix.
 - **Nested `Option`** must not collapse: `some none ≠ none`. TypeScript,
   Ruby and Python box the value of an `Option` whose argument is an
   `Option` or `Unit` (§3.3); Lower marks the primitives that build or take
   apart such an `Option` (`option_some_boxed`, `list_find_boxed`, …, see
   "Nested `Option`" in Leanto/IR.lean), and `eraseOptionBoxes` drops the
-  marks for Java, Go and Rust, whose options nest. Generic code cannot box
-  by its type argument: in `def lastOf : List α → Option α`, `some x` is
-  `x` whatever `α` is. So a call of a generic function with a nullable type
-  argument goes to a copy of the function at that argument's *shape*: its
-  `Option`s down to a non-nullable type, which is a hole, a type parameter
-  of the copy. `lastOf (α := Option Nat)` and `lastOf (α := Option β)`
-  inside generic code over `β` both call `lastOf._boxed.OptionT`
-  (`lastOf_at_OptionT<T>` in generated code), lowered with `α := Option
-  T`, where `some x` boxes like any other nested `Option`;
-  `Option (Option Nat)` is `OptionOptionT`, `Unit` is `Unit`
-  (`Lower.instCall?`, `nullableShape`). This is sound because generic code
-  only ever runs at non-nullable type arguments: every call at a nullable
-  one goes to a copy, inside copies too, so a hole is never `null`, and
-  `Option β` in generic code is `β | null`. Host code calling a generic
-  `@[leanto]` function is the exception (limitations.md). The function's
-  other type arguments stay type parameters; a call inside the copy at the
-  same shape is the copy itself (recursion, loops). A function that calls
-  itself at a deeper `Option` would need a copy per depth: copies stop at 8
-  nested `Option`s with an error. A type with a field `Option α` (directly
-  or through another type) at a nullable `α` is likewise a copy of the type
-  at that shape (`Holder_at_OptionT<T>`), with its own JSON codec. Keying by
-  shape, not by the concrete type, matters for Java, Go and Rust:
-  `Holder (Option Nat)` built by generic code over `β` and by concrete code
-  must be one nominal type. Copies are made in every language (Java, Go
-  and Rust do not need them, but the IR is shared and they are the same
-  code at a narrower type). Before 2026-12-04 copies were per concrete type
-  (`lastOf_at_OptionNat`), and a call at an `Option` of the caller's own
-  type parameter was rejected.
+  marks for Java, Go and Rust, whose options nest.
+
+  Generic code cannot box by its type argument: in
+  `def lastOf : List α → Option α`, `some x` is `x` whatever `α` is. So a
+  call of a generic function with a nullable type argument goes to a copy
+  of the function at that argument's *shape*. The shape is the argument's
+  `Option`s down to a non-nullable type, which becomes a hole: a type
+  parameter of the copy. For example, `lastOf (α := Option Nat)` and
+  `lastOf (α := Option β)` inside generic code over `β` both call
+  `lastOf._boxed.OptionT` (`lastOf_at_OptionT<T>` in generated code). That
+  copy is lowered with `α := Option T`, where `some x` boxes like any other
+  nested `Option`. `Option (Option Nat)` has the shape `OptionOptionT`, and
+  `Unit` has the shape `Unit` (`Lower.instCall?`, `nullableShape`).
+
+  This is sound because generic code only ever runs at non-nullable type
+  arguments. Every call at a nullable one goes to a copy, inside copies
+  too, so a hole is never `null`, and `Option β` in generic code is
+  `β | null`. The exception is host code calling a generic `@[leanto]`
+  function (limitations.md).
+
+  The function's other type arguments stay type parameters. A call inside
+  the copy at the same shape is the copy itself (recursion, loops). A
+  function that calls itself at a deeper `Option` would need a copy per
+  depth, so copies stop at 8 nested `Option`s with an error. A type with a
+  field `Option α` (directly or through another type) at a nullable `α` is
+  likewise copied at that shape (`Holder_at_OptionT<T>`), with its own JSON
+  codec.
+
+  Copies are keyed by shape, not by concrete type, because of Java, Go and
+  Rust: `Holder (Option Nat)` built by generic code over `β` and by
+  concrete code must be one nominal type. Copies are made in every
+  language. Java, Go and Rust do not need them, but the IR is shared and
+  the copies are the same code at a narrower type.
 - **Structural equality**: Python dataclasses and Ruby `Data` have it; TS needs
   generated `equals`/`hash`.
 - **Recursion depth**: Python's default limit is 1000. Self tail calls are
@@ -721,9 +769,9 @@ them, and conformance vectors must include cases that exercise them: they are
 
 ### 3.5 JSON encoding (generated codecs in all six languages)
 
-One encoding, written by Lean (`Leanto.EncodeJson`, Leanto/Json.lean, with
-`deriving Leanto.EncodeJson`) and by the generated codecs, and read by the
-vectors:
+There is one encoding. Lean writes it (`Leanto.EncodeJson` in
+Leanto/Json.lean, with `deriving Leanto.EncodeJson`), the generated codecs
+write it, and the vectors use it:
 
 - `Nat`/`Int`/`UIntN` → JSON **strings** of decimal digits (no float loss).
   Decoders take the canonical form only: no leading zeros, no `"-0"`, no
@@ -733,10 +781,10 @@ vectors:
 - `Float` → the string of its IEEE-754 bits, `"0x"` + 16 hex digits
   (`0x4008000000000000` for `3.0`), so every value round-trips exactly in
   every language: `-0.0`, `±Inf` and subnormals keep their bits. Lean has
-  one NaN (0x7ff8000000000000): its `Float.ofBits` — and so its decoder —
-  canonicalises a non-canonical payload at once, and the generated decoders
+  one NaN (0x7ff8000000000000). Its `Float.ofBits`, and so its decoder,
+  canonicalises a non-canonical payload at once. The generated decoders
   and every Float operation do the same, so a NaN's bits are always the
-  canonical ones. Decoders take exactly that form.
+  canonical ones. Decoders accept only that form.
 - Structures → objects keyed by Lean field names exactly as written
   (camelCase, and `get?`, `head!`, `x'` too, though the generated property
   is `get_`), in declaration order; proof fields are left out.
@@ -785,19 +833,19 @@ vectors:
 
 **TS** (`leanto gen --to ts`, unless `--no-codecs`): `M.codec.ts` next to
 `M.ts` exports `TCodec: rt.Codec<T>` per type (`TCodec(cA, …)` for a
-generic one, from the codecs of its parameters), and `encodeT`/`decodeT`
-for a type without parameters; the runtime has the builtin codecs
-(`rt.natCodec`, `rt.listCodec(c)`, `rt.mapCodec(k, v)`, …), `rt.Json` and
-`rt.DecodeError`. Codecs recurse on the JS stack; an outermost
-`encode`/`decode` that runs out of it falls back to an explicit work stack
-(the `encodeSteps`/`decodeSteps` generators of a type that nests), so depth
-is bounded by memory (tests/vectors/DeepCodecs.lean: 100,000 deep). Ground
-truth is Lean: tests/vectors/Codecs.lean writes 92
-values of the fixture and example types (Paxos and Raft clusters, steps,
-ORSet replicas, Semver, Billing, …) with the derived encoder;
-tests/ts/codec.test.ts checks that each decodes to the value TS computes
-and that TS encodes that value to the same text, then round-trips random
-values and checks decoder errors.
+generic one, built from the codecs of its parameters), and
+`encodeT`/`decodeT` for a type without parameters. The runtime has the
+builtin codecs (`rt.natCodec`, `rt.listCodec(c)`, `rt.mapCodec(k, v)`, …),
+`rt.Json` and `rt.DecodeError`. Codecs recurse on the JS stack. An
+outermost `encode`/`decode` that runs out of stack falls back to an
+explicit work stack (the `encodeSteps`/`decodeSteps` generators of a type
+that nests), so depth is bounded only by memory
+(tests/vectors/DeepCodecs.lean: 100,000 deep). The expected text comes from
+Lean: tests/vectors/Codecs.lean writes 92 values of the fixture and example
+types (Paxos and Raft clusters, steps, ORSet replicas, Semver, Billing, …)
+with the derived encoder. tests/ts/codec.test.ts checks that each decodes
+to the value TS computes and that TS encodes that value to the same text.
+It then round-trips random values and checks decoder errors.
 
 **Rust** (`leanto gen --to rs`, unless `--no-codecs`): each module has a
 `t_codec() -> rt::Codec<T>` per type (`t_codec(c_a, …)` for a generic one),
@@ -805,12 +853,12 @@ and `T::to_json`/`T::from_json` for a type without parameters. `rt::Codec`
 holds an encoder and a validating decoder (`encode(&v) -> String`,
 `decode(&str) -> Result<T, rt::DecodeError>`); the runtime has the builtin
 codecs (`rt::nat_codec()`, `rt::list_codec(c)`, `rt::map_codec(k, v)`, …)
-and its own small JSON parser, so codecs add no dependency (only
-`nat_codec`/`int_codec` need `Nat`/`Int`, which a crate using them always
-builds; a crate without them gets them from its optional `bigint` feature). Errors are the TypeScript decoders', word for
-word. tests/rs/tests/codec.rs replays the same vectors as the TS test and
-checks the same malformed inputs, plus `Nat53`/`Int53` numbers and map
-fields.
+and its own small JSON parser, so codecs add no dependency. Only
+`nat_codec`/`int_codec` need `Nat`/`Int`. A crate that uses them always
+builds those types; a crate that does not gets them from its optional
+`bigint` feature. Errors are the TypeScript decoders', word for word.
+tests/rs/tests/codec.rs replays the same vectors as the TS test and checks
+the same malformed inputs, plus `Nat53`/`Int53` numbers and map fields.
 
 **Java** (`leanto gen --to java`, unless `--no-codecs`): each type has
 static members: `T.CODEC` (a `leanto.rt.Codec<T>`), or `T.codec(cA, …)` for
@@ -836,23 +884,27 @@ generic one). `rt.Codec` has `encode(v) -> str` and `decode(text) -> T`, plus
 `encode_value`/`decode_value` for data already parsed (`json.loads`); the
 runtime has the builtin codecs (`rt.nat_codec`, `rt.list_codec(c)`,
 `rt.map_codec(k, v)`, …) and `rt.DecodeError` (a `ValueError` with `path`
-and `message`). Only the standard library: text is `json.dumps` without
-whitespace or ASCII escaping, numbers in messages are written as JavaScript
-writes them, and `NaN`/`Infinity` are not JSON. **Ruby** (`--to rb`, unless
-`--no-codecs`): a module function `t_codec` per type (memoized;
-`t_codec(c_a, …)` for a generic one) returning a `Leanto::Rt::Codec` with
-the same four methods, over `JSON.generate`/`JSON.parse` (decoded values are
-frozen); `Leanto::Rt::DecodeError` has `path` and `reason`. Enums are
-symbols in Ruby, so an enum codec maps each constructor name to its symbol
-(`"electionTimeout"` ↔ `:election_timeout`). In both, `some v` is `v`,
-except for an `Option` of a type whose encoding can be `null` (`Option
-(Option α)`, `Option Unit`), whose values are boxed (`rt.Some`,
-`Leanto::Rt::Some`) and encoded `{"some": v}` by `boxed_option_codec`, as in
-TypeScript; `option_codec` raises on such a type. Errors are the
-TypeScript decoders', word for word, with one exception: Ruby's `JSON.parse`
-rejects a lone high surrogate escape itself, so that error is `$: not JSON:
-…`. tests/py/codec_test.py and tests/rb/codec_test.rb replay the same
-vectors and malformed inputs as the TS and Rust tests.
+and `message`). It uses only the standard library: text is `json.dumps`
+without whitespace or ASCII escaping, numbers in messages are written as
+JavaScript writes them, and `NaN`/`Infinity` are not JSON.
+
+**Ruby** (`--to rb`, unless `--no-codecs`): a module function `t_codec` per
+type (memoized; `t_codec(c_a, …)` for a generic one) returns a
+`Leanto::Rt::Codec` with the same four methods, over
+`JSON.generate`/`JSON.parse`. Decoded values are frozen.
+`Leanto::Rt::DecodeError` has `path` and `reason`. Enums are symbols in
+Ruby, so an enum codec maps each constructor name to its symbol
+(`"electionTimeout"` ↔ `:election_timeout`).
+
+In Python and Ruby, `some v` is `v`, except for an `Option` of a type whose
+encoding can be `null` (`Option (Option α)`, `Option Unit`). Those values
+are boxed (`rt.Some`, `Leanto::Rt::Some`) and encoded `{"some": v}` by
+`boxed_option_codec`, as in TypeScript; `option_codec` raises on such a
+type. Errors are the TypeScript decoders', word for word, with one
+exception: Ruby's `JSON.parse` rejects a lone high surrogate escape itself,
+so that error is `$: not JSON: …`. tests/py/codec_test.py and
+tests/rb/codec_test.rb replay the same vectors and malformed inputs as the
+TS and Rust tests.
 
 ### 3.6 Export subset and rejected constructs
 
@@ -866,8 +918,9 @@ Always rejected in exported code and its dependencies, with a located error:
 `partial`, `unsafe`, `@[extern]` (other than the library ones with a
 primitive), `dbg_trace`, `IO`, `ST`, `Float32` (a 32-bit float does not
 round-trip a `Float`), `sorry`. Proofs and `Prop`-typed arguments are erased.
-`Float` itself (IEEE-754 binary64, §3.3) is supported, edge for edge: NaN
-(which is one value: every operation produces the canonical NaN),
+
+`Float` itself (IEEE-754 binary64, §3.3) is supported, including its edge
+cases: NaN (a single value; every operation produces the canonical NaN),
 ±Infinity, ±0, ties-to-even rounding, division by zero, `Float.toString`
 (C `%f`), the truncating `Float.toUInt8`..`toUInt64` and the signed
 `Float.toInt8`..`toInt64` (toward zero, `NaN` to 0, clamped to the range).
@@ -880,44 +933,49 @@ boundary, the `±1`/`NaN`/`±Inf` special values) are pinned by the replay
 suite, but its low bits can differ between hosts.
 
 `panic!` and the `!` accessors (`xs[i]!`, `get!`, `Array.set!`, …) are
-supported as Lean runs them: print Lean's message (the same text, read from
-the library for the accessors) and go on with `default` or the accessor's
-own value (§3.4). A panic is an effect: the IR passes never drop one or move
-it into a branch or past another. (Lean's own compiler may: compiled Lean
-floats `let x := panic! …` into the branch that uses it and drops an unused
-one, so a panic whose value is not needed can print in the generated code
-and not in compiled Lean, never the reverse.)
+supported as Lean runs them. They print Lean's message (for the accessors,
+the same text, read from the library) and continue with `default` or the
+accessor's own value (§3.4). A panic is an effect: the IR passes never drop
+one, move it into a branch, or move it past another. Lean's own compiler
+may: compiled Lean floats `let x := panic! …` into the branch that uses it
+and drops an unused one. So a panic whose value is not needed can print in
+the generated code and not in compiled Lean, but never the reverse.
 
-`@[implemented_by g]` on a user function `f`, reached by exported code (its
-definition, not only a proof, uses `f`): rejected, with an error naming `f`
-and `g`, before any LCNF is taken (`checkTrusted` in Leanto/Lower/Driver.lean).
-Proofs are about `f`, Lean runs `g` (`#eval`, compiled code, and so every
-conformance vector Lean computes) and never checks that they agree, so
-there is no consistent choice: translating `f` (what the `early` LCNF has)
-would make the generated code disagree with Lean's own runs, translating `g`
-(what the stored LCNF has, sometimes inlined so that no call names it) with
-the proofs. Replacements Lean generates itself (`T.ctorIdx` by
-`T.ctorIdx._impl` for every inductive) are Lean's code and trusted.
+`@[implemented_by g]` on a user function `f` is rejected when exported code
+reaches `f` (its definition, not only a proof, uses `f`). The error names
+`f` and `g` and comes before any LCNF is taken (`checkTrusted` in
+Leanto/Lower/Driver.lean). Proofs are about `f`, but Lean runs `g` (in
+`#eval`, in compiled code, and so in every conformance vector Lean
+computes), and Lean never checks that they agree. There is no consistent
+choice. Translating `f` (what the `early` LCNF has) would make the
+generated code disagree with Lean's own runs. Translating `g` (what the
+stored LCNF has, sometimes inlined so that no call names it) would make it
+disagree with the proofs. Replacements Lean generates itself (`T.ctorIdx`
+by `T.ctorIdx._impl` for every inductive) are Lean's code and trusted.
 
 The same walk over the kernel definitions behind each lowered user function
 (and, transitively, the user declarations they use) rejects two more
-things: a dependency on `sorryAx`, in a value or in a proof
-(`Nat53.mk (max53 + 1) (by sorry)` would lower to a value its type rules
-out), and a call of a function that a user `@[csimp]` lemma replaces when
-that lemma's proof uses `sorryAx` or an axiom beyond `propext`,
-`Classical.choice` and `Quot.sound` (LCNF has the replacement, so an
-unproved lemma would silently change the code). A user `@[csimp]` lemma
-proved with the standard axioms is trusted: it is a proof that the two
-functions are equal. Kernel definitions are not recursive, so the walk is a
-DAG traversal, cached per constant; library declarations are not walked
-(they cannot use user ones). *Trust boundary:* library code
-(`Init`, `Std`) is trusted. Its stored LCNF, `@[implemented_by]`
-replacements and `@[csimp]` lemmas are taken as they are (user `@[csimp]`
-lemmas, which may replace library functions too, are checked as above), and its `@[extern]`
-functions map to primitives that are written to match their Lean
-definitions (`String.compare`, for one, is redirected to a Lean definition,
-see `Leanto.Impl`). A library replacement that disagrees with its
-definition would be translated as the replacement.
+things:
+- a dependency on `sorryAx`, in a value or in a proof.
+  `Nat53.mk (max53 + 1) (by sorry)` would lower to a value its type rules
+  out.
+- a call of a function that a user `@[csimp]` lemma replaces, when that
+  lemma's proof uses `sorryAx` or an axiom beyond `propext`,
+  `Classical.choice` and `Quot.sound`. LCNF has the replacement, so an
+  unproved lemma would silently change the code.
+
+A user `@[csimp]` lemma proved with the standard axioms is trusted: it is a
+proof that the two functions are equal. Kernel definitions are not
+recursive, so the walk is a DAG traversal, cached per constant. Library
+declarations are not walked, since they cannot use user ones.
+
+*Trust boundary:* library code (`Init`, `Std`) is trusted. Its stored
+LCNF, `@[implemented_by]` replacements and `@[csimp]` lemmas are taken as
+they are. (User `@[csimp]` lemmas, which may replace library functions
+too, are checked as above.) Its `@[extern]` functions map to primitives
+written to match their Lean definitions; `String.compare`, for one, is
+redirected to a Lean definition (see `Leanto.Impl`). A library replacement
+that disagrees with its definition would be translated as the replacement.
 
 The definitions in `Leanto/Impl.lean` that Lower calls instead of a library
 function are inside this boundary too, so they are proved equal to the
@@ -947,24 +1005,27 @@ pattern; `posPrev`, `posPrev?`, `posPrevBang` (`Pos.Raw.prev` against the
 byte-level `Pos.prev`), `extract`, `slice?`, `sliceBang`; and every
 position function on `String.Slice.Pos` (offsets from the slice's start).
 
-The errors come at elaboration time (`Leanto/Check.lean`): `@[leanto]` is
-applied after compilation (`applicationTime := .afterCompilation`, so the
-compiler's stored LCNF, which the do-block fallback needs, exists) and runs
-`Lower.lowerRoots` on the tagged declaration. Each `LowerError` is logged at
-the attribute with `leanto gen`'s message (`LowerError.body`; for a
-dependency, `needed by` names the tagged declaration). The tag is still
-added, so `leanto dump-ir` reports the same errors. Cost: an environment
-extension remembers the functions already lowered in the file, and the
-`@[leanto]` declarations of imported modules are skipped (checked when they
-were built), so each function is lowered once per module: 0.2–0.55 s per
-file on Examples/Paxos, Raft and Fixtures/Collections (1–1.5 s without). Options:
-`leanto.check` (default true), `leanto.check.warn` (warnings, not errors).
-The hook is installed by importing `Leanto.Check` (so by `import Leanto`);
-a module importing only `Leanto.Attr`, like the corpus, gets the tag alone.
-`Fixtures/Unsupported.lean` checks the diagnostics with `#guard_msgs`.
-The check runs under `withoutModifyingEnv` (keeping only its cache):
-`Lcnf.getDecl?` edits the `@[csimp]` table, which otherwise changed how
-later declarations compile (the IR snapshot caught it).
+The errors come at elaboration time (`Leanto/Check.lean`). `@[leanto]` is
+applied after compilation (`applicationTime := .afterCompilation`), so the
+compiler's stored LCNF, which the do-block fallback needs, already exists.
+It runs `Lower.lowerRoots` on the tagged declaration and logs each
+`LowerError` at the attribute with `leanto gen`'s message
+(`LowerError.body`; for a dependency, `needed by` names the tagged
+declaration). The tag is still added, so `leanto dump-ir` reports the same
+errors.
+
+To keep this cheap, an environment extension remembers the functions
+already lowered in the file, and the `@[leanto]` declarations of imported
+modules are skipped (they were checked when they were built). Each function
+is therefore lowered once per module: 0.2–0.55 s per file on
+Examples/Paxos, Raft and Fixtures/Collections, against 1–1.5 s without the
+cache. Options: `leanto.check` (default true) and `leanto.check.warn`
+(warnings, not errors). Importing `Leanto.Check` (and so `import Leanto`)
+installs the hook. A module that imports only `Leanto.Attr`, like the
+corpus, gets the tag alone. `Fixtures/Unsupported.lean` checks the
+diagnostics with `#guard_msgs`. The check runs under `withoutModifyingEnv`,
+keeping only its cache, because `Lcnf.getDecl?` edits the `@[csimp]` table,
+which otherwise changed how later declarations compile.
 
 ### 3.7 Effects (M4): workflows as data
 
@@ -982,43 +1043,44 @@ structure Workflow (Input State Request Response Result : Type) where
   resume : State → Response → Step State Request Result
 ```
 
-The user's `start` and `resume` are ordinary `@[leanto]` functions; `Step`
-is a generic union, generated into the `Lean` module like any library type
+The user's `start` and `resume` are `@[leanto]` functions. `Step` is a
+generic union, generated into the `Lean` module like any library type
 (`Leanto_Step` in TypeScript). Requests and responses are the user's own
-types, one constructor per effect. The host's interpreter is a loop
-(perform the request, `resume` with the response, until `done`), so stack
-depth stays flat, and the state is plain data with a codec, so a host can
-store it between steps (a timer that fires tomorrow). Concurrency (races
-between two workflows) is outside the model; interpreters must
-lock/transaction.
+types, with one constructor per effect. The host's interpreter is a loop:
+perform the request, call `resume` with the response, and repeat until
+`done`. Stack depth stays flat. The state is plain data with a codec, so a
+host can store it between steps (for a timer that fires tomorrow).
+Concurrency (races between two workflows) is outside the model; the
+interpreter must use locks or transactions.
 
-*Decided (2026-12-04): a state machine, not the continuation monad sketched
-here before* (`loadPayment : PaymentId → (Option Payment → Step α) →
-Step α`, `do` notation). Continuations are closures: they have no JSON
+*A state machine, not a continuation monad.* An earlier sketch used
+continuations (`loadPayment : PaymentId → (Option Payment → Step α) →
+Step α`, with `do` notation). Continuations are closures and have no JSON
 encoding, so the host could not store a paused workflow, record a trace or
 replay one, and every target would need closures in data. The price is
 that a workflow is written as `match state.waiting, response` instead of a
-`do` block; proofs are about the same either way.
+`do` block. Proofs are about the same either way.
 
 `Workflow.steps w input responses` is the run for a list of responses, so
-specs quantify over every response sequence; `steps_invariant` and
-`countP_stepsFrom_le` are the two lemmas such proofs need
+specs can quantify over every response sequence. Such proofs need two
+lemmas, `steps_invariant` and `countP_stepsFrom_le`
 (apps/refund/Proofs/Refund.lean). `Workflow.trace` writes a run as a
-trace: the workflow's Lean name, the input, each step with the response the
-host gave it. Vectors are arrays of traces computed by Lean; hosts record
-traces in the same format (TypeScript: `<f>Recorder()`, generated in the
-codec module for each `@[leanto]` definition of type `Leanto.Workflow`,
-over `rt.WorkflowRecorder`).
+trace: the workflow's Lean name, the input, and each step with the response
+the host gave it. Vectors are arrays of traces computed by Lean. Hosts
+record traces in the same format. In TypeScript, a `<f>Recorder()` over
+`rt.WorkflowRecorder` is generated in the codec module for each
+`@[leanto]` definition of type `Leanto.Workflow`.
 
 `leanto replay <trace.json>...` (M5) imports the module holding the named
 workflow, elaborates `Leanto.Workflow.replayText <name>` and evaluates it
-(`Meta.evalExpr`; the interpreter runs the host project's compiled IR). It
-starts the model on the recorded input, compares each step's JSON with the
-recorded step (a structural JSON diff, by field name and array index), and
-resumes with the recorded response: exit 0 agrees, 1 diverges (step,
-response, both steps, differing paths), 2 unreadable. Reading host JSON
-back needs `Leanto.DecodeJson` (Leanto/JsonDecode.lean, derivable), the
-inverse of `EncodeJson` with the generated decoders' errors.
+with `Meta.evalExpr` (the interpreter runs the host project's compiled IR).
+It starts the model on the recorded input and compares each step's JSON
+with the recorded step, using a structural JSON diff by field name and
+array index. Then it resumes with the recorded response. Exit codes: 0
+agrees; 1 diverges (reporting the step, the response, both steps and the
+differing paths); 2 unreadable. Reading host JSON back needs
+`Leanto.DecodeJson` (Leanto/JsonDecode.lean, derivable), the inverse of
+`EncodeJson`, with the generated decoders' errors.
 
 ### 3.8 Assumption kits (prototype, 2026-12-04)
 
@@ -1063,26 +1125,30 @@ that the proofs, the explorer and the host can all be checked against
   Lean vectors (tests/vectors/RaftKit.lean: traces built by a scripted
   Lean host, one per fault, audited by Lean under four declarations).
 
-**The monitor.** It classifies each host event into the faults it commits
-(a delivery of an id already delivered is duplication; of an id below the
-highest delivered on its link, reordering; to a node other than `dst`,
-misdelivery; of a packet different from the transmission's, or a send of a
-packet no step returned, forgery; a send while storage differs from the
-node's state, sendBeforeSync; a restart, crash plus the lost fields;
-undelivered ids at `quiesced`, loss), counts them all, and keeps the first
-one the declaration forbids. A restart with two explanations (fields lost,
-or a stale store) is accepted when either is declared, as `Restorable`
-says. It also tracks the run's election and committed-log ghosts, so a
-report shows the broken assumption before the safety violation it causes.
+**The monitor.** It classifies each host event into the faults it commits:
+- a delivery of an id already delivered: duplication;
+- a delivery of an id below the highest delivered on its link: reordering;
+- a delivery to a node other than `dst`: misdelivery;
+- a delivery of a packet different from the transmission's, or a send of a
+  packet no step returned: forgery;
+- a send while storage differs from the node's state: sendBeforeSync;
+- a restart: crash, plus the lost fields;
+- undelivered ids at `quiesced`: loss.
 
-**What worked.** Writing the monitor in Lean and generating it: the
-harness and Lean agree by construction, and Lean's vectors pin it. Proving
-the declaration against the spec was cheap (the relation reuses
-`System.apply`/`update`, so both directions are a case split). The
-explorer found a shortest counterexample for every weakening it models
-(5 to 13 steps), and the TS harness caught each of six host bugs with the
-right assumption; the log-dropping store breaks state machine safety in a
-1,466-event run, 1,100 events after the monitor flagged it. Dogfooding the
+It counts them all and keeps the first one the declaration forbids. A
+restart with two explanations (fields lost, or a stale store) is accepted
+when either is declared, as `Restorable` says. The monitor also tracks the
+run's election and committed-log ghosts, so a report shows the broken
+assumption before the safety violation it causes.
+
+**What worked.** Writing the monitor in Lean and generating it: the harness
+and Lean agree by construction, and Lean's vectors pin it. Proving the
+declaration against the spec was cheap, because the relation reuses
+`System.apply`/`update` and both directions are a case split. The explorer
+found a shortest counterexample for every weakening it models (5 to 13
+steps). The TS harness caught each of six host bugs with the right
+assumption. The log-dropping store breaks state machine safety in a
+1,466-event run, 1,100 events after the monitor flagged it. Running the
 monitor through all six backends found four backend bugs (findings.md).
 
 **What did not, or not yet.**
@@ -1130,12 +1196,15 @@ def kitIsSpec : Prop :=
 
 **For the explore API.** `Examples/Explore/RaftKit.lean` and `Kit.lean`
 are separate from `Explore.lean` because the explorer is being made
-attribute-registered. What should move onto it: the kit model as a model
-family parameterised by a `Faults` (the registry would need a way to pass
-`--allow`/`--forbid`), the report as a query over a family (`report`:
-every variant × every property, combined search then per property), and
-`Property` metadata saying which ones `Proofs/` proves. The fault
-vocabulary itself could become a library type once a second kit exists.
+attribute-registered. These should move onto it:
+- the kit model, as a model family parameterised by a `Faults` (the
+  registry would need a way to pass `--allow`/`--forbid`);
+- the report, as a query over a family (`report`: every variant × every
+  property, a combined search, then one per property);
+- `Property` metadata saying which properties `Proofs/` proves.
+
+The fault vocabulary itself could become a library type once a second kit
+exists.
 
 ## 4. Repository layout (this repo)
 
@@ -1276,8 +1345,8 @@ docs/costs.md                     what every primitive costs, per language
   `bin/dev lake build` (leanto), `bin/dev --dev lake build` (the dev
   package), `bin/dev --dev lake exe leanto list Examples.Cart`.
   The toolchain is cached in the `leanto-elan-toolchains` volume.
-- `bin/test` runs every check; `bin/test --update` rewrites the snapshots
-  (review the diff, it is the change in generated code).
+- `bin/test` runs every check. `bin/test --update` rewrites the snapshots;
+  review the diff, since it is the change in generated code.
 - `bin/dev` runs as the host user. Test runners live in the dev image
   (Node + tsc, Ruby 3.4 + Minitest, CPython 3.12.16 + pytest + pyright, Go,
   JDK 25 + JUnit, Rust 1.99 + clippy, all pinned); nothing is installed on the host.
@@ -1293,36 +1362,40 @@ docs/costs.md                     what every primitive costs, per language
   -Werror` (generated code targets Java 21, the oldest LTS with record
   patterns) over the generated code and the tests, then JUnit. Each `gen`
   root writes only the library code it reaches, so a second root would
-  need its own output tree and compilation, never the same directory; that
+  need its own output tree and compilation, never the same directory. That
   is why every test input hangs off the one root `Fixtures`.
 - Python: `leanto gen <Module> --to py --out <dir>` writes a package; import
   it as e.g. `gen.examples.billing`, `gen.fixtures.spike`.
-- Rust: `leanto gen <Module> --to rs --out <dir>` writes a Cargo crate
-  (`Cargo.toml`, `src/lib.rs` with one module per Lean module and one, `lean`,
-for Lean's library, `src/rt.rs`).
-  Rust builds go to `.lake/rs-target`; the crates.io registry is cached in the
+- Rust: `leanto gen <Module> --to rs --out <dir>` writes a Cargo crate:
+  `Cargo.toml`, `src/rt.rs`, and `src/lib.rs` with one module per Lean
+  module plus one, `lean`, for Lean's library. Rust builds go to
+  `.lake/rs-target`. The crates.io registry is cached in the
   `leanto-cargo-registry` volume, and `tests/rs/Cargo.lock` pins the
   dependencies.
-- `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>`. A new backend ports every
-  `tests/ts/*.test.ts` with the same expected values and replays the shared
-  vectors in `tests/vectors/`; `bin/test` runs all of them.
+- `leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir>`. A new backend
+  ports every `tests/ts/*.test.ts` with the same expected values and
+  replays the shared vectors in `tests/vectors/`; `bin/test` runs all of
+  them.
 - **Exploring models** (`leanto explore`; library `Leanto/Explore/`,
   leanto's own models `Examples/Explore/`, not imported by `Examples`): a
-  bounded exhaustive explorer, Alloy's small-scope idea for Lean state
-  machines. It enumerates every reachable state of a model (BFS, compiled,
-  64-bit fingerprints as in TLC, or `--exact`) and answers with the
-  SHORTEST run. It finds bugs and distinguishing scenarios; it never proves
-  anything. A model is a `Leanto.Explore.Spec S E` (initial states, enabled
-  actions, step, properties: `.invariant`, `.transition`, `.reachable`;
-  printers default to `Repr`; optional `canon` for symmetry) tagged
-  `@[leanto_explore]`, or a function to one from a configuration structure
-  whose `Nat` fields (with defaults) become command-line bounds
-  (docs/guide.md, "Exploring your own state machines"). The attribute
-  defines `<decl>.exploreEntry`, the model with its types erased;
+  bounded exhaustive explorer that applies Alloy's small-scope idea to Lean
+  state machines. It enumerates every reachable state of a model (BFS,
+  compiled, with 64-bit fingerprints as in TLC, or `--exact`) and answers
+  with the shortest run. It finds bugs and distinguishing scenarios; it
+  does not prove anything.
+
+  A model is a `Leanto.Explore.Spec S E` tagged `@[leanto_explore]`. It
+  has initial states, enabled actions, a step, and properties
+  (`.invariant`, `.transition`, `.reachable`); printers default to `Repr`,
+  and an optional `canon` gives symmetry. The tagged declaration can also
+  be a function to a `Spec` from a configuration structure, whose `Nat`
+  fields (with defaults) become command-line bounds (docs/guide.md,
+  "Exploring your own state machines"). The attribute defines
+  `<decl>.exploreEntry`, the model with its types erased.
   `leanto explore <Module>` imports the module and runs the entries in
-  Lean's interpreter, and `leanto_explore_models%` lists them for a
-  compiled explorer (`Leanto.Explore.Cli.main`), which `leanto-explore` is
-  for leanto's own models.
+  Lean's interpreter. `leanto_explore_models%` lists them for a compiled
+  explorer (`Leanto.Explore.Cli.main`); `leanto-explore` is that compiled
+  explorer for leanto's own models.
   ```
   bin/dev --dev lake exe leanto-explore list                       # models, properties
   bin/dev --dev lake exe leanto-explore paxos --nodes 2            # check every property
@@ -1352,78 +1425,88 @@ for Lean's library, `src/rt.rs`).
 - **Using leanto from another repo** (README "Using leanto in your
   project"): the host's Lean project requires leanto with Lake (`git` +
   `rev`), pins `leanprover/lean4:v4.36.0`, imports `Leanto`, and runs `lake
-  exe leanto gen <Root> --to <lang> --out <dir>` from its directory. What
-  Lake builds for a dependent: `lake build` builds only the host's default
-  targets and the modules they import (leanto's `Leanto` library), and
-  `lake exe leanto` builds `Main` and the library, about a minute cold.
-  The root package declares nothing else: leanto's examples, fixtures,
-  specs, proofs, corpus and explorer are the separate package `dev/`, so
-  no module of leanto's can take a host's name (`Specs.*`, `Examples.*`). The
-  runtime is written next to the generated code (no package) by default.
-  TypeScript can import it as the npm package `@leanto/runtime` instead
-  (`gen --to ts --ts-runtime package`, Leanto/Backend/TSPackage.lean, a
-  pass over the printed files): the package's name is one constant
-  (`Host.tsRuntimePackage`), its version is always leanto's (`Host.version`,
-  checked against runtime.ts's `VERSION` and package.json when leanto is
-  compiled), and generated code calls `rt.requireVersion("<version>")`,
-  whose parameter type is the installed runtime's version, so a mismatch
-  fails `tsc` and throws at load. `runtime/ts/pack.sh` builds it (tsc to
-  ES2022 + .d.ts with `"types": []`, `npm pack`, reproducible); bin/release
-  packs it and the release workflow publishes it on a tag, by npm Trusted
-  Publishing (npm mints a short-lived token from the job's GitHub OIDC
-  token; no long-lived `NPM_TOKEN` secret is stored). Every other language
-  has the same option, `gen
-  --runtime package` (Leanto/Backend/Runtime.lean): the runtime is
-  installed straight from the repository at the release tag (a Go module
-  in runtime/go with its own tag `runtime/go/v<version>`, a Cargo git
-  dependency on the crate `leanto-rt`, pip's `git+…#subdirectory=runtime/py`,
-  Bundler's `git:`/`glob:`, JitPack building runtime/java), and generated
-  code names a constant only that version's runtime has (Go, Rust, Java) or
-  calls a version check typed with the version literal (Python) or checked
-  at load (Ruby). Every runtime's version is checked against `Host.version`
-  when leanto builds. tests/host, tests/npm and tests/runtimes cover this
-  in bin/test.
-- **Lean version**: leanto supports exactly the Lean it pins (LCNF APIs
-  change between releases). `Leanto/Host.lean` fails the build of a host
-  using another Lean with a message naming the version to pin, and the
-  binary refuses a project whose `lean-toolchain` names another version.
-  Bumping Lean bumps `Leanto.Host.leanVersion` with `lean-toolchain`.
-  Policy (CONTRIBUTING.md, "Lean versions"): one Lean version per leanto
-  release, following new stable Lean within about four weeks; the weekly
-  `lean-latest` workflow builds leanto against the newest stable Lean in a
-  throwaway checkout (patching `leanVersion` there) so breakage is known
-  early. It is informational, not a required check.
+  exe leanto gen <Root> --to <lang> --out <dir>` from its directory.
+
+  For a dependent, `lake build` builds only the host's default targets and
+  the modules they import (leanto's `Leanto` library). `lake exe leanto`
+  builds `Main` and the library, which takes about a minute cold. The root
+  package declares nothing else. leanto's examples, fixtures, specs,
+  proofs, corpus and explorer are in the separate package `dev/`, so no
+  module of leanto's can take a host's name (`Specs.*`, `Examples.*`).
+
+  By default the runtime is written next to the generated code, not used
+  as a package. TypeScript can import it as the npm package
+  `@leanto/runtime` instead (`gen --to ts --ts-runtime package`;
+  Leanto/Backend/TSPackage.lean, a pass over the printed files):
+  - The package's name is one constant, `Host.tsRuntimePackage`.
+  - Its version is always leanto's (`Host.version`), checked against
+    runtime.ts's `VERSION` and package.json when leanto is compiled.
+  - Generated code calls `rt.requireVersion("<version>")`, whose parameter
+    type is the installed runtime's version, so a mismatch fails `tsc` and
+    throws at load.
+  - `runtime/ts/pack.sh` builds it (tsc to ES2022 + .d.ts with
+    `"types": []`, `npm pack`, reproducible). bin/release packs it, and the
+    release workflow publishes it on a tag through npm Trusted Publishing:
+    npm mints a short-lived token from the job's GitHub OIDC token, so no
+    long-lived `NPM_TOKEN` secret is stored.
+
+  Every other language has the same option, `gen --runtime package`
+  (Leanto/Backend/Runtime.lean). The runtime is installed straight from the
+  repository at the release tag: a Go module in runtime/go with its own tag
+  `runtime/go/v<version>`, a Cargo git dependency on the crate `leanto-rt`,
+  pip's `git+…#subdirectory=runtime/py`, Bundler's `git:`/`glob:`, and
+  JitPack building runtime/java. Generated code checks the version: in Go,
+  Rust and Java it names a constant that only that version's runtime has;
+  in Python it calls a version check typed with the version literal; in
+  Ruby the check runs at load. Every runtime's version is checked against
+  `Host.version` when leanto builds. tests/host, tests/npm and
+  tests/runtimes cover this in bin/test.
+- **Lean version**: leanto supports only the Lean version it pins, because
+  LCNF APIs change between releases. `Leanto/Host.lean` fails the build of
+  a host using another Lean with a message naming the version to pin, and
+  the binary refuses a project whose `lean-toolchain` names another
+  version. Bumping Lean bumps `Leanto.Host.leanVersion` with
+  `lean-toolchain`. The policy (CONTRIBUTING.md, "Lean versions") is one
+  Lean version per leanto release, following new stable Lean within about
+  four weeks. The weekly `lean-latest` workflow builds leanto against the
+  newest stable Lean in a throwaway checkout (patching `leanVersion` there)
+  so that breakage is known early. It is informational, not a required
+  check.
 - **The standalone binary** (`bin/release`): `.lake/build/bin/leanto`,
   stripped, statically linked except libc (~180 MB, 53 MB as .tar.gz), with
-  the runtimes embedded. It needs the Lean toolchain installed (Init, Std
-  and Lean's .olean files: bundling them would add about 2 GB, and the
-  host needs the toolchain anyway to build its .olean files) and the host
-  project built. The root is the current directory or `--root <dir>`; its
-  search path is `<root>/.lake/build/lib/lean` plus that of every package in
-  `<root>/lake-manifest.json` (a `path` package at its `dir`, a `git` one
-  under `packagesDir`), and the sysroot is `LEAN_SYSROOT` or `lean
-  --print-prefix` run in the root (so elan honours its lean-toolchain). The
-  host's `Leanto` .olean files must come from the same leanto version as the
-  binary (the `@[leanto]` attribute's state is read from them). Built in the
-  dev container it is `linux-<arch>`; `--native` builds with the machine's
-  own elan (macOS). `leanto --version` prints leanto's and Lean's versions;
-  `bin/release` checks the former against lakefile.toml. Releases: pushing a
-  tag `v<version>` runs `.github/workflows/release.yml`, which builds the
-  binary for linux-x64 and linux-arm64 (dev image) and darwin-arm64
-  (`--native`), each smoke-tested against tests/host, and publishes them with
-  SHA-256 sums and the CHANGELOG.md section; the tag must match
-  lakefile.toml's version. Versions are 0.x: generated code may change
-  between minor versions (CHANGELOG.md, "Versioning").
+  the runtimes embedded. It needs the host project built and the Lean
+  toolchain installed (Init, Std and Lean's .olean files). Bundling the
+  toolchain would add about 2 GB, and the host needs it anyway to build its
+  .olean files.
+  - The root is the current directory or `--root <dir>`. Its search path is
+    `<root>/.lake/build/lib/lean` plus that of every package in
+    `<root>/lake-manifest.json` (a `path` package at its `dir`, a `git` one
+    under `packagesDir`). The sysroot is `LEAN_SYSROOT`, or `lean
+    --print-prefix` run in the root so that elan honours its
+    lean-toolchain.
+  - The host's `Leanto` .olean files must come from the same leanto version
+    as the binary, because the `@[leanto]` attribute's state is read from
+    them.
+  - Built in the dev container, the binary is `linux-<arch>`; `--native`
+    builds with the machine's own elan (macOS). `leanto --version` prints
+    leanto's and Lean's versions, and `bin/release` checks the former
+    against lakefile.toml.
+  - Pushing a tag `v<version>` runs `.github/workflows/release.yml`. It
+    builds the binary for linux-x64 and linux-arm64 (dev image) and
+    darwin-arm64 (`--native`), smoke-tests each against tests/host, and
+    publishes them with SHA-256 sums and the CHANGELOG.md section. The tag
+    must match lakefile.toml's version.
+  - Versions are 0.x: generated code may change between minor versions
+    (CHANGELOG.md, "Versioning").
 - Keep commits small and buildable. `lake build` must pass on every commit.
-- Lean compiler internals (LCNF APIs) change between releases. Pin the
-  toolchain; when bumping it, re-run snapshots and fix breakage in one commit.
+- When bumping the pinned toolchain, re-run the snapshots and fix breakage
+  in one commit.
 
 ## 6. Milestones
 
-Status as of 2026-12-09 (each row's date is when that item was done). The
-milestones were planned for TS, Ruby and Python;
-Java, Go and Rust were added on the way and are at the same level as the
-first three.
+Status as of 2026-12-09; each row's date is when that item was done. The
+milestones were planned for TS, Ruby and Python. Java, Go and Rust were
+added along the way and are at the same level as the first three.
 
 | Milestone | Status |
 |---|---|
@@ -1511,11 +1594,12 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   spec module; its proof is any theorem whose type is exactly that constant.
   `Prop`-valued functions (`Equiv a b`) are helpers, not specs.
 - `leanto check <Module|Dir>...` (`leanto check Specs Proofs`; a directory
-  means every module in it) lists each spec as proved, `sorry`, non-standard
-  axioms or missing, plus any theorem of the given modules that uses
-  `sorryAx` or a non-standard axiom; exit 1 on any problem. A spec checked
-  only by tests (the "tested" tier) is marked `@[leanto_unproved]`
-  (`Specs.Semver.parsePrint`): listed, not a failure. bin/test runs it.
+  means every module in it) lists each spec as proved, `sorry`,
+  non-standard axioms or missing. It also lists any theorem of the given
+  modules that uses `sorryAx` or a non-standard axiom, and exits 1 on any
+  problem. A spec checked only by tests (the "tested" tier) is marked
+  `@[leanto_unproved]` (`Specs.Semver.parsePrint`); it is listed, but is
+  not a failure. bin/test runs this check.
 - `#leanto_check_specs Specs Proofs` runs the same check in
   `Proofs/Axioms.lean`, replacing its hand-maintained
   `#assert_standard_axioms` list. Both stay: the command keeps `lake build`
@@ -1550,13 +1634,13 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   the stored `baseExt` decls (M0 spike, 2026-11-27; findings.md).
 - Backends written in Lean; Core IR has a JSON form for debugging.
 - Big integers everywhere; JSON encodes them as strings.
-- Runtime packages (2026-12-04): a runtime's package version is leanto's
-  own version, exactly, and generated code checks it (TypeScript:
-  `rt.requireVersion`, a type error and a load-time error). The runtime's
-  helpers are internal to leanto and change with any version, so no range
-  of versions is promised. Copying the runtime next to the code stays the
-  default in every language: it needs no registry and cannot drift; the
-  package is for apps with several generated trees. First for TypeScript
+- Runtime packages (2026-12-04): a runtime's package version is exactly
+  leanto's own version, and generated code checks it (in TypeScript,
+  `rt.requireVersion` gives a type error and a load-time error). The
+  runtime's helpers are internal to leanto and may change in any version,
+  so no range of versions is promised. Copying the runtime next to the code
+  stays the default in every language, because it needs no registry and
+  cannot drift. The package is for apps with several generated trees. First for TypeScript
   (`@leanto/runtime`); the plan for the others is in findings.md.
 - Dev toolchain runs in Docker.
 - License: MIT (2026-11-28). The vendored corpus keeps its own Apache-2.0
@@ -1567,10 +1651,10 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
 - Explorer for users' models (2026-12-04): a model is a value
   (`Leanto.Explore.Spec`) tagged `@[leanto_explore]`, not a type class:
   one state type can have several models (a protocol and its mutants),
-  and bounds are an ordinary configuration structure. `leanto explore`
+  and bounds are a plain configuration structure. `leanto explore`
   interprets the user's module rather than requiring a compiled
-  executable, so it works with nothing but `lake build`; a compiled
-  explorer is one `main` away for big models (findings.md, 2026-12-04).
+  executable, so `lake build` is all it needs. For big models, a compiled
+  explorer is one `main` away (findings.md, 2026-12-04).
 - Workflows (2026-12-04): a pure state machine (`Step.await state request`
   / `Step.done`), not a continuation monad: the state is data the host can
   store, record and replay (§3.7). `leanto replay` evaluates the user's

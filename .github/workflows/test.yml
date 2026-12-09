@@ -54,6 +54,14 @@ jobs:
             esac || { echo "::error file=$f::does not parse"; exit 1; }
           done
           echo "the shell scripts parse"
+      - name: No two tracked paths differ only in case (macOS and Windows checkouts would merge them)
+        timeout-minutes: 1
+        run: |
+          clash="$(git ls-files | sort -f | uniq -di)"
+          if [ -n "$clash" ]; then
+            printf '::error::paths that differ only in case:\n%s\n' "$clash"; exit 1
+          fi
+          echo "no tracked paths differ only in case"
       - name: The workflows parse as YAML
         timeout-minutes: 1
         run: ruby -ryaml -e 'ARGV.each { |p| YAML.load_file(p) }; puts "#{ARGV.size} workflow files parse"' .github/workflows/*.yml

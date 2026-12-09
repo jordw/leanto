@@ -1,1 +1,1 @@
-error: modules `Fixtures.PyClash.HTTPUtil` and `Fixtures.PyClash.HttpUtil` in generated Python both map to `fixtures/py_clash/http_util.py`: their names differ only in case or underscores, which generated file names do not keep apart; rename one of them
+error: modules `Fixtures.PyClash.HTTPUtil` and `Fixtures.PyClash.Http_Util` in generated Python both map to `fixtures/py_clash/http_util.py`: their names differ only in case or underscores, which generated file names do not keep apart; rename one of them

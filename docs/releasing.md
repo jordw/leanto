@@ -9,13 +9,17 @@ use `0.3.0`; set `V` once and the commands below take it from there:
 V=0.3.0
 ```
 
-A release is one commit on `main` that every place names `$V` in, and two
-tags on it: `v$V` (leanto, and the runtimes installed by Cargo, pip, Bundler
-and JitPack) and `runtime/go/v$V` (the Go runtime module, which Go finds by a
-tag with its directory's prefix). Generated code needs the runtime of exactly
-its leanto version, so the versions are never bumped separately: leanto does
-not build when they disagree (`Leanto/Backend/Runtime.lean`,
-`Leanto/Backend/TSPackage.lean`).
+A release is one commit on `main` in which every place names `$V`, with
+two tags on it:
+
+- `v$V`, for leanto and the runtimes installed by Cargo, pip, Bundler and
+  JitPack;
+- `runtime/go/v$V`, for the Go runtime module, which Go finds by a tag
+  with its directory's prefix.
+
+Generated code needs the runtime of exactly its own leanto version, so the
+versions are never bumped separately. leanto does not build when they
+disagree (`Leanto/Backend/Runtime.lean`, `Leanto/Backend/TSPackage.lean`).
 
 ## 1. Start from a green main
 
@@ -26,11 +30,12 @@ bin/stamp check             # .verified names this tree
 gh run list --branch main --workflow test.yml --limit 1   # completed, success
 ```
 
-The per-push `test` only checks the verification stamp (CONTRIBUTING.md,
-"The verification stamp"), so also run the full suite in CI by hand and wait
-for it (`gh workflow run slow.yml -f what=all && gh run watch`); the
-corpus and perf take an hour or so. The release path is rehearsed too
-(step 4, "Rehearsal"): `what=all` includes it.
+The per-push `test` workflow only checks the verification stamp
+(CONTRIBUTING.md, "The verification stamp"). So also run the full suite in
+CI by hand, and wait for it:
+`gh workflow run slow.yml -f what=all && gh run watch`. The corpus and
+perf runs take an hour or so. `what=all` also rehearses the release path
+(step 4, "Rehearsal").
 
 ## 2. Bump the version
 
@@ -60,10 +65,13 @@ git diff --stat
 
 It leaves alone `CHANGELOG.md`, `changes/`, `docs/findings.md`, `audit/` and every line
 that tells history ("after 0.2.0", "predates"). It stops, changing nothing,
-when another tracked file names the old version (add that file to `PLACES`,
-or `EXCLUDE` in the script), when a place no longer names it,
-or when a manifest would not end up with the exact version line leanto
-checks (`REQUIRED`: a manifest left at some third version).
+in any of these cases:
+
+- another tracked file names the old version (add that file to `PLACES`,
+  or to `EXCLUDE`, in the script);
+- a place no longer names it;
+- a manifest would not end up with the exact version line leanto checks
+  (`REQUIRED`: a manifest left at some third version).
 
 **For 0.3.0 only**, by hand: the notes that the package installs work "from
 the first release after 0.2.0 (the tag `v0.2.0` predates the layout)" become
@@ -83,10 +91,11 @@ bin/changelog "$V"       # writes "## [$V] - <today, UTC>" above the last releas
 git diff --stat CHANGELOG.md changes/
 ```
 
-Read the section through once: fragments are written by different changes,
-so merge entries that say the same thing and fill the "Breaking changes"
-intro if it needs more than the default sentence. The release workflow
-publishes that section as the release notes and fails without it. Check:
+Read the section through once. The fragments come from different changes,
+so merge entries that say the same thing, and fill in the "Breaking
+changes" intro if it needs more than the default sentence. The release
+workflow publishes this section as the release notes, and fails if it is
+missing. Check that it is there:
 
 ```sh
 awk -v v="$V" 'index($0, "## [" v "]") == 1 { on = 1; next } on && /^## \[/ { exit } on { print }' CHANGELOG.md | head
@@ -100,12 +109,13 @@ bin/test                # generated code is regenerated (bin/gen), with the new 
 bin/gen-diff v<previous> --no-gen   # what changed in generated code since the last release
 ```
 
-Generated code is not committed, so the bump has none to rewrite; expect
+Generated code is not committed, so the bump has none to rewrite. Expect
 `bin/gen-diff` to show the version in every runtime copy and version check,
-and look at anything else it shows.
+and look into anything else it shows.
+
 `tests/runtimes` installs every runtime at the new tag from a local copy of
 the repository (with GitHub's layout and tags), and `tests/npm` installs the
-packed npm tarball, so a version left behind fails there. Then build the
+packed npm tarball. A version left behind fails there. Then build the
 release locally once, as the workflow will:
 
 ```sh
@@ -115,10 +125,11 @@ ls dist/
 
 **Rehearsal.** The `release` job in [`slow.yml`](../.github/workflows/slow.yml)
 runs this `bin/release` on a fresh x64 runner, with no tag, and checks what
-it packs: `dist/` holds exactly the two files above, the packed binary's
-`--version` and the npm tarball's install print `$V`. Run it before tagging
-whenever the release path changed (`gh workflow run slow.yml -f what=release
-&& gh run watch`). It publishes nothing and needs no secrets.
+it packs. `dist/` must hold exactly the two files above, and both the
+packed binary's `--version` and the npm tarball's install must print `$V`.
+Run it before tagging whenever the release path has changed
+(`gh workflow run slow.yml -f what=release && gh run watch`). It publishes
+nothing and needs no secrets.
 
 ## 5. Commit, push, tag
 
@@ -131,34 +142,35 @@ git tag -a "v$V" -m "leanto $V"
 git push origin "v$V"
 ```
 
-Tag only after `test` passed on that commit (its stamp matches). Do not push `runtime/go/v$V`
-yourself: the release workflow does, after the GitHub release succeeded.
+Tag only after `test` has passed on that commit, which means its stamp
+matches. Don't push `runtime/go/v$V` yourself; the release workflow pushes
+it after the GitHub release succeeds.
 
 ## 6. The release workflow
 
 Pushing `v$V` runs [`release`](../.github/workflows/release.yml):
 
 1. `linux` (`ubuntu-latest`, `ubuntu-24.04-arm`): `bin/release` in the dev
-   image: `leanto-$V-linux-x64.tar.gz`, `leanto-$V-linux-arm64.tar.gz`, each
-   smoke-tested against `tests/host`; on x64 also `leanto-runtime-$V.tgz`
-   (`runtime/ts/pack.sh`).
-2. `macos`: `bin/release --native`: `leanto-$V-darwin-arm64.tar.gz`.
+   image, which builds `leanto-$V-linux-x64.tar.gz` and
+   `leanto-$V-linux-arm64.tar.gz`, each smoke-tested against `tests/host`.
+   On x64 it also builds `leanto-runtime-$V.tgz` (`runtime/ts/pack.sh`).
+2. `macos`: `bin/release --native` builds `leanto-$V-darwin-arm64.tar.gz`.
    The x64 job also runs `bin/gen` and packs the generated tree
-   (`bin/gen --list`), since nothing on the push path builds it.
+   (`bin/gen --list`), because nothing on the push path builds it.
 3. `publish`: checks that the tagged tree has a matching verification stamp
    (`bin/stamp check`) and that the tag is `v` + `lakefile.toml`'s
-   version, takes the release notes from `CHANGELOG.md`, adds
+   version. It then takes the release notes from `CHANGELOG.md`, adds
    `leanto-$V-generated.tar.gz` (the x64 job's generated tree of the
-   tagged commit, so users can diff versions),
-   writes `SHA256SUMS`, creates the GitHub release with all of them, then
-   pushes `runtime/go/v$V`.
-4. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime`, by
-   npm Trusted Publishing: npm mints a short-lived token from the job's
-   GitHub OIDC token (`id-token: write`), so no long-lived `NPM_TOKEN`
-   secret is stored, and the same token signs the package's provenance
-   automatically. Requires the Trusted Publisher connection on npm bound to
-   this repository and its `npm` environment; without the connection the
-   publish fails and nothing is published.
+   tagged commit, so users can diff versions), writes `SHA256SUMS`, and
+   creates the GitHub release with all of them. Finally it pushes
+   `runtime/go/v$V`.
+4. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime`,
+   using npm Trusted Publishing. npm mints a short-lived token from the
+   job's GitHub OIDC token (`id-token: write`), so no long-lived
+   `NPM_TOKEN` secret is stored, and the same token signs the package's
+   provenance. This requires a Trusted Publisher connection on npm, bound
+   to this repository and its `npm` environment. Without the connection
+   the publish fails and nothing is published.
 
 ```sh
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
@@ -169,16 +181,22 @@ git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
 npm view "@leanto/runtime@$V" version   # Trusted Publishing: the OIDC token mints the npm token; no NPM_TOKEN secret
 ```
 
-If it fails before `publish`, fix it on `main`, then move the tag (nothing
-was published): `git tag -d "v$V" && git push origin ":refs/tags/v$V"`, tag
-again, push. Once the GitHub release or the Go tag exists, never move the
-tag (Go's checksum database and JitPack remember the first commit): release
-`X.Y.(Z+1)` instead. If only `npm` failed, publish the attached tarball by
-hand: `gh release download "v$V" -p 'leanto-runtime-*.tgz' -D /tmp/rel &&
-npm publish "/tmp/rel/leanto-runtime-$V.tgz" --access public` (an npm
-version can be published only once; `--provenance` needs the workflow's OIDC
-token, so a hand publish has none: rerunning the failed `npm` job with
-`gh run rerun --failed` keeps it). If the Go tag push failed:
+If it fails before `publish`, nothing was published. Fix it on `main`,
+then move the tag: `git tag -d "v$V" && git push origin ":refs/tags/v$V"`,
+tag again, and push.
+
+Once the GitHub release or the Go tag exists, never move the tag, because
+Go's checksum database and JitPack remember the first commit. Release
+`X.Y.(Z+1)` instead.
+
+If only `npm` failed, publish the attached tarball by hand:
+`gh release download "v$V" -p 'leanto-runtime-*.tgz' -D /tmp/rel &&
+npm publish "/tmp/rel/leanto-runtime-$V.tgz" --access public`. An npm
+version can be published only once. A hand publish has no provenance,
+because `--provenance` needs the workflow's OIDC token; rerunning the
+failed `npm` job with `gh run rerun --failed` keeps it.
+
+If the Go tag push failed, push it by hand:
 `git tag "runtime/go/v$V" "v$V^{commit}" && git push origin "runtime/go/v$V"`.
 
 ## 7. JitPack
@@ -192,10 +210,11 @@ curl -fsS "https://jitpack.io/com/github/jordw/leanto/v$V/leanto-v$V.pom" -o /de
 curl -fsS "https://jitpack.io/com/github/jordw/leanto/v$V/build.log" | tail -20
 ```
 
-The first request starts the build and may time out; repeat until the `.pom`
-is there (exit 0) and the build log ends in success. A failed build is
-cached: open `https://jitpack.io/#jordw/leanto`, pick the tag, read the log,
-and press "Get it" again after fixing (which needs a new tag).
+The first request starts the build and may time out. Repeat until the
+`.pom` is there (exit 0) and the build log ends in success. JitPack caches a
+failed build. To retry, open `https://jitpack.io/#jordw/leanto`, pick the
+tag and read the log; after fixing the problem (which needs a new tag),
+press "Get it" again.
 
 ## 8. Install from the real tag, every language
 
@@ -203,24 +222,26 @@ and press "Get it" again after fixing (which needs a new tag).
 bin/verify-release "$V" --strict    # the dev image has every toolchain: bin/dev bin/verify-release "$V" --strict
 ```
 
-[`bin/verify-release`](../bin/verify-release) is this step as one script.
-It downloads the release's binary tarball and `SHA256SUMS` and checks the
-checksum, runs `leanto --version`, then installs the runtime in every language
-from the tag, each in an empty directory with no checkout of leanto around:
+[`bin/verify-release`](../bin/verify-release) does this step in one script.
+It downloads the release's binary tarball and `SHA256SUMS`, checks the
+checksum and runs `leanto --version`. Then it installs the runtime from the
+tag in every language, each in an empty directory with no leanto checkout
+nearby:
 TypeScript (the release's tarball, then `@leanto/runtime` from npm when it is
 published), Go (`runtime/go/v$V`), Rust (a git dependency at `v$V`), Python
 3.12+, Ruby, Java (JitPack, which must have built the tag: step 7) and a Lake
 host project that requires leanto at `v$V`. Each prints its `VERSION`, which
-must be `$V`. A failed install fails the run naming the language and the step.
-A language whose toolchain is missing is SKIPPED with the reason, and
-`--strict` makes any skip a failure; `--only ts,go,...` runs some languages.
+must be `$V`. A failed install fails the run, naming the language and the
+step. A language whose toolchain is missing is reported as SKIPPED, with
+the reason. `--strict` makes any skip a failure, and `--only ts,go,...`
+runs a subset of the languages.
 
-In CI, after the release (it gates nothing):
+To run it in CI after the release (it gates nothing):
 `gh workflow run verify-release.yml -f version="$V" && gh run watch`.
 
-By hand, if the script is what is broken (each install in an empty directory,
-each must print `$V`; the exact commands are the `lang_*` functions in the
-script):
+If the script itself is broken, do it by hand. Run each install in an
+empty directory; each must print `$V`. The exact commands are the `lang_*`
+functions in the script:
 
 ```sh
 cd "$(mktemp -d)"
@@ -236,10 +257,10 @@ tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --versi
 # Lake:       a host project with the release's lean-toolchain and [[require]] leanto, rev = "v$V"
 ```
 
-The full check, generated code compiled and run against each installed
-runtime, is what `tests/runtimes/run.sh` does against a local copy; for the
-real tag, follow [guide.md](guide.md#install-the-runtime) in a fresh project
-with `leanto gen … --runtime package` for each language.
+The full check compiles generated code and runs it against each installed
+runtime. `tests/runtimes/run.sh` does this against a local copy. For the
+real tag, follow [guide.md](guide.md#install-the-runtime) in a fresh
+project, with `leanto gen … --runtime package` for each language.
 
 ## 9. After the release
 

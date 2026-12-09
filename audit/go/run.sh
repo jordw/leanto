@@ -7,7 +7,7 @@
 #   2. leanto gen Probe --to go --out probe/gen, then go vet (before the
 #      fixes, names, useutil, gentree and generic failed to compile: G1,
 #      G5, G6, and probe/main was a program: G7); the same for the module
-#      Rt (G8) and CaseClash (G9: now refused with a located error)
+#      Rt (G8); G9's probe is gone (REPORT.md, G9)
 #   3. (patch_generic.sh, the fix suggested for G1 applied by hand, is no
 #      longer needed: G1 is fixed)
 #   4. go test -v in driver/: the differential tests (Test{Num,Str,Pos,Char,
@@ -25,9 +25,6 @@ rm -rf rtgen
 /work/.lake/build/bin/leanto gen Rt --to go --out rtgen 2>&1 | grep -v '^wrote'
 (cd rtgen && go vet ./... 2>&1)
 rm -rf rtgen
-# G9: two modules differing only in case are refused (exit 1, both named)
-/work/.lake/build/bin/leanto gen CaseClash --to go --out casegen 2>&1 | grep -v '^wrote'
-rm -rf casegen
 if [ "${1:-}" = "--test" ]; then
   cd ../driver && go test -v . 2>&1 | grep -E '^(---|ok|FAIL|PASS)|_test.go:'
 fi
