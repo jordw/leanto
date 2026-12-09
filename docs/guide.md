@@ -27,8 +27,11 @@ read first:
    manager, into `~/.elan` (no sudo; `--yes` answers for you);
 2. it writes `logic/lean-toolchain` (Lean v4.36.0) and a `logic/lakefile.toml`
    that requires leanto at the script's release (`--ref <tag|branch|commit>`,
-   or `--leanto-path <dir>` for a local checkout). A branch is pinned to the
-   commit it names now (`--ref main` writes `rev = "<that commit>"`, with a
+   or `--leanto-path <dir>` for a local checkout, written as a path relative
+   to `lakefile.toml`: it builds on any machine with the same layout (a
+   checkout beside the project, say), and a lakefile with an absolute path
+   draws a warning, since other machines and CI cannot build it). A branch
+   is pinned to the commit it names now (`--ref main` writes `rev = "<that commit>"`, with a
    comment), so a later `lake update` never moves leanto by itself: to
    update, run `init.sh --ref main` again in a new checkout, or put a newer
    tag or commit in `rev` and run `lake update leanto` in `logic/`. It
@@ -457,6 +460,10 @@ never share it. In Go, package `lean` holds the library's types
 (`Ordering`, `BEq`, …) and its functions go to `internal/leanfn`: they are
 exported for the other generated packages, and some update an argument in
 place, so code outside the generated module cannot import them.
+
+### Constants
+
+A definition with no parameters, such as `@[leanto] def freeShippingCents : Nat := 5000`, is a function of no arguments in every language, so host code calls it with `()`: `freeShippingCents()` in TypeScript, `free_shipping_cents()` in Python, `Rules.free_shipping_cents` in Ruby (a module function, so no parentheses), `rules.FreeShippingCents()` in Go, `Rules.freeShippingCents()` in Java and `free_shipping_cents()` in Rust (the names of the module, `Rules` in Lean, are `rules` in Go and Rust). It is computed at each call, and no language caches the value a host call returns, so keep a constant cheap (a literal) or cache the value in your own code; Ruby memoizes only the constants your code does not export, which host code cannot call. Constants are functions on purpose: every definition has the same shape in the API, and a constant that host code reads as a value would be an opt-in that leanto does not offer yet.
 
 ### Numbers: `Nat`, or `Nat53` for ids, counts and times
 

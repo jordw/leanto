@@ -134,8 +134,9 @@ The specifiers follow `--ts-imports` ([above](#import-style-and-tsconfig)):
 from `src/index.ts`, code generated into `src/logic/` is `./logic/Logic.js`.
 
 - a constant (`@[leanto] def freeShippingCents : Nat := 5000`) is a function
-  of no arguments: call it, `freeShippingCents()` (it is computed at each
-  call; keep it a literal or cache the result);
+  of no arguments: call it, `freeShippingCents()` (in every language it is
+  computed at each call; keep it a literal or cache the result, see
+  [Constants](guide.md#constants));
 - `Float` is a `number` (IEEE-754 binary64, edge for edge, [design.md §3.3](design.md);
   `Float.pow` follows the host's `Math.pow`, so it is not bit-identical to
   other platforms' libm) and `Int8`..`Int64`/`ISize` are `bigint`
