@@ -27,7 +27,7 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 
 | Path | Contents |
 |---|---|
-| `Leanto/` | the compiler: `Lcnf.lean` (input), `IR.lean`, `Lower.lean` and `Lower/`, `Backend/` (one file per language, plus `Common.lean`), `Explore/` (the explorer) |
+| `Leanto/` | the compiler: `Lower.lean` and `Lower/` (public `Meta`/`Expr` in, Core IR out), `IR.lean`, `Backend/` (one file per language, plus `Common.lean`), `Explore/` (the explorer) |
 | `Main.lean`, `Leanto/Cli.lean` | the `leanto` command line (`Leanto/Cli.lean`; `Main.lean` is the `leanto` executable, `Leanto/Exe/` the one-language ones, `leanto-ts` ...) |
 | `dev/` | the Lake package for everything below that is not leanto itself (examples, fixtures, specs, proofs, corpus, explorer); the root package is only `Leanto` and `leanto` |
 | `runtime/` | the small runtime each language's generated code uses (`runtime/ts/pack.sh` builds TypeScript's as the npm package `@leanto/runtime`) |

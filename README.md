@@ -267,12 +267,13 @@ The full list, with workarounds, is in [docs/limitations.md](docs/limitations.md
 ## How it works
 
 ```
-your Lean ──▶ Lean's compiler (its typed intermediate form) ──▶ leanto's small IR ──▶ six languages
+your Lean ──▶ Lean checks it ──▶ leanto reads the checked definitions ──▶ small typed IR ──▶ six languages
 ```
 
-leanto asks Lean's own compiler for an early, still-typed form of your code,
-simplifies it into a small statement-based language of about twenty
-constructs, and prints that in each target language. leanto is itself
+leanto runs inside Lean. It reads your `@[leanto]` definitions from the
+checked environment through Lean's public metaprogramming API (no compiler
+internals), simplifies them into a small statement-based language of about
+twenty constructs, and prints that in each target language. leanto is itself
 written in Lean. The design is in [docs/design.md](docs/design.md); what we
 learned along the way is in [docs/findings.md](docs/findings.md).
 

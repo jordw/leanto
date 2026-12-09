@@ -106,8 +106,9 @@ Lean) also exists elsewhere and is table stakes.
    form after reference counting was inserted, so its output emulates
    Lean's runtime: constructor objects, `lean_inc`/`lean_dec`, tag numbers,
    and a conversion step at every call between host values and Lean values.
-   leanto starts from LCNF base phase and emits code over **native host
-   values**. Concretely:
+   leanto starts from the checked definitions (kernel `Expr` through the
+   public `Meta` API; its first versions used LCNF base phase, §3.1) and
+   emits code over **native host values**. Concretely:
    - **No conversion at the boundary.** Generated functions take and return
      the same frozen dataclasses, TS interfaces, and Ruby `Data` objects the
      app uses, which pass straight into ActiveRecord, JSON, and type checkers.
@@ -222,9 +223,11 @@ Lean source (@[leanto] decls)
    │
    │  Frontend (Lean, written once)
    │   1. collect @[leanto] decls + their transitive dependencies
-   │   2. obtain LCNF for each (typed, after match/recursion compilation)
+   │   2. read each one's kernel `Expr` through the public `Lean.Meta` API
+   │      (equation lemmas undo the recursion encodings, matchers unfold
+   │      to `casesOn`; §3.1)
    │   3. check the export subset; reject with located errors
-   │   4. lower LCNF → Core IR
+   │   4. lower the `Expr` → Core IR
    ▼
 Core IR (language-neutral, typed, statement-oriented)
    │   - serialisable to JSON (`leanto dump-ir`) for debugging and snapshots
@@ -315,7 +318,7 @@ Rules:
 - Recursion is lowered to loops where possible (self tail calls at minimum).
 - Names are kept as Lean `Name`s in the IR; each backend applies its own
   casing and reserved-word escaping.
-- Lowering from LCNF (shapes in findings.md): `x # i` → `field` (name from the
+- Lowering shapes (findings.md; first written against LCNF, §3.1): `x # i` → `field` (name from the
   kernel `StructureInfo`); `cases` on a structure → `let`s of fields;
   `cases` on `Bool` → `if_`; `Decidable` is a `Bool` (`d # 0` is the
   identity); `⊥` → an unreachable runtime error; `jp`/`goto` → a local block
@@ -586,7 +589,7 @@ them, and conformance vectors must include cases that exercise them: they are
   order-independent way (`any`, a max fold, `find?` of a unique element,
   `mergeSort` afterwards) that a checker cannot tell from an
   order-dependent one. Order-independent operations are supported; in
-  do-blocks they reach the stored LCNF as `Raw₀.insertIfNew`/`contains`
+  do-blocks they reached the stored LCNF (when lowering started there, §3.1) as `Raw₀.insertIfNew`/`contains`
   specialisations wrapped in `HashSet.mk`/`HashMap.mk`/`DHashMap.mk`, which
   Lower sees through (only `Raw.mk` is a fresh, empty table).
 - **Map updates** must leave the old map as it was, and should not copy it.
