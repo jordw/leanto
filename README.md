@@ -256,25 +256,26 @@ bin/test                                            # run every check in every l
 
 ## How we know the generated code is right
 
-Your proofs are about the Lean code, and they say nothing about the
-TypeScript or Go that leanto writes. What connects the two is testing. Four
-kinds of tests run on every change, to check that translation doesn't
-change behaviour:
+Your proofs cover the Lean code, not the code leanto generates from it.
+Tests cover that gap by comparing the generated code with Lean.
 
-- **Expected values from Lean.** Lean evaluates every example and records
-  the results: 420 simulated Paxos and Raft runs, 122 simulated billing
-  customers, and thousands of arithmetic edge cases. The generated code in
-  every language must reproduce each result exactly.
-- **A public benchmark.** All 170 programs from the
-  [VERINA](https://github.com/sunblaze-ucb/verina) benchmark are generated
-  in every language, and their output is compared with Lean's. Every program
-  that translates and runs gives Lean's results in all six languages
-  ([corpus/REPORT.md](corpus/REPORT.md)).
-- **Stress inputs.** These are recursion 20,000 levels deep (linear) and
-  100,000 deep (tree and mutual), numbers above 2⁶⁴, and strings with
-  characters of every UTF-8 width.
-- **Strict checkers.** All generated code passes each language's strictest
-  type checker and linter.
+Every expected result comes from Lean, which evaluates each test case and
+records what it returns. None are written by hand. The test cases include
+420 simulated Paxos and Raft runs, 122 simulated billing customers, and
+thousands of arithmetic edge cases. Others are chosen to break naive
+translations: recursion 20,000 levels deep (linear) and 100,000 deep (tree
+and mutual), numbers above 2⁶⁴, and strings with characters of every UTF-8
+width.
+
+The generated code in all six languages must reproduce every result
+exactly, and pass each language's strictest type checker and linter.
+Every change to leanto must pass all of this before it is merged.
+
+Every week, leanto is also run on the 170 programs of the
+[VERINA](https://github.com/sunblaze-ucb/verina) benchmark, and the output
+in each language is compared with Lean's. Every program that translates
+and runs gives Lean's results in all six languages
+([corpus/REPORT.md](corpus/REPORT.md)).
 
 ## What it can't do yet
 
