@@ -6,10 +6,10 @@
 Write a business rule once in Lean, prove it correct, and call it from your
 app.**
 
-If you haven't met it, [Lean](https://lean-lang.org) is a programming
-language with a proof checker built in. You can write a billing rule, state
-a property such as "a refund never exceeds what was paid", and prove that
-it holds for every input, not only the ones you tested.
+[Lean](https://lean-lang.org) is a programming language with a built-in
+proof checker. You can write a billing rule, state a property such as "a
+refund never exceeds what was paid", and prove that it holds for every
+input, not only the ones you tested.
 
 A proof is only useful if the code you proved is the code you run, and most
 apps aren't written in Lean. So leanto turns your Lean into readable source
