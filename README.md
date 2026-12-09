@@ -17,37 +17,26 @@ app calls it like any other function, and Lean isn't needed at runtime.
 
 ## Why you might want this
 
-If your front end and back end both calculate prices, they will eventually
-disagree. With leanto there is one definition, and every service that needs
-it gets code generated from the same Lean.
+- **One definition, every language.** Front end and back end run code
+  generated from the same Lean, so they can't disagree.
+- **Proved for every input.** A refund never exceeds what was paid; a
+  cluster never elects two leaders in one term. Tests only cover the cases
+  you thought of.
+- **Lean's arithmetic everywhere.** No overflow, `3 - 5` on naturals is
+  `0`, and division by zero gives zero, in every language.
+- **Readable output.** Your names, and clean under each language's
+  strictest checker (tsc strict, pyright strict, clippy, javac with
+  warnings as errors, staticcheck, `ruby -w`).
+- **Model checking.** Tag a state machine `@[leanto_explore]` and
+  `leanto explore` prints the shortest run, within small bounds, that
+  breaks a property ([guide](docs/guide.md#exploring-your-own-state-machines)).
+- **Made for AI-written code.** An agent writes the Lean and the proofs;
+  you review only the statements of what is proved. Anything leanto can't
+  translate fails with an error at the Lean line.
 
-Because that definition is in Lean, you can prove things about it: that a
-refund never exceeds what was paid, for example, or that a cluster never
-elects two leaders in one term. Tests cover the cases you thought of. A
-proof covers every input.
-
-The arithmetic comes along too. Lean's numbers never overflow, `3 - 5` on
-naturals is `0`, and dividing by zero gives zero. Every mainstream language
-differs from Lean on at least one of these, so a small runtime ships with
-the generated code to match Lean.
-
-You can review what leanto writes. The generated code keeps your names and
-passes each language's strictest checker (tsc strict, pyright strict,
-clippy, javac with warnings as errors, staticcheck, `ruby -w`).
-
-There is a bounded model checker as well. Tag a state machine
-`@[leanto_explore]`, and `leanto explore` tries every run up to small
-bounds, then prints the shortest run that breaks a property
-([guide](docs/guide.md#exploring-your-own-state-machines)).
-
-All of this suits code written by AI. An agent can write the Lean and the
-proofs, and a person reviews only the short statements of what is proved.
-When leanto can't translate something, it reports the Lean line to change.
-
-To see it working, open [the demo site](https://jordw.github.io/leanto/),
-which runs unmodified generated code in your browser. It has a billing
-portal, a Raft cluster and a feature-flag rollout, each with a list of what
-has been proved about it. The source is in [`demo/`](demo/).
+[The demo site](https://jordw.github.io/leanto/) runs generated code in
+your browser: a billing portal, a Raft cluster and a feature-flag rollout,
+each with what has been proved about it ([source](demo/)).
 
 ## A small example
 
