@@ -1793,9 +1793,10 @@ public final class Rt {
     return n.doubleValue();
   }
 
-  /** {@code UInt8}…{@code UInt32}: an exact value. */
-  public static double floatFromUint64(BigInteger n) {
-    return n.doubleValue();
+  /** {@code UInt64} (a {@code long} holding the unsigned bits): the nearest double,
+   * ties to even, as Lean rounds. */
+  public static double floatFromUint64(long n) {
+    return new BigInteger(Long.toUnsignedString(n)).doubleValue();
   }
 
   public static double floatFromInt64(BigInteger n) {
