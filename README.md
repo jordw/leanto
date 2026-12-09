@@ -13,8 +13,7 @@ input, not only the ones you tested.
 
 leanto turns that Lean into readable source code in your app's language.
 The generated code gives the same results as the Lean it came from, your
-app calls it like any other function, and Lean
-isn't needed at runtime.
+app calls it like any other function, and Lean isn't needed at runtime.
 
 > **Status: early.**
 >
