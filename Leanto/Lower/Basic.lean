@@ -304,8 +304,8 @@ def deliver (d : Dest) (e : Leanto.IR.Expr) : List Stmt :=
   | .assign n k => .assign [(n, e)] :: k
   | .bindExcept n okTy errTy k errExit =>
     match e with
-    | .prim "except_ok" [v] => .let_ n okTy v :: k
-    | .prim "except_error" [ev] => errExit ev
+    | .prim .except_ok [v] => .let_ n okTy v :: k
+    | .prim .except_error [ev] => errExit ev
     | _ =>
       let tmp := s!"_ex_{n}"
       let ev := s!"_err_{n}"
@@ -316,8 +316,8 @@ def deliver (d : Dest) (e : Leanto.IR.Expr) : List Stmt :=
        ] none]
   | .bindOption n valTy k noneExit =>
     match e with
-    | .prim "option_some" [v] | .prim "option_some_boxed" [v] => .let_ n valTy v :: k
-    | .prim "option_none" [] => noneExit
+    | .prim .option_some [v] | .prim .option_some_boxed [v] => .let_ n valTy v :: k
+    | .prim .option_none [] => noneExit
     | _ =>
       let tmp := s!"_opt_{n}"
       [.let_ tmp (.option valTy) e,
@@ -465,27 +465,27 @@ def instParams (iv : InductiveVal) : List Nat := Id.run do
 
 /-- For `BEq T` with `T` a builtin type, the element type and the primitive that
 is its `==`. -/
-def nativeBEq? (t : Expr) : MetaM (Option (Expr × String)) := do
+def nativeBEq? (t : Expr) : MetaM (Option (Expr × IR.Prim)) := do
   let t ← whnfR t
   match t with
   | .app (.const ``BEq _) elemTy =>
     let elemTy' ← whnfR elemTy
     match elemTy'.getAppFn.constName? with
-    | some ``String => return some (elemTy', "string_eq")
-    | some ``Nat => return some (elemTy', "nat_eq")
-    | some ``Int => return some (elemTy', "int_eq")
-    | some ``Char => return some (elemTy', "char_eq")
-    | some ``Bool => return some (elemTy', "bool_eq")
-    | some ``UInt8 => return some (elemTy', "uint8_eq")
-    | some ``UInt16 => return some (elemTy', "uint16_eq")
-    | some ``UInt32 => return some (elemTy', "uint32_eq")
-    | some ``UInt64 | some ``USize => return some (elemTy', "uint64_eq")
-    | some ``Int8 => return some (elemTy', "sint8_eq")
-    | some ``Int16 => return some (elemTy', "sint16_eq")
-    | some ``Int32 => return some (elemTy', "sint32_eq")
-    | some ``Int64 | some ``ISize => return some (elemTy', "sint64_eq")
-    | some ``Leanto.Nat53 => return some (elemTy', "n53_eq")
-    | some ``Leanto.Int53 => return some (elemTy', "i53_eq")
+    | some ``String => return some (elemTy', .string_eq)
+    | some ``Nat => return some (elemTy', .nat_eq)
+    | some ``Int => return some (elemTy', .int_eq)
+    | some ``Char => return some (elemTy', .char_eq)
+    | some ``Bool => return some (elemTy', .bool_eq)
+    | some ``UInt8 => return some (elemTy', (.uint 8 "eq"))
+    | some ``UInt16 => return some (elemTy', (.uint 16 "eq"))
+    | some ``UInt32 => return some (elemTy', (.uint 32 "eq"))
+    | some ``UInt64 | some ``USize => return some (elemTy', (.uint 64 "eq"))
+    | some ``Int8 => return some (elemTy', (.sint 8 "eq"))
+    | some ``Int16 => return some (elemTy', (.sint 16 "eq"))
+    | some ``Int32 => return some (elemTy', (.sint 32 "eq"))
+    | some ``Int64 | some ``ISize => return some (elemTy', (.sint 64 "eq"))
+    | some ``Leanto.Nat53 => return some (elemTy', .n53_eq)
+    | some ``Leanto.Int53 => return some (elemTy', .i53_eq)
     | _ => return none
   | _ => return none
 

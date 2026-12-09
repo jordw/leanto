@@ -40,7 +40,7 @@ def lowerAll (traits : Bool := false) : CoreM (Array IR.Module × Array LowerErr
   -- derived `BEq`): the comparison itself, where it is used
   let eqFns : NameSet := s.fns.foldl (init := {}) fun acc f =>
     match f.params, f.body with
-    | [(p, _), (q, _)], [.return_ (.prim "enum_eq" [.var p', .var q'])] =>
+    | [(p, _), (q, _)], [.return_ (.prim .enum_eq [.var p', .var q'])] =>
       if p == p' && q == q' then acc.insert f.name else acc
     | _, _ => acc
   let s := if eqFns.isEmpty then s else

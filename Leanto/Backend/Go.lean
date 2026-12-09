@@ -536,7 +536,7 @@ partial def instOf (ctx : Ctx) (ps : List String) (fds : List Field) (fs : List 
     | some fd, some t => unify ps fd.ty t s
     | _, _ => s
 
-partial def synthPrim (ctx : Ctx) (op : String) (as : List IR.Expr) : Option Ty :=
+partial def synthPrim (ctx : Ctx) (op : IR.Prim) (as : List IR.Expr) : Option Ty :=
   match Common.constPrimTy op with
   | some t => some t
   | none =>
@@ -587,7 +587,7 @@ partial def findUpdate (ctx : Ctx) (e : IR.Expr) : Option IR.Expr :=
       | some (_, _ :: _) => some e
       | _ => none
   | .call _ as => as.findSome? (findUpdate ctx)
-  | .prim "bool_and" (l :: _) | .prim "bool_or" (l :: _) => findUpdate ctx l
+  | .prim .bool_and (l :: _) | .prim .bool_or (l :: _) => findUpdate ctx l
   | .prim _ as => as.findSome? (findUpdate ctx)
   | .apply f as => (findUpdate ctx f).orElse fun _ => as.findSome? (findUpdate ctx)
   | .field x _ => findUpdate ctx x
@@ -609,15 +609,15 @@ partial def replaceExpr (key : String) (v : IR.Expr) (e : IR.Expr) : IR.Expr :=
 /-- Does `fs` cover the whole of array `xs` (`0` to `xs.size`)? -/
 def fullRange (xs a b : IR.Expr) : Bool :=
   match a, b with
-  | .lit (.nat 0), .prim "array_size" [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
+  | .lit (.nat 0), .prim .array_size [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
   | _, _ => false
 
 def maxU64 : Nat := 2 ^ 64
 
 /-- The elements of `a :: b :: []`. -/
 partial def consList : IR.Expr → Option (List IR.Expr)
-  | .prim "list_nil" _ => some []
-  | .prim "list_cons" [h, t] => (consList t).map (h :: ·)
+  | .prim .list_nil _ => some []
+  | .prim .list_cons [h, t] => (consList t).map (h :: ·)
   | _ => none
 
 def isNatLit : IR.Expr → Bool
@@ -680,7 +680,7 @@ partial def callE (f : Name) (as : List IR.Expr) (exp : Option Ty) : PM GoE := d
     -- type Go could infer, and none the function can observe (Go's generic
     -- code is parametric here): instantiate it at `rt.Unit`.
     let emptyArg : IR.Expr → Bool
-      | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] | .prim "tmap_empty" _ => true
+      | .prim .option_none [] | .prim .list_nil _ | .prim .array_empty _ | .prim .map_empty [] | .prim (IR.Prim.tmap .empty) _ => true
       | _ => false
     let s := vars.foldl (init := s) fun s v =>
       let uses := (d.params.zip as).filter fun ((_, pt), _) => hasVar [v] pt
@@ -737,8 +737,8 @@ partial def lambda (ps : List (String × Ty)) (r : Ty) (body : List Stmt) : PM G
 partial def bitArg (e : IR.Expr) (bits : Nat) : PM GoE := gexpr e (some (.uint bits))
 
 /-- `uint<bits>_<op>`: Go's unsigned integers wrap like Lean's. -/
-partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option GoE) := do
-  let rest := (op.drop 4).toString
+partial def uintPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option GoE) := do
+  let rest := (op.name.drop 4).toString
   let some (bitsStr, name) := (match rest.splitOn "_" with
     | b :: n => some (b, "_".intercalate n)
     | _ => none) | return none
@@ -798,7 +798,7 @@ values. Wraparound is Go's native signed arithmetic; `/` `%` need the
 `(amount smod bits)` made non-negative; `to_nat` clamps negatives to 0;
 `of_nat`/`of_int` take the value modulo the width (Go's `intN(u64)`
 conversion reinterprets the low `N` bits two's-complement). -/
-partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option GoE) := do
+partial def sintPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option GoE) := do
   let some (bits, name) := Common.sintOpAny? op | return none
   let t := .sint bits
   let g (e : IR.Expr) : PM GoE := gexpr e (some t) true
@@ -879,33 +879,33 @@ partial def eqOp (t : Ty) (a b : IR.Expr) (neg : Bool) : PM GoE := do
     return if neg then .unary "!" z else z
   return bin (if neg then "!=" else "==") (← gexpr a (some t) true) (← gexpr b (some t) true)
 
-partial def eqTy : String → Option Ty
-  | "nat_eq" => some .nat | "int_eq" => some .int | "string_eq" => some .string
-  | "bool_eq" => some .bool | "float_eq" => some .float
+partial def eqTy : IR.Prim → Option Ty
+  | .nat_eq => some .nat | .int_eq => some .int | .string_eq => some .string
+  | .bool_eq => some .bool | (IR.Prim.float .eq) => some .float
   | _ => none
 
 /-- A `Float` binary operator: the native Go one, both operands typed`float64`. -/
 partial def floatOp (m : String) (a b : IR.Expr) : PM GoE := do
   return bin m (← gexpr a (some .float) true) (← gexpr b (some .float))
 
-partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bool) : PM GoE := do
+partial def prim (op : IR.Prim) (as : List IR.Expr) (exp : Option Ty) (exact : Bool) : PM GoE := do
   let ctx ← read
   let s := synth ctx
   let x (e : IR.Expr) (t : Option Ty := none) : PM GoE := gexpr e (t.orElse fun _ => s e) true
   let a (e : IR.Expr) (t : Option Ty := none) : PM GoE := gexpr e t
-  if op.startsWith "uint" then
+  if op.name.startsWith "uint" then
     if let some r ← uintPrim op as then return r
   if let some r ← sintPrim op as then return r
   -- ordered maps (docs/design.md §3.3.1): the constructors are typed below, the rest methods
-  if op.startsWith "tmap_" && !["tmap_empty", "tmap_of_list", "tmap_set_of_list"].contains op then
+  if op.name.startsWith "tmap_" && ![(IR.Prim.tmap .empty), (IR.Prim.tmap .of_list), (IR.Prim.tmap .set_of_list)].contains op then
     return ← tmapPrim op as exp
-  let natM : List (String × String) := [("nat_add", "Add"), ("nat_sub", "Sub"), ("nat_mul", "Mul"),
-    ("nat_div", "Div"), ("nat_mod", "Mod"), ("nat_lt", "Lt"), ("nat_le", "Le"), ("nat_shr", "Shr"),
-    ("nat_shl", "Shl"), ("nat_max", "Max"), ("nat_min", "Min"), ("nat_pow", "Pow"), ("nat_land", "And"),
-    ("nat_lor", "Or"), ("nat_xor", "Xor")]
-  let intM : List (String × String) := [("int_add", "Add"), ("int_sub", "Sub"), ("int_mul", "Mul"),
-    ("int_div", "Div"), ("int_mod", "Mod"), ("int_lt", "Lt"), ("int_le", "Le")]
-  let floatM : List (String × String) := [("float_lt", "<"), ("float_le", "<=")]
+  let natM : List (IR.Prim × String) := [(.nat_add, "Add"), (.nat_sub, "Sub"), (.nat_mul, "Mul"),
+    (.nat_div, "Div"), (.nat_mod, "Mod"), (.nat_lt, "Lt"), (.nat_le, "Le"), (.nat_shr, "Shr"),
+    (.nat_shl, "Shl"), (.nat_max, "Max"), (.nat_min, "Min"), (.nat_pow, "Pow"), (.nat_land, "And"),
+    (.nat_lor, "Or"), (.nat_xor, "Xor")]
+  let intM : List (IR.Prim × String) := [(.int_add, "Add"), (.int_sub, "Sub"), (.int_mul, "Mul"),
+    (.int_div, "Div"), (.int_mod, "Mod"), (.int_lt, "Lt"), (.int_le, "Le")]
+  let floatM : List (IR.Prim × String) := [((IR.Prim.float .lt), "<"), ((IR.Prim.float .le), "<=")]
   if let some (_, m) := natM.find? (·.1 == op) then
     if let [l, r] := as then return ← numOp .nat m l r
   if let some (_, m) := intM.find? (·.1 == op) then
@@ -914,87 +914,87 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
     if let [l, r] := as then return ← floatOp m l r
   -- `float_add`..`float_div` are `rt.FloatAdd`..: a NaN result must be
   -- Lean's one canonical NaN (`FloatDiv` of `a/±0` gives `±Inf`)
-  if (["float_add", "float_sub", "float_mul", "float_div"].contains op) && (as.length == 2) then
-    return ← rtCall (String.join ((op.splitOn "_").map String.capitalize)) [← gexpr as[0]! (some .float), ← gexpr as[1]! (some .float)]
+  if ([(IR.Prim.float .add), (IR.Prim.float .sub), (IR.Prim.float .mul), (IR.Prim.float .div)].contains op) && (as.length == 2) then
+    return ← rtCall (String.join ((op.name.splitOn "_").map String.capitalize)) [← gexpr as[0]! (some .float), ← gexpr as[1]! (some .float)]
   if let some t := eqTy op then
     if let [l, r] := as then return ← eqOp t l r false
   let elemT (xs : IR.Expr) : Option Ty := (elemOf exp).orElse fun _ => elemOf (s xs)
   let listT : Option Ty := exp
   let fallback := fallbackPrim op as
   match op, as with
-  | "bool_and", [l, r] => return bin "&&" (← a l (some .bool)) (← a r (some .bool))
-  | "bool_or", [l, r] => return bin "||" (← a l (some .bool)) (← a r (some .bool))
-  | "enum_eq", [l, r] => return bin "==" (← a l (s r)) (← a r (s l))
-  | "bool_not", [.prim "enum_eq" [l, r]] => return bin "!=" (← a l (s r)) (← a r (s l))
-  | "bool_not", [.prim eq [l, r]] =>
+  | .bool_and, [l, r] => return bin "&&" (← a l (some .bool)) (← a r (some .bool))
+  | .bool_or, [l, r] => return bin "||" (← a l (some .bool)) (← a r (some .bool))
+  | .enum_eq, [l, r] => return bin "==" (← a l (s r)) (← a r (s l))
+  | .bool_not, [.prim .enum_eq [l, r]] => return bin "!=" (← a l (s r)) (← a r (s l))
+  | .bool_not, [.prim eq [l, r]] =>
     if let some t := eqTy eq then eqOp t l r true
-    else if eq.startsWith "uint" && eq.endsWith "_eq" then do
-      let bits := ((eq.drop 4).toString.splitOn "_").head!.toNat!
+    else if eq.name.startsWith "uint" && eq.name.endsWith "_eq" then do
+      let bits := ((eq.name.drop 4).toString.splitOn "_").head!.toNat!
       return bin "!=" (← bitArg l bits) (← bitArg r bits)
     else return .unary "!" (primary (← a (.prim eq [l, r]) (some .bool)))
-  | "bool_not", [v] => return .unary "!" (primary (← a v (some .bool)))
-  | "int_neg", [.lit (.nat k)] =>
+  | .bool_not, [v] => return .unary "!" (primary (← a v (some .bool)))
+  | .int_neg, [.lit (.nat k)] =>
     if k ≤ 2 ^ 63 then rtCall "IntOf" [.atom s!"-{k}"] else return method (← natLit k (some .int) false) "Neg" []
-  | "int_neg", [v] => return method (← x v (some .int)) "Neg" []
-  | "int_of_nat", [.lit (.nat k)] => natLit k (some .int) false
-  | "int_of_nat", [v] => return method (← x v (some .nat)) "ToInt" []
-  | "int_to_nat", [v] => return method (← x v (some .int)) "ToNat" []
-  | "int_nat_abs", [v] => return method (← x v (some .int)) "NatAbs" []
-  | "string_append", [l, r] => return bin "+" (← x l (some .string)) (← x r (some .string))
-  | "string_length", [v] => rtCall "StrLength" [← a v (some .string)]
-  | "char_eq", [l, r] => return bin "==" (← a l (some .char)) (← a r (some .char))
-  | "char_lt", [l, r] => return bin "<" (← a l (some .char)) (← a r (some .char))
-  | "string_lt", [l, r] => return bin "<" (← a l (some .string)) (← a r (some .string))
-  | "char_le", [l, r] => return bin "<=" (← a l (some .char)) (← a r (some .char))
-  | "char_of_nat", [v] => rtCall "CharOfNat" [← x v (some .nat)]
-  | "char_to_nat", [v] => rtCall "NatOf" [.call (.atom "uint64") [← a v (some .char)]]
-  | "char_val", [v] => return .call (.atom "uint32") [← a v (some .char)]
-  | "string_to_list", [v] => return .call (.atom "[]rune") [← a v (some .string)]
-  | "string_to_utf8", [v] => return .call (.atom "[]uint8") [← a v (some .string)]
-  | "string_of_list", [v] => return .call (.atom "string") [← a v (some (.list .char))]
-  | "string_push", [l, r] => return bin "+" (← x l (some .string)) (.call (.atom "string") [← a r (some .char)])
-  | "string_singleton", [v] => return .call (.atom "string") [← a v (some .char)]
-  | "string_split_on", [l, r] => rtCall "SplitOn" [← a l (some .string), ← a r (some .string)]
-  | "string_contains", [l, r] => rtCall "StrContains" [← a l (some .string), ← a r (some .string)]
-  | "string_utf8_size", [s] => rtCall "StrUtf8Size" [← a s (some .string)]
-  | "string_get", [s, p] => rtCall "StrGet" [← a s (some .string), ← a p (some .nat)]
-  | "string_is_valid", [s, p] => rtCall "StrIsValid" [← a s (some .string), ← a p (some .nat)]
-  | "string_prev", [s, p] => rtCall "StrPrev" [← a s (some .string), ← a p (some .nat)]
-  | "string_extract", [s, b, e] =>
+  | .int_neg, [v] => return method (← x v (some .int)) "Neg" []
+  | .int_of_nat, [.lit (.nat k)] => natLit k (some .int) false
+  | .int_of_nat, [v] => return method (← x v (some .nat)) "ToInt" []
+  | .int_to_nat, [v] => return method (← x v (some .int)) "ToNat" []
+  | .int_nat_abs, [v] => return method (← x v (some .int)) "NatAbs" []
+  | .string_append, [l, r] => return bin "+" (← x l (some .string)) (← x r (some .string))
+  | .string_length, [v] => rtCall "StrLength" [← a v (some .string)]
+  | .char_eq, [l, r] => return bin "==" (← a l (some .char)) (← a r (some .char))
+  | .char_lt, [l, r] => return bin "<" (← a l (some .char)) (← a r (some .char))
+  | .string_lt, [l, r] => return bin "<" (← a l (some .string)) (← a r (some .string))
+  | .char_le, [l, r] => return bin "<=" (← a l (some .char)) (← a r (some .char))
+  | .char_of_nat, [v] => rtCall "CharOfNat" [← x v (some .nat)]
+  | .char_to_nat, [v] => rtCall "NatOf" [.call (.atom "uint64") [← a v (some .char)]]
+  | .char_val, [v] => return .call (.atom "uint32") [← a v (some .char)]
+  | .string_to_list, [v] => return .call (.atom "[]rune") [← a v (some .string)]
+  | .string_to_utf8, [v] => return .call (.atom "[]uint8") [← a v (some .string)]
+  | .string_of_list, [v] => return .call (.atom "string") [← a v (some (.list .char))]
+  | .string_push, [l, r] => return bin "+" (← x l (some .string)) (.call (.atom "string") [← a r (some .char)])
+  | .string_singleton, [v] => return .call (.atom "string") [← a v (some .char)]
+  | .string_split_on, [l, r] => rtCall "SplitOn" [← a l (some .string), ← a r (some .string)]
+  | .string_contains, [l, r] => rtCall "StrContains" [← a l (some .string), ← a r (some .string)]
+  | .string_utf8_size, [s] => rtCall "StrUtf8Size" [← a s (some .string)]
+  | .string_get, [s, p] => rtCall "StrGet" [← a s (some .string), ← a p (some .nat)]
+  | .string_is_valid, [s, p] => rtCall "StrIsValid" [← a s (some .string), ← a p (some .nat)]
+  | .string_prev, [s, p] => rtCall "StrPrev" [← a s (some .string), ← a p (some .nat)]
+  | .string_extract, [s, b, e] =>
     rtCall "StrExtract" [← a s (some .string), ← a b (some .nat), ← a e (some .nat)]
-  | "string_find", [s, p, q] =>
+  | .string_find, [s, p, q] =>
     rtCall "StrFind" [← a s (some .string), ← x p (some (.fn [.char] .bool)), ← a q (some .nat)]
-  | "string_rev_find", [s, p, q] =>
+  | .string_rev_find, [s, p, q] =>
     rtCall "StrRevFind" [← a s (some .string), ← x p (some (.fn [.char] .bool)), ← a q (some .nat)]
-  | "string_find_str", [s, p, q] =>
+  | .string_find_str, [s, p, q] =>
     rtCall "StrFindStr" [← a s (some .string), ← a p (some .string), ← a q (some .nat)]
-  | "string_replace", [s, p, r] =>
+  | .string_replace, [s, p, r] =>
     rtCall "StrReplace" [← a s (some .string), ← a p (some .string), ← a r (some .string)]
-  | "panic", [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]
+  | .panic, [m, d] => rtCall "Panic" [← a m (some .string), ← x d (exp.orElse fun _ => s d)]
   -- a consuming entry point's arguments and result (Leanto/Own.lean,
   -- `hostConsume`): the values themselves (Go has no development checks)
-  | "consume_arg", [v, _] | "consume_ret", v :: _ => x v (exp.orElse fun _ => s v)
-  | "panic_unless", [c, m, v] =>
+  | .consume_arg, [v, _] | .consume_ret, v :: _ => x v (exp.orElse fun _ => s v)
+  | .panic_unless, [c, m, v] =>
     rtCall "PanicUnless" [← a c (some .bool), ← a m (some .string), ← x v (exp.orElse fun _ => s v)]
-  | "nat_repr", [v] => return method (← x v (some .nat)) "String" []
-  | "int_repr", [v] => return method (← x v (some .int)) "String" []
-  | "string_intercalate", [sep, xs] => rtCall "Intercalate" [← a sep (some .string), ← x xs (some (.list .string))]
-  | "index_zero", [] => return .atom "0"
-  | "index_add", [i, k] => return bin "+" (← a i (some .index)) (← a k (some .index))
-  | "index_lt", [i, k] => return bin "<" (← a i (some .index)) (← a k (some .index))
-  | "list_done", [xs, i] => return bin ">=" (← a i (some .index)) (.call (.atom "len") [← a xs])
-  | "list_at", [xs, i] => return .index (primary (← a xs)) (← a i (some .index))
-  | "list_drop", [xs, i] => return .sliceFrom (primary (← a xs)) (← a i (some .index))
-  | "list_is_empty", [.prim "list_nil" []] | "list_is_empty", [.prim "array_empty" _] => return .atom "true"
-  | "list_is_empty", [xs] => return bin "==" (.call (.atom "len") [← a xs]) (.atom "0")
+  | .nat_repr, [v] => return method (← x v (some .nat)) "String" []
+  | .int_repr, [v] => return method (← x v (some .int)) "String" []
+  | .string_intercalate, [sep, xs] => rtCall "Intercalate" [← a sep (some .string), ← x xs (some (.list .string))]
+  | .index_zero, [] => return .atom "0"
+  | .index_add, [i, k] => return bin "+" (← a i (some .index)) (← a k (some .index))
+  | .index_lt, [i, k] => return bin "<" (← a i (some .index)) (← a k (some .index))
+  | .list_done, [xs, i] => return bin ">=" (← a i (some .index)) (.call (.atom "len") [← a xs])
+  | .list_at, [xs, i] => return .index (primary (← a xs)) (← a i (some .index))
+  | .list_drop, [xs, i] => return .sliceFrom (primary (← a xs)) (← a i (some .index))
+  | .list_is_empty, [.prim .list_nil []] | .list_is_empty, [.prim .array_empty _] => return .atom "true"
+  | .list_is_empty, [xs] => return bin "==" (.call (.atom "len") [← a xs]) (.atom "0")
   -- an empty literal has no element type to infer `Len`'s from
-  | "list_length", [.prim "list_nil" []] | "array_size", [.prim "array_empty" _] => x (.lit (.nat 0)) (some .nat)
-  | "list_length", [xs] | "array_size", [xs] => rtCall "Len" [← x xs]
-  | "list_nil", _ | "array_empty", _ =>
+  | .list_length, [.prim .list_nil []] | .array_size, [.prim .array_empty _] => x (.lit (.nat 0)) (some .nat)
+  | .list_length, [xs] | .array_size, [xs] => rtCall "Len" [← x xs]
+  | .list_nil, _ | .array_empty, _ =>
     match exact, elemOf exp with
     | true, some t => return .composite s!"[]{← ty t}" []
     | _, _ => return .atom "nil"
-  | "list_cons", [h, t] =>
+  | .list_cons, [h, t] =>
     let et := (elemOf exp).orElse fun _ => (s h).orElse fun _ => elemOf (s t)
     -- `[a, b]` (conses ending in `[]`): a slice literal
     match consList (.prim op as), et with
@@ -1007,84 +1007,84 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
         | g => return g
       return .sliceLit s!"[]{ets}" es
     | _, _ => rtCall "Cons" [← x h et, ← x t (et.map .list)]
-  | "array_push", [xs, v] =>
+  | .array_push, [xs, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "Push" [← x xs (et.map .list), ← x v et]
   -- in-place updates of a slice nothing else holds (Leanto/InPlace.lean)
-  | "array_own", [xs] =>
+  | .array_own, [xs] =>
     -- a literal (`#[a, b]`, `[]`) is a fresh slice already (Leanto/Own.lean)
     let rec freshLit : IR.Expr → Bool
-      | .prim "array_empty" _ | .prim "list_nil" [] => true
-      | .prim "array_push" [ys, _] | .prim "list_cons" [_, ys] => freshLit ys
+      | .prim .array_empty _ | .prim .list_nil [] => true
+      | .prim .array_push [ys, _] | .prim .list_cons [_, ys] => freshLit ys
       | _ => false
     if freshLit xs then x xs listT else rtCall "Own" [← x xs listT]
-  | "array_push_owned", [xs, v] =>
+  | .array_push_owned, [xs, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "PushOwned" [← x xs (et.map .list), ← x v et]
-  | "list_append_owned", [l, r] =>
+  | .list_append_owned, [l, r] =>
     let lt := listT.orElse fun _ => (s l).orElse fun _ => s r
     rtCall "AppendOwned" [← x l lt, ← x r lt]
-  | "array_set_owned", [xs, i, v] =>
+  | .array_set_owned, [xs, i, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "SetOwned" [← x xs (et.map .list), ← a i (some .nat), ← x v et]
-  | "n53_add", [l, r] => rtCall "AddN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
-  | "n53_sub", [l, r] => rtCall "SubN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
-  | "n53_mul", [l, r] => rtCall "MulN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
-  | "n53_div", [l, r] => rtCall "DivN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
-  | "n53_mod", [l, r] => rtCall "ModN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
-  | "i53_add", [l, r] => rtCall "AddI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
-  | "i53_sub", [l, r] => rtCall "SubI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
-  | "i53_mul", [l, r] => rtCall "MulI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
-  | "i53_div", [l, r] => rtCall "DivI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
-  | "i53_mod", [l, r] => rtCall "ModI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
-  | "n53_lit", [.lit (.nat k)] => return .call (.atom "uint64") [.atom (toString k)]
-  | "i53_lit", [.lit (.nat k)] => return .call (.atom "int64") [.atom (toString k)]
-  | "n53_of_nat", [v] => rtCall "N53" [← x v (some .nat)]
-  | "i53_of_int", [v] => rtCall "I53" [← x v (some .int)]
-  | "i53_of_nat", [v] => rtCall "I53" [method (← x v (some .nat)) "ToInt" []]
-  | "n53_to_nat", [v] => rtCall "NatOf" [← a v (some (.bounded false))]
-  | "i53_to_int", [v] => rtCall "IntOf" [← a v (some (.bounded true))]
-  | "n53_to_i53", [v] => return .call (.atom "int64") [← a v (some (.bounded false))]
-  | "i53_to_n53", [v] => rtCall "I53ToN53" [← a v (some (.bounded true))]
-  | "n53_min", [l, r] | "i53_min", [l, r] => return .call (.atom "min") [← a l (s r), ← a r (s l)]
-  | "n53_max", [l, r] | "i53_max", [l, r] => return .call (.atom "max") [← a l (s r), ← a r (s l)]
-  | "i53_neg", [v] => return .unary "-" (primary (← a v (some (.bounded true))))
-  | "n53_eq", [l, r] | "i53_eq", [l, r] => return bin "==" (← a l (s r)) (← a r (s l))
-  | "n53_lt", [l, r] | "i53_lt", [l, r] => return bin "<" (← a l (s r)) (← a r (s l))
-  | "n53_le", [l, r] | "i53_le", [l, r] => return bin "<=" (← a l (s r)) (← a r (s l))
-  | "stack_new", [] =>
+  | .n53_add, [l, r] => rtCall "AddN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | .n53_sub, [l, r] => rtCall "SubN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | .n53_mul, [l, r] => rtCall "MulN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | .n53_div, [l, r] => rtCall "DivN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | .n53_mod, [l, r] => rtCall "ModN53" [← a l (some (.bounded false)), ← a r (some (.bounded false))]
+  | .i53_add, [l, r] => rtCall "AddI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | .i53_sub, [l, r] => rtCall "SubI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | .i53_mul, [l, r] => rtCall "MulI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | .i53_div, [l, r] => rtCall "DivI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | .i53_mod, [l, r] => rtCall "ModI53" [← a l (some (.bounded true)), ← a r (some (.bounded true))]
+  | .n53_lit, [.lit (.nat k)] => return .call (.atom "uint64") [.atom (toString k)]
+  | .i53_lit, [.lit (.nat k)] => return .call (.atom "int64") [.atom (toString k)]
+  | .n53_of_nat, [v] => rtCall "N53" [← x v (some .nat)]
+  | .i53_of_int, [v] => rtCall "I53" [← x v (some .int)]
+  | .i53_of_nat, [v] => rtCall "I53" [method (← x v (some .nat)) "ToInt" []]
+  | .n53_to_nat, [v] => rtCall "NatOf" [← a v (some (.bounded false))]
+  | .i53_to_int, [v] => rtCall "IntOf" [← a v (some (.bounded true))]
+  | .n53_to_i53, [v] => return .call (.atom "int64") [← a v (some (.bounded false))]
+  | .i53_to_n53, [v] => rtCall "I53ToN53" [← a v (some (.bounded true))]
+  | .n53_min, [l, r] | .i53_min, [l, r] => return .call (.atom "min") [← a l (s r), ← a r (s l)]
+  | .n53_max, [l, r] | .i53_max, [l, r] => return .call (.atom "max") [← a l (s r), ← a r (s l)]
+  | .i53_neg, [v] => return .unary "-" (primary (← a v (some (.bounded true))))
+  | .n53_eq, [l, r] | .i53_eq, [l, r] => return bin "==" (← a l (s r)) (← a r (s l))
+  | .n53_lt, [l, r] | .i53_lt, [l, r] => return bin "<" (← a l (s r)) (← a r (s l))
+  | .n53_le, [l, r] | .i53_le, [l, r] => return bin "<=" (← a l (s r)) (← a r (s l))
+  | .stack_new, [] =>
     match elemOf exp with
     | some t => return .composite s!"[]{← ty t}" []
     | none => return .atom "nil"
-  | "stack_push", [xs, v] =>
+  | .stack_push, [xs, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "StackPush" [← x xs (et.map .list), ← x v et]
-  | "stack_top", [xs] => rtCall "StackTop" [← x xs]
-  | "stack_pop", [xs] => rtCall "StackPop" [← x xs]
-  | "list_append", [l, r] =>
+  | .stack_top, [xs] => rtCall "StackTop" [← x xs]
+  | .stack_pop, [xs] => rtCall "StackPop" [← x xs]
+  | .list_append, [l, r] =>
     let lt := listT.orElse fun _ => (s l).orElse fun _ => s r
     slicesCall "Concat" [← x l lt, ← x r lt]
-  | "array_to_list_aux", [xs, acc] =>
+  | .array_to_list_aux, [xs, acc] =>
     let lt := listT.orElse fun _ => (s acc).orElse fun _ => s xs
     slicesCall "Concat" [← x acc lt, ← x xs lt]
-  | "array_to_list", [xs] => gexpr xs exp exact
-  | "list_reverse", [xs] => rtCall "Reverse" [← x xs listT]
+  | .array_to_list, [xs] => gexpr xs exp exact
+  | .list_reverse, [xs] => rtCall "Reverse" [← x xs listT]
   -- a list built by `::` in reverse, a string built in place (Leanto/InPlace.lean)
-  | "list_rev_own", [xs] => rtCall "RevOwn" [← x xs listT]
-  | "list_unrev", [xs] => rtCall "Reverse" [← x xs listT]
-  | "array_freeze", [xs] => gexpr xs exp exact
-  | "strbuf_of", [v] => rtCall "StrBufOf" [← x v (some .string)]
-  | "strbuf_push", [b, c] => rtCall "StrBufPush" [← x b (some .strBuf), ← a c (some .char)]
-  | "strbuf_append", [b, t] => rtCall "StrBufAppend" [← x b (some .strBuf), ← x t (some .string)]
-  | "strbuf_str", [b] => return method (← x b (some .strBuf)) "String" []
-  | "list_foldl", [f, init, xs] =>
+  | .list_rev_own, [xs] => rtCall "RevOwn" [← x xs listT]
+  | .list_unrev, [xs] => rtCall "Reverse" [← x xs listT]
+  | .array_freeze, [xs] => gexpr xs exp exact
+  | .strbuf_of, [v] => rtCall "StrBufOf" [← x v (some .string)]
+  | .strbuf_push, [b, c] => rtCall "StrBufPush" [← x b (some .strBuf), ← a c (some .char)]
+  | .strbuf_append, [b, t] => rtCall "StrBufAppend" [← x b (some .strBuf), ← x t (some .string)]
+  | .strbuf_str, [b] => return method (← x b (some .strBuf)) "String" []
+  | .list_foldl, [f, init, xs] =>
     rtCall "Foldl" [← x xs, ← x init ((exp.orElse fun _ => s init).orElse fun _ => fnRet (s f)), ← x f]
-  | "array_foldl", [f, init, xs, i, j] =>
+  | .array_foldl, [f, init, xs, i, j] =>
     let full := fullRange xs i j
     let acc ← x init ((exp.orElse fun _ => s init).orElse fun _ => fnRet (s f))
     if full then rtCall "Foldl" [← x xs, acc, ← x f]
     else rtCall "FoldlRange" [← x xs, acc, ← x f, ← a i (some .nat), ← a j (some .nat)]
-  | "list_map", [f, xs] =>
+  | .list_map, [f, xs] =>
     -- the list's elements are the function's parameter (`[1, 2].map (· + 1)`
     -- at `UInt8`: the literal alone would be a `Nat` list)
     let pt : Option Ty := match f with
@@ -1093,152 +1093,152 @@ partial def prim (op : String) (as : List IR.Expr) (exp : Option Ty) (exact : Bo
         | some (.fn (t :: _) _) => some t
         | _ => none
     rtCall "Map" [← x xs (pt.map .list), ← x f]
-  | "list_filter", [p, xs] => rtCall "Filter" [← x xs listT, ← x p]
-  | "list_filter_map", [f, xs] => rtCall "FilterMap" [← x xs, ← x f]
-  | "list_any", [xs, p] => rtCall "Any" [← x xs, ← x p]
-  | "list_all", [xs, p] => rtCall "All" [← x xs, ← x p]
-  | "list_find", [p, xs] => rtCall "Find" [← x xs, ← x p]
-  | "list_head", [xs] => rtCall "Head" [← x xs]
-  | "list_last", [xs] => rtCall "Last" [← x xs]
-  | "list_head_d", [xs, d] =>
+  | .list_filter, [p, xs] => rtCall "Filter" [← x xs listT, ← x p]
+  | .list_filter_map, [f, xs] => rtCall "FilterMap" [← x xs, ← x f]
+  | .list_any, [xs, p] => rtCall "Any" [← x xs, ← x p]
+  | .list_all, [xs, p] => rtCall "All" [← x xs, ← x p]
+  | .list_find, [p, xs] => rtCall "Find" [← x xs, ← x p]
+  | .list_head, [xs] => rtCall "Head" [← x xs]
+  | .list_last, [xs] => rtCall "Last" [← x xs]
+  | .list_head_d, [xs, d] =>
     let et := (elemOf (s xs)).orElse fun _ => exp
     rtCall "HeadD" [← x xs (et.map .list), ← x d et]
-  | "list_zip_with", [f, l, r] => rtCall "ZipWith" [← x l, ← x r, ← x f]
-  | "list_foldr", [f, init, l] => rtCall "Foldr" [← x l, ← x init exp, ← x f]
-  | "list_map_idx", [f, l] => rtCall "MapIdx" [← x l, ← x f]
-  | "list_zip_idx", [l, k] => rtCall "ZipIdx" [← x l, ← a k (some .nat)]
-  | "list_zip", [l, r] => rtCall "Zip" [← x l, ← x r]
-  | "list_partition", [p, xs] => rtCall "Partition" [← x xs, ← x p]
-  | "list_take", [n, xs] => rtCall "Take" [← x xs listT, ← a n (some .nat)]
-  | "list_dropn", [n, xs] => rtCall "Drop" [← x xs listT, ← a n (some .nat)]
-  | "list_replicate", [n, v] => rtCall "Replicate" [← a n (some .nat), ← x v (elemOf exp)]
-  | "list_range", [n] => rtCall "Range" [← a n (some .nat)]
-  | "list_erase_idx", [xs, i] => rtCall "EraseIdx" [← x xs listT, ← a i (some .nat)]
-  | "array_erase_idx_bang", [xs, i] => rtCall "EraseIdxBang" [← x xs listT, ← a i (some .nat)]
-  | "list_get_bang", [inst, xs, i] =>
+  | .list_zip_with, [f, l, r] => rtCall "ZipWith" [← x l, ← x r, ← x f]
+  | .list_foldr, [f, init, l] => rtCall "Foldr" [← x l, ← x init exp, ← x f]
+  | .list_map_idx, [f, l] => rtCall "MapIdx" [← x l, ← x f]
+  | .list_zip_idx, [l, k] => rtCall "ZipIdx" [← x l, ← a k (some .nat)]
+  | .list_zip, [l, r] => rtCall "Zip" [← x l, ← x r]
+  | .list_partition, [p, xs] => rtCall "Partition" [← x xs, ← x p]
+  | .list_take, [n, xs] => rtCall "Take" [← x xs listT, ← a n (some .nat)]
+  | .list_dropn, [n, xs] => rtCall "Drop" [← x xs listT, ← a n (some .nat)]
+  | .list_replicate, [n, v] => rtCall "Replicate" [← a n (some .nat), ← x v (elemOf exp)]
+  | .list_range, [n] => rtCall "Range" [← a n (some .nat)]
+  | .list_erase_idx, [xs, i] => rtCall "EraseIdx" [← x xs listT, ← a i (some .nat)]
+  | .array_erase_idx_bang, [xs, i] => rtCall "EraseIdxBang" [← x xs listT, ← a i (some .nat)]
+  | .list_get_bang, [inst, xs, i] =>
     let et := (elemOf (s xs)).orElse fun _ => exp
     rtCall "GetD" [← x xs (et.map .list), ← a i (some .nat), ← x (.field inst "default") et]
-  | "array_get_d", [xs, i, d] =>
+  | .array_get_d, [xs, i, d] =>
     let et := (elemOf (s xs)).orElse fun _ => exp
     rtCall "GetD" [← x xs (et.map .list), ← a i (some .nat), ← x d et]
-  | "array_get", [xs, i] => return .index (primary (← a xs)) (method (← x i (some .nat)) "Int" [])
-  | "array_set", [xs, i, v] =>
+  | .array_get, [xs, i] => return .index (primary (← a xs)) (method (← x i (some .nat)) "Int" [])
+  | .array_set, [xs, i, v] =>
     let et := (elemT xs).orElse fun _ => s v
     rtCall "Set" [← x xs (et.map .list), ← a i (some .nat), ← x v et]
-  | "array_modify", [xs, i, f] => rtCall "Modify" [← x xs listT, ← a i (some .nat), ← x f]
-  | "array_extract", [xs, i, j] =>
+  | .array_modify, [xs, i, f] => rtCall "Modify" [← x xs listT, ← a i (some .nat), ← x f]
+  | .array_extract, [xs, i, j] =>
     if fullRange xs i j then gexpr xs exp exact
     else rtCall "Extract" [← x xs listT, ← a i (some .nat), ← a j (some .nat)]
-  | "array_all", [xs, f, i, j] | "array_any", [xs, f, i, j] =>
-    let nm := if op == "array_all" then "All" else "Any"
+  | .array_all, [xs, f, i, j] | .array_any, [xs, f, i, j] =>
+    let nm := if op == .array_all then "All" else "Any"
     if fullRange xs i j then rtCall nm [← x xs, ← x f]
     else rtCall (nm ++ "Range") [← x xs, ← x f, ← a i (some .nat), ← a j (some .nat)]
-  | "array_filter", [f, xs, i, j] =>
+  | .array_filter, [f, xs, i, j] =>
     if fullRange xs i j then rtCall "Filter" [← x xs listT, ← x f]
     else rtCall "FilterRange" [← x xs listT, ← x f, ← a i (some .nat), ← a j (some .nat)]
-  | "list_merge_sort", [xs, le] => rtCall "MergeSort" [← x xs listT, ← x le]
-  | "list_sum", [xs] =>
+  | .list_merge_sort, [xs, le] => rtCall "MergeSort" [← x xs listT, ← x le]
+  | .list_sum, [xs] =>
     rtCall (if elemOf (s xs) == some .int then "SumInt" else "SumNat") [← a xs]
-  | "list_contains", [xs, v] | "list_elem", [v, xs] =>
+  | .list_contains, [xs, v] | .list_elem, [v, xs] =>
     slicesCall "Contains" [← x xs, ← x v (elemOf (s xs))]
-  | "option_none", [] =>
+  | .option_none, [] =>
     match optInner exp with
     | some t => return .call (.inst (← rtE "None") [← ty t]) []
     | none => return .call (← rtE "None") []
-  | "option_some", [v] => rtCall "Some" [← x v (optInner exp)]
-  | "option_map", [f, o] => rtCall "OptionMap" [← x o, ← x f]
-  | "option_get_d", [o, d] =>
+  | .option_some, [v] => rtCall "Some" [← x v (optInner exp)]
+  | .option_map, [f, o] => rtCall "OptionMap" [← x o, ← x f]
+  | .option_get_d, [o, d] =>
     let t := (optInner (s o)).orElse fun _ => exp
     return method (← x o (t.map .option)) "GetD" [← a d t]
-  | "option_is_some", [o] => return method (← x o) "IsSome" []
-  | "option_is_none", [o] => return method (← x o) "IsNone" []
-  | "go_value", [o] => return method (← x o) "Value" []
-  | "go_err", [o] => return method (← x o) "Err" []
-  | "go_is_error", [o] => return method (← x o) "IsError" []
-  | "prod_mk", [l, r] =>
+  | .option_is_some, [o] => return method (← x o) "IsSome" []
+  | .option_is_none, [o] => return method (← x o) "IsNone" []
+  | .go_value, [o] => return method (← x o) "Value" []
+  | .go_err, [o] => return method (← x o) "Err" []
+  | .go_is_error, [o] => return method (← x o) "IsError" []
+  | .prod_mk, [l, r] =>
     let (lt, rt') := match exp with | some (.prod p q) => (some p, some q) | _ => (s l, s r)
     rtCall "PairOf" [← x l lt, ← x r rt']
-  | "prod_fst", [p] => return .sel (primary (← a p)) "Fst"
-  | "prod_snd", [p] => return .sel (primary (← a p)) "Snd"
-  | "except_ok", [v] =>
+  | .prod_fst, [p] => return .sel (primary (← a p)) "Fst"
+  | .prod_snd, [p] => return .sel (primary (← a p)) "Snd"
+  | .except_ok, [v] =>
     match exp with
     | some (.except et aT) => return .call (.inst (← rtE "Ok") [← ty et]) [← x v (some aT)]
     | _ => rtCall "Ok" [← x v]
-  | "except_error", [v] =>
+  | .except_error, [v] =>
     match exp with
     | some (.except et aT) => return .call (.inst (← rtE "Err") [← ty aT]) [← x v (some et)]
     | _ => rtCall "Err" [← x v]
-  | "tmap_empty", [_] =>
+  | (IR.Prim.tmap .empty), [_] =>
     match exp with
     | some (.tmap k v) => return .call (.inst (← rtE "TreeEmpty") [← ty k, ← ty v]) []
     | _ => return .call (← rtE "TreeEmpty") []
-  | "tmap_of_list", [_, xs] =>
+  | (IR.Prim.tmap .of_list), [_, xs] =>
     rtCall "TreeOfEntries" [← x xs (match exp with | some (.tmap k v) => some (.list (.prod k v)) | _ => s xs)]
-  | "tmap_set_of_list", [_, xs] =>
+  | (IR.Prim.tmap .set_of_list), [_, xs] =>
     rtCall "TreeSetOf" [← x xs (match exp with | some (.tmap k _) => some (.list k) | _ => s xs)]
-  | "map_empty", [] =>
+  | .map_empty, [] =>
     match exp with
     | some (.map k v) => return .call (.inst (← rtE "EmptyMap") [← ty k, ← ty v]) []
     | _ => return .call (← rtE "EmptyMap") []
-  | "map_filter", [f, m] | "set_filter", [f, m] =>
+  | .map_filter, [f, m] | .set_filter, [f, m] =>
     let mt := exp.orElse fun _ => s m
     let ft : Option Ty := match mt with
-      | some (.map k v) => some (if op == "map_filter" then .fn [k, v] .bool else .fn [k] .bool)
+      | some (.map k v) => some (if op == .map_filter then .fn [k, v] .bool else .fn [k] .bool)
       | _ => none
-    if op == "map_filter" then return method (← gexpr m mt true) "Filter" [← x f ft]
+    if op == .map_filter then return method (← gexpr m mt true) "Filter" [← x f ft]
     else rtCall "SetFilter" [← x m mt, ← x f ft]
-  | "set_all", [m, f] | "set_any", [m, f] =>
+  | .set_all, [m, f] | .set_any, [m, f] =>
     let ft : Option Ty := match s m with | some (.map k _) => some (.fn [k] .bool) | _ => none
-    rtCall (if op == "set_all" then "SetAll" else "SetAny") [← x m (s m), ← x f ft]
-  | "set_eq", [l, r] => rtCall "SetEq" [← x l ((s l).orElse fun _ => s r), ← x r ((s r).orElse fun _ => s l)]
-  | "set_insert_many", [m, xs] =>
+    rtCall (if op == .set_all then "SetAll" else "SetAny") [← x m (s m), ← x f ft]
+  | .set_eq, [l, r] => rtCall "SetEq" [← x l ((s l).orElse fun _ => s r), ← x r ((s r).orElse fun _ => s l)]
+  | .set_insert_many, [m, xs] =>
     let mt := exp.orElse fun _ => s m
     rtCall "SetInsertMany" [← x m mt, ← x xs (match mt with | some (.map k _) => some (.list k) | _ => s xs)]
-  | "set_of_list", [xs] =>
+  | .set_of_list, [xs] =>
     rtCall "SetOfList" [← x xs (match exp with | some (.map k _) => some (.list k) | _ => s xs)]
-  | "map_of_list", [xs] =>
+  | .map_of_list, [xs] =>
     rtCall "MapOfList" [← x xs (match exp with | some (.map k v) => some (.list (.prod k v)) | _ => s xs)]
   | _, m :: rest =>
-    if op.startsWith "map_" then
-      let mt := (s m).orElse fun _ => if op == "map_insert" || op == "map_erase" then exp else none
+    if op.name.startsWith "map_" then
+      let mt := (s m).orElse fun _ => if op == .map_insert || op == .map_erase then exp else none
       let (kt, vt) := match mt with | some (.map k v) => (some k, some v) | _ => (none, none)
       let recv ← gexpr m mt true
       let meth (n : String) (ts : List (Option Ty)) : PM GoE := do
         return method recv n (← (rest.zip ts).mapM fun (e, t) => a e t)
       match op with
-      | "map_insert" => meth "Insert" [kt, vt]
-      | "map_insert_if_new" => meth "InsertIfNew" [kt, vt]
-      | "map_get" => meth "Get" [kt]
-      | "map_get_present" => meth "At" [kt]
-      | "map_get_d" => meth "GetD" [kt, vt]
-      | "map_contains" => meth "Contains" [kt]
-      | "map_erase" => meth "Erase" [kt]
-      | "map_size" => meth "Size" []
-      | "map_is_empty" => meth "IsEmpty" []
-      | "map_alter" => meth "Alter" [kt, (vt.map fun v => .fn [.option v] (.option v))]
-      | "map_modify" => meth "Modify" [kt, (vt.map fun v => .fn [v] v)]
-      | "map_union" => meth "Union" [mt]
-      | "map_inter" => meth "Inter" [mt]
-      | "map_diff" => meth "Diff" [mt]
-      | "map_all" | "map_any" =>
-        meth (if op == "map_all" then "All" else "Any") [do return .fn [← kt, ← vt] .bool]
-      | "map_insert_many" => meth "InsertMany" [do return .list (.prod (← kt) (← vt))]
-      | "map_keys" => meth "Keys" []
-      | "map_to_list" => meth "ToList" []
-      | "map_values" => meth "Values" []
+      | .map_insert => meth "Insert" [kt, vt]
+      | .map_insert_if_new => meth "InsertIfNew" [kt, vt]
+      | .map_get => meth "Get" [kt]
+      | .map_get_present => meth "At" [kt]
+      | .map_get_d => meth "GetD" [kt, vt]
+      | .map_contains => meth "Contains" [kt]
+      | .map_erase => meth "Erase" [kt]
+      | .map_size => meth "Size" []
+      | .map_is_empty => meth "IsEmpty" []
+      | .map_alter => meth "Alter" [kt, (vt.map fun v => .fn [.option v] (.option v))]
+      | .map_modify => meth "Modify" [kt, (vt.map fun v => .fn [v] v)]
+      | .map_union => meth "Union" [mt]
+      | .map_inter => meth "Inter" [mt]
+      | .map_diff => meth "Diff" [mt]
+      | .map_all | .map_any =>
+        meth (if op == .map_all then "All" else "Any") [do return .fn [← kt, ← vt] .bool]
+      | .map_insert_many => meth "InsertMany" [do return .list (.prod (← kt) (← vt))]
+      | .map_keys => meth "Keys" []
+      | .map_to_list => meth "ToList" []
+      | .map_values => meth "Values" []
       | _ => fallback
     else fallback
   | _, _ => fallback
 
 /-- Ordered map and set primitives (`tmap_*`, docs/design.md §3.3.1): methods of
 `rt.TreeMap`, typed by the map's type (synthesised, else the expected type). -/
-partial def tmapPrim (op : String) (as : List IR.Expr) (exp : Option Ty) : PM GoE := do
+partial def tmapPrim (op : IR.Prim) (as : List IR.Expr) (exp : Option Ty) : PM GoE := do
   let ctx ← read
   let s := synth ctx
   -- the map argument: the first, except for the folds and filters (`f` first)
   let mapPos : Nat := match op with
-    | "tmap_foldl" | "tmap_set_foldl" => 2
-    | "tmap_filter" | "tmap_set_filter" => 1
+    | (IR.Prim.tmap .foldl) | (IR.Prim.tmap .set_foldl) => 2
+    | (IR.Prim.tmap .filter) | (IR.Prim.tmap .set_filter) => 1
     | _ => 0
   let some m := as[mapPos]? | fallbackPrim op as
   let mt : Option Ty := (s m).orElse fun _ => exp
@@ -1249,34 +1249,34 @@ partial def tmapPrim (op : String) (as : List IR.Expr) (exp : Option Ty) : PM Go
   let meth (n : String) (ts : List (Option Ty)) : PM GoE := do
     return method recv n (← (others.zip ts).mapM fun (e, t) => gexpr e t)
   match op with
-  | "tmap_insert" => meth "Insert" [kt, vt]
-  | "tmap_erase" => meth "Erase" [kt]
-  | "tmap_get" => meth "Get" [kt]
-  | "tmap_get_d" => meth "GetD" [kt, vt]
-  | "tmap_contains" => meth "Contains" [kt]
-  | "tmap_size" => meth "Size" []
-  | "tmap_is_empty" => meth "IsEmpty" []
-  | "tmap_to_list" => meth "Entries" []
-  | "tmap_keys" => meth "Keys" []
-  | "tmap_values" => meth "Values" []
-  | "tmap_min_key" => meth "MinKey" []
-  | "tmap_max_key" => meth "MaxKey" []
-  | "tmap_all" => meth "All" [do return .fn [← kt, ← vt] .bool]
-  | "tmap_any" => meth "Any" [do return .fn [← kt, ← vt] .bool]
-  | "tmap_set_all" => meth "AllKeys" [do return .fn [← kt] .bool]
-  | "tmap_set_any" => meth "AnyKeys" [do return .fn [← kt] .bool]
-  | "tmap_filter" => meth "Filter" [do return .fn [← kt, ← vt] .bool]
-  | "tmap_set_filter" => meth "FilterKeys" [do return .fn [← kt] .bool]
-  | "tmap_foldl" =>
+  | (IR.Prim.tmap .insert) => meth "Insert" [kt, vt]
+  | (IR.Prim.tmap .erase) => meth "Erase" [kt]
+  | (IR.Prim.tmap .get) => meth "Get" [kt]
+  | (IR.Prim.tmap .get_d) => meth "GetD" [kt, vt]
+  | (IR.Prim.tmap .contains) => meth "Contains" [kt]
+  | (IR.Prim.tmap .size) => meth "Size" []
+  | (IR.Prim.tmap .is_empty) => meth "IsEmpty" []
+  | (IR.Prim.tmap .to_list) => meth "Entries" []
+  | (IR.Prim.tmap .keys) => meth "Keys" []
+  | (IR.Prim.tmap .values) => meth "Values" []
+  | (IR.Prim.tmap .min_key) => meth "MinKey" []
+  | (IR.Prim.tmap .max_key) => meth "MaxKey" []
+  | (IR.Prim.tmap .all) => meth "All" [do return .fn [← kt, ← vt] .bool]
+  | (IR.Prim.tmap .any) => meth "Any" [do return .fn [← kt, ← vt] .bool]
+  | (IR.Prim.tmap .set_all) => meth "AllKeys" [do return .fn [← kt] .bool]
+  | (IR.Prim.tmap .set_any) => meth "AnyKeys" [do return .fn [← kt] .bool]
+  | (IR.Prim.tmap .filter) => meth "Filter" [do return .fn [← kt, ← vt] .bool]
+  | (IR.Prim.tmap .set_filter) => meth "FilterKeys" [do return .fn [← kt] .bool]
+  | (IR.Prim.tmap .foldl) =>
     let f := as[0]!
     rtCall "TreeFoldl" [← gexpr f none, ← gexpr as[1]! none, recv]
-  | "tmap_set_foldl" =>
+  | (IR.Prim.tmap .set_foldl) =>
     let f := as[0]!
     rtCall "TreeSetFoldl" [← gexpr f none, ← gexpr as[1]! none, recv]
   | _ => fallbackPrim op as
 
-partial def fallbackPrim (op : String) (as : List IR.Expr) : PM GoE := do
-  let parts := op.splitOn "_"
+partial def fallbackPrim (op : IR.Prim) (as : List IR.Expr) : PM GoE := do
+  let parts := op.name.splitOn "_"
   rtCall (String.join (parts.map String.capitalize)) (← as.mapM (gexpr · none))
 
 -- Statements
@@ -1294,7 +1294,7 @@ partial def stmt (s : Stmt) (ind : Nat) : PM String := withReader ({ · with ind
   match s with
   | .let_ n t e =>
     match e with
-    | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] | .prim "option_none" [] | .prim "tmap_empty" _ =>
+    | .prim .list_nil _ | .prim .array_empty _ | .prim .map_empty [] | .prim .option_none [] | .prim (IR.Prim.tmap .empty) _ =>
       return s!"{pad}var {← lname n} {← ty t}\n"
     | _ =>
       -- `let n2 := { n with f := v }`: copy into `n2` itself
@@ -1373,8 +1373,8 @@ partial def elseChain (e : List Stmt) (ind : Nat) : PM String := do
   | _ => return s!" else \{\n{← block e (ind + 1)}{padOf ind}}"
 
 partial def negate : IR.Expr → IR.Expr
-  | .prim "bool_not" [c] => c
-  | c => .prim "bool_not" [c]
+  | .prim .bool_not [c] => c
+  | c => .prim .bool_not [c]
 
 /-- Drop a `continue` that ends a loop body, also at the end of the `else`
 of a final `if` whose `then` never falls through (that `else` is printed
@@ -1420,12 +1420,12 @@ partial def matchStmt (d : IR.Expr) (t : Ty) (arms : List Arm) (dflt : Option (L
     ifStmt cond thenB elseB ind
   match t with
   | .list _ =>
-    twoWay (.prim "list_is_empty" [d]) "nil" "cons" fun _ f =>
-      if f == "head" then .prim "list_at" [d, .lit (.nat 0)] else .prim "list_drop" [d, .lit (.nat 1)]
-  | .option _ => twoWay (.prim "option_is_none" [d]) "none" "some" fun _ _ => .prim "go_value" [d]
+    twoWay (.prim .list_is_empty [d]) "nil" "cons" fun _ f =>
+      if f == "head" then .prim .list_at [d, .lit (.nat 0)] else .prim .list_drop [d, .lit (.nat 1)]
+  | .option _ => twoWay (.prim .option_is_none [d]) "none" "some" fun _ _ => .prim .go_value [d]
   | .except .. =>
-    twoWay (.prim "go_is_error" [d]) "error" "ok" fun c _ =>
-      if c == "error" then .prim "go_err" [d] else .prim "go_value" [d]
+    twoWay (.prim .go_is_error [d]) "error" "ok" fun c _ =>
+      if c == "error" then .prim .go_err [d] else .prim .go_value [d]
   | .named n targs =>
     let decl := (← read).types[n]?
     if arms.isEmpty then return ← block (dflt.getD [.unreachable_]) ind
@@ -1886,7 +1886,7 @@ def docLine (goName : String) (lean : Name) (src : Option SourceLoc) : String :=
 it consumes, from its doc (`Lean: `step`, consuming `s`: …`). -/
 def fnDocLine (goName : String) (f : FnDecl) : String := Id.run do
   let some d := f.doc | return docLine goName f.name f.source
-  let some (.return_ (.prim "consume_ret" _)) := f.body.getLast? | return docLine goName f.name f.source
+  let some (.return_ (.prim .consume_ret _)) := f.body.getLast? | return docLine goName f.name f.source
   let some rest := d.dropPrefix? "Lean: `" | return docLine goName f.name f.source
   let (lean, more) := match rest.toString.splitOn "`" with
     | l :: ms => (l, "`".intercalate ms)

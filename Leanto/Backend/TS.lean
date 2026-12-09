@@ -471,13 +471,13 @@ partial def typeOf (e : IR.Expr) : PM (Option Ty) := do
     | _ => return none
   | .prim op as =>
     match op, as with
-    | "map_insert", m :: _ | "map_insert_if_new", m :: _ | "map_erase", m :: _ | "map_alter", m :: _
-    | "map_modify", m :: _ | "map_union", m :: _ | "map_inter", m :: _ | "map_diff", m :: _
-    | "map_insert_many", m :: _ | "map_alter_boxed", m :: _ | "array_own", m :: _ => typeOf m
-    | "map_filter", [_, m] | "set_filter", [_, m] | "tmap_filter", [_, m] | "tmap_set_filter", [_, m] => typeOf m
-    | "tmap_insert", m :: _ | "tmap_erase", m :: _ => typeOf m
-    | "prod_fst", [p] => return match ← typeOf p with | some (.prod a _) => some a | _ => none
-    | "prod_snd", [p] => return match ← typeOf p with | some (.prod _ b) => some b | _ => none
+    | .map_insert, m :: _ | .map_insert_if_new, m :: _ | .map_erase, m :: _ | .map_alter, m :: _
+    | .map_modify, m :: _ | .map_union, m :: _ | .map_inter, m :: _ | .map_diff, m :: _
+    | .map_insert_many, m :: _ | .map_alter_boxed, m :: _ | .array_own, m :: _ => typeOf m
+    | .map_filter, [_, m] | .set_filter, [_, m] | (IR.Prim.tmap .filter), [_, m] | (IR.Prim.tmap .set_filter), [_, m] => typeOf m
+    | (IR.Prim.tmap .insert), m :: _ | (IR.Prim.tmap .erase), m :: _ => typeOf m
+    | .prod_fst, [p] => return match ← typeOf p with | some (.prod a _) => some a | _ => none
+    | .prod_snd, [p] => return match ← typeOf p with | some (.prod _ b) => some b | _ => none
     | _, _ => return none
   | _ => return none
 
@@ -497,25 +497,25 @@ def keyArg (m : IR.Expr) (k : Option IR.Expr := none) : PM String := do
 
 
 /-- Binary operators: (TS operator, precedence). -/
-def binOps : List (String × String × Nat) := [
-  ("nat_add", "+", 11), ("nat_mul", "*", 12), ("string_append", "+", 11),
-  ("nat_eq", "===", 8), ("string_eq", "===", 8), ("bool_eq", "===", 8), ("enum_eq", "===", 8),
-  ("n53_eq", "===", 8), ("n53_lt", "<", 9), ("n53_le", "<=", 9),
-  ("i53_eq", "===", 8), ("i53_lt", "<", 9), ("i53_le", "<=", 9),
-  ("nat_lt", "<", 9), ("nat_le", "<=", 9),
-  ("int_add", "+", 11), ("int_sub", "-", 11), ("int_mul", "*", 12),
-  ("int_eq", "===", 8), ("int_lt", "<", 9), ("int_le", "<=", 9),
-  ("float_eq", "===", 8), ("float_lt", "<", 9), ("float_le", "<=", 9),
-  ("bool_and", "&&", 4), ("bool_or", "||", 3)]
+def binOps : List (IR.Prim × String × Nat) := [
+  (.nat_add, "+", 11), (.nat_mul, "*", 12), (.string_append, "+", 11),
+  (.nat_eq, "===", 8), (.string_eq, "===", 8), (.bool_eq, "===", 8), (.enum_eq, "===", 8),
+  (.n53_eq, "===", 8), (.n53_lt, "<", 9), (.n53_le, "<=", 9),
+  (.i53_eq, "===", 8), (.i53_lt, "<", 9), (.i53_le, "<=", 9),
+  (.nat_lt, "<", 9), (.nat_le, "<=", 9),
+  (.int_add, "+", 11), (.int_sub, "-", 11), (.int_mul, "*", 12),
+  (.int_eq, "===", 8), (.int_lt, "<", 9), (.int_le, "<=", 9),
+  ((IR.Prim.float .eq), "===", 8), ((IR.Prim.float .lt), "<", 9), ((IR.Prim.float .le), "<=", 9),
+  (.bool_and, "&&", 4), (.bool_or, "||", 3)]
 
 def paren (p : Nat) (min : Nat) (s : String) : String := if p < min then s!"({s})" else s
 
 /-- `float_to_uint64` → `Uint64`: the width part of a to/from-float
 conversion primitive, capitalized (the TS runtime's `floatToUint64`, …). -/
-def simp (op : String) : String :=
-  match op.splitOn "_" with
+def simp (op : IR.Prim) : String :=
+  match op.name.splitOn "_" with
   | _ :: "to" :: rest | _ :: "from" :: rest => String.join (rest.map String.capitalize)
-  | _ => op
+  | _ => op.name
 
 mutual
 /-- Print `e`; the result binds at least as tightly as `prec` (20 = atom). -/
@@ -604,8 +604,8 @@ partial def shiftBy (b : IR.Expr) (bits : Nat) : PM String := do
   | _ => return s!"({← expr b 12} % {bits}n)"
 
 /-- `uint<bits>_<op>`: `bigint` arithmetic wrapped with `BigInt.asUintN`. -/
-partial def uintPrim (op : String) (as : List IR.Expr) : PM (Option (String × Nat)) := do
-  let rest := (op.drop 4).toString
+partial def uintPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+  let rest := (op.name.drop 4).toString
   let some (bitsStr, name) := (match rest.splitOn "_" with
     | b :: n => some (b, "_".intercalate n)
     | _ => none) | return none
@@ -641,7 +641,7 @@ truncates and `%` keeps the dividend's sign). `/` `%` by 0 need the
 `rt.sintDiv`/`sintMod` guards; shifts move by the amount modulo the width;
 `to_nat` clamps negatives to 0; `of_nat`/`of_int` take the value modulo the
 width. `uint<bits>_to_sint<bits>` (`of_uint`) reinterprets the unsigned bits. -/
-partial def sintPrim (op : String) (as : List IR.Expr) : PM (Option (String × Nat)) := do
+partial def sintPrim (op : IR.Prim) (as : List IR.Expr) : PM (Option (String × Nat)) := do
   let some (bits, name) := Common.sintOpAny? op | return none
   let wrap (e : String) := s!"BigInt.asIntN({bits}, {e})"
   let bin (o : String) (_p : Nat) : PM String := match as with
@@ -695,100 +695,100 @@ partial def primIndex : IR.Expr → PM String
   | .lit (.nat k) => return toString k
   | e => return s!"Number({← expr e 1})"
 
-partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
+partial def prim (op : IR.Prim) (as : List IR.Expr) : PM (String × Nat) := do
   if let some (_, o, p) := binOps.find? (·.1 == op) then
     if let [a, b] := as then
       -- left-associative: the right operand needs strictly higher precedence
       return (s!"{← expr a p} {o} {← expr b (p + 1)}", p)
   -- fixed width: `uint<bits>_<op>`
-  if op.startsWith "uint" then
+  if op.name.startsWith "uint" then
     if let some r ← uintPrim op as then return r
   -- the signed fixed-width primitives
   if let some r ← sintPrim op as then return r
   match op, as with
-  | "bool_not", [.prim "enum_eq" [a, b]] => return (s!"{← expr a 9} !== {← expr b 9}", 8)
-  | "bool_not", [a] => return (s!"!{← expr a 15}", 15)
-  | "float_add", [a, b] => return (s!"{← rt "floatAdd"}({← args [a, b]})", 19)
-  | "float_sub", [a, b] => return (s!"{← rt "floatSub"}({← args [a, b]})", 19)
-  | "float_mul", [a, b] => return (s!"{← rt "floatMul"}({← args [a, b]})", 19)
-  | "float_div", [a, b] => return (s!"{← rt "floatDiv"}({← args [a, b]})", 19)
-  | "float_neg", [a] => return (s!"{← rt "floatNeg"}({← expr a 1})", 19)
+  | .bool_not, [.prim .enum_eq [a, b]] => return (s!"{← expr a 9} !== {← expr b 9}", 8)
+  | .bool_not, [a] => return (s!"!{← expr a 15}", 15)
+  | (IR.Prim.float .add), [a, b] => return (s!"{← rt "floatAdd"}({← args [a, b]})", 19)
+  | (IR.Prim.float .sub), [a, b] => return (s!"{← rt "floatSub"}({← args [a, b]})", 19)
+  | (IR.Prim.float .mul), [a, b] => return (s!"{← rt "floatMul"}({← args [a, b]})", 19)
+  | (IR.Prim.float .div), [a, b] => return (s!"{← rt "floatDiv"}({← args [a, b]})", 19)
+  | (IR.Prim.float .neg), [a] => return (s!"{← rt "floatNeg"}({← expr a 1})", 19)
   -- each NaN result is Lean's one canonical NaN: the hosts' native `Math.*`
   -- would keep a NaN operand's payload (Lean's ops all give 0x7ff8…)
-  | "float_floor", [a] => return (s!"{← rt "floatFloor"}({← expr a 1})", 19)
-  | "float_ceil", [a] => return (s!"{← rt "floatCeil"}({← expr a 1})", 19)
-  | "float_abs", [a] => return (s!"{← rt "floatAbs"}({← expr a 1})", 19)
-  | "float_sqrt", [a] => return (s!"{← rt "floatSqrt"}({← expr a 1})", 19)
-  | "float_min", [a, b] => return (s!"{← rt "floatMin"}({← expr a 1}, {← expr b 1})", 19)
-  | "float_max", [a, b] => return (s!"{← rt "floatMax"}({← expr a 1}, {← expr b 1})", 19)
-  | "float_round", [a] => return (s!"{← rt "floatRound"}({← expr a 1})", 19)
-  | "float_pow", [a, b] => return (s!"{← rt "floatPow"}({← args [a, b]})", 19)
-  | "float_to_string", [a] => return (s!"{← rt "floatToString"}({← expr a 1})", 19)
-  | "float_is_nan", [a] => return (s!"Number.isNaN({← expr a 1})", 19)
-  | "float_is_inf", [a] => return (s!"{← expr a 1} === Infinity || {← expr a 1} === -Infinity", 8)
-  | "float_is_finite", [a] => return (s!"Number.isFinite({← expr a 1})", 19)
-  | "float_of_nat", [n] | "float_from_uint64", [n] | "float_from_int64", [n] | "float_of_int", [n] =>
-    return (s!"{← rt (if op == "float_of_int" then "floatOfInt" else "floatOfNat")}({← expr n 1})", 19)
-  | "float_from_uint32", [n] | "float_from_int32", [n] | "float_from_uint16", [n] | "float_from_int16", [n]
-  | "float_from_uint8", [n] | "float_from_int8", [n] =>
+  | (IR.Prim.float .floor), [a] => return (s!"{← rt "floatFloor"}({← expr a 1})", 19)
+  | (IR.Prim.float .ceil), [a] => return (s!"{← rt "floatCeil"}({← expr a 1})", 19)
+  | (IR.Prim.float .abs), [a] => return (s!"{← rt "floatAbs"}({← expr a 1})", 19)
+  | (IR.Prim.float .sqrt), [a] => return (s!"{← rt "floatSqrt"}({← expr a 1})", 19)
+  | (IR.Prim.float .min), [a, b] => return (s!"{← rt "floatMin"}({← expr a 1}, {← expr b 1})", 19)
+  | (IR.Prim.float .max), [a, b] => return (s!"{← rt "floatMax"}({← expr a 1}, {← expr b 1})", 19)
+  | (IR.Prim.float .round), [a] => return (s!"{← rt "floatRound"}({← expr a 1})", 19)
+  | (IR.Prim.float .pow), [a, b] => return (s!"{← rt "floatPow"}({← args [a, b]})", 19)
+  | (IR.Prim.float .to_string), [a] => return (s!"{← rt "floatToString"}({← expr a 1})", 19)
+  | (IR.Prim.float .is_nan), [a] => return (s!"Number.isNaN({← expr a 1})", 19)
+  | (IR.Prim.float .is_inf), [a] => return (s!"{← expr a 1} === Infinity || {← expr a 1} === -Infinity", 8)
+  | (IR.Prim.float .is_finite), [a] => return (s!"Number.isFinite({← expr a 1})", 19)
+  | (IR.Prim.float .of_nat), [n] | (IR.Prim.float .from_uint64), [n] | (IR.Prim.float .from_int64), [n] | (IR.Prim.float .of_int), [n] =>
+    return (s!"{← rt (if op == (IR.Prim.float .of_int) then "floatOfInt" else "floatOfNat")}({← expr n 1})", 19)
+  | (IR.Prim.float .from_uint32), [n] | (IR.Prim.float .from_int32), [n] | (IR.Prim.float .from_uint16), [n] | (IR.Prim.float .from_int16), [n]
+  | (IR.Prim.float .from_uint8), [n] | (IR.Prim.float .from_int8), [n] =>
     return (s!"{← rt s!"floatFrom{simp op}"}({← expr n 1})", 19)
-  | "float_to_uint64", [x] | "float_to_uint32", [x] | "float_to_uint16", [x] | "float_to_uint8", [x] =>
+  | (IR.Prim.float .to_uint64), [x] | (IR.Prim.float .to_uint32), [x] | (IR.Prim.float .to_uint16), [x] | (IR.Prim.float .to_uint8), [x] =>
     return (s!"{← rt s!"floatTo{simp op}"}({← expr x 1})", 19)
-  | "float_to_int64", [x] | "float_to_int32", [x] | "float_to_int16", [x] | "float_to_int8", [x] =>
+  | (IR.Prim.float .to_int64), [x] | (IR.Prim.float .to_int32), [x] | (IR.Prim.float .to_int16), [x] | (IR.Prim.float .to_int8), [x] =>
     return (s!"{← rt s!"floatTo{simp op}"}({← expr x 1})", 19)
-  | "float_of_bits", [x] => return (s!"{← rt "floatFromBits"}({← expr x 1})", 19)
-  | "float_to_bits", [x] => return (s!"{← rt "floatToBits"}({← expr x 1})", 19)
-  | "float_of_scientific", [m, s, e] => return (s!"{← rt "floatOfScientific"}({← args [m, s, e]})", 19)
-  | "int_neg", [a] => return (s!"-{negOpnd (← expr a 15)}", 15)
-  | "int_div", [a, b] => return (s!"{← rt "intDiv"}({← args [a, b]})", 19)
-  | "int_mod", [a, b] => return (s!"{← rt "intMod"}({← args [a, b]})", 19)
-  | "int_of_nat", [a] => exprP a
-  | "int_to_nat", [a] => return (s!"{← rt "intToNat"}({← expr a 1})", 19)
-  | "int_nat_abs", [a] => return (s!"{← rt "intNatAbs"}({← expr a 1})", 19)
-  | "nat_sub", [a, b] => return (s!"{← rt "natSub"}({← args [a, b]})", 19)
-  | "nat_div", [a, b] => return (s!"{← rt "natDiv"}({← args [a, b]})", 19)
-  | "nat_mod", [a, b] => return (s!"{← rt "natMod"}({← args [a, b]})", 19)
-  | "string_length", [s] => return (s!"{← rt "strLength"}({← expr s 1})", 19)
+  | (IR.Prim.float .of_bits), [x] => return (s!"{← rt "floatFromBits"}({← expr x 1})", 19)
+  | (IR.Prim.float .to_bits), [x] => return (s!"{← rt "floatToBits"}({← expr x 1})", 19)
+  | (IR.Prim.float .of_scientific), [m, s, e] => return (s!"{← rt "floatOfScientific"}({← args [m, s, e]})", 19)
+  | .int_neg, [a] => return (s!"-{negOpnd (← expr a 15)}", 15)
+  | .int_div, [a, b] => return (s!"{← rt "intDiv"}({← args [a, b]})", 19)
+  | .int_mod, [a, b] => return (s!"{← rt "intMod"}({← args [a, b]})", 19)
+  | .int_of_nat, [a] => exprP a
+  | .int_to_nat, [a] => return (s!"{← rt "intToNat"}({← expr a 1})", 19)
+  | .int_nat_abs, [a] => return (s!"{← rt "intNatAbs"}({← expr a 1})", 19)
+  | .nat_sub, [a, b] => return (s!"{← rt "natSub"}({← args [a, b]})", 19)
+  | .nat_div, [a, b] => return (s!"{← rt "natDiv"}({← args [a, b]})", 19)
+  | .nat_mod, [a, b] => return (s!"{← rt "natMod"}({← args [a, b]})", 19)
+  | .string_length, [s] => return (s!"{← rt "strLength"}({← expr s 1})", 19)
   -- a `Char` is a string of one code point
-  | "char_eq", [a, b] => return (s!"{← expr a 8} === {← expr b 9}", 8)
-  | "string_lt", [a, b] => return (s!"{← rt "stringLt"}({← args [a, b]})", 19)
-  | "char_lt", [a, b] | "char_le", [a, b] =>
+  | .char_eq, [a, b] => return (s!"{← expr a 8} === {← expr b 9}", 8)
+  | .string_lt, [a, b] => return (s!"{← rt "stringLt"}({← args [a, b]})", 19)
+  | .char_lt, [a, b] | .char_le, [a, b] =>
     -- strings compare by UTF-16 units: the same order as code points only
     -- when one side is below the surrogates (e.g. a literal `'a'`)
     if bmpLit a || bmpLit b then
-      return (s!"{← expr a 9} {if op == "char_lt" then "<" else "<="} {← expr b 10}", 9)
-    else return (s!"{← rt (if op == "char_lt" then "charLt" else "charLe")}({← args [a, b]})", 19)
-  | "char_of_nat", [n] => return (s!"{← rt "charOfNat"}({← expr n 1})", 19)
-  | "char_to_nat", [c] => return (s!"BigInt({← expr c 19}.codePointAt(0)!)", 19)
-  | "char_val", [c] => return (s!"BigInt({← expr c 19}.codePointAt(0)!)", 19)
-  | "string_to_list", [s] => return (s!"[...{← expr s 19}]", 20)
-  | "string_to_utf8", [s] => return (s!"{← rt "utf8"}({← expr s 1})", 19)
-  | "string_of_list", [cs] => return (s!"{← expr cs 19}.join(\"\")", 19)
-  | "string_push", [s, c] => return (s!"{← expr s 11} + {← expr c 12}", 11)
-  | "string_singleton", [c] => exprP c
-  | "panic_unless", [c, m, v] => return (s!"{← rt "panicUnless"}({← args [c, m, v]})", 19)
-  | "string_split_on", [s, sep] => return (s!"{← rt "splitOn"}({← args [s, sep]})", 19)
-  | "string_contains", [s, p] => return (s!"{← rt "strContains"}({← args [s, p]})", 19)
-  | "string_utf8_size", [s] => return (s!"{← rt "strUtf8Size"}({← args [s]})", 19)
-  | "string_get", [s, p] => return (s!"{← rt "strGet"}({← args [s, p]})", 19)
-  | "string_is_valid", [s, p] => return (s!"{← rt "strIsValid"}({← args [s, p]})", 19)
-  | "string_prev", [s, p] => return (s!"{← rt "strPrev"}({← args [s, p]})", 19)
-  | "string_extract", [s, b, e] => return (s!"{← rt "strExtract"}({← args [s, b, e]})", 19)
-  | "string_find", [s, p, q] => return (s!"{← rt "strFind"}({← args [s, p, q]})", 19)
-  | "string_rev_find", [s, p, q] => return (s!"{← rt "strRevFind"}({← args [s, p, q]})", 19)
-  | "string_find_str", [s, p, q] => return (s!"{← rt "strFindStr"}({← args [s, p, q]})", 19)
-  | "string_replace", [s, p, r] => return (s!"{← rt "strReplace"}({← args [s, p, r]})", 19)
-  | "list_foldl", [f, init, xs] => return (s!"{← expr xs 19}.reduce({← args [f, init]})", 19)
-  | "list_map", [f, xs] => return (s!"{← expr xs 19}.map({← expr f 1})", 19)
-  | "list_length", [xs] | "array_size", [xs] => return (s!"BigInt({← expr xs 19}.length)", 19)
-  | "list_reverse", [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
-  | "list_append", [a, b] =>
+      return (s!"{← expr a 9} {if op == .char_lt then "<" else "<="} {← expr b 10}", 9)
+    else return (s!"{← rt (if op == .char_lt then "charLt" else "charLe")}({← args [a, b]})", 19)
+  | .char_of_nat, [n] => return (s!"{← rt "charOfNat"}({← expr n 1})", 19)
+  | .char_to_nat, [c] => return (s!"BigInt({← expr c 19}.codePointAt(0)!)", 19)
+  | .char_val, [c] => return (s!"BigInt({← expr c 19}.codePointAt(0)!)", 19)
+  | .string_to_list, [s] => return (s!"[...{← expr s 19}]", 20)
+  | .string_to_utf8, [s] => return (s!"{← rt "utf8"}({← expr s 1})", 19)
+  | .string_of_list, [cs] => return (s!"{← expr cs 19}.join(\"\")", 19)
+  | .string_push, [s, c] => return (s!"{← expr s 11} + {← expr c 12}", 11)
+  | .string_singleton, [c] => exprP c
+  | .panic_unless, [c, m, v] => return (s!"{← rt "panicUnless"}({← args [c, m, v]})", 19)
+  | .string_split_on, [s, sep] => return (s!"{← rt "splitOn"}({← args [s, sep]})", 19)
+  | .string_contains, [s, p] => return (s!"{← rt "strContains"}({← args [s, p]})", 19)
+  | .string_utf8_size, [s] => return (s!"{← rt "strUtf8Size"}({← args [s]})", 19)
+  | .string_get, [s, p] => return (s!"{← rt "strGet"}({← args [s, p]})", 19)
+  | .string_is_valid, [s, p] => return (s!"{← rt "strIsValid"}({← args [s, p]})", 19)
+  | .string_prev, [s, p] => return (s!"{← rt "strPrev"}({← args [s, p]})", 19)
+  | .string_extract, [s, b, e] => return (s!"{← rt "strExtract"}({← args [s, b, e]})", 19)
+  | .string_find, [s, p, q] => return (s!"{← rt "strFind"}({← args [s, p, q]})", 19)
+  | .string_rev_find, [s, p, q] => return (s!"{← rt "strRevFind"}({← args [s, p, q]})", 19)
+  | .string_find_str, [s, p, q] => return (s!"{← rt "strFindStr"}({← args [s, p, q]})", 19)
+  | .string_replace, [s, p, r] => return (s!"{← rt "strReplace"}({← args [s, p, r]})", 19)
+  | .list_foldl, [f, init, xs] => return (s!"{← expr xs 19}.reduce({← args [f, init]})", 19)
+  | .list_map, [f, xs] => return (s!"{← expr xs 19}.map({← expr f 1})", 19)
+  | .list_length, [xs] | .array_size, [xs] => return (s!"BigInt({← expr xs 19}.length)", 19)
+  | .list_reverse, [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
+  | .list_append, [a, b] =>
     -- a cons chain contributes its elements in place (`[...xs, y]`, not
     -- `[...xs, ...[y]]`), which keeps them contextually typed, as for
     -- `list_cons` below; anything else is spread
     let rec parts : IR.Expr → List IR.Expr × Option IR.Expr
-      | .prim "list_nil" [] => ([], none)
-      | .prim "list_cons" [x, xs] => let (ys, t) := parts xs; (x :: ys, t)
+      | .prim .list_nil [] => ([], none)
+      | .prim .list_cons [x, xs] => let (ys, t) := parts xs; (x :: ys, t)
       | e => ([], some e)
     let items (e : IR.Expr) : PM (List String) := do
       let (xs, t) := parts e
@@ -797,225 +797,225 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
       | some t => return xs ++ [s!"...{← expr t 19}"]
       | none => return xs
     return (s!"[{", ".intercalate ((← items a) ++ (← items b))}]", 20)
-  | "list_nil", [] => return ("[]", 20)
-  | "list_cons", [h, t] =>
+  | .list_nil, [] => return ("[]", 20)
+  | .list_cons, [h, t] =>
     -- `[a, ...[b, ...[]]]` as `[a, b]`, which also keeps the elements
     -- contextually typed (enum literals stay literals)
     -- (and `[a, ...[b, ...t]]` as `[a, b, ...t]`)
     let rec consParts : IR.Expr → List IR.Expr × Option IR.Expr
-      | .prim "list_nil" [] => ([], none)
-      | .prim "list_cons" [x, xs] => let (ys, t) := consParts xs; (x :: ys, t)
+      | .prim .list_nil [] => ([], none)
+      | .prim .list_cons [x, xs] => let (ys, t) := consParts xs; (x :: ys, t)
       | e => ([], some e)
     let (xs, rest) := consParts t
     match rest with
     | none => return (s!"[{← args (h :: xs)}]", 20)
     | some t => return (s!"[{← args (h :: xs)}, ...{← expr t 19}]", 20)
-  | "array_push", [a, x] =>
+  | .array_push, [a, x] =>
     -- `#[a, b]` (pushes onto `#[]`) as `[a, b]`, as for lists above
     let rec pushes : IR.Expr → Option (List IR.Expr)
-      | .prim "array_empty" _ => some []
-      | .prim "array_push" [ys, y] => (pushes ys).map (· ++ [y])
+      | .prim .array_empty _ => some []
+      | .prim .array_push [ys, y] => (pushes ys).map (· ++ [y])
       | _ => none
     match pushes a with
     | some xs => return (s!"[{← args (xs ++ [x])}]", 20)
     | none => return (s!"[...{← expr a 19}, {← expr x 1}]", 20)
-  | "n53_add", [x, y] => return (s!"{← rt "addN53"}({← expr x 1}, {← expr y 1})", 20)
-  | "n53_sub", [x, y] => return (s!"{← rt "subN53"}({← expr x 1}, {← expr y 1})", 20)
-  | "n53_mul", [x, y] => return (s!"{← rt "mulN53"}({← expr x 1}, {← expr y 1})", 20)
-  | "n53_div", [x, y] => return (s!"{← rt "divN53"}({← expr x 1}, {← expr y 1})", 20)
-  | "n53_mod", [x, y] => return (s!"{← rt "modN53"}({← expr x 1}, {← expr y 1})", 20)
-  | "i53_add", [x, y] => return (s!"{← rt "addI53"}({← expr x 1}, {← expr y 1})", 20)
-  | "i53_sub", [x, y] => return (s!"{← rt "subI53"}({← expr x 1}, {← expr y 1})", 20)
-  | "i53_mul", [x, y] => return (s!"{← rt "mulI53"}({← expr x 1}, {← expr y 1})", 20)
-  | "i53_div", [x, y] => return (s!"{← rt "divI53"}({← expr x 1}, {← expr y 1})", 20)
-  | "i53_mod", [x, y] => return (s!"{← rt "modI53"}({← expr x 1}, {← expr y 1})", 20)
-  | "n53_lit", [.lit (.nat k)] | "i53_lit", [.lit (.nat k)] => return (toString k, 20)
-  | "n53_of_nat", [x] => return (s!"{← rt "n53"}({← expr x 1})", 20)
-  | "i53_of_int", [x] | "i53_of_nat", [x] => return (s!"{← rt "i53"}({← expr x 1})", 20)
-  | "n53_to_nat", [x] | "i53_to_int", [x] => return (s!"BigInt({← expr x 1})", 20)
-  | "n53_to_i53", [x] => return (← expr x 19, 19)
-  | "i53_to_n53", [x] => return (s!"Math.max({← expr x 1}, 0)", 20)
-  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"Math.min({← expr x 1}, {← expr y 1})", 20)
-  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"Math.max({← expr x 1}, {← expr y 1})", 20)
-  | "i53_neg", [x] => return (s!"{← rt "negI53"}({← expr x 1})", 20)
-  | "stack_new", [] => return (s!"{← rt "stackNew"}()", 20)
-  | "stack_push", [st, x] => return (s!"{← rt "stackPush"}({← expr st 1}, {← expr x 1})", 20)
-  | "stack_top", [st] => return (s!"{← rt "stackTop"}({← expr st 1})", 20)
-  | "stack_pop", [st] => return (s!"{← rt "stackPop"}({← expr st 1})", 20)
-  | "index_zero", [] => return ("0", 20)
-  | "index_add", [i, k] => return (s!"{← expr i 11} + {← primIndex k}", 11)
-  | "index_lt", [i, k] => return (s!"{← expr i 10} < {← primIndex k}", 9)
-  | "list_done", [xs, i] => return (s!"{← expr i 10} >= {← expr xs 19}.length", 9)
-  | "list_at", [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]!", 19)
-  | "list_drop", [xs, i] => return (s!"{← expr xs 19}.slice({← expr i 1})", 19)
+  | .n53_add, [x, y] => return (s!"{← rt "addN53"}({← expr x 1}, {← expr y 1})", 20)
+  | .n53_sub, [x, y] => return (s!"{← rt "subN53"}({← expr x 1}, {← expr y 1})", 20)
+  | .n53_mul, [x, y] => return (s!"{← rt "mulN53"}({← expr x 1}, {← expr y 1})", 20)
+  | .n53_div, [x, y] => return (s!"{← rt "divN53"}({← expr x 1}, {← expr y 1})", 20)
+  | .n53_mod, [x, y] => return (s!"{← rt "modN53"}({← expr x 1}, {← expr y 1})", 20)
+  | .i53_add, [x, y] => return (s!"{← rt "addI53"}({← expr x 1}, {← expr y 1})", 20)
+  | .i53_sub, [x, y] => return (s!"{← rt "subI53"}({← expr x 1}, {← expr y 1})", 20)
+  | .i53_mul, [x, y] => return (s!"{← rt "mulI53"}({← expr x 1}, {← expr y 1})", 20)
+  | .i53_div, [x, y] => return (s!"{← rt "divI53"}({← expr x 1}, {← expr y 1})", 20)
+  | .i53_mod, [x, y] => return (s!"{← rt "modI53"}({← expr x 1}, {← expr y 1})", 20)
+  | .n53_lit, [.lit (.nat k)] | .i53_lit, [.lit (.nat k)] => return (toString k, 20)
+  | .n53_of_nat, [x] => return (s!"{← rt "n53"}({← expr x 1})", 20)
+  | .i53_of_int, [x] | .i53_of_nat, [x] => return (s!"{← rt "i53"}({← expr x 1})", 20)
+  | .n53_to_nat, [x] | .i53_to_int, [x] => return (s!"BigInt({← expr x 1})", 20)
+  | .n53_to_i53, [x] => return (← expr x 19, 19)
+  | .i53_to_n53, [x] => return (s!"Math.max({← expr x 1}, 0)", 20)
+  | .n53_min, [x, y] | .i53_min, [x, y] => return (s!"Math.min({← expr x 1}, {← expr y 1})", 20)
+  | .n53_max, [x, y] | .i53_max, [x, y] => return (s!"Math.max({← expr x 1}, {← expr y 1})", 20)
+  | .i53_neg, [x] => return (s!"{← rt "negI53"}({← expr x 1})", 20)
+  | .stack_new, [] => return (s!"{← rt "stackNew"}()", 20)
+  | .stack_push, [st, x] => return (s!"{← rt "stackPush"}({← expr st 1}, {← expr x 1})", 20)
+  | .stack_top, [st] => return (s!"{← rt "stackTop"}({← expr st 1})", 20)
+  | .stack_pop, [st] => return (s!"{← rt "stackPop"}({← expr st 1})", 20)
+  | .index_zero, [] => return ("0", 20)
+  | .index_add, [i, k] => return (s!"{← expr i 11} + {← primIndex k}", 11)
+  | .index_lt, [i, k] => return (s!"{← expr i 10} < {← primIndex k}", 9)
+  | .list_done, [xs, i] => return (s!"{← expr i 10} >= {← expr xs 19}.length", 9)
+  | .list_at, [xs, i] => return (s!"{← expr xs 19}[{← expr i 0}]!", 19)
+  | .list_drop, [xs, i] => return (s!"{← expr xs 19}.slice({← expr i 1})", 19)
   -- `**` is right-associative, and a unary operand on its left is a syntax error
-  | "nat_pow", [a, b] => return (s!"{← expr a 16} ** {← expr b 14}", 14)
-  | "nat_land", [a, b] => return (s!"{← expr a 7} & {← expr b 8}", 7)
-  | "nat_xor", [a, b] => return (s!"{← expr a 6} ^ {← expr b 7}", 6)
-  | "nat_lor", [a, b] => return (s!"{← expr a 5} | {← expr b 6}", 5)
-  | "nat_shr", [a, b] => return (s!"{← expr a 10} >> {← expr b 11}", 10)
-  | "nat_shl", [a, b] => return (s!"{← expr a 10} << {← expr b 11}", 10)
-  | "nat_max", [a, b] => return (s!"{← rt "max"}({← args [a, b]})", 19)
-  | "nat_min", [a, b] => return (s!"{← rt "min"}({← args [a, b]})", 19)
-  | "list_filter_map", [f, xs] => return (s!"{← rt "filterMap"}({← args [f, xs]})", 19)
-  | "list_erase_idx", [xs, i] => return (s!"{← rt "eraseIdx"}({← args [xs, i]})", 19)
-  | "list_range", [n] => return (s!"{← rt "range"}({← expr n 1})", 19)
-  | "list_head_d", [xs, d] => return (s!"{← rt "headD"}({← args [xs, d]})", 19)
-  | "list_get_bang", [inst, xs, i] => return (s!"{← rt "getBang"}({← args [inst, xs, i]})", 19)
-  | "array_set", [xs, i, v] => return (s!"{← rt "arraySet"}({← args [xs, i, v]})", 19)
+  | .nat_pow, [a, b] => return (s!"{← expr a 16} ** {← expr b 14}", 14)
+  | .nat_land, [a, b] => return (s!"{← expr a 7} & {← expr b 8}", 7)
+  | .nat_xor, [a, b] => return (s!"{← expr a 6} ^ {← expr b 7}", 6)
+  | .nat_lor, [a, b] => return (s!"{← expr a 5} | {← expr b 6}", 5)
+  | .nat_shr, [a, b] => return (s!"{← expr a 10} >> {← expr b 11}", 10)
+  | .nat_shl, [a, b] => return (s!"{← expr a 10} << {← expr b 11}", 10)
+  | .nat_max, [a, b] => return (s!"{← rt "max"}({← args [a, b]})", 19)
+  | .nat_min, [a, b] => return (s!"{← rt "min"}({← args [a, b]})", 19)
+  | .list_filter_map, [f, xs] => return (s!"{← rt "filterMap"}({← args [f, xs]})", 19)
+  | .list_erase_idx, [xs, i] => return (s!"{← rt "eraseIdx"}({← args [xs, i]})", 19)
+  | .list_range, [n] => return (s!"{← rt "range"}({← expr n 1})", 19)
+  | .list_head_d, [xs, d] => return (s!"{← rt "headD"}({← args [xs, d]})", 19)
+  | .list_get_bang, [inst, xs, i] => return (s!"{← rt "getBang"}({← args [inst, xs, i]})", 19)
+  | .array_set, [xs, i, v] => return (s!"{← rt "arraySet"}({← args [xs, i, v]})", 19)
   -- in-place updates of an array nothing else holds (Leanto/InPlace.lean)
-  | "array_own", [e@(.prim "array_empty" _)] | "array_own", [e@(.prim "list_nil" [])] => exprP e
+  | .array_own, [e@(.prim .array_empty _)] | .array_own, [e@(.prim .list_nil [])] => exprP e
   -- a literal (`#[a, b]`, `[a, b]`) is a fresh array already (Leanto/Own.lean)
-  | "array_own", [e] =>
+  | .array_own, [e] =>
     let rec freshLit : IR.Expr → Bool
-      | .prim "array_empty" _ | .prim "list_nil" [] => true
-      | .prim "array_push" [ys, _] | .prim "list_cons" [_, ys] => freshLit ys
+      | .prim .array_empty _ | .prim .list_nil [] => true
+      | .prim .array_push [ys, _] | .prim .list_cons [_, ys] => freshLit ys
       | _ => false
     if freshLit e then exprP e else return (s!"[...{← expr e 19}]", 20)
   -- a consuming entry point's arguments and result (Leanto/Own.lean,
   -- `hostConsume`): checked in a development build (`LEANTO_DEV=1`)
-  | "consume_arg", [a, .lit (.str n)] => return (s!"{← rt "consumeArg"}({← expr a 1}, {jsonString n})", 19)
-  | "consume_ret", es => return (s!"{← rt "consumeRet"}({← args es})", 19)
-  | "array_push_owned", [a, x] => return (s!"{← rt "pushOwned"}({← args [a, x]})", 19)
-  | "list_append_owned", [a, b] => return (s!"{← rt "appendOwned"}({← args [a, b]})", 19)
-  | "array_set_owned", [xs, i, v] => return (s!"{← rt "setOwned"}({← args [xs, i, v]})", 19)
+  | .consume_arg, [a, .lit (.str n)] => return (s!"{← rt "consumeArg"}({← expr a 1}, {jsonString n})", 19)
+  | .consume_ret, es => return (s!"{← rt "consumeRet"}({← args es})", 19)
+  | .array_push_owned, [a, x] => return (s!"{← rt "pushOwned"}({← args [a, x]})", 19)
+  | .list_append_owned, [a, b] => return (s!"{← rt "appendOwned"}({← args [a, b]})", 19)
+  | .array_set_owned, [xs, i, v] => return (s!"{← rt "setOwned"}({← args [xs, i, v]})", 19)
   -- a list built by `::` in reverse (Leanto/InPlace.lean)
-  | "list_rev_own", [xs] | "list_unrev", [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
-  | "array_freeze", [xs] => exprP xs
-  | "list_sum", [xs] => return (s!"{← expr xs 19}.reduce((a, b) => a + b, 0n)", 19)
-  | "list_contains", [xs, x] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
-  | "list_elem", [x, xs] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
-  | "list_filter", [p, xs] => return (s!"{← expr xs 19}.filter({← expr p 1})", 19)
-  | "list_any", [xs, p] => return (s!"{← expr xs 19}.some({← expr p 1})", 19)
-  | "list_all", [xs, p] => return (s!"{← expr xs 19}.every({← expr p 1})", 19)
-  | "list_find", [p, xs] => return (s!"{← expr xs 19}.find({← expr p 1}) ?? null", 2)
-  | "list_is_empty", [xs] => return (s!"{← expr xs 19}.length === 0", 8)
-  | "list_head", [xs] => return (s!"{← expr xs 19}[0] ?? null", 2)
-  | "list_last", [xs] => return (s!"{← expr xs 19}.at(-1) ?? null", 2)
-  | "list_zip_with", [f, xs, ys] => return (s!"{← rt "zipWith"}({← args [f, xs, ys]})", 19)
-  | "list_foldr", [f, init, xs] => return (s!"{← rt "foldr"}({← args [f, init, xs]})", 19)
-  | "list_map_idx", [f, xs] => return (s!"{← rt "mapIdx"}({← args [f, xs]})", 19)
-  | "list_zip_idx", [xs, k] => return (s!"{← rt "zipIdx"}({← args [xs, k]})", 19)
-  | "list_partition", [p, xs] => return (s!"{← rt "partition"}({← args [p, xs]})", 19)
-  | "list_take", [n, xs] => return (s!"{← expr xs 19}.slice(0, Number({← expr n 1}))", 19)
-  | "list_dropn", [n, xs] => return (s!"{← expr xs 19}.slice(Number({← expr n 1}))", 19)
-  | "list_zip", [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
-  | "list_replicate", [n, a] => return (s!"{← rt "replicate"}({← args [n, a]})", 19)
-  | "option_map", [f, o] => return (s!"{← rt "optionMap"}({← args [f, o]})", 19)
+  | .list_rev_own, [xs] | .list_unrev, [xs] => return (s!"[...{← expr xs 19}].reverse()", 19)
+  | .array_freeze, [xs] => exprP xs
+  | .list_sum, [xs] => return (s!"{← expr xs 19}.reduce((a, b) => a + b, 0n)", 19)
+  | .list_contains, [xs, x] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
+  | .list_elem, [x, xs] => return (s!"{← expr xs 19}.includes({← expr x 1})", 19)
+  | .list_filter, [p, xs] => return (s!"{← expr xs 19}.filter({← expr p 1})", 19)
+  | .list_any, [xs, p] => return (s!"{← expr xs 19}.some({← expr p 1})", 19)
+  | .list_all, [xs, p] => return (s!"{← expr xs 19}.every({← expr p 1})", 19)
+  | .list_find, [p, xs] => return (s!"{← expr xs 19}.find({← expr p 1}) ?? null", 2)
+  | .list_is_empty, [xs] => return (s!"{← expr xs 19}.length === 0", 8)
+  | .list_head, [xs] => return (s!"{← expr xs 19}[0] ?? null", 2)
+  | .list_last, [xs] => return (s!"{← expr xs 19}.at(-1) ?? null", 2)
+  | .list_zip_with, [f, xs, ys] => return (s!"{← rt "zipWith"}({← args [f, xs, ys]})", 19)
+  | .list_foldr, [f, init, xs] => return (s!"{← rt "foldr"}({← args [f, init, xs]})", 19)
+  | .list_map_idx, [f, xs] => return (s!"{← rt "mapIdx"}({← args [f, xs]})", 19)
+  | .list_zip_idx, [xs, k] => return (s!"{← rt "zipIdx"}({← args [xs, k]})", 19)
+  | .list_partition, [p, xs] => return (s!"{← rt "partition"}({← args [p, xs]})", 19)
+  | .list_take, [n, xs] => return (s!"{← expr xs 19}.slice(0, Number({← expr n 1}))", 19)
+  | .list_dropn, [n, xs] => return (s!"{← expr xs 19}.slice(Number({← expr n 1}))", 19)
+  | .list_zip, [xs, ys] => return (s!"{← rt "zip"}({← args [xs, ys]})", 19)
+  | .list_replicate, [n, a] => return (s!"{← rt "replicate"}({← args [n, a]})", 19)
+  | .option_map, [f, o] => return (s!"{← rt "optionMap"}({← args [f, o]})", 19)
   -- `??` binds like `||` but cannot be mixed with `||` or `&&` unparenthesized
   -- (a SyntaxError): precedence 2 makes them parenthesize it
-  | "option_get_d", [o, d] => return (s!"{← expr o 5} ?? {← expr d 5}", 2)
-  | "option_is_some", [o] => return (s!"{← expr o 9} !== null", 8)
-  | "option_is_none", [o] => return (s!"{← expr o 9} === null", 8)
-  | "array_empty", _ => return ("[]", 20)
-  | "array_to_list", [xs] => exprP xs
-  | "array_to_list_aux", [xs, acc] => return (s!"[...{← expr acc 19}, ...{← expr xs 19}]", 20)
-  | "array_get", [xs, i] => return (s!"{← expr xs 19}[Number({← expr i 1})]!", 19)
-  | "nat_repr", [n] | "int_repr", [n] => return (s!"String({← expr n 1})", 19)
-  | "string_intercalate", [sep, xs] => return (s!"{← expr xs 19}.join({← expr sep 1})", 19)
-  | "array_all", [xs, f, a, b] => ranged "every" "arrayAll" [xs, f] xs a b
-  | "array_any", [xs, f, a, b] => ranged "some" "arrayAny" [xs, f] xs a b
-  | "array_filter", [f, xs, a, b] => ranged "filter" "arrayFilter" [f, xs] xs a b
-  | "array_foldl", [f, init, xs, a, b] =>
+  | .option_get_d, [o, d] => return (s!"{← expr o 5} ?? {← expr d 5}", 2)
+  | .option_is_some, [o] => return (s!"{← expr o 9} !== null", 8)
+  | .option_is_none, [o] => return (s!"{← expr o 9} === null", 8)
+  | .array_empty, _ => return ("[]", 20)
+  | .array_to_list, [xs] => exprP xs
+  | .array_to_list_aux, [xs, acc] => return (s!"[...{← expr acc 19}, ...{← expr xs 19}]", 20)
+  | .array_get, [xs, i] => return (s!"{← expr xs 19}[Number({← expr i 1})]!", 19)
+  | .nat_repr, [n] | .int_repr, [n] => return (s!"String({← expr n 1})", 19)
+  | .string_intercalate, [sep, xs] => return (s!"{← expr xs 19}.join({← expr sep 1})", 19)
+  | .array_all, [xs, f, a, b] => ranged "every" "arrayAll" [xs, f] xs a b
+  | .array_any, [xs, f, a, b] => ranged "some" "arrayAny" [xs, f] xs a b
+  | .array_filter, [f, xs, a, b] => ranged "filter" "arrayFilter" [f, xs] xs a b
+  | .array_foldl, [f, init, xs, a, b] =>
     if fullRange xs a b then return (s!"{← expr xs 19}.reduce({← args [f, init]})", 19)
     else return (s!"{← rt "arrayFoldl"}({← args [f, init, xs, a, b]})", 19)
-  | "array_extract", [xs, a, b] =>
+  | .array_extract, [xs, a, b] =>
     if fullRange xs a b then exprP xs
     else match a with
       | .lit (.nat 0) => return (s!"{← expr xs 19}.slice(0, Number({← expr b 1}))", 19)
       | _ => return (s!"{← expr xs 19}.slice(Number({← expr a 1}), Number({← expr b 1}))", 19)
-  | "array_erase_idx_bang", [xs, i] => return (s!"{← rt "eraseIdxBang"}({← args [xs, i]})", 19)
-  | "array_modify", [xs, i, f] => return (s!"{← rt "arrayModify"}({← args [xs, i, f]})", 19)
-  | "array_get_d", [xs, i, d] => return (s!"{← rt "arrayGetD"}({← args [xs, i, d]})", 19)
-  | "list_merge_sort", [xs, le] => return (s!"{← rt "mergeSort"}({← args [xs, le]})", 19)
-  | "map_empty", [] => return (s!"{← rt "mapEmpty"}()", 19)
+  | .array_erase_idx_bang, [xs, i] => return (s!"{← rt "eraseIdxBang"}({← args [xs, i]})", 19)
+  | .array_modify, [xs, i, f] => return (s!"{← rt "arrayModify"}({← args [xs, i, f]})", 19)
+  | .array_get_d, [xs, i, d] => return (s!"{← rt "arrayGetD"}({← args [xs, i, d]})", 19)
+  | .list_merge_sort, [xs, le] => return (s!"{← rt "mergeSort"}({← args [xs, le]})", 19)
+  | .map_empty, [] => return (s!"{← rt "mapEmpty"}()", 19)
   -- ordered maps (`Std.TreeMap`, `Std.TreeSet`): a persistent tree; the comparator is its own
-  | "tmap_empty", [_] => return (s!"{← rt "treeMapEmpty"}()", 19)
-  | "tmap_insert", [m, k, v] => return (s!"{← rt "treeMapInsert"}({← args [m, k, v]})", 19)
-  | "tmap_erase", [m, k] => return (s!"{← rt "treeMapErase"}({← args [m, k]})", 19)
-  | "tmap_get", [m, k] => return (s!"{← rt "treeMapGet"}({← args [m, k]})", 19)
-  | "tmap_get_d", [m, k, d] => return (s!"{← rt "treeMapGetD"}({← args [m, k, d]})", 19)
-  | "tmap_contains", [m, k] => return (s!"{← rt "treeMapHas"}({← args [m, k]})", 19)
-  | "tmap_size", [m] => return (s!"BigInt({← expr m 19}.size)", 19)
-  | "tmap_is_empty", [m] => return (s!"{← expr m 19}.size === 0", 8)
-  | "tmap_to_list", [m] => return (s!"{← rt "treeMapToList"}({← expr m 1})", 19)
-  | "tmap_keys", [m] => return (s!"{← rt "treeMapKeys"}({← expr m 1})", 19)
-  | "tmap_values", [m] => return (s!"{← rt "treeMapValues"}({← expr m 1})", 19)
-  | "tmap_foldl", [f, init, m] => return (s!"{← rt "treeMapFoldl"}({← args [f, init, m]})", 19)
-  | "tmap_set_foldl", [f, init, m] => return (s!"{← rt "treeSetFoldl"}({← args [f, init, m]})", 19)
-  | "tmap_filter", [f, m] => return (s!"{← rt "treeMapFilter"}({← args [f, m]})", 19)
-  | "tmap_set_filter", [f, m] => return (s!"{← rt "treeSetFilter"}({← args [f, m]})", 19)
-  | "tmap_all", [m, f] => return (s!"{← rt "treeMapAll"}({← args [m, f]})", 19)
-  | "tmap_any", [m, f] => return (s!"{← rt "treeMapAny"}({← args [m, f]})", 19)
-  | "tmap_set_all", [m, f] => return (s!"{← rt "treeSetAll"}({← args [m, f]})", 19)
-  | "tmap_set_any", [m, f] => return (s!"{← rt "treeSetAny"}({← args [m, f]})", 19)
-  | "tmap_of_list", [_, xs] => return (s!"{← rt "treeMapOf"}({← expr xs 1})", 19)
-  | "tmap_set_of_list", [_, xs] => return (s!"{← rt "treeSetOf"}({← expr xs 1})", 19)
-  | "tmap_min_key", [m] => return (s!"{← rt "treeMapMinKey"}({← expr m 1})", 19)
-  | "tmap_max_key", [m] => return (s!"{← rt "treeMapMaxKey"}({← expr m 1})", 19)
+  | (IR.Prim.tmap .empty), [_] => return (s!"{← rt "treeMapEmpty"}()", 19)
+  | (IR.Prim.tmap .insert), [m, k, v] => return (s!"{← rt "treeMapInsert"}({← args [m, k, v]})", 19)
+  | (IR.Prim.tmap .erase), [m, k] => return (s!"{← rt "treeMapErase"}({← args [m, k]})", 19)
+  | (IR.Prim.tmap .get), [m, k] => return (s!"{← rt "treeMapGet"}({← args [m, k]})", 19)
+  | (IR.Prim.tmap .get_d), [m, k, d] => return (s!"{← rt "treeMapGetD"}({← args [m, k, d]})", 19)
+  | (IR.Prim.tmap .contains), [m, k] => return (s!"{← rt "treeMapHas"}({← args [m, k]})", 19)
+  | (IR.Prim.tmap .size), [m] => return (s!"BigInt({← expr m 19}.size)", 19)
+  | (IR.Prim.tmap .is_empty), [m] => return (s!"{← expr m 19}.size === 0", 8)
+  | (IR.Prim.tmap .to_list), [m] => return (s!"{← rt "treeMapToList"}({← expr m 1})", 19)
+  | (IR.Prim.tmap .keys), [m] => return (s!"{← rt "treeMapKeys"}({← expr m 1})", 19)
+  | (IR.Prim.tmap .values), [m] => return (s!"{← rt "treeMapValues"}({← expr m 1})", 19)
+  | (IR.Prim.tmap .foldl), [f, init, m] => return (s!"{← rt "treeMapFoldl"}({← args [f, init, m]})", 19)
+  | (IR.Prim.tmap .set_foldl), [f, init, m] => return (s!"{← rt "treeSetFoldl"}({← args [f, init, m]})", 19)
+  | (IR.Prim.tmap .filter), [f, m] => return (s!"{← rt "treeMapFilter"}({← args [f, m]})", 19)
+  | (IR.Prim.tmap .set_filter), [f, m] => return (s!"{← rt "treeSetFilter"}({← args [f, m]})", 19)
+  | (IR.Prim.tmap .all), [m, f] => return (s!"{← rt "treeMapAll"}({← args [m, f]})", 19)
+  | (IR.Prim.tmap .any), [m, f] => return (s!"{← rt "treeMapAny"}({← args [m, f]})", 19)
+  | (IR.Prim.tmap .set_all), [m, f] => return (s!"{← rt "treeSetAll"}({← args [m, f]})", 19)
+  | (IR.Prim.tmap .set_any), [m, f] => return (s!"{← rt "treeSetAny"}({← args [m, f]})", 19)
+  | (IR.Prim.tmap .of_list), [_, xs] => return (s!"{← rt "treeMapOf"}({← expr xs 1})", 19)
+  | (IR.Prim.tmap .set_of_list), [_, xs] => return (s!"{← rt "treeSetOf"}({← expr xs 1})", 19)
+  | (IR.Prim.tmap .min_key), [m] => return (s!"{← rt "treeMapMinKey"}({← expr m 1})", 19)
+  | (IR.Prim.tmap .max_key), [m] => return (s!"{← rt "treeMapMaxKey"}({← expr m 1})", 19)
   -- operations on keys pass the key type's `KeyFn` (`keyArg`) when the
   -- keys are objects: `rt.keyOf` would read their every property (TS audit #3)
-  | "map_insert", [m, k, v] => return (s!"{← rt "mapInsert"}({← args [m, k, v]}{← keyArg m k})", 19)
-  | "map_insert_if_new", [m, k, v] => return (s!"{← rt "mapInsertIfNew"}({← args [m, k, v]}{← keyArg m k})", 19)
-  | "map_get", [m, k] => return (s!"{← rt "mapGet"}({← expr m 1}, {← expr k 1}{← keyArg m k})", 19)
-  | "map_get_present", [m, k] =>
+  | .map_insert, [m, k, v] => return (s!"{← rt "mapInsert"}({← args [m, k, v]}{← keyArg m k})", 19)
+  | .map_insert_if_new, [m, k, v] => return (s!"{← rt "mapInsertIfNew"}({← args [m, k, v]}{← keyArg m k})", 19)
+  | .map_get, [m, k] => return (s!"{← rt "mapGet"}({← expr m 1}, {← expr k 1}{← keyArg m k})", 19)
+  | .map_get_present, [m, k] =>
     let ka ← keyArg m k
     if ka.isEmpty then return (s!"{← expr m 19}.get({← expr k 1})!", 19)
     return (s!"{← rt "mapGetIn"}({← args [m, k]}{ka})", 19)
-  | "map_get_d", [m, k, d] => return (s!"{← rt "mapGetD"}({← args [m, k, d]}{← keyArg m k})", 19)
-  | "map_contains", [m, k] => return (s!"{← rt "mapHas"}({← expr m 1}, {← expr k 1}{← keyArg m k})", 19)
-  | "map_erase", [m, k] => return (s!"{← rt "mapErase"}({← args [m, k]}{← keyArg m k})", 19)
-  | "map_size", [m] => return (s!"BigInt({← expr m 19}.size)", 19)
-  | "map_is_empty", [m] => return (s!"{← expr m 19}.size === 0", 8)
-  | "map_alter", [m, k, f] => return (s!"{← rt "mapAlter"}({← args [m, k, f]}{← keyArg m k})", 19)
-  | "map_modify", [m, k, f] => return (s!"{← rt "mapModify"}({← args [m, k, f]}{← keyArg m k})", 19)
-  | "map_union", [a, b] => return (s!"{← rt "mapUnion"}({← args [a, b]}{← keyArg a})", 19)
-  | "map_inter", [a, b] => return (s!"{← rt "mapInter"}({← args [a, b]}{← keyArg a})", 19)
-  | "map_diff", [a, b] => return (s!"{← rt "mapDiff"}({← args [a, b]}{← keyArg a})", 19)
-  | "map_filter", [f, m] | "set_filter", [f, m] => return (s!"{← rt "mapFilter"}({← args [f, m]}{← keyArg m})", 19)
-  | "map_all", [m, f] | "set_all", [m, f] => return (s!"{← rt "mapAll"}({← args [m, f]})", 19)
-  | "map_any", [m, f] | "set_any", [m, f] => return (s!"{← rt "mapAny"}({← args [m, f]})", 19)
-  | "map_of_list", [xs] =>
+  | .map_get_d, [m, k, d] => return (s!"{← rt "mapGetD"}({← args [m, k, d]}{← keyArg m k})", 19)
+  | .map_contains, [m, k] => return (s!"{← rt "mapHas"}({← expr m 1}, {← expr k 1}{← keyArg m k})", 19)
+  | .map_erase, [m, k] => return (s!"{← rt "mapErase"}({← args [m, k]}{← keyArg m k})", 19)
+  | .map_size, [m] => return (s!"BigInt({← expr m 19}.size)", 19)
+  | .map_is_empty, [m] => return (s!"{← expr m 19}.size === 0", 8)
+  | .map_alter, [m, k, f] => return (s!"{← rt "mapAlter"}({← args [m, k, f]}{← keyArg m k})", 19)
+  | .map_modify, [m, k, f] => return (s!"{← rt "mapModify"}({← args [m, k, f]}{← keyArg m k})", 19)
+  | .map_union, [a, b] => return (s!"{← rt "mapUnion"}({← args [a, b]}{← keyArg a})", 19)
+  | .map_inter, [a, b] => return (s!"{← rt "mapInter"}({← args [a, b]}{← keyArg a})", 19)
+  | .map_diff, [a, b] => return (s!"{← rt "mapDiff"}({← args [a, b]}{← keyArg a})", 19)
+  | .map_filter, [f, m] | .set_filter, [f, m] => return (s!"{← rt "mapFilter"}({← args [f, m]}{← keyArg m})", 19)
+  | .map_all, [m, f] | .set_all, [m, f] => return (s!"{← rt "mapAll"}({← args [m, f]})", 19)
+  | .map_any, [m, f] | .set_any, [m, f] => return (s!"{← rt "mapAny"}({← args [m, f]})", 19)
+  | .map_of_list, [xs] =>
     let ka ← match ← typeOf xs with
       | some (.list (.prod k _)) | some (.array (.prod k _)) => pure ((← keyFn? k).map (", " ++ ·) |>.getD "")
       | _ => pure ""
     return (s!"{← rt "mapOfList"}({← expr xs 1}{ka})", 19)
-  | "map_insert_many", [m, xs] => return (s!"{← rt "mapInsertMany"}({← args [m, xs]}{← keyArg m})", 19)
-  | "set_of_list", [xs] =>
+  | .map_insert_many, [m, xs] => return (s!"{← rt "mapInsertMany"}({← args [m, xs]}{← keyArg m})", 19)
+  | .set_of_list, [xs] =>
     let ka ← match ← typeOf xs with
       | some (.list k) | some (.array k) => pure ((← keyFn? k).map (", " ++ ·) |>.getD "")
       | _ => pure ""
     return (s!"{← rt "setOfList"}({← expr xs 1}{ka})", 19)
-  | "set_insert_many", [m, xs] => return (s!"{← rt "setInsertMany"}({← args [m, xs]}{← keyArg m})", 19)
-  | "set_eq", [a, b] => return (s!"{← rt "setEq"}({← args [a, b]}{← keyArg a})", 19)
+  | .set_insert_many, [m, xs] => return (s!"{← rt "setInsertMany"}({← args [m, xs]}{← keyArg m})", 19)
+  | .set_eq, [a, b] => return (s!"{← rt "setEq"}({← args [a, b]}{← keyArg a})", 19)
   -- entries in the host's order, only where Lean's order cannot matter
-  | "map_keys", [m] => return (s!"[...{← expr m 19}.keys()]", 20)
-  | "map_to_list", [m] => return (s!"[...{← expr m 19}.entries()]", 20)
-  | "map_values", [m] => return (s!"[...{← expr m 19}.values()]", 20)
-  | "option_none", [] => return ("null", 20)
-  | "option_some", [x] => exprP x
-  | "option_some_boxed", [x] => return (s!"\{ some: {← expr x 2} }", 20)
-  | "option_get_d_boxed", [o, d] => return (s!"{← rt "optionGetDBoxed"}({← args [o, d]})", 19)
-  | "option_map_boxed_in", [f, o] => return (s!"{← rt "optionMapBoxedIn"}({← args [f, o]})", 19)
-  | "option_map_boxed_out", [f, o] => return (s!"{← rt "optionMapBoxedOut"}({← args [f, o]})", 19)
-  | "option_map_boxed_both", [f, o] => return (s!"{← rt "optionMapBoxedBoth"}({← args [f, o]})", 19)
-  | "list_find_boxed", [p, xs] => return (s!"{← rt "listFindBoxed"}({← args [p, xs]})", 19)
-  | "list_head_boxed", [xs] => return (s!"{← rt "listHeadBoxed"}({← args [xs]})", 19)
-  | "list_last_boxed", [xs] => return (s!"{← rt "listLastBoxed"}({← args [xs]})", 19)
-  | "list_filter_map_boxed", [f, xs] => return (s!"{← rt "filterMapBoxed"}({← args [f, xs]})", 19)
-  | "map_get_boxed", [m, k] => return (s!"{← rt "mapGetBoxed"}({← args [m, k]}{← keyArg m k})", 19)
-  | "map_alter_boxed", [m, k, f] => return (s!"{← rt "mapAlterBoxed"}({← args [m, k, f]}{← keyArg m k})", 19)
-  | "prod_mk", [a, b] => return (s!"[{← args [a, b]}] as const", 2)
-  | "prod_fst", [p] => return (s!"{← expr p 19}[0]", 19)
-  | "prod_snd", [p] => return (s!"{← expr p 19}[1]", 19)
-  | "except_ok", [x] => return (s!"\{ ok: {← expr x 1} }", 20)
-  | "except_error", [x] => return (s!"\{ error: {← expr x 1} }", 20)
-  | op, as => return (s!"{← rt op}({← args as})", 19)
+  | .map_keys, [m] => return (s!"[...{← expr m 19}.keys()]", 20)
+  | .map_to_list, [m] => return (s!"[...{← expr m 19}.entries()]", 20)
+  | .map_values, [m] => return (s!"[...{← expr m 19}.values()]", 20)
+  | .option_none, [] => return ("null", 20)
+  | .option_some, [x] => exprP x
+  | .option_some_boxed, [x] => return (s!"\{ some: {← expr x 2} }", 20)
+  | .option_get_d_boxed, [o, d] => return (s!"{← rt "optionGetDBoxed"}({← args [o, d]})", 19)
+  | .option_map_boxed_in, [f, o] => return (s!"{← rt "optionMapBoxedIn"}({← args [f, o]})", 19)
+  | .option_map_boxed_out, [f, o] => return (s!"{← rt "optionMapBoxedOut"}({← args [f, o]})", 19)
+  | .option_map_boxed_both, [f, o] => return (s!"{← rt "optionMapBoxedBoth"}({← args [f, o]})", 19)
+  | .list_find_boxed, [p, xs] => return (s!"{← rt "listFindBoxed"}({← args [p, xs]})", 19)
+  | .list_head_boxed, [xs] => return (s!"{← rt "listHeadBoxed"}({← args [xs]})", 19)
+  | .list_last_boxed, [xs] => return (s!"{← rt "listLastBoxed"}({← args [xs]})", 19)
+  | .list_filter_map_boxed, [f, xs] => return (s!"{← rt "filterMapBoxed"}({← args [f, xs]})", 19)
+  | .map_get_boxed, [m, k] => return (s!"{← rt "mapGetBoxed"}({← args [m, k]}{← keyArg m k})", 19)
+  | .map_alter_boxed, [m, k, f] => return (s!"{← rt "mapAlterBoxed"}({← args [m, k, f]}{← keyArg m k})", 19)
+  | .prod_mk, [a, b] => return (s!"[{← args [a, b]}] as const", 2)
+  | .prod_fst, [p] => return (s!"{← expr p 19}[0]", 19)
+  | .prod_snd, [p] => return (s!"{← expr p 19}[1]", 19)
+  | .except_ok, [x] => return (s!"\{ ok: {← expr x 1} }", 20)
+  | .except_error, [x] => return (s!"\{ error: {← expr x 1} }", 20)
+  | op, as => return (s!"{← rt op.name}({← args as})", 19)
 
 /-- `start`/`stop` arguments that cover the whole array `xs`. -/
 partial def fullRange (xs a b : IR.Expr) : Bool :=
   match a, b with
-  | .lit (.nat 0), .prim "array_size" [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
+  | .lit (.nat 0), .prim .array_size [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
   | _, _ => false
 
 /-- An `Array` function with `start`/`stop` arguments: the native method
@@ -1201,8 +1201,8 @@ partial def hasConstruct : IR.Expr → Bool
   | _ => false
 
 partial def needsAnnot : IR.Expr → Bool
-  | .prim "list_at" _ | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "tmap_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
-  | .prim "array_own" [e] => needsAnnot e
+  | .prim .list_at _ | .prim .list_nil _ | .prim .array_empty _ | .prim .map_empty _ | .prim (IR.Prim.tmap .empty) _ | .prim .option_none _ | .prim .except_ok _ | .prim .except_error _ => true
+  | .prim .array_own [e] => needsAnnot e
   | .construct .. => true
   -- a generic function with no arguments (`Array.instInhabited`): only the
   -- annotation instantiates it
@@ -1275,7 +1275,7 @@ def fnDecl (f : FnDecl) : PM String := do
   -- a consuming entry point (Leanto/Own.lean) says what it consumes
   let lean := match f.body, f.doc with
     | _ :: rest, some d =>
-      if let some (.return_ (.prim "consume_ret" _)) := rest.getLast? then s!"{d.replace "*/" "* /"}{src}"
+      if let some (.return_ (.prim .consume_ret _)) := rest.getLast? then s!"{d.replace "*/" "* /"}{src}"
       else s!"Lean: `{f.name}`{src}"
     | _, _ => s!"Lean: `{f.name}`{src}"
   return s!"/** {lean} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"

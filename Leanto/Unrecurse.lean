@@ -56,7 +56,7 @@ partial def selfCallsExpr (f : Name) : Expr → Option Nat
     let n ← as.foldlM (fun n a => (n + ·) <$> selfCallsExpr f a) 0
     return if g == f then n + 1 else n
   | .prim op as =>
-    if (op == "bool_and" || op == "bool_or") && as.any (fun a => selfCallsExpr f a != some 0) then none
+    if (op == .bool_and || op == .bool_or) && as.any (fun a => selfCallsExpr f a != some 0) then none
     else as.foldlM (fun n a => (n + ·) <$> selfCallsExpr f a) 0
   | .apply g as => do
     let n ← selfCallsExpr f g
@@ -159,7 +159,7 @@ partial def markBases : List Stmt → List Stmt
   | [] => []
   | s :: rest =>
     let s' : List Stmt := match s with
-      | .return_ v => [.return_ (.prim "unwind·" [v])]
+      | .return_ v => [.return_ (.prim .«unwind·» [v])]
       | .if_ c t e => [.if_ c (markBases t) (markBases e)]
       | .match_ sc ty arms d =>
         [.match_ sc ty (arms.map fun (.mk c bs b) => .mk c bs (markBases b)) (d.map markBases)]
@@ -229,10 +229,10 @@ partial def rewrite (f : Name) (params : List String) (depth : String)
         |>.mergeSort (· < ·)
       let i := (← get).sites.size
       modify fun st => { st with sites := st.sites.push { saved, cont, rv } }
-      let pushes := saved.map fun v => Stmt.assign [(s!"{v}·stack", .prim "stack_push" [.var s!"{v}·stack", .var v])]
-      let site := [Stmt.assign [("site·stack", .prim "stack_push" [.var "site·stack", nat i])]]
+      let pushes := saved.map fun v => Stmt.assign [(s!"{v}·stack", .prim .stack_push [.var s!"{v}·stack", .var v])]
+      let site := [Stmt.assign [("site·stack", .prim .stack_push [.var "site·stack", nat i])]]
       return pushes ++ site ++
-        [.assign [(depth, .prim "nat_add" [.var depth, nat 1])]] ++ rebind ++ [.continue_]
+        [.assign [(depth, .prim .nat_add [.var depth, nat 1])]] ++ rebind ++ [.continue_]
     | none =>
       if selfCallsStmt f s != some 0 then
         match s with
@@ -265,7 +265,7 @@ partial def atBases (mk : Expr → UM (List Stmt)) : List Stmt → UM (List Stmt
   | [] => return []
   | s :: rest => do
     let s' ← match s with
-      | .return_ (.prim "unwind·" [v]) => mk v
+      | .return_ (.prim .«unwind·» [v]) => mk v
       -- `pure`, not `return`: inside this `match`, `return` would end `atBases`
       | .if_ c t e => pure [.if_ c (← atBases mk t) (← atBases mk e)]
       | .match_ sc ty arms d =>
@@ -306,8 +306,8 @@ def unrecurse (f : FnDecl) (tys : Std.HashMap String Ty) : Option FnDecl := Id.r
   let saved := (st.sites.toList.flatMap (·.saved)).eraseDups
   if saved.any (tyOf · |>.isNone) then return none
   -- one stack per saved variable, and the site of each frame
-  let stacks := saved.map fun v => Stmt.var_ s!"{v}·stack" (.list (tyOf v).get!) (.prim "stack_new" [])
-  let siteStack := Stmt.var_ "site·stack" (.list .nat) (.prim "stack_new" [])
+  let stacks := saved.map fun v => Stmt.var_ s!"{v}·stack" (.list (tyOf v).get!) (.prim .stack_new [])
+  let siteStack := Stmt.var_ "site·stack" (.list .nat) (.prim .stack_new [])
   let single := st.sites.size == 1
   -- each base case unwinds the stacks itself, from its own `result` (so no
   -- variable is ever read before it is assigned); every copy of the
@@ -318,21 +318,21 @@ def unrecurse (f : FnDecl) (tys : Std.HashMap String Ty) : Option FnDecl := Id.r
     let frames ← st.sites.toList.zipIdx.mapM fun ((s : Site), i) => do
       let fresh : List (String × String) ← s.saved.mapM fun v => do return (v, ← freshName v)
       let pops := fresh.flatMap fun (v, v') =>
-        [Stmt.let_ v' (tyOf v).get! (.prim "stack_top" [.var s!"{v}·stack"]),
-         .assign [(s!"{v}·stack", .prim "stack_pop" [.var s!"{v}·stack"])]]
+        [Stmt.let_ v' (tyOf v).get! (.prim .stack_top [.var s!"{v}·stack"]),
+         .assign [(s!"{v}·stack", .prim .stack_pop [.var s!"{v}·stack"])]]
       let block := [Stmt.let_ s.rv f.ret (.var result)] ++ returnsTo result [] s.cont
       let locals := (localsOfBlock #[] block).toList.eraseDups
       let renames ← locals.mapM fun n => do return (n, ← freshName n)
       let r (n : String) : String := (renames.lookup n <|> fresh.lookup n).getD n
       return (i, pops ++ renameBlock r block)
     let dispatch := frames.foldr (init := [Stmt.unreachable_]) fun (i, b) els =>
-      if single then b else [.if_ (.prim "nat_eq" [.var site, nat i]) b els]
+      if single then b else [.if_ (.prim .nat_eq [.var site, nat i]) b els]
     let popSite := if single then [] else
-      [Stmt.let_ site .nat (.prim "stack_top" [.var "site·stack"]),
-       .assign [("site·stack", .prim "stack_pop" [.var "site·stack"])]]
+      [Stmt.let_ site .nat (.prim .stack_top [.var "site·stack"]),
+       .assign [("site·stack", .prim .stack_pop [.var "site·stack"])]]
     return [.var_ result f.ret v, .loop
-      [.if_ (.prim "nat_eq" [.var depth, nat 0]) [.return_ (.var result)]
-        ([.assign [(depth, .prim "nat_sub" [.var depth, nat 1])]] ++ popSite ++ dispatch)]]
+      [.if_ (.prim .nat_eq [.var depth, nat 0]) [.return_ (.var result)]
+        ([.assign [(depth, .prim .nat_sub [.var depth, nat 1])]] ++ popSite ++ dispatch)]]
   let (body, st) := (atBases unwindFrom body).run st
   -- with one site, frames need no site number
   let body := if single then dropSitePushes body else body

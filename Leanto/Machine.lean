@@ -93,7 +93,7 @@ partial def callsExpr (isM : Name → Bool) : Expr → Option Nat
     let n ← as.foldlM (fun n a => (n + ·) <$> callsExpr isM a) 0
     return if isM g then n + 1 else n
   | .prim op as =>
-    if (op == "bool_and" || op == "bool_or") && as.any (fun a => callsExpr isM a != some 0) then none
+    if (op == .bool_and || op == .bool_or) && as.any (fun a => callsExpr isM a != some 0) then none
     else as.foldlM (fun n a => (n + ·) <$> callsExpr isM a) 0
   | .apply g as => do
     let n ← callsExpr isM g
@@ -209,15 +209,15 @@ def stackFor (t : Ty) : GM String := do
 
 def push (t : Ty) (e : Expr) : GM Stmt := do
   let s ← stackFor t
-  return .assign [(s, .prim "stack_push" [.var s, e])]
+  return .assign [(s, .prim .stack_push [.var s, e])]
 
 /-- `let v : t := top; pop` (a `var` when the code after it assigns `v`). -/
 def pop (v : String) (t : Ty) (mutable : Bool := false) : GM (List Stmt) := do
   let s ← stackFor t
-  let top := Expr.prim "stack_top" [.var s]
-  return [if mutable then .var_ v t top else .let_ v t top, .assign [(s, .prim "stack_pop" [.var s])]]
+  let top := Expr.prim .stack_top [.var s]
+  return [if mutable then .var_ v t top else .let_ v t top, .assign [(s, .prim .stack_pop [.var s])]]
 
-def lit (k : Nat) : Expr := .prim "n53_lit" [.lit (.nat k)]
+def lit (k : Nat) : Expr := .prim .n53_lit [.lit (.nat k)]
 
 /-! ### Calls bound to locals -/
 
@@ -388,12 +388,12 @@ def ret (c : Ctx) (i : Nat) (v : Expr) : GM (List Stmt) := do
   -- with no continuations every member returns to the host (all calls are
   -- tail calls, so all members have the entry's result type)
   if c.noFrames then return [.return_ v]
-  let back := [← push t v, .assign [(c.pc, .prim "stack_top" [.var c.frames])],
-    .assign [(c.frames, .prim "stack_pop" [.var c.frames])], .continue_]
+  let back := [← push t v, .assign [(c.pc, .prim .stack_top [.var c.frames])],
+    .assign [(c.frames, .prim .stack_pop [.var c.frames])], .continue_]
   -- only a member with the entry's result type can be the one returning to
   -- the host (it was reached by tail calls)
   if t == c.members[c.entry]!.ret then
-    return [.if_ (.prim "list_is_empty" [.var c.frames]) [.return_ v] back]
+    return [.if_ (.prim .list_is_empty [.var c.frames]) [.return_ v] back]
   return back
 
 /-- The code of a state of member `i`: `bound` are the locals in scope,
@@ -422,7 +422,7 @@ partial def gen (c : Ctx) (i : Nat) (bound : List String) (assigned declared : S
                              retTy := c.members[gi]!.ret, code := rest }
         modify fun st => { st with conts := st.conts.push cont }
         let pushes ← saved.mapM fun v => do push (← tyOf v).get! (.var v)
-        let frame := Stmt.assign [(c.frames, .prim "stack_push" [.var c.frames, lit k])]
+        let frame := Stmt.assign [(c.frames, .prim .stack_push [.var c.frames, lit k])]
         return pushes ++ [frame] ++ (← jump c gi args)
       | none => return s :: (← gen c i (bound ++ [r]) assigned declared rest)
     | .return_ e =>
@@ -487,9 +487,9 @@ def contState (c : Ctx) (k : Cont) : GM (List Stmt) := do
   let r (v : String) := (ren.lookup v).get!
   let tyOf! (v : String) : GM Ty := return (← tyOf v).get!
   -- the result is on top, then the saved locals, last pushed first
-  let resultTop := Expr.prim "stack_top" [.var (← stackFor k.retTy)]
+  let resultTop := Expr.prim .stack_top [.var (← stackFor k.retTy)]
   let popResult := [Stmt.let_ (r k.rv) k.rvTy resultTop,
-    .assign [(← stackFor k.retTy, .prim "stack_pop" [.var (← stackFor k.retTy)])]]
+    .assign [(← stackFor k.retTy, .prim .stack_pop [.var (← stackFor k.retTy)])]]
   let mut pops := []
   for v in k.saved.reverse do
     pops := pops ++ (← pop (r v) (← tyOf! v) (targets.contains v))
@@ -558,11 +558,11 @@ def machine (members : Array Member) (entry : Nat) : Option (List Stmt × Bool) 
       c := { members := ← rename single, entry, frames, pc, noFrames := true, single }
       states ← run c
     let dispatch := (states.toList.zipIdx.reverse).foldl (init := ([] : List Stmt)) fun els (b, i) =>
-      if els.isEmpty then b else [.if_ (.prim "n53_eq" [.var pc, lit i]) b els]
+      if els.isEmpty then b else [.if_ (.prim .n53_eq [.var pc, lit i]) b els]
     -- the entry's own arguments, when it takes them from the stacks
     let args ← if c.single then pure [] else e.params.mapM fun (p, t) => push t (.var p)
-    let stacks := (← get).stacks.toList.map fun (t, n) => Stmt.var_ n (.list t) (.prim "stack_new" [])
-    let frames := if c.noFrames then [] else [Stmt.var_ frames (.list (.bounded false)) (.prim "stack_new" [])]
+    let stacks := (← get).stacks.toList.map fun (t, n) => Stmt.var_ n (.list t) (.prim .stack_new [])
+    let frames := if c.noFrames then [] else [Stmt.var_ frames (.list (.bounded false)) (.prim .stack_new [])]
     let pc := if c.single then [] else [Stmt.var_ pc (.bounded false) (lit entry)]
     return (frames ++ stacks ++ args ++ pc ++ [.loop dispatch], !c.noFrames)
   let (body, st) := go.run st
@@ -607,8 +607,8 @@ partial def viaDepth (isM : Name → Bool) (recOf loopOf : Name → Name) (depth
     List Stmt → List Stmt
   | [] => []
   | s :: rest =>
-    let shallow := Expr.prim "index_lt" [.var depth, .lit (.nat hostDepth)]
-    let deeper := Expr.prim "index_add" [.var depth, .lit (.nat 1)]
+    let shallow := Expr.prim .index_lt [.var depth, .lit (.nat hostDepth)]
+    let deeper := Expr.prim .index_add [.var depth, .lit (.nat 1)]
     let go := viaDepth isM recOf loopOf depth
     let s' : List Stmt := match s with
       | .let_ r t (.call g as) =>
@@ -650,7 +650,7 @@ def transform (members : Array Member) : Option (Array Out) := do
     let m := ms[i]!
     let taken := m.params.map (·.1) ++ (localsOfBlock #[] m.body).toList
     let depth := (["depth", "depth2", "depth3", "depth4"].find? (!taken.contains ·)).getD "depthN"
-    let wrapper := [Stmt.return_ (.call (recOf m.name) (m.params.map (.var ·.1) ++ [.prim "index_zero" []]))]
+    let wrapper := [Stmt.return_ (.call (recOf m.name) (m.params.map (.var ·.1) ++ [.prim .index_zero []]))]
     return acc.push { body := wrapper, hybrid := some (loop, depth, viaDepth isM recOf loopOf depth m.body) }
 
 end Leanto.IR.Machine

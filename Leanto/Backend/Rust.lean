@@ -117,7 +117,7 @@ analysis (so a duplicated argument does not count as two uses). -/
 /-- `start`/`stop` arguments that cover the whole array `xs`. -/
 def fullRange (xs a b : Expr) : Bool :=
   match a, b with
-  | .lit (.nat 0), .prim "array_size" [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
+  | .lit (.nat 0), .prim .array_size [ys] => (Expr.toJson xs).compress == (Expr.toJson ys).compress
   | _, _ => false
 
 mutual
@@ -125,15 +125,15 @@ partial def normE : Expr → Expr
   | .prim op as =>
     let as := as.map normE
     match op, as with
-    | "array_foldl", [f, init, xs, a, b] =>
-      if fullRange xs a b then .prim "list_foldl" [f, init, xs] else .prim op as
-    | "array_any", [xs, f, a, b] => if fullRange xs a b then .prim "list_any" [xs, f] else .prim op as
-    | "array_all", [xs, f, a, b] => if fullRange xs a b then .prim "list_all" [xs, f] else .prim op as
-    | "array_filter", [f, xs, a, b] =>
-      if fullRange xs a b then .prim "list_filter" [f, xs] else .prim op as
-    | "array_extract", [xs, a, b] => if fullRange xs a b then xs else .prim op as
-    | "list_get_bang", [inst, xs, i] => .prim "array_get_d" [xs, i, .field inst "default"]
-    | "list_elem", [x, xs] => .prim "list_contains" [xs, x]
+    | .array_foldl, [f, init, xs, a, b] =>
+      if fullRange xs a b then .prim .list_foldl [f, init, xs] else .prim op as
+    | .array_any, [xs, f, a, b] => if fullRange xs a b then .prim .list_any [xs, f] else .prim op as
+    | .array_all, [xs, f, a, b] => if fullRange xs a b then .prim .list_all [xs, f] else .prim op as
+    | .array_filter, [f, xs, a, b] =>
+      if fullRange xs a b then .prim .list_filter [f, xs] else .prim op as
+    | .array_extract, [xs, a, b] => if fullRange xs a b then xs else .prim op as
+    | .list_get_bang, [inst, xs, i] => .prim .array_get_d [xs, i, .field inst "default"]
+    | .list_elem, [x, xs] => .prim .list_contains [xs, x]
     | _, _ => .prim op as
   | .call f as => .call f (as.map normE)
   | .apply f as => .apply (normE f) (as.map normE)
@@ -146,12 +146,12 @@ partial def normE : Expr → Expr
 Machine) as one `stack_take`, which moves the value out: `stack_top` clones
 it, a deep copy for a tree. -/
 partial def takeTops : List Stmt → List Stmt
-  | .let_ v t (.prim "stack_top" [.var s]) :: .assign [(s', .prim "stack_pop" [.var s''])] :: rest =>
-    if s == s' && s == s'' then .let_ v t (.prim "stack_take" [.var s]) :: takeTops rest
-    else .let_ v t (.prim "stack_top" [.var s]) :: takeTops (.assign [(s', .prim "stack_pop" [.var s''])] :: rest)
-  | .var_ v t (.prim "stack_top" [.var s]) :: .assign [(s', .prim "stack_pop" [.var s''])] :: rest =>
-    if s == s' && s == s'' then .var_ v t (.prim "stack_take" [.var s]) :: takeTops rest
-    else .var_ v t (.prim "stack_top" [.var s]) :: takeTops (.assign [(s', .prim "stack_pop" [.var s''])] :: rest)
+  | .let_ v t (.prim .stack_top [.var s]) :: .assign [(s', .prim .stack_pop [.var s''])] :: rest =>
+    if s == s' && s == s'' then .let_ v t (.prim .stack_take [.var s]) :: takeTops rest
+    else .let_ v t (.prim .stack_top [.var s]) :: takeTops (.assign [(s', .prim .stack_pop [.var s''])] :: rest)
+  | .var_ v t (.prim .stack_top [.var s]) :: .assign [(s', .prim .stack_pop [.var s''])] :: rest =>
+    if s == s' && s == s'' then .var_ v t (.prim .stack_take [.var s]) :: takeTops rest
+    else .var_ v t (.prim .stack_top [.var s]) :: takeTops (.assign [(s', .prim .stack_pop [.var s''])] :: rest)
   | st :: rest => st :: takeTops rest
   | [] => []
 
@@ -162,7 +162,7 @@ partial def normB (b : List Stmt) : List Stmt :=
     | .if_ c t e =>
       match normE c, normB t, normB e with
       | c, [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => .return_ c
-      | c, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim "bool_not" [c])
+      | c, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim .bool_not [c])
       | c, t, e => .if_ c t e
     | .match_ sc t arms d =>
       let arms := arms.map fun (a : Arm) => match a with | .mk k bs b => Arm.mk k bs (normB b)
@@ -172,9 +172,9 @@ partial def normB (b : List Stmt) : List Stmt :=
       -- `match xs with | [] => true | _ => false`
       match t, body "nil", body "cons" with
       | .list _, some [.return_ (.lit (.bool true))], some [.return_ (.lit (.bool false))] =>
-        .return_ (.prim "list_is_empty" [normE sc])
+        .return_ (.prim .list_is_empty [normE sc])
       | .list _, some [.return_ (.lit (.bool false))], some [.return_ (.lit (.bool true))] =>
-        .return_ (.prim "bool_not" [.prim "list_is_empty" [normE sc]])
+        .return_ (.prim .bool_not [.prim .list_is_empty [normE sc]])
       | _, _, _ => .match_ (normE sc) t arms d
     | .loop b => .loop (normB b)
     | st => mapStmt normE st
@@ -199,12 +199,12 @@ def setUnion (a b : VSet) : VSet := b.fold (·.insert ·) a
 partial def pathOf? : Expr → Option (String × List String)
   | .var x => some (x, [])
   | .field e f => (pathOf? e).map fun (x, p) => (x, p ++ [f])
-  | .prim "prod_fst" [e] => (pathOf? e).map fun (x, p) => (x, p ++ ["0"])
-  | .prim "prod_snd" [e] => (pathOf? e).map fun (x, p) => (x, p ++ ["1"])
+  | .prim .prod_fst [e] => (pathOf? e).map fun (x, p) => (x, p ++ ["0"])
+  | .prim .prod_snd [e] => (pathOf? e).map fun (x, p) => (x, p ++ ["1"])
   | _ => none
 
 def unkeep : Expr → Expr
-  | .prim "&keep" [e] => e
+  | .prim .«&keep» [e] => e
   | e => e
 
 mutual
@@ -293,39 +293,39 @@ structure LCtx where
 
 /-- Primitives whose function argument the runtime calls with references
 (`xs.any(|x| …)` gets a `&T`): nothing is cloned to test an element. -/
-def refLamPrims : List String :=
-  ["list_any", "list_all", "list_find", "list_filter", "list_partition", "array_any", "array_all",
-   "array_filter", "map_filter", "map_all", "map_any", "set_filter", "set_all", "set_any",
-   "tmap_filter", "tmap_all", "tmap_any", "tmap_set_filter", "tmap_set_all", "tmap_set_any"]
+def refLamPrims : List IR.Prim :=
+  [.list_any, .list_all, .list_find, .list_filter, .list_partition, .array_any, .array_all,
+   .array_filter, .map_filter, .map_all, .map_any, .set_filter, .set_all, .set_any,
+   (IR.Prim.tmap .filter), (IR.Prim.tmap .all), (IR.Prim.tmap .any), (IR.Prim.tmap .set_filter), (IR.Prim.tmap .set_all), (IR.Prim.tmap .set_any)]
 
 /-- Primitives whose arguments are all printed as owned values, left to right. -/
-def valuePrims : List String :=
-  ["prod_mk", "option_some", "option_some_boxed", "except_ok", "except_error", "list_cons",
-   "array_push", "list_append", "int_of_nat", "stack_push",
-   "nat_max", "nat_min", "map_insert", "map_insert_if_new", "tmap_insert"]
+def valuePrims : List IR.Prim :=
+  [.prod_mk, .option_some, .option_some_boxed, .except_ok, .except_error, .list_cons,
+   .array_push, .list_append, .int_of_nat, .stack_push,
+   .nat_max, .nat_min, .map_insert, .map_insert_if_new, (IR.Prim.tmap .insert)]
 
 /-- Primitives printed as a method of their first argument taken by value
 (`xs.set(&i, x)`): that argument is evaluated first, as an owned value. -/
-def recvPrims : List String :=
-  ["array_set", "array_modify", "array_erase_idx_bang", "array_extract", "list_erase_idx",
-   "list_drop", "list_reverse", "map_insert", "map_insert_if_new", "map_erase", "map_alter",
-   "map_modify", "map_union", "map_inter", "map_diff", "map_insert_many", "set_insert_many",
-   "tmap_insert", "tmap_erase", "string_push", "string_append"]
+def recvPrims : List IR.Prim :=
+  [.array_set, .array_modify, .array_erase_idx_bang, .array_extract, .list_erase_idx,
+   .list_drop, .list_reverse, .map_insert, .map_insert_if_new, .map_erase, .map_alter,
+   .map_modify, .map_union, .map_inter, .map_diff, .map_insert_many, .set_insert_many,
+   (IR.Prim.tmap .insert), (IR.Prim.tmap .erase), .string_push, .string_append]
 
 /-- Primitives whose result is a fresh value that borrows nothing from their
 arguments (`Copy` results, sizes, comparisons). -/
-def finPrims : List String :=
-  ["nat_lt", "nat_le", "nat_eq", "int_lt", "int_le", "int_eq", "string_eq", "string_lt",
-   "char_eq", "char_lt", "char_le", "bool_eq", "enum_eq", "eq", "lt", "le",
-   "n53_eq", "n53_lt", "n53_le", "i53_eq", "i53_lt", "i53_le",
-   "array_size", "list_length", "string_length", "string_utf8_size", "map_size",
-   "tmap_size", "tmap_is_empty", "tmap_contains", "tmap_all", "tmap_any", "tmap_set_all", "tmap_set_any",
-   "list_is_empty", "map_is_empty", "map_contains", "list_contains", "list_elem",
-   "string_contains", "option_is_some", "option_is_none",
+def finPrims : List IR.Prim :=
+  [.nat_lt, .nat_le, .nat_eq, .int_lt, .int_le, .int_eq, .string_eq, .string_lt,
+   .char_eq, .char_lt, .char_le, .bool_eq, .enum_eq,
+   .n53_eq, .n53_lt, .n53_le, .i53_eq, .i53_lt, .i53_le,
+   .array_size, .list_length, .string_length, .string_utf8_size, .map_size,
+   (IR.Prim.tmap .size), (IR.Prim.tmap .is_empty), (IR.Prim.tmap .contains), (IR.Prim.tmap .all), (IR.Prim.tmap .any), (IR.Prim.tmap .set_all), (IR.Prim.tmap .set_any),
+   .list_is_empty, .map_is_empty, .map_contains, .list_contains, .list_elem,
+   .string_contains, .option_is_some, .option_is_none,
    -- arithmetic: a fresh number (`acc.length() + i`)
-   "nat_add", "nat_sub", "nat_mul", "nat_div", "nat_mod", "nat_pow", "nat_shl", "nat_shr",
-   "nat_land", "nat_lor", "nat_xor", "nat_repr",
-   "int_add", "int_sub", "int_mul", "int_div", "int_mod", "int_neg", "int_repr"]
+   .nat_add, .nat_sub, .nat_mul, .nat_div, .nat_mod, .nat_pow, .nat_shl, .nat_shr,
+   .nat_land, .nat_lor, .nat_xor, .nat_repr,
+   .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_neg, .int_repr]
 
 /-- The reads of `e`, in evaluation order. -/
 partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array Occ :=
@@ -344,8 +344,8 @@ partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array 
       let bs := k.borrowed.getD f []
       as.zipIdx.foldl (fun a (e, i) => occs k (!bs.contains i) ic a e) acc
     -- `rt::panic_unless(ok, &msg, value)`: `ok` is a finished `bool`
-    | .prim "panic_unless" [c, m, d] => occs k vc ic (occs k false ic (occs k vc ic acc c) m) d
-    | .prim "panic" [m, d] => occs k vc ic (occs k false ic acc m) d
+    | .prim .panic_unless [c, m, d] => occs k vc ic (occs k false ic (occs k vc ic acc c) m) d
+    | .prim .panic [m, d] => occs k vc ic (occs k false ic acc m) d
     | .prim op as =>
       -- (in any position: its result borrows nothing, `n == xs.length() && …`)
       if finPrims.contains op then
@@ -430,7 +430,7 @@ partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM
   | some (x, _) =>
     let i ← get
     set (i + 1 + ((k.cl[x]?).map (·.size)).getD 0)
-    return if movable k os live i then e else .prim "&keep" [e]
+    return if movable k os live i then e else .prim .«&keep» [e]
   | none => match e with
     | .lambda ps r b =>
       let fv := freeVars ps b
@@ -442,7 +442,7 @@ partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM
       let pinned := if k.refLam then ps.foldl (·.insert ·.1) pinned else pinned
       let k' := { k with pinned, refLam := false }
       let (_, b') := liveBlock k' b {} {}
-      return .prim "&lam" [.lit (.str (",".intercalate (sortStrs pre.toList))), .lambda ps r b']
+      return .prim .«&lam» [.lit (.str (",".intercalate (sortStrs pre.toList))), .lambda ps r b']
     | .call f as => return .call f (← as.mapM (annotE k os live))
     | .prim op as =>
       let k := { k with refLam := false }
@@ -476,7 +476,7 @@ partial def liveStmt (k : LCtx) (st : Stmt) (out loopIn : VSet) : VSet × Stmt :
   | .assign ts =>
     let live := ts.foldl (fun s (n, _) => killVar s n) out
     -- one tuple: `(a, b) = (e1, e2)`
-    let tup := .prim "prod_mk" (ts.map (·.2))
+    let tup := .prim .prod_mk (ts.map (·.2))
     let os := occs k true false #[] tup
     let es : List Expr := Id.run (((ts.map (·.2)).mapM (annotE { k with bases := baseReads {} tup } os live)).run' 0)
     (setUnion live (varsOf os tup), .assign ((ts.map (·.1)).zip es))
@@ -698,14 +698,14 @@ function and used again is cloned (O(n) per call). -/
 
 /-- Arguments of primitives that the printer prints by reference as `&str`
 (`rf`, or a comparison operand, which `&str` and `String` both support). -/
-def refArgs : List (String × Nat) :=
-  [("string_intercalate", 0), ("string_append", 1), ("string_to_list", 0), ("string_to_utf8", 0),
-   ("panic", 0), ("panic_unless", 1), ("string_split_on", 0), ("string_split_on", 1),
-   ("string_contains", 0), ("string_contains", 1), ("string_utf8_size", 0), ("string_get", 0),
-   ("string_is_valid", 0), ("string_prev", 0), ("string_extract", 0), ("string_find", 0),
-   ("string_rev_find", 0), ("string_find_str", 0), ("string_find_str", 1), ("string_replace", 0),
-   ("string_replace", 1), ("string_replace", 2), ("string_length", 0), ("string_eq", 0),
-   ("string_eq", 1)]
+def refArgs : List (IR.Prim × Nat) :=
+  [(.string_intercalate, 0), (.string_append, 1), (.string_to_list, 0), (.string_to_utf8, 0),
+   (.panic, 0), (.panic_unless, 1), (.string_split_on, 0), (.string_split_on, 1),
+   (.string_contains, 0), (.string_contains, 1), (.string_utf8_size, 0), (.string_get, 0),
+   (.string_is_valid, 0), (.string_prev, 0), (.string_extract, 0), (.string_find, 0),
+   (.string_rev_find, 0), (.string_find_str, 0), (.string_find_str, 1), (.string_replace, 0),
+   (.string_replace, 1), (.string_replace, 2), (.string_length, 0), (.string_eq, 0),
+   (.string_eq, 1)]
 
 mutual
 /-- Is every occurrence of `x` in `e` a read by reference, given the
@@ -753,37 +753,37 @@ nothing it did not clone before. (samples/Rust friction 7, clippy's
 
 /-- Argument positions of primitives the printer prints in place or by
 reference (`pl`, `rf`). -/
-def placeArgs : List (String × Nat) :=
-  [("array_all", 0), ("array_all", 2), ("array_all", 3), ("array_any", 0), ("array_any", 2),
-   ("array_any", 3), ("array_erase_idx_bang", 1), ("array_extract", 1), ("array_extract", 2),
-   ("array_filter", 2), ("array_filter", 3), ("array_foldl", 3), ("array_foldl", 4),
-   ("array_get", 0), ("array_get", 1), ("array_get_d", 0), ("array_get_d", 1),
-   ("array_modify", 1), ("array_set", 1), ("array_size", 0), ("char_of_nat", 0),
-   ("i53_of_int", 0), ("int_nat_abs", 0), ("int_repr", 0), ("int_to_nat", 0), ("list_all", 0),
-   ("list_any", 0), ("list_at", 0), ("list_contains", 0), ("list_contains", 1), ("list_done", 0),
-   ("list_dropn", 0), ("list_erase_idx", 1), ("list_find", 1), ("list_head", 0),
-   ("list_head_d", 0), ("list_is_empty", 0), ("list_last", 0), ("list_length", 0),
-   ("list_range", 0), ("list_replicate", 0), ("list_sum", 0), ("list_take", 0),
-   ("list_zip_idx", 1), ("map_all", 0), ("map_any", 0), ("map_contains", 0), ("map_contains", 1),
-   ("map_diff", 1), ("map_erase", 1), ("map_get", 0), ("map_get", 1), ("map_get_d", 0),
-   ("map_get_d", 1), ("map_get_present", 0), ("map_get_present", 1), ("map_inter", 1),
-   ("map_is_empty", 0), ("map_keys", 0), ("map_size", 0), ("map_to_list", 0), ("map_union", 1),
-   ("map_values", 0), ("n53_of_nat", 0), ("nat_pow", 1), ("nat_repr", 0), ("option_is_none", 0),
-   ("option_is_some", 0), ("set_all", 0), ("set_any", 0), ("set_eq", 0), ("set_eq", 1),
-   ("tmap_contains", 0), ("tmap_contains", 1), ("tmap_get", 0), ("tmap_get", 1), ("tmap_get_d", 0),
-   ("tmap_get_d", 1), ("tmap_erase", 1), ("tmap_keys", 0), ("tmap_to_list", 0), ("tmap_values", 0),
-   ("tmap_min_key", 0), ("tmap_max_key", 0), ("tmap_size", 0), ("tmap_is_empty", 0),
-   ("tmap_all", 0), ("tmap_any", 0), ("tmap_set_all", 0), ("tmap_set_any", 0)]
+def placeArgs : List (IR.Prim × Nat) :=
+  [(.array_all, 0), (.array_all, 2), (.array_all, 3), (.array_any, 0), (.array_any, 2),
+   (.array_any, 3), (.array_erase_idx_bang, 1), (.array_extract, 1), (.array_extract, 2),
+   (.array_filter, 2), (.array_filter, 3), (.array_foldl, 3), (.array_foldl, 4),
+   (.array_get, 0), (.array_get, 1), (.array_get_d, 0), (.array_get_d, 1),
+   (.array_modify, 1), (.array_set, 1), (.array_size, 0), (.char_of_nat, 0),
+   (.i53_of_int, 0), (.int_nat_abs, 0), (.int_repr, 0), (.int_to_nat, 0), (.list_all, 0),
+   (.list_any, 0), (.list_at, 0), (.list_contains, 0), (.list_contains, 1), (.list_done, 0),
+   (.list_dropn, 0), (.list_erase_idx, 1), (.list_find, 1), (.list_head, 0),
+   (.list_head_d, 0), (.list_is_empty, 0), (.list_last, 0), (.list_length, 0),
+   (.list_range, 0), (.list_replicate, 0), (.list_sum, 0), (.list_take, 0),
+   (.list_zip_idx, 1), (.map_all, 0), (.map_any, 0), (.map_contains, 0), (.map_contains, 1),
+   (.map_diff, 1), (.map_erase, 1), (.map_get, 0), (.map_get, 1), (.map_get_d, 0),
+   (.map_get_d, 1), (.map_get_present, 0), (.map_get_present, 1), (.map_inter, 1),
+   (.map_is_empty, 0), (.map_keys, 0), (.map_size, 0), (.map_to_list, 0), (.map_union, 1),
+   (.map_values, 0), (.n53_of_nat, 0), (.nat_pow, 1), (.nat_repr, 0), (.option_is_none, 0),
+   (.option_is_some, 0), (.set_all, 0), (.set_any, 0), (.set_eq, 0), (.set_eq, 1),
+   ((IR.Prim.tmap .contains), 0), ((IR.Prim.tmap .contains), 1), ((IR.Prim.tmap .get), 0), ((IR.Prim.tmap .get), 1), ((IR.Prim.tmap .get_d), 0),
+   ((IR.Prim.tmap .get_d), 1), ((IR.Prim.tmap .erase), 1), ((IR.Prim.tmap .keys), 0), ((IR.Prim.tmap .to_list), 0), ((IR.Prim.tmap .values), 0),
+   ((IR.Prim.tmap .min_key), 0), ((IR.Prim.tmap .max_key), 0), ((IR.Prim.tmap .size), 0), ((IR.Prim.tmap .is_empty), 0),
+   ((IR.Prim.tmap .all), 0), ((IR.Prim.tmap .any), 0), ((IR.Prim.tmap .set_all), 0), ((IR.Prim.tmap .set_any), 0)]
 
 /-- Primitives whose closure argument is printed as a plain closure the
 runtime calls in place (`fnArg`): it borrows what it captures. -/
-def fnArgPrims : List String :=
-  ["array_all", "array_any", "array_filter", "array_foldl", "array_modify", "list_all", "list_any",
-   "list_filter", "list_filter_map", "list_find", "list_foldl", "list_foldr", "list_map",
-   "list_map_idx", "list_merge_sort", "list_partition", "list_zip_with", "map_all", "map_alter",
-   "map_any", "map_filter", "map_modify", "option_map", "set_all", "set_any", "set_filter",
-   "tmap_foldl", "tmap_set_foldl", "tmap_filter", "tmap_set_filter", "tmap_all", "tmap_any",
-   "tmap_set_all", "tmap_set_any", "string_find", "string_rev_find"]
+def fnArgPrims : List IR.Prim :=
+  [.array_all, .array_any, .array_filter, .array_foldl, .array_modify, .list_all, .list_any,
+   .list_filter, .list_filter_map, .list_find, .list_foldl, .list_foldr, .list_map,
+   .list_map_idx, .list_merge_sort, .list_partition, .list_zip_with, .map_all, .map_alter,
+   .map_any, .map_filter, .map_modify, .option_map, .set_all, .set_any, .set_filter,
+   (IR.Prim.tmap .foldl), (IR.Prim.tmap .set_foldl), (IR.Prim.tmap .filter), (IR.Prim.tmap .set_filter), (IR.Prim.tmap .all), (IR.Prim.tmap .any),
+   (IR.Prim.tmap .set_all), (IR.Prim.tmap .set_any), .string_find, .string_rev_find]
 
 mutual
 /-- Does every read of `x` in `e` leave its value in place? `val`: `e` is
@@ -1146,12 +1146,7 @@ partial def isCopy : Ty → PM Bool
   | _ => return false
 
 /-- `uint<bits>_<name>`. -/
-def uintOp? (op : String) : Option (Nat × String) := do
-  if !op.startsWith "uint" then none
-  let rest := (op.drop 4).toString
-  match rest.splitOn "_" with
-  | b :: n => (·, "_".intercalate n) <$> b.toNat?
-  | _ => none
+def uintOp? (op : IR.Prim) : Option (Nat × String) := Common.uintOp? op
 
 mutual
 partial def typeOf (e : Expr) : PM (Option Ty) := do
@@ -1181,7 +1176,7 @@ partial def typeOf (e : Expr) : PM (Option Ty) := do
   | .lambda ps r _ => return some (.fn (ps.map (·.2)) r)
   | .prim op as => primTy op as
 
-partial def primTy (op : String) (as : List Expr) : PM (Option Ty) := do
+partial def primTy (op : IR.Prim) (as : List Expr) : PM (Option Ty) := do
   match Common.constPrimTy op with
   | some t => return some t
   | none =>
@@ -1219,7 +1214,7 @@ partial def containsFn (seen : List Name) : Ty → PM Bool
 def paren (p min : Nat) (s : String) : String := if p < min then s!"({s})" else s
 
 def isLit : Expr → Bool
-  | .lit _ | .prim "int_of_nat" [.lit _] => true
+  | .lit _ | .prim .int_of_nat [.lit _] => true
   | _ => false
 
 /-- Bodies that are a single value (no statements before it). -/
@@ -1231,8 +1226,8 @@ def singleValue? (b : List Stmt) (m : BMode) : Option (List (String × Expr)) :=
 
 /-- `let x = e` needs a type when nothing else determines it. -/
 def needsAnnot : Expr → Bool
-  | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "tmap_empty" _
-  | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ | .prim "stack_new" _ => true
+  | .prim .list_nil _ | .prim .array_empty _ | .prim .map_empty _ | .prim (IR.Prim.tmap .empty) _
+  | .prim .option_none _ | .prim .except_ok _ | .prim .except_error _ | .prim .stack_new _ => true
   | _ => false
 
 mutual
@@ -1264,7 +1259,7 @@ partial def pathStrB (e : Expr) : PM (String × Bool) := do
 
 partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) := do
   match e with
-  | .prim "&keep" [p] =>
+  | .prim .«&keep» [p] =>
     let s ← pathStr p
     let copy ← match ← typeOf p with
       | some t => isCopy t
@@ -1282,7 +1277,7 @@ partial def useP (e : Expr) (m : Mode) (exp : Option Ty) : PM (String × Nat) :=
     | .place | .cmp => return (s, 19)
     | .ref => return if (← isRefParam p) then (s, 19) else (s!"&{s}", 17)
   | .lit l => litP l m exp
-  | .prim "int_of_nat" [.lit (.nat n)] => litP (.nat n) m (some .int)
+  | .prim .int_of_nat [.lit (.nat n)] => litP (.nat n) m (some .int)
   | _ =>
     if (pathOf? e).isSome then
       let (s, arc) ← pathStrB e
@@ -1362,7 +1357,7 @@ partial def exprP (e : Expr) (exp : Option Ty) : PM (String × Nat) := do
   | .apply f as => applyP f as
   | .field b f => return (s!"{← pl b}.{member f}", 19)
   | .construct t c fs => constructP t c fs exp
-  | .prim "&lam" [.lit (.str pre), .lambda ps r b] => arcLambda ps r b pre false
+  | .prim .«&lam» [.lit (.str pre), .lambda ps r b] => arcLambda ps r b pre false
   | .lambda ps r b => arcLambda ps r b "" false
   | .prim op as => primP op as exp
   | _ => useP e .val exp
@@ -1370,7 +1365,7 @@ partial def exprP (e : Expr) (exp : Option Ty) : PM (String × Nat) := do
 /-- A call argument of (declared) type `t`. -/
 partial def argStr (a : Expr) (t : Option Ty) : PM String := do
   match a with
-  | .prim "&lam" [.lit (.str pre), .lambda ps r b] =>
+  | .prim .«&lam» [.lit (.str pre), .lambda ps r b] =>
     let cast := match t with | some t => hasVar t | none => true
     let (s, p) ← arcLambda ps r b pre cast
     return paren p 1 s
@@ -1384,7 +1379,7 @@ partial def elemStr (a : Expr) (t : Option Ty) : PM String := do
   | .lit (.nat n), some (.uint bits) => return s!"{n}_u{bits}"
   -- a closure: cast to `Arc<dyn Fn>`, or the collection's element type is
   -- inferred from it (`List::new().push(Arc::new(…))`, `#[fun _ => 100]`)
-  | .prim "&lam" [.lit (.str pre), .lambda ps r b], _ =>
+  | .prim .«&lam» [.lit (.str pre), .lambda ps r b], _ =>
     let (s, p) ← arcLambda ps r b pre true
     return paren p 1 s
   | .lambda ps r b, _ =>
@@ -1407,7 +1402,7 @@ partial def callP (f : Name) (as : List Expr) (exp : Option Ty := none) : PM (St
       -- collections) has no type rustc could infer, and none the function
       -- can observe: instantiate it at `()` (`f::<_, ()>(None)`).
       let emptyArg : Expr → Bool
-        | .prim "option_none" [] | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" [] | .prim "tmap_empty" _ => true
+        | .prim .option_none [] | .prim .list_nil _ | .prim .array_empty _ | .prim .map_empty [] | .prim (IR.Prim.tmap .empty) _ => true
         | _ => false
       let mentions (v : String) (t : Ty) : Bool := subst [(v, .unit)] t != t
       let free := d.typeParams.filter fun v =>
@@ -1442,7 +1437,7 @@ partial def applyP (f : Expr) (as : List Expr) : PM (String × Nat) := do
 (a read of `x…` not wrapped in `&keep`). -/
 partial def movesFrom (x : String) (e : Expr) : Bool :=
   match e with
-  | .prim "&keep" [_] | .prim "&lam" _ => false
+  | .prim .«&keep» [_] | .prim .«&lam» _ => false
   | _ => match pathOf? e with
     | some (y, _) => y == x
     | none => match e with
@@ -1512,7 +1507,7 @@ partial def constructP (t : Name) (c : String) (fs : List (String × Expr)) (exp
         -- the base can move only if every non-`Copy` copied field could
         let clean ← copied.allM fun (_, e) => do
           match e with
-          | .prim "&keep" [p] => match ← typeOf p with
+          | .prim .«&keep» [p] => match ← typeOf p with
             | some ty => isCopy ty
             | none => pure false
           | _ => pure true
@@ -1523,7 +1518,7 @@ partial def constructP (t : Name) (c : String) (fs : List (String × Expr)) (exp
         if !clean && rest.any (fun (_, e) => movesFrom x e) then
           let explicit ← copied.filterM fun (_, e) => do
             match e with
-            | .prim "&keep" [p] => match ← typeOf p with
+            | .prim .«&keep» [p] => match ← typeOf p with
               | some ty => return !(← isCopy ty)
               | none => return true
             | _ => return false
@@ -1568,7 +1563,7 @@ partial def lambdaBody (r : Ty) (b : List Stmt) : PM String := withReader ({ · 
   match b with
   -- a closure returning a closure (`fun a => fun b => …`): its return type
   -- is inferred, as `Arc<{closure}>`, unless the inner one is cast
-  | [.return_ (.prim "&lam" [.lit (.str pre), .lambda ps r' b'])] => return (← arcLambda ps r' b' pre true).1
+  | [.return_ (.prim .«&lam» [.lit (.str pre), .lambda ps r' b'])] => return (← arcLambda ps r' b' pre true).1
   | [.return_ (.lambda ps r' b')] => return (← arcLambda ps r' b' "" true).1
   | [.return_ e] => v e r 0
   | _ =>
@@ -1578,7 +1573,7 @@ partial def lambdaBody (r : Ty) (b : List Stmt) : PM String := withReader ({ · 
 /-- `fun x => x`. -/
 partial def isIdLam (f : Expr) : Bool :=
   match f with
-  | .prim "&lam" [_, .lambda [(x, _)] _ [.return_ e]] | .lambda [(x, _)] _ [.return_ e] =>
+  | .prim .«&lam» [_, .lambda [(x, _)] _ [.return_ e]] | .lambda [(x, _)] _ [.return_ e] =>
     match unkeep e with
     | .var y => x == y
     | _ => false
@@ -1588,7 +1583,7 @@ partial def isIdLam (f : Expr) : Bool :=
 that borrows what it captures. -/
 partial def fnArg (f : Expr) (lend : Bool := false) : PM String := do
   match f with
-  | .prim "&lam" [_, .lambda ps r b] | .lambda ps r b =>
+  | .prim .«&lam» [_, .lambda ps r b] | .lambda ps r b =>
     match ← (if lend then pure none else etaP ps b) with
     | some (.call g _) => useSymbol g
     | some f => return s!"&*{← pl f 17}"
@@ -1664,8 +1659,8 @@ partial def cmpOp (o : String) (t : Option Ty) (a b : Expr) : PM (String × Nat)
     | .lit (.nat n) => if n < 2 ^ 64 then some n else none
     | _ => none
   let asU64 (e : Expr) : Option (Option Nat × Expr) := match e with
-    | .prim "char_to_nat" [x] => some (none, x)
-    | .prim op [x] => [8, 16, 32, 64].find? (op == s!"uint{·}_to_nat") |>.map (fun b => (some b, x))
+    | .prim .char_to_nat [x] => some (none, x)
+    | .prim op [x] => [8, 16, 32, 64].find? (op.name == s!"uint{·}_to_nat") |>.map (fun b => (some b, x))
     | _ => none
   match asU64 a, asU64 b with
   -- (past `u64`, the runtime compares a `u64` with the `Nat` literal)
@@ -1687,10 +1682,10 @@ partial def cmpOp (o : String) (t : Option Ty) (a b : Expr) : PM (String × Nat)
       return (s!"{l} {o} {r}", 9)
   | _, _ => pure ()
   match a, b with
-  | .prim "uint64_to_nat" [x], _ =>
-    if !isLit b && !(b matches .prim "uint64_to_nat" _) then
+  | .prim (.uint 64 "to_nat") [x], _ =>
+    if !isLit b && !(b matches .prim (.uint 64 "to_nat") _) then
       return (s!"{← v x (some (.uint 64)) 10} {o} {← useE b .cmp t 10}", 9)
-  | _, .prim "uint64_to_nat" [y] =>
+  | _, .prim (.uint 64 "to_nat") [y] =>
     if !isLit a then
       return (s!"{← useE a .cmp t 10} {o} {← v y (some (.uint 64)) 10}", 9)
   | _, _ => pure ()
@@ -1825,7 +1820,7 @@ partial def elemTy (xs : Expr) : PM (Option Ty) := do
   | some (.list t) | some (.array t) => return some t
   | _ => return none
 
-partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String × Nat) := do
+partial def primP (op : IR.Prim) (as : List Expr) (exp : Option Ty) : PM (String × Nat) := do
   if let some (bits, name) := uintOp? op then
     if let some r ← uintPrim bits name as then return r
   -- the signed fixed-width primitives (`Common.sintOpAny?` gives both the
@@ -1837,225 +1832,225 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     | some (.list t) | some (.array t) => pure (some t)
     | _ => pure none
   match op, as with
-  | "&keep", [p] => useP (.prim "&keep" [p]) .val exp
-  | "nat_add", [a, b] => arith "+" 14 .nat a b
-  | "nat_sub", [a, b] => arith "-" 14 .nat a b
-  | "nat_mul", [a, b] => arith "*" 15 .nat a b
-  | "nat_div", [a, b] => arith "/" 15 .nat a b
-  | "nat_mod", [a, b] => arith "%" 15 .nat a b
-  | "nat_shr", [a, b] => arith ">>" 13 .nat a b
-  | "nat_land", [a, b] => arith "&" 12 .nat a b
-  | "nat_xor", [a, b] => arith "^" 11 .nat a b
-  | "nat_lor", [a, b] => arith "|" 10 .nat a b
-  | "nat_pow", [a, b] => return (s!"{← v a Ty.nat 19}.pow({← rf b (some .nat)})", 19)
-  | "nat_shl", [a, b] => arith "<<" 13 .nat a b
-  | "nat_eq", [a, b] => cmpOp "==" (some .nat) a b
-  | "nat_lt", [a, b] => cmpOp "<" (some .nat) a b
-  | "nat_le", [a, b] => cmpOp "<=" (some .nat) a b
-  | "nat_max", [a, b] => return (s!"{← v a Ty.nat 19}.max({← v b Ty.nat})", 19)
-  | "nat_min", [a, b] => return (s!"{← v a Ty.nat 19}.min({← v b Ty.nat})", 19)
-  | "nat_repr", [n] | "int_repr", [n] => return (s!"{← pl n}.to_string()", 19)
-  | "string_intercalate", [sep, xs] => do
+  | .«&keep», [p] => useP (.prim .«&keep» [p]) .val exp
+  | .nat_add, [a, b] => arith "+" 14 .nat a b
+  | .nat_sub, [a, b] => arith "-" 14 .nat a b
+  | .nat_mul, [a, b] => arith "*" 15 .nat a b
+  | .nat_div, [a, b] => arith "/" 15 .nat a b
+  | .nat_mod, [a, b] => arith "%" 15 .nat a b
+  | .nat_shr, [a, b] => arith ">>" 13 .nat a b
+  | .nat_land, [a, b] => arith "&" 12 .nat a b
+  | .nat_xor, [a, b] => arith "^" 11 .nat a b
+  | .nat_lor, [a, b] => arith "|" 10 .nat a b
+  | .nat_pow, [a, b] => return (s!"{← v a Ty.nat 19}.pow({← rf b (some .nat)})", 19)
+  | .nat_shl, [a, b] => arith "<<" 13 .nat a b
+  | .nat_eq, [a, b] => cmpOp "==" (some .nat) a b
+  | .nat_lt, [a, b] => cmpOp "<" (some .nat) a b
+  | .nat_le, [a, b] => cmpOp "<=" (some .nat) a b
+  | .nat_max, [a, b] => return (s!"{← v a Ty.nat 19}.max({← v b Ty.nat})", 19)
+  | .nat_min, [a, b] => return (s!"{← v a Ty.nat 19}.min({← v b Ty.nat})", 19)
+  | .nat_repr, [n] | .int_repr, [n] => return (s!"{← pl n}.to_string()", 19)
+  | .string_intercalate, [sep, xs] => do
     let _ ← useRt "self"
     return (s!"rt::str_intercalate({← rf sep}, {← rf xs})", 19)
-  | "int_add", [a, b] => arith "+" 14 .int a b
-  | "int_sub", [a, b] => arith "-" 14 .int a b
-  | "int_mul", [a, b] => arith "*" 15 .int a b
-  | "int_div", [a, b] => arith "/" 15 .int a b
-  | "int_mod", [a, b] => arith "%" 15 .int a b
-  | "int_eq", [a, b] => cmpOp "==" (some .int) a b
-  | "int_lt", [a, b] => cmpOp "<" (some .int) a b
-  | "int_le", [a, b] => cmpOp "<=" (some .int) a b
-  | "int_neg", [.prim "int_of_nat" [.lit (.nat n)]] =>
+  | .int_add, [a, b] => arith "+" 14 .int a b
+  | .int_sub, [a, b] => arith "-" 14 .int a b
+  | .int_mul, [a, b] => arith "*" 15 .int a b
+  | .int_div, [a, b] => arith "/" 15 .int a b
+  | .int_mod, [a, b] => arith "%" 15 .int a b
+  | .int_eq, [a, b] => cmpOp "==" (some .int) a b
+  | .int_lt, [a, b] => cmpOp "<" (some .int) a b
+  | .int_le, [a, b] => cmpOp "<=" (some .int) a b
+  | .int_neg, [.prim .int_of_nat [.lit (.nat n)]] =>
     if n < 2 ^ 63 then return (s!"{← useRt "Int"}::from(-{n})", 19)
-    return (s!"-{← v (.prim "int_of_nat" [.lit (.nat n)]) Ty.int 17}", 17)
-  | "int_neg", [a] =>
+    return (s!"-{← v (.prim .int_of_nat [.lit (.nat n)]) Ty.int 17}", 17)
+  | .int_neg, [a] =>
     -- `-(-a)`, not `--a` (clippy's `double_neg`)
     let s ← useE a .opnd Ty.int 17
     return (s!"-{if s.startsWith "-" then s!"({s})" else s}", 17)
-  | "int_of_nat", [a] => return (s!"{← useRt "Int"}::from({← v a Ty.nat})", 19)
-  | "int_to_nat", [a] => return (s!"{← pl a}.to_nat()", 19)
-  | "int_nat_abs", [a] => return (s!"{← pl a}.nat_abs()", 19)
-  | "float_add", [a, b] => do
+  | .int_of_nat, [a] => return (s!"{← useRt "Int"}::from({← v a Ty.nat})", 19)
+  | .int_to_nat, [a] => return (s!"{← pl a}.to_nat()", 19)
+  | .int_nat_abs, [a] => return (s!"{← pl a}.nat_abs()", 19)
+  | (IR.Prim.float .add), [a, b] => do
     let _ ← useRt "self"
     return (s!"rt::float_add({← v a Ty.float}, {← v b Ty.float})", 19)
-  | "float_sub", [a, b] => do
+  | (IR.Prim.float .sub), [a, b] => do
     let _ ← useRt "self"
     return (s!"rt::float_sub({← v a Ty.float}, {← v b Ty.float})", 19)
-  | "float_mul", [a, b] => do
+  | (IR.Prim.float .mul), [a, b] => do
     let _ ← useRt "self"
     return (s!"rt::float_mul({← v a Ty.float}, {← v b Ty.float})", 19)
-  | "float_div", [a, b] => do
+  | (IR.Prim.float .div), [a, b] => do
     let _ ← useRt "self"
     return (s!"rt::float_div({← v a Ty.float}, {← v b Ty.float})", 19)
-  | "float_eq", [a, b] => cmpOp "==" (some .float) a b
-  | "float_lt", [a, b] => cmpOp "<" (some .float) a b
-  | "float_le", [a, b] => cmpOp "<=" (some .float) a b
-  | "float_neg", [a] => do
+  | (IR.Prim.float .eq), [a, b] => cmpOp "==" (some .float) a b
+  | (IR.Prim.float .lt), [a, b] => cmpOp "<" (some .float) a b
+  | (IR.Prim.float .le), [a, b] => cmpOp "<=" (some .float) a b
+  | (IR.Prim.float .neg), [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_neg({← v a Ty.float})", 19)
   -- a NaN result must be Lean's one canonical NaN: the host's methods would
   -- keep a NaN operand's payload on some platforms (Lean's all give 0x7ff8…)
-  | "float_floor", [a] => do
+  | (IR.Prim.float .floor), [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_floor({← v a Ty.float})", 19)
-  | "float_ceil", [a] => do
+  | (IR.Prim.float .ceil), [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_ceil({← v a Ty.float})", 19)
-  | "float_round", [a] => do
+  | (IR.Prim.float .round), [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_round({← v a Ty.float})", 19)
-  | "float_abs", [a] => do
+  | (IR.Prim.float .abs), [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_abs({← v a Ty.float})", 19)
-  | "float_sqrt", [a] => do
+  | (IR.Prim.float .sqrt), [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_sqrt({← v a Ty.float})", 19)
-  | "float_min", [a, b] => do
+  | (IR.Prim.float .min), [a, b] => do
     let _ ← useRt "self"
     return (s!"rt::float_min({← v a Ty.float}, {← v b Ty.float})", 19)
-  | "float_max", [a, b] => do
+  | (IR.Prim.float .max), [a, b] => do
     let _ ← useRt "self"
     return (s!"rt::float_max({← v a Ty.float}, {← v b Ty.float})", 19)
-  | "float_is_nan", [a] => return (s!"{← v a Ty.float}.is_nan()", 19)
-  | "float_is_inf", [a] => return (s!"{← v a Ty.float}.is_infinite()", 19)
-  | "float_is_finite", [a] => return (s!"{← v a Ty.float}.is_finite()", 19)
-  | "float_pow", [a, b] => do
+  | (IR.Prim.float .is_nan), [a] => return (s!"{← v a Ty.float}.is_nan()", 19)
+  | (IR.Prim.float .is_inf), [a] => return (s!"{← v a Ty.float}.is_infinite()", 19)
+  | (IR.Prim.float .is_finite), [a] => return (s!"{← v a Ty.float}.is_finite()", 19)
+  | (IR.Prim.float .pow), [a, b] => do
     let _ ← useRt "self"
     return (s!"rt::float_pow({← v a Ty.float}, {← v b Ty.float})", 19)
-  | "float_to_string", [a] => do
+  | (IR.Prim.float .to_string), [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_to_string({← v a Ty.float})", 19)
-  | "float_to_bits", [a] => return (s!"{← v a Ty.float}.to_bits()", 19)
-  | "float_of_bits", [a] => do
+  | (IR.Prim.float .to_bits), [a] => return (s!"{← v a Ty.float}.to_bits()", 19)
+  | (IR.Prim.float .of_bits), [a] => do
     let _ ← useRt "self"
     return (s!"rt::float_of_bits({← v a (some (.uint 64))})", 19)
-  | "float_of_nat", [n] => do
+  | (IR.Prim.float .of_nat), [n] => do
     let _ ← useRt "self"
     return (s!"rt::float_of_nat({← v n Ty.nat})", 19)
-  | "float_of_int", [n] => do
+  | (IR.Prim.float .of_int), [n] => do
     let _ ← useRt "self"
     return (s!"rt::float_of_int({← v n Ty.int})", 19)
-  | "float_from_uint64", [n] => return (s!"{← v n (some (.uint 64))} as f64", 19)
-  | "float_from_uint32", [n] => return (s!"{← v n (some (.uint 32))} as f64", 19)
-  | "float_from_uint16", [n] => return (s!"{← v n (some (.uint 16))} as f64", 19)
-  | "float_from_uint8", [n] => return (s!"{← v n (some (.uint 8))} as f64", 19)
-  | "float_to_uint64", [x] => return (s!"{← v x Ty.float} as u64", 19)
-  | "float_to_uint32", [x] => return (s!"{← v x Ty.float} as u32", 19)
-  | "float_to_uint16", [x] => return (s!"{← v x Ty.float} as u16", 19)
-  | "float_to_uint8", [x] => return (s!"{← v x Ty.float} as u8", 19)
-  | "float_to_int8", [x] => return (s!"{← v x Ty.float} as i8", 19)
-  | "float_to_int16", [x] => return (s!"{← v x Ty.float} as i16", 19)
-  | "float_to_int32", [x] => return (s!"{← v x Ty.float} as i32", 19)
-  | "float_to_int64", [x] => return (s!"{← v x Ty.float} as i64", 19)
-  | "float_from_int8", [n] => return (s!"crate::rt::float_from_int8({← v n (some (.sint 8))})", 19)
-  | "float_from_int16", [n] => return (s!"crate::rt::float_from_int16({← v n (some (.sint 16))})", 19)
-  | "float_from_int32", [n] => return (s!"crate::rt::float_from_int32({← v n (some (.sint 32))})", 19)
-  | "float_from_int64", [n] => return (s!"crate::rt::float_from_int64({← v n (some (.sint 64))})", 19)
-  | "float_of_scientific", [m, s, e] => do
+  | (IR.Prim.float .from_uint64), [n] => return (s!"{← v n (some (.uint 64))} as f64", 19)
+  | (IR.Prim.float .from_uint32), [n] => return (s!"{← v n (some (.uint 32))} as f64", 19)
+  | (IR.Prim.float .from_uint16), [n] => return (s!"{← v n (some (.uint 16))} as f64", 19)
+  | (IR.Prim.float .from_uint8), [n] => return (s!"{← v n (some (.uint 8))} as f64", 19)
+  | (IR.Prim.float .to_uint64), [x] => return (s!"{← v x Ty.float} as u64", 19)
+  | (IR.Prim.float .to_uint32), [x] => return (s!"{← v x Ty.float} as u32", 19)
+  | (IR.Prim.float .to_uint16), [x] => return (s!"{← v x Ty.float} as u16", 19)
+  | (IR.Prim.float .to_uint8), [x] => return (s!"{← v x Ty.float} as u8", 19)
+  | (IR.Prim.float .to_int8), [x] => return (s!"{← v x Ty.float} as i8", 19)
+  | (IR.Prim.float .to_int16), [x] => return (s!"{← v x Ty.float} as i16", 19)
+  | (IR.Prim.float .to_int32), [x] => return (s!"{← v x Ty.float} as i32", 19)
+  | (IR.Prim.float .to_int64), [x] => return (s!"{← v x Ty.float} as i64", 19)
+  | (IR.Prim.float .from_int8), [n] => return (s!"crate::rt::float_from_int8({← v n (some (.sint 8))})", 19)
+  | (IR.Prim.float .from_int16), [n] => return (s!"crate::rt::float_from_int16({← v n (some (.sint 16))})", 19)
+  | (IR.Prim.float .from_int32), [n] => return (s!"crate::rt::float_from_int32({← v n (some (.sint 32))})", 19)
+  | (IR.Prim.float .from_int64), [n] => return (s!"crate::rt::float_from_int64({← v n (some (.sint 64))})", 19)
+  | (IR.Prim.float .of_scientific), [m, s, e] => do
     let _ ← useRt "self"
     return (s!"rt::float_of_scientific(&{← v m Ty.nat}, {← v s Ty.bool}, &{← v e Ty.nat})", 19)
-  | "string_append", [a, b] =>
+  | .string_append, [a, b] =>
     let r ← match b with
       | .lit (.str s) => pure (strLit s)
       | _ => useE b .ref (some .string) 15
     return (s!"{← v a Ty.string 14} + {r}", 14)
   -- clippy's `comparison_to_empty`
-  | "string_eq", [a, .lit (.str "")] | "string_eq", [.lit (.str ""), a] =>
+  | .string_eq, [a, .lit (.str "")] | .string_eq, [.lit (.str ""), a] =>
     return (s!"{← pl a}.is_empty()", 19)
-  | "string_eq", [a, b] => cmpOp "==" (some .string) a b
-  | "string_lt", [a, b] => cmpOp "<" (some .string) a b
-  | "char_eq", [a, b] => cmpOp "==" (some .char) a b
-  | "char_lt", [a, b] => cmpOp "<" (some .char) a b
-  | "char_le", [a, b] => cmpOp "<=" (some .char) a b
-  | "char_of_nat", [n] => do
+  | .string_eq, [a, b] => cmpOp "==" (some .string) a b
+  | .string_lt, [a, b] => cmpOp "<" (some .string) a b
+  | .char_eq, [a, b] => cmpOp "==" (some .char) a b
+  | .char_lt, [a, b] => cmpOp "<" (some .char) a b
+  | .char_le, [a, b] => cmpOp "<=" (some .char) a b
+  | .char_of_nat, [n] => do
     let _ ← useRt "self"
     return (s!"rt::char_of_nat({← rf n})", 19)
-  | "char_to_nat", [c] => return (s!"{← useRt "Nat"}::from(u64::from({← v c Ty.char}))", 19)
-  | "char_val", [c] => return (s!"u32::from({← v c Ty.char})", 19)
-  | "string_to_list", [s] => do
+  | .char_to_nat, [c] => return (s!"{← useRt "Nat"}::from(u64::from({← v c Ty.char}))", 19)
+  | .char_val, [c] => return (s!"u32::from({← v c Ty.char})", 19)
+  | .string_to_list, [s] => do
     let _ ← useRt "self"
     return (s!"rt::str_chars({← rf s})", 19)
-  | "string_to_utf8", [s] => do
+  | .string_to_utf8, [s] => do
     let _ ← useRt "self"
     return (s!"rt::str_utf8({← rf s})", 19)
-  | "string_of_list", [cs] => return (s!"{← pl cs}.iter().collect::<String>()", 19)
-  | "string_push", [s, c] => do
+  | .string_of_list, [cs] => return (s!"{← pl cs}.iter().collect::<String>()", 19)
+  | .string_push, [s, c] => do
     let _ ← useRt "self"
     return (s!"rt::str_push({← v s Ty.string}, {← v c Ty.char})", 19)
-  | "string_singleton", [c] => return (s!"{← v c Ty.char 19}.to_string()", 19)
-  | "panic", [m, d] => do
+  | .string_singleton, [c] => return (s!"{← v c Ty.char 19}.to_string()", 19)
+  | .panic, [m, d] => do
     let _ ← useRt "self"
     return (s!"rt::panic({← rf m}, {← v d exp})", 19)
-  | "panic_unless", [c, m, d] => do
+  | .panic_unless, [c, m, d] => do
     let _ ← useRt "self"
     return (s!"rt::panic_unless({← v c Ty.bool}, {← rf m}, {← v d exp})", 19)
-  | "string_split_on", [s, sep] => do
+  | .string_split_on, [s, sep] => do
     let _ ← useRt "self"
     return (s!"rt::str_split_on({← rf s}, {← rf sep})", 19)
-  | "string_contains", [s, p] => do
+  | .string_contains, [s, p] => do
     let _ ← useRt "self"
     return (s!"rt::str_contains({← rf s}, {← rf p})", 19)
-  | "string_utf8_size", [s] => do
+  | .string_utf8_size, [s] => do
     let _ ← useRt "self"
     return (s!"rt::str_utf8_size({← rf s})", 19)
-  | "string_get", [s, p] => do
+  | .string_get, [s, p] => do
     let _ ← useRt "self"
     return (s!"rt::str_get({← rf s}, {← rf p Ty.nat})", 19)
-  | "string_is_valid", [s, p] => do
+  | .string_is_valid, [s, p] => do
     let _ ← useRt "self"
     return (s!"rt::str_is_valid({← rf s}, {← rf p Ty.nat})", 19)
-  | "string_prev", [s, p] => do
+  | .string_prev, [s, p] => do
     let _ ← useRt "self"
     return (s!"rt::str_prev({← rf s}, {← rf p Ty.nat})", 19)
-  | "string_extract", [s, b, e] => do
+  | .string_extract, [s, b, e] => do
     let _ ← useRt "self"
     return (s!"rt::str_extract({← rf s}, {← rf b Ty.nat}, {← rf e Ty.nat})", 19)
-  | "string_find", [s, p, q] | "string_rev_find", [s, p, q] => do
+  | .string_find, [s, p, q] | .string_rev_find, [s, p, q] => do
     let _ ← useRt "self"
-    let f := if op == "string_find" then "str_find" else "str_rev_find"
+    let f := if op == .string_find then "str_find" else "str_rev_find"
     let g ← fnArg p
     let g := if g.startsWith "&" then g else "&" ++ g
     return (s!"rt::{f}({← rf s}, {g}, {← rf q Ty.nat})", 19)
-  | "string_find_str", [s, p, q] => do
+  | .string_find_str, [s, p, q] => do
     let _ ← useRt "self"
     return (s!"rt::str_find_str({← rf s}, {← rf p}, {← rf q Ty.nat})", 19)
-  | "string_replace", [s, p, r] => do
+  | .string_replace, [s, p, r] => do
     let _ ← useRt "self"
     return (s!"rt::str_replace({← rf s}, {← rf p}, {← rf r})", 19)
-  | "string_length", [s] => do
+  | .string_length, [s] => do
     let _ ← useRt "self"
     return (s!"rt::str_length({← rf s})", 19)
-  | "bool_and", [a, b] => return (s!"{← v a Ty.bool 8} && {← v b Ty.bool 9}", 8)
-  | "bool_or", [a, b] => return (s!"{← v a Ty.bool 7} || {← v b Ty.bool 8}", 7)
-  | "bool_eq", [a, b] => cmpOp "==" (some .bool) a b
-  | "enum_eq", [a, b] => cmpOp "==" none a b
-  | "bool_not", [.prim eq [a, b]] =>
+  | .bool_and, [a, b] => return (s!"{← v a Ty.bool 8} && {← v b Ty.bool 9}", 8)
+  | .bool_or, [a, b] => return (s!"{← v a Ty.bool 7} || {← v b Ty.bool 8}", 7)
+  | .bool_eq, [a, b] => cmpOp "==" (some .bool) a b
+  | .enum_eq, [a, b] => cmpOp "==" none a b
+  | .bool_not, [.prim eq [a, b]] =>
     match eq with
-    | "nat_eq" => cmpOp "!=" (some .nat) a b
-    | "int_eq" => cmpOp "!=" (some .int) a b
-    | "string_eq" =>
+    | .nat_eq => cmpOp "!=" (some .nat) a b
+    | .int_eq => cmpOp "!=" (some .int) a b
+    | .string_eq =>
       match a, b with
       | e, .lit (.str "") | .lit (.str ""), e => return (s!"!{← pl e}.is_empty()", 17)
       | _, _ => cmpOp "!=" (some .string) a b
-    | "char_eq" => cmpOp "!=" (some .char) a b
-    | "bool_eq" => cmpOp "!=" (some .bool) a b
-    | "enum_eq" => cmpOp "!=" none a b
+    | .char_eq => cmpOp "!=" (some .char) a b
+    | .bool_eq => cmpOp "!=" (some .bool) a b
+    | .enum_eq => cmpOp "!=" none a b
     | _ => return (s!"!{← v (.prim eq [a, b]) Ty.bool 17}", 17)
-  | "bool_not", [a] => return (s!"!{← v a Ty.bool 17}", 17)
-  | "index_zero", [] => return ("0", 20)
-  | "index_add", [i, k] => return (s!"{← v i Ty.index 14} + {← v k Ty.index 15}", 14)
-  | "index_lt", [i, k] => return (s!"{← v i Ty.index 10} < {← v k Ty.index 10}", 9)
-  | "list_done", [xs, i] => return (s!"{← v i Ty.index 10} >= {← pl xs}.len()", 9)
-  | "list_at", [xs, i] =>
+  | .bool_not, [a] => return (s!"!{← v a Ty.bool 17}", 17)
+  | .index_zero, [] => return ("0", 20)
+  | .index_add, [i, k] => return (s!"{← v i Ty.index 14} + {← v k Ty.index 15}", 14)
+  | .index_lt, [i, k] => return (s!"{← v i Ty.index 10} < {← v k Ty.index 10}", 9)
+  | .list_done, [xs, i] => return (s!"{← v i Ty.index 10} >= {← pl xs}.len()", 9)
+  | .list_at, [xs, i] =>
     let s := s!"{← pl xs}[{← v i Ty.index 0}]"
     let copy ← match ← elemTy xs with
       | some t => isCopy t
       | none => pure false
     return (if copy then s else s!"{s}.clone()", 19)
-  | "list_drop", [xs, i] => return (s!"{← recv xs}.skip({← v i Ty.index})", 19)
-  | "list_nil", [] | "array_empty", _ => return (s!"{← useRt "List"}::new()", 19)
-  | "list_cons", [h, t] =>
+  | .list_drop, [xs, i] => return (s!"{← recv xs}.skip({← v i Ty.index})", 19)
+  | .list_nil, [] | .array_empty, _ => return (s!"{← useRt "List"}::new()", 19)
+  | .list_cons, [h, t] =>
     -- the expected type first: the tail's own type may be a literal's guess
     -- (`[1, 2] : List UInt8`)
     let et ← match ← listTy with
@@ -2066,109 +2061,109 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     -- `cons(head: T, tail: List<T>)` takes `T` from the head: a closure
     -- must be cast to `Arc<dyn Fn>` there (no coercion to the tail's type)
     let h ← match h with
-      | .prim "&lam" [.lit (.str pre), .lambda ps r b] => do
+      | .prim .«&lam» [.lit (.str pre), .lambda ps r b] => do
         let (s, p) ← arcLambda ps r b pre true
         pure (paren p 1 s)
       | _ => elemStr h et
     return (s!"{← useRt "List"}::cons({h}, {← v t (et.map .list)})", 19)
-  | "array_push", [a, x] =>
+  | .array_push, [a, x] =>
     let et ← match ← listTy with
       | some et => pure (some et)
       | none => elemTy a
     return (s!"{← v a (et.map .array) 19}.push({← elemStr x et})", 19)
-  | "n53_add", [x, y] => return (s!"{← useRt "add_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
-  | "n53_sub", [x, y] => return (s!"{← useRt "sub_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
-  | "n53_mul", [x, y] => return (s!"{← useRt "mul_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
-  | "n53_div", [x, y] => return (s!"{← useRt "div_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
-  | "n53_mod", [x, y] => return (s!"{← useRt "mod_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
-  | "i53_add", [x, y] => return (s!"{← useRt "add_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
-  | "i53_sub", [x, y] => return (s!"{← useRt "sub_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
-  | "i53_mul", [x, y] => return (s!"{← useRt "mul_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
-  | "i53_div", [x, y] => return (s!"{← useRt "div_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
-  | "i53_mod", [x, y] => return (s!"{← useRt "mod_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
-  | "n53_lit", [.lit (.nat k)] => return (s!"{k}u64", 20)
-  | "i53_lit", [.lit (.nat k)] => return (s!"{k}i64", 20)
-  | "n53_of_nat", [x] => return (s!"{← useRt "n53_of_nat"}(&{← pl x})", 19)
-  | "i53_of_int", [x] => return (s!"{← useRt "i53_of_int"}(&{← pl x})", 19)
-  | "i53_of_nat", [x] => return (s!"{← useRt "i53_of_int"}(&{← useRt "Int"}::from({← v x Ty.nat 0}))", 19)
-  | "n53_to_nat", [x] => return (s!"{← useRt "Nat"}::from({← v x (Ty.bounded false) 0})", 19)
-  | "i53_to_int", [x] => return (s!"{← useRt "Int"}::from({← v x (Ty.bounded true) 0})", 19)
-  | "n53_to_i53", [x] => return (s!"{← useRt "n53_to_i53"}({← v x (Ty.bounded false) 0})", 19)
-  | "i53_to_n53", [x] => return (s!"{← useRt "i53_to_n53"}({← v x (Ty.bounded true) 0})", 19)
-  | "n53_min", [x, y] | "i53_min", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.min({← v y (Ty.bounded false) 0})", 19)
-  | "n53_max", [x, y] | "i53_max", [x, y] => return (s!"{← v x (Ty.bounded false) 19}.max({← v y (Ty.bounded false) 0})", 19)
-  | "i53_neg", [x] => return (s!"{← useRt "neg_i53"}({← v x (Ty.bounded true) 0})", 19)
-  | "n53_eq", [x, y] | "i53_eq", [x, y] => cmpOp "==" none x y
-  | "n53_lt", [x, y] | "i53_lt", [x, y] => cmpOp "<" none x y
-  | "n53_le", [x, y] | "i53_le", [x, y] => cmpOp "<=" none x y
-  | "stack_new", [] => return (s!"{← useRt "List"}::new()", 19)
-  | "stack_push", [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
-  | "stack_top", [a] => return (s!"{← pl a}.last().unwrap()", 19)
-  | "stack_take", [a] => return (s!"{← pl a}.take_last()", 19)
-  | "stack_pop", [a] => return (s!"{← recv a}.pop()", 19)
-  | "list_append", [a, b] => return (s!"{← recv a}.append({← v b})", 19)
-  | "array_to_list_aux", [xs, acc] => return (s!"{← recv acc}.append({← v xs})", 19)
-  | "array_to_list", [xs] => useP xs .val exp
-  | "list_reverse", [xs] => return (s!"{← recv xs}.reverse()", 19)
+  | .n53_add, [x, y] => return (s!"{← useRt "add_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | .n53_sub, [x, y] => return (s!"{← useRt "sub_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | .n53_mul, [x, y] => return (s!"{← useRt "mul_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | .n53_div, [x, y] => return (s!"{← useRt "div_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | .n53_mod, [x, y] => return (s!"{← useRt "mod_n53"}({← v x (Ty.bounded false) 0}, {← v y (Ty.bounded false) 0})", 19)
+  | .i53_add, [x, y] => return (s!"{← useRt "add_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | .i53_sub, [x, y] => return (s!"{← useRt "sub_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | .i53_mul, [x, y] => return (s!"{← useRt "mul_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | .i53_div, [x, y] => return (s!"{← useRt "div_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | .i53_mod, [x, y] => return (s!"{← useRt "mod_i53"}({← v x (Ty.bounded true) 0}, {← v y (Ty.bounded true) 0})", 19)
+  | .n53_lit, [.lit (.nat k)] => return (s!"{k}u64", 20)
+  | .i53_lit, [.lit (.nat k)] => return (s!"{k}i64", 20)
+  | .n53_of_nat, [x] => return (s!"{← useRt (IR.Prim.name .n53_of_nat)}(&{← pl x})", 19)
+  | .i53_of_int, [x] => return (s!"{← useRt (IR.Prim.name .i53_of_int)}(&{← pl x})", 19)
+  | .i53_of_nat, [x] => return (s!"{← useRt (IR.Prim.name .i53_of_int)}(&{← useRt "Int"}::from({← v x Ty.nat 0}))", 19)
+  | .n53_to_nat, [x] => return (s!"{← useRt "Nat"}::from({← v x (Ty.bounded false) 0})", 19)
+  | .i53_to_int, [x] => return (s!"{← useRt "Int"}::from({← v x (Ty.bounded true) 0})", 19)
+  | .n53_to_i53, [x] => return (s!"{← useRt (IR.Prim.name .n53_to_i53)}({← v x (Ty.bounded false) 0})", 19)
+  | .i53_to_n53, [x] => return (s!"{← useRt (IR.Prim.name .i53_to_n53)}({← v x (Ty.bounded true) 0})", 19)
+  | .n53_min, [x, y] | .i53_min, [x, y] => return (s!"{← v x (Ty.bounded false) 19}.min({← v y (Ty.bounded false) 0})", 19)
+  | .n53_max, [x, y] | .i53_max, [x, y] => return (s!"{← v x (Ty.bounded false) 19}.max({← v y (Ty.bounded false) 0})", 19)
+  | .i53_neg, [x] => return (s!"{← useRt "neg_i53"}({← v x (Ty.bounded true) 0})", 19)
+  | .n53_eq, [x, y] | .i53_eq, [x, y] => cmpOp "==" none x y
+  | .n53_lt, [x, y] | .i53_lt, [x, y] => cmpOp "<" none x y
+  | .n53_le, [x, y] | .i53_le, [x, y] => cmpOp "<=" none x y
+  | .stack_new, [] => return (s!"{← useRt "List"}::new()", 19)
+  | .stack_push, [a, x] => return (s!"{← recv a}.push({← argStr x (← elemTy a)})", 19)
+  | .stack_top, [a] => return (s!"{← pl a}.last().unwrap()", 19)
+  | .stack_take, [a] => return (s!"{← pl a}.take_last()", 19)
+  | .stack_pop, [a] => return (s!"{← recv a}.pop()", 19)
+  | .list_append, [a, b] => return (s!"{← recv a}.append({← v b})", 19)
+  | .array_to_list_aux, [xs, acc] => return (s!"{← recv acc}.append({← v xs})", 19)
+  | .array_to_list, [xs] => useP xs .val exp
+  | .list_reverse, [xs] => return (s!"{← recv xs}.reverse()", 19)
   -- an empty literal's element type cannot be inferred from `.length()`
-  | "list_length", [.prim "list_nil" []] | "array_size", [.prim "array_empty" _] =>
+  | .list_length, [.prim .list_nil []] | .array_size, [.prim .array_empty _] =>
     return (← v (.lit (.nat 0)) (some .nat), 19)
-  | "list_is_empty", [.prim "list_nil" []] | "list_is_empty", [.prim "array_empty" _] => return ("true", 20)
-  | "list_length", [xs] | "array_size", [xs] => return (s!"{← pl xs}.length()", 19)
-  | "list_is_empty", [xs] => return (s!"{← pl xs}.is_empty()", 19)
-  | "list_head", [xs] => return (s!"{← pl xs}.head()", 19)
-  | "list_last", [xs] => return (s!"{← pl xs}.last()", 19)
-  | "list_head_d", [xs, d] => return (s!"{← pl xs}.head_d({← v d (← elemTy xs)})", 19)
-  | "list_sum", [xs] => return (s!"{← pl xs}.sum()", 19)
-  | "list_contains", [xs, x] => return (s!"{← pl xs}.contains({← rf x (← elemTy xs)})", 19)
-  | "list_foldl", [f, init, xs] => return (s!"{← recv xs}.fold({← v init exp}, {← fnArg f})", 19)
-  | "list_map", [f, xs] => do
+  | .list_is_empty, [.prim .list_nil []] | .list_is_empty, [.prim .array_empty _] => return ("true", 20)
+  | .list_length, [xs] | .array_size, [xs] => return (s!"{← pl xs}.length()", 19)
+  | .list_is_empty, [xs] => return (s!"{← pl xs}.is_empty()", 19)
+  | .list_head, [xs] => return (s!"{← pl xs}.head()", 19)
+  | .list_last, [xs] => return (s!"{← pl xs}.last()", 19)
+  | .list_head_d, [xs, d] => return (s!"{← pl xs}.head_d({← v d (← elemTy xs)})", 19)
+  | .list_sum, [xs] => return (s!"{← pl xs}.sum()", 19)
+  | .list_contains, [xs, x] => return (s!"{← pl xs}.contains({← rf x (← elemTy xs)})", 19)
+  | .list_foldl, [f, init, xs] => return (s!"{← recv xs}.fold({← v init exp}, {← fnArg f})", 19)
+  | .list_map, [f, xs] => do
     -- the list's elements are the function's parameter (`[1, 2].map (· + 1)`
     -- at `UInt8`)
     let pt ← match f with
-      | .prim "&lam" [_, .lambda ((_, t) :: _) _ _] | .lambda ((_, t) :: _) _ _ => pure (some t)
+      | .prim .«&lam» [_, .lambda ((_, t) :: _) _ _] | .lambda ((_, t) :: _) _ _ => pure (some t)
       | _ => match ← typeOf f with
         | some (.fn (t :: _) _) => pure (some t)
         | _ => pure none
     return (s!"{← v xs (pt.map .list) 19}.map({← fnArg f})", 19)
-  | "list_filter", [p, xs] => return (s!"{← recv xs}.filter({← fnArg p true})", 19)
-  | "list_filter_map", [f, xs] => return (s!"{← recv xs}.filter_map({← fnArg f})", 19)
-  | "list_any", [xs, p] => return (s!"{← pl xs}.any({← fnArg p true})", 19)
-  | "list_all", [xs, p] => return (s!"{← pl xs}.all({← fnArg p true})", 19)
-  | "list_find", [p, xs] => return (s!"{← pl xs}.find({← fnArg p true})", 19)
-  | "list_partition", [p, xs] => return (s!"{← recv xs}.partition({← fnArg p true})", 19)
-  | "list_zip", [xs, ys] => return (s!"{← recv xs}.zip({← v ys})", 19)
-  | "list_zip_with", [f, xs, ys] => return (s!"{← recv xs}.zip_with({← v ys}, {← fnArg f})", 19)
-  | "list_foldr", [f, init, xs] => return (s!"{← recv xs}.foldr({← v init exp}, {← fnArg f})", 19)
-  | "list_map_idx", [f, xs] => return (s!"{← recv xs}.map_idx({← fnArg f})", 19)
-  | "list_zip_idx", [xs, k] => return (s!"{← recv xs}.zip_idx({← rf k (some .nat)})", 19)
-  | "list_take", [n, xs] => return (s!"{← recv xs}.take({← rf n Ty.nat})", 19)
-  | "list_dropn", [n, xs] => return (s!"{← recv xs}.drop({← rf n Ty.nat})", 19)
-  | "list_erase_idx", [xs, i] => return (s!"{← recv xs}.erase_idx({← rf i Ty.nat})", 19)
-  | "list_range", [n] => return (s!"{← useRt "List"}::range({← rf n Ty.nat})", 19)
-  | "list_replicate", [n, a] => return (s!"{← useRt "List"}::replicate({← rf n Ty.nat}, {← v a})", 19)
-  | "list_merge_sort", [xs, le] => return (s!"{← recv xs}.merge_sort({← fnArg le})", 19)
-  | "array_set", [xs, i, x] =>
+  | .list_filter, [p, xs] => return (s!"{← recv xs}.filter({← fnArg p true})", 19)
+  | .list_filter_map, [f, xs] => return (s!"{← recv xs}.filter_map({← fnArg f})", 19)
+  | .list_any, [xs, p] => return (s!"{← pl xs}.any({← fnArg p true})", 19)
+  | .list_all, [xs, p] => return (s!"{← pl xs}.all({← fnArg p true})", 19)
+  | .list_find, [p, xs] => return (s!"{← pl xs}.find({← fnArg p true})", 19)
+  | .list_partition, [p, xs] => return (s!"{← recv xs}.partition({← fnArg p true})", 19)
+  | .list_zip, [xs, ys] => return (s!"{← recv xs}.zip({← v ys})", 19)
+  | .list_zip_with, [f, xs, ys] => return (s!"{← recv xs}.zip_with({← v ys}, {← fnArg f})", 19)
+  | .list_foldr, [f, init, xs] => return (s!"{← recv xs}.foldr({← v init exp}, {← fnArg f})", 19)
+  | .list_map_idx, [f, xs] => return (s!"{← recv xs}.map_idx({← fnArg f})", 19)
+  | .list_zip_idx, [xs, k] => return (s!"{← recv xs}.zip_idx({← rf k (some .nat)})", 19)
+  | .list_take, [n, xs] => return (s!"{← recv xs}.take({← rf n Ty.nat})", 19)
+  | .list_dropn, [n, xs] => return (s!"{← recv xs}.drop({← rf n Ty.nat})", 19)
+  | .list_erase_idx, [xs, i] => return (s!"{← recv xs}.erase_idx({← rf i Ty.nat})", 19)
+  | .list_range, [n] => return (s!"{← useRt "List"}::range({← rf n Ty.nat})", 19)
+  | .list_replicate, [n, a] => return (s!"{← useRt "List"}::replicate({← rf n Ty.nat}, {← v a})", 19)
+  | .list_merge_sort, [xs, le] => return (s!"{← recv xs}.merge_sort({← fnArg le})", 19)
+  | .array_set, [xs, i, x] =>
     return (s!"{← recv xs}.set({← rf i Ty.nat}, {← argStr x (← elemTy xs)})", 19)
-  | "array_get", [xs, i] => return (s!"{← pl xs}.at({← rf i Ty.nat})", 19)
-  | "array_get_d", [xs, i, d] => return (s!"{← pl xs}.get_d({← rf i Ty.nat}, {← v d (← elemTy xs)})", 19)
-  | "array_modify", [xs, i, f] => return (s!"{← recv xs}.modify({← rf i Ty.nat}, {← fnArg f})", 19)
-  | "array_erase_idx_bang", [xs, i] => return (s!"{← recv xs}.erase_idx_bang({← rf i Ty.nat})", 19)
-  | "array_extract", [xs, a, b] =>
+  | .array_get, [xs, i] => return (s!"{← pl xs}.at({← rf i Ty.nat})", 19)
+  | .array_get_d, [xs, i, d] => return (s!"{← pl xs}.get_d({← rf i Ty.nat}, {← v d (← elemTy xs)})", 19)
+  | .array_modify, [xs, i, f] => return (s!"{← recv xs}.modify({← rf i Ty.nat}, {← fnArg f})", 19)
+  | .array_erase_idx_bang, [xs, i] => return (s!"{← recv xs}.erase_idx_bang({← rf i Ty.nat})", 19)
+  | .array_extract, [xs, a, b] =>
     return (s!"{← recv xs}.extract({← rf a Ty.nat}, {← rf b Ty.nat})", 19)
-  | "array_foldl", [f, init, xs, a, b] =>
+  | .array_foldl, [f, init, xs, a, b] =>
     return (s!"{← recv xs}.fold_range({← v init exp}, {← fnArg f}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
-  | "array_any", [xs, f, a, b] =>
+  | .array_any, [xs, f, a, b] =>
     return (s!"{← pl xs}.any_range({← fnArg f true}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
-  | "array_all", [xs, f, a, b] =>
+  | .array_all, [xs, f, a, b] =>
     return (s!"{← pl xs}.all_range({← fnArg f true}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
-  | "array_filter", [f, xs, a, b] =>
+  | .array_filter, [f, xs, a, b] =>
     return (s!"{← recv xs}.filter_range({← fnArg f true}, {← rf a Ty.nat}, {← rf b Ty.nat})", 19)
-  | "option_none", [] => return ("None", 20)
-  | "option_some", [x] =>
+  | .option_none, [] => return ("None", 20)
+  | .option_some, [x] =>
     let it := match exp with | some (.option t) => some t | _ => none
     return (s!"Some({← argStr x it})", 19)
-  | "option_map", [f, o] =>
+  | .option_map, [f, o] =>
     -- `Option::map` is generic over `FnOnce`: lend a shared closure with
     -- `as_ref` (clippy reads `&*f` as a needless borrow)
     -- `.map(|x| x)` is the option itself (clippy's `map_identity`)
@@ -2176,15 +2171,15 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     let g ← fnArg f
     let g := if g.startsWith "&*" then s!"{(g.drop 2).toString}.as_ref()" else g
     return (s!"{← recv o}.map({g})", 19)
-  | "&try", [o] => return (s!"{← v o}?", 19)
-  | "option_get_d", [o, d] => do
+  | .«&try», [o] => return (s!"{← v o}?", 19)
+  | .option_get_d, [o, d] => do
     let et ← match ← typeOf o with
       | some (.option t) => pure (some t)
       | _ => pure exp
     return (← unwrapOr (← recv o) (← v d et), 19)
-  | "option_is_some", [o] => return (s!"{← pl o}.is_some()", 19)
-  | "option_is_none", [o] => return (s!"{← pl o}.is_none()", 19)
-  | "prod_mk", [a, b] =>
+  | .option_is_some, [o] => return (s!"{← pl o}.is_some()", 19)
+  | .option_is_none, [o] => return (s!"{← pl o}.is_none()", 19)
+  | .prod_mk, [a, b] =>
     let (ta, tb) := match exp with | some (.prod a b) => (some a, some b) | _ => (none, none)
     let ind := (← read).ind
     let (sa, sb) ← withReader ({ · with ind := ind + 1 }) do pure (← argStr a ta, ← argStr b tb)
@@ -2193,77 +2188,77 @@ partial def primP (op : String) (as : List Expr) (exp : Option Ty) : PM (String 
     if (padOf ind).length + one.length <= 100 then return (one, 20)
     let pad1 := padOf (ind + 1)
     return (s!"(\n{pad1}{sa},\n{pad1}{sb},\n{padOf ind})", 20)
-  | "prod_fst", [p] => return (s!"{← recv p}.0", 19)
-  | "prod_snd", [p] => return (s!"{← recv p}.1", 19)
-  | "except_ok", [x] =>
+  | .prod_fst, [p] => return (s!"{← recv p}.0", 19)
+  | .prod_snd, [p] => return (s!"{← recv p}.1", 19)
+  | .except_ok, [x] =>
     let t := match exp with | some (.except _ a) => some a | _ => none
     return (s!"Ok({← argStr x t})", 19)
-  | "except_error", [x] =>
+  | .except_error, [x] =>
     let t := match exp with | some (.except e _) => some e | _ => none
     return (s!"Err({← argStr x t})", 19)
-  | "map_empty", [] => return (s!"{← useRt "Map"}::new()", 19)
-  | "map_insert", [m, k, x] => do
+  | .map_empty, [] => return (s!"{← useRt "Map"}::new()", 19)
+  | .map_insert, [m, k, x] => do
     let (kt, vt) ← mapKV m exp
     return (s!"{← v m (← mapTyOf m exp) 19}.insert({← v k kt}, {← v x vt})", 19)
-  | "map_insert_if_new", [m, k, x] => do
+  | .map_insert_if_new, [m, k, x] => do
     let (kt, vt) ← mapKV m exp
     return (s!"{← v m (← mapTyOf m exp) 19}.insert_if_new({← v k kt}, {← v x vt})", 19)
-  | "map_get", [m, k] => return (s!"{← pl m}.get_opt({← rf k})", 19)
-  | "map_get_present", [m, k] => return (s!"{← pl m}.at({← rf k})", 19)
-  | "map_get_d", [m, k, d] => do
+  | .map_get, [m, k] => return (s!"{← pl m}.get_opt({← rf k})", 19)
+  | .map_get_present, [m, k] => return (s!"{← pl m}.at({← rf k})", 19)
+  | .map_get_d, [m, k, d] => do
     let (kt, vt) ← mapKV m none
     return (s!"{← pl m}.get_d({← rf k kt}, {← v d vt})", 19)
-  | "map_contains", [m, k] => return (s!"{← pl m}.contains_key({← rf k})", 19)
-  | "map_erase", [m, k] => return (s!"{← recv m}.erase({← rf k})", 19)
-  | "map_size", [m] => return (s!"{← pl m}.size()", 19)
-  | "map_is_empty", [m] => return (s!"{← pl m}.is_empty()", 19)
-  | "map_alter", [m, k, f] => return (s!"{← recv m}.alter({← v k}, {← fnArg f})", 19)
-  | "map_modify", [m, k, f] => return (s!"{← recv m}.modify({← v k}, {← fnArg f})", 19)
-  | "map_union", [a, b] => return (s!"{← recv a}.union({← rf b})", 19)
-  | "map_inter", [a, b] => return (s!"{← recv a}.inter({← rf b})", 19)
-  | "map_diff", [a, b] => return (s!"{← recv a}.diff({← rf b})", 19)
-  | "map_filter", [f, m] => return (s!"{← recv m}.filter({← fnArg f true})", 19)
-  | "map_all", [m, f] => return (s!"{← pl m}.all({← fnArg f true})", 19)
-  | "map_any", [m, f] => return (s!"{← pl m}.any({← fnArg f true})", 19)
-  | "map_of_list", [xs] => return (s!"{← useRt "Map"}::new().insert_many({← v xs})", 19)
-  | "map_insert_many", [m, xs] => return (s!"{← recv m}.insert_many({← v xs})", 19)
-  | "set_filter", [f, m] => return (s!"{← recv m}.set_filter({← fnArg f true})", 19)
-  | "set_all", [m, f] => return (s!"{← pl m}.set_all({← fnArg f true})", 19)
-  | "set_any", [m, f] => return (s!"{← pl m}.set_any({← fnArg f true})", 19)
-  | "set_of_list", [xs] => return (s!"{← useRt "Map"}::new().set_insert_many({← v xs})", 19)
-  | "set_insert_many", [m, xs] => return (s!"{← recv m}.set_insert_many({← v xs})", 19)
-  | "set_eq", [a, b] => return (s!"{← pl a 10} == {← pl b 10}", 9)
-  | "map_keys", [m] => return (s!"{← pl m}.key_list()", 19)
-  | "map_to_list", [m] => return (s!"{← pl m}.to_list()", 19)
-  | "map_values", [m] => return (s!"{← pl m}.value_list()", 19)
+  | .map_contains, [m, k] => return (s!"{← pl m}.contains_key({← rf k})", 19)
+  | .map_erase, [m, k] => return (s!"{← recv m}.erase({← rf k})", 19)
+  | .map_size, [m] => return (s!"{← pl m}.size()", 19)
+  | .map_is_empty, [m] => return (s!"{← pl m}.is_empty()", 19)
+  | .map_alter, [m, k, f] => return (s!"{← recv m}.alter({← v k}, {← fnArg f})", 19)
+  | .map_modify, [m, k, f] => return (s!"{← recv m}.modify({← v k}, {← fnArg f})", 19)
+  | .map_union, [a, b] => return (s!"{← recv a}.union({← rf b})", 19)
+  | .map_inter, [a, b] => return (s!"{← recv a}.inter({← rf b})", 19)
+  | .map_diff, [a, b] => return (s!"{← recv a}.diff({← rf b})", 19)
+  | .map_filter, [f, m] => return (s!"{← recv m}.filter({← fnArg f true})", 19)
+  | .map_all, [m, f] => return (s!"{← pl m}.all({← fnArg f true})", 19)
+  | .map_any, [m, f] => return (s!"{← pl m}.any({← fnArg f true})", 19)
+  | .map_of_list, [xs] => return (s!"{← useRt "Map"}::new().insert_many({← v xs})", 19)
+  | .map_insert_many, [m, xs] => return (s!"{← recv m}.insert_many({← v xs})", 19)
+  | .set_filter, [f, m] => return (s!"{← recv m}.set_filter({← fnArg f true})", 19)
+  | .set_all, [m, f] => return (s!"{← pl m}.set_all({← fnArg f true})", 19)
+  | .set_any, [m, f] => return (s!"{← pl m}.set_any({← fnArg f true})", 19)
+  | .set_of_list, [xs] => return (s!"{← useRt "Map"}::new().set_insert_many({← v xs})", 19)
+  | .set_insert_many, [m, xs] => return (s!"{← recv m}.set_insert_many({← v xs})", 19)
+  | .set_eq, [a, b] => return (s!"{← pl a 10} == {← pl b 10}", 9)
+  | .map_keys, [m] => return (s!"{← pl m}.key_list()", 19)
+  | .map_to_list, [m] => return (s!"{← pl m}.to_list()", 19)
+  | .map_values, [m] => return (s!"{← pl m}.value_list()", 19)
   -- ordered maps (`Std.TreeMap`, `Std.TreeSet`; docs/design.md §3.3.1): a persistent AVL tree
-  | "tmap_empty", [_] => return (s!"{← useRt "TreeMap"}::new()", 19)
-  | "tmap_insert", [m, k, x] => do
+  | (IR.Prim.tmap .empty), [_] => return (s!"{← useRt "TreeMap"}::new()", 19)
+  | (IR.Prim.tmap .insert), [m, k, x] => do
     let (kt, vt) ← mapKV m exp
     return (s!"{← v m (← mapTyOf m exp) 19}.insert({← v k kt}, {← v x vt})", 19)
-  | "tmap_erase", [m, k] => return (s!"{← recv m}.erase({← rf k})", 19)
-  | "tmap_get", [m, k] => return (s!"{← pl m}.get_opt({← rf k})", 19)
-  | "tmap_get_d", [m, k, d] => do
+  | (IR.Prim.tmap .erase), [m, k] => return (s!"{← recv m}.erase({← rf k})", 19)
+  | (IR.Prim.tmap .get), [m, k] => return (s!"{← pl m}.get_opt({← rf k})", 19)
+  | (IR.Prim.tmap .get_d), [m, k, d] => do
     let (kt, vt) ← mapKV m none
     return (s!"{← pl m}.get_d({← rf k kt}, {← v d vt})", 19)
-  | "tmap_contains", [m, k] => return (s!"{← pl m}.contains_key({← rf k})", 19)
-  | "tmap_size", [m] => return (s!"{← pl m}.size()", 19)
-  | "tmap_is_empty", [m] => return (s!"{← pl m}.is_empty()", 19)
-  | "tmap_to_list", [m] => return (s!"{← pl m}.to_list()", 19)
-  | "tmap_keys", [m] => return (s!"{← pl m}.key_list()", 19)
-  | "tmap_values", [m] => return (s!"{← pl m}.value_list()", 19)
-  | "tmap_min_key", [m] => return (s!"{← pl m}.min_key()", 19)
-  | "tmap_max_key", [m] => return (s!"{← pl m}.max_key()", 19)
-  | "tmap_foldl", [f, init, m] => return (s!"{← pl m}.foldl({← v init}, {← fnArg f})", 19)
-  | "tmap_set_foldl", [f, init, m] => return (s!"{← pl m}.foldl_keys({← v init}, {← fnArg f})", 19)
-  | "tmap_filter", [f, m] => return (s!"{← recv m}.filter({← fnArg f true})", 19)
-  | "tmap_set_filter", [f, m] => return (s!"{← recv m}.filter_keys({← fnArg f true})", 19)
-  | "tmap_all", [m, f] => return (s!"{← pl m}.all({← fnArg f true})", 19)
-  | "tmap_any", [m, f] => return (s!"{← pl m}.any({← fnArg f true})", 19)
-  | "tmap_set_all", [m, f] => return (s!"{← pl m}.all_keys({← fnArg f true})", 19)
-  | "tmap_set_any", [m, f] => return (s!"{← pl m}.any_keys({← fnArg f true})", 19)
-  | "tmap_of_list", [_, xs] => return (s!"{← useRt "TreeMap"}::of_list({← v xs})", 19)
-  | "tmap_set_of_list", [_, xs] => return (s!"{← useRt "TreeMap"}::of_keys({← v xs})", 19)
+  | (IR.Prim.tmap .contains), [m, k] => return (s!"{← pl m}.contains_key({← rf k})", 19)
+  | (IR.Prim.tmap .size), [m] => return (s!"{← pl m}.size()", 19)
+  | (IR.Prim.tmap .is_empty), [m] => return (s!"{← pl m}.is_empty()", 19)
+  | (IR.Prim.tmap .to_list), [m] => return (s!"{← pl m}.to_list()", 19)
+  | (IR.Prim.tmap .keys), [m] => return (s!"{← pl m}.key_list()", 19)
+  | (IR.Prim.tmap .values), [m] => return (s!"{← pl m}.value_list()", 19)
+  | (IR.Prim.tmap .min_key), [m] => return (s!"{← pl m}.min_key()", 19)
+  | (IR.Prim.tmap .max_key), [m] => return (s!"{← pl m}.max_key()", 19)
+  | (IR.Prim.tmap .foldl), [f, init, m] => return (s!"{← pl m}.foldl({← v init}, {← fnArg f})", 19)
+  | (IR.Prim.tmap .set_foldl), [f, init, m] => return (s!"{← pl m}.foldl_keys({← v init}, {← fnArg f})", 19)
+  | (IR.Prim.tmap .filter), [f, m] => return (s!"{← recv m}.filter({← fnArg f true})", 19)
+  | (IR.Prim.tmap .set_filter), [f, m] => return (s!"{← recv m}.filter_keys({← fnArg f true})", 19)
+  | (IR.Prim.tmap .all), [m, f] => return (s!"{← pl m}.all({← fnArg f true})", 19)
+  | (IR.Prim.tmap .any), [m, f] => return (s!"{← pl m}.any({← fnArg f true})", 19)
+  | (IR.Prim.tmap .set_all), [m, f] => return (s!"{← pl m}.all_keys({← fnArg f true})", 19)
+  | (IR.Prim.tmap .set_any), [m, f] => return (s!"{← pl m}.any_keys({← fnArg f true})", 19)
+  | (IR.Prim.tmap .of_list), [_, xs] => return (s!"{← useRt "TreeMap"}::of_list({← v xs})", 19)
+  | (IR.Prim.tmap .set_of_list), [_, xs] => return (s!"{← useRt "TreeMap"}::of_keys({← v xs})", 19)
   | op, _ => return (s!"compile_error!(\"leanto: no Rust mapping for {op}\")", 19)
 
 -- Statements
@@ -2281,8 +2276,8 @@ partial def optTry : List Stmt → List Stmt
     let (sbs, someB) := arm "some"
     let used := countBlock none {} someB
     match arm "none", sbs.filter (used.contains ·.2) with
-    | (_, [.return_ (.prim "option_none" [])]), [(_, l)] =>
-      optTry (.let_ l et (.prim "&try" [d]) :: someB ++ rest)
+    | (_, [.return_ (.prim .option_none [])]), [(_, l)] =>
+      optTry (.let_ l et (.prim .«&try» [d]) :: someB ++ rest)
     | _, _ => st :: optTry rest
   | st :: rest => st :: optTry rest
 
@@ -2350,7 +2345,7 @@ partial def stmt (s : Stmt) (ind : Nat) (m : BMode) (mutable : Bool := false) : 
     let id ← localId n
     if (← read).localFns.contains n then
       match e with
-      | .prim "&lam" [_, .lambda ps r b] | .lambda ps r b =>
+      | .prim .«&lam» [_, .lambda ps r b] | .lambda ps r b =>
         let params ← ps.mapM fun (p, t) => do pure s!"{← paramName p b}: {← ty t}"
         return s!"{pad}let {id} = |{", ".intercalate params}| {← lambdaBody r b};\n"
       | _ => pure ()
@@ -2359,7 +2354,7 @@ partial def stmt (s : Stmt) (ind : Nat) (m : BMode) (mutable : Bool := false) : 
     -- callee needs (of a closure that is `Copy`, clippy's
     -- needless_borrows_for_generic_args)
     match e with
-    | .prim "&lam" [.lit (.str pre), .lambda ps r b] =>
+    | .prim .«&lam» [.lit (.str pre), .lambda ps r b] =>
       return s!"{pad}let {id} = {(← arcLambda ps r b pre true).1};\n"
     | .lambda ps r b => return s!"{pad}let {id} = {(← arcLambda ps r b "" true).1};\n"
     | _ => pure ()
@@ -2374,10 +2369,10 @@ partial def stmt (s : Stmt) (ind : Nat) (m : BMode) (mutable : Bool := false) : 
       if ts.map (·.1) == tgs then return s!"{pad}{← assignValue ts}\n"
     let env := (← read).env
     match ts with
-    | [(n, .prim "index_add" [i, k])] =>
+    | [(n, .prim .index_add [i, k])] =>
       if (match unkeep i with | .var x => x == n | _ => false) then
         return s!"{pad}{← localId n} += {← v k Ty.index 0};\n"
-      return s!"{pad}{← localId n} = {← v (.prim "index_add" [i, k]) Ty.index 0};\n"
+      return s!"{pad}{← localId n} = {← v (.prim .index_add [i, k]) Ty.index 0};\n"
     | [(n, e)] => return s!"{pad}{← localId n} = {← argStr e env[n]?};\n"
     | _ =>
       let ids ← ts.mapM (localId ·.1)
@@ -2398,7 +2393,7 @@ partial def stmt (s : Stmt) (ind : Nat) (m : BMode) (mutable : Bool := false) : 
 /-- An `if` or `match` statement as text starting at the current column. -/
 partial def stmtExpr (s : Stmt) (ind : Nat) (m : BMode) : PM String := withReader ({ · with ind }) do
   match s with
-  | .if_ c t e => ifExpr (← v c Ty.bool 0) t e ind m (neg := some (← v (.prim "bool_not" [c]) Ty.bool 0))
+  | .if_ c t e => ifExpr (← v c Ty.bool 0) t e ind m (neg := some (← v (.prim .bool_not [c]) Ty.bool 0))
   | .match_ d t arms dflt => matchExpr d t arms dflt ind m
   | .assign ts =>
     if let .value tgs := m then
@@ -2494,7 +2489,7 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     | [] =>
       -- `match o { None => None, Some(_) => o }` is `o` (clippy's `question_mark`)
       let same := match noneB, someB with
-        | [.return_ (.prim "option_none" [])], [.return_ e] => match pathOf? (unkeep e), pathOf? (unkeep d) with
+        | [.return_ (.prim .option_none [])], [.return_ e] => match pathOf? (unkeep e), pathOf? (unkeep d) with
           | some p, some q => p == q
           | _, _ => false
         | _, _ => false
@@ -2555,12 +2550,12 @@ partial def matchExpr (d : Expr) (t : Ty) (arms : List Arm) (dflt : Option (List
     -- `Ok(a) => Some(a), Err(_) => None` is `.ok()`, and the mirror `.err()`
     -- (clippy's `manual_ok_err`)
     let someOf (u : List (String × String)) (b : List Stmt) : Bool := match u, armValue? b with
-      | [(_, l)], some (.prim "option_some" [e], _) => match unkeep e with
+      | [(_, l)], some (.prim .option_some [e], _) => match unkeep e with
         | .var x => x == l
         | _ => false
       | _, _ => false
     let isNone (b : List Stmt) : Bool := match armValue? b with
-      | some (.prim "option_none" [], _) => true
+      | some (.prim .option_none [], _) => true
       | _ => false
     let isRet := (armValue? okB).map (·.2) == some true
     let sameKind := (armValue? okB).map (·.2) == (armValue? errB).map (·.2)
@@ -3178,12 +3173,12 @@ partial def readsPath (x : String) (p : List String) (e : Expr) : Bool :=
     | _ => false
 
 /-- The name of an argument hoisted out of primitive `op` at index `i`. -/
-def hoistName (op : String) (i : Nat) : String :=
+def hoistName (op : IR.Prim) (i : Nat) : String :=
   match op, i with
-  | "map_insert", 2 | "map_insert_if_new", 2 | "array_set", 2 | "tmap_insert", 2 => "value"
-  | "map_insert", 1 | "map_insert_if_new", 1 | "map_alter", 1 | "map_modify", 1
-  | "map_erase", 1 | "tmap_insert", 1 | "tmap_erase", 1 => "key"
-  | "array_set", 1 | "array_modify", 1 | "array_erase_idx_bang", 1 | "list_erase_idx", 1 => "idx"
+  | .map_insert, 2 | .map_insert_if_new, 2 | .array_set, 2 | (IR.Prim.tmap .insert), 2 => "value"
+  | .map_insert, 1 | .map_insert_if_new, 1 | .map_alter, 1 | .map_modify, 1
+  | .map_erase, 1 | (IR.Prim.tmap .insert), 1 | (IR.Prim.tmap .erase), 1 => "key"
+  | .array_set, 1 | .array_modify, 1 | .array_erase_idx_bang, 1 | .list_erase_idx, 1 => "idx"
   | _, _ => "arg"
 
 structure HSt where
@@ -3214,7 +3209,7 @@ mutual
 partial def hoistE (e : Expr) : HM Expr := do
   match e with
   | .prim op (a0 :: rest) =>
-    if op == "bool_and" || op == "bool_or" then
+    if op == .bool_and || op == .bool_or then
       return .prim op ((← hoistE a0) :: rest)
     let a0 ← hoistE a0
     let rest ← rest.mapM hoistE

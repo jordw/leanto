@@ -183,18 +183,18 @@ def structFields (te : TyEnv) : Ty → Option (Name × List (String × Ty))
 /-- `e`'s field `f`, of a structure named `n` (`.field`) or a pair
 (`pairName`: `prod_fst`, `prod_snd`). -/
 def fieldOf (n : Name) (e : Expr) (f : String) : Expr :=
-  if n == pairName then .prim (if f == "fst" then "prod_fst" else "prod_snd") [e] else .field e f
+  if n == pairName then .prim (if f == "fst" then .prod_fst else .prod_snd) [e] else .field e f
 
 /-- A value of structure `n` (constructor `c`) or pair (`pairName`) from its
 fields. -/
 def construct (n : Name) (c : String) (fs : List (String × Expr)) : Expr :=
-  if n == pairName then .prim "prod_mk" (fs.map (·.2)) else .construct n c fs
+  if n == pairName then .prim .prod_mk (fs.map (·.2)) else .construct n c fs
 
 /-- `e` as a value built from fields: a structure's constructor, or a pair
 (`prod_mk`), with its field names. -/
 def fieldsBuilt? : Expr → Option (List (String × Expr))
   | .construct _ _ as => some as
-  | .prim "prod_mk" [a, b] => some [("fst", a), ("snd", b)]
+  | .prim .prod_mk [a, b] => some [("fst", a), ("snd", b)]
   | _ => none
 
 /-- The places of type array or list under a value of type `t`, through
@@ -212,7 +212,7 @@ partial def seqPaths (te : TyEnv) (t : Ty) (depth : Nat := 8) : List Path :=
 (`array_own`); `none` when a structure on the way cannot be rebuilt. -/
 partial def copyPaths (te : TyEnv) (e : Expr) (t : Ty) (paths : List Path) : Option Expr :=
   if paths.isEmpty then some e
-  else if paths.contains [] then some (.prim "array_own" [e])
+  else if paths.contains [] then some (.prim .array_own [e])
   else do
     let (n, fs) ← structFields te t
     let ctor ← if n == pairName then some "" else te.ctors[n]?
@@ -230,8 +230,8 @@ partial def copyPaths (te : TyEnv) (e : Expr) (t : Ty) (paths : List Path) : Opt
 partial def place? : Expr → Option (String × Path)
   | .var v => some (v, [])
   | .field e f => (place? e).map fun (v, p) => (v, p ++ [f])
-  | .prim "prod_fst" [e] => (place? e).map fun (v, p) => (v, p ++ ["fst"])
-  | .prim "prod_snd" [e] => (place? e).map fun (v, p) => (v, p ++ ["snd"])
+  | .prim .prod_fst [e] => (place? e).map fun (v, p) => (v, p ++ ["fst"])
+  | .prim .prod_snd [e] => (place? e).map fun (v, p) => (v, p ++ ["snd"])
   | _ => none
 
 abbrev Live := List (String × Path)
@@ -405,7 +405,7 @@ def dropFreeze (v : String) (p : Path) : M Unit := do
 copies made are known (a place whose copies were not made holds a tuple). -/
 def frzPure (e : Expr) (r : Res) : Expr :=
   if r.isEmpty then e else
-  .prim "__freeze?" (e :: r.map fun (p, o) => .prim "__fz" (.lit (.str (".".intercalate p)) :: o.map (.lit <| .nat ·)))
+  .prim .«__freeze?» (e :: r.map fun (p, o) => .prim .__fz (.lit (.str (".".intercalate p)) :: o.map (.lit <| .nat ·)))
 
 /-- Python: `e`, whose value owns `r` but flows where nothing owns it. -/
 def frz (e : Expr) (r : Res) : M Expr := do
@@ -445,16 +445,16 @@ def meet : List (List Own) → List Own
 
 /-- Reads that return an element, a size or a test, never the array (its
 first argument). -/
-def readers : List String :=
-  borrows ++ ["list_contains", "list_elem", "list_any", "list_all", "array_any", "array_all",
-    "list_find", "list_find_boxed", "list_sum", "list_head", "list_head_d", "list_head_boxed",
-    "list_last", "list_last_boxed"]
+def readers : List IR.Prim :=
+  borrows ++ [.list_contains, .list_elem, .list_any, .list_all, .array_any, .array_all,
+    .list_find, .list_find_boxed, .list_sum, .list_head, .list_head_d, .list_head_boxed,
+    .list_last, .list_last_boxed]
 
 /-- An array or list literal (`#[a, b]`: pushes onto `#[]`; `[a, b]`): a
 fresh value, printed as a literal. -/
 partial def isLiteral : Expr → Bool
-  | .prim "array_empty" _ | .prim "list_nil" [] => true
-  | .prim "array_push" [ys, _] | .prim "list_cons" [_, ys] => isLiteral ys
+  | .prim .array_empty _ | .prim .list_nil [] => true
+  | .prim .array_push [ys, _] | .prim .list_cons [_, ys] => isLiteral ys
   | _ => false
 
 /-- Every occurrence in `e` of a place overlapping `(v, p)` is the array a
@@ -538,7 +538,7 @@ the places `need`. -/
 partial def adoptE (te : TyEnv) (e : Expr) (t : Ty) (need : List (Path × Nat)) : Expr :=
   if need.isEmpty then e else
   match need.find? (·.1 == []) with
-  | some (_, id) => .prim "__own?" [.lit (.nat id), e]
+  | some (_, id) => .prim .«__own?» [.lit (.nat id), e]
   | none =>
     let sub (f : String) := need.filterMap fun (p, id) => match p with
       | g :: rest => if g == f then some (rest, id) else none
@@ -579,17 +579,17 @@ partial def ex (k : Kind) (e : Expr) (extra : Nat := 0) : M (Expr × Res) := do
     let (inner', r) ← ex k inner
     return (.field inner' f, under f r)
   -- a pair's component, of a value that is no place (a call's result)
-  | .prim "prod_fst" [inner] =>
+  | .prim .prod_fst [inner] =>
     let (inner', r) ← ex k inner
-    return (.prim "prod_fst" [inner'], under "fst" r)
-  | .prim "prod_snd" [inner] =>
+    return (.prim .prod_fst [inner'], under "fst" r)
+  | .prim .prod_snd [inner] =>
     let (inner', r) ← ex k inner
-    return (.prim "prod_snd" [inner'], under "snd" r)
+    return (.prim .prod_snd [inner'], under "snd" r)
   -- a pair is built like a structure: it owns what its components own
-  | .prim "prod_mk" [a, b] =>
+  | .prim .prod_mk [a, b] =>
     let (a', ra) ← ex .consume a
     let (b', rb) ← ex .consume b
-    return (.prim "prod_mk" [a', b'], ra.map (fun (p, o) => ("fst" :: p, o)) ++ rb.map fun (p, o) => ("snd" :: p, o))
+    return (.prim .prod_mk [a', b'], ra.map (fun (p, o) => ("fst" :: p, o)) ++ rb.map fun (p, o) => ("snd" :: p, o))
   | .lit _ | .var _ => return (e, [])
   | .lambda ps r b => return (← lambdaE ps r b, [])
   | .apply f as =>
@@ -644,7 +644,7 @@ partial def callE (f : Name) (as : List Expr) : M (Expr × Res) := do
   return (.call (variantRef f key) out.toList, (retOf key).map (·, [always]))
 
 /-- An update with an in-place form, of array `a0`. -/
-partial def updE (op : String) (a0 : Expr) (rest : List Expr) (extraOuter : Nat) : M (Expr × Res) := do
+partial def updE (op : IR.Prim) (a0 : Expr) (rest : List Expr) (extraOuter : Nat) : M (Expr × Res) := do
   let fz := (← read).freeze
   let extra := match place? a0 with
     | some (v, p) => extraOuter + allowed fz rest v p
@@ -655,15 +655,15 @@ partial def updE (op : String) (a0 : Expr) (rest : List Expr) (extraOuter : Nat)
   | some (_, o) =>
     markUsed o
     -- `appendOwned` copies the elements of its second list
-    let rest' ← rest.mapM fun a => if op == "list_append" then return (← ex .borrow a).1 else escE a
+    let rest' ← rest.mapM fun a => if op == .list_append then return (← ex .borrow a).1 else escE a
     return (toOwned (.prim op (a0' :: rest')), [([], [always])])
   | none =>
     let rest' ← rest.mapM escE
     return (.prim op (a0' :: rest'), [])
 
-partial def primE (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) := do
+partial def primE (k : Kind) (op : IR.Prim) (as : List Expr) : M (Expr × Res) := do
   match op, as with
-  | "panic_unless", [ok, msg, .prim u (a0 :: rest)] =>
+  | .panic_unless, [ok, msg, .prim u (a0 :: rest)] =>
     if (ownedOp u).isSome then
       let fz := (← read).freeze
       let extra := match place? a0 with
@@ -680,22 +680,22 @@ partial def primE (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) :=
       let e ← literalE (.prim op as)
       if k == .consume then
         let id ← fresh
-        return (.prim "__own?" [.lit (.nat id), e], [([], [id])])
+        return (.prim .«__own?» [.lit (.nat id), e], [([], [id])])
       else return (e, [])
     else primE2 k op as
 
 partial def literalE : Expr → M Expr
   | .prim op [ys, y] => do
-    if op == "array_push" then return .prim op [← literalE ys, ← escE y]
+    if op == .array_push then return .prim op [← literalE ys, ← escE y]
     else return .prim op [← escE ys, ← literalE y]
   | e => return e
 
-partial def primE2 (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) := do
+partial def primE2 (k : Kind) (op : IR.Prim) (as : List Expr) : M (Expr × Res) := do
   match op, as with
-  | "array_empty", _ | "list_nil", [] =>
+  | .array_empty, _ | .list_nil, [] =>
     if k == .consume then
       let id ← fresh
-      return (.prim "__own?" [.lit (.nat id), .prim op as], [([], [id])])
+      return (.prim .«__own?» [.lit (.nat id), .prim op as], [([], [id])])
     else return (.prim op as, [])
   | _, a0 :: rest =>
     if (ownedOp op).isSome then updE op a0 rest 0
@@ -711,7 +711,7 @@ partial def primE2 (k : Kind) (op : String) (as : List Expr) : M (Expr × Res) :
     else genericE op as
   | _, _ => genericE op as
 
-partial def genericE (op : String) (as : List Expr) : M (Expr × Res) := do
+partial def genericE (op : IR.Prim) (as : List Expr) : M (Expr × Res) := do
     if isFold op then
       -- the list is read element by element
       match as with
@@ -725,7 +725,7 @@ partial def genericE (op : String) (as : List Expr) : M (Expr × Res) := do
 
 /-- A fold whose accumulator holds arrays: a loop (see `loopS`) whose way
 back is the function's returns, entered with `init`. -/
-partial def foldE (op : String) (acc : String) (t : Ty) (ps : List (String × Ty)) (r : Ty)
+partial def foldE (op : IR.Prim) (acc : String) (t : Ty) (ps : List (String × Ty)) (r : Ty)
     (body : List Stmt) (init xs : Expr) (more : List Expr) : M (Expr × Res) := do
   let te := (← read).te
   let xs' := (← ex .borrow xs).1
@@ -951,7 +951,7 @@ partial def loopS (body : List Stmt) : M (List Stmt × Bool) := do
     let need := cands.filterMap fun (w, p, id) =>
       if w == v && h.any (fun o => o.var == v && o.path == p) then some (p, id) else none
     if !need.isEmpty then
-      pre := pre ++ [.let_ "__adopt" .unit (.prim "__adopt" [.var v, adoptE te (.var v) (s0.tys.getD v .unit) need])]
+      pre := pre ++ [.let_ "__adopt" .unit (.prim .__adopt [.var v, adoptE te (.var v) (s0.tys.getD v .unit) need])]
   -- Python: what was owned on entry but is not at the head
   let entry ← dropped s0.owned h lh
   return (pre ++ entry ++ [.loop body'], false)
@@ -961,19 +961,19 @@ end
 
 mutual
 partial def resolveE (used : Std.HashSet Nat) : Expr → Expr
-  | .prim "__own?" [.lit (.nat id), e] =>
+  | .prim .«__own?» [.lit (.nat id), e] =>
     let e := resolveE used e
-    if used.contains id then .prim "array_own" [e] else e
-  | .prim "__freeze?" (e :: es) =>
+    if used.contains id then .prim .array_own [e] else e
+  | .prim .«__freeze?» (e :: es) =>
     let e := resolveE used e
     -- a place holds a list only if one of the copies it may come from was made
     let ps := es.filterMap fun
-      | .prim "__fz" (.lit (.str p) :: ids) =>
+      | .prim .__fz (.lit (.str p) :: ids) =>
         if ids.isEmpty || ids.any (fun | .lit (.nat i) => used.contains i | _ => true) then some p else none
       | _ => none
     if ps.isEmpty then e
-    else if ps == [""] then .prim "array_freeze" [e]
-    else .prim "freeze_fields" (e :: ps.map (.lit <| .str ·))
+    else if ps == [""] then .prim .array_freeze [e]
+    else .prim .freeze_fields (e :: ps.map (.lit <| .str ·))
   | .prim op as => .prim op (as.map (resolveE used))
   | .call f as => .call f (as.map (resolveE used))
   | .apply f as => .apply (resolveE used f) (as.map (resolveE used))
@@ -984,17 +984,17 @@ partial def resolveE (used : Std.HashSet Nat) : Expr → Expr
 
 partial def resolveB (used : Std.HashSet Nat) : List Stmt → List Stmt
   | [] => []
-  | .let_ "__adopt" _ (.prim "__adopt" [.var v, e]) :: rest =>
+  | .let_ "__adopt" _ (.prim .__adopt [.var v, e]) :: rest =>
     let e := resolveE used e
     let rest := resolveB used rest
     if !hasOwn e then rest else .assign [(v, e)] :: rest
-  | .var_ v t init :: .let_ "__adopt" _ (.prim "__adopt" [.var w, .prim "__own?" [.lit (.nat id), .var w']]) :: rest =>
+  | .var_ v t init :: .let_ "__adopt" _ (.prim .__adopt [.var w, .prim .«__own?» [.lit (.nat id), .var w']]) :: rest =>
     -- a fresh variable's copy is its initial value's
     if v == w && w == w' && used.contains id then
-      .var_ v t (.prim "array_own" [resolveE used init]) :: resolveB used rest
+      .var_ v t (.prim .array_own [resolveE used init]) :: resolveB used rest
     else resolveS used (.var_ v t init) :: resolveB used
-      (.let_ "__adopt" .unit (.prim "__adopt" [.var w, .prim "__own?" [.lit (.nat id), .var w']]) :: rest)
-  | .assign [(v, x@(.prim "__freeze?" _))] :: rest =>
+      (.let_ "__adopt" .unit (.prim .__adopt [.var w, .prim .«__own?» [.lit (.nat id), .var w']]) :: rest)
+  | .assign [(v, x@(.prim .«__freeze?» _))] :: rest =>
     match resolveE used x with
     | .var w => if w == v then resolveB used rest else .assign [(v, .var w)] :: resolveB used rest
     | e => .assign [(v, e)] :: resolveB used rest
@@ -1012,7 +1012,7 @@ partial def resolveS (used : Std.HashSet Nat) : Stmt → Stmt
   | st => st
 
 partial def hasOwn : Expr → Bool
-  | .prim "array_own" _ => true
+  | .prim .array_own _ => true
   | .prim _ as | .call _ as => as.any hasOwn
   | .apply f as => hasOwn f || as.any hasOwn
   | .field e _ => hasOwn e
@@ -1116,8 +1116,8 @@ partial def placesOfType (te : TyEnv) (tys : List Ty) (e : Expr) (t : Ty) (depth
   let here := if tys.contains t then [e] else []
   if depth == 0 then here else
   here ++ match t with
-    | .prod a b => placesOfType te tys (.prim "prod_fst" [e]) a (depth - 1) ++
-        placesOfType te tys (.prim "prod_snd" [e]) b (depth - 1)
+    | .prod a b => placesOfType te tys (.prim .prod_fst [e]) a (depth - 1) ++
+        placesOfType te tys (.prim .prod_snd [e]) b (depth - 1)
     | _ => match structFields te t with
       | some (_, fs) => fs.flatMap fun (f, ft) => placesOfType te tys (.field e f) ft (depth - 1)
       | none => []
@@ -1135,7 +1135,7 @@ def consumeWrapper (te : TyEnv) (f : FnDecl) (name variant : Name) (cons : Key) 
     | n => n.toString
   let consumed := (f.params.zip (cons ++ List.replicate f.params.length [])).filter (!·.2.isEmpty) |>.map (·.1)
   let args := f.params.map fun (n, t) =>
-    if consumed.contains (n, t) then .prim "consume_arg" [.var n, .lit (.str s!"{label}: {n}")] else Expr.var n
+    if consumed.contains (n, t) then .prim .consume_arg [.var n, .lit (.str s!"{label}: {n}")] else Expr.var n
   let missing := (seqPaths te f.ret).filter (!owned.contains ·)
   let copied ← copyPaths te (.var res) f.ret missing
   let (pre, out) := if missing.isEmpty then ([], res) else ([Stmt.let_ s!"{res}_" f.ret copied], s!"{res}_")
@@ -1147,7 +1147,7 @@ def consumeWrapper (te : TyEnv) (f : FnDecl) (name variant : Name) (cons : Key) 
   return { f with
     name, exported := true, requires := f.requires,
     doc := some s!"Lean: `{f.name}`, consuming {", ".intercalate ((f.params.zip cons).filterMap fun ((n, _), c) => if c.isEmpty then none else some s!"`{n}`")}: its arrays are updated in place, so pass a value nothing else holds and never use it, or an array read from it, again",
-    body := [.let_ res f.ret (.call variant args)] ++ pre ++ [.return_ (.prim "consume_ret" (.var out :: marks))] }
+    body := [.let_ res f.ret (.call variant args)] ++ pre ++ [.return_ (.prim .consume_ret (.var out :: marks))] }
 
 /-! ## Fold functions bound to a name
 

@@ -31,7 +31,7 @@ partial def literalLets (b : List Stmt) (acc : Std.HashSet String := {}) : Std.H
     | _ => acc
 
 /-- Primitives with an effect: they print Lean's panic message. -/
-def effectPrims : List String := ["panic", "panic_unless"]
+def effectPrims : List IR.Prim := [.panic, .panic_unless]
 
 /-- Does evaluating `e` have an effect (a panic message)? A lambda is a
 value: its body runs when it is called. -/
@@ -155,10 +155,10 @@ partial def simpBool (b : List Stmt) : List Stmt :=
     | .if_ c t e =>
       let c := simpBoolE c
       match c, simpBool t, simpBool e with
-      | .var x, [.return_ r], [.return_ (.var y)] => if x == y then .return_ (.prim "bool_and" [c, r]) else .if_ c [.return_ r] [.return_ (.var y)]
-      | .var x, [.return_ (.var y)], [.return_ r] => if x == y then .return_ (.prim "bool_or" [c, r]) else .if_ c [.return_ (.var y)] [.return_ r]
+      | .var x, [.return_ r], [.return_ (.var y)] => if x == y then .return_ (.prim .bool_and [c, r]) else .if_ c [.return_ r] [.return_ (.var y)]
+      | .var x, [.return_ (.var y)], [.return_ r] => if x == y then .return_ (.prim .bool_or [c, r]) else .if_ c [.return_ (.var y)] [.return_ r]
       | _, [.return_ (.lit (.bool true))], [.return_ (.lit (.bool false))] => .return_ c
-      | _, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim "bool_not" [c])
+      | _, [.return_ (.lit (.bool false))], [.return_ (.lit (.bool true))] => .return_ (.prim .bool_not [c])
       | _, t, e => .if_ c t e
     | .match_ sc ty arms d => .match_ (simpBoolE sc) ty (arms.map fun | .mk c bs b => .mk c bs (simpBool b)) (d.map simpBool)
     | .loop b => .loop (simpBool b)
