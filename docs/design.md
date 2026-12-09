@@ -51,7 +51,7 @@ targets; Java, Go and Rust followed on the same Core IR without IR changes.
   property needs, and a TS host harness auditing a host against them.
 - **Demos** (`demo/`): a site with a browser page per example (the billing portal, the Raft console, Paxos, an OR-Set, rollouts, money, check digits, semver) running the generated TS.
 - **Language coverage**: `Float` (IEEE-754 binary64) and the signed fixed-width
-  integers `Int8`..`Int64` and `ISize` (since 0.5.0), and `Std.TreeMap` and
+  integers `Int8`..`Int64` and `ISize` (added in 0.5.0), and `Std.TreeMap` and
   `Std.TreeSet` in their v1 subset (unreleased; §3.3.1), in all six languages.
 - **The public API snapshot** (`tests/abi/`): what each generated module shows
   host code, per language, checked by `bin/test`; a change in it is a
