@@ -11,6 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import costs  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prims"))
+from primnames import ctor_uses, prim_names  # noqa: E402
 
 ROOT = costs.ROOT
 BACKENDS = ["TS", "Ruby", "Python", "Java", "Go", "Rust"]
@@ -34,42 +36,6 @@ INTERNAL = {
     "__adopt": "Own placeholder let: Own.lean resolveB turns it into an assign or drops it",
     "unwind·": "Unrecurse placeholder return: atBases replaces it with the base value",
 }
-
-
-def prim_names() -> set[str]:
-    """Every primitive name Leanto/IR/Prim.lean defines: the constructors of
-    `Prim`, and `float_<op>` / `tmap_<op>` for the FloatPrim / TmapPrim
-    sub-inductives (the uint/sint families are not listed)."""
-    text = (ROOT / "Leanto/IR/Prim.lean").read_text()
-    names: set[str] = set()
-    for ind, prefix in (("inductive FloatPrim where", "float_"), ("inductive TmapPrim where", "tmap_"),
-                        ("inductive Prim where", "")):
-        body = text.split(ind, 1)[1].split("deriving", 1)[0]
-        for m in re.finditer(r"^  \| («[^»]+»|[A-Za-z_][\w]*)\s*$", body, re.M):
-            names.add(prefix + m.group(1).strip("«»"))
-        if ind.endswith("Prim where") and prefix == "":
-            # the Prim body continues past the families' own inductives
-            pass
-    return names
-
-
-def ctor_uses(text: str, names: set[str]) -> set[str]:
-    """Primitive names a Lean file spells as constructors: `.nat_add`,
-    `Prim.float .add`, `.tmap .get`, `.«&lam»`."""
-    out: set[str] = set()
-    for m in re.finditer(r"(?<![\w.])\.(«[^»]+»|[A-Za-z_][\w?·']*)", text):
-        n = m.group(1).strip("«»")
-        if n in names:
-            out.add(n)
-    for m in re.finditer(r"\b(?:IR\.)?Prim\.(float|tmap)\s+\.([A-Za-z_][\w?']*)", text):
-        n = f"{m.group(1)}_{m.group(2)}"
-        if n in names:
-            out.add(n)
-    for m in re.finditer(r"(?<![\w.])\.(float|tmap)\s+\.([A-Za-z_][\w?']*)", text):
-        n = f"{m.group(1)}_{m.group(2)}"
-        if n in names:
-            out.add(n)
-    return out
 
 
 def produced() -> dict[str, str]:
