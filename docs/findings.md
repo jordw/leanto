@@ -7,6 +7,39 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **0.5.0's npm job failed on a path, and the package was published by
+  hand (2026-12-09).** `release.yml` ran `npm publish "dist/leanto-runtime-
+  0.5.0.tgz"`. npm reads a spec without a leading `./` that is not an
+  existing registry name as a GitHub `owner/repo` shorthand, so it ran `git
+  ls-remote ssh://git@github.com/dist/leanto-runtime-0.5.0.tgz.git` and died
+  with "Permission denied (publickey)" (exit 128) before authenticating
+  at all. So Trusted Publishing was never exercised, and what it does when
+  the Trusted Publisher connection is missing or wrong is still unknown.
+  Reproduced locally with `npm publish --dry-run` against the released
+  tarball: the bare path fails identically, `./dist/...` reaches a normal
+  publish. Every other job (the three binaries, `publish`, the Go tag)
+  succeeded, so the GitHub release and `runtime/go/v0.5.0` were live and only
+  npm was missing; generated code requires the runtime of exactly its own
+  version, so a project using the `@leanto/runtime` package could not
+  install 0.5.0 meanwhile (the release tarball URL worked). Fixed by
+  publishing the release's own tarball by hand (SHA256 checked against the
+  release's `SHA256SUMS`; `npm publish ./dist/leanto-runtime-0.5.0.tgz
+  --access public` with a token, no `--provenance`, which needs the OIDC
+  token only CI has). npm showed it about 3 minutes after the command
+  printed `+ @leanto/runtime@0.5.0` (a per-version GET returned 404 until
+  then; `npm view` and a fresh install agreed once it appeared). A clean
+  `npm install @leanto/runtime@0.5.0` prints `VERSION 0.5.0`.
+  Consequences: (1) 0.5.0 has no provenance attestation, and neither has
+  0.4.0 (its registry record has no `dist.attestations`), so the docs'
+  "published with provenance at every release since 0.4.0" was never true
+  and is reworded; (2) `release.yml` now publishes `"./$tgz"`; (3) the
+  `release` rehearsal job in `slow.yml` runs the same `npm publish` form as a
+  `--dry-run` (without auth or provenance), so a path or packaging error
+  fails the weekly rehearsal, not the release. How the preflight missed it:
+  the npm job was read for its auth, not run; nothing ran the publish
+  command's shape until the tag. The next release is the first real test of
+  Trusted Publishing.
+
 - **Rust's `Float.sqrt` of a negative number gave the x86-64 default NaN,
   not Lean's NaN: the NaN check around `sqrt` was optimised away (2026-12-08).**
   The fuzzer's `floatProbe` failed on x86-64 CI only: `sqrt` of a negative

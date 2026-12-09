@@ -68,7 +68,8 @@ type-checks with `"types": []`. It works with every `--ts-imports` style
 host app that installs the packed tarball, uses two separately generated
 trees, type-checks under the strictest settings with `"types": []` and runs
 under Node. It is published on npm as `@leanto/runtime` at the same version
-as every leanto release (from 0.4.0 on, with provenance), so install it as
+as every leanto release (from 0.4.0 on; without a provenance attestation so
+far: see docs/findings.md, 2026-12-09), so install it as
 `npm install --save-exact @leanto/runtime@<version>`; the tarball attached
 to the GitHub release works too,
 `npm install --save-exact

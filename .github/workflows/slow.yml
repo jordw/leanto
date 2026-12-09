@@ -444,3 +444,9 @@ jobs:
           if [ "$got" != "$VERSION" ]; then
             echo "::error::@leanto/runtime says '$got', expected $VERSION" >&2; exit 1
           fi
+          # release.yml's publish command, minus auth and provenance, as a dry
+          # run: it failed on the path form once (0.5.0), after the tag
+          cd "$GITHUB_WORKSPACE"
+          npm publish "./dist/leanto-runtime-$VERSION.tgz" --access public --dry-run 2>&1 | tee "$RUNNER_TEMP/npm-dry-run.log"
+          grep -q "name: @leanto/runtime" "$RUNNER_TEMP/npm-dry-run.log"
+          grep -q "version: $VERSION" "$RUNNER_TEMP/npm-dry-run.log"

@@ -205,4 +205,6 @@ jobs:
             echo "no $tgz (the package's version must be the tag's): $(ls dist)" >&2; exit 1
           fi
           # no auth token: npm mints a short-lived one from GitHub's OIDC token
-          npm publish "$tgz" --access public --provenance
+          # "./": a bare "dist/x.tgz" is read as a GitHub owner/repo shorthand
+          # (npm runs `git ls-remote ssh://git@github.com/dist/x.tgz.git`)
+          npm publish "./$tgz" --access public --provenance
