@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" alt="leanto: a lean-to shelter with a fire inside" width="140"></p>
+
 # leanto
 
 **Write the rules your app depends on once, in Lean. Prove they are right.

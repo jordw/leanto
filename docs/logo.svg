@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">leanto: a lean-to shelter</title>
+  <!-- A lean-to: a wall, a roof leaning on it, a front post and a fire inside.
+       Fixed colors that read on light and dark backgrounds. -->
+  <line x1="24" y1="218" x2="232" y2="218" stroke="#7d8b99" stroke-width="10" stroke-linecap="round"/>
+  <polygon points="54,66 194,133 194,214 54,214" fill="#f2b84b" fill-opacity="0.22"/>
+  <line x1="44" y1="58" x2="44" y2="214" stroke="#8b5e34" stroke-width="20" stroke-linecap="round"/>
+  <line x1="204" y1="128" x2="204" y2="214" stroke="#8b5e34" stroke-width="20" stroke-linecap="round"/>
+  <path d="M124 212 C101 203 105 178 124 152 C124 170 147 175 147 194 C147 206 138 212 124 212 Z" fill="#e8742a"/>
+  <path d="M125 212 C114 207 116 193 125 182 C126 192 137 195 137 203 C137 209 133 212 125 212 Z" fill="#f7d154"/>
+  <line x1="44" y1="50" x2="214" y2="132" stroke="#c8873a" stroke-width="20" stroke-linecap="round"/>
+</svg>
