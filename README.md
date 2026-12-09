@@ -18,31 +18,6 @@ other function, and nothing from Lean ships with your app.
 > exactly Lean v4.36.0. [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
 > has binaries for macOS (Apple silicon) and Linux (x64, arm64).
 
-## Quick start
-
-In your project's directory (a TypeScript project with a `package.json`, or
-Ruby, Python, Go, Rust or Java):
-
-```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.6.0/init.sh | sh
-```
-
-For a TypeScript project, the script:
-
-- installs [elan](https://github.com/leanprover/elan), Lean's version
-  manager, if it is missing (it asks first, and nothing needs sudo);
-- creates a Lean project in `logic/` with an example rule, a theorem about
-  it, and the theorem's proof;
-- adds `npm run logic:gen`, `npm run logic:check`, a CI check, and
-  instructions for coding agents (`AGENTS.md`, `CLAUDE.md`);
-- generates the TypeScript into `src/logic/`.
-
-Running it again only adds what is missing. The script is
-[short](init.sh), so read it before piping it to `sh`. Its options
-(`--lang`, `--dir`, `--out`, `--name`, `--yes`, `--force`) are in
-[docs/guide.md](docs/guide.md#quick-start-leanto-init). To get the
-development version, run `…/main/init.sh | sh -s -- --ref main`.
-
 ## A small example
 
 You write Lean and mark what your app calls with `@[leanto]`:
@@ -154,6 +129,31 @@ they become big integers in each language. For ids, counts, quantities and
 timestamps that stay below 2⁵³, declare them as `Leanto.Nat53` instead. They
 become plain `number`s, `long`s and `u64`s, with nothing to convert
 ([guide](docs/guide.md#numbers-nat-or-nat53-for-ids-counts-and-times)).
+
+## Quick start
+
+In your project's directory (a TypeScript project with a `package.json`, or
+Ruby, Python, Go, Rust or Java):
+
+```sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.6.0/init.sh | sh
+```
+
+For a TypeScript project, the script:
+
+- installs [elan](https://github.com/leanprover/elan), Lean's version
+  manager, if it is missing (it asks first, and nothing needs sudo);
+- creates a Lean project in `logic/` with an example rule, a theorem about
+  it, and the theorem's proof;
+- adds `npm run logic:gen`, `npm run logic:check`, a CI check, and
+  instructions for coding agents (`AGENTS.md`, `CLAUDE.md`);
+- generates the TypeScript into `src/logic/`.
+
+Running it again only adds what is missing. The script is
+[short](init.sh), so read it before piping it to `sh`. Its options
+(`--lang`, `--dir`, `--out`, `--name`, `--yes`, `--force`) are in
+[docs/guide.md](docs/guide.md#quick-start-leanto-init). To get the
+development version, run `…/main/init.sh | sh -s -- --ref main`.
 
 ## Why you might want this
 
