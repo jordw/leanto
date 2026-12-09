@@ -147,6 +147,10 @@ within the noise of the measurement.
 | `tmap_of_list`, `tmap_set_of_list` | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | — | |
 | `map_union`, `map_insert_many`, `set_insert_many` | O(m) into a unique map | O(m) on the newest version | same | same | same | same | O(m log n) | Rust (log n) | |
 | `map_inter`, `map_diff`, `map_filter`, `set_filter`, `map_all`, `map_any`, `set_all`, `set_any`, `set_eq`, `map_of_list`, `set_of_list`, `map_keys`, `map_values`, `map_to_list` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) (O(n log n) to build) | Rust (log n) | |
+| `map_list` | O(n) | not used | not used | O(n): `tuple([f(x) for x in xs])`, a new tuple (`runtime/py/leanto_rt/__init__.py` `map_list`) | not used | not used | not used | — | |
+| `option_map_by_f` | O(1) | not used | not used | O(1): one call of `f` on the value (`option_map_by_f`) | not used | not used | not used | — | |
+| `set_owned` | O(1) (unique) | not used | not used | O(1) on a list; a tuple is copied once, O(n), and the copy updated from then on (`_owned`, then `set_owned`) | not used | not used | not used | — | |
+| `strbuf_add` | O(1) amortized | not used | not used | O(1) amortized: `list.append` of a piece (`strbuf_add`) | not used | not used | not used | — | |
 
 ## Patterns
 
