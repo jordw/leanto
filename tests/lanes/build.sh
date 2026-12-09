@@ -7,7 +7,8 @@
 #   trees in the scratch directory, the located errors, and the vectors,
 #   whose checksums must match tests/vectors/SHA256SUMS; the error snapshots
 #   (tests/errors) and the public API snapshots (tests/abi, tests/abi.sh)
-#   must match; docs/costs.md lists every primitive,
+#   must match; docs/costs.md lists every primitive, and every primitive
+#   the lowering emits has a symbol in each backend's runtime (tests/prims/),
 #   bin/bump-version --check passes for the next patch version, and
 #   @[leanto] is the API (tests/visibility.sh).
 # Only the languages the run's lanes use are generated (all six when bin/test
@@ -158,6 +159,8 @@ end_snapshots
 if $checks; then
   step "docs/costs.md lists every primitive (tests/perf/check_costs.py)"
   python tests/perf/check_costs.py
+  step "every primitive the lowering emits has a symbol in each backend's runtime (tests/prims/check.py)"
+  python tests/prims/check.py
   step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
   v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
   sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null
