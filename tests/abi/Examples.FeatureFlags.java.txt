@@ -1,0 +1,6 @@
+package examples;
+@java.lang.SuppressWarnings({"AvoidCommonTypeNames", "VariableNameSameAsType", "UnusedVariable", "UnusedMethod", "OptionalMapToOptional", "DuplicateBranches"}) public final class FeatureFlags {
+public static long fnv1a(java.util.List<java.lang.Long> bytes);
+public static java.math.BigInteger bucket(java.lang.String flag, java.lang.String userId);
+public static boolean inRollout(java.lang.String flag, java.lang.String userId, java.math.BigInteger percent);
+}

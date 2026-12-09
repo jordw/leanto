@@ -1,0 +1,19 @@
+type Tier struct {
+}
+var TierBasic = Tier{0}
+var TierSilver = Tier{1}
+var TierGold = Tier{2}
+func (v Tier) String() string
+func TierCodec() rt.Codec[Tier]
+func (v Tier) MarshalJSON() ([]byte, error)
+func (v *Tier) UnmarshalJSON(b []byte) error
+type LineItem struct {
+	Sku       string
+	UnitCents rt.Nat
+	Qty       rt.Nat
+}
+func LineItemCodec() rt.Codec[LineItem]
+func (v LineItem) MarshalJSON() ([]byte, error)
+func (v *LineItem) UnmarshalJSON(b []byte) error
+func Subtotal(items []LineItem) rt.Nat
+func TierPct(tier Tier) rt.Nat

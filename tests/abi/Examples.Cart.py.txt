@@ -1,0 +1,20 @@
+__all__: list[str] = ['LineItem', 'Tier', 'line_item_codec', 'subtotal', 'tier_codec', 'tier_pct']
+type Tier = Literal['basic', 'silver', 'gold']
+@dataclass(frozen=True, slots=True)
+class LineItem:
+    sku: str
+    unit_cents: int
+    qty: int
+
+    def __post_init__(self) -> None:
+        ...
+
+    @staticmethod
+    def unchecked(sku: str, unit_cents: int, qty: int) -> LineItem:
+        ...
+def subtotal(items: tuple[LineItem, ...]) -> int:
+    ...
+def tier_pct(tier: Tier) -> int:
+    ...
+tier_codec: rt.Codec[Tier]
+line_item_codec: rt.Codec[LineItem]

@@ -6,7 +6,8 @@
 #   (tests/lanes/gen.sh): the core trees in place, the other lanes' extra
 #   trees in the scratch directory, the located errors, and the vectors,
 #   whose checksums must match tests/vectors/SHA256SUMS; the error snapshots
-#   (tests/errors) must match; docs/costs.md lists every primitive,
+#   (tests/errors) and the public API snapshots (tests/abi, tests/abi.sh)
+#   must match; docs/costs.md lists every primitive,
 #   bin/bump-version --check passes for the next patch version, and
 #   @[leanto] is the API (tests/visibility.sh).
 # Only the languages the run's lanes use are generated (all six when bin/test
@@ -118,6 +119,13 @@ if has_lane rs; then
   gen_job Examples.Validators 0 "" "" gen Examples.Validators --to rs --out "$g/validators_val"
   gen_job Examples.Validators 0 "" "" gen Examples.Validators --to rs --out "$g/validators_ref" --borrow-params
 fi
+# the public API that host code sees (tests/abi.sh, tests/abi/): each module
+# generated alone, in every language, Rust by value and with --borrow-params
+rm -rf "$S/abi"
+for m in Examples.Money Examples.Validators Examples.Cart Examples.FeatureFlags; do
+  for l in ts rb py java go rs; do gen_job $m 0 "" "" gen $m --to $l --out "$S/abi/$m/$l"; done
+  gen_job $m 0 "" "" gen $m --to rs --out "$S/abi/$m/rs-borrow" --borrow-params
+done
 gen_run
 while IFS=$'\t' read -r code cmd; do
   l="$(echo "$cmd" | sed 's/.* --to \([a-z]*\) .*/\1/')"
@@ -129,6 +137,11 @@ step "snapshots (located errors), vectors (tests/vectors/SHA256SUMS)"
 for f in Unsupported CodecUnsupported ModuleClash; do check "$e/$f.txt" "tests/errors/$f.txt"; done
 has_lane py && check "$e/PyClash.txt" tests/errors/PyClash.txt
 has_lane go && check "$e/GoNames.txt" tests/errors/GoNames.txt
+# the public API of the modules above, per language (CONTRIBUTING.md, "The
+# public API snapshot"): a change here is a change host code sees
+rm -rf "$S/abi-snap"
+sh tests/abi.sh "$S/abi" "$S/abi-snap" > /dev/null
+check "$S/abi-snap" tests/abi
 (cd tests/vectors && export LC_ALL=C && sha256sum *.json) > "$S/SHA256SUMS"
 if $update; then cp "$S/SHA256SUMS" tests/vectors/SHA256SUMS
 elif ! diff -u tests/vectors/SHA256SUMS "$S/SHA256SUMS"; then

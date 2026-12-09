@@ -1,0 +1,16 @@
+import * as rt from "../runtime.ts";
+import type { LineItem, Tier } from "../Examples/Cart.ts";
+export declare const TierCodec: rt.Codec<Tier>;
+export declare function encodeTier(v: Tier): rt.Json;
+export declare function decodeTier(j: unknown): Tier;
+export declare const LineItemCodec: rt.Codec<LineItem>;
+export declare function encodeLineItem(v: LineItem): rt.Json;
+export declare function decodeLineItem(j: unknown): LineItem;
+export type Tier = "basic" | "silver" | "gold";
+export interface LineItem {
+    readonly sku: string;
+    readonly unitCents: bigint;
+    readonly qty: bigint;
+}
+export declare function subtotal(items: readonly LineItem[]): bigint;
+export declare function tierPct(tier: Tier): bigint;

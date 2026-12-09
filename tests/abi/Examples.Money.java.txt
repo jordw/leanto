@@ -1,0 +1,17 @@
+package examples;
+@java.lang.SuppressWarnings({"AvoidCommonTypeNames", "VariableNameSameAsType", "UnusedVariable", "UnusedMethod", "OptionalMapToOptional", "DuplicateBranches"}) public final class Money {
+public static java.util.List<java.lang.Integer> digits(java.math.BigInteger n);
+public static java.util.List<java.lang.Integer> groupThousands(java.util.List<java.lang.Integer> ds);
+public static java.lang.String format(java.math.BigInteger cents);
+public static java.math.BigInteger digitsValue(java.util.List<java.lang.Integer> ds);
+public static boolean canonical(java.util.List<java.lang.Integer> ds);
+public static java.util.Optional<java.math.BigInteger> parseUnsigned(java.util.List<java.lang.Integer> cs);
+public static java.util.Optional<java.math.BigInteger> parse(java.lang.String s);
+public static long roundCents(double x);
+public static long convertCents(long amountCents, double rate);
+public static long percentOf(long amountCents, double pct);
+public static long centsAdd(long a, long b);
+public static long ledgerBalance(java.util.List<java.lang.Long> charges);
+public static long splitCharge(long amount, long n);
+public static long chargeRemainder(long amount, long n);
+}

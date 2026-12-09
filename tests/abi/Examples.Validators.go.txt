@@ -1,0 +1,24 @@
+func DigitVal(c rune) rt.Nat
+func DigitChar(d rt.Nat) rune
+func LuhnDouble(d rt.Nat) rt.Nat
+func LuhnSum(x []rt.Nat, x2 bool) rt.Nat
+func LuhnValid(s string) bool
+func LuhnCheckDigit(s string) rune
+func IbanValue(c rune) rt.Nat
+func Mod97(cs []rune) rt.Nat
+func Normalize(s string) []rune
+func IbanValid(s string) bool
+func IbanCheckDigits(country string, bban string) string
+func FitsI8(v int64) bool
+func FitsI16(v int64) bool
+func FitsI32(v int64) bool
+func DigitI64(c rune) int64
+func AccI64(a int64, x []rune) rt.Option[int64]
+func ParseInt64(s string) rt.Option[int64]
+func ParseI8(s string) rt.Option[int8]
+func ParseI16(s string) rt.Option[int16]
+func ParseI32(s string) rt.Option[int32]
+func FloatToI32(x float64) int32
+func WireCount(payload string) int8
+func ByteChecksum(payload string) int8
+func FrameValid(count int8, checksum int8, payload string) bool

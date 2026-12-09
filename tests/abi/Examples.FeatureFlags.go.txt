@@ -1,0 +1,3 @@
+func Fnv1a(bytes []uint8) uint32
+func Bucket(flag string, userId string) rt.Nat
+func InRollout(flag string, userId string, percent rt.Nat) bool

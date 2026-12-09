@@ -1,0 +1,27 @@
+package examples;
+@java.lang.SuppressWarnings({"AvoidCommonTypeNames", "VariableNameSameAsType", "UnusedVariable", "UnusedMethod", "OptionalMapToOptional", "DuplicateBranches"}) public final class Validators {
+public static java.math.BigInteger digitVal(int c);
+public static int digitChar(java.math.BigInteger d);
+public static java.math.BigInteger luhnDouble(java.math.BigInteger d);
+public static java.math.BigInteger luhnSum(java.util.List<java.math.BigInteger> x, boolean x2);
+public static boolean luhnValid(java.lang.String s);
+public static int luhnCheckDigit(java.lang.String s);
+public static java.math.BigInteger ibanValue(int c);
+public static java.math.BigInteger mod97(java.util.List<java.lang.Integer> cs);
+public static java.util.List<java.lang.Integer> normalize(java.lang.String s);
+public static boolean ibanValid(java.lang.String s);
+public static java.lang.String ibanCheckDigits(java.lang.String country, java.lang.String bban);
+public static boolean fitsI8(long v);
+public static boolean fitsI16(long v);
+public static boolean fitsI32(long v);
+public static long digitI64(int c);
+public static java.util.Optional<java.lang.Long> accI64(long A, java.util.List<java.lang.Integer> x);
+public static java.util.Optional<java.lang.Long> parseInt64(java.lang.String s);
+public static java.util.Optional<java.lang.Long> parseI8(java.lang.String s);
+public static java.util.Optional<java.lang.Long> parseI16(java.lang.String s);
+public static java.util.Optional<java.lang.Long> parseI32(java.lang.String s);
+public static long floatToI32(double x);
+public static long wireCount(java.lang.String payload);
+public static long byteChecksum(java.lang.String payload);
+public static boolean frameValid(long count, long checksum, java.lang.String payload);
+}
