@@ -1,0 +1,20 @@
+Fixtures/UnsupportedEmpty.lean:100:1: error: `Empty` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.exceptEmpty`
+Fixtures/UnsupportedEmpty.lean:54:1: error: `Fixtures.UnsupportedEmpty.Never` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.exceptNever`
+Fixtures/UnsupportedEmpty.lean:84:1: error: `Empty` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.fromEmpty`
+Fixtures/UnsupportedEmpty.lean:30:1: error: `Fixtures.UnsupportedEmpty.Never` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.fromNever`
+Fixtures/UnsupportedEmpty.lean:76:1: error: `Fixtures.UnsupportedEmpty.NeverP` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.fromNeverP`
+Fixtures/UnsupportedEmpty.lean:111:1: error: `PEmpty` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.fromPEmpty`
+Fixtures/UnsupportedEmpty.lean:65:1: error: `Fixtures.UnsupportedEmpty.Never` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.holderSome`
+Fixtures/UnsupportedEmpty.lean:92:1: error: `Empty` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.lengthEmpty`
+Fixtures/UnsupportedEmpty.lean:46:1: error: `Fixtures.UnsupportedEmpty.Never` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.lengthNever`
+Fixtures/UnsupportedEmpty.lean:38:1: error: `Fixtures.UnsupportedEmpty.Never` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)
+  in `Fixtures.UnsupportedEmpty.noNever`

@@ -835,6 +835,10 @@ partial def ensureType (n : Name) : M TypeInfo := do
   let env ← getEnv
   let some (.inductInfo iv) := env.find? n | throwError "not an inductive type: `{n}`"
   if iv.numIndices > 0 then throwError "indexed inductive `{n}` is not supported"
+  -- no value of it exists, and an enum with no constructors is no valid
+  -- type in any language (`export type T = ;`, `Literal[]`): refuse it
+  if iv.ctors.isEmpty then
+    throwError "`{n}` has no constructors; no value of it exists, and leanto cannot generate code for an empty type (use `Unit`, or an inductive with a constructor)"
   -- reserve the name (recursive types refer to themselves); undo on error
   modify fun s => { s with types := s.types.insert n default }
   try
