@@ -15,15 +15,6 @@ leanto turns that Lean into readable source code in your app's language.
 The generated code gives the same results as the Lean it came from, your
 app calls it like any other function, and Lean isn't needed at runtime.
 
-> **Status: early.**
->
-> - leanto supports part of Lean. Code it can't translate is rejected with
->   an error that points at the Lean line.
-> - A subscription billing app, Paxos, Raft and 164 programs from a public
->   benchmark give Lean's results in all six languages.
-> - It requires exactly Lean v4.36.0. [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
->   has binaries for macOS (Apple silicon) and Linux (x64, arm64).
-
 ## Why you might want this
 
 If your front end and back end both calculate prices, they will eventually
@@ -172,6 +163,9 @@ nothing to convert
 ([guide](docs/guide.md#numbers-nat-or-nat53-for-ids-counts-and-times)).
 
 ## Quick start
+
+leanto requires exactly Lean v4.36.0. [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
+has binaries for macOS (Apple silicon) and Linux (x64, arm64).
 
 In your project's directory (a TypeScript project with a `package.json`, or
 Ruby, Python, Go, Rust or Java):
