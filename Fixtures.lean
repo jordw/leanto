@@ -52,6 +52,7 @@ import Fixtures.ListGet
 import Fixtures.Replay.All
 import Fixtures.Batch14
 import Fixtures.OrderedMap
+import Fixtures.UIntFloat
 
 /-!
 # Fixtures: every test input

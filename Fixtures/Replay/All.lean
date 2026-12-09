@@ -6,6 +6,7 @@ import Fixtures.Replay.Float
 import Fixtures.Replay.FloatColl
 import Fixtures.Replay.IntN
 import Fixtures.Replay.OrderedMap
+import Fixtures.Replay.UIntFloat
 
 /-! Every replayed suite (`Fixtures.Replay`): Lean writes their results to
 tests/vectors/replay.json (tests/vectors/Replay.lean), and each language's
@@ -25,6 +26,7 @@ namespace Fixtures.Replay
   ⟨"floatColl", FloatColl.cases⟩ ::
   ⟨"intn", IntN.cases⟩ ::
   ⟨"orderedMap", OrderedMap.cases⟩ ::
+  ⟨"uintFloat", UIntFloat.cases⟩ ::
   []
 
 end Fixtures.Replay
