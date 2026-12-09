@@ -57,7 +57,9 @@ def usage : String :=
                                parent when the current directory is a Lake project)
   --ref <tag|commit>           the leanto version a new lakefile.toml requires (default: v" ++
     Leanto.Host.version ++ "; a branch is pinned to its current commit)
-  --leanto-path <dir>          require leanto from a local checkout instead
+  --leanto-path <dir>          require leanto from a local checkout instead (lakefile.toml
+                               gets a path relative to itself, so it builds wherever that
+                               layout exists; any absolute path draws a warning)
   --no-build                   do not build, generate and check afterwards
   --force                      replace leanto's files that you changed (never your Lean
                                sources, specs or proofs)
@@ -86,6 +88,48 @@ def gitUrl : String := "https://github.com/jordw/leanto.git"
 inductive Source where
   | path (dir : String)
   | git (url rev : String) (pinned : Option String := none)
+
+/-- `p` as an absolute path, relative to `base` when it is not: as `pwd -P`
+gives it when it exists (symlinks resolved), else with `.` and `..` removed
+as text. -/
+def absolutePath (base p : String) : IO String := do
+  let joined := if p.startsWith "/" then p else base ++ "/" ++ p
+  if ← System.FilePath.pathExists joined then
+    return (← IO.FS.realPath joined).toString
+  let parts := (joined.splitOn "/").foldl (fun (acc : List String) s =>
+    if s.isEmpty || s == "." then acc
+    else if s == ".." then acc.dropLast
+    else acc ++ [s]) []
+  return "/" ++ "/".intercalate parts
+
+/-- `to` as a path from the directory `fromDir`, both absolute: `../../leanto`.
+A relative path is resolved from the lakefile's directory by Lake (checked
+with Lake in the init lane's tests/init/path.sh). `init.sh` computes the
+same text (its `relpath`). -/
+def relativePath (fromDir to : String) : String :=
+  let comps (s : String) : List String := (s.splitOn "/").filter (· ≠ "")
+  let rec common : List String → List String → List String × List String
+    | a :: xs, b :: ys => if a == b then common xs ys else (a :: xs, b :: ys)
+    | xs, ys => (xs, ys)
+  let (up, down) := common (comps fromDir) (comps to)
+  let parts := up.map (fun _ => "..") ++ down
+  if parts.isEmpty then "." else "/".intercalate parts
+
+/-- The local path `lakefile.toml` requires leanto from: the `path = "…"` of
+its `[[require]]` named leanto, if any (init.sh's awk reads it the same way). -/
+def requiredPath? (text : String) : Option String :=
+  let lines := (text.splitOn "\n").map fun l => l.trimAscii.toString
+  let rec afterName : List String → Option (List String)
+    | [] => none
+    | l :: ls => if l == "name = \"leanto\"" then some ls else afterName ls
+  let rec pathIn : List String → Option String
+    | [] => none
+    | l :: ls =>
+      if l.startsWith "[" then none
+      else if l.startsWith "path = \"" && l.endsWith "\"" then
+        some ((l.drop 8).dropEnd 1).toString
+      else pathIn ls
+  (afterName lines).bind pathIn
 
 /-- The `[[require]]` header of a new `lakefile.toml`. `init.sh` writes the
 same text (tests/init/run.sh checks they agree). -/
@@ -895,7 +939,14 @@ def configure (o : Opts) : IO (Except String Config) := do
     return .error s!"--package {javaPackage}: a Java package name (com.acme.billing)"
   let url := (← IO.getEnv "LEANTO_GIT_URL").getD gitUrl
   let source ← match o.path with
-    | some p => pure (.path p)
+    | some p => do
+      -- relative to the lakefile's directory: Lake resolves it there, so the
+      -- lakefile is not tied to this machine's layout. (Every path on one
+      -- root is expressible; an absolute `path =` only comes from a lakefile
+      -- written before this, and `main` warns about it.)
+      let base := cwd.toString
+      let lakefileDir ← absolutePath base (host.toString ++ "/" ++ dir)
+      pure (.path (relativePath lakefileDir (← absolutePath base p)))
     | none => do
       -- a new lakefile only: an existing one keeps its require
       if ← (host / dir / "lakefile.toml").pathExists then pure (.git url o.ref) else
@@ -1045,6 +1096,10 @@ def main (args : List String) : IO UInt32 := do
     if tc.trimAscii.toString != Leanto.Host.toolchain then
       IO.eprintln s!"\nleanto init: {d}/lean-toolchain says {tc.trimAscii.toString}, but leanto {Leanto.Host.version} needs {Leanto.Host.toolchain}"
       return 1
+  -- an absolute path (written by an earlier run) builds on this machine only
+  if let some p := (← readIfExists (c.host / d / "lakefile.toml")).bind requiredPath? then
+    if p.startsWith "/" then
+      IO.eprintln s!"leanto init: warning: lakefile.toml requires leanto from {p} (an absolute path of this machine): other machines and CI cannot build it; commit a git `rev` instead"
   let mut built := false
   if c.build then
     let gen := if c.lang == "ts" then c.genScript else "bin/logic gen"
