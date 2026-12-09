@@ -12,9 +12,9 @@ leanto turns that Lean code into ordinary, readable code in your app's
 language, which behaves exactly like the Lean. Your app calls it like any
 other function, and nothing from Lean ships with your app.
 
-> **Status: early, but real.** A full subscription billing app, Paxos, Raft,
-> and 164 programs from a public benchmark produce the same results as Lean
-> in all six languages. Only part of Lean is supported, and leanto needs
+> **Status: early.** A subscription billing app, Paxos, Raft and 164
+> programs from a public benchmark give the same results as Lean in all six
+> languages. leanto supports only part of Lean, and it needs
 > exactly Lean v4.36.0. [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
 > has binaries for macOS (Apple silicon) and Linux (x64, arm64).
 
@@ -27,16 +27,21 @@ Ruby, Python, Go, Rust or Java):
 curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.6.0/init.sh | sh
 ```
 
-It installs [elan](https://github.com/leanprover/elan), Lean's version
-manager, if you don't have it (it asks first; nothing needs sudo), creates a
-Lean project in `logic/` with an example rule, a promise about it and its
-proof, adds `npm run logic:gen` and `npm run logic:check`, a CI check and
-instructions for coding agents (`AGENTS.md`, `CLAUDE.md`), then generates
-the TypeScript into `src/logic/`. It is safe to run again: it only adds what
-is missing. The script is [short](init.sh); read it before piping it to
-`sh`. Options (`--lang`, `--dir`, `--out`, `--name`, `--yes`, `--force`) are
-in [docs/guide.md](docs/guide.md#quick-start-leanto-init), and
-`…/main/init.sh | sh -s -- --ref main` picks the development version.
+For a TypeScript project, the script:
+
+- installs [elan](https://github.com/leanprover/elan), Lean's version
+  manager, if it is missing (it asks first, and nothing needs sudo);
+- creates a Lean project in `logic/` with an example rule, a theorem about
+  it, and the theorem's proof;
+- adds `npm run logic:gen`, `npm run logic:check`, a CI check, and
+  instructions for coding agents (`AGENTS.md`, `CLAUDE.md`);
+- generates the TypeScript into `src/logic/`.
+
+Running it again only adds what is missing. The script is
+[short](init.sh), so read it before piping it to `sh`. Its options
+(`--lang`, `--dir`, `--out`, `--name`, `--yes`, `--force`) are in
+[docs/guide.md](docs/guide.md#quick-start-leanto-init). To get the
+development version, run `…/main/init.sh | sh -s -- --ref main`.
 
 ## A small example
 
@@ -52,9 +57,9 @@ You write Lean and mark what your app calls with `@[leanto]`:
   items.foldl (fun acc i => acc + i.unitCents * i.qty) 0
 ```
 
-One command per language generates code you can read and review. The tagged
-declarations are the public API; the helpers they use are generated too, as
-private code.
+One command per language generates readable code. The tagged declarations
+become the public API, and any helpers they use are generated as private
+code.
 
 **TypeScript**
 
@@ -139,43 +144,44 @@ pub fn subtotal(items: List<LineItem>) -> Nat {
 }
 ```
 
-The generated code takes your language's ordinary values, so calling it is a
-function call. Each type also gets a JSON encoder and decoder that write
-exactly what Lean writes, so values can travel between services in different
-languages.
+The generated code takes and returns your language's own types, with no
+wrappers to convert. Each type also gets a JSON encoder and decoder whose
+output is byte-for-byte what Lean writes, so services in different languages
+can exchange values.
 
-Prices here are `Nat`, Lean's natural numbers, which never overflow, so they
-become each language's big integers. For ids, counts, quantities and
-timestamps below 2⁵³, declare `Leanto.Nat53` instead and get plain
-`number`s, `long`s and `u64`s, with nothing to convert at the boundary
+The prices here are `Nat`, Lean's natural numbers. They never overflow, so
+they become big integers in each language. For ids, counts, quantities and
+timestamps that stay below 2⁵³, declare them as `Leanto.Nat53` instead. They
+become plain `number`s, `long`s and `u64`s, with nothing to convert
 ([guide](docs/guide.md#numbers-nat-or-nat53-for-ids-counts-and-times)).
 
 ## Why you might want this
 
-- **Rules that can't drift.** If your front end and back end both work out
-  prices, sooner or later they disagree. Generate both from the same Lean.
-- **Proofs, not just tests.** A proof covers every case (a refund never
-  exceeds what was paid; a cluster never elects two leaders for one term).
-  Tests cover the cases you thought of.
-- **Arithmetic that means what it says.** In Lean, numbers never overflow,
+- **One definition for every service.** If your front end and back end both
+  calculate prices, they will eventually disagree. Generate both from the
+  same Lean.
+- **Proofs cover every input.** For example, that a refund never exceeds
+  what was paid, or that a cluster never elects two leaders in one term.
+  Tests cover only the cases you thought of.
+- **Lean's arithmetic in every language.** Lean's numbers never overflow,
   `3 - 5` on naturals is `0`, and dividing by zero gives zero. Every
-  mainstream language differs somewhere, so a small runtime ships with the
-  generated code to agree with Lean exactly.
-- **Code you can review.** The output keeps your names and passes each
+  mainstream language differs from Lean on at least one of these, so a small
+  runtime ships with the generated code to match Lean.
+- **Reviewable output.** The generated code keeps your names and passes each
   language's strictest checker (tsc strict, pyright strict, clippy, javac
   with warnings as errors, staticcheck, `ruby -w`).
-- **Find the bug before the proof.** Tag a state machine `@[leanto_explore]`
-  and `leanto explore` tries every run within small bounds, printing the
-  shortest one that breaks a property
+- **Bounded model checking.** Tag a state machine `@[leanto_explore]`, and
+  `leanto explore` tries every run up to small bounds. It prints the
+  shortest run that breaks a property
   ([guide](docs/guide.md#exploring-your-own-state-machines)).
-- **A good fit for AI-written code.** An agent writes the Lean and proofs; a
-  person reviews the short statements of what is proved. Lean that leanto
-  can't translate fails with a clear message at the line to change.
+- **Suited to AI-written code.** An agent can write the Lean and the proofs,
+  and a person reviews only the short statements of what is proved. When
+  leanto can't translate something, it reports the Lean line to change.
 
-[The demo site](https://jordw.github.io/leanto/) runs code leanto generated,
-unchanged, in your browser: a billing portal, a Raft cluster and a
-feature-flag rollout, each listing what has been proved about it
-(source in [`demo/`](demo/)).
+[The demo site](https://jordw.github.io/leanto/) runs unmodified generated
+code in your browser. It has a billing portal, a Raft cluster and a
+feature-flag rollout, each with a list of what has been proved about it.
+The source is in [`demo/`](demo/).
 
 ## Using it in your own project
 
@@ -184,18 +190,20 @@ Lean project in your repository, next to the app that uses it:
 
 1. Create the Lean project, pinned to Lean v4.36.0, and add leanto as a
    dependency.
-2. Write your rules and proofs, and mark the types and functions your app
-   calls with `@[leanto]` (`@[leanto private]` checks a helper in your
-   editor without making it public).
+2. Write your rules and proofs. Mark the types and functions your app calls
+   with `@[leanto]`. Use `@[leanto private]` to check that a helper
+   translates, in your editor, without making it public.
 3. Run `leanto gen` for each language your app uses, through Lake or with the
    standalone binary from a
-   [release](https://github.com/jordw/leanto/releases), and commit the
-   generated code.
-4. In CI, regenerate and fail if anything changed, so it never goes stale.
+   [release](https://github.com/jordw/leanto/releases). Commit the generated
+   code.
+4. In CI, regenerate the code and fail if anything changed, so it never goes
+   stale.
 
-Each language's runtime is a small file written next to the generated code.
-For apps with several generated trees, `leanto gen --runtime package` imports
-it installed instead ([guide](docs/guide.md#install-the-runtime)):
+By default, each language's runtime is a small file written next to the
+generated code. If an app has several generated trees, use
+`leanto gen --runtime package` to import an installed runtime instead
+([guide](docs/guide.md#install-the-runtime)):
 
 | Language | Install the runtime (leanto 0.6.0 forms) |
 |---|---|
@@ -206,18 +214,19 @@ it installed instead ([guide](docs/guide.md#install-the-runtime)):
 | Ruby | `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
 | Java | `com.github.jordw:leanto:v0.6.0` from `https://jitpack.io` |
 
-The runtime's version is always leanto's own, checked by the generated code.
-The TypeScript runtime is also on npm as `@leanto/runtime`; crates.io, PyPI,
-RubyGems and Maven Central are future work.
+The runtime's version always matches leanto's, and the generated code
+checks it. The TypeScript runtime is also on npm as `@leanto/runtime`.
+Packages on crates.io, PyPI, RubyGems and Maven Central are planned.
 
-[docs/guide.md](docs/guide.md) walks through each step with the files to
-copy, and [`apps/billing/`](apps/billing/) is a complete example: subscription
-billing in Lean, with its proofs and the TypeScript and Ruby code that uses
-it. Per-language notes: [TypeScript](docs/typescript.md), [Go](docs/go.md),
-[Ruby](docs/ruby.md), [Python](docs/python.md), [Java](docs/java.md).
+[docs/guide.md](docs/guide.md) walks through each step, with files to copy.
+[`apps/billing/`](apps/billing/) is a complete example: subscription
+billing in Lean, its proofs, and the TypeScript and Ruby code that uses it.
+There are notes for each language: [TypeScript](docs/typescript.md),
+[Go](docs/go.md), [Ruby](docs/ruby.md), [Python](docs/python.md),
+[Java](docs/java.md).
 
-To try the examples you need only Docker; Lean and all six languages with
-their checkers run in a container:
+To try the examples, you only need Docker. Lean and all six languages, with
+their checkers, run in a container:
 
 ```sh
 git clone https://github.com/jordw/leanto.git && cd leanto
@@ -229,40 +238,41 @@ bin/test                                            # run every check in every l
 
 ## How we know the generated code is right
 
-Proofs cover the Lean. leanto's job is to make sure translation adds no
-bugs, and four kinds of checks run on every change:
+Proofs are about the Lean code. To check that translation doesn't change
+its behaviour, four kinds of tests run on every change:
 
-- **Lean computes the answers.** For every example, Lean runs the code itself
-  and records the results (420 simulated Paxos and Raft runs, 122 simulated
-  billing customers, thousands of arithmetic edge cases). Every language has
-  to reproduce each one exactly.
-- **Real-world programs.** 170 programs from the
-  [VERINA](https://github.com/sunblaze-ucb/verina) benchmark go through every
-  language and are compared with Lean's own output. Every program that
-  translates and runs gives Lean's results in all six languages
+- **Expected values from Lean.** Lean evaluates every example and records
+  the results: 420 simulated Paxos and Raft runs, 122 simulated billing
+  customers, and thousands of arithmetic edge cases. The generated code in
+  every language must reproduce each result exactly.
+- **A public benchmark.** All 170 programs from the
+  [VERINA](https://github.com/sunblaze-ucb/verina) benchmark are generated
+  in every language, and their output is compared with Lean's. Every program
+  that translates and runs gives Lean's results in all six languages
   ([corpus/REPORT.md](corpus/REPORT.md)).
-- **Inputs deep enough to break things.** Recursion 20,000 levels deep
-  (linear) and 100,000 (tree and mutual), numbers past 2⁶⁴, and strings of
-  every UTF-8 width.
+- **Stress inputs.** Recursion 20,000 levels deep (linear) and 100,000 deep
+  (tree and mutual), numbers above 2⁶⁴, and strings with characters of every
+  UTF-8 width.
 - **Strict checkers.** All generated code passes each language's strictest
   type checker and linter.
 
 ## What it can't do yet
 
-- **`IO` and `partial` definitions**, on purpose: side effects belong in your
-  app, and leanto proves nothing about a `partial` function. `Float`
-  (IEEE-754 binary64) is supported, edge for edge; `Float32` is not, and
-  `Float.pow` follows the host's `pow`, so it is not bit-identical across
-  platforms.
-- **Iterating a hash map in Lean's order**, which comes from Lean's hash
-  table internals. Membership, insertion, set operations and so on work.
+- **`IO` and `partial` definitions.** Side effects belong in your app, and
+  nothing can be proved about a `partial` function.
+- **`Float32`.** `Float` (IEEE-754 binary64) is supported and matches Lean
+  on every edge case. The exception is `Float.pow`, which uses the host's
+  `pow` and can differ in the last bit between platforms.
+- **Iterating a hash map in Lean's order.** That order depends on Lean's
+  hash table internals. Membership, insertion, set operations and the rest
+  work.
 - **Types that depend on values**, other than `Fin n` and `Vector α n`.
-- **Arrays the analysis can't prove unshared.** Maps update in place
-  everywhere, and so do arrays when nothing else holds the old value,
-  including a state record threaded through step functions. An array also
-  captured by a closure, taken apart by a `match` or passed to a function
-  that doesn't update it is copied on its next update, where Lean might
-  still update it in place.
+- **In-place updates of some shared arrays.** Maps are always updated in
+  place. Arrays are too, when nothing else holds the old value, including a
+  state record passed through step functions. An array that is also
+  captured by a closure, taken apart by a `match`, or passed to a function
+  that doesn't update it is copied on its next update. Lean might update it
+  in place. The results are the same, but the copy costs time.
 
 The full list, with workarounds, is in [docs/limitations.md](docs/limitations.md).
 
@@ -272,12 +282,13 @@ The full list, with workarounds, is in [docs/limitations.md](docs/limitations.md
 your Lean ──▶ Lean checks it ──▶ leanto reads the checked definitions ──▶ small typed IR ──▶ six languages
 ```
 
-leanto runs inside Lean. It reads your `@[leanto]` definitions from the
-checked environment through Lean's public metaprogramming API (no compiler
-internals), simplifies them into a small statement-based language of about
-twenty constructs, and prints that in each target language. leanto is itself
-written in Lean. The design is in [docs/design.md](docs/design.md); what we
-learned along the way is in [docs/findings.md](docs/findings.md).
+leanto is written in Lean and runs inside it. It reads your `@[leanto]`
+definitions after Lean has checked them, using Lean's public
+metaprogramming API rather than compiler internals. It simplifies them into
+a small statement-based language of about twenty constructs, then prints
+that in each target language. The design is in
+[docs/design.md](docs/design.md), and what we learned building it is in
+[docs/findings.md](docs/findings.md).
 
 ## More
 
@@ -292,16 +303,16 @@ learned along the way is in [docs/findings.md](docs/findings.md).
 | [CONTRIBUTING.md](CONTRIBUTING.md) | how to work on leanto, and the repository layout |
 | [CHANGELOG.md](CHANGELOG.md) | what changed, and the versioning policy |
 
-**What's next:** adapters between your database rows and the generated types,
-checked against your schema, and closing the remaining gaps the benchmark
-finds.
+**Next:** adapters between your database rows and the generated types,
+checked against your schema, and support for the Lean features the
+benchmark still finds missing.
 
 ## Contributing
 
-Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). The most
-valuable bug report is generated code that gives a different answer from
-Lean: please use the "Wrong output" issue template. Security issues:
-[SECURITY.md](SECURITY.md).
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). The most
+useful bug report is generated code that gives a different answer from
+Lean. Please file it with the "Wrong output" issue template. For security
+issues, see [SECURITY.md](SECURITY.md).
 
 ## License
 
