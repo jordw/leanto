@@ -13,7 +13,7 @@ other function, and nothing from Lean ships with your app.
 > **Status: early, but real.** A full subscription billing app, Paxos, Raft,
 > and 164 programs from a public benchmark produce the same results as Lean
 > in all six languages. Only part of Lean is supported, and leanto needs
-> exactly Lean v4.36.0. [v0.5.0](https://github.com/jordw/leanto/releases/tag/v0.5.0)
+> exactly Lean v4.36.0. [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
 > has binaries for macOS (Apple silicon) and Linux (x64, arm64).
 
 ## Quick start
@@ -22,7 +22,7 @@ In your project's directory (a TypeScript project with a `package.json`, or
 Ruby, Python, Go, Rust or Java):
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.5.0/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.6.0/init.sh | sh
 ```
 
 It installs [elan](https://github.com/leanprover/elan), Lean's version
@@ -195,14 +195,14 @@ Each language's runtime is a small file written next to the generated code.
 For apps with several generated trees, `leanto gen --runtime package` imports
 it installed instead ([guide](docs/guide.md#install-the-runtime)):
 
-| Language | Install the runtime (leanto 0.5.0 forms) |
+| Language | Install the runtime (leanto 0.6.0 forms) |
 |---|---|
-| TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.5.0/leanto-runtime-0.5.0.tgz` |
-| Go | `go get github.com/jordw/leanto/runtime/go@v0.5.0` |
-| Rust | `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.5.0" }` (written into the generated `Cargo.toml`) |
-| Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.5.0#subdirectory=runtime/py"` |
-| Ruby | `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.5.0", glob: "runtime/rb/*.gemspec"` |
-| Java | `com.github.jordw:leanto:v0.5.0` from `https://jitpack.io` |
+| TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.6.0/leanto-runtime-0.6.0.tgz` |
+| Go | `go get github.com/jordw/leanto/runtime/go@v0.6.0` |
+| Rust | `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.6.0" }` (written into the generated `Cargo.toml`) |
+| Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` |
+| Ruby | `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
+| Java | `com.github.jordw:leanto:v0.6.0` from `https://jitpack.io` |
 
 The runtime's version is always leanto's own, checked by the generated code.
 The TypeScript runtime is also on npm as `@leanto/runtime`; crates.io, PyPI,

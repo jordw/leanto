@@ -264,13 +264,13 @@ repository at the release tag:
 <dependency>
   <groupId>com.github.jordw</groupId>
   <artifactId>leanto</artifactId>
-  <version>v0.5.0</version>
+  <version>v0.6.0</version>
 </dependency>
 ```
 
-(Gradle: `implementation("com.github.jordw:leanto:v0.5.0")`.) The jar must
+(Gradle: `implementation("com.github.jordw:leanto:v0.6.0")`.) The jar must
 be exactly the leanto version that generated the code: the code refers to
-`Rt.VERSION_0_5_0`, so another version fails to compile. Use the package
+`Rt.VERSION_0_6_0`, so another version fails to compile. Use the package
 form when several generated libraries share one runtime
 ([guide.md](guide.md#install-the-runtime)).
 

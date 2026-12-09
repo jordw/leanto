@@ -22,6 +22,66 @@ Changes not yet released are in [changes/](changes/), one file per change
 (changes/README.md); `bin/changelog <version>` writes them in here, as that
 version's section, at release.
 
+## [0.6.0] - 2026-12-09
+
+### Added
+
+- The public API that generated code shows host code is now snapshotted
+  (`tests/abi/`, compared by `bin/test`): for `Examples.Money`,
+  `Examples.Validators`, `Examples.Cart` and `Examples.FeatureFlags`, in
+  every language, with Rust both by value and with `--borrow-params`. A change
+  to a name, parameter or signature shows up there as a reviewed diff, and a
+  diff in it is a breaking-change review item (CONTRIBUTING.md, "The public
+  API snapshot").
+- `Std.TreeMap` and `Std.TreeSet` (ordered maps) in all six languages, with
+  iteration in Lean's order: the keys' `compare`, which every host reproduces
+  (unlike `Std.HashMap`'s order, docs/limitations.md). Keys are `Nat`, `Int`,
+  `String`, `Char`, `Bool` or `UIntN`; `insert`, `erase`, `get?`, `m[k]?`,
+  `getD`, `contains`, `size`, `isEmpty`, `toList`, `keys`, `values`, `foldl`,
+  `for` loops, `ofList`, `minKey?`/`maxKey?`, `filter`, `any`, `all` (and the
+  set forms). Other comparators, user `Ord` instances, pair/option/list keys
+  and `get!` are rejected with a located error (docs/design.md §3.3.1,
+  Fixtures/OrderedMap.lean).
+- Release: `bin/verify-release <version>` installs a published release from
+  its tag in every language, the way a user does (checksums checked, then
+  each runtime's install and its printed version; `--only`, `--strict`), and
+  the release path is rehearsed in CI before any tag: `slow.yml`'s `release`
+  job runs `bin/release` on a fresh runner and checks what it packs
+  (docs/releasing.md, steps 4 and 8).
+
+### Changed
+
+- `leanto init --leanto-path <dir>` and `init.sh --leanto-path` write the
+  checkout's path in `lakefile.toml` relative to the lakefile
+  (`path = "../../leanto"` for a checkout beside the project), so a project
+  builds on any machine with that layout, not only where leanto was checked
+  out. A lakefile that requires leanto from an absolute path draws a warning
+  from both: other machines and CI cannot build it, so commit a git `rev`
+  instead. A `--leanto-path` given to `init.sh` is relative to the directory
+  you run it in (it was taken from `logic/`).
+- No public name, parameter or type in the generated code of the existing
+  examples changed since 0.5.0 (`tests/abi` compares equal to the snapshot
+  taken from 0.5.0's output, in every language, Rust in both forms), so host
+  code written against 0.5.0 needs no change. The runtime copies each
+  generated tree carries are larger (they gained the ordered-map support):
+  regenerate and review the diff, as always (Versioning).
+
+### Fixed
+
+- Inductive types with no constructors (`Empty`, `PEmpty`, or a user
+  `inductive Never : Type where`) generated invalid code in every language
+  (`export type Never = ;` in TypeScript, `Literal[]` in Python). They are
+  now refused with a located error at the `@[leanto]` line that reaches
+  them, which names the type and says to use `Unit` or a type with a
+  constructor (Fixtures/UnsupportedEmpty.lean).
+- Release: the `npm` job of `release.yml` published `dist/leanto-runtime-X.tgz`
+  by a bare path, which npm reads as a GitHub `owner/repo` shorthand (it ran
+  `git ls-remote ssh://git@github.com/dist/...` and failed), so 0.5.0 had to
+  be published to npm by hand, without a provenance attestation. The path is
+  now `./dist/...`, and the `release` rehearsal job runs the same `npm
+  publish` as a dry run. The docs no longer say that 0.4.0 and 0.5.0 carry
+  provenance (docs/findings.md, 2026-12-09).
+
 ## [0.5.0] - 2026-12-08
 
 ### Breaking changes since 0.4
