@@ -34,6 +34,10 @@ inductive Ty where
   | prod (a b : Ty)
   /-- A finite map with keys of a builtin type (`Std.HashMap`). -/
   | map (k v : Ty)
+  /-- A finite map in key order: `Std.TreeMap`, whose keys are scalars
+  compared by the builtin `compare` (docs/design.md §3.3.1). A `Std.TreeSet`
+  is `tmap k .unit`. -/
+  | tmap (k v : Ty)
   | fn (args : List Ty) (ret : Ty)
   /-- A user structure or inductive, applied to type arguments. -/
   | named (n : Name) (args : List Ty)
@@ -318,11 +322,22 @@ def codecCandidates (mods : Array Module) : List Name :=
   mods.toList.flatMap fun m =>
     (m.types.filter fun d => !m.isHidden d.name && !m.classes.contains d.name).map (·.name)
 
+/-- The key kind of an ordered map (`tmap`) whose keys are of type `t`: the
+literal the `tmap_empty`/`tmap_of_list` primitives carry, which names the
+comparison the backend implements (docs/design.md §3.3.1). `none` for any
+other key type. -/
+def Ty.orderedKind? : Ty → Option String
+  | .nat => some "nat" | .int => some "int" | .string => some "string"
+  | .char => some "char" | .bool => some "bool"
+  | .uint 8 => some "uint8" | .uint 16 => some "uint16"
+  | .uint 32 => some "uint32" | .uint 64 => some "uint64"
+  | _ => none
+
 /-- Whether values of `t` have a JSON encoding (given the codable types). -/
 partial def Ty.codable (ok : Name → Bool) : Ty → Bool
   | .fn .. | .index => false
   | .list t | .array t | .option t => t.codable ok
-  | .except a b | .prod a b | .map a b => a.codable ok && b.codable ok
+  | .except a b | .prod a b | .map a b | .tmap a b => a.codable ok && b.codable ok
   | .named n as => ok n && as.all (Ty.codable ok)
   | _ => true
 
@@ -838,6 +853,7 @@ partial def Ty.mapNamed (f : Name → List Ty → List Ty) : Ty → Ty
   | .except e a => .except (e.mapNamed f) (a.mapNamed f)
   | .prod a b => .prod (a.mapNamed f) (b.mapNamed f)
   | .map k v => .map (k.mapNamed f) (v.mapNamed f)
+  | .tmap k v => .tmap (k.mapNamed f) (v.mapNamed f)
   | .fn as r => .fn (as.map (Ty.mapNamed f)) (r.mapNamed f)
   | t => t
 
@@ -846,7 +862,7 @@ partial def Ty.mentions (v : String) : Ty → Bool
   | .named _ as => as.any (Ty.mentions v)
   | .fn as r => as.any (Ty.mentions v) || r.mentions v
   | .list t | .array t | .option t => t.mentions v
-  | .except a b | .prod a b | .map a b => a.mentions v || b.mentions v
+  | .except a b | .prod a b | .map a b | .tmap a b => a.mentions v || b.mentions v
   | _ => false
 
 mutual
@@ -902,7 +918,7 @@ end
 partial def Ty.names : Ty → List Name
   | .named n as => n :: as.flatMap Ty.names
   | .list t | .array t | .option t => t.names
-  | .except a b | .prod a b | .map a b => a.names ++ b.names
+  | .except a b | .prod a b | .map a b | .tmap a b => a.names ++ b.names
   | .fn as r => as.flatMap Ty.names ++ r.names
   | _ => []
 
@@ -955,7 +971,8 @@ partial def Refine.dropArgs (keep : Std.HashMap Name (List Nat)) : Ty → Refine
   | .array t, .vector n r => .vector n (Refine.dropArgs keep t r)
   | .prod a b, .args [ra, rb] => .args [Refine.dropArgs keep a ra, Refine.dropArgs keep b rb]
   | .except a b, .args [ra, rb] => .args [Refine.dropArgs keep a ra, Refine.dropArgs keep b rb]
-  | .map a b, .args [ra, rb] => .args [Refine.dropArgs keep a ra, Refine.dropArgs keep b rb]
+  | .map a b, .args [ra, rb] | .tmap a b, .args [ra, rb] =>
+    .args [Refine.dropArgs keep a ra, Refine.dropArgs keep b rb]
   | _, r => r
 
 def dropUnusedTypeParams (mods : Array Module) : Array Module := Id.run do
@@ -1008,6 +1025,7 @@ partial def Ty.toJson : Ty → Json
   | .except e a => obj "except" [("error", e.toJson), ("ok", a.toJson)]
   | .prod a b => obj "prod" [("fst", a.toJson), ("snd", b.toJson)]
   | .map k v => obj "map" [("key", k.toJson), ("value", v.toJson)]
+  | .tmap k v => obj "tmap" [("key", k.toJson), ("value", v.toJson)]
   | .fn as r => obj "fn" [("args", .arr (as.map Ty.toJson).toArray), ("ret", r.toJson)]
   | .named n as => obj "named" [("name", n.toString), ("args", .arr (as.map Ty.toJson).toArray)]
   | .var n => obj "var" [("name", n)]

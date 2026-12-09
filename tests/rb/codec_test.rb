@@ -137,11 +137,16 @@ class CodecTest < Minitest::Test
        { ["b", 2] => true, ["a", 10] => false, ["a", 9] => true }]
     },
     "builtin.set" => ->(_) { [Rt.set_codec(Rt.string_codec), Rt.set_of_list(["z", "é", "𝄞", "\ue000", "a"])] },
+    "builtin.treeMap" => lambda { |_|
+      [Rt.tree_map_codec(Rt.string_codec, Rt.nat_codec),
+       Rt.tmap_of_list(nil, [["z", 1], ["", 2], ["é", 3], ["😀", 4], ["a", 5], ["a", 6]])]
+    },
+    "builtin.treeSet" => ->(_) { [Rt.tree_set_codec(Rt.int_codec), Rt.tmap_set_of_list(nil, [3, -1, 2, 3])] },
     "builtin.unit" => ->(_) { [Rt.unit_codec, nil] }
   }.freeze
 
   def test_codecs_agree_with_leans_encoding_on_every_vector
-    assert_equal 116, VECTORS.size
+    assert_equal 118, VECTORS.size
     seen = {}
     VECTORS.each do |v|
       kind = v["kind"]

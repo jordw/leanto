@@ -693,6 +693,36 @@ partial def lowerTablePrim (n : Name) (lvls : List Level) (args : Array Expr) (o
     | other => return (pre, other)
   return (pre, res)
 
+/-- Lower an ordered map or set operation (`orderedPrims`). The comparator
+argument (a `α → α → Ordering`) is dropped: the map orders its keys by their
+type's builtin `compare` (docs/design.md §3.3.1), which `lowerTy` checked. The
+constructors carry the key kind (`"nat"`, `"string"`, …) that the map's
+comparator is made from. An `Array` argument is a `List` to the primitive. -/
+partial def lowerOrderedPrim (n : Name) (lvls : List Level) (args : Array Expr) (op : String)
+    (withUnit : Bool) : FnM (List Stmt × Leanto.IR.Expr) := do
+  -- the comparator: `α → α → Ordering`, or `autoParam (α → α → Ordering) _` for an explicit one
+  let skipCmp (_ : Nat) (d : Expr) (_ : BinderInfo) : Bool :=
+    let d := if d.isAppOfArity ``autoParam 2 then d.appFn!.appArg! else d
+    d.getForallBody.isConstOf ``Ordering
+  let ctor := op == "tmap_empty" || op == "tmap_of_list" || op == "tmap_set_of_list"
+  let kindLit : List Leanto.IR.Expr ← if !ctor then pure [] else do
+    let some a := args[0]? | throwError "partial application of `{n}` is not supported"
+    let kt ← ty a
+    let some kind := kt.orderedKind? | throwError "`{n}`: the keys of type `{← ppExpr a}` have no ordered-map comparison (docs/design.md §3.3.1)"
+    pure [.lit (.str kind)]
+  let arrArg := n == ``Std.TreeMap.ofArray || n == ``Std.TreeSet.ofArray
+  let (pre, res) ← applyConst n lvls args (fun vs =>
+    .prim op (kindLit ++ (if withUnit then vs ++ [.lit .unit] else vs))) (skipParam := skipCmp)
+  match res with
+  | .prim p vs =>
+    if arrArg then
+      -- the collection is the last argument of `ofArray`
+      match vs.reverse with
+      | xs :: rest => return (pre, .prim p (.prim "array_to_list" [xs] :: rest).reverse)
+      | [] => return (pre, res)
+    return (pre, .prim p vs)
+  | other => return (pre, other)
+
 /-- Lower string position & search functions (`posFns`, `stringSearchFn?`, `splitIterOp?`). -/
 partial def lowerPosConst? (n : Name) (lvls : List Level) (args : Array Expr) :
     FnM (Option (List Stmt × Leanto.IR.Expr)) := do
@@ -845,7 +875,7 @@ partial def lowerVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
     let (preV, vE) ← lowerVal vN
     withLocalDeclD nm t fun x => do
       let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
-      if vE matches .prim "map_empty" _ then
+      if vE matches .prim "map_empty" _ || vE matches .prim "tmap_empty" _ then
         modify fun s => { s with temps := s.temps.erase vnm }
       if let some ci := cidx? then
         modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
@@ -860,7 +890,7 @@ partial def lowerVal (e : Expr) : FnM (List Stmt × Leanto.IR.Expr) := do
     let (preV, vE) ← lowerVal vN
     withLocalDeclD nm t fun x => do
       let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
-      if vE matches .prim "map_empty" _ then
+      if vE matches .prim "map_empty" _ || vE matches .prim "tmap_empty" _ then
         modify fun s => { s with temps := s.temps.erase vnm }
       if let some ci := cidx? then
         modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
@@ -1302,6 +1332,11 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
       let tmp ← fresh `_f (isTemp := false)
       return some (pre ++ [.let_ tmp fnTy (.lambda ps r body)], .prim "array_push" [arrE, .var tmp])
     return some (pre, res)
+  -- `Std.TreeMap` and `Std.TreeSet` (ordered) primitives, and a rejection for the rest
+  if let some (_, op, withUnit) := orderedPrims.find? (·.1 == c) then
+    return some (← lowerOrderedPrim c lvls args op withUnit)
+  if (`Std.TreeMap).isPrefixOf c || (`Std.TreeSet).isPrefixOf c then
+    throwError "`{c}` has no native mapping yet; supported on `Std.TreeMap`: `∅`, `insert`, `erase`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `size`, `isEmpty`, `toList`, `keys`, `values`, `foldl`, `for` loops, `ofList`, `ofArray`, `minKey?`, `maxKey?`, `filter`, `any`, `all`; and on `Std.TreeSet`: the same with `insert`, `toList`, `min?`, `max?` (`get!`/`m[k]!` is not supported yet: use `getD`, or `get?`; docs/design.md §3.3.1)"
   -- `Std.HashSet` primitives and rejections
   if let some (_, op, withUnit) := setPrims.find? (·.1 == c) then
     if let some k := args[0]? then
@@ -1509,7 +1544,7 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
     return ← withLocalDeclD nm t fun x => do
       let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
       -- Keep typed `let` for `map_empty` so backends know the map's key/value types
-      if vE matches .prim "map_empty" _ then
+      if vE matches .prim "map_empty" _ || vE matches .prim "tmap_empty" _ then
         modify fun s => { s with temps := s.temps.erase vnm }
       if let some ci := cidx? then
         modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }
@@ -1524,7 +1559,7 @@ partial def lowerTo (e : Expr) (dest : Dest) : FnM (List Stmt) := do
     let (pre, vE) ← lowerVal vN
     return ← withLocalDeclD nm t fun x => do
       let vnm ← bindVar x.fvarId! nm irT (isTemp := isTempBinder nm)
-      if vE matches .prim "map_empty" _ then
+      if vE matches .prim "map_empty" _ || vE matches .prim "tmap_empty" _ then
         modify fun s => { s with temps := s.temps.erase vnm }
       if let some ci := cidx? then
         modify fun s => { s with ctorIdxVars := s.ctorIdxVars.insert x.fvarId! ci }

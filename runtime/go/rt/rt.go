@@ -2407,3 +2407,354 @@ func FloatIsNan(x float64) bool { return math.IsNaN(x) }
 
 func FloatIsInf(x float64) bool    { return math.IsInf(x, 0) }
 func FloatIsFinite(x float64) bool { return !math.IsInf(x, 0) && !math.IsNaN(x) }
+
+// ---------------------------------------------------------------------------
+// Std.TreeMap and Std.TreeSet (docs/design.md §3.3.1): a persistent AVL tree
+// in key order. A node is never changed once made: an update copies the nodes
+// on its path (O(log n)) and shares the rest, so an older version stays exact.
+// A map holds the comparison of its key type (TreeCmpOf): Nat and Int as Lean
+// compares them, strings by code point (Go's string order is the UTF-8 bytes',
+// which is the same), runes, booleans (false < true) and the unsigned integers.
+
+type treeNode[K any, V any] struct {
+	key         K
+	value       V
+	left, right *treeNode[K, V]
+	height      int
+	size        int
+}
+
+// TreeMap is Lean's Std.TreeMap K V; a Std.TreeSet K is one to Unit. The zero
+// value is the empty map (its comparison is the key type's, from TreeCmpOf).
+type TreeMap[K any, V any] struct {
+	root *treeNode[K, V]
+	cmp  func(a, b K) int
+}
+
+// TreeCmpOf is the comparison of the scalar key type K (Lean's compare).
+func TreeCmpOf[K any]() func(a, b K) int {
+	var z K
+	switch any(z).(type) {
+	case Nat:
+		return func(a, b K) int { return any(a).(Nat).Cmp(any(b).(Nat)) }
+	case Int:
+		return func(a, b K) int { return any(a).(Int).Cmp(any(b).(Int)) }
+	case string:
+		return func(a, b K) int { return strings.Compare(any(a).(string), any(b).(string)) }
+	case rune:
+		return func(a, b K) int { return cmpOrdered(any(a).(rune), any(b).(rune)) }
+	case bool:
+		return func(a, b K) int {
+			x, y := any(a).(bool), any(b).(bool)
+			if x == y {
+				return 0
+			} else if y {
+				return -1
+			}
+			return 1
+		}
+	case uint8:
+		return func(a, b K) int { return cmpOrdered(any(a).(uint8), any(b).(uint8)) }
+	case uint16:
+		return func(a, b K) int { return cmpOrdered(any(a).(uint16), any(b).(uint16)) }
+	case uint32:
+		return func(a, b K) int { return cmpOrdered(any(a).(uint32), any(b).(uint32)) }
+	case uint64:
+		return func(a, b K) int { return cmpOrdered(any(a).(uint64), any(b).(uint64)) }
+	}
+	panic(fmt.Sprintf("rt: no ordered-map comparison for %T", z))
+}
+
+func cmpOrdered[T int32 | uint8 | uint16 | uint32 | uint64](a, b T) int {
+	if a < b {
+		return -1
+	} else if a > b {
+		return 1
+	}
+	return 0
+}
+
+func (m TreeMap[K, V]) comparison() func(a, b K) int {
+	if m.cmp == nil {
+		return TreeCmpOf[K]()
+	}
+	return m.cmp
+}
+
+func treeH[K any, V any](n *treeNode[K, V]) int {
+	if n == nil {
+		return 0
+	}
+	return n.height
+}
+
+func treeSz[K any, V any](n *treeNode[K, V]) int {
+	if n == nil {
+		return 0
+	}
+	return n.size
+}
+
+func treeMk[K any, V any](k K, v V, l, r *treeNode[K, V]) *treeNode[K, V] {
+	h := treeH(l)
+	if treeH(r) > h {
+		h = treeH(r)
+	}
+	return &treeNode[K, V]{key: k, value: v, left: l, right: r, height: h + 1, size: 1 + treeSz(l) + treeSz(r)}
+}
+
+// treeBalance rebalances a node whose subtrees differ in height by at most 2.
+func treeBalance[K any, V any](k K, v V, l, r *treeNode[K, V]) *treeNode[K, V] {
+	hl, hr := treeH(l), treeH(r)
+	if hl > hr+1 {
+		if treeH(l.left) >= treeH(l.right) {
+			return treeMk(l.key, l.value, l.left, treeMk(k, v, l.right, r))
+		}
+		lr := l.right
+		return treeMk(lr.key, lr.value, treeMk(l.key, l.value, l.left, lr.left), treeMk(k, v, lr.right, r))
+	}
+	if hr > hl+1 {
+		if treeH(r.right) >= treeH(r.left) {
+			return treeMk(r.key, r.value, treeMk(k, v, l, r.left), r.right)
+		}
+		rl := r.left
+		return treeMk(rl.key, rl.value, treeMk(k, v, l, rl.left), treeMk(r.key, r.value, rl.right, r.right))
+	}
+	return treeMk(k, v, l, r)
+}
+
+func treeInsert[K any, V any](n *treeNode[K, V], k K, v V, cmp func(a, b K) int) *treeNode[K, V] {
+	if n == nil {
+		return treeMk[K, V](k, v, nil, nil)
+	}
+	c := cmp(k, n.key)
+	if c < 0 {
+		return treeBalance(n.key, n.value, treeInsert(n.left, k, v, cmp), n.right)
+	} else if c > 0 {
+		return treeBalance(n.key, n.value, n.left, treeInsert(n.right, k, v, cmp))
+	}
+	return treeMk(k, v, n.left, n.right)
+}
+
+func treeEraseMin[K any, V any](n *treeNode[K, V]) *treeNode[K, V] {
+	if n.left == nil {
+		return n.right
+	}
+	return treeBalance(n.key, n.value, treeEraseMin(n.left), n.right)
+}
+
+func treeErase[K any, V any](n *treeNode[K, V], k K, cmp func(a, b K) int) *treeNode[K, V] {
+	if n == nil {
+		return nil
+	}
+	c := cmp(k, n.key)
+	if c < 0 {
+		l := treeErase(n.left, k, cmp)
+		if l == n.left {
+			return n
+		}
+		return treeBalance(n.key, n.value, l, n.right)
+	} else if c > 0 {
+		r := treeErase(n.right, k, cmp)
+		if r == n.right {
+			return n
+		}
+		return treeBalance(n.key, n.value, n.left, r)
+	}
+	if n.left == nil {
+		return n.right
+	} else if n.right == nil {
+		return n.left
+	}
+	m := n.right
+	for m.left != nil {
+		m = m.left
+	}
+	return treeBalance(m.key, m.value, n.left, treeEraseMin(n.right))
+}
+
+func treeFind[K any, V any](n *treeNode[K, V], k K, cmp func(a, b K) int) *treeNode[K, V] {
+	for n != nil {
+		c := cmp(k, n.key)
+		if c == 0 {
+			return n
+		} else if c < 0 {
+			n = n.left
+		} else {
+			n = n.right
+		}
+	}
+	return nil
+}
+
+// treeBuild is a balanced tree of the sorted entries kvs[lo:hi], in linear time.
+func treeBuild[K any, V any](kvs []Pair[K, V], lo, hi int) *treeNode[K, V] {
+	if lo >= hi {
+		return nil
+	}
+	mid := (lo + hi) / 2
+	return treeMk(kvs[mid].Fst, kvs[mid].Snd, treeBuild(kvs, lo, mid), treeBuild(kvs, mid+1, hi))
+}
+
+func treeWalk[K any, V any](n *treeNode[K, V], visit func(*treeNode[K, V])) {
+	if n == nil {
+		return
+	}
+	treeWalk(n.left, visit)
+	visit(n)
+	treeWalk(n.right, visit)
+}
+
+// TreeEmpty is Std.TreeMap.empty for the key type K.
+func TreeEmpty[K any, V any]() TreeMap[K, V] { return TreeMap[K, V]{cmp: TreeCmpOf[K]()} }
+
+// TreeOfEntries is Std.TreeMap.ofList: a later pair for a key replaces an earlier one.
+func TreeOfEntries[K any, V any](kvs []Pair[K, V]) TreeMap[K, V] {
+	m := TreeEmpty[K, V]()
+	for _, kv := range kvs {
+		m = m.Insert(kv.Fst, kv.Snd)
+	}
+	return m
+}
+
+// TreeSetOf is Std.TreeSet.ofList.
+func TreeSetOf[K any](xs []K) TreeMap[K, Unit] {
+	m := TreeEmpty[K, Unit]()
+	for _, x := range xs {
+		m = m.Insert(x, Unit{})
+	}
+	return m
+}
+
+func (m TreeMap[K, V]) Insert(k K, v V) TreeMap[K, V] {
+	return TreeMap[K, V]{root: treeInsert(m.root, k, v, m.comparison()), cmp: m.comparison()}
+}
+
+func (m TreeMap[K, V]) Erase(k K) TreeMap[K, V] {
+	r := treeErase(m.root, k, m.comparison())
+	if r == m.root {
+		return m
+	}
+	return TreeMap[K, V]{root: r, cmp: m.comparison()}
+}
+
+func (m TreeMap[K, V]) Get(k K) Option[V] {
+	if n := treeFind(m.root, k, m.comparison()); n != nil {
+		return Some(n.value)
+	}
+	return None[V]()
+}
+
+func (m TreeMap[K, V]) GetD(k K, d V) V {
+	if n := treeFind(m.root, k, m.comparison()); n != nil {
+		return n.value
+	}
+	return d
+}
+
+func (m TreeMap[K, V]) Contains(k K) bool { return treeFind(m.root, k, m.comparison()) != nil }
+
+func (m TreeMap[K, V]) Size() Nat { return NatOf(uint64(treeSz(m.root))) }
+
+func (m TreeMap[K, V]) IsEmpty() bool { return m.root == nil }
+
+// String prints the entries in key order (fmt.Sprint of a map value compares
+// its text, and the tree's nodes are pointers).
+func (m TreeMap[K, V]) String() string { return fmt.Sprint(m.Entries()) }
+
+// Entries lists the pairs in key order.
+func (m TreeMap[K, V]) Entries() []Pair[K, V] {
+	out := make([]Pair[K, V], 0, treeSz(m.root))
+	treeWalk(m.root, func(n *treeNode[K, V]) { out = append(out, Pair[K, V]{n.key, n.value}) })
+	return out
+}
+
+func (m TreeMap[K, V]) Keys() []K {
+	out := make([]K, 0, treeSz(m.root))
+	treeWalk(m.root, func(n *treeNode[K, V]) { out = append(out, n.key) })
+	return out
+}
+
+func (m TreeMap[K, V]) Values() []V {
+	out := make([]V, 0, treeSz(m.root))
+	treeWalk(m.root, func(n *treeNode[K, V]) { out = append(out, n.value) })
+	return out
+}
+
+// Filter keeps the entries f holds for; FilterKeys is the set's form.
+func (m TreeMap[K, V]) Filter(f func(k K, v V) bool) TreeMap[K, V] {
+	var kept []Pair[K, V]
+	treeWalk(m.root, func(n *treeNode[K, V]) {
+		if f(n.key, n.value) {
+			kept = append(kept, Pair[K, V]{n.key, n.value})
+		}
+	})
+	return TreeMap[K, V]{root: treeBuild(kept, 0, len(kept)), cmp: m.comparison()}
+}
+
+func (m TreeMap[K, V]) FilterKeys(f func(k K) bool) TreeMap[K, V] {
+	return m.Filter(func(k K, _ V) bool { return f(k) })
+}
+
+func (m TreeMap[K, V]) All(f func(k K, v V) bool) bool {
+	for _, kv := range m.Entries() {
+		if !f(kv.Fst, kv.Snd) {
+			return false
+		}
+	}
+	return true
+}
+
+func (m TreeMap[K, V]) Any(f func(k K, v V) bool) bool {
+	for _, kv := range m.Entries() {
+		if f(kv.Fst, kv.Snd) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m TreeMap[K, V]) AllKeys(f func(k K) bool) bool {
+	return m.All(func(k K, _ V) bool { return f(k) })
+}
+
+func (m TreeMap[K, V]) AnyKeys(f func(k K) bool) bool {
+	return m.Any(func(k K, _ V) bool { return f(k) })
+}
+
+// MinKey and MaxKey are the least and greatest keys (none for an empty map).
+func (m TreeMap[K, V]) MinKey() Option[K] {
+	if m.root == nil {
+		return None[K]()
+	}
+	n := m.root
+	for n.left != nil {
+		n = n.left
+	}
+	return Some(n.key)
+}
+
+func (m TreeMap[K, V]) MaxKey() Option[K] {
+	if m.root == nil {
+		return None[K]()
+	}
+	n := m.root
+	for n.right != nil {
+		n = n.right
+	}
+	return Some(n.key)
+}
+
+// TreeFoldl folds f over the entries in key order (`f acc k v`).
+func TreeFoldl[K any, V any, D any](f func(acc D, k K, v V) D, init D, m TreeMap[K, V]) D {
+	acc := init
+	treeWalk(m.root, func(n *treeNode[K, V]) { acc = f(acc, n.key, n.value) })
+	return acc
+}
+
+// TreeSetFoldl folds f over the keys of a set, in key order.
+func TreeSetFoldl[K any, D any](f func(acc D, k K) D, init D, m TreeMap[K, Unit]) D {
+	acc := init
+	treeWalk(m.root, func(n *treeNode[K, Unit]) { acc = f(acc, n.key) })
+	return acc
+}

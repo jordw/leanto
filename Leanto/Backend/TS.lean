@@ -137,6 +137,7 @@ partial def ty : Ty → PM String
   | .except e a => return s!"{← rt "Except"}<{← ty e}, {← ty a}>"
   | .prod a b => return s!"readonly [{← ty a}, {← ty b}]"
   | .map k v => return s!"{← rt "HashMap"}<{← ty k}, {← ty v}>"
+  | .tmap k v => return s!"{← rt "TreeMap"}<{← ty k}, {← ty v}>"
   | .fn as r => do
     let ps ← as.mapIdxM fun i a => return s!"a{i}: {← ty a}"
     return s!"(({", ".intercalate ps}) => {← ty r})"
@@ -163,6 +164,7 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
   | .except e a => .except (substTy s e) (substTy s a)
   | .prod a b => .prod (substTy s a) (substTy s b)
   | .map k v => .map (substTy s k) (substTy s v)
+  | .tmap k v => .tmap (substTy s k) (substTy s v)
   | .fn as r => .fn (as.map (substTy s)) (substTy s r)
   | .named n as => .named n (as.map (substTy s))
   | t => t
@@ -170,7 +172,8 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
 partial def unifyTy (s : List (String × Ty)) : Ty → Ty → List (String × Ty)
   | .var n, t => if (s.lookup n).isSome then s else (n, t) :: s
   | .list a, .list b | .array a, .array b | .option a, .option b => unifyTy s a b
-  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d => unifyTy (unifyTy s a c) b d
+  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d | .tmap a b, .tmap c d =>
+    unifyTy (unifyTy s a c) b d
   | .fn as r, .fn bs r2 => (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) (unifyTy s r r2)
   | .named n as, .named m bs => if n == m then (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) s else s
   | _, _ => s
@@ -178,7 +181,7 @@ partial def unifyTy (s : List (String × Ty)) : Ty → Ty → List (String × Ty
 partial def hasTyVar : Ty → Bool
   | .var _ => true
   | .list t | .array t | .option t => hasTyVar t
-  | .except a b | .prod a b | .map a b => hasTyVar a || hasTyVar b
+  | .except a b | .prod a b | .map a b | .tmap a b => hasTyVar a || hasTyVar b
   | .fn as r => as.any hasTyVar || hasTyVar r
   | .named _ as => as.any hasTyVar
   | _ => false
@@ -199,7 +202,7 @@ partial def reaches (types : Std.HashMap Name TypeDecl) (target : Name) (t : Ty)
 where
   go (seen : List Name) : Ty → Bool
     | .list a | .array a | .option a => go seen a
-    | .except a b | .prod a b | .map a b => go seen a || go seen b
+    | .except a b | .prod a b | .map a b | .tmap a b => go seen a || go seen b
     | .fn .. => false
     | .named n as =>
       n == target || as.any (go seen) ||
@@ -380,6 +383,13 @@ partial def checkBody (t : Ty) : PM String := do
     match ← checkStmt a "x[i]" "q" "`[${i}]`" with
     | some c => return s!"  const x = {← rt "ckArr"}(v, p, f);\n  if ({deep}) \{\n    const q = p + f;\n    for (let i = 0; i < x.length; i++) {c}\n  }\n"
     | none => return s!"  {← rt "ckArr"}(v, p, f);\n"
+  | .tmap k a =>
+    let ck ← checkStmt k "k" "q" "\" (a key)\""
+    let ca ← checkStmt a "x" "q" "\" (a value)\""
+    if ck.isNone && ca.isNone then return s!"  {← rt "ckTreeMap"}(v, p, f);\n"
+    let body := String.join ([ck, ca].filterMap id |>.map (s!" {·}"))
+    let (kb, xb) := (if ck.isSome then "k" else "_k", if ca.isSome then "x" else "_x")
+    return s!"  const m = {← rt "ckTreeMap"}(v, p, f);\n  if ({deep}) \{\n    const q = p + f;\n    for (const [{kb}, {xb}] of m) \{{body} }\n  }\n"
   | .map k a =>
     let ck ← checkStmt k "k" "q" "\" (a key)\""
     let ca ← checkStmt a "x" "q" "\" (a value)\""
@@ -464,7 +474,8 @@ partial def typeOf (e : IR.Expr) : PM (Option Ty) := do
     | "map_insert", m :: _ | "map_insert_if_new", m :: _ | "map_erase", m :: _ | "map_alter", m :: _
     | "map_modify", m :: _ | "map_union", m :: _ | "map_inter", m :: _ | "map_diff", m :: _
     | "map_insert_many", m :: _ | "map_alter_boxed", m :: _ | "array_own", m :: _ => typeOf m
-    | "map_filter", [_, m] | "set_filter", [_, m] => typeOf m
+    | "map_filter", [_, m] | "set_filter", [_, m] | "tmap_filter", [_, m] | "tmap_set_filter", [_, m] => typeOf m
+    | "tmap_insert", m :: _ | "tmap_erase", m :: _ => typeOf m
     | "prod_fst", [p] => return match ← typeOf p with | some (.prod a _) => some a | _ => none
     | "prod_snd", [p] => return match ← typeOf p with | some (.prod _ b) => some b | _ => none
     | _, _ => return none
@@ -918,6 +929,30 @@ partial def prim (op : String) (as : List IR.Expr) : PM (String × Nat) := do
   | "array_get_d", [xs, i, d] => return (s!"{← rt "arrayGetD"}({← args [xs, i, d]})", 19)
   | "list_merge_sort", [xs, le] => return (s!"{← rt "mergeSort"}({← args [xs, le]})", 19)
   | "map_empty", [] => return (s!"{← rt "mapEmpty"}()", 19)
+  -- ordered maps (`Std.TreeMap`, `Std.TreeSet`): a persistent tree; the comparator is its own
+  | "tmap_empty", [_] => return (s!"{← rt "treeMapEmpty"}()", 19)
+  | "tmap_insert", [m, k, v] => return (s!"{← rt "treeMapInsert"}({← args [m, k, v]})", 19)
+  | "tmap_erase", [m, k] => return (s!"{← rt "treeMapErase"}({← args [m, k]})", 19)
+  | "tmap_get", [m, k] => return (s!"{← rt "treeMapGet"}({← args [m, k]})", 19)
+  | "tmap_get_d", [m, k, d] => return (s!"{← rt "treeMapGetD"}({← args [m, k, d]})", 19)
+  | "tmap_contains", [m, k] => return (s!"{← rt "treeMapHas"}({← args [m, k]})", 19)
+  | "tmap_size", [m] => return (s!"BigInt({← expr m 19}.size)", 19)
+  | "tmap_is_empty", [m] => return (s!"{← expr m 19}.size === 0", 8)
+  | "tmap_to_list", [m] => return (s!"{← rt "treeMapToList"}({← expr m 1})", 19)
+  | "tmap_keys", [m] => return (s!"{← rt "treeMapKeys"}({← expr m 1})", 19)
+  | "tmap_values", [m] => return (s!"{← rt "treeMapValues"}({← expr m 1})", 19)
+  | "tmap_foldl", [f, init, m] => return (s!"{← rt "treeMapFoldl"}({← args [f, init, m]})", 19)
+  | "tmap_set_foldl", [f, init, m] => return (s!"{← rt "treeSetFoldl"}({← args [f, init, m]})", 19)
+  | "tmap_filter", [f, m] => return (s!"{← rt "treeMapFilter"}({← args [f, m]})", 19)
+  | "tmap_set_filter", [f, m] => return (s!"{← rt "treeSetFilter"}({← args [f, m]})", 19)
+  | "tmap_all", [m, f] => return (s!"{← rt "treeMapAll"}({← args [m, f]})", 19)
+  | "tmap_any", [m, f] => return (s!"{← rt "treeMapAny"}({← args [m, f]})", 19)
+  | "tmap_set_all", [m, f] => return (s!"{← rt "treeSetAll"}({← args [m, f]})", 19)
+  | "tmap_set_any", [m, f] => return (s!"{← rt "treeSetAny"}({← args [m, f]})", 19)
+  | "tmap_of_list", [_, xs] => return (s!"{← rt "treeMapOf"}({← expr xs 1})", 19)
+  | "tmap_set_of_list", [_, xs] => return (s!"{← rt "treeSetOf"}({← expr xs 1})", 19)
+  | "tmap_min_key", [m] => return (s!"{← rt "treeMapMinKey"}({← expr m 1})", 19)
+  | "tmap_max_key", [m] => return (s!"{← rt "treeMapMaxKey"}({← expr m 1})", 19)
   -- operations on keys pass the key type's `KeyFn` (`keyArg`) when the
   -- keys are objects: `rt.keyOf` would read their every property (TS audit #3)
   | "map_insert", [m, k, v] => return (s!"{← rt "mapInsert"}({← args [m, k, v]}{← keyArg m k})", 19)
@@ -1146,7 +1181,7 @@ tsc widens to `string` in an unannotated array or object). -/
 partial def mentionsEnum (types : Std.HashMap Name TypeDecl) : Ty → Bool
   | .named n as => (match types.get? n with | some (.enum ..) => true | _ => false) || as.any (mentionsEnum types)
   | .list t | .array t | .option t => mentionsEnum types t
-  | .except a b | .prod a b | .map a b => mentionsEnum types a || mentionsEnum types b
+  | .except a b | .prod a b | .map a b | .tmap a b => mentionsEnum types a || mentionsEnum types b
   | _ => false
 
 /-- Does `t` mention a type declared in the program (a structure, union or
@@ -1154,7 +1189,7 @@ enum)? -/
 partial def mentionsUserType (types : Std.HashMap Name TypeDecl) : Ty → Bool
   | .named n as => types.contains n || as.any (mentionsUserType types)
   | .list t | .array t | .option t => mentionsUserType types t
-  | .except a b | .prod a b | .map a b => mentionsUserType types a || mentionsUserType types b
+  | .except a b | .prod a b | .map a b | .tmap a b => mentionsUserType types a || mentionsUserType types b
   | _ => false
 
 /-- Does `e` build an object literal (a constructor) outside any lambda? -/
@@ -1166,7 +1201,7 @@ partial def hasConstruct : IR.Expr → Bool
   | _ => false
 
 partial def needsAnnot : IR.Expr → Bool
-  | .prim "list_at" _ | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
+  | .prim "list_at" _ | .prim "list_nil" _ | .prim "array_empty" _ | .prim "map_empty" _ | .prim "tmap_empty" _ | .prim "option_none" _ | .prim "except_ok" _ | .prim "except_error" _ => true
   | .prim "array_own" [e] => needsAnnot e
   | .construct .. => true
   -- a generic function with no arguments (`Array.instInhabited`): only the

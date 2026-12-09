@@ -46,6 +46,7 @@ def runtimeFiles : List (String × String) := [
   ("leanto/rt/Rt.java", include_str "../../runtime/java/leanto/rt/Rt.java"),
   ("leanto/rt/Pair.java", include_str "../../runtime/java/leanto/rt/Pair.java"),
   ("leanto/rt/PMap.java", include_str "../../runtime/java/leanto/rt/PMap.java"),
+  ("leanto/rt/TreeMap.java", include_str "../../runtime/java/leanto/rt/TreeMap.java"),
   ("leanto/rt/Result.java", include_str "../../runtime/java/leanto/rt/Result.java"),
   ("leanto/rt/Unit.java", include_str "../../runtime/java/leanto/rt/Unit.java"),
   ("leanto/rt/Fn3.java", include_str "../../runtime/java/leanto/rt/Fn3.java"),
@@ -197,7 +198,7 @@ def ctorIdent (iface cls c : String) : String :=
 def jdkNames : List String := [
   "BigInteger", "List", "Optional", "Map", "Supplier", "Function", "BiFunction",
   "String", "StringBuilder", "Long", "Boolean", "Integer", "Character", "Math", "Object",
-  "Rt", "Unit", "Result", "Pair", "Codec", "Codecs", "Fn3", "Fn4", "Fn5", "Fn6"]
+  "Rt", "Unit", "Result", "Pair", "Codec", "Codecs", "Fn3", "Fn4", "Fn5", "Fn6", "TreeMap"]
 
 /-! ## Printer state -/
 
@@ -356,6 +357,7 @@ partial def jty (t : Ty) (boxed : Bool := false) : PM String := do
   | .except e a => return s!"{← rtJdk "Result"}<{← jty e true}, {← jty a true}>"
   | .prod a b => return s!"{← rtJdk "Pair"}<{← jty a true}, {← jty b true}>"
   | .map k v => return s!"{← jdk "Map" "java.util.Map"}<{← jty k true}, {← jty v true}>"
+  | .tmap k v => return s!"{← rtJdk "TreeMap"}<{← jty k true}, {← jty v true}>"
   | .fn as r =>
     let ps ← (as ++ [r]).mapM (jty · true)
     let ifc ← match as.length with
@@ -388,7 +390,8 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
 partial def unifyTy (s : List (String × Ty)) : Ty → Ty → List (String × Ty)
   | .var n, t => if (s.lookup n).isSome then s else (n, t) :: s
   | .list a, .list b | .array a, .array b | .option a, .option b => unifyTy s a b
-  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d => unifyTy (unifyTy s a c) b d
+  | .except a b, .except c d | .prod a b, .prod c d | .map a b, .map c d | .tmap a b, .tmap c d =>
+    unifyTy (unifyTy s a c) b d
   | .fn as r, .fn bs r2 => (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) (unifyTy s r r2)
   | .named n as, .named m bs => if n == m then (as.zip bs).foldl (fun s (a, b) => unifyTy s a b) s else s
   | _, _ => s
@@ -488,6 +491,8 @@ partial def primitive (e : IR.Expr) : PM Bool := do
       || op.endsWith "_lt" || op.endsWith "_le"
       || op == "option_is_some" || op == "option_is_none" || op == "list_is_empty"
       || op == "map_is_empty" || op == "map_contains" || op == "string_contains"
+      || op == "tmap_is_empty" || op == "tmap_contains" || op == "tmap_all" || op == "tmap_any"
+      || op == "tmap_set_all" || op == "tmap_set_any"
       || op == "list_any" || op == "list_all" || op == "array_any" || op == "array_all"
       -- `Rt.charOfNat` returns an `int` (`(int)` before it is a redundant cast: -Xlint)
       || op == "char_of_nat"
@@ -949,6 +954,31 @@ partial def prim (op : String) (as : List IR.Expr) (ty : Option Ty) : PM (String
   | "array_extract", [xs, a, b] =>
     if fullRange xs a b then exprP xs ty
     else call "extract" [xs, a, b] [.unit, .nat, .nat]
+  -- ordered maps (`Std.TreeMap`, `Std.TreeSet`; docs/design.md §3.3.1): static methods of
+  -- `leanto.rt.TreeMap`, which holds the comparison of its key kind
+  | "tmap_empty", [kind] => return (s!"{← rtJdk "TreeMap"}.empty({← expr kind 1})", 19)
+  | "tmap_insert", [m, k, v] => return (s!"{← rtJdk "TreeMap"}.insert({← args [m, k, v]})", 19)
+  | "tmap_erase", [m, k] => return (s!"{← rtJdk "TreeMap"}.erase({← args [m, k]})", 19)
+  | "tmap_get", [m, k] => return (s!"{← optionalT}.ofNullable({← rtJdk "TreeMap"}.get({← args [m, k]}))", 19)
+  | "tmap_get_d", [m, k, d] => return (s!"{← rtJdk "TreeMap"}.getD({← args [m, k, d]})", 19)
+  | "tmap_contains", [m, k] => return (s!"{← rtJdk "TreeMap"}.contains({← args [m, k]})", 19)
+  | "tmap_size", [m] => return (s!"{← bigInt}.valueOf({← rtJdk "TreeMap"}.size({← expr m 1}))", 19)
+  | "tmap_is_empty", [m] => return (s!"{← rtJdk "TreeMap"}.isEmpty({← expr m 1})", 19)
+  | "tmap_to_list", [m] => return (s!"{← rtJdk "TreeMap"}.toList({← expr m 1})", 19)
+  | "tmap_keys", [m] => return (s!"{← rtJdk "TreeMap"}.keys({← expr m 1})", 19)
+  | "tmap_values", [m] => return (s!"{← rtJdk "TreeMap"}.values({← expr m 1})", 19)
+  | "tmap_foldl", [f, init, m] => return (s!"{← rtJdk "TreeMap"}.foldl({← fnArg f}, {← args [init, m]})", 19)
+  | "tmap_set_foldl", [f, init, m] => return (s!"{← rtJdk "TreeMap"}.setFoldl({← fnArg f}, {← args [init, m]})", 19)
+  | "tmap_filter", [f, m] => return (s!"{← rtJdk "TreeMap"}.filter({← fnArg f}, {← expr m 1})", 19)
+  | "tmap_set_filter", [f, m] => return (s!"{← rtJdk "TreeMap"}.setFilter({← fnArg f}, {← expr m 1})", 19)
+  | "tmap_all", [m, f] => return (s!"{← rtJdk "TreeMap"}.all({← expr m 1}, {← fnArg f})", 19)
+  | "tmap_any", [m, f] => return (s!"{← rtJdk "TreeMap"}.any({← expr m 1}, {← fnArg f})", 19)
+  | "tmap_set_all", [m, f] => return (s!"{← rtJdk "TreeMap"}.setAll({← expr m 1}, {← fnArg f})", 19)
+  | "tmap_set_any", [m, f] => return (s!"{← rtJdk "TreeMap"}.setAny({← expr m 1}, {← fnArg f})", 19)
+  | "tmap_of_list", [kind, xs] => return (s!"{← rtJdk "TreeMap"}.of({← expr kind 1}, {← expr xs 1})", 19)
+  | "tmap_set_of_list", [kind, xs] => return (s!"{← rtJdk "TreeMap"}.setOf({← expr kind 1}, {← expr xs 1})", 19)
+  | "tmap_min_key", [m] => return (s!"{← optionalT}.ofNullable({← rtJdk "TreeMap"}.minKey({← expr m 1}))", 19)
+  | "tmap_max_key", [m] => return (s!"{← optionalT}.ofNullable({← rtJdk "TreeMap"}.maxKey({← expr m 1}))", 19)
   -- maps
   | "map_insert", [m, k, v] => call "mapInsert" [m, k, v] (mapTys ty)
   | "map_insert_if_new", [m, k, v] => call "mapInsertIfNew" [m, k, v] (mapTys ty)
@@ -1430,6 +1460,8 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
   | .prod a b => return s!"{← codecsRef}.prod({← codecOf vars a}, {← codecOf vars b})"
   | .map k .unit => return s!"{← codecsRef}.set({← codecOf vars k})"
   | .map k v => return s!"{← codecsRef}.map({← codecOf vars k}, {← codecOf vars v})"
+  | .tmap k .unit => return s!"{← codecsRef}.treeSet({strLit (k.orderedKind?.getD "")}, {← codecOf vars k})"
+  | .tmap k v => return s!"{← codecsRef}.treeMap({strLit (k.orderedKind?.getD "")}, {← codecOf vars k}, {← codecOf vars v})"
   | .named n [] => return s!"{← typeRef n}.CODEC"
   | .named n as => return s!"{← typeRef n}.codec({", ".intercalate (← as.mapM (codecOf vars))})"
   | .var v => match vars.lookup v with
@@ -1454,6 +1486,8 @@ partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM
     | .prod a b => return s!"{cs}.prod({← sub 0 a}, {← sub 1 b})"
     | .map k .unit => return s!"{cs}.set({← sub 0 k})"
     | .map k v => return s!"{cs}.map({← sub 0 k}, {← sub 1 v})"
+    | .tmap k .unit => return s!"{cs}.treeSet({strLit (k.orderedKind?.getD "")}, {← sub 0 k})"
+    | .tmap k v => return s!"{cs}.treeMap({strLit (k.orderedKind?.getD "")}, {← sub 0 k}, {← sub 1 v})"
     | .named n as@(_ :: _) =>
       return s!"{← typeRef n}.codec({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf vars t
@@ -1646,6 +1680,8 @@ partial def hostIn (what : String) (t : Ty) (r : Refine := .plain) (depth : Nat 
         let l ← lam s!"{what}[_]" a r0
         return .fn fun e => s!"{rtc}inList({e}, {l}, {w what})"
       | _ => return .fn fun e => s!"{rtc}inList({e}, {w what})"
+  -- an ordered map is only ever made by leanto (its operations, or a codec): nothing to check
+  | .tmap _ _ => return .nothing
   | .map k v =>
     let (lk, lv) := (← lam s!"{what} (a key)" k ((rs 2).getD 0 .plain), ← lam s!"{what}[_]" v ((rs 2).getD 1 .plain))
     return .fn fun e => s!"{rtc}inMap({e}, {lk}, {lv}, {w what})"
@@ -1698,7 +1734,7 @@ def recursiveTypes (types : Std.HashMap Name TypeDecl) : Std.HashSet Name := Id.
   let rec refs (acc : Array Name) : Ty → Array Name
     | .named n as => as.foldl refs (acc.push n)
     | .list t | .array t | .option t => refs acc t
-    | .except a b | .prod a b | .map a b => refs (refs acc a) b
+    | .except a b | .prod a b | .map a b | .tmap a b => refs (refs acc a) b
     | _ => acc
   let next (n : Name) : Array Name := match types[n]? with
     | some d => (Common.fieldTys d).foldl refs #[]

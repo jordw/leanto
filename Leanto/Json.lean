@@ -1,6 +1,8 @@
 import Lean
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Std.Data.TreeMap
+import Std.Data.TreeSet
 import Leanto.IR
 
 /-!
@@ -128,6 +130,14 @@ instance [BEq κ] [Hashable κ] [EncodeJson κ] [EncodeJson ν] : EncodeJson (St
 
 instance [BEq α] [Hashable α] [EncodeJson α] : EncodeJson (Std.HashSet α) :=
   ⟨fun s => arr <| (sorted (s.toList.map fun a => (encodeJson a, ""))).map (·.1), false⟩
+
+/-- An ordered map: its pairs in key order (docs/design.md §3.3.1). -/
+instance {cmp : κ → κ → Ordering} [EncodeJson κ] [EncodeJson ν] : EncodeJson (Std.TreeMap κ ν cmp) :=
+  ⟨fun m => arr <| m.toList.map fun (k, v) => arr [encodeJson k, encodeJson v], false⟩
+
+/-- An ordered set: its elements in key order. -/
+instance {cmp : α → α → Ordering} [EncodeJson α] : EncodeJson (Std.TreeSet α cmp) :=
+  ⟨fun s => arr <| s.toList.map encodeJson, false⟩
 
 end EncodeJson
 

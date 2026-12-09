@@ -28,6 +28,7 @@ partial def substVars (sub : List (String × String)) : Ty → Ty
   | .except a b => .except (substVars sub a) (substVars sub b)
   | .prod a b => .prod (substVars sub a) (substVars sub b)
   | .map a b => .map (substVars sub a) (substVars sub b)
+  | .tmap a b => .tmap (substVars sub a) (substVars sub b)
   | t => t
 
 /-- Renamings of type parameters `ps` whose TS names (`typeVar`) collide with

@@ -113,6 +113,67 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   crate exposes `pub mod lean` and `pub mod rt` (`src/lib.rs`), so those are
   public to host code though outside the snapshot; whether that is intended is
   a question for the Rust backend.
+- **Ordered maps (`Std.TreeMap`, `Std.TreeSet`): implemented (2026-12-08).**
+  The design above, built in all six languages (docs/design.md §3.3.1):
+  `Ty.tmap`, `tmap_*` primitives (Leanto/Lower/Prims.lean `orderedPrims`,
+  `lowerOrderedPrim`), a persistent AVL tree per runtime (`treeMapOf`,
+  `TreeMap` in Java, `rt::TreeMap` in Rust, `rt.TreeMap` in Go, …), and the
+  key-ordered JSON with strictly increasing keys on decode (Lean's
+  `EncodeJson`/`DecodeJson` too). Things learned on the way:
+  - `Std.TreeMap` has no default `Ord` for pairs (`Ord (Nat × Nat)` fails
+    to synthesize), and a user's `TreeMap (Nat × Nat) V` without an explicit
+    comparator is a Lean elaboration error, not a leanto one; a `#guard_msgs`
+    for pair keys must give `lexOrd.compare`.
+  - The comparator is an `autoParam (α → α → Ordering) _` in an explicit
+    `ofList cmp` argument, not a bare function type: the skip test must strip
+    `autoParam` (Expr.lean `lowerOrderedPrim`).
+  - Lowering reached the library definitions of `TreeMap.size` and friends
+    (`unsupported type β k`, from `DTreeMap`'s dependent value type): every
+    operation is a primitive, and a `for` loop over a map lowers to a loop over
+    `toList` (Do.lean `classifyCollection`).
+  - `m[k]!` lowers to `Std.TreeMap.get!`, which is not a primitive: rejected in
+    v1 (its panic text is Lean's library text, which leanto would have to copy).
+  - Lean's `TreeMap` values that are `Option` or `Unit` share a `null` with
+    the absent key in TypeScript, Python and Ruby, so they are refused.
+  - Rust: `clippy::redundant_clone` in the runtime's own tree code counts
+    against tests/rs/redundant-clones (two `left.clone().expect(…)`: a move).
+  - Java: `TreeMap.get` returns `V` or `null`, and a Lean `Option` is
+    `Optional`, so `tmap_get`/`min_key`/`max_key` wrap `Optional.ofNullable`.
+  Open: `==` (`TreeMap.beq`), `union`/`inter`/`diff`, `alter`/`modify`,
+  `insertIfNew`, `insertMany`, `toArray`, `keysArray`, `get!`, pair/option/list
+  keys (each needs its Lean order tested before a host copies it), and
+  performance: the tree is O(log n) per update as Lean is, but its constants
+  are not measured yet (`tests/perf`, `Fixtures/Perf.lean`, not added).
+
+- **Ordered maps (`Std.TreeMap`, `Std.TreeSet`): design (2026-12-08).**
+  The fix for the iteration-order gap in docs/limitations.md. Checked in Lean
+  4.36 (`lean` in the dev image, scratch files outside the repository):
+  `TreeMap α β cmp` takes its comparator as a parameter of the type, and the
+  default is `@compare K inst` (`TreeMap String Nat` is
+  `TreeMap String Nat (@compare String String.instOrd)`), so a comparator
+  is checkable from the type. Core has `Ord` for `Nat`, `Int`, `String`,
+  `Char`, `Bool` and `UIntN` (`instOrdNat`, `String.instOrd`, `instOrdChar`,
+  `instOrdBool`, `UInt8.instOrd`, …), `Option` and `List`, but no `Ord` for
+  pairs (`Ord (Nat × String)` fails to synthesize), so a pair key needs an
+  explicit comparator; v1 rejects those. Orders observed by `#eval`:
+  `compare "" "a"` is `lt`; `compare "é" "z"` is `gt`; `compare "😀" ""`
+  is `gt` (code points: U+1F600 above U+E000, where UTF-16 says the
+  reverse); `compare "ab" "a"` is `gt`; `compare (-3 : Int) 2` is `lt`;
+  `compare false true` is `lt`; `compare (some 1) none` is `gt`;
+  `compare [1,2] [1,2,3]` is `lt`; `ofList` keeps the last of two equal
+  keys; `TreeMap` `==` compares contents. The library has `TreeMap.forIn`,
+  `foldl`, `keys`, `values`, `keysArray`, `minKey?`/`maxKey?`,
+  `minEntry?`/`maxEntry?`, but no `TreeMap.fold`, `min?`, `max?`, and no
+  `TreeSet.keys`; `m[k]?`, `m[k]!` and `k ∈ m` elaborate. Lowering today
+  reaches the library definitions (`unsupported type β k`, from
+  `DTreeMap`'s dependent value type), so every operation must be a
+  primitive. The design is docs/design.md §3.3.1: a persistent AVL tree in
+  all six runtimes (O(log n) per update, shared or not, as in Lean),
+  primitives `tmap_*`, JSON as key-ordered pairs with strictly increasing
+  keys checked on decode. Open: `==` for non-scalar values, pairs and
+  options as keys (both need their orders tested first), and whether Lean's
+  `TreeMap` iteration order matches `compare` on every host for `UInt64`
+  values above 2^63 (Java's `long`; tested in the fixture).
 
 - **`bin/dev`'s Lake cache volume broke CI and the release, and was not
   needed: removed (2026-12-08).** Since 7eaad9fcb, `bin/dev` mounted a

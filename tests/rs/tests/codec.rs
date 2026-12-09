@@ -239,6 +239,19 @@ fn case(kind: &str, args: &[String]) -> Option<Case> {
             rt::set_codec(rt::string_codec()),
             ["z", "é", "𝄞", "\u{e000}", "a"].iter().map(|x| (x.to_string(), ())).collect::<Map<_, _>>(),
         ),
+        "builtin.treeMap" => c(
+            rt::tree_map_codec(rt::string_codec(), rt::nat_codec()),
+            rt::TreeMap::of_list(
+                [("z", Nat::from(1)), ("", Nat::from(2)), ("é", Nat::from(3)), ("😀", Nat::from(4)), ("a", Nat::from(5)), ("a", Nat::from(6))]
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), v))
+                    .collect(),
+            ),
+        ),
+        "builtin.treeSet" => c(
+            rt::tree_set_codec(rt::int_codec()),
+            rt::TreeMap::of_keys(vec![Int::from(3), -Int::from(1), Int::from(2), Int::from(3)].into_iter().collect()),
+        ),
         "builtin.unit" => c(rt::unit_codec(), ()),
         _ => return None,
     })
@@ -257,7 +270,7 @@ fn codecs_agree_with_leans_encoding_on_every_vector() {
         check(s(v, "json"), &format!("{kind} {}", args.join(" ")));
     }
     // the TypeScript test's kinds: every one has vectors
-    assert_eq!(seen.len(), 49, "kinds seen: {seen:?}");
+    assert_eq!(seen.len(), 51, "kinds seen: {seen:?}");
 }
 
 // Random values: a small seeded generator (the TypeScript test's).

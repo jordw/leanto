@@ -168,6 +168,11 @@ class CodecTest {
           new Pair<>(new Pair<>("b", n(2)), true), new Pair<>(new Pair<>("a", n(10)), false),
           new Pair<>(new Pair<>("a", n(9)), true))));
       case "builtin.set" -> c(Codecs.set(Codecs.STRING), setOf(List.of("z", "é", "𝄞", "\ue000", "a")));
+      case "builtin.treeMap" -> c(Codecs.treeMap("string", Codecs.STRING, Codecs.NAT),
+          leanto.rt.TreeMap.of("string", List.of(new Pair<>("z", n(1)), new Pair<>("", n(2)),
+              new Pair<>("é", n(3)), new Pair<>("😀", n(4)), new Pair<>("a", n(5)), new Pair<>("a", n(6)))));
+      case "builtin.treeSet" -> c(Codecs.treeSet("int", Codecs.INT),
+          leanto.rt.TreeMap.setOf("int", List.of(n(3), n(-1), n(2), n(3))));
       case "builtin.unit" -> c(Codecs.UNIT, Unit.UNIT);
       case "builtin.nestedOptions" -> c(Codecs.list(Codecs.option(Codecs.option(Codecs.NAT))),
           List.of(Optional.empty(), Optional.of(Optional.<BigInteger>empty()), Optional.of(Optional.of(n(0)))));
@@ -204,7 +209,7 @@ class CodecTest {
       kase(kind, args).accept((String) v.get("json"), kind + " " + String.join(" ", args));
     }
     // the TypeScript test's kinds: every one has vectors
-    assertEquals(49, seen.size(), "kinds seen: " + seen);
+    assertEquals(51, seen.size(), "kinds seen: " + seen);
   }
 
   // Random values: a small seeded generator (the TypeScript and Rust tests').

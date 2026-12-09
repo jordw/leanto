@@ -51,6 +51,7 @@ import Fixtures.CtorNames
 import Fixtures.ListGet
 import Fixtures.Replay.All
 import Fixtures.Batch14
+import Fixtures.OrderedMap
 
 /-!
 # Fixtures: every test input

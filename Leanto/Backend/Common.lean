@@ -176,13 +176,14 @@ def constPrimTy (op : String) : Option Ty :=
   | "bool_eq" | "enum_eq" | "bool_and" | "bool_or" | "bool_not" | "list_any"
   | "list_all" | "list_contains" | "list_is_empty" | "list_done" | "list_elem"
   | "array_any" | "array_all" | "map_contains" | "map_is_empty" | "map_all" | "map_any"
+  | "tmap_contains" | "tmap_is_empty" | "tmap_all" | "tmap_any" | "tmap_set_all" | "tmap_set_any"
   | "set_all" | "set_any" | "set_eq" | "option_is_some" | "option_is_none"
   | "char_eq" | "char_lt" | "char_le" | "string_lt" | "string_contains"
   | "string_is_valid" | "n53_eq" | "n53_lt" | "n53_le" | "i53_eq" | "i53_lt"
   | "i53_le" | "index_lt" | "go_is_error" => some .bool
   | "char_of_nat" | "string_get" => some .char
   | "char_to_nat" | "string_utf8_size" | "string_prev" | "string_length"
-  | "list_length" | "array_size" | "map_size" | "int_to_nat" | "int_nat_abs"
+  | "list_length" | "array_size" | "map_size" | "tmap_size" | "int_to_nat" | "int_nat_abs"
   | "n53_to_nat" | "nat_pow" | "nat_land" | "nat_lor" | "nat_xor"
   | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr"
   | "nat_shl" | "nat_max" | "nat_min" => some .nat
@@ -302,6 +303,12 @@ inductive PrimRule where
   | listMapPairs (of : Nat)
   /-- A `map`'s value type as a list: `list v` of a `map (arg i)` (`map_values`). -/
   | listMapValue (of : Nat)
+  /-- A `tmap` (ordered map) from a `prod (elem i)`: `tmap k v` (`tmap_of_list`). -/
+  | tmapFromElem (of : Nat)
+  /-- A `tmap` (ordered set) from `elem i`: `tmap (elem i) unit` (`tmap_set_of_list`). -/
+  | tmapUnitElem (of : Nat)
+  /-- `option` of a map's (or ordered map's) key type (`tmap_min_key`). -/
+  | optMapKey (of : Nat)
   /-- `option` of a `map (arg i)`'s value type (`map_get`). -/
   | optMapValue (of : Nat)
   /-- A `map (arg i)`'s value type (`map_get_present`, `map_get_d`). -/
@@ -322,6 +329,12 @@ def elemOf : Option Ty → Option Ty
 /-- The return type of a function argument. -/
 def fnRetOf : Option Ty → Option Ty
   | some (.fn _ r) => some r
+  | _ => none
+
+/-- The key and value types of a map argument: a `Std.HashMap` (`map`) or an
+ordered `Std.TreeMap` (`tmap`), which the same rules type. -/
+def mapView? : Option Ty → Option (Ty × Ty)
+  | some (.map k v) | some (.tmap k v) => some (k, v)
   | _ => none
 
 /-- The inner type of an `option` argument. -/
@@ -361,11 +374,14 @@ def primRuleTy (arg : Nat → Option Ty) (rule : PrimRule) : Option Ty :=
   | .prodArg i => (arg i).map fun t => .prod t t
   | .mapFromElem i => match elemOf (arg i) with | some (.prod k v) => some (.map k v) | _ => none
   | .mapUnitElem i => (elemOf (arg i)).map (.map · .unit)
-  | .listMapKey i => match arg i with | some (.map k _) => some (.list k) | _ => none
-  | .listMapPairs i => match arg i with | some (.map k v) => some (.list (.prod k v)) | _ => none
-  | .listMapValue i => match arg i with | some (.map _ v) => some (.list v) | _ => none
-  | .optMapValue i => match arg i with | some (.map _ v) => some (.option v) | _ => none
-  | .mapValue i => match arg i with | some (.map _ v) => some v | _ => none
+  | .tmapFromElem i => match elemOf (arg i) with | some (.prod k v) => some (.tmap k v) | _ => none
+  | .tmapUnitElem i => (elemOf (arg i)).map (.tmap · .unit)
+  | .listMapKey i => (mapView? (arg i)).map fun (k, _) => .list k
+  | .listMapPairs i => (mapView? (arg i)).map fun (k, v) => .list (.prod k v)
+  | .listMapValue i => (mapView? (arg i)).map fun (_, v) => .list v
+  | .optMapKey i => (mapView? (arg i)).map fun (k, _) => .option k
+  | .optMapValue i => (mapView? (arg i)).map fun (_, v) => .option v
+  | .mapValue i => (mapView? (arg i)).map (·.2)
   | .optOrExceptInner i => match arg i with | some (.option t) | some (.except _ t) => some t | _ => none
   | .exceptErr i => match arg i with | some (.except e _) => some e | _ => none
   | .none => none
@@ -381,7 +397,7 @@ are classified here all the same, and Rust never emits them. -/
 def primRule (op : String) : Option PrimRule :=
   match op with
   -- result is the type of an argument
-  | "panic" | "map_filter" | "set_filter" | "&lam" => some (.arg 1)
+  | "panic" | "map_filter" | "set_filter" | "tmap_filter" | "tmap_set_filter" | "&lam" => some (.arg 1)
   | "panic_unless" => some (.arg 2)
   | "&keep"
   | "array_to_list" | "list_reverse" | "list_erase_idx" | "array_set" | "array_push"
@@ -391,10 +407,12 @@ def primRule (op : String) : Option PrimRule :=
   | "stack_push" | "stack_pop"
   | "map_insert" | "map_insert_if_new" | "map_erase" | "map_alter" | "map_modify"
   | "map_union" | "map_inter" | "map_diff" | "map_insert_many" | "set_insert_many"
+  | "tmap_insert" | "tmap_erase"
   => some (.arg 0)
   -- result is an argument, or another when the first is not told (an empty,
   -- untyped literal tail or default)
-  | "list_foldl" | "list_foldr" | "array_foldl" => some (.argOrFnRet 1 0)
+  | "list_foldl" | "list_foldr" | "array_foldl" | "tmap_foldl" | "tmap_set_foldl"
+  => some (.argOrFnRet 1 0)
   | "list_append" | "list_append_owned" | "list_filter" | "array_filter" | "list_take"
   | "list_dropn" | "array_to_list_aux" => some (.argOrArg 1 0)
   | "list_cons" => some (.cons 1 0)
@@ -430,11 +448,19 @@ def primRule (op : String) : Option PrimRule :=
   | "map_values" => some (.listMapValue 0)
   | "map_get" => some (.optMapValue 0)
   | "map_get_present" | "map_get_d" => some (.mapValue 0)
+  | "tmap_of_list" => some (.tmapFromElem 1)
+  | "tmap_set_of_list" => some (.tmapUnitElem 1)
+  | "tmap_keys" => some (.listMapKey 0)
+  | "tmap_to_list" => some (.listMapPairs 0)
+  | "tmap_values" => some (.listMapValue 0)
+  | "tmap_get" => some (.optMapValue 0)
+  | "tmap_get_d" => some (.mapValue 0)
+  | "tmap_min_key" | "tmap_max_key" => some (.optMapKey 0)
   -- Go-only results
   | "go_value" => some (.optOrExceptInner 0)
   | "go_err" => some (.exceptErr 0)
   -- always `none`
-  | "list_nil" | "array_empty" | "map_empty" | "option_none" | "except_ok" | "except_error"
+  | "list_nil" | "array_empty" | "map_empty" | "tmap_empty" | "option_none" | "except_ok" | "except_error"
   => some .none
   | _ => none
 

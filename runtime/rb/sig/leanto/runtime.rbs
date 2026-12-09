@@ -51,6 +51,18 @@ module Leanto
                   | [A] (value: A) -> Some[A]
     end
 
+    # A `Std.TreeMap` (a `Std.TreeSet` maps to nil): a persistent AVL tree in
+    # key order (docs/design.md §3.3.1). Read-only; `tmap_insert` and the like
+    # return a new one.
+    class TreeMap[K, V]
+      include Enumerable[[K, V]]
+
+      attr_reader root: untyped
+      def size: () -> Integer
+      def entries: () -> Array[[K, V]]
+      def each: () { ([K, V]) -> void } -> void
+    end
+
     # One version of a `Std.HashMap`: reads like a frozen Hash.
     class PMap[K, V]
       include Enumerable[[K, V]]
@@ -126,6 +138,9 @@ module Leanto
     def self.prod_codec: [A, B] (Codec[A], Codec[B]) -> Codec[[A, B]]
     def self.map_codec: [K, V] (Codec[K], Codec[V]) -> Codec[map[K, V]]
     def self.set_codec: [K] (Codec[K]) -> Codec[map[K, nil]]
+    def self.tree_map_codec: [K, V] (Codec[K], Codec[V]) -> Codec[TreeMap[K, V]]
+    def self.tree_set_codec: [K] (Codec[K]) -> Codec[TreeMap[K, nil]]
+    def self.tree_map!: [K, V] (untyped v, ?untyped at) -> TreeMap[K, V]
     def self.parse_json: (String) -> untyped
   end
 end

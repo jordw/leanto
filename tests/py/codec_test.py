@@ -112,12 +112,17 @@ KINDS: dict[str, Callable[[list[str]], Case[Any]] | None] = {
     "builtin.map": lambda _: c(rt.map_codec(rt.prod_codec(rt.string_codec, rt.nat_codec), rt.bool_codec),
                                {("b", 2): True, ("a", 10): False, ("a", 9): True}),
     "builtin.set": lambda _: c(rt.set_codec(rt.string_codec), rt.set_of_list(("z", "é", "𝄞", "\ue000", "a"))),
+    "builtin.treeMap": lambda _: c(
+        rt.tree_map_codec(rt.string_codec, rt.nat_codec),
+        rt.tree_map_of((("z", 1), ("", 2), ("é", 3), ("😀", 4), ("a", 5), ("a", 6))),
+    ),
+    "builtin.treeSet": lambda _: c(rt.tree_set_codec(rt.int_codec), rt.tree_set_of((3, -1, 2, 3))),
     "builtin.unit": lambda _: c(rt.unit_codec, None),
 }
 
 
 def test_codecs_agree_with_leans_encoding_on_every_vector() -> None:
-    assert len(VECTORS) == 116
+    assert len(VECTORS) == 118
     seen: set[str] = set()
     for v in VECTORS:
         kind: str = v["kind"]

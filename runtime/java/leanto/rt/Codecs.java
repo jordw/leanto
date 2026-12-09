@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -515,6 +516,72 @@ public final class Codecs {
           if (m.size() != es.size()) throw new DecodeError(path, "duplicate key in a map");
           return PMap.of(m);
         });
+  }
+
+  /**
+   * {@code Std.TreeMap κ ν}: an array of {@code [key, value]} pairs in key order, whose keys must be
+   * strictly increasing (docs/design.md §3.3.1). {@code kind} names the key type ({@link
+   * TreeMap#empty}).
+   */
+  public static <K, V> Codec<TreeMap<K, V>> treeMap(String kind, Codec<K> k, Codec<V> v) {
+    return Codec.of(
+        (m, out) -> {
+          out.append('[');
+          boolean first = true;
+          for (Pair<K, V> kv : TreeMap.toList(m)) {
+            if (!first) out.append(',');
+            first = false;
+            out.append('[').append(k.encode(kv.fst())).append(',').append(v.encode(kv.snd())).append(']');
+          }
+          out.append(']');
+        },
+        (j, path) -> {
+          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array of [key, value] pairs", j);
+          List<Pair<K, V>> kvs = new ArrayList<>(es.size());
+          for (int i = 0; i < es.size(); i++) {
+            if (!(es.get(i) instanceof JsonValue.Arr(List<JsonValue> kv) && kv.size() == 2)) {
+              throw expected(path, "a [key, value] pair", es.get(i)).within("[" + i + "]");
+            }
+            try {
+              kvs.add(new Pair<>(decodeAt(k, kv.get(0), path, 0), decodeAt(v, kv.get(1), path, 1)));
+            } catch (DecodeError e) {
+              throw e.within("[" + i + "]");
+            }
+          }
+          return increasing(kind, kvs, path);
+        });
+  }
+
+  /** {@code Std.TreeSet α}: an array of the elements in key order (strictly increasing on decode). */
+  public static <K> Codec<TreeMap<K, Unit>> treeSet(String kind, Codec<K> k) {
+    return Codec.of(
+        (m, out) -> {
+          out.append('[');
+          boolean first = true;
+          for (K x : TreeMap.keys(m)) {
+            if (!first) out.append(',');
+            first = false;
+            out.append(k.encode(x));
+          }
+          out.append(']');
+        },
+        (j, path) -> {
+          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array (a set)", j);
+          List<Pair<K, Unit>> kvs = new ArrayList<>(es.size());
+          for (int i = 0; i < es.size(); i++) kvs.add(new Pair<>(decodeAt(k, es.get(i), path, i), Unit.UNIT));
+          return increasing(kind, kvs, path);
+        });
+  }
+
+  /** The map of the decoded pairs, which must have strictly increasing keys (§3.3.1). */
+  private static <K, V> TreeMap<K, V> increasing(String kind, List<Pair<K, V>> kvs, String path) {
+    Comparator<K> cmp = TreeMap.comparatorOf(kind);
+    for (int i = 1; i < kvs.size(); i++) {
+      if (cmp.compare(kvs.get(i - 1).fst(), kvs.get(i).fst()) >= 0) {
+        throw new DecodeError(path + "[" + i + "]", "keys must be strictly increasing: this key is not after the one before it");
+      }
+    }
+    return TreeMap.of(kind, kvs);
   }
 
   /**

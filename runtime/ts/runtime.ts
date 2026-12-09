@@ -1517,6 +1517,282 @@ export function ckFn(v: unknown, p: string, f = ""): void {
   if (typeof v !== "function") argError(p + f, "a function", v);
 }
 
+// ---------------------------------------------------------------------------
+// `Std.TreeMap` and `Std.TreeSet` (docs/design.md §3.3.1): a persistent AVL
+// tree in key order. A node is never changed once made: an update copies the
+// nodes on its path (O(log n)) and shares the rest, so an older version stays
+// exact. Keys are `bigint`s (Nat, Int, UIntN), `boolean`s (Bool) or strings
+// (String, Char); strings compare by code point, as Lean's `compare` does.
+
+/** Lean's `compare` on the scalar key types: the sign of `a` against `b`. */
+export function treeCompare(a: unknown, b: unknown): number {
+  if (typeof a === "string") {
+    const s = b as string;
+    let i = 0;
+    let j = 0;
+    while (i < a.length && j < s.length) {
+      const x = a.codePointAt(i)!;
+      const y = s.codePointAt(j)!;
+      if (x !== y) return x < y ? -1 : 1;
+      i += x > 0xffff ? 2 : 1;
+      j += y > 0xffff ? 2 : 1;
+    }
+    if (i >= a.length) return j >= s.length ? 0 : -1;
+    return 1;
+  }
+  if (typeof a === "boolean") return Number(a) - Number(b as boolean);
+  const x = a as bigint;
+  const y = b as bigint;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+interface TreeNode<K, V> {
+  readonly key: K;
+  readonly value: V;
+  readonly left: TreeNode<K, V> | null;
+  readonly right: TreeNode<K, V> | null;
+  readonly height: number;
+  readonly size: number;
+}
+
+/** A `Std.TreeMap K V` (a `Std.TreeSet K` is one to `undefined`). */
+export class TreeMap<K, V> {
+  readonly #root: TreeNode<K, V> | null;
+  /** @internal */
+  readonly cmp: (a: K, b: K) => number;
+
+  /** @internal */
+  constructor(root: TreeNode<K, V> | null, cmp: (a: K, b: K) => number) {
+    this.#root = root;
+    this.cmp = cmp;
+  }
+
+  /** @internal */
+  get root(): TreeNode<K, V> | null {
+    return this.#root;
+  }
+
+  get size(): number {
+    return this.#root?.size ?? 0;
+  }
+
+  /** The entries in key order. */
+  *[Symbol.iterator](): IterableIterator<readonly [K, V]> {
+    const out: (readonly [K, V])[] = [];
+    treeWalk(this.#root, (n) => { out.push([n.key, n.value] as const); });
+    yield* out;
+  }
+}
+
+function treeWalk<K, V>(n: TreeNode<K, V> | null, visit: (n: TreeNode<K, V>) => void): void {
+  if (n === null) return;
+  treeWalk(n.left, visit);
+  visit(n);
+  treeWalk(n.right, visit);
+}
+
+const treeH = <K, V>(n: TreeNode<K, V> | null): number => (n === null ? 0 : n.height);
+const treeSz = <K, V>(n: TreeNode<K, V> | null): number => (n === null ? 0 : n.size);
+
+function treeMk<K, V>(key: K, value: V, left: TreeNode<K, V> | null, right: TreeNode<K, V> | null): TreeNode<K, V> {
+  return {
+    key, value, left, right,
+    height: 1 + Math.max(treeH(left), treeH(right)),
+    size: 1 + treeSz(left) + treeSz(right),
+  };
+}
+
+/** A node whose subtrees differ in height by at most 2 (one update's worth),
+rebalanced with rotations. */
+function treeBalance<K, V>(key: K, value: V, left: TreeNode<K, V> | null, right: TreeNode<K, V> | null): TreeNode<K, V> {
+  const hl = treeH(left);
+  const hr = treeH(right);
+  if (hl > hr + 1) {
+    const l = left!;
+    if (treeH(l.left) >= treeH(l.right)) return treeMk(l.key, l.value, l.left, treeMk(key, value, l.right, right));
+    const lr = l.right!;
+    return treeMk(lr.key, lr.value, treeMk(l.key, l.value, l.left, lr.left), treeMk(key, value, lr.right, right));
+  }
+  if (hr > hl + 1) {
+    const r = right!;
+    if (treeH(r.right) >= treeH(r.left)) return treeMk(r.key, r.value, treeMk(key, value, left, r.left), r.right);
+    const rl = r.left!;
+    return treeMk(rl.key, rl.value, treeMk(key, value, left, rl.left), treeMk(r.key, r.value, rl.right, r.right));
+  }
+  return treeMk(key, value, left, right);
+}
+
+function treeInsert<K, V>(n: TreeNode<K, V> | null, k: K, v: V, cmp: (a: K, b: K) => number): TreeNode<K, V> {
+  if (n === null) return treeMk(k, v, null, null);
+  const c = cmp(k, n.key);
+  if (c < 0) return treeBalance(n.key, n.value, treeInsert(n.left, k, v, cmp), n.right);
+  if (c > 0) return treeBalance(n.key, n.value, n.left, treeInsert(n.right, k, v, cmp));
+  return treeMk(k, v, n.left, n.right);
+}
+
+function treeEraseMin<K, V>(n: TreeNode<K, V>): TreeNode<K, V> | null {
+  if (n.left === null) return n.right;
+  return treeBalance(n.key, n.value, treeEraseMin(n.left), n.right);
+}
+
+function treeErase<K, V>(n: TreeNode<K, V> | null, k: K, cmp: (a: K, b: K) => number): TreeNode<K, V> | null {
+  if (n === null) return null;
+  const c = cmp(k, n.key);
+  if (c < 0) {
+    const l = treeErase(n.left, k, cmp);
+    return l === n.left ? n : treeBalance(n.key, n.value, l, n.right);
+  }
+  if (c > 0) {
+    const r = treeErase(n.right, k, cmp);
+    return r === n.right ? n : treeBalance(n.key, n.value, n.left, r);
+  }
+  if (n.left === null) return n.right;
+  if (n.right === null) return n.left;
+  let m = n.right;
+  while (m.left !== null) m = m.left;
+  return treeBalance(m.key, m.value, n.left, treeEraseMin(n.right));
+}
+
+function treeFind<K, V>(n: TreeNode<K, V> | null, k: K, cmp: (a: K, b: K) => number): TreeNode<K, V> | null {
+  while (n !== null) {
+    const c = cmp(k, n.key);
+    if (c === 0) return n;
+    n = c < 0 ? n.left : n.right;
+  }
+  return null;
+}
+
+/** A balanced tree of sorted entries, in linear time. */
+function treeBuild<K, V>(es: readonly (readonly [K, V])[], lo: number, hi: number): TreeNode<K, V> | null {
+  if (lo >= hi) return null;
+  const mid = (lo + hi) >> 1;
+  const e = es[mid]!;
+  return treeMk(e[0], e[1], treeBuild(es, lo, mid), treeBuild(es, mid + 1, hi));
+}
+
+/** `Std.TreeMap.empty` (the kind is the key type's; this runtime compares them all alike). */
+export function treeMapEmpty<K, V>(_kind?: string): TreeMap<K, V> {
+  return new TreeMap<K, V>(null, treeCompare as (a: K, b: K) => number);
+}
+
+/** `Std.TreeMap.ofList`: a later pair for a key replaces an earlier one. */
+export function treeMapOf<K, V>(entries: Iterable<readonly [K, V]>, _kind?: string): TreeMap<K, V> {
+  let m = treeMapEmpty<K, V>();
+  for (const [k, v] of entries) m = treeMapInsert(m, k, v);
+  return m;
+}
+
+/** `Std.TreeSet.ofList`. */
+export function treeSetOf<K>(keys: Iterable<K>, _kind?: string): TreeMap<K, undefined> {
+  let m = treeMapEmpty<K, undefined>();
+  for (const k of keys) m = treeMapInsert(m, k, undefined);
+  return m;
+}
+
+export function treeMapInsert<K, V>(m: TreeMap<K, V>, k: K, v: V): TreeMap<K, V> {
+  return new TreeMap(treeInsert(m.root, k, v, m.cmp), m.cmp);
+}
+
+export function treeMapErase<K, V>(m: TreeMap<K, V>, k: K): TreeMap<K, V> {
+  const r = treeErase(m.root, k, m.cmp);
+  return r === m.root ? m : new TreeMap(r, m.cmp);
+}
+
+/** The value at `k`, or `null` (a map whose values are `Option`s is refused: docs/design.md §3.3.1). */
+export function treeMapGet<K, V>(m: TreeMap<K, V>, k: K): V | null {
+  const n = treeFind(m.root, k, m.cmp);
+  return n === null ? null : n.value;
+}
+
+export function treeMapGetD<K, V>(m: TreeMap<K, V>, k: K, d: V): V {
+  const n = treeFind(m.root, k, m.cmp);
+  return n === null ? d : n.value;
+}
+
+export function treeMapHas<K, V>(m: TreeMap<K, V>, k: K): boolean {
+  return treeFind(m.root, k, m.cmp) !== null;
+}
+
+export function treeMapToList<K, V>(m: TreeMap<K, V>): (readonly [K, V])[] {
+  const out: (readonly [K, V])[] = [];
+  treeWalk(m.root, (n) => { out.push([n.key, n.value] as const); });
+  return out;
+}
+
+export function treeMapKeys<K, V>(m: TreeMap<K, V>): K[] {
+  const out: K[] = [];
+  treeWalk(m.root, (n) => { out.push(n.key); });
+  return out;
+}
+
+export function treeMapValues<K, V>(m: TreeMap<K, V>): V[] {
+  const out: V[] = [];
+  treeWalk(m.root, (n) => { out.push(n.value); });
+  return out;
+}
+
+export function treeMapFoldl<K, V, D>(f: (acc: D, k: K, v: V) => D, init: D, m: TreeMap<K, V>): D {
+  let acc = init;
+  treeWalk(m.root, (n) => { acc = f(acc, n.key, n.value); });
+  return acc;
+}
+
+export function treeSetFoldl<K, D>(f: (acc: D, k: K) => D, init: D, m: TreeMap<K, undefined>): D {
+  let acc = init;
+  treeWalk(m.root, (n) => { acc = f(acc, n.key); });
+  return acc;
+}
+
+function treeFromSorted<K, V>(es: (readonly [K, V])[], cmp: (a: K, b: K) => number): TreeMap<K, V> {
+  return new TreeMap(treeBuild(es, 0, es.length), cmp);
+}
+
+export function treeMapFilter<K, V>(f: (k: K, v: V) => boolean, m: TreeMap<K, V>): TreeMap<K, V> {
+  return treeFromSorted(treeMapToList(m).filter(([k, v]) => f(k, v)), m.cmp);
+}
+
+export function treeSetFilter<K>(f: (k: K) => boolean, m: TreeMap<K, undefined>): TreeMap<K, undefined> {
+  return treeFromSorted(treeMapToList(m).filter(([k]) => f(k)), m.cmp);
+}
+
+export function treeMapAll<K, V>(m: TreeMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+  return treeMapToList(m).every(([k, v]) => f(k, v));
+}
+
+export function treeMapAny<K, V>(m: TreeMap<K, V>, f: (k: K, v: V) => boolean): boolean {
+  return treeMapToList(m).some(([k, v]) => f(k, v));
+}
+
+export function treeSetAll<K>(m: TreeMap<K, undefined>, f: (k: K) => boolean): boolean {
+  return treeMapKeys(m).every((k) => f(k));
+}
+
+export function treeSetAny<K>(m: TreeMap<K, undefined>, f: (k: K) => boolean): boolean {
+  return treeMapKeys(m).some((k) => f(k));
+}
+
+/** The least key (`null` for an empty map). */
+export function treeMapMinKey<K, V>(m: TreeMap<K, V>): K | null {
+  if (m.root === null) return null;
+  let n = m.root;
+  while (n.left !== null) n = n.left;
+  return n.key;
+}
+
+/** The greatest key (`null` for an empty map). */
+export function treeMapMaxKey<K, V>(m: TreeMap<K, V>): K | null {
+  if (m.root === null) return null;
+  let n = m.root;
+  while (n.right !== null) n = n.right;
+  return n.key;
+}
+
+/** @internal A `Std.TreeMap` (or set): from generated code or `treeMapOf`. */
+export function ckTreeMap(v: unknown, p: string, f = ""): TreeMap<unknown, unknown> {
+  if (!(v instanceof TreeMap)) argError(p + f, "a TreeMap (rt.treeMapOf)", v);
+  return v as TreeMap<unknown, unknown>;
+}
+
 /** @internal A map (or set): from generated code, `mapOf`, or a host `Map`. */
 export function ckMap(v: unknown, p: string, f = ""): ReadonlyMap<unknown, unknown> {
   if (!(v instanceof Map) && !(v instanceof PMap)) argError(p + f, "a HashMap (rt.mapOf)", v);
@@ -1783,8 +2059,8 @@ export function codec<T>(impl: CodecImpl<T>): Codec<T> {
 // keep a top-level `new WeakMap()`).
 type Memo1 = WeakMap<object, unknown>;
 type Memo2 = WeakMap<object, WeakMap<object, unknown>>;
-const memos1: { list?: Memo1; option?: Memo1; boxedOption?: Memo1; set?: Memo1 } = {};
-const memos2: { except?: Memo2; prod?: Memo2; map?: Memo2 } = {};
+const memos1: { list?: Memo1; option?: Memo1; boxedOption?: Memo1; set?: Memo1; treeSet?: Memo1 } = {};
+const memos2: { except?: Memo2; prod?: Memo2; map?: Memo2; treeMap?: Memo2 } = {};
 
 function memo1<R>(kind: keyof typeof memos1, a: object, make: () => R): R {
   const m = memos1[kind] ??= new WeakMap();
@@ -2247,6 +2523,81 @@ export function mapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<HashMap<K, V>> {
         const m = mapOfList(kvs);
         if (m.size !== kvs.length) throw new DecodeError(path, "duplicate key in a map");
         return m;
+      },
+    };
+    return c;
+  });
+}
+
+/** Decoded `[key, value]` entries of a `TreeMap`: the keys must be strictly
+increasing (docs/design.md §3.3.1), so the text names one map. */
+function treeFromSortedEntries<K, V>(kvs: (readonly [K, V])[], path: string, cmp: (a: K, b: K) => number): TreeMap<K, V> {
+  for (let i = 1; i < kvs.length; i++) {
+    if (cmp(kvs[i - 1]![0], kvs[i]![0]) >= 0) {
+      throw new DecodeError(`${path}[${i}]`, "keys must be strictly increasing: this key is not after the one before it");
+    }
+  }
+  return treeFromSorted(kvs, cmp);
+}
+
+/** `Std.TreeMap κ ν`: an array of `[key, value]` pairs in key order (the
+keys strictly increasing: a repeated or out-of-order key is rejected). */
+export function treeMapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<TreeMap<K, V>> {
+  return memo2("treeMap", k, v, () => {
+    const c: Codec<TreeMap<K, V>> = {
+      encode: (m) => inCodec ? treeMapToList(m).map(([x, y]) => [k.encode(x), v.encode(y)] as const) : encodeOutermost(c, m),
+      decode: (j, path = "$") => {
+        if (!inCodec) return decodeOutermost(c, j, path);
+        if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
+        const kvs = j.map((e: unknown, i) => {
+          const p = `${path}[${i}]`;
+          if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
+          return [k.decode(e[0], `${p}[0]`), v.decode(e[1], `${p}[1]`)] as const;
+        });
+        return treeFromSortedEntries(kvs, path, (x, y) => treeCompare(x, y));
+      },
+      *encodeSteps(m) {
+        const es: (readonly [Json, Json])[] = [];
+        for (const [x, y] of m) es.push([yield* encodeStep(k, x), yield* encodeStep(v, y)]);
+        return es;
+      },
+      *decodeSteps(j, path) {
+        if (!Array.isArray(j)) fail(path, "an array of [key, value] pairs", j);
+        const kvs: (readonly [K, V])[] = [];
+        for (let i = 0; i < j.length; i++) {
+          const e: unknown = j[i];
+          const p = `${path}[${i}]`;
+          if (!Array.isArray(e) || e.length !== 2) fail(p, "a [key, value] pair", e);
+          kvs.push([yield* decodeStep(k, e[0], `${p}[0]`), yield* decodeStep(v, e[1], `${p}[1]`)]);
+        }
+        return treeFromSortedEntries(kvs, path, (x, y) => treeCompare(x, y));
+      },
+    };
+    return c;
+  });
+}
+
+/** `Std.TreeSet α`: an array of the elements in key order (strictly increasing). */
+export function treeSetCodec<K>(k: Codec<K>): Codec<TreeMap<K, undefined>> {
+  return memo1("treeSet", k, () => {
+    const c: Codec<TreeMap<K, undefined>> = {
+      encode: (m) => inCodec ? treeMapKeys(m).map((x) => k.encode(x)) : encodeOutermost(c, m),
+      decode: (j, path = "$") => {
+        if (!inCodec) return decodeOutermost(c, j, path);
+        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        const kvs = j.map((e: unknown, i) => [k.decode(e, `${path}[${i}]`), undefined] as const);
+        return treeFromSortedEntries(kvs, path, (x, y) => treeCompare(x, y));
+      },
+      *encodeSteps(m) {
+        const es: Json[] = [];
+        for (const x of treeMapKeys(m)) es.push(yield* encodeStep(k, x));
+        return es;
+      },
+      *decodeSteps(j, path) {
+        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        const kvs: (readonly [K, undefined])[] = [];
+        for (let i = 0; i < j.length; i++) kvs.push([yield* decodeStep(k, j[i], `${path}[${i}]`), undefined] as const);
+        return treeFromSortedEntries(kvs, path, (x, y) => treeCompare(x, y));
       },
     };
     return c;

@@ -176,6 +176,7 @@ from `src/index.ts`, code generated into `src/logic/` is `./logic/Logic.js`.
   writes it); `Except ε α` is `{ ok: a } | { error: e }`
   (`rt.Except`); `α × β` is a `readonly [A, B]` tuple; `List`/`Array` are
   `readonly A[]`;
+- `TreeMap`/`TreeSet` (`Std.TreeMap`, `Std.TreeSet`) are `rt.TreeMap<K, V>`: a persistent map in key order (docs/design.md §3.3.1); read it with `rt.treeMapToList` and friends, build one with `rt.treeMapOf` or a codec, and do not pass a `Map` where one is expected.
 - `HashMap`/`HashSet` are `rt.HashMap<K, V>`: a `ReadonlyMap` (a set maps
   to `undefined`) that only generated code and `rt.mapOf(entries)`,
   `rt.mapOfList` and `rt.setOfList` make. Keys compare by value; a host

@@ -332,6 +332,36 @@ inductive DoMonad where
   | option
   deriving BEq
 
+/-! ## Ordered maps (`Std.TreeMap`, `Std.TreeSet`): the key types and comparators -/
+
+/-- The builtin `Ord` instances an ordered map's comparator may be
+(docs/design.md §3.3.1), each for the key type it orders. -/
+def orderedInstances : List (Name × Name) := [
+  (``instOrdNat, ``Nat), (``instOrdInt, ``Int), (``String.instOrd, ``String),
+  (``instOrdChar, ``Char), (``instOrdBool, ``Bool), (``UInt8.instOrd, ``UInt8),
+  (``UInt16.instOrd, ``UInt16), (``UInt32.instOrd, ``UInt32), (``UInt64.instOrd, ``UInt64)]
+
+/-- The error for an ordered map of keys `k` with comparator `cmp` that leanto
+does not translate (docs/design.md §3.3.1), or none when it does. The
+comparator must be the default one, `@compare K inst` with `inst` a builtin
+`Ord` instance of `K` (`TreeMap String Nat` elaborates to that), so a user's
+own `Ord` instance, a `deriving Ord`, `lexOrd` or a `fun a b => …` is refused. -/
+def orderedKeyError? (k cmp : Expr) : MetaM (Option MessageData) := do
+  let k ← whnfR k
+  let kName := k.constName?
+  let kOk := kName.any fun n => (orderedInstances.map (·.2)).contains n
+  let ok : Bool := match cmp.getAppFn.constName?, cmp.getAppArgs.toList with
+    | some ``compare, [kc, inst] =>
+      kOk && kc.constName? == kName &&
+        match inst.constName? with
+        | some i => orderedInstances.any fun (inst', k') => inst' == i && some k' == kName
+        | none => false
+    | _, _ => false
+  if kOk && ok then return none
+  if !kOk then
+    return some m!"`Std.TreeMap`/`Std.TreeSet` with keys of type `{k}` are not supported yet: an ordered map orders its keys by the builtin `compare` of their type, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN` (pairs, options, lists and structures are a later step; docs/limitations.md)"
+  return some m!"`Std.TreeMap`/`Std.TreeSet` with the comparator `{← ppExpr cmp}` are not supported: the generated map orders its keys by the builtin `compare` of their type. A user's `Ord` instance, `deriving Ord`, `lexOrd` or a `fun a b => …` comparator is not translated; use the default comparator (`Std.TreeMap {k} V`)"
+
 /-! ## `BEq` validation for native `Std.HashMap` / `Std.HashSet` keys -/
 
 /-- Whether `e` is a projection out of (or mentions) one of Lean's `Std.*Package`
@@ -480,6 +510,7 @@ partial def tyTagOf : Ty → String
   | .except a b => "Except" ++ tyTagOf a ++ tyTagOf b
   | .prod a b => "Prod" ++ tyTagOf a ++ tyTagOf b
   | .map a b => "Map" ++ tyTagOf a ++ tyTagOf b
+  | .tmap a b => "TMap" ++ tyTagOf a ++ tyTagOf b
   | .fn _ _ => "Fn"
   | .named n as => (match n with | .str _ s => String.ofList (s.toList.filter Char.isAlphanum) | _ => "T") ++ String.join (as.map tyTagOf)
   | .var v => v.capitalize
@@ -555,6 +586,8 @@ partial def refineOf (e : Expr) (t : Ty) : MetaM (Except String Refine) := do
   | ``Prod, #[a, b], .prod ta tb | ``Except, #[a, b], .except ta tb => args [(a, ta), (b, tb)]
   | ``Std.HashMap, #[k, v, _, _], .map tk tv => args [(k, tk), (v, tv)]
   | ``Std.HashSet, #[k, _, _], .map tk _ => args [(k, tk)]
+  | ``Std.TreeMap, #[k, v, _], .tmap tk tv => args [(k, tk), (v, tv)]
+  | ``Std.TreeSet, #[k, _], .tmap tk _ => args [(k, tk)]
   | _, _, .named m tys =>
     let some (.inductInfo iv) := (← getEnv).find? n | return .ok .plain
     let inst := instParams iv
@@ -705,7 +738,7 @@ partial def optionParam (n : Name) (p : String) (seen : List Name := []) : M Boo
 partial def wrapsOption (n : Name) (p : String) (seen : List Name) : Ty → M Bool
   | .option (.var q) => return q == p
   | .option t | .list t | .array t => wrapsOption n p seen t
-  | .except a b | .prod a b | .map a b => do
+  | .except a b | .prod a b | .map a b | .tmap a b => do
     return (← wrapsOption n p seen a) || (← wrapsOption n p seen b)
   | .fn as r => do
     for a in r :: as do
@@ -934,6 +967,15 @@ partial def lowerTy (fvars : Std.HashMap FVarId String) (e : Expr) : M Ty := do
         throwError "`Std.HashSet` of `{k}` is not supported yet: generated sets compare elements by value, so they must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
       if let some m ← keyBEqError? "`Std.HashSet`" k (some inst) then throwError m
       return .map (← lowerTy fvars k) .unit
+    | ``Std.TreeSet, #[k, cmp] =>
+      if let some m ← orderedKeyError? k cmp then throwError m
+      return .tmap (← lowerTy fvars k) .unit
+    | ``Std.TreeMap, #[k, v, cmp] =>
+      if let some m ← orderedKeyError? k cmp then throwError m
+      let tv ← lowerTy fvars v
+      if tv.nullable then
+        throwError "`Std.TreeMap` with values of type `{v}` is not supported yet: `none` and an absent key share their generated representation in TypeScript, Python and Ruby (docs/limitations.md)"
+      return .tmap (← lowerTy fvars k) tv
     | ``Std.HashMap, #[k, v, inst, _] =>
       unless isValueKey (← getEnv) k do
         throwError "`Std.HashMap` with keys of type `{k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"

@@ -60,6 +60,7 @@ to the Lean source (`Lean: Logic.step (Logic.lean:103)`).
 | `Except ε α` | `leanto.rt.Result<E, A>` | `Result.Ok(value)`, `Result.Err(error)`; a sealed interface |
 | `List α`, `Array α` | `List<A>` | the lists leanto returns are read-only |
 | `Std.HashMap κ ν`, `Std.HashSet κ` | `Map<K, V>`, `Map<K, Unit>` | read-only; persistent inside ([below](#maps)) |
+| `Std.TreeMap κ ν`, `Std.TreeSet κ` | `leanto.rt.TreeMap<K, V>`, `TreeMap<K, Unit>` | persistent, in key order; `TreeMap.empty(kind)` (design §3.3.1) |
 | `α → β` | `Function<A, B>` | `Supplier`, `BiFunction`, then `leanto.rt.Fn3` … `Fn6` |
 | `Unit` | `leanto.rt.Unit` | `Unit.UNIT` |
 

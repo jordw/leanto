@@ -160,6 +160,7 @@ partial def substTy (s : List (String × Ty)) : Ty → Ty
   | .except e a => .except (substTy s e) (substTy s a)
   | .prod a b => .prod (substTy s a) (substTy s b)
   | .map k v => .map (substTy s k) (substTy s v)
+  | .tmap k v => .tmap (substTy s k) (substTy s v)
   | .fn as r => .fn (as.map (substTy s)) (substTy s r)
   | .named n as => .named n (as.map (substTy s))
   | t => t
