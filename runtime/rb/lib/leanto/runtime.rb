@@ -328,6 +328,13 @@ module Leanto
 
       def each(&block) = entries.each(&block)
 
+      # Equal maps hold the same entries.
+      def ==(other) = other.is_a?(TreeMap) && entries == other.entries
+
+      alias eql? ==
+
+      def hash = entries.hash
+
       def self.height(n) = n ? n.height : 0
 
       def self.sizeof(n) = n ? n.size : 0

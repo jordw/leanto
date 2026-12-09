@@ -1,4 +1,6 @@
 import Leanto.Json
+import Std.Data.TreeMap
+import Std.Data.TreeSet
 import Examples.Cart
 import Examples.ORSet
 import Examples.Paxos
@@ -148,6 +150,9 @@ def fixed : List Json :=
   case "builtin.bigInts" ["20000"] ([-(7 ^ 20000), -(10 ^ 20000) - 1] : List Int),
   case "builtin.map" [] (Std.HashMap.ofList [(("b", 2), true), (("a", 10), false), (("a", 9), true)] : Std.HashMap (String × Nat) Bool),
   case "builtin.set" [] (Std.HashSet.ofList ["z", "é", "𝄞", "", "a"] : Std.HashSet String),
+  -- ordered maps and sets: key order, the last value of a repeated key (docs/design.md §3.3.1)
+  case "builtin.treeMap" [] (Std.TreeMap.ofList [("z", 1), ("", 2), ("é", 3), ("😀", 4), ("a", 5), ("a", 6)] : Std.TreeMap String Nat),
+  case "builtin.treeSet" [] (Std.TreeSet.ofList [3, -1, 2, 3] : Std.TreeSet Int),
   -- names that are not identifiers everywhere: JSON keys and tags are Lean's
   case "names.rate" ["7"] (Fixtures.JsonNames.mkRate 7),
   case "names.shapes" ["7"] (Fixtures.JsonNames.mkShapes 7),

@@ -177,6 +177,11 @@ func kase(kind string, args []string) check {
 			pair("b", n(2)): true, pair("a", n(10)): false, pair("a", n(9)): true}))
 	case "builtin.set":
 		return c(rt.SetCodec(rt.StringCodec()), setOf([]string{"z", "é", "𝄞", "", "a"}))
+	case "builtin.treeMap":
+		return c(rt.TreeMapCodec(rt.StringCodec(), rt.NatCodec()), rt.TreeOfEntries([]rt.Pair[string, rt.Nat]{
+			pair("z", n(1)), pair("", n(2)), pair("é", n(3)), pair("😀", n(4)), pair("a", n(5)), pair("a", n(6))}))
+	case "builtin.treeSet":
+		return c(rt.TreeSetCodec(rt.IntCodec()), rt.TreeSetOf([]rt.Int{z(3), z(-1), z(2), z(3)}))
 	case "builtin.unit":
 		return c(rt.UnitCodec(), rt.Unit{})
 	case "builtin.nestedOptions":
@@ -227,7 +232,7 @@ func TestCodecsAgreeWithLeansEncodingOnEveryVector(t *testing.T) {
 		chk(t, v.JSON, v.Kind+" "+strings.Join(v.Args, " "))
 	}
 	// the TypeScript test's kinds: every one has vectors
-	eq(t, len(seen), 49, "kinds seen")
+	eq(t, len(seen), 51, "kinds seen")
 }
 
 // random is a small seeded generator (the TypeScript and Rust tests').

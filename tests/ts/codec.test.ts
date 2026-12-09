@@ -49,6 +49,7 @@ function c<T>(codec: rt.Codec<T>, value: T): Case {
 
 /** Structural equality; maps compare as sets of entries (by this equality). */
 function same(a: unknown, b: unknown): boolean {
+  if (a instanceof rt.TreeMap && b instanceof rt.TreeMap) return same(rt.treeMapToList(a), rt.treeMapToList(b));
   if (a instanceof Map && b instanceof Map) {
     if (a.size !== b.size) return false;
     for (const [k, v] of a) {
@@ -135,6 +136,9 @@ const kinds: Record<string, (args: string[]) => Case> = {
   "builtin.map": () => c(rt.mapCodec(rt.prodCodec(rt.stringCodec, rt.natCodec), rt.boolCodec),
     rt.mapOf<readonly [string, bigint], boolean>([[["b", 2n], true], [["a", 10n], false], [["a", 9n], true]])),
   "builtin.set": () => c(rt.setCodec(rt.stringCodec), rt.setOfList(["z", "é", "𝄞", "", "a"])),
+  "builtin.treeMap": () => c(rt.treeMapCodec(rt.stringCodec, rt.natCodec),
+    rt.treeMapOf<string, bigint>([["z", 1n], ["", 2n], ["é", 3n], ["😀", 4n], ["a", 5n], ["a", 6n]])),
+  "builtin.treeSet": () => c(rt.treeSetCodec(rt.intCodec), rt.treeSetOf<bigint>([3n, -1n, 2n, 3n])),
   // JSON keys and tags are Lean's names, not the generated identifiers (`δ`, not `d`)
   "names.rate": ([n]) => c(NRateCodec, mkRate(BigInt(n!))),
   "names.shapes": ([n]) => c(rt.listCodec(NShapeCodec), mkShapes(BigInt(n!))),

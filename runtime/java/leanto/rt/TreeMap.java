@@ -278,6 +278,17 @@ public final class TreeMap<K, V> {
     return false;
   }
 
+  /** Equal maps hold the same entries (the comparison is the key kind's, so it is not compared). */
+  @Override
+  public boolean equals(Object o) {
+    return o instanceof TreeMap<?, ?> other && toList(this).equals(toList(other));
+  }
+
+  @Override
+  public int hashCode() {
+    return toList(this).hashCode();
+  }
+
   /** The least key, or {@code null} for an empty map. */
   public static <K, V> K minKey(TreeMap<K, V> m) {
     if (m.root == null) return null;

@@ -2658,6 +2658,10 @@ func (m TreeMap[K, V]) Size() Nat { return NatOf(uint64(treeSz(m.root))) }
 
 func (m TreeMap[K, V]) IsEmpty() bool { return m.root == nil }
 
+// String prints the entries in key order (fmt.Sprint of a map value compares
+// its text, and the tree's nodes are pointers).
+func (m TreeMap[K, V]) String() string { return fmt.Sprint(m.Entries()) }
+
 // Entries lists the pairs in key order.
 func (m TreeMap[K, V]) Entries() []Pair[K, V] {
 	out := make([]Pair[K, V], 0, treeSz(m.root))
