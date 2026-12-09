@@ -2,17 +2,19 @@
 
 # Examples
 
-Small programs with their specs proved in [`Specs/`](../Specs/) and
-[`Proofs/`](../Proofs/), and Lean-computed vectors replayed in all six languages.
+Small programs whose specs are proved in [`Specs/`](../Specs/) and
+[`Proofs/`](../Proofs/). For each one, Lean evaluates the original
+definitions to produce test vectors, and all six languages must reproduce
+those results.
 
 ## Feature flags: percentage rollouts
 
 [`Examples/FeatureFlags.lean`](../Examples/FeatureFlags.lean): a user's bucket
 for a flag is 32-bit FNV-1a over the UTF-8 bytes of `flag ++ ":" ++ userId`,
 modulo 100; `inRollout flag userId p` is `bucket < p`. **Proved:** buckets
-are below 100, raising `p` only adds users, 0% admits nobody and 100% or more
-admits everybody. **Tested:** all six languages put 1,326 flag/user pairs
-(ASCII, empty, every UTF-8 length) in Lean's buckets.
+are below 100, raising `p` only adds users, 0% admits nobody, and 100% or
+more admits everybody. **Tested:** all six languages put 1,326 flag/user
+pairs (ASCII, empty, every UTF-8 length) in the same buckets as Lean.
 
 ```ts
 export function fnv1a(bytes: readonly bigint[]): bigint {
@@ -71,10 +73,10 @@ same-tuple rule). Vectors: 69 parses, 1,024 comparisons, 999 range checks.
 
 **Spec** ([`Specs/Semver.lean`](../Specs/Semver.lean)): `compare` is a total
 preorder (`Std.TransCmp`) whose `.eq` is exactly equal major, minor, patch
-and pre-release, and a pre-release ranks below its release; numbers and
-identifiers print and parse back. (The whole-string parse/print round trip
-is stated but not proved: `String.splitOn` has no library lemmas. The
-vectors check it.)
+and pre-release, and a pre-release ranks below its release. Numbers and
+identifiers print and parse back. The whole-string parse/print round trip
+is stated but not proved, because `String.splitOn` has no library lemmas;
+the vectors check it instead.
 
 ```python
 def comparator_test(c: Comparator, v: Version) -> bool:
@@ -92,16 +94,16 @@ def comparator_test(c: Comparator, v: Version) -> bool:
 
 [`Examples/ORSet.lean`](../Examples/ORSet.lean): replicas of a set of strings
 that add and remove independently and merge states in any order. Each add
-carries a unique tag (replica id, counter); the state is two `Std.HashSet`s
-of `(element, tag)`: every add seen, and every add seen removed. Vectors:
-120 seeded runs of 1 to 4 replicas (2,964 adds, removes and merges); every
-language ends with Lean's element sets.
+carries a unique tag (replica id, counter). The state is two
+`Std.HashSet`s of `(element, tag)`: every add seen, and every add seen
+removed. Vectors: 120 seeded runs of 1 to 4 replicas (2,964 adds, removes
+and merges), in which every language ends with Lean's element sets.
 
 **Spec** ([`Specs/ORSet.lean`](../Specs/ORSet.lean)): `merge` is commutative,
-associative and idempotent up to set equality (and respected by every
-observation); an add survives any concurrent remove that had not seen its
-tag, while a remove deletes every add it had seen; and in every execution
-tags are unique, so add-wins holds between any two replicas.
+associative and idempotent up to set equality, and every observation
+respects it. An add survives any concurrent remove that had not seen its
+tag, while a remove deletes every add it had seen. In every execution tags
+are unique, so add-wins holds between any two replicas.
 
 ```rust
 pub fn state_merge(a: State, b: State) -> State {
@@ -112,26 +114,26 @@ pub fn state_merge(a: State, b: State) -> State {
 ## Paxos and Raft
 
 [`Examples/Paxos.lean`](../Examples/Paxos.lean) and
-[`Examples/Raft.lean`](../Examples/Raft.lean) are the two protocols, written
-the way you would write them for a simulation: nodes as values, a step
-function per message, a seeded scheduler that delivers, drops, duplicates
-and reorders packets and crashes nodes. **Proved:** Paxos never lets two
+[`Examples/Raft.lean`](../Examples/Raft.lean) implement the two protocols
+as you would for a simulation: nodes are values, there is a step function
+per message, and a seeded scheduler delivers, drops, duplicates and
+reorders packets and crashes nodes. **Proved:** Paxos never lets two
 nodes choose different values, under any loss, duplication or reordering;
 Raft never has two leaders in one term, in any execution including
 crash-restarts. **Tested:** 240 Paxos and 180 Raft runs computed by Lean are
 reproduced step for step in all six languages.
 
 Raft also has an **assumption kit** ([`Examples/RaftKit.lean`](../Examples/RaftKit.lean),
-[assumptions.md](assumptions.md)): the network and storage faults its proof
-allows, stated in Lean and proved to be the spec's model; the explorer shows
-which forbidden fault breaks which property, and a TypeScript harness checks
-that a host stays within them.
+[assumptions.md](assumptions.md)). It states in Lean the network and
+storage faults the proof allows, and proves that they are the spec's model.
+The explorer shows which forbidden fault breaks which property, and a
+TypeScript harness checks that a host stays within the allowed faults.
 
 ## A whole app
 
 [`apps/billing/`](../apps/billing/) is subscription billing as a SaaS product
 needs it (plans and seats, prorated plan changes, coupons, tax, account
-credit, invoices, refunds, retries of failed payments), used from
+credit, invoices, refunds, retries of failed payments), called from
 TypeScript and Ruby host code. [Its README](../apps/billing/README.md) has
 the details.
 

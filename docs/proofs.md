@@ -16,18 +16,19 @@ def totalQty : List LineItem → Nat
   | i :: is => i.qty + totalQty is
 ```
 
-In VS Code ("Lean 4" extension), the infoview shows the goal left after the cursor.
+In VS Code with the "Lean 4" extension, the infoview shows the goal that
+remains at the cursor.
 
 ## The tactics you need
 
 | Tactic | Does |
 |---|---|
-| `intro x y` | takes the `∀ x y,` (and `→`) of the goal as names to use |
-| `unfold f` / `simp only [f]` | replaces `f` by its definition; nothing else |
+| `intro x y` | names the goal's `∀ x y,` (and `→`) so you can use them |
+| `unfold f` / `simp only [f]` | replaces `f` by its definition and does nothing more |
 | `simp [f]` | the same, then simplifies with Lean's lemmas (`min 10 100` becomes `10`, `[] ++ l` becomes `l`) |
-| `split` | an `if` or `match` in the goal: one goal per branch |
-| `omega` | finishes goals of `+`, `-`, `*`/`/`/`%` by a literal, `<`, `≤`, `=` over `Nat` and `Int` |
-| `induction xs with` … | a goal about every list: prove it for `[]`, then for `i :: is` assuming it for `is` |
+| `split` | splits an `if` or `match` in the goal into one goal per branch |
+| `omega` | finishes goals made of `+`, `-`, `*`/`/`/`%` by a literal, `<`, `≤`, `=` over `Nat` and `Int` |
+| `induction xs with` … | proves a goal about every list: prove it for `[]`, then for `i :: is` assuming it for `is` |
 
 `omega` is the workhorse: unfold your definitions until the goal is
 arithmetic, then call it. `<;>` runs the next tactic on every goal.
@@ -47,8 +48,8 @@ theorem totalQtyAppend : ∀ a b, totalQty (a ++ b) = totalQty a + totalQty b :=
 
 ## Constants: unfold them too
 
-`omega` treats anything it does not understand as an unknown number. A
-constant is one until you unfold it:
+`omega` treats anything it does not understand as an unknown number,
+and that includes a constant until you unfold it:
 
 ```lean
 theorem freeAbove : ∀ cents, cents ≥ 6000 → shipping cents = 0 := by
@@ -59,7 +60,7 @@ theorem freeAbove : ∀ cents, cents ≥ 6000 → shipping cents = 0 := by
 
 ## `simp` or `simp only`
 
-`simp only [discounted]` unfolds and stops, so `min percent 100` at
+`simp only [discounted]` unfolds and stops. So `min percent 100` at
 `percent = 10` stays `min 10 100`, which `omega` cannot multiply by
 (`c := ↑cents * ↑(min 10 100)` in its message). `simp [discounted]` also
 computes `min 10 100 = 10`. Start with `simp [defs]`; use `simp only` (or
@@ -68,19 +69,20 @@ recognize, or before `split`.
 
 ## Reading `omega`'s "possible counterexample"
 
-When `omega` fails it lists constraints that it could not rule out, over
-names it introduces (`a`, `b`, …), with a `where` saying what each stands
-for. Two kinds of failure look alike:
+When `omega` fails, it lists the constraints it could not rule out. They
+use names it introduces (`a`, `b`, …), and a `where` clause says what each
+name stands for. Two kinds of failure look alike:
 
 - an **atom** in the `where` list that should not be there (`b :=
   ↑freeShippingCents`, `↑(min 10 100)`, a function call): unfold or `simp`
   it and try again;
 - only your variables and arithmetic: the constraints may describe a real
-  counterexample. Find numbers that satisfy them; your spec may be false.
+  counterexample, and your spec may be false. Find numbers that satisfy
+  them.
 
 ## Is my spec false?
 
-The tester's spec: "10% off is at most 90% of the price".
+Suppose a tester writes the spec "10% off is at most 90% of the price":
 
 ```lean
 theorem tenOff : ∀ cents, discounted cents 10 * 10 ≤ cents * 9 := by
@@ -101,9 +103,9 @@ infoview):
 example : ¬ (discounted 5 10 * 10 ≤ 5 * 9) := by decide   -- the spec is false at 5
 ```
 
-`decide` proves (or refutes) a statement without variables by computing it.
-Here the rule is right (the discount rounds down, against the
-customer by under a cent) and the spec is too strict. Say what is true:
+`decide` proves (or refutes) a statement without variables by computing
+it. Here the rule is right: the discount rounds down, against the customer
+by under a cent. The spec is too strict, so state what is true instead:
 
 ```lean
 theorem tenOffClose : ∀ cents, discounted cents 10 * 10 < cents * 9 + 10 := by
@@ -112,9 +114,9 @@ theorem tenOffClose : ∀ cents, discounted cents 10 * 10 < cents * 9 + 10 := by
   omega
 ```
 
-If instead the rule is wrong, fix `Logic.lean` and regenerate. Either way,
-never weaken a spec just to make a proof go through without saying so in
-its docstring: reviewers read specs, not proofs.
+If instead the rule is wrong, fix `Logic.lean` and regenerate. If you
+weaken a spec to make a proof go through, say so in its docstring, because
+reviewers read specs, not proofs.
 
 More: [guide.md](guide.md#proving-things-about-your-code) (definitions with `let`),
 [Theorem Proving in Lean 4](https://lean-lang.org/theorem_proving_in_lean4/).

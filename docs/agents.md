@@ -2,10 +2,10 @@
 
 # Working with leanto: a CLAUDE.md snippet for host repositories
 
-Copy the block below into your repository's `CLAUDE.md` (or `AGENTS.md`),
-and adjust the paths in the first list to your layout (these are the ones
-docs/guide.md suggests). It tells a coding agent where the rules live, what
-it may edit, and which commands check its work.
+Copy the block below into your repository's `CLAUDE.md` (or `AGENTS.md`).
+Adjust the paths in its first list to your layout; the ones shown are the
+layout docs/guide.md suggests. The snippet tells a coding agent where the
+rules live, what it may edit, and which commands check its work.
 
 ````markdown
 ## Logic written in Lean (leanto)
@@ -63,10 +63,10 @@ the wrong request).
 
 What each rule is for:
 
-- Rules 1 and 2 keep one source of truth: leanto's output is deterministic,
-  so CI regenerating and diffing catches any drift.
-- Rule 3 is the trust boundary: people review the statements of what is
-  proved; Lean checks the proofs. An agent that edits a spec to make a proof
-  go through has changed what was promised.
-- Rule 5 keeps workflows replayable and provable: every decision the host
-  makes outside Lean is one `leanto replay` and the proofs cannot see.
+- Rules 1 and 2 keep a single source of truth. leanto's output is
+  deterministic, so a CI job that regenerates and diffs catches any drift.
+- Rule 3 is the trust boundary. People review the statements of what is
+  proved, and Lean checks the proofs. An agent that edits a spec to make a
+  proof go through has changed what was promised.
+- Rule 5 keeps workflows replayable and provable. `leanto replay` and the
+  proofs cannot see a decision the host makes outside Lean.

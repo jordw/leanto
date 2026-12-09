@@ -3,11 +3,12 @@
 # Workflows: logic in Lean, effects in your app
 
 Most of what an app does is a workflow: load something, decide, call another
-service, wait, write the result, tell someone. leanto keeps the deciding in
-Lean and the doing in your app. A workflow is a **pure state machine**: it
-never performs an effect, it returns the next request for the host to
-perform (an HTTP call, a database write, a timer) together with the state to
-resume from, and the host calls it again with the response.
+service, wait, write the result, tell someone. leanto keeps the decisions
+in Lean and the effects in your app. A workflow is a **pure state
+machine**. It never performs an effect itself. Instead, it returns the next
+request for the host to perform (an HTTP call, a database write, a timer),
+together with the state to resume from. The host performs the request and
+calls the workflow again with the response.
 
 [`apps/refund/`](../apps/refund/) is a complete example: a refund workflow
 with retries and backoff, proved idempotent, run by TypeScript, Ruby and
@@ -39,23 +40,25 @@ open Leanto
 
 `Leanto.Step σ ρ α` (Leanto/Workflow.lean) is either `.await state request`
 (perform `request`, then call `resume state response`) or `.done result`.
-The request and response types are yours: one constructor per effect is
-the usual shape, and the response type has one constructor per request
-kind. Decide in `resume` what to do with a response of the wrong kind (the
-refund workflow ends with `failed`).
+You define the request and response types. Usually the request type has
+one constructor per effect, and the response type one constructor per
+request kind. `resume` decides what to do with a response of the wrong
+kind; the refund workflow ends with `failed`.
 
 Derive `Leanto.EncodeJson` and `Leanto.DecodeJson` for every type the
-workflow uses: Lean writes vectors and reads recorded traces with them.
+workflow uses. Lean uses them to write vectors and to read recorded traces.
 
 The state is plain data with a JSON codec, so the host can store it between
-steps: a timer that fires tomorrow can resume the workflow in another
-process (the Ruby host in apps/refund does this).
+steps. A timer that fires tomorrow can resume the workflow in another
+process; the Ruby host in apps/refund does this.
 
 ## The host's interpreter
 
-The generated `start` and `resume` are ordinary functions; `Step` is a union
-(`Leanto_Step` in TypeScript, `<Module>::LeanLib::Leanto_Step::Await`/`Done` in Ruby,
-`Leanto_StepAwait`/`Leanto_StepDone` in Python, from the generated `lean.py`). The interpreter is a loop:
+The generated `start` and `resume` are plain functions, and `Step` is a
+union: `Leanto_Step` in TypeScript,
+`<Module>::LeanLib::Leanto_Step::Await`/`Done` in Ruby, and
+`Leanto_StepAwait`/`Leanto_StepDone` in Python (from the generated
+`lean.py`). The interpreter is a loop:
 
 ```ts
 let step = start(request);
@@ -63,42 +66,46 @@ while (step.tag === "await") step = resume(step.state, await perform(step.reques
 return step.result;
 ```
 
-`perform` is the only code that talks to the outside world: a `switch` over
-the request type that calls the database, the HTTP client, the clock or the
-mailer and wraps the answer in a `Response`. How an HTTP status maps to a
-response (2xx accepted, 4xx declined, 5xx or no connection unavailable) is
-the host's to decide; what happens next is the workflow's.
+`perform` is the only code that talks to the outside world. It is a
+`switch` over the request type that calls the database, the HTTP client,
+the clock or the mailer, and wraps the answer in a `Response`. The host
+decides how an HTTP status maps to a response (2xx accepted, 4xx declined,
+5xx or no connection unavailable); the workflow decides what happens next.
 
-Concurrency is outside the model: two workflows that race on one row must be
-serialized by the host (a transaction, a lock, a job queue).
+Concurrency is outside the model. If two workflows race on one row, the
+host must serialize them (a transaction, a lock, a job queue).
 
 ## Proving things for every sequence of responses
 
-`Workflow.steps w input responses` is the run when the host answers with
-`responses`, and `Workflow.requests` its requests, so a property "for
-whatever the world answers" is a statement about every list:
+`Workflow.steps w input responses` is the run you get when the host
+answers with `responses`, and `Workflow.requests` gives that run's
+requests. A property that must hold whatever the world answers is then a
+statement about every list of responses:
 
 ```lean
 theorem provider_calls_le (input : RefundRequest) (responses : List Response) :
     ((workflow.requests input responses).filter isCall).length ≤ maxAttempts
 ```
 
-Two lemmas do most of the work: `Workflow.steps_invariant` (a property of
-steps that `resume` keeps holds of every step of every run) and
-`Workflow.countP_stepsFrom_le` (a count of steps bounded by a measure that
-pays for each one). apps/refund/Proofs/Refund.lean uses both.
+Two lemmas do most of the work, and apps/refund/Proofs/Refund.lean uses
+both:
+
+- `Workflow.steps_invariant`: a property of steps that `resume` preserves
+  holds of every step of every run.
+- `Workflow.countP_stepsFrom_le`: a count of steps is bounded by a measure
+  that pays for each one.
 
 ## Vectors: given these responses, expect these steps
 
-`Workflow.trace w name input responses` is a run in the same format the
-hosts record (below). A vectors file is a JSON array of them, computed by
-Lean (apps/refund/vectors/Vectors.lean: named scenarios and seeded random
-runs). Each language's conformance test feeds the same responses to the
+`Workflow.trace w name input responses` produces a run in the same format
+the hosts record (see below). A vectors file is a JSON array of such runs,
+computed by Lean; apps/refund/vectors/Vectors.lean has named scenarios and
+seeded random runs. Each language's conformance test feeds the same responses to the
 generated code and checks that every step encodes to the same JSON.
 
 ## Recording traces in the host
 
-A trace is the workflow's Lean name, the input, and every step with the
+A trace records the workflow's Lean name, the input, and every step with the
 response the host gave it, all in the JSON encoding (design.md §3.5):
 
 ```json
@@ -111,9 +118,9 @@ response the host gave it, all in the JSON encoding (design.md §3.5):
    {"step": {"tag": "done", "result": {"tag": "refunded", "providerRef": "pr_1"}}, "response": null}]}
 ```
 
-The last step has no response: it is the result, or a request still in
-flight. In TypeScript, for every `@[leanto]` definition of type
-`Leanto.Workflow`, the generated codec module has a recorder:
+The last step has no response: it is either the result or a request
+still in flight. In TypeScript, the generated codec module has a recorder
+for every `@[leanto]` definition of type `Leanto.Workflow`:
 
 ```ts
 import { workflowRecorder } from "./gen/Refund/Workflow.codec.ts";
@@ -124,11 +131,12 @@ while (step.tag === "await") step = run.resume(step.state, await perform(step.re
 log(run.text());                     // the trace, for leanto replay
 ```
 
-`rt.WorkflowRecorder` (in the runtime) is what it returns. In Ruby and
-Python, record with the generated codecs: apps/refund/host/rb/refund_jobs.rb
-keeps the trace next to the job's state, apps/refund/host/py/refunds.py in
-a small `Trace` class. Store traces where you keep logs; they contain the
-inputs and responses, so treat them as you treat those.
+`workflowRecorder()` returns an `rt.WorkflowRecorder`, defined in the
+runtime. In Ruby and Python, record traces with the generated codecs.
+apps/refund/host/rb/refund_jobs.rb keeps the trace next to the job's
+state, and apps/refund/host/py/refunds.py keeps it in a small `Trace`
+class. Store traces where you keep logs. They contain the inputs and
+responses, so handle them as you handle those.
 
 ## `leanto replay`: does production agree with the model?
 
@@ -136,10 +144,11 @@ inputs and responses, so treat them as you treat those.
 leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]
 ```
 
-runs, in the host's Lean project, each trace through the Lean workflow it
-names: `start` with the recorded input, then `resume` with each recorded
-response, comparing every step the model takes with the step the host
-recorded. A file may hold one trace or an array of them (a vectors file).
+runs each trace through the Lean workflow it names, in the host's Lean
+project. It calls `start` with the recorded input, then `resume` with each
+recorded response, and compares every step the model takes with the step
+the host recorded. A file may hold one trace or an array of them (a
+vectors file).
 
 ```
 incident.json: Refund.workflow: diverges at step 2 (after the response recorded for step 1)
@@ -150,20 +159,21 @@ incident.json: Refund.workflow: diverges at step 2 (after the response recorded 
     $.request.ms: model "1000", host "1500"
 ```
 
-Exit 0: every trace agrees (`agrees with the model (9 steps, done)`). Exit 1:
-one diverges; the report gives the step, the response that led to it, both
-steps and the JSON paths that differ. Exit 2: a trace cannot be replayed
-(not JSON, a value that does not decode, a name that is not a workflow).
+- Exit 0: every trace agrees (`agrees with the model (9 steps, done)`).
+- Exit 1: a trace diverges. The report gives the step, the response that
+  led to it, both steps, and the JSON paths that differ.
+- Exit 2: a trace cannot be replayed (not JSON, a value that does not
+  decode, a name that is not a workflow).
 
-What a divergence means: the host did not run the code generated from this
-Lean. Generated code edited by hand, an old deployment, a host that
-persisted the state lossily, or a Lean change since the trace was recorded
-(replaying old traces after changing the workflow shows exactly which past
-runs would now go differently).
+A divergence means the host did not run the code generated from this
+Lean. Typical causes are generated code edited by hand, an old deployment,
+a host that persisted the state lossily, or a Lean change since the trace
+was recorded. In that last case, replaying old traces after changing the
+workflow shows which past runs would now go differently.
 
-The workflow is found by its name: `--workflow` overrides the trace's
-`workflow` field, and `--module` names the module to import when the
-longest module prefix of the name is not it. The workflow's types need
-`Leanto.EncodeJson` and `Leanto.DecodeJson` instances; leanto elaborates
-and evaluates the replay in the project's environment, so build the project
-first (`lake build`).
+leanto finds the workflow by its name. `--workflow` overrides the trace's
+`workflow` field. `--module` names the module to import, for when that is
+not the longest module prefix of the name. The workflow's types need
+`Leanto.EncodeJson` and `Leanto.DecodeJson` instances. leanto elaborates
+and evaluates the replay in the project's environment, so build the
+project first (`lake build`).
