@@ -1967,13 +1967,13 @@ module Leanto
       n.to_f
     end
 
-    def self.float_from_u64(n) = (n >= OVERFLOW_NAT ? Float::INFINITY : n.to_f)
+    def self.float_from_uint64(n) = (n >= OVERFLOW_NAT ? Float::INFINITY : n.to_f)
     def self.float_from_i64(n) = (n >= OVERFLOW_NAT ? Float::INFINITY : (n <= -OVERFLOW_NAT ? -Float::INFINITY : n.to_f))
-    def self.float_from_u32(n) = n.to_f
+    def self.float_from_uint32(n) = n.to_f
     def self.float_from_i32(n) = n.to_f
-    def self.float_from_u16(n) = n.to_f
+    def self.float_from_uint16(n) = n.to_f
     def self.float_from_i16(n) = n.to_f
-    def self.float_from_u8(n) = n.to_f
+    def self.float_from_uint8(n) = n.to_f
     def self.float_from_i8(n) = n.to_f
 
     # the compiler's prim names for `IntN.toFloat` (`float_from_intN`); the

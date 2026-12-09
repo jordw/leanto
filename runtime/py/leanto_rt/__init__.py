@@ -3214,13 +3214,13 @@ def float_of_int(n: int) -> float:
         return float(n)
     except OverflowError:
         return math.inf if n > 0 else -math.inf
-float_from_u64 = float_of_nat
+float_from_uint64 = float_of_nat
 float_from_i64 = float_of_nat
-float_from_u32 = float_of_nat
+float_from_uint32 = float_of_nat
 float_from_i32 = float_of_nat
-float_from_u16 = float_of_nat
+float_from_uint16 = float_of_nat
 float_from_i16 = float_of_nat
-float_from_u8 = float_of_nat
+float_from_uint8 = float_of_nat
 float_from_i8 = float_of_nat
 
 
