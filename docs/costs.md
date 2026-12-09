@@ -139,11 +139,11 @@ within the noise of the measurement.
 | `map_insert`, `map_insert_if_new`, `map_erase`, `map_alter`, `map_alter_boxed`, `map_modify` | O(1) unique, O(n) shared | O(1) on the newest version (a `PMap`, design.md §3.4); an older one copies O(n) once; amortized O(1) more: a copy every 2n + 16 updates, so a kept older version holds O(n), not O(updates) | same | same | same | same | O(log n) unique (a `BTreeMap`), O(n) shared | Rust (log n) | `perf.mapInsert` |
 | `map_get`, `map_get_d`, `map_get_present`, `map_get_boxed`, `map_contains`, `map_size`, `map_is_empty` | O(1) | O(1); the first read of an older version rebuilds it, O(n) once | same | same | same | same | O(log n) | Rust (log n) | `perf.mapTwoVersions`, `perf.mapGetPresent` |
 | `tmap_empty` (`Std.TreeMap.empty`, `Std.TreeSet.empty`) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
-| `tmap_insert`, `tmap_erase` (a persistent AVL tree, design.md §3.3.1: the nodes on the path are copied, shared or not) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | — | |
-| `tmap_get`, `tmap_get_d`, `tmap_contains` | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | — | |
+| `tmap_insert`, `tmap_erase` (a persistent AVL tree, design.md §3.3.1: the nodes on the path are copied, shared or not) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | — | `perf.tmapInsertSorted`, `perf.tmapInsertReverse`, `perf.tmapInsertRandom`, `perf.tmapErase` |
+| `tmap_get`, `tmap_get_d`, `tmap_contains` | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | — | `perf.tmapGet`, `perf.tmapContains` |
 | `tmap_size`, `tmap_is_empty` | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | O(1) | — | |
 | `tmap_min_key`, `tmap_max_key` | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | O(log n) | — | |
-| `tmap_to_list`, `tmap_keys`, `tmap_values`, `tmap_foldl`, `tmap_set_foldl`, `tmap_filter`, `tmap_set_filter`, `tmap_all`, `tmap_any`, `tmap_set_all`, `tmap_set_any` (+ the function) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | |
+| `tmap_to_list`, `tmap_keys`, `tmap_values`, `tmap_foldl`, `tmap_set_foldl`, `tmap_filter`, `tmap_set_filter`, `tmap_all`, `tmap_any`, `tmap_set_all`, `tmap_set_any` (+ the function) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | — | `perf.tmapToList`, `perf.tmapFold` |
 | `tmap_of_list`, `tmap_set_of_list` | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | O(n log n) | — | |
 | `map_union`, `map_insert_many`, `set_insert_many` | O(m) into a unique map | O(m) on the newest version | same | same | same | same | O(m log n) | Rust (log n) | |
 | `map_inter`, `map_diff`, `map_filter`, `set_filter`, `map_all`, `map_any`, `set_all`, `set_any`, `set_eq`, `map_of_list`, `set_of_list`, `map_keys`, `map_values`, `map_to_list` | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) | O(n) (O(n log n) to build) | Rust (log n) | |

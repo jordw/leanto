@@ -4,6 +4,7 @@ import Fixtures.HostStep
 import Fixtures.PairFold
 import Fixtures.MapUpdate
 import Fixtures.NestedFold
+import Fixtures.OrderedMapPerf
 
 /-! Scaling benchmarks: one per row of docs/costs.md that names one. Each
 `perf.<name>` (`runPerf`) does about `n` operations of one kind and returns
@@ -360,6 +361,15 @@ def countSteps : Spine → Nat
   | "mapGetPresent" =>
     let m := build n
     (List.range (n + 1)).foldl (fun acc k => if h : k ∈ m then acc + m[k] else acc) 0
+  -- ordered maps (`Std.TreeMap`, Fixtures/OrderedMapPerf.lean)
+  | "tmapInsertSorted" => Fixtures.OrderedMapPerf.run w n
+  | "tmapInsertReverse" => Fixtures.OrderedMapPerf.run w n
+  | "tmapInsertRandom" => Fixtures.OrderedMapPerf.run w n
+  | "tmapGet" => Fixtures.OrderedMapPerf.run w n
+  | "tmapContains" => Fixtures.OrderedMapPerf.run w n
+  | "tmapErase" => Fixtures.OrderedMapPerf.run w n
+  | "tmapToList" => Fixtures.OrderedMapPerf.run w n
+  | "tmapFold" => Fixtures.OrderedMapPerf.run w n
   | _ => 0
 
 end Fixtures.Perf

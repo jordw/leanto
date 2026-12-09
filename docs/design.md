@@ -1,6 +1,7 @@
 # leanto: design
 
-How leanto works and why, as built today (2026-11-28). It is written so an
+How leanto works and why, as built as of 2026-12-09, after 0.5.0; unreleased
+changes: see CHANGELOG.md. It is written so an
 agent picking up the project can start without the conversations that
 produced it. Read it before changing anything, and update it when a decision
 changes. What was learned on the way (spikes, backend notes, measurements,
@@ -27,12 +28,17 @@ targets; Java, Go and Rust followed on the same Core IR without IR changes.
   `-Xlint:all -Werror`, gofmt/go vet/staticcheck, cargo clippy `-D
   warnings`), and a test suite in that language replaying the same expected
   values and Lean-computed vectors (§4, §5).
-- **Showcase programs** (`Examples/`): Billing, single-decree Paxos and Raft
-  in idiomatic Lean; the generated Paxos and Raft clusters reproduce 240 and
-  180 Lean runs exactly in every language.
-- **Specs and proofs** for Paxos (agreement) and Raft (election safety) in
-  `Specs/` and `Proofs/`, with an axiom check (`Proofs/Axioms.lean`: no
-  `sorry`, only Lean's standard axioms).
+- **Showcase programs** (`Examples/`): single-decree Paxos and Raft, Cart,
+  FeatureFlags, Money, ORSet, Semver and Validators in idiomatic Lean; the
+  generated Paxos and Raft clusters reproduce 240 and 180 Lean runs exactly in
+  every language. `apps/billing` is a subscription billing app laid out as a
+  host repository would be, and `apps/refund` a workflow run by TypeScript,
+  Ruby and Python hosts.
+- **Specs and proofs** for Paxos (agreement) and Raft (election safety), and
+  for FeatureFlags, Money, ORSet and Validators, in `Specs/` and `Proofs/`,
+  with an axiom check (`Proofs/Axioms.lean`: no `sorry`, only Lean's standard
+  axioms). Semver's spec is marked `@[leanto_unproved]`: checked by its tests
+  only.
 - **A bounded exhaustive explorer** (`leanto explore`, §5): BFS over the
   reachable states of a Lean state machine, shortest counterexamples and
   witnesses, for a user's own models (`@[leanto_explore]`) as well as
@@ -43,7 +49,17 @@ targets; Java, Go and Rust followed on the same Core IR without IR changes.
   environment faults the spec allows as a Lean value proved equal to the
   spec's model, `leanto-kit` showing which assumptions each safety
   property needs, and a TS host harness auditing a host against them.
-- **Demos** (`demo/`): a site with a browser page per example (the Raft console, Paxos, an OR-Set, rollouts, money, check digits, semver) running the generated TS.
+- **Demos** (`demo/`): a site with a browser page per example (the billing portal, the Raft console, Paxos, an OR-Set, rollouts, money, check digits, semver) running the generated TS.
+- **Language coverage**: `Float` (IEEE-754 binary64) and the signed fixed-width
+  integers `Int8`..`Int64` and `ISize` (since 0.5.0), and `Std.TreeMap` and
+  `Std.TreeSet` in their v1 subset (unreleased; §3.3.1), in all six languages.
+- **The public API snapshot** (`tests/abi/`): what each generated module shows
+  host code, per language, checked by `bin/test`; a change in it is a
+  breaking-change review item (CONTRIBUTING.md, "The public API snapshot").
+- **Releases**: `bin/release` (the standalone binary and the npm runtime
+  tarball), `bin/verify-release` (each language's install from the published
+  tag, run by hand after a release) and a weekly release rehearsal in
+  `slow.yml` (docs/releasing.md).
 
 ### Goals
 - Lean is the single source of truth for domain logic; generated code is
@@ -1161,7 +1177,8 @@ Main.lean, Leanto/Cli.lean        `leanto` CLI: list, dump-ir, gen,
                                   check, summary, replay, eval, init (Cli.lean;
                                   Leanto/Lang/ one record per language,
                                   Leanto/Exe/ the one-language executables)
-Examples/                         showcase programs: Billing, Paxos, Raft;
+Examples/                         showcase programs: Cart, FeatureFlags, Money,
+                                  ORSet, Paxos, Raft, Semver, Validators;
                                   RaftKit: Raft's assumption kit (§3.8)
   Explore/                        explorer models (@[leanto_explore]): Paxos,
                                   PaxosMutant, Raft; RaftKit (Raft under a
@@ -1400,7 +1417,8 @@ for Lean's library, `src/rt.rs`).
 
 ## 6. Milestones
 
-Status on 2026-12-04. The milestones were planned for TS, Ruby and Python;
+Status as of 2026-12-09 (each row's date is when that item was done). The
+milestones were planned for TS, Ruby and Python;
 Java, Go and Rust were added on the way and are at the same level as the
 first three.
 
