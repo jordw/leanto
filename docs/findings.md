@@ -7,6 +7,34 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Ordered maps grow as log n in all six languages, as costs.md says
+  (2026-12-09).** Eight benchmarks now time `Std.TreeMap` (Fixtures/
+  OrderedMapPerf.lean; tests/perf/benches.tsv, n = 2,000 to 16,000): builds
+  by n inserts in sorted, reverse and pseudo-random key order
+  (`tmapInsert*`), `getD` and `contains` on 2n keys, half absent (`tmapGet`,
+  `tmapContains`), n erases in order (`tmapErase`), and one `toList` and one
+  `foldl` pass (`tmapToList`, `tmapFold`). Each includes its build, which is
+  O(n log n), so the exponents are a little above 1: compare.py fits 1.05 to
+  1.28 in every language (Lean 1.12 to 1.15) and judged all eight "same", so
+  no `tmap_*` cell changed. Seconds per call at n = 16,000 (Lean is
+  interpreted, `lake env lean --run`, so only its growth compares):
+
+  | benchmark | Lean | TS | Ruby | Python | Java | Go | Rust |
+  |---|---|---|---|---|---|---|---|
+  | `tmapInsertSorted` | 0.169 | 0.0065 | 0.285 | 0.179 | 0.0025 | 0.0174 | 0.0142 |
+  | `tmapInsertReverse` | 0.154 | 0.0064 | 0.319 | 0.175 | 0.0029 | 0.0175 | 0.0140 |
+  | `tmapInsertRandom` | 0.121 | 0.0082 | 0.310 | 0.177 | 0.0044 | 0.0185 | 0.0145 |
+  | `tmapGet` | 0.261 | 0.0147 | 0.520 | 0.207 | 0.0061 | 0.0217 | 0.0156 |
+  | `tmapContains` | 0.255 | 0.0148 | 0.506 | 0.203 | 0.0061 | 0.0218 | 0.0153 |
+  | `tmapErase` | 0.259 | 0.0134 | 0.480 | 0.295 | 0.0050 | 0.0288 | 0.0242 |
+  | `tmapToList` | 0.172 | 0.0088 | 0.287 | 0.184 | 0.0029 | 0.0187 | 0.0144 |
+  | `tmapFold` | 0.173 | 0.0103 | 0.296 | 0.188 | 0.0033 | 0.0184 | 0.0145 |
+
+  Not measured: `tmap_min_key`/`tmap_max_key`, `tmap_of_list` (its build uses
+  `insert`, not `ofList`), `filter`/`all`/`any`, `size`/`isEmpty`, `empty`.
+  The new names are replayed in tests/vectors/Cases.lean, which
+  check_costs.py requires of every benchmark; that changed `cases.json`'s
+  line in tests/vectors/SHA256SUMS (the checksum of Lean's output moved).
 - **0.5.0's npm job failed on a path, and the package was published by
   hand (2026-12-09).** `release.yml` ran `npm publish "dist/leanto-runtime-
   0.5.0.tgz"`. npm reads a spec without a leading `./` that is not an
