@@ -1,0 +1,42 @@
+# Install a published leanto release from its real tag, in every language, the
+# way a user does: bin/verify-release (docs/releasing.md, step 8), in the dev
+# image, with every toolchain. Run it by hand after a release:
+#   gh workflow run verify-release.yml -f version=0.4.0
+# It needs no secrets, publishes nothing, and gates nothing: no push or
+# schedule runs it. A failure names the language and the step (its log is in
+# the run's output).
+name: verify-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The release's version, e.g. 0.4.0 (its tag is v<version>)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  LEANTO_DEV_IMAGE: leanto-dev:ci
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      - name: Install the release from its tag, every language (bin/verify-release)
+        timeout-minutes: 45
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bin/dev bin/verify-release "$VERSION" --strict

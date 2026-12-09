@@ -29,7 +29,8 @@ gh run list --branch main --workflow test.yml --limit 1   # completed, success
 The per-push `test` only checks the verification stamp (CONTRIBUTING.md,
 "The verification stamp"), so also run the full suite in CI by hand and wait
 for it (`gh workflow run slow.yml -f what=all && gh run watch`); the
-corpus and perf take an hour or so.
+corpus and perf take an hour or so. The release path is rehearsed too
+(step 4, "Rehearsal"): `what=all` includes it.
 
 ## 2. Bump the version
 
@@ -112,6 +113,13 @@ bin/release             # dist/leanto-$V-linux-<arch>.tar.gz and dist/leanto-run
 ls dist/
 ```
 
+**Rehearsal.** The `release` job in [`slow.yml`](../.github/workflows/slow.yml)
+runs this `bin/release` on a fresh x64 runner, with no tag, and checks what
+it packs: `dist/` holds exactly the two files above, the packed binary's
+`--version` and the npm tarball's install print `$V`. Run it before tagging
+whenever the release path changed (`gh workflow run slow.yml -f what=release
+&& gh run watch`). It publishes nothing and needs no secrets.
+
 ## 5. Commit, push, tag
 
 ```sh
@@ -191,54 +199,41 @@ and press "Get it" again after fixing (which needs a new tag).
 
 ## 8. Install from the real tag, every language
 
-In an empty directory, with no checkout of leanto around (and no
-`GOFLAGS`/`GOPROXY` overrides), each install must succeed and print `$V`:
+```sh
+bin/verify-release "$V" --strict    # the dev image has every toolchain: bin/dev bin/verify-release "$V" --strict
+```
+
+[`bin/verify-release`](../bin/verify-release) is this step as one script.
+It downloads the release's binary tarball and `SHA256SUMS` and checks the
+checksum, runs `leanto --version`, then installs the runtime in every language
+from the tag, each in an empty directory with no checkout of leanto around:
+TypeScript (the release's tarball, then `@leanto/runtime` from npm when it is
+published), Go (`runtime/go/v$V`), Rust (a git dependency at `v$V`), Python
+3.12+, Ruby, Java (JitPack, which must have built the tag: step 7) and a Lake
+host project that requires leanto at `v$V`. Each prints its `VERSION`, which
+must be `$V`. A failed install fails the run naming the language and the step.
+A language whose toolchain is missing is SKIPPED with the reason, and
+`--strict` makes any skip a failure; `--only ts,go,...` runs some languages.
+
+In CI, after the release (it gates nothing):
+`gh workflow run verify-release.yml -f version="$V" && gh run watch`.
+
+By hand, if the script is what is broken (each install in an empty directory,
+each must print `$V`; the exact commands are the `lang_*` functions in the
+script):
 
 ```sh
 cd "$(mktemp -d)"
-
-# the leanto binary (pick your platform's tarball)
 gh release download "v$V" -R jordw/leanto -p "leanto-$V-linux-x64.tar.gz" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --version   # leanto $V (Lean …)
-
-# TypeScript: the release's tarball, then npm (if published)
-mkdir ts && (cd ts && npm init -y >/dev/null &&
-  npm install --save-exact "https://github.com/jordw/leanto/releases/download/v$V/leanto-runtime-$V.tgz" &&
-  node -e 'import("@leanto/runtime").then(rt => console.log(rt.VERSION))')
-(cd ts && npm install --save-exact "@leanto/runtime@$V")   # published by the release workflow's npm job (Trusted Publishing)
-
-# Go: the module tag runtime/go/v$V
-mkdir go && (cd go && go mod init example.com/t &&
-  go get "github.com/jordw/leanto/runtime/go@v$V" &&
-  printf 'package main\nimport ("fmt"; "github.com/jordw/leanto/runtime/go/rt")\nfunc main() { fmt.Println(rt.Version_%s) }\n' "$(echo "$V" | tr . _)" > main.go &&
-  go run .)
-
-# Rust: git dependency at the tag
-cargo new -q rs && (cd rs &&
-  printf 'leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v%s", default-features = false, features = ["bigint"] }\n' "$V" >> Cargo.toml &&
-  printf 'fn main() { println!("{}", leanto_rt::VERSION_%s); }\n' "$(echo "$V" | tr . _)" > src/main.rs &&
-  cargo run -q)
-
-# Python 3.12+
-python3 -m venv py && py/bin/pip install -q "leanto-runtime @ git+https://github.com/jordw/leanto@v$V#subdirectory=runtime/py" &&
-  py/bin/python -c 'import leanto_rt as rt; print(rt.VERSION)'
-
-# Ruby
-mkdir rb && (cd rb &&
-  printf 'source "https://rubygems.org"\ngem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v%s", glob: "runtime/rb/*.gemspec"\n' "$V" > Gemfile &&
-  bundle install --quiet && bundle exec ruby -e 'require "leanto/runtime"; puts Leanto::Rt::VERSION')
-
-# Java 21+: JitPack (step 7 first)
-mvn -q dependency:get -DremoteRepositories=https://jitpack.io \
-  -Dartifact="com.github.jordw:leanto:v$V" &&
-  javap -constants -cp ~/.m2/repository/com/github/jordw/leanto/v$V/leanto-v$V.jar leanto.rt.Rt | grep VERSION_
-
-# Lake: a host project requiring leanto at the tag
-mkdir host && (cd host &&
-  cp "$OLDPWD/leanto-$V-linux-x64/lean-toolchain" . &&
-  printf 'name = "host"\n\n[[require]]\nname = "leanto"\ngit = "https://github.com/jordw/leanto.git"\nrev = "v%s"\n' "$V" > lakefile.toml &&
-  lake update && lake build Leanto)
+tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --version
+# TypeScript: npm install the release's leanto-runtime-$V.tgz; then import("@leanto/runtime")
+# Go:         go get github.com/jordw/leanto/runtime/go@v$V           (runtime/go/v$V tag)
+# Rust:       leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v$V" }
+# Python:     pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v$V#subdirectory=runtime/py"
+# Ruby:       gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v$V", glob: "runtime/rb/*.gemspec"
+# Java:       mvn dependency:get -DremoteRepositories=https://jitpack.io -Dartifact=com.github.jordw:leanto:v$V
+# Lake:       a host project with the release's lean-toolchain and [[require]] leanto, rev = "v$V"
 ```
 
 The full check, generated code compiled and run against each installed

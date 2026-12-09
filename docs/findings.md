@@ -35,6 +35,29 @@ and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
   (`Double.NaN`, `math.nan`, `Float::NAN` all have bits 0x7ff8…), and their
   `toBits` encodings are raw, so each relies on its operations' check; no
   change, as CI's other five languages passed the same fuzz cases on x86-64.
+- **The release path is rehearsable, and `v0.4.0`'s Java runtime cannot be
+  installed from JitPack (2026-12-08).** `bin/verify-release <version>`
+  installs a published release in every language, from its tag (docs/releasing.md,
+  step 8); `slow.yml`'s `release` job runs `bin/release` on a fresh runner
+  with no tag and checks what it packs; `verify-release.yml` runs the
+  install after a release, by hand. Run against 0.4.0 in the dev image
+  (`bin/dev bin/verify-release 0.4.0 --strict`): the binary (checksum,
+  `leanto --version`), TypeScript (the tarball and `@leanto/runtime` on npm),
+  Go (`runtime/go/v0.4.0`), Rust, Python, Ruby and the Lake host project all
+  print `0.4.0`. Java failed: JitPack has no `leanto-v0.4.0.pom`, because its
+  build of `v0.4.0` failed: `maven-compiler-plugin` 3.1, the default JitPack
+  resolves, targets source 5, which JDK 21 rejects. That is a defect of the
+  0.4.0 pom, not of the install. Commit 4d930fbcc (after 0.4.0) pins the
+  plugin, so `main` should build on JitPack's JDK 21; not confirmed on
+  JitPack here (no tag, and no Maven in the dev image). A failed JitPack
+  build is cached, so 0.4.0's Java runtime will not install from JitPack;
+  the fix needs a new tag, not a moved one. Open: the docs give the install
+  coordinates `com.github.jordw:leanto:v<v>`, while the pom says
+  `com.github.jordw.leanto:leanto-runtime` (an older entry in this file
+  records that JitPack's module form); which one JitPack serves for a built
+  tag is not yet tested, since 0.4.0 never built.
+  Also: the dev image sets `GOPROXY=off` and `GOFLAGS=-mod=mod`, so a Go
+  install inside it needs the defaults restored (`verify-release` does).
 - **`bin/dev`'s Lake cache volume broke CI and the release, and was not
   needed: removed (2026-12-08).** Since 7eaad9fcb, `bin/dev` mounted a
   named volume over `/work/.lake` and `/work/dev/.lake`, so Lake's output

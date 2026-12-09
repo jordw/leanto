@@ -113,12 +113,23 @@ and by hand (`gh workflow run slow.yml -f what=suite`), never on the push
 path. Nightly: the full suite as CI jobs (a build job, then one job per
 lane, `--full` but perf), the generated tree as the `gen` artifact (the
 demo site, `pages.yml`, deploys from it) with its diff against the previous
-night's, and about 40 minutes of fuzzing from a random seed. Weekly: perf
-and the corpus. Every job and every step that waits on the network has a
+night's, and about 40 minutes of fuzzing from a random seed. Weekly: perf,
+the corpus, and the release rehearsal (job `release`, `what=release`: the
+`bin/release` of [docs/releasing.md](docs/releasing.md), step 4, on a fresh
+runner with no tag, checking what it packs; it publishes nothing). Every job
+and every step that waits on the network has a
 timeout, and `bin/test` stops a lane that runs past `LEANTO_LANE_TIMEOUT`
 (default 30 minutes), so a hang fails with its lane and step named. A new
 check that takes more than a few seconds belongs in a lane, which runs
 locally and in `slow.yml`, not in `test.yml`.
+
+**The release install, after the tag.**
+[`verify-release.yml`](.github/workflows/verify-release.yml) runs
+`bin/verify-release <version> --strict` on a fresh runner, by hand only
+(`gh workflow run verify-release.yml -f version=X.Y.Z`): the binary, and every
+language's install from the published tag, each printing the version. It is
+not a required check and nothing runs it on a schedule. Run it after a
+release, with the steps in [docs/releasing.md](docs/releasing.md), step 8.
 
 ### Lanes
 
