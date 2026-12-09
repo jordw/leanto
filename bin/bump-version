@@ -54,10 +54,12 @@ init.sh'
 # Never changed: the version here is history (changes/: changelog fragments,
 # bin/changelog; docs/releasing.md's example version and its one-off notes;
 # test inputs, such as tests/init/run.sh's tag in a scratch repository),
-# or a version of something else (the semver example's data).
+# or a version of something else (the semver example's data). docs/design.md
+# is a dated log of how leanto was built: its "after 0.5.0" is history.
 EXCLUDE='CHANGELOG.md
 changes/*
 bin/bump-version
+docs/design.md
 docs/findings.md
 docs/releasing.md
 audit/*
