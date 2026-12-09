@@ -224,6 +224,10 @@ always end a `match` with `case _: rt.unreachable()` (or
 
 `Probe.HTTPUtil` and `Probe.HttpUtil` both become `probe/http_util.py`; the second
 overwrites the first (`which()` returns `"HttpUtil"`, `only_in_upper` is gone).
+(The probe's second module is now `Probe.Http_Util`, which maps to the same
+file: two files differing only in case cannot both be in the repository, since
+macOS checkouts merge them. The case-only form is checked by
+Fixtures/ModuleClash.lean.)
 Field-level collisions are rejected with a clear error, module-level ones are
 not. Responsible: `moduleParts`/`modulePath` (`Python.lean:92`, `1037`), `generate`
 (`1174`). Fix: reject (like fields) or disambiguate; also reject paths that

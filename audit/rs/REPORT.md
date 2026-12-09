@@ -315,7 +315,10 @@ leanto gen: wrote .lake/modsgen/src/probe/mods/http_server.rs
 Lean: [80, 8080]     Rust: [8080, 8080]
 ```
 
-The crate compiles and returns the wrong value; nothing warns. Fields and
+The crate compiles and returns the wrong value; nothing warns. (The probe's
+second module is now `Probe.Mods.Http_Server`, also `http_server.rs`: two
+files differing only in case cannot both be in the repository, since macOS
+checkouts merge them.) Fields and
 functions get this check ("differ only in case or underscores … rename one
 of them"); module paths do not.
 

@@ -7,6 +7,20 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **The repository did not check out cleanly on macOS (2026-12-09).** Four
+  tracked paths differed only in case: `Fixtures/PyClash/HTTPUtil.lean` and
+  `HttpUtil.lean`, and audit probes in `audit/go`, `audit/py` and `audit/rs`.
+  On a case-insensitive file system git writes both to one file, so a fresh
+  clone showed four files as modified, and `bin/test --stamp`, which refuses
+  a dirty tree, could not stamp it. Fixtures/ModuleClash.lean had already met
+  this and tested the case-only clash on module names alone; PyClash and the
+  probes had not. The second module of each pair is now `Http_Util` /
+  `Http_Server`: Python and Rust snake-case it to the same file, so the
+  refusal they test still happens. Go lower-cases without snake-casing, so
+  an underscore twin does not clash there; its probe (`Probe.Casea`,
+  `CaseClash`) is removed. test.yml now fails a push whose tracked paths
+  differ only in case (`git ls-files | sort -f | uniq -di`).
+
 - **A README edit no longer invalidates the stamp (2026-12-09).** `bin/stamp
   tree` hashed all of HEAD but `.verified`, so any commit, a one-word doc fix
   included, made the 30-minute stamp stale and the per-push `test` check red

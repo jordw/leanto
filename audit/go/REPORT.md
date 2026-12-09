@@ -330,6 +330,10 @@ module's `FromUpper` is gone (no error). On macOS/Windows the Lean files
 themselves would clash, but Lean on Linux accepts them, and
 `Foo.Bar`/`Foo.bar` directories differ only in case on any system.
 - Responsible: `Go.lean:111` (`pathComp` lowercases).
+- The probe files (`Probe/Casea.lean`, `CaseClash.lean`) were removed after
+  the fix: two files differing only in case cannot both be in the repository
+  (macOS checkouts merge them). Fixtures/ModuleClash.lean checks the refusal
+  on module names alone, for every language.
 - Fix: detect duplicate output paths in `generate` and fail with both
   module names (or disambiguate with a suffix).
 
