@@ -11,10 +11,9 @@ proof checker. You can write a billing rule, state a property such as "a
 refund never exceeds what was paid", and prove that it holds for every
 input, not only the ones you tested.
 
-A proof is only useful if the code you proved is the code you run, and most
-apps aren't written in Lean. So leanto turns your Lean into readable source
-code in your app's language. The generated code gives the same results as
-the Lean it came from, your app calls it like any other function, and Lean
+leanto turns that Lean into readable source code in your app's language.
+The generated code gives the same results as the Lean it came from, your
+app calls it like any other function, and Lean
 isn't needed at runtime.
 
 > **Status: early.**
@@ -279,8 +278,6 @@ change behaviour:
   type checker and linter.
 
 ## What it can't do yet
-
-These are the gaps you are most likely to meet:
 
 - **`IO` and `partial` definitions.** Side effects belong in your app, and
   nothing can be proved about a `partial` function.
