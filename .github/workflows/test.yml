@@ -40,6 +40,9 @@ jobs:
           { echo '### Verification stamp'; echo '```'; cat .verified; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       # checks that need no build (each well under a minute)
+      - name: The stamp's hash leaves prose out and keeps what lanes read (tests/stamp/run.sh)
+        timeout-minutes: 1
+        run: bash tests/stamp/run.sh
       - name: The shell scripts parse (bin/, tests/lanes/, .github/)
         timeout-minutes: 1
         run: |

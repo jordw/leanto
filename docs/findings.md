@@ -7,6 +7,26 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **A README edit no longer invalidates the stamp (2026-12-09).** `bin/stamp
+  tree` hashed all of HEAD but `.verified`, so any commit, a one-word doc fix
+  included, made the 30-minute stamp stale and the per-push `test` check red
+  until `bin/test --stamp` ran again. Over this release that cost several
+  restarts: a README rewrite, a docs correction about what leanto reads, and
+  a logo would each have needed one. The hash now also leaves out the prose
+  no lane reads (`bin/stamp excluded`: the top-level documents, `docs/*.md`,
+  `changes/*.md`, `docs/logo*.svg`). What stays in, and why: `docs/costs.md`
+  (tests/perf/check_costs.py, costs.py and compare.py parse it), `templates/`
+  (`leanto init` embeds its `.md` files), and everything under `tests/`. The
+  documents that machines read (CHANGELOG, the version pins in README and the
+  guides, the fragments) are checked on every push without a build
+  (`bin/changelog`, `bin/bump-version --check`), so excluding them from the
+  hash costs no check. `tests/stamp/run.sh`, run by test.yml, edits each kind
+  of file in a throwaway worktree and asserts which edits move the hash. The
+  cost: every stamp made before this change names a hash computed the old
+  way, so the first stamp after it is a full run again. The trust model
+  (CONTRIBUTING.md) is unchanged: a stamp is a claim by whoever ran the
+  tests, and the nightly full run is the backstop.
+
 - **`--leanto-path` writes a path relative to the lakefile (2026-12-09).**
   The checkout path was written verbatim, so a project set up from a local
   checkout built only where that absolute path existed. Lake resolves a

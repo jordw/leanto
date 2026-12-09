@@ -73,7 +73,7 @@ When `bin/test` runs every lane (no `--lang`) and passes on a clean tree
 (nothing modified or untracked but `.verified`), it writes `.verified`:
 
 ```
-tree     the input hash: the git tree of HEAD, .verified left out
+tree     the input hash: the git tree of HEAD, without .verified and the prose (below)
 lanes    the lanes that ran and passed
 full     yes for bin/test --full
 image    the dev image's ID; lean: lean-toolchain; tools: node, ruby, python, java, go, rustc
@@ -83,8 +83,16 @@ date, machine, wall    when, where (arch, cores), how long
 Commit it: `bin/test --stamp` refuses a dirty tree up front and commits
 `.verified` itself when the run passes; a plain `bin/test` writes it and
 prints the `git commit` command. Committing the stamp does not change the
-hash, since it is left out; any other change does, including a merge, a
-rebase onto a moved `main`, or a one-word doc fix. So whoever lands a merge
+hash, since it is left out; nor does editing prose that no lane reads: the
+top-level documents (`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
+`SECURITY.md`, `AGENTS.md`, `CLAUDE.md`), `docs/*.md`, `changes/*.md` and
+`docs/logo*.svg` (`bin/stamp excluded` lists them; `tests/stamp/run.sh`,
+run on every push, checks the rule). `docs/costs.md` stays in the hash
+(the checks in `tests/perf/` parse it), and so do `templates/` (`leanto
+init` embeds them) and everything under `tests/`. The prose that machines
+read is checked on every push without a build: `bin/changelog` and
+`bin/bump-version --check`. Any other change moves the hash, including a
+merge or a rebase onto a moved `main`. So whoever lands a merge
 runs `bin/test --stamp` on the result, then pushes. `bin/stamp tree`
 prints the hash and `bin/stamp check` does what CI does. Two branches'
 stamps merge without a conflict (`merge=union` in `.gitattributes`) into a

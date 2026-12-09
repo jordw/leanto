@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# bin/stamp's hash (bin/stamp tree) leaves out .verified and the prose no lane
+# reads (bin/stamp excluded), and nothing else: an edit to a README keeps a
+# stamp valid, an edit to anything bin/test reads does not. Builds nothing and
+# takes a few seconds, so it runs on every push (test.yml) and in `bin/test`.
+# Works on a throwaway worktree of HEAD, with the bin/stamp under test copied in.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+tmp="$(mktemp -d)"
+cleanup() { git -C "$root" worktree remove --force "$tmp/w" > /dev/null 2>&1 || true; rm -rf "$tmp"; }
+trap cleanup EXIT
+fail() { echo "tests/stamp: $1" >&2; exit 1; }
+
+git -C "$root" worktree add -q --detach "$tmp/w" HEAD
+cd "$tmp/w"
+commit() { git add -A && git -c user.name=stamp-test -c user.email=stamp-test@example.com commit -q -m "$1"; }
+cp "$root/bin/stamp" bin/stamp
+commit "the bin/stamp under test"
+base="$(bin/stamp tree)"
+
+# prose, the logo and the stamp itself: the hash does not move
+mkdir -p changes
+{ echo x >> README.md; echo x >> CHANGELOG.md; echo x >> CONTRIBUTING.md; echo x >> docs/guide.md
+  echo x > changes/zz-test.md; echo '<svg/>' > docs/logo.svg; echo x >> .verified; }
+commit "prose only"
+[ "$(bin/stamp tree)" = "$base" ] || fail "an edit to prose, the logo or .verified changed the hash"
+excl="$(bin/stamp excluded)"
+for f in README.md CHANGELOG.md docs/guide.md changes/zz-test.md docs/logo.svg; do
+  printf '%s\n' "$excl" | grep -qx "$f" || fail "$f is not in 'bin/stamp excluded'"
+done
+
+# everything a lane reads: the hash moves, each file on its own
+for f in docs/costs.md templates/agents.md Leanto/Lower.lean bin/test lakefile.toml tests/vectors/SHA256SUMS \
+         tests/lanes/build.sh docs/proposals/api-json.md; do
+  [ -f "$f" ] || fail "$f does not exist (update this list)"
+  printf '%s\n' "$excl" | grep -qx "$f" && fail "$f is in 'bin/stamp excluded' but lanes read it"
+  echo x >> "$f"; commit "edit $f"
+  [ "$(bin/stamp tree)" != "$base" ] || fail "an edit to $f did not change the hash"
+  git reset -q --hard HEAD~1
+  [ "$(bin/stamp tree)" = "$base" ] || fail "reverting $f did not restore the hash"
+done
+echo "bin/stamp: prose is outside the hash, everything a lane reads is in it"

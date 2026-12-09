@@ -4,7 +4,9 @@
 # exactly this tree. bin/test writes it; CI (.github/workflows/test.yml) only
 # checks it, without building anything.
 #   bin/stamp tree     the input hash: the git tree of HEAD with .verified
-#                      left out (so committing the stamp does not change it)
+#                      and the prose no lane reads left out (so committing the
+#                      stamp, or editing a README, does not change it)
+#   bin/stamp excluded the files `tree` leaves out besides .verified
 #   bin/stamp lanes    the lanes a stamp must list (bin/test's default run)
 #   bin/stamp clean    exit 0 if the working tree is clean (tracked and
 #                      untracked files; .verified and ignored files aside),
@@ -33,10 +35,25 @@ STAMP=.verified
 # bin/test's default run: build first, then these (the longest first)
 REQUIRED="build fuzz rs apps init host java ts go py rb runtimes"
 
+# The prose no lane reads: the top-level documents, docs/*.md, changelog
+# fragments, and the logo. A change to one of them is not a change to what
+# bin/test verified, so it keeps the stamp valid. Left IN the hash, on
+# purpose: docs/costs.md (tests/perf parse it), templates/ (`leanto init`
+# embeds it) and everything under tests/. The documents that machines parse
+# are checked on every push without a build (test.yml: bin/changelog,
+# bin/bump-version --check), so leaving them out of the hash loses nothing.
+excluded() {
+  git ls-tree -r --name-only HEAD |
+    grep -E '^(README|CHANGELOG|CONTRIBUTING|SECURITY|AGENTS|CLAUDE)\.md$|^docs/[^/]+\.md$|^changes/[^/]+\.md$|^docs/logo[^/]*\.svg$' |
+    grep -v '^docs/costs\.md$' || true
+}
+
 tree() {
   local d; d="$(mktemp -d)"
   GIT_INDEX_FILE="$d/index" git read-tree HEAD
-  GIT_INDEX_FILE="$d/index" git rm --cached -q --ignore-unmatch -- "$STAMP" > /dev/null
+  # $STAMP is always in the list, so xargs always has an argument
+  { echo "$STAMP"; excluded; } | tr '\n' '\0' |
+    GIT_INDEX_FILE="$d/index" xargs -0 git rm --cached -q --ignore-unmatch -- > /dev/null
   GIT_INDEX_FILE="$d/index" git write-tree
   rm -rf "$d"
 }
@@ -111,6 +128,7 @@ SH
 
 case "${1:-}" in
   tree) tree ;;
+  excluded) excluded ;;
   lanes) echo "$REQUIRED" ;;
   clean) clean ;;
   check) check ;;
