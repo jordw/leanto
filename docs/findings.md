@@ -7,6 +7,24 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **Types with no constructors generated invalid code (2026-12-09).**
+  `@[leanto] inductive Never : Type where` (and `Empty`, `PEmpty`, or a
+  type that only appears inside another one: `Option Never` in a field,
+  `List Empty`, `Except Empty Nat`) was lowered as an enum with no
+  constructors, since `irCtors.all (·.fields.isEmpty)` holds vacuously. The
+  outputs were invalid in every language: TypeScript `export type Never =
+  ;`, Python `Literal[]`, Java, Go and Rust empty declarations that do not
+  parse or compile, and an empty RBS enum for Ruby. Nothing caught it: no
+  fixture used an empty type, and the snapshots and tests check only what
+  the fixtures contain. Fixed in lowering, not in one backend: `ensureType`
+  refuses any inductive with no constructors, with a located error naming
+  it and what to use instead (`Unit`, or a type with a constructor). Every
+  way it is reached is refused at the `@[leanto]` line that reaches it
+  (`Fixtures/UnsupportedEmpty.lean`, `tests/errors/UnsupportedEmpty.txt`). A
+  declared empty type that no exported function reaches still lowers to
+  nothing, as before. `bin/gen-diff 7117b1bbe` is byte-identical: no
+  existing module used an empty type.
+
 - **0.5.0's npm job failed on a path, and the package was published by
   hand (2026-12-09).** `release.yml` ran `npm publish "dist/leanto-runtime-
   0.5.0.tgz"`. npm reads a spec without a leading `./` that is not an

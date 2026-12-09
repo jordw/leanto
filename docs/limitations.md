@@ -43,6 +43,14 @@ hit the first item below.
   bit-identical across platforms (`docs/findings.md`, the `pow` note):
   `pow`'s special values and reproducible cases are pinned by the replay
   suite, but the last ulp can differ between hosts.
+- **Types with no constructors** (`inductive Never : Type where`, and
+  `Empty` and `PEmpty`), where they are used by exported code: no value of
+  them exists, and no language has a type for one, so leanto rejects the
+  declaration that reaches one with a located error (any `@[leanto]` line
+  whose parameter, result, or a type inside one (`Option Empty`,
+  `List Never`, `Except Empty Nat`, a structure field) is empty). Use `Unit`,
+  or a type with a constructor. A declared empty type that no exported
+  function uses is not an error (docs/findings.md, 2026-12-09).
 - **Types that depend on values**, other than `Fin n` (a `Nat`) and
   `Vector α n` (an array): `structure Sized (n : Nat)` is rejected.
 - **Lean's iterators (`Std.Iter`)**, except the pieces of a split as a list:
