@@ -1,22 +1,27 @@
 """bin/test's check that every primitive the lowering can emit has a symbol in
 every backend and runtime (lane build, after the Core IR is generated).
 
-A primitive (`IR.Expr.prim op`) reaches a backend as a string. A backend prints
-the ops it knows (a match arm, a table row, or a rewrite to another primitive)
-and sends the rest to a runtime call whose name it derives from the op: Ruby,
-Python and TypeScript call `rt.<op>`, Java `Rt.<lowerCamel op>`, Go
-`<UpperCamel op>`; Rust has no fallback, so an op without an arm is a
-`compile_error!`. A primitive without a symbol therefore fails only where a
-program uses it: at host compile time in Go, Java and Rust, and when the line
-runs in Ruby, Python and TypeScript. This check finds it statically.
+A primitive (`IR.Expr.prim op`) is a `Prim` (Leanto/IR/Prim.lean): a constructor
+(`.nat_add`, `Prim.float .add`, `Prim.tmap .get`), or a fixed-width family member
+`Prim.uint bits op` / `Prim.sint bits op`, whose operation is a string. A backend
+prints the ops it knows (a match arm, a table row, or a rewrite to another
+primitive) and sends the rest to a runtime call whose name it derives from the
+op's name (`Prim.name`): Ruby, Python and TypeScript call `rt.<op>`, Java
+`Rt.<lowerCamel op>`, Go `<UpperCamel op>`; Rust has no fallback, so an op without
+an arm is a `compile_error!`. A primitive without a symbol therefore fails only
+where a program uses it: at host compile time in Go, Java and Rust, and when the
+line runs in Ruby, Python and TypeScript. This check finds it statically.
 
 The op set comes from the code, not from a list written here:
-  - the tables in Leanto/ (`(``Name, "op")` rows; the Ordering tests, whose
-    tags are constructors, are skipped), each `prim "op"`, and the two
-    branches of `prim (if c then "a" else "b")`;
-  - the fixed-width families, expanded from the `s!"uint{bits}_{p}"` templates
-    of Lower/Prims.lean's uintPrims and sintPrims over the widths their loops
-    list, and the `_boxed` variants of Lower/Expr.lean's boxedOp;
+  - the constructors of `Prim`, `FloatPrim` and `TmapPrim` (Leanto/IR/Prim.lean,
+    read by tests/prims/primnames.py) that Lean code outside the backends spells
+    (`.nat_add`, `Prim.float .add`: the lowering's tables, the passes, the
+    fixtures' builders). A constructor only a backend spells is not produced;
+  - the `_boxed` variants of Lower/Prims.lean's boxedPrims, which Lower/Expr.lean's
+    boxedOp derives by `op.name ++ "_boxed"`;
+  - the fixed-width families, expanded from the `Prim.uint bits op` /
+    `Prim.sint bits op` calls of Lower/Prims.lean's uintPrims and sintPrims over
+    the widths their loops list;
   - the Core IR of every fixture and example (tests/ir/Fixtures.json, written
     by bin/gen core), which must add no op the scan missed.
 Which languages see an op follows the pass that produces it: the passes and
@@ -25,13 +30,13 @@ updates, the erasure of boxed options). Ops that Lower produces unconditionally
 reach every language; the `_boxed` names reach only the languages whose
 options are nullable (Java, Go and Rust erase the marks).
 
-A printer is read from its own source: an op is printed when its name is an
-arm (`| "op"`, in an alternation, or a `("op", …)` table row), a family op
+A printer is read from its own source: an op is printed when its constructor is
+an arm (`| .op`, in an alternation, or a `(.op, …)` table row), a family op
 `uint<b>_<n>` is printed when its printer has an arm for `n` (or a
-`startsWith` test on `n`), or the printer rewrites it (`| "op", … => .prim
-"target"`) to a primitive that is printed. Every other op falls back to a
-runtime call, which the runtime must define. Every runtime helper a printer
-names (`rt "x"`, `rtCall "X"`, `useRt "X"`, …) must be defined too.
+`startsWith` test on `n`), or the printer rewrites it (`| .op, … => .prim .target`)
+to a primitive that is printed. Every other op falls back to a runtime call,
+which the runtime must define. Every runtime helper a printer names (`rt "x"`,
+`rtCall "X"`, `useRt "X"`, …) must be defined too.
 
 Exits 1 with one line per problem: `<language>: <op>: <reason>`, or
 `<printer file>: <helper>: <reason>` for a helper a printer names.
@@ -42,11 +47,15 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import primnames  # noqa: E402
+
+ROOT = primnames.ROOT
 CLI = ROOT / "Leanto/Cli.lean"
 FIXTURE_IR = ROOT / "tests/ir/Fixtures.json"
 SNAKE = re.compile(r"^[a-z][a-z0-9_]*$")
 ALL = frozenset({"ts", "rb", "py", "java", "go", "rs"})
+FAMILY = re.compile(r"^(uint|sint)\d+_(.+)$")
 
 # language -> the printer's backend file, its runtime, and its fallback call
 LANGS = {
@@ -83,6 +92,12 @@ PRINTER_FUNCS = {
 HELPER = re.compile(r'\b(?:rt|rtConst|rtCall|useRt|rtE)\s+"([A-Za-z_][A-Za-z0-9_]*)"')
 # a family loop's widths, (`UInt8, 8)
 WIDTH = re.compile(r"\(`\w+,\s*(\d+)\)")
+# `IR.Prim.uint 8 "eq"` / `.sint bits "of_bool"`-style calls with a literal operation
+FAMILY_LIT = re.compile(r'(?:\bIR\.Prim\.|\.)(uint|sint)\s+(\d+)\s+"([a-z][a-z0-9_]*)"')
+# `IR.Prim.<fam> <bits> <op>` in Lower/Prims.lean's loops: bits a literal or a
+# loop variable, op a literal, a `s!"to_sint{wt}"` template, or the loop's `p`
+FAMILY_CALL = re.compile(
+    r'\bIR\.Prim\.(uint|sint)\s+(\w+)\s+(?:(s!)?"([^"]*)"|(p)\b)')
 # ops produced only in Own.lean's `freeze` mode, which only Python runs
 # (Cli.lean: `Leanto.IR.Own.run mods (freeze := true)` for py alone)
 FREEZE_ONLY = {"freeze_fields"}
@@ -126,54 +141,74 @@ def pass_gates() -> dict[str, frozenset[str]]:
 
 
 def families() -> set[str]:
-    """`uint<bits>_<p>`, `sint<bits>_<p>` and the conversions between widths,
-    expanded from the templates of Lower/Prims.lean's uintPrims and sintPrims."""
-    text = lean("Leanto/Lower/Prims.lean")
-    out: set[str] = set()
+    """`uint<bits>_<op>` and `sint<bits>_<op>`, from the `Prim.uint` / `Prim.sint`
+    calls of Lower/Prims.lean's uintPrims and sintPrims.
+
+    A call's bits are a literal or the loop's width variable (over the widths
+    the loop lists); its op is a literal, a `s!"to_sint{…}"` template (over the
+    sint widths, the only templates there are), or the loop's `p` (the second
+    element of the loop's `("Name", "op")` rows). `sint<w>_to_sint<w>` is never
+    produced (the loop skips `src == dst`)."""
+    prims = lean("Leanto/Lower/Prims.lean")
+    tables: dict[str, tuple[str, list[int], set[str]]] = {}
     for fn in ("uintPrims", "sintPrims"):
-        body = def_text(text, fn)
+        body = def_text(prims, fn)
         widths = sorted({int(w) for w in WIDTH.findall(body)})
-        pvals = sorted({p for _, p in re.findall(r'\("([A-Za-z_]+)", "([a-z_]+)"\)', body)})
+        pvals = {p for _, p in re.findall(r'\("([A-Za-z_]+)", "([a-z_]+)"\)', body)}
         if not widths or not pvals:
             raise SystemExit(f"tests/prims/check.py: `{fn}` in Leanto/Lower/Prims.lean: no widths or names found")
-        for t in set(re.findall(r's!"([a-z0-9_{}]+)"', body)):
-            ops = [t.replace("{p}", p) for p in pvals] if "{p}" in t else [t]
-            for var in ("{bits}", "{wf}", "{wt}"):
-                ops = [o.replace(var, str(w)) for o in ops for w in widths]
-            # the loop skips `src == dst`, so `sint<w>_to_sint<w>` is never produced
-            out.update(o for o in ops if not re.fullmatch(r"sint(\d+)_to_sint\1", o))
+        tables[fn] = (body, widths, pvals)
+    sint_widths = tables["sintPrims"][1]
+    out: set[str] = set()
+    for body, widths, pvals in tables.values():
+        for m in FAMILY_CALL.finditer(body):
+            fam, bits_tok, template, op_lit, p_var = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5)
+            bits = [int(bits_tok)] if bits_tok.isdigit() else widths
+            if p_var:
+                ops = sorted(pvals)
+            elif template:
+                if not op_lit.startswith("to_sint{"):
+                    raise SystemExit(f"tests/prims/check.py: Lower/Prims.lean: template `{op_lit}` is not "
+                                     "one this check expands (teach it the new shape)")
+                ops = [re.sub(r"\{\w+\}", str(w), op_lit) for w in sint_widths]
+            else:
+                ops = [op_lit]
+            for b in bits:
+                for op in ops:
+                    # `sint<w>_to_sint<w>` (a same-width conversion) is never produced
+                    if fam == "sint" and op == f"to_sint{b}":
+                        continue
+                    out.add(f"{fam}{b}_{op}")
+    if not any(o.startswith("uint") for o in out) or not any(o.startswith("sint") for o in out):
+        raise SystemExit("tests/prims/check.py: no uint/sint family found in Leanto/Lower/Prims.lean")
     return out
 
 
 def lowering_ops() -> dict[str, set[str]]:
     """The primitives the lowering can produce, with the files that produce them."""
+    names = primnames.prim_names()
     out: dict[str, set[str]] = {}
 
     def add(op: str, rel: str) -> None:
         if SNAKE.match(op):
             out.setdefault(op, set()).add(rel)
 
-    table = re.compile(r"\(``?[\w.!?'₀]+(?:\s*\+\+[^,]*)?, (?:\[[^\]]*\], )?\"([a-z][a-z0-9_]*)\"")
     for f in sorted((ROOT / "Leanto").rglob("*.lean")):
         rel = f.relative_to(ROOT).as_posix()
-        if rel.split("/")[1] in ("Backend", "Explore"):
+        # the backends print ops, they do not produce them; Prim.lean names all of them
+        if rel.split("/")[1] in ("Backend", "Explore") or f.name == "Prim.lean":
             continue
         text = f.read_text()
-        # not `orderingTests` (Lower/Inline.lean): its tags are Ordering's constructors
-        skipped = def_text(text, "orderingTests")
-        for m in table.finditer(text):
-            if m.group(0) not in skipped:
-                add(m.group(1), rel)
-        for m in re.finditer(r'\bprim\s+"([a-z][a-z0-9_]*)"', text):
-            add(m.group(1), rel)
-        for m in re.finditer(r"\bprim\s*\(if\b[^\n]*", text):
-            for lit in re.findall(r'(?:then|else)\s+"([a-z][a-z0-9_]*)"', m.group(0)):
-                add(lit, rel)
-    for op in re.findall(r'"([a-z_]+)"', def_text(lean("Leanto/Lower/Prims.lean"), "boxedPrims")):
+        for op in primnames.ctor_uses(text, names):
+            add(op, rel)
+        for m in FAMILY_LIT.finditer(text):
+            add(f"{m.group(1)}{m.group(2)}_{m.group(3)}", rel)
+    # `op.name ++ "_boxed"` in Lower/Expr.lean's boxedOp: the boxed variant of each
+    # op in Lower/Prims.lean's boxedPrims, which must be a Prim name
+    for op in re.findall(r"\.([a-z_][a-z0-9_]*)", def_text(lean("Leanto/Lower/Prims.lean"), "boxedPrims")):
+        if op + "_boxed" not in names:
+            raise SystemExit(f"tests/prims/check.py: boxedPrims lists `{op}`, which has no `{op}_boxed` Prim")
         add(op + "_boxed", "Leanto/Lower/Expr.lean")
-    for side in re.findall(r'=> "(\w+)"', def_text(lean("Leanto/Lower/Expr.lean"), "boxedOp")):
-        if side in ("in", "out", "both"):
-            add(f"option_map_boxed_{side}", "Leanto/Lower/Expr.lean")
     for op in families():
         add(op, "Leanto/Lower/Prims.lean")
     return out
@@ -230,33 +265,39 @@ def printer(backend: str) -> tuple[str, str]:
     return "\n".join(p for p in parts if p), path
 
 
-def printed_by_arm(region: str, op: str) -> bool:
-    q = re.escape(op)
-    return bool(re.search(rf'\|\s*"{q}"\s*(?:[,=|]|=>)', region) or re.search(rf'\(\s*"{q}"\s*,', region))
+def printed_by_ctor(region: str, op: str) -> bool:
+    """`op` is an arm of the printer: its constructor starts an alternative
+    (`| .op`, `| .a | .op`, `| (Prim.float .op)`), or a table row (`(.op, …)`)."""
+    arm = re.compile(rf"(?:\|\s*|\(\s*){primnames.ctor_pattern(op)}\s*\)?\s*(?:[,=|)\]]|=>)")
+    return arm.search(region) is not None
 
 
 def printed_by_family_arm(region: str, op: str) -> bool:
-    """`uint<b>_<n>` / `sint<b>_<n>` printed by its name `n`: an arm for `n`, or a
-    prefix test on it (`n.startsWith "to_sint"`)."""
-    m = re.match(r"^[us]int\d+_(.+)$", op)
+    """`uint<b>_<n>` / `sint<b>_<n>` printed by its name `n`: an arm for `n` (a
+    string, the family's operation), or a prefix test on it (`n.startsWith "to_sint"`)."""
+    m = FAMILY.match(op)
     if not m:
         return False
-    name = m.group(1)
+    name = m.group(2)
     if re.search(rf'\|\s*"{re.escape(name)}"\s*[,=]', region):
         return True
     return any(name.startswith(p) for p in re.findall(r'startsWith\s+"([a-z_]+)"', region))
 
 
 def rewrites(region: str) -> dict[str, str]:
-    """`| "op", … => .prim "target"`: an op the printer turns into another primitive."""
+    """`| .op, … => .prim .target`: an op the printer turns into another primitive."""
+    tok = primnames.CTOR_TOKEN
     out: dict[str, str] = {}
-    for m in re.finditer(r'\|\s*"([a-z][a-z0-9_]*)"[^=\n]*=>\s*\.prim\s+"([a-z][a-z0-9_]*)"', region):
-        out.setdefault(m.group(1), m.group(2))
+    pat = (r"(?:\|\s*|\(\s*)" + tok + r"[^=\n]*=>\s*\(?\s*\.prim\s+\(?\s*" + tok)
+    for m in re.finditer(pat, region):
+        src = primnames.ctor_token(m.group(1), m.group(2))
+        dst = primnames.ctor_token(m.group(3), m.group(4))
+        out.setdefault(src, dst)
     return out
 
 
 def printed(region: str, rw: dict[str, str], op: str, depth: int = 0) -> bool:
-    if printed_by_arm(region, op) or printed_by_family_arm(region, op):
+    if printed_by_ctor(region, op) or printed_by_family_arm(region, op):
         return True
     return op in rw and depth < 4 and printed(region, rw, rw[op], depth + 1)
 
