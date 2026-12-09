@@ -2,21 +2,27 @@
 
 # leanto
 
-**Write the rules your app depends on once, in Lean. Prove they are right.
-Use them from TypeScript, Ruby, Python, Java, Go or Rust.**
+**leanto translates Lean into TypeScript, Ruby, Python, Java, Go and Rust.
+Write a business rule once in Lean, prove it correct, and call it from your
+app.**
 
-[Lean](https://lean-lang.org) is a programming language that can also check
-proofs. Write a billing rule, state "a refund never exceeds what was paid",
-and Lean verifies it for every possible input, not just the ones you tested.
-leanto turns that Lean code into ordinary, readable code in your app's
-language, which behaves exactly like the Lean. Your app calls it like any
-other function, and nothing from Lean ships with your app.
+[Lean](https://lean-lang.org) is a programming language with a built-in
+proof checker. You can write a billing rule, state a property such as "a
+refund never exceeds what was paid", and prove that it holds for every
+input, not only the ones you tested.
 
-> **Status: early.** A subscription billing app, Paxos, Raft and 164
-> programs from a public benchmark give the same results as Lean in all six
-> languages. leanto supports only part of Lean, and it needs
-> exactly Lean v4.36.0. [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
-> has binaries for macOS (Apple silicon) and Linux (x64, arm64).
+leanto turns that Lean into readable source code in your app's language.
+The generated code gives the same results as the Lean it came from, your
+app calls it like any other function, and Lean isn't needed at runtime.
+
+> **Status: early.**
+>
+> - leanto supports part of Lean. Code it can't translate is rejected with
+>   an error that points at the Lean line.
+> - A subscription billing app, Paxos, Raft and 164 programs from a public
+>   benchmark give Lean's results in all six languages.
+> - It requires exactly Lean v4.36.0. [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
+>   has binaries for macOS (Apple silicon) and Linux (x64, arm64).
 
 ## A small example
 
