@@ -58,8 +58,10 @@ error: `Std.HashMap.toList` is not supported: its result depends on the order of
   in `Fixtures.RefusalHints.mapListInDo`
 -/
 #guard_msgs in
-/-- The map's entries, listed inside a do-block. -/
-@[leanto] def mapListInDo (m : Std.HashMap Nat Nat) : List (Nat × Nat) := Id.run do
+/-- The map's entries, listed inside a do-block after a loop (the do-block form of the message, which needs a loop). -/
+@[leanto] def mapListInDo (xs : List Nat) : List (Nat × Nat) := Id.run do
+  let mut m : Std.HashMap Nat Nat := {}
+  for x in xs do m := m.insert x x
   return m.toList
 
 /--
