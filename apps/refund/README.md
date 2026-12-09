@@ -11,12 +11,12 @@ effects. See [docs/workflows.md](../../docs/workflows.md) for the pattern.
 | `Refund/Workflow.lean` | the workflow: `start`, `resume` (`Leanto.Step`), the request and response types |
 | `Specs/Refund.lean` | what it promises, for every sequence of responses: every provider call is idempotent, and there are at most 3 |
 | `Proofs/Refund.lean` | the proofs (`leanto check Specs Proofs` pairs them up) |
-| `gen/ts`, `gen/rb`, `gen/py/logic` | generated code, written by `run.sh` (a host repository commits it; leanto's repository commits no generated code) |
+| `gen/ts`, `gen/rb`, `gen/py/logic`, `gen/java`, `gen/go`, `gen/rs` | generated code, written by `run.sh` (a host repository commits it; leanto's repository commits no generated code) |
 | `host/ts` | an interpreter over real HTTP (`fetch`), using the generated trace recorder; its test runs a provider on a local port |
 | `host/rb` | durable jobs: the state is stored as JSON between steps, a timer resumes the job later |
 | `host/py` | a synchronous worker loop |
 | `vectors/` | Lean's own runs (`refund.json`: 11 scenarios, 40 seeded random runs, written by `run.sh`; its checksum is committed in `SHA256SUMS`) and the replay report of a host running hand-edited code |
-| `check/` | conformance: the generated TS, Ruby and Python take Lean's steps |
+| `check/` | conformance: the generated TS, Ruby, Python, Java, Go and Rust take Lean's steps; Java, Go and Rust (no host here) also write each trace, byte for byte as Lean's |
 
 `bin/dev sh apps/refund/run.sh` (run by `bin/test`) builds the workflow and
 proofs, generates the code, recomputes the vectors (checked against

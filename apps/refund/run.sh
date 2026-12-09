@@ -23,11 +23,14 @@ if out="$(lake exe leanto check Specs Proofs)"; then echo "$out" | tail -n 1
 else echo "$out"; exit 1; fi
 fi
 
-echo "== refund: generate TypeScript, Ruby and Python (gen/ts, gen/rb, gen/py/logic)"
+echo "== refund: generate TypeScript, Ruby, Python, Java, Go and Rust (gen/ts, gen/rb, gen/py/logic, gen/java, gen/go, gen/rs)"
 rm -rf gen
 lake exe leanto gen Refund --to ts --out gen/ts > /dev/null
 lake exe leanto gen Refund --to rb --out gen/rb > /dev/null
 lake exe leanto gen Refund --to py --out gen/py/logic > /dev/null
+lake exe leanto gen Refund --to java --out gen/java > /dev/null
+lake exe leanto gen Refund --to go --out gen/go > /dev/null
+lake exe leanto gen Refund --to rs --out gen/rs > /dev/null
 
 echo "== refund: vectors (Lean's own runs; vectors/SHA256SUMS)"
 lake env lean --run vectors/Vectors.lean > .lake/refund.json
@@ -55,6 +58,21 @@ REFUND_TRACES=.lake/traces ruby -w -e 'ARGV.each { |f| require File.expand_path(
 echo "== refund: Python (pyright strict; conformance and the host, recording traces)"
 pyright -p pyrightconfig.json > /dev/null
 REFUND_TRACES=.lake/traces python -W error -m pytest -q -p no:cacheprovider
+
+# Java, Go and Rust record no traces of their own (no host here): their checks
+# feed Lean's responses and compare every trace they write with Lean's text,
+# byte for byte (check/java, check/go, check/rs).
+echo "== refund: Java (javac -Xlint:all -Werror; conformance against Lean's traces)"
+rm -rf .lake/refund-java
+javac --release 21 -Xlint:all -Werror -encoding UTF-8 -d .lake/refund-java $(find gen/java check/java -name "*.java" | sort)
+java -cp .lake/refund-java Conformance
+
+echo "== refund: Go (gofmt, go vet; conformance against Lean's traces)"
+(cd check/go && test -z "$(gofmt -l .)" && go vet ./... && go test -count=1 ./...)
+
+echo "== refund: Rust (cargo clippy -D warnings; conformance against Lean's traces)"
+(cd check/rs && CARGO_TARGET_DIR="$PWD/../../.lake/refund-rs-target" cargo clippy -q --locked --all-targets -- -D warnings \
+  && CARGO_TARGET_DIR="$PWD/../../.lake/refund-rs-target" cargo test -q --locked)
 
 echo "== refund: leanto replay of the hosts' traces"
 lake exe leanto replay $(ls .lake/traces/*.json | grep -v patched.json)

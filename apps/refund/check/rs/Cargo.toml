@@ -1,0 +1,11 @@
+# The generated Rust (written by run.sh; see apps/refund/run.sh), checked
+# against Lean's vectors. Not part of any workspace: run.sh runs it alone.
+[package]
+name = "refund-check"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+refund = { path = "../../gen/rs" }
