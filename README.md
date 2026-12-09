@@ -164,8 +164,9 @@ nothing to convert
 
 ## Quick start
 
-leanto requires exactly Lean v4.36.0. [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
-has binaries for macOS (Apple silicon) and Linux (x64, arm64).
+Each leanto release works with one Lean release. For [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
+that is Lean v4.36.0, and the script below pins it for you. Release
+binaries are available for macOS (Apple silicon) and Linux (x64, arm64).
 
 In your project's directory (a TypeScript project with a `package.json`, or
 Ruby, Python, Go, Rust or Java):
