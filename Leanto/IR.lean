@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Leanto.IR.Prim
 
 /-!
 # Core IR
@@ -127,15 +128,6 @@ def hex16 (n : Nat) : String :=
   let h := digits n []
   String.ofList (List.replicate (16 - h.length) '0' ++ h)
 
-/-- `sint<bits>_<op>` → the width and `op` after `sint<bits>_` (the signed
-fixed-width primitives, mirroring `uint<bits>_<op>`). -/
-def sintOp? (op : String) : Option (Nat × String) := do
-  if !op.startsWith "sint" then none
-  let rest := (op.drop 4).toString
-  match rest.splitOn "_" with
-  | b :: n => (·, "_".intercalate n) <$> b.toNat?
-  | _ => none
-
 /-- `1 <<< bits`, the modulus a `sint bits` wraps by. -/
 def sintMod (bits : Nat) : Int := 1 <<< bits
 
@@ -178,7 +170,7 @@ inductive Expr where
   /-- Call of a user function. -/
   | call (f : Name) (args : List Expr)
   /-- Call of a runtime primitive (`nat_add`, `list_foldl`, …). -/
-  | prim (op : String) (args : List Expr)
+  | prim (op : IR.Prim) (args : List Expr)
   /-- Call of a local function value. -/
   | apply (f : Expr) (args : List Expr)
   | field (e : Expr) (f : String)
@@ -459,65 +451,65 @@ partial def countBlock (scope : Option (Std.HashSet String)) (m : Std.HashMap St
 end
 
 /-- Local simplifications of primitive calls. -/
-def peephole : String → List Expr → Expr
+def peephole : IR.Prim → List Expr → Expr
   -- `if b` reaches LCNF as `Bool.decEq b true`
-  | "bool_eq", [x, .lit (.bool true)] | "bool_eq", [.lit (.bool true), x] => x
-  | "bool_eq", [x, .lit (.bool false)] | "bool_eq", [.lit (.bool false), x] => .prim "bool_not" [x]
+  | .bool_eq, [x, .lit (.bool true)] | .bool_eq, [.lit (.bool true), x] => x
+  | .bool_eq, [x, .lit (.bool false)] | .bool_eq, [.lit (.bool false), x] => .prim .bool_not [x]
   -- `Char` literals reach LCNF as `Char.ofNat n`
-  | "char_of_nat", [.lit (.nat n)] =>
+  | .char_of_nat, [.lit (.nat n)] =>
     .lit (.char (Char.ofNat n))  -- `'\0'` when `n` is not a scalar value, as in Lean
-  | "char_val", [.lit (.char c)] => .lit (.nat c.toNat)
+  | .char_val, [.lit (.char c)] => .lit (.nat c.toNat)
   -- comparisons of `Char`s through their `UInt32` values (`==` on `Char`)
-  | "uint32_eq", [.prim "char_val" [a], .prim "char_val" [b]] => .prim "char_eq" [a, b]
-  | "uint32_lt", [.prim "char_val" [a], .prim "char_val" [b]] => .prim "char_lt" [a, b]
-  | "uint32_le", [.prim "char_val" [a], .prim "char_val" [b]] => .prim "char_le" [a, b]
+  | (.uint 32 "eq"), [.prim .char_val [a], .prim .char_val [b]] => .prim .char_eq [a, b]
+  | (.uint 32 "lt"), [.prim .char_val [a], .prim .char_val [b]] => .prim .char_lt [a, b]
+  | (.uint 32 "le"), [.prim .char_val [a], .prim .char_val [b]] => .prim .char_le [a, b]
   -- `c.val ≤ 122` (`Char.isLower`) as `c ≤ 'z'`
-  | "uint32_eq", [.prim "char_val" [a], .lit (.nat n)] =>
-    if n.isValidChar then .prim "char_eq" [a, .lit (.char (Char.ofNat n))] else .prim "uint32_eq" [.prim "char_val" [a], .lit (.nat n)]
-  | "uint32_lt", [.prim "char_val" [a], .lit (.nat n)] =>
-    if n.isValidChar then .prim "char_lt" [a, .lit (.char (Char.ofNat n))] else .prim "uint32_lt" [.prim "char_val" [a], .lit (.nat n)]
-  | "uint32_le", [.prim "char_val" [a], .lit (.nat n)] =>
-    if n.isValidChar then .prim "char_le" [a, .lit (.char (Char.ofNat n))] else .prim "uint32_le" [.prim "char_val" [a], .lit (.nat n)]
-  | "uint32_lt", [.lit (.nat n), .prim "char_val" [b]] =>
-    if n.isValidChar then .prim "char_lt" [.lit (.char (Char.ofNat n)), b] else .prim "uint32_lt" [.lit (.nat n), .prim "char_val" [b]]
-  | "uint32_le", [.lit (.nat n), .prim "char_val" [b]] =>
-    if n.isValidChar then .prim "char_le" [.lit (.char (Char.ofNat n)), b] else .prim "uint32_le" [.lit (.nat n), .prim "char_val" [b]]
+  | (.uint 32 "eq"), [.prim .char_val [a], .lit (.nat n)] =>
+    if n.isValidChar then .prim .char_eq [a, .lit (.char (Char.ofNat n))] else .prim (.uint 32 "eq") [.prim .char_val [a], .lit (.nat n)]
+  | (.uint 32 "lt"), [.prim .char_val [a], .lit (.nat n)] =>
+    if n.isValidChar then .prim .char_lt [a, .lit (.char (Char.ofNat n))] else .prim (.uint 32 "lt") [.prim .char_val [a], .lit (.nat n)]
+  | (.uint 32 "le"), [.prim .char_val [a], .lit (.nat n)] =>
+    if n.isValidChar then .prim .char_le [a, .lit (.char (Char.ofNat n))] else .prim (.uint 32 "le") [.prim .char_val [a], .lit (.nat n)]
+  | (.uint 32 "lt"), [.lit (.nat n), .prim .char_val [b]] =>
+    if n.isValidChar then .prim .char_lt [.lit (.char (Char.ofNat n)), b] else .prim (.uint 32 "lt") [.lit (.nat n), .prim .char_val [b]]
+  | (.uint 32 "le"), [.lit (.nat n), .prim .char_val [b]] =>
+    if n.isValidChar then .prim .char_le [.lit (.char (Char.ofNat n)), b] else .prim (.uint 32 "le") [.lit (.nat n), .prim .char_val [b]]
   -- `a = b`, `a == b` on `Nat53`/`Int53` reach LCNF as `a.val = b.val`
-  | "nat_eq", [.prim "n53_to_nat" [a], .prim "n53_to_nat" [b]] => .prim "n53_eq" [a, b]
-  | "nat_lt", [.prim "n53_to_nat" [a], .prim "n53_to_nat" [b]] => .prim "n53_lt" [a, b]
-  | "nat_le", [.prim "n53_to_nat" [a], .prim "n53_to_nat" [b]] => .prim "n53_le" [a, b]
-  | "int_eq", [.prim "i53_to_int" [a], .prim "i53_to_int" [b]] => .prim "i53_eq" [a, b]
-  | "int_lt", [.prim "i53_to_int" [a], .prim "i53_to_int" [b]] => .prim "i53_lt" [a, b]
-  | "int_le", [.prim "i53_to_int" [a], .prim "i53_to_int" [b]] => .prim "i53_le" [a, b]
+  | .nat_eq, [.prim .n53_to_nat [a], .prim .n53_to_nat [b]] => .prim .n53_eq [a, b]
+  | .nat_lt, [.prim .n53_to_nat [a], .prim .n53_to_nat [b]] => .prim .n53_lt [a, b]
+  | .nat_le, [.prim .n53_to_nat [a], .prim .n53_to_nat [b]] => .prim .n53_le [a, b]
+  | .int_eq, [.prim .i53_to_int [a], .prim .i53_to_int [b]] => .prim .i53_eq [a, b]
+  | .int_lt, [.prim .i53_to_int [a], .prim .i53_to_int [b]] => .prim .i53_lt [a, b]
+  | .int_le, [.prim .i53_to_int [a], .prim .i53_to_int [b]] => .prim .i53_le [a, b]
   -- a literal of a bounded type: the (clamped) number itself
-  | "n53_of_nat", [.lit (.nat n)] => .prim "n53_lit" [.lit (.nat (min n 9007199254740991))]
-  | "i53_of_nat", [.lit (.nat n)] => .prim "i53_lit" [.lit (.nat (min n 9007199254740991))]
+  | .n53_of_nat, [.lit (.nat n)] => .prim .n53_lit [.lit (.nat (min n 9007199254740991))]
+  | .i53_of_nat, [.lit (.nat n)] => .prim .i53_lit [.lit (.nat (min n 9007199254740991))]
   -- `a < b` on `Nat` (and on string positions) reaches LCNF as `a.succ ≤ b`
-  | "nat_le", [.prim "nat_add" [a, .lit (.nat 1)], b] => .prim "nat_lt" [a, b]
+  | .nat_le, [.prim .nat_add [a, .lit (.nat 1)], b] => .prim .nat_lt [a, b]
   -- the `sep == ""` guard of an inlined `String.splitOn "…"`
-  | "string_eq", [.lit (.str a), .lit (.str b)] => .lit (.bool (a == b))
-  | "bool_not", [.lit (.bool b)] => .lit (.bool !b)
+  | .string_eq, [.lit (.str a), .lit (.str b)] => .lit (.bool (a == b))
+  | .bool_not, [.lit (.bool b)] => .lit (.bool !b)
   -- `Float.ofBits` of a literal is the literal itself
-  | "float_of_bits", [.lit (.nat b)] => .lit (.float b.toUInt64)
-  | "float_to_bits", [.lit (.float b)] => .lit (.nat b.toNat)
+  | (IR.Prim.float .of_bits), [.lit (.nat b)] => .lit (.float b.toUInt64)
+  | (IR.Prim.float .to_bits), [.lit (.float b)] => .lit (.nat b.toNat)
   -- IEEE-754 equality of two literals: `NaN` equals nothing (not even
   -- itself), `+0` equals `-0`
-  | "float_eq", [.lit (.float a), .lit (.float b)] =>
+  | (IR.Prim.float .eq), [.lit (.float a), .lit (.float b)] =>
     if isNaNBits a || isNaNBits b then .lit (.bool false)
     else .lit (.bool (a == b || (a == 0 && b == 0)))
   -- `sint<bits>_<op>` of literal operands fold to the wrapped signed value
   | op, as =>
-    match sintOp? op, as with
-    | some (bits, "of_nat"), [.lit (.nat n)] => .lit (.sint bits (sintSigned (Int.ofNat n) bits))
-    | some (bits, "of_int"), [.prim "int_of_nat" [.lit (.nat n)]] => .lit (.sint bits (sintSigned (Int.ofNat n) bits))
-    | some (bits, "of_int"), [.prim "int_neg" [.prim "int_of_nat" [.lit (.nat n)]]] =>
+    match op, as with
+    | .sint bits "of_nat", [.lit (.nat n)] => .lit (.sint bits (sintSigned (Int.ofNat n) bits))
+    | .sint bits "of_int", [.prim .int_of_nat [.lit (.nat n)]] => .lit (.sint bits (sintSigned (Int.ofNat n) bits))
+    | .sint bits "of_int", [.prim .int_neg [.prim .int_of_nat [.lit (.nat n)]]] =>
       .lit (.sint bits (sintSigned (-(Int.ofNat n)) bits))
-    | some (bits, "neg"), [.lit (.sint _ k)] => .lit (.sint bits (sintSigned (-k) bits))
-    | some (bits, "add"), [.lit (.sint b x), .lit (.sint c y)] =>
+    | .sint bits "neg", [.lit (.sint _ k)] => .lit (.sint bits (sintSigned (-k) bits))
+    | .sint bits "add", [.lit (.sint b x), .lit (.sint c y)] =>
       if b == c then .lit (.sint bits (sintSigned (x + y) bits)) else .prim op as
-    | some (bits, "sub"), [.lit (.sint b x), .lit (.sint c y)] =>
+    | .sint bits "sub", [.lit (.sint b x), .lit (.sint c y)] =>
       if b == c then .lit (.sint bits (sintSigned (x - y) bits)) else .prim op as
-    | some (bits, "mul"), [.lit (.sint b x), .lit (.sint c y)] =>
+    | .sint bits "mul", [.lit (.sint b x), .lit (.sint c y)] =>
       if b == c then .lit (.sint bits (sintSigned (x * y) bits)) else .prim op as
     | _, _ => .prim op as
 
@@ -587,7 +579,7 @@ unique while the function runs, then the result. Storing `()` changes
 nothing anyone reads (an `Array Unit` holds only `()`), and in a typed
 language it does not compile (`b.set(&i, ())`, audit/rs R7): drop it. -/
 partial def dropUnitStoresE : Expr → Expr
-  | .prim "array_set" [xs, _, .lit .unit] => dropUnitStoresE xs
+  | .prim .array_set [xs, _, .lit .unit] => dropUnitStoresE xs
   | .lambda ps r b => .lambda ps r (mapExprs dropUnitStoresE b)
   | .call f as => .call f (as.map dropUnitStoresE)
   | .prim op as => .prim op (as.map dropUnitStoresE)
@@ -669,10 +661,10 @@ partial def advances (p : String) (offs : Std.HashMap String Nat) (b : List Stmt
 
 /-- Rewrite list parameter `p` (element type `t`) with cursor `i`. -/
 partial def cursorBlock (p i : String) (t : Ty) (offs : Std.HashMap String Nat) (b : List Stmt) : List Stmt :=
-  let idx (k : Nat) : Expr := if k == 0 then .var i else .prim "index_add" [.var i, .lit (.nat k)]
+  let idx (k : Nat) : Expr := if k == 0 then .var i else .prim .index_add [.var i, .lit (.nat k)]
   let fix (e : Expr) : Expr :=
     -- any other use of a derived list materialises it
-    substExpr {} (offs.fold (init := {}) fun m v k => m.insert v (.prim "list_drop" [.var p, idx k])) e
+    substExpr {} (offs.fold (init := {}) fun m v k => m.insert v (.prim .list_drop [.var p, idx k])) e
   let go := cursorBlock p i t offs
   b.map fun st => match st with
     | .match_ (.var x) (.list et) arms d =>
@@ -688,9 +680,9 @@ partial def cursorBlock (p i : String) (t : Ty) (offs : Std.HashMap String Nat) 
         let consB := go consB
         let used := countBlock none {} consB
         let head := match bs.lookup "head" with
-          | some h => if used.contains h then [Stmt.let_ h t (.prim "list_at" [.var p, idx k])] else []
+          | some h => if used.contains h then [Stmt.let_ h t (.prim .list_at [.var p, idx k])] else []
           | none => []
-        .if_ (.prim "list_done" [.var p, idx k]) (go nilB) (head ++ consB)
+        .if_ (.prim .list_done [.var p, idx k]) (go nilB) (head ++ consB)
     | .assign ts =>
       .assign (ts.foldr (init := []) fun (n, e) acc =>
         if n == p then
@@ -698,8 +690,8 @@ partial def cursorBlock (p i : String) (t : Ty) (offs : Std.HashMap String Nat) 
           | .var v => match offs[v]? with
             | some 0 => acc
             | some k => (i, idx k) :: acc
-            | none => (p, fix e) :: (i, .prim "index_zero" []) :: acc
-          | _ => (p, fix e) :: (i, .prim "index_zero" []) :: acc
+            | none => (p, fix e) :: (i, .prim .index_zero []) :: acc
+          | _ => (p, fix e) :: (i, .prim .index_zero []) :: acc
         else (n, fix e) :: acc)
     | .match_ sc ty arms d => .match_ (fix sc) ty (arms.map fun | .mk c bs b => .mk c bs (go b)) (d.map go)
     | .if_ c th el => .if_ (fix c) (go th) (go el)
@@ -726,7 +718,7 @@ def cursorize (params : List (String × Ty)) (used : Std.HashSet String) (body :
       k := k + 1
     used := used.insert i
     b := cursorBlock p i t offs b
-    inits := inits.push (Stmt.var_ i .index (.prim "index_zero" []))
+    inits := inits.push (Stmt.var_ i .index (.prim .index_zero []))
   return inits.toList ++ [.loop b]
 
 
@@ -759,9 +751,9 @@ def Ty.nullable : Ty → Bool
   | _ => false
 
 /-- `op` without its `_boxed…` suffix. -/
-def unboxedOp (op : String) : String :=
-  match op.splitOn "_boxed" with
-  | [base, _] => base
+def unboxedOp (op : IR.Prim) : IR.Prim :=
+  match op.name.splitOn "_boxed" with
+  | [base, _] => (Prim.ofString? base).getD op
   | _ => op
 
 mutual
@@ -803,7 +795,7 @@ partial def dropEmptyMatchesBlock (b : List Stmt) : List Stmt :=
 nothing to bind. -/
 def isUnitRead : Expr → Bool
   | .var _ | .lit _ | .field .. => true
-  | .prim op _ => ["array_get", "list_at", "list_get_bang", "prod_fst", "prod_snd"].contains op
+  | .prim op _ => [.array_get, .list_at, .list_get_bang, .prod_fst, .prod_snd].contains op
   | _ => false
 
 /-- `let x : Unit := read` becomes `()` where `x` is used: clippy rejects
@@ -1074,7 +1066,7 @@ partial def Expr.toJson : Expr → Json
   | .var n => obj "var" [("name", n)]
   | .lit l => obj "lit" [("lit", toJson l)]
   | .call f as => obj "call" [("fn", f.toString), ("args", .arr (as.map Expr.toJson).toArray)]
-  | .prim op as => obj "prim" [("op", op), ("args", .arr (as.map Expr.toJson).toArray)]
+  | .prim op as => obj "prim" [("op", op.name), ("args", .arr (as.map Expr.toJson).toArray)]
   | .apply f as => obj "apply" [("fn", f.toJson), ("args", .arr (as.map Expr.toJson).toArray)]
   | .field e f => obj "field" [("of", e.toJson), ("field", f)]
   | .construct t c as => obj "construct" [("ty", t.toString), ("ctor", c),

@@ -54,7 +54,7 @@ def reachableFns (root : Name → Bool) (fns : Array IR.FnDecl) : Array IR.FnDec
 /-- Calls of the functions `fs` (each `a == b` on an enum) as `enum_eq`. -/
 partial def inlineEnumEq (fs : NameSet) : IR.Expr → IR.Expr
   | .call g [a, b] =>
-    if fs.contains g then .prim "enum_eq" [inlineEnumEq fs a, inlineEnumEq fs b]
+    if fs.contains g then .prim .enum_eq [inlineEnumEq fs a, inlineEnumEq fs b]
     else .call g [inlineEnumEq fs a, inlineEnumEq fs b]
   | .call g as => .call g (as.map (inlineEnumEq fs))
   | .prim op as => .prim op (as.map (inlineEnumEq fs))
@@ -213,14 +213,14 @@ partial def inlineLib (tbl : Std.HashMap Name (List String × IR.Expr))
     match e with
     | .call ``Nat.cast [inst, x] =>
       match inst with
-      | .call ``instNatCastInt [] => return .prim "int_of_nat" [x]
-      | .var v => if natCastInt.contains v then return .prim "int_of_nat" [x] else again e
+      | .call ``instNatCastInt [] => return .prim .int_of_nat [x]
+      | .var v => if natCastInt.contains v then return .prim .int_of_nat [x] else again e
       | _ => again e
     | .call g [o] =>
       match orderingTests.find? (·.1 == g) with
       | some (_, c, neg) =>
-        let t := IR.Expr.prim "enum_eq" [o, .construct ``Ordering c []]
-        return if neg then .prim "bool_not" [t] else t
+        let t := IR.Expr.prim .enum_eq [o, .construct ``Ordering c []]
+        return if neg then .prim .bool_not [t] else t
       | none => again e
     | .field (.call ``instBEqOfDecidableEq [d]) "beq" => return d
     -- `x.beq a b` with `let x := instBEqOfDecidableEq d` (what `!=` and

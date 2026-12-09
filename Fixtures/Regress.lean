@@ -263,7 +263,7 @@ def negIfProbe (cond : Expr) : Bool :=
   out.any fun (_, s) => (s.splitOn "if !(a && b) {").length > 1
 
 open Leanto.IR in
-#guard negIfProbe (.prim "bool_and" [.var "a", .var "b"])
+#guard negIfProbe (.prim .bool_and [.var "a", .var "b"])
 
 /-! ### 15. Huge `Nat` arguments (code review, 2026-11-29)
 
@@ -356,13 +356,13 @@ def js (b : List Stmt) : String := (blockToJson b).compress
 
 open Leanto.IR in
 #guard
-  let p (m : String) : Expr := .prim "panic" [.lit (.str m), .lit (.nat 0)]
+  let p (m : String) : Expr := .prim .panic [.lit (.str m), .lit (.nat 0)]
   -- into a branch: stays before the `if`
   effectPasses [.let_ "t" .nat (p "a"), .if_ (.var "c") [.return_ (.var "t")] [.return_ (.lit (.nat 0))]] ==
     js [.let_ "t" .nat (p "a"), .if_ (.var "c") [.return_ (.var "t")] [.return_ (.lit (.nat 0))]] &&
   -- past another panic: only the second, used right after it, is inlined
-  effectPasses [.let_ "t1" .nat (p "1"), .let_ "t2" .nat (p "2"), .return_ (.prim "prod_mk" [.var "t2", .var "t1"])] ==
-    js [.let_ "t1" .nat (p "1"), .return_ (.prim "prod_mk" [p "2", .var "t1"])] &&
+  effectPasses [.let_ "t1" .nat (p "1"), .let_ "t2" .nat (p "2"), .return_ (.prim .prod_mk [.var "t2", .var "t1"])] ==
+    js [.let_ "t1" .nat (p "1"), .return_ (.prim .prod_mk [p "2", .var "t1"])] &&
   -- unused: kept; a pure temporary still goes
   effectPasses [.let_ "t" .nat (p "a"), .let_ "u" .nat (.lit (.nat 1)), .return_ (.lit (.nat 0))] ==
     js [.let_ "t" .nat (p "a"), .return_ (.lit (.nat 0))]

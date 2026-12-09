@@ -24,106 +24,106 @@ open Lean Meta
 /-- Library functions that map directly to a Core IR runtime primitive.
 Arguments are the function's value arguments, in order (type arguments and
 proofs dropped). -/
-def prims : List (Name × String) := [
+def prims : List (Name × IR.Prim) := [
   -- Bounded numbers (`Leanto.Nat53`, `Leanto.Int53`)
-  (``Leanto.Nat53.ofNat, "n53_of_nat"), (``Leanto.Nat53.mk, "n53_of_nat"),
-  (``Leanto.Nat53.val, "n53_to_nat"),
-  (``Leanto.Nat53.add, "n53_add"), (``Leanto.Nat53.sub, "n53_sub"), (``Leanto.Nat53.mul, "n53_mul"),
-  (``Leanto.Nat53.div, "n53_div"), (``Leanto.Nat53.mod, "n53_mod"),
-  (``Leanto.Nat53.min, "n53_min"), (``Leanto.Nat53.max, "n53_max"),
-  (``Leanto.Nat53.decEq, "n53_eq"), (``Leanto.Nat53.decLt, "n53_lt"), (``Leanto.Nat53.decLe, "n53_le"),
-  (``Leanto.Nat53.instDecidableLt, "n53_lt"), (``Leanto.Nat53.instDecidableLe, "n53_le"),
-  (``Leanto.Nat53.toInt53, "n53_to_i53"),
-  (``Leanto.Int53.ofInt, "i53_of_int"), (``Leanto.Int53.ofNat, "i53_of_nat"), (``Leanto.Int53.mk, "i53_of_int"),
-  (``Leanto.Int53.val, "i53_to_int"),
-  (``Leanto.Int53.neg, "i53_neg"),
-  (``Leanto.Int53.add, "i53_add"), (``Leanto.Int53.sub, "i53_sub"), (``Leanto.Int53.mul, "i53_mul"),
-  (``Leanto.Int53.div, "i53_div"), (``Leanto.Int53.mod, "i53_mod"),
-  (``Leanto.Int53.min, "i53_min"), (``Leanto.Int53.max, "i53_max"),
-  (``Leanto.Int53.decEq, "i53_eq"), (``Leanto.Int53.decLt, "i53_lt"), (``Leanto.Int53.decLe, "i53_le"),
-  (``Leanto.Int53.instDecidableLt, "i53_lt"), (``Leanto.Int53.instDecidableLe, "i53_le"),
-  (``Leanto.Int53.toNat53, "i53_to_n53"),
+  (``Leanto.Nat53.ofNat, .n53_of_nat), (``Leanto.Nat53.mk, .n53_of_nat),
+  (``Leanto.Nat53.val, .n53_to_nat),
+  (``Leanto.Nat53.add, .n53_add), (``Leanto.Nat53.sub, .n53_sub), (``Leanto.Nat53.mul, .n53_mul),
+  (``Leanto.Nat53.div, .n53_div), (``Leanto.Nat53.mod, .n53_mod),
+  (``Leanto.Nat53.min, .n53_min), (``Leanto.Nat53.max, .n53_max),
+  (``Leanto.Nat53.decEq, .n53_eq), (``Leanto.Nat53.decLt, .n53_lt), (``Leanto.Nat53.decLe, .n53_le),
+  (``Leanto.Nat53.instDecidableLt, .n53_lt), (``Leanto.Nat53.instDecidableLe, .n53_le),
+  (``Leanto.Nat53.toInt53, .n53_to_i53),
+  (``Leanto.Int53.ofInt, .i53_of_int), (``Leanto.Int53.ofNat, .i53_of_nat), (``Leanto.Int53.mk, .i53_of_int),
+  (``Leanto.Int53.val, .i53_to_int),
+  (``Leanto.Int53.neg, .i53_neg),
+  (``Leanto.Int53.add, .i53_add), (``Leanto.Int53.sub, .i53_sub), (``Leanto.Int53.mul, .i53_mul),
+  (``Leanto.Int53.div, .i53_div), (``Leanto.Int53.mod, .i53_mod),
+  (``Leanto.Int53.min, .i53_min), (``Leanto.Int53.max, .i53_max),
+  (``Leanto.Int53.decEq, .i53_eq), (``Leanto.Int53.decLt, .i53_lt), (``Leanto.Int53.decLe, .i53_le),
+  (``Leanto.Int53.instDecidableLt, .i53_lt), (``Leanto.Int53.instDecidableLe, .i53_le),
+  (``Leanto.Int53.toNat53, .i53_to_n53),
   -- Nat
-  (``Nat.add, "nat_add"), (``Nat.sub, "nat_sub"), (``Nat.mul, "nat_mul"),
-  (``Nat.div, "nat_div"), (``Nat.mod, "nat_mod"),
-  (``Nat.decEq, "nat_eq"), (``Nat.beq, "nat_eq"),
-  (``Nat.decLt, "nat_lt"), (``Nat.decLe, "nat_le"),
-  (``Nat.blt, "nat_lt"), (``Nat.ble, "nat_le"),
-  (``instDecidableEqNat, "nat_eq"),
-  (``Nat.shiftRight, "nat_shr"), (``Nat.shiftLeft, "nat_shl"),
-  (``Nat.max, "nat_max"), (``Nat.min, "nat_min"),
-  (``Nat.pow, "nat_pow"), (``Nat.land, "nat_land"), (``Nat.lor, "nat_lor"), (``Nat.xor, "nat_xor"),
-  (``Nat.repr, "nat_repr"), (`Nat.reprFast, "nat_repr"),
+  (``Nat.add, .nat_add), (``Nat.sub, .nat_sub), (``Nat.mul, .nat_mul),
+  (``Nat.div, .nat_div), (``Nat.mod, .nat_mod),
+  (``Nat.decEq, .nat_eq), (``Nat.beq, .nat_eq),
+  (``Nat.decLt, .nat_lt), (``Nat.decLe, .nat_le),
+  (``Nat.blt, .nat_lt), (``Nat.ble, .nat_le),
+  (``instDecidableEqNat, .nat_eq),
+  (``Nat.shiftRight, .nat_shr), (``Nat.shiftLeft, .nat_shl),
+  (``Nat.max, .nat_max), (``Nat.min, .nat_min),
+  (``Nat.pow, .nat_pow), (``Nat.land, .nat_land), (``Nat.lor, .nat_lor), (``Nat.xor, .nat_xor),
+  (``Nat.repr, .nat_repr), (`Nat.reprFast, .nat_repr),
   -- Bool & Decidable
-  (``Bool.and, "bool_and"), (``Bool.or, "bool_or"), (``Bool.not, "bool_not"),
-  (``and, "bool_and"), (``or, "bool_or"), (``not, "bool_not"),
-  (`Bool.Internal.and, "bool_and"), (`Bool.Internal.or, "bool_or"), (`Bool.Internal.not, "bool_not"),
-  (``instDecidableEqBool, "bool_eq"), (``Bool.decEq, "bool_eq"), (``Bool.beq, "bool_eq"),
-  (``instDecidableNot, "bool_not"), (``instDecidableAnd, "bool_and"), (``instDecidableOr, "bool_or"),
+  (``Bool.and, .bool_and), (``Bool.or, .bool_or), (``Bool.not, .bool_not),
+  (``and, .bool_and), (``or, .bool_or), (``not, .bool_not),
+  (`Bool.Internal.and, .bool_and), (`Bool.Internal.or, .bool_or), (`Bool.Internal.not, .bool_not),
+  (``instDecidableEqBool, .bool_eq), (``Bool.decEq, .bool_eq), (``Bool.beq, .bool_eq),
+  (``instDecidableNot, .bool_not), (``instDecidableAnd, .bool_and), (``instDecidableOr, .bool_or),
   -- Char & String
-  (``Char.ofNat, "char_of_nat"), (`Char.ofNatAux, "char_of_nat"), (``Char.toNat, "char_to_nat"),
-  (``Char.val, "char_val"),
-  (``Char.instDecidableLt, "char_lt"), (``Char.instDecidableLe, "char_le"),
-  (``instDecidableEqChar, "char_eq"),
-  (``String.append, "string_append"), (`String.Internal.append, "string_append"),
-  (``String.length, "string_length"),
-  (``String.decEq, "string_eq"), (``String.Slice.beq, "string_eq"), (``instDecidableEqString, "string_eq"),
-  (``String.decidableLT, "string_lt"),
-  (``String.intercalate, "string_intercalate"),
-  (`String.toListImpl, "string_to_list"), (``String.toList, "string_to_list"),
-  (``String.mk, "string_of_list"), (``String.ofList, "string_of_list"),
-  (``String.push, "string_push"), (``String.singleton, "string_singleton"),
-  (``String.splitOn, "string_split_on"),
-  (``String.toUTF8, "string_to_utf8"), (``String.toByteArray, "string_to_utf8"),
+  (``Char.ofNat, .char_of_nat), (`Char.ofNatAux, .char_of_nat), (``Char.toNat, .char_to_nat),
+  (``Char.val, .char_val),
+  (``Char.instDecidableLt, .char_lt), (``Char.instDecidableLe, .char_le),
+  (``instDecidableEqChar, .char_eq),
+  (``String.append, .string_append), (`String.Internal.append, .string_append),
+  (``String.length, .string_length),
+  (``String.decEq, .string_eq), (``String.Slice.beq, .string_eq), (``instDecidableEqString, .string_eq),
+  (``String.decidableLT, .string_lt),
+  (``String.intercalate, .string_intercalate),
+  (`String.toListImpl, .string_to_list), (``String.toList, .string_to_list),
+  (``String.mk, .string_of_list), (``String.ofList, .string_of_list),
+  (``String.push, .string_push), (``String.singleton, .string_singleton),
+  (``String.splitOn, .string_split_on),
+  (``String.toUTF8, .string_to_utf8), (``String.toByteArray, .string_to_utf8),
   -- ByteArray (`Array UInt8`)
-  (``ByteArray.foldl, "array_foldl"), (``ByteArray.size, "array_size"),
+  (``ByteArray.foldl, .array_foldl), (``ByteArray.size, .array_size),
   -- List
-  (``List.foldl, "list_foldl"), (``List.foldr, "list_foldr"),
-  (``List.map, "list_map"), (``List.mapIdx, "list_map_idx"),
-  (``List.length, "list_length"), (``List.reverse, "list_reverse"), (``List.append, "list_append"),
-  (``List.filter, "list_filter"), (``List.filterMap, "list_filter_map"),
-  (``List.any, "list_any"), (``List.all, "list_all"),
-  (``List.find?, "list_find"), (``List.isEmpty, "list_is_empty"),
-  (``List.head?, "list_head"), (``List.headD, "list_head_d"), (``List.getLast?, "list_last"),
-  (``List.take, "list_take"), (``List.drop, "list_dropn"),
-  (``List.zip, "list_zip"), (``List.zipWith, "list_zip_with"), (``List.zipIdx, "list_zip_idx"),
-  (``List.range, "list_range"), (``List.replicate, "list_replicate"),
-  (``List.eraseIdx, "list_erase_idx"), (``List.partition, "list_partition"),
-  (``List.getD, "array_get_d"), (``List.mergeSort, "list_merge_sort"),
-  (``List.toArray, "array_to_list"),
+  (``List.foldl, .list_foldl), (``List.foldr, .list_foldr),
+  (``List.map, .list_map), (``List.mapIdx, .list_map_idx),
+  (``List.length, .list_length), (``List.reverse, .list_reverse), (``List.append, .list_append),
+  (``List.filter, .list_filter), (``List.filterMap, .list_filter_map),
+  (``List.any, .list_any), (``List.all, .list_all),
+  (``List.find?, .list_find), (``List.isEmpty, .list_is_empty),
+  (``List.head?, .list_head), (``List.headD, .list_head_d), (``List.getLast?, .list_last),
+  (``List.take, .list_take), (``List.drop, .list_dropn),
+  (``List.zip, .list_zip), (``List.zipWith, .list_zip_with), (``List.zipIdx, .list_zip_idx),
+  (``List.range, .list_range), (``List.replicate, .list_replicate),
+  (``List.eraseIdx, .list_erase_idx), (``List.partition, .list_partition),
+  (``List.getD, .array_get_d), (``List.mergeSort, .list_merge_sort),
+  (``List.toArray, .array_to_list),
   -- List internal / tail-recursive helpers (unresolved names for version resilience)
-  (`List.appendTR, "list_append"), (`List.lengthTR, "list_length"),
-  (`List.mapTR, "list_map"), (`List.filterTR, "list_filter"),
-  (`List.filterMapTR, "list_filter_map"), (`List.takeTR, "list_take"),
-  (`List.replicateTR, "list_replicate"), (`List.zipWithTR, "list_zip_with"),
-  (`List.eraseIdxTR, "list_erase_idx"), (`List.foldrTR, "list_foldr"),
-  (`List.zipIdxTR, "list_zip_idx"), (`List.toArrayAux, "array_to_list_aux"),
-  (`List.get!Internal, "list_get_bang"),
-  (`List.MergeSort.Internal.mergeSortTR, "list_merge_sort"),
+  (`List.appendTR, .list_append), (`List.lengthTR, .list_length),
+  (`List.mapTR, .list_map), (`List.filterTR, .list_filter),
+  (`List.filterMapTR, .list_filter_map), (`List.takeTR, .list_take),
+  (`List.replicateTR, .list_replicate), (`List.zipWithTR, .list_zip_with),
+  (`List.eraseIdxTR, .list_erase_idx), (`List.foldrTR, .list_foldr),
+  (`List.zipIdxTR, .list_zip_idx), (`List.toArrayAux, .array_to_list_aux),
+  (`List.get!Internal, .list_get_bang),
+  (`List.MergeSort.Internal.mergeSortTR, .list_merge_sort),
   -- Array
-  (``Array.push, "array_push"), (``Array.size, "array_size"),
-  (``Array.mkEmpty, "array_empty"), (``Array.emptyWithCapacity, "array_empty"),
-  (``Array.empty, "array_empty"),
-  (``Array.toList, "array_to_list"), (``Array.toListAppend, "list_append"),
-  (`Array.getInternal, "array_get"), (`Array.get!Internal, "list_get_bang"),
-  (``Array.map, "list_map"), (``Array.mapIdx, "list_map_idx"),
-  (``Array.append, "list_append"), (``Array.isEmpty, "list_is_empty"),
-  (``Array.reverse, "list_reverse"), (``Array.back?, "list_last"),
-  (``Array.all, "array_all"), (``Array.any, "array_any"), (``Array.foldl, "array_foldl"),
-  (``Array.filter, "array_filter"), (``Array.extract, "array_extract"),
-  (``Array.find?, "list_find"),
-  (``Array.modify, "array_modify"), (``Array.eraseIdx!, "array_erase_idx_bang"),
-  (``Array.eraseIdx, "list_erase_idx"), (``Array.eraseIdxIfInBounds, "list_erase_idx"),
-  (``Array.replicate, "list_replicate"), (``Array.range, "list_range"),
-  (``Array.getD, "array_get_d"), (``Array.zipIdx, "list_zip_idx"),
-  (``Array.set!, "array_set"), (``Array.setIfInBounds, "array_set"), (``Array.set, "array_set"),
-  (``Vector.get, "array_get"),
+  (``Array.push, .array_push), (``Array.size, .array_size),
+  (``Array.mkEmpty, .array_empty), (``Array.emptyWithCapacity, .array_empty),
+  (``Array.empty, .array_empty),
+  (``Array.toList, .array_to_list), (``Array.toListAppend, .list_append),
+  (`Array.getInternal, .array_get), (`Array.get!Internal, .list_get_bang),
+  (``Array.map, .list_map), (``Array.mapIdx, .list_map_idx),
+  (``Array.append, .list_append), (``Array.isEmpty, .list_is_empty),
+  (``Array.reverse, .list_reverse), (``Array.back?, .list_last),
+  (``Array.all, .array_all), (``Array.any, .array_any), (``Array.foldl, .array_foldl),
+  (``Array.filter, .array_filter), (``Array.extract, .array_extract),
+  (``Array.find?, .list_find),
+  (``Array.modify, .array_modify), (``Array.eraseIdx!, .array_erase_idx_bang),
+  (``Array.eraseIdx, .list_erase_idx), (``Array.eraseIdxIfInBounds, .list_erase_idx),
+  (``Array.replicate, .list_replicate), (``Array.range, .list_range),
+  (``Array.getD, .array_get_d), (``Array.zipIdx, .list_zip_idx),
+  (``Array.set!, .array_set), (``Array.setIfInBounds, .array_set), (``Array.set, .array_set),
+  (``Vector.get, .array_get),
   -- Option, Except, Prod
-  (``Option.map, "option_map"), (``Option.getD, "option_get_d"),
-  (``Option.isSome, "option_is_some"), (``Option.isNone, "option_is_none"),
-  (``Except.ok, "except_ok"), (``Except.error, "except_error"),
-  (``Prod.mk, "prod_mk"), (``Prod.fst, "prod_fst"), (``Prod.snd, "prod_snd"),
-  (``MProd.mk, "prod_mk"), (``MProd.fst, "prod_fst"), (``MProd.snd, "prod_snd")
+  (``Option.map, .option_map), (``Option.getD, .option_get_d),
+  (``Option.isSome, .option_is_some), (``Option.isNone, .option_is_none),
+  (``Except.ok, .except_ok), (``Except.error, .except_error),
+  (``Prod.mk, .prod_mk), (``Prod.fst, .prod_fst), (``Prod.snd, .prod_snd),
+  (``MProd.mk, .prod_mk), (``MProd.fst, .prod_fst), (``MProd.snd, .prod_snd)
 ]
 
 /-- `Float` primitives (IEEE-754 binary64; `docs/design.md §3.3`). Arithmetic,
@@ -131,54 +131,54 @@ def prims : List (Name × String) := [
 edge semantics (NaN, `±Inf`, `±0`, truncation, C `%f` printing), which the
 runtimes provide. `Float.ofInt` lowers through the prims below
 (`Float.ofNat`/`Float.ofInt`). -/
-def floatPrims : List (Name × String) := [
-  (``Float.add, "float_add"), (``Float.sub, "float_sub"), (``Float.mul, "float_mul"), (``Float.div, "float_div"),
-  (``Float.neg, "float_neg"),
-  (``Float.beq, "float_eq"), (``Float.decLt, "float_lt"), (``Float.decLe, "float_le"),
-  (``Float.isNaN, "float_is_nan"), (``Float.isInf, "float_is_inf"), (``Float.isFinite, "float_is_finite"),
-  (``Float.floor, "float_floor"), (``Float.ceil, "float_ceil"), (``Float.round, "float_round"),
-  (``Float.abs, "float_abs"),
-  (``Float.minimum, "float_min"), (``Float.maximum, "float_max"),
-  (``Float.sqrt, "float_sqrt"), (``Float.pow, "float_pow"),
-  (``Float.toString, "float_to_string"),
-  (``Float.ofNat, "float_of_nat"), (``Nat.toFloat, "float_of_nat"),
-  (``Float.ofInt, "float_of_int"), (``Int.toFloat, "float_of_int"),
-  (``Float.toUInt8, "float_to_uint8"), (``Float.toUInt16, "float_to_uint16"),
-  (``Float.toUInt32, "float_to_uint32"), (``Float.toUInt64, "float_to_uint64"), (``Float.toUSize, "float_to_uint64"),
-  (``Float.toInt8, "float_to_int8"), (``Float.toInt16, "float_to_int16"),
-  (``Float.toInt32, "float_to_int32"), (``Float.toInt64, "float_to_int64"), (``Float.toISize, "float_to_int64"),
-  (``Float.ofBits, "float_of_bits"), (``Float.toBits, "float_to_bits"),
-  (``Float.ofScientific, "float_of_scientific"),
+def floatPrims : List (Name × IR.Prim) := [
+  (``Float.add, (IR.Prim.float .add)), (``Float.sub, (IR.Prim.float .sub)), (``Float.mul, (IR.Prim.float .mul)), (``Float.div, (IR.Prim.float .div)),
+  (``Float.neg, (IR.Prim.float .neg)),
+  (``Float.beq, (IR.Prim.float .eq)), (``Float.decLt, (IR.Prim.float .lt)), (``Float.decLe, (IR.Prim.float .le)),
+  (``Float.isNaN, (IR.Prim.float .is_nan)), (``Float.isInf, (IR.Prim.float .is_inf)), (``Float.isFinite, (IR.Prim.float .is_finite)),
+  (``Float.floor, (IR.Prim.float .floor)), (``Float.ceil, (IR.Prim.float .ceil)), (``Float.round, (IR.Prim.float .round)),
+  (``Float.abs, (IR.Prim.float .abs)),
+  (``Float.minimum, (IR.Prim.float .min)), (``Float.maximum, (IR.Prim.float .max)),
+  (``Float.sqrt, (IR.Prim.float .sqrt)), (``Float.pow, (IR.Prim.float .pow)),
+  (``Float.toString, (IR.Prim.float .to_string)),
+  (``Float.ofNat, (IR.Prim.float .of_nat)), (``Nat.toFloat, (IR.Prim.float .of_nat)),
+  (``Float.ofInt, (IR.Prim.float .of_int)), (``Int.toFloat, (IR.Prim.float .of_int)),
+  (``Float.toUInt8, (IR.Prim.float .to_uint8)), (``Float.toUInt16, (IR.Prim.float .to_uint16)),
+  (``Float.toUInt32, (IR.Prim.float .to_uint32)), (``Float.toUInt64, (IR.Prim.float .to_uint64)), (``Float.toUSize, (IR.Prim.float .to_uint64)),
+  (``Float.toInt8, (IR.Prim.float .to_int8)), (``Float.toInt16, (IR.Prim.float .to_int16)),
+  (``Float.toInt32, (IR.Prim.float .to_int32)), (``Float.toInt64, (IR.Prim.float .to_int64)), (``Float.toISize, (IR.Prim.float .to_int64)),
+  (``Float.ofBits, (IR.Prim.float .of_bits)), (``Float.toBits, (IR.Prim.float .to_bits)),
+  (``Float.ofScientific, (IR.Prim.float .of_scientific)),
   -- the fixed-width to-float conversions are exact (`Float.ofNat`-style rounding)
-  (``UInt8.toFloat, "float_from_uint8"), (``UInt16.toFloat, "float_from_uint16"),
-  (``UInt32.toFloat, "float_from_uint32"), (``UInt64.toFloat, "float_from_uint64"), (``USize.toFloat, "float_from_uint64"),
-  (``Int8.toFloat, "float_from_int8"), (``Int16.toFloat, "float_from_int16"),
-  (``Int32.toFloat, "float_from_int32"), (``Int64.toFloat, "float_from_int64"), (``ISize.toFloat, "float_from_int64")
+  (``UInt8.toFloat, (IR.Prim.float .from_uint8)), (``UInt16.toFloat, (IR.Prim.float .from_uint16)),
+  (``UInt32.toFloat, (IR.Prim.float .from_uint32)), (``UInt64.toFloat, (IR.Prim.float .from_uint64)), (``USize.toFloat, (IR.Prim.float .from_uint64)),
+  (``Int8.toFloat, (IR.Prim.float .from_int8)), (``Int16.toFloat, (IR.Prim.float .from_int16)),
+  (``Int32.toFloat, (IR.Prim.float .from_int32)), (``Int64.toFloat, (IR.Prim.float .from_int64)), (``ISize.toFloat, (IR.Prim.float .from_int64))
 ]
 
 /-- `Int` primitives (arbitrary precision; `/` and `%` are Euclidean). -/
-def intPrims : List (Name × String) := [
-  (``Int.add, "int_add"), (``Int.sub, "int_sub"), (``Int.mul, "int_mul"), (``Int.neg, "int_neg"),
-  (``Int.ediv, "int_div"), (``Int.emod, "int_mod"), (``Int.ofNat, "int_of_nat"),
-  (``Int.toNat, "int_to_nat"), (``Int.natAbs, "int_nat_abs"),
-  (``Int.decEq, "int_eq"), (`Int.instDecidableEq, "int_eq"), (`instDecidableEqInt, "int_eq"),
-  (`Int.beq, "int_eq"),
-  (``Int.decLt, "int_lt"), (``Int.decLe, "int_le"),
-  (``Int.repr, "int_repr")
+def intPrims : List (Name × IR.Prim) := [
+  (``Int.add, .int_add), (``Int.sub, .int_sub), (``Int.mul, .int_mul), (``Int.neg, .int_neg),
+  (``Int.ediv, .int_div), (``Int.emod, .int_mod), (``Int.ofNat, .int_of_nat),
+  (``Int.toNat, .int_to_nat), (``Int.natAbs, .int_nat_abs),
+  (``Int.decEq, .int_eq), (`Int.instDecidableEq, .int_eq), (`instDecidableEqInt, .int_eq),
+  (`Int.beq, .int_eq),
+  (``Int.decLt, .int_lt), (``Int.decLe, .int_le),
+  (``Int.repr, .int_repr)
 ]
 
 /-- Fixed-width unsigned primitives, `uint<bits>_<op>`; results wrap.
 `USize` is 64 bits wide (64-bit platforms only). -/
-def uintPrims : List (Name × String) := Id.run do
+def uintPrims : List (Name × IR.Prim) := Id.run do
   let mut out := #[]
   for (ty, bits) in [(`UInt8, 8), (`UInt16, 16), (`UInt32, 32), (`UInt64, 64), (`USize, 64)] do
     for (op, p) in [("add", "add"), ("sub", "sub"), ("mul", "mul"), ("div", "div"), ("mod", "mod"),
         ("land", "and"), ("lor", "or"), ("xor", "xor"), ("shiftLeft", "shl"), ("shiftRight", "shr"),
         ("complement", "not"), ("decEq", "eq"), ("beq", "eq"), ("decLt", "lt"), ("blt", "lt"),
         ("decLe", "le"), ("ble", "le"), ("toNat", "to_nat"), ("ofNat", "of_nat"), ("ofNatLT", "of_nat")] do
-      out := out.push (ty ++ Name.mkSimple op, s!"uint{bits}_{p}")
-    out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", s!"uint{bits}_of_nat")
-    out := out.push (Name.mkSimple s!"instDecidableEq{ty}", s!"uint{bits}_eq")
+      out := out.push (ty ++ Name.mkSimple op, IR.Prim.uint bits p)
+    out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", IR.Prim.uint bits "of_nat")
+    out := out.push (Name.mkSimple s!"instDecidableEq{ty}", IR.Prim.uint bits "eq")
   return out.toList
 /-- Fixed-width signed primitives, `sint<bits>_<op>`; results wrap modulo
 `2^bits`, and `/`/`%` are the twos-complement machine ops (truncating,
@@ -200,7 +200,7 @@ table: a cross-width conversion sign-extends (the entries map to a
 truncating `to_uint`), so leaving the table without them is the safe
 failure. (The signed cross-width `Int8.toInt16`-style entries _are_
 reachable, as are `UIntN`'s own unsigned widenings.) -/
-def sintPrims : List (Name × String) := Id.run do
+def sintPrims : List (Name × IR.Prim) := Id.run do
   let mut out := #[]
   for (ty, bits) in [(`Int8, 8), (`Int16, 16), (`Int32, 32), (`Int64, 64), (`ISize, 64)] do
     for (op, p) in [("ofInt", "of_int"), ("ofNat", "of_nat"), ("toInt", "to_int"),
@@ -214,16 +214,16 @@ def sintPrims : List (Name × String) := Id.run do
         ("complement", "not"), ("land", "and"), ("lor", "or"), ("xor", "xor"),
         ("shiftLeft", "shl"), ("shiftRight", "shr"),
         ("decEq", "eq"), ("beq", "eq"), ("decLt", "lt"), ("decLe", "le")] do
-      out := out.push (ty ++ Name.mkSimple op, s!"sint{bits}_{p}")
-    out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", s!"sint{bits}_of_nat")
-    out := out.push (`Int ++ Name.mkSimple s!"to{ty}", s!"sint{bits}_of_int")
-    out := out.push (`Bool ++ Name.mkSimple s!"to{ty}", s!"sint{bits}_of_bool")
-    out := out.push (Name.mkSimple s!"instDecidableEq{ty}", s!"sint{bits}_eq")
-    out := out.push (`UInt8 ++ Name.mkSimple s!"to{ty}", s!"uint8_to_sint{bits}")
-    out := out.push (`UInt16 ++ Name.mkSimple s!"to{ty}", s!"uint16_to_sint{bits}")
-    out := out.push (`UInt32 ++ Name.mkSimple s!"to{ty}", s!"uint32_to_sint{bits}")
-    out := out.push (`UInt64 ++ Name.mkSimple s!"to{ty}", s!"uint64_to_sint{bits}")
-    out := out.push (`USize ++ Name.mkSimple s!"to{ty}", s!"uint64_to_sint{bits}")
+      out := out.push (ty ++ Name.mkSimple op, IR.Prim.sint bits p)
+    out := out.push (`Nat ++ Name.mkSimple s!"to{ty}", IR.Prim.sint bits "of_nat")
+    out := out.push (`Int ++ Name.mkSimple s!"to{ty}", IR.Prim.sint bits "of_int")
+    out := out.push (`Bool ++ Name.mkSimple s!"to{ty}", IR.Prim.sint bits "of_bool")
+    out := out.push (Name.mkSimple s!"instDecidableEq{ty}", IR.Prim.sint bits "eq")
+    out := out.push (`UInt8 ++ Name.mkSimple s!"to{ty}", IR.Prim.uint 8 s!"to_sint{bits}")
+    out := out.push (`UInt16 ++ Name.mkSimple s!"to{ty}", IR.Prim.uint 16 s!"to_sint{bits}")
+    out := out.push (`UInt32 ++ Name.mkSimple s!"to{ty}", IR.Prim.uint 32 s!"to_sint{bits}")
+    out := out.push (`UInt64 ++ Name.mkSimple s!"to{ty}", IR.Prim.uint 64 s!"to_sint{bits}")
+    out := out.push (`USize ++ Name.mkSimple s!"to{ty}", IR.Prim.uint 64 s!"to_sint{bits}")
   -- `Nat.toIntN`/`Int.toIntN` are `abbrev`s of `ofNat`/`ofInt`: covered by the
   -- entries `Nat.toInt8` / `Int.toInt8` etc. above.
   -- conversions between widths (`Int8.toInt16`, `Int32.toInt8`, …): truncate to
@@ -231,19 +231,19 @@ def sintPrims : List (Name × String) := Id.run do
   for (src, wf) in [(`Int8, 8), (`Int16, 16), (`Int32, 32), (`Int64, 64), (`ISize, 64)] do
     for (dst, wt) in [(`Int8, 8), (`Int16, 16), (`Int32, 32), (`Int64, 64), (`ISize, 64)] do
       if src != dst then
-        out := out.push (src ++ Name.mkSimple s!"to{dst}", s!"sint{wf}_to_sint{wt}")
+        out := out.push (src ++ Name.mkSimple s!"to{dst}", IR.Prim.sint wf s!"to_sint{wt}")
   return out.toList
 
 /-- All plain runtime primitives combined (backward-compatible name). -/
-def primTable : List (Name × String) := prims ++ intPrims ++ uintPrims ++ floatPrims ++ sintPrims
+def primTable : List (Name × IR.Prim) := prims ++ intPrims ++ uintPrims ++ floatPrims ++ sintPrims
 
 /-- Look up a plain runtime primitive for `n`. -/
-def lookupPrim? (n : Name) : Option String :=
+def lookupPrim? (n : Name) : Option IR.Prim :=
   prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n <|> floatPrims.lookup n <|> sintPrims.lookup n
 
 /-- `Float` conversions that round to the nearest even (`Float.ofNat` and
 `Nat.toFloat`, `Int.toFloat`, `UInt64.toFloat`…): the runtime primitives. -/
-def floatFromPrims : List String := ["float_of_nat", "float_of_int", "float_from_uint64", "float_from_int64", "float_from_uint32", "float_from_int32", "float_from_uint8", "float_from_int8", "float_from_uint16", "float_from_int16"]
+def floatFromPrims : List IR.Prim := [(IR.Prim.float .of_nat), (IR.Prim.float .of_int), (IR.Prim.float .from_uint64), (IR.Prim.float .from_int64), (IR.Prim.float .from_uint32), (IR.Prim.float .from_int32), (IR.Prim.float .from_uint8), (IR.Prim.float .from_int8), (IR.Prim.float .from_uint16), (IR.Prim.float .from_int16)]
 
 
 
@@ -262,11 +262,11 @@ def uintConv? (n : Name) : Option (Nat × Nat) :=
     if a != b && n == a.str s!"to{b}" then some (wa, wb) else none
 
 /-- `!` accessors out of range: `(name, op, isArray)`. -/
-def bangOps : List (Name × String × Bool) := [
-  (`List.get!Internal, "list_get_bang", false),
-  (`Array.get!Internal, "list_get_bang", true),
-  (``Array.eraseIdx!, "array_erase_idx_bang", true),
-  (``Array.set!, "array_set", true)
+def bangOps : List (Name × IR.Prim × Bool) := [
+  (`List.get!Internal, .list_get_bang, false),
+  (`Array.get!Internal, .list_get_bang, true),
+  (``Array.eraseIdx!, .array_erase_idx_bang, true),
+  (``Array.set!, .array_set, true)
 ]
 
 /-- Tail-recursive stdlib replacements (`@[csimp]` in Lean's compiler), checked
@@ -285,9 +285,9 @@ def lookupTrRedirect? (env : Environment) (n : Name) : Option Name :=
   | none => none
 
 /-- `USize` operations on a `for` loop's index or size (which lower as `Nat`). -/
-def loopIndexOps : List (Name × String) := [
-  (``USize.add, "nat_add"), (``USize.decLt, "nat_lt"), (``USize.decLe, "nat_le"),
-  (``USize.decEq, "nat_eq"), (``instDecidableEqUSize, "nat_eq")
+def loopIndexOps : List (Name × IR.Prim) := [
+  (``USize.add, .nat_add), (``USize.decLt, .nat_lt), (``USize.decLe, .nat_le),
+  (``USize.decEq, .nat_eq), (``instDecidableEqUSize, .nat_eq)
 ]
 
 /-! ## `Std.HashMap` and `Std.HashSet` -/
@@ -325,86 +325,86 @@ where
     | _ => []
 
 /-- `Std.HashMap` operations with a native primitive. -/
-def mapPrims : List (Name × String) := [
-  (``Std.HashMap.insert, "map_insert"), (``Std.HashMap.get?, "map_get"),
-  (``Std.HashMap.get, "map_get_present"),
-  (``Std.HashMap.getD, "map_get_d"), (``Std.HashMap.contains, "map_contains"),
-  (``Std.HashMap.erase, "map_erase"), (``Std.HashMap.size, "map_size"),
-  (``Std.HashMap.isEmpty, "map_is_empty"), (``Std.HashMap.insertIfNew, "map_insert_if_new"),
-  (``Std.HashMap.alter, "map_alter"), (``Std.HashMap.modify, "map_modify"),
-  (``Std.HashMap.union, "map_union"), (``Std.HashMap.inter, "map_inter"),
-  (``Std.HashMap.diff, "map_diff"), (``Std.HashMap.filter, "map_filter"),
-  (``Std.HashMap.all, "map_all"), (``Std.HashMap.any, "map_any"),
-  (``Std.HashMap.ofList, "map_of_list"), (``Std.HashMap.ofArray, "map_of_list"),
-  (``Std.HashMap.insertMany, "map_insert_many"),
+def mapPrims : List (Name × IR.Prim) := [
+  (``Std.HashMap.insert, .map_insert), (``Std.HashMap.get?, .map_get),
+  (``Std.HashMap.get, .map_get_present),
+  (``Std.HashMap.getD, .map_get_d), (``Std.HashMap.contains, .map_contains),
+  (``Std.HashMap.erase, .map_erase), (``Std.HashMap.size, .map_size),
+  (``Std.HashMap.isEmpty, .map_is_empty), (``Std.HashMap.insertIfNew, .map_insert_if_new),
+  (``Std.HashMap.alter, .map_alter), (``Std.HashMap.modify, .map_modify),
+  (``Std.HashMap.union, .map_union), (``Std.HashMap.inter, .map_inter),
+  (``Std.HashMap.diff, .map_diff), (``Std.HashMap.filter, .map_filter),
+  (``Std.HashMap.all, .map_all), (``Std.HashMap.any, .map_any),
+  (``Std.HashMap.ofList, .map_of_list), (``Std.HashMap.ofArray, .map_of_list),
+  (``Std.HashMap.insertMany, .map_insert_many),
   -- Internal helpers that `GetElem?`, `Membership`, and do-blocks can unfold to
-  (`Std.DHashMap.Internal.Raw₀.Const.get?, "map_get"),
-  (`Std.DHashMap.Internal.Raw₀.Const.get, "map_get_present"),
-  (`Std.DHashMap.Internal.Raw₀.Const.getD, "map_get_d"),
-  (`Std.DHashMap.Internal.Raw₀.contains, "map_contains"),
-  (`Std.DHashMap.Internal.Raw₀.insertIfNew, "map_insert_if_new"),
-  (`Std.DHashMap.Internal.Raw₀.insert, "map_insert"),
-  (`Std.DHashMap.Internal.Raw₀.erase, "map_erase"),
-  (`Std.DHashMap.contains, "map_contains"),
-  (`Std.DHashMap.Const.get?, "map_get"),
-  (`Std.DHashMap.Const.get, "map_get_present"),
-  (`Std.DHashMap.Const.getD, "map_get_d"),
-  (`Std.DHashMap.insert, "map_insert"),
-  (`Std.DHashMap.insertIfNew, "map_insert_if_new"),
-  (`Std.DHashMap.erase, "map_erase"),
-  (`Std.DHashMap.size, "map_size"),
-  (`Std.DHashMap.isEmpty, "map_is_empty")
+  (`Std.DHashMap.Internal.Raw₀.Const.get?, .map_get),
+  (`Std.DHashMap.Internal.Raw₀.Const.get, .map_get_present),
+  (`Std.DHashMap.Internal.Raw₀.Const.getD, .map_get_d),
+  (`Std.DHashMap.Internal.Raw₀.contains, .map_contains),
+  (`Std.DHashMap.Internal.Raw₀.insertIfNew, .map_insert_if_new),
+  (`Std.DHashMap.Internal.Raw₀.insert, .map_insert),
+  (`Std.DHashMap.Internal.Raw₀.erase, .map_erase),
+  (`Std.DHashMap.contains, .map_contains),
+  (`Std.DHashMap.Const.get?, .map_get),
+  (`Std.DHashMap.Const.get, .map_get_present),
+  (`Std.DHashMap.Const.getD, .map_get_d),
+  (`Std.DHashMap.insert, .map_insert),
+  (`Std.DHashMap.insertIfNew, .map_insert_if_new),
+  (`Std.DHashMap.erase, .map_erase),
+  (`Std.DHashMap.size, .map_size),
+  (`Std.DHashMap.isEmpty, .map_is_empty)
 ]
 
 /-- `Std.HashSet α` is a map from `α` to `Unit` (`Ty.map α .unit`):
 `(set operation, map primitive, appends unit value)`. -/
-def setPrims : List (Name × String × Bool) := [
-  (``Std.HashSet.insert, "map_insert", true), (``Std.HashSet.contains, "map_contains", false),
-  (``Std.HashSet.erase, "map_erase", false), (``Std.HashSet.size, "map_size", false),
-  (``Std.HashSet.isEmpty, "map_is_empty", false),
-  (``Std.HashSet.emptyWithCapacity, "map_empty", false),
-  (``Std.HashSet.union, "map_union", false), (``Std.HashSet.inter, "map_inter", false),
-  (``Std.HashSet.diff, "map_diff", false), (``Std.HashSet.filter, "set_filter", false),
-  (``Std.HashSet.all, "set_all", false), (``Std.HashSet.any, "set_any", false),
-  (``Std.HashSet.beq, "set_eq", false), (``Std.HashSet.ofList, "set_of_list", false),
-  (``Std.HashSet.ofArray, "set_of_list", false), (``Std.HashSet.insertMany, "set_insert_many", false)
+def setPrims : List (Name × IR.Prim × Bool) := [
+  (``Std.HashSet.insert, .map_insert, true), (``Std.HashSet.contains, .map_contains, false),
+  (``Std.HashSet.erase, .map_erase, false), (``Std.HashSet.size, .map_size, false),
+  (``Std.HashSet.isEmpty, .map_is_empty, false),
+  (``Std.HashSet.emptyWithCapacity, .map_empty, false),
+  (``Std.HashSet.union, .map_union, false), (``Std.HashSet.inter, .map_inter, false),
+  (``Std.HashSet.diff, .map_diff, false), (``Std.HashSet.filter, .set_filter, false),
+  (``Std.HashSet.all, .set_all, false), (``Std.HashSet.any, .set_any, false),
+  (``Std.HashSet.beq, .set_eq, false), (``Std.HashSet.ofList, .set_of_list, false),
+  (``Std.HashSet.ofArray, .set_of_list, false), (``Std.HashSet.insertMany, .set_insert_many, false)
 ]
 
 /-! ## `Std.TreeMap` and `Std.TreeSet` (ordered; docs/design.md §3.3.1) -/
 
 /-- Ordered map and set operations with a primitive: `(name, op, appendsUnit)`.
 A set's `insert` appends the unit value; the comparator argument is dropped. -/
-def orderedPrims : List (Name × String × Bool) := [
-  (``Std.TreeMap.empty, "tmap_empty", false), (``Std.TreeMap.insert, "tmap_insert", false),
-  (``Std.TreeMap.erase, "tmap_erase", false), (``Std.TreeMap.get?, "tmap_get", false),
-  (``Std.TreeMap.getD, "tmap_get_d", false), (``Std.TreeMap.contains, "tmap_contains", false),
-  (``Std.TreeMap.size, "tmap_size", false), (``Std.TreeMap.isEmpty, "tmap_is_empty", false),
-  (``Std.TreeMap.toList, "tmap_to_list", false), (``Std.TreeMap.keys, "tmap_keys", false),
-  (``Std.TreeMap.values, "tmap_values", false), (``Std.TreeMap.foldl, "tmap_foldl", false),
-  (``Std.TreeMap.filter, "tmap_filter", false), (``Std.TreeMap.any, "tmap_any", false),
-  (``Std.TreeMap.all, "tmap_all", false), (``Std.TreeMap.ofList, "tmap_of_list", false),
-  (``Std.TreeMap.ofArray, "tmap_of_list", false),
-  (``Std.TreeMap.minKey?, "tmap_min_key", false), (``Std.TreeMap.maxKey?, "tmap_max_key", false),
-  (``Std.TreeSet.empty, "tmap_empty", false), (``Std.TreeSet.insert, "tmap_insert", true),
-  (``Std.TreeSet.erase, "tmap_erase", false), (``Std.TreeSet.contains, "tmap_contains", false),
-  (``Std.TreeSet.size, "tmap_size", false), (``Std.TreeSet.isEmpty, "tmap_is_empty", false),
-  (``Std.TreeSet.toList, "tmap_keys", false), (``Std.TreeSet.foldl, "tmap_set_foldl", false),
-  (``Std.TreeSet.filter, "tmap_set_filter", false), (``Std.TreeSet.any, "tmap_set_any", false),
-  (``Std.TreeSet.all, "tmap_set_all", false), (``Std.TreeSet.ofList, "tmap_set_of_list", false),
-  (``Std.TreeSet.ofArray, "tmap_set_of_list", false),
-  (``Std.TreeSet.min?, "tmap_min_key", false), (``Std.TreeSet.max?, "tmap_max_key", false)
+def orderedPrims : List (Name × IR.Prim × Bool) := [
+  (``Std.TreeMap.empty, (IR.Prim.tmap .empty), false), (``Std.TreeMap.insert, (IR.Prim.tmap .insert), false),
+  (``Std.TreeMap.erase, (IR.Prim.tmap .erase), false), (``Std.TreeMap.get?, (IR.Prim.tmap .get), false),
+  (``Std.TreeMap.getD, (IR.Prim.tmap .get_d), false), (``Std.TreeMap.contains, (IR.Prim.tmap .contains), false),
+  (``Std.TreeMap.size, (IR.Prim.tmap .size), false), (``Std.TreeMap.isEmpty, (IR.Prim.tmap .is_empty), false),
+  (``Std.TreeMap.toList, (IR.Prim.tmap .to_list), false), (``Std.TreeMap.keys, (IR.Prim.tmap .keys), false),
+  (``Std.TreeMap.values, (IR.Prim.tmap .values), false), (``Std.TreeMap.foldl, (IR.Prim.tmap .foldl), false),
+  (``Std.TreeMap.filter, (IR.Prim.tmap .filter), false), (``Std.TreeMap.any, (IR.Prim.tmap .any), false),
+  (``Std.TreeMap.all, (IR.Prim.tmap .all), false), (``Std.TreeMap.ofList, (IR.Prim.tmap .of_list), false),
+  (``Std.TreeMap.ofArray, (IR.Prim.tmap .of_list), false),
+  (``Std.TreeMap.minKey?, (IR.Prim.tmap .min_key), false), (``Std.TreeMap.maxKey?, (IR.Prim.tmap .max_key), false),
+  (``Std.TreeSet.empty, (IR.Prim.tmap .empty), false), (``Std.TreeSet.insert, (IR.Prim.tmap .insert), true),
+  (``Std.TreeSet.erase, (IR.Prim.tmap .erase), false), (``Std.TreeSet.contains, (IR.Prim.tmap .contains), false),
+  (``Std.TreeSet.size, (IR.Prim.tmap .size), false), (``Std.TreeSet.isEmpty, (IR.Prim.tmap .is_empty), false),
+  (``Std.TreeSet.toList, (IR.Prim.tmap .keys), false), (``Std.TreeSet.foldl, (IR.Prim.tmap .set_foldl), false),
+  (``Std.TreeSet.filter, (IR.Prim.tmap .set_filter), false), (``Std.TreeSet.any, (IR.Prim.tmap .set_any), false),
+  (``Std.TreeSet.all, (IR.Prim.tmap .set_all), false), (``Std.TreeSet.ofList, (IR.Prim.tmap .set_of_list), false),
+  (``Std.TreeSet.ofArray, (IR.Prim.tmap .set_of_list), false),
+  (``Std.TreeSet.min?, (IR.Prim.tmap .min_key), false), (``Std.TreeSet.max?, (IR.Prim.tmap .max_key), false)
 ]
 
 /-- Look up a `Std.HashMap` native primitive. -/
-def lookupMapPrim? (n : Name) : Option String := mapPrims.lookup n
+def lookupMapPrim? (n : Name) : Option IR.Prim := mapPrims.lookup n
 
 /-- Look up a `Std.HashSet` native primitive `(op, appendsUnit)`. -/
-def lookupSetPrim? (n : Name) : Option (String × Bool) :=
+def lookupSetPrim? (n : Name) : Option (IR.Prim × Bool) :=
   (setPrims.find? (·.1 == n)).map fun (_, op, withUnit) => (op, withUnit)
 
 /-- Bulk insertions whose collection argument may be an `Array` (`ofArray`,
 `insertMany` at `ρ := Array _`): the primitives take a list. -/
-def arrayArgOps : List String := ["map_of_list", "map_insert_many", "set_of_list", "set_insert_many"]
+def arrayArgOps : List IR.Prim := [.map_of_list, .map_insert_many, .set_of_list, .set_insert_many]
 
 /-- The collection type of an `insertMany` call, when it is neither a `List`
 nor an `Array` (inserting from another table depends on its order). -/
@@ -428,7 +428,7 @@ def listOfCollection (n : Name) (args : Array Expr) (vs : List IR.Expr) : MetaM 
       | none => pure false
   if isArray then
     match vs.reverse with
-    | xs :: rest => return (IR.Expr.prim "array_to_list" [xs] :: rest).reverse
+    | xs :: rest => return (IR.Expr.prim .array_to_list [xs] :: rest).reverse
     | [] => return vs
   else return vs
 
@@ -453,9 +453,9 @@ def isOrderedTableOp (n : Name) : Bool :=
 
 /-- Iteration over a table in Lean's order, as primitives that list the
 entries in the host's order (allowed only where order cannot be observed). -/
-def iterOps : List (Name × String) := [
-  (``Std.HashSet.toList, "map_keys"), (``Std.HashMap.keys, "map_keys"),
-  (``Std.HashMap.toList, "map_to_list"), (``Std.HashMap.values, "map_values")
+def iterOps : List (Name × IR.Prim) := [
+  (``Std.HashSet.toList, .map_keys), (``Std.HashMap.keys, .map_keys),
+  (``Std.HashMap.toList, .map_to_list), (``Std.HashMap.values, .map_values)
 ]
 
 /-- List functions whose result, taken as a multiset, does not depend on the
@@ -497,15 +497,15 @@ partial def internalMapArgs? (ty : Expr) : Option (Expr × Expr) := do
 
 /-- Library functions with a typeclass argument that map to a primitive when
 instantiated at one of the given builtin types. -/
-def typedPrims : List (Name × List Name × String) := [
-  (``List.sum, [``Nat, ``Int], "list_sum"),
-  (``List.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
-  (``Array.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_contains"),
-  (``List.elem, [``Nat, ``Int, ``String, ``Char, ``Bool], "list_elem")
+def typedPrims : List (Name × List Name × IR.Prim) := [
+  (``List.sum, [``Nat, ``Int], IR.Prim.list_sum),
+  (``List.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], IR.Prim.list_contains),
+  (``Array.contains, [``Nat, ``Int, ``String, ``Char, ``Bool], IR.Prim.list_contains),
+  (``List.elem, [``Nat, ``Int, ``String, ``Char, ``Bool], IR.Prim.list_elem)
 ] ++ mapPrims.map fun (n, op) => (n, [], op)
 
 /-- The typed primitive for `n` applied to kernel `args`, if any. -/
-def typedPrimOf? (env : Environment) (n : Name) (args : Array Expr) : MetaM (Option String) := do
+def typedPrimOf? (env : Environment) (n : Name) (args : Array Expr) : MetaM (Option IR.Prim) := do
   let some (_, tys, op) := typedPrims.find? (·.1 == n) | return none
   let some t := args[0]? | return none
   let t ← whnfR t
@@ -516,11 +516,11 @@ def typedPrimOf? (env : Environment) (n : Name) (args : Array Expr) : MetaM (Opt
 
 /-- Primitives with a `_boxed` variant, for when their type wraps a nullable
 type argument in `Option`. `Option.map` has `option_map_boxed_in`/`_out`/`_both`. -/
-def boxedPrims : List String :=
-  ["list_find", "list_head", "list_last", "option_get_d", "list_filter_map", "map_get", "map_alter"]
+def boxedPrims : List IR.Prim :=
+  [.list_find, .list_head, .list_last, .option_get_d, .list_filter_map, .map_get, .map_alter]
 
 /-- Primitives that only compare an `Option` with `none`, which is `null` boxed or not. -/
-def boxAgnosticPrims : List String := ["option_is_some", "option_is_none"]
+def boxAgnosticPrims : List IR.Prim := [.option_is_some, .option_is_none]
 
 /-- The binders (0 = outermost) that `e` wraps in `Option` directly (`Option α`). -/
 partial def optionBVars (e : Expr) (depth : Nat := 0) (acc : List Nat := []) : List Nat :=
@@ -603,7 +603,7 @@ def stringPlainFn? (n : Name) : Option (Option Name) :=
 offset, `Leanto.Impl`, "Positions"): a primitive, a definition in
 `Leanto.Impl`, or one of its value arguments. -/
 inductive PosFn where
-  | prim (op : String)
+  | prim (op : IR.Prim)
   | impl (f : Name)
   /-- the `i`th value argument from the end (`0`: the last) -/
   | arg (i : Nat)
@@ -624,18 +624,18 @@ apply to its contents). Proof arguments are erased; the string comes
 first, then the positions. -/
 def posFns : List (Name × PosFn) := [
   -- sizes and bounds
-  (``String.utf8ByteSize, .prim "string_utf8_size"), (``String.Slice.utf8ByteSize, .prim "string_utf8_size"),
-  (``String.rawEndPos, .prim "string_utf8_size"), (``String.Slice.rawEndPos, .prim "string_utf8_size"),
-  (``String.endPos, .prim "string_utf8_size"), (``String.Slice.endPos, .prim "string_utf8_size"),
+  (``String.utf8ByteSize, .prim .string_utf8_size), (``String.Slice.utf8ByteSize, .prim .string_utf8_size),
+  (``String.rawEndPos, .prim .string_utf8_size), (``String.Slice.rawEndPos, .prim .string_utf8_size),
+  (``String.endPos, .prim .string_utf8_size), (``String.Slice.endPos, .prim .string_utf8_size),
   (``String.startPos, .zero), (``String.Slice.startPos, .zero),
   -- the primitives
-  (``String.Pos.Raw.get, .prim "string_get"), (``String.get, .prim "string_get"),
-  (``String.Pos.Raw.get', .prim "string_get"), (``String.get', .prim "string_get"),
-  (`String.decodeChar, .prim "string_get"),
-  (``String.Pos.get, .prim "string_get"), (``String.Slice.Pos.get, .prim "string_get"),
-  (``String.Pos.Raw.isValid, .prim "string_is_valid"), (``String.Pos.Raw.isValidForSlice, .prim "string_is_valid"),
-  (``String.Pos.Raw.prev, .prim "string_prev"), (``String.prev, .prim "string_prev"),
-  (``String.Pos.Raw.extract, .prim "string_extract"), (``String.extract, .prim "string_extract"),
+  (``String.Pos.Raw.get, .prim .string_get), (``String.get, .prim .string_get),
+  (``String.Pos.Raw.get', .prim .string_get), (``String.get', .prim .string_get),
+  (`String.decodeChar, .prim .string_get),
+  (``String.Pos.get, .prim .string_get), (``String.Slice.Pos.get, .prim .string_get),
+  (``String.Pos.Raw.isValid, .prim .string_is_valid), (``String.Pos.Raw.isValidForSlice, .prim .string_is_valid),
+  (``String.Pos.Raw.prev, .prim .string_prev), (``String.prev, .prim .string_prev),
+  (``String.Pos.Raw.extract, .prim .string_extract), (``String.extract, .prim .string_extract),
   -- raw positions
   (``String.Pos.Raw.get?, .impl ``Leanto.Impl.rawGet?), (``String.get?, .impl ``Leanto.Impl.rawGet?),
   (``String.Pos.Raw.get!, .impl ``Leanto.Impl.rawGetBang), (``String.get!, .impl ``Leanto.Impl.rawGetBang),
@@ -648,7 +648,7 @@ def posFns : List (Name × PosFn) := [
   (``String.Pos.get!, .impl ``Leanto.Impl.posGetBang), (``String.Slice.Pos.get!, .impl ``Leanto.Impl.posGetBang),
   (``String.Pos.next?, .impl ``Leanto.Impl.posNext?), (``String.Slice.Pos.next?, .impl ``Leanto.Impl.posNext?),
   (``String.Pos.next!, .impl ``Leanto.Impl.posNextBang), (``String.Slice.Pos.next!, .impl ``Leanto.Impl.posNextBang),
-  (``String.Pos.prev, .prim "string_prev"), (``String.Slice.Pos.prev, .prim "string_prev"),
+  (``String.Pos.prev, .prim .string_prev), (``String.Slice.Pos.prev, .prim .string_prev),
   (``String.Pos.prev?, .impl ``Leanto.Impl.posPrev?), (``String.Slice.Pos.prev?, .impl ``Leanto.Impl.posPrev?),
   (``String.Pos.prev!, .impl ``Leanto.Impl.posPrevBang), (``String.Slice.Pos.prev!, .impl ``Leanto.Impl.posPrevBang),
   (``String.pos?, .impl ``Leanto.Impl.pos?), (``String.Slice.pos?, .impl ``Leanto.Impl.pos?),
@@ -661,8 +661,8 @@ def posFns : List (Name × PosFn) := [
   -- slices between positions (a slice is its contents)
   (``String.sliceFrom, .impl ``Leanto.Impl.sliceFrom), (``String.Slice.sliceFrom, .impl ``Leanto.Impl.sliceFrom),
   (``String.sliceTo, .impl ``Leanto.Impl.sliceTo), (``String.Slice.sliceTo, .impl ``Leanto.Impl.sliceTo),
-  (``String.slice, .prim "string_extract"), (``String.Slice.slice, .prim "string_extract"),
-  (``String.Slice.mk, .prim "string_extract"),
+  (``String.slice, .prim .string_extract), (``String.Slice.slice, .prim .string_extract),
+  (``String.Slice.mk, .prim .string_extract),
   (``String.slice?, .impl ``Leanto.Impl.slice?), (``String.Slice.slice?, .impl ``Leanto.Impl.slice?),
   (``String.slice!, .impl ``Leanto.Impl.sliceBang), (``String.Slice.slice!, .impl ``Leanto.Impl.sliceBang)
 ]

@@ -21,15 +21,15 @@ Everything else is left as it is, copying as before. -/
 namespace Leanto.IR.InPlace
 
 /-- Reads that return an element, a size or a test, never the array. -/
-def borrows : List String :=
-  ["array_size", "list_length", "list_at", "list_done", "array_get", "array_get_d",
-   "list_get_bang", "list_is_empty"]
+def borrows : List IR.Prim :=
+  [.array_size, .list_length, .list_at, .list_done, .array_get, .array_get_d,
+   .list_get_bang, .list_is_empty]
 
 /-- Updates with an in-place form, and that form. -/
-def ownedOp : String → Option String
-  | "array_push" => some "array_push_owned"
-  | "list_append" => some "list_append_owned"
-  | "array_set" => some "array_set_owned"
+def ownedOp : IR.Prim → Option IR.Prim
+  | .array_push => some .array_push_owned
+  | .list_append => some .list_append_owned
+  | .array_set => some .array_set_owned
   | _ => none
 
 def isVar (v : String) : Expr → Bool
@@ -76,7 +76,7 @@ partial def inLambda (v : String) : Expr → Bool
   | _ => false
 
 /-- Every occurrence of `v` in `e` is the first argument of a read in `bs`. -/
-partial def borrowsOnlyIn (bs : List String) (v : String) : Expr → Bool
+partial def borrowsOnlyIn (bs : List IR.Prim) (v : String) : Expr → Bool
   | .var n => n != v
   | .lit _ => true
   | .prim op as@(a :: rest) =>
@@ -90,8 +90,8 @@ partial def borrowsOnlyIn (bs : List String) (v : String) : Expr → Bool
 
 /-- The in-place form of an update (`ownedOp`). Appending one element is a push. -/
 partial def toOwned : Expr → Expr
-  | .prim "list_append" [a, .prim "list_cons" [x, .prim "list_nil" []]] => .prim "array_push_owned" [a, x]
-  | .prim "panic_unless" [ok, msg, e] => .prim "panic_unless" [ok, msg, toOwned e]
+  | .prim .list_append [a, .prim .list_cons [x, .prim .list_nil []]] => .prim .array_push_owned [a, x]
+  | .prim .panic_unless [ok, msg, e] => .prim .panic_unless [ok, msg, toOwned e]
   | .prim op as => .prim ((ownedOp op).getD op) as
   | e => e
 
@@ -141,7 +141,7 @@ partial def seqVars (b : List Stmt) : List String :=
 /-! ## Fold accumulators -/
 
 def isEmptySeq : Expr → Bool
-  | .prim "array_empty" _ | .prim "list_nil" [] => true
+  | .prim .array_empty _ | .prim .list_nil [] => true
   | _ => false
 
 /-- How a kind of accumulator is updated in place: `upd acc e` (an update
@@ -199,7 +199,7 @@ the builder itself (`array_freeze`: a tuple in Python). A fold whose
 function only conses onto its accumulator is handled the same way. -/
 
 /-- Reads of a builder that do not depend on its order. -/
-def revBorrows : List String := ["list_length", "array_size", "list_is_empty"]
+def revBorrows : List IR.Prim := [.list_length, .array_size, .list_is_empty]
 
 def revReads (v : String) (e : Expr) : Bool := borrowsOnlyIn revBorrows v e
 
@@ -207,7 +207,7 @@ def revReads (v : String) (e : Expr) : Bool := borrowsOnlyIn revBorrows v e
 mention of `v`) replaced by `v` itself. -/
 def stripRevArg (v : String) (as : List Expr) : Option (List Expr) :=
   let isRev : Expr → Bool
-    | .prim "list_rev_own" [.var n] => n == v
+    | .prim .list_rev_own [.var n] => n == v
     | _ => false
   if as.countP isRev == 1 && as.all (fun a => isRev a || !uses v a) then
     some (as.map fun a => if isRev a then .var v else a)
@@ -220,45 +220,45 @@ its accumulator (`ownFold`) or a function that takes and returns a builder
 the result, without `list_unrev`. A fold or `for` loop nested in another,
 and folding onto the outer one's accumulator, is this. -/
 def revBuildOnto (v : String) : Expr → Option Expr
-  | .prim "list_unrev" [.prim op as] =>
-    if op == "list_foldl" || op == "array_foldl" then (stripRevArg v as).map (.prim op) else none
-  | .prim "list_unrev" [.call g as] => (stripRevArg v as).map (.call g)
+  | .prim .list_unrev [.prim op as] =>
+    if op == .list_foldl || op == .array_foldl then (stripRevArg v as).map (.prim op) else none
+  | .prim .list_unrev [.call g as] => (stripRevArg v as).map (.call g)
   | _ => none
 
 /-- `e` is `x :: v`, `x` only reading `v`, or builds onto `v` (`revBuildOnto`). -/
 def isCons (v : String) : Expr → Bool
-  | .prim "list_cons" [x, .var n] => n == v && revReads v x
+  | .prim .list_cons [x, .var n] => n == v && revReads v x
   | e => (revBuildOnto v e).isSome
 
 /-- The variable a `revBuildOnto` builds onto. -/
 def revBuildVar : Expr → Option String
-  | .prim "list_unrev" [.prim _ as] | .prim "list_unrev" [.call _ as] =>
-    as.findSome? fun | .prim "list_rev_own" [.var n] => some n | _ => none
+  | .prim .list_unrev [.prim _ as] | .prim .list_unrev [.call _ as] =>
+    as.findSome? fun | .prim .list_rev_own [.var n] => some n | _ => none
   | _ => none
 
 def consToPush : Expr → Expr
-  | .prim "list_cons" [x, a] => .prim "array_push_owned" [a, x]
+  | .prim .list_cons [x, a] => .prim .array_push_owned [a, x]
   | e => match revBuildVar e with
     | some v => (revBuildOnto v e).getD e
     | none => e
 
 /-- A builder holding the elements of `e` in reverse. -/
 def revOwn (e : Expr) : Expr :=
-  if isEmptySeq e then .prim "array_own" [e] else .prim "list_rev_own" [e]
+  if isEmptySeq e then .prim .array_own [e] else .prim .list_rev_own [e]
 
 def conses : Kind where
   upd := isCons
   rd := revReads
   conv := consToPush
-  fresh e := if isEmptySeq e then some (.prim "array_own" [e]) else none
+  fresh e := if isEmptySeq e then some (.prim .array_own [e]) else none
 
 /-- `e`, in a `return`, with builder `v` read as the list it holds. -/
 partial def unrevIn (v : String) : Expr → Expr
-  | .var n => if n == v then .prim "list_unrev" [.var n] else .var n
+  | .var n => if n == v then .prim .list_unrev [.var n] else .var n
   | .prim op as =>
     match op, as with
-    | "list_reverse", [.var n] =>
-      if n == v then .prim "array_freeze" [.var n] else .prim op as
+    | .list_reverse, [.var n] =>
+      if n == v then .prim .array_freeze [.var n] else .prim op as
     | _, .var n :: rest =>
       if n == v && revBorrows.contains op then .prim op (.var n :: rest.map (unrevIn v))
       else .prim op (as.map (unrevIn v))
@@ -338,14 +338,14 @@ appended to, and not otherwise read before a `return`, becomes a builder
 gets a builder of its own, a new local. -/
 
 def isStrUpdate (v : String) : Expr → Bool
-  | .prim op [.var n, x] => n == v && (op == "string_push" || op == "string_append") && !uses v x
+  | .prim op [.var n, x] => n == v && (op == .string_push || op == .string_append) && !uses v x
   | _ => false
 
 def noReads (v : String) (e : Expr) : Bool := !uses v e
 
 def toStrBuf : Expr → Expr
-  | .prim "string_push" as => .prim "strbuf_push" as
-  | .prim "string_append" as => .prim "strbuf_append" as
+  | .prim .string_push as => .prim .strbuf_push as
+  | .prim .string_append as => .prim .strbuf_append as
   | e => e
 
 def strings : Kind where
@@ -353,7 +353,7 @@ def strings : Kind where
   rd := noReads
   conv := toStrBuf
   fresh
-    | e@(.lit (.str _)) => some (.prim "strbuf_of" [e])
+    | e@(.lit (.str _)) => some (.prim .strbuf_of [e])
     | _ => none
 
 /-- `e` with `v` replaced by `r`. `v` is in no lambda (`loopOkWith`). -/
@@ -369,13 +369,13 @@ partial def replaceVar (v : String) (r : Expr) : Expr → Expr
 /-- `b` with `v` a builder (as `revStmts`). -/
 partial def strStmts (v : String) (b : List Stmt) : List Stmt :=
   b.map fun st => match st with
-    | .var_ n t e => if n == v then .var_ n .strBuf (.prim "strbuf_of" [e]) else .var_ n t e
+    | .var_ n t e => if n == v then .var_ n .strBuf (.prim .strbuf_of [e]) else .var_ n t e
     | .assign ts => .assign (ts.map fun (n, e) => if n == v then (n, toStrBuf e) else (n, e))
     | .match_ sc t arms d =>
       .match_ sc t (arms.map fun | .mk c bs body => .mk c bs (strStmts v body)) (d.map (strStmts v))
     | .if_ c t e => .if_ c (strStmts v t) (strStmts v e)
     | .loop body => .loop (strStmts v body)
-    | .return_ e => .return_ (replaceVar v (.prim "strbuf_str" [.var v]) e)
+    | .return_ e => .return_ (replaceVar v (.prim .strbuf_str [.var v]) e)
     | st => st
 
 /-- The `var_`s of string type in `b`, outside lambdas. -/
@@ -401,7 +401,7 @@ def strVars (f : FnDecl) : FnDecl := Id.run do
       used := used.push b
       let b' := b
       body := strStmts b' (renameBlock (fun x => if x == p then b' else x) body)
-      entry := entry ++ [.var_ b' .strBuf (.prim "strbuf_of" [.var p])]
+      entry := entry ++ [.var_ b' .strBuf (.prim .strbuf_of [.var p])]
   for v in strVarsOf body do
     if loopOkWith isStrUpdate noReads v body == some true then
       body := strStmts v body
@@ -415,27 +415,27 @@ structure Langs where
   strings : Bool
 
 /-- The folds. They read their list (third argument) element by element. -/
-def isFold (op : String) : Bool := op == "list_foldl" || op == "array_foldl"
+def isFold (op : IR.Prim) : Bool := op == .list_foldl || op == .array_foldl
 
 def ownFold (l : Langs) : Expr → Expr
   | e@(.prim op (.lambda ps@((acc, t) :: rest) r body :: init :: more)) =>
     if !isFold op then e
     else if isList t && updatesIn conses acc body then
       match foldBody conses acc body with
-      | some body => .prim "list_unrev" [.prim op (.lambda ps r body :: revOwn init :: more)]
+      | some body => .prim .list_unrev [.prim op (.lambda ps r body :: revOwn init :: more)]
       | none => e
     else if l.strings && t == .string && updatesIn strings acc body then
       match foldBody strings acc body with
       | some body =>
-        .prim "strbuf_str" [.prim op (.lambda ((acc, .strBuf) :: rest) .strBuf body ::
-          .prim "strbuf_of" [init] :: more)]
+        .prim .strbuf_str [.prim op (.lambda ((acc, .strBuf) :: rest) .strBuf body ::
+          .prim .strbuf_of [init] :: more)]
       | none => e
     else e
   | e => e
 
 /-- `(xs.foldl (fun acc x => x :: acc) []).reverse` is the builder itself. -/
 def unrevReverse : Expr → Expr
-  | .prim "list_reverse" [.prim "list_unrev" [b]] => .prim "array_freeze" [b]
+  | .prim .list_reverse [.prim .list_unrev [b]] => .prim .array_freeze [b]
   | e => e
 
 /-- Variables mentioned in `e`, at any depth. -/
@@ -524,22 +524,22 @@ component is a builder inside the fold, and the code after it reads it
 through `list_unrev`. Only when the fold's result is bound by a `let` that
 nothing reads but the two projections (`let (s', out) := …`). -/
 
-def projOp (k : Nat) : String := if k == 0 then "prod_fst" else "prod_snd"
+def projOp (k : Nat) : IR.Prim := if k == 0 then .prod_fst else .prod_snd
 
 /-- The leading `let n := prod_fst/snd p` of `b`, and the rest. -/
 partial def projLets (p : String) : List Stmt → List (String × Nat) × List Stmt
   | st@(.let_ n _ (.prim op [.var q])) :: rest =>
-    if q == p && (op == "prod_fst" || op == "prod_snd") then
+    if q == p && (op == .prod_fst || op == .prod_snd) then
       let (ls, r) := projLets p rest
-      ((n, if op == "prod_fst" then 0 else 1) :: ls, r)
+      ((n, if op == .prod_fst then 0 else 1) :: ls, r)
     else ([], st :: rest)
   | b => ([], b)
 
 /-- A pair with component `k` replaced by `f` of it, when `e` is `prod_mk`. -/
 def mapComp (k : Nat) (f : Expr → Option Expr) : Expr → Option Expr
-  | .prim "prod_mk" [a, b] =>
-    if k == 0 then (f a).map fun a => .prim "prod_mk" [a, b]
-    else (f b).map fun b => .prim "prod_mk" [a, b]
+  | .prim .prod_mk [a, b] =>
+    if k == 0 then (f a).map fun a => .prim .prod_mk [a, b]
+    else (f b).map fun b => .prim .prod_mk [a, b]
   | _ => none
 
 /-- The fold `e` with component `k` of its pair accumulator a builder,
@@ -557,13 +557,13 @@ def pairFold? (e : Expr) : Option (Nat × Expr) := do
   -- for its length (`revReads`), and each return is a `prod_mk`
   let kind : Kind := {
     upd := fun c e => match e with
-      | .prim "prod_mk" [a, b] =>
+      | .prim .prod_mk [a, b] =>
         let (x, y) := if k == 0 then (a, b) else (b, a)
         revReads c y && (isVar c x || isCons c x)
       | _ => false
     rd := revReads
     conv := fun e => (mapComp k comp e).getD e
-    fresh := fun e => mapComp k (fun x => if isEmptySeq x then some (.prim "array_own" [x]) else none) e }
+    fresh := fun e => mapComp k (fun x => if isEmptySeq x then some (.prim .array_own [x]) else none) e }
   unless updatesIn kind c rest do none
   let rest ← foldBody kind c rest
   let init ← mapComp k (fun x => some (revOwn x)) init
@@ -573,7 +573,7 @@ def pairFold? (e : Expr) : Option (Nat × Expr) := do
 /-- `b` with `prod_k r` read through `list_unrev`. -/
 partial def unrevProj (r : String) (k : Nat) (e : Expr) : Expr :=
   match e with
-  | .prim op [.var n] => if n == r && op == projOp k then .prim "list_unrev" [e] else e
+  | .prim op [.var n] => if n == r && op == projOp k then .prim .list_unrev [e] else e
   | .prim op as => .prim op (as.map (unrevProj r k))
   | .call f as => .call f (as.map (unrevProj r k))
   | .apply f as => .apply (unrevProj r k f) (as.map (unrevProj r k))
@@ -583,7 +583,7 @@ partial def unrevProj (r : String) (k : Nat) (e : Expr) : Expr :=
 
 /-- Whether `r` is read in `b` only as `prod_fst r` or `prod_snd r`, outside lambdas. -/
 partial def projOnly (r : String) (b : List Stmt) : Bool :=
-  let ok (e : Expr) : Bool := borrowsOnlyIn ["prod_fst", "prod_snd"] r e
+  let ok (e : Expr) : Bool := borrowsOnlyIn [.prod_fst, .prod_snd] r e
   b.all fun
     | .let_ n _ e | .var_ n _ e => n != r && ok e
     | .return_ e => ok e
@@ -671,10 +671,10 @@ def builderParam? (f : FnDecl) : Option (Nat × FnDecl) := do
   let rets := returnsOf rest
   if rets.isEmpty then none
   let isRevOwn (p : String) : Expr → Bool
-    | .prim "list_rev_own" [.var n] => n == p
+    | .prim .list_rev_own [.var n] => n == p
     | _ => false
   let isUnrev (p : String) : Expr → Bool
-    | .prim "list_unrev" [.var n] => n == p
+    | .prim .list_unrev [.var n] => n == p
     | _ => false
   let found := f.params.zipIdx.findSome? fun ((p, t), i) =>
     if !isList t then none
@@ -692,7 +692,7 @@ partial def builderCallsE (conv : Std.HashMap Lean.Name Nat) : Expr → Expr
   | .call g as =>
     let as := as.map (builderCallsE conv)
     match conv[g]? with
-    | some i => .prim "list_unrev" [.call g (as.zipIdx.map fun (a, j) => if j == i then revOwn a else a)]
+    | some i => .prim .list_unrev [.call g (as.zipIdx.map fun (a, j) => if j == i then revOwn a else a)]
     | none => .call g as
   | .prim op as => .prim op (as.map (builderCallsE conv))
   | .apply f as => .apply (builderCallsE conv f) (as.map (builderCallsE conv))

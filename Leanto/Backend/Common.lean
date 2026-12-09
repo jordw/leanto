@@ -22,7 +22,7 @@ returns `consume_ret`) Lean name and what it consumes, from its doc (`Lean:
 `step`, consuming `s`: …`): `(step, ", consuming `s`: …")`. -/
 def consumeDoc? (f : FnDecl) : Option (String × String) := do
   let d ← f.doc
-  let some (.return_ (.prim "consume_ret" _)) := f.body.getLast? | none
+  let some (.return_ (.prim .consume_ret _)) := f.body.getLast? | none
   let rest ← (d.dropPrefix? "Lean: `").map (·.toString)
   match rest.splitOn "`" with
   | l :: ms => some (l, "`".intercalate ms)
@@ -111,33 +111,27 @@ def fieldTys : TypeDecl → List Ty
 
 /-- `sint<bits>_<name>` → the bit width and the name after `sint<bits>_`
 (the signed fixed-width primitives). -/
-def sintOp? (op : String) : Option (Nat × String) := do
-  if !op.startsWith "sint" then none
-  let rest := (op.drop 4).toString
-  match rest.splitOn "_" with
-  | b :: n => (·, "_".intercalate n) <$> b.toNat?
+def sintOp? : IR.Prim → Option (Nat × String)
+  | .sint bits n => some (bits, n)
   | _ => none
 
 /-- `uint<bits>_<name>` → the bit width and the name after `uint<bits>_`,
 what the Go and Rust backends parse before classifying a `uint*` primitive.
 (Each backend also keeps a copy where it needs one for other things; this is
 only the one the result-type table needs.) -/
-def uintOp? (op : String) : Option (Nat × String) := do
-  if !op.startsWith "uint" then none
-  let rest := (op.drop 4).toString
-  match rest.splitOn "_" with
-  | b :: n => (·, "_".intercalate n) <$> b.toNat?
+def uintOp? : IR.Prim → Option (Nat × String)
+  | .uint bits n => some (bits, n)
   | _ => none
 
 /-- A signed fixed-width primitive's `(bits, name)`: `sint<bits>_<op>`, the
 inter-width `sint<s>_to_sint<t>` (name `to_sint<t>`), and the reinterpret
 `uint<bits>_to_sint<bits>` (name `of_uint`). -/
-def sintOpAny? (op : String) : Option (Nat × String) :=
+def sintOpAny? (op : IR.Prim) : Option (Nat × String) :=
   match sintOp? op with
   | some (b, n) => some (b, n)
   | none =>
-    match op.splitOn "_to_sint" with
-    | [pre, _] => (uintOp? pre).map fun (b, _) => (b, "of_uint")
+    match op.name.splitOn "_to_sint" with
+    | [pre, _] => (Prim.ofString? pre >>= uintOp?).map fun (b, _) => (b, "of_uint")
     | _ => none
 
 /-- The result type of a primitive that is constant: it does not depend on
@@ -153,7 +147,7 @@ harmless here (Rust never emits it); the `uint*` primitives are constant
 given the op name, so they are included too. Arg-dependent primitives
 (`list_foldl`, `prod_fst`, `map_get`, `panic`, …) stay in each backend,
 whose arg-typing monads differ. -/
-def constPrimTy (op : String) : Option Ty :=
+def constPrimTy (op : IR.Prim) : Option Ty :=
   if let some (bits, name) := uintOp? op then
     if name == "to_nat" then some .nat
     else if name == "to_sint" || name.startsWith "to_sint" then
@@ -172,56 +166,56 @@ def constPrimTy (op : String) : Option Ty :=
     else some (.sint bits)
   else
   match op with
-  | "nat_eq" | "nat_lt" | "nat_le" | "int_eq" | "int_lt" | "int_le" | "string_eq"
-  | "bool_eq" | "enum_eq" | "bool_and" | "bool_or" | "bool_not" | "list_any"
-  | "list_all" | "list_contains" | "list_is_empty" | "list_done" | "list_elem"
-  | "array_any" | "array_all" | "map_contains" | "map_is_empty" | "map_all" | "map_any"
-  | "tmap_contains" | "tmap_is_empty" | "tmap_all" | "tmap_any" | "tmap_set_all" | "tmap_set_any"
-  | "set_all" | "set_any" | "set_eq" | "option_is_some" | "option_is_none"
-  | "char_eq" | "char_lt" | "char_le" | "string_lt" | "string_contains"
-  | "string_is_valid" | "n53_eq" | "n53_lt" | "n53_le" | "i53_eq" | "i53_lt"
-  | "i53_le" | "index_lt" | "go_is_error" => some .bool
-  | "char_of_nat" | "string_get" => some .char
-  | "char_to_nat" | "string_utf8_size" | "string_prev" | "string_length"
-  | "list_length" | "array_size" | "map_size" | "tmap_size" | "int_to_nat" | "int_nat_abs"
-  | "n53_to_nat" | "nat_pow" | "nat_land" | "nat_lor" | "nat_xor"
-  | "nat_add" | "nat_sub" | "nat_mul" | "nat_div" | "nat_mod" | "nat_shr"
-  | "nat_shl" | "nat_max" | "nat_min" => some .nat
-  | "int_add" | "int_sub" | "int_mul" | "int_div" | "int_mod" | "int_neg"
-  | "int_of_nat" | "i53_to_int" => some .int
-  | "float_add" | "float_sub" | "float_mul" | "float_div" | "float_neg"
-  | "float_floor" | "float_ceil" | "float_round" | "float_abs" | "float_min"
-  | "float_max" | "float_sqrt" | "float_pow" | "float_of_bits"
-  | "float_of_nat" | "float_of_int" | "float_of_scientific"
-  | "float_from_uint8" | "float_from_uint16" | "float_from_uint32" | "float_from_uint64"
-  | "float_from_int8" | "float_from_int16" | "float_from_int32" | "float_from_int64" => some .float
-  | "float_eq" | "float_lt" | "float_le" | "float_is_nan" | "float_is_inf"
-  | "float_is_finite" => some .bool
-  | "float_to_string" => some .string
-  | "float_to_uint8" => some (.uint 8)
-  | "float_to_uint16" => some (.uint 16)
-  | "float_to_uint32" => some (.uint 32)
-  | "float_to_uint64" => some (.uint 64)
-  | "float_to_int8" => some (.sint 8)
-  | "float_to_int16" => some (.sint 16)
-  | "float_to_int32" => some (.sint 32)
-  | "float_to_int64" => some (.sint 64)
-  | "float_to_bits" => some (.uint 64)
-  | "char_val" => some (.uint 32)
-  | "string_to_list" => some (.list .char)
-  | "string_to_utf8" => some (.array (.uint 8))
-  | "string_of_list" | "string_push" | "string_singleton" | "string_append"
-  | "nat_repr" | "int_repr" | "string_intercalate" | "string_extract"
-  | "string_replace" | "strbuf_str" => some .string
-  | "strbuf_of" | "strbuf_push" | "strbuf_append" => some .strBuf
-  | "string_split_on" => some (.list .string)
-  | "list_range" => some (.list .nat)
-  | "string_find" | "string_rev_find" | "string_find_str" => some (.option .nat)
-  | "index_zero" | "index_add" => some .index
-  | "n53_lit" | "n53_of_nat" | "n53_add" | "n53_sub" | "n53_mul" | "n53_div"
-  | "n53_mod" | "n53_min" | "n53_max" | "i53_to_n53" => some (.bounded false)
-  | "i53_lit" | "i53_of_int" | "i53_of_nat" | "i53_add" | "i53_sub" | "i53_mul"
-  | "i53_div" | "i53_mod" | "i53_min" | "i53_max" | "i53_neg" | "n53_to_i53" =>
+  | .nat_eq | .nat_lt | .nat_le | .int_eq | .int_lt | .int_le | .string_eq
+  | .bool_eq | .enum_eq | .bool_and | .bool_or | .bool_not | .list_any
+  | .list_all | .list_contains | .list_is_empty | .list_done | .list_elem
+  | .array_any | .array_all | .map_contains | .map_is_empty | .map_all | .map_any
+  | (IR.Prim.tmap .contains) | (IR.Prim.tmap .is_empty) | (IR.Prim.tmap .all) | (IR.Prim.tmap .any) | (IR.Prim.tmap .set_all) | (IR.Prim.tmap .set_any)
+  | .set_all | .set_any | .set_eq | .option_is_some | .option_is_none
+  | .char_eq | .char_lt | .char_le | .string_lt | .string_contains
+  | .string_is_valid | .n53_eq | .n53_lt | .n53_le | .i53_eq | .i53_lt
+  | .i53_le | .index_lt | .go_is_error => some .bool
+  | .char_of_nat | .string_get => some .char
+  | .char_to_nat | .string_utf8_size | .string_prev | .string_length
+  | .list_length | .array_size | .map_size | (IR.Prim.tmap .size) | .int_to_nat | .int_nat_abs
+  | .n53_to_nat | .nat_pow | .nat_land | .nat_lor | .nat_xor
+  | .nat_add | .nat_sub | .nat_mul | .nat_div | .nat_mod | .nat_shr
+  | .nat_shl | .nat_max | .nat_min => some .nat
+  | .int_add | .int_sub | .int_mul | .int_div | .int_mod | .int_neg
+  | .int_of_nat | .i53_to_int => some .int
+  | (IR.Prim.float .add) | (IR.Prim.float .sub) | (IR.Prim.float .mul) | (IR.Prim.float .div) | (IR.Prim.float .neg)
+  | (IR.Prim.float .floor) | (IR.Prim.float .ceil) | (IR.Prim.float .round) | (IR.Prim.float .abs) | (IR.Prim.float .min)
+  | (IR.Prim.float .max) | (IR.Prim.float .sqrt) | (IR.Prim.float .pow) | (IR.Prim.float .of_bits)
+  | (IR.Prim.float .of_nat) | (IR.Prim.float .of_int) | (IR.Prim.float .of_scientific)
+  | (IR.Prim.float .from_uint8) | (IR.Prim.float .from_uint16) | (IR.Prim.float .from_uint32) | (IR.Prim.float .from_uint64)
+  | (IR.Prim.float .from_int8) | (IR.Prim.float .from_int16) | (IR.Prim.float .from_int32) | (IR.Prim.float .from_int64) => some .float
+  | (IR.Prim.float .eq) | (IR.Prim.float .lt) | (IR.Prim.float .le) | (IR.Prim.float .is_nan) | (IR.Prim.float .is_inf)
+  | (IR.Prim.float .is_finite) => some .bool
+  | (IR.Prim.float .to_string) => some .string
+  | (IR.Prim.float .to_uint8) => some (.uint 8)
+  | (IR.Prim.float .to_uint16) => some (.uint 16)
+  | (IR.Prim.float .to_uint32) => some (.uint 32)
+  | (IR.Prim.float .to_uint64) => some (.uint 64)
+  | (IR.Prim.float .to_int8) => some (.sint 8)
+  | (IR.Prim.float .to_int16) => some (.sint 16)
+  | (IR.Prim.float .to_int32) => some (.sint 32)
+  | (IR.Prim.float .to_int64) => some (.sint 64)
+  | (IR.Prim.float .to_bits) => some (.uint 64)
+  | .char_val => some (.uint 32)
+  | .string_to_list => some (.list .char)
+  | .string_to_utf8 => some (.array (.uint 8))
+  | .string_of_list | .string_push | .string_singleton | .string_append
+  | .nat_repr | .int_repr | .string_intercalate | .string_extract
+  | .string_replace | .strbuf_str => some .string
+  | .strbuf_of | .strbuf_push | .strbuf_append => some .strBuf
+  | .string_split_on => some (.list .string)
+  | .list_range => some (.list .nat)
+  | .string_find | .string_rev_find | .string_find_str => some (.option .nat)
+  | .index_zero | .index_add => some .index
+  | .n53_lit | .n53_of_nat | .n53_add | .n53_sub | .n53_mul | .n53_div
+  | .n53_mod | .n53_min | .n53_max | .i53_to_n53 => some (.bounded false)
+  | .i53_lit | .i53_of_int | .i53_of_nat | .i53_add | .i53_sub | .i53_mul
+  | .i53_div | .i53_mod | .i53_min | .i53_max | .i53_neg | .n53_to_i53 =>
     some (.bounded true)
   | _ => none
 
@@ -394,73 +388,73 @@ cases, which agree on every primitive the conformance suite covers. The
 constant-result primitives (`nat_add`, `string_split_on`, `uint*`, …) are
 `constPrimTy` above; the few Go-only ops (`go_value`, `go_err`, `array_to_list*`)
 are classified here all the same, and Rust never emits them. -/
-def primRule (op : String) : Option PrimRule :=
+def primRule (op : IR.Prim) : Option PrimRule :=
   match op with
   -- result is the type of an argument
-  | "panic" | "map_filter" | "set_filter" | "tmap_filter" | "tmap_set_filter" | "&lam" => some (.arg 1)
-  | "panic_unless" => some (.arg 2)
-  | "&keep"
-  | "array_to_list" | "list_reverse" | "list_erase_idx" | "array_set" | "array_push"
-  | "array_modify" | "array_own" | "array_push_owned" | "array_set_owned"
-  | "list_rev_own" | "list_unrev" | "array_freeze" | "consume_arg" | "consume_ret"
-  | "array_erase_idx_bang" | "array_extract" | "list_merge_sort" | "list_drop"
-  | "stack_push" | "stack_pop"
-  | "map_insert" | "map_insert_if_new" | "map_erase" | "map_alter" | "map_modify"
-  | "map_union" | "map_inter" | "map_diff" | "map_insert_many" | "set_insert_many"
-  | "tmap_insert" | "tmap_erase"
+  | .panic | .map_filter | .set_filter | (IR.Prim.tmap .filter) | (IR.Prim.tmap .set_filter) | .«&lam» => some (.arg 1)
+  | .panic_unless => some (.arg 2)
+  | .«&keep»
+  | .array_to_list | .list_reverse | .list_erase_idx | .array_set | .array_push
+  | .array_modify | .array_own | .array_push_owned | .array_set_owned
+  | .list_rev_own | .list_unrev | .array_freeze | .consume_arg | .consume_ret
+  | .array_erase_idx_bang | .array_extract | .list_merge_sort | .list_drop
+  | .stack_push | .stack_pop
+  | .map_insert | .map_insert_if_new | .map_erase | .map_alter | .map_modify
+  | .map_union | .map_inter | .map_diff | .map_insert_many | .set_insert_many
+  | (IR.Prim.tmap .insert) | (IR.Prim.tmap .erase)
   => some (.arg 0)
   -- result is an argument, or another when the first is not told (an empty,
   -- untyped literal tail or default)
-  | "list_foldl" | "list_foldr" | "array_foldl" | "tmap_foldl" | "tmap_set_foldl"
+  | .list_foldl | .list_foldr | .array_foldl | (IR.Prim.tmap .foldl) | (IR.Prim.tmap .set_foldl)
   => some (.argOrFnRet 1 0)
-  | "list_append" | "list_append_owned" | "list_filter" | "array_filter" | "list_take"
-  | "list_dropn" | "array_to_list_aux" => some (.argOrArg 1 0)
-  | "list_cons" => some (.cons 1 0)
-  | "option_get_d" => some (.argOrOptInner 1 0)
+  | .list_append | .list_append_owned | .list_filter | .array_filter | .list_take
+  | .list_dropn | .array_to_list_aux => some (.argOrArg 1 0)
+  | .list_cons => some (.cons 1 0)
+  | .option_get_d => some (.argOrOptInner 1 0)
   -- result is an element type (a list's or array's)
-  | "stack_top" | "stack_take" | "list_sum" | "list_at" | "array_get" | "array_get_d"
+  | .stack_top | .stack_take | .list_sum | .list_at | .array_get | .array_get_d
   => some (.elem 0)
-  | "list_head_d" => some (.elemOrArg 0 1)
-  | "list_get_bang" => some (.elem 1)
+  | .list_head_d => some (.elemOrArg 0 1)
+  | .list_get_bang => some (.elem 1)
   -- result is `option (elem i)`
-  | "list_head" | "list_last" => some (.optElem 0)
-  | "list_find" => some (.optElem 1)
+  | .list_head | .list_last => some (.optElem 0)
+  | .list_find => some (.optElem 1)
   -- result is a function's return, shaped
-  | "list_map" | "list_zip_with" | "list_map_idx" => some (.listFnRet 0)
-  | "option_map" => some (.optFnRet 0)
-  | "list_filter_map" => some (.listOptFnRet 0)
+  | .list_map | .list_zip_with | .list_map_idx => some (.listFnRet 0)
+  | .option_map => some (.optFnRet 0)
+  | .list_filter_map => some (.listOptFnRet 0)
   -- result is an argument, shaped
-  | "option_some" => some (.optArg 0)
-  | "list_replicate" => some (.listArg 1)
-  | "&try" => some (.optInner 0)
+  | .option_some => some (.optArg 0)
+  | .list_replicate => some (.listArg 1)
+  | .«&try» => some (.optInner 0)
   -- result is a pair of arguments or of their elements
-  | "prod_mk" => some (.prod 0 1)
-  | "list_zip" => some (.listProd 0 1)
-  | "list_zip_idx" => some (.listProdNatElem 0)
-  | "list_partition" => some (.prodArg 1)
-  | "prod_fst" => some (.fst 0)
-  | "prod_snd" => some (.snd 0)
+  | .prod_mk => some (.prod 0 1)
+  | .list_zip => some (.listProd 0 1)
+  | .list_zip_idx => some (.listProdNatElem 0)
+  | .list_partition => some (.prodArg 1)
+  | .prod_fst => some (.fst 0)
+  | .prod_snd => some (.snd 0)
   -- result is a map, list of one, or one of a map's key/value types
-  | "map_of_list" => some (.mapFromElem 0)
-  | "set_of_list" => some (.mapUnitElem 0)
-  | "map_keys" => some (.listMapKey 0)
-  | "map_to_list" => some (.listMapPairs 0)
-  | "map_values" => some (.listMapValue 0)
-  | "map_get" => some (.optMapValue 0)
-  | "map_get_present" | "map_get_d" => some (.mapValue 0)
-  | "tmap_of_list" => some (.tmapFromElem 1)
-  | "tmap_set_of_list" => some (.tmapUnitElem 1)
-  | "tmap_keys" => some (.listMapKey 0)
-  | "tmap_to_list" => some (.listMapPairs 0)
-  | "tmap_values" => some (.listMapValue 0)
-  | "tmap_get" => some (.optMapValue 0)
-  | "tmap_get_d" => some (.mapValue 0)
-  | "tmap_min_key" | "tmap_max_key" => some (.optMapKey 0)
+  | .map_of_list => some (.mapFromElem 0)
+  | .set_of_list => some (.mapUnitElem 0)
+  | .map_keys => some (.listMapKey 0)
+  | .map_to_list => some (.listMapPairs 0)
+  | .map_values => some (.listMapValue 0)
+  | .map_get => some (.optMapValue 0)
+  | .map_get_present | .map_get_d => some (.mapValue 0)
+  | (IR.Prim.tmap .of_list) => some (.tmapFromElem 1)
+  | (IR.Prim.tmap .set_of_list) => some (.tmapUnitElem 1)
+  | (IR.Prim.tmap .keys) => some (.listMapKey 0)
+  | (IR.Prim.tmap .to_list) => some (.listMapPairs 0)
+  | (IR.Prim.tmap .values) => some (.listMapValue 0)
+  | (IR.Prim.tmap .get) => some (.optMapValue 0)
+  | (IR.Prim.tmap .get_d) => some (.mapValue 0)
+  | (IR.Prim.tmap .min_key) | (IR.Prim.tmap .max_key) => some (.optMapKey 0)
   -- Go-only results
-  | "go_value" => some (.optOrExceptInner 0)
-  | "go_err" => some (.exceptErr 0)
+  | .go_value => some (.optOrExceptInner 0)
+  | .go_err => some (.exceptErr 0)
   -- always `none`
-  | "list_nil" | "array_empty" | "map_empty" | "tmap_empty" | "option_none" | "except_ok" | "except_error"
+  | .list_nil | .array_empty | .map_empty | (IR.Prim.tmap .empty) | .option_none | .except_ok | .except_error
   => some .none
   | _ => none
 

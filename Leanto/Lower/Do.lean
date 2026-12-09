@@ -651,9 +651,9 @@ private def lowerCasesOnWith (h : DoHooks) (c : Name) (args : Array Expr)
           let vnm ← bindVar x.fvarId! nm .nat
           let body ← dropIh (b.instantiate1 x) 1 extra
           let rest ← cont body
-          pure (.let_ vnm .nat (.prim "nat_sub" [scV, .lit (.nat 1)]) :: rest)
+          pure (.let_ vnm .nat (.prim .nat_sub [scV, .lit (.nat 1)]) :: rest)
       | _ => cont (← dropIh (mkApp sArm (.lit (.natVal 0))) 1 extra)
-    return pre ++ [.if_ (.prim "nat_eq" [scV, .lit (.nat 0)]) zS sS]
+    return pre ++ [.if_ (.prim .nat_eq [scV, .lit (.nat 0)]) zS sS]
   | ``Option =>
     let aTyExpr := args[0]!
     let aTy ← ty aTyExpr
@@ -685,7 +685,7 @@ private def lowerCasesOnWith (h : DoHooks) (c : Name) (args : Array Expr)
     let (scrut, alts, extra) := splitArgs 2 1
     let (pre, scV) ← h.lowerVal scrut
     let (anm, bnm, bodyS) ← peelTwo alts[0]! aTyExpr aTy bTyExpr bTy 0 extra
-    return pre ++ [.let_ anm aTy (.prim "prod_fst" [scV]), .let_ bnm bTy (.prim "prod_snd" [scV])] ++ bodyS
+    return pre ++ [.let_ anm aTy (.prim .prod_fst [scV]), .let_ bnm bTy (.prim .prod_snd [scV])] ++ bodyS
   | ``Decidable | ``Subtype | ``Fin | ``Array | ``Vector =>
     let numP := if indName == ``Decidable || indName == ``Fin || indName == ``Array then 1 else 2
     let (scrut, alts, extra) := splitArgs numP 1
@@ -796,17 +796,17 @@ partial def lowerDoExpr (h : DoHooks) (dm : DoMonad) (jp : Option JpTarget) (e :
       return pre ++ [.if_ cond tS fS]
     if let some evExpr := unwrapThrow? dm e then
       let (pre, ev) ← h.lowerVal evExpr
-      return pre ++ deliver dest (.prim "except_error" [ev])
+      return pre ++ deliver dest (.prim .except_error [ev])
     if isOptionNone dm e then
-      return deliver dest (.prim "option_none" [])
+      return deliver dest (.prim .option_none [])
     if let some vExpr := unwrapPure? dm e then
       let (pre, v) ← h.lowerVal vExpr
       match dm with
       | .id => return pre ++ deliver dest v
-      | .except _ => return pre ++ deliver dest (.prim "except_ok" [v])
+      | .except _ => return pre ++ deliver dest (.prim .except_ok [v])
       | .option =>
         let boxed ← try pure (← tyOfExpr vExpr).nullable catch _ => pure false
-        return pre ++ deliver dest (.prim (if boxed then "option_some_boxed" else "option_some") [v])
+        return pre ++ deliver dest (.prim (if boxed then .option_some_boxed else .option_some) [v])
     if c == ``Bind.bind && args.size == 6 then
       if let some dm' ← detectMonad args[0]! then
         return ← lowerBindWith h dm' jp args[2]! args[4]! args[5]! dest
@@ -854,9 +854,9 @@ partial def lowerBindWith (h : DoHooks) (dm : DoMonad) (jp : Option JpTarget)
   -- Direct `throw` / `none`: short-circuit without lowering `cont`
   if let some evExpr := unwrapThrow? dm maN then
     let (pre, ev) ← h.lowerVal evExpr
-    return pre ++ deliver dest (.prim "except_error" [ev])
+    return pre ++ deliver dest (.prim .except_error [ev])
   if isOptionNone dm maN then
-    return deliver dest (.prim "option_none" [])
+    return deliver dest (.prim .option_none [])
   let irATy ← ty aTy
   let (xName, bodyFn) : Name × (Expr → Expr) := match cont.consumeMData with
     | .lam nm _ b _ => (nm, fun x => b.instantiate1 x)
@@ -875,10 +875,10 @@ partial def lowerBindWith (h : DoHooks) (dm : DoMonad) (jp : Option JpTarget)
     match dm with
     | .id => lowerDoExpr h dm none maN (.bind xnm irATy kStmts)
     | .except errTy =>
-      let errExit (ev : Leanto.IR.Expr) := deliver dest (.prim "except_error" [ev])
+      let errExit (ev : Leanto.IR.Expr) := deliver dest (.prim .except_error [ev])
       lowerDoExpr h dm none maN (.bindExcept xnm irATy errTy kStmts errExit)
     | .option =>
-      let noneExit := deliver dest (.prim "option_none" [])
+      let noneExit := deliver dest (.prim .option_none [])
       lowerDoExpr h dm none maN (.bindOption xnm irATy kStmts noneExit)
 
 partial def lowerSeqRightWith (h : DoHooks) (dm : DoMonad) (jp : Option JpTarget)
@@ -886,9 +886,9 @@ partial def lowerSeqRightWith (h : DoHooks) (dm : DoMonad) (jp : Option JpTarget
   let maN ← h.normHead ma
   if let some evExpr := unwrapThrow? dm maN then
     let (pre, ev) ← h.lowerVal evExpr
-    return pre ++ deliver dest (.prim "except_error" [ev])
+    return pre ++ deliver dest (.prim .except_error [ev])
   if isOptionNone dm maN then
-    return deliver dest (.prim "option_none" [])
+    return deliver dest (.prim .option_none [])
   let mb := match mbThunk.consumeMData with
     | .lam _ _ b _ => (b.instantiate1 (.const ``Unit.unit [])).headBeta
     | _ => (mkApp mbThunk (.const ``Unit.unit [])).headBeta
@@ -903,10 +903,10 @@ partial def lowerSeqRightWith (h : DoHooks) (dm : DoMonad) (jp : Option JpTarget
   match dm with
   | .id => lowerDoExpr h dm none maN (.bind xnm irATy kStmts)
   | .except errTy =>
-    let errExit (ev : Leanto.IR.Expr) := deliver dest (.prim "except_error" [ev])
+    let errExit (ev : Leanto.IR.Expr) := deliver dest (.prim .except_error [ev])
     lowerDoExpr h dm none maN (.bindExcept xnm irATy errTy kStmts errExit)
   | .option =>
-    let noneExit := deliver dest (.prim "option_none" [])
+    let noneExit := deliver dest (.prim .option_none [])
     lowerDoExpr h dm none maN (.bindOption xnm irATy kStmts noneExit)
 
 /-- Lower `Bind.bind` in `Id` or `Except`. -/
@@ -944,13 +944,13 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
             let xv ← fresh `_xs (isTemp := false)
             pure ([Stmt.let_ xv xsTy xsV], xv, [])
         let inits := xsBind ++ [
-          .var_ idxVar .index (.prim "index_zero" []),
+          .var_ idxVar .index (.prim .index_zero []),
           .var_ stVar stTy initV
         ]
-        let done := .prim "list_done" [.var xsName, .var idxVar]
+        let done := .prim .list_done [.var xsName, .var idxVar]
         let step := [
-          .let_ elemVar elemTy (.prim "list_at" [.var xsName, .var idxVar]),
-          .assign [(idxVar, .prim "index_add" [.var idxVar, .lit (.nat 1)])]
+          .let_ elemVar elemTy (.prim .list_at [.var xsName, .var idxVar]),
+          .assign [(idxVar, .prim .index_add [.var idxVar, .lit (.nat 1)])]
         ]
         pure (preXs, inits, done, step, xsExtra)
       | .range startExpr stopExpr stepExpr inclusive stepAlwaysPos =>
@@ -971,17 +971,17 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
         let isPosLit := stepAlwaysPos || match stepV with
           | .lit (.nat k) => k > 0
           | _ => false
-        let cmp := if inclusive then "nat_lt" else "nat_le"
+        let cmp := if inclusive then .nat_lt else .nat_le
         let boundCond := Leanto.IR.Expr.prim cmp [stopE, .var idxVar]
         let done := if isPosLit then boundCond
-          else .prim "bool_or" [.prim "nat_eq" [stepE, .lit (.nat 0)], boundCond]
+          else .prim .bool_or [.prim .nat_eq [stepE, .lit (.nat 0)], boundCond]
         let inits := stopBind ++ stepBind ++ [
           .var_ idxVar .nat startV,
           .var_ stVar stTy initV
         ]
         let step := [
           .let_ elemVar .nat (.var idxVar),
-          .assign [(idxVar, .prim "nat_add" [.var idxVar, stepE])]
+          .assign [(idxVar, .prim .nat_add [.var idxVar, stepE])]
         ]
         pure (preStart ++ preStop ++ preStep, inits, done, step, varNat startV ++ varNat stopV ++ varNat stepV)
       | .rangeStruct rangeExpr =>
@@ -1000,13 +1000,13 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
           .var_ idxVar .nat (.field rE "start"),
           .var_ stVar stTy initV
         ]
-        let done := .prim "bool_or" [
-          .prim "nat_eq" [.var stepVar, .lit (.nat 0)],
-          .prim "nat_le" [.var stopVar, .var idxVar]
+        let done := .prim .bool_or [
+          .prim .nat_eq [.var stepVar, .lit (.nat 0)],
+          .prim .nat_le [.var stopVar, .var idxVar]
         ]
         let step := [
           .let_ elemVar .nat (.var idxVar),
-          .assign [(idxVar, .prim "nat_add" [.var idxVar, .var stepVar])]
+          .assign [(idxVar, .prim .nat_add [.var idxVar, .var stepVar])]
         ]
         pure (preR, inits, done, step, rExtra)
       | .prangeStruct rangeExpr hasLower lowerOpen inclusive =>
@@ -1020,32 +1020,32 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
         let stopVar ← fresh `_stop (isTemp := false)
         let startE : Leanto.IR.Expr :=
           if !hasLower then .lit (.nat 0)
-          else if lowerOpen then .prim "nat_add" [.field rE "lower", .lit (.nat 1)]
+          else if lowerOpen then .prim .nat_add [.field rE "lower", .lit (.nat 1)]
           else .field rE "lower"
         let inits := rBind ++ [
           .let_ stopVar .nat (.field rE "upper"),
           .var_ idxVar .nat startE,
           .var_ stVar stTy initV
         ]
-        let cmp := if inclusive then "nat_lt" else "nat_le"
+        let cmp := if inclusive then .nat_lt else .nat_le
         let done := .prim cmp [.var stopVar, .var idxVar]
         let step := [
           .let_ elemVar .nat (.var idxVar),
-          .assign [(idxVar, .prim "nat_add" [.var idxVar, .lit (.nat 1)])]
+          .assign [(idxVar, .prim .nat_add [.var idxVar, .lit (.nat 1)])]
         ]
         pure (preR, inits, done, step, rExtra)
     let tempsNow := (← get).temps
     let simplifyKnownOptMatch (optVal : Leanto.IR.Expr) (innerTy : Ty) (arms : List Arm)
         (d : Option (List Stmt)) : Option (List Stmt) :=
       match optVal with
-      | .prim "option_some" [v] | .prim "option_some_boxed" [v] =>
+      | .prim .option_some [v] | .prim .option_some_boxed [v] =>
         match arms.find? (fun | .mk "some" _ _ => true | _ => false) with
         | some (.mk _ bs ab) =>
           match bs.lookup "val" with
           | some bn => some (.let_ bn innerTy v :: ab)
           | none => some ab
         | none => d
-      | .prim "option_none" [] =>
+      | .prim .option_none [] =>
         match arms.find? (fun | .mk "none" _ _ => true | _ => false) with
         | some (.mk _ _ ab) => some ab
         | none => d
@@ -1059,9 +1059,9 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
             (freeVarsBlock bnd {} ab).contains x) &&
         !(d.map (fun db => (freeVarsBlock {} {} db).contains x)).getD false
       match val, k with
-      | .prim "prod_mk" [a, _], [.match_ (.prim "prod_fst" [.var n']) (.option innerTy) arms d] =>
+      | .prim .prod_mk [a, _], [.match_ (.prim .prod_fst [.var n']) (.option innerTy) arms d] =>
         if n' == n && notFree n arms d then simplifyKnownOptMatch a innerTy arms d else none
-      | .prim "prod_mk" [a, _], [.let_ f _ (.prim "prod_fst" [.var n']), .match_ (.var f') (.option innerTy) arms d] =>
+      | .prim .prod_mk [a, _], [.let_ f _ (.prim .prod_fst [.var n']), .match_ (.var f') (.option innerTy) arms d] =>
         if n' == n && f' == f && notFree n arms d && notFree f arms d then
           simplifyKnownOptMatch a innerTy arms d
         else none
@@ -1074,8 +1074,8 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
         simplified
       else match k' with
       | [.return_ (.var n')] => if n == n' then [.return_ val] else .let_ n t val :: k'
-      | [.return_ (.prim "except_ok" [.var n'])] =>
-        if n == n' then [.return_ (.prim "except_ok" [val])] else .let_ n t val :: k'
+      | [.return_ (.prim .except_ok [.var n'])] =>
+        if n == n' then [.return_ (.prim .except_ok [val])] else .let_ n t val :: k'
       | _ =>
         match val with
         | .var _ =>
@@ -1083,19 +1083,19 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
             Leanto.IR.substBlock {} (({} : Std.HashMap String Leanto.IR.Expr).insert n val) k'
           else .let_ n t val :: k'
         | _ => .let_ n t val :: k'
-    let someOp := if stTy.nullable then "option_some_boxed" else "option_some"
+    let someOp := if stTy.nullable then .option_some_boxed else .option_some
     let finishLoop (finalExpr : Leanto.IR.Expr) : List Stmt :=
       match dm, dest with
       | .id, .bind n t k => cleanBindExit n t k finalExpr
       | .except _, .bindExcept n okTy _ k _ => cleanBindExit n okTy k finalExpr
       | .option, .bindOption n valTy k _ => cleanBindExit n valTy k finalExpr
       | .id, _ => deliver dest finalExpr
-      | .except _, _ => deliver dest (.prim "except_ok" [finalExpr])
+      | .except _, _ => deliver dest (.prim .except_ok [finalExpr])
       | .option, _ => deliver dest (.prim someOp [finalExpr])
     let errLoop (ev : Leanto.IR.Expr) : List Stmt :=
       match dm with
-      | .option => deliver dest (.prim "option_none" [])
-      | _ => deliver dest (.prim "except_error" [ev])
+      | .option => deliver dest (.prim .option_none [])
+      | _ => deliver dest (.prim .except_error [ev])
     -- Inline the loop directly only when every exit of `dest` returns (never
     -- falls through or continues an outer loop), and avoid duplicating a large
     -- continuation (such as a second loop) across multiple `break` exits.
@@ -1121,9 +1121,9 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
         let nextIdx ← fresh `_iNext (isTemp := false)
         let loopFnRet := match dm with | .id => stTy | .except e => .except e stTy | .option => .option stTy
         let onDoneR (f : Leanto.IR.Expr) : List Stmt :=
-          [.return_ (match dm with | .id => f | .except _ => .prim "except_ok" [f] | .option => .prim someOp [f])]
+          [.return_ (match dm with | .id => f | .except _ => .prim .except_ok [f] | .option => .prim someOp [f])]
         let onErrR (e : Leanto.IR.Expr) : List Stmt :=
-          [.return_ (match dm with | .option => .prim "option_none" [] | _ => .prim "except_error" [e])]
+          [.return_ (match dm with | .option => .prim .option_none [] | _ => .prim .except_error [e])]
         let stepStmts ← lowerForInStep h dm stTy stVar none stepBody onDoneR onErrR
         let fnSt ← get
         let mut nameTys : Std.HashMap String Ty := fnSt.names.fold (init := {}) fun m id nm =>
@@ -1152,9 +1152,9 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
         if allTyped then
           if let some recStep := yieldToTailCall stVar mkRecCall stepStmts then
             let rawRecBody : List Stmt := [
-              .if_ (.prim "list_done" [.var xsParam, .var idxVar]) (onDoneR (.var stVar)) (
-                [ .let_ elemVar elemTy (.prim "list_at" [.var xsParam, .var idxVar]),
-                  .let_ nextIdx .index (.prim "index_add" [.var idxVar, .lit (.nat 1)]) ] ++ recStep
+              .if_ (.prim .list_done [.var xsParam, .var idxVar]) (onDoneR (.var stVar)) (
+                [ .let_ elemVar elemTy (.prim .list_at [.var xsParam, .var idxVar]),
+                  .let_ nextIdx .index (.prim .index_add [.var idxVar, .lit (.nat 1)]) ] ++ recStep
               )
             ]
             let recBody := Leanto.IR.inlineTemps fnSt.temps
@@ -1179,13 +1179,13 @@ partial def lowerForIn (h : DoHooks) (dm : DoMonad) (elemTyExpr stTyExpr xsExpr 
                 plain := s.plain.insert helperName (recBody, helperTys)
               }
               let callExpr := Leanto.IR.Expr.call helperName
-                ([xsV, .prim "index_zero" [], initV] ++ extraParams.map fun (v, _) => .var v)
+                ([xsV, .prim .index_zero [], initV] ++ extraParams.map fun (v, _) => .var v)
               return preXs ++ preInit ++ deliver dest callExpr
     if !canInline then
       let loopFnRet := match dm with | .id => stTy | .except e => .except e stTy | .option => .option stTy
       let innerStmts ← mkLoopBody
-        (fun f => [.return_ (match dm with | .id => f | .except _ => .prim "except_ok" [f] | .option => .prim someOp [f])])
-        (fun e => [.return_ (match dm with | .option => .prim "option_none" [] | _ => .prim "except_error" [e])])
+        (fun f => [.return_ (match dm with | .id => f | .except _ => .prim .except_ok [f] | .option => .prim someOp [f])])
+        (fun e => [.return_ (match dm with | .option => .prim .option_none [] | _ => .prim .except_error [e])])
       let rawLoopBody := collInits ++ [.loop innerStmts]
       let fnSt ← get
       let helperBody := Leanto.IR.inlineTemps fnSt.temps
