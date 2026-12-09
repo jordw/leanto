@@ -1,8 +1,10 @@
 # Informational: does leanto still build on the newest stable Lean release?
 # leanto supports exactly one Lean version per release (the one in
-# lean-toolchain; CONTRIBUTING.md, "Lean versions") because it reads Lean
-# compiler internals. This weekly job tries the newest stable Lean in a
-# throwaway checkout, so a break is known before anyone asks for the upgrade.
+# lean-toolchain; CONTRIBUTING.md, "Lean versions"), because the .olean files
+# and the standard library's definitions change between Lean releases. Its
+# frontend uses only Lean's public Meta and Expr API. This weekly job tries
+# the newest stable Lean in a throwaway checkout, so a break is known before
+# anyone asks for the upgrade.
 # A red run here means "porting to Lean <tag> needs work", not that main is
 # broken; it is not a required check.
 name: lean-latest (informational)

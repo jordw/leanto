@@ -35,3 +35,6 @@ __pycache__/
 # audit probes: regenerate with each audit/<lang> script
 /audit/*/gen/
 /audit/ts/probe/out/
+
+# local scratch space (never committed)
+/.scratch/

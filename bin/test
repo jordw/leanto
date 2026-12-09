@@ -54,6 +54,14 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
+# no two tracked paths may differ only in case (a macOS clone keeps one of
+# them): instant, before anything builds. test.yml runs the same check.
+clash="$(git ls-files | sort -f | uniq -di)"
+if [ -n "$clash" ]; then
+  echo "bin/test: tracked paths differ only in case (one file on macOS and Windows):" >&2
+  echo "$clash" | sed 's/^/  /' >&2; exit 1
+fi
+
 # the lanes a stamp needs (bin/stamp lanes), the longest first, so the
 # slowest lane starts first
 all="$("$root/bin/stamp" lanes | sed 's/\bbuild\b//')"
