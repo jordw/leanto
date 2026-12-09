@@ -7,6 +7,38 @@ written: before 2026-11-28 the test inputs (Spike, Lib, Classes, Numbers,
 Collections, Regress, Edge, EdgeClosures, Unsupported) lived in `Examples/`
 and the explorer in `Explore/` (`lake exe explore`); see the "Layout" entry.
 
+- **`--leanto-path` writes a path relative to the lakefile (2026-12-09).**
+  The checkout path was written verbatim, so a project set up from a local
+  checkout built only where that absolute path existed. Lake resolves a
+  relative `path = "…"` in `[[require]]` from the lakefile's own directory,
+  whatever the working directory: checked with a two-package probe outside
+  the repository (`app/logic` requiring `../../dep`; `lake update`, `lake
+  build Logic`, and `lake -d app/logic build Logic` from the parent all
+  succeed, and `Logic` evaluates `Dep`'s definition). So init writes the
+  relative path (`../../leanto` for a checkout beside the project), and warns
+  from both `leanto init` and init.sh about any absolute path in a lakefile
+  (for example one an earlier run wrote). A lakefile that already requires
+  leanto is never rewritten. On POSIX every checkout can be expressed
+  relative to the lakefile, so an absolute path is written only by hand or
+  by an older run. init.sh also resolved a relative `--leanto-path` against
+  `logic/` rather than the directory the user ran it in; it is absolute
+  before `leanto init` runs now. Tests: `tests/init/path.sh`. Not verified:
+  Windows drive letters (no relative form across drives), and a checkout
+  that reaches the host through a symlink in one component only (both paths
+  are resolved physically before the relative one is computed).
+
+- **Constants are functions in all six languages, computed at each call
+  (2026-12-09).** Generated `Fixtures.Lib`'s `three : Nat := adder 1 2`:
+  TypeScript `export function three(): bigint`, Python `def three() -> int`,
+  Go `func Three() rt.Nat`, Java `public static BigInteger three()`, Rust
+  `pub fn three() -> Nat`, and Ruby a `module_function` method `three` (called
+  `Fixtures::Lib.three`, no parentheses). Each body rebuilds the value with
+  the call to `adder` on every call. Ruby memoizes a zero-argument definition
+  only when host code does not call it (`Leanto/Backend/Ruby.lean`, `memo`),
+  so no host-callable constant is cached in any language. The committed ABI
+  snapshots (`tests/abi/`) have no constant, so this was read from generated
+  code. The call forms are in [guide.md](guide.md#constants).
+
 - **Types with no constructors generated invalid code (2026-12-09).**
   `@[leanto] inductive Never : Type where` (and `Empty`, `PEmpty`, or a
   type that only appears inside another one: `Option Never` in a field,

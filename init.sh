@@ -12,7 +12,9 @@
 #      only) and generates (see its --help).
 # Its own options: --yes (install elan without asking), --dir <dir> (default
 # logic), --ref <tag|branch|commit> (leanto's version), --leanto-path <dir> (a
-# local checkout instead), --force (replace these two files if they differ).
+# local checkout instead: its path in lakefile.toml is relative to the file, so
+# it builds wherever that layout exists; an absolute one draws a warning),
+# --force (replace these two files if they differ).
 set -eu
 ref=v0.5.0                          # the release this script belongs to
 toolchain=leanprover/lean4:v4.36.0  # the Lean version that release supports
@@ -25,6 +27,35 @@ for a in "$@"; do
   prev=$a
 done
 die() { echo "init.sh: $*" >&2; exit 1; }
+if [ -n "$path" ]; then
+  # absolute (pwd -P), as the directory the user named: leanto init runs in
+  # $dir, so the value is made absolute here, in its arguments too
+  abs=$(cd "$path" 2>/dev/null && pwd -P) || die "--leanto-path $path: no such directory"
+  path=$abs
+  n=$#; i=0
+  while [ "$i" -lt "$n" ]; do
+    i=$((i + 1)); a=$1; shift
+    if [ "$a" = --leanto-path ]; then
+      set -- "$@" "$a" "$abs"; i=$((i + 1)); shift
+    else set -- "$@" "$a"; fi
+  done
+fi
+# the path from directory $1 to $2 (both absolute): ../../leanto. leanto init
+# writes the same text (Leanto/Scaffold.lean, relativePath; tests/init/path.sh)
+relpath() {
+  awk -v from="$1" -v to="$2" 'function comps(s, arr,   parts, n, i, k) {
+      n = split(s, parts, "/"); k = 0
+      for (i = 1; i <= n; i++) if (parts[i] != "") arr[++k] = parts[i]
+      return k }
+    BEGIN {
+      nf = comps(from, f); nt = comps(to, t)
+      k = 0; while (k < nf && k < nt && f[k + 1] == t[k + 1]) k++
+      out = ""
+      for (i = k + 1; i <= nf; i++) out = out "../"
+      for (i = k + 1; i <= nt; i++) out = out t[i] "/"
+      sub(/\/$/, "", out); if (out == "") out = "."
+      print out }'
+}
 
 # 1. elan
 PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
@@ -49,7 +80,7 @@ mkdir -p "$dir"
 url=${LEANTO_GIT_URL:-https://github.com/jordw/leanto.git}
 # the [[require]]'s source (leanto init writes the same text)
 require_src() {
-  if [ -n "$path" ]; then echo "path = \"$path\""; return; fi
+  if [ -n "$path" ]; then echo "path = \"$(relpath "$(cd "$dir" && pwd -P)" "$path")\""; return; fi
   # a branch moves: require the commit it names now
   sha=$(git ls-remote "$url" "refs/heads/$ref" 2>/dev/null | cut -f1) || sha=
   if [ ${#sha} = 40 ] && [ ${#ref} != 40 ]; then
@@ -70,6 +101,12 @@ if [ ! -f "$dir/lakefile.toml" ] || ! grep -q '^name = "leanto"' "$dir/lakefile.
   src=$(require_src)
   printf 'name = "%s"\n\n[[require]]\nname = "leanto"\n%s\n' "$pkg" "$src" > "$dir/lakefile.toml"
 fi
+# a lakefile that requires leanto from an absolute path (this run's, or an
+# earlier one) builds on this machine only (leanto init warns the same way)
+lfpath=$(awk '/^[ \t]*name = "leanto"[ \t]*$/ { f = 1; next }
+  /^[ \t]*\[/ { f = 0 }
+  f && /^[ \t]*path = "/ { sub(/^[ \t]*path = "/, ""); sub(/"[ \t]*$/, ""); print; exit }' "$dir/lakefile.toml")
+case "$lfpath" in /*) echo "init.sh: warning: lakefile.toml requires leanto from $lfpath (an absolute path of this machine): other machines and CI cannot build it; commit a git \`rev\` instead" >&2 ;; esac
 
 # 3. the rest, in Lean (the first run downloads Lean and builds leanto: a few minutes)
 cd "$dir"
