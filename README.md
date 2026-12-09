@@ -15,7 +15,7 @@ leanto turns that Lean into readable source code in your app's language.
 The generated code gives the same results as the Lean it came from, your
 app calls it like any other function, and Lean isn't needed at runtime.
 
-## Why you might want this
+## Features
 
 - **One definition, every language.** Front end and back end run code
   generated from the same Lean, so they can't disagree.
