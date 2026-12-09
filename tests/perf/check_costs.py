@@ -20,6 +20,56 @@ UINT_OPS = {"add", "sub", "mul", "div", "mod", "and", "or", "xor", "shl", "shr",
 # strings the patterns above find that are not primitives: `Ordering`'s
 # constructors (`orderingTests`, Leanto/Lower/)
 NOT_PRIMS = {"gt"}
+# Marker ops: the compiler introduces each as a placeholder and erases it before
+# any printer runs, or (Rust) the Rust printer introduces it and prints it as
+# code, never as its name. Proved by the code cited and by grepping the generated
+# trees (tests/*/gen) for the name: no occurrence. Exempt; anything else still fails.
+INTERNAL = {
+    "&keep": "Rust printer marker: Rust.lean introduces it, prints it as a clone or borrow",
+    "&lam": "Rust printer marker: Rust.lean introduces it, prints it as an Arc closure",
+    "&try": "Rust printer marker: Rust.lean prints it as `?` (its own arm)",
+    "__own?": "Own placeholder: Own.lean resolveE replaces it by its argument or array_own",
+    "__freeze?": "Own placeholder: Own.lean resolveE replaces it by its argument or a freeze",
+    "__fz": "Own placeholder argument of __freeze?: only read by resolveE, never printed",
+    "__adopt": "Own placeholder let: Own.lean resolveB turns it into an assign or drops it",
+    "unwind·": "Unrecurse placeholder return: atBases replaces it with the base value",
+}
+
+
+def prim_names() -> set[str]:
+    """Every primitive name Leanto/IR/Prim.lean defines: the constructors of
+    `Prim`, and `float_<op>` / `tmap_<op>` for the FloatPrim / TmapPrim
+    sub-inductives (the uint/sint families are not listed)."""
+    text = (ROOT / "Leanto/IR/Prim.lean").read_text()
+    names: set[str] = set()
+    for ind, prefix in (("inductive FloatPrim where", "float_"), ("inductive TmapPrim where", "tmap_"),
+                        ("inductive Prim where", "")):
+        body = text.split(ind, 1)[1].split("deriving", 1)[0]
+        for m in re.finditer(r"^  \| («[^»]+»|[A-Za-z_][\w]*)\s*$", body, re.M):
+            names.add(prefix + m.group(1).strip("«»"))
+        if ind.endswith("Prim where") and prefix == "":
+            # the Prim body continues past the families' own inductives
+            pass
+    return names
+
+
+def ctor_uses(text: str, names: set[str]) -> set[str]:
+    """Primitive names a Lean file spells as constructors: `.nat_add`,
+    `Prim.float .add`, `.tmap .get`, `.«&lam»`."""
+    out: set[str] = set()
+    for m in re.finditer(r"(?<![\w.])\.(«[^»]+»|[A-Za-z_][\w?·']*)", text):
+        n = m.group(1).strip("«»")
+        if n in names:
+            out.add(n)
+    for m in re.finditer(r"\b(?:IR\.)?Prim\.(float|tmap)\s+\.([A-Za-z_][\w?']*)", text):
+        n = f"{m.group(1)}_{m.group(2)}"
+        if n in names:
+            out.add(n)
+    for m in re.finditer(r"(?<![\w.])\.(float|tmap)\s+\.([A-Za-z_][\w?']*)", text):
+        n = f"{m.group(1)}_{m.group(2)}"
+        if n in names:
+            out.add(n)
+    return out
 
 
 def produced() -> dict[str, str]:
@@ -28,21 +78,30 @@ def produced() -> dict[str, str]:
     for f in [ROOT / "Leanto/Lower.lean", *sorted((ROOT / "Leanto/Lower").glob("*.lean"))]:
         for m in re.finditer(r"\(``?[\w.!?'₀]+(?:\s*\+\+[^,]*)?, \"([a-z][a-z0-9_]*)\"", f.read_text()):
             out.setdefault(m.group(1), f"{f.relative_to(ROOT)} (table)")
+    names = prim_names()
     for f in sorted((ROOT / "Leanto").rglob("*.lean")):
-        for m in re.finditer(r"prim \"([a-z][a-z0-9_]*)\"", f.read_text()):
+        if f.name == "Prim.lean":
+            continue
+        text = f.read_text()
+        for m in re.finditer(r"prim \"([a-z][a-z0-9_]*)\"", text):
             out.setdefault(m.group(1), str(f.relative_to(ROOT)))
+        for n in ctor_uses(text, names):
+            out.setdefault(n, str(f.relative_to(ROOT)))
     return out
 
 
 def handled() -> dict[str, str]:
     """Primitive names a printer matches on, with where."""
     out: dict[str, str] = {}
+    names = prim_names()
     for b in BACKENDS:
         f = ROOT / f"Leanto/Backend/{b}.lean"
         text = f.read_text()
         for pat in (r"\|\s*\"([a-z][a-z0-9_]*)\"", r"\(\"([a-z][a-z0-9_]*)\",\s*\""):
             for m in re.finditer(pat, text):
                 out.setdefault(m.group(1), str(f.relative_to(ROOT)))
+        for n in ctor_uses(text, names):
+            out.setdefault(n, str(f.relative_to(ROOT)))
     return out
 
 
@@ -57,7 +116,7 @@ def main() -> int:
             covered[p] = r.line
     found = produced() | handled()
     for name, where in sorted(found.items()):
-        if name in covered or name in NOT_PRIMS:
+        if name in covered or name in NOT_PRIMS or name in INTERNAL:
             continue
         if name in UINT_OPS and f"uint8_{name}" in covered:
             continue
