@@ -392,9 +392,9 @@ private def classifyCollection (h : DoHooks) (xsExpr : Expr) (elemTy : Ty) : FnM
     let lst := mkAppN (mkConst ``Std.TreeSet.toList collTy.getAppFn.constLevels!) (as ++ #[xsN])
     return .seq (.list elemTy) lst
   if collTy.isAppOf ``Std.HashMap || collTy.isAppOf ``Std.DHashMap then
-    throwError "`for` over `Std.HashMap` is not supported: iteration order depends on Lean's hash table layout, which is not reproduced by generated code. Iterate over a list of the keys instead"
+    throwError "`for` over `Std.HashMap` is not supported: iteration order depends on Lean's hash table layout, which is not reproduced by generated code. Change the map's type to `Std.TreeMap K V`, which loops over its entries in key order in every language (`insert`, `get?`, `getD`, `contains` and `erase` keep their names; write `getD` for `m[k]!`, which `Std.TreeMap` does not have yet). Its keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`; for other keys (pairs, structures, enums), keep a list of the keys alongside the map instead"
   if collTy.isAppOf ``Std.HashSet then
-    throwError "`for` over `Std.HashSet` is not supported: iteration order depends on Lean's hash table layout, which is not reproduced by generated code. Keep a list of the elements alongside the set instead"
+    throwError "`for` over `Std.HashSet` is not supported: iteration order depends on Lean's hash table layout, which is not reproduced by generated code. Change the set's type to `Std.TreeSet K`, which loops over its elements in key order in every language (`insert`, `contains`, `erase` and `size` keep their names). Its elements must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`; for other elements (pairs, structures, enums), keep a list of the elements alongside the set instead"
   -- Supported sequence types
   if collTy.isAppOf ``Array || collTy.isAppOf ``Vector || collTy.isConstOf ``ByteArray then
     return .seq (.array elemTy) xsN

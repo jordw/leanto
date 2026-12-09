@@ -1351,8 +1351,8 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
   if (`Std.HashSet).isPrefixOf c then
     if setOrdered.contains c then
       if (← read).inDo then
-        throwError "`{c}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead"
-      throwError "`{c}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Keep a list of the elements alongside the set instead, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)"
+        throwError "`{c}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Use `Std.TreeSet` instead, whose `toList` lists the elements in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or keep a list of the elements alongside the set"
+      throwError "`{c}` is not supported: its result depends on the order of the set's elements, which comes from Lean's hash table layout. Use `Std.TreeSet` instead, whose `toList` lists the elements in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or keep a list of the elements alongside the set, or only use the list in ways that ignore its order (`HashSet.ofList (s.toList.map f)`, `length`, `any`, `all`, `contains`)"
     throwError "`{c}` has no native mapping yet; supported on `Std.HashSet`: `insert`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `emptyWithCapacity`/`\{}`, `∪`, `∩`, `\\`, `filter`, `all`, `any`, `==`, `ofList`, `ofArray`, `insertMany`"
   -- `Std.HashMap` rejections
   if (`Std.HashMap).isPrefixOf c || (`Std.DHashMap).isPrefixOf c then
@@ -1362,8 +1362,8 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
         throwError "`{c}` on keys of type `{← ppExpr k}` is not supported yet: generated maps compare keys by value, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool`, `UIntN`, or pairs, structures and enums of those"
     if mapOrdered.contains c then
       if (← read).inDo then
-        throwError "`{c}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Keep a list of the keys alongside the map or set instead"
-      throwError "`{c}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Iterate over a list of the keys instead (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)"
+        throwError "`{c}` is not supported: its result depends on the order of the entries, which comes from Lean's hash table layout (not reproduced by the generated code). Use `Std.TreeMap` instead, whose `toList` lists the entries in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or keep a list of the keys alongside the map"
+      throwError "`{c}` is not supported: its result depends on the order of the map's entries, which comes from Lean's hash table layout. Use `Std.TreeMap` instead, whose `toList` lists the entries in key order (keys `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN`), or iterate over a list of the keys (e.g. `peers.map (m.getD · d)`), or only use the list in ways that ignore its order (`HashSet.ofList (m.keys.map f)`, `length`, `any`, `all`, `contains`)"
     throwError "`{c}` has no native mapping yet; supported on `Std.HashMap`: `insert`, `get?`/`m[k]?`, `getD`, `contains`/`∈`, `erase`, `size`, `isEmpty`, `insertIfNew`, `alter` and `modify` (outside `do` blocks), `∪`, `∩`, `\\`, `filter`, `all`, `any`, `ofList`, `ofArray`, `insertMany`"
   if Lean.isExtern env c then
     throwError "`{c}` is implemented natively in Lean (`@[extern]`) and has no leanto primitive yet"
