@@ -28,6 +28,10 @@ def rb : Lang where
     | .error e => IO.eprintln e; return some 2
     | .ok _ => return none
   emit mod o mods := do
+    -- the runtime gem (`--runtime package`) has no API JSON helpers
+    if o.jsonApi && o.runtime.getD .file == .package then
+      IO.eprintln "error: Ruby: --json api needs the runtime as a file (--runtime file): the installed runtime gem has no API JSON helpers (Rt.api_parse_json and the API codecs)"
+      return .error 1
     let ns := (rbNamespace o).toOption.getD []
     let errs := Ruby.rootClashes mods ns
     for e in errs do IO.eprintln e

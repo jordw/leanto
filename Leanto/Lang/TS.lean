@@ -21,6 +21,10 @@ def ts : Lang where
   moduleFile := TS.modulePath
   optionsOk o := (o.tsImports.map TSImports.ImportStyle.ofString?).all Option.isSome
   emit _ o mods := do
+    -- the npm runtime package (`--runtime package`) has no API JSON helpers
+    if o.jsonApi && o.runtime.getD .file == .package then
+      IO.eprintln "error: TypeScript: --json api needs the runtime as a file (--runtime file): the npm runtime package has no API JSON helpers (rt.parseApiJson and the API codecs)"
+      return .error 1
     let style := (o.tsImports.bind TSImports.ImportStyle.ofString?).getD .ts
     return .ok <| TSPackage.apply (o.runtime.getD .file) (TSCodec.generate mods style (!o.noCodecs) o.jsonApi)
 
