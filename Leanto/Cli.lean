@@ -492,29 +492,24 @@ unsafe def replay (args : List String) : IO UInt32 := do
 
 /-! ## Running a Lean program (`leanto eval`, `leanto vectors`): timeouts and honest deaths -/
 
-/-- What a child Lean program did: its exit code (128 + signal when it was
-killed, as Lean's `wait` reports it), what it printed, and whether the
-timeout killed it. -/
+/-- What a child Lean program did: the UInt32 Lean's `wait`/`tryWait`
+returns for it, what it printed, and whether the timeout killed it.
+Lean gives no separate signal report: a death by signal 9 and an honest
+`exit 137` both come back as 137 (verified), so the code alone never
+proves a signal. -/
 structure ChildRun where
   exitCode : UInt32
   stdout : String
   stderr : String
   timedOut : Bool := false
 
-/-- The name of a signal `n`, for exit codes above 128. -/
-def signalName : UInt32 → Option String
-  | 1 => some "SIGHUP" | 2 => some "SIGINT" | 6 => some "SIGABRT"
-  | 9 => some "SIGKILL" | 11 => some "SIGSEGV" | 13 => some "SIGPIPE"
-  | 15 => some "SIGTERM" | _ => none
-
-/-- An exit code as words: `exit 3`, or `exit 137 (killed by signal 9 SIGKILL)`. -/
+/-- An exit code as words: `exit 3`. Never a signal claim: codes above
+128 are reported as plain exits, because a program exiting 137 (or 200)
+is indistinguishable, through Lean's `wait`, from one killed by a
+signal. The one place a death is called a killing is the timeout path,
+where `runWithTimeout` itself called `child.kill`. -/
 def describeExit (code : UInt32) : String :=
-  if code > 128 then
-    let sig := code - 128
-    match signalName sig with
-    | some n => s!"exit {code} (killed by signal {sig} {n})"
-    | none => s!"exit {code} (killed by signal {sig})"
-  else s!"exit {code}"
+  s!"exit {code}"
 
 /-- The last `max` characters of `s` (a dead program may have printed a lot). -/
 def tailStr (max : Nat) (s : String) : String :=
