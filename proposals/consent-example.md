@@ -182,6 +182,46 @@ denied/expired without an execute request), expired (clock passes
 `expiresAt` before execution: refused), double-execute (second execute
 refused).
 
+## Fixed after audit (2026-12-10)
+
+A post-0.7 audit found two flaws in the workflow's `resume` (the pure
+core was not affected). Both are now fixed, with new specs i–m in
+`proposals/Consent.lean` (all proved, regression guards in
+`tests/lean/ConsentAudit.lean`):
+
+1. **Lost action.** While `.executing`, any response other than
+   `actionDone` fell into a catch-all that reset the wait to
+   `.asking`; the later `actionDone` was then ignored even though the
+   host had performed the action, and the workflow never reached
+   `executedDone` (the old double-execute vector recorded this as
+   correct). Now `.executing` is left only by `actionDone`, or by an
+   explicit refusal: any other response ends the workflow via `notify`
+   with `refusedDone "unexpected response while executing: action
+   outcome unknown"`. Refusing, rather than re-issuing
+   `executeAction`, is deliberate — a repeated `executeAction` would
+   ask the host to perform a non-idempotent action (a second charge)
+   again; instead the outcome is reported unknown for the host to
+   reconcile. Every waiting/response pair now has an explicit arm: a
+   response that does not answer the current wait while asking,
+   verifying or notifying re-issues exactly that wait with the state
+   unchanged, and there is no catch-all that changes state. At most
+   one `executeAction` request is in flight (still at most one in
+   total, spec d).
+2. **Link check skipped.** `.asking` + `evidenceReceived` accepted a
+   ready-made `signedLinkChecked … true`, so a medium-tier purchase
+   could execute with no `verifyLink` round trip. Now such evidence is
+   downgraded to a `modelClaim` (never consent); checked evidence
+   enters the phase only from a `linkVerdict` answering the workflow's
+   own `verifyLink` request (spec m). The pure core specs a/g still
+   quantify over evidence lists containing `signedLinkChecked` — the
+   workflow is what now guarantees provenance.
+
+Vectors that encoded the old behaviour were re-recorded from Lean
+(`apps/consent/vectors/Vectors.lean`, `SHA256SUMS` updated): the
+double-execute trace now ends `refusedDone` (was: stranded at
+asking, action lost), plus new traces for a spurious response while
+executing and for a forged `signedLinkChecked`.
+
 ## Proposed specs (words; formalized in `proposals/Consent.lean`)
 
 For every request, policy, evidence sequence and clock/answer sequence:

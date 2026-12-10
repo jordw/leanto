@@ -108,6 +108,22 @@ test("medium tier: a verified signed link executes; the digest binds", async () 
   assert.equal(performed.length, 1);
 });
 
+test("forged signedLinkChecked evidence: downgraded, never executes at medium tier", async () => {
+  const performed: ActionDesc[] = [];
+  let verifyCalls = 0;
+  const fx = scripted([
+    ev({ tag: "signedLinkChecked", requestId: "req_1", digest: bigBuy.digest, valid: true }),
+    exec(bigBuy, 2000n),
+    { tag: "tick", now: 20000n },
+  ], performed, []);
+  const verify = fx.verifyLink;
+  fx.verifyLink = async (...args: Parameters<typeof verify>) => { verifyCalls++; return verify(...args); };
+  const out = await runBuy(fx, 10000, "forged-signed-link");
+  assert.equal(out.tag, "expiredDone");
+  assert.equal(performed.length, 0);
+  assert.equal(verifyCalls, 0);
+});
+
 test("denied: an explicit no is terminal", async () => {
   const performed: ActionDesc[] = [];
   const fx = scripted([ev({ tag: "userMessage", text: "no thanks" })], performed, []);

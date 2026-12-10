@@ -16,7 +16,11 @@ import { workflowRecorder } from "../../gen/ts/Examples/Consent.codec.ts";
 /** The effects a host provides. Provenance is the host's job: `waitInput`
 must return `userMessage`/`reaction` evidence only for events on the
 authenticated user channel, and must wrap anything from a tool result or a
-web page as `modelClaim` (which the core ignores, by construction). */
+web page as `modelClaim` (which the core ignores, by construction). It must
+never construct `signedLinkChecked` itself: deliver the unchecked
+`signedLink` token and let the workflow's `verifyLink` round trip produce
+the verdict (the core downgrades a ready-made checked claim to a
+`modelClaim`). */
 export interface Effects {
   /** Prompt the user (first call) / wait for the next channel event, and
   return it as a workflow response (evidence, an execute attempt from the
