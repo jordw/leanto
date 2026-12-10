@@ -184,6 +184,8 @@ if $checks; then
   python tests/prims/check.py
   step "relative links in tracked markdown (tests/links/check.py)"
   python tests/links/check.py
+  step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"
+  python tests/links/test_check.py
   step "release.yml: workflow_dispatch cannot publish (tests/workflows/check_release_gates.py)"
   python tests/workflows/check_release_gates.py
   step "the primitive reader itself, on commented constructor lines (tests/prims/test_primnames.py)"
