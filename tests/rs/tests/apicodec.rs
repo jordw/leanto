@@ -116,8 +116,13 @@ fn counts(arg: &str) -> Counts {
     }
 }
 
-fn dict() -> Dict {
-    Dict { m: [("b", 1u8), ("a", 255), ("é", 7)].into_iter().map(|(k, v)| (k.to_string(), v)).collect() }
+fn dict(arg: &str) -> Dict {
+    let pairs: &[(&str, u8)] = if arg == "keys" {
+        &[("9", 1), ("10", 2), ("b", 3), ("007", 4), ("-1", 5), ("2147483648", 6)]
+    } else {
+        &[("b", 1), ("a", 255), ("é", 7)]
+    };
+    Dict { m: pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect() }
 }
 
 /// Runs an encode case: the value that `kind` and `args` name.
@@ -130,7 +135,7 @@ fn encode_case(kind: &str, args: &[&str], text: &str) {
         "mixed" => round_trip(&mixed_api_codec(), &mixed(a), text, &label),
         "bytes" => round_trip(&bytes_api_codec(), &bytes(a), text, &label),
         "counts" => round_trip(&counts_api_codec(), &counts(a), text, &label),
-        "dict" => round_trip(&dict_api_codec(), &dict(), text, &label),
+        "dict" => round_trip(&dict_api_codec(), &dict(a), text, &label),
         other => panic!("no Rust builder for {other}"),
     }
 }
@@ -173,4 +178,15 @@ fn api_codecs_agree_with_lean() {
     for k in ["stock", "event", "mixed", "bytes", "counts", "dict"] {
         assert!(kinds.iter().any(|x| x == k), "no encode vector of kind {k}");
     }
+}
+
+#[test]
+fn api_codecs_read_a_raw_lone_surrogate_in_a_map_key_as_u_fffd() {
+    // Lean's parser turns a lone surrogate into U+FFFD, escaped or raw. A
+    // `&str` cannot hold the raw CESU-8 bytes of a surrogate, so the text
+    // arrives as `from_utf8_lossy` already made it U+FFFD; the escaped form
+    // in the vectors file exercises the parser's own replacement.
+    let bytes: Vec<u8> = b"{\"m\":{\"\xed\xa0\x80\":1}}".to_vec();
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    assert_eq!(decode_as("dict", &text).expect("decode"), "{\"m\":{\"\u{fffd}\":1}}");
 }

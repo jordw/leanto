@@ -81,10 +81,23 @@ class ApiCodecTest {
   }
 
   private static ApiJson.Dict dictOf() {
+    return dictOf("0");
+  }
+
+  private static ApiJson.Dict dictOf(String arg) {
     Map<String, Long> m = new HashMap<>();
-    m.put("b", 1L);
-    m.put("a", 255L);
-    m.put("é", 7L);
+    if (arg.equals("keys")) {
+      m.put("9", 1L);
+      m.put("10", 2L);
+      m.put("b", 3L);
+      m.put("007", 4L);
+      m.put("-1", 5L);
+      m.put("2147483648", 6L);
+    } else {
+      m.put("b", 1L);
+      m.put("a", 255L);
+      m.put("é", 7L);
+    }
     return new ApiJson.Dict(m);
   }
 
@@ -101,7 +114,7 @@ class ApiCodecTest {
       case "mixed" -> roundTrip(ApiJson.Mixed.API_CODEC, mixedOf(arg), json, label);
       case "bytes" -> roundTrip(ApiJson.Bytes.API_CODEC, bytesOf(arg), json, label);
       case "counts" -> roundTrip(ApiJson.Counts.API_CODEC, countsOf(arg), json, label);
-      case "dict" -> roundTrip(ApiJson.Dict.API_CODEC, dictOf(), json, label);
+      case "dict" -> roundTrip(ApiJson.Dict.API_CODEC, dictOf(arg), json, label);
       default -> throw new AssertionError(label + ": no Java builder for " + kind);
     }
   }
@@ -158,5 +171,12 @@ class ApiCodecTest {
     for (String k : List.of("stock", "event", "mixed", "bytes", "counts", "dict")) {
       assertTrue(kinds.contains(k), "no vector of kind " + k);
     }
+  }
+
+  // Lean's parser turns a lone surrogate into U+FFFD, escaped or raw.
+  @Test
+  void apiCodecsReadARawLoneSurrogateInAMapKeyAsUfffd() {
+    String text = "{\"m\":{\"" + '\ud800' + "\":1}}";
+    assertEquals("{\"m\":{\"�\":1}}", decodeAs("dict", text));
   }
 }

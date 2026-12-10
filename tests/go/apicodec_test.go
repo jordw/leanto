@@ -139,7 +139,11 @@ func apiEncodeCase(kind string, args []string, text string) error {
 	case "counts":
 		return apiRoundTrip(apijson.CountsApiCodec(), apiCounts(args[0]), text)
 	case "dict":
-		return apiRoundTrip(apijson.DictApiCodec(), apijson.Dict{M: rt.MapOf(map[string]uint8{"b": 1, "a": 255, "é": 7})}, text)
+		m := map[string]uint8{"b": 1, "a": 255, "é": 7}
+		if len(args) > 0 && args[0] == "keys" {
+			m = map[string]uint8{"9": 1, "10": 2, "b": 3, "007": 4, "-1": 5, "2147483648": 6}
+		}
+		return apiRoundTrip(apijson.DictApiCodec(), apijson.Dict{M: rt.MapOf(m)}, text)
 	}
 	return fmt.Errorf("no Go builder for %s", kind)
 }
@@ -194,5 +198,18 @@ func TestApiCodecsAgreeWithLean(t *testing.T) {
 		if !slices.Contains(kinds, k) {
 			t.Errorf("no encode vector of kind %s", k)
 		}
+	}
+}
+
+// Lean's parser turns a lone surrogate into U+FFFD, escaped or raw (the raw
+// form is the surrogate's UTF-8 bytes, CESU-8, in the text).
+func TestApiCodecsRawLoneSurrogate(t *testing.T) {
+	text := "{\"m\":{\"\xed\xa0\x80\":1}}"
+	got, err := apiDecodeAs("dict", text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"m":{"�":1}}`; got != want {
+		t.Errorf("raw lone surrogate: got %s, want %s", got, want)
 	}
 }
