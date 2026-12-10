@@ -173,8 +173,9 @@ def fileVersion : Nat := 1
 
 /-- The version of the draws (the header's `dist`). Changing any draw in
 Leanto/Vectors.lean bumps it: a seed then gives other values, so every host's
-file changes (proposals/vectors.md, "The draw version"). -/
-def dist : Nat := 1
+file changes (proposals/vectors.md, "The draw version"). 2: `Nat`, `Int` and
+`UIntN` gained a bounds bucket (the integer edges, drawn on purpose). -/
+def dist : Nat := 2
 
 /-- The first line of a vector file: its versions and what was asked for. -/
 def headerLine (mod : Name) (seed : UInt64) (count : Nat) : String :=
