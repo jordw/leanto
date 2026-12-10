@@ -221,7 +221,7 @@ core was not affected). Both are now fixed, with new specs i–n in
    wait with the state unchanged, and there is no catch-all that
    changes state. At most one `executeAction` request is in flight
    (still at most one in total, spec d); any number of
-   `awaitExecution` re-waits may follow it (spec n).
+   `awaitExecution` re-waits may follow it (spec p).
 2. **Link check skipped.** `.asking` + `evidenceReceived` accepted a
    ready-made `signedLinkChecked … true`, so a medium-tier purchase
    could execute with no `verifyLink` round trip. Now such evidence is

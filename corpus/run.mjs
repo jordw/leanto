@@ -433,12 +433,19 @@ async function measure(entry) {
   // 2. lowering (dump-ir and gen are cached together: both are leanto on the task's module)
   const genKey = cache.genKey(modFile);
   const gens = cache.get("gen", genKey) ?? { langs: {} };
-  if (!gens.ir) {
+  let ir = gens.ir;
+  if (entry.refused && entry.refusedReasons?.length) {
+    // bin/corpus has already built this module and checked that leanto
+    // refuses it with exactly these recorded reasons (refusedReasons in
+    // the manifest); record those instead of dump-ir's missing-object
+    // error for a deliberately unbuilt module.
+    ir = { code: 1, stdout: "", stderr: entry.refusedReasons.map((r) => `error: ${r}`).join("\n") + "\n" };
+  } else if (!gens.ir) {
     const { code, stdout, stderr } = await leanto("dump-ir", mod);
     gens.ir = { code, stdout, stderr };
+    ir = gens.ir;
     if (code !== "timeout") gens.dirty = true;
   }
-  const ir = gens.ir;
   res.lowered = ir.code === 0;
   if (!res.lowered) {
     res.errors = parseErrors(ir.stderr);

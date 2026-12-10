@@ -48,9 +48,14 @@ case "${1:-}" in
       # (manifest "refused": true, corpus/hard/manifest.mjs) fail the build
       # with located @[leanto] refusals, by design. Build the other modules
       # one by one instead (a failure there is a real failure and stops the
-      # run), and remove any stale oleans of the refused modules, so
-      # run.mjs records their entries as not lowered (the missing-object
-      # error dump-ir reports) rather than measuring an old build.
+      # run). The refused modules are built too, one by one: each build
+      # must FAIL, and corpus/refused-check.py must find every recorded
+      # refusal reason (manifest `refusedReasons`) in its output -- a
+      # module that now translates, or is refused for a different reason,
+      # fails the corpus run here instead of passing unnoticed. Their
+      # oleans are then removed, so run.mjs records their entries as not
+      # lowered (with the recorded reasons) rather than measuring an old
+      # build.
       dev sh -c '
         set -eu; cd dev
         py=$(command -v python3 || command -v python)
@@ -58,8 +63,15 @@ case "${1:-}" in
         for mod in $refused; do
           ole=.lake/build/lib/lean/$(echo "$mod" | tr . /)
           rm -f "$ole.olean" "$ole.ilean"
+          echo "== lake build $mod (refused module: the build must fail with its recorded reasons)"
+          log=$(mktemp)
+          if lake build "$mod" >"$log" 2>&1; then
+            echo "bin/corpus: $mod now builds -- it translates, so it is no longer refused: remove it from \"refused\" in corpus/hard/programs.json (and its refusedReasons), regenerate the manifest, and give it a vector program" >&2
+            cat "$log" >&2; rm -f "$log"; exit 1
+          fi
+          "$py" ../corpus/refused-check.py "$mod" "$log" || { rm -f "$log"; exit 1; }
+          rm -f "$log" "$ole.olean" "$ole.ilean"
         done
-        [ -z "$refused" ] || echo "== not building refused modules (recorded as not lowered): $refused"
         buildable=$("$py" -c "import json; m=json.load(open(\"../corpus/hard/manifest.json\")); print(\" \".join(sorted({e[\"module\"] for e in m if not e.get(\"refused\")})))" )
         for mod in $buildable; do
           echo "== lake build $mod"

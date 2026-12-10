@@ -252,17 +252,24 @@ pypi_sha_check() {
   local file="$1" url="$2" expected got
   expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
   [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the PyPI file cannot be checked against it"
-  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$d/pypi-$file" "$url" \
+  # kept under its real name in $d/pypi/: pip parses a wheel's filename,
+  # so the checked file is installed as-is, not under a prefixed name
+  mkdir -p "$d/pypi"
+  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$d/pypi/$file" "$url" \
     || die "PyPI: could not download $url to check it against SHA256SUMS"
-  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/pypi-$file" | awk '{ print $1 }')"
-  else got="$(shasum -a 256 "$d/pypi-$file" | awk '{ print $1 }')"; fi
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/pypi/$file" | awk '{ print $1 }')"
+  else got="$(shasum -a 256 "$d/pypi/$file" | awk '{ print $1 }')"; fi
   [ "$got" = "$expected" ] \
     || die "PyPI's $file hashes to $got, but the release's SHA256SUMS says $expected for it"
 }
 # pypi_piece <python>: leanto-runtime==$version from PyPI, once it is published
 # (as npm's piece is for @leanto/runtime). Sets pypi_note: what it printed, or
-# why it was skipped. The check reads the project's simple index entry; the
-# install goes into a fresh venv, from the same index. LEANTO_PYPI_INDEX
+# why it was skipped. The check reads the project's simple index entry and
+# downloads this version's files from it, checking each against the release's
+# SHA256SUMS; the install then installs those checked files themselves into a
+# fresh venv, so what is installed is exactly what was hashed (pip is not
+# sent back to the index for a second, unchecked fetch of the same names).
+# LEANTO_PYPI_INDEX
 # replaces pypi.org's simple index (the test serves a local one).
 # PYPI_TRUSTED_PUBLISHING=enabled (release.yml's repository variable, passed
 # through by verify-release.yml) turns a missing version from a skip into a
@@ -299,9 +306,16 @@ pypi_piece() {
     esac
     pypi_sha_check "$file" "$url"
   done
-  begin "PyPI: pip install $pkg from $index into a fresh venv, and import it"
+  # install the files checked above (the wheel pip would pick, else the
+  # sdist), not a fresh fetch of $pkg from the index
+  local verified=""
+  for file in "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz"; do
+    if [ -f "$d/pypi/$file" ]; then verified="$d/pypi/$file"; break; fi
+  done
+  [ -n "$verified" ] || die "PyPI: no checked file to install for $pkg"
+  begin "PyPI: pip install the SHA256SUMS-checked $verified into a fresh venv, and import it"
   "$py" -m venv "$d/pypi-venv"
-  "$d/pypi-venv/bin/pip" install -q --disable-pip-version-check --index-url "$index" "$pkg"
+  "$d/pypi-venv/bin/pip" install -q --disable-pip-version-check "$verified"
   got="$("$d/pypi-venv/bin/python" -c 'import leanto_rt as rt; print(rt.VERSION)')"
   want "$got" "leanto-runtime from PyPI"
   pypi_note="$got from PyPI ($pkg)"

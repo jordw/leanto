@@ -629,7 +629,7 @@ theorem executingSpuriousIgnored : Examples.Consent.Spec.executingSpuriousIgnore
   | actionDone ok => exact absurd rfl (hne ok)
   | _ => simp [resume]
 
-/-- (o) While `.executing`, `actionDone true` finishes as
+/-- (n) While `.executing`, `actionDone true` finishes as
 `executedDone` of this request's action. -/
 theorem actionDoneTrueFinishesExecuted :
     Examples.Consent.Spec.actionDoneTrueFinishesExecuted := by
@@ -1334,6 +1334,8 @@ theorem stepsFrom_signedOrigin (input : ConsentRequest) :
                 .await st q :: workflow.stepsFrom (resume st r) pre := rfl
             rw [hcons, hsteps, List.cons_append]
 
+/-- (o, workflow) A non-low request executes only after a `linkVerdict
+true` answering this request's own `verifyLink`. -/
 theorem signedLinkNeedsVerdict : Examples.Consent.Spec.signedLinkNeedsVerdict := by
   intro input responses htier st a hmem
   have hstart : SignedInvFor input (workflow.start input) := by
@@ -1376,7 +1378,7 @@ theorem signedLinkNeedsVerdict : Examples.Consent.Spec.signedLinkNeedsVerdict :=
   refine ⟨pre, post, tok, vst, hdecomp, hvreq, hvwait, ?_⟩
   simp [Workflow.steps, hsteps]
 
-/-- A state waiting `.executing` has the executed phase (spec n). -/
+/-- A state waiting `.executing` has the executed phase (spec p). -/
 def ExecPhaseInv : Step State Request Outcome → Prop
   | .await st _ => st.waiting = .executing → ∃ es, st.phase = .executed es
   | .done _ => True
@@ -1428,7 +1430,7 @@ theorem execPhaseInv_resume (st : State) (q : Request) (r : Response)
     | _ => simp [resume, ExecPhaseInv]
 
 /-- An `awaitExecution` step belongs to this request, carries the
-executed phase, waits `.executing`, and names this action's id (spec n). -/
+executed phase, waits `.executing`, and names this action's id (spec p). -/
 def AwaitInv (input : ConsentRequest) : Step State Request Outcome → Prop
   | .await st q => ∀ aid, q = .awaitExecution aid →
       st.request = input ∧ (∃ es, st.phase = .executed es) ∧
@@ -1488,7 +1490,7 @@ theorem awaitInv_resume (input : ConsentRequest) (st : State) (q : Request)
     | notified => simp [resume, AwaitInv]
     | _ => simp [resume, AwaitInv]
 
-/-- (n) At most one `executeAction` in total; any number of
+/-- (p) At most one `executeAction` in total; any number of
 `awaitExecution` re-waits after it, each for this request's executed
 action. -/
 theorem oneExecuteActionManyAwaits :

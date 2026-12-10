@@ -6,7 +6,8 @@
 # helpers and pypi_piece are taken out of bin/verify-release, so the test runs
 # the code the release check runs.
 #   1. an index that lists the wheel (built by runtime/py/pack.sh): the piece
-#      installs leanto-runtime==<version> from it, into a fresh venv, and
+#      installs leanto-runtime==<version> from the file it downloaded from
+#      that index and checked against SHA256SUMS, into a fresh venv, and
 #      prints the version
 #   2. an index without the project: the piece is SKIPPED, and says so
 #   3. an index with the project but not this version: SKIPPED, likewise
@@ -90,7 +91,9 @@ out="$(run_piece "$base/published/simple" 2>&1)" || { echo "$out"; fail "case 1 
 echo "$out" | grep -q "^NOTE: $version from PyPI (leanto-runtime==$version)\$" \
   || { echo "$out"; fail "case 1: the piece did not install and print $version"; }
 echo "$out" | grep -q '^SKIP:' && { echo "$out"; fail "case 1 skipped an install"; }
-echo "verify-pypi: published: installed $version from the index and imported it"
+echo "$out" | grep -q 'SHA256SUMS-checked' \
+  || { echo "$out"; fail "case 1: the piece did not install the SHA256SUMS-checked file"; }
+echo "verify-pypi: published: installed $version from the checked file the index served, and imported it"
 
 # 2. the project is not on the index
 out="$(run_piece "$base/empty/simple" 2>&1)" || { echo "$out"; fail "case 2 (not on PyPI) failed"; }

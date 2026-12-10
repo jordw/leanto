@@ -158,4 +158,39 @@ if [ "$nst" != 0 ] && grep -q "no-such-dir" "$need_log" && grep -q "no-such-file
   ok "need: need_dir/need_file fail naming the path and its producer"
 else bad "need: need_dir/need_file must fail naming path and producer (status $nst)" "$need_log"; fi
 
+# sync_tree (tests/lanes/gen.sh), called as gen_run calls it
+# (`sync_tree … || failed=true`, which suppresses `set -e` inside the
+# function): a copy that cannot be made must still fail the sync, and a
+# clean sync removes stale files and copies new ones.
+sync_log="$T/sync.log"
+(
+  set -e
+  . tests/lanes/gen.sh
+  src="$T/sync-src"; dst="$T/sync-dst"
+  mkdir -p "$src/sub" "$dst/sub"
+  printf 'new\n' > "$src/sub/Fake.java"
+  printf 'stale\n' > "$dst/stale.txt"
+  printf 'old\n' > "$dst/sub/Fake.java"
+  failed=false
+  sync_tree "$src" "$dst" || failed=true
+  [ "$failed" = false ] && [ ! -e "$dst/stale.txt" ] \
+    && [ "$(cat "$dst/sub/Fake.java")" = new ] \
+    || { echo "sync_tree: clean sync misbehaved (failed=$failed)" >&2; exit 1; }
+  # a destination path blocked by a symlink to a regular file: creating
+  # the directory and copying the file must both fail, and sync_tree
+  # must say so via its exit status even under `|| failed=true`
+  mkdir -p "$src/blocker"
+  printf 'blocked\n' > "$src/blocker/Fake.java"
+  printf 'target\n' > "$T/blocker-target"
+  ln -s "$T/blocker-target" "$dst/blocker"
+  failed=false
+  sync_tree "$src" "$dst" || failed=true
+  [ "$failed" = true ] \
+    || { echo "sync_tree: a blocked copy was silently ignored" >&2; exit 1; }
+) > "$sync_log" 2>&1
+sst=$?
+if [ "$sst" = 0 ] && grep -q "sync_tree:" "$sync_log"; then
+  ok "sync_tree: a clean sync passes; a blocked copy fails it (named) even under '|| failed=true'"
+else bad "sync_tree: clean sync or blocked-copy case misbehaved (status $sst)" "$sync_log"; fi
+
 if [ "$fails" = 0 ]; then echo "genrun: all cases passed"; else echo "genrun: $fails case(s) failed"; exit 1; fi
