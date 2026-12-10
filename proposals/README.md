@@ -15,6 +15,7 @@ No proposal is open.
 
 | Proposal | Extends | Proof |
 |---|---|---|
+| `Examples.Consent.Spec.*` (`proposals/Consent.lean`, design in `proposals/consent-example.md`) | `Examples.Consent` | `Proofs/Consent.lean` |
 
 Adopted (2026-12-05):
 

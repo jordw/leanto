@@ -229,7 +229,7 @@ so far; the other three are terminal. -/
   | granted (evidence : List Evidence)
   | denied (reason : String)
   | expired
-  | executed
+  | executed (evidence : List Evidence)
   deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
 
 /-- Inputs to the pure machine (what the workflow forwards). -/
@@ -269,17 +269,21 @@ equals the consented action's digest; on success the phase becomes
   | .granted _, .tick now =>
     (if now ≥ r.expiresAt then .expired else ph, .refused "not an execute attempt")
   | .granted _, .evidence _ => (ph, .refused "not an evidence attempt")
-  | .granted _, .execute act now =>
+  | .granted es, .execute act now =>
     if now ≥ r.expiresAt then (.expired, .refused "consent expired")
     else if act.digest != r.action.digest then (ph, .refused "action changed since consent")
-    else (.executed, .run)
+    else (.executed es, .run)
   | .denied _, _ => (ph, .refused "consent was denied")
   | .expired, _ => (ph, .refused "consent expired")
-  | .executed, _ => (ph, .refused "already executed")
+  | .executed _, _ => (ph, .refused "already executed")
 
 /-- Evidence only, folded from a phase: the pure evidence run. -/
 @[leanto] def applyEvidence (r : ConsentRequest) (ph : Phase) (ev : Evidence) : Phase :=
   (stepPhase r ph (.evidence ev)).1
+
+/-- A run of evidence alone, from the initial pending phase. -/
+def runEvidence (r : ConsentRequest) (es : List Evidence) : Phase :=
+  es.foldl (fun ph ev => applyEvidence r ph ev) (.pending [])
 
 /-- The effects the workflow asks the host for. -/
 @[leanto] inductive Request where
