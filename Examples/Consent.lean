@@ -25,7 +25,8 @@ proposals/consent-example.md is the design):
   action alone, never from evidence.
 * `Phase` is the state machine: pending, granted, denied, expired,
   executed. Denied/expired/executed are terminal; execution is allowed
-  only from granted, before expiry, with the consented digest, and once.
+  only from granted, before expiry, presenting exactly the consented
+  action (full `ActionDesc` equality, not merely its digest), and once.
 
 Whether a user message counts as "yes" is one closed, audited list
 (`consentPhrases`); negations and hedges are not consent, and the rule is
@@ -53,13 +54,17 @@ never supplied by the caller. -/
   amount : Nat
   unit   : String
   digest : String
-  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+  deriving Repr, BEq, DecidableEq, Inhabited, EncodeJson, DecodeJson
 
-/-- The digest binding an action's identity: FNV-1a (as eight hex-ish
-decimal digits via `UInt32.toNat` printed) over every field. Any change
-to any field changes the digest (up to FNV collisions, which a host that
-needs more should replace with a cryptographic hash behind the same
-function — the core only compares digests for equality). -/
+/-- A digest *naming* an action: FNV-1a over every field, printed via
+`UInt32.toNat`. The digest is NOT a security boundary: FNV-1a is
+non-cryptographic and collisions are craftable by whoever chooses the
+parameters, so execution is never authorised by digest equality (it
+requires the presented `ActionDesc` to be *equal* to the consented one).
+The digest's one security-adjacent use is binding a signed link: the
+host should compute that digest with a cryptographic hash, build the
+`ActionDesc` with it in the `digest` field, and sign over it — the core's
+guarantee for signed links is only as strong as the digest supplied. -/
 @[leanto] def actionDigestOf (id kind target params unit : String) (amount : Nat) : String :=
   toString (fnv1a (id ++ "|" ++ kind ++ "|" ++ target ++ "|" ++ params ++ "|" ++ toString amount ++ "|" ++ unit).toUTF8).toNat
 
@@ -115,7 +120,10 @@ only the three host-attested kinds can ever count. -/
   host to verify it (`verifyLink` request) and folds the verdict back in
   as `signedLinkChecked`. -/
   | signedLink (requestId : String) (digest : String) (token : String)
-  /-- The host verified the token: bound to this request id and digest -/
+  /-- The host verified the token: bound to this request id and digest.
+  The binding is to the digest *string supplied* (see `actionDigestOf`:
+  a host that needs the link to be a security boundary computes that
+  digest cryptographically); the core compares strings only. -/
   | signedLinkChecked (requestId : String) (digest : String) (valid : Bool)
   /-- The model, a tool, or a web page says the user agreed. Never consent. -/
   | modelClaim (text : String)
@@ -206,7 +214,12 @@ def hasSignedValid (requestId digest : String) : List Evidence → Bool
 /-- The pure decision: refuse if the user said no, grant if the tier's
 evidence is present, else pending. Note the grant latches in the state
 machine below (revocation is out of scope); over a single evidence list,
-a negation dominates — see the specs. -/
+a negation dominates — see the specs. The decision itself is
+order-invariant: every predicate is an existential (`any`) over the list,
+so permuting or duplicating evidence changes nothing, and a model claim
+anywhere changes nothing (spec h, filter invariance). The one place order
+matters is the workflow's latching grant: a negation arriving *after* a
+grant does not revoke it (revocation is out of scope). -/
 @[leanto] def decideConsent (p : Policy) (a : ActionDesc) (es : List Evidence) : Decision :=
   if hasRefusal a.id es then .deny "the user declined"
   else if evidenceSuffices (tierOf p a) a.id a.digest es then .grant
@@ -250,8 +263,10 @@ reason the host reports back to the agent). -/
 terminal phases never change. Evidence is folded through
 `decideConsent` while pending; a grant latches (later evidence and
 later ticks short of expiry do not un-grant). Execution requires
-`granted`, `now < expiresAt`, and a presented action whose digest
-equals the consented action's digest; on success the phase becomes
+`granted`, `now < expiresAt`, and a presented action *equal* (full
+`ActionDesc` equality, DecidableEq) to the consented action — digest
+equality alone never suffices, since the FNV digest is craftable; on
+success the phase becomes
 `executed` (single use: a second execute is refused). -/
 @[leanto] def stepPhase (r : ConsentRequest) (ph : Phase) (inp : Input) : Phase × ExecuteOutcome :=
   match ph, inp with
@@ -271,8 +286,8 @@ equals the consented action's digest; on success the phase becomes
   | .granted _, .evidence _ => (ph, .refused "not an evidence attempt")
   | .granted es, .execute act now =>
     if now ≥ r.expiresAt then (.expired, .refused "consent expired")
-    else if act.digest != r.action.digest then (ph, .refused "action changed since consent")
-    else (.executed es, .run)
+    else if act = r.action then (.executed es, .run)
+    else (ph, .refused "action changed since consent")
   | .denied _, _ => (ph, .refused "consent was denied")
   | .expired, _ => (ph, .refused "consent expired")
   | .executed _, _ => (ph, .refused "already executed")

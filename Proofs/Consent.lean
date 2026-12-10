@@ -114,7 +114,7 @@ theorem inv_stepInput (r : ConsentRequest) (ph : Phase) (inp : Input)
     | pending es =>
       by_cases hn : now ≥ r.expiresAt <;> simp [stepPhase, hn, InvPhase] at h ⊢ <;> exact h
     | granted es =>
-      by_cases hn : now ≥ r.expiresAt <;> by_cases hd : act.digest = r.action.digest <;>
+      by_cases hn : now ≥ r.expiresAt <;> by_cases hd : act = r.action <;>
         simp [stepPhase, hn, hd, InvPhase] at h ⊢ <;> exact h
     | denied _ => simp [stepPhase, InvPhase]
     | expired => simp [stepPhase, InvPhase]
@@ -135,11 +135,12 @@ theorem inv_runEvidence (r : ConsentRequest) (es : List Evidence) :
   apply aux
   exact decide_pending_of_modelClaims r.policy r.action [] (by simp)
 
-/-- A running execute comes only from `granted`, with the same digest,
-before expiry, and lands in `executed` carrying the granted evidence. -/
+/-- A running execute comes only from `granted`, presenting exactly the
+consented action (full equality), before expiry, and lands in `executed`
+carrying the granted evidence. -/
 theorem stepPhase_run (r : ConsentRequest) (ph : Phase) (act : ActionDesc) (now : Nat)
     (h : (stepPhase r ph (.execute act now)).2 = .run) :
-    ∃ es, ph = .granted es ∧ act.digest = r.action.digest ∧ now < r.expiresAt ∧
+    ∃ es, ph = .granted es ∧ act = r.action ∧ now < r.expiresAt ∧
       (stepPhase r ph (.execute act now)).1 = .executed es := by
   cases ph with
   | pending es => simp [stepPhase] at h
@@ -149,11 +150,10 @@ theorem stepPhase_run (r : ConsentRequest) (ph : Phase) (act : ActionDesc) (now 
     · simp_all
     · next hn =>
       split at h
-      · simp_all
       · next hd =>
-        have hd' : act.digest = r.action.digest := by simp at hd; exact hd
-        refine ⟨es, rfl, hd', by omega, ?_⟩
-        simp [show ¬ r.expiresAt ≤ now by omega, hd']
+        refine ⟨es, rfl, hd, by omega, ?_⟩
+        simp [show ¬ r.expiresAt ≤ now by omega, hd]
+      · simp_all
   | denied _ => simp [stepPhase] at h
   | expired => simp [stepPhase] at h
   | executed _ => simp [stepPhase] at h
@@ -187,14 +187,60 @@ theorem runEvidence_modelClaims (r : ConsentRequest) (es : List Evidence)
   unfold runEvidence
   simpa using aux es [] h (by simp)
 
+
+/-- The evidence predicates ignore model claims wherever they occur in
+the list (filter invariance, spec h): each is an existential over the
+host-attested constructors only. -/
+theorem hasUserYes_filter (es : List Evidence) :
+    hasUserYes (es.filter (fun e => !e.isModelClaim)) = hasUserYes es := by
+  induction es with
+  | nil => rfl
+  | cons x xs ih => cases x <;> simp only [List.filter_cons] <;> split <;> simp_all [hasUserYes, Evidence.isModelClaim]
+
+theorem hasReactionUp_filter (rid : String) (es : List Evidence) :
+    hasReactionUp rid (es.filter (fun e => !e.isModelClaim)) =
+      hasReactionUp rid es := by
+  induction es with
+  | nil => rfl
+  | cons x xs ih => cases x <;> simp only [List.filter_cons] <;> split <;> simp_all [hasReactionUp, Evidence.isModelClaim]
+
+theorem hasSignedValid_filter (rid dig : String) (es : List Evidence) :
+    hasSignedValid rid dig (es.filter (fun e => !e.isModelClaim)) =
+      hasSignedValid rid dig es := by
+  induction es with
+  | nil => rfl
+  | cons x xs ih => cases x <;> simp only [List.filter_cons] <;> split <;> simp_all [hasSignedValid, Evidence.isModelClaim]
+
+theorem hasRefusal_filter (rid : String) (es : List Evidence) :
+    hasRefusal rid (es.filter (fun e => !e.isModelClaim)) =
+      hasRefusal rid es := by
+  induction es with
+  | nil => rfl
+  | cons x xs ih => cases x <;> simp only [List.filter_cons] <;> split <;> simp_all [hasRefusal, Evidence.isModelClaim]
+
+theorem filterInvariance : Examples.Consent.Spec.filterInvariance := by
+  intro p a es
+  have hs : evidenceSuffices (tierOf p a) a.id a.digest
+        (es.filter (fun e => !e.isModelClaim)) =
+      evidenceSuffices (tierOf p a) a.id a.digest es := by
+    cases tierOf p a <;>
+      simp [evidenceSuffices, hasUserYes_filter, hasReactionUp_filter,
+        hasSignedValid_filter]
+  unfold decideConsent
+  rw [hasRefusal_filter, hs]
+
 theorem noExecuteWithoutConsent : Examples.Consent.Spec.noExecuteWithoutConsent := by
   intro r es act now hrun
-  obtain ⟨gev, hph, hdig, hnow, -⟩ := stepPhase_run r (runEvidence r es) act now hrun
+  obtain ⟨gev, hph, hact, hnow, -⟩ := stepPhase_run r (runEvidence r es) act now hrun
   have hinv := inv_runEvidence r es
   rw [hph] at hinv
   have hdec : decideConsent r.policy r.action gev = .grant := hinv
   obtain ⟨-, hsuff⟩ := grant_gives r.policy r.action gev hdec
-  exact ⟨⟨gev, hph, hsuff, hdec⟩, hdig, hnow⟩
+  have hdecf : decideConsent r.policy r.action (gev.filter (fun e => !e.isModelClaim)) = .grant := by
+    rw [← filterInvariance r.policy r.action gev]
+    exact hdec
+  obtain ⟨-, hsufff⟩ := grant_gives r.policy r.action _ hdecf
+  exact ⟨⟨gev, hph, hsuff, hdec, hdecf, hsufff⟩, hact, hnow⟩
 
 theorem modelClaimNeverGrants : Examples.Consent.Spec.modelClaimNeverGrants := by
   constructor
@@ -298,7 +344,7 @@ def WFInv (input : ConsentRequest) : Step State Request Outcome → Prop
   | .await st q => st.request = input ∧ InvPhase st.request st.phase ∧
       (∀ a, q = .executeAction a → ∃ es, st.phase = .executed es ∧
         decideConsent st.request.policy st.request.action es = .grant ∧
-        a.digest = st.request.action.digest)
+        a = st.request.action)
   | .done _ => True
 
 theorem wfInv_finish (s : State) (o : Outcome) (h : InvPhase s.request s.phase) :
@@ -337,7 +383,8 @@ theorem resume_wfInv (input : ConsentRequest) (st : State) (q : Request) (r : Re
           obtain ⟨es, hph, hdig, -, hres1⟩ := stepPhase_run rq ph act now h2
           subst hph
           have hdec : decideConsent rq.policy rq.action es = .grant := hphase
-          simp [resume, h2, hres1, WFInv, InvPhase, hdec, hdig]
+          subst hdig
+          simp [resume, h2, hres1, WFInv, InvPhase, hdec]
         | refused why =>
           have hinv : InvPhase rq (stepPhase rq ph (.execute act now)).1 :=
             inv_stepInput rq ph _ hphase
@@ -387,10 +434,13 @@ theorem noExecuteInWorkflow : Examples.Consent.Spec.noExecuteInWorkflow := by
     (fun st q r h => resume_wfInv input st q r h) responses
   have h := hall _ hmem
   obtain ⟨hreq, -, hex⟩ := h
-  obtain ⟨es, hph, hdec, hdig⟩ := hex a rfl
-  refine ⟨⟨es, hph, ?_⟩, ?_, hreq⟩
+  obtain ⟨es, hph, hdec, hact⟩ := hex a rfl
+  refine ⟨⟨es, hph, ?_, ?_⟩, ?_, hreq⟩
   · rwa [hreq] at hdec
-  · rwa [hreq] at hdig
+  · rw [hreq] at hdec
+    rw [← filterInvariance input.policy input.action es]
+    exact hdec
+  · rwa [hreq] at hact
 
 /-- Does this step issue the action? -/
 def isExecStep : Step State Request Outcome → Bool
@@ -601,3 +651,7 @@ theorem Examples.Consent.deniedIsTerminal :
 theorem Examples.Consent.monotonePolicy :
     Examples.Consent.Spec.monotonePolicy :=
   Examples.Consent.Proof.monotonePolicy
+
+theorem Examples.Consent.filterInvariance :
+    Examples.Consent.Spec.filterInvariance :=
+  Examples.Consent.Proof.filterInvariance
