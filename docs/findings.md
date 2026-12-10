@@ -28,6 +28,63 @@ lands, from what the repo shows. When this file passes about 1,500
 lines, move the oldest entries, at an entry boundary, verbatim to a new
 file in `archive/` covering their period, and update the links above.
 
+- **The primitive-symbol check found two `toFloat` bugs (2026-12-10).**
+  `tests/prims/check.py` found the Ruby and Python runtimes defined
+  `float_from_u8`..`u64` while the lowering emits
+  `float_from_uint8`..`uint64`, so `UInt8`/`16`/`32`/`64`/`USize.toFloat`
+  raised `NoMethodError` (Ruby) and `AttributeError` (Python); no fixture
+  used it. Fixed by renaming. The new `Fixtures/UIntFloat.lean` found a
+  second bug: Java's `Rt.floatFromUint64` took a `BigInteger` while
+  generated Java passes a `long`, so `UInt64.toFloat` did not compile;
+  fixed in the runtime.
+- **Refund checked in all six languages; recorders everywhere
+  (2026-12-10).** Workflows were checked in all six languages: generate,
+  compile and replay Lean's 51 vectors in all. Java's name clash
+  (2026-12-04) was already fixed 2026-12-06. The Rust `single_match`
+  shape was not reproduced on Refund (`clippy -D warnings` clean), but
+  the original shape was not tried. Java, Go and Rust now have
+  byte-exact conformance checks (`apps/refund/check/*`). Until
+  2026-12-10 only TypeScript generated a recorder; now all six do
+  (proposals/recorders.md).
+- **The typed `Prim`: sub-inductives, dead Rust entries, missing cost
+  rows (2026-12-10).** In `Leanto/IR/Prim.lean`: Lean caps an inductive
+  at 244 constructors, so `float_*` and `tmap_*` are the sub-inductives
+  `FloatPrim` and `TmapPrim`; the `uint`/`sint` families carry their
+  width. The Rust `finPrims` list had bare `"eq"`, `"lt"`, `"le"`
+  entries that could never match a whole op name; removed, output
+  unchanged (`bin/gen-diff` byte-identical, 925 files).
+  `tests/perf/check_costs.py` found four Python-only runtime names with
+  no `docs/costs.md` row (`map_list`, `option_map_by_f`, `set_owned`,
+  `strbuf_add`), now documented; eight compiler-internal marker ops are
+  exempt in `check_costs.py`'s `INTERNAL`.
+- **The Core IR evaluator agrees with Lean (2026-12-10).** Lane `ir`
+  (`Leanto/IR/Eval*.lean`, proposals/ir-eval.md): 9,244 of 9,244
+  replayed cases and 963 VERINA function-input cases agree with Lean,
+  0 disagree. Notes: `Prims.lean` maps `List.toArray` to `array_to_list`
+  (the name reads backwards for a list argument); the lowering uses
+  list primitives on arrays too, so the IR's declared types alone
+  separate lists from arrays; the IR does not record a literal's type
+  for fixed-width primitives (`uint32_sub (lit 65) (lit 97)`); the Lean
+  runtime prints PANIC traces when generating vectors for deliberate
+  out-of-range cases (expected).
+- **`leanto vectors`: two process facts (2026-12-10).** `lean --run`
+  writes a program's warnings to stdout, so a vector program must
+  disable linters. A second `importModules` in one process fails unless
+  `batchRef` is set, as `leanto batch` does (proposals/vectors.md).
+- **`workflow()` wraps different entry points (2026-12-10).**
+  TypeScript's wraps the checked `start`/`resume`; Python's, Go's and
+  Java's wrap the unchecked ones (verified in Go: the recorder still
+  refuses what `Start` refuses, with a different message). Changing it
+  would change the generated API; left as is.
+- **PyPI: the name is free, nothing published (2026-12-10).**
+  `leanto-runtime` was free on PyPI on 2026-12-10.
+  `bin/verify-release --strict` fails on the PyPI skip until the first
+  PyPI release (the same as npm). Nothing has been published.
+- **`bin/test` writes `.verified` without `--stamp` (2026-12-10).**
+  A clean all-lane pass writes `.verified` even without `--stamp`
+  (documented in its header), so an agent that runs it for a check
+  restores the file afterwards (`git checkout -- .verified`).
+
 - **The repository did not check out cleanly on macOS (2026-12-09).** Four
   tracked paths differed only in case: `Fixtures/PyClash/HTTPUtil.lean` and
   `HttpUtil.lean`, and audit probes in `audit/go`, `audit/py` and `audit/rs`.
