@@ -16,8 +16,9 @@ replayed cases when they carry `case`, named cases when they carry
 `which`. `--arg-limit=N` skips the `deep.*`/`rec.*` named cases whose
 plain-number argument exceeds `N` (at 20,000-1,000,000 deep they take
 minutes interpreted, isort at 20,000 being quadratic; everything else in
-both files takes seconds); lane `ir` passes `--arg-limit=1000`, and the
-same command without the flag runs the rest (about two minutes here).
+both files takes seconds); lane `ir` passes `--arg-limit=1000`, except
+under `bin/test --full` (slow.yml's nightly), which omits the flag and
+runs the rest (about two minutes here).
 
 For a case `f a b`:
 
@@ -32,9 +33,13 @@ For a case `f a b`:
 
 Outcomes: `agree`, `disagree` (a failure), `failed` (an evaluator fault the
 IR must not produce: a failure), `refused` (a construct or primitive the
-evaluator has no faithful meaning for: named in the report, not a failure),
-and `not read` (a case text the checker's reader does not elaborate: named,
-not a failure).
+evaluator has no faithful meaning for: a failure, named in the report) and
+`not read` (a case text the checker's reader does not elaborate: a failure,
+named). The clean run has none of either, so any refusal or unread case
+fails the lane: counting them as pass let an op with no evaluator arm
+(e.g. lowering `Nat.min` to `.uint 8 "zzz"`: 273 refused) exit 0. A
+primitive the fixture IR uses but the evaluator does not evaluate also
+fails the run.
 
     bin/test --lang ir      (or: cd dev && lake exe leanto-ir-eval ../tests/vectors/replay.json ../tests/vectors/cases.json)
 -/
@@ -765,7 +770,13 @@ unsafe def main (args : List String) : IO UInt32 := do
   -- `--arg-limit=N` skips the depth cases (`deep.*`, `rec.*`) whose plain
   -- number argument exceeds N: at 20,000-1,000,000 deep they cost minutes
   -- in the interpreter (isort at 20,000 is quadratic), while every other
-  -- case in both files takes seconds. The full run omits the flag.
+  -- case in both files takes seconds. Lane `ir` passes it except under
+  -- `bin/test --full` (and so in slow.yml's nightly), which omits the flag
+  -- and runs the 18 skipped cases; the skipped count is printed either way.
+  -- Making the evaluator fast enough to drop the limit instead would mean
+  -- replacing its list environment (Eval.lean: scoped trimming by length,
+  -- assign-first-binding, closure `env ++ bound` all depend on the list
+  -- shape) for a saving only the full/nightly run would see.
   let argLimit : Option Nat :=
     (args.filterMap (fun a => (a.stripPrefix "--arg-limit="))).head?.bind String.toNat?
   let paths := let ps := args.filter (fun a => !a.startsWith "--arg-limit=")
@@ -792,6 +803,8 @@ unsafe def main (args : List String) : IO UInt32 := do
   let mut firstText : Std.HashMap String String := {}
   let mut disagreements : Array String := #[]
   let mut failures : Array String := #[]
+  let mut refusedCount := 0
+  let mut unreadCount := 0
   let mut skipped := 0
   for path in paths do
     let cases ← match Json.parse (← IO.FS.readFile path) with
@@ -834,10 +847,12 @@ unsafe def main (args : List String) : IO UInt32 := do
         | .failed msg =>
           failures := failures.push s!"{text}: {msg}"
         | .refused why =>
+          refusedCount := refusedCount + 1
           let key := "refused: " ++ why
           reasons := reasons.insert key (reasons.getD key 0 + 1)
           if !firstText.contains key then firstText := firstText.insert key text
         | .unread why =>
+          unreadCount := unreadCount + 1
           let key := "not read: " ++ why
           reasons := reasons.insert key (reasons.getD key 0 + 1)
           if !firstText.contains key then firstText := firstText.insert key text
@@ -861,6 +876,10 @@ unsafe def main (args : List String) : IO UInt32 := do
       IO.println s!"        e.g. {firstText.getD r ""}"
   for d in disagreements.toList.take 40 do IO.println s!"DISAGREE {d}"
   for f in failures.toList.take 40 do IO.println s!"FAILED {f}"
+  unless refusedCount == 0 do
+    IO.println s!"FAILED {refusedCount} refused case(s): a construct or primitive the evaluator has no faithful meaning for (see reasons above)"
+  unless unreadCount == 0 do
+    IO.println s!"FAILED {unreadCount} not-read case(s): a case text the checker does not read (see reasons above)"
   -- coverage of the primitives: every primitive the fixture IR uses
   let uses : PrimUses := mods.foldl (init := {}) fun acc m =>
     m.fns.foldl (init := acc) fun acc f => stmtsPrims f.body acc
@@ -876,5 +895,8 @@ unsafe def main (args : List String) : IO UInt32 := do
         users := users.push f.name.toString
   IO.println s!"functions that use a primitive not evaluated yet: {users.size}"
   for u in users.toList.take 60 do IO.println s!"  {u}"
+  unless missing.isEmpty do
+    IO.println s!"FAILED {missing.length} primitive(s) used in the fixture IR but not evaluated yet (see above)"
   IO.println s!"lowering {t1 - t0} ms, checking {(← IO.monoMsNow) - t1} ms"
-  return if disagreements.isEmpty && failures.isEmpty then 0 else 1
+  return if disagreements.isEmpty && failures.isEmpty && refusedCount == 0 &&
+      unreadCount == 0 && missing.isEmpty then 0 else 1
