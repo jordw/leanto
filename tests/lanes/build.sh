@@ -161,6 +161,8 @@ if $checks; then
   python tests/perf/check_costs.py
   step "every primitive the lowering emits has a symbol in each backend's runtime (tests/prims/check.py)"
   python tests/prims/check.py
+  step "the primitive reader itself, on commented constructor lines (tests/prims/test_primnames.py)"
+  python tests/prims/test_primnames.py
   step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
   v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
   sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null
