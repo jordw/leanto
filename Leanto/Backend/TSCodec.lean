@@ -315,10 +315,10 @@ def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap N
   "\n".intercalate imps ++ (if imps.isEmpty then "" else "\n") ++
   "\n" ++ "\n".intercalate body
 
-/-- The codec files of `mods`: one per module that has a codable type. -/
-def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
-  -- the same type identifiers and type parameters as `TS.generate`'s
-  let mods := TS.renameTyVars mods
+/-- The types that get a codec, with their module and TS identifier. `mods` are
+as `TS.generate` sees them (`TS.renameTyVars`). -/
+def codecTypes (mods : Array Module) : Std.HashMap Name (Name × String) := Id.run do
+  -- the same type identifiers as `TS.generate`'s
   let tids := Common.typeIdents mods
   let all := mods.toList.flatMap fun m => m.types.map (m.name, ·)
   -- drop types with function fields, then whatever contains a dropped type
@@ -330,11 +330,16 @@ def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
       if ok.contains d.name && !(fieldTys d).all (codable ok.contains) then
         ok := ok.erase d.name
         changed := true
-  let types : Std.HashMap Name (Name × String) := Std.HashMap.ofList <|
+  return Std.HashMap.ofList <|
     all.filter (ok.contains ·.2.name) |>.map fun (m, d) => (d.name, (m, tids.getD d.name (declIdent m d.name)))
+
+/-- The codec files of `mods`: one per module that has a codable type. -/
+def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
+  let mods := TS.renameTyVars mods
+  let types := codecTypes mods
   let mut out := #[]
   for m in mods do
-    let decls := m.types.filter (ok.contains ·.name)
+    let decls := m.types.filter (types.contains ·.name)
     unless decls.isEmpty && (workflows m types).isEmpty do
       out := out.push (codecPath m.name, printCodecModule m decls types)
   return out

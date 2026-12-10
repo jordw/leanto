@@ -1301,6 +1301,13 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
 /-- Type parameters renamed apart for every language (Leanto/Backend/TyVars.lean). -/
 def renameTyVars (mods : Array Module) : Array Module := TyVars.renameTyVars mods
 
+/-- The TypeScript identifier of each function of `m`: `declIdent`, numbered
+where two collide. Exported (`@[leanto]`) functions keep their names first:
+`foo?` and `foo_` are both `foo_`, and the first one keeps it. -/
+def fnIdents (m : Module) : Std.HashMap Name String :=
+  let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
+  IR.declIdents (declIdent m.name) id (order.map (·.name))
+
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) : Array (String × String) := Id.run do
   let mods := renameTyVars mods
@@ -1311,10 +1318,7 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
     for t in m.types do
       symbols := symbols.insert t.name { module := m.name, ident := tids.getD t.name (declIdent m.name t.name), isType := true }
       types := types.insert t.name t
-    -- `foo?` and `foo_` are both `foo_`: number one of them, exported
-    -- (`@[leanto]`) functions keeping their names first
-    let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
-    let ids := IR.declIdents (declIdent m.name) id (order.map (·.name))
+    let ids := fnIdents m
     for f in m.fns do
       symbols := symbols.insert f.name { module := m.name, ident := ids.getD f.name (declIdent m.name f.name), isType := false }
   let sigs : Std.HashMap Name (List String × List Ty × Ty) :=
