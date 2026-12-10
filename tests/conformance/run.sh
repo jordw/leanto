@@ -143,14 +143,35 @@ echo "unions: every constructor of Msg drawn and replayed; the recursive Tree re
 leanto vectors Fixtures.VectorsProbe --seed 1 --count 2000 --out "$d/bounds" \
   --fn Fixtures.VectorsProbe.idNat --fn Fixtures.VectorsProbe.idInt \
   --fn Fixtures.VectorsProbe.idUInt32 --fn Fixtures.VectorsProbe.idUInt64 > /dev/null
-for edge in 0 1 4294967295 4294967296 4294967297 9007199254740991 9007199254740992 \
-    9007199254740993 9223372036854775807 9223372036854775808 \
-    18446744073709551615 18446744073709551616 \
-    -1 -4294967295 -4294967296 -9007199254740993 -9223372036854775808; do
-  grep -q "\"$edge\"" "$d/bounds/Fixtures.VectorsProbe.jsonl" \
-    || { echo "bounds: edge $edge was never drawn"; exit 1; }
+# Per function, not per file: an edge drawn by idNat must not mask a
+# genUIntN that dropped its bounds bucket (idUInt32's 2^32-1, idUInt64's
+# 2^64-1), and an Int edge must come from idInt's own negated draws.
+# The identity functions draw their argument verbatim, so each line is
+# `{"fn":"…idNat","args":["<edge>"],…}`.
+bounds_file="$d/bounds/Fixtures.VectorsProbe.jsonl"
+for edge in 0 1 2 4294967295 4294967296 4294967297 9007199254740991 9007199254740992 \
+    9007199254740993 9223372036854775807 9223372036854775808 9223372036854775809 \
+    18446744073709551615 18446744073709551616 18446744073709551617; do
+  grep -Fq "\"fn\":\"Fixtures.VectorsProbe.idNat\",\"args\":[\"$edge\"]" "$bounds_file" \
+    || { echo "bounds: idNat never drew $edge"; exit 1; }
 done
-echo "bounds: Nat, Int and UIntN draws hit 0, 1, 2^32+-1, 2^53+-1, 2^63, 2^64-1, 2^64 and Int negatives"
+for edge in 0 1 -1 4294967295 4294967296 -4294967295 -4294967296 \
+    9007199254740991 9007199254740993 -9007199254740993 \
+    9223372036854775807 9223372036854775808 -9223372036854775808; do
+  grep -Fq "\"fn\":\"Fixtures.VectorsProbe.idInt\",\"args\":[\"$edge\"]" "$bounds_file" \
+    || { echo "bounds: idInt never drew $edge"; exit 1; }
+done
+for edge in 0 1 2 4294967294 4294967295; do
+  grep -Fq "\"fn\":\"Fixtures.VectorsProbe.idUInt32\",\"args\":[\"$edge\"]" "$bounds_file" \
+    || { echo "bounds: idUInt32 never drew $edge"; exit 1; }
+done
+for edge in 0 1 2 4294967295 4294967296 4294967297 9007199254740991 9007199254740992 \
+    9007199254740993 9223372036854775807 9223372036854775808 9223372036854775809 \
+    18446744073709551614 18446744073709551615; do
+  grep -Fq "\"fn\":\"Fixtures.VectorsProbe.idUInt64\",\"args\":[\"$edge\"]" "$bounds_file" \
+    || { echo "bounds: idUInt64 never drew $edge"; exit 1; }
+done
+echo "bounds: idNat, idInt, idUInt32 and idUInt64 each drew their own edges (0, 1, 2^32+-1, 2^53+-1, 2^63, 2^64-1, and 2^64 for Nat)"
 
 # a huge draw makes sumTo's Lean program run forever (or die): the timeout
 # must name the function and the draw and the killing exit, and blame no codec
@@ -162,7 +183,9 @@ fi
 grep -q "Fixtures.VectorsProbe.sumTo" "$d/sumto.err" || { cat "$d/sumto.err"; echo "sumTo: the timeout report does not name the function"; exit 1; }
 grep -qi "timed out" "$d/sumto.err" || { cat "$d/sumto.err"; echo "sumTo: the timeout report does not say it timed out"; exit 1; }
 grep -q "draw" "$d/sumto.err" || { cat "$d/sumto.err"; echo "sumTo: the timeout report does not name the draw"; exit 1; }
-if grep -q "need Leanto.EncodeJson" "$d/sumto.err"; then
+# Cli.lean's codec-blame line begins "needs Leanto.EncodeJson"; grepping
+# for "need Leanto.EncodeJson" can never match it and could never fail.
+if grep -q "needs Leanto.EncodeJson" "$d/sumto.err"; then
   echo "sumTo: a timeout is still blamed on EncodeJson"; exit 1
 fi
 if leanto eval Fixtures.VectorsProbe Fixtures.VectorsProbe.sumTo "$d/huge.json" --timeout 2 \
