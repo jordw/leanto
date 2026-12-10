@@ -1,7 +1,10 @@
 # `leanto vectors`: conformance vectors for a host's own functions
 
-Status: design (0.7 work, milestone M2's unfinished part). First slice:
-TypeScript replay, the smallest useful type set. Not a Spec: nothing here
+Status: slice 2 (0.7 work, milestone M2's unfinished part). Slice 1 (merged,
+fcb96b9ad): TypeScript replay of scalars, strings, structures, enums, `Option`,
+`List`, `Array`, `UIntN`. Slice 2 (this revision): the file header and the
+draw version, `--check`, `--skip-refused`, preconditions from type invariants,
+`Char`, `Int8`..`Int64`, `Float`, and unions. Not a Spec: nothing here
 changes `Specs/` or the promise; it adds a way to check the promise in a
 host repository.
 
@@ -10,81 +13,75 @@ host repository.
 leanto's guarantee is that generated code behaves exactly like the Lean it
 came from. leanto checks that on its own fixtures (`tests/vectors/`,
 `Fixtures/Replay/`), with expected values computed by Lean. A host project
-gets no such check: its own exported functions are only tested by hand-written
-expectations, which are the thing leanto exists to avoid. `leanto eval`
-answers one call at a time; nothing generates many inputs for every
-`@[leanto]` function and replays them in the host's test runner.
+gets no such check. `leanto vectors` gives it one: for each exported
+`@[leanto]` function of a host module, Lean draws inputs from a seed, computes
+the results, and writes them as JSON lines in the generated codecs' format; a
+test in the host's language replays them against the generated code.
 
-`leanto vectors` does that. For each exported `@[leanto]` function of a host
-module it draws inputs from a seed, has **Lean** compute the results, writes
-them as JSON lines in the generated codecs' format, and emits a test file in
-the host's language that replays every line against the generated code.
+Hosts **commit** the vector file. It is deterministic, so a change in Lean's
+results (or in the draws) shows up as a diff in review, and `--check` in CI
+says whether the committed file is what Lean gives now.
 
 ## CLI
 
 ```
-leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...
+leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR]
+               [--fn NAME]... [--skip-refused [--allow-partial]] [--check]
 ```
 
-- `--seed N` (default 1): the generator's seed. The same seed, count and
-  Lean code give the same file, byte for byte. Each function draws from its
-  own stream, seeded from `--seed` and a hash of the function's name, so
-  adding a function never changes another function's vectors.
-- `--count N` (default 100): vectors per function. Must be at least 1.
-- `--out DIR` (default `vectors`): where the files go. Written through the
-  same `writeOut` as `leanto gen` (its `.leanto-files` manifest; no writes
-  outside `DIR`, no symlinks followed).
-- `--ts DIR`: the TypeScript tree `leanto gen <Module> --to ts` wrote
-  (with `--ts-imports ts`, the default). When given, the TypeScript replay
-  test is written to `DIR/<Module>.test.ts`, importing from `DIR`'s relative
-  path to that tree. Other languages get their own flag later; the vector
-  file is the same.
+- `--seed N` (default 1) and `--count N` (default 100): see "How it works".
+- `--out DIR` (default `vectors`): where the files go, through `writeOut`
+  (its `.leanto-files` manifest; no writes outside `DIR`, no symlinks followed).
+- `--ts DIR`: the TypeScript tree `leanto gen <Module> --to ts` wrote, with
+  `--ts-imports ts` (the default). The replay test is written to
+  `DIR/<Module>.test.ts`, importing from the relative path to that tree.
 - `--fn NAME` (repeatable): only these functions (Lean names, as
-  `leanto list` prints them). Default: every exported function of the
-  module and of the modules it imports.
-
-Exit status: 0 when every selected function was generated. If any selected
-function is refused (below), leanto prints each refusal with its location
-and reason, writes **nothing**, and exits 1. A refusal is never a silent
-skip: a host that stops being able to check a function should hear about
-it. `--fn` narrows the set.
+  `leanto list` prints them). Default: every exported function of the module
+  and of the modules it imports.
+- **Refusals.** A function that cannot be drawn from is *refused*, with its
+  location and the reason. By default one refusal refuses the whole run:
+  each refusal is printed, nothing is written, exit 1. `--skip-refused` drops
+  each refused function, prints it with its reason, writes the rest, and exits
+  1 (a skipped function is a checked-surface loss, so the run is a failure
+  unless asked otherwise). `--allow-partial` with `--skip-refused` makes that
+  run exit 0. (Reading of the decision: with `--skip-refused` the files are
+  written even though the exit is 1, so a CI job can inspect them.)
+- `--check`: regenerate everything in memory and compare it with the files
+  already in `DIR` (`<Module>.jsonl`, and `<Module>.test.ts` with `--ts`).
+  Writes nothing. Exit 0 when every file is byte-identical; exit 1 otherwise,
+  naming each file that differs, the header fields that differ (for example
+  `dist`), and the first differing line. A missing file is a difference.
+  (Regenerating in memory instead of in a temporary directory is the same
+  comparison with nothing to clean up.)
 
 ## How it works
 
 1. **Shape of each function.** `lowerModule` (the `gen` path) gives the Core
    IR. Each exported `FnDecl` has its parameter and result types as `IR.Ty`,
-   and the `TypeDecl`s they name. Everything the generator needs is there:
-   no second reading of Lean's types.
+   and the `TypeDecl`s they name, with their `Module.invariants`.
 2. **Support check.** Each function and each type it names is checked
-   against the slice below. A function that fails gets a refusal (its
-   location, `FnDecl.source`, and the first reason found).
-3. **A Lean program.** leanto writes one Lean file, run by `lean --run` in
-   the same way `leanto eval` runs its program (`Leanto/Cli.lean`,
-   `evalProgram`), which:
-   - imports the host module and `Leanto.Vectors` (a new library module,
-     `Leanto/Vectors.lean`: a SplitMix64 generator and combinators);
-   - derives `EncodeJson`/`DecodeJson` for the types it uses that have none
-     (the same derivations as `leanto eval`, `evalDerivations`, extended to
-     every type the functions name);
-   - defines one generator per named type, from its IR: a structure's
-     fields in order, an enum's constructors by uniform choice, and the
-     builtin combinators for the rest;
-   - for each function, draws `count` argument tuples, calls the function,
-     and prints one line: `{"fn": …, "args": [...], "result": …}`, every
-     value by `encodeJson`.
-   The expected `result` is therefore Lean's own evaluation of the Lean
-   function on the drawn arguments. leanto writes no expected value itself.
-4. **Output.** `DIR/<Module>.jsonl`: one line per vector, functions in
-   name order, vectors in draw order. The file is language-neutral: a
-   replay in any language decodes `args` with its generated decoders, calls
-   the function, encodes the result with its encoder, and compares the JSON
-   value with `result`.
+   against the slice (Plan.lean, `refusal`). Preconditions from invariants
+   are part of the check (below).
+3. **A Lean program.** leanto writes one Lean file, run by `lean --run` as
+   `leanto eval` runs its program. It imports the host module and
+   `Leanto.Vectors` (`Leanto/Vectors.lean`: SplitMix64 and the generators).
+   It derives `EncodeJson` where missing, defines one generator per named
+   type from its IR, and for each function draws `count` argument tuples from
+   the function's own stream, calls the function, and prints one line per
+   vector with `Leanto.encodeJson` of every argument and of the result. The
+   expected `result` is Lean's own evaluation; leanto writes no expected value.
+   A function whose precondition cannot be met prints one refusal line instead.
+   Warnings are disabled (`lean --run` prints them to standard output).
+4. **Output.** `DIR/<Module>.jsonl`: a header line, then one line per vector,
+   functions in name order, vectors in draw order (format below).
 
-### Input generation (slice 1)
+Each function's stream starts at `streamOf seed name` (the seed mixed with
+FNV-1a of the function's name), so adding a function does not change another
+function's vectors.
 
-All draws come from the stream. The generator is not `Plausible` (a new
-dependency, and its shrinking and sampling are not the thing needed here);
-it is a few lines of Lean in leanto, deterministic by construction.
+## Input generation
+
+Draws, by type. All come from the stream, in a fixed order.
 
 | Type | Draw |
 |---|---|
@@ -92,156 +89,175 @@ it is a few lines of Lean in leanto, deterministic by construction.
 | `Int` | a `Nat` draw, negated half the time |
 | `Bool` | a fair coin |
 | `UIntN` (8–64) | the low N bits of a 64-bit draw |
+| `Int8`..`Int64` | a quarter small (within ±16), a quarter bounds and their neighbours (min, min+1, max-1, max), a half uniform over the range (two's complement of the low N bits) |
+| `Char` | a quarter each: ASCII; the BMP below the surrogates (Latin-1 and beyond); the astral range (emoji, 4 bytes); and one of the boundary scalar values (0, `0x7F`, `0xD7FF`, `0xE000`, `0x10FFFF`). Never a surrogate (Lean has no such `Char`) |
+| `Float` | a third each: a special (`±0.0`, `±1.0`, `±0.5`, `±Inf`, NaN, `±max`, the least subnormal, `±min` normal); a finite draw (a `Nat` scaled by a power of two, signed); or uniform random bits through `Float.ofBits`, which gives every bit pattern. Every NaN an argument draw gives is Lean's canonical NaN (`0x7ff8000000000000`), the bits the decoders produce |
 | `String` | 0–12 code points from a fixed alphabet: letters, digits, space, the JSON escapes (`"`, `\`, tab, newline), `é`, `ß`, `日`, `😀`, DEL, U+0001 |
 | `List α`, `Array α` | length 0–8; one time in eight, 0–24 |
-| `Option α` | `none` 1 time in 4 |
+| `Option α` | `none` one time in four |
 | enum `E` | a uniform choice among its constructors |
-| structure `S` | each field drawn in declaration order |
+| structure `S` | each field drawn in declaration order; a type with invariants: see Preconditions |
+| union `U` | a uniform choice among its constructors, then each of its fields in order (a constructor's fields are drawn by the same rules as a structure's) |
 
-The `Nat` and string mixes are chosen so small boundary values (0, 1, empty
-strings, the empty list) come up in every run; a run of a few hundred
-vectors is expected to hit them. A bias table is not part of the format and
-may change, but a change is a change to every host's vectors: it is a
-breaking change to the file's contents, recorded in the changelog.
+The `Float` special values are drawn deliberately because the codec format
+pins them (the replay runs on the host's platform: the bits of a NaN a function
+*computes* are the platform's, and Lean's `encodeJson` writes them as they are;
+this is not verified on x86, where the default NaN has its sign bit set): `-0.0` keeps its sign, `±Inf` and subnormals keep their bits, and a
+NaN is Lean's one canonical NaN (`0x7ff8000000000000`), which the decoders
+canonicalise too. So a replay tests the bits, not only the numbers.
 
-### The vector format
+### The draw version
+
+The header carries `"dist"`: the version of the draws above. **Changing any
+draw bumps `dist`** (the sequence of values a seed gives changes, so every
+host's file changes). Adding a generator for a type that had none does not
+change any existing draw, so it does not bump `dist`; the slice-2 types are
+new, and `dist` stays 1. A replay test refuses a file whose `dist` it does
+not know (below).
+
+## Preconditions
+
+Two sources of a precondition.
+
+- **Type invariants (built).** A structure proof field (`IR.Invariant`, a
+  `Prop` field such as `pos : n > 0`). The vector program states each
+  invariant's check as `def «check T.f» (args…) : Bool := decide (prop)`, with
+  the proposition as Lean prints it (`Invariant.prop`) and the binders typed
+  from the fields. Why not the lowering's own `T.<field>_ok`: those are added
+  to leanto's in-process environment (`Leanto/Lower/Basic.lean`, `ctorChecks`),
+  not to the compiled module the program imports. The proposition was decided
+  by the lowering, so if it does not elaborate and decide here too, the
+  program fails to compile and nothing is written. (A check that Lean
+  re-elaborates from text is a weaker link than the decoder's own check; the
+  TypeScript replay is what confirms the two agree.)
+  The generator draws the data fields, tests every check, and builds the
+  structure with named arguments, the proof fields as `of_decide_eq_true h`.
+  Failed draws retry: up to **100** tries per value; if none satisfies the
+  checks, the function is refused at run time with that reason
+  (`Leanto.Vectors.refused`), at that draw (the predicate is rarely true). Scope:
+  - A type with an invariant is generated only as a **top-level** parameter
+    or result of an exported function. As a field of another type, or inside
+    a `List`/`Array`/`Option`, it is refused ("a type with an invariant inside
+    another type is not generated yet"): its generator returns `Option`, and
+    composing that is a later step.
+  - An invariant whose check reads a field that is itself a subtype or a
+    dependent `Fin` (`Cursor`'s `pos : Fin len`, `Evens`'s `e`) is refused when
+    the IR shows it; a dependent bound the IR does not show (a plain-typed
+    field) makes the Lean program fail to compile, and nothing is written.
+    That loud failure is the known gap.
+  - A check whose `FnDecl`/Invariant is an error (the predicate is not
+    decidable) refuses the type, with the error text.
+- **Function hypotheses and subtype parameters (still refused).**
+  `FnDecl.requires` lists the hypotheses (`h : i < xs.size`) and refined
+  parameters (`{x // p x}`) of a signature. The IR gives their text, not a
+  decision procedure, so a draw cannot be filtered by them. Refused with that
+  reason. (A decidable hypothesis could be built the same way, by a check
+  function of the same shape; not in this slice.)
+
+## The vector format
+
+The first line is the header; each later line is one vector:
 
 ```json
+{"leanto_vectors":1,"dist":1,"module":"Examples.Cart","seed":1,"count":200}
 {"fn":"Examples.Cart.subtotal","args":[[{"sku":"a","unitCents":"250","qty":"3"}]],"result":"750"}
 ```
 
-- `fn`: the Lean name. `args`: one JSON value per parameter, in order, in
-  `encodeJson`'s format (Nat and Int as decimal strings, structures as
-  objects with Lean's field names, enums as their constructor names, Option
-  as `null` or the value, as `Leanto/Json.lean` defines). `result`: the
-  result, the same way.
-- No header, no comments, one object per line, `\n`-terminated.
+- Header: `leanto_vectors` is the file format's version (1), `dist` the draw
+  version (1), `module` the module, `seed` and `count` what was asked for.
+  The header has no expected value.
+- Vector: `fn` the Lean name; `args` one JSON value per parameter, in order;
+  `result` the result. Values are in `encodeJson`'s format (`Nat`/`Int`/`UIntN`/
+  `IntN` decimal strings, `Char` a one-character string, `Float` `"0x"` and 16
+  hex digits of its bits, structures objects with Lean's field names, enums
+  constructor names, `Option` `null` or the value, unions `{"tag": ctor, ...}`).
+- One object per line, `\n`-terminated. No other lines.
 
-Values that are not in the format (a `Float` NaN, a `Char` surrogate) do
-not occur in slice 1.
+Refusals printed at run time are not in the file.
 
 ## The TypeScript replay test
 
-`DIR/<Module>.test.ts`, written by leanto (not edited by hand), run by
-**node's built-in test runner** (`node --test`). The host layout needs no
-test dependency: `apps/billing/check/conformance.test.ts` already uses
-`node:test` with type stripping (Node 22.18 or 23.6 and later run `.ts` directly;
-the container runs Node 24). The test:
+`DIR/<Module>.test.ts`, written by leanto (not edited by hand), run by node's
+built-in test runner (`node --test`), with type stripping (Node 22.18 or 23.6
+and later; the container runs Node 24).
 
-- imports `rt` from the generated `runtime.ts`, each function from its
-  module, and each codec it needs (`TSCodec.codecOf`: the same codec
-  expressions the generated codec files use, so `rt.listCodec(LineItemCodec)`
-  and so on);
-- reads `./<Module>.jsonl` next to itself;
-- for each function, one `test(...)`: for every vector of it, decodes the
-  arguments with the codecs, checks that encoding them again gives the
-  vector's `args` back (the codecs round-trip Lean's JSON), calls the
-  function, and asserts that `ret.encode(result)` deep-equals `result`
-  (`assert.deepStrictEqual`, the message names the function, the index and
-  the line);
-- fails if a line names a function the test does not replay, or if a
-  function has no line.
+- It reads the vector file next to itself. First it checks the header:
+  `leanto_vectors` must be 1 and `dist` must be 1, the versions this test
+  was generated for. Otherwise it fails with "regenerate: `leanto vectors`
+  writes dist N, this test replays dist 1" (and the same for the file format).
+- It imports `rt`, each function from its module, and each codec it needs
+  (`TSCodec.codecOf`, the codec expressions the generated code uses).
+- Per function, one `test`: for every vector, each argument decodes with its
+  codec and encodes back to the same JSON; the generated function is called;
+  `ret.encode(result)` deep-equals Lean's result (`assert.deepStrictEqual`,
+  the message names the function, the index and the line).
+- A vector for a function the test does not replay fails.
 
-The test is strict TypeScript; it type-checks under the strict settings
-`tests/ts/tsconfig.json` uses.
+The file type-checks under the strict settings of `tests/ts/tsconfig.json`.
 
-## Refusals (slice 1)
+## Refusals
 
-leanto refuses, with a reason, a function that has any of:
+A function is refused, with a reason, if any of:
 
-- type parameters (`def f {α} ...`): needs a codec and generator per type
-  argument; a later slice;
-- hypotheses or refined parameters (`FnDecl.requires` non-empty: a proof
-  argument, `Fin n`, `{x // p x}`, `Vector α n`): the vectors would need a
-  precondition check (below);
-- a curried result (`FnDecl.curried > 0`): a function returned as a value;
-- a parameter or result of a type outside the slice.
+- it has type parameters, hypotheses or refined parameters (`requires`), or
+  returns a function (`curried`);
+- a parameter or result has a type outside the slice (below);
+- a type it names is refused: a generic type; a recursive type (its generator
+  would not terminate), for a structure or a union; a refined field (`Fin`,
+  `Vector`, a subtype) inside a type; a union with a constructor invariant (a
+  proof field); a type with an invariant used other than at top level; or an
+  invariant that is not decidable.
 
-and any type it names that is:
-
-- a union (an inductive with fields) or a type with type parameters;
-- recursive (a field reaches the type itself): a generator would not
-  terminate without a depth bound;
-- a structure with invariants (`Module.invariants`), whose values a random
-  field draw would break;
-- a structure with a refined field (`Refine` other than `plain`).
-
-Types outside the slice, refused by name: `Char`, `Float`, `Int8`..`Int64`,
-`ISize`, `USize`, `Unit`, `Except`, pairs, `Std.HashMap`, `Std.HashSet`,
-`Std.TreeMap`, `Std.TreeSet`, `Vector`, `Nat53`/`Int53` (bounded), functions,
-and `String` buffers. Each is a later slice with its generator and its
-codec check; none is guessed at here.
-
-## Preconditions and subtypes (designed, not built)
-
-A function with a decidable precondition (`(h : n > 0)`) or a subtype
-argument (`{n : Nat // n > 0}`) is the case where a draw can be outside the
-function's domain. The plan: draw the carrier, decide the predicate in Lean
-(`decide`, through the instance Lean finds for it at generation time), and
-keep the draw only when it holds, up to 100 tries per vector; the vector
-then records the kept argument, so the replay checks it too. A predicate
-with no `Decidable` instance, or one that holds on fewer than 1 draw in 100,
-is refused with that reason. The host's test then runs the same
-precondition check, which the decoders already do for subtypes
-(`Invariant`, docs/design.md §3.5). A `Fin n` argument is a draw below `n`.
-None of this is in slice 1.
+Still refused, by name: `Unit`, `Except`, pairs, `Std.HashMap`, `Std.HashSet`, `Std.TreeMap`,
+`Std.TreeSet`, `Vector`, `Nat53`/`Int53`, functions, and string buffers. Each
+is a later slice with its generator and its codec check.
 
 ## What is left out
 
 - Other languages' replay tests (Ruby, Python, Java, Go, Rust): the file
-  format is ready; each runner is a later step, after TypeScript proves the
-  shape.
-- Generics, unions, recursive types, refined and bounded types, the types
-  listed above (refused, not skipped).
-- Shrinking and coverage guidance. A failing vector is reported as drawn;
-  a host can shrink it by hand with `leanto eval`.
-- Effects and host-side errors: a function's panic or out-of-range
-  `get!` returns Lean's default on both sides and is compared as such;
-  exceptions in host code are not vectors (tests/ts's hand-written tests
-  keep them).
-- Timeouts: a function that does not terminate on a draw makes `leanto
-  vectors` hang. Accepted for now; a per-vector timeout belongs with the
-  Lean-side runner.
-- Committing the vectors. They are deterministic, so a host may commit them
-  to review a change in Lean's results, or generate them in CI; leanto does
-  not decide.
+  format is ready; each runner is a later step.
+- Generics, recursive types, invariants inside other types, function
+  hypotheses and subtype parameters (refused, not skipped).
+- Shrinking and coverage guidance.
+- Host-side errors and effects: a function's panic returns Lean's default on
+  both sides and is compared as such; exceptions in host code are not vectors.
+- Timeouts: a function that does not terminate on a draw makes the command
+  hang. Accepted for now.
+- Float functions whose libm results differ between C and JavaScript (`sin`,
+  `exp`, …) can disagree in the replay; a real divergence to report, not a
+  generator issue. Not separated out.
 
 ## Decisions and alternatives
 
 - **Generator in leanto, not Plausible.** Plausible would add a dependency
-  to every host and a second source of randomness whose sequence can change
-  across releases. A 30-line SplitMix64 with a fixed draw order does not.
-  The cost is that `Plausible`'s shrinking is absent (see above).
-- **Generate from the IR, not from Lean's `Expr`.** The IR already has the
-  same types the codecs use, with the refinements the codecs check; generating
-  from it means the vectors and the generated codecs agree on what a value
-  is. The Lean side still builds the values with Lean's own constructors and
-  computes results with Lean's own functions.
-- **Refuse, do not skip.** Skipping an unsupported function would quietly
-  shrink the checked surface. The `--fn` flag gives the host an explicit
-  choice.
-- **One file per module, one JSON line per vector.** Matches the existing
-  `tests/vectors/*.json` shape and is trivial to read from any language.
-- **`--ts DIR` names the generated tree instead of copying it.** The test
-  is written where the host's tests live; the generated code stays where
-  `leanto gen` put it.
-- **Expected values are never typed.** The test and the file contain no
-  number a person wrote; the only expected values are `result`, from Lean.
+  and a second source of randomness whose sequence can change across
+  releases. A small SplitMix64 with a fixed draw order does not.
+- **Generate from the IR, not from Lean's `Expr`.** The IR has the types the
+  codecs use and the refinements they check, so the vectors and the generated
+  codecs agree on what a value is. The Lean side builds the values with Lean's
+  own constructors and computes results with Lean's own functions.
+- **Refuse, do not skip, by default.** A skip would quietly shrink the checked
+  surface; `--skip-refused` is an explicit, failing-by-default choice.
+- **Preconditions by rejection, using Lean's own check.** The check functions
+  are the lowering's, so the draw is filtered by exactly the predicate the
+  decoders check, and the proof comes from that same decision.
+- **`--check` regenerates in memory.** Same comparison as regenerating in a
+  temporary directory, with nothing to clean up.
+- **One file per module, one JSON line per vector, a header line.** The header
+  is what a version check and `--check` need.
+- **Expected values are never typed.** The only expected values are `result`,
+  from Lean.
 
-## Verification (as built)
+## Verification plan
 
-`tests/conformance/run.sh` (lane `ts`, `bin/test`), on `Examples.Cart`:
-
-- the vectors for the same seed are byte-identical across two runs;
-- the replay (`node --test`) passes all 400 vectors (`subtotal`, `tierPct`),
-  and the replay file type-checks under `tests/ts/tsconfig.json`'s strict
-  settings;
-- negative control: a copy with one expected value (`tierPct`, +1) makes the
-  replay fail, naming `Examples.Cart.tierPct`;
-- refusal: `Examples.Money` (with `Char`, `Int64`, `Float` parameters) is
-  refused, every function with its reason, exit 1, and no output directory.
-  `Examples.Semver` (a union) and `Examples.Validators` are refused the same
-  way when run by hand. A generic function's refusal is not in any check yet.
-- `bin/gen-diff 1433c4aa7`: byte-identical (968 files), with the TypeScript
-  refactor (`fnIdents`, `codecTypes`) and the vectors command in the tree
-  (the command emits no generated code).
+- `tests/conformance/run.sh` (lane `ts`) on `Examples.Cart`: the vectors are
+  identical across runs; the replay passes; a negative control (one expected
+  value changed in a copy) fails; `--check` passes on the committed-style
+  output and fails on a copy with a changed header `dist` and a changed line.
+- Refusal and skip: `Examples.Money` (`--skip-refused` prints each skipped
+  function and exits 1; with `--allow-partial` exits 0 and writes the rest),
+  and a refusal without `--skip-refused` writes nothing.
+- Slice 2 types: `Fixtures.Refined` (`Pos`, `Range` as top-level parameters:
+  invariant preconditions, and a refusal when nested) and `Examples.Money`'s
+  `Int64`/`Char`/`Float` functions replayed by node (`Float` specials included).
+- `bin/gen-diff fcb96b9ad`: byte-identical.

@@ -9,9 +9,15 @@
 #      settings of tests/ts/tsconfig.json;
 #   3. negative control: one expected value changed in a copy makes the
 #      replay fail, and names that function;
-#   4. refusal: a module with functions the generator cannot draw from (char,
-#      Int64, Float: Examples.Money) is refused with reasons, exits 1, and
-#      writes nothing.
+#   4. refusal: a module with functions the generator cannot draw from
+#      (refined fields: Fixtures.Refined) is refused with reasons, exits 1,
+#      and writes nothing; --skip-refused writes the rest;
+#   5. invariants: Fixtures.Refined's Pos and Range (proof fields) are drawn
+#      with their proofs, and the replay decodes them;
+#   6. scalars: Examples.Money's Char, Int64 and Float functions are drawn
+#      (Float specials included) and replayed;
+#   7. unions: Fixtures.VectorUnions's Msg (a union, a struct holding one) is
+#      drawn by constructor and replayed; its recursive Tree is refused.
 set -eu
 tmp="$1"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -25,7 +31,10 @@ leanto vectors Examples.Cart --seed 1 --count 200 --out "$d/vec" --ts "$d/gen"
 leanto vectors Examples.Cart --seed 1 --count 200 --out "$d/vec2" --ts "$d/gen" > /dev/null
 cmp "$d/vec/Examples.Cart.jsonl" "$d/vec2/Examples.Cart.jsonl"
 cmp "$d/vec/Examples.Cart.test.ts" "$d/vec2/Examples.Cart.test.ts"
-echo "vectors: $(wc -l < "$d/vec/Examples.Cart.jsonl") lines, the same on a second run"
+echo "vectors: $(($(wc -l < "$d/vec/Examples.Cart.jsonl") - 1)) vectors and a header, the same on a second run"
+# --check: the committed-style files are what a regeneration gives
+leanto vectors Examples.Cart --seed 1 --count 200 --out "$d/vec" --ts "$d/gen" --check > /dev/null
+echo "check: a regeneration equals the files"
 
 # an ES module, as the host's own package would be (node reads .ts as ESM)
 echo '{ "type": "module" }' > "$d/package.json"
@@ -54,18 +63,71 @@ node --input-type=module -e '
     return JSON.stringify(v);
   });
   writeFileSync(file, lines.join("\n"));' "$d/neg/Examples.Cart.jsonl"
+if leanto vectors Examples.Cart --seed 1 --count 200 --out "$d/neg" --ts "$d/gen" --check 2> "$d/neg-check.err"; then
+  echo "negative control: --check passed a changed file"; exit 1
+fi
+grep -q "Examples.Cart.tierPct" "$d/neg-check.err" || { cat "$d/neg-check.err"; echo "negative control: --check does not name the function"; exit 1; }
 if node --test "$d/neg/Examples.Cart.test.ts" > "$d/neg.out" 2>&1; then
   echo "negative control: the replay passed a changed expected value"; exit 1
 fi
 grep -q "✖ Examples.Cart.tierPct" "$d/neg.out" || { cat "$d/neg.out"; echo "negative control: the failure does not name tierPct"; exit 1; }
-echo "negative control: the replay fails on a changed expected value (tierPct)"
+echo "negative control: --check and the replay both fail on a changed expected value (tierPct)"
+# a file of another draw version: the replay refuses its header
+mkdir -p "$d/dist" && cp "$d/vec/"* "$d/dist/"
+sed -i '1s/"dist":1/"dist":2/' "$d/dist/Examples.Cart.jsonl"
+if node --test "$d/dist/Examples.Cart.test.ts" > "$d/dist.out" 2>&1; then
+  echo "header: a file of draws version 2 was replayed"; exit 1
+fi
+grep -q "draws version 2, this test replays 1" "$d/dist.out" || { cat "$d/dist.out"; echo "header: no clear message"; exit 1; }
+echo "header: a file of another draw version is refused by the replay, with the version named"
 
 # the refusal: nothing is written, and each refused function has its reason
-if leanto vectors Examples.Money --out "$d/money" 2> "$d/money.err"; then
-  echo "refusal: Examples.Money was not refused"; exit 1
+# (Fixtures.Refined: refined fields, Fin and Vector bounds, unions)
+if leanto vectors Fixtures.Refined --out "$d/refined" 2> "$d/refined.err"; then
+  echo "refusal: Fixtures.Refined was not refused"; exit 1
 fi
-[ ! -e "$d/money" ] || { echo "refusal: a refused run wrote its output"; exit 1; }
-grep -q '`Char` is not generated yet' "$d/money.err" \
-  || { cat "$d/money.err"; echo "refusal: no reason for a Char parameter"; exit 1; }
-echo "refusal: $(grep -c "not generated" "$d/money.err") functions of Examples.Money refused, nothing written"
+[ ! -e "$d/refined" ] || { echo "refusal: a refused run wrote its output"; exit 1; }
+grep -q 'has a refinement' "$d/refined.err" \
+  || { cat "$d/refined.err"; echo "refusal: no reason for a refined field"; exit 1; }
+echo "refusal: $(grep -c "not generated" "$d/refined.err") functions of Fixtures.Refined refused, nothing written"
+# --skip-refused writes the functions that can be drawn from and still exits 1;
+# --allow-partial makes that exit 0
+if leanto vectors Fixtures.Refined --out "$d/refined-skip" --skip-refused > "$d/refined-skip.out" 2>&1; then
+  echo "skip: --skip-refused exited 0 without --allow-partial"; exit 1
+fi
+grep -q '"fn":"Fixtures.Refined.posFact"' "$d/refined-skip/Fixtures.Refined.jsonl" || { echo "skip: posFact not written"; exit 1; }
+leanto vectors Fixtures.Refined --out "$d/refined-partial" --skip-refused --allow-partial > /dev/null 2>&1 \
+  || { echo "skip: --allow-partial did not exit 0"; exit 1; }
+echo "skip: --skip-refused writes the rest and exits 1; --allow-partial exits 0"
+
+# scalars: every function of Examples.Money is drawn and replayed (Char, Int64, Float among them)
+leanto gen Examples.Money --to ts --out "$d/money-gen" > /dev/null
+leanto vectors Examples.Money --seed 1 --count 200 --out "$d/money" --ts "$d/money-gen" > /dev/null
+node --test "$d/money/Examples.Money.test.ts" > "$d/money.out" 2>&1 \
+  || { grep "✖" "$d/money.out"; echo "scalars: the replay of Examples.Money failed"; exit 1; }
+echo "scalars: Examples.Money's Char, IntN and Float functions replayed ($(grep -c "^✔ Examples.Money" "$d/money.out") functions)"
+# invariants: Fixtures.Refined's Pos and Range are drawn with their proofs
+# (the draws satisfy the invariant, and the TypeScript replay decodes them)
+leanto gen Fixtures.Refined --to ts --out "$d/refgen" > /dev/null 2> "$d/refgen.err" || true
+leanto vectors Fixtures.Refined --seed 1 --count 30 --out "$d/ref" --ts "$d/refgen" \
+  --fn Fixtures.Refined.posFact --fn Fixtures.Refined.Range.width \
+  --fn Fixtures.Refined.Range.of --fn Fixtures.Refined.Pos.ofNat > /dev/null
+grep -q '"fn":"Fixtures.Refined.posFact","args":\[{"n":"0"}\]' "$d/ref/Fixtures.Refined.jsonl" \
+  && { echo "invariants: a draw of Pos with n = 0 (its invariant is n > 0)"; exit 1; }
+node --test "$d/ref/Fixtures.Refined.test.ts" > "$d/ref.out" 2>&1 \
+  || { cat "$d/ref.out"; echo "invariants: the replay of Pos and Range failed"; exit 1; }
+echo "invariants: Pos and Range draws satisfy their invariants, and the replay decodes them"
+# unions: drawn by constructor (every constructor occurs), replayed; the
+# recursive Tree is refused by name
+leanto gen Fixtures.VectorUnions --to ts --out "$d/unions-gen" > /dev/null
+leanto vectors Fixtures.VectorUnions --seed 1 --count 200 --out "$d/unions" --ts "$d/unions-gen" \
+  --skip-refused --allow-partial > "$d/unions.out" 2>&1 \
+  || { cat "$d/unions.out"; echo "unions: the run failed"; exit 1; }
+grep -q 'is recursive' "$d/unions.out" || { cat "$d/unions.out"; echo "unions: Tree not refused as recursive"; exit 1; }
+for tag in ping text coord flag; do
+  grep -q "\"tag\":\"$tag\"" "$d/unions/Fixtures.VectorUnions.jsonl" || { echo "unions: no $tag drawn"; exit 1; }
+done
+node --test "$d/unions/Fixtures.VectorUnions.test.ts" > "$d/unions.test" 2>&1 \
+  || { grep "✖" "$d/unions.test"; echo "unions: the replay failed"; exit 1; }
+echo "unions: every constructor of Msg drawn and replayed; the recursive Tree refused"
 echo "conformance: leanto vectors replays on Examples.Cart, with a negative control and a refusal"

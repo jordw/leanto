@@ -72,11 +72,13 @@ def usage : String :=
                                                   format), applied to arguments decoded from the
                                                   files (- is stdin): Lean's answers for host tests
        leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...
+                      [--skip-refused [--allow-partial]] [--check]
                                                   conformance vectors for the exported functions:
                                                   Lean's results on seeded random arguments, as JSON
                                                   lines (DIR/<Module>.jsonl); --ts DIR (the tree
                                                   `gen --to ts` wrote) also writes the TypeScript
-                                                  replay test DIR/<Module>.test.ts (proposals/vectors.md)
+                                                  replay test DIR/<Module>.test.ts; --check compares
+                                                  a regeneration with the files in DIR (proposals/vectors.md)
        leanto init [options]                      set up a Lean project for leanto in a host
                                                   repository (leanto init --help)"
 
@@ -557,6 +559,12 @@ structure VectorOpts where
   out : String := "vectors"
   ts : Option String := none
   fns : List String := []
+  /-- regenerate in memory and compare with the files in `out` (write nothing) -/
+  check : Bool := false
+  /-- write the functions that can be drawn from when others are refused -/
+  skipRefused : Bool := false
+  /-- with `skipRefused`: exit 0 despite the skipped functions -/
+  allowPartial : Bool := false
 
 /-- The options after the module name, or why they are wrong. -/
 def parseVectorOpts : List String → VectorOpts → Except String VectorOpts
@@ -572,6 +580,9 @@ def parseVectorOpts : List String → VectorOpts → Except String VectorOpts
   | "--out" :: d :: rest, o => parseVectorOpts rest { o with out := d }
   | "--ts" :: d :: rest, o => parseVectorOpts rest { o with ts := some d }
   | "--fn" :: f :: rest, o => parseVectorOpts rest { o with fns := o.fns ++ [f] }
+  | "--check" :: rest, o => parseVectorOpts rest { o with check := true }
+  | "--skip-refused" :: rest, o => parseVectorOpts rest { o with skipRefused := true }
+  | "--allow-partial" :: rest, o => parseVectorOpts rest { o with allowPartial := true }
   | a :: _, _ => .error s!"unknown or incomplete option: {a}"
 
 /-- Where a declaration is, for messages (`file:line`). -/
@@ -580,12 +591,56 @@ def locOf (f : Leanto.IR.FnDecl) : String :=
   | some l => s!"{l.file}:{l.line}"
   | none => toString f.name
 
-/-- `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...` -/
+/-- `--check`: each of `files` (name, text) must be the file `out/name` already
+holds, byte for byte. Says what differs (the first differing line; a header
+line names its versions) and returns whether all are equal. -/
+def checkVectorFiles (out : System.FilePath) (files : Array (String × String)) : IO Bool := do
+  let mut ok := true
+  for (name, text) in files do
+    let file := out / name
+    let kind ← entryType? file
+    let old ← if kind == some .file then IO.FS.readFile file else pure ""
+    if old == text then continue
+    ok := false
+    if old.isEmpty then
+      IO.eprintln s!"leanto vectors --check: {file} is missing (regenerate: leanto vectors without --check)"
+      continue
+    let a := old.splitOn "\n"
+    let b := text.splitOn "\n"
+    let n := (a.zip b).findIdx? (fun (x, y) => x != y) |>.getD (min a.length b.length)
+    let shown (xs : List String) : String := ((xs.getD n "(end of file)").take 300).toString
+    IO.eprintln s!"leanto vectors --check: {file} differs from a regeneration, first at line {n + 1}:"
+    IO.eprintln s!"  committed: {shown a}"
+    IO.eprintln s!"  regenerated: {shown b}"
+  return ok
+
+/-- What the vector program printed: the vector lines, and the functions it
+refused while drawing (`Leanto.Vectors.refused`), with the reasons. -/
+structure RunOutput where
+  vectors : Array (String × String)  -- (function, line)
+  refused : Array (String × String)  -- (function, reason)
+
+def parseRunOutput (text : String) : Except String RunOutput := do
+  let mut vs := #[]
+  let mut rs := #[]
+  for line in text.splitOn "\n" do
+    if line.isEmpty then continue
+    let j ← Lean.Json.parse line
+    if let .ok r := j.getObjValAs? String "refused" then
+      rs := rs.push (r, (← j.getObjValAs? String "reason"))
+    else
+      vs := vs.push ((← j.getObjValAs? String "fn"), line)
+  return { vectors := vs, refused := rs }
+
+/-- `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...
+[--skip-refused [--allow-partial]] [--check]`. Refusals: see proposals/vectors.md. -/
 unsafe def vectors : List String → IO UInt32
   | mod :: rest => do
     let opts ← match parseVectorOpts rest {} with
       | .ok o => pure o
       | .error e => IO.eprintln s!"leanto vectors: {e}"; return 2
+    if opts.allowPartial && !opts.skipRefused then
+      IO.eprintln "leanto vectors: --allow-partial needs --skip-refused"; return 2
     -- one import for the whole run (as `leanto batch`: importing clears the
     -- right to import with initializers again, and frees nothing)
     batchRef.set true
@@ -602,20 +657,31 @@ unsafe def vectors : List String → IO UInt32
       else all.filter (fun (_, f) => opts.fns.contains f.name.toString)
     if selected.isEmpty then
       IO.eprintln s!"leanto vectors: no exported (@[leanto]) function in {mod}"; return 1
-    -- refuse what the generator cannot draw from, with the reasons (and no output)
+    -- refusals before the run: refused whole, or skipped
     let decls := Leanto.Vectors.Plan.Decls.ofModules mods
-    let refused := selected.filterMap fun (_, f) =>
-      (Leanto.Vectors.Plan.refusal decls f).map fun why => s!"leanto vectors: {f.name} ({locOf f}): not generated: {why}"
-    unless refused.isEmpty do
-      for r in refused do IO.eprintln r
-      IO.eprintln s!"leanto vectors: {refused.size} function(s) refused; nothing written (--fn NAME selects others)"
-      return 1
-    let roots := selected.toList.flatMap fun (_, f) => f.ret :: f.params.map (·.2)
+    let mut skipped : Array (String × String) := #[]
+    let mut refusedNow : Array (String × String) := #[]
+    for (_, f) in selected do
+      if let some why := Leanto.Vectors.Plan.refusal decls f then
+        refusedNow := refusedNow.push (f.name.toString, s!"{locOf f}: {why}")
+    let mut kept := selected
+    unless refusedNow.isEmpty do
+      for (f, why) in refusedNow do
+        IO.eprintln s!"leanto vectors: {f} ({why}): not generated"
+      unless opts.skipRefused do
+        IO.eprintln s!"leanto vectors: {refusedNow.size} function(s) refused; nothing written (--fn NAME selects others, --skip-refused writes the rest)"
+        return 1
+      skipped := refusedNow
+      kept := selected.filter fun (_, f) => !refusedNow.any (·.1 == f.name.toString)
+    if kept.isEmpty then
+      IO.eprintln s!"leanto vectors: every function of {mod} is refused"; return 1
+    let roots := kept.toList.flatMap fun (_, f) => f.ret :: f.params.map (·.2)
     let tyNames := Leanto.Vectors.Plan.closure decls roots
-    let typeDecls := tyNames.filterMap (decls.types[·]?)
+    let typeDecls := tyNames.filterMap fun n =>
+      decls.types[n]?.map (·, decls.invariants.getD n #[])
     let derive := derivationsOf env tyNames ["EncodeJson"]
     let program := Leanto.Vectors.Plan.program mod.toName opts.seed.toUInt64 opts.count typeDecls derive
-      (selected.map (·.2))
+      (kept.map (·.2))
     let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
     let (h, file) ← IO.FS.createTempFile
     h.putStr program
@@ -628,26 +694,45 @@ unsafe def vectors : List String → IO UInt32
       IO.eprintln s!"leanto vectors: {mod}: Lean reports (the functions' types need Leanto.EncodeJson):"
       IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<vectors program>")
       return 1
-    -- every line must be one vector, and there must be count per function
-    let lines := (out.stdout.splitOn "\n").filter (!·.isEmpty)
-    let want := opts.count * selected.size
-    unless lines.length == want && lines.all (·.startsWith "{\"fn\":") do
-      IO.eprintln s!"leanto vectors: {mod}: Lean printed {lines.length} lines where {want} vectors were expected:"
-      IO.eprint out.stdout
-      return 1
+    let parsed ← match parseRunOutput out.stdout with
+      | .ok r => pure r
+      | .error e => IO.eprintln s!"leanto vectors: {mod}: Lean printed what is not a vector line ({e}):"; IO.eprint out.stdout; return 1
+    -- functions refused while drawing (a precondition no draw met)
+    for (f, why) in parsed.refused do
+      IO.eprintln s!"leanto vectors: {f}: not generated: {why}"
+      unless opts.skipRefused do
+        IO.eprintln s!"leanto vectors: {parsed.refused.size} function(s) refused while drawing; nothing written (--skip-refused writes the rest)"
+        return 1
+      skipped := skipped.push (f, why)
+    let drawn := kept.filter fun (_, f) => !parsed.refused.any (·.1 == f.name.toString)
+    -- every drawn function has exactly `count` vectors, and nothing else
+    let lines := parsed.vectors.filter fun (f, _) => drawn.any (·.2.name.toString == f)
+    for (_, f) in drawn do
+      let n := (lines.filter (·.1 == f.name.toString)).size
+      unless n == opts.count do
+        IO.eprintln s!"leanto vectors: {mod}: {f.name}: {n} vectors where {opts.count} were expected"; return 1
     let stem := mod.toName.toString (escape := false)
-    let mut files := #[(stem ++ ".jsonl", String.join (lines.map (· ++ "\n")))]
+    let header := Leanto.Vectors.Plan.headerLine mod.toName opts.seed.toUInt64 opts.count
+    let mut files := #[(stem ++ ".jsonl", String.join ((header :: lines.toList.map (·.2)).map (· ++ "\n")))]
     if let some ts := opts.ts then
       let base ← IO.currentDir
       let outAbs ← Leanto.Scaffold.absolutePath base.toString opts.out
       let tsAbs ← Leanto.Scaffold.absolutePath base.toString ts
       let rel := Leanto.Scaffold.relativePath outAbs tsAbs
-      let header := s!"@generated by leanto vectors from {mod} (seed {opts.seed}, {opts.count} per function): \
+      let hdr := s!"@generated by leanto vectors from {mod} (seed {opts.seed}, {opts.count} per function): \
         Lean's results, replayed. Do not edit."
       files := files.push (stem ++ ".test.ts",
-        Leanto.Backend.TSVectors.replayTest stem header rel mods selected)
+        Leanto.Backend.TSVectors.replayTest stem hdr rel mods (drawn.map fun (m, f) => (m, f)))
+    unless skipped.isEmpty do
+      IO.eprintln s!"leanto vectors: {skipped.size} function(s) skipped: {", ".intercalate (skipped.toList.map (·.1))}"
+    let failed := !skipped.isEmpty && !opts.allowPartial
+    if opts.check then
+      let base ← IO.currentDir
+      let outAbs ← Leanto.Scaffold.absolutePath base.toString opts.out
+      let same ← checkVectorFiles (System.FilePath.mk outAbs) files
+      return if same && !failed then 0 else 1
     writeOut opts.out files
-    return 0
+    return if failed then 1 else 0
   | _ => do IO.eprintln usage; return 2
 
 /-- `leanto batch <file>`: run many commands in one process, so the module

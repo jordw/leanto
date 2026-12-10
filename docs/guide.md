@@ -241,7 +241,7 @@ The other commands:
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
 | `leanto eval <Module> <expr> [<file.json>\|-]...` | the value of `<expr>` (a Lean term, `<Module>`'s namespace open) applied to arguments read from the files (`-`: standard input), printed as one line of JSON in the generated codecs' format; [golden tests](#golden-tests-expected-values-from-lean) |
-| `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR]` | Lean's results for every exported function, on seeded random arguments, as JSON lines; with `--ts`, the TypeScript test that replays them ([conformance vectors](#conformance-vectors-leans-results-for-every-exported-function)) |
+| `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--check]` | Lean's results for every exported function, on seeded random arguments, as JSON lines; with `--ts`, the TypeScript test that replays them ([conformance vectors](#conformance-vectors-leans-results-for-every-exported-function)) |
 | `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
 
 [agents.md](agents.md) is a `CLAUDE.md` snippet for coding agents working
@@ -978,12 +978,27 @@ generated codecs, calls the generated function, and checks that its result
 encodes to Lean's. Nothing in either file is typed by a person: every expected
 value is Lean's. The same seed gives the same file, byte for byte.
 
+**Commit the vector files.** They are the record of what Lean says your
+functions do, so review sees a change in Lean's results as a diff of
+`test/vectors/Shop.jsonl`. The first line is a header
+(`{"leanto_vectors":1,"dist":1,...}`): the format version and the version of the
+draws. The replay test refuses a file whose versions it does not know. Run
+`leanto vectors ... --check` in CI: it regenerates in memory and exits 1 if the
+committed files differ from what Lean gives now (the first differing line is
+printed), so a stale file fails the build instead of passing silently.
+
 leanto refuses what it cannot draw from faithfully, with a location and a
-reason, writes nothing, and exits 1: this version draws `Nat`, `Int`, `Bool`,
-`String`, `UInt8`..`UInt64`, `List`, `Array`, `Option`, enumerations and
-structures of those, without type parameters, refinements, invariants or
-recursion. `--fn NAME` selects functions, so the rest can be checked. The
-design, the draws and what is left out are in
+reason, and writes nothing (exit 1). `--skip-refused` writes the rest, prints
+each skipped function with its reason, and still exits 1, because a skipped
+function is a surface you no longer check; `--skip-refused --allow-partial`
+exits 0 for a run that accepts the gap. This version draws `Nat`, `Int`, `Bool`,
+`String`, `Char`, `UInt8`..`UInt64`, `Int8`..`Int64`, `Float` (its specials
+on purpose: signed zeros, infinities, NaN, subnormals), `List`, `Array`,
+`Option`, enumerations, structures and unions of those. A structure's proof
+fields (`pos : n > 0`) are drawn with their proofs, by rejection (up to 100
+tries; a function whose invariant no draw meets is refused). Generics, refined
+fields (`Fin`, `Vector`, subtypes), recursive types, and maps are refused. `--fn
+NAME` selects functions. The design, the draws and what is left out are in
 [proposals/vectors.md](../proposals/vectors.md). The vector file is
 language-neutral; this version replays it in TypeScript only.
 
