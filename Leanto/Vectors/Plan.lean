@@ -11,9 +11,11 @@ has the generators; Leanto/Cli.lean runs the program with `lean --run`).
 
 Slices 1 and 2 (proposals/vectors.md, "Refusals"): `Nat`, `Int`, `Bool`,
 `String`, `Char`, `UInt8`..`UInt64`, `Int8`..`Int64`, `Float`, `List`, `Array`,
-`Option`, enumerations, and structures of those, without type parameters,
-refined fields or recursion. A structure with invariants is drawn with its
-proofs, as a parameter or result of an exported function. Unions: not yet.
+`Option`, enumerations, structures and unions of those, without type
+parameters, refined fields or recursion (a union's constructor is chosen
+uniformly). A structure with invariants is drawn with its proofs, as a
+parameter or result of an exported function; a union with an invariant on a
+constructor is refused.
 -/
 
 open Lean (Name)
@@ -85,7 +87,7 @@ def invariantRefusal (fs : List Field) (invs : Array Invariant) : Option String 
     match i.check with
     | .error e => some s!"its invariant (`{i.prop}`) is not decidable: {e}"
     | .ok (_, args) =>
-      if !i.ctor.isEmpty then some s!"its invariant (`{i.prop}`) is on a constructor (unions are not generated yet)"
+      if !i.ctor.isEmpty then some s!"its invariant (`{i.prop}`) is on a constructor (an invariant on a union constructor is not generated yet)"
       else if fs.any (·.name == i.field) then
         some s!"field `{i.field}` is a refinement (a subtype or bound): not generated yet"
       else if args.any (fun a => !fs.any (·.name == a)) then

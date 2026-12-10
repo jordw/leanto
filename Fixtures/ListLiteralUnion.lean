@@ -1,7 +1,7 @@
 import Leanto
 
 /-! An unannotated `let` bound to a list literal that holds a structure
-update whose field is a non-enum union (docs/archive/findings-2026-11-27_2026-12-06.md, 2026-12-06; the
+update whose field is a non-enum union (docs/findings.md, "A fresh TypeScript user's friction", 2026-12-06; the
 TypeScript sample's FRICTION.md #1). TypeScript once emitted an
 unannotated `const ys = [{ id: x, st: { tag: "a" } }, ...]`, widened `tag`
 to `string` and failed `tsc --strict` (TS2322). Generating it in every

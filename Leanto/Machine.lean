@@ -52,7 +52,8 @@ calls another inside a lambda or under a lazy `&&`/`||`, loops on its own,
 or has type parameters the others do not share.
 
 **Shallow calls stay calls.** The machine costs more per call than the
-host's own calls (up to 5 times in Python and Rust: findings.md), and most
+host's own calls (up to 5 times in Python and Rust:
+docs/archive/findings-2026-11-27_2026-12-06.md, "Tree and mutual recursion", shallow calls), and most
 trees are shallow. So a group with calls that are not tail calls keeps its
 recursive code, counting the depth: `f` calls `f.rec x 0`, which runs `f`'s
 own body with every call of the group `g a` as `if depth < 200 then g.rec a

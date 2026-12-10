@@ -35,7 +35,7 @@ prototype pollution through the codecs (none possible), and declaration emit wit
 ## Status (2026-12-05; #3, #15, #18 on 2026-12-06)
 
 Fixes on main after this report, one commit per finding (`git log --grep "TS audit #"`): the last
-column of the table below says **fixed**, **partly** or **not**, and docs/findings.md (2026-12-05,
+column of the table below says **fixed**, **partly** or **not**, and docs/archive/findings-2026-11-27_2026-12-06.md (2026-12-05,
 "The TypeScript audit's fixes") what was learned. Every fix has a regression case: a six-language
 fixture where the bug was in Lower or the IR, otherwise a TypeScript test.
 
