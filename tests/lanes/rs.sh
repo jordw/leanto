@@ -8,7 +8,7 @@
 export CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings"
 rs() { (cd tests/rs && sh -c "$1"); }
 step "rust: cargo clippy -D warnings (generated crate, tests)"
-rs "cargo clippy -q --locked -p fixtures -- -D warnings && cargo clippy -q --locked --tests -p leanto-rs-tests -- -D warnings"
+rs "cargo clippy -q --locked -p fixtures -- -D warnings && cargo clippy -q --locked -p fixtures_api_json -- -D warnings && cargo clippy -q --locked --tests -p leanto-rs-tests -- -D warnings"
 # clippy::redundant_clone (a nursery lint) over the generated crate: the
 # count may only go down (tests/rs/redundant-clones; audit/rs R18)
 step "rust: redundant clones in the generated crate, at most tests/rs/redundant-clones"

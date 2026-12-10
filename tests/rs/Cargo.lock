@@ -18,6 +18,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fixtures_api_json"
+version = "0.1.0"
+dependencies = [
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -28,6 +37,7 @@ name = "leanto-rs-tests"
 version = "0.1.0"
 dependencies = [
  "fixtures",
+ "fixtures_api_json",
  "serde_json",
 ]
 

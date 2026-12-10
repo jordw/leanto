@@ -29,6 +29,7 @@ __pycache__/
 /tests/java/apigen/
 /tests/go/gen/
 /tests/rs/gen/
+/tests/rs/apigen/
 /tests/vectors/*.json
 /tests/host/gen/
 /tests/rb/host/gen/
