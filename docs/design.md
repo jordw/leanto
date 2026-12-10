@@ -45,7 +45,7 @@ targets. Java, Go and Rust followed on the same Core IR without changing it.
   (`@[leanto_explore]`) as well as leanto's Paxos and Raft models and the
   mutants it must catch.
 - **A measurement corpus** (`corpus/`, `bin/corpus`): 170 VERINA tasks run
-  through every backend and compared with Lean's own results (findings.md).
+  through every backend and compared with Lean's own results (archive/findings-2026-11-27_2026-12-06.md).
 - **An assumption kit for Raft** (§3.8, docs/assumptions.md). It has three
   parts: the environment faults the spec allows, as a Lean value proved
   equal to the spec's model; `leanto-kit`, which shows which assumptions
@@ -324,7 +324,7 @@ Rules:
 - Names are kept as Lean `Name`s in the IR; each backend applies its own
   casing and reserved-word escaping.
 - Lowering shapes, first written against LCNF (§3.1; details in
-  findings.md):
+  archive/findings-2026-11-27_2026-12-06.md):
   - `x # i` → `field`, named from the kernel `StructureInfo`.
   - `cases` on a structure → `let`s of its fields; `cases` on `Bool` → `if_`.
   - `Decidable` is a `Bool` (`d # 0` is the identity).
@@ -1150,7 +1150,7 @@ found a shortest counterexample for every weakening it models (5 to 13
 steps). The TS harness caught each of six host bugs with the right
 assumption. The log-dropping store breaks state machine safety in a
 1,466-event run, 1,100 events after the monitor flagged it. Running the
-monitor through all six backends found four backend bugs (findings.md).
+monitor through all six backends found four backend bugs (archive/findings-2026-11-27_2026-12-06.md).
 
 **What did not, or not yet.**
 - Weakenings that only matter with client traffic are expensive: losing
@@ -1336,7 +1336,7 @@ bin/fuzz [--seed N] [--time S]    differential fuzzing: random inputs Lean
                                   language and diffed (tests/fuzz/README.md)
 bin/release [--native]            dist/leanto-<version>-<os>-<arch>.tar.gz and
                                   (not --native) dist/leanto-runtime-<version>.tgz
-docs/design.md, docs/findings.md  this file; the dated findings log
+docs/design.md, docs/findings.md (+ archive/)  this file; the dated findings log
 docs/costs.md                     what every primitive costs, per language
 ```
 
@@ -1513,10 +1513,10 @@ added along the way and are at the same level as the first three.
 |---|---|
 | M0 frontend + Core IR | **done** (2026-11-27) |
 | M1 types + JSON codecs | **done** in all six languages (codecs checked against Lean's `Leanto.EncodeJson`, §3.5) |
-| M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
-| M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (findings.md, "Do-blocks") |
+| M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). `leanto vectors` (vectors from random inputs per exported function): the first slice exists (2026-12-10: TypeScript replay; `Examples.Cart` end to end; unsupported types refused; see [proposals/vectors.md](proposals/vectors.md) for the plan) |
+| M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (archive/findings-2026-11-27_2026-12-06.md, "Do-blocks") |
 | M4 `Step` workflows | **done** (2026-12-04): `Leanto.Step`/`Workflow` as a state machine (§3.7), apps/refund run end to end by TS, Ruby and Python hosts, trace vectors computed by Lean |
-| M5 the agent loop | **mostly done**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); `leanto replay`, generated TS trace recorders, the `CLAUDE.md` snippet (docs/agents.md) done (2026-12-04); **not done**: adapters, schema check against `db/schema.rb`, the typed/tested/proven tiers beyond "proved / tested only" |
+| M5 the agent loop | **mostly done**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); `leanto replay`, generated trace recorders (all six backends, 2026-12-10; TypeScript first, 2026-12-04), the `CLAUDE.md` snippet (docs/agents.md) done (2026-12-04); **not done**: adapters, schema check against `db/schema.rb`, the typed/tested/proven tiers beyond "proved / tested only" |
 | (new) explorer | **done**: `leanto explore` on a user's own `@[leanto_explore]` models (2026-12-04), Paxos and Raft models, mutants, a host project's model in tests/host |
 | (new) assumption kits | **prototype** (2026-12-04): Raft only (§3.8) |
 
@@ -1532,7 +1532,7 @@ node:test behaviour tests. Supported today: structures (generic too),
 enums, tagged unions, `Nat`/`String`/`Bool`/`List`/`Array`/`Prod`, `match`,
 `if`, join points (variables assigned in each branch, then fall-through),
 closures, self tail calls (loops), calls between user functions, proofs and
-`Prop` arguments erased. Gaps found on the way are in findings.md ("After M0").
+`Prop` arguments erased. Gaps found on the way are in archive/findings-2026-11-27_2026-12-06.md ("After M0").
 
 Tasks:
 1. **Spike: obtain LCNF for a tagged decl.** Find the v4.36.0 API for getting a
@@ -1580,10 +1580,11 @@ runs) replayed by the generated TS, Ruby and Python, which also check that
 the TS recorder writes Lean's trace text exactly. Java, Go and Rust
 generate too and pass the same checks (2026-12-09: apps/refund/check/java,
 go, rs): each feeds Lean's responses to the generated `start`/`resume` and
-writes the trace, which must equal Lean's trace text byte for byte. Only
-TypeScript generates a trace recorder; the others record with their
-generated codecs (docs/workflows.md). The two backend bugs recorded on
-2026-12-04 (findings.md) no longer reproduce on Refund: Java's nested
+writes the trace, which must equal Lean's trace text byte for byte. Every
+backend now generates a workflow trace recorder (2026-12-10; until then
+only TypeScript did, and the others recorded with their generated codecs;
+docs/workflows.md, proposals/recorders.md). The two backend bugs recorded on
+2026-12-04 (archive/findings-2026-11-27_2026-12-06.md) no longer reproduce on Refund: Java's nested
 `Response.Payment` clash is fixed (qualified names, 2026-12-06). For Rust,
 the generated Refund `resume` passes `cargo clippy -D warnings`; the exact
 2026-12-04 shape (a per-state single-arm `match` with an empty catch-all)
@@ -1594,7 +1595,8 @@ was not reproduced on 2026-12-09, so its fix is not confirmed.
 check against `db/schema.rb`, `leanto replay <incident.json>`, PR spec summary,
 a `CLAUDE.md` snippet for host repos.
 
-Status (2026-12-04): `leanto replay` and the TS trace recorders (§3.7), and
+Status (2026-12-04): `leanto replay` and the trace recorders (§3.7; every
+backend since 2026-12-10), and
 the `CLAUDE.md` snippet for host repos ([agents.md](agents.md)). Adapters and
 the schema check are not done.
 
@@ -1633,14 +1635,14 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   Lean logo.
 - Six backends share one Core IR (2026-11-28: TS, Ruby, Python, Java, Go,
   Rust); a backend that renames identifiers calls `IR.disambiguate` and
-  `FnDecl.uniqueLocals` (findings.md, "Corpus bugs fixed").
+  `FnDecl.uniqueLocals` (archive/findings-2026-11-27_2026-12-06.md, "Corpus bugs fixed").
 - First backends: TypeScript, Ruby, Python, sharing one Core IR. **TypeScript
   goes first, end to end** (2026-11-27); the Core IR still respects Python's
   constraints (statement-only `match`, single-expression lambdas) so the
   other two can follow without IR changes.
 - Input is LCNF base phase, produced on demand by leanto (`toDecl` without
   `@[csimp]`, then early base passes with no inlining of definitions), not
-  the stored `baseExt` decls (M0 spike, 2026-11-27; findings.md).
+  the stored `baseExt` decls (M0 spike, 2026-11-27; archive/findings-2026-11-27_2026-12-06.md).
 - Backends written in Lean; Core IR has a JSON form for debugging.
 - Big integers everywhere; JSON encodes them as strings.
 - Runtime packages (2026-12-04): a runtime's package version is exactly
@@ -1650,7 +1652,7 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   so no range of versions is promised. Copying the runtime next to the code
   stays the default in every language, because it needs no registry and
   cannot drift. The package is for apps with several generated trees. First for TypeScript
-  (`@leanto/runtime`); the plan for the others is in findings.md.
+  (`@leanto/runtime`); the plan for the others is in archive/findings-2026-11-27_2026-12-06.md.
 - Dev toolchain runs in Docker.
 - License: MIT (2026-11-28). The vendored corpus keeps its own Apache-2.0
   license (corpus/README.md).
@@ -1663,7 +1665,7 @@ Status (2026-11-29), `Leanto/Specs.lean`, `Leanto/Summary.lean`:
   and bounds are a plain configuration structure. `leanto explore`
   interprets the user's module rather than requiring a compiled
   executable, so `lake build` is all it needs. For big models, a compiled
-  explorer is one `main` away (findings.md, 2026-12-04).
+  explorer is one `main` away (archive/findings-2026-11-27_2026-12-06.md, 2026-12-04).
 - Workflows (2026-12-04): a pure state machine (`Step.await state request`
   / `Step.done`), not a continuation monad: the state is data the host can
   store, record and replay (§3.7). `leanto replay` evaluates the user's

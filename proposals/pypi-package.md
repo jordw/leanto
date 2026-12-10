@@ -29,7 +29,7 @@ no dependencies), so it is the simplest package to build and to verify.
 `leanto-rt` each returned 404 (no project). Reasons for `leanto-runtime`:
 
 - it is the name of the Ruby gem and the Maven artifact the design already
-  uses (docs/findings.md, "the plan for the other languages"), and npm's is
+  uses (docs/archive/findings-2026-11-27_2026-12-06.md, "the plan for the other languages"), and npm's is
   `@leanto/runtime`: one name for "the runtime" in every registry;
 - `leanto` is the compiler's name, a Lean tool. A Python package called
   `leanto` would suggest the compiler is on PyPI.

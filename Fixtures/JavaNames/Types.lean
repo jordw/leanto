@@ -3,7 +3,7 @@ import Std.Data.HashMap
 
 /-! Types named like the JDK and runtime types generated Java uses
 (`java.lang.String`, `java.util.List`, `leanto.rt.Codecs`…): ordinary Lean
-names that must not hide those types (docs/findings.md, 2026-12-05). Every
+names that must not hide those types (docs/archive/findings-2026-11-27_2026-12-06.md, 2026-12-05). Every
 function below makes the Java printer write one of the shadowed names;
 `javac` over tests/java/gen proves they are qualified. Lean's own types are
 written `_root_.String` here, since the structures take their names. -/

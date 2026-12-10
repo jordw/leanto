@@ -61,6 +61,7 @@ EXCLUDE='CHANGELOG.md
 changes/*
 bin/bump-version
 docs/findings.md
+docs/archive/*
 docs/releasing.md
 audit/*
 Fixtures/*

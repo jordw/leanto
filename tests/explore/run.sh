@@ -32,7 +32,7 @@ q "no violation of agreement found" paxos --depth 12 violates agreement
 q "no violation of stableAgreement found" paxos --nodes 2 violates stableAgreement
 # Liveness sanity: the properties are not vacuous.
 q "WITNESS: someDecided holds after 9 steps" paxos witness someDecided
-# docs/findings.md: within the bound, agreement and stableAgreement coincide on Paxos.
+# docs/archive/findings-2026-11-27_2026-12-06.md: within the bound, agreement and stableAgreement coincide on Paxos.
 q "no difference between agreement and stableAgreement" paxos --nodes 2 differ agreement stableAgreement
 
 # Mutants: the explorer must find the bug, with a shortest run.

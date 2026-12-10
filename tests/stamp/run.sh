@@ -21,11 +21,12 @@ base="$(bin/stamp tree)"
 # prose, the logo and the stamp itself: the hash does not move
 mkdir -p changes
 { echo x >> README.md; echo x >> CHANGELOG.md; echo x >> CONTRIBUTING.md; echo x >> docs/guide.md
+  echo x >> docs/archive/findings-2026-11-27_2026-12-06.md
   echo x > changes/zz-test.md; echo '<svg/>' > docs/logo.svg; echo x >> .verified; }
 commit "prose only"
 [ "$(bin/stamp tree)" = "$base" ] || fail "an edit to prose, the logo or .verified changed the hash"
 excl="$(bin/stamp excluded)"
-for f in README.md CHANGELOG.md docs/guide.md changes/zz-test.md docs/logo.svg; do
+for f in README.md CHANGELOG.md docs/guide.md docs/archive/findings-2026-11-27_2026-12-06.md changes/zz-test.md docs/logo.svg; do
   printf '%s\n' "$excl" | grep -qx "$f" || fail "$f is not in 'bin/stamp excluded'"
 done
 

@@ -6,7 +6,7 @@ import Leanto.IR
 Lean updates a value in place when nothing else holds it (its reference
 count is 1); a host value has no such count, so a loop that builds a list
 with `::` or a string with `push` and `++` copies it at every step and is
-quadratic (docs/findings.md). This pass finds the variables and fold
+quadratic (docs/archive/findings-2026-11-27_2026-12-06.md). This pass finds the variables and fold
 accumulators that are only built up that way, and otherwise only read in
 ways that keep nothing, and makes builders of them: lists built by `::` for
 TypeScript, Ruby, Java, Go and Python, strings for Java, Go, Ruby and Python

@@ -1,6 +1,6 @@
 import Leanto
 
-/-! Spike inputs for the M0 LCNF investigation (docs/findings.md). -/
+/-! Spike inputs for the M0 LCNF investigation (docs/archive/findings-2026-11-27_2026-12-06.md). -/
 
 namespace Fixtures.Spike
 
