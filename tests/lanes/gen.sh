@@ -83,15 +83,37 @@ gen_core() {
 
 # sync_tree <from> <to>: <to> holds exactly <from>'s files afterwards; a
 # file whose contents did not change is not touched
+# Every step checks its own status and sync_tree returns non-zero if any
+# failed: gen_run calls it as `sync_tree … || failed=true`, and a function
+# run in a context that ignores `set -e` loses automatic failure there,
+# so an unchecked `cp` failing halfway used to be silently ignored (the
+# tree lanes then read a stale or half-written tree).
 sync_tree() {
-  local f
+  local f list rc=0
   [ -d "$1" ] || { echo "sync_tree: $1: no such directory (produced by the leanto batch gen job with --out $1)" >&2; return 1; }
-  mkdir -p "$2"
-  (cd "$2" && find . -type f) | while read -r f; do [ -f "$1/$f" ] || rm -f "$2/$f"; done
-  find "$2" -depth -mindepth 1 -type d -empty -delete
-  (cd "$1" && find . -type f) | while read -r f; do
-    cmp -s "$1/$f" "$2/$f" || { mkdir -p "$(dirname "$2/$f")"; cp "$1/$f" "$2/$f"; }
-  done
+  mkdir -p "$2" || { echo "sync_tree: cannot create $2" >&2; return 1; }
+  list="$(mktemp)" || { echo "sync_tree: mktemp failed" >&2; return 1; }
+  (cd "$2" && find . -type f -print0) > "$list" \
+    || { echo "sync_tree: cannot list $2" >&2; rm -f "$list"; return 1; }
+  while IFS= read -r -d '' f; do
+    if [ ! -f "$1/$f" ]; then
+      rm -f "$2/$f" || { echo "sync_tree: cannot remove stale $2/$f" >&2; rc=1; }
+    fi
+  done < "$list"
+  find "$2" -depth -mindepth 1 -type d -empty -delete \
+    || { echo "sync_tree: cannot prune empty directories in $2" >&2; rc=1; }
+  (cd "$1" && find . -type f -print0) > "$list" \
+    || { echo "sync_tree: cannot list $1" >&2; rm -f "$list"; return 1; }
+  while IFS= read -r -d '' f; do
+    if ! cmp -s "$1/$f" "$2/$f"; then
+      mkdir -p "$(dirname "$2/$f")" \
+        || { echo "sync_tree: cannot create $(dirname "$2/$f")" >&2; rc=1; continue; }
+      cp "$1/$f" "$2/$f" \
+        || { echo "sync_tree: cannot copy $1/$f to $2/$f" >&2; rc=1; }
+    fi
+  done < "$list"
+  rm -f "$list" || rc=1
+  return $rc
 }
 
 vectors_key() {
