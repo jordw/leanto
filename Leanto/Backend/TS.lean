@@ -21,6 +21,11 @@ open Leanto.Backend.Common (sanitize declIdent typeVar fieldId typeIdents)
 
 def runtimeSource : String := include_str "../../runtime/ts/runtime.ts"
 
+/-- The runtime without its API JSON helpers (the text before the marker
+`// @api-json:`, runtime/ts/runtime.ts): what every tree gets, so the
+canonical output is unchanged. `--json api` writes `runtimeSource`. -/
+def runtimeCanonical : String := (runtimeSource.splitOn "\n// @api-json:").headD runtimeSource
+
 /-- Where each generated declaration lives and how it is called. -/
 structure Symbol where
   module : Name
@@ -1324,6 +1329,6 @@ def generate (mods : Array Module) : Array (String × String) := Id.run do
   let sigs : Std.HashMap Name (List String × List Ty × Ty) :=
     mods.foldl (fun acc m => m.fns.foldl (fun acc f => acc.insert f.name (f.typeParams, f.params.map (·.2), f.ret)) acc) {}
   let files := mods.map fun m => (modulePath m.name, printModule m symbols types sigs)
-  return files.push ("runtime.ts", runtimeSource)
+  return files.push ("runtime.ts", runtimeCanonical)
 
 end Leanto.Backend.TS
