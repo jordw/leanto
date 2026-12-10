@@ -1,0 +1,1 @@
+[{"args":[[["role","admin"],["dept","finance"]]],"result":"0"},{"args":[[["role","viewer"]]],"result":"0"},{"args":[[["role","admin"],["locked","true"]]],"result":"0"},{"args":[[["clearance","3"]]],"result":"0"},{"args":[[["clearance","1"],["role","viewer"]]],"result":"0"},{"args":[[]],"result":"0"}]

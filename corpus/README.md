@@ -156,3 +156,12 @@ The 18 cases not run are in six tasks, each with its reason:
 
 The remaining 19 tasks of the vendoring are excluded (see above), so they have
 no module to run.
+
+## The hard set (`--set hard`)
+
+`corpus/hard/` is a second, separate set: larger authored programs in
+business-logic shapes, measured next to VERINA, never mixed into it. Its
+design, layout and per-program groups are in proposals/hard-corpus.md; its
+command and results are in corpus/hard/README.md. `bin/corpus --set hard`
+runs it; `node corpus/run.mjs --set hard` runs the measurement alone.
+

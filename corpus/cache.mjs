@@ -94,7 +94,8 @@ export class Cache {
     const top = mod.split(".")[0];
     if (["Init", "Std", "Lean", "Lake"].includes(top)) return "toolchain";
     const rel = mod.replaceAll(".", "/") + ".lean";
-    const base = top === "Corpus" ? `${this.root}corpus/` : this.root;
+    const base = top === "Corpus" ? `${this.root}corpus/`
+      : top === "CorpusHard" ? `${this.root}corpus/hard/` : this.root;
     return existsSync(base + rel) ? base + rel : null;
   }
 

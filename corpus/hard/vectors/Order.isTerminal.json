@@ -1,0 +1,1 @@
+[{"args":["draft"],"result":false},{"args":["placed"],"result":false},{"args":["paid"],"result":false},{"args":["packed"],"result":false},{"args":["shipped"],"result":false},{"args":["delivered"],"result":false},{"args":["cancelled"],"result":true},{"args":["refunded"],"result":true},{"args":["disputed"],"result":false},{"args":["bogus"],"result":false}]

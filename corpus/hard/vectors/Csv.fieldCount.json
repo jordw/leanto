@@ -1,0 +1,1 @@
+[{"args":["a,b,c"],"result":"3"},{"args":["\"x,y\",z"],"result":"2"},{"args":["\"he said \"\"hi\"\"\",2"],"result":"2"},{"args":["a,,c"],"result":"3"},{"args":[""],"result":"1"},{"args":["\"unclosed,x"],"result":null},{"args":["a,b\"c"],"result":"2"},{"args":["1,2,3\r"],"result":"3"},{"args":["only"],"result":"1"}]

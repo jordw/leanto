@@ -1,0 +1,444 @@
+{
+ "_comment": "Hand-written from the generated code and the checkers' output for the hard set (corpus/hard/results.json). Keys: cause id -> {title, explanation, tasks: {id: [langs]}}. A failure not listed here shows as 'not yet analysed' in REPORT.md.",
+ "ts-workflow-tag-widening": {
+  "title": "TypeScript: the Workflow helpers' list literal widens `tag` to string",
+  "explanation": "Leanto's Workflow helpers (requests, steps) are lowered with a reversed list built as `[...[{ tag: \"await\", state, request }]].reverse()`. In TypeScript the spread array literal widens `tag` to `string` (the annotation applies to the `.reverse()` result, which does not give the literal its contextual type), so `tsc --strict` rejects Lean.ts (TS2322). Every module that calls a Workflow helper fails the check, whichever entry it is. The entries of Onboarding and Dispatch that do not touch the helpers fail too, because the file is shared. Repro, verified: corpus/hard/repros/WorkflowList.lean (a module calling `Workflow.requests`); tsc --strict reports TS2322 at Lean.ts line 25.",
+  "tasks": {
+   "Dispatch.carriersTried": [
+    "ts"
+   ],
+   "Dispatch.outcomeFor": [
+    "ts"
+   ],
+   "Dispatch.outcomeTag": [
+    "ts"
+   ],
+   "Dispatch.requestCount": [
+    "ts"
+   ],
+   "Dispatch.requestsFor": [
+    "ts"
+   ],
+   "Dispatch.responseOf": [
+    "ts"
+   ],
+   "Dispatch.resume": [
+    "ts"
+   ],
+   "Dispatch.start": [
+    "ts"
+   ],
+   "Dispatch.workflow": [
+    "ts"
+   ],
+   "Onboarding.backoffMs": [
+    "ts"
+   ],
+   "Onboarding.kycAttempts": [
+    "ts"
+   ],
+   "Onboarding.maxAttempts": [
+    "ts"
+   ],
+   "Onboarding.outcomeFor": [
+    "ts"
+   ],
+   "Onboarding.outcomeTag": [
+    "ts"
+   ],
+   "Onboarding.reachesBank": [
+    "ts"
+   ],
+   "Onboarding.requestCount": [
+    "ts"
+   ],
+   "Onboarding.requestsFor": [
+    "ts"
+   ],
+   "Onboarding.responseOf": [
+    "ts"
+   ],
+   "Onboarding.resume": [
+    "ts"
+   ],
+   "Onboarding.start": [
+    "ts"
+   ],
+   "Onboarding.totalBackoffMs": [
+    "ts"
+   ],
+   "Onboarding.workflow": [
+    "ts"
+   ]
+  }
+ },
+ "ts-treemap-literal-keys": {
+  "title": "TypeScript: a TreeMap built from a literal list is typed with literal keys",
+  "explanation": "A `TreeMap` built with `TreeMap.ofList` from a literal list (the weight brackets in Tariff, the rate tables in Invoice) is typed by the generated TypeScript with the literal union of its keys and values (`TreeMap<500n | 1000n | ..., 350n | ...>`), not with `bigint` (or `string`). The map's comparison function is then contravariant in its key type, so the value is not assignable to the declared `TreeMap<bigint, bigint>` (TS2322). The map is correct at run time; only the strict check fails. Every entry that takes the map or its result type fails. Repro, verified: corpus/hard/repros/TreeMapLit.lean (`brackets : TreeMap Nat Nat := TreeMap.ofList [(500, 350), (1000, 480)]`, one `@[leanto]` lookup); tsc --strict reports TS2322 `TreeMap<500n | 1000n, 350n | 480n>`.",
+  "tasks": {
+   "Invoice.checkedNet": [
+    "ts"
+   ],
+   "Invoice.firstAtLeast": [
+    "ts"
+   ],
+   "Invoice.known": [
+    "ts"
+   ],
+   "Invoice.rateFor": [
+    "ts"
+   ],
+   "Invoice.roundingGap": [
+    "ts"
+   ],
+   "Invoice.tableCount": [
+    "ts"
+   ],
+   "Invoice.taxOn": [
+    "ts"
+   ],
+   "Invoice.totalPerInvoice": [
+    "ts"
+   ],
+   "Invoice.totalPerLine": [
+    "ts"
+   ],
+   "Tariff.baseFor": [
+    "ts"
+   ],
+   "Tariff.batchTotal": [
+    "ts"
+   ],
+   "Tariff.bracketCount": [
+    "ts"
+   ],
+   "Tariff.bracketLimit": [
+    "ts"
+   ],
+   "Tariff.cardDrift": [
+    "ts"
+   ],
+   "Tariff.cardPrice": [
+    "ts"
+   ],
+   "Tariff.firstRefused": [
+    "ts"
+   ],
+   "Tariff.maxGrams": [
+    "ts"
+   ],
+   "Tariff.price": [
+    "ts"
+   ],
+   "Tariff.pricedCount": [
+    "ts"
+   ],
+   "Tariff.priceStandard": [
+    "ts"
+   ],
+   "Tariff.surchargeOf": [
+    "ts"
+   ],
+   "Tariff.tooHeavy": [
+    "ts"
+   ],
+   "Tariff.zoneBp": [
+    "ts"
+   ],
+   "Tariff.zoneCount": [
+    "ts"
+   ]
+  }
+ },
+ "rs-move-while-borrowed": {
+  "title": "Rust: `&a - f(a, ...)` borrows and moves the same value in one expression",
+  "explanation": "Natural subtraction `a - b` is lowered to `&a - b`. When `b` is a call that takes `a` by value (here `allocate_spare_cents`'s `total`, `invoice_discounted`'s `gross`), the borrow of `a` on the left is still alive when `a` is moved into the call on the right, so rustc rejects it (E0505: cannot move out of `total` because it is borrowed). The check fails for every entry whose generated code has this shape, so Allocate and Invoice fail the build. Repro: corpus/hard/repros/RustMinus.lean (`spare (t : Nat) : Nat := t - half t`): cargo build reports E0505 on `&t - rust_minus_half(t)`.",
+  "tasks": {
+   "Allocate.equal": [
+    "rs"
+   ],
+   "Allocate.extraRecipients": [
+    "rs"
+   ],
+   "Allocate.largestPart": [
+    "rs"
+   ],
+   "Allocate.shareBp": [
+    "rs"
+   ],
+   "Allocate.sharesBp": [
+    "rs"
+   ],
+   "Allocate.smallestPart": [
+    "rs"
+   ],
+   "Allocate.spareCents": [
+    "rs"
+   ],
+   "Allocate.split": [
+    "rs"
+   ],
+   "Allocate.splitNamed": [
+    "rs"
+   ],
+   "Allocate.spread": [
+    "rs"
+   ],
+   "Allocate.sumsToTotal": [
+    "rs"
+   ],
+   "Invoice.checkedNet": [
+    "rs"
+   ],
+   "Invoice.firstAtLeast": [
+    "rs"
+   ],
+   "Invoice.known": [
+    "rs"
+   ],
+   "Invoice.rateFor": [
+    "rs"
+   ],
+   "Invoice.roundingGap": [
+    "rs"
+   ],
+   "Invoice.tableCount": [
+    "rs"
+   ],
+   "Invoice.taxOn": [
+    "rs"
+   ],
+   "Invoice.totalPerInvoice": [
+    "rs"
+   ],
+   "Invoice.totalPerLine": [
+    "rs"
+   ]
+  }
+ },
+ "py-enum-option-annotated-str": {
+  "title": "Python: an Option of a payload-free enum passed through rt.option_map is inferred as str",
+  "explanation": "A name maps to a payload-free enum through an Option helper (TaxClass.ofName, Kind.ofName, Priority.ofName). Its Python result is Option of a Literal-typed union, which is correct. The generated code then passes the helper's result to the generic runtime helper `rt.option_map(f, o)` with a lambda that builds a structure through `unchecked(...)`. Pyright solves the helper's type variable from the Literal union and widens it to `str`, so the lambda's parameter is typed `str` and the constructor call is rejected by pyright --strict (reportArgumentType: str is not assignable to Literal[...]). The code runs. Every entry of a module with such a lookup fails the check. Repro: corpus/hard/repros/EnumOption.lean (`mkLine (s : String) : Option Line := (C.ofName s).map fun c => { tc := c }`): strict pyright reports the same error at the option_map call.",
+  "tasks": {
+   "Invoice.checkedNet": [
+    "py"
+   ],
+   "Invoice.firstAtLeast": [
+    "py"
+   ],
+   "Invoice.known": [
+    "py"
+   ],
+   "Invoice.rateFor": [
+    "py"
+   ],
+   "Invoice.roundingGap": [
+    "py"
+   ],
+   "Invoice.tableCount": [
+    "py"
+   ],
+   "Invoice.taxOn": [
+    "py"
+   ],
+   "Invoice.totalPerInvoice": [
+    "py"
+   ],
+   "Invoice.totalPerLine": [
+    "py"
+   ],
+   "Ledger.discrepancies": [
+    "py"
+   ],
+   "Ledger.firstNegative": [
+    "py"
+   ],
+   "Ledger.kindCounts": [
+    "py"
+   ],
+   "Ledger.netMovement": [
+    "py"
+   ],
+   "Ledger.onHand": [
+    "py"
+   ],
+   "Ledger.onHandChecked": [
+    "py"
+   ],
+   "Ledger.skuCount": [
+    "py"
+   ],
+   "Ticket.closesAt": [
+    "py"
+   ],
+   "Ticket.levelName": [
+    "py"
+   ],
+   "Ticket.resolutionDue": [
+    "py"
+   ],
+   "Ticket.resolveTarget": [
+    "py"
+   ],
+   "Ticket.responseOverdue": [
+    "py"
+   ],
+   "Ticket.responseTarget": [
+    "py"
+   ],
+   "ValuationKeys.listedInLedger": [
+    "py"
+   ],
+   "ValuationKeys.valueByKeys": [
+    "py"
+   ]
+  }
+ },
+ "py-pyright-timeout": {
+  "title": "Python: pyright --strict times out on the Abac and Expr modules",
+  "explanation": "The Python check of two modules does not finish within the checker's time limit, so it reports a timeout rather than a verdict: Abac (8 entries; a recursive expression tree over attributes) and Expr (7 entries; a mutually recursive parser, with fuel). This is a limit of the checker run, not a type error. The check is repeated for every entry of the module (the verdict cache is keyed per task), so one timeout is reported once per entry. The other languages pass both modules. Not yet known: whether the same modules pass with a longer limit.",
+  "tasks": {
+   "Abac.classOf": [
+    "py"
+   ],
+   "Abac.decideDocument": [
+    "py"
+   ],
+   "Abac.explainDocument": [
+    "py"
+   ],
+   "Abac.firstEffect": [
+    "py"
+   ],
+   "Abac.holdsWithoutAttributes": [
+    "py"
+   ],
+   "Abac.permitted": [
+    "py"
+   ],
+   "Abac.rulesForAction": [
+    "py"
+   ],
+   "Abac.withinClearance": [
+    "py"
+   ],
+   "Expr.evalText": [
+    "py"
+   ],
+   "Expr.maxCell": [
+    "py"
+   ],
+   "Expr.nonNegative": [
+    "py"
+   ],
+   "Expr.sumCells": [
+    "py"
+   ],
+   "Expr.tokenCount": [
+    "py"
+   ],
+   "Expr.valueOrZero": [
+    "py"
+   ],
+   "Expr.wellFormed": [
+    "py"
+   ]
+  }
+ },
+ "rb-harness-nested-module": {
+  "title": "Ruby harness: the module lookup ignores `end` and picks a nested module",
+  "explanation": "This is a defect of corpus/harness/rb.rb, not of the generated code. The harness finds the module that owns an entry by scanning the file for `module` lines and tracking nesting by indentation, but it never closes a nested module at its `end`. After a generated nested module (Config_Line, Abac_Expr, Expr_Tok, Onboarding_Outcome, among the four seen) the scan still names it, so the harness calls `config_problems` on `CorpusHard::Text::Config::Config_Line`, which does not define it (NoMethodError). For Config.problems the generated file was checked by hand: the method is defined on `Config` as a module_function. Not fixed here (the brief asks for reports, not fixes to the harness); fixing the scan is expected to give these tasks their real result (not verified here).",
+  "tasks": {
+   "Abac.classOf": [
+    "rb"
+   ],
+   "Abac.decideDocument": [
+    "rb"
+   ],
+   "Abac.explainDocument": [
+    "rb"
+   ],
+   "Abac.firstEffect": [
+    "rb"
+   ],
+   "Abac.holdsWithoutAttributes": [
+    "rb"
+   ],
+   "Abac.permitted": [
+    "rb"
+   ],
+   "Abac.rulesForAction": [
+    "rb"
+   ],
+   "Abac.withinClearance": [
+    "rb"
+   ],
+   "Config.hasKey": [
+    "rb"
+   ],
+   "Config.keysOf": [
+    "rb"
+   ],
+   "Config.nonEmptyValue": [
+    "rb"
+   ],
+   "Config.problems": [
+    "rb"
+   ],
+   "Config.sectionCount": [
+    "rb"
+   ],
+   "Config.sectionNames": [
+    "rb"
+   ],
+   "Config.startsWithGeneral": [
+    "rb"
+   ],
+   "Config.valueOf": [
+    "rb"
+   ],
+   "Config.wellFormed": [
+    "rb"
+   ],
+   "Expr.evalText": [
+    "rb"
+   ],
+   "Expr.maxCell": [
+    "rb"
+   ],
+   "Expr.nonNegative": [
+    "rb"
+   ],
+   "Expr.sumCells": [
+    "rb"
+   ],
+   "Expr.tokenCount": [
+    "rb"
+   ],
+   "Expr.valueOrZero": [
+    "rb"
+   ],
+   "Expr.wellFormed": [
+    "rb"
+   ],
+   "Onboarding.backoffMs": [
+    "rb"
+   ],
+   "Onboarding.kycAttempts": [
+    "rb"
+   ],
+   "Onboarding.outcomeTag": [
+    "rb"
+   ],
+   "Onboarding.reachesBank": [
+    "rb"
+   ],
+   "Onboarding.requestCount": [
+    "rb"
+   ],
+   "Onboarding.totalBackoffMs": [
+    "rb"
+   ]
+  }
+ }
+}

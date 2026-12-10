@@ -1,0 +1,1 @@
+[{"args":[["1+1","2*3","10"]],"result":"6"},{"args":[["10","-4"]],"result":null},{"args":[[]],"result":null},{"args":[["(2"]],"result":null},{"args":[["9x","1"]],"result":null},{"args":[["1+1","2*3","x"]],"result":"6"}]

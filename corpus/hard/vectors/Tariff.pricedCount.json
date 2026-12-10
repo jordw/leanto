@@ -1,0 +1,1 @@
+[{"args":[[["500",["local","standard"]],["1000",["regional","express"]]]],"result":"2"},{"args":[[["500",["local","standard"]],["99999",["local","standard"]]]],"result":"1"},{"args":[[["700",["moon","standard"]]]],"result":"0"},{"args":[[]],"result":"0"},{"args":[[["10",["remote","signed"]],["20",["national","standard"]],["30",["regional","express"]]]],"result":"3"}]

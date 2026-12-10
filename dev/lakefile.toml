@@ -82,6 +82,14 @@ name = "Corpus"
 srcDir = "../corpus"
 globs = ["Corpus.+"]
 
+# The hard corpus (corpus/hard/, proposals/hard-corpus.md): larger programs
+# written for leanto. Like Corpus, not a default target: `bin/corpus --set hard`
+# builds it.
+[[lean_lib]]
+name = "CorpusHard"
+srcDir = "../corpus/hard"
+globs = ["CorpusHard.+"]
+
 # Assumption kits (docs/assumptions.md): a model's properties under its
 # declared environment faults, stronger and weaker ones.
 [[lean_exe]]

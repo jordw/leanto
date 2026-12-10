@@ -1,0 +1,1105 @@
+[
+ {
+  "program": "Prorate",
+  "domain": "billing",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Billing.Prorate"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Prorate.daysInMonth",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.unusedDays",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.planPrice",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.prorated",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.switchDelta",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.cycleCharge",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.payable",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.cancelQuote",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.planChange",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.changePayable",
+    "module": "CorpusHard.Billing.Prorate"
+   },
+   {
+    "name": "Prorate.bundleTotal",
+    "module": "CorpusHard.Billing.Prorate"
+   }
+  ]
+ },
+ {
+  "program": "Invoice",
+  "domain": "billing",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Billing.Invoice",
+   "CorpusHard.Billing.Dunning"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Invoice.rateFor",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Invoice.totalPerLine",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Invoice.totalPerInvoice",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Invoice.roundingGap",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Invoice.checkedNet",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Invoice.taxOn",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Invoice.known",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Invoice.tableCount",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Invoice.firstAtLeast",
+    "module": "CorpusHard.Billing.Invoice"
+   },
+   {
+    "name": "Dunning.stageNameForDays",
+    "module": "CorpusHard.Billing.Dunning"
+   },
+   {
+    "name": "Dunning.nextStageDay",
+    "module": "CorpusHard.Billing.Dunning"
+   },
+   {
+    "name": "Dunning.reinstatable",
+    "module": "CorpusHard.Billing.Dunning"
+   },
+   {
+    "name": "Dunning.cancelDay",
+    "module": "CorpusHard.Billing.Dunning"
+   }
+  ]
+ },
+ {
+  "program": "DunningLog",
+  "domain": "billing",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Billing.DunningLog"
+  ],
+  "refused": [
+   "CorpusHard.Billing.DunningLog"
+  ],
+  "entries": [
+   {
+    "name": "Dunning.stageAfter",
+    "module": "CorpusHard.Billing.DunningLog"
+   },
+   {
+    "name": "Dunning.audit",
+    "module": "CorpusHard.Billing.DunningLog"
+   },
+   {
+    "name": "Dunning.malformedCount",
+    "module": "CorpusHard.Billing.DunningLog"
+   }
+  ]
+ },
+ {
+  "program": "Ledger",
+  "domain": "inventory",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Inventory.Ledger",
+   "CorpusHard.Inventory.ValuationKeys",
+   "CorpusHard.Inventory.Reserve"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Ledger.onHand",
+    "module": "CorpusHard.Inventory.Ledger"
+   },
+   {
+    "name": "Ledger.onHandChecked",
+    "module": "CorpusHard.Inventory.Ledger"
+   },
+   {
+    "name": "Ledger.firstNegative",
+    "module": "CorpusHard.Inventory.Ledger"
+   },
+   {
+    "name": "Ledger.skuCount",
+    "module": "CorpusHard.Inventory.Ledger"
+   },
+   {
+    "name": "Ledger.discrepancies",
+    "module": "CorpusHard.Inventory.Ledger"
+   },
+   {
+    "name": "Ledger.kindCounts",
+    "module": "CorpusHard.Inventory.Ledger"
+   },
+   {
+    "name": "Ledger.netMovement",
+    "module": "CorpusHard.Inventory.Ledger"
+   },
+   {
+    "name": "ValuationKeys.valueByKeys",
+    "module": "CorpusHard.Inventory.ValuationKeys"
+   },
+   {
+    "name": "ValuationKeys.listedInLedger",
+    "module": "CorpusHard.Inventory.ValuationKeys"
+   },
+   {
+    "name": "Reserve.allocate",
+    "module": "CorpusHard.Inventory.Reserve"
+   },
+   {
+    "name": "Reserve.shortage",
+    "module": "CorpusHard.Inventory.Reserve"
+   },
+   {
+    "name": "Reserve.expiredQty",
+    "module": "CorpusHard.Inventory.Reserve"
+   },
+   {
+    "name": "Reserve.available",
+    "module": "CorpusHard.Inventory.Reserve"
+   },
+   {
+    "name": "Reserve.plan",
+    "module": "CorpusHard.Inventory.Reserve"
+   },
+   {
+    "name": "Reserve.isSortedByExpiry",
+    "module": "CorpusHard.Inventory.Reserve"
+   },
+   {
+    "name": "Reserve.holdEnds",
+    "module": "CorpusHard.Inventory.Reserve"
+   },
+   {
+    "name": "Reserve.lotsTouched",
+    "module": "CorpusHard.Inventory.Reserve"
+   }
+  ]
+ },
+ {
+  "program": "Valuation",
+  "domain": "inventory",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Inventory.Valuation"
+  ],
+  "refused": [
+   "CorpusHard.Inventory.Valuation"
+  ],
+  "entries": [
+   {
+    "name": "Valuation.valueCents",
+    "module": "CorpusHard.Inventory.Valuation"
+   }
+  ]
+ },
+ {
+  "program": "Order",
+  "domain": "machine",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Machine.Order"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Order.replay",
+    "module": "CorpusHard.Machine.Order"
+   },
+   {
+    "name": "Order.auditLines",
+    "module": "CorpusHard.Machine.Order"
+   },
+   {
+    "name": "Order.refusedCount",
+    "module": "CorpusHard.Machine.Order"
+   },
+   {
+    "name": "Order.accepts",
+    "module": "CorpusHard.Machine.Order"
+   },
+   {
+    "name": "Order.next",
+    "module": "CorpusHard.Machine.Order"
+   },
+   {
+    "name": "Order.isTerminal",
+    "module": "CorpusHard.Machine.Order"
+   },
+   {
+    "name": "Order.openEvents",
+    "module": "CorpusHard.Machine.Order"
+   },
+   {
+    "name": "Order.endsTerminal",
+    "module": "CorpusHard.Machine.Order"
+   },
+   {
+    "name": "Order.disputeThenRefund",
+    "module": "CorpusHard.Machine.Order"
+   }
+  ]
+ },
+ {
+  "program": "Ticket",
+  "domain": "machine",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Machine.Ticket",
+   "CorpusHard.Machine.TicketWire"
+  ],
+  "refused": [
+   "CorpusHard.Machine.TicketWire"
+  ],
+  "entries": [
+   {
+    "name": "Ticket.responseTarget",
+    "module": "CorpusHard.Machine.Ticket"
+   },
+   {
+    "name": "Ticket.resolveTarget",
+    "module": "CorpusHard.Machine.Ticket"
+   },
+   {
+    "name": "Ticket.responseOverdue",
+    "module": "CorpusHard.Machine.Ticket"
+   },
+   {
+    "name": "Ticket.resolutionDue",
+    "module": "CorpusHard.Machine.Ticket"
+   },
+   {
+    "name": "Ticket.closesAt",
+    "module": "CorpusHard.Machine.Ticket"
+   },
+   {
+    "name": "Ticket.levelName",
+    "module": "CorpusHard.Machine.Ticket"
+   },
+   {
+    "name": "TicketWire.escalationAfter",
+    "module": "CorpusHard.Machine.TicketWire"
+   },
+   {
+    "name": "TicketWire.audit",
+    "module": "CorpusHard.Machine.TicketWire"
+   },
+   {
+    "name": "TicketWire.statusAfter",
+    "module": "CorpusHard.Machine.TicketWire"
+   },
+   {
+    "name": "TicketWire.malformedCount",
+    "module": "CorpusHard.Machine.TicketWire"
+   },
+   {
+    "name": "TicketWire.tickAt",
+    "module": "CorpusHard.Machine.TicketWire"
+   },
+   {
+    "name": "TicketWire.wellFormedCount",
+    "module": "CorpusHard.Machine.TicketWire"
+   },
+   {
+    "name": "TicketWire.hoursOf",
+    "module": "CorpusHard.Machine.TicketWire"
+   },
+   {
+    "name": "TicketWire.latestHour",
+    "module": "CorpusHard.Machine.TicketWire"
+   },
+   {
+    "name": "TicketWire.hoursAscending",
+    "module": "CorpusHard.Machine.TicketWire"
+   }
+  ]
+ },
+ {
+  "program": "Rbac",
+  "domain": "policy",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Policy.Rbac",
+   "CorpusHard.Policy.RbacMatch"
+  ],
+  "refused": [
+   "CorpusHard.Policy.RbacMatch"
+  ],
+  "entries": [
+   {
+    "name": "Rbac.effectiveRoleCount",
+    "module": "CorpusHard.Policy.Rbac"
+   },
+   {
+    "name": "Rbac.hasCycle",
+    "module": "CorpusHard.Policy.Rbac"
+   },
+   {
+    "name": "Rbac.grantCount",
+    "module": "CorpusHard.Policy.Rbac"
+   },
+   {
+    "name": "Rbac.wellFormedPattern",
+    "module": "CorpusHard.Policy.Rbac"
+   },
+   {
+    "name": "Rbac.effectivePerms",
+    "module": "CorpusHard.Policy.RbacMatch"
+   },
+   {
+    "name": "Rbac.allowed",
+    "module": "CorpusHard.Policy.RbacMatch"
+   },
+   {
+    "name": "Rbac.grantingRoles",
+    "module": "CorpusHard.Policy.RbacMatch"
+   },
+   {
+    "name": "Rbac.decisionWord",
+    "module": "CorpusHard.Policy.RbacMatch"
+   },
+   {
+    "name": "Rbac.sameRolesSamePerms",
+    "module": "CorpusHard.Policy.RbacMatch"
+   }
+  ]
+ },
+ {
+  "program": "Abac",
+  "domain": "policy",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Policy.Abac"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Abac.decideDocument",
+    "module": "CorpusHard.Policy.Abac"
+   },
+   {
+    "name": "Abac.explainDocument",
+    "module": "CorpusHard.Policy.Abac"
+   },
+   {
+    "name": "Abac.permitted",
+    "module": "CorpusHard.Policy.Abac"
+   },
+   {
+    "name": "Abac.rulesForAction",
+    "module": "CorpusHard.Policy.Abac"
+   },
+   {
+    "name": "Abac.classOf",
+    "module": "CorpusHard.Policy.Abac"
+   },
+   {
+    "name": "Abac.withinClearance",
+    "module": "CorpusHard.Policy.Abac"
+   },
+   {
+    "name": "Abac.firstEffect",
+    "module": "CorpusHard.Policy.Abac"
+   },
+   {
+    "name": "Abac.holdsWithoutAttributes",
+    "module": "CorpusHard.Policy.Abac"
+   }
+  ]
+ },
+ {
+  "program": "Calendar",
+  "domain": "calendar",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Calendar.Recur",
+   "CorpusHard.Calendar.RecurWeekly",
+   "CorpusHard.Calendar.Business"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Recur.weekday",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.isBusinessDay",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.daysBetween",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.everyNDays",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.monthlyCount",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.monthlyDays",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.monthDays",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.isLastDay",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.weekdayName",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.nextWeekday",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.kthWeekly",
+    "module": "CorpusHard.Calendar.Recur"
+   },
+   {
+    "name": "Recur.weeklyCount",
+    "module": "CorpusHard.Calendar.RecurWeekly"
+   },
+   {
+    "name": "Recur.mondaysBetween",
+    "module": "CorpusHard.Calendar.RecurWeekly"
+   },
+   {
+    "name": "Recur.weeklyLoadPct",
+    "module": "CorpusHard.Calendar.RecurWeekly"
+   },
+   {
+    "name": "Business.settlement",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.nextBusinessDay",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.countBusinessDays",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.isBusinessDay",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.settleOnOrAfter",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.holidaysDistinct",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.distinctHolidays",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.calendarLag",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.settleAll",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.settledCount",
+    "module": "CorpusHard.Calendar.Business"
+   },
+   {
+    "name": "Business.settlementWeekday",
+    "module": "CorpusHard.Calendar.Business"
+   }
+  ]
+ },
+ {
+  "program": "Shifts",
+  "domain": "scheduler",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Scheduler.Shifts"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Shifts.assign",
+    "module": "CorpusHard.Scheduler.Shifts"
+   },
+   {
+    "name": "Shifts.unfilled",
+    "module": "CorpusHard.Scheduler.Shifts"
+   },
+   {
+    "name": "Shifts.conflicts",
+    "module": "CorpusHard.Scheduler.Shifts"
+   },
+   {
+    "name": "Shifts.loads",
+    "module": "CorpusHard.Scheduler.Shifts"
+   },
+   {
+    "name": "Shifts.peopleWorking",
+    "module": "CorpusHard.Scheduler.Shifts"
+   },
+   {
+    "name": "Shifts.anyOverlap",
+    "module": "CorpusHard.Scheduler.Shifts"
+   },
+   {
+    "name": "Shifts.unfilledHours",
+    "module": "CorpusHard.Scheduler.Shifts"
+   },
+   {
+    "name": "Shifts.fillPercent",
+    "module": "CorpusHard.Scheduler.Shifts"
+   },
+   {
+    "name": "Shifts.skillGap",
+    "module": "CorpusHard.Scheduler.Shifts"
+   }
+  ]
+ },
+ {
+  "program": "Csv",
+  "domain": "text",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Text.Csv"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Csv.fields",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.fieldCount",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.field",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.wellFormed",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.writeLine",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.roundTrip",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.writtenLength",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.parseTable",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.rowCount",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.columnWidths",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.strayQuote",
+    "module": "CorpusHard.Text.Csv"
+   },
+   {
+    "name": "Csv.sameShape",
+    "module": "CorpusHard.Text.Csv"
+   }
+  ]
+ },
+ {
+  "program": "Config",
+  "domain": "text",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Text.Config",
+   "CorpusHard.Text.ConfigRanges"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Config.problems",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "Config.wellFormed",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "Config.sectionCount",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "Config.valueOf",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "Config.keysOf",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "Config.hasKey",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "Config.sectionNames",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "Config.nonEmptyValue",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "Config.startsWithGeneral",
+    "module": "CorpusHard.Text.Config"
+   },
+   {
+    "name": "ConfigRanges.rangeProblems",
+    "module": "CorpusHard.Text.ConfigRanges"
+   },
+   {
+    "name": "ConfigRanges.rangesOk",
+    "module": "CorpusHard.Text.ConfigRanges"
+   },
+   {
+    "name": "ConfigRanges.numericValue",
+    "module": "CorpusHard.Text.ConfigRanges"
+   },
+   {
+    "name": "ConfigRanges.workerCount",
+    "module": "CorpusHard.Text.ConfigRanges"
+   },
+   {
+    "name": "ConfigRanges.worstCaseSeconds",
+    "module": "CorpusHard.Text.ConfigRanges"
+   }
+  ]
+ },
+ {
+  "program": "Expr",
+  "domain": "text",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Text.Expr"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Expr.evalText",
+    "module": "CorpusHard.Text.Expr"
+   },
+   {
+    "name": "Expr.tokenCount",
+    "module": "CorpusHard.Text.Expr"
+   },
+   {
+    "name": "Expr.wellFormed",
+    "module": "CorpusHard.Text.Expr"
+   },
+   {
+    "name": "Expr.valueOrZero",
+    "module": "CorpusHard.Text.Expr"
+   },
+   {
+    "name": "Expr.sumCells",
+    "module": "CorpusHard.Text.Expr"
+   },
+   {
+    "name": "Expr.maxCell",
+    "module": "CorpusHard.Text.Expr"
+   },
+   {
+    "name": "Expr.nonNegative",
+    "module": "CorpusHard.Text.Expr"
+   }
+  ]
+ },
+ {
+  "program": "Onboarding",
+  "domain": "workflow",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Workflow.Onboarding"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Onboarding.maxAttempts",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.backoffMs",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.start",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.resume",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.workflow",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.responseOf",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.requestsFor",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.outcomeFor",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.requestCount",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.reachesBank",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.kycAttempts",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.totalBackoffMs",
+    "module": "CorpusHard.Workflow.Onboarding"
+   },
+   {
+    "name": "Onboarding.outcomeTag",
+    "module": "CorpusHard.Workflow.Onboarding"
+   }
+  ]
+ },
+ {
+  "program": "Dispatch",
+  "domain": "workflow",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Workflow.Dispatch",
+   "CorpusHard.Workflow.DispatchRules"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Dispatch.start",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "Dispatch.resume",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "Dispatch.workflow",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "Dispatch.responseOf",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "Dispatch.requestsFor",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "Dispatch.outcomeFor",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "Dispatch.requestCount",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "Dispatch.carriersTried",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "Dispatch.outcomeTag",
+    "module": "CorpusHard.Workflow.Dispatch"
+   },
+   {
+    "name": "DispatchRules.carrierFor",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   },
+   {
+    "name": "DispatchRules.fallbackCarrier",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   },
+   {
+    "name": "DispatchRules.approvalHours",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   },
+   {
+    "name": "DispatchRules.promiseHours",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   },
+   {
+    "name": "DispatchRules.needsApproval",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   },
+   {
+    "name": "DispatchRules.isFallback",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   },
+   {
+    "name": "DispatchRules.deadlineHours",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   },
+   {
+    "name": "DispatchRules.accepts",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   },
+   {
+    "name": "DispatchRules.bookingOk",
+    "module": "CorpusHard.Workflow.DispatchRules"
+   }
+  ]
+ },
+ {
+  "program": "Rates",
+  "domain": "rates",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Rates.Tariff",
+   "CorpusHard.Rates.Currency",
+   "CorpusHard.Rates.TariffMax"
+  ],
+  "refused": [
+   "CorpusHard.Rates.TariffMax"
+  ],
+  "entries": [
+   {
+    "name": "Tariff.baseFor",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.bracketLimit",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.zoneBp",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.surchargeOf",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.price",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.priceStandard",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.cardPrice",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.cardDrift",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.batchTotal",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.firstRefused",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.pricedCount",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.bracketCount",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.zoneCount",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.maxGrams",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Tariff.tooHeavy",
+    "module": "CorpusHard.Rates.Tariff"
+   },
+   {
+    "name": "Currency.minorUnits",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Currency.convert",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Currency.roundTripDrift",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Currency.crossRate",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Currency.format",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Currency.isWhole",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Currency.totalUsdCents",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Currency.currencyCount",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Currency.sameMinor",
+    "module": "CorpusHard.Rates.Currency"
+   },
+   {
+    "name": "Tariff.dearestStandard",
+    "module": "CorpusHard.Rates.TariffMax"
+   },
+   {
+    "name": "Tariff.dearestZoneBp",
+    "module": "CorpusHard.Rates.TariffMax"
+   }
+  ]
+ },
+ {
+  "program": "Allocate",
+  "domain": "money",
+  "provenance": "authored",
+  "modules": [
+   "CorpusHard.Money.Allocate"
+  ],
+  "refused": [],
+  "entries": [
+   {
+    "name": "Allocate.split",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.splitNamed",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.sumsToTotal",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.spareCents",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.extraRecipients",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.shareBp",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.sharesBp",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.largestPart",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.smallestPart",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.spread",
+    "module": "CorpusHard.Money.Allocate"
+   },
+   {
+    "name": "Allocate.equal",
+    "module": "CorpusHard.Money.Allocate"
+   }
+  ]
+ }
+]

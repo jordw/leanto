@@ -15,12 +15,18 @@
 #                                            .lake/corpus-shards/I-of-N.json
 #   bin/corpus --merge FILE...               all N shard files -> steps 2 (merged) and 3
 #   bin/corpus --report                      (only step 3)
+#   bin/corpus --set hard [...]              the hard corpus (corpus/hard/, proposals/hard-corpus.md):
+#                                            builds CorpusHard, writes corpus/hard/results.json and REPORT.md
 # LEANTO_CORPUS_RW=1 also shares the cache through the rw file store
 # (corpus-cache/): fetched before step 2, sent after it.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 dev() { "$root/bin/dev" "$@"; }
+# the hard corpus: its own library, results and report (corpus/hard/)
+set_args=()
+lib=Corpus
+case " $* " in *" --set hard "*) lib=CorpusHard; set_args=(--set hard) ;; esac
 rw_sync() { # get|put
   [ "${LEANTO_CORPUS_RW:-}" = 1 ] || return 0
   if ! command -v rw >/dev/null; then echo "LEANTO_CORPUS_RW=1: no rw command" >&2; return 0; fi
@@ -34,9 +40,9 @@ case "${1:-}" in
     echo "== corpus/run.mjs --merge"
     dev node corpus/run.mjs "$@" ;;
   *)
-    echo "== lake build, lake build Corpus (in the dev package, dev/)"
+    echo "== lake build, lake build $lib (in the dev package, dev/)"
     dev lake build >/dev/null
-    dev sh -c 'cd dev && lake build Corpus >/dev/null'
+    dev sh -c "cd dev && lake build $lib >/dev/null"
     rw_sync get
     echo "== corpus/run.mjs"
     dev env LEANTO_COMMIT="$(git rev-parse --short HEAD)" node corpus/run.mjs "$@"
@@ -44,4 +50,4 @@ case "${1:-}" in
     for a in "$@"; do [ "$a" = --shard ] && exit 0; done ;;
 esac
 echo "== corpus/report.mjs"
-dev node corpus/report.mjs
+dev node corpus/report.mjs ${set_args[@]+"${set_args[@]}"}

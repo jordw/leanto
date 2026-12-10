@@ -1,0 +1,1 @@
+[{"args":["1000",false,"parcel-post"],"result":false},{"args":["1000",false,"courier"],"result":false},{"args":["5000",true,"parcel-post"],"result":true},{"args":["40000",false,"parcel-post"],"result":true}]

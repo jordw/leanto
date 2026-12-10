@@ -1,6 +1,6 @@
 // The VERINA corpus through the Core IR evaluator (corpus/README.md, "Through
 // the evaluator"). Run inside the dev container from the repository root:
-//   bin/dev --dev node corpus/eval.mjs [--only id,id]
+//   bin/dev --dev node corpus/eval.mjs [--set hard] [--only id,id]
 // (after `bin/dev --dev lake build leanto-corpus-eval Corpus`).
 //
 // For each vendored task (manifest status ok or precond-stripped; excluded
@@ -17,12 +17,15 @@ import { execFile } from "node:child_process";
 const root = new URL("..", import.meta.url).pathname;
 const argv = process.argv.slice(2);
 const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1].split(",") : null;
-const manifest = JSON.parse(readFileSync(`${root}corpus/manifest.json`, "utf8"));
+// --set hard: the hard corpus (corpus/hard/); VERINA otherwise
+const hard = argv.includes("--set") && argv[argv.indexOf("--set") + 1] === "hard";
+const setDir = hard ? "corpus/hard/" : "corpus/";
+const manifest = JSON.parse(readFileSync(`${root}${setDir}manifest.json`, "utf8"));
 const tasks = manifest.filter((t) =>
   (t.status === "ok" || t.status === "precond-stripped") && (!only || only.includes(t.id)));
 
 const run = (id) => new Promise((resolve) => {
-  execFile("lake", ["exe", "leanto-corpus-eval", "/work/corpus/manifest.json", "/work/corpus/vectors", id],
+  execFile("lake", ["exe", "leanto-corpus-eval", `/work/${setDir}manifest.json`, `/work/${setDir}vectors`, id],
     { cwd: `${root}dev`, timeout: 600_000, maxBuffer: 1 << 26 }, (err, stdout, stderr) =>
       resolve({ id, code: err ? err.code ?? 1 : 0, stdout, stderr }));
 });
@@ -32,7 +35,7 @@ const reasons = new Map();
 const repros = [];
 for (const t of tasks) {
   const r = await run(t.id);
-  if (!existsSync(`${root}corpus/vectors/${t.id}.json`)) {
+  if (!existsSync(`${root}${setDir}vectors/${t.id}.json`)) {
     rows.push({ id: t.id, name: t.name, agree: 0, disagree: 0, failed: 0, refused: 0, notRun: 0, status: "no Lean results (corpus/vectors/<id>.json is missing: its vector program did not run)" });
     console.log(`${t.id} ${t.name}: no Lean results`);
     continue;
