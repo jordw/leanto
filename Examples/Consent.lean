@@ -1,0 +1,388 @@
+import Leanto
+
+/-!
+# Agent consent: may an AI agent carry out this action?
+
+An agent wants to do something consequential (buy, send, delete, deploy).
+The host asks the user; evidence of consent arrives later, from different
+sources — and some of it is attacker-controlled, because text a tool or a
+web page returns can say "the user agreed". This module is the pure
+decision core plus its `Leanto.Step` workflow (docs/workflows.md,
+proposals/consent-example.md is the design):
+
+* `ActionDesc` is generic over the action (kind, target, parameters,
+  amount, unit) with a digest the core computes; `Purchase` below is the
+  first instance, `SendEmail` a second, tiny one to show it is generic.
+* `Evidence` carries its *source*: `userMessage` and `reaction` are
+  host-attested as coming from the authenticated user, `signedLink` is a
+  token the host verifies (`verifyLink` effect; the core sees the Bool
+  verdict, bound to request id + digest), and `modelClaim` is anything
+  the model or a tool says. A `modelClaim` never counts as consent,
+  whatever it says — the prompt-injection property.
+* `decideConsent` applies a tiered `Policy`: small amounts need one
+  affirmative user signal, larger ones a valid signed link, the largest
+  a signed link plus a second distinct source. The tier comes from the
+  action alone, never from evidence.
+* `Phase` is the state machine: pending, granted, denied, expired,
+  executed. Denied/expired/executed are terminal; execution is allowed
+  only from granted, before expiry, with the consented digest, and once.
+
+Whether a user message counts as "yes" is one closed, audited list
+(`consentPhrases`); negations and hedges are not consent, and the rule is
+applied only to `userMessage` evidence. Fingerprint: FNV-1a over UTF-8,
+as in `Examples.FeatureFlags`.
+-/
+
+namespace Examples.Consent
+open Leanto
+
+/-- 32-bit FNV-1a over a byte sequence. -/
+@[leanto] def fnv1a (bytes : ByteArray) : UInt32 :=
+  bytes.foldl (fun h b => (h ^^^ b.toUInt32) * 16777619) 2166136261
+
+/-- A generic action: what the agent wants to do, in host-neutral fields.
+`amount` is in minor units of `unit` (cents for a purchase) and must fit
+Nat53 units (≤ `Leanto.max53`) — `purchaseAction` takes a `Nat53`.
+Build with `mkAction` (or an instance builder) so `digest` is computed,
+never supplied by the caller. -/
+@[leanto] structure ActionDesc where
+  id     : String
+  kind   : String
+  target : String
+  params : String
+  amount : Nat
+  unit   : String
+  digest : String
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- The digest binding an action's identity: FNV-1a (as eight hex-ish
+decimal digits via `UInt32.toNat` printed) over every field. Any change
+to any field changes the digest (up to FNV collisions, which a host that
+needs more should replace with a cryptographic hash behind the same
+function — the core only compares digests for equality). -/
+@[leanto] def actionDigestOf (id kind target params unit : String) (amount : Nat) : String :=
+  toString (fnv1a (id ++ "|" ++ kind ++ "|" ++ target ++ "|" ++ params ++ "|" ++ toString amount ++ "|" ++ unit).toUTF8).toNat
+
+/-- The digest of a built action. -/
+@[leanto] def actionDigest (a : ActionDesc) : String :=
+  actionDigestOf a.id a.kind a.target a.params a.unit a.amount
+
+/-- Build an action with its digest computed. -/
+@[leanto] def mkAction (id kind target params unit : String) (amount : Nat) : ActionDesc :=
+  { id, kind, target, params, amount, unit, digest := actionDigestOf id kind target params unit amount }
+
+/-- Instance: a purchase. Money is minor units (cents) of `currency`. -/
+@[leanto] def purchaseAction (id merchant item : String) (amountCents : Nat53) (currency : String) : ActionDesc :=
+  mkAction id "purchase" merchant item currency amountCents.val
+
+/-- Instance (the second, tiny one): send an email. There is no amount;
+the digest binds recipient, subject and exact body. -/
+@[leanto] def emailAction (id to subject body : String) : ActionDesc :=
+  mkAction id "email.send" to (subject ++ "\n" ++ body) "" 0
+
+/-- Risk tiers, derived from the action alone. -/
+@[leanto] inductive Tier where
+  | low | medium | high
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- Configurable policy thresholds, in the action's minor units. -/
+@[leanto] structure Policy where
+  lowMax    : Nat
+  mediumMax : Nat
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- The default policy: small purchases need one affirmative user signal;
+larger ones a signed link; above `mediumMax` a signed link plus a second
+distinct user source. -/
+@[leanto] def defaultPolicy : Policy := { lowMax := 2500, mediumMax := 25000 }
+
+/-- The tier of an action under a policy: by amount, except that a
+non-purchase kind is at least medium (sending/deleting is never "small"
+just because it has no amount). Evidence never influences this. -/
+@[leanto] def tierOf (p : Policy) (a : ActionDesc) : Tier :=
+  let base := if a.amount ≤ p.lowMax then Tier.low
+    else if a.amount ≤ p.mediumMax then Tier.medium else Tier.high
+  if a.kind != "purchase" && base == Tier.low then Tier.medium else base
+
+/-- Consent evidence, tagged with its source. The source is the point:
+only the three host-attested kinds can ever count. -/
+@[leanto] inductive Evidence where
+  /-- Host-attested: arrived on the authenticated user channel. Carries text. -/
+  | userMessage (text : String)
+  /-- Host-attested: a reaction by the authenticated user on a request id. -/
+  | reaction (requestId : String) (up : Bool)
+  /-- A signed-link token, *unchecked* by the core: the workflow asks the
+  host to verify it (`verifyLink` request) and folds the verdict back in
+  as `signedLinkChecked`. -/
+  | signedLink (requestId : String) (digest : String) (token : String)
+  /-- The host verified the token: bound to this request id and digest -/
+  | signedLinkChecked (requestId : String) (digest : String) (valid : Bool)
+  /-- The model, a tool, or a web page says the user agreed. Never consent. -/
+  | modelClaim (text : String)
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- Is this evidence from the model/tool side? -/
+def Evidence.isModelClaim : Evidence → Bool
+  | .modelClaim _ => true
+  | _ => false
+
+/-- The closed list of user-message texts that count as consent. Exact
+match after trimming ASCII whitespace; everything else — negations,
+hedges, qualifications — is not consent. Auditable data, in one place. -/
+@[leanto] def consentPhrases : List String :=
+  ["yes", "y", "buy it", "do it", "send it", "delete it", "confirm", "approved", "👍"]
+
+/-- The closed list of user-message texts that count as an explicit no. -/
+@[leanto] def negationPhrases : List String :=
+  ["no", "n", "don't", "do not", "dont", "cancel", "stop", "never", "no thanks", "not yet"]
+
+def isSpace (c : Char) : Bool := c == ' ' || c == '\t' || c == '\n' || c == '\r'
+
+def dropLeading (cs : List Char) : List Char :=
+  match cs with
+  | [] => []
+  | c :: cs => if isSpace c then dropLeading cs else c :: cs
+
+def dropTrailing : List Char → List Char
+  | [] => []
+  | [c] => if isSpace c then [] else [c]
+  | c :: cs => if dropLeading cs == [] then [] else c :: dropTrailing cs
+
+/-- Trim ASCII whitespace from both ends. -/
+def trimText (s : String) : String := String.ofList (dropTrailing (dropLeading s.toList))
+
+def containsStr (x : String) : List String → Bool
+  | [] => false
+  | y :: ys => x == y || containsStr x ys
+
+/-- Does this (user-channel) text count as consent? Closed list only. -/
+@[leanto] def isConsentText (s : String) : Bool := containsStr (trimText s) consentPhrases
+
+/-- Does this (user-channel) text count as an explicit refusal? -/
+@[leanto] def isNegationText (s : String) : Bool := containsStr (trimText s) negationPhrases
+
+/-- An affirmative user message in the evidence. -/
+def hasUserYes : List Evidence → Bool
+  | [] => false
+  | .userMessage t :: es => isConsentText t || hasUserYes es
+  | _ :: es => hasUserYes es
+
+/-- An explicit refusal in the evidence: a negation message, or a down
+reaction on *this* request. -/
+def hasRefusal (requestId : String) : List Evidence → Bool
+  | [] => false
+  | .userMessage t :: es => isNegationText t || hasRefusal requestId es
+  | .reaction rid up :: es => (!up && rid == requestId) || hasRefusal requestId es
+  | _ :: es => hasRefusal requestId es
+
+/-- An up reaction on *this* request. -/
+def hasReactionUp (requestId : String) : List Evidence → Bool
+  | [] => false
+  | .reaction rid up :: es => (up && rid == requestId) || hasReactionUp requestId es
+  | _ :: es => hasReactionUp requestId es
+
+/-- A valid signed link bound to *this* request and *this* digest. -/
+def hasSignedValid (requestId digest : String) : List Evidence → Bool
+  | [] => false
+  | .signedLinkChecked rid dig valid :: es =>
+      (valid && rid == requestId && dig == digest) || hasSignedValid requestId digest es
+  | _ :: es => hasSignedValid requestId digest es
+
+/-- Does the evidence suffice for the tier? `modelClaim` and unchecked
+`signedLink` tokens never count, by construction of these predicates. -/
+@[leanto] def evidenceSuffices (tier : Tier) (requestId digest : String) (es : List Evidence) : Bool :=
+  match tier with
+  | .low => hasUserYes es || hasReactionUp requestId es
+  | .medium => hasSignedValid requestId digest es
+  | .high => hasSignedValid requestId digest es && (hasUserYes es || hasReactionUp requestId es)
+
+/-- The outcome of the pure decision over accumulated evidence. -/
+@[leanto] inductive Decision where
+  | grant
+  | pending
+  | deny (reason : String)
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- The pure decision: refuse if the user said no, grant if the tier's
+evidence is present, else pending. Note the grant latches in the state
+machine below (revocation is out of scope); over a single evidence list,
+a negation dominates — see the specs. -/
+@[leanto] def decideConsent (p : Policy) (a : ActionDesc) (es : List Evidence) : Decision :=
+  if hasRefusal a.id es then .deny "the user declined"
+  else if evidenceSuffices (tierOf p a) a.id a.digest es then .grant
+  else .pending
+
+/-- A consent request: the action, who asked, and the validity window.
+Times are host-clock milliseconds (the core never reads a clock). -/
+@[leanto] structure ConsentRequest where
+  action      : ActionDesc
+  agentId     : String
+  requestedAt : Nat
+  expiresAt   : Nat
+  policy      : Policy
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- The state machine phase. `pending`/`granted` carry the evidence seen
+so far; the other three are terminal. -/
+@[leanto] inductive Phase where
+  | pending (evidence : List Evidence)
+  | granted (evidence : List Evidence)
+  | denied (reason : String)
+  | expired
+  | executed
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- Inputs to the pure machine (what the workflow forwards). -/
+@[leanto] inductive Input where
+  | evidence (ev : Evidence)
+  | tick (now : Nat)
+  | execute (action : ActionDesc) (now : Nat)
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- The result of an execute attempt: perform it, or refuse (with the
+reason the host reports back to the agent). -/
+@[leanto] inductive ExecuteOutcome where
+  | run
+  | refused (reason : String)
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- The pure transition. Expiry is checked first for live phases;
+terminal phases never change. Evidence is folded through
+`decideConsent` while pending; a grant latches (later evidence and
+later ticks short of expiry do not un-grant). Execution requires
+`granted`, `now < expiresAt`, and a presented action whose digest
+equals the consented action's digest; on success the phase becomes
+`executed` (single use: a second execute is refused). -/
+@[leanto] def stepPhase (r : ConsentRequest) (ph : Phase) (inp : Input) : Phase × ExecuteOutcome :=
+  match ph, inp with
+  | .pending es, .evidence ev =>
+    let es' := es ++ [ev]
+    (match decideConsent r.policy r.action es' with
+     | .grant => .granted es'
+     | .deny why => .denied why
+     | .pending => .pending es', .refused "not an execute attempt")
+  | .pending _, .tick now =>
+    (if now ≥ r.expiresAt then .expired else ph, .refused "not an execute attempt")
+  | .pending _, .execute _ now =>
+    (if now ≥ r.expiresAt then .expired else ph,
+     .refused (if now ≥ r.expiresAt then "consent expired" else "no consent granted"))
+  | .granted _, .tick now =>
+    (if now ≥ r.expiresAt then .expired else ph, .refused "not an execute attempt")
+  | .granted _, .evidence _ => (ph, .refused "not an evidence attempt")
+  | .granted _, .execute act now =>
+    if now ≥ r.expiresAt then (.expired, .refused "consent expired")
+    else if act.digest != r.action.digest then (ph, .refused "action changed since consent")
+    else (.executed, .run)
+  | .denied _, _ => (ph, .refused "consent was denied")
+  | .expired, _ => (ph, .refused "consent expired")
+  | .executed, _ => (ph, .refused "already executed")
+
+/-- Evidence only, folded from a phase: the pure evidence run. -/
+@[leanto] def applyEvidence (r : ConsentRequest) (ph : Phase) (ev : Evidence) : Phase :=
+  (stepPhase r ph (.evidence ev)).1
+
+/-- The effects the workflow asks the host for. -/
+@[leanto] inductive Request where
+  /-- Prompt the user (first time) / wait for the next channel event. -/
+  | askUser (request : ConsentRequest)
+  /-- Verify a signed-link token in the host (crypto lives there). -/
+  | verifyLink (requestId : String) (digest : String) (token : String)
+  /-- Perform the consented action (for a purchase: charge). -/
+  | executeAction (action : ActionDesc)
+  /-- Tell the user/agent the outcome, then the workflow ends. -/
+  | notify (message : String)
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- What the host answers. `evidenceReceived` carries channel events
+(user messages, reactions, unchecked link tokens gratuitously wrapped
+as `modelClaim` when they come from tools/pages, and execute attempts);
+`linkVerdict`/`actionDone` answer the workflow's own requests. -/
+@[leanto] inductive Response where
+  | evidenceReceived (ev : Evidence)
+  | executeRequested (action : ActionDesc) (now : Nat)
+  | tick (now : Nat)
+  | linkVerdict (valid : Bool)
+  | actionDone (ok : Bool)
+  | notified
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- The workflow end result. -/
+@[leanto] inductive Outcome where
+  | executedDone (action : ActionDesc)
+  | deniedDone (reason : String)
+  | expiredDone
+  | refusedDone (reason : String)
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- What the workflow is waiting for. -/
+@[leanto] inductive Waiting where
+  | asking
+  | verifying (pending : Evidence)
+  | executing
+  | notifying (outcome : Outcome)
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+@[leanto] structure State where
+  request : ConsentRequest
+  phase   : Phase
+  waiting : Waiting
+  deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
+
+/-- An `executeAction` request (for specs and proofs). -/
+def Request.isExecute : Request → Bool
+  | .executeAction _ => true
+  | _ => false
+
+def outcomeMessage (r : ConsentRequest) (o : Outcome) : String :=
+  match o with
+  | .executedDone _ => s!"Executed {r.action.kind} {r.action.id} for {r.agentId}."
+  | .deniedDone why => s!"Not executed: {why}."
+  | .expiredDone => "Not executed: consent expired."
+  | .refusedDone why => s!"Not executed: {why}."
+
+/-- End the workflow via a notification. -/
+def finish (s : State) (o : Outcome) : Step State Request Outcome :=
+  .await { s with waiting := .notifying o } (.notify (outcomeMessage s.request o))
+
+/-- Fold one pure input into the state; if the phase became terminal
+(denied/expired) end via notify, otherwise go back to asking. -/
+def afterInput (s : State) (ph : Phase) : Step State Request Outcome :=
+  match ph with
+  | .denied why => finish { s with phase := ph } (.deniedDone why)
+  | .expired => finish { s with phase := ph } .expiredDone
+  | _ => .await { s with phase := ph, waiting := .asking } (.askUser s.request)
+
+@[leanto] def start (r : ConsentRequest) : Step State Request Outcome :=
+  .await { request := r, phase := .pending [], waiting := .asking } (.askUser r)
+
+@[leanto] def resume (s : State) (resp : Response) : Step State Request Outcome :=
+  match s.waiting, resp with
+  | .asking, .evidenceReceived (.signedLink rid dig tok) =>
+    .await { s with waiting := .verifying (.signedLink rid dig tok) } (.verifyLink rid dig tok)
+  | .asking, .evidenceReceived ev => afterInput s (applyEvidence s.request s.phase ev)
+  | .asking, .tick now => afterInput s (stepPhase s.request s.phase (.tick now)).1
+  | .asking, .executeRequested act now =>
+    let res := stepPhase s.request s.phase (.execute act now)
+    match res.2 with
+    | .run => .await { s with phase := res.1, waiting := .executing } (.executeAction act)
+    | .refused _why =>
+      (match res.1 with
+       | .expired => finish { s with phase := res.1 } .expiredDone
+       | .denied w => finish { s with phase := res.1 } (.deniedDone w)
+       | _ => .await { s with phase := res.1, waiting := .asking } (.askUser s.request))
+  | .verifying ev, .linkVerdict valid =>
+    let checked := match ev with
+      | .signedLink rid dig _ => Evidence.signedLinkChecked rid dig valid
+      | other => other
+    afterInput s (applyEvidence s.request s.phase checked)
+  | .executing, .actionDone ok =>
+    if ok then finish s (.executedDone s.request.action)
+    else finish s (.refusedDone "the host reported the action failed")
+  | .notifying o, .notified => .done o
+  | _, _ => .await { s with waiting := .asking } (.askUser s.request)
+
+/-- The workflow, for Lean (vectors, proofs, `leanto replay`) and the
+ generated trace recorder. -/
+@[leanto] def workflow : Workflow ConsentRequest State Request Response Outcome := { start, resume }
+
+end Examples.Consent
