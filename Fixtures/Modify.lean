@@ -5,6 +5,7 @@ in Rust). Replayed as `modify.*` (tests/vectors/Cases.lean). -/
 
 namespace Fixtures.Modify
 
+@[leanto_cost_lint "deliberate Array.modify-in-a-loop case (Rust audit R7); Array.modify always copies"]
 def modifyLoop (n : Nat) : Array Nat := Id.run do
   let mut arr := Array.replicate n 0
   for i in [0:n] do
@@ -12,6 +13,7 @@ def modifyLoop (n : Nat) : Array Nat := Id.run do
   return arr
 
 /-- Twice per index, with an index past the end (no change), on strings. -/
+@[leanto_cost_lint "deliberate Array.modify-in-a-loop case (Rust audit R7); Array.modify always copies"]
 def modifyStrs (n : Nat) : Array String := Id.run do
   let mut arr := ((List.range n).map toString).toArray
   for i in [0:n + 1] do

@@ -22,6 +22,12 @@ elaborates the file (docs/design.md §1). A module that imports only
 /-- `@[leanto]` or `@[leanto private]`. -/
 syntax (name := leanto) "leanto" (ppSpace &"private")? : attr
 
+/-- `@[leanto_cost_lint "<reason>"]`: opt a declaration out of the cost
+lint (`Leanto/CostLint.lean`), documenting why its apparently
+superlinear shape is justified. The reason string is required by the
+syntax, so the attribute cannot be applied bare. -/
+syntax (name := leanto_cost_lint) "leanto_cost_lint" ppSpace str : attr
+
 namespace Leanto
 
 open Lean
@@ -40,6 +46,20 @@ initialize leantoAttr : ParametricAttribute Bool ←
       (← checkHook.get) n
       return !stx[1].isNone
   }
+
+/-- The tag for `@[leanto_cost_lint "<reason>"]`; its parameter is the
+reason string. -/
+initialize costLintAttr : ParametricAttribute String ←
+  registerParametricAttribute {
+    name := `leanto_cost_lint
+    descr := "opt a declaration out of the cost lint, with a reason (`@[leanto_cost_lint \"<reason>\"]`)"
+    applicationTime := .afterCompilation
+    getParam := fun _ stx => return stx[1].isStrLit?.getD "" }
+
+/-- The reason `n` is opted out of the cost lint, if it is
+(`@[leanto_cost_lint "<reason>"]`). -/
+def costLintReason? (env : Environment) (n : Name) : Option String :=
+  costLintAttr.getParam? env n
 
 /-- Whether `n` carries `@[leanto]` or `@[leanto private]`. -/
 def isTagged (env : Environment) (n : Name) : Bool :=

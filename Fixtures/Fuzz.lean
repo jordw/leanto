@@ -716,6 +716,7 @@ generated code must give the same values whatever it shares. -/
   s : String
   script : List Nat
 
+@[leanto_cost_lint "fuzzer step: deliberately stresses sharing and doubling operations at bounded sizes"]
 def machStep (st : Mach) (op : Nat) : Mach :=
   let x := op / 16
   match op % 16 with

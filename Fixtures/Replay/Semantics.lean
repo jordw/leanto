@@ -12,6 +12,7 @@ namespace Fixtures.Replay.Semantics
 
 open Fixtures.Replay Fixtures.Semantics
 
+@[leanto_cost_lint "test-vector dedup over short literal lists; the quadratic scan is the semantics under test"]
 def dedup [BEq α] (xs : List α) : List α := xs.foldl (fun acc x => if acc.contains x then acc else acc ++ [x]) []
 
 def nats : List Nat := dedup

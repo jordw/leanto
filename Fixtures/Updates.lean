@@ -46,7 +46,7 @@ def record (o : Outer) (k : String) (i : Nat) : Outer :=
   o.inner.claims.size + o.log.size
 
 /-- Appending one element at a time. -/
-@[leanto] def appendAll (n : Nat) : Nat :=
+@[leanto, leanto_cost_lint "deliberate append-at-end case at small n (Fixtures/Updates)"] def appendAll (n : Nat) : Nat :=
   ((List.range n).foldl (fun acc i => acc ++ [i]) []).length
 
 /-- `List.takeWhile`, translated from Lean's `takeWhileTR`: a loop that builds

@@ -69,7 +69,7 @@ open Std
 
 -- ## `for` loops over entries, in key order
 
-@[leanto] def joinedEntries (xs : List (Nat × String)) : String := Id.run do
+@[leanto, leanto_cost_lint "joins a map's entries for display in tests; entry counts are small"] def joinedEntries (xs : List (Nat × String)) : String := Id.run do
   let mut out := ""
   for (k, v) in fromPairs xs do
     out := out ++ toString k ++ "=" ++ v ++ ";"

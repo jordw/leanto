@@ -36,6 +36,7 @@ termination_by arr.size - i
 decreasing_by simp_all [Array.size_set]; omega
 
 /-- `ys` appended one element at a time onto `acc`. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def appendEach (acc : List Nat) : List Nat → List Nat
   | [] => acc
   | y :: ys => appendEach (acc ++ [y]) ys
@@ -47,6 +48,7 @@ def consN (acc : List Nat) : Nat → List Nat
   | k + 1 => consN (k :: acc) k
 
 /-- Conses its own length: a read that does not depend on the order. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def consLen (acc : List Nat) : Nat → List Nat
   | 0 => acc
   | k + 1 => consLen (acc.length :: acc) k
@@ -73,11 +75,13 @@ def pushS (s : String) : Nat → String
   | k + 1 => pushS (s.push (Char.ofNat (97 + k % 26))) k
 
 /-- Reads the string it appends to: stays a string. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def pushLen (s : String) : Nat → String
   | 0 => s
   | k + 1 => pushLen (s ++ toString s.length) k
 
 /-- Returns the string twice. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def pushBoth (s : String) : Nat → String × String
   | 0 => (s, s ++ "!")
   | k + 1 => pushBoth (s ++ toString k) k
@@ -153,6 +157,7 @@ or pushing a closure, a structure or the array itself that holds it, must
 leave what they hold as it was (Leanto/Own.lean, `readUses`). -/
 
 /-- `a ++ a`, `k` times. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def selfAppend (a : List Nat) : Nat → List Nat
   | 0 => a
   | k + 1 => selfAppend (a ++ a) k
@@ -168,6 +173,7 @@ def pushClosure (a : Array (Unit → Nat)) : Nat → Array (Unit → Nat)
   | k + 1 => pushClosure (a.push (fun _ => a.size)) k
 
 /-- Pushes a structure that holds the array. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def pushHolder (a : Array Nat) (hs : List St) : Nat → Array Nat × List St
   | 0 => (a, hs)
   | k + 1 =>
@@ -175,6 +181,7 @@ def pushHolder (a : Array Nat) (hs : List St) : Nat → Array Nat × List St
     pushHolder (a.push k) (h :: hs) k
 
 /-- A structure holding the array, built in the push itself. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def pushInto (s : St) : Nat → St × List St
   | 0 => (s, [])
   | k + 1 =>
@@ -182,6 +189,7 @@ def pushInto (s : St) : Nat → St × List St
     (t, s :: rest)
 
 /-- Pushes an element of the array, and its size, onto it. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def pushElem (a : Array (Array Nat)) : Nat → Array (Array Nat)
   | 0 => a
   | k + 1 => pushElem (a.push (a.getD 0 #[]) |>.push #[a.size]) k
@@ -189,6 +197,7 @@ def pushElem (a : Array (Array Nat)) : Nat → Array (Array Nat)
 def hundred (_ : Unit) : Nat := 100
 
 /-- Sets an element to a closure that reads the array later. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def setClosure (a : Array (Unit → Nat)) : Nat → Array (Unit → Nat)
   | 0 => a
   | k + 1 => setClosure (a.set! 0 (fun _ => a.size + k)) k
@@ -199,6 +208,7 @@ def pushReads (a : Array Nat) : Nat → Array Nat
   | k + 1 => pushReads (a.push (a.size + a.getD 0 0 + a.foldl (· + ·) 0)) k
 
 /-- `s ++ s` on a string built in a loop. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def strSelf (s : String) : Nat → String
   | 0 => s
   | k + 1 => strSelf ((s ++ s).push (Char.ofNat (97 + k))) k
@@ -238,6 +248,7 @@ def setCopy (a : Array Nat) (i : Nat) : Nat :=
 
 /-- Pushes a value computed from the array it pushes onto (passed to a
 function, not only read): no update in place in Python. -/
+@[leanto_cost_lint "deliberate aliasing case: the old value is kept on purpose, to test that an update leaves it unchanged (this file's header)"]
 def pushSelf (arr : Array Nat) : Nat → Array Nat
   | 0 => arr
   | k + 1 => pushSelf (arr.push (setCopy arr k)) k
@@ -280,7 +291,7 @@ def runCompared (w : String) (n : Nat) : String :=
     s!"{(mixGo #[] o n).set! 0 7} {(mixGo #[3] o (n + 1)).set! 1 8} {o}"
   | _ => "unknown"
 
-@[leanto] def runAlias (w : String) (n : Nat) : String :=
+@[leanto, leanto_cost_lint "dispatches the deliberate aliasing cases above, replayed at small n"] def runAlias (w : String) (n : Nat) : String :=
   match w with
   -- maps
   | "after" =>
