@@ -66,4 +66,14 @@ def mapTriple (firstVar : Bool) : Option (Nat × Nat × Nat) :=
 #guard mapTriple true == some (1, 2, 2)
 #guard mapTriple false == some (1, 2, 2)
 
+-- Normalizing a key to a stored key's kind must not borrow that key's
+-- constructor: a `Tag` whose `kind` field is `short` stays `short` when it
+-- is read in the kind of a stored `Tag` whose field is `long` (the
+-- `keys.nested` cases in tests/vectors/cases.json).
+#guard convertKeyLike (.obj `Kind "long" 2 []) (.obj `Kind "short" 0 []) ==
+  .obj `Kind "short" 0 []
+#guard convertKeyLike (.obj `Tag "mk" 0 [("kind", .obj `Kind "long" 2 [])])
+    (.obj `Tag "mk" 0 [("kind", .obj `Kind "short" 0 [])]) ==
+  .obj `Tag "mk" 0 [("kind", .obj `Kind "short" 0 [])]
+
 end IrEvalTest
