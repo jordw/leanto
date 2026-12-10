@@ -8,3 +8,5 @@ step "every runtime installed from the repository's layout, offline (tests/runti
 sh tests/runtimes/run.sh "$S"
 step "bin/verify-release's PyPI piece against a local index: installs, skips, fails (tests/packaging/verify-pypi.sh)"
 bash tests/packaging/verify-pypi.sh "$S"
+step "bin/verify-release's crates.io piece against a stub index: installs, skips, fails (tests/packaging/verify-crates.sh)"
+bash tests/packaging/verify-crates.sh "$S"
