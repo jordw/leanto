@@ -77,6 +77,7 @@ def decodeCases : List Json :=
    decCase (α := Bytes) "bytes" "{\"a\":4.0,\"b\":4e0,\"c\":0}",
    decCase (α := Bytes) "bytes" "{\"a\":4E+0,\"b\":65535.0,\"c\":-0,\"extra\":\"ignored\"}",
    decCase (α := Bytes) "bytes" "{\"a\":40e-1,\"b\":1.000,\"c\":4294967295.00}",
+   decCase (α := Bytes) "bytes" "{\"a\":0e-3000000000,\"b\":0,\"c\":0}",
    decCase (α := Counts) "counts" "{\"n\":9007199254740991,\"i\":-9007199254740991}",
    decCase (α := Counts) "counts" "{\"n\":9007199254740990.0,\"i\":-1e3}",
    decCase (α := Dict) "dict" "{\"m\":{\"x\":1,\"x\":2}}",
@@ -102,8 +103,11 @@ def decodeCases : List Json :=
    decCase (α := Counts) "counts" "{\"n\":\"5\",\"i\":0}",
    decCase (α := Dict) "dict" "{\"m\":{\"a\":256}}",
    decCase (α := Dict) "dict" "{\"m\":[[\"a\",1]]}",
-   -- a non-object where an object is expected says what the number is
-   decCase (α := Dict) "dict" "{\"m\":4.5}",
+   -- a non-object where an object is expected says what the number is,
+   -- in Lean's JsonNumber text (1e-400 is not 0, 1.5e300 is not 1.5e+300)
+   decCase (α := Dict) "dict" "{\"m\":1e-400}",
+   decCase (α := Dict) "dict" "{\"m\":-0.5}",
+   decCase (α := Dict) "dict" "{\"m\":1.5e300}",
    -- the first bad entry is the first in Lean's key order, not in the text's
    decCase (α := Dict) "dict" "{\"m\":{\"b\":256,\"a\":256}}",
    -- an exponent of more than 100000 is refused by Lean's parser, with the
