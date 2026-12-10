@@ -3,7 +3,8 @@
 # generated module imported with warnings as errors, ruff's default rules
 # (through the generated ruff.toml, as from a host project's root) and
 # `ruff format --check` (the runtime is formatted, the generated ruff.toml
-# excludes the rest), pytest.
+# excludes the rest), pytest, and the runtime's PyPI package built, checked,
+# installed from its wheel and used by generated code (tests/packaging/run.sh).
 . tests/lanes/lib.sh
 step "pyright --strict"
 pyright -p tests/py/pyrightconfig.json
@@ -16,3 +17,5 @@ step "ruff check, ruff format --check"
 (cd tests/py && ruff check --no-cache gen pyonly && ruff format --check --no-cache gen pyonly)
 step "pytest"
 (cd tests/py && python -W error -m pytest -q -p no:cacheprovider .)
+step "the PyPI package: built, installed from its wheel, used by generated code (tests/packaging/run.sh)"
+sh tests/packaging/run.sh "$S"

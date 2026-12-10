@@ -102,12 +102,13 @@ RUN mkdir -p /opt/errorprone \
 # it offline with pip --no-build-isolation), mypy (bin/test checks the
 # generated code with mypy --strict too: many Python shops gate on it), ruff
 # (the generated code passes its default rules) and pyright (an npm package,
-# run by the Node above).
+# run by the Node above). build and twine build and check the PyPI package of
+# the runtime (runtime/py/pack.sh, bin/release).
 RUN arch="$(dpkg --print-architecture)"; case "$arch" in amd64) arch=x86_64;; arm64) arch=aarch64;; esac; \
     mkdir -p /opt/python \
  && curl -sSfL "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16+20261026-${arch}-unknown-linux-gnu-install_only.tar.gz" \
     | tar -xz -C /opt/python --strip-components=1 \
- && /opt/python/bin/python3 -m pip install --no-cache-dir --disable-pip-version-check pytest==9.2.0 setuptools==84.2.1 mypy==2.4.1 ruff==0.17.6 \
+ && /opt/python/bin/python3 -m pip install --no-cache-dir --disable-pip-version-check pytest==9.2.0 setuptools==84.2.1 mypy==2.4.1 ruff==0.17.6 build==1.6.1 twine==7.0.0 \
  && ln -s /opt/python/bin/python3.12 /usr/local/bin/python3.12 \
  && ln -s /opt/python/bin/python3.12 /usr/local/bin/python \
  && ln -s /opt/python/bin/pytest /usr/local/bin/pytest \
