@@ -2126,12 +2126,35 @@ function tooDeepToEncode(): Error {
   return new RangeError("leanto: a value nested too deeply to encode as JSON (the call stack ran out)");
 }
 
+/** Marks an `ApiNumber` (defined in the API section below, which the
+canonical runtime does not write): `describe` recognizes one by this
+symbol, never by name, so this canonical text references no API name. */
+const apiNumberMark = Symbol("leanto.ApiNumber");
+
+/** A JSON number's literal as Lean writes it (`4.50` is the number 4.5): the
+decimal expansion of its digits, as `Lean.JsonNumber` prints. */
+function apiNumberText(text: string): string {
+  const m = /^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
+  if (m === null) return text;
+  const frac = m[3] ?? "";
+  const digits = ((m[2] ?? "") + frac).replace(/^0+/, "");
+  if (digits === "") return "0";
+  const sig = digits.replace(/0+$/, "");
+  const e = Number(m[4] ?? "0") - frac.length + (digits.length - sig.length);
+  const sign = m[1] ?? "";
+  if (e >= 0) return sign + sig + "0".repeat(e);
+  const point = sig.length + e;
+  return point > 0 ? `${sign}${sig.slice(0, point)}.${sig.slice(point)}` : `${sign}0.${"0".repeat(-point)}${sig}`;
+}
+
 function describe(j: unknown): string {
   if (j === undefined) return "nothing";
   if (Array.isArray(j)) return "an array";
   if (j === null) return "null";
   if (typeof j === "string") return `the string ${JSON.stringify(j.length > 40 ? j.slice(0, 40) + "…" : j)}`;
-  if (j instanceof ApiNumber) return `the number ${apiNumberText(j.text)}`;
+  if (typeof j === "object" && j !== null && (j as { readonly [apiNumberMark]?: boolean })[apiNumberMark] === true) {
+    return `the number ${apiNumberText((j as { readonly text: string }).text)}`;
+  }
   if (typeof j === "object") return "an object";
   if (typeof j === "number" || typeof j === "boolean" || typeof j === "bigint") return `the ${typeof j} ${String(j)}`;
   return `a ${typeof j}`;
@@ -2950,6 +2973,7 @@ is one (`4.0000000000000000000000001` and `1e-400` read as 4 and 0): only
 export class ApiNumber {
   readonly text: string;
   readonly value: number;
+  readonly [apiNumberMark]: true = true;
   constructor(text: string, value: number) {
     this.text = text;
     this.value = value;
@@ -2986,22 +3010,6 @@ function wholeLiteral(text: string): boolean {
   if (sig === "") return true; // zero, whatever the exponent
   const trailing = sig.length - sig.replace(/0+$/, "").length;
   return Number(m[3] ?? "0") - frac.length + trailing >= 0;
-}
-
-/** A JSON number's literal as Lean writes it (`4.50` is the number 4.5): the
-decimal expansion of its digits, as `Lean.JsonNumber` prints. */
-function apiNumberText(text: string): string {
-  const m = /^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
-  if (m === null) return text;
-  const frac = m[3] ?? "";
-  const digits = ((m[2] ?? "") + frac).replace(/^0+/, "");
-  if (digits === "") return "0";
-  const sig = digits.replace(/0+$/, "");
-  const e = Number(m[4] ?? "0") - frac.length + (digits.length - sig.length);
-  const sign = m[1] ?? "";
-  if (e >= 0) return sign + sig + "0".repeat(e);
-  const point = sig.length + e;
-  return point > 0 ? `${sign}${sig.slice(0, point)}.${sig.slice(point)}` : `${sign}0.${"0".repeat(-point)}${sig}`;
 }
 
 const apiNumberAt = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE]([+-]?)([0-9]+))?/y;
