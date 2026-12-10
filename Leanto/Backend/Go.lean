@@ -311,6 +311,8 @@ structure Ctx where
   ret : Ty := .unit
   /-- The codec function of each type that has a JSON codec (codecs on). -/
   codecNames : Std.HashMap Name String := {}
+  /-- The trace recorder function of each workflow (`Common.workflows`). -/
+  recorders : Std.HashMap Name String := {}
   /-- The module: the invariants its decoders check. -/
   mod : Module := default
   /-- Exported functions printed as a wrapper that checks the arguments and
@@ -1664,6 +1666,27 @@ def codecDecl (d : TypeDecl) : PM String := do
     s!"\t\tDec: func(j {jsonT}, path *{pathT}) {selfTy} \{\n{lines 3 dec}\t\t},\n" ++
     "\t}\n}\n"
 
+/-! ## Workflow trace recorders (docs/workflows.md, proposals/recorders.md) -/
+
+/-- The trace recorder of workflow `f` (its `Common.workflows` types `args`,
+named in `recorders`): `WorkflowRecorder()`, a `rt.WorkflowRecorder` over the
+workflow's `Start` and `Resume` (`Workflow()`'s), with the codecs of its input,
+step and response. -/
+def recorderDecl (f : FnDecl) (args : List Ty) : PM String := do
+  let [i, s, r, p, a] := args | return ""
+  let some name := (← read).recorders[f.name]? | return ""
+  let recorderT := render (← rtE "WorkflowRecorder")
+  let newRecorder ← rtName "NewWorkflowRecorder"
+  let step : Ty := .named `Leanto.Step [s, r, a]
+  let tys := ", ".intercalate [← ty i, ← ty s, ← ty p, ← ty step]
+  let wf ← symbolOf f.name
+  return s!"// {name} is a trace recorder of the workflow `{f.name}` (docs/workflows.md): its Start and\n" ++
+    s!"// Resume, recording the trace `leanto replay` reads.\n" ++
+    s!"func {name}() *{recorderT}[{tys}] \{\n" ++
+    s!"\tw := {wf}()\n" ++
+    s!"\treturn {newRecorder}({strLit f.name.toString}, w.Start, w.Resume, {← codecOf [] i}, {← codecOf [] step}, {← codecOf [] p})\n" ++
+    "}\n"
+
 /-! ## Arguments of exported functions
 
 Go's types let a host pass values that are no Lean values: a string that is
@@ -2084,7 +2107,8 @@ def printModule (m : Module) (ctx : Ctx) : String := Id.run do
   let body (aliasNames : List String) : PM String := do
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM (fnDecl · aliasNames)
-    return "\n".intercalate (ts ++ fs)
+    let rs ← (Common.workflows m (ctx.codecNames.contains ·)).mapM fun (f, args) => recorderDecl f args
+    return "\n".intercalate (ts ++ fs ++ rs)
   -- first pass: which packages the file imports, to choose their aliases
   let (_, st) := ((body []).run ctx).run {}
   let mods := st.imports.toArray.qsort (fun a b => a.lt b) |>.toList
@@ -2352,6 +2376,7 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
   -- exported functions that check their arguments or count the depth: a
   -- wrapper, and the implementation under an unexported name
   let mut impls : Std.HashMap Name String := {}
+  let mut recorders : Std.HashMap Name String := {}
   for m in mods do
     let mut used : Std.HashSet String := {}
     for (_, sy) in symbols.toList do
@@ -2371,9 +2396,15 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
         k := k + 1
       used := used.insert i
       impls := impls.insert f.name i
+    -- the trace recorder of each workflow (Common.workflows): `<Workflow>Recorder`, a `_` added while taken
+    for (f, _) in Common.workflows m (codecNames.contains ·) do
+      let mut i := ((symbols[f.name]?.map (·.ident)).getD "Workflow") ++ "Recorder"
+      while used.contains i do i := i ++ "_"
+      used := used.insert i
+      recorders := recorders.insert f.name i
   let files := mods.map fun m =>
     let ctx : Ctx := { module := m.name, modPath, runtime, symbols, ctors, types, fns, codecNames, mod := m,
-                       impls, deep }
+                       impls, deep, recorders }
     (s!"{pkgDir m.name}/{pkgName m.name}.go", printModule m ctx)
   if runtime == .package then
     -- the runtime module at leanto's version (its tag `runtime/go/v<version>`)
