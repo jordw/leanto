@@ -2252,11 +2252,95 @@ module Leanto
       sign.empty? ? n : -n
     end
 
+    API_TOKEN = /\G-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE]([+-]?)([0-9]+))?/
+
+    # JSON text as Lean's parser reads it, scanned byte by byte (structural
+    # bytes are ASCII and multibyte sequences pass through): a lone surrogate
+    # escape or CESU-8 bytes in a string becomes U+FFFD, a valid surrogate
+    # pair is kept, and a positive exponent over 100000 is refused with
+    # Lean's `offset N: exponent too large` (N the character offset after
+    # the exponent). The canonical parser refuses lone surrogates instead
+    # (`check_escapes`); the API decoders follow Lean's parser here.
+    def api_text(text)
+      bytes = text.b
+      out = String.new(encoding: Encoding::BINARY)
+      hex = lambda { |at|
+        s = bytes[at, 4]
+        s&.match?(/\A[0-9a-fA-F]{4}\z/) ? s.hex : nil
+      }
+      i = 0
+      chars = 0
+      in_string = false
+      while i < bytes.bytesize
+        b = bytes.getbyte(i)
+        if in_string
+          if b == 0x5C # a backslash
+            cp = bytes.getbyte(i + 1) == 0x75 ? hex.call(i + 2) : nil # u
+            lo = cp&.between?(0xD800, 0xDBFF) && bytes.getbyte(i + 6) == 0x5C && bytes.getbyte(i + 7) == 0x75 ? hex.call(i + 8) : nil
+            if lo&.between?(0xDC00, 0xDFFF)
+              out << bytes[i, 12]
+              i += 12
+              chars += 12
+            elsif cp&.between?(0xD800, 0xDFFF)
+              out << "\\ufffd"
+              i += 6
+              chars += 6
+            elsif cp
+              out << bytes[i, 6]
+              i += 6
+              chars += 6
+            else
+              n = [2, bytes.bytesize - i].min
+              out << bytes[i, n]
+              i += n
+              chars += n
+            end
+            next
+          end
+          if b == 0xED && (b1 = bytes.getbyte(i + 1))&.between?(0xA0, 0xBF) && (b2 = bytes.getbyte(i + 2))&.between?(0x80, 0xBF)
+            out << [0xEF, 0xBF, 0xBD].pack("C*")
+            i += 3
+            chars += 1
+            next
+          end
+          out << b
+          i += 1
+          chars += 1 unless (0x80..0xBF).cover?(b)
+          in_string = false if b == 0x22 # "
+          next
+        end
+        if b == 0x22 # "
+          in_string = true
+          out << b
+          i += 1
+          chars += 1
+          next
+        end
+        if b == 0x2D || (0x30..0x39).cover?(b) # - or a digit
+          if (m = API_TOKEN.match(bytes, i))
+            digits = (m[2] || "").sub(/\A0+/, "")
+            if m[1] != "-" && !digits.empty? && (digits.length > 6 || (digits.length == 6 && digits > "100000"))
+              raise DecodeError.new("$", "not JSON: offset #{chars + m[0].length}: exponent too large")
+            end
+            out << m[0]
+            i += m[0].length
+            chars += m[0].length
+            next
+          end
+        end
+        out << b
+        i += 1
+        chars += 1 unless (0x80..0xBF).cover?(b)
+      end
+      out.force_encoding(Encoding::UTF_8)
+    end
+
     # `text` parsed as JSON for the API decoders: a number with a fraction or
     # an exponent is read by `ApiNumber`, and a repeated key keeps its last
     # value (`JSON.parse` keeps the last too; the canonical parser rejects it).
     # Raises `DecodeError` on malformed text, as `parse_json` does.
     def api_parse_json(text)
+      text = api_text(text)
       check_escapes(text) if text.include?("\\")
       j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, decimal_class: ApiNumber)
       # parsed, so a `/` outside the strings starts a comment
