@@ -55,7 +55,10 @@ class ApiCodecTest < Minitest::Test
     "mixed" => ->(a) { a[0] == "0" ? MIXED0 : MIXED1 },
     "bytes" => ->(a) { a[0] == "max" ? A::Bytes.new(255, 65535, 4294967295) : A::Bytes.new(0, 0, 0) },
     "counts" => ->(a) { a[0] == "max" ? A::Counts.new(9007199254740991, -9007199254740991) : A::Counts.new(0, 0) },
-    "dict" => ->(_) { A::Dict.new(Rt.map_of_list([["b", 1], ["a", 255], ["é", 7]])) },
+    "dict" => ->(a) {
+      pairs = a[0] == "keys" ? [["9", 1], ["10", 2], ["b", 3], ["007", 4], ["-1", 5], ["2147483648", 6]] : [["b", 1], ["a", 255], ["é", 7]]
+      A::Dict.new(Rt.map_of_list(pairs))
+    },
   }.freeze
 
   def test_api_codecs_agree_with_lean_on_every_vector
@@ -84,5 +87,13 @@ class ApiCodecTest < Minitest::Test
       end
     end
     assert_equal BUILDERS.keys.sort, seen.uniq.sort, "a Ruby builder has no Lean vector"
+  end
+
+  # Lean's parser turns a lone surrogate into U+FFFD, escaped or raw (the raw
+  # form is the surrogate's UTF-8 bytes, CESU-8, in the text).
+  def test_api_codecs_read_a_raw_lone_surrogate_in_a_map_key_as_u_fffd
+    text = "{\"m\":{\"".b + [0xed, 0xa0, 0x80].pack("C*") + "\":1}}".b
+    codec = CODECS.fetch("dict")
+    assert_equal '{"m":{"�":1}}', codec.encode(codec.decode(text))
   end
 end

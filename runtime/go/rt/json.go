@@ -1435,8 +1435,74 @@ func (p *apiParser) value() JSON {
 				p.fail("expected , or }")
 			}
 		}
+	case '"':
+		return p.str()
+	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		return p.number()
 	}
 	return p.jsonParser.value()
+}
+
+// number is jsonParser.number with Lean's exponent cap: a positive
+// exponent over 100000 is refused as Lean's parser refuses it.
+func (p *apiParser) number() JSON {
+	start := p.i
+	if p.peek() == '-' {
+		p.i++
+	}
+	switch c := p.peek(); {
+	case c == '0':
+		p.i++
+	case c >= '1' && c <= '9':
+		p.digits()
+	default:
+		p.fail("unexpected character")
+	}
+	if p.peek() == '.' {
+		p.i++
+		if p.digits() == 0 {
+			p.fail("expected a digit")
+		}
+	}
+	if c := p.peek(); c == 'e' || c == 'E' {
+		p.i++
+		neg := false
+		if c := p.peek(); c == '+' || c == '-' {
+			neg = c == '-'
+			p.i++
+		}
+		expStart := p.i
+		if p.digits() == 0 {
+			p.fail("expected a digit")
+		}
+		if !neg {
+			digits := strings.TrimLeft(p.s[expStart:p.i], "0")
+			if len(digits) > 6 || (len(digits) == 6 && digits > "100000") {
+				decodeFail(nil, fmt.Sprintf("not JSON: offset %d: exponent too large", utf8.RuneCountInString(p.s[:p.i])))
+			}
+		}
+	}
+	return JSONNumber(p.s[start:p.i])
+}
+
+// str is jsonParser.str with lone surrogates (escaped, or raw CESU-8)
+// replaced by U+FFFD, as Lean's parser reads them; a valid pair stays.
+func (p *apiParser) str() JSONString {
+	units := p.jsonParser.str()
+	out := units[:0]
+	for i := 0; i < len(units); i++ {
+		u := units[i]
+		switch {
+		case u >= 0xd800 && u <= 0xdbff && i+1 < len(units) && units[i+1] >= 0xdc00 && units[i+1] <= 0xdfff:
+			out = append(out, u, units[i+1])
+			i++
+		case u >= 0xd800 && u <= 0xdfff:
+			out = append(out, 0xfffd)
+		default:
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // apiParseJSON parses JSON text for the API codecs; its errors are ParseJSON's.

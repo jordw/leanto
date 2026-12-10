@@ -104,6 +104,17 @@ if has_lane py; then
   # the other (Fixtures/PyClash.lean)
   gen_job Fixtures.PyClash 1 "" "$e/PyClash.txt" gen Fixtures.PyClash --to py --out "$S/pyclash"
 fi
+# --json api with --runtime package is refused in every language (the
+# installed runtime has no API helpers; Go, Java and Rust already refuse)
+if has_lane ts; then
+  gen_job Fixtures.ApiJson 1 "" "$e/ApiRuntimePackage-ts.txt" gen Fixtures.ApiJson --to ts --out "$S/apirt/ts" --json api --runtime package
+fi
+if has_lane rb; then
+  gen_job Fixtures.ApiJson 1 "" "$e/ApiRuntimePackage-rb.txt" gen Fixtures.ApiJson --to rb --out "$S/apirt/rb" --json api --runtime package
+fi
+if has_lane py; then
+  gen_job Fixtures.ApiJson 1 "" "$e/ApiRuntimePackage-py.txt" gen Fixtures.ApiJson --to py --out "$S/apirt/py" --json api --runtime package
+fi
 if has_lane rs; then
   # a type parameter named like a type of the crate (α is A_ next to struct A)
   gen_job Fixtures.PyOnly 0 "" "" gen Fixtures.PyOnly --to rs --out "$g/pyonlyrs" --borrow-params
@@ -123,6 +134,9 @@ if has_lane rs; then
   gen_job Examples.Money 0 "" "" gen Examples.Money --to rs --out "$g/money_ref" --borrow-params
   gen_job Examples.Validators 0 "" "" gen Examples.Validators --to rs --out "$g/validators_val"
   gen_job Examples.Validators 0 "" "" gen Examples.Validators --to rs --out "$g/validators_ref" --borrow-params
+  # a type named T_api beside T: no two generated functions share a name
+  # (the duplicates, if any, are listed in the snapshots step below)
+  gen_job Fixtures.ApiNameClash 0 "" "" gen Fixtures.ApiNameClash --to rs --out "$g/apinameclash" --json api
 fi
 # the public API that host code sees (tests/abi.sh, tests/abi/): each module
 # generated alone, in every language, Rust by value and with --borrow-params
@@ -141,6 +155,13 @@ done < "$S/batch/Fixtures_ModuleClash_Root.got" > "$e/ModuleClash.txt"
 step "snapshots (located errors), vectors (tests/vectors/SHA256SUMS)"
 for f in Unsupported CodecUnsupported ModuleClash OrderedMapUnsupported UnsupportedEmpty; do check "$e/$f.txt" "tests/errors/$f.txt"; done
 has_lane py && check "$e/PyClash.txt" tests/errors/PyClash.txt
+has_lane ts && check "$e/ApiRuntimePackage-ts.txt" tests/errors/ApiRuntimePackage-ts.txt
+has_lane rb && check "$e/ApiRuntimePackage-rb.txt" tests/errors/ApiRuntimePackage-rb.txt
+has_lane py && check "$e/ApiRuntimePackage-py.txt" tests/errors/ApiRuntimePackage-py.txt
+if has_lane rs; then
+  grep -oE 'pub fn [a-z_][a-z0-9_]*_codec(_json)*' "$g/apinameclash/src/fixtures/api_name_clash.rs" | sort | uniq -d > "$e/ApiNameClash.txt" || true
+  check "$e/ApiNameClash.txt" tests/errors/ApiNameClash.txt
+fi
 has_lane go && check "$e/GoNames.txt" tests/errors/GoNames.txt
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees

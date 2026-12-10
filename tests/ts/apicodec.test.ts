@@ -55,7 +55,9 @@ const builders: Record<string, (args: string[]) => unknown> = {
   mixed: ([i]) => (i === "0" ? mixed0 : mixed1),
   bytes: ([k]) => (k === "max" ? { a: 255n, b: 65535n, c: 4294967295n } : { a: 0n, b: 0n, c: 0n }),
   counts: ([k]) => (k === "max" ? { n: 9007199254740991, i: -9007199254740991 } : { n: 0, i: 0 }),
-  dict: () => ({ m: rt.mapOf<string, bigint>([["b", 1n], ["a", 255n], ["é", 7n]]) }),
+  dict: ([a]) => ({ m: rt.mapOf<string, bigint>(a === "keys" ?
+    [["9", 1n], ["10", 2n], ["b", 3n], ["007", 4n], ["-1", 5n], ["2147483648", 6n]] :
+    [["b", 1n], ["a", 255n], ["é", 7n]]) }),
 };
 
 /** The JSON text of an encoding, named by `label` when it is not JSON (a bigint leaked). */
@@ -101,4 +103,10 @@ test(`API codecs agree with Lean on ${vectors.length} cases`, () => {
     }
   }
   assert.deepEqual([...kinds].sort(), Object.keys(builders).sort(), "a TS builder has no Lean vector");
+});
+
+test("API codecs read a raw lone surrogate in a map key as U+FFFD, as Lean does", () => {
+  const raw = `{"m":{"${String.fromCharCode(0xd800)}":1}}`;
+  const decoded = DictApiCodec.decode(rt.parseApiJson(raw));
+  assert.equal(text(() => DictApiCodec.encode(decoded), "raw surrogate"), '{"m":{"�":1}}');
 });

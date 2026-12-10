@@ -2126,11 +2126,35 @@ function tooDeepToEncode(): Error {
   return new RangeError("leanto: a value nested too deeply to encode as JSON (the call stack ran out)");
 }
 
+/** Marks an `ApiNumber` (defined in the API section below, which the
+canonical runtime does not write): `describe` recognizes one by this
+symbol, never by name, so this canonical text references no API name. */
+const apiNumberMark = Symbol("leanto.ApiNumber");
+
+/** A JSON number's literal as Lean writes it (`4.50` is the number 4.5): the
+decimal expansion of its digits, as `Lean.JsonNumber` prints. */
+function apiNumberText(text: string): string {
+  const m = /^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
+  if (m === null) return text;
+  const frac = m[3] ?? "";
+  const digits = ((m[2] ?? "") + frac).replace(/^0+/, "");
+  if (digits === "") return "0";
+  const sig = digits.replace(/0+$/, "");
+  const e = Number(m[4] ?? "0") - frac.length + (digits.length - sig.length);
+  const sign = m[1] ?? "";
+  if (e >= 0) return sign + sig + "0".repeat(e);
+  const point = sig.length + e;
+  return point > 0 ? `${sign}${sig.slice(0, point)}.${sig.slice(point)}` : `${sign}0.${"0".repeat(-point)}${sig}`;
+}
+
 function describe(j: unknown): string {
   if (j === undefined) return "nothing";
   if (Array.isArray(j)) return "an array";
   if (j === null) return "null";
   if (typeof j === "string") return `the string ${JSON.stringify(j.length > 40 ? j.slice(0, 40) + "…" : j)}`;
+  if (typeof j === "object" && j !== null && (j as { readonly [apiNumberMark]?: boolean })[apiNumberMark] === true) {
+    return `the number ${apiNumberText((j as { readonly text: string }).text)}`;
+  }
   if (typeof j === "object") return "an object";
   if (typeof j === "number" || typeof j === "boolean" || typeof j === "bigint") return `the ${typeof j} ${String(j)}`;
   return `a ${typeof j}`;
@@ -2949,6 +2973,7 @@ is one (`4.0000000000000000000000001` and `1e-400` read as 4 and 0): only
 export class ApiNumber {
   readonly text: string;
   readonly value: number;
+  readonly [apiNumberMark]: true = true;
   constructor(text: string, value: number) {
     this.text = text;
     this.value = value;
@@ -2987,6 +3012,90 @@ function wholeLiteral(text: string): boolean {
   return Number(m[3] ?? "0") - frac.length + trailing >= 0;
 }
 
+const apiNumberAt = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE]([+-]?)([0-9]+))?/y;
+
+/** JSON text as Lean's parser reads it: a lone surrogate (escaped `\u`, or a
+raw code unit) in a string is U+FFFD, and a number whose exponent is over
+100000 is refused (`$: not JSON: offset N: exponent too large`, N the
+character offset after the exponent, as Lean reports it). A valid surrogate
+pair is left alone. Scanned once, outside strings for numbers and inside
+them for surrogates, so `JSON.parse` then reads ordinary text. */
+function apiText(text: string): string {
+  const out: string[] = [];
+  let i = 0;
+  let cp = 0;
+  let inString = false;
+  while (i < text.length) {
+    const c = text[i]!;
+    if (inString) {
+      if (c === "\\") {
+        const hex = text.slice(i + 2, i + 6);
+        const code = text[i + 1] === "u" && /^[0-9a-fA-F]{4}$/.test(hex) ? parseInt(hex, 16) : -1;
+        if (code >= 0xd800 && code <= 0xdbff && text[i + 6] === "\\" && text[i + 7] === "u") {
+          const loHex = text.slice(i + 8, i + 12);
+          const lo = /^[0-9a-fA-F]{4}$/.test(loHex) ? parseInt(loHex, 16) : -1;
+          if (lo >= 0xdc00 && lo <= 0xdfff) {
+            out.push(text.slice(i, i + 12));
+            i += 12;
+            cp += 1;
+            continue;
+          }
+        }
+        if (code >= 0xd800 && code <= 0xdfff) {
+          out.push("\\ufffd");
+          i += 6;
+        } else if (code >= 0) {
+          out.push(text.slice(i, i + 6));
+          i += 6;
+        } else {
+          out.push(text.slice(i, i + 2));
+          i += 2;
+        }
+        cp += 1;
+        continue;
+      }
+      if (c === '"') inString = false;
+      const code = text.codePointAt(i)!;
+      if (code >= 0xd800 && code <= 0xdfff) {
+        out.push("�");
+        i += 1;
+      } else {
+        out.push(text.slice(i, i + (code > 0xffff ? 2 : 1)));
+        i += code > 0xffff ? 2 : 1;
+      }
+      cp += 1;
+      continue;
+    }
+    if (c === '"') {
+      inString = true;
+      out.push(c);
+      i += 1;
+      cp += 1;
+      continue;
+    }
+    if (c === "-" || (c >= "0" && c <= "9")) {
+      apiNumberAt.lastIndex = i;
+      const m = apiNumberAt.exec(text);
+      if (m !== null) {
+        const expSign = m[1];
+        const expDigits = (m[2] ?? "").replace(/^0+/, "");
+        if (expSign !== "-" && expDigits !== "" &&
+          (expDigits.length > 6 || (expDigits.length === 6 && expDigits > "100000"))) {
+          throw new DecodeError("$", `not JSON: offset ${cp + m[0].length}: exponent too large`);
+        }
+        out.push(m[0]);
+        i += m[0].length;
+        cp += m[0].length;
+        continue;
+      }
+    }
+    out.push(c);
+    i += 1;
+    cp += 1;
+  }
+  return out.join("");
+}
+
 /** `JSON.parse` for the API decoders (`*ApiCodec.decode`): each number is
 its value, except a literal that is not a whole number although its double
 is one, which is an `ApiNumber`. A repeated key keeps its last value, as
@@ -2996,7 +3105,7 @@ export function parseApiJson(text: string): unknown {
   if (!hasApiSource()) {
     throw new Error("API JSON needs JSON.parse's source text (Node 21 or later): refusing to decode numbers without their literals");
   }
-  return (JSON.parse as unknown as SourceParse)(text, (_k, v, c) => {
+  return (JSON.parse as unknown as SourceParse)(apiText(text), (_k, v, c) => {
     const src = c?.source;
     if (typeof v !== "number" || src === undefined) return v;
     return wholeLiteral(src) || !Number.isInteger(v) ? v : new ApiNumber(src, v);
@@ -3094,13 +3203,32 @@ export function apiObjectCodec<V>(v: Codec<V>): Codec<HashMap<string, V>> {
   return c;
 }
 
+/** An API object as a JS object whose keys read in `es`'s order (Lean's).
+JavaScript orders integer-like keys (`"9"`, `"10"`) numerically before all
+others in every ordered enumeration, `Object.fromEntries` included, so a
+plain object cannot keep Lean's order; this object's proxy reports `es`'s
+order from `ownKeys`, which is what `JSON.stringify`, `Object.keys`,
+`stringifyJson` and the API decoders read. (Copying it into a plain object
+loses the order again, as JavaScript copies always do.) */
+function apiOrderedObject(es: readonly (readonly [string, Json])[]): { readonly [key: string]: Json } {
+  const o: { [key: string]: Json } = {};
+  for (const [k, v] of es) {
+    Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+  }
+  const keys = es.map(([k]) => k);
+  return new Proxy(o, {
+    ownKeys: () => keys.slice(),
+    getOwnPropertyDescriptor: (t, k) => Object.getOwnPropertyDescriptor(t, k),
+  });
+}
+
 function makeApiObjectCodec<V>(v: Codec<V>): Codec<HashMap<string, V>> {
   const c: Codec<HashMap<string, V>> = {
     encode: (m) => {
       if (!inCodec) return encodeOutermost(c, m);
       const es: [string, Json][] = [];
       for (const [k, x] of [...m].sort(([a], [b]) => codePointCompare(a, b))) es.push([k, v.encode(x)]);
-      return Object.fromEntries(es);
+      return apiOrderedObject(es);
     },
     decode: (j, path = "$") => {
       if (!inCodec) return decodeOutermost(c, j, path);
@@ -3110,7 +3238,7 @@ function makeApiObjectCodec<V>(v: Codec<V>): Codec<HashMap<string, V>> {
     *encodeSteps(m) {
       const es: [string, Json][] = [];
       for (const [k, x] of [...m].sort(([a], [b]) => codePointCompare(a, b))) es.push([k, yield* encodeStep(v, x)]);
-      return Object.fromEntries(es);
+      return apiOrderedObject(es);
     },
     *decodeSteps(j, path) {
       const kvs: (readonly [string, V])[] = [];

@@ -4555,8 +4555,13 @@ pub fn api_object_codec<V: 'static>(v: Codec<V>) -> Codec<Map<String, V>> {
             let JsonValue::Object(kvs) = j else {
                 return expected(path, "an object", Some(j));
             };
-            let mut es = Vec::with_capacity(kvs.len());
-            for (k, x) in kvs {
+            // Lean's decoder walks the object's entries in key order (its
+            // objects are TreeMaps), so the first bad entry is the first in
+            // that order, not the text's; sort before decoding any of them.
+            let mut entries: Vec<&(String, JsonValue)> = kvs.iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            let mut es = Vec::with_capacity(entries.len());
+            for (k, x) in entries {
                 es.push((k.clone(), d.decode_at(x, &Path::Key(path, k.as_str()))?));
             }
             Ok(es.into_iter().collect())
@@ -4596,7 +4601,7 @@ impl JsonParser<'_> {
                 Some(b'n') => self.lit("null", JsonValue::Null)?,
                 Some(b't') => self.lit("true", JsonValue::Bool(true))?,
                 Some(b'f') => self.lit("false", JsonValue::Bool(false))?,
-                Some(b'"') => JsonValue::Str(self.string()?),
+                Some(b'"') => JsonValue::Str(api_clean_units(self.string()?)),
                 Some(b'[') => {
                     self.i += 1;
                     self.ws();
@@ -4620,7 +4625,7 @@ impl JsonParser<'_> {
                         continue;
                     }
                 }
-                Some(_) => self.number()?,
+                Some(_) => self.api_number()?,
             };
             // `v` is complete: a member of the innermost open array or object,
             // which may end here too
@@ -4674,6 +4679,55 @@ impl JsonParser<'_> {
         }
     }
 
+    /// A number, as `number` does but with Lean's exponent cap: a positive
+    /// exponent over 100000 is refused as Lean's parser refuses it.
+    fn api_number(&mut self) -> Result<JsonValue, DecodeError> {
+        let start = self.i;
+        if self.s.get(self.i) == Some(&b'-') {
+            self.i += 1;
+        }
+        match self.s.get(self.i) {
+            Some(b'0') => self.i += 1,
+            Some(b'1'..=b'9') => {
+                self.digits();
+            }
+            _ => return self.fail("unexpected character"),
+        }
+        if self.s.get(self.i) == Some(&b'.') {
+            self.i += 1;
+            if self.digits() == 0 {
+                return self.fail("expected a digit");
+            }
+        }
+        if matches!(self.s.get(self.i), Some(b'e' | b'E')) {
+            self.i += 1;
+            let neg = matches!(self.s.get(self.i), Some(b'-'));
+            if matches!(self.s.get(self.i), Some(b'+' | b'-')) {
+                self.i += 1;
+            }
+            let exp_start = self.i;
+            if self.digits() == 0 {
+                return self.fail("expected a digit");
+            }
+            if !neg {
+                let digits = std::str::from_utf8(&self.s[exp_start..self.i])
+                    .unwrap_or("")
+                    .trim_start_matches('0');
+                if digits.len() > 6 || (digits.len() == 6 && digits > "100000") {
+                    let offset = std::str::from_utf8(&self.s[..self.i])
+                        .map(|t| t.chars().count())
+                        .unwrap_or(self.i);
+                    return decode_error(
+                        &Path::Text("$"),
+                        format!("not JSON: offset {offset}: exponent too large"),
+                    );
+                }
+            }
+        }
+        let raw = std::str::from_utf8(&self.s[start..self.i]).unwrap_or("0");
+        Ok(JsonValue::Number(raw.to_string()))
+    }
+
     /// An object's key and its `:`, up to the value (`key`, without the
     /// duplicate check).
     fn api_key(&mut self) -> Result<String, DecodeError> {
@@ -4689,6 +4743,29 @@ impl JsonParser<'_> {
         self.ws();
         Ok(k)
     }
+}
+
+/// UTF-16 units with each lone surrogate as U+FFFD, as Lean's parser reads
+/// it; a valid pair stays. (Object keys already get this from
+/// `from_utf16_lossy` in `api_key`.)
+fn api_clean_units(units: Vec<u16>) -> Vec<u16> {
+    let mut out: Vec<u16> = Vec::with_capacity(units.len());
+    let mut i = 0;
+    while i < units.len() {
+        let u = units[i];
+        if (0xD800..0xDC00).contains(&u) && i + 1 < units.len() && (0xDC00..0xE000).contains(&units[i + 1]) {
+            out.push(u);
+            out.push(units[i + 1]);
+            i += 2;
+        } else if (0xD800..0xE000).contains(&u) {
+            out.push(0xFFFD);
+            i += 1;
+        } else {
+            out.push(u);
+            i += 1;
+        }
+    }
+    out
 }
 
 /// A value from API JSON text with an API codec (`<t>_api_codec()`); the error

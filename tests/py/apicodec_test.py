@@ -72,7 +72,13 @@ BUILDERS: dict[str, Callable[[list[str]], object]] = {
     "counts": lambda a: (
         A.Counts(9007199254740991, -9007199254740991) if a[0] == "max" else A.Counts(0, 0)
     ),
-    "dict": lambda _: A.Dict(rt.map_of_list((("b", 1), ("a", 255), ("é", 7)))),
+    "dict": lambda a: A.Dict(
+        rt.map_of_list(
+            (("9", 1), ("10", 2), ("b", 3), ("007", 4), ("-1", 5), ("2147483648", 6))
+            if a[0] == "keys"
+            else (("b", 1), ("a", 255), ("é", 7))
+        )
+    ),
 }
 
 
@@ -108,3 +114,10 @@ def test_api_codecs_agree_with_lean_on_every_vector() -> None:
         else:
             raise AssertionError(f"unknown op {op}")
     assert seen == set(BUILDERS), "a Python builder has no Lean vector"
+
+
+def test_api_codecs_read_a_raw_lone_surrogate_in_a_map_key_as_u_fffd() -> None:
+    # Lean's parser turns a lone surrogate into U+FFFD, escaped or raw.
+    text = '{"m":{"' + "\ud800" + '":1}}'
+    codec = CODECS["dict"]
+    assert codec.encode(codec.decode(text)) == '{"m":{"�":1}}'

@@ -67,7 +67,10 @@ def encodeCases : List Json :=
    encCase "bytes" ["zero"] ({ a := 0, b := 0, c := 0 } : Bytes),
    encCase "counts" ["max"] ({ n := 9007199254740991, i := -9007199254740991 } : Counts),
    encCase "counts" ["zero"] ({ n := 0, i := 0 } : Counts),
-   encCase "dict" ["0"] ({ m := Std.HashMap.ofList [("b", 1), ("a", 255), ("é", 7)] } : Dict)]
+   encCase "dict" ["0"] ({ m := Std.HashMap.ofList [("b", 1), ("a", 255), ("é", 7)] } : Dict),
+   -- integer-like keys: Lean's code point order (`-1`, `007`, `10`, …), which
+   -- is not JavaScript's object key order (`9`, `10`, `2147483648`, … first)
+   encCase "dict" ["keys"] ({ m := Std.HashMap.ofList [("9", 1), ("10", 2), ("b", 3), ("007", 4), ("-1", 5), ("2147483648", 6)] } : Dict)]
 
 def decodeCases : List Json :=
   [-- accepted: integers written every way they can be
@@ -79,6 +82,10 @@ def decodeCases : List Json :=
    decCase (α := Dict) "dict" "{\"m\":{\"x\":1,\"x\":2}}",
    decCase (α := Dict) "dict" "{\"m\":{\"b\":255,\"a\":0}}",
    decCase (α := Event) "event" "{\"tag\":\"bumped\",\"amount\":1.0}",
+   -- a lone escaped surrogate in a map key is U+FFFD, as Lean's parser reads
+   -- it; a valid surrogate pair is the astral character
+   decCase (α := Dict) "dict" "{\"m\":{\"\\ud800\":1}}",
+   decCase (α := Dict) "dict" "{\"m\":{\"\\ud83d\\ude00\":1}}",
    decCase (α := Stock) "stock" "{\"sku\":\"s\",\"qty\":1,\"total\":0,\"wide\":0,\"big\":\"0\",\"tags\":{},\"byId\":[],\"levels\":[],\"lvl\":\"low\"}",
    -- rejected: not an integer in range, or not a number at all
    decCase (α := Bytes) "bytes" "{\"a\":4.5,\"b\":0,\"c\":0}",
@@ -95,6 +102,17 @@ def decodeCases : List Json :=
    decCase (α := Counts) "counts" "{\"n\":\"5\",\"i\":0}",
    decCase (α := Dict) "dict" "{\"m\":{\"a\":256}}",
    decCase (α := Dict) "dict" "{\"m\":[[\"a\",1]]}",
+   -- a non-object where an object is expected says what the number is
+   decCase (α := Dict) "dict" "{\"m\":4.5}",
+   -- the first bad entry is the first in Lean's key order, not in the text's
+   decCase (α := Dict) "dict" "{\"m\":{\"b\":256,\"a\":256}}",
+   -- an exponent of more than 100000 is refused by Lean's parser, with the
+   -- offset where it stops
+   decCase (α := Bytes) "bytes" "{\"a\":0e100001,\"b\":0,\"c\":0}",
+   decCase (α := Counts) "counts" "{\"n\":1e100001,\"i\":0}",
+   -- an integer of more digits than any API type holds, still a number
+   decCase (α := Bytes) "bytes"
+     ("{\"a\":" ++ String.ofList (List.replicate 5000 '9') ++ ",\"b\":0,\"c\":0}"),
    decCase (α := Event) "event" "{\"tag\":\"bumped\",\"amount\":\"1\"}",
    decCase (α := Event) "event" "{\"tag\":\"bumped\",\"amount\":300}",
    decCase (α := Event) "event" "{\"tag\":\"bumped\"}",

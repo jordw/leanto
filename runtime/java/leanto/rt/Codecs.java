@@ -963,10 +963,42 @@ private static BigInteger apiWhole(String text) {
       }
       if (peek() == 'e' || peek() == 'E') {
         i++;
-        if (peek() == '+' || peek() == '-') i++;
+        boolean neg = false;
+        if (peek() == '+' || peek() == '-') {
+          neg = peek() == '-';
+          i++;
+        }
+        int expStart = i;
         if (digits() == 0) throw fail("expected a digit");
+        if (!neg) {
+          int k = expStart;
+          while (k < i && s[k] == '0') k++;
+          boolean tooLarge = i - k > 6;
+          if (i - k == 6) {
+            String limit = "100000";
+            for (int j = 0; !tooLarge && j < 6; j++) {
+              tooLarge = s[k + j] > (byte) limit.charAt(j);
+              if (s[k + j] < (byte) limit.charAt(j)) break;
+            }
+          }
+          if (tooLarge) {
+            throw new DecodeError("$", "not JSON: offset " + charOffset() + ": exponent too large");
+          }
+        }
       }
       return new JsonValue.Num(new String(s, start, i - start, java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
+    /** The character offset Lean reports: code points in s[0..i), each UTF-8
+     * (or generalized UTF-8) sequence counting once. */
+    private int charOffset() {
+      int n = 0;
+      for (int k = 0; k < i; ) {
+        int b = s[k] & 0xff;
+        k += b < 0x80 ? 1 : b < 0xe0 ? 2 : b < 0xf0 ? 3 : 4;
+        n++;
+      }
+      return n;
     }
 
     private static int hex(int c) {
@@ -1008,6 +1040,28 @@ private static BigInteger apiWhole(String text) {
       }
     }
 
+    /** `s` with each lone surrogate as U+FFFD, as Lean's parser reads it; a
+     * valid pair (an astral character) is kept. */
+    private static String cleanSurrogates(String s) {
+      StringBuilder out = null;
+      for (int k = 0; k < s.length(); k++) {
+        char c = s.charAt(k);
+        if (Character.isHighSurrogate(c) && k + 1 < s.length() && Character.isLowSurrogate(s.charAt(k + 1))) {
+          if (out != null) out.append(c).append(s.charAt(k + 1));
+          k++;
+        } else if (Character.isSurrogate(c)) {
+          if (out == null) {
+            out = new StringBuilder(s.length());
+            out.append(s, 0, k);
+          }
+          out.append('�');
+        } else if (out != null) {
+          out.append(c);
+        }
+      }
+      return out == null ? s : out.toString();
+    }
+
     private String string() {
       i++;
       StringBuilder out = new StringBuilder();
@@ -1016,7 +1070,7 @@ private static BigInteger apiWhole(String text) {
         if (c == -1) throw fail("unterminated string");
         if (c == '"') {
           i++;
-          return out.toString();
+          return cleanSurrogates(out.toString());
         }
         if (c == '\\') {
           i++;

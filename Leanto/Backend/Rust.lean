@@ -895,6 +895,14 @@ structure Ctx where
   fnIdents : Std.HashSet String
   /-- Types that get a JSON codec (no function inside; `codecs` on). -/
   codable : Std.HashSet Name := {}
+  /-- The codec function names chosen for the crate's types (canonical
+  and API), assigned in `generate` per module: `T`'s API name
+  (`t_api_codec`) is also `T_api`'s canonical one, so names are taken
+  in declaration order and a taken name gains `_json` rather than
+  being emitted twice. Canonical names are assigned first, so
+  `--json api` never renames them. -/
+  codecNames : Std.HashMap Name String := {}
+  apiCodecNames : Std.HashMap Name String := {}
   /-- `--json api`: every codable type also gets its API JSON codec
   (`<t>_api_codec`, docs/proposals/api-json.md). -/
   apiCodecs : Bool := false
@@ -2811,7 +2819,8 @@ def codecRef (n : Name) : PM String := do
   let ctx ← read
   match ctx.symbols[n]? with
   | some s =>
-    let c := codecIdent ctx.fnIdents s.ident ctx.api
+    let c := (if ctx.api then ctx.apiCodecNames[n]? else ctx.codecNames[n]?)
+      |>.getD (codecIdent ctx.fnIdents s.ident ctx.api)
     return if s.module == ctx.module then c else s!"{modRust s.module}::{c}"
   | none => return snakeId n.toString ++ (if ctx.api then "_api_codec" else "_codec")
 
@@ -2904,7 +2913,8 @@ def codecDecl (d : TypeDecl) : PM String := do
   let rustName := sym.ident
   -- errors name the type as the TypeScript codecs do
   let tsName := Common.declIdent sym.module d.name
-  let fn := codecIdent ctx.fnIdents rustName ctx.api
+  let fn := (if ctx.api then ctx.apiCodecNames[d.name]? else ctx.codecNames[d.name]?)
+    |>.getD (codecIdent ctx.fnIdents rustName ctx.api)
   let ps := declParams d
   let fieldTys : List Ty := match d with
     | .struct _ _ fs => fs.map (·.ty)
@@ -3607,12 +3617,36 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow
   let borrowed := if borrow then borrowedParams (lendable := lendable) (mods.toList.flatMap fun m => m.fns.map fun f =>
     let f := markRecursionOnly (f.uniqueLocals (localIdent fnIdents))
     (f.name, f.params, normB (inlineProjections f.body))) else {}
+  -- the codec function names (see `Ctx.codecNames`): per module, the
+  -- canonical names of its codable types in declaration order, then the
+  -- API ones; a name already taken (by a function, or an earlier codec)
+  -- gains `_json` until it is free
+  let mut codecNames : Std.HashMap Name String := {}
+  let mut apiCodecNames : Std.HashMap Name String := {}
+  for m in mods do
+    let mut used := fnIdents
+    for t in m.types do
+      if codable.contains t.name then
+        if let some sym := symbols[t.name]? then
+          let mut canon := codecIdent fnIdents sym.ident false
+          while used.contains canon do canon := canon ++ "_json"
+          used := used.insert canon
+          codecNames := codecNames.insert t.name canon
+    if apiOn then
+      for t in m.types do
+        if codable.contains t.name then
+          if let some sym := symbols[t.name]? then
+            let mut api := codecIdent fnIdents sym.ident true
+            while used.contains api do api := api ++ "_json"
+            used := used.insert api
+            apiCodecNames := apiCodecNames.insert t.name api
   let mut files := #[]
   for m in mods do
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
     let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m,
-                       staticFns := statics, traits, lacks, borrowed, typeIdents, apiCodecs := apiOn }
+                       staticFns := statics, traits, lacks, borrowed, typeIdents, apiCodecs := apiOn,
+                       codecNames, apiCodecNames }
     files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures

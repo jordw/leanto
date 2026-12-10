@@ -150,7 +150,7 @@ only rule that the six parsers can all decide the same way, and only where
 a parser keeps the literal (see the languages below).
 
 **Duplicate keys.** Lean's `Json.parse` rejects them, so the API decoders
-read text with `Leanto.parseJsonLast`, a copy of Lean's parser that keeps
+read text with `Leanto.ApiParse.parseLast`, a copy of Lean's parser that keeps
 the last value of a repeated key (`Json.parse` rejects it). Every object in
 the text, not only structures and string-keyed maps, takes the last value:
 the API decoders have no duplicate-key error at all.
