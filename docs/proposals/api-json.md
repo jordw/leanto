@@ -1,6 +1,7 @@
 # Proposal: an opt-in "API JSON" codec
 
-Status: accepted (2026-12-10; proposed 2026-12-06). From the TypeScript sample's
+Status: accepted (2026-12-10; proposed 2026-12-06); implemented for all six
+languages behind `--json api`. From the TypeScript sample's
 friction log (`FRICTION.md` #4): the generated codecs suit persistence but
 not a public API.
 

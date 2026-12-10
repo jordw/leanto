@@ -326,6 +326,26 @@ Lean writes the same JSON, character for character, with
 `deriving Leanto.EncodeJson` (`Leanto.encodeJson v`). The TS codecs are
 tested against it.
 
+### API JSON: `leanto gen --json api`
+
+The canonical codecs above suit storage: every `UInt64` or `Nat` is a string.
+A public API usually wants numbers and plain objects. `leanto gen --to ts
+--json api` writes a second codec per type, `<T>ApiCodec`, beside the
+canonical one (`--json api` needs `--runtime file`):
+
+- `UInt8`, `UInt16`, `UInt32`, `Nat53` and `Int53` are JSON numbers.
+- A `Std.HashMap String v` is an object keyed by its strings, keys in code
+  point order. Other maps, sets, options, unions and structures are as
+  canonical, with the API leaves inside.
+- The decoder accepts a number when its exact value is an integer in range:
+  `4`, `4.0` and `4e0` are 4; `4.5`, `-1`, `256` (for `UInt8`) and `2^53` (for
+  `Nat53`) are rejected. A repeated key takes its last value.
+
+Use canonical codecs for anything another leanto program reads back; use API
+codecs for requests and responses. A value written in one encoding and read in
+the other fails with a `DecodeError`, not silently. The rules are the same in
+every language that has the flag.
+
 The call stack does not limit nesting depth. Codecs recurse while they
 can, which is fast. When an outermost `encode`/`decode` runs out of stack
 (from a few thousand levels), it starts again on an explicit work stack,
