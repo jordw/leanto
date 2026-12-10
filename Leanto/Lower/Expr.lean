@@ -339,6 +339,9 @@ def builtinMinMax? (env : Environment) (c : Name) (args : Array Expr) : MetaM (O
   if instArg.hasFVar then return none
   if let some ic := instArg.getAppFn.constName? then
     if isUserModule env ic then return none
+    -- an anonymous `Max.mk (fun a b => …)` carries its own (possibly
+    -- non-structural) meaning: lower it through the dictionary instead
+    if ic == ``Max.mk || ic == ``Min.mk then return none
   let t ← whnfR tArg
   let isMax := c == ``Max.max
   match t.getAppFn.constName? with
@@ -346,6 +349,24 @@ def builtinMinMax? (env : Environment) (c : Name) (args : Array Expr) : MetaM (O
   | some ``Leanto.Nat53 => return some (if isMax then .n53_max else .n53_min)
   | some ``Leanto.Int53 => return some (if isMax then .i53_max else .i53_min)
   | _ => return none
+
+/-- Whether the typed primitive `op` may ignore its instance arguments
+(`List.contains`/`List.elem`/`Array.contains` compare with the `BEq` at
+`args[1]`, `List.sum` adds with the `Add`/`Zero` at `args[1]`/`args[2]`):
+only when those are plain builtin instances. Otherwise the generic
+definition is lowered, and it calls the given dictionary. -/
+def primInstOk? (op : IR.Prim) (args : Array Expr) : MetaM Bool := do
+  match op with
+  | .list_contains | .list_elem =>
+    match args[1]? with
+    | some inst => builtinInst? inst
+    | none => pure false
+  | .list_sum =>
+    match args[1]?, args[2]? with
+    | some addInst, some zeroInst =>
+      return (← builtinInst? addInst) && (← builtinInst? zeroInst)
+    | _, _ => pure false
+  | _ => pure true
 
 /-- Unfold concrete typeclass projections (`HAdd.hAdd`, `BEq.beq`, `Ord.compare`,
 `Max.max`, `GetElem.getElem`, `GetElem?.getElem?`, `Decidable` instances, …)
@@ -1274,10 +1295,11 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
               let (pSet, vSet) ← lowerVal setArg
               return some (pSet ++ pColl, .prim op [vSet, vColl])
     else if let some op ← typedPrimOf? env c args then
-      let op' ← boxedOp c args op
-      let skipInst (_ : Nat) (d : Expr) (bi : BinderInfo) : Bool :=
-        bi.isInstImplicit || d.isAppOf ``BEq || d.isAppOf ``Hashable || d.isAppOf ``Add || d.isAppOf ``Zero
-      return some (← applyConst c lvls args (.prim op') (skipParam := skipInst) (orderFreePos? := some sinkPos))
+      if ← primInstOk? op args then
+        let op' ← boxedOp c args op
+        let skipInst (_ : Nat) (d : Expr) (bi : BinderInfo) : Bool :=
+          bi.isInstImplicit || d.isAppOf ``BEq || d.isAppOf ``Hashable || d.isAppOf ``Add || d.isAppOf ``Zero
+        return some (← applyConst c lvls args (.prim op') (skipParam := skipInst) (orderFreePos? := some sinkPos))
     else if let some op := lookupPrim? c then
       let op' ← boxedOp c args op
       let (pre, res) ← applyConst c lvls args (fun vs =>
@@ -1289,7 +1311,8 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
       return some (pre, res)
   -- Typed primitives (`List.sum`, `List.contains`, `List.elem`, `Array.contains`, `Std.HashMap.*`)
   if let some op ← typedPrimOf? env c args then
-    return some (← lowerTablePrim c lvls args (← boxedOp c args op))
+    if ← primInstOk? op args then
+      return some (← lowerTablePrim c lvls args (← boxedOp c args op))
   -- `UInt<a>.toUInt<b>` width conversions
   if let some (a, b) := uintConv? c then
     return some (← applyConst c lvls args fun vs => .prim (.uint b "of_nat") [.prim (.uint a "to_nat") vs])

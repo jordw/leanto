@@ -49,6 +49,7 @@ import Fixtures.NestedFold
 import Fixtures.BookingNames
 import Fixtures.CtorNames
 import Fixtures.ListGet
+import Fixtures.CustomList
 import Fixtures.Replay.All
 import Fixtures.Batch14
 import Fixtures.OrderedMap

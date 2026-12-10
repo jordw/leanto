@@ -448,6 +448,24 @@ def keyBEqError? (what : String) (k : Expr) (inst? : Option Expr := none) : Meta
 def isKeyBEqError (e : Exception) : CoreM Bool := do
   return ((← e.toMessageData.toString).splitOn "is not equality by value").length > 1
 
+/-- Whether `inst` is a plain builtin instance (a standard-library constant
+applied to builtin instances) that a primitive may ignore its instance
+argument for. A free variable (a polymorphic or let-bound dictionary), a
+user-module constant, or an anonymous constructor (`BEq.mk …`, `Max.mk …`,
+`Add.mk …`) can carry a non-structural meaning, so the generic definition
+must be lowered instead, where it uses the dictionary. -/
+partial def builtinInst? (inst : Expr) : MetaM Bool := do
+  match inst.consumeMData with
+  | .fvar _ => return false
+  | .const c _ =>
+    return !(isUserModule (← getEnv) c) &&
+      c != ``BEq.mk && c != ``Max.mk && c != ``Min.mk && c != ``Add.mk && c != ``Zero.mk
+  | .app f a => return (← builtinInst? f) && (← builtinInst? a)
+  | .proj _ _ st => builtinInst? st
+  | .lam _ _ b _ => builtinInst? b
+  | .mdata _ e => builtinInst? e
+  | _ => return true
+
 /-! ## Type helpers -/
 
 /-- Positions of instance-implicit parameters of an inductive type
