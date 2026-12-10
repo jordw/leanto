@@ -125,7 +125,8 @@ not occur in slice 1.
 `DIR/<Module>.test.ts`, written by leanto (not edited by hand), run by
 **node's built-in test runner** (`node --test`). The host layout needs no
 test dependency: `apps/billing/check/conformance.test.ts` already uses
-`node:test` with type stripping, which Node 22.6+ provides. The test:
+`node:test` with type stripping (Node 22.18 or 23.6 and later run `.ts` directly;
+the container runs Node 24). The test:
 
 - imports `rt` from the generated `runtime.ts`, each function from its
   module, and each codec it needs (`TSCodec.codecOf`: the same codec
