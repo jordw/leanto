@@ -306,8 +306,19 @@ def runEvidence (r : ConsentRequest) (es : List Evidence) : Phase :=
   | askUser (request : ConsentRequest)
   /-- Verify a signed-link token in the host (crypto lives there). -/
   | verifyLink (requestId : String) (digest : String) (token : String)
-  /-- Perform the consented action (for a purchase: charge). -/
+  /-- Perform the consented action (for a purchase: charge). Issued at
+  most once per request. -/
   | executeAction (action : ActionDesc)
+  /-- Wait, side-effect-free and idempotent, for an action already
+  issued with `executeAction` to finish: the host must not perform
+  anything for this request — it only answers `actionDone` when the
+  named action (by id) that it was told to run has finished. The
+  workflow re-issues it whenever a response that does not answer the
+  action (a tick, a stray channel event) arrives while executing, so
+  such responses neither abort the workflow nor risk a second
+  performance. Any number of these may follow the one
+  `executeAction`. -/
+  | awaitExecution (actionId : String)
   /-- Tell the user/agent the outcome, then the workflow ends. -/
   | notify (message : String)
   deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
@@ -359,6 +370,11 @@ def Request.isExecute : Request → Bool
   | .executeAction _ => true
   | _ => false
 
+/-- A side-effect-free `awaitExecution` re-wait (for specs and proofs). -/
+def Request.isAwaitExecution : Request → Bool
+  | .awaitExecution _ => true
+  | _ => false
+
 def outcomeMessage (r : ConsentRequest) (o : Outcome) : String :=
   match o with
   | .executedDone _ => s!"Executed {r.action.kind} {r.action.id} for {r.agentId}."
@@ -386,13 +402,15 @@ is no catch-all that changes state (specs i–m):
 
 * a response that does not answer the current wait while asking,
   verifying or notifying re-issues exactly that wait, state unchanged;
-* while executing, only `actionDone` completes the action. Any other
-  response refuses explicitly (`refusedDone … outcome unknown`, via
-  `finish`): the host may already have performed the action, and
-  re-issuing `executeAction` would ask it to perform a
-  non-idempotent action (a second charge) again. The outcome is
-  reported unknown for the host to reconcile; the workflow never
-  silently drops back to asking and loses the later `actionDone`;
+* while executing, only `actionDone` leaves the state, completing the
+  action (`executedDone`, or `refusedDone` when the host reports the
+  action failed). Any other response — a tick, a stray channel event —
+  leaves the state unchanged and re-issues the side-effect-free
+  `awaitExecution` wait for this action: never `executeAction` again
+  (which would ask the host to perform a non-idempotent action a
+  second time, a second charge), and never a refusal (a benign tick
+  must not abort a charge the host may still complete, nor drop back
+  to asking and lose the later `actionDone`);
 * a `signedLinkChecked` arriving as `evidenceReceived` is downgraded
   to a `modelClaim` (unverified), never folded in as checked evidence. -/
 @[leanto] def resume (s : State) (resp : Response) : Step State Request Outcome :=
@@ -426,9 +444,7 @@ is no catch-all that changes state (specs i–m):
   | .executing, .actionDone ok =>
     if ok then finish s (.executedDone s.request.action)
     else finish s (.refusedDone "the host reported the action failed")
-  | .executing, _ =>
-    finish s (.refusedDone
-      "unexpected response while executing: action outcome unknown")
+  | .executing, _ => .await s (.awaitExecution s.request.action.id)
   | .notifying o, .notified => .done o
   | .notifying o, _ => .await s (.notify (outcomeMessage s.request o))
 
