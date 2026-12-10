@@ -25,7 +25,10 @@ leanto vectors Examples.Cart --seed 1 --count 200 --out "$d/vec" --ts "$d/gen"
 leanto vectors Examples.Cart --seed 1 --count 200 --out "$d/vec2" --ts "$d/gen" > /dev/null
 cmp "$d/vec/Examples.Cart.jsonl" "$d/vec2/Examples.Cart.jsonl"
 cmp "$d/vec/Examples.Cart.test.ts" "$d/vec2/Examples.Cart.test.ts"
-echo "vectors: $(wc -l < "$d/vec/Examples.Cart.jsonl") lines, the same on a second run"
+echo "vectors: $(($(wc -l < "$d/vec/Examples.Cart.jsonl") - 1)) vectors and a header, the same on a second run"
+# --check: the committed-style files are what a regeneration gives
+leanto vectors Examples.Cart --seed 1 --count 200 --out "$d/vec" --ts "$d/gen" --check > /dev/null
+echo "check: a regeneration equals the files"
 
 # an ES module, as the host's own package would be (node reads .ts as ESM)
 echo '{ "type": "module" }' > "$d/package.json"
@@ -54,11 +57,23 @@ node --input-type=module -e '
     return JSON.stringify(v);
   });
   writeFileSync(file, lines.join("\n"));' "$d/neg/Examples.Cart.jsonl"
+if leanto vectors Examples.Cart --seed 1 --count 200 --out "$d/neg" --ts "$d/gen" --check 2> "$d/neg-check.err"; then
+  echo "negative control: --check passed a changed file"; exit 1
+fi
+grep -q "Examples.Cart.tierPct" "$d/neg-check.err" || { cat "$d/neg-check.err"; echo "negative control: --check does not name the function"; exit 1; }
 if node --test "$d/neg/Examples.Cart.test.ts" > "$d/neg.out" 2>&1; then
   echo "negative control: the replay passed a changed expected value"; exit 1
 fi
 grep -q "✖ Examples.Cart.tierPct" "$d/neg.out" || { cat "$d/neg.out"; echo "negative control: the failure does not name tierPct"; exit 1; }
-echo "negative control: the replay fails on a changed expected value (tierPct)"
+echo "negative control: --check and the replay both fail on a changed expected value (tierPct)"
+# a file of another draw version: the replay refuses its header
+mkdir -p "$d/dist" && cp "$d/vec/"* "$d/dist/"
+sed -i '1s/"dist":1/"dist":2/' "$d/dist/Examples.Cart.jsonl"
+if node --test "$d/dist/Examples.Cart.test.ts" > "$d/dist.out" 2>&1; then
+  echo "header: a file of draws version 2 was replayed"; exit 1
+fi
+grep -q "draws version 2, this test replays 1" "$d/dist.out" || { cat "$d/dist.out"; echo "header: no clear message"; exit 1; }
+echo "header: a file of another draw version is refused by the replay, with the version named"
 
 # the refusal: nothing is written, and each refused function has its reason
 if leanto vectors Examples.Money --out "$d/money" 2> "$d/money.err"; then

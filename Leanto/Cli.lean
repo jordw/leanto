@@ -72,11 +72,13 @@ def usage : String :=
                                                   format), applied to arguments decoded from the
                                                   files (- is stdin): Lean's answers for host tests
        leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...
+                      [--skip-refused [--allow-partial]] [--check]
                                                   conformance vectors for the exported functions:
                                                   Lean's results on seeded random arguments, as JSON
                                                   lines (DIR/<Module>.jsonl); --ts DIR (the tree
                                                   `gen --to ts` wrote) also writes the TypeScript
-                                                  replay test DIR/<Module>.test.ts (proposals/vectors.md)
+                                                  replay test DIR/<Module>.test.ts; --check compares
+                                                  a regeneration with the files in DIR (proposals/vectors.md)
        leanto init [options]                      set up a Lean project for leanto in a host
                                                   repository (leanto init --help)"
 
@@ -557,6 +559,8 @@ structure VectorOpts where
   out : String := "vectors"
   ts : Option String := none
   fns : List String := []
+  /-- regenerate in memory and compare with the files in `out` (write nothing) -/
+  check : Bool := false
 
 /-- The options after the module name, or why they are wrong. -/
 def parseVectorOpts : List String → VectorOpts → Except String VectorOpts
@@ -572,6 +576,7 @@ def parseVectorOpts : List String → VectorOpts → Except String VectorOpts
   | "--out" :: d :: rest, o => parseVectorOpts rest { o with out := d }
   | "--ts" :: d :: rest, o => parseVectorOpts rest { o with ts := some d }
   | "--fn" :: f :: rest, o => parseVectorOpts rest { o with fns := o.fns ++ [f] }
+  | "--check" :: rest, o => parseVectorOpts rest { o with check := true }
   | a :: _, _ => .error s!"unknown or incomplete option: {a}"
 
 /-- Where a declaration is, for messages (`file:line`). -/
@@ -579,6 +584,29 @@ def locOf (f : Leanto.IR.FnDecl) : String :=
   match f.source with
   | some l => s!"{l.file}:{l.line}"
   | none => toString f.name
+
+/-- `--check`: each of `files` (name, text) must be the file `out/name` already
+holds, byte for byte. Says what differs (the first differing line; a header
+line names its versions) and returns whether all are equal. -/
+def checkVectorFiles (out : System.FilePath) (files : Array (String × String)) : IO Bool := do
+  let mut ok := true
+  for (name, text) in files do
+    let file := out / name
+    let kind ← entryType? file
+    let old ← if kind == some .file then IO.FS.readFile file else pure ""
+    if old == text then continue
+    ok := false
+    if old.isEmpty then
+      IO.eprintln s!"leanto vectors --check: {file} is missing (regenerate: leanto vectors without --check)"
+      continue
+    let a := old.splitOn "\n"
+    let b := text.splitOn "\n"
+    let n := (a.zip b).findIdx? (fun (x, y) => x != y) |>.getD (min a.length b.length)
+    let shown (xs : List String) : String := ((xs.getD n "(end of file)").take 300).toString
+    IO.eprintln s!"leanto vectors --check: {file} differs from a regeneration, first at line {n + 1}:"
+    IO.eprintln s!"  committed: {shown a}"
+    IO.eprintln s!"  regenerated: {shown b}"
+  return ok
 
 /-- `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...` -/
 unsafe def vectors : List String → IO UInt32
@@ -636,7 +664,8 @@ unsafe def vectors : List String → IO UInt32
       IO.eprint out.stdout
       return 1
     let stem := mod.toName.toString (escape := false)
-    let mut files := #[(stem ++ ".jsonl", String.join (lines.map (· ++ "\n")))]
+    let header := Leanto.Vectors.Plan.headerLine mod.toName opts.seed.toUInt64 opts.count
+    let mut files := #[(stem ++ ".jsonl", String.join ((header :: lines).map (· ++ "\n")))]
     if let some ts := opts.ts then
       let base ← IO.currentDir
       let outAbs ← Leanto.Scaffold.absolutePath base.toString opts.out
@@ -646,6 +675,11 @@ unsafe def vectors : List String → IO UInt32
         Lean's results, replayed. Do not edit."
       files := files.push (stem ++ ".test.ts",
         Leanto.Backend.TSVectors.replayTest stem header rel mods selected)
+    if opts.check then
+      let base ← IO.currentDir
+      let outAbs ← Leanto.Scaffold.absolutePath base.toString opts.out
+      let same ← checkVectorFiles (System.FilePath.mk outAbs) files
+      return if same then 0 else 1
     writeOut opts.out files
     return 0
   | _ => do IO.eprintln usage; return 2

@@ -1,6 +1,7 @@
 import Leanto.IR
 import Leanto.Backend.TS
 import Leanto.Backend.TSCodec
+import Leanto.Vectors.Plan
 
 /-!
 # The TypeScript replay test of `leanto vectors`
@@ -63,8 +64,17 @@ def replayTest (stem : String) (header : String) (genDir : String) (mods : Array
   for l in fnLines ++ (codecLines.toArray.qsort (· < ·)).toList do out := out ++ l ++ "\n"
   out := out ++ "\n"
   out := out ++ "interface Vector { readonly fn: string; readonly args: readonly rt.Json[]; readonly result: rt.Json }\n\n"
-  out := out ++ s!"const vectors: readonly Vector[] = readFileSync(new URL(\"./{stem}.jsonl\", import.meta.url), \"utf8\")\n"
-  out := out ++ "  .split(\"\\n\").filter((line) => line !== \"\").map((line) => JSON.parse(line) as Vector);\n\n"
+  out := out ++ s!"// The format and the draws this test was generated for (proposals/vectors.md).\n"
+  out := out ++ s!"const FILE_VERSION = {Leanto.Vectors.Plan.fileVersion};\n"
+  out := out ++ s!"const DIST = {Leanto.Vectors.Plan.dist};\n"
+  out := out ++ s!"const lines: string[] = readFileSync(new URL(\"./{stem}.jsonl\", import.meta.url), \"utf8\")\n"
+  out := out ++ "  .split(\"\\n\").filter((line) => line !== \"\");\n"
+  out := out ++ "const header = JSON.parse(lines[0] ?? \"null\") as { leanto_vectors?: number; dist?: number } | null;\n"
+  out := out ++ "const vectors: readonly Vector[] = lines.slice(1).map((line) => JSON.parse(line) as Vector);\n\n"
+  out := out ++ "test(\"the vector file's header is one this test replays\", () => {\n"
+  out := out ++ "  assert.equal(header?.leanto_vectors, FILE_VERSION, `the vector file: format version ${String(header?.leanto_vectors)}, this test replays ${FILE_VERSION}: regenerate with leanto vectors`);\n"
+  out := out ++ "  assert.equal(header?.dist, DIST, `the vector file: draws version ${String(header?.dist)}, this test replays ${DIST}: regenerate with leanto vectors`);\n"
+  out := out ++ "});\n\n"
   out := out ++ "// The vectors of `fn`: each argument decodes with its codec and encodes back to the same JSON,\n"
   out := out ++ "// and the generated function's result encodes to Lean's result.\n"
   out := out ++ "function replay(fn: string, args: readonly rt.Codec<any>[], ret: rt.Codec<any>, call: (...xs: any[]) => unknown): void {\n"

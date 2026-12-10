@@ -129,6 +129,20 @@ def closure (d : Decls) (roots : List Ty) : Array Name :=
     ((#[] : Array Name), (∅ : Std.HashSet Name))
   out
 
+/-! ## The file format and the draws' version -/
+
+/-- The version of the vector file's format (the header's `leanto_vectors`). -/
+def fileVersion : Nat := 1
+
+/-- The version of the draws (the header's `dist`). Changing any draw in
+Leanto/Vectors.lean bumps it: a seed then gives other values, so every host's
+file changes (proposals/vectors.md, "The draw version"). -/
+def dist : Nat := 1
+
+/-- The first line of a vector file: its versions and what was asked for. -/
+def headerLine (mod : Name) (seed : UInt64) (count : Nat) : String :=
+  s!"\{\"leanto_vectors\":{fileVersion},\"dist\":{dist},\"module\":\"{mod.toString}\",\"seed\":{seed},\"count\":{count}}"
+
 /-! ## The Lean program -/
 
 /-- A Lean identifier for a name: escaped as Lean needs (`«…»`). -/
