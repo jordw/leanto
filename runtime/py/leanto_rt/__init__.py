@@ -2307,7 +2307,7 @@ class WorkflowRecorder[I, S, P, T]:
     format `leanto replay` reads (docs/workflows.md). `text()` is the trace
     so far, as JSON."""
 
-    __slots__ = ("_input", "_name", "_resume", "_response", "_start", "_step", "_steps", "_trace_input")
+    __slots__ = ("_input", "_name", "_response", "_resume", "_start", "_step", "_steps", "_trace_input")
 
     def __init__(
         self,
