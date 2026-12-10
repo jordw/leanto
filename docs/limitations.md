@@ -495,9 +495,10 @@ programs translate; the other 3 hit the first item below.
 - Nesting depth: the API decoders' depth limits are not yet compared with
   the canonical decoders' in every language; a deeply nested value may fail
   in one and not the other.
-- Lean's parser caps exponents at 100000 and turns a lone surrogate into
-  U+FFFD. The API decoders keep the number rules; the exponent cap and
-  surrogate rule are not separately tested in each language.
+- Lean's parser caps a positive exponent at 100000 and turns a lone
+  surrogate into U+FFFD. The API decoders in all six languages do the same
+  (the exponent case is refused with Lean's `offset N: exponent too
+  large`), covered by the cases in `tests/vectors/ApiCodecs.lean`.
 
 ## Performance
 
