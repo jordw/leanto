@@ -165,6 +165,8 @@ if $checks; then
   python tests/links/check.py
   step "release.yml: workflow_dispatch cannot publish (tests/workflows/check_release_gates.py)"
   python tests/workflows/check_release_gates.py
+  step "the primitive reader itself, on commented constructor lines (tests/prims/test_primnames.py)"
+  python tests/prims/test_primnames.py
   step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
   v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
   sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null

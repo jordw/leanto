@@ -7,9 +7,17 @@ import Lean.Data.Json
 # The Lean-computed vectors through the Core IR evaluator
 
 `proposals/ir-eval.md`. Runs every replayed case (`Fixtures/Replay/*.lean`,
-Lean's own results in `tests/vectors/replay.json`) through the evaluator on
-the IR of the `Fixtures` environment, lowered in-process (what `dump-ir`
-prints), and compares the result with Lean's string.
+Lean's own results in `tests/vectors/replay.json`) and every named case
+(`tests/vectors/cases.json`: `Fixtures.Cases.run which arg`, Lean's own
+result) through the evaluator on the IR of the `Fixtures` environment,
+lowered in-process (what `dump-ir` prints), and compares the result with
+Lean's string. Several vector files may be given; a file's entries are
+replayed cases when they carry `case`, named cases when they carry
+`which`. `--arg-limit=N` skips the `deep.*`/`rec.*` named cases whose
+plain-number argument exceeds `N` (at 20,000-1,000,000 deep they take
+minutes interpreted, isort at 20,000 being quadratic; everything else in
+both files takes seconds); lane `ir` passes `--arg-limit=1000`, and the
+same command without the flag runs the rest (about two minutes here).
 
 For a case `f a b`:
 
@@ -28,7 +36,7 @@ evaluator has no faithful meaning for: named in the report, not a failure),
 and `not read` (a case text the checker's reader does not elaborate: named,
 not a failure).
 
-    bin/test --lang ir      (or: cd dev && lake exe leanto-ir-eval ../tests/vectors/replay.json)
+    bin/test --lang ir      (or: cd dev && lake exe leanto-ir-eval ../tests/vectors/replay.json ../tests/vectors/cases.json)
 -/
 
 open Lean (Json Name)
@@ -720,6 +728,31 @@ def runCase (prog : Program) (ctx : Ctx) (text lean : String) : Outcome :=
         else .refused (e.msg ++ where_)
       | .failed => .failed (e.msg ++ where_)
 
+/-- The outcome of an evaluation that produced `got`, or faulted. -/
+def outcomeOf (lean : String) : Except Fault String → Outcome
+  | .ok got => if got == lean then .agree else .disagree got
+  | .error e =>
+    let where_ := match e.path with
+      | f :: _ => s!" (in {f})"
+      | [] => ""
+    match e.kind with
+    | .refused =>
+      if e.msg.startsWith "the checker does not read" then .unread (e.msg ++ where_)
+      else .refused (e.msg ++ where_)
+    | .failed => .failed (e.msg ++ where_)
+
+/-- Run one named case (`tests/vectors/cases.json`): `run which arg` is a
+`String → String → String` in `Fixtures.Cases`; its result is Lean's string,
+compared directly. -/
+def runNamed (prog : Program) (d : FnDecl) (which arg lean : String) : Outcome :=
+  let run : EvalM String := do
+    match ← callFn d [.str which, .str arg] with
+    | .str s => pure s
+    | v => refuse s!"{d.name} {which} {arg}" s!"a result of {v.describe}, not a String"
+  match (run.run prog).run { fuel := 100000000 } with
+  | .ok (got, _) => outcomeOf lean (.ok got)
+  | .error e => outcomeOf lean (.error e)
+
 /-- The outcome names a report counts. -/
 def Outcome.tag : Outcome → String
   | .agree => "agree" | .disagree _ => "disagree" | .failed _ => "failed"
@@ -729,7 +762,14 @@ end IREval
 
 open IREval in
 unsafe def main (args : List String) : IO UInt32 := do
-  let path := args.headD "../tests/vectors/replay.json"
+  -- `--arg-limit=N` skips the depth cases (`deep.*`, `rec.*`) whose plain
+  -- number argument exceeds N: at 20,000-1,000,000 deep they cost minutes
+  -- in the interpreter (isort at 20,000 is quadratic), while every other
+  -- case in both files takes seconds. The full run omits the flag.
+  let argLimit : Option Nat :=
+    (args.filterMap (fun a => (a.stripPrefix "--arg-limit="))).head?.bind String.toNat?
+  let paths := let ps := args.filter (fun a => !a.startsWith "--arg-limit=")
+    if ps.isEmpty then ["../tests/vectors/replay.json", "../tests/vectors/cases.json"] else ps
   Lean.enableInitializersExecution
   let t0 ← IO.monoMsNow
   let env ← Leanto.Cli.loadEnv `Fixtures
@@ -744,45 +784,75 @@ unsafe def main (args : List String) : IO UInt32 := do
     m.fns.foldl (init := acc) fun acc f => acc.insert f.name.toString f
   let types : Std.HashMap String TypeDecl := mods.foldl (init := {}) fun acc m =>
     m.types.foldl (init := acc) fun acc t => acc.insert t.name.toString t
-  let cases ← match Json.parse (← IO.FS.readFile path) with
-    | .ok j => match j.getArr? with
-      | .ok xs => pure xs
-      | .error e => throw (IO.userError s!"{path}: {e}")
-    | .error e => throw (IO.userError s!"{path}: {e}")
-  -- per suite: counts, and the reasons
+  -- per suite (replayed cases) and per prefix (named cases): counts, and
+  -- the reasons a case was refused or not read
   let mut counts : Std.HashMap String (Std.HashMap String Nat) := {}
+  let mut labels : Array String := #[]
   let mut reasons : Std.HashMap String Nat := {}
   let mut firstText : Std.HashMap String String := {}
   let mut disagreements : Array String := #[]
   let mut failures : Array String := #[]
-  for j in cases do
-    let suite ← IO.ofExcept (j.getObjValAs? String "suite")
-    let text ← IO.ofExcept (j.getObjValAs? String "case")
-    let lean ← IO.ofExcept (j.getObjValAs? String "result")
-    let some m := suiteModule suite | throw (IO.userError s!"no module for suite {suite}")
-    let ctx : Ctx := { mod := m, fns, types }
-    let o := runCase prog ctx text lean
-    counts := counts.insert suite ((counts[suite]?.getD {}).insert o.tag ((counts[suite]?.getD {}).getD o.tag 0 + 1))
-    match o with
-    | .agree => pure ()
-    | .disagree got =>
-      disagreements := disagreements.push s!"{suite}: {text}\n    evaluator: {got}\n    Lean:      {lean}"
-    | .failed msg =>
-      failures := failures.push s!"{suite}: {text}: {msg}"
-    | .refused why =>
-      let key := "refused: " ++ why
-      reasons := reasons.insert key (reasons.getD key 0 + 1)
-      if !firstText.contains key then firstText := firstText.insert key s!"{suite}: {text}"
-    | .unread why =>
-      let key := "not read: " ++ why
-      reasons := reasons.insert key (reasons.getD key 0 + 1)
-      if !firstText.contains key then firstText := firstText.insert key s!"{suite}: {text}"
-  let order := ["regress", "collections", "numbers", "floatColl", "float", "intn", "semantics", "orderedMap", "uintFloat"]
+  let mut skipped := 0
+  for path in paths do
+    let cases ← match Json.parse (← IO.FS.readFile path) with
+      | .ok j => match j.getArr? with
+        | .ok xs => pure xs
+        | .error e => throw (IO.userError s!"{path}: {e}")
+      | .error e => throw (IO.userError s!"{path}: {e}")
+    for j in cases do
+      let overLimit := match argLimit, j.getObjValAs? String "which", j.getObjValAs? String "arg" with
+        | some n, .ok which, .ok arg =>
+          (which.startsWith "deep." || which.startsWith "rec.") && (arg.toNat?.any (· > n))
+        | _, _, _ => false
+      if overLimit then
+        skipped := skipped + 1
+      else
+        -- one entry: its label, a text naming it in reports, and its outcome
+        let (label, text, o) ←
+          match j.getObjValAs? String "which" with
+          | .ok which =>
+            let arg ← IO.ofExcept (j.getObjValAs? String "arg")
+            let lean ← IO.ofExcept (j.getObjValAs? String "result")
+            let some d := fns["Fixtures.Cases.run"]?
+              | throw (IO.userError "no Fixtures.Cases.run in the Fixtures IR")
+            let label := "cases:" ++ (which.splitOn ".").headD which
+            pure (label, s!"{which} {arg}", runNamed prog d which arg lean)
+          | .error _ =>
+            let suite ← IO.ofExcept (j.getObjValAs? String "suite")
+            let text ← IO.ofExcept (j.getObjValAs? String "case")
+            let lean ← IO.ofExcept (j.getObjValAs? String "result")
+            let some m := suiteModule suite | throw (IO.userError s!"no module for suite {suite}")
+            let ctx : Ctx := { mod := m, fns, types }
+            pure (suite, s!"{suite}: {text}", runCase prog ctx text lean)
+        unless labels.contains label do
+          labels := labels.push label
+        counts := counts.insert label ((counts[label]?.getD {}).insert o.tag ((counts[label]?.getD {}).getD o.tag 0 + 1))
+        match o with
+        | .agree => pure ()
+        | .disagree got =>
+          disagreements := disagreements.push s!"{text}\n    evaluator: {got}"
+        | .failed msg =>
+          failures := failures.push s!"{text}: {msg}"
+        | .refused why =>
+          let key := "refused: " ++ why
+          reasons := reasons.insert key (reasons.getD key 0 + 1)
+          if !firstText.contains key then firstText := firstText.insert key text
+        | .unread why =>
+          let key := "not read: " ++ why
+          reasons := reasons.insert key (reasons.getD key 0 + 1)
+          if !firstText.contains key then firstText := firstText.insert key text
+  let suiteOrder := ["regress", "collections", "numbers", "floatColl", "float", "intn", "semantics", "orderedMap", "uintFloat"]
+  let order := suiteOrder.filter (labels.contains ·) ++ labels.toList.filter (fun l => !suiteOrder.contains l)
   for s in order do
     let c := counts[s]?.getD {}
     let g (k : String) := c.getD k 0
     let total := g "agree" + g "disagree" + g "failed" + g "refused" + g "unread"
     IO.println s!"{s}: {total} cases: {g "agree"} agree, {g "disagree"} disagree, {g "failed"} failed, {g "refused"} refused, {g "unread"} not read"
+  match argLimit with
+  | some n =>
+    unless skipped == 0 do
+      IO.println s!"skipped: {skipped} deep/rec named cases with an argument over --arg-limit {n} (rerun without --arg-limit for the rest)"
+  | none => pure ()
   let sorted := reasons.toList.toArray.qsort (fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1))
   if !sorted.isEmpty then
     IO.println "reasons (count, what):"

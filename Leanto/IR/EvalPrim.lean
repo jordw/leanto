@@ -339,10 +339,83 @@ partial def searchRev (s : String) (q : Nat) (hit : Nat → EvalM Bool) : EvalM 
     go p
   go q
 
+
+/-! ## Map keys: a literal numeral is a plain `Nat` -/
+
+/- A numeral in the IR is a plain `Nat` literal, whatever type the context
+gives it: the lowering writes `5` for a `UInt8` key (see `literalsAs` below,
+for fixed-width arithmetic). A map therefore meets the same key as `.nat 5`
+(from the literal) and as `.uint 8 5` (from a value), and `Key` keeps them
+apart, so `HashMap UInt8 Nat` would hold two entries for `5`. The map
+operations below normalize keys to one kind: the kind a stored key or the
+incoming key already has, when one is unambiguous (a `UInt8`, an `Int8`, an
+`Int` -- never a literal, which is a `Nat` at every numeric type). -/
+
+/-- The numeric value of a key, if it is a plain number. -/
+def keyInt? : Key → Option Int
+  | .nat n => some (Int.ofNat n)
+  | .int i => some i
+  | .uint _ n => some (Int.ofNat n)
+  | .sint _ i => some i
+  | _ => none
+
+/-- `k` read as the kind `tmpl` is of (componentwise for pairs and structures). -/
+partial def convertKeyLike : Key → Key → Key
+  | .nat _, k => match keyInt? k with | some i => .nat i.toNat | none => k
+  | .uint b _, k => match keyInt? k with | some i => .uint b (i % (2 ^ b : Int)).toNat | none => k
+  | .sint b _, k => match keyInt? k with | some i => .sint b ((wrapSigned b i).getD 0) | none => k
+  | .int _, k => match keyInt? k with | some i => .int i | none => k
+  | .prod ta tb, .prod a b => .prod (convertKeyLike ta a) (convertKeyLike tb b)
+  | .obj _ _ _ fs, .obj ty c idx ks =>
+    -- the key keeps its own constructor and index (a `Kind` field's `short`
+    -- is not the template's `long`); the template only kinds each field
+    .obj ty c idx (ks.map fun (n, kv) =>
+      match fs.lookup n with
+      | some t => (n, convertKeyLike t kv)
+      | none => (n, kv))
+  | _, k => k
+
+/-- Whether a key contains a component whose kind a literal cannot spell. -/
+partial def keySample? : Key → Bool
+  | .uint _ _ | .sint _ _ | .int _ => true
+  | .prod a b => keySample? a || keySample? b
+  | .obj _ _ _ fs => fs.any fun (_, k) => keySample? k
+  | _ => false
+
+/-- The map `m` and the key `k` in `m`'s kind: stored literal keys are
+converted to that kind (once), and `k` is read in it. -/
+def mapKeyIn (m : Std.HashMap Key Val) (k : Key) : Std.HashMap Key Val × Key :=
+  let rebuild (tmpl : Key) : Std.HashMap Key Val × Key :=
+    (if m.toList.any (fun (s, _) => !(convertKeyLike tmpl s == s)) then
+      Std.HashMap.ofList (m.toList.map fun (s, v) => (convertKeyLike tmpl s, v))
+    else m, convertKeyLike tmpl k)
+  match m.keys.find? keySample? with
+  | some tmpl => rebuild tmpl
+  | none => if keySample? k then rebuild k else (m, k)
+
+/-- `mapKeyIn` for a value key, in the evaluator. -/
+def mapKeyOf (m : Std.HashMap Key Val) (kv : Val) : EvalM (Std.HashMap Key Val × Key) := do
+  pure (mapKeyIn m (← keyOf kv))
+
+/-- Insert `(k, v)` into `acc`, in `acc`'s key kind (see `mapKeyIn`). -/
+def insertNorm (acc : Std.HashMap Key Val) (k : Key) (v : Val) : Std.HashMap Key Val :=
+  let (acc', kk) := mapKeyIn acc k
+  acc'.insert kk v
+
+/-- Whether two values are the same key, up to a literal numeral's missing
+width (a list element `5` and the `UInt8` `5` it is compared with). -/
+def keyEqLike (x a : Val) : Bool :=
+  match x.toKey?, a.toKey? with
+  | some kx, some ka => kx == ka || convertKeyLike ka kx == ka || convertKeyLike kx ka == kx
+  | _, _ => false
+
 /-! ## The primitives -/
 
-/-- The value of primitive `p` on `args`. `apply` applies a closure value. -/
-def evalPrim (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Val) : EvalM Val := do
+/-- The value of primitive `p` on `args`, by its arms. `apply` applies a
+closure value. An op with no arm, an op at the wrong arity and an op whose
+arguments are of the wrong kind all end in the same refusal;
+`evalPrim` below tells the middle one apart. -/
+def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Val) : EvalM Val := do
   match p, args with
   -- Bool
   | .bool_and, [a, b] => return .bool ((← boolOf a) && (← boolOf b))
@@ -580,8 +653,8 @@ def evalPrim (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Va
   | .list_erase_idx, [xs, i] => do
     let (ys, arr) ← seqOf xs
     return seqVal arr (ys.eraseIdx (← natOf i))
-  | .list_contains, [xs, a] => return .bool ((← seqOf xs).1.any fun x => x.toKey? == a.toKey?)
-  | .list_elem, [a, xs] => return .bool ((← seqOf xs).1.any fun x => x.toKey? == a.toKey?)
+  | .list_contains, [xs, a] => return .bool ((← seqOf xs).1.any fun x => keyEqLike x a)
+  | .list_elem, [a, xs] => return .bool ((← seqOf xs).1.any fun x => keyEqLike x a)
   | .list_sum, [xs] => do
     let ys := (← seqOf xs).1
     match ys with
@@ -731,48 +804,72 @@ def evalPrim (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Va
   | .map_empty, [] => return (← newMap {})
   | .map_size, [m] => return .nat (← mapOf m).size
   | .map_is_empty, [m] => return .bool (← mapOf m).isEmpty
-  | .map_contains, [m, k] => return .bool ((← mapOf m).contains (← keyOf k))
-  | .map_get, [m, k] => return .opt ((← mapOf m)[← keyOf k]?)
-  | .map_get_boxed, [m, k] => return .opt ((← mapOf m)[← keyOf k]?)
+  | .map_contains, [m, k] => do
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
+    return .bool (mm.contains kk)
+  | .map_get, [m, k] => do
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
+    return .opt (mm[kk]?)
+  | .map_get_boxed, [m, k] => do
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
+    return .opt (mm[kk]?)
   | .map_get_present, [m, k] => do
-    match (← mapOf m)[← keyOf k]? with
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
+    match mm[kk]? with
     | some v => return v
     | none => failWith "HashMap.get of an absent key"
-  | .map_get_d, [m, k, d] => return ((← mapOf m).getD (← keyOf k) d)
-  | .map_insert, [m, k, v] => return (← newMap ((← mapOf m).insert (← keyOf k) v))
-  | .map_insert_if_new, [m, k, v] => return (← newMap ((← mapOf m).insertIfNew (← keyOf k) v))
-  | .map_erase, [m, k] => return (← newMap ((← mapOf m).erase (← keyOf k)))
+  | .map_get_d, [m, k, d] => do
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
+    return (mm.getD kk d)
+  | .map_insert, [m, k, v] => do
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
+    return (← newMap (mm.insert kk v))
+  | .map_insert_if_new, [m, k, v] => do
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
+    return (← newMap (mm.insertIfNew kk v))
+  | .map_erase, [m, k] => do
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
+    return (← newMap (mm.erase kk))
   | .map_insert_many, [m, xs] => do
     let mut acc ← mapOf m
     for x in ← listOf xs do
       match x with
-      | .prod k v => acc := acc.insert (← keyOf k) v
+      | .prod k v => acc := insertNorm acc (← keyOf k) v
       | v => failWith s!"HashMap.insertMany of {v.describe}"
     return (← newMap acc)
   | .map_of_list, [xs] => do
-    let ps ← (← listOf xs).mapM fun x => match x with
-      | .prod k v => do pure ((← keyOf k), v)
+    let mut acc : Std.HashMap Key Val := {}
+    for x in ← listOf xs do
+      match x with
+      | .prod k v => acc := insertNorm acc (← keyOf k) v
       | v => failWith s!"HashMap.ofList of {v.describe}"
-    return (← newMap (Std.HashMap.ofList ps))
+    return (← newMap acc)
   | .map_to_list, [m] => return .list ((← mapOf m).toList.map fun (k, v) => .prod k.toVal v)
   | .map_keys, [m] => return .list ((← mapOf m).keys.map Key.toVal)
   | .map_values, [m] => return .list (← mapOf m).values
-  | .map_union, [m, n] => return (← newMap (Std.HashMap.union (← mapOf m) (← mapOf n)))
-  | .map_inter, [m, n] => return (← newMap (Std.HashMap.inter (← mapOf m) (← mapOf n)))
-  | .map_diff, [m, n] => return (← newMap (Std.HashMap.diff (← mapOf m) (← mapOf n)))
+  | .map_union, [m, n] => do
+    let mut acc ← mapOf m
+    for (k, v) in (← mapOf n).toList do
+      acc := insertNorm acc k v
+    return (← newMap acc)
+  | .map_inter, [m, n] => do
+    let b ← mapOf n
+    let a ← mapOf m
+    return (← newMap (a.filter fun k _ => b.contains (mapKeyIn b k).2))
+  | .map_diff, [m, n] => do
+    let b ← mapOf n
+    let a ← mapOf m
+    return (← newMap (a.filter fun k _ => !b.contains (mapKeyIn b k).2))
   | .map_alter, [m, k, f] => do
-    let mm ← mapOf m
-    let kk ← keyOf k
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
     let r ← optOf (← apply f [.opt mm[kk]?])
     return (← newMap (mm.alter kk (fun _ => r)))
   | .map_alter_boxed, [m, k, f] => do
-    let mm ← mapOf m
-    let kk ← keyOf k
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
     let r ← optOf (← apply f [.opt mm[kk]?])
     return (← newMap (mm.alter kk (fun _ => r)))
   | .map_modify, [m, k, f] => do
-    let mm ← mapOf m
-    let kk ← keyOf k
+    let (mm, kk) ← mapKeyOf (← mapOf m) k
     match mm[kk]? with
     | some v =>
       let r ← apply f [v]
@@ -793,17 +890,27 @@ def evalPrim (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Va
     return .bool (ds.any id)
   -- sets
   | .set_of_list, [xs] => do
-    let ks ← (← listOf xs).mapM keyOf
-    return (← newMap (Std.HashMap.ofList (ks.map fun k => (k, Val.unit))))
+    let mut acc : Std.HashMap Key Val := {}
+    for x in ← listOf xs do
+      acc := insertNorm acc (← keyOf x) Val.unit
+    return (← newMap acc)
   | .set_insert_many, [s, xs] => do
     let mut acc ← mapOf s
     for x in ← listOf xs do
-      acc := acc.insert (← keyOf x) Val.unit
+      acc := insertNorm acc (← keyOf x) Val.unit
     return (← newMap acc)
   | .set_eq, [s, t] => do
     let a ← mapOf s
     let b ← mapOf t
-    return .bool (a.size == b.size && a.toList.all fun (k, _) => b.contains k)
+    match (a.keys ++ b.keys).find? keySample? with
+    | some tmpl =>
+      let conv (mm : Std.HashMap Key Val) : Std.HashMap Key Val :=
+        Std.HashMap.ofList (mm.toList.map fun (k, v) => (convertKeyLike tmpl k, v))
+      let a' := conv a
+      let b' := conv b
+      return .bool (a'.size == b'.size && a'.toList.all fun (k, _) => b'.contains k)
+    | none =>
+      return .bool (a.size == b.size && a.toList.all fun (k, _) => b.contains k)
   | .set_filter, [p, s] => do
     let mm ← mapOf s
     let ds ← mm.toList.mapM fun (k, _) => do return (k, ← boolOf (← apply p [k.toVal]))
@@ -966,5 +1073,53 @@ where
     match wrapSigned to_ i with
     | some j => pure (.sint to_ j)
     | none => refuse s!"sint{to_}" "no such width"
+
+
+/-! ## Arity -/
+
+/-- Whether `e` is `evalPrimArms`' "no such arm" refusal. -/
+def isNoMeaningFault (e : Fault) : Bool :=
+  e.kind == .refused &&
+    (e.msg.splitOn "not evaluated yet, or its arguments are not of the types it takes").length > 1
+
+/-- Whether `p` has an arm for `k` arguments: run its arms on `k` placeholders
+(in a saved state, discarded) and see whether they matched -- anything but
+the "no such arm" refusal means an arm ran. -/
+def probeArity (apply : Val → List Val → EvalM Val) (p : Prim) (k : Nat) : EvalM Bool := do
+  let saved ← get
+  let mut matched := false
+  try
+    _ ← evalPrimArms apply p (List.replicate k .undef)
+    matched := true
+  catch e =>
+    matched := !isNoMeaningFault e
+  set saved
+  return matched
+
+/-- The value of primitive `p` on `args`.
+
+A wrong-arity call of a primitive the evaluator does mean is a `failed`
+fault, not a refusal: the lowering emits each op at its arity, so a call at
+another arity is an IR bug, which the `ir` lane must report, not a construct
+without a faithful meaning. An op with no arm at any arity (or at this one,
+on arguments of the wrong kind) keeps the refusal. -/
+def evalPrim (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Val) : EvalM Val := do
+  try
+    evalPrimArms apply p args
+  catch e =>
+    if !isNoMeaningFault e then
+      throw e
+    else
+      let mut found : Option Nat := none
+      for k in [0, 1, 2, 3, 4, 5, 6] do
+        if found.isNone && (← probeArity apply p k) then
+          found := some k
+      match found with
+      | some k =>
+        if k == args.length then
+          throw e
+        else
+          failWith s!"{p.name} takes {k} arguments, given {args.length}"
+      | none => throw e
 
 end Leanto.IR.Eval
