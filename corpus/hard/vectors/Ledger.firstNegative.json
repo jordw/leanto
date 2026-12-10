@@ -1,1 +1,0 @@
-[{"args":[[["A-1",["receipt","10"]],["A-1",["issue","3"]],["B-2",["receipt","5"]],["B-2",["adjust","-2"]],["C-3",["issue","1"]],["A-1",["bogus","4"]]]],"result":null},{"args":[[["A-1",["receipt","2"]],["A-1",["issue","5"]],["B-2",["receipt","1"]]]],"result":"1"},{"args":[[]],"result":null}]

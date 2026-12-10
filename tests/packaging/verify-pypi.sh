@@ -11,6 +11,12 @@
 #   2. an index without the project: the piece is SKIPPED, and says so
 #   3. an index with the project but not this version: SKIPPED, likewise
 #   4. an index that cannot be reached: the piece fails, and names the index
+#   5. PYPI_TRUSTED_PUBLISHING=enabled with cases 2 and 3: the piece FAILS
+#      (once trusted publishing is on, a missing version is a broken release,
+#      not a skip)
+#   6. an index whose wheel's hash differs from the release's SHA256SUMS:
+#      the piece fails, and names SHA256SUMS (the file on PyPI is checked
+#      against the release's checksums before anything is installed)
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -38,6 +44,14 @@ idx="$d/index"
 mkdir -p "$idx/published/files" "$idx/published/simple/leanto-runtime" \
   "$idx/other/simple/leanto-runtime" "$idx/empty/simple"
 cp "$d/dist/$wheel" "$idx/published/files/"
+# the release's SHA256SUMS, as bin/verify-release downloaded it (case 6's index
+# serves a wheel this does not match)
+mkdir -p "$d/dl" "$idx/bad/files" "$idx/bad/simple/leanto-runtime"
+(cd "$d/dist" && sha256sum "$wheel") > "$d/dl/SHA256SUMS"
+cp "$d/dist/$wheel" "$idx/bad/files/"
+printf 'x' >> "$idx/bad/files/$wheel"
+printf '<!DOCTYPE html>\n<a href="../../files/%s">%s</a>\n' "$wheel" "$wheel" \
+  > "$idx/bad/simple/leanto-runtime/index.html"
 printf '<!DOCTYPE html>\n<a href="../../files/%s">%s</a>\n' "$wheel" "$wheel" \
   > "$idx/published/simple/leanto-runtime/index.html"
 printf '<!DOCTYPE html>\n<a href="../../files/leanto_runtime-0.0.1-py3-none-any.whl">leanto_runtime-0.0.1-py3-none-any.whl</a>\n' \
@@ -97,4 +111,22 @@ fi
 echo "$out" | grep -q 'PyPI: http://127.0.0.1:1/simple/leanto-runtime/ answered HTTP 000' \
   || { echo "$out"; fail "case 4: the failure does not name the index"; }
 echo "verify-pypi: an unreachable index fails, and names it"
-echo "verify-pypi: bin/verify-release's pypi piece: published installs, not-published skips, a broken index fails (local index, no network)"
+
+# 5. trusted publishing enabled: a missing version fails, in both shapes
+for idx in "$base/empty/simple" "$base/other/simple"; do
+  if out="$(PYPI_TRUSTED_PUBLISHING=enabled run_piece "$idx" 2>&1)"; then
+    echo "$out"; fail "case 5 ($idx, PYPI_TRUSTED_PUBLISHING=enabled): a missing version did not fail"
+  fi
+  echo "$out" | grep -q 'PYPI_TRUSTED_PUBLISHING=enabled' \
+    || { echo "$out"; fail "case 5 ($idx): the failure does not name PYPI_TRUSTED_PUBLISHING"; }
+done
+echo "verify-pypi: PYPI_TRUSTED_PUBLISHING=enabled: a missing version fails, not skips"
+
+# 6. the PyPI file's hash differs from the release's SHA256SUMS
+if out="$(run_piece "$base/bad/simple" 2>&1)"; then
+  echo "$out"; fail "case 6 (hash mismatch): the piece installed a wheel SHA256SUMS does not match"
+fi
+echo "$out" | grep -q 'SHA256SUMS' \
+  || { echo "$out"; fail "case 6: the failure does not name SHA256SUMS"; }
+echo "verify-pypi: a wheel whose hash differs from SHA256SUMS fails, and names it"
+echo "verify-pypi: bin/verify-release's pypi piece: published installs, not-published skips (unless trusted publishing is enabled), a broken index or a hash mismatch fails (local index, no network)"

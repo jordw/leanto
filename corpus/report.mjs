@@ -142,7 +142,9 @@ if (skips.size) {
 }
 const vecErr = fns.filter((f) => f.vectorsError);
 if (vecErr.length) {
-  L.push("", "Lean vectors did not run (a type with no JSON encoding (a function, a user structure), or a VERINA test input that does not elaborate, e.g. `2.0` for a `Nat`):", "");
+  L.push("", hard
+    ? "Lean vectors did not run (a type with no JSON encoding (a function, a user structure), or a vector program that does not elaborate):"
+    : "Lean vectors did not run (a type with no JSON encoding (a function, a user structure), or a VERINA test input that does not elaborate, e.g. `2.0` for a `Nat`):", "");
   for (const f of vecErr) L.push(`- ${f.id} (\`${f.name}\`): ${(f.vectorsError.split("\n").find((x) => /error/.test(x)) ?? f.vectorsError.split("\n").find((x) => x.trim()) ?? "").trim()}`);
 }
 

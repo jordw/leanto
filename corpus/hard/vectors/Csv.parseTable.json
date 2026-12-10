@@ -1,1 +1,0 @@
-[{"args":["name,qty\nap,3\npear,10\n"],"result":[["name","qty"],["ap","3"],["pear","10"]]},{"args":["name,qty\nap,3"],"result":[["name","qty"],["ap","3"]]},{"args":[""],"result":[]},{"args":["a,\"b\nc\",d\n"],"result":[["a","b\nc","d"]]},{"args":["x,\"open\n"],"result":null},{"args":["h1,h2\n\"q,1\",2\r\n"],"result":[["h1","h2"],["q,1","2"]]}]

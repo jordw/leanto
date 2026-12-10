@@ -167,7 +167,7 @@ before enabling publishing (the npm Trusted Publisher and the
 of `npm` and `pypi` (Settings → Environments → New environment):
 
 1. Name: `npm` (resp. `pypi`) — it must match the environment named in the
-   registry's Trusted Publisher (step 6.5 below; and
+   registry's Trusted Publisher (items 4 and 5 below; and
    [proposals/pypi-package.md](../proposals/pypi-package.md)).
 2. Deployment branches and tags: choose **Selected branches and tags** and
    add the single tag pattern `v*`. No branch may deploy: a branch ref can
@@ -187,7 +187,7 @@ admin token). Verify afterwards: the run of a manual dispatch on a tag
 still only builds artifacts (step 6 above), and the first pushed tag's
 `npm`/`pypi` jobs wait for approval before publishing.
 
-Pushing `v$V` runs [`release`](../.github/workflows/release.yml):
+That pushed tag's run then:
 
 1. `linux` (`ubuntu-latest`, `ubuntu-24.04-arm`): `bin/release` in the dev
    image, which builds `leanto-$V-linux-x64.tar.gz` and
@@ -291,7 +291,10 @@ nearby:
 TypeScript (the release's tarball, then `@leanto/runtime` from npm when it is
 published), Go (`runtime/go/v$V`), Rust (a git dependency at `v$V`), Python
 3.12+ (from git at `v$V`, then `leanto-runtime==$V` from PyPI when it is
-published), Ruby, Java (JitPack, which must have built the tag: step 7) and a Lake
+published; the files PyPI serves are checked against the release's
+`SHA256SUMS` first, and a missing version fails rather than skips when
+`PYPI_TRUSTED_PUBLISHING` is `enabled`, as `verify-release.yml` passes
+that repository variable through), Ruby, Java (JitPack, which must have built the tag: step 7) and a Lake
 host project that requires leanto at `v$V`. Each prints its `VERSION`, which
 must be `$V`. A failed install fails the run, naming the language and the
 step. A language whose toolchain is missing is reported as SKIPPED, with

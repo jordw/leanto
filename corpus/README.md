@@ -44,7 +44,9 @@ specs and proofs do), so few tasks were lost to it.
   Corpus` builds it.
 - `Corpus/Enc.lean`: JSON encoding of arguments and results (docs/design.md §3.5).
 - `vectors/<id>.lean` → `vectors/<id>.json`: Lean's own results on every
-  test.json input (`{"args", "result"}` per case), like tests/vectors.
+  test.json input (`{"args", "result"}` per case), like tests/vectors. The
+  `.json` is computed by `bin/corpus` at run time and not committed (the
+  `.lean` is the committed input, as in `tests/vectors/`).
 - `harness/`: one harness per language. Each finds the generated function by
   its `Lean: `name`` doc comment, builds the arguments from JSON by their IR
   type (from `dump-ir`), calls it, and encodes the result. Types covered: the

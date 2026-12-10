@@ -14,7 +14,9 @@ decisions are in [proposals/hard-corpus.md](../../proposals/hard-corpus.md).
 - `vectors/<Program>.lean`: Lean's expected values for each program's
   entries (`Corpus.case`), one JSON object keyed by entry name. Written
   by hand for the inputs; every expected value is Lean's own output.
-- `vectors/<id>.json`, `results.json`, `REPORT.md`, `rootcauses.json`:
+- `vectors/<id>.json`: computed by the runner from the committed
+  `vectors/<Program>.lean` programs at run time, not committed (like
+  `tests/vectors/*.json`). `results.json`, `REPORT.md`, `rootcauses.json`:
   written by the runner, the report and the author (see below).
 
 ## Commands

@@ -9,8 +9,11 @@
 #             fuzzing from a new random seed (bin/fuzz)
 #   weekly    the scaling benchmarks (bin/test --perf), the vendored corpus
 #             (bin/corpus, 4 shards; informational: its report is kept as an
-#             artifact and in the summary, to compare with corpus/REPORT.md)
-#             and the release rehearsal (job release)
+#             artifact and in the summary, to compare with corpus/REPORT.md),
+#             the hard corpus (one job, bin/corpus --set hard: likewise
+#             informational, its report kept as an artifact and diffed
+#             against corpus/hard/REPORT.md) and the release rehearsal
+#             (job release)
 #   release   by hand (`what=release`), and Sundays with weekly: the release
 #             path rehearsed without a tag: bin/release, then what it packs
 #             is checked (docs/releasing.md, step 4). Publishes nothing.
@@ -27,7 +30,7 @@ on:
       what:
         description: "Which checks"
         type: choice
-        options: [suite, fuzz, perf, corpus, release, nightly, weekly, all]
+        options: [suite, fuzz, perf, corpus, corpus-hard, release, nightly, weekly, all]
         default: suite
       seconds:
         description: "fuzz: how long (seconds)"
@@ -389,6 +392,63 @@ jobs:
           path: |
             corpus/REPORT.md
             corpus/results.json
+
+  # The hard corpus (corpus/hard/): authored larger programs, measured
+  # whole in one job (no shards: its own results/report paths, and the run
+  # is the long pole anyway). Informational like the corpus jobs: the
+  # report is kept as an artifact, put in the summary, and diffed against
+  # the committed corpus/hard/REPORT.md.
+  corpus-hard:
+    if: github.event.schedule == '41 4 * * 0' || contains(fromJSON('["corpus-hard","weekly","all"]'), inputs.what)
+    name: corpus-hard (hard set)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        timeout-minutes: 20
+        with:
+          context: docker
+          tags: leanto-dev:ci
+          load: true
+          cache-from: type=gha
+      # Lake's build output (restore only: the build job saves it; Lake
+      # rebuilds whatever changed).
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
+        with:
+          path: |
+            .lake/build
+            .lake/runtime.cksum
+            dev/.lake
+          key: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+      # The corpus cache (corpus/cache.mjs), shared with the corpus jobs:
+      # results keyed by the SHA-256 of their inputs, so an older cache is
+      # safe to restore; a result whose inputs changed is measured again.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        timeout-minutes: 10
+        with:
+          path: .lake/corpus-cache
+          key: corpus-hard-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            corpus-hard-cache-
+            corpus-cache-
+      - run: bin/corpus --set hard
+        timeout-minutes: 120
+      - name: Report (and how it differs from the committed one)
+        if: always()
+        run: |
+          cat corpus/hard/REPORT.md >> "$GITHUB_STEP_SUMMARY"
+          git diff --stat -- corpus/hard/ || true
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: corpus-hard
+          path: |
+            corpus/hard/REPORT.md
+            corpus/hard/results.json
 
   # --- the release path, rehearsed (docs/releasing.md, step 4) ---
   # release.yml's linux-x64 job, with no tag: bin/release in the dev image,

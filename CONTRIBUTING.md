@@ -37,7 +37,7 @@ bin/fuzz --time 600         # differential fuzzing against Lean, every language 
 | `apps/refund/` | a workflow with effects (`Leanto.Step`) run by TypeScript, Ruby and Python hosts, and `leanto replay` of their traces |
 | `Fixtures/` | test inputs, including the semantics edge cases and expected errors; `Fixtures/Replay/` the cases every language replays |
 | `tests/` | each language's test suite, run on generated code (`tests/<lang>/gen`, written by `bin/gen`, not committed); `tests/vectors/` computes the expected values with Lean |
-| `corpus/` | the VERINA measurement (`bin/corpus`, about 30 minutes) |
+| `corpus/` | the VERINA measurement and the authored hard corpus (`corpus/hard/`; `bin/corpus`, about 30 minutes and about 80 respectively) |
 | `demo/` | the demo site: one page per example (`demo/build`) |
 | `bin/` | `dev` (run anything in the dev container), `test`, `gen` (generate the test trees), `gen-diff` (compare generated code with another revision's), `stamp` (the verification stamp, `.verified`), `fuzz` (differential fuzzing, tests/fuzz/), `corpus`, `release` (a standalone binary and the npm runtime tarball) |
 | `docs/` | design, findings, and what every primitive costs (`costs.md`) |
@@ -123,7 +123,8 @@ path. Nightly: the full suite as CI jobs (a build job, then one job per
 lane, `--full` but perf), the generated tree as the `gen` artifact (the
 demo site, `pages.yml`, deploys from it) with its diff against the previous
 night's, and about 40 minutes of fuzzing from a random seed. Weekly: perf,
-the corpus, and the release rehearsal (job `release`, `what=release`: the
+the corpus and the hard corpus (jobs `corpus` and `corpus-hard`,
+`what=corpus` and `what=corpus-hard`), and the release rehearsal (job `release`, `what=release`: the
 `bin/release` of [docs/releasing.md](docs/releasing.md), step 4, on a fresh
 runner with no tag, checking what it packs; it publishes nothing). Every job
 and every step that waits on the network has a
@@ -185,7 +186,16 @@ public API of generated code (`tests/abi/*.txt`, below), apps/refund's
 replay report, and the checksums of Lean's vectors
 (`tests/vectors/SHA256SUMS`, `apps/*/vectors/SHA256SUMS`: a toolchain bump
 that changes a result fails `bin/test`). `bin/test --update` rewrites these
-instead of comparing them; review that diff before committing it.
+instead of comparing them; review that diff before committing it. The
+corpus vectors follow the `tests/vectors/` rule for their JSON: the
+committed inputs are the Lean programs (`corpus/vectors/*.lean`,
+`corpus/hard/vectors/*.lean`) and `bin/corpus` computes the `.json`
+results from them at run time, so the JSON is not committed (it is in
+`.gitignore`). There is no corpus `SHA256SUMS`: the checksums above
+guard `bin/test`, which regenerates `tests/vectors/*.json` on every run,
+whereas corpus vectors are regenerated only by the long corpus run
+itself, whose committed `results.json`/`REPORT.md` are the record
+`slow.yml` diffs.
 
 ### The public API snapshot
 
