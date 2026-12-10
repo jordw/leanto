@@ -1,10 +1,10 @@
 # proofs-0.8: prove as much of the runtimes and generated code as we can
 
 Status: research/spike (2026-12-10), not a spec. Spike files:
-`proposals/proofs-spike/{Stage0FuelEval,Stage1Translation,ModelRuntime}.lean`,
-`proposals/proofs-spike/KaniNat53.rs`. Nothing in `Leanto/`, `runtime/`,
+`docs/spikes/proofs-0.8/{Stage0FuelEval,Stage1Translation,ModelRuntime}.lean`,
+`docs/spikes/proofs-0.8/KaniNat53.rs`. Nothing in `Leanto/`, `runtime/`,
 `tests/`, `Specs/` or generated code was changed (verified: `git status`
-shows only this file and `proposals/proofs-spike/`).
+shows only this file and `docs/spikes/proofs-0.8/`).
 Machine: 2 cores, 3.8 GiB (aarch64), Lean v4.36.0. Every number below was
 measured here unless labelled *(guess)* or *(brief)*.
 
@@ -68,8 +68,8 @@ no `termination_by` anywhere.
 **Evidence.**
 
 ```
-$ bin/dev lake env lean proposals/proofs-spike/Stage0FuelEval.lean   # exit 0, no output, ~2 s wall
-$ grep -c "partial def" proposals/proofs-spike/Stage0FuelEval.lean   # 0
+$ bin/dev lake env lean docs/spikes/proofs-0.8/Stage0FuelEval.lean   # exit 0, no output, ~2 s wall
+$ grep -c "partial def" docs/spikes/proofs-0.8/Stage0FuelEval.lean   # 0
 ```
 
 Tests in-file (kernel `rfl` examples, expected values are the mirrored
@@ -142,7 +142,7 @@ per backend-independent printer, written once, diffable against the IR JSON.
 Command (all pass; failures documented in-file):
 
 ```
-$ bin/dev --dev lake env lean ../proposals/proofs-spike/Stage1Translation.lean   # exit 0
+$ bin/dev --dev lake env lean ../docs/spikes/proofs-0.8/Stage1Translation.lean   # exit 0
 ```
 
 | # | function (real `@[leanto]`) | category | evidence |
@@ -228,7 +228,7 @@ $ docker pull ghcr.io/aeneasverif/aeneas:latest   # denied (needs auth)
 $ docker pull aeneasverif/aeneas:latest           # denied / does not exist
 ```
 
-`proposals/proofs-spike/KaniNat53.rs` = verbatim `rt.rs` lines 2382–2396 +
+`docs/spikes/proofs-0.8/KaniNat53.rs` = verbatim `rt.rs` lines 2382–2396 +
 2429–2473 (`MAX53`, `sat53`, `satn53`, `mod_n53`, `add_i53`, `sub_i53`,
 `mul_i53`, `neg_i53`, `div_i53`, `mod_i53`, `n53_to_i53`, `i53_to_n53`) plus
 three Kani harnesses stating independent specs (Euclidean decomposition and
