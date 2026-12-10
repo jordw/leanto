@@ -55,6 +55,12 @@ gen_core() {
       core_trees+=("tests/py/apigen")
       gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to py --out "$S/core/tests/py/apigen" --json api
     fi
+    if [ "$l" = go ]; then
+      # its own package tree in the tests/go module: --no-go-mod (no nested go.mod, so go vet,
+      # gofmt and staticcheck over ./... cover it), the packages at leanto.test/apigen
+      core_trees+=("tests/go/apigen")
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to go --out "$S/core/tests/go/apigen" --json api --module leanto.test/apigen --no-go-mod
+    fi
   done
   if [[ " $* " == *" py "* ]]; then
     # shapes only Python is tested on so far (Fixtures/PyOnly.lean)

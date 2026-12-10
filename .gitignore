@@ -24,6 +24,7 @@ __pycache__/
 /tests/py/gen/
 /tests/py/pyonly/
 /tests/py/apigen/
+/tests/go/apigen/
 /tests/java/gen/
 /tests/go/gen/
 /tests/rs/gen/
