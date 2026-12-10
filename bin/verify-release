@@ -11,7 +11,8 @@
 #           from npm when it is published
 #   go      module github.com/jordw/leanto/runtime/go at the tag runtime/go/v<v>
 #   rs      leanto-rt as a Cargo git dependency at the tag v<v>
-#   py      leanto-runtime from git+https at the tag v<v> (pip; Python 3.12+)
+#   py      leanto-runtime from git+https at the tag v<v> (pip; Python 3.12+), then
+#           leanto-runtime==<v> from PyPI when it is published there
 #   rb      leanto-runtime from git at the tag v<v> (Bundler)
 #   java    the runtime's jar from JitPack, com.github.jordw:leanto:v<v>
 #   lake    a host Lake project requiring leanto at the tag v<v>, with the
@@ -21,7 +22,8 @@
 # of leanto around, and prints the version it installed: it must be <version>.
 # Nothing is skipped silently. A language whose toolchain is missing is
 # SKIPPED and says why; so is an install that does not apply (npm, when
-# @leanto/runtime@<version> is not on npm). --strict makes any skip a failure.
+# @leanto/runtime@<version> is not on npm; PyPI, when leanto-runtime==<version>
+# is not). --strict makes any skip a failure.
 # A failure names the language and the step it failed in, and prints the end
 # of that step's log. Exit status: 0 when nothing failed (and, with --strict,
 # nothing was skipped); 1 otherwise; 2 for bad arguments.
@@ -228,8 +230,42 @@ lang_py() {
   begin "python: print leanto_rt.VERSION"
   got="$(venv/bin/python -c 'import leanto_rt as rt; print(rt.VERSION)')"
   want "$got" "the Python runtime"
-  result "$got (leanto-runtime from git at $tag, $py)"
+  pypi_piece "$py"
+  result "$got (leanto-runtime from git at $tag, $py); PyPI: $pypi_note"
 }
+
+# BEGIN pypi (tests/packaging/verify-pypi.sh runs this block, and the helpers
+# above it, against a local index)
+# pypi_piece <python>: leanto-runtime==$version from PyPI, once it is published
+# (as npm's piece is for @leanto/runtime). Sets pypi_note: what it printed, or
+# why it was skipped. The check reads the project's simple index entry; the
+# install goes into a fresh venv, from the same index. LEANTO_PYPI_INDEX
+# replaces pypi.org's simple index (the test serves a local one).
+pypi_piece() {
+  local py="$1" index="${LEANTO_PYPI_INDEX:-https://pypi.org/simple}" code got
+  local page="$d/pypi-simple.html" pkg="leanto-runtime==$version"
+  begin "PyPI: is $pkg in $index?"
+  code="$(curl -sS --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 120 \
+    -o "$page" -w '%{http_code}' "$index/leanto-runtime/")" || code=000
+  case "$code" in
+    200) ;;
+    404) skip_piece pypi "leanto-runtime is not on PyPI"
+         pypi_note="SKIPPED (not on PyPI)"; return 0 ;;
+    *) die "PyPI: $index/leanto-runtime/ answered HTTP $code" ;;
+  esac
+  if ! grep -Fq "leanto_runtime-$version-py3-none-any.whl" "$page" \
+      && ! grep -Fq "leanto_runtime-$version.tar.gz" "$page"; then
+    skip_piece pypi "leanto-runtime $version is not on PyPI (the project has other versions)"
+    pypi_note="SKIPPED ($version not on PyPI)"; return 0
+  fi
+  begin "PyPI: pip install $pkg from $index into a fresh venv, and import it"
+  "$py" -m venv "$d/pypi-venv"
+  "$d/pypi-venv/bin/pip" install -q --disable-pip-version-check --index-url "$index" "$pkg"
+  got="$("$d/pypi-venv/bin/python" -c 'import leanto_rt as rt; print(rt.VERSION)')"
+  want "$got" "leanto-runtime from PyPI"
+  pypi_note="$got from PyPI ($pkg)"
+}
+# END pypi
 
 lang_rb() {
   need ruby bundle git
