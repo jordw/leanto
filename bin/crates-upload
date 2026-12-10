@@ -1,0 +1,370 @@
+#!/usr/bin/env python3
+"""Publish a .crate to crates.io as the exact bytes cargo package wrote.
+
+Why this exists instead of `cargo publish` on an unpacked .crate: cargo
+publish takes no .crate file argument, and re-packaging an unpacked .crate
+does not reproduce it. Measured for leanto-runtime 0.6.0 (2026-12-10, in
+the dev image): unpacking the release .crate and running `cargo package`
+again gave a different sha256 - `.cargo_vcs_info.json` was dropped and
+`Cargo.toml.orig` was replaced by the normalized `Cargo.toml` (the
+original comments and layout lost). crates.io would then hold bytes that
+differ from dist/SHA256SUMS, and `bin/verify-release --strict` (which
+checks the .crate crates.io serves against SHA256SUMS) would fail after
+an irreversible upload.
+
+So the release job uploads the release's .crate itself, through the same
+API `cargo publish` uses (Cargo's registry web API):
+
+    PUT https://crates.io/api/v1/crates/new
+    Authorization: <token>
+    Content-Type: application/octet-stream
+
+    body = u32-LE metadata length + JSON metadata
+         + u32-LE crate length + the .crate bytes, unchanged
+
+The token is short-lived: in the release job it comes from
+rust-lang/crates-io-auth-action (crates.io Trusted Publishing) and is
+passed in an environment variable; no long-lived token is stored. The
+metadata is read from the .crate's own normalized Cargo.toml (the same
+fields cargo's NewCrate sends: name, vers, deps, features, authors,
+description, documentation, homepage, readme + readme_file, keywords,
+categories, license, license_file, repository, badges, links,
+rust_version), plus the readme file's contents from inside the .crate.
+
+Refuses to upload (nonzero, before any network) when the .crate's sha256
+differs from the SHA256SUMS line given (--sha256sums, as published with
+the release) or from --expected-sha256. A real upload requires one of
+those: the bytes uploaded are bound to the release's checksums.
+
+    bin/crates-upload <crate> --sha256sums <SHA256SUMS> [--dry-run]
+                      [--body-out FILE] [--api-url URL]
+                      [--token-env VAR] [--expected-sha256 HEX]
+
+--dry-run builds and validates the whole body (framing, metadata, sha)
+and writes it to --body-out if asked, without any network and without
+needing a token. Python 3.11+ (tomllib), standard library only.
+"""
+import argparse
+import hashlib
+import json
+import os
+import struct
+import sys
+import tarfile
+import urllib.error
+import urllib.request
+
+try:
+    import tomllib
+except ImportError:  # Python < 3.11
+    sys.exit("crates-upload: needs Python 3.11 or later (tomllib)")
+
+DEFAULT_API_URL = "https://crates.io/api/v1/crates/new"
+MAX_METADATA = 1024 * 1024  # crates.io: JSON metadata blob max 1 MiB
+
+
+def die(msg):
+    print(f"crates-upload: {msg}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def canonical_req(req):
+    """A Cargo version requirement as cargo displays it (its `req` in
+    `cargo metadata`): a bare version is a caret requirement, explicit
+    operators and wildcards are kept (per comparator)."""
+    out = []
+    for part in str(req).split(","):
+        c = part.strip()
+        if not c:
+            continue
+        if c[0] in "^~=<>" or c == "*":
+            out.append(c)
+        elif "*" in c:  # wildcard, e.g. 1.2.*
+            out.append(c)
+        else:
+            out.append("^" + c)
+    return ",".join(out)
+
+
+def read_crate(path):
+    """(normalized Cargo.toml dict, readme path or None, readme bytes or
+    None, files dict) from a .crate tarball, without unpacking it to disk."""
+    try:
+        tf = tarfile.open(path, "r:gz")
+    except (OSError, tarfile.TarError) as e:
+        die(f"cannot read {path} as a .crate (gzipped tar): {e}")
+    files = {}
+    with tf:
+        for m in tf.getmembers():
+            name = m.name[2:] if m.name.startswith("./") else m.name
+            if not m.isfile():
+                continue
+            f = tf.extractfile(m)
+            files[name] = f.read() if f is not None else b""
+    if not files:
+        die(f"{path} holds no files")
+    tops = {name.split("/", 1)[0] for name in files}
+    if len(tops) != 1:
+        die(f"{path} does not have a single top-level directory: {sorted(tops)}")
+    top = tops.pop()
+    manifest_name = f"{top}/Cargo.toml"
+    if manifest_name not in files:
+        die(f"{path} has no {manifest_name}")
+    try:
+        manifest = tomllib.loads(files[manifest_name].decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        die(f"the .crate's Cargo.toml does not parse: {e}")
+    return manifest, top, files
+
+
+def dep_entry(key, spec, kind, target):
+    if isinstance(spec, str):
+        spec = {"version": spec}
+    if not isinstance(spec, dict):
+        die(f"dependency {key!r} (kind {kind}) is neither a version string nor a table")
+    for bad in ("path", "git"):
+        if bad in spec:
+            die(f"dependency {key!r} (kind {kind}) has a {bad} dependency: "
+                "a published .crate's normalized manifest cannot")
+    if "version" not in spec:
+        die(f"dependency {key!r} (kind {kind}) has no version in the "
+            ".crate's normalized Cargo.toml; refusing to guess one")
+    entry = {
+        "optional": bool(spec.get("optional", False)),
+        "default_features": bool(spec.get("default-features", spec.get("default_features", True))),
+        "name": spec.get("package", key),
+        "features": list(spec.get("features", [])),
+        "version_req": canonical_req(spec["version"]),
+        "target": target,
+        "kind": kind,
+    }
+    if spec.get("registry"):
+        entry["registry"] = spec["registry"]
+    if entry["name"] != key:
+        entry["explicit_name_in_toml"] = key
+    return entry
+
+
+def collect_deps(manifest):
+    deps = []
+
+    def add(table, kind, target):
+        for key, spec in (table or {}).items():
+            deps.append(dep_entry(key, spec, kind, target))
+
+    add(manifest.get("dependencies"), "normal", None)
+    add(manifest.get("dev-dependencies"), "dev", None)
+    add(manifest.get("build-dependencies"), "build", None)
+    for target in sorted(manifest.get("target") or {}):
+        t = manifest["target"][target] or {}
+        add(t.get("dependencies"), "normal", target)
+        add(t.get("dev-dependencies"), "dev", target)
+        add(t.get("build-dependencies"), "build", target)
+    return deps
+
+
+def str_list(v, what):
+    if v is None:
+        return []
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        die(f"{what} is not a list of strings in the .crate's Cargo.toml")
+    return list(v)
+
+
+def build_metadata(manifest, top, files):
+    pkg = manifest.get("package") or {}
+    name, vers = pkg.get("name"), pkg.get("version")
+    if not name or not isinstance(vers, (str, int)):
+        die("the .crate's Cargo.toml has no package name/version")
+    vers = str(vers)
+    if top != f"{name}-{vers}":
+        die(f"the .crate's top directory is {top!r}, but its Cargo.toml "
+            f"names {name} {vers}")
+    # readme: the configured path ('true' means the default name), else
+    # cargo's defaults (README.md, then README) when one is in the crate.
+    readme_cfg = pkg.get("readme")
+    readme_file = None
+    if isinstance(readme_cfg, str):
+        readme_file = readme_cfg
+    elif readme_cfg is None or readme_cfg is True:
+        for cand in ("README.md", "README"):
+            if f"{top}/{cand}" in files:
+                readme_file = cand
+                break
+    readme = None
+    if readme_file:
+        if readme_file.startswith("/") or ".." in readme_file.split("/"):
+            die(f"readme path {readme_file!r} escapes the crate")
+        key = f"{top}/{readme_file[2:] if readme_file.startswith('./') else readme_file}"
+        if key not in files:
+            die(f"the readme {readme_file!r} named in Cargo.toml is not in the .crate")
+        try:
+            readme = files[key].decode("utf-8")
+        except UnicodeDecodeError:
+            die(f"the readme {readme_file!r} is not UTF-8")
+    badges = {}
+    for bkey, bval in (manifest.get("badges") or {}).items():
+        if not isinstance(bval, dict):
+            die(f"badge {bkey!r} is not a table in the .crate's Cargo.toml "
+                "(crates.io expects badge fields, e.g. id/branch)")
+        badges[str(bkey)] = {str(k): str(v) for k, v in bval.items()}
+    features = {}
+    for fkey, fval in (manifest.get("features") or {}).items():
+        features[str(fkey)] = str_list(fval, f"feature {fkey!r}")
+    return {
+        "name": name,
+        "vers": vers,
+        "deps": collect_deps(manifest),
+        "features": features,
+        "authors": str_list(pkg.get("authors"), "authors"),
+        "description": pkg.get("description"),
+        "documentation": pkg.get("documentation"),
+        "homepage": pkg.get("homepage"),
+        "readme": readme,
+        "readme_file": readme_file if readme is not None else None,
+        "keywords": str_list(pkg.get("keywords"), "keywords"),
+        "categories": str_list(pkg.get("categories"), "categories"),
+        "license": pkg.get("license"),
+        "license_file": pkg.get("license-file"),
+        "repository": pkg.get("repository"),
+        "badges": badges,
+        "links": pkg.get("links"),
+        "rust_version": (str(pkg["rust-version"]) if pkg.get("rust-version") is not None else None),
+    }
+
+
+def check_sha256(crate_path, crate_bytes, sums_path, expected):
+    actual = hashlib.sha256(crate_bytes).hexdigest()
+    if expected and expected.lower() != actual:
+        die(f"{crate_path} has sha256 {actual}, expected {expected.lower()} "
+            "(--expected-sha256): refusing to upload different bytes")
+    if sums_path:
+        base = os.path.basename(crate_path)
+        want = None
+        try:
+            lines = open(sums_path, encoding="utf-8").read().splitlines()
+        except OSError as e:
+            die(f"cannot read --sha256sums {sums_path}: {e}")
+        for line in lines:
+            parts = line.split()
+            if len(parts) >= 2 and parts[-1].lstrip("*") == base:
+                want = parts[0].lower()
+                break
+        if want is None:
+            die(f"no line for {base} in {sums_path}: refusing to upload "
+                "without the release's checksum for this .crate")
+        if want != actual:
+            die(f"{crate_path} has sha256 {actual}, but {sums_path} names "
+                f"{want} for {base}: refusing to upload bytes the release "
+                "did not checksum")
+    return actual
+
+
+def build_body(crate_path, metadata, crate_bytes):
+    meta = json.dumps(metadata, ensure_ascii=False,
+                      separators=(",", ":")).encode("utf-8")
+    if len(meta) > MAX_METADATA:
+        die(f"the JSON metadata is {len(meta)} bytes (crates.io allows "
+            f"{MAX_METADATA}); refusing")
+    body = (struct.pack("<I", len(meta)) + meta
+            + struct.pack("<I", len(crate_bytes)) + crate_bytes)
+    # self-check the framing before anything leaves this process
+    mlen = struct.unpack_from("<I", body, 0)[0]
+    assert json.loads(body[4:4 + mlen]) == metadata
+    clen = struct.unpack_from("<I", body, 4 + mlen)[0]
+    assert clen == len(crate_bytes) and body[8 + mlen:] == crate_bytes
+    return body, meta
+
+
+def upload(url, body, token):
+    req = urllib.request.Request(
+        url, data=body, method="PUT",
+        headers={
+            "Authorization": token,
+            "Content-Type": "application/octet-stream",
+            "Accept": "application/json",
+        })
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            text = r.read().decode("utf-8", "replace")
+            status = r.status
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace").strip()
+        die(f"PUT {url} failed: HTTP {e.code}"
+            + (f": {detail}" if detail else ""))
+    except urllib.error.URLError as e:
+        die(f"PUT {url} failed: {e.reason}")
+    return status, text
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(
+        description="Upload a .crate to crates.io exactly as packed "
+                    "(see the docstring).")
+    p.add_argument("crate", help="the .crate file to publish")
+    p.add_argument("--sha256sums", metavar="FILE",
+                   help="SHA256SUMS holding this .crate's line; the crate's "
+                        "sha256 must match it")
+    p.add_argument("--expected-sha256", metavar="HEX",
+                   help="expected sha256 of the .crate (alternative to "
+                        "--sha256sums)")
+    p.add_argument("--api-url", default=os.environ.get("LEANTO_CRATES_API_URL", DEFAULT_API_URL),
+                   help=f"publish endpoint (default {DEFAULT_API_URL}; "
+                        "LEANTO_CRATES_API_URL overrides the default)")
+    p.add_argument("--token-env", default="CRATES_TOKEN",
+                   help="environment variable holding the crates.io token "
+                        "(default CRATES_TOKEN)")
+    p.add_argument("--dry-run", action="store_true",
+                   help="build and validate the body, upload nothing, "
+                        "use no network and no token")
+    p.add_argument("--body-out", metavar="FILE",
+                   help="with --dry-run: also write the exact request "
+                        "body to FILE")
+    a = p.parse_args(argv)
+
+    try:
+        crate_bytes = open(a.crate, "rb").read()
+    except OSError as e:
+        die(f"cannot read {a.crate}: {e}")
+    actual = check_sha256(a.crate, crate_bytes, a.sha256sums, a.expected_sha256)
+    manifest, top, files = read_crate(a.crate)
+    metadata = build_metadata(manifest, top, files)
+    base = os.path.basename(a.crate)
+    if base != f"{metadata['name']}-{metadata['vers']}.crate":
+        die(f"{a.crate} is not named for its "
+            f"{metadata['name']} {metadata['vers']} manifest")
+    body, meta = build_body(a.crate, metadata, crate_bytes)
+    if a.dry_run:
+        if a.body_out:
+            with open(a.body_out, "wb") as f:
+                f.write(body)
+        print(f"crates-upload: dry run: {metadata['name']} {metadata['vers']}: "
+              f"metadata {len(meta)} bytes, .crate {len(crate_bytes)} bytes "
+              f"(sha256 {actual}), body {len(body)} bytes validated; "
+              "nothing uploaded")
+        return 0
+    if not a.sha256sums and not a.expected_sha256:
+        die("refusing a real upload without --sha256sums or "
+            "--expected-sha256: the uploaded bytes must be bound to the "
+            "release's checksum")
+    token = os.environ.get(a.token_env, "")
+    if not token:
+        die(f"no token in ${a.token_env} (the crates.io auth action's "
+            "short-lived token); refusing")
+    status, text = upload(a.api_url, body, token)
+    print(f"crates-upload: published {metadata['name']} {metadata['vers']} "
+          f"({len(crate_bytes)} bytes, sha256 {actual}) to {a.api_url}: "
+          f"HTTP {status}")
+    if text.strip():
+        try:
+            warnings = json.loads(text).get("warnings") or {}
+        except ValueError:
+            warnings = {}
+        interesting = {k: v for k, v in warnings.items() if v}
+        if interesting:
+            print(f"crates-upload: warnings: {json.dumps(interesting)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

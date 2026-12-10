@@ -137,27 +137,43 @@ already a `REQUIRED` place). No generated code changes: see "Decisions".
 3. `crates` (new): `needs: [publish]`,
    `if: github.event_name == 'push' && github.ref_type == 'tag' && vars.CRATES_TRUSTED_PUBLISHING == 'enabled'`,
    `environment: crates`, `permissions: contents: read, id-token: write`.
-   It downloads `crates-runtime`, checks the file is named for the tag's
-   version and that the unpacked manifest names it too, then publishes:
+   It downloads `crates-runtime` and the released `SHA256SUMS`, checks
+   the file is named for the tag's version and that its sha256 is the
+   released one (`bin/crates-upload --dry-run`, no network, no token),
+   then publishes the packed bytes themselves:
 
    ```yaml
    - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
      id: auth
-   - run: cargo publish --manifest-path "$CRATE_MANIFEST"
+   - run: python3 bin/crates-upload "crates-dist/leanto-runtime-$version.crate" --sha256sums crates-dist/SHA256SUMS
      env:
-       CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+       CRATES_TOKEN: ${{ steps.auth.outputs.token }}
    ```
 
    The auth action exchanges the job's OIDC token for a short-lived
-   crates.io token (its post step revokes it when the job ends); cargo
-   reads that token from `CARGO_REGISTRY_TOKEN`. No long-lived token is
-   stored anywhere. `cargo publish` takes no `.crate` file argument
+   crates.io token (its post step revokes it when the job ends);
+   `bin/crates-upload` reads it from `CRATES_TOKEN` and sends it as the
+   `Authorization` header. No long-lived token is stored anywhere.
+   `cargo publish` takes no `.crate` file argument
    (`cargo publish --help` in the dev image's cargo: `Usage: cargo publish
-   [OPTIONS]`), so the job unpacks the release's `.crate` and publishes
-   that directory's manifest — cargo re-packages and verifies by building
-   (a local `--dry-run` from the unpacked tarball succeeds; the file list
-   is the same). Rust itself comes from `dtolnay/rust-toolchain` pinned by
-   commit (its `stable` branch head on 2026-12-10).
+   [OPTIONS]`), and publishing the unpacked folder does **not** reproduce
+   the release file: measured 2026-12-10 (dev image), unpacking a
+   `leanto-runtime` `.crate` and running `cargo package` on it again
+   gave a different sha256 (`.cargo_vcs_info.json` dropped,
+   `Cargo.toml.orig` rewritten with the normalized manifest). crates.io
+   would then hold bytes `SHA256SUMS` does not name, and
+   `bin/verify-release --strict` would fail after an irreversible upload.
+   So the job never unpacks for cargo: `bin/crates-upload` (stdlib-only
+   Python) reads the metadata from the `.crate`'s own normalized
+   `Cargo.toml`, builds the publish body
+   (`u32-LE || JSON metadata || u32-LE || .crate bytes`, the same fields
+   cargo's client sends: name, vers, deps, features, authors,
+   description, documentation, homepage, readme + readme_file, keywords,
+   categories, license, license_file, repository, badges, links,
+   rust_version), refuses any sha256 that differs from the released
+   `SHA256SUMS` line, and PUTs the packed bytes unchanged to
+   `https://crates.io/api/v1/crates/new`. No Rust toolchain is needed in
+   this job.
 
    Why a repository variable as the gate: as with PyPI, a job with
    `environment: crates` runs whether or not crates.io knows the workflow;
@@ -197,7 +213,17 @@ already a `REQUIRED` place). No generated code changes: see "Decisions".
   (`--runtime package`) builds against the unpacked `.crate` through a
   path override of its generated git dependency — the `tests/runtimes`
   trick for the git form, one level down — plus `cargo publish --dry-run`
-  where the index is reachable.
+  where the index is reachable, and section 6: `bin/crates-upload`
+  against a stub `PUT /api/v1/crates/new` on 127.0.0.1
+  (`tests/packaging/crates_upload_stub.py` records the request;
+  `check_crates_body.py` validates the framing, that the uploaded bytes
+  are the packed `.crate` byte-for-byte, and that the metadata matches
+  `cargo metadata` of the unpacked crate), its `--dry-run` with no
+  network, and refusal (before any request) on a `SHA256SUMS` mismatch
+  or a missing `SHA256SUMS` line. `tests/workflows/check_release_gates.py`
+  (lane `build`) also asserts the job's shape: `bin/crates-upload` bound
+  to `SHA256SUMS`, no `cargo publish`, no unpacking, token from the auth
+  action.
 - `tests/packaging/verify-crates.sh`, in lane `runtimes` (no network):
   it runs `bin/verify-release`'s `crates` piece, extracted between marker
   lines, against a stub sparse index and download host on 127.0.0.1.
@@ -251,9 +277,14 @@ In order:
   makes it the maintainer's name to use, not a new claim.
 - **Trusted Publishing, no stored token.** As npm and PyPI. The auth
   action's token is revoked when the job ends.
-- **Publish from the unpacked release `.crate`,** not from a checkout:
-  what crates.io receives is byte-for-byte the file `SHA256SUMS` names
-  (cargo re-archives the same files; its own checksum is over its archive).
+- **Publish the exact packed `.crate` bytes, not a re-packaging.**
+  What crates.io receives is byte-for-byte the file `SHA256SUMS` names,
+  uploaded by `bin/crates-upload` through the publish API. (The earlier
+  plan — unpack the release `.crate` and `cargo publish` that folder —
+  was wrong: re-packaging changes the bytes, measured above, so the
+  served file would differ from `SHA256SUMS` after an irreversible
+  upload. `cargo publish --dry-run` on an unpacked crate succeeds, but
+  it dry-runs a different archive than the release's.)
 - **The gate is a repository variable,** not a skip in code — as PyPI.
 - **`verify-release --strict` stays strict** (a crates skip is a failure).
 
@@ -261,13 +292,16 @@ In order:
 
 - **No upload was attempted** (never publish, per the brief): the
   `crates` job, the trusted-publisher binding and the auth action's token
-  exchange are untested against crates.io. The action's inputs/outputs
+  exchange are untested against crates.io, and `bin/crates-upload`'s PUT
+  is tested only against the local stub. The action's inputs/outputs
   (`url` in, `token` out) and its current release (v1.0.6, pinned above)
-  were read from its repository on 2026-12-10; `cargo publish`'s token
-  source (`CARGO_REGISTRY_TOKEN`) and its lack of a `.crate` argument were
-  checked against the dev image's cargo (help text, and a `--dry-run`
-  from an unpacked `.crate`, which succeeds). Whether cargo accepts the
-  token env var exactly as the job sets it needs the first real run.
+  were read from its repository on 2026-12-10; `cargo publish`'s lack of
+  a `.crate` argument was checked against the dev image's cargo (help
+  text). The publish body mirrors cargo client's own (its `NewCrate`
+  fields, read in cargo's `crates/crates-io` on 2026-12-10); whether the
+  deployed server wants exactly that needs the first real run — a first
+  run that fails leaves the release published and crates.io empty, and
+  the fixed job can be rerun (docs/releasing.md).
 - The `crates` GitHub environment's settings were stated in the brief,
   not inspected.
 - `cargo publish --dry-run` needs the index; in a networkless lane it is

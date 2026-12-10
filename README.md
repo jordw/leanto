@@ -221,6 +221,18 @@ generated code. If an app has several generated trees, use
 | Ruby | `gem "leanto-runtime", "~> 0.6.0"` (RubyGems, once published) or the git form `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
 | Java | `com.github.jordw:leanto:v0.6.0` from `https://jitpack.io` |
 
+**Rust, `--runtime package`.** The form generated in 0.6.0 does not
+resolve, in either spelling in the table above: generated code names
+the crate `leanto-runtime` (lib `leanto_runtime`) at its tag, but that
+tag predates the rename, and its `runtime/rs/Cargo.toml` still names
+the crate by its pre-rename name (lib `leanto_rt`), so Cargo finds no
+`leanto-runtime` package there (and no such version is on crates.io
+either: only the maintainer's `0.0.1` placeholder is). This form needs
+a release that contains the rename — from 0.7.0 on, the tag names
+`leanto-runtime` and it works as written. Until such a release,
+generate Rust with the default `--runtime file`, which writes the
+runtime into the crate and needs no registry.
+
 The runtime's version always matches leanto's, and the generated code
 checks it. The TypeScript runtime is also on npm as `@leanto/runtime`.
 The Python runtime is a PyPI package (`leanto-runtime`), the Ruby runtime a

@@ -23,7 +23,10 @@
 # It also builds the Rust runtime's crates.io package, leanto-runtime
 # (cargo package of runtime/rs), attaches leanto-runtime-<version>.crate to
 # the release, and publishes it to crates.io by crates.io Trusted
-# Publishing, in the crates job. That job runs only when the repository
+# Publishing, in the crates job: bin/crates-upload PUTs the packed .crate
+# bytes themselves (cargo publish would re-pack an unpacked .crate into
+# different bytes; see that script), after checking them against the
+# released SHA256SUMS. That job runs only when the repository
 # variable CRATES_TRUSTED_PUBLISHING is "enabled" (proposals/crates-package.md);
 # until then it is skipped. The crate name is already claimed on crates.io
 # by the maintainer's 0.0.1 placeholder, so the first real publish is the
@@ -398,42 +401,48 @@ jobs:
       # ends), so no crates.io token is stored anywhere
       id-token: write
     steps:
+      # bin/crates-upload lives in the repository; the checkout also lets
+      # gh (below) name this repository for the release download
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: crates-runtime
           path: crates-dist
-      # stable branch HEAD of dtolnay/rust-toolchain, 2026-12-10 (the action
-      # other Rust workflows use; pinned by commit like the actions above)
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-      - name: The .crate is the tag's version; unpack it for cargo publish
+      # The exact release .crate, never a re-packaging of it: cargo publish
+      # takes no .crate argument, and unpacking this .crate and running
+      # cargo package/publish on the folder gives different bytes (a
+      # different sha256: .cargo_vcs_info.json dropped, Cargo.toml.orig
+      # rewritten), so crates.io would hold a file dist/SHA256SUMS does not
+      # name. bin/crates-upload PUTs the packed bytes themselves to
+      # crates.io's publish API, after checking them against the released
+      # SHA256SUMS. The --dry-run here validates the whole body (no
+      # network, no token) before the token is even minted.
+      - name: The .crate is the tag's version, hashes to the released SHA256SUMS, and its upload body validates (--dry-run)
         timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           crate="crates-dist/leanto-runtime-$version.crate"
           if [ ! -f "$crate" ]; then
             echo "::error::no $crate (the package's version must be the tag's): $(ls crates-dist | paste -sd' ' -)" >&2; exit 1
           fi
-          tar -xzf "$crate" -C "$RUNNER_TEMP"
-          manifest="$RUNNER_TEMP/leanto-runtime-$version/Cargo.toml"
-          if ! grep -qx "version = \"$version\"" "$manifest"; then
-            echo "::error::the .crate's Cargo.toml does not name version $version:" >&2
-            grep '^version = ' "$manifest" >&2; exit 1
-          fi
-          echo "CRATE_MANIFEST=$manifest" >> "$GITHUB_ENV"
-          echo "leanto-runtime-$version: the .crate names the tag's version"
+          gh release download "$GITHUB_REF_NAME" -p SHA256SUMS -D crates-dist
+          python3 bin/crates-upload "$crate" --sha256sums crates-dist/SHA256SUMS --dry-run
       # exchanges the job's OIDC token for a short-lived crates.io token, as
-      # its `token` output (v1.0.6, pinned by commit). cargo publish reads
-      # that token from CARGO_REGISTRY_TOKEN; no long-lived token is stored.
+      # its `token` output (v1.0.6, pinned by commit); bin/crates-upload
+      # reads it from CRATES_TOKEN and sends it as the Authorization header.
+      # No long-lived token is stored.
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
       - name: Publish leanto-runtime to crates.io (Trusted Publishing via OIDC)
         timeout-minutes: 10
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        # cargo publish takes no .crate file argument: it publishes the
-        # unpacked package (verified by a local --dry-run; see
-        # proposals/crates-package.md). No --dry-run and no allow-yanked:
-        # a version is uploaded once, and a rerun must fail loudly.
-        run: cargo publish --manifest-path "$CRATE_MANIFEST"
+          CRATES_TOKEN: ${{ steps.auth.outputs.token }}
+        # the packed .crate bytes themselves, bound to SHA256SUMS again
+        # (bin/crates-upload refuses any other bytes, before any request).
+        # No allow-yanked or skip-existing: a version is uploaded once, and
+        # a rerun must fail loudly.
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          python3 bin/crates-upload "crates-dist/leanto-runtime-$version.crate" --sha256sums crates-dist/SHA256SUMS

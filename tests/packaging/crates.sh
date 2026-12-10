@@ -19,7 +19,18 @@
 #      (it asks crates.io read-only whether the version is free); offline it
 #      stops at that question, which is reported, not hidden: the packaging
 #      and the build verification above are the offline checks
-# Nothing is published: --dry-run aborts the upload (cargo's own words).
+#   6. bin/crates-upload publishes the exact packed .crate bytes (cargo
+#      publish would re-pack the unpacked crate, and re-packaging changes
+#      the sha256: measured 2026-12-10, .cargo_vcs_info.json dropped and
+#      Cargo.toml.orig rewritten): a stub crates.io (127.0.0.1) checks the
+#      PUT body's framing, that the uploaded bytes hash to the packed
+#      .crate, and that the metadata matches `cargo metadata` of the
+#      unpacked crate; --dry-run needs no network; a sha256 that differs
+#      from SHA256SUMS (or a missing SHA256SUMS line) is refused before
+#      any request
+# Nothing is published: --dry-run aborts the upload (cargo's own words), and
+# section 6 uploads only to the stub. Real crates.io is never contacted
+# except by section 5's read-only index question.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -146,4 +157,66 @@ else
   cat "$d/dry-run.log"
   fail "cargo publish --dry-run failed (not a network stop)"
 fi
+
+# 6. bin/crates-upload: the exact packed bytes to crates.io, against a stub.
+# cargo publish cannot take the .crate file, and re-packaging the unpacked
+# crate changes its sha256 (see the header), so the release uploads the
+# packed file itself; this checks that upload offline in both shapes.
+packed="$d/target/package/$crate"
+(cd "$d/target/package" && sha256sum "$crate") > "$d/SHA256SUMS"
+(cd "$pkg" && cargo metadata -q --offline --format-version 1 --no-deps \
+  > "$d/cargo-metadata.json") || fail "cargo metadata of the unpacked crate failed"
+check_body() { # <body> [request-json] [authorization]
+  if [ -n "${2:-}" ]; then
+    python "$root/tests/packaging/check_crates_body.py" "$1" "$packed" \
+      "$d/cargo-metadata.json" "$pkg" --request-json "$2" --authorization "$3"
+  else
+    python "$root/tests/packaging/check_crates_body.py" "$1" "$packed" \
+      "$d/cargo-metadata.json" "$pkg"
+  fi
+}
+# 6a. --dry-run: body written, framing + exact bytes + metadata validated,
+# and no network (the API URL is unroutable and the run still succeeds)
+python "$root/bin/crates-upload" "$packed" --sha256sums "$d/SHA256SUMS" \
+  --dry-run --body-out "$d/body.bin" --api-url "http://127.0.0.1:1/api/v1/crates/new" \
+  || fail "bin/crates-upload --dry-run failed"
+check_body "$d/body.bin" || fail "the --dry-run body does not match the packed .crate and cargo metadata"
+echo "packaging-rs: bin/crates-upload --dry-run: framing, exact packed bytes and cargo-metadata fields validated, no network"
+# the stub crates.io on 127.0.0.1
+stub_port_file="$d/stub-port"
+python "$root/tests/packaging/crates_upload_stub.py" "$d/stub" "$stub_port_file" &
+stub=$!
+trap 'kill $stub 2>/dev/null || true' EXIT INT TERM
+i=0
+until [ -s "$stub_port_file" ]; do
+  i=$((i + 1)); [ "$i" -lt 100 ] || fail "the crates.io stub did not start"
+  sleep 0.1
+done
+stub_url="http://127.0.0.1:$(cat "$stub_port_file")/api/v1/crates/new"
+# 6b. a real (stub) upload: PUT with the token, the exact bytes, the metadata
+CRATES_TOKEN=packaging-test-token python "$root/bin/crates-upload" "$packed" \
+  --sha256sums "$d/SHA256SUMS" --api-url "$stub_url" \
+  || fail "bin/crates-upload against the stub failed"
+check_body "$d/stub/request-1.body" "$d/stub/request-1.json" "packaging-test-token" \
+  || fail "the stub's received body does not match the packed .crate and cargo metadata"
+echo "packaging-rs: bin/crates-upload to the stub: PUT /api/v1/crates/new, Authorization sent, uploaded bytes hash to the packed .crate, metadata matches cargo metadata"
+# 6c. a sha256 that differs from SHA256SUMS is refused before any request
+printf '0000000000000000000000000000000000000000000000000000000000000000  %s\n' "$crate" > "$d/bad-sums"
+if CRATES_TOKEN=packaging-test-token python "$root/bin/crates-upload" "$packed" \
+     --sha256sums "$d/bad-sums" --api-url "$stub_url" 2> "$d/bad.log"; then
+  fail "bin/crates-upload uploaded bytes SHA256SUMS does not match"
+fi
+grep -q 'refusing to upload' "$d/bad.log" || { cat "$d/bad.log"; fail "the sha256 refusal did not say so"; }
+[ ! -f "$d/stub/request-2.body" ] || fail "the refused upload still reached the stub"
+# 6d. a SHA256SUMS with no line for this .crate is likewise refused
+printf '0000000000000000000000000000000000000000000000000000000000000000  other.crate\n' > "$d/no-line-sums"
+if CRATES_TOKEN=packaging-test-token python "$root/bin/crates-upload" "$packed" \
+     --sha256sums "$d/no-line-sums" --api-url "$stub_url" 2> "$d/no-line.log"; then
+  fail "bin/crates-upload uploaded without a SHA256SUMS line for the .crate"
+fi
+grep -q 'no line for' "$d/no-line.log" || { cat "$d/no-line.log"; fail "the missing-line refusal did not say so"; }
+[ ! -f "$d/stub/request-2.body" ] || fail "the no-line upload still reached the stub"
+kill $stub 2>/dev/null || true
+trap - EXIT INT TERM
+echo "packaging-rs: bin/crates-upload refuses a sha256 mismatch and a missing SHA256SUMS line before any request"
 echo "packaging-rs: leanto-runtime $version: packaged exactly, builds from the .crate with and without bigint, and generated code builds against it"

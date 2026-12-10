@@ -414,10 +414,21 @@ the version is always leanto's own):
 |---|---|---|
 | `ts` | `npm install --save-exact @leanto/runtime@0.6.0` (published on npm at every leanto release; the release's tarball `https://github.com/jordw/leanto/releases/download/v0.6.0/leanto-runtime-0.6.0.tgz` works too) | `@leanto/runtime` |
 | `go` | `go get github.com/jordw/leanto/runtime/go@v0.6.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.6.0`) | `github.com/jordw/leanto/runtime/go/rt` |
-| `rs` | nothing written by hand: the generated `Cargo.toml` has `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`), which Cargo fetches from this repository at the tag. The same crate is on crates.io once published there: `leanto-runtime = "0.6.0"` (below, "crates.io") | `pub use leanto_runtime as rt;` (host code: `<crate>::rt`) |
+| `rs` | nothing written by hand: the generated `Cargo.toml` has `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`), which Cargo fetches from this repository at the tag. The same crate is on crates.io once published there: `leanto-runtime = "<version>"` (below, "crates.io") | `pub use leanto_runtime as rt;` (host code: `<crate>::rt`) |
 | `py` | `pip install "leanto-runtime==0.6.0"` (from PyPI, once published) or `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", "~> 0.6.0"` (from RubyGems, once published) or `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` (the git form works for every release) | `require "leanto/runtime"` |
 | `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.6.0` (Gradle: `implementation("com.github.jordw:leanto:v0.6.0")`) | `leanto.rt.*` from the jar (Java 21+) |
+
+**Rust, `--runtime package`.** The form generated in 0.6.0 does not
+resolve: generated code names the crate `leanto-runtime` (lib
+`leanto_runtime`) at its tag, but that tag predates the rename and its
+`runtime/rs/Cargo.toml` still names the crate by its pre-rename name
+(lib `leanto_rt`), so Cargo finds no `leanto-runtime` package there — and
+crates.io has no such version either, only the maintainer's `0.0.1`
+placeholder. It needs a release that contains the rename — from 0.7.0 on,
+the tag names `leanto-runtime` and the table above works as written.
+Until such a release, generate Rust with the default `--runtime file`,
+which writes the runtime into the crate and needs no registry.
 
 The runtime's helpers are leanto's internals and change between versions.
 Generated code therefore needs the runtime of exactly the leanto version

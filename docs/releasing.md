@@ -273,8 +273,16 @@ That pushed tag's run then:
    [proposals/crates-package.md](../proposals/crates-package.md), "What a
    person must do once"), the job is skipped and nothing reaches crates.io.
    The `leanto-runtime` name there is the maintainer's `0.0.1` placeholder,
-   so the first real upload is this release's version. It checks the
-   `.crate`'s version is the tag's before publishing the unpacked package.
+   so the first real upload is this release's version. It downloads the
+   released `SHA256SUMS`, runs `bin/crates-upload --dry-run` (validates the
+   whole publish body offline, no token), then uploads with the
+   short-lived Trusted Publishing token. `bin/crates-upload` PUTs the
+   packed `.crate` bytes themselves to crates.io's publish API after
+   checking their sha256 against `SHA256SUMS`: it never unpacks and
+   re-packages the crate, because that changes its bytes (measured: a
+   re-packaged `leanto-runtime` `.crate` hashes differently, dropping
+   `.cargo_vcs_info.json` and rewriting `Cargo.toml.orig`), which would
+   leave crates.io holding a file `SHA256SUMS` does not name.
 
 ```sh
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"

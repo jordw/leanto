@@ -57,11 +57,14 @@ init.sh'
 
 # Never changed: the version here is history (changes/: changelog fragments,
 # bin/changelog; docs/releasing.md's example version and its one-off notes;
-# test inputs, such as tests/init/run.sh's tag in a scratch repository),
+# test inputs, such as tests/init/run.sh's tag in a scratch repository;
+# bin/crates-upload's docstring, which records the 0.6.0 re-packaging
+# measurement that is its reason to exist),
 # or a version of something else (the semver example's data).
 EXCLUDE='CHANGELOG.md
 changes/*
 bin/bump-version
+bin/crates-upload
 docs/findings.md
 docs/archive/*
 docs/releasing.md

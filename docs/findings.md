@@ -28,6 +28,30 @@ lands, from what the repo shows. When this file passes about 1,500
 lines, move the oldest entries, at an entry boundary, verbatim to a new
 file in `archive/` covering their period, and update the links above.
 
+- **crates.io must get the packed `.crate` bytes, not a re-packaging; the
+  Rust package form needs 0.7.0 (2026-12-10).** The release `crates` job
+  unpacked the release `.crate` and ran `cargo publish` on the folder.
+  Measured in the dev image: unpacking `leanto-runtime-0.6.0.crate`
+  (sha256 `b882f278...`) and running `cargo package` on it again gave
+  sha256 `7f13644f...` - `.cargo_vcs_info.json` was dropped and
+  `Cargo.toml.orig` was replaced by the normalized `Cargo.toml` (comments
+  and layout lost). crates.io would have held bytes `dist/SHA256SUMS`
+  does not name, failing `bin/verify-release --strict` after an
+  irreversible upload. `bin/crates-upload` (stdlib Python) now PUTs the
+  packed bytes themselves to `PUT /api/v1/crates/new` (u32-LE JSON
+  metadata length + metadata - the fields cargo's client sends, read
+  from the `.crate`'s normalized `Cargo.toml` plus the readme contents -
+  + u32-LE crate length + the `.crate`), refusing any sha256 that
+  differs from the released `SHA256SUMS` line before any request;
+  `--dry-run` validates the body with no network. Tested offline against
+  a stub server in lane `rs` (framing, exact bytes, metadata vs
+  `cargo metadata`); no real upload was attempted. Separately, the tag
+  `v0.6.0` predates the `leanto-rt` -> `leanto-runtime` rename: its
+  `runtime/rs/Cargo.toml` still names `leanto-rt` (lib `leanto_rt`), so
+  Rust generated in 0.6.0 with `--runtime package` (naming
+  `leanto-runtime` at that tag) cannot resolve. README and docs/guide.md
+  now say so plainly: the form needs a release containing the rename,
+  from 0.7.0 on; no version was bumped here.
 - **The hard corpus could not run, and its numbers were stale (2026-12-10).** `bin/corpus --set hard` died in its build step: `lake build CorpusHard` fails on the five intentionally refused modules, so nothing was measured and `corpus/hard/REPORT.md` kept Ruby at 155 with 28 harness failures after the harness was fixed. The build step now builds the manifest's non-refused modules one by one (a real failure still stops the run) and drops stale refused oleans. Full rerun: lowered 201/221, Ruby 183/221. Corpus vector JSON is computed at run time and not committed, like `tests/vectors/*.json`; slow.yml runs the hard corpus weekly. The markdown link checker ignored `#fragments`; it now applies GitHub's slug rules. `bin/verify-release` skipped a missing PyPI version even with trusted publishing enabled and never compared PyPI files with SHA256SUMS; both fixed, tested against a local index.
 - **API JSON error text for numbers, and a canonical TypeScript leak (2026-12-10).** Error messages that name a number now use Lean's text in all six languages (`1e-400` is `0.0000000001e-390`; TypeScript had printed hundreds of zeros, Ruby dropped the sign of `-0.5`, Java refused `0e-3000000000`). The `4.5` vector passed on the old code, so it was replaced by vectors that fail before the fix. Commit 733c19427 had added 24 lines to every canonical TypeScript runtime; they moved to the API-only section and the canonical prefix is byte-identical again. Ruby's installed json is 2.9.1, where `allow_duplicate_key: true` is accepted silently and duplicates already keep the last value, so the 2.13 warning and 3.0 refusal were not reproduced. Limitation: Lean's number text is applied on the API object-codec path; a number reaching a canonical codec's error inside an API structure in Go, Java, Rust, TypeScript or Python may still print host-style text.
 - **Consent: the verdict must answer this link; expiry while waiting is the host's (2026-12-10).** `signedLinkNeedsVerdict` is proved in its sharp form: a non-low execute follows only a `linkVerdict true` answering this request's own `verifyLink` (same id and digest). A vector pins execution to full action equality (amount 1000 to 999, digest kept: refused). `actionDone true` while executing is a proved spec. `bindingToDigest` is now `bindingToAction`. No tick expiry while verifying or executing: expiring mid-execution would misreport a possibly completed action, so the host driver owns liveness. The unreachable `.verifying _, _` arm stays for totality on corrupt persisted states.
