@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["Examples", "Fixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit"]
+defaultTargets = ["Examples", "Fixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit", "leanto-ir-eval"]
 
 [[require]]
 name = "leanto"
@@ -57,6 +57,14 @@ globs = ["Proofs.+"]
 name = "leanto-explore"
 srcDir = ".."
 root = "Explore"
+
+# The Lean-computed vectors through the Core IR evaluator (tests/ir/Eval.lean,
+# proposals/ir-eval.md): `lake exe leanto-ir-eval ../tests/vectors/replay.json`.
+[[lean_exe]]
+name = "leanto-ir-eval"
+srcDir = ".."
+root = "tests.ir.Eval"
+supportInterpreter = true
 
 # The measurement corpus (corpus/README.md): not a default target and not
 # imported by Examples, so `lake build` and the snapshots ignore it.
