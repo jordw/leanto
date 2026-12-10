@@ -119,8 +119,13 @@ response the host gave it, all in the JSON encoding (design.md §3.5):
 ```
 
 The last step has no response: it is either the result or a request
-still in flight. In TypeScript, the generated codec module has a recorder
-for every `@[leanto]` definition of type `Leanto.Workflow`:
+still in flight.
+
+Every backend generates a recorder for each such workflow (the same rule
+everywhere: an exported `@[leanto]` `Leanto.Workflow` whose types all have
+codecs). It runs the workflow's `start` and `resume` and records the trace,
+and its `text` is the trace so far, byte for byte as Lean writes it
+(proposals/recorders.md). In TypeScript:
 
 ```ts
 import { workflowRecorder } from "./gen/Refund/Workflow.codec.ts";
@@ -131,17 +136,40 @@ while (step.tag === "await") step = run.resume(step.state, await perform(step.re
 log(run.text());                     // the trace, for leanto replay
 ```
 
-`workflowRecorder()` returns an `rt.WorkflowRecorder`, defined in the
-runtime.
+and in Python, the same loop over the generated `workflow_recorder()`:
 
-Only TypeScript has a generated recorder. Ruby, Python, Java, Go and Rust
-generate the workflow and its codecs, and the host records the trace with
-them. apps/refund/host/rb/refund_jobs.rb keeps the trace next to the job's
-state, and apps/refund/host/py/refunds.py keeps it in a small `Trace`
-class. Java, Go and Rust have no host here: their checks in
-apps/refund/check/java, check/go and check/rs feed Lean's responses to the
-generated `start` and `resume`, build each trace in the format above, and
-must reproduce Lean's trace text byte for byte (vectors/refund.json).
+```python
+from logic.refund import workflow as w
+
+run = w.workflow_recorder()
+step = run.start(request)
+while isinstance(step, Leanto_StepAwait):
+    step = run.resume(step.state, perform(step.request))
+log(run.text())
+```
+
+| Language | The recorder (in the workflow's module) | Runtime class |
+|---|---|---|
+| TypeScript | `workflowRecorder()` (in `Workflow.codec.ts`) | `rt.WorkflowRecorder` |
+| Python | `workflow_recorder()` | `leanto_rt.WorkflowRecorder` |
+| Ruby | `Refund::Workflow.workflow_recorder` | `Leanto::Rt::WorkflowRecorder` |
+| Go | `WorkflowRecorder()` | `rt.WorkflowRecorder` |
+| Java | `Workflow.workflowRecorder()` | `leanto.rt.WorkflowRecorder` |
+| Rust | `workflow_recorder()` | `rt::WorkflowRecorder` |
+
+Each runtime class takes the workflow's `start` and `resume` and the codecs
+of its input, step and response; its `start` and `resume` are the
+workflow's, and a `Resume` before `Start` is the language's usual programming
+error. A host whose run spans processes keeps its own copy of the trace: a
+recorder lives in memory and cannot be restored from text.
+
+The refund app shows both uses. apps/refund/host/py/refunds.py records its
+trace with `workflow_recorder()`. apps/refund/host/rb/refund_jobs.rb keeps
+its trace in the job's row, because a timer resumes the job in another
+process, so it builds the trace itself, as the format above says. The checks
+in apps/refund/check (TypeScript, Ruby, Python, Java, Go and Rust) feed
+Lean's responses through each language's recorder and must reproduce Lean's
+trace text byte for byte (vectors/refund.json).
 Store traces where you keep logs. They contain the inputs and responses,
 so handle them as you handle those.
 

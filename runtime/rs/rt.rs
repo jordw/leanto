@@ -3141,6 +3141,110 @@ impl<T: 'static> Codec<T> {
     }
 }
 
+/// A workflow's `start` and `resume`, recording the run's trace in the format
+/// `leanto replay` reads (docs/workflows.md, proposals/recorders.md). Generated
+/// code makes one (`workflow_recorder()`); `text` is the trace so far, byte
+/// for byte as Lean writes it.
+pub struct WorkflowRecorder<I, S, P, T> {
+    name: String,
+    start_fn: Arc<dyn Fn(I) -> T + Send + Sync>,
+    resume_fn: Arc<dyn Fn(S, P) -> T + Send + Sync>,
+    input: Codec<I>,
+    step: Codec<T>,
+    response: Codec<P>,
+    input_json: String,
+    steps: Vec<RecordedStep>,
+}
+
+/// One step of a trace: its JSON, and the JSON of the response the host gave
+/// it (`None` until there is one: the last step).
+struct RecordedStep {
+    step: String,
+    response: Option<String>,
+}
+
+impl<I: 'static, S: 'static, P: 'static, T: 'static> WorkflowRecorder<I, S, P, T> {
+    /// A recorder of the workflow `name`, with its `start` and `resume`, and
+    /// the codecs of its input, of each step and of each response.
+    pub fn new(
+        name: &str,
+        start: Arc<dyn Fn(I) -> T + Send + Sync>,
+        resume: Arc<dyn Fn(S, P) -> T + Send + Sync>,
+        input: Codec<I>,
+        step: Codec<T>,
+        response: Codec<P>,
+    ) -> WorkflowRecorder<I, S, P, T> {
+        WorkflowRecorder {
+            name: name.to_string(),
+            start_fn: start,
+            resume_fn: resume,
+            input,
+            step,
+            response,
+            input_json: String::from("null"),
+            steps: Vec::new(),
+        }
+    }
+
+    /// The workflow's Lean name (what `leanto replay` runs).
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The workflow's `start`, beginning a new trace.
+    pub fn start(&mut self, input: I) -> T {
+        self.input_json = self.input.encode(&input);
+        self.steps.clear();
+        let step = (self.start_fn)(input);
+        self.record(step)
+    }
+
+    /// The workflow's `resume`, recording `response` for the last step.
+    ///
+    /// # Panics
+    ///
+    /// When there is no step yet (`start` has not been called).
+    pub fn resume(&mut self, state: S, response: P) -> T {
+        if self.steps.is_empty() {
+            panic!("{}: resume before start", self.name);
+        }
+        let text = self.response.encode(&response);
+        // Lean's `Option` of the response: boxed when the response can be null
+        let boxed = if self.response.nullable { format!("{{\"some\":{text}}}") } else { text };
+        if let Some(last) = self.steps.last_mut() {
+            last.response = Some(boxed);
+        }
+        let step = (self.resume_fn)(state, response);
+        self.record(step)
+    }
+
+    fn record(&mut self, step: T) -> T {
+        let text = self.step.encode(&step);
+        self.steps.push(RecordedStep { step: text, response: None });
+        step
+    }
+
+    /// The trace so far as JSON text, the file `leanto replay` reads.
+    pub fn text(&self) -> String {
+        let mut out = String::from("{\"workflow\":");
+        out += &string_codec().encode(&self.name);
+        out += ",\"input\":";
+        out += &self.input_json;
+        out += ",\"steps\":[";
+        for (i, s) in self.steps.iter().enumerate() {
+            if i > 0 {
+                out += ",";
+            }
+            out += "{\"step\":";
+            out += &s.step;
+            out += ",\"response\":";
+            out += s.response.as_deref().unwrap_or("null");
+            out += "}";
+        }
+        out + "]}"
+    }
+}
+
 /// A string of decimal digits without leading zeros (and an optional `-`
 /// when `signed`, never `-0`), as text.
 fn decode_digits(j: &JsonValue, path: &Path<'_>, what: &str, signed: bool) -> Result<String, DecodeError> {

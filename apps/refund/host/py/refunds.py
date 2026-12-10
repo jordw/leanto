@@ -1,16 +1,17 @@
 """The Python side of the refund workflow: a synchronous interpreter (a
 worker process, say) around the generated code (gen/py/logic). It performs
-the requests and records the run's trace for `leanto replay`; every rule is
-generated."""
+the requests and records the run's trace with the generated recorder, for
+`leanto replay`; every rule is generated."""
 from __future__ import annotations
 
-import json
 from typing import Protocol
 
-from logic.lean import Leanto_StepAwait, Leanto_StepDone, Leanto_Step, leanto_step_codec
+from logic.lean import Leanto_Step, Leanto_StepAwait, Leanto_StepDone
+from logic.leanto_rt import WorkflowRecorder
 from logic.refund import workflow as w
 
-STEP_CODEC = leanto_step_codec(w.state_codec, w.request_codec, w.outcome_codec)
+# A run of the refund workflow, as `workflow_recorder()` makes it.
+Run = WorkflowRecorder[w.RefundRequest, w.State, w.Response, Leanto_Step[w.State, w.Request, w.Outcome]]
 
 
 class Effects(Protocol):
@@ -38,33 +39,14 @@ def perform(fx: Effects, q: w.Request) -> w.Response:
             return w.ResponseNotified()
 
 
-class Trace:
-    """A run's trace, in the format `leanto replay` reads."""
-
-    def __init__(self, request: w.RefundRequest) -> None:
-        self.input = w.refund_request_codec.encode_value(request)
-        self.steps: list[dict[str, object]] = []
-
-    def step(self, s: Leanto_Step[w.State, w.Request, w.Outcome]) -> None:
-        self.steps.append({"step": STEP_CODEC.encode_value(s), "response": None})
-
-    def response(self, r: w.Response) -> None:
-        self.steps[-1]["response"] = w.response_codec.encode_value(r)
-
-    def text(self) -> str:
-        return json.dumps({"workflow": "Refund.workflow", "input": self.input, "steps": self.steps},
-                          separators=(",", ":"), ensure_ascii=False)
-
-
-def refund(fx: Effects, request: w.RefundRequest, trace: Trace | None = None) -> w.Outcome:
-    trace = trace or Trace(request)
-    step = w.start(request)
+def refund(fx: Effects, request: w.RefundRequest, run: Run | None = None) -> w.Outcome:
+    """Runs the workflow for `request`, recording the trace in `run` (a new
+    recorder when none is given). The trace is `run.text()`."""
+    run = run if run is not None else w.workflow_recorder()
+    step = run.start(request)
     while True:
-        trace.step(step)
         match step:
             case Leanto_StepDone(result=result):
                 return result
             case Leanto_StepAwait(state=state, request=q):
-                r = perform(fx, q)
-                trace.response(r)
-                step = w.resume(state, r)
+                step = run.resume(state, perform(fx, q))

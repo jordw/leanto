@@ -120,6 +120,15 @@ module Leanto
       def decode_value: (untyped, ?_ToS) -> T
     end
 
+    class WorkflowRecorder[I, S, P, T]
+      attr_reader name: String
+      def initialize: (String name, ^(I) -> T start, ^(S, P) -> T resume, input: Codec[I], step: Codec[T], response: Codec[P]) -> void
+      def start: (I input) -> T
+      def resume: (S state, P response) -> T
+      def trace: () -> ::Hash[String, untyped]
+      def text: () -> String
+    end
+
     def self.nat_codec: () -> Codec[Integer]
     def self.int_codec: () -> Codec[Integer]
     def self.n53_codec: () -> Codec[Integer]

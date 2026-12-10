@@ -267,17 +267,6 @@ def codecDecl (d : TypeDecl) : CM String := do
       return doc ++ s!"export function {c}<{tps}>({args}): {ty} \{\n  const self: {ty} = \{\n{ms}  };\n  return self;\n}\n"
     return doc ++ s!"export function {c}<{tps}>({args}): {ty} \{\n  return \{\n{ms}  };\n}\n"
 
-/-- The workflows of `m` a trace recorder is generated for: `@[leanto]`
-definitions of type `Leanto.Workflow I S R P A` without parameters, whose
-types all have codecs. -/
-def workflows (m : Module) (types : Std.HashMap Name (Name × String)) : List (FnDecl × List Ty) :=
-  m.fns.filterMap fun f =>
-    match f.ret with
-    | .named `Leanto.Workflow args =>
-      if args.length == 5 && f.exported && f.params.isEmpty && f.typeParams.isEmpty && args.all (codable types.contains) &&
-        types.contains `Leanto.Step then some (f, args) else none
-    | _ => none
-
 /-- `<f>Recorder()`: a `rt.WorkflowRecorder` of workflow `f` (named `fid` in
 `M.ts`), which records the traces `leanto replay` reads (docs/workflows.md). -/
 def recorderDecl (f : FnDecl) (fid : String) (args : List Ty) : CM String := do
@@ -293,7 +282,7 @@ def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap N
   -- the TS names of the module's functions, as TS.generate numbers them
   let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
   let ids := IR.declIdents (declIdent m.name) id (order.map (·.name))
-  let wfs := (workflows m types).map fun (f, args) => (f, ids.getD f.name (declIdent m.name f.name), args)
+  let wfs := (Common.workflows m types.contains).map fun (f, args) => (f, ids.getD f.name (declIdent m.name f.name), args)
   let (body, st) := ((do
       let cs ← decls.mapM codecDecl
       let rs ← wfs.mapM fun (f, fid, args) => recorderDecl f fid args
@@ -340,7 +329,7 @@ def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
   let mut out := #[]
   for m in mods do
     let decls := m.types.filter (types.contains ·.name)
-    unless decls.isEmpty && (workflows m types).isEmpty do
+    unless decls.isEmpty && (Common.workflows m types.contains).isEmpty do
       out := out.push (codecPath m.name, printCodecModule m decls types)
   return out
 

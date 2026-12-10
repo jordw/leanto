@@ -7,7 +7,7 @@ import os
 import pathlib
 
 from logic.refund import workflow as w
-from refunds import Trace, refund
+from refunds import Run, refund
 
 
 class World:
@@ -40,35 +40,35 @@ def request(rid: str, cents: int) -> w.RefundRequest:
     return w.RefundRequest(refund_id=rid, payment_id="pay_1", amount_cents=cents, reason="damaged")
 
 
-def save(name: str, trace: Trace) -> None:
+def save(name: str, run: Run) -> None:
     d = os.environ.get("REFUND_TRACES")
     if d:
         pathlib.Path(d).mkdir(parents=True, exist_ok=True)
-        (pathlib.Path(d) / f"py-{name}.json").write_text(trace.text())
+        (pathlib.Path(d) / f"py-{name}.json").write_text(run.text())
 
 
 def test_retried_then_refunded() -> None:
     world = World(w.ProviderResultUnavailable(), w.ProviderResultUnavailable())
-    trace = Trace(request("re_1", 2500))
-    assert refund(world, request("re_1", 2500), trace) == w.OutcomeRefunded(provider_ref="pr_re_1")
+    run = w.workflow_recorder()
+    assert refund(world, request("re_1", 2500), run) == w.OutcomeRefunded(provider_ref="pr_re_1")
     assert world.keys == ["re_1", "re_1", "re_1"]
     assert world.slept == [1000, 2000]
     assert world.payments["pay_1"].refunded_cents == 3500
     assert world.mail == ["cus_1: We refunded 2500 cents of payment pay_1."]
-    save("retried", trace)
+    save("retried", run)
 
 
 def test_given_up() -> None:
     world = World(w.ProviderResultUnavailable(), w.ProviderResultUnavailable(), w.ProviderResultUnavailable())
-    trace = Trace(request("re_1", 2500))
-    assert refund(world, request("re_1", 2500), trace) == w.OutcomeFailed(reason="the provider was unavailable 3 times")
+    run = w.workflow_recorder()
+    assert refund(world, request("re_1", 2500), run) == w.OutcomeFailed(reason="the provider was unavailable 3 times")
     assert world.payments["pay_1"].refunded_cents == 1000
-    save("given-up", trace)
+    save("given-up", run)
 
 
 def test_no_such_payment() -> None:
     world = World()
-    trace = Trace(dataclasses.replace(request("re_1", 10), payment_id="pay_404"))
-    out = refund(world, dataclasses.replace(request("re_1", 10), payment_id="pay_404"), trace)
+    run = w.workflow_recorder()
+    out = refund(world, dataclasses.replace(request("re_1", 10), payment_id="pay_404"), run)
     assert out == w.OutcomeRejected(reason="no payment pay_404")
-    save("no-payment", trace)
+    save("no-payment", run)

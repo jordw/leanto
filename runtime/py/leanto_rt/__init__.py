@@ -2302,6 +2302,64 @@ class Codec[T]:
                 ) from None
 
 
+class WorkflowRecorder[I, S, P, T]:
+    """A workflow's `start` and `resume`, recording the run's trace in the
+    format `leanto replay` reads (docs/workflows.md). `text()` is the trace
+    so far, as JSON."""
+
+    __slots__ = ("_input", "_name", "_response", "_resume", "_start", "_step", "_steps", "_trace_input")
+
+    def __init__(
+        self,
+        name: str,
+        start: Callable[[I], T],
+        resume: Callable[[S, P], T],
+        input: Codec[I],
+        step: Codec[T],
+        response: Codec[P],
+    ) -> None:
+        self._name = name
+        self._start = start
+        self._resume = resume
+        self._input = input
+        self._step = step
+        self._response = response
+        self._trace_input: Json = None
+        self._steps: list[dict[str, Json]] = []
+
+    @property
+    def name(self) -> str:
+        """The workflow's Lean name (what `leanto replay` runs)."""
+        return self._name
+
+    def start(self, input: I) -> T:
+        """The workflow's `start`, beginning a new trace."""
+        self._trace_input = self._input.encode_value(input)
+        self._steps = []
+        return self._record(self._start(input))
+
+    def resume(self, state: S, response: P) -> T:
+        """The workflow's `resume`, recording `response` for the last step."""
+        if not self._steps:
+            raise RuntimeError(f"{self._name}: resume before start")
+        r = self._response.encode_value(response)
+        # Lean's `Option` of the response: boxed when the response can be null
+        self._steps[-1]["response"] = {"some": r} if self._response.nullable else r
+        return self._record(self._resume(state, response))
+
+    def _record(self, step: T) -> T:
+        self._steps.append({"step": self._step.encode_value(step), "response": None})
+        return step
+
+    def trace(self) -> dict[str, Json]:
+        """The trace so far, as JSON data."""
+        return {"workflow": self._name, "input": self._trace_input, "steps": [dict(e) for e in self._steps]}
+
+    def text(self) -> str:
+        """The trace so far as JSON text, the file `leanto replay` reads."""
+        return _dumps(self.trace())
+
+
 _ESCAPES = {
     '"': '\\"',
     "\\": "\\\\",

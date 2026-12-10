@@ -59,7 +59,8 @@ def codecRuntimeFiles : List (String × String) := [
   ("leanto/rt/Codec.java", include_str "../../runtime/java/leanto/rt/Codec.java"),
   ("leanto/rt/Codecs.java", include_str "../../runtime/java/leanto/rt/Codecs.java"),
   ("leanto/rt/DecodeError.java", include_str "../../runtime/java/leanto/rt/DecodeError.java"),
-  ("leanto/rt/JsonValue.java", include_str "../../runtime/java/leanto/rt/JsonValue.java")]
+  ("leanto/rt/JsonValue.java", include_str "../../runtime/java/leanto/rt/JsonValue.java"),
+  ("leanto/rt/WorkflowRecorder.java", include_str "../../runtime/java/leanto/rt/WorkflowRecorder.java")]
 /-- `leanto.rt.Fn{k}`, for the arities past the runtime's `Fn6`. -/
 def fnInterface (k : Nat) : String :=
   let as := (List.range k).map (s!"A{· + 1}")
@@ -240,6 +241,8 @@ structure Ctx where
   known : Std.HashMap String Bool := {}
   /-- Types that get a JSON codec (no function inside; codecs on). -/
   codable : Std.HashSet Name := {}
+  /-- The trace recorder method of each workflow (`Common.workflows`). -/
+  recorders : Std.HashMap Name String := {}
   /-- The module's visibility (`IR.Module.hidden`, `shared`). -/
   mod : Module := default
   /-- `--package`: prefixed to every generated package (`com.acme.`), or "". -/
@@ -1870,6 +1873,26 @@ does not use (UnusedVariable, UnusedMethod), an `Option (Option α)`
 def errorProneSuppressed : String :=
   "@java.lang.SuppressWarnings({\"AvoidCommonTypeNames\", \"VariableNameSameAsType\", \"UnusedVariable\", \"UnusedMethod\", \"OptionalMapToOptional\", \"DuplicateBranches\"})"
 
+/-! ## Workflow trace recorders (docs/workflows.md, proposals/recorders.md) -/
+
+/-- The trace recorder of workflow `f` (`Common.workflows`' types `args`; its
+method is named in `recorders`): `workflowRecorder()`, a `WorkflowRecorder`
+over the workflow's `start` and `resume` (`workflow()`'s), with the codecs of
+its input, step and response. -/
+def recorderDecl (f : FnDecl) (args : List Ty) : PM String := do
+  let [i, s, r, p, a] := args | return ""
+  let some name := (← read).recorders[f.name]? | return ""
+  let recorderT ← rtJdk "WorkflowRecorder"
+  let step : Ty := .named `Leanto.Step [s, r, a]
+  let tys := ", ".intercalate [← jty i true, ← jty s true, ← jty p true, ← jty step true]
+  let wf := ((← read).symbols[f.name]?.map (·.ident)).getD "workflow"
+  return s!"  /** The trace recorder of the workflow \{@code {f.name}} (docs/workflows.md): its start and\n" ++
+    s!"   * resume, recording the trace \{@code leanto replay} reads. */\n" ++
+    s!"  public static {recorderT}<{tys}> {name}() \{\n" ++
+    s!"    var w = {wf}();\n" ++
+    s!"    return new {recorderT}<>({strLit f.name.toString}, w.start(), w.resume(), {← codecOf [] i}, {← codecOf [] step}, {← codecOf [] p});\n" ++
+    "  }\n"
+
 def printModule (m : Module) (ctx0 : Ctx) : String :=
   let cls := className m.name
   let nested := m.types.filterMap fun t => ctx0.symbols[t.name]?.map (·.ident)
@@ -1884,7 +1907,8 @@ def printModule (m : Module) (ctx0 : Ctx) : String :=
   let body : PM String := do
     let ts ← m.types.mapM (typeDecl · 1)
     let fs ← m.fns.mapM (fnDecl · 1)
-    return "\n".intercalate ([s!"  private {cls}() \{}\n"] ++ ts ++ fs)
+    let rs ← (Common.workflows m (← read).codable.contains).mapM fun (f, args) => recorderDecl f args
+    return "\n".intercalate ([s!"  private {cls}() \{}\n"] ++ ts ++ fs ++ rs)
   let ctx := { ctx0 with module := m.name, shadowed, tyAvoid, mod := m }
   -- first pass: which modules and JDK names are used
   let (_, st0) := (body.run ctx).run {}
@@ -2028,6 +2052,18 @@ def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String :
       if codable.contains d.name && !(Common.fieldTys d).all (Common.codable codable.contains) then
         codable := codable.erase d.name
         changed := true
+  -- the trace recorder of each workflow (Common.workflows): `workflowRecorder`, a `_` added while a method has the name
+  let cdb := codable
+  let mut recorders : Std.HashMap Name String := {}
+  for m in mods do
+    let mut used : Std.HashSet String := {}
+    for (_, sy) in symbols.toList do
+      if sy.module == m.name && !sy.isType then used := used.insert sy.ident
+    for (f, _) in Common.workflows m cdb.contains do
+      let mut i := ((symbols[f.name]?.map (·.ident)).getD "workflow") ++ "Recorder"
+      while used.contains i do i := i ++ "_"
+      used := used.insert i
+      recorders := recorders.insert f.name i
   let packages := mods.foldl (init := {}) fun (acc : Std.HashMap String (List String)) m =>
     acc.alter (packageOf m.name) fun cs => some (className m.name :: cs.getD [])
   -- a type parameter must not hide a module class or a JDK or runtime type
@@ -2038,7 +2074,7 @@ def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String :
   let fnPkg := pfx ++ "leanto.rt"
   let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable, packages, tyAvoid,
                       pkgPrefix := pfx, rtPkg, fnPkg, entries, bodyAccess,
-                      deep := recursiveTypes types }
+                      deep := recursiveTypes types, recorders }
   let files := mods.map fun m => (dir ++ modulePath m.name, printModule m ctx0)
   let under (pkg : String) (f : String × String) : String × String :=
     if pkg == "leanto.rt" then f

@@ -1067,9 +1067,10 @@ lemmas, `steps_invariant` and `countP_stepsFrom_le`
 (apps/refund/Proofs/Refund.lean). `Workflow.trace` writes a run as a
 trace: the workflow's Lean name, the input, and each step with the response
 the host gave it. Vectors are arrays of traces computed by Lean. Hosts
-record traces in the same format. In TypeScript, a `<f>Recorder()` over
-`rt.WorkflowRecorder` is generated in the codec module for each
-`@[leanto]` definition of type `Leanto.Workflow`.
+record traces in the same format. Every backend generates a recorder over
+its runtime's `WorkflowRecorder` for each `@[leanto]` definition of type
+`Leanto.Workflow` (docs/workflows.md; the per-language names are in
+proposals/recorders.md).
 
 `leanto replay <trace.json>...` (M5) imports the module holding the named
 workflow, elaborates `Leanto.Workflow.replayText <name>` and evaluates it

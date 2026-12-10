@@ -1,10 +1,10 @@
 //! The generated Rust against Lean's own runs (vectors/refund.json, computed
 //! by vectors/Vectors.lean). Fed Lean's responses, the generated workflow
-//! takes Lean's steps, and the trace it writes is Lean's trace text, byte for
-//! byte. Rust has no generated trace recorder, so the trace is assembled here
-//! in the format Lean writes (docs/workflows.md, "Recording traces in the host").
+//! takes Lean's steps, and the generated trace recorder (`workflow_recorder`)
+//! writes Lean's trace text, byte for byte (docs/workflows.md, "Recording
+//! traces in the host").
 
-use refund::lean::{leanto_step_codec, LeantoStep};
+use refund::lean::LeantoStep;
 use refund::refund::workflow as w;
 
 const VECTORS: &str = "../../vectors/refund.json";
@@ -25,26 +25,17 @@ fn vector_traces() -> Vec<String> {
     traces
 }
 
-/// Runs the generated workflow on a vector's input and responses, and writes the trace as Lean does.
+/// Runs the generated workflow through its trace recorder on a vector's
+/// input and responses; returns the trace it wrote.
 fn record_trace(line: &str) -> String {
     let input = w::refund_request_codec().decode(field(line, "input")).expect("input");
-    let step_c = leanto_step_codec(w::state_codec(), w::request_codec(), w::outcome_codec());
     let resp_c = w::response_codec();
-    let mut out = String::from("{\"workflow\":\"Refund.workflow\",\"input\":");
-    out += &w::refund_request_codec().encode(&input);
-    out += ",\"steps\":[";
-    let mut step = w::start(input.clone());
+    let mut run = w::workflow_recorder();
+    let mut step = run.start(input);
     let steps = elements(field(line, "steps"));
     for (k, e) in steps.iter().enumerate() {
-        if k > 0 {
-            out += ",";
-        }
-        out += "{\"step\":";
-        out += &step_c.encode(&step);
-        out += ",\"response\":";
         let response = field(e, "response");
         if response == "null" {
-            out += "null}";
             break;
         }
         let state = match step {
@@ -52,11 +43,22 @@ fn record_trace(line: &str) -> String {
             LeantoStep::Done { .. } => panic!("step {k} is done, but Lean recorded a response after it"),
         };
         let r = resp_c.decode(response).expect("response");
-        out += &resp_c.encode(&r);
-        out += "}";
-        step = w::resume(state, r);
+        step = run.resume(state, r);
     }
-    out + "]}"
+    run.text()
+}
+
+#[test]
+#[should_panic(expected = "resume before start")]
+fn resume_before_start_panics() {
+    let input = w::refund_request_codec()
+        .decode(r#"{"refundId":"re_1","paymentId":"pay_1","amountCents":"2500","reason":"damaged"}"#)
+        .expect("input");
+    let state = match w::start(input) {
+        LeantoStep::Await { state, .. } => state,
+        LeantoStep::Done { .. } => panic!("the workflow awaits a payment"),
+    };
+    let _ = w::workflow_recorder().resume(state, w::Response::Notified);
 }
 
 #[test]

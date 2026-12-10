@@ -1335,6 +1335,65 @@ module Leanto
       end
     end
 
+    # A workflow's `start` and `resume`, recording the run's trace in the
+    # format `leanto replay` reads (docs/workflows.md). `text` is the trace so
+    # far, as JSON. `start` and `resume` are the workflow's; `input`, `step`
+    # and `response` are the codecs of the input, of each step and of each
+    # response.
+    class WorkflowRecorder
+      attr_reader :name
+
+      def initialize(name, start, resume, input:, step:, response:)
+        @name = name
+        @start = start
+        @resume = resume
+        @input = input
+        @step = step
+        @response = response
+        @trace_input = nil
+        @steps = []
+      end
+
+      # The workflow's `start`, beginning a new trace.
+      def start(input)
+        @trace_input = @input.encode_value(input)
+        @steps = []
+        record(@start.call(input))
+      end
+
+      # The workflow's `resume`, recording `response` for the last step.
+      def resume(state, response)
+        raise "#{@name}: resume before start" if @steps.empty?
+
+        r = @response.encode_value(response)
+        # Lean's `Option` of the response: boxed when the response can be null
+        @steps.last["response"] = @response.nullable ? { "some" => r } : r
+        record(@resume.call(state, response))
+      end
+
+      # The trace so far, as JSON data.
+      def trace
+        { "workflow" => @name, "input" => @trace_input, "steps" => @steps.map(&:dup) }
+      end
+
+      # The trace so far as JSON text, the file `leanto replay` reads.
+      def text
+        data = trace
+        begin
+          JSON.generate(data, max_nesting: false)
+        rescue SystemStackError
+          Rt.generate_deep(data)
+        end
+      end
+
+      private
+
+      def record(step)
+        @steps << { "step" => @step.encode_value(step), "response" => nil }
+        step
+      end
+    end
+
     # What `JSON.generate` writes of `data` (arrays, string-keyed hashes and
     # scalars), with a work list instead of the stack: for data nested
     # deeper than its stack allows.
