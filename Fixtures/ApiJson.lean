@@ -9,26 +9,26 @@ generated with `--json api` in every language. -/
 
 namespace Fixtures.ApiJson
 
-structure Bytes where
+@[leanto] structure Bytes where
   a : UInt8
   b : UInt16
   c : UInt32
   deriving Repr
 
-structure Counts where
+@[leanto] structure Counts where
   n : Leanto.Nat53
   i : Leanto.Int53
   deriving Repr
 
-structure Dict where
+@[leanto] structure Dict where
   m : Std.HashMap String UInt8
   deriving Repr
 
-inductive Level where
+@[leanto] inductive Level where
   | low | high
   deriving Repr
 
-structure Stock where
+@[leanto] structure Stock where
   sku : String
   qty : UInt8
   total : Leanto.Nat53
@@ -41,13 +41,13 @@ structure Stock where
   lvl : Level
   deriving Repr
 
-inductive Event where
+@[leanto] inductive Event where
   | added (item : Stock)
   | bumped (amount : UInt8)
   | gone
   deriving Repr
 
-structure Mixed where
+@[leanto] structure Mixed where
   pair : UInt8 × Leanto.Nat53
   res : Except String UInt16
   opt : Option UInt8

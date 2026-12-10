@@ -40,6 +40,13 @@ gen_core() {
     # pass the flag gets the default by-value ABI (pinned in tests/lanes/rs.sh)
     if [ "$l" = rs ]; then rs_opts=--borrow-params; else rs_opts=; fi
     gen_job Fixtures 0 "" "" gen Fixtures --to "$l" --out "$S/core/tests/$l/gen" $rs_opts
+    if [ "$l" = ts ]; then
+      # the API JSON codecs (--json api, docs/proposals/api-json.md) of the fixture types that
+      # have every API kind of field (Fixtures/ApiJson.lean), in their own tree
+      core_trees+=("tests/ts/apigen")
+      # (leanto's gen takes --out straight after --to, so --json api follows it)
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to ts --out "$S/core/tests/ts/apigen" --json api
+    fi
   done
   if [[ " $* " == *" py "* ]]; then
     # shapes only Python is tested on so far (Fixtures/PyOnly.lean)
