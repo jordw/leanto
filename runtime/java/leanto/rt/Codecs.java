@@ -657,4 +657,407 @@ public final class Codecs {
     if (i < 0) throw expected(path, constructors(type, tags), j);
     return i;
   }
+
+// @api-json: the API JSON helpers (docs/proposals/api-json.md). Written only by
+// `--json api`: the canonical runtime is the text before this marker line, and
+// the class's closing brace is the file's last line.
+
+// The API encoding differs from the canonical one in four ways. UInt8, UInt16
+// and UInt32 are JSON numbers. Nat53 and Int53 are decided on the exact text of
+// their number: a number is an integer when its value is one (4.0, 4e0, 40e-1
+// are 4), and a number that is not is refused with no double involved. A
+// Std.HashMap String is an object whose keys are sorted by code point: Java's
+// String order compares UTF-16 units, which puts U+10000 before U+E000, so
+// compareCodePoints (above) is used. A repeated key keeps its last value, where
+// the canonical parser rejects it. Everything else is the canonical codec over
+// the API leaves.
+
+/** The API codec of {@code UInt8}, {@code UInt16} or {@code UInt32} ({@code bits}): a JSON number below {@code 2^bits}. */
+public static Codec<Long> apiUint(int bits) {
+  long top = (1L << bits) - 1;
+  String what = "a UInt" + bits + " (an integer from 0 to " + top + ")";
+  return Codec.of(
+      (v, out) -> out.append(Long.toUnsignedString(v)),
+      (j, path) -> apiInt(j, path, what, 0, top));
+}
+
+/** {@code Nat53} in the API encoding: a JSON number, decided exactly. */
+public static final Codec<Long> API_NAT53 = Codec.of(
+    (v, out) -> out.append(v.longValue()),
+    (j, path) -> apiInt(j, path, "a Nat53 (an integer from 0 to 2^53 - 1)", 0, 9007199254740991L));
+
+/** {@code Int53} in the API encoding: a JSON number, decided exactly. */
+public static final Codec<Long> API_INT53 = Codec.of(
+    (v, out) -> out.append(v.longValue()),
+    (j, path) -> apiInt(j, path, "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)", -9007199254740991L, 9007199254740991L));
+
+/** {@code Std.HashMap String ν} in the API encoding: an object of the values' codec, its keys sorted by code point. */
+public static <V> Codec<Map<String, V>> apiObject(Codec<V> v) {
+  return Codec.of(
+      (m, out) -> {
+        List<String> ks = new ArrayList<>(m.keySet());
+        ks.sort(Codecs::compareCodePoints);
+        out.append('{');
+        for (int i = 0; i < ks.size(); i++) {
+          if (i > 0) out.append(',');
+          key(out, ks.get(i));
+          v.encodeInto(m.get(ks.get(i)), out);
+        }
+        out.append('}');
+      },
+      (j, path) -> {
+        Map<String, JsonValue> o = decodeObject(j, path, "an object");
+        List<String> ks = new ArrayList<>(o.keySet());
+        ks.sort(Codecs::compareCodePoints);
+        HashMap<String, V> m = new HashMap<>();
+        for (String k : ks) {
+          try {
+            m.put(k, v.decodeValue(o.get(k), path));
+          } catch (DecodeError e) {
+            throw e.within(keyPath("", k));
+          }
+        }
+        return PMap.of(m);
+      });
+}
+
+/** {@code decodeField} in the API encoding: a missing member of a nullable type ({@code Option}, {@code Unit}) is null. */
+public static <T> T apiDecodeField(Map<String, JsonValue> o, String path, String key, Codec<T> c) {
+  if (!o.containsKey(key) && c.nullable()) return c.decodeValue(new JsonValue.Null(), path);
+  return decodeField(o, path, key, c);
+}
+
+/**
+ * {@code text} decoded with the API codec {@code c}, by the API parser (a repeated key keeps its
+ * last value). Its errors are the canonical ones.
+ *
+ * @throws DecodeError naming the JSON path of the first malformed value
+ */
+public static <T> T apiDecode(Codec<T> c, String text) {
+  JsonValue.Parsed p = new ApiParser(apiUtf8(text)).document();
+  // the codecs recurse once per level: a deep document decodes on a large stack
+  if (p.depth() <= Rt.INLINE_LEVELS) return c.decodeValue(p.value(), "$");
+  return Rt.onBigStack(() -> c.decodeValue(p.value(), "$"), () -> new DecodeError("$",
+      "nested too deeply to decode on this JVM's stack (" + p.depth() + " arrays and objects)"));
+}
+
+/** An API integer: a JSON number whose exact value is an integer in [lo, hi]; any other number is "got a number". */
+private static long apiInt(JsonValue j, String path, String what, long lo, long hi) {
+  if (j instanceof JsonValue.Num(String text)) {
+    BigInteger n = apiWhole(text);
+    if (n != null && n.compareTo(BigInteger.valueOf(lo)) >= 0 && n.compareTo(BigInteger.valueOf(hi)) <= 0) {
+      return n.longValue();
+    }
+    throw new DecodeError(path, "expected " + what + ", got a number");
+  }
+  throw expected(path, what, j);
+}
+
+/**
+ * The integer of a JSON number's text, decided on the text: {@code 4}, {@code 4.0}, {@code 4e0},
+ * {@code 40e-1} and {@code -0} are integers; {@code 4.5} and {@code 1e-400} are not (null), and
+ * nor is a whole number of more than 20 digits, which no API integer holds.
+ */
+private static BigInteger apiWhole(String text) {
+  BigDecimal d;
+  try {
+    d = new BigDecimal(text).stripTrailingZeros();
+  } catch (NumberFormatException e) {
+    return null; // an exponent beyond int's range
+  }
+  if (d.signum() == 0) return BigInteger.ZERO;
+  if (d.scale() > 0 || d.precision() - d.scale() > 20) return null;
+  return d.toBigIntegerExact();
+}
+
+  /**
+   * {@code text} in UTF-8, except that a lone surrogate (which UTF-8 cannot hold, and {@code
+   * getBytes} would replace by {@code ?}) is written as the 3 bytes of its code unit
+   * (generalized UTF-8), for string() to read back: the string decoder then rejects
+   * it, as it does an escaped one.
+   */
+  private static byte[] apiUtf8(String text) {
+    int n = text.length();
+    int k = 0;
+    while (k < n && !Character.isSurrogate(text.charAt(k))) k++;
+    if (k == n) return text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(n + 16);
+    byte[] head = text.substring(0, k).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    out.write(head, 0, head.length);
+    for (int i = k; i < n; i++) {
+      char c = text.charAt(i);
+      if (c < 0x80) {
+        out.write(c);
+      } else if (c < 0x800) {
+        out.write(0xc0 | (c >> 6));
+        out.write(0x80 | (c & 0x3f));
+      } else if (Character.isHighSurrogate(c) && i + 1 < n && Character.isLowSurrogate(text.charAt(i + 1))) {
+        int cp = Character.toCodePoint(c, text.charAt(++i));
+        out.write(0xf0 | (cp >> 18));
+        out.write(0x80 | ((cp >> 12) & 0x3f));
+        out.write(0x80 | ((cp >> 6) & 0x3f));
+        out.write(0x80 | (cp & 0x3f));
+      } else {
+        out.write(0xe0 | (c >> 12));
+        out.write(0x80 | ((c >> 6) & 0x3f));
+        out.write(0x80 | (c & 0x3f));
+      }
+    }
+    return out.toByteArray();
+  }
+
+  /** The parser of {@link #apiDecode}: the canonical parser ({@link JsonValue}), except that a repeated key keeps its last value. */
+  private static final class ApiParser {
+    /** The whole document, as {@code JsonValue.parseDepth} reads it. */
+    JsonValue.Parsed document() {
+      ws();
+      JsonValue v = value();
+      ws();
+      if (i != s.length) throw fail("trailing input");
+      return new JsonValue.Parsed(v, maxDepth);
+    }
+
+    private final byte[] s;
+    private int i;
+    private int depth;
+    private int maxDepth;
+
+    ApiParser(byte[] s) {
+      this.s = s;
+    }
+
+    private DecodeError fail(String what) {
+      return new DecodeError("$", "not JSON: " + what + " at byte " + i);
+    }
+
+    private void enter() {
+      if (++depth > JsonValue.MAX_DEPTH) {
+        throw new DecodeError("$", "nested too deeply (more than " + JsonValue.MAX_DEPTH + " arrays and objects)");
+      }
+      if (depth > maxDepth) maxDepth = depth;
+    }
+
+    private int peek() {
+      return i < s.length ? s[i] & 0xff : -1;
+    }
+
+    private void ws() {
+      while (peek() == ' ' || peek() == '\t' || peek() == '\n' || peek() == '\r') i++;
+    }
+
+    private JsonValue lit(String word, JsonValue v) {
+      byte[] w = word.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+      if (i + w.length > s.length) throw fail("unexpected character");
+      for (int k = 0; k < w.length; k++) if (s[i + k] != w[k]) throw fail("unexpected character");
+      i += w.length;
+      return v;
+    }
+
+    /** An array or object being parsed: its elements, or its members and the pending key. */
+    private static final class Open {
+      final List<JsonValue> xs;
+      final Map<String, JsonValue> kvs;
+      String key;
+
+      Open(boolean array) {
+        xs = array ? new ArrayList<>() : null;
+        kvs = array ? null : new java.util.LinkedHashMap<>();
+      }
+
+      JsonValue close() {
+        return xs != null ? new JsonValue.Arr(java.util.Collections.unmodifiableList(xs)) : new JsonValue.Obj(java.util.Collections.unmodifiableMap(kvs));
+      }
+    }
+
+    /** A scalar, or null when {@code c} opens an array or object. */
+    private JsonValue scalar(int c) {
+      if (c == -1) throw fail("unexpected end");
+      if (c == 'n') return lit("null", new JsonValue.Null());
+      if (c == 't') return lit("true", new JsonValue.Bool(true));
+      if (c == 'f') return lit("false", new JsonValue.Bool(false));
+      if (c == '"') return new JsonValue.Str(string());
+      if (c == '[' || c == '{') return null;
+      return number();
+    }
+
+    /** The key of an object member and its colon. */
+    private String key() {
+      ws();
+      if (peek() != '"') throw fail("expected a key");
+      String k = string();
+      ws();
+      if (peek() != ':') throw fail("expected :");
+      i++;
+      ws();
+      return k;
+    }
+
+    /** A value, with an explicit stack of the open arrays and objects (no recursion). */
+    private JsonValue value() {
+      ArrayList<Open> stack = new ArrayList<>();
+      while (true) {
+        // a value starts here
+        int c = peek();
+        JsonValue v = scalar(c);
+        if (v == null) {
+          enter();
+          i++;
+          Open o = new Open(c == '[');
+          ws();
+          int end = c == '[' ? ']' : '}';
+          if (peek() == end) {
+            i++;
+            depth--;
+            v = o.close();
+          } else {
+            if (o.kvs != null) o.key = key();
+            else ws();
+            stack.add(o);
+            continue;
+          }
+        }
+        // v is complete: add it to the innermost open container, closing those that end
+        while (true) {
+          if (stack.isEmpty()) return v;
+          Open o = stack.getLast();
+          if (o.xs != null) o.xs.add(v);
+          else o.kvs.put(o.key, v);
+          ws();
+          int end = o.xs != null ? ']' : '}';
+          if (peek() == ',') {
+            i++;
+            if (o.kvs != null) o.key = key();
+            else ws();
+            break;
+          } else if (peek() == end) {
+            i++;
+            depth--;
+            stack.removeLast();
+            v = o.close();
+          } else {
+            throw fail(o.xs != null ? "expected , or ]" : "expected , or }");
+          }
+        }
+      }
+    }
+
+    private int digits() {
+      int start = i;
+      while (peek() >= '0' && peek() <= '9') i++;
+      return i - start;
+    }
+
+    private JsonValue number() {
+      int start = i;
+      if (peek() == '-') i++;
+      if (peek() == '0') {
+        i++;
+      } else if (peek() >= '1' && peek() <= '9') {
+        digits();
+      } else {
+        throw fail("unexpected character");
+      }
+      if (peek() == '.') {
+        i++;
+        if (digits() == 0) throw fail("expected a digit");
+      }
+      if (peek() == 'e' || peek() == 'E') {
+        i++;
+        if (peek() == '+' || peek() == '-') i++;
+        if (digits() == 0) throw fail("expected a digit");
+      }
+      return new JsonValue.Num(new String(s, start, i - start, java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
+    private static int hex(int c) {
+      if (c >= '0' && c <= '9') return c - '0';
+      if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+      if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+      return -1;
+    }
+
+    private char hex4() {
+      int u = 0;
+      for (int k = 0; k < 4; k++) {
+        int d = i + k < s.length ? hex(s[i + k] & 0xff) : -1;
+        if (d < 0) throw fail("bad \\u escape");
+        u = u * 16 + d;
+      }
+      i += 4;
+      return (char) u;
+    }
+
+    /** Bytes {@code from} to {@code to}, written by {@code apiUtf8}, as UTF-16. */
+    private void generalized(StringBuilder out, int from, int to) {
+      for (int k = from; k < to; ) {
+        int b = s[k] & 0xff;
+        if (b < 0x80) {
+          out.append((char) b);
+          k++;
+        } else if (b < 0xe0) {
+          out.append((char) (((b & 0x1f) << 6) | (s[k + 1] & 0x3f)));
+          k += 2;
+        } else if (b < 0xf0) {
+          out.append((char) (((b & 0x0f) << 12) | ((s[k + 1] & 0x3f) << 6) | (s[k + 2] & 0x3f)));
+          k += 3;
+        } else {
+          int cp = ((b & 0x07) << 18) | ((s[k + 1] & 0x3f) << 12) | ((s[k + 2] & 0x3f) << 6) | (s[k + 3] & 0x3f);
+          out.appendCodePoint(cp);
+          k += 4;
+        }
+      }
+    }
+
+    private String string() {
+      i++;
+      StringBuilder out = new StringBuilder();
+      while (true) {
+        int c = peek();
+        if (c == -1) throw fail("unterminated string");
+        if (c == '"') {
+          i++;
+          return out.toString();
+        }
+        if (c == '\\') {
+          i++;
+          char e;
+          switch (peek()) {
+            case '"' -> e = '"';
+            case '\\' -> e = '\\';
+            case '/' -> e = '/';
+            case 'b' -> e = '\b';
+            case 'f' -> e = '\f';
+            case 'n' -> e = '\n';
+            case 'r' -> e = '\r';
+            case 't' -> e = '\t';
+            case 'u' -> {
+              i++;
+              out.append(hex4());
+              continue;
+            }
+            default -> throw fail("bad escape");
+          }
+          i++;
+          out.append(e);
+        } else if (c < 0x20) {
+          throw fail("control character in a string");
+        } else {
+          // a run of plain UTF-8 bytes
+          int start = i;
+          boolean surrogate = false;
+          while (peek() >= 0x20 && peek() != '"' && peek() != '\\') {
+            // 0xED 0xA0-0xBF: a lone surrogate written by utf8
+            if (s[i] == (byte) 0xed && i + 1 < s.length && (s[i + 1] & 0xff) >= 0xa0) surrogate = true;
+            i++;
+          }
+          if (surrogate) {
+            generalized(out, start, i);
+          } else {
+            out.append(new String(s, start, i - start, java.nio.charset.StandardCharsets.UTF_8));
+          }
+        }
+      }
+    }
+  }
+
 }

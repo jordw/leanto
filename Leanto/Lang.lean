@@ -35,7 +35,7 @@ structure GenOptions where
 
 /-- The languages that implement `--json api` (their `Lang` emits the API
 codecs with `jsonApi` set). Any other language refuses the flag. -/
-def apiLanguages : List String := ["ts", "py", "rb", "go"]
+def apiLanguages : List String := ["ts", "py", "rb", "go", "java"]
 
 structure Lang where
   /-- What `--to` names: `ts`, `rb`, `py`, `go`, `rs`, `java`. -/
