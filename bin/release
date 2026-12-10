@@ -9,6 +9,9 @@
 # and the Python runtime as the PyPI package leanto-runtime (runtime/py/pack.sh):
 # dist/leanto_runtime-<version>.tar.gz and dist/leanto_runtime-<version>-py3-none-any.whl
 # (the release workflow publishes them to PyPI, once that is enabled).
+# and the Rust runtime as the crates.io package leanto-runtime (cargo package):
+# dist/leanto-runtime-<version>.crate (the release workflow publishes it to
+# crates.io, once that is enabled).
 # The tarball holds bin/leanto (statically linked: libc only), the runtimes
 # (embedded in it), LICENSE, lean-toolchain and README.txt. It does not hold
 # the Lean toolchain: the binary reads Init/Std/Lean from it (the host
@@ -46,6 +49,15 @@ if ! $native; then
       echo "runtime/py/pack.sh wrote '$pypi', expected dist/$f" >&2; exit 1; }
     echo "dist/$f"
   done
+  # the crates.io package: the .crate cargo package writes (it verifies by
+  # building, needs the num-* crates, so no --offline here; the release
+  # workflow's linux job has network)
+  run cargo package --allow-dirty --exclude-lockfile \
+    --target-dir "$here/.lake/crate-package" --manifest-path "$here/runtime/rs/Cargo.toml" >/dev/null
+  crate=".lake/crate-package/package/leanto-runtime-$version.crate"
+  [ -f "$crate" ] || { echo "cargo package wrote no $crate" >&2; exit 1; }
+  cp "$crate" dist/
+  echo "dist/leanto-runtime-$version.crate"
 fi
 os="$(run uname -s | tr '[:upper:]' '[:lower:]')"
 arch="$(run uname -m)"

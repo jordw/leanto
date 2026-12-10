@@ -477,7 +477,7 @@ jobs:
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
           want="$(printf '%s\n' "leanto-$version-linux-x64.tar.gz" "leanto-runtime-$version.tgz" \
-            "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz" | sort | paste -sd' ' -)"
+            "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz" "leanto-runtime-$version.crate" | sort | paste -sd' ' -)"
           got="$(ls -A dist | sort | paste -sd' ' -)"
           if [ "$got" != "$want" ]; then
             echo "::error::dist/ holds: $got; expected: $want" >&2; exit 1

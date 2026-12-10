@@ -16,6 +16,14 @@
 # when the repository variable PYPI_TRUSTED_PUBLISHING is "enabled", which a
 # person sets after the pypi.org setup (proposals/pypi-package.md, "What a
 # person must do once"); until then it is skipped.
+# It also builds the Rust runtime's crates.io package, leanto-runtime
+# (cargo package of runtime/rs), attaches leanto-runtime-<version>.crate to
+# the release, and publishes it to crates.io by crates.io Trusted
+# Publishing, in the crates job. That job runs only when the repository
+# variable CRATES_TRUSTED_PUBLISHING is "enabled" (proposals/crates-package.md);
+# until then it is skipped. The crate name is already claimed on crates.io
+# by the maintainer's 0.0.1 placeholder, so the first real publish is the
+# first release version after this change.
 # The other runtimes are installed straight from this repository at the tag
 # (docs/guide.md, "Install the runtime"): Cargo, pip and Bundler use the tag
 # v<version> itself, JitPack builds runtime/java from it (jitpack.yml), and the
@@ -102,6 +110,13 @@ jobs:
           name: pypi-runtime
           path: dist/leanto_runtime-*
           if-no-files-found: error
+      # the crates.io package: the same on every platform
+      - if: matrix.runner == 'ubuntu-latest'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: crates-runtime
+          path: dist/leanto-runtime-*.crate
+          if-no-files-found: error
 
   macos:
     runs-on: macos-latest
@@ -146,6 +161,10 @@ jobs:
         with:
           name: pypi-runtime
           path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: crates-runtime
+          path: dist
       - name: The tag names lakefile.toml's version
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
@@ -171,12 +190,12 @@ jobs:
           path: generated
       - run: mv generated/generated.tar.gz "dist/leanto-$VERSION-generated.tar.gz"
       - name: Checksums
-        run: cd dist && sha256sum *.tar.gz *.tgz *.whl > SHA256SUMS
+        run: cd dist && sha256sum *.tar.gz *.tgz *.whl *.crate > SHA256SUMS
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.tgz dist/*.whl dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.tgz dist/*.whl dist/*.crate dist/SHA256SUMS \
             --title "leanto $VERSION" --notes-file notes.md --verify-tag
       # Go finds a module in a subdirectory by a tag with the directory's
       # prefix: github.com/jordw/leanto/runtime/go v<version> is this tag
@@ -278,3 +297,64 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: pypi-dist/
+
+  crates:
+    # after the GitHub release, like npm and pypi. Gated on the repository
+    # variable CRATES_TRUSTED_PUBLISHING: until a person has set up the
+    # crates.io trusted publisher (proposals/crates-package.md), this job is
+    # skipped, not failed, and nothing is uploaded. The leanto-runtime name
+    # on crates.io is the maintainer's 0.0.1 placeholder, so the first real
+    # upload is a release version, never 0.0.1 again.
+    if: github.event_name == 'push' && github.ref_type == 'tag' && vars.CRATES_TRUSTED_PUBLISHING == 'enabled'
+    needs: [publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # must match the environment name in the crates.io trusted publisher
+    # ( jordw/leanto, release.yml, crates ); crates.io rejects any other
+    environment: crates
+    permissions:
+      contents: read
+      # crates.io Trusted Publishing: the auth action exchanges this job's
+      # OIDC token for a short-lived crates.io token (revoked when the job
+      # ends), so no crates.io token is stored anywhere
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: crates-runtime
+          path: crates-dist
+      # stable branch HEAD of dtolnay/rust-toolchain, 2026-12-10 (the action
+      # other Rust workflows use; pinned by commit like the actions above)
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: The .crate is the tag's version; unpack it for cargo publish
+        timeout-minutes: 5
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          crate="crates-dist/leanto-runtime-$version.crate"
+          if [ ! -f "$crate" ]; then
+            echo "::error::no $crate (the package's version must be the tag's): $(ls crates-dist | paste -sd' ' -)" >&2; exit 1
+          fi
+          tar -xzf "$crate" -C "$RUNNER_TEMP"
+          manifest="$RUNNER_TEMP/leanto-runtime-$version/Cargo.toml"
+          if ! grep -qx "version = \"$version\"" "$manifest"; then
+            echo "::error::the .crate's Cargo.toml does not name version $version:" >&2
+            grep '^version = ' "$manifest" >&2; exit 1
+          fi
+          echo "CRATE_MANIFEST=$manifest" >> "$GITHUB_ENV"
+          echo "leanto-runtime-$version: the .crate names the tag's version"
+      # exchanges the job's OIDC token for a short-lived crates.io token, as
+      # its `token` output (v1.0.6, pinned by commit). cargo publish reads
+      # that token from CARGO_REGISTRY_TOKEN; no long-lived token is stored.
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - name: Publish leanto-runtime to crates.io (Trusted Publishing via OIDC)
+        timeout-minutes: 10
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        # cargo publish takes no .crate file argument: it publishes the
+        # unpacked package (verified by a local --dry-run; see
+        # proposals/crates-package.md). No --dry-run and no allow-yanked:
+        # a version is uploaded once, and a rerun must fail loudly.
+        run: cargo publish --manifest-path "$CRATE_MANIFEST"
