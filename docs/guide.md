@@ -414,7 +414,7 @@ the version is always leanto's own):
 |---|---|---|
 | `ts` | `npm install --save-exact @leanto/runtime@0.6.0` (published on npm at every leanto release; the release's tarball `https://github.com/jordw/leanto/releases/download/v0.6.0/leanto-runtime-0.6.0.tgz` works too) | `@leanto/runtime` |
 | `go` | `go get github.com/jordw/leanto/runtime/go@v0.6.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.6.0`) | `github.com/jordw/leanto/runtime/go/rt` |
-| `rs` | nothing: the generated `Cargo.toml` has `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_runtime as rt;` (host code: `<crate>::rt`) |
+| `rs` | nothing written by hand: the generated `Cargo.toml` has `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`), which Cargo fetches from this repository at the tag. The same crate is on crates.io once published there: `leanto-runtime = "0.6.0"` (below, "crates.io") | `pub use leanto_runtime as rt;` (host code: `<crate>::rt`) |
 | `py` | `pip install "leanto-runtime==0.6.0"` (from PyPI, once published) or `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
 | `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.6.0` (Gradle: `implementation("com.github.jordw:leanto:v0.6.0")`) | `leanto.rt.*` from the jar (Java 21+) |
@@ -440,9 +440,26 @@ tarball; the other forms take a local path or `file://` URL in place of the
 GitHub one). On npm, `@leanto/runtime` is published at
 every leanto release from 0.4.0 on (release.yml; npm Trusted Publishing, which
 adds a provenance attestation, has not yet succeeded; see docs/findings.md).
-The other registries (crates.io, PyPI, RubyGems, Maven Central, a Go vanity
+The other registries (PyPI, RubyGems, Maven Central, a Go vanity
 path) are future work. The intended names are `leanto-runtime`
 (crates.io and PyPI alike) and `com.github.jordw.leanto:leanto-runtime`.
+
+**crates.io.** The Rust runtime is packaged for crates.io as
+`leanto-runtime` (the `.crate` is attached to each release; publishing is
+crates.io Trusted Publishing from the release workflow's `crates` job, once
+enabled — docs/releasing.md, step 6; proposals/crates-package.md). The name
+already exists there as the maintainer's `0.0.1` placeholder, so the first
+real version is the first release after that change. Decision: the
+generated `Cargo.toml` keeps the git-tag form above as its default, even
+once the crate is on crates.io. Three reasons, in order: generated code for
+a leanto that has no crates.io version (a local checkout, a pre-release)
+must still build, and the git form names every commit; the git form is what
+`tests/runtimes` and `bin/verify-release` exercise, so the default stays
+the checked path; and a freshly generated project must not wait on registry
+propagation after a release. Hand-written crates may use
+`leanto-runtime = "<version>"` instead, with the same `default-features`
+and `features` the generated line carries. Switching the generated default
+later is one line in `Leanto/Backend/Runtime.lean` plus a regeneration.
 
 [`tests/runtimes/`](../tests/runtimes/) installs every runtime this way
 from a local copy of the repository, offline, and runs two generated trees

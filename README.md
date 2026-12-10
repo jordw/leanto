@@ -223,7 +223,10 @@ generated code. If an app has several generated trees, use
 
 The runtime's version always matches leanto's, and the generated code
 checks it. The TypeScript runtime is also on npm as `@leanto/runtime`.
-Packages on crates.io, PyPI, RubyGems and Maven Central are planned.
+The Rust runtime is packaged for crates.io as `leanto-runtime` (the form
+above installs it from the repository at the tag, which the generated
+`Cargo.toml` writes; publishing to crates.io is prepared, not yet enabled).
+Packages on PyPI, RubyGems and Maven Central are planned.
 
 ### Trying the examples
 
