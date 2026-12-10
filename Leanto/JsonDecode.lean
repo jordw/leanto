@@ -5,6 +5,7 @@ import Std.Data.HashSet
 import Std.Data.TreeMap
 import Std.Data.TreeSet
 import Leanto.Json
+import Leanto.JsonApiParse
 
 /-!
 # Reading the JSON encoding back, in Lean (docs/design.md §3.5)
@@ -261,13 +262,184 @@ def decodeJsonText [DecodeJson α] (text : String) : Except String α := do
   let j ← Json.parse text |>.mapError (s!"$: not JSON: {·}")
   decodeJson j "$"
 
+/-! ## The API decoding (docs/proposals/api-json.md)
+
+`DecodeApiJson α` reads `EncodeApiJson α`'s text. It differs from `DecodeJson`
+in what is a number: `UInt8`, `UInt16`, `UInt32` (and `Nat53`/`Int53`,
+Bounded.lean) are a JSON number whose exact value is an integer in range, so
+`4`, `4.0` and `4e0` are all 4. Objects may repeat a key: the last value
+wins (`decodeApiJsonText` reads with `ApiParse.parseLast`). Everything else
+is the canonical decoder's, with the API decoders of its parts. -/
+
+class DecodeApiJson (α : Type u) where
+  /-- Decode `j`, which sits at `path` (`$`, `$.items[2]`) in the document. -/
+  decodeApiJson : Json → String → Except String α
+  /-- Whether the encoding can be `null`: an `Option` of `α` is then boxed. -/
+  nullable : Bool := false
+
+namespace DecodeApiJson
+
+open DecodeJson (fail expected describe object fieldPath enumTag tag ctorsOf)
+
+/-- The exact integer a JSON number denotes, if it is one: `4`, `4.0` and
+`4e0` are; `4.5` and `1e-400` are not. (A `JsonNumber` is
+`mantissa / 10^exponent`, so this is exact at any size.) -/
+def integerOf (n : Lean.JsonNumber) : Option Int :=
+  let d : Int := 10 ^ n.exponent
+  if n.mantissa % d == 0 then some (n.mantissa / d) else none
+
+/-- An integer in `[lo, hi]`, from a JSON number. The message names the type
+and the range, not the number: a number's text is not kept by every
+language's parser, so no error prints one. -/
+def bounded (what : String) (lo hi : Int) (j : Json) (path : String) : Except String Int :=
+  match j with
+  | .num n => match integerOf n with
+    | some v => if lo ≤ v ∧ v ≤ hi then pure v else fail path s!"expected {what}, got a number"
+    | none => fail path s!"expected {what}, got a number"
+  | _ => expected path what j
+
+def uintApi (bits : Nat) (j : Json) (path : String) : Except String Nat :=
+  (bounded s!"a UInt{bits} (an integer from 0 to {2 ^ bits - 1})" 0 (2 ^ bits - 1) j path).map Int.toNat
+
+instance : DecodeApiJson Nat := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Int := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson UInt64 := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Int8 := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Int16 := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Int32 := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Int64 := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson ISize := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Float := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Bool := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson String := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Char := ⟨fun j p => decodeJson j p, false⟩
+instance : DecodeApiJson Unit := ⟨fun j p => decodeJson j p, true⟩
+instance : DecodeApiJson UInt8 := ⟨fun j p => (uintApi 8 j p).map UInt8.ofNat, false⟩
+instance : DecodeApiJson UInt16 := ⟨fun j p => (uintApi 16 j p).map UInt16.ofNat, false⟩
+instance : DecodeApiJson UInt32 := ⟨fun j p => (uintApi 32 j p).map UInt32.ofNat, false⟩
+
+def array [DecodeApiJson α] (j : Json) (path : String) : Except String (Array α) :=
+  match j with
+  | .arr xs => xs.mapIdxM fun i x => decodeApiJson x s!"{path}[{i}]"
+  | _ => expected path "an array" j
+
+instance [DecodeApiJson α] : DecodeApiJson (List α) := ⟨fun j p => (array j p).map Array.toList, false⟩
+instance [DecodeApiJson α] : DecodeApiJson (Array α) := ⟨array, false⟩
+
+/-- Field `key` of the object `o` (at `path`), decoded the API way. -/
+def field [inst : DecodeApiJson α] (o : Json) (path key : String) : Except String α :=
+  match o.getObjVal? key with
+  | .ok v => decodeApiJson v (fieldPath path key)
+  | .error _ =>
+    if inst.nullable then decodeApiJson .null (fieldPath path key)
+    else fail path s!"missing field {EncodeJson.str key}"
+
+instance [inst : DecodeApiJson α] : DecodeApiJson (Option α) where
+  decodeApiJson j path := match j with
+    | .null => pure none
+    | _ =>
+      if inst.nullable then do
+        let o ← object j path "an object {\"some\": ...}"
+        match o.getObjVal? "some" with
+        | .ok v => some <$> decodeApiJson v (fieldPath path "some")
+        | .error _ => fail path "missing field \"some\""
+      else some <$> decodeApiJson j path
+  nullable := true
+
+instance [DecodeApiJson ε] [DecodeApiJson α] : DecodeApiJson (Except ε α) where
+  decodeApiJson j path := do
+    let o ← object j path "an object {\"ok\": ...} or {\"error\": ...}"
+    match o.getObjVal? "ok", o.getObjVal? "error" with
+    | .ok v, _ => .ok <$> decodeApiJson v (fieldPath path "ok")
+    | _, .ok e => .error <$> decodeApiJson e (fieldPath path "error")
+    | _, _ => expected path "an object {\"ok\": ...} or {\"error\": ...}" j
+
+instance {α β : Type} [DecodeApiJson α] [DecodeApiJson β] : DecodeApiJson (α × β) where
+  decodeApiJson j path := match j with
+    | .arr #[a, b] => do pure (← decodeApiJson a s!"{path}[0]", ← decodeApiJson b s!"{path}[1]")
+    | _ => expected path "an array of 2 elements" j
+
+instance {κ ν : Type} [BEq κ] [Hashable κ] [DecodeApiJson κ] [DecodeApiJson ν] : DecodeApiJson (Std.HashMap κ ν) where
+  decodeApiJson j path := do
+    let kvs : Array (κ × ν) ← array j path
+    let mut m : Std.HashMap κ ν := {}
+    for h : i in [0:kvs.size] do
+      let (k, v) := kvs[i]
+      if m.contains k then fail s!"{path}[{i}]" "duplicate key"
+      m := m.insert k v
+    return m
+
+/-- A string-keyed map is an object: each key with its value (the last of a
+repeated key, which `parseLast` already kept). -/
+instance {ν : Type} [DecodeApiJson ν] : DecodeApiJson (Std.HashMap String ν) where
+  decodeApiJson j path := match j with
+    | .obj kvs => do
+      let mut m : Std.HashMap String ν := {}
+      for (k, v) in kvs.toList do
+        m := m.insert k (← decodeApiJson v (fieldPath path k))
+      return m
+    | _ => expected path "an object" j
+
+instance [BEq α] [Hashable α] [DecodeApiJson α] : DecodeApiJson (Std.HashSet α) where
+  decodeApiJson j path := do
+    let xs : Array α ← array j path
+    let mut s : Std.HashSet α := {}
+    for h : i in [0:xs.size] do
+      if s.contains xs[i] then fail s!"{path}[{i}]" "duplicate element"
+      s := s.insert xs[i]
+    return s
+
+instance {κ ν : Type} {cmp : κ → κ → Ordering} [DecodeApiJson κ] [DecodeApiJson ν] :
+    DecodeApiJson (Std.TreeMap κ ν cmp) where
+  decodeApiJson j path := do
+    let kvs : Array (κ × ν) ← array j path
+    let mut m : Std.TreeMap κ ν cmp := {}
+    let mut prev : Option κ := none
+    for h : i in [0:kvs.size] do
+      let (k, v) := kvs[i]
+      if let some p := prev then
+        unless cmp p k == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing"
+      prev := some k
+      m := m.insert k v
+    return m
+
+instance {α : Type} {cmp : α → α → Ordering} [DecodeApiJson α] : DecodeApiJson (Std.TreeSet α cmp) where
+  decodeApiJson j path := do
+    let xs : Array α ← array j path
+    let mut s : Std.TreeSet α cmp := {}
+    let mut prev : Option α := none
+    for h : i in [0:xs.size] do
+      if let some p := prev then
+        unless cmp p xs[i] == .lt do fail s!"{path}[{i}]" "keys must be strictly increasing"
+      prev := some xs[i]
+      s := s.insert xs[i]
+    return s
+
+end DecodeApiJson
+
+export DecodeApiJson (decodeApiJson)
+
+/-- Decode API JSON text (`$` is the whole document; a repeated key takes its
+last value). -/
+def decodeApiJsonText [DecodeApiJson α] (text : String) : Except String α := do
+  let j ← ApiParse.parseLast text |>.mapError (s!"$: not JSON: {·}")
+  decodeApiJson j "$"
+
 /-! ## `deriving Leanto.DecodeJson` -/
 
 namespace DecodeJson.Deriving
 
 open Lean Elab Command Term Meta Deriving
 
-def mkBody (indVal : InductiveVal) : TermElabM Term := do
+/-- The class, method, field function and `letI` instance of the canonical
+(`api = false`) or the API decoders. -/
+def clsName (api : Bool) : Name := if api then ``DecodeApiJson else ``DecodeJson
+def methName (api : Bool) : String := if api then "decodeApiJson" else "decodeJson"
+def fieldFn (api : Bool) : Name := if api then ``DecodeApiJson.field else ``DecodeJson.field
+def mkInst (api : Bool) (f : Term) : TermElabM Term :=
+  if api then `({ decodeApiJson := $f }) else `({ decodeJson := $f })
+
+def mkBody (api : Bool) (indVal : InductiveVal) : TermElabM Term := do
   let isStruct := isStructure (← getEnv) indVal.name
   let typeStr := indVal.name.eraseMacroScopes.getString!
   let mut ctors : Array (Name × Array (Ident × Name)) := #[]
@@ -292,7 +464,7 @@ def mkBody (indVal : InductiveVal) : TermElabM Term := do
     let val ← `(@$(mkIdent ctorName):ident $args:term*)
     let mut body ← `(pure $val)
     for (a, n) in fs.reverse do
-      body ← `(Bind.bind (Leanto.DecodeJson.field o path $(quote (EncodeJson.Deriving.key n))) fun $a => $body)
+      body ← `(Bind.bind ($(mkIdent (fieldFn api)) o path $(quote (EncodeJson.Deriving.key n))) fun $a => $body)
     return body
   if isEnum then
     let mut alts := #[]
@@ -317,8 +489,8 @@ def mkBody (indVal : InductiveVal) : TermElabM Term := do
         | _ => Leanto.DecodeJson.fail path "unreachable")
 
 open TSyntax.Compat in
-def mkAuxFunctions (declName : Name) : TermElabM (Array Command) := do
-  let ctx ← mkContext ``DecodeJson "decodeJson" declName
+def mkAuxFunctions (api : Bool) (declName : Name) : TermElabM (Array Command) := do
+  let ctx ← mkContext (clsName api) (methName api) declName
   let recursive := ctx.usePartial || ctx.typeInfos.size > 1 || ctx.typeInfos.any (fun iv => iv.isRec || iv.isNested)
   let mut fns := #[]
   let mut insts := #[]
@@ -326,25 +498,25 @@ def mkAuxFunctions (declName : Name) : TermElabM (Array Command) := do
     let indVal := ctx.typeInfos[i]!
     let auxFun := mkIdent ctx.auxFunNames[i]!
     let argNames ← mkInductArgNames indVal
-    let binders := (← mkImplicitBinders argNames) ++ (← mkInstImplicitBinders ``DecodeJson indVal argNames)
+    let binders := (← mkImplicitBinders argNames) ++ (← mkInstImplicitBinders (clsName api) indVal argNames)
     let indType ← mkInductiveApp indVal argNames
-    let mut body ← mkBody indVal
+    let mut body ← mkBody api indVal
     -- the block's own decoders as local instances (a nested type's
     -- `List T` needs `DecodeJson T` while `T`'s is being defined)
     for (iv, f) in ctx.typeInfos.zip ctx.auxFunNames do
       if recursive && iv.numParams == 0 then
-        body ← `(letI _localinst : Leanto.DecodeJson $(mkIdent iv.name) := { decodeJson := $(mkIdent f) }; $body)
+        body ← `(letI _localinst : $(mkIdent (clsName api)) $(mkIdent iv.name) := $(← mkInst api (mkIdent f)); $body)
     fns := fns.push (← if recursive then
         `(partial def $auxFun:ident $binders:bracketedBinder* (j : Lean.Json) (path : String) : Except String $indType := $body:term)
       else `(def $auxFun:ident $binders:bracketedBinder* (j : Lean.Json) (path : String) : Except String $indType := $body:term))
     let instName := if i == 0 then ctx.instName else
-      Name.mkSimple s!"instDecodeJson{indVal.name.eraseMacroScopes.getString!}"
+      Name.mkSimple s!"instDecode{if api then "Api" else ""}Json{indVal.name.eraseMacroScopes.getString!}"
     insts := insts.push (← `(instance $(mkIdent instName):ident $binders:implicitBinder* :
-      Leanto.DecodeJson $indType := { decodeJson := $auxFun }))
+      $(mkIdent (clsName api)) $indType := $(← mkInst api auxFun)))
   let group ← if fns.size == 1 then pure fns[0]! else `(mutual $fns:command* end)
   return #[group] ++ insts
 
-def handler (declNames : Array Name) : CommandElabM Bool := do
+def handler (api : Bool) (declNames : Array Name) : CommandElabM Bool := do
   if declNames.size > 0 && (← declNames.allM isInductive) then
     let mut done : NameSet := {}
     for n in declNames do
@@ -353,11 +525,12 @@ def handler (declNames : Array Name) : CommandElabM Bool := do
         let some (.inductInfo iv) := (← getEnv).find? n | return [n]
         return iv.all
       done := all.foldl (·.insert ·) done
-      for cmd in ← liftTermElabM (mkAuxFunctions n) do elabCommand cmd
+      for cmd in ← liftTermElabM (mkAuxFunctions api n) do elabCommand cmd
     return true
   return false
 
-initialize registerDerivingHandler ``DecodeJson handler
+initialize registerDerivingHandler ``DecodeJson (handler false)
+initialize registerDerivingHandler ``DecodeApiJson (handler true)
 
 end DecodeJson.Deriving
 

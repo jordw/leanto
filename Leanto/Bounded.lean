@@ -222,4 +222,21 @@ instance : DecodeJson Int53 where
       else DecodeJson.expected path "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)" j
     | _ => DecodeJson.expected path "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)" j
 
+/- The API encoding (docs/proposals/api-json.md): the same numbers, decoded
+the API way (an exact integer in range; `4.0` is 4). -/
+instance : EncodeApiJson Nat53 := ⟨fun n => toString n.val, false⟩
+instance : EncodeApiJson Int53 := ⟨fun n => toString n.val, false⟩
+
+instance : DecodeApiJson Nat53 where
+  decodeApiJson j path := do
+    let v ← DecodeApiJson.bounded "a Nat53 (an integer from 0 to 2^53 - 1)" 0 (max53 : Nat) j path
+    let n := v.toNat
+    if h : n ≤ max53 then pure ⟨n, h⟩
+    else DecodeJson.fail path "expected a Nat53 (an integer from 0 to 2^53 - 1), got a number"
+instance : DecodeApiJson Int53 where
+  decodeApiJson j path := do
+    let v ← DecodeApiJson.bounded "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)" (-(max53 : Int)) (max53 : Int) j path
+    if h : v.natAbs ≤ max53 then pure ⟨v, h⟩
+    else DecodeJson.fail path "expected an Int53 (an integer from -(2^53 - 1) to 2^53 - 1), got a number"
+
 end Leanto
