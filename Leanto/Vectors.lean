@@ -64,6 +64,68 @@ def genUInt16 : Gen UInt16 := do return (← next).toUInt16
 def genUInt32 : Gen UInt32 := do return (← next).toUInt32
 def genUInt64 : Gen UInt64 := next
 
+/-- `IntN` (N = `bits`): a quarter each a small value (within ±16), a bound or
+its neighbour (min, min+1, max-1, max), a uniform value over the range, and
+(the rest of the quarters) the uniform draw again: the bounds are the cases a
+decoder gets wrong, so they are drawn on purpose. The result is in range. -/
+def genIntN (bits : Nat) : Gen Int := do
+  let lo : Int := -((2 : Int) ^ (bits - 1))
+  let hi : Int := (2 : Int) ^ (bits - 1) - 1
+  match (← below 4) with
+  | 0 => return ((← below 33 : Nat) : Int) - 16
+  | 1 =>
+    match (← below 4) with
+    | 0 => return lo
+    | 1 => return lo + 1
+    | 2 => return hi - 1
+    | _ => return hi
+  | _ =>
+    let x : Int := ((← next).toNat % 2 ^ bits : Nat)
+    return if x ≥ (2 : Int) ^ (bits - 1) then x - (2 : Int) ^ bits else x
+
+def genInt8 : Gen Int8 := do return Int8.ofInt (← genIntN 8)
+def genInt16 : Gen Int16 := do return Int16.ofInt (← genIntN 16)
+def genInt32 : Gen Int32 := do return Int32.ofInt (← genIntN 32)
+def genInt64 : Gen Int64 := do return Int64.ofInt (← genIntN 64)
+
+/-- A `Char`: ASCII, the BMP below the surrogates, the code points above the
+BMP (astral, 4 bytes in UTF-8), or a boundary scalar value. Never a surrogate
+(Lean has no such `Char`): `Char.ofNat` of a non-surrogate is the character. -/
+def genChar : Gen Char := do
+  let n : Nat ← match (← below 4) with
+    | 0 => below 128
+    | 1 => (128 + ·) <$> below (0xD800 - 128)
+    | 2 => (0x10000 + ·) <$> below (0x110000 - 0x10000)
+    | _ => do
+      let boundary : Array Nat := #[0, 0x7F, 0xD7FF, 0xE000, 0x10FFFF]
+      pure boundary[← below boundary.size]!
+  return Char.ofNat n
+
+/-- The NaN a draw gives: Lean's canonical NaN (positive, no payload), which
+the codec format's decoders also produce. -/
+def canonicalNaN : Float := Float.ofBits 0x7ff8000000000000
+
+def canonical (f : Float) : Float := if f.isNaN then canonicalNaN else f
+
+/-- A `Float`: a third each a special value (signed zeros, ±1, ±0.5, ±∞,
+NaN, the largest finite values, the least subnormal, the least normal), a
+finite value (a `Nat` scaled by a power of two, either sign), or uniform bits
+(every bit pattern, NaN canonicalised). -/
+def genFloat : Gen Float := do
+  let specials : Array Float := #[0.0, -0.0, 1.0, -1.0, 0.5, -0.5,
+    1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, Float.ofBits 0x7FEFFFFFFFFFFFFF,
+    Float.ofBits 0xFFEFFFFFFFFFFFFF, Float.ofBits 1,
+    Float.ofBits 0x0010000000000000, Float.ofBits 0x8010000000000000]
+  let f : Float ← match (← below 3) with
+    | 0 => pure specials[← below specials.size]!
+    | 1 => do
+      let m := (← genNat).toFloat
+      let e : Int := ((← below 2000 : Nat) : Int) - 1000
+      let s : Float := if (← genBool) then -1.0 else 1.0
+      pure (s * Float.scaleB m e)
+    | _ => Float.ofBits <$> next
+  return canonical f
+
 /-- The characters strings are drawn from: ASCII, a digit, a space, the JSON
 escapes, and code points beyond ASCII (2, 3 and 4 bytes in UTF-8). -/
 def alphabet : Array Char :=

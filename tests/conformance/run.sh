@@ -9,11 +9,13 @@
 #      settings of tests/ts/tsconfig.json;
 #   3. negative control: one expected value changed in a copy makes the
 #      replay fail, and names that function;
-#   4. refusal: a module with functions the generator cannot draw from (char,
-#      Int64, Float: Examples.Money) is refused with reasons, exits 1, and
-#      writes nothing;
+#   4. refusal: a module with functions the generator cannot draw from
+#      (refined fields: Fixtures.Refined) is refused with reasons, exits 1,
+#      and writes nothing; --skip-refused writes the rest;
 #   5. invariants: Fixtures.Refined's Pos and Range (proof fields) are drawn
-#      with their proofs, and the replay decodes them.
+#      with their proofs, and the replay decodes them;
+#   6. scalars: Examples.Money's Char, Int64 and Float functions are drawn
+#      (Float specials included) and replayed.
 set -eu
 tmp="$1"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -78,22 +80,30 @@ grep -q "draws version 2, this test replays 1" "$d/dist.out" || { cat "$d/dist.o
 echo "header: a file of another draw version is refused by the replay, with the version named"
 
 # the refusal: nothing is written, and each refused function has its reason
-if leanto vectors Examples.Money --out "$d/money" 2> "$d/money.err"; then
-  echo "refusal: Examples.Money was not refused"; exit 1
+# (Fixtures.Refined: refined fields, Fin and Vector bounds, unions)
+if leanto vectors Fixtures.Refined --out "$d/refined" 2> "$d/refined.err"; then
+  echo "refusal: Fixtures.Refined was not refused"; exit 1
 fi
-[ ! -e "$d/money" ] || { echo "refusal: a refused run wrote its output"; exit 1; }
-grep -q '`Char` is not generated yet' "$d/money.err" \
-  || { cat "$d/money.err"; echo "refusal: no reason for a Char parameter"; exit 1; }
-echo "refusal: $(grep -c "not generated" "$d/money.err") functions of Examples.Money refused, nothing written"
+[ ! -e "$d/refined" ] || { echo "refusal: a refused run wrote its output"; exit 1; }
+grep -q 'has a refinement' "$d/refined.err" \
+  || { cat "$d/refined.err"; echo "refusal: no reason for a refined field"; exit 1; }
+echo "refusal: $(grep -c "not generated" "$d/refined.err") functions of Fixtures.Refined refused, nothing written"
 # --skip-refused writes the functions that can be drawn from and still exits 1;
 # --allow-partial makes that exit 0
-if leanto vectors Examples.Money --out "$d/money-skip" --skip-refused > "$d/money-skip.out" 2>&1; then
+if leanto vectors Fixtures.Refined --out "$d/refined-skip" --skip-refused > "$d/refined-skip.out" 2>&1; then
   echo "skip: --skip-refused exited 0 without --allow-partial"; exit 1
 fi
-grep -q '"fn":"Examples.Money.format"' "$d/money-skip/Examples.Money.jsonl" || { echo "skip: format not written"; exit 1; }
-leanto vectors Examples.Money --out "$d/money-partial" --skip-refused --allow-partial > /dev/null 2>&1 \
+grep -q '"fn":"Fixtures.Refined.posFact"' "$d/refined-skip/Fixtures.Refined.jsonl" || { echo "skip: posFact not written"; exit 1; }
+leanto vectors Fixtures.Refined --out "$d/refined-partial" --skip-refused --allow-partial > /dev/null 2>&1 \
   || { echo "skip: --allow-partial did not exit 0"; exit 1; }
 echo "skip: --skip-refused writes the rest and exits 1; --allow-partial exits 0"
+
+# scalars: every function of Examples.Money is drawn and replayed (Char, Int64, Float among them)
+leanto gen Examples.Money --to ts --out "$d/money-gen" > /dev/null
+leanto vectors Examples.Money --seed 1 --count 200 --out "$d/money" --ts "$d/money-gen" > /dev/null
+node --test "$d/money/Examples.Money.test.ts" > "$d/money.out" 2>&1 \
+  || { grep "✖" "$d/money.out"; echo "scalars: the replay of Examples.Money failed"; exit 1; }
+echo "scalars: Examples.Money's Char, IntN and Float functions replayed ($(grep -c "^✔ Examples.Money" "$d/money.out") functions)"
 # invariants: Fixtures.Refined's Pos and Range are drawn with their proofs
 # (the draws satisfy the invariant, and the TypeScript replay decodes them)
 leanto gen Fixtures.Refined --to ts --out "$d/refgen" > /dev/null 2> "$d/refgen.err" || true

@@ -89,9 +89,9 @@ Draws, by type. All come from the stream, in a fixed order.
 | `Int` | a `Nat` draw, negated half the time |
 | `Bool` | a fair coin |
 | `UIntN` (8–64) | the low N bits of a 64-bit draw |
-| `Int8`..`Int64` | a quarter each: small values (within ±16, clamped to range), the two bounds and their neighbours (min, min+1, max-1, max), and a uniform draw over the range |
-| `Char` | a quarter each: ASCII, the Latin-1 and BMP letters, the astral range (emoji, 4 bytes), and the boundary scalar values (0, `0x7F`, `0xD7FF`, `0xE000`, `0x10FFFF`); never a surrogate (Lean has no such `Char`) |
-| `Float` | a third each: a special (`±0.0`, `±1.0`, `±0.5`, `±Inf`, NaN, `±max`, the least subnormal, `±min` normal); a finite draw (a `Nat` scaled by a power of two, signed); or uniform random bits through `Float.ofBits`, which gives every bit pattern, NaN payloads canonicalised as Lean does |
+| `Int8`..`Int64` | a quarter small (within ±16), a quarter bounds and their neighbours (min, min+1, max-1, max), a half uniform over the range (two's complement of the low N bits) |
+| `Char` | a quarter each: ASCII; the BMP below the surrogates (Latin-1 and beyond); the astral range (emoji, 4 bytes); and one of the boundary scalar values (0, `0x7F`, `0xD7FF`, `0xE000`, `0x10FFFF`). Never a surrogate (Lean has no such `Char`) |
+| `Float` | a third each: a special (`±0.0`, `±1.0`, `±0.5`, `±Inf`, NaN, `±max`, the least subnormal, `±min` normal); a finite draw (a `Nat` scaled by a power of two, signed); or uniform random bits through `Float.ofBits`, which gives every bit pattern. Every NaN an argument draw gives is Lean's canonical NaN (`0x7ff8000000000000`), the bits the decoders produce |
 | `String` | 0–12 code points from a fixed alphabet: letters, digits, space, the JSON escapes (`"`, `\`, tab, newline), `é`, `ß`, `日`, `😀`, DEL, U+0001 |
 | `List α`, `Array α` | length 0–8; one time in eight, 0–24 |
 | `Option α` | `none` one time in four |
@@ -100,7 +100,9 @@ Draws, by type. All come from the stream, in a fixed order.
 | union `U` (slice 2, later step) | a uniform choice among its constructors, then each field in order |
 
 The `Float` special values are drawn deliberately because the codec format
-pins them: `-0.0` keeps its sign, `±Inf` and subnormals keep their bits, and a
+pins them (the replay runs on the host's platform: the bits of a NaN a function
+*computes* are the platform's, and Lean's `encodeJson` writes them as they are;
+this is not verified on x86, where the default NaN has its sign bit set): `-0.0` keeps its sign, `±Inf` and subnormals keep their bits, and a
 NaN is Lean's one canonical NaN (`0x7ff8000000000000`), which the decoders
 canonicalise too. So a replay tests the bits, not only the numbers.
 

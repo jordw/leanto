@@ -9,9 +9,11 @@ first reason found, with the parameter), or nothing. `Plan.program` writes
 the Lean program that draws the vectors and prints them (Leanto/Vectors.lean
 has the generators; Leanto/Cli.lean runs the program with `lean --run`).
 
-Slice 1 (proposals/vectors.md, "Refusals"): `Nat`, `Int`, `Bool`, `String`,
-`UInt8`..`UInt64`, `List`, `Array`, `Option`, enumerations, and structures
-of those, without type parameters, refinements, invariants or recursion.
+Slices 1 and 2 (proposals/vectors.md, "Refusals"): `Nat`, `Int`, `Bool`,
+`String`, `Char`, `UInt8`..`UInt64`, `Int8`..`Int64`, `Float`, `List`, `Array`,
+`Option`, enumerations, and structures of those, without type parameters,
+refined fields or recursion. A structure with invariants is drawn with its
+proofs, as a parameter or result of an exported function. Unions: not yet.
 -/
 
 open Lean (Name)
@@ -95,9 +97,11 @@ def invariantRefusal (fs : List Field) (invs : Array Invariant) : Option String 
 type with invariants is generated as `Option`, see `genDecl`); inside another
 type it is refused. -/
 partial def tyRefusal (d : Decls) (top : Bool) : Ty → Option String
-  | .nat | .int | .bool | .string => none
+  | .nat | .int | .bool | .string | .char | .float => none
   | .uint b => if [8, 16, 32, 64].contains b then none
     else some s!"UInt{b} is not generated yet"
+  | .sint b => if [8, 16, 32, 64].contains b then none
+    else some s!"Int{b} is not generated yet"
   | .list t | .array t | .option t => tyRefusal d false t
   | .named n [] => declRefusal d top n
   | .named n _ => some s!"`{n}` has type arguments (generic types are not generated yet)"
@@ -183,6 +187,12 @@ partial def genExpr : Ty → String
   | .uint 16 => "Leanto.Vectors.genUInt16"
   | .uint 32 => "Leanto.Vectors.genUInt32"
   | .uint _ => "Leanto.Vectors.genUInt64"
+  | .sint 8 => "Leanto.Vectors.genInt8"
+  | .sint 16 => "Leanto.Vectors.genInt16"
+  | .sint 32 => "Leanto.Vectors.genInt32"
+  | .sint _ => "Leanto.Vectors.genInt64"
+  | .char => "Leanto.Vectors.genChar"
+  | .float => "Leanto.Vectors.genFloat"
   | .list t => s!"(Leanto.Vectors.genList {genExpr t})"
   | .array t => s!"(Leanto.Vectors.genArray {genExpr t})"
   | .option t => s!"(Leanto.Vectors.genOption {genExpr t})"
