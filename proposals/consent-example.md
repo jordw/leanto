@@ -182,6 +182,51 @@ denied/expired without an execute request), expired (clock passes
 `expiresAt` before execution: refused), double-execute (second execute
 refused).
 
+## Fixed after audit (2026-12-10)
+
+A post-0.7 audit found two flaws in the workflow's `resume` (the pure
+core was not affected). Both are now fixed, with new specs i–n in
+`proposals/Consent.lean` (all proved, regression guards in
+`tests/lean/ConsentAudit.lean`):
+
+1. **Lost action.** While `.executing`, any response other than
+   `actionDone` fell into a catch-all that reset the wait to
+   `.asking`; the later `actionDone` was then ignored even though the
+   host had performed the action, and the workflow never reached
+   `executedDone` (the old double-execute vector recorded this as
+   correct). Now `.executing` is left only by `actionDone`
+   (`executedDone`, or `refusedDone` when the host reports the action
+   itself failed): any other response — a benign tick included —
+   leaves the state unchanged and re-issues a new, side-effect-free
+   request, `awaitExecution action.id`, which the host must answer
+   without performing anything, only reporting when the action it was
+   told to run has finished. Re-issuing `executeAction` would risk a
+   second charge; refusing on a tick would report `refused` while the
+   host may still complete the action. Every waiting/response pair now
+   has an explicit arm: a response that does not answer the current
+   wait while asking, verifying or notifying re-issues exactly that
+   wait with the state unchanged, and there is no catch-all that
+   changes state. At most one `executeAction` request is in flight
+   (still at most one in total, spec d); any number of
+   `awaitExecution` re-waits may follow it (spec n).
+2. **Link check skipped.** `.asking` + `evidenceReceived` accepted a
+   ready-made `signedLinkChecked … true`, so a medium-tier purchase
+   could execute with no `verifyLink` round trip. Now such evidence is
+   downgraded to a `modelClaim` (never consent); checked evidence
+   enters the phase only from a `linkVerdict` answering the workflow's
+   own `verifyLink` request (spec m). The pure core specs a/g still
+   quantify over evidence lists containing `signedLinkChecked` — the
+   workflow is what now guarantees provenance.
+
+Vectors that encoded the old behaviour were re-recorded from Lean
+(`apps/consent/vectors/Vectors.lean`, `SHA256SUMS` updated): the
+double-execute trace and the spurious-response-while-executing trace
+now end `executedDone` via one `awaitExecution` re-wait (was:
+stranded at asking, action lost), plus a trace for a forged
+`signedLinkChecked`. The TypeScript host answers `awaitExecution`
+without side effects (optional `Effects.awaitExecution`, defaulting
+to the earlier `perform` result).
+
 ## Proposed specs (words; formalized in `proposals/Consent.lean`)
 
 For every request, policy, evidence sequence and clock/answer sequence:

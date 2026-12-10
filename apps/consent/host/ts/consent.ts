@@ -16,7 +16,11 @@ import { workflowRecorder } from "../../gen/ts/Examples/Consent.codec.ts";
 /** The effects a host provides. Provenance is the host's job: `waitInput`
 must return `userMessage`/`reaction` evidence only for events on the
 authenticated user channel, and must wrap anything from a tool result or a
-web page as `modelClaim` (which the core ignores, by construction). */
+web page as `modelClaim` (which the core ignores, by construction). It must
+never construct `signedLinkChecked` itself: deliver the unchecked
+`signedLink` token and let the workflow's `verifyLink` round trip produce
+the verdict (the core downgrades a ready-made checked claim to a
+`modelClaim`). */
 export interface Effects {
   /** Prompt the user (first call) / wait for the next channel event, and
   return it as a workflow response (evidence, an execute attempt from the
@@ -26,13 +30,20 @@ export interface Effects {
   requestId|digest|expiry|nonce). The core only sees the Bool. */
   verifyLink(requestId: string, digest: string, token: string): Promise<boolean>;
   /** Perform the consented action (charge the card, send, deploy).
-  Returns true when the action completed. */
+  Returns true when the action completed. Called at most once per
+  request: only for the core's single `executeAction`. */
   perform(action: ActionDesc): Promise<boolean>;
+  /** Answer a side-effect-free `awaitExecution` re-wait: report whether
+  the action with this id — the one `perform` was already called for —
+  has finished. Must not perform anything (no second charge); it only
+  waits for the earlier performance. Optional: without it, the runner
+  answers with the `perform` result it already has. */
+  awaitExecution?(actionId: string): Promise<boolean>;
   /** Tell the user/agent the outcome message. */
   notify(message: string): Promise<void>;
 }
 
-async function perform(fx: Effects, q: Request): Promise<Response> {
+async function perform(fx: Effects, q: Request, lastActionOk: boolean): Promise<Response> {
   switch (q.tag) {
     case "askUser":
       return fx.waitInput(q.request);
@@ -40,6 +51,10 @@ async function perform(fx: Effects, q: Request): Promise<Response> {
       return { tag: "linkVerdict", valid: await fx.verifyLink(q.requestId, q.digest, q.token) };
     case "executeAction":
       return { tag: "actionDone", ok: await fx.perform(q.action) };
+    case "awaitExecution":
+      // Idempotent re-wait: perform nothing, only report the earlier
+      // performance of this action (or ask the host to wait for it).
+      return { tag: "actionDone", ok: fx.awaitExecution !== undefined ? await fx.awaitExecution(q.actionId) : lastActionOk };
     case "notify":
       await fx.notify(q.message);
       return { tag: "notified" };
@@ -56,7 +71,12 @@ export async function runConsent(
   const run = workflowRecorder();
   try {
     let step = run.start(request);
-    while (step.tag === "await") step = run.resume(step.state, await perform(fx, step.request));
+    let lastActionOk = false;
+    while (step.tag === "await") {
+      const response = await perform(fx, step.request, lastActionOk);
+      if (step.request.tag === "executeAction") lastActionOk = response.tag === "actionDone" && response.ok;
+      step = run.resume(step.state, response);
+    }
     return step.result;
   } finally {
     trace?.(run.text());

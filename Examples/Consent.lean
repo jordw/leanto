@@ -306,8 +306,19 @@ def runEvidence (r : ConsentRequest) (es : List Evidence) : Phase :=
   | askUser (request : ConsentRequest)
   /-- Verify a signed-link token in the host (crypto lives there). -/
   | verifyLink (requestId : String) (digest : String) (token : String)
-  /-- Perform the consented action (for a purchase: charge). -/
+  /-- Perform the consented action (for a purchase: charge). Issued at
+  most once per request. -/
   | executeAction (action : ActionDesc)
+  /-- Wait, side-effect-free and idempotent, for an action already
+  issued with `executeAction` to finish: the host must not perform
+  anything for this request — it only answers `actionDone` when the
+  named action (by id) that it was told to run has finished. The
+  workflow re-issues it whenever a response that does not answer the
+  action (a tick, a stray channel event) arrives while executing, so
+  such responses neither abort the workflow nor risk a second
+  performance. Any number of these may follow the one
+  `executeAction`. -/
+  | awaitExecution (actionId : String)
   /-- Tell the user/agent the outcome, then the workflow ends. -/
   | notify (message : String)
   deriving Repr, BEq, Inhabited, EncodeJson, DecodeJson
@@ -315,7 +326,14 @@ def runEvidence (r : ConsentRequest) (es : List Evidence) : Phase :=
 /-- What the host answers. `evidenceReceived` carries channel events
 (user messages, reactions, unchecked link tokens gratuitously wrapped
 as `modelClaim` when they come from tools/pages, and execute attempts);
-`linkVerdict`/`actionDone` answer the workflow's own requests. -/
+`linkVerdict`/`actionDone` answer the workflow's own requests.
+
+A `signedLinkChecked` inside `evidenceReceived` is *not* a verdict: it
+is a ready-made claim from whoever delivered the evidence, so `resume`
+downgrades it to a `modelClaim`. Checked evidence enters the phase
+only from `linkVerdict`, answering this workflow's own `verifyLink`
+request while `.verifying` that exact token (spec m in
+`proposals/Consent.lean`). -/
 @[leanto] inductive Response where
   | evidenceReceived (ev : Evidence)
   | executeRequested (action : ActionDesc) (now : Nat)
@@ -352,6 +370,11 @@ def Request.isExecute : Request → Bool
   | .executeAction _ => true
   | _ => false
 
+/-- A side-effect-free `awaitExecution` re-wait (for specs and proofs). -/
+def Request.isAwaitExecution : Request → Bool
+  | .awaitExecution _ => true
+  | _ => false
+
 def outcomeMessage (r : ConsentRequest) (o : Outcome) : String :=
   match o with
   | .executedDone _ => s!"Executed {r.action.kind} {r.action.id} for {r.agentId}."
@@ -374,10 +397,29 @@ def afterInput (s : State) (ph : Phase) : Step State Request Outcome :=
 @[leanto] def start (r : ConsentRequest) : Step State Request Outcome :=
   .await { request := r, phase := .pending [], waiting := .asking } (.askUser r)
 
+/-- The workflow. Every waiting/response pair has an explicit arm; there
+is no catch-all that changes state (specs i–m):
+
+* a response that does not answer the current wait while asking,
+  verifying or notifying re-issues exactly that wait, state unchanged;
+* while executing, only `actionDone` leaves the state, completing the
+  action (`executedDone`, or `refusedDone` when the host reports the
+  action failed). Any other response — a tick, a stray channel event —
+  leaves the state unchanged and re-issues the side-effect-free
+  `awaitExecution` wait for this action: never `executeAction` again
+  (which would ask the host to perform a non-idempotent action a
+  second time, a second charge), and never a refusal (a benign tick
+  must not abort a charge the host may still complete, nor drop back
+  to asking and lose the later `actionDone`);
+* a `signedLinkChecked` arriving as `evidenceReceived` is downgraded
+  to a `modelClaim` (unverified), never folded in as checked evidence. -/
 @[leanto] def resume (s : State) (resp : Response) : Step State Request Outcome :=
   match s.waiting, resp with
   | .asking, .evidenceReceived (.signedLink rid dig tok) =>
     .await { s with waiting := .verifying (.signedLink rid dig tok) } (.verifyLink rid dig tok)
+  | .asking, .evidenceReceived (.signedLinkChecked _ _ _) =>
+    afterInput s (applyEvidence s.request s.phase
+      (.modelClaim "unverified signedLinkChecked evidence"))
   | .asking, .evidenceReceived ev => afterInput s (applyEvidence s.request s.phase ev)
   | .asking, .tick now => afterInput s (stepPhase s.request s.phase (.tick now)).1
   | .asking, .executeRequested act now =>
@@ -389,16 +431,22 @@ def afterInput (s : State) (ph : Phase) : Step State Request Outcome :=
        | .expired => finish { s with phase := res.1 } .expiredDone
        | .denied w => finish { s with phase := res.1 } (.deniedDone w)
        | _ => .await { s with phase := res.1, waiting := .asking } (.askUser s.request))
+  | .asking, _ => .await s (.askUser s.request)
   | .verifying ev, .linkVerdict valid =>
     let checked := match ev with
       | .signedLink rid dig _ => Evidence.signedLinkChecked rid dig valid
       | other => other
     afterInput s (applyEvidence s.request s.phase checked)
+  | .verifying (.signedLink rid dig tok), _ =>
+    .await s (.verifyLink rid dig tok)
+  | .verifying _, _ =>
+    finish s (.refusedDone "unexpected response while verifying")
   | .executing, .actionDone ok =>
     if ok then finish s (.executedDone s.request.action)
     else finish s (.refusedDone "the host reported the action failed")
+  | .executing, _ => .await s (.awaitExecution s.request.action.id)
   | .notifying o, .notified => .done o
-  | _, _ => .await { s with waiting := .asking } (.askUser s.request)
+  | .notifying o, _ => .await s (.notify (outcomeMessage s.request o))
 
 /-- The workflow, for Lean (vectors, proofs, `leanto replay`) and the
  generated trace recorder. -/

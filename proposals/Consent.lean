@@ -45,6 +45,49 @@ h. **Filter invariance.** Removing every `modelClaim` from anywhere in
    the evidence list never changes the decision. (The pure decision is
    also order-invariant — every predicate is an `any` over the list —
    but a workflow grant latches: a negation after grant does not revoke.)
+i. **No lost action (fixed after audit).** `.executing` is left only by
+   `actionDone`, answered with the outcome `finish` (`executedDone`,
+   or `refusedDone` when the host reports the action failed). Any
+   other response while executing — a tick, a stray channel event —
+   changes nothing: the state is unchanged and the workflow re-issues
+   a *side-effect-free* wait, `awaitExecution action.id`, never
+   `executeAction` again. (`awaitExecution` is idempotent by
+   contract: the host must not perform anything for it, only answer
+   `actionDone` when the action it was originally told to run has
+   finished.) Re-issuing `executeAction` itself would risk a second
+   charge; ending the workflow on a benign tick would report
+   `refused` while the host may still complete the action — the same
+   wrong-outcome class as the original silent reset to `.asking`,
+   which lost the later `actionDone`. Consequently no step after an
+   executed phase is ever back at `.asking` (spec l), there is at
+   most one `executeAction` request in flight (spec d/n: at most one
+   in total), and any number of `awaitExecution` re-issues may follow
+   that one request (spec n).
+j. **Every mismatched response has an explicit arm.** A response that
+   does not answer the current wait, while `.asking`, `.verifying` a
+   signed link, or `.notifying`, re-issues exactly that wait with the
+   state unchanged (spec k). There is no catch-all arm that changes
+   state.
+k. (see j).
+l. **No asking after execute.** Once a step's phase is `executed`, its
+   waiting is `.executing` or `.notifying`, never `.asking`.
+m. **A verified link comes only from the workflow's own round trip.**
+   A `signedLinkChecked … true` arriving as `evidenceReceived` is a
+   ready-made claim, not a verdict: the workflow downgrades it to a
+   `modelClaim` (never consent), so a medium/high purchase cannot
+   execute on forged checked evidence. Only a `linkVerdict` answering
+   the workflow's own `verifyLink` request (state `.verifying` a
+   `signedLink`) can put a `signedLinkChecked` into the phase evidence.
+   Spec (o): with no `linkVerdict true` anywhere in the run's responses,
+   a medium/high (not low) request issues no `executeAction` at all.
+   (The pure core specs a/g still quantify over evidence lists that may
+   contain `signedLinkChecked`; the *workflow* is what now guarantees
+   such evidence can only enter via its own verdict.)
+n. **One `executeAction`, many `awaitExecution`.** A run issues at most
+   one `executeAction` request in total (spec d), and every
+   `awaitExecution` step carries the executed phase, is waiting
+   `.executing`, is for this request's action id, and belongs to this
+   request — the side-effect-free re-waits after that one request.
 -/
 
 namespace Examples.Consent.Spec
@@ -136,5 +179,81 @@ def filterInvariance : Prop :=
   ∀ (p : Policy) (a : ActionDesc) (es : List Evidence),
     decideConsent p a es =
       decideConsent p a (es.filter (fun e => !e.isModelClaim))
+
+/-- (i) While `.executing`, only `actionDone` leaves the state (to
+`finish`: `executedDone`, or `refusedDone` if the host reports the
+action failed). Any other response — a tick or any benign channel
+event — leaves the state unchanged and re-issues the side-effect-free
+`awaitExecution` wait for this action, never `executeAction` again
+(which would risk a second charge) and never a refusal (the host may
+still complete the action). -/
+def executingSpuriousIgnored : Prop :=
+  ∀ (s : State) (resp : Response),
+    s.waiting = .executing → (∀ ok, resp ≠ .actionDone ok) →
+      resume s resp = .await s (.awaitExecution s.request.action.id)
+
+/-- (j/k) A response that does not answer the current wait re-issues
+exactly that wait, state unchanged: `askUser` while asking,
+`verifyLink` (same token) while verifying, `notify` (same outcome)
+while notifying. No catch-all changes state. -/
+def mismatchedResponsesKeepWaiting : Prop :=
+  (∀ (s : State) (v : Bool), s.waiting = .asking →
+    resume s (.linkVerdict v) = .await s (.askUser s.request)) ∧
+  (∀ (s : State) (ok : Bool), s.waiting = .asking →
+    resume s (.actionDone ok) = .await s (.askUser s.request)) ∧
+  (∀ (s : State), s.waiting = .asking →
+    resume s .notified = .await s (.askUser s.request)) ∧
+  (∀ (s : State) (rid dig tok : String) (resp : Response),
+    s.waiting = .verifying (.signedLink rid dig tok) →
+    (∀ v, resp ≠ .linkVerdict v) →
+    resume s resp = .await s (.verifyLink rid dig tok)) ∧
+  (∀ (s : State) (o : Outcome) (resp : Response),
+    s.waiting = .notifying o → resp ≠ .notified →
+    resume s resp = .await s (.notify (outcomeMessage s.request o)))
+
+/-- (l) Once the phase is `executed`, the workflow never goes back to
+asking: the waiting there is `.executing` or `.notifying`. (This is
+what the old catch-all broke: a spurious response while executing
+returned to `.asking` with phase `executed`, losing the action.) -/
+def noAskingAfterExecute : Prop :=
+  ∀ (input : ConsentRequest) (responses : List Response) (st : State) (q : Request),
+    Step.await st q ∈ workflow.steps input responses →
+      (∃ es, st.phase = .executed es) → st.waiting ≠ .asking
+
+/-- (m, one step) A ready-made `signedLinkChecked` delivered as
+`evidenceReceived` while asking is downgraded to a model claim —
+never folded into the phase as checked evidence, whatever its `valid`
+field says. Only a `linkVerdict` answering the workflow's own
+`verifyLink` request can produce checked evidence. -/
+def forgedCheckedDowngraded : Prop :=
+  ∀ (s : State) (rid dig : String) (valid : Bool),
+    s.waiting = .asking →
+      resume s (.evidenceReceived (.signedLinkChecked rid dig valid)) =
+        afterInput s (applyEvidence s.request s.phase
+          (.modelClaim "unverified signedLinkChecked evidence"))
+
+/-- (m, workflow) With no `linkVerdict true` anywhere in the run's
+responses, a request whose tier is not low (medium/high both require
+a valid signed link) issues no `executeAction` at all — in particular
+not on a forged `signedLinkChecked … true` evidence item. -/
+def signedLinkNeedsVerdict : Prop :=
+  ∀ (input : ConsentRequest) (responses : List Response),
+    (.linkVerdict true) ∉ responses →
+    tierOf input.policy input.action ≠ .low →
+    ∀ (st : State) (a : ActionDesc),
+      Step.await st (.executeAction a) ∈ workflow.steps input responses →
+        False
+
+/-- (n) Exactly the one `executeAction` (at most one in total, spec d),
+and any number of side-effect-free `awaitExecution` re-waits after it:
+every `awaitExecution` step belongs to this request, carries the
+executed phase, waits `.executing`, and names this action's id. -/
+def oneExecuteActionManyAwaits : Prop :=
+  (∀ (input : ConsentRequest) (responses : List Response),
+    ((workflow.requests input responses).filter Request.isExecute).length ≤ 1) ∧
+  (∀ (input : ConsentRequest) (responses : List Response) (st : State) (aid : String),
+    Step.await st (.awaitExecution aid) ∈ workflow.steps input responses →
+      st.request = input ∧ (∃ es, st.phase = .executed es) ∧
+        st.waiting = .executing ∧ aid = input.action.id)
 
 end Examples.Consent.Spec

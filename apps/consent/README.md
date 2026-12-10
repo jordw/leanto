@@ -13,8 +13,8 @@ checked by `leanto check Specs proposals Proofs`).
 |---|---|
 | `../../Examples/Consent.lean` | the core: generic `ActionDesc` with computed digest, tiered policy, provenance-typed `Evidence`, the pure state machine, and the `Leanto.Step` workflow |
 | `host/ts/consent.ts` | the agent-tool wrapper: the model proposes, `buyWithConsent` runs the generated workflow, and the charge happens only on `executeAction` |
-| `host/ts/consent.test.ts` | scripted user channels: happy path, refused injection (`modelClaim` "buy it" never executes), expiry, double execute, signed link, denied; writes traces to `.lake/traces/` |
-| `vectors/Vectors.lean` | Lean's own runs (`consent.json`, 10 scenarios; checksum committed in `SHA256SUMS`) |
+| `host/ts/consent.test.ts` | scripted user channels: happy path, refused injection (`modelClaim` "buy it" never executes), expiry, double execute, signed link, forged `signedLinkChecked` evidence (downgraded to a model claim; no verification round trip, no execution), denied; writes traces to `.lake/traces/` |
+| `vectors/Vectors.lean` | Lean's own runs (`consent.json`, 13 scenarios; checksum committed in `SHA256SUMS`) |
 | `vectors/decisions/` | `leanto vectors` output on the pure decision functions (`decideConsent`, `tierOf`, `isConsentText`, `evidenceSuffices`: 50 seeded draws each, committed, `--check`ed by `run.sh`) plus its generated TypeScript replay test |
 | `check/conformance.test.ts` | the generated TypeScript takes Lean's steps on every vector, and its recorder reproduces Lean's trace byte for byte |
 | `gen/| `gen/` | generated code in all six languages, written by `run.sh` (never committed) |
@@ -59,3 +59,25 @@ that digest is not a security boundary (collisions are craftable); it
 only names the action for signed-link evidence, whose guarantee is only
 as strong as the digest the host supplies (use a cryptographic hash
 there).
+
+## Fixed after audit (2026-12-10)
+
+Two workflow flaws found by the post-0.7 audit are fixed (specs i–n in
+`proposals/Consent.lean`, `tests/lean/ConsentAudit.lean`):
+
+- While executing, only `actionDone` leaves the state. Any other
+  response (a tick, a stray event) leaves it unchanged and re-issues
+  the side-effect-free `awaitExecution` wait — never a repeated
+  `executeAction` (which could charge twice) and never a refusal
+  (a benign tick must not abort a charge in flight). The old
+  double-execute vector recorded the lost action as correct; the
+  re-recorded trace now ends `executedDone`. Hosts answer
+  `awaitExecution` without performing anything (optional
+  `Effects.awaitExecution` in `host/ts/consent.ts`).
+- A ready-made `signedLinkChecked … true` delivered as evidence no
+  longer counts: hosts must deliver the unchecked token
+  (`signedLink`) and let the workflow's `verifyLink` round trip
+  produce the verdict; anything else claiming to be already checked
+  is downgraded to a `modelClaim` by the core.
+
+See "Fixed after audit" in `proposals/consent-example.md`.

@@ -372,7 +372,7 @@ theorem resume_wfInv (input : ConsentRequest) (st : State) (q : Request) (r : Re
         | reaction _ _ =>
           simpa [resume] using wfInv_afterInput ⟨rq, ph, .asking⟩ (applyEvidence rq ph (.reaction _ _)) (inv_applyEvidence rq ph _ hphase)
         | signedLinkChecked _ _ _ =>
-          simpa [resume] using wfInv_afterInput ⟨rq, ph, .asking⟩ (applyEvidence rq ph (.signedLinkChecked _ _ _)) (inv_applyEvidence rq ph _ hphase)
+          simpa [resume] using wfInv_afterInput ⟨rq, ph, .asking⟩ (applyEvidence rq ph (.modelClaim "unverified signedLinkChecked evidence")) (inv_applyEvidence rq ph _ hphase)
         | modelClaim t =>
           simpa [resume] using wfInv_afterInput ⟨rq, ph, .asking⟩ (applyEvidence rq ph (.modelClaim t)) (inv_applyEvidence rq ph _ hphase)
       | tick now =>
@@ -413,7 +413,7 @@ theorem resume_wfInv (input : ConsentRequest) (st : State) (q : Request) (r : Re
           simpa [resume] using wfInv_afterInput ⟨rq, ph, .verifying (.signedLinkChecked _ _ _)⟩ (applyEvidence rq ph (.signedLinkChecked _ _ _)) (inv_applyEvidence rq ph _ hphase)
         | modelClaim t =>
           simpa [resume] using wfInv_afterInput ⟨rq, ph, .verifying (.modelClaim t)⟩ (applyEvidence rq ph (.modelClaim t)) (inv_applyEvidence rq ph _ hphase)
-      | _ => simp [resume, WFInv, hphase]
+      | _ => cases ev <;> simp [resume, finish, WFInv, hphase]
     | executing =>
       cases r with
       | actionDone ok =>
@@ -487,11 +487,11 @@ theorem execBudget_resume_of_executed (st : State) (r : Response) (es : List Evi
   | verifying ev =>
     cases r with
     | linkVerdict _ => cases ev <;> simp [resume, afterInput, execBudget, applyEvidence, stepPhase]
-    | _ => simp [resume, execBudget]
+    | _ => cases ev <;> simp [resume, finish, execBudget]
   | executing =>
     cases r with
     | actionDone ok => cases ok <;> simp [resume, finish, execBudget]
-    | _ => simp [resume, execBudget]
+    | _ => simp [resume, finish, execBudget]
   | notifying o =>
     cases r <;> simp [resume, execBudget]
 
@@ -515,7 +515,7 @@ theorem execInv_resume (st : State) (q : Request) (r : Response)
       | reaction _ _ =>
         simpa [resume] using execInv_afterInput ⟨rq, ph, .asking⟩ (applyEvidence rq ph (.reaction _ _))
       | signedLinkChecked _ _ _ =>
-        simpa [resume] using execInv_afterInput ⟨rq, ph, .asking⟩ (applyEvidence rq ph (.signedLinkChecked _ _ _))
+        simpa [resume] using execInv_afterInput ⟨rq, ph, .asking⟩ (applyEvidence rq ph (.modelClaim "unverified signedLinkChecked evidence"))
       | modelClaim t =>
         simpa [resume] using execInv_afterInput ⟨rq, ph, .asking⟩ (applyEvidence rq ph (.modelClaim t))
     | tick now =>
@@ -546,15 +546,15 @@ theorem execInv_resume (st : State) (q : Request) (r : Response)
         simpa [resume] using execInv_afterInput ⟨rq, ph, .verifying (.signedLinkChecked _ _ _)⟩ (applyEvidence rq ph (.signedLinkChecked _ _ _))
       | modelClaim t =>
         simpa [resume] using execInv_afterInput ⟨rq, ph, .verifying (.modelClaim t)⟩ (applyEvidence rq ph (.modelClaim t))
-    | _ => simp [resume, ExecInv, afterInput]
+    | _ => cases ev <;> simp [resume, finish, ExecInv]
   | executing =>
     cases r with
     | actionDone ok => cases ok <;> simpa [resume] using execInv_finish ⟨rq, ph, .executing⟩ _
-    | _ => simp [resume, ExecInv, afterInput]
+    | _ => simp [resume, finish, ExecInv]
   | notifying o =>
     cases r with
     | notified => simp [resume, ExecInv]
-    | _ => simp [resume, ExecInv, afterInput]
+    | _ => simp [resume, ExecInv]
 
 theorem resume_execInv (st : State) (q : Request) (r : Response)
     (h : ExecInv (.await st q)) :
@@ -569,7 +569,7 @@ theorem resume_execInv (st : State) (q : Request) (r : Response)
     subst hph; subst hwt
     cases r with
     | actionDone ok => cases ok <;> simp [resume, finish, isExecStep, execBudget, Request.isExecute]
-    | _ => simp [resume, isExecStep, execBudget, Request.isExecute]
+    | _ => simp [resume, finish, isExecStep, execBudget, Request.isExecute]
   · have hq : Request.isExecute q = false := by
       cases q with
       | executeAction a => exact absurd ⟨a, rfl⟩ hexec
@@ -618,6 +618,599 @@ theorem singleUse : Examples.Consent.Spec.singleUse := by
     simp only [Workflow.steps] at hlen
     omega
 
+/-- (i) While executing, a non-`actionDone` response leaves the state
+unchanged and re-issues the side-effect-free `awaitExecution` wait. -/
+theorem executingSpuriousIgnored : Examples.Consent.Spec.executingSpuriousIgnored := by
+  intro s resp hw hne
+  obtain ⟨rq, ph, wt⟩ := s
+  simp only [] at hw
+  subst hw
+  cases resp with
+  | actionDone ok => exact absurd rfl (hne ok)
+  | _ => simp [resume]
+
+/-- (j/k) A response that does not answer the current wait re-issues
+exactly that wait, state unchanged. -/
+theorem mismatchedResponsesKeepWaiting :
+    Examples.Consent.Spec.mismatchedResponsesKeepWaiting := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro s v hw
+    obtain ⟨rq, ph, wt⟩ := s
+    subst hw
+    simp [resume]
+  · intro s ok hw
+    obtain ⟨rq, ph, wt⟩ := s
+    subst hw
+    simp [resume]
+  · intro s hw
+    obtain ⟨rq, ph, wt⟩ := s
+    subst hw
+    simp [resume]
+  · intro s rid dig tok resp hw hne
+    obtain ⟨rq, ph, wt⟩ := s
+    simp only [] at hw
+    subst hw
+    cases resp with
+    | linkVerdict v => exact absurd rfl (hne v)
+    | _ => simp [resume]
+  · intro s o resp hw hne
+    obtain ⟨rq, ph, wt⟩ := s
+    simp only [] at hw
+    subst hw
+    cases resp with
+    | notified => exact absurd rfl hne
+    | _ => simp [resume]
+
+/-- (m, one step) A ready-made `signedLinkChecked` delivered as
+evidence is downgraded to a model claim. -/
+theorem forgedCheckedDowngraded : Examples.Consent.Spec.forgedCheckedDowngraded := by
+  intro s rid dig valid hw
+  obtain ⟨rq, ph, wt⟩ := s
+  simp only [] at hw
+  subst hw
+  simp [resume]
+
+/-- A valid signed link counted by `hasSignedValid` is a checked-true
+evidence item for this request and digest. -/
+theorem hasSignedValid_true_mem (rid dig : String) (es : List Evidence)
+    (h : hasSignedValid rid dig es = true) :
+    ∃ r1 d1, Evidence.signedLinkChecked r1 d1 true ∈ es ∧ r1 = rid ∧ d1 = dig := by
+  induction es with
+  | nil => simp [hasSignedValid] at h
+  | cons x xs ih =>
+    cases x with
+    | signedLinkChecked r1 d1 v =>
+      simp only [hasSignedValid, Bool.or_eq_true] at h
+      rcases h with h | hxs
+      · simp only [Bool.and_eq_true] at h
+        have hv : v = true := h.1.1
+        have hr := h.1.2
+        have hd := h.2
+        have hm : Evidence.signedLinkChecked r1 d1 true ∈
+            Evidence.signedLinkChecked r1 d1 v :: xs := by
+          rw [hv]
+          exact List.mem_cons_self
+        exact ⟨r1, d1, hm, eq_of_beq hr, eq_of_beq hd⟩
+      · obtain ⟨a, b, hm, ha, hb⟩ := ih hxs
+        exact ⟨a, b, by simp [hm], ha, hb⟩
+    | _ =>
+      obtain ⟨a, b, hm, ha, hb⟩ := ih (by simpa [hasSignedValid] using h)
+      exact ⟨a, b, by simp [hm], ha, hb⟩
+
+/-- The evidence carried by a phase (none for denied/expired). -/
+def phaseEvidence : Phase → List Evidence
+  | .pending es => es
+  | .granted es => es
+  | .executed es => es
+  | .denied _ => []
+  | .expired => []
+
+/-- No valid checked link sits in the phase evidence. This is the
+invariant a forged `signedLinkChecked` would break: in a workflow run
+it can only be established by a `linkVerdict true`. -/
+def SignedFree (ph : Phase) : Prop :=
+  ∀ rid dig, Evidence.signedLinkChecked rid dig true ∉ phaseEvidence ph
+
+/-- `SignedFree` of the state a step awaits (trivial when done). -/
+def stepSignedFree : Step State Request Outcome → Prop
+  | .await st _ => SignedFree st.phase
+  | .done _ => True
+
+theorem stepSignedFree_afterInput (s : State) (ph : Phase) (h : SignedFree ph) :
+    stepSignedFree (afterInput s ph) := by
+  cases ph <;> simp [afterInput, finish, stepSignedFree, SignedFree, phaseEvidence] at h ⊢ <;> exact h
+
+theorem signedFree_applyEvidence_of_ne (r : ConsentRequest) (ph : Phase) (ev : Evidence)
+    (hne : ∀ rid dig, ev ≠ Evidence.signedLinkChecked rid dig true)
+    (h : SignedFree ph) : SignedFree (applyEvidence r ph ev) := by
+  cases ph with
+  | pending es =>
+    cases hdec : decideConsent r.policy r.action (es ++ [ev]) <;>
+      simp [applyEvidence, stepPhase, hdec, SignedFree, phaseEvidence] at h ⊢
+    · intro rid dig
+      exact ⟨h rid dig, fun he => hne rid dig he.symm⟩
+    · intro rid dig
+      exact ⟨h rid dig, fun he => hne rid dig he.symm⟩
+  | granted es => simpa [applyEvidence, stepPhase, SignedFree, phaseEvidence] using h
+  | denied _ => trivial
+  | expired => trivial
+  | executed es => simpa [applyEvidence, stepPhase, SignedFree, phaseEvidence] using h
+
+theorem signedFree_stepPhase_tick_execute (r : ConsentRequest) (ph : Phase) (inp : Input)
+    (h : SignedFree ph) (hinp : ∀ ev, inp ≠ .evidence ev) :
+    SignedFree (stepPhase r ph inp).1 := by
+  cases ph with
+  | pending es =>
+    cases inp with
+    | evidence ev => exact absurd rfl (hinp ev)
+    | tick now => by_cases hn : now ≥ r.expiresAt <;> simp [stepPhase, hn, SignedFree, phaseEvidence] at h ⊢ <;> exact h
+    | execute act now => by_cases hn : now ≥ r.expiresAt <;> simp [stepPhase, hn, SignedFree, phaseEvidence] at h ⊢ <;> exact h
+  | granted es =>
+    cases inp with
+    | evidence ev => exact absurd rfl (hinp ev)
+    | tick now => by_cases hn : now ≥ r.expiresAt <;> simp [stepPhase, hn, SignedFree, phaseEvidence] at h ⊢ <;> exact h
+    | execute act now =>
+      by_cases hn : now ≥ r.expiresAt <;> by_cases hd : act = r.action <;>
+        simp [stepPhase, hn, hd, SignedFree, phaseEvidence] at h ⊢ <;> exact h
+  | denied _ => cases inp <;> simp [stepPhase, SignedFree, phaseEvidence]
+  | expired => cases inp <;> simp [stepPhase, SignedFree, phaseEvidence]
+  | executed es => cases inp <;> simp [stepPhase, SignedFree, phaseEvidence] at h ⊢ <;> exact h
+
+/-- Once the phase is `executed`, the workflow waits only to execute or
+to notify — never back at asking (spec l). -/
+def ExecWaitingInv : Step State Request Outcome → Prop
+  | .await st _ => ∀ es, st.phase = .executed es →
+      st.waiting = .executing ∨ ∃ o, st.waiting = .notifying o
+  | .done _ => True
+
+theorem applyEvidence_ne_executed (r : ConsentRequest) (ph : Phase) (ev : Evidence)
+    (hph : ∀ es, ph ≠ .executed es) : ∀ es, applyEvidence r ph ev ≠ .executed es := by
+  cases ph with
+  | pending es =>
+    cases hdec : decideConsent r.policy r.action (es ++ [ev]) <;>
+      simp [applyEvidence, stepPhase, hdec]
+  | granted es => simp [applyEvidence, stepPhase]
+  | denied _ => simp [applyEvidence, stepPhase]
+  | expired => simp [applyEvidence, stepPhase]
+  | executed es => exact fun _ _ => (hph es rfl).elim
+
+theorem stepPhase_tick_ne_executed (r : ConsentRequest) (ph : Phase) (now : Nat)
+    (hph : ∀ es, ph ≠ .executed es) :
+    ∀ es, (stepPhase r ph (.tick now)).1 ≠ .executed es := by
+  cases ph with
+  | pending es => by_cases hn : now ≥ r.expiresAt <;> simp [stepPhase, hn]
+  | granted es => by_cases hn : now ≥ r.expiresAt <;> simp [stepPhase, hn]
+  | denied _ => simp [stepPhase]
+  | expired => simp [stepPhase]
+  | executed es => exact fun _ _ => (hph es rfl).elim
+
+theorem stepPhase_execute_refused_ne_executed (r : ConsentRequest) (ph : Phase)
+    (act : ActionDesc) (now : Nat) (why : String)
+    (h2 : (stepPhase r ph (.execute act now)).2 = .refused why)
+    (hph : ∀ es, ph ≠ .executed es) :
+    ∀ es, (stepPhase r ph (.execute act now)).1 ≠ .executed es := by
+  cases ph with
+  | pending es => by_cases hn : now ≥ r.expiresAt <;> simp [stepPhase, hn]
+  | granted es =>
+    by_cases hn : now ≥ r.expiresAt <;> by_cases hd : act = r.action <;>
+      simp [stepPhase, hn, hd] at h2 ⊢
+  | denied _ => simp [stepPhase]
+  | expired => simp [stepPhase]
+  | executed es => exact fun _ _ => (hph es rfl).elim
+
+theorem execWaitingInv_afterInput (s : State) (ph : Phase)
+    (hph : ∀ es, ph ≠ .executed es) : ExecWaitingInv (afterInput s ph) := by
+  cases ph with
+  | executed es => exact (hph es rfl).elim
+  | _ => simp [afterInput, finish, ExecWaitingInv]
+
+theorem execWaitingInv_resume (st : State) (q : Request) (r : Response)
+    (h : ExecWaitingInv (.await st q)) : ExecWaitingInv (resume st r) := by
+  obtain ⟨rq, ph, wt⟩ := st
+  cases wt with
+  | asking =>
+    have hph : ∀ es, ph ≠ .executed es := by
+      intro es he
+      have hw := h es he
+      simp at hw
+    cases r with
+    | evidenceReceived ev =>
+      cases ev with
+      | signedLink rid dig tok =>
+        simp only [resume, ExecWaitingInv]
+        intro es he
+        exact (hph es he).elim
+      | userMessage t =>
+        simpa [resume] using execWaitingInv_afterInput ⟨rq, ph, .asking⟩ _
+          (applyEvidence_ne_executed rq ph _ hph)
+      | reaction _ _ =>
+        simpa [resume] using execWaitingInv_afterInput ⟨rq, ph, .asking⟩ _
+          (applyEvidence_ne_executed rq ph _ hph)
+      | signedLinkChecked _ _ _ =>
+        simpa [resume] using execWaitingInv_afterInput ⟨rq, ph, .asking⟩ _
+          (applyEvidence_ne_executed rq ph _ hph)
+      | modelClaim t =>
+        simpa [resume] using execWaitingInv_afterInput ⟨rq, ph, .asking⟩ _
+          (applyEvidence_ne_executed rq ph _ hph)
+    | tick now =>
+      simpa [resume] using execWaitingInv_afterInput ⟨rq, ph, .asking⟩ _
+        (stepPhase_tick_ne_executed rq ph now hph)
+    | executeRequested act now =>
+      cases h2 : (stepPhase rq ph (.execute act now)).2 with
+      | run =>
+        obtain ⟨es, hph2, -, -, hres1⟩ := stepPhase_run rq ph act now h2
+        subst hph2
+        simp [resume, h2, hres1, ExecWaitingInv]
+      | refused why =>
+        have hne := stepPhase_execute_refused_ne_executed rq ph act now why h2 hph
+        cases h3 : (stepPhase rq ph (.execute act now)).1 <;>
+          simp [resume, h2, h3, finish, ExecWaitingInv] at hne ⊢
+    | _ =>
+      simp only [resume, ExecWaitingInv]
+      intro es he
+      exact (hph es he).elim
+  | verifying ev =>
+    have hph : ∀ es, ph ≠ .executed es := by
+      intro es he
+      have hw := h es he
+      simp at hw
+    cases r with
+    | linkVerdict valid =>
+      simpa [resume] using execWaitingInv_afterInput ⟨rq, ph, .verifying ev⟩ _
+        (applyEvidence_ne_executed rq ph _ hph)
+    | _ =>
+      cases ev with
+      | signedLink rid dig tok =>
+        simp only [resume, ExecWaitingInv]
+        intro es he
+        exact (hph es he).elim
+      | _ => simp [resume, finish, ExecWaitingInv]
+  | executing =>
+    cases r with
+    | actionDone ok => cases ok <;> simp [resume, finish, ExecWaitingInv]
+    | _ => simp [resume, ExecWaitingInv]
+  | notifying o =>
+    cases r with
+    | notified => simp [resume, ExecWaitingInv]
+    | _ => simp [resume, ExecWaitingInv]
+
+theorem noAskingAfterExecute : Examples.Consent.Spec.noAskingAfterExecute := by
+  intro input responses st q hmem hex
+  have hall := workflow.steps_invariant ExecWaitingInv input
+    (by simp [workflow, start, ExecWaitingInv])
+    (fun st q r hh => execWaitingInv_resume st q r hh) responses
+  have h := hall _ hmem
+  obtain ⟨es, hes⟩ := hex
+  have hw := h es hes
+  cases hw with
+  | inl hw => rw [hw]; simp
+  | inr hw => obtain ⟨o, ho⟩ := hw; rw [ho]; simp
+
+/-- A verifying state always carries the signed-link token it is
+verifying (the only way `.verifying` is entered). -/
+def VerifyingLinkInv : Step State Request Outcome → Prop
+  | .await st _ => match st.waiting with
+    | .verifying ev => ∃ rid dig tok, ev = .signedLink rid dig tok
+    | _ => True
+  | .done _ => True
+
+theorem verifyingLinkInv_afterInput (s : State) (ph : Phase) :
+    VerifyingLinkInv (afterInput s ph) := by
+  cases ph <;> simp [afterInput, finish, VerifyingLinkInv]
+
+theorem stepSignedFree_resume (st : State) (q : Request) (r : Response)
+    (hfree : stepSignedFree (.await st q))
+    (hver : VerifyingLinkInv (.await st q))
+    (hr : r ≠ .linkVerdict true) : stepSignedFree (resume st r) := by
+  obtain ⟨rq, ph, wt⟩ := st
+  simp only [stepSignedFree] at hfree
+  cases wt with
+  | asking =>
+    cases r with
+    | evidenceReceived ev =>
+      cases ev with
+      | signedLink rid dig tok => simpa [resume, stepSignedFree] using hfree
+      | userMessage t =>
+        simpa [resume] using stepSignedFree_afterInput _ _
+          (signedFree_applyEvidence_of_ne rq ph _ (by intro a b he; cases he) hfree)
+      | reaction _ _ =>
+        simpa [resume] using stepSignedFree_afterInput _ _
+          (signedFree_applyEvidence_of_ne rq ph _ (by intro a b he; cases he) hfree)
+      | signedLinkChecked _ _ _ =>
+        simpa [resume] using stepSignedFree_afterInput _ _
+          (signedFree_applyEvidence_of_ne rq ph _ (by intro a b he; cases he) hfree)
+      | modelClaim t =>
+        simpa [resume] using stepSignedFree_afterInput _ _
+          (signedFree_applyEvidence_of_ne rq ph _ (by intro a b he; cases he) hfree)
+    | tick now =>
+      simpa [resume] using stepSignedFree_afterInput _ _
+        (signedFree_stepPhase_tick_execute rq ph _ hfree (by intro ev he; cases he))
+    | executeRequested act now =>
+      cases h2 : (stepPhase rq ph (.execute act now)).2 with
+      | run =>
+        obtain ⟨es, hph, -, -, hres1⟩ := stepPhase_run rq ph act now h2
+        subst hph
+        simpa [resume, h2, hres1, stepSignedFree, SignedFree, phaseEvidence] using hfree
+      | refused why =>
+        have hf := signedFree_stepPhase_tick_execute rq ph (.execute act now) hfree
+          (by intro ev he; cases he)
+        cases h3 : (stepPhase rq ph (.execute act now)).1 <;>
+          simpa [resume, h2, h3, finish, stepSignedFree, SignedFree, phaseEvidence] using hf
+    | _ => simpa [resume, stepSignedFree] using hfree
+  | verifying ev =>
+    simp only [VerifyingLinkInv] at hver
+    cases r with
+    | linkVerdict v =>
+      have hv : v = false := by
+        cases v with
+        | false => rfl
+        | true => exact absurd rfl hr
+      obtain ⟨rid, dig, tok, hev⟩ := hver
+      subst hev
+      subst hv
+      simpa [resume] using stepSignedFree_afterInput _ _
+        (signedFree_applyEvidence_of_ne rq ph _ (by intro a b he; cases he) hfree)
+    | _ => cases ev <;> simpa [resume, finish, stepSignedFree] using hfree
+  | executing =>
+    cases r with
+    | actionDone ok => cases ok <;> simpa [resume, finish, stepSignedFree] using hfree
+    | _ => simpa [resume, finish, stepSignedFree] using hfree
+  | notifying o =>
+    cases r with
+    | notified => simp [resume, stepSignedFree]
+    | _ => simpa [resume, stepSignedFree] using hfree
+
+theorem verifyingLinkInv_resume (st : State) (q : Request) (r : Response)
+    (h : VerifyingLinkInv (.await st q)) : VerifyingLinkInv (resume st r) := by
+  obtain ⟨rq, ph, wt⟩ := st
+  cases wt with
+  | asking =>
+    cases r with
+    | evidenceReceived ev =>
+      cases ev with
+      | signedLink rid dig tok =>
+        simp only [resume, VerifyingLinkInv]
+        exact ⟨rid, dig, tok, rfl⟩
+      | _ => simpa [resume] using verifyingLinkInv_afterInput _ _
+    | tick now => simpa [resume] using verifyingLinkInv_afterInput _ _
+    | executeRequested act now =>
+      cases h2 : (stepPhase rq ph (.execute act now)).2 with
+      | run =>
+        obtain ⟨es, hph, -, -, hres1⟩ := stepPhase_run rq ph act now h2
+        subst hph
+        simp [resume, h2, hres1, VerifyingLinkInv]
+      | refused why =>
+        cases h3 : (stepPhase rq ph (.execute act now)).1 <;>
+          simp [resume, h2, h3, finish, VerifyingLinkInv]
+    | _ => simp [resume, VerifyingLinkInv]
+  | verifying ev =>
+    cases r with
+    | linkVerdict valid =>
+      simpa [resume] using verifyingLinkInv_afterInput _ _
+    | _ =>
+      cases ev with
+      | signedLink rid dig tok =>
+        simp only [resume, VerifyingLinkInv]
+        exact ⟨rid, dig, tok, rfl⟩
+      | _ => simp [resume, finish, VerifyingLinkInv]
+  | executing =>
+    cases r with
+    | actionDone ok => cases ok <;> simp [resume, finish, VerifyingLinkInv]
+    | _ => simp [resume, finish, VerifyingLinkInv]
+  | notifying o =>
+    cases r with
+    | notified => simp [resume, VerifyingLinkInv]
+    | _ => simp [resume, VerifyingLinkInv]
+
+/-- The combined invariant for spec m: the workflow invariant, no valid
+checked link in the phase evidence, and verifying only a signed link. -/
+def SignedInv (input : ConsentRequest) (s : Step State Request Outcome) : Prop :=
+  WFInv input s ∧ stepSignedFree s ∧ VerifyingLinkInv s
+
+theorem signedInv_resume (input : ConsentRequest) (st : State) (q : Request)
+    (r : Response) (h : SignedInv input (.await st q))
+    (hr : r ≠ .linkVerdict true) : SignedInv input (resume st r) :=
+  ⟨resume_wfInv input st q r h.1,
+    stepSignedFree_resume st q r h.2.1 h.2.2 hr,
+    verifyingLinkInv_resume st q r h.2.2⟩
+
+theorem stepsFrom_signedInv_of_noVerdict (input : ConsentRequest) :
+    ∀ (rs : List Response) (s : Step State Request Outcome),
+      SignedInv input s → (.linkVerdict true) ∉ rs →
+      ∀ x ∈ workflow.stepsFrom s rs, SignedInv input x := by
+  intro rs
+  induction rs with
+  | nil =>
+    intro s hs _ x hx
+    cases s <;> simp [Workflow.stepsFrom] at hx
+    · subst hx; exact hs
+    · subst hx; exact hs
+  | cons r rs ih =>
+    intro s hs hnot x hx
+    cases s with
+    | await st q =>
+      simp only [Workflow.stepsFrom, List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact hs
+      · have hr : r ≠ .linkVerdict true := by
+          intro he
+          subst he
+          exact hnot List.mem_cons_self
+        have hnot' : (.linkVerdict true) ∉ rs := by
+          intro hm
+          exact hnot (List.mem_cons_of_mem _ hm)
+        exact ih _ (signedInv_resume input st q r hs hr) hnot' x hx
+    | done a =>
+      simp [Workflow.stepsFrom] at hx
+      subst hx
+      exact hs
+
+theorem signedLinkNeedsVerdict : Examples.Consent.Spec.signedLinkNeedsVerdict := by
+  intro input responses hno htier st a hmem
+  have hstart : SignedInv input (workflow.start input) := by
+    have hd : decideConsent input.policy input.action [] = .pending :=
+      decide_pending_of_modelClaims _ _ _ (by simp)
+    refine ⟨?_, ?_, ?_⟩ <;>
+      simp [workflow, start, WFInv, InvPhase, hd, stepSignedFree, SignedFree,
+        phaseEvidence, VerifyingLinkInv]
+  have hmem' : Step.await st (.executeAction a) ∈
+      workflow.stepsFrom (workflow.start input) responses := hmem
+  have hall := stepsFrom_signedInv_of_noVerdict input responses _ hstart hno _ hmem'
+  obtain ⟨hwf, hfree, -⟩ := hall
+  obtain ⟨hreq, -, hex⟩ := hwf
+  obtain ⟨es, hph, hdec, -⟩ := hex a rfl
+  rw [hreq] at hdec
+  obtain ⟨-, hsuff⟩ := grant_gives input.policy input.action es hdec
+  have hsign : hasSignedValid input.action.id input.action.digest es = true := by
+    cases ht : tierOf input.policy input.action with
+    | low => exact (htier ht).elim
+    | medium => simpa [evidenceSuffices, ht] using hsuff
+    | high =>
+      have h2 : hasSignedValid input.action.id input.action.digest es &&
+          (hasUserYes es || hasReactionUp input.action.id es) = true := by
+        simpa [evidenceSuffices, ht] using hsuff
+      simp only [Bool.and_eq_true] at h2
+      exact h2.1
+  obtain ⟨r1, d1, hmem2, -, -⟩ :=
+    hasSignedValid_true_mem input.action.id input.action.digest es hsign
+  simp only [stepSignedFree] at hfree
+  rw [hph] at hfree
+  exact hfree r1 d1 (by simpa [phaseEvidence] using hmem2)
+
+/-- A state waiting `.executing` has the executed phase (spec n). -/
+def ExecPhaseInv : Step State Request Outcome → Prop
+  | .await st _ => st.waiting = .executing → ∃ es, st.phase = .executed es
+  | .done _ => True
+
+theorem execPhaseInv_afterInput (s : State) (ph : Phase) :
+    ExecPhaseInv (afterInput s ph) := by
+  cases ph <;> simp [afterInput, finish, ExecPhaseInv]
+
+theorem execPhaseInv_resume (st : State) (q : Request) (r : Response)
+    (h : ExecPhaseInv (.await st q)) : ExecPhaseInv (resume st r) := by
+  obtain ⟨rq, ph, wt⟩ := st
+  cases wt with
+  | asking =>
+    cases r with
+    | evidenceReceived ev =>
+      cases ev with
+      | signedLink _ _ _ => simp [resume, ExecPhaseInv]
+      | _ => simpa [resume] using execPhaseInv_afterInput _ _
+    | tick now => simpa [resume] using execPhaseInv_afterInput _ _
+    | executeRequested act now =>
+      cases h2 : (stepPhase rq ph (.execute act now)).2 with
+      | run =>
+        obtain ⟨es, hph, -, -, hres1⟩ := stepPhase_run rq ph act now h2
+        subst hph
+        simp [resume, h2, hres1, ExecPhaseInv]
+      | refused why =>
+        cases h3 : (stepPhase rq ph (.execute act now)).1 <;>
+          simp [resume, h2, h3, finish, ExecPhaseInv]
+    | _ => simp [resume, ExecPhaseInv]
+  | verifying ev =>
+    cases r with
+    | linkVerdict valid => simpa [resume] using execPhaseInv_afterInput _ _
+    | _ =>
+      cases ev with
+      | signedLink _ _ _ => simp [resume, ExecPhaseInv]
+      | _ => simp [resume, finish, ExecPhaseInv]
+  | executing =>
+    simp only [ExecPhaseInv] at h
+    obtain ⟨es, hes⟩ := h trivial
+    cases r with
+    | actionDone ok => cases ok <;> simp [resume, finish, ExecPhaseInv]
+    | _ =>
+      simp only [resume, ExecPhaseInv]
+      intro _
+      exact ⟨es, hes⟩
+  | notifying o =>
+    cases r with
+    | notified => simp [resume, ExecPhaseInv]
+    | _ => simp [resume, ExecPhaseInv]
+
+/-- An `awaitExecution` step belongs to this request, carries the
+executed phase, waits `.executing`, and names this action's id (spec n). -/
+def AwaitInv (input : ConsentRequest) : Step State Request Outcome → Prop
+  | .await st q => ∀ aid, q = .awaitExecution aid →
+      st.request = input ∧ (∃ es, st.phase = .executed es) ∧
+        st.waiting = .executing ∧ aid = input.action.id
+  | .done _ => True
+
+theorem awaitInv_afterInput (input : ConsentRequest) (s : State) (ph : Phase) :
+    AwaitInv input (afterInput s ph) := by
+  cases ph <;> simp [afterInput, finish, AwaitInv]
+
+theorem awaitInv_resume (input : ConsentRequest) (st : State) (q : Request)
+    (r : Response) (hw : WFInv input (.await st q))
+    (he : ExecPhaseInv (.await st q)) (ha : AwaitInv input (.await st q)) :
+    AwaitInv input (resume st r) := by
+  obtain ⟨rq, ph, wt⟩ := st
+  obtain ⟨hreq, -, -⟩ := hw
+  cases wt with
+  | asking =>
+    cases r with
+    | evidenceReceived ev =>
+      cases ev with
+      | signedLink _ _ _ => simp [resume, AwaitInv]
+      | _ => simpa [resume] using awaitInv_afterInput input _ _
+    | tick now => simpa [resume] using awaitInv_afterInput input _ _
+    | executeRequested act now =>
+      cases h2 : (stepPhase rq ph (.execute act now)).2 with
+      | run =>
+        obtain ⟨es, hph, -, -, hres1⟩ := stepPhase_run rq ph act now h2
+        subst hph
+        simp [resume, h2, hres1, AwaitInv]
+      | refused why =>
+        cases h3 : (stepPhase rq ph (.execute act now)).1 <;>
+          simp [resume, h2, h3, finish, AwaitInv]
+    | _ => simp [resume, AwaitInv]
+  | verifying ev =>
+    cases r with
+    | linkVerdict valid => simpa [resume] using awaitInv_afterInput input _ _
+    | _ =>
+      cases ev with
+      | signedLink _ _ _ => simp [resume, AwaitInv]
+      | _ => simp [resume, finish, AwaitInv]
+  | executing =>
+    simp only [ExecPhaseInv] at he
+    obtain ⟨es, hes⟩ := he trivial
+    cases r with
+    | actionDone ok => cases ok <;> simp [resume, finish, AwaitInv]
+    | _ =>
+      simp only [resume, AwaitInv]
+      intro aid hq
+      injection hq with hq'
+      have hreq2 : rq = input := hreq
+      refine ⟨hreq2, ⟨es, hes⟩, trivial, ?_⟩
+      rw [hreq2] at hq'
+      exact hq'.symm
+  | notifying o =>
+    cases r with
+    | notified => simp [resume, AwaitInv]
+    | _ => simp [resume, AwaitInv]
+
+/-- (n) At most one `executeAction` in total; any number of
+`awaitExecution` re-waits after it, each for this request's executed
+action. -/
+theorem oneExecuteActionManyAwaits :
+    Examples.Consent.Spec.oneExecuteActionManyAwaits := by
+  constructor
+  · intro input responses
+    exact singleUse.2 input responses
+  · intro input responses st aid hmem
+    have hall := workflow.steps_invariant
+      (fun s => WFInv input s ∧ ExecPhaseInv s ∧ AwaitInv input s) input
+      (by
+        have hd : decideConsent input.policy input.action [] = .pending :=
+          decide_pending_of_modelClaims _ _ _ (by simp)
+        refine ⟨?_, ?_, ?_⟩ <;>
+          simp [workflow, start, WFInv, InvPhase, hd, ExecPhaseInv, AwaitInv])
+      (fun st q r hh => ⟨resume_wfInv input st q r hh.1,
+        execPhaseInv_resume st q r hh.2.1,
+        awaitInv_resume input st q r hh.1 hh.2.1 hh.2.2⟩) responses
+    have h := hall _ hmem
+    exact h.2.2 aid rfl
+
 end Examples.Consent.Proof
 
 theorem Examples.Consent.noExecuteWithoutConsent :
@@ -655,3 +1248,27 @@ theorem Examples.Consent.monotonePolicy :
 theorem Examples.Consent.filterInvariance :
     Examples.Consent.Spec.filterInvariance :=
   Examples.Consent.Proof.filterInvariance
+
+theorem Examples.Consent.executingSpuriousIgnored :
+    Examples.Consent.Spec.executingSpuriousIgnored :=
+  Examples.Consent.Proof.executingSpuriousIgnored
+
+theorem Examples.Consent.mismatchedResponsesKeepWaiting :
+    Examples.Consent.Spec.mismatchedResponsesKeepWaiting :=
+  Examples.Consent.Proof.mismatchedResponsesKeepWaiting
+
+theorem Examples.Consent.noAskingAfterExecute :
+    Examples.Consent.Spec.noAskingAfterExecute :=
+  Examples.Consent.Proof.noAskingAfterExecute
+
+theorem Examples.Consent.forgedCheckedDowngraded :
+    Examples.Consent.Spec.forgedCheckedDowngraded :=
+  Examples.Consent.Proof.forgedCheckedDowngraded
+
+theorem Examples.Consent.signedLinkNeedsVerdict :
+    Examples.Consent.Spec.signedLinkNeedsVerdict :=
+  Examples.Consent.Proof.signedLinkNeedsVerdict
+
+theorem Examples.Consent.oneExecuteActionManyAwaits :
+    Examples.Consent.Spec.oneExecuteActionManyAwaits :=
+  Examples.Consent.Proof.oneExecuteActionManyAwaits
