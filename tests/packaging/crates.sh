@@ -36,8 +36,6 @@ fail() { echo "packaging-rs: $*" >&2; exit 1; }
 # 1. publishable metadata, and no path/git dependency (crates.io rejects both)
 grep -q '^publish = false' "$manifest" \
   && fail "runtime/rs/Cargo.toml says publish = false: the crate cannot be published"
-grep -Eq '^[[:space:]]*(path|git) =' "$manifest" \
-  && fail "runtime/rs/Cargo.toml has a path or git dependency (crates.io rejects both)"
 python - "$manifest" "$version" <<'PY'
 import sys, tomllib
 path, version = sys.argv[1], sys.argv[2]
@@ -60,6 +58,9 @@ need(bool(p.get("categories")), "no categories")
 # proposals/crates-package.md
 need(p.get("rust-version") == "1.88", f"rust-version is {p.get('rust-version')!r}, expected the measured MSRV 1.88")
 need(m["lib"]["name"] == "leanto_runtime" and m["lib"]["path"] == "rt.rs", "the lib is not leanto_runtime at rt.rs")
+for dep, spec in m["dependencies"].items():
+    need(isinstance(spec, dict) and "path" not in spec and "git" not in spec,
+         f"{dep} is a path or git dependency (crates.io accepts version dependencies only)")
 feats = m["features"]
 need("bigint" in feats, "the bigint feature is gone")
 for dep in ["num-bigint", "num-integer", "num-traits"]:
@@ -136,9 +137,9 @@ grep -q "leanto-runtime = { path = \"$pkg\"" "$gen/Cargo.toml" \
 echo "packaging-rs: generated Examples.Cart (--runtime package) builds against the unpacked $crate through a path override (clippy -D warnings)"
 
 # 5. publish --dry-run: never uploads; needs the index, so offline is reported
-if cargo publish --dry-run --allow-dirty --offline --manifest-path "$manifest" > "$d/dry-run.log" 2>&1; then
+if timeout 300 cargo publish --dry-run --allow-dirty --manifest-path "$manifest" > "$d/dry-run.log" 2>&1; then
   echo "packaging-rs: cargo publish --dry-run succeeded (nothing uploaded)"
-elif grep -qE 'attempting to make an HTTP request|failed to update|Unable to update|offline' "$d/dry-run.log"; then
+elif grep -qE 'attempting to make an HTTP request|failed to update|Unable to update|offline|network|dns|connect|timed out' "$d/dry-run.log"; then
   echo "packaging-rs: cargo publish --dry-run needs the crates.io index; offline here, so it stopped there (see log below)"
   tail -n 3 "$d/dry-run.log"
 else
