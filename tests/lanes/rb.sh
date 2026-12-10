@@ -28,5 +28,7 @@ rbs -I tests/rb/gen/sig validate > /dev/null
 rbs -I tests/rb/apigen/sig validate > /dev/null
 step "corpus Ruby harness (tests/corpus-harness/rb_harness_test.rb)"
 ruby tests/corpus-harness/rb_harness_test.rb
+step "the RubyGems gem: built by runtime/rb/pack.sh, installed offline into a clean GEM_HOME, used by generated code (tests/packaging/run-rb.sh)"
+sh tests/packaging/run-rb.sh "$S"
 step "ruby host project (Lean names that collide with Ruby's, two libraries: tests/rb/host/run.sh)"
 sh tests/rb/host/run.sh

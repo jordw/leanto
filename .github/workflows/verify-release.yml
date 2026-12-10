@@ -39,7 +39,8 @@ jobs:
         timeout-minutes: 45
         env:
           VERSION: ${{ inputs.version }}
-          # passed through so a missing PyPI version fails (not skips)
-          # once trusted publishing is enabled, as in release.yml
+          # passed through so a missing PyPI or RubyGems version fails (not
+          # skips) once trusted publishing is enabled, as in release.yml
           PYPI_TRUSTED_PUBLISHING: ${{ vars.PYPI_TRUSTED_PUBLISHING }}
+          RUBYGEMS_TRUSTED_PUBLISHING: ${{ vars.RUBYGEMS_TRUSTED_PUBLISHING }}
         run: bin/dev bin/verify-release "$VERSION" --strict

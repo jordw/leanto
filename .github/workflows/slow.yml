@@ -477,7 +477,8 @@ jobs:
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
           want="$(printf '%s\n' "leanto-$version-linux-x64.tar.gz" "leanto-runtime-$version.tgz" \
-            "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz" | sort | paste -sd' ' -)"
+            "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz" \
+            "leanto-runtime-$version.gem" | sort | paste -sd' ' -)"
           got="$(ls -A dist | sort | paste -sd' ' -)"
           if [ "$got" != "$want" ]; then
             echo "::error::dist/ holds: $got; expected: $want" >&2; exit 1
@@ -505,6 +506,20 @@ jobs:
             got="$("$venv/bin/python" -c "import leanto_rt as rt; print(rt.VERSION)")"
             echo "leanto_rt (the wheel): $got"
             [ "$got" = "$version" ] || { echo "::error::leanto_rt says $got, expected $version" >&2; exit 1; }
+          '
+      - name: The RubyGems gem installs from its file into a clean GEM_HOME, and says the version
+        timeout-minutes: 10
+        run: |
+          # in the dev image (ruby, gem); /work is this checkout
+          bin/dev sh -c '
+            set -eu
+            version="$(sed -n "s/^version = \"\(.*\)\"/\1/p" lakefile.toml)"
+            export GEM_HOME=/tmp/rubygems-check GEM_PATH=/tmp/rubygems-check
+            rm -rf "$GEM_HOME"; mkdir -p "$GEM_HOME"
+            gem install --local --no-document "dist/leanto-runtime-$version.gem"
+            got="$(ruby -e "require \"leanto/runtime\"; puts Leanto::Rt::VERSION")"
+            echo "Leanto::Rt::VERSION (the gem): $got"
+            [ "$got" = "$version" ] || { echo "::error::Leanto::Rt::VERSION says $got, expected $version" >&2; exit 1; }
           '
       - name: The npm tarball installs and imports, and says the version
         timeout-minutes: 10
