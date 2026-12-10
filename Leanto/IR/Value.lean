@@ -1,0 +1,227 @@
+import Leanto.IR
+import Std.Data.HashMap
+import Std.Data.TreeMap
+
+open Lean (Name)
+
+/-!
+# Values of the Core IR evaluator
+
+`proposals/ir-eval.md`: the run-time values an evaluation of the Core IR
+computes with, the faults it can end in, and the monad it runs in. The
+evaluator (`Leanto/IR/Eval.lean`) and the meaning of each primitive
+(`Leanto/IR/EvalPrim.lean`) are built on these.
+
+A `Val` is untyped: each constructor is one of the Lean values the IR's `Ty`
+names (`Ty.nat` is `nat`, `Ty.uint 8` is `uint 8 n` with `n < 256`, and so
+on), so an operation can compute with Lean's own function for that type.
+Fixed-width values are kept canonical, so equality is structural.
+-/
+
+namespace Leanto.IR.Eval
+
+open Leanto.IR
+
+/-- A key of a native map: a value of one of the builtin types Lean compares
+by value (`Leanto.Lower.isValueKey`), or a pair of keys. Separate from `Val`
+so that `Std.HashMap Key _` (whose instances are on keys) does not depend on
+the type it is inside. -/
+inductive Key where
+  | nat (n : Nat)
+  | int (i : Int)
+  | uint (bits n : Nat)
+  | sint (bits : Nat) (i : Int)
+  | bool (b : Bool)
+  | str (s : String)
+  | char (c : Char)
+  | prod (a b : Key)
+  deriving BEq
+
+/-- Lean's `hash` for a key. -/
+def Key.hash : Key → UInt64
+  | .nat n => Hashable.hash n
+  | .int i => Hashable.hash i
+  | .uint 8 n => Hashable.hash (UInt8.ofNat n)
+  | .uint 16 n => Hashable.hash (UInt16.ofNat n)
+  | .uint 32 n => Hashable.hash (UInt32.ofNat n)
+  | .uint _ n => Hashable.hash (UInt64.ofNat n)
+  | .sint 8 i => Hashable.hash (Int8.ofInt i)
+  | .sint 16 i => Hashable.hash (Int16.ofInt i)
+  | .sint 32 i => Hashable.hash (Int32.ofInt i)
+  | .sint _ i => Hashable.hash (Int64.ofInt i)
+  | .bool b => Hashable.hash b
+  | .str s => Hashable.hash s
+  | .char c => Hashable.hash c
+  | .prod a b => mixHash a.hash b.hash
+
+instance : Hashable Key := ⟨Key.hash⟩
+
+/-- The order of keys of one type, as `Std.TreeMap` orders them: the builtin
+`compare` of the scalar (`Ty.orderedKind?` admits those). Keys of one map
+have one constructor, so the other cases do not arise. -/
+def Key.cmp : Key → Key → Ordering
+  | .nat a, .nat b => compare a b
+  | .int a, .int b => compare a b
+  | .uint _ a, .uint _ b => compare a b
+  | .sint _ a, .sint _ b => compare a b
+  | .bool a, .bool b => compare a.toNat b.toNat
+  | .str a, .str b => compare a b
+  | .char a, .char b => compare a b
+  | _, _ => .eq
+
+/-- A run-time value. -/
+inductive Val where
+  /-- `Nat`, and a `Fin n` or a `Nat53` (the bound is a proof, not a value). -/
+  | nat (n : Nat)
+  /-- `Int`, and an `Int53`. -/
+  | int (i : Int)
+  /-- `UInt8`/`UInt16`/`UInt32`/`UInt64` (`USize`), canonical: `n < 2^bits`. -/
+  | uint (bits : Nat) (n : Nat)
+  /-- `Int8`/`Int16`/`Int32`/`Int64` (`ISize`), canonical: `i` in range. -/
+  | sint (bits : Nat) (i : Int)
+  /-- `Float`, IEEE-754 binary64. -/
+  | float (x : Float)
+  | bool (b : Bool)
+  | str (s : String)
+  /-- `Char`, a Unicode scalar value. -/
+  | char (c : Char)
+  | unit
+  | list (xs : List Val)
+  | array (xs : Array Val)
+  | opt (o : Option Val)
+  | exc (e : Except Val Val)
+  | prod (a b : Val)
+  /-- A `Std.HashMap` (keys: `Key`), by its handle in the evaluator's heap
+  (`EvalState.heap`): `Std.HashMap` carries a proof, which an inductive may not
+  contain, so the map lives beside the values. A new map is a new handle, so
+  an old value of a map still means the map it was. -/
+  | map (h : Nat)
+  /-- A `Std.TreeMap` (ordered by `Key.cmp`), by its handle in `EvalState.tree`
+  (the same reason as `map`). -/
+  | tmap (h : Nat)
+  /-- A structure or an inductive's constructor: `ty` names the type, `ctor`
+  the constructor (`""` for a structure), the fields by name. -/
+  | rec_ (ty : Name) (ctor : String) (fields : List (String × Val))
+  /-- A closure: the parameters, the body, and the environment it was made
+  in (values are immutable, so a snapshot is the capture). -/
+  | fn (params : List (String × Ty)) (ret : Ty) (body : List Stmt) (env : List (String × Val))
+  /-- A `declare`d name before its first assignment. -/
+  | undef
+
+/-- A fault: `refused` is a construct or primitive the evaluator has no
+faithful meaning for (the name and the reason are in `msg`); `failed` is
+something the IR must never do (an `unreachable_`, a missing name, running
+out of fuel). -/
+inductive FaultKind where
+  | refused
+  | failed
+  deriving BEq, Repr, Inhabited
+
+structure Fault where
+  kind : FaultKind
+  msg : String
+  /-- The functions the fault came through, innermost first. -/
+  path : List String := []
+  deriving Repr
+
+/-- The functions of a program, by name. -/
+structure Program where
+  fns : Std.HashMap Name FnDecl
+
+/-- The evaluator's state: the fuel left (one unit per statement and per call),
+and the maps made so far by handle. -/
+structure EvalState where
+  fuel : Nat
+  /-- The `Std.HashMap`s, by handle. -/
+  heap : Std.HashMap Nat (Std.HashMap Key Val) := {}
+  /-- The `Std.TreeMap`s, by handle. -/
+  tree : Std.HashMap Nat (Std.TreeMap Key Val Key.cmp) := {}
+  /-- The next handle, for both. -/
+  next : Nat := 0
+
+/-- The evaluator's monad: the program it reads, its state, and faults. -/
+abbrev EvalM := ReaderT Program (StateT EvalState (Except Fault))
+
+/-- Only for `partial` definitions, which must be inhabited (never used). -/
+instance {α : Type} : Inhabited (EvalM α) :=
+  ⟨fun _ _ => Except.error { kind := .failed, msg := "not a result" }⟩
+
+/-- A fault the evaluator refuses: a construct or primitive without a faithful meaning. -/
+def refuse {α : Type} (what reason : String) : EvalM α :=
+  throw { kind := .refused, msg := s!"{what}: {reason}" }
+
+/-- A fault the IR must never reach. -/
+def failWith {α : Type} (msg : String) : EvalM α :=
+  throw { kind := .failed, msg }
+
+/-- Spend one unit of fuel. -/
+def tick : EvalM Unit := do
+  let s ← get
+  if s.fuel == 0 then failWith "fuel exhausted (a non-terminating evaluation, or a budget too small)"
+  set { s with fuel := s.fuel - 1 }
+
+/-- A new map, as a value. -/
+def newMap (m : Std.HashMap Key Val) : EvalM Val := do
+  let s ← get
+  set { s with heap := s.heap.insert s.next m, next := s.next + 1 }
+  return .map s.next
+
+/-- A new ordered map, as a value. -/
+def newTMap (m : Std.TreeMap Key Val Key.cmp) : EvalM Val := do
+  let s ← get
+  set { s with tree := s.tree.insert s.next m, next := s.next + 1 }
+  return .tmap s.next
+
+/-- The ordered map a handle names. -/
+def readTMap (h : Nat) : EvalM (Std.TreeMap Key Val Key.cmp) := do
+  match (← get).tree[h]? with
+  | some m => pure m
+  | none => failWith s!"no ordered map with handle {h}"
+
+/-- The map a handle names. -/
+def readMap (h : Nat) : EvalM (Std.HashMap Key Val) := do
+  match (← get).heap[h]? with
+  | some m => pure m
+  | none => failWith s!"no map with handle {h}"
+
+/-! ## Keys of a native map
+
+`Std.HashMap` keys are the value-key types of `Leanto.Lower.isValueKey`:
+the builtin scalar types and pairs of them. Their hash is Lean's own `hash` of
+the underlying type, and `mixHash` for a pair (`instHashableProd`), so a
+map's `toList` order is Lean's order for the same inserts. -/
+
+
+/-- The value of a key. -/
+def Key.toVal : Key → Val
+  | .nat n => .nat n
+  | .int i => .int i
+  | .uint b n => .uint b n
+  | .sint b i => .sint b i
+  | .bool b => .bool b
+  | .str s => .str s
+  | .char c => .char c
+  | .prod a b => .prod a.toVal b.toVal
+
+/-- The key a value is, if it may be one. -/
+def Val.toKey? : Val → Option Key
+  | .nat n => some (.nat n)
+  | .int i => some (.int i)
+  | .uint b n => some (.uint b n)
+  | .sint b i => some (.sint b i)
+  | .bool b => some (.bool b)
+  | .str s => some (.str s)
+  | .char c => some (.char c)
+  | .prod a b => do pure (.prod (← a.toKey?) (← b.toKey?))
+  | _ => none
+
+/-- The Lean type a value is of, for messages. -/
+def Val.describe : Val → String
+  | .nat _ => "Nat" | .int _ => "Int" | .uint b _ => s!"UInt{b}" | .sint b _ => s!"Int{b}"
+  | .float _ => "Float" | .bool _ => "Bool" | .str _ => "String" | .char _ => "Char"
+  | .unit => "Unit" | .list _ => "List" | .array _ => "Array" | .opt _ => "Option"
+  | .exc _ => "Except" | .prod _ _ => "Prod" | .map _ => "HashMap" | .tmap _ => "TreeMap"
+  | .rec_ t _ _ => s!"{t}"
+  | .fn .. => "a function" | .undef => "an unassigned variable"
+
+end Leanto.IR.Eval

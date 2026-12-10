@@ -33,7 +33,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 STAMP=.verified
 # bin/test's default run: build first, then these (the longest first)
-REQUIRED="build fuzz rs apps init host java ts go py rb runtimes"
+REQUIRED="build fuzz rs apps init host java ts go py rb runtimes ir"
 
 # The prose no lane reads: the top-level documents, docs/*.md, changelog
 # fragments, and the logo. A change to one of them is not a change to what
