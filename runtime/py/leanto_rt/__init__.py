@@ -3687,9 +3687,10 @@ def _api_clean(j: object) -> object:
     if isinstance(j, str):
         return _api_clean_str(j)
     if isinstance(j, list):
-        for i, x in enumerate(cast(list[object], j)):
-            j[i] = _api_clean(x)
-        return j
+        xs = cast(list[object], j)
+        for i, x in enumerate(xs):
+            xs[i] = _api_clean(x)
+        return xs
     if isinstance(j, dict):
         return {_api_clean_str(k): _api_clean(v) for k, v in cast(dict[str, object], j).items()}
     return j
@@ -3700,10 +3701,12 @@ def api_parse_json(text: str | bytes) -> object:
     exponent is an `ApiNumber` (its literal kept), and a repeated key keeps its
     last value (no duplicate-key error), as Lean's API decoders do. Raises
     `ValueError` on malformed text (`ApiCodec.decode` makes it a `DecodeError`)."""
-    scan: str | None = text if isinstance(text, str) else None
-    if scan is None:
+    scan: str | None = None
+    if isinstance(text, str):
+        scan = text
+    else:
         try:
-            scan = bytes(text).decode("utf-8", "surrogatepass")
+            scan = text.decode("utf-8", "surrogatepass")
         except (UnicodeDecodeError, TypeError, ValueError):
             scan = None
     if scan is not None:
