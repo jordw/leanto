@@ -96,14 +96,14 @@ fails go "code naming another runtime version compiled" sh -c "cd '$app' && GOPR
 grep -q 'undefined: rt.Version_0_0_0' "$d/go.mismatch.txt" || { cat "$d/go.mismatch.txt"; exit 1; }
 echo "runtimes: go: two modules on github.com/jordw/leanto/runtime/go v$version (git tag runtime/go/v$version), $lines results as Lean's; another version fails to compile"
 
-# --- Rust: crate leanto-rt, a git dependency at the tag v<version>. Cargo.lock
+# --- Rust: crate leanto-runtime, a git dependency at the tag v<version>. Cargo.lock
 # (crates fetched into the registry by fetch.sh, no index update) is written
 # from Cargo.lock.in with the tag's commit.
 app="$d/rs"
 cp -r "$here/rs" "$app"
 gen rs "$app"
 # (Cart uses `Nat`: the runtime's `bigint` is on, audit/rs R17)
-grep -q "^leanto-rt = { git = \"https://github.com/jordw/leanto\", tag = \"v$version\", default-features = false, features = \[\"bigint\"\] }\$" \
+grep -q "^leanto-runtime = { git = \"https://github.com/jordw/leanto\", tag = \"v$version\", default-features = false, features = \[\"bigint\"\] }\$" \
   "$app/gen/cart/Cargo.toml"
 commit="$(cd "$origin" && git rev-parse "v$version^{commit}")"
 sed "1,3d; s/@VERSION@/$version/g; s/@COMMIT@/$commit/g" "$here/rs/Cargo.lock.in" > "$app/Cargo.lock"
@@ -118,7 +118,7 @@ same rs "$d/rs.out"
 sed -i "s/rt::VERSION_$vid;\$/rt::VERSION_0_0_0;/" "$app/gen/cart/src/lib.rs"
 fails rs "code naming another runtime version compiled" sh -c "cd '$app' && CARGO_TARGET_DIR='$d/rs-target' cargo build -q --locked --offline"
 grep -q 'VERSION_0_0_0' "$d/rs.mismatch.txt" || { cat "$d/rs.mismatch.txt"; exit 1; }
-echo "runtimes: rs: two crates on leanto-rt (git, tag v$version), clippy -D warnings, $lines results as Lean's; another version fails to compile"
+echo "runtimes: rs: two crates on leanto-runtime (git, tag v$version), clippy -D warnings, $lines results as Lean's; another version fails to compile"
 
 # --- Python: pip from git+https at the tag, subdirectory runtime/py, into a
 # venv (setuptools from the image: no index, no build isolation)

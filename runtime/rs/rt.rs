@@ -1,5 +1,5 @@
 //! leanto runtime for Rust. Copied to `src/rt.rs` by `leanto gen --to rs`, or
-//! a dependency, the crate `leanto-rt` (`leanto gen --to rs --runtime package`).
+//! a dependency, the crate `leanto-runtime` (`leanto gen --to rs --runtime package`).
 //!
 //! The types generated code is written in, with Lean's semantics (docs/design.md
 //! §3.4):
@@ -27,7 +27,7 @@ use std::sync::{Arc, LazyLock};
 pub const VERSION: &str = "0.6.0";
 
 /// Exists only in this version of the runtime. A crate generated with
-/// `--runtime package` depends on the `leanto-rt` crate and refers to the
+/// `--runtime package` depends on the `leanto-runtime` crate and refers to the
 /// constant of the leanto version that generated it, so a runtime of another
 /// version fails to compile (the runtime's internals change between leanto
 /// versions).

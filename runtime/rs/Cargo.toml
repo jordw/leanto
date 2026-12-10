@@ -4,7 +4,7 @@
 # dependency on the repository at the tag v<version> (docs/guide.md,
 # "Install the runtime"), which Cargo finds by this package's name.
 [package]
-name = "leanto-rt"
+name = "leanto-runtime"
 version = "0.6.0"
 edition = "2024"
 # let-chains (`if let … && let …`)
@@ -15,7 +15,7 @@ repository = "https://github.com/jordw/leanto"
 publish = false
 
 [lib]
-name = "leanto_rt"
+name = "leanto_runtime"
 path = "rt.rs"
 
 # `Nat` and `Int` (rt.rs gates them on `bigint`); without the feature the

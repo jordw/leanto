@@ -39,7 +39,7 @@ def repository : String := "github.com/jordw/leanto"
 def goRuntimeModule : String := s!"{repository}/runtime/go"
 
 /-- The Rust runtime crate (runtime/rs/Cargo.toml). -/
-def rsRuntimeCrate : String := "leanto-rt"
+def rsRuntimeCrate : String := "leanto-runtime"
 
 /-- The Lean release leanto is written against (as in lean-toolchain). -/
 def leanVersion : String := "4.36.0"

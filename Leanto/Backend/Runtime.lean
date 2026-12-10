@@ -20,7 +20,7 @@ is installable straight from the public GitHub repository at the tag
 |---|---|---|
 | ts | `@leanto/runtime` (release tarball) | `import * as rt from "@leanto/runtime"` |
 | go | module `github.com/jordw/leanto/runtime/go` | `github.com/jordw/leanto/runtime/go/rt` |
-| rs | crate `leanto-rt` (Cargo git dependency) | `pub use leanto_rt as rt;` |
+| rs | crate `leanto-runtime` (Cargo git dependency) | `pub use leanto_runtime as rt;` |
 | py | `leanto-runtime` (pip, git URL) | `import leanto_rt as rt` |
 | rb | gem `leanto-runtime` (Bundler, git) | `require "leanto/runtime"` |
 | java | `com.github.jordw:leanto` (JitPack) | `leanto.rt.*` from the jar |
@@ -172,13 +172,13 @@ def java (files : Array (String × String)) : Array (String × String) :=
         else lines
       (p, "\n".intercalate lines)
 
-/-- Rust: `pub mod rt;` becomes the crate `leanto-rt` (a git dependency on
+/-- Rust: `pub mod rt;` becomes the crate `leanto-runtime` (a git dependency on
 the repository at the tag), with the version-named constant checked. -/
 def rust (files : Array (String × String)) : Array (String × String) :=
   (files.filter (·.1 != "src/rt.rs")).map fun (p, src) =>
     if p == "src/lib.rs" then
       (p, src.replace "\npub mod rt;\n" (
-        "\npub use leanto_rt as rt;\n\n" ++
+        "\npub use leanto_runtime as rt;\n\n" ++
         "/// The leanto runtime this crate was generated for: another version fails to compile here.\n" ++
         s!"const _: &str = rt::VERSION_{versionIdent};\n"))
     else if p == "Cargo.toml" then

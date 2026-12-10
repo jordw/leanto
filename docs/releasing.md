@@ -315,7 +315,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --version
 # TypeScript: npm install the release's leanto-runtime-$V.tgz; then import("@leanto/runtime")
 # Go:         go get github.com/jordw/leanto/runtime/go@v$V           (runtime/go/v$V tag)
-# Rust:       leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v$V" }
+# Rust:       leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v$V" }
 # Python:     pip install "leanto-runtime==$V"   (PyPI, once published), or the git form:
 #             pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v$V#subdirectory=runtime/py"
 # Ruby:       gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v$V", glob: "runtime/rb/*.gemspec"

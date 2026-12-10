@@ -10,7 +10,7 @@
 #           verified; npm installs that very file), then @leanto/runtime@<v>
 #           from npm when it is published
 #   go      module github.com/jordw/leanto/runtime/go at the tag runtime/go/v<v>
-#   rs      leanto-rt as a Cargo git dependency at the tag v<v>
+#   rs      leanto-runtime as a Cargo git dependency at the tag v<v>
 #   py      leanto-runtime from git+https at the tag v<v> (pip; Python 3.12+), then
 #           leanto-runtime==<v> from PyPI when it is published there
 #   rb      leanto-runtime from git at the tag v<v> (Bundler)
@@ -85,7 +85,7 @@ case "$arch" in x86_64|amd64) arch=x64 ;; aarch64|arm64) arch=arm64 ;; esac
 tag="v$version"
 asset="leanto-$version-$os-$arch.tar.gz"
 base="https://github.com/jordw/leanto/releases/download/$tag"
-# the Go module tag's identifier form (rt.Version_0_4_0, leanto_rt::VERSION_0_4_0)
+# the Go module tag's identifier form (rt.Version_0_4_0, leanto_runtime::VERSION_0_4_0)
 ident="$(echo "$version" | tr . _)"
 
 for t in curl tar awk; do
@@ -206,15 +206,15 @@ lang_go() {
 
 lang_rs() {
   need cargo git
-  begin "cargo new; leanto-rt as a git dependency at tag $tag"
+  begin "cargo new; leanto-runtime as a git dependency at tag $tag"
   cargo new -q --vcs none app
   cd app
-  printf 'leanto-rt = { git = "https://github.com/jordw/leanto", tag = "%s", default-features = false, features = ["bigint"] }\n' "$tag" >> Cargo.toml
-  printf 'fn main() {\n    println!("{}", leanto_rt::VERSION);\n    let _ = leanto_rt::VERSION_%s;\n}\n' "$ident" > src/main.rs
-  begin "cargo run: print leanto_rt::VERSION"
+  printf 'leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "%s", default-features = false, features = ["bigint"] }\n' "$tag" >> Cargo.toml
+  printf 'fn main() {\n    println!("{}", leanto_runtime::VERSION);\n    let _ = leanto_runtime::VERSION_%s;\n}\n' "$ident" > src/main.rs
+  begin "cargo run: print leanto_runtime::VERSION"
   got="$(cargo run -q)"
   want "$got" "the Rust runtime"
-  result "$got (crate leanto-rt at $tag)"
+  result "$got (crate leanto-runtime at $tag)"
 }
 
 lang_py() {

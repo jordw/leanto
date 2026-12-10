@@ -1,6 +1,6 @@
 # A host program using two separately generated crates (gen/cart:
 # Examples.Cart, gen/semver: Examples.Semver; both `leanto gen --to rs
-# --runtime package`), which share the one leanto-rt crate, a git dependency
+# --runtime package`), which share the one leanto-runtime crate, a git dependency
 # on the repository's tag (run.sh points the URL at a local copy).
 [package]
 name = "runtimes-host"

@@ -35,8 +35,9 @@ no dependencies), so it is the simplest package to build and to verify.
   `leanto` would suggest the compiler is on PyPI.
 
 Alternative if the name is taken when someone checks again: `leanto-rt`
-(also free today; it matches the Rust crate `leanto-rt`, which is the other
-reason to prefer it). Do not pick a name that reads as the compiler.
+(also free today). It matched the Rust crate at the time of the check
+above; that crate has since been renamed `leanto-runtime`, which is now
+a reason against this alternative. Do not pick a name that reads as the compiler.
 
 Reservation: nothing holds the name before the first upload, which the
 release makes. The pending publisher in the checklist below ties the name

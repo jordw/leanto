@@ -1454,7 +1454,7 @@ docs/costs.md                     what every primitive costs, per language
   Every other language has the same option, `gen --runtime package`
   (Leanto/Backend/Runtime.lean). The runtime is installed straight from the
   repository at the release tag: a Go module in runtime/go with its own tag
-  `runtime/go/v<version>`, a Cargo git dependency on the crate `leanto-rt`,
+  `runtime/go/v<version>`, a Cargo git dependency on the crate `leanto-runtime`,
   pip's `git+…#subdirectory=runtime/py`, Bundler's `git:`/`glob:`, and
   JitPack building runtime/java. Generated code checks the version: in Go,
   Rust and Java it names a constant that only that version's runtime has;

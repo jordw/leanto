@@ -2,7 +2,7 @@
 # The networked half of tests/runtimes/run.sh, run by bin/test in the dev
 # container just before it (run.sh itself has no network). Everything run.sh
 # installs comes from the local git repository or from the image, except the
-# crates.io crates leanto-rt depends on: these are fetched here into Cargo's
+# crates.io crates leanto-runtime depends on: these are fetched here into Cargo's
 # registry (the leanto-cargo-registry volume, /opt/cargo/registry), at the
 # versions and checksums of tests/runtimes/rs/Cargo.lock.in, so the offline
 # cargo build finds them on a clean machine (CI) as on one that built before.
@@ -44,4 +44,4 @@ if ! diff -u want.txt got.txt; then
   echo "runtimes: Cargo.lock.in's crates are not what crates.io resolves for them (above)"; exit 1
 fi
 cargo fetch -q --locked
-echo "runtimes: fetched $(wc -l < want.txt) crates for leanto-rt into Cargo's registry"
+echo "runtimes: fetched $(wc -l < want.txt) crates for leanto-runtime into Cargo's registry"

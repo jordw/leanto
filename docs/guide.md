@@ -414,7 +414,7 @@ the version is always leanto's own):
 |---|---|---|
 | `ts` | `npm install --save-exact @leanto/runtime@0.6.0` (published on npm at every leanto release; the release's tarball `https://github.com/jordw/leanto/releases/download/v0.6.0/leanto-runtime-0.6.0.tgz` works too) | `@leanto/runtime` |
 | `go` | `go get github.com/jordw/leanto/runtime/go@v0.6.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.6.0`) | `github.com/jordw/leanto/runtime/go/rt` |
-| `rs` | nothing: the generated `Cargo.toml` has `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_rt as rt;` (host code: `<crate>::rt`) |
+| `rs` | nothing: the generated `Cargo.toml` has `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`) | `pub use leanto_runtime as rt;` (host code: `<crate>::rt`) |
 | `py` | `pip install "leanto-runtime==0.6.0"` (from PyPI, once published) or `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
 | `rb` | Gemfile: `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` | `require "leanto/runtime"` |
 | `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.6.0` (Gradle: `implementation("com.github.jordw:leanto:v0.6.0")`) | `leanto.rt.*` from the jar (Java 21+) |
@@ -441,8 +441,8 @@ GitHub one). On npm, `@leanto/runtime` is published at
 every leanto release from 0.4.0 on (release.yml; npm Trusted Publishing, which
 adds a provenance attestation, has not yet succeeded; see docs/findings.md).
 The other registries (crates.io, PyPI, RubyGems, Maven Central, a Go vanity
-path) are future work. The intended names are `leanto-rt`,
-`leanto-runtime` and `com.github.jordw.leanto:leanto-runtime`.
+path) are future work. The intended names are `leanto-runtime`
+(crates.io and PyPI alike) and `com.github.jordw.leanto:leanto-runtime`.
 
 [`tests/runtimes/`](../tests/runtimes/) installs every runtime this way
 from a local copy of the repository, offline, and runs two generated trees

@@ -1,5 +1,5 @@
 //! Reads Lean's results (Cases.lean) on stdin and prints them recomputed
-//! with two generated crates on one `leanto-rt` (see Cargo.toml).
+//! with two generated crates on one `leanto-runtime` (see Cargo.toml).
 use examples_cart::examples::cart::{line_item_codec, subtotal};
 use examples_cart::rt;
 use examples_semver::examples::semver::{satisfies, version_parse, version_to_string};
