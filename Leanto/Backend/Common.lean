@@ -107,6 +107,21 @@ def fieldTys : TypeDecl → List Ty
   | .union _ _ cs => cs.flatMap (·.fields.map (·.ty))
   | .enum .. => []
 
+/-! ## Workflow trace recorders (docs/workflows.md, proposals/recorders.md) -/
+
+/-- The workflows of `m` a trace recorder is generated for: `@[leanto]`
+definitions of type `Leanto.Workflow I S R P A` (with the five types in
+that order), exported, without parameters, whose types all have codecs
+(`ok`, the codable types, which include `Leanto.Step`). Every backend
+generates a recorder for these and for no other definition. -/
+def workflows (m : Module) (ok : Name → Bool) : List (FnDecl × List Ty) :=
+  m.fns.filterMap fun f =>
+    match f.ret with
+    | .named `Leanto.Workflow args =>
+      if args.length == 5 && f.exported && f.params.isEmpty && f.typeParams.isEmpty &&
+          args.all (codable ok) && ok `Leanto.Step then some (f, args) else none
+    | _ => none
+
 /-! ## Primitive result types (Go and Rust share one table) -/
 
 /-- `sint<bits>_<name>` → the bit width and the name after `sint<bits>_`
