@@ -16,6 +16,11 @@
 # and reused next time. A revision
 # from before generated code stopped being committed (no bin/gen) is read
 # from its commit instead: bin/test kept that copy equal to what it generated.
+# Portable (stock macOS has no GNU cp): paths are copied with a plain
+# `cp -Rp` into a pre-created parent (no `cp --parents`), and the .lake
+# tree is copied with `cp -a --reflink=auto` only when a one-off probe
+# shows this cp understands it, else through a tar pipe. Set
+# LEANTO_GEN_DIFF_NO_REFLINK=1 to force the plain paths.
 # Exit status: 0 byte-identical, 1 different, 2 could not generate.
 # For a refactor that must not change generated code:
 #   bin/gen-diff main && echo byte-identical
@@ -38,6 +43,28 @@ done
 out="${LEANTO_GEN_DIFF_DIR:-${TMPDIR:-/tmp}/leanto-gen-diff}"
 mkdir -p "$out"
 
+# does this cp know --reflink? probe once (GNU cp yes, BSD/macOS cp no)
+reflink=auto
+if [ "${LEANTO_GEN_DIFF_NO_REFLINK:-}" = 1 ]; then
+  reflink=never
+else
+  probe="$(mktemp -d "${TMPDIR:-/tmp}/leanto-gen-diff-probe.XXXXXX")"
+  printf x > "$probe/a"
+  cp --reflink=auto "$probe/a" "$probe/b" 2>/dev/null || reflink=never
+  rm -rf "$probe"
+fi
+
+# copy_tree <src> <dest>: <dest> must not exist. Reflink copy where the
+# probe allowed it, else a tar pipe (portable, keeps modes and symlinks).
+copy_tree() {
+  if [ "$reflink" = auto ]; then
+    cp -a --reflink=auto "$1" "$2"
+  else
+    mkdir -p "$(dirname "$2")"
+    ( cd "$(dirname "$1")" && tar -cf - "$(basename "$1")" ) | ( cd "$(dirname "$2")" && tar -xf - )
+  fi
+}
+
 # collect <tree> <dest>: copy what <tree>'s `bin/gen --list` names (or, for a
 # tree without bin/gen, this one's) into <dest>, at the same paths
 collect() {
@@ -47,7 +74,9 @@ collect() {
   ( cd "$src"
     for p in $list; do  # unquoted: tests/vectors/*.json expands here
       [ -e "$p" ] || continue
-      cp -a --parents "$p" "$dest/"
+      mkdir -p "$dest/$(dirname "$p")"
+      rm -rf "$dest/$p"
+      cp -Rp "$p" "$dest/$p"
     done )
 }
 
@@ -68,8 +97,8 @@ else
       # start from this tree's build output: Lake rebuilds only what differs
       for d in .lake/build .lake/runtime.cksum dev/.lake tests/host/.lake tests/rb/host/.lake apps/billing/.lake apps/refund/.lake; do
         [ -e "$d" ] || continue
-        mkdir -p "$wt/$(dirname "$d")"
-        cp -a --reflink=auto "$d" "$wt/$d"
+        rm -rf "$wt/$d"
+        copy_tree "$d" "$wt/$d"
       done
       # (apps' lake state includes their own generated files: cleared by bin/gen)
       echo "== gen-diff: generating at $label in $wt (log: $out/$sha.log)" >&2
