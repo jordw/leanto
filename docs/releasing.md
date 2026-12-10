@@ -151,6 +151,42 @@ it after the GitHub release succeeds.
 
 ## 6. The release workflow
 
+Pushing `v$V` runs [`release`](../.github/workflows/release.yml). Running it
+by hand (`workflow_dispatch`, e.g. `gh workflow run release.yml --ref "v$V"`)
+**only builds the tarballs and keeps them as workflow artifacts**: the
+`publish`, `npm` and `pypi` jobs all require `github.event_name == 'push'`
+as well as the tag ref (and, for `pypi`, the repository variable below), so
+no manual run, on any ref, publishes or releases anything.
+
+### Protected environments (once, before enabling publishing)
+
+Publishing is Trusted Publishing from the `npm` and `pypi` jobs, and each
+job runs in a GitHub environment of the same name. Create both environments
+before enabling publishing (the npm Trusted Publisher and the
+`PYPI_TRUSTED_PUBLISHING` variable), with exactly these settings, for each
+of `npm` and `pypi` (Settings → Environments → New environment):
+
+1. Name: `npm` (resp. `pypi`) — it must match the environment named in the
+   registry's Trusted Publisher (step 6.5 below; and
+   [proposals/pypi-package.md](../proposals/pypi-package.md)).
+2. Deployment branches and tags: choose **Selected branches and tags** and
+   add the single tag pattern `v*`. No branch may deploy: a branch ref can
+   never be a release, and the pattern keeps it that way even if a job's
+   `if:` is ever loosened.
+3. Required reviewers: tick **Required reviewers**, add the repository
+   owner, wait time 0. Every publish then waits for that person's approval
+   in the workflow run — publishing to npm and PyPI is irreversible (a
+   version can be uploaded once), so this is the last human gate.
+4. No environment secrets: neither job needs one (Trusted Publishing mints
+   a short-lived token from the job's OIDC token). Do not create an
+   `NPM_TOKEN` or a `PYPI_TOKEN`.
+
+These settings cannot be created from a workflow or a script; they are a
+one-time owner action in the GitHub UI (or the Environments API with an
+admin token). Verify afterwards: the run of a manual dispatch on a tag
+still only builds artifacts (step 6 above), and the first pushed tag's
+`npm`/`pypi` jobs wait for approval before publishing.
+
 Pushing `v$V` runs [`release`](../.github/workflows/release.yml):
 
 1. `linux` (`ubuntu-latest`, `ubuntu-24.04-arm`): `bin/release` in the dev
