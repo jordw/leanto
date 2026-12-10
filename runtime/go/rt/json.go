@@ -1275,3 +1275,89 @@ func TreeSetCodec[K any](k Codec[K]) Codec[TreeMap[K, Unit]] {
 		},
 	}
 }
+
+// WorkflowRecorder runs a workflow and records its trace in the format
+// `leanto replay` reads (docs/workflows.md): the input, and every step with
+// the response the host gave it, each through its codec. Its start and
+// resume are the workflow's; generated code makes one (WorkflowRecorder()).
+type WorkflowRecorder[I, S, P, T any] struct {
+	name      string
+	start     func(I) T
+	resume    func(S, P) T
+	input     Codec[I]
+	step      Codec[T]
+	response  Codec[P]
+	inputJSON string
+	steps     []recordedStep
+}
+
+// recordedStep is one step of a trace: its JSON, and the JSON of the response
+// the host gave it (nil until there is one: the last step).
+type recordedStep struct {
+	step     string
+	response *string
+}
+
+// NewWorkflowRecorder is a recorder of the workflow named name, whose start
+// and resume are given, with the codecs of its input, step and response.
+func NewWorkflowRecorder[I, S, P, T any](name string, start func(I) T, resume func(S, P) T,
+	input Codec[I], step Codec[T], response Codec[P]) *WorkflowRecorder[I, S, P, T] {
+	return &WorkflowRecorder[I, S, P, T]{name: name, start: start, resume: resume,
+		input: input, step: step, response: response, inputJSON: "null"}
+}
+
+// Name is the workflow's Lean name (what `leanto replay` runs).
+func (r *WorkflowRecorder[I, S, P, T]) Name() string { return r.name }
+
+// Start is the workflow's start, beginning a new trace.
+func (r *WorkflowRecorder[I, S, P, T]) Start(input I) T {
+	r.inputJSON = r.input.Encode(input)
+	r.steps = nil
+	return r.record(r.start(input))
+}
+
+// Resume is the workflow's resume, recording response for the last step. It
+// panics when there is no step yet (Start has not been called).
+func (r *WorkflowRecorder[I, S, P, T]) Resume(state S, response P) T {
+	if len(r.steps) == 0 {
+		panic(r.name + ": Resume before Start")
+	}
+	text := r.response.Encode(response)
+	// Lean's Option of the response: boxed when the response can be null
+	if r.response.Nullable {
+		text = `{"some":` + text + `}`
+	}
+	r.steps[len(r.steps)-1].response = &text
+	return r.record(r.resume(state, response))
+}
+
+func (r *WorkflowRecorder[I, S, P, T]) record(step T) T {
+	r.steps = append(r.steps, recordedStep{step: r.step.Encode(step)})
+	return step
+}
+
+// Text is the trace so far as JSON text, the file `leanto replay` reads.
+func (r *WorkflowRecorder[I, S, P, T]) Text() string {
+	var b strings.Builder
+	b.WriteString(`{"workflow":`)
+	b.WriteString(StringCodec().Encode(r.name))
+	b.WriteString(`,"input":`)
+	b.WriteString(r.inputJSON)
+	b.WriteString(`,"steps":[`)
+	for i, s := range r.steps {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(`{"step":`)
+		b.WriteString(s.step)
+		b.WriteString(`,"response":`)
+		if s.response == nil {
+			b.WriteString("null")
+		} else {
+			b.WriteString(*s.response)
+		}
+		b.WriteByte('}')
+	}
+	b.WriteString("]}")
+	return b.String()
+}
