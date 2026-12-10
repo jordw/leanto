@@ -1,16 +1,18 @@
 # proposals/ir-eval.md: an evaluator for the Core IR
 
-Status: proposed (agent work for 0.7; not a spec, so not in `Specs/`).
-Owner of the decision: the person running the 0.7 release.
+Status: implemented for 0.7 (`Leanto/IR/Value.lean`, `Leanto/IR/Eval.lean`,
+`Leanto/IR/EvalPrim.lean`, the checker `tests/ir/Eval.lean`, lane `ir`). Not a
+spec, so not in `Specs/`. The person running the release decides whether the
+module is documented as public API (see "Not decided").
 
 ## Why
 
 A wrong result from a generated backend can come from three places: the
 lowering (Lean to Core IR), the printer (IR to the host language), or the
-host runtime. Today the Lean-computed vectors (`tests/vectors/*`,
-`Fixtures/Replay/*`) only ever run through the generated code, so a
-disagreement cannot be placed. An evaluator for the Core IR, written in Lean,
-gives a seventh "target" that runs the same vectors through the IR itself:
+host runtime. The Lean-computed vectors (`tests/vectors/*`,
+`Fixtures/Replay/*`) only ran through the generated code, so a disagreement
+could not be placed. Running the same vectors through the IR gives a seventh
+"target":
 
 - a disagreement there points at the lowering or an IR pass;
 - agreement clears the IR, so a remaining failure in a language is the
@@ -20,173 +22,250 @@ It is also the first step toward showing that an IR pass keeps meaning: a
 pass is correct on a vector when the IR before and after it evaluate the
 same.
 
-## What exists (checked)
+## What existed (checked)
 
-- No Core IR semantics exist. `Leanto/Machine.lean` is the tree-recursion
+- No Core IR semantics existed. `Leanto/Machine.lean` is the tree-recursion
   loop pass (`Unrecurse`'s machine), not an interpreter; `Leanto/IR/Simplify.lean`
   rewrites but does not run code; `Leanto/Eval.lean` is `leanto eval`, which
-  runs Lean's own interpreter on Lean terms and is unrelated.
+  runs Lean's own interpreter on Lean terms and is unrelated. So this is new.
 - The IR is in `Leanto/IR.lean` (`Ty`, `Lit`, `Expr`, `Stmt`, `FnDecl`,
-  `Module`) and `Leanto/IR/Prim.lean` (the typed `Prim`, 236 constructors plus
-  the `float_`, `tmap_`, `uint<bits>_`, `sint<bits>_` families).
-- The meaning of each `Prim` is written down already: `Leanto/Lower/Prims.lean`
+  `Module`) and `Leanto/IR/Prim.lean` (the typed `Prim`).
+- The meaning of each primitive is already written down: `Leanto/Lower/Prims.lean`
   maps each Lean function (`Nat.add`, `List.foldl`, `Std.HashMap.insert`,
   `Leanto.Nat53.add`, `Float.sqrt`, ...) to the primitive that stands for it.
-  The evaluator takes those Lean functions as the meaning, so the expected
-  behaviour of a primitive is Lean's.
-- `dump-ir` prints the same `Module`s as JSON (`leanto dump-ir <Module>`,
-  `tests/ir/Fixtures.json`).
+  The evaluator takes those Lean functions as the meaning.
+- The IR is obtained in-process by the same `lowerAll` that `dump-ir` runs.
 
-## The semantics
+## Values (`Leanto/IR/Value.lean`)
 
-### Values
-
-A universal value type `Val` (the evaluator is untyped at run time; the IR's
-`Ty`s are used only where the checker needs them):
+`Val` is untyped at run time. Each constructor is one of the Lean values an IR
+`Ty` names:
 
 | IR type | `Val` | Lean meaning |
 |---|---|---|
-| `nat`, `index` | `nat n` | `Nat` (unbounded) |
-| `int` | `int i` | `Int` |
-| `bounded true/false` | `nat`/`int` below `2^53` | `Leanto.Nat53`/`Int53`: saturating `ofNat`, `ofInt` |
-| `uint bits` | `uint bits n`, `n < 2^bits` | `UInt8/16/32/64` (`USize` = 64); wraparound is Lean's |
-| `sint bits` | `sint bits i`, `i` in range | `Int8/16/32/64` (`ISize` = 64); wraparound is Lean's |
-| `float` | `float x` | `Float` (IEEE-754; Lean's own functions) |
+| `nat`, `index`, `bounded false` | `nat n` | `Nat`; `Nat53` saturates (`Nat53.ofNat`) |
+| `int`, `bounded true` | `int i` | `Int`; `Int53` saturates |
+| `uint bits` | `uint bits n`, `n < 2^bits` | `UInt8/16/32/64` (`USize` = 64) |
+| `sint bits` | `sint bits i`, `i` in range | `Int8/16/32/64` (`ISize` = 64) |
+| `float` | `float x` | `Float` (Lean's functions; `Float.toString` to print) |
 | `bool`, `string`, `char`, `unit` | `bool`, `str`, `char`, `unit` | `Bool`, `String`, `Char`, `Unit` |
-| `list t` | `list (List Val)` | `List` |
-| `array t` | `array (Array Val)` | `Array` |
-| `option t` | `opt (Option Val)` | `Option` |
-| `except e a` | `exc (Except Val Val)` | `Except` |
-| `prod a b` | `prod Val Val` | `Prod` |
-| `map k v` | `map (Std.HashMap Val Val)` | `Std.HashMap`; `Hashable Val` mirrors Lean's instance for each value-key type (below) |
-| `named n args` | `rec n ctor (fields : List (String × Val))` | a structure or an inductive, fields by name (as `Expr.construct`) |
-| `fn` | `fn params body env` | a closure over a snapshot of the environment |
-| `tmap` | refused | ordered maps are not evaluated yet (no vector needs them) |
+| `list t`, `array t` | `list`, `array` | `List`, `Array` (see "Sequences") |
+| `option t`, `except e a`, `prod a b` | `opt`, `exc`, `prod` | `Option`, `Except`, `Prod` |
+| `map k v` | `map h` | `Std.HashMap`, by handle in the heap (below) |
+| `tmap k v` | `tmap h` | `Std.TreeMap` (and `TreeSet` = a map to `Unit`), by handle |
+| `named n args` | `rec_ n ctor fields` | a structure or inductive, fields by name |
+| `fn` | `fn params ret body env` | a closure over a snapshot of the environment |
 | `var`, `strBuf` | refused | a type parameter is not a value; `strBuf` is a backend representation |
 
-Fixed-width values are kept canonical (`uint` in `[0, 2^bits)`, `sint` in its
-range), so equality is structural. An operation computes with Lean's own
-type: `sint 8 "div"` converts to `Int8`, applies `Int8.div` and converts back.
-This removes any second copy of the wraparound rules.
+Fixed-width values are canonical, so equality is structural. An operation
+computes in Lean's own type: `sint 8 "div"` converts to `Int8`, applies
+`Int8.div`, converts back.
 
-### Expressions and statements
+**Two design points taken during the implementation:**
+
+1. *Maps live in a heap.* `Std.HashMap` carries a well-formedness proof, and
+   Lean rejects an inductive that contains one (the kernel's nested-inductive
+   check). So `Val.map h` holds a handle, and `EvalState.heap` holds the
+   `Std.HashMap`s. A new map is a new handle, so an old value still means the
+   map it was. Ordered maps (`tree`) are the same.
+2. *Map keys are a separate type, `Key`* (scalars and pairs of them, the
+   types `Leanto.Lower.isValueKey` admits). `Key` has its own `BEq` and
+   `Hashable`, so `Std.HashMap Key _` does not depend on `Val`. A key's hash is
+   Lean's `hash` of the underlying type, and `mixHash` for a pair
+   (`instHashableProd`), so `toList` order is Lean's for the same inserts.
+   Structure and enum keys are refused (their derived `Hashable` is not
+   reproduced).
+
+## Sequences
+
+The lowering uses list primitives on arrays too: `Array.map` is `list_map`,
+`Array.getD` is `array_get_d`, and so on. In every backend a list and an array
+have one representation, so the IR does not separate them where a primitive
+is shared. The evaluator follows the Lean function the primitive stands for:
+
+- a sequence primitive takes a list or an array and returns the same kind
+  (`seqOf`, `seqVal`); `list_append` is an array only when both are;
+- an array primitive accepts a list;
+- where a value is bound (`let`, `var`, a call's arguments and result, a
+  closure's result) it is coerced to the kind its IR type names (`Eval.coerce`),
+  so the declared type says which kind a value is. A shallow coercion; a nested
+  mismatch is coerced where it is bound.
+
+`List.toArray` is lowered to `array_to_list` (`Leanto/Lower/Prims.lean`). On a
+list the evaluator does `List.toArray` (the kind changes) and on an array
+`Array.toList`. Observed: `setAlgebra`'s `t.insertMany xs.toArray` lowers to a
+list-consuming insert, so the result agrees with Lean, but the name reads as
+"array to list" for a list argument. Recorded for review; not a bug in what
+was checked.
+
+## Numerals at a fixed width
+
+The lowering writes `uint32_sub (lit 65) (lit 97)`: a `Lit.nat` operand of a
+fixed-width primitive is a literal of its width. The evaluator types it as
+Lean's `OfNat` does (the number mod `2^bits`), both as a primitive's operand
+(`EvalPrim`, `literalsAs`) and where a value is bound (`Eval.coerce`).
+`of_nat`, `of_int`, `of_bool`, `of_uint` and a `pow` exponent take their
+argument at its own kind, so they keep it.
+
+## The semantics of expressions and statements (`Leanto/IR/Eval.lean`)
 
 - `var`, `lit`, `call f args` (a user function by name), `apply f args` (a
-  closure value), `field e f` (a structure field by name), `construct t c args`
-  (fields by name), `lambda` (captures the current environment by value).
-- `prim op args`: the table in "Primitives" below.
-- `let_`, `var_`, `declare`, `assign` (simultaneous: every right side is
-  evaluated before any target is bound), `if_`, `match_` (arms by constructor
-  name, fields bound by name, `default` when no arm matches), `loop` (repeats
-  until `return_`), `continue_` (back to the innermost `loop`), `return_`,
-  `unreachable_` (a fault: the evaluator reports it; the lowering must never
-  produce a reachable one).
-- A `declare`d name is unbound until assigned; reading it first is a fault.
-- Calls are by value. Function bodies run in a fresh environment with the
-  parameters bound.
-- Fuel: every statement and call spends one unit of a per-case budget
-  (default 10^8). Exhausting it is a fault, so a non-terminating evaluation
-  fails instead of hanging.
+  closure), `field e f`, `construct t c args` (fields by name), `lambda`
+  (captures the environment by value), `prim op args`.
+- `let_`, `var_`, `declare`, `assign` (simultaneous: every right side first),
+  `if_`, `match_` (arms by constructor name; the builtin names are
+  `none`/`some` (`val`), `nil`/`cons` (`head`, `tail`), `error`/`ok`,
+  `true`/`false`, and `mk` for a pair), `loop` (repeats until `return_`, and
+  falls off its end back to the top), `continue_`, `return_`, `unreachable_`
+  (a fault).
+- Environments are lists, innermost first. `let` prepends; `assign` replaces
+  the first binding in place, so its length is unchanged; a block drops the
+  bindings it prepended when it ends. So a name bound in a branch is not read
+  after it, and an `assign` of an outer name (a join point or a loop variable)
+  is.
+- Fuel: one unit per statement and per call (default 10^8); exhausting it is
+  a fault, so a non-terminating evaluation fails rather than hangs.
+- Faults carry the path of functions they came through, innermost first, so a
+  refusal names the function that needs the primitive.
 
-### Primitives
+## Primitives (`Leanto/IR/EvalPrim.lean`)
 
-Each primitive's meaning is the Lean function it stands for in
-`Leanto/Lower/Prims.lean`, applied to the values of its arguments in order
-(type arguments and proofs are already dropped by lowering). The families:
+Each case is the Lean function `Leanto/Lower/Prims.lean` maps the primitive to,
+on the arguments in the order that function takes them. Checked against Lean
+4.36's own signatures (`#check` in the dev container), not from memory: e.g.
+`List.take` takes the count first, `Array.all` takes `start` and `stop`,
+`List.contains` takes the list first and `List.elem` the element first.
 
-- `nat_*`, `int_*`, `n53_*`, `i53_*`: `Nat`, `Int`, `Leanto.Nat53`, `Leanto.Int53`.
-- `uint<bits>_*`, `sint<bits>_*`: the Lean `UIntN` and `IntN` functions, through
-  the `Int`/`Nat` value (canonical). `to_sint<n>`/`to_uint` between widths
-  follow `Int8.toInt16` etc. as Lean has them.
-- `float_*`: Lean's `Float` functions. Printing is `Float.toString`.
-- `char_*`, `string_*`, `bool_*`, `enum_eq`: Lean's `Char`/`String`/`Bool`.
-- `list_*`, `array_*`, `option_*`, `except_*`, `prod_*`: Lean's `List`,
-  `Array`, `Option`, `Except`, `Prod` functions; higher-order primitives
-  apply their closure argument through the evaluator.
-- `map_*`, `set_*`: `Std.HashMap` operations, with `Hashable Val` and
-  `BEq Val` defined to be Lean's own `hash` and `==` of the underlying value
-  for value-key types (scalars, pairs). Iteration order of `toList` and
-  `keys` is then Lean's, because it is a function of those hashes and of
-  `Std.HashMap`'s code. Keys of other types are refused.
-- `panic msg dflt`: the result is `dflt` (Lean's `panic!` returns `default`).
-  The message goes to stderr in Lean; the checker does not compare it.
-- Cursor and stack primitives introduced by the IR passes (`index_*`,
-  `list_at`, `list_done`, `list_drop`, `stack_new/push/top/pop/take`):
-  evaluated as the pass documents them (`Leanto/IR.lean` "List cursors";
-  `Leanto/Unrecurse.lean`). A pass's own meaning is then part of what the
-  evaluator tests, so these are the most likely place for a real finding.
+- `nat_*`, `int_*`, `n53_*`, `i53_*`: `Nat`, `Int`, `Leanto.Nat53`/`Int53`
+  (saturating); `int_div`/`int_mod` are `Int.ediv`/`emod`, as the lowering maps.
+- `uint<bits>_*`, `sint<bits>_*`: the Lean `UIntN` and `IntN` functions; a
+  conversion to another width is refused where Lean has no such function.
+- `float_*`: Lean's `Float` functions; `float_of_scientific` is
+  `Float.ofScientific`.
+- `char_*`, `string_*`, `bool_*`, `enum_eq`: Lean's functions. String positions
+  are byte offsets (`String.Pos.Raw`).
+- `list_*`, `array_*`, `option_*`, `except_*`, `prod_*`: Lean's functions;
+  closures are applied through the evaluator (pure, so their call order does
+  not change a result).
+- `map_*`, `set_*`: `Std.HashMap` operations on the heap. A function that takes
+  the map's contents (`alter`, `modify`, `filter`, `all`, `any`) is computed by
+  evaluating the closure on the values first, then calling Lean's function with
+  the decided results, so the bucket structure (and `toList`) is Lean's.
+  A set is a map to `Unit`, which is how Lean defines `HashSet`.
+- `tmap_*`: `Std.TreeMap` and `Std.TreeSet`. The constructors (`tmap_empty`,
+  `tmap_of_list`, `tmap_set_of_list`) take the key kind first (`"nat"`,
+  `"string"`, … from `Ty.orderedKind?`, `lowerOrderedPrim`); the comparator is
+  dropped, since the lowering translates only the builtin `compare`
+  (`orderedKeyError?`). Keys are checked against the kind.
+- `panic msg dflt` is `dflt` (Lean's `panic!` returns `default`; the message
+  goes to stderr). `panic_unless ok msg e` is `e`.
+- Cursor and stack primitives (`index_*`, `list_at`, `list_done`, `list_drop`,
+  `stack_*`) are evaluated as their passes document them. These are the
+  likeliest place for a real finding, since the evaluator tests the passes.
+- `*_boxed` primitives are the same Lean function as their unboxed twin:
+  boxing is a representation, not a meaning.
 
-Refused, with the name and a reason (never approximated):
+Refused, by name, with a reason:
 
-- Backend representation primitives: `&keep`, `&lam`, `&try`, `__adopt`,
-  `__freeze?`, `__fz`, `__own?`, `consume_arg`, `consume_ret`, `freeze_fields`,
-  `strbuf_*`, `go_*`, the `*_owned`, `*_boxed` and `*_both`/`*_in`/`*_out`
-  variants that only the backends' calling conventions need (their Lean
-  meaning is the unboxed primitive's, so the evaluator uses that one; the
-  `_boxed` helpers are refused until a vector needs them).
-- Any primitive the table does not give a meaning to yet. The checker lists
-  each one, and the function that needs it.
+- the backend representation primitives (`&keep`, `&lam`, `&try`, `__adopt`,
+  `__freeze?`, `__fz`, `__own?`, `consume_*`, `freeze_fields`, `strbuf_*`,
+  `go_*`, and the `*_owned` variants) — the ownership and in-place passes
+  (`Leanto/Own.lean`, `Leanto/InPlace.lean`) add them after lowering, and the
+  checker runs only the lowering, so none appears in the fixture IR.
+- `string_find`, `string_find_str`, `string_rev_find`: searches with a pattern.
+  Five fixture functions use them (`StrPos`, `Perf`, `Fuzz`), with no Lean
+  vector.
+- A map or set keyed by a structure or an enum; `Array.eraseIdx!` out of range
+  (Lean's panic value is not evaluated).
 
-### How a vector's function is evaluated
+## How a vector's function is evaluated (`tests/ir/Eval.lean`)
 
-Input: the IR of the `Fixtures` environment, in-process (the `lowerAll` that
-`dump-ir` prints). Alternatives considered below.
+Input: the `Fixtures` environment lowered in-process (`Leanto.Cli.loadEnv` and
+`lowerAll`, what `dump-ir` runs). The dump `tests/ir/Fixtures.json` is not read:
+the in-process lowering needs no JSON decoder for the whole IR.
 
-For each case of `tests/vectors/replay.json` (Lean's own results, written by
+For each case of `tests/vectors/replay.json` (Lean's own results, computed by
 `tests/vectors/Replay.lean` and checksummed by `tests/vectors/SHA256SUMS`):
 
-1. The suite gives the module (`regress` → `Fixtures.Regress`, and so on).
-2. The case's source text names a function of that module and its
-   arguments. The checker parses each argument **by the function's IR
-   parameter type**: numbers (wrapped to `uint`/`sint` width as Lean's
-   literals are), `true`/`false`, `"…"` and `'c'` with Lean's escapes,
-   `[…]`, `#[…]`, `none`, `(some x)`/`some x`, `(a, b)`, `⟨a, b⟩` for a
-   structure or pair, and decimal `Float` literals. Anything else is refused
-   with the argument's text.
-3. It runs `call f args` and encodes the result by the IR return type with the
-   mirror of `Enc` in `Fixtures/Replay.lean` (`Nat`, `Int`, `Bool`, quoted
-   `String`, `Char`, `UIntN` as `toNat`, `IntN` as `toInt`, `Float` with
-   `Float.toString`, lists, arrays, options, pairs). A result type with its
-   own `Enc` instance (a user structure, `Except`) is refused, since the
-   checker cannot know that instance's format.
-4. It compares the strings. Agreement, disagreement, and refusal are counted
-   per suite. A disagreement or fault fails the check (exit 1); a refusal does
-   not, but is listed with its reason.
+1. The suite gives the fixture module (`regress` → `Fixtures.Regress`, …).
+2. The case text is read as a Lean expression: literals (decimal, hex,
+   scientific, negative), characters and strings (Lean's escapes, with `\x`
+   **decimal**: the case texts write `escape c` = `"\x" ++ toString c.toNat`),
+   operators (`+ - * / % ^`), tuples, lists, arrays, `⟨…⟩`, `some`, `none`,
+   `{}`, `HashMap.ofList`, `(m)[k]?`, `.ctor` names, and calls of the module's
+   functions. Each argument is elaborated at the type of its parameter: a
+   numeral at `UInt8` is `UInt8.ofNat`, at `Float` it is `Float.ofScientific`,
+   a list literal at an `Array` type is the array (the generated names write
+   `[]` for `#[]`), `^` at `Int` is `Int.pow`, at `UIntN` it is `UIntN.pow`.
+3. The function is called in the evaluator. Its result is encoded as the
+   `Enc` instances of `Fixtures/Replay.lean` do, by the **declared** type (so
+   `[…]` or `#[…]` by the type, whatever the value's kind), and compared with
+   Lean's string.
 
-Vector programs that are not replay suites (`tests/vectors/Paxos.lean`,
-`Raft.lean`, ...) compute with their own `main`, not a function of a suite.
-They are not evaluated by this design; the report lists them as not covered.
+Outcomes: `agree`; `disagree` (failure); `failed`, an evaluator fault the IR
+must not produce (failure); `refused`, a construct with no faithful meaning
+(named, not a failure); `not read`, a case text the reader does not elaborate
+(named, not a failure). The checker also runs a static pass over the whole
+fixture IR: each primitive used there, probed with undefined arguments, is
+reported as evaluated or not, and the functions that use one that is not are
+listed.
+
+## Result (0.7, this checkout)
+
+Fresh `replay.json` (9,244 cases; the committed `SHA256SUMS` matches it):
+
+| suite | cases | agree | disagree | failed | refused | not read |
+|---|---:|---:|---:|---:|---:|---:|
+| regress | 151 | 145 | 0 | 0 | 5 | 1 |
+| collections | 43 | 37 | 0 | 0 | 4 | 2 |
+| numbers | 23 | 23 | 0 | 0 | 0 | 0 |
+| floatColl | 21 | 21 | 0 | 0 | 0 | 0 |
+| float | 230 | 230 | 0 | 0 | 0 | 0 |
+| intn | 240 | 240 | 0 | 0 | 0 | 0 |
+| semantics | 8,478 | 8,474 | 0 | 0 | 4 | 0 |
+| orderedMap | 41 | 41 | 0 | 0 | 0 | 0 |
+| uintFloat | 17 | 17 | 0 | 0 | 0 | 0 |
+| **total** | **9,244** | **9,228** | **0** | **0** | **13** | **3** |
+
+Primitives: 412 used in the fixture IR, 409 evaluated, 3 not (`string_find`,
+`string_find_str`, `string_rev_find`); 5 functions use them.
+
+Negative control: one expected value changed in a scratch copy gives
+`DISAGREE regress: isOdd 3` and exit 1.
 
 ## Decisions, and the alternatives
 
-1. **Where the evaluator lives.** `Leanto/IR/Eval.lean` and
-   `Leanto/IR/EvalPrim.lean`, in the `Leanto` library, so a later IR-pass proof
-   can import it. Alternative: under `dev/`. Adding an importable module
-   changes no generated code (`bin/gen-diff` must stay byte-identical).
-2. **Universal values, Lean's functions as meanings.** Alternative: a typed
+1. **Where the evaluator lives.** `Leanto/IR/*.lean`, in the `Leanto`
+   library, so a later IR-pass proof can import it. Alternative: under `dev/`.
+   Adding an importable module changes no generated code (`bin/gen-diff` is
+   byte-identical).
+2. **Universal values; Lean's functions are the meanings.** Alternative: a typed
    interpreter with dependent types per primitive. Rejected: a universal value
-   plus per-prim Lean calls is smaller and keeps the meaning the Lean function.
-3. **Input: in-process lowering.** The checker runs what `dump-ir` runs, so
-   the IR evaluated is exactly the IR the backends print. Alternative: decode
-   `tests/ir/Fixtures.json`. That needs a JSON decoder for the whole IR (a
-   new code path that could hide a bug) but avoids the lowering time. The
-   checker records how long the lowering takes; if it is too slow for the lane,
-   a decoder is the next step.
-4. **Maps** use Lean's `Std.HashMap` over `Val` with Lean's hash, rather than
-   association lists, so `toList`-order results agree with Lean. Alternative:
-   refuse order-dependent primitives. Taken: order is Lean's and reproducible.
-5. **Refusal, not approximation.** Anything without a faithful meaning is refused
-   with its name, as the promise requires. The first version covers the
-   primitives the replay suites reach; the report says which are not.
-6. **The checker's parser and encoder** live with the checker
-   (`tests/ir/Eval.lean`), not in the library: they serve the replay suites'
-   text format, not the IR.
-7. **Lane.** The checker runs in `bin/test` as a lane only if it finishes in
-   about a minute. Otherwise it is a documented command.
+   plus a Lean call per primitive is smaller and is the Lean function.
+3. **Input: in-process lowering.** The checker runs what `dump-ir` runs, so the
+   evaluated IR is the IR the backends print. Alternative: a JSON decoder for
+   `tests/ir/Fixtures.json`. Rejected for now: it needs a decoder for the whole
+   IR, a new place for a bug to hide, and the lowering takes about 7 seconds.
+4. **Maps and sets on a heap, keys in `Key`** (see "Values").
+5. **Refusal, not approximation.** Anything without a faithful meaning is
+   refused with its name, as the promise requires.
+6. **The reader and the `Enc` mirror live with the checker**, not the library:
+   they serve the replay suites' text format, not the IR. A named type's result
+   is refused (its own `Enc` instance is not known to the checker).
+7. **Lane `ir`.** It runs the checker over the lane's `replay.json`, in about
+   15 seconds: under the one-minute bar, so it is a `bin/test` lane. It is added
+   to `REQUIRED` in `bin/stamp` and to the CI lane matrix (`slow.yml`), so a
+   stamp must list it.
+8. **A comparator argument is not read** (see `tmap_*`): the lowering admits only
+   the builtin `compare`, so the order is `Key.cmp`. Stated as an assumption the
+   lowering enforces, not checked by the evaluator.
 
 ## Not decided
 
-Nothing here changes the public API of generated code or the promise. The
-evaluator is a new importable module of the `Leanto` library; whether a
-release should document it as public API is for the person running the
-release (it is not in this change).
+- Whether the `Leanto.IR.Eval*` modules are documented as public API of the
+  `Leanto` library (a host could import them). Nothing in generated code or the
+  promise changes either way.
+- Whether to implement the three pattern-based string searches (5 fixture
+  functions, no Lean vector) now or in a later release.
+- Whether `bin/stamp`'s `REQUIRED` list should carry `ir` before the next
+  release: it does here, so every stamp must list it.
