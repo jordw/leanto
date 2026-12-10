@@ -159,7 +159,7 @@ has_lane ts && check "$e/ApiRuntimePackage-ts.txt" tests/errors/ApiRuntimePackag
 has_lane rb && check "$e/ApiRuntimePackage-rb.txt" tests/errors/ApiRuntimePackage-rb.txt
 has_lane py && check "$e/ApiRuntimePackage-py.txt" tests/errors/ApiRuntimePackage-py.txt
 if has_lane rs; then
-  grep -oE 'pub fn [a-z_][a-z0-9_]*_codec' "$g/apinameclash/src/fixtures/api_name_clash.rs" | sort | uniq -d > "$e/ApiNameClash.txt" || true
+  grep -oE 'pub fn [a-z_][a-z0-9_]*_codec(_json)*' "$g/apinameclash/src/fixtures/api_name_clash.rs" | sort | uniq -d > "$e/ApiNameClash.txt" || true
   check "$e/ApiNameClash.txt" tests/errors/ApiNameClash.txt
 fi
 has_lane go && check "$e/GoNames.txt" tests/errors/GoNames.txt
