@@ -168,8 +168,8 @@ it is a decision for the person (see "Decisions" below).
   two marker lines, against a local HTTP simple index (`python3 -m
   http.server` on 127.0.0.1). Index with the release's wheel: the piece
   installs it from the index and passes with the version printed. Index
-  without the project: the piece is SKIPPED. An index that answers 500: the
-  run fails.
+  without the project: the piece is SKIPPED. An index that cannot be reached
+  (or answers with another status): the run fails and names the index.
 
 Both run in well under a minute, so the per-push `test` workflow is
 unchanged.
