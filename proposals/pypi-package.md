@@ -12,7 +12,7 @@ runtime must be exactly the leanto version that generated it
 it is a pip install from git at a tag:
 
 ```
-pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"
+pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v<version>#subdirectory=runtime/py"
 ```
 
 That works, but it builds from source on every install, needs git and
@@ -130,7 +130,7 @@ whether or not PyPI knows the workflow. Without the gate, the first tag after
 this change would run the job, fail on PyPI's "invalid publisher", and leave
 a red run on every release until someone enabled it. The variable makes "not
 yet" a skipped job, and enabling it a deliberate act. The npm job has no
-such gate because npm's connection already exists (0.6.0 is on npm).
+such gate because npm's connection already exists (npm already publishes each release).
 
 Nothing in `test.yml` (per-push) changes. The pypi job runs only on a tag.
 

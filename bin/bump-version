@@ -38,6 +38,7 @@ runtime/rs/rt.rs
 runtime/rs/Cargo.toml
 runtime/py/leanto_rt/__init__.py
 runtime/py/pyproject.toml
+runtime/py/README.md
 runtime/rb/lib/leanto/runtime.rb
 runtime/rb/leanto-runtime.gemspec
 runtime/java/leanto/rt/Rt.java
@@ -45,6 +46,7 @@ runtime/java/pom.xml
 README.md
 docs/guide.md
 docs/typescript.md
+docs/python.md
 docs/go.md
 docs/java.md
 docs/ruby.md
