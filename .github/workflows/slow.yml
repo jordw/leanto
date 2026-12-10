@@ -108,7 +108,7 @@ jobs:
       fail-fast: false
       matrix:
         # tests/lanes/<lane>.sh; perf runs weekly (job perf)
-        lane: [rbs, fuzz, rs, apps, init, host, java, ts, go, py, rb, runtimes]
+        lane: [rbs, fuzz, rs, apps, init, host, java, ts, go, py, rb, runtimes, ir]
     name: lane ${{ matrix.lane }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

@@ -149,7 +149,8 @@ header says what it checks). Lane `build` runs first: lake build, specs,
 only when their inputs changed), and the snapshots. Then the other lanes
 run in parallel in one dev container and use those trees: `ts rb py java go
 rs` (one language each), `host`, `init`, `apps` (with the demo site),
-`fuzz`, and `runtimes` (in a second container, with no network). Each lane
+`fuzz`, `ir` (the replayed cases through the Core IR evaluator: `tests/ir/Eval.lean`,
+proposals/ir-eval.md), and `runtimes` (in a second container, with no network). Each lane
 logs to `.lake/lanes/<lane>.log`; a failed lane prints its name, the step it
 was in, the end of its log and the log's path.
 
