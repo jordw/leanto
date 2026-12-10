@@ -47,6 +47,10 @@ gen_core() {
       # (leanto's gen takes --out straight after --to, so --json api follows it)
       gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to ts --out "$S/core/tests/ts/apigen" --json api
     fi
+    if [ "$l" = rb ]; then
+      core_trees+=("tests/rb/apigen")
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to rb --out "$S/core/tests/rb/apigen" --json api
+    fi
     if [ "$l" = py ]; then
       core_trees+=("tests/py/apigen")
       gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to py --out "$S/core/tests/py/apigen" --json api

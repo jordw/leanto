@@ -25,6 +25,7 @@ tests/ir/Fixtures.json
 tests/ts/gen
 tests/ts/apigen
 tests/rb/gen
+tests/rb/apigen
 tests/py/gen
 tests/py/pyonly
 tests/py/apigen
