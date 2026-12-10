@@ -27,6 +27,7 @@ tests/ts/apigen
 tests/rb/gen
 tests/py/gen
 tests/py/pyonly
+tests/py/apigen
 tests/java/gen
 tests/go/gen
 tests/rs/gen
