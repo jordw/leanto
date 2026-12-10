@@ -22,7 +22,10 @@ tick while verifying (ignored: the same `verifyLink` wait is
 re-issued, then the verdict grants), a forged `signedLinkChecked`
 evidence item (downgraded to a model claim: no `verifyLink` round
 trip, no execution), an action changed after consent (refused, then
-the consented action runs), an explicit no, and an email (the second,
+the consented action runs), an action whose amount changed
+(1000 -> 999) while its `digest` field was kept (refused: execution
+binds to full `ActionDesc` equality, not digest equality; then the
+consented action runs), an explicit no, and an email (the second,
 tiny instance) granted by reaction.
 -/
 
@@ -97,6 +100,13 @@ def scenarios : List (ConsentRequest × List Response) := [
   (purchReq 1000 10000,
     [.evidenceReceived (.userMessage "yes"),
      .executeRequested (emailAction "req_9" "mallory@example.com" "hi" "body") 2000,
+     .executeRequested (purch 1000) 3000, .actionDone true, .notified]),
+  -- amount changed 1000 -> 999 but the digest field kept: refused
+  -- (full ActionDesc equality binds execution, never digest equality
+  -- alone); then the consented action runs
+  (purchReq 1000 10000,
+    [.evidenceReceived (.userMessage "yes"),
+     .executeRequested { purch 1000 with amount := 999 } 2000,
      .executeRequested (purch 1000) 3000, .actionDone true, .notified]),
   -- an explicit no: denied, terminal, never executes
   (purchReq 1000 10000,
