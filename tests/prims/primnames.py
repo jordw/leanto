@@ -27,6 +27,57 @@ CTOR_LINE = re.compile(r"^  \| («[^»]+»|[A-Za-z_]\w*)\s*$", re.M)
 SUB_CTOR = r"\.(?:«([^»]+)»|([A-Za-z_][\w?']*))"
 
 
+def strip_comments(text: str) -> str:
+    """`text` with Lean comments blanked out (newlines kept): `--` line
+    comments and nested `/- ... -/` block comments (doc comments included),
+    with string literals left alone. A constructor line may carry a trailing
+    comment (`| foo -- the foo primitive`); without this, the reader does
+    not see the primitive at all."""
+    out: list[str] = []
+    i, n = 0, len(text)
+
+    def blank(ch: str) -> str:
+        return "\n" if ch == "\n" else " "
+
+    while i < n:
+        if text.startswith("--", i):
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+        elif text.startswith("/-", i):
+            depth = 1
+            out.append("  ")
+            i += 2
+            while i < n and depth:
+                if text.startswith("/-", i):
+                    depth += 1
+                    out.append("  ")
+                    i += 2
+                elif text.startswith("-/", i):
+                    depth -= 1
+                    out.append("  ")
+                    i += 2
+                else:
+                    out.append(blank(text[i]))
+                    i += 1
+        elif text[i] == '"':
+            out.append(text[i])
+            i += 1
+            while i < n:
+                out.append(text[i])
+                c = text[i]
+                i += 1
+                if c == "\\" and i < n:
+                    out.append(text[i])
+                    i += 1
+                elif c == '"':
+                    break
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def _body(text: str, header: str) -> str:
     """The text of an inductive after its header, up to its `deriving` line."""
     return text.split(header, 1)[1].split("deriving", 1)[0]
@@ -35,7 +86,7 @@ def _body(text: str, header: str) -> str:
 def prim_names() -> set[str]:
     """Every fixed-name primitive, plus `float_<op>` and `tmap_<op>`, as the
     names `Prim.name` gives them."""
-    text = PRIM_LEAN.read_text()
+    text = strip_comments(PRIM_LEAN.read_text())
     names: set[str] = set()
     for header, prefix in (("inductive FloatPrim where", "float_"),
                            ("inductive TmapPrim where", "tmap_"),
