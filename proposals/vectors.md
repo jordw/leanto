@@ -97,7 +97,7 @@ Draws, by type. All come from the stream, in a fixed order.
 | `Option α` | `none` one time in four |
 | enum `E` | a uniform choice among its constructors |
 | structure `S` | each field drawn in declaration order; a type with invariants: see Preconditions |
-| union `U` (slice 2, later step) | a uniform choice among its constructors, then each field in order |
+| union `U` | a uniform choice among its constructors, then each of its fields in order (a constructor's fields are drawn by the same rules as a structure's) |
 
 The `Float` special values are drawn deliberately because the codec format
 pins them (the replay runs on the host's platform: the bits of a NaN a function
@@ -202,10 +202,11 @@ A function is refused, with a reason, if any of:
 - it has type parameters, hypotheses or refined parameters (`requires`), or
   returns a function (`curried`);
 - a parameter or result has a type outside the slice (below);
-- a type it names is refused: a union (until the unions step is built), a
-  generic type, a recursive type (its generator would not
-  terminate), a refined field (`Fin`, `Vector`) inside a type, a type with an
-  invariant used other than at top level, or an invariant that is not decidable.
+- a type it names is refused: a generic type; a recursive type (its generator
+  would not terminate), for a structure or a union; a refined field (`Fin`,
+  `Vector`, a subtype) inside a type; a union with a constructor invariant (a
+  proof field); a type with an invariant used other than at top level; or an
+  invariant that is not decidable.
 
 Still refused, by name: `Unit`, `Except`, pairs, `Std.HashMap`, `Std.HashSet`, `Std.TreeMap`,
 `Std.TreeSet`, `Vector`, `Nat53`/`Int53`, functions, and string buffers. Each

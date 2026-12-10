@@ -110,7 +110,16 @@ where
   declRefusal (d : Decls) (top : Bool) (n : Name) : Option String :=
     match d.types[n]? with
     | none => some s!"`{n}` is not in the lowered modules"
-    | some (.union ..) => some s!"`{n}` is an inductive with fields (a union): not generated yet"
+    | some (.union _ ps cs) =>
+      if !ps.isEmpty then some s!"`{n}` has type parameters (not generated yet)"
+      else if cs.isEmpty then some s!"`{n}` has no constructors"
+      else if !(d.invariants.getD n #[]).isEmpty then
+        some s!"`{n}` has an invariant on a constructor (a proof field of a union): not generated yet"
+      else if recursive d n then some s!"`{n}` is recursive: its generator would not terminate"
+      else if cs.any (·.fields.any (·.refine != .plain)) then
+        some s!"`{n}` has a constructor field with a refinement (Fin or Vector bound): not generated yet"
+      else cs.findSome? fun c => c.fields.findSome? fun f =>
+        (tyRefusal d false f.ty).map (s!"`{n}.{c.name}` field `{f.name}`: " ++ ·)
     | some (.enum _ [] _) => some s!"`{n}` has no constructors"
     | some (.enum ..) => none
     | some (.struct _ ps fs) =>
@@ -245,6 +254,19 @@ def genInvStruct (n : Name) (fs : List Field) (invs : Array Invariant) : String 
   checks ++ s!"def {genName n} : Leanto.Vectors.Gen (Option {ident n}) := do\n  for _ in [0:100] do\n" ++
     "\n".intercalate ls.toList ++ "\n  return none\n"
 
+/-- The generator of a union, in Lean: a constructor chosen uniformly, then its
+fields in order (a union's constructors have no invariants: see `tyRefusal`). -/
+def genUnion (n : Name) (cs : List Ctor) : String :=
+  let k := cs.length
+  let arms := cs.zipIdx.map fun (c, i) =>
+    let draws := c.fields.zipIdx.map fun ((f : Field), j) => s!"      let y{j} ← {genExpr f.ty}\n"
+    let args := String.join (c.fields.zipIdx.map fun (_, j) => s!" y{j}")
+    let rhs := s!"      return {ident (Name.str n c.name)}{args}\n"
+    if i + 1 == k then s!"    | _ => do\n{String.join draws}{rhs}"
+    else s!"    | {i} => do\n{String.join draws}{rhs}"
+  s!"def {genName n} : Leanto.Vectors.Gen {ident n} := do\n  match (← Leanto.Vectors.below {k}) with\n" ++
+    String.join arms
+
 /-- The generator of a structure without invariants, in Lean. -/
 def genPlainStruct (n : Name) (fs : List Field) : String :=
   let args := fs.map fun f => s!"(← {genExpr f.ty})"
@@ -261,7 +283,7 @@ def genDecl : TypeDecl → Array Invariant → String
       if i + 1 == k then s!"    | _ => {rhs}" else s!"    | {i} => {rhs}")
     s!"def {genName n} : Leanto.Vectors.Gen {ident n} := do\n  match (← Leanto.Vectors.below {k}) with\n" ++
       "\n".intercalate arms ++ "\n"
-  | .union .. , _ => ""
+  | .union n _ cs, _ => genUnion n cs
 
 /-- The program: imports `mod`, draws `count` vectors per function from
 `seed` (each function its own stream), prints one JSON line per vector.

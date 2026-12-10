@@ -15,7 +15,9 @@
 #   5. invariants: Fixtures.Refined's Pos and Range (proof fields) are drawn
 #      with their proofs, and the replay decodes them;
 #   6. scalars: Examples.Money's Char, Int64 and Float functions are drawn
-#      (Float specials included) and replayed.
+#      (Float specials included) and replayed;
+#   7. unions: Fixtures.VectorUnions's Msg (a union, a struct holding one) is
+#      drawn by constructor and replayed; its recursive Tree is refused.
 set -eu
 tmp="$1"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -115,4 +117,17 @@ grep -q '"fn":"Fixtures.Refined.posFact","args":\[{"n":"0"}\]' "$d/ref/Fixtures.
 node --test "$d/ref/Fixtures.Refined.test.ts" > "$d/ref.out" 2>&1 \
   || { cat "$d/ref.out"; echo "invariants: the replay of Pos and Range failed"; exit 1; }
 echo "invariants: Pos and Range draws satisfy their invariants, and the replay decodes them"
+# unions: drawn by constructor (every constructor occurs), replayed; the
+# recursive Tree is refused by name
+leanto gen Fixtures.VectorUnions --to ts --out "$d/unions-gen" > /dev/null
+leanto vectors Fixtures.VectorUnions --seed 1 --count 200 --out "$d/unions" --ts "$d/unions-gen" \
+  --skip-refused --allow-partial > "$d/unions.out" 2>&1 \
+  || { cat "$d/unions.out"; echo "unions: the run failed"; exit 1; }
+grep -q 'is recursive' "$d/unions.out" || { cat "$d/unions.out"; echo "unions: Tree not refused as recursive"; exit 1; }
+for tag in ping text coord flag; do
+  grep -q "\"tag\":\"$tag\"" "$d/unions/Fixtures.VectorUnions.jsonl" || { echo "unions: no $tag drawn"; exit 1; }
+done
+node --test "$d/unions/Fixtures.VectorUnions.test.ts" > "$d/unions.test" 2>&1 \
+  || { grep "✖" "$d/unions.test"; echo "unions: the replay failed"; exit 1; }
+echo "unions: every constructor of Msg drawn and replayed; the recursive Tree refused"
 echo "conformance: leanto vectors replays on Examples.Cart, with a negative control and a refusal"
