@@ -83,4 +83,13 @@ fi
 grep -q '`Char` is not generated yet' "$d/money.err" \
   || { cat "$d/money.err"; echo "refusal: no reason for a Char parameter"; exit 1; }
 echo "refusal: $(grep -c "not generated" "$d/money.err") functions of Examples.Money refused, nothing written"
+# --skip-refused writes the functions that can be drawn from and still exits 1;
+# --allow-partial makes that exit 0
+if leanto vectors Examples.Money --out "$d/money-skip" --skip-refused > "$d/money-skip.out" 2>&1; then
+  echo "skip: --skip-refused exited 0 without --allow-partial"; exit 1
+fi
+grep -q '"fn":"Examples.Money.format"' "$d/money-skip/Examples.Money.jsonl" || { echo "skip: format not written"; exit 1; }
+leanto vectors Examples.Money --out "$d/money-partial" --skip-refused --allow-partial > /dev/null 2>&1 \
+  || { echo "skip: --allow-partial did not exit 0"; exit 1; }
+echo "skip: --skip-refused writes the rest and exits 1; --allow-partial exits 0"
 echo "conformance: leanto vectors replays on Examples.Cart, with a negative control and a refusal"

@@ -99,4 +99,9 @@ def line (fn : String) (args : List String) (result : String) : String :=
   "{\"fn\":" ++ Leanto.EncodeJson.str fn ++ ",\"args\":[" ++ ",".intercalate args ++
     "],\"result\":" ++ result ++ "}"
 
+/-- The line of a function the program refused while drawing (`reason`: why),
+read by `leanto vectors`, which then refuses or skips the function. -/
+def refused (fn reason : String) : String :=
+  "{\"refused\":" ++ Leanto.EncodeJson.str fn ++ ",\"reason\":" ++ Leanto.EncodeJson.str reason ++ "}"
+
 end Leanto.Vectors
