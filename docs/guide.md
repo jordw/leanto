@@ -241,6 +241,7 @@ The other commands:
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
 | `leanto eval <Module> <expr> [<file.json>\|-]...` | the value of `<expr>` (a Lean term, `<Module>`'s namespace open) applied to arguments read from the files (`-`: standard input), printed as one line of JSON in the generated codecs' format; [golden tests](#golden-tests-expected-values-from-lean) |
+| `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR]` | Lean's results for every exported function, on seeded random arguments, as JSON lines; with `--ts`, the TypeScript test that replays them ([conformance vectors](#conformance-vectors-leans-results-for-every-exported-function)) |
 | `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
 
 [agents.md](agents.md) is a `CLAUDE.md` snippet for coding agents working
@@ -956,6 +957,35 @@ The evaluation runs in Lean's interpreter (`lean --run`, a few seconds to
 start). That is fine for test inputs and slow for millions of steps.
 Underneath, it is `leanto eval <Module> <expr> [<file>...]`
 ([Commands](#commands)).
+
+## Conformance vectors: Lean's results for every exported function
+
+Golden tests check the values you think of. `leanto vectors` checks every
+exported function on arguments you did not think of:
+
+```sh
+lake exe leanto gen Shop --to ts --out gen/ts
+lake exe leanto vectors Shop --seed 1 --count 200 --out test/vectors --ts gen/ts
+node --test test/vectors/Shop.test.ts
+```
+
+For each `@[leanto]` function of `Shop` (and of the modules it imports), Lean
+draws `--count` argument tuples from `--seed`, calls the function, and writes
+the arguments and Lean's result as one JSON line each (`test/vectors/Shop.jsonl`,
+in the generated codecs' format). With `--ts`, leanto also writes
+`test/vectors/Shop.test.ts`, a `node:test` file that decodes each line with the
+generated codecs, calls the generated function, and checks that its result
+encodes to Lean's. Nothing in either file is typed by a person: every expected
+value is Lean's. The same seed gives the same file, byte for byte.
+
+leanto refuses what it cannot draw from faithfully, with a location and a
+reason, writes nothing, and exits 1: this version draws `Nat`, `Int`, `Bool`,
+`String`, `UInt8`..`UInt64`, `List`, `Array`, `Option`, enumerations and
+structures of those, without type parameters, refinements, invariants or
+recursion. `--fn NAME` selects functions, so the rest can be checked. The
+design, the draws and what is left out are in
+[proposals/vectors.md](../proposals/vectors.md). The vector file is
+language-neutral; this version replays it in TypeScript only.
 
 ## Driving a state machine from host code
 

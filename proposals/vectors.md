@@ -92,8 +92,8 @@ it is a few lines of Lean in leanto, deterministic by construction.
 | `Int` | a `Nat` draw, negated half the time |
 | `Bool` | a fair coin |
 | `UIntN` (8–64) | the low N bits of a 64-bit draw |
-| `String` | 0–12 code points: ASCII, digits, space, `é`, `日`, `😀`, and the JSON escapes (`"`, `\`, newline) |
-| `List α`, `Array α` | length 0–8, 1 in 8 longer up to 24 |
+| `String` | 0–12 code points from a fixed alphabet: letters, digits, space, the JSON escapes (`"`, `\`, tab, newline), `é`, `ß`, `日`, `😀`, DEL, U+0001 |
+| `List α`, `Array α` | length 0–8; one time in eight, 0–24 |
 | `Option α` | `none` 1 time in 4 |
 | enum `E` | a uniform choice among its constructors |
 | structure `S` | each field drawn in declaration order |
@@ -227,14 +227,20 @@ None of this is in slice 1.
 - **Expected values are never typed.** The test and the file contain no
   number a person wrote; the only expected values are `result`, from Lean.
 
-## Verification plan
+## Verification (as built)
 
-- `Examples.Cart` (an `Examples/` module: a structure, an enum, `List`,
-  `Nat`): `subtotal` and `tierPct` replayed by the generated TypeScript,
-  driven by `tests/conformance/run.sh` in lane `ts`.
-- Negative control: the same run on a scratch copy of the vectors with one
-  `result` changed, which must fail; the harness checks that it does.
-- Refusals: a fixture function with a type parameter and one with a union
-  each produce their refusal (checked by the run, not by a snapshot).
-- The generated code of every existing fixture is byte-identical
-  (`bin/gen-diff 1433c4aa7`).
+`tests/conformance/run.sh` (lane `ts`, `bin/test`), on `Examples.Cart`:
+
+- the vectors for the same seed are byte-identical across two runs;
+- the replay (`node --test`) passes all 400 vectors (`subtotal`, `tierPct`),
+  and the replay file type-checks under `tests/ts/tsconfig.json`'s strict
+  settings;
+- negative control: a copy with one expected value (`tierPct`, +1) makes the
+  replay fail, naming `Examples.Cart.tierPct`;
+- refusal: `Examples.Money` (with `Char`, `Int64`, `Float` parameters) is
+  refused, every function with its reason, exit 1, and no output directory.
+  `Examples.Semver` (a union) and `Examples.Validators` are refused the same
+  way when run by hand. A generic function's refusal is not in any check yet.
+- `bin/gen-diff 1433c4aa7`: byte-identical (968 files), with the TypeScript
+  refactor (`fnIdents`, `codecTypes`) and the vectors command in the tree
+  (the command emits no generated code).
