@@ -6,6 +6,8 @@ import Fixtures.Replay.Float
 import Fixtures.Replay.FloatColl
 import Fixtures.Replay.IntN
 import Fixtures.Replay.OrderedMap
+import Fixtures.Replay.FloatRound
+import Fixtures.Replay.CustomList
 import Fixtures.Replay.UIntFloat
 
 /-! Every replayed suite (`Fixtures.Replay`): Lean writes their results to
@@ -27,6 +29,8 @@ namespace Fixtures.Replay
   ⟨"intn", IntN.cases⟩ ::
   ⟨"orderedMap", OrderedMap.cases⟩ ::
   ⟨"uintFloat", UIntFloat.cases⟩ ::
+  ⟨"floatRound", FloatRound.cases⟩ ::
+  ⟨"customList", CustomList.cases⟩ ::
   []
 
 end Fixtures.Replay

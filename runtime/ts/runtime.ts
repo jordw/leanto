@@ -2872,9 +2872,15 @@ export function floatOfScientific(m: bigint, s: boolean, e: bigint): number {
 /** `Float.round`: nearest integer, half away from zero (C `round`); JS's
 `Math.round` rounds half toward `+∞` (`Math.round(-2.5)` is `-2`). */
 export function floatRound(x: number): number {
-  // `|x| ≥ 2^52` is already an integer: `|x| + 0.5` would round up a ulp
+  // `|x| ≥ 2^52` is already an integer. Below that, compare the exact
+  // fractional part with 0.5: `|x| + 0.5` double-rounds the largest double
+  // below 0.5 (`0.49999999999999994 + 0.5` is `1`), where C's `round` is 0.
+  // `|x| - floor(|x|)` is exact here (Sterbenz), and `floor(|x|) + 1` is
+  // exact for `|x| < 2^52`.
   if (!Number.isFinite(x) || Math.abs(x) >= 4503599627370496) return canon(x);
-  return Math.sign(x) * Math.floor(Math.abs(x) + 0.5);
+  const ax = Math.abs(x);
+  const fl = Math.floor(ax);
+  return Math.sign(x) * (ax - fl >= 0.5 ? fl + 1 : fl);
 }
 
 // `Float.floor`/`ceil`/`abs`/`sqrt`/`min`/`max`: the host's native double

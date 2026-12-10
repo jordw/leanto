@@ -2348,12 +2348,21 @@ func FloatOfScientific(m Nat, s bool, e Nat) float64 {
 }
 
 // FloatRound is Float.round: nearest integer, half away from zero (C round).
-// |x| ≥ 2^52 is already an integer: |x| + 0.5 would round up a ulp.
+// |x| ≥ 2^52 is already an integer. Below that, compare the exact fractional
+// part with 0.5: |x| + 0.5 double-rounds the largest double below 0.5
+// (0.49999999999999994 + 0.5 is 1), where C's round is 0. |x| - floor(|x|) is
+// exact here (Sterbenz), and floor(|x|) + 1 is exact for |x| < 2^52.
 func FloatRound(x float64) float64 {
 	if math.IsNaN(x) || math.IsInf(x, 0) || x == 0 || math.Abs(x) >= 4503599627370496 {
 		return floatCanon(x)
 	}
-	return math.Copysign(math.Floor(math.Abs(x)+0.5), x)
+	ax := math.Abs(x)
+	fl := math.Floor(ax)
+	r := fl
+	if ax-fl >= 0.5 {
+		r = fl + 1
+	}
+	return math.Copysign(r, x)
 }
 
 // FloatFloor/FloatCeil, C's (a NaN result is the one canonical NaN).
