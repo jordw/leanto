@@ -2194,3 +2194,157 @@ module Leanto
   end
 end
 
+# @api-json: the API JSON helpers (docs/proposals/api-json.md). Written only by
+# `--json api`: the canonical runtime is the text before this marker line.
+module Leanto
+  module Rt
+    module_function
+
+    # A JSON number literal as the API decoders read it. The json gem's
+    # `decimal_class` is called with the literal's text, and what it returns is
+    # the value: a whole number, exactly (`4`, `4.0`, `4e0`, `40e-1`, `-0`), is an
+    # Integer; any other number is a Float, which the API integer decoders refuse
+    # (`4.5`, `4.0000000000000000000000001`, `1e-400`). Its text is read exactly,
+    # never through a double.
+    module ApiNumber
+      def self.new(text) = Rt.api_number(text)
+    end
+
+    # JSON numbers with a fraction or an exponent (`4.0`, `4e0`), the literal's
+    # sign, digits, fraction and exponent.
+    API_NUMBER = /\A(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?\z/
+
+    # The value of a JSON number's text: an Integer when it is a whole number
+    # (`api_whole`), else its Float. `to_f` warns (under -w) on a value out of
+    # Float's range, so those are decided from the exponent: infinite, or zero.
+    def api_number(text)
+      whole = api_whole(text)
+      return whole unless whole.nil?
+
+      m = API_NUMBER.match(text)
+      # the power of ten of the first non-zero digit (a non-whole number has one)
+      digits = m[2] + (m[3] || "")
+      top = m[2].length - 1 - digits.index(/[1-9]/) + (m[4] || "0").to_i
+      f = if top > 308 then Float::INFINITY
+          elsif top < -324 then 0.0
+          else text.to_f
+          end
+      m[1].empty? ? f : -f
+    end
+
+    # The integer that the number literal `text` is, exactly, or `nil` if it is
+    # not one, or has more than 40 digits (no API integer type is that large).
+    def api_whole(text)
+      m = API_NUMBER.match(text)
+      return nil unless m
+
+      sign = m[1]
+      frac = m[3] || ""
+      exp = (m[4] || "0").to_i
+      digits = (m[2] + frac).sub(/\A0+/, "")
+      return 0 if digits.empty?
+
+      sig = digits.sub(/0+\z/, "") # the trailing zeros are a power of ten
+      e = exp - frac.length + (digits.length - sig.length)
+      return nil if e.negative? || sig.length + e > 40
+
+      n = sig.to_i * (10**e)
+      sign.empty? ? n : -n
+    end
+
+    # `text` parsed as JSON for the API decoders: a number with a fraction or
+    # an exponent is read by `ApiNumber`, and a repeated key keeps its last
+    # value (`JSON.parse` keeps the last too; the canonical parser rejects it).
+    # Raises `DecodeError` on malformed text, as `parse_json` does.
+    def api_parse_json(text)
+      check_escapes(text) if text.include?("\\")
+      j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, decimal_class: ApiNumber)
+      # parsed, so a `/` outside the strings starts a comment
+      if text.include?("/") && text.gsub(/"(?:[^"\\]|\\.)*"/m, "").include?("/")
+        raise DecodeError.new("$", "not JSON: a comment")
+      end
+
+      j
+    rescue JSON::NestingError
+      raise DecodeError.new("$", "nested deeper than #{MAX_NESTING} levels")
+    rescue JSON::ParserError => e
+      raise DecodeError.new("$", "not JSON: #{e.message}")
+    rescue SystemStackError
+      raise DecodeError.new("$", "nested too deeply to parse on Ruby's stack")
+    end
+
+    # A codec of the API JSON encoding: `decode` reads the text with
+    # `api_parse_json`; everything else is a `Codec`'s.
+    class ApiCodec < Codec
+      def decode(text) = decode_value(Rt.api_parse_json(text))
+    end
+
+    # An enum's canonical codec as an `ApiCodec` (its values are strings, so
+    # only the text's reading differs).
+    def api_codec_of(c)
+      ApiCodec.new(->(v) { c.encode_value(v) }, ->(j, path) { c.decode_value(j, path) }, nullable: c.nullable)
+    end
+
+    # An API integer: a JSON number whose exact value is an integer in
+    # `[lo, hi]`. Any other number is "got a number" (its text is never
+    # printed); a non-number is the canonical message.
+    def api_int(j, path, what, lo, hi)
+      case j
+      when Integer
+        return j if j.between?(lo, hi)
+
+        raise DecodeError.new(path, "expected #{what}, got a number")
+      when Float
+        raise DecodeError.new(path, "expected #{what}, got a number")
+      else
+        fail_decode(path, what, j)
+      end
+    end
+
+    # `UInt8`, `UInt16`, `UInt32` in the API encoding: a JSON number.
+    API_UINT_CODECS = [8, 16, 32].to_h do |bits|
+      top = (1 << bits) - 1
+      what = "a UInt#{bits} (an integer from 0 to #{top})"
+      [bits, Codec.shallow(->(v) { uint!(v, bits) }, ->(j, path) { api_int(j, path, what, 0, top) })]
+    end.freeze
+
+    def api_uint_codec(bits) = API_UINT_CODECS.fetch(bits)
+
+    # `Nat53` and `Int53` in the API encoding: a JSON number (as today), read
+    # exactly.
+    API_N53_CODEC = Codec.shallow(->(v) { n53!(v) }, lambda { |j, path|
+      api_int(j, path, "a Nat53 (an integer from 0 to 2^53 - 1)", 0, SAFE)
+    })
+    API_I53_CODEC = Codec.shallow(->(v) { i53!(v) }, lambda { |j, path|
+      api_int(j, path, "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)", -SAFE, SAFE)
+    })
+    def api_n53_codec = API_N53_CODEC
+    def api_i53_codec = API_I53_CODEC
+
+    # `Std.HashMap String ν` in the API encoding: a JSON object, its keys sorted
+    # by code point (Ruby's String order is bytewise, which for valid UTF-8 is
+    # code point order, as Lean's String order is).
+    def api_object_codec(v)
+      Codec.shallow(
+        lambda { |m|
+          m.to_a.sort_by(&:first).to_h { |k, x| [k, v.encode_value(x)] }
+        },
+        lambda { |j, path|
+          fail_decode(path, "an object", j) unless j.is_a?(Hash)
+
+          out = {}
+          j.keys.sort.each { |k| out[k] = v.decode_value(j[k], key_path(path, k)) }
+          out.freeze
+        }
+      )
+    end
+
+    # `decode_field` in the API encoding: a missing field of a nullable type
+    # (an `Option`, `Unit`) is `null`, as Lean's `DecodeApiJson.field` reads it.
+    def api_decode_field(o, path, key, c)
+      return c.decode_value(nil, key_path(path, key)) if !o.key?(key) && c.nullable
+
+      decode_field(o, path, key, c)
+    end
+  end
+end

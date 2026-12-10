@@ -33,6 +33,6 @@ def rb : Lang where
     for e in errs do IO.eprintln e
     if !errs.isEmpty then return .error 1
     for c in Ruby.fnClashes mods do IO.eprintln c
-    return .ok <| pkg o Runtime.ruby (Ruby.generate mods (!o.noCodecs) mod ns)
+    return .ok <| pkg o Runtime.ruby (Ruby.generate mods (!o.noCodecs) mod ns o.jsonApi)
 
 end Leanto.Langs

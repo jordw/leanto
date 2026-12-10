@@ -36,6 +36,11 @@ open Leanto.Backend.Common (snake constName mask)
 
 def runtimeSource : String := include_str "../../runtime/rb/lib/leanto/runtime.rb"
 
+/-- The runtime without its API JSON helpers (the text before the marker
+`# @api-json:`, runtime/rb/lib/leanto/runtime.rb): what every tree gets, so the
+canonical output is unchanged. `--json api` writes `runtimeSource`. -/
+def runtimeCanonical : String := (runtimeSource.splitOn "# @api-json:").headD runtimeSource
+
 /-! ## Names -/
 
 def keywords : List String := [
@@ -283,6 +288,9 @@ structure Ctx where
   structure) whose classes check what host code builds (`guarded`):
   generated code builds them with `lean_new`. -/
   guards : Std.HashSet String := {}
+  /-- The API JSON encoding (docs/proposals/api-json.md): the codecs written
+  here are the `<t>_api_codec`s, with the API leaves and containers. -/
+  api : Bool := false
 
 structure St where
   requires : Std.HashSet Name := {}
@@ -1191,12 +1199,40 @@ word. -/
 /-- The symbol of the codec of type `n`. -/
 def codecSym (n : Name) : Name := .str n "«leanto codec»"
 
+/-- The symbol of the API JSON codec of type `n` (`--json api`). -/
+def apiCodecSym (n : Name) : Name := .str n "«leanto api codec»"
+
+/-- The codec symbol of `n` in the current mode. -/
+def codecSymOf (n : Name) : PM Name := return if (← read).api then apiCodecSym n else codecSym n
+
 /-- The symbol of the trace recorder of workflow `n` (`workflow_recorder`). -/
 def recorderSym (n : Name) : Name := .str n "«leanto recorder»"
 
 def codecVar (p : String) : String := "c_" ++ snake (Common.typeVar p)
 
-partial def codecOf : Ty → PM String
+mutual
+
+/-- The codec expression of `t`: in API mode its API codec where the API
+encoding differs (`apiCodecOf?`), else the canonical one. -/
+partial def codecOf (t : Ty) : PM String := do
+  if let some c ← apiCodecOf? t then return c
+  codecOfCanon t
+
+/-- The API encoding's codec of `t` (docs/proposals/api-json.md), where it
+differs from the canonical one; `none` where the codec is the canonical one
+(and in canonical mode). Containers are the canonical codecs over these. -/
+partial def apiCodecOf? (t : Ty) : PM (Option String) := do
+  unless (← read).api do return none
+  match t with
+  | .uint b => if [8, 16, 32].contains b then return some s!"{← rt "api_uint_codec"}({b})" else return none
+  | .bounded false => return some (← rt "api_n53_codec")
+  | .bounded true => return some (← rt "api_i53_codec")
+  | .map .string v => if v matches .unit then return none else
+      return some s!"{← rt "api_object_codec"}({← codecOf v})"
+  | _ => return none
+
+/-- The canonical codec expression of `t` (`codecOf` in canonical mode). -/
+partial def codecOfCanon : Ty → PM String
   | .nat => rt "nat_codec"
   | .int => rt "int_codec"
   | .uint b => return s!"{← rt "uint_codec"}({b})"
@@ -1218,10 +1254,12 @@ partial def codecOf : Ty → PM String
   | .map k v => return s!"{← rt "map_codec"}({← codecOf k}, {← codecOf v})"
   | .tmap k .unit => return s!"{← rt "tree_set_codec"}({← codecOf k})"
   | .tmap k v => return s!"{← rt "tree_map_codec"}({← codecOf k}, {← codecOf v})"
-  | .named n [] => useSymbol (codecSym n)
-  | .named n as => return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.mapM codecOf)})"
+  | .named n [] => do useSymbol (← codecSymOf n)
+  | .named n as => do return s!"{← useSymbol (← codecSymOf n)}({", ".intercalate (← as.mapM codecOf)})"
   | .var v => return ((← read).codecVars.lookup v).getD "nil"
   | .fn .. | .index | .strBuf => return "nil"
+
+end
 
 /-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
 size) when it decodes. -/
@@ -1233,6 +1271,9 @@ partial def codecOfR (r : Refine) (t : Ty) : PM String := do
   | r, t =>
     let rs := match r with | .args rs => rs | _ => []
     let sub (i : Nat) (t : Ty) : PM String := codecOfR (rs.getD i .plain) t
+    -- a string-keyed map is an object in the API encoding (a set is not)
+    if let .map .string v := t then
+      if (← read).api && !(v matches .unit) then return s!"{← rt "api_object_codec"}({← sub 1 v})"
     match t with
     | .list t | .array t => return s!"{← rt "list_codec"}({← sub 0 t})"
     | .option t =>
@@ -1245,7 +1286,7 @@ partial def codecOfR (r : Refine) (t : Ty) : PM String := do
     | .tmap k .unit => return s!"{← rt "tree_set_codec"}({← sub 0 k})"
     | .tmap k v => return s!"{← rt "tree_map_codec"}({← sub 0 k}, {← sub 1 v})"
     | .named n as@(_ :: _) =>
-      return s!"{← useSymbol (codecSym n)}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+      return s!"{← useSymbol (← codecSymOf n)}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf t
 
 /-- The codec of a field: a compound one (`list_codec(item_codec)`) is built
@@ -1273,7 +1314,9 @@ def encField (f : Field) : PM String := do
   return s!"{strLit f.jsonKey} => {e}"
 
 def decField (f : Field) : PM String := do
-  return s!"{member f.name}: {← rt "decode_field"}(o, path, {strLit f.jsonKey}, {← if f.refine.isPlain then fieldCodec f.ty else codecOfR f.refine f.ty})"
+  -- a missing field of a nullable type is null in the API encoding (`api_decode_field`)
+  let fn := if (← read).api then "api_decode_field" else "decode_field"
+  return s!"{member f.name}: {← rt fn}(o, path, {strLit f.jsonKey}, {← if f.refine.isPlain then fieldCodec f.ty else codecOfR f.refine f.ty})"
 
 /-- For each invariant of constructor `ctor` of type `n`, a line at `pad`
 that raises unless its check holds of the decoded value `v`. -/
@@ -1300,7 +1343,7 @@ def newCall (cls : String) (args : List String) (ind col : Nat) : String :=
 /-- `Leanto::Rt::Codec.new(<encode>, <decode>)` at indentation `ind`. -/
 def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
   let pad := padOf ind
-  let codec ← rtConst "Codec"
+  let codec ← rtConst (if (← read).api then "ApiCodec" else "Codec")
   let obj ← rt "decode_object"
   let (enc, dec) ← match d with
     | .struct _ _ fs =>
@@ -1358,12 +1401,18 @@ def codecNew (d : TypeDecl) (tsName : String) (ind : Nat) : PM String := do
 def codecDecl (d : TypeDecl) (ind : Nat) : PM String := do
   let pad := padOf ind
   let tsName := Common.declIdent (← read).module d.name
-  let name ← useSymbol (codecSym d.name)
-  let doc := s!"{pad}# JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5).\n"
+  let name ← useSymbol (← codecSymOf d.name)
+  let api := (← read).api
+  let doc := if api then s!"{pad}# API JSON codec of `{tsName}` (Lean `{d.name}`, docs/proposals/api-json.md).\n"
+    else s!"{pad}# JSON codec of `{tsName}` (Lean `{d.name}`, docs/design.md §3.5).\n"
   match d, Common.params d with
   | .enum _ cs ts, _ =>
     let table := ", ".intercalate (cs.map fun c => s!"{strLit (enumTag cs ts c)} => :{localId c}")
-    return doc ++ s!"{pad}def {name}\n{pad}  {← rt "memo"}(self, :@{name}) \{ {← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze) }\n{pad}end\n"
+    -- the API codec of an enum is the canonical one as an `ApiCodec` (its top-level decode reads the API text)
+    let enc := s!"{← rt "enum_codec"}({strLit tsName}, \{ {table} }.freeze)"
+    let wrap ← rt "api_codec_of"
+    let body := if api then s!"{wrap}({enc})" else enc
+    return doc ++ s!"{pad}def {name}\n{pad}  {← rt "memo"}(self, :@{name}) \{ {body} }\n{pad}end\n"
   | _, [] =>
     modify fun st => { st with fieldCodecs := [] }
     let body ← codecNew d tsName (ind + 1)
@@ -1398,7 +1447,8 @@ def recorderDecl (f : FnDecl) (args : List Ty) (ind : Nat) : PM String := do
     s!"{pad}end\n"
 
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (codable : Std.HashSet Name := {}) (layout : Layout := {}) (guards : Std.HashSet String := {}) : String :=
+    (codable : Std.HashSet Name := {}) (layout : Layout := {}) (guards : Std.HashSet String := {})
+    (api : Bool := false) : String :=
   let comps := layout.consts m.name
   let depth := comps.length
   let body : PM String := do
@@ -1413,8 +1463,12 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
       if inner then inn := inn ++ [decl] else pub := pub ++ [decl]
       if let some w := wrapper then pub := pub ++ [w]
     let cs ← (m.types.filter (codable.contains ·.name)).mapM (codecDecl · depth)
+    -- the API JSON codecs (`--json api`), after the canonical ones
+    let acs ← if api then
+        withReader (fun c => { c with api := true }) ((m.types.filter (codable.contains ·.name)).mapM (codecDecl · depth))
+      else pure []
     let rs ← (Common.workflows m codable.contains).mapM fun (f, args) => recorderDecl f args depth
-    let fs := pub ++ cs ++ rs
+    let fs := pub ++ cs ++ acs ++ rs
     let mf := if fs.isEmpty then [] else [s!"{padOf depth}module_function\n"]
     -- types host code does not see, used only in this module, are private:
     -- their constants can't be named from outside
@@ -1513,7 +1567,7 @@ def sigQuant (vs : List String) : String :=
   if vs.isEmpty then "" else s!"[{", ".intercalate (vs.map sigVar)}] "
 
 def sigModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)
-    (codable : Std.HashSet Name) (l : Layout) : String := Id.run do
+    (codable : Std.HashSet Name) (l : Layout) (api : Bool := false) : String := Id.run do
   let ty := sigTy l symbols types
   let comps := l.consts m.name
   let depth := comps.length
@@ -1555,11 +1609,12 @@ def sigModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Hash
     items := items ++ [s!"{pad}def self.{ident f.name}: {q}({ps}) -> {ty f.ret}\n"]
   for d in m.types do
     if !codable.contains d.name then continue
-    let some sym := symbols[codecSym d.name]? | continue
     let ps := Common.params d
     let self := ty (.named d.name (ps.map .var))
     let args := ", ".intercalate (ps.map fun p => s!"::Leanto::Rt::Codec[{sigVar p}]")
-    items := items ++ [s!"{pad}def self.{sym.ident}: {sigQuant ps}({args}) -> ::Leanto::Rt::Codec[{self}]\n"]
+    for s in (if api then [codecSym d.name, apiCodecSym d.name] else [codecSym d.name]) do
+      let some sym := symbols[s]? | continue
+      items := items ++ [s!"{pad}def self.{sym.ident}: {sigQuant ps}({args}) -> ::Leanto::Rt::Codec[{self}]\n"]
   for (f, args) in Common.workflows m codable.contains do
     let some sym := symbols[recorderSym f.name]? | continue
     let [i, s, r, p, a] := args | continue
@@ -1644,8 +1699,8 @@ def tailLoopFresh (f : FnDecl) : FnDecl :=
 /-- All generated files: (root-relative path, contents). `root` is the module
 generated (`leanto gen <root>`: Lean's library helpers go under it), `ns`
 the modules of `--rb-namespace`. -/
-def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns : List String := []) :
-    Array (String × String) := Id.run do
+def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns : List String := [])
+    (api := false) : Array (String × String) := Id.run do
   let mods := mods.map fun m => { m with fns := m.fns.map tailLoopFresh }
   let layout : Layout := { lib := if root == `Lean then `Lean else libModule mods root, ns }
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
@@ -1693,6 +1748,12 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
         while taken.contains id do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (codecSym t.name) { module := m.name, ident := id, isType := false }
+        -- the API JSON codec: `line_item_api_codec` (docs/proposals/api-json.md)
+        if api then
+          let mut aid := snake (tids.getD t.name (Common.declIdent m.name t.name)) ++ "_api_codec"
+          while taken.contains aid do aid := aid ++ "_"
+          taken := taken.insert aid
+          symbols := symbols.insert (apiCodecSym t.name) { module := m.name, ident := aid, isType := false }
     -- a trace recorder per workflow (Common.workflows): `workflow_recorder`
     for (f, _) in Common.workflows m codable.contains do
       let base := (symbols[f.name]?.map (·.ident)).getD (snake f.name.toString)
@@ -1700,9 +1761,9 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
       while taken.contains id do id := id ++ "_"
       taken := taken.insert id
       symbols := symbols.insert (recorderSym f.name) { module := m.name, ident := id, isType := false }
-  let files := mods.map fun m => (layout.modulePath m.name, printModule m symbols types codable layout guards)
+  let files := mods.map fun m => (layout.modulePath m.name, printModule m symbols types codable layout guards api)
   let sigs := mods.map fun m =>
-    ("sig/" ++ String.ofList ((layout.modulePath m.name).toList.dropLast.dropLast.dropLast) ++ ".rbs", sigModule m symbols types codable layout)
+    ("sig/" ++ String.ofList ((layout.modulePath m.name).toList.dropLast.dropLast.dropLast) ++ ".rbs", sigModule m symbols types codable layout api)
   -- one file that loads the whole library: `require_relative "gen/shelf"`
   -- for `leanto gen Shelf` (`shelf_all.rb` when a module is `shelf.rb`)
   let entry : Array (String × String) := if root == `Lean then #[] else
@@ -1711,6 +1772,6 @@ def generate (mods : Array Module) (codecs := true) (root : Name := `Lean) (ns :
     let reqs := (files.map (·.1)).qsort (· < ·) |>.toList.map fun f => s!"require_relative {strLit (relRequire path f)}\n"
     #[(path, s!"# frozen_string_literal: true\n\n# @generated by leanto: loads every module generated from `{root}`. Do not edit.\n\n{String.join reqs}")]
   let files := files ++ entry ++ sigs |>.push ("sig/runtime.rbs", runtimeSig)
-  return files.push ("runtime.rb", runtimeSource) |>.push (".rubocop.yml", rubocopConfig)
+  return files.push ("runtime.rb", if api then runtimeSource else runtimeCanonical) |>.push (".rubocop.yml", rubocopConfig)
 
 end Leanto.Backend.Ruby
