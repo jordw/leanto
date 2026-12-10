@@ -22,16 +22,30 @@ end
 j = i + 1
 j += 1 while lines[j] =~ /^\s*#/
 name = lines[j][/def (?:self\.)?([a-z_0-9]+[?!]?)/, 1]
-# module nesting before the def
-mods = []
+# module nesting before the def: track every block opener by indent and
+# close it at its `end`, so a nested module that has already closed
+# (a type's module, say) is not mistaken for the def's module
+stack = []
 lines[0...j].each do |l|
-  if (m = l.match(/^(\s*)module ([A-Z]\w*)/))
-    depth = m[1].size / 2
-    mods = mods[0...depth] + [m[2]]
+  if (m = l.match(/^(\s*)(module|class|def|if|unless|case|while|until|begin)\b/))
+    stack.push([m[2], m[1].size, l[/module ([A-Z]\w*)/, 1]])
+  elsif (m = l.match(/^(\s*)end\b/))
+    depth = m[1].size
+    stack.pop while stack.any? && stack.last[1] >= depth && stack.last[1] == depth
+    # an `end` closes the opener at its own indent; openers deeper than it
+    # were one-line blocks the scan did not track, so also drop those
+    stack.pop while stack.any? && stack.last[1] > depth
   end
 end
+mods = stack.filter_map { |kind, _, name| name if kind == "module" }
 require File.expand_path(file)
 mod = mods.reduce(Object) { |o, n| o.const_get(n, false) }
+unless mod.respond_to?(name)
+  # the harness picked a module that does not define the entry: a harness
+  # failure (run.mjs maps `fatal` to kind harness), not a generated-code crash
+  puts JSON.generate({ fatal: "no method `#{name}` on #{mod} for #{job["fn"]}" })
+  exit 0
+end
 
 def kind(t) = t.is_a?(String) ? t : t["k"]
 def dec(t, j)

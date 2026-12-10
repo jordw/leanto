@@ -1,6 +1,6 @@
 {
  "corpus": "hard corpus (corpus/hard: authored programs, proposals/hard-corpus.md)",
- "leanto": null,
+ "leanto": "5469155b7",
  "seconds": 4886,
  "jobs": 2,
  "excluded": [],
@@ -2695,81 +2695,35 @@
     "ts": {
      "status": "pass",
      "cases": 8,
-     "ms": 266
+     "ms": 208
     },
     "rb": {
-     "status": "fail",
-     "kind": "crash",
+     "status": "pass",
      "cases": 8,
-     "failed": 8,
-     "bad": [
-      {
-       "case": 0,
-       "args": [
-        "[pool]\nworkers = 8\nqueue = 100\n[http]\ntimeout_seconds = 30\nretries = 3\n[cache]\nttl_minutes = 60\n"
-       ],
-       "lean": [],
-       "error": "NoMethodError: undefined method 'config_problems' for module CorpusHard::Text::Config::Config_Line | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      },
-      {
-       "case": 1,
-       "args": [
-        "workers = 8\n[pool]\nworkers = 2\n"
-       ],
-       "lean": [],
-       "error": "NoMethodError: undefined method 'config_problems' for module CorpusHard::Text::Config::Config_Line | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      },
-      {
-       "case": 2,
-       "args": [
-        "[pool]\nworkers = 8\nworkers = 9\n"
-       ],
-       "lean": [
-        "line 3: duplicate key workers in [pool]"
-       ],
-       "error": "NoMethodError: undefined method 'config_problems' for module CorpusHard::Text::Config::Config_Line | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      },
-      {
-       "case": 3,
-       "args": [
-        "[http]\nname = \"front door\"\nretries = 0\n"
-       ],
-       "lean": [],
-       "error": "NoMethodError: undefined method 'config_problems' for module CorpusHard::Text::Config::Config_Line | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      },
-      {
-       "case": 4,
-       "args": [
-        "[pool]\nworkers = 64\nqueue = 0\n[http]\ntimeout_seconds = 1\n"
-       ],
-       "lean": [],
-       "error": "NoMethodError: undefined method 'config_problems' for module CorpusHard::Text::Config::Config_Line | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      }
-     ],
-     "ms": 78
+     "ms": 84
     },
     "java": {
      "status": "pass",
      "cases": 8,
-     "ms": 252
+     "ms": 139
     },
     "go": {
      "status": "pass",
      "cases": 8,
-     "ms": 3
+     "ms": 25
     },
     "py": {
      "status": "pass",
      "cases": 8,
-     "ms": 100
+     "ms": 227
     },
     "rs": {
      "status": "pass",
      "cases": 8,
-     "ms": 2
+     "ms": 16
     }
    },
-   "ms": 42513
+   "ms": 50733
   },
   {
    "id": "Config.sectionCount",
@@ -7749,71 +7703,35 @@
      "kind": "check",
      "detail": ".lake/corpus-hard/Onboarding.backoffMs/ts/Lean.ts(25,15): error TS2322: Type '{ tag: string; state: S; request: R; }[]' is not assignable to type 'readonly Leanto_Step<S, R, A>[]'.\n  Type '{ tag: string; state: S; request: R; }' is not assignable to type 'Leanto_Step<S, R, A>'.\n    Type '{ tag: string; state: S; request: R; }' is not assignable to type '{ readonly tag: \"await\"; readonly state: S; readonly request: R; }'.\n      Types of property 'tag' are incompatible.\n        Type 'string' is not assignable to type '\"await\"'.",
      "cases": 4,
-     "ms": 283
+     "ms": 341
     },
     "rb": {
-     "status": "fail",
-     "kind": "crash",
+     "status": "pass",
      "cases": 4,
-     "failed": 4,
-     "bad": [
-      {
-       "case": 0,
-       "args": [
-        "0"
-       ],
-       "lean": "0",
-       "error": "NoMethodError: undefined method 'onboarding_backoff_ms' for module CorpusHard::Workflow::Onboarding::Onboarding_Outcome | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      },
-      {
-       "case": 1,
-       "args": [
-        "1"
-       ],
-       "lean": "1000",
-       "error": "NoMethodError: undefined method 'onboarding_backoff_ms' for module CorpusHard::Workflow::Onboarding::Onboarding_Outcome | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      },
-      {
-       "case": 2,
-       "args": [
-        "2"
-       ],
-       "lean": "2000",
-       "error": "NoMethodError: undefined method 'onboarding_backoff_ms' for module CorpusHard::Workflow::Onboarding::Onboarding_Outcome | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      },
-      {
-       "case": 3,
-       "args": [
-        "3"
-       ],
-       "lean": "3000",
-       "error": "NoMethodError: undefined method 'onboarding_backoff_ms' for module CorpusHard::Workflow::Onboarding::Onboarding_Outcome | /work/corpus/harness/rb.rb:75:in 'Kernel#public_send' | /work/corpus/harness/rb.rb:75:in 'block in <main>'"
-      }
-     ],
-     "ms": 81
+     "ms": 186
     },
     "java": {
      "status": "pass",
      "cases": 4,
-     "ms": 92
+     "ms": 213
     },
     "go": {
      "status": "pass",
      "cases": 4,
-     "ms": 3
+     "ms": 26
     },
     "py": {
      "status": "pass",
      "cases": 4,
-     "ms": 102
+     "ms": 110
     },
     "rs": {
      "status": "pass",
      "cases": 4,
-     "ms": 3
+     "ms": 28
     }
    },
-   "ms": 36399
+   "ms": 50702
   },
   {
    "id": "Onboarding.kycAttempts",
