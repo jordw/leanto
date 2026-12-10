@@ -57,10 +57,10 @@ fi
 # copy_tree <src> <dest>: <dest> must not exist. Reflink copy where the
 # probe allowed it, else a tar pipe (portable, keeps modes and symlinks).
 copy_tree() {
+  mkdir -p "$(dirname "$2")"
   if [ "$reflink" = auto ]; then
     cp -a --reflink=auto "$1" "$2"
   else
-    mkdir -p "$(dirname "$2")"
     ( cd "$(dirname "$1")" && tar -cf - "$(basename "$1")" ) | ( cd "$(dirname "$2")" && tar -xf - )
   fi
 }
