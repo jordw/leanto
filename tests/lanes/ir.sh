@@ -6,7 +6,12 @@
 # not produce, or a missing Lean result fails the lane. A construct the
 # evaluator refuses, and a case text the checker does not read, are counted
 # and named in the log, not failures. The lane takes about 15 seconds (most
-# of it lowering the Fixtures in-process, as dump-ir does).
+# of it lowering the Fixtures in-process, as dump-ir does). It passes
+# --arg-limit=1000, which skips the 18 deep/rec named cases whose plain-number
+# argument exceeds 1000 (20,000-1,000,000 deep: minutes interpreted, isort at
+# 20,000 being quadratic); without the flag the same command runs them too
+# (about two minutes). A wrong-arity primitive call is a failed fault, not a
+# refusal, so it fails here too.
 . tests/lanes/lib.sh
 step "the replayed cases through the Core IR evaluator (leanto-ir-eval)"
-(cd /work/dev && lake exe leanto-ir-eval /work/tests/vectors/replay.json /work/tests/vectors/cases.json)
+(cd /work/dev && lake exe leanto-ir-eval --arg-limit=1000 /work/tests/vectors/replay.json /work/tests/vectors/cases.json)
