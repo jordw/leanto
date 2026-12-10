@@ -62,14 +62,18 @@ there).
 
 ## Fixed after audit (2026-12-10)
 
-Two workflow flaws found by the post-0.7 audit are fixed (specs i–m in
+Two workflow flaws found by the post-0.7 audit are fixed (specs i–n in
 `proposals/Consent.lean`, `tests/lean/ConsentAudit.lean`):
 
-- While executing, a response other than `actionDone` no longer resets
-  the workflow to asking and loses the action: it is an explicit
-  `refusedDone` (outcome unknown), never a repeated `executeAction`
-  (which could charge twice). The old double-execute vector recorded
-  the lost action as correct; the re-recorded trace now refuses.
+- While executing, only `actionDone` leaves the state. Any other
+  response (a tick, a stray event) leaves it unchanged and re-issues
+  the side-effect-free `awaitExecution` wait — never a repeated
+  `executeAction` (which could charge twice) and never a refusal
+  (a benign tick must not abort a charge in flight). The old
+  double-execute vector recorded the lost action as correct; the
+  re-recorded trace now ends `executedDone`. Hosts answer
+  `awaitExecution` without performing anything (optional
+  `Effects.awaitExecution` in `host/ts/consent.ts`).
 - A ready-made `signedLinkChecked … true` delivered as evidence no
   longer counts: hosts must deliver the unchecked token
   (`signedLink`) and let the workflow's `verifyLink` round trip

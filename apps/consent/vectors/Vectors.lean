@@ -13,9 +13,10 @@ byte for byte; run.sh also replays every vector with `leanto replay`.
 Scenarios: happy purchase (low tier, "buy it"), refused prompt injection
 (only a `modelClaim` says buy it: never executes), grant-then-expiry,
 execute attempted after expiry, double execute (second attempt while
-executing: refused explicitly, outcome unknown; exactly one
-`executeAction`), another response arriving while executing then
-`actionDone` (same explicit refusal; the workflow never falls back to
+executing: ignored, one side-effect-free `awaitExecution` re-wait;
+exactly one `executeAction`; ends `executedDone`), another response
+arriving while executing then `actionDone` (same: state unchanged,
+`awaitExecution` re-issued, then `executedDone` — never falls back to
 asking and loses the action), a medium-tier signed link, a spurious
 tick while verifying (ignored: the same `verifyLink` wait is
 re-issued, then the verdict grants), a forged `signedLinkChecked`
@@ -55,16 +56,17 @@ def scenarios : List (ConsentRequest × List Response) := [
   (purchReq 1000 10000,
     [.evidenceReceived (.userMessage "yes"),
      .executeRequested (purch 1000) 20000, .notified]),
-  -- double execute: the second attempt (while executing) is refused
-  -- explicitly (outcome unknown); exactly one executeAction is issued
+  -- double execute: the second attempt (while executing) is ignored
+  -- (state unchanged, side-effect-free awaitExecution re-wait);
+  -- exactly one executeAction is issued and it ends executedDone
   (purchReq 1000 10000,
     [.evidenceReceived (.userMessage "yes"),
      .executeRequested (purch 1000) 2000,
      .executeRequested (purch 1000) 2000,
      .actionDone true, .notified]),
   -- another response arrives while executing, then actionDone: the
-  -- spurious response refuses explicitly (outcome unknown); the later
-  -- actionDone (while notifying) does not resurrect the workflow
+  -- spurious response changes nothing (awaitExecution re-wait) and
+  -- the later actionDone completes the workflow: executedDone
   (purchReq 1000 10000,
     [.evidenceReceived (.userMessage "yes"),
      .executeRequested (purch 1000) 2000,

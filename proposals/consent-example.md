@@ -185,7 +185,7 @@ refused).
 ## Fixed after audit (2026-12-10)
 
 A post-0.7 audit found two flaws in the workflow's `resume` (the pure
-core was not affected). Both are now fixed, with new specs i–m in
+core was not affected). Both are now fixed, with new specs i–n in
 `proposals/Consent.lean` (all proved, regression guards in
 `tests/lean/ConsentAudit.lean`):
 
@@ -194,19 +194,21 @@ core was not affected). Both are now fixed, with new specs i–m in
    `.asking`; the later `actionDone` was then ignored even though the
    host had performed the action, and the workflow never reached
    `executedDone` (the old double-execute vector recorded this as
-   correct). Now `.executing` is left only by `actionDone`, or by an
-   explicit refusal: any other response ends the workflow via `notify`
-   with `refusedDone "unexpected response while executing: action
-   outcome unknown"`. Refusing, rather than re-issuing
-   `executeAction`, is deliberate — a repeated `executeAction` would
-   ask the host to perform a non-idempotent action (a second charge)
-   again; instead the outcome is reported unknown for the host to
-   reconcile. Every waiting/response pair now has an explicit arm: a
-   response that does not answer the current wait while asking,
-   verifying or notifying re-issues exactly that wait with the state
-   unchanged, and there is no catch-all that changes state. At most
-   one `executeAction` request is in flight (still at most one in
-   total, spec d).
+   correct). Now `.executing` is left only by `actionDone`
+   (`executedDone`, or `refusedDone` when the host reports the action
+   itself failed): any other response — a benign tick included —
+   leaves the state unchanged and re-issues a new, side-effect-free
+   request, `awaitExecution action.id`, which the host must answer
+   without performing anything, only reporting when the action it was
+   told to run has finished. Re-issuing `executeAction` would risk a
+   second charge; refusing on a tick would report `refused` while the
+   host may still complete the action. Every waiting/response pair now
+   has an explicit arm: a response that does not answer the current
+   wait while asking, verifying or notifying re-issues exactly that
+   wait with the state unchanged, and there is no catch-all that
+   changes state. At most one `executeAction` request is in flight
+   (still at most one in total, spec d); any number of
+   `awaitExecution` re-waits may follow it (spec n).
 2. **Link check skipped.** `.asking` + `evidenceReceived` accepted a
    ready-made `signedLinkChecked … true`, so a medium-tier purchase
    could execute with no `verifyLink` round trip. Now such evidence is
@@ -218,9 +220,12 @@ core was not affected). Both are now fixed, with new specs i–m in
 
 Vectors that encoded the old behaviour were re-recorded from Lean
 (`apps/consent/vectors/Vectors.lean`, `SHA256SUMS` updated): the
-double-execute trace now ends `refusedDone` (was: stranded at
-asking, action lost), plus new traces for a spurious response while
-executing and for a forged `signedLinkChecked`.
+double-execute trace and the spurious-response-while-executing trace
+now end `executedDone` via one `awaitExecution` re-wait (was:
+stranded at asking, action lost), plus a trace for a forged
+`signedLinkChecked`. The TypeScript host answers `awaitExecution`
+without side effects (optional `Effects.awaitExecution`, defaulting
+to the earlier `perform` result).
 
 ## Proposed specs (words; formalized in `proposals/Consent.lean`)
 
