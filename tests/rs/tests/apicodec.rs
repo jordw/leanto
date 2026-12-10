@@ -183,10 +183,11 @@ fn api_codecs_agree_with_lean() {
 #[test]
 fn api_codecs_read_a_raw_lone_surrogate_in_a_map_key_as_u_fffd() {
     // Lean's parser turns a lone surrogate into U+FFFD, escaped or raw. A
-    // `&str` cannot hold the raw CESU-8 bytes of a surrogate, so the text
-    // arrives as `from_utf8_lossy` already made it U+FFFD; the escaped form
-    // in the vectors file exercises the parser's own replacement.
-    let bytes: Vec<u8> = b"{\"m\":{\"\xed\xa0\x80\":1}}".to_vec();
-    let text = String::from_utf8_lossy(&bytes).into_owned();
-    assert_eq!(decode_as("dict", &text).expect("decode"), "{\"m\":{\"\u{fffd}\":1}}");
+    // `&str` cannot hold the raw CESU-8 bytes of a surrogate (a host's
+    // `from_utf8_lossy` would replace each byte before the parser sees it),
+    // so the raw form here is the replacement character itself, unescaped;
+    // the escaped form in the vectors file exercises the parser's own
+    // replacement of a lone surrogate.
+    let text = "{\"m\":{\"\u{fffd}\":1}}";
+    assert_eq!(decode_as("dict", text).expect("decode"), text);
 }
