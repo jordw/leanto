@@ -244,7 +244,7 @@ The other commands:
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
 | `leanto eval <Module> <expr> [<file.json>\|-]...` | the value of `<expr>` (a Lean term, `<Module>`'s namespace open) applied to arguments read from the files (`-`: standard input), printed as one line of JSON in the generated codecs' format; [golden tests](#golden-tests-expected-values-from-lean) |
-| `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--check]` | Lean's results for every exported function, on seeded random arguments, as JSON lines; with `--ts`, the TypeScript test that replays them ([conformance vectors](#conformance-vectors-leans-results-for-every-exported-function)) |
+| `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]... [--skip-refused [--allow-partial]] [--timeout SECONDS] [--check]` | Lean's results for every exported function (`--fn` selects some), on seeded random arguments, as JSON lines in `--out`; with `--ts`, also the TypeScript test that replays them, written into `--out` beside the vector file; `--skip-refused` writes the drawable rest (exit 1 unless `--allow-partial`); `--timeout` bounds the Lean program (default 120s); `--check` compares a regeneration with the committed files ([conformance vectors](#conformance-vectors-leans-results-for-every-exported-function)) |
 | `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
 
 [agents.md](agents.md) is a `CLAUDE.md` snippet for coding agents working
@@ -984,7 +984,7 @@ value is Lean's. The same seed gives the same file, byte for byte.
 **Commit the vector files.** They are the record of what Lean says your
 functions do, so review sees a change in Lean's results as a diff of
 `test/vectors/Shop.jsonl`. The first line is a header
-(`{"leanto_vectors":1,"dist":1,...}`): the format version and the version of the
+(`{"leanto_vectors":1,"dist":2,...}`): the format version and the version of the
 draws. The replay test refuses a file whose versions it does not know. Run
 `leanto vectors ... --check` in CI: it regenerates in memory and exits 1 if the
 committed files differ from what Lean gives now (the first differing line is
@@ -1001,7 +1001,12 @@ on purpose: signed zeros, infinities, NaN, subnormals), `List`, `Array`,
 fields (`pos : n > 0`) are drawn with their proofs, by rejection (up to 100
 tries; a function whose invariant no draw meets is refused). Generics, refined
 fields (`Fin`, `Vector`, subtypes), recursive types, and maps are refused. `--fn
-NAME` selects functions. The design, the draws and what is left out are in
+NAME` selects functions. The integer draws include their edges on purpose
+(0, 1, `2^32 ± 1`, `2^53 ± 1`, `2^63`, `2^64 - 1`, `2^64`, and negatives for
+`Int`). If a function hangs or dies on a draw (say, building a list of
+`2^64` elements), the Lean program is killed after `--timeout` seconds
+(default 120) and the report names the function, the draw and the exit,
+with nothing written. The design, the draws and what is left out are in
 [proposals/vectors.md](../proposals/vectors.md). The vector file is
 language-neutral; this version replays it in TypeScript only.
 

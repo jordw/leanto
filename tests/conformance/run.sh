@@ -81,11 +81,11 @@ grep -q "✖ Examples.Cart.tierPct" "$d/neg.out" || { cat "$d/neg.out"; echo "ne
 echo "negative control: --check and the replay both fail on a changed expected value (tierPct)"
 # a file of another draw version: the replay refuses its header
 mkdir -p "$d/dist" && cp "$d/vec/"* "$d/dist/"
-sed -i '1s/"dist":1/"dist":2/' "$d/dist/Examples.Cart.jsonl"
+sed -i '1s/"dist":2/"dist":3/' "$d/dist/Examples.Cart.jsonl"
 if node --test "$d/dist/Examples.Cart.test.ts" > "$d/dist.out" 2>&1; then
-  echo "header: a file of draws version 2 was replayed"; exit 1
+  echo "header: a file of draws version 3 was replayed"; exit 1
 fi
-grep -q "draws version 2, this test replays 1" "$d/dist.out" || { cat "$d/dist.out"; echo "header: no clear message"; exit 1; }
+grep -q "draws version 3, this test replays 2" "$d/dist.out" || { cat "$d/dist.out"; echo "header: no clear message"; exit 1; }
 echo "header: a file of another draw version is refused by the replay, with the version named"
 
 # the refusal: nothing is written, and each refused function has its reason
