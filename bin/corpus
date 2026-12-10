@@ -16,7 +16,8 @@
 #   bin/corpus --merge FILE...               all N shard files -> steps 2 (merged) and 3
 #   bin/corpus --report                      (only step 3)
 #   bin/corpus --set hard [...]              the hard corpus (corpus/hard/, proposals/hard-corpus.md):
-#                                            builds CorpusHard, writes corpus/hard/results.json and REPORT.md
+#                                            builds CorpusHard's non-refused modules (below),
+#                                            writes corpus/hard/results.json and REPORT.md
 # LEANTO_CORPUS_RW=1 also shares the cache through the rw file store
 # (corpus-cache/): fetched before step 2, sent after it.
 set -euo pipefail
@@ -42,7 +43,32 @@ case "${1:-}" in
   *)
     echo "== lake build, lake build $lib (in the dev package, dev/)"
     dev lake build >/dev/null
-    dev sh -c "cd dev && lake build $lib >/dev/null"
+    if [ "$lib" = CorpusHard ]; then
+      # `lake build CorpusHard` cannot succeed: the refused modules
+      # (manifest "refused": true, corpus/hard/manifest.mjs) fail the build
+      # with located @[leanto] refusals, by design. Build the other modules
+      # one by one instead (a failure there is a real failure and stops the
+      # run), and remove any stale oleans of the refused modules, so
+      # run.mjs records their entries as not lowered (the missing-object
+      # error dump-ir reports) rather than measuring an old build.
+      dev sh -c '
+        set -eu; cd dev
+        py=$(command -v python3 || command -v python)
+        refused=$("$py" -c "import json; m=json.load(open(\"../corpus/hard/manifest.json\")); print(\" \".join(sorted({e[\"module\"] for e in m if e.get(\"refused\")})))" )
+        for mod in $refused; do
+          ole=.lake/build/lib/lean/$(echo "$mod" | tr . /)
+          rm -f "$ole.olean" "$ole.ilean"
+        done
+        [ -z "$refused" ] || echo "== not building refused modules (recorded as not lowered): $refused"
+        buildable=$("$py" -c "import json; m=json.load(open(\"../corpus/hard/manifest.json\")); print(\" \".join(sorted({e[\"module\"] for e in m if not e.get(\"refused\")})))" )
+        for mod in $buildable; do
+          echo "== lake build $mod"
+          lake build "$mod" >/dev/null || { echo "bin/corpus: lake build $mod failed (it is not a refused module)" >&2; exit 1; }
+        done
+      '
+    else
+      dev sh -c "cd dev && lake build $lib >/dev/null"
+    fi
     rw_sync get
     echo "== corpus/run.mjs"
     dev env LEANTO_COMMIT="$(git rev-parse --short HEAD)" node corpus/run.mjs "$@"
