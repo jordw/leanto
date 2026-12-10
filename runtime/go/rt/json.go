@@ -1618,6 +1618,115 @@ func ApiI53Codec() Codec[int64] {
 	return c
 }
 
+// apiNumberText is a JSON number's literal as Lean writes it: Lean.JsonNumber
+// printing of the mantissa M and exponent e (the value is M / 10^e): with d
+// the mantissa's digits, exp = 9 + d - e (clamped at 0 from below); the
+// digits split e places from the right (or d + 9 when exp is negative), and
+// a negative exp is written e<exp> after a trailing-zero-stripped fraction.
+// So 1e-400 is 0.0000000001e-390, not the full decimal expansion.
+func apiNumberText(text string) string {
+	neg := strings.HasPrefix(text, "-")
+	t := strings.TrimPrefix(text, "-")
+	mant, exp10s := t, "0"
+	if i := strings.IndexAny(t, "eE"); i >= 0 {
+		mant, exp10s = t[:i], t[i+1:]
+	}
+	ip, frac, _ := strings.Cut(mant, ".")
+	digits := strings.TrimLeft(ip+frac, "0")
+	zero := digits == ""
+	if zero {
+		digits = "0"
+	}
+	sign := ""
+	if neg && !zero {
+		sign = "-"
+	}
+	// the exponent of ten, saturated: past every text length the comparisons
+	// are settled, and exp's digits (when printed) come from exp10s itself
+	expNeg := strings.HasPrefix(exp10s, "-")
+	expDigits := strings.TrimLeft(strings.TrimPrefix(strings.TrimPrefix(exp10s, "-"), "+"), "0")
+	if expDigits == "" {
+		expDigits = "0"
+	}
+	saturated := len(expDigits) > 18
+	var exp10 int64
+	if saturated {
+		exp10 = int64(1) << 62
+	} else {
+		exp10, _ = strconv.ParseInt(expDigits, 10, 64)
+	}
+	if expNeg {
+		exp10 = -exp10
+	}
+	e := int64(len(frac)) - exp10 // value is digits * 10^-e, e saturated with exp10
+	if e < 0 {
+		if saturated {
+			return text // a positive exponent past the parser's cap never arrives
+		}
+		return sign + digits + strings.Repeat("0", int(-e))
+	}
+	if e == 0 {
+		return sign + digits
+	}
+	d := int64(len(digits))
+	expRaw := 9 + d - e
+	var p int64
+	if expRaw < 0 {
+		p = d + 9
+	} else {
+		p = e
+	}
+	var left, rem string
+	if p >= d {
+		left, rem = "0", digits
+	} else {
+		left, rem = digits[:d-p], digits[d-p:]
+	}
+	if expRaw >= 0 && strings.Trim(rem, "0") == "" {
+		return sign + left
+	}
+	right := strings.TrimRight(strings.Repeat("0", int(p)-len(rem))+rem, "0")
+	if expRaw >= 0 {
+		return sign + left + "." + right
+	}
+	if !saturated {
+		return fmt.Sprintf("%s%s.%se%d", sign, left, right, expRaw)
+	}
+	// expRaw = -(exp10's magnitude + len(frac) - 9 - d), for a negative exp10
+	return sign + left + "." + right + "e-" + addSmall(expDigits, int64(len(frac))-9-d)
+}
+
+// addSmall is the decimal string digits (no sign) plus the small delta
+// (either sign), as a decimal string.
+func addSmall(digits string, delta int64) string {
+	if delta >= 0 {
+		carry := delta
+		out := []byte(digits)
+		for i := len(out) - 1; carry > 0 && i >= 0; i-- {
+			sum := int64(out[i]-'0') + carry%10
+			carry = carry/10 + sum/10
+			out[i] = byte('0' + sum%10)
+		}
+		for carry > 0 {
+			out = append([]byte{byte('0' + carry%10)}, out...)
+			carry /= 10
+		}
+		return string(out)
+	}
+	borrow := -delta
+	out := []byte(digits)
+	for i := len(out) - 1; borrow > 0 && i >= 0; i-- {
+		sum := int64(out[i]-'0') - borrow%10
+		borrow = borrow / 10
+		if sum < 0 {
+			sum += 10
+			borrow++
+		}
+		out[i] = byte('0' + sum)
+	}
+	return strings.TrimLeft(string(out), "0")
+}
+
 // ApiObjectCodec is the API codec of Std.HashMap String ν: a JSON object of
 // the values' codec, its keys sorted by code point.
 func ApiObjectCodec[V any](v Codec[V]) Codec[HashMap[string, V]] {
@@ -1640,6 +1749,9 @@ func ApiObjectCodec[V any](v Codec[V]) Codec[HashMap[string, V]] {
 			*out = append(*out, '}')
 		},
 		Dec: func(j JSON, path *Path) HashMap[string, V] {
+			if n, ok := j.(JSONNumber); ok {
+				decodeFail(path, "expected an object, got the number "+apiNumberText(string(n)))
+			}
 			o, ok := j.(JSONObject)
 			if !ok {
 				expected(path, "an object", j)

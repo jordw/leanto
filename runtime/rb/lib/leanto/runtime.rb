@@ -2210,6 +2210,81 @@ module Leanto
       def self.new(text) = Rt.api_number(text)
     end
 
+    # A non-whole JSON number as the API decoders read it, keeping its literal
+    # (which its Float value loses: `1e-400` is 0.0). The API integer decoders
+    # refuse it; `describe` (below) names it as Lean writes it. It answers the
+    # numeric questions the canonical decoders ask of a Float, as its value.
+    class ApiFloat
+      attr_reader :text, :value
+
+      def initialize(text, value)
+        @text = text
+        @value = value
+      end
+
+      def is_a?(klass) = klass == Float || super
+      alias kind_of? is_a?
+      def to_f = @value
+      def to_i = @value.to_i
+      def abs = @value.abs
+      def floor = @value.floor
+      def finite? = @value.finite?
+      def ==(other) = @value == other
+      def <=>(other) = @value <=> other
+      def <(other) = @value < other
+      def <=(other) = @value <= other
+      def >(other) = @value > other
+      def >=(other) = @value >= other
+    end
+
+    # A JSON number's literal as Lean writes it: `Lean.JsonNumber` printing of
+    # the mantissa M and exponent e (the value is M / 10^e): with d the
+    # mantissa's digits, exp = 9 + d - e (clamped at 0 from below); the digits
+    # split e places from the right (or d + 9 when exp is negative), and a
+    # negative exp is written `e<exp>` after a trailing-zero-stripped
+    # fraction. So `1e-400` is `0.0000000001e-390`.
+    def api_number_text(text)
+      m = API_NUMBER.match(text)
+      return text unless m
+
+      frac = m[3] || ""
+      digits = (m[2] + frac).sub(/\A0+/, "")
+      zero = digits.empty?
+      digits = "0" if zero
+      sign = m[1] == "-" && !zero ? "-" : ""
+      e = frac.length - (m[4] || "0").to_i
+      return text if e.negative? && -e > 1_000_000
+      return sign + digits + "0" * -e if e.negative?
+      return sign + digits if e.zero?
+
+      d = digits.length
+      exp_raw = 9 + d - e
+      p = exp_raw.negative? ? d + 9 : e
+      if p >= d
+        left = "0"
+        rem = digits
+      else
+        left = digits[0, d - p]
+        rem = digits[d - p..]
+      end
+      return sign + left if exp_raw >= 0 && rem.delete("0").empty?
+
+      right = rem.rjust(p, "0").sub(/0+\z/, "")
+      exp_raw.negative? ? "#{sign}#{left}.#{right}e#{exp_raw}" : "#{sign}#{left}.#{right}"
+    end
+
+    # `describe`, naming an `ApiFloat` as Lean writes its number (the canonical
+    # `describe` above is unchanged in a canonical runtime).
+    class << self
+      alias_method :canonical_describe, :describe
+
+      def describe(j)
+        return "the number #{api_number_text(j.text)}" if j.is_a?(ApiFloat)
+
+        canonical_describe(j)
+      end
+    end
+
     # JSON numbers with a fraction or an exponent (`4.0`, `4e0`), the literal's
     # sign, digits, fraction and exponent.
     API_NUMBER = /\A(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?\z/
@@ -2225,11 +2300,11 @@ module Leanto
       # the power of ten of the first non-zero digit (a non-whole number has one)
       digits = m[2] + (m[3] || "")
       top = m[2].length - 1 - digits.index(/[1-9]/) + (m[4] || "0").to_i
-      f = if top > 308 then Float::INFINITY
-          elsif top < -324 then 0.0
-          else text.to_f
+      f = if top > 308 then (m[1].empty? ? Float::INFINITY : -Float::INFINITY)
+          elsif top < -324 then (m[1].empty? ? 0.0 : -0.0)
+          else text.to_f # already signed: negating again would drop the sign
           end
-      m[1].empty? ? f : -f
+      ApiFloat.new(text, f)
     end
 
     # The integer that the number literal `text` is, exactly, or `nil` if it is
@@ -2342,7 +2417,7 @@ module Leanto
     def api_parse_json(text)
       text = api_text(text)
       check_escapes(text) if text.include?("\\")
-      j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, decimal_class: ApiNumber)
+      j = JSON.parse(text, freeze: true, max_nesting: MAX_NESTING, decimal_class: ApiNumber, allow_duplicate_key: true)
       # parsed, so a `/` outside the strings starts a comment
       if text.include?("/") && text.gsub(/"(?:[^"\\]|\\.)*"/m, "").include?("/")
         raise DecodeError.new("$", "not JSON: a comment")
@@ -2374,6 +2449,8 @@ module Leanto
     # printed); a non-number is the canonical message.
     def api_int(j, path, what, lo, hi)
       case j
+      when ApiFloat
+        raise DecodeError.new(path, "expected #{what}, got a number")
       when Integer
         return j if j.between?(lo, hi)
 

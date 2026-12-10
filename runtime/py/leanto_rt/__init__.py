@@ -3592,6 +3592,42 @@ class ApiNumber(float):
 _API_NUMBER = re.compile(r"(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?")
 
 
+def _api_number_text(text: str) -> str:
+    """A JSON number's literal as Lean writes it: `Lean.JsonNumber` printing
+    of the mantissa `M` and exponent `e` (the value is `M / 10^e`): with `d`
+    the mantissa's digits, `exp = 9 + d - e` (clamped at 0 from below); the
+    digits split `e` places from the right (or `d + 9` when `exp` is
+    negative), and a negative `exp` is written `e<exp>` after a
+    trailing-zero-stripped fraction. So `1e-400` is `0.0000000001e-390`."""
+    m = _API_NUMBER.fullmatch(text)
+    if m is None:
+        return text
+    frac = m.group(3) or ""
+    digits = ((m.group(2) or "") + frac).lstrip("0")
+    zero = not digits
+    if zero:
+        digits = "0"
+    sign = "-" if m.group(1) == "-" and not zero else ""
+    exp_digits = (m.group(4) or "0").lstrip("+")
+    e = len(frac) - int(exp_digits)
+    if e < 0:
+        return sign + digits + "0" * (-e)
+    if e == 0:
+        return sign + digits
+    d = len(digits)
+    exp_raw = 9 + d - e
+    exp = min(0, exp_raw)
+    p = d + 9 if exp_raw < 0 else e
+    if p >= d:
+        left, rem = "0", digits
+    else:
+        left, rem = digits[: d - p], digits[d - p :]
+    if exp == 0 and not rem.strip("0"):
+        return sign + left
+    right = rem.rjust(p, "0").rstrip("0")
+    return f"{sign}{left}.{right}" + (f"e{exp}" if exp else "")
+
+
 def _api_whole(text: str) -> int | None:
     """The integer that the JSON number literal `text` is, exactly, or `None`
     if it is not one (or is too large for any API integer type)."""
@@ -3811,6 +3847,8 @@ def api_object_codec[V](v: Codec[V]) -> Codec[Mapping[str, V]]:
         return {k: f(m[k]) for k in sorted(m)}
 
     def dec(j: object, path: str) -> Mapping[str, V]:
+        if isinstance(j, ApiNumber):
+            raise DecodeError(path, f"expected an object, got the number {_api_number_text(j.text)}")
         if not isinstance(j, dict):
             _fail(path, "an object", j)
         o = cast(dict[str, object], j)

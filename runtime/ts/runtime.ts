@@ -2126,35 +2126,11 @@ function tooDeepToEncode(): Error {
   return new RangeError("leanto: a value nested too deeply to encode as JSON (the call stack ran out)");
 }
 
-/** Marks an `ApiNumber` (defined in the API section below, which the
-canonical runtime does not write): `describe` recognizes one by this
-symbol, never by name, so this canonical text references no API name. */
-const apiNumberMark = Symbol("leanto.ApiNumber");
-
-/** A JSON number's literal as Lean writes it (`4.50` is the number 4.5): the
-decimal expansion of its digits, as `Lean.JsonNumber` prints. */
-function apiNumberText(text: string): string {
-  const m = /^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
-  if (m === null) return text;
-  const frac = m[3] ?? "";
-  const digits = ((m[2] ?? "") + frac).replace(/^0+/, "");
-  if (digits === "") return "0";
-  const sig = digits.replace(/0+$/, "");
-  const e = Number(m[4] ?? "0") - frac.length + (digits.length - sig.length);
-  const sign = m[1] ?? "";
-  if (e >= 0) return sign + sig + "0".repeat(e);
-  const point = sig.length + e;
-  return point > 0 ? `${sign}${sig.slice(0, point)}.${sig.slice(point)}` : `${sign}0.${"0".repeat(-point)}${sig}`;
-}
-
 function describe(j: unknown): string {
   if (j === undefined) return "nothing";
   if (Array.isArray(j)) return "an array";
   if (j === null) return "null";
   if (typeof j === "string") return `the string ${JSON.stringify(j.length > 40 ? j.slice(0, 40) + "…" : j)}`;
-  if (typeof j === "object" && j !== null && (j as { readonly [apiNumberMark]?: boolean })[apiNumberMark] === true) {
-    return `the number ${apiNumberText((j as { readonly text: string }).text)}`;
-  }
   if (typeof j === "object") return "an object";
   if (typeof j === "number" || typeof j === "boolean" || typeof j === "bigint") return `the ${typeof j} ${String(j)}`;
   return `a ${typeof j}`;
@@ -2970,10 +2946,44 @@ export function ckFloat(v: unknown, p: string, f = ""): void {
 /** A JSON number whose literal is not a whole number although its double
 is one (`4.0000000000000000000000001` and `1e-400` read as 4 and 0): only
 `parseApiJson` makes one. The API integer codecs reject it, as Lean does. */
+/** A JSON number's literal as Lean writes it: `Lean.JsonNumber` printing of
+the mantissa `M` and exponent `e` (the value is `M / 10^e`): with `d` the
+mantissa's digits, `exp = 9 + d - e` (clamped at 0 from below); the digits
+split `e` places from the right (or `d + 9` when `exp` is negative), and a
+negative `exp` is written `e<exp>` after a trailing-zero-stripped fraction.
+So `1e-400` is `0.0000000001e-390`, not the full decimal expansion. */
+function apiNumberText(text: string): string {
+  const m = /^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
+  if (m === null) return text;
+  const frac = m[3] ?? "";
+  let digits = ((m[2] ?? "") + frac).replace(/^0+/, "");
+  const zero = digits === "";
+  if (zero) digits = "0";
+  const sign = m[1] === "-" && !zero ? "-" : "";
+  const e = BigInt(frac.length) - BigInt((m[4] ?? "0").replace(/^\+/, ""));
+  if (e < 0n) return sign + digits + "0".repeat(Number(-e));
+  if (e === 0n) return sign + digits;
+  const d = BigInt(digits.length);
+  const expRaw = 9n + d - e;
+  const exp = expRaw < 0n ? expRaw : 0n;
+  const p = Number(expRaw < 0n ? d + 9n : e);
+  let left: string;
+  let rem: string;
+  if (p >= digits.length) {
+    left = "0";
+    rem = digits;
+  } else {
+    left = digits.slice(0, digits.length - p);
+    rem = digits.slice(digits.length - p);
+  }
+  if (exp === 0n && /^0*$/.test(rem)) return sign + left;
+  const right = rem.padStart(p, "0").replace(/0+$/, "");
+  return `${sign}${left}.${right}${exp === 0n ? "" : `e${exp.toString()}`}`;
+}
+
 export class ApiNumber {
   readonly text: string;
   readonly value: number;
-  readonly [apiNumberMark]: true = true;
   constructor(text: string, value: number) {
     this.text = text;
     this.value = value;
@@ -3185,7 +3195,9 @@ function apiKeyPath(path: string, key: string): string {
 
 /** The entries of an API object, in key order (Lean's order: the first error is the same). */
 function apiEntries(j: unknown, path: string): [string, unknown][] {
-  if (typeof j !== "object" || j === null || Array.isArray(j) || j instanceof ApiNumber) fail(path, "an object", j);
+  if (typeof j === "number") throw new DecodeError(path, `expected an object, got the number ${apiNumberText(String(j))}`);
+  if (j instanceof ApiNumber) throw new DecodeError(path, `expected an object, got the number ${apiNumberText(j.text)}`);
+  if (typeof j !== "object" || j === null || Array.isArray(j)) fail(path, "an object", j);
   const o = j as { readonly [key: string]: unknown };
   return Object.keys(o).sort(codePointCompare).map((k) => [k, o[k]]);
 }

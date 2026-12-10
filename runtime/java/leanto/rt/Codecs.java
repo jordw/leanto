@@ -706,6 +706,9 @@ public static <V> Codec<Map<String, V>> apiObject(Codec<V> v) {
         out.append('}');
       },
       (j, path) -> {
+        if (j instanceof JsonValue.Num(String text)) {
+          throw new DecodeError(path, "expected an object, got the number " + apiNumberText(text));
+        }
         Map<String, JsonValue> o = decodeObject(j, path, "an object");
         List<String> ks = new ArrayList<>(o.keySet());
         ks.sort(Codecs::compareCodePoints);
@@ -759,15 +762,84 @@ private static long apiInt(JsonValue j, String path, String what, long lo, long 
  * nor is a whole number of more than 20 digits, which no API integer holds.
  */
 private static BigInteger apiWhole(String text) {
-  BigDecimal d;
-  try {
-    d = new BigDecimal(text).stripTrailingZeros();
-  } catch (NumberFormatException e) {
-    return null; // an exponent beyond int's range
+  // decided on the text, the exponent saturated: BigDecimal rejects an
+  // exponent beyond int's range (0e-3000000000 is 0, as Lean reads it)
+  boolean neg = text.startsWith("-");
+  String t = neg ? text.substring(1) : text;
+  String mant = t;
+  String expText = "0";
+  int ei = -1;
+  for (int i = 0; i < t.length(); i++) {
+    if (t.charAt(i) == 'e' || t.charAt(i) == 'E') { ei = i; break; }
   }
-  if (d.signum() == 0) return BigInteger.ZERO;
-  if (d.scale() > 0 || d.precision() - d.scale() > 20) return null;
-  return d.toBigIntegerExact();
+  if (ei >= 0) { mant = t.substring(0, ei); expText = t.substring(ei + 1); }
+  int dot = mant.indexOf('.');
+  String ip = dot >= 0 ? mant.substring(0, dot) : mant;
+  String frac = dot >= 0 ? mant.substring(dot + 1) : "";
+  String digits = (ip + frac).replaceFirst("^0+", "");
+  if (digits.isEmpty()) return BigInteger.ZERO;
+  String sig = digits.replaceFirst("0+$", "");
+  long e = saturatedExp(expText) - frac.length() + (digits.length() - sig.length());
+  if (e < 0 || sig.length() + e > 20) return null;
+  BigInteger n = new BigInteger(sig).multiply(BigInteger.TEN.pow((int) e));
+  return neg ? n.negate() : n;
+}
+
+/** The exponent of a JSON number's text, saturated at +-1_000_000 (past
+that every API range decision is settled). */
+private static long saturatedExp(String expText) {
+  boolean neg = expText.startsWith("-");
+  String digits = expText.replaceFirst("^[+-]?0*", "");
+  long v = 0;
+  for (int i = 0; i < digits.length(); i++) {
+    v = v * 10 + (digits.charAt(i) - '0');
+    if (v > 1_000_000) return neg ? -1_000_001L : 1_000_001L;
+  }
+  return neg ? -v : v;
+}
+
+/**
+ * A JSON number's literal as Lean writes it: {@code Lean.JsonNumber} printing
+ * of the mantissa M and exponent e (the value is M / 10^e): with d the
+ * mantissa's digits, exp = 9 + d - e (clamped at 0 from below); the digits
+ * split e places from the right (or d + 9 when exp is negative), and a
+ * negative exp is written e&lt;exp&gt; after a trailing-zero-stripped fraction.
+ * So {@code 1e-400} is {@code 0.0000000001e-390}.
+ */
+private static String apiNumberText(String text) {
+  boolean neg = text.startsWith("-");
+  String t = neg ? text.substring(1) : text;
+  String mant = t;
+  String expText = "0";
+  int ei = -1;
+  for (int i = 0; i < t.length(); i++) {
+    if (t.charAt(i) == 'e' || t.charAt(i) == 'E') { ei = i; break; }
+  }
+  if (ei >= 0) { mant = t.substring(0, ei); expText = t.substring(ei + 1); }
+  int dot = mant.indexOf('.');
+  String ip = dot >= 0 ? mant.substring(0, dot) : mant;
+  String frac = dot >= 0 ? mant.substring(dot + 1) : "";
+  String digits = (ip + frac).replaceFirst("^0+", "");
+  boolean zero = digits.isEmpty();
+  if (zero) digits = "0";
+  String sign = neg && !zero ? "-" : "";
+  String expDigits = expText.replaceFirst("^\\+", "");
+  BigInteger e = BigInteger.valueOf(frac.length()).subtract(new BigInteger(expDigits));
+  if (e.signum() < 0) {
+    int zeros;
+    try { zeros = e.negate().intValueExact(); } catch (ArithmeticException ex) { return text; }
+    return sign + digits + "0".repeat(zeros);
+  }
+  if (e.signum() == 0) return sign + digits;
+  BigInteger d = BigInteger.valueOf(digits.length());
+  BigInteger expRaw = BigInteger.valueOf(9).add(d).subtract(e);
+  int p = (expRaw.signum() < 0 ? d.add(BigInteger.valueOf(9)) : e).intValue();
+  String left;
+  String rem;
+  if (p >= digits.length()) { left = "0"; rem = digits; } else { left = digits.substring(0, digits.length() - p); rem = digits.substring(digits.length() - p); }
+  if (expRaw.signum() >= 0 && rem.replace("0", "").isEmpty()) return sign + left;
+  String right = ("0".repeat(p - rem.length()) + rem).replaceFirst("0+$", "");
+  return sign + left + "." + right + (expRaw.signum() < 0 ? "e" + expRaw : "");
 }
 
   /**

@@ -4467,6 +4467,72 @@ fn api_whole(raw: &str) -> Option<i128> {
     Some(if neg { -mag } else { mag })
 }
 
+/// A JSON number's literal as Lean writes it: `Lean.JsonNumber` printing of
+/// the mantissa `M` and exponent `e` (the value is `M / 10^e`): with `d` the
+/// mantissa's digits, `exp = 9 + d - e` (clamped at 0 from below); the digits
+/// split `e` places from the right (or `d + 9` when `exp` is negative), and a
+/// negative `exp` is written `e<exp>` after a trailing-zero-stripped fraction.
+/// So `1e-400` is `0.0000000001e-390`, not the full decimal expansion. The
+/// exponent is saturated (past every text length the decisions are settled;
+/// the API parser caps a positive exponent at 100000 in any case).
+fn api_number_text(raw: &str) -> String {
+    let (neg, body) = match raw.strip_prefix('-') {
+        Some(b) => (true, b),
+        None => (false, raw),
+    };
+    let (mant, exp) = match body.find(['e', 'E']) {
+        Some(i) => (&body[..i], &body[i + 1..]),
+        None => (body, ""),
+    };
+    let (int, frac) = match mant.find('.') {
+        Some(i) => (&mant[..i], &mant[i + 1..]),
+        None => (mant, ""),
+    };
+    let digits = format!("{int}{frac}");
+    let digits = digits.trim_start_matches('0');
+    let zero = digits.is_empty();
+    let digits = if zero { "0" } else { digits };
+    let sign = if neg && !zero { "-" } else { "" };
+    let (exp_neg, exp_digits) = match exp.as_bytes().first() {
+        Some(b'-') => (true, &exp[1..]),
+        Some(b'+') => (false, &exp[1..]),
+        _ => (false, exp),
+    };
+    let mut exp10: i128 = 0;
+    for b in exp_digits.bytes() {
+        exp10 = exp10.saturating_mul(10).saturating_add(i128::from(b - b'0')).min(1 << 100);
+    }
+    let e: i128 = frac.len() as i128 - if exp_neg { -exp10 } else { exp10 };
+    if e < 0 {
+        let zeros = usize::try_from(-e).unwrap_or(usize::MAX);
+        if zeros > 1_000_000 {
+            return raw.to_string();
+        }
+        return format!("{sign}{digits}{}", "0".repeat(zeros));
+    }
+    if e == 0 {
+        return format!("{sign}{digits}");
+    }
+    let d = digits.len() as i128;
+    let exp_raw = 9 + d - e;
+    let p = (if exp_raw < 0 { d + 9 } else { e }) as usize;
+    let (left, rem) = if p >= digits.len() {
+        ("0", digits)
+    } else {
+        (&digits[..digits.len() - p], &digits[digits.len() - p..])
+    };
+    if exp_raw >= 0 && rem.bytes().all(|b| b == b'0') {
+        return format!("{sign}{left}");
+    }
+    let padded = format!("{}{}", "0".repeat(p - rem.len()), rem);
+    let right = padded.trim_end_matches('0');
+    if exp_raw < 0 {
+        format!("{sign}{left}.{right}e{exp_raw}")
+    } else {
+        format!("{sign}{left}.{right}")
+    }
+}
+
 /// An API integer in `lo..=hi` from a JSON number, or the refusal. A number is
 /// refused without its text, as the message names only the type (`got a number`).
 fn api_int(j: &JsonValue, path: &Path<'_>, what: &str, lo: i128, hi: i128) -> Result<i128, DecodeError> {
@@ -4552,6 +4618,12 @@ pub fn api_object_codec<V: 'static>(v: Codec<V>) -> Codec<Map<String, V>> {
             out.push('}');
         },
         move |j: &JsonValue, path: &Path<'_>| {
+            if let JsonValue::Number(raw) = j {
+                return decode_error(
+                    path,
+                    format!("expected an object, got the number {}", api_number_text(raw)),
+                );
+            }
             let JsonValue::Object(kvs) = j else {
                 return expected(path, "an object", Some(j));
             };
