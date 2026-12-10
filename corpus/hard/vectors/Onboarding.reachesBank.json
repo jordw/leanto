@@ -1,1 +1,0 @@
-[{"args":["A1",["0","4","6"]],"result":true},{"args":["A2",["1"]],"result":false},{"args":["A3",["0","5"]],"result":true},{"args":["A4",["2","3","2","3","2"]],"result":false},{"args":["A5",["2","3","0","4","6"]],"result":true},{"args":["A6",["3"]],"result":false},{"args":["A7",[]],"result":false}]

@@ -1,1 +1,0 @@
-[{"args":[[["editor","viewer"],["admin","editor"]]],"result":false},{"args":[[["staff","viewer"],["staff","editor"],["editor","viewer"],["admin","staff"]]],"result":false},{"args":[[["admin","admin"]]],"result":true},{"args":[[["a","b"],["b","a"],["c","a"]]],"result":true},{"args":[[]],"result":false}]

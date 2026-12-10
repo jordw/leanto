@@ -1,1 +1,0 @@
-[{"args":[["a","b","c"]],"result":"5"},{"args":[["x,y","z"]],"result":"7"},{"args":[["he said \"hi\"","2"]],"result":"18"},{"args":[["",""]],"result":"1"},{"args":[[]],"result":"0"},{"args":[["line\nbreak"]],"result":"12"}]

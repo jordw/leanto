@@ -31,6 +31,10 @@ __pycache__/
 /tests/rs/gen/
 /tests/rs/apigen/
 /tests/vectors/*.json
+# corpus vectors: computed by bin/corpus from the committed .lean programs
+# at run time, like tests/vectors/*.json (CONTRIBUTING.md, "Generated code")
+/corpus/vectors/*.json
+/corpus/hard/vectors/*.json
 /tests/host/gen/
 /tests/rb/host/gen/
 /apps/billing/gen/

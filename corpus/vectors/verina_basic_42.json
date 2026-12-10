@@ -1,1 +1,0 @@
-[{"args":["123abc456"],"result":"6"},{"args":["no digits here!"],"result":"0"},{"args":["1234567890"],"result":"10"},{"args":[""],"result":"0"},{"args":["a1b2c3"],"result":"3"},{"args":["0"],"result":"1"},{"args":["abc"],"result":"0"}]

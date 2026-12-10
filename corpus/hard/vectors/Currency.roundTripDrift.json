@@ -1,1 +1,0 @@
-[{"args":["100","USD","EUR"],"result":"0"},{"args":["1234","EUR","KWD"],"result":"0"},{"args":["5","JPY","GBP"],"result":"1"},{"args":["99","KWD","JPY"],"result":"0"}]

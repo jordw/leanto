@@ -1,1 +1,0 @@
-[{"args":["hello"],"result":false},{"args":["zebra"],"result":true},{"args":["Zebra"],"result":true},{"args":[""],"result":false},{"args":["crazy"],"result":true},{"args":["AZ"],"result":true},{"args":["abc"],"result":false},{"args":["Zz"],"result":true},{"args":["no letter"],"result":false}]
