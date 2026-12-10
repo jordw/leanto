@@ -231,7 +231,12 @@ end
 /-- The program a list of modules defines. -/
 def Program.ofModules (mods : Array Module) : Program :=
   { fns := mods.foldl (init := {}) fun acc m =>
-      m.fns.foldl (init := acc) fun acc f => acc.insert f.name f }
+      m.fns.foldl (init := acc) fun acc f => acc.insert f.name f
+    layouts := mods.foldl (init := {}) fun acc m =>
+      m.types.foldl (init := acc) fun acc t => match t with
+        | .struct n _ fs => acc.insert (layoutKey n "*") (0, fs.map (·.name))
+        | .enum n cs _ => (cs.zipIdx).foldl (fun acc (c, i) => acc.insert (layoutKey n c) (i, [])) acc
+        | .union n _ cs => (cs.zipIdx).foldl (fun acc (c, i) => acc.insert (layoutKey n c.name) (i, c.fields.map (·.name))) acc }
 
 /-- Evaluate the call `f args` of `p`, with at most `fuel` units of work.
 `none` for a function the program does not define. -/

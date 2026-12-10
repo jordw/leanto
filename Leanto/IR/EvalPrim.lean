@@ -111,11 +111,12 @@ def sintOf (v : Val) : EvalM (Nat × Int) :=
   | .sint b i => pure (b, i)
   | v => failWith s!"expected an Int8..Int64, got {v.describe}"
 
-/-- A key of a native map, or a refusal naming the type. -/
-def keyOf (k : Val) : EvalM Key :=
-  match k.toKey? with
+/-- A key of a native map, or a refusal naming the type. Builtin scalars, pairs,
+and structures and enums whose fields are keys (derived `BEq`, `Hashable`). -/
+def keyOf (k : Val) : EvalM Key := do
+  match k.toKeyL (← read).layouts with
   | some key => pure key
-  | none => refuse s!"a map keyed by {k.describe}" "only builtin scalar keys and pairs of them are evaluated (Lean compares those by value)"
+  | none => refuse s!"a map keyed by {k.describe}" "only builtin scalars, pairs, and structures or enums of keys are evaluated"
 
 /-- An ordered map of the evaluator, by its handle. -/
 def tmapOf (v : Val) : EvalM (Std.TreeMap Key Val Key.cmp) :=
@@ -124,9 +125,10 @@ def tmapOf (v : Val) : EvalM (Std.TreeMap Key Val Key.cmp) :=
   | v => failWith s!"expected a TreeMap, got {v.describe}"
 
 /-- A key of an ordered map: a scalar (`Ty.orderedKind?`). -/
-def orderedKeyOf (k : Val) : EvalM Key :=
-  match k.toKey? with
+def orderedKeyOf (k : Val) : EvalM Key := do
+  match k.toKeyL (← read).layouts with
   | some (.prod _ _) => refuse "an ordered map keyed by a pair" "Lean's order on pairs is not a builtin compare (the lowering refuses these)"
+  | some (.obj ..) => refuse "an ordered map keyed by a structure or enum" "the lowering translates only the builtin compare"
   | some key => pure key
   | none => refuse s!"an ordered map keyed by {k.describe}" "only builtin scalar keys are evaluated"
 
@@ -311,6 +313,32 @@ A position is its byte offset (`Leanto/Impl.lean`, "Positions"). -/
 /-- `Nat` byte offsets as Lean's `String.Pos.Raw`. -/
 def posOf (p : Nat) : String.Pos.Raw := ⟨p⟩
 
+/-- Lean's forward search (`Pos.find?`): the first offset `p ≥ q` at which
+`hit p` holds, offset by offset over the character boundaries, up to the end
+of the string (the end itself is tried, which is where an empty pattern
+matches). `q` must be a character boundary. -/
+partial def searchFwd (s : String) (q : Nat) (hit : Nat → EvalM Bool) : EvalM (Option Nat) := do
+  unless String.Pos.Raw.isValid s (posOf q) do
+    refuse "a string search" s!"the start {q} is not a character boundary"
+  let rec go (p : Nat) : EvalM (Option Nat) := do
+    if ← hit p then return some p
+    if p ≥ String.utf8ByteSize s then return none
+    go (String.Pos.Raw.next s (posOf p)).byteIdx
+  go q
+
+/-- Lean's backward search (`Pos.revFind?`): the last character that ends at or
+before `q` and satisfies the predicate, as the offset it starts at; the
+search goes from `q` towards the start of the string. -/
+partial def searchRev (s : String) (q : Nat) (hit : Nat → EvalM Bool) : EvalM (Option Nat) := do
+  unless String.Pos.Raw.isValid s (posOf q) do
+    refuse "a string search" s!"the end {q} is not a character boundary"
+  let rec go (cur : Nat) : EvalM (Option Nat) := do
+    if cur == 0 then return none
+    let p := (String.Pos.Raw.prev s (posOf cur)).byteIdx
+    if ← hit p then return some p
+    go p
+  go q
+
 /-! ## The primitives -/
 
 /-- The value of primitive `p` on `args`. `apply` applies a closure value. -/
@@ -440,6 +468,26 @@ def evalPrim (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Va
   | .string_is_valid, [s, p] => return .bool (String.Pos.Raw.isValid (← strOf s) (posOf (← natOf p)))
   | .string_contains, [s, pat] => return .bool (String.contains (← strOf s) (← strOf pat))
   | .string_replace, [s, pat, rep] => return .str (String.replace (← strOf s) (← strOf pat) (← strOf rep))
+  -- Pattern searches. A `Char → Bool` pattern tests the character at the
+  -- offset (none at the end); a `String` pattern matches where the rest of the
+  -- string starts with it.
+  | .string_find, [s, pred, q] => do
+    let str ← strOf s
+    let r ← searchFwd str (← natOf q) fun p =>
+      if p ≥ String.utf8ByteSize str then pure false
+      else do boolOf (← apply pred [.char (String.Pos.Raw.get str (posOf p))])
+    return .opt (r.map .nat)
+  | .string_find_str, [s, pat, q] => do
+    let str ← strOf s
+    let pt ← strOf pat
+    let r ← searchFwd str (← natOf q) fun p =>
+      pure ((String.Pos.Raw.extract str (posOf p) (String.rawEndPos str)).startsWith pt)
+    return .opt (r.map .nat)
+  | .string_rev_find, [s, pred, q] => do
+    let str ← strOf s
+    let r ← searchRev str (← natOf q) fun p =>
+      do boolOf (← apply pred [.char (String.Pos.Raw.get str (posOf p))])
+    return .opt (r.map .nat)
   -- Float (`Float.*`; `Float.beq` is `==`, `Float.decLt`/`decLe` decide `<`/`≤`)
   | .float .add, [a, b] => return .float ((← floatOf a) + (← floatOf b))
   | .float .sub, [a, b] => return .float ((← floatOf a) - (← floatOf b))
@@ -657,8 +705,9 @@ def evalPrim (apply : Val → List Val → EvalM Val) (p : Prim) (args : List Va
   | .array_erase_idx_bang, [a, i] => do
     let xs ← arrayOf a
     let k ← natOf i
-    if k < xs.size then return .array (xs.eraseIdx! k)
-    else refuse "Array.eraseIdx! out of range" "Lean's panic value is not evaluated"
+    -- out of range, `panic! "invalid index"` returns `default`, which for an
+    -- Array is the empty one (`Array.instInhabited`), whatever its elements are
+    if k < xs.size then return .array (xs.eraseIdx! k) else return .array #[]
   | .array_extract, [a, s, e] => return .array ((← arrayOf a).extract (← natOf s) (← natOf e))
   | .array_to_list, [a] => match a with
     | .array xs => return .list xs.toList
