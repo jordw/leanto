@@ -3605,7 +3605,16 @@ def _api_whole(text: str) -> int | None:
     digits = (ip + frac).lstrip("0")
     if not digits:
         return 0
-    e = int(ex) - len(frac)
+    # the exponent's magnitude, without int(): its digits may be more than
+    # Python's int limit, and over 100000 the value is out of range either way
+    # (a positive one is refused by _api_check_exponent before this)
+    exp_digits = ex.lstrip("+-").lstrip("0")
+    if len(exp_digits) > 6:
+        return None
+    exp = int(exp_digits) if exp_digits else 0
+    if ex.startswith("-"):
+        exp = -exp
+    e = exp - len(frac)
     sig = digits.rstrip("0")
     e += len(digits) - len(sig)  # the trailing zeros are a power of ten
     if e < 0 or len(sig) + e > 40:
@@ -3614,12 +3623,103 @@ def _api_whole(text: str) -> int | None:
     return -n if sign else n
 
 
+_API_TOKEN = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE]([+-]?)([0-9]+))?")
+
+
+def _api_check_exponent(text: str) -> None:
+    """Refuse a number whose positive exponent is over 100000, as Lean's
+    parser does (`offset N: exponent too large`, N the character offset
+    after the exponent's digits). Numbers are found outside strings."""
+    i = 0
+    in_string = False
+    while i < len(text):
+        c = text[i]
+        if in_string:
+            if c == "\\":
+                i += 2
+                continue
+            if c == '"':
+                in_string = False
+            i += 1
+            continue
+        if c == '"':
+            in_string = True
+            i += 1
+            continue
+        if c == "-" or c.isdigit():
+            m = _API_TOKEN.match(text, i)
+            if m is not None:
+                digits = (m.group(2) or "").lstrip("0")
+                if m.group(1) != "-" and digits and (len(digits) > 6 or (len(digits) == 6 and digits > "100000")):
+                    raise ValueError(f"offset {m.end()}: exponent too large")
+                i = m.end()
+                continue
+        i += 1
+
+
+def _api_clean_str(s: str) -> str:
+    """`s` with each lone surrogate (U+D800-U+DFFF, which `json` keeps) as
+    U+FFFD, as Lean's parser reads it; a surrogate pair is one astral
+    character. Valid UTF-8-encodable strings (nearly all) return unchanged."""
+    try:
+        s.encode("utf-8")
+        return s
+    except UnicodeEncodeError:
+        pass
+    out: list[str] = []
+    i = 0
+    while i < len(s):
+        c = ord(s[i])
+        if 0xD800 <= c <= 0xDBFF and i + 1 < len(s) and 0xDC00 <= ord(s[i + 1]) <= 0xDFFF:
+            out.append(chr(0x10000 + ((c - 0xD800) << 10) + (ord(s[i + 1]) - 0xDC00)))
+            i += 2
+        elif 0xD800 <= c <= 0xDFFF:
+            out.append("�")
+            i += 1
+        else:
+            out.append(s[i])
+            i += 1
+    return "".join(out)
+
+
+def _api_clean(j: object) -> object:
+    """The parsed value with every string (keys included) surrogate-cleaned."""
+    if isinstance(j, str):
+        return _api_clean_str(j)
+    if isinstance(j, list):
+        for i, x in enumerate(cast(list[object], j)):
+            j[i] = _api_clean(x)
+        return j
+    if isinstance(j, dict):
+        return {_api_clean_str(k): _api_clean(v) for k, v in cast(dict[str, object], j).items()}
+    return j
+
+
 def api_parse_json(text: str | bytes) -> object:
     """JSON text as the API decoders read it: a number with a fraction or an
     exponent is an `ApiNumber` (its literal kept), and a repeated key keeps its
     last value (no duplicate-key error), as Lean's API decoders do. Raises
     `ValueError` on malformed text (`ApiCodec.decode` makes it a `DecodeError`)."""
-    return json.loads(text, parse_constant=_no_constant, parse_float=ApiNumber)
+    scan: str | None = text if isinstance(text, str) else None
+    if scan is None:
+        try:
+            scan = bytes(text).decode("utf-8", "surrogatepass")
+        except (UnicodeDecodeError, TypeError, ValueError):
+            scan = None
+    if scan is not None:
+        _api_check_exponent(scan)
+    # an integer literal may have more digits than Python's int limit (4300
+    # by default): raise it for this parse, then put it back
+    old = sys.get_int_max_str_digits() if hasattr(sys, "get_int_max_str_digits") else 0
+    raised = bool(old) and len(text) + 10 > old
+    try:
+        if raised:
+            sys.set_int_max_str_digits(len(text) + 10)
+        j = json.loads(text, parse_constant=_no_constant, parse_float=ApiNumber)
+    finally:
+        if raised:
+            sys.set_int_max_str_digits(old)
+    return _api_clean(j)
 
 
 class ApiCodec[T](Codec[T]):
