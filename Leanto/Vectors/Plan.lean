@@ -310,11 +310,15 @@ def program (mod : Name) (seed : UInt64) (count : Nat) (types : Array (TypeDecl 
     let mut body := s!"def «run {shown}» (seed : UInt64) (count : Nat) : IO Unit := do\n"
     if f.params.isEmpty then
       -- no draws: the same call each time (the stream is not needed)
-      body := body ++ s!"  for _ in [0:count] do\n"
-      body := body ++ s!"    IO.println (line \"{shown}\" [] (Leanto.encodeJson {fnName}))\n"
+      body := body ++ s!"  for i in [0:count] do\n"
+      body := body ++ s!"    IO.println (Leanto.Vectors.drawLine \"{shown}\" i)\n    (\u2190 IO.getStdout).flush\n"
+      body := body ++ s!"    IO.println (line \"{shown}\" [] (Leanto.encodeJson {fnName}))\n    (\u2190 IO.getStdout).flush\n"
     else
       body := body ++ s!"  let mut st := streamOf seed \"{shown}\"\n"
-      body := body ++ "  for _ in [0:count] do\n"
+      body := body ++ "  for i in [0:count] do\n"
+      -- say which draw is being computed (and flush): if the program dies or
+      -- hangs inside it, `leanto vectors` names this function and index
+      body := body ++ s!"    IO.println (Leanto.Vectors.drawLine \"{shown}\" i)\n    (\u2190 IO.getStdout).flush\n"
       let mut args : List String := []
       for ((_, t), i) in f.params.zipIdx do
         let a := s!"a{i}"
@@ -333,7 +337,7 @@ def program (mod : Name) (seed : UInt64) (count : Nat) (types : Array (TypeDecl 
         args := args ++ [a]
       let encArgs := "[" ++ ", ".intercalate (args.map fun a => s!"Leanto.encodeJson {a}") ++ "]"
       body := body ++ s!"    IO.println (line \"{shown}\" {encArgs} \
-        (Leanto.encodeJson ({fnName}{String.join (args.map (" " ++ ·))})))\n"
+        (Leanto.encodeJson ({fnName}{String.join (args.map (" " ++ ·))})))\n    (\u2190 IO.getStdout).flush\n"
     out := out ++ body ++ "\n"
   out := out ++ "end Leanto.VectorsRun\n\n"
   out := out ++ "def main : IO Unit := do\n"

@@ -69,20 +69,23 @@ def usage : String :=
                                                   run a trace a host recorded through the Lean
                                                   workflow; report the first step that differs
                                                   (exit 1), or that it agrees (exit 0)
-       leanto eval <Module> <expr> [<file.json>|-]...
+       leanto eval <Module> <expr> [<file.json>|-]... [--timeout SECONDS]
                                                   print <expr>'s value as JSON (the generated codecs'
                                                   format), applied to arguments decoded from the
                                                   files (- is stdin): Lean's answers for host tests
        leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...
-                      [--skip-refused [--allow-partial]] [--check]
+                      [--skip-refused [--allow-partial]] [--timeout SECONDS] [--check]
                                                   conformance vectors for the exported functions:
                                                   Lean's results on seeded random arguments, as JSON
-                                                  lines in DIR (default `vectors`): DIR/<Module>.jsonl;
-                                                  --ts DIR (the tree `gen --to ts` wrote) also writes
-                                                  the TypeScript replay test DIR/<Module>.test.ts
+                                                  lines in --out DIR (default `vectors`):
+                                                  DIR/<Module>.jsonl; --ts DIR (the tree
+                                                  `gen --to ts` wrote) also writes the TypeScript
+                                                  replay test DIR/<Module>.test.ts into --out DIR,
                                                   beside the jsonl, importing from the --ts tree;
+                                                  --timeout SECONDS kills the Lean program after
+                                                  that long (default 120, 0: no limit);
                                                   --check compares a regeneration with the files
-                                                  in DIR (proposals/vectors.md)
+                                                  in --out DIR (proposals/vectors.md)
        leanto init [options]                      set up a Lean project for leanto in a host
                                                   repository (leanto init --help)"
 
@@ -487,6 +490,80 @@ unsafe def replay (args : List String) : IO UInt32 := do
       | .invalid _ => code := 2
   return code
 
+/-! ## Running a Lean program (`leanto eval`, `leanto vectors`): timeouts and honest deaths -/
+
+/-- What a child Lean program did: its exit code (128 + signal when it was
+killed, as Lean's `wait` reports it), what it printed, and whether the
+timeout killed it. -/
+structure ChildRun where
+  exitCode : UInt32
+  stdout : String
+  stderr : String
+  timedOut : Bool := false
+
+/-- The name of a signal `n`, for exit codes above 128. -/
+def signalName : UInt32 → Option String
+  | 1 => some "SIGHUP" | 2 => some "SIGINT" | 6 => some "SIGABRT"
+  | 9 => some "SIGKILL" | 11 => some "SIGSEGV" | 13 => some "SIGPIPE"
+  | 15 => some "SIGTERM" | _ => none
+
+/-- An exit code as words: `exit 3`, or `exit 137 (killed by signal 9 SIGKILL)`. -/
+def describeExit (code : UInt32) : String :=
+  if code > 128 then
+    let sig := code - 128
+    match signalName sig with
+    | some n => s!"exit {code} (killed by signal {sig} {n})"
+    | none => s!"exit {code} (killed by signal {sig})"
+  else s!"exit {code}"
+
+/-- The last `max` characters of `s` (a dead program may have printed a lot). -/
+def tailStr (max : Nat) (s : String) : String :=
+  if s.length ≤ max then s
+  else "…" ++ (s.drop (s.length - max)).toString
+
+/-- Run `cmd args` (through `sh -c`, `exec`ed so signals reach the program
+itself, its output going to temp files so a full pipe cannot deadlock the
+poll) for at most `timeoutSec` seconds (0: no limit), killing it when the
+limit runs out. -/
+def runWithTimeout (cmd : List String) (env : Array (String × Option String)) (timeoutSec : Nat) :
+    IO ChildRun := do
+  let (_, outFile) ← IO.FS.createTempFile
+  let (_, errFile) ← IO.FS.createTempFile
+  let script := "exec " ++ " ".intercalate (cmd.map Leanto.Scaffold.shQuote) ++
+    s!" >{Leanto.Scaffold.shQuote outFile.toString} 2>{Leanto.Scaffold.shQuote errFile.toString}"
+  let child ← IO.Process.spawn { cmd := "sh", args := #["-c", script], env := env }
+  let mut code : Option UInt32 := none
+  let mut timedOut := false
+  let mut waited := 0  -- deciseconds, polled so no clock is needed
+  while code.isNone do
+    match ← child.tryWait with
+    | some c => code := some c
+    | none =>
+      if timeoutSec > 0 && waited ≥ timeoutSec * 10 then
+        timedOut := true
+        child.kill
+        code := some (← child.wait)
+      else
+        IO.sleep 100
+        waited := waited + 1
+  let stdout ← try IO.FS.readFile outFile catch _ => pure ""
+  let stderr ← try IO.FS.readFile errFile catch _ => pure ""
+  try IO.FS.removeFile outFile catch _ => pure ()
+  try IO.FS.removeFile errFile catch _ => pure ()
+  return { exitCode := code.getD 1, stdout, stderr, timedOut }
+
+/-- Run the temp Lean program at `file` (`lean --run`) under the timeout. -/
+def runLeanFile (file : System.FilePath) (sp : System.SearchPath) (sysroot : System.FilePath)
+    (timeoutSec : Nat) : IO ChildRun :=
+  runWithTimeout [(sysroot / "bin" / "lean").toString, "--run", file.toString]
+    #[("LEAN_PATH", some (System.SearchPath.toString sp))] timeoutSec
+
+/-- Whether `text` (a failed program's output) actually mentions a missing
+codec instance, the only case where blaming `EncodeJson`/`DecodeJson` is
+right. A program that died or hung usually says something else entirely. -/
+def mentionsCodec (text : String) : Bool :=
+  text.contains "EncodeJson" || text.contains "DecodeJson"
+
 /-! ## `leanto eval`: an expression's value, as JSON (Leanto/Eval.lean) -/
 
 /-- The program `leanto eval` runs: `Leanto.Eval.applyN (<expr>) "<arg>"...`
@@ -525,9 +602,26 @@ def evalDerivations (mod : Name) : IO (Array String) := do
     match env.find? n with | some (.inductInfo _) => true | _ => false
   return derivationsOf env types ["EncodeJson", "DecodeJson"]
 
-/-- `leanto eval <Module> <expr> [<file.json>|-]...` -/
+/-- Split a `--timeout SECONDS` pair out of `leanto eval`'s file list (the
+default `dflt`; 0 means no limit). `except`: why not. -/
+def evalTimeout : List String → Nat → Except String (Nat × List String)
+  | [], d => .ok (d, [])
+  | "--timeout" :: s :: rest, _ => match s.toNat? with
+    | some n => match evalTimeout rest n with
+      | .ok (_, files) => .ok (n, files)
+      | .error e => .error e
+    | none => .error s!"leanto eval: --timeout {s}: not a number"
+  | "--timeout" :: [], _ => .error "leanto eval: --timeout needs a number"
+  | f :: rest, d => match evalTimeout rest d with
+    | .ok r => .ok (r.1, f :: r.2)
+    | .error e => .error e
+
+/-- `leanto eval <Module> <expr> [<file.json>|-]... [--timeout SECONDS]` -/
 unsafe def eval : List String → IO UInt32
-  | mod :: expr :: files => do
+  | mod :: expr :: files0 => do
+    let (timeoutSec, files) ← match evalTimeout files0 120 with
+      | .ok r => pure r
+      | .error e => IO.eprintln e; return 2
     if files.length > Leanto.Eval.maxArgs then
       IO.eprintln s!"leanto eval: at most {Leanto.Eval.maxArgs} argument files"; return 2
     let mut args := #[]
@@ -539,16 +633,22 @@ unsafe def eval : List String → IO UInt32
     let (h, file) ← IO.FS.createTempFile
     h.putStr (evalProgram mod.toName expr args derive)
     h.flush
-    let out ← IO.Process.output {
-      cmd := (sysroot / "bin" / "lean").toString, args := #["--run", file.toString]
-      env := #[("LEAN_PATH", some (System.SearchPath.toString sp))] }
+    let out ← runLeanFile file sp sysroot timeoutSec
     try IO.FS.removeFile file catch _ => pure ()
-    if out.exitCode == 0 then IO.print out.stdout; return 0
+    if out.exitCode == 0 && !out.timedOut then IO.print out.stdout; return 0
     -- Lean's messages name the temporary file: name the expression instead
-    if out.exitCode != 1 || !out.stderr.startsWith "leanto eval:" then
-      IO.eprintln s!"leanto eval: {expr}: Lean reports (the value needs Leanto.EncodeJson, \
-        the arguments Leanto.DecodeJson):"
-    IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<expr>")
+    if out.exitCode == 1 && !out.timedOut && out.stderr.startsWith "leanto eval:" then
+      IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<expr>")
+    else do
+      let how := if out.timedOut then
+          s!"timed out after {timeoutSec} second(s) and was killed ({describeExit out.exitCode})"
+        else describeExit out.exitCode
+      IO.eprintln s!"leanto eval: {expr}: the Lean program {how}"
+      let shown := (out.stdout ++ out.stderr).replace file.toString "<expr>"
+      if mentionsCodec shown then
+        IO.eprintln "leanto eval: the program's output mentions a codec: the value needs \
+          Leanto.EncodeJson, the arguments Leanto.DecodeJson"
+      IO.eprint (tailStr 4000 shown)
     return 1
   | _ => do IO.eprintln usage; return 2
 
@@ -572,6 +672,8 @@ structure VectorOpts where
   skipRefused : Bool := false
   /-- with `skipRefused`: exit 0 despite the skipped functions -/
   allowPartial : Bool := false
+  /-- seconds the Lean program may run before it is killed (0: no limit) -/
+  timeout : Nat := 120
 
 /-- The options after the module name, or why they are wrong. -/
 def parseVectorOpts : List String → VectorOpts → Except String VectorOpts
@@ -590,6 +692,9 @@ def parseVectorOpts : List String → VectorOpts → Except String VectorOpts
   | "--check" :: rest, o => parseVectorOpts rest { o with check := true }
   | "--skip-refused" :: rest, o => parseVectorOpts rest { o with skipRefused := true }
   | "--allow-partial" :: rest, o => parseVectorOpts rest { o with allowPartial := true }
+  | "--timeout" :: n :: rest, o => match n.toNat? with
+    | some k => parseVectorOpts rest { o with timeout := k }
+    | none => .error s!"--timeout {n}: not a number"
   | a :: _, _ => .error s!"unknown or incomplete option: {a}"
 
 /-- Where a declaration is, for messages (`file:line`). -/
@@ -621,26 +726,43 @@ def checkVectorFiles (out : System.FilePath) (files : Array (String × String)) 
     IO.eprintln s!"  regenerated: {shown b}"
   return ok
 
-/-- What the vector program printed: the vector lines, and the functions it
-refused while drawing (`Leanto.Vectors.refused`), with the reasons. -/
+/-- What the vector program printed: the vector lines, the functions it
+refused while drawing (`Leanto.Vectors.refused`), with the reasons, and the
+progress markers (`Leanto.Vectors.drawLine`) printed before each draw. -/
 structure RunOutput where
   vectors : Array (String × String)  -- (function, line)
   refused : Array (String × String)  -- (function, reason)
+  drawing : Array (String × Nat) := #[]  -- (function, draw index), in order
+
+/-- The `(function, draw)` markers in `line`, if it is one. -/
+def drawOf (line : String) : Option (String × Nat) :=
+  match Lean.Json.parse line with
+  | .ok j => match j.getObjValAs? String "draw", j.getObjValAs? Nat "index" with
+    | .ok f, .ok i => some (f, i)
+    | _, _ => none
+  | .error _ => none
+
+/-- The last draw the program announced in `text` (partial output of a
+program that died counts: its last line may be truncated and is skipped). -/
+def lastDraw? (text : String) : Option (String × Nat) :=
+  (text.splitOn "\n").filterMap drawOf |>.getLast?
 
 def parseRunOutput (text : String) : Except String RunOutput := do
   let mut vs := #[]
   let mut rs := #[]
+  let mut ds := #[]
   for line in text.splitOn "\n" do
     if line.isEmpty then continue
+    if let some d := drawOf line then ds := ds.push d; continue
     let j ← Lean.Json.parse line
     if let .ok r := j.getObjValAs? String "refused" then
       rs := rs.push (r, (← j.getObjValAs? String "reason"))
     else
       vs := vs.push ((← j.getObjValAs? String "fn"), line)
-  return { vectors := vs, refused := rs }
+  return { vectors := vs, refused := rs, drawing := ds }
 
 /-- `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...
-[--skip-refused [--allow-partial]] [--check]`. Refusals: see proposals/vectors.md. -/
+[--skip-refused [--allow-partial]] [--timeout SECONDS] [--check]`. Refusals: see proposals/vectors.md. -/
 unsafe def vectors : List String → IO UInt32
   | mod :: rest => do
     let opts ← match parseVectorOpts rest {} with
@@ -693,13 +815,23 @@ unsafe def vectors : List String → IO UInt32
     let (h, file) ← IO.FS.createTempFile
     h.putStr program
     h.flush
-    let out ← IO.Process.output {
-      cmd := (sysroot / "bin" / "lean").toString, args := #["--run", file.toString]
-      env := #[("LEAN_PATH", some (System.SearchPath.toString sp))] }
+    let out ← runLeanFile file sp sysroot opts.timeout
     try IO.FS.removeFile file catch _ => pure ()
-    unless out.exitCode == 0 do
-      IO.eprintln s!"leanto vectors: {mod}: Lean reports (the functions' types need Leanto.EncodeJson):"
-      IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<vectors program>")
+    unless out.exitCode == 0 && !out.timedOut do
+      -- report what actually happened: the exit (or the timeout), and the
+      -- draw the program had announced when it died or hung -- not a codec
+      let how := if out.timedOut then
+          s!"timed out after {opts.timeout} second(s) and was killed ({describeExit out.exitCode}; --timeout 0 removes the limit)"
+        else describeExit out.exitCode
+      let place := match lastDraw? out.stdout with
+        | some (f, i) => s!" while drawing {f}, draw {i} (0-based, of {opts.count})"
+        | none => " before any draw (the program never ran: elaborating it failed?)"
+      IO.eprintln s!"leanto vectors: {mod}: the Lean program {how}{place}; nothing written"
+      let shown := (out.stdout ++ out.stderr).replace file.toString "<vectors program>"
+      if mentionsCodec shown then
+        IO.eprintln "leanto vectors: the program's output mentions a codec: a function's \
+          result or argument type needs Leanto.EncodeJson"
+      IO.eprint (tailStr 4000 shown)
       return 1
     let parsed ← match parseRunOutput out.stdout with
       | .ok r => pure r
