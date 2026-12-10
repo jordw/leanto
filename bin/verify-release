@@ -23,7 +23,12 @@
 # Nothing is skipped silently. A language whose toolchain is missing is
 # SKIPPED and says why; so is an install that does not apply (npm, when
 # @leanto/runtime@<version> is not on npm; PyPI, when leanto-runtime==<version>
-# is not). --strict makes any skip a failure.
+# is not -- unless PYPI_TRUSTED_PUBLISHING=enabled in the environment, as
+# release.yml's repository variable sets for the workflow: then a missing
+# PyPI version fails instead of skipping, because publishing was supposed
+# to happen). --strict makes any skip a failure. The PyPI files are also
+# checked, byte for byte, against the release's SHA256SUMS before the
+# install from PyPI is trusted.
 # A failure names the language and the step it failed in, and prints the end
 # of that step's log. Exit status: 0 when nothing failed (and, with --strict,
 # nothing was skipped); 1 otherwise; 2 for bad arguments.
@@ -236,11 +241,29 @@ lang_py() {
 
 # BEGIN pypi (tests/packaging/verify-pypi.sh runs this block, and the helpers
 # above it, against a local index)
+# pypi_sha_check <file> <url>: the file at <url> must hash to the release's
+# SHA256SUMS line for it. A file PyPI serves under our version's name but
+# with different bytes is not the release's file, whatever pip would make
+# of it.
+pypi_sha_check() {
+  local file="$1" url="$2" expected got
+  expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
+  [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the PyPI file cannot be checked against it"
+  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$d/pypi-$file" "$url" \
+    || die "PyPI: could not download $url to check it against SHA256SUMS"
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/pypi-$file" | awk '{ print $1 }')"
+  else got="$(shasum -a 256 "$d/pypi-$file" | awk '{ print $1 }')"; fi
+  [ "$got" = "$expected" ] \
+    || die "PyPI's $file hashes to $got, but the release's SHA256SUMS says $expected for it"
+}
 # pypi_piece <python>: leanto-runtime==$version from PyPI, once it is published
 # (as npm's piece is for @leanto/runtime). Sets pypi_note: what it printed, or
 # why it was skipped. The check reads the project's simple index entry; the
 # install goes into a fresh venv, from the same index. LEANTO_PYPI_INDEX
 # replaces pypi.org's simple index (the test serves a local one).
+# PYPI_TRUSTED_PUBLISHING=enabled (release.yml's repository variable, passed
+# through by verify-release.yml) turns a missing version from a skip into a
+# failure: trusted publishing was on, so the version should be there.
 pypi_piece() {
   local py="$1" index="${LEANTO_PYPI_INDEX:-https://pypi.org/simple}" code got
   local page="$d/pypi-simple.html" pkg="leanto-runtime==$version"
@@ -249,15 +272,30 @@ pypi_piece() {
     -o "$page" -w '%{http_code}' "$index/leanto-runtime/")" || code=000
   case "$code" in
     200) ;;
-    404) skip_piece pypi "leanto-runtime is not on PyPI"
-         pypi_note="SKIPPED (not on PyPI)"; return 0 ;;
+    404)
+      if [ "${PYPI_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime is not on PyPI, but PYPI_TRUSTED_PUBLISHING=enabled: the pypi job should have published $version"; fi
+      skip_piece pypi "leanto-runtime is not on PyPI"
+      pypi_note="SKIPPED (not on PyPI)"; return 0 ;;
     *) die "PyPI: $index/leanto-runtime/ answered HTTP $code" ;;
   esac
   if ! grep -Fq "leanto_runtime-$version-py3-none-any.whl" "$page" \
       && ! grep -Fq "leanto_runtime-$version.tar.gz" "$page"; then
+    if [ "${PYPI_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime $version is not on PyPI (the project has other versions), but PYPI_TRUSTED_PUBLISHING=enabled: the pypi job should have published it"; fi
     skip_piece pypi "leanto-runtime $version is not on PyPI (the project has other versions)"
     pypi_note="SKIPPED ($version not on PyPI)"; return 0
   fi
+  begin "PyPI: check this version's files against the release's SHA256SUMS"
+  local file href url
+  for file in "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz"; do
+    grep -Fq "$file" "$page" || continue
+    href="$(grep -oE "href=\"[^\"]*$file[^\"]*\"" "$page" | head -n 1 | sed -e 's/^href="//' -e 's/"$//' -e 's/#.*$//')"
+    [ -n "$href" ] || die "PyPI's index page names $file but has no link to it"
+    case "$href" in
+      http://*|https://*) url="$href" ;;
+      *) url="$("$py" -c 'import sys, urllib.parse; print(urllib.parse.urljoin(sys.argv[1], sys.argv[2]))' "$index/leanto-runtime/" "$href")" ;;
+    esac
+    pypi_sha_check "$file" "$url"
+  done
   begin "PyPI: pip install $pkg from $index into a fresh venv, and import it"
   "$py" -m venv "$d/pypi-venv"
   "$d/pypi-venv/bin/pip" install -q --disable-pip-version-check --index-url "$index" "$pkg"
