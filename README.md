@@ -218,12 +218,15 @@ generated code. If an app has several generated trees, use
 | Go | `go get github.com/jordw/leanto/runtime/go@v0.6.0` |
 | Rust | `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0" }` (written into the generated `Cargo.toml`) |
 | Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` |
-| Ruby | `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
+| Ruby | `gem "leanto-runtime", "~> 0.6.0"` (RubyGems, once published) or the git form `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
 | Java | `com.github.jordw:leanto:v0.6.0` from `https://jitpack.io` |
 
 The runtime's version always matches leanto's, and the generated code
 checks it. The TypeScript runtime is also on npm as `@leanto/runtime`.
-Packages on crates.io, PyPI, RubyGems and Maven Central are planned.
+Packages on crates.io and Maven Central are planned; the Python runtime
+is a PyPI package (`leanto-runtime`) and the Ruby runtime a RubyGems gem
+of the same name, each published by its release's trusted publishing once
+enabled (docs/releasing.md, step 6).
 
 ### Trying the examples
 

@@ -13,7 +13,8 @@
 #   rs      leanto-runtime as a Cargo git dependency at the tag v<v>
 #   py      leanto-runtime from git+https at the tag v<v> (pip; Python 3.12+), then
 #           leanto-runtime==<v> from PyPI when it is published there
-#   rb      leanto-runtime from git at the tag v<v> (Bundler)
+#   rb      leanto-runtime from git at the tag v<v> (Bundler), then
+#           leanto-runtime <v> from RubyGems when it is published there
 #   java    the runtime's jar from JitPack, com.github.jordw:leanto:v<v>
 #   lake    a host Lake project requiring leanto at the tag v<v>, with the
 #           lean-toolchain of the release's tarball
@@ -305,8 +306,71 @@ pypi_piece() {
 }
 # END pypi
 
+
+# BEGIN rubygems (tests/packaging/verify-rubygems.sh runs this block, and the
+# helpers above it, against a stub of RubyGems' versions API)
+# rubygems_sha_check <file> <url>: the gem at <url> must hash to the
+# release's SHA256SUMS line for it, as pypi_sha_check does for PyPI.
+rubygems_sha_check() {
+  local file="$1" url="$2" expected got
+  expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
+  [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the RubyGems file cannot be checked against it"
+  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$d/rubygems-$file" "$url" \
+    || die "RubyGems: could not download $url to check it against SHA256SUMS"
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/rubygems-$file" | awk '{ print $1 }')"
+  else got="$(shasum -a 256 "$d/rubygems-$file" | awk '{ print $1 }')"; fi
+  [ "$got" = "$expected" ] \
+    || die "RubyGems' $file hashes to $got, but the release's SHA256SUMS says $expected for it"
+}
+# rubygems_piece: leanto-runtime $version from RubyGems, once it is published
+# (as pypi_piece is for PyPI). Sets rubygems_note: what it printed, or why it
+# was skipped. The check reads the versions API (whose entry's sha is the
+# gem file's SHA-256); the install uses the gem file that entry names, into a
+# clean GEM_HOME. LEANTO_RUBYGEMS_API replaces https://rubygems.org/api/v1
+# (the test serves a stub).
+# RUBYGEMS_TRUSTED_PUBLISHING=enabled (release.yml's repository variable,
+# passed through by verify-release.yml) turns a missing version from a skip
+# into a failure: trusted publishing was on, so the version should be there.
+rubygems_piece() {
+  local api="${LEANTO_RUBYGEMS_API:-https://rubygems.org/api/v1}" code got
+  local page="$d/rubygems-versions.json" file="leanto-runtime-$version.gem"
+  begin "RubyGems: is leanto-runtime $version at $api?"
+  code="$(curl -sS --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 120 \
+    -o "$page" -w '%{http_code}' "$api/versions/leanto-runtime.json")" || code=000
+  case "$code" in
+    200) ;;
+    404)
+      if [ "${RUBYGEMS_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime is not on RubyGems, but RUBYGEMS_TRUSTED_PUBLISHING=enabled: the rubygems job should have published $version"; fi
+      skip_piece rubygems "leanto-runtime is not on RubyGems"
+      rubygems_note="SKIPPED (not on RubyGems)"; return 0 ;;
+    *) die "RubyGems: $api/versions/leanto-runtime.json answered HTTP $code" ;;
+  esac
+  local entry api_sha gem_uri expected
+  entry="$(ruby -rjson -e 'e = JSON.parse(File.read(ARGV[0])).find { |v| v["number"] == ARGV[1] }; puts([e && e["sha"], e && e["gem_uri"]].join("\t")) if e' "$page" "$version")"
+  if [ -z "$entry" ]; then
+    if [ "${RUBYGEMS_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime $version is not on RubyGems (the project has other versions), but RUBYGEMS_TRUSTED_PUBLISHING=enabled: the rubygems job should have published it"; fi
+    skip_piece rubygems "leanto-runtime $version is not on RubyGems (the project has other versions)"
+    rubygems_note="SKIPPED ($version not on RubyGems)"; return 0
+  fi
+  api_sha="$(printf '%s' "$entry" | cut -f1)"
+  gem_uri="$(printf '%s' "$entry" | cut -f2)"
+  expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
+  [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the RubyGems file cannot be checked against it"
+  [ "$api_sha" = "$expected" ] \
+    || die "RubyGems' $file hashes (its API sha) to $api_sha, but the release's SHA256SUMS says $expected for it"
+  [ -n "$gem_uri" ] || gem_uri="${api%/api/v1}/gems/$file"
+  begin "RubyGems: check $file against the release's SHA256SUMS"
+  rubygems_sha_check "$file" "$gem_uri"
+  begin "RubyGems: install leanto-runtime $version from that gem into a clean GEM_HOME, and import it"
+  GEM_HOME="$d/rb-gemhome" GEM_PATH="$d/rb-gemhome" gem install --local --no-document "$d/rubygems-$file" > /dev/null
+  got="$(GEM_HOME="$d/rb-gemhome" GEM_PATH="$d/rb-gemhome" ruby -e 'require "leanto/runtime"; puts Leanto::Rt::VERSION')"
+  want "$got" "leanto-runtime from RubyGems"
+  rubygems_note="$got from RubyGems (leanto-runtime $version)"
+}
+# END rubygems
+
 lang_rb() {
-  need ruby bundle git
+  need ruby bundle gem git
   export BUNDLE_PATH="$PWD/vendor/bundle"
   begin "bundle install: leanto-runtime from git at $tag (runtime/rb)"
   printf 'source "https://rubygems.org"\ngem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "%s", glob: "runtime/rb/*.gemspec"\n' "$tag" > Gemfile
@@ -314,7 +378,8 @@ lang_rb() {
   begin "bundle exec: print Leanto::Rt::VERSION"
   got="$(bundle exec ruby -e 'require "leanto/runtime"; puts Leanto::Rt::VERSION')"
   want "$got" "the Ruby runtime"
-  result "$got (gem leanto-runtime from git at $tag)"
+  rubygems_piece
+  result "$got (gem leanto-runtime from git at $tag); RubyGems: $rubygems_note"
 }
 
 lang_java() {

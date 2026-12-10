@@ -41,6 +41,7 @@ runtime/py/pyproject.toml
 runtime/py/README.md
 runtime/rb/lib/leanto/runtime.rb
 runtime/rb/leanto-runtime.gemspec
+runtime/rb/README.md
 runtime/java/leanto/rt/Rt.java
 runtime/java/pom.xml
 README.md

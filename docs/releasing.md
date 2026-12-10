@@ -58,7 +58,7 @@ git diff --stat
 | `runtime/rs/rt.rs`, `runtime/rs/Cargo.toml` | `VERSION`, `VERSION_X_Y_Z`; the crate's `version` |
 | `runtime/py/leanto_rt/__init__.py`, `runtime/py/pyproject.toml` | `VERSION`, `require_version`'s `Literal`; the project's `version` and its install comment |
 | `runtime/py/README.md`, `docs/python.md` | the PyPI page's and the docs' install lines (`leanto-runtime==$V`, and the git tag form) |
-| `runtime/rb/lib/leanto/runtime.rb`, `runtime/rb/leanto-runtime.gemspec` | `VERSION`; `s.version` and its install comment |
+| `runtime/rb/lib/leanto/runtime.rb`, `runtime/rb/leanto-runtime.gemspec`, `runtime/rb/README.md` | `VERSION`; `s.version` and its install comments; the gem page's install lines (RubyGems pin and git tag form) |
 | `runtime/java/leanto/rt/Rt.java`, `runtime/java/pom.xml` | `VERSION`, `VERSION_X_Y_Z`; `<version>` and the JitPack coordinates in its comment |
 | `README.md`, `docs/guide.md`, `docs/typescript.md`, `runtime/ts/README.md` | the latest-release link, the `rev = "v…"` pins, `leanto --version` output, the install snippets for every language |
 | `init.sh` | `ref=v…` (the release the script belongs to; `tests/init/run.sh` checks it) and the tag in its usage comment |
@@ -121,15 +121,18 @@ release locally once, as the workflow will:
 
 ```sh
 bin/release             # dist/leanto-$V-linux-<arch>.tar.gz, dist/leanto-runtime-$V.tgz,
-                        # and the PyPI pair dist/leanto_runtime-$V.tar.gz, dist/leanto_runtime-$V-py3-none-any.whl
+                        # the PyPI pair dist/leanto_runtime-$V.tar.gz,
+                        # dist/leanto_runtime-$V-py3-none-any.whl, and the RubyGems gem
+                        # dist/leanto-runtime-$V.gem
 ls dist/
 ```
 
 **Rehearsal.** The `release` job in [`slow.yml`](../.github/workflows/slow.yml)
 runs this `bin/release` on a fresh x64 runner, with no tag, and checks what
-it packs. `dist/` must hold exactly the four files above (the binary, the npm
-tarball and the PyPI pair), and the packed binary's `--version`, the npm
-tarball's install and the wheel's install must print `$V`.
+it packs. `dist/` must hold exactly the five files above (the binary, the npm
+tarball, the PyPI pair and the gem), and the packed binary's `--version`, the npm
+tarball's install, the wheel's install and the gem's install into a clean
+`GEM_HOME` must print `$V`.
 Run it before tagging whenever the release path has changed
 (`gh workflow run slow.yml -f what=release && gh run watch`). It publishes
 nothing and needs no secrets.
@@ -154,21 +157,24 @@ it after the GitHub release succeeds.
 Pushing `v$V` runs [`release`](../.github/workflows/release.yml). Running it
 by hand (`workflow_dispatch`, e.g. `gh workflow run release.yml --ref "v$V"`)
 **only builds the tarballs and keeps them as workflow artifacts**: the
-`publish`, `npm` and `pypi` jobs all require `github.event_name == 'push'`
-as well as the tag ref (and, for `pypi`, the repository variable below), so
-no manual run, on any ref, publishes or releases anything.
+`publish`, `npm`, `pypi` and `rubygems` jobs all require
+`github.event_name == 'push'` as well as the tag ref (and, for `pypi` and
+`rubygems`, the repository variables below), so no manual run, on any ref,
+publishes or releases anything.
 
 ### Protected environments (once, before enabling publishing)
 
-Publishing is Trusted Publishing from the `npm` and `pypi` jobs, and each
-job runs in a GitHub environment of the same name. Create both environments
-before enabling publishing (the npm Trusted Publisher and the
-`PYPI_TRUSTED_PUBLISHING` variable), with exactly these settings, for each
-of `npm` and `pypi` (Settings → Environments → New environment):
+Publishing is Trusted Publishing from the `npm`, `pypi` and `rubygems` jobs,
+and each job runs in a GitHub environment of the same name. Create all three
+environments before enabling publishing (the npm Trusted Publisher, the
+`PYPI_TRUSTED_PUBLISHING` variable and the `RUBYGEMS_TRUSTED_PUBLISHING`
+variable), with exactly these settings, for each of `npm`, `pypi` and
+`rubygems` (Settings → Environments → New environment):
 
-1. Name: `npm` (resp. `pypi`) — it must match the environment named in the
-   registry's Trusted Publisher (items 4 and 5 below; and
-   [proposals/pypi-package.md](../proposals/pypi-package.md)).
+1. Name: `npm` (resp. `pypi`, `rubygems`) — it must match the environment
+   named in the registry's trusted publisher list below (items 4, 5 and 6;
+   and [proposals/pypi-package.md](../proposals/pypi-package.md),
+   [proposals/rubygems-package.md](../proposals/rubygems-package.md)).
 2. Deployment branches and tags: choose **Selected branches and tags** and
    add the single tag pattern `v*`. No branch may deploy: a branch ref can
    never be a release, and the pattern keeps it that way even if a job's
@@ -177,9 +183,9 @@ of `npm` and `pypi` (Settings → Environments → New environment):
    owner, wait time 0. Every publish then waits for that person's approval
    in the workflow run — publishing to npm and PyPI is irreversible (a
    version can be uploaded once), so this is the last human gate.
-4. No environment secrets: neither job needs one (Trusted Publishing mints
+4. No environment secrets: no job needs one (Trusted Publishing mints
    a short-lived token from the job's OIDC token). Do not create an
-   `NPM_TOKEN` or a `PYPI_TOKEN`.
+   `NPM_TOKEN`, a `PYPI_TOKEN` or a RubyGems API token.
 
 These settings cannot be created from a workflow or a script; they are a
 one-time owner action in the GitHub UI (or the Environments API with an
@@ -187,14 +193,32 @@ admin token). Verify afterwards: the run of a manual dispatch on a tag
 still only builds artifacts (step 6 above), and the first pushed tag's
 `npm`/`pypi` jobs wait for approval before publishing.
 
+The registries' trusted publishers, one-time setup by the owner (the full
+checklists are in the proposals: [pypi-package.md](../proposals/pypi-package.md),
+[rubygems-package.md](../proposals/rubygems-package.md)):
+
+4. npm: a Trusted Publisher connection for `@leanto/runtime` bound to
+   `jordw/leanto`, workflow `release.yml`, environment `npm`.
+5. PyPI: a pending publisher for `leanto-runtime` (the project does not
+   exist yet): owner `jordw`, repository `leanto`, workflow `release.yml`,
+   environment `pypi`; then the repository variable
+   `PYPI_TRUSTED_PUBLISHING=enabled`.
+6. RubyGems: a pending trusted publisher for `leanto-runtime` (the gem
+   does not exist yet): GitHub owner `jordw`, repository `leanto`, workflow
+   `release.yml`, environment `rubygems`; then the repository variables
+   `RUBYGEMS_TRUSTED_PUBLISHING=enabled` and `RUBYGEMS_OWNER_ID=<the
+   RubyGems account ID shown for the pending publisher>` (needed only for
+   the first push through the pending publisher; delete it afterwards).
+
 That pushed tag's run then:
 
 1. `linux` (`ubuntu-latest`, `ubuntu-24.04-arm`): `bin/release` in the dev
    image, which builds `leanto-$V-linux-x64.tar.gz` and
    `leanto-$V-linux-arm64.tar.gz`, each smoke-tested against `tests/host`.
-   On x64 it also builds `leanto-runtime-$V.tgz` (`runtime/ts/pack.sh`) and
-   the PyPI pair `leanto_runtime-$V.tar.gz` and
-   `leanto_runtime-$V-py3-none-any.whl` (`runtime/py/pack.sh`).
+   On x64 it also builds `leanto-runtime-$V.tgz` (`runtime/ts/pack.sh`), the
+   PyPI pair `leanto_runtime-$V.tar.gz` and
+   `leanto_runtime-$V-py3-none-any.whl` (`runtime/py/pack.sh`), and the
+   RubyGems gem `leanto-runtime-$V.gem` (`runtime/rb/pack.sh`).
 2. `macos`: `bin/release --native` builds `leanto-$V-darwin-arm64.tar.gz`.
    The x64 job also runs `bin/gen` and packs the generated tree
    (`bin/gen --list`), because nothing on the push path builds it.
@@ -220,16 +244,27 @@ That pushed tag's run then:
    must do once"), the job is skipped and nothing reaches PyPI. It checks the
    files' version, runs `twine check --strict`, and installs the wheel from
    its file before it publishes.
+6. `rubygems`: publishes `leanto-runtime-$V.gem` to RubyGems, by RubyGems
+   Trusted Publishing (OIDC, no token), like `npm` and `pypi`. It runs only
+   when the repository variable `RUBYGEMS_TRUSTED_PUBLISHING` is `enabled`:
+   until a person has set up the RubyGems pending trusted publisher and the
+   variables (the checklist,
+   [proposals/rubygems-package.md](../proposals/rubygems-package.md), "What a
+   person must do once"), the job is skipped and nothing reaches RubyGems.
+   It checks the gem's version, installs it from its file into a clean
+   `GEM_HOME`, configures credentials with
+   `rubygems/configure-rubygems-credentials`, and `gem push`es the file.
 
 ```sh
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 gh release view "v$V" --json assets -q '.assets[].name'
 # leanto-$V-darwin-arm64.tar.gz leanto-$V-linux-arm64.tar.gz leanto-$V-linux-x64.tar.gz
 # leanto-$V-generated.tar.gz leanto-runtime-$V.tgz leanto_runtime-$V.tar.gz
-# leanto_runtime-$V-py3-none-any.whl SHA256SUMS
+# leanto_runtime-$V-py3-none-any.whl leanto-runtime-$V.gem SHA256SUMS
 git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
 npm view "@leanto/runtime@$V" version   # Trusted Publishing: the OIDC token mints the npm token; no NPM_TOKEN secret
 pip index versions leanto-runtime       # once the pypi job has run (PYPI_TRUSTED_PUBLISHING): $V is listed
+gem list -r -a leanto-runtime             # once the rubygems job has run (RUBYGEMS_TRUSTED_PUBLISHING): $V is listed
 ```
 
 If it fails before `publish`, nothing was published. Fix it on `main`,
@@ -256,6 +291,15 @@ upload and revoke after it:
 `gh release download "v$V" -p 'leanto_runtime-*' -D /tmp/rel &&
 python3 -m twine upload /tmp/rel/leanto_runtime-$V*`. A hand upload has no
 attestation, because only the workflow's OIDC token signs one.
+
+If only `rubygems` failed, first check whether RubyGems already has `$V`
+(`gem list -r -a leanto-runtime`): a version can be published once. If it
+does not, `gh run rerun --failed` reruns the job. If the rerun cannot
+succeed, push the release's gem by hand, with an API token for this gem
+that you create on rubygems.org for the one push and revoke after it:
+`gh release download "v$V" -p 'leanto-runtime-*.gem' -D /tmp/rel &&
+gem push "/tmp/rel/leanto-runtime-$V.gem"`. A hand push has no trusted
+publishing attestation.
 
 If the Go tag push failed, push it by hand:
 `git tag "runtime/go/v$V" "v$V^{commit}" && git push origin "runtime/go/v$V"`.
@@ -294,7 +338,12 @@ published), Go (`runtime/go/v$V`), Rust (a git dependency at `v$V`), Python
 published; the files PyPI serves are checked against the release's
 `SHA256SUMS` first, and a missing version fails rather than skips when
 `PYPI_TRUSTED_PUBLISHING` is `enabled`, as `verify-release.yml` passes
-that repository variable through), Ruby, Java (JitPack, which must have built the tag: step 7) and a Lake
+that repository variable through), Ruby (from git at `v$V`, then
+`leanto-runtime $V` from RubyGems when it is published; the gem RubyGems
+lists is checked against the release's `SHA256SUMS` first, and a missing
+version fails rather than skips when `RUBYGEMS_TRUSTED_PUBLISHING` is
+`enabled`, as `verify-release.yml` passes that variable through too),
+Java (JitPack, which must have built the tag: step 7) and a Lake
 host project that requires leanto at `v$V`. Each prints its `VERSION`, which
 must be `$V`. A failed install fails the run, naming the language and the
 step. A language whose toolchain is missing is reported as SKIPPED, with
@@ -318,7 +367,8 @@ tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --versi
 # Rust:       leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v$V" }
 # Python:     pip install "leanto-runtime==$V"   (PyPI, once published), or the git form:
 #             pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v$V#subdirectory=runtime/py"
-# Ruby:       gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v$V", glob: "runtime/rb/*.gemspec"
+# Ruby:       gem "leanto-runtime", "~> $V"   (RubyGems, once published), or the git form:
+#             gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v$V", glob: "runtime/rb/*.gemspec"
 # Java:       mvn dependency:get -DremoteRepositories=https://jitpack.io -Dartifact=com.github.jordw:leanto:v$V
 # Lake:       a host project with the release's lean-toolchain and [[require]] leanto, rev = "v$V"
 ```
