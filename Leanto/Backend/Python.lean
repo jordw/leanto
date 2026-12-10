@@ -1416,6 +1416,9 @@ def typeDecl (d : TypeDecl) : PM (List String) := do
 /-- The symbol of `<f>_unchecked`, an exported function without its checks. -/
 def uncheckedSym (n : Name) : Name := .str n "«leanto unchecked»"
 
+/-- The symbol of the trace recorder of workflow `n` (`workflow_recorder`). -/
+def recorderSym (n : Name) : Name := .str n "«leanto recorder»"
+
 def fnDecl (f : FnDecl) : PM String := do
   -- `N` and `n` are both `n` in Python
   let ctx ← read
@@ -1639,6 +1642,25 @@ def codecDecl (d : TypeDecl) : PM String := do
     let args ← ps.mapM fun p => return s!"{codecVar p}: {codec}[{← typeVarM p}]"
     return s!"def {name}{← typeParams ps}({", ".intercalate args}) -> {codec}[{t}]:\n    \"\"\"{doc}\"\"\"\n\n{body}"
 
+/-! ## Workflow trace recorders (docs/workflows.md, proposals/recorders.md) -/
+
+/-- The trace recorder of workflow `f` (its `Common.workflows` types `args`):
+`workflow_recorder()`, a `rt.WorkflowRecorder` over the workflow's `start`
+and `resume`, with the codecs of its input, step and response. -/
+def recorderDecl (f : FnDecl) (args : List Ty) : PM String := do
+  let [i, s, r, p, a] := args | return ""
+  let step : Ty := .named `Leanto.Step [s, r, a]
+  let name ← useSymbol (recorderSym f.name)
+  let wf ← useSymbol f.name
+  let recorder ← rt "WorkflowRecorder"
+  let tys := s!"{← ty i}, {← ty s}, {← ty p}, {← ty step}"
+  let codecs := s!"{← codecOf i}, {← codecOf step}, {← codecOf p}"
+  return s!"def {name}() -> {recorder}[{tys}]:\n" ++
+    s!"    \"\"\"A recorder of the workflow `{f.name}` (docs/workflows.md): its `start`\n" ++
+    s!"    and `resume`, recording the trace `leanto replay` reads.\"\"\"\n" ++
+    s!"    w = {wf}()\n" ++
+    s!"    return {recorder}({strLit f.name.toString}, w.start, w.resume, {codecs})\n"
+
 /-! ## Import and `__all__` order (ruff's I001 and RUF022) -/
 
 /-- Natural order: runs of digits compare as numbers (`wrap8 < wrap64`). -/
@@ -1732,12 +1754,13 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     let ts ← m.types.mapM typeDecl
     let fs ← m.fns.mapM fnDecl
     let cs ← (m.types.filter (codable.contains ·.name)).mapM codecDecl
+    let rs ← (Common.workflows m codable.contains).mapM fun (f, args) => recorderDecl f args
     -- the checkers of host values, after the classes they name
     let st ← get
     let consts := st.checks.toList.map fun (n, e) => s!"{n} = {e}\n"
     let checks := if consts.isEmpty && st.checkDefs.isEmpty then [] else
       st.checkDefs.toList ++ (if consts.isEmpty then [] else [String.join consts])
-    return "\n\n".intercalate (ts.flatten ++ checks ++ fs ++ cs)
+    return "\n\n".intercalate (ts.flatten ++ checks ++ fs ++ cs ++ rs)
   -- pass 1: which symbols of other modules are used
   let own : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
     if sym.module == m.name then s.insert sym.ident else s
@@ -1813,6 +1836,7 @@ def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.Ha
     | .ctor => !m.isHidden n.getPrefix
     | _ =>
       if n.isStr && n.getString! == "«leanto codec»" then !m.isHidden n.getPrefix
+      else if n.isStr && n.getString! == "«leanto recorder»" then !m.isHidden n.getPrefix
       else if n.isStr && n.getString! == "«leanto unchecked»" then false
       else !m.isHidden n
   let pub := symbols.toList.filterMap fun (n, sym) =>
@@ -1990,6 +2014,16 @@ def generate (mods : Array Module) (codecs := true) : Array (String × String) :
         while taken.contains id do id := id ++ "_"
         taken := taken.insert id
         symbols := symbols.insert (uncheckedSym f.name) { module := m.name, ident := id, kind := .fn }
+  -- a trace recorder per workflow (Common.workflows): `workflow_recorder`
+  for m in mods do
+    let mut taken : Std.HashSet String := symbols.fold (init := {}) fun s _ sym =>
+      if sym.module == m.name then s.insert sym.ident else s
+    for (f, _) in Common.workflows m codable.contains do
+      let base := (symbols[f.name]?.map (·.ident)).getD (snakeId f.name.toString)
+      let mut id := base ++ "_recorder"
+      while taken.contains id do id := id ++ "_"
+      taken := taken.insert id
+      symbols := symbols.insert (recorderSym f.name) { module := m.name, ident := id, kind := .fn }
   -- every proper prefix of a module path is a package directory
   let mut dirs : Std.HashSet String := {}
   for m in mods do
