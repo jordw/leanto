@@ -164,12 +164,14 @@ the prompt-injection property, and whether a user message counts as “yes”
 is one closed, audited phrase list applied only to user-channel text.
 
 **Proposed spec** ([`proposals/Consent.lean`](../proposals/Consent.lean),
-proved in [`Proofs/Consent.lean`](../Proofs/Consent.lean); eight specs, all
-proved): no execution without granting non-model evidence bound to the
-same digest and before expiry (pure and in the workflow), a model claim
-never grants, expiry is respected, single use (pure and in the workflow),
-binding to the digest, denied is terminal, and the policy is monotone and
-blind to model claims. **Tested:** ten runs computed by Lean (happy
+proved in [`Proofs/Consent.lean`](../Proofs/Consent.lean); nine specs, all
+proved): no execution without granting non-model evidence presenting
+exactly the consented action (full equality, not merely its FNV digest)
+and before expiry (pure and in the workflow), a model claim never grants,
+expiry is respected, single use (pure and in the workflow), binding to
+the action, denied is terminal, the policy is monotone and blind to model
+claims, and deleting every model claim from the evidence never changes a
+decision (filter invariance). **Tested:** ten runs computed by Lean (happy
 purchase, refused injection, expiry, double execute, signed link, changed
 action, email) are replayed against the model with `leanto replay`,
 reproduced step for step by the generated TypeScript through its trace

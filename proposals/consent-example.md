@@ -39,9 +39,18 @@ structure ActionDesc where
 ```
 
 `digest` is a field the pure constructor computes (FNV-1a over UTF-8 of
-`kind|target|params|amount|unit`, as `Examples/FeatureFlags.lean` hashes),
-so a host cannot supply a digest that does not match the fields; the
-workflow receives a fully-built `ActionDesc` and recomputes/compares.
+`id|kind|target|params|amount|unit`, as `Examples/FeatureFlags.lean`
+hashes). **The digest is not a security boundary.** FNV-1a is
+non-cryptographic and collisions are craftable by whoever chooses the
+action parameters, so execution is *never* authorised by digest equality:
+an execute runs only if the presented `ActionDesc` is **equal** to the
+consented one (full equality, `DecidableEq`). The digest's one
+security-adjacent use is naming the action in signed-link evidence: a
+host that needs that link to be a security boundary computes the digest
+with a cryptographic hash, builds the `ActionDesc` with it in the
+`digest` field, and signs over it — the core's guarantee for signed links
+is only as strong as the digest supplied (the core compares the string
+it is given; it cannot verify how it was computed).
 Two instances, one tiny extra to show genericity (no second app):
 
 - `Purchase`: `kind="purchase"`, `target`=merchant, `params`=item/SKU
@@ -141,9 +150,11 @@ Transitions (pure `step`):
 - `pending`/`granted` + clock ≥ `expiresAt` → `expired` (a grant that
   lapses before execution is void).
 - `granted` + execute-request, before expiry, with an action whose
-  digest equals the consented digest → `executed`, and the workflow asks
-  the host to perform it. Any digest change refuses execution (consent
-  does not transfer); executing from any other phase refuses. A second
+  presented action *equals* the consented action (full `ActionDesc`
+  equality; digest equality alone never suffices) → `executed`, and the
+  workflow asks the host to perform it. Any different action refuses
+  execution (consent does not transfer); executing from any other phase
+  refuses. A second
   execute refuses (single use).
 
 ## Workflow (effects as `Leanto.Step`)
@@ -177,20 +188,32 @@ For every request, policy, evidence sequence and clock/answer sequence:
 
 a. **noExecuteWithoutConsent** — an `executeAction` request is issued only
    from a granted state whose granting evidence contains no `modelClaim`
-   as a sufficient source, bound to the same digest, before expiry.
+   as a sufficient source (its non-model filtered part alone decides
+   `grant` — spec a states this filtered form explicitly), presenting
+   exactly the consented action, before expiry.
 b. **modelClaimNeverGrants** (injection) — a run whose only evidence is
    `modelClaim`s never reaches `granted`/`executed`.
 c. **expiryRespected** — no execution at `now ≥ expiresAt`; a grant is
    void after expiry.
 d. **singleUse** — at most one `executeAction` per request.
-e. **bindingToDigest** — evidence and execution bind to the consented
-   digest; a changed action (different digest) never executes on old
-   consent.
+e. **bindingToDigest** (binding to the action) — a running execute
+   presents exactly the consented action (`act = r.action`); any
+   different action never executes on old consent. Signed-link evidence
+   still binds by digest string, only as strong as the host's digest.
 f. **deniedIsTerminal** — once denied (or executed/expired), no later
    response grants or executes.
 g. **monotonePolicy** — adding consent-bearing evidence never turns an
    allowed execution into a refused one, and adding a `modelClaim` never
    changes any decision.
+h. **filterInvariance** — deleting every `modelClaim` from anywhere in
+   the evidence list never changes the decision.
+
+Ordering: the pure decision is order-invariant (every predicate is an
+`any` over the list; permuting or duplicating evidence changes nothing).
+The one order-sensitive point is the workflow's latching grant: a
+negation arriving after a grant does not revoke it (revocation is out of
+scope), so *timing* relative to the grant matters, even though the
+decision over a fixed list does not depend on list order.
 
 All are stated over the pure `step`/`decideConsent` and, for (a)/(d),
 over `Workflow.requests` via `steps_invariant` as `apps/refund` does.

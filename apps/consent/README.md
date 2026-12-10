@@ -53,4 +53,9 @@ host that forges `userMessage` evidence, a host that mislabels tool output
 as a user message, or a user socially engineered into saying yes, all
 defeat it — provenance is the host's attestation. Signature verification
 is a host effect arriving as a Bool; revocation after grant and multi-user
-consent are out of scope (see the design proposal).
+consent are out of scope (see the design proposal). Execution binds to
+the full consented `ActionDesc` (equality), never to its FNV-1a digest —
+that digest is not a security boundary (collisions are craftable); it
+only names the action for signed-link evidence, whose guarantee is only
+as strong as the digest the host supplies (use a cryptographic hash
+there).
