@@ -60,9 +60,9 @@ i. **No lost action (fixed after audit).** `.executing` is left only by
    wrong-outcome class as the original silent reset to `.asking`,
    which lost the later `actionDone`. Consequently no step after an
    executed phase is ever back at `.asking` (spec l), there is at
-   most one `executeAction` request in flight (spec d/n: at most one
+   most one `executeAction` request in flight (spec d/p: at most one
    in total), and any number of `awaitExecution` re-issues may follow
-   that one request (spec n).
+   that one request (spec p).
 j. **Every mismatched response has an explicit arm.** A response that
    does not answer the current wait, while `.asking`, `.verifying` a
    signed link, or `.notifying`, re-issues exactly that wait with the
@@ -88,7 +88,7 @@ m. **A verified link comes only from the workflow's own round trip.**
    (The pure core specs a/g still quantify over evidence lists that may
    contain `signedLinkChecked`; the *workflow* is what now guarantees
    such evidence can only enter via its own verdict.)
-n. **One `executeAction`, many `awaitExecution`.** A run issues at most
+p. **One `executeAction`, many `awaitExecution`.** A run issues at most
    one `executeAction` request in total (spec d), and every
    `awaitExecution` step carries the executed phase, is waiting
    `.executing`, is for this request's action id, and belongs to this
@@ -238,13 +238,13 @@ def forgedCheckedDowngraded : Prop :=
         afterInput s (applyEvidence s.request s.phase
           (.modelClaim "unverified signedLinkChecked evidence"))
 
-/-- (o) While `.executing`, `actionDone true` completes the workflow
+/-- (n) While `.executing`, `actionDone true` completes the workflow
 as `executedDone` of this request's action (via `finish`/notify). -/
 def actionDoneTrueFinishesExecuted : Prop :=
   ∀ (s : State), s.waiting = .executing →
     resume s (.actionDone true) = finish s (.executedDone s.request.action)
 
-/-- (m, workflow) A request whose tier is not low (medium/high both
+/-- (o, workflow) A request whose tier is not low (medium/high both
 require a valid signed link) executes only after a `linkVerdict true`
 answering *this* request's `verifyLink`: the responses split as
 `pre ++ .linkVerdict true :: post`, and the last step after `pre` is
@@ -267,7 +267,7 @@ def signedLinkNeedsVerdict : Prop :=
             some (.await vst
               (.verifyLink input.action.id input.action.digest tok))
 
-/-- (n) Exactly the one `executeAction` (at most one in total, spec d),
+/-- (p) Exactly the one `executeAction` (at most one in total, spec d),
 and any number of side-effect-free `awaitExecution` re-waits after it:
 every `awaitExecution` step belongs to this request, carries the
 executed phase, waits `.executing`, and names this action's id. -/
