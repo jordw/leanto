@@ -8,7 +8,7 @@
 #          tests/vectors/<Name>.lean (bin/test checks them against
 #          tests/vectors/SHA256SUMS)
 #   hosts  tests/host/gen and tests/rb/host/gen (their run.sh --gen)
-#   apps   apps/billing/gen, apps/refund/gen and their vectors (run.sh --gen)
+#   apps   apps/billing/gen, apps/refund/gen, apps/consent/gen and their vectors (run.sh --gen)
 # Usage: bin/gen [--no-build] [core|hosts|apps ...]   (default: all three)
 #        bin/gen --list    the generated paths, one per line (for CI's
 #                          artifact and bin/gen-diff)
@@ -36,6 +36,8 @@ apps/billing/gen
 apps/billing/vectors/billing.json
 apps/refund/gen
 apps/refund/vectors/refund.json
+apps/consent/gen
+apps/consent/vectors/consent.json
 EOF
 }
 if [ "${1:-}" = "--list" ]; then paths; exit; fi
@@ -85,9 +87,10 @@ for p in "${parts[@]}"; do
       dev sh tests/host/run.sh --gen
       dev sh tests/rb/host/run.sh --gen ;;
     apps)
-      echo "== gen: apps/billing, apps/refund"
+      echo "== gen: apps/billing, apps/refund, apps/consent"
       dev sh apps/billing/run.sh --gen
-      dev sh apps/refund/run.sh --gen ;;
+      dev sh apps/refund/run.sh --gen
+      dev sh apps/consent/run.sh --gen ;;
     *) echo "bin/gen: unknown part $p (core, hosts, apps)" >&2; exit 2 ;;
   esac
 done

@@ -1,0 +1,56 @@
+# Agent consent: may the agent do this?
+
+An AI agent proposes a consequential action (the first instance here is a
+purchase; a tiny email instance shows the core is generic). The host asks
+the user, evidence arrives later from different sources, and a pure Lean
+core (`Examples.Consent`) decides whether the action may run. Everything
+else — asking, verifying a signed link, charging — is a host effect. The
+design is `proposals/consent-example.md`; the proved promises are the
+proposed specs in `proposals/Consent.lean` (proved in `Proofs/Consent.lean`,
+checked by `leanto check Specs proposals Proofs`).
+
+| Path | Contents |
+|---|---|
+| `../../Examples/Consent.lean` | the core: generic `ActionDesc` with computed digest, tiered policy, provenance-typed `Evidence`, the pure state machine, and the `Leanto.Step` workflow |
+| `host/ts/consent.ts` | the agent-tool wrapper: the model proposes, `buyWithConsent` runs the generated workflow, and the charge happens only on `executeAction` |
+| `host/ts/consent.test.ts` | scripted user channels: happy path, refused injection (`modelClaim` "buy it" never executes), expiry, double execute, signed link, denied; writes traces to `.lake/traces/` |
+| `vectors/Vectors.lean` | Lean's own runs (`consent.json`, 10 scenarios; checksum committed in `SHA256SUMS`) |
+| `vectors/decisions/` | `leanto vectors` output on the pure decision functions (`decideConsent`, `tierOf`, `isConsentText`, `evidenceSuffices`: 50 seeded draws each, committed, `--check`ed by `run.sh`) plus its generated TypeScript replay test |
+| `check/conformance.test.ts` | the generated TypeScript takes Lean's steps on every vector, and its recorder reproduces Lean's trace byte for byte |
+| `gen/| `gen/` | generated code in all six languages, written by `run.sh` (never committed) |
+
+`bin/dev sh apps/consent/run.sh` (the `apps` lane of `bin/test`) builds the
+core and proofs, runs `leanto check`, generates all six languages, recomputes
+the vectors (checked against `SHA256SUMS`), replays them with
+`leanto replay`, checks the committed `leanto vectors` file (`--check`),
+type-checks and runs the TypeScript conformance and host tests (the hosts
+record traces), and replays those traces against the Lean model.
+
+To replay a trace yourself, from the repo root (after `run.sh`):
+
+```
+(cd dev && lake exe leanto --root .. replay apps/consent/vectors/consent.json)
+```
+
+## What `leanto vectors` refused
+
+Running `leanto vectors Examples.Consent` with no `--fn` refuses five
+exports, each with its reason: `purchaseAction` (its `Nat53` parameter "is
+not generated yet" — so core amounts are `Nat` in Nat53 units and hosts
+pass a `Nat53` to the builder), `start`/`resume`/`workflow` (generic
+`Leanto.Step`/`Workflow` results "are not generated yet" — the workflow is
+checked by traces and `leanto replay` instead), and `stepPhase` (its
+`Phase × ExecuteOutcome` pair result). The pure decision functions above
+are generated and replayed; the workflow vectors are the conformance check
+for the rest. Other languages are generation-checked in all six (that
+`leanto gen` succeeds); step-for-step conformance against Lean's traces is
+run in TypeScript, as in the host test.
+
+## What this does not protect against
+
+The core proves its rules given honestly labelled evidence. A compromised
+host that forges `userMessage` evidence, a host that mislabels tool output
+as a user message, or a user socially engineered into saying yes, all
+defeat it — provenance is the host's attestation. Signature verification
+is a host effect arriving as a Bool; revocation after grant and multi-user
+consent are out of scope (see the design proposal).

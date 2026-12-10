@@ -10,6 +10,8 @@ else step "apps/billing, TypeScript and Ruby (apps/billing/run.sh; all six: --fu
 if $full; then sh apps/billing/run.sh $u; else BILLING_LANGS="ts rb" sh apps/billing/run.sh $u; fi
 step "apps/refund (a workflow with effects; leanto replay: apps/refund/run.sh)"
 sh apps/refund/run.sh $u
+step "apps/consent (agent consent workflow; leanto replay + leanto vectors: apps/consent/run.sh)"
+sh apps/consent/run.sh $u
 step "demo site (demo/build: the generated TS compiles into every page)"
 # (demo/build runs on the host too, where Python is python3: the image has python)
 mkdir -p "$S/bin"; command -v python3 > /dev/null || ln -sf "$(command -v python)" "$S/bin/python3"
