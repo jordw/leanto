@@ -403,11 +403,16 @@ def insertNorm (acc : Std.HashMap Key Val) (k : Key) (v : Val) : Std.HashMap Key
   acc'.insert kk v
 
 /-- Whether two values are the same key, up to a literal numeral's missing
-width (a list element `5` and the `UInt8` `5` it is compared with). -/
-def keyEqLike (x a : Val) : Bool :=
-  match x.toKey?, a.toKey? with
-  | some kx, some ka => kx == ka || convertKeyLike ka kx == ka || convertKeyLike kx ka == kx
-  | _, _ => false
+width (a list element `5` and the `UInt8` `5` it is compared with). An element
+with no key (a `Float`, an `Option`, a function, a structure the program's
+layouts do not key) cannot be compared this way: that is a refusal ("not
+evaluated"), never a silent `false`, which would agree with Lean whenever
+its answer happens to be `false` too. -/
+def keyEqM (x a : Val) : EvalM Bool := do
+  let lay := (← read).layouts
+  match x.toKeyL lay, a.toKeyL lay with
+  | some kx, some ka => pure (kx == ka || convertKeyLike ka kx == ka || convertKeyLike kx ka == kx)
+  | _, _ => refuse s!"a list compared by key ({x.describe} against {a.describe})" "not evaluated yet: the elements have no key (only builtin scalars, pairs, and structures or enums of keys are compared)"
 
 /-! ## The primitives -/
 
@@ -653,8 +658,15 @@ def evalPrimArms (apply : Val → List Val → EvalM Val) (p : Prim) (args : Lis
   | .list_erase_idx, [xs, i] => do
     let (ys, arr) ← seqOf xs
     return seqVal arr (ys.eraseIdx (← natOf i))
-  | .list_contains, [xs, a] => return .bool ((← seqOf xs).1.any fun x => keyEqLike x a)
-  | .list_elem, [a, xs] => return .bool ((← seqOf xs).1.any fun x => keyEqLike x a)
+  | .list_contains, [xs, a] => do
+    let ys := (← seqOf xs).1
+    -- an empty list contains nothing, whatever the element type: no comparison is made
+    if ys.isEmpty then return .bool false
+    return .bool ((← ys.mapM fun x => keyEqM x a).any id)
+  | .list_elem, [a, xs] => do
+    let ys := (← seqOf xs).1
+    if ys.isEmpty then return .bool false
+    return .bool ((← ys.mapM fun x => keyEqM x a).any id)
   | .list_sum, [xs] => do
     let ys := (← seqOf xs).1
     match ys with

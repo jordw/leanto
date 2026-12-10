@@ -31,7 +31,10 @@ reach every language; the `_boxed` names reach only the languages whose
 options are nullable (Java, Go and Rust erase the marks).
 
 A printer is read from its own source: an op is printed when its constructor is
-an arm (`| .op`, in an alternation, or a `(.op, …)` table row), a family op
+a general arm (`| .op`, in an alternation, or a `(.op, …)` table row, with an
+argument pattern accepting general arguments: an arm matching only `.lit …`
+arguments prints nothing for a general call, except the ops the IR emits only
+with a literal argument, `LITERAL_ONLY_OK`), a family op
 `uint<b>_<n>` is printed when its printer has an arm for `n` (or a
 `startsWith` test on `n`), or the printer rewrites it (`| .op, … => .prim .target`)
 to a primitive that is printed. Every other op falls back to a runtime call,
@@ -265,9 +268,93 @@ def printer(backend: str) -> tuple[str, str]:
     return "\n".join(p for p in parts if p), path
 
 
+# Ops a printer arm matches only on a literal argument, but which the IR
+# only ever emits with a literal argument, so no general call exists to fall
+# back: `n53_lit`/`i53_lit` are written only by the simplify rewrite of a
+# literal `n53_of_nat`/`i53_of_nat` (Leanto/IR.lean) and by `Machine.lit`,
+# always as `.prim .n53_lit [.lit (.nat _)]`. `consume_arg` is likewise
+# emitted only by Own.lean's consumeWrapper, always with a string-literal
+# label second. Every other op needs a general arm or a runtime symbol
+# (see printed_by_ctor).
+LITERAL_ONLY_OK = {"n53_lit", "i53_lit", "consume_arg"}
+
+
+def _general_elem(e: str) -> bool:
+    """A pattern element accepting any value: a plain variable (or `_`, or
+    `x@y` of plain variables). `.lit …`, `.prim …`, a literal, a nested
+    constructor pattern: each accepts only some values."""
+    e = e.strip()
+    if not e:
+        return True
+    if re.fullmatch(r"[A-Za-z_][\w?'·]*", e):
+        return True
+    if "@" in e:
+        return all(_general_elem(p) for p in e.split("@"))
+    if e.startswith("(") and e.endswith(")"):
+        return all(_general_elem(p) for p in _split_top(e[1:-1]))
+    return False
+
+
+def _split_top(s: str) -> list[str]:
+    """Split `s` on top-level commas (bracket depth 0)."""
+    out, cur, depth = [], "", 0
+    for ch in s:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    out.append(cur)
+    return out
+
+
+def _pattern_general(rest: str, table_row: bool) -> bool:
+    """Does the pattern after a printer arm's constructor (`rest` is the text
+    following the constructor) accept general arguments? `, [a, b] =>`,
+    `, args =>` and an op-only arm do; `, [.lit (.nat k)] =>` does not: it
+    fires only for a literal argument, so a general call of the op still
+    falls back to a runtime call the runtime may not define. A table row
+    `(.op, …)` takes whatever arguments there are."""
+    if table_row:
+        return True
+    s = rest.lstrip()
+    if s.startswith(("=>", "|", "=", ")")):
+        return True
+    if not s.startswith(","):
+        return True
+    after = s[1:].lstrip()
+    if after.startswith("["):
+        depth = 0
+        for i, ch in enumerate(after):
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+                if depth == 0:
+                    return all(_general_elem(e) for e in _split_top(after[1:i]))
+        return False
+    head = after.split("=>", 1)[0]
+    return ".lit" not in head and ".prim" not in head
+
+
 def printed_by_ctor(region: str, op: str) -> bool:
-    """`op` is an arm of the printer: its constructor starts an alternative
-    (`| .op`, `| .a | .op`, `| (Prim.float .op)`), or a table row (`(.op, …)`)."""
+    """`op` has a general arm of the printer: its constructor starts an
+    alternative (`| .op`, `| .a | .op`, `| (Prim.float .op)`), or a table
+    row (`(.op, …)`), and the arm's argument pattern accepts general
+    arguments (see _pattern_general). An arm matching only literal
+    arguments does not count: the op would still fall back at runtime."""
+    arm = re.compile(rf"(?P<anchor>\|\s*|\(\s*){primnames.ctor_pattern(op)}\s*\)?")
+    return any(_pattern_general(region[m.end():], m.group("anchor").startswith("("))
+               for m in arm.finditer(region))
+
+
+def printed_by_ctor_any(region: str, op: str) -> bool:
+    """`op`'s constructor starts any arm or table row, literal-only or not
+    (the pre-generality reading; used only for LITERAL_ONLY_OK)."""
     arm = re.compile(rf"(?:\|\s*|\(\s*){primnames.ctor_pattern(op)}\s*\)?\s*(?:[,=|)\]]|=>)")
     return arm.search(region) is not None
 
@@ -292,12 +379,17 @@ def rewrites(region: str) -> dict[str, str]:
     for m in re.finditer(pat, region):
         src = primnames.ctor_token(m.group(1), m.group(2))
         dst = primnames.ctor_token(m.group(3), m.group(4))
+        # a rewrite that fires only on literal arguments rewrites no general call
+        if not _pattern_general(region[m.end(2):m.end()], False):
+            continue
         out.setdefault(src, dst)
     return out
 
 
 def printed(region: str, rw: dict[str, str], op: str, depth: int = 0) -> bool:
     if printed_by_ctor(region, op) or printed_by_family_arm(region, op):
+        return True
+    if op in LITERAL_ONLY_OK and printed_by_ctor_any(region, op):
         return True
     return op in rw and depth < 4 and printed(region, rw, rw[op], depth + 1)
 
