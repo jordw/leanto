@@ -24,10 +24,18 @@ structure GenOptions where
   javaPackage : Option String := none
   noGoMod : Bool := false
   noCodecs : Bool := false
+  /-- `--json api`: also generate the API JSON codecs (`<T>ApiCodec` etc.,
+  docs/proposals/api-json.md), beside the canonical ones. Without it the
+  output is unchanged. -/
+  jsonApi : Bool := false
   /-- Rust only: emit read-only parameters by reference (`&T`, `&str`)
   instead of by value. Off by default (the by-value ABI); backend/Rust
   computes the borrow decision only when this is set. -/
   borrowParams : Bool := false
+
+/-- The languages that implement `--json api` (their `Lang` emits the API
+codecs with `jsonApi` set). Any other language refuses the flag. -/
+def apiLanguages : List String := []
 
 structure Lang where
   /-- What `--to` names: `ts`, `rb`, `py`, `go`, `rs`, `java`. -/
