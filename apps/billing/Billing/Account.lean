@@ -136,7 +136,8 @@ namespace Billing
                       description := s!"{seatsText plan seats}, {period.describe}" }] true)
 
 /-- Start every period that has ended by `today` (bounded by `fuel`). -/
-@[leanto] def Account.renew (a : Account) (acts : List Action) : Nat → Account × List Action
+@[leanto, leanto_cost_lint "bounded by the fuel argument (periods elapsed); each step appends at most two actions"]
+def Account.renew (a : Account) (acts : List Action) : Nat → Account × List Action
   | 0 => (a, acts)
   | fuel + 1 =>
     let s := a.sub

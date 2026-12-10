@@ -1,3 +1,5 @@
+import Leanto
+
 /-! `Array.modify` inside loops (Rust audit R7): Lean's own `modify`, inlined
 into the loop's specialisation, stores `unsafeCast ()` in the slot while the
 function runs; the generated code must not (`b.set(&i, ())` did not compile
