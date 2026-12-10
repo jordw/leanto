@@ -1,0 +1,1 @@
+[{"args":["invoice.read"],"result":"1"},{"args":["invoice.delete"],"result":"1"},{"args":["report.export"],"result":"1"},{"args":["unknown.action"],"result":"1"},{"args":[""],"result":"1"}]

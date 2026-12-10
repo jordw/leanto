@@ -1,0 +1,1 @@
+[{"args":["invoice.read"],"result":true},{"args":["invoice.*"],"result":true},{"args":["*"],"result":true},{"args":["invoice."],"result":true},{"args":["invoice.*.read"],"result":false},{"args":[""],"result":false},{"args":[".a"],"result":true},{"args":["a..b"],"result":true},{"args":["inv*ce"],"result":false}]
