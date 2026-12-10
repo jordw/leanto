@@ -18,6 +18,6 @@ def py : Lang where
   code := "py"
   name := "Python"
   moduleFile m := "/".intercalate (Python.moduleParts m) ++ ".py"
-  emit _ o mods := return .ok <| pkg o Runtime.python (Python.generate mods (!o.noCodecs))
+  emit _ o mods := return .ok <| pkg o Runtime.python (Python.generate mods (!o.noCodecs) o.jsonApi)
 
 end Leanto.Langs

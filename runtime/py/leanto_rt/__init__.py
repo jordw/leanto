@@ -3567,3 +3567,163 @@ float_codec: Codec[float] = Codec(
     _dec_float,
 )
 """`Float`: the IEEE-754 bits as a string of 16 hex digits, `"0x…"`."""
+
+# @api-json: the API JSON helpers (docs/proposals/api-json.md). Written only by
+# `--json api`: the canonical runtime is the text before this marker line.
+
+
+class ApiNumber(float):
+    """A JSON number with a fraction or an exponent, as a `float` that keeps
+    its literal: the API integer decoders decide it on the text (`4.0`, `4e0`
+    and `40e-1` are integers; `4.0000000000000000000000001` and `1e-400` are
+    not, though their floats are 4.0 and 0.0). Its float value is what the
+    messages and the canonical decoders see."""
+
+    text: str
+
+    # (`Self` would need an import above the canonical prefix: noqa)
+    def __new__(cls, text: str) -> ApiNumber:  # noqa: PYI034
+        return float.__new__(cls, text)
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+_API_NUMBER = re.compile(r"(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?")
+
+
+def _api_whole(text: str) -> int | None:
+    """The integer that the JSON number literal `text` is, exactly, or `None`
+    if it is not one (or is too large for any API integer type)."""
+    m = _API_NUMBER.fullmatch(text)
+    if m is None:
+        return None
+    sign = m.group(1) or ""
+    ip = m.group(2) or ""
+    frac = m.group(3) or ""
+    ex = m.group(4) or "0"
+    digits = (ip + frac).lstrip("0")
+    if not digits:
+        return 0
+    e = int(ex) - len(frac)
+    sig = digits.rstrip("0")
+    e += len(digits) - len(sig)  # the trailing zeros are a power of ten
+    if e < 0 or len(sig) + e > 40:
+        return None  # a non-zero last digit below the point, or out of range
+    n: int = int(sig) * 10**e  # (`**` is typed Any: the annotation keeps mypy strict)
+    return -n if sign else n
+
+
+def api_parse_json(text: str | bytes) -> object:
+    """JSON text as the API decoders read it: a number with a fraction or an
+    exponent is an `ApiNumber` (its literal kept), and a repeated key keeps its
+    last value (no duplicate-key error), as Lean's API decoders do. Raises
+    `ValueError` on malformed text (`ApiCodec.decode` makes it a `DecodeError`)."""
+    return json.loads(text, parse_constant=_no_constant, parse_float=ApiNumber)
+
+
+class ApiCodec[T](Codec[T]):
+    """A codec of the API JSON encoding (docs/proposals/api-json.md): `decode`
+    reads the text with `api_parse_json`; the rest is a `Codec`'s."""
+
+    __slots__ = ()
+
+    @override
+    def decode(self, text: str | bytes) -> T:
+        """A value from JSON text, as the API decoders read it. Raises
+        `DecodeError` naming the JSON path of the first malformed value."""
+        with deep:
+            try:
+                try:
+                    j = api_parse_json(text)
+                except ValueError as e:
+                    raise DecodeError("$", f"not JSON: {e}") from None
+                return self._dec(j, "$")
+            except RecursionError:
+                raise DecodeError(
+                    "$", f"nested too deeply (over {_DEEP} levels)"
+                ) from None
+
+
+def _api_int(j: object, path: str, what: str, lo: int, hi: int) -> int:
+    """An API integer: a JSON number whose exact value is an integer in
+    `[lo, hi]`. Anything else that is a number is "got a number" (its text is
+    never printed); a non-number is the canonical message."""
+    if isinstance(j, ApiNumber):
+        n = _api_whole(j.text)
+        if n is not None and lo <= n <= hi:
+            return n
+        raise DecodeError(path, f"expected {what}, got a number")
+    if isinstance(j, int) and not isinstance(j, bool):
+        if lo <= j <= hi:
+            return j
+        raise DecodeError(path, f"expected {what}, got a number")
+    _fail(path, what, j)
+
+
+_api_uint_codecs: dict[int, Codec[int]] = {}
+
+
+def api_uint_codec(bits: int) -> Codec[int]:
+    """`UInt8`, `UInt16`, `UInt32` in the API encoding: a JSON number."""
+    c = _api_uint_codecs.get(bits)
+    if c is None:
+        top = 2**bits - 1
+        what = f"a UInt{bits} (an integer from 0 to {top})"
+        check = ck_uint(bits)
+
+        def dec(j: object, path: str) -> int:
+            return _api_int(j, path, what, 0, top)
+
+        def enc(v: int) -> Json:
+            return cast(int, check(v))
+
+        c = _api_uint_codecs[bits] = Codec(enc, dec)
+    return c
+
+
+def _dec_api_n53(j: object, path: str) -> int:
+    return _api_int(j, path, "a Nat53 (an integer from 0 to 2^53 - 1)", 0, _SAFE)
+
+
+def _dec_api_i53(j: object, path: str) -> int:
+    return _api_int(
+        j, path, "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)", -_SAFE, _SAFE
+    )
+
+
+api_n53_codec: Codec[int] = Codec(_enc_n53, _dec_api_n53)
+"""`Nat53` in the API encoding: a JSON number, decoded exactly."""
+
+api_i53_codec: Codec[int] = Codec(_enc_i53, _dec_api_i53)
+"""`Int53` in the API encoding: a JSON number, decoded exactly."""
+
+
+def api_object_codec[V](v: Codec[V]) -> Codec[Mapping[str, V]]:
+    """`Std.HashMap String ν` in the API encoding: a JSON object, its keys
+    sorted by code point (Python's string order, which is Lean's)."""
+
+    def enc(m: Mapping[str, V]) -> Json:
+        f = v.encoder
+        return {k: f(m[k]) for k in sorted(m)}
+
+    def dec(j: object, path: str) -> Mapping[str, V]:
+        if not isinstance(j, dict):
+            _fail(path, "an object", j)
+        o = cast(dict[str, object], j)
+        out: dict[str, V] = {}
+        for k in sorted(o):
+            out[k] = v.decode_in(o[k], path, key_path("", k))
+        return PMap(out)
+
+    return Codec(enc, dec)
+
+
+def api_decode_field[T](
+    o: Mapping[str, object], path: str, key: str, c: Codec[T]
+) -> T:
+    """`decode_field` in the API encoding: a missing field of a nullable type
+    (an `Option`, `Unit`) is `null`, as Lean's `DecodeApiJson.field` reads it."""
+    if key not in o and c.nullable:
+        return c.decode_in(None, path, key_path("", key))
+    return decode_field(o, path, key, c)
