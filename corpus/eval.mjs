@@ -76,5 +76,9 @@ if (repros.length) {
   console.log(`\nDISAGREEMENTS (${repros.length}; lowering-bug candidates):`);
   for (const r of repros) console.log(`  ${r}`);
 }
-const bad = sum("disagree") + sum("failed");
+// A task that errored or has no Lean results ran no cases at all: counting
+// only disagree/failed let such a row (all-zero counts) pass with exit 0.
+const badRows = rows.filter((r) => r.status.startsWith("error:") || r.status.startsWith("no Lean results"));
+const bad = sum("disagree") + sum("failed") + badRows.length;
+if (badRows.length) console.log(`\n${badRows.length} task(s) errored or had no Lean results (counted as bad)`);
 process.exit(bad ? 1 : 0);
