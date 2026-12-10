@@ -165,12 +165,19 @@ unsafe def main (args : List String) : IO UInt32 := do
   let some entry := manifest.find? (fun e => (e.getObjValAs? String "id").toOption == some id)
     | IO.eprintln s!"no task {id} in {manifestPath}"; return 2
   let name ← IO.ofExcept (entry.getObjValAs? String "name")
+  -- the task's module: the hard set names it (corpus/hard/manifest.json); VERINA's
+  -- tasks are Corpus.Verina.<id>, and their file is found by "Verina/<id>.lean"
+  let hardModule := (entry.getObjValAs? String "module").toOption
+  let modName := hardModule.getD s!"Corpus.Verina.{id}"
+  let fileTail := match hardModule with
+    | some m => m.replace "." "/" ++ ".lean"
+    | none => s!"Verina/{id}.lean"
   let (sysroot, sp) ← Leanto.Host.setup none
   Lean.initSearchPath sysroot sp
   let fnName := CorpusEval.taskFn id name
   -- importing clears the flag (as in `Leanto.Cli`): set it before the import
   Lean.enableInitializersExecution
-  let env ← Lean.importModules #[{ module := (s!"Corpus.Verina.{id}").toName }] {} (trustLevel := 0) (loadExts := true)
+  let env ← Lean.importModules #[{ module := modName.toName }] {} (trustLevel := 0) (loadExts := true)
   let (mods, errs) ← Leanto.Cli.runCore env (Leanto.Lower.lowerAll false)
   let prog := Program.ofModules mods
   -- as `dump-ir` (and the corpus runner): a task with any lowering error is not
@@ -191,7 +198,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let mut why : Option String := none
   match fn? with
   | none =>
-    why := some (((errs.toList.map (·.render)).find? (·.contains s!"Verina/{id}.lean")).getD s!"not lowered: no exported {name}")
+    why := some (((errs.toList.map (·.render)).find? (·.contains fileTail)).getD s!"not lowered: no exported {name}")
     notRun := cases.size
   | some f =>
     for c in cases do
