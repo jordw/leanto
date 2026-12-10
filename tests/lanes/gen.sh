@@ -55,6 +55,12 @@ gen_core() {
       core_trees+=("tests/py/apigen")
       gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to py --out "$S/core/tests/py/apigen" --json api
     fi
+    if [ "$l" = java ]; then
+      # its own package tree (--package apigen: apigen.fixtures.apijson and apigen.leanto.rt, beside
+      # the canonical tree's fixtures and leanto.rt on one classpath)
+      core_trees+=("tests/java/apigen")
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to java --out "$S/core/tests/java/apigen" --json api --package apigen
+    fi
     if [ "$l" = go ]; then
       # its own package tree in the tests/go module: --no-go-mod (no nested go.mod, so go vet,
       # gofmt and staticcheck over ./... cover it), the packages at leanto.test/apigen
