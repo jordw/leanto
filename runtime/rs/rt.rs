@@ -4416,3 +4416,294 @@ impl<K: std::hash::Hash, V: std::hash::Hash> std::hash::Hash for TreeMap<K, V> {
         }
     }
 }
+// @api-json: the API JSON codecs (docs/proposals/api-json.md), written only with
+// `--json api`; the text above this line is the canonical runtime. UInt8/16/32
+// and Nat53/Int53 are JSON numbers, a `Std.HashMap String` an object with its
+// keys in code point order, and every other type is the canonical codec over
+// these leaves. The API text is read by `api_parse_json`: a number keeps its
+// literal and is decided on its digits (no f64), so `4.0` and `4e0` are the
+// integer 4 while `4.5`, `1e-400` and `2^53` are refused; a repeated key keeps
+// its last value, where the canonical parser rejects it.
+
+/// The whole number that a JSON number's literal denotes, decided on its digits:
+/// `None` when it is not an integer (a fraction, once the exponent is applied)
+/// or is too large for any API integer (over 38 digits).
+fn api_whole(raw: &str) -> Option<i128> {
+    let (neg, body) = match raw.strip_prefix('-') {
+        Some(b) => (true, b),
+        None => (false, raw),
+    };
+    let (mant, exp) = match body.find(['e', 'E']) {
+        Some(i) => (&body[..i], &body[i + 1..]),
+        None => (body, ""),
+    };
+    let (int, frac) = match mant.find('.') {
+        Some(i) => (&mant[..i], &mant[i + 1..]),
+        None => (mant, ""),
+    };
+    // the exponent's magnitude, saturated (an exponent that large is out of range either way)
+    let (exp_neg, exp_digits) = match exp.as_bytes().first() {
+        Some(b'-') => (true, &exp[1..]),
+        Some(b'+') => (false, &exp[1..]),
+        _ => (false, exp),
+    };
+    let mut e: i64 = 0;
+    for b in exp_digits.bytes() {
+        e = (e * 10 + i64::from(b - b'0')).min(1 << 40);
+    }
+    let e = if exp_neg { -e } else { e };
+    // the value is digits × 10^(e - len(frac)); trailing zeros move into the exponent
+    let digits = format!("{int}{frac}");
+    let digits = digits.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some(0);
+    }
+    let trimmed = digits.trim_end_matches('0');
+    let scale = e - frac.len() as i64 + (digits.len() - trimmed.len()) as i64;
+    if scale < 0 || trimmed.len() as i64 + scale > 38 {
+        return None;
+    }
+    let mag = trimmed.parse::<i128>().ok()?.checked_mul(10i128.checked_pow(scale as u32)?)?;
+    Some(if neg { -mag } else { mag })
+}
+
+/// An API integer in `lo..=hi` from a JSON number, or the refusal. A number is
+/// refused without its text, as the message names only the type (`got a number`).
+fn api_int(j: &JsonValue, path: &Path<'_>, what: &str, lo: i128, hi: i128) -> Result<i128, DecodeError> {
+    if let JsonValue::Number(raw) = j {
+        return match api_whole(raw) {
+            Some(n) if (lo..=hi).contains(&n) => Ok(n),
+            _ => decode_error(path, format!("expected {what}, got a number")),
+        };
+    }
+    expected(path, what, Some(j))
+}
+
+/// An integer type as a JSON number, in `lo..=hi`.
+fn api_number<T>(what: &'static str, lo: i128, hi: i128) -> Codec<T>
+where
+    T: TryFrom<i128> + Into<i128> + Copy + 'static,
+{
+    Codec::new(
+        |v: &T, out: &mut String| {
+            let n: i128 = (*v).into();
+            out.push_str(&n.to_string());
+        },
+        move |j: &JsonValue, path: &Path<'_>| {
+            let n = api_int(j, path, what, lo, hi)?;
+            match T::try_from(n) {
+                Ok(x) => Ok(x),
+                Err(_) => expected(path, what, Some(j)),
+            }
+        },
+    )
+}
+
+/// `UInt8` in the API encoding: a JSON number.
+pub fn api_uint8_codec() -> Codec<u8> {
+    static CODEC: LazyLock<Codec<u8>> = LazyLock::new(|| api_number("a UInt8 (an integer from 0 to 255)", 0, 255));
+    CODEC.clone()
+}
+
+/// `UInt16` in the API encoding: a JSON number.
+pub fn api_uint16_codec() -> Codec<u16> {
+    static CODEC: LazyLock<Codec<u16>> = LazyLock::new(|| api_number("a UInt16 (an integer from 0 to 65535)", 0, 65535));
+    CODEC.clone()
+}
+
+/// `UInt32` in the API encoding: a JSON number.
+pub fn api_uint32_codec() -> Codec<u32> {
+    static CODEC: LazyLock<Codec<u32>> =
+        LazyLock::new(|| api_number("a UInt32 (an integer from 0 to 4294967295)", 0, 4_294_967_295));
+    CODEC.clone()
+}
+
+/// `Nat53` in the API encoding: a JSON number (the same as `n53_codec`, decided on the literal).
+pub fn api_n53_codec() -> Codec<u64> {
+    static CODEC: LazyLock<Codec<u64>> =
+        LazyLock::new(|| api_number("a Nat53 (an integer from 0 to 2^53 - 1)", 0, MAX53 as i128));
+    CODEC.clone()
+}
+
+/// `Int53` in the API encoding: a JSON number (the same as `i53_codec`, decided on the literal).
+pub fn api_i53_codec() -> Codec<i64> {
+    static CODEC: LazyLock<Codec<i64>> = LazyLock::new(|| {
+        api_number("an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)", -(MAX53 as i128), MAX53 as i128)
+    });
+    CODEC.clone()
+}
+
+/// `Std.HashMap String ν` in the API encoding: an object, `{"key": value, …}`,
+/// its keys in code point order. A `Map` is ordered by its `String` keys, which
+/// Rust compares as UTF-8 bytes: that is code point order, so the iteration
+/// order is the sorted one.
+pub fn api_object_codec<V: 'static>(v: Codec<V>) -> Codec<Map<String, V>> {
+    let d = v.clone();
+    Codec::new(
+        move |m: &Map<String, V>, out: &mut String| {
+            out.push('{');
+            for (i, (k, x)) in m.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                json_key(out, k);
+                v.encode_into(x, out);
+            }
+            out.push('}');
+        },
+        move |j: &JsonValue, path: &Path<'_>| {
+            let JsonValue::Object(kvs) = j else {
+                return expected(path, "an object", Some(j));
+            };
+            let mut es = Vec::with_capacity(kvs.len());
+            for (k, x) in kvs {
+                es.push((k.clone(), d.decode_at(x, &Path::Key(path, k.as_str()))?));
+            }
+            Ok(es.into_iter().collect())
+        },
+    )
+}
+
+/// An API value's text, parsed: the canonical parser's grammar and messages, but
+/// a repeated key keeps its last value (in the first one's place, as JavaScript's
+/// `JSON.parse` does), and a number keeps its literal (`api_whole` reads it).
+pub fn api_parse_json(text: &str) -> Result<JsonValue, DecodeError> {
+    let mut p = JsonParser { s: text.as_bytes(), i: 0 };
+    p.ws();
+    let v = p.api_value()?;
+    p.ws();
+    if p.i != p.s.len() {
+        return p.fail("trailing input");
+    }
+    Ok(v)
+}
+
+/// An array or object being parsed by `api_value`; an object's keys are
+/// indexed, so that a repeated key finds its member.
+enum ApiOpen {
+    Array(Vec<JsonValue>),
+    Object(Vec<(String, JsonValue)>, std::collections::HashMap<String, usize>, String),
+}
+
+impl JsonParser<'_> {
+    /// A value, parsed as `value` does but for a repeated key (`api_parse_json`).
+    fn api_value(&mut self) -> Result<JsonValue, DecodeError> {
+        let mut open: Vec<ApiOpen> = Vec::new();
+        loop {
+            // a value starts here
+            let mut v = match self.s.get(self.i) {
+                None => return self.fail("unexpected end"),
+                Some(b'n') => self.lit("null", JsonValue::Null)?,
+                Some(b't') => self.lit("true", JsonValue::Bool(true))?,
+                Some(b'f') => self.lit("false", JsonValue::Bool(false))?,
+                Some(b'"') => JsonValue::Str(self.string()?),
+                Some(b'[') => {
+                    self.i += 1;
+                    self.ws();
+                    if self.s.get(self.i) == Some(&b']') {
+                        self.i += 1;
+                        JsonValue::Array(Vec::new())
+                    } else {
+                        open.push(ApiOpen::Array(Vec::new()));
+                        continue;
+                    }
+                }
+                Some(b'{') => {
+                    self.i += 1;
+                    self.ws();
+                    if self.s.get(self.i) == Some(&b'}') {
+                        self.i += 1;
+                        JsonValue::Object(Vec::new())
+                    } else {
+                        let k = self.api_key()?;
+                        open.push(ApiOpen::Object(Vec::new(), std::collections::HashMap::new(), k));
+                        continue;
+                    }
+                }
+                Some(_) => self.number()?,
+            };
+            // `v` is complete: a member of the innermost open array or object,
+            // which may end here too
+            loop {
+                match open.last_mut() {
+                    None => return Ok(v),
+                    Some(ApiOpen::Array(xs)) => {
+                        xs.push(v);
+                        self.ws();
+                        match self.s.get(self.i) {
+                            Some(b',') => {
+                                self.i += 1;
+                                self.ws();
+                                break;
+                            }
+                            Some(b']') => {
+                                self.i += 1;
+                                let Some(ApiOpen::Array(xs)) = open.pop() else { unreachable!() };
+                                v = JsonValue::Array(xs);
+                            }
+                            _ => return self.fail("expected , or ]"),
+                        }
+                    }
+                    Some(ApiOpen::Object(kvs, at, k)) => {
+                        let key = std::mem::take(k);
+                        match at.get(&key) {
+                            Some(&i) => kvs[i].1 = v,
+                            None => {
+                                at.insert(key.clone(), kvs.len());
+                                kvs.push((key, v));
+                            }
+                        }
+                        self.ws();
+                        match self.s.get(self.i) {
+                            Some(b',') => {
+                                self.i += 1;
+                                self.ws();
+                                *k = self.api_key()?;
+                                break;
+                            }
+                            Some(b'}') => {
+                                self.i += 1;
+                                let Some(ApiOpen::Object(kvs, ..)) = open.pop() else { unreachable!() };
+                                v = JsonValue::Object(kvs);
+                            }
+                            _ => return self.fail("expected , or }"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// An object's key and its `:`, up to the value (`key`, without the
+    /// duplicate check).
+    fn api_key(&mut self) -> Result<String, DecodeError> {
+        if self.s.get(self.i) != Some(&b'"') {
+            return self.fail("expected a key");
+        }
+        let k = String::from_utf16_lossy(&self.string()?);
+        self.ws();
+        if self.s.get(self.i) != Some(&b':') {
+            return self.fail("expected :");
+        }
+        self.i += 1;
+        self.ws();
+        Ok(k)
+    }
+}
+
+/// A value from API JSON text with an API codec (`<t>_api_codec()`); the error
+/// names the JSON path of the first malformed value, as `Codec::decode` does.
+pub fn api_decode<T: 'static>(c: &Codec<T>, text: &str) -> Result<T, DecodeError> {
+    (c.dec)(&api_parse_json(text)?, &Path::Text("$"))
+}
+
+/// Member `key` of object `o` in the API encoding: as `decode_field`, but a
+/// missing member reads as `null` when its type's encoding can be `null` (an
+/// `Option` or `Unit`, docs/proposals/api-json.md).
+pub fn api_decode_field<T: 'static>(o: &[(String, JsonValue)], path: &Path<'_>, key: &str, c: &Codec<T>) -> Result<T, DecodeError> {
+    match member_of(o, key) {
+        Some(v) => c.decode_at(v, &Path::Key(path, key)),
+        None if c.nullable => c.decode_at(&JsonValue::Null, &Path::Key(path, key)),
+        None => decode_error(path, format!("missing field \"{key}\"")),
+    }
+}
