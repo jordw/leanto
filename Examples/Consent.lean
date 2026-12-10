@@ -412,7 +412,20 @@ is no catch-all that changes state (specs i–m):
   must not abort a charge the host may still complete, nor drop back
   to asking and lose the later `actionDone`);
 * a `signedLinkChecked` arriving as `evidenceReceived` is downgraded
-  to a `modelClaim` (unverified), never folded in as checked evidence. -/
+  to a `modelClaim` (unverified), never folded in as checked evidence.
+
+Expiry is evaluated only on inputs received while `.asking` (a tick or
+an execute attempt), never while `.verifying` or `.executing`: a tick
+there re-issues the current wait (above). That is a liveness split,
+not a safety hole — execution rechecks `now < expiresAt` when an
+execute is admitted, and a late verdict/action completion cannot
+admit a new execution. The host driver owns liveness there: it must
+eventually answer `verifyLink`/`actionDone` (or, for a verification
+it knows timed out, answer `linkVerdict false`; for an action whose
+outcome is unknown it must reconcile out-of-band rather than fabricate
+`actionDone false`), or abandon the persisted run without resuming
+it. Injecting a tick past expiry while verifying/executing does not
+expire the run — see proposals/consent-example.md. -/
 @[leanto] def resume (s : State) (resp : Response) : Step State Request Outcome :=
   match s.waiting, resp with
   | .asking, .evidenceReceived (.signedLink rid dig tok) =>
@@ -439,6 +452,12 @@ is no catch-all that changes state (specs i–m):
     afterInput s (applyEvidence s.request s.phase checked)
   | .verifying (.signedLink rid dig tok), _ =>
     .await s (.verifyLink rid dig tok)
+  -- Unreachable in any run from `start` (a verifying wait there always
+  -- carries the signed link being verified); kept for totality on a
+  -- hand-constructed or corrupted persisted state, which must refuse
+  -- rather than invent a verifyLink request for a non-link token, drop
+  -- to asking and lose it, or proceed. See proposals/consent-example.md,
+  -- "Expiry while verifying or executing".
   | .verifying _, _ =>
     finish s (.refusedDone "unexpected response while verifying")
   | .executing, .actionDone ok =>

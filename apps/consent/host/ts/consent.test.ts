@@ -84,7 +84,7 @@ test("expired: a grant that lapses before execution never executes", async () =>
   assert.equal(performed.length, 0);
 });
 
-test("double execute: premature attempts are refused, single charge", async () => {
+test("double execute: attempts before grant are refused; the granted attempt executes once", async () => {
   const performed: ActionDesc[] = [];
   const fx = scripted([
     exec(buy, 2000n),

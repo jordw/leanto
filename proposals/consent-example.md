@@ -84,14 +84,23 @@ confirmed and recorded); hosts must keep them ≤ `Leanto.max53`
 inductive Evidence where
   /-- Host-attested: arrived on the authenticated user channel. Carries text. -/
   | userMessage (text : String)
-  /-- Host-attested: 👍/👎 by the authenticated user on THIS request id. -/
+  /-- Host-attested: a reaction by the authenticated user on a request id. -/
   | reaction (requestId : String) (up : Bool)
-  /-- A link token bound to (request id, digest, expiry, nonce). The core
-      only ever sees the host's verification result. -/
+  /-- A signed-link token, *unchecked* by the core: the workflow asks the
+  host to verify it (`verifyLink` request) and folds the verdict back in
+  as `signedLinkChecked`. -/
+  | signedLink (requestId : String) (digest : String) (token : String)
+  /-- The host verified the token: bound to this request id and digest.
+  The binding is to the digest *string supplied* (see `actionDigestOf`:
+  a host that needs the link to be a security boundary computes that
+  digest cryptographically); the core compares strings only. -/
   | signedLinkChecked (requestId : String) (digest : String) (valid : Bool)
-  /-- The model, a tool, or a web page says the user agreed. -/
+  /-- The model, a tool, or a web page says the user agreed. Never consent. -/
   | modelClaim (text : String)
 ```
+
+(The copy above is `Examples/Consent.lean`'s `Evidence`, verbatim
+minus the `deriving` line.)
 
 Layering rule, stated once and proved: **a `modelClaim` never counts,
 whatever it says.** Only `userMessage`, `reaction` and a valid
@@ -123,23 +132,26 @@ requirement:
 | `medium` | amount ≤ 25_000, or a non-purchase kind | a valid `signedLinkChecked` for this request+digest |
 | `high` | amount > 25_000 | a valid `signedLinkChecked` **plus** one other distinct consent-bearing source (userMessage-yes or up reaction) |
 
-`decideConsent (policy) (request) (evidenceSoFar) : Decision` is the pure
-decision function `leanto vectors` runs on: given the request and the
-list of evidence received so far it returns `grant evidence | pending |
-deny reason`. It is monotone in evidence (adding consent-bearing evidence
-never turns a grant into a refusal) and invariant under adding a
-`modelClaim` — both stated as specs.
+`decideConsent (p : Policy) (a : ActionDesc) (es : List Evidence) : Decision`
+(copied from the source) is the pure decision function `leanto vectors`
+runs on: given the policy, the action and the evidence list it returns
+`.grant | .pending | .deny reason`. It is monotone in evidence (adding
+consent-bearing evidence never turns a grant into a refusal) and invariant
+under adding a `modelClaim` — both stated as specs.
 
 ## State machine
 
 ```lean
 inductive Phase where
-  | pending
-  | granted (evidence : List Evidence)   -- non-model evidence that sufficed
+  | pending (evidence : List Evidence)
+  | granted (evidence : List Evidence)
   | denied (reason : String)
   | expired
-  | executed
+  | executed (evidence : List Evidence)
 ```
+
+(`pending` and `granted` both carry the evidence seen so far; in a
+granted/executed phase that evidence decided `grant`.)
 
 `Denied` and `Executed` are terminal; `Expired` never executes either.
 Transitions (pure `step`):
@@ -164,12 +176,13 @@ the `apps/refund` pattern (`docs/workflows.md`):
 
 - Requests (host effects): `askUser (request)` (notify/ask),
   `verifyLink (requestId) (digest) (token)` (signature verification is a
-  host effect; the core receives `signedLinkChecked … valid`), and
-  `executeAction (action)` (for a purchase: charge; the response is the
-  host's receipt/failure).
-- Responses: `evidenceReceived (ev : Evidence)`, `linkVerdict (valid)`
-  is folded into the `signedLinkChecked` evidence by the host,
-  `executed (ok : Bool)`, `tick (now : Nat)`.
+  host effect; the core receives the host's `linkVerdict` and folds it
+  into `signedLinkChecked requestId digest valid` itself), `executeAction
+  (action)` (for a purchase: charge; the response is `actionDone`), the
+  side-effect-free `awaitExecution (actionId)` re-wait, and `notify`.
+- Responses: `evidenceReceived (ev : Evidence)`,
+  `executeRequested (action) (now)`, `linkVerdict (valid : Bool)`,
+  `actionDone (ok : Bool)`, `tick (now : Nat)` and `notified`.
 - `start` asks the user; `resume` folds each response through the pure
   `step`. The workflow is replayable: traces are recorded by the
   generated recorder (`workflowRecorder` in TS) and checked with
@@ -214,9 +227,56 @@ core was not affected). Both are now fixed, with new specs i–n in
    could execute with no `verifyLink` round trip. Now such evidence is
    downgraded to a `modelClaim` (never consent); checked evidence
    enters the phase only from a `linkVerdict` answering the workflow's
-   own `verifyLink` request (spec m). The pure core specs a/g still
-   quantify over evidence lists containing `signedLinkChecked` — the
-   workflow is what now guarantees provenance.
+   own `verifyLink` request (spec m). Strengthened (spec o,
+   `signedLinkNeedsVerdict`): a non-low execute is preceded by a
+   `linkVerdict true` answering *this* request's `verifyLink` (same
+   id and digest, pinned by the step just before that verdict), not
+   merely by some `linkVerdict true` somewhere in the run. The pure
+   core specs a/g still quantify over evidence lists containing
+   `signedLinkChecked` — the workflow is what now guarantees provenance.
+
+## Expiry while verifying or executing (decision, 2026-12-10)
+
+Expiry is evaluated only on inputs received while `.asking` (a `tick`
+or an execute attempt). While `.verifying` a link or `.executing` an
+action, a tick does **not** expire the run: it re-issues the current
+wait (`verifyLink` resp. `awaitExecution`), state unchanged (specs
+j/i). A host that never answers therefore holds the run open. That
+is accepted as a pure-workflow liveness split, not a safety hole:
+
+- **Safety is unaffected.** No execution is admitted by a late
+  verdict: `executeRequested` rechecks `now < expiresAt` (and full
+  action equality) at admission, so a grant latched by a verdict
+  arriving after `expiresAt` still cannot run after expiry. While
+  executing, expiry was already checked when `executeAction` was
+  issued; a completion reported after `expiresAt` still completes
+  `executedDone` — the host may have performed the action, and
+  reporting expired would be the wrong outcome.
+- **An executing tick-expiry arm would be unsound**, for the reason
+  above: it would report refused/expired while the host may still
+  complete (or may have completed) the action, and the later
+  `actionDone` would be lost. A verifying tick-expiry arm would be
+  safe but would not fix liveness: a driver blocked awaiting
+  `verifyLink` cannot deliver a tick either.
+- **What the host driver must do.** Answer every `verifyLink` with a
+  `linkVerdict` and every `awaitExecution`/`executeAction` with an
+  `actionDone` eventually. On a verification timeout it knows failed,
+  answer `linkVerdict false` (injecting a past-expiry `tick` instead
+  is ignored and does not expire the run). For an action whose
+  outcome is unknown, never fabricate `actionDone false`: keep
+  awaiting, or reconcile out-of-band first. If the driver gives up,
+  it abandons the persisted run *without resuming it* (or archives
+  it); the workflow itself never times out, invents a clock input,
+  or changes state on a tick there.
+
+The remaining odd arm, `.verifying _, _ => refusedDone "unexpected
+response while verifying"`, stays deliberately: in every run from
+`start` a `.verifying` wait carries the `signedLink` being verified
+(proved as an invariant in `Proofs/Consent.lean`), so the arm is
+unreachable there; it exists for totality on a hand-constructed or
+corrupted persisted state, refusing via notify rather than inventing
+a `verifyLink` for a non-link token, dropping to asking and losing
+the token, or proceeding. It never executes.
 
 Vectors that encoded the old behaviour were re-recorded from Lean
 (`apps/consent/vectors/Vectors.lean`, `SHA256SUMS` updated): the
@@ -236,17 +296,23 @@ a. **noExecuteWithoutConsent** — an `executeAction` request is issued only
    as a sufficient source (its non-model filtered part alone decides
    `grant` — spec a states this filtered form explicitly), presenting
    exactly the consented action, before expiry.
-b. **modelClaimNeverGrants** (injection) — a run whose only evidence is
-   `modelClaim`s never reaches `granted`/`executed`.
+b. **modelClaimNeverGrants** (injection) — exactly as proved: evidence
+   made only of `modelClaim`s decides `.pending`, and `runEvidence` over
+   only `modelClaim`s is never a `.granted` phase. (The spec does not
+   state an `executed` conclusion; no execute is folded by
+   `runEvidence`, which is evidence-only.)
 c. **expiryRespected** — no execution at `now ≥ expiresAt`; a grant is
    void after expiry.
 d. **singleUse** — at most one `executeAction` per request.
-e. **bindingToDigest** (binding to the action) — a running execute
+e. **bindingToAction** (binding to the action; formerly
+   `bindingToDigest`, renamed because it states full equality) — a running execute
    presents exactly the consented action (`act = r.action`); any
    different action never executes on old consent. Signed-link evidence
    still binds by digest string, only as strong as the host's digest.
-f. **deniedIsTerminal** — once denied (or executed/expired), no later
-   response grants or executes.
+f. **deniedIsTerminal** — exactly as proved, pure core only: from
+   `.denied why`, *every* pure `Input` (`evidence`, `tick`, `execute`)
+   leaves the phase `.denied why`. The spec states nothing about
+   `executed`/`expired` phases or about workflow responses.
 g. **monotonePolicy** — adding consent-bearing evidence never turns an
    allowed execution into a refused one, and adding a `modelClaim` never
    changes any decision.
