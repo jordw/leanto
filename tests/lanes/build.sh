@@ -182,6 +182,8 @@ if $checks; then
   python tests/perf/check_costs.py
   step "every primitive the lowering emits has a symbol in each backend's runtime (tests/prims/check.py)"
   python tests/prims/check.py
+  step "the Rust runtime crate is leanto-runtime (tests/rust-crate-name/check.py)"
+  python tests/rust-crate-name/check.py
   step "relative links in tracked markdown (tests/links/check.py)"
   python tests/links/check.py
   step "the link checker itself, on synthesized anchors (tests/links/test_check.py)"
@@ -203,6 +205,6 @@ fi
 
 if has_lane runtimes; then
   # the networked half of the runtimes lane, which runs with no network
-  step "the crates leanto-rt depends on, into Cargo's registry (tests/runtimes/fetch.sh)"
+  step "the crates leanto-runtime depends on, into Cargo's registry (tests/runtimes/fetch.sh)"
   sh tests/runtimes/fetch.sh "$S"
 fi
