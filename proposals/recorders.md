@@ -69,15 +69,38 @@ module with no workflow is unchanged.
 
 The generated function is named after the workflow, `workflow` in
 `Refund.Workflow`, as the workflow's own function: `workflow_recorder` in
-snake_case languages, `WorkflowRecorder` in Go, `recorder()` on the
+snake_case languages, `WorkflowRecorder` in Go, `workflowRecorder()` on the
 workflow's class in Java. A clash with another name in the module takes the
-usual `_` suffix. Each recorder has the same four operations as the
-TypeScript one: `start(input)`, `resume(state, response)`, `text()` (the
-trace as JSON text), and `trace()` (the same data as the language's JSON
-value, which TypeScript has as `trace()`). Resume before start raises the
+usual `_` suffix. Each recorder has the TypeScript one's operations:
+`start(input)`, `resume(state, response)`, the trace so far as JSON text
+(`text()`, or `text` in Ruby), and the workflow's name. Python and Ruby also
+have `trace()`, the same data as their JSON values; Go, Java and Rust have
+the text only (the text is the trace, and their JSON values are typed
+structures, not what a host needs). Resume before start raises the
 language's usual error for a programming mistake (TypeScript: `Error`;
 Python: `RuntimeError`; Ruby: `RuntimeError`; Java: `IllegalStateException`;
 Go and Rust: panic).
+
+**What the recorder calls.** The recorder runs the workflow's start and
+resume as the generated `workflow()` value gives them, so it inherits what
+that value does. TypeScript's `workflow()` wraps the checked `start` and
+`resume`. Python's `workflow()` wraps `start_unchecked` and `resume_unchecked`,
+Go's wraps the unexported `start` and `resume`, and Java's wraps
+`startUnchecked` and `resumeUnchecked`: each skips the argument checks that
+the exported function makes. Rust's generated `start` has no argument checks
+to skip (the types are Rust's), so its `workflow()` is the same function.
+
+**Finding (from building it, not changed here).** Because of that, a host
+passing an invalid argument to a recorder's `start` or `resume` in Python,
+Go or Java reaches the workflow unchecked, as it already reaches it through
+`workflow()` there, while TypeScript rejects it. That difference is in
+`workflow()`, not in the recorder, and it is a question for the person who
+owns `workflow()`: this change keeps every backend's `workflow()` as it was.
+I did not verify the consequences per language (a guess: Python's dataclasses
+check their fields when a host builds them, so there the gap is small).
+
+Rust's `rt.rs` cannot name the generated `lean` types, so the recorder takes
+the `Arc` closures of `LeantoWorkflow` as they are.
 
 | Language | Generated (in the workflow module) | Runtime class |
 |---|---|---|
@@ -85,7 +108,7 @@ Go and Rust: panic).
 | Python | `workflow_recorder() -> rt.WorkflowRecorder[I, S, P, T]` | `rt.WorkflowRecorder` in `leanto_rt` |
 | Ruby | `Refund::Workflow.workflow_recorder` (module function) | `Leanto::Rt::WorkflowRecorder` |
 | Go | `WorkflowRecorder() *rt.WorkflowRecorder[…]` | `rt.WorkflowRecorder` in `rt.go` |
-| Java | `Workflow.recorder()` (static) | `leanto.rt.WorkflowRecorder` |
+| Java | `Workflow.workflowRecorder()` (static) | `leanto.rt.WorkflowRecorder` |
 | Rust | `pub fn workflow_recorder() -> WorkflowRecorder<…>` | `WorkflowRecorder` in `rt.rs` |
 
 Each runtime class takes what the generated code passes it: the workflow
@@ -126,8 +149,8 @@ every runtime already has).
   per Lean module, and a recorder beside `start`, `resume` and the codecs of
   the same module needs no new file or import.
 - *A `trace` method that builds the whole trace object without text.*
-  Kept as a second method (`trace()`), since TypeScript has it and hosts use
-  it to inspect a run.
+  Kept where the language's JSON value is data a host can inspect (TypeScript,
+  Python and Ruby have `trace()`); Go, Java and Rust have `text()` only.
 
 ## Verification (per language, one commit each)
 
