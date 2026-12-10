@@ -4,6 +4,10 @@
 // A program is a group of modules (its `modules`); each entry names its own
 // module, so refusals are per module: a module the compiler refuses is listed
 // in `refused`, has no vector program, and its entries are measured as refused.
+// Every refused module also names `refusedReasons`: the substrings of the
+// refusal errors leanto must report for it, which bin/corpus checks by
+// actually building each refused module (a module that now translates, or
+// is refused for a different reason, fails the corpus run).
 // Every task names its module, its file and its program's vector program, so
 // run.mjs (--set hard) and the evaluator need no other knowledge of the layout.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,6 +23,16 @@ for (const p of programs) {
   }
   const refused = new Set(p.refused ?? []);
   for (const m of refused) if (!p.modules.includes(m)) throw new Error(`${p.program}: refused ${m} is not a module of it`);
+  const refusedReasons = p.refusedReasons ?? {};
+  for (const m of Object.keys(refusedReasons)) {
+    if (!refused.has(m)) throw new Error(`${p.program}: refusedReasons for ${m}, which is not refused`);
+  }
+  for (const m of refused) {
+    const rs = refusedReasons[m];
+    if (!rs?.length || rs.some((r) => typeof r !== "string" || !r)) {
+      throw new Error(`${p.program}: refused ${m} needs a non-empty refusedReasons entry`);
+    }
+  }
   const vectors = `${repo}vectors/${p.program}.lean`;
   const buildable = p.modules.filter((m) => !refused.has(m));
   if (buildable.length && !existsSync(`${dir}vectors/${p.program}.lean`)) {
@@ -33,6 +47,7 @@ for (const p of programs) {
       id: e.name, name: e.name, status: "ok", module: e.module, leaf, program: p.program,
       domain: p.domain, provenance: p.provenance,
       refused: refused.has(e.module),
+      ...(refused.has(e.module) ? { refusedReasons: refusedReasons[e.module] } : {}),
       file: `${repo}${e.module.replaceAll(".", "/")}.lean`,
       vectors: refused.has(e.module) ? null : vectors,
     });

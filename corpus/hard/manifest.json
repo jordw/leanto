@@ -321,6 +321,11 @@
   "domain": "billing",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "type depends on a value (dependent types are not supported)",
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Billing/DunningLog.lean",
   "vectors": null
  },
@@ -334,6 +339,11 @@
   "domain": "billing",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "type depends on a value (dependent types are not supported)",
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Billing/DunningLog.lean",
   "vectors": null
  },
@@ -347,6 +357,11 @@
   "domain": "billing",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "type depends on a value (dependent types are not supported)",
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Billing/DunningLog.lean",
   "vectors": null
  },
@@ -581,6 +596,9 @@
   "domain": "inventory",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`Std.HashMap.toList` is not supported"
+  ],
   "file": "corpus/hard/CorpusHard/Inventory/Valuation.lean",
   "vectors": null
  },
@@ -789,6 +807,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -802,6 +824,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -815,6 +841,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -828,6 +858,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -841,6 +875,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -854,6 +892,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -867,6 +909,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -880,6 +926,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -893,6 +943,10 @@
   "domain": "machine",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`for` over `String.Slice` is not supported yet",
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Machine/TicketWire.lean",
   "vectors": null
  },
@@ -958,6 +1012,9 @@
   "domain": "policy",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Policy/RbacMatch.lean",
   "vectors": null
  },
@@ -971,6 +1028,9 @@
   "domain": "policy",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Policy/RbacMatch.lean",
   "vectors": null
  },
@@ -984,6 +1044,9 @@
   "domain": "policy",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Policy/RbacMatch.lean",
   "vectors": null
  },
@@ -997,6 +1060,9 @@
   "domain": "policy",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Policy/RbacMatch.lean",
   "vectors": null
  },
@@ -1010,6 +1076,9 @@
   "domain": "policy",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "Lean's iterators (`Std.Iter`"
+  ],
   "file": "corpus/hard/CorpusHard/Policy/RbacMatch.lean",
   "vectors": null
  },
@@ -2713,6 +2782,9 @@
   "domain": "rates",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`Std.HashMap.toList` is not supported"
+  ],
   "file": "corpus/hard/CorpusHard/Rates/TariffMax.lean",
   "vectors": null
  },
@@ -2726,6 +2798,9 @@
   "domain": "rates",
   "provenance": "authored",
   "refused": true,
+  "refusedReasons": [
+   "`Std.HashMap.toList` is not supported"
+  ],
   "file": "corpus/hard/CorpusHard/Rates/TariffMax.lean",
   "vectors": null
  },

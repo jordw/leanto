@@ -128,6 +128,13 @@
   "refused": [
    "CorpusHard.Billing.DunningLog"
   ],
+  "refusedReasons": {
+   "CorpusHard.Billing.DunningLog": [
+    "type depends on a value (dependent types are not supported)",
+    "`for` over `String.Slice` is not supported yet",
+    "Lean's iterators (`Std.Iter`"
+   ]
+  },
   "entries": [
    {
     "name": "Dunning.stageAfter",
@@ -234,6 +241,11 @@
   "refused": [
    "CorpusHard.Inventory.Valuation"
   ],
+  "refusedReasons": {
+   "CorpusHard.Inventory.Valuation": [
+    "`Std.HashMap.toList` is not supported"
+   ]
+  },
   "entries": [
    {
     "name": "Valuation.valueCents",
@@ -299,6 +311,12 @@
   "refused": [
    "CorpusHard.Machine.TicketWire"
   ],
+  "refusedReasons": {
+   "CorpusHard.Machine.TicketWire": [
+    "`for` over `String.Slice` is not supported yet",
+    "Lean's iterators (`Std.Iter`"
+   ]
+  },
   "entries": [
    {
     "name": "Ticket.responseTarget",
@@ -373,6 +391,11 @@
   "refused": [
    "CorpusHard.Policy.RbacMatch"
   ],
+  "refusedReasons": {
+   "CorpusHard.Policy.RbacMatch": [
+    "Lean's iterators (`Std.Iter`"
+   ]
+  },
   "entries": [
    {
     "name": "Rbac.effectiveRoleCount",
@@ -940,6 +963,11 @@
   "refused": [
    "CorpusHard.Rates.TariffMax"
   ],
+  "refusedReasons": {
+   "CorpusHard.Rates.TariffMax": [
+    "`Std.HashMap.toList` is not supported"
+   ]
+  },
   "entries": [
    {
     "name": "Tariff.baseFor",
