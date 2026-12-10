@@ -148,3 +148,34 @@ amount, and there are at most three. **Tested:** 51 runs computed by Lean
 are reproduced by the generated TypeScript, Ruby and Python, and the hosts'
 recorded traces agree with the model under `leanto replay`
 ([docs/workflows.md](workflows.md)).
+
+## Agent consent
+
+[`Examples/Consent.lean`](../Examples/Consent.lean) and
+[`apps/consent/`](../apps/consent/): may an AI agent carry out an action
+that needs the user's consent? The action is generic (kind, target,
+parameters, amount, unit, and a digest the core computes); a purchase is
+the first instance and a tiny email instance shows it is generic.
+Evidence carries its source — a host-attested user message or reaction, a
+signed link the host verifies, or a `modelClaim` from the model or a tool
+— and a tier policy (by amount/kind, never by evidence) decides which
+sources suffice. A `modelClaim` never counts, whatever it says: that is
+the prompt-injection property, and whether a user message counts as “yes”
+is one closed, audited phrase list applied only to user-channel text.
+
+**Proposed spec** ([`proposals/Consent.lean`](../proposals/Consent.lean),
+proved in [`Proofs/Consent.lean`](../Proofs/Consent.lean); eight specs, all
+proved): no execution without granting non-model evidence bound to the
+same digest and before expiry (pure and in the workflow), a model claim
+never grants, expiry is respected, single use (pure and in the workflow),
+binding to the digest, denied is terminal, and the policy is monotone and
+blind to model claims. **Tested:** ten runs computed by Lean (happy
+purchase, refused injection, expiry, double execute, signed link, changed
+action, email) are replayed against the model with `leanto replay`,
+reproduced step for step by the generated TypeScript through its trace
+recorder, and the pure decision functions carry 50 seeded `leanto vectors`
+draws each, replayed in TypeScript. The TypeScript host is an agent-tool
+wrapper: the model proposes, the generated core decides, and the charge
+happens only on `executeAction`. What it does not protect against — a host
+that forges evidence, a user socially engineered into yes — is stated in
+[`apps/consent/README.md`](../apps/consent/README.md).
