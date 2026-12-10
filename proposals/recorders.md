@@ -90,14 +90,18 @@ Go's wraps the unexported `start` and `resume`, and Java's wraps
 the exported function makes. Rust's generated `start` has no argument checks
 to skip (the types are Rust's), so its `workflow()` is the same function.
 
-**Finding (from building it, not changed here).** Because of that, a host
-passing an invalid argument to a recorder's `start` or `resume` in Python,
-Go or Java reaches the workflow unchecked, as it already reaches it through
-`workflow()` there, while TypeScript rejects it. That difference is in
-`workflow()`, not in the recorder, and it is a question for the person who
-owns `workflow()`: this change keeps every backend's `workflow()` as it was.
-I did not verify the consequences per language (a guess: Python's dataclasses
-check their fields when a host builds them, so there the gap is small).
+**Finding (from building it, not changed here).** Go's `Workflow()` value
+calls the unchecked `start` (verified: `Workflow().Start` accepts a
+non-UTF-8 string that the exported `Start` refuses). The recorder does not
+accept it: it encodes its input through the codec first, and the codec panics
+with an `InvalidValueError` (verified: `WorkflowRecorder().Start` panics on the
+same value, with the codec's message, not `Start`'s). So the recorder refuses
+what the checked `Start` refuses, through a different message; the difference
+is in `workflow()`, which stays as it was, and is a question for the person
+who owns it. Not checked: whether Python's, Java's and Rust's codecs refuse
+every value that their checked functions refuse (Python's and Java's
+`workflow()` also call unchecked functions; Rust's generated code has no
+argument checks to compare with).
 
 Rust's `rt.rs` cannot name the generated `lean` types, so the recorder takes
 the `Arc` closures of `LeantoWorkflow` as they are.
