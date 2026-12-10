@@ -123,8 +123,9 @@ argument at its own kind, so they keep it.
   bindings it prepended when it ends. So a name bound in a branch is not read
   after it, and an `assign` of an outer name (a join point or a loop variable)
   is.
-- Fuel: one unit per statement and per call (default 10^8); exhausting it is
-  a fault, so a non-terminating evaluation fails rather than hangs.
+- Fuel: one unit per `let`, `var`, `declare`, `assign`, `if`, `match`, loop
+  iteration and call (default 10^8); exhausting it is a fault, so a
+  non-terminating evaluation fails rather than hangs.
 - Faults carry the path of functions they came through, innermost first, so a
   refusal names the function that needs the primitive.
 
