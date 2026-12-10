@@ -85,6 +85,7 @@ gen_core() {
 # file whose contents did not change is not touched
 sync_tree() {
   local f
+  [ -d "$1" ] || { echo "sync_tree: $1: no such directory (produced by the leanto batch gen job with --out $1)" >&2; return 1; }
   mkdir -p "$2"
   (cd "$2" && find . -type f) | while read -r f; do [ -f "$1/$f" ] || rm -f "$2/$f"; done
   find "$2" -depth -mindepth 1 -type d -empty -delete
@@ -100,9 +101,17 @@ vectors_key() {
 }
 
 # gen_run: run the queued batches and, unless they are current, the vectors;
-# fail, with each batch's errors, if an exit code is not the expected one
+# fail, with each batch's errors, if an exit code is not the expected one.
+# The printed exit codes are not trusted alone: a job that reports 0 but
+# writes no --out tree or stdout file fails here, naming the job, instead
+# of passing the build lane and surfacing in the lane that reads the tree
+# (the java lane's `find: .../gen/javatv: No such file or directory`).
+# The xargs status is captured explicitly too: it is the only signal a
+# vector crash (or a killed batch wrapper) gives, and relying on
+# pipefail/set -e to honour it breaks the moment gen_run runs in a context
+# that suppresses -e (tests/genrun/run.sh pins all of this).
 gen_run() {
-  local key vectors=true v name
+  local key vectors=true v name pipe_failed=false
   key="$(vectors_key)"
   if [ "$(cat .lake/vectors.key 2>/dev/null)" = "$key" ]; then
     vectors=false
@@ -128,7 +137,7 @@ gen_run() {
       (cd /work/dev && lake env lean --run "/work/$1") > "tests/vectors/$name.json.tmp" ||
         { echo "lean --run $1 failed" >&2; exit 255; }
       mv "tests/vectors/$name.json.tmp" "tests/vectors/$name.json"
-    fi'
+    fi' || pipe_failed=true
   local want b failed=false
   for want in "$S"/batch/*.want; do
     b="${want%.want}"
@@ -141,10 +150,47 @@ gen_run() {
       failed=true
     fi
   done
-  $failed && exit 1
+  # the batches print one exit code per job (checked above); verify the
+  # outputs those jobs were queued to produce, pairing .want with .jobs by
+  # line (an empty field is emitted as -: tab is IFS whitespace, so an
+  # empty field would shift the rest of the line in `read`)
+  local bname exp of ef cmd out
+  for want in "$S"/batch/*.want; do
+    b="${want%.want}"; bname="$(basename "$b")"
+    while IFS=$'\t' read -r exp of ef cmd; do
+      [ -n "$cmd" ] || continue
+      if [ "$exp" = 0 ] && [ "$of" != - ] && [ ! -s "$of" ]; then
+        echo "generate: job produced no stdout file: $cmd (batch $bname; expected $of)" >&2; failed=true
+      fi
+      if [ "$exp" = 0 ]; then
+        out="$(printf '%s' "$cmd" | awk '{ for (i = 1; i <= NF; i++) if ($i == "--out") print $(i + 1) }')"
+        if [ -n "$out" ] && { [ ! -d "$out" ] || [ -z "$(find "$out" -type f -print -quit 2>/dev/null)" ]; }; then
+          echo "generate: job produced no output tree: $cmd (batch $bname; expected files under $out)" >&2; failed=true
+        fi
+      fi
+      if [ "$ef" != - ] && [ ! -f "$ef" ]; then
+        echo "generate: job's stderr file was never created: $cmd (batch $bname; expected $ef)" >&2; failed=true
+      fi
+    done < <(awk -F'\t' -v OFS='\t' 'FNR==NR { e[FNR] = $1; next } { print e[FNR], ($1 == "" ? "-" : $1), ($2 == "" ? "-" : $2), $3 }' "$b.want" "$b.jobs")
+  done
+  if $vectors; then
+    for v in tests/vectors/*.lean; do
+      name="$(basename "$v" .lean | tr '[:upper:]' '[:lower:]')"
+      if [ ! -s "tests/vectors/$name.json" ]; then
+        echo "generate: vector produced no output: lean --run $v (expected tests/vectors/$name.json)" >&2; failed=true
+      fi
+    done
+  fi
+  if $pipe_failed; then
+    echo "generate: xargs reported a failed job (a vector crash or a killed batch wrapper; see above)" >&2
+    failed=true
+  fi
+  if $failed; then echo "generate: FAILED (jobs named above)" >&2; exit 1; fi
   local t
-  for t in "${core_trees[@]}"; do sync_tree "$S/core/$t" "$t"; done
+  for t in "${core_trees[@]}"; do sync_tree "$S/core/$t" "$t" || failed=true; done
+  if $failed; then echo "generate: FAILED (jobs named above)" >&2; exit 1; fi
   mkdir -p tests/ir
+  [ -s "$S/core/Fixtures.json" ] || { echo "generate: job produced no stdout file: dump-ir Fixtures (expected $S/core/Fixtures.json)" >&2; exit 1; }
   cmp -s "$S/core/Fixtures.json" tests/ir/Fixtures.json || cp "$S/core/Fixtures.json" tests/ir/Fixtures.json
   $vectors && echo "$key" > .lake/vectors.key
   return 0

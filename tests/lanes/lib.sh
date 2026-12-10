@@ -27,6 +27,19 @@ leanto() { (cd /work/dev && lake exe leanto "$@"); }
 has_lane() { case ",${LEANTO_LANES:-}," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
 snapshots_differ=""
+# need_dir/need_file <path> <producer>: a lane that reads build-lane output
+# (a core tree in tests/<lang>/gen, a tree under $S/gen, a vector) fails
+# here, naming what produces the path, instead of failing later on a
+# missing tree (`find: .../gen/javatv: No such file or directory`) or,
+# worse, checking an empty tree and passing (rb's find loop over a
+# missing tests/rb/gen). The producer is the gen_job/gen_core line in
+# tests/lanes/build.sh or tests/lanes/gen.sh (bin/gen core outside lanes).
+need_dir() {
+  [ -d "$1" ] || { echo "missing directory: $1 (produced by $2)" >&2; return 1; }
+}
+need_file() {
+  [ -f "$1" ] || { echo "missing file: $1 (produced by $2)" >&2; return 1; }
+}
 check() { # check <actual> <snapshot>: equal, or rewritten with --update
   if $update; then
     rm -rf "$2"; mkdir -p "$(dirname "$2")"; cp -r "$1" "$2"

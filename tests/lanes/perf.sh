@@ -5,6 +5,9 @@
 # version must not grow with later updates (tests/perf/versions.py).
 # Results in .lake/perf.
 . tests/lanes/lib.sh
+for l in ts rb py java go rs; do
+  need_dir "tests/$l/gen" "the build lane's gen_core job: gen Fixtures --to $l (tests/lanes/gen.sh)"
+done
 out=/work/.lake/perf
 rm -rf "$out"; mkdir -p "$out"
 b=tests/perf/benches.tsv

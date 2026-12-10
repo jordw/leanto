@@ -5,6 +5,9 @@
 # runtime type checks: lane rbs), then tests/rb/host (Lean names that collide
 # with Ruby's, two libraries).
 . tests/lanes/lib.sh
+need_dir tests/rb/gen "the build lane's gen_core job: gen Fixtures --to rb (tests/lanes/gen.sh)"
+need_dir tests/rb/apigen "the build lane's gen_core job: gen Fixtures.ApiJson --to rb --json api (tests/lanes/gen.sh)"
+need_dir tests/rb/gen/sig "the build lane's gen_core job: gen Fixtures --to rb (tests/lanes/gen.sh)"
 step "ruby -wc"
 # `ruby -wc` exits 0 on warnings: fail on any output on stderr
 status=0

@@ -23,7 +23,7 @@ had_key=0; [ -f .lake/vectors.key ] && { cp .lake/vectors.key "$backup/"; had_ke
 for f in tests/vectors/*.json; do [ -e "$f" ] && cp "$f" "$backup/vectors/"; done
 had_ir=0; [ -f tests/ir/Fixtures.json ] && { cp tests/ir/Fixtures.json "$backup/ir/"; had_ir=1; }
 restore() {
-  rm -f tests/vectors/*.json
+  rm -f tests/vectors/*.json tests/vectors/*.json.tmp
   for f in "$backup"/vectors/*.json; do [ -e "$f" ] && cp "$f" tests/vectors/; done
   if [ "$had_key" = 1 ]; then cp "$backup/vectors.key" .lake/vectors.key; else rm -f .lake/vectors.key; fi
   if [ "$had_ir" = 1 ]; then cp "$backup/ir/Fixtures.json" tests/ir/Fixtures.json; else rm -f tests/ir/Fixtures.json; fi
@@ -149,7 +149,7 @@ else bad "vectorcrash: a crashing vector must fail gen_run naming it (status $st
 
 # need_dir/need_file name the producer of a missing input.
 need_log="$T/need.log"
-( . tests/lanes/lib.sh; set +e
+( export LEANTO_SCRATCH="$T/need-scratch"; . tests/lanes/lib.sh; set +e
   need_dir "$T/no-such-dir" "the test producer"
   need_file "$T/no-such-file" "the test producer" ) > "$need_log" 2>&1
 nst=$?

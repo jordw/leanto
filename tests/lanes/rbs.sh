@@ -5,7 +5,7 @@
 . tests/lanes/lib.sh
 step "minitest with RBS's runtime type checks (one process per test method, $jobs at once)"
 # (RBS checks nothing, silently, without the signatures)
-[ -d tests/rb/gen/sig ] || { echo "rbs: no tests/rb/gen/sig (build generates it when lane rbs runs)" >&2; exit 1; }
+need_dir tests/rb/gen/sig "the build lane's gen_core job: gen Fixtures --to rb (tests/lanes/gen.sh; generated when lane rb or rbs runs)"
 export RBS_TEST_TARGET='Fixtures::*,Examples::*' RBS_TEST_OPT="-I tests/rb/gen/sig" RBS_TEST_LOGLEVEL=error
 mkdir -p "$S/rbs"
 for f in tests/rb/*_test.rb; do

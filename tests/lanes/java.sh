@@ -9,6 +9,11 @@
 step "javac -Xlint:all -Werror"
 jc() { javac --release 21 -Xlint:all -Werror -encoding UTF-8 "$@"; }
 rm -rf "$S/jout" "$S/jtvout"
+# the trees the build lane generates (without them find/javac fail less
+# clearly: a missing javatv tree once surfaced here as `find: ...: No such file or directory`)
+need_dir tests/java/gen "the build lane's gen_core job: gen Fixtures --to java (tests/lanes/gen.sh)"
+need_dir tests/java/apigen "the build lane's gen_core job: gen Fixtures.ApiJson --to java --json api --package apigen (tests/lanes/gen.sh)"
+need_dir "$S/gen/javatv" "the build lane's job: gen Fixtures.JavaTypeVars --to java --out $S/gen/javatv (tests/lanes/build.sh)"
 jc -d "$S/jout" $(find tests/java/gen tests/java/apigen -name "*.java" | sort)
 jc -d "$S/jtvout" $(find "$S/gen/javatv" -name "*.java" | sort)
 jc -cp "$S/jout:$JUNIT_JAR" -d "$S/jout" tests/java/*.java

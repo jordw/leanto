@@ -13,5 +13,7 @@
 # (about two minutes). A wrong-arity primitive call is a failed fault, not a
 # refusal, so it fails here too.
 . tests/lanes/lib.sh
+need_file tests/vectors/replay.json "the build lane's vector runs in gen_run (tests/lanes/gen.sh; bin/gen core)"
+need_file tests/vectors/cases.json "the build lane's vector runs in gen_run (tests/lanes/gen.sh; bin/gen core)"
 step "the replayed cases through the Core IR evaluator (leanto-ir-eval)"
 (cd /work/dev && lake exe leanto-ir-eval --arg-limit=1000 /work/tests/vectors/replay.json /work/tests/vectors/cases.json)

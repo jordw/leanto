@@ -6,6 +6,13 @@
 # like a type of the crate; then cargo test. Build output: .lake/rs-target.
 . tests/lanes/lib.sh
 export CARGO_TARGET_DIR=/work/.lake/rs-target RUSTFLAGS="-D warnings"
+# the extra trees the build lane generates under $S/gen, and gen_core's
+# (a missing one used to fail as a cryptic `cd: no such directory`)
+for d in plainrs plainposrs pyonlyrs borrow_val borrow_ref money_val money_ref validators_val validators_ref; do
+  need_dir "$S/gen/$d" "the build lane's Rust gen jobs (tests/lanes/build.sh)"
+done
+need_dir tests/rs/gen "the build lane's gen_core job: gen Fixtures --to rs --borrow-params (tests/lanes/gen.sh)"
+need_dir tests/rs/apigen "the build lane's gen_core job: gen Fixtures.ApiJson --to rs --json api (tests/lanes/gen.sh)"
 rs() { (cd tests/rs && sh -c "$1"); }
 step "rust: cargo clippy -D warnings (generated crate, tests)"
 rs "cargo clippy -q --locked -p fixtures -- -D warnings && cargo clippy -q --locked -p fixtures_api_json -- -D warnings && cargo clippy -q --locked --tests -p leanto-rs-tests -- -D warnings"

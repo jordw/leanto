@@ -4,6 +4,8 @@
 # package @leanto/runtime (tests/npm). (The demo site is lane apps: it
 # needs apps/billing's generated code.)
 . tests/lanes/lib.sh
+need_dir tests/ts/gen "the build lane's gen_core job: gen Fixtures --to ts (tests/lanes/gen.sh)"
+need_dir tests/ts/apigen "the build lane's gen_core job: gen Fixtures.ApiJson --to ts --json api (tests/lanes/gen.sh)"
 step "tsc"
 tsc -p tests/ts/tsconfig.json
 tsc -p tests/ts/tsconfig.bare.json

@@ -6,6 +6,9 @@
 # excludes the rest), pytest, and the runtime's PyPI package built, checked,
 # installed from its wheel and used by generated code (tests/packaging/run.sh).
 . tests/lanes/lib.sh
+need_dir tests/py/gen "the build lane's gen_core job: gen Fixtures --to py (tests/lanes/gen.sh)"
+need_dir tests/py/pyonly "the build lane's gen_core job: gen Fixtures.PyOnly --to py (tests/lanes/gen.sh)"
+need_dir tests/py/apigen "the build lane's gen_core job: gen Fixtures.ApiJson --to py --json api (tests/lanes/gen.sh)"
 step "pyright --strict"
 pyright -p tests/py/pyrightconfig.json
 step "mypy --strict"
