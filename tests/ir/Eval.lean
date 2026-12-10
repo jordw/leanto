@@ -695,6 +695,8 @@ def suiteModule : String → Option String
   | "semantics" => some "Fixtures.Semantics"
   | "orderedMap" => some "Fixtures.OrderedMap"
   | "uintFloat" => some "Fixtures.UIntFloat"
+  | "floatRound" => some "Fixtures.Float"
+  | "customList" => some "Fixtures.CustomList"
   | _ => none
 
 /-- Run one case: read it, call the function, encode, compare. -/
@@ -856,7 +858,7 @@ unsafe def main (args : List String) : IO UInt32 := do
           let key := "not read: " ++ why
           reasons := reasons.insert key (reasons.getD key 0 + 1)
           if !firstText.contains key then firstText := firstText.insert key text
-  let suiteOrder := ["regress", "collections", "numbers", "floatColl", "float", "intn", "semantics", "orderedMap", "uintFloat"]
+  let suiteOrder := ["regress", "collections", "numbers", "floatColl", "float", "floatRound", "intn", "semantics", "orderedMap", "uintFloat", "customList"]
   let order := suiteOrder.filter (labels.contains ·) ++ labels.toList.filter (fun l => !suiteOrder.contains l)
   for s in order do
     let c := counts[s]?.getD {}
