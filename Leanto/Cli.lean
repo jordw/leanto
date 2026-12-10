@@ -77,10 +77,12 @@ def usage : String :=
                       [--skip-refused [--allow-partial]] [--check]
                                                   conformance vectors for the exported functions:
                                                   Lean's results on seeded random arguments, as JSON
-                                                  lines (DIR/<Module>.jsonl); --ts DIR (the tree
-                                                  `gen --to ts` wrote) also writes the TypeScript
-                                                  replay test DIR/<Module>.test.ts; --check compares
-                                                  a regeneration with the files in DIR (proposals/vectors.md)
+                                                  lines in DIR (default `vectors`): DIR/<Module>.jsonl;
+                                                  --ts DIR (the tree `gen --to ts` wrote) also writes
+                                                  the TypeScript replay test DIR/<Module>.test.ts
+                                                  beside the jsonl, importing from the --ts tree;
+                                                  --check compares a regeneration with the files
+                                                  in DIR (proposals/vectors.md)
        leanto init [options]                      set up a Lean project for leanto in a host
                                                   repository (leanto init --help)"
 

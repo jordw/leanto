@@ -120,7 +120,9 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.ref_type == 'tag'
+    # push only, never a manual run: workflow_dispatch (even on a tag ref)
+    # only builds the tarballs and keeps them as artifacts (header above)
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: [linux, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -190,7 +192,8 @@ jobs:
 
   npm:
     # after the GitHub release, so a failed release publishes nothing to npm
-    if: github.ref_type == 'tag'
+    # push only, like publish: a manual run never publishes
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: [publish]
     runs-on: ubuntu-latest
     # must match the Environment name in the npm Trusted Publisher
@@ -232,7 +235,7 @@ jobs:
     # Publisher (proposals/pypi-package.md), this job is skipped, not failed,
     # and nothing is uploaded. Once set, a failure here (the publisher is not
     # the one PyPI was given) leaves the release published and PyPI empty.
-    if: github.ref_type == 'tag' && vars.PYPI_TRUSTED_PUBLISHING == 'enabled'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && vars.PYPI_TRUSTED_PUBLISHING == 'enabled'
     needs: [publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15

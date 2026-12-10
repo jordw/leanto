@@ -205,7 +205,7 @@ The same happens for `pair` (`Pair<…>` of a `×` field,
 `map`, `optional`, `function`, `result`, `unit`, `codec`, `codecs`,
 `boolean`, `long`, `character`.
 
-**The known case** (`Probe/Shadow.lean`, docs/findings.md 2026-12-04):
+**The known case** (`Probe/Shadow.lean`, docs/archive/findings-2026-11-27_2026-12-06.md, "Java names that hide JDK types"):
 
 ```lean
 @[leanto] structure Payment where

@@ -114,8 +114,9 @@ missed. No new `REQUIRED` line: the existing `version = "@V@"` line in
    therefore gains two assets: `leanto_runtime-<V>-py3-none-any.whl` and
    `leanto_runtime-<V>.tar.gz`.
 3. `npm` (unchanged).
-4. `pypi` (new): `needs: [publish]`, `if: github.ref_type == 'tag' &&
-   vars.PYPI_TRUSTED_PUBLISHING == 'enabled'`, `environment: pypi`,
+4. `pypi` (new): `needs: [publish]`, `if: github.event_name == 'push' &&
+   github.ref_type == 'tag' && vars.PYPI_TRUSTED_PUBLISHING == 'enabled'`,
+   `environment: pypi`,
    `permissions: id-token: write`, `contents: read`. It downloads
    `pypi-runtime` into `pypi-dist/`, checks that the files are named for the
    tag's version, installs the wheel from its file into a fresh venv and
@@ -132,7 +133,10 @@ a red run on every release until someone enabled it. The variable makes "not
 yet" a skipped job, and enabling it a deliberate act. The npm job has no
 such gate because npm's connection already exists (npm already publishes each release).
 
-Nothing in `test.yml` (per-push) changes. The pypi job runs only on a tag.
+Nothing in `test.yml` (per-push) changes. The pypi job runs only on a
+pushed tag: `publish` and `npm` carry the same `event_name == 'push'` gate,
+so a manual `workflow_dispatch` run, even on a tag ref, only builds the
+tarballs and keeps them as artifacts (docs/releasing.md, step 6).
 
 ## Verifying the install (bin/verify-release, the `py` step)
 
@@ -189,10 +193,14 @@ This cannot be done by an agent. In order:
    - Workflow name: `release.yml`
    - Environment name: `pypi`
 3. On GitHub, in jordw/leanto: *Settings → Environments → New environment*,
-   named `pypi`. Recommended: add yourself as a required reviewer, so that a
-   tag's PyPI upload waits for your approval (PyPI publishes are
-   irreversible: a version can be uploaded once, and a deleted file's
-   version stays taken).
+   named `pypi`, with exactly the protected settings in
+   docs/releasing.md step 6 ("Protected environments"): deployment
+   branches and tags restricted to the single tag pattern `v*` (no
+   branch), and yourself as a required reviewer, so that a tag's PyPI
+   upload waits for your approval (PyPI publishes are irreversible: a
+   version can be uploaded once, and a deleted file's version stays taken).
+   Do the same for the `npm` environment (the npm job runs in it): same
+   `v*`-only deployment rule, same required reviewer, no secrets in either.
 4. Set the repository variable that opens the gate, only after steps 2 and 3:
    `gh variable set PYPI_TRUSTED_PUBLISHING --body enabled -R jordw/leanto`
    (or Settings → Secrets and variables → Actions → Variables).

@@ -79,7 +79,7 @@ core() {
   # leanto process per module, the vectors only when their inputs changed).
   echo "== gen: Core IR, Fixtures in every language, vectors (tests/lanes/gen.sh)"
   local scratch
-  scratch="$(mktemp -d -t leanto-gen.XXXXXX)"
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/leanto-gen.XXXXXX")"
   LEANTO_DEV_MOUNT="$scratch" dev env LEANTO_SCRATCH="$scratch" bash tests/lanes/gen.sh ||
     { rm -rf "$scratch"; return 1; }
   rm -rf "$scratch"

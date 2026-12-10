@@ -46,8 +46,9 @@
 #   --no-build-checks
 #                 build only builds and generates (CI's lane jobs: the build
 #                 job ran its checks)
-# Scratch files go to a directory outside the repository (mktemp -d -t
-# leanto-test.XXXXXX, removed on exit), mounted into the containers.
+# Scratch files go to a directory outside the repository (mktemp -d with a
+# template under ${TMPDIR:-/tmp}, removed on exit; the template form is the
+# one both GNU and BSD mktemp take), mounted into the containers.
 # A lane running longer than LEANTO_LANE_TIMEOUT seconds (default 1800;
 # build: LEANTO_BUILD_TIMEOUT, 7200) is stopped and fails as timed out.
 set -euo pipefail
@@ -105,7 +106,7 @@ elif [ $stamp = 1 ]; then
   echo "bin/test --stamp: a stamp needs every lane and the build's checks (no --lang, no --no-build-checks)" >&2; exit 2
 fi
 
-scratch="$(mktemp -d -t leanto-test.XXXXXX)"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/leanto-test.XXXXXX")"
 trap 'chmod -R u+w "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
 logs="$root/.lake/lanes"
 rm -rf "$logs"; mkdir -p "$logs"
