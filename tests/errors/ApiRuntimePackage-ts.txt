@@ -1,0 +1,1 @@
+error: TypeScript: --json api needs the runtime as a file (--runtime file): the npm runtime package has no API JSON helpers (rt.parseApiJson and the API codecs)

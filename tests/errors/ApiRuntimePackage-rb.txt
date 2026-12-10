@@ -1,0 +1,1 @@
+error: Ruby: --json api needs the runtime as a file (--runtime file): the installed runtime gem has no API JSON helpers (Rt.api_parse_json and the API codecs)
