@@ -36,6 +36,7 @@ runtime/ts/README.md
 runtime/go/rt/rt.go
 runtime/rs/rt.rs
 runtime/rs/Cargo.toml
+runtime/rs/README.md
 runtime/py/leanto_rt/__init__.py
 runtime/py/pyproject.toml
 runtime/py/README.md

@@ -74,3 +74,5 @@ for d in "$S/gen/money_val" "$S/gen/money_ref" "$S/gen/validators_val" "$S/gen/v
 done
 step "rust: cargo test"
 rs "cargo test -q --locked"
+step "the Rust runtime's crates.io package: packaged exactly, built from the .crate, used by generated code (tests/packaging/crates.sh)"
+sh tests/packaging/crates.sh "$S"

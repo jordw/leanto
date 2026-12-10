@@ -3,8 +3,8 @@
 
 workflow_dispatch on a tag ref must only build tarballs (the workflow header
 promises as much), so every job that publishes or releases (publish, npm,
-pypi) must be gated on `github.event_name == 'push'` as well as the tag ref;
-pypi keeps its PYPI_TRUSTED_PUBLISHING variable gate. Exit 1 naming each
+pypi, rubygems, crates) must be gated on `github.event_name == 'push'` as well as the tag ref;
+pypi, rubygems and crates keep their *_TRUSTED_PUBLISHING variable gates. Exit 1 naming each
 job whose gate is missing a condition.
 """
 import re
@@ -13,7 +13,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PATH = ROOT / ".github/workflows/release.yml"
-JOBS = {"publish": [], "npm": [], "pypi": ["vars.PYPI_TRUSTED_PUBLISHING"]}
+JOBS = {
+    "publish": [],
+    "npm": [],
+    "pypi": ["vars.PYPI_TRUSTED_PUBLISHING"],
+    "rubygems": ["vars.RUBYGEMS_TRUSTED_PUBLISHING"],
+    "crates": ["vars.CRATES_TRUSTED_PUBLISHING"],
+}
 
 
 def job_ifs(text):
@@ -53,7 +59,7 @@ def main():
         for b in bad:
             print(f"  {b}", file=sys.stderr)
         return 1
-    print("release gates: publish, npm and pypi all require a push of a tag")
+    print("release gates: publish, npm, pypi, rubygems and crates all require a push of a tag")
     return 0
 
 

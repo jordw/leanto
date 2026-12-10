@@ -43,4 +43,6 @@ jobs:
           # skips) once trusted publishing is enabled, as in release.yml
           PYPI_TRUSTED_PUBLISHING: ${{ vars.PYPI_TRUSTED_PUBLISHING }}
           RUBYGEMS_TRUSTED_PUBLISHING: ${{ vars.RUBYGEMS_TRUSTED_PUBLISHING }}
+          # likewise for crates.io (leanto-runtime)
+          CRATES_TRUSTED_PUBLISHING: ${{ vars.CRATES_TRUSTED_PUBLISHING }}
         run: bin/dev bin/verify-release "$VERSION" --strict

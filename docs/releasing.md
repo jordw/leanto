@@ -55,7 +55,7 @@ git diff --stat
 | `Leanto/Backend/Runtime.lean` | doc comments with the version and its identifier form |
 | `runtime/ts/runtime.ts`, `runtime/ts/package.json` | `VERSION`; the npm package's `version` |
 | `runtime/go/rt/rt.go` | `Version`, `Version_X_Y_Z` (the Go module's version is only its tag) |
-| `runtime/rs/rt.rs`, `runtime/rs/Cargo.toml` | `VERSION`, `VERSION_X_Y_Z`; the crate's `version` |
+| `runtime/rs/rt.rs`, `runtime/rs/Cargo.toml`, `runtime/rs/README.md` | `VERSION`, `VERSION_X_Y_Z`; the crate's `version`; the crates.io page's install lines |
 | `runtime/py/leanto_rt/__init__.py`, `runtime/py/pyproject.toml` | `VERSION`, `require_version`'s `Literal`; the project's `version` and its install comment |
 | `runtime/py/README.md`, `docs/python.md` | the PyPI page's and the docs' install lines (`leanto-runtime==$V`, and the git tag form) |
 | `runtime/rb/lib/leanto/runtime.rb`, `runtime/rb/leanto-runtime.gemspec`, `runtime/rb/README.md` | `VERSION`; `s.version` and its install comments; the gem page's install lines (RubyGems pin and git tag form) |
@@ -122,15 +122,16 @@ release locally once, as the workflow will:
 ```sh
 bin/release             # dist/leanto-$V-linux-<arch>.tar.gz, dist/leanto-runtime-$V.tgz,
                         # the PyPI pair dist/leanto_runtime-$V.tar.gz,
-                        # dist/leanto_runtime-$V-py3-none-any.whl, and the RubyGems gem
-                        # dist/leanto-runtime-$V.gem
+                        # dist/leanto_runtime-$V-py3-none-any.whl, the RubyGems gem
+                        # dist/leanto-runtime-$V.gem and the crates.io package
+                        # dist/leanto-runtime-$V.crate
 ls dist/
 ```
 
 **Rehearsal.** The `release` job in [`slow.yml`](../.github/workflows/slow.yml)
 runs this `bin/release` on a fresh x64 runner, with no tag, and checks what
 it packs. `dist/` must hold exactly the five files above (the binary, the npm
-tarball, the PyPI pair and the gem), and the packed binary's `--version`, the npm
+tarball, the PyPI pair, the gem and the `.crate`), and the packed binary's `--version`, the npm
 tarball's install, the wheel's install and the gem's install into a clean
 `GEM_HOME` must print `$V`.
 Run it before tagging whenever the release path has changed
@@ -157,45 +158,47 @@ it after the GitHub release succeeds.
 Pushing `v$V` runs [`release`](../.github/workflows/release.yml). Running it
 by hand (`workflow_dispatch`, e.g. `gh workflow run release.yml --ref "v$V"`)
 **only builds the tarballs and keeps them as workflow artifacts**: the
-`publish`, `npm`, `pypi` and `rubygems` jobs all require
-`github.event_name == 'push'` as well as the tag ref (and, for `pypi` and
-`rubygems`, the repository variables below), so no manual run, on any ref,
+`publish`, `npm`, `pypi`, `rubygems` and `crates` jobs all require
+`github.event_name == 'push'` as well as the tag ref (and, for `pypi`,
+`rubygems` and `crates`, the repository variables below), so no manual run, on any ref,
 publishes or releases anything.
 
 ### Protected environments (once, before enabling publishing)
 
-Publishing is Trusted Publishing from the `npm`, `pypi` and `rubygems` jobs,
-and each job runs in a GitHub environment of the same name. Create all three
+Publishing is Trusted Publishing from the `npm`, `pypi`, `rubygems` and `crates`
+jobs, and each job runs in a GitHub environment of the same name. Create all four
 environments before enabling publishing (the npm Trusted Publisher, the
-`PYPI_TRUSTED_PUBLISHING` variable and the `RUBYGEMS_TRUSTED_PUBLISHING`
-variable), with exactly these settings, for each of `npm`, `pypi` and
-`rubygems` (Settings → Environments → New environment):
+`PYPI_TRUSTED_PUBLISHING`, `RUBYGEMS_TRUSTED_PUBLISHING` and
+`CRATES_TRUSTED_PUBLISHING` variables), with exactly these settings, for each of `npm`, `pypi`,
+`rubygems` and `crates` (Settings → Environments → New environment):
 
-1. Name: `npm` (resp. `pypi`, `rubygems`) — it must match the environment
-   named in the registry's trusted publisher list below (items 4, 5 and 6;
+1. Name: `npm` (resp. `pypi`, `rubygems`, `crates`) — it must match the environment
+   named in the registry's trusted publisher list below (items 4 to 7;
    and [proposals/pypi-package.md](../proposals/pypi-package.md),
-   [proposals/rubygems-package.md](../proposals/rubygems-package.md)).
+   [proposals/rubygems-package.md](../proposals/rubygems-package.md),
+   [proposals/crates-package.md](../proposals/crates-package.md)).
 2. Deployment branches and tags: choose **Selected branches and tags** and
    add the single tag pattern `v*`. No branch may deploy: a branch ref can
    never be a release, and the pattern keeps it that way even if a job's
    `if:` is ever loosened.
 3. Required reviewers: tick **Required reviewers**, add the repository
    owner, wait time 0. Every publish then waits for that person's approval
-   in the workflow run — publishing to npm and PyPI is irreversible (a
+   in the workflow run — publishing to npm, PyPI and crates.io is irreversible (a
    version can be uploaded once), so this is the last human gate.
 4. No environment secrets: no job needs one (Trusted Publishing mints
    a short-lived token from the job's OIDC token). Do not create an
-   `NPM_TOKEN`, a `PYPI_TOKEN` or a RubyGems API token.
+   `NPM_TOKEN`, a `PYPI_TOKEN`, a RubyGems API token or a `CARGO_REGISTRY_TOKEN`.
 
 These settings cannot be created from a workflow or a script; they are a
 one-time owner action in the GitHub UI (or the Environments API with an
 admin token). Verify afterwards: the run of a manual dispatch on a tag
 still only builds artifacts (step 6 above), and the first pushed tag's
-`npm`/`pypi` jobs wait for approval before publishing.
+`npm`/`pypi`/`crates` jobs wait for approval before publishing.
 
 The registries' trusted publishers, one-time setup by the owner (the full
 checklists are in the proposals: [pypi-package.md](../proposals/pypi-package.md),
-[rubygems-package.md](../proposals/rubygems-package.md)):
+[rubygems-package.md](../proposals/rubygems-package.md),
+[crates-package.md](../proposals/crates-package.md)):
 
 4. npm: a Trusted Publisher connection for `@leanto/runtime` bound to
    `jordw/leanto`, workflow `release.yml`, environment `npm`.
@@ -209,6 +212,11 @@ checklists are in the proposals: [pypi-package.md](../proposals/pypi-package.md)
    `RUBYGEMS_TRUSTED_PUBLISHING=enabled` and `RUBYGEMS_OWNER_ID=<the
    RubyGems account ID shown for the pending publisher>` (needed only for
    the first push through the pending publisher; delete it afterwards).
+7. crates.io: a trusted publisher for `leanto-runtime` (the crate exists as
+   the maintainer's `0.0.1` placeholder, so this is a normal, not a pending,
+   publisher): owner `jordw`, repository `leanto`, workflow `release.yml`,
+   environment `crates`; then the repository variable
+   `CRATES_TRUSTED_PUBLISHING=enabled`.
 
 That pushed tag's run then:
 
@@ -218,7 +226,9 @@ That pushed tag's run then:
    On x64 it also builds `leanto-runtime-$V.tgz` (`runtime/ts/pack.sh`), the
    PyPI pair `leanto_runtime-$V.tar.gz` and
    `leanto_runtime-$V-py3-none-any.whl` (`runtime/py/pack.sh`), and the
-   RubyGems gem `leanto-runtime-$V.gem` (`runtime/rb/pack.sh`).
+   RubyGems gem `leanto-runtime-$V.gem` (`runtime/rb/pack.sh`), and the
+   crates.io package `leanto-runtime-$V.crate` (`cargo package` of
+   `runtime/rs`).
 2. `macos`: `bin/release --native` builds `leanto-$V-darwin-arm64.tar.gz`.
    The x64 job also runs `bin/gen` and packs the generated tree
    (`bin/gen --list`), because nothing on the push path builds it.
@@ -255,6 +265,17 @@ That pushed tag's run then:
    `GEM_HOME`, configures credentials with
    `rubygems/configure-rubygems-credentials`, and `gem push`es the file.
 
+7. `crates`: publishes `leanto-runtime-$V.crate` to crates.io, by crates.io
+   Trusted Publishing (OIDC, no token), like `npm` and `pypi`. It runs only
+   when the repository variable `CRATES_TRUSTED_PUBLISHING` is `enabled`:
+   until a person has bound the crate's trusted publisher to this workflow
+   and set the variable (the checklist,
+   [proposals/crates-package.md](../proposals/crates-package.md), "What a
+   person must do once"), the job is skipped and nothing reaches crates.io.
+   The `leanto-runtime` name there is the maintainer's `0.0.1` placeholder,
+   so the first real upload is this release's version. It checks the
+   `.crate`'s version is the tag's before publishing the unpacked package.
+
 ```sh
 gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 gh release view "v$V" --json assets -q '.assets[].name'
@@ -265,6 +286,7 @@ git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
 npm view "@leanto/runtime@$V" version   # Trusted Publishing: the OIDC token mints the npm token; no NPM_TOKEN secret
 pip index versions leanto-runtime       # once the pypi job has run (PYPI_TRUSTED_PUBLISHING): $V is listed
 gem list -r -a leanto-runtime             # once the rubygems job has run (RUBYGEMS_TRUSTED_PUBLISHING): $V is listed
+cargo search leanto-runtime             # once the crates job has run (CRATES_TRUSTED_PUBLISHING): $V is listed (the 0.0.1 placeholder is not it)
 ```
 
 If it fails before `publish`, nothing was published. Fix it on `main`,
@@ -300,6 +322,13 @@ that you create on rubygems.org for the one push and revoke after it:
 `gh release download "v$V" -p 'leanto-runtime-*.gem' -D /tmp/rel &&
 gem push "/tmp/rel/leanto-runtime-$V.gem"`. A hand push has no trusted
 publishing attestation.
+
+If only `crates` failed, first check whether crates.io already has `$V`
+(`cargo search leanto-runtime` is not proof; the crate page is): a version
+can be uploaded once. If it does not, `gh run rerun --failed` reruns the job
+(the token is re-minted, so the rerun keeps Trusted Publishing). There is
+no hand-upload fallback that keeps the trusted-publisher binding; do not
+upload with a long-lived token — fix the job and rerun it.
 
 If the Go tag push failed, push it by hand:
 `git tag "runtime/go/v$V" "v$V^{commit}" && git push origin "runtime/go/v$V"`.
@@ -342,7 +371,11 @@ that repository variable through), Ruby (from git at `v$V`, then
 `leanto-runtime $V` from RubyGems when it is published; the gem RubyGems
 lists is checked against the release's `SHA256SUMS` first, and a missing
 version fails rather than skips when `RUBYGEMS_TRUSTED_PUBLISHING` is
-`enabled`, as `verify-release.yml` passes that variable through too),
+`enabled`, as `verify-release.yml` passes that variable through too), Rust
+(also checked against crates.io once `leanto-runtime $V` is published
+there: the `.crate` it serves is checked against `SHA256SUMS` and the
+index's checksum first, and a missing version fails rather than skips when
+`CRATES_TRUSTED_PUBLISHING` is `enabled`),
 Java (JitPack, which must have built the tag: step 7) and a Lake
 host project that requires leanto at `v$V`. Each prints its `VERSION`, which
 must be `$V`. A failed install fails the run, naming the language and the
@@ -365,6 +398,7 @@ tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --versi
 # TypeScript: npm install the release's leanto-runtime-$V.tgz; then import("@leanto/runtime")
 # Go:         go get github.com/jordw/leanto/runtime/go@v$V           (runtime/go/v$V tag)
 # Rust:       leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v$V" }
+#             (or leanto-runtime = "$V" from crates.io, once published there)
 # Python:     pip install "leanto-runtime==$V"   (PyPI, once published), or the git form:
 #             pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v$V#subdirectory=runtime/py"
 # Ruby:       gem "leanto-runtime", "~> $V"   (RubyGems, once published), or the git form:

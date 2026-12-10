@@ -11,3 +11,5 @@ step "bin/verify-release's PyPI piece against a local index: installs, skips, fa
 bash tests/packaging/verify-pypi.sh "$S"
 step "bin/verify-release's RubyGems piece against a stub API: installs, skips, fails (tests/packaging/verify-rubygems.sh)"
 bash tests/packaging/verify-rubygems.sh "$S"
+step "bin/verify-release's crates.io piece against a stub index: installs, skips, fails (tests/packaging/verify-crates.sh)"
+bash tests/packaging/verify-crates.sh "$S"

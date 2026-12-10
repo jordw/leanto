@@ -10,7 +10,8 @@
 #           verified; npm installs that very file), then @leanto/runtime@<v>
 #           from npm when it is published
 #   go      module github.com/jordw/leanto/runtime/go at the tag runtime/go/v<v>
-#   rs      leanto-runtime as a Cargo git dependency at the tag v<v>
+#   rs      leanto-runtime as a Cargo git dependency at the tag v<v>, then
+#           leanto-runtime=<v> from crates.io when it is published there
 #   py      leanto-runtime from git+https at the tag v<v> (pip; Python 3.12+), then
 #           leanto-runtime==<v> from PyPI when it is published there
 #   rb      leanto-runtime from git at the tag v<v> (Bundler), then
@@ -215,7 +216,8 @@ lang_rs() {
   begin "cargo run: print leanto_runtime::VERSION"
   got="$(cargo run -q)"
   want "$got" "the Rust runtime"
-  result "$got (crate leanto-runtime at $tag)"
+  crates_piece
+  result "$got (crate leanto-runtime at $tag); crates.io: $crates_note"
 }
 
 lang_py() {
@@ -368,6 +370,89 @@ rubygems_piece() {
   rubygems_note="$got from RubyGems (leanto-runtime $version)"
 }
 # END rubygems
+# BEGIN crates (tests/packaging/verify-crates.sh runs this block, and the
+# helpers above it, against a stub crates.io index)
+# crates_sha_check <file> <url>: the file at <url> must hash to the release's
+# SHA256SUMS line for it, as pypi_sha_check does for PyPI's files.
+crates_sha_check() {
+  local file="$1" url="$2" expected got
+  expected="$(awk -v f="$file" '$2 == f { print $1 }' "$d/dl/SHA256SUMS")"
+  [ -n "$expected" ] || die "the release's SHA256SUMS has no line for $file: the crates.io file cannot be checked against it"
+  curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 300 -o "$d/crates-$file" "$url" \
+    || die "crates.io: could not download $url to check it against SHA256SUMS"
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/crates-$file" | awk '{ print $1 }')"
+  else got="$(shasum -a 256 "$d/crates-$file" | awk '{ print $1 }')"; fi
+  [ "$got" = "$expected" ] \
+    || die "crates.io's $file hashes to $got, but the release's SHA256SUMS says $expected for it"
+}
+# crates_piece: leanto-runtime $version from crates.io, once it is published
+# (as pypi_piece is for PyPI). Sets crates_note: what it printed, or why it
+# was skipped. The check reads the project's sparse-index entry
+# (index.crates.io/le/an/leanto-runtime, one JSON line per version, with the
+# .crate's sha256 as `cksum`); the install is a cargo project pinning
+# leanto-runtime to exactly this version. LEANTO_CRATES_INDEX replaces the
+# sparse index and LEANTO_CRATES_DOWNLOAD the download host (the test serves
+# both locally, and the piece then installs the downloaded .crate through a
+# path override of the pin, offline). CRATES_TRUSTED_PUBLISHING=enabled
+# (release.yml's repository variable, passed through by verify-release.yml)
+# turns a missing version from a skip into a failure: trusted publishing
+# was on, so the version should be there. The placeholder 0.0.1 the name
+# carries today is just another version in that index.
+crates_piece() {
+  local index="${LEANTO_CRATES_INDEX:-https://index.crates.io}"
+  local dlbase="${LEANTO_CRATES_DOWNLOAD:-https://static.crates.io/crates/leanto-runtime}"
+  local page="$d/crates-index.txt" file="leanto-runtime-$version.crate" line cksum code got app vendor
+  begin "crates.io: is leanto-runtime $version in $index?"
+  code="$(curl -sS --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 120 \
+    -H 'User-Agent: leanto bin/verify-release (https://github.com/jordw/leanto)' \
+    -o "$page" -w '%{http_code}' "$index/le/an/leanto-runtime")" || code=000
+  case "$code" in
+    200) ;;
+    404)
+      if [ "${CRATES_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime is not on crates.io, but CRATES_TRUSTED_PUBLISHING=enabled: the crates job should have published $version"; fi
+      skip_piece crates "leanto-runtime is not on crates.io"
+      crates_note="SKIPPED (not on crates.io)"; return 0 ;;
+    *) die "crates.io: $index/le/an/leanto-runtime answered HTTP $code" ;;
+  esac
+  line="$(grep -F "\"vers\":\"$version\"" "$page" | head -n 1 || true)"
+  if [ -z "$line" ]; then
+    if [ "${CRATES_TRUSTED_PUBLISHING:-}" = enabled ]; then die "leanto-runtime $version is not on crates.io (the project has other versions), but CRATES_TRUSTED_PUBLISHING=enabled: the crates job should have published it"; fi
+    skip_piece crates "leanto-runtime $version is not on crates.io (the project has other versions)"
+    crates_note="SKIPPED ($version not on crates.io)"; return 0
+  fi
+  cksum="$(printf '%s' "$line" | sed -n 's/.*"cksum":"\([0-9a-f]*\)".*/\1/p')"
+  [ -n "$cksum" ] || die "crates.io's index entry for leanto-runtime $version has no checksum"
+  begin "crates.io: check $file against the release's SHA256SUMS and the index's checksum"
+  crates_sha_check "$file" "$dlbase/$file"
+  if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$d/crates-$file" | awk '{ print $1 }')"
+  else got="$(shasum -a 256 "$d/crates-$file" | awk '{ print $1 }')"; fi
+  [ "$got" = "$cksum" ] \
+    || die "crates.io's $file hashes to $got, but its index entry says $cksum"
+  begin "crates.io: cargo project pinning leanto-runtime =$version, and run it"
+  local ident="$(echo "$version" | tr . _)"
+  app="$d/crates-app"
+  mkdir -p "$app/src"
+  printf '[package]\nname = "verify-crates"\nversion = "0.1.0"\nedition = "2021"\npublish = false\n\n[dependencies]\nleanto-runtime = { version = "=%s", default-features = false, features = ["bigint"] }\n' "$version" \
+    > "$app/Cargo.toml"
+  printf 'fn main() {\n    println!("{}", leanto_runtime::VERSION);\n    let _ = leanto_runtime::VERSION_%s;\n}\n' "$ident" > "$app/src/main.rs"
+  if [ -n "${LEANTO_CRATES_INDEX:-}" ]; then
+    # a stub index: cargo installs the downloaded .crate through a path
+    # override of the pin ([patch.crates-io]); its other dependencies still
+    # resolve from the local registry cache, offline. (A directory source
+    # would replace the registry whole, num-* included.)
+    vendor="$d/crates-vendor"
+    mkdir -p "$vendor"
+    tar -xzf "$d/crates-$file" -C "$vendor"
+    printf '\n[patch.crates-io]\nleanto-runtime = { path = "%s" }\n' "$vendor/leanto-runtime-$version" \
+      >> "$app/Cargo.toml"
+    got="$(cd "$app" && cargo run -q --offline)"
+  else
+    got="$(cd "$app" && cargo run -q)"
+  fi
+  want "$got" "leanto-runtime from crates.io"
+  crates_note="$got from crates.io (leanto-runtime $version)"
+}
+# END crates
 
 lang_rb() {
   need ruby bundle gem git

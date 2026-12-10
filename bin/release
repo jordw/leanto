@@ -8,9 +8,11 @@
 # (runtime/ts/pack.sh; the release workflow publishes it to npm).
 # and the Python runtime as the PyPI package leanto-runtime (runtime/py/pack.sh):
 # dist/leanto_runtime-<version>.tar.gz and dist/leanto_runtime-<version>-py3-none-any.whl
-# (the release workflow publishes them to PyPI, once that is enabled), and the
+# (the release workflow publishes them to PyPI, once that is enabled), the
 # Ruby runtime as the RubyGems package leanto-runtime (runtime/rb/pack.sh):
-# dist/leanto-runtime-<version>.gem (published to RubyGems, once enabled).
+# dist/leanto-runtime-<version>.gem (published to RubyGems, once enabled), and
+# the Rust runtime as the crates.io package leanto-runtime (cargo package):
+# dist/leanto-runtime-<version>.crate (published to crates.io, once enabled).
 # The tarball holds bin/leanto (statically linked: libc only), the runtimes
 # (embedded in it), LICENSE, lean-toolchain and README.txt. It does not hold
 # the Lean toolchain: the binary reads Init/Std/Lean from it (the host
@@ -53,6 +55,15 @@ if ! $native; then
   [ "$rubygems_gem" = "/work/dist/leanto-runtime-$version.gem" ] || {
     echo "runtime/rb/pack.sh wrote $rubygems_gem, expected dist/leanto-runtime-$version.gem" >&2; exit 1; }
   echo "dist/leanto-runtime-$version.gem"
+  # the crates.io package: the .crate cargo package writes (it verifies by
+  # building, needs the num-* crates, so no --offline here; the release
+  # workflow's linux job has network)
+  run cargo package --allow-dirty --exclude-lockfile \
+    --target-dir "$here/.lake/crate-package" --manifest-path "$here/runtime/rs/Cargo.toml" >/dev/null
+  crate=".lake/crate-package/package/leanto-runtime-$version.crate"
+  [ -f "$crate" ] || { echo "cargo package wrote no $crate" >&2; exit 1; }
+  cp "$crate" dist/
+  echo "dist/leanto-runtime-$version.crate"
 fi
 os="$(run uname -s | tr '[:upper:]' '[:lower:]')"
 arch="$(run uname -m)"
