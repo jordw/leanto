@@ -16,7 +16,7 @@ td.res { white-space: nowrap; }
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/Money.lean</span></span>
     <h1>Money Format</h1>
-    <p class="lede">Prices in cents, formatted as <code>-$1,234.56</code> and parsed back. The parser accepts exactly what the formatter writes (with or without the thousands separators) and rejects everything else, and that is proved in Lean. Both directions on this page run the TypeScript leanto generated, with arbitrary-precision integers: try an amount past 2⁵³.</p>
+    <p class="lede">Prices in cents, formatted as <code>-$1,234.56</code> and parsed back. The parser accepts exactly what the formatter writes, with or without the thousands separators, and rejects everything else; that is proved in Lean. The generated code uses arbitrary-precision integers, so try an amount past 2⁵³.</p>
   </header>
 
   <div class="grid2">
@@ -54,7 +54,7 @@ td.res { white-space: nowrap; }
       <button id="fuzz" class="primary">Check 10,000 random amounts</button>
       <span class="mono" id="fuzzOut"></span>
     </div>
-    <p class="note">For each random amount <code>x</code> (from cents to 30 digits, either sign), the page calls the generated <code>format</code>, then the generated <code>parse</code>, and checks it gets <code>x</code> back. The proof says it always will; this is that claim, checked on code that was never written by hand.</p>
+    <p class="note">For each random amount <code>x</code> (from cents to 30 digits, either sign), the page calls the generated <code>format</code>, then the generated <code>parse</code>, and checks it gets <code>x</code> back. The proof says it always will.</p>
     <div class="fuzzlog" id="fuzzLog"></div>
   </section>
 

@@ -1,4 +1,4 @@
-<title>Raft Cluster Console</title>
+<title>Raft Cluster Console · leanto</title>
 <style>
 /* Layout: an operator's console. The ring is the instrument; panels beside it
    read out what the generated code decided. Shared look: demo/common.css;
@@ -82,7 +82,7 @@ td button { padding: 2px 8px; font-size: 12px; }
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/Raft.lean</span></span>
     <h1>Raft Cluster Console</h1>
-    <p class="lede">Five Raft nodes running the TypeScript that leanto generated from a Lean model. Every protocol decision on this page (votes, elections, log replication, commit) and every safety check is generated code. The page itself only schedules events and draws. Click a node to time it out, crash it or move it across a partition; deliver or drop packets by hand.</p>
+    <p class="lede">Five Raft nodes. Votes, elections, log replication, commits and the safety checks all run in the generated code; the page schedules events and draws. Click a node to time it out, crash it or move it across a partition; deliver or drop packets by hand.</p>
   </header>
 
   <div id="banner" class="banner" hidden></div>
@@ -159,8 +159,8 @@ td button { padding: 2px 8px; font-size: 12px; }
   </div>
 
   <footer class="foot">
-    <span>Auto-play runs <code>Cluster.tick</code>, the seeded scheduler from the same Lean file, so a seed replays the same run. Manual actions step off that schedule. The scheduler and protocol are checked in CI against 180 runs computed by Lean itself, in TypeScript, Ruby, Python, Java and Go.</span>
-    <span>Election safety is proved in Lean for this model: in every execution of any cluster, with any loss, duplication or reordering of packets and crash-restarts that keep persistent state, at most one node becomes leader in a term (<code>Examples.Raft.electionSafety</code>, no <code>sorry</code>). The other three checks above are runtime checks over each run. (Paxos agreement, in the same repo, is also proved.)</span>
+    <span>Auto-play runs <code>Cluster.tick</code>, the seeded scheduler from the same Lean file, so a seed replays the same run. Manual actions step off that schedule. The scheduler and protocol are checked in CI against 180 runs computed by Lean, in all six languages.</span>
+    <span>Election safety is proved in Lean for this model: in every execution of any cluster, with any loss, duplication or reordering of packets and crash-restarts that keep persistent state, at most one node becomes leader in a term (<code>Examples.Raft.electionSafety</code>, no <code>sorry</code>). The other three checks above are runtime checks over each run.</span>
   </footer>
 </div>
 

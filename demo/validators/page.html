@@ -20,7 +20,7 @@
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/Validators.lean</span></span>
     <h1>Check Digits: Luhn and IBAN</h1>
-    <p class="lede">Card numbers carry a Luhn check digit; bank account numbers (IBANs) carry two mod-97 check digits. Both are written once in Lean, with proofs that the check digits they compute always validate and that Luhn catches every single mistyped digit. This page runs the TypeScript leanto generated from that Lean.</p>
+    <p class="lede">Card numbers carry a Luhn check digit; bank account numbers (IBANs) carry two mod-97 check digits. Lean proves that the check digits it computes always validate, and that Luhn catches every single mistyped digit.</p>
   </header>
 
   <div class="grid2">
@@ -69,7 +69,7 @@
       <li><span class="tick"></span><span>Luhn detects every single-character substitution: changing one character of a valid number to anything else makes it invalid.<span class="stmt">∀ (pre post : List Char) (a b : Char), a ≠ b → luhnValid (String.ofList (pre ++ a :: post)) = true → luhnValid (String.ofList (pre ++ b :: post)) = false</span></span></li>
       <li><span class="tick"></span><span>A country code, its check digits and a BBAN of 1 to 30 digits and capitals always form a valid IBAN.<span class="stmt">∀ (c1 c2 : Char) (bban : String), c1.isUpper = true → c2.isUpper = true → bban.toList ≠ [] → bban.length ≤ 30 → (∀ c ∈ bban.toList, c.isDigit = true ∨ c.isUpper = true) → ibanValid (String.ofList [c1, c2] ++ ibanCheckDigits (String.ofList [c1, c2]) bban ++ bban) = true</span></span></li>
     </ul>
-    <p class="note">Note what is <em>not</em> claimed: Luhn does not catch every swap of neighbouring digits (<code>09</code> ↔ <code>90</code> slips through). "Swap two neighbours" above shows both outcomes.</p>
+    <p class="note">Not proved, because it isn't true: Luhn does not catch every swap of neighbouring digits (<code>09</code> ↔ <code>90</code> slips through). "Swap two neighbours" above shows both outcomes.</p>
   </section>
 
   <section class="panel" aria-label="Source">

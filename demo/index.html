@@ -26,9 +26,8 @@
 <div class="wrap">
   <!--NAV-->
   <section class="hero">
-    <span class="label">leanto · Lean to TypeScript, Ruby, Python, Java, Go and Rust</span>
-    <h1>Write the rules your app depends on once, in Lean. Prove they are right. Use them from your app's language.</h1>
-    <p class="lede"><a href="https://lean-lang.org">Lean</a> is a programming language that can also check proofs: you can write a billing rule, state that a refund never exceeds what was paid, and have Lean verify it for every possible input. leanto turns that Lean into ordinary, readable TypeScript, Ruby, Python, Java, Go or Rust that behaves exactly like the Lean. Your app calls it like any other function; nothing from Lean ships with it.</p>
+    <h1>Write a rule once in Lean, prove it, and call it from TypeScript, Ruby, Python, Java, Go or Rust.</h1>
+    <p class="lede"><a href="https://lean-lang.org">Lean</a> is a programming language with a built-in proof checker: you can write a billing rule, state that a refund never exceeds what was paid, and have Lean check that for every input. leanto translates the Lean into readable code that gives the same results. Your app calls it like any other function, and Lean isn't needed at runtime.</p>
     <div class="example">
       <div>
         <span class="label">You write Lean</span>
@@ -58,7 +57,7 @@ export function subtotal(items: readonly LineItem[]): bigint {
   </section>
   <section class="hero">
     <h2>The demos</h2>
-    <p class="lede">Every page below runs TypeScript that leanto generated from a Lean file, unedited. The page only draws and takes your input; every decision, hash, parse and protocol step is generated code. The Lean also carries proofs of the properties listed on each page, and the same Lean generates Ruby, Python, Java, Go and Rust that CI checks give the same answers.</p>
+    <p class="lede">Each page runs TypeScript that leanto generated from a Lean file, unedited. The page draws and takes your input; every decision, hash, parse and protocol step is generated code. Each card lists what is proved about the Lean. CI checks that the Ruby, Python, Java, Go and Rust generated from the same files give the same answers.</p>
     <div class="pipeline" aria-label="How it works"><span>Examples/*.lean</span>→<span>leanto gen --to ts</span>→<span>tests/ts/gen/Examples/*.ts</span>→<span>this page</span></div>
   </section>
 
@@ -67,7 +66,7 @@ export function subtotal(items: readonly LineItem[]): bigint {
       <div style="display:grid; gap:8px">
         <span class="src">apps/billing/ · a realistic app</span>
         <h2>Billing portal</h2>
-        <p>Subscription billing as a real app would have it: plans and seats, mid-cycle upgrades and downgrades with proration, coupons, sales tax, account credit, refunds, and retries of failed payments. Preview a plan change, let a card decline, refund an invoice. Every rule is generated code, also used from TypeScript and Ruby host code in the repo.</p>
+        <p>Subscription billing: plans and seats, mid-cycle upgrades and downgrades with proration, coupons, sales tax, account credit, refunds, and retries of failed payments. Preview a plan change, let a card decline, refund an invoice. The repo also has TypeScript and Ruby host code that uses it.</p>
       </div>
       <div style="display:grid; gap:8px; align-content:start">
         <span class="claim"><span class="tick"></span><span>Proved: refunds never exceed payments, account credit is conserved, prorations never exceed the full price, dunning always ends.</span></span>
@@ -78,7 +77,7 @@ export function subtotal(items: readonly LineItem[]): bigint {
       <div style="display:grid; gap:8px">
         <span class="src">Examples/Raft.lean</span>
         <h2>Raft Cluster Console</h2>
-        <p>Five Raft nodes on a ring with packets in flight. Crash nodes, partition the network, drop or deliver packets by hand, and watch elections, replication and commits happen in generated code.</p>
+        <p>Five Raft nodes on a ring with packets in flight. Crash nodes, partition the network, and drop or deliver packets by hand to see elections, replication and commits.</p>
       </div>
       <div style="display:grid; gap:8px; align-content:start">
         <span class="claim"><span class="tick"></span><span>Proved: at most one leader per term, in every execution, under any loss, duplication, reordering and crash-restarts.</span></span>
@@ -100,7 +99,7 @@ export function subtotal(items: readonly LineItem[]): bigint {
     <a class="card" href="flags.html">
       <span class="src">Examples/FeatureFlags.lean</span>
       <h2>Rollout Buckets</h2>
-      <p>Percentage rollouts by FNV-1a hashing: drag the percentage and watch users join.</p>
+      <p>Percentage rollouts by FNV-1a hashing. Drag the percentage to see which users are admitted.</p>
       <span class="claim"><span class="tick"></span><span>Proved: raising the percentage only ever adds users.</span></span>
     </a>
     <a class="card" href="money.html">
@@ -112,7 +111,7 @@ export function subtotal(items: readonly LineItem[]): bigint {
     <a class="card" href="validators.html">
       <span class="src">Examples/Validators.lean</span>
       <h2>Luhn &amp; IBAN</h2>
-      <p>Check digits for card numbers and bank accounts. Mistype a digit and watch Luhn catch it.</p>
+      <p>Check digits for card numbers and bank accounts. Mistype a digit to see Luhn catch it.</p>
       <span class="claim"><span class="tick"></span><span>Proved: Luhn detects every single-digit substitution; computed check digits always validate.</span></span>
     </a>
     <a class="card" href="semver.html">
@@ -124,6 +123,6 @@ export function subtotal(items: readonly LineItem[]): bigint {
   </div>
 
   <footer class="foot">
-    <span>leanto is a code generator for <a href="https://lean-lang.org">Lean 4</a>: write the logic in Lean, prove what matters, and ship it as readable code in your app's language with no runtime dependency on Lean. Source, docs and the full test suite: <a href="https://github.com/jordw/leanto">github.com/jordw/leanto</a>.</span>
+    <span>Source, docs and tests: <a href="https://github.com/jordw/leanto">github.com/jordw/leanto</a>.</span>
   </footer>
 </div>

@@ -40,7 +40,7 @@ input#seed { width: 9ch; }
   <header>
     <span class="label">leanto demo · generated from <span class="mono">Examples/Paxos.lean</span></span>
     <h1>Paxos Cluster Console</h1>
-    <p class="lede">Single-decree Paxos, five nodes each proposing its own value. Every protocol decision on this page (promises, nacks, which value a proposer must adopt, when a value is chosen) and the agreement check are the TypeScript leanto generated from the Lean model. The page only schedules events and draws. Deliver, duplicate or drop any packet, or time a node out to start a competing round: agreement is proved to hold whatever you do.</p>
+    <p class="lede">Single-decree Paxos with five nodes, each proposing its own value. Promises, nacks, which value a proposer must adopt, when a value is chosen, and the agreement check all run in the generated code; the page schedules events and draws. Deliver, duplicate or drop any packet, or time a node out to start a competing round: agreement is proved to hold whatever you do.</p>
   </header>
 
   <div id="banner" class="banner" hidden></div>
