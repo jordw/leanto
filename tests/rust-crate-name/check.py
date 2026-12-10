@@ -96,10 +96,12 @@ proposal = read("proposals/pypi-package.md")
 if "matches the Rust crate `leanto-rt`" in proposal:
     problems.append("proposals/pypi-package.md: still says the Rust crate is leanto-rt")
 
-# generated Rust trees, when present (bin/gen writes them; they are not
-# committed): Cargo.toml files and .rs sources
+# generated Rust trees, when present (the build lane writes them just before
+# this step; they are not committed): Cargo.toml files and .rs sources.
+# apps/*/gen/rs are NOT scanned: the apps lane writes them after this step,
+# so on a machine that has run an older version they are stale leftovers, not
+# the generator's current output (tests/rs/gen covers the same rt.rs text).
 gen_roots = [ROOT / "tests/rs/gen", ROOT / "tests/rs/apigen"]
-gen_roots += sorted(ROOT.glob("apps/*/gen/rs"))
 for root in gen_roots:
     if not root.exists():
         continue
