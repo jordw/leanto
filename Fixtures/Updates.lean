@@ -4,7 +4,7 @@ import Leanto
 maps and lists in place (Rust's copy-on-write collections) rather than copy
 them on every step, and `acc ++ [x]`, which must use the host's append
 instead of Lean's `List.appendTR`. tests/rs/tests/updates.rs and
-tests/ts/updates.test.ts time them; docs/findings.md has measurements in
+tests/ts/updates.test.ts time them; docs/archive/findings-2026-11-27_2026-12-06.md has measurements in
 every language. -/
 
 namespace Fixtures.Updates

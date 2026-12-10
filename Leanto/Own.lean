@@ -7,7 +7,7 @@ import Leanto.InPlace
 Lean updates an array in place when nothing else holds it; a host array has
 no reference count, so `{ s with log := s.log.push e }` copies `s.log`, and
 a state machine that threads its state through a step function is quadratic
-(docs/findings.md). This pass decides statically which arrays the generated
+(docs/archive/findings-2026-11-27_2026-12-06.md). This pass decides statically which arrays the generated
 code may update in place, for TypeScript, Ruby, Java, Go and Python (Rust
 counts references itself). It replaces the loop and
 fold rules for arrays that Leanto/InPlace.lean had (that file keeps lists

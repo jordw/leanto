@@ -168,7 +168,7 @@ restart loses no persistent write that a packet already depended on.
 /-- The faults `f` allows, by name. -/
 @[leanto] def Faults.names (f : Faults) : List String :=
   -- not `(Fault.all.filter f.allows).map Fault.name`: pyright widens the
-  -- filtered enum to `str` in the generated Python (docs/findings.md 2026-12-04)
+  -- filtered enum to `str` in the generated Python (docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04)
   Fault.all.filterMap fun k => if f.allows k then some k.name else Option.none
 
 /-! ## Persistent state -/
@@ -197,7 +197,7 @@ theorem recover_persistent (n : Node) : Node.recover n.id n.peers n.persistent =
 @[leanto] inductive HostEvent where
   /-- Node `node`'s `step` returned: its persistent state is now `state`, it
   is leader or not, has committed `commit` entries, and returned the packets
-  `outbox`. (Not `out`: the Rust codec's buffer has that name, docs/findings.md
+  `outbox`. (Not `out`: the Rust codec's buffer has that name, docs/archive/findings-2026-11-27_2026-12-06.md
   2026-12-04.) -/
   | stepped (node : NodeId) (state : Persistent) (leader : Bool) (commit : Nat) (outbox : List Packet)
   /-- The host's storage wrote `state` for `node`. -/
@@ -285,7 +285,7 @@ def showPacket (p : Packet) : String :=
 
 /-- Remove the first occurrence of `p`; `none` if there is none. (Not a
 recursion through `Option.map`: the TypeScript backend leaves its temporary
-untyped, docs/findings.md 2026-12-04.) -/
+untyped, docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04.) -/
 def takeOne (p : Packet) (l : List Packet) : Option (List Packet) :=
   if l.contains p then some (l.erase p) else none
 
@@ -305,7 +305,7 @@ def Audit.onStepped (a : Audit) (i : NodeId) (st : Persistent) (leader : Bool) (
 
 def Audit.onSent (a : Audit) (id : Nat) (i : NodeId) (p : Packet) : Audit :=
   -- `decide`, not `!=`: a shared Nat `BEq` instance would reach the map
-  -- insertions below un-erased (docs/findings.md 2026-12-04)
+  -- insertions below un-erased (docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04)
   let a := if decide (id ≠ a.sentCount) then a.commit .forgery s!"transmission {id} out of sequence (expected {a.sentCount})"
     else a
   let a := match takeOne p (a.unsent.getD i []) with
@@ -353,7 +353,7 @@ def Audit.onRestarted (a : Audit) (i : NodeId) (st : Persistent) : Audit :=
   let a :=
     if lost.isEmpty then a
     -- `p.1`, not `fun (k, _)`: the TypeScript backend would declare the
-    -- unused half (docs/findings.md 2026-12-04)
+    -- unused half (docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04)
     else if !(lost.all fun p => a.declared.allows p.1) && st == prev && a.declared.sendBeforeSync then
       a.commit .sendBeforeSync s!"n{i} restarted as it was before its last step"
     else lost.foldl (fun a (k, d) => a.commit k d) a

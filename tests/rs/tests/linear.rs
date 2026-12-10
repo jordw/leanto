@@ -1,5 +1,5 @@
 //! `rt::List` is copy-on-write: a list that reaches an update by moves alone
-//! is updated in place, the way Lean reuses an unshared array (docs/findings.md
+//! is updated in place, the way Lean reuses an unshared array (docs/archive/findings-2026-11-27_2026-12-06.md
 //! "Accumulators are O(n²) on immutable arrays", fixed for this backend).
 
 use std::time::{Duration, Instant};

@@ -6,7 +6,7 @@ import Leanto.IR
 Lean runs deep recursion fine; the hosts do not: Python stops at about a
 thousand frames, JavaScript at about ten thousand. A function that recurses
 once per list element (`luhnSum (d :: ds) = d + luhnSum ds`, `x :: f xs`)
-crashed the generated code on inputs Lean handles (findings.md, "Deep
+crashed the generated code on inputs Lean handles (docs/archive/findings-2026-11-27_2026-12-06.md, "Deep
 recursion"). Self tail calls are already loops; this pass turns the other
 self calls into a loop with explicit stacks, so the depth of the recursion
 costs heap, not host stack.

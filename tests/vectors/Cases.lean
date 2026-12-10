@@ -3,7 +3,7 @@ import Fixtures.Cases
 /-! Conformance vectors for `Fixtures.Cases`: `{which, arg, result}` with
 Lean's own result. The deep recursions run 20,000 deep (twice JavaScript's
 call stack, twenty times Python's); not deeper, because building a list one
-`::` at a time is quadratic on the hosts' arrays (findings.md). -/
+`::` at a time is quadratic on the hosts' arrays (docs/archive/findings-2026-11-27_2026-12-06.md). -/
 
 open Lean Fixtures.Cases
 

@@ -5,7 +5,7 @@ import Fixtures.JavaNames.Types
 /-! Constructors, enum constants and fields named like the JDK, runtime and
 module types generated Java uses: in Java they are records nested in a
 sealed interface, enum constants and record components, which hide a type
-of the same simple name inside that body (docs/findings.md, 2026-12-05). -/
+of the same simple name inside that body (docs/archive/findings-2026-11-27_2026-12-06.md, 2026-12-05). -/
 
 open Leanto
 

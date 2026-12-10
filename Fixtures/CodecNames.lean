@@ -4,7 +4,7 @@ import Leanto
 encoder's buffer, and `v`, `j`, `o`, `path`, `e_a`; then the names the Rust
 encoder binds fields to, `f0`, `f1`): before 2026-12-05 a constructor field
 `out` shadowed the Rust encoder's buffer, which did not compile
-(docs/findings.md). Every language generates and compiles these codecs;
+(docs/archive/findings-2026-11-27_2026-12-06.md). Every language generates and compiles these codecs;
 tests/vectors/CodecNames.lean has Lean's encoding of `samples`. -/
 
 namespace Fixtures.CodecNames

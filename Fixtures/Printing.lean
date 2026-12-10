@@ -2,7 +2,7 @@ import Leanto
 import Std.Data.HashMap
 
 /-! TypeScript printer edge cases, each once a tsc or syntax error (TS audit
-follow-ups, docs/findings.md 2026-12-05). `Fixtures.Cases.run` replays them
+follow-ups, docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-05). `Fixtures.Cases.run` replays them
 as `print.*` in every language. -/
 
 namespace Fixtures.Printing

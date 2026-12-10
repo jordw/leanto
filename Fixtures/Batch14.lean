@@ -9,7 +9,7 @@ translate or to compile in some language:
 * a lambda in an array literal (`#[fun _ => 100]`; pyright strict);
 * a recursion through `Option.map` (`(takeOne p qs).map (q :: ·)`; TS7022 on
   its loop temporary) and the unused half of `fun (k, _)` (TS6133)
-  (docs/findings.md 2026-12-04, RaftKit);
+  (docs/archive/findings-2026-11-27_2026-12-06.md 2026-12-04, RaftKit);
 * a constructor field named `out` (Rust's encoder buffer) and a constructor
   named like a type it holds (`Response.payment (payment : Option Payment)`;
   Java's nested record shadowed `Payment`);

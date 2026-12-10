@@ -5,7 +5,7 @@ import Leanto.Unrecurse
 
 `Unrecurse` makes a loop of a function that calls itself once per step.
 Two other shapes still used the host's call stack, so a deep input crashed
-the generated code where Lean runs it (findings.md, "Tree and mutual
+the generated code where Lean runs it (docs/archive/findings-2026-11-27_2026-12-06.md, "Tree and mutual
 recursion"):
 
 - **tree recursion**: two recursive calls on one path (`l.size + r.size`,
