@@ -62,6 +62,10 @@ fi
 for d in "$S/gen/borrow_val" "$S/gen/borrow_ref"; do
   (cd "$d" && cargo clippy -q --offline -- -D warnings) || { echo "rust: generated crate under $d fails clippy"; exit 1; }
 done
+# Fixtures.ApiNameClash (--json api): T beside T_api must compile, not just
+# have distinct codec names (the build lane greps those; cargo is the arbiter
+# for the whole generated crate)
+(cd "$S/gen/apinameclash" && cargo clippy -q --offline -- -D warnings) || { echo "rust: generated crate under $S/gen/apinameclash fails clippy"; exit 1; }
 # the Float/IntN examples (Examples/Money.lean, Examples/Validators.lean)
 # compile and lint clean under both ABIs too: by-value (money_val,
 # validators_val) and --borrow-params (money_ref, validators_ref)

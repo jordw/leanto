@@ -83,7 +83,9 @@ since parsers differ:
   reject anything above 2⁵³ − 1 for `Nat53`/`Int53`, as `rt.n53Codec` does).
 - **Duplicate keys** in an object (a structure or a string-keyed map): the
   last one wins, as `JSON.parse` does and as Python, Go and serde already
-  do; Java's and Ruby's parsers are configured to match.
+  do; Java's parser is configured to match, and Ruby's is passed
+  `allow_duplicate_key: true` (the json gem warns on a repeated key from
+  2.13 and refuses it in 3.0 unless told to keep the last value).
 - **Unknown fields** are treated as the canonical decoders treat them.
 
 ## Trade-offs
