@@ -1513,10 +1513,10 @@ added along the way and are at the same level as the first three.
 |---|---|
 | M0 frontend + Core IR | **done** (2026-11-27) |
 | M1 types + JSON codecs | **done** in all six languages (codecs checked against Lean's `Leanto.EncodeJson`, §3.5) |
-| M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). **Not done**: `leanto vectors` (vectors from random inputs per exported function) |
+| M2 pure functions + conformance | **mostly done**: pure functions, runtimes for §3.4, Lean-computed vectors (Paxos, Raft, Semantics) replayed in all six languages, differential corpus (VERINA). `leanto vectors` (vectors from random inputs per exported function): the first slice exists (2026-12-10: TypeScript replay; `Examples.Cart` end to end; unsupported types refused; see [proposals/vectors.md](proposals/vectors.md) for the plan) |
 | M3 `Except`/`Id` do-blocks | **done, first cut**: `let mut`, `for`, early `return`, `Except` lowered to loops/results (archive/findings-2026-11-27_2026-12-06.md, "Do-blocks") |
 | M4 `Step` workflows | **done** (2026-12-04): `Leanto.Step`/`Workflow` as a state machine (§3.7), apps/refund run end to end by TS, Ruby and Python hosts, trace vectors computed by Lean |
-| M5 the agent loop | **mostly done**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); `leanto replay`, generated TS trace recorders, the `CLAUDE.md` snippet (docs/agents.md) done (2026-12-04); **not done**: adapters, schema check against `db/schema.rb`, the typed/tested/proven tiers beyond "proved / tested only" |
+| M5 the agent loop | **mostly done**: elaboration-time `@[leanto]` checks, Specs↔Proofs pairing (`leanto check`, also run by `lake build` in Proofs/Axioms.lean), PR summaries (`leanto summary`) done (2026-11-29); `leanto replay`, generated trace recorders (all six backends, 2026-12-10; TypeScript first, 2026-12-04), the `CLAUDE.md` snippet (docs/agents.md) done (2026-12-04); **not done**: adapters, schema check against `db/schema.rb`, the typed/tested/proven tiers beyond "proved / tested only" |
 | (new) explorer | **done**: `leanto explore` on a user's own `@[leanto_explore]` models (2026-12-04), Paxos and Raft models, mutants, a host project's model in tests/host |
 | (new) assumption kits | **prototype** (2026-12-04): Raft only (§3.8) |
 
@@ -1580,9 +1580,10 @@ runs) replayed by the generated TS, Ruby and Python, which also check that
 the TS recorder writes Lean's trace text exactly. Java, Go and Rust
 generate too and pass the same checks (2026-12-09: apps/refund/check/java,
 go, rs): each feeds Lean's responses to the generated `start`/`resume` and
-writes the trace, which must equal Lean's trace text byte for byte. Only
-TypeScript generates a trace recorder; the others record with their
-generated codecs (docs/workflows.md). The two backend bugs recorded on
+writes the trace, which must equal Lean's trace text byte for byte. Every
+backend now generates a workflow trace recorder (2026-12-10; until then
+only TypeScript did, and the others recorded with their generated codecs;
+docs/workflows.md, proposals/recorders.md). The two backend bugs recorded on
 2026-12-04 (archive/findings-2026-11-27_2026-12-06.md) no longer reproduce on Refund: Java's nested
 `Response.Payment` clash is fixed (qualified names, 2026-12-06). For Rust,
 the generated Refund `resume` passes `cargo clippy -D warnings`; the exact
@@ -1594,7 +1595,8 @@ was not reproduced on 2026-12-09, so its fix is not confirmed.
 check against `db/schema.rb`, `leanto replay <incident.json>`, PR spec summary,
 a `CLAUDE.md` snippet for host repos.
 
-Status (2026-12-04): `leanto replay` and the TS trace recorders (§3.7), and
+Status (2026-12-04): `leanto replay` and the trace recorders (§3.7; every
+backend since 2026-12-10), and
 the `CLAUDE.md` snippet for host repos ([agents.md](agents.md)). Adapters and
 the schema check are not done.
 
