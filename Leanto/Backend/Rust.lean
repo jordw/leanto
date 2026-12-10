@@ -3375,12 +3375,35 @@ would otherwise rewrite generated code, which `leanto gen` would then
 change back). Stable Rust: `rustfmt` is a `cfg` only rustfmt sets. -/
 def rustfmtSkip : String := "#![cfg_attr(rustfmt, rustfmt::skip)]\n"
 
+/-! ## Workflow trace recorders (docs/workflows.md, proposals/recorders.md) -/
+
+/-- The symbol of the trace recorder of workflow `n` (`workflow_recorder`). -/
+def recorderSym (n : Name) : Name := .str n "«leanto recorder»"
+
+/-- The trace recorder of workflow `f` (`Common.workflows`' types `args`):
+`workflow_recorder()`, a `WorkflowRecorder` over the workflow's `start` and
+`resume` (`workflow()`'s), with the codecs of its input, step and response. -/
+def recorderDecl (f : FnDecl) (args : List Ty) : PM String := do
+  let [i, s, r, p, a] := args | return ""
+  let some name := (← read).symbols[recorderSym f.name]?.map (·.ident) | return ""
+  let recorderT ← useRt "WorkflowRecorder"
+  let step : Ty := .named `Leanto.Step [s, r, a]
+  let wf ← useSymbol f.name
+  let tys := ", ".intercalate [← ty i, ← ty s, ← ty p, ← ty step]
+  return s!"/// A trace recorder of the workflow `{f.name}` (docs/workflows.md): its `start` and\n" ++
+    s!"/// `resume`, recording the trace `leanto replay` reads.\n" ++
+    s!"pub fn {name}() -> {recorderT}<{tys}> \{\n" ++
+    s!"    let w = {wf}();\n" ++
+    s!"    {recorderT}::new({strLit f.name.toString}, w.start, w.resume, {← codecOf [] true i}, {← codecOf [] true step}, {← codecOf [] true p})\n" ++
+    "}\n"
+
 def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let cs ← (m.types.filter ((← read).codable.contains ·.name)).mapM codecDecl
     let fs ← m.fns.mapM fnDecl
-    return "\n".intercalate (ts ++ cs ++ fs)
+    let rs ← (Common.workflows m (← read).codable.contains).mapM fun (f, args) => recorderDecl f args
+    return "\n".intercalate (ts ++ cs ++ fs ++ rs)
   let (body, st) := (body.run ctx).run {}
   let rtNames := sortStrs (st.rtNames.toList.filter (· != "self"))
   let rtItems := (if st.rtNames.contains "self" then ["self"] else []) ++ rtNames
@@ -3508,6 +3531,14 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow
       if codable.contains d.name && !tys.all (codableTy codable.contains) then
         codable := codable.erase d.name
         changed := true
+  -- the trace recorder of each workflow (Common.workflows): `workflow_recorder`, a `_` added while the module has the name
+  let cdb := codable
+  for m in mods do
+    for (f, _) in Common.workflows m cdb.contains do
+      let mut id := ((symbols[f.name]?.map (·.ident)).getD "workflow") ++ "_recorder"
+      while symbols.fold (init := false) (fun b _ sym => b || (sym.module == m.name && sym.ident == id)) do
+        id := id ++ "_"
+      symbols := symbols.insert (recorderSym f.name) { module := m.name, ident := id, isType := false }
   let statics := staticFns (mods.toList.flatMap (·.fns))
   -- the parameters and bodies as `fnDecl` prints them
   -- public (`@[leanto]`) functions too: a host passes `&str` (or `&String`)
