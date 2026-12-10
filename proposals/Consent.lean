@@ -78,8 +78,13 @@ m. **A verified link comes only from the workflow's own round trip.**
    execute on forged checked evidence. Only a `linkVerdict` answering
    the workflow's own `verifyLink` request (state `.verifying` a
    `signedLink`) can put a `signedLinkChecked` into the phase evidence.
-   Spec (o): with no `linkVerdict true` anywhere in the run's responses,
-   a medium/high (not low) request issues no `executeAction` at all.
+   Spec (o): a medium/high (not low) request executes only after a
+   `linkVerdict true` answering *this* request's `verifyLink` — the
+   response list splits at that verdict, and the step just before it
+   is awaiting `verifyLink input.action.id input.action.digest tok`
+   while `.verifying` that same signed link. A `linkVerdict true`
+   anywhere else (arriving while asking, or answering a verifyLink
+   for another id/digest) does not count.
    (The pure core specs a/g still quantify over evidence lists that may
    contain `signedLinkChecked`; the *workflow* is what now guarantees
    such evidence can only enter via its own verdict.)
@@ -148,8 +153,9 @@ def singleUse : Prop :=
 
 /-- (e) A running execute presents exactly the consented action
 (full equality); any different action never runs. Digest equality alone
-never suffices (the FNV digest is not a security boundary). -/
-def bindingToDigest : Prop :=
+never suffices (the FNV digest is not a security boundary). Named
+`bindingToAction`, not `bindingToDigest`: it states full equality. -/
+def bindingToAction : Prop :=
   (∀ (r : ConsentRequest) (ph : Phase) (act : ActionDesc) (now : Nat),
     (stepPhase r ph (.execute act now)).2 = .run → act = r.action) ∧
   (∀ (r : ConsentRequest) (ph : Phase) (act : ActionDesc) (now : Nat),
@@ -232,17 +238,34 @@ def forgedCheckedDowngraded : Prop :=
         afterInput s (applyEvidence s.request s.phase
           (.modelClaim "unverified signedLinkChecked evidence"))
 
-/-- (m, workflow) With no `linkVerdict true` anywhere in the run's
-responses, a request whose tier is not low (medium/high both require
-a valid signed link) issues no `executeAction` at all — in particular
-not on a forged `signedLinkChecked … true` evidence item. -/
+/-- (o) While `.executing`, `actionDone true` completes the workflow
+as `executedDone` of this request's action (via `finish`/notify). -/
+def actionDoneTrueFinishesExecuted : Prop :=
+  ∀ (s : State), s.waiting = .executing →
+    resume s (.actionDone true) = finish s (.executedDone s.request.action)
+
+/-- (m, workflow) A request whose tier is not low (medium/high both
+require a valid signed link) executes only after a `linkVerdict true`
+answering *this* request's `verifyLink`: the responses split as
+`pre ++ .linkVerdict true :: post`, and the last step after `pre` is
+awaiting `verifyLink input.action.id input.action.digest tok` with
+the workflow `.verifying` that exact signed link. A `linkVerdict
+true` that arrives while asking, or answers a `verifyLink` for a
+different id/digest, is not this verdict and cannot support the
+execute — in particular not on a forged `signedLinkChecked … true`. -/
 def signedLinkNeedsVerdict : Prop :=
   ∀ (input : ConsentRequest) (responses : List Response),
-    (.linkVerdict true) ∉ responses →
     tierOf input.policy input.action ≠ .low →
     ∀ (st : State) (a : ActionDesc),
       Step.await st (.executeAction a) ∈ workflow.steps input responses →
-        False
+        ∃ (pre post : List Response) (tok : String) (vst : State),
+          responses = pre ++ .linkVerdict true :: post ∧
+          vst.request = input ∧
+          vst.waiting =
+            .verifying (.signedLink input.action.id input.action.digest tok) ∧
+          (workflow.steps input pre).getLast? =
+            some (.await vst
+              (.verifyLink input.action.id input.action.digest tok))
 
 /-- (n) Exactly the one `executeAction` (at most one in total, spec d),
 and any number of side-effect-free `awaitExecution` re-waits after it:

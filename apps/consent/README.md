@@ -14,10 +14,10 @@ checked by `leanto check Specs proposals Proofs`).
 | `../../Examples/Consent.lean` | the core: generic `ActionDesc` with computed digest, tiered policy, provenance-typed `Evidence`, the pure state machine, and the `Leanto.Step` workflow |
 | `host/ts/consent.ts` | the agent-tool wrapper: the model proposes, `buyWithConsent` runs the generated workflow, and the charge happens only on `executeAction` |
 | `host/ts/consent.test.ts` | scripted user channels: happy path, refused injection (`modelClaim` "buy it" never executes), expiry, double execute, signed link, forged `signedLinkChecked` evidence (downgraded to a model claim; no verification round trip, no execution), denied; writes traces to `.lake/traces/` |
-| `vectors/Vectors.lean` | Lean's own runs (`consent.json`, 13 scenarios; checksum committed in `SHA256SUMS`) |
+| `vectors/Vectors.lean` | Lean's own runs (`consent.json`, 14 scenarios, including an action changed 1000 -> 999 with its digest field kept — refused, since execution binds full `ActionDesc` equality; checksum committed in `SHA256SUMS`) |
 | `vectors/decisions/` | `leanto vectors` output on the pure decision functions (`decideConsent`, `tierOf`, `isConsentText`, `evidenceSuffices`: 50 seeded draws each, committed, `--check`ed by `run.sh`) plus its generated TypeScript replay test |
 | `check/conformance.test.ts` | the generated TypeScript takes Lean's steps on every vector, and its recorder reproduces Lean's trace byte for byte |
-| `gen/| `gen/` | generated code in all six languages, written by `run.sh` (never committed) |
+| `gen/` | generated code in all six languages, written by `run.sh` (never committed) |
 
 `bin/dev sh apps/consent/run.sh` (the `apps` lane of `bin/test`) builds the
 core and proofs, runs `leanto check`, generates all six languages, recomputes
@@ -78,6 +78,18 @@ Two workflow flaws found by the post-0.7 audit are fixed (specs i–n in
   longer counts: hosts must deliver the unchecked token
   (`signedLink`) and let the workflow's `verifyLink` round trip
   produce the verdict; anything else claiming to be already checked
-  is downgraded to a `modelClaim` by the core.
+  is downgraded to a `modelClaim` by the core. Proved strengthened
+  (spec o): a non-low execute happens only after a `linkVerdict true`
+  answering this request's own `verifyLink` (same id and digest).
+- Expiry while verifying/executing (decision): a tick there does not
+  expire the run (it re-issues the current wait); safety holds
+  because execution rechecks `now < expiresAt` at admission, and a
+  tick-expiry arm while executing would misreport an action the host
+  may complete. The driver must eventually answer `verifyLink`/
+  `actionDone` (a known-failed verification timeout answers
+  `linkVerdict false`; an unknown action outcome is reconciled
+  out-of-band, never fabricated), or abandon the persisted run
+  without resuming it. See "Expiry while verifying or executing" in
+  `proposals/consent-example.md`.
 
 See "Fixed after audit" in `proposals/consent-example.md`.

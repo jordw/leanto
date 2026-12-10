@@ -126,6 +126,27 @@ def forgedState : State := { request := req 10000, phase := .pending [], waiting
      .executeRequested (purch 10000) 2000,
      .tick 20000, .notified]).getLast? == some (.done .expiredDone)
 
+-- (1e) Amount changed 1000 -> 999 with the digest field kept: the
+-- presented action differs from the consented one (full equality), so
+-- it is refused even though its digest string is the consented
+-- action's digest; the consented action then runs. (The same trace is
+-- a vector in apps/consent/vectors/Vectors.lean.)
+def changedAmount : ActionDesc := { purch 1000 with amount := 999 }
+
+#guard changedAmount.digest == (purch 1000).digest
+#guard changedAmount != purch 1000
+#guard (workflow.steps (req 1000)
+    [.evidenceReceived (.userMessage "yes"),
+     .executeRequested changedAmount 2000,
+     .executeRequested (purch 1000) 3000,
+     .actionDone true, .notified]).getLast? ==
+  some (.done (.executedDone (purch 1000)))
+#guard (workflow.requests (req 1000)
+    [.evidenceReceived (.userMessage "yes"),
+     .executeRequested changedAmount 2000,
+     .executeRequested (purch 1000) 3000,
+     .actionDone true, .notified]).countP Request.isExecute == 1
+
 -- (2c) The legitimate round trip still works: a signed link token, a
 -- (spurious tick ignored while verifying), the host's verdict, execute.
 #guard (workflow.steps (req 10000)
