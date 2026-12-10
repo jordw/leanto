@@ -23,12 +23,18 @@ paths() {
   cat <<'EOF'
 tests/ir/Fixtures.json
 tests/ts/gen
+tests/ts/apigen
 tests/rb/gen
+tests/rb/apigen
 tests/py/gen
 tests/py/pyonly
+tests/py/apigen
+tests/go/apigen
 tests/java/gen
+tests/java/apigen
 tests/go/gen
 tests/rs/gen
+tests/rs/apigen
 tests/vectors/*.json
 tests/host/gen
 tests/rb/host/gen

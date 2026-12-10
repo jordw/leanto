@@ -22,6 +22,6 @@ def ts : Lang where
   optionsOk o := (o.tsImports.map TSImports.ImportStyle.ofString?).all Option.isSome
   emit _ o mods := do
     let style := (o.tsImports.bind TSImports.ImportStyle.ofString?).getD .ts
-    return .ok <| TSPackage.apply (o.runtime.getD .file) (TSCodec.generate mods style (!o.noCodecs))
+    return .ok <| TSPackage.apply (o.runtime.getD .file) (TSCodec.generate mods style (!o.noCodecs) o.jsonApi)
 
 end Leanto.Langs

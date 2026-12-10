@@ -54,10 +54,21 @@ def runtimeFiles : List (String × String) := [
   ("leanto/rt/Fn5.java", include_str "../../runtime/java/leanto/rt/Fn5.java"),
   ("leanto/rt/Fn6.java", include_str "../../runtime/java/leanto/rt/Fn6.java")]
 
-/-- The runtime of the JSON codecs (docs/design.md §3.5). -/
-def codecRuntimeFiles : List (String × String) := [
+/-- Where the API JSON helpers begin in `runtime/java/leanto/rt/Codecs.java`:
+they are inside the class, so the canonical text is the text before the marker
+and the class's closing brace (the file's last line). The runtime is embedded
+by `include_str` (compiled in here), which lake does not track: a change to the
+runtime file needs a change to this file to rebuild the backend. -/
+def apiMarker : String := "\n// @api-json:"
+
+/-- The runtime of the JSON codecs (docs/design.md §3.5). With `api` (`--json api`,
+docs/proposals/api-json.md) `Codecs.java` is written whole; otherwise its canonical
+text, so canonical output is unchanged. -/
+def codecRuntimeFiles (api : Bool) : List (String × String) :=
+  let codecs := include_str "../../runtime/java/leanto/rt/Codecs.java"
+  [
   ("leanto/rt/Codec.java", include_str "../../runtime/java/leanto/rt/Codec.java"),
-  ("leanto/rt/Codecs.java", include_str "../../runtime/java/leanto/rt/Codecs.java"),
+  ("leanto/rt/Codecs.java", if api then codecs else ((codecs.splitOn apiMarker).headD codecs) ++ "}\n"),
   ("leanto/rt/DecodeError.java", include_str "../../runtime/java/leanto/rt/DecodeError.java"),
   ("leanto/rt/JsonValue.java", include_str "../../runtime/java/leanto/rt/JsonValue.java"),
   ("leanto/rt/WorkflowRecorder.java", include_str "../../runtime/java/leanto/rt/WorkflowRecorder.java")]
@@ -241,6 +252,12 @@ structure Ctx where
   known : Std.HashMap String Bool := {}
   /-- Types that get a JSON codec (no function inside; codecs on). -/
   codable : Std.HashSet Name := {}
+  /-- `--json api`: the API JSON codecs (`<T>.API_CODEC`, `<T>.apiCodec`) are
+  generated beside the canonical ones (docs/proposals/api-json.md). -/
+  jsonApi : Bool := false
+  /-- Whether the codecs printed now are the API JSON codecs: the API leaves,
+  the string-keyed maps as objects, and the API codecs of named types. -/
+  api : Bool := false
   /-- The trace recorder method of each workflow (`Common.workflows`). -/
   recorders : Std.HashMap Name String := {}
   /-- The module's visibility (`IR.Module.hidden`, `shared`). -/
@@ -1439,8 +1456,27 @@ def typeRef (n : Name) : PM String := do
   | some s => if s.module == ctx.module then return s!"{← classRef s.module}.{s.ident}" else useSymbol n
   | none => useSymbol n
 
-/-- The codec of `t`; `vars` gives the codec parameter of each type variable. -/
-partial def codecOf (vars : List (String × String)) : Ty → PM String
+mutual
+
+/-- The codec of `t`; `vars` gives the codec parameter of each type variable.
+In API mode (docs/proposals/api-json.md) the API leaves, the string-keyed maps
+as objects and the named types' API codecs; the containers over them are the
+canonical ones. -/
+partial def codecOf (vars : List (String × String)) (t : Ty) : PM String := do
+  let cs ← codecsRef
+  if (← read).api then
+    match t with
+    | .uint b => if [8, 16, 32].contains b then return s!"{cs}.apiUint({b})"
+    | .bounded false => return s!"{cs}.API_NAT53"
+    | .bounded true => return s!"{cs}.API_INT53"
+    | .map .string v => if !(v matches .unit) then return s!"{cs}.apiObject({← codecOf vars v})"
+    | .named n [] => return s!"{← typeRef n}.API_CODEC"
+    | .named n as => return s!"{← typeRef n}.apiCodec({", ".intercalate (← as.mapM (codecOf vars))})"
+    | _ => pure ()
+  codecOfCanon vars t
+
+/-- The canonical codec of `t` (`codecOf`'s other cases). -/
+partial def codecOfCanon (vars : List (String × String)) : Ty → PM String
   | .nat => return s!"{← codecsRef}.NAT"
   | .int => return s!"{← codecsRef}.INT"
   | .uint b => return s!"{← codecsRef}.uint({b})"
@@ -1466,6 +1502,8 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
     | some c => return c
     | none => return s!"{← codecsRef}.UNIT"
 
+end
+
 /-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
 size) when it decodes. -/
 partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM String := do
@@ -1477,6 +1515,10 @@ partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM
   | r, t =>
     let rs := match r with | .args rs => rs | _ => []
     let sub (i : Nat) (t : Ty) : PM String := codecOfR vars (rs.getD i .plain) t
+    -- a string-keyed map is an object in the API encoding (a set is not)
+    if let .map .string v := t then
+      if (← read).api && !(v matches .unit) then return s!"{cs}.apiObject({← sub 1 v})"
+    let cm := if (← read).api then "apiCodec" else "codec"
     match t with
     | .list t | .array t => return s!"{cs}.list({← sub 0 t})"
     | .option t => return s!"{cs}.option({← sub 0 t})"
@@ -1487,7 +1529,7 @@ partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM
     | .tmap k .unit => return s!"{cs}.treeSet({strLit (k.orderedKind?.getD "")}, {← sub 0 k})"
     | .tmap k v => return s!"{cs}.treeMap({strLit (k.orderedKind?.getD "")}, {← sub 0 k}, {← sub 1 v})"
     | .named n as@(_ :: _) =>
-      return s!"{← typeRef n}.codec({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
+      return s!"{← typeRef n}.{cm}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf vars t
 
 /-- A function of this module, qualified by its class (a constructor record
@@ -1508,6 +1550,13 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let cs ← codecsRef
   let codecT ← rtJdk "Codec"
   let str ← lang "String"
+  -- the API JSON codecs (`--json api`) are members of their own names
+  let api := ctx.api
+  let fieldName := if api then "API_CODEC" else "CODEC"
+  let methName := if api then "apiCodec" else "codec"
+  let decF := if api then "apiDecodeField" else "decodeField"
+  let encName := if api then "apiEncodeJson" else "encodeJson"
+  let decName := if api then "apiDecodeJson" else "decodeJson"
   let ps := Common.params d
   let tvs ← ps.mapM typeVar
   let vars := ps.zip (tvs.map ("c" ++ ·))
@@ -1525,7 +1574,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
     return parts.flatten
   let decArgs (fs : List Field) : PM String := do
     let as ← fs.mapM fun f => do
-      return s!"{cs}.decodeField(o, path, {strLit f.jsonKey}, {← codecOfR vars f.refine f.ty})"
+      return s!"{cs}.{decF}(o, path, {strLit f.jsonKey}, {← codecOfR vars f.refine f.ty})"
     return ", ".intercalate as
   -- the invariants of constructor `c` (`""`: the structure's), checked on `v`
   let checks (c : String) : PM (List String) := do
@@ -1582,17 +1631,19 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let ofFn := if ctx.deep.contains d.name then "ofRecursive" else "of"
   let build := s!"{codecT}.{ofFn}(\n" ++ ind 2 ["(v, out) -> {"] ++ ind 3 enc ++ ind 2 ["},", "(j, path) -> {"] ++
     ind 3 dec ++ ind 2 ["});"]
-  let doc := s!"{pad}/** JSON codec of `{tsName}` (Lean `{d.name}`; the format: {jsonDocUrl}). */\n"
+  let doc := if api then s!"{pad}/** API JSON codec of `{tsName}` (Lean `{d.name}`; docs/proposals/api-json.md). */\n"
+    else s!"{pad}/** JSON codec of `{tsName}` (Lean `{d.name}`; the format: {jsonDocUrl}). */\n"
   if !ps.isEmpty then
     let args := ", ".intercalate (tvs.map fun v => s!"{codecT}<{v}> c{v}")
-    return doc ++ s!"{pad}public static {tp} {codecT}<{selfTy}> codec({args}) \{\n" ++
+    return doc ++ s!"{pad}public static {tp} {codecT}<{selfTy}> {methName}({args}) \{\n" ++
       s!"{pad}  return {build}{pad}}\n"
   let fields : List Field := match d with
     | .struct _ _ fs => fs
     | .union _ _ cs => cs.flatMap (·.fields)
     | .enum .. => []
-  -- an accessor `toJson()` would clash with the method
-  let toJson := if fields.any (member ·.name == "toJson") then "" else
+  -- an accessor `toJson()` would clash with the method (the API codec has no toJson: its
+  -- encoding is the canonical one's, `API_CODEC.encode`)
+  let toJson := if api || fields.any (member ·.name == "toJson") then "" else
     let mods := match d with | .union .. => "default" | _ => "public"
     s!"\n{pad}/** This value as JSON text ({jsonDocUrl}). */\n" ++
     s!"{pad}{mods} {str} toJson() \{\n{pad}  return CODEC.encode(this);\n{pad}}\n"
@@ -1603,10 +1654,14 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let field ← match d with
     | .union .. =>
       let jv ← rtJdk "JsonValue"
-      pure (s!"{pad}public static final {codecT}<{selfTy}> CODEC = {codecT}.{ofFn}({selfTy}::encodeJson, {selfTy}::decodeJson);\n\n" ++
-        s!"{pad}private static void encodeJson({selfTy} v, {← lang "StringBuilder"} out) \{\n" ++ ind 1 enc ++ s!"{pad}}\n\n" ++
-        s!"{pad}private static {selfTy} decodeJson({jv} j, {str} path) \{\n" ++ ind 1 dec ++ s!"{pad}}\n")
-    | _ => pure s!"{pad}public static final {codecT}<{selfTy}> CODEC = {build}"
+      pure (s!"{pad}public static final {codecT}<{selfTy}> {fieldName} = {codecT}.{ofFn}({selfTy}::{encName}, {selfTy}::{decName});\n\n" ++
+        s!"{pad}private static void {encName}({selfTy} v, {← lang "StringBuilder"} out) \{\n" ++ ind 1 enc ++ s!"{pad}}\n\n" ++
+        s!"{pad}private static {selfTy} {decName}({jv} j, {str} path) \{\n" ++ ind 1 dec ++ s!"{pad}}\n")
+    | _ => pure s!"{pad}public static final {codecT}<{selfTy}> {fieldName} = {build}"
+  if api then
+    return doc ++ field ++
+      s!"\n{pad}/** A value from API JSON text (docs/proposals/api-json.md); throws `DecodeError` naming the JSON path of the first malformed value. */\n" ++
+      s!"{pad}public static {selfTy} apiFromJson({str} text) \{\n{pad}  return {cs}.apiDecode({fieldName}, text);\n{pad}}\n"
   return doc ++ field ++ toJson ++
     s!"\n{pad}/** A value from JSON text; throws `DecodeError` naming the JSON path of the first malformed value. */\n" ++
     s!"{pad}public static {selfTy} fromJson({str} text) \{\n{pad}  return CODEC.decode(text);\n{pad}}\n"
@@ -1768,7 +1823,14 @@ def typeDecl (d : TypeDecl) (ind : Nat) : PM String := do
     | .union n _ cs => cs.mapM (ctorName n ·.name)
     | _ => pure []
   withReader (fun ctx => { ctx with scope := ctx.scope.insertMany (scope ++ ctors) }) do
-  let codec ← if (← read).codable.contains d.name then codecMembers d (pad ++ "  ") else pure ""
+  let codec ← if (← read).codable.contains d.name then do
+      let canon ← codecMembers d (pad ++ "  ")
+      -- the API JSON codecs (`--json api`), after the canonical ones
+      let api ← if (← read).jsonApi then
+          withReader (fun ctx => { ctx with api := true }) (codecMembers d (pad ++ "  "))
+        else pure ""
+      pure (if api.isEmpty then canon else canon ++ "\n" ++ api)
+    else pure ""
   match d with
   | .struct _ ps fs =>
     -- only host code can pass a host list: records it can construct
@@ -2019,7 +2081,7 @@ included, is under it, and so is the runtime when `prefixRuntime` (it is
 written next to the code): two libraries generated with different prefixes
 share nothing and can be on one classpath (docs/guide.md). -/
 def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String := "")
-    (prefixRuntime : Bool := false) : Array (String × String) := Id.run do
+    (prefixRuntime : Bool := false) (jsonApi : Bool := false) : Array (String × String) := Id.run do
   let mods := mods.map fun m => { m with fns := m.fns.map restoreNames }
   let (mods, entries, bodyAccess) := splitEntries mods
   -- types numbered where their identifiers collide (`P₁`, `P₂`: `P_`, `P_2`)
@@ -2074,13 +2136,13 @@ def generate (mods : Array Module) (codecs : Bool := true) (pkgPrefix : String :
   let fnPkg := pfx ++ "leanto.rt"
   let ctx0 : Ctx := { module := .anonymous, symbols, types, sigs, codable, packages, tyAvoid,
                       pkgPrefix := pfx, rtPkg, fnPkg, entries, bodyAccess,
-                      deep := recursiveTypes types, recorders }
+                      deep := recursiveTypes types, recorders, jsonApi := jsonApi && codecs }
   let files := mods.map fun m => (dir ++ modulePath m.name, printModule m ctx0)
   let under (pkg : String) (f : String × String) : String × String :=
     if pkg == "leanto.rt" then f
     else (dir ++ f.1, "\n".intercalate ((f.2.splitOn "\n").map fun l =>
       if l == "package leanto.rt;" then s!"package {pkg};" else l))
-  return files ++ (runtimeFiles.toArray ++ (if codecs then codecRuntimeFiles.toArray else #[])).map (under rtPkg) ++
+  return files ++ (runtimeFiles.toArray ++ (if codecs then (codecRuntimeFiles jsonApi).toArray else #[])).map (under rtPkg) ++
     (fnArities files).map fun k => under fnPkg (s!"leanto/rt/Fn{k}.java", fnInterface k)
 
 end Leanto.Backend.Java

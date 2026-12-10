@@ -33,6 +33,11 @@ open Leanto.IR
 
 def runtimeSource : String := include_str "../../runtime/rs/rt.rs"
 
+/-- The runtime without its API JSON helpers (the text before the marker
+`// @api-json:`, runtime/rs/rt.rs): what every crate gets without `--json api`,
+so the canonical output is unchanged. -/
+def runtimeCanonical : String := (runtimeSource.splitOn "// @api-json:").headD runtimeSource
+
 /-- The oldest Rust that builds a generated crate (`rust-version`): rt.rs
 uses let-chains, stable since 1.88. -/
 def rustVersion : String := "1.88"
@@ -890,6 +895,12 @@ structure Ctx where
   fnIdents : Std.HashSet String
   /-- Types that get a JSON codec (no function inside; `codecs` on). -/
   codable : Std.HashSet Name := {}
+  /-- `--json api`: every codable type also gets its API JSON codec
+  (`<t>_api_codec`, docs/proposals/api-json.md). -/
+  apiCodecs : Bool := false
+  /-- Whether the codec printed now is an API JSON codec (`codecs` with
+  `api`): the API leaves, and the `<t>_api_codec` names of the types. -/
+  api : Bool := false
   /-- Fields of a type that hold the type itself (`Box`ed): `T|ctor|field`,
   `ctor` empty for structures. -/
   boxed : Std.HashSet String := {}
@@ -2787,24 +2798,42 @@ partial def codableTy (ok : Name → Bool) : Ty → Bool
   | .named n as => ok n && as.all (codableTy ok)
   | _ => true
 
-/-- The name of the codec function of the type with Rust identifier `ident`. -/
-def codecIdent (fnIdents : Std.HashSet String) (ident : String) : String :=
-  let n := String.ofList ((snakeId ident).toList.reverse.dropWhile (· == '_')).reverse ++ "_codec"
+/-- The name of the codec function of the type with Rust identifier `ident`
+(`<t>_api_codec` for the API JSON codec, `api`). -/
+def codecIdent (fnIdents : Std.HashSet String) (ident : String) (api : Bool := false) : String :=
+  let n := String.ofList ((snakeId ident).toList.reverse.dropWhile (· == '_')).reverse ++
+    (if api then "_api_codec" else "_codec")
   if fnIdents.contains n then n ++ "_json" else n
 
-/-- The codec function of type `n`, as referred to from this module. -/
+/-- The codec function of type `n`, as referred to from this module (the API
+JSON one when `ctx.api`). -/
 def codecRef (n : Name) : PM String := do
   let ctx ← read
   match ctx.symbols[n]? with
   | some s =>
-    let c := codecIdent ctx.fnIdents s.ident
+    let c := codecIdent ctx.fnIdents s.ident ctx.api
     return if s.module == ctx.module then c else s!"{modRust s.module}::{c}"
-  | none => return snakeId n.toString ++ "_codec"
+  | none => return snakeId n.toString ++ (if ctx.api then "_api_codec" else "_codec")
+
+mutual
 
 /-- An expression building the codec of `t`. `vars` gives the codec variable
 of each type parameter; `direct` (the codec is used once, by reference) leaves
-a variable uncloned. -/
-partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM String
+a variable uncloned. In API mode (docs/proposals/api-json.md) the API leaves
+and the string-keyed maps are their API codecs, and the containers over them
+are the canonical ones. -/
+partial def codecOf (vars : List (String × String)) (direct : Bool) (t : Ty) : PM String := do
+  if (← read).api then
+    match t with
+    | .uint b => if [8, 16, 32].contains b then return s!"crate::rt::api_uint{b}_codec()"
+    | .bounded false => return "crate::rt::api_n53_codec()"
+    | .bounded true => return "crate::rt::api_i53_codec()"
+    | .map .string v => if !(v matches .unit) then return s!"crate::rt::api_object_codec({← codecOf vars false v})"
+    | _ => pure ()
+  codecOfCanon vars direct t
+
+/-- The canonical codec of `t` (`codecOf`'s other cases). -/
+partial def codecOfCanon (vars : List (String × String)) (direct : Bool) : Ty → PM String
   | .nat => return "crate::rt::nat_codec()"
   | .int => return "crate::rt::int_codec()"
   | .uint b => return s!"crate::rt::uint{b}_codec()"
@@ -2831,6 +2860,8 @@ partial def codecOf (vars : List (String × String)) (direct : Bool) : Ty → PM
     | none => return "crate::rt::unit_codec()"
   | .fn .. | .index | .strBuf => return "crate::rt::unit_codec()"
 
+end
+
 /-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
 size) when it decodes. -/
 partial def codecOfR (vars : List (String × String)) (direct : Bool) (r : Refine) (t : Ty) : PM String := do
@@ -2841,6 +2872,9 @@ partial def codecOfR (vars : List (String × String)) (direct : Bool) (r : Refin
   | r, t =>
     let rs := match r with | .args rs => rs | _ => []
     let sub (i : Nat) (t : Ty) : PM String := codecOfR vars false (rs.getD i .plain) t
+    -- a string-keyed map is an object in the API encoding (a set is not)
+    if let .map .string v := t then
+      if (← read).api && !(v matches .unit) then return s!"crate::rt::api_object_codec({← sub 1 v})"
     match t with
     | .list t | .array t => return s!"crate::rt::list_codec({← sub 0 t})"
     | .option t => return s!"crate::rt::option_codec({← sub 0 t})"
@@ -2870,7 +2904,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let rustName := sym.ident
   -- errors name the type as the TypeScript codecs do
   let tsName := Common.declIdent sym.module d.name
-  let fn := codecIdent ctx.fnIdents rustName
+  let fn := codecIdent ctx.fnIdents rustName ctx.api
   let ps := declParams d
   let fieldTys : List Ty := match d with
     | .struct _ _ fs => fs.map (·.ty)
@@ -2889,7 +2923,9 @@ def codecDecl (d : TypeDecl) : PM String := do
     return s!"crate::rt::json_key(out, {strLit f.jsonKey});\n" ++
       s!"{← fieldCodec encVars c f}.encode_into({val}, out);\n"
   let decExpr (c : String) (f : Field) : PM String := do
-    return s!"crate::rt::decode_field(o, path, {strLit f.jsonKey}, &{← fieldCodec decVars c f f.refine})?"
+    -- an API field that is missing reads as null when its type can be null (`api_decode_field`)
+    let decodeField := if (← read).api then "api_decode_field" else "decode_field"
+    return s!"crate::rt::{decodeField}(o, path, {strLit f.jsonKey}, &{← fieldCodec decVars c f f.refine})?"
   let decField (c : String) (f : Field) : PM String := do
     return s!"{member f.name}: {← decExpr c f}"
   -- with invariants (constructor `c`, `""` for a structure's), the fields
@@ -2985,7 +3021,8 @@ def codecDecl (d : TypeDecl) : PM String := do
             return s!"{if i + 1 == cs.length then "_" else toString i} => {← build c},"
           pure s!"let o = crate::rt::decode_object(j, path, {what})?;\nOk(match {call} \{\n{ind 1 ("\n".intercalate darms)}\n})"
       pure (enc, dec)
-  let doc := s!"/// JSON codec of `{rustName}` (Lean `{d.name}`, docs/design.md §3.5).\n"
+  let doc := if ctx.api then s!"/// API JSON codec of `{rustName}` (Lean `{d.name}`, docs/proposals/api-json.md).\n"
+    else s!"/// JSON codec of `{rustName}` (Lean `{d.name}`, docs/design.md §3.5).\n"
   let keyBound (p : String) : String :=
     if fieldTys.any (mentionsVar p true) then ": Ord + 'static" else ": 'static"
   let generics := if ps.isEmpty then "" else
@@ -3006,7 +3043,8 @@ def codecDecl (d : TypeDecl) : PM String := do
       new_ ++ "\n    });\n    CODEC.clone()\n"
     else clones ++ new_ ++ "\n"
   let codecFn := doc ++ s!"pub fn {fn}{generics}({args}) -> crate::rt::Codec<{selfTy}> \{\n{body}}\n"
-  if !ps.isEmpty then return codecFn
+  -- (the API codec has no `to_json`/`from_json`: the canonical ones are those)
+  if !ps.isEmpty || ctx.api then return codecFn
   -- a type without parameters: `to_json` and `from_json` on its values
   let selfArg := match d with | .enum .. => "self" | _ => "&self"
   let selfRef := match d with | .enum .. => "&self" | _ => "self"
@@ -3401,9 +3439,14 @@ def printModule (m : Module) (ctx : Ctx) : String :=
   let body : PM String := do
     let ts ← m.types.mapM typeDecl
     let cs ← (m.types.filter ((← read).codable.contains ·.name)).mapM codecDecl
+    -- the API JSON codecs (`--json api`) after the canonical ones
+    let apis ← if (← read).apiCodecs then
+        (m.types.filter ((← read).codable.contains ·.name)).mapM fun d =>
+          withReader (fun c => { c with api := true }) (codecDecl d)
+      else pure []
     let fs ← m.fns.mapM fnDecl
     let rs ← (Common.workflows m (← read).codable.contains).mapM fun (f, args) => recorderDecl f args
-    return "\n".intercalate (ts ++ cs ++ fs ++ rs)
+    return "\n".intercalate (ts ++ cs ++ apis ++ fs ++ rs)
   let (body, st) := (body.run ctx).run {}
   let rtNames := sortStrs (st.rtNames.toList.filter (· != "self"))
   let rtItems := (if st.rtNames.contains "self" then ["self"] else []) ++ rtNames
@@ -3473,7 +3516,8 @@ did not opt into does not expect: leanto's own calling convention is by value
 global to a generation, computed by `borrowedParams` and carried in `Ctx.borrowed`
 (`refParams`/`refLocals` in `fnDecl`) — and is thereby IR-visible at the printer:
 no parameter is `&`-borrowed unless `borrow` is set. -/
-def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow : Bool := false) : Array (String × String) := Id.run do
+def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow : Bool := false)
+    (api : Bool := false) : Array (String × String) := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut sigs : Std.HashMap Name FnDecl := {}
@@ -3520,6 +3564,8 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow
   let boxed : Std.HashSet String := Std.HashSet.ofList (all.flatMap (boxedFields types))
   -- JSON codecs for every type with no function inside (as in TypeScript)
   let mut codable : Std.HashSet Name := if codecs then Std.HashSet.ofList (IR.codecCandidates mods) else {}
+  -- `--json api` (docs/proposals/api-json.md): the API codecs beside the canonical ones
+  let apiOn := api && codecs
   let mut changed := true
   while changed do
     changed := false
@@ -3566,7 +3612,7 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow
     let own : Std.HashSet String := (m.types.map (·.name) ++ m.fns.map (·.name)).foldl (init := {})
       fun s n => match symbols[n]? with | some sym => s.insert sym.ident | none => s
     let ctx : Ctx := { module := m.name, symbols, types, sigs, own, fnIdents, boxed, codable, mod := m,
-                       staticFns := statics, traits, lacks, borrowed, typeIdents }
+                       staticFns := statics, traits, lacks, borrowed, typeIdents, apiCodecs := apiOn }
     files := files.push (modFile m.name, printModule m ctx ++ subModTree m.name mods)
   let crate := String.intercalate "_" (modPath root)
   -- Clippy style lints that fire on faithful translations, allowed: signatures
@@ -3604,9 +3650,11 @@ def generate (root : Name) (mods : Array Module) (codecs : Bool := true) (borrow
       "bigint = [\"dep:num-bigint\", \"dep:num-integer\", \"dep:num-traits\"]\n")
   -- rt.rs gates `Nat`/`Int` on the feature: a crate that has no feature
   -- builds them unconditionally
+  -- the API helpers are written only with `--json api` (`runtimeCanonical` is the rest)
+  let runtimeText := if apiOn then runtimeSource else runtimeCanonical
   let rt := if uses then
-      "\n".intercalate ((runtimeSource.splitOn "\n").filter (·.replace " " "" != "#[cfg(feature=\"bigint\")]"))
-    else runtimeSource
+      "\n".intercalate ((runtimeText.splitOn "\n").filter (·.replace " " "" != "#[cfg(feature=\"bigint\")]"))
+    else runtimeText
   -- after the runtime's `//!` doc lines
   let rtLines := rt.splitOn "\n"
   let docs := rtLines.takeWhile (·.startsWith "//!")

@@ -1,19 +1,27 @@
-# Lane rb: ruby -wc over the generated Ruby (no warnings), the Minitest
-# behaviour tests with warnings on, rbs validate over the generated
-# signatures (the tests under RBS's runtime type checks: lane rbs), then
-# tests/rb/host (Lean names that collide with Ruby's, two libraries).
+# Lane rb: ruby -wc over the generated Ruby (no warnings: tests/rb/gen and the
+# API JSON tree tests/rb/apigen), the Minitest behaviour tests with warnings on
+# (among them tests/rb/apicodec_test.rb, the API JSON codecs against Lean's
+# vectors), rbs validate over the generated signatures (the tests under RBS's
+# runtime type checks: lane rbs), then tests/rb/host (Lean names that collide
+# with Ruby's, two libraries).
 . tests/lanes/lib.sh
 step "ruby -wc"
 # `ruby -wc` exits 0 on warnings: fail on any output on stderr
 status=0
-for f in $(find tests/rb/gen -name "*.rb" | sort); do
+for f in $(find tests/rb/gen tests/rb/apigen -name "*.rb" | sort); do
   out="$(ruby -wc "$f" 2>&1 >/dev/null)" || status=1
   if [ -n "$out" ]; then echo "$out"; status=1; fi
 done
 [ $status = 0 ]
 step "minitest"
-ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' tests/rb/*_test.rb
+# (tests/rb/apicodec_test.rb loads the API JSON tree, whose runtime differs from
+# tests/rb/gen's (--json api adds the API helpers), and one process refuses two
+# runtimes: it runs on its own below)
+ruby -w -e 'ARGV.each { |f| require File.expand_path(f) }' $(ls tests/rb/*_test.rb | grep -v apicodec_test.rb)
+step "minitest: the API JSON codecs (their own process: the API tree's runtime)"
+ruby -w tests/rb/apicodec_test.rb
 step "rbs validate (sig/; minitest with RBS's runtime type checks is lane rbs, --full)"
 rbs -I tests/rb/gen/sig validate > /dev/null
+rbs -I tests/rb/apigen/sig validate > /dev/null
 step "ruby host project (Lean names that collide with Ruby's, two libraries: tests/rb/host/run.sh)"
 sh tests/rb/host/run.sh

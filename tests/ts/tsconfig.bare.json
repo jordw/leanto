@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["gen/**/*.ts"]
+  "include": ["gen/**/*.ts", "apigen/**/*.ts"]
 }

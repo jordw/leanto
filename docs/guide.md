@@ -207,7 +207,10 @@ leanto itself needs exactly Lean v4.36.0 (above).
 Python 3.12 or later (it uses `type` aliases and `class C[T]`; importing it
 on an older Python raises an `ImportError` saying so). In every language it also
 writes JSON codecs for your types (docs/design.md §3.5); `--no-codecs`
-leaves them out. `--runtime package` imports the runtime installed from
+leaves them out. `--json api` adds a second set for public APIs, with numbers
+for `UInt8`/`UInt16`/`UInt32` and objects for `HashMap String` ([TypeScript
+JSON](typescript.md#api-json-leanto-gen---json-api)); canonical codecs stay for
+storage and for other leanto programs. `--runtime package` imports the runtime installed from
 this repository instead of writing it ([Install the runtime](#install-the-runtime)).
 If two modules would map to one file (their names differ only in case or
 underscores; see docs/limitations.md), `gen` reports an error before

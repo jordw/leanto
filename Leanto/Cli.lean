@@ -27,13 +27,15 @@ def usage : String :=
        leanto --version
        leanto list <Module>                       list declarations tagged @[leanto]
        leanto dump-ir <Module>                    print Core IR as JSON
-       leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir> [--runtime file|package] [--no-codecs]
+       leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir> [--runtime file|package] [--no-codecs] [--json api]
                                                   generate TypeScript, Ruby, Python, Java, Go or Rust into <dir>;
                                                   --runtime package imports the runtime installed from
                                                   {Leanto.Host.repository} at leanto's exact version
                                                   (docs/guide.md, \"Install the runtime\") instead of
                                                   writing it next to the code (the default, file);
-                                                  --no-codecs skips the JSON codecs
+                                                  --no-codecs skips the JSON codecs;
+                                                  --json api adds the API JSON codecs
+                                                  (<T>ApiCodec, docs/proposals/api-json.md), beside them
        leanto gen <Module> --to ts ... [--ts-imports ts|js|bare]
                                                   import specifiers ending in .ts (default), .js
                                                   (tsc emit, node16/nodenext) or bare (bundlers);
@@ -351,6 +353,9 @@ def genOptions (lang : String) : List String → GenOptions → Option GenOption
   | "--borrow-params" :: rest, o =>
     if lang != "rs" || o.borrowParams then none else genOptions lang rest { o with borrowParams := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
+  | "--json" :: "api" :: rest, o =>
+    if o.jsonApi || o.noCodecs || !apiLanguages.contains lang then none
+    else genOptions lang rest { o with jsonApi := true }
   | _, _ => none
 
 /-! ## `leanto explore`: models tagged `@[leanto_explore]` (Leanto/Explore) -/

@@ -2940,3 +2940,183 @@ export const floatCodec: Codec<number> = {
 export function ckFloat(v: unknown, p: string, f = ""): void {
   if (typeof v !== "number") fail(p + f, "a Float (a number)", v);
 }
+
+// @api-json: the API JSON helpers (docs/proposals/api-json.md). Written only by
+// `--json api`: the canonical runtime is the text before this marker line.
+/** A JSON number whose literal is not a whole number although its double
+is one (`4.0000000000000000000000001` and `1e-400` read as 4 and 0): only
+`parseApiJson` makes one. The API integer codecs reject it, as Lean does. */
+export class ApiNumber {
+  readonly text: string;
+  readonly value: number;
+  constructor(text: string, value: number) {
+    this.text = text;
+    this.value = value;
+  }
+}
+
+type SourceReviver = (this: unknown, key: string, value: unknown, context?: { readonly source?: string }) => unknown;
+type SourceParse = (text: string, reviver: SourceReviver) => unknown;
+
+let apiSourceOk: boolean | undefined;
+
+/** Whether `JSON.parse` gives each number's literal (its source text, the
+JSON.parse source-text access: Node 21 and later). */
+function hasApiSource(): boolean {
+  if (apiSourceOk === undefined) {
+    let seen = false;
+    (JSON.parse as unknown as SourceParse)("1", (_k, v, c) => {
+      if (c?.source === "1") seen = true;
+      return v;
+    });
+    apiSourceOk = seen;
+  }
+  return apiSourceOk;
+}
+
+/** Whether a JSON number literal is a whole number, exactly: its significant
+digits, scaled by the exponent less the fraction's digits, have no digit
+after the point. Decided on the text, so no rounding. */
+function wholeLiteral(text: string): boolean {
+  const m = /^-?([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
+  if (m === null) return false;
+  const frac = m[2] ?? "";
+  const sig = ((m[1] ?? "") + frac).replace(/^0+/, "");
+  if (sig === "") return true; // zero, whatever the exponent
+  const trailing = sig.length - sig.replace(/0+$/, "").length;
+  return Number(m[3] ?? "0") - frac.length + trailing >= 0;
+}
+
+/** `JSON.parse` for the API decoders (`*ApiCodec.decode`): each number is
+its value, except a literal that is not a whole number although its double
+is one, which is an `ApiNumber`. A repeated key keeps its last value, as
+`JSON.parse` does. Throws where the engine does not give number literals
+(refusing rather than deciding a number without its text). */
+export function parseApiJson(text: string): unknown {
+  if (!hasApiSource()) {
+    throw new Error("API JSON needs JSON.parse's source text (Node 21 or later): refusing to decode numbers without their literals");
+  }
+  return (JSON.parse as unknown as SourceParse)(text, (_k, v, c) => {
+    const src = c?.source;
+    if (typeof v !== "number" || src === undefined) return v;
+    return wholeLiteral(src) || !Number.isInteger(v) ? v : new ApiNumber(src, v);
+  });
+}
+
+/** An API integer: a JSON number whose value is a whole number from `lo` to
+`hi`. A plain number is its value (from `parseApiJson`, exact; from a host's
+own JSON.parse, the double it reads as). */
+function apiInt(j: unknown, path: string, what: string, lo: number, hi: number): number {
+  if (typeof j === "number") {
+    if (Number.isInteger(j) && j >= lo && j <= hi) return j + 0;
+    throw new DecodeError(path, `expected ${what}, got a number`);
+  }
+  if (j instanceof ApiNumber) throw new DecodeError(path, `expected ${what}, got a number`);
+  return fail(path, what, j);
+}
+
+/** `decodeField` in the API encoding: a missing field of a nullable type (an
+`Option`, `Unit`) is `null`, as Lean's `DecodeApiJson.field` reads it. */
+export function apiDecodeField<T>(o: { readonly [key: string]: unknown }, path: string, key: string, c: Codec<T>): T {
+  if (!Object.hasOwn(o, key) && c.nullable) return c.decode(null, apiKeyPath(path, key));
+  return decodeField(o, path, key, c);
+}
+
+/** `decodeFieldStep` in the API encoding (see `apiDecodeField`). */
+export function* apiDecodeFieldStep<T>(o: { readonly [key: string]: unknown }, path: string, key: string, c: Codec<T>): Steps<T> {
+  if (!Object.hasOwn(o, key) && c.nullable) return yield* decodeStep(c, null, apiKeyPath(path, key));
+  return yield* decodeFieldStep(o, path, key, c);
+}
+
+/** `UInt8`, `UInt16`, `UInt32` in the API encoding: a JSON number. */
+export function apiUintCodec(bits: number): Codec<bigint> {
+  const max = 2 ** bits - 1;
+  const what = `a UInt${bits} (an integer from 0 to ${max})`;
+  return {
+    encode: (v) => Number(v),
+    decode: (j, path = "$") => BigInt(apiInt(j, path, what, 0, max)),
+  };
+}
+
+export const apiUint8Codec: Codec<bigint> = /* @__PURE__ */ apiUintCodec(8);
+export const apiUint16Codec: Codec<bigint> = /* @__PURE__ */ apiUintCodec(16);
+export const apiUint32Codec: Codec<bigint> = /* @__PURE__ */ apiUintCodec(32);
+
+/** `Nat53` in the API encoding (a JSON number, as `n53Codec`), decoded exactly. */
+export const apiN53Codec: Codec<number> = {
+  encode: (v) => v,
+  decode: (j, path = "$") => apiInt(j, path, "a Nat53 (an integer from 0 to 2^53 - 1)", 0, 9007199254740991),
+};
+
+/** `Int53` in the API encoding (a JSON number, as `i53Codec`), decoded exactly. */
+export const apiI53Codec: Codec<number> = {
+  encode: (v) => v,
+  decode: (j, path = "$") => apiInt(j, path, "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)", -9007199254740991, 9007199254740991),
+};
+
+/** Code points compared as Lean compares strings (not UTF-16 units: an astral
+character sorts before U+E000..U+FFFF, which JavaScript's default sort gets wrong). */
+export function codePointCompare(a: string, b: string): number {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a.codePointAt(i) ?? 0;
+    const y = b.codePointAt(j) ?? 0;
+    if (x !== y) return x < y ? -1 : 1;
+    i += x > 0xffff ? 2 : 1;
+    j += y > 0xffff ? 2 : 1;
+  }
+  return i < a.length ? 1 : j < b.length ? -1 : 0;
+}
+
+/** `path` extended by an object key, as Lean's `fieldPath` writes it. */
+function apiKeyPath(path: string, key: string): string {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
+}
+
+/** The entries of an API object, in key order (Lean's order: the first error is the same). */
+function apiEntries(j: unknown, path: string): [string, unknown][] {
+  if (typeof j !== "object" || j === null || Array.isArray(j) || j instanceof ApiNumber) fail(path, "an object", j);
+  const o = j as { readonly [key: string]: unknown };
+  return Object.keys(o).sort(codePointCompare).map((k) => [k, o[k]]);
+}
+
+const apiObjectCodecs = new WeakMap<object, object>();
+
+/** `Std.HashMap String v` in the API encoding: a JSON object, its keys sorted by code point.
+One codec per value codec (`mapCodec`'s memo, which the API codecs do not share). */
+export function apiObjectCodec<V>(v: Codec<V>): Codec<HashMap<string, V>> {
+  let c = apiObjectCodecs.get(v) as Codec<HashMap<string, V>> | undefined;
+  if (c === undefined) {
+    c = makeApiObjectCodec(v);
+    apiObjectCodecs.set(v, c);
+  }
+  return c;
+}
+
+function makeApiObjectCodec<V>(v: Codec<V>): Codec<HashMap<string, V>> {
+  const c: Codec<HashMap<string, V>> = {
+    encode: (m) => {
+      if (!inCodec) return encodeOutermost(c, m);
+      const es: [string, Json][] = [];
+      for (const [k, x] of [...m].sort(([a], [b]) => codePointCompare(a, b))) es.push([k, v.encode(x)]);
+      return Object.fromEntries(es);
+    },
+    decode: (j, path = "$") => {
+      if (!inCodec) return decodeOutermost(c, j, path);
+      const kvs = apiEntries(j, path).map(([k, x]) => [k, v.decode(x, apiKeyPath(path, k))] as const);
+      return mapOfList(kvs);
+    },
+    *encodeSteps(m) {
+      const es: [string, Json][] = [];
+      for (const [k, x] of [...m].sort(([a], [b]) => codePointCompare(a, b))) es.push([k, yield* encodeStep(v, x)]);
+      return Object.fromEntries(es);
+    },
+    *decodeSteps(j, path) {
+      const kvs: (readonly [string, V])[] = [];
+      for (const [k, x] of apiEntries(j, path)) kvs.push([k, yield* decodeStep(v, x, apiKeyPath(path, k))]);
+      return mapOfList(kvs);
+    },
+  };
+  return c;
+}

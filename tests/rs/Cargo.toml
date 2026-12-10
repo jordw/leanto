@@ -2,7 +2,7 @@
 # `leanto gen Examples --to rs`). Ports of tests/ts/*.test.ts with the same
 # expected values; the Lean conformance vectors are read from tests/vectors.
 [workspace]
-members = [".", "gen"]
+members = [".", "gen", "apigen"]
 resolver = "3"
 
 [package]
@@ -26,6 +26,8 @@ path = "fuzz.rs"
 
 [dependencies]
 fixtures = { path = "gen" }
+# the API JSON codecs (`--json api`, tests/rs/apicodec.rs)
+fixtures_api_json = { path = "apigen" }
 serde_json = "1"
 
 [profile.test]

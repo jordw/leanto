@@ -482,6 +482,23 @@ programs translate; the other 3 hit the first item below.
   a map: `PMap#freeze` gives it its own frozen entries, and updating it
   afterwards copies.
 
+### API JSON (`--json api`)
+
+- Only `--runtime file` is supported: the API helpers are part of the
+  runtime text that `--runtime package` does not write, so the generator
+  refuses the combination with a located error.
+- Ruby: a `--json api` library and a canonical library of the same leanto
+  cannot be loaded in one process. The runtime's source-hash guard compares
+  the whole file, and the API block makes the two differ. Load one kind per
+  process until the guard is changed (an open question; see
+  [the proposal](proposals/api-json.md)).
+- Nesting depth: the API decoders' depth limits are not yet compared with
+  the canonical decoders' in every language; a deeply nested value may fail
+  in one and not the other.
+- Lean's parser caps exponents at 100000 and turns a lone surrogate into
+  U+FFFD. The API decoders keep the number rules; the exponent cap and
+  surrogate rule are not separately tested in each language.
+
 ## Performance
 
 Maps and sets update in place in every language, however they are held:

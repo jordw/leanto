@@ -9,12 +9,12 @@
 step "pyright --strict"
 pyright -p tests/py/pyrightconfig.json
 step "mypy --strict"
-(cd tests/py && mypy --strict --cache-dir /work/.lake/mypy-cache -p gen -p pyonly)
+(cd tests/py && mypy --strict --cache-dir /work/.lake/mypy-cache -p gen -p pyonly -p apigen)
 step "python -W error (import every generated module)"
 (cd tests/py && find gen -name "*.py" ! -name "__init__.py" | sed "s/\.py$//; s|/|.|g" | sort |
   python -W error -c "import importlib, sys; [importlib.import_module(m.strip()) for m in sys.stdin]")
 step "ruff check, ruff format --check"
-(cd tests/py && ruff check --no-cache gen pyonly && ruff format --check --no-cache gen pyonly)
+(cd tests/py && ruff check --no-cache gen pyonly apigen && ruff format --check --no-cache gen pyonly)
 step "pytest"
 (cd tests/py && python -W error -m pytest -q -p no:cacheprovider .)
 step "the PyPI package: built, installed from its wheel, used by generated code (tests/packaging/run.sh)"

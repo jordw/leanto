@@ -40,6 +40,9 @@ structure Ctx where
   vars : List (String × String) := []
   /-- The module: the invariants its decoders check. -/
   mod : Module := default
+  /-- The API JSON encoding (docs/proposals/api-json.md): the codecs written
+  here are `<T>ApiCodec`s, with the API leaves and containers. -/
+  api : Bool := false
 
 structure St where
   /-- Types imported from each TS module. -/
@@ -57,9 +60,12 @@ def importType (n : Name) : CM String := do
   modify fun st => { st with typeImports := st.typeImports.insert m (ids.push id) }
   return id
 
+/-- The codec suffix of the current mode: `Codec`, or `ApiCodec` in API mode. -/
+def codecSuffix : CM String := return if (← read).api then "ApiCodec" else "Codec"
+
 def codecRef (n : Name) : CM String := do
-  let some (m, id) := (← read).types[n]? | return declIdent (← read).module n ++ "Codec"
-  let c := id ++ "Codec"
+  let some (m, id) := (← read).types[n]? | return declIdent (← read).module n ++ (← codecSuffix)
+  let c := id ++ (← codecSuffix)
   if m != (← read).module then
     let ids := (← get).codecImports.getD m #[]
     modify fun st => { st with codecImports := st.codecImports.insert m (ids.push c) }
@@ -73,8 +79,29 @@ def importFn (n : Name) : CM String := do
   modify fun st => { st with fnImports := st.fnImports.insert m (ids.push id) }
   return id
 
-/-- The TS expression of the codec of `t`. -/
-partial def codecOf : Ty → CM String
+mutual
+
+/-- The TS expression of the codec of `t`: in API mode its API codec where the
+API encoding differs (`apiCodecOf?`), else the canonical one. -/
+partial def codecOf (t : Ty) : CM String := do
+  if let some c ← apiCodecOf? t then return c
+  codecOfCanon t
+
+/-- The API encoding's codec of `t` (docs/proposals/api-json.md), where it
+differs from the canonical one; `none` where the codec is the canonical one
+(and in canonical mode). Containers are the canonical codecs over these. -/
+partial def apiCodecOf? (t : Ty) : CM (Option String) := do
+  unless (← read).api do return none
+  match t with
+  | .uint b => return if [8, 16, 32].contains b then some s!"rt.apiUint{b}Codec" else none
+  | .bounded false => return some "rt.apiN53Codec"
+  | .bounded true => return some "rt.apiI53Codec"
+  | .map .string .unit => return none
+  | .map .string v => return some s!"rt.apiObjectCodec({← codecOf v})"
+  | _ => return none
+
+/-- The canonical codec of `t` (`codecOf` in canonical mode). -/
+partial def codecOfCanon : Ty → CM String
   | .nat => return "rt.natCodec"
   | .int => return "rt.intCodec"
   -- the runtime's constants: no `rt.uintCodec(b)` lookup per call (TS audit #17)
@@ -102,6 +129,8 @@ partial def codecOf : Ty → CM String
   | .var v => return ((← read).vars.lookup v).getD "undefined"
   | .fn .. | .index | .strBuf => return "undefined"
 
+end
+
 /-- The TS expression of the codec of `t`, checking what `r` refines
 (`Fin`'s bound, `Vector`'s size) when it decodes. -/
 partial def codecOfR (r : Refine) (t : Ty) : CM String := do
@@ -114,6 +143,9 @@ where
   /-- `t`'s codec, its type arguments refined by `rs`. -/
   codecOfT (t : Ty) (rs : List Refine := []) : CM String := do
     let sub (i : Nat) (t : Ty) : CM String := codecOfR (rs.getD i .plain) t
+    -- a string-keyed map is an object in the API encoding (a set is not)
+    if let .map .string v := t then
+      if (← read).api && !(v matches .unit) then return s!"rt.apiObjectCodec({← sub 1 v})"
     match t with
     | .list t | .array t => return s!"rt.listCodec({← sub 0 t})"
     | .option t =>
@@ -146,7 +178,9 @@ def encField (f : Field) : CM String := do
 
 def decField (f : Field) : CM String := do
   let k := fieldId f.name
-  return s!"{k}: rt.decodeField(o, path, {jsonString f.jsonKey}, {← codecOfR f.refine f.ty})"
+  -- a missing field of a nullable type is null in the API encoding (Lean's `DecodeApiJson.field`)
+  let fn := if (← read).api then "rt.apiDecodeField" else "rt.decodeField"
+  return s!"{k}: {fn}(o, path, {jsonString f.jsonKey}, {← codecOfR f.refine f.ty})"
 
 /-- For each invariant of constructor `ctor` of type `n`, a line at `ind`
 that throws unless its check holds of the decoded value `v`. -/
@@ -170,7 +204,8 @@ def encFieldStep (f : Field) : CM String := do
 /-- `decField` in `decodeSteps`. -/
 def decFieldStep (f : Field) : CM String := do
   if leaf f.ty then return ← decField f
-  return s!"{fieldId f.name}: yield* rt.decodeFieldStep(o, path, {jsonString f.jsonKey}, {← codecOfR f.refine f.ty})"
+  let fn := if (← read).api then "rt.apiDecodeFieldStep" else "rt.decodeFieldStep"
+  return s!"{fieldId f.name}: yield* {fn}(o, path, {jsonString f.jsonKey}, {← codecOfR f.refine f.ty})"
 
 def obj (fs : List String) : String :=
   if fs.isEmpty then "{}" else s!"\{ {", ".intercalate fs} }"
@@ -246,10 +281,14 @@ partial def mentions (v : String) : Ty → Bool
 def codecDecl (d : TypeDecl) : CM String := do
   let name ← importType d.name
   let c ← codecRef d.name
-  let doc := s!"/** JSON codec of `{name}` (Lean `{d.name}`, docs/design.md §3.5). */\n"
+  let api := (← read).api
+  let doc := if api then s!"/** API JSON codec of `{name}` (Lean `{d.name}`, docs/proposals/api-json.md). */\n"
+    else s!"/** JSON codec of `{name}` (Lean `{d.name}`, docs/design.md §3.5). */\n"
   match params d with
   | [] =>
     let ms ← members d name "  " c
+    -- the API codec's `encode{T}`/`decode{T}` would clash with the canonical ones: it is the codec alone
+    if api then return doc ++ s!"export const {c}: rt.Codec<{name}> = \{\n{ms}};\n"
     return doc ++ s!"export const {c}: rt.Codec<{name}> = \{\n{ms}};\n\n" ++
       s!"export function encode{name}(v: {name}): rt.Json \{\n  return {c}.encode(v);\n}\n\n" ++
       s!"/** Throws `rt.DecodeError` (with the JSON path) on malformed input. */\n" ++
@@ -278,15 +317,20 @@ def recorderDecl (f : FnDecl) (fid : String) (args : List Ty) : CM String := do
     s!"  return new rt.WorkflowRecorder({jsonString f.name.toString}, {fid}(), \{\n" ++
     s!"    input: {← codecOf i},\n    step: {step},\n    response: {← codecOf p},\n  });\n}\n"
 
-def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap Name (Name × String)) : String :=
+/-- The codec file of a module. With `api` (`--json api`), its `<T>ApiCodec`s
+follow the canonical codecs in the same file. -/
+def printCodecModule (m : Module) (decls : List TypeDecl) (types : Std.HashMap Name (Name × String))
+    (api : Bool := false) : String :=
   -- the TS names of the module's functions, as TS.generate numbers them
   let order := m.fns.filter (·.exported) ++ m.fns.filter (!·.exported)
   let ids := IR.declIdents (declIdent m.name) id (order.map (·.name))
   let wfs := (Common.workflows m types.contains).map fun (f, args) => (f, ids.getD f.name (declIdent m.name f.name), args)
   let (body, st) := ((do
       let cs ← decls.mapM codecDecl
+      let apis : List String ← if api then withReader (fun (c : Ctx) => { c with api := true }) (decls.mapM codecDecl)
+        else pure []
       let rs ← wfs.mapM fun (f, fid, args) => recorderDecl f fid args
-      return cs ++ rs).run { module := m.name, types, mod := m }).run {}
+      return cs ++ apis ++ rs).run { module := m.name, types, mod := m }).run {}
   -- the workflows' functions (recorders) and the invariants' check functions, one import per module
   let fnImports := if wfs.isEmpty then st.fnImports else
     st.fnImports.insert m.name ((st.fnImports.getD m.name #[]) ++ (wfs.map (·.2.1)).toArray)
@@ -323,20 +367,23 @@ def codecTypes (mods : Array Module) : Std.HashMap Name (Name × String) := Id.r
     all.filter (ok.contains ·.2.name) |>.map fun (m, d) => (d.name, (m, tids.getD d.name (declIdent m d.name)))
 
 /-- The codec files of `mods`: one per module that has a codable type. -/
-def codecFiles (mods : Array Module) : Array (String × String) := Id.run do
+def codecFiles (mods : Array Module) (api : Bool := false) : Array (String × String) := Id.run do
   let mods := TS.renameTyVars mods
   let types := codecTypes mods
   let mut out := #[]
   for m in mods do
     let decls := m.types.filter (types.contains ·.name)
     unless decls.isEmpty && (Common.workflows m types.contains).isEmpty do
-      out := out.push (codecPath m.name, printCodecModule m decls types)
+      out := out.push (codecPath m.name, printCodecModule m decls types api)
   return out
 
-/-- All TypeScript files: (root-relative path, contents). -/
-def generate (mods : Array Module) (style : TSImports.ImportStyle := .ts) (codecs := true) :
+/-- All TypeScript files: (root-relative path, contents). `api` (`--json api`)
+adds the API JSON codecs to the codec files and the API helpers to
+`runtime.ts`; without it the output is the canonical one, byte for byte. -/
+def generate (mods : Array Module) (style : TSImports.ImportStyle := .ts) (codecs := true) (api := false) :
     Array (String × String) :=
-  let files := TS.generate mods ++ (if codecs then codecFiles mods else #[])
+  let files := (TS.generate mods ++ (if codecs then codecFiles mods api else #[])).map fun (p, src) =>
+    (p, if p == "runtime.ts" && api then TS.runtimeSource else src)
   files.map fun (p, src) => (p, if p.endsWith ".ts" then TSImports.restyleImports style src else src)
 
 end Leanto.Backend.TSCodec

@@ -40,6 +40,39 @@ gen_core() {
     # pass the flag gets the default by-value ABI (pinned in tests/lanes/rs.sh)
     if [ "$l" = rs ]; then rs_opts=--borrow-params; else rs_opts=; fi
     gen_job Fixtures 0 "" "" gen Fixtures --to "$l" --out "$S/core/tests/$l/gen" $rs_opts
+    if [ "$l" = ts ]; then
+      # the API JSON codecs (--json api, docs/proposals/api-json.md) of the fixture types that
+      # have every API kind of field (Fixtures/ApiJson.lean), in their own tree
+      core_trees+=("tests/ts/apigen")
+      # (leanto's gen takes --out straight after --to, so --json api follows it)
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to ts --out "$S/core/tests/ts/apigen" --json api
+    fi
+    if [ "$l" = rb ]; then
+      core_trees+=("tests/rb/apigen")
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to rb --out "$S/core/tests/rb/apigen" --json api
+    fi
+    if [ "$l" = py ]; then
+      core_trees+=("tests/py/apigen")
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to py --out "$S/core/tests/py/apigen" --json api
+    fi
+    if [ "$l" = java ]; then
+      # its own package tree (--package apigen: apigen.fixtures.apijson and apigen.leanto.rt, beside
+      # the canonical tree's fixtures and leanto.rt on one classpath)
+      core_trees+=("tests/java/apigen")
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to java --out "$S/core/tests/java/apigen" --json api --package apigen
+    fi
+    if [ "$l" = rs ]; then
+      # its own crate (fixtures_api_json, a workspace member of tests/rs): the API
+      # JSON codecs, by value like the canonical tree (no --borrow-params)
+      core_trees+=("tests/rs/apigen")
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to rs --out "$S/core/tests/rs/apigen" --json api
+    fi
+    if [ "$l" = go ]; then
+      # its own package tree in the tests/go module: --no-go-mod (no nested go.mod, so go vet,
+      # gofmt and staticcheck over ./... cover it), the packages at leanto.test/apigen
+      core_trees+=("tests/go/apigen")
+      gen_job Fixtures.ApiJson 0 "" "" gen Fixtures.ApiJson --to go --out "$S/core/tests/go/apigen" --json api --module leanto.test/apigen --no-go-mod
+    fi
   done
   if [[ " $* " == *" py "* ]]; then
     # shapes only Python is tested on so far (Fixtures/PyOnly.lean)

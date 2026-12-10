@@ -1361,3 +1361,242 @@ func (r *WorkflowRecorder[I, S, P, T]) Text() string {
 	b.WriteString("]}")
 	return b.String()
 }
+
+// @api-json: the API JSON helpers (docs/proposals/api-json.md). Written only by
+// `--json api`: the canonical runtime is the text before this marker line.
+
+// The API encoding differs from the canonical one in three ways: UInt8, UInt16
+// and UInt32 are JSON numbers; a Std.HashMap String is an object whose keys are
+// sorted by code point (Go compares strings byte-wise, and UTF-8 bytes sort as
+// the code points do); and a repeated key keeps its last value, where the
+// canonical parser rejects it. A number is decided on its text, never as a float.
+
+// apiParser is jsonParser for the API codecs: a repeated key keeps its last
+// value. Its other values are jsonParser's.
+type apiParser struct{ jsonParser }
+
+func (p *apiParser) value() JSON {
+	switch p.peek() {
+	case '[':
+		p.enter()
+		defer func() { p.depth-- }()
+		p.i++
+		xs := JSONArray{}
+		p.ws()
+		if p.peek() == ']' {
+			p.i++
+			return xs
+		}
+		for {
+			p.ws()
+			xs = append(xs, p.value())
+			p.ws()
+			switch p.peek() {
+			case ',':
+				p.i++
+			case ']':
+				p.i++
+				return xs
+			default:
+				p.fail("expected , or ]")
+			}
+		}
+	case '{':
+		p.enter()
+		defer func() { p.depth-- }()
+		p.i++
+		kvs := JSONObject{}
+		p.ws()
+		if p.peek() == '}' {
+			p.i++
+			return kvs
+		}
+		for {
+			p.ws()
+			if p.peek() != '"' {
+				p.fail("expected a key")
+			}
+			k := string(utf16.Decode(p.str()))
+			p.ws()
+			if p.peek() != ':' {
+				p.fail("expected :")
+			}
+			p.i++
+			p.ws()
+			kvs[k] = p.value()
+			p.ws()
+			switch p.peek() {
+			case ',':
+				p.i++
+			case '}':
+				p.i++
+				return kvs
+			default:
+				p.fail("expected , or }")
+			}
+		}
+	}
+	return p.jsonParser.value()
+}
+
+// apiParseJSON parses JSON text for the API codecs; its errors are ParseJSON's.
+func apiParseJSON(text string) JSON {
+	p := apiParser{jsonParser{s: text}}
+	p.ws()
+	v := p.value()
+	p.ws()
+	if p.i != len(p.s) {
+		p.fail("trailing input")
+	}
+	return v
+}
+
+// ApiDecode is the value of API JSON text decoded with the API codec c (one
+// of the <Type>ApiCodec() that `--json api` generates). The error, a
+// *DecodeError, names the JSON path of the first malformed value.
+func ApiDecode[T any](c Codec[T], text string) (v T, err error) {
+	defer recoverDecode(&err)
+	return c.Dec(apiParseJSON(text), nil), nil
+}
+
+// apiWhole is the integer that the JSON number text is, decided exactly on the
+// text: "4.0", "4e0", "40e-1" and "-0" are integers; "4.5" and
+// "4.0000000000000000000000001" are not. ok is false for a number that is no
+// integer, or is beyond int64 (no API integer type reaches it).
+func apiWhole(text string) (n int64, ok bool) {
+	neg := strings.HasPrefix(text, "-")
+	t := strings.TrimPrefix(text, "-")
+	mant, exp := t, "0"
+	if i := strings.IndexAny(t, "eE"); i >= 0 {
+		mant, exp = t[:i], t[i+1:]
+	}
+	ip, frac, _ := strings.Cut(mant, ".")
+	digits := ip + frac
+	if strings.Trim(digits, "0") == "" {
+		return 0, true
+	}
+	e, err := strconv.Atoi(exp)
+	if err != nil {
+		return 0, false
+	}
+	// the value is sig * 10^e, sig the digits without the point, leading zeros
+	// and trailing zeros (a power of ten, moved into e)
+	e -= len(frac)
+	sig := strings.TrimRight(digits, "0")
+	e += len(digits) - len(sig)
+	sig = strings.TrimLeft(sig, "0")
+	if e < 0 || len(sig)+e > 19 {
+		return 0, false // a non-zero digit below the point, or too large
+	}
+	n, err = strconv.ParseInt(sig+strings.Repeat("0", e), 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	if neg {
+		n = -n
+	}
+	return n, true
+}
+
+// apiInt is an API integer: a JSON number whose exact value is an integer in
+// [lo, hi]. Any other number is "got a number" (its text is never printed);
+// anything else is the canonical message for what was expected.
+func apiInt(j JSON, path *Path, what string, lo, hi int64) int64 {
+	if x, ok := j.(JSONNumber); ok {
+		if n, ok := apiWhole(string(x)); ok && lo <= n && n <= hi {
+			return n
+		}
+		decodeFail(path, "expected "+what+", got a number")
+	}
+	expected(path, what, j)
+	return 0
+}
+
+// apiUintCodec is the API codec of a UInt of bits bits: a JSON number below
+// 2^bits.
+func apiUintCodec[T Unsigned](bits int) Codec[T] {
+	top := int64(1)<<bits - 1
+	what := fmt.Sprintf("a UInt%d (an integer from 0 to %d)", bits, top)
+	return Codec[T]{
+		Enc: func(v T, out *[]byte) { *out = strconv.AppendUint(*out, uint64(v), 10) },
+		Dec: func(j JSON, path *Path) T { return T(apiInt(j, path, what, 0, top)) },
+	}
+}
+
+// ApiUint8Codec is the API codec of UInt8: a JSON number, 0 to 255.
+func ApiUint8Codec() Codec[uint8] { return apiUintCodec[uint8](8) }
+
+// ApiUint16Codec is the API codec of UInt16: a JSON number, 0 to 65535.
+func ApiUint16Codec() Codec[uint16] { return apiUintCodec[uint16](16) }
+
+// ApiUint32Codec is the API codec of UInt32: a JSON number, 0 to 2^32 - 1.
+func ApiUint32Codec() Codec[uint32] { return apiUintCodec[uint32](32) }
+
+// ApiN53Codec is the API codec of Nat53: a JSON number (as N53Codec), decoded
+// exactly.
+func ApiN53Codec() Codec[uint64] {
+	c := N53Codec()
+	c.Dec = func(j JSON, path *Path) uint64 {
+		return uint64(apiInt(j, path, "a Nat53 (an integer from 0 to 2^53 - 1)", 0, Max53))
+	}
+	return c
+}
+
+// ApiI53Codec is the API codec of Int53: a JSON number (as I53Codec), decoded
+// exactly.
+func ApiI53Codec() Codec[int64] {
+	c := I53Codec()
+	c.Dec = func(j JSON, path *Path) int64 {
+		return apiInt(j, path, "an Int53 (an integer from -(2^53 - 1) to 2^53 - 1)", -Max53, Max53)
+	}
+	return c
+}
+
+// ApiObjectCodec is the API codec of Std.HashMap String ν: a JSON object of
+// the values' codec, its keys sorted by code point.
+func ApiObjectCodec[V any](v Codec[V]) Codec[HashMap[string, V]] {
+	return Codec[HashMap[string, V]]{
+		Enc: func(m HashMap[string, V], out *[]byte) {
+			ms := m.entries()
+			ks := make([]string, 0, len(ms))
+			for k := range ms {
+				ks = append(ks, k)
+			}
+			slices.Sort(ks)
+			*out = append(*out, '{')
+			for i, k := range ks {
+				if i > 0 {
+					*out = append(*out, ',')
+				}
+				JSONKey(out, k)
+				v.Enc(ms[k], out)
+			}
+			*out = append(*out, '}')
+		},
+		Dec: func(j JSON, path *Path) HashMap[string, V] {
+			o, ok := j.(JSONObject)
+			if !ok {
+				expected(path, "an object", j)
+			}
+			ks := make([]string, 0, len(o))
+			for k := range o {
+				ks = append(ks, k)
+			}
+			slices.Sort(ks)
+			m := make(map[string]V, len(o))
+			for _, k := range ks {
+				m[k] = v.Dec(o[k], path.Key(k))
+			}
+			return ownedMap(m)
+		},
+	}
+}
+
+// ApiDecodeField is DecodeField in the API encoding: a missing member of a
+// nullable type (Option, Unit) is null.
+func ApiDecodeField[T any](o JSONObject, path *Path, key string, c Codec[T]) T {
+	if _, ok := o[key]; !ok && c.Nullable {
+		return c.Dec(JSONNull{}, path.Key(key))
+	}
+	return DecodeField(o, path, key, c)
+}

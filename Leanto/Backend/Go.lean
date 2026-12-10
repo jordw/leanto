@@ -49,6 +49,11 @@ open Leanto.IR
 def runtimeSource : String := include_str "../../runtime/go/rt/rt.go"
 def jsonSource : String := include_str "../../runtime/go/rt/json.go"
 
+/-- The JSON runtime without its API JSON helpers (the text before the marker
+`// @api-json:`, runtime/go/rt/json.go): what every tree gets, so the canonical
+output is unchanged. `--json api` writes `jsonSource`. -/
+def jsonCanonical : String := (jsonSource.splitOn "\n// @api-json:").headD jsonSource
+
 /-! ## Names -/
 
 def keywords : List String := [
@@ -311,6 +316,12 @@ structure Ctx where
   ret : Ty := .unit
   /-- The codec function of each type that has a JSON codec (codecs on). -/
   codecNames : Std.HashMap Name String := {}
+  /-- The API JSON codec function of each codable type (`--json api`). -/
+  apiCodecNames : Std.HashMap Name String := {}
+  /-- Whether the codecs printed now are the API JSON codecs
+  (docs/proposals/api-json.md): the API leaves and containers, and the
+  `<T>ApiCodec` names. -/
+  api : Bool := false
   /-- The trace recorder function of each workflow (`Common.workflows`). -/
   recorders : Std.HashMap Name String := {}
   /-- The module: the invariants its decoders check. -/
@@ -1527,12 +1538,28 @@ def rtName (f : String) : PM String := do return render (← rtE f)
 /-- The codec function of type `n`, as referred to from this module. -/
 def codecRef (n : Name) : PM String := do
   let ctx ← read
-  match ctx.symbols[n]?, ctx.codecNames[n]? with
+  match ctx.symbols[n]?, (if ctx.api then ctx.apiCodecNames else ctx.codecNames)[n]? with
   | some s, some c => qualify s.module c
-  | _, _ => return exportName (Common.declIdent ctx.module n) ++ "Codec"
+  | _, _ => return exportName (Common.declIdent ctx.module n) ++ (if ctx.api then "ApiCodec" else "Codec")
 
-/-- The codec of `t`; `vars` gives the codec parameter of each type variable. -/
-partial def codecOf (vars : List (String × String)) : Ty → PM String
+mutual
+
+/-- The codec of `t`; `vars` gives the codec parameter of each type variable.
+In API mode (docs/proposals/api-json.md) the API leaves and the string-keyed
+maps are their API codecs, and the containers over them are the canonical
+ones. -/
+partial def codecOf (vars : List (String × String)) (t : Ty) : PM String := do
+  if (← read).api then
+    match t with
+    | .uint b => if [8, 16, 32].contains b then return s!"{← rtName s!"ApiUint{b}Codec"}()"
+    | .bounded false => return s!"{← rtName "ApiN53Codec"}()"
+    | .bounded true => return s!"{← rtName "ApiI53Codec"}()"
+    | .map .string v => if !(v matches .unit) then return s!"{← rtName "ApiObjectCodec"}({← codecOf vars v})"
+    | _ => pure ()
+  codecOfCanon vars t
+
+/-- The canonical codec of `t` (`codecOf`'s other cases). -/
+partial def codecOfCanon (vars : List (String × String)) : Ty → PM String
   | .nat => return s!"{← rtName "NatCodec"}()"
   | .int => return s!"{← rtName "IntCodec"}()"
   | .float => return s!"{← rtName "FloatCodec"}()"
@@ -1558,6 +1585,8 @@ partial def codecOf (vars : List (String × String)) : Ty → PM String
     | some c => return c
     | none => return s!"{← rtName "UnitCodec"}()"
 
+end
+
 /-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
 size) when it decodes. -/
 partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM String := do
@@ -1568,6 +1597,9 @@ partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM
   | r, t =>
     let rs := match r with | .args rs => rs | _ => []
     let sub (i : Nat) (t : Ty) : PM String := codecOfR vars (rs.getD i .plain) t
+    -- a string-keyed map is an object in the API encoding (a set is not)
+    if let .map .string v := t then
+      if (← read).api && !(v matches .unit) then return s!"{← rtName "ApiObjectCodec"}({← sub 1 v})"
     match t with
     | .list t | .array t => return s!"{← rtName "ListCodec"}({← sub 0 t})"
     | .option t => return s!"{← rtName "OptionCodec"}({← sub 0 t})"
@@ -1585,7 +1617,7 @@ partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM
 def codecDecl (d : TypeDecl) : PM String := do
   let ctx ← read
   let some sym := ctx.symbols[d.name]? | return ""
-  let some fn := ctx.codecNames[d.name]? | return ""
+  let some fn := (if ctx.api then ctx.apiCodecNames else ctx.codecNames)[d.name]? | return ""
   let name := sym.ident
   -- errors name the type as the TypeScript codecs do
   let tsName := Common.declIdent sym.module d.name
@@ -1598,7 +1630,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let pathT ← rtName "Path"
   let jsonKey ← rtName "JSONKey"
   let decodeObject ← rtName "DecodeObject"
-  let decodeField ← rtName "DecodeField"
+  let decodeField ← rtName (if ctx.api then "ApiDecodeField" else "DecodeField")
   let comma := "*out = append(*out, ',')"
   let key (f : Field) : String := strLit f.jsonKey
   -- `"key":<value>` for each field, comma-separated (after the tag: `first` false)
@@ -1659,7 +1691,9 @@ def codecDecl (d : TypeDecl) : PM String := do
       pure ([sw] ++ arms.flatten ++ dflt ++ ["}"], s!"o := {decodeObject}(j, path, {what})" :: dec)
   let lines (n : Nat) (ls : List String) : String := String.join (ls.map fun l => s!"{padOf n}{l}\n")
   let args := ", ".intercalate (ps.map fun p => s!"c{typeVar p} {codecT}[{typeVar p}]")
-  return s!"// {fn} is the JSON codec of {name} (Lean `{d.name}`, docs/design.md §3.5).\n" ++
+  let doc := if ctx.api then s!"// {fn} is the API JSON codec of {name} (Lean `{d.name}`, docs/proposals/api-json.md).\n"
+    else s!"// {fn} is the JSON codec of {name} (Lean `{d.name}`, docs/design.md §3.5).\n"
+  return doc ++
     s!"func {fn}{typeParams ps}({args}) {codecT}[{selfTy}] \{\n" ++
     s!"\treturn {codecT}[{selfTy}]\{\n" ++
     s!"\t\tEnc: func(v {selfTy}, out *[]byte) \{\n{lines 3 enc}\t\t},\n" ++
@@ -2052,7 +2086,12 @@ def jsonMethods (d : TypeDecl) : PM String := do
 
 def typeDecl (d : TypeDecl) : PM String := do
   if (← read).codecNames.contains d.name then
-    return (← typeShape d) ++ "\n" ++ (← codecDecl d) ++ (← jsonMethods d)
+    -- the API JSON codec (`--json api`) after the canonical one and its methods
+    let api ← if (← read).apiCodecNames.contains d.name then do
+        let c ← withReader (fun c => { c with api := true }) (codecDecl d)
+        pure ("\n" ++ c)
+      else pure ""
+    return (← typeShape d) ++ "\n" ++ (← codecDecl d) ++ (← jsonMethods d) ++ api
   typeShape d
 
 def fnDecl (f : FnDecl) (aliasNames : List String) : PM String := do
@@ -2263,9 +2302,9 @@ def splitLean (mods : Array Module) : Array Module :=
 /-- The names of every declaration and codec: symbols, constructors,
 codecs, and the errors and warnings of `assignNames` (and of codecs: a
 codec whose name is taken is `<Type>_Codec`). -/
-def assignAll (mods : Array Module) (codecs : Bool) :
+def assignAll (mods : Array Module) (codecs : Bool) (api : Bool := false) :
     Std.HashMap Name Symbol × Std.HashMap (Name × String) String × Std.HashMap Name String ×
-      List String × List String := Id.run do
+      Std.HashMap Name String × List String × List String := Id.run do
   let mut symbols : Std.HashMap Name Symbol := {}
   let mut ctors : Std.HashMap (Name × String) String := {}
   let mut errs : List String := []
@@ -2288,6 +2327,7 @@ def assignAll (mods : Array Module) (codecs : Bool) :
         changed := true
   -- `<Type>Codec`, unless the package has that name already
   let mut codecNames : Std.HashMap Name String := {}
+  let mut apiNames : Std.HashMap Name String := {}
   for m in mods do
     let mut used : Std.HashMap String String := {}
     for (n, s) in symbols.toList do
@@ -2315,12 +2355,28 @@ def assignAll (mods : Array Module) (codecs : Bool) :
         if let some f := jsonMethodClash t then
           let g := exportName f.name
           warns := warns ++ [s!"warning: Go: `{t.name}` has a field `{f.name}` (Go `{g}`), so its Go type has no MarshalJSON/UnmarshalJSON methods and encoding/json does not write its codec's JSON; use `{c}()` or rename the field"]
-  return (symbols, ctors, codecNames, errs, warns)
+    -- the API JSON codecs (`--json api`): `<Type>ApiCodec`, a `_` added while taken
+    if api then
+      for t in m.types do
+        if codable.contains t.name then
+          let tn := ((symbols[t.name]?).map (·.ident)).getD "X"
+          let base := tn ++ "ApiCodec"
+          let mut c := base
+          if let some o := used[base]? then
+            c := tn ++ "_ApiCodec"
+            if used.contains c then
+              errs := errs ++ [s!"error: Go: the API JSON codec of `{t.name}` and {o} would both be `{base}` in package {pkgDir m.name}; rename one"]
+            else
+              warns := warns ++ [s!"warning: Go: the API JSON codec of `{t.name}` is `{c}` in package {pkgDir m.name}: `{base}` is {o}"]
+          used := used.insert c s!"the API JSON codec of `{t.name}`"
+          apiNames := apiNames.insert t.name c
+  return (symbols, ctors, codecNames, apiNames, errs, warns)
 
 /-- Errors and warnings about Go names (`assignNames`), for `leanto gen`
 to print before generating; it stops on an error. -/
-def nameDiagnostics (mods : Array Module) (codecs : Bool := true) : List String × List String :=
-  let (_, _, _, errs, warns) := assignAll (splitLean mods) codecs
+def nameDiagnostics (mods : Array Module) (codecs : Bool := true) (api : Bool := false) :
+    List String × List String :=
+  let (_, _, _, _, errs, warns) := assignAll (splitLean mods) codecs api
   (errs, warns)
 
 mutual
@@ -2358,9 +2414,9 @@ partial def reachesFn (graph : Std.HashMap Name (List Name)) (seen : Std.HashSet
 
 /-- All generated files: (root-relative path, contents). -/
 def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : Bool := true)
-    (runtime : Runtime.RuntimeMode := .file) : Array (String × String) := Id.run do
+    (runtime : Runtime.RuntimeMode := .file) (api : Bool := false) : Array (String × String) := Id.run do
   let mods := splitLean mods
-  let (symbols, ctors, codecNames, _, _) := assignAll mods codecs
+  let (symbols, ctors, codecNames, apiCodecNames, _, _) := assignAll mods codecs api
   let mut types : Std.HashMap Name TypeDecl := {}
   let mut fns : Std.HashMap Name FnDecl := {}
   for m in mods do
@@ -2385,6 +2441,7 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
       if (symbols[k.1]?.map (·.module)) == some m.name then used := used.insert c
     for t in m.types do
       if let some c := codecNames[t.name]? then used := used.insert c
+      if let some c := apiCodecNames[t.name]? then used := used.insert c
     for f in m.fns do
       if !f.exported then continue
       if !(deep.contains f.name || f.params.any fun (_, t) => enterWork types t) then continue
@@ -2404,12 +2461,13 @@ def generate (mods : Array Module) (modPath : String := "leanto.gen") (codecs : 
       recorders := recorders.insert f.name i
   let files := mods.map fun m =>
     let ctx : Ctx := { module := m.name, modPath, runtime, symbols, ctors, types, fns, codecNames, mod := m,
-                       impls, deep, recorders }
+                       impls, deep, recorders, apiCodecNames }
     (s!"{pkgDir m.name}/{pkgName m.name}.go", printModule m ctx)
   if runtime == .package then
     -- the runtime module at leanto's version (its tag `runtime/go/v<version>`)
     return files ++ #[("go.mod", s!"module {modPath}\n\ngo {goVersion}\n\nrequire {Host.goRuntimeModule} {Runtime.tag}\n")]
-  return files ++ #[("rt/rt.go", runtimeSource)] ++ (if codecs then #[("rt/json.go", jsonSource)] else #[]) ++
+  return files ++ #[("rt/rt.go", runtimeSource)] ++
+    (if codecs then #[("rt/json.go", if api then jsonSource else jsonCanonical)] else #[]) ++
     #[("go.mod", s!"module {modPath}\n\ngo {goVersion}\n")]
 
 end Leanto.Backend.Go
