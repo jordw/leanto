@@ -8,10 +8,9 @@ import refund.Workflow;
 /*
  * The generated Java against Lean's own runs (vectors/refund.json, computed by
  * vectors/Vectors.lean). Fed Lean's responses, the generated workflow takes
- * Lean's steps, and the trace it writes is Lean's trace text, byte for byte.
- * Java has no generated trace recorder, so the trace is assembled here in the
- * format Lean writes (docs/workflows.md, "Recording traces in the host").
- * Run by apps/refund/run.sh from apps/refund, which writes gen/java.
+ * Lean's steps, and the generated trace recorder (workflowRecorder) writes
+ * Lean's trace text, byte for byte (docs/workflows.md, "Recording traces in
+ * the host"). Run by apps/refund/run.sh from apps/refund, which writes gen/java.
  */
 public final class Conformance {
   public static void main(String[] args) throws Exception {
@@ -23,6 +22,7 @@ public final class Conformance {
       if (!got.equals(line))
         throw new AssertionError("vector " + i + " differs from Lean's trace text:\n lean: " + line + "\n java: " + got);
     }
+    checkResumeBeforeStart();
     System.out.println("conformance: " + traces.size() + " traces, byte for byte Lean's");
   }
 
@@ -38,32 +38,30 @@ public final class Conformance {
     return out;
   }
 
-  /** Runs the generated workflow on a vector's input and responses, and writes the trace as Lean does. */
+  /** Runs the generated workflow through its trace recorder on a vector's input and responses; returns the trace it wrote. */
   static String recordTrace(String line) {
-    String input = field(line, "input");
-    var stepC = Lean.Leanto_Step.codec(Workflow.State.CODEC, Workflow.Request.CODEC, Workflow.Outcome.CODEC);
-    var b = new StringBuilder();
-    b.append("{\"workflow\":\"Refund.workflow\",\"input\":");
-    var start = Workflow.RefundRequest.CODEC.decode(input);
-    b.append(Workflow.RefundRequest.CODEC.encode(start));
-    b.append(",\"steps\":[");
-    Lean.Leanto_Step<Workflow.State, Workflow.Request, Workflow.Outcome> step = Workflow.start(start);
+    var run = Workflow.workflowRecorder();
+    var step = run.start(Workflow.RefundRequest.CODEC.decode(field(line, "input")));
     var steps = elements(field(line, "steps"));
     for (int k = 0; k < steps.size(); k++) {
-      if (k > 0) b.append(',');
-      b.append("{\"step\":").append(stepC.encode(step)).append(",\"response\":");
       String response = field(steps.get(k), "response");
-      if (response.equals("null")) {
-        b.append("null}");
-        break;
-      }
+      if (response.equals("null")) break;
       if (!(step instanceof Lean.Leanto_Step.Await<Workflow.State, Workflow.Request, Workflow.Outcome> aw))
         throw new AssertionError("step " + k + " is done, but Lean recorded a response after it");
-      var r = Workflow.Response.CODEC.decode(response);
-      b.append(Workflow.Response.CODEC.encode(r)).append('}');
-      step = Workflow.resume(aw.state(), r);
+      step = run.resume(aw.state(), Workflow.Response.CODEC.decode(response));
     }
-    return b.append("]}").toString();
+    return run.text();
+  }
+
+  /** Resume before start is an error, which the recorder reports. */
+  static void checkResumeBeforeStart() {
+    try {
+      Workflow.workflowRecorder().resume(null, null);
+    } catch (IllegalStateException e) {
+      if (e.getMessage().contains("resume before start")) return;
+      throw e;
+    }
+    throw new AssertionError("resume before start did not throw");
   }
 
   /** The raw text of member {@code key} of the JSON object {@code object}. */
