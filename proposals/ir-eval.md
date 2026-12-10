@@ -348,3 +348,31 @@ built and lowers 170 modules one by one, which takes several minutes (measured
 in the summary). A disagreement is a lowering-bug candidate; the minimal repro
 gives the function, the input, Lean's JSON value and the evaluator's, and a
 guessed cause, labelled as a guess. No lowering is changed by this task.
+
+### Result of the follow-up
+
+Replayed vectors (`tests/vectors/replay.json`, 9,244 cases): all agree; nothing
+refused, nothing unread (`leanto-ir-eval`, lane `ir`).
+
+- The three string searches are implemented as Lean's `Pos.find?`,
+  `Pos.find?` with a string pattern, and `Pos.revFind?` (see above).
+- Structure and enum keys use Lean's derived `Hashable`; the layouts come from
+  the IR's type declarations. A structure's key ignores its constructor name
+  (the IR says `mk`, a literal the checker builds says "").
+- Reader: method calls on a receiver of known type (map and ordered map
+  `getD`/`get?`/`contains`/`size`/`isEmpty`, list `length`/`map`, `toNat`, a
+  structure's field), and `(· .a.b)`. Unread now: none in the replay suites.
+- The `Enc` instances of `Fixtures/Replay/Regress.lean` (`Wide`, `Narrow`) are
+  mirrored by hand from their text. A named type without a mirror stays refused.
+- `array_erase_idx_bang` out of range is `#[]` (Lean's `panic!` returns
+  `default`, and the default Array is empty).
+
+VERINA corpus (`corpus/eval.mjs`, 170 vendored tasks): 963 cases agree, 0
+disagree, 0 failed, 0 refused; 18 not run, in six tasks with stated reasons
+(`corpus/README.md`). No disagreement, so no lowering-bug candidate.
+
+Observation (not changed here): when a helper fails to lower, `lowerAll` still
+emits its caller, which then calls a function absent from the IR (`mostFrequent`
+calls `getMaxFrequency`, whose `Std.HashMap.toList` is refused). `dump-ir`
+treats any error as "not lowered", so the caller never reaches a backend; the
+evaluator's in-process use must do the same, and does.
