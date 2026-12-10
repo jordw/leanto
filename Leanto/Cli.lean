@@ -2,6 +2,9 @@ import Lean
 import Leanto
 import Leanto.Lang
 import Leanto.Eval
+import Leanto.Vectors
+import Leanto.Vectors.Plan
+import Leanto.Backend.TSVectors
 import Leanto.Backend.PathCheck
 import Leanto.Backend.TyVars
 import Leanto.Scaffold
@@ -68,6 +71,12 @@ def usage : String :=
                                                   print <expr>'s value as JSON (the generated codecs'
                                                   format), applied to arguments decoded from the
                                                   files (- is stdin): Lean's answers for host tests
+       leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...
+                                                  conformance vectors for the exported functions:
+                                                  Lean's results on seeded random arguments, as JSON
+                                                  lines (DIR/<Module>.jsonl); --ts DIR (the tree
+                                                  `gen --to ts` wrote) also writes the TypeScript
+                                                  replay test DIR/<Module>.test.ts (proposals/vectors.md)
        leanto init [options]                      set up a Lean project for leanto in a host
                                                   repository (leanto init --help)"
 
@@ -480,24 +489,32 @@ def evalProgram (mod : Name) (expr : String) (args : Array String) (derive : Arr
   s!"import {mod}\nimport Leanto.Eval\n\n" ++ String.join (derive.toList.map (· ++ "\n")) ++ s!"\nnamespace {mod}\ndef «leanto eval» : Except String String :=\n  {call}\nend {mod}\n\n" ++
   s!"def main : IO UInt32 := do\n  match {mod}.«leanto eval» with\n  | .ok json => IO.println json; return 0\n  | .error e => IO.eprintln s!\"leanto eval: \{e}\"; return 1\n"
 
-/-- `deriving instance Leanto.EncodeJson for T` (and `DecodeJson`) for each
-`@[leanto]` type of `mod` that has none (by the name Lean gives an instance,
-derived or written as `instance : Leanto.EncodeJson T`), in the order they
-are declared, so that a type's fields' instances come first. -/
+/-- `types` in declaration order (a module's first, then each type's position
+in it), so that a type's fields' types come before it. -/
+def declOrder (env : Environment) (types : Array Name) : Array Name :=
+  let pos (n : Name) : Nat × Nat := match env.getModuleIdxFor? n with
+    | some i => (i.toNat, ((env.header.moduleData[i.toNat]?.map (·.constNames)).getD #[]).idxOf n)
+    | none => (0, 0)
+  types.qsort fun a b => let (p, q) := (pos a, pos b); p.1 < q.1 || (p.1 == q.1 && p.2 < q.2)
+
+/-- `deriving instance Leanto.<cls> for T` for each of `types` and each class
+in `classes` that has no instance of its own yet (by the name Lean gives an
+instance, derived or written as `instance : Leanto.<cls> T`). -/
+def derivationsOf (env : Environment) (types : Array Name) (classes : List String) : Array String := Id.run do
+  let mut out := #[]
+  for t in declOrder env types do
+    for cls in classes do
+      let inst := t.getPrefix ++ Name.mkSimple s!"inst{cls}{t.getString!}"
+      unless env.contains inst do out := out.push s!"deriving instance Leanto.{cls} for {t}"
+  return out
+
+/-- `derivationsOf` for every `@[leanto]` type of `mod` (what `leanto eval`
+needs: `EncodeJson` and `DecodeJson`). -/
 def evalDerivations (mod : Name) : IO (Array String) := do
   let env ← loadEnv mod
   let types := (Leanto.exportedDecls env).filter fun n =>
     match env.find? n with | some (.inductInfo _) => true | _ => false
-  let pos (n : Name) : Nat × Nat := match env.getModuleIdxFor? n with
-    | some i => (i.toNat, ((env.header.moduleData[i.toNat]?.map (·.constNames)).getD #[]).idxOf n)
-    | none => (0, 0)
-  let types := types.qsort fun a b => let (p, q) := (pos a, pos b); p.1 < q.1 || (p.1 == q.1 && p.2 < q.2)
-  let mut out := #[]
-  for t in types do
-    for cls in ["EncodeJson", "DecodeJson"] do
-      let inst := t.getPrefix ++ Name.mkSimple s!"inst{cls}{t.getString!}"
-      unless env.contains inst do out := out.push s!"deriving instance Leanto.{cls} for {t}"
-  return out
+  return derivationsOf env types ["EncodeJson", "DecodeJson"]
 
 /-- `leanto eval <Module> <expr> [<file.json>|-]...` -/
 unsafe def eval : List String → IO UInt32
@@ -524,6 +541,113 @@ unsafe def eval : List String → IO UInt32
         the arguments Leanto.DecodeJson):"
     IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<expr>")
     return 1
+  | _ => do IO.eprintln usage; return 2
+
+/-! ## `leanto vectors`: conformance vectors for the exported functions
+
+Leanto/Vectors/Plan.lean says what can be drawn from and writes the Lean
+program; Leanto/Vectors.lean is its generators; Leanto/Backend/TSVectors.lean
+the TypeScript replay test. The program runs under `lean --run`, as
+`leanto eval` runs its own (`evalProgram`). -/
+
+/-- The options of `leanto vectors`. -/
+structure VectorOpts where
+  seed : Nat := 1
+  count : Nat := 100
+  out : String := "vectors"
+  ts : Option String := none
+  fns : List String := []
+
+/-- The options after the module name, or why they are wrong. -/
+def parseVectorOpts : List String → VectorOpts → Except String VectorOpts
+  | [], o => .ok o
+  | "--seed" :: n :: rest, o => match n.toNat? with
+    | some k => if k ≥ 2 ^ 64 then .error s!"--seed {n}: must be below 2^64"
+      else parseVectorOpts rest { o with seed := k }
+    | none => .error s!"--seed {n}: not a number"
+  | "--count" :: n :: rest, o => match n.toNat? with
+    | some k => if k == 0 then .error "--count must be at least 1"
+      else parseVectorOpts rest { o with count := k }
+    | none => .error s!"--count {n}: not a number"
+  | "--out" :: d :: rest, o => parseVectorOpts rest { o with out := d }
+  | "--ts" :: d :: rest, o => parseVectorOpts rest { o with ts := some d }
+  | "--fn" :: f :: rest, o => parseVectorOpts rest { o with fns := o.fns ++ [f] }
+  | a :: _, _ => .error s!"unknown or incomplete option: {a}"
+
+/-- Where a declaration is, for messages (`file:line`). -/
+def locOf (f : Leanto.IR.FnDecl) : String :=
+  match f.source with
+  | some l => s!"{l.file}:{l.line}"
+  | none => toString f.name
+
+/-- `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]...` -/
+unsafe def vectors : List String → IO UInt32
+  | mod :: rest => do
+    let opts ← match parseVectorOpts rest {} with
+      | .ok o => pure o
+      | .error e => IO.eprintln s!"leanto vectors: {e}"; return 2
+    -- one import for the whole run (as `leanto batch`: importing clears the
+    -- right to import with initializers again, and frees nothing)
+    batchRef.set true
+    let env ← loadEnv mod.toName
+    let some mods ← lowerModule mod.toName | return 1
+    -- every exported function of the modules lowered, in name order
+    let all : Array (Name × Leanto.IR.FnDecl) := (mods.toList.flatMap fun m =>
+      (m.fns.filter (·.exported)).map (m.name, ·)).toArray
+    let all := all.qsort fun a b => a.2.name.toString < b.2.name.toString
+    for f in opts.fns do
+      unless all.any (·.2.name.toString == f) do
+        IO.eprintln s!"leanto vectors: --fn {f}: not an exported function of {mod} or the modules it imports"; return 2
+    let selected := if opts.fns.isEmpty then all
+      else all.filter (fun (_, f) => opts.fns.contains f.name.toString)
+    if selected.isEmpty then
+      IO.eprintln s!"leanto vectors: no exported (@[leanto]) function in {mod}"; return 1
+    -- refuse what the generator cannot draw from, with the reasons (and no output)
+    let decls := Leanto.Vectors.Plan.Decls.ofModules mods
+    let refused := selected.filterMap fun (_, f) =>
+      (Leanto.Vectors.Plan.refusal decls f).map fun why => s!"leanto vectors: {f.name} ({locOf f}): not generated: {why}"
+    unless refused.isEmpty do
+      for r in refused do IO.eprintln r
+      IO.eprintln s!"leanto vectors: {refused.size} function(s) refused; nothing written (--fn NAME selects others)"
+      return 1
+    let roots := selected.toList.flatMap fun (_, f) => f.ret :: f.params.map (·.2)
+    let tyNames := Leanto.Vectors.Plan.closure decls roots
+    let typeDecls := tyNames.filterMap (decls.types[·]?)
+    let derive := derivationsOf env tyNames ["EncodeJson"]
+    let program := Leanto.Vectors.Plan.program mod.toName opts.seed.toUInt64 opts.count typeDecls derive
+      (selected.map (·.2))
+    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+    let (h, file) ← IO.FS.createTempFile
+    h.putStr program
+    h.flush
+    let out ← IO.Process.output {
+      cmd := (sysroot / "bin" / "lean").toString, args := #["--run", file.toString]
+      env := #[("LEAN_PATH", some (System.SearchPath.toString sp))] }
+    try IO.FS.removeFile file catch _ => pure ()
+    unless out.exitCode == 0 do
+      IO.eprintln s!"leanto vectors: {mod}: Lean reports (the functions' types need Leanto.EncodeJson):"
+      IO.eprint ((out.stdout ++ out.stderr).replace file.toString "<vectors program>")
+      return 1
+    -- every line must be one vector, and there must be count per function
+    let lines := (out.stdout.splitOn "\n").filter (!·.isEmpty)
+    let want := opts.count * selected.size
+    unless lines.length == want && lines.all (·.startsWith "{\"fn\":") do
+      IO.eprintln s!"leanto vectors: {mod}: Lean printed {lines.length} lines where {want} vectors were expected:"
+      IO.eprint out.stdout
+      return 1
+    let stem := mod.toName.toString (escape := false)
+    let mut files := #[(stem ++ ".jsonl", String.join (lines.map (· ++ "\n")))]
+    if let some ts := opts.ts then
+      let base ← IO.currentDir
+      let outAbs ← Leanto.Scaffold.absolutePath base.toString opts.out
+      let tsAbs ← Leanto.Scaffold.absolutePath base.toString ts
+      let rel := Leanto.Scaffold.relativePath outAbs tsAbs
+      let header := s!"@generated by leanto vectors from {mod} (seed {opts.seed}, {opts.count} per function): \
+        Lean's results, replayed. Do not edit."
+      files := files.push (stem ++ ".test.ts",
+        Leanto.Backend.TSVectors.replayTest stem header rel mods selected)
+    writeOut opts.out files
+    return 0
   | _ => do IO.eprintln usage; return 2
 
 /-- `leanto batch <file>`: run many commands in one process, so the module
@@ -592,6 +716,7 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest
   | "eval" :: rest => eval rest
+  | "vectors" :: rest => vectors rest
   | "explore" :: rest => explore rest
   | "replay" :: rest => unsafe replay rest
   | ["batch", file] => batch (run langs) file
