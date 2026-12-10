@@ -66,6 +66,14 @@ srcDir = ".."
 root = "tests.ir.Eval"
 supportInterpreter = true
 
+# The VERINA corpus through the evaluator (tests/ir/Corpus.lean; corpus/README.md):
+# `lake exe leanto-corpus-eval ../corpus/manifest.json ../corpus/vectors`.
+[[lean_exe]]
+name = "leanto-corpus-eval"
+srcDir = ".."
+root = "tests.ir.Corpus"
+supportInterpreter = true
+
 # The measurement corpus (corpus/README.md): not a default target and not
 # imported by Examples, so `lake build` and the snapshots ignore it.
 # Build with `lake build Corpus`; bin/corpus runs it.

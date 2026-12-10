@@ -270,3 +270,109 @@ Negative control: one expected value changed in a scratch copy gives
   functions, no Lean vector) now or in a later release.
 - Whether `bin/stamp`'s `REQUIRED` list should carry `ir` before the next
   release: it does here, so every stamp must list it.
+
+## Follow-up: searches, structure keys, reader, the VERINA corpus
+
+Status: a design note written before the follow-up's code. Same rules as the
+first part: a decision the person owns would be asked; these are not.
+
+### String searches (`string_find`, `string_find_str`, `string_rev_find`)
+
+Their meaning is Lean's, read from the toolchain's `Init/Data/String/Search.lean`
+and `Slice.lean` (the lowering's `stringSearchFn?` table gives the shapes):
+
+- `string_find s pred q` is `String.Pos.find?` with a `Char → Bool` pattern:
+  the first character at or after byte offset `q` that satisfies `pred`,
+  as an `Option` of its offset (`none` if no such character). The closure is
+  applied through the evaluator.
+- `string_find_str s pat q`: the same with a `String` pattern: the first byte
+  offset `p ≥ q` at which `pat` occurs (a character boundary), or `none`. An
+  empty pattern matches at `q`.
+- `string_rev_find s pred q` is `Pos.revFind?` with a `Char → Bool` pattern:
+  the last character that ends at or before `q` and satisfies `pred`, as the
+  `Option` of its start offset, searching backwards.
+
+A position that is not a character boundary is refused (Lean's `Pos` is always
+valid; the IR could hand over an invalid one only by a lowering bug, which
+the checker would then show). The lowering's `option_get_d` on `string_find`
+gives `String.find`'s default (the end position).
+
+### Structure and enum keys (derived `BEq`, `Hashable`)
+
+Lean's derived `Hashable` (`Lean/Elab/Deriving/Hashable.lean`, read from the
+toolchain): for a constructor with index `i` and fields `a₁…aₙ`, the hash is
+`mixHash (…mixHash (UInt64 i) (hash a₁)…) (hash aₙ)`; an enum constructor is
+just `UInt64 i`. Derived `BEq` is structural. Keys are checked for the value-key
+types as before; a field whose type is itself a key type is hashed by its own
+derived or builtin hash.
+
+The evaluator knows each constructor's index and each structure's declared
+field order from the IR's `TypeDecl`s (`Program` gains a layout table). A key
+`Key.rec ty ctor idx fields` (fields in declared order) is built from a
+`rec_` value. Only value keys (scalars, pairs, structures and enums whose
+fields are value keys) are admitted; anything else is still refused.
+
+### Reader: method calls and one lambda
+
+- `e.f args` (for example `(m).getD k d`, `(xs).map (·.a.b)`): the receiver is
+  elaborated first, at the type of the function that produces it
+  (`tyOfTerm`), and the method is a named Lean function of that type:
+  `HashMap`/`TreeMap` (`getD`, `get?`, `contains`, `size`, `isEmpty`, …),
+  `List`/`Array` (`map`, `filter`, `length`, …), or a field of a structure.
+  An unknown method is unread, not guessed.
+- `(· .a.b)` and `(fun x => …)` with a body the reader elaborates at the
+  element type: only field paths and `toNat`/`toInt` conversions; anything else
+  is unread.
+
+### The VERINA corpus (`corpus/`)
+
+Each task `verina_*` has `Lean`-computed results in `corpus/vectors/<id>.json`
+(`{args, result}` per test, encoded by `corpus/Corpus/Enc.lean`) and its
+implementation in `Corpus.Verina.<id>`, whose exported function is named in
+`manifest.json`. The corpus runner:
+
+- lowers each task with `loadEnv` + `lowerAll`, as `dump-ir` does (one task at
+  a time, so one task's error does not hide another's);
+- decodes each case's JSON arguments by the IR parameter types with the
+  encoding of `Corpus.Enc` (integers as decimal strings, `Option` as `null`
+  or the value, a nested option boxed as `{"some": …}`, `Except` as
+  `{"ok"|"error": …}`, `Char` as a one-character string, `Float` as
+  `0x`+16 hex digits of its bits, pairs as two-element arrays);
+- runs the function in the evaluator and encodes the result the same way; the
+  two JSON values are compared structurally (`Lean.Json` equality);
+- counts agree, disagree, failed, refused (named), and not run (no lowering,
+  or no harness type: a user structure, a generic function, `Int8`, a map).
+
+It is a documented command, not a lane: the run needs the Corpus library
+built and lowers 170 modules one by one, which takes several minutes (measured
+in the summary). A disagreement is a lowering-bug candidate; the minimal repro
+gives the function, the input, Lean's JSON value and the evaluator's, and a
+guessed cause, labelled as a guess. No lowering is changed by this task.
+
+### Result of the follow-up
+
+Replayed vectors (`tests/vectors/replay.json`, 9,244 cases): all agree; nothing
+refused, nothing unread (`leanto-ir-eval`, lane `ir`).
+
+- The three string searches are implemented as Lean's `Pos.find?`,
+  `Pos.find?` with a string pattern, and `Pos.revFind?` (see above).
+- Structure and enum keys use Lean's derived `Hashable`; the layouts come from
+  the IR's type declarations. A structure's key ignores its constructor name
+  (the IR says `mk`, a literal the checker builds says "").
+- Reader: method calls on a receiver of known type (map and ordered map
+  `getD`/`get?`/`contains`/`size`/`isEmpty`, list `length`/`map`, `toNat`, a
+  structure's field), and `(· .a.b)`. Unread now: none in the replay suites.
+- The `Enc` instances of `Fixtures/Replay/Regress.lean` (`Wide`, `Narrow`) are
+  mirrored by hand from their text. A named type without a mirror stays refused.
+- `array_erase_idx_bang` out of range is `#[]` (Lean's `panic!` returns
+  `default`, and the default Array is empty).
+
+VERINA corpus (`corpus/eval.mjs`, 170 vendored tasks): 963 cases agree, 0
+disagree, 0 failed, 0 refused; 18 not run, in six tasks with stated reasons
+(`corpus/README.md`). No disagreement, so no lowering-bug candidate.
+
+Observation (not changed here): when a helper fails to lower, `lowerAll` still
+emits its caller, which then calls a function absent from the IR (`mostFrequent`
+calls `getMaxFrequency`, whose `Std.HashMap.toList` is refused). `dump-ir`
+treats any error as "not lowered", so the caller never reaches a backend; the
+evaluator's in-process use must do the same, and does.

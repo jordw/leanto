@@ -118,3 +118,41 @@ The vectors render each test input the way VERINA's own test generator does
 
 Result: **170 of 189 tasks vendored** (169 unchanged apart from steps 1-3, 1
 with its precondition stripped).
+
+## Through the evaluator (`corpus/eval.mjs`)
+
+A second, separate measurement: the same vectors run through the Core IR
+evaluator (proposals/ir-eval.md; `tests/ir/Corpus.lean`), with no generated
+code. It is a documented command, not a `bin/test` lane (it takes about 3.5
+minutes on this 2-core machine, most of it one process per task):
+
+    bin/dev --dev lake build leanto-corpus-eval Corpus
+    bin/dev --dev node corpus/eval.mjs            # --only id,id for some tasks
+
+For each task it lowers `Corpus.Verina.<id>` (as `dump-ir` does), decodes each
+case's JSON arguments by the IR parameter types with the encoding of
+`Corpus/Enc.lean`, runs the function in the evaluator, encodes the result the
+same way and compares the two JSON values with Lean's. Each disagreement is
+printed with its repro (task, function, arguments, Lean's JSON, the
+evaluator's): a lowering-bug candidate. The exit status is 1 if any case
+disagreed or failed.
+
+The result at the time of writing (170 vendored tasks, 981 cases):
+
+| agree | disagree | failed | refused | not run |
+|---:|---:|---:|---:|---:|
+| 963 | 0 | 0 | 0 | 18 |
+
+The 18 cases not run are in six tasks, each with its reason:
+
+- three tasks that leanto refuses to lower, because they call
+  `Std.HashMap.toList` or `Std.HashSet.toList` (the lowering's located error;
+  `verina_advanced_35`, `verina_advanced_55`, `verina_basic_22`);
+- three tasks with no Lean results, because their vector programs do not
+  compile: `verina_advanced_10` (a float literal at `Nat`), `verina_basic_70`
+  (a predicate argument, `Int → Bool`, with no `Enc`), `verina_basic_104` (a
+  `Map` argument with no `Enc`). These are limits of the vectors, not of the
+  evaluator; `results.json` records the errors.
+
+The remaining 19 tasks of the vendoring are excluded (see above), so they have
+no module to run.

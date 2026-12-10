@@ -35,10 +35,16 @@ inductive Key where
   | str (s : String)
   | char (c : Char)
   | prod (a b : Key)
+  /-- A structure or an inductive's constructor (`ctor`), with its index in
+  the type's declaration and its fields in declared order: Lean's derived
+  `Hashable` and `BEq` on it (`Key.hash`). -/
+  | obj (ty : Name) (ctor : String) (idx : Nat) (fields : List (String × Key))
   deriving BEq
 
-/-- Lean's `hash` for a key. -/
-def Key.hash : Key → UInt64
+/-- Lean's `hash` for a key. A derived `Hashable` (`Lean/Elab/Deriving/Hashable.lean`)
+is the constructor index as a `UInt64`, mixed with the hash of each field in
+order. -/
+partial def Key.hash : Key → UInt64
   | .nat n => Hashable.hash n
   | .int i => Hashable.hash i
   | .uint 8 n => Hashable.hash (UInt8.ofNat n)
@@ -53,6 +59,7 @@ def Key.hash : Key → UInt64
   | .str s => Hashable.hash s
   | .char c => Hashable.hash c
   | .prod a b => mixHash a.hash b.hash
+  | .obj _ _ idx fs => fs.foldl (fun h (_, k) => mixHash h k.hash) (UInt64.ofNat idx)
 
 instance : Hashable Key := ⟨Key.hash⟩
 
@@ -124,9 +131,17 @@ structure Fault where
   path : List String := []
   deriving Repr
 
+/-- The layouts of a program's types: for a constructor `ty|ctor` (a structure
+is `ty|*`), its index and its fields' names in declared order. -/
+abbrev Layouts := Std.HashMap String (Nat × List String)
+
+def layoutKey (ty : Name) (ctor : String) : String := ty.toString ++ "|" ++ ctor
+
 /-- The functions of a program, by name. -/
 structure Program where
   fns : Std.HashMap Name FnDecl
+  /-- The constructors and fields of the program's types (`Layouts`). -/
+  layouts : Layouts := {}
 
 /-- The evaluator's state: the fuel left (one unit per statement and per call),
 and the maps made so far by handle. -/
@@ -193,7 +208,9 @@ map's `toList` order is Lean's order for the same inserts. -/
 
 
 /-- The value of a key. -/
-def Key.toVal : Key → Val
+instance : Inhabited Val := ⟨.unit⟩
+
+partial def Key.toVal : Key → Val
   | .nat n => .nat n
   | .int i => .int i
   | .uint b n => .uint b n
@@ -202,9 +219,11 @@ def Key.toVal : Key → Val
   | .str s => .str s
   | .char c => .char c
   | .prod a b => .prod a.toVal b.toVal
+  | .obj ty c _ fs => .rec_ ty c (fs.map fun (n, k) => (n, k.toVal))
 
-/-- The key a value is, if it may be one. -/
-def Val.toKey? : Val → Option Key
+/-- The key a value is, if it may be one (`Layouts` are needed for structures
+and enums; the builtin scalars and pairs need none). -/
+partial def Val.toKeyL (lay : Layouts) : Val → Option Key
   | .nat n => some (.nat n)
   | .int i => some (.int i)
   | .uint b n => some (.uint b n)
@@ -212,8 +231,20 @@ def Val.toKey? : Val → Option Key
   | .bool b => some (.bool b)
   | .str s => some (.str s)
   | .char c => some (.char c)
-  | .prod a b => do pure (.prod (← a.toKey?) (← b.toKey?))
+  | .prod a b => do pure (.prod (← a.toKeyL lay) (← b.toKeyL lay))
+  | .rec_ ty c fs => do
+    -- a structure has one constructor, whatever its name is in the IR (`mk`, or
+    -- "" for a literal the checker builds): its key does not carry one
+    let own := lay[layoutKey ty c]?
+    let some (idx, names) := own.orElse (fun _ => lay[layoutKey ty "*"]?) | none
+    let ks ← names.mapM fun n => do
+      let v ← fs.lookup n
+      pure (n, ← v.toKeyL lay)
+    pure (.obj ty (if own.isSome then c else "") idx ks)
   | _ => none
+
+/-- The scalar or pair key a value is (`Val.toKeyL` with no structures). -/
+def Val.toKey? (v : Val) : Option Key := v.toKeyL (∅ : Layouts)
 
 /-- The Lean type a value is of, for messages. -/
 def Val.describe : Val → String

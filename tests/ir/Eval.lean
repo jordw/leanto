@@ -60,6 +60,10 @@ inductive Tm where
   | array (es : List Tm)
   | anon (es : List Tm)
   | braces
+  /-- `recv.name args`: a method of the receiver's type (`methodVal`). -/
+  | method (recv : Tm) (name : String) (args : List Tm)
+  /-- `(· .a.b)`: a function of its element, by a field path (`holePath`). -/
+  | hole (path : List String)
   deriving Inhabited
 
 /-- Lean's escapes in a string or character literal, from `cs` (after the
@@ -175,7 +179,7 @@ partial def lex (cs : List Char) : Except String (List Tok) :=
       | '⟨', _ => return .sym "⟨" :: (← lex rest)
       | '⟩', _ => return .sym "⟩" :: (← lex rest)
       | _, _ =>
-        if "()[],+-*/%^{}:?".contains c then return .sym (String.singleton c) :: (← lex rest)
+        if "()[],+-*/%^{}:?·".contains c then return .sym (String.singleton c) :: (← lex rest)
         else .error s!"a character we do not read: {c}"
 
 def startsAtom : Tok → Bool
@@ -217,15 +221,8 @@ partial def pUnary (ts : List Tok) : Except String (Tm × List Tok) :=
 
 partial def pApp (ts : List Tok) : Except String (Tm × List Tok) := do
   let (h, r) ← pAtom ts
-  let (args, r') ← atoms r []
+  let (args, r') ← atomsOf r []
   return (if args.isEmpty then h else .app h args, r')
-where
-  atoms : List Tok → List Tm → Except String (List Tm × List Tok)
-    | t :: r, acc => if startsAtom t then do
-        let (a, r') ← pAtom (t :: r)
-        atoms r' (acc ++ [a])
-      else .ok (acc, t :: r)
-    | [], acc => .ok (acc, [])
 
 /-- Comma-separated terms up to the closing symbol `close`. -/
 partial def pSeq (close : String) (ts : List Tok) : Except String (List Tm × List Tok) :=
@@ -240,8 +237,28 @@ where
     | .sym c :: r' => if c == close then return ([e], r') else .error s!"expected {close}"
     | _ => .error s!"expected {close}"
 
+/-- Atoms as arguments, up to the first token that starts none. -/
+partial def atomsOf : List Tok → List Tm → Except String (List Tm × List Tok)
+  | t :: r, acc => if startsAtom t then do
+      let (a, r') ← pAtom (t :: r)
+      atomsOf r' (acc ++ [a])
+    else .ok (acc, t :: r)
+  | [], acc => .ok (acc, [])
+
+/-- `(m)[k]?` (a map lookup), or the parenthesised term itself. -/
+partial def lookupOrParen (e : Tm) : List Tok → Except String (Tm × List Tok)
+  | Tok.sym "[" :: r2 => do
+    let (ks, r3) ← pSeq "]" r2
+    match ks, r3 with
+    | [k], Tok.sym "?" :: r4 => return (Tm.app (Tm.ident "HashMap.get?") [e, k], r4)
+    | _, _ => .error "a lookup we do not read"
+  | r => return (e, r)
+
 partial def pAtom (ts : List Tok) : Except String (Tm × List Tok) :=
   match ts with
+  | .sym "·" :: .id s :: r => if s.startsWith "." then
+      .ok (.hole ((dropChars 1 s).splitOn "."), r) else .ok (.hole [], .id s :: r)
+  | .sym "·" :: r => .ok (.hole [], r)
   | .num s :: r => .ok (.num s, r)
   | .str s :: r => .ok (.str s, r)
   | .chr c :: r => .ok (.chr c, r)
@@ -252,14 +269,15 @@ partial def pAtom (ts : List Tok) : Except String (Tm × List Tok) :=
     let e ← match es with
       | [e] => pure e
       | es => pure (Tm.tuple es)
-    -- `(m)[k]?`: the lookup of a map
+    -- `(e).name args`: a method call on the parenthesised term
     match r' with
-    | Tok.sym "[" :: r2 => do
-      let (ks, r3) ← pSeq "]" r2
-      match ks, r3 with
-      | [k], Tok.sym "?" :: r4 => return (Tm.app (Tm.ident "HashMap.get?") [e, k], r4)
-      | _, _ => .error "a lookup we do not read"
-    | _ => return (e, r')
+    | Tok.id s :: r2 =>
+      if s.startsWith "." then
+        match atomsOf r2 [] with
+        | .ok (args, r3) => .ok (Tm.method e (dropChars 1 s) args, r3)
+        | .error m => .error m
+      else lookupOrParen e r'
+    | _ => lookupOrParen e r'
   | .sym "[" :: r => do let (es, r') ← pSeq "]" r; return (.list es, r')
   | .sym "#[" :: r => do let (es, r') ← pSeq "]" r; return (.array es, r')
   | .sym "⟨" :: r => do let (es, r') ← pSeq "⟩" r; return (.anon es, r')
@@ -346,9 +364,14 @@ def uintPowLean (bits n e : Nat) : Option Nat :=
   | 64 => some (UInt64.pow (UInt64.ofNat n) e).toNat
   | _ => none
 
+mutual
+
 /-- Elaborate `tm` at type `ty`, evaluating its calls. -/
+
 partial def elabTm (c : Ctx) (ty : Ty) (tm : Tm) : EvalM Val := do
   match tm with
+  | .method recv name args => methodVal c recv name args
+  | .hole _ => unread "a function where a value is needed"
   | .num s =>
     if s.startsWith "-" then elabTm c ty (.neg (.num (dropChars 1 s)))
     else if s.startsWith "0x" then
@@ -492,6 +515,49 @@ where
   prim (p : Prim) (args : List Val) : EvalM Val :=
     evalPrim (fun f vs => applyVal f vs) p args
 
+/-- A call of a primitive on values. -/
+partial def primV (p : Prim) (args : List Val) : EvalM Val :=
+  evalPrim (fun f vs => applyVal f vs) p args
+
+/-- A function `(· .a.b)` of an element: its field path, with `toNat` taking
+an unsigned value to its `Nat` (`UIntN.toNat`, by the primitive). -/
+partial def holePath (path : List String) (v : Val) : EvalM Val :=
+  match path with
+  | [] => pure v
+  | "toNat" :: rest => do
+    let w ← match v with
+      | .uint b _ => primV (.uint b "to_nat") [v]
+      | .nat _ => pure v
+      | _ => unread s!"toNat of {v.describe}"
+    holePath rest w
+  | f :: rest => do holePath rest (← fieldOf v f)
+
+/-- `recv.name args`, a method of the receiver's type: the Lean function the
+method names, on the receiver's value. Only the methods listed here are
+read; any other is unread. -/
+partial def methodVal (c : Ctx) (recv : Tm) (name : String) (args : List Tm) : EvalM Val := do
+  let some rty := tyOfTerm c recv | unread s!"the method {name} of a receiver whose type the checker does not know"
+  let rv ← elabTm c rty recv
+  match rty, name, args with
+  | .map kt vt, "getD", [k, d] => do primV .map_get_d [rv, ← elabTm c kt k, ← elabTm c vt d]
+  | .map kt _, "get?", [k] => do primV .map_get [rv, ← elabTm c kt k]
+  | .map kt _, "contains", [k] => do primV .map_contains [rv, ← elabTm c kt k]
+  | .map _ _, "size", [] => do primV .map_size [rv]
+  | .map _ _, "isEmpty", [] => do primV .map_is_empty [rv]
+  | .tmap kt vt, "getD", [k, d] => do primV (.tmap .get_d) [rv, ← elabTm c kt k, ← elabTm c vt d]
+  | .tmap kt _, "get?", [k] => do primV (.tmap .get) [rv, ← elabTm c kt k]
+  | .tmap kt _, "contains", [k] => do primV (.tmap .contains) [rv, ← elabTm c kt k]
+  | .tmap _ _, "size", [] => do primV (.tmap .size) [rv]
+  | .list _, "length", [] => do primV .list_length [rv]
+  | .list _, "map", [.hole path] => do
+    let (xs, arr) ← seqOf rv
+    return seqVal arr (← xs.mapM (holePath path))
+  | .uint b, "toNat", [] => do primV (.uint b "to_nat") [rv]
+  | .named _ _, f, [] => fieldOf rv f
+  | _, _, _ => unread s!"the method {name} at {repr rty}"
+
+end
+
 /-! ## Encoding a result as the `Enc` instances of `Fixtures/Replay.lean` do -/
 
 def escapeChar (ch : Char) : String :=
@@ -499,6 +565,25 @@ def escapeChar (ch : Char) : String :=
   else if ch.toNat < 32 then "\\x" ++ toString ch.toNat else String.singleton ch
 
 def quoteStr (s : String) : String := "\"" ++ String.join (s.toList.map escapeChar) ++ "\""
+
+/-- The `Enc` text of a value by its own kind (the same format as `enc`), for a
+result whose declared type the checker does not have (a method's result). -/
+partial def encDyn (v : Val) : EvalM String :=
+  match v with
+  | .nat n => pure (toString n)
+  | .int i => pure (toString i)
+  | .uint _ n => pure (toString n)
+  | .sint _ i => pure (toString i)
+  | .bool b => pure (if b then "true" else "false")
+  | .str s => pure (quoteStr s)
+  | .char ch => pure ("'" ++ escapeChar ch ++ "'")
+  | .float x => pure (Float.toString x)
+  | .list xs => do return "[" ++ ", ".intercalate (← xs.mapM encDyn) ++ "]"
+  | .array xs => do return "#[" ++ ", ".intercalate (← xs.toList.mapM encDyn) ++ "]"
+  | .opt none => pure "none"
+  | .opt (some a) => do return "(some " ++ (← encDyn a) ++ ")"
+  | .prod a b => do return "(" ++ (← encDyn a) ++ ", " ++ (← encDyn b) ++ ")"
+  | v => refuse s!"a result of {v.describe}" "no Enc mirror for this kind"
 
 partial def enc (ty : Ty) (v : Val) : EvalM String :=
   match ty, v with
@@ -519,6 +604,17 @@ partial def enc (ty : Ty) (v : Val) : EvalM String :=
   | .option _, .opt none => pure "none"
   | .option t, .opt (some a) => do return "(some " ++ (← enc t a) ++ ")"
   | .prod ta tb, .prod a b => do return "(" ++ (← enc ta a) ++ ", " ++ (← enc tb b) ++ ")"
+  | .named n _, .rec_ _ _ fs =>
+    -- the two instances `Fixtures/Replay/Regress.lean` writes by hand, mirrored
+    -- from their text: `⟨a, b, c⟩` and `⟨a, b⟩`, each field by its own `enc`
+    let fields (names : List String) : EvalM String := do
+      let vs ← names.mapM fun f => match fs.lookup f with
+        | some v => encDyn v
+        | none => refuse s!"a field {f} of {n}" "missing"
+      return "⟨" ++ ", ".intercalate vs ++ "⟩"
+    if n.toString == "Fixtures.Regress.Wide" then fields ["a", "b", "c"]
+    else if n.toString == "Fixtures.Regress.Narrow" then fields ["a", "b"]
+    else refuse s!"a result of type {repr ty}" "no Enc mirror for this named type"
   | _, _ => refuse s!"a result of type {repr ty}" "no Enc mirror for this type (a named type has its own Enc instance, or is not encoded)"
 
 /-! ## Coverage: the primitives of the whole fixture IR -/
@@ -610,6 +706,7 @@ def runCase (prog : Program) (ctx : Ctx) (text lean : String) : Outcome :=
       | .ident f => match resolveFn ctx f with
         | some d => do enc d.ret (← callFn d [])
         | none => unread s!"the name {f}"
+      | .method recv name args => do encDyn (← methodVal ctx recv name args)
       | _ => unread "a case that is not a call"
     match (run.run prog).run { fuel := 100000000 } with
     | .ok (got, _) => if got == lean then .agree else .disagree got
