@@ -677,7 +677,8 @@ unsafe def vectors : List String → IO UInt32
       IO.eprintln s!"leanto vectors: every function of {mod} is refused"; return 1
     let roots := kept.toList.flatMap fun (_, f) => f.ret :: f.params.map (·.2)
     let tyNames := Leanto.Vectors.Plan.closure decls roots
-    let typeDecls := tyNames.filterMap (decls.types[·]?)
+    let typeDecls := tyNames.filterMap fun n =>
+      decls.types[n]?.map (·, decls.invariants.getD n #[])
     let derive := derivationsOf env tyNames ["EncodeJson"]
     let program := Leanto.Vectors.Plan.program mod.toName opts.seed.toUInt64 opts.count typeDecls derive
       (kept.map (·.2))

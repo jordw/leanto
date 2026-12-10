@@ -117,15 +117,22 @@ not know (below).
 
 Two sources of a precondition.
 
-- **Type invariants (built).** A structure field that is a proof, a `Fin`
-  bound that depends on another field, or a subtype (`IR.Invariant`): Lean
-  decides it with a generated `Bool` function `T.<field>_ok` (added to the
-  environment by the lowering; `Leanto/Lower/Basic.lean`, `ctorChecks`). The
-  generator draws the fields, calls the check, and builds the proof with
-  `of_decide_eq_true h` from the check's `h : T.field_ok args = true`. Failed
-  draws retry: up to **100** tries per value; if none satisfies the check, the
-  function is refused at run time with that reason (the predicate is rarely
-  true). Scope:
+- **Type invariants (built).** A structure proof field (`IR.Invariant`, a
+  `Prop` field such as `pos : n > 0`). The vector program states each
+  invariant's check as `def «check T.f» (args…) : Bool := decide (prop)`, with
+  the proposition as Lean prints it (`Invariant.prop`) and the binders typed
+  from the fields. Why not the lowering's own `T.<field>_ok`: those are added
+  to leanto's in-process environment (`Leanto/Lower/Basic.lean`, `ctorChecks`),
+  not to the compiled module the program imports. The proposition was decided
+  by the lowering, so if it does not elaborate and decide here too, the
+  program fails to compile and nothing is written. (A check that Lean
+  re-elaborates from text is a weaker link than the decoder's own check; the
+  TypeScript replay is what confirms the two agree.)
+  The generator draws the data fields, tests every check, and builds the
+  structure with named arguments, the proof fields as `of_decide_eq_true h`.
+  Failed draws retry: up to **100** tries per value; if none satisfies the
+  checks, the function is refused at run time with that reason
+  (`Leanto.Vectors.refused`), at that draw (the predicate is rarely true). Scope:
   - A type with an invariant is generated only as a **top-level** parameter
     or result of an exported function. As a field of another type, or inside
     a `List`/`Array`/`Option`, it is refused ("a type with an invariant inside

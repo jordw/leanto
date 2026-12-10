@@ -22,12 +22,14 @@ open Leanto.IR
 /-- The declarations the generator reads, over every module lowered. -/
 structure Decls where
   types : Std.HashMap Name TypeDecl
-  /-- Types with an invariant a field draw would break (`Module.invariants`). -/
-  invariant : Std.HashSet Name
+  /-- The invariants of each type (`Module.invariants`): the proof fields a
+  draw must satisfy, each checked by a generated `Bool` function. -/
+  invariants : Std.HashMap Name (Array Invariant)
 
 def Decls.ofModules (mods : Array Module) : Decls where
   types := mods.foldl (fun acc m => m.types.foldl (fun acc t => acc.insert t.name t) acc) {}
-  invariant := mods.foldl (fun acc m => m.invariants.foldl (fun acc i => acc.insert i.type) acc) {}
+  invariants := mods.foldl (fun acc m => m.invariants.foldl (fun acc i =>
+    acc.insert i.type ((acc.getD i.type #[]).push i)) acc) {}
 
 /-- The named types a type mentions, with its arguments. -/
 partial def namedIn : Ty → List Name
@@ -73,30 +75,50 @@ partial def showTy : Ty → String
   | .bounded s => if s then "Int53" else "Nat53"
   | .strBuf => "String"
 
-/-- Why a type cannot be drawn from, or nothing: the first reason found. -/
-partial def tyRefusal (d : Decls) : Ty → Option String
+/-- Why a structure's invariants cannot be drawn with, or nothing. Each
+invariant's check must be a decidable `Bool` function over plain data fields
+of the structure; a proof field's own name is the invariant's field. -/
+def invariantRefusal (fs : List Field) (invs : Array Invariant) : Option String :=
+  invs.findSome? fun i =>
+    match i.check with
+    | .error e => some s!"its invariant (`{i.prop}`) is not decidable: {e}"
+    | .ok (_, args) =>
+      if !i.ctor.isEmpty then some s!"its invariant (`{i.prop}`) is on a constructor (unions are not generated yet)"
+      else if fs.any (·.name == i.field) then
+        some s!"field `{i.field}` is a refinement (a subtype or bound): not generated yet"
+      else if args.any (fun a => !fs.any (·.name == a)) then
+        some s!"its invariant (`{i.prop}`) reads a field that is not a plain data field"
+      else none
+
+/-- Why a type cannot be drawn from, or nothing: the first reason found.
+`top`: the type is a parameter or result of an exported function (where a
+type with invariants is generated as `Option`, see `genDecl`); inside another
+type it is refused. -/
+partial def tyRefusal (d : Decls) (top : Bool) : Ty → Option String
   | .nat | .int | .bool | .string => none
   | .uint b => if [8, 16, 32, 64].contains b then none
     else some s!"UInt{b} is not generated yet"
-  | .list t | .array t | .option t => tyRefusal d t
-  | .named n [] => declRefusal d n
+  | .list t | .array t | .option t => tyRefusal d false t
+  | .named n [] => declRefusal d top n
   | .named n _ => some s!"`{n}` has type arguments (generic types are not generated yet)"
   | t => some s!"`{showTy t}` is not generated yet"
 where
-  declRefusal (d : Decls) (n : Name) : Option String :=
+  declRefusal (d : Decls) (top : Bool) (n : Name) : Option String :=
     match d.types[n]? with
     | none => some s!"`{n}` is not in the lowered modules"
     | some (.union ..) => some s!"`{n}` is an inductive with fields (a union): not generated yet"
     | some (.enum _ [] _) => some s!"`{n}` has no constructors"
     | some (.enum ..) => none
     | some (.struct _ ps fs) =>
+      let invs := d.invariants.getD n #[]
       if !ps.isEmpty then some s!"`{n}` has type parameters (not generated yet)"
-      else if d.invariant.contains n then
-        some s!"`{n}` has an invariant (a field check): values are not generated yet"
+      else if !invs.isEmpty && !top then
+        some s!"`{n}` has an invariant (a field check) and is inside another type: only a parameter or result of an exported function is generated"
       else if recursive d n then some s!"`{n}` is recursive: its generator would not terminate"
       else if let some f := fs.find? (·.refine != .plain) then
         some s!"field `{n}.{f.name}` has a refinement (Fin or Vector bound): not generated yet"
-      else (fs.findSome? fun f => (tyRefusal d f.ty).map (s!"field `{n}.{f.name}`: " ++ ·))
+      else if let some why := invariantRefusal fs invs then some s!"`{n}`: {why}"
+      else (fs.findSome? fun f => (tyRefusal d false f.ty).map (s!"field `{n}.{f.name}`: " ++ ·))
 
 /-- Why a function's draws cannot be checked against Lean, or nothing. -/
 def refusal (d : Decls) (f : FnDecl) : Option String :=
@@ -107,8 +129,8 @@ def refusal (d : Decls) (f : FnDecl) : Option String :=
   else if f.curried > 0 then some "it returns a function (not generated yet)"
   else
     let params := f.params.findSome? fun (p, t) =>
-      (tyRefusal d t).map (s!"parameter `{p}`: " ++ ·)
-    params.orElse fun _ => (tyRefusal d f.ret).map (s!"result: " ++ ·)
+      (tyRefusal d true t).map (s!"parameter `{p}`: " ++ ·)
+    params.orElse fun _ => (tyRefusal d true f.ret).map (s!"result: " ++ ·)
 
 /-- `n` and, before it, the types its fields name (depth first, each once). -/
 partial def visitNamed (d : Decls) (n : Name) (acc : Array Name × Std.HashSet Name) :
@@ -169,25 +191,73 @@ partial def genExpr : Ty → String
   -- this name would not exist in the program and Lean would refuse it
   | t => s!"(Leanto.Vectors.unsupported {showTy t})"
 
+/-- The name of an invariant's check, in the vector program. -/
+def checkName (inv : Invariant) : String :=
+  "«check " ++ inv.type.toString (escape := false) ++ "." ++ inv.field ++ "»"
+
+/-- The check of an invariant, in Lean: `decide` of its proposition (as Lean
+prints it) over the fields it reads. The lowering's own check functions exist
+only in leanto's process, so the vector program states the same decision; the
+proposition was decided there, so it is decidable here too (if it were not,
+this definition would fail to compile and nothing would be written). -/
+def invariantCheck (fs : List Field) (inv : Invariant) : String :=
+  match inv.check with
+  | .error _ => ""  -- unreachable: `invariantRefusal` rejects it
+  | .ok (_, args) =>
+    let binders := args.map fun a =>
+      let ty := (fs.find? (·.name == a)).map (showTy ·.ty) |>.getD "Nat"
+      s!" ({ident (Name.mkSimple a)} : {ty})"
+    s!"def {checkName inv}{String.join binders} : Bool := decide ({inv.prop})\n"
+
+/-- The generator of a structure with invariants, in Lean: `Option S`. Each try
+draws the data fields, tests every invariant's check, and builds the structure
+with the proofs (`of_decide_eq_true` of the check's `true`); `none` if no try
+of 100 passed. The checks are `invariantCheck`'s (the proposition, decided
+here; see there). -/
+def genInvStruct (n : Name) (fs : List Field) (invs : Array Invariant) : String := Id.run do
+  let localOf (a : String) : String :=
+    match fs.findIdx? (·.name == a) with
+    | some i => s!"x{i}"
+    | none => "x_unknown"  -- unreachable: `invariantRefusal` rejects it
+  let mut ls : Array String := #[]
+  let checks := invs.toList.map (invariantCheck fs) |> String.join
+  let mut ind := "    "
+  for (f, i) in fs.zipIdx do
+    ls := ls.push s!"{ind}let x{i} ← {genExpr f.ty}"
+  for (inv, j) in invs.zipIdx do
+    if let .ok (_, args) := inv.check then
+      ls := ls.push s!"{ind}if h{j} : {checkName inv} {" ".intercalate (args.map localOf)} = true then"
+      ind := ind ++ "  "
+  let named := fs.zipIdx.map fun (f, i) => s!" ({ident (Name.mkSimple f.name)} := x{i})"
+  let proofs := invs.zipIdx.map fun (inv, j) =>
+    s!" ({ident (Name.mkSimple inv.field)} := of_decide_eq_true h{j})"
+  ls := ls.push s!"{ind}return some ({ident (Name.str n "mk")}{String.join (named ++ proofs.toList)})"
+  checks ++ s!"def {genName n} : Leanto.Vectors.Gen (Option {ident n}) := do\n  for _ in [0:100] do\n" ++
+    "\n".intercalate ls.toList ++ "\n  return none\n"
+
+/-- The generator of a structure without invariants, in Lean. -/
+def genPlainStruct (n : Name) (fs : List Field) : String :=
+  let args := fs.map fun f => s!"(← {genExpr f.ty})"
+  s!"def {genName n} : Leanto.Vectors.Gen {ident n} := do\n  return {ident (Name.str n "mk")}{String.join (args.map (" " ++ ·))}\n"
+
 /-- The generator of one type declaration, in Lean. -/
-def genDecl : TypeDecl → String
-  | .enum n ctors _ =>
+def genDecl : TypeDecl → Array Invariant → String
+  | .struct n _ fs, invs =>
+    if !invs.isEmpty then genInvStruct n fs invs else genPlainStruct n fs
+  | .enum n ctors _, _ =>
     let k := ctors.length
     let arms := (ctors.zipIdx.map fun (c, i) =>
       let rhs := s!"return {ident (Name.str n c)}"
       if i + 1 == k then s!"    | _ => {rhs}" else s!"    | {i} => {rhs}")
     s!"def {genName n} : Leanto.Vectors.Gen {ident n} := do\n  match (← Leanto.Vectors.below {k}) with\n" ++
       "\n".intercalate arms ++ "\n"
-  | .struct n _ fs =>
-    let args := fs.map fun f => s!"(← {genExpr f.ty})"
-    s!"def {genName n} : Leanto.Vectors.Gen {ident n} := do\n  return {ident (Name.str n "mk")}{String.join (args.map (" " ++ ·))}\n"
-  | .union .. => ""
+  | .union .. , _ => ""
 
 /-- The program: imports `mod`, draws `count` vectors per function from
 `seed` (each function its own stream), prints one JSON line per vector.
 `types` are the generated types in dependency order; `derive` the
 `deriving` lines. The function names in the output are Lean's. -/
-def program (mod : Name) (seed : UInt64) (count : Nat) (types : Array TypeDecl)
+def program (mod : Name) (seed : UInt64) (count : Nat) (types : Array (TypeDecl × Array Invariant))
     (derive : Array String) (fns : Array FnDecl) : String := Id.run do
   -- (`lean --run` prints a program's warnings to standard output: none may be
   -- printed, or the output would not be the vectors)
@@ -195,7 +265,10 @@ def program (mod : Name) (seed : UInt64) (count : Nat) (types : Array TypeDecl)
   out := out ++ "namespace Leanto.VectorsRun\nopen Leanto.Vectors\n\n"
   for line in derive do out := out ++ line ++ "\n"
   out := out ++ "\n"
-  for t in types do out := out ++ genDecl t ++ "\n"
+  for (t, invs) in types do out := out ++ genDecl t invs ++ "\n"
+  -- the types whose generator returns `Option` (they have invariants)
+  let optional : Std.HashSet Name := types.foldl (fun acc (t, invs) =>
+    if invs.isEmpty then acc else acc.insert t.name) {}
   for f in fns do
     let fnName := ident f.name
     let shown := f.name.toString (escape := false)
@@ -210,7 +283,18 @@ def program (mod : Name) (seed : UInt64) (count : Nat) (types : Array TypeDecl)
       let mut args : List String := []
       for ((_, t), i) in f.params.zipIdx do
         let a := s!"a{i}"
-        body := body ++ s!"    let ({a}, st{i}) := ({genExpr t}).run st\n    st := st{i}\n"
+        match t with
+        | .named n [] =>
+          if optional.contains n then
+            -- a draw that met no try's invariant refuses the function (here, at this draw)
+            body := body ++ s!"    let ({a}o, st{i}) := ({genName n}).run st\n    st := st{i}\n"
+            body := body ++ s!"    let some {a} := {a}o | do\n"
+            body := body ++ s!"      IO.println (Leanto.Vectors.refused \"{shown}\" \"no draw of `{n.toString (escape := false)}` met its invariant in 100 tries (the invariant is rarely true)\")\n"
+            body := body ++ "      return\n"
+          else
+            body := body ++ s!"    let ({a}, st{i}) := ({genExpr t}).run st\n    st := st{i}\n"
+        | _ =>
+          body := body ++ s!"    let ({a}, st{i}) := ({genExpr t}).run st\n    st := st{i}\n"
         args := args ++ [a]
       let encArgs := "[" ++ ", ".intercalate (args.map fun a => s!"Leanto.encodeJson {a}") ++ "]"
       body := body ++ s!"    IO.println (line \"{shown}\" {encArgs} \

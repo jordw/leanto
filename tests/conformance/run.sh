@@ -11,7 +11,9 @@
 #      replay fail, and names that function;
 #   4. refusal: a module with functions the generator cannot draw from (char,
 #      Int64, Float: Examples.Money) is refused with reasons, exits 1, and
-#      writes nothing.
+#      writes nothing;
+#   5. invariants: Fixtures.Refined's Pos and Range (proof fields) are drawn
+#      with their proofs, and the replay decodes them.
 set -eu
 tmp="$1"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -92,4 +94,15 @@ grep -q '"fn":"Examples.Money.format"' "$d/money-skip/Examples.Money.jsonl" || {
 leanto vectors Examples.Money --out "$d/money-partial" --skip-refused --allow-partial > /dev/null 2>&1 \
   || { echo "skip: --allow-partial did not exit 0"; exit 1; }
 echo "skip: --skip-refused writes the rest and exits 1; --allow-partial exits 0"
+# invariants: Fixtures.Refined's Pos and Range are drawn with their proofs
+# (the draws satisfy the invariant, and the TypeScript replay decodes them)
+leanto gen Fixtures.Refined --to ts --out "$d/refgen" > /dev/null 2> "$d/refgen.err" || true
+leanto vectors Fixtures.Refined --seed 1 --count 30 --out "$d/ref" --ts "$d/refgen" \
+  --fn Fixtures.Refined.posFact --fn Fixtures.Refined.Range.width \
+  --fn Fixtures.Refined.Range.of --fn Fixtures.Refined.Pos.ofNat > /dev/null
+grep -q '"fn":"Fixtures.Refined.posFact","args":\[{"n":"0"}\]' "$d/ref/Fixtures.Refined.jsonl" \
+  && { echo "invariants: a draw of Pos with n = 0 (its invariant is n > 0)"; exit 1; }
+node --test "$d/ref/Fixtures.Refined.test.ts" > "$d/ref.out" 2>&1 \
+  || { cat "$d/ref.out"; echo "invariants: the replay of Pos and Range failed"; exit 1; }
+echo "invariants: Pos and Range draws satisfy their invariants, and the replay decodes them"
 echo "conformance: leanto vectors replays on Examples.Cart, with a negative control and a refusal"
