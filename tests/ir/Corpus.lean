@@ -169,8 +169,8 @@ unsafe def main (args : List String) : IO UInt32 := do
   -- tasks are Corpus.Verina.<id>, and their file is found by "Verina/<id>.lean"
   let hardModule := (entry.getObjValAs? String "module").toOption
   let modName := hardModule.getD s!"Corpus.Verina.{id}"
-  let fileTail := match hardModule with
-    | some m => m.replace "." "/" ++ ".lean"
+  let fileTail : String := match hardModule with
+    | some m => (m.map fun c => if c == '.' then '/' else c) ++ ".lean"
     | none => s!"Verina/{id}.lean"
   let (sysroot, sp) ← Leanto.Host.setup none
   Lean.initSearchPath sysroot sp
