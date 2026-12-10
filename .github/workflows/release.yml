@@ -10,6 +10,12 @@
 # same OIDC token signs the package's provenance (the package names the
 # workflow run that built it). Requires the Trusted Publisher connection on
 # npm bound to this repository and its "npm" environment.
+# It also builds the Python runtime's PyPI package, leanto-runtime (an sdist
+# and a wheel, runtime/py/pack.sh), attaches both to the release, and publishes
+# them to PyPI by PyPI Trusted Publishing, in the pypi job. That job runs only
+# when the repository variable PYPI_TRUSTED_PUBLISHING is "enabled", which a
+# person sets after the pypi.org setup (proposals/pypi-package.md, "What a
+# person must do once"); until then it is skipped.
 # The other runtimes are installed straight from this repository at the tag
 # (docs/guide.md, "Install the runtime"): Cargo, pip and Bundler use the tag
 # v<version> itself, JitPack builds runtime/java from it (jitpack.yml), and the
@@ -80,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: leanto-${{ matrix.runner }}
-          path: dist/*.tar.gz
+          path: dist/leanto-*.tar.gz
           if-no-files-found: error
       # the npm package is the same on every platform: keep one
       - if: matrix.runner == 'ubuntu-latest'
@@ -88,6 +94,13 @@ jobs:
         with:
           name: npm-runtime
           path: dist/leanto-runtime-*.tgz
+          if-no-files-found: error
+      # the PyPI package (an sdist and a wheel): the same on every platform
+      - if: matrix.runner == 'ubuntu-latest'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pypi-runtime
+          path: dist/leanto_runtime-*
           if-no-files-found: error
 
   macos:
@@ -127,6 +140,10 @@ jobs:
         with:
           name: npm-runtime
           path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pypi-runtime
+          path: dist
       - name: The tag names lakefile.toml's version
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
@@ -152,12 +169,12 @@ jobs:
           path: generated
       - run: mv generated/generated.tar.gz "dist/leanto-$VERSION-generated.tar.gz"
       - name: Checksums
-        run: cd dist && sha256sum *.tar.gz *.tgz > SHA256SUMS
+        run: cd dist && sha256sum *.tar.gz *.tgz *.whl > SHA256SUMS
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.tgz dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.tgz dist/*.whl dist/SHA256SUMS \
             --title "leanto $VERSION" --notes-file notes.md --verify-tag
       # Go finds a module in a subdirectory by a tag with the directory's
       # prefix: github.com/jordw/leanto/runtime/go v<version> is this tag
@@ -208,3 +225,53 @@ jobs:
           # "./": a bare "dist/x.tgz" is read as a GitHub owner/repo shorthand
           # (npm runs `git ls-remote ssh://git@github.com/dist/x.tgz.git`)
           npm publish "./$tgz" --access public --provenance
+
+  pypi:
+    # after the GitHub release, like npm. Gated on the repository variable
+    # PYPI_TRUSTED_PUBLISHING: until a person has set up PyPI's Trusted
+    # Publisher (proposals/pypi-package.md), this job is skipped, not failed,
+    # and nothing is uploaded. Once set, a failure here (the publisher is not
+    # the one PyPI was given) leaves the release published and PyPI empty.
+    if: github.ref_type == 'tag' && vars.PYPI_TRUSTED_PUBLISHING == 'enabled'
+    needs: [publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # must match the environment name in the PyPI pending publisher
+    # ( jordw/leanto, release.yml, pypi ); PyPI rejects any other environment
+    environment: pypi
+    permissions:
+      contents: read
+      # PyPI Trusted Publishing: the action exchanges this job's OIDC token
+      # for a short-lived PyPI token, so no PyPI token is stored anywhere
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pypi-runtime
+          path: pypi-dist
+      - name: The files are the tag's version, check with twine, and install from the wheel file
+        timeout-minutes: 5
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          sdist="pypi-dist/leanto_runtime-$version.tar.gz"
+          wheel="pypi-dist/leanto_runtime-$version-py3-none-any.whl"
+          for f in "$sdist" "$wheel"; do
+            [ -f "$f" ] || { echo "::error::no $f (the package's version must be the tag's): $(ls pypi-dist | paste -sd' ' -)" >&2; exit 1; }
+          done
+          venv="$RUNNER_TEMP/pypi-check"
+          python3 -m venv "$venv"
+          "$venv/bin/pip" install -q --disable-pip-version-check twine==7.0.0
+          "$venv/bin/python" -m twine check --strict "$sdist" "$wheel"
+          "$venv/bin/pip" install -q --disable-pip-version-check --no-index "$wheel"
+          got="$("$venv/bin/python" -c 'import leanto_rt as rt; print(rt.VERSION)')"
+          echo "leanto-runtime (the wheel): $got"
+          if [ "$got" != "$version" ]; then
+            echo "::error::leanto_rt says '$got', expected $version" >&2; exit 1
+          fi
+      - name: Publish leanto-runtime to PyPI (Trusted Publishing via OIDC)
+        # pinned by commit (v1.14.3). Attestations (PEP 740) are on by default.
+        # No skip-existing: a version is uploaded once, and a rerun must fail
+        # loudly rather than pass over it.
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: pypi-dist/

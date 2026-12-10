@@ -416,7 +416,8 @@ jobs:
         timeout-minutes: 2
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' lakefile.toml)"
-          want="$(printf '%s\n' "leanto-$version-linux-x64.tar.gz" "leanto-runtime-$version.tgz" | sort | paste -sd' ' -)"
+          want="$(printf '%s\n' "leanto-$version-linux-x64.tar.gz" "leanto-runtime-$version.tgz" \
+            "leanto_runtime-$version-py3-none-any.whl" "leanto_runtime-$version.tar.gz" | sort | paste -sd' ' -)"
           got="$(ls -A dist | sort | paste -sd' ' -)"
           if [ "$got" != "$want" ]; then
             echo "::error::dist/ holds: $got; expected: $want" >&2; exit 1
@@ -431,6 +432,20 @@ jobs:
           got="$("$RUNNER_TEMP/leanto-$VERSION-linux-x64/bin/leanto" --version)"
           echo "$got"
           case "$got" in "leanto $VERSION "*) ;; *) echo "::error::leanto --version says '$got', expected leanto $VERSION" >&2; exit 1 ;; esac
+      - name: The PyPI package passes twine, installs from its wheel file, and says the version
+        timeout-minutes: 10
+        run: |
+          # in the dev image (twine, python 3.12); /work is this checkout
+          bin/dev sh -c '
+            set -eu
+            version="$(sed -n "s/^version = \"\(.*\)\"/\1/p" lakefile.toml)"
+            python -m twine check --strict dist/leanto_runtime-*
+            venv=/tmp/pypi-check; rm -rf "$venv"; python -m venv "$venv"
+            "$venv/bin/pip" install -q --no-index --disable-pip-version-check "dist/leanto_runtime-$version-py3-none-any.whl"
+            got="$("$venv/bin/python" -c "import leanto_rt as rt; print(rt.VERSION)")"
+            echo "leanto_rt (the wheel): $got"
+            [ "$got" = "$version" ] || { echo "::error::leanto_rt says $got, expected $version" >&2; exit 1; }
+          '
       - name: The npm tarball installs and imports, and says the version
         timeout-minutes: 10
         run: |

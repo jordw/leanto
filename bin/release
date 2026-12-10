@@ -6,6 +6,9 @@
 # In the dev container it also packs the TypeScript runtime as the npm package
 # @leanto/runtime (runtime/ts/package.json): dist/leanto-runtime-<version>.tgz
 # (runtime/ts/pack.sh; the release workflow publishes it to npm).
+# and the Python runtime as the PyPI package leanto-runtime (runtime/py/pack.sh):
+# dist/leanto_runtime-<version>.tar.gz and dist/leanto_runtime-<version>-py3-none-any.whl
+# (the release workflow publishes them to PyPI, once that is enabled).
 # The tarball holds bin/leanto (statically linked: libc only), the runtimes
 # (embedded in it), LICENSE, lean-toolchain and README.txt. It does not hold
 # the Lean toolchain: the binary reads Init/Std/Lean from it (the host
@@ -36,6 +39,13 @@ if ! $native; then
   [ "$tgz" = "/work/dist/leanto-runtime-$version.tgz" ] || {
     echo "runtime/ts/pack.sh wrote $tgz, expected dist/leanto-runtime-$version.tgz" >&2; exit 1; }
   echo "dist/leanto-runtime-$version.tgz"
+  # the PyPI package: an sdist and a wheel (runtime/py/pack.sh checks them with twine)
+  pypi="$(run sh /work/runtime/py/pack.sh /work/dist)"
+  for f in "leanto_runtime-$version.tar.gz" "leanto_runtime-$version-py3-none-any.whl"; do
+    echo "$pypi" | grep -qxF "/work/dist/$f" || {
+      echo "runtime/py/pack.sh wrote '$pypi', expected dist/$f" >&2; exit 1; }
+    echo "dist/$f"
+  done
 fi
 os="$(run uname -s | tr '[:upper:]' '[:lower:]')"
 arch="$(run uname -m)"
