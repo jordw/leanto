@@ -1,6 +1,6 @@
 # Proposal: an opt-in "API JSON" codec
 
-Status: proposed (2026-12-06), not implemented. From the TypeScript sample's
+Status: accepted (2026-12-10; proposed 2026-12-06). From the TypeScript sample's
 friction log (`FRICTION.md` #4): the generated codecs suit persistence but
 not a public API.
 
@@ -111,16 +111,65 @@ Against:
 - Object keys sorted for canonical text cost a sort per encode, as the
   pairs do today.
 
-## Open questions
+## Open questions (decided 2026-12-10)
 
-- Maps keyed by `Nat53`/`Int53`/enums as objects (`{"7": …}`,
-  `{"north": …}`): worth it, with canonical-key rules (no leading zeros,
-  no `-0`)?
-- One flag for the whole run, or per type (`@[leanto (json := api)]`) so
-  that an event type is API JSON and the state type is not? The flag is
-  simpler; both codecs being generated makes per-type unnecessary.
+- **Maps keyed by `Nat53`/`Int53`/enums as objects: out of the first
+  version.** They stay canonical pairs. A key's JSON text would need a
+  canonical form (no leading zeros, no `-0`) that every decoder checks, and
+  nothing asked for it yet. Revisit as its own proposal once a host needs it.
+- **One flag for the whole run: `leanto gen … --json api`.** Both codecs are
+  generated side by side, so a per-type attribute buys nothing the flag does
+  not. `--json` takes `api` only; without it the output is unchanged.
 
-## Plan, if accepted
+## Design (as built, 2026-12-10)
+
+The decisions the implementation rests on. Where a backend cannot follow a
+rule, its section says so and refuses (below).
+
+**Lean.** Two classes beside the canonical ones, not parameters of them, so
+no existing instance or signature changes:
+`Leanto.EncodeApiJson α` (`encodeApiJson`, `nullable`) and
+`Leanto.DecodeApiJson α` (`decodeApiJson`, `nullable`). `deriving
+Leanto.EncodeApiJson, Leanto.DecodeApiJson` derives them with the same
+handler code as the canonical pair, parameterised by the class and the
+names of the leaf functions. Leaves that have one encoding in both modes
+(`Nat`, `Int`, `UInt64`, `Float`, `Bool`, `String`, `Char`, `Unit`, `Fin`,
+`Int8`..`ISize`, `Nat53`'s container-free forms) reuse the canonical
+instance; the containers (`List`, `Array`, `Option`, `Except`, `×`,
+`Subtype`, `Vector`, the four collections) and the API leaves are
+instances of their own. `Std.HashMap κ ν` is an array of pairs for any κ
+except `String`, which is an object (a more specific instance, declared
+after the general one).
+
+**The API number rule** is exact, not "what the host's parser reads". A
+`JsonNumber` is `mantissa / 10^exponent`; it is an integer when the
+division is exact, and then it is checked against the type's range.
+`Nat53`/`Int53` reject anything with magnitude above 2^53 − 1. This is the
+only rule that the six parsers can all decide the same way, and only where
+a parser keeps the literal (see the languages below).
+
+**Duplicate keys.** Lean's `Json.parse` rejects them, so the API decoders
+read text with `Leanto.parseJsonLast`, a copy of Lean's parser that keeps
+the last value of a repeated key (`Json.parse` rejects it). Every object in
+the text, not only structures and string-keyed maps, takes the last value:
+the API decoders have no duplicate-key error at all.
+
+**Keys.** A `HashMap String` object's keys are sorted by code point (Lean's
+`String` order), not by UTF-16 code unit, which JavaScript's default sort
+uses; the TypeScript encoder sorts by code point.
+
+**Flag.** `leanto gen <M> --to <lang> --json api` (in each language's
+options, where `--no-codecs` is). The API codecs are generated after the
+canonical ones: `<T>ApiCodec` etc. Without the flag the output is
+byte-identical to before.
+
+**Vectors.** tests/vectors/ApiCodecs.lean writes the values of the API
+encoding (`encodeApiJson`) of the same fixture types as Codecs.lean, plus
+decoder cases `{ "kind", "json", "ok", "value"|"error" }`: each language
+checks what it decodes from `json` (equal to the Lean value, or the error
+word for word) and that its encoder writes the same text.
+
+## Plan (accepted)
 
 1. Lean: the API mode of `EncodeJson` (and `JsonDecode`), with tests in
    `tests/lean/`.
