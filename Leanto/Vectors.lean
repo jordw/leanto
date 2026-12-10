@@ -44,25 +44,50 @@ def fnv1a (s : String) : UInt64 :=
 def streamOf (seed : UInt64) (fn : String) : UInt64 :=
   (seed ^^^ fnv1a fn) * 0x9E3779B97F4A7C15 + 1
 
+/-- The integer edges a draw must be able to hit on purpose: the values a
+codec or a foreign `number` gets wrong (0 and 1, `2^32 ± 1`, the float53
+edges `2^53 ± 1`, `2^63`, `2^64 - 1`, and `2^64` itself, which no machine
+word holds but a `Nat` does). A uniform draw never lands on one of these, so
+they are their own bucket, as in `genIntN`. -/
+def natBounds : Array Nat :=
+  #[0, 1, 2, 2 ^ 32 - 1, 2 ^ 32, 2 ^ 32 + 1, 2 ^ 53 - 1, 2 ^ 53, 2 ^ 53 + 1,
+    2 ^ 63 - 1, 2 ^ 63, 2 ^ 63 + 1, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 64 + 1]
+
+/-- One of `bs`, uniformly. -/
+def pickOf (bs : Array Nat) : Gen Nat := do
+  return bs[← below bs.size]!
+
 /-- A `Nat`: small values most often (0, 1, a few), then up to 2^16, then
-up to 2^64. -/
+the bounds of `natBounds` on purpose, then a uniform value up to 2^64. -/
 def genNat : Gen Nat := do
   let k ← below 100
-  if k < 50 then below 16
-  else if k < 90 then below 65536
+  if k < 40 then below 16
+  else if k < 65 then below 65536
+  else if k < 85 then pickOf natBounds
   else return (← next).toNat
 
-/-- An `Int`: a `Nat`, negated half the time. -/
+/-- An `Int`: a `Nat`, negated half the time (so every bound above also
+occurs negated: `-1`, `-(2^53 + 1)`, `-2^63`, …). -/
 def genInt : Gen Int := do
   let n ← genNat
   return if (← next) % 2 == 0 then (n : Int) else -(n : Int)
 
 def genBool : Gen Bool := do return (← next) % 2 == 0
 
-def genUInt8 : Gen UInt8 := do return (← next).toUInt8
-def genUInt16 : Gen UInt16 := do return (← next).toUInt16
-def genUInt32 : Gen UInt32 := do return (← next).toUInt32
-def genUInt64 : Gen UInt64 := next
+/-- `UIntN` (N = `bits`): a quarter small, a quarter the bounds that fit
+(0, 1, 2, `max - 1`, `max`, and every `natBounds` edge up to `max`), and
+half uniform over the range. The result is in range. -/
+def genUIntN (bits : Nat) : Gen Nat := do
+  let maxN := 2 ^ bits - 1
+  match (← below 4) with
+  | 0 => below 16
+  | 1 => pickOf (#[0, 1, 2, maxN - 1, maxN] ++ natBounds.filter (· ≤ maxN))
+  | _ => return (← next).toNat % 2 ^ bits
+
+def genUInt8 : Gen UInt8 := do return (← genUIntN 8).toUInt8
+def genUInt16 : Gen UInt16 := do return (← genUIntN 16).toUInt16
+def genUInt32 : Gen UInt32 := do return (← genUIntN 32).toUInt32
+def genUInt64 : Gen UInt64 := do return (← genUIntN 64).toUInt64
 
 /-- `IntN` (N = `bits`): a quarter each a small value (within ±16), a bound or
 its neighbour (min, min+1, max-1, max), a uniform value over the range, and
@@ -165,5 +190,12 @@ def line (fn : String) (args : List String) (result : String) : String :=
 read by `leanto vectors`, which then refuses or skips the function. -/
 def refused (fn reason : String) : String :=
   "{\"refused\":" ++ Leanto.EncodeJson.str fn ++ ",\"reason\":" ++ Leanto.EncodeJson.str reason ++ "}"
+
+/-- The progress line the program prints (and flushes) before computing draw
+`index` of `fn`: if the Lean process then dies or hangs inside that draw,
+`leanto vectors` can name the function and the draw from what was printed.
+Not a vector line; `leanto vectors` drops these. -/
+def drawLine (fn : String) (index : Nat) : String :=
+  "{\"draw\":" ++ Leanto.EncodeJson.str fn ++ ",\"index\":" ++ toString index ++ "}"
 
 end Leanto.Vectors

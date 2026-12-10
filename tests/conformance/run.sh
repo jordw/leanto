@@ -18,6 +18,13 @@
 #      (Float specials included) and replayed;
 #   7. unions: Fixtures.VectorUnions's Msg (a union, a struct holding one) is
 #      drawn by constructor and replayed; its recursive Tree is refused.
+#   8. bounds: Fixtures.VectorsProbe's identity functions over Nat, Int,
+#      UInt32 and UInt64 are drawn: the integer edges (0, 1, 2^32+-1,
+#      2^53+-1, 2^63, 2^64-1, 2^64 for Nat, and their negatives for Int)
+#      actually occur among the draws.
+#   9. a Lean program that dies or hangs (VectorsProbe.sumTo on a huge draw):
+#      `leanto vectors --timeout` and `leanto eval --timeout` report the
+#      timeout/exit, the function and the draw, not a missing EncodeJson.
 set -eu
 tmp="$1"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -74,11 +81,11 @@ grep -q "✖ Examples.Cart.tierPct" "$d/neg.out" || { cat "$d/neg.out"; echo "ne
 echo "negative control: --check and the replay both fail on a changed expected value (tierPct)"
 # a file of another draw version: the replay refuses its header
 mkdir -p "$d/dist" && cp "$d/vec/"* "$d/dist/"
-sed -i '1s/"dist":1/"dist":2/' "$d/dist/Examples.Cart.jsonl"
+sed -i '1s/"dist":2/"dist":3/' "$d/dist/Examples.Cart.jsonl"
 if node --test "$d/dist/Examples.Cart.test.ts" > "$d/dist.out" 2>&1; then
-  echo "header: a file of draws version 2 was replayed"; exit 1
+  echo "header: a file of draws version 3 was replayed"; exit 1
 fi
-grep -q "draws version 2, this test replays 1" "$d/dist.out" || { cat "$d/dist.out"; echo "header: no clear message"; exit 1; }
+grep -q "draws version 3, this test replays 2" "$d/dist.out" || { cat "$d/dist.out"; echo "header: no clear message"; exit 1; }
 echo "header: a file of another draw version is refused by the replay, with the version named"
 
 # the refusal: nothing is written, and each refused function has its reason
@@ -130,4 +137,42 @@ done
 node --test "$d/unions/Fixtures.VectorUnions.test.ts" > "$d/unions.test" 2>&1 \
   || { grep "✖" "$d/unions.test"; echo "unions: the replay failed"; exit 1; }
 echo "unions: every constructor of Msg drawn and replayed; the recursive Tree refused"
+# bounds: the identity functions show their draws verbatim; every edge the
+# distribution promises must occur (2^53+1 and friends are not reachable by a
+# uniform 64-bit draw, so they need a bounds bucket)
+leanto vectors Fixtures.VectorsProbe --seed 1 --count 2000 --out "$d/bounds" \
+  --fn Fixtures.VectorsProbe.idNat --fn Fixtures.VectorsProbe.idInt \
+  --fn Fixtures.VectorsProbe.idUInt32 --fn Fixtures.VectorsProbe.idUInt64 > /dev/null
+for edge in 0 1 4294967295 4294967296 4294967297 9007199254740991 9007199254740992 \
+    9007199254740993 9223372036854775807 9223372036854775808 \
+    18446744073709551615 18446744073709551616 \
+    -1 -4294967295 -4294967296 -9007199254740993 -9223372036854775808; do
+  grep -q "\"$edge\"" "$d/bounds/Fixtures.VectorsProbe.jsonl" \
+    || { echo "bounds: edge $edge was never drawn"; exit 1; }
+done
+echo "bounds: Nat, Int and UIntN draws hit 0, 1, 2^32+-1, 2^53+-1, 2^63, 2^64-1, 2^64 and Int negatives"
+
+# a huge draw makes sumTo's Lean program run forever (or die): the timeout
+# must name the function and the draw and the killing exit, and blame no codec
+printf '"18446744073709551615"' > "$d/huge.json"
+if leanto vectors Fixtures.VectorsProbe --fn Fixtures.VectorsProbe.sumTo --count 5 \
+    --timeout 2 --out "$d/sumto" 2> "$d/sumto.err"; then
+  echo "sumTo: vectors --timeout 2 passed a program that never finishes"; exit 1
+fi
+grep -q "Fixtures.VectorsProbe.sumTo" "$d/sumto.err" || { cat "$d/sumto.err"; echo "sumTo: the timeout report does not name the function"; exit 1; }
+grep -qi "timed out" "$d/sumto.err" || { cat "$d/sumto.err"; echo "sumTo: the timeout report does not say it timed out"; exit 1; }
+grep -q "draw" "$d/sumto.err" || { cat "$d/sumto.err"; echo "sumTo: the timeout report does not name the draw"; exit 1; }
+if grep -q "need Leanto.EncodeJson" "$d/sumto.err"; then
+  echo "sumTo: a timeout is still blamed on EncodeJson"; exit 1
+fi
+if leanto eval Fixtures.VectorsProbe Fixtures.VectorsProbe.sumTo "$d/huge.json" --timeout 2 \
+    > "$d/eval.out" 2> "$d/eval.err"; then
+  echo "sumTo: eval --timeout 2 passed a program that never finishes"; exit 1
+fi
+grep -qi "timed out" "$d/eval.err" || { cat "$d/eval.err"; echo "sumTo: eval's timeout is not reported as one"; exit 1; }
+if grep -q "needs Leanto.EncodeJson" "$d/eval.err"; then
+  echo "sumTo: eval's timeout is still blamed on EncodeJson"; exit 1
+fi
+echo "sumTo: vectors and eval report a hung Lean program as a timeout (function and draw named), not as a codec problem"
+
 echo "conformance: leanto vectors replays on Examples.Cart, with a negative control and a refusal"

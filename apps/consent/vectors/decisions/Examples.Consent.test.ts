@@ -10,7 +10,7 @@ interface Vector { readonly fn: string; readonly args: readonly rt.Json[]; reado
 
 // The format and the draws this test was generated for (proposals/vectors.md).
 const FILE_VERSION = 1;
-const DIST = 1;
+const DIST = 2;
 const lines: string[] = readFileSync(new URL("./Examples.Consent.jsonl", import.meta.url), "utf8")
   .split("\n").filter((line) => line !== "");
 const header = JSON.parse(lines[0] ?? "null") as { leanto_vectors?: number; dist?: number } | null;

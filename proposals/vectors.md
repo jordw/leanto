@@ -26,15 +26,17 @@ says whether the committed file is what Lean gives now.
 
 ```
 leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR]
-               [--fn NAME]... [--skip-refused [--allow-partial]] [--check]
+               [--fn NAME]... [--skip-refused [--allow-partial]]
+               [--timeout SECONDS] [--check]
 ```
 
 - `--seed N` (default 1) and `--count N` (default 100): see "How it works".
 - `--out DIR` (default `vectors`): where the files go, through `writeOut`
   (its `.leanto-files` manifest; no writes outside `DIR`, no symlinks followed).
 - `--ts DIR`: the TypeScript tree `leanto gen <Module> --to ts` wrote, with
-  `--ts-imports ts` (the default). The replay test is written to
-  `DIR/<Module>.test.ts`, importing from the relative path to that tree.
+  `--ts-imports ts` (the default). The replay test is written to the `--out`
+  directory, as `<Module>.test.ts` beside the vector file (not into the
+  `--ts` tree), importing from the relative path to that tree.
 - `--fn NAME` (repeatable): only these functions (Lean names, as
   `leanto list` prints them). Default: every exported function of the module
   and of the modules it imports.
@@ -46,8 +48,13 @@ leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR]
   unless asked otherwise). `--allow-partial` with `--skip-refused` makes that
   run exit 0. (Reading of the decision: with `--skip-refused` the files are
   written even though the exit is 1, so a CI job can inspect them.)
+- `--timeout SECONDS` (default 120, 0: no limit): kill the Lean program
+  after that long. A function that hangs or dies on a huge draw (building a
+  list of 2^64 elements, say) is reported with the timeout or exit
+  code/signal, the function and the draw it was on (the program prints and
+  flushes a progress marker before each draw), and nothing is written.
 - `--check`: regenerate everything in memory and compare it with the files
-  already in `DIR` (`<Module>.jsonl`, and `<Module>.test.ts` with `--ts`).
+  already in `--out DIR` (`<Module>.jsonl`, and `<Module>.test.ts` with `--ts`).
   Writes nothing. Exit 0 when every file is byte-identical; exit 1 otherwise,
   naming each file that differs, the header fields that differ (for example
   `dist`), and the first differing line. A missing file is a difference.
@@ -85,10 +92,10 @@ Draws, by type. All come from the stream, in a fixed order.
 
 | Type | Draw |
 |---|---|
-| `Nat` | 50%: below 16; 40%: below 2^16; 10%: below 2^64 |
-| `Int` | a `Nat` draw, negated half the time |
+| `Nat` | 40%: below 16; 25%: below 2^16; 20%: a bounds edge on purpose (0, 1, `2^32 ± 1`, `2^53 ± 1`, `2^63`, `2^64 - 1`, `2^64`, and neighbours); 15%: uniform below 2^64 |
+| `Int` | a `Nat` draw, negated half the time (so the bounds above occur negated too) |
 | `Bool` | a fair coin |
-| `UIntN` (8–64) | the low N bits of a 64-bit draw |
+| `UIntN` (8–64) | a quarter below 16, a quarter a bounds edge that fits (`0`, `1`, `max - 1`, `max`, and the `Nat` edges up to `max`), a half uniform over the range |
 | `Int8`..`Int64` | a quarter small (within ±16), a quarter bounds and their neighbours (min, min+1, max-1, max), a half uniform over the range (two's complement of the low N bits) |
 | `Char` | a quarter each: ASCII; the BMP below the surrogates (Latin-1 and beyond); the astral range (emoji, 4 bytes); and one of the boundary scalar values (0, `0x7F`, `0xD7FF`, `0xE000`, `0x10FFFF`). Never a surrogate (Lean has no such `Char`) |
 | `Float` | a third each: a special (`±0.0`, `±1.0`, `±0.5`, `±Inf`, NaN, `±max`, the least subnormal, `±min` normal); a finite draw (a `Nat` scaled by a power of two, signed); or uniform random bits through `Float.ofBits`, which gives every bit pattern. Every NaN an argument draw gives is Lean's canonical NaN (`0x7ff8000000000000`), the bits the decoders produce |
@@ -112,7 +119,10 @@ The header carries `"dist"`: the version of the draws above. **Changing any
 draw bumps `dist`** (the sequence of values a seed gives changes, so every
 host's file changes). Adding a generator for a type that had none does not
 change any existing draw, so it does not bump `dist`; the slice-2 types are
-new, and `dist` stays 1. A replay test refuses a file whose `dist` it does
+new, and `dist` stayed 1 for them. `dist` is 2 since the `Nat`/`Int`/`UIntN`
+bounds bucket above: a uniform draw essentially never lands on `2^53 + 1`,
+so the edges are drawn on purpose, and every seeded file changes. A replay
+test refuses a file whose `dist` it does
 not know (below).
 
 ## Preconditions
@@ -159,12 +169,12 @@ Two sources of a precondition.
 The first line is the header; each later line is one vector:
 
 ```json
-{"leanto_vectors":1,"dist":1,"module":"Examples.Cart","seed":1,"count":200}
+{"leanto_vectors":1,"dist":2,"module":"Examples.Cart","seed":1,"count":200}
 {"fn":"Examples.Cart.subtotal","args":[[{"sku":"a","unitCents":"250","qty":"3"}]],"result":"750"}
 ```
 
 - Header: `leanto_vectors` is the file format's version (1), `dist` the draw
-  version (1), `module` the module, `seed` and `count` what was asked for.
+  version (2), `module` the module, `seed` and `count` what was asked for.
   The header has no expected value.
 - Vector: `fn` the Lean name; `args` one JSON value per parameter, in order;
   `result` the result. Values are in `encodeJson`'s format (`Nat`/`Int`/`UIntN`/
@@ -177,14 +187,15 @@ Refusals printed at run time are not in the file.
 
 ## The TypeScript replay test
 
-`DIR/<Module>.test.ts`, written by leanto (not edited by hand), run by node's
+The `--out` directory's `<Module>.test.ts`, written by leanto (not edited by
+hand), run by node's
 built-in test runner (`node --test`), with type stripping (Node 22.18 or 23.6
 and later; the container runs Node 24).
 
 - It reads the vector file next to itself. First it checks the header:
-  `leanto_vectors` must be 1 and `dist` must be 1, the versions this test
+  `leanto_vectors` must be 1 and `dist` must be 2, the versions this test
   was generated for. Otherwise it fails with "regenerate: `leanto vectors`
-  writes dist N, this test replays dist 1" (and the same for the file format).
+  writes dist N, this test replays dist 2" (and the same for the file format).
 - It imports `rt`, each function from its module, and each codec it needs
   (`TSCodec.codecOf`, the codec expressions the generated code uses).
 - Per function, one `test`: for every vector, each argument decodes with its
