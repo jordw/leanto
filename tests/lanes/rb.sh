@@ -23,5 +23,7 @@ ruby -w tests/rb/apicodec_test.rb
 step "rbs validate (sig/; minitest with RBS's runtime type checks is lane rbs, --full)"
 rbs -I tests/rb/gen/sig validate > /dev/null
 rbs -I tests/rb/apigen/sig validate > /dev/null
+step "corpus Ruby harness (tests/corpus-harness/rb_harness_test.rb)"
+ruby tests/corpus-harness/rb_harness_test.rb
 step "ruby host project (Lean names that collide with Ruby's, two libraries: tests/rb/host/run.sh)"
 sh tests/rb/host/run.sh
