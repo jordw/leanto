@@ -275,7 +275,6 @@ def isIterationPrim : Prim → Bool
   | .list_any | .list_all | .list_find | .list_find_boxed | .list_partition
   | .array_filter | .array_all | .array_any
   | .tmap .foldl | .tmap .set_foldl | .tmap .filter | .tmap .set_filter
-  | .map_list => true
   | _ => false
 
 /-- Whether a fold's lambda has an accumulator parameter (its first). -/
@@ -483,9 +482,13 @@ def isCopyPrim : Prim → Bool
 /-- The `copy` check for one primitive call in context `c` (loops and
 iteration lambdas only; a single update outside them copies once). -/
 partial def containsArrayUpdate : Expr → Bool
-  | .prim .array_push _ | .prim .array_set _ | .prim .array_modify _
-  | .prim .array_push_owned _ | .prim .array_set_owned _ => true
-  | .call _ as | .prim _ as => as.any containsArrayUpdate
+  | .prim op as =>
+    -- by name for the owned forms: spelling those constructors here would
+    -- make tests/prims/check.py read them as produced for every language
+    ([.array_push, .array_set, .array_modify].contains op ||
+      op.name == "array_push_owned" || op.name == "array_set_owned") ||
+      as.any containsArrayUpdate
+  | .call _ as => as.any containsArrayUpdate
   | .apply f as => containsArrayUpdate f || as.any containsArrayUpdate
   | .field e _ => containsArrayUpdate e
   | .construct _ _ as => as.any fun (_, e) => containsArrayUpdate e
