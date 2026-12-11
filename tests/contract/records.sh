@@ -69,7 +69,8 @@ for f in explore-counter explore-runaway explore-paxos; do  # the path and the h
 done
 for f in stale-source stale-version stale-edited; do
   # the report names the file and the cause, with the record's own path removed (scratch paths differ per run)
-  sed "s|$r|REC|g" "$r/$f.txt" > "$r/$f.tmp"; mv "$r/$f.tmp" "$r/$f.txt"
+  # (and the running version, which changes at every release: "this is leanto X.Y.Z")
+  sed "s|$r|REC|g; s/this is leanto [0-9][0-9.]*/this is leanto VERSION/" "$r/$f.txt" > "$r/$f.tmp"; mv "$r/$f.tmp" "$r/$f.txt"
   rm -f "$r/$f-contract.txt" "$r/$f-gen.txt"
 done
 rm -rf "$r/root" "$r/ver" "$r/edited" "$r/gen-ts" "$r/gen-stale" "$r/rec" "$r/rec-paxos" "$r/unrecorded.json" "$r"/stale-*.md

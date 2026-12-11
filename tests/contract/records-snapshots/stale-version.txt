@@ -1,2 +1,2 @@
-REC/ver/counter.json: stale: recorded with leanto 0.0.0, this is leanto 0.6.0 (record counter; rerun `leanto explore ... --record`)
+REC/ver/counter.json: stale: recorded with leanto 0.0.0, this is leanto VERSION (record counter; rerun `leanto explore ... --record`)
 0 record(s) current, 1 not
