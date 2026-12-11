@@ -274,6 +274,12 @@ partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Nam
       let rel := (f.withExtension "").toString
       if f.extension == some "lean" && rel.startsWith pre then
         mods := mods.push (m ++ "." ++ (rel.drop pre.length).toString.replace "/" ".").toName
+  -- a module name that is no file under the root but is built (a batch runs in
+  -- the dev package, whose root holds none of the sources): the module itself
+  if mods.isEmpty && !(← base.isDir) then
+    try
+      if ← (← findOLean m.toName).pathExists then return #[m.toName]
+    catch _ => pure ()
   -- an existing directory with no modules (proposals/ with none open) is empty
   if mods.isEmpty && !(← base.isDir) then throw <| IO.userError s!"no module or directory {arg} in {root}"
   return mods
@@ -287,9 +293,9 @@ listed spec has no proof, a `sorry` or a non-standard axiom. -/
 unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : GenOptions) :
     IO (Except UInt32 (Array Leanto.Contract.FnContract)) := do
   let root? ← rootRef.get
-  let proofMods ← o.proofs.toArray.flatMapM (expandModule (root?.getD "."))
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
+  let proofMods ← o.proofs.toArray.flatMapM (expandModule (root?.getD "."))
   -- (importing clears it again, so a second import in one process needs it set)
   enableInitializersExecution
   let env ← importModules ((#[mod] ++ proofMods).map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
