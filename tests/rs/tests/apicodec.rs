@@ -38,6 +38,7 @@ fn decode_as(typ: &str, text: &str) -> Result<String, DecodeError> {
         "dict" => reencode(&dict_api_codec(), text),
         "event" => reencode(&event_api_codec(), text),
         "stock" => reencode(&stock_api_codec(), text),
+        "mixed" => reencode(&mixed_api_codec(), text),
         other => panic!("no Rust codec for {other}"),
     }
 }

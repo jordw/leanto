@@ -71,6 +71,8 @@ func apiDecodeAs(typ, text string) (string, error) {
 		return apiReencode(apijson.EventApiCodec(), text)
 	case "stock":
 		return apiReencode(apijson.StockApiCodec(), text)
+	case "mixed":
+		return apiReencode(apijson.MixedApiCodec(), text)
 	}
 	return "", fmt.Errorf("no Go codec for %s", typ)
 }
