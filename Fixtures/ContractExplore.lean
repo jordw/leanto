@@ -26,34 +26,41 @@ namespace Fixtures.ContractExplore
 
 @[leanto] def plain (n : Nat) : Nat := n
 
+/-- A structure, not a bare `Nat`: the explorer's 64-bit fingerprints of the
+states 0 and 1 of a `Nat` coincide (`hash 0 = 0` is stored as 1; reported in
+docs/findings.md). -/
+structure Count where
+  n : Nat
+  deriving BEq, Hashable, Repr
+
 structure Bounds where
   /-- how many ticks the counter may be asked for -/
   top : Nat := 4
 
 /-- The helper in the model's own module that mentions `tick`. -/
-def counterStep (s : Nat) (_ : Unit) : Nat := tick s
+def counterStep (s : Count) (_ : Unit) : Count := ⟨tick s.n⟩
 
 /-- A counter driven by `tick`: it never exceeds 3. -/
-@[leanto_explore] def counter (b : Bounds) : Spec Nat Unit where
-  init := [0]
-  actions s := if s < b.top then [()] else []
+@[leanto_explore] def counter (b : Bounds) : Spec Count Unit where
+  init := [⟨0⟩]
+  actions s := if s.n < b.top then [()] else []
   step := counterStep
   properties := [
-    .invariant "atMostThree" (· ≤ 3) "tick saturates at 3",
-    .reachable "reachesThree" (· == 3)]
+    .invariant "atMostThree" (·.n ≤ 3) "tick saturates at 3",
+    .reachable "reachesThree" (·.n == 3)]
 
 /-- A counter driven by `tickBad`: it does not stop, so its invariant fails. -/
-@[leanto_explore] def runaway : Spec Nat Unit where
-  init := [0]
-  actions s := if s < 6 then [()] else []
-  step s _ := tickBad s
-  properties := [.invariant "atMostThree" (· ≤ 3)]
+@[leanto_explore] def runaway : Spec Count Unit where
+  init := [⟨0⟩]
+  actions s := if s.n < 6 then [()] else []
+  step s _ := ⟨tickBad s.n⟩
+  properties := [.invariant "atMostThree" (·.n ≤ 3)]
 
 /-- Never recorded. -/
-@[leanto_explore] def unrecorded : Spec Nat Unit where
-  init := [0]
-  actions s := if s < 3 then [()] else []
-  step s _ := other s
-  properties := [.invariant "small" (· ≤ 100)]
+@[leanto_explore] def unrecorded : Spec Count Unit where
+  init := [⟨0⟩]
+  actions s := if s.n < 3 then [()] else []
+  step s _ := ⟨other s.n⟩
+  properties := [.invariant "small" (·.n ≤ 100)]
 
 end Fixtures.ContractExplore

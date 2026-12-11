@@ -17,5 +17,9 @@ section: Added
   (`gen`, `contract`, `explore`) fails on a stale block, JSON or record
   (Fixtures/Contract.lean, tests/contract/, proposals/rpc-interface.md).
 - `leanto explore <Module> <model> --record <file>` writes the model's
-  bounds, each property's outcome and states, leanto's version and a hash of
-  the source (`--check <file>...` reports a stale record).
+  bounds, each property's verdict and states, leanto's version and a hash of
+  the source files it was built from; `leanto contract --records <file|dir>...`
+  and `gen --proofs --records` list a held property as `explored within
+  bounds` on the functions the model mentions, only from a record whose hash
+  matches the current source (a stale one is reported and ignored, and fails
+  `--check`; `leanto explore --check <file|dir>...` checks records alone).

@@ -44,9 +44,9 @@ grep -q "explored within bounds: paxos agreement" "$r/paxos-step.md" || { echo "
 rec --check "$r/rec" "$r/rec-paxos" > "$r/check-current.txt"
 leanto --root .. gen $FX --to ts --out "$r/gen-ts" --proofs $FX --records "$r/rec" --check > /dev/null
 # stale: the source changed since the run (a copy of the project root with the fixture edited)
-mkdir -p "$r/root/Fixtures"; cp ../Fixtures/ContractExplore.lean "$r/root/Fixtures/"
+mkdir -p "$r/root/Fixtures"; cp Fixtures/ContractExplore.lean "$r/root/Fixtures/"
 echo "-- changed" >> "$r/root/Fixtures/ContractExplore.lean"
-cp -r ../Examples ../Specs "$r/root/" 2>/dev/null || true
+cp lean-toolchain "$r/root/"
 stale() { # <name> <root> <records...>: --check must fail and say why; the contract must not list it
   local name="$1" root="$2"; shift 2
   if leanto --root "$root" explore --check "$@" > "$r/$name.txt" 2>&1; then echo "records: $name: --check passed" >&2; exit 1; fi
@@ -64,6 +64,9 @@ sed 's/"leanto": "[^"]*"/"leanto": "0.0.0"/' "$r/rec/counter.json" > "$r/ver/cou
 sed 's/fnv1a64:[0-9a-f]*:/fnv1a64:0000000000000000:/' "$r/rec/counter.json" > "$r/edited/counter.json"
 stale stale-version .. "$r/ver"
 stale stale-edited .. "$r/edited"
+for f in explore-counter explore-runaway explore-paxos; do  # the path and the hash vary with the scratch dir and the sources
+  sed "s|$r|REC|g; s/hash [0-9a-f]*/hash HASH/" "$r/$f.txt" > "$r/$f.tmp"; mv "$r/$f.tmp" "$r/$f.txt"
+done
 for f in stale-source stale-version stale-edited; do
   # the report names the file and the cause, with the record's own path removed (scratch paths differ per run)
   sed "s|$r|REC|g" "$r/$f.txt" > "$r/$f.tmp"; mv "$r/$f.tmp" "$r/$f.txt"
