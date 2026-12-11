@@ -89,7 +89,7 @@ jobs:
         timeout-minutes: 45
       # what the lane jobs start from (tar keeps the times Lake compares;
       # .lake/vectors.key lets them reuse the vectors)
-      - run: tar -cf lake-build.tar .lake/build .lake/runtime.cksum .lake/vectors.key dev/.lake tests/ir/Fixtures.json tests/*/gen tests/py/pyonly tests/vectors/*.json
+      - run: tar -cf lake-build.tar .lake/build .lake/runtime.cksum .lake/vectors.key dev/.lake tests/ir/Fixtures.json tests/*/gen tests/*/apigen tests/py/pyonly tests/vectors/*.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         timeout-minutes: 10
         with:

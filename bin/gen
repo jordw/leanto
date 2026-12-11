@@ -2,7 +2,8 @@
 # Generate everything bin/test and the language test suites run on, in place
 # (none of it is committed; .gitignore lists it):
 #   core   the Fixtures root, Core IR and every language:
-#          tests/ir/Fixtures.json, tests/{ts,rb,py,java,go,rs}/gen,
+#          tests/ir/Fixtures.json, tests/{ts,rb,py,java,go,rs}/gen and
+#          tests/{ts,rb,py,java,go,rs}/apigen (--json api),
 #          tests/py/pyonly (Fixtures.PyOnly); and the conformance vectors,
 #          Lean's own #eval results: tests/vectors/<name>.json from
 #          tests/vectors/<Name>.lean (bin/test checks them against
