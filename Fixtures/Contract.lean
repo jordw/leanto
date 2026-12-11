@@ -12,6 +12,9 @@ doc block in each language, are snapshotted in `tests/contract/`.
 * `inc`, `dec`: one spec mentions both
 * `viaHelper`: mentioned only by a helper predicate (`Spec.Small`), which a spec uses
 * `succeeds`: appears only in a hypothesis (`succeeds x = y → …`), "assumes"
+* `viaImplies`, `viaNot`: the same hypothesis written through a helper
+  (`Implies (viaImplies n = m) …`) or a negation (`¬ (viaNot n = m ∧ m < 2)`):
+  "assumes" too, never a result
 * `lease`, `pickCell`, `Pos`, `Table`: Nat53 and refined parameters
 -/
 
@@ -33,6 +36,10 @@ namespace Fixtures.Contract
 @[leanto] def viaHelper (n : Nat) : Nat := n + 7
 
 @[leanto] def succeeds (n : Nat) : Nat := n + 2
+
+@[leanto] def viaImplies (n : Nat) : Nat := n + 2
+
+@[leanto] def viaNot (n : Nat) : Nat := n + 2
 
 /-- A Nat53 argument, and the same as a Nat that is not range-checked. -/
 @[leanto] def lease (ms : Nat53) (_spare : Nat53) : Nat53 := ms
@@ -69,6 +76,15 @@ def incDec : Prop := ∀ n, dec (inc n) = n
 /-- `succeeds` is only a hypothesis here: the spec says nothing of it. -/
 def underSucceeds : Prop := ∀ n m, succeeds n = m → 2 ≤ m
 
+/-- Implication as a helper: its first argument is a hypothesis. -/
+def Implies (a b : Prop) : Prop := a → b
+
+/-- `underSucceeds` through `Implies`: still only a hypothesis. -/
+def underImplies : Prop := ∀ n m, Implies (viaImplies n = m) (2 ≤ m)
+
+/-- `underSucceeds` as a negation: still only a hypothesis. -/
+def underNot : Prop := ∀ n m, ¬ (viaNot n = m ∧ m < 2)
+
 end Spec
 
 theorem doubleDoubles : Spec.doubleDoubles := by
@@ -82,5 +98,11 @@ theorem incDec : Spec.incDec := by
 
 theorem underSucceeds : Spec.underSucceeds := by
   intro n m h; simp [succeeds] at h; omega
+
+theorem underImplies : Spec.underImplies := by
+  intro n m h; simp [viaImplies] at h; omega
+
+theorem underNot : Spec.underNot := by
+  intro n m ⟨h, hm⟩; simp [viaNot] at h; omega
 
 end Fixtures.Contract

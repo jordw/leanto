@@ -214,6 +214,11 @@ for l in rb py java go rs; do
 done
 # no label without a check: the listed checks are the ones the entry points run
 python tests/contract/drift.py "$ct/Fixtures.Contract.json" "$ct/gen"
+# a function only in a hypothesis, however written (inline, a helper, a negation): none, never proved
+for f in succeeds viaImplies viaNot; do
+  grep -A3 "^## \`Fixtures.Contract.$f\` (.*): none\$" "$ct/Fixtures.Contract.md" | grep -q "^- assumes \`Fixtures.Contract.$f\`" \
+    || { echo "contract: $f is only in a hypothesis but is not listed as assumed:" >&2; grep -A3 "^## \`Fixtures.Contract.$f\`" "$ct/Fixtures.Contract.md" >&2; exit 1; }
+done
 # without --proofs, no block (and gen-diff shows the rest is unchanged)
 if grep -rq "Contract:" "$ct/plain"; then echo "contract: output without --proofs has a contract block" >&2; exit 1; fi
 # --check: a tree as generated is current; a changed or removed block is stale
