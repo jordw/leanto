@@ -3597,21 +3597,22 @@ class ApiNumber(float):
 _API_NUMBER = re.compile(r"(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?")
 
 
-class _ApiInt(int):
-    """An integer literal with its text: `api_parse_json`'s `parse_int`, so
-    a plain integer (`12345678901234567890123`) keeps the digits its `int`
-    value would print exactly but `_describe` would name through a double
-    (`1.2345678901234568e+22`). An `int` in every other respect."""
-
-    text: str
-
-    def __new__(cls, text: str) -> _ApiInt:  # noqa: PYI034
-        if type(text) is str:
-            return int.__new__(cls, text)
-        return cast(_ApiInt, int.__new__(int, text))  # `int(_ApiInt)` is a plain int, not a literal carrier
-
-    def __init__(self, text: str) -> None:
-        self.text = text
+def _api_int_text(n: int) -> str:
+    """Lean's text for a JSON integer literal that parsed to `n`: its decimal
+    digits, which is what `str` prints (a literal `-0` is `0` in both; JSON
+    has no leading zeros). An `int` subclass carrying the literal would cost
+    an attribute dictionary per parsed integer. `api_parse_json` lifts
+    Python's digit limit (4300) for the parse, so a longer integer can be
+    named here too: the limit is lifted the same way for the print."""
+    try:
+        return str(n)
+    except ValueError:
+        old = sys.get_int_max_str_digits()
+        sys.set_int_max_str_digits(0)
+        try:
+            return str(n)
+        finally:
+            sys.set_int_max_str_digits(old)
 
 
 def _add_small(digits: str, delta: int) -> str:
@@ -3708,8 +3709,10 @@ def _api_describe(j: object) -> str:
     is Lean's text, while a canonical runtime (no API section) is unchanged."""
     if isinstance(j, ApiNumber):
         return "the number " + _api_number_text(j.text)
-    if isinstance(j, _ApiInt):
-        return "the number " + _api_number_text(j.text)
+    if isinstance(j, int) and not isinstance(j, bool):
+        # every integer an API decoder sees came from `api_parse_json` (or is
+        # exact): its digits, not `_describe`'s double (`1.2345678901234568e+22`)
+        return "the number " + _api_int_text(j)
     return _canonical_describe(j)
 
 
@@ -3843,7 +3846,7 @@ def api_parse_json(text: str | bytes) -> object:
     try:
         if raised:
             sys.set_int_max_str_digits(len(text) + 10)
-        j = json.loads(text, parse_constant=_no_constant, parse_float=ApiNumber, parse_int=_ApiInt)
+        j = json.loads(text, parse_constant=_no_constant, parse_float=ApiNumber)
     finally:
         if raised:
             sys.set_int_max_str_digits(old)
@@ -3884,7 +3887,7 @@ def _api_int(j: object, path: str, what: str, lo: int, hi: int) -> int:
         raise DecodeError(path, f"expected {what}, got a number")
     if isinstance(j, int) and not isinstance(j, bool):
         if lo <= j <= hi:
-            return int(j)  # a plain int, not the literal-carrying `_ApiInt`
+            return j
         raise DecodeError(path, f"expected {what}, got a number")
     _fail(path, what, j)
 
@@ -3957,7 +3960,7 @@ def api_prod_codec[A, B](a: Codec[A], b: Codec[B]) -> Codec[tuple[A, B]]:
     c = prod_codec(a, b)
 
     def dec(j: object, path: str) -> tuple[A, B]:
-        if isinstance(j, ApiNumber | _ApiInt):
+        if isinstance(j, ApiNumber) or (isinstance(j, int) and not isinstance(j, bool)):
             _fail(path, "an array of 2 elements", j)
         return c.decoder(j, path)
 
