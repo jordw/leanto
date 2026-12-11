@@ -221,6 +221,9 @@ bash tests/contract/stale.sh "$ct"
 # explored models (M2): records from `leanto explore --record`, read only while current
 bash tests/contract/records.sh "$ct"
 check "$ct/records" tests/contract/records-snapshots
+# assumption kits (M3): "proved under assumptions" and its unresolved tier
+bash tests/contract/kits.sh "$ct"
+check "$ct/kits" tests/contract/kits-snapshots
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees
 rm -rf "$S/abi-snap"
