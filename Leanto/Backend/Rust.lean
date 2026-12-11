@@ -3465,7 +3465,9 @@ def fnDecl (f : FnDecl) : PM String := do
     let req := if f.requires.isEmpty then "" else
       "/// Requires (proved in Lean, erased here and not checked: a call outside it may panic or give a wrong result):\n" ++
       String.join (f.requires.map fun r => s!"/// - `{r}`\n") ++ "///\n"
-    return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
+    -- the contract block (`gen --proofs`)
+    let contract := String.join ((Common.contractLines f).map fun l => s!"/// {l}\n")
+    return s!"{doc}{req}/// Lean: `{f.name}`{src}\n{contract}{vis} fn {name}{gen}({", ".intercalate ps}){ret} \{\n{← block body 1 .tail}}\n"
 
 /-- The first line after a generated file's `//!` header: rustfmt leaves
 the file as leanto wrote it (`cargo fmt`, or an editor formatting on save,

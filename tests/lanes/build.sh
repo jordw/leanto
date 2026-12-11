@@ -148,6 +148,22 @@ if has_lane rs; then
   # (the duplicates, if any, are listed in the snapshots step below)
   gen_job Fixtures.ApiNameClash 0 "" "" gen Fixtures.ApiNameClash --to rs --out "$g/apinameclash" --json api
 fi
+# contracted exports (proposals/rpc-interface.md, tests/contract/): the
+# contract of Fixtures.Contract as JSON and Markdown, its doc block in every
+# language, the refusals and --require-spec cases (located errors), and the
+# plain output without --proofs
+ct="$S/contract"; rm -rf "$ct"; mkdir -p "$ct"
+gen_job Fixtures.Contract 0 "$ct/Fixtures.Contract.json" "" contract Fixtures.Contract --proofs Fixtures.Contract
+gen_job Fixtures.Contract 0 "$ct/Fixtures.Contract.md" "" contract Fixtures.Contract --proofs Fixtures.Contract --md
+for l in ts rb py java go rs; do
+  gen_job Fixtures.Contract 0 "" "" gen Fixtures.Contract --to "$l" --out "$ct/gen/$l" --proofs Fixtures.Contract
+done
+gen_job Fixtures.Contract 0 "" "" gen Fixtures.Contract --to ts --out "$ct/plain"
+gen_job Fixtures.ContractCovered 0 "" "" gen Fixtures.ContractCovered --to ts --out "$ct/covered" --proofs Fixtures.ContractCovered --require-spec=any
+gen_job Fixtures.ContractRefused 1 "" "$e/ContractRefused.txt" gen Fixtures.ContractRefused --to ts --out "$ct/refused" --proofs Fixtures.ContractRefused
+gen_job Fixtures.Contract 1 "" "$e/ContractRequire.txt" gen Fixtures.Contract --to ts --out "$ct/require" --proofs Fixtures.Contract --require-spec
+gen_job Fixtures.Contract 1 "" "$e/ContractRequireAny.txt" gen Fixtures.Contract --to ts --out "$ct/require-any" --proofs Fixtures.Contract --require-spec=any
+gen_job Fixtures.ContractCovered 1 "" "$e/ContractCoveredStrict.txt" gen Fixtures.ContractCovered --to ts --out "$ct/covered-strict" --proofs Fixtures.ContractCovered --require-spec
 # the public API that host code sees (tests/abi.sh, tests/abi/): each module
 # generated alone, in every language, Rust by value and with --borrow-params
 rm -rf "$S/abi"
@@ -181,6 +197,27 @@ if has_lane ts; then
     echo "cost lint: --cost-lint=error wrote $S/costlint-error (it must write nothing)" >&2; exit 1
   fi
 fi
+for f in ContractRefused ContractRequire ContractRequireAny ContractCoveredStrict; do check "$e/$f.txt" "tests/errors/$f.txt"; done
+for d in refused require require-any covered-strict; do
+  if [ -e "$ct/$d" ]; then echo "contract: a refused gen wrote $ct/$d (it must write nothing)" >&2; exit 1; fi
+done
+# the contract block of each language (tests/contract/blocks.sh), the JSON
+# and the Markdown (tests/contract/)
+step "contracted exports: contract JSON/Markdown, the doc block in six languages, no drift, --check"
+sh tests/contract/blocks.sh "$ct/gen" "$ct/snap"
+cp "$ct/Fixtures.Contract.json" "$ct/Fixtures.Contract.md" "$ct/snap/"
+check "$ct/snap" tests/contract/snapshots
+# the text is the same in every language
+for l in rb py java go rs; do
+  cmp "$ct/snap/Fixtures.Contract.ts.txt" "$ct/snap/Fixtures.Contract.$l.txt" \
+    || { echo "contract: the block in $l differs from TypeScript's (one renderer: Backend/Common.lean)" >&2; exit 1; }
+done
+# no label without a check: the listed checks are the ones the entry points run
+python3 tests/contract/drift.py "$ct/Fixtures.Contract.json" "$ct/gen"
+# without --proofs, no block (and gen-diff shows the rest is unchanged)
+if grep -rq "Contract:" "$ct/plain"; then echo "contract: output without --proofs has a contract block" >&2; exit 1; fi
+# --check: a tree as generated is current; a changed or removed block is stale
+bash tests/contract/stale.sh "$ct"
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees
 rm -rf "$S/abi-snap"

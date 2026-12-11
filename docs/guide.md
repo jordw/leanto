@@ -242,7 +242,8 @@ The other commands:
 | `leanto dump-ir <Module>` | the intermediate representation, as JSON |
 | `leanto explore <Module> [<model>] [query]` | bounded exhaustive exploration of your own state machine (below) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
-| `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms |
+| `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms (per function, not per module: `leanto contract`, [Contracts](#contracts-what-a-generated-function-guarantees)) |
+| `leanto contract <Module> --proofs Specs Proofs [--md] [--explored <file\|dir>...] [--require-spec[=any]] [--check <json>]` | each public function's contract: the checks its entry point runs, the specs that mention it and whether each is proved, proved under assumptions, explored within bounds or tested only ([Contracts](#contracts-what-a-generated-function-guarantees)) |
 | `leanto eval <Module> <expr> [<file.json>\|-]...` | the value of `<expr>` (a Lean term, `<Module>`'s namespace open) applied to arguments read from the files (`-`: standard input), printed as one line of JSON in the generated codecs' format; [golden tests](#golden-tests-expected-values-from-lean) |
 | `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]... [--skip-refused [--allow-partial]] [--timeout SECONDS] [--check]` | Lean's results for every exported function (`--fn` selects some), on seeded random arguments, as JSON lines in `--out`; with `--ts`, also the TypeScript test that replays them, written into `--out` beside the vector file; `--skip-refused` writes the drawable rest (exit 1 unless `--allow-partial`); `--timeout` bounds the Lean program (default 120s); `--check` compares a regeneration with the committed files ([conformance vectors](#conformance-vectors-leans-results-for-every-exported-function)) |
 | `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
@@ -1319,6 +1320,102 @@ example (n : Nat) : clampHalf n ≥ n / 2 := by
 
 The generated code is the same either way: leanto translates the `let` as a
 local variable.
+
+## Contracts: what a generated function guarantees
+
+A host reviewer, or an agent writing host code, reads a generated function's
+signature and one line, `Lean: Billing.renew (Billing.lean:42)`. Nothing
+there says which specs constrain `renew`, whether they are proved, or what the
+code checks of its arguments. `leanto contract` computes that from the specs,
+their proofs and the generated entry points; `leanto gen ... --proofs` prints
+it in each public function's doc comment, in every language, in the same words:
+
+```sh
+leanto contract Billing --proofs Specs Proofs          # JSON, for review and CI
+leanto contract Billing --proofs Specs Proofs --md     # Markdown
+leanto gen Billing --to ts --out src/gen --proofs Specs Proofs
+```
+
+```
+/**
+ * Lean: `Billing.renew` (Billing.lean:42)
+ * Contract:
+ *   checked at the call: `ms` is a Nat53 (below 2^53) (in ts, rb, py, java, go; not in rs)
+ *   not checked at the call (Lean's signature requires it): `i : Fin 3`
+ *   proved: Billing.Spec.neverOvercharges (Specs/Billing.lean; axioms: propext)
+ *   tested only: Billing.Spec.idempotent (Specs/Billing.lean)
+ *   translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
+ */
+```
+
+**The words.** Each spec line starts with one of exactly these (no other word
+is used, and never "verified"): `proved`, `proved under assumptions` (the
+statement takes an assumption kit's `Faults` as a hypothesis: [Assumption
+kits](assumptions.md); the line names the kit and the faults it excludes),
+`explored within bounds` (a recorded run of `leanto explore`, below, with its
+bounds and state count) and `tested only` (`@[leanto_unproved]`). A function
+with no spec and no exploration is `none`. The translation line is always
+"tested against Lean (conformance vectors)": a proof is about the Lean
+definition, not about the generated code.
+
+**Which specs are listed.** Every `Spec.*` of the modules given to
+`--proofs` whose statement mentions the function, directly or through a
+definition (or inductive predicate) in those same modules, followed
+transitively. leanto does not unfold a `@[leanto]` function's body: a spec
+about `step` is not listed for the `apply` that `step` calls. Where the
+function occurs decides what the spec says of it. In the conclusion
+(`dec (inc n) = n`) the spec constrains it. Only in a hypothesis
+(`succeeds n = m → 2 ≤ m`) it assumes it, and the line reads `assumes
+`succeeds`: only in the hypotheses of <spec>`: it never counts as a status for
+the function. That a spec mentions a function does not mean it constrains it
+well: `f = f` mentions `f`. Reviewing the specs stays a human's job (`Specs/` is
+human-owned).
+
+**Checked at the call.** Only a `Nat53`/`Int53` argument is listed as
+checked (TypeScript and Ruby check the ones the body uses, Python, Java and Go
+all; Rust's entry points have no checks, its types carry the argument). A
+`Fin`, `Vector` or subtype parameter and a proof argument are *not* checked
+at the call by any language; the contract says so (`not checked at the call`)
+rather than leaving it out. A structure's refined fields (a `Fin` or `Vector`
+field, a proof field) are checked when a host builds or decodes the value; the
+contract lists the argument types that carry them. The list is pinned to the
+generated code by `tests/contract/drift.py`, so it cannot name a check the
+code does not run.
+
+**Long lists.** The doc comment shows at most five spec lines, then `and N
+more (`leanto contract`)`. Spec lines name the spec and its file, never a line
+(a host's diff would churn on every edit to the specs file); `leanto contract`
+has the line.
+
+**Failing early.** Under `--proofs`, a listed spec whose proof is missing, uses
+`sorry` or a non-standard axiom fails `gen` and `contract` with the spec's
+file and line, as `leanto check` does for the specs. `--require-spec` also
+fails when a public function has no `proved` (or `proved under assumptions`)
+spec; `--require-spec=any` accepts `tested only` and `explored within bounds`
+too. A spec that only assumes the function does not count.
+
+**Stale blocks.** A host commits generated code, so a block can go stale when
+a spec changes. `leanto gen ... --proofs ... --check` writes nothing and exits
+1 when a block already in `--out` differs from the one generated now (it
+prints the first differing line); `leanto contract ... --check contract.json`
+does the same for a committed JSON file. Run either in CI.
+
+**Explored models (`--explored`).** `leanto explore <Module> <model> [bounds]
+--record explored/<model>.json` runs every property and writes the model, the
+bounds, each property's outcome and the states visited, with leanto's version
+and a hash of the source files the model's module imports. `--explored
+<file|dir>...` lets the contract use a record, only if every hash still matches
+the source (a record about an older model, or from another leanto version, is
+reported on stderr and ignored: the model's existence never counts); a
+property that holds is listed, with its bounds, on every function the model's
+declaration mentions, directly or through a definition of its own module, as
+`explored within bounds: <model> <property> (<bounds>; N states, ...)`. `leanto
+explore --check explored/*.json` fails when a record is stale, as `leanto
+vectors --check` does.
+
+Specs about `Billing` can be anywhere: `--proofs Specs Proofs` names the
+directories (or modules) holding both the specs and their proofs, as `leanto
+check` does.
 
 ## Appendix: setting up by hand
 

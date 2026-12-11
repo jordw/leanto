@@ -2,6 +2,7 @@ import Lean.Data.Json
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Leanto.IR.Prim
+import Leanto.ContractData
 
 /-!
 # Core IR
@@ -230,6 +231,11 @@ structure FnDecl where
   function); a backend may export the function as returning a function of
   them. Set for exported functions only. -/
   curried : Nat := 0
+  /-- The contract (specs, checks at the call), set by `gen --proofs`
+  (Leanto/Contract.lean) and printed in the doc comment by every backend
+  through `Leanto.Backend.Common.contractLines`. `none` otherwise: output
+  without `--proofs` is unchanged. -/
+  contract : Option Leanto.Contract.FnContract := none
   deriving Inhabited
 
 /-- A proposition a decoder checks on the decoded fields of a constructor:

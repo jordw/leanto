@@ -1185,7 +1185,8 @@ def fnDecl (f : FnDecl) (ind : Nat) (inner : Bool) : PM (String × Option String
     if let some c ← withReader ({ · with inner := false }) (checkExpr t .plain p (some (strLit p))) then
       checks := checks ++ (if mayConvert types t then s!"{pub1}{p} = {c}\n" else s!"{pub1}{c}\n")
   let (lean, more) := (Common.consumeDoc? f).getD (f.name.toString, "")
-  let wrapper := s!"{pub}# Lean: `{lean}`{src}{more}\n{pub}def {sig}\n{checks}{pub1}{home}.{sym.ident}({", ".intercalate ps})\n{pub}end\n"
+  let contract := String.join ((Common.contractLines f).map fun l => s!"{pub}# {l}\n")
+  let wrapper := s!"{pub}# Lean: `{lean}`{src}{more}\n{contract}{pub}def {sig}\n{checks}{pub1}{home}.{sym.ident}({", ".intercalate ps})\n{pub}end\n"
   return (decl, some wrapper)
 
 /-! ## JSON codecs (docs/design.md §3.5)

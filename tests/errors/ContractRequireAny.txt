@@ -1,0 +1,8 @@
+error: --require-spec=any: 6 public function(s) without a spec (proved, or tested only):
+  Fixtures.Contract.untouched (Fixtures/Contract.lean:27): none
+  Fixtures.Contract.succeeds (Fixtures/Contract.lean:35): none
+  Fixtures.Contract.lease (Fixtures/Contract.lean:37): none
+  Fixtures.Contract.leasePlain (Fixtures/Contract.lean:40): none
+  Fixtures.Contract.pickCell (Fixtures/Contract.lean:47): none
+  Fixtures.Contract.posValue (Fixtures/Contract.lean:49): none
+

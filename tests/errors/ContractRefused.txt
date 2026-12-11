@@ -1,0 +1,3 @@
+Fixtures/ContractRefused.lean:15:1: error: Fixtures.ContractRefused.Spec.sorryCase: its proof Fixtures.ContractRefused.sorryCase depends on sorryAx
+Fixtures/ContractRefused.lean:16:1: error: Fixtures.ContractRefused.Spec.missingCase: no theorem has this spec as its type (or mark the spec @[leanto_unproved])
+Fixtures/ContractRefused.lean:17:1: error: Fixtures.ContractRefused.Spec.axiomCase: its proof Fixtures.ContractRefused.axiomCase depends on non-standard axioms: [Fixtures.ContractRefused.wrong]

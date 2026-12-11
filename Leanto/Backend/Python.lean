@@ -1444,7 +1444,12 @@ def fnDecl (f : FnDecl) : PM String := do
     | some l => s!" ({l.file}:{l.line})"
     | none => ""
   let (lean, more) := (Common.consumeDoc? f).getD (f.name.toString, "")
-  let doc := s!"Lean: `{lean}`{src}{more}." |>.replace "\\" "\\\\" |>.replace "\"" "\\\""
+  let esc (s : String) := s.replace "\\" "\\\\" |>.replace "\"" "\\\""
+  let doc := esc s!"Lean: `{lean}`{src}{more}."
+  -- the contract block (`gen --proofs`): after a blank line, the closing quotes on their own line
+  let doc := match Common.contractLines f with
+    | [] => doc
+    | ls => doc ++ "\n\n" ++ "\n".intercalate (ls.map fun l => "    " ++ esc l) ++ "\n    "
   -- an exported function checks what host code passes (runtime/py, "Host
   -- values"), and one whose calls may recurse raises the recursion limit
   -- while it runs (`rt.deep`); generated code calling it calls
