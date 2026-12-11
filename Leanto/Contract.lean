@@ -3,6 +3,7 @@ import Leanto.Specs
 import Leanto.IR
 import Leanto.Backend.Common
 import Leanto.ContractData
+import Leanto.ContractKits
 
 /-!
 # Contracted exports: computing a function's contract (proposals/rpc-interface.md)
@@ -121,10 +122,16 @@ def analyze (r : Report) (fns : Std.HashSet Name) (specMods : Name → Bool) : C
       | _ => none
     if let some w := why then
       out := { out with problems := out.problems.push s!"{loc}: error: {s.name}: {w}" }
-    let status := match s.status with | .unproved => Status.testedOnly | _ => Status.proved
+    -- M3 (Leanto/ContractKits.lean): a proof that takes an assumption kit's
+    -- `Faults`, or an unresolved environment hypothesis, is never plain "proved"
+    let (kits, unresolved) ← (Kits.assumptionsOf unfold d.value).run'
+    let assumed := !kits.isEmpty || !unresolved.isEmpty
+    let status := match s.status with
+      | .unproved => Status.testedOnly
+      | _ => if assumed then Status.provedUnderAssumptions else Status.proved
     let mk (via : Option Name) (pos : Position) : SpecRef :=
       { name := s.name.toString, file, line, status, position := pos, via := via.map toString,
-        axioms := s.axioms.map toString, proof := s.proof.map toString }
+        axioms := s.axioms.map toString, proof := s.proof.map toString, kits, unresolved }
     for (f, via) in m.result.toList do
       out := { out with refs := out.refs.push (f, mk via .result) }
     for (f, via) in m.hyp.toList do

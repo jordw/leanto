@@ -64,6 +64,8 @@ faults it excludes: the `Faults` flags `false` in the kit's `Faults.spec`. -/
 structure KitUse where
   kit : String
   excludes : Array String := #[]
+  /-- Fields of `Faults` that `Faults.spec` does not reduce to `true`/`false`: not claimed excluded. -/
+  undetermined : Array String := #[]
   deriving Inhabited, BEq, Repr, ToJson, FromJson
 
 /-- One spec that mentions the function. -/
@@ -80,6 +82,9 @@ structure SpecRef where
   axioms : Array String := #[]
   proof : Option String := none
   kits : Array KitUse := #[]
+  /-- Hypotheses that look like environment assumptions and name no kit (M3):
+  the spec is "proved under assumptions (unresolved: ...)". -/
+  unresolved : Array String := #[]
   deriving Inhabited, BEq, Repr
 
 /-- An exploration record (M2) naming the function: the model's step is, or
@@ -151,7 +156,8 @@ def SpecRef.toJson (s : SpecRef) : Json :=
     (match s.via with | some v => [("via", Json.str v)] | none => []) ++
     [("axioms", Lean.toJson s.axioms)] ++
     (match s.proof with | some p => [("proof", Json.str p)] | none => []) ++
-    (if s.kits.isEmpty then [] else [("assumptions", Lean.toJson s.kits)])
+    (if s.kits.isEmpty then [] else [("assumptions", Lean.toJson s.kits)]) ++
+    (if s.unresolved.isEmpty then [] else [("unresolved", Lean.toJson s.unresolved)])
 
 def ExploredRef.toJson (e : ExploredRef) : Json :=
   Json.mkObj [("model", Json.str e.model), ("property", Json.str e.property),
