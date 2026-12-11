@@ -213,7 +213,7 @@ for l in rb py java go rs; do
     || { echo "contract: the block in $l differs from TypeScript's (one renderer: Backend/Common.lean)" >&2; exit 1; }
 done
 # no label without a check: the listed checks are the ones the entry points run
-python3 tests/contract/drift.py "$ct/Fixtures.Contract.json" "$ct/gen"
+python tests/contract/drift.py "$ct/Fixtures.Contract.json" "$ct/gen"
 # without --proofs, no block (and gen-diff shows the rest is unchanged)
 if grep -rq "Contract:" "$ct/plain"; then echo "contract: output without --proofs has a contract block" >&2; exit 1; fi
 # --check: a tree as generated is current; a changed or removed block is stale
