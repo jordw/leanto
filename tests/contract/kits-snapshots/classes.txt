@@ -14,3 +14,6 @@ byAssum	proved under assumptions	kits=-	unresolved=1
 byField	proved under assumptions	kits=-	unresolved=1
 byBinder	proved under assumptions	kits=-	unresolved=1
 byPredicate	proved under assumptions	kits=-	unresolved=1
+strictNone	proved under assumptions	kits=-	unresolved=1
+strictField	proved under assumptions	kits=-	unresolved=1
+strictWith	proved under assumptions	kits=-	unresolved=1

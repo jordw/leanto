@@ -33,6 +33,16 @@ Contract:
 checked at the call: argument types only
 assumes `Fixtures.Contract.succeeds`: only in the hypotheses of Fixtures.Contract.Spec.underSucceeds (Fixtures/Contract.lean)
 translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
+== Fixtures.Contract.viaImplies
+Contract:
+checked at the call: argument types only
+assumes `Fixtures.Contract.viaImplies`: only in the hypotheses of Fixtures.Contract.Spec.underImplies (Fixtures/Contract.lean; through Fixtures.Contract.Spec.Implies)
+translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
+== Fixtures.Contract.viaNot
+Contract:
+checked at the call: argument types only
+assumes `Fixtures.Contract.viaNot`: only in the hypotheses of Fixtures.Contract.Spec.underNot (Fixtures/Contract.lean)
+translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
 == Fixtures.Contract.lease
 Contract:
 checked at the call: `ms` is a Nat53 (below 2^53) (in ts, rb, py, java, go; not in rs)
