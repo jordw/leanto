@@ -337,6 +337,34 @@ OK: all 3 properties hold
 118 states, 1942 transitions, depth 12; all reachable states explored
 (exit 0)
 
+$ lake exe leanto explore Fixtures.ExploreFingerprint natCounter
+natCounter: check
+FAILED: 1 of 1 properties
+  FAIL invariant twoIsBad: violated after 2 steps
+shortest run violating twoIsBad (2 steps):
+  0. init
+       0
+  1. ()
+       1
+  2. ()
+       2
+2 states, 2 transitions, depth 2; stopped at the first match
+(exit 1)
+
+$ lake exe leanto explore Fixtures.ExploreFingerprint natCounter --exact
+natCounter: check
+FAILED: 1 of 1 properties
+  FAIL invariant twoIsBad: violated after 2 steps
+shortest run violating twoIsBad (2 steps):
+  0. init
+       0
+  1. ()
+       1
+  2. ()
+       2
+2 states, 2 transitions, depth 2; stopped at the first match
+(exit 1)
+
 $ lake exe leanto explore Shop.Stock
 usage: leanto explore Shop.Stock <model> [--<bound> N]... [--depth D] [--max-states M] [--timeout SECONDS]
                 [--exact] [--no-symmetry] [--json] [query]
