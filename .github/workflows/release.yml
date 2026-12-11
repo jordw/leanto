@@ -441,8 +441,10 @@ jobs:
           CRATES_TOKEN: ${{ steps.auth.outputs.token }}
         # the packed .crate bytes themselves, bound to SHA256SUMS again
         # (bin/crates-upload refuses any other bytes, before any request).
-        # No allow-yanked or skip-existing: a version is uploaded once, and
-        # a rerun must fail loudly.
+        # No skip-existing: when the PUT fails or its answer is lost (a
+        # rerun gets "already exists"), the script looks the version up and
+        # succeeds only if crates.io holds this .crate's sha256; other bytes,
+        # or none, fail loudly.
         run: |
           version="${GITHUB_REF_NAME#v}"
           python3 bin/crates-upload "crates-dist/leanto-runtime-$version.crate" --sha256sums crates-dist/SHA256SUMS

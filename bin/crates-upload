@@ -40,18 +40,30 @@ those: the bytes uploaded are bound to the release's checksums.
                       [--body-out FILE] [--api-url URL]
                       [--token-env VAR] [--expected-sha256 HEX]
 
+A publish is decided by what crates.io then holds, not by one response:
+
+- a 200 whose JSON carries `errors` is a refusal (as cargo reads it), not
+  a publish;
+- when the PUT fails or its answer is lost (a timeout, a dropped
+  connection, an error such as "already exists" on a rerun), the version
+  is looked up (GET <api>/crates/<name>/<vers>): if crates.io holds it
+  with this .crate's sha256, the upload is done (exit 0, said so); with
+  another checksum, or not at all, it fails with both reasons.
+
 --dry-run builds and validates the whole body (framing, metadata, sha)
 and writes it to --body-out if asked, without any network and without
 needing a token. Python 3.11+ (tomllib), standard library only.
 """
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import struct
 import sys
 import tarfile
 import urllib.error
+import urllib.parse
 import urllib.request
 
 try:
@@ -60,6 +72,8 @@ except ImportError:  # Python < 3.11
     sys.exit("crates-upload: needs Python 3.11 or later (tomllib)")
 
 DEFAULT_API_URL = "https://crates.io/api/v1/crates/new"
+# crates.io asks API clients to name themselves in User-Agent
+USER_AGENT = "leanto-crates-upload (bin/crates-upload)"
 MAX_METADATA = 1024 * 1024  # crates.io: JSON metadata blob max 1 MiB
 
 
@@ -277,24 +291,68 @@ def build_body(crate_path, metadata, crate_bytes):
 
 
 def upload(url, body, token):
+    """(None, response text) when crates.io accepted the upload, else (the
+    reason, None): an HTTP error, a lost or unreadable answer, or a 200
+    whose JSON lists `errors`."""
     req = urllib.request.Request(
         url, data=body, method="PUT",
         headers={
             "Authorization": token,
             "Content-Type": "application/octet-stream",
             "Accept": "application/json",
+            "User-Agent": USER_AGENT,
         })
     try:
         with urllib.request.urlopen(req, timeout=300) as r:
             text = r.read().decode("utf-8", "replace")
-            status = r.status
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace").strip()
-        die(f"PUT {url} failed: HTTP {e.code}"
-            + (f": {detail}" if detail else ""))
+        return f"PUT {url} failed: HTTP {e.code}" + (f": {detail}" if detail else ""), None
     except urllib.error.URLError as e:
-        die(f"PUT {url} failed: {e.reason}")
-    return status, text
+        return f"PUT {url} failed: {e.reason}", None
+    except (OSError, http.client.HTTPException) as e:
+        # a dropped connection or a timeout while reading the answer: the
+        # upload may have landed
+        return f"PUT {url}: no answer ({type(e).__name__}: {e})", None
+    errors = None
+    if text.strip():
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            errors = parsed.get("errors")
+    if errors:
+        details = [e.get("detail", e) if isinstance(e, dict) else e for e in errors] \
+            if isinstance(errors, list) else [errors]
+        return f"PUT {url} answered 200 with errors: {json.dumps(details)}", None
+    return None, text
+
+
+def version_url(api_url, name, vers):
+    """GET <api>/crates/<name>/<vers>, from the publish URL <api>/crates/new."""
+    base = api_url[: -len("/new")] if api_url.endswith("/new") else api_url.rstrip("/")
+    return f"{base}/{urllib.parse.quote(name)}/{urllib.parse.quote(vers)}"
+
+
+def published_checksum(api_url, name, vers):
+    """(sha256 crates.io holds for name vers, or None if it has none; a
+    reason when it could not be asked)."""
+    url = version_url(api_url, name, vers)
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None, None
+        return None, f"GET {url} failed: HTTP {e.code}"
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as e:
+        return None, f"GET {url} failed: {e}"
+    ck = (data.get("version") or {}).get("checksum") if isinstance(data, dict) else None
+    if not isinstance(ck, str):
+        return None, f"GET {url}: no version checksum in the answer"
+    return ck.lower(), None
 
 
 def main(argv=None):
@@ -351,14 +409,26 @@ def main(argv=None):
     if not token:
         die(f"no token in ${a.token_env} (the crates.io auth action's "
             "short-lived token); refusing")
-    status, text = upload(a.api_url, body, token)
-    print(f"crates-upload: published {metadata['name']} {metadata['vers']} "
-          f"({len(crate_bytes)} bytes, sha256 {actual}) to {a.api_url}: "
-          f"HTTP {status}")
+    failure, text = upload(a.api_url, body, token)
+    name, vers = metadata["name"], metadata["vers"]
+    if failure:
+        # the answer is not the outcome: what crates.io now holds is
+        held, why = published_checksum(a.api_url, name, vers)
+        if held == actual:
+            print(f"crates-upload: {name} {vers} is on crates.io with this .crate's "
+                  f"sha256 {actual}: published (the upload's own answer: {failure})")
+            return 0
+        if held is not None:
+            die(f"{failure}; and crates.io holds {name} {vers} with sha256 {held}, "
+                f"not this .crate's {actual}")
+        die(f"{failure}; and {name} {vers} is not on crates.io"
+            + (f" ({why})" if why else ""))
+    print(f"crates-upload: published {name} {vers} "
+          f"({len(crate_bytes)} bytes, sha256 {actual}) to {a.api_url}")
     if text.strip():
         try:
             warnings = json.loads(text).get("warnings") or {}
-        except ValueError:
+        except (ValueError, AttributeError):
             warnings = {}
         interesting = {k: v for k, v in warnings.items() if v}
         if interesting:

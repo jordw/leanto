@@ -27,7 +27,9 @@
 #      .crate, and that the metadata matches `cargo metadata` of the
 #      unpacked crate; --dry-run needs no network; a sha256 that differs
 #      from SHA256SUMS (or a missing SHA256SUMS line) is refused before
-#      any request
+#      any request; the outcome is what the stub then holds: a 200 with
+#      `errors` fails, a lost answer or a rerun ("already exists") succeeds
+#      only when the version holds this .crate's sha256
 # Nothing is published: --dry-run aborts the upload (cargo's own words), and
 # section 6 uploads only to the stub. Real crates.io is never contacted
 # except by section 5's read-only index question.
@@ -216,7 +218,28 @@ if CRATES_TOKEN=packaging-test-token python "$root/bin/crates-upload" "$packed" 
 fi
 grep -q 'no line for' "$d/no-line.log" || { cat "$d/no-line.log"; fail "the missing-line refusal did not say so"; }
 [ ! -f "$d/stub/request-2.body" ] || fail "the no-line upload still reached the stub"
+upload() { CRATES_TOKEN=packaging-test-token python "$root/bin/crates-upload" "$packed" --sha256sums "$d/SHA256SUMS" --api-url "$stub_url"; }
+sum="$(awk '{ print $1 }' "$d/SHA256SUMS")"
+# 6e. a rerun once published (crates.io: "already exists"): the version holds these bytes, so done
+echo exists > "$d/stub/mode"
+upload > "$d/rerun.log" 2>&1 || { cat "$d/rerun.log"; fail "a rerun of a published upload failed"; }
+grep -q "is on crates.io with this .crate's sha256" "$d/rerun.log" || { cat "$d/rerun.log"; fail "the rerun did not say it found the bytes published"; }
+# 6f. the same, but crates.io holds other bytes for the version: fails, naming both
+echo 0000000000000000000000000000000000000000000000000000000000000000 > "$d/stub/published"
+if upload > "$d/other.log" 2>&1; then fail "a rerun succeeded though crates.io holds other bytes"; fi
+grep -q "holds leanto-runtime $version with sha256 0000" "$d/other.log" || { cat "$d/other.log"; fail "the checksum mismatch was not named"; }
+# 6g. a 200 whose JSON lists errors is a refusal, not a publish
+rm -f "$d/stub/published"; echo errors200 > "$d/stub/mode"
+if upload > "$d/errors200.log" 2>&1; then fail "a 200 with errors was reported as published"; fi
+grep -q "answered 200 with errors.*stub refusal" "$d/errors200.log" || { cat "$d/errors200.log"; fail "the 200-with-errors refusal was not named"; }
+grep -q "is not on crates.io" "$d/errors200.log" || { cat "$d/errors200.log"; fail "the refusal did not say the version is not published"; }
+# 6h. the upload lands but its answer is lost: the lookup finds it, so done
+echo drop > "$d/stub/mode"
+upload > "$d/drop.log" 2>&1 || { cat "$d/drop.log"; fail "an upload whose answer was lost failed though it landed"; }
+grep -q "no answer" "$d/drop.log" && grep -q "with this .crate's sha256 $sum" "$d/drop.log" \
+  || { cat "$d/drop.log"; fail "the lost answer was not reported, or the bytes not checked"; }
 kill $stub 2>/dev/null || true
 trap - EXIT INT TERM
 echo "packaging-rs: bin/crates-upload refuses a sha256 mismatch and a missing SHA256SUMS line before any request"
+echo "packaging-rs: bin/crates-upload: a 200 with errors fails; a rerun or a lost answer succeeds only when crates.io holds these bytes"
 echo "packaging-rs: leanto-runtime $version: packaged exactly, builds from the .crate with and without bigint, and generated code builds against it"
