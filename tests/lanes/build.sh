@@ -218,6 +218,9 @@ python tests/contract/drift.py "$ct/Fixtures.Contract.json" "$ct/gen"
 if grep -rq "Contract:" "$ct/plain"; then echo "contract: output without --proofs has a contract block" >&2; exit 1; fi
 # --check: a tree as generated is current; a changed or removed block is stale
 bash tests/contract/stale.sh "$ct"
+# explored models (M2): records from `leanto explore --record`, read only while current
+bash tests/contract/records.sh "$ct"
+check "$ct/records" tests/contract/records-snapshots
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees
 rm -rf "$S/abi-snap"

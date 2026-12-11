@@ -1,0 +1,4 @@
+counter: 2 properties
+  ok   invariant atMostThree: holds (4 states, every reachable state)
+  ok   reachable reachesThree: reached (3 states, search cut short)
+record: REC/rec/counter.json (1 source file(s), hash HASH)

@@ -1,0 +1,3 @@
+REC/rec/counter.json: stale: Fixtures/ContractExplore.lean changed since the run (record counter; rerun `leanto explore ... --record`)
+REC/rec/runaway.json: stale: Fixtures/ContractExplore.lean changed since the run (record runaway; rerun `leanto explore ... --record`)
+0 record(s) current, 2 not

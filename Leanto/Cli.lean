@@ -9,6 +9,7 @@ import Leanto.Backend.PathCheck
 import Leanto.Backend.TyVars
 import Leanto.Scaffold
 import Leanto.Contract
+import Leanto.ExploreRecord
 
 /-!
 # The `leanto` command line
@@ -63,6 +64,11 @@ def usage : String :=
                                                   explore a model tagged @[leanto_explore] (Leanto.Explore):
                                                   check (default) | violates P | witness P | differ P Q
                                                   | scenario ACTION... | explore | list
+       leanto explore <Module> <model> [--<bound> N]... --record <file>
+                                                  run every property and write a record (bounds, states,
+                                                  hash of the source); `leanto contract --records` lists
+                                                  a model as explored within bounds only from a current one
+       leanto explore --check <record|dir>...     fail on a record whose source or leanto version changed
        leanto gen <Module> --to java ... [--package <prefix>]
                                                   put every generated package under <prefix>
                                                   (com.acme.billing), the Lean library helpers and,
@@ -71,7 +77,7 @@ def usage : String :=
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
                                                   (per function, not per module: leanto contract)
-       leanto contract <Module> --proofs <Module|Dir>... [--md] [--explored <File|Dir>...]
+       leanto contract <Module> --proofs <Module|Dir>... [--md] [--records <File|Dir>...]
                       [--require-spec[=any]] [--check <contract.json>]
                                                   each public function's contract: the checks its
                                                   entry point runs, the specs that mention it (with
@@ -81,7 +87,7 @@ def usage : String :=
                                                   --md. --require-spec fails when a function has no
                                                   proved spec (=any: tested-only counts); --check
                                                   fails when the JSON file is stale
-       leanto gen <Module> --to <lang> --out <dir> --proofs <Module|Dir>... [--explored <File|Dir>...]
+       leanto gen <Module> --to <lang> --out <dir> --proofs <Module|Dir>... [--records <File|Dir>...]
                       [--require-spec[=any]] [--check]
                                                   print the contract in each public function's doc
                                                   comment (every language, one text); --check writes
@@ -301,9 +307,13 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : GenOpt
   let (sysroot, sp) ← Leanto.Host.setup root?
   initSearchPath sysroot sp
   let proofMods ← o.proofs.toArray.flatMapM (expandModule (root?.getD "."))
+  -- exploration records (M2): only a record whose source hash matches the
+  -- current source counts; a stale one is reported and ignored
+  let recs ← Leanto.ExploreRecord.load (root?.getD ".") o.explored
+  Leanto.ExploreRecord.report recs
   -- (importing clears it again, so a second import in one process needs it set)
   enableInitializersExecution
-  let want := #[mod] ++ proofMods
+  let want := #[mod] ++ proofMods ++ Leanto.ExploreRecord.modules recs.fresh
   let env ← match ← proofsEnvCache.get with
     | some (ms, env) => if ms == want then pure env else
         importModules (want.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
@@ -323,7 +333,9 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : GenOpt
     return .error 1
   -- extension point (M2, M3): explorations that name a function, and the
   -- assumption kits a spec's statement uses, join `refs` and `explored` here
-  return .ok (Leanto.Contract.build mods a.refs refined)
+  let (exps, notes) := Leanto.ExploreRecord.explored env fns recs.fresh
+  for n in notes do IO.eprintln n
+  return .ok (Leanto.Contract.build mods a.refs refined (explored := Leanto.ExploreRecord.byFunction exps))
 
 /-- `--require-spec`: the public functions with no spec of the required
 strength, as an error text, or `none`. -/
@@ -367,11 +379,20 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : I
   if stale == 0 then IO.println s!"contract blocks up to date ({blocks})"
   return if stale == 0 then 0 else 1
 
+/-- `--check` with `--records`: a stale record (its source or leanto changed
+since it ran) is an error, reported before anything else; true if there is one. -/
+def staleRecords (o : GenOptions) : IO Bool := do
+  let l ← Leanto.ExploreRecord.load ((← rootRef.get).getD ".") o.explored
+  Leanto.ExploreRecord.report l
+  return !l.stale.isEmpty
+
 unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOptions) : IO UInt32 := do
   if let some code ← lang.prepare o then return code
   if o.proofs.isEmpty && (o.requireSpec.isSome || o.checkBlocks || !o.explored.isEmpty) then
-    IO.eprintln "leanto: --require-spec, --explored and --check need --proofs <spec and proof modules>"
+    IO.eprintln "leanto: --require-spec, --records and --check need --proofs <spec and proof modules>"
     return 2
+  if o.checkBlocks && !o.explored.isEmpty then
+    if ← staleRecords o then return 1
   let tsCodecs := !o.noCodecs
   let langCode := lang.code
   -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
@@ -533,6 +554,9 @@ partial def genOptions (lang : String) : List String → GenOptions → Option G
   | "--proofs" :: rest, o =>
     let (ms, rest) := rest.span (!·.startsWith "--")
     if ms.isEmpty || !o.proofs.isEmpty then none else genOptions lang rest { o with proofs := ms }
+  | "--records" :: rest, o =>
+    let (ms, rest) := rest.span (!·.startsWith "--")
+    if ms.isEmpty || !o.explored.isEmpty then none else genOptions lang rest { o with explored := ms }
   | "--explored" :: rest, o =>
     let (ms, rest) := rest.span (!·.startsWith "--")
     if ms.isEmpty || !o.explored.isEmpty then none else genOptions lang rest { o with explored := ms }
@@ -547,7 +571,7 @@ partial def genOptions (lang : String) : List String → GenOptions → Option G
     else genOptions lang rest { o with jsonApi := true }
   | _, _ => none
 
-/-- `leanto contract <Module> --proofs <Module|Dir>... [--md] [--explored <File|Dir>...]
+/-- `leanto contract <Module> --proofs <Module|Dir>... [--md] [--records <File|Dir>...]
 [--require-spec[=any]] [--check <contract.json>]`: each public function's
 contract (Leanto/Contract.lean) as JSON, or Markdown with `--md`. `--check`
 compares it with a JSON file and fails when they differ; `--require-spec`
@@ -573,6 +597,8 @@ unsafe def contractCmd : List String → IO UInt32
     if o.proofs.isEmpty then
       IO.eprintln "leanto contract: --proofs <spec and proof modules> is required (without them no spec can be paired with its proof)"
       return 2
+    if checkFile.isSome && !o.explored.isEmpty then
+      if ← staleRecords o then return 1
     let some mods ← lowerModule mod.toName | return 1
     let cs ← match ← contractsFor mod.toName mods o with
       | .error code => return code
@@ -622,7 +648,24 @@ interpreter runs the model; the search itself is compiled into leanto), and
 run the explorer's command line (`Leanto.Explore.Cli`) on them. -/
 unsafe def explore : List String → IO UInt32
   | [] | ["--help"] => do IO.eprintln usage; return 2
-  | target :: rest => do
+  | "--check" :: paths => do
+    -- `leanto explore --check <record|dir>...`: fails on a stale record (M2)
+    if paths.isEmpty then IO.eprintln usage; return 2
+    let l ← Leanto.ExploreRecord.load ((← rootRef.get).getD ".") paths
+    Leanto.ExploreRecord.report l
+    IO.println s!"{l.fresh.size} record(s) current, {l.stale.size} not"
+    return if l.stale.isEmpty then 0 else 1
+  | target :: rest0 => do
+    -- `--record <file>` (M2): run every property, write what was found
+    let (rest, recordFile) := Id.run do
+      let mut rest := #[]
+      let mut f : Option String := none
+      let mut i := 0
+      let a := rest0.toArray
+      while i < a.size do
+        if a[i]! == "--record" && i + 1 < a.size then f := some a[i+1]!; i := i + 2
+        else rest := rest.push a[i]!; i := i + 1
+      return (rest.toList, f)
     let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
     initSearchPath sysroot sp
     let some mod ← findModule target.toName
@@ -636,20 +679,24 @@ unsafe def explore : List String → IO UInt32
       | .error err => IO.eprintln s!"leanto explore: {d}: {err}"; return 2
     let entries := found.toList
     let prog := s!"leanto explore {mod}"
+    let go (args : List String) : IO UInt32 :=
+      match recordFile with
+      | none => Leanto.Explore.Cli.run prog entries args
+      | some f => do Leanto.ExploreRecord.run prog env ((← rootRef.get).getD ".") entries args f
     if entries.isEmpty then
       IO.eprintln s!"leanto explore: no model tagged @[leanto_explore] in {mod} or its imports"; return 2
     if mod.toString != target then
-      return ← Leanto.Explore.Cli.run prog entries (target :: rest)
+      return ← go (target :: rest)
     match rest, entries with
     | m :: _, _ =>
-      if entries.any (Leanto.Explore.Cli.ModelEntry.answers · m) then Leanto.Explore.Cli.run prog entries rest
-      else if let [e] := entries then Leanto.Explore.Cli.run prog entries (e.name :: rest)
-      else if m == "list" then Leanto.Explore.Cli.run prog entries ["list"]
+      if entries.any (Leanto.Explore.Cli.ModelEntry.answers · m) then go rest
+      else if let [e] := entries then go (e.name :: rest)
+      else if m == "list" then go ["list"]
       else do
         IO.eprintln s!"leanto explore: no model {m} in {mod}; known: {", ".intercalate (entries.map (·.name))}"
         return 2
-    | [], [e] => Leanto.Explore.Cli.run prog entries [e.name]
-    | [], _ => Leanto.Explore.Cli.run prog entries ["list"]
+    | [], [e] => go [e.name]
+    | [], _ => go ["list"]
 
 /-! ## `leanto replay`: a host's trace against the Lean model (Leanto/Workflow.lean) -/
 

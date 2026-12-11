@@ -1,0 +1,2 @@
+REC/edited/counter.json: stale: its sourceHash does not match its sources (edited by hand?) (record counter; rerun `leanto explore ... --record`)
+0 record(s) current, 1 not

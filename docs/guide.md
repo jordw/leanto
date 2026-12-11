@@ -243,7 +243,7 @@ The other commands:
 | `leanto explore <Module> [<model>] [query]` | bounded exhaustive exploration of your own state machine (below) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms (per function, not per module: `leanto contract`, [Contracts](#contracts-what-a-generated-function-guarantees)) |
-| `leanto contract <Module> --proofs Specs Proofs [--md] [--explored <file\|dir>...] [--require-spec[=any]] [--check <json>]` | each public function's contract: the checks its entry point runs, the specs that mention it and whether each is proved, proved under assumptions, explored within bounds or tested only ([Contracts](#contracts-what-a-generated-function-guarantees)) |
+| `leanto contract <Module> --proofs Specs Proofs [--md] [--records <file\|dir>...] [--require-spec[=any]] [--check <json>]` | each public function's contract: the checks its entry point runs, the specs that mention it and whether each is proved, proved under assumptions, explored within bounds or tested only ([Contracts](#contracts-what-a-generated-function-guarantees)) |
 | `leanto eval <Module> <expr> [<file.json>\|-]...` | the value of `<expr>` (a Lean term, `<Module>`'s namespace open) applied to arguments read from the files (`-`: standard input), printed as one line of JSON in the generated codecs' format; [golden tests](#golden-tests-expected-values-from-lean) |
 | `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]... [--skip-refused [--allow-partial]] [--timeout SECONDS] [--check]` | Lean's results for every exported function (`--fn` selects some), on seeded random arguments, as JSON lines in `--out`; with `--ts`, also the TypeScript test that replays them, written into `--out` beside the vector file; `--skip-refused` writes the drawable rest (exit 1 unless `--allow-partial`); `--timeout` bounds the Lean program (default 120s); `--check` compares a regeneration with the committed files ([conformance vectors](#conformance-vectors-leans-results-for-every-exported-function)) |
 | `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
@@ -1400,18 +1400,32 @@ a spec changes. `leanto gen ... --proofs ... --check` writes nothing and exits
 prints the first differing line); `leanto contract ... --check contract.json`
 does the same for a committed JSON file. Run either in CI.
 
-**Explored models (`--explored`).** `leanto explore <Module> <model> [bounds]
---record explored/<model>.json` runs every property and writes the model, the
-bounds, each property's outcome and the states visited, with leanto's version
-and a hash of the source files the model's module imports. `--explored
-<file|dir>...` lets the contract use a record, only if every hash still matches
-the source (a record about an older model, or from another leanto version, is
-reported on stderr and ignored: the model's existence never counts); a
-property that holds is listed, with its bounds, on every function the model's
-declaration mentions, directly or through a definition of its own module, as
-`explored within bounds: <model> <property> (<bounds>; N states, ...)`. `leanto
-explore --check explored/*.json` fails when a record is stale, as `leanto
-vectors --check` does.
+**Explored models (`--records`).** `leanto explore <Module> <model> [bounds]
+--record explored/<model>.json` runs every property of the model (like
+`check`) and writes a record: the model and its declaration, the bounds
+(defaults applied) and limits, each property's verdict, the states visited and
+whether the search was complete, leanto's version, and the hash of the
+project's source files the model's module is built from (the module and what
+it imports, transitively: files under the project root, not Lean, Std, Init,
+Lake or leanto's own). The command exits 1 if a property fails, and still
+writes the record. `--records <file|dir>...` on `leanto contract` and `leanto
+gen --proofs` lets the contract use records, and only a **current** one: the
+version is the running leanto's and every source file still has its recorded
+hash. A record that is not current is reported on stderr (`stale: ...`) and
+ignored, never printed as explored, and makes `--check` (`gen`, `contract`)
+fail. The model's existence counts for nothing, and neither does a property
+that was violated or a `reachable` one (a sanity witness, not a guarantee). A
+property that held is listed, as `explored within bounds: <model> <property>
+(<bounds>; N states, every reachable state | search cut short)`, on every
+public function the model's declaration mentions: the declaration is scanned
+through the definitions of its own module (the step function itself, a helper
+such as `spec stepFn`, a property predicate), never into a `@[leanto]`
+function's body, so a model of `step` is not attached to the `apply` that
+`step` calls. That is every mention, not only the step field, and a function
+reached only through a `partial` helper is not seen. `leanto explore --check
+<file|dir>...` fails when a record is stale. Commit the records next to the
+generated code if CI runs `--check`; they change whenever a source they name
+does (tests/contract/records.sh is the worked example).
 
 Specs about `Billing` can be anywhere: `--proofs Specs Proofs` names the
 directories (or modules) holding both the specs and their proofs, as `leanto

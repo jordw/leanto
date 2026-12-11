@@ -1,0 +1,5 @@
+paxos: 3 properties
+  ok   invariant agreement: holds (118 states, every reachable state)
+  ok   transition stableAgreement: holds (118 states, every reachable state)
+  ok   reachable someDecided: reached (82 states, search cut short)
+record: REC/rec-paxos/paxos.json (3 source file(s), hash HASH)
