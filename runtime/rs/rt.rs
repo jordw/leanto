@@ -4472,9 +4472,11 @@ fn api_whole(raw: &str) -> Option<i128> {
 /// mantissa's digits, `exp = 9 + d - e` (clamped at 0 from below); the digits
 /// split `e` places from the right (or `d + 9` when `exp` is negative), and a
 /// negative `exp` is written `e<exp>` after a trailing-zero-stripped fraction.
-/// So `1e-400` is `0.0000000001e-390`, not the full decimal expansion. The
-/// exponent is saturated (past every text length the decisions are settled;
-/// the API parser caps a positive exponent at 100000 in any case).
+/// So `1e-400` is `0.0000000001e-390`, not the full decimal expansion. An
+/// exponent with more than 18 digits is not capped into a wrong number: it
+/// is past every text length (the API parser caps a positive exponent at
+/// 100000 in any case), and a negative one's printed digits are the
+/// exponent's own, adjusted by a text length (`add_small`).
 fn api_number_text(raw: &str) -> String {
     let (neg, body) = match raw.strip_prefix('-') {
         Some(b) => (true, b),
@@ -4498,12 +4500,22 @@ fn api_number_text(raw: &str) -> String {
         Some(b'+') => (false, &exp[1..]),
         _ => (false, exp),
     };
+    let exp_digits = exp_digits.trim_start_matches('0');
+    let exp_digits = if exp_digits.is_empty() { "0" } else { exp_digits };
+    let saturated = exp_digits.len() > 18;
     let mut exp10: i128 = 0;
-    for b in exp_digits.bytes() {
-        exp10 = exp10.saturating_mul(10).saturating_add(i128::from(b - b'0')).min(1 << 100);
+    if saturated {
+        exp10 = 1_000_000_000_000_000_000;
+    } else {
+        for b in exp_digits.bytes() {
+            exp10 = exp10 * 10 + i128::from(b - b'0');
+        }
     }
     let e: i128 = frac.len() as i128 - if exp_neg { -exp10 } else { exp10 };
     if e < 0 {
+        if saturated {
+            return raw.to_string(); // a positive exponent past the parser's cap never arrives
+        }
         let zeros = usize::try_from(-e).unwrap_or(usize::MAX);
         if zeros > 1_000_000 {
             return raw.to_string();
@@ -4527,10 +4539,51 @@ fn api_number_text(raw: &str) -> String {
     let padded = format!("{}{}", "0".repeat(p - rem.len()), rem);
     let right = padded.trim_end_matches('0');
     if exp_raw < 0 {
-        format!("{sign}{left}.{right}e{exp_raw}")
+        if saturated {
+            // exp_raw = -(exp_digits + len(frac) - 9 - d), as a decimal string
+            format!("{sign}{left}.{right}e-{}", add_small(exp_digits, frac.len() as i128 - 9 - d))
+        } else {
+            format!("{sign}{left}.{right}e{exp_raw}")
+        }
     } else {
         format!("{sign}{left}.{right}")
     }
+}
+
+/// The decimal string `digits` (no sign, no leading zeros) plus the small
+/// `delta` (either sign), as a decimal string.
+fn add_small(digits: &str, delta: i128) -> String {
+    let mut out: Vec<u8> = digits.bytes().collect();
+    if delta >= 0 {
+        let mut carry = delta;
+        let mut i = out.len();
+        while carry > 0 && i > 0 {
+            i -= 1;
+            let sum = i128::from(out[i] - b'0') + carry % 10;
+            carry = carry / 10 + sum / 10;
+            out[i] = b'0' + (sum % 10) as u8;
+        }
+        while carry > 0 {
+            out.insert(0, b'0' + (carry % 10) as u8);
+            carry /= 10;
+        }
+        return String::from_utf8(out).unwrap_or_default();
+    }
+    let mut borrow = -delta;
+    let mut i = out.len();
+    while borrow > 0 && i > 0 {
+        i -= 1;
+        let mut sum = i128::from(out[i] - b'0') - borrow % 10;
+        borrow /= 10;
+        if sum < 0 {
+            sum += 10;
+            borrow += 1;
+        }
+        out[i] = b'0' + sum as u8;
+    }
+    let s = String::from_utf8(out).unwrap_or_default();
+    let s = s.trim_start_matches('0');
+    if s.is_empty() { "0".to_string() } else { s.to_string() }
 }
 
 /// An API integer in `lo..=hi` from a JSON number, or the refusal. A number is
@@ -4855,4 +4908,166 @@ pub fn api_decode_field<T: 'static>(o: &[(String, JsonValue)], path: &Path<'_>, 
         None if c.nullable => c.decode_at(&JsonValue::Null, &Path::Key(path, key)),
         None => decode_error(path, format!("missing field \"{key}\"")),
     }
+}
+
+fn api_expected<T>(path: &Path<'_>, what: &str, raw: &str) -> Result<T, DecodeError> {
+    decode_error(path, format!("expected {what}, got the number {}", api_number_text(raw)))
+}
+
+/// `c` with a number refused in Lean's words: wherever the canonical codec's
+/// error would name the number as JS writes it, the API codec names it as
+/// Lean writes it. `what` is what the API decoder expects there. Every
+/// non-number goes to `c` unchanged.
+fn api_wrap<T: 'static>(c: Codec<T>, what: &'static str) -> Codec<T> {
+    let nullable = c.nullable;
+    let d = c.clone();
+    let codec = Codec::new(
+        move |v: &T, out: &mut String| c.encode_into(v, out),
+        move |j: &JsonValue, path: &Path<'_>| {
+            if let JsonValue::Number(raw) = j {
+                return api_expected(path, what, raw);
+            }
+            d.decode_at(j, path)
+        },
+    );
+    if nullable { codec.with_nullable() } else { codec }
+}
+
+/// `Nat` in the API encoding: a string of digits.
+#[cfg(feature = "bigint")]
+pub fn api_nat_codec() -> Codec<Nat> {
+    api_wrap(nat_codec(), "a Nat as a string of decimal digits")
+}
+
+/// `Int` in the API encoding: a string of digits.
+#[cfg(feature = "bigint")]
+pub fn api_int_codec() -> Codec<Int> {
+    api_wrap(int_codec(), "an Int as a string of decimal digits")
+}
+
+/// `UInt64` in the API encoding (the widths the API number codecs cover
+/// aside): a string of digits.
+pub fn api_uint64_codec() -> Codec<u64> {
+    api_wrap(uint64_codec(), "a UInt64 as a string of decimal digits")
+}
+
+/// `Int8` in the API encoding.
+pub fn api_sint8_codec() -> Codec<i8> {
+    api_wrap(sint8_codec(), "an Int8 as a string of decimal digits")
+}
+
+/// `Int16` in the API encoding.
+pub fn api_sint16_codec() -> Codec<i16> {
+    api_wrap(sint16_codec(), "an Int16 as a string of decimal digits")
+}
+
+/// `Int32` in the API encoding.
+pub fn api_sint32_codec() -> Codec<i32> {
+    api_wrap(sint32_codec(), "an Int32 as a string of decimal digits")
+}
+
+/// `Int64` in the API encoding.
+pub fn api_sint64_codec() -> Codec<i64> {
+    api_wrap(sint64_codec(), "an Int64 as a string of decimal digits")
+}
+
+/// `Bool` in the API encoding.
+pub fn api_bool_codec() -> Codec<bool> {
+    api_wrap(bool_codec(), "a boolean")
+}
+
+/// `String` in the API encoding.
+pub fn api_string_codec() -> Codec<String> {
+    api_wrap(string_codec(), "a string")
+}
+
+/// `Char` in the API encoding.
+pub fn api_char_codec() -> Codec<char> {
+    api_wrap(char_codec(), "a string of one character")
+}
+
+/// `Float` in the API encoding.
+pub fn api_float_codec() -> Codec<f64> {
+    api_wrap(float_codec(), "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)")
+}
+
+/// `Fin` in the API encoding.
+#[cfg(feature = "bigint")]
+pub fn api_fin_codec(bound: &'static str) -> Codec<Nat> {
+    api_wrap(fin_codec(bound), "a Nat as a string of decimal digits")
+}
+
+/// `List α` / `Array α` in the API encoding, over `a`'s API codec.
+pub fn api_list_codec<A: 'static>(a: Codec<A>) -> Codec<List<A>> {
+    api_wrap(list_codec(a), "an array")
+}
+
+/// `Vector α n` in the API encoding, over `a`'s API codec.
+pub fn api_vector_codec<A: 'static>(a: Codec<A>, n: usize) -> Codec<List<A>> {
+    api_wrap(vector_codec(a, n), "an array")
+}
+
+/// `Option α` in the API encoding, over `a`'s API codec: a number for a
+/// non-nullable `a` goes to `a` (named as `a` names it, Lean's option
+/// decoder's too); for a nullable `a` it is refused as Lean's does.
+pub fn api_option_codec<A: 'static>(a: Codec<A>) -> Codec<Option<A>> {
+    if a.nullable {
+        api_wrap(option_codec(a), "an object {\"some\": ...}")
+    } else {
+        option_codec(a)
+    }
+}
+
+/// `Except ε α` in the API encoding, over the API codecs.
+pub fn api_except_codec<E: 'static, A: 'static>(e: Codec<E>, a: Codec<A>) -> Codec<Result<A, E>> {
+    api_wrap(except_codec(e, a), "an object {\"ok\": ...} or {\"error\": ...}")
+}
+
+/// `α × β` in the API encoding, over the API codecs.
+pub fn api_prod_codec<A: 'static, B: 'static>(a: Codec<A>, b: Codec<B>) -> Codec<(A, B)> {
+    api_wrap(prod_codec(a, b), "an array of 2 elements")
+}
+
+/// `Std.HashMap` over non-string keys in the API encoding.
+pub fn api_map_codec<K: Ord + 'static, V: 'static>(k: Codec<K>, v: Codec<V>) -> Codec<Map<K, V>> {
+    api_wrap(map_codec(k, v), "an array")
+}
+
+/// `Std.HashSet` in the API encoding.
+pub fn api_set_codec<K: Ord + 'static>(k: Codec<K>) -> Codec<Map<K, ()>> {
+    api_wrap(set_codec(k), "an array")
+}
+
+/// `Std.TreeMap` in the API encoding.
+pub fn api_tree_map_codec<K: Ord + Clone + 'static, V: Clone + 'static>(k: Codec<K>, v: Codec<V>) -> Codec<TreeMap<K, V>> {
+    api_wrap(tree_map_codec(k, v), "an array")
+}
+
+/// `Std.TreeSet` in the API encoding.
+pub fn api_tree_set_codec<K: Ord + Clone + 'static>(k: Codec<K>) -> Codec<TreeMap<K, ()>> {
+    api_wrap(tree_set_codec(k), "an array")
+}
+
+/// `decode_object` in the API encoding: a number is refused in Lean's words.
+pub fn api_decode_object<'a>(j: &'a JsonValue, path: &Path<'_>, what: &str) -> Result<&'a [(String, JsonValue)], DecodeError> {
+    if let JsonValue::Number(raw) = j {
+        return api_expected(path, what, raw);
+    }
+    decode_object(j, path, what)
+}
+
+/// `decode_enum` in the API encoding: a number is refused in Lean's words.
+pub fn api_decode_enum(j: &JsonValue, path: &Path<'_>, ty: &str, tags: &[&str]) -> Result<usize, DecodeError> {
+    if let JsonValue::Number(raw) = j {
+        return api_expected(path, &constructors(ty, tags), raw);
+    }
+    decode_enum(j, path, ty, tags)
+}
+
+/// `decode_tag` in the API encoding: a number tag is refused in Lean's words.
+pub fn api_decode_tag(o: &[(String, JsonValue)], path: &Path<'_>, ty: &str, tags: &[&str]) -> Result<usize, DecodeError> {
+    if let Some(JsonValue::Number(raw)) = member_of(o, "tag") {
+        return api_expected(&Path::Key(path, "tag"), &constructors(ty, tags), raw);
+    }
+    decode_tag(o, path, ty, tags)
 }

@@ -41,6 +41,8 @@ namespace Leanto.Backend.Python
 open Lean (Name)
 open Leanto.IR
 
+-- (compiled in here, which lake does not track: a change to the runtime file
+-- needs a change to this file to rebuild the backend, as in Java.lean)
 def runtimeSource : String := include_str "../../runtime/py/leanto_rt/__init__.py"
 
 /-- The runtime without its API JSON helpers (the text before the marker
@@ -1534,6 +1536,7 @@ partial def apiCodecOf? (t : Ty) : PM (Option String) := do
   | .uint b => if [8, 16, 32].contains b then return some s!"{← rt "api_uint_codec"}({b})" else return none
   | .bounded false => return some (← rt "api_n53_codec")
   | .bounded true => return some (← rt "api_i53_codec")
+  | .prod a b => return some s!"{← rt "api_prod_codec"}({← codecOf a}, {← codecOf b})"
   | .map .string v => if v matches .unit then return none else
       return some s!"{← rt "api_object_codec"}({← codecOf v})"
   | _ => return none
@@ -1587,7 +1590,9 @@ partial def codecOfR (r : Refine) (t : Ty) : PM String := do
       let f := if t.nullable then "boxed_option_codec" else "option_codec"
       return s!"{← rt f}({← sub 0 t})"
     | .except e a => return s!"{← rt "except_codec"}({← sub 0 e}, {← sub 1 a})"
-    | .prod a b => return s!"{← rt "prod_codec"}({← sub 0 a}, {← sub 1 b})"
+    | .prod a b => do
+      let f := if (← read).api then "api_prod_codec" else "prod_codec"
+      return s!"{← rt f}({← sub 0 a}, {← sub 1 b})"
     | .map k .unit => return s!"{← rt "set_codec"}({← sub 0 k})"
     | .map k v => return s!"{← rt "map_codec"}({← sub 0 k}, {← sub 1 v})"
     | .tmap k .unit => return s!"{← rt "tree_set_codec"}({← sub 0 k})"

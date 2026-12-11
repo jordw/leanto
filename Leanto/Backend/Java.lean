@@ -1466,10 +1466,26 @@ partial def codecOf (vars : List (String × String)) (t : Ty) : PM String := do
   let cs ← codecsRef
   if (← read).api then
     match t with
-    | .uint b => if [8, 16, 32].contains b then return s!"{cs}.apiUint({b})"
+    | .nat => return s!"{cs}.API_NAT"
+    | .int => return s!"{cs}.API_INT"
+    | .uint b => if [8, 16, 32].contains b then return s!"{cs}.apiUint({b})" else return s!"{cs}.apiUintString({b})"
+    | .sint b => return s!"{cs}.apiSint({b})"
     | .bounded false => return s!"{cs}.API_NAT53"
     | .bounded true => return s!"{cs}.API_INT53"
-    | .map .string v => if !(v matches .unit) then return s!"{cs}.apiObject({← codecOf vars v})"
+    | .bool => return s!"{cs}.API_BOOL"
+    | .float => return s!"{cs}.API_FLOAT"
+    | .string => return s!"{cs}.API_STRING"
+    | .char => return s!"{cs}.API_CHAR"
+    | .list t | .array t => return s!"{cs}.apiList({← codecOf vars t})"
+    | .option t => return s!"{cs}.apiOption({← codecOf vars t})"
+    | .except e a => return s!"{cs}.apiExcept({← codecOf vars e}, {← codecOf vars a})"
+    | .prod a b => return s!"{cs}.apiProd({← codecOf vars a}, {← codecOf vars b})"
+    | .map .string .unit => pure ()
+    | .map .string v => return s!"{cs}.apiObject({← codecOf vars v})"
+    | .map k .unit => return s!"{cs}.apiSet({← codecOf vars k})"
+    | .map k v => return s!"{cs}.apiMap({← codecOf vars k}, {← codecOf vars v})"
+    | .tmap k .unit => return s!"{cs}.apiTreeSet({strLit (k.orderedKind?.getD "")}, {← codecOf vars k})"
+    | .tmap k v => return s!"{cs}.apiTreeMap({strLit (k.orderedKind?.getD "")}, {← codecOf vars k}, {← codecOf vars v})"
     | .named n [] => return s!"{← typeRef n}.API_CODEC"
     | .named n as => return s!"{← typeRef n}.apiCodec({", ".intercalate (← as.mapM (codecOf vars))})"
     | _ => pure ()
@@ -1510,8 +1526,13 @@ partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM
   let cs ← codecsRef
   match r, t with
   | .plain, t => codecOf vars t
-  | .fin n, _ => return s!"{cs}.fin(\"{n}\")"
-  | .vector n e, .array t => return s!"{cs}.vector({← codecOfR vars e t}, {min n 9223372036854775807}L)"
+  | .fin n, _ => do
+    let f := if (← read).api then "apiFin" else "fin"
+    return s!"{cs}.{f}(\"{n}\")"
+  | .vector n e, .array t => do
+    let inner ← codecOfR vars e t
+    let f := if (← read).api then "apiVector" else "vector"
+    return s!"{cs}.{f}({inner}, {min n 9223372036854775807}L)"
   | r, t =>
     let rs := match r with | .args rs => rs | _ => []
     let sub (i : Nat) (t : Ty) : PM String := codecOfR vars (rs.getD i .plain) t
@@ -1519,15 +1540,40 @@ partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM
     if let .map .string v := t then
       if (← read).api && !(v matches .unit) then return s!"{cs}.apiObject({← sub 1 v})"
     let cm := if (← read).api then "apiCodec" else "codec"
+    let api := (← read).api
     match t with
-    | .list t | .array t => return s!"{cs}.list({← sub 0 t})"
-    | .option t => return s!"{cs}.option({← sub 0 t})"
-    | .except e a => return s!"{cs}.except({← sub 0 e}, {← sub 1 a})"
-    | .prod a b => return s!"{cs}.prod({← sub 0 a}, {← sub 1 b})"
-    | .map k .unit => return s!"{cs}.set({← sub 0 k})"
-    | .map k v => return s!"{cs}.map({← sub 0 k}, {← sub 1 v})"
-    | .tmap k .unit => return s!"{cs}.treeSet({strLit (k.orderedKind?.getD "")}, {← sub 0 k})"
-    | .tmap k v => return s!"{cs}.treeMap({strLit (k.orderedKind?.getD "")}, {← sub 0 k}, {← sub 1 v})"
+    | .list t | .array t => do
+      let f := if api then "apiList" else "list"
+      return s!"{cs}.{f}({← sub 0 t})"
+    | .option t => do
+      let f := if api then "apiOption" else "option"
+      return s!"{cs}.{f}({← sub 0 t})"
+    | .except e a => do
+      let f := if api then "apiExcept" else "except"
+      let ce ← sub 0 e
+      let ca ← sub 1 a
+      return s!"{cs}.{f}({ce}, {ca})"
+    | .prod a b => do
+      let f := if api then "apiProd" else "prod"
+      let ca ← sub 0 a
+      let cb ← sub 1 b
+      return s!"{cs}.{f}({ca}, {cb})"
+    | .map k .unit => do
+      let f := if api then "apiSet" else "set"
+      return s!"{cs}.{f}({← sub 0 k})"
+    | .map k v => do
+      let f := if api then "apiMap" else "map"
+      let ck ← sub 0 k
+      let cv ← sub 1 v
+      return s!"{cs}.{f}({ck}, {cv})"
+    | .tmap k .unit => do
+      let f := if api then "apiTreeSet" else "treeSet"
+      return s!"{cs}.{f}({strLit (k.orderedKind?.getD "")}, {← sub 0 k})"
+    | .tmap k v => do
+      let f := if api then "apiTreeMap" else "treeMap"
+      let ck ← sub 0 k
+      let cv ← sub 1 v
+      return s!"{cs}.{f}({strLit (k.orderedKind?.getD "")}, {ck}, {cv})"
     | .named n as@(_ :: _) =>
       return s!"{← typeRef n}.{cm}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf vars t
@@ -1555,6 +1601,9 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
   let fieldName := if api then "API_CODEC" else "CODEC"
   let methName := if api then "apiCodec" else "codec"
   let decF := if api then "apiDecodeField" else "decodeField"
+  let decObjF := if api then "apiDecodeObject" else "decodeObject"
+  let decEnumF := if api then "apiDecodeEnum" else "decodeEnum"
+  let decTagF := if api then "apiDecodeTag" else "decodeTag"
   let encName := if api then "apiEncodeJson" else "encodeJson"
   let decName := if api then "apiDecodeJson" else "decodeJson"
   let ps := Common.params d
@@ -1589,19 +1638,19 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
         let chk ← checks ""
         let ret := if chk.isEmpty then [s!"return new {selfTy}();"] else
           [s!"var v = new {selfTy}();"] ++ chk ++ ["return v;"]
-        pure (["out.append(\"{}\");"], s!"{cs}.decodeObject(j, path, {what});" :: ret)
+        pure (["out.append(\"{}\");"], s!"{cs}.{decObjF}(j, path, {what});" :: ret)
       else
         let enc := ["out.append('{');"] ++ (← encFields fs (fun f => s!"v.{member f.name}()") true) ++ ["out.append('}');"]
         let chk ← checks ""
         let args ← decArgs fs
         let ret := if chk.isEmpty then [s!"return new {selfTy}({args});"] else
           [s!"var v = new {selfTy}({args});"] ++ chk ++ ["return v;"]
-        pure (enc, s!"var o = {cs}.decodeObject(j, path, {what});" :: ret)
+        pure (enc, s!"var o = {cs}.{decObjF}(j, path, {what});" :: ret)
     | .enum _ ctors ts =>
       let arms := ctors.map fun c => s!"  case {escape (Common.sanitize c)} -> {strLit (enumTag ctors ts c)};"
       let tags := ", ".intercalate (ctors.map (strLit ∘ enumTag ctors ts))
       pure ([s!"{cs}.str(out, switch (v) \{"] ++ arms ++ ["});"],
-        [s!"return {self}.values()[{cs}.decodeEnum(j, path, {strLit tsName}, {tags})];"])
+        [s!"return {self}.values()[{cs}.{decEnumF}(j, path, {strLit tsName}, {tags})];"])
     | .union _ _ ctors =>
       let arms ← ctors.mapM fun c => do
         let r := s!"{self}.{← ctorName d.name c.name}"
@@ -1612,7 +1661,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
       let tags := ", ".intercalate (ctors.map (strLit ·.jsonTag))
       let build (c : Ctor) : PM String := do
         return s!"new {self}.{← ctorName d.name c.name}{tp}({← decArgs c.fields})"
-      let call := s!"{cs}.decodeTag(o, path, {strLit tsName}, {tags})"
+      let call := s!"{cs}.{decTagF}(o, path, {strLit tsName}, {tags})"
       let dec ← match ctors with
         | [c] => do
           let chk ← checks c.name
@@ -1625,7 +1674,7 @@ def codecMembers (d : TypeDecl) (pad : String) : PM String := do
             if chk.isEmpty then return [s!"  {lbl} -> {← build c};"]
             return [s!"  {lbl} -> \{", s!"    var v = {← build c};"] ++ chk.map ("    " ++ ·) ++ ["    yield v;", "  }"]
           pure ([s!"return switch ({call}) \{"] ++ darms.flatten ++ ["};"])
-      pure (["switch (v) {"] ++ arms.flatten ++ ["}"], s!"var o = {cs}.decodeObject(j, path, {what});" :: dec)
+      pure (["switch (v) {"] ++ arms.flatten ++ ["}"], s!"var o = {cs}.{decObjF}(j, path, {what});" :: dec)
   -- `Codec.of(encoder, decoder)`, its first line unindented
   -- a recursive type's counts its levels (`Codec.encode` moves a deep value to a large stack)
   let ofFn := if ctx.deep.contains d.name then "ofRecursive" else "of"
