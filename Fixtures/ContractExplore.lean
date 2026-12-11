@@ -26,9 +26,9 @@ namespace Fixtures.ContractExplore
 
 @[leanto] def plain (n : Nat) : Nat := n
 
-/-- A structure, not a bare `Nat`: the explorer's 64-bit fingerprints of the
-states 0 and 1 of a `Nat` coincide (`hash 0 = 0` is stored as 1; reported in
-docs/findings.md). -/
+/-- A structure, not a bare `Nat`: written when the explorer merged the
+states 0 and 1 of a `Nat` (fixed 2026-12-11; Fixtures/ExploreFingerprint.lean
+is the regression test). -/
 structure Count where
   n : Nat
   deriving BEq, Hashable, Repr
