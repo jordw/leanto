@@ -270,7 +270,11 @@ def run (prog : String) (env : Environment) (root : System.FilePath) (entries : 
       sources, sourceHash := combine sources, properties := props }
     let path : System.FilePath := file
     if let some d := path.parent then IO.FS.createDirAll d
-    IO.FS.writeFile path ((toJson record).pretty ++ "\n")
+    -- written beside it, then renamed over it: an interrupted run leaves the
+    -- old record (or none), never half of one
+    let tmp : System.FilePath := path.toString ++ s!".tmp-{← IO.Process.getPID}"
+    IO.FS.writeFile tmp ((toJson record).pretty ++ "\n")
+    IO.FS.rename tmp path
     IO.println s!"record: {file} ({sources.size} source file(s), hash {record.sourceHash})"
     return if failed == 0 then 0 else 1
 
@@ -302,11 +306,20 @@ def load (root : System.FilePath) (paths : List String) : IO Loaded := do
       if seen.contains fs then continue
       seen := seen.insert fs
       let text ← IO.FS.readFile f
-      let parsed : Except String Record := Json.parse text >>= fromJson?
+      -- a directory may hold other JSON, which is skipped; a file that is not JSON
+      -- at all (a record cut short), one that says it is a record and does not
+      -- decode, and any file named on the command line that is not a record, are
+      -- reported: none is ever silently passed over
+      let parsed : Except String Record := do
+        let j ← Json.parse text |>.mapError (s!"not JSON: {·}")
+        let kind := (j.getObjValAs? String "kind").toOption
+        unless kind == some recordKind do
+          throw s!"not a leanto explore record (no \"kind\": \"{recordKind}\")"
+        fromJson? j |>.mapError (s!"a leanto explore record that does not decode: {·}")
       match parsed with
       | .error err =>
-        -- a directory may hold other JSON; a file named on the command line must be a record
-        if direct then out := { out with stale := out.stale.push s!"{fs}: not a leanto explore record ({err})" }
+        if direct || !err.startsWith "not a leanto explore record" then
+          out := { out with stale := out.stale.push s!"{fs}: {err}" }
       | .ok r =>
         match ← staleReason root r with
         | some why => out := { out with stale := out.stale.push s!"{fs}: stale: {why} (record {r.model}; rerun `leanto explore ... --record`)" }

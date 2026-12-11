@@ -81,6 +81,21 @@ sed 's/"leanto": "[^"]*"/"leanto": "0.0.0"/' "$r/rec/counter.json" > "$r/ver/cou
 sed 's/fnv1a64:[0-9a-f]*:/fnv1a64:0000000000000000:/' "$r/rec/counter.json" > "$r/edited/counter.json"
 stale stale-version .. "$r/ver"
 stale stale-edited .. "$r/edited"
+# a directory: other JSON is skipped, but a record cut short (an interrupted
+# write) or one that does not decode is reported, never passed over
+mkdir -p "$r/mixed"
+cp "$r/rec/counter.json" "$r/mixed/counter.json"
+head -c 200 "$r/rec/counter.json" > "$r/mixed/cut.json"
+sed 's/"states": [0-9]*/"states": "many"/' "$r/rec/counter.json" > "$r/mixed/undecodable.json"
+echo '{"name": "not a record"}' > "$r/mixed/other.json"
+if rec --check "$r/mixed" > "$r/mixed.txt" 2>&1; then echo "records: --check passed on a directory with a cut-short record" >&2; exit 1; fi
+grep -q 'cut.json: not JSON' "$r/mixed.txt" || { echo "records: a cut-short record was not reported:" >&2; cat "$r/mixed.txt" >&2; exit 1; }
+grep -q 'undecodable.json: a leanto explore record that does not decode' "$r/mixed.txt" \
+  || { echo "records: an undecodable record was not reported:" >&2; cat "$r/mixed.txt" >&2; exit 1; }
+if grep -q 'other.json' "$r/mixed.txt"; then echo "records: other JSON in a directory was reported" >&2; exit 1; fi
+grep -q '^1 record(s) current, 2 not$' "$r/mixed.txt" || { echo "records: mixed directory:" >&2; cat "$r/mixed.txt" >&2; exit 1; }
+# --record leaves no temporary file beside the record
+if ls "$r/rec" | grep -q tmp; then echo "records: --record left a temporary file" >&2; exit 1; fi
 for f in explore-counter explore-runaway explore-paxos; do  # the path and the hash vary with the scratch dir and the sources
   sed "s|$r|REC|g; s/hash [0-9a-f]*/hash HASH/" "$r/$f.txt" > "$r/$f.tmp"; mv "$r/$f.tmp" "$r/$f.txt"
 done
@@ -90,5 +105,5 @@ for f in stale-source stale-version stale-edited; do
   sed "s|$r|REC|g; s/this is leanto [0-9][0-9.]*/this is leanto VERSION/" "$r/$f.txt" > "$r/$f.tmp"; mv "$r/$f.tmp" "$r/$f.txt"
   rm -f "$r/$f-contract.txt" "$r/$f-gen.txt"
 done
-rm -rf "$r/root" "$r/ver" "$r/edited" "$r/gen-ts" "$r/gen-plain" "$r/without.json" "$r/rec" "$r/rec-paxos" "$r/unrecorded.json" "$r"/stale-*.md
+rm -rf "$r/root" "$r/ver" "$r/edited" "$r/mixed" "$r/mixed.txt" "$r/gen-ts" "$r/gen-plain" "$r/without.json" "$r/rec" "$r/rec-paxos" "$r/unrecorded.json" "$r"/stale-*.md
 echo "explored records: only current ones count"
