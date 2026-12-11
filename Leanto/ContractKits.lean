@@ -105,7 +105,7 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
     if hyp then
       if let some k := kitOf? env c then
         modify fun s => { s with kits := s.kits.insert k }
-      else if !isCore env c && (looksLikeEnvironment c || fieldWords env c) then
+      else if !isCore env c && !isStructure env c.getPrefix && (looksLikeEnvironment c || fieldWords env c) then
         modify fun s => { s with unresolved := s.unresolved.insert s!"`{c}`" }
     if unfold c && !(← get).seen.contains (c, hyp) then
       modify fun s => { s with seen := s.seen.insert (c, hyp) }
@@ -113,7 +113,7 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
       | some (.defnInfo d) => scan env unfold d.value hyp []
       | some (.inductInfo i) =>
         -- an inductive predicate's premises are assumptions only when it is itself assumed
-        if hyp then
+        if hyp && isPropValued i.type then
           for ctor in i.ctors do
             if let some ci := env.find? ctor then scan env unfold ci.type true []
       | _ => pure ()
@@ -139,6 +139,11 @@ where
   predicate : Expr → Bool
     | .forallE _ _ b _ => predicate b
     | .sort _ => true
+    | _ => false
+  /-- The inductive family's result sort is `Prop` (a predicate, not a data type). -/
+  isPropValued : Expr → Bool
+    | .forallE _ _ b _ => isPropValued b
+    | .sort l => l.isZero
     | _ => false
   isCore (env : Environment) (c : Name) : Bool :=
     match env.getModuleIdxFor? c with
