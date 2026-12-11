@@ -167,8 +167,7 @@ def onVote (n : Node) (src : NodeId) (term : Term) (granted : Bool) : Node × Li
 
 /-- Add `entries` after position `prev`: an entry already present with the
 same term is kept, the first conflicting one truncates the log there. -/
-@[leanto_cost_lint "merges a bounded batch of entries into the log; the copy on conflict is inherent to truncating the log there"]
-def mergeEntries (log : Array Entry) (prev : Index) (entries : Array Entry) : Array Entry := Id.run do
+@[leanto_cost_lint "merges a bounded batch of entries into the log; the copy on conflict is inherent to truncating the log there"] def mergeEntries (log : Array Entry) (prev : Index) (entries : Array Entry) : Array Entry := Id.run do
   let mut log := log
   for h : k in [0:entries.size] do
     let e := entries[k]
