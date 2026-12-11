@@ -455,11 +455,11 @@ path) are future work or pending their first upload. The intended names are
 `com.github.jordw.leanto:leanto-runtime`.
 
 **crates.io.** The Rust runtime is packaged for crates.io as
-`leanto-runtime` (the `.crate` is attached to each release; publishing is
-crates.io Trusted Publishing from the release workflow's `crates` job, once
-enabled — docs/releasing.md, step 6; proposals/crates-package.md). The name
-already exists there as the maintainer's `0.0.1` placeholder, so the first
-real version is the first release after that change. Decision: the
+`leanto-runtime` (the `.crate` is attached to each release, and from 0.7.0
+the release workflow's `crates` job uploads it by crates.io Trusted
+Publishing, after the owner approves the job — docs/releasing.md, step 6;
+proposals/crates-package.md). The name's `0.0.1` there is the maintainer's
+placeholder; 0.7.0 is the first real version. Decision: the
 generated `Cargo.toml` keeps the git-tag form above as its default, even
 once the crate is on crates.io. Three reasons, in order: generated code for
 a leanto that has no crates.io version (a local checkout, a pre-release)

@@ -242,11 +242,12 @@ which writes the runtime into the crate and needs no registry.
 
 The runtime's version always matches leanto's, and the generated code
 checks it. The TypeScript runtime is also on npm as `@leanto/runtime`.
-The Python runtime is a PyPI package (`leanto-runtime`), the Ruby runtime a
-RubyGems gem and the Rust runtime a crates.io crate of the same name, each
-published by its release's trusted publishing once enabled (docs/releasing.md,
-step 6); the Rust form above installs the crate from the repository at the tag,
-which the generated `Cargo.toml` writes. Maven Central is planned.
+The Rust runtime is on crates.io as `leanto-runtime` from 0.7.0, uploaded by
+each release; the Rust form above still installs it from the repository at
+the tag, which is what the generated `Cargo.toml` writes. The Python runtime
+is packaged for PyPI (`leanto-runtime`) and the Ruby runtime as a RubyGems
+gem, each published by its release once trusted publishing is enabled for it
+(docs/releasing.md, step 6). Maven Central is planned.
 
 ### Trying the examples
 

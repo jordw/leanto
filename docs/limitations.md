@@ -574,8 +574,10 @@ invariant).
 Generated Java needs Java 21 or later (record patterns in `switch`,
 `List.getFirst`/`reversed`); bin/test compiles it with `javac --release 21`.
 
-Not supported yet: runtimes on package registries (npm, crates.io, PyPI,
-RubyGems, Maven Central), and more than one `--to` per `leanto gen` run.
+Runtimes on package registries: TypeScript on npm (`@leanto/runtime`) and,
+from 0.7.0, Rust on crates.io (`leanto-runtime`). Python (PyPI) and Ruby
+(RubyGems) are packaged but not yet published, and Maven Central is not
+supported yet. Also not supported: more than one `--to` per `leanto gen` run.
 By default each runtime is a file written next to the generated code; with
 `--runtime package` it is installed straight from the GitHub repository at
 the release tag ([guide.md](guide.md#install-the-runtime)), from 0.3.0 on
