@@ -122,6 +122,18 @@ def decodeCases : List Json :=
    decCase (α := Event) "event" "{\"tag\":12345678901234567890123}",
    decCase (α := Mixed) "mixed" "{\"pair\":0e-11,\"res\":{\"ok\":0},\"opt\":null,\"units\":null,\"list\":[]}",
    decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":null,\"list\":12345678901234567890123}",
+   -- a `Unit` field (canonical in every API type): the number named as Lean
+   -- writes it, not as the host's double or a JS object
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":12345678901234567890123,\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":0e-11,\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":1e-400,\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":{\"some\":12345678901234567890123},\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":{\"some\":0e-11},\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":{\"some\":-0.5},\"list\":[]}",
+   -- not a number: the canonical decoder's words, which are Lean's (`an object
+   -- {"some": ...}` for a boxed option, `null` for Unit)
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":\"x\",\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":{\"some\":\"x\"},\"list\":[]}",
    -- an exponent of 5000 digits: Lean prints it exactly (the exponent in
    -- `0.0000000001e-…` is the number itself minus 10, digit for digit)
    decCase (α := Dict) "dict"

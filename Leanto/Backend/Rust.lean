@@ -2846,6 +2846,7 @@ partial def codecOf (vars : List (String × String)) (direct : Bool) (t : Ty) : 
     | .float => return "crate::rt::api_float_codec()"
     | .string => return "crate::rt::api_string_codec()"
     | .char => return "crate::rt::api_char_codec()"
+    | .unit => return "crate::rt::api_unit_codec()"
     | .list t | .array t => return s!"crate::rt::api_list_codec({← codecOf vars false t})"
     | .option t => return s!"crate::rt::api_option_codec({← codecOf vars false t})"
     | .except e a => return s!"crate::rt::api_except_codec({← codecOf vars false e}, {← codecOf vars false a})"

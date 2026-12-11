@@ -107,6 +107,7 @@ partial def apiCodecOf? (t : Ty) : CM (Option String) := do
   | .float => return some "rt.apiFloatCodec"
   | .string => return some "rt.apiStringCodec"
   | .char => return some "rt.apiCharCodec"
+  | .unit => return some "rt.apiUnitCodec"
   | .list t | .array t => return some s!"rt.apiListCodec({← codecOf t})"
   | .option t =>
     if t.nullable then return some s!"rt.apiBoxedOptionCodec({← codecOf t})"

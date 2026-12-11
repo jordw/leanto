@@ -2643,7 +2643,7 @@ def _enc_unit(_v: None) -> Json:
 
 def _dec_unit(j: object, path: str) -> None:
     if j is not None:
-        _fail(path, "null (Unit)", j)
+        _fail(path, "null", j)
 
 
 unit_codec: Codec[None] = Codec(_enc_unit, _dec_unit, nullable=True)
@@ -2739,7 +2739,7 @@ def boxed_option_codec[A](a: Codec[A]) -> Codec[Some[A] | None]:
     def dec(j: object, path: str) -> Some[A] | None:
         if j is None:
             return None
-        o = decode_object(j, path, 'null or {"some": ...}')
+        o = decode_object(j, path, 'an object {"some": ...}')
         return Some(decode_field(o, path, "some", a))
 
     return Codec(enc, dec, nullable=True)

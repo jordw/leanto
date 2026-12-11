@@ -875,7 +875,7 @@ func UnitCodec() Codec[Unit] {
 		Enc: func(_ Unit, out *[]byte) { *out = append(*out, "null"...) },
 		Dec: func(j JSON, path *Path) Unit {
 			if _, ok := j.(JSONNull); !ok {
-				expected(path, "null (Unit)", j)
+				expected(path, "null", j)
 			}
 			return Unit{}
 		},
@@ -996,7 +996,7 @@ func OptionCodec[A any](a Codec[A]) Codec[Option[A]] {
 			if !boxed {
 				return Some(a.Dec(j, path))
 			}
-			o := DecodeObject(j, path, `null or {"some": ...}`)
+			o := DecodeObject(j, path, `an object {"some": ...}`)
 			return Some(DecodeField(o, path, "some", a))
 		},
 		Nullable: true,
@@ -1851,6 +1851,9 @@ func ApiBoolCodec() Codec[bool] { return apiWrapCodec(BoolCodec(), "a boolean") 
 
 // ApiStringCodec is StringCodec in the API encoding.
 func ApiStringCodec() Codec[string] { return apiWrapCodec(StringCodec(), "a string") }
+
+// ApiUnitCodec is UnitCodec in the API encoding: null, a number named as Lean writes it.
+func ApiUnitCodec() Codec[Unit] { return apiWrapCodec(UnitCodec(), "null") }
 
 // ApiCharCodec is CharCodec in the API encoding.
 func ApiCharCodec() Codec[rune] {

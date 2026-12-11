@@ -3509,7 +3509,7 @@ pub fn unit_codec() -> Codec<()> {
             |_: &(), out: &mut String| out.push_str("null"),
             |j: &JsonValue, path: &Path<'_>| match j {
                 JsonValue::Null => Ok(()),
-                _ => expected(path, "null (Unit)", Some(j)),
+                _ => expected(path, "null", Some(j)),
             },
         )
         .with_nullable()
@@ -3584,7 +3584,7 @@ pub fn option_codec<A: 'static>(a: Codec<A>) -> Codec<Option<A>> {
         move |j: &JsonValue, path: &Path<'_>| match j {
             JsonValue::Null => Ok(None),
             _ if boxed => {
-                let o = decode_object(j, path, "null or {\"some\": ...}")?;
+                let o = decode_object(j, path, "an object {\"some\": ...}")?;
                 decode_field(o, path, "some", &d).map(Some)
             }
             _ => d.decode_at(j, path).map(Some),
@@ -4974,6 +4974,11 @@ pub fn api_sint64_codec() -> Codec<i64> {
 /// `Bool` in the API encoding.
 pub fn api_bool_codec() -> Codec<bool> {
     api_wrap(bool_codec(), "a boolean")
+}
+
+/// `Unit` in the API encoding: `null`, a number named as Lean writes it.
+pub fn api_unit_codec() -> Codec<()> {
+    api_wrap(unit_codec(), "null")
 }
 
 /// `String` in the API encoding.

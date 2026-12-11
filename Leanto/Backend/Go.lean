@@ -1561,6 +1561,7 @@ partial def codecOf (vars : List (String × String)) (t : Ty) : PM String := do
     | .float => return s!"{← rtName "ApiFloatCodec"}()"
     | .string => return s!"{← rtName "ApiStringCodec"}()"
     | .char => return s!"{← rtName "ApiCharCodec"}()"
+    | .unit => return s!"{← rtName "ApiUnitCodec"}()"
     | .list t | .array t => return s!"{← rtName "ApiListCodec"}({← codecOf vars t})"
     | .option t => return s!"{← rtName "ApiOptionCodec"}({← codecOf vars t})"
     | .except e a => return s!"{← rtName "ApiExceptCodec"}({← codecOf vars e}, {← codecOf vars a})"

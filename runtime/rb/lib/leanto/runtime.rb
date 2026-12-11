@@ -1660,7 +1660,7 @@ module Leanto
       ok ? j : fail_decode(path, "a Char (a string of one code point)", j)
     })
     # `Unit`: `null`.
-    UNIT_CODEC = Codec.shallow(->(_v) {}, ->(j, path) { j.nil? ? nil : fail_decode(path, "null (Unit)", j) }, nullable: true)
+    UNIT_CODEC = Codec.shallow(->(_v) {}, ->(j, path) { j.nil? ? nil : fail_decode(path, "null", j) }, nullable: true)
 
     def nat_codec = NAT_CODEC
     def int_codec = INT_CODEC
@@ -1754,7 +1754,7 @@ module Leanto
         lambda { |j, path|
           next nil if j.nil?
 
-          Some.new(decode_field(decode_object(j, path, 'null or {"some": ...}'), path, "some", a))
+          Some.new(decode_field(decode_object(j, path, 'an object {"some": ...}'), path, "some", a))
         },
         nullable: true
       )

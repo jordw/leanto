@@ -2315,7 +2315,7 @@ export const charCodec: Codec<string> = {
 /** `Unit`: `null`. */
 export const unitCodec: Codec<undefined> = {
   encode: () => null,
-  decode: (j, path = "$") => j === null ? undefined : fail(path, "null (Unit)", j),
+  decode: (j, path = "$") => j === null ? undefined : fail(path, "null", j),
   nullable: true,
 };
 
@@ -2411,7 +2411,7 @@ export function boxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
         if (j === null) return null;
-        const o = decodeObject(j, path, `null or {"some": ...}`);
+        const o = decodeObject(j, path, `an object {"some": ...}`);
         return { some: decodeField(o, path, "some", a) };
       },
       nullable: true,
@@ -2420,7 +2420,7 @@ export function boxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
       },
       *decodeSteps(j, path) {
         if (j === null) return null;
-        const o = decodeObject(j, path, `null or {"some": ...}`);
+        const o = decodeObject(j, path, `an object {"some": ...}`);
         return { some: yield* decodeFieldStep(o, path, "some", a) };
       },
     };
@@ -3339,6 +3339,9 @@ export const apiBoolCodec: Codec<boolean> = /* @__PURE__ */ apiWrapCodec(boolCod
 
 /** `String` in the API encoding, as canonical. */
 export const apiStringCodec: Codec<string> = /* @__PURE__ */ apiWrapCodec(stringCodec, "a string");
+
+/** `Unit` in the API encoding, as canonical (`null`), a number named as Lean writes it. */
+export const apiUnitCodec: Codec<undefined> = /* @__PURE__ */ apiWrapCodec(unitCodec, "null");
 
 /** `Char` in the API encoding, as canonical. */
 export const apiCharCodec: Codec<string> = /* @__PURE__ */ apiWrapCodec(charCodec, "a string of one character");
