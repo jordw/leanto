@@ -140,7 +140,7 @@ end
 
 /-- A value with every shape: an object holding arrays of numbers, strings
 and nested objects, `n` deep. -/
-@[leanto] def Value.sample : Nat → Value
+@[leanto, leanto_cost_lint "deliberate exponential sample builder, used at small n in the vectors"] def Value.sample : Nat → Value
   | 0 => .arr #[.num 1, .num (-2), .null, .bool true, .str "x"]
   | n + 1 => .obj [("n", .num n), ("inner", Value.sample n), ("list", .arr #[Value.sample n, .num 10])]
 

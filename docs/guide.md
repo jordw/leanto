@@ -1263,6 +1263,31 @@ Fixtures/Unsupported.lean:55:2: error: `for` over a `Subarray` (`arr[a:b]`) is n
 `set_option leanto.check.warn true` reports warnings instead;
 `set_option leanto.check false` turns the check off.
 
+## Cost lint: superlinear Lean source
+
+`leanto gen` also checks that your Lean source is not itself
+accidentally superlinear, and warns at the declaration with the cheaper
+alternative named ([costs.md](costs.md), "Cost lint"):
+
+```
+Billing/Account.lean:138:1: warning: cost lint: `Billing.Account.renew` appends to the end of a list or array (`list_append`) inside a loop, fold or recursion over it: each append copies the part built so far, so building n elements this way is O(n²). Cheaper: cons onto the front (`x :: acc`) and reverse once at the end, or push onto an Array. To silence a justified case, add `leanto_cost_lint "<reason>"` to the `@[...]` attributes of `Billing.Account.renew` (the reason is required)
+```
+
+The patterns are append-at-end in a loop/fold/recursion, list indexing
+by a varying index, rescanning a list (`length`/`contains`/`elem`)
+every iteration, an array update in a loop that generation will copy
+every iteration because the old value is still reachable, and
+`fib`-style exponential recursion. A warning does not fail translation.
+`leanto gen --cost-lint=error` makes the hits errors (nothing is
+written); `--cost-lint=off` turns the lint off. Where the quadratic is
+justified (a digit list, a fuel-bounded loop), opt the declaration out
+with a reason, which then stands in the source as documentation:
+
+```lean
+@[leanto, leanto_cost_lint "bounded by the fuel argument (periods elapsed); each step appends at most two actions"]
+def Account.renew ...
+```
+
 ## Proving things about your code
 
 The code leanto translates is Lean, so you prove things about it with

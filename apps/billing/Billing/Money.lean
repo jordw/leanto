@@ -42,7 +42,7 @@ namespace Billing
 @[leanto] def sumAmounts (xs : List Int) : Int := xs.foldl (· + ·) 0
 
 /-- `1234567` ↦ `"1,234,567"`. -/
-def groupDigits (s : String) : String :=
+@[leanto_cost_lint "the list holds one char per decimal digit of an amount, so the quadratic term is bounded by the digit count"] def groupDigits (s : String) : String :=
   let cs := s.toList
   let n := cs.length
   String.ofList <| (cs.zipIdx.foldl (fun acc (c, i) =>

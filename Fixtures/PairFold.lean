@@ -30,11 +30,11 @@ def step (s : St) (e : Nat) : St × Array Nat :=
 
 /-- The same array in both components after a `0`: neither may then be
 updated in place while the other still holds it. -/
-@[leanto] def twins (es : List Nat) : Array Nat × Array Nat :=
+@[leanto, leanto_cost_lint "deliberate shape: the same array lands in both pair components, so neither push can be in place"] def twins (es : List Nat) : Array Nat × Array Nat :=
   es.foldl (fun (a, b) e => if e == 0 then (a, a) else (a.push e, b.push (e * 2))) (#[], #[])
 
 /-- A snapshot of the accumulator kept in the other component. -/
-@[leanto] def snapshots (es : List Nat) : Array Nat × List (Array Nat) :=
+@[leanto, leanto_cost_lint "deliberate shape: accumulator snapshots are kept in the other pair component"] def snapshots (es : List Nat) : Array Nat × List (Array Nat) :=
   es.foldl (fun (cur, snaps) e => if e % 4 == 0 then (cur, cur :: snaps) else (cur.push e, snaps)) (#[], [])
 
 /-- A pair inside a pair. -/

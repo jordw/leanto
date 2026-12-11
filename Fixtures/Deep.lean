@@ -59,7 +59,7 @@ getting wrong). -/
   | x :: xs => insert x (isort xs)
 
 /-- Strings, and a second base case. -/
-@[leanto] def joinWith (sep : String) : List String → String
+@[leanto, leanto_cost_lint "deliberate deep-recursion join case over test strings"] def joinWith (sep : String) : List String → String
   | [] => ""
   | [x] => x
   | x :: xs => x ++ sep ++ joinWith sep xs

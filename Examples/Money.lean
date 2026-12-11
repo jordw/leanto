@@ -19,12 +19,12 @@ digits, leading zeros (`"$01.00"`), misplaced separators (`"$12,34.56"`),
 namespace Examples.Money
 
 /-- The decimal digits of `n`, most significant first, without leading zeros. -/
-@[leanto] def digits (n : Nat) : List Char :=
+@[leanto, leanto_cost_lint "depth is the number of decimal digits; the append copies at most that many characters per level, bounded for money amounts"] def digits (n : Nat) : List Char :=
   if n < 10 then [Char.ofNat (48 + n)]
   else digits (n / 10) ++ [Char.ofNat (48 + n % 10)]
 
 /-- A separator before every third digit from the right: `1234567 ↦ 1,234,567`. -/
-@[leanto] def groupThousands (ds : List Char) : List Char :=
+@[leanto, leanto_cost_lint "input is one char per decimal digit, so the quadratic term is bounded by the digit count of a money amount"] def groupThousands (ds : List Char) : List Char :=
   if ds.length ≤ 3 then ds
   else groupThousands (ds.take (ds.length - 3)) ++ ',' :: ds.drop (ds.length - 3)
 termination_by ds.length

@@ -32,6 +32,11 @@ structure GenOptions where
   instead of by value. Off by default (the by-value ABI); backend/Rust
   computes the borrow decision only when this is set. -/
   borrowParams : Bool := false
+  /-- `--cost-lint=warn|error|off`: the cost lint's severity
+  (`Leanto/CostLint.lean`). `warn` (the default) prints a warning per
+  hit and generates as usual; `error` prints the hits as errors and
+  writes nothing (exit 1); `off` disables the lint. -/
+  costLint : String := "warn"
 
 /-- The languages that implement `--json api` (their `Lang` emits the API
 codecs with `jsonApi` set). Any other language refuses the flag. -/

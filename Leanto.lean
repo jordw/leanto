@@ -3,6 +3,7 @@ import Leanto.Attr
 import Leanto.Impl
 import Leanto.IR
 import Leanto.IR.Simplify
+import Leanto.CostLint
 import Leanto.InPlace
 import Leanto.Own
 import Leanto.Json

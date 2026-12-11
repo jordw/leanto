@@ -99,6 +99,16 @@ if has_lane go; then
   # the Lean declarations (audit/go G19, Fixtures/GoNames.lean)
   gen_job Fixtures.GoNames 0 "" "$e/GoNames.txt" gen Fixtures.GoNames --to go --out "$S/gonames"
 fi
+# the cost lint (Leanto/CostLint.lean, Fixtures/CostLint.lean): its
+# must-warn cases warn (exit 0, code generated), --cost-lint=error
+# fails with the same hits as errors and writes nothing, and
+# --cost-lint=off is silent; the near-miss and opted-out cases in the
+# fixture never appear in any of the three snapshots
+if has_lane ts; then
+  gen_job Fixtures.CostLint 0 "" "$e/CostLint.txt" gen Fixtures.CostLint --to ts --out "$S/costlint"
+  gen_job Fixtures.CostLint 1 "" "$e/CostLintError.txt" gen Fixtures.CostLint --to ts --out "$S/costlint-error" --cost-lint=error
+  gen_job Fixtures.CostLint 0 "" "$e/CostLintOff.txt" gen Fixtures.CostLint --to ts --out "$S/costlint-off" --cost-lint=off
+fi
 if has_lane py; then
   # two modules that would be one Python file: an error, not one file over
   # the other (Fixtures/PyClash.lean)
@@ -163,6 +173,14 @@ if has_lane rs; then
   check "$e/ApiNameClash.txt" tests/errors/ApiNameClash.txt
 fi
 has_lane go && check "$e/GoNames.txt" tests/errors/GoNames.txt
+if has_lane ts; then
+  check "$e/CostLint.txt" tests/errors/CostLint.txt
+  check "$e/CostLintError.txt" tests/errors/CostLintError.txt
+  check "$e/CostLintOff.txt" tests/errors/CostLintOff.txt
+  if [ -e "$S/costlint-error" ]; then
+    echo "cost lint: --cost-lint=error wrote $S/costlint-error (it must write nothing)" >&2; exit 1
+  fi
+fi
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees
 rm -rf "$S/abi-snap"
@@ -178,6 +196,11 @@ end_snapshots
 # --- end generation ---
 
 if $checks; then
+  step "the cost lint's opt-out requires a reason (@[leanto_cost_lint] alone is rejected)"
+  printf 'import Leanto\n@[leanto_cost_lint]\ndef bare : Nat := 1\n' > "$S/BareAttr.lean"
+  if (cd dev && lake env lean "$S/BareAttr.lean") 2>/dev/null; then
+    echo "cost lint: @[leanto_cost_lint] without a reason was accepted" >&2; exit 1
+  fi
   step "docs/costs.md lists every primitive (tests/perf/check_costs.py)"
   python tests/perf/check_costs.py
   step "every primitive the lowering emits has a symbol in each backend's runtime (tests/prims/check.py)"

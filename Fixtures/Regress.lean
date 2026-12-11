@@ -427,7 +427,7 @@ backend, not a call of the library's quadratic loop. -/
   let r := Std.HashSet.ofList removed
   (Std.HashSet.ofList adds).any fun x => x.1 == e && !r.contains x
 
-@[leanto] def appendLoop (xss : List (List Nat)) : List Nat := Id.run do
+@[leanto, leanto_cost_lint "flattening case in a regression guard at small sizes"] def appendLoop (xss : List (List Nat)) : List Nat := Id.run do
   let mut out := []
   for xs in xss do out := out ++ xs
   return out

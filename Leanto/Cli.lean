@@ -35,7 +35,11 @@ def usage : String :=
                                                   writing it next to the code (the default, file);
                                                   --no-codecs skips the JSON codecs;
                                                   --json api adds the API JSON codecs
-                                                  (<T>ApiCodec, docs/proposals/api-json.md), beside them
+                                                  (<T>ApiCodec, docs/proposals/api-json.md), beside them;
+                                                  --cost-lint=warn|error|off (default warn) sets the
+                                                  cost lint's severity (Leanto/CostLint.lean):
+                                                  warnings for accidentally superlinear Lean source,
+                                                  errors (exit 1, nothing written) with =error
        leanto gen <Module> --to ts ... [--ts-imports ts|js|bare]
                                                   import specifiers ending in .ts (default), .js
                                                   (tsc emit, node16/nodenext) or bare (bundlers);
@@ -97,6 +101,13 @@ initialize batchRef : IO.Ref Bool ← IO.mkRef false
 initialize envCache : IO.Ref (Option (Name × Environment)) ← IO.mkRef none
 initialize lowerCache : IO.Ref (Array ((Name × Bool) × Array Leanto.IR.Module × Array String)) ← IO.mkRef #[]
 
+/-- The `@[leanto_cost_lint "<reason>"]` opt-outs of the module most
+recently lowered by `lowerModule` (by function name, boxed copies
+attributed to their source function by `Leanto.IR.CostLint`): `gen`
+reads them for the cost lint. A batch process lowers one module, so
+the cache hit path keeps the reasons of that module. -/
+initialize costReasonsRef : IO.Ref (Std.HashMap Name String) ← IO.mkRef {}
+
 /-- The trust level leanto imports with: 0, so any declaration leanto itself
 adds to the environment is checked by the kernel. (Imported declarations are
 never re-checked by `importModules`, at any trust level: `leanto check`
@@ -125,6 +136,13 @@ def lowerModule (mod : Name) (traits := false) : IO (Option (Array Leanto.IR.Mod
     | none => do
       let env ← loadEnv mod
       let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
+      -- the cost lint's opt-outs (`@[leanto_cost_lint "<reason>"]`), for `gen`
+      let mut reasons : Std.HashMap Name String := {}
+      for m in mods do
+        for f in m.fns do
+          if let some r := Leanto.costLintReason? env f.name then
+            reasons := reasons.insert f.name r
+      costReasonsRef.set reasons
       let r := (mods, errors.map (·.render))
       if ← batchRef.get then lowerCache.modify (·.push ((mod, traits), r))
       pure r
@@ -218,6 +236,9 @@ def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOptions) : IO
   -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
   -- calling the hand-written Lean instances they follow (audit/rs R8)
   let some mods ← lowerModule mod (traits := langCode == "rs") | return 1
+  -- the lowered IR, for the cost lint (below); the passes after this
+  -- point shadow `mods`, and the lint never writes through it
+  let lintMods := mods
   -- a type parameter no field uses is an error in Rust and in strict
   -- TypeScript; it carries nothing at run time, so no language gets it
   -- two modules whose names differ only in case or underscores would get one
@@ -253,6 +274,26 @@ def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOptions) : IO
     else if langCode == "py" then Leanto.IR.Own.run mods (freeze := true) (hostConsume := true) else mods
   let mods := if langCode == "rs" then mods else Leanto.IR.InPlace.inPlace
     { strings := langCode != "ts" } mods
+  -- the cost lint (Leanto/CostLint.lean): read-only over the IR, so it
+  -- never changes generated code. The append/index/scan/exponential
+  -- patterns run over the lowered IR (`lintMods`); the `copy` pattern
+  -- runs over the IR above, after the ownership passes, where a
+  -- remaining copying primitive in a loop means uniqueness was not
+  -- proved (Rust counts references itself, so it has no `copy` hits).
+  unless o.costLint == "off" do
+    let reasons ← costReasonsRef.get
+    let mut hits := Leanto.IR.CostLint.lint reasons lintMods
+    unless langCode == "rs" do
+      let origFns : Std.HashSet Name :=
+        lintMods.foldl (init := {}) fun a m =>
+          m.fns.foldl (fun a f => a.insert f.name) a
+      for h in Leanto.IR.CostLint.lintCopy reasons mods do
+        if !(hits.any fun h' => h'.name == h.name && h'.kind == h.kind) &&
+            origFns.contains h.name then
+          hits := hits.push h
+    let sev := if o.costLint == "error" then "error" else "warning"
+    for h in hits do IO.eprintln (h.render sev)
+    if o.costLint == "error" && !hits.isEmpty then return 1
   let files ← match ← lang.emit mod o mods with
     | .ok files => pure files
     | .error code => return code
@@ -331,8 +372,10 @@ def summary (args : List String) : IO UInt32 := do
 `--runtime file|package` and `--no-codecs` for every language,
 `--ts-imports ts|js|bare` and `--ts-runtime` (another name for `--runtime`)
 for ts, `--module <path>` and `--no-go-mod` for go, `--rb-namespace <A::B>` for rb, `--package <prefix>`
-for java, and `--borrow-params` for rs (emit read-only parameters by
-reference, `&T`/`&str`, instead of by value; off by default). -/
+for java, `--borrow-params` for rs (emit read-only parameters by
+reference, `&T`/`&str`, instead of by value; off by default), and
+`--cost-lint=warn|error|off` (also `--cost-lint warn|…`) for every
+language: the cost lint's severity (default `warn`). -/
 def genOptions (lang : String) : List String → GenOptions → Option GenOptions
   | [], o => some o
   | "--runtime" :: v :: rest, o => do
@@ -358,6 +401,15 @@ def genOptions (lang : String) : List String → GenOptions → Option GenOption
   | "--borrow-params" :: rest, o =>
     if lang != "rs" || o.borrowParams then none else genOptions lang rest { o with borrowParams := true }
   | "--no-codecs" :: rest, o => if o.noCodecs then none else genOptions lang rest { o with noCodecs := true }
+  | "--cost-lint" :: v :: rest, o =>
+    if o.costLint != "warn" || !["warn", "error", "off"].contains v then none
+    else genOptions lang rest { o with costLint := v }
+  | "--cost-lint=error" :: rest, o =>
+    if o.costLint != "warn" then none else genOptions lang rest { o with costLint := "error" }
+  | "--cost-lint=off" :: rest, o =>
+    if o.costLint != "warn" then none else genOptions lang rest { o with costLint := "off" }
+  | "--cost-lint=warn" :: rest, o =>
+    if o.costLint != "warn" then none else genOptions lang rest { o with costLint := "warn" }
   | "--json" :: "api" :: rest, o =>
     if o.jsonApi || o.noCodecs || !apiLanguages.contains lang then none
     else genOptions lang rest { o with jsonApi := true }

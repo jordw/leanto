@@ -231,3 +231,45 @@ table `def tbl : Array Nat := #[…]`) is computed once, as in Lean, and kept
 frozen (`Leanto::Rt.memo`); a literal `[a, b, c]` or `x :: y :: xs` is one
 array (`[a, b, *xs]`), O(n) to build. A generated codec builds the codecs
 of its compound fields once.
+
+## Cost lint
+
+The tables above say what generated code costs per operation. Separate
+from that, `leanto gen` runs a cost lint (`Leanto/CostLint.lean`) over
+the Core IR and warns about Lean source that is itself accidentally
+superlinear — the same quadratic in Lean, so no backend can fix it.
+It runs at translate time, after lowering (loops, folds as primitives,
+self-calls), and is read-only: generated code is byte-identical with
+or without it. Each hit is one warning per function and pattern,
+located at the declaration, naming the cheaper alternative:
+
+- appending at the end of the list, array or string a loop, fold or
+  recursion is building (`xs ++ [x]`, `acc ++ x`): each append copies
+  the prefix built so far. A string that is only appended to is not
+  flagged (leanto builds it in place, and TypeScript's strings are
+  lazy ropes); a string also read each iteration is;
+- indexing a list by a varying index in a loop (`xs[i]!`): each lookup
+  walks from the head;
+- rescanning a list with `List.length`, `List.contains` or `List.elem`
+  on every iteration of a loop, fold or recursion over it;
+- an array update in a loop that is still the copying primitive after
+  the ownership passes (`Leanto/Own.lean`): the old value is still
+  reachable, so every iteration copies it (Rust, which
+  reference-counts, is exempt; a map `alter`/`modify` counts only when
+  its function updates an array value);
+- exponential recursion: two or more self-calls on one path on
+  arguments that only shrink by a constant (a naive `fib`), with no
+  memoisation. Two calls on structurally smaller subtrees (a tree
+  walk) or on halves do not warn.
+
+A warning does not fail translation. `leanto gen --cost-lint=error`
+makes the hits errors (exit 1, nothing written);
+`--cost-lint=off` disables the lint. A justified case is opted out at
+the declaration, with a required reason:
+`@[leanto_cost_lint "lists are bounded by 8 elements by the protocol"]`
+(inside the `@[...]` group, e.g.
+`@[leanto, leanto_cost_lint "..."]`). Every message names the opt-out.
+The cases are `Fixtures/CostLint.lean` (snapshots
+`tests/errors/CostLint.txt` and `tests/errors/CostLintError.txt`).
+Design and the sweep over this repository's own code:
+[proposals/cost-lint.md](../proposals/cost-lint.md).

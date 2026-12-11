@@ -68,12 +68,12 @@ match on the first result and a list built after both calls. -/
   | n + 1, false => .node (.node .leaf 3 .leaf) n (BTree.zigzag n true)
 
 /-- A complete tree `d` levels deep (`2^d - 1` nodes), labelled by position. -/
-@[leanto] def BTree.complete : Nat → Nat → BTree
+@[leanto, leanto_cost_lint "deliberate complete-tree builder: 2^d nodes by construction, used at small d"] def BTree.complete : Nat → Nat → BTree
   | 0, _ => .leaf
   | d + 1, k => .node (BTree.complete d (2 * k)) k (BTree.complete d (2 * k + 1))
 
 /-- Fibonacci: two calls and work after both, on a number. -/
-@[leanto] def fib : Nat → Nat
+@[leanto, leanto_cost_lint "deliberate naive Fibonacci (tree recursion benchmark)"] def fib : Nat → Nat
   | 0 => 0
   | 1 => 1
   | n + 2 => fib n + fib (n + 1)

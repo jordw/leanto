@@ -49,7 +49,7 @@ def consGo (acc : List Nat) : Nat → List Nat
 
 /-- `k :: acc` while `prev` still holds `acc`: Lean's lists share their
 tails, so this costs no more than `consGo`. -/
-def consSharedGo (acc prev : List Nat) : Nat → Nat
+@[leanto_cost_lint "perf benchmark: a shared list consed onto with lengths read (docs/costs.md)"] def consSharedGo (acc prev : List Nat) : Nat → Nat
   | 0 => acc.length + prev.length
   | k + 1 => consSharedGo (k :: acc) acc k
 
@@ -122,7 +122,7 @@ def pushGo (arr : Array Nat) : Nat → Array Nat
 
 /-- `arr.push k` while `prev` still holds the array before the push: Lean
 copies it on every step too. -/
-def pushSharedGo (arr prev : Array Nat) : Nat → Nat
+@[leanto_cost_lint "perf benchmark: the shared case Lean also copies (docs/costs.md)"] def pushSharedGo (arr prev : Array Nat) : Nat → Nat
   | 0 => arr.size + prev.size
   | k + 1 => pushSharedGo (arr.push k) arr k
 
@@ -170,7 +170,7 @@ def stepLoopGo (l : Log) : Nat → Log
 
 /-- A field pushed onto while `prev` still holds the state before the push:
 Lean copies the array on every step too. -/
-def fieldSharedGo (l prev : Log) : Nat → Nat
+@[leanto_cost_lint "perf benchmark: the shared case Lean also copies (docs/costs.md)"] def fieldSharedGo (l prev : Log) : Nat → Nat
   | 0 => l.log.size + prev.log.size
   | k + 1 => fieldSharedGo { l with log := l.log.push k } l k
 
@@ -196,7 +196,7 @@ def pushStrGo (s : String) : Nat → String
   | k + 1 => pushStrGo (s.push 'a') k
 
 /-- `s ++ "ab"`, `n` times. -/
-def appendStrGo (s : String) : Nat → String
+@[leanto_cost_lint "perf benchmark measuring string append in a loop (docs/costs.md)"] def appendStrGo (s : String) : Nat → String
   | 0 => s
   | k + 1 => appendStrGo (s ++ "ab") k
 
