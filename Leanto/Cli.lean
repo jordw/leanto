@@ -8,6 +8,7 @@ import Leanto.Backend.TSVectors
 import Leanto.Backend.PathCheck
 import Leanto.Backend.TyVars
 import Leanto.Scaffold
+import Leanto.Contract
 
 /-!
 # The `leanto` command line
@@ -69,6 +70,23 @@ def usage : String :=
                                                   that several generated libraries share a classpath
        leanto check <Module|Dir>...               every Spec.* has a proof without sorry or extra axioms
        leanto summary <Module|Dir>...             Markdown summary of the specs, for a PR description
+                                                  (per function, not per module: leanto contract)
+       leanto contract <Module> --proofs <Module|Dir>... [--md] [--explored <File|Dir>...]
+                      [--require-spec[=any]] [--check <contract.json>]
+                                                  each public function's contract: the checks its
+                                                  entry point runs, the specs that mention it (with
+                                                  where: result, or only a hypothesis) and whether
+                                                  each is proved, proved under assumptions, explored
+                                                  within bounds or tested only; JSON, or Markdown with
+                                                  --md. --require-spec fails when a function has no
+                                                  proved spec (=any: tested-only counts); --check
+                                                  fails when the JSON file is stale
+       leanto gen <Module> --to <lang> --out <dir> --proofs <Module|Dir>... [--explored <File|Dir>...]
+                      [--require-spec[=any]] [--check]
+                                                  print the contract in each public function's doc
+                                                  comment (every language, one text); --check writes
+                                                  nothing and fails when the blocks already in <dir>
+                                                  differ from the ones generated now
        leanto replay <trace.json>... [--workflow <Name>] [--module <Module>]
                                                   run a trace a host recorded through the Lean
                                                   workflow; report the first step that differs
@@ -229,13 +247,133 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
   IO.FS.writeFile manifest <| String.join <|
     (paths.qsort (· < ·)).toList.map (· ++ "\n")
 
-def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOptions) : IO UInt32 := do
+/-- A `check`/`summary` argument as a module name: `Specs`, `Specs.Money`,
+and the path forms `Specs/`, `./Specs/Money.lean` all work. `none` if it is
+not one (empty, or a component that is empty, `.` or `..`). -/
+def moduleArg? (arg : String) : Option String := Id.run do
+  let mut a := arg
+  while a.startsWith "./" do a := (a.drop 2).toString
+  while a.endsWith "/" do a := (a.dropEnd 1).toString
+  if a.endsWith ".lean" then a := (a.dropEnd 5).toString
+  let parts := a.splitOn "/" |>.flatMap (·.splitOn ".")
+  if parts.any (·.isEmpty) then return none
+  return some (".".intercalate parts)
+
+/-- `Specs` names the module `Specs.lean` if it exists, plus every module in
+the directory `Specs/`. -/
+partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Name) := do
+  let some m := moduleArg? arg
+    | throw <| IO.userError s!"{arg}: not a module name (Specs.Money) or a path to one (Specs/Money.lean)"
+  let base : System.FilePath := root / (m.replace "." "/")
+  let pre := base.toString ++ "/"
+  let mut mods := #[]
+  if ← (base.addExtension "lean").pathExists then mods := mods.push m.toName
+  if ← base.isDir then
+    let files ← base.walkDir
+    for f in files.qsort (·.toString < ·.toString) do
+      let rel := (f.withExtension "").toString
+      if f.extension == some "lean" && rel.startsWith pre then
+        mods := mods.push (m ++ "." ++ (rel.drop pre.length).toString.replace "/" ".").toName
+  -- a module name that is no file under the root but is built (a batch runs in
+  -- the dev package, whose root holds none of the sources): the module itself
+  if mods.isEmpty && !(← base.isDir) then
+    try
+      if ← (← findOLean m.toName).pathExists then return #[m.toName]
+    catch _ => pure ()
+  -- an existing directory with no modules (proposals/ with none open) is empty
+  if mods.isEmpty && !(← base.isDir) then throw <| IO.userError s!"no module or directory {arg} in {root}"
+  return mods
+
+/-! ## Contracted exports: `leanto contract`, `gen --proofs` (Leanto/Contract.lean) -/
+
+/-- The contracts of the public functions of `mods` (what `mod` lowered
+to): the specs of `o.proofs` that mention each, with their proofs checked as
+`leanto check` does. `.error` (exit code 1, the problems printed) when a
+listed spec has no proof, a `sorry` or a non-standard axiom. -/
+unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : GenOptions) :
+    IO (Except UInt32 (Array Leanto.Contract.FnContract)) := do
+  let root? ← rootRef.get
+  let (sysroot, sp) ← Leanto.Host.setup root?
+  initSearchPath sysroot sp
+  let proofMods ← o.proofs.toArray.flatMapM (expandModule (root?.getD "."))
+  -- (importing clears it again, so a second import in one process needs it set)
+  enableInitializersExecution
+  let env ← importModules ((#[mod] ++ proofMods).map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+  let fns : Std.HashSet Name := mods.foldl (init := {}) fun s m =>
+    m.fns.foldl (fun s f => if f.exported then s.insert f.name else s) s
+  let (a, refined) ← runCore env do
+    let r ← Leanto.Specs.check proofMods.contains proofMods.contains
+    let a ← Leanto.Contract.analyze r fns proofMods.contains
+    let refined ← (Leanto.Contract.refinedParams fns.toArray).run'
+    pure (a, refined)
+  unless a.problems.isEmpty do
+    for p in a.problems do IO.eprintln p
+    return .error 1
+  -- extension point (M2, M3): explorations that name a function, and the
+  -- assumption kits a spec's statement uses, join `refs` and `explored` here
+  return .ok (Leanto.Contract.build mods a.refs refined)
+
+/-- `--require-spec`: the public functions with no spec of the required
+strength, as an error text, or `none`. -/
+def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : GenOptions) : Option String :=
+  o.requireSpec.bind fun any =>
+    let bad := Leanto.Contract.lacking cs any
+    if bad.isEmpty then none else
+      let need := if any then "a spec (proved, or tested only)" else "a proved spec"
+      some <| s!"error: --require-spec{if any then "=any" else ""}: {bad.size} public function(s) without {need}:\n" ++
+        String.join (bad.toList.map fun c =>
+          s!"  {c.fn}{if c.source.isEmpty then "" else s!" ({c.source})"}: {c.statusLabel}\n")
+
+/-- `gen --check`: the contract blocks of the generated `files` against the
+ones already in `out`. Prints each stale block's first differing line. -/
+def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : IO UInt32 := do
+  let mut stale := 0
+  let mut blocks := 0
+  for (path, text) in files do
+    let fresh := Leanto.Backend.Common.contractBlocks text
+    if fresh.isEmpty then continue
+    blocks := blocks + fresh.length
+    let some file ← underOut out path (create := false)
+      | IO.eprintln s!"{out / path}: missing (generate it)"; stale := stale + 1; continue
+    let committed ← match ← entryType? file with
+      | some .file => IO.FS.readFile file
+      | _ => pure ""
+    let old := Leanto.Backend.Common.contractBlocks committed
+    if old == fresh then continue
+    stale := stale + 1
+    IO.eprintln s!"{file}: stale contract block(s): {old.length} committed, {fresh.length} generated now"
+    for (o, n) in (old.zip fresh) do
+      if o != n then
+        let pair := (o.zip n).find? fun (a, b) => a != b
+        match pair with
+        | some (a, b) => IO.eprintln s!"  committed: {a}\n  generated: {b}"
+        | none => IO.eprintln s!"  committed {o.length} lines, generated {n.length}"
+        break
+  if blocks == 0 then
+    IO.eprintln "leanto: --check: nothing to check (no contract block would be generated)"
+    return 1
+  if stale == 0 then IO.println s!"contract blocks up to date ({blocks})"
+  return if stale == 0 then 0 else 1
+
+unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOptions) : IO UInt32 := do
   if let some code ← lang.prepare o then return code
+  if o.proofs.isEmpty && (o.requireSpec.isSome || o.checkBlocks || !o.explored.isEmpty) then
+    IO.eprintln "leanto: --require-spec, --explored and --check need --proofs <spec and proof modules>"
+    return 2
   let tsCodecs := !o.noCodecs
   let langCode := lang.code
   -- Rust's types implement `PartialEq`, `Ord`, `Hash` and `Default` by
   -- calling the hand-written Lean instances they follow (audit/rs R8)
   let some mods ← lowerModule mod (traits := langCode == "rs") | return 1
+  -- `--proofs`: each public function's contract, printed in its doc comment
+  -- by every backend (one renderer: Backend/Common.lean). Without it
+  -- nothing changes.
+  let mods ← if o.proofs.isEmpty then pure mods else
+    match ← contractsFor mod mods o with
+    | .error code => return code
+    | .ok cs =>
+      if let some e := requireSpecError cs o then IO.eprintln e; return 1
+      pure (Leanto.Contract.attach mods cs)
   -- the lowered IR, for the cost lint (below); the passes after this
   -- point shadow `mods`, and the lint never writes through it
   let lintMods := mods
@@ -311,41 +449,11 @@ def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOptions) : IO
       IO.eprintln s!"leanto: {which} would be written to one file ({if q == p then p else s!"{q}, {p}"}: paths equal up to letter case); rename one"
       return 1
     seen := seen.insert p.toLower p
+  if o.checkBlocks then return ← checkBlocksIn out files
   writeOut out files
   return 0
 
 /-! ## `leanto check` and `leanto summary`: Specs ↔ Proofs (Leanto/Specs.lean) -/
-
-/-- A `check`/`summary` argument as a module name: `Specs`, `Specs.Money`,
-and the path forms `Specs/`, `./Specs/Money.lean` all work. `none` if it is
-not one (empty, or a component that is empty, `.` or `..`). -/
-def moduleArg? (arg : String) : Option String := Id.run do
-  let mut a := arg
-  while a.startsWith "./" do a := (a.drop 2).toString
-  while a.endsWith "/" do a := (a.dropEnd 1).toString
-  if a.endsWith ".lean" then a := (a.dropEnd 5).toString
-  let parts := a.splitOn "/" |>.flatMap (·.splitOn ".")
-  if parts.any (·.isEmpty) then return none
-  return some (".".intercalate parts)
-
-/-- `Specs` names the module `Specs.lean` if it exists, plus every module in
-the directory `Specs/`. -/
-partial def expandModule (root : System.FilePath) (arg : String) : IO (Array Name) := do
-  let some m := moduleArg? arg
-    | throw <| IO.userError s!"{arg}: not a module name (Specs.Money) or a path to one (Specs/Money.lean)"
-  let base : System.FilePath := root / (m.replace "." "/")
-  let pre := base.toString ++ "/"
-  let mut mods := #[]
-  if ← (base.addExtension "lean").pathExists then mods := mods.push m.toName
-  if ← base.isDir then
-    let files ← base.walkDir
-    for f in files.qsort (·.toString < ·.toString) do
-      let rel := (f.withExtension "").toString
-      if f.extension == some "lean" && rel.startsWith pre then
-        mods := mods.push (m ++ "." ++ (rel.drop pre.length).toString.replace "/" ".").toName
-  -- an existing directory with no modules (proposals/ with none open) is empty
-  if mods.isEmpty && !(← base.isDir) then throw <| IO.userError s!"no module or directory {arg} in {root}"
-  return mods
 
 def specReport (args : List String) : IO (Option (Environment × Leanto.Specs.Report)) := do
   if args.isEmpty then IO.eprintln usage; return none
@@ -376,7 +484,7 @@ for java, `--borrow-params` for rs (emit read-only parameters by
 reference, `&T`/`&str`, instead of by value; off by default), and
 `--cost-lint=warn|error|off` (also `--cost-lint warn|…`) for every
 language: the cost lint's severity (default `warn`). -/
-def genOptions (lang : String) : List String → GenOptions → Option GenOptions
+partial def genOptions (lang : String) : List String → GenOptions → Option GenOptions
   | [], o => some o
   | "--runtime" :: v :: rest, o => do
     if o.runtime.isSome then none
@@ -410,10 +518,79 @@ def genOptions (lang : String) : List String → GenOptions → Option GenOption
     if o.costLint != "warn" then none else genOptions lang rest { o with costLint := "off" }
   | "--cost-lint=warn" :: rest, o =>
     if o.costLint != "warn" then none else genOptions lang rest { o with costLint := "warn" }
+  | "--proofs" :: rest, o =>
+    let (ms, rest) := rest.span (!·.startsWith "--")
+    if ms.isEmpty || !o.proofs.isEmpty then none else genOptions lang rest { o with proofs := ms }
+  | "--explored" :: rest, o =>
+    let (ms, rest) := rest.span (!·.startsWith "--")
+    if ms.isEmpty || !o.explored.isEmpty then none else genOptions lang rest { o with explored := ms }
+  | "--require-spec" :: rest, o =>
+    if o.requireSpec.isSome then none else genOptions lang rest { o with requireSpec := some false }
+  | "--require-spec=any" :: rest, o =>
+    if o.requireSpec.isSome then none else genOptions lang rest { o with requireSpec := some true }
+  | "--check" :: rest, o =>
+    if o.checkBlocks then none else genOptions lang rest { o with checkBlocks := true }
   | "--json" :: "api" :: rest, o =>
     if o.jsonApi || o.noCodecs || !apiLanguages.contains lang then none
     else genOptions lang rest { o with jsonApi := true }
   | _, _ => none
+
+/-- `leanto contract <Module> --proofs <Module|Dir>... [--md] [--explored <File|Dir>...]
+[--require-spec[=any]] [--check <contract.json>]`: each public function's
+contract (Leanto/Contract.lean) as JSON, or Markdown with `--md`. `--check`
+compares it with a JSON file and fails when they differ; `--require-spec`
+fails (after printing) when a function has no spec of the required strength. -/
+unsafe def contractCmd : List String → IO UInt32
+  | mod :: rest => do
+    let mut md := false
+    let mut checkFile : Option String := none
+    let mut others : Array String := #[]
+    let mut i := 0
+    let rest := rest.toArray
+    while i < rest.size do
+      match rest[i]! with
+      | "--md" => md := true
+      | "--check" =>
+        i := i + 1
+        match rest[i]? with
+        | some f => checkFile := some f
+        | none => IO.eprintln usage; return 2
+      | a => others := others.push a
+      i := i + 1
+    let some o := genOptions "ts" others.toList {} | IO.eprintln usage; return 2
+    if o.proofs.isEmpty then
+      IO.eprintln "leanto contract: --proofs <spec and proof modules> is required (without them no spec can be paired with its proof)"
+      return 2
+    let some mods ← lowerModule mod.toName | return 1
+    let cs ← match ← contractsFor mod.toName mods o with
+      | .error code => return code
+      | .ok cs => pure cs
+    let json := Leanto.Contract.toJson mod cs
+    let mut code : UInt32 := 0
+    if let some f := checkFile then
+      let text ← try IO.FS.readFile f catch e => IO.eprintln s!"{f}: {e}"; return 2
+      match Json.parse text with
+      | .error e => IO.eprintln s!"{f}: not JSON: {e}"; return 2
+      | .ok old =>
+        if old == json then IO.println s!"{f}: up to date"
+        else
+          IO.eprintln s!"{f}: stale: the contracts of {mod} differ from the ones computed now (regenerate it with `leanto contract`)"
+          let names (j : Json) : List String := (((j.getObjValD "functions").getArr?.toOption.getD #[]).toList.map fun fj =>
+            ((fj.getObjValD "function").getStr?.toOption.getD "?"))
+          let fnsOf (j : Json) := ((j.getObjValD "functions").getArr?.toOption.getD #[])
+          for fj in fnsOf json do
+            let n := (fj.getObjValD "function").getStr?.toOption.getD "?"
+            match (fnsOf old).find? fun g => (g.getObjValD "function").getStr?.toOption.getD "?" == n with
+            | some g => if g != fj then IO.eprintln s!"  changed: {n}"
+            | none => IO.eprintln s!"  new: {n}"
+          for n in names old do
+            unless (names json).contains n do IO.eprintln s!"  removed: {n}"
+          code := 1
+    else if md then IO.print (Leanto.Contract.render mod cs)
+    else IO.println json.pretty
+    if let some e := requireSpecError cs o then IO.eprintln e; code := 1
+    return code
+  | [] => do IO.eprintln usage; return 2
 
 /-! ## `leanto explore`: models tagged `@[leanto_explore]` (Leanto/Explore) -/
 
@@ -986,6 +1163,7 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
   | "init" :: rest => Leanto.Scaffold.main rest
   | "check" :: rest => checkSpecs rest
   | "summary" :: rest => summary rest
+  | "contract" :: rest => contractCmd rest
   | "eval" :: rest => eval rest
   | "vectors" :: rest => vectors rest
   | "explore" :: rest => explore rest

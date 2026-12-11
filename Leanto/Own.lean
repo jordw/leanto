@@ -1145,7 +1145,7 @@ def consumeWrapper (te : TyEnv) (f : FnDecl) (name variant : Name) (cons : Key) 
   let marks := if freeze then (seqPaths te f.ret).map fun p => Expr.lit (.str (".".intercalate p))
     else (placesOfType te (consumed.map (·.2)) (.var out) f.ret).filter fun | .var _ => false | _ => true
   return { f with
-    name, exported := true, requires := f.requires,
+    name, exported := true, requires := f.requires, contract := none,
     doc := some s!"Lean: `{f.name}`, consuming {", ".intercalate ((f.params.zip cons).filterMap fun ((n, _), c) => if c.isEmpty then none else some s!"`{n}`")}: its arrays are updated in place, so pass a value nothing else holds and never use it, or an array read from it, again",
     body := [.let_ res f.ret (.call variant args)] ++ pre ++ [.return_ (.prim .consume_ret (.var out :: marks))] }
 

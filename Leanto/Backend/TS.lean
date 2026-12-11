@@ -1285,7 +1285,11 @@ def fnDecl (f : FnDecl) : PM String := do
       if let some (.return_ (.prim .consume_ret _)) := rest.getLast? then s!"{d.replace "*/" "* /"}{src}"
       else s!"Lean: `{f.name}`{src}"
     | _, _ => s!"Lean: `{f.name}`{src}"
-  return s!"/** {lean} */\n{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"
+  -- the contract block (`gen --proofs`), one comment line per line of it
+  let doc := match Common.contractLines f with
+    | [] => s!"/** {lean} */\n"
+    | ls => "/**\n" ++ String.join ((lean :: ls).map fun (l : String) => s!" * {l.replace "*/" "* /"}\n") ++ " */\n"
+  return s!"{doc}{exp}function {name}{fnTypeParams f.typeParams}({", ".intercalate ps}): {← ty f.ret} \{\n{checks}{← block f.body 1}}\n"
 
 /-- Print one module. -/
 def printModule (m : Module) (symbols : Std.HashMap Name Symbol) (types : Std.HashMap Name TypeDecl)

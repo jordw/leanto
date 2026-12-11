@@ -1990,7 +1990,7 @@ def docLine (goName : String) (lean : Name) (src : Option SourceLoc) : String :=
 /-- The doc comment of a function: for a consuming entry point
 (Leanto/Own.lean, `consumeWrapper`: its body returns `consume_ret`), what
 it consumes, from its doc (`Lean: `step`, consuming `s`: …`). -/
-def fnDocLine (goName : String) (f : FnDecl) : String := Id.run do
+def fnDocLine0 (goName : String) (f : FnDecl) : String := Id.run do
   let some d := f.doc | return docLine goName f.name f.source
   let some (.return_ (.prim .consume_ret _)) := f.body.getLast? | return docLine goName f.name f.source
   let some rest := d.dropPrefix? "Lean: `" | return docLine goName f.name f.source
@@ -2014,6 +2014,15 @@ def fnDocLine (goName : String) (f : FnDecl) : String := Id.run do
     else cur := cur ++ " " ++ w
   if !cur.isEmpty then lines := lines.push cur
   return String.join (lines.toList.map fun l => s!"// {l}\n")
+
+/-- `fnDocLine0`, and the contract block (`gen --proofs`) in the form gofmt
+leaves a doc comment: a paragraph, then an indented (tab) block after a
+blank `//` line. -/
+def fnDocLine (goName : String) (f : FnDecl) : String :=
+  match Common.contractLines f with
+  | [] => fnDocLine0 goName f
+  | head :: rest =>
+    fnDocLine0 goName f ++ s!"//\n// {head}\n//\n" ++ String.join (rest.map fun l => s!"//\t{l.trimAscii}\n")
 
 /-- `name  type  tag` lines of a struct (the tag `""` for none), aligned
 like gofmt does. -/

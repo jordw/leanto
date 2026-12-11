@@ -37,6 +37,21 @@ structure GenOptions where
   hit and generates as usual; `error` prints the hits as errors and
   writes nothing (exit 1); `off` disables the lint. -/
   costLint : String := "warn"
+  /-- `--proofs <Module|Dir>...`: the spec and proof modules; `gen` prints
+  each public function's contract in its doc comment
+  (proposals/rpc-interface.md, Leanto/Contract.lean). Without it the output
+  is unchanged. -/
+  proofs : List String := []
+  /-- `--explored <File|Dir>...`: exploration records (`leanto explore
+  --record`) the contract may read (M2). -/
+  explored : List String := []
+  /-- `--require-spec` (`some false`: a proved spec) or `--require-spec=any`
+  (`some true`: tested-only specs and explorations count): a public function
+  without one is an error. -/
+  requireSpec : Option Bool := none
+  /-- `--check`: write nothing; fail when a contract block already in `--out`
+  differs from the one that would be generated. -/
+  checkBlocks : Bool := false
 
 /-- The languages that implement `--json api` (their `Lang` emits the API
 codecs with `jsonApi` set). Any other language refuses the flag. -/

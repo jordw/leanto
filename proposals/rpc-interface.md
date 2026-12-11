@@ -1,6 +1,6 @@
 # Contracted exports: what a generated function guarantees, stated where it is called
 
-Status: design (0.8 work). Not a Spec: nothing here changes `Specs/` or the
+Status: implemented for 0.7 (M0 to M3; "What changed in the implementation" at the end). Not a Spec: nothing here changes `Specs/` or the
 promise. This replaces the first draft of this file, a typed local-RPC
 interface. Calling generated code out of process is now a **non-goal**
 (decided 2026-12-10; the reasons are below). What survives from that draft
@@ -161,3 +161,64 @@ function to have no proved spec. It is opt-in and off by default.
   the spec's statement, or have the kit declare which specs use it?
 - **Helper reach.** How deep "through a definition in a spec module" goes:
   one level, or the whole spec module?
+
+## What changed in the implementation (0.7)
+
+M0 to M3 are implemented (Leanto/Contract.lean, Leanto/ContractData.lean,
+Leanto/ExploreRecord.lean, the renderer in Leanto/Backend/Common.lean;
+docs/guide.md, "Contracts"). Where the proposal said one thing and the code
+does another, and why:
+
+- **"Checked at the call" is not the list the backends print from.** The
+  proposal assumed one list of entry checks (`Fin` bounds, `Vector` sizes,
+  proof fields, `Nat53` range) that the contract and the generated code both
+  read. There is none: the six backends generate their checks per type,
+  differently, and most of those refinements are not checked at the call at
+  all. A `Fin` or `Vector` *parameter* is checked by no language (the IR's
+  parameters carry no refinement; only the type check runs, and the
+  signature's requirement is erased into `FnDecl.requires`); a proof field of a
+  structure is checked when a host builds or decodes the value (Python, Ruby,
+  Java, Go, Rust), by TypeScript's entry check only for `Fin` fields, and not
+  at the call in the others; a `Nat53`/`Int53` argument is range-checked by
+  every language but Rust, and by TypeScript and Ruby only if the body uses
+  it. Refactoring six recursive generators onto one list would change
+  generated code (the default output must stay byte-identical). So:
+  `Leanto.Contract.entryChecks` is the one list the contract, the doc block
+  and `leanto contract` read; it lists only what a language runs, each with
+  its languages (the text is the same in every language and names them); what
+  is required and not checked is listed as such (`not checked at the call`);
+  and `tests/contract/drift.py` generates the fixture in all six languages and
+  fails if the code's checks and the list disagree, in either direction. The
+  refactor that would make the backends read the list itself is open.
+- **"Same text in each language" holds,** with one qualification: the
+  checked line names the languages, so a reader of the Rust block learns that
+  Rust does not range-check.
+- **`contract` needs `--proofs`.** Without the proof modules no spec can be
+  paired with its proof, so a contract without them would print `none`
+  for a proved function. The command refuses instead (exit 2).
+- **Helper reach (open question):** the whole spec modules' definitions and
+  inductive predicates, transitively; never a `@[leanto]` function's body or a
+  definition outside those modules. A function the module being generated
+  itself states specs about is still not unfolded.
+- **Position (new).** A spec's mention of a function is `result` (in the
+  conclusion) or `assumes` (only in a hypothesis, `f x = y → …`, or a binder's
+  type). Only `result` gives the function a status; `assumes` is printed as
+  `assumes `f``.
+- **Assumption detection (open question, M3):** computed, not declared: a
+  spec whose statement has a hypothesis mentioning a structure named `Faults`
+  with a `Faults.spec` definition (the kit's namespace is the kit) uses that
+  kit. It is "proved under assumptions", naming the kit and the faults its
+  `Faults.spec` forbids; two kits are both named.
+- **`--require-spec`:** `proved` and `proved under assumptions` satisfy it (a
+  proof either way); `=any` also accepts `explored within bounds` and `tested
+  only`. A spec that only assumes the function never does.
+- **Long lists (open question):** five lines (specs and explorations
+  together, strongest first, constraining ones before `assumes`), then `and N
+  more (`leanto contract`)`.
+- **Records (M2):** `leanto explore ... --record <file>` writes the record;
+  `--explored <file|dir>` on `contract` and `gen` reads it; a record is read
+  only if leanto's version and every source file's hash match, else it is
+  reported and ignored; `leanto explore --check <file>...` fails on a stale
+  one. Records are not committed under tests/ (they carry the version).
+- **Translation line:** "tested against Lean (conformance vectors); the proofs
+  are about the Lean definition".

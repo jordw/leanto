@@ -1935,7 +1935,11 @@ def fnDecl (f : FnDecl) (ind : Nat) : PM String := do
       hostInExpr s!"{f.name} argument #{pos.getD n 0} {n}" t .plain (localId n)
     let (lean, more) := (Common.consumeDoc? f).getD (f.name.toString, "")
     let more := (more.replace "an array" "a list").replace "arrays" "lists"
-    let doc := s!"{pad}/** Lean: `{lean}`{src}{more}. Checks its arguments (an `IllegalArgumentException`, or a `NullPointerException`, for a value outside its Lean type). */\n"
+    let head := s!"Lean: `{lean}`{src}{more}. Checks its arguments (an `IllegalArgumentException`, or a `NullPointerException`, for a value outside its Lean type)."
+    -- the contract block (`gen --proofs`): a multi-line comment, one line per line of it
+    let doc := match Common.contractLines f with
+      | [] => s!"{pad}/** {head} */\n"
+      | ls => s!"{pad}/**\n" ++ String.join ((head :: ls).map fun (l : String) => s!"{pad} * {l.replace "*/" "* /"}\n") ++ s!"{pad} */\n"
     if f.curried > 0 then
       -- `def adder (k : Nat) : Nat → Nat`: `adder(k)` returns the function,
       -- which checks its own arguments
