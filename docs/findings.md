@@ -28,6 +28,7 @@ lands, from what the repo shows. When this file passes about 1,500
 lines, move the oldest entries, at an entry boundary, verbatim to a new
 file in `archive/` covering their period, and update the links above.
 
+- **A block-list cannot say an instance is the default one (2026-12-10).** The custom-instance fix (99500775) recognised a custom instance by its marks: a user constant, `BEq.mk`, `Max.mk`. An instance built only from library constants has none: `@beqOfOrd String (Ord.on inferInstance lower)` and `@maxOfLe Nat ⟨fun x y => y ≤ x⟩ _` passed in three places (the list primitives, `builtinMinMax?`, and a `BEq`-dictionary shortcut in `tryLowerPureApp`, which also rebuilt such a dictionary as `fun a b => a == b`), and builtin map keys had the same check in `nonValueBEq?`. The test is now positive: definitional equality, at reducible-and-instances transparency, with what `synthInstance` gives, and no non-library constant on either side. Being wrong in that direction only loses a primitive. Two side findings: `String.toLower` has no primitive (as a function value it lowers into `String.Pos.set`, `@[extern]`, and is refused), and Lean eta-reduces `fun s => s.toLower` to it.
 - **crates.io must get the packed `.crate` bytes, not a re-packaging; the
   Rust package form needs 0.7.0 (2026-12-10).** The release `crates` job
   unpacked the release `.crate` and ran `cargo publish` on the folder.
