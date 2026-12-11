@@ -1,171 +1,163 @@
-# Typed exports: a local RPC interface for generated code
+# Contracted exports: what a generated function guarantees, stated where it is called
 
 Status: design (0.8 work). Not a Spec: nothing here changes `Specs/` or the
-promise. It proposes a new attribute, a generated interface per language,
-and a wire protocol; nothing is built yet.
+promise. This replaces the first draft of this file, a typed local-RPC
+interface. Calling generated code out of process is now a **non-goal**
+(decided 2026-12-10; the reasons are below). What survives from that draft
+is its third property, the contract. It is the part only leanto can supply.
+
+## Non-goal: calling generated code out of process
+
+The first draft proposed generated interfaces with an in-process and a
+stub implementation, a JSON-RPC `serve` loop, a shell and an MCP adapter.
+They are dropped, for these reasons:
+
+- **leanto's value is the absence of a boundary.** A host written in one
+  of the target languages generates the code in its own language and calls
+  it directly, with its own types. A process boundary brings back the
+  marshalling and deployment cost that generated source avoids.
+- **The remaining callers don't need typed stubs.** A shell, an agent or a
+  host in another language would be served by `leanto eval` (which needs
+  Lean) or by the host's own small server over the API codecs. Both exist
+  today.
+- **Limits would need a supervisor process.** A per-call timeout cannot
+  stop a CPU-bound call inside the same process in Python, Node, Go or
+  Ruby, and Java removed `Thread.stop`. `serve` would need a supervised
+  worker process, with memory limits, restarts and request queueing. That
+  is a product of its own.
+- **It would multiply backend code.** It adds five generated artifacts per
+  language (interface, local implementation, stub, `serve`, shell) to six
+  backends that already duplicate one another.
+
+A wrapper a host writes over the API codecs is supported as it is today. An
+out-of-process adapter, if ever wanted, needs its own proposal.
 
 ## The problem
 
-Generated code is called today by importing its functions. Calling it from
-another process (an editor, a service, a shell script, a model) means
-writing the glue by hand: pick the API JSON codecs, decode, call, encode,
-and invent a protocol. Every user writes that glue differently, in every
-language, and none of it is checked against the Lean signature.
+Host code calls a generated function and sees its signature and one line:
+`Lean: Billing.renew (Billing.lean:42)`. Nothing at the call site says:
 
-The goal is to call a leanto module the way one calls a local service, with
-three properties:
+- which specs constrain `renew`;
+- whether each is **proved**, **tested only** (`@[leanto_unproved]`), or
+  merely explored by a model checker;
+- what a proof assumes (an assumption kit's network and storage model);
+- which conditions the generated code checks on its arguments (`Fin`
+  bounds, `Vector` sizes, structures' proof fields, `Nat53` range);
+- that every proof is about the Lean definition, and that the generated
+  code is tested against it, not proved.
 
-1. **Typed.** A caller sees ordinary typed methods. There is no
-   `call("name", json)` in any public API. A wrong argument type is a
-   compile or type-check error.
-2. **Transport-independent.** The same interface runs in process (a direct
-   call, no encoding) or over a pipe (an RPC stub), and the caller's code is
-   identical, so tests run in process and deployments run out of process.
-3. **Contracted.** An export carries its invariants and says how strongly
-   each guarantee is established (proved, tested-only, unspecified).
+`leanto summary` reports specs per module, for a PR description. It does
+not report them per function, and they never reach the host code where
+the function is called and reviewed. A reviewer reading a host diff, or an
+agent writing host code, cannot tell a proved function from an untested
+one.
 
-## What gets exported
+## A function's contract
 
-`@[leanto_export]` on a `@[leanto]` function marks it as part of the
-module's service. Nothing is exported by default, so helpers stay private.
+For each public (`@[leanto]`) function `f`, the contract is **computed**;
+nothing in it is written by hand and nothing claims it. It has four parts.
 
-An export is **refused, with a located reason**, when a parameter or result
-type has no API codec (closures, for example), when it is not first-order,
-or when its contract (below) cannot be translated. An export is never
-emitted with a check silently dropped.
+1. **Checked at the call.** These are the refinements of `f`'s parameters,
+   taken from the same list the generated entry checks are printed from,
+   so the contract cannot name a check the code does not run.
+2. **Specs.** Every `Spec.*` whose statement mentions `f`, directly or
+   through a definition in a spec module (a helper predicate), with its
+   status from `leanto check`: proved (and its axioms) or tested only. A
+   spec is listed where it mentions a function. A spec about `step` is not
+   listed for the `apply` that `step` calls.
+3. **Explored** (M2). These are `@[leanto_explore]` models whose step is,
+   or mentions, `f`, with their properties and the bounds a recorded run
+   reached. A model is listed as explored only from such a record, never
+   from the model's existence.
+4. **Translation.** Always "tested against Lean (conformance vectors)". It
+   says "proved" only for a function whose lowering has a translation proof
+   (proposals/proofs-0.8.md, Stage 1).
 
-## The generated interface
+The status vocabulary is fixed, and no other word is used: **proved**,
+**proved under assumptions** (an assumption kit; M3), **explored within
+bounds**, **tested only**, **none**. Never "verified".
 
-Per module, leanto generates an interface from the export signatures, using
-the module's real generated types:
+## Where it appears
 
-| Language | Shape |
-|---|---|
-| TypeScript | `interface Billing { renew(a: Account, acts: Action[], n: bigint): [Account, Action[]] }` |
-| Python | a `typing.Protocol` |
-| Ruby | a class, with signatures in the existing `sig/` RBS |
-| Java | an `interface` |
-| Go | an `interface` |
-| Rust | a `trait` |
-
-Two implementations of each interface are generated:
-
-- `Billing.local()` calls the generated functions directly, with no
-  encoding.
-- `Billing.spawn(cmd)` / `Billing.connect(stream)` is a stub that encodes
-  the typed arguments with the API codecs, sends one request, and decodes
-  the typed result.
-
-Sync or async: Python, Ruby, Go, Java and Rust block in the stub. TypeScript
-cannot block on a pipe, so its interface returns `Promise` and `local()`
-returns resolved promises. **Open question**, below.
-
-## The wire
-
-JSON-RPC 2.0, one message per line, over stdio. `<module> serve` runs the
-loop. Requests carry an id, so a client may pipeline.
-
-- Leanto functions are pure, so there are no sessions. A state machine
-  (`apps/consent`) passes its state in and out of each call.
-- A `DecodeError` (it already carries the path) is "invalid params", with
-  the path and the violated invariant in the message.
-- A refused or limit-exceeded call is a typed error the interface declares.
-- Dispatch, name to decode-call-encode, exists only inside `serve` and the
-  stub. It is generated from the same signature list as the interface, so
-  the two cannot drift. It is not public API.
-
-The only dynamic users are the shell (below) and any adapter (an MCP server
-over the same table is small, and is left for after the core).
-
-## The shell
-
-The generated executable, per language packaged the local way (a `bin` entry
-in `package.json`, a `[project.scripts]` entry, an `exe/` script, a
-`cmd/<name>/main.go`, a `main` class, a `bin` target):
+**The generated doc comment**, in every language, with the same text in
+each (rendered once in `Backend/Common.lean`; a backend only supplies the
+comment syntax):
 
 ```
-billing list                     # exports and their signatures
-billing schema <fn>              # argument and result types
-billing call <fn> [<json>|-]     # one call; JSON in, one JSON line out
-billing serve                    # the JSON-RPC loop
+Lean: `Billing.renew` (Billing.lean:42)
+Contract:
+  checked at the call: `acts` has at most 100 elements (Vector)
+  proved: Billing.Spec.neverOvercharges (Specs/Billing.lean:12)
+  tested only: Billing.Spec.idempotent (Specs/Billing.lean:20)
+  The proofs are about the Lean definition; this code is tested against it.
 ```
 
-`call` and `leanto eval` print the same line for the same arguments, which is
-what the conformance lane uses.
+Hosts commit generated code, so a weakened or removed spec shows up in the
+host's own diff, next to the code that relies on it.
 
-## The contract
+**`leanto contract <Module> --proofs <Module|Dir>...`** prints the same data
+as JSON, or as Markdown with `--md`, for review and CI. It extends
+`leanto summary` from specs per module to contracts per function.
 
-An export's contract has three layers.
+**`--require-spec`** on `gen` and `contract` makes it an error for a public
+function to have no proved spec. It is opt-in and off by default.
+`--require-spec=any` also accepts tested-only specs.
 
-1. **Preconditions are the argument types.** Refined types (`{ n // n > 0 }`,
-   `Fin`, structures with proof fields) appear in the interface as the
-   constructor-checked types, so a caller cannot build an invalid argument,
-   in process or on the wire. On the wire, the server's decode runs the same
-   check and returns "invalid params" naming the path and the invariant.
-   This is the checking leanto already does at the boundary.
-2. **Postconditions are what the function guarantees.** What the result type
-   carries is part of the type. A richer guarantee (a balance never goes
-   negative) names a spec in `Specs/`. The generated interface's doc comment,
-   and a `contract` entry in `list`/`schema`, say whether each guarantee is
-   **proved**, **tested-only** or **unspecified**, as `leanto check` reports
-   it.
-3. **State-machine invariants** (the `.invariant` declarations `explore`
-   uses) attach to exports that step a machine; every call preserves them,
-   and the spec says so.
+## Rules
 
-Rules kept from the rest of leanto:
-
-- A contract that cannot be translated (an undecidable precondition, a
-  refinement with no codec) is refused, never dropped.
-- Runtime checks only re-verify what the types carry. The conformance lane
-  does not approve a contract; Lean's own execution and the proofs do.
-- `Specs/` stays human-owned. An export may reference a spec; a model may not
-  add or weaken one to make an export pass.
-
-## Limits
-
-`Nat` is a bignum, so a request can ask for unbounded work or send an
-unbounded number. `serve` has a request size cap and a per-call timeout (the
-`leanto vectors --timeout` mechanism), both configurable, and a call that
-exceeds either returns the typed limit error. `call` takes the same flags.
+- **Opt-in, and byte-identical by default.** A contract is printed only
+  when `gen` is given the proof modules (`--proofs`), because pairing
+  specs with proofs needs them loaded. Without the flag, output is
+  unchanged (`bin/gen-diff` byte-identical).
+- **No label without a check.** Under `--proofs`, a listed spec whose proof
+  is missing, `sorry`, or uses non-standard axioms fails `gen` with its
+  location, as `leanto check` does. The contract never prints "missing".
+- **Mentioning is not constraining.** `Spec.trivial : f = f` mentions `f`.
+  The contract shows the spec and its location; judging it is the review of
+  `Specs/`, which stays human-owned. A model may not add or weaken a spec
+  to obtain a label.
+- **The contract is not runtime checking.** Postconditions are not checked
+  at run time: the proofs cover them, and the runtime only rechecks what
+  the types carry.
 
 ## Tests
 
-- **Conformance:** one request file (typed calls, drawn as `leanto vectors`
-  draws them) runs through `local()`, through the stub and `serve`, and
-  through `leanto eval`. All three outputs must be byte-equal, per language.
-  Expected values come from Lean.
-- **Refusals:** a fixture per refusal (no codec, closure, untranslatable
-  contract) with the exact message, in the errors lane.
-- **Contract:** a fixture whose invariant is violated by a request must
-  return "invalid params" and never reach the function (a counter in the
-  function proves it); a fixture per state (proved, tested-only,
-  unspecified) checks what `list` prints.
-- **Limits:** an oversized request and a non-terminating call return their
-  typed errors, and the server keeps serving the next request.
-- **No drift:** the interface, stub and dispatch table are generated from one
-  signature list; a test edits an export's type and checks all three change.
+- **Fixture** (`Fixtures/Contract.lean` with its specs and proofs): a
+  function with a proved spec, one with a tested-only spec, one with none,
+  a spec mentioning two functions, a spec through a helper predicate, and
+  refined parameters. The expected `leanto contract` JSON is snapshotted
+  (tests/abi style), and so is the doc block in each of the six languages.
+- **Refusals:** a `sorry` proof, a missing proof, and a non-standard axiom
+  each fail `gen --proofs` with the location, in the errors lane.
+- **No drift:** a fixture whose refinement is removed changes both the
+  "checked at the call" line and the entry check.
+- **Default unchanged:** `bin/gen-diff` is byte-identical without
+  `--proofs`.
+- **`--require-spec`:** a function without a spec fails; tested-only
+  passes only with `=any`.
 
 ## Plan
 
-1. M0: `@[leanto_export]`, the signature list in the IR dump, the refusals.
-2. M1: TypeScript and Python, `local()`, stub, `serve`, `call`, with the
-   conformance lane. These two first, because their packaging is simplest.
-3. M2: Ruby, Go, Java, Rust.
-4. M3: contract entries in `list`/`schema` from `leanto check`.
-5. Swift and C# (0.8 backends) get it from their first milestone.
-6. Later: an MCP adapter over the same table.
+1. **M0:** `leanto contract`: specs per function by mention, statuses from
+   `Leanto/Specs.lean`, refinements from the entry-check list. JSON and
+   Markdown.
+2. **M1:** `gen --proofs`: the doc block in all six languages, from one
+   renderer, and `--require-spec`.
+3. **M2:** explored models. `leanto explore --record` writes a results file
+   (model, properties, bounds reached, states, leanto version, source hash).
+   The contract reads only a record whose hash matches. `--check` reports a
+   stale record, as `leanto vectors --check` does.
+4. **M3:** assumption kits: "proved under assumptions", naming the kit and
+   the faults it excludes (docs/assumptions.md).
+5. The translation line moves to "proved" as proofs-0.8's Stage 1 lands.
+   Swift and C# (0.8 backends) get the block through `Common.lean` from
+   their first milestone.
 
 ## Open questions
 
-- **Sync or async in TypeScript.** Always-async makes `local()` slightly
-  slower and noisier; a second, synchronous `local()` interface avoids that
-  at the cost of two interfaces.
-- **Must an export name a spec?** Allowing an unspecified export, shown as
-  "unspecified", is the lenient default; a `--require-spec` mode for CI would
-  reject them.
-- **Where the stub lives.** In the generated module (self-contained) or in
-  the runtime package (smaller generated code, version coupling, which the
-  runtime already has).
-- **Versioning the wire.** Whether `serve` advertises the leanto and module
-  versions in a handshake line, so a stub refuses a mismatched server.
+- **Long lists.** A function with many specs: cap the doc block at about
+  five and end with "and N more (`leanto contract`)"?
+- **Assumption detection.** Recognise a kit by its `Faults` hypothesis in
+  the spec's statement, or have the kit declare which specs use it?
+- **Helper reach.** How deep "through a definition in a spec module" goes:
+  one level, or the whole spec module?
