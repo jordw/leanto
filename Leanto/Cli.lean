@@ -349,13 +349,26 @@ def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : GenOptions) : 
           s!"  {c.fn}{if c.source.isEmpty then "" else s!" ({c.source})"}: {c.statusLabel}\n")
 
 /-- `gen --check`: the contract blocks of the generated `files` against the
-ones already in `out`. Prints each stale block's first differing line. -/
+ones already in `out`. Prints each stale block's first differing line. A
+committed file whose blocks would no longer be generated (the file is still
+written without them, or is no longer written: `.leanto-files` lists it) is
+stale too: its blocks claim what the code no longer says. -/
 def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : IO UInt32 := do
   let mut stale := 0
   let mut blocks := 0
+  let committedText (path : String) : IO String := do
+    let some file ← underOut out path (create := false) | return ""
+    match ← entryType? file with
+      | some .file => IO.FS.readFile file
+      | _ => pure ""
   for (path, text) in files do
     let fresh := Leanto.Backend.Common.contractBlocks text
-    if fresh.isEmpty then continue
+    if fresh.isEmpty then
+      let old := Leanto.Backend.Common.contractBlocks (← committedText path)
+      unless old.isEmpty do
+        stale := stale + 1
+        IO.eprintln s!"{out / path}: stale contract block(s): {old.length} committed, none generated now"
+      continue
     blocks := blocks + fresh.length
     let some file ← underOut out path (create := false)
       | IO.eprintln s!"{out / path}: missing (generate it)"; stale := stale + 1; continue
@@ -373,7 +386,17 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : I
         | some (a, b) => IO.eprintln s!"  committed: {a}\n  generated: {b}"
         | none => IO.eprintln s!"  committed {o.length} lines, generated {n.length}"
         break
-  if blocks == 0 then
+  -- files the last run wrote (the manifest) that this one would not
+  let manifest := out / manifestName
+  if let some .file ← entryType? manifest then
+    let paths := files.map (·.1)
+    for p in ← IO.FS.lines manifest do
+      if p.isEmpty || paths.contains p then continue
+      let old := Leanto.Backend.Common.contractBlocks (← try committedText p catch _ => pure "")
+      unless old.isEmpty do
+        stale := stale + 1
+        IO.eprintln s!"{out / p}: no longer generated, but has {old.length} contract block(s)"
+  if blocks == 0 && stale == 0 then
     IO.eprintln "leanto: --check: nothing to check (no contract block would be generated)"
     return 1
   if stale == 0 then IO.println s!"contract blocks up to date ({blocks})"
