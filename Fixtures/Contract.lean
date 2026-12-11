@@ -16,6 +16,8 @@ doc block in each language, are snapshotted in `tests/contract/`.
   (`Implies (viaImplies n = m) …`) or a negation (`¬ (viaNot n = m ∧ m < 2)`):
   "assumes" too, never a result
 * `lease`, `pickCell`, `Pos`, `Table`: Nat53 and refined parameters
+* `wide`: a refined parameter whose type is longer than a line (Lean's printer
+  wraps it; the block keeps it on one comment line)
 -/
 
 open Leanto
@@ -54,6 +56,9 @@ namespace Fixtures.Contract
 @[leanto] def pickCell (xs : Vector Nat 3) (i : Fin 3) : Nat := xs[i]
 
 @[leanto] def posValue (p : Pos) : Nat := p.n
+
+@[leanto] def wide (cells : List (Fin 4294967296 × Fin 4294967296 × Fin 4294967296 × Fin 4294967296 ×
+    Fin 4294967296 × Fin 4294967296 × Fin 4294967296 × Fin 4294967296)) : Nat := cells.length
 
 namespace Spec
 

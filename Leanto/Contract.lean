@@ -253,7 +253,10 @@ def refinedParams (fns : Array Name) : MetaM (Std.HashMap Name (Array String)) :
           let t ← instantiateMVars d.type
           if (← isProp t) then continue
           let hit := (t.find? fun e => e.isConstOf ``Vector || e.isConstOf ``Fin || e.isConstOf ``Subtype).isSome
-          if hit then ls := ls.push s!"{d.userName.eraseMacroScopes} : {← ppExpr t}"
+          -- on one line: `ppExpr` wraps a long type, and the block's lines are comments
+          let ty := (toString (← ppExpr t)).replace "\n" " "
+          let ty := " ".intercalate ((ty.splitOn " ").filter (· != ""))
+          if hit then ls := ls.push s!"{d.userName.eraseMacroScopes} : {ty}"
         return ls
       out := out.insert n ls
     catch _ => pure ()

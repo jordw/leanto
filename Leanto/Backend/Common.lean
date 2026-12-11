@@ -108,7 +108,9 @@ def contractLinesOf (c : FnContract) (cap : Bool := true) : List String := Id.ru
     if cap && lines.size > contractCap then
       out := out ++ [s!"  and {lines.size - contractCap} more (`leanto contract`)"]
   out := out ++ [s!"  {contractEnd}{translation}; the proofs are about the Lean definition"]
-  return out
+  -- each line becomes one comment line: a line break inside one (a long type,
+  -- wrapped by Lean's printer) would end the comment in `///`, `//` and `#`
+  return out.map fun l => (l.replace "\r" " ").replace "\n" " "
 
 /-- The lines of `f`'s contract block (public functions only). -/
 def contractLines (f : FnDecl) : List String :=
