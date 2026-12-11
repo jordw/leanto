@@ -362,6 +362,41 @@ def orderedKeyError? (k cmp : Expr) : MetaM (Option MessageData) := do
     return some m!"`Std.TreeMap`/`Std.TreeSet` with keys of type `{k}` are not supported yet: an ordered map orders its keys by the builtin `compare` of their type, so keys must be `Nat`, `Int`, `String`, `Char`, `Bool` or `UIntN` (pairs, options, lists and structures are a later step; docs/limitations.md)"
   return some m!"`Std.TreeMap`/`Std.TreeSet` with the comparator `{← ppExpr cmp}` are not supported: the generated map orders its keys by the builtin `compare` of their type. A user's `Ord` instance, `deriving Ord`, `lexOrd` or a `fun a b => …` comparator is not translated; use the default comparator (`Std.TreeMap {k} V`)"
 
+/-- Whether `n` comes from Lean's library (`Init`, `Std`, `Lean`, `Lake`) or
+leanto's own (`Leanto`: `Nat53`'s instances). -/
+def isLibraryConst (env : Environment) (n : Name) : Bool :=
+  match env.getModuleIdxFor? n with
+  | none => false
+  | some idx =>
+    let root := env.header.moduleNames[idx.toNat]!.getRoot
+    root == `Init || root == `Std || root == `Lean || root == `Lake || root == `Leanto
+
+/-- Whether `inst` is the instance Lean itself infers for its class at its
+type (`BEq Nat`, `Max Nat`, `Add Nat`, …), so a primitive that implements
+that default (structural equality, the builtin order, `+`) may ignore it.
+
+An allow-list, not a block-list: the instance must be definitionally equal,
+at reducible-and-instances transparency, to what `synthInstance` gives, and
+neither may mention a constant outside the library. Anything else (a free
+variable, a user instance, `⟨fun a b => …⟩`, or one assembled from library
+pieces such as `beqOfOrd (Ord.on inferInstance String.toLower)` or
+`maxOfLe` over a reversed `≤`) is not the default, and the caller lowers
+the generic definition, which uses the instance it is given. A false
+`false` costs only speed; a false `true` would be wrong output. -/
+def isDefaultInst? (inst : Expr) : MetaM Bool := do
+  let inst ← instantiateMVars inst
+  if inst.hasFVar || inst.hasMVar || inst.hasLooseBVars then return false
+  let env ← getEnv
+  let library (e : Expr) : Bool := e.getUsedConstants.all (isLibraryConst env)
+  unless library inst do return false
+  try
+    let cls ← Meta.inferType inst
+    let some std ← Meta.synthInstance? cls | return false
+    let std ← instantiateMVars std
+    unless library std do return false
+    Meta.withReducibleAndInstances (Meta.isDefEq inst std)
+  catch _ => return false
+
 /-! ## `BEq` validation for native `Std.HashMap` / `Std.HashSet` keys -/
 
 /-- Whether `e` is a projection out of (or mentions) one of Lean's `Std.*Package`
@@ -391,7 +426,10 @@ partial def nonValueBEq? (k inst : Expr) (fuel : Nat := 8) : MetaM (Option Expr)
   if c == ``Leanto.Nat53.instBEq || c == ``Leanto.Int53.instBEq then return none
   let some kn := k.getAppFn.constName? | return some inst
   if mapKeyTypes.contains kn then
-    return if isUserModule env c || c == ``BEq.mk then some inst else none
+    -- a builtin key type: generated maps compare its keys structurally, so
+    -- the instance must be the default one (`isDefaultInst?`), not merely
+    -- built from library constants (`beqOfOrd (Ord.on … String.toLower)`)
+    return if ← isDefaultInst? inst then none else some inst
   if kn == ``Prod then
     let #[a, b] := k.getAppArgs | return some inst
     let #[_, _, ia, ib] := inst.getAppArgs | return some inst
@@ -442,29 +480,14 @@ def keyBEqError? (what : String) (k : Expr) (inst? : Option Expr := none) : Meta
   let some bad ← nonValueBEq? k inst | return none
   let bad := if bad.getAppFn.isConst && !bad.isAppOf ``BEq.mk then m!"`{bad}`"
     else m!"(a hand-written `BEq.mk …`)"
+  if let some kn := k.getAppFn.constName? then
+    if mapKeyTypes.contains kn then
+      return some m!"{what} with keys of type `{k}` is not supported: its `BEq` instance {bad} is not the default one (generated maps and sets compare `{k}` keys with the builtin equality). Use the default instance, and key the map by the normalized value instead (for example a lower-cased string, or `n % 10`)"
   return some m!"{what} with keys of type `{k}` is not supported: its `BEq` instance {bad} is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter"
 
 /-- Whether `e` is an error produced by `keyBEqError?`. -/
 def isKeyBEqError (e : Exception) : CoreM Bool := do
   return ((← e.toMessageData.toString).splitOn "is not equality by value").length > 1
-
-/-- Whether `inst` is a plain builtin instance (a standard-library constant
-applied to builtin instances) that a primitive may ignore its instance
-argument for. A free variable (a polymorphic or let-bound dictionary), a
-user-module constant, or an anonymous constructor (`BEq.mk …`, `Max.mk …`,
-`Add.mk …`) can carry a non-structural meaning, so the generic definition
-must be lowered instead, where it uses the dictionary. -/
-partial def builtinInst? (inst : Expr) : MetaM Bool := do
-  match inst.consumeMData with
-  | .fvar _ => return false
-  | .const c _ =>
-    return !(isUserModule (← getEnv) c) &&
-      c != ``BEq.mk && c != ``Max.mk && c != ``Min.mk && c != ``Add.mk && c != ``Zero.mk
-  | .app f a => return (← builtinInst? f) && (← builtinInst? a)
-  | .proj _ _ st => builtinInst? st
-  | .lam _ _ b _ => builtinInst? b
-  | .mdata _ e => builtinInst? e
-  | _ => return true
 
 /-! ## Type helpers -/
 

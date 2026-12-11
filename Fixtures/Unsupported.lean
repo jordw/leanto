@@ -170,7 +170,7 @@ error: `Std.HashSet.ofList` with keys of type `Fixtures.Unsupported.Release` is 
 @[leanto] def releases (xs : List Release) : Nat := (Std.HashSet.ofList xs).size
 
 /--
-error: `Std.HashSet.ofList` with keys of type `Nat` is not supported: its `BEq` instance (a hand-written `BEq.mk …`) is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+error: `Std.HashSet.ofList` with keys of type `Nat` is not supported: its `BEq` instance (a hand-written `BEq.mk …`) is not the default one (generated maps and sets compare `Nat` keys with the builtin equality). Use the default instance, and key the map by the normalized value instead (for example a lower-cased string, or `n % 10`)
   in `Fixtures.Unsupported.anyMajor`
 -/
 #guard_msgs in
@@ -245,7 +245,7 @@ error: `Std.HashSet.emptyWithCapacity` with keys of type `Fixtures.Unsupported.R
 @[leanto] def localSetCapacity (a b : Release) : Nat := (((Std.HashSet.emptyWithCapacity 4 : Std.HashSet Release).insert a).erase b).size
 
 /--
-error: `Std.HashSet.emptyWithCapacity` with keys of type `Nat` is not supported: its `BEq` instance (a hand-written `BEq.mk …`) is not equality by value (generated maps and sets compare keys field by field, like `deriving BEq` or `deriving DecidableEq`). Derive the instance, or key the map by a value that keeps only the fields that matter
+error: `Std.HashSet.emptyWithCapacity` with keys of type `Nat` is not supported: its `BEq` instance (a hand-written `BEq.mk …`) is not the default one (generated maps and sets compare `Nat` keys with the builtin equality). Use the default instance, and key the map by the normalized value instead (for example a lower-cased string, or `n % 10`)
   in `Fixtures.Unsupported.localInstance`
 -/
 #guard_msgs in

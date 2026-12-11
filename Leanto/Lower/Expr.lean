@@ -331,17 +331,14 @@ partial def safeBetaN (f : Expr) (args : Array Expr) (isMatcher := false) : Meta
   go f 0
 
 /-- Builtin `Max.max` / `Min.min` primitive when applied to `Nat`, `Nat53`, or `Int53`
-with a standard library instance. -/
-def builtinMinMax? (env : Environment) (c : Name) (args : Array Expr) : MetaM (Option IR.Prim) := do
+with the default instance (`isDefaultInst?`): any other, hand-written or
+assembled from library pieces (`maxOfLe` over a reversed `≤`), is lowered
+through the dictionary instead. -/
+def builtinMinMax? (_env : Environment) (c : Name) (args : Array Expr) : MetaM (Option IR.Prim) := do
   if c != ``Max.max && c != ``Min.min then return none
   let some tArg := args[0]? | return none
   let some instArg := args[1]? | return none
-  if instArg.hasFVar then return none
-  if let some ic := instArg.getAppFn.constName? then
-    if isUserModule env ic then return none
-    -- an anonymous `Max.mk (fun a b => …)` carries its own (possibly
-    -- non-structural) meaning: lower it through the dictionary instead
-    if ic == ``Max.mk || ic == ``Min.mk then return none
+  unless ← isDefaultInst? instArg do return none
   let t ← whnfR tArg
   let isMax := c == ``Max.max
   match t.getAppFn.constName? with
@@ -353,18 +350,18 @@ def builtinMinMax? (env : Environment) (c : Name) (args : Array Expr) : MetaM (O
 /-- Whether the typed primitive `op` may ignore its instance arguments
 (`List.contains`/`List.elem`/`Array.contains` compare with the `BEq` at
 `args[1]`, `List.sum` adds with the `Add`/`Zero` at `args[1]`/`args[2]`):
-only when those are plain builtin instances. Otherwise the generic
-definition is lowered, and it calls the given dictionary. -/
+only when those are the default instances (`isDefaultInst?`). Otherwise the
+generic definition is lowered, and it calls the given dictionary. -/
 def primInstOk? (op : IR.Prim) (args : Array Expr) : MetaM Bool := do
   match op with
   | .list_contains | .list_elem =>
     match args[1]? with
-    | some inst => builtinInst? inst
+    | some inst => isDefaultInst? inst
     | none => pure false
   | .list_sum =>
     match args[1]?, args[2]? with
     | some addInst, some zeroInst =>
-      return (← builtinInst? addInst) && (← builtinInst? zeroInst)
+      return (← isDefaultInst? addInst) && (← isDefaultInst? zeroInst)
     | _, _ => pure false
   | _ => pure true
 
@@ -1031,9 +1028,11 @@ partial def tryLowerPureApp (e : Expr) : FnM (Option (List Stmt × Leanto.IR.Exp
       let (preA, vs) ← lowerValueArgs extraArgs
       let res ← applyIrFn fieldExpr fieldTy vs
       return some (preI ++ preA, res)
-  -- Builtin `BEq` instance as a dictionary value (avoids lowering `Std.*Package` or `instBEqOfDecidableEq`)
+  -- Builtin `BEq` instance as a dictionary value (avoids lowering `Std.*Package` or `instBEqOfDecidableEq`):
+  -- only the default instance (`isDefaultInst?`), never one assembled from library
+  -- pieces (`beqOfOrd (Ord.on inferInstance String.toLower)`), which is lowered as written
   if let some (elemTyExpr, op) ← nativeBEq? (← inferType e) then
-    if !isUserModule env c && c != ``BEq.mk then
+    if ← isDefaultInst? e then
       let _ ← ensureType ``BEq
       let et ← ty elemTyExpr
       let aNm ← fresh `a
