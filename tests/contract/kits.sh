@@ -18,7 +18,7 @@ leanto --root .. gen $FX --to ts --out "$k/gen-ts" --proofs $FX > /dev/null
 # the doc block carries the label, the kit and what it excludes
 sed -n '/^\/\*\*/,/\*\//p' "$k/gen-ts/Fixtures/ContractKits.ts" | sed 's/^[ \/*]*//' | grep -E "^(Lean: |proved|tested only|specs: none)" > "$k/block-ts.txt" || true
 # the classification, by function, from the JSON (the snapshot holds the rest)
-python3 -I - "$k/Fixtures.ContractKits.json" > "$k/classes.txt" <<'PY'
+python -I - "$k/Fixtures.ContractKits.json" > "$k/classes.txt" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 for f in d["functions"]:
@@ -56,7 +56,7 @@ grep -q "^proved under assumptions" "$k/block-ts.txt" || { echo "kits: the doc b
 # --require-spec: proved under assumptions is a proof (decision, proposals/rpc-interface.md)
 # the real kit: Raft's election safety under Faults.spec
 contract Examples.Raft --proofs Specs.Raft Proofs.Raft Proofs.RaftKit > "$k/raft.json"
-python3 -I - "$k/raft.json" > "$k/raft-kit.txt" <<'PY'
+python -I - "$k/raft.json" > "$k/raft-kit.txt" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 seen = {}
