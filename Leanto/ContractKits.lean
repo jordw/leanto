@@ -28,7 +28,11 @@ A structure called `Faults` with no `spec` is not a kit.
 ## Where a statement is searched (the rule, a decision)
 
 The statement is scanned as an expression, following definitions of the spec
-modules transitively (as `Leanto.Contract.scan` does for functions). A
+modules transitively (as `Leanto.Contract.scan` does for functions): a
+helper applied to arguments is read with its arguments in place, so a kit
+passed to one (`Under K.Faults.spec p`, with `def Under f p := ∀ g, g.le f =
+true → p`) takes the position the helper gives it, and `¬ p` makes `p` a
+hypothesis. A
 constant counts only in a **hypothesis position**: the domain of a `∀`/`→`
 (a hypothesis or the type of a bound variable) anywhere in the statement, or
 inside a helper reached from there. A constant that occurs only in the
@@ -88,6 +92,11 @@ def looksLikeEnvironment (n : Name) : Bool :=
   let s := n.eraseMacroScopes.toString.toLower
   environmentWords.any fun w => (s.splitOn w).length > 1
 
+/-- How many helper applications one statement's scan expands in place (as
+`Leanto.Contract.inlineBudget`); past it a helper is read once, apart from its
+arguments. -/
+def inlineBudget : Nat := 20000
+
 /-- What a statement's hypotheses revealed. -/
 structure Found where
   /-- Kit structures (`K.Faults`) used, each once. -/
@@ -98,6 +107,8 @@ structure Found where
   `K.Faults.spec` and `K.Faults.le`, with what it used. -/
   beyond : Std.HashSet (Name × String) := {}
   seen : Std.HashSet (Name × Bool × Bool) := {}
+  /-- Helper applications read with their arguments in place so far. -/
+  inlined : Nat := 0
 
 /-- `K.Faults` if `c` is, or lies in the namespace of, a structure `K.Faults`
 that has `K.Faults.spec` (a kit); `none` otherwise. -/
@@ -122,16 +133,9 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
     (reads : Bool := false) : StateM Found Unit := do
   match e with
   | .const c _ =>
-    let kit? := kitOf? env c
-    if hyp then
-      if let some k := kit? then
-        modify fun s => { s with kits := s.kits.insert k }
-        unless reads || c == k || c == k ++ `spec || c == k ++ `le do
-          modify fun s => { s with beyond := s.beyond.insert (k, s!"`{c}`") }
-      else if !isCore env c && !isStructure env c.getPrefix && (looksLikeEnvironment c || fieldWords env c) then
-        modify fun s => { s with unresolved := s.unresolved.insert s!"`{c}`" }
+    note env c hyp reads
     -- a kit's own definitions are what `excludedBy` reads, not the statement's assumptions
-    if kit?.isNone && unfold c && !(← get).seen.contains (c, hyp, reads) then
+    if (kitOf? env c).isNone && unfold c && !(← get).seen.contains (c, hyp, reads) then
       modify fun s => { s with seen := s.seen.insert (c, hyp, reads) }
       match env.find? c with
       | some (.defnInfo d) => scan env unfold d.value hyp [] reads
@@ -147,7 +151,22 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
       if let .bvar i := h then
         if let some (n, true) := ctx[i]? then
           modify fun s => { s with unresolved := s.unresolved.insert s!"a hypothesis about the variable `{n.eraseMacroScopes}`" }
-    scan env unfold f hyp ctx reads; scan env unfold a hyp ctx reads
+    match e.getAppFn with
+    | .const ``Not _ =>
+      -- `¬ p` is `p → False`
+      for x in e.getAppArgs do scan env unfold x true ctx reads
+    | .const c _ =>
+      let st ← get
+      match (if (kitOf? env c).isSome || !unfold c || st.inlined ≥ inlineBudget then none
+             else env.find? c) with
+      | some (.defnInfo d) =>
+        -- a helper with its arguments in place: a kit passed to it (`Under K.Faults.spec p`)
+        -- takes the position the helper gives it, as in `Leanto.Contract.scan`
+        note env c hyp reads
+        modify fun s => { s with inlined := s.inlined + 1 }
+        scan env unfold (d.value.beta e.getAppArgs) hyp ctx reads
+      | _ => scan env unfold f hyp ctx reads; scan env unfold a hyp ctx reads
+    | _ => scan env unfold f hyp ctx reads; scan env unfold a hyp ctx reads
   | .forallE n d b _ =>
     if looksLikeEnvironment n then
       modify fun s => { s with unresolved := s.unresolved.insert s!"the variable `{n.eraseMacroScopes}`" }
@@ -164,6 +183,16 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
     scan env unfold b hyp ctx reads
   | _ => pure ()
 where
+  /-- Record a constant met in `hyp` position: a kit use (and whether it is beyond
+  `Faults.spec`), or a name that looks like an environment assumption. -/
+  note (env : Environment) (c : Name) (hyp reads : Bool) : StateM Found Unit := do
+    if hyp then
+      if let some k := kitOf? env c then
+        modify fun s => { s with kits := s.kits.insert k }
+        unless reads || c == k || c == k ++ `spec || c == k ++ `le do
+          modify fun s => { s with beyond := s.beyond.insert (k, s!"`{c}`") }
+      else if !isCore env c && !isStructure env c.getPrefix && (looksLikeEnvironment c || fieldWords env c) then
+        modify fun s => { s with unresolved := s.unresolved.insert s!"`{c}`" }
   /-- A variable of type `… → Prop` or `… → Type`: a predicate or a type family. -/
   predicate : Expr → Bool
     | .forallE _ _ b _ => predicate b

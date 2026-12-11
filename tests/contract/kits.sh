@@ -50,6 +50,9 @@ expect byPredicate "proved under assumptions" - 1
 expect strictNone "proved under assumptions" - 1
 expect strictField "proved under assumptions" - 1
 expect strictWith "proved under assumptions" - 1
+# the bound passed to a helper: read where the helper puts it
+expect viaArg "proved under assumptions" NetKit 0
+expect viaArgNone "proved under assumptions" - 1
 grep -q 'kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec' "$k/Fixtures.ContractKits.md" \
   || { echo "kits: a kit used beyond its Faults.spec is not named as such" >&2; exit 1; }
 # a function with a plain proved spec and a kit spec is proved, and lists both
