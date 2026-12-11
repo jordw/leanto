@@ -3426,10 +3426,15 @@ def float_trunc(x: float) -> float:
 def float_round(x: float) -> float:
     """`Float.round`: nearest integer, half away from zero (C `round`);
     Python's `round` is banker's (half to even). `|x| ≥ 2^52` is already an
-    integer: `|x| + 0.5` would round up a ulp."""
+    integer. Below that, compare the exact fractional part with 0.5:
+    `|x| + 0.5` double-rounds the largest double below 0.5
+    (`0.49999999999999994 + 0.5` is `1`), where C's `round` is 0.
+    `|x| - floor(|x|)` is exact here, and `floor(|x|) + 1 < 2^53`."""
     if math.isnan(x) or math.isinf(x) or x == 0 or abs(x) >= 1 << 52:
         return _canon(x)
-    return math.copysign(math.floor(abs(x) + 0.5), x)
+    ax = abs(x)
+    fl = math.floor(ax)
+    return math.copysign(fl + 1 if ax - fl >= 0.5 else fl, x)
 
 
 def float_abs(x: float) -> float:

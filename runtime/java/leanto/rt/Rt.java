@@ -1911,9 +1911,15 @@ public final class Rt {
   /** {@code Float.round}: nearest integer, half away from zero (C {@code round}); Java's
    * {@code Math.round} rounds half toward {@code +∞} and returns a {@code long}. */
   public static double floatRound(double x) {
-    // `|x| ≥ 2^52` is already an integer: `|x| + 0.5` would round up a ulp
+    // `|x| ≥ 2^52` is already an integer. Below that, compare the exact
+    // fractional part with 0.5: `|x| + 0.5` double-rounds the largest double
+    // below 0.5 (`0.49999999999999994 + 0.5` is `1`), where C's `round` is 0.
+    // `|x| - floor(|x|)` is exact here (Sterbenz), and `floor(|x|) + 1` is
+    // exact for `|x| < 2^52`.
     if (Double.isNaN(x) || Double.isInfinite(x) || x == 0 || Math.abs(x) >= 4503599627370496.0) return canonNaN(x);
-    return Math.copySign(Math.floor(Math.abs(x) + 0.5), x);
+    double ax = Math.abs(x);
+    double fl = Math.floor(ax);
+    return Math.copySign(ax - fl >= 0.5 ? fl + 1 : fl, x);
   }
 
   /** {@code Float.floor}/{@code ceil}: C's (the value itself for {@code NaN}/{@code ±Inf},
