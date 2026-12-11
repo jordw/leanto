@@ -1364,7 +1364,17 @@ statement, never declared. A *kit* is a structure named `Faults` with a
 anything in its namespace, in a hypothesis or in the type of a bound variable
 (also through a helper of the spec modules) uses the kit. The line names the
 kit and the faults it excludes, read from `Faults.spec` itself (the `Bool`
-fields it makes `false`); two kits are both named. A hypothesis that looks
+fields it makes `false`); two kits are both named. Those exclusions are only
+what the statement assumes when it bounds the environment by `Faults.spec`
+alone, as `f.le K.Faults.spec = true →` does. A hypothesis that uses anything
+else of the kit (`K.Faults.none`, a constructor or `{ K.Faults.spec with …
+}`, a field condition such as `f.loss = false`, another definition of its
+namespace, also through a helper) may assume more, so the spec reads
+`proved under assumptions (unresolved: kit K beyond its Faults.spec (…))`
+and no exclusions are claimed. Fields read inside an inductive predicate's
+constructors (an environment relation, `f.loss = true → …`) define what the
+environment does and are not a bound; a bound written as such a predicate is
+therefore not seen. A hypothesis that looks
 like an environment assumption but names no kit gets `proved under assumptions
 (unresolved: ...)`: a type or structure whose name or fields contain `fault`,
 `assum`, `environ`, `adversar`, `byzantine`, `crash`, `lossy`, `unreliable`,
@@ -1391,7 +1401,13 @@ function occurs decides what the spec says of it. In the conclusion
 (`dec (inc n) = n`) the spec constrains it. Only in a hypothesis
 (`succeeds n = m → 2 ≤ m`) it assumes it, and the line reads `assumes
 `succeeds`: only in the hypotheses of <spec>`: it never counts as a status for
-the function. That a spec mentions a function does not mean it constrains it
+the function. The position is the same however the hypothesis is written: a
+helper of the spec modules is read with its arguments in place
+(`Implies (succeeds n = m) (2 ≤ m)`, with `def Implies (a b : Prop) := a →
+b`, assumes `succeeds`), and `¬ p` is `p → False`. The split is about where
+the function is written, not what the spec implies: `succeeds n = m → 2 ≤ m`
+says as much about `succeeds` as `2 ≤ succeeds n`, and is still listed as an
+assumption (the weaker label). That a spec mentions a function does not mean it constrains it
 well: `f = f` mentions `f`. Reviewing the specs stays a human's job (`Specs/` is
 human-owned).
 
@@ -1432,7 +1448,11 @@ whether the search was complete, leanto's version, and the hash of the
 project's source files the model's module is built from (the module and what
 it imports, transitively: files under the project root, not Lean, Std, Init,
 Lake or leanto's own). The command exits 1 if a property fails, and still
-writes the record. `--records <file|dir>...` on `leanto contract` and `leanto
+writes the record. It explores the *built* model, so it first checks, for
+each of those files, that Lake's trace of the build names the file's current
+contents, and writes nothing otherwise (`was built from another version of
+…: run `lake build``): a record always describes the source it hashes.
+`--records <file|dir>...` on `leanto contract` and `leanto
 gen --proofs` lets the contract use records, and only a **current** one: the
 version is the running leanto's and every source file still has its recorded
 hash. A record that is not current is reported on stderr (`stale: ...`) and
@@ -1450,6 +1470,16 @@ reached only through a `partial` helper is not seen. `leanto explore --check
 <file|dir>...` fails when a record is stale. Commit the records next to the
 generated code if CI runs `--check`; they change whenever a source they name
 does (tests/contract/records.sh is the worked example).
+
+**A record is a claim, not evidence.** Nothing in it is signed, and the hash
+detects a changed *source*, not a changed *record*: edit `"verdict":
+"violated"` to `"holds"`, or `"complete": false` to `true`, and the contract
+believes it. Review a change to a committed record as you review the code it
+describes, or have CI rerun `leanto explore ... --record` and diff the result
+against the committed file (without `--timeout` the verdicts, bounds and
+states are deterministic; the hash depends only on the sources). Two smaller limits: a
+change to a Lake dependency outside the project root, or to leanto itself
+within one version, does not make a record stale.
 
 Specs about `Billing` can be anywhere: `--proofs Specs Proofs` names the
 directories (or modules) holding both the specs and their proofs, as `leanto
