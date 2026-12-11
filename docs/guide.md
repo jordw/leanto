@@ -420,16 +420,13 @@ the version is always leanto's own):
 | `rb` | Gemfile: `gem "leanto-runtime", "~> 0.6.0"` (from RubyGems, once published) or `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` (the git form works for every release) | `require "leanto/runtime"` |
 | `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.6.0` (Gradle: `implementation("com.github.jordw:leanto:v0.6.0")`) | `leanto.rt.*` from the jar (Java 21+) |
 
-**Rust, `--runtime package`.** The form generated in 0.6.0 does not
-resolve: generated code names the crate `leanto-runtime` (lib
-`leanto_runtime`) at its tag, but that tag predates the rename and its
-`runtime/rs/Cargo.toml` still names the crate by its pre-rename name
-(lib `leanto_rt`), so Cargo finds no `leanto-runtime` package there — and
-crates.io has no such version either, only the maintainer's `0.0.1`
-placeholder. It needs a release that contains the rename — from 0.7.0 on,
-the tag names `leanto-runtime` and the table above works as written.
-Until such a release, generate Rust with the default `--runtime file`,
-which writes the runtime into the crate and needs no registry.
+**Rust, `--runtime package`.** This works from 0.7.0, the first release
+whose tag names the crate `leanto-runtime` (lib `leanto_runtime`). With
+0.6.0 it does not resolve: that tag predates the rename (its
+`runtime/rs/Cargo.toml` names the crate `leanto-rt`, lib `leanto_rt`), and
+crates.io holds only the maintainer's `0.0.1` placeholder. With 0.6.0,
+generate Rust with the default `--runtime file`, which writes the runtime
+into the crate and needs no registry.
 
 The runtime's helpers are leanto's internals and change between versions.
 Generated code therefore needs the runtime of exactly the leanto version

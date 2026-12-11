@@ -27,6 +27,18 @@ app calls it like any other function, and Lean isn't needed at runtime.
 - **Readable output.** Your names, and clean under each language's
   strictest checker (tsc strict, pyright strict, clippy, javac with
   warnings as errors, staticcheck, `ruby -w`).
+- **Contracts in the code.** With `--proofs`, each generated function's
+  doc comment says which specs constrain it and whether each is proved,
+  proved under stated assumptions, explored within bounds or only tested,
+  and which arguments are checked at the call, in the same words in every
+  language. `leanto contract` prints the same as JSON for review, and
+  `--require-spec` fails a build with an unproved public function
+  ([guide](docs/guide.md#contracts-what-a-generated-function-guarantees)).
+- **JSON for public APIs.** `--json api` adds codecs that write
+  `UInt8`/`UInt16`/`UInt32` and `Nat53` as JSON numbers and string-keyed
+  maps as objects (`Nat` and `Int` stay strings of digits), and decode with
+  Lean's errors, word for word, in every language
+  ([TypeScript notes](docs/typescript.md#api-json-leanto-gen---json-api)).
 - **Model checking.** Tag a state machine `@[leanto_explore]` and
   `leanto explore` prints the shortest run, within small bounds, that
   breaks a property ([guide](docs/guide.md#exploring-your-own-state-machines)).
@@ -221,17 +233,12 @@ generated code. If an app has several generated trees, use
 | Ruby | `gem "leanto-runtime", "~> 0.6.0"` (RubyGems, once published) or the git form `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
 | Java | `com.github.jordw:leanto:v0.6.0` from `https://jitpack.io` |
 
-**Rust, `--runtime package`.** The form generated in 0.6.0 does not
-resolve, in either spelling in the table above: generated code names
-the crate `leanto-runtime` (lib `leanto_runtime`) at its tag, but that
-tag predates the rename, and its `runtime/rs/Cargo.toml` still names
-the crate by its pre-rename name (lib `leanto_rt`), so Cargo finds no
-`leanto-runtime` package there (and no such version is on crates.io
-either: only the maintainer's `0.0.1` placeholder is). This form needs
-a release that contains the rename — from 0.7.0 on, the tag names
-`leanto-runtime` and it works as written. Until such a release,
-generate Rust with the default `--runtime file`, which writes the
-runtime into the crate and needs no registry.
+**Rust, `--runtime package`.** This works from 0.7.0, the first release
+whose tag names the crate `leanto-runtime`. With 0.6.0 it does not
+resolve: that tag predates the rename (its `runtime/rs/Cargo.toml` names
+the crate `leanto-rt`), and crates.io holds only the maintainer's `0.0.1`
+placeholder. With 0.6.0, generate Rust with the default `--runtime file`,
+which writes the runtime into the crate and needs no registry.
 
 The runtime's version always matches leanto's, and the generated code
 checks it. The TypeScript runtime is also on npm as `@leanto/runtime`.
