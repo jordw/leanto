@@ -27,3 +27,8 @@ section: Fixed
   being reported as published, and a failed or lost upload (a rerun's
   "already exists" included) succeeds only when crates.io holds the
   version with this .crate's sha256.
+- `leanto explore`: the fingerprint set stored the fingerprint 0 as 1, so
+  two states with those fingerprints were one, and the second was never
+  expanded; a model whose state is a bare `Nat` (where `hash` is the
+  identity) missed everything past its state 1 and reported the property
+  held. 0 is now kept apart (Fixtures/ExploreFingerprint.lean).
