@@ -274,7 +274,7 @@ def isIterationPrim : Prim → Bool
   | .list_filter | .list_filter_map | .list_filter_map_boxed
   | .list_any | .list_all | .list_find | .list_find_boxed | .list_partition
   | .array_filter | .array_all | .array_any
-  | .tmap .foldl | .tmap .set_foldl | .tmap .filter | .tmap .set_filter
+  | .tmap .foldl | .tmap .set_foldl | .tmap .filter | .tmap .set_filter => true
   | _ => false
 
 /-- Whether a fold's lambda has an accumulator parameter (its first). -/
