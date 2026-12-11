@@ -47,13 +47,30 @@ leanto --root .. gen $FX --to ts --out "$r/gen-ts" --proofs $FX --records "$r/re
 mkdir -p "$r/root/Fixtures"; cp Fixtures/ContractExplore.lean "$r/root/Fixtures/"
 echo "-- changed" >> "$r/root/Fixtures/ContractExplore.lean"
 cp lean-toolchain "$r/root/"
+# the source was edited but not built: the run would explore the old build, so
+# --record refuses and writes nothing (the record would read as current)
+if leanto --root "$r/root" explore $FX counter --record "$r/unbuilt.json" > /dev/null 2> "$r/unbuilt.err"; then
+  echo "records: --record ran on a build older than its source" >&2; exit 1; fi
+grep -q 'was built from another version of' "$r/unbuilt.err" \
+  || { echo "records: --record failed on an unbuilt edit, but not for that:" >&2; cat "$r/unbuilt.err" >&2; exit 1; }
+[ ! -e "$r/unbuilt.json" ] || { echo "records: --record wrote a record of an unbuilt edit" >&2; exit 1; }
+rm -f "$r/unbuilt.err"
+# Baselines without records: a stale record is ignored, so the contract and the
+# blocks generated with one are exactly these, and a --check against them can
+# fail only because the record is stale (checked: they pass with no records).
+contract .. $FX --proofs $FX > "$r/without.json"
+leanto --root .. gen $FX --to ts --out "$r/gen-plain" --proofs $FX > /dev/null
+contract .. $FX --proofs $FX --check "$r/without.json" > /dev/null
+leanto --root .. gen $FX --to ts --out "$r/gen-plain" --proofs $FX --check > /dev/null
 stale() { # <name> <root> <records...>: --check must fail and say why; the contract must not list it
   local name="$1" root="$2"; shift 2
   if leanto --root "$root" explore --check "$@" > "$r/$name.txt" 2>&1; then echo "records: $name: --check passed" >&2; exit 1; fi
-  if leanto --root "$root" contract $FX --proofs $FX --records "$@" --check "$r/with.json" > "$r/$name-contract.txt" 2>&1; then
+  if leanto --root "$root" contract $FX --proofs $FX --records "$@" --check "$r/without.json" > "$r/$name-contract.txt" 2>&1; then
     echo "records: $name: contract --check passed on a stale record" >&2; exit 1; fi
-  if leanto --root "$root" gen $FX --to ts --out "$r/gen-stale" --proofs $FX --records "$@" --check > "$r/$name-gen.txt" 2>&1; then
+  grep -q ': stale: ' "$r/$name-contract.txt" || { echo "records: $name: contract --check failed, but not on the stale record:" >&2; cat "$r/$name-contract.txt" >&2; exit 1; }
+  if leanto --root "$root" gen $FX --to ts --out "$r/gen-plain" --proofs $FX --records "$@" --check > "$r/$name-gen.txt" 2>&1; then
     echo "records: $name: gen --check passed on a stale record" >&2; exit 1; fi
+  grep -q ': stale: ' "$r/$name-gen.txt" || { echo "records: $name: gen --check failed, but not on the stale record:" >&2; cat "$r/$name-gen.txt" >&2; exit 1; }
   contract "$root" $FX --proofs $FX --records "$@" --md > "$r/$name.md" 2> /dev/null
   if grep -q "explored within bounds" "$r/$name.md"; then echo "records: $name: a stale record was printed as explored" >&2; exit 1; fi
 }
@@ -73,5 +90,5 @@ for f in stale-source stale-version stale-edited; do
   sed "s|$r|REC|g; s/this is leanto [0-9][0-9.]*/this is leanto VERSION/" "$r/$f.txt" > "$r/$f.tmp"; mv "$r/$f.tmp" "$r/$f.txt"
   rm -f "$r/$f-contract.txt" "$r/$f-gen.txt"
 done
-rm -rf "$r/root" "$r/ver" "$r/edited" "$r/gen-ts" "$r/gen-stale" "$r/rec" "$r/rec-paxos" "$r/unrecorded.json" "$r"/stale-*.md
+rm -rf "$r/root" "$r/ver" "$r/edited" "$r/gen-ts" "$r/gen-plain" "$r/without.json" "$r/rec" "$r/rec-paxos" "$r/unrecorded.json" "$r"/stale-*.md
 echo "explored records: only current ones count"

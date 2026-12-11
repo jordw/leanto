@@ -139,6 +139,40 @@ def sourceModules (env : Environment) (root : System.FilePath) (start : Name) : 
     for imp in env.header.moduleData[i]!.imports do todo := todo.push imp.module
   return out.qsort Name.lt
 
+/-- Lake's hash of a text file's contents, as its `.trace` files write it
+(`Lake.computeTextFileHash`: `Hash.ofText`, the `Hashable` hash of the
+`\r\n`-normalized text mixed into `Hash.nil`, 1723; 16 lowercase hex digits). -/
+def lakeTextHash (s : String) : String := hex16 (mixHash 1723 (hash s.crlfToLf))
+
+/-- The hashes a Lake trace records for a source file whose path ends in
+`file` (Lake writes it as `[path, hash]`, the path as Lake saw it). -/
+partial def traceSourceHashes (j : Json) (file : String) : Array String :=
+  match j with
+  | .arr #[.str k, .str h] =>
+    if k == file || k.endsWith ("/" ++ file) then #[h] else #[]
+  | .arr a => a.foldl (fun acc x => acc ++ traceSourceHashes x file) #[]
+  | .obj kvs => kvs.foldl (fun acc _ v => acc ++ traceSourceHashes v file) #[]
+  | _ => #[]
+
+/-- Why the built `module` (the `.olean` this process imported) may not be
+what its source `src` compiles to now, or `none` when the Lake trace of that
+build names `src`'s current contents. A record hashes the sources on disk but
+the explorer runs the build, so the two must be the same text: an edit without
+`lake build` would otherwise give a record of the old model that reads as
+current for the new source. -/
+def builtMismatch? (module : Name) (src : System.FilePath) : IO (Option String) := do
+  let olean ← try findOLean module catch _ => return some s!"{module} is not built"
+  let trace := olean.withExtension "trace"
+  let text ← try IO.FS.readFile trace catch _ =>
+    return some s!"{module}: no Lake trace ({trace}), so its build cannot be matched to {src}"
+  let some j := (Json.parse text).toOption
+    | return some s!"{module}: its Lake trace ({trace}) is not JSON, so its build cannot be matched to {src}"
+  let built := traceSourceHashes j (moduleFile module)
+  if built.isEmpty then
+    return some s!"{module}: its Lake trace ({trace}) names no source {moduleFile module}, so its build cannot be matched to {src}"
+  if built.contains (lakeTextHash (← IO.FS.readFile src)) then return none
+  return some s!"{module} was built from another version of {src}: run `lake build` before `leanto explore --record`"
+
 /-- The hashed sources of a model's module, files relative to `root`. `none`
 when the module's own file is not under `root`. -/
 def sourcesOf (env : Environment) (root : System.FilePath) (module : Name) : IO (Option (Array Source)) := do
@@ -194,6 +228,10 @@ def run (prog : String) (env : Environment) (root : System.FilePath) (entries : 
     let some sources ← sourcesOf env root module
       | IO.eprintln s!"{prog}: the source of module {module} is not under the project root {root} (--root), so a record could not name it"
         return 2
+    -- the run explores the build; the record names the sources: refuse unless they agree
+    for m in ← sourceModules env root module do
+      if let some why ← builtMismatch? m (root / moduleFile m) then
+        IO.eprintln s!"{prog}: no record written: {why}"; return 2
     let p := e.build (opts.lookup ·)
     let lim : Limits := { maxDepth := (opts.lookup "depth").getD 1000, maxStates := (opts.lookup "max-states").getD 5000000,
                           exact := opts.lookup "exact" == some 1, noSymmetry := opts.lookup "no-symmetry" == some 1,

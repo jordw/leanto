@@ -663,7 +663,7 @@ unsafe def explore : List String → IO UInt32
       let mut i := 0
       let a := rest0.toArray
       while i < a.size do
-        if a[i]! == "--record" && i + 1 < a.size then f := some a[i+1]!; i := i + 2
+        if a[i]! == "--record" && i + 1 < a.size && !a[i+1]!.startsWith "--" then f := some a[i+1]!; i := i + 2
         else rest := rest.push a[i]!; i := i + 1
       return (rest.toList, f)
     let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
