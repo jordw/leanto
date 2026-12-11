@@ -1,0 +1,184 @@
+import Lean
+import Leanto.Specs
+import Leanto.ContractData
+
+/-!
+# Contracted exports, M3: assumption kits (proposals/rpc-interface.md, docs/assumptions.md)
+
+A proof about a protocol is a proof about a model of its environment. When
+the statement of a spec takes that environment as a hypothesis, the spec is
+**proved under assumptions**, never plain **proved**. This file decides, from
+the statement alone (nothing is declared by hand, nothing is claimed):
+
+* which **assumption kits** the statement uses, and the faults each kit
+  excludes (read from the kit's own definition), and
+* whether it has a hypothesis that *looks like* an environment assumption and
+  resolves to no kit (`unresolved`), which also keeps it from "proved".
+
+## What a kit is
+
+A structure whose last name component is `Faults`, with a definition
+`<its name>.spec` of that type: `Examples.RaftKit.Faults` and
+`Examples.RaftKit.Faults.spec`. The kit's name is the namespace
+(`Examples.RaftKit`). The faults it excludes are the `Bool` fields that
+`Faults.spec` evaluates to `false` (`whnf` of `Faults.field Faults.spec`);
+a field that does not reduce to `true`/`false` is listed as undetermined.
+A structure called `Faults` with no `spec` is not a kit.
+
+## Where a statement is searched (the rule, a decision)
+
+The statement is scanned as an expression, following definitions of the spec
+modules transitively (as `Leanto.Contract.scan` does for functions). A
+constant counts only in a **hypothesis position**: the domain of a `∀`/`→`
+(a hypothesis or the type of a bound variable) anywhere in the statement, or
+inside a helper reached from there. A constant that occurs only in the
+conclusion is a claim, not an assumption (`… → EnvReachable Faults.spec n w`
+assumes nothing about the environment). The constructors of an inductive
+predicate are searched only when it is reached from a hypothesis.
+
+* **Kit use**: a hypothesis-position constant that is `K.Faults` or inside
+  its namespace (`K.Faults.spec`, `K.Faults.le`, a projection, `K.Faults.mk`).
+* **Unresolved** (no kit; the conservative tier): a hypothesis-position
+  - constant whose name, or (for a structure) one of whose field names,
+    contains one of `environmentWords`; or
+  - binder whose name contains one; or
+  - hypothesis whose head is a universally quantified variable of the
+    statement (`∀ (Net : … → Prop), Net w → …`: an arbitrary environment).
+
+Everything else is an **ordinary precondition** (`0 < n`, `xs ≠ []`,
+`f x = y`, `Reachable s`): it stays what M0 reports (a function in a
+hypothesis `assumes`; the spec's status is unchanged).
+
+False positives are meant (the weaker label): a word match on an unrelated
+name, an induction principle quantified over a predicate. False negatives
+are the limit: an environment baked into the spec's own model (`Reachable`
+over a `Step` relation whose `deliver` constructor says what the network
+does, as `Specs/Paxos.lean` and `Specs/Raft.lean`'s `Reachable`) or an
+environment hypothesis with none of the words and no kit is not recognised,
+and the spec is listed as the human-owned spec states it. Fixtures for every
+case: Fixtures/ContractKits.lean.
+-/
+
+namespace Leanto.Contract.Kits
+
+open Lean Meta Leanto.Specs
+
+/-- A word in a name that makes a hypothesis look like an assumption about the
+environment (matched case-insensitively against the name's last component and a
+structure's field names). -/
+def environmentWords : List String :=
+  ["fault", "assum", "environ", "adversar", "byzantine", "crash", "lossy", "unreliable", "reliab",
+   "network", "partition"]
+
+def looksLikeEnvironment (n : Name) : Bool :=
+  let s := n.eraseMacroScopes.toString.toLower
+  environmentWords.any fun w => (s.splitOn w).length > 1
+
+/-- What a statement's hypotheses revealed. -/
+structure Found where
+  /-- Kit structures (`K.Faults`) used, each once. -/
+  kits : Std.HashSet Name := {}
+  /-- Hypotheses that look like environment assumptions and name no kit. -/
+  unresolved : Std.HashSet String := {}
+  seen : Std.HashSet (Name × Bool) := {}
+
+/-- `K.Faults` if `c` is, or lies in the namespace of, a structure `K.Faults`
+that has `K.Faults.spec` (a kit); `none` otherwise. -/
+def kitOf? (env : Environment) (c : Name) : Option Name := Id.run do
+  let mut p := c
+  while !p.isAnonymous do
+    if p.getString! == "Faults" && p.isStr then
+      if isStructure env p && (env.find? (p ++ `spec)).isSome then return some p
+    p := p.getPrefix
+  return none
+
+/-- Fields of a structure, for the word check. -/
+def fieldWords (env : Environment) (c : Name) : Bool :=
+  isStructure env c && (getStructureFields env c).any looksLikeEnvironment
+
+/-- Scan `e`; `hyp`: inside a hypothesis; `ctx`: the names of the enclosing
+binders, innermost first (to name a variable a hypothesis is headed by). -/
+partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : Bool) (ctx : List (Name × Bool)) :
+    StateM Found Unit := do
+  match e with
+  | .const c _ =>
+    if hyp then
+      if let some k := kitOf? env c then
+        modify fun s => { s with kits := s.kits.insert k }
+      else if !isCore env c && !isStructure env c.getPrefix && (looksLikeEnvironment c || fieldWords env c) then
+        modify fun s => { s with unresolved := s.unresolved.insert s!"`{c}`" }
+    if unfold c && !(← get).seen.contains (c, hyp) then
+      modify fun s => { s with seen := s.seen.insert (c, hyp) }
+      match env.find? c with
+      | some (.defnInfo d) => scan env unfold d.value hyp []
+      | some (.inductInfo i) =>
+        -- an inductive predicate's premises are assumptions only when it is itself assumed
+        if hyp && isPropValued i.type then
+          for ctor in i.ctors do
+            if let some ci := env.find? ctor then scan env unfold ci.type true []
+      | _ => pure ()
+  | .app f a =>
+    if hyp then
+      let h := e.getAppFn
+      if let .bvar i := h then
+        if let some (n, true) := ctx[i]? then
+          modify fun s => { s with unresolved := s.unresolved.insert s!"a hypothesis about the variable `{n.eraseMacroScopes}`" }
+    scan env unfold f hyp ctx; scan env unfold a hyp ctx
+  | .forallE n d b _ =>
+    if looksLikeEnvironment n then
+      modify fun s => { s with unresolved := s.unresolved.insert s!"the variable `{n.eraseMacroScopes}`" }
+    scan env unfold d true ctx; scan env unfold b hyp ((n, predicate d) :: ctx)
+  | .lam n d b _ => scan env unfold d hyp ctx; scan env unfold b hyp ((n, predicate d) :: ctx)
+  | .letE n t v b _ =>
+    scan env unfold t hyp ctx; scan env unfold v hyp ctx; scan env unfold b hyp ((n, predicate t) :: ctx)
+  | .mdata _ b => scan env unfold b hyp ctx
+  | .proj _ _ b => scan env unfold b hyp ctx
+  | _ => pure ()
+where
+  /-- A variable of type `… → Prop` or `… → Type`: a predicate or a type family. -/
+  predicate : Expr → Bool
+    | .forallE _ _ b _ => predicate b
+    | .sort _ => true
+    | _ => false
+  /-- The inductive family's result sort is `Prop` (a predicate, not a data type). -/
+  isPropValued : Expr → Bool
+    | .forallE _ _ b _ => isPropValued b
+    | .sort l => l.isZero
+    | _ => false
+  isCore (env : Environment) (c : Name) : Bool :=
+    match env.getModuleIdxFor? c with
+    | some idx =>
+      let m := env.header.moduleNames[idx.toNat]!
+      m.getRoot == `Init || m.getRoot == `Std || m.getRoot == `Lean
+    | none => false
+
+/-- The faults a kit excludes (the `Bool` fields `K.Faults.spec` makes `false`),
+and the fields that do not reduce to a literal. -/
+def excludedBy (kit : Name) : MetaM (Array String × Array String) := do
+  let env ← getEnv
+  let spec := mkConst (kit ++ `spec)
+  let mut excl := #[]
+  let mut unk := #[]
+  for fld in getStructureFields env kit do
+    let some proj := env.find? (kit ++ fld) | unk := unk.push fld.toString; continue
+    if proj.levelParams.length != 0 then unk := unk.push fld.toString; continue
+    let v ← try whnf (mkApp (mkConst (kit ++ fld)) spec) catch _ => pure spec
+    if v.isConstOf ``Bool.false then excl := excl.push fld.toString
+    else if v.isConstOf ``Bool.true then pure ()
+    else unk := unk.push fld.toString
+  return (excl, unk)
+
+/-- The assumptions a spec's statement `e` takes: the kits it uses (sorted by
+name) and its unresolved hypotheses (sorted). -/
+def assumptionsOf (unfold : Name → Bool) (e : Expr) : MetaM (Array KitUse × Array String) := do
+  let env ← getEnv
+  let f := (scan env unfold e false []).run {} |>.2
+  let mut kits := #[]
+  for k in f.kits.toArray.qsort (·.lt ·) do
+    let (excl, unk) ← excludedBy k
+    let name := k.getPrefix.toString
+    -- a structure under a kit with fields it cannot evaluate says so, and is unresolved
+    kits := kits.push { kit := name, excludes := excl, undetermined := unk }
+  return (kits, f.unresolved.toArray.qsort (· < ·))
+
+end Leanto.Contract.Kits

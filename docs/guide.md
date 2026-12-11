@@ -1358,6 +1358,30 @@ with no spec and no exploration is `none`. The translation line is always
 "tested against Lean (conformance vectors)": a proof is about the Lean
 definition, not about the generated code.
 
+**Assumptions: when a spec is "proved under assumptions".** Computed from the
+statement, never declared. A *kit* is a structure named `Faults` with a
+`Faults.spec` of that type (`Examples.RaftKit`); a spec that has it, or
+anything in its namespace, in a hypothesis or in the type of a bound variable
+(also through a helper of the spec modules) uses the kit. The line names the
+kit and the faults it excludes, read from `Faults.spec` itself (the `Bool`
+fields it makes `false`); two kits are both named. A hypothesis that looks
+like an environment assumption but names no kit gets `proved under assumptions
+(unresolved: ...)`: a type or structure whose name or fields contain `fault`,
+`assum`, `environ`, `adversar`, `byzantine`, `crash`, `lossy`, `unreliable`,
+`reliab`, `network` or `partition`, a bound variable named so, or a
+hypothesis about a quantified predicate (`∀ Net : _ → Prop, Net w → ...`). An
+ordinary precondition (`0 < n →`, `xs ≠ [] →`, a hypothesis about a bound data
+function, `Reachable s →`) does not make a spec conditional. The rule errs
+toward the weaker label (a word match on an unrelated name is a false
+positive). What it does not see: an environment baked into the spec's own
+model (a `Step` relation whose constructors say what the network does:
+`Specs/Paxos.lean`) or an environment hypothesis with no kit and none of the
+words. Those specs read as the spec states them: `Specs/` review decides
+whether its model is the world you run in. A spec that takes a kit but is
+`@[leanto_unproved]` stays `tested only` and still names the kit. A function
+with both a plain proved spec and a kit spec is `proved`, and the block lists
+both lines (Fixtures/ContractKits.lean has a case of each).
+
 **Which specs are listed.** Every `Spec.*` of the modules given to
 `--proofs` whose statement mentions the function, directly or through a
 definition (or inductive predicate) in those same modules, followed

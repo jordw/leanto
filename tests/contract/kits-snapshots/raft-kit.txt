@@ -1,0 +1,3 @@
+Examples.Raft.Spec.electionSafety proved unresolved=0
+Examples.Raft.Spec.electionSafetyUnderKit proved under assumptions unresolved=0
+  kit Examples.RaftKit excludes misdelivery, forgery, loseTerm, loseVote, loseLog, sendBeforeSync | undetermined: -

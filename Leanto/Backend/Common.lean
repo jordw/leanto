@@ -62,12 +62,14 @@ open Leanto.Contract in
 def specLine (c : FnContract) (s : SpecRef) : String :=
   let axs := if s.axioms.isEmpty then "" else s!"; axioms: {", ".intercalate s.axioms.toList}"
   let kits := String.join (s.kits.toList.map fun k =>
-    s!"; kit {k.kit}, which excludes {if k.excludes.isEmpty then "nothing declared" else ", ".intercalate k.excludes.toList}")
+    s!"; kit {k.kit}, which excludes {if k.excludes.isEmpty then "nothing declared" else ", ".intercalate k.excludes.toList}" ++
+      (if k.undetermined.isEmpty then "" else s!" (not determined: {", ".intercalate k.undetermined.toList})"))
+  let unres := if s.unresolved.isEmpty then "" else s!" (unresolved: {"; ".intercalate s.unresolved.toList})"
   match s.position with
   | .assumes => s!"assumes `{c.fn}`: only in the hypotheses of {s.name} ({s.file}{match s.via with | some v => s!"; through {v}" | none => ""})"
   | .result =>
     let via := match s.via with | some v => s!"; through {v}" | none => ""
-    s!"{s.status.label}: {s.name} ({s.file}{via}{kits}{axs})"
+    s!"{s.status.label}{unres}: {s.name} ({s.file}{via}{kits}{axs})"
 
 open Leanto.Contract in
 def exploredLine (e : ExploredRef) : String :=

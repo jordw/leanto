@@ -1,0 +1,16 @@
+plain	proved	kits=-	unresolved=0
+precond	proved	kits=-	unresolved=0
+dataFn	proved	kits=-	unresolved=0
+inConclusion	proved	kits=-	unresolved=0
+link	proved	kits=-	unresolved=0
+netOnly	proved under assumptions	kits=NetKit	unresolved=0
+both	proved under assumptions	kits=NetKit,StoreKit	unresolved=0
+viaHelper	proved under assumptions	kits=NetKit	unresolved=0
+mixed	proved under assumptions	kits=NetKit	unresolved=0
+mixed	proved	kits=-	unresolved=0
+testedKit	tested only	kits=NetKit	unresolved=0
+fakeKit	proved under assumptions	kits=-	unresolved=1
+byAssum	proved under assumptions	kits=-	unresolved=1
+byField	proved under assumptions	kits=-	unresolved=1
+byBinder	proved under assumptions	kits=-	unresolved=1
+byPredicate	proved under assumptions	kits=-	unresolved=1
