@@ -1369,7 +1369,9 @@ what the statement assumes when it bounds the environment by `Faults.spec`
 alone, as `f.le K.Faults.spec = true →` does. A hypothesis that uses anything
 else of the kit (`K.Faults.none`, a constructor or `{ K.Faults.spec with …
 }`, a field condition such as `f.loss = false`, another definition of its
-namespace, also through a helper) may assume more, so the spec reads
+namespace, also through a helper, or passed to one: `Under K.Faults.none p`
+with `def Under b p := ∀ f, f.le b = true → p` is read as the helper's body
+with `K.Faults.none` in place) may assume more, so the spec reads
 `proved under assumptions (unresolved: kit K beyond its Faults.spec (…))`
 and no exclusions are claimed. Fields read inside an inductive predicate's
 constructors (an environment relation, `f.loss = true → …`) define what the
@@ -1437,7 +1439,9 @@ too. A spec that only assumes the function does not count.
 **Stale blocks.** A host commits generated code, so a block can go stale when
 a spec changes. `leanto gen ... --proofs ... --check` writes nothing and exits
 1 when a block already in `--out` differs from the one generated now (it
-prints the first differing line); `leanto contract ... --check contract.json`
+prints the first differing line), and when a committed file still has a block
+that would no longer be generated (the file is now written without one, or is
+no longer written at all, as `.leanto-files` lists); `leanto contract ... --check contract.json`
 does the same for a committed JSON file. Run either in CI.
 
 **Explored models (`--records`).** `leanto explore <Module> <model> [bounds]
@@ -1467,7 +1471,11 @@ such as `spec stepFn`, a property predicate), never into a `@[leanto]`
 function's body, so a model of `step` is not attached to the `apply` that
 `step` calls. That is every mention, not only the step field, and a function
 reached only through a `partial` helper is not seen. `leanto explore --check
-<file|dir>...` fails when a record is stale. Commit the records next to the
+<file|dir>...` fails when a record is stale. In a directory, JSON that does not
+say it is a record (`"kind": "leanto-explore-record"`) is skipped, but a `.json`
+file that is not JSON, or a record that does not decode, is reported and fails
+`--check`; `--record` writes beside the target and renames, so an interrupted
+run leaves the old record or none. Commit the records next to the
 generated code if CI runs `--check`; they change whenever a source they name
 does (tests/contract/records.sh is the worked example).
 
