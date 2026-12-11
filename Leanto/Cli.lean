@@ -117,6 +117,11 @@ initialize rootRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
 imported environment and one lowering per `traits`. -/
 initialize batchRef : IO.Ref Bool ← IO.mkRef false
 initialize envCache : IO.Ref (Option (Name × Environment)) ← IO.mkRef none
+/-- The environment `contractsFor` imports (the module and its `--proofs`
+modules), kept for the jobs of one batch: an imported environment is never
+freed, so one import per `--proofs` job would add 1.6 GB each (the batch
+process was killed, exit 137). Keyed by the module list it imported. -/
+initialize proofsEnvCache : IO.Ref (Option (Array Name × Environment)) ← IO.mkRef none
 initialize lowerCache : IO.Ref (Array ((Name × Bool) × Array Leanto.IR.Module × Array String)) ← IO.mkRef #[]
 
 /-- The `@[leanto_cost_lint "<reason>"]` opt-outs of the module most
@@ -298,7 +303,14 @@ unsafe def contractsFor (mod : Name) (mods : Array Leanto.IR.Module) (o : GenOpt
   let proofMods ← o.proofs.toArray.flatMapM (expandModule (root?.getD "."))
   -- (importing clears it again, so a second import in one process needs it set)
   enableInitializersExecution
-  let env ← importModules ((#[mod] ++ proofMods).map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+  let want := #[mod] ++ proofMods
+  let env ← match ← proofsEnvCache.get with
+    | some (ms, env) => if ms == want then pure env else
+        importModules (want.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+    | none => do
+        let env ← importModules (want.map ({ module := · })) {} (trustLevel := trustLevel) (loadExts := true)
+        if ← batchRef.get then proofsEnvCache.set (some (want, env))
+        pure env
   let fns : Std.HashSet Name := mods.foldl (init := {}) fun s m =>
     m.fns.foldl (fun s f => if f.exported then s.insert f.name else s) s
   let (a, refined) ← runCore env do
