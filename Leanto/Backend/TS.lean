@@ -19,6 +19,8 @@ open Lean (Name)
 open Leanto.IR
 open Leanto.Backend.Common (sanitize declIdent typeVar fieldId typeIdents)
 
+-- (compiled in here, which lake does not track: a change to the runtime file
+-- needs a change to this file to rebuild the backend, as in Java.lean)
 def runtimeSource : String := include_str "../../runtime/ts/runtime.ts"
 
 /-- The runtime without its API JSON helpers (the text before the marker

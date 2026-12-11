@@ -2273,13 +2273,17 @@ module Leanto
       exp_raw.negative? ? "#{sign}#{left}.#{right}e#{exp_raw}" : "#{sign}#{left}.#{right}"
     end
 
-    # `describe`, naming an `ApiFloat` as Lean writes its number (the canonical
-    # `describe` above is unchanged in a canonical runtime).
+    # `describe`, naming a number `api_parse_json` read as Lean writes it: an
+    # `ApiFloat` by its literal, an `Integer` by its exact digits (the
+    # canonical `describe` names it through a double, `1.2345678901234568e+22`
+    # for `12345678901234567890123`). The canonical `describe` above is
+    # unchanged in a canonical runtime.
     class << self
       alias_method :canonical_describe, :describe
 
       def describe(j)
         return "the number #{api_number_text(j.text)}" if j.is_a?(ApiFloat)
+        return "the number #{api_number_text(j.to_s)}" if j.is_a?(Integer)
 
         canonical_describe(j)
       end
@@ -2294,7 +2298,13 @@ module Leanto
     # Float's range, so those are decided from the exponent: infinite, or zero.
     def api_number(text)
       whole = api_whole(text)
-      return whole unless whole.nil?
+      if !whole.nil?
+        # a whole zero whose Lean text is not "0" (`0e-11` is `0.e-1`) keeps
+        # its literal on an ApiFloat, as a non-whole number does
+        return whole unless whole.zero? && api_number_text(text) != "0"
+
+        return ApiFloat.new(text, text.start_with?("-") ? -0.0 : 0.0)
+      end
 
       m = API_NUMBER.match(text)
       # the power of ten of the first non-zero digit (a non-whole number has one)
@@ -2450,6 +2460,9 @@ module Leanto
     def api_int(j, path, what, lo, hi)
       case j
       when ApiFloat
+        n = api_whole(j.text)
+        return n if !n.nil? && n.between?(lo, hi)
+
         raise DecodeError.new(path, "expected #{what}, got a number")
       when Integer
         return j if j.between?(lo, hi)
@@ -2496,6 +2509,22 @@ module Leanto
           out = {}
           j.keys.sort.each { |k| out[k] = v.decode_value(j[k], key_path(path, k)) }
           out.freeze
+        }
+      )
+    end
+
+    # `α × β` in the API encoding, over the API codecs: a number is refused
+    # as Lean's pair decoder refuses it (`an array of 2 elements`, where the
+    # canonical codec says `a pair (an array of 2 elements)`), in Lean's
+    # number text. Every other shape goes to the canonical codec.
+    def api_prod_codec(a, b)
+      c = prod_codec(a, b)
+      Codec.shallow(
+        ->(v) { c.encode_value(v) },
+        lambda { |j, path|
+          fail_decode(path, "an array of 2 elements", j) if j.is_a?(ApiFloat) || j.is_a?(Integer) || j.is_a?(Float)
+
+          c.decode_value(j, path)
         }
       )
     end

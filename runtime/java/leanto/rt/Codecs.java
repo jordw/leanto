@@ -730,6 +730,140 @@ public static <T> T apiDecodeField(Map<String, JsonValue> o, String path, String
   return decodeField(o, path, key, c);
 }
 
+/** {@code describe} for the API decoders: a number is named as Lean writes it,
+ * every other value as the canonical {@code describe} names it. Used only
+ * through the API codecs below and {@code apiDecodeObject}/{@code apiDecodeEnum}/
+ * {@code apiDecodeTag}; the canonical {@code describe} is unchanged. */
+private static String apiDescribe(JsonValue j) {
+  if (j instanceof JsonValue.Num(String text)) return "the number " + apiNumberText(text);
+  return describe(j);
+}
+
+private static DecodeError apiExpected(String path, String what, JsonValue j) {
+  return new DecodeError(path, "expected " + what + ", got " + apiDescribe(j));
+}
+
+/**
+ * {@code c} with a number refused in Lean's words: wherever the canonical
+ * codec's error would name the number as JS writes it, the API codec names
+ * it as Lean writes it. {@code what} is what the API decoder expects there.
+ * Every non-number goes to {@code c} unchanged.
+ */
+private static <T> Codec<T> apiWrap(Codec<T> c, String what) {
+  return new Codec<T>() {
+    @Override public void encodeInto(T v, StringBuilder out) { c.encodeInto(v, out); }
+    @Override public T decodeValue(JsonValue j, String path) {
+      if (j instanceof JsonValue.Num) throw apiExpected(path, what, j);
+      return c.decodeValue(j, path);
+    }
+    @Override public boolean nullable() { return c.nullable(); }
+  };
+}
+
+/** {@code Nat} in the API encoding: a string of digits. */
+public static final Codec<BigInteger> API_NAT = apiWrap(NAT, "a Nat as a string of decimal digits");
+
+/** {@code Int} in the API encoding: a string of digits. */
+public static final Codec<BigInteger> API_INT = apiWrap(INT, "an Int as a string of decimal digits");
+
+/** A {@code UInt} width the API number codecs do not cover, in the API encoding. */
+public static Codec<Long> apiUintString(int bits) {
+  return apiWrap(uint(bits), "a UInt" + bits + " as a string of decimal digits");
+}
+
+/** An {@code Int} width in the API encoding. */
+public static Codec<Long> apiSint(int bits) {
+  return apiWrap(sint(bits), "an Int" + bits + " as a string of decimal digits");
+}
+
+/** {@code Bool} in the API encoding. */
+public static final Codec<Boolean> API_BOOL = apiWrap(BOOL, "a boolean");
+
+/** {@code String} in the API encoding. */
+public static final Codec<String> API_STRING = apiWrap(STRING, "a string");
+
+/** {@code Char} in the API encoding. */
+public static final Codec<Integer> API_CHAR = apiWrap(CHAR, "a string of one character");
+
+/** {@code Float} in the API encoding. */
+public static final Codec<Double> API_FLOAT =
+    apiWrap(FLOAT, "a Float (its IEEE-754 bits as \"0x\" and 16 hex digits)");
+
+/** {@code Fin} in the API encoding. */
+public static Codec<BigInteger> apiFin(String bound) {
+  return apiWrap(fin(bound), "a Nat as a string of decimal digits");
+}
+
+/** {@code List α} / {@code Array α} in the API encoding, over {@code a}'s API codec. */
+public static <A> Codec<List<A>> apiList(Codec<A> a) {
+  return apiWrap(list(a), "an array");
+}
+
+/** {@code Vector α n} in the API encoding, over {@code a}'s API codec. */
+public static <A> Codec<List<A>> apiVector(Codec<A> a, long n) {
+  return apiWrap(vector(a, n), "an array");
+}
+
+/**
+ * {@code Option α} in the API encoding, over {@code a}'s API codec: a number
+ * for a non-nullable {@code a} goes to {@code a} (named as {@code a} names
+ * it, Lean's option decoder's too); for a nullable {@code a} it is refused
+ * as Lean's does.
+ */
+public static <A> Codec<Optional<A>> apiOption(Codec<A> a) {
+  if (a.nullable()) return apiWrap(option(a), "an object {\"some\": ...}");
+  return option(a);
+}
+
+/** {@code Except ε α} in the API encoding, over the API codecs. */
+public static <E, A> Codec<Result<E, A>> apiExcept(Codec<E> e, Codec<A> a) {
+  return apiWrap(except(e, a), "an object {\"ok\": ...} or {\"error\": ...}");
+}
+
+/** {@code α × β} in the API encoding, over the API codecs. */
+public static <A, B> Codec<Pair<A, B>> apiProd(Codec<A> a, Codec<B> b) {
+  return apiWrap(prod(a, b), "an array of 2 elements");
+}
+
+/** {@code Std.HashMap} over non-string keys in the API encoding. */
+public static <K, V> Codec<Map<K, V>> apiMap(Codec<K> k, Codec<V> v) {
+  return apiWrap(map(k, v), "an array");
+}
+
+/** {@code Std.HashSet} in the API encoding. */
+public static <K> Codec<Map<K, Unit>> apiSet(Codec<K> k) {
+  return apiWrap(set(k), "an array");
+}
+
+/** {@code Std.TreeMap} in the API encoding. */
+public static <K, V> Codec<TreeMap<K, V>> apiTreeMap(String kind, Codec<K> k, Codec<V> v) {
+  return apiWrap(treeMap(kind, k, v), "an array");
+}
+
+/** {@code Std.TreeSet} in the API encoding. */
+public static <K> Codec<TreeMap<K, Unit>> apiTreeSet(String kind, Codec<K> k) {
+  return apiWrap(treeSet(kind, k), "an array");
+}
+
+/** {@code decodeObject} in the API encoding: a number is refused in Lean's words. */
+public static Map<String, JsonValue> apiDecodeObject(JsonValue j, String path, String what) {
+  if (j instanceof JsonValue.Num) throw apiExpected(path, what, j);
+  return decodeObject(j, path, what);
+}
+
+/** {@code decodeEnum} in the API encoding: a number is refused in Lean's words. */
+public static int apiDecodeEnum(JsonValue j, String path, String type, String... tags) {
+  if (j instanceof JsonValue.Num) throw apiExpected(path, constructors(type, tags), j);
+  return decodeEnum(j, path, type, tags);
+}
+
+/** {@code decodeTag} in the API encoding: a number tag is refused in Lean's words. */
+public static int apiDecodeTag(Map<String, JsonValue> o, String path, String type, String... tags) {
+  JsonValue t = o.get("tag");
+  if (t instanceof JsonValue.Num) throw apiExpected(path, constructors(type, tags), t).within(".tag");
+  return decodeTag(o, path, type, tags);
+}
+
 /**
  * {@code text} decoded with the API codec {@code c}, by the API parser (a repeated key keeps its
  * last value). Its errors are the canonical ones.

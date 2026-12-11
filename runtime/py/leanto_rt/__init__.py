@@ -3597,6 +3597,53 @@ class ApiNumber(float):
 _API_NUMBER = re.compile(r"(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?")
 
 
+class _ApiInt(int):
+    """An integer literal with its text: `api_parse_json`'s `parse_int`, so
+    a plain integer (`12345678901234567890123`) keeps the digits its `int`
+    value would print exactly but `_describe` would name through a double
+    (`1.2345678901234568e+22`). An `int` in every other respect."""
+
+    text: str
+
+    def __new__(cls, text: str) -> _ApiInt:  # noqa: PYI034
+        if type(text) is str:
+            return int.__new__(cls, text)
+        return cast(_ApiInt, int.__new__(int, text))  # `int(_ApiInt)` is a plain int, not a literal carrier
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+def _add_small(digits: str, delta: int) -> str:
+    """The decimal string `digits` (no sign, no leading zeros) plus the small
+    `delta` (either sign), as a decimal string: an exponent too long for
+    `int()` (over Python's 4300-digit limit) is adjusted by a text length."""
+    out = list(digits)
+    if delta >= 0:
+        carry = delta
+        i = len(out) - 1
+        while carry and i >= 0:
+            total = int(out[i]) + carry % 10
+            carry = carry // 10 + total // 10
+            out[i] = str(total % 10)
+            i -= 1
+        while carry:
+            out.insert(0, str(carry % 10))
+            carry //= 10
+        return "".join(out)
+    borrow = -delta
+    i = len(out) - 1
+    while borrow and i >= 0:
+        total = int(out[i]) - borrow % 10
+        borrow //= 10
+        if total < 0:
+            total += 10
+            borrow += 1
+        out[i] = str(total % 10)
+        i -= 1
+    return "".join(out).lstrip("0") or "0"
+
+
 def _api_number_text(text: str) -> str:
     """A JSON number's literal as Lean writes it: `Lean.JsonNumber` printing
     of the mantissa `M` and exponent `e` (the value is `M / 10^e`): with `d`
@@ -3613,13 +3660,32 @@ def _api_number_text(text: str) -> str:
     if zero:
         digits = "0"
     sign = "-" if m.group(1) == "-" and not zero else ""
-    exp_digits = (m.group(4) or "0").lstrip("+")
-    e = len(frac) - int(exp_digits)
+    exp_text = m.group(4) or "0"
+    exp_neg = exp_text.startswith("-")
+    exp_digits = exp_text.lstrip("+-").lstrip("0") or "0"
+    d = len(digits)
+    if len(exp_digits) > 18:
+        # the exponent's magnitude is past every text length (and past
+        # Python's int-string limit, which `int()` here would raise as a raw
+        # ValueError): the comparisons are settled, and a negative exponent's
+        # printed digits are the exponent's own, adjusted by a text length
+        if not exp_neg:
+            return text  # a positive exponent past the parser's cap never arrives
+        p = d + 9
+        if p >= d:
+            left, rem = "0", digits
+        else:
+            left, rem = digits[: d - p], digits[d - p :]
+        right = rem.rjust(p, "0").rstrip("0")
+        return f"{sign}{left}.{right}e-{_add_small(exp_digits, len(frac) - 9 - d)}"
+    exp10 = int(exp_digits)
+    if exp_neg:
+        exp10 = -exp10
+    e = len(frac) - exp10
     if e < 0:
         return sign + digits + "0" * (-e)
     if e == 0:
         return sign + digits
-    d = len(digits)
     exp_raw = 9 + d - e
     exp = min(0, exp_raw)
     p = d + 9 if exp_raw < 0 else e
@@ -3631,6 +3697,24 @@ def _api_number_text(text: str) -> str:
         return sign + left
     right = rem.rjust(p, "0").rstrip("0")
     return f"{sign}{left}.{right}" + (f"e{exp}" if exp else "")
+
+
+def _api_describe(j: object) -> str:
+    """`_describe` in an API runtime: a number `api_parse_json` read keeps
+    its literal, named as Lean writes it. Every other value is named as the
+    canonical `_describe` names it. `_describe` is rebound to this below
+    (the canonical `_fail` looks it up at call time), so a number reaching
+    any API decoder's error -- a structure's, a string field's, a list's --
+    is Lean's text, while a canonical runtime (no API section) is unchanged."""
+    if isinstance(j, ApiNumber):
+        return "the number " + _api_number_text(j.text)
+    if isinstance(j, _ApiInt):
+        return "the number " + _api_number_text(j.text)
+    return _canonical_describe(j)
+
+
+_canonical_describe = _describe
+_describe = _api_describe
 
 
 def _api_whole(text: str) -> int | None:
@@ -3759,7 +3843,7 @@ def api_parse_json(text: str | bytes) -> object:
     try:
         if raised:
             sys.set_int_max_str_digits(len(text) + 10)
-        j = json.loads(text, parse_constant=_no_constant, parse_float=ApiNumber)
+        j = json.loads(text, parse_constant=_no_constant, parse_float=ApiNumber, parse_int=_ApiInt)
     finally:
         if raised:
             sys.set_int_max_str_digits(old)
@@ -3800,7 +3884,7 @@ def _api_int(j: object, path: str, what: str, lo: int, hi: int) -> int:
         raise DecodeError(path, f"expected {what}, got a number")
     if isinstance(j, int) and not isinstance(j, bool):
         if lo <= j <= hi:
-            return j
+            return int(j)  # a plain int, not the literal-carrying `_ApiInt`
         raise DecodeError(path, f"expected {what}, got a number")
     _fail(path, what, j)
 
@@ -3863,6 +3947,21 @@ def api_object_codec[V](v: Codec[V]) -> Codec[Mapping[str, V]]:
         return PMap(out)
 
     return Codec(enc, dec)
+
+
+def api_prod_codec[A, B](a: Codec[A], b: Codec[B]) -> Codec[tuple[A, B]]:
+    """`α × β` in the API encoding, over the API codecs: a number is refused
+    as Lean's pair decoder refuses it (`an array of 2 elements`, where the
+    canonical codec says `a pair (an array of 2 elements)`), in Lean's
+    number text. Every other shape goes to the canonical codec."""
+    c = prod_codec(a, b)
+
+    def dec(j: object, path: str) -> tuple[A, B]:
+        if isinstance(j, ApiNumber | _ApiInt):
+            _fail(path, "an array of 2 elements", j)
+        return c.decoder(j, path)
+
+    return Codec(c.encoder, dec)
 
 
 def api_decode_field[T](

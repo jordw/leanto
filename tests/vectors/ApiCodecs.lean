@@ -108,6 +108,24 @@ def decodeCases : List Json :=
    decCase (α := Dict) "dict" "{\"m\":1e-400}",
    decCase (α := Dict) "dict" "{\"m\":-0.5}",
    decCase (α := Dict) "dict" "{\"m\":1.5e300}",
+   -- a big integer and a zero with a negative exponent, named as Lean writes
+   -- them (`0e-11` is `0.e-1`), in the object codec, in a structure, and in
+   -- its leaf fields (a string, a Nat), not as JS writes the double
+   decCase (α := Dict) "dict" "{\"m\":12345678901234567890123}",
+   decCase (α := Dict) "dict" "{\"m\":0e-11}",
+   decCase (α := Bytes) "bytes" "1e-400",
+   decCase (α := Bytes) "bytes" "12345678901234567890123",
+   decCase (α := Stock) "stock" "{\"sku\":12345678901234567890123,\"qty\":1,\"total\":0,\"wide\":0,\"big\":\"0\",\"tags\":{},\"byId\":[],\"levels\":[],\"lvl\":\"low\"}",
+   decCase (α := Stock) "stock" "{\"sku\":0e-11,\"qty\":1,\"total\":0,\"wide\":0,\"big\":\"0\",\"tags\":{},\"byId\":[],\"levels\":[],\"lvl\":\"low\"}",
+   decCase (α := Stock) "stock" "{\"sku\":\"s\",\"qty\":1,\"total\":0,\"wide\":0,\"big\":12345678901234567890123,\"tags\":{},\"byId\":[],\"levels\":[],\"lvl\":\"low\"}",
+   decCase (α := Stock) "stock" "{\"sku\":\"s\",\"qty\":1,\"total\":0,\"wide\":0,\"big\":\"0\",\"tags\":{},\"byId\":[],\"levels\":[],\"lvl\":0e-11}",
+   decCase (α := Event) "event" "{\"tag\":12345678901234567890123}",
+   decCase (α := Mixed) "mixed" "{\"pair\":0e-11,\"res\":{\"ok\":0},\"opt\":null,\"units\":null,\"list\":[]}",
+   decCase (α := Mixed) "mixed" "{\"pair\":[0,0],\"res\":{\"ok\":0},\"opt\":null,\"units\":null,\"list\":12345678901234567890123}",
+   -- an exponent of 5000 digits: Lean prints it exactly (the exponent in
+   -- `0.0000000001e-…` is the number itself minus 10, digit for digit)
+   decCase (α := Dict) "dict"
+     ("{\"m\":1e-" ++ String.ofList (List.replicate 5000 '9') ++ "}"),
    -- the first bad entry is the first in Lean's key order, not in the text's
    decCase (α := Dict) "dict" "{\"m\":{\"b\":256,\"a\":256}}",
    -- an exponent of more than 100000 is refused by Lean's parser, with the

@@ -87,17 +87,38 @@ partial def codecOf (t : Ty) : CM String := do
   if let some c ← apiCodecOf? t then return c
   codecOfCanon t
 
-/-- The API encoding's codec of `t` (docs/proposals/api-json.md), where it
-differs from the canonical one; `none` where the codec is the canonical one
-(and in canonical mode). Containers are the canonical codecs over these. -/
+/-- The API encoding's codec of `t` (docs/proposals/api-json.md): the API
+leaves and containers, which refuse a number in Lean's words where the
+canonical codec names it as JS writes it (or, for an `ApiNumber`, as an
+object); `none` where the codec is the canonical one (and in canonical
+mode). Containers are the canonical codecs over these where only their
+elements differ, their API versions where their own shape error names a
+number. -/
 partial def apiCodecOf? (t : Ty) : CM (Option String) := do
   unless (← read).api do return none
   match t with
-  | .uint b => return if [8, 16, 32].contains b then some s!"rt.apiUint{b}Codec" else none
+  | .nat => return some "rt.apiNatCodec"
+  | .int => return some "rt.apiIntCodec"
+  | .uint b => return if [8, 16, 32].contains b then some s!"rt.apiUint{b}Codec" else some s!"rt.apiUintStringCodec({b})"
+  | .sint b => return some s!"rt.apiSintCodec({b})"
   | .bounded false => return some "rt.apiN53Codec"
   | .bounded true => return some "rt.apiI53Codec"
+  | .bool => return some "rt.apiBoolCodec"
+  | .float => return some "rt.apiFloatCodec"
+  | .string => return some "rt.apiStringCodec"
+  | .char => return some "rt.apiCharCodec"
+  | .list t | .array t => return some s!"rt.apiListCodec({← codecOf t})"
+  | .option t =>
+    if t.nullable then return some s!"rt.apiBoxedOptionCodec({← codecOf t})"
+    else return some s!"rt.apiOptionCodec({← codecOf t})"
+  | .except e a => return some s!"rt.apiExceptCodec({← codecOf e}, {← codecOf a})"
+  | .prod a b => return some s!"rt.apiProdCodec({← codecOf a}, {← codecOf b})"
   | .map .string .unit => return none
   | .map .string v => return some s!"rt.apiObjectCodec({← codecOf v})"
+  | .map k .unit => return some s!"rt.apiSetCodec({← codecOf k})"
+  | .map k v => return some s!"rt.apiMapCodec({← codecOf k}, {← codecOf v})"
+  | .tmap k .unit => return some s!"rt.apiTreeSetCodec({← codecOf k})"
+  | .tmap k v => return some s!"rt.apiTreeMapCodec({← codecOf k}, {← codecOf v})"
   | _ => return none
 
 /-- The canonical codec of `t` (`codecOf` in canonical mode). -/
@@ -134,29 +155,53 @@ end
 /-- The TS expression of the codec of `t`, checking what `r` refines
 (`Fin`'s bound, `Vector`'s size) when it decodes. -/
 partial def codecOfR (r : Refine) (t : Ty) : CM String := do
+  let api := (← read).api
   match r, t with
   | .plain, t => codecOfT t
-  | .fin n, _ => return s!"rt.finCodec({n}n)"
-  | .vector n e, .array t => return s!"rt.vectorCodec({← codecOfR e t}, {n})"
+  | .fin n, _ => return if api then s!"rt.apiFinCodec({n}n)" else s!"rt.finCodec({n}n)"
+  | .vector n e, .array t => do
+    let inner ← codecOfR e t
+    return if api then s!"rt.apiVectorCodec({inner}, {n})" else s!"rt.vectorCodec({inner}, {n})"
   | r, t => codecOfT t (match r with | .args rs => rs | _ => [])
 where
   /-- `t`'s codec, its type arguments refined by `rs`. -/
   codecOfT (t : Ty) (rs : List Refine := []) : CM String := do
+    let api := (← read).api
     let sub (i : Nat) (t : Ty) : CM String := codecOfR (rs.getD i .plain) t
     -- a string-keyed map is an object in the API encoding (a set is not)
     if let .map .string v := t then
-      if (← read).api && !(v matches .unit) then return s!"rt.apiObjectCodec({← sub 1 v})"
+      if api && !(v matches .unit) then return s!"rt.apiObjectCodec({← sub 1 v})"
     match t with
-    | .list t | .array t => return s!"rt.listCodec({← sub 0 t})"
-    | .option t =>
-      if t.nullable then return s!"rt.boxedOptionCodec({← sub 0 t})"
-      return s!"rt.optionCodec({← sub 0 t})"
-    | .except e a => return s!"rt.exceptCodec({← sub 0 e}, {← sub 1 a})"
-    | .prod a b => return s!"rt.prodCodec({← sub 0 a}, {← sub 1 b})"
-    | .map k .unit => return s!"rt.setCodec({← sub 0 k})"
-    | .map k v => return s!"rt.mapCodec({← sub 0 k}, {← sub 1 v})"
-    | .tmap k .unit => return s!"rt.treeSetCodec({← sub 0 k})"
-    | .tmap k v => return s!"rt.treeMapCodec({← sub 0 k}, {← sub 1 v})"
+    | .list t | .array t => do
+      let inner ← sub 0 t
+      return if api then s!"rt.apiListCodec({inner})" else s!"rt.listCodec({inner})"
+    | .option t => do
+      let inner ← sub 0 t
+      if t.nullable then
+        return if api then s!"rt.apiBoxedOptionCodec({inner})" else s!"rt.boxedOptionCodec({inner})"
+      return if api then s!"rt.apiOptionCodec({inner})" else s!"rt.optionCodec({inner})"
+    | .except e a => do
+      let ce ← sub 0 e
+      let ca ← sub 1 a
+      return if api then s!"rt.apiExceptCodec({ce}, {ca})" else s!"rt.exceptCodec({ce}, {ca})"
+    | .prod a b => do
+      let ca ← sub 0 a
+      let cb ← sub 1 b
+      return if api then s!"rt.apiProdCodec({ca}, {cb})" else s!"rt.prodCodec({ca}, {cb})"
+    | .map k .unit => do
+      let inner ← sub 0 k
+      return if api then s!"rt.apiSetCodec({inner})" else s!"rt.setCodec({inner})"
+    | .map k v => do
+      let ck ← sub 0 k
+      let cv ← sub 1 v
+      return if api then s!"rt.apiMapCodec({ck}, {cv})" else s!"rt.mapCodec({ck}, {cv})"
+    | .tmap k .unit => do
+      let inner ← sub 0 k
+      return if api then s!"rt.apiTreeSetCodec({inner})" else s!"rt.treeSetCodec({inner})"
+    | .tmap k v => do
+      let ck ← sub 0 k
+      let cv ← sub 1 v
+      return if api then s!"rt.apiTreeMapCodec({ck}, {cv})" else s!"rt.treeMapCodec({ck}, {cv})"
     | .named n as@(_ :: _) =>
       return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf t
@@ -229,7 +274,8 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
   | .struct _ _ fs =>
     let enc ← fs.mapM encField
     let dec ← fs.mapM decField
-    let decObj := s!"const o = rt.decodeObject(j, path, {jsonString s!"{Leanto.withArticle name} (an object)"});"
+    let decObjFn := if (← read).api then "rt.apiDecodeObject" else "rt.decodeObject"
+    let decObj := s!"const o = {decObjFn}(j, path, {jsonString s!"{Leanto.withArticle name} (an object)"});"
     let encBody := if nests d then s!"rt.inCodec ? ({obj enc}) : rt.encodeOutermost({self}, v)" else s!"({obj enc})"
     -- the invariants (`Fin`/`Vector` bounds are in the field codecs) on the built value
     let chk ← checkLines d.name "" (ind ++ "  ")
@@ -245,8 +291,9 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
       s!"{ind}*decodeSteps(j, path) \{\n{ind}  {decObj}\n" ++ ret decS ++ s!"{ind}},\n"
   | .enum _ cs ts =>
     -- the values are Lean's constructor names (`TS.ctorStr`), as in JSON
+    let decEnumFn := if (← read).api then "rt.apiDecodeEnum" else "rt.decodeEnum"
     return s!"{ind}encode: (v) => v,\n" ++
-      s!"{ind}decode: (j, path = \"$\") => rt.decodeEnum(j, path, {jsonString name}, [{", ".intercalate (cs.map (jsonString ∘ enumTag cs ts))}]),\n"
+      s!"{ind}decode: (j, path = \"$\") => {decEnumFn}(j, path, {jsonString name}, [{", ".intercalate (cs.map (jsonString ∘ enumTag cs ts))}]),\n"
   | .union _ _ cs =>
     let tags := ", ".intercalate (cs.map (jsonString ·.jsonTag))
     let encSwitch (guard : String) (fld : Field → CM String) : CM String := do
@@ -254,6 +301,7 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
         return s!"{ind}    case {jsonString c.jsonTag}: return {obj (s!"tag: {jsonString c.jsonTag}" :: (← c.fields.mapM fld))};\n"
       return s!"\{\n{guard}{ind}  switch (v.tag) \{\n{String.join encs}{ind}  }\n{ind}},\n"
     let decSwitch (guard : String) (fld : Field → CM String) : CM String := do
+      let api := (← read).api
       let decs ← cs.mapM fun c => do
         let chk ← checkLines d.name c.name (ind ++ "      ")
         if chk.isEmpty then
@@ -261,8 +309,8 @@ def members (d : TypeDecl) (name : String) (ind : String) (self : String) : CM S
         return s!"{ind}    case {jsonString c.jsonTag}: \{\n" ++
           s!"{ind}      const v = {obj (s!"tag: {jsonString c.jsonTag} as const" :: (← c.fields.mapM fld))};\n" ++
           String.join chk ++ s!"{ind}      return v;\n{ind}    }\n"
-      return s!"\{\n{guard}{ind}  const o = rt.decodeObject(j, path, {jsonString s!"{Leanto.withArticle name} (an object with a \"tag\")"});\n" ++
-        s!"{ind}  switch (rt.decodeTag(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
+      return s!"\{\n{guard}{ind}  const o = rt.{if api then "apiDecodeObject" else "decodeObject"}(j, path, {jsonString s!"{Leanto.withArticle name} (an object with a \"tag\")"});\n" ++
+        s!"{ind}  switch (rt.{if api then "apiDecodeTag" else "decodeTag"}(o, path, {jsonString name}, [{tags}])) \{\n{String.join decs}{ind}  }\n{ind}},\n"
     let guardEnc := if nests d then s!"{ind}  if (!rt.inCodec) return rt.encodeOutermost({self}, v);\n" else ""
     let plain := s!"{ind}encode: (v): rt.Json => {← encSwitch guardEnc encField}" ++
       s!"{ind}decode: (j, path = \"$\") => {← decSwitch guardDec decField}"

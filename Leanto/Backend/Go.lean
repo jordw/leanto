@@ -1551,10 +1551,25 @@ ones. -/
 partial def codecOf (vars : List (String × String)) (t : Ty) : PM String := do
   if (← read).api then
     match t with
-    | .uint b => if [8, 16, 32].contains b then return s!"{← rtName s!"ApiUint{b}Codec"}()"
+    | .nat => return s!"{← rtName "ApiNatCodec"}()"
+    | .int => return s!"{← rtName "ApiIntCodec"}()"
+    | .uint b => if [8, 16, 32].contains b then return s!"{← rtName s!"ApiUint{b}Codec"}()" else return s!"{← rtName s!"ApiUint{b}Codec"}()"
+    | .sint b => return s!"{← rtName s!"ApiSint{b}Codec"}()"
     | .bounded false => return s!"{← rtName "ApiN53Codec"}()"
     | .bounded true => return s!"{← rtName "ApiI53Codec"}()"
+    | .bool => return s!"{← rtName "ApiBoolCodec"}()"
+    | .float => return s!"{← rtName "ApiFloatCodec"}()"
+    | .string => return s!"{← rtName "ApiStringCodec"}()"
+    | .char => return s!"{← rtName "ApiCharCodec"}()"
+    | .list t | .array t => return s!"{← rtName "ApiListCodec"}({← codecOf vars t})"
+    | .option t => return s!"{← rtName "ApiOptionCodec"}({← codecOf vars t})"
+    | .except e a => return s!"{← rtName "ApiExceptCodec"}({← codecOf vars e}, {← codecOf vars a})"
+    | .prod a b => return s!"{← rtName "ApiProdCodec"}({← codecOf vars a}, {← codecOf vars b})"
     | .map .string v => if !(v matches .unit) then return s!"{← rtName "ApiObjectCodec"}({← codecOf vars v})"
+    | .map k .unit => return s!"{← rtName "ApiSetCodec"}({← codecOf vars k})"
+    | .map k v => return s!"{← rtName "ApiMapCodec"}({← codecOf vars k}, {← codecOf vars v})"
+    | .tmap k .unit => return s!"{← rtName "ApiTreeSetCodec"}({← codecOf vars k})"
+    | .tmap k v => return s!"{← rtName "ApiTreeMapCodec"}({← codecOf vars k}, {← codecOf vars v})"
     | _ => pure ()
   codecOfCanon vars t
 
@@ -1590,25 +1605,59 @@ end
 /-- The codec of `t`, checking what `r` refines (`Fin`'s bound, `Vector`'s
 size) when it decodes. -/
 partial def codecOfR (vars : List (String × String)) (r : Refine) (t : Ty) : PM String := do
+  let api := (← read).api
   match r, t with
   | .plain, t => codecOf vars t
-  | .fin n, _ => return s!"{← rtName "FinCodec"}({strLit (toString n)})"
-  | .vector n e, .array t => return s!"{← rtName "VectorCodec"}({← codecOfR vars e t}, {min n 9223372036854775807})"
+  | .fin n, _ => do
+    let fn ← rtName (if api then "ApiFinCodec" else "FinCodec")
+    return s!"{fn}({strLit (toString n)})"
+  | .vector n e, .array t => do
+    let inner ← codecOfR vars e t
+    let fn ← rtName (if api then "ApiVectorCodec" else "VectorCodec")
+    return s!"{fn}({inner}, {min n 9223372036854775807})"
   | r, t =>
     let rs := match r with | .args rs => rs | _ => []
     let sub (i : Nat) (t : Ty) : PM String := codecOfR vars (rs.getD i .plain) t
     -- a string-keyed map is an object in the API encoding (a set is not)
     if let .map .string v := t then
-      if (← read).api && !(v matches .unit) then return s!"{← rtName "ApiObjectCodec"}({← sub 1 v})"
+      if api && !(v matches .unit) then return s!"{← rtName "ApiObjectCodec"}({← sub 1 v})"
     match t with
-    | .list t | .array t => return s!"{← rtName "ListCodec"}({← sub 0 t})"
-    | .option t => return s!"{← rtName "OptionCodec"}({← sub 0 t})"
-    | .except e a => return s!"{← rtName "ExceptCodec"}({← sub 0 e}, {← sub 1 a})"
-    | .prod a b => return s!"{← rtName "ProdCodec"}({← sub 0 a}, {← sub 1 b})"
-    | .map k .unit => return s!"{← rtName "SetCodec"}({← sub 0 k})"
-    | .map k v => return s!"{← rtName "MapCodec"}({← sub 0 k}, {← sub 1 v})"
-    | .tmap k .unit => return s!"{← rtName "TreeSetCodec"}({← sub 0 k})"
-    | .tmap k v => return s!"{← rtName "TreeMapCodec"}({← sub 0 k}, {← sub 1 v})"
+    | .list t | .array t => do
+      let inner ← sub 0 t
+      let fn ← rtName (if api then "ApiListCodec" else "ListCodec")
+      return s!"{fn}({inner})"
+    | .option t => do
+      let inner ← sub 0 t
+      let fn ← rtName (if api then "ApiOptionCodec" else "OptionCodec")
+      return s!"{fn}({inner})"
+    | .except e a => do
+      let ce ← sub 0 e
+      let ca ← sub 1 a
+      let fn ← rtName (if api then "ApiExceptCodec" else "ExceptCodec")
+      return s!"{fn}({ce}, {ca})"
+    | .prod a b => do
+      let ca ← sub 0 a
+      let cb ← sub 1 b
+      let fn ← rtName (if api then "ApiProdCodec" else "ProdCodec")
+      return s!"{fn}({ca}, {cb})"
+    | .map k .unit => do
+      let inner ← sub 0 k
+      let fn ← rtName (if api then "ApiSetCodec" else "SetCodec")
+      return s!"{fn}({inner})"
+    | .map k v => do
+      let ck ← sub 0 k
+      let cv ← sub 1 v
+      let fn ← rtName (if api then "ApiMapCodec" else "MapCodec")
+      return s!"{fn}({ck}, {cv})"
+    | .tmap k .unit => do
+      let inner ← sub 0 k
+      let fn ← rtName (if api then "ApiTreeSetCodec" else "TreeSetCodec")
+      return s!"{fn}({inner})"
+    | .tmap k v => do
+      let ck ← sub 0 k
+      let cv ← sub 1 v
+      let fn ← rtName (if api then "ApiTreeMapCodec" else "TreeMapCodec")
+      return s!"{fn}({ck}, {cv})"
     | .named n as@(_ :: _) =>
       return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf vars t
@@ -1629,7 +1678,7 @@ def codecDecl (d : TypeDecl) : PM String := do
   let jsonT ← rtName "JSON"
   let pathT ← rtName "Path"
   let jsonKey ← rtName "JSONKey"
-  let decodeObject ← rtName "DecodeObject"
+  let decodeObject ← rtName (if ctx.api then "ApiDecodeObject" else "DecodeObject")
   let decodeField ← rtName (if ctx.api then "ApiDecodeField" else "DecodeField")
   let comma := "*out = append(*out, ',')"
   let key (f : Field) : String := strLit f.jsonKey
@@ -1666,7 +1715,7 @@ def codecDecl (d : TypeDecl) : PM String := do
       let consts ← cs.mapM (ctorOf n)
       let tags := ", ".intercalate (cs.map (strLit ∘ enumTag cs ts))
       pure ([s!"{← rtName "JSONEnum"}(out, v.String(), {strLit tsName}, {tags})"],
-        [s!"return []{name}\{{", ".intercalate consts}}[{← rtName "DecodeEnum"}(j, path, {strLit tsName}, {tags})]"])
+        [s!"return []{name}\{{", ".intercalate consts}}[{← rtName (if ctx.api then "ApiDecodeEnum" else "DecodeEnum")}(j, path, {strLit tsName}, {tags})]"])
     | .union n _ cs =>
       let tag ← rtName "JSONTag"
       let arms ← cs.mapM fun c => do
@@ -1678,7 +1727,7 @@ def codecDecl (d : TypeDecl) : PM String := do
       let tags := ", ".intercalate (cs.map (strLit ·.jsonTag))
       let build (c : Ctor) : PM String := do
         return s!"{← ctorOf n c.name}{tps}\{{← decFields c.fields}}"
-      let call := s!"{← rtName "DecodeTag"}(o, path, {strLit tsName}, {tags})"
+      let call := s!"{← rtName (if ctx.api then "ApiDecodeTag" else "DecodeTag")}(o, path, {strLit tsName}, {tags})"
       let dec ← match cs with
         | [c] => pure (call :: (← checked c.name (← build c)))
         | _ => do

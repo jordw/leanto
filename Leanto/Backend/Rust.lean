@@ -31,6 +31,8 @@ namespace Leanto.Backend.Rust
 open Lean (Name)
 open Leanto.IR
 
+-- (compiled in here, which lake does not track: a change to the runtime file
+-- needs a change to this file to rebuild the backend, as in Java.lean)
 def runtimeSource : String := include_str "../../runtime/rs/rt.rs"
 
 /-- The runtime without its API JSON helpers (the text before the marker
@@ -2834,10 +2836,25 @@ are the canonical ones. -/
 partial def codecOf (vars : List (String × String)) (direct : Bool) (t : Ty) : PM String := do
   if (← read).api then
     match t with
-    | .uint b => if [8, 16, 32].contains b then return s!"crate::rt::api_uint{b}_codec()"
+    | .nat => return "crate::rt::api_nat_codec()"
+    | .int => return "crate::rt::api_int_codec()"
+    | .uint b => if [8, 16, 32].contains b then return s!"crate::rt::api_uint{b}_codec()" else return s!"crate::rt::api_uint{b}_codec()"
+    | .sint b => return s!"crate::rt::api_sint{b}_codec()"
     | .bounded false => return "crate::rt::api_n53_codec()"
     | .bounded true => return "crate::rt::api_i53_codec()"
+    | .bool => return "crate::rt::api_bool_codec()"
+    | .float => return "crate::rt::api_float_codec()"
+    | .string => return "crate::rt::api_string_codec()"
+    | .char => return "crate::rt::api_char_codec()"
+    | .list t | .array t => return s!"crate::rt::api_list_codec({← codecOf vars false t})"
+    | .option t => return s!"crate::rt::api_option_codec({← codecOf vars false t})"
+    | .except e a => return s!"crate::rt::api_except_codec({← codecOf vars false e}, {← codecOf vars false a})"
+    | .prod a b => return s!"crate::rt::api_prod_codec({← codecOf vars false a}, {← codecOf vars false b})"
     | .map .string v => if !(v matches .unit) then return s!"crate::rt::api_object_codec({← codecOf vars false v})"
+    | .map k .unit => return s!"crate::rt::api_set_codec({← codecOf vars false k})"
+    | .map k v => return s!"crate::rt::api_map_codec({← codecOf vars false k}, {← codecOf vars false v})"
+    | .tmap k .unit => return s!"crate::rt::api_tree_set_codec({← codecOf vars false k})"
+    | .tmap k v => return s!"crate::rt::api_tree_map_codec({← codecOf vars false k}, {← codecOf vars false v})"
     | _ => pure ()
   codecOfCanon vars direct t
 
@@ -2876,23 +2893,53 @@ size) when it decodes. -/
 partial def codecOfR (vars : List (String × String)) (direct : Bool) (r : Refine) (t : Ty) : PM String := do
   match r, t with
   | .plain, t => codecOf vars direct t
-  | .fin n, _ => return s!"crate::rt::fin_codec({strLit (toString n)})"
-  | .vector n e, .array t => return s!"crate::rt::vector_codec({← codecOfR vars false e t}, {min n 9223372036854775807})"
+  | .fin n, _ => do
+    let f := if (← read).api then "api_fin_codec" else "fin_codec"
+    return s!"crate::rt::{f}({strLit (toString n)})"
+  | .vector n e, .array t => do
+    let inner ← codecOfR vars false e t
+    let f := if (← read).api then "api_vector_codec" else "vector_codec"
+    return s!"crate::rt::{f}({inner}, {min n 9223372036854775807})"
   | r, t =>
     let rs := match r with | .args rs => rs | _ => []
     let sub (i : Nat) (t : Ty) : PM String := codecOfR vars false (rs.getD i .plain) t
     -- a string-keyed map is an object in the API encoding (a set is not)
     if let .map .string v := t then
       if (← read).api && !(v matches .unit) then return s!"crate::rt::api_object_codec({← sub 1 v})"
+    let api := (← read).api
     match t with
-    | .list t | .array t => return s!"crate::rt::list_codec({← sub 0 t})"
-    | .option t => return s!"crate::rt::option_codec({← sub 0 t})"
-    | .except e a => return s!"crate::rt::except_codec({← sub 0 e}, {← sub 1 a})"
-    | .prod a b => return s!"crate::rt::prod_codec({← sub 0 a}, {← sub 1 b})"
-    | .map k .unit => return s!"crate::rt::set_codec({← sub 0 k})"
-    | .map k v => return s!"crate::rt::map_codec({← sub 0 k}, {← sub 1 v})"
-    | .tmap k .unit => return s!"crate::rt::tree_set_codec({← sub 0 k})"
-    | .tmap k v => return s!"crate::rt::tree_map_codec({← sub 0 k}, {← sub 1 v})"
+    | .list t | .array t => do
+      let f := if api then "api_list_codec" else "list_codec"
+      return s!"crate::rt::{f}({← sub 0 t})"
+    | .option t => do
+      let f := if api then "api_option_codec" else "option_codec"
+      return s!"crate::rt::{f}({← sub 0 t})"
+    | .except e a => do
+      let f := if api then "api_except_codec" else "except_codec"
+      let ce ← sub 0 e
+      let ca ← sub 1 a
+      return s!"crate::rt::{f}({ce}, {ca})"
+    | .prod a b => do
+      let f := if api then "api_prod_codec" else "prod_codec"
+      let ca ← sub 0 a
+      let cb ← sub 1 b
+      return s!"crate::rt::{f}({ca}, {cb})"
+    | .map k .unit => do
+      let f := if api then "api_set_codec" else "set_codec"
+      return s!"crate::rt::{f}({← sub 0 k})"
+    | .map k v => do
+      let f := if api then "api_map_codec" else "map_codec"
+      let ck ← sub 0 k
+      let cv ← sub 1 v
+      return s!"crate::rt::{f}({ck}, {cv})"
+    | .tmap k .unit => do
+      let f := if api then "api_tree_set_codec" else "tree_set_codec"
+      return s!"crate::rt::{f}({← sub 0 k})"
+    | .tmap k v => do
+      let f := if api then "api_tree_map_codec" else "tree_map_codec"
+      let ck ← sub 0 k
+      let cv ← sub 1 v
+      return s!"crate::rt::{f}({ck}, {cv})"
     | .named n as@(_ :: _) =>
       return s!"{← codecRef n}({", ".intercalate (← as.zipIdx.mapM fun (a, i) => sub i a)})"
     | t => codecOf vars direct t
@@ -2909,6 +2956,9 @@ partial def mentionsVar (v : String) (key : Bool) : Ty → Bool
 
 def codecDecl (d : TypeDecl) : PM String := do
   let ctx ← read
+  let decObjF := if ctx.api then "api_decode_object" else "decode_object"
+  let decEnumF := if ctx.api then "api_decode_enum" else "decode_enum"
+  let decTagF := if ctx.api then "api_decode_tag" else "decode_tag"
   let some sym := ctx.symbols[d.name]? | return ""
   let rustName := sym.ident
   -- errors name the type as the TypeScript codecs do
@@ -2978,20 +3028,20 @@ def codecDecl (d : TypeDecl) : PM String := do
         if items.isEmpty then s!"{rustName} \{}" else s!"{rustName} \{ {", ".intercalate items} }"
       let dec := match checked with
         | some body =>
-          let obj := if fs.isEmpty then s!"crate::rt::decode_object(j, path, {what})?;\n"
-            else s!"let o = crate::rt::decode_object(j, path, {what})?;\n"
+          let obj := if fs.isEmpty then s!"crate::rt::{decObjF}(j, path, {what})?;\n"
+            else s!"let o = crate::rt::{decObjF}(j, path, {what})?;\n"
           obj ++ s!"Ok(\{\n{ind 1 body}\n})"
         | none =>
         if fs.isEmpty then
-          s!"crate::rt::decode_object(j, path, {what})?;\nOk({rustName} \{})"
+          s!"crate::rt::{decObjF}(j, path, {what})?;\nOk({rustName} \{})"
         else
-          s!"let o = crate::rt::decode_object(j, path, {what})?;\nOk({rustName} \{\n{ind 1 (",\n".intercalate fields)},\n})"
+          s!"let o = crate::rt::{decObjF}(j, path, {what})?;\nOk({rustName} \{\n{ind 1 (",\n".intercalate fields)},\n})"
       pure (enc, dec)
     | .enum _ cs ts =>
       let arms := cs.map fun c => s!"{rustName}::{ctorName c} => {strLit (enumTag cs ts c)},"
       let enc := s!"crate::rt::json_str(out, match v \{\n{ind 1 ("\n".intercalate arms)}\n});"
       let tags := ", ".intercalate (cs.map (strLit ∘ enumTag cs ts))
-      let call := s!"crate::rt::decode_enum(j, path, {strLit tsName}, &[{tags}])?"
+      let call := s!"crate::rt::{decEnumF}(j, path, {strLit tsName}, &[{tags}])?"
       let dec := match cs with
         | [c] => s!"{call};\nOk({rustName}::{ctorName c})"
         | _ =>
@@ -3023,13 +3073,13 @@ def codecDecl (d : TypeDecl) : PM String := do
         if c.fields.isEmpty then return s!"{rustName}::{ctorName c.name}"
         let fields ← c.fields.mapM (decField c.name)
         return s!"{rustName}::{ctorName c.name} \{\n{ind 1 (",\n".intercalate fields)},\n}"
-      let call := s!"crate::rt::decode_tag(o, path, {strLit tsName}, &[{tags}])?"
+      let call := s!"crate::rt::{decTagF}(o, path, {strLit tsName}, &[{tags}])?"
       let dec ← match cs with
-        | [c] => pure s!"let o = crate::rt::decode_object(j, path, {what})?;\n{call};\nOk({← build c})"
+        | [c] => pure s!"let o = crate::rt::{decObjF}(j, path, {what})?;\n{call};\nOk({← build c})"
         | _ => do
           let darms ← cs.zipIdx.mapM fun (c, i) => do
             return s!"{if i + 1 == cs.length then "_" else toString i} => {← build c},"
-          pure s!"let o = crate::rt::decode_object(j, path, {what})?;\nOk(match {call} \{\n{ind 1 ("\n".intercalate darms)}\n})"
+          pure s!"let o = crate::rt::{decObjF}(j, path, {what})?;\nOk(match {call} \{\n{ind 1 ("\n".intercalate darms)}\n})"
       pure (enc, dec)
   let doc := if ctx.api then s!"/// API JSON codec of `{rustName}` (Lean `{d.name}`, docs/proposals/api-json.md).\n"
     else s!"/// JSON codec of `{rustName}` (Lean `{d.name}`, docs/design.md §3.5).\n"

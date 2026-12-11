@@ -1778,3 +1778,168 @@ func ApiDecodeField[T any](o JSONObject, path *Path, key string, c Codec[T]) T {
 	}
 	return DecodeField(o, path, key, c)
 }
+
+// apiDescribe is describe for the API decoders: a number is named as Lean
+// writes it, every other value as the canonical describe names it. It is
+// used only through the API codecs below and ApiDecodeObject/ApiDecodeEnum/
+// ApiDecodeTag; the canonical describe is unchanged.
+func apiDescribe(j JSON) string {
+	if n, ok := j.(JSONNumber); ok {
+		return "the number " + apiNumberText(string(n))
+	}
+	return describe(j)
+}
+
+func apiExpected(path *Path, what string, j JSON) {
+	decodeFail(path, "expected "+what+", got "+apiDescribe(j))
+}
+
+// apiWrapCodec is c with a number refused in Lean's words: wherever the
+// canonical codec's error would name the number as JS writes it, the API
+// codec names it as Lean writes it. what is what the API decoder expects
+// there. Every non-number goes to c unchanged.
+func apiWrapCodec[T any](c Codec[T], what string) Codec[T] {
+	return Codec[T]{
+		Enc: c.Enc,
+		Dec: func(j JSON, path *Path) T {
+			if _, ok := j.(JSONNumber); ok {
+				apiExpected(path, what, j)
+			}
+			return c.Dec(j, path)
+		},
+		Nullable: c.Nullable,
+	}
+}
+
+// ApiNatCodec is NatCodec in the API encoding: a string of digits.
+func ApiNatCodec() Codec[Nat] {
+	return apiWrapCodec(NatCodec(), "a Nat as a string of decimal digits")
+}
+
+// ApiIntCodec is IntCodec in the API encoding: a string of digits.
+func ApiIntCodec() Codec[Int] {
+	return apiWrapCodec(IntCodec(), "an Int as a string of decimal digits")
+}
+
+// ApiUint64Codec is Uint64Codec in the API encoding: a string of digits.
+func ApiUint64Codec() Codec[uint64] {
+	return apiWrapCodec(Uint64Codec(), "a UInt64 as a string of decimal digits")
+}
+
+// ApiSint8Codec is Sint8Codec in the API encoding.
+func ApiSint8Codec() Codec[int8] {
+	return apiWrapCodec(Sint8Codec(), "an Int8 as a string of decimal digits")
+}
+
+// ApiSint16Codec is Sint16Codec in the API encoding.
+func ApiSint16Codec() Codec[int16] {
+	return apiWrapCodec(Sint16Codec(), "an Int16 as a string of decimal digits")
+}
+
+// ApiSint32Codec is Sint32Codec in the API encoding.
+func ApiSint32Codec() Codec[int32] {
+	return apiWrapCodec(Sint32Codec(), "an Int32 as a string of decimal digits")
+}
+
+// ApiSint64Codec is Sint64Codec in the API encoding.
+func ApiSint64Codec() Codec[int64] {
+	return apiWrapCodec(Sint64Codec(), "an Int64 as a string of decimal digits")
+}
+
+// ApiBoolCodec is BoolCodec in the API encoding.
+func ApiBoolCodec() Codec[bool] { return apiWrapCodec(BoolCodec(), "a boolean") }
+
+// ApiStringCodec is StringCodec in the API encoding.
+func ApiStringCodec() Codec[string] { return apiWrapCodec(StringCodec(), "a string") }
+
+// ApiCharCodec is CharCodec in the API encoding.
+func ApiCharCodec() Codec[rune] {
+	return apiWrapCodec(CharCodec(), "a string of one character")
+}
+
+// ApiFloatCodec is FloatCodec in the API encoding.
+func ApiFloatCodec() Codec[float64] {
+	return apiWrapCodec(FloatCodec(), `a Float (its IEEE-754 bits as "0x" and 16 hex digits)`)
+}
+
+// ApiFinCodec is FinCodec in the API encoding.
+func ApiFinCodec(bound string) Codec[Nat] {
+	return apiWrapCodec(FinCodec(bound), "a Nat as a string of decimal digits")
+}
+
+// ApiListCodec is ListCodec in the API encoding, over a's API codec.
+func ApiListCodec[A any](a Codec[A]) Codec[[]A] {
+	return apiWrapCodec(ListCodec(a), "an array")
+}
+
+// ApiVectorCodec is VectorCodec in the API encoding, over a's API codec.
+func ApiVectorCodec[A any](a Codec[A], n int) Codec[[]A] {
+	return apiWrapCodec(VectorCodec(a, n), "an array")
+}
+
+// ApiOptionCodec is OptionCodec in the API encoding, over a's API codec: a
+// number for a non-nullable a goes to a (named as a names it, Lean's option
+// decoder's too); for a nullable a it is refused as Lean's does.
+func ApiOptionCodec[A any](a Codec[A]) Codec[Option[A]] {
+	if a.Nullable {
+		return apiWrapCodec(OptionCodec(a), `an object {"some": ...}`)
+	}
+	return OptionCodec(a)
+}
+
+// ApiExceptCodec is ExceptCodec in the API encoding, over the API codecs.
+func ApiExceptCodec[E, A any](e Codec[E], a Codec[A]) Codec[Except[E, A]] {
+	return apiWrapCodec(ExceptCodec(e, a), `an object {"ok": ...} or {"error": ...}`)
+}
+
+// ApiProdCodec is ProdCodec in the API encoding, over the API codecs.
+func ApiProdCodec[A, B any](a Codec[A], b Codec[B]) Codec[Pair[A, B]] {
+	return apiWrapCodec(ProdCodec(a, b), "an array of 2 elements")
+}
+
+// ApiMapCodec is MapCodec in the API encoding, over the API codecs.
+func ApiMapCodec[K comparable, V any](k Codec[K], v Codec[V]) Codec[HashMap[K, V]] {
+	return apiWrapCodec(MapCodec(k, v), "an array")
+}
+
+// ApiSetCodec is SetCodec in the API encoding, over a's API codec.
+func ApiSetCodec[K comparable](k Codec[K]) Codec[HashMap[K, Unit]] {
+	return apiWrapCodec(SetCodec(k), "an array")
+}
+
+// ApiTreeMapCodec is TreeMapCodec in the API encoding, over the API codecs.
+func ApiTreeMapCodec[K any, V any](k Codec[K], v Codec[V]) Codec[TreeMap[K, V]] {
+	return apiWrapCodec(TreeMapCodec(k, v), "an array")
+}
+
+// ApiTreeSetCodec is TreeSetCodec in the API encoding, over a's API codec.
+func ApiTreeSetCodec[K any](k Codec[K]) Codec[TreeMap[K, Unit]] {
+	return apiWrapCodec(TreeSetCodec(k), "an array")
+}
+
+// ApiDecodeObject is DecodeObject in the API encoding: a number is refused
+// in Lean's words, every other non-object as canonical.
+func ApiDecodeObject(j JSON, path *Path, what string) JSONObject {
+	if _, ok := j.(JSONNumber); ok {
+		apiExpected(path, what, j)
+	}
+	return DecodeObject(j, path, what)
+}
+
+// ApiDecodeEnum is DecodeEnum in the API encoding: a number is refused in
+// Lean's words.
+func ApiDecodeEnum(j JSON, path *Path, typ string, tags ...string) int {
+	if _, ok := j.(JSONNumber); ok {
+		apiExpected(path, constructors(typ, tags), j)
+	}
+	return DecodeEnum(j, path, typ, tags...)
+}
+
+// ApiDecodeTag is DecodeTag in the API encoding: a number tag is refused in
+// Lean's words.
+func ApiDecodeTag(o JSONObject, path *Path, typ string, tags ...string) int {
+	if _, ok := o["tag"].(JSONNumber); ok {
+		apiExpected(path.Key("tag"), constructors(typ, tags), o["tag"])
+	}
+	return DecodeTag(o, path, typ, tags...)
+}

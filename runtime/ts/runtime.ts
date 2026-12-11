@@ -2949,9 +2949,10 @@ export function ckFloat(v: unknown, p: string, f = ""): void {
 
 // @api-json: the API JSON helpers (docs/proposals/api-json.md). Written only by
 // `--json api`: the canonical runtime is the text before this marker line.
-/** A JSON number whose literal is not a whole number although its double
-is one (`4.0000000000000000000000001` and `1e-400` read as 4 and 0): only
-`parseApiJson` makes one. The API integer codecs reject it, as Lean does. */
+/** A JSON number whose literal Lean writes differently from its double
+(`4.0000000000000000000000001` and `1e-400` read as 4 and 0,
+`12345678901234567890123` as `1.2345678901234568e+22`): only `parseApiJson`
+makes one. The API integer codecs decide it on its text. */
 /** A JSON number's literal as Lean writes it: `Lean.JsonNumber` printing of
 the mantissa `M` and exponent `e` (the value is `M / 10^e`): with `d` the
 mantissa's digits, `exp = 9 + d - e` (clamped at 0 from below); the digits
@@ -2967,6 +2968,7 @@ function apiNumberText(text: string): string {
   if (zero) digits = "0";
   const sign = m[1] === "-" && !zero ? "-" : "";
   const e = BigInt(frac.length) - BigInt((m[4] ?? "0").replace(/^\+/, ""));
+  if (e < -1000000n) return text; // a positive exponent past the parser's cap never arrives
   if (e < 0n) return sign + digits + "0".repeat(Number(-e));
   if (e === 0n) return sign + digits;
   const d = BigInt(digits.length);
@@ -3113,10 +3115,11 @@ function apiText(text: string): string {
 }
 
 /** `JSON.parse` for the API decoders (`*ApiCodec.decode`): each number is
-its value, except a literal that is not a whole number although its double
-is one, which is an `ApiNumber`. A repeated key keeps its last value, as
-`JSON.parse` does. Throws where the engine does not give number literals
-(refusing rather than deciding a number without its text). */
+its value, except a literal whose Lean text is not its double's (`4.0000000000000000000000001`,
+`1e-400`, `12345678901234567890123` and `0e-11` read as 4, 0, `1.2345678901234568e+22`
+and 0), which is an `ApiNumber` keeping its literal. A repeated key keeps
+its last value, as `JSON.parse` does. Throws where the engine does not give
+number literals (refusing rather than deciding a number without its text). */
 export function parseApiJson(text: string): unknown {
   if (!hasApiSource()) {
     throw new Error("API JSON needs JSON.parse's source text (Node 21 or later): refusing to decode numbers without their literals");
@@ -3124,7 +3127,7 @@ export function parseApiJson(text: string): unknown {
   return (JSON.parse as unknown as SourceParse)(apiText(text), (_k, v, c) => {
     const src = c?.source;
     if (typeof v !== "number" || src === undefined) return v;
-    return wholeLiteral(src) || !Number.isInteger(v) ? v : new ApiNumber(src, v);
+    return apiNumberText(src) === apiNumberText(String(v)) ? v : new ApiNumber(src, v);
   });
 }
 
@@ -3136,7 +3139,12 @@ function apiInt(j: unknown, path: string, what: string, lo: number, hi: number):
     if (Number.isInteger(j) && j >= lo && j <= hi) return j + 0;
     throw new DecodeError(path, `expected ${what}, got a number`);
   }
-  if (j instanceof ApiNumber) throw new DecodeError(path, `expected ${what}, got a number`);
+  if (j instanceof ApiNumber) {
+    // whole and in range on its text (its double is exact there: every
+    // integer below 2^53 is)
+    if (wholeLiteral(j.text) && Number.isInteger(j.value) && j.value >= lo && j.value <= hi) return j.value + 0;
+    throw new DecodeError(path, `expected ${what}, got a number`);
+  }
   return fail(path, what, j);
 }
 
@@ -3265,4 +3273,241 @@ function makeApiObjectCodec<V>(v: Codec<V>): Codec<HashMap<string, V>> {
     },
   };
   return c;
+}
+
+/** Whether `j` is a JSON number as the API decoders read it: a literal an
+`ApiNumber` keeps, or a host's own number. */
+function isApiNumber(j: unknown): boolean {
+  return typeof j === "number" || j instanceof ApiNumber;
+}
+
+/** `describe` for the API decoders, in this API-only section (the canonical
+`describe` above is unchanged, and a canonical runtime never writes this):
+a number is named as Lean writes it (`12345678901234567890123`, not its
+double's `1.2345678901234568e+22`; `0e-11` is `0.e-1`), every other value
+as the canonical `describe` names it. */
+function apiDescribe(j: unknown): string {
+  if (j instanceof ApiNumber) return `the number ${apiNumberText(j.text)}`;
+  if (typeof j === "number") return `the number ${apiNumberText(String(j))}`;
+  return describe(j);
+}
+
+function apiFail(path: string, what: string, j: unknown): never {
+  throw new DecodeError(path, `expected ${what}, got ${apiDescribe(j)}`);
+}
+
+/** `c` with a number refused in Lean's words: wherever the canonical codec's
+own error would name the number as JS writes it (or, for an `ApiNumber`, as
+"an object"), the API codec names it as Lean writes it. `what` is what the
+API decoder expects there. Every non-number goes to `c` unchanged. */
+function apiWrapCodec<T>(c: Codec<T>, what: string): Codec<T> {
+  return {
+    encode: (v) => c.encode(v),
+    decode: (j, path = "$") => isApiNumber(j) ? apiFail(path, what, j) : c.decode(j, path),
+    ...(c.nullable ? { nullable: true as const } : {}),
+    ...(c.encodeSteps ? { encodeSteps: (v: T) => c.encodeSteps!(v) } : {}),
+    ...(c.decodeSteps
+      ? {
+          *decodeSteps(j: unknown, path: string) {
+            if (isApiNumber(j)) return apiFail(path, what, j);
+            return yield* c.decodeSteps!(j, path);
+          },
+        }
+      : {}),
+  };
+}
+
+/** `Nat` in the API encoding: a string of digits, as canonical. */
+export const apiNatCodec: Codec<bigint> = /* @__PURE__ */ apiWrapCodec(natCodec, "a Nat as a string of decimal digits");
+
+/** `Int` in the API encoding: a string of digits, as canonical. */
+export const apiIntCodec: Codec<bigint> = /* @__PURE__ */ apiWrapCodec(intCodec, "an Int as a string of decimal digits");
+
+/** `UInt64` and the other widths the API number codecs do not cover, as
+canonical (a string of digits). */
+export function apiUintStringCodec(bits: number): Codec<bigint> {
+  return apiWrapCodec(uintCodec(bits), `a UInt${bits} as a string of decimal digits`);
+}
+
+/** `Int8`…`Int64` and the other widths, as canonical (a string of digits). */
+export function apiSintCodec(bits: number): Codec<bigint> {
+  return apiWrapCodec(sintCodec(bits), `an Int${bits} as a string of decimal digits`);
+}
+
+/** `Bool` in the API encoding, as canonical. */
+export const apiBoolCodec: Codec<boolean> = /* @__PURE__ */ apiWrapCodec(boolCodec, "a boolean");
+
+/** `String` in the API encoding, as canonical. */
+export const apiStringCodec: Codec<string> = /* @__PURE__ */ apiWrapCodec(stringCodec, "a string");
+
+/** `Char` in the API encoding, as canonical. */
+export const apiCharCodec: Codec<string> = /* @__PURE__ */ apiWrapCodec(charCodec, "a string of one character");
+
+/** `Float` in the API encoding, as canonical (its bits as a hex string). */
+export const apiFloatCodec: Codec<number> = /* @__PURE__ */ apiWrapCodec(floatCodec, 'a Float (its IEEE-754 bits as "0x" and 16 hex digits)');
+
+/** `Fin` in the API encoding, as canonical. */
+export function apiFinCodec(n: bigint): Codec<bigint> {
+  return apiWrapCodec(finCodec(n), "a Nat as a string of decimal digits");
+}
+
+const apiListCodecs = new WeakMap<object, object>();
+
+/** `List α` / `Array α` in the API encoding, over `a`'s API codec. */
+export function apiListCodec<A>(a: Codec<A>): Codec<readonly A[]> {
+  let c = apiListCodecs.get(a) as Codec<readonly A[]> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(listCodec(a), "an array");
+    apiListCodecs.set(a, c);
+  }
+  return c;
+}
+
+const apiVectorCodecs = new WeakMap<object, Map<number, object>>();
+
+/** `Vector α n` in the API encoding, over `a`'s API codec. */
+export function apiVectorCodec<A>(a: Codec<A>, n: number): Codec<readonly A[]> {
+  let byN = apiVectorCodecs.get(a);
+  if (byN === undefined) apiVectorCodecs.set(a, (byN = new Map()));
+  let c = byN.get(n) as Codec<readonly A[]> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(vectorCodec(a, n), "an array");
+    byN.set(n, c);
+  }
+  return c;
+}
+
+/** `Option α` in the API encoding for a non-nullable `α` (a nullable `α`
+takes `apiBoxedOptionCodec`): the canonical codec over `a`'s API codec
+names a number through `a`, as Lean's does. */
+export function apiOptionCodec<A>(a: Codec<A>): Codec<A | null> {
+  return optionCodec(a);
+}
+
+const apiBoxedOptionCodecs = new WeakMap<object, object>();
+
+/** `Option α` in the API encoding for a nullable `α` (boxed `some`). */
+export function apiBoxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
+  let c = apiBoxedOptionCodecs.get(a) as Codec<Some<A> | null> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(boxedOptionCodec(a), 'an object {"some": ...}');
+    apiBoxedOptionCodecs.set(a, c);
+  }
+  return c;
+}
+
+const apiExceptCodecs = new WeakMap<object, WeakMap<object, object>>();
+
+/** `Except ε α` in the API encoding, over the API codecs. */
+export function apiExceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>> {
+  let byA = apiExceptCodecs.get(e);
+  if (byA === undefined) apiExceptCodecs.set(e, (byA = new WeakMap()));
+  let c = byA.get(a) as Codec<Except<E, A>> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(exceptCodec(e, a), 'an object {"ok": ...} or {"error": ...}');
+    byA.set(a, c);
+  }
+  return c;
+}
+
+const apiProdCodecs = new WeakMap<object, WeakMap<object, object>>();
+
+/** `α × β` in the API encoding, over the API codecs. */
+export function apiProdCodec<A, B>(a: Codec<A>, b: Codec<B>): Codec<readonly [A, B]> {
+  let byB = apiProdCodecs.get(a);
+  if (byB === undefined) apiProdCodecs.set(a, (byB = new WeakMap()));
+  let c = byB.get(b) as Codec<readonly [A, B]> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(prodCodec(a, b), "an array of 2 elements");
+    byB.set(b, c);
+  }
+  return c;
+}
+
+const apiMapCodecs = new WeakMap<object, WeakMap<object, object>>();
+
+/** `Std.HashMap` over non-string keys in the API encoding (an array of
+pairs, as canonical). */
+export function apiMapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<HashMap<K, V>> {
+  let byV = apiMapCodecs.get(k);
+  if (byV === undefined) apiMapCodecs.set(k, (byV = new WeakMap()));
+  let c = byV.get(v) as Codec<HashMap<K, V>> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(mapCodec(k, v), "an array");
+    byV.set(v, c);
+  }
+  return c;
+}
+
+const apiSetCodecs = new WeakMap<object, object>();
+
+/** `Std.HashSet` in the API encoding (an array, as canonical). */
+export function apiSetCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
+  let c = apiSetCodecs.get(k) as Codec<HashMap<K, undefined>> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(setCodec(k), "an array");
+    apiSetCodecs.set(k, c);
+  }
+  return c;
+}
+
+const apiTreeMapCodecs = new WeakMap<object, WeakMap<object, object>>();
+
+/** `Std.TreeMap` in the API encoding (an array of pairs, as canonical). */
+export function apiTreeMapCodec<K, V>(k: Codec<K>, v: Codec<V>): Codec<TreeMap<K, V>> {
+  let byV = apiTreeMapCodecs.get(k);
+  if (byV === undefined) apiTreeMapCodecs.set(k, (byV = new WeakMap()));
+  let c = byV.get(v) as Codec<TreeMap<K, V>> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(treeMapCodec(k, v), "an array");
+    byV.set(v, c);
+  }
+  return c;
+}
+
+const apiTreeSetCodecs = new WeakMap<object, object>();
+
+/** `Std.TreeSet` in the API encoding (an array, as canonical). */
+export function apiTreeSetCodec<K>(k: Codec<K>): Codec<TreeMap<K, undefined>> {
+  let c = apiTreeSetCodecs.get(k) as Codec<TreeMap<K, undefined>> | undefined;
+  if (c === undefined) {
+    c = apiWrapCodec(treeSetCodec(k), "an array");
+    apiTreeSetCodecs.set(k, c);
+  }
+  return c;
+}
+
+/** `j` as a JSON object in the API encoding: a number is refused in Lean's
+words, every other non-object as the canonical `decodeObject` refuses it. */
+export function apiDecodeObject(
+  j: unknown,
+  path: string,
+  expected = "an object",
+): { readonly [key: string]: unknown } {
+  if (isApiNumber(j)) apiFail(path, expected, j);
+  return decodeObject(j, path, expected);
+}
+
+/** An enum value in the API encoding: a number is refused in Lean's words. */
+export function apiDecodeEnum<const T extends readonly string[]>(
+  j: unknown,
+  path: string,
+  type: string,
+  tags: T,
+): T[number] {
+  if (isApiNumber(j)) apiFail(path, `a constructor of ${type} (${tags.map((x) => JSON.stringify(x)).join(", ")})`, j);
+  return decodeEnum(j, path, type, tags);
+}
+
+/** The `"tag"` of a union value in the API encoding: a number tag is
+refused in Lean's words. */
+export function apiDecodeTag<const T extends readonly string[]>(
+  o: { readonly [key: string]: unknown },
+  path: string,
+  type: string,
+  tags: T,
+): T[number] {
+  const t = Object.hasOwn(o, "tag") ? o["tag"] : undefined;
+  if (isApiNumber(t)) apiFail(keyPath(path, "tag"), `a constructor of ${type} (${tags.map((x) => JSON.stringify(x)).join(", ")})`, t);
+  return decodeTag(o, path, type, tags);
 }
