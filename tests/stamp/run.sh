@@ -22,17 +22,17 @@ base="$(bin/stamp tree)"
 mkdir -p changes
 { echo x >> README.md; echo x >> CHANGELOG.md; echo x >> CONTRIBUTING.md; echo x >> docs/guide.md
   echo x >> docs/archive/findings-2026-11-27_2026-12-06.md
-  echo x > changes/zz-test.md; echo '<svg/>' > docs/logo.svg; echo x >> .verified; }
+  echo x >> proposals/crates-package.md; echo x > changes/zz-test.md; echo '<svg/>' > docs/logo.svg; echo x >> .verified; }
 commit "prose only"
 [ "$(bin/stamp tree)" = "$base" ] || fail "an edit to prose, the logo or .verified changed the hash"
 excl="$(bin/stamp excluded)"
-for f in README.md CHANGELOG.md docs/guide.md docs/archive/findings-2026-11-27_2026-12-06.md changes/zz-test.md docs/logo.svg; do
+for f in README.md CHANGELOG.md docs/guide.md docs/archive/findings-2026-11-27_2026-12-06.md proposals/crates-package.md changes/zz-test.md docs/logo.svg; do
   printf '%s\n' "$excl" | grep -qx "$f" || fail "$f is not in 'bin/stamp excluded'"
 done
 
 # everything a lane reads: the hash moves, each file on its own
 for f in docs/costs.md templates/agents.md Leanto/Lower.lean bin/test lakefile.toml tests/vectors/SHA256SUMS \
-         tests/lanes/build.sh docs/proposals/api-json.md; do
+         tests/lanes/build.sh docs/proposals/api-json.md proposals/Consent.lean; do
   [ -f "$f" ] || fail "$f does not exist (update this list)"
   printf '%s\n' "$excl" | grep -qx "$f" && fail "$f is in 'bin/stamp excluded' but lanes read it"
   echo x >> "$f"; commit "edit $f"

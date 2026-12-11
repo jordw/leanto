@@ -85,7 +85,7 @@ Commit it: `bin/test --stamp` refuses a dirty tree up front and commits
 prints the `git commit` command. Committing the stamp does not change the
 hash, since it is left out; nor does editing prose that no lane reads: the
 top-level documents (`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
-`SECURITY.md`, `AGENTS.md`, `CLAUDE.md`), `docs/*.md`, `docs/archive/*.md`, `changes/*.md` and
+`SECURITY.md`, `AGENTS.md`, `CLAUDE.md`), `docs/*.md`, `docs/archive/*.md`, `proposals/*.md` (the design notes; the `.lean` files there stay in the hash), `changes/*.md` and
 `docs/logo*.svg` (`bin/stamp excluded` lists them; `tests/stamp/run.sh`,
 run on every push, checks the rule). `docs/costs.md` stays in the hash
 (the checks in `tests/perf/` parse it), and so do `templates/` (`leanto
