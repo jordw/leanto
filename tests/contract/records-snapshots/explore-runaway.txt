@@ -1,0 +1,3 @@
+runaway: 1 properties
+  FAIL invariant atMostThree: violated (4 states, search cut short)
+record: REC/rec/runaway.json (1 source file(s), hash HASH)
