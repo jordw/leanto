@@ -35,17 +35,19 @@ STAMP=.verified
 # bin/test's default run: build first, then these (the longest first)
 REQUIRED="build fuzz rs apps init host java ts go py rb runtimes ir"
 
-# The prose no lane reads: the top-level documents, docs/*.md, docs/archive/*.md,
-# proposals/*.md (design notes; the Lean modules there stay in the hash), changelog
-# fragments, and the logo. A change to one of them is not a change to what
-# bin/test verified, so it keeps the stamp valid. Left IN the hash, on
-# purpose: docs/costs.md (tests/perf parse it), templates/ (`leanto init`
-# embeds it) and everything under tests/. The documents that machines parse
-# are checked on every push without a build (test.yml: bin/changelog,
-# bin/bump-version --check), so leaving them out of the hash loses nothing.
+# Only code is hashed. Everything else is prose no lane reads and stays out:
+# every *.md and *.svg, and the audit/ reports (*.md, *.txt), wherever they
+# are, so a document, a proposal, a changelog fragment or a logo never needs
+# a new stamp. Left IN the hash, on purpose: everything under tests/ (the
+# checks), templates/ (`leanto init` embeds them), runtime/ (its README.md
+# files ship in the packages) and docs/costs.md (tests/perf parse it).
+# The documents that machines parse are checked on every push without a
+# build (test.yml: bin/changelog, bin/bump-version --check), so leaving them
+# out of the hash loses nothing.
 excluded() {
   git ls-tree -r --name-only HEAD |
-    grep -E '^(README|CHANGELOG|CONTRIBUTING|SECURITY|AGENTS|CLAUDE)\.md$|^docs/[^/]+\.md$|^docs/archive/[^/]+\.md$|^proposals/[^/]+\.md$|^changes/[^/]+\.md$|^docs/logo[^/]*\.svg$' |
+    grep -E '\.(md|svg)$|^audit/.*\.(md|txt)$' |
+    grep -vE '^(tests|templates|runtime)/' |
     grep -v '^docs/costs\.md$' || true
 }
 

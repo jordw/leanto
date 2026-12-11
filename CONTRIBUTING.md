@@ -83,13 +83,13 @@ date, machine, wall    when, where (arch, cores), how long
 Commit it: `bin/test --stamp` refuses a dirty tree up front and commits
 `.verified` itself when the run passes; a plain `bin/test` writes it and
 prints the `git commit` command. Committing the stamp does not change the
-hash, since it is left out; nor does editing prose that no lane reads: the
-top-level documents (`README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
-`SECURITY.md`, `AGENTS.md`, `CLAUDE.md`), `docs/*.md`, `docs/archive/*.md`, `proposals/*.md` (the design notes; the `.lean` files there stay in the hash), `changes/*.md` and
-`docs/logo*.svg` (`bin/stamp excluded` lists them; `tests/stamp/run.sh`,
-run on every push, checks the rule). `docs/costs.md` stays in the hash
-(the checks in `tests/perf/` parse it), and so do `templates/` (`leanto
-init` embeds them) and everything under `tests/`. The prose that machines
+hash, since it is left out; nor does editing prose that no lane reads: every `*.md` and `*.svg`
+file (the top-level documents, `docs/`, `proposals/*.md`, `changes/`, the
+READMEs) and the `audit/` reports (`bin/stamp excluded` lists them;
+`tests/stamp/run.sh`, run on every push, checks the rule). Only code is
+hashed: `docs/costs.md` stays in (the checks in `tests/perf/` parse it), and
+so do `templates/` (`leanto init` embeds them), `runtime/` (its READMEs ship
+in the packages) and everything under `tests/`. The prose that machines
 read is checked on every push without a build: `bin/changelog` and
 `bin/bump-version --check`. Any other change moves the hash, including a
 merge or a rebase onto a moved `main`. So whoever lands a merge
