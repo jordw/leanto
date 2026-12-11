@@ -17,3 +17,5 @@ byPredicate	proved under assumptions	kits=-	unresolved=1
 strictNone	proved under assumptions	kits=-	unresolved=1
 strictField	proved under assumptions	kits=-	unresolved=1
 strictWith	proved under assumptions	kits=-	unresolved=1
+viaArg	proved under assumptions	kits=NetKit	unresolved=0
+viaArgNone	proved under assumptions	kits=-	unresolved=1

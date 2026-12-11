@@ -66,3 +66,9 @@ checked at the call: argument types only
 refined argument types (checked when a value is built or decoded, not at every call): `p`: Fixtures.Contract.Pos (pos : n > 0)
 specs: none
 translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
+== Fixtures.Contract.wide
+Contract:
+checked at the call: argument types only
+not checked at the call (Lean's signature requires it): `cells : List (Fin 4294967296 × Fin 4294967296 × Fin 4294967296 × Fin 4294967296 × Fin 4294967296 × Fin 4294967296 × Fin 4294967296 × Fin 4294967296)`
+specs: none
+translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
