@@ -38,6 +38,14 @@ predicate are searched only when it is reached from a hypothesis.
 
 * **Kit use**: a hypothesis-position constant that is `K.Faults` or inside
   its namespace (`K.Faults.spec`, `K.Faults.le`, a projection, `K.Faults.mk`).
+  The faults it excludes are read from `K.Faults.spec`, so they are only what
+  the statement assumes when it bounds the environment by `K.Faults.spec`
+  alone (`f.le K.Faults.spec = true →`). A hypothesis that uses anything else
+  of the kit (`K.Faults.none`, `K.Faults.mk` or `⟨…⟩`, `{ K.Faults.spec with
+  … }`, a field `f.loss = false`, another definition of its namespace) may
+  assume more than `Faults.spec` says: the kit is then **unresolved** (`… beyond
+  its Faults.spec`), never listed with exclusions it does not have. The kit's
+  own definitions are not unfolded (their content is what `excludedBy` reads).
 * **Unresolved** (no kit; the conservative tier): a hypothesis-position
   - constant whose name, or (for a structure) one of whose field names,
     contains one of `environmentWords`; or
@@ -80,6 +88,9 @@ structure Found where
   kits : Std.HashSet Name := {}
   /-- Hypotheses that look like environment assumptions and name no kit. -/
   unresolved : Std.HashSet String := {}
+  /-- Kits a hypothesis uses through something other than `K.Faults`,
+  `K.Faults.spec` and `K.Faults.le`, with what it used. -/
+  beyond : Std.HashSet (Name × String) := {}
   seen : Std.HashSet (Name × Bool) := {}
 
 /-- `K.Faults` if `c` is, or lies in the namespace of, a structure `K.Faults`
@@ -87,7 +98,7 @@ that has `K.Faults.spec` (a kit); `none` otherwise. -/
 def kitOf? (env : Environment) (c : Name) : Option Name := Id.run do
   let mut p := c
   while !p.isAnonymous do
-    if p.getString! == "Faults" && p.isStr then
+    if p.isStr && p.getString! == "Faults" then
       if isStructure env p && (env.find? (p ++ `spec)).isSome then return some p
     p := p.getPrefix
   return none
@@ -102,12 +113,16 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
     StateM Found Unit := do
   match e with
   | .const c _ =>
+    let kit? := kitOf? env c
     if hyp then
-      if let some k := kitOf? env c then
+      if let some k := kit? then
         modify fun s => { s with kits := s.kits.insert k }
+        unless c == k || c == k ++ `spec || c == k ++ `le do
+          modify fun s => { s with beyond := s.beyond.insert (k, s!"`{c}`") }
       else if !isCore env c && !isStructure env c.getPrefix && (looksLikeEnvironment c || fieldWords env c) then
         modify fun s => { s with unresolved := s.unresolved.insert s!"`{c}`" }
-    if unfold c && !(← get).seen.contains (c, hyp) then
+    -- a kit's own definitions are what `excludedBy` reads, not the statement's assumptions
+    if kit?.isNone && unfold c && !(← get).seen.contains (c, hyp) then
       modify fun s => { s with seen := s.seen.insert (c, hyp) }
       match env.find? c with
       | some (.defnInfo d) => scan env unfold d.value hyp []
@@ -132,7 +147,12 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
   | .letE n t v b _ =>
     scan env unfold t hyp ctx; scan env unfold v hyp ctx; scan env unfold b hyp ((n, predicate t) :: ctx)
   | .mdata _ b => scan env unfold b hyp ctx
-  | .proj _ _ b => scan env unfold b hyp ctx
+  | .proj s i b =>
+    if hyp then
+      if let some k := kitOf? env s then
+        let fld := (getStructureFields env s)[i]?.map toString |>.getD s!"#{i}"
+        modify fun st => { st with kits := st.kits.insert k, beyond := st.beyond.insert (k, s!"the field `{fld}`") }
+    scan env unfold b hyp ctx
   | _ => pure ()
 where
   /-- A variable of type `… → Prop` or `… → Type`: a predicate or a type family. -/
@@ -174,11 +194,17 @@ def assumptionsOf (unfold : Name → Bool) (e : Expr) : MetaM (Array KitUse × A
   let env ← getEnv
   let f := (scan env unfold e false []).run {} |>.2
   let mut kits := #[]
+  let mut unresolved := f.unresolved
   for k in f.kits.toArray.qsort (·.lt ·) do
-    let (excl, unk) ← excludedBy k
     let name := k.getPrefix.toString
+    let uses := f.beyond.toArray.filterMap (fun (k', u) => if k' == k then some u else none)
+    unless uses.isEmpty do
+      -- what it excludes is not `Faults.spec`'s: say that, and claim no exclusions
+      unresolved := unresolved.insert s!"kit `{name}` beyond its Faults.spec ({", ".intercalate (uses.qsort (· < ·)).toList})"
+      continue
+    let (excl, unk) ← excludedBy k
     -- a structure under a kit with fields it cannot evaluate says so, and is unresolved
     kits := kits.push { kit := name, excludes := excl, undetermined := unk }
-  return (kits, f.unresolved.toArray.qsort (· < ·))
+  return (kits, unresolved.toArray.qsort (· < ·))
 
 end Leanto.Contract.Kits

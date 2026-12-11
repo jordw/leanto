@@ -46,6 +46,12 @@ expect byAssum "proved under assumptions" - 1
 expect byField "proved under assumptions" - 1
 expect byBinder "proved under assumptions" - 1
 expect byPredicate "proved under assumptions" - 1
+# the environment bounded by more than Faults.spec: no exclusions claimed for the kit
+expect strictNone "proved under assumptions" - 1
+expect strictField "proved under assumptions" - 1
+expect strictWith "proved under assumptions" - 1
+grep -q 'kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec' "$k/Fixtures.ContractKits.md" \
+  || { echo "kits: a kit used beyond its Faults.spec is not named as such" >&2; exit 1; }
 # a function with a plain proved spec and a kit spec is proved, and lists both
 grep -A3 '^## `Fixtures.ContractKits.mixed`' "$k/Fixtures.ContractKits.md" | head -1 | grep -q ": proved$" \
   || { echo "kits: mixed is not proved" >&2; exit 1; }
