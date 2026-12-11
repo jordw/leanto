@@ -46,6 +46,12 @@ predicate are searched only when it is reached from a hypothesis.
   assume more than `Faults.spec` says: the kit is then **unresolved** (`… beyond
   its Faults.spec`), never listed with exclusions it does not have. The kit's
   own definitions are not unfolded (their content is what `excludedBy` reads).
+  Inside an inductive predicate's constructors (an environment relation such
+  as `Examples.RaftEnv.EnvStep f`) the kit's fields are *read* to say what
+  the environment may do (`f.loss = true → …`): that is not a bound, and is
+  not "beyond". The limit: a bound written as an inductive predicate
+  (`| mk : f.loss = false → Strict f`) is read the same way and missed;
+  written in the statement or a helper definition, it is caught.
 * **Unresolved** (no kit; the conservative tier): a hypothesis-position
   - constant whose name, or (for a structure) one of whose field names,
     contains one of `environmentWords`; or
@@ -91,7 +97,7 @@ structure Found where
   /-- Kits a hypothesis uses through something other than `K.Faults`,
   `K.Faults.spec` and `K.Faults.le`, with what it used. -/
   beyond : Std.HashSet (Name × String) := {}
-  seen : Std.HashSet (Name × Bool) := {}
+  seen : Std.HashSet (Name × Bool × Bool) := {}
 
 /-- `K.Faults` if `c` is, or lies in the namespace of, a structure `K.Faults`
 that has `K.Faults.spec` (a kit); `none` otherwise. -/
@@ -108,29 +114,32 @@ def fieldWords (env : Environment) (c : Name) : Bool :=
   isStructure env c && (getStructureFields env c).any looksLikeEnvironment
 
 /-- Scan `e`; `hyp`: inside a hypothesis; `ctx`: the names of the enclosing
-binders, innermost first (to name a variable a hypothesis is headed by). -/
-partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : Bool) (ctx : List (Name × Bool)) :
-    StateM Found Unit := do
+binders, innermost first (to name a variable a hypothesis is headed by);
+`reads`: inside an inductive predicate's constructors, where a kit's fields
+are read to define what the environment does (`f.loss = true → …`), not to
+bound it: no use there is "beyond" `Faults.spec`. -/
+partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : Bool) (ctx : List (Name × Bool))
+    (reads : Bool := false) : StateM Found Unit := do
   match e with
   | .const c _ =>
     let kit? := kitOf? env c
     if hyp then
       if let some k := kit? then
         modify fun s => { s with kits := s.kits.insert k }
-        unless c == k || c == k ++ `spec || c == k ++ `le do
+        unless reads || c == k || c == k ++ `spec || c == k ++ `le do
           modify fun s => { s with beyond := s.beyond.insert (k, s!"`{c}`") }
       else if !isCore env c && !isStructure env c.getPrefix && (looksLikeEnvironment c || fieldWords env c) then
         modify fun s => { s with unresolved := s.unresolved.insert s!"`{c}`" }
     -- a kit's own definitions are what `excludedBy` reads, not the statement's assumptions
-    if kit?.isNone && unfold c && !(← get).seen.contains (c, hyp) then
-      modify fun s => { s with seen := s.seen.insert (c, hyp) }
+    if kit?.isNone && unfold c && !(← get).seen.contains (c, hyp, reads) then
+      modify fun s => { s with seen := s.seen.insert (c, hyp, reads) }
       match env.find? c with
-      | some (.defnInfo d) => scan env unfold d.value hyp []
+      | some (.defnInfo d) => scan env unfold d.value hyp [] reads
       | some (.inductInfo i) =>
         -- an inductive predicate's premises are assumptions only when it is itself assumed
         if hyp && isPropValued i.type then
           for ctor in i.ctors do
-            if let some ci := env.find? ctor then scan env unfold ci.type true []
+            if let some ci := env.find? ctor then scan env unfold ci.type true [] (reads := true)
       | _ => pure ()
   | .app f a =>
     if hyp then
@@ -138,21 +147,21 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
       if let .bvar i := h then
         if let some (n, true) := ctx[i]? then
           modify fun s => { s with unresolved := s.unresolved.insert s!"a hypothesis about the variable `{n.eraseMacroScopes}`" }
-    scan env unfold f hyp ctx; scan env unfold a hyp ctx
+    scan env unfold f hyp ctx reads; scan env unfold a hyp ctx reads
   | .forallE n d b _ =>
     if looksLikeEnvironment n then
       modify fun s => { s with unresolved := s.unresolved.insert s!"the variable `{n.eraseMacroScopes}`" }
-    scan env unfold d true ctx; scan env unfold b hyp ((n, predicate d) :: ctx)
-  | .lam n d b _ => scan env unfold d hyp ctx; scan env unfold b hyp ((n, predicate d) :: ctx)
+    scan env unfold d true ctx reads; scan env unfold b hyp ((n, predicate d) :: ctx) reads
+  | .lam n d b _ => scan env unfold d hyp ctx reads; scan env unfold b hyp ((n, predicate d) :: ctx) reads
   | .letE n t v b _ =>
-    scan env unfold t hyp ctx; scan env unfold v hyp ctx; scan env unfold b hyp ((n, predicate t) :: ctx)
-  | .mdata _ b => scan env unfold b hyp ctx
+    scan env unfold t hyp ctx reads; scan env unfold v hyp ctx reads; scan env unfold b hyp ((n, predicate t) :: ctx) reads
+  | .mdata _ b => scan env unfold b hyp ctx reads
   | .proj s i b =>
-    if hyp then
+    if hyp && !reads then
       if let some k := kitOf? env s then
         let fld := (getStructureFields env s)[i]?.map toString |>.getD s!"#{i}"
         modify fun st => { st with kits := st.kits.insert k, beyond := st.beyond.insert (k, s!"the field `{fld}`") }
-    scan env unfold b hyp ctx
+    scan env unfold b hyp ctx reads
   | _ => pure ()
 where
   /-- A variable of type `… → Prop` or `… → Type`: a predicate or a type family. -/
