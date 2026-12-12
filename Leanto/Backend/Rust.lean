@@ -277,9 +277,14 @@ structure Occ where
   /-- Inside a struct literal (whose `..base` is evaluated last). -/
   inCons : Bool := false
   /-- Under a primitive in value position whose result borrows nothing
-  (a comparison, a size, …): the borrow is over before anything to its right
-  runs, so it does not block a later read from moving. -/
+  (a comparison, a size, …): the borrow is over once that primitive has run,
+  so it does not block a later read outside it from moving. -/
   fin : Bool := false
+  /-- The such primitives around the read, innermost first (`occs` numbers
+  them). A borrow under one lasts until it runs: a read beside it, inside
+  the same primitive (`&i.others - leaving_of(i)`: both are arguments of one
+  `sub`), cannot move the variable. -/
+  finIn : List Nat := []
   deriving Inhabited
 
 structure LCtx where
@@ -334,13 +339,15 @@ def finPrims : List IR.Prim :=
    .nat_land, .nat_lor, .nat_xor, .nat_repr,
    .int_add, .int_sub, .int_mul, .int_div, .int_mod, .int_neg, .int_repr]
 
-/-- The reads of `e`, in evaluation order. -/
-partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array Occ :=
+/-- The reads of `e`, in evaluation order. `fs`: the finished-borrow
+primitives (`finPrims`) around `e`, innermost first. -/
+partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) (fs : List Nat := []) : Array Occ :=
+  let go (vc ic : Bool) (a : Array Occ) (e : Expr) := occs k vc ic a e fs
   match pathOf? e with
   | some (x, p) =>
-    let acc := acc.push { x, p, lam := false, vctx := vc, inCons := ic }
+    let acc := acc.push { x, p, lam := false, vctx := vc, inCons := ic, finIn := fs }
     match k.cl[x]? with
-    | some fv => fv.fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic }) acc
+    | some fv => fv.fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic, finIn := fs }) acc
     | none => acc
   | none => match e with
     | .lit _ | .var _ => acc
@@ -349,24 +356,28 @@ partial def occs (k : LCtx) (vc ic : Bool) (acc : Array Occ) (e : Expr) : Array 
     -- runs (`a + &f(x)`, `p(x) || q(x)`)
     | .call f as =>
       let bs := k.borrowed.getD f []
-      as.zipIdx.foldl (fun a (e, i) => occs k (!bs.contains i) ic a e) acc
+      as.zipIdx.foldl (fun a (e, i) => go (!bs.contains i) ic a e) acc
     -- `rt::panic_unless(ok, &msg, value)`: `ok` is a finished `bool`
-    | .prim .panic_unless [c, m, d] => occs k vc ic (occs k false ic (occs k vc ic acc c) m) d
-    | .prim .panic [m, d] => occs k vc ic (occs k false ic acc m) d
+    | .prim .panic_unless [c, m, d] => go vc ic (go false ic (go vc ic acc c) m) d
+    | .prim .panic [m, d] => go vc ic (go false ic acc m) d
     | .prim op as =>
       -- (in any position: its result borrows nothing, `n == xs.length() && …`)
       if finPrims.contains op then
-        let sub := as.foldl (occs k false ic) #[]
-        sub.foldl (fun a o => a.push { o with fin := true }) acc
-      else if valuePrims.contains op then as.foldl (occs k vc ic) acc
+        -- numbered by where its reads start and how deep it is: two with the
+        -- same number are nested (different depth) or the first has no reads
+        let id := acc.size * 4096 + fs.length
+        let start := acc.size
+        let acc := as.foldl (fun a e => occs k false ic a e (id :: fs)) acc
+        (acc.extract start acc.size).foldl (fun a o => a.push { o with fin := true }) (acc.extract 0 start)
+      else if valuePrims.contains op then as.foldl (go vc ic) acc
       else if recvPrims.contains op then match as with
-        | a0 :: rest => rest.foldl (occs k false ic) (occs k vc ic acc a0)
+        | a0 :: rest => rest.foldl (go false ic) (go vc ic acc a0)
         | [] => acc
-      else as.foldl (occs k false ic) acc
-    | .apply f as => as.foldl (occs k vc ic) (occs k false ic acc f)
-    | .field e _ => occs k false ic acc e
-    | .construct _ _ as => as.foldl (fun a (_, e) => occs k vc true a e) acc
-    | .lambda ps _ b => (freeVars ps b).fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic }) acc
+      else as.foldl (go false ic) acc
+    | .apply f as => as.foldl (go vc ic) (go false ic acc f)
+    | .field e _ => go false ic acc e
+    | .construct _ _ as => as.foldl (fun a (_, e) => go vc true a e) acc
+    | .lambda ps _ b => (freeVars ps b).fold (fun a v => a.push { x := v, p := [], lam := true, inCons := ic, finIn := fs }) acc
 
 def overlap (p q : List String) : Bool := p.isPrefixOf q || q.isPrefixOf p
 
@@ -429,7 +440,10 @@ def movable (k : LCtx) (os : Array Occ) (live : VSet) (i : Nat) : Bool :=
     -- the last of several reads, after clones that have finished (a
     -- struct literal may print a read of its `..base` variable last, after
     -- a field read; a finished borrow never is one)
-    (o.vctx && j < i && ((o'.vctx && !(o.inCons && k.bases.contains o.x)) || (o'.fin && !o'.lam)))
+    (o.vctx && j < i && ((o'.vctx && !(o.inCons && k.bases.contains o.x)) ||
+      -- a finished borrow: finished once its innermost such primitive has
+      -- run, so not when this read is inside it too
+      (o'.fin && !o'.lam && !(o'.finIn.head?.any o.finIn.contains))))
 
 mutual
 partial def annotE (k : LCtx) (os : Array Occ) (live : VSet) (e : Expr) : StateM Nat Expr := do
