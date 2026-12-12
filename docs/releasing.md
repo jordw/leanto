@@ -53,9 +53,10 @@ update stamp push tag watch jitpack verify merge`.
   waits for nothing and downloads nothing from GitHub. The branch is left for
   inspection: `git switch main && git branch -D release-X.Y.Z` discards it,
   which a real run needs before it can start (`check` refuses an existing branch).
-- **What a person does:** approves the environment gates of the release run
-  (npm, pypi, rubygems, crates) in GitHub. `watch` waits for them, so a run
-  waiting for approval holds the script until someone approves it. Then pushes
+- **What a person does:** decides to release, and pushes `main` after the
+  merge. Nothing in between waits for a person: the environments need no
+  approval (only an admin can push a `v*` tag, see "The environments" below),
+  and `preflight` checks every file before anything is published. Pushing
   `main` after the merge: the merge names a stamp that holds only if `main` had
   nothing the release did not (the script says which, and runs nothing on `main`
   itself; `.verified` merges as a union, so a merge needs `bin/test --stamp`
@@ -226,10 +227,15 @@ environments before enabling publishing (the npm Trusted Publisher, the
    add the single tag pattern `v*`. No branch may deploy: a branch ref can
    never be a release, and the pattern keeps it that way even if a job's
    `if:` is ever loosened.
-3. Required reviewers: tick **Required reviewers**, add the repository
-   owner, wait time 0. Every publish then waits for that person's approval
-   in the workflow run — publishing to npm, PyPI and crates.io is irreversible (a
-   version can be uploaded once), so this is the last human gate.
+3. No required reviewers, wait time 0. The human gate is the tag itself: a
+   repository ruleset ("Release tags (v*): admins only": creation, update,
+   deletion and force-push of `refs/tags/v*` restricted, repository admins
+   bypass) means only an admin can create the tag a publish runs from, and
+   `preflight` (the release run) checks every file before anything is
+   published. Publishing is irreversible (a version can be uploaded once), so
+   deleting that ruleset needs required reviewers back on all four
+   environments. (Until 0.7.3 the environments had required reviewers instead:
+   every publish waited for a click.)
 4. No environment secrets: no job needs one (Trusted Publishing mints
    a short-lived token from the job's OIDC token). Do not create an
    `NPM_TOKEN`, a `PYPI_TOKEN`, a RubyGems API token or a `CARGO_REGISTRY_TOKEN`.
@@ -237,8 +243,8 @@ environments before enabling publishing (the npm Trusted Publisher, the
 These settings cannot be created from a workflow or a script; they are a
 one-time owner action in the GitHub UI (or the Environments API with an
 admin token). Verify afterwards: the run of a manual dispatch on a tag
-still only builds artifacts (step 6 above), and the first pushed tag's
-`npm`/`pypi`/`crates` jobs wait for approval before publishing.
+still only builds artifacts (step 6 above), and `gh api
+repos/OWNER/REPO/rulesets` lists the tag ruleset as active.
 
 The registries' trusted publishers, one-time setup by the owner (the full
 checklists are in the proposals: [pypi-package.md](../proposals/pypi-package.md),
