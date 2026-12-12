@@ -264,7 +264,9 @@ code is needed, and the case's name is its source text, so a failure reads
    For a new fixture module, add a suite `Fixtures/Replay/<Name>.lean`
    (copy `Numbers.lean`) and list it in `Fixtures/Replay/All.lean` (an
    import and a `⟨"<name>", <Name>.cases⟩ ::` line; the file merges with
-   `merge=union`).
+   `merge=union`), and map its name to the fixture module in
+   `suiteModule` (tests/ir/Eval.lean), or the ir lane stops with `no module
+   for suite <name>`.
 3. A result of your own structure type needs an `Enc` instance next to the
    suite (see `Regress.lean`). Results whose order comes from a hash map,
    such as `HashMap.toList`, are rejected by leanto; encode `size` or

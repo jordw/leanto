@@ -698,6 +698,7 @@ def suiteModule : String → Option String
   | "floatRound" => some "Fixtures.Float"
   | "customList" => some "Fixtures.CustomList"
   | "libraryInstances" => some "Fixtures.LibraryInstances"
+  | "borrowMove" => some "Fixtures.BorrowMove"
   | _ => none
 
 /-- Run one case: read it, call the function, encode, compare. -/

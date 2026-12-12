@@ -10,6 +10,7 @@ import Fixtures.Replay.FloatRound
 import Fixtures.Replay.CustomList
 import Fixtures.Replay.LibraryInstances
 import Fixtures.Replay.UIntFloat
+import Fixtures.Replay.BorrowMove
 
 /-! Every replayed suite (`Fixtures.Replay`): Lean writes their results to
 tests/vectors/replay.json (tests/vectors/Replay.lean), and each language's
@@ -33,6 +34,7 @@ namespace Fixtures.Replay
   ⟨"floatRound", FloatRound.cases⟩ ::
   ⟨"customList", CustomList.cases⟩ ::
   ⟨"libraryInstances", LibraryInstances.cases⟩ ::
+  ⟨"borrowMove", BorrowMove.cases⟩ ::
   []
 
 end Fixtures.Replay

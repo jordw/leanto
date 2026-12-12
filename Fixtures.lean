@@ -56,6 +56,7 @@ import Fixtures.Batch14
 import Fixtures.OrderedMap
 import Fixtures.UIntFloat
 import Fixtures.Recorder
+import Fixtures.BorrowMove
 
 /-!
 # Fixtures: every test input
