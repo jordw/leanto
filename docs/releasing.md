@@ -36,7 +36,7 @@ order), runs `bin/bump-version X.Y.Z`, `bin/changelog X.Y.Z` and the commit
 commit's own stamp), pushes `release-X.Y.Z` and nothing else, tags the stamped
 commit `vX.Y.Z` and pushes the tag (which starts the release workflow), waits
 for that run, asks JitPack to build the tag, runs
-`bin/dev bin/verify-release X.Y.Z --strict`, and merges the branch into local
+`bin/dev bin/verify-release X.Y.Z` (a registry not enabled yet is a skip), and merges the branch into local
 `main`. The steps, in order, are `check fetch cut pick bump changelog commit
 update stamp push tag watch jitpack verify merge`.
 

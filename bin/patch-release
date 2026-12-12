@@ -39,7 +39,8 @@
 #   watch      the release workflow's run for the tag, until it ends
 #              (gh run watch --exit-status; environment approvals are given in GitHub)
 #   jitpack    JitPack builds the tag (the first request starts the build; up to 20 minutes)
-#   verify     bin/dev bin/verify-release <version> --strict (every install, from the tag)
+#   verify     bin/dev bin/verify-release <version> (every install, from the tag; a
+#              registry not enabled yet, PyPI or RubyGems, is a skip, not a failure)
 #   merge      git switch main; git merge --no-ff release-<version> (local)
 #
 # A person does what this cannot: approve the environment gates of the release
@@ -251,7 +252,9 @@ s_jitpack() {
 
 s_verify() {
   if [ "$dry" = 1 ]; then note="dry run: would verify every install of $V from its tag"; return 0; fi
-  if ! bin/dev bin/verify-release "$V" --strict > "$logdir/verify.log" 2>&1; then
+  # not --strict: it fails on the PyPI and RubyGems skips while those registries
+  # are not enabled (0.7.3: every install passed, the step failed on them)
+  if ! bin/dev bin/verify-release "$V" > "$logdir/verify.log" 2>&1; then
     tail -n 40 "$logdir/verify.log" >&2
     echo "bin/verify-release failed: the full log is $logdir/verify.log" >&2; return 1
   fi
