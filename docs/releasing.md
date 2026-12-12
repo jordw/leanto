@@ -21,6 +21,51 @@ Generated code needs the runtime of exactly its own leanto version, so the
 versions are never bumped separately. leanto does not build when they
 disagree (`Leanto/Backend/Runtime.lean`, `Leanto/Backend/TSPackage.lean`).
 
+## Patch releases: `bin/patch-release`
+
+A patch release (`X.Y.(Z+1)` after the latest `v*` tag) is one command, which
+runs the steps below unattended, up to the two places a person must act:
+
+```sh
+bin/patch-release [--dry-run] [--from <step>] X.Y.Z <commit>...
+```
+
+It cuts `release-X.Y.Z` from the latest `v*` tag, cherry-picks the commits (in
+order), runs `bin/bump-version X.Y.Z`, `bin/changelog X.Y.Z` and the commit
+"Release X.Y.Z", runs `bin/test --update` and `bin/test --stamp` (the release
+commit's own stamp), pushes `release-X.Y.Z` and nothing else, tags the stamped
+commit `vX.Y.Z` and pushes the tag (which starts the release workflow), waits
+for that run, asks JitPack to build the tag, runs
+`bin/dev bin/verify-release X.Y.Z --strict`, and merges the branch into local
+`main`. The steps, in order, are `check fetch cut pick bump changelog commit
+update stamp push tag watch jitpack verify merge`.
+
+- **One line per step.** A failed step exits 1 and names itself. Fix what it
+  said, then rerun with `--from <that step>` and the same arguments. The logs
+  of the test runs and the other commands are in `${TMPDIR:-/tmp}/patch-release-X.Y.Z/`.
+- **A cherry-pick that conflicts** stops at `pick`. Resolve it as git says
+  (`git status`, edit, `git add`, `git cherry-pick --continue` or `--skip`),
+  pick the commits after it by hand (`git cherry-pick -x <commit>...`), then
+  rerun with `--from bump`.
+- **`--dry-run`** does everything that is local: the cut, the picks, the bump,
+  the changelog, the commit, `bin/test --update` and `--stamp`, and a merge
+  test that is aborted, so `main` is untouched. It pushes nothing, tags nothing,
+  waits for nothing and downloads nothing from GitHub. The branch is left for
+  inspection: `git switch main && git branch -D release-X.Y.Z` discards it,
+  which a real run needs before it can start (`check` refuses an existing branch).
+- **What a person does:** approves the environment gates of the release run
+  (npm, pypi, rubygems, crates) in GitHub. `watch` waits for them, so a run
+  waiting for approval holds the script until someone approves it. Then pushes
+  `main` after the merge: the merge names a stamp that holds only if `main` had
+  nothing the release did not (the script says which, and runs nothing on `main`
+  itself; `.verified` merges as a union, so a merge needs `bin/test --stamp`
+  on `main`).
+- **After `tag`,** the release is out of the script's hands: a failed release
+  run is handled as "If it fails before `publish`" and "Once the GitHub release
+  or the Go tag exists" below say. `--from` never moves a tag.
+
+Step 6 below is what the release workflow does, and step 8 what `verify-release` checks.
+
 ## 1. Start from a green main
 
 ```sh
@@ -232,21 +277,33 @@ That pushed tag's run then:
 2. `macos`: `bin/release --native` builds `leanto-$V-darwin-arm64.tar.gz`.
    The x64 job also runs `bin/gen` and packs the generated tree
    (`bin/gen --list`), because nothing on the push path builds it.
-3. `publish`: checks that the tagged tree has a matching verification stamp
-   (`bin/stamp check`) and that the tag is `v` + `lakefile.toml`'s
-   version. It then takes the release notes from `CHANGELOG.md`, adds
-   `leanto-$V-generated.tar.gz` (the x64 job's generated tree of the
-   tagged commit, so users can diff versions), writes `SHA256SUMS`, and
-   creates the GitHub release with all of them. Finally it pushes
-   `runtime/go/v$V`.
-4. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime`,
+3. `assemble` (after `linux` and `macos`, for a pushed tag only): checks
+   the tagged tree's verification stamp (`bin/stamp check`), that the tag is
+   `v` + `lakefile.toml`'s version and that `CHANGELOG.md` has its section.
+   It takes the release's files from the platform jobs, adds
+   `leanto-$V-generated.tar.gz` (the x64 job's generated tree of the tagged
+   commit, so users can diff versions), writes `SHA256SUMS` and keeps the set
+   as the `release-dist` artifact.
+4. `preflight` (after `assemble`): every check that can fail, on that exact set,
+   and publishes nothing. `sha256sum -c SHA256SUMS`; the `.crate` through
+   `bin/crates-upload --dry-run` against the sums; `npm publish --dry-run` of
+   the tarball (after reading its version); the Java build as JitPack makes it,
+   `mvn -f runtime/java/pom.xml package` on JDK 21 and Maven 3.6.3 or newer
+   (`jitpack.yml`); and, while their variables are enabled, the PyPI check
+   (`twine check --strict`, the wheel installs and reports `$V`) and the RubyGems
+   check (the gem installs from its file and reports `$V`).
+5. `publish` (after `preflight`): checks the `release-dist` set again with
+   `sha256sum -c`, creates the GitHub release with all of it, with its notes from
+   `CHANGELOG.md`, and pushes `runtime/go/v$V`. Nothing is released from a
+   set that `preflight` has not checked.
+6. `npm`: publishes `leanto-runtime-$V.tgz` to npm as `@leanto/runtime`,
    using npm Trusted Publishing. npm mints a short-lived token from the
    job's GitHub OIDC token (`id-token: write`), so no long-lived
    `NPM_TOKEN` secret is stored, and the same token signs the package's
    provenance. This requires a Trusted Publisher connection on npm, bound
    to this repository and its `npm` environment. Without the connection
    the publish fails and nothing is published.
-5. `pypi`: publishes the PyPI pair as `leanto-runtime` to PyPI, by PyPI
+7. `pypi`: publishes the PyPI pair as `leanto-runtime` to PyPI, by PyPI
    Trusted Publishing (OIDC, no token), like `npm`. It runs only when the
    repository variable `PYPI_TRUSTED_PUBLISHING` is `enabled`: until a person
    has set up the pypi.org publisher and the variable (the checklist,
@@ -254,7 +311,7 @@ That pushed tag's run then:
    must do once"), the job is skipped and nothing reaches PyPI. It checks the
    files' version, runs `twine check --strict`, and installs the wheel from
    its file before it publishes.
-6. `rubygems`: publishes `leanto-runtime-$V.gem` to RubyGems, by RubyGems
+8. `rubygems`: publishes `leanto-runtime-$V.gem` to RubyGems, by RubyGems
    Trusted Publishing (OIDC, no token), like `npm` and `pypi`. It runs only
    when the repository variable `RUBYGEMS_TRUSTED_PUBLISHING` is `enabled`:
    until a person has set up the RubyGems pending trusted publisher and the
@@ -265,7 +322,7 @@ That pushed tag's run then:
    `GEM_HOME`, configures credentials with
    `rubygems/configure-rubygems-credentials`, and `gem push`es the file.
 
-7. `crates`: publishes `leanto-runtime-$V.crate` to crates.io, by crates.io
+9. `crates`: publishes `leanto-runtime-$V.crate` to crates.io, by crates.io
    Trusted Publishing (OIDC, no token), like `npm` and `pypi`. It runs only
    when the repository variable `CRATES_TRUSTED_PUBLISHING` is `enabled`:
    until a person has bound the crate's trusted publisher to this workflow
