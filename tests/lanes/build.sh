@@ -269,6 +269,8 @@ if $checks; then
   python tests/prims/test_primnames.py
   step "gen_run's failure modes are loud (tests/genrun/run.sh)"
   bash tests/genrun/run.sh
+  step "gen never overwrites a file it did not write; a refusal changes nothing (tests/genout/run.sh)"
+  bash tests/genout/run.sh "$ct"
   step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
   v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
   sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null

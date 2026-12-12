@@ -226,9 +226,12 @@ def underOut (out : System.FilePath) (rel : String) (create : Bool) :
 
 /-- Write `files` into `out`, then the manifest. `.leanto-files` in `out` lists
 what the previous run wrote: files it lists that this run does not write
-are stale and removed. Files leanto did not write are never touched; neither is
-anything the manifest names that is not a regular file inside `out` (the
-manifest is a file in the user's tree, so it is not trusted). -/
+are stale and removed. Files leanto did not write are never touched: a file
+already at a path this run writes, that the manifest does not list and that
+differs from what would be written, stops the run (every such path is named)
+before anything is removed or written; so does a path that is not a regular
+file. Nothing the manifest names that is not a regular file inside `out` is
+removed (the manifest is a file in the user's tree, so it is not trusted). -/
 def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Unit := do
   let paths := files.map (·.1)
   IO.FS.createDirAll out
@@ -237,6 +240,23 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
     | none => pure #[]
     | some .file => IO.FS.lines manifest
     | some _ => throw <| IO.userError s!"{manifest}: not a regular file (a symlink or a directory)"
+  -- Every target is checked before anything changes, so a refusal leaves `out`
+  -- as it was (no stale file removed, no file half-written).
+  let mut foreign : Array String := #[]
+  for (path, contents) in files do
+    let some file ← underOut out path (create := false) | continue
+    match ← entryType? file with
+    | none => pure ()
+    | some .file =>
+      if !old.contains path then
+        if (← IO.FS.readBinFile file) != contents.toUTF8 then foreign := foreign.push file.toString
+    | some _ => throw <| IO.userError <|
+        s!"{file}: not a regular file (a symlink or a directory): leanto writes only inside {out}"
+  unless foreign.isEmpty do
+    throw <| IO.userError <| s!"{out}: nothing written: leanto would overwrite " ++
+      s!"{foreign.size} file(s) it did not write ({manifestName} does not list them):\n  " ++
+      "\n  ".intercalate foreign.toList ++
+      "\nMove them out of the way (or delete them, if they are old generated files) and rerun."
   for p in old do
     if p.isEmpty || paths.contains p then continue
     try
@@ -509,7 +529,8 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
       return 1
     seen := seen.insert p.toLower p
   if o.checkBlocks then return ← checkBlocksIn out files
-  writeOut out files
+  try writeOut out files
+  catch e => IO.eprintln s!"error: {e}"; return 1
   return 0
 
 /-! ## `leanto check` and `leanto summary`: Specs ↔ Proofs (Leanto/Specs.lean) -/
@@ -1187,7 +1208,8 @@ unsafe def vectors : List String → IO UInt32
       let outAbs ← Leanto.Scaffold.absolutePath base.toString opts.out
       let same ← checkVectorFiles (System.FilePath.mk outAbs) files
       return if same && !failed then 0 else 1
-    writeOut opts.out files
+    try writeOut opts.out files
+    catch e => IO.eprintln s!"leanto vectors: {e}"; return 1
     return if failed then 1 else 0
   | _ => do IO.eprintln usage; return 2
 

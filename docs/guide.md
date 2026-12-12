@@ -1621,7 +1621,10 @@ Files start with `@generated`. Mark the directories as generated (e.g.
 `.gitattributes`: `app/logic/generated/** linguist-generated`) and never
 edit them by hand. `gen` records what it wrote in `<out>/.leanto-files`;
 commit that too. On the next run, `gen` removes the files it wrote before
-but no longer generates, and leaves files it did not write alone. A
+but no longer generates, and leaves files it did not write alone: if one
+is at a path it would now write (your own `__init__.py`, say), it stops
+with exit 1, names the file and changes nothing (a file identical to what
+it would write is fine). A
 `bin/logic` script:
 
 ```sh

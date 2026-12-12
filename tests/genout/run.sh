@@ -1,0 +1,54 @@
+#!/bin/bash
+# What `gen` may do to files already in --out (Leanto/Cli.lean, writeOut):
+#   bash tests/genout/run.sh <scratch>      (from tests/lanes/build.sh, in /work)
+# A file leanto did not write (not in .leanto-files) at a path it now
+# generates stops the run, naming it, unless it is byte-identical; the
+# refusal, like a target that is a directory, comes before any stale file is
+# removed or any file written. Files the manifest lists are leanto's own and
+# are rewritten or removed; files at other paths are left alone.
+set -euo pipefail
+base="${1:?usage: bash tests/genout/run.sh <scratch>}"
+. tests/lanes/lib.sh
+d="$base/genout"; rm -rf "$d"; mkdir -p "$d"
+A=Fixtures.ContractPositions      # writes fixtures/contract_positions.py and fixtures/contract_kits.py
+B=Fixtures.ContractPositionsLib   # writes fixtures/contract_kits.py, not contract_positions.py
+P=fixtures/contract_positions.py; K=fixtures/contract_kits.py
+fail=0
+bad() { echo "FAIL: $*"; fail=1; }
+ok() { echo "ok: $*"; }
+gen() { leanto gen "$1" --to py --out "$2" > "$d/log" 2>&1; }
+tree() { (cd "$1" && find . -type f | sort | xargs cksum); }
+
+# 1. a file of the user's at a generated path, no manifest: refused, nothing written
+o="$d/user"; mkdir -p "$o/fixtures"; echo "# mine" > "$o/$K"
+if gen $B "$o"; then bad "user file: gen exited 0"
+elif ! grep -q "$o/$K" "$d/log"; then bad "user file: the error does not name $K"; cat "$d/log"
+elif [ "$(cat "$o/$K")" != "# mine" ]; then bad "user file: $K was overwritten"
+elif [ "$(find "$o" -type f | wc -l)" -ne 1 ]; then bad "user file: other files were written"
+else ok "a file leanto did not write is refused by name, and nothing is written"; fi
+
+# 2. the same file, byte-identical to what gen writes: accepted
+o2="$d/same"; gen $B "$o2"; rm "$o2/.leanto-files"
+if gen $B "$o2" && [ -f "$o2/.leanto-files" ]; then ok "an identical file not in the manifest is accepted"
+else bad "identical file: refused"; cat "$d/log"; fi
+
+# 3. a file the manifest lists is leanto's: an edit is overwritten, a file it no longer writes removed
+o3="$d/own"; gen $A "$o3"; echo "# edit" >> "$o3/$K"; echo "notes" > "$o3/notes.txt"
+if gen $B "$o3" && ! grep -q '# edit' "$o3/$K" && [ ! -e "$o3/$P" ] && [ -f "$o3/notes.txt" ]; then
+  ok "listed files are rewritten, stale ones removed, others left alone"
+else bad "own files: $(ls -R "$o3" | tr '\n' ' ')"; cat "$d/log"; fi
+
+# 4. a refusal removes no stale file: $K dropped from the manifest and changed, $P stale for B
+o4="$d/stale"; gen $A "$o4"; grep -vxF "$K" "$o4/.leanto-files" > "$d/m" && mv "$d/m" "$o4/.leanto-files"
+echo "# mine" > "$o4/$K"; before="$(tree "$o4")"
+if gen $B "$o4"; then bad "stale + user file: gen exited 0"
+elif [ "$(tree "$o4")" != "$before" ]; then bad "stale + user file: the tree changed"
+else ok "a refused run leaves the stale files and the manifest as they were"; fi
+
+# 5. a target that is a directory: refused before the stale file is removed
+o5="$d/dir"; gen $A "$o5"; rm "$o5/$K"; mkdir "$o5/$K"; before="$(tree "$o5")"
+if gen $B "$o5"; then bad "directory target: gen exited 0"
+elif [ "$(tree "$o5")" != "$before" ]; then bad "directory target: the tree changed ($P removed?)"
+else ok "a directory at a target path is refused before anything changes"; fi
+
+[ $fail -eq 0 ] && echo "genout: all cases passed" || { echo "genout: FAILED"; exit 1; }
