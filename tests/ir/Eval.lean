@@ -732,6 +732,7 @@ def suiteModule : String → Option String
   | "classes" => some "Fixtures.Classes"
   | "updates" => some "Fixtures.Updates"
   | "aliasing" => some "Fixtures.Aliasing"
+  | "borrowMove" => some "Fixtures.BorrowMove"
   | _ => none
 
 /-- Run one case: read it, call the function, encode, compare. -/
