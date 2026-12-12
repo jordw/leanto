@@ -29,6 +29,7 @@ def usage : String :=
        leanto --version
        leanto list <Module>                       list declarations tagged @[leanto]
        leanto dump-ir <Module>                    print Core IR as JSON
+       leanto dump-ir --plain <Module>            the same, before Machine: the bodies Lower reads
        leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir> [--runtime file|package] [--no-codecs] [--json api]
                                                   generate TypeScript, Ruby, Python, Java, Go or Rust into <dir>;
                                                   --runtime package imports the runtime installed from
@@ -128,7 +129,7 @@ modules), kept for the jobs of one batch: an imported environment is never
 freed, so one import per `--proofs` job would add 1.6 GB each (the batch
 process was killed, exit 137). Keyed by the module list it imported. -/
 initialize proofsEnvCache : IO.Ref (Option (Array Name × Environment)) ← IO.mkRef none
-initialize lowerCache : IO.Ref (Array ((Name × Bool) × Array Leanto.IR.Module × Array String)) ← IO.mkRef #[]
+initialize lowerCache : IO.Ref (Array ((Name × Bool × Bool) × Array Leanto.IR.Module × Array String)) ← IO.mkRef #[]
 
 /-- The `@[leanto_cost_lint "<reason>"]` opt-outs of the module most
 recently lowered by `lowerModule` (by function name, boxed copies
@@ -159,12 +160,12 @@ def runCore (env : Environment) (x : CoreM α) : IO α := do
   return a
 
 /-- Lower everything reachable from the `@[leanto]` decls of `mod`; print errors. -/
-def lowerModule (mod : Name) (traits := false) : IO (Option (Array Leanto.IR.Module)) := do
-  let (mods, errors) ← match (← lowerCache.get).find? (·.1 == (mod, traits)) with
+def lowerModule (mod : Name) (traits := false) (plain := false) : IO (Option (Array Leanto.IR.Module)) := do
+  let (mods, errors) ← match (← lowerCache.get).find? (·.1 == (mod, traits, plain)) with
     | some (_, r) => pure r
     | none => do
       let env ← loadEnv mod
-      let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits)
+      let (mods, errors) ← runCore env (Leanto.Lower.lowerAll traits plain)
       -- the cost lint's opt-outs (`@[leanto_cost_lint "<reason>"]`), for `gen`
       let mut reasons : Std.HashMap Name String := {}
       for m in mods do
@@ -173,13 +174,13 @@ def lowerModule (mod : Name) (traits := false) : IO (Option (Array Leanto.IR.Mod
             reasons := reasons.insert f.name r
       costReasonsRef.set reasons
       let r := (mods, errors.map (·.render))
-      if ← batchRef.get then lowerCache.modify (·.push ((mod, traits), r))
+      if ← batchRef.get then lowerCache.modify (·.push ((mod, traits, plain), r))
       pure r
   for e in errors do IO.eprintln e
   return if errors.isEmpty then some mods else none
 
-def dumpIr (mod : Name) : IO UInt32 := do
-  let some mods ← lowerModule mod | return 1
+def dumpIr (mod : Name) (plain : Bool := false) : IO UInt32 := do
+  let some mods ← lowerModule mod (plain := plain) | return 1
   IO.println (Lean.toJson mods).pretty
   return 0
 
@@ -1269,6 +1270,7 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
       IO.println n
     return 0
   | ["dump-ir", mod] => dumpIr mod.toName
+  | ["dump-ir", "--plain", mod] => dumpIr mod.toName (plain := true)
   | "gen" :: mod :: "--to" :: code :: "--out" :: out :: opts =>
     match findLang langs code, genOptions code opts {} with
     | .ok lang, some o =>

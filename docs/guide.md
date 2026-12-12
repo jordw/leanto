@@ -240,6 +240,7 @@ The other commands:
 |---|---|
 | `leanto list <Module>` | the declarations tagged `@[leanto]` |
 | `leanto dump-ir <Module>` | the intermediate representation, as JSON |
+| `leanto dump-ir --plain <Module>` | the same IR before `Machine` (the stack-and-loop rewrite of deep recursion): the bodies lowering passes to the passes after it, as JSON; the input of translation validation (`Correctness/Validate/`) |
 | `leanto explore <Module> [<model>] [query]` | bounded exhaustive exploration of your own state machine (below) |
 | `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms (per function, not per module: `leanto contract`, [Contracts](#contracts-what-a-generated-function-guarantees)) |
