@@ -62,6 +62,10 @@ version's section, at release.
   version bump every vector was deleted before the run rewrote it). The vectors
   are now rewritten in place, one file at a time, and a stale vector is removed
   only once the new ones are there (`tests/genrun/run.sh`, "vectorfresh").
+- `bin/test` on macOS ran the build lane a second time beside the other
+  lanes (macOS's sed has no `\b`, so `build` stayed in the parallel list),
+  regenerating the trees the rs and java lanes were reading: their
+  occasional "No such file or directory" failures. It now runs once.
 
 ## [0.7.2] - 2026-12-12
 

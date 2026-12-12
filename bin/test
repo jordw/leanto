@@ -64,9 +64,13 @@ if [ -n "$clash" ]; then
   echo "$clash" | sed 's/^/  /' >&2; exit 1
 fi
 
+# the words of $1 but `build`: build runs first, alone, never beside the other
+# lanes (it regenerates the trees they read). Plain words, not sed's \b, which
+# macOS's sed does not have: there `build` stayed in the list and ran twice.
+without_build() { local w o=""; for w in $1; do [ "$w" = build ] || o="$o $w"; done; echo $o; }
 # the lanes a stamp needs (bin/stamp lanes), the longest first, so the
 # slowest lane starts first
-all="$("$root/bin/stamp" lanes | sed 's/\bbuild\b//')"
+all="$(without_build "$("$root/bin/stamp" lanes)")"
 update=0 full=0 lanes="" par="" build_checks=1 stamp=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -85,7 +89,7 @@ while [ $# -gt 0 ]; do
 done
 gen_all=0
 if [ -z "$lanes" ]; then lanes="$all"; gen_all=1; [ $full = 1 ] && lanes="rbs $lanes perf"; fi
-lanes="$(echo "$lanes" | sed 's/\bbuild\b//g')"
+lanes="$(without_build "$lanes")"
 # --lang build: everything generated, as bin/gen core does
 [ -z "$(echo $lanes)" ] && gen_all=1
 for l in $lanes; do
