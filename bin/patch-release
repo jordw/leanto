@@ -224,7 +224,9 @@ s_watch() {
     sleep 10
   done
   [ -n "$id" ] || { echo "no release run for $sha appeared within 10 minutes (gh run list --workflow release.yml)" >&2; return 1; }
-  if ! gh run watch "$id" --exit-status > "$logdir/watch.log" 2>&1; then
+  # --interval 60: the default (3 s) spends the API quota other tools share
+  # (5,000 an hour) within a release run; 0.7.3's watch stopped on a 403
+  if ! gh run watch "$id" --exit-status --interval 60 > "$logdir/watch.log" 2>&1; then
     tail -n 20 "$logdir/watch.log" >&2
     echo "release run $id did not pass: gh run view $id --log-failed" >&2; return 1
   fi
