@@ -45,7 +45,7 @@ there ([releasing.md](releasing.md), step 6), install it from RubyGems,
 pinned to the version your generated code names:
 
 ```ruby
-gem "leanto-runtime", "~> 0.7.1"   # in your Gemfile; 0.7.1 is the example
+gem "leanto-runtime", "~> 0.7.2"   # in your Gemfile; 0.7.2 is the example
 ```
 
 Until `gem list leanto-runtime` (from rubygems.org) shows your leanto
@@ -53,7 +53,7 @@ version, install it from the repository at its tag instead — the git form
 works for every release:
 
 ```ruby
-gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.7.1",
+gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.7.2",
     glob: "runtime/rb/*.gemspec"
 ```
 

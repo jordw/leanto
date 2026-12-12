@@ -24,14 +24,14 @@ use std::ops::Deref;
 use std::sync::{Arc, LazyLock};
 
 /// The leanto version this runtime belongs to.
-pub const VERSION: &str = "0.7.1";
+pub const VERSION: &str = "0.7.2";
 
 /// Exists only in this version of the runtime. A crate generated with
 /// `--runtime package` depends on the `leanto-runtime` crate and refers to the
 /// constant of the leanto version that generated it, so a runtime of another
 /// version fails to compile (the runtime's internals change between leanto
 /// versions).
-pub const VERSION_0_7_1: &str = VERSION;
+pub const VERSION_0_7_2: &str = VERSION;
 
 // `Nat` and `Int` (and what takes or returns them) need the `bigint` feature,
 // which `leanto gen` turns on exactly when the generated code uses them: a

@@ -28,8 +28,8 @@ is installable straight from the public GitHub repository at the tag
 A runtime's helpers are leanto's internals (any version may add or change
 one), so generated code needs the runtime of exactly its own leanto version.
 Each language checks it where it can: at compile time (a name that only that
-version's runtime defines: `rt.Version_0_7_1` in Go, `rt::VERSION_0_7_1` in
-Rust, `Rt.VERSION_0_7_1` in Java; a parameter typed with the version literal
+version's runtime defines: `rt.Version_0_7_2` in Go, `rt::VERSION_0_7_2` in
+Rust, `Rt.VERSION_0_7_2` in Java; a parameter typed with the version literal
 in TypeScript and Python, for tsc and pyright) and, where code is loaded
 without one, when it is loaded (`rt.requireVersion`,
 `rt.require_version`, `Leanto::Rt.require_version!`).
@@ -59,7 +59,7 @@ def RuntimeMode.ofString? : String → Option RuntimeMode
   | "package" => some .package
   | _ => none
 
-/-- `0.7.1` → `0_7_1`: the suffix of each runtime's version-named constant. -/
+/-- `0.7.2` → `0_7_2`: the suffix of each runtime's version-named constant. -/
 def versionIdent : String := Host.version.map fun c => if c.isAlphanum then c else '_'
 
 /-- The tag the runtimes are installed from (Go's module has its own:
