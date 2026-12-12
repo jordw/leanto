@@ -50,7 +50,7 @@ def allLangs : List String := ["ts", "rb", "py", "java", "go", "rs"]
 argument: TypeScript and Ruby (`rt.ckN53`, `n53!`; only for a parameter the
 body uses), Python, Java and Go. Rust's entry point has no checks (its types
 carry the argument: an `i64` is not range-checked). The list is pinned to
-the generated code by tests/contract/drift.sh. -/
+the generated code by tests/contract/drift.py. -/
 def n53CheckLangs (usedInBody : Bool) : List String :=
   if usedInBody then ["ts", "rb", "py", "java", "go"] else ["py", "java", "go"]
 
@@ -93,7 +93,7 @@ def contractLinesOf (c : FnContract) (cap : Bool := true) : List String := Id.ru
   unless c.notChecked.isEmpty do
     out := out ++ [s!"  not checked at the call (Lean's signature requires it): {"; ".intercalate (c.notChecked.toList.map (s!"`{·}`"))}"]
   unless c.refinedTypes.isEmpty do
-    out := out ++ [s!"  refined argument types (checked when a value is built or decoded, not at every call): {"; ".intercalate c.refinedTypes.toList}"]
+    out := out ++ [s!"  refined argument types (checked by the JSON decoders; a value the host builds itself may not be): {"; ".intercalate c.refinedTypes.toList}"]
   -- the constraining specs and explorations, strongest first, then the
   -- specs that only assume the function
   let constrain := (c.specs.filter (·.position == .result)).map fun s => (s.status.rank, s.name, specLine c s)

@@ -97,6 +97,37 @@ def looksLikeEnvironment (n : Name) : Bool :=
 arguments. -/
 def inlineBudget : Nat := 20000
 
+/-- The constants whose `Prop` arguments keep the position of the application
+they stand in: `p ∧ q`, `p ∨ q`, `∃ x, p x`, `p ↔ q` and `decide p` say `p`
+where they stand. Any other constant that is not unfolded (`OutImplies p q`,
+from outside the spec modules, or `ite`) may use a `Prop` argument as a
+hypothesis, so such an argument is read as one: the weaker reading. -/
+def keepsPosition (c : Name) : Bool :=
+  c == ``And || c == ``Or || c == ``Exists || c == ``Iff || c == ``Decidable.decide
+
+/-- For each parameter of `c`, in order: whether its type is a proposition or
+a predicate (`Prop`, `α → Prop`), or it is an instance (`ite`'s `Decidable c`
+holds `c` again; an instance states nothing about a function). -/
+def propParams (env : Environment) (c : Name) : Array Bool := Id.run do
+  let some ci := env.find? c | return #[]
+  let mut t := ci.type
+  let mut out := #[]
+  repeat
+    match t with
+    | .forallE _ d b bi => out := out.push (bi.isInstImplicit || endsInProp d); t := b
+    | _ => break
+  return out
+where
+  endsInProp : Expr → Bool
+    | .forallE _ _ b _ => endsInProp b
+    | .sort l => l.isZero
+    | _ => false
+
+/-- Whether argument `i` of an application of `c` (not unfolded) is read as a
+hypothesis: it is a `Prop` argument of a constant other than `keepsPosition`'s. -/
+def propArgIsHyp (env : Environment) (c : Name) (i : Nat) : Bool :=
+  !keepsPosition c && ((propParams env c)[i]?.getD false)
+
 /-- What a statement's hypotheses revealed. -/
 structure Found where
   /-- Kit structures (`K.Faults`) used, each once. -/
@@ -120,6 +151,33 @@ def kitOf? (env : Environment) (c : Name) : Option Name := Id.run do
     p := p.getPrefix
   return none
 
+/-- The kit `K.Faults` whose namespace `K` holds `c`
+(`K.Faults.spec`, but also `K.strict` or `K.quiet` beside it), if any. -/
+def kitNamespaceOf? (env : Environment) (c : Name) : Option Name := Id.run do
+  let mut p := c.getPrefix
+  while !p.isAnonymous do
+    let k := p ++ `Faults
+    if isStructure env k && (env.find? (k ++ `spec)).isSome then return some k
+    p := p.getPrefix
+  return none
+
+/-- The kit `c` belongs to: `K.Faults`, its namespace, or the kit's namespace `K`. -/
+def kitUse? (env : Environment) (c : Name) : Option Name :=
+  (kitOf? env c).orElse fun _ => kitNamespaceOf? env c
+
+/-- `x.le K.Faults.spec = true`, the one bound a kit's exclusions are read for:
+the kit and `x`. Any other use of `K.Faults.le` or `K.Faults.spec` in a
+hypothesis (`f.le K.Faults.spec = false`, `g.le f`) is beyond `Faults.spec`. -/
+def bound? (env : Environment) (e : Expr) : Option (Name × Expr) := do
+  guard (e.isAppOfArity ``Eq 3)
+  let args := e.getAppArgs
+  guard (args[2]!.consumeMData.isConstOf ``Bool.true)
+  let le := args[1]!.consumeMData
+  let .const c _ := le.getAppFn | none
+  let k ← kitOf? env c
+  guard (c == k ++ `le && le.getAppNumArgs == 2 && (le.getArg! 1).consumeMData.isConstOf (k ++ `spec))
+  return (k, le.getArg! 0)
+
 /-- Fields of a structure, for the word check. -/
 def fieldWords (env : Environment) (c : Name) : Bool :=
   isStructure env c && (getStructureFields env c).any looksLikeEnvironment
@@ -135,7 +193,7 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
   | .const c _ =>
     note env c hyp reads
     -- a kit's own definitions are what `excludedBy` reads, not the statement's assumptions
-    if (kitOf? env c).isNone && unfold c && !(← get).seen.contains (c, hyp, reads) then
+    if (kitUse? env c).isNone && unfold c && !(← get).seen.contains (c, hyp, reads) then
       modify fun s => { s with seen := s.seen.insert (c, hyp, reads) }
       match env.find? c with
       | some (.defnInfo d) => scan env unfold d.value hyp [] reads
@@ -151,13 +209,20 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
       if let .bvar i := h then
         if let some (n, true) := ctx[i]? then
           modify fun s => { s with unresolved := s.unresolved.insert s!"a hypothesis about the variable `{n.eraseMacroScopes}`" }
+    if hyp && !reads then
+      if let some (k, x) := bound? env e then
+        -- the bound the kit's exclusions are read for
+        modify fun s => { s with kits := s.kits.insert k }
+        scan env unfold x hyp ctx reads
+        return
     match e.getAppFn with
+    | .lam .. => scan env unfold e.headBeta hyp ctx reads
     | .const ``Not _ =>
       -- `¬ p` is `p → False`
       for x in e.getAppArgs do scan env unfold x true ctx reads
     | .const c _ =>
       let st ← get
-      match (if (kitOf? env c).isSome || !unfold c || st.inlined ≥ inlineBudget then none
+      match (if (kitUse? env c).isSome || !unfold c || st.inlined ≥ inlineBudget then none
              else env.find? c) with
       | some (.defnInfo d) =>
         -- a helper with its arguments in place: a kit passed to it (`Under K.Faults.spec p`)
@@ -165,15 +230,19 @@ partial def scan (env : Environment) (unfold : Name → Bool) (e : Expr) (hyp : 
         note env c hyp reads
         modify fun s => { s with inlined := s.inlined + 1 }
         scan env unfold (d.value.beta e.getAppArgs) hyp ctx reads
-      | _ => scan env unfold f hyp ctx reads; scan env unfold a hyp ctx reads
+      | _ =>
+        scan env unfold e.getAppFn hyp ctx reads
+        for x in e.getAppArgs, i in [0:e.getAppNumArgs] do
+          scan env unfold x (hyp || propArgIsHyp env c i) ctx reads
     | _ => scan env unfold f hyp ctx reads; scan env unfold a hyp ctx reads
   | .forallE n d b _ =>
     if looksLikeEnvironment n then
       modify fun s => { s with unresolved := s.unresolved.insert s!"the variable `{n.eraseMacroScopes}`" }
     scan env unfold d true ctx reads; scan env unfold b hyp ((n, predicate d) :: ctx) reads
   | .lam n d b _ => scan env unfold d hyp ctx reads; scan env unfold b hyp ((n, predicate d) :: ctx) reads
-  | .letE n t v b _ =>
-    scan env unfold t hyp ctx reads; scan env unfold v hyp ctx reads; scan env unfold b hyp ((n, predicate t) :: ctx) reads
+  | .letE _ t v b _ =>
+    -- the value takes the position of each of its uses (`let b := K.Faults.none; f.le b = true → …`)
+    scan env unfold t true ctx reads; scan env unfold (b.instantiate1 v) hyp ctx reads
   | .mdata _ b => scan env unfold b hyp ctx reads
   | .proj s i b =>
     if hyp && !reads then
@@ -187,9 +256,11 @@ where
   `Faults.spec`), or a name that looks like an environment assumption. -/
   note (env : Environment) (c : Name) (hyp reads : Bool) : StateM Found Unit := do
     if hyp then
-      if let some k := kitOf? env c then
+      if let some k := kitUse? env c then
         modify fun s => { s with kits := s.kits.insert k }
-        unless reads || c == k || c == k ++ `spec || c == k ++ `le do
+        -- `K.Faults` itself (the type of a bound variable); `K.Faults.le` and
+        -- `K.Faults.spec` only in the bound `bound?` reads, which does not get here
+        unless reads || c == k do
           modify fun s => { s with beyond := s.beyond.insert (k, s!"`{c}`") }
       else if !isCore env c && !isStructure env c.getPrefix && (looksLikeEnvironment c || fieldWords env c) then
         modify fun s => { s with unresolved := s.unresolved.insert s!"`{c}`" }
