@@ -160,8 +160,12 @@ log(run.text())
 Each runtime class takes the workflow's `start` and `resume` and the codecs
 of its input, step and response; its `start` and `resume` are the
 workflow's, and a `Resume` before `Start` is the language's usual programming
-error. A host whose run spans processes keeps its own copy of the trace: a
-recorder lives in memory and cannot be restored from text.
+error. A response is recorded only together with the step `resume`
+returned for it: when `resume` throws (or panics), the trace ends with that
+request unanswered, as it really is. Each value is recorded as it was
+when recorded, so a host that later changes a string it passed in does not
+change the trace. A host whose run spans processes keeps its own copy of the
+trace: a recorder lives in memory and cannot be restored from text.
 
 The refund app shows both uses. apps/refund/host/py/refunds.py records its
 trace with `workflow_recorder()`. apps/refund/host/rb/refund_jobs.rb keeps
@@ -196,7 +200,10 @@ incident.json: Refund.workflow: diverges at step 2 (after the response recorded 
 
 - Exit 0: every trace agrees (`agrees with the model (9 steps, done)`).
 - Exit 1: a trace diverges. The report gives the step, the response that
-  led to it, both steps, and the JSON paths that differ.
+  led to it, both steps, and the JSON paths that differ. A trace that ends
+  with a response and no step after it diverges too: a recorder never
+  writes one, so the host's `resume` failed after the response was taken
+  (or the trace was cut).
 - Exit 2: a trace cannot be replayed (not JSON, a value that does not
   decode, a name that is not a workflow).
 

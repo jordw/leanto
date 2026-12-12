@@ -493,8 +493,23 @@ programs translate; the other 3 hit the first item below.
   process until the guard is changed (an open question; see
   [the proposal](proposals/api-json.md)).
 - Nesting depth: the API decoders' depth limits are not yet compared with
-  the canonical decoders' in every language; a deeply nested value may fail
-  in one and not the other.
+  the canonical decoders' or with Lean's in every language; a deeply nested
+  value may fail in one and not the other. TypeScript's API decoder fails
+  at about 2,500 levels with a `RangeError` rather than a `DecodeError`
+  (`JSON.parse`'s reviver recurses); Python's and Ruby's limits are lower
+  than Lean's 100,000.
+- Error text is not yet Lean's word for word everywhere: shape errors of
+  pairs, maps and sets (`expected an array of 2 elements` in Lean, `a pair
+  (…)` or `a [key, value] pair` in the languages; the path and wording of a
+  duplicate key or element), the offset of `exponent too large` (Lean
+  counts UTF-8 bytes, the languages characters), where a long string in a
+  message is cut (Lean by code points, the languages by UTF-16 units), and
+  malformed JSON (each language's parser's own words; TypeScript throws a
+  `SyntaxError`). Which values are accepted, and every number error, are
+  Lean's; the cases are in `tests/vectors/ApiCodecs.lean`.
+- `Std.HashMap String Unit`: Lean encodes it as an object
+  (`{"k": null}`), but the generated code treats it as a `HashSet String`
+  (an array). Use `Std.HashSet String` in an API type.
 - Lean's parser caps a positive exponent at 100000 and turns a lone
   surrogate into U+FFFD. The API decoders in all six languages do the same
   (the exponent case is refused with Lean's `offset N: exponent too
@@ -564,18 +579,29 @@ is linear), as measured by `bin/test --perf`, in these cases:
 
 ## Tooling
 
-Workflow trace recorders are generated for TypeScript only. Ruby and
-Python hosts record traces with the generated codecs, in a few lines
-(apps/refund/host/). `leanto replay` needs `Leanto.EncodeJson` and
+Workflow trace recorders are generated in all six languages
+(docs/workflows.md). `leanto replay` needs `Leanto.EncodeJson` and
 `Leanto.DecodeJson` for the workflow's types, and `DecodeJson` cannot be
 derived for a type with a proof field (`Nat53`, a structure with an
 invariant).
+
+`leanto vectors` draws arguments independently, so two arguments of one
+type are almost never equal (the `a == b` branch of a two-argument function
+goes untested), and its strings are short and use a small alphabet without
+`,`, `:`, `-`, `+`, `.` or `/` (a `splitOn` or `toInt?` on a drawn string
+only sees the case with no separator or sign). Add hand-picked vectors for
+those.
+
+A contract's `tested only` means the spec is marked `@[leanto_unproved]`,
+not that a test exists. Java contract blocks are not HTML-escaped, so
+`javadoc` with doclint may reject `<` or `→` in a spec's text (`javac` does
+not).
 
 Generated Java needs Java 21 or later (record patterns in `switch`,
 `List.getFirst`/`reversed`); bin/test compiles it with `javac --release 21`.
 
 Runtimes on package registries: TypeScript on npm (`@leanto/runtime`) and,
-from 0.7.0, Rust on crates.io (`leanto-runtime`). Python (PyPI) and Ruby
+from 0.7.0 on, Rust on crates.io (`leanto-runtime`). Python (PyPI) and Ruby
 (RubyGems) are packaged but not yet published, and Maven Central is not
 supported yet. Also not supported: more than one `--to` per `leanto gen` run.
 By default each runtime is a file written next to the generated code; with
@@ -596,9 +622,12 @@ checks within small bounds, not every case:
   states per second). Compile your own explorer for millions of states.
 - **Bounds are `Nat`s.** A configuration structure's fields must all be
   `Nat` with defaults; a `Bool` switch is a `Nat` read as 0 or 1.
-- **Fingerprints.** States are told apart by a 64-bit hash unless you
-  pass `--exact`. Two states with the same hash would be merged (about
-  states² / 2⁶⁵ expected collisions).
+- **Fingerprints.** States are told apart by a 64-bit fingerprint of the
+  model's own `Hashable` unless you pass `--exact`. A random hash gives
+  about states² / 2⁶⁵ expected collisions, but a coarse instance (one that
+  hashes only some fields, or a `Nat` above 2⁶⁴) merges distinct states and
+  can hide a violation. `--record` always explores exactly, so a contract's
+  "every reachable state" never rests on a fingerprint.
 - **Symmetry.** Your `canon` must map equivalent states to one
   representative. `--no-symmetry` checks that the answer is the same
   without it.

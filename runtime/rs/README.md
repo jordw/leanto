@@ -7,8 +7,14 @@ exactly the leanto version that generated the code (`0.6.0` below; use the
 version your generated code names, `rt::VERSION_0_6_0`).
 
 ```toml
-leanto-runtime = "0.6.0"
+leanto-runtime = "=0.6.0"
 ```
+
+The `=` matters: without it Cargo may pick a later patch release, whose
+runtime the generated code rejects. A crate that uses generated code needs no
+dependency of its own: it reaches the runtime as `<generated crate>::rt`
+(a second dependency, from another source, would be a second crate whose
+types do not mix with the generated code's).
 
 Any release's runtime also installs from the repository at its tag, as a Cargo
 git dependency (the form the generated `Cargo.toml` writes, and the one to use

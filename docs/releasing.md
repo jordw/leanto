@@ -289,7 +289,7 @@ gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -
 gh release view "v$V" --json assets -q '.assets[].name'
 # leanto-$V-darwin-arm64.tar.gz leanto-$V-linux-arm64.tar.gz leanto-$V-linux-x64.tar.gz
 # leanto-$V-generated.tar.gz leanto-runtime-$V.tgz leanto_runtime-$V.tar.gz
-# leanto_runtime-$V-py3-none-any.whl leanto-runtime-$V.gem SHA256SUMS
+# leanto_runtime-$V-py3-none-any.whl leanto-runtime-$V.gem leanto-runtime-$V.crate SHA256SUMS
 git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
 npm view "@leanto/runtime@$V" version   # Trusted Publishing: the OIDC token mints the npm token; no NPM_TOKEN secret
 pip index versions leanto-runtime       # once the pypi job has run (PYPI_TRUSTED_PUBLISHING): $V is listed
@@ -340,6 +340,11 @@ upload with a long-lived token — fix the job and rerun it.
 
 If the Go tag push failed, push it by hand:
 `git tag "runtime/go/v$V" "v$V^{commit}" && git push origin "runtime/go/v$V"`.
+Do not rerun the `publish` job after its GitHub release exists: the rerun
+fails at `gh release create`, so the jobs that need `publish` (`crates`,
+`npm`, `pypi`, `rubygems`) are skipped again. A late `publish` failure
+therefore leaves crates.io without `$V` (it has no hand fallback): push the
+Go tag by hand as above, then publish the next patch version for the crate.
 
 ## 7. JitPack
 
@@ -406,7 +411,7 @@ tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --versi
 # TypeScript: npm install the release's leanto-runtime-$V.tgz; then import("@leanto/runtime")
 # Go:         go get github.com/jordw/leanto/runtime/go@v$V           (runtime/go/v$V tag)
 # Rust:       leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v$V" }
-#             (or leanto-runtime = "$V" from crates.io, once published there)
+#             (or leanto-runtime = "=$V" from crates.io, pinned exactly)
 # Python:     pip install "leanto-runtime==$V"   (PyPI, once published), or the git form:
 #             pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v$V#subdirectory=runtime/py"
 # Ruby:       gem "leanto-runtime", "~> $V"   (RubyGems, once published), or the git form:

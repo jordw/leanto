@@ -38,6 +38,7 @@ mnt=()
 # are not owned by root.
 exec docker run --rm ${tty[@]+"${tty[@]}"} ${net[@]+"${net[@]}"} ${mnt[@]+"${mnt[@]}"} \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+  -e PYPI_TRUSTED_PUBLISHING -e RUBYGEMS_TRUSTED_PUBLISHING -e CRATES_TRUSTED_PUBLISHING \
   -v "$root":/work -w "$workdir" \
   -v leanto-elan-toolchains:/elan/toolchains \
   -v "${LEANTO_DEV_CARGO_VOLUME:-leanto-cargo-registry}":/opt/cargo/registry \

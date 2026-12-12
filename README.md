@@ -228,21 +228,20 @@ generated code. If an app has several generated trees, use
 |---|---|
 | TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.6.0/leanto-runtime-0.6.0.tgz` |
 | Go | `go get github.com/jordw/leanto/runtime/go@v0.6.0` |
-| Rust | `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0" }` (written into the generated `Cargo.toml`) |
+| Rust | `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (written into the generated `Cargo.toml`, with `features = ["bigint"]` when the code uses `Nat` or `Int`) |
 | Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` |
 | Ruby | `gem "leanto-runtime", "~> 0.6.0"` (RubyGems, once published) or the git form `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
 | Java | `com.github.jordw:leanto:v0.6.0` from `https://jitpack.io` |
 
-**Rust, `--runtime package`.** This works from 0.7.0, the first release
-whose tag names the crate `leanto-runtime`. With 0.6.0 it does not
-resolve: that tag predates the rename (its `runtime/rs/Cargo.toml` names
-the crate `leanto-rt`), and crates.io holds only the maintainer's `0.0.1`
-placeholder. With 0.6.0, generate Rust with the default `--runtime file`,
-which writes the runtime into the crate and needs no registry.
+**Rust, `--runtime package`.** This works from 0.7.0 on, the first release
+whose tag names the crate `leanto-runtime`. Earlier releases do not
+resolve: their tags predate the rename (the crate was `leanto-rt` in 0.6.0),
+so with them generate Rust with the default `--runtime file`, which writes
+the runtime into the crate and needs no registry.
 
 The runtime's version always matches leanto's, and the generated code
 checks it. The TypeScript runtime is also on npm as `@leanto/runtime`.
-The Rust runtime is on crates.io as `leanto-runtime` from 0.7.0, uploaded by
+The Rust runtime is on crates.io as `leanto-runtime` from 0.7.0 on, uploaded by
 each release; the Rust form above still installs it from the repository at
 the tag, which is what the generated `Cargo.toml` writes. The Python runtime
 is packaged for PyPI (`leanto-runtime`) and the Ruby runtime as a RubyGems
