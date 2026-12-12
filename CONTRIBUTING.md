@@ -70,7 +70,14 @@ below): CI checks the stamp, it does not rerun the suite. `bin/test`:
 ### The verification stamp
 
 When `bin/test` runs every lane (no `--lang`) and passes on a clean tree
-(nothing modified or untracked but `.verified`), it writes `.verified`:
+(no tracked file modified, and no untracked file inside a tracked directory;
+`.verified` aside), it writes `.verified`. An untracked file at a top-level
+name git does not track (a personal notes file, a tool's cache dir) is allowed:
+no lane reads it, because lanes read tracked files only (`git ls-files`) and
+the directories the lakefiles name. A stray file under `tests/`, `docs/` or any
+other tracked directory is refused, since a lane could pick it up. Ignored
+files are not checked: the generated trees are regenerated, and `sync_tree`
+removes what they no longer hold (`bin/stamp clean`, `tests/stamp/run.sh`):
 
 ```
 tree     the input hash: the git tree of HEAD, without .verified and the prose (below)

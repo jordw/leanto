@@ -40,4 +40,23 @@ for f in docs/costs.md templates/agents.md Leanto/Lower.lean bin/test lakefile.t
   git reset -q --hard HEAD~1
   [ "$(bin/stamp tree)" = "$base" ] || fail "reverting $f did not restore the hash"
 done
-echo "bin/stamp: prose is outside the hash, everything a lane reads is in it"
+# clean: an untracked file no lane can read (a top-level name git does not track:
+# a personal notes file, a tool's cache dir) keeps the tree clean; one inside a
+# tracked directory (a lane could pick it up) and a modified tracked file do not
+git reset -q --hard HEAD
+bin/stamp clean > /dev/null || fail "a clean worktree is not clean"
+mkdir -p .ruff_cache && echo x > .ruff_cache/CACHEDIR.TAG && echo notes > personal-notes.txt
+bin/stamp clean > /dev/null || fail "an untracked file at a top-level name git does not track was refused"
+echo stray > tests/stray.ts
+bin/stamp clean > /dev/null 2>&1 && fail "an untracked file inside the tracked tests/ was allowed"
+rm tests/stray.ts
+echo x > docs/notes.md
+bin/stamp clean > /dev/null 2>&1 && fail "an untracked file inside the tracked docs/ was allowed"
+rm docs/notes.md
+echo x >> README.md
+bin/stamp clean > /dev/null 2>&1 && fail "a modified tracked file was allowed"
+git reset -q --hard HEAD
+rm -rf .ruff_cache personal-notes.txt
+bin/stamp clean > /dev/null || fail "not clean again once the stray files are removed"
+
+echo "bin/stamp: prose is outside the hash, everything a lane reads is in it; clean refuses what a lane can read"
