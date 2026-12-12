@@ -7,7 +7,9 @@
 # proofs: compilation is what checks them).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-python3 - <<'PY'
+# the dev image has `python` (3.12), a Mac `python3`
+py="$(command -v python3 || command -v python)"
+"$py" - <<'PY'
 import pathlib, re, sys
 
 def strip_comments(s):
