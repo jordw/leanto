@@ -81,6 +81,14 @@ if args[:3] == ["exe", "leanto", "batch"]:
     sys.exit(0)
 if args[:2] == ["env", "lean"] and "--run" in args:
     f = args[args.index("--run") + 1]
+    log = os.environ.get("GENRUN_MISSING_LOG", "")
+    if log:
+        # every vector with a .lean must have its .json here, at every call
+        vdir = pathlib.Path("/work/tests/vectors")
+        absent = [p.name for p in sorted(vdir.glob("*.lean"))
+                  if not (vdir / (p.stem.lower() + ".json")).exists()]
+        if absent:
+            with open(log, "a") as fh: fh.write(" ".join(absent) + "\n")
     if os.environ.get("GENRUN_FAKE_CRASH_VECTOR", "") == os.path.basename(f):
         print("fake lean crash", file=sys.stderr); sys.exit(255)
     print("{}"); sys.exit(0)
@@ -146,6 +154,26 @@ st="$(run_case vectorcrash ok 1 Cases.lean)"
 if [ "$st" != 0 ] && grep -q "Cases.lean" "$T/vectorcrash.log"; then
   ok "vectorcrash: a crashing lean --run fails gen_run, naming the vector"
 else bad "vectorcrash: a crashing vector must fail gen_run naming it (status $st)" "$T/vectorcrash.log"; fi
+
+# A regeneration of the vectors never leaves one missing: the old files stay
+# until each is renamed over, a vector whose .lean is gone is removed at the
+# end, and the fake lean --run logs (GENRUN_MISSING_LOG) every call at which a
+# vector that has a .lean is absent. Lanes read the vectors, so this is what
+# a lane running during a rewrite could see.
+rm -f .lake/vectors.key "$T/vector-missing.log"
+for v in tests/vectors/*.lean; do
+  echo old > "tests/vectors/$(basename "$v" .lean | tr '[:upper:]' '[:lower:]').json"
+done
+echo old > tests/vectors/genrun-gone.json
+export GENRUN_MISSING_LOG="$T/vector-missing.log"
+st="$(run_case vectorfresh ok 2)"
+unset GENRUN_MISSING_LOG
+if [ "$st" = 0 ] && [ ! -e "$T/vector-missing.log" ] && [ ! -e tests/vectors/genrun-gone.json ] \
+   && [ -z "$(grep -lx old tests/vectors/*.json)" ] && [ -n "$(ls tests/vectors/*.json)" ]; then
+  ok "vectorfresh: a regeneration never has a vector missing, removes the stale one and rewrites every vector"
+else
+  bad "vectorfresh: vectors must stay present through a regeneration (status $st; missing: $(cat "$T/vector-missing.log" 2>/dev/null))" "$T/vectorfresh.log"
+fi
 
 # need_dir/need_file name the producer of a missing input.
 need_log="$T/need.log"

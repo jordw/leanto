@@ -108,7 +108,9 @@ sync_tree() {
     if ! cmp -s "$1/$f" "$2/$f"; then
       mkdir -p "$(dirname "$2/$f")" \
         || { echo "sync_tree: cannot create $(dirname "$2/$f")" >&2; rc=1; continue; }
-      cp "$1/$f" "$2/$f" \
+      # copied under a temporary name, then renamed: a reader sees the old file or the new
+      # one (a leftover .sync-tmp from an interrupted run is removed by the first loop)
+      cp "$1/$f" "$2/$f.sync-tmp" && mv -f "$2/$f.sync-tmp" "$2/$f" \
         || { echo "sync_tree: cannot copy $1/$f to $2/$f" >&2; rc=1; }
     fi
   done < "$list"
@@ -142,7 +144,11 @@ gen_run() {
       [ -s "tests/vectors/$name.json" ] || vectors=true
     done
   fi
-  if $vectors; then rm -f .lake/vectors.key tests/vectors/*.json; fi
+  # The key goes first, so an interrupted run regenerates next time. The JSON is
+  # NOT removed here: a lane reading a vector sees the old file or the new one,
+  # never a missing or half-written one (each vector is written to a .tmp file
+  # and renamed over the old one below; stale vectors are removed at the end).
+  if $vectors; then rm -f .lake/vectors.key tests/vectors/*.json.tmp; fi
   step "generate: leanto batch, one process per module ($(ls "$S"/batch/*.jobs | wc -l)), and the vectors ($($vectors && echo "lean --run, the slowest first" || echo "current: .lake/vectors.key"))"
   {
     ls "$S"/batch/*.jobs | sed 's/\.jobs$//; s/^/batch /'
@@ -157,7 +163,7 @@ gen_run() {
     else
       name="$(basename "$1" .lean | tr "[:upper:]" "[:lower:]")"
       (cd /work/dev && lake env lean --run "/work/$1") > "tests/vectors/$name.json.tmp" ||
-        { echo "lean --run $1 failed" >&2; exit 255; }
+        { rm -f "tests/vectors/$name.json.tmp"; echo "lean --run $1 failed" >&2; exit 255; }
       mv "tests/vectors/$name.json.tmp" "tests/vectors/$name.json"
     fi' || pipe_failed=true
   local want b failed=false
@@ -213,7 +219,18 @@ gen_run() {
   if $failed; then echo "generate: FAILED (jobs named above)" >&2; exit 1; fi
   mkdir -p tests/ir
   [ -s "$S/core/Fixtures.json" ] || { echo "generate: job produced no stdout file: dump-ir Fixtures (expected $S/core/Fixtures.json)" >&2; exit 1; }
-  cmp -s "$S/core/Fixtures.json" tests/ir/Fixtures.json || cp "$S/core/Fixtures.json" tests/ir/Fixtures.json
+  # renamed into place, so a reader sees the old file or the new one
+  cmp -s "$S/core/Fixtures.json" tests/ir/Fixtures.json ||
+    { cp "$S/core/Fixtures.json" tests/ir/.Fixtures.json.tmp && mv -f tests/ir/.Fixtures.json.tmp tests/ir/Fixtures.json; } ||
+    { echo "generate: cannot write tests/ir/Fixtures.json" >&2; exit 1; }
+  if $vectors; then
+    # a vector whose .lean is gone is stale: remove it now that the new ones are in place
+    keep=" $(for v in tests/vectors/*.lean; do basename "$v" .lean | tr '[:upper:]' '[:lower:]'; done | tr '\n' ' ') "
+    for j in tests/vectors/*.json; do
+      [ -e "$j" ] || continue
+      case "$keep" in *" $(basename "$j" .json) "*) ;; *) rm -f "$j" ;; esac
+    done
+  fi
   $vectors && echo "$key" > .lake/vectors.key
   return 0
 }

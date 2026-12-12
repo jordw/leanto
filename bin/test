@@ -25,7 +25,8 @@
 # last step, the end of its log and the log's path.
 #
 # The verification stamp: a run of every lane (no --lang) that passes on a
-# clean tree (nothing modified or untracked but .verified) writes .verified,
+# clean tree (bin/stamp clean: nothing modified, no untracked file inside a
+# tracked directory; .verified aside) writes .verified,
 # which names the tree and how it was tested (bin/stamp); commit it, as the
 # per-push CI checks it instead of running the suite (CONTRIBUTING.md, "The
 # verification stamp").

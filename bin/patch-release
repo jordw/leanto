@@ -1,0 +1,309 @@
+#!/usr/bin/env bash
+# A patch release, unattended (docs/releasing.md, "A patch release"): cut
+# release-<version> from the latest v* tag, cherry-pick the given commits onto
+# it, bump the version, write the changelog, commit "Release <version>", run
+# bin/test --update and bin/test --stamp, push the release branch, tag the
+# stamped commit v<version> and push the tag, watch the release workflow, ask
+# JitPack to build the tag, check every install (bin/verify-release), and merge
+# the branch into main. main is merged locally and not pushed: whoever lands
+# the release pushes it (AGENTS.md; the merge needs a stamp of its own).
+#
+#   bin/patch-release [--dry-run] [--from <step>] <version> <commit>...
+#
+#   <version>    X.Y.Z: a patch of the latest v* tag (same X.Y, larger Z)
+#   <commit>...  the commits on main to cherry-pick, in order
+#   --dry-run    everything that is local: the cut, the picks, the bump, the
+#                changelog, the commit, bin/test --update and --stamp, and a
+#                merge of the branch into main that is aborted. Pushes nothing,
+#                tags nothing, waits for nothing, asks nobody. It leaves the
+#                local branch release-<version> for inspection.
+#   --from STEP  start at STEP, taking the earlier steps as done: for a rerun
+#                after a failure (the release branch must exist)
+#
+# One line per step. A failed step exits 1 and names itself: fix what it said,
+# then rerun with --from <that step> and the same arguments. Logs of the test
+# runs and of the other commands are in ${TMPDIR:-/tmp}/patch-release-<version>/.
+# The steps, in order:
+#   check      the arguments; a clean tree (bin/stamp clean); each commit exists;
+#              no release-<version> branch and no v<version> tag, here or on origin
+#   fetch      git fetch --tags origin (reads only)
+#   cut        release-<version> from the latest v* tag
+#   pick       git cherry-pick -x of each commit, in order (stops on a conflict)
+#   bump       bin/bump-version <version>, then bin/bump-version --check <version>
+#   changelog  bin/changelog <version> (writes the section, deletes the fragments)
+#   commit     "Release <version>"
+#   update     bin/test --update, and a commit of what it rewrote (if anything)
+#   stamp      bin/test --stamp: the release commit's own verification stamp
+#   push       git push -u origin release-<version> (that branch only)
+#   tag        git tag -a v<version> on the stamped commit, pushed (the release run starts)
+#   watch      the release workflow's run for the tag, until it ends
+#              (gh run watch --exit-status; environment approvals are given in GitHub)
+#   jitpack    JitPack builds the tag (the first request starts the build; up to 20 minutes)
+#   verify     bin/dev bin/verify-release <version> --strict (every install, from the tag)
+#   merge      git switch main; git merge --no-ff release-<version> (local)
+#
+# A person does what this cannot: approve the environment gates of the release
+# run (npm, crates, pypi, rubygems), and push main after the merge, once it is
+# stamped (the merge's own message says whether it is).
+set -uo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root" || exit 2
+STEPS="check fetch cut pick bump changelog commit update stamp push tag watch jitpack verify merge"
+
+usage() { sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit "${1:-2}"; }
+
+dry=0 from=check
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) dry=1 ;;
+    --from) [ $# -ge 2 ] || usage; from="$2"; shift ;;
+    -h|--help) usage 0 ;;
+    --) shift; break ;;
+    -*) echo "bin/patch-release: unknown option $1" >&2; usage ;;
+    *) break ;;
+  esac
+  shift
+done
+[ $# -ge 2 ] || usage
+V="$1"; shift
+commits=("$@")
+[[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bin/patch-release: <version> must be X.Y.Z, got '$V'" >&2; exit 2; }
+
+idx() { # idx <step>: its position in STEPS, or -1
+  local i=0 s
+  for s in $STEPS; do
+    if [ "$s" = "$1" ]; then echo "$i"; return; fi
+    i=$((i + 1))
+  done
+  echo -1
+}
+from_i="$(idx "$from")"
+[ "$from_i" -ge 0 ] || { echo "bin/patch-release: no step '$from' (steps: $STEPS)" >&2; exit 2; }
+logdir="${TMPDIR:-/tmp}/patch-release-$V"
+mkdir -p "$logdir" || { echo "bin/patch-release: cannot make $logdir" >&2; exit 2; }
+
+note=""  # a step sets this: the detail its one line ends with
+
+latest_tag() { git tag -l 'v[0-9]*' | sort -V | tail -n 1; }
+
+# --- the steps: each returns 0 or 1; a failure has said why on stderr ---
+
+s_check() {
+  local dirty c
+  dirty="$(bin/stamp clean)" || {
+    echo "the tree is not clean (commit or remove these first):" >&2
+    printf '%s\n' "$dirty" | sed 's/^/  /' >&2; return 1; }
+  for c in "${commits[@]}"; do
+    git rev-parse --verify -q "$c^{commit}" > /dev/null || { echo "no commit $c" >&2; return 1; }
+  done
+  if git rev-parse --verify -q "refs/heads/release-$V" > /dev/null; then
+    echo "branch release-$V exists: resume it with --from <step>, or delete it (git branch -D release-$V)" >&2
+    return 1
+  fi
+  if git rev-parse --verify -q "refs/tags/v$V" > /dev/null; then
+    echo "tag v$V exists" >&2; return 1
+  fi
+  local rc
+  git ls-remote --exit-code --heads origin "release-$V" > /dev/null 2>&1; rc=$?
+  case "$rc" in 0) echo "origin already has branch release-$V" >&2; return 1 ;;
+    2) ;; *) echo "cannot ask origin (git ls-remote: exit $rc)" >&2; return 1 ;; esac
+  git ls-remote --exit-code --tags origin "refs/tags/v$V" > /dev/null 2>&1; rc=$?
+  case "$rc" in 0) echo "origin already has tag v$V" >&2; return 1 ;;
+    2) ;; *) echo "cannot ask origin (git ls-remote: exit $rc)" >&2; return 1 ;; esac
+  note="starting from $(git rev-parse --abbrev-ref HEAD), ${#commits[@]} commit(s)"
+}
+
+s_fetch() {
+  git fetch --quiet --tags origin || { echo "git fetch --tags origin failed" >&2; return 1; }
+  note="latest tag $(latest_tag)"
+}
+
+s_cut() {
+  local latest lv
+  latest="$(latest_tag)"
+  [ -n "$latest" ] || { echo "no v* tag" >&2; return 1; }
+  lv="${latest#v}"
+  [[ "$lv" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the latest tag $latest is not X.Y.Z" >&2; return 1; }
+  if [ "${V%.*}" != "${lv%.*}" ]; then
+    echo "$V is not a patch of $latest (its X.Y must be ${lv%.*})" >&2; return 1
+  fi
+  if [ "$V" = "$lv" ] || [ "$(printf '%s\n%s\n' "$lv" "$V" | sort -V | tail -n 1)" != "$V" ]; then
+    echo "$V is not newer than $latest" >&2; return 1
+  fi
+  git switch -q -c "release-$V" "$latest" || { echo "cannot create release-$V from $latest" >&2; return 1; }
+  note="release-$V from $latest ($(git rev-parse --short HEAD))"
+}
+
+s_pick() {
+  local c
+  for c in "${commits[@]}"; do
+    if ! git cherry-pick -x "$c" > "$logdir/pick.log" 2>&1; then
+      cat "$logdir/pick.log" >&2
+      cat >&2 <<EOF
+cherry-pick of $c stopped (a conflict, or a commit that is already applied):
+  resolve it (git status; edit the files; git add them; git cherry-pick --continue,
+  or git cherry-pick --skip), pick the commits after it by hand (git cherry-pick -x
+  <commit>...), then rerun with --from bump.
+EOF
+      return 1
+    fi
+  done
+  note="${#commits[@]} commit(s) picked onto release-$V"
+}
+
+s_bump() {
+  bin/bump-version "$V" > "$logdir/bump.log" 2>&1 || { cat "$logdir/bump.log" >&2; return 1; }
+  bin/bump-version --check "$V" > "$logdir/bump-check.log" 2>&1 || { cat "$logdir/bump-check.log" >&2; return 1; }
+  note="every place names $V"
+}
+
+s_changelog() {
+  bin/changelog "$V" > "$logdir/changelog.log" 2>&1 || { cat "$logdir/changelog.log" >&2; return 1; }
+  grep -qF "## [$V]" CHANGELOG.md || { echo "CHANGELOG.md has no section $V after bin/changelog" >&2; return 1; }
+  note="the $V section is in CHANGELOG.md"
+}
+
+s_commit() {
+  git add -u || return 1
+  if git diff --cached --quiet; then
+    echo "nothing to commit: the bump and the changelog changed nothing" >&2; return 1
+  fi
+  git commit -q -m "Release $V" || return 1
+  note="$(git rev-parse --short HEAD)"
+}
+
+s_update() {
+  if ! "$root/bin/test" --update > "$logdir/update.log" 2>&1; then
+    tail -n 40 "$logdir/update.log" >&2
+    echo "bin/test --update failed: the full log is $logdir/update.log" >&2; return 1
+  fi
+  git add -u || return 1
+  if git diff --cached --quiet; then note="no snapshot changed"; return 0; fi
+  git commit -q -m "Release $V: snapshots rewritten by bin/test --update" || return 1
+  note="committed the snapshots bin/test --update rewrote"
+}
+
+s_stamp() {
+  if ! "$root/bin/test" --stamp > "$logdir/stamp.log" 2>&1; then
+    tail -n 60 "$logdir/stamp.log" >&2
+    echo "bin/test --stamp failed: the full log is $logdir/stamp.log" >&2; return 1
+  fi
+  bin/stamp check > /dev/null 2>&1 || { echo "bin/stamp check fails after bin/test --stamp" >&2; return 1; }
+  note="$(git rev-parse --short HEAD): $(git log -1 --format=%s)"
+}
+
+s_push() {
+  if [ "$dry" = 1 ]; then note="dry run: would push release-$V (only that branch)"; return 0; fi
+  git push -q -u origin "release-$V" || { echo "git push of release-$V failed" >&2; return 1; }
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/release-$V")" ] ||
+    { echo "origin/release-$V is not HEAD after the push" >&2; return 1; }
+  note="release-$V pushed"
+}
+
+s_tag() {
+  if [ "$dry" = 1 ]; then note="dry run: would tag $(git rev-parse --short HEAD) v$V and push the tag"; return 0; fi
+  bin/stamp check > /dev/null 2>&1 || { echo "HEAD is not stamped: the tag would name an unverified commit" >&2; return 1; }
+  if ! git rev-parse --verify -q "refs/tags/v$V" > /dev/null; then
+    git tag -a "v$V" -m "leanto $V" || return 1
+  fi
+  [ "$(git rev-parse "v$V^{commit}")" = "$(git rev-parse HEAD)" ] ||
+    { echo "tag v$V exists and is not HEAD" >&2; return 1; }
+  git push -q origin "v$V" || { echo "git push of v$V failed" >&2; return 1; }
+  note="v$V on $(git rev-parse --short HEAD), pushed"
+}
+
+s_watch() {
+  local sha id="" i
+  if [ "$dry" = 1 ]; then note="dry run: would watch the release run for v$V"; return 0; fi
+  sha="$(git rev-parse "v$V^{commit}")" || return 1
+  for i in $(seq 1 60); do
+    id="$(gh run list --workflow release.yml --event push --limit 50 \
+      --json databaseId,headSha --jq ".[] | select(.headSha == \"$sha\") | .databaseId" | head -n 1)"
+    [ -n "$id" ] && break
+    sleep 10
+  done
+  [ -n "$id" ] || { echo "no release run for $sha appeared within 10 minutes (gh run list --workflow release.yml)" >&2; return 1; }
+  if ! gh run watch "$id" --exit-status > "$logdir/watch.log" 2>&1; then
+    tail -n 20 "$logdir/watch.log" >&2
+    echo "release run $id did not pass: gh run view $id --log-failed" >&2; return 1
+  fi
+  note="release run $id passed"
+}
+
+s_jitpack() {
+  local base="https://jitpack.io/com/github/jordw/leanto/v$V" code="" i log
+  if [ "$dry" = 1 ]; then note="dry run: would ask JitPack to build v$V"; return 0; fi
+  for i in $(seq 1 20); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$base/leanto-v$V.pom" || true)"
+    [ "$code" = 200 ] && break
+    sleep 60
+  done
+  [ "$code" = 200 ] || { echo "JitPack has not built v$V (last answer: ${code:-none}); its log: $base/build.log" >&2; return 1; }
+  log="$(curl -s --max-time 120 "$base/build.log" || true)"
+  if printf '%s' "$log" | grep -q 'BUILD FAILURE'; then
+    echo "JitPack's build of v$V failed: $base/build.log" >&2; return 1
+  fi
+  note="JitPack serves v$V"
+}
+
+s_verify() {
+  if [ "$dry" = 1 ]; then note="dry run: would verify every install of $V from its tag"; return 0; fi
+  if ! bin/dev bin/verify-release "$V" --strict > "$logdir/verify.log" 2>&1; then
+    tail -n 40 "$logdir/verify.log" >&2
+    echo "bin/verify-release failed: the full log is $logdir/verify.log" >&2; return 1
+  fi
+  note="every install prints $V"
+}
+
+s_merge() {
+  local rc
+  git switch -q main || { echo "cannot switch to main" >&2; return 1; }
+  if [ "$dry" = 1 ]; then
+    if git merge --no-commit --no-ff -q "release-$V" > "$logdir/merge.log" 2>&1; then rc=0; else rc=1; fi
+    git merge --abort > /dev/null 2>&1 || true
+    git switch -q "release-$V" || return 1
+    if [ "$rc" != 0 ]; then cat "$logdir/merge.log" >&2; echo "merging release-$V into main conflicts (dry run: aborted)" >&2; return 1; fi
+    note="dry run: merging release-$V into main has no conflict (aborted; main is unchanged)"
+    return 0
+  fi
+  if ! git merge --no-ff -q -m "Merge release-$V (leanto $V)" "release-$V" > "$logdir/merge.log" 2>&1; then
+    cat "$logdir/merge.log" >&2
+    echo "merge conflict on main: resolve the files (git status), git add them, git commit; the merge is then done (not pushed)" >&2
+    return 1
+  fi
+  if bin/stamp check > /dev/null 2>&1; then
+    note="merged into main; main's stamp holds"
+  else
+    note="merged into main; main is NOT stamped: run bin/test --stamp on main, then git push origin main"
+  fi
+}
+
+# --- the runner ---
+
+run() { # run <step>: a step before --from is skipped; a failure ends the script
+  local name="$1" t0=$SECONDS
+  if [ "$(idx "$name")" -lt "$from_i" ]; then
+    printf 'patch-release: %-9s skipped (--from %s)\n' "$name" "$from"; return 0
+  fi
+  note=""
+  if "s_$name"; then
+    printf 'patch-release: %-9s ok (%ss) %s\n' "$name" "$((SECONDS - t0))" "$note"
+  else
+    printf 'patch-release: %-9s FAILED (%ss); fix it, then rerun with --from %s and the same arguments\n' \
+      "$name" "$((SECONDS - t0))" "$name" >&2
+    exit 1
+  fi
+}
+
+# the steps from pick to verify work on the release branch (merge goes to main)
+if [ "$from_i" -gt "$(idx cut)" ] && [ "$from_i" -lt "$(idx merge)" ]; then
+  git switch -q "release-$V" || { echo "bin/patch-release: --from $from needs release-$V, which does not exist" >&2; exit 2; }
+fi
+for s in $STEPS; do run "$s"; done
+
+if [ "$dry" = 1 ]; then
+  echo "patch-release: dry run done: nothing pushed, tagged, watched or verified. Left: the local branch release-$V (git switch main && git branch -D release-$V to discard it)."
+else
+  echo "patch-release: $V released: tag v$V, its release run passed, every install checked; main has the merge, to be pushed once stamped."
+fi

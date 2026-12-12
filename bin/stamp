@@ -8,9 +8,12 @@
 #                      stamp, or editing a README, does not change it)
 #   bin/stamp excluded the files `tree` leaves out besides .verified
 #   bin/stamp lanes    the lanes a stamp must list (bin/test's default run)
-#   bin/stamp clean    exit 0 if the working tree is clean (tracked and
-#                      untracked files; .verified and ignored files aside),
-#                      else list what is not and exit 1
+#   bin/stamp clean    exit 0 if no lane can see a difference from HEAD: no
+#                      tracked file modified, and no untracked file inside a
+#                      tracked directory (an untracked file at a top-level
+#                      name git does not track is allowed: see clean below);
+#                      .verified and ignored files aside. Else list what is
+#                      not and exit 1
 #   bin/stamp check    exit 0 if .verified names this tree (`bin/stamp tree`)
 #                      and every required lane; else say what to run
 #   bin/stamp write <seconds> <full: yes|no> <lane>...
@@ -61,11 +64,29 @@ tree() {
   rm -rf "$d"
 }
 
+# clean: exit 0 if the working tree holds what HEAD holds, for everything a lane
+# can read. A modified or staged tracked file is never clean. An untracked file
+# is clean only where no lane can read it: outside every top-level name git
+# tracks (a personal notes file, a tool's cache dir at the top). Lanes read
+# tracked files (git ls-files: tests/links/check.py, bin/bump-version) and the
+# directories the lakefiles name, all of them tracked; so an untracked file
+# inside a tracked directory (tests/, Leanto/, docs/...) is refused, since a
+# lane could pick it up. Ignored files are not listed (generated trees are
+# regenerated, and sync_tree removes what they no longer hold).
 clean() {
-  local dirty
-  dirty="$(git status --porcelain --untracked-files=all | grep -v " $STAMP\$" || true)"
+  local line p top dirty="" tops
+  tops="$(git ls-files | cut -d/ -f1 | sort -u)"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    case "$line" in
+      "?? "*)
+        p="${line#?? }"; top="${p%%/*}"
+        if printf '%s\n' "$tops" | grep -qxF -- "$top"; then dirty="$dirty$line"$'\n'; fi ;;
+      *) dirty="$dirty$line"$'\n' ;;
+    esac
+  done <<< "$(git status --porcelain --untracked-files=all | grep -v " $STAMP\$" || true)"
   [ -z "$dirty" ] && return 0
-  echo "$dirty"; return 1
+  printf '%s' "$dirty"; return 1
 }
 
 check() {
