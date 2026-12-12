@@ -10,6 +10,7 @@ import Leanto.Backend.TyVars
 import Leanto.Scaffold
 import Leanto.Contract
 import Leanto.ExploreRecord
+import Leanto.Transcribe
 
 /-!
 # The `leanto` command line
@@ -30,6 +31,9 @@ def usage : String :=
        leanto list <Module>                       list declarations tagged @[leanto]
        leanto dump-ir <Module>                    print Core IR as JSON
        leanto dump-ir --plain <Module>            the same, before Machine: the bodies Lower reads
+       leanto dump-ir --lean <Module>             each @[leanto] function as a Lean definition <f>_ir
+                                                  from its plain IR, primitives as Lower/Prims.lean maps
+                                                  them; refused functions say why (Leanto/Transcribe.lean)
        leanto gen <Module> --to ts|rb|py|java|go|rs --out <dir> [--runtime file|package] [--no-codecs] [--json api]
                                                   generate TypeScript, Ruby, Python, Java, Go or Rust into <dir>;
                                                   --runtime package imports the runtime installed from
@@ -182,6 +186,18 @@ def lowerModule (mod : Name) (traits := false) (plain := false) : IO (Option (Ar
 def dumpIr (mod : Name) (plain : Bool := false) : IO UInt32 := do
   let some mods ← lowerModule mod (plain := plain) | return 1
   IO.println (Lean.toJson mods).pretty
+  return 0
+
+/-- `leanto dump-ir --lean <Module>` (proofs-0.8 M0): the typed transcription of
+the module's `@[leanto]` functions, from their plain IR (Leanto/Transcribe.lean). -/
+def dumpLean (mod : Name) : IO UInt32 := do
+  -- one import: batch mode keeps the environment for the second `loadEnv`
+  batchRef.set true
+  let some mods ← lowerModule mod (plain := true) | return 1
+  let env ← loadEnv mod
+  let tagged := Leanto.exportedDecls env
+  let fns := mods.foldl (init := #[]) fun acc m => acc ++ m.fns.filter (tagged.contains ·.name)
+  IO.print (← runCore env (Leanto.Transcribe.transcribeModule mod fns))
   return 0
 
 /-! ## Writing into `--out`
@@ -1271,6 +1287,7 @@ unsafe def run (langs : List Lang) : List String → IO UInt32
     return 0
   | ["dump-ir", mod] => dumpIr mod.toName
   | ["dump-ir", "--plain", mod] => dumpIr mod.toName (plain := true)
+  | ["dump-ir", "--lean", mod] => dumpLean mod.toName
   | "gen" :: mod :: "--to" :: code :: "--out" :: out :: opts =>
     match findLang langs code, genOptions code opts {} with
     | .ok lang, some o =>

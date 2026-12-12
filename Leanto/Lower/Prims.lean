@@ -237,6 +237,12 @@ def sintPrims : List (Name × IR.Prim) := Id.run do
 /-- All plain runtime primitives combined (backward-compatible name). -/
 def primTable : List (Name × IR.Prim) := prims ++ intPrims ++ uintPrims ++ floatPrims ++ sintPrims
 
+/-- Constructors lowering builds directly (`List.nil`, `List.cons`, in
+Lower/Expr.lean), with the primitive each one is.
+Not in `primTable`, so lookups do not see them; the typed transcription
+(Leanto/Transcribe.lean) reads both tables. -/
+def constructorPrims : List (Name × IR.Prim) := [(``List.nil, .list_nil), (``List.cons, .list_cons)]
+
 /-- Look up a plain runtime primitive for `n`. -/
 def lookupPrim? (n : Name) : Option IR.Prim :=
   prims.lookup n <|> intPrims.lookup n <|> uintPrims.lookup n <|> floatPrims.lookup n <|> sintPrims.lookup n
