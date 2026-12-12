@@ -349,7 +349,13 @@ Go tag by hand as above, then publish the next patch version for the crate.
 ## 7. JitPack
 
 JitPack builds `runtime/java` from the tag (`jitpack.yml`) the first time
-someone asks for it. Ask for it now, so the first user does not wait or hit
+someone asks for it. Its build environment changes without notice (0.7.0's
+failed on a pom that had built for 0.6.0), and a tag cannot be rebuilt with
+new files, so before tagging, have it build the release commit: push it to
+a throwaway branch, then
+`curl -fsS "https://jitpack.io/com/github/jordw/leanto/<10-char sha>/leanto-<10-char sha>.pom" -o /dev/null`
+(repeat until exit 0; read `.../<sha>/build.log` if it fails) and delete
+the branch. After the tag, ask for the tag's build too. Ask for it now, so the first user does not wait or hit
 a failed build:
 
 ```sh
