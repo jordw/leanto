@@ -256,7 +256,7 @@ For `Logic` generated into `gen/logic` of module `example.com/shop`:
 
 With `--runtime package`, no `rt/` is written. The code imports
 `github.com/jordw/leanto/runtime/go/rt` at exactly leanto's version, which
-your `go.mod` requires (`go get github.com/jordw/leanto/runtime/go@v0.7.1`;
+your `go.mod` requires (`go get github.com/jordw/leanto/runtime/go@v0.7.2`;
 a generated `go.mod` requires it itself). Two separately generated trees
 then share one runtime, so their maps and errors are the same types.
 

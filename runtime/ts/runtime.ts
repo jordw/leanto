@@ -6,7 +6,7 @@
 
 /** The leanto version this runtime belongs to (leanto checks, when it is
 compiled, that this is its own version and the npm package's). */
-export const VERSION = "0.7.1";
+export const VERSION = "0.7.2";
 
 /** Generated code that imports the runtime as a package calls this when it is
 loaded, with the leanto version that generated it. Both must be the same:
