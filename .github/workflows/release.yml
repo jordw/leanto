@@ -303,7 +303,8 @@ jobs:
       - name: Java - the runtime builds as JitPack builds it (mvn -f runtime/java/pom.xml package)
         timeout-minutes: 15
         run: |
-          mvn_version="$(mvn -v | sed -n 's/^Apache Maven \([0-9.]*\).*/\1/p' | head -n 1)"
+          # -B: no colour codes before "Apache Maven" (CI); the version anywhere on its line
+          mvn_version="$(mvn -B -v | grep -oE 'Apache Maven [0-9]+(\.[0-9]+)*' | head -n 1 | cut -d" " -f3)"
           if [ -z "$mvn_version" ] || [ "$(printf '3.6.3\n%s\n' "$mvn_version" | sort -V | head -n 1)" != 3.6.3 ]; then
             echo "::error::Maven '$mvn_version' is older than 3.6.3" >&2; exit 1
           fi
