@@ -184,6 +184,16 @@ python "$root/bin/crates-upload" "$packed" --sha256sums "$d/SHA256SUMS" \
   || fail "bin/crates-upload --dry-run failed"
 check_body "$d/body.bin" || fail "the --dry-run body does not match the packed .crate and cargo metadata"
 echo "packaging-rs: bin/crates-upload --dry-run: framing, exact packed bytes and cargo-metadata fields validated, no network"
+# 6a'. a category crates.io does not have (0.7.0's, refused with HTTP 400 at
+# the real upload) fails the dry run, naming it
+if python -I - "$root/bin/crates-upload" 2> "$d/cat.log" <<'PY'
+import runpy, sys
+m = runpy.run_path(sys.argv[1], run_name="crates_upload")
+m["check_categories"](["development-tools", "development-tools::code-generators"])
+PY
+then fail "bin/crates-upload accepted a category crates.io does not have"; fi
+grep -q 'development-tools::code-generators' "$d/cat.log" || { cat "$d/cat.log"; fail "the category refusal did not name it"; }
+echo "packaging-rs: bin/crates-upload refuses a category crates.io does not have, by name"
 # the stub crates.io on 127.0.0.1
 stub_port_file="$d/stub-port"
 python "$root/tests/packaging/crates_upload_stub.py" "$d/stub" "$stub_port_file" &
