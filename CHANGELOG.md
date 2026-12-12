@@ -22,6 +22,51 @@ Changes not yet released are in [changes/](changes/), one file per change
 (changes/README.md); `bin/changelog <version>` writes them in here, as that
 version's section, at release.
 
+## [0.7.3] - 2026-12-12
+
+### Added
+
+- `bin/patch-release <version> <commit>...` runs a patch release unattended:
+  it cuts `release-<version>` from the latest `v*` tag, cherry-picks the
+  commits, bumps the version, writes the changelog, runs `bin/test --update`
+  and `bin/test --stamp`, pushes the release branch, tags the stamped commit,
+  watches the release workflow, asks JitPack to build the tag, runs
+  `bin/verify-release --strict`, and merges the branch into `main` (locally).
+  `--dry-run` does everything that is local and pushes nothing; `--from <step>`
+  resumes after a failed step (docs/releasing.md, "Patch releases").
+
+### Changed
+
+- `bin/test --stamp` no longer refuses an untracked file at the top of the
+  repository that no lane can read (a personal notes file, a tool's cache
+  directory). An untracked file inside a tracked directory, and a modified
+  tracked file, still stop the stamp (`bin/stamp clean`, CONTRIBUTING.md, "The
+  verification stamp").
+- Release: nothing is published before every check has passed. The release
+  workflow now assembles the release's files and their SHA256SUMS, checks them
+  (the crates.io upload body with `bin/crates-upload --dry-run`,
+  `npm publish --dry-run` of the tarball, `mvn -f runtime/java/pom.xml package`
+  on JDK 21 with Maven 3.6.3 or newer, as JitPack builds it, and the PyPI and
+  RubyGems checks) and only then creates the GitHub release. The npm, PyPI,
+  RubyGems and crates.io publishing jobs are unchanged (`tests/workflows/check_release_gates.py`).
+
+### Fixed
+
+- `bin/test`: the java lane failed now and then with `find: .../gen/javatv: No
+  such file or directory`, in the full parallel run, after its own check had
+  seen the tree. The lane now generates `Fixtures.JavaTypeVars` itself, into its
+  own scratch directory, and reads nothing another lane or the build lane wrote
+  for it.
+- `bin/test`: a lane could find a vector missing while the vectors were being
+  regenerated (the rs lane reads `tests/vectors/semver.json`, and after a
+  version bump every vector was deleted before the run rewrote it). The vectors
+  are now rewritten in place, one file at a time, and a stale vector is removed
+  only once the new ones are there (`tests/genrun/run.sh`, "vectorfresh").
+- `bin/test` on macOS ran the build lane a second time beside the other
+  lanes (macOS's sed has no `\b`, so `build` stayed in the parallel list),
+  regenerating the trees the rs and java lanes were reading: their
+  occasional "No such file or directory" failures. It now runs once.
+
 ## [0.7.2] - 2026-12-12
 
 ### Fixed
