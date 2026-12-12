@@ -6,9 +6,9 @@
 jdk:
   - openjdk21
 # JitPack's own Maven is older than 3.6.3, which the pinned
-# maven-compiler-plugin 3.13.0 requires (v0.7.0's build failed with
-# "requires Maven version 3.6.3", where v0.6.0's, from the same pom, had
-# passed): install a current one.
+# maven-compiler-plugin 3.13.0 requires (a release's build failed with
+# "requires Maven version 3.6.3" on a pom that had built for the release
+# before it): install a current one.
 before_install:
   - sdk install maven 3.9.9
   - sdk use maven 3.9.9
