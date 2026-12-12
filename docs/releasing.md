@@ -230,12 +230,17 @@ That pushed tag's run then:
    crates.io package `leanto-runtime-$V.crate` (`cargo package` of
    `runtime/rs`).
 2. `macos`: `bin/release --native` builds `leanto-$V-darwin-arm64.tar.gz`.
-   The x64 job also runs `bin/gen` and packs the generated tree
-   (`bin/gen --list`), because nothing on the push path builds it.
+   `generated`, beside them: runs `bin/gen` and packs the generated tree
+   (`bin/gen --list`), because nothing on the push path builds it. The
+   Linux jobs load the dev image from the layer cache `slow.yml` saves on
+   `main` (a tag's run reads only its own and `main`'s caches), so a
+   release right after a `docker/` change, before the nightly run, builds
+   the image from scratch (about 6 minutes; `gh workflow run slow.yml -f
+   what=release` first saves both caches).
 3. `publish`: checks that the tagged tree has a matching verification stamp
    (`bin/stamp check`) and that the tag is `v` + `lakefile.toml`'s
    version. It then takes the release notes from `CHANGELOG.md`, adds
-   `leanto-$V-generated.tar.gz` (the x64 job's generated tree of the
+   `leanto-$V-generated.tar.gz` (the `generated` job's tree of the
    tagged commit, so users can diff versions), writes `SHA256SUMS`, and
    creates the GitHub release with all of them. Finally it pushes
    `runtime/go/v$V`.
