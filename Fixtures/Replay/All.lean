@@ -15,6 +15,7 @@ import Fixtures.Replay.Spike
 import Fixtures.Replay.Lib
 import Fixtures.Replay.Classes
 import Fixtures.Replay.Updates
+import Fixtures.Replay.Aliasing
 
 /-! Every replayed suite (`Fixtures.Replay`): Lean writes their results to
 tests/vectors/replay.json (tests/vectors/Replay.lean), and each language's
@@ -43,6 +44,7 @@ namespace Fixtures.Replay
   ⟨"lib", Lib.cases⟩ ::
   ⟨"classes", Classes.cases⟩ ::
   ⟨"updates", Updates.cases⟩ ::
+  ⟨"aliasing", Aliasing.cases⟩ ::
   []
 
 end Fixtures.Replay

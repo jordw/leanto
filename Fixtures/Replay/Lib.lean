@@ -10,6 +10,8 @@ open Fixtures.Replay Fixtures.Lib
 
 instance : Enc Order := ⟨fun o => s!"⟨{enc o.id}, {enc o.cents}, {enc o.paid}⟩"⟩
 
+/-- The orders most cases read (the Core IR checker, tests/ir/Eval.lean, finds
+it in this module). -/
 def orders : List Order := [⟨"a", 100, true⟩, ⟨"b", 250, false⟩, ⟨"c", 40, false⟩]
 
 @[leanto] def cases : List Case := [
