@@ -1,6 +1,7 @@
 import Lean
 import Leanto.IR
 import Leanto.Backend.Runtime
+import Leanto.ContractData
 
 /-!
 # A language `leanto gen` can generate
@@ -45,10 +46,9 @@ structure GenOptions where
   /-- `--explored <File|Dir>...`: exploration records (`leanto explore
   --record`) the contract may read (M2). -/
   explored : List String := []
-  /-- `--require-spec` (`some false`: a proved spec) or `--require-spec=any`
-  (`some true`: tested-only specs and explorations count): a public function
-  without one is an error. -/
-  requireSpec : Option Bool := none
+  /-- `--require-spec` (`one`), `--require-spec=any` or `--require-spec=all`
+  (Leanto.Contract.Gate): a public function that does not meet it is an error. -/
+  requireSpec : Option Leanto.Contract.Gate := none
   /-- `--check`: write nothing; fail when a contract block already in `--out`
   differs from the one that would be generated. -/
   checkBlocks : Bool := false

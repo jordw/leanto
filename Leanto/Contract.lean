@@ -133,6 +133,9 @@ structure Analysis where
   problems : Array String := #[]
   /-- The spec modules a record or kit refers to (reach), for later milestones. -/
   mentions : Array (Name × Mentions) := #[]
+  /-- A warning per mentioning spec whose proved statement says nothing
+  (Leanto.Vacuous): printed, never a failure. -/
+  warnings : Array String := #[]
 
 /-- The specs of `r` that mention one of `fns`, as references; `specMods`
 holds the modules of the specs and their helpers. -/
@@ -164,7 +167,11 @@ def analyze (r : Report) (fns : Std.HashSet Name) (specMods : Name → Bool) : C
       | _ => if assumed then Status.provedUnderAssumptions else Status.proved
     let mk (via : Option Name) (pos : Position) : SpecRef :=
       { name := s.name.toString, file, line, status, position := pos, via := via.map toString,
+        vacuous := s.vacuous,
         axioms := s.axioms.map toString, proof := s.proof.map toString, kits, unresolved }
+    if let some why := s.vacuous then
+      let w := s!"{loc}: warning: {s.name}: proved, but vacuous: {why}; it constrains nothing"
+      out := { out with warnings := out.warnings.push w }
     for (f, via) in m.result.toList do
       out := { out with refs := out.refs.push (f, mk via .result) }
     for (f, via) in m.hyp.toList do
@@ -298,12 +305,20 @@ def attach (mods : Array IR.Module) (cs : Array FnContract) : Array IR.Module :=
   mods.map fun m => { m with fns := m.fns.map fun f =>
     if f.exported then { f with contract := byName[f.name.toString]? } else f }
 
-/-- Functions with no constraining spec, for `--require-spec`: `any` also
-counts tested-only specs and explorations. -/
-def lacking (cs : Array FnContract) (any : Bool) : Array FnContract :=
-  cs.filter fun c => match c.status with
-    | none => true
-    | some s => !(s.rank ≤ (if any then Status.testedOnly.rank else Status.provedUnderAssumptions.rank))
+/-- Whether a function has no constraining spec of the strength `gate` asks
+for its own status (`one`: proved or under assumptions; `any`: also
+tested-only and explorations). `all` asks for this too, and more (`lacking`). -/
+def FnContract.noSpec (c : FnContract) (gate : Gate) : Bool :=
+  match c.status with
+  | none => true
+  | some s => !(s.rank ≤ (if gate == .one || gate == .all then Status.provedUnderAssumptions.rank else Status.testedOnly.rank))
+
+/-- Functions that `--require-spec` (`gate`) fails. `all` adds: a spec that
+mentions the function and is not a proof (`SpecRef.isProof`): tested only,
+proved under assumptions, or vacuous. Explorations are not specs and do not
+count for `all`. -/
+def lacking (cs : Array FnContract) (gate : Gate) : Array FnContract :=
+  cs.filter fun c => c.noSpec gate || (gate == .all && c.specs.any fun s => !s.isProof)
 
 /-- The contracts as JSON (`leanto contract`'s output). -/
 def toJson (modName : String) (cs : Array FnContract) : Json :=

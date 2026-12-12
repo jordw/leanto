@@ -47,6 +47,17 @@ def Status.rank : Status → Nat
   | .exploredWithinBounds => 2
   | .testedOnly => 3
 
+/-- What `--require-spec` demands of a public function (proposals/rpc-interface.md,
+docs/guide.md): `one` (the default, also `--require-spec`): a proved spec, or
+one proved under assumptions; `any`: a tested-only spec or an exploration
+also counts; `all`: every spec that mentions the function is proved (strictly:
+not under assumptions) and none is vacuous. -/
+inductive Gate where
+  | one
+  | any
+  | all
+  deriving Inhabited, BEq, Repr
+
 /-- Where the function appears in the spec's statement. -/
 inductive Position where
   /-- In the conclusion (the part that holds of every instance): the spec constrains the function. -/
@@ -78,6 +89,9 @@ structure SpecRef where
   position : Position
   /-- The helper definition the mention goes through (the first one), if not direct. -/
   via : Option String := none
+  /-- Why the proved statement says nothing (Leanto.Vacuous: `∀ n, f n = f n`,
+  `True`, `P → P`): a warning; under `--require-spec=all` it is not a proof. -/
+  vacuous : Option String := none
   /-- The axioms its proof uses (standard ones only: anything else is refused). -/
   axioms : Array String := #[]
   proof : Option String := none
@@ -86,6 +100,17 @@ structure SpecRef where
   the spec is "proved under assumptions (unresolved: ...)". -/
   unresolved : Array String := #[]
   deriving Inhabited, BEq, Repr
+
+/-- The spec's status as a reader sees it: its label, and why it is vacuous. -/
+def SpecRef.statusText (s : SpecRef) : String :=
+  match s.vacuous with
+  | some v => s!"{s.status.label} (vacuous: {v})"
+  | none => s.status.label
+
+/-- A spec that `--require-spec=all` accepts: proved, not under assumptions,
+and not vacuous. -/
+def SpecRef.isProof (s : SpecRef) : Bool :=
+  s.status == .proved && s.vacuous.isNone
 
 /-- An exploration record (M2) naming the function: the model's step is, or
 mentions, it. Printed only from a record whose source hash matches. -/
@@ -154,6 +179,7 @@ def SpecRef.toJson (s : SpecRef) : Json :=
   Json.mkObj <| [("spec", Json.str s.name), ("file", Json.str s.file), ("line", Json.num s.line),
       ("status", Lean.toJson s.status), ("position", Lean.toJson s.position)] ++
     (match s.via with | some v => [("via", Json.str v)] | none => []) ++
+    (match s.vacuous with | some v => [("vacuous", Json.str v)] | none => []) ++
     [("axioms", Lean.toJson s.axioms)] ++
     (match s.proof with | some p => [("proof", Json.str p)] | none => []) ++
     (if s.kits.isEmpty then [] else [("assumptions", Lean.toJson s.kits)]) ++
