@@ -148,24 +148,9 @@ def orderedKeyOfKind (kind : Val) (k : Val) : EvalM Key := do
 def decideAll (apply : Val → List Val → EvalM Val) (f : Val) (xs : List Val) : EvalM (List Bool) :=
   xs.mapM fun x => do boolOf (← apply f [x])
 
-mutual
-
-/-- Lean's `List.mergeSort` (`Init/Data/List/Sort/Basic.lean`): split at
-`(n+1)/2`, sort both halves, merge taking the left element when `le` says so.
-The runtime's faster version is proven equal to it (csimp), so this is the
-same function. -/
-partial def mergeSortM (apply : Val → List Val → EvalM Val) (le : Val) :
-    List Val → EvalM (List Val)
-  | [] => pure []
-  | [a] => pure [a]
-  | xs => do
-    let n := xs.length
-    let l' ← mergeSortM apply le (xs.take ((n + 1) / 2))
-    let r' ← mergeSortM apply le (xs.drop ((n + 1) / 2))
-    mergeM apply le l' r'
-
-/-- `Lean`'s `merge`: the left head goes first when `le` holds of it and the right head. -/
-partial def mergeM (apply : Val → List Val → EvalM Val) (le : Val) :
+/-- `Lean`'s `merge`: the left head goes first when `le` holds of it and the right head.
+Well-founded on the total length (each step drops one element). -/
+def mergeM (apply : Val → List Val → EvalM Val) (le : Val) :
     List Val → List Val → EvalM (List Val)
   | [], ys => pure ys
   | xs, [] => pure xs
@@ -174,8 +159,27 @@ partial def mergeM (apply : Val → List Val → EvalM Val) (le : Val) :
       return x :: (← mergeM apply le xs (y :: ys))
     else
       return y :: (← mergeM apply le (x :: xs) ys)
+termination_by xs ys => xs.length + ys.length
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals omega
 
-end
+/-- Lean's `List.mergeSort` (`Init/Data/List/Sort/Basic.lean`): split at
+`(n+1)/2`, sort both halves, merge taking the left element when `le` says so.
+The runtime's faster version is proven equal to it (csimp), so this is the
+same function. Lists of fewer than two elements are returned as they are. -/
+def mergeSortM (apply : Val → List Val → EvalM Val) (le : Val) (xs : List Val) :
+    EvalM (List Val) :=
+  if h : xs.length < 2 then pure xs else do
+    let n := xs.length
+    let l' ← mergeSortM apply le (xs.take ((n + 1) / 2))
+    let r' ← mergeSortM apply le (xs.drop ((n + 1) / 2))
+    mergeM apply le l' r'
+termination_by xs.length
+decreasing_by
+  all_goals (try simp_wf)
+  all_goals (try simp only [List.length_take, List.length_drop] at *)
+  all_goals omega
 
 /-- `n` as a fixed-width unsigned value of `bits` (Lean's `UIntN.ofNat`). -/
 def uintOfNat (bits n : Nat) : EvalM Val :=
@@ -317,27 +321,48 @@ def posOf (p : Nat) : String.Pos.Raw := ⟨p⟩
 `hit p` holds, offset by offset over the character boundaries, up to the end
 of the string (the end itself is tried, which is where an empty pattern
 matches). `q` must be a character boundary. -/
-partial def searchFwd (s : String) (q : Nat) (hit : Nat → EvalM Bool) : EvalM (Option Nat) := do
+def searchFwdGo (s : String) (hit : Nat → EvalM Bool) (p : Nat) : EvalM (Option Nat) := do
+  if ← hit p then return some p
+  else if h : p ≥ String.utf8ByteSize s then return none
+  else searchFwdGo s hit (String.Pos.Raw.next s (posOf p)).byteIdx
+termination_by String.utf8ByteSize s - p
+decreasing_by
+  have h2 : p < (String.Pos.Raw.next s (posOf p)).byteIdx := String.Pos.Raw.lt_next s (posOf p)
+  omega
+
+/-- Lean's forward search (`Pos.find?`): the first offset `p ≥ q` at which
+`hit p` holds, offset by offset over the character boundaries, up to the end
+of the string (the end itself is tried, which is where an empty pattern
+matches). `q` must be a character boundary. -/
+def searchFwd (s : String) (q : Nat) (hit : Nat → EvalM Bool) : EvalM (Option Nat) := do
   unless String.Pos.Raw.isValid s (posOf q) do
     refuse "a string search" s!"the start {q} is not a character boundary"
-  let rec go (p : Nat) : EvalM (Option Nat) := do
-    if ← hit p then return some p
-    if p ≥ String.utf8ByteSize s then return none
-    go (String.Pos.Raw.next s (posOf p)).byteIdx
-  go q
+  searchFwdGo s hit q
 
 /-- Lean's backward search (`Pos.revFind?`): the last character that ends at or
 before `q` and satisfies the predicate, as the offset it starts at; the
 search goes from `q` towards the start of the string. -/
-partial def searchRev (s : String) (q : Nat) (hit : Nat → EvalM Bool) : EvalM (Option Nat) := do
-  unless String.Pos.Raw.isValid s (posOf q) do
-    refuse "a string search" s!"the end {q} is not a character boundary"
-  let rec go (cur : Nat) : EvalM (Option Nat) := do
-    if cur == 0 then return none
+def searchRevGo (s : String) (hit : Nat → EvalM Bool) (cur : Nat) : EvalM (Option Nat) := do
+  if h : cur = 0 then return none
+  else
     let p := (String.Pos.Raw.prev s (posOf cur)).byteIdx
     if ← hit p then return some p
-    go p
-  go q
+    else searchRevGo s hit p
+termination_by cur
+decreasing_by
+  have hne : (posOf cur) ≠ 0 := by
+    intro e
+    exact h (congrArg String.Pos.Raw.byteIdx e)
+  have h2 : (String.Pos.Raw.prev s (posOf cur)).byteIdx < cur := String.Pos.Raw.prev_lt_of_pos s (posOf cur) hne
+  omega
+
+/-- Lean's backward search (`Pos.revFind?`): the last character that ends at or
+before `q` and satisfies the predicate, as the offset it starts at; the
+search goes from `q` towards the start of the string. -/
+def searchRev (s : String) (q : Nat) (hit : Nat → EvalM Bool) : EvalM (Option Nat) := do
+  unless String.Pos.Raw.isValid s (posOf q) do
+    refuse "a string search" s!"the end {q} is not a character boundary"
+  searchRevGo s hit q
 
 
 /-! ## Map keys: a literal numeral is a plain `Nat` -/
@@ -359,8 +384,9 @@ def keyInt? : Key → Option Int
   | .sint _ i => some i
   | _ => none
 
-/-- `k` read as the kind `tmpl` is of (componentwise for pairs and structures). -/
-partial def convertKeyLike : Key → Key → Key
+/-- `k` read as the kind `tmpl` is of (componentwise for pairs and structures).
+Well-founded on the template: a field of the template is a smaller key. -/
+def convertKeyLike : Key → Key → Key
   | .nat _, k => match keyInt? k with | some i => .nat i.toNat | none => k
   | .uint b _, k => match keyInt? k with | some i => .uint b (i % (2 ^ b : Int)).toNat | none => k
   | .sint b _, k => match keyInt? k with | some i => .sint b ((wrapSigned b i).getD 0) | none => k
@@ -370,17 +396,30 @@ partial def convertKeyLike : Key → Key → Key
     -- the key keeps its own constructor and index (a `Kind` field's `short`
     -- is not the template's `long`); the template only kinds each field
     .obj ty c idx (ks.map fun (n, kv) =>
-      match fs.lookup n with
+      match h : fs.lookup n with
       | some t => (n, convertKeyLike t kv)
       | none => (n, kv))
   | _, k => k
+termination_by tmpl _ => sizeOf tmpl
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (have := lookup_sizeOf_lt _ _ _ ‹List.lookup _ _ = _›; omega)
+    | omega
 
+mutual
 /-- Whether a key contains a component whose kind a literal cannot spell. -/
-partial def keySample? : Key → Bool
+def keySample? : Key → Bool
   | .uint _ _ | .sint _ _ | .int _ => true
   | .prod a b => keySample? a || keySample? b
-  | .obj _ _ _ fs => fs.any fun (_, k) => keySample? k
+  | .obj _ _ _ fs => keySampleFields fs
   | _ => false
+
+/-- `keySample?` over a structure's fields (`List.any`, in order). -/
+def keySampleFields : List (String × Key) → Bool
+  | [] => false
+  | (_, k) :: rest => keySample? k || keySampleFields rest
+end
 
 /-- The map `m` and the key `k` in `m`'s kind: stored literal keys are
 converted to that kind (once), and `k` is read in it. -/
