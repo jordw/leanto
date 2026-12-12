@@ -405,6 +405,9 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : I
 /-- `--check` with `--records`: a stale record (its source or leanto changed
 since it ran) is an error, reported before anything else; true if there is one. -/
 def staleRecords (o : GenOptions) : IO Bool := do
+  -- the search path: a record is current only if the build is of its sources
+  let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+  initSearchPath sysroot sp
   let l ← Leanto.ExploreRecord.load ((← rootRef.get).getD ".") o.explored
   Leanto.ExploreRecord.report l
   return !l.stale.isEmpty
@@ -674,6 +677,9 @@ unsafe def explore : List String → IO UInt32
   | "--check" :: paths => do
     -- `leanto explore --check <record|dir>...`: fails on a stale record (M2)
     if paths.isEmpty then IO.eprintln usage; return 2
+    -- the search path: a record is current only if the build is of its sources
+    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+    initSearchPath sysroot sp
     let l ← Leanto.ExploreRecord.load ((← rootRef.get).getD ".") paths
     Leanto.ExploreRecord.report l
     IO.println s!"{l.fresh.size} record(s) current, {l.stale.size} not"
@@ -793,6 +799,11 @@ unsafe def replay (args : List String) : IO UInt32 := do
           match ← replayFn env wf with
           | .ok f => fns := fns.insert wf f; pure f
           | .error e => IO.eprintln s!"{label}: {e}"; return 2
+      -- `--workflow` overrides the trace's field (docs/workflows.md): replay
+      -- checks the name the trace gives, so give it the overriding one
+      let trace := match wfOpt, trace with
+        | some w, .obj _ => trace.setObjVal! "workflow" (.str w.toString)
+        | _, _ => trace
       let r := fn trace.compress
       IO.print s!"{label}: {r.text}"
       match r.verdict with

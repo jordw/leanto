@@ -225,9 +225,13 @@ if grep -rq "Contract:" "$ct/plain"; then echo "contract: output without --proof
 bash tests/contract/stale.sh "$ct"
 # explored models (M2): records from `leanto explore --record`, read only while current
 bash tests/contract/records.sh "$ct"
+# exact states, guards, vacuous runs (tests/contract/records-strict.sh)
+bash tests/contract/records-strict.sh "$ct"
 check "$ct/records" tests/contract/records-snapshots
 # assumption kits (M3): "proved under assumptions" and its unresolved tier
 bash tests/contract/kits.sh "$ct"
+# positions through let, lambdas, if and helpers outside the spec modules
+bash tests/contract/positions.sh "$ct"
 check "$ct/kits" tests/contract/kits-snapshots
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees
