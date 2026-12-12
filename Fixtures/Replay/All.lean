@@ -10,6 +10,11 @@ import Fixtures.Replay.FloatRound
 import Fixtures.Replay.CustomList
 import Fixtures.Replay.LibraryInstances
 import Fixtures.Replay.UIntFloat
+import Fixtures.Replay.Cart
+import Fixtures.Replay.Spike
+import Fixtures.Replay.Lib
+import Fixtures.Replay.Classes
+import Fixtures.Replay.Updates
 
 /-! Every replayed suite (`Fixtures.Replay`): Lean writes their results to
 tests/vectors/replay.json (tests/vectors/Replay.lean), and each language's
@@ -33,6 +38,11 @@ namespace Fixtures.Replay
   ⟨"floatRound", FloatRound.cases⟩ ::
   ⟨"customList", CustomList.cases⟩ ::
   ⟨"libraryInstances", LibraryInstances.cases⟩ ::
+  ⟨"cart", Cart.cases⟩ ::
+  ⟨"spike", Spike.cases⟩ ::
+  ⟨"lib", Lib.cases⟩ ::
+  ⟨"classes", Classes.cases⟩ ::
+  ⟨"updates", Updates.cases⟩ ::
   []
 
 end Fixtures.Replay
