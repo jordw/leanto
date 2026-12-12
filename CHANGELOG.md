@@ -22,6 +22,506 @@ Changes not yet released are in [changes/](changes/), one file per change
 (changes/README.md); `bin/changelog <version>` writes them in here, as that
 version's section, at release.
 
+## [0.7.0] - 2026-12-12
+
+### Breaking changes since 0.6
+
+Regenerate your code and review the diff (see Versioning); these change
+what host code sees:
+
+- Rust: the runtime crate is renamed from `leanto-rt` (lib `leanto_rt`) to
+  `leanto-runtime` (lib `leanto_runtime`), matching the npm, PyPI and gem
+  names. The generated `Cargo.toml` still installs it as a Cargo git
+  dependency at the release tag; the same crate is also on crates.io from
+  this release (pin it exactly: `leanto-runtime = "=0.7.0"`). Regenerate, or rename the dependency by hand:
+  `leanto-rt = { git = "https://github.com/jordw/leanto", tag = "v<version>", default-features = false }`
+  becomes `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v<version>", default-features = false }`
+  (keeping `features = ["bigint"]` if present). Generated code now says
+  `pub use leanto_runtime as rt;`, so host code using `<crate>::rt` is
+  unchanged; code that named `leanto_rt::…` directly should use
+  `leanto_runtime::…` or the `rt` alias. `--runtime file` is unaffected.
+
+### Added
+
+- `leanto gen --json api` (TypeScript, Python, Ruby, Go, Java, Rust) writes API
+  JSON codecs beside the canonical ones: `<T>ApiCodec` (named per language):
+  `UInt8`/`UInt16`/`UInt32`, `Nat53` and `Int53` are JSON numbers, and a
+  `Std.HashMap String v` is an object keyed by its strings. The decoder accepts
+  any number whose exact value is an integer in range (`4`, `4.0`, `4e0`), and
+  takes the last value of a repeated key. Canonical output is unchanged without
+  the flag. The Lean side has `EncodeApiJson` and `DecodeApiJson`
+  (proposals/api-json.md, docs/typescript.md "API JSON").
+- Contracted exports, M3: a spec whose statement takes an assumption kit's
+  `Faults` (a structure `K.Faults` with a `K.Faults.spec`) as a hypothesis is
+  `proved under assumptions`, never `proved`; `leanto contract` and the doc
+  block name the kit and the faults `Faults.spec` excludes, read from its
+  definition. A hypothesis that looks like an environment assumption but
+  resolves to no kit reads `proved under assumptions (unresolved: ...)`;
+  ordinary preconditions do not count (Fixtures/ContractKits.lean,
+  tests/contract/kits.sh, docs/guide.md "Contracts").
+- New example, agent consent (`Examples/Consent.lean`, `apps/consent/`):
+  a generic pure decision core for whether an AI agent may act, with
+  provenance-typed evidence (a model claim never counts as consent),
+  a tiered policy, proposed specs proved in `Proofs/Consent.lean`, a
+  `Leanto.Step` workflow with replayable traces (execution binds to the
+  full consented action by equality, not by its non-cryptographic
+  digest), a TypeScript agent-tool
+  wrapper, and `leanto vectors` on the pure decision functions. Design:
+  `proposals/consent-example.md`.
+- `leanto contract <Module> --proofs <Module|Dir>...` prints each public
+  function's contract as JSON, or Markdown with `--md`: the checks its entry
+  point runs, the specs that mention it (directly or through a helper
+  definition of the spec modules) with where they mention it (`result`, or
+  `assumes` for a hypothesis only) and their status (`proved`, `proved under
+  assumptions` for a spec that takes an assumption kit's `Faults` as a
+  hypothesis, `explored within bounds` for a matching `leanto explore
+  --record`, `tested only`, or `none`), and the translation line.
+  `leanto gen ... --proofs` prints the same block in each public function's
+  doc comment in all six languages, from one renderer; without `--proofs`
+  generated code is byte-identical. A listed spec whose proof is missing, uses
+  `sorry` or a non-standard axiom fails with its location. `--require-spec`
+  (`=any`) fails when a function has no proved (or any) spec; `--check`
+  (`gen`, `contract`, `explore`) fails on a stale block, JSON or record
+  (Fixtures/Contract.lean, tests/contract/, proposals/rpc-interface.md).
+- `leanto explore <Module> <model> --record <file>` writes the model's
+  bounds, each property's verdict and states, leanto's version and a hash of
+  the source files it was built from; `leanto contract --records <file|dir>...`
+  and `gen --proofs --records` list a held property as `explored within
+  bounds` on the functions the model mentions, only from a record whose hash
+  matches the current source (a stale one is reported and ignored, and fails
+  `--check`; `leanto explore --check <file|dir>...` checks records alone).
+- `leanto gen` warns about Lean source that is itself accidentally
+  superlinear (append-at-end in a loop, list indexing by a varying
+  index, rescanning a list every iteration, an array update copied per
+  iteration, exponential recursion), located at the declaration and
+  naming the cheaper alternative; `--cost-lint=error` makes the hits
+  errors (nothing written), `--cost-lint=off` disables the lint, and
+  `@[leanto_cost_lint "<reason>"]` opts a justified case out with a
+  required reason (docs/costs.md, "Cost lint"; Fixtures/CostLint.lean).
+- Rust: the runtime is packaged for crates.io as `leanto-runtime` (the
+  `.crate` attached to each release, and the crate's manifest now carries
+  the metadata crates.io requires): `leanto-runtime = "X.Y.Z"` once it is
+  published there. Until then, and as what generated `Cargo.toml` writes,
+  the git tag form installs it (docs/guide.md). The release publishes it by
+  crates.io Trusted Publishing once a maintainer enables it
+  (docs/releasing.md, step 6). No generated code changes.
+- A hard corpus (`corpus/hard/`, `bin/corpus --set hard`): 18 programs, 221
+  entry points, in business-logic shapes (billing, invoices, ledgers,
+  reservations, state machines, RBAC and ABAC, calendars, shifts, CSV, config,
+  expression parsing, workflows, tariffs, currency, allocation). Each entry's
+  expected values come from Lean, and each program's six-language output is
+  checked. Design: proposals/hard-corpus.md; results: corpus/hard/REPORT.md.
+- A Core IR evaluator, `Leanto.IR.Eval` (`Leanto/IR/Value.lean`,
+  `Leanto/IR/Eval.lean`, `Leanto/IR/EvalPrim.lean`): the IR's expressions and
+  statements, with each primitive's meaning taken from the Lean function it
+  stands for (`Leanto/Lower/Prims.lean`), and refusals by name for what it
+  cannot evaluate faithfully. The lane `ir` runs the replayed cases through it
+  and compares with Lean's results (proposals/ir-eval.md).
+- `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]
+  [--skip-refused [--allow-partial]] [--check]`: conformance vectors for a host's
+  own exported functions. Lean draws arguments from the seed, computes the results,
+  and writes them as JSON lines (the first line a header with the format and draw
+  versions) in the generated codecs' format; with `--ts DIR` it also writes a
+  `node:test` file that replays them against the TypeScript `leanto gen` wrote.
+  Covers `Char`, `Int8`..`Int64`, `Float` (its special values drawn on purpose),
+  unions, and structures' proof fields (drawn by rejection). `--check` regenerates
+  in memory and fails if the committed files differ. Functions it cannot draw from
+  (generics, recursive types, refined fields, maps, ...) are refused with a reason
+  and nothing is written; `--skip-refused` writes the rest and exits 1 unless
+  `--allow-partial` (docs/guide.md, "Conformance vectors"; proposals/vectors.md).
+- `bin/test` checks that every primitive the lowering can emit has a symbol in
+  each language's runtime (or is printed inline), and fails with the op and the
+  language when one is missing: a primitive missing from a runtime used to fail
+  only when the generated line ran, or at host compile time (`tests/prims/check.py`,
+  lane build). The check reads the op set from the typed `Prim` (Leanto/IR/Prim.lean),
+  so it finds the two `_owned` ops that the old string scan missed.
+- Python: the runtime is a PyPI package, `leanto-runtime` (an sdist and a
+  wheel, attached to each release): `pip install "leanto-runtime==X.Y.Z"`
+  once it is published, and the git tag until then (docs/python.md). The
+  release publishes it by PyPI Trusted Publishing once a maintainer sets that
+  up (docs/releasing.md, step 6).
+- apps/refund: the Java, Go and Rust generated code is checked in the refund
+  lane (`apps/refund/run.sh`, which `tests/lanes/apps.sh` runs): each feeds
+  Lean's responses to the workflow and must write each trace byte for byte as
+  Lean's text (`apps/refund/check/java`, `check/go`, `check/rs`).
+- Ruby: the runtime is a RubyGems gem, `leanto-runtime` (attached to each
+  release as `leanto-runtime-<version>.gem`): `gem "leanto-runtime",
+  "~> X.Y.Z"` once it is published, and the git tag form until then
+  (docs/ruby.md). The release publishes it by RubyGems Trusted Publishing
+  once a maintainer sets that up (docs/releasing.md, step 6).
+- Go: a workflow (a `@[leanto]` `Leanto.Workflow` with codable types, as
+  TypeScript records them) gets a generated trace recorder,
+  `WorkflowRecorder()`, over `rt.WorkflowRecorder`: its `Start` and `Resume`
+  record the trace `leanto replay` reads, and `Text()` is the trace so far,
+  byte for byte as Lean writes it (proposals/recorders.md,
+  apps/refund/check/go/conformance_test.go).
+- Java: a workflow (a `@[leanto]` `Leanto.Workflow` with codable types, as
+  TypeScript records them) gets a generated trace recorder,
+  `workflowRecorder()`, over `leanto.rt.WorkflowRecorder`: its `start` and
+  `resume` record the trace `leanto replay` reads, and `text()` is the trace
+  so far, byte for byte as Lean writes it (proposals/recorders.md,
+  apps/refund/check/java/Conformance.java).
+- Python: a workflow (a `@[leanto]` `Leanto.Workflow` with codable types,
+  as TypeScript records them) gets a generated trace recorder,
+  `workflow_recorder()`, over `rt.WorkflowRecorder`: its `start` and
+  `resume` record the trace `leanto replay` reads, and `text()` is the trace
+  so far, byte for byte as Lean writes it (proposals/recorders.md,
+  apps/refund/check/test_conformance.py).
+- Ruby: a workflow (a `@[leanto]` `Leanto.Workflow` with codable types, as
+  TypeScript records them) gets a generated trace recorder,
+  `workflow_recorder`, a module function returning a
+  `Leanto::Rt::WorkflowRecorder`: its `start` and `resume` record the trace
+  `leanto replay` reads, and `text` is the trace so far, byte for byte as
+  Lean writes it (proposals/recorders.md, apps/refund/check/conformance_test.rb).
+- Rust: a workflow (a `@[leanto]` `Leanto.Workflow` with codable types, as
+  TypeScript records them) gets a generated trace recorder,
+  `workflow_recorder()`, over `rt::WorkflowRecorder`: its `start` and
+  `resume` record the trace `leanto replay` reads, and `text()` is the trace
+  so far, byte for byte as Lean writes it (proposals/recorders.md,
+  apps/refund/check/rs/tests/conformance.rs).
+
+### Changed
+
+- `docs/findings.md` now holds only the current entries (back to
+  2026-12-06); older entries moved verbatim to
+  `docs/archive/findings-2026-11-27_2026-12-06.md`. References to moved
+  entries point at the archive, and the archive is outside the
+  verification-stamp hash like the other prose no lane reads.
+- Errors: `for` over a `Std.HashMap` or `Std.HashSet`, and the `toList`,
+  `keys` and fold refusals on a hash map or set whose order leanto does not
+  reproduce, now name the fix: `Std.TreeMap` or `Std.TreeSet`, which iterate
+  in key order in every language (for keys `Nat`, `Int`, `String`, `Char`,
+  `Bool` or `UIntN`; other keys keep a list next to the map). The message
+  still gives the location and reason (Fixtures/RefusalHints.lean).
+- The IR's runtime primitives are a typed `Leanto.IR.Prim` rather than
+  strings. Lean's exhaustiveness check reports a `Prim` match with no arm
+  for a constructor and no catch-all, but it does not report a backend that
+  forgets a primitive: five of the six backends end their primitive printer
+  in a catch-all that derives a runtime call from the primitive's name, so
+  an unmapped primitive becomes a call to a runtime symbol that may not
+  exist (Rust is the exception: its catch-all is a `compile_error!`, felt at
+  host compile time). That a primitive has a printer arm or a runtime symbol
+  in every language is enforced instead by `tests/prims/check.py`, which
+  reads the primitives the lowering can emit and each backend's runtime.
+  Generated code is byte-identical (`bin/gen-diff main`).
+- `leanto vectors`: `Nat`, `Int` and `UIntN` draws now include their bounds
+  on purpose (0, 1, `2^32±1`, `2^53±1`, `2^63`, `2^64-1`, `2^64`, negatives
+  for `Int`), like `IntN` already did. This bumps the draws version
+  (`dist` 1 → 2): regenerate committed vector files and their TypeScript
+  replay tests.
+
+### Fixed
+
+- API JSON (`--json api`): the six languages now agree with Lean on the
+  edge inputs the audit found. TypeScript writes string-keyed maps with
+  integer-like keys (`"9"`, `"10"`, …) in Lean's code point order, not
+  JavaScript's numeric-first object order. A positive exponent over
+  100000 is refused everywhere with Lean's `offset N: exponent too
+  large`; a lone UTF-16 surrogate in a string or map key (escaped or
+  raw) reads as U+FFFD in TypeScript, Java, Python and Ruby as in Lean,
+  Go and Rust; Rust reports the first bad map entry in Lean's key
+  order; TypeScript no longer calls a number an object; Python accepts
+  integers of more than 4300 digits as out-of-range numbers. All cases
+  are in `tests/vectors/ApiCodecs.lean`, replayed in every language.
+- API JSON: `--json api` with `--runtime package` is now refused by
+  TypeScript, Ruby and Python too (as Go, Java and Rust already did):
+  the installed runtimes have no API helpers.
+- Rust: an API codec function name that collided with another type's
+  canonical codec name (a type named `T_api` beside `T`) is renamed
+  deterministically (`_json` suffix) instead of being emitted twice.
+- API JSON (`--json api`): a number named in an error is now written as
+  Lean writes it on every API path in all six languages, not only in the
+  string-keyed object codec. A number inside an API structure no longer
+  reads `expected …, got an object` in TypeScript; big integers keep
+  their digits (`12345678901234567890123`, not `1.2345678901234568e+22`
+  in Python or `12345678901234568000000` in TypeScript); `0e-11` is
+  `0.e-1`, as Lean writes it, not `0` in Ruby; a 5000-digit exponent
+  prints exactly in Rust (which printed its cap) and is a located
+  `DecodeError` in Python (which raised a raw `ValueError`). Cases are
+  in `tests/vectors/ApiCodecs.lean`, replayed in every language. The
+  canonical runtimes are unchanged (`bin/gen-diff main` shows only the
+  API trees).
+- API JSON (`--json api`): an error that names a number now writes it as
+  Lean writes it in all six languages (`{"m":1e-400}` is
+  `got the number 0.0000000001e-390`, not `0` or a full decimal expansion;
+  `-0.5` keeps its sign in Ruby, which dropped it; `1.5e300` is the
+  expanded integer, not `1.5e+300`). Java no longer rejects
+  `0e-3000000000` (accepted as `0`, as in Lean), and Ruby's API parser
+  passes `allow_duplicate_key: true` so a repeated key keeps its last
+  value on json 2.13+ instead of warning (3.0 refuses it). The TypeScript
+  canonical runtime is again exactly its pre-API-JSON text. Cases are in
+  `tests/vectors/ApiCodecs.lean`, replayed in every language.
+- `leanto vectors`/`leanto eval` timeout and death reports no longer claim a
+  signal death for any exit code above 128: Lean's `wait` returns a bare
+  code, so an honest `exit 137` and a `SIGKILL` death are
+  indistinguishable; such codes are now reported as plain exits.
+- `bin/verify-release`: the PyPI install now installs the files that were
+  checked against the release's SHA256SUMS, instead of hashing them and
+  then letting pip fetch the same names again unchecked.
+- `bin/corpus --set hard`: refused modules are now built and must be
+  refused with their recorded reasons (`refusedReasons` in
+  `corpus/hard/programs.json`), so a module that starts translating, or is
+  refused for a different reason, fails the corpus run.
+- Checking tools no longer pass on unrun work: the `ir` lane fails on any
+  refused or not-read case and on any primitive the fixture IR uses but the
+  evaluator does not evaluate (the 18 deep/rec cases now run under
+  `bin/test --full`, as in the nightly suite); `list_contains`/`list_elem` in
+  the IR evaluator refuse elements with no key instead of answering `false`;
+  `corpus/eval.mjs` counts errored and no-Lean-results tasks as bad; and the
+  primitive check reads `Prim`'s names from Lean itself (two constructors on
+  one line, or one taking arguments, are no longer missed) and counts an op
+  as printed only by a general printer arm, not a literal-only one.
+- Consent example (`apps/consent`, proposed specs in `proposals/`): a
+  vector now pins execution to full `ActionDesc` equality — an action
+  changed 1000 -> 999 with its digest field kept is refused and only
+  the consented action runs. The proposed `signedLinkNeedsVerdict`
+  spec is strengthened and proved: a non-low execute follows only a
+  `linkVerdict true` answering this request's own `verifyLink` (same
+  id and digest), not any `linkVerdict true` in the run; a proved spec
+  adds that `actionDone true` while executing finishes `executedDone`.
+  Expiry while verifying/executing is decided and documented (a tick
+  there re-issues the wait; the host driver owns answering or
+  abandoning the run).
+- Contracts: a spec that bounds an assumption kit by more than its
+  `Faults.spec` (`Faults.none`, a constructor or `{ spec with … }`, a field
+  condition) was listed with `Faults.spec`'s exclusions; it now reads
+  `proved under assumptions (unresolved: kit K beyond its Faults.spec (…))`.
+  A function written only in a hypothesis through a spec-module helper
+  (`Implies (f x = y) Q`) or a negation (`¬ (f x = y ∧ …)`) was listed as
+  constrained; it is now `assumes`, like `f x = y → Q`. `leanto explore
+  --record` refuses when the built model is older than its source (it
+  would record the old model as current), and `--record` followed by a
+  flag no longer takes the flag as the file (Fixtures/Contract.lean,
+  Fixtures/ContractKits.lean, tests/contract/records.sh, docs/guide.md
+  "Contracts").
+- `bin/corpus --set hard` runs again: it builds the hard corpus's
+  non-refused modules one by one instead of failing the whole run on the
+  five modules leanto refuses by design (recorded as not lowered).
+  Corpus vector results (`corpus/vectors/*.json`, `corpus/hard/vectors/*.json`)
+  are no longer committed; `bin/corpus` computes them from the committed
+  Lean programs at run time, like `tests/vectors/*.json`.
+- Corpus reporting: `corpus/report.mjs` takes the leanto commit from git
+  when the results do not name one (the hard report said "commit ?"),
+  prints each failing cell's kind and first detail line, and scores
+  harness-caused failures as kind `harness`, separately from product
+  failures. The Ruby harness (`corpus/harness/rb.rb`) now closes nested
+  modules at their `end` when resolving an entry's module (it picked a
+  closed type module and reported 30 phantom crashes) and reports a
+  wrong-module pick as a harness failure; the affected Ruby tasks that
+  were re-run now pass.
+- Release: the crates.io job no longer unpacks the release `.crate` for
+  `cargo publish`, which re-packaged it into different bytes (a re-packaged
+  `leanto-runtime` crate hashes differently from the released one, so
+  crates.io would have held a file `dist/SHA256SUMS` does not name).
+  `bin/crates-upload` now PUTs the packed `.crate` bytes themselves to
+  crates.io's publish API, after checking their sha256 against the
+  released `SHA256SUMS` (docs/releasing.md, step 6). No generated code
+  changes.
+- Docs: Rust generated with `--runtime package` in 0.6.0 does not resolve
+  — that tag predates the `leanto-rt` → `leanto-runtime` rename, so it
+  names no `leanto-runtime` package, and crates.io has no such version
+  either. The form needs a release containing the rename (0.7.0); until
+  then use the default `--runtime file` for Rust (README.md,
+  docs/guide.md, "Install the runtime").
+- `Float.round` in TypeScript, Python, Go and Java no longer rounds
+  `0.49999999999999994` (the largest double below `0.5`) up to `1.0`: the
+  runtimes computed `floor(x + 0.5)`, which double-rounds there. They now
+  compare the exact fractional part with `0.5`, as C's `round` (Lean's)
+  does, keeping half away from zero. Boundary cases (just below each
+  half, `2^52` edges, `NaN`, `±Inf`, `-0.0`) are in
+  `Fixtures/Replay/FloatRound.lean`, replayed in every language against
+  Lean's results.
+- `bin/gen-diff` no longer needs GNU cp: it copies generated paths with a
+  plain `cp -Rp` into pre-created parents (no `cp -a --parents`, which
+  stock macOS rejects), and copies the `.lake` tree with
+  `cp -a --reflink=auto` only when a one-off probe shows this cp supports
+  it, else through a tar pipe (`LEANTO_GEN_DIFF_NO_REFLINK=1` forces the
+  plain paths). `bin/gen` and `bin/test` scratch directories now use the
+  `mktemp -d <template>` form both GNU and BSD mktemp take.
+- `bin/test`: a generation job that produces no output tree now fails the
+  build lane naming the job, instead of passing it and surfacing in the
+  java lane as `find: .../gen/javatv: No such file or directory`; lanes
+  reading build-lane trees name their producer when the tree is missing
+  (tests/genrun/run.sh).
+- The Core IR evaluator (`leanto-ir-eval`, lane `ir`) now also runs
+  `tests/vectors/cases.json` (the named `Fixtures.Cases.run` cases), not
+  only `replay.json`. Lane `ir` passes `--arg-limit=1000`, skipping the
+  `deep.*`/`rec.*` depth cases over that argument (minutes interpreted);
+  the same command without the flag runs them.
+- The evaluator reports a primitive called with the wrong number of
+  arguments as a failure (`failed`), distinct from `refused` (no faithful
+  meaning), so the `ir` lane fails on a lowering that emits an op at the
+  wrong arity.
+- The evaluator no longer stores a `UInt8` map key given as a numeral
+  literal as a plain `Nat`: `HashMap UInt8 Nat` held two entries for `5`.
+  Map keys are normalized to the kind stored keys (or the incoming key)
+  already have.
+- `tests/prims/primnames.py` reads `Prim` constructors with `--` and
+  `/- … -/` comments stripped, so a constructor line with a trailing
+  comment is no longer invisible to `tests/prims/check.py` and
+  `tests/perf/check_costs.py`.
+- An instance assembled from standard-library pieces is no longer taken
+  for the builtin one. `max`/`min` through `maxOfLe`/`minOfLe` over a
+  reversed `≤`, and `List.contains`/`List.elem` through `beqOfOrd` and
+  `Ord.on` (equality mod 10, case-insensitive strings), were emitted as the
+  structural primitives and gave the opposite answers. A primitive now
+  ignores its instance only when it is the one Lean infers for the type
+  (`isDefaultInst?`); otherwise the generic definition, which uses the
+  given instance, is lowered. Cases are in `Fixtures/LibraryInstances.lean`,
+  replayed in every language.
+- A `HashMap`/`HashSet` with a builtin key type (`String`, `Nat`, …) under
+  a non-default `BEq`, hand-written or built from library pieces, is
+  refused with a hint for that case (key the map by the normalized value);
+  a `beqOfOrd` key equality used to be accepted and compared structurally.
+- Python API JSON: integers parse as plain `int` again. The per-integer
+  `int` subclass added for exact error text cost about 470 MB per million
+  integers; the error text is unchanged.
+- Docs and comments: two relative links pointed at files that do not exist
+  (`docs/design.md` to `proposals/vectors.md`, an archived findings entry to
+  `costs.md`); `bin/test`'s build lane now checks every relative link in
+  tracked markdown (`tests/links/check.py`). `Fixtures/ListLiteralUnion` and
+  `Leanto/Machine` cited the wrong findings file for entries that moved in
+  the docs split, and `leanto vectors`' help now names its default output
+  directory (`vectors/`) and says unions are generated.
+- `List.contains`, `List.elem`, `Array.contains` (and `List.sum`) no longer
+  ignore a user-defined `BEq`/`Add`/`Zero` instance for a builtin element
+  type: the `list_contains`/`list_elem` primitives compared structurally,
+  so a case-insensitive `BEq String` was not used. The primitive is now
+  taken only for a plain builtin instance; otherwise the generic
+  definition, which calls the given dictionary, is lowered. An anonymous
+  `Max.mk`/`Min.mk` is likewise no longer read as the builtin `Max.max`/
+  `Min.min` on `Nat`/`Nat53`/`Int53`. Cases are in
+  `Fixtures/CustomList.lean`, replayed in every language.
+- The repository checks out cleanly on macOS and Windows. Four test files
+  had names that differed only in case (`Fixtures/PyClash/HTTPUtil.lean` and
+  `HttpUtil.lean`, and three audit probes), so a case-insensitive checkout
+  kept one and showed the other as modified. The second module of each pair
+  now differs by an underscore (`Http_Util`), which still maps to the same
+  Python and Rust file, and the Go audit's case-only probe is removed
+  (Fixtures/ModuleClash.lean checks that case on module names). A per-push
+  check (test.yml) rejects tracked paths that differ only in case.
+- The TypeScript, Ruby and Python refund conformance checks now compare a
+  recorder's trace with Lean's raw trace line byte for byte, as the Go, Java
+  and Rust checks already did, instead of comparing with a re-encoding of
+  the parsed JSON (which hid key-order, escape-style and number-form
+  differences). A new `Fixtures.Recorder` workflow (escaped strings,
+  `Int`/`Float` values, `Option` and `Unit` responses) is replayed through
+  every language's generated recorder against Lean's traces
+  (`tests/vectors/recorder.json`).
+- Contracts: a kit bound passed to a spec-module helper (`Under
+  K.Faults.none p`) was read outside the hypothesis, so the kit was listed
+  with `Faults.spec`'s exclusions; helpers are now read with their
+  arguments in place for kits too, and `¬ p` makes `p` a hypothesis
+  (Fixtures/ContractKits.lean `viaArg`, `viaArgNone`).
+- Contracts: a refined parameter whose type is longer than Lean's 120-column
+  printer width wrapped inside the doc block, leaving lines outside the
+  comment (Rust, Ruby and Go output did not compile or parse). Block lines
+  are now always one comment line (Fixtures/Contract.lean `wide`).
+- `gen --check` reports a committed block that would no longer be generated
+  (in a file now written without one, or in a file no longer written).
+- `explore --check <dir>` and `--records <dir>` report a `.json` file that is
+  not JSON or a record that does not decode (they skipped both); only JSON
+  that is not a record is skipped. `explore --record` writes atomically.
+- JSON codecs, all six languages: a `Unit` value's error says `expected null`
+  and a boxed `Option`'s says `expected an object {"some": ...}`, as Lean's
+  decoders do (they said `null (Unit)` and `null or {"some": ...}`). In API
+  JSON, a number in a `Unit` field is named as Lean writes it (TypeScript
+  said "got an object"; Go, Java and Rust printed a double, `0e-11` as `0`).
+- Java, API JSON: naming a number with a huge negative exponent was
+  quadratic in the exponent's length (11 s for a million digits); it is now
+  linear.
+- `bin/crates-upload`: a 200 whose JSON lists `errors` fails instead of
+  being reported as published, and a failed or lost upload (a rerun's
+  "already exists" included) succeeds only when crates.io holds the
+  version with this .crate's sha256.
+- `leanto explore`: the fingerprint set stored the fingerprint 0 as 1, so
+  two states with those fingerprints were one, and the second was never
+  expanded; a model whose state is a bare `Nat` (where `hash` is the
+  identity) missed everything past its state 1 and reported the property
+  held. 0 is now kept apart (Fixtures/ExploreFingerprint.lean).
+- Release workflow: a manual run (`workflow_dispatch`) dispatched on a tag
+  ref could have published, because `publish`, `npm` and `pypi` gated only
+  on the tag ref. All three now also require a push event, so a manual run
+  only builds the tarballs, as the workflow header always promised.
+  `docs/releasing.md` gains the protected-environment checklist (`pypi` and
+  `npm`: deployments restricted to `v*` tags, a required reviewer) to do
+  before enabling publishing.
+- Contracts: a function a spec only assumes was printed as constrained, so
+  it read "proved", when the hypothesis went through a `let`, an applied
+  `fun`, an `if` condition or a helper outside the `--proofs` modules
+  (`OutImplies (f n = m) Q`). A `let` and an applied `fun` now take the
+  place of each use, and a constant that is not unfolded has its `Prop` and
+  instance arguments read as hypotheses, except `∧`, `∨`, `∃`, `↔` and
+  `decide` (Fixtures/ContractPositions.lean).
+- Contracts: a kit was listed with `Faults.spec`'s exclusions while the
+  proof assumed more: a bound by another definition of the kit's namespace
+  (`K.strict`, `K.quiet f`), a `let`-bound bound, or `f.le spec = false`.
+  Only `f.le K.Faults.spec = true` now resolves a kit.
+- Contracts: the refined-types line said values are checked "when built";
+  in Rust, Go and Java only the JSON decoders check them, and it now says so.
+- Explore records: `--record` always explores exact states (a coarse
+  `Hashable` could merge states and hide a violation); a record whose
+  `reachable` property was not reached is stale (its invariants may hold
+  vacuously); a record is current only if the build is of its sources,
+  imports included (`lake build --no-build`), also in `contract`, `gen` and
+  `explore --check`; and a function the model only uses in a guard is not
+  listed as explored. A subdirectory named `*.json` or a file that is not
+  UTF-8 is reported instead of aborting.
+- Workflow recorders, all six languages: the response was written before
+  `resume` ran, so a `resume` that threw left a trace `leanto replay` called
+  agreement. The response is now written with the step `resume` returns,
+  and replay reports a response with no step after it as a divergence.
+  Ruby's recorder kept the host's own strings, so changing one later
+  changed the trace; it now records text.
+- `leanto replay --workflow` now overrides the trace's `workflow` field.
+- JSON: Lean's decoders accepted an `Except` with both `ok` and `error`
+  (`ok` won); like the generated decoders they now reject it, and all
+  seven say `expected an object {"ok": ...} or {"error": ...}`. Lean's tree
+  map order error now has the languages' wording.
+- JSON, all six languages: a set that is not an array says `expected an
+  array`, as Lean's decoders do (it said `an array (a set)`).
+- API JSON: Lean's reference decoder computed `10^exponent` and aborted on
+  `0e-30000000000`. TypeScript, Java, Go and Rust decoded a `HashSet String` without
+  the API number rule. Java put a tree map's index before the enclosing
+  field in the error path.
+- Docs: the crates.io line is pinned (`"=0.7.0"`), a crate using generated
+  code reaches the runtime through it, and the history notes survive
+  `bin/bump-version`. `bin/dev` passes the `*_TRUSTED_PUBLISHING`
+  variables into the container.
+- `UInt8.toFloat`, `UInt16.toFloat`, `UInt32.toFloat`, `UInt64.toFloat` and
+  `USize.toFloat` did not run in some languages. Ruby and Python raised
+  `NoMethodError` and `AttributeError`: the lowering calls `float_from_uint8`
+  … `float_from_uint64`, but their runtimes defined `float_from_u8` …
+  `float_from_u64`. Java's `UInt64`/`USize` conversion took a `BigInteger`
+  where the generated code passes the `long` that holds the unsigned bits, so
+  any call failed to compile. Ruby and Python now define the emitted names, and
+  Java's conversion takes the unsigned `long`. Regression: Fixtures/Replay/UIntFloat.lean.
+- `leanto vectors` and `leanto eval`: a Lean program that dies or hangs
+  (for example a function building a list of `2^64` elements) was blamed on
+  a missing `Leanto.EncodeJson`. It is now reported with its real exit
+  code/signal (vectors also names the function and draw), and both commands
+  gained `--timeout SECONDS` (default 120, 0: no limit) that kills it.
+- `bin/verify-release`: with `PYPI_TRUSTED_PUBLISHING` enabled, a version
+  missing from PyPI now fails instead of being skipped, and the files PyPI
+  serves are checked against the release's `SHA256SUMS` before installing.
+
+### Security
+
+- Consent example (`Examples.Consent`): two workflow flaws fixed after
+  audit. A response other than `actionDone` while executing no longer
+  resets the workflow to asking and loses the performed action; only
+  `actionDone` leaves executing, and any other response re-issues the
+  new side-effect-free `awaitExecution` wait with the state unchanged
+  (never a repeated `executeAction`, never a refusal on a benign
+  tick), and mismatched responses elsewhere re-issue the current wait
+  unchanged — there is no state-changing catch-all. A ready-made `signedLinkChecked` delivered as evidence is
+  downgraded to a `modelClaim`: checked-link evidence now enters only
+  from the workflow's own `verifyLink`/`linkVerdict` round trip, so a
+  medium-tier purchase cannot execute on forged checked evidence.
+  New proved specs i–n (`proposals/Consent.lean`), regression guards
+  (`tests/lean/ConsentAudit.lean`), and re-recorded consent vectors
+  (`apps/consent/`).
+
 ## [0.6.0] - 2026-12-09
 
 ### Added

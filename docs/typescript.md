@@ -46,7 +46,7 @@ no `runtime.ts` is written:
 ```sh
 # exactly leanto's version: the npm package @leanto/runtime (published at
 # every leanto release), or the tarball attached to its GitHub release
-npm install --save-exact @leanto/runtime@0.6.0
+npm install --save-exact @leanto/runtime@0.7.0
 leanto gen MyApp.Billing --to ts --out src/gen/billing --runtime package
 leanto gen MyApp.Rollout --to ts --out src/gen/rollout --runtime package
 ```
@@ -59,7 +59,7 @@ import { decodeInvoice } from "./gen/billing/MyApp/Billing.codec.ts";
 The package's version is always the leanto version that generated the
 code, because the runtime's helpers change between versions. Pin it
 exactly (`--save-exact`, no `^`). Every generated file that uses the runtime
-starts with `rt.requireVersion("0.6.0");` after its imports: with another
+starts with `rt.requireVersion("0.7.0");` after its imports: with another
 version installed, `tsc` rejects that call, since the parameter's type is
 the installed runtime's version. In code that is not type-checked, the
 call throws when the module is loaded, naming both versions. When you

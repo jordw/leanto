@@ -5,7 +5,7 @@
 # are a separate package in dev/ (dev/lakefile.toml), so their module names
 # never clash with a host's.
 name = "leanto"
-version = "0.6.0"
+version = "0.7.0"
 defaultTargets = ["Leanto", "leanto", "leanto-init", "leanto-ts", "leanto-rb", "leanto-py", "leanto-go", "leanto-rs", "leanto-java"]
 
 [[lean_lib]]

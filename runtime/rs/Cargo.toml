@@ -6,7 +6,7 @@
 # "Install the runtime"), which Cargo finds by this package's name.
 [package]
 name = "leanto-runtime"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 # let-chains (`if let … && let …`, rt.rs), stable in Rust 1.88: the crate
 # builds with 1.88.0 and 1.87.0 rejects the syntax (measured; see

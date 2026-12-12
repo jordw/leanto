@@ -165,7 +165,7 @@ nothing to convert
 
 ## Quick start
 
-Each leanto release works with one Lean release. For [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
+Each leanto release works with one Lean release. For [v0.7.0](https://github.com/jordw/leanto/releases/tag/v0.7.0)
 that is Lean v4.36.0, and the script below pins it for you. Release
 binaries are available for macOS (Apple silicon) and Linux (x64, arm64).
 
@@ -173,7 +173,7 @@ In your project's directory (a TypeScript project with a `package.json`, or
 Ruby, Python, Go, Rust or Java):
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.6.0/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.0/init.sh | sh
 ```
 
 For a TypeScript project, the script:
@@ -224,14 +224,14 @@ generated code. If an app has several generated trees, use
 `leanto gen --runtime package` to import an installed runtime instead
 ([guide](docs/guide.md#install-the-runtime)):
 
-| Language | Install the runtime (leanto 0.6.0 forms) |
+| Language | Install the runtime (leanto 0.7.0 forms) |
 |---|---|
-| TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.6.0/leanto-runtime-0.6.0.tgz` |
-| Go | `go get github.com/jordw/leanto/runtime/go@v0.6.0` |
-| Rust | `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (written into the generated `Cargo.toml`, with `features = ["bigint"]` when the code uses `Nat` or `Int`) |
-| Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` |
-| Ruby | `gem "leanto-runtime", "~> 0.6.0"` (RubyGems, once published) or the git form `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
-| Java | `com.github.jordw:leanto:v0.6.0` from `https://jitpack.io` |
+| TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.7.0/leanto-runtime-0.7.0.tgz` |
+| Go | `go get github.com/jordw/leanto/runtime/go@v0.7.0` |
+| Rust | `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.7.0", default-features = false }` (written into the generated `Cargo.toml`, with `features = ["bigint"]` when the code uses `Nat` or `Int`) |
+| Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.7.0#subdirectory=runtime/py"` |
+| Ruby | `gem "leanto-runtime", "~> 0.7.0"` (RubyGems, once published) or the git form `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.7.0", glob: "runtime/rb/*.gemspec"` |
+| Java | `com.github.jordw:leanto:v0.7.0` from `https://jitpack.io` |
 
 **Rust, `--runtime package`.** This works from 0.7.0 on, the first release
 whose tag names the crate `leanto-runtime`. Earlier releases do not
