@@ -1565,3 +1565,18 @@ file in `archive/` covering their period, and update the links above.
   `Proxy` cannot be cloned) instead of returning `{}`. Measured with 100k
   `mapInsert`s (median of 5): overwriting 10 keys 23.8 → 25.8 ms, a
   growing map 68 → 82 ms (noisy: 71–94), lookups unchanged.
+- **TypeScript and Java arithmetic cores against Lean (2026-12-12).** M4 of
+  proposals/proofs-0.8.md: `Correctness/Runtime/TS.lean` and `Java.lean`
+  prove, over a model of the host, that each quoted runtime function equals
+  the Lean primitive it implements. Covered: `Nat`/`Int` subtraction, division
+  and remainder; `Nat53`/`Int53` saturation (TS via a `Binary64` model with
+  rounding clauses; Java via `multiplyHigh`-based overflow checks); `UInt8`,
+  `UInt32`, `UInt64` division and remainder; and the `IntN` (8/16/32/64)
+  division, remainder, absolute value, multiplication, minimum, shift count,
+  conversions and sign-extension wraps. No runtime function disagreed with
+  Lean on any input the proofs cover. Host behaviour (bigint, `number`,
+  `long`, narrowing) is a stated `H`/`J` clause in `HostTS.lean` and
+  `HostJava.lean`, cited to ECMAScript / JLS / javadoc, not proved. Not
+  covered: `sintPow` (both runtimes) and the `Int8` `Int8.toInt`-level
+  bridge. Every quoted function is copied verbatim from its runtime file and
+  `tests/correctness/run.sh` checks each quote is still present.
