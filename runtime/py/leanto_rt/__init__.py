@@ -29,11 +29,11 @@ from typing import (
     override,
 )
 
-VERSION: Final = "0.7.2"
+VERSION: Final = "0.7.3"
 """The leanto version this runtime belongs to."""
 
 
-def require_version(generated_by: Literal["0.7.2"]) -> None:
+def require_version(generated_by: Literal["0.7.3"]) -> None:
     """Generated code that imports the runtime as the installed package
     `leanto_rt` calls this when it is loaded, with the leanto version that
     generated it. Both must be the same: the runtime's internals change between
