@@ -309,7 +309,13 @@ jobs:
             echo "::error::Maven '$mvn_version' is older than 3.6.3" >&2; exit 1
           fi
           java -version 2>&1 | head -n 1
-          mvn -B -f runtime/java/pom.xml package
+          # Maven Central stalled once (0.7.3: a plugin download hung 5 minutes and
+          # failed): a short per-request timeout, and up to three tries of the build
+          for try in 1 2 3; do
+            mvn -B -Daether.connector.requestTimeout=60000 -f runtime/java/pom.xml package && exit 0
+            echo "::warning::mvn package failed (try $try of 3)"
+          done
+          exit 1
       # PyPI and RubyGems: the checks their jobs run before uploading, here, so a
       # failure stops the release before any file is published. Skipped (not
       # failed) while the registry is not enabled, as their jobs are.
