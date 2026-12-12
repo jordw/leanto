@@ -339,7 +339,10 @@ belong to the `dev/` package, not to leanto itself, so a host project's own
 leanto --root .. check Specs proposals Proofs`, or `bin/test`). `Specs/` is
 human-owned: propose a new spec in `proposals/` (proposals/README.md) and
 let a person move it. A spec checked only by tests is marked
-`@[leanto_unproved]`, with a docstring saying how it is tested. When specs
+`@[leanto_unproved]`, with a docstring saying how it is tested. A proved spec
+whose statement says nothing (`True`, `x = x`, `P → P`: Leanto/Vacuous.lean)
+is a warning in `leanto check`, not a failure: read the warning, and fix the
+statement in `proposals/` rather than leave it. When specs
 change, paste `leanto summary Specs proposals Proofs` into the pull request.
 
 Use core Lean only (no Mathlib): `omega`, `simp`, `decide`, `grind`.

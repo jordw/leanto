@@ -241,9 +241,9 @@ The other commands:
 | `leanto list <Module>` | the declarations tagged `@[leanto]` |
 | `leanto dump-ir <Module>` | the intermediate representation, as JSON |
 | `leanto explore <Module> [<model>] [query]` | bounded exhaustive exploration of your own state machine (below) |
-| `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise) |
+| `leanto check Specs Proofs` | every `Spec.*` has a proof, none uses `sorry` or a non-standard axiom (exit 1 otherwise); a proved spec whose statement says nothing (`True`, `x = x`, `P → P`) is a warning, not a failure ([vacuous specs](#contracts-what-a-generated-function-guarantees)) |
 | `leanto summary Specs Proofs` | the specs as Markdown for a PR description: statement, docstring, assumptions, proof status, axioms (per function, not per module: `leanto contract`, [Contracts](#contracts-what-a-generated-function-guarantees)) |
-| `leanto contract <Module> --proofs Specs Proofs [--md] [--records <file\|dir>...] [--require-spec[=any]] [--check <json>]` | each public function's contract: the checks its entry point runs, the specs that mention it and whether each is proved, proved under assumptions, explored within bounds or tested only ([Contracts](#contracts-what-a-generated-function-guarantees)) |
+| `leanto contract <Module> --proofs Specs Proofs [--md] [--records <file\|dir>...] [--require-spec[=one\|any\|all]] [--check <json>]` | each public function's contract: the checks its entry point runs, the specs that mention it and whether each is proved, proved under assumptions, explored within bounds or tested only ([Contracts](#contracts-what-a-generated-function-guarantees)) |
 | `leanto eval <Module> <expr> [<file.json>\|-]...` | the value of `<expr>` (a Lean term, `<Module>`'s namespace open) applied to arguments read from the files (`-`: standard input), printed as one line of JSON in the generated codecs' format; [golden tests](#golden-tests-expected-values-from-lean) |
 | `leanto vectors <Module> [--seed N] [--count N] [--out DIR] [--ts DIR] [--fn NAME]... [--skip-refused [--allow-partial]] [--timeout SECONDS] [--check]` | Lean's results for every exported function (`--fn` selects some), on seeded random arguments, as JSON lines in `--out`; with `--ts`, also the TypeScript test that replays them, written into `--out` beside the vector file; `--skip-refused` writes the drawable rest (exit 1 unless `--allow-partial`); `--timeout` bounds the Lean program (default 120s); `--check` compares a regeneration with the committed files ([conformance vectors](#conformance-vectors-leans-results-for-every-exported-function)) |
 | `leanto replay <trace.json>...` | run traces a host recorded through the Lean workflow they name; the first step that differs, with a JSON diff (exit 1), or that they agree (exit 0); [workflows.md](workflows.md) |
@@ -1447,9 +1447,29 @@ spec; `--require-spec=any` accepts `tested only` and `explored within bounds`
 too. A spec that only assumes the function does not count. One such spec is
 enough: a function with a proved spec and a tested-only one passes, and its
 status (the `leanto contract` heading and JSON `status`) is the strongest,
-`proved`; the block lists every spec with its own status. The gate checks
-how a spec is established, not what it says: `∀ n, f n = f n` is a proved
-spec that constrains nothing, so review the statements themselves.
+`proved`; the block lists every spec with its own status. `--require-spec` and
+`--require-spec=one` are the same gate.
+
+**`--require-spec=all`** asks more: every spec that mentions the function must
+be proved, and none may be vacuous (below). "Proved" here is strict: a spec
+`proved under assumptions` does not pass. The error names the function and
+each spec that is not a proof, with its file, line and status, so one tested-only
+spec fails a function that has a proved one. A spec that only assumes the
+function counts as a spec that mentions it. Explorations are not specs and do
+not count for `all`; a function with only explorations still fails `one`.
+
+**Vacuous specs.** A proved spec can say nothing about the function it names:
+`∀ n, f n = f n` (proved by `rfl`), a statement that is `True`, and `P → P`
+(a conclusion that is one of its own hypotheses). These are recognised from
+the statement's expression, not its text, and `leanto check`, `gen --proofs`
+and `contract` warn about each (`warning: …: proved, but vacuous: …`). It is a
+warning and never a failure. `--require-spec` (one or any) still counts such a
+spec as a proof, as it always did; `--require-spec=all` does not: the spec is
+listed as `proved (vacuous: …)` among the specs not proved. The contract JSON
+carries the reason as the spec's `vacuous` key, and the doc block is unchanged.
+Only these three shapes are flagged. `f n = g n` for a `g` other than `f` is
+not, and neither is a tautology written another way (`f n + 0 = f n`): the
+check is structural, so review the statements themselves.
 
 **Stale blocks.** A host commits generated code, so a block can go stale when
 a spec changes. `leanto gen ... --proofs ... --check` writes nothing and exits
