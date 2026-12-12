@@ -1432,8 +1432,10 @@ contract lists the argument types that carry them. The list is pinned to the
 generated code by `tests/contract/drift.py`, so it cannot name a check the
 code does not run.
 
-**Long lists.** The doc comment shows at most five spec lines, then `and N
-more (`leanto contract`)`. Spec lines name the spec and its file, never a line
+**Long lists.** The doc comment shows at most five spec lines, strongest
+first, then `and N more: <how many of each status> (`leanto contract`)`, so
+the lines left out are the weakest and the block says what they are (`and 1
+more: 1 tested only`). Spec lines name the spec and its file, never a line
 (a host's diff would churn on every edit to the specs file); `leanto contract`
 has the line.
 
@@ -1442,7 +1444,12 @@ has the line.
 file and line, as `leanto check` does for the specs. `--require-spec` also
 fails when a public function has no `proved` (or `proved under assumptions`)
 spec; `--require-spec=any` accepts `tested only` and `explored within bounds`
-too. A spec that only assumes the function does not count.
+too. A spec that only assumes the function does not count. One such spec is
+enough: a function with a proved spec and a tested-only one passes, and its
+status (the `leanto contract` heading and JSON `status`) is the strongest,
+`proved`; the block lists every spec with its own status. The gate checks
+how a spec is established, not what it says: `∀ n, f n = f n` is a proved
+spec that constrains nothing, so review the statements themselves.
 
 **Stale blocks.** A host commits generated code, so a block can go stale when
 a spec changes. `leanto gen ... --proofs ... --check` writes nothing and exits

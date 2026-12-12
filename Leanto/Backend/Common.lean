@@ -106,7 +106,14 @@ def contractLinesOf (c : FnContract) (cap : Bool := true) : List String := Id.ru
   else
     out := out ++ (lines.toList.take (if cap then contractCap else lines.size)).map ("  " ++ ·)
     if cap && lines.size > contractCap then
-      out := out ++ [s!"  and {lines.size - contractCap} more (`leanto contract`)"]
+      -- strongest first, so the hidden lines are the weakest: say what they are
+      let rank (r : Nat) : String :=
+        match [Status.proved, .provedUnderAssumptions, .exploredWithinBounds, .testedOnly].find? (·.rank == r) with
+        | some s => s.label | none => "other"
+      let hidden := (sorted.map (rank ·.1)).toList ++ assumes.toList.map (fun _ => "assumes")
+      let hidden := hidden.drop contractCap
+      let kinds := hidden.eraseDups.map fun k => s!"{(hidden.filter (· == k)).length} {k}"
+      out := out ++ [s!"  and {lines.size - contractCap} more: {", ".intercalate kinds} (`leanto contract`)"]
   out := out ++ [s!"  {contractEnd}{translation}; the proofs are about the Lean definition"]
   -- each line becomes one comment line: a line break inside one (a long type,
   -- wrapped by Lean's printer) would end the comment in `///`, `//` and `#`

@@ -232,6 +232,8 @@ check "$ct/records" tests/contract/records-snapshots
 bash tests/contract/kits.sh "$ct"
 # positions through let, lambdas, if and helpers outside the spec modules
 bash tests/contract/positions.sh "$ct"
+# the five-line cap says what it leaves out
+bash tests/contract/cap.sh "$ct"
 check "$ct/kits" tests/contract/kits-snapshots
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees
