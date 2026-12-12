@@ -461,7 +461,7 @@ func TestDecodersRejectMalformedInputWithTheJSONPath(t *testing.T) {
 		{decodeErr(rt.ProdCodec(rt.NatCodec(), rt.NatCodec()), `["1"]`), "$: expected a pair (an array of 2 elements), got an array"},
 		{decodeErr(rt.SetCodec(rt.NatCodec()), `["1","1"]`), "$: duplicate element in a set"},
 		{decodeErr(rt.MapCodec(rt.NatCodec(), rt.BoolCodec()), `[["1",true],["2"]]`), "$[1]: expected a [key, value] pair, got an array"},
-		{decodeErr(rt.ExceptCodec(rt.StringCodec(), rt.NatCodec()), `{"okay":"1"}`), `$: expected {"ok": ...} or {"error": ...}, got an object`},
+		{decodeErr(rt.ExceptCodec(rt.StringCodec(), rt.NatCodec()), `{"okay":"1"}`), `$: expected an object {"ok": ...} or {"error": ...}, got an object`},
 		{decodeErr(rt.OptionCodec(rt.UnitCodec()), "{}"), `$: missing field "some"`},
 		{decodeErr(paxos.PacketCodec(), `{"src":"0","dst":"1","msg":{"tag":"promise","b":{"round":"1","node":"x"},"accepted":null}}`), `$.msg.b.node: expected a Nat as a string of decimal digits, got the string "x"`},
 		// beyond the TypeScript list: keys that are not identifiers, a missing tag, bad JSON

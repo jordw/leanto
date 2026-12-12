@@ -299,7 +299,7 @@ def test_decoders_reject_malformed_input_with_the_json_path() -> None:
         (rt.set_codec(rt.nat_codec), ["1", "1"], "$: duplicate element in a set"),
         (rt.map_codec(rt.nat_codec, rt.bool_codec), [["1", True], ["2"]], "$[1]: expected a [key, value] pair, got an array"),
         (rt.except_codec(rt.string_codec, rt.nat_codec), {"okay": "1"},
-         '$: expected {"ok": ...} or {"error": ...}, got an object'),
+         '$: expected an object {"ok": ...} or {"error": ...}, got an object'),
         (P.packet_codec, {"src": "0", "dst": "1", "msg": {"tag": "promise", "b": {"round": "1", "node": "x"}, "accepted": None}},
          '$.msg.b.node: expected a Nat as a string of decimal digits, got the string "x"'),
         # beyond the TypeScript list: keys that are not identifiers, long strings

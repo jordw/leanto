@@ -17,8 +17,8 @@ test("a resume that throws leaves the request unanswered", () => {
     { input: EchoInputCodec, step: Leanto_StepCodec(EchoStateCodec, EchoRequestCodec, EchoOutcomeCodec),
       response: rt.optionCodec(rt.stringCodec) });
   const step = run.start({ label: "abc", count: 1n, ratio: 0.5 });
-  assert.equal(step.tag, "await");
+  if (step.tag !== "await") assert.fail("the echo workflow starts by asking");
   const before = run.text();
-  assert.throws(() => run.resume((step as { state: never }).state, "x"), /host failure/);
+  assert.throws(() => run.resume(step.state, "x"), /host failure/);
   assert.equal(run.text(), before);
 });

@@ -380,7 +380,7 @@ class CodecTest {
       {err(Codecs.prod(Codecs.NAT, Codecs.NAT), "[\"1\"]"), "$: expected a pair (an array of 2 elements), got an array"},
       {err(Codecs.set(Codecs.NAT), "[\"1\",\"1\"]"), "$: duplicate element in a set"},
       {err(Codecs.map(Codecs.NAT, Codecs.BOOL), "[[\"1\",true],[\"2\"]]"), "$[1]: expected a [key, value] pair, got an array"},
-      {err(Codecs.except(Codecs.STRING, Codecs.NAT), "{\"okay\":\"1\"}"), "$: expected {\"ok\": ...} or {\"error\": ...}, got an object"},
+      {err(Codecs.except(Codecs.STRING, Codecs.NAT), "{\"okay\":\"1\"}"), "$: expected an object {\"ok\": ...} or {\"error\": ...}, got an object"},
       {err(Codecs.option(Codecs.UNIT), "{}"), "$: missing field \"some\""},
       {err(Paxos.Packet.CODEC, "{\"src\":\"0\",\"dst\":\"1\",\"msg\":{\"tag\":\"promise\",\"b\":{\"round\":\"1\",\"node\":\"x\"},\"accepted\":null}}"), "$.msg.b.node: expected a Nat as a string of decimal digits, got the string \"x\""},
       // beyond the TypeScript list: keys that are not identifiers, a missing tag, bad JSON

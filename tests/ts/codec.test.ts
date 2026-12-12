@@ -255,7 +255,7 @@ test("decoders reject malformed input with the JSON path", () => {
     [rt.prodCodec(rt.natCodec, rt.natCodec) as rt.Codec<unknown>, ["1"], "$: expected a pair (an array of 2 elements), got an array"],
     [rt.setCodec(rt.natCodec) as rt.Codec<unknown>, ["1", "1"], "$: duplicate element in a set"],
     [rt.mapCodec(rt.natCodec, rt.boolCodec) as rt.Codec<unknown>, [["1", true], ["2"]], "$[1]: expected a [key, value] pair, got an array"],
-    [rt.exceptCodec(rt.stringCodec, rt.natCodec) as rt.Codec<unknown>, { okay: "1" }, `$: expected {"ok": ...} or {"error": ...}, got an object`],
+    [rt.exceptCodec(rt.stringCodec, rt.natCodec) as rt.Codec<unknown>, { okay: "1" }, `$: expected an object {"ok": ...} or {"error": ...}, got an object`],
     [rt.boxedOptionCodec(rt.unitCodec) as rt.Codec<unknown>, {}, `$: missing field "some"`],
     [paxosC.PacketCodec as rt.Codec<unknown>, { src: "0", dst: "1", msg: { tag: "promise", b: { round: "1", node: "x" }, accepted: null } },
       `$.msg.b.node: expected a Nat as a string of decimal digits, got the string "x"`],
