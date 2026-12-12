@@ -1125,7 +1125,7 @@ func SetCodec[K comparable](k Codec[K]) Codec[HashMap[K, Unit]] {
 		Dec: func(j JSON, path *Path) HashMap[K, Unit] {
 			es, ok := j.(JSONArray)
 			if !ok {
-				expected(path, "an array (a set)", j)
+				expected(path, "an array", j)
 			}
 			m := make(map[K]Unit, len(es))
 			for i, e := range es {
@@ -1265,7 +1265,7 @@ func TreeSetCodec[K any](k Codec[K]) Codec[TreeMap[K, Unit]] {
 		Dec: func(j JSON, path *Path) TreeMap[K, Unit] {
 			es, ok := j.(JSONArray)
 			if !ok {
-				expected(path, "an array (a set)", j)
+				expected(path, "an array", j)
 			}
 			kvs := make([]Pair[K, Unit], 0, len(es))
 			for i, e := range es {

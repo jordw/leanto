@@ -3714,7 +3714,7 @@ pub fn set_codec<K: Ord + 'static>(k: Codec<K>) -> Codec<Map<K, ()>> {
         },
         move |j: &JsonValue, path: &Path<'_>| {
             let JsonValue::Array(es) = j else {
-                return expected(path, "an array (a set)", Some(j));
+                return expected(path, "an array", Some(j));
             };
             let mut xs = Vec::with_capacity(es.len());
             for (i, e) in es.iter().enumerate() {
@@ -4378,7 +4378,7 @@ pub fn tree_set_codec<K: Ord + Clone + 'static>(k: Codec<K>) -> Codec<TreeMap<K,
         },
         move |j: &JsonValue, path: &Path<'_>| {
             let JsonValue::Array(es) = j else {
-                return expected(path, "an array (a set)", Some(j));
+                return expected(path, "an array", Some(j));
             };
             let mut kvs: Vec<(K, ())> = Vec::with_capacity(es.len());
             for (i, e) in es.iter().enumerate() {

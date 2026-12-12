@@ -1899,7 +1899,7 @@ module Leanto
       Codec.shallow(
         ->(m) { m.entries.map { |x, _| k.encode_value(x) } },
         lambda { |j, path|
-          fail_decode(path, "an array (a set)", j) unless j.is_a?(Array)
+          fail_decode(path, "an array", j) unless j.is_a?(Array)
           kvs = j.each_with_index.map { |x, i| [k.decode_value(x, Path.new(path, i)), nil] }
           TreeMap.from_increasing(kvs, path)
         }
@@ -1912,7 +1912,7 @@ module Leanto
       Codec.shallow(
         ->(m) { m.keys.map { |x| k.encode_value(x) }.sort_by { |e| JSON.generate(e, max_nesting: false) } },
         lambda { |j, path|
-          fail_decode(path, "an array (a set)", j) unless j.is_a?(Array)
+          fail_decode(path, "an array", j) unless j.is_a?(Array)
           out = j.each_with_index.to_h { |x, i| [k.decode_value(x, Path.new(path, i)), nil] }
           raise DecodeError.new(path, "duplicate element in a set") if out.size != j.size
 

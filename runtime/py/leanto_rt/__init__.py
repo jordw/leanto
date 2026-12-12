@@ -2827,7 +2827,7 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
 
     def dec(j: object, path: str) -> Mapping[K, None]:
         if not isinstance(j, list):
-            _fail(path, "an array (a set)", j)
+            _fail(path, "an array", j)
         xs = cast(list[object], j)
         out = {k.decode_in(x, path, f"[{i}]"): None for i, x in enumerate(xs)}
         if len(out) != len(xs):
@@ -3135,7 +3135,7 @@ def tree_set_codec[K](k: Codec[K]) -> Codec[TreeMap[K, None]]:
 
     def dec(j: object, path: str) -> TreeMap[K, None]:
         if not isinstance(j, list):
-            _fail(path, "an array (a set)", j)
+            _fail(path, "an array", j)
         xs = cast(list[object], j)
         kvs: list[tuple[object, object]] = [(k.decode_in(x, path, f"[{i}]"), None) for i, x in enumerate(xs)]
         _tree_increasing(kvs, path)

@@ -566,7 +566,7 @@ public final class Codecs {
           out.append(']');
         },
         (j, path) -> {
-          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array (a set)", j);
+          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array", j);
           List<Pair<K, Unit>> kvs = new ArrayList<>(es.size());
           for (int i = 0; i < es.size(); i++) kvs.add(new Pair<>(decodeAt(k, es.get(i), path, i), Unit.UNIT));
           return increasing(kind, kvs, path);
@@ -600,7 +600,7 @@ public final class Codecs {
           out.append('[').append(String.join(",", es)).append(']');
         },
         (j, path) -> {
-          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array (a set)", j);
+          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array", j);
           HashMap<K, Unit> m = new HashMap<>();
           for (int i = 0; i < es.size(); i++) m.put(decodeAt(k, es.get(i), path, i), Unit.UNIT);
           if (m.size() != es.size()) throw new DecodeError(path, "duplicate element in a set");

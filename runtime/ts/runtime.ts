@@ -2584,7 +2584,7 @@ export function treeSetCodec<K>(k: Codec<K>): Codec<TreeMap<K, undefined>> {
       encode: (m) => inCodec ? treeMapKeys(m).map((x) => k.encode(x)) : encodeOutermost(c, m),
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        if (!Array.isArray(j)) fail(path, "an array", j);
         const kvs = j.map((e: unknown, i) => [k.decode(e, `${path}[${i}]`), undefined] as const);
         return treeFromSortedEntries(kvs, path, (x, y) => treeCompare(x, y));
       },
@@ -2594,7 +2594,7 @@ export function treeSetCodec<K>(k: Codec<K>): Codec<TreeMap<K, undefined>> {
         return es;
       },
       *decodeSteps(j, path) {
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        if (!Array.isArray(j)) fail(path, "an array", j);
         const kvs: (readonly [K, undefined])[] = [];
         for (let i = 0; i < j.length; i++) kvs.push([yield* decodeStep(k, j[i], `${path}[${i}]`), undefined] as const);
         return treeFromSortedEntries(kvs, path, (x, y) => treeCompare(x, y));
@@ -2612,7 +2612,7 @@ export function setCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
       encode: (m) => inCodec ? sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e) : encodeOutermost(c, m),
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        if (!Array.isArray(j)) fail(path, "an array", j);
         const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
         const m = setOfList(xs);
         if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
@@ -2624,7 +2624,7 @@ export function setCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
         return sortByKey(es, (e) => e);
       },
       *decodeSteps(j, path) {
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        if (!Array.isArray(j)) fail(path, "an array", j);
         const xs: K[] = [];
         for (let i = 0; i < j.length; i++) xs.push(yield* decodeStep(k, j[i], `${path}[${i}]`));
         const m = setOfList(xs);

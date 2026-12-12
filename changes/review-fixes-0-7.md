@@ -33,8 +33,10 @@ section: Fixed
   (`ok` won); like the generated decoders they now reject it, and all
   seven say `expected an object {"ok": ...} or {"error": ...}`. Lean's tree
   map order error now has the languages' wording.
+- JSON, all six languages: a set that is not an array says `expected an
+  array`, as Lean's decoders do (it said `an array (a set)`).
 - API JSON: Lean's reference decoder computed `10^exponent` and aborted on
-  `0e-30000000000`. TypeScript and Java decoded a `HashSet String` without
+  `0e-30000000000`. TypeScript, Java, Go and Rust decoded a `HashSet String` without
   the API number rule. Java put a tree map's index before the enclosing
   field in the error path.
 - Docs: the crates.io line is pinned (`"=0.7.0"`), a crate using generated
