@@ -82,6 +82,57 @@ def die(msg):
     raise SystemExit(1)
 
 
+# crates.io's category slugs (GET https://crates.io/api/v1/category_slugs,
+# 2026-12-12). crates.io refuses an upload naming any other with HTTP 400,
+# which no offline check saw: 0.7.0's "development-tools::code-generators"
+# failed only at the real upload, after the GitHub release. --dry-run checks
+# against this list; if crates.io adds a category, add it here.
+CATEGORY_SLUGS = frozenset("""
+accessibility aerospace aerospace::drones aerospace::protocols
+aerospace::simulation aerospace::space-protocols
+aerospace::unmanned-aerial-vehicles algorithms api-bindings
+artificial-intelligence asynchronous authentication automotive caching
+command-line-interface command-line-utilities compilers compression
+computer-vision concurrency config cryptography
+cryptography::cryptocurrencies data-structures database
+database-implementations date-and-time development-tools
+development-tools::build-utils development-tools::cargo-plugins
+development-tools::debugging development-tools::ffi
+development-tools::procedural-macro-helpers development-tools::profiling
+development-tools::testing email embedded emulators encoding
+external-ffi-bindings filesystem finance game-development game-engines
+games graphics gui hardware-support internationalization localization
+mathematics memory-management multimedia multimedia::audio
+multimedia::encoding multimedia::images multimedia::video
+network-programming no-std no-std::no-alloc os os::android-apis
+os::freebsd-apis os::linux-apis os::macos-apis os::unix-apis
+os::windows-apis parser-implementations parsing rendering
+rendering::data-formats rendering::engine rendering::graphics-api
+rust-patterns science science::bioinformatics
+science::bioinformatics::genomics science::bioinformatics::proteomics
+science::bioinformatics::sequence-analysis science::computational-biology
+science::computational-biology::structural-modeling
+science::computational-biology::systems-biology
+science::computational-chemistry
+science::computational-chemistry::cheminformatics
+science::computational-chemistry::electronic-structure
+science::computational-chemistry::molecular-simulation science::geo
+science::materials science::neuroscience science::quantum-computing
+science::robotics security simulation template-engine text-editors
+text-processing value-formatting virtualization visualization wasm
+web-programming web-programming::http-client web-programming::http-server
+web-programming::websocket
+""".split())
+
+
+def check_categories(categories):
+    bad = [c for c in categories if c not in CATEGORY_SLUGS]
+    if bad:
+        die(f"Cargo.toml categories not on crates.io: {', '.join(bad)} "
+            "(see https://crates.io/category_slugs; crates.io refuses the upload)")
+    return categories
+
+
 def canonical_req(req):
     """A Cargo version requirement as cargo displays it (its `req` in
     `cargo metadata`): a bare version is a caret requirement, explicit
@@ -237,7 +288,7 @@ def build_metadata(manifest, top, files):
         "readme": readme,
         "readme_file": readme_file if readme is not None else None,
         "keywords": str_list(pkg.get("keywords"), "keywords"),
-        "categories": str_list(pkg.get("categories"), "categories"),
+        "categories": check_categories(str_list(pkg.get("categories"), "categories")),
         "license": pkg.get("license"),
         "license_file": pkg.get("license-file"),
         "repository": pkg.get("repository"),

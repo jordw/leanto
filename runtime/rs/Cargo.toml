@@ -18,7 +18,7 @@ repository = "https://github.com/jordw/leanto"
 documentation = "https://github.com/jordw/leanto/blob/main/docs/guide.md#install-the-runtime"
 readme = "README.md"
 keywords = ["lean", "lean4", "leanto", "codegen", "runtime"]
-categories = ["development-tools::code-generators"]
+categories = ["development-tools"]
 # exactly the runtime sources (Cargo.toml itself is always included);
 # LICENSE is a symlink to the repository's, the one license file there is
 include = ["rt.rs", "LICENSE", "README.md"]
