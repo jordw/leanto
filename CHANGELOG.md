@@ -22,6 +22,22 @@ Changes not yet released are in [changes/](changes/), one file per change
 (changes/README.md); `bin/changelog <version>` writes them in here, as that
 version's section, at release.
 
+## [0.7.1] - 2026-12-12
+
+### Fixed
+
+- crates.io: the `leanto-runtime` crate named the category
+  `development-tools::code-generators`, which crates.io does not have, so
+  0.7.0's upload was refused (HTTP 400) after the GitHub release and npm
+  publish; 0.7.0 is not on crates.io. The category is now
+  `development-tools`, and `bin/crates-upload --dry-run` (run before any
+  token is minted) checks categories against crates.io's list
+  (tests/packaging/crates.sh).
+- Java: JitPack could not build 0.7.0's runtime: its Maven is older than
+  the 3.6.3 the pinned `maven-compiler-plugin` needs (the pom was unchanged
+  since 0.6.0, which built). `jitpack.yml` now installs Maven 3.9.9 first;
+  JitPack built a commit with it before this release was tagged.
+
 ## [0.7.0] - 2026-12-12
 
 ### Breaking changes since 0.6

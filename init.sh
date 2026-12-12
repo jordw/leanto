@@ -1,6 +1,6 @@
 #!/bin/sh
 # Set up leanto in the project in the current directory:
-#   curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.0/init.sh | sh -s -- [options]
+#   curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.1/init.sh | sh -s -- [options]
 # This script only bootstraps. It
 #   1. installs elan, Lean's version manager (in ~/.elan, no sudo), if you agree;
 #   2. writes <dir>/lean-toolchain and a lakefile.toml requiring leanto (a
@@ -16,7 +16,7 @@
 # it builds wherever that layout exists; an absolute one draws a warning),
 # --force (replace these two files if they differ).
 set -eu
-ref=v0.7.0                          # the release this script belongs to
+ref=v0.7.1                          # the release this script belongs to
 toolchain=leanprover/lean4:v4.36.0  # the Lean version that release supports
 dir=logic yes=false force=false path= prev=
 for a in "$@"; do

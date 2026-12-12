@@ -54,8 +54,8 @@ release that publishes it there ([releasing.md](releasing.md), step 6). Until
 the repository at its tag:
 
 ```sh
-pip install "leanto-runtime==0.7.0"          # from PyPI, once 0.7.0 is there
-pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.7.0#subdirectory=runtime/py"
+pip install "leanto-runtime==0.7.1"          # from PyPI, once 0.7.1 is there
+pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.7.1#subdirectory=runtime/py"
 ```
 
 The git form works for every release's tag, and it goes in
