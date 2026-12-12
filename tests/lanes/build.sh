@@ -57,6 +57,9 @@ if $checks; then
   else echo "$out"; exit 1; fi
   leanto --root .. summary Specs proposals Proofs > /dev/null
 
+  step "Correctness/ (proofs about leanto itself): no sorry or axiom, runtime quotes current"
+  bash tests/correctness/run.sh
+
   step "Lean-side tests (tests/lean: the JSON decoder, workflow runs and replay)"
   for f in tests/lean/*.lean; do (cd dev && lake env lean "/work/$f"); done
 fi

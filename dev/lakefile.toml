@@ -6,7 +6,7 @@
 # where they are, at the repository root (srcDir = ".."); build and run them
 # from here: `cd dev && lake build`, or bin/test.
 name = "leanto-dev"
-defaultTargets = ["Examples", "Fixtures", "Specs", "Proposals", "Proofs", "leanto-explore", "leanto-kit", "leanto-ir-eval"]
+defaultTargets = ["Examples", "Fixtures", "Specs", "Proposals", "Proofs", "Correctness", "leanto-explore", "leanto-kit", "leanto-ir-eval"]
 
 [[require]]
 name = "leanto"
@@ -51,6 +51,14 @@ globs = ["proposals.+"]
 name = "Proofs"
 srcDir = ".."
 globs = ["Proofs.+"]
+
+# Proofs about leanto itself (Correctness/Basic.lean): the IR evaluator, the
+# passes, translation validation, the runtimes' arithmetic against Lean.
+# tests/correctness/run.sh (build lane) refuses sorry/axiom and stale quotes.
+[[lean_lib]]
+name = "Correctness"
+srcDir = ".."
+globs = ["Correctness.+"]
 
 # The explorer, over the example models (Examples.Explore.*).
 [[lean_exe]]
