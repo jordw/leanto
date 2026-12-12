@@ -226,9 +226,12 @@ def underOut (out : System.FilePath) (rel : String) (create : Bool) :
 
 /-- Write `files` into `out`, then the manifest. `.leanto-files` in `out` lists
 what the previous run wrote: files it lists that this run does not write
-are stale and removed. Files leanto did not write are never touched; neither is
-anything the manifest names that is not a regular file inside `out` (the
-manifest is a file in the user's tree, so it is not trusted). -/
+are stale and removed. Files leanto did not write are never touched: a file
+already at a path this run writes, that the manifest does not list and that
+differs from what would be written, stops the run (every such path is named)
+before anything is removed or written; so does a path that is not a regular
+file. Nothing the manifest names that is not a regular file inside `out` is
+removed (the manifest is a file in the user's tree, so it is not trusted). -/
 def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Unit := do
   let paths := files.map (·.1)
   IO.FS.createDirAll out
@@ -237,6 +240,23 @@ def writeOut (out : System.FilePath) (files : Array (String × String)) : IO Uni
     | none => pure #[]
     | some .file => IO.FS.lines manifest
     | some _ => throw <| IO.userError s!"{manifest}: not a regular file (a symlink or a directory)"
+  -- Every target is checked before anything changes, so a refusal leaves `out`
+  -- as it was (no stale file removed, no file half-written).
+  let mut foreign : Array String := #[]
+  for (path, contents) in files do
+    let some file ← underOut out path (create := false) | continue
+    match ← entryType? file with
+    | none => pure ()
+    | some .file =>
+      if !old.contains path then
+        if (← IO.FS.readBinFile file) != contents.toUTF8 then foreign := foreign.push file.toString
+    | some _ => throw <| IO.userError <|
+        s!"{file}: not a regular file (a symlink or a directory): leanto writes only inside {out}"
+  unless foreign.isEmpty do
+    throw <| IO.userError <| s!"{out}: nothing written: leanto would overwrite " ++
+      s!"{foreign.size} file(s) it did not write ({manifestName} does not list them):\n  " ++
+      "\n  ".intercalate foreign.toList ++
+      "\nMove them out of the way (or delete them, if they are old generated files) and rerun."
   for p in old do
     if p.isEmpty || paths.contains p then continue
     try
@@ -349,13 +369,26 @@ def requireSpecError (cs : Array Leanto.Contract.FnContract) (o : GenOptions) : 
           s!"  {c.fn}{if c.source.isEmpty then "" else s!" ({c.source})"}: {c.statusLabel}\n")
 
 /-- `gen --check`: the contract blocks of the generated `files` against the
-ones already in `out`. Prints each stale block's first differing line. -/
+ones already in `out`. Prints each stale block's first differing line. A
+committed file whose blocks would no longer be generated (the file is still
+written without them, or is no longer written: `.leanto-files` lists it) is
+stale too: its blocks claim what the code no longer says. -/
 def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : IO UInt32 := do
   let mut stale := 0
   let mut blocks := 0
+  let committedText (path : String) : IO String := do
+    let some file ← underOut out path (create := false) | return ""
+    match ← entryType? file with
+      | some .file => IO.FS.readFile file
+      | _ => pure ""
   for (path, text) in files do
     let fresh := Leanto.Backend.Common.contractBlocks text
-    if fresh.isEmpty then continue
+    if fresh.isEmpty then
+      let old := Leanto.Backend.Common.contractBlocks (← committedText path)
+      unless old.isEmpty do
+        stale := stale + 1
+        IO.eprintln s!"{out / path}: stale contract block(s): {old.length} committed, none generated now"
+      continue
     blocks := blocks + fresh.length
     let some file ← underOut out path (create := false)
       | IO.eprintln s!"{out / path}: missing (generate it)"; stale := stale + 1; continue
@@ -373,7 +406,17 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : I
         | some (a, b) => IO.eprintln s!"  committed: {a}\n  generated: {b}"
         | none => IO.eprintln s!"  committed {o.length} lines, generated {n.length}"
         break
-  if blocks == 0 then
+  -- files the last run wrote (the manifest) that this one would not
+  let manifest := out / manifestName
+  if let some .file ← entryType? manifest then
+    let paths := files.map (·.1)
+    for p in ← IO.FS.lines manifest do
+      if p.isEmpty || paths.contains p then continue
+      let old := Leanto.Backend.Common.contractBlocks (← try committedText p catch _ => pure "")
+      unless old.isEmpty do
+        stale := stale + 1
+        IO.eprintln s!"{out / p}: no longer generated, but has {old.length} contract block(s)"
+  if blocks == 0 && stale == 0 then
     IO.eprintln "leanto: --check: nothing to check (no contract block would be generated)"
     return 1
   if stale == 0 then IO.println s!"contract blocks up to date ({blocks})"
@@ -382,6 +425,9 @@ def checkBlocksIn (out : System.FilePath) (files : Array (String × String)) : I
 /-- `--check` with `--records`: a stale record (its source or leanto changed
 since it ran) is an error, reported before anything else; true if there is one. -/
 def staleRecords (o : GenOptions) : IO Bool := do
+  -- the search path: a record is current only if the build is of its sources
+  let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+  initSearchPath sysroot sp
   let l ← Leanto.ExploreRecord.load ((← rootRef.get).getD ".") o.explored
   Leanto.ExploreRecord.report l
   return !l.stale.isEmpty
@@ -483,7 +529,8 @@ unsafe def gen (lang : Lang) (mod : Name) (out : System.FilePath) (o : GenOption
       return 1
     seen := seen.insert p.toLower p
   if o.checkBlocks then return ← checkBlocksIn out files
-  writeOut out files
+  try writeOut out files
+  catch e => IO.eprintln s!"error: {e}"; return 1
   return 0
 
 /-! ## `leanto check` and `leanto summary`: Specs ↔ Proofs (Leanto/Specs.lean) -/
@@ -651,6 +698,9 @@ unsafe def explore : List String → IO UInt32
   | "--check" :: paths => do
     -- `leanto explore --check <record|dir>...`: fails on a stale record (M2)
     if paths.isEmpty then IO.eprintln usage; return 2
+    -- the search path: a record is current only if the build is of its sources
+    let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
+    initSearchPath sysroot sp
     let l ← Leanto.ExploreRecord.load ((← rootRef.get).getD ".") paths
     Leanto.ExploreRecord.report l
     IO.println s!"{l.fresh.size} record(s) current, {l.stale.size} not"
@@ -663,7 +713,7 @@ unsafe def explore : List String → IO UInt32
       let mut i := 0
       let a := rest0.toArray
       while i < a.size do
-        if a[i]! == "--record" && i + 1 < a.size then f := some a[i+1]!; i := i + 2
+        if a[i]! == "--record" && i + 1 < a.size && !a[i+1]!.startsWith "--" then f := some a[i+1]!; i := i + 2
         else rest := rest.push a[i]!; i := i + 1
       return (rest.toList, f)
     let (sysroot, sp) ← Leanto.Host.setup (← rootRef.get)
@@ -770,6 +820,11 @@ unsafe def replay (args : List String) : IO UInt32 := do
           match ← replayFn env wf with
           | .ok f => fns := fns.insert wf f; pure f
           | .error e => IO.eprintln s!"{label}: {e}"; return 2
+      -- `--workflow` overrides the trace's field (docs/workflows.md): replay
+      -- checks the name the trace gives, so give it the overriding one
+      let trace := match wfOpt, trace with
+        | some w, .obj _ => trace.setObjVal! "workflow" (.str w.toString)
+        | _, _ => trace
       let r := fn trace.compress
       IO.print s!"{label}: {r.text}"
       match r.verdict with
@@ -1153,7 +1208,8 @@ unsafe def vectors : List String → IO UInt32
       let outAbs ← Leanto.Scaffold.absolutePath base.toString opts.out
       let same ← checkVectorFiles (System.FilePath.mk outAbs) files
       return if same && !failed then 0 else 1
-    writeOut opts.out files
+    try writeOut opts.out files
+    catch e => IO.eprintln s!"leanto vectors: {e}"; return 1
     return if failed then 1 else 0
   | _ => do IO.eprintln usage; return 2
 

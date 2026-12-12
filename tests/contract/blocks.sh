@@ -15,16 +15,23 @@ module="${3:-Fixtures.Contract}"
 mkdir -p "$out"
 for t in "$trees"/*; do
   lang="$(basename "$t")"
+  # every line of a block is a comment line: its marker, or (Python) inside the docstring
+  case "$lang" in
+    ts|java) mark='*' ;; rb) mark='#' ;; go) mark='//' ;; rs) mark='///' ;; *) mark='' ;;
+  esac
   find "$t" -type f \( -name '*.ts' -o -name '*.rb' -o -name '*.py' -o -name '*.java' -o -name '*.go' -o -name '*.rs' \) \
     | LC_ALL=C sort | while read -r f; do cat "$f"; done \
-    | awk '
+    | awk -v mark="$mark" -v lang="$lang" '
       function strip(l) {
         sub(/^[ \t]*/, "", l)
         sub(/^("""|\/\*\*|\/\/\/|\/\/|#|\*)/, "", l)
         sub(/^[ \t]*/, "", l)
         return l
       }
-      { s = strip($0) }
+      { s = strip($0); raw = $0; sub(/^[ \t]*/, "", raw) }
+      inblock && mark != "" && index(raw, mark) != 1 {
+        print "contract block (" lang "): a line outside the comment: " $0 > "/dev/stderr"; exit 1
+      }
       s ~ /Lean: `|Lean.s `/ {
         n = s; sub(/^[^`]*`/, "", n); sub(/`.*$/, "", n); name = n
       }
@@ -33,3 +40,4 @@ for t in "$trees"/*; do
       inblock && s ~ /^translation: / { inblock = 0 }
     ' > "$out/$module.$lang.txt"
 done
+# (a pipeline's status is its last command's: the awk check above fails the script)

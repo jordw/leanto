@@ -24,14 +24,14 @@ use std::ops::Deref;
 use std::sync::{Arc, LazyLock};
 
 /// The leanto version this runtime belongs to.
-pub const VERSION: &str = "0.6.0";
+pub const VERSION: &str = "0.7.2";
 
 /// Exists only in this version of the runtime. A crate generated with
 /// `--runtime package` depends on the `leanto-runtime` crate and refers to the
 /// constant of the leanto version that generated it, so a runtime of another
 /// version fails to compile (the runtime's internals change between leanto
 /// versions).
-pub const VERSION_0_6_0: &str = VERSION;
+pub const VERSION_0_7_2: &str = VERSION;
 
 // `Nat` and `Int` (and what takes or returns them) need the `bigint` feature,
 // which `leanto gen` turns on exactly when the generated code uses them: a
@@ -3211,10 +3211,13 @@ impl<I: 'static, S: 'static, P: 'static, T: 'static> WorkflowRecorder<I, S, P, T
         let text = self.response.encode(&response);
         // Lean's `Option` of the response: boxed when the response can be null
         let boxed = if self.response.nullable { format!("{{\"some\":{text}}}") } else { text };
+        // written with the step `resume` returns for it: a `resume` that panics
+        // leaves the request unanswered (a response with no step after it
+        // diverges in `leanto replay`)
+        let step = (self.resume_fn)(state, response);
         if let Some(last) = self.steps.last_mut() {
             last.response = Some(boxed);
         }
-        let step = (self.resume_fn)(state, response);
         self.record(step)
     }
 
@@ -3509,7 +3512,7 @@ pub fn unit_codec() -> Codec<()> {
             |_: &(), out: &mut String| out.push_str("null"),
             |j: &JsonValue, path: &Path<'_>| match j {
                 JsonValue::Null => Ok(()),
-                _ => expected(path, "null (Unit)", Some(j)),
+                _ => expected(path, "null", Some(j)),
             },
         )
         .with_nullable()
@@ -3584,7 +3587,7 @@ pub fn option_codec<A: 'static>(a: Codec<A>) -> Codec<Option<A>> {
         move |j: &JsonValue, path: &Path<'_>| match j {
             JsonValue::Null => Ok(None),
             _ if boxed => {
-                let o = decode_object(j, path, "null or {\"some\": ...}")?;
+                let o = decode_object(j, path, "an object {\"some\": ...}")?;
                 decode_field(o, path, "some", &d).map(Some)
             }
             _ => d.decode_at(j, path).map(Some),
@@ -3612,7 +3615,7 @@ pub fn except_codec<E: 'static, A: 'static>(e: Codec<E>, a: Codec<A>) -> Codec<R
             out.push('}');
         },
         move |j: &JsonValue, path: &Path<'_>| {
-            let what = "{\"ok\": ...} or {\"error\": ...}";
+            let what = "an object {\"ok\": ...} or {\"error\": ...}";
             let o = decode_object(j, path, what)?;
             // exactly one of the two (docs/design.md §3.5)
             if member_of(o, "ok").is_some() && member_of(o, "error").is_some() {
@@ -3711,7 +3714,7 @@ pub fn set_codec<K: Ord + 'static>(k: Codec<K>) -> Codec<Map<K, ()>> {
         },
         move |j: &JsonValue, path: &Path<'_>| {
             let JsonValue::Array(es) = j else {
-                return expected(path, "an array (a set)", Some(j));
+                return expected(path, "an array", Some(j));
             };
             let mut xs = Vec::with_capacity(es.len());
             for (i, e) in es.iter().enumerate() {
@@ -4375,7 +4378,7 @@ pub fn tree_set_codec<K: Ord + Clone + 'static>(k: Codec<K>) -> Codec<TreeMap<K,
         },
         move |j: &JsonValue, path: &Path<'_>| {
             let JsonValue::Array(es) = j else {
-                return expected(path, "an array (a set)", Some(j));
+                return expected(path, "an array", Some(j));
             };
             let mut kvs: Vec<(K, ())> = Vec::with_capacity(es.len());
             for (i, e) in es.iter().enumerate() {
@@ -4974,6 +4977,11 @@ pub fn api_sint64_codec() -> Codec<i64> {
 /// `Bool` in the API encoding.
 pub fn api_bool_codec() -> Codec<bool> {
     api_wrap(bool_codec(), "a boolean")
+}
+
+/// `Unit` in the API encoding: `null`, a number named as Lean writes it.
+pub fn api_unit_codec() -> Codec<()> {
+    api_wrap(unit_codec(), "null")
 }
 
 /// `String` in the API encoding.

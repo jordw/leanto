@@ -28,7 +28,7 @@ module Leanto
     SOURCE_HASH = File.binread(__FILE__).hash
 
     # The leanto version this runtime belongs to.
-    VERSION = "0.6.0"
+    VERSION = "0.7.2"
 
     # Generated code that requires the runtime as the installed gem
     # (`require "leanto/runtime"`) calls this when it is loaded, with the
@@ -1350,13 +1350,13 @@ module Leanto
         @input = input
         @step = step
         @response = response
-        @trace_input = nil
+        @trace_input = "null"
         @steps = []
       end
 
       # The workflow's `start`, beginning a new trace.
       def start(input)
-        @trace_input = @input.encode_value(input)
+        @trace_input = Rt.json_text(@input.encode_value(input))
         @steps = []
         record(@start.call(input))
       end
@@ -1367,31 +1367,42 @@ module Leanto
 
         r = @response.encode_value(response)
         # Lean's `Option` of the response: boxed when the response can be null
-        @steps.last["response"] = @response.nullable ? { "some" => r } : r
-        record(@resume.call(state, response))
+        r = Rt.json_text(@response.nullable ? { "some" => r } : r)
+        # written with the step `resume` returns for it: a `resume` that raises
+        # leaves the request unanswered (a response with no step after it
+        # diverges in `leanto replay`)
+        nxt = @resume.call(state, response)
+        @steps.last[:response] = r
+        record(nxt)
       end
 
       # The trace so far, as JSON data.
       def trace
-        { "workflow" => @name, "input" => @trace_input, "steps" => @steps.map(&:dup) }
+        JSON.parse(text, max_nesting: false)
       end
 
       # The trace so far as JSON text, the file `leanto replay` reads.
       def text
-        data = trace
-        begin
-          JSON.generate(data, max_nesting: false)
-        rescue SystemStackError
-          Rt.generate_deep(data)
-        end
+        steps = @steps.map { |s| "{\"step\":#{s[:step]},\"response\":#{s[:response] || "null"}}" }
+        "{\"workflow\":#{JSON.generate(@name)},\"input\":#{@trace_input},\"steps\":[#{steps.join(",")}]}"
       end
 
       private
 
+      # Each value is written as text when it is recorded: the encoded data
+      # shares the host's strings, which the host may change afterwards
       def record(step)
-        @steps << { "step" => @step.encode_value(step), "response" => nil }
+        @steps << { step: Rt.json_text(@step.encode_value(step)), response: nil }
         step
       end
+    end
+
+    # `data` as JSON text, as `JSON.generate` writes it (`generate_deep` for
+    # data nested deeper than the stack allows).
+    def self.json_text(data)
+      JSON.generate(data, max_nesting: false)
+    rescue SystemStackError
+      generate_deep(data)
     end
 
     # What `JSON.generate` writes of `data` (arrays, string-keyed hashes and
@@ -1660,7 +1671,7 @@ module Leanto
       ok ? j : fail_decode(path, "a Char (a string of one code point)", j)
     })
     # `Unit`: `null`.
-    UNIT_CODEC = Codec.shallow(->(_v) {}, ->(j, path) { j.nil? ? nil : fail_decode(path, "null (Unit)", j) }, nullable: true)
+    UNIT_CODEC = Codec.shallow(->(_v) {}, ->(j, path) { j.nil? ? nil : fail_decode(path, "null", j) }, nullable: true)
 
     def nat_codec = NAT_CODEC
     def int_codec = INT_CODEC
@@ -1754,13 +1765,13 @@ module Leanto
         lambda { |j, path|
           next nil if j.nil?
 
-          Some.new(decode_field(decode_object(j, path, 'null or {"some": ...}'), path, "some", a))
+          Some.new(decode_field(decode_object(j, path, 'an object {"some": ...}'), path, "some", a))
         },
         nullable: true
       )
     end
 
-    EXCEPT_SHAPE = '{"ok": ...} or {"error": ...}'
+    EXCEPT_SHAPE = 'an object {"ok": ...} or {"error": ...}'
 
     # `Except ε α`: `{"ok": v}` or `{"error": e}`.
     def except_codec(e, a)
@@ -1888,7 +1899,7 @@ module Leanto
       Codec.shallow(
         ->(m) { m.entries.map { |x, _| k.encode_value(x) } },
         lambda { |j, path|
-          fail_decode(path, "an array (a set)", j) unless j.is_a?(Array)
+          fail_decode(path, "an array", j) unless j.is_a?(Array)
           kvs = j.each_with_index.map { |x, i| [k.decode_value(x, Path.new(path, i)), nil] }
           TreeMap.from_increasing(kvs, path)
         }
@@ -1901,7 +1912,7 @@ module Leanto
       Codec.shallow(
         ->(m) { m.keys.map { |x| k.encode_value(x) }.sort_by { |e| JSON.generate(e, max_nesting: false) } },
         lambda { |j, path|
-          fail_decode(path, "an array (a set)", j) unless j.is_a?(Array)
+          fail_decode(path, "an array", j) unless j.is_a?(Array)
           out = j.each_with_index.to_h { |x, i| [k.decode_value(x, Path.new(path, i)), nil] }
           raise DecodeError.new(path, "duplicate element in a set") if out.size != j.size
 

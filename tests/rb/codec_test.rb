@@ -310,7 +310,7 @@ class CodecTest < Minitest::Test
       [Rt.set_codec(Rt.nat_codec), %w[1 1], "$: duplicate element in a set"],
       [Rt.map_codec(Rt.nat_codec, Rt.bool_codec), [["1", true], ["2"]], "$[1]: expected a [key, value] pair, got an array"],
       [Rt.except_codec(Rt.string_codec, Rt.nat_codec), { "okay" => "1" },
-       '$: expected {"ok": ...} or {"error": ...}, got an object'],
+       '$: expected an object {"ok": ...} or {"error": ...}, got an object'],
       [P.packet_codec,
        { "src" => "0", "dst" => "1",
          "msg" => { "tag" => "promise", "b" => { "round" => "1", "node" => "x" }, "accepted" => nil } },

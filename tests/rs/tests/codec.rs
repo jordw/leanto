@@ -480,7 +480,7 @@ fn decoders_reject_malformed_input_with_the_json_path() {
         (err(rt::prod_codec(rt::nat_codec(), rt::nat_codec()), r#"["1"]"#), "$: expected a pair (an array of 2 elements), got an array"),
         (err(rt::set_codec(rt::nat_codec()), r#"["1","1"]"#), "$: duplicate element in a set"),
         (err(rt::map_codec(rt::nat_codec(), rt::bool_codec()), r#"[["1",true],["2"]]"#), "$[1]: expected a [key, value] pair, got an array"),
-        (err(rt::except_codec(rt::string_codec(), rt::nat_codec()), r#"{"okay":"1"}"#), r#"$: expected {"ok": ...} or {"error": ...}, got an object"#),
+        (err(rt::except_codec(rt::string_codec(), rt::nat_codec()), r#"{"okay":"1"}"#), r#"$: expected an object {"ok": ...} or {"error": ...}, got an object"#),
         (err(rt::option_codec(rt::unit_codec()), "{}"), r#"$: missing field "some""#),
         (err(paxos::packet_codec(), r#"{"src":"0","dst":"1","msg":{"tag":"promise","b":{"round":"1","node":"x"},"accepted":null}}"#), r#"$.msg.b.node: expected a Nat as a string of decimal digits, got the string "x""#),
         // beyond the TypeScript list: keys that are not identifiers, long strings, bad JSON

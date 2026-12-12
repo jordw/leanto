@@ -129,10 +129,15 @@ kept; runs are rebuilt by replaying events. -/
   a.set! i (b 0) |>.set! (i + 1) (b 1) |>.set! (i + 2) (b 2) |>.set! (i + 3) (b 3)
     |>.set! (i + 4) (b 4) |>.set! (i + 5) (b 5) |>.set! (i + 6) (b 6) |>.set! (i + 7) (b 7)
 
-/-- An open-addressing set of nonzero 64-bit fingerprints. -/
+/-- A set of 64-bit fingerprints: the nonzero ones in an open-addressing
+table (a zero slot is empty), and 0 itself as a flag. (0 used to be stored as
+1, which merged the states hashing to 0 and to 1: every `Nat` state 0 and 1,
+since `hash` is the identity on `Nat`.) -/
 structure FpSet where
   slots : ByteArray
   size : Nat
+  /-- The fingerprint 0 is in the set. -/
+  hasZero : Bool := false
   /-- capacity - 1; the capacity is a power of two. -/
   mask : Nat
 
@@ -152,15 +157,17 @@ def FpSet.grow (t : FpSet) : FpSet := Id.run do
   for i in [0:t.mask + 1] do
     let v := getU64 t.slots (8 * i)
     if v != 0 then slots := (FpSet.probe slots (cap - 1) v (v.toNat &&& (cap - 1))).1
-  return { slots, size := t.size, mask := cap - 1 }
+  return { slots, size := t.size, mask := cap - 1, hasZero := t.hasZero }
 
 def FpSet.insert (t : FpSet) (fp : UInt64) : FpSet × Bool :=
-  let fp := if fp == 0 then 1 else fp
+  if fp == 0 then
+    if t.hasZero then (t, false) else ({ t with hasZero := true, size := t.size + 1 }, true)
+  else
   let t := if 2 * (t.size + 1) > t.mask + 1 then t.grow else t
   match t with
-  | { slots, size, mask } =>
+  | { slots, size, mask, hasZero } =>
     let (slots, new) := FpSet.probe slots mask fp (fp.toNat &&& mask)
-    ({ slots, size := if new then size + 1 else size, mask }, new)
+    ({ slots, size := if new then size + 1 else size, mask, hasZero }, new)
 
 /-- Is `fp` (nonzero) in the slots, by linear probing from `i`? -/
 partial def FpSet.find (slots : ByteArray) (mask : Nat) (fp : UInt64) (i : Nat) : Bool :=
@@ -170,8 +177,7 @@ partial def FpSet.find (slots : ByteArray) (mask : Nat) (fp : UInt64) (i : Nat) 
   else find slots mask fp ((i + 1) &&& mask)
 
 def FpSet.contains (t : FpSet) (fp : UInt64) : Bool :=
-  let fp := if fp == 0 then 1 else fp
-  FpSet.find t.slots t.mask fp (fp.toNat &&& t.mask)
+  if fp == 0 then t.hasZero else FpSet.find t.slots t.mask fp (fp.toNat &&& t.mask)
 
 /-- A set of visited keys: exact states, or fingerprints. -/
 class Seen (T : Type) (K : outParam Type) where

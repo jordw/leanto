@@ -50,7 +50,7 @@ def allLangs : List String := ["ts", "rb", "py", "java", "go", "rs"]
 argument: TypeScript and Ruby (`rt.ckN53`, `n53!`; only for a parameter the
 body uses), Python, Java and Go. Rust's entry point has no checks (its types
 carry the argument: an `i64` is not range-checked). The list is pinned to
-the generated code by tests/contract/drift.sh. -/
+the generated code by tests/contract/drift.py. -/
 def n53CheckLangs (usedInBody : Bool) : List String :=
   if usedInBody then ["ts", "rb", "py", "java", "go"] else ["py", "java", "go"]
 
@@ -93,7 +93,7 @@ def contractLinesOf (c : FnContract) (cap : Bool := true) : List String := Id.ru
   unless c.notChecked.isEmpty do
     out := out ++ [s!"  not checked at the call (Lean's signature requires it): {"; ".intercalate (c.notChecked.toList.map (s!"`{·}`"))}"]
   unless c.refinedTypes.isEmpty do
-    out := out ++ [s!"  refined argument types (checked when a value is built or decoded, not at every call): {"; ".intercalate c.refinedTypes.toList}"]
+    out := out ++ [s!"  refined argument types (checked by the JSON decoders; a value the host builds itself may not be): {"; ".intercalate c.refinedTypes.toList}"]
   -- the constraining specs and explorations, strongest first, then the
   -- specs that only assume the function
   let constrain := (c.specs.filter (·.position == .result)).map fun s => (s.status.rank, s.name, specLine c s)
@@ -106,9 +106,18 @@ def contractLinesOf (c : FnContract) (cap : Bool := true) : List String := Id.ru
   else
     out := out ++ (lines.toList.take (if cap then contractCap else lines.size)).map ("  " ++ ·)
     if cap && lines.size > contractCap then
-      out := out ++ [s!"  and {lines.size - contractCap} more (`leanto contract`)"]
+      -- strongest first, so the hidden lines are the weakest: say what they are
+      let rank (r : Nat) : String :=
+        match [Status.proved, .provedUnderAssumptions, .exploredWithinBounds, .testedOnly].find? (·.rank == r) with
+        | some s => s.label | none => "other"
+      let hidden := (sorted.map (rank ·.1)).toList ++ assumes.toList.map (fun _ => "assumes")
+      let hidden := hidden.drop contractCap
+      let kinds := hidden.eraseDups.map fun k => s!"{(hidden.filter (· == k)).length} {k}"
+      out := out ++ [s!"  and {lines.size - contractCap} more: {", ".intercalate kinds} (`leanto contract`)"]
   out := out ++ [s!"  {contractEnd}{translation}; the proofs are about the Lean definition"]
-  return out
+  -- each line becomes one comment line: a line break inside one (a long type,
+  -- wrapped by Lean's printer) would end the comment in `///`, `//` and `#`
+  return out.map fun l => (l.replace "\r" " ").replace "\n" " "
 
 /-- The lines of `f`'s contract block (public functions only). -/
 def contractLines (f : FnDecl) : List String :=

@@ -49,6 +49,12 @@ def differs : String :=
    "  differences:",
    "    $.request.n: model \"2\", host \"7\""]
 
+-- a host whose resume threw after the response was written: a response with
+-- no step after it is never agreement
+def unanswered : String :=
+  "{\"workflow\":\"ReplayTest.wf\",\"input\":\"5\",\"steps\":[{\"step\":{\"tag\":\"await\",\"state\":\"1\",\"request\":{\"tag\":\"ping\",\"n\":\"1\"}},\"response\":\"pong\"}]}"
+#guard (replay unanswered).verdict matches .diverges 1 _
+
 -- traces that cannot be replayed
 #guard (replay "{").verdict matches .invalid _
 #guard (replay "{\"workflow\":\"Other.wf\",\"input\":\"1\",\"steps\":[]}").verdict ==

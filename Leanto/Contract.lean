@@ -36,6 +36,13 @@ a binder's type, the arguments of a hypothesis predicate), the spec assumes it
 and says nothing of it (`position = assumes`). A helper reached from a
 hypothesis keeps the hypothesis position, whatever the helper's own shape. A
 spec that mentions a function in both is a result.
+
+A helper applied to arguments is read with its arguments in place (its body,
+beta-reduced), so a function passed to it takes the position the helper gives
+that argument: `Implies (f x = y) Q`, with `def Implies (a b : Prop) := a →
+b`, assumes `f` exactly as `f x = y → Q` does. `¬ p` is `p → False`: `p` is a
+hypothesis. (Past `inlineBudget` such expansions a helper is read once, its
+arguments in the caller's position, as before: very large spec modules only.)
 -/
 
 namespace Leanto.Contract
@@ -50,6 +57,11 @@ structure Mentions where
   seen : Std.HashSet (Name × Bool) := {}
   /-- Every constant of the statement outside the conclusion (assumption kits, below). -/
   hypConsts : Std.HashSet Name := {}
+  /-- Helper applications read with their arguments in place so far. -/
+  inlined : Nat := 0
+
+/-- How many helper applications one statement's scan expands in place. -/
+def inlineBudget : Nat := 20000
 
 /-- Scan `e` (a spec's statement or a helper's body). `hyp`: it is in a
 hypothesis. `via`: the helper being unfolded. -/
@@ -72,11 +84,32 @@ partial def scan (env : Environment) (isFn unfold : Name → Bool) (e : Expr) (h
             if let some ci := env.find? ctor then
               scan env isFn unfold ci.type true (via.orElse fun _ => some c)
         | _ => pure ()
-  | .app f a => scan env isFn unfold f hyp via; scan env isFn unfold a hyp via
+  | .app f a =>
+    match e.getAppFn with
+    | .lam .. => scan env isFn unfold e.headBeta hyp via
+    | .const ``Not _ =>
+      -- `¬ p` is `p → False`
+      for x in e.getAppArgs do scan env isFn unfold x true via
+    | .const c _ =>
+      let s ← get
+      match (if isFn c || !unfold c || s.inlined ≥ inlineBudget then none else env.find? c) with
+      | some (.defnInfo d) =>
+        -- a helper with its arguments in place: each takes the position the helper gives it
+        modify fun s => { s with inlined := s.inlined + 1, hypConsts := if hyp then s.hypConsts.insert c else s.hypConsts }
+        scan env isFn unfold (d.value.beta e.getAppArgs) hyp (via.orElse fun _ => some c)
+      | _ =>
+        -- not unfolded (a public function, a helper from outside the spec
+        -- modules, `LE.le`, `ite`): its `Prop` arguments may be hypotheses
+        -- (`OutImplies p q := p → q`), so they are read as ones (Kits.propArgIsHyp)
+        scan env isFn unfold e.getAppFn hyp via
+        for x in e.getAppArgs, i in [0:e.getAppNumArgs] do
+          scan env isFn unfold x (hyp || Kits.propArgIsHyp env c i) via
+    | _ => scan env isFn unfold f hyp via; scan env isFn unfold a hyp via
   | .forallE _ d b _ => scan env isFn unfold d true via; scan env isFn unfold b hyp via
   | .lam _ d b _ => scan env isFn unfold d hyp via; scan env isFn unfold b hyp via
   | .letE _ t v b _ =>
-    scan env isFn unfold t hyp via; scan env isFn unfold v hyp via; scan env isFn unfold b hyp via
+    -- the value takes the position of each of its uses (`let p := (h n = m); p → …`)
+    scan env isFn unfold t true via; scan env isFn unfold (b.instantiate1 v) hyp via
   | .mdata _ b => scan env isFn unfold b hyp via
   | .proj _ _ b => scan env isFn unfold b hyp via
   | _ => pure ()
@@ -147,7 +180,7 @@ def analyze (r : Report) (fns : Std.HashSet Name) (specMods : Name → Bool) : C
 The list below is the only place that says which arguments a generated
 entry point range-checks; the contract block and `leanto contract` are
 printed from it. The backends' own checks are generated per type, so the
-list is pinned to them by `tests/contract/drift.sh`, which generates a
+list is pinned to them by `tests/contract/drift.py`, which generates a
 fixture in all six languages and looks for each listed check at the entry
 point of its languages (and for none elsewhere). Only a `Nat53`/`Int53`
 argument is listed: it is the one range check every language but Rust runs on
@@ -173,8 +206,10 @@ partial def refineText : IR.Refine → String
 
 /-- The argument types that carry a refinement: a proof field, a `Fin` or
 `Vector` field, in the structures and inductives a parameter reaches. These
-are checked when a value is built or decoded (a decoder and a constructor
-check them; whether an entry point re-checks them differs per language). -/
+are checked by the JSON decoders in every language; a value the host builds
+itself is checked only in some languages (TypeScript at the call; Rust's,
+Go's and Java's public fields and constructors do not), so the contract
+claims the decoders only (docs/limitations.md). -/
 def refinedTypes (mods : Array IR.Module) (f : IR.FnDecl) : Array String := Id.run do
   let decls : Std.HashMap Name IR.TypeDecl := mods.foldl (init := {}) fun m md =>
     md.types.foldl (fun m d => m.insert d.name d) m
@@ -228,7 +263,10 @@ def refinedParams (fns : Array Name) : MetaM (Std.HashMap Name (Array String)) :
           let t ← instantiateMVars d.type
           if (← isProp t) then continue
           let hit := (t.find? fun e => e.isConstOf ``Vector || e.isConstOf ``Fin || e.isConstOf ``Subtype).isSome
-          if hit then ls := ls.push s!"{d.userName.eraseMacroScopes} : {← ppExpr t}"
+          -- on one line: `ppExpr` wraps a long type, and the block's lines are comments
+          let ty := (toString (← ppExpr t)).replace "\n" " "
+          let ty := " ".intercalate ((ty.splitOn " ").filter (· != ""))
+          if hit then ls := ls.push s!"{d.userName.eraseMacroScopes} : {ty}"
         return ls
       out := out.insert n ls
     catch _ => pure ()

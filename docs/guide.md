@@ -3,7 +3,7 @@
 # Using leanto in your project
 
 leanto is a Lake dependency of a Lean project inside your repo. Pin a
-release tag (`rev = "v0.6.0"`) or a commit and bump it deliberately, since
+release tag (`rev = "v0.7.2"`) or a commit and bump it deliberately, since
 generated code can change between versions
 ([CHANGELOG.md](../CHANGELOG.md#versioning) says what changed).
 
@@ -17,7 +17,7 @@ code, and TypeScript and Ruby host code. `tests/host/` is a minimal one.
 In your project's root:
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.6.0/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.2/init.sh | sh
 ```
 
 `…/leanto/<tag>/init.sh | sh` requires that release. For the development
@@ -116,7 +116,7 @@ imports `example.com/shop/gen/logic/logic`, and the runtime is
 `replace`, `go install …@latest` works, and `./...` holds the generated
 packages. The generated code needs `go 1.23` or later in `go.mod`; `init`
 says when yours is older. With `--go-module <path>` (`--go-module logic`
-is the layout of leanto 0.6.0 and earlier) the code is a module of its own
+is the layout leanto used in 0.6.0 and earlier) the code is a module of its own
 in `gen/logic/`, which your module requires with `go mod edit
 -require=logic@v0.0.0 -replace=logic=./gen/logic`. Without a `go.mod`,
 `init` writes that layout with the module path `logic`.
@@ -173,7 +173,7 @@ binary's version. Run it in `logic/` or with `--root`:
 
 ```sh
 leanto --root logic gen Billing --to rb --out app/logic/generated
-leanto --version        # leanto 0.6.0 (Lean 4.36.0)
+leanto --version        # leanto 0.7.2 (Lean 4.36.0)
 ```
 
 It finds the project's build output (`.lake/build/lib/lean`, and that of each
@@ -314,7 +314,9 @@ inductive Action where
   invariants hold vacuously, so `check` fails.
 - The state type needs `BEq` and `Hashable`, and `Repr` for the printed
   trace unless you give `showState` (and `showAction`). States are
-  deduplicated by 64-bit fingerprint, or exactly with `--exact`. A
+  deduplicated by a 64-bit fingerprint of their own `Hashable` (a coarse
+  instance merges distinct states and can hide a violation), or exactly
+  with `--exact`, which `--record` always uses. A
   structure prints one field per line, and a trace shows only the fields
   each step changed.
 - A configuration structure of `Nat` fields with defaults (`Config` above)
@@ -408,36 +410,32 @@ imports one installed as a package. Several generated trees (two `gen` roots, or
 projects in one app) then share one runtime: one `DecodeError`, one map
 type, one copy of the code.
 Every runtime installs straight from this public repository at the release
-tag `v<version>`, with no registry account (the forms for leanto 0.6.0;
+tag `v<version>`, with no registry account (the forms for leanto 0.7.2;
 the version is always leanto's own):
 
 | `--to` | install the runtime | generated code imports |
 |---|---|---|
-| `ts` | `npm install --save-exact @leanto/runtime@0.6.0` (published on npm at every leanto release; the release's tarball `https://github.com/jordw/leanto/releases/download/v0.6.0/leanto-runtime-0.6.0.tgz` works too) | `@leanto/runtime` |
-| `go` | `go get github.com/jordw/leanto/runtime/go@v0.6.0` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.6.0`) | `github.com/jordw/leanto/runtime/go/rt` |
-| `rs` | nothing written by hand: the generated `Cargo.toml` has `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`), which Cargo fetches from this repository at the tag. The same crate is on crates.io once published there: `leanto-runtime = "<version>"` (below, "crates.io") | `pub use leanto_runtime as rt;` (host code: `<crate>::rt`) |
-| `py` | `pip install "leanto-runtime==0.6.0"` (from PyPI, once published) or `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
-| `rb` | Gemfile: `gem "leanto-runtime", "~> 0.6.0"` (from RubyGems, once published) or `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` (the git form works for every release) | `require "leanto/runtime"` |
-| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.6.0` (Gradle: `implementation("com.github.jordw:leanto:v0.6.0")`) | `leanto.rt.*` from the jar (Java 21+) |
+| `ts` | `npm install --save-exact @leanto/runtime@0.7.2` (published on npm at every leanto release; the release's tarball `https://github.com/jordw/leanto/releases/download/v0.7.2/leanto-runtime-0.7.2.tgz` works too) | `@leanto/runtime` |
+| `go` | `go get github.com/jordw/leanto/runtime/go@v0.7.2` (or `go mod tidy`: the generated `go.mod` already requires it; Go fetches the tag `runtime/go/v0.7.2`) | `github.com/jordw/leanto/runtime/go/rt` |
+| `rs` | nothing written by hand: the generated `Cargo.toml` has `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.7.0", default-features = false }` (with `features = ["bigint"]` when the code uses `Nat` or `Int`), which Cargo fetches from this repository at the tag. The same crate is on crates.io from 0.7.0 on: `leanto-runtime = "=<version>"`, pinned exactly (below, "crates.io") | `pub use leanto_runtime as rt;` (host code: `<crate>::rt`) |
+| `py` | `pip install "leanto-runtime==0.7.2"` (from PyPI, once published) or `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.7.2#subdirectory=runtime/py"` (the same line in `requirements.txt` or `pyproject.toml` dependencies) | `import leanto_rt as rt` (typed: `py.typed`; Python 3.12+) |
+| `rb` | Gemfile: `gem "leanto-runtime", "~> 0.7.2"` (from RubyGems, once published) or `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.7.2", glob: "runtime/rb/*.gemspec"` (the git form works for every release) | `require "leanto/runtime"` |
+| `java` | JitPack: repository `https://jitpack.io`, dependency `com.github.jordw:leanto:v0.7.2` (Gradle: `implementation("com.github.jordw:leanto:v0.7.2")`) | `leanto.rt.*` from the jar (Java 21+) |
 
-**Rust, `--runtime package`.** The form generated in 0.6.0 does not
-resolve: generated code names the crate `leanto-runtime` (lib
-`leanto_runtime`) at its tag, but that tag predates the rename and its
-`runtime/rs/Cargo.toml` still names the crate by its pre-rename name
-(lib `leanto_rt`), so Cargo finds no `leanto-runtime` package there — and
-crates.io has no such version either, only the maintainer's `0.0.1`
-placeholder. It needs a release that contains the rename — from 0.7.0 on,
-the tag names `leanto-runtime` and the table above works as written.
-Until such a release, generate Rust with the default `--runtime file`,
-which writes the runtime into the crate and needs no registry.
+**Rust, `--runtime package`.** This works from 0.7.0 on, the first release
+whose tag names the crate `leanto-runtime` (lib `leanto_runtime`). Earlier
+releases do not resolve: their tags predate the crate's rename (it had
+another name in 0.6.0), so with them generate Rust with
+the default `--runtime file`, which writes the runtime into the crate and
+needs no registry.
 
 The runtime's helpers are leanto's internals and change between versions.
 Generated code therefore needs the runtime of exactly the leanto version
 that generated it. Pin the tag (never a branch), and regenerate and bump
 it in one change. Each language checks this: code naming another version fails to
-compile (`rt.Version_0_6_0` in Go, `rt::VERSION_0_6_0` in Rust,
-`Rt.VERSION_0_6_0` in Java; `tsc` and pyright reject the
-`requireVersion("0.6.0")`/`require_version("0.6.0")` call, whose parameter
+compile (`rt.Version_0_7_2` in Go, `rt::VERSION_0_7_2` in Rust,
+`Rt.VERSION_0_7_2` in Java; `tsc` and pyright reject the
+`requireVersion("0.7.2")`/`require_version("0.7.2")` call, whose parameter
 is typed with the installed version) and, where nothing compiles it, to load
 (TypeScript, Python, Ruby), naming both versions.
 
@@ -458,20 +456,24 @@ path) are future work or pending their first upload. The intended names are
 `com.github.jordw.leanto:leanto-runtime`.
 
 **crates.io.** The Rust runtime is packaged for crates.io as
-`leanto-runtime` (the `.crate` is attached to each release; publishing is
-crates.io Trusted Publishing from the release workflow's `crates` job, once
-enabled — docs/releasing.md, step 6; proposals/crates-package.md). The name
-already exists there as the maintainer's `0.0.1` placeholder, so the first
-real version is the first release after that change. Decision: the
+`leanto-runtime` (the `.crate` is attached to each release, and from 0.7.0 on
+the release workflow's `crates` job uploads it by crates.io Trusted
+Publishing, after the owner approves the job — docs/releasing.md, step 6;
+proposals/crates-package.md). The name's `0.0.1` there is the maintainer's
+placeholder; the first real version is the one in 0.7.0. Decision: the
 generated `Cargo.toml` keeps the git-tag form above as its default, even
 once the crate is on crates.io. Three reasons, in order: generated code for
 a leanto that has no crates.io version (a local checkout, a pre-release)
 must still build, and the git form names every commit; the git form is what
 `tests/runtimes` and `bin/verify-release` exercise, so the default stays
 the checked path; and a freshly generated project must not wait on registry
-propagation after a release. Hand-written crates may use
-`leanto-runtime = "<version>"` instead, with the same `default-features`
-and `features` the generated line carries. Switching the generated default
+propagation after a release. A crate that uses generated code reaches the
+runtime through it (`<generated crate>::rt`) and adds no dependency of its
+own: Cargo treats the git and the crates.io source as two crates, whose
+types (`Nat`, `DecodeError`) do not mix. A crate with no generated code may
+depend on crates.io directly, pinned exactly, as Cargo otherwise takes a
+later patch release the code rejects: `leanto-runtime = "=<version>"`, with
+the same `default-features` and `features` the generated line carries. Switching the generated default
 later is one line in `Leanto/Backend/Runtime.lean` plus a regeneration.
 
 [`tests/runtimes/`](../tests/runtimes/) installs every runtime this way
@@ -1364,7 +1366,20 @@ statement, never declared. A *kit* is a structure named `Faults` with a
 anything in its namespace, in a hypothesis or in the type of a bound variable
 (also through a helper of the spec modules) uses the kit. The line names the
 kit and the faults it excludes, read from `Faults.spec` itself (the `Bool`
-fields it makes `false`); two kits are both named. A hypothesis that looks
+fields it makes `false`); two kits are both named. Those exclusions are only
+what the statement assumes when it bounds the environment by `Faults.spec`
+alone, written exactly `f.le K.Faults.spec = true →`. A hypothesis that uses
+anything else of the kit (`K.Faults.none`, a constructor or `{ K.Faults.spec
+with … }`, a field condition such as `f.loss = false`, any other definition
+in the kit's namespace `K` such as `K.strict`, `f.le K.Faults.spec = false`,
+a `let`-bound bound, also through a helper, or passed to one: `Under K.Faults.none p`
+with `def Under b p := ∀ f, f.le b = true → p` is read as the helper's body
+with `K.Faults.none` in place) may assume more, so the spec reads
+`proved under assumptions (unresolved: kit K beyond its Faults.spec (…))`
+and no exclusions are claimed. Fields read inside an inductive predicate's
+constructors (an environment relation, `f.loss = true → …`) define what the
+environment does and are not a bound; a bound written as such a predicate is
+therefore not seen. A hypothesis that looks
 like an environment assumption but names no kit gets `proved under assumptions
 (unresolved: ...)`: a type or structure whose name or fields contain `fault`,
 `assum`, `environ`, `adversar`, `byzantine`, `crash`, `lossy`, `unreliable`,
@@ -1391,7 +1406,18 @@ function occurs decides what the spec says of it. In the conclusion
 (`dec (inc n) = n`) the spec constrains it. Only in a hypothesis
 (`succeeds n = m → 2 ≤ m`) it assumes it, and the line reads `assumes
 `succeeds`: only in the hypotheses of <spec>`: it never counts as a status for
-the function. That a spec mentions a function does not mean it constrains it
+the function. The position is the same however the hypothesis is written: a
+helper of the spec modules is read with its arguments in place
+(`Implies (succeeds n = m) (2 ≤ m)`, with `def Implies (a b : Prop) := a →
+b`, assumes `succeeds`), a `let` value and an applied `fun` take the place
+of each use, and `¬ p` is `p → False`. A constant that is not unfolded (a
+helper outside the `--proofs` modules, `if … then … else`) gets the weaker
+reading for its `Prop` arguments: each is read as a hypothesis, unless the
+constant is `∧`, `∨`, `∃`, `↔` or `decide`, whose arguments stay where they
+stand (Fixtures/ContractPositions.lean). The split is about where
+the function is written, not what the spec implies: `succeeds n = m → 2 ≤ m`
+says as much about `succeeds` as `2 ≤ succeeds n`, and is still listed as an
+assumption (the weaker label). That a spec mentions a function does not mean it constrains it
 well: `f = f` mentions `f`. Reviewing the specs stays a human's job (`Specs/` is
 human-owned).
 
@@ -1406,8 +1432,10 @@ contract lists the argument types that carry them. The list is pinned to the
 generated code by `tests/contract/drift.py`, so it cannot name a check the
 code does not run.
 
-**Long lists.** The doc comment shows at most five spec lines, then `and N
-more (`leanto contract`)`. Spec lines name the spec and its file, never a line
+**Long lists.** The doc comment shows at most five spec lines, strongest
+first, then `and N more: <how many of each status> (`leanto contract`)`, so
+the lines left out are the weakest and the block says what they are (`and 1
+more: 1 tested only`). Spec lines name the spec and its file, never a line
 (a host's diff would churn on every edit to the specs file); `leanto contract`
 has the line.
 
@@ -1416,12 +1444,19 @@ has the line.
 file and line, as `leanto check` does for the specs. `--require-spec` also
 fails when a public function has no `proved` (or `proved under assumptions`)
 spec; `--require-spec=any` accepts `tested only` and `explored within bounds`
-too. A spec that only assumes the function does not count.
+too. A spec that only assumes the function does not count. One such spec is
+enough: a function with a proved spec and a tested-only one passes, and its
+status (the `leanto contract` heading and JSON `status`) is the strongest,
+`proved`; the block lists every spec with its own status. The gate checks
+how a spec is established, not what it says: `∀ n, f n = f n` is a proved
+spec that constrains nothing, so review the statements themselves.
 
 **Stale blocks.** A host commits generated code, so a block can go stale when
 a spec changes. `leanto gen ... --proofs ... --check` writes nothing and exits
 1 when a block already in `--out` differs from the one generated now (it
-prints the first differing line); `leanto contract ... --check contract.json`
+prints the first differing line), and when a committed file still has a block
+that would no longer be generated (the file is now written without one, or is
+no longer written at all, as `.leanto-files` lists); `leanto contract ... --check contract.json`
 does the same for a committed JSON file. Run either in CI.
 
 **Explored models (`--records`).** `leanto explore <Module> <model> [bounds]
@@ -1431,25 +1466,55 @@ does the same for a committed JSON file. Run either in CI.
 whether the search was complete, leanto's version, and the hash of the
 project's source files the model's module is built from (the module and what
 it imports, transitively: files under the project root, not Lean, Std, Init,
-Lake or leanto's own). The command exits 1 if a property fails, and still
-writes the record. `--records <file|dir>...` on `leanto contract` and `leanto
+Lake or leanto's own). It always stores exact state sets (`--exact`): a
+fingerprint is the model's own `Hashable`, which may merge distinct states,
+and "every reachable state" must not rest on it. The command exits 1 if a
+property fails, and still writes the record. It explores the *built* model,
+so it first checks, for each of those files, that Lake's trace of the build
+names the file's current contents, and that Lake would not rebuild the
+module or anything it imports (`lake build --no-build`, through the `lake`
+running leanto), and writes nothing otherwise (`run `lake build``): a record
+always describes the source it hashes.
+`--records <file|dir>...` on `leanto contract` and `leanto
 gen --proofs` lets the contract use records, and only a **current** one: the
-version is the running leanto's and every source file still has its recorded
-hash. A record that is not current is reported on stderr (`stale: ...`) and
+version is the running leanto's, the run stored exact states, every
+`reachable` property was reached (otherwise the invariants may hold
+vacuously), every source file still has its recorded hash, and the build is
+of those sources (the same two checks as `--record`, so reverting a source
+without rebuilding does not pass). A record that is not current is reported on stderr (`stale: ...`) and
 ignored, never printed as explored, and makes `--check` (`gen`, `contract`)
 fail. The model's existence counts for nothing, and neither does a property
 that was violated or a `reachable` one (a sanity witness, not a guarantee). A
 property that held is listed, as `explored within bounds: <model> <property>
 (<bounds>; N states, every reachable state | search cut short)`, on every
-public function the model's declaration mentions: the declaration is scanned
-through the definitions of its own module (the step function itself, a helper
-such as `spec stepFn`, a property predicate), never into a `@[leanto]`
-function's body, so a model of `step` is not attached to the `apply` that
-`step` calls. That is every mention, not only the step field, and a function
-reached only through a `partial` helper is not seen. `leanto explore --check
-<file|dir>...` fails when a record is stale. Commit the records next to the
+public function the model's declaration uses as a value, as a spec's
+conclusion does: the declaration is scanned through the definitions of its
+own module (the step function itself, a helper such as `spec stepFn`, a
+property predicate), never into a `@[leanto]` function's body, so a model of
+`step` is not attached to the `apply` that `step` calls. A function the model
+only assumes (an `if` condition such as an action guard, a hypothesis) is not
+listed, as a spec that only assumes a function does not count for it. Any
+other use counts, the state printer (`showState`) included, and a function
+reached only through a `partial` helper is not seen. A `canon` (symmetry
+reduction) is trusted: an unsound one merges states the search then never
+visits, so use `--no-symmetry` when in doubt. `leanto explore --check
+<file|dir>...` fails when a record is stale. In a directory, JSON that does not
+say it is a record (`"kind": "leanto-explore-record"`) is skipped, but a `.json`
+file that is not JSON, or a record that does not decode, is reported and fails
+`--check`; `--record` writes beside the target and renames, so an interrupted
+run leaves the old record or none. Commit the records next to the
 generated code if CI runs `--check`; they change whenever a source they name
 does (tests/contract/records.sh is the worked example).
+
+**A record is a claim, not evidence.** Nothing in it is signed, and the hash
+detects a changed *source*, not a changed *record*: edit `"verdict":
+"violated"` to `"holds"`, or `"complete": false` to `true`, and the contract
+believes it. Review a change to a committed record as you review the code it
+describes, or have CI rerun `leanto explore ... --record` and diff the result
+against the committed file (without `--timeout` the verdicts, bounds and
+states are deterministic; the hash depends only on the sources). Two smaller limits: a
+change to a Lake dependency outside the project root, or to leanto itself
+within one version, does not make a record stale.
 
 Specs about `Billing` can be anywhere: `--proofs Specs Proofs` names the
 directories (or modules) holding both the specs and their proofs, as `leanto
@@ -1490,7 +1555,7 @@ defaultTargets = ["Billing"]
 [[require]]
 name = "leanto"
 git = "https://github.com/jordw/leanto.git"
-rev = "v0.6.0"   # a release tag, or a commit
+rev = "v0.7.2"   # a release tag, or a commit
 
 [[lean_lib]]
 name = "Billing"
@@ -1504,7 +1569,7 @@ open Lake DSL
 
 package logic
 
-require leanto from git "https://github.com/jordw/leanto.git" @ "v0.6.0"
+require leanto from git "https://github.com/jordw/leanto.git" @ "v0.7.2"
 
 @[default_target]
 lean_lib Billing
@@ -1563,7 +1628,10 @@ Files start with `@generated`. Mark the directories as generated (e.g.
 `.gitattributes`: `app/logic/generated/** linguist-generated`) and never
 edit them by hand. `gen` records what it wrote in `<out>/.leanto-files`;
 commit that too. On the next run, `gen` removes the files it wrote before
-but no longer generates, and leaves files it did not write alone. A
+but no longer generates, and leaves files it did not write alone: if one
+is at a path it would now write (your own `__init__.py`, say), it stops
+with exit 1, names the file and changes nothing (a file identical to what
+it would write is fine). A
 `bin/logic` script:
 
 ```sh

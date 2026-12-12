@@ -65,9 +65,12 @@ public final class WorkflowRecorder<I, S, P, T> {
   public T resume(S state, P r) {
     if (steps.isEmpty()) throw new IllegalStateException(name + ": resume before start");
     String text = response.encode(r);
+    // written with the step resume returns for it: a resume that throws leaves
+    // the request unanswered (a response with no step after it diverges in replay)
+    T next = resumeFn.apply(state, r);
     // Lean's Option of the response: boxed when the response can be null
     steps.get(steps.size() - 1).response = response.nullable() ? "{\"some\":" + text + "}" : text;
-    return recordStep(resumeFn.apply(state, r));
+    return recordStep(next);
   }
 
   private T recordStep(T value) {

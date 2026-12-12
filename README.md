@@ -27,6 +27,18 @@ app calls it like any other function, and Lean isn't needed at runtime.
 - **Readable output.** Your names, and clean under each language's
   strictest checker (tsc strict, pyright strict, clippy, javac with
   warnings as errors, staticcheck, `ruby -w`).
+- **Contracts in the code.** With `--proofs`, each generated function's
+  doc comment says which specs constrain it and whether each is proved,
+  proved under stated assumptions, explored within bounds or only tested,
+  and which arguments are checked at the call, in the same words in every
+  language. `leanto contract` prints the same as JSON for review, and
+  `--require-spec` fails a build with an unproved public function
+  ([guide](docs/guide.md#contracts-what-a-generated-function-guarantees)).
+- **JSON for public APIs.** `--json api` adds codecs that write
+  `UInt8`/`UInt16`/`UInt32` and `Nat53` as JSON numbers and string-keyed
+  maps as objects (`Nat` and `Int` stay strings of digits), and decode with
+  Lean's errors, word for word, in every language
+  ([TypeScript notes](docs/typescript.md#api-json-leanto-gen---json-api)).
 - **Model checking.** Tag a state machine `@[leanto_explore]` and
   `leanto explore` prints the shortest run, within small bounds, that
   breaks a property ([guide](docs/guide.md#exploring-your-own-state-machines)).
@@ -153,7 +165,7 @@ nothing to convert
 
 ## Quick start
 
-Each leanto release works with one Lean release. For [v0.6.0](https://github.com/jordw/leanto/releases/tag/v0.6.0)
+Each leanto release works with one Lean release. For [v0.7.2](https://github.com/jordw/leanto/releases/tag/v0.7.2)
 that is Lean v4.36.0, and the script below pins it for you. Release
 binaries are available for macOS (Apple silicon) and Linux (x64, arm64).
 
@@ -161,7 +173,7 @@ In your project's directory (a TypeScript project with a `package.json`, or
 Ruby, Python, Go, Rust or Java):
 
 ```sh
-curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.6.0/init.sh | sh
+curl -sSfL https://raw.githubusercontent.com/jordw/leanto/v0.7.2/init.sh | sh
 ```
 
 For a TypeScript project, the script:
@@ -212,34 +224,29 @@ generated code. If an app has several generated trees, use
 `leanto gen --runtime package` to import an installed runtime instead
 ([guide](docs/guide.md#install-the-runtime)):
 
-| Language | Install the runtime (leanto 0.6.0 forms) |
+| Language | Install the runtime (leanto 0.7.2 forms) |
 |---|---|
-| TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.6.0/leanto-runtime-0.6.0.tgz` |
-| Go | `go get github.com/jordw/leanto/runtime/go@v0.6.0` |
-| Rust | `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.6.0" }` (written into the generated `Cargo.toml`) |
-| Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.6.0#subdirectory=runtime/py"` |
-| Ruby | `gem "leanto-runtime", "~> 0.6.0"` (RubyGems, once published) or the git form `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.6.0", glob: "runtime/rb/*.gemspec"` |
-| Java | `com.github.jordw:leanto:v0.6.0` from `https://jitpack.io` |
+| TypeScript | `npm install --save-exact https://github.com/jordw/leanto/releases/download/v0.7.2/leanto-runtime-0.7.2.tgz` |
+| Go | `go get github.com/jordw/leanto/runtime/go@v0.7.2` |
+| Rust | `leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v0.7.2", default-features = false }` (written into the generated `Cargo.toml`, with `features = ["bigint"]` when the code uses `Nat` or `Int`) |
+| Python (3.12+) | `pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v0.7.2#subdirectory=runtime/py"` |
+| Ruby | `gem "leanto-runtime", "~> 0.7.2"` (RubyGems, once published) or the git form `gem "leanto-runtime", git: "https://github.com/jordw/leanto", tag: "v0.7.2", glob: "runtime/rb/*.gemspec"` |
+| Java | `com.github.jordw:leanto:v0.7.2` from `https://jitpack.io` |
 
-**Rust, `--runtime package`.** The form generated in 0.6.0 does not
-resolve, in either spelling in the table above: generated code names
-the crate `leanto-runtime` (lib `leanto_runtime`) at its tag, but that
-tag predates the rename, and its `runtime/rs/Cargo.toml` still names
-the crate by its pre-rename name (lib `leanto_rt`), so Cargo finds no
-`leanto-runtime` package there (and no such version is on crates.io
-either: only the maintainer's `0.0.1` placeholder is). This form needs
-a release that contains the rename — from 0.7.0 on, the tag names
-`leanto-runtime` and it works as written. Until such a release,
-generate Rust with the default `--runtime file`, which writes the
-runtime into the crate and needs no registry.
+**Rust, `--runtime package`.** This works from 0.7.0 on, the first release
+whose tag names the crate `leanto-runtime`. Earlier releases do not
+resolve: their tags predate the crate's rename (it had another name in 0.6.0),
+so with them generate Rust with the default `--runtime file`, which writes
+the runtime into the crate and needs no registry.
 
 The runtime's version always matches leanto's, and the generated code
 checks it. The TypeScript runtime is also on npm as `@leanto/runtime`.
-The Python runtime is a PyPI package (`leanto-runtime`), the Ruby runtime a
-RubyGems gem and the Rust runtime a crates.io crate of the same name, each
-published by its release's trusted publishing once enabled (docs/releasing.md,
-step 6); the Rust form above installs the crate from the repository at the tag,
-which the generated `Cargo.toml` writes. Maven Central is planned.
+The Rust runtime is on crates.io as `leanto-runtime` from 0.7.0 on, uploaded by
+each release; the Rust form above still installs it from the repository at
+the tag, which is what the generated `Cargo.toml` writes. The Python runtime
+is packaged for PyPI (`leanto-runtime`) and the Ruby runtime as a RubyGems
+gem, each published by its release once trusted publishing is enabled for it
+(docs/releasing.md, step 6). Maven Central is planned.
 
 ### Trying the examples
 

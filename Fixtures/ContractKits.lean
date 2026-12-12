@@ -20,7 +20,16 @@ name says) unless noted:
   away (`Link.up`): **proved**, the documented false negative
 * `netOnly`: a hypothesis on `NetKit.Faults`: **proved under assumptions**, NetKit
 * `both`: hypotheses on both kits: both are listed
+* `strictNone`, `strictField`, `strictWith`: the environment bounded by more
+  than `Faults.spec` (`f.le Faults.none`; `f.le Faults.spec` and `f.loss =
+  false`; `f.le { Faults.spec with loss := false }`): the proof assumes more
+  than `Faults.spec` excludes, so the kit is **unresolved** (`… beyond its
+  Faults.spec`), never listed as excluding only `misdelivery`
 * `viaHelper`: the kit hypothesis is inside a helper predicate of the spec module
+* `viaArg`, `viaArgNone`: the bound is an argument of a helper (`Under
+  NetKit.Faults.spec p`, `Under NetKit.Faults.none p`): read in the position
+  the helper gives it, so the first is NetKit and the second is **unresolved**
+  (it used to be listed as excluding only what `Faults.spec` excludes)
 * `mixed`: a plain proved spec and a kit spec: the function is `proved`, both listed
 * `testedKit`: an unproved spec that takes a kit: **tested only**, the kit still shown
 * `fakeKit`, `byAssum`, `byField`, `byBinder`, `byPredicate`: no kit resolves,
@@ -55,6 +64,8 @@ structure Faults where
   lostSync : Bool
 
 def Faults.spec : Faults := ⟨false, true⟩
+
+def Faults.le (f g : Faults) : Bool := (!f.tornWrite || g.tornWrite) && (!f.lostSync || g.lostSync)
 end StoreKit
 
 namespace FakeKit
@@ -92,6 +103,11 @@ structure Link where
 @[leanto] def byField (n : Nat) : Nat := n + 1
 @[leanto] def byBinder (n : Nat) : Nat := n + 1
 @[leanto] def byPredicate (n : Nat) : Nat := n + 1
+@[leanto] def strictNone (n : Nat) : Nat := n + 1
+@[leanto] def strictField (n : Nat) : Nat := n + 1
+@[leanto] def strictWith (n : Nat) : Nat := n + 1
+@[leanto] def viaArg (n : Nat) : Nat := n + 1
+@[leanto] def viaArgNone (n : Nat) : Nat := n + 1
 
 namespace Spec
 
@@ -103,7 +119,7 @@ def linkGrows : Prop := ∀ l : Link, l.up = true → ∀ n, n < link n
 def netOnlyGrows : Prop := ∀ f : NetKit.Faults, f.le NetKit.Faults.spec = true → ∀ n, n < netOnly n
 def bothGrows : Prop :=
   ∀ (f : NetKit.Faults) (g : StoreKit.Faults), f.le NetKit.Faults.spec = true →
-    g.lostSync = StoreKit.Faults.spec.lostSync → ∀ n, n < both n
+    g.le StoreKit.Faults.spec = true → ∀ n, n < both n
 
 /-- A helper predicate that takes the kit's `Faults`. -/
 def UnderNet (n : Nat) : Prop := ∀ f : NetKit.Faults, f.le NetKit.Faults.spec = true → n < viaHelper n
@@ -121,6 +137,16 @@ def byAssumGrows : Prop := ∀ a : Assumptions, a.reliableNet = true → ∀ n, 
 def byFieldGrows : Prop := ∀ m : Medium, m.lossy = false → ∀ n, n < byField n
 def byBinderGrows : Prop := ∀ (faultFree : Bool), faultFree = true → ∀ n, n < byBinder n
 def byPredicateGrows : Prop := ∀ (Net : Nat → Prop), Net 0 → ∀ n, n < byPredicate n
+def strictNoneGrows : Prop := ∀ f : NetKit.Faults, f.le NetKit.Faults.none = true → ∀ n, n < strictNone n
+def strictFieldGrows : Prop :=
+  ∀ f : NetKit.Faults, f.le NetKit.Faults.spec = true → f.loss = false → ∀ n, n < strictField n
+def strictWithGrows : Prop :=
+  ∀ f : NetKit.Faults, f.le { NetKit.Faults.spec with loss := false } = true → ∀ n, n < strictWith n
+
+/-- A helper that takes the bound as an argument. -/
+def Under (bound : NetKit.Faults) (p : Prop) : Prop := ∀ f : NetKit.Faults, f.le bound = true → p
+def viaArgGrows : Prop := Under NetKit.Faults.spec (∀ n, n < viaArg n)
+def viaArgNoneGrows : Prop := Under NetKit.Faults.none (∀ n, n < viaArgNone n)
 
 end Spec
 
@@ -140,5 +166,10 @@ theorem byAssumGrows : Spec.byAssumGrows := by intro a _ n; simp [byAssum]
 theorem byFieldGrows : Spec.byFieldGrows := by intro m _ n; simp [byField]
 theorem byBinderGrows : Spec.byBinderGrows := by intro b _ n; simp [byBinder]
 theorem byPredicateGrows : Spec.byPredicateGrows := by intro P _ n; simp [byPredicate]
+theorem strictNoneGrows : Spec.strictNoneGrows := by intro f _ n; simp [strictNone]
+theorem strictFieldGrows : Spec.strictFieldGrows := by intro f _ _ n; simp [strictField]
+theorem strictWithGrows : Spec.strictWithGrows := by intro f _ n; simp [strictWith]
+theorem viaArgGrows : Spec.viaArgGrows := by intro f _ n; simp [viaArg]
+theorem viaArgNoneGrows : Spec.viaArgNoneGrows := by intro f _ n; simp [viaArgNone]
 
 end Fixtures.ContractKits

@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 
 import * as rt from "./apigen/runtime.ts";
 import {
-  BytesApiCodec, CountsApiCodec, DictApiCodec, EventApiCodec, MixedApiCodec, StockApiCodec,
+  BytesApiCodec, CountsApiCodec, DictApiCodec, EventApiCodec, LabelsApiCodec, MixedApiCodec, StockApiCodec,
 } from "./apigen/Fixtures/ApiJson.codec.ts";
 
 interface Vector { op: string; kind?: string; args?: string[]; type?: string; json: string; value?: string; error?: string }
@@ -25,6 +25,7 @@ const codecs: Record<string, rt.Codec<unknown>> = {
   bytes: BytesApiCodec as rt.Codec<unknown>,
   counts: CountsApiCodec as rt.Codec<unknown>,
   dict: DictApiCodec as rt.Codec<unknown>,
+  labels: LabelsApiCodec as rt.Codec<unknown>,
   event: EventApiCodec as rt.Codec<unknown>,
   mixed: MixedApiCodec as rt.Codec<unknown>,
   stock: StockApiCodec as rt.Codec<unknown>,

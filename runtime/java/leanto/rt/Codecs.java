@@ -334,7 +334,7 @@ public final class Codecs {
       (v, out) -> out.append("null"),
       (j, path) -> {
         if (j instanceof JsonValue.Null) return Unit.UNIT;
-        throw expected(path, "null (Unit)", j);
+        throw expected(path, "null", j);
       }));
 
   /**
@@ -416,14 +416,14 @@ public final class Codecs {
         (j, path) -> {
           if (j instanceof JsonValue.Null) return Optional.empty();
           if (!boxed) return Optional.of(a.decodeValue(j, path));
-          Map<String, JsonValue> o = decodeObject(j, path, "null or {\"some\": ...}");
+          Map<String, JsonValue> o = decodeObject(j, path, "an object {\"some\": ...}");
           return Optional.of(decodeField(o, path, "some", a));
         }));
   }
 
   /** {@code Except ε α}: {@code {"ok": v}} or {@code {"error": e}}. */
   public static <E, A> Codec<Result<E, A>> except(Codec<E> e, Codec<A> a) {
-    String what = "{\"ok\": ...} or {\"error\": ...}";
+    String what = "an object {\"ok\": ...} or {\"error\": ...}";
     return Codec.of(
         (v, out) -> {
           out.append('{');
@@ -566,7 +566,7 @@ public final class Codecs {
           out.append(']');
         },
         (j, path) -> {
-          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array (a set)", j);
+          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array", j);
           List<Pair<K, Unit>> kvs = new ArrayList<>(es.size());
           for (int i = 0; i < es.size(); i++) kvs.add(new Pair<>(decodeAt(k, es.get(i), path, i), Unit.UNIT));
           return increasing(kind, kvs, path);
@@ -578,7 +578,10 @@ public final class Codecs {
     Comparator<K> cmp = TreeMap.comparatorOf(kind);
     for (int i = 1; i < kvs.size(); i++) {
       if (cmp.compare(kvs.get(i - 1).fst(), kvs.get(i).fst()) >= 0) {
-        throw new DecodeError(path + "[" + i + "]", "keys must be strictly increasing: this key is not after the one before it");
+        // `[i]` is a step below `path`: the enclosing fields are added after it
+        // as the error leaves them, so it must not be part of the base path
+        throw new DecodeError(path, "keys must be strictly increasing: this key is not after the one before it")
+            .within("[" + i + "]");
       }
     }
     return TreeMap.of(kind, kvs);
@@ -597,7 +600,7 @@ public final class Codecs {
           out.append('[').append(String.join(",", es)).append(']');
         },
         (j, path) -> {
-          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array (a set)", j);
+          if (!(j instanceof JsonValue.Arr(List<JsonValue> es))) throw expected(path, "an array", j);
           HashMap<K, Unit> m = new HashMap<>();
           for (int i = 0; i < es.size(); i++) m.put(decodeAt(k, es.get(i), path, i), Unit.UNIT);
           if (m.size() != es.size()) throw new DecodeError(path, "duplicate element in a set");
@@ -782,6 +785,9 @@ public static final Codec<Boolean> API_BOOL = apiWrap(BOOL, "a boolean");
 /** {@code String} in the API encoding. */
 public static final Codec<String> API_STRING = apiWrap(STRING, "a string");
 
+/** {@code Unit} in the API encoding: {@code null}, a number named as Lean writes it. */
+public static final Codec<Unit> API_UNIT = apiWrap(UNIT, "null");
+
 /** {@code Char} in the API encoding. */
 public static final Codec<Integer> API_CHAR = apiWrap(CHAR, "a string of one character");
 
@@ -958,6 +964,17 @@ private static String apiNumberText(String text) {
   if (zero) digits = "0";
   String sign = neg && !zero ? "-" : "";
   String expDigits = expText.replaceFirst("^\\+", "");
+  boolean expNeg = expDigits.startsWith("-");
+  String expMag = (expNeg ? expDigits.substring(1) : expDigits).replaceFirst("^0+", "");
+  if (expMag.length() > 18) {
+    // an exponent of more than 18 digits, on the text: BigInteger's parse and
+    // print of a million digits are quadratic (11 s). A positive one leaves
+    // more zeros than any string holds (the literal, as below); a negative one
+    // makes exp = 9 + d - e negative: the digits after "0.", then e<exp>.
+    if (!expNeg) return text;
+    String right = ("0".repeat(9) + digits).replaceFirst("0+$", "");
+    return sign + "0." + right + "e-" + decimalPlus(expMag, frac.length() - 9L - digits.length());
+  }
   BigInteger e = BigInteger.valueOf(frac.length()).subtract(new BigInteger(expDigits));
   if (e.signum() < 0) {
     int zeros;
@@ -974,6 +991,26 @@ private static String apiNumberText(String text) {
   if (expRaw.signum() >= 0 && rem.replace("0", "").isEmpty()) return sign + left;
   String right = ("0".repeat(p - rem.length()) + rem).replaceFirst("0+$", "");
   return sign + left + "." + right + (expRaw.signum() < 0 ? "e" + expRaw : "");
+}
+
+/** {@code mag + delta}, in decimal: {@code mag} has more than 18 digits and no
+leading zero, and |delta| is below 10^18, so only the low 18 digits change,
+with at most one carry or borrow into the rest. Linear in the length. */
+private static String decimalPlus(String mag, long delta) {
+  final long base = 1_000_000_000_000_000_000L;
+  int cut = mag.length() - 18;
+  char[] high = mag.substring(0, cut).toCharArray();
+  long low = Long.parseLong(mag.substring(cut)) + delta;
+  int step = low >= base ? 1 : low < 0 ? -1 : 0;
+  low -= step * base;
+  for (int i = high.length - 1; step != 0 && i >= 0; i--) {
+    int v = high[i] - '0' + step;
+    step = v > 9 ? 1 : v < 0 ? -1 : 0;
+    high[i] = (char) ('0' + (v + 10) % 10);
+  }
+  String h = (step == 1 ? "1" : "") + new String(high).replaceFirst("^0+", "");
+  String l = Long.toString(low);
+  return h.isEmpty() ? l : h + "0".repeat(18 - l.length()) + l;
 }
 
   /**

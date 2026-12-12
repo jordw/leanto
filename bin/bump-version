@@ -9,7 +9,8 @@
 # manifest name, which leanto checks when it builds; the install snippets in
 # the docs). Generated code is not committed (bin/gen writes it), so a bump
 # has none to rewrite. Every other tracked file that names the current
-# version must be in EXCLUDE (history: CHANGELOG.md and its fragments in changes/, findings, audit reports), or --check (and
+# version must be in EXCLUDE (history: CHANGELOG.md and its fragments in changes/, findings, audit reports, proposals,
+# design.md's survey of other tools, whose versions are theirs), or --check (and
 # the bump itself) stops: add it to PLACES or EXCLUDE.
 #
 # A line that tells history ("the first release after 0.2.0", "installs
@@ -68,6 +69,8 @@ bin/crates-upload
 docs/findings.md
 docs/archive/*
 docs/releasing.md
+docs/design.md
+proposals/*
 audit/*
 Fixtures/*
 tests/vectors/Semver.lean

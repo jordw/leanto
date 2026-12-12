@@ -6,7 +6,7 @@
 
 /** The leanto version this runtime belongs to (leanto checks, when it is
 compiled, that this is its own version and the npm package's). */
-export const VERSION = "0.6.0";
+export const VERSION = "0.7.2";
 
 /** Generated code that imports the runtime as a package calls this when it is
 loaded, with the leanto version that generated it. Both must be the same:
@@ -2315,7 +2315,7 @@ export const charCodec: Codec<string> = {
 /** `Unit`: `null`. */
 export const unitCodec: Codec<undefined> = {
   encode: () => null,
-  decode: (j, path = "$") => j === null ? undefined : fail(path, "null (Unit)", j),
+  decode: (j, path = "$") => j === null ? undefined : fail(path, "null", j),
   nullable: true,
 };
 
@@ -2411,7 +2411,7 @@ export function boxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
         if (j === null) return null;
-        const o = decodeObject(j, path, `null or {"some": ...}`);
+        const o = decodeObject(j, path, `an object {"some": ...}`);
         return { some: decodeField(o, path, "some", a) };
       },
       nullable: true,
@@ -2420,7 +2420,7 @@ export function boxedOptionCodec<A>(a: Codec<A>): Codec<Some<A> | null> {
       },
       *decodeSteps(j, path) {
         if (j === null) return null;
-        const o = decodeObject(j, path, `null or {"some": ...}`);
+        const o = decodeObject(j, path, `an object {"some": ...}`);
         return { some: yield* decodeFieldStep(o, path, "some", a) };
       },
     };
@@ -2435,22 +2435,22 @@ export function exceptCodec<E, A>(e: Codec<E>, a: Codec<A>): Codec<Except<E, A>>
       encode: (v): Json => inCodec ? ("ok" in v ? { ok: a.encode(v.ok) } : { error: e.encode(v.error) }) : encodeOutermost(c, v),
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
-        const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
+        const o = decodeObject(j, path, `an object {"ok": ...} or {"error": ...}`);
         // exactly one of the two (docs/design.md §3.5)
-        if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `{"ok": ...} or {"error": ...}`, j);
+        if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `an object {"ok": ...} or {"error": ...}`, j);
         if (Object.hasOwn(o, "ok")) return { ok: a.decode(o["ok"], keyPath(path, "ok")) };
         if (Object.hasOwn(o, "error")) return { error: e.decode(o["error"], keyPath(path, "error")) };
-        return fail(path, `{"ok": ...} or {"error": ...}`, j);
+        return fail(path, `an object {"ok": ...} or {"error": ...}`, j);
       },
       *encodeSteps(v): Steps<Json> {
         return "ok" in v ? { ok: yield* encodeStep(a, v.ok) } : { error: yield* encodeStep(e, v.error) };
       },
       *decodeSteps(j, path) {
-        const o = decodeObject(j, path, `{"ok": ...} or {"error": ...}`);
-        if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `{"ok": ...} or {"error": ...}`, j);
+        const o = decodeObject(j, path, `an object {"ok": ...} or {"error": ...}`);
+        if (Object.hasOwn(o, "ok") && Object.hasOwn(o, "error")) fail(path, `an object {"ok": ...} or {"error": ...}`, j);
         if (Object.hasOwn(o, "ok")) return { ok: yield* decodeStep(a, o["ok"], keyPath(path, "ok")) };
         if (Object.hasOwn(o, "error")) return { error: yield* decodeStep(e, o["error"], keyPath(path, "error")) };
-        return fail(path, `{"ok": ...} or {"error": ...}`, j);
+        return fail(path, `an object {"ok": ...} or {"error": ...}`, j);
       },
     };
     return c;
@@ -2584,7 +2584,7 @@ export function treeSetCodec<K>(k: Codec<K>): Codec<TreeMap<K, undefined>> {
       encode: (m) => inCodec ? treeMapKeys(m).map((x) => k.encode(x)) : encodeOutermost(c, m),
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        if (!Array.isArray(j)) fail(path, "an array", j);
         const kvs = j.map((e: unknown, i) => [k.decode(e, `${path}[${i}]`), undefined] as const);
         return treeFromSortedEntries(kvs, path, (x, y) => treeCompare(x, y));
       },
@@ -2594,7 +2594,7 @@ export function treeSetCodec<K>(k: Codec<K>): Codec<TreeMap<K, undefined>> {
         return es;
       },
       *decodeSteps(j, path) {
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        if (!Array.isArray(j)) fail(path, "an array", j);
         const kvs: (readonly [K, undefined])[] = [];
         for (let i = 0; i < j.length; i++) kvs.push([yield* decodeStep(k, j[i], `${path}[${i}]`), undefined] as const);
         return treeFromSortedEntries(kvs, path, (x, y) => treeCompare(x, y));
@@ -2612,7 +2612,7 @@ export function setCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
       encode: (m) => inCodec ? sortByKey([...m.keys()].map((x) => k.encode(x)), (e) => e) : encodeOutermost(c, m),
       decode: (j, path = "$") => {
         if (!inCodec) return decodeOutermost(c, j, path);
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        if (!Array.isArray(j)) fail(path, "an array", j);
         const xs = j.map((e: unknown, i) => k.decode(e, `${path}[${i}]`));
         const m = setOfList(xs);
         if (m.size !== xs.length) throw new DecodeError(path, "duplicate element in a set");
@@ -2624,7 +2624,7 @@ export function setCodec<K>(k: Codec<K>): Codec<HashMap<K, undefined>> {
         return sortByKey(es, (e) => e);
       },
       *decodeSteps(j, path) {
-        if (!Array.isArray(j)) fail(path, "an array (a set)", j);
+        if (!Array.isArray(j)) fail(path, "an array", j);
         const xs: K[] = [];
         for (let i = 0; i < j.length; i++) xs.push(yield* decodeStep(k, j[i], `${path}[${i}]`));
         const m = setOfList(xs);
@@ -2731,9 +2731,13 @@ export class WorkflowRecorder<I, S, R, P, A> {
     const last = this.#steps[this.#steps.length - 1];
     if (last === undefined) throw new Error(`${this.#name}: resume before start`);
     const r = this.#codecs.response.encode(response);
+    // the response is written with the step `resume` returns for it, so a
+    // `resume` that throws leaves the request unanswered in the trace (a
+    // response with no step after it is a divergence to `leanto replay`)
+    const next = this.#workflow.resume(state, response);
     // Lean's `Option` of the response: boxed when the response can be null
     last.response = this.#codecs.response.nullable ? { some: r } : r;
-    return this.#record(this.#workflow.resume(state, response));
+    return this.#record(next);
   }
 
   #record(step: Step<S, R, A>): Step<S, R, A> {
@@ -3339,6 +3343,9 @@ export const apiBoolCodec: Codec<boolean> = /* @__PURE__ */ apiWrapCodec(boolCod
 
 /** `String` in the API encoding, as canonical. */
 export const apiStringCodec: Codec<string> = /* @__PURE__ */ apiWrapCodec(stringCodec, "a string");
+
+/** `Unit` in the API encoding, as canonical (`null`), a number named as Lean writes it. */
+export const apiUnitCodec: Codec<undefined> = /* @__PURE__ */ apiWrapCodec(unitCodec, "null");
 
 /** `Char` in the API encoding, as canonical. */
 export const apiCharCodec: Codec<string> = /* @__PURE__ */ apiWrapCodec(charCodec, "a string of one character");

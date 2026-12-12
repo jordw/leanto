@@ -29,11 +29,11 @@ from typing import (
     override,
 )
 
-VERSION: Final = "0.6.0"
+VERSION: Final = "0.7.2"
 """The leanto version this runtime belongs to."""
 
 
-def require_version(generated_by: Literal["0.6.0"]) -> None:
+def require_version(generated_by: Literal["0.7.2"]) -> None:
     """Generated code that imports the runtime as the installed package
     `leanto_rt` calls this when it is loaded, with the leanto version that
     generated it. Both must be the same: the runtime's internals change between
@@ -2343,9 +2343,13 @@ class WorkflowRecorder[I, S, P, T]:
         if not self._steps:
             raise RuntimeError(f"{self._name}: resume before start")
         r = self._response.encode_value(response)
+        # written with the step `resume` returns for it: a `resume` that raises
+        # leaves the request unanswered (a response with no step after it
+        # diverges in `leanto replay`)
+        nxt = self._resume(state, response)
         # Lean's `Option` of the response: boxed when the response can be null
         self._steps[-1]["response"] = {"some": r} if self._response.nullable else r
-        return self._record(self._resume(state, response))
+        return self._record(nxt)
 
     def _record(self, step: T) -> T:
         self._steps.append({"step": self._step.encode_value(step), "response": None})
@@ -2643,7 +2647,7 @@ def _enc_unit(_v: None) -> Json:
 
 def _dec_unit(j: object, path: str) -> None:
     if j is not None:
-        _fail(path, "null (Unit)", j)
+        _fail(path, "null", j)
 
 
 unit_codec: Codec[None] = Codec(_enc_unit, _dec_unit, nullable=True)
@@ -2725,7 +2729,7 @@ def option_codec[A](a: Codec[A]) -> Codec[A | None]:
     return Codec(enc, dec, nullable=True)
 
 
-_EXCEPT = '{"ok": ...} or {"error": ...}'
+_EXCEPT = 'an object {"ok": ...} or {"error": ...}'
 
 
 def boxed_option_codec[A](a: Codec[A]) -> Codec[Some[A] | None]:
@@ -2739,7 +2743,7 @@ def boxed_option_codec[A](a: Codec[A]) -> Codec[Some[A] | None]:
     def dec(j: object, path: str) -> Some[A] | None:
         if j is None:
             return None
-        o = decode_object(j, path, 'null or {"some": ...}')
+        o = decode_object(j, path, 'an object {"some": ...}')
         return Some(decode_field(o, path, "some", a))
 
     return Codec(enc, dec, nullable=True)
@@ -2823,7 +2827,7 @@ def set_codec[K](k: Codec[K]) -> Codec[Mapping[K, None]]:
 
     def dec(j: object, path: str) -> Mapping[K, None]:
         if not isinstance(j, list):
-            _fail(path, "an array (a set)", j)
+            _fail(path, "an array", j)
         xs = cast(list[object], j)
         out = {k.decode_in(x, path, f"[{i}]"): None for i, x in enumerate(xs)}
         if len(out) != len(xs):
@@ -3131,7 +3135,7 @@ def tree_set_codec[K](k: Codec[K]) -> Codec[TreeMap[K, None]]:
 
     def dec(j: object, path: str) -> TreeMap[K, None]:
         if not isinstance(j, list):
-            _fail(path, "an array (a set)", j)
+            _fail(path, "an array", j)
         xs = cast(list[object], j)
         kvs: list[tuple[object, object]] = [(k.decode_in(x, path, f"[{i}]"), None) for i, x in enumerate(xs)]
         _tree_increasing(kvs, path)

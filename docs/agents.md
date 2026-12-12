@@ -49,6 +49,7 @@ Commands (run in `logic/`):
 | `lake build` | compile the rules and proofs; also reports, at the line, any Lean that leanto cannot translate (fix the Lean as the message says) |
 | `lake exe leanto check Specs proposals Proofs` | check that every spec (and proposed spec) is proved, with no `sorry` and only standard axioms (exit 1 otherwise) |
 | `lake exe leanto summary Specs proposals Proofs` | the specs as Markdown, for the pull request description |
+| `lake exe leanto contract <Module> --proofs Specs Proofs --md` | each public function's contract: the specs that constrain it and whether each is proved; with `--require-spec`, exit 1 if a public function has no proved spec |
 | `lake exe leanto explore <Module>` | check a state machine tagged `@[leanto_explore]` within small bounds; prints the shortest run that breaks a property |
 | `lake exe leanto replay <trace.json>` | run a trace a host recorded through the Lean workflow; it reports the first step where production differs from the model (exit 1), with the JSON paths that differ |
 | `bin/logic` (repository root) | regenerate the code in every language |

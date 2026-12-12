@@ -256,8 +256,11 @@ def replay [DecodeJson ι] [DecodeJson π] [EncodeJson π] [EncodeJson σ] [Enco
         lastResponse := some (encodeJson r)
         model := w.resume st r
         if i + 1 == entries.size then
-          return ⟨.agrees entries.size false,
-            s!"{name}: agrees with the model ({stepsText entries.size}; after the last response the model goes on with {encodeJson model})\n"⟩
+          -- a recorder writes a response together with the step `resume` returned
+          -- for it: a response with no step after it is a host whose `resume`
+          -- failed (threw, panicked) or a trace cut short, never a run that agrees
+          let msg := s!"{name}: diverges at step {i + 1}: the host recorded a response to step {i} but no step after it (its resume did not return one); the model goes on with {encodeJson model}"
+          return ⟨.diverges (i + 1) [msg], msg ++ "\n"⟩
   return invalid "$.steps: empty"
 
 /-- `replay` on JSON text. -/

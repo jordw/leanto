@@ -211,15 +211,26 @@ for l in rb py java go rs; do
 done
 # no label without a check: the listed checks are the ones the entry points run
 python tests/contract/drift.py "$ct/Fixtures.Contract.json" "$ct/gen"
+# a function only in a hypothesis, however written (inline, a helper, a negation): none, never proved
+for f in succeeds viaImplies viaNot; do
+  grep -A3 "^## \`Fixtures.Contract.$f\` (.*): none\$" "$ct/Fixtures.Contract.md" | grep -q "^- assumes \`Fixtures.Contract.$f\`" \
+    || { echo "contract: $f is only in a hypothesis but is not listed as assumed:" >&2; grep -A3 "^## \`Fixtures.Contract.$f\`" "$ct/Fixtures.Contract.md" >&2; exit 1; }
+done
 # without --proofs, no block (and gen-diff shows the rest is unchanged)
 if grep -rq "Contract:" "$ct/plain"; then echo "contract: output without --proofs has a contract block" >&2; exit 1; fi
 # --check: a tree as generated is current; a changed or removed block is stale
 bash tests/contract/stale.sh "$ct"
 # explored models (M2): records from `leanto explore --record`, read only while current
 bash tests/contract/records.sh "$ct"
+# exact states, guards, vacuous runs (tests/contract/records-strict.sh)
+bash tests/contract/records-strict.sh "$ct"
 check "$ct/records" tests/contract/records-snapshots
 # assumption kits (M3): "proved under assumptions" and its unresolved tier
 bash tests/contract/kits.sh "$ct"
+# positions through let, lambdas, if and helpers outside the spec modules
+bash tests/contract/positions.sh "$ct"
+# the five-line cap says what it leaves out
+bash tests/contract/cap.sh "$ct"
 check "$ct/kits" tests/contract/kits-snapshots
 # the public API of the modules above, per language (CONTRIBUTING.md, "The
 # public API snapshot"): a change here is a change host code sees
@@ -257,6 +268,8 @@ if $checks; then
   python tests/prims/test_primnames.py
   step "gen_run's failure modes are loud (tests/genrun/run.sh)"
   bash tests/genrun/run.sh
+  step "gen never overwrites a file it did not write; a refusal changes nothing (tests/genout/run.sh)"
+  bash tests/genout/run.sh "$ct"
   step "bin/bump-version --check (the next patch version: every file that names the version is in PLACES or EXCLUDE)"
   v="$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)"
   sh bin/bump-version --check "${v%.*}.$((${v##*.} + 1))" > /dev/null

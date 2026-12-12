@@ -275,13 +275,18 @@ That pushed tag's run then:
    crates.io package `leanto-runtime-$V.crate` (`cargo package` of
    `runtime/rs`).
 2. `macos`: `bin/release --native` builds `leanto-$V-darwin-arm64.tar.gz`.
-   The x64 job also runs `bin/gen` and packs the generated tree
-   (`bin/gen --list`), because nothing on the push path builds it.
+   The `generated` job, beside `linux` and `macos`, runs `bin/gen` and packs the generated tree
+   (`bin/gen --list`), because nothing on the push path builds it. The
+   Linux jobs load the dev image from the layer cache `slow.yml` saves on
+   `main` (a tag's run reads only its own and `main`'s caches), so a
+   release right after a `docker/` change, before the nightly run, builds
+   the image from scratch (about 6 minutes; `gh workflow run slow.yml -f
+   what=release` first saves both caches).
 3. `assemble` (after `linux` and `macos`, for a pushed tag only): checks
    the tagged tree's verification stamp (`bin/stamp check`), that the tag is
    `v` + `lakefile.toml`'s version and that `CHANGELOG.md` has its section.
    It takes the release's files from the platform jobs, adds
-   `leanto-$V-generated.tar.gz` (the x64 job's generated tree of the tagged
+   `leanto-$V-generated.tar.gz` (the `generated` job's tree of the tagged
    commit, so users can diff versions), writes `SHA256SUMS` and keeps the set
    as the `release-dist` artifact.
 4. `preflight` (after `assemble`): every check that can fail, on that exact set,
@@ -346,7 +351,7 @@ gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -
 gh release view "v$V" --json assets -q '.assets[].name'
 # leanto-$V-darwin-arm64.tar.gz leanto-$V-linux-arm64.tar.gz leanto-$V-linux-x64.tar.gz
 # leanto-$V-generated.tar.gz leanto-runtime-$V.tgz leanto_runtime-$V.tar.gz
-# leanto_runtime-$V-py3-none-any.whl leanto-runtime-$V.gem SHA256SUMS
+# leanto_runtime-$V-py3-none-any.whl leanto-runtime-$V.gem leanto-runtime-$V.crate SHA256SUMS
 git ls-remote --tags origin "v$V" "runtime/go/v$V"   # both, on the same commit
 npm view "@leanto/runtime@$V" version   # Trusted Publishing: the OIDC token mints the npm token; no NPM_TOKEN secret
 pip index versions leanto-runtime       # once the pypi job has run (PYPI_TRUSTED_PUBLISHING): $V is listed
@@ -397,11 +402,22 @@ upload with a long-lived token — fix the job and rerun it.
 
 If the Go tag push failed, push it by hand:
 `git tag "runtime/go/v$V" "v$V^{commit}" && git push origin "runtime/go/v$V"`.
+Do not rerun the `publish` job after its GitHub release exists: the rerun
+fails at `gh release create`, so the jobs that need `publish` (`crates`,
+`npm`, `pypi`, `rubygems`) are skipped again. A late `publish` failure
+therefore leaves crates.io without `$V` (it has no hand fallback): push the
+Go tag by hand as above, then publish the next patch version for the crate.
 
 ## 7. JitPack
 
 JitPack builds `runtime/java` from the tag (`jitpack.yml`) the first time
-someone asks for it. Ask for it now, so the first user does not wait or hit
+someone asks for it. Its build environment changes without notice (0.7.0's
+failed on a pom that had built for 0.6.0), and a tag cannot be rebuilt with
+new files, so before tagging, have it build the release commit: push it to
+a throwaway branch, then
+`curl -fsS "https://jitpack.io/com/github/jordw/leanto/<10-char sha>/leanto-<10-char sha>.pom" -o /dev/null`
+(repeat until exit 0; read `.../<sha>/build.log` if it fails) and delete
+the branch. After the tag, ask for the tag's build too. Ask for it now, so the first user does not wait or hit
 a failed build:
 
 ```sh
@@ -463,7 +479,7 @@ tar xzf "leanto-$V-linux-x64.tar.gz" && "leanto-$V-linux-x64/bin/leanto" --versi
 # TypeScript: npm install the release's leanto-runtime-$V.tgz; then import("@leanto/runtime")
 # Go:         go get github.com/jordw/leanto/runtime/go@v$V           (runtime/go/v$V tag)
 # Rust:       leanto-runtime = { git = "https://github.com/jordw/leanto", tag = "v$V" }
-#             (or leanto-runtime = "$V" from crates.io, once published there)
+#             (or leanto-runtime = "=$V" from crates.io, pinned exactly)
 # Python:     pip install "leanto-runtime==$V"   (PyPI, once published), or the git form:
 #             pip install "leanto-runtime @ git+https://github.com/jordw/leanto@v$V#subdirectory=runtime/py"
 # Ruby:       gem "leanto-runtime", "~> $V"   (RubyGems, once published), or the git form:

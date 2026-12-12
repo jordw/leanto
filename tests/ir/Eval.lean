@@ -311,16 +311,20 @@ def parseTerm (s : String) : Except String Tm := do
 def unread {α : Type} (what : String) : EvalM α :=
   refuse "the checker does not read" what
 
-/-- What the checker needs to elaborate a case: the fixture module, and the
-module's functions and types by name. -/
+/-- What the checker needs to elaborate a case: the fixture module, the
+suite's own module (`Fixtures.Replay.<Suite>`, for helpers such as a
+monomorphic instance of a polymorphic function), and the functions and
+types by name. -/
 structure Ctx where
   mod : String
+  suiteMod : String := ""
   fns : Std.HashMap String FnDecl
   types : Std.HashMap String TypeDecl
 
-/-- A function named in a case: `name` in the fixture module, or as written. -/
+/-- A function named in a case: `name` in the fixture module, in the suite's
+module, or as written. -/
 def resolveFn (c : Ctx) (name : String) : Option FnDecl :=
-  c.fns[s!"{c.mod}.{name}"]? <|> c.fns[name]?
+  c.fns[s!"{c.mod}.{name}"]? <|> c.fns[s!"{c.suiteMod}.{name}"]? <|> c.fns[name]?
 
 /-- `Float.ofScientific` of a literal's digits and exponent (a decimal or scientific literal: `m * 10^k`). -/
 def sciFloat (s : String) : Option Float :=
@@ -449,7 +453,9 @@ partial def elabTm (c : Ctx) (ty : Ty) (tm : Tm) : EvalM Val := do
         match cs.find? (·.name == ctor) with
         | some k => if k.fields.isEmpty then pure (.rec_ n ctor []) else unread s!"the constructor {ctor} takes fields"
         | none => unread s!"the name {s} at {n}"
-      | _ => unread s!"the name {s} at {repr ty}"
+      | _ => match resolveFn c s with
+        | some d => callFn d []
+        | none => unread s!"the name {s} at {repr ty}"
     | _, _ => match resolveFn c s with
       | some d => callFn d []
       | none => unread s!"the name {s}"
@@ -470,6 +476,20 @@ partial def elabTm (c : Ctx) (ty : Ty) (tm : Tm) : EvalM Val := do
     | .map k v => do prim .map_of_list [← elabTm c (.list (.prod k v)) l]
     | _ => unread "HashMap.ofList at a type that is not a HashMap"
   | .app (.ident f) args =>
+    -- a constructor with fields of a tagged union, at its type: `.circle 2`
+    let ctorOf : Option (Name × Ctor) := match ty with
+      | .named n _ => match c.types[n.toString]? with
+        | some (.union _ _ cs) =>
+          let name := if f.startsWith "." then dropChars 1 f else f
+          (cs.find? (·.name == name)).map (n, ·)
+        | _ => none
+      | _ => none
+    match ctorOf with
+    | some (n, k) => do
+      if k.fields.length != args.length then unread s!"{f} with {args.length} arguments"
+      let vs ← (k.fields.zip args).mapM fun (fd, a) => do pure (fd.name, ← elabTm c fd.ty a)
+      return .rec_ n k.name vs
+    | none =>
     match resolveFn c f with
     | some d => do
       if d.params.length != args.length then unread s!"{f} with {args.length} arguments"
@@ -625,8 +645,16 @@ partial def enc (ty : Ty) (v : Val) : EvalM String :=
         | some v => encDyn v
         | none => refuse s!"a field {f} of {n}" "missing"
       return "⟨" ++ ", ".intercalate vs ++ "⟩"
+    -- and those of the other suites (`Fixtures/Replay/Spike.lean`, `Lib.lean`,
+    -- `Aliasing.lean`, `Classes.lean`)
     if n.toString == "Fixtures.Regress.Wide" then fields ["a", "b", "c"]
     else if n.toString == "Fixtures.Regress.Narrow" then fields ["a", "b"]
+    else if n.toString == "Fixtures.Spike.Pair" then fields ["fst", "snd"]
+    else if n.toString == "Fixtures.Lib.Order" then fields ["id", "cents", "paid"]
+    else if n.toString == "Fixtures.Aliasing.Hold" then fields ["log", "tags", "n"]
+    else if n.toString == "Ordering" && fs.isEmpty then match v with
+      | .rec_ _ c _ => pure c
+      | _ => refuse s!"a result of type {repr ty}" "not a constructor"
     else refuse s!"a result of type {repr ty}" "no Enc mirror for this named type"
   | _, _ => refuse s!"a result of type {repr ty}" "no Enc mirror for this type (a named type has its own Enc instance, or is not encoded)"
 
@@ -698,6 +726,13 @@ def suiteModule : String → Option String
   | "floatRound" => some "Fixtures.Float"
   | "customList" => some "Fixtures.CustomList"
   | "libraryInstances" => some "Fixtures.LibraryInstances"
+  | "cart" => some "Examples.Cart"
+  | "spike" => some "Fixtures.Spike"
+  | "lib" => some "Fixtures.Lib"
+  | "classes" => some "Fixtures.Classes"
+  | "updates" => some "Fixtures.Updates"
+  | "aliasing" => some "Fixtures.Aliasing"
+  | "borrowMove" => some "Fixtures.BorrowMove"
   | _ => none
 
 /-- Run one case: read it, call the function, encode, compare. -/
@@ -838,7 +873,7 @@ unsafe def main (args : List String) : IO UInt32 := do
             let text ← IO.ofExcept (j.getObjValAs? String "case")
             let lean ← IO.ofExcept (j.getObjValAs? String "result")
             let some m := suiteModule suite | throw (IO.userError s!"no module for suite {suite}")
-            let ctx : Ctx := { mod := m, fns, types }
+            let ctx : Ctx := { mod := m, suiteMod := s!"Fixtures.Replay.{suite.capitalize}", fns, types }
             pure (suite, s!"{suite}: {text}", runCase prog ctx text lean)
         unless labels.contains label do
           labels := labels.push label

@@ -139,6 +139,61 @@ def sourceModules (env : Environment) (root : System.FilePath) (start : Name) : 
     for imp in env.header.moduleData[i]!.imports do todo := todo.push imp.module
   return out.qsort Name.lt
 
+/-- Lake's hash of a text file's contents, as its `.trace` files write it
+(`Lake.computeTextFileHash`: `Hash.ofText`, the `Hashable` hash of the
+`\r\n`-normalized text mixed into `Hash.nil`, 1723; 16 lowercase hex digits). -/
+def lakeTextHash (s : String) : String := hex16 (mixHash 1723 (hash s.crlfToLf))
+
+/-- The hashes a Lake trace records for a source file whose path ends in
+`file` (Lake writes it as `[path, hash]`, the path as Lake saw it). -/
+partial def traceSourceHashes (j : Json) (file : String) : Array String :=
+  match j with
+  | .arr #[.str k, .str h] =>
+    if k == file || k.endsWith ("/" ++ file) then #[h] else #[]
+  | .arr a => a.foldl (fun acc x => acc ++ traceSourceHashes x file) #[]
+  | .obj kvs => kvs.foldl (fun acc _ v => acc ++ traceSourceHashes v file) #[]
+  | _ => #[]
+
+/-- Why the built `module` (the `.olean` this process imported) may not be
+what its source `src` compiles to now, or `none` when the Lake trace of that
+build names `src`'s current contents. A record hashes the sources on disk but
+the explorer runs the build, so the two must be the same text: an edit without
+`lake build` would otherwise give a record of the old model that reads as
+current for the new source. -/
+def builtMismatch? (module : Name) (src : System.FilePath) : IO (Option String) := do
+  let olean ← try findOLean module catch _ => return some s!"{module} is not built"
+  let trace := olean.withExtension "trace"
+  let text ← try IO.FS.readFile trace catch _ =>
+    return some s!"{module}: no Lake trace ({trace}), so its build cannot be matched to {src}"
+  let some j := (Json.parse text).toOption
+    | return some s!"{module}: its Lake trace ({trace}) is not JSON, so its build cannot be matched to {src}"
+  let built := traceSourceHashes j (moduleFile module)
+  if built.isEmpty then
+    return some s!"{module}: its Lake trace ({trace}) names no source {moduleFile module}, so its build cannot be matched to {src}"
+  if built.contains (lakeTextHash (← IO.FS.readFile src)) then return none
+  return some s!"{module} was built from another version of {src}: run `lake build` before `leanto explore --record`"
+
+/-- `Fixtures/ContractExplore.lean` → `Fixtures.ContractExplore`. -/
+def moduleOfFile (file : String) : Name :=
+  ((file.dropSuffix ".lean").toString.splitOn "/").foldl (fun n c => Name.str n c) .anonymous
+
+/-- Why Lake would rebuild one of `mods` (or one of their imports) before using
+it, or `none` when they are up to date. `builtMismatch?` matches each module's
+build to its own source only: a module built against an older version of a
+module it imports passes it. This asks Lake itself (`lake build --no-build`,
+which exits 3 when a target is out of date), through the `lake` that runs
+this process (`LAKE`, set by `lake exe` and `lake env`). `none` also when Lake
+cannot answer (no `lake`, no workspace here): then the per-file check is all
+there is. -/
+def lakeOutOfDate? (mods : Array Name) : IO (Option String) := do
+  if mods.isEmpty then return none
+  let lake := (← IO.getEnv "LAKE").getD "lake"
+  let out ← try IO.Process.output { cmd := lake, args := #["build", "--no-build"] ++ mods.map toString }
+    catch _ => return none
+  if out.exitCode == 3 then
+    return some s!"Lake would rebuild {", ".intercalate (mods.toList.map toString)} or a module it imports: run `lake build`"
+  return none
+
 /-- The hashed sources of a model's module, files relative to `root`. `none`
 when the module's own file is not under `root`. -/
 def sourcesOf (env : Environment) (root : System.FilePath) (module : Name) : IO (Option (Array Source)) := do
@@ -157,10 +212,19 @@ def staleReason (root : System.FilePath) (r : Record) : IO (Option String) := do
     return some s!"recorded with leanto {r.leanto}, this is leanto {Leanto.Host.version}"
   if r.sources.isEmpty then return some "it names no source file"
   if combine r.sources != r.sourceHash then return some "its sourceHash does not match its sources (edited by hand?)"
+  unless r.exact do
+    return some "a fingerprinted run (one before --record explored exact state sets) may have merged distinct states"
+  if let some p := r.properties.find? (fun p => p.kind == "reachable" && p.verdict != "reached") then
+    return some s!"its reachable property {p.name} was {p.verdict}, so its invariants may hold vacuously"
   for s in r.sources do
     let p := root / s.file
     unless ← p.pathExists do return some s!"{s.file} no longer exists"
     unless (← fileHash p) == s.hash do return some s!"{s.file} changed since the run"
+  -- the code and reach `contract` reads come from the build, not the sources:
+  -- the build must be of these sources, imports included
+  for s in r.sources do
+    if let some why ← builtMismatch? (moduleOfFile s.file) (root / s.file) then return some why
+  if let some why ← lakeOutOfDate? (r.sources.map (moduleOfFile ·.file)) then return some why
   return none
 
 /-! ## `leanto explore ... --record <file>` -/
@@ -194,9 +258,19 @@ def run (prog : String) (env : Environment) (root : System.FilePath) (entries : 
     let some sources ← sourcesOf env root module
       | IO.eprintln s!"{prog}: the source of module {module} is not under the project root {root} (--root), so a record could not name it"
         return 2
+    -- the run explores the build; the record names the sources: refuse unless they agree
+    let mods ← sourceModules env root module
+    for m in mods do
+      if let some why ← builtMismatch? m (root / moduleFile m) then
+        IO.eprintln s!"{prog}: no record written: {why}"; return 2
+    if let some why ← lakeOutOfDate? mods then
+      IO.eprintln s!"{prog}: no record written: {why}"; return 2
     let p := e.build (opts.lookup ·)
+    -- a record always stores exact states: a fingerprint is the model's own
+    -- `Hashable`, which may merge distinct states, and a record's "every
+    -- reachable state" must not rest on it (--exact is accepted and implied)
     let lim : Limits := { maxDepth := (opts.lookup "depth").getD 1000, maxStates := (opts.lookup "max-states").getD 5000000,
-                          exact := opts.lookup "exact" == some 1, noSymmetry := opts.lookup "no-symmetry" == some 1,
+                          exact := true, noSymmetry := opts.lookup "no-symmetry" == some 1,
                           timeoutMs := 1000 * (opts.lookup "timeout").getD 0 }
     let mut props : Array PropResult := #[]
     let mut failed := 0
@@ -232,7 +306,11 @@ def run (prog : String) (env : Environment) (root : System.FilePath) (entries : 
       sources, sourceHash := combine sources, properties := props }
     let path : System.FilePath := file
     if let some d := path.parent then IO.FS.createDirAll d
-    IO.FS.writeFile path ((toJson record).pretty ++ "\n")
+    -- written beside it, then renamed over it: an interrupted run leaves the
+    -- old record (or none), never half of one
+    let tmp : System.FilePath := path.toString ++ s!".tmp-{← IO.Process.getPID}"
+    IO.FS.writeFile tmp ((toJson record).pretty ++ "\n")
+    IO.FS.rename tmp path
     IO.println s!"record: {file} ({sources.size} source file(s), hash {record.sourceHash})"
     return if failed == 0 then 0 else 1
 
@@ -248,7 +326,8 @@ structure Loaded where
 /-- The `.json` files under a directory, sorted. -/
 def jsonFiles (p : System.FilePath) : IO (Array System.FilePath) := do
   if ← p.isDir then
-    return (← p.walkDir).filter (·.extension == some "json") |>.qsort (·.toString < ·.toString)
+    let fs ← (← p.walkDir).filterM fun f => return f.extension == some "json" && !(← f.isDir)
+    return fs.qsort (·.toString < ·.toString)
   else return #[p]
 
 def load (root : System.FilePath) (paths : List String) : IO Loaded := do
@@ -263,12 +342,23 @@ def load (root : System.FilePath) (paths : List String) : IO Loaded := do
       let fs := f.toString
       if seen.contains fs then continue
       seen := seen.insert fs
-      let text ← IO.FS.readFile f
-      let parsed : Except String Record := Json.parse text >>= fromJson?
+      let text ← match ← (IO.FS.readFile f).toBaseIO with
+        | .ok t => pure t
+        | .error e => out := { out with stale := out.stale.push s!"{fs}: cannot be read: {e}" }; continue
+      -- a directory may hold other JSON, which is skipped; a file that is not JSON
+      -- at all (a record cut short), one that says it is a record and does not
+      -- decode, and any file named on the command line that is not a record, are
+      -- reported: none is ever silently passed over
+      let parsed : Except String Record := do
+        let j ← Json.parse text |>.mapError (s!"not JSON: {·}")
+        let kind := (j.getObjValAs? String "kind").toOption
+        unless kind == some recordKind do
+          throw s!"not a leanto explore record (no \"kind\": \"{recordKind}\")"
+        fromJson? j |>.mapError (s!"a leanto explore record that does not decode: {·}")
       match parsed with
       | .error err =>
-        -- a directory may hold other JSON; a file named on the command line must be a record
-        if direct then out := { out with stale := out.stale.push s!"{fs}: not a leanto explore record ({err})" }
+        if direct || !err.startsWith "not a leanto explore record" then
+          out := { out with stale := out.stale.push s!"{fs}: {err}" }
       | .ok r =>
         match ← staleReason root r with
         | some why => out := { out with stale := out.stale.push s!"{fs}: stale: {why} (record {r.model}; rerun `leanto explore ... --record`)" }
@@ -297,7 +387,9 @@ def explored (env : Environment) (fns : Std.HashSet Name) (recs : Array (String 
     let modName := r.module.toName
     let m := (scan env fns.contains (fun c => !fns.contains c && Leanto.Specs.moduleOf env c == modName)
       d.value false none).run {} |>.2
-    let reached := (m.result.toList.map (·.1)) ++ (m.hyp.toList.map (·.1))
+    -- a function the model only assumes (a guard's condition, a hypothesis)
+    -- is not one it explores, as a spec that only assumes it does not count
+    let reached := m.result.toList.map (·.1)
     let bounds := (r.bounds ++ r.limits).map fun b => (b.name, b.value)
     let refs := r.properties.filterMap fun p =>
       if p.kind != "reachable" && p.verdict == "holds" then

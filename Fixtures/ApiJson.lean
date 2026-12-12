@@ -24,6 +24,11 @@ namespace Fixtures.ApiJson
   m : Std.HashMap String UInt8
   deriving Repr
 
+/-- A set of strings: an array in the API encoding, as in the canonical one. -/
+@[leanto] structure Labels where
+  s : Std.HashSet String
+  deriving Repr
+
 @[leanto] inductive Level where
   | low | high
   deriving Repr
