@@ -77,7 +77,7 @@
 ## `Fixtures.Contract.posValue` (Fixtures/Contract.lean:58): none
 
 - checked at the call: argument types only
-- refined argument types (checked when a value is built or decoded, not at every call): `p`: Fixtures.Contract.Pos (pos : n > 0)
+- refined argument types (checked by the JSON decoders; a value the host builds itself may not be): `p`: Fixtures.Contract.Pos (pos : n > 0)
 - specs: none
 - translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
 

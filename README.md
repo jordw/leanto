@@ -235,7 +235,7 @@ generated code. If an app has several generated trees, use
 
 **Rust, `--runtime package`.** This works from 0.7.0 on, the first release
 whose tag names the crate `leanto-runtime`. Earlier releases do not
-resolve: their tags predate the rename (the crate was `leanto-rt` in 0.6.0),
+resolve: their tags predate the crate's rename (it had another name in 0.6.0),
 so with them generate Rust with the default `--runtime file`, which writes
 the runtime into the crate and needs no registry.
 

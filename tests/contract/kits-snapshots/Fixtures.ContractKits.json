@@ -279,7 +279,7 @@
    "status": "proved under assumptions",
    "specs":
    [{"unresolved":
-     ["kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.none`)"],
+     ["kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.le`, `Fixtures.ContractKits.NetKit.Faults.none`)"],
      "status": "proved under assumptions",
      "spec": "Fixtures.ContractKits.Spec.strictNoneGrows",
      "proof": "Fixtures.ContractKits.strictNoneGrows",
@@ -315,7 +315,7 @@
    "status": "proved under assumptions",
    "specs":
    [{"unresolved":
-     ["kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.duplication`, `Fixtures.ContractKits.NetKit.Faults.misdelivery`, `Fixtures.ContractKits.NetKit.Faults.mk`)"],
+     ["kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.duplication`, `Fixtures.ContractKits.NetKit.Faults.le`, `Fixtures.ContractKits.NetKit.Faults.misdelivery`, `Fixtures.ContractKits.NetKit.Faults.mk`, `Fixtures.ContractKits.NetKit.Faults.spec`)"],
      "status": "proved under assumptions",
      "spec": "Fixtures.ContractKits.Spec.strictWithGrows",
      "proof": "Fixtures.ContractKits.strictWithGrows",
@@ -355,7 +355,7 @@
    "specs":
    [{"via": "Fixtures.ContractKits.Spec.Under",
      "unresolved":
-     ["kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.none`)"],
+     ["kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.le`, `Fixtures.ContractKits.NetKit.Faults.none`)"],
      "status": "proved under assumptions",
      "spec": "Fixtures.ContractKits.Spec.viaArgNoneGrows",
      "proof": "Fixtures.ContractKits.viaArgNoneGrows",

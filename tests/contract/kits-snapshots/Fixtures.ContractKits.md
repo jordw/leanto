@@ -94,7 +94,7 @@
 ## `Fixtures.ContractKits.strictNone` (Fixtures/ContractKits.lean:106): proved under assumptions
 
 - checked at the call: argument types only
-- proved under assumptions (unresolved: kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.none`)): Fixtures.ContractKits.Spec.strictNoneGrows (Fixtures/ContractKits.lean; axioms: propext)
+- proved under assumptions (unresolved: kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.le`, `Fixtures.ContractKits.NetKit.Faults.none`)): Fixtures.ContractKits.Spec.strictNoneGrows (Fixtures/ContractKits.lean; axioms: propext)
 - translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
 
 ## `Fixtures.ContractKits.strictField` (Fixtures/ContractKits.lean:107): proved under assumptions
@@ -106,7 +106,7 @@
 ## `Fixtures.ContractKits.strictWith` (Fixtures/ContractKits.lean:108): proved under assumptions
 
 - checked at the call: argument types only
-- proved under assumptions (unresolved: kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.duplication`, `Fixtures.ContractKits.NetKit.Faults.misdelivery`, `Fixtures.ContractKits.NetKit.Faults.mk`)): Fixtures.ContractKits.Spec.strictWithGrows (Fixtures/ContractKits.lean; axioms: propext)
+- proved under assumptions (unresolved: kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.duplication`, `Fixtures.ContractKits.NetKit.Faults.le`, `Fixtures.ContractKits.NetKit.Faults.misdelivery`, `Fixtures.ContractKits.NetKit.Faults.mk`, `Fixtures.ContractKits.NetKit.Faults.spec`)): Fixtures.ContractKits.Spec.strictWithGrows (Fixtures/ContractKits.lean; axioms: propext)
 - translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
 
 ## `Fixtures.ContractKits.viaArg` (Fixtures/ContractKits.lean:109): proved under assumptions
@@ -118,6 +118,6 @@
 ## `Fixtures.ContractKits.viaArgNone` (Fixtures/ContractKits.lean:110): proved under assumptions
 
 - checked at the call: argument types only
-- proved under assumptions (unresolved: kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.none`)): Fixtures.ContractKits.Spec.viaArgNoneGrows (Fixtures/ContractKits.lean; through Fixtures.ContractKits.Spec.Under; axioms: propext)
+- proved under assumptions (unresolved: kit `Fixtures.ContractKits.NetKit` beyond its Faults.spec (`Fixtures.ContractKits.NetKit.Faults.le`, `Fixtures.ContractKits.NetKit.Faults.none`)): Fixtures.ContractKits.Spec.viaArgNoneGrows (Fixtures/ContractKits.lean; through Fixtures.ContractKits.Spec.Under; axioms: propext)
 - translation: tested against Lean (conformance vectors); the proofs are about the Lean definition
 
