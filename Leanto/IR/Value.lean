@@ -41,10 +41,11 @@ inductive Key where
   | obj (ty : Name) (ctor : String) (idx : Nat) (fields : List (String × Key))
   deriving BEq
 
+mutual
 /-- Lean's `hash` for a key. A derived `Hashable` (`Lean/Elab/Deriving/Hashable.lean`)
 is the constructor index as a `UInt64`, mixed with the hash of each field in
-order. -/
-partial def Key.hash : Key → UInt64
+order. Structural (mutual with `Key.hashFields`). -/
+def Key.hash : Key → UInt64
   | .nat n => Hashable.hash n
   | .int i => Hashable.hash i
   | .uint 8 n => Hashable.hash (UInt8.ofNat n)
@@ -59,7 +60,15 @@ partial def Key.hash : Key → UInt64
   | .str s => Hashable.hash s
   | .char c => Hashable.hash c
   | .prod a b => mixHash a.hash b.hash
-  | .obj _ _ idx fs => fs.foldl (fun h (_, k) => mixHash h k.hash) (UInt64.ofNat idx)
+  | .obj _ _ idx fs => Key.hashFields (UInt64.ofNat idx) fs
+
+/-- The fold of `Key.hash` over a structure's fields, in declared order (the
+`foldl` a derived `Hashable` performs): each field's hash mixed into the
+running one. Structural on the field list. -/
+def Key.hashFields : UInt64 → List (String × Key) → UInt64
+  | h, [] => h
+  | h, (_, k) :: rest => Key.hashFields (mixHash h k.hash) rest
+end
 
 instance : Hashable Key := ⟨Key.hash⟩
 
@@ -140,6 +149,10 @@ def layoutKey (ty : Name) (ctor : String) : String := ty.toString ++ "|" ++ ctor
 /-- The functions of a program, by name. -/
 structure Program where
   fns : Std.HashMap Name FnDecl
+  /-- The syntax size of the program's bodies (`Leanto.IR.Eval.stmtsNodes`,
+  summed over the functions), which bounds the syntactic depth of any of them:
+  `Program.ofModules` sets it, and `depthBound` reads it. -/
+  nodes : Nat := 0
   /-- The constructors and fields of the program's types (`Layouts`). -/
   layouts : Layouts := {}
 
@@ -156,10 +169,6 @@ structure EvalState where
 
 /-- The evaluator's monad: the program it reads, its state, and faults. -/
 abbrev EvalM := ReaderT Program (StateT EvalState (Except Fault))
-
-/-- Only for `partial` definitions, which must be inhabited (never used). -/
-instance {α : Type} : Inhabited (EvalM α) :=
-  ⟨fun _ _ => Except.error { kind := .failed, msg := "not a result" }⟩
 
 /-- A fault the evaluator refuses: a construct or primitive without a faithful meaning. -/
 def refuse {α : Type} (what reason : String) : EvalM α :=
@@ -210,7 +219,9 @@ map's `toList` order is Lean's order for the same inserts. -/
 /-- The value of a key. -/
 instance : Inhabited Val := ⟨.unit⟩
 
-partial def Key.toVal : Key → Val
+mutual
+/-- Lean's `Key` as a value: structural (mutual over the field list). -/
+def Key.toVal : Key → Val
   | .nat n => .nat n
   | .int i => .int i
   | .uint b n => .uint b n
@@ -219,11 +230,34 @@ partial def Key.toVal : Key → Val
   | .str s => .str s
   | .char c => .char c
   | .prod a b => .prod a.toVal b.toVal
-  | .obj ty c _ fs => .rec_ ty c (fs.map fun (n, k) => (n, k.toVal))
+  | .obj ty c _ fs => .rec_ ty c (Key.toValFields fs)
+
+/-- `Key.toVal` over a structure's fields, in order. -/
+def Key.toValFields : List (String × Key) → List (String × Val)
+  | [] => []
+  | (n, k) :: rest => (n, k.toVal) :: Key.toValFields rest
+end
+
+/-- A field found by `List.lookup` is strictly smaller than the field list: the
+size measure that makes a recursion through a structure's fields terminate. -/
+theorem lookup_sizeOf_lt {β : Type} [SizeOf β] : ∀ (fs : List (String × β)) (n : String) (w : β),
+    fs.lookup n = some w → sizeOf w < sizeOf fs
+  | [], _, _, h => by simp [List.lookup] at h
+  | (m, v) :: rest, n, w, h => by
+    simp only [List.lookup] at h
+    split at h
+    · cases h
+      simp only [List.cons.sizeOf_spec, Prod.mk.sizeOf_spec]
+      omega
+    · have := lookup_sizeOf_lt rest n w h
+      simp only [List.cons.sizeOf_spec, Prod.mk.sizeOf_spec]
+      omega
 
 /-- The key a value is, if it may be one (`Layouts` are needed for structures
-and enums; the builtin scalars and pairs need none). -/
-partial def Val.toKeyL (lay : Layouts) : Val → Option Key
+and enums; the builtin scalars and pairs need none). Well-founded on the
+value's size: a field is a strictly smaller value than its structure. -/
+def Val.toKeyL (lay : Layouts) (v : Val) : Option Key :=
+  match v with
   | .nat n => some (.nat n)
   | .int i => some (.int i)
   | .uint b n => some (.uint b n)
@@ -231,17 +265,24 @@ partial def Val.toKeyL (lay : Layouts) : Val → Option Key
   | .bool b => some (.bool b)
   | .str s => some (.str s)
   | .char c => some (.char c)
-  | .prod a b => do pure (.prod (← a.toKeyL lay) (← b.toKeyL lay))
+  | .prod a b => do pure (.prod (← Val.toKeyL lay a) (← Val.toKeyL lay b))
   | .rec_ ty c fs => do
     -- a structure has one constructor, whatever its name is in the IR (`mk`, or
     -- "" for a literal the checker builds): its key does not carry one
     let own := lay[layoutKey ty c]?
     let some (idx, names) := own.orElse (fun _ => lay[layoutKey ty "*"]?) | none
-    let ks ← names.mapM fun n => do
-      let v ← fs.lookup n
-      pure (n, ← v.toKeyL lay)
+    let ks ← names.mapM fun n =>
+      match h : fs.lookup n with
+      | none => none
+      | some w => do pure (n, ← Val.toKeyL lay w)
     pure (.obj ty (if own.isSome then c else "") idx ks)
   | _ => none
+termination_by sizeOf v
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | (have := lookup_sizeOf_lt _ _ _ ‹List.lookup _ _ = _›; omega)
+    | omega
 
 /-- The scalar or pair key a value is (`Val.toKeyL` with no structures). -/
 def Val.toKey? (v : Val) : Option Key := v.toKeyL (∅ : Layouts)
