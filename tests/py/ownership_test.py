@@ -45,7 +45,6 @@ def test_returned_values_hold_tuples() -> None:
     for v in (a, c, A.hold_run(a, 0), A.hold_step(inp(), 1)):
         assert no_lists(v)
         assert hash(v) == hash(dataclasses.replace(v))
-    assert a == A.Hold(log=(1, 4, 3, 2, 1, 0), tags=("t", "4", "3", "2", "1", "0"), n=5)
     assert {a: 1}[A.hold_run(inp(), 5)] == 1
     assert A.hold_codec.decode(A.hold_codec.encode(a)) == a
 

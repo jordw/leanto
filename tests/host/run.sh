@@ -17,6 +17,7 @@ lake exe leanto gen Shop --to rb --out gen/rb > /dev/null
 bin="$(pwd)/../../.lake/build/bin/leanto"
 (cd / && env -u LEAN_PATH -u LEAN_SYSROOT "$bin" --root "$OLDPWD" gen Shop --to rb --out "$OLDPWD/$out/bin-rb" > /dev/null)
 diff -ru gen/rb "$out/bin-rb"
+# the expected values are Lean's: Shop/Cart.lean #guards them, so lake build checks them
 cd gen
 node --input-type=module -e '
   import assert from "node:assert/strict";
